@@ -66,3 +66,9 @@ export const CDS_MUTATION_MARKUP = {
     outline: { color: 0xcc0000, alpha: 0.95, width: 2 },
   },
 } as const;
+
+export const REFERENCE_CDS_EVIDENCE_COLORS = {
+  synonymous: 0x879aa9,
+  substitution: CDS_MUTATION_MARKUP.substitution.background.color,
+  prematureStop: CDS_MUTATION_MARKUP.prematureStop.background.color,
+} as const;

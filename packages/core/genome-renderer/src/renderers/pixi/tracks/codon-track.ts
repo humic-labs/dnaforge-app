@@ -480,7 +480,8 @@ export class CodonTrack {
     const focusTreatment = annotationSearchFocusTreatment(feature, state);
     const focusDimmed = focusTreatment === 'dimmed';
     const original = feature.codingSource === 'reference';
-    const inlineDiff = state.sequencePresentation?.cdsComparisonLayout === 'diff';
+    const referenceEvidence = state.sequencePresentation?.cdsComparisonLayout === 'reference-evidence';
+    const inlineDiff = referenceEvidence || state.sequencePresentation?.cdsComparisonLayout === 'diff';
     const visualColor = focusDimmed ? ANNOTATION_SEARCH_FOCUS_DIM_COLOR : feature.color;
     const effectiveOpacity =
       opacity *
@@ -578,7 +579,7 @@ export class CodonTrack {
 
       if (opacity <= 0) continue;
       const mutation = focusDimmed ? undefined : codon.mutation;
-      const mutationColor = focusDimmed ? null : codonMutationColor(codon);
+      const mutationColor = focusDimmed ? null : codonMutationColor(codon, referenceEvidence);
       const mutationPaint = mutationColor === null ? null : { color: mutationColor };
       const diffColor = mutationPaint?.color ?? fillColor;
       if (!outlineOnly) {

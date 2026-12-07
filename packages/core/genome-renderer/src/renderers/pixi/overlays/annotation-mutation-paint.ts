@@ -1,4 +1,4 @@
-import { CDS_MUTATION_MARKUP } from '@waypoint/sequence-utils/sequence-edit-markup';
+import { CDS_MUTATION_MARKUP, REFERENCE_CDS_EVIDENCE_COLORS } from '@waypoint/sequence-utils/sequence-edit-markup';
 import type { CodonInfo } from '../../../biology/translation';
 import type { Feature, LinearSequencePresentation } from '../../../types';
 
@@ -14,13 +14,22 @@ export function annotationMutationBodyColor(
   presentation: LinearSequencePresentation | undefined
 ): number | undefined {
   if (
-    presentation?.cdsComparisonLayout === 'diff' &&
-    presentation.codingFeatures?.get(feature.id)?.source === 'query'
+    (presentation?.cdsComparisonLayout === 'diff' &&
+      presentation.codingFeatures?.get(feature.id)?.source === 'query') ||
+    (presentation?.cdsComparisonLayout === 'reference-evidence' &&
+      presentation.codingFeatures?.has(feature.id))
   )
     return 0x9e9e9e;
   if (presentation?.nucleotideChanges && feature.type !== 'CDS' && !feature.cds?.length)
     return presentation.annotationUnchangedColor ?? 0x9ca3af;
   return presentation?.annotationColors?.get(feature.id);
+}
+
+function isMutationLayout(presentation: LinearSequencePresentation) {
+  return (
+    presentation.cdsComparisonLayout === 'diff' ||
+    presentation.cdsComparisonLayout === 'reference-evidence'
+  );
 }
 
 const bodyColorsCache = new WeakMap<
@@ -36,7 +45,7 @@ export function annotationMutationBodyColors(
   presentation: LinearSequencePresentation | undefined
 ): ReadonlyMap<number, number> | undefined {
   if (!presentation) return undefined;
-  if (!presentation.nucleotideChanges && presentation.cdsComparisonLayout !== 'diff')
+  if (!presentation.nucleotideChanges && !isMutationLayout(presentation))
     return presentation.annotationColors;
   const cached = bodyColorsCache.get(presentation);
   if (cached?.features === features) return cached.colors;
@@ -50,11 +59,13 @@ export function annotationMutationBodyColors(
   return result;
 }
 
-export function codonMutationColor(codon: CodonInfo): number | null {
+export function codonMutationColor(codon: CodonInfo, referenceEvidence = false): number | null {
   const mutation = codon.mutation;
+  if (referenceEvidence && mutation?.kind === 'synonymous')
+    return REFERENCE_CDS_EVIDENCE_COLORS.synonymous;
   if (!mutation || !['substitution', 'inserted', 'frameshifted'].includes(mutation.kind))
     return null;
-  return codon.isStop
+  return (referenceEvidence ? mutation.prematureStop : codon.isStop)
     ? CDS_MUTATION_MARKUP.prematureStop.background.color
     : mutation.frameShifted
       ? CDS_MUTATION_MARKUP.frameshifted.background.color
@@ -80,19 +91,21 @@ export function buildAnnotationMutationPaint(
   genomeLength: number
 ): ReadonlyMap<number, AnnotationMutationPaint> {
   const paints = new Map<number, AnnotationMutationPaint>();
-  if (
-    !presentation ||
-    (!presentation.nucleotideChanges && presentation.cdsComparisonLayout !== 'diff')
-  )
+  if (!presentation || (!presentation.nucleotideChanges && !isMutationLayout(presentation)))
     return paints;
   for (const feature of features) {
-    const coding =
-      presentation.cdsComparisonLayout === 'diff'
-        ? presentation.codingFeatures?.get(feature.id)
-        : undefined;
-    if (coding?.source === 'query') {
+    const coding = isMutationLayout(presentation)
+      ? presentation.codingFeatures?.get(feature.id)
+      : undefined;
+    if (
+      coding &&
+      (coding.source === 'query' || presentation.cdsComparisonLayout === 'reference-evidence')
+    ) {
       const sectors = coding.codons.flatMap((codon) => {
-        const color = codonMutationColor(codon);
+        const color = codonMutationColor(
+          codon,
+          presentation.cdsComparisonLayout === 'reference-evidence'
+        );
         return color === null || codon.endBp <= codon.startBp
           ? []
           : [{ start: codon.startBp, end: codon.endBp, color }];

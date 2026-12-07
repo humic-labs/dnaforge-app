@@ -21,6 +21,7 @@ import { matchesAppShortcut, shortcutChord } from '../../../keyboard/shortcutReg
 import { usePresentationOverlay } from '../../../presentation/PresentationSurface';
 import { toUserMessage } from '@waypoint/user-messages';
 import type { SharedSequenceColumnNavigation } from './alignment-mutation-navigation';
+import { referenceEvidenceLane, savedAlignmentCds } from './saved-alignment-cds';
 import { buildAlignmentCodingProjection } from './alignment-coding-genome';
 import {
   computeAlignmentCdsComparison,
@@ -52,6 +53,7 @@ import type { CoordinateSpace, AnnotationStateIdentity } from '@waypoint/workspa
 import { reverseComplement, type AnnotatedSequence, type Annotation } from '@waypoint/sequence-utils';
 import {
   CDS_MUTATION_MARKUP,
+  REFERENCE_CDS_EVIDENCE_COLORS,
   sequenceEditMarkupStyle,
 } from '@waypoint/sequence-utils/sequence-edit-markup';
 import type { ParsedPlasmid } from '@waypoint/plasmid-viewer';
@@ -156,6 +158,19 @@ interface SharedSequenceReadViewerProps {
 
 const EMPTY_READS: never[] = [];
 const DEFAULT_COMPARISON_COLORS: ComparisonColorOverrides = {};
+
+const FINAL_CDS_KEY = [
+  ['Substitution', CDS_MUTATION_MARKUP.substitution.background.color],
+  ['Insertion', CDS_MUTATION_MARKUP.inserted.background.color],
+  ['Frameshift', CDS_MUTATION_MARKUP.frameshifted.background.color],
+  ['New stop', CDS_MUTATION_MARKUP.prematureStop.background.color],
+] as const;
+
+const REFERENCE_CDS_KEY = [
+  ['Amino acid change', REFERENCE_CDS_EVIDENCE_COLORS.substitution],
+  ['Synonymous', REFERENCE_CDS_EVIDENCE_COLORS.synonymous],
+  ['New stop', REFERENCE_CDS_EVIDENCE_COLORS.prematureStop],
+] as const;
 
 function sceneFor(
   sequence: AnnotatedSequence,
@@ -367,6 +382,30 @@ export function SharedSequenceReadViewer({
     () => comparison?.after ?? convertPlasmid(plasmid),
     [comparison, plasmid]
   );
+  type HighlightRow = NonNullable<RenderState['highlightRow']>;
+  type Columns = { start: number; end: number };
+  const [pickedRow, setPickedRow] = useState<{
+    documentId: string;
+    savedViewId: string | undefined;
+    axisSequence: string | undefined;
+    laneId?: string;
+    row: HighlightRow;
+    columns: Columns;
+    navigationId: number | undefined;
+    reference: Columns | null;
+  } | null>(null);
+  const savedAlignment = !!readView?.saved && !comparison && coordinateSpace?.mode === 'gapped';
+  const evidenceLane = savedAlignment && alignmentLanes
+    ? referenceEvidenceLane(alignmentLanes,
+        pickedRow?.documentId === sequence.id && pickedRow.savedViewId === readView?.saved?.document.id
+          ? pickedRow.laneId : undefined)
+    : undefined;
+  const referenceEvidence = useMemo(
+    () => sourceScene && evidenceLane
+      ? savedAlignmentCds(biologicalGenome, sourceScene.axis, evidenceLane)
+      : undefined,
+    [biologicalGenome, sourceScene, evidenceLane]
+  );
   const codingProjection = useMemo(() => {
     if (!sourceScene) return null;
     if (comparison && !comparison.after.features?.length && baseComparison) {
@@ -381,13 +420,13 @@ export function SharedSequenceReadViewer({
       );
       return { ...inherited, genome: { ...comparison.after, features: inherited.genome.features } };
     }
-    if (!comparison && coordinateSpace?.mode === 'gapped') {
+    if (!comparison && !savedAlignment && coordinateSpace?.mode === 'gapped') {
       return buildAlignmentCodingProjection(biologicalGenome, coordinateSpace, sourceScene.axis);
     }
     return { genome: biologicalGenome, axis: sourceScene.axis };
-  }, [sourceScene, comparison, baseComparison, coordinateSpace, biologicalGenome]);
+  }, [sourceScene, comparison, baseComparison, coordinateSpace, biologicalGenome, savedAlignment]);
   const cdsModel = useMemo(() => {
-    if (!sourceScene || !codingProjection || (!comparison && coordinateSpace?.mode !== 'gapped'))
+    if (savedAlignment || !sourceScene || !codingProjection || (!comparison && coordinateSpace?.mode !== 'gapped'))
       return null;
     const reference = baseComparison
       ? { genome: baseComparison.referenceCodingGenome, axis: baseComparison.beforeAxis }
@@ -400,6 +439,7 @@ export function SharedSequenceReadViewer({
     coordinateSpace,
     baseComparison,
     biologicalGenome,
+    savedAlignment,
   ]);
   const cdsPresentation = useMemo(
     () =>
@@ -423,8 +463,8 @@ export function SharedSequenceReadViewer({
       cdsSizing: 'canvas',
       aminoAcidColorScheme: aaColorScheme ?? 'rasmol',
       showTranslation,
-      cdsComparisonLayout: cdsPresentation ? cdsLayout : undefined,
-      codingFeatures: cdsPresentation?.codingFeatures,
+      cdsComparisonLayout: referenceEvidence?.size ? 'reference-evidence' : cdsPresentation ? cdsLayout : undefined,
+      codingFeatures: referenceEvidence ?? cdsPresentation?.codingFeatures,
       referenceCoding: baseComparison
         ? {
             genome: baseComparison.referenceCodingGenome,
@@ -465,6 +505,7 @@ export function SharedSequenceReadViewer({
     aaColorScheme,
     showTranslation,
     cdsPresentation,
+    referenceEvidence,
     cdsLayout,
     cdsModel,
     hideReverseComplement,
@@ -687,18 +728,6 @@ export function SharedSequenceReadViewer({
     ]
   );
 
-  type HighlightRow = NonNullable<RenderState['highlightRow']>;
-  type Columns = { start: number; end: number };
-  const [pickedRow, setPickedRow] = useState<{
-    documentId: string;
-    savedViewId: string | undefined;
-    axisSequence: string | undefined;
-    laneId?: string;
-    row: HighlightRow;
-    columns: Columns;
-    navigationId: number | undefined;
-    reference: Columns | null;
-  } | null>(null);
   const pointerRow = useRef<{
     lane?: SharedSequenceReadLane;
     row?: HighlightRow;
@@ -1489,28 +1518,23 @@ export function SharedSequenceReadViewer({
       }}
       className="flex h-full w-full flex-col overflow-hidden"
     >
-      {cdsPresentation && (
+      {(cdsPresentation || (savedAlignment && biologicalGenome.features?.some(f => f.type === 'CDS' || f.cds?.length))) && (
         <div
           data-testid="cds-comparison-controls"
           className="flex shrink-0 flex-wrap items-center gap-3 border-b border-border bg-bg py-1 pl-3 pr-72 text-[11px]"
         >
-          <span className="font-medium">Final CDS</span>
+          <span className="font-medium">{savedAlignment ? 'Reference CDS' : 'Final CDS'}</span>
           <div
             className="flex items-center gap-3 text-fg-muted"
             aria-label="Protein mutation markup"
           >
-            {[
-              ['Substitution', CDS_MUTATION_MARKUP.substitution.background],
-              ['Insertion', CDS_MUTATION_MARKUP.inserted.background],
-              ['Frameshift', CDS_MUTATION_MARKUP.frameshifted.background],
-              ['New stop', CDS_MUTATION_MARKUP.prematureStop.background],
-            ].map(([label, paint]) => (
+            {(savedAlignment ? (evidenceLane ? REFERENCE_CDS_KEY : []) : FINAL_CDS_KEY).map(([label, color]) => (
               <span key={String(label)} className="flex items-center gap-1">
                 <span
                   className="h-2 w-2 rounded-sm"
                   style={{
                     backgroundColor:
-                      '#' + (paint as { color: number }).color.toString(16).padStart(6, '0'),
+                      '#' + color.toString(16).padStart(6, '0'),
                   }}
                 />
                 {String(label)}
@@ -1524,7 +1548,7 @@ export function SharedSequenceReadViewer({
               data-ui-control="select"
               defaultValue=""
               onChange={(event) => {
-                const feature = cdsPresentation.navigationFeatures.find(
+                const feature = (cdsPresentation?.navigationFeatures ?? scene?.genome.features ?? []).find(
                   (feature) => String(feature.id) === event.currentTarget.value
                 );
                 if (feature) {
@@ -1541,7 +1565,7 @@ export function SharedSequenceReadViewer({
               <option value="" disabled>
                 Jump to feature…
               </option>
-              {cdsPresentation.navigationFeatures.map((feature) => (
+              {(cdsPresentation?.navigationFeatures ?? scene?.genome.features ?? []).map((feature) => (
                 <option key={feature.id} value={feature.id}>
                   {feature.displayName}
                 </option>

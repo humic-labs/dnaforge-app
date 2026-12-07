@@ -1,3 +1,4 @@
+import { AMINO_ACID_NAMES } from '@waypoint/sequence-utils';
 import { comparisonColumnX, comparisonPlot, type ComparisonHit } from '@waypoint/genome-renderer';
 import {
   comparisonCameraForTargetViewport,
@@ -381,9 +382,11 @@ export const IndexedGenomeTileNativeMap = memo(
         setContactHover(null);
         setContactSelection(null);
       }, [contactProjection?.id]);
+      const needsCodonTooltipAnchor = useRef(false);
       const [hoveredMutation, setHoveredMutation] = useState<CodonMutationInfo | undefined>();
       const handleCodonHover = useCallback<NonNullable<UseIndexedPixiMapOptions['onCodonHover']>>(
         (codon) => {
+          needsCodonTooltipAnchor.current = !!codon?.mutation?.queryCodon;
           setHoveredMutation(codon?.mutation);
           onCodonHover?.(codon);
         },
@@ -420,8 +423,10 @@ export const IndexedGenomeTileNativeMap = memo(
         (nextHover: HoverFeatureInfo | null) => {
           const previous = latestHoverRef.current;
           const tooltipChanged =
+            needsCodonTooltipAnchor.current ||
             !sameHoverTooltipContent(previous, nextHover) ||
             hoverRegionLine(previous) !== hoverRegionLine(nextHover);
+          needsCodonTooltipAnchor.current = false;
           latestHoverRef.current = nextHover;
           if (tooltipChanged) setHover(nextHover);
         },
@@ -1116,6 +1121,11 @@ export const IndexedGenomeTileNativeMap = memo(
           )}
           {!contactProjection && !comparisonProjection && hover && hoveredFeature && (
             <FeatureTooltip
+              referenceEvidence={
+                sequencePresentation?.cdsComparisonLayout === 'reference-evidence'
+                  ? hoveredMutation
+                  : undefined
+              }
               mutationLine={
                 hoveredMutation
                   ? `Original: ${hoveredMutation.referenceAa ?? (hoveredMutation.referenceCodons.map((codon) => codon.aa).join(', ') || 'none')} · New: ${hoveredMutation.queryAa ?? '?'}`
@@ -1932,6 +1942,7 @@ const TOOLTIP_ID_STYLE: CSSProperties = {
 };
 
 function FeatureTooltip(props: {
+  referenceEvidence?: CodonMutationInfo;
   mutationLine?: string | null;
   regionLine: string | null;
   displayName: string;
@@ -1958,6 +1969,28 @@ function FeatureTooltip(props: {
   if (top + height > props.containerHeight) top = props.screenY - height - cursorOffset;
   left = Math.max(4, left);
   top = Math.max(4, top);
+
+  const evidence = props.referenceEvidence;
+  const reference = evidence?.referenceCodons[0];
+  if (reference && evidence?.queryCodon && evidence.queryAa) {
+    const refAa = AMINO_ACID_NAMES[reference.aa] ?? reference.aa;
+    const observedAa = AMINO_ACID_NAMES[evidence.queryAa] ?? evidence.queryAa;
+    const anchor = props.screenX + cursorOffset + width > props.containerWidth
+      ? { right: props.containerWidth - props.screenX + cursorOffset }
+      : { left };
+
+    return (
+      <div data-testid="indexed-annotation-feature-tooltip" style={{ ...TOOLTIP_STYLE, ...anchor, top }}>
+        <div style={{ fontWeight: 600 }}>
+          {props.displayName} · Codon {reference.residueIndex}
+        </div>
+        <div data-testid="cds-mutation-hover-facts" style={TOOLTIP_SUBTEXT}>
+          {reference.codon} → {evidence.queryCodon} ·{' '}
+          {evidence.kind === 'synonymous' ? refAa + ' (synonymous)' : refAa + ' → ' + observedAa}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div data-testid="indexed-annotation-feature-tooltip" style={{ ...TOOLTIP_STYLE, left, top }}>

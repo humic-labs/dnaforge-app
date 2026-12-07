@@ -429,6 +429,7 @@ export type {
 } from './webgl-registry';
 
 export { translateCDS, translateDnaCodon } from './biology/translation';
+export { codonCarrierRange, translateCodonCarrier } from './renderers/pixi/shared/codon-carrier-translation';
 export { recomputeCds, type RecomputedCds } from './biology/recomputed-cds';
 export { compareProjectedCodons } from './biology/codon-mutations';
 export {
