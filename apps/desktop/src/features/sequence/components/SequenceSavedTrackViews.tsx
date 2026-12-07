@@ -1,4 +1,4 @@
-import { CheckIcon, ChevronRightIcon, PlusIcon, HistoryIcon } from '@/components/icons';
+import { CheckIcon, PlusIcon, HistoryIcon } from '@/components/icons';
 import { useCanvasStore } from '../../canvas/store';
 import type { SavedViewsOrigin } from '../../canvas/types';
 import { rememberSavedViewsOrigin } from '../hooks/useDrawerState';
@@ -339,6 +339,10 @@ export function SequenceSavedTrackViews(current: Props) {
           const updated = new Date(saved.document.updatedAt);
           const lastSaved = 'Last saved ' + savedDateTime.format(updated);
           const related = !roles.includes('reference') && saved.document.reference.name;
+          const description = [
+            describeSavedView(saved, source?.tracks),
+            source?.name && source.name !== saved.document.name && 'From ' + source.name,
+          ].filter(Boolean).join(' · ');
           return (
             <li key={saved.path}>
               <button
@@ -372,8 +376,13 @@ export function SequenceSavedTrackViews(current: Props) {
                 }
               >
                 <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-2">
-                  <span className="truncate text-sm font-medium text-fg">
-                    {saved.document.name}
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <span className="truncate text-sm font-medium text-fg">{saved.document.name}</span>
+                    {active && (
+                      <span className="shrink-0 text-accent" title="Current view">
+                        <CheckIcon size={14} />
+                      </span>
+                    )}
                   </span>
                   <time
                     dateTime={saved.document.updatedAt}
@@ -383,12 +392,9 @@ export function SequenceSavedTrackViews(current: Props) {
                   >
                     {savedDate.format(updated)}
                   </time>
-                  <span className="col-span-2 mt-0.5 text-xs leading-4 text-fg-muted">
-                    {opening === saved.path ? 'Opening…' : describeSavedView(saved, source?.tracks)}
-                  </span>
-                  {source && (
-                    <span className="col-span-2 truncate text-xs text-fg-muted" title={source.name}>
-                      {'Source alignment · ' + source.name}
+                  {(opening === saved.path || description) && (
+                    <span className="col-span-2 mt-0.5 text-xs leading-4 text-fg-muted">
+                      {opening === saved.path ? 'Opening…' : description}
                     </span>
                   )}
                   {related && (
@@ -397,21 +403,6 @@ export function SequenceSavedTrackViews(current: Props) {
                     </span>
                   )}
                 </span>
-                {active ? (
-                  <span
-                    className="flex w-4 shrink-0 justify-center text-accent"
-                    title="Current view"
-                  >
-                    <CheckIcon size={15} />
-                  </span>
-                ) : (
-                  <span
-                    aria-hidden="true"
-                    className="flex w-4 shrink-0 justify-center text-fg-muted opacity-50 group-hover:opacity-100"
-                  >
-                    <ChevronRightIcon size={13} />
-                  </span>
-                )}
               </button>
             </li>
           );
@@ -507,7 +498,6 @@ export function SequenceSavedTrackViews(current: Props) {
                         })}
                       </span>
                     </span>
-                    <ChevronRightIcon size={13} />
                   </button>
                 </li>
               ))}

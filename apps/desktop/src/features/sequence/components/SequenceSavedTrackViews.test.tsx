@@ -296,6 +296,7 @@ it('identifies the recorded alignment behind each layout and separates runs with
   f.list.mockResolvedValue({
     views: [
       from('All reads'),
+      from('Manual alignment review'),
       from('Paired reads'),
       from('From another reference', 'foreign'),
       from('Missing source', 'missing'),
@@ -315,10 +316,13 @@ it('identifies the recorded alignment behind each layout and separates runs with
   );
   for (const label of ['All reads', 'Paired reads']) {
     const row = await screen.findByRole('button', { name: new RegExp('^' + label) });
-    expect(row).toHaveTextContent('Source alignment · Manual alignment review');
+    expect(row).toHaveTextContent('From Manual alignment review');
   }
+  const original = screen.getByRole('button', { name: /^Manual alignment review/ });
+  expect(original).not.toHaveTextContent('From Manual alignment review');
+  expect(original).not.toHaveTextContent('Sanger alignment');
   expect(screen.getByRole('button', { name: /^From another reference/ })).toHaveTextContent(
-    'Source alignment · Other reference run'
+    'From Other reference run'
   );
   expect(screen.getByRole('button', { name: /^Missing source/ })).not.toHaveTextContent(
     'Manual alignment review'
