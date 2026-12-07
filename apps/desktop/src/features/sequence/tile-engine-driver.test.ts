@@ -18,6 +18,7 @@ import {
   limitConcurrency,
   readForcedCoverageLevelForTestBridge,
   type TileEngineFeed,
+  type TileEngineDriverOptions,
 } from './tile-engine-driver';
 
 function twoChromAssembly(): Assembly {
@@ -25,6 +26,17 @@ function twoChromAssembly(): Assembly {
     { id: 'chrA', displayName: 'chrA', length: 5_000_000, cytobands: [] },
     { id: 'chrB', displayName: 'chrB', length: 5_000_000, cytobands: [] },
   ] as never);
+}
+
+type DriverFixtureOptions = Omit<TileEngineDriverOptions, 'assembly' | 'source' | 'baseUrl'> &
+  Partial<Pick<TileEngineDriverOptions, 'assembly' | 'source'>>;
+
+function createTestDriver({
+  assembly = twoChromAssembly(),
+  source = { bamPath: '/fake.bam' },
+  ...options
+}: DriverFixtureOptions) {
+  return new TileEngineDriver({ assembly, source, baseUrl: 'http://sidecar', ...options });
 }
 
 function lateChromAssembly(): Assembly {
@@ -463,13 +475,7 @@ function alignmentRequest(
   } as Parameters<TileTransport>[0];
 }
 
-function holdCoverageTransport(): {
-  transport: TileTransport;
-  holdCoverage: (hold: boolean) => void;
-  pendingCoverageCount: () => number;
-  releaseCoverage: () => void;
-} {
-  let hold = false;
+function createHeldRequests(onAbort?: () => void) {
   const pending: Array<{
     req: Parameters<TileTransport>[0];
     signal: AbortSignal;
@@ -477,26 +483,50 @@ function holdCoverageTransport(): {
     reject: (reason?: unknown) => void;
   }> = [];
 
+  const wait: TileTransport = (req, signal) =>
+    new Promise((resolve, reject) => {
+      const item = { req, signal, resolve, reject };
+      pending.push(item);
+      signal.addEventListener(
+        'abort',
+        () => {
+          onAbort?.();
+          const index = pending.indexOf(item);
+          if (index >= 0) pending.splice(index, 1);
+          const error = new Error('aborted');
+          error.name = 'AbortError';
+          reject(error);
+        },
+        { once: true }
+      );
+    });
+
+  function release(transport: TileTransport) {
+    for (const item of pending.splice(0, pending.length)) {
+      if (!item.signal.aborted) {
+        void transport(item.req, item.signal).then(item.resolve, item.reject);
+      }
+    }
+  }
+
+  return { pending, wait, release };
+}
+
+function holdCoverageTransport(): {
+  transport: TileTransport;
+  holdCoverage: (hold: boolean) => void;
+  pendingCoverageCount: () => number;
+  releaseCoverage: () => void;
+} {
+  let hold = false;
+  const { pending, wait, release } = createHeldRequests();
+
   return {
     transport: (req, signal) => {
       if (!isCoverageRequestKind(req.kind) || !hold) {
         return fakeTransport()(req, signal);
       }
-      return new Promise((resolve, reject) => {
-        const item = { req, signal, resolve, reject };
-        pending.push(item);
-        signal.addEventListener(
-          'abort',
-          () => {
-            const index = pending.indexOf(item);
-            if (index >= 0) pending.splice(index, 1);
-            const e = new Error('aborted');
-            e.name = 'AbortError';
-            reject(e);
-          },
-          { once: true }
-        );
-      });
+      return wait(req, signal);
     },
     holdCoverage: (next) => {
       hold = next;
@@ -504,11 +534,7 @@ function holdCoverageTransport(): {
     pendingCoverageCount: () => pending.length,
     releaseCoverage: () => {
       hold = false;
-      const items = pending.splice(0, pending.length);
-      for (const item of items) {
-        if (item.signal.aborted) continue;
-        void fakeTransport()(item.req, item.signal).then(item.resolve, item.reject);
-      }
+      release(fakeTransport());
     },
   };
 }
@@ -521,33 +547,14 @@ function holdCoverageLevelsAtOrBelowTransport(maxHeldLevel: number): {
   releaseCoverage: () => void;
 } {
   let hold = false;
-  const pending: Array<{
-    req: Parameters<TileTransport>[0];
-    signal: AbortSignal;
-    resolve: (value: Awaited<ReturnType<TileTransport>>) => void;
-    reject: (reason?: unknown) => void;
-  }> = [];
+  const { pending, wait, release } = createHeldRequests();
 
   return {
     transport: (req, signal) => {
       if (!isCoverageRequestKind(req.kind) || !hold || req.level > maxHeldLevel) {
         return fakeTransport()(req, signal);
       }
-      return new Promise((resolve, reject) => {
-        const item = { req, signal, resolve, reject };
-        pending.push(item);
-        signal.addEventListener(
-          'abort',
-          () => {
-            const index = pending.indexOf(item);
-            if (index >= 0) pending.splice(index, 1);
-            const e = new Error('aborted');
-            e.name = 'AbortError';
-            reject(e);
-          },
-          { once: true }
-        );
-      });
+      return wait(req, signal);
     },
     holdCoverage: (next) => {
       hold = next;
@@ -557,11 +564,7 @@ function holdCoverageLevelsAtOrBelowTransport(maxHeldLevel: number): {
       [...new Set(pending.map((item) => item.req.level))].sort((a, b) => a - b),
     releaseCoverage: () => {
       hold = false;
-      const items = pending.splice(0, pending.length);
-      for (const item of items) {
-        if (item.signal.aborted) continue;
-        void fakeTransport()(item.req, item.signal).then(item.resolve, item.reject);
-      }
+      release(fakeTransport());
     },
   };
 }
@@ -574,45 +577,23 @@ function holdAlignmentTransport(): {
   releaseAlignment: () => void;
 } {
   let aborted = 0;
-  const pending: Array<{
-    req: Parameters<TileTransport>[0];
-    signal: AbortSignal;
-    resolve: (value: Awaited<ReturnType<TileTransport>>) => void;
-    reject: (reason?: unknown) => void;
-  }> = [];
+  const { pending, wait, release } = createHeldRequests(() => {
+    aborted += 1;
+  });
 
   return {
     transport: (req, signal) => {
       if (req.kind !== 'alignment') {
         return fakeTransport()(req, signal);
       }
-      return new Promise((resolve, reject) => {
-        const item = { req, signal, resolve, reject };
-        pending.push(item);
-        signal.addEventListener(
-          'abort',
-          () => {
-            aborted += 1;
-            const index = pending.indexOf(item);
-            if (index >= 0) pending.splice(index, 1);
-            const e = new Error('aborted');
-            e.name = 'AbortError';
-            reject(e);
-          },
-          { once: true }
-        );
-      });
+      return wait(req, signal);
     },
     pendingAlignmentCount: () => pending.length,
     abortedAlignmentCount: () => aborted,
     pendingAlignmentKeys: () =>
       pending.map((item) => `${item.req.level}:${item.req.tileIndex}`).sort(),
     releaseAlignment: () => {
-      const items = pending.splice(0, pending.length);
-      for (const item of items) {
-        if (item.signal.aborted) continue;
-        void fakeTransport()(item.req, item.signal).then(item.resolve, item.reject);
-      }
+      release(fakeTransport());
     },
   };
 }
@@ -622,40 +603,17 @@ function holdAlternateColumnAlignmentTransport(): {
   pendingAlignmentCount: () => number;
   releaseAlignment: () => void;
 } {
-  const pending: Array<{
-    req: Parameters<TileTransport>[0];
-    signal: AbortSignal;
-    resolve: (value: Awaited<ReturnType<TileTransport>>) => void;
-    reject: (reason?: unknown) => void;
-  }> = [];
+  const { pending, wait, release } = createHeldRequests();
   const releasedTransport = alternateColumnTransport();
 
   return {
     transport: (req, signal) => {
       if (req.kind !== 'alignment') return fakeTransport()(req, signal);
-      return new Promise((resolve, reject) => {
-        const item = { req, signal, resolve, reject };
-        pending.push(item);
-        signal.addEventListener(
-          'abort',
-          () => {
-            const index = pending.indexOf(item);
-            if (index >= 0) pending.splice(index, 1);
-            const error = new Error('aborted');
-            error.name = 'AbortError';
-            reject(error);
-          },
-          { once: true }
-        );
-      });
+      return wait(req, signal);
     },
     pendingAlignmentCount: () => pending.length,
     releaseAlignment: () => {
-      const items = pending.splice(0, pending.length);
-      for (const item of items) {
-        if (item.signal.aborted) continue;
-        void releasedTransport(item.req, item.signal).then(item.resolve, item.reject);
-      }
+      release(releasedTransport);
     },
   };
 }
@@ -668,12 +626,7 @@ function holdCalledAlternateColumnTileTransport(
   pendingCalledTileCount: () => number;
   releaseCalledTile: () => void;
 } {
-  const pending: Array<{
-    req: Parameters<TileTransport>[0];
-    signal: AbortSignal;
-    resolve: (value: Awaited<ReturnType<TileTransport>>) => void;
-    reject: (reason?: unknown) => void;
-  }> = [];
+  const { pending, wait, release } = createHeldRequests();
   const emptyTransport = fakeTransport();
   const calledTransport = alternateColumnTransport();
 
@@ -684,29 +637,11 @@ function holdCalledAlternateColumnTileTransport(
         req.level === targetLevel &&
         req.tileIndex === tileIndex(targetGlobalBp, req.level);
       if (!isCalledTile) return emptyTransport(req, signal);
-      return new Promise((resolve, reject) => {
-        const item = { req, signal, resolve, reject };
-        pending.push(item);
-        signal.addEventListener(
-          'abort',
-          () => {
-            const index = pending.indexOf(item);
-            if (index >= 0) pending.splice(index, 1);
-            const error = new Error('aborted');
-            error.name = 'AbortError';
-            reject(error);
-          },
-          { once: true }
-        );
-      });
+      return wait(req, signal);
     },
     pendingCalledTileCount: () => pending.length,
     releaseCalledTile: () => {
-      const items = pending.splice(0, pending.length);
-      for (const item of items) {
-        if (item.signal.aborted) continue;
-        void calledTransport(item.req, item.signal).then(item.resolve, item.reject);
-      }
+      release(calledTransport);
     },
   };
 }
@@ -723,12 +658,7 @@ function holdCoverageTileAtBpTransport(targetGlobalBp: number): {
   releaseCoverage: () => void;
 } {
   let hold = true;
-  const pending: Array<{
-    req: Parameters<TileTransport>[0];
-    signal: AbortSignal;
-    resolve: (value: Awaited<ReturnType<TileTransport>>) => void;
-    reject: (reason?: unknown) => void;
-  }> = [];
+  const { pending, wait, release } = createHeldRequests();
 
   return {
     transport: (req, signal) => {
@@ -736,21 +666,7 @@ function holdCoverageTileAtBpTransport(targetGlobalBp: number): {
       if (!isCoverageRequestKind(req.kind) || !hold || req.tileIndex !== targetIndex) {
         return fakeTransport()(req, signal);
       }
-      return new Promise((resolve, reject) => {
-        const item = { req, signal, resolve, reject };
-        pending.push(item);
-        signal.addEventListener(
-          'abort',
-          () => {
-            const index = pending.indexOf(item);
-            if (index >= 0) pending.splice(index, 1);
-            const e = new Error('aborted');
-            e.name = 'AbortError';
-            reject(e);
-          },
-          { once: true }
-        );
-      });
+      return wait(req, signal);
     },
     holdCoverage: (next) => {
       hold = next;
@@ -762,11 +678,7 @@ function holdCoverageTileAtBpTransport(targetGlobalBp: number): {
       pending.map((item) => ({ level: item.req.level, priority: item.req.priority })),
     releaseCoverage: () => {
       hold = false;
-      const items = pending.splice(0, pending.length);
-      for (const item of items) {
-        if (item.signal.aborted) continue;
-        void fakeTransport()(item.req, item.signal).then(item.resolve, item.reject);
-      }
+      release(fakeTransport());
     },
   };
 }
@@ -883,10 +795,8 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
       }
       return fakeTransport()(request, signal);
     };
-    const driver = new TileEngineDriver({
-      assembly: twoChromAssembly(),
+    const driver = createTestDriver({
       source: { bamPath: '/reads.bam', indexPath: '/reads.bam.bai' },
-      baseUrl: 'http://sidecar',
       onFeed: () => undefined,
       onTileError: ({ key, reason }) => errors.push({ reason, sourceId: key.sourceId }),
       transport,
@@ -941,8 +851,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
         }
         return fakeTransport()(request, signal);
       };
-      const driver = new TileEngineDriver({
-        assembly: twoChromAssembly(),
+      const driver = createTestDriver({
         source: {
           bamPath: 'http://127.0.0.1:61234/remote/band/alignment.bam',
           remote: {
@@ -955,7 +864,6 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
             },
           },
         },
-        baseUrl: 'http://sidecar',
         onFeed: (feed: TileEngineFeed) => feeds.push(feed),
         onTileError: (failure: { key: TileKey; reason: string }) => errors.push(failure),
         transport,
@@ -1020,10 +928,8 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
 
   it('rejects an unowned same-coordinate error at the real coordinator-to-driver boundary', async () => {
     const errors = vi.fn();
-    const driver = new TileEngineDriver({
-      assembly: twoChromAssembly(),
+    const driver = createTestDriver({
       source: { bamPath: '/current.bam' },
-      baseUrl: 'http://sidecar',
       onFeed: () => {},
       onTileError: errors,
       transport: fakeTransport(),
@@ -1075,10 +981,8 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
   it('reports a still-required collar error from its older pending request epoch', async () => {
     const collar = deferred<Awaited<ReturnType<TileTransport>>>();
     const errors = vi.fn();
-    const driver = new TileEngineDriver({
-      assembly: twoChromAssembly(),
+    const driver = createTestDriver({
       source: { bamPath: '/current.bam' },
-      baseUrl: 'http://sidecar',
       onFeed: () => {},
       onTileError: errors,
       transport: (request, signal) =>
@@ -1109,10 +1013,8 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
   it('does not recover a late old collar or optional coarser tile after a camera-plan replacement', async () => {
     const oldCollar = deferred<Awaited<ReturnType<TileTransport>>>();
     const errors = vi.fn();
-    const driver = new TileEngineDriver({
-      assembly: twoChromAssembly(),
+    const driver = createTestDriver({
       source: { bamPath: '/current.bam' },
-      baseUrl: 'http://sidecar',
       onFeed: () => {},
       onTileError: errors,
       transport: (request, signal) => {
@@ -1137,8 +1039,14 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
   });
 
   it.each([
-    { name: 'dispatches all five required remote HTTP reads before pan lookahead', entersLead: false },
-    { name: 'dispatches the queued pan-lead read when the camera enters its tile', entersLead: true },
+    {
+      name: 'dispatches all five required remote HTTP reads before pan lookahead',
+      entersLead: false,
+    },
+    {
+      name: 'dispatches the queued pan-lead read when the camera enters its tile',
+      entersLead: true,
+    },
   ])('$name', async ({ entersLead }) => {
     const started: Array<{
       level: number;
@@ -1169,7 +1077,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
       started.push({ level, index, result });
       return result.promise;
     };
-    const driver = new TileEngineDriver({
+    const driver = createTestDriver({
       assembly: humanScaleAssembly(),
       source: {
         bamPath: 'http://127.0.0.1:61234/v1/00000000-0000-4000-8000-000000001342/alignment.bam',
@@ -1186,7 +1094,6 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
           },
         },
       },
-      baseUrl: 'http://sidecar',
       fetchImpl,
       onFeed: () => undefined,
     });
@@ -1271,8 +1178,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
       return result.promise;
     };
     const bamPath = 'http://127.0.0.1:61234/v1/00000000-0000-4000-8000-000000001342/alignment.bam';
-    const driver = new TileEngineDriver({
-      assembly: twoChromAssembly(),
+    const driver = createTestDriver({
       source: {
         bamPath,
         indexPath: '/cached/alignment.bai',
@@ -1288,7 +1194,6 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
           },
         },
       },
-      baseUrl: 'http://sidecar',
       fetchImpl,
       onFeed: (feed) => feeds.push(feed),
     });
@@ -1341,8 +1246,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
         });
         return result.promise;
       };
-      const driver = new TileEngineDriver({
-        assembly: twoChromAssembly(),
+      const driver = createTestDriver({
         source: {
           bamPath: kind === 'local' ? '/local/reads.bam' : 'https://remote/reads.bam',
           ...(kind === 'remote'
@@ -1359,7 +1263,6 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
               }
             : {}),
         },
-        baseUrl: 'http://sidecar',
         fetchImpl,
         onFeed: () => undefined,
       } as never);
@@ -1391,10 +1294,8 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
   it('preserves the eight-request budget for injected tile transports', async () => {
     type ResponseData = Awaited<ReturnType<TileTransport>>;
     const started: Array<ReturnType<typeof deferred<ResponseData>>> = [];
-    const driver = new TileEngineDriver({
-      assembly: twoChromAssembly(),
+    const driver = createTestDriver({
       source: { bamPath: '/injected/reads.bam' },
-      baseUrl: 'http://sidecar',
       transport: () => {
         const result = deferred<Awaited<ReturnType<TileTransport>>>();
         started.push(result);
@@ -1436,10 +1337,9 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
       );
       return Response.json(result.body, { status: result.status });
     };
-    const driver = new TileEngineDriver({
+    const driver = createTestDriver({
       assembly,
       source: { bamPath: '/local/reads.bam' },
-      baseUrl: 'http://sidecar',
       onFeed: () => undefined,
       fetchImpl,
       corridorFloorLoader: async () => null,
@@ -1483,10 +1383,8 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
       }
       return response;
     };
-    const driver = new TileEngineDriver({
-      assembly: twoChromAssembly(),
+    const driver = createTestDriver({
       source: { bamPath: '/local/reads.bam' },
-      baseUrl: 'http://sidecar',
       onFeed: () => undefined,
       corridorFloorLoader: async () => null,
       fetchImpl,
@@ -1525,10 +1423,8 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
         status: 200,
       });
     };
-    const driver = new TileEngineDriver({
-      assembly: twoChromAssembly(),
+    const driver = createTestDriver({
       source: { bamPath: '/local/whole-genome.bam', indexPath: '/local/whole-genome.bam.bai' },
-      baseUrl: 'http://sidecar',
       fetchImpl,
       onFeed: () => undefined,
     } as never);
@@ -1562,10 +1458,8 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
         { status: 200 }
       );
     };
-    const driver = new TileEngineDriver({
-      assembly: twoChromAssembly(),
+    const driver = createTestDriver({
       source: { bamPath: '/local/empty.bam' },
-      baseUrl: 'http://sidecar',
       fetchImpl,
       onFeed: () => undefined,
     } as never);
@@ -1598,13 +1492,11 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
       }
       return new Response(JSON.stringify({ bins: [0], binSize: 1024, maxDepth: 0 }));
     };
-    const driver = new TileEngineDriver({
-      assembly: twoChromAssembly(),
+    const driver = createTestDriver({
       source: {
         bamPath: 'htsget:source',
         htsget: { sourceToken: 'source', sourceIdentity: 'identity', format: 'BAM' },
       },
-      baseUrl: 'http://sidecar',
       fetchImpl,
       onFeed: () => undefined,
     } as never);
@@ -1642,8 +1534,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
         status: 200,
       });
     };
-    const driver = new TileEngineDriver({
-      assembly: twoChromAssembly(),
+    const driver = createTestDriver({
       source: {
         bamPath: 'http://127.0.0.1:61234/v1/00000000-0000-4000-8000-000000001342/alignment.bam',
         indexPath: '/cached/alignment.bai',
@@ -1658,7 +1549,6 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
           },
         },
       },
-      baseUrl: 'http://sidecar',
       fetchImpl,
       onFeed: () => undefined,
     } as never);
@@ -1693,8 +1583,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
       }
       return base(request, signal);
     };
-    const driver = new TileEngineDriver({
-      assembly: twoChromAssembly(),
+    const driver = createTestDriver({
       source: {
         bamPath: 'http://127.0.0.1:61234/v1/stable-source/alignment.bam',
         indexPath: '/cached/alignment.bam.bai',
@@ -1709,7 +1598,6 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
           },
         },
       },
-      baseUrl: 'http://sidecar',
       onFeed: (feed) => feeds.push(feed),
       transport,
     } as never);
@@ -1758,10 +1646,8 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
       }
       return fakeTransport()(request, signal);
     };
-    const driver = new TileEngineDriver({
-      assembly: twoChromAssembly(),
+    const driver = createTestDriver({
       source: { bamPath: '/reads.bam', indexPath: '/reads.bam.bai' },
-      baseUrl: 'http://sidecar',
       onFeed: () => undefined,
       onTileError: ({ reason }) => errors.push(reason),
       transport,
@@ -1793,10 +1679,8 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
       }
       return fakeTransport()(request, signal);
     };
-    const driver = new TileEngineDriver({
-      assembly: twoChromAssembly(),
+    const driver = createTestDriver({
       source: { bamPath: '/reads.bam' },
-      baseUrl: 'http://sidecar',
       onFeed: () => undefined,
       onTileError: errors,
       transport,
@@ -1824,10 +1708,8 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
       }
       return base(request, signal);
     };
-    const driver = new TileEngineDriver({
-      assembly: twoChromAssembly(),
+    const driver = createTestDriver({
       source: { bamPath: '/empty.bam' },
-      baseUrl: 'http://sidecar',
       onFeed: (feed) => feeds.push(feed),
       transport,
     });
@@ -1871,10 +1753,9 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
       }
       return response;
     };
-    const driver = new TileEngineDriver({
+    const driver = createTestDriver({
       assembly,
       source: { bamPath: '/empty.bam' },
-      baseUrl: 'http://sidecar',
       onFeed: (feed) => feeds.push(feed),
       transport,
     });
@@ -1929,10 +1810,8 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
         },
       };
     };
-    const driver = new TileEngineDriver({
-      assembly: twoChromAssembly(),
+    const driver = createTestDriver({
       source: { bamPath: '/halo.bam' },
-      baseUrl: 'http://sidecar',
       onFeed: (feed) => feeds.push(feed),
       transport,
     });
@@ -2073,10 +1952,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
 
   it('publishes finer exact coverage over conflicting coarser coverage values', () => {
     const feeds: TileEngineFeed[] = [];
-    const driver = new TileEngineDriver({
-      assembly: twoChromAssembly(),
-      source: { bamPath: '/fake.bam' },
-      baseUrl: 'http://sidecar',
+    const driver = createTestDriver({
       onFeed: (feed) => feeds.push(feed),
       transport: fakeTransport(),
     } as never);
@@ -2150,10 +2026,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
 
   it('does not let a finer tile on another chromosome force a finer grid on the current viewport', () => {
     const feeds: TileEngineFeed[] = [];
-    const driver = new TileEngineDriver({
-      assembly: twoChromAssembly(),
-      source: { bamPath: '/fake.bam' },
-      baseUrl: 'http://sidecar',
+    const driver = createTestDriver({
       onFeed: (feed) => feeds.push(feed),
       transport: fakeTransport(),
     } as never);
@@ -2221,10 +2094,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
 
   it('keeps a finer exact tile over a conflicting coarser exact tile', () => {
     const feeds: TileEngineFeed[] = [];
-    const driver = new TileEngineDriver({
-      assembly: twoChromAssembly(),
-      source: { bamPath: '/fake.bam' },
-      baseUrl: 'http://sidecar',
+    const driver = createTestDriver({
       onFeed: (feed) => feeds.push(feed),
       transport: fakeTransport(),
     } as never);
@@ -2275,10 +2145,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
 
   it('treats an exact zero as data when it is finer than coarser coverage', () => {
     const feeds: TileEngineFeed[] = [];
-    const driver = new TileEngineDriver({
-      assembly: twoChromAssembly(),
-      source: { bamPath: '/fake.bam' },
-      baseUrl: 'http://sidecar',
+    const driver = createTestDriver({
       onFeed: (feed) => feeds.push(feed),
       transport: fakeTransport(),
     } as never);
@@ -2329,10 +2196,8 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
 
   it('does not retain an unverified resident base layer on the driver', () => {
     const feeds: TileEngineFeed[] = [];
-    const driver = new TileEngineDriver({
-      assembly: twoChromAssembly(),
+    const driver = createTestDriver({
       source: { bamPath: '/active.bam' },
-      baseUrl: 'http://sidecar',
       onFeed: (feed) => feeds.push(feed),
       transport: fakeTransport(),
     } as never);
@@ -2368,10 +2233,8 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
 
   it('keeps finer exact zero over a coarser exact value', () => {
     const feeds: TileEngineFeed[] = [];
-    const driver = new TileEngineDriver({
-      assembly: twoChromAssembly(),
+    const driver = createTestDriver({
       source: { bamPath: '/active.bam' },
-      baseUrl: 'http://sidecar',
       onFeed: (feed) => feeds.push(feed),
       transport: fakeTransport(),
     } as never);
@@ -2421,10 +2284,8 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
 
   it('does not let a partial one-base source claim a whole coarse destination bin', () => {
     const feeds: TileEngineFeed[] = [];
-    const driver = new TileEngineDriver({
-      assembly: twoChromAssembly(),
+    const driver = createTestDriver({
       source: { bamPath: '/active.bam' },
-      baseUrl: 'http://sidecar',
       onFeed: (feed) => feeds.push(feed),
       transport: fakeTransport(),
     } as never);
@@ -2477,10 +2338,8 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
 
   it('unions complementary exact spans without a false gap', () => {
     const feeds: TileEngineFeed[] = [];
-    const driver = new TileEngineDriver({
-      assembly: twoChromAssembly(),
+    const driver = createTestDriver({
       source: { bamPath: '/active.bam' },
-      baseUrl: 'http://sidecar',
       onFeed: (feed) => feeds.push(feed),
       transport: fakeTransport(),
     } as never);
@@ -3142,10 +3001,8 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
     const feeds: TileEngineFeed[] = [];
     const requests: Array<Parameters<TileTransport>[0]> = [];
     const assembly = humanScaleAssembly();
-    const driver = new TileEngineDriver({
+    const driver = createTestDriver({
       assembly,
-      source: { bamPath: '/fake.bam' },
-      baseUrl: 'http://sidecar',
       onFeed: (f) => feeds.push(f),
       transport: recordingTransport(requests),
     } as never);
@@ -3172,10 +3029,8 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
     const feeds: TileEngineFeed[] = [];
     const requests: Array<Parameters<TileTransport>[0]> = [];
     const assembly = humanScaleAssembly();
-    const driver = new TileEngineDriver({
+    const driver = createTestDriver({
       assembly,
-      source: { bamPath: '/fake.bam' },
-      baseUrl: 'http://sidecar',
       onFeed: (f) => feeds.push(f),
       transport: recordingTransport(requests),
     } as never);
@@ -3204,10 +3059,8 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
 
   it('reports cache-only presentation failure when no covering surface exists', () => {
     const feeds: TileEngineFeed[] = [];
-    const driver = new TileEngineDriver({
+    const driver = createTestDriver({
       assembly: humanScaleAssembly(),
-      source: { bamPath: '/fake.bam' },
-      baseUrl: 'http://sidecar',
       onFeed: (feed) => feeds.push(feed),
       transport: fakeTransport(),
     } as never);
@@ -3221,10 +3074,8 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
     const feeds: TileEngineFeed[] = [];
     const requests: Array<Parameters<TileTransport>[0]> = [];
     const reused = vi.fn();
-    const driver = new TileEngineDriver({
+    const driver = createTestDriver({
       assembly: humanScaleAssembly(),
-      source: { bamPath: '/fake.bam' },
-      baseUrl: 'http://sidecar',
       onFeed: (feed) => feeds.push(feed),
       onReadPresentationReuse: reused,
       transport: recordingTransport(requests),
@@ -3253,10 +3104,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
 
   it('memoizes an identical fixed-view coverage generation without rematerializing or republishing it', async () => {
     const feeds: TileEngineFeed[] = [];
-    const driver = new TileEngineDriver({
-      assembly: twoChromAssembly(),
-      source: { bamPath: '/fake.bam' },
-      baseUrl: 'http://sidecar',
+    const driver = createTestDriver({
       onFeed: (feed) => feeds.push(feed),
       transport: fakeTransport(),
     } as never);
@@ -3281,10 +3129,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
 
   it('keeps read-detail coverage resident without republishing inside the same loaded read window', async () => {
     const feeds: TileEngineFeed[] = [];
-    const driver = new TileEngineDriver({
-      assembly: twoChromAssembly(),
-      source: { bamPath: '/fake.bam' },
-      baseUrl: 'http://sidecar',
+    const driver = createTestDriver({
       onFeed: (feed) => feeds.push(feed),
       transport: seamDuplicateTransport(),
     } as never);
@@ -3329,10 +3174,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
   });
 
   it('computes soft retention once per committed viewport', () => {
-    const driver = new TileEngineDriver({
-      assembly: twoChromAssembly(),
-      source: { bamPath: '/fake.bam' },
-      baseUrl: 'http://sidecar',
+    const driver = createTestDriver({
       onFeed: () => {},
       transport: fakeTransport(),
     } as never);
@@ -3352,10 +3194,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
   it('mean-pools a complete nonuniform exact child hierarchy identically to its exact parent', () => {
     const compose = (level: number, binSize: number, bins: number[]) => {
       const feeds: TileEngineFeed[] = [];
-      const driver = new TileEngineDriver({
-        assembly: twoChromAssembly(),
-        source: { bamPath: '/fake.bam' },
-        baseUrl: 'http://sidecar',
+      const driver = createTestDriver({
         onFeed: (feed) => feeds.push(feed),
         transport: fakeTransport(),
       } as never);
@@ -3419,10 +3258,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
 
   it('does not publish or rematerialize when an incomplete finer exact arrival cannot replace a complete parent authority', async () => {
     const feeds: TileEngineFeed[] = [];
-    const driver = new TileEngineDriver({
-      assembly: twoChromAssembly(),
-      source: { bamPath: '/fake.bam' },
-      baseUrl: 'http://sidecar',
+    const driver = createTestDriver({
       onFeed: (feed) => feeds.push(feed),
       transport: fakeTransport(),
     } as never);
@@ -3534,17 +3370,11 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
     const range = { start: 2_000_000, end: 4_000_000 };
     const feedsA: TileEngineFeed[] = [];
     const feedsB: TileEngineFeed[] = [];
-    const driverA = new TileEngineDriver({
-      assembly: twoChromAssembly(),
-      source: { bamPath: '/fake.bam' },
-      baseUrl: 'http://sidecar',
+    const driverA = createTestDriver({
       onFeed: (feed) => feedsA.push(feed),
       transport: fakeTransport(),
     } as never);
-    const driverB = new TileEngineDriver({
-      assembly: twoChromAssembly(),
-      source: { bamPath: '/fake.bam' },
-      baseUrl: 'http://sidecar',
+    const driverB = createTestDriver({
       onFeed: (feed) => feedsB.push(feed),
       transport: fakeTransport(),
     } as never);
@@ -3563,10 +3393,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
 
   it('invalidates the fixed-view memo when an exact coverage generation changes', () => {
     const feeds: TileEngineFeed[] = [];
-    const driver = new TileEngineDriver({
-      assembly: twoChromAssembly(),
-      source: { bamPath: '/fake.bam' },
-      baseUrl: 'http://sidecar',
+    const driver = createTestDriver({
       onFeed: (feed) => feeds.push(feed),
       transport: fakeTransport(),
     } as never);
@@ -3632,10 +3459,8 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
     const feeds: TileEngineFeed[] = [];
     const requests: Array<Parameters<TileTransport>[0]> = [];
     const assembly = humanScaleAssembly();
-    const driver = new TileEngineDriver({
+    const driver = createTestDriver({
       assembly,
-      source: { bamPath: '/fake.bam' },
-      baseUrl: 'http://sidecar',
       onFeed: (f) => feeds.push(f),
       transport: recordingTransport(requests),
     } as never);
@@ -3663,7 +3488,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
     const feeds: TileEngineFeed[] = [];
     const requests: Array<Parameters<TileTransport>[0]> = [];
     const assembly = humanScaleAssembly();
-    const driver = new TileEngineDriver({
+    const driver = createTestDriver({
       assembly,
       source: {
         bamPath: 'http://127.0.0.1:45678/alignment',
@@ -3678,7 +3503,6 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
           },
         },
       },
-      baseUrl: 'http://sidecar',
       onFeed: (f) => feeds.push(f),
       transport: recordingTransport(requests),
     } as never);
@@ -3723,7 +3547,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
     const feeds: TileEngineFeed[] = [];
     const requests: Array<Parameters<TileTransport>[0]> = [];
     const assembly = humanScaleAssembly();
-    const driver = new TileEngineDriver({
+    const driver = createTestDriver({
       assembly,
       source: {
         bamPath: 'http://127.0.0.1:45678/alignment',
@@ -3739,7 +3563,6 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
           },
         },
       },
-      baseUrl: 'http://sidecar',
       onFeed: (feed) => feeds.push(feed),
       transport: recordingTransport(requests),
     } as never);
@@ -3772,8 +3595,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
         },
       };
     };
-    const driver = new TileEngineDriver({
-      assembly: twoChromAssembly(),
+    const driver = createTestDriver({
       source: {
         bamPath: 'http://127.0.0.1:45678/alignment',
         indexPath: '/cached/remote.bam.bai',
@@ -3787,7 +3609,6 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
           },
         },
       },
-      baseUrl: 'http://sidecar',
       onFeed: (feed) => feeds.push(feed),
       transport,
     } as never);
@@ -3844,7 +3665,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
         },
       };
     };
-    const driver = new TileEngineDriver({
+    const driver = createTestDriver({
       assembly,
       source: {
         bamPath: 'http://127.0.0.1:45678/alignment',
@@ -3860,7 +3681,6 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
           },
         },
       },
-      baseUrl: 'http://sidecar',
       onFeed: (feed) => feeds.push(feed),
       transport,
     } as never);
@@ -3897,10 +3717,8 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
     const feeds: TileEngineFeed[] = [];
     const requests: Array<Parameters<TileTransport>[0]> = [];
     const assembly = humanScaleAssembly();
-    const driver = new TileEngineDriver({
+    const driver = createTestDriver({
       assembly,
-      source: { bamPath: '/fake.bam' },
-      baseUrl: 'http://sidecar',
       onFeed: (f) => feeds.push(f),
       transport: recordingTransport(requests),
     } as never);
@@ -3984,10 +3802,8 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
     const feeds: TileEngineFeed[] = [];
     const requests: Array<Parameters<TileTransport>[0]> = [];
     const assembly = humanScaleAssembly();
-    const driver = new TileEngineDriver({
+    const driver = createTestDriver({
       assembly,
-      source: { bamPath: '/fake.bam' },
-      baseUrl: 'http://sidecar',
       onFeed: (f) => feeds.push(f),
       transport: recordingTransport(requests),
     } as never);
@@ -4024,10 +3840,8 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
     const feeds: TileEngineFeed[] = [];
     const requests: Array<Parameters<TileTransport>[0]> = [];
     const assembly = humanScaleAssembly();
-    const driver = new TileEngineDriver({
+    const driver = createTestDriver({
       assembly,
-      source: { bamPath: '/fake.bam' },
-      baseUrl: 'http://sidecar',
       onFeed: (f) => feeds.push(f),
       transport: recordingTransport(requests),
     } as never);
@@ -4066,7 +3880,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
   it('drops obsolete pending remote read lookahead during a sustained side-pan', async () => {
     const neverSettlingTransport: TileTransport = () => new Promise(() => {});
     const assembly = humanScaleAssembly();
-    const driver = new TileEngineDriver({
+    const driver = createTestDriver({
       assembly,
       source: {
         bamPath: 'http://127.0.0.1:45678/v1/source/alignment.cram',
@@ -4082,7 +3896,6 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
           },
         },
       },
-      baseUrl: 'http://sidecar',
       onFeed: () => {},
       transport: neverSettlingTransport,
     } as never);
@@ -4113,10 +3926,8 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
     const feeds: TileEngineFeed[] = [];
     const requests: Array<Parameters<TileTransport>[0]> = [];
     const assembly = humanScaleAssembly();
-    const driver = new TileEngineDriver({
+    const driver = createTestDriver({
       assembly,
-      source: { bamPath: '/fake.bam' },
-      baseUrl: 'http://sidecar',
       onFeed: (f) => feeds.push(f),
       transport: recordingTransport(requests),
     } as never);
@@ -4205,10 +4016,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
 
   it('does not republish an identical resident exact-read feed on read-level pan commits', async () => {
     const feeds: TileEngineFeed[] = [];
-    const driver = new TileEngineDriver({
-      assembly: twoChromAssembly(),
-      source: { bamPath: '/fake.bam' },
-      baseUrl: 'http://sidecar',
+    const driver = createTestDriver({
       onFeed: (f) => feeds.push(f),
       transport: seamDuplicateTransport(),
     } as never);
@@ -4240,10 +4048,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
 
   it('composes a bounded resident read halo from already-prefetched BAM tiles', async () => {
     const feeds: TileEngineFeed[] = [];
-    const driver = new TileEngineDriver({
-      assembly: twoChromAssembly(),
-      source: { bamPath: '/fake.bam' },
-      baseUrl: 'http://sidecar',
+    const driver = createTestDriver({
       onFeed: (f) => feeds.push(f),
       transport: seamDuplicateTransport(),
     } as never);
@@ -4263,10 +4068,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
   });
 
   it('keeps guide projections reusable without carrying broad view state into exact-read detail', () => {
-    const driver = new TileEngineDriver({
-      assembly: twoChromAssembly(),
-      source: { bamPath: '/fake.bam' },
-      baseUrl: 'http://sidecar',
+    const driver = createTestDriver({
       onFeed: () => {},
       transport: seamDuplicateTransport(),
     } as never);
@@ -4359,10 +4161,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
   });
 
   it('retires viewport-derived exact-read state without evicting reusable raw BAM tiles', () => {
-    const driver = new TileEngineDriver({
-      assembly: twoChromAssembly(),
-      source: { bamPath: '/fake.bam' },
-      baseUrl: 'http://sidecar',
+    const driver = createTestDriver({
       onFeed: () => {},
       transport: seamDuplicateTransport(),
     } as never);
@@ -4427,10 +4226,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
   });
 
   it('uses display pixels—not the supersampled coverage grid—as exact-read authority', () => {
-    const driver = new TileEngineDriver({
-      assembly: twoChromAssembly(),
-      source: { bamPath: '/fake.bam' },
-      baseUrl: 'http://sidecar',
+    const driver = createTestDriver({
       onFeed: () => {},
       transport: seamDuplicateTransport(),
     } as never);
@@ -4450,10 +4246,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
   });
 
   it('holds one covering read generation until the complete prefetched band is ready', () => {
-    const driver = new TileEngineDriver({
-      assembly: twoChromAssembly(),
-      source: { bamPath: '/fake.bam' },
-      baseUrl: 'http://sidecar',
+    const driver = createTestDriver({
       onFeed: () => {},
       transport: seamDuplicateTransport(),
     } as never);
@@ -4563,10 +4356,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
   });
 
   it('keeps every visible boundary-crossing read before and after offscreen halo completion', () => {
-    const driver = new TileEngineDriver({
-      assembly: twoChromAssembly(),
-      source: { bamPath: '/fake.bam' },
-      baseUrl: 'http://sidecar',
+    const driver = createTestDriver({
       onFeed: () => {},
       transport: seamDuplicateTransport(),
     } as never);
@@ -4650,10 +4440,8 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
       { id: 'chrA', displayName: 'chrA', length: 40_000, cytobands: [] },
       { id: 'chrB', displayName: 'chrB', length: 32_000, cytobands: [] },
     ] as never);
-    const driver = new TileEngineDriver({
+    const driver = createTestDriver({
       assembly,
-      source: { bamPath: '/fake.bam' },
-      baseUrl: 'http://sidecar',
       onFeed: () => {},
       transport: seamDuplicateTransport(),
     } as never);
@@ -4749,10 +4537,8 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
         truncated: false,
       },
     });
-    const driver = new TileEngineDriver({
+    const driver = createTestDriver({
       assembly,
-      source: { bamPath: '/fake.bam' },
-      baseUrl: 'http://sidecar',
       onFeed: (feed) => feeds.push(feed),
       transport: (request: Parameters<TileTransport>[0], signal: AbortSignal) => {
         if (request.kind !== 'alignment') return fakeTransport()(request, signal);
@@ -4836,10 +4622,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
     const feeds: TileEngineFeed[] = [];
     const held = holdCoverageTransport();
     held.holdCoverage(true);
-    const driver = new TileEngineDriver({
-      assembly: twoChromAssembly(),
-      source: { bamPath: '/fake.bam' },
-      baseUrl: 'http://sidecar',
+    const driver = createTestDriver({
       onFeed: (feed) => feeds.push(feed),
       transport: held.transport,
     } as never);
@@ -4890,10 +4673,8 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
     async (spanBp) => {
       const feeds: TileEngineFeed[] = [];
       const requests: Array<Parameters<TileTransport>[0]> = [];
-      const driver = new TileEngineDriver({
+      const driver = createTestDriver({
         assembly: humanScaleAssembly(),
-        source: { bamPath: '/fake.bam' },
-        baseUrl: 'http://sidecar',
         onFeed: (feed) => feeds.push(feed),
         transport: recordingTransport(requests),
       } as never);
@@ -4962,10 +4743,8 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
     'replaces the detailed seed across the whole %ibp viewport after widening and panning',
     async (spanBp) => {
       const feeds: TileEngineFeed[] = [];
-      const driver = new TileEngineDriver({
+      const driver = createTestDriver({
         assembly: humanScaleAssembly(),
-        source: { bamPath: '/fake.bam' },
-        baseUrl: 'http://sidecar',
         onFeed: (feed) => feeds.push(feed),
         transport: fakeTransport(),
       } as never);
@@ -5038,7 +4817,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
     const assembly = buildAssembly('bounded-pan', 'bounded pan', [
       { id: 'chrA', displayName: 'chrA', length: 1_000_000, cytobands: [] },
     ] as never);
-    const driver = new TileEngineDriver({
+    const driver = createTestDriver({
       assembly,
       source: {
         bamPath: 'http://bounded.test/reads.bam',
@@ -5051,7 +4830,6 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
           },
         },
       },
-      baseUrl: 'http://sidecar',
       onFeed: (feed) => feeds.push(feed),
       transport: recordingTransport(requests),
     } as never);
@@ -5106,10 +4884,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
 
   it('publishes exact one-base coverage with reads when deep zoom magnifies bases beyond one pixel', async () => {
     const feeds: TileEngineFeed[] = [];
-    const driver = new TileEngineDriver({
-      assembly: twoChromAssembly(),
-      source: { bamPath: '/fake.bam' },
-      baseUrl: 'http://sidecar',
+    const driver = createTestDriver({
       onFeed: (feed) => feeds.push(feed),
       transport: fakeTransport(),
     } as never);
@@ -5138,10 +4913,8 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
     const feeds: TileEngineFeed[] = [];
     const requests: Array<Parameters<TileTransport>[0]> = [];
     const assembly = humanScaleAssembly();
-    const driver = new TileEngineDriver({
+    const driver = createTestDriver({
       assembly,
-      source: { bamPath: '/fake.bam' },
-      baseUrl: 'http://sidecar',
       onFeed: (f) => feeds.push(f),
       transport: recordingTransport(requests),
     } as never);
@@ -5214,10 +4987,8 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
   it('prepares fine coverage before read preparation at the production sample width', async () => {
     const feeds: TileEngineFeed[] = [];
     const requests: Array<Parameters<TileTransport>[0]> = [];
-    const driver = new TileEngineDriver({
+    const driver = createTestDriver({
       assembly: humanScaleAssembly(),
-      source: { bamPath: '/fake.bam' },
-      baseUrl: 'http://sidecar',
       onFeed: (feed) => feeds.push(feed),
       transport: recordingTransport(requests),
     } as never);
@@ -5240,10 +5011,8 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
   it('publishes current blend coverage while every alignment request remains unresolved', async () => {
     const feeds: TileEngineFeed[] = [];
     const held = holdAlternateColumnAlignmentTransport();
-    const driver = new TileEngineDriver({
+    const driver = createTestDriver({
       assembly: humanScaleAssembly(),
-      source: { bamPath: '/fake.bam' },
-      baseUrl: 'http://sidecar',
       onFeed: (feed) => feeds.push(feed),
       transport: held.transport,
     } as never);
@@ -5288,10 +5057,8 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
       const feeds: TileEngineFeed[] = [];
       const retrying = coverageNotReadyOnceTransport();
       const assembly = humanScaleAssembly();
-      const driver = new TileEngineDriver({
+      const driver = createTestDriver({
         assembly,
-        source: { bamPath: '/fake.bam' },
-        baseUrl: 'http://sidecar',
         onFeed: (f) => feeds.push(f),
         transport: retrying.transport,
         timeoutMs: 5_000,
@@ -5332,10 +5099,8 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
     const feeds: TileEngineFeed[] = [];
     const requests: Array<Parameters<TileTransport>[0]> = [];
     const assembly = humanScaleAssembly();
-    const driver = new TileEngineDriver({
+    const driver = createTestDriver({
       assembly,
-      source: { bamPath: '/fake.bam' },
-      baseUrl: 'http://sidecar',
       onFeed: (f) => feeds.push(f),
       transport: recordingTransport(requests),
     } as never);
@@ -5368,10 +5133,8 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
   it('reports nonzero current-LOD coverage composition diagnostics separately from geometric coverage', async () => {
     const feeds: TileEngineFeed[] = [];
     const assembly = humanScaleAssembly();
-    const driver = new TileEngineDriver({
+    const driver = createTestDriver({
       assembly,
-      source: { bamPath: '/fake.bam' },
-      baseUrl: 'http://sidecar',
       onFeed: (f) => feeds.push(f),
       transport: positionAwareFakeTransport(),
     } as never);
@@ -5402,10 +5165,8 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
     const feeds: TileEngineFeed[] = [];
     const requests: Array<Parameters<TileTransport>[0]> = [];
     const assembly = humanScaleAssembly();
-    const driver = new TileEngineDriver({
+    const driver = createTestDriver({
       assembly,
-      source: { bamPath: '/fake.bam' },
-      baseUrl: 'http://sidecar',
       onFeed: (f) => feeds.push(f),
       transport: recordingTransport(requests),
     } as never);
@@ -5443,10 +5204,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
 
   it('bug #2 — coverage binSize REFINES on zoom-in (not stuck)', async () => {
     const feeds: TileEngineFeed[] = [];
-    const driver = new TileEngineDriver({
-      assembly: twoChromAssembly(),
-      source: { bamPath: '/fake.bam' },
-      baseUrl: 'http://sidecar',
+    const driver = createTestDriver({
       onFeed: (f) => feeds.push(f),
       transport: fakeTransport(),
     } as never);
@@ -5468,10 +5226,8 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
     const feeds: TileEngineFeed[] = [];
     const assembly = humanScaleAssembly();
     const held = holdCoverageLevelsAtOrBelowTransport(10);
-    const driver = new TileEngineDriver({
+    const driver = createTestDriver({
       assembly,
-      source: { bamPath: '/fake.bam' },
-      baseUrl: 'http://sidecar',
       onFeed: (f) => feeds.push(f),
       transport: held.transport,
     } as never);
@@ -5509,10 +5265,8 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
   it('keeps human-scale 1Mb coverage bins below two density columns after overview zoom-in', async () => {
     const feeds: TileEngineFeed[] = [];
     const assembly = humanScaleAssembly();
-    const driver = new TileEngineDriver({
+    const driver = createTestDriver({
       assembly,
-      source: { bamPath: '/fake.bam' },
-      baseUrl: 'http://sidecar',
       onFeed: (f) => feeds.push(f),
       transport: fakeTransport(),
     } as never);
@@ -5546,10 +5300,8 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
   it('publishes current-LOD coverage across the ready same-level pan band, not only the committed viewport', async () => {
     const feeds: TileEngineFeed[] = [];
     const assembly = humanScaleAssembly();
-    const driver = new TileEngineDriver({
+    const driver = createTestDriver({
       assembly,
-      source: { bamPath: '/fake.bam' },
-      baseUrl: 'http://sidecar',
       onFeed: (f) => feeds.push(f),
       transport: positionAwareFakeTransport(),
     } as never);
@@ -5595,10 +5347,8 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
     };
     const held = holdCoverageTileAtBpTransport(settledRange.end + 700_000);
     held.holdCoverage(false);
-    const driver = new TileEngineDriver({
+    const driver = createTestDriver({
       assembly,
-      source: { bamPath: '/fake.bam' },
-      baseUrl: 'http://sidecar',
       onFeed: (f) => feeds.push(f),
       transport: held.transport,
     } as never);
@@ -5641,10 +5391,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
 
   it('reports coverage composition depth for the committed viewport, not whole overlapping tiles', async () => {
     const feeds: TileEngineFeed[] = [];
-    const driver = new TileEngineDriver({
-      assembly: twoChromAssembly(),
-      source: { bamPath: '/fake.bam' },
-      baseUrl: 'http://sidecar',
+    const driver = createTestDriver({
       onFeed: (f) => feeds.push(f),
       transport: zeroInFirstHalfCoverageTransport(),
     } as never);
@@ -5671,10 +5418,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
 
   it('reports coverage composition depth for the supplied renderer viewport during pan', async () => {
     const feeds: TileEngineFeed[] = [];
-    const driver = new TileEngineDriver({
-      assembly: twoChromAssembly(),
-      source: { bamPath: '/fake.bam' },
-      baseUrl: 'http://sidecar',
+    const driver = createTestDriver({
       onFeed: (f) => feeds.push(f),
       transport: zeroInFirstHalfCoverageTransport(),
     } as never);
@@ -5702,10 +5446,8 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
 
   it('emits compact offset coverage for a late chromosome instead of global-zero-padding it', async () => {
     const feeds: TileEngineFeed[] = [];
-    const driver = new TileEngineDriver({
+    const driver = createTestDriver({
       assembly: lateChromAssembly(),
-      source: { bamPath: '/fake.bam' },
-      baseUrl: 'http://sidecar',
       onFeed: (f) => feeds.push(f),
       transport: positionAwareFakeTransport(),
     } as never);
@@ -5734,10 +5476,8 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
     const feeds: TileEngineFeed[] = [];
     const held = holdCoverageTransport();
     const assembly = humanScaleAssembly();
-    const driver = new TileEngineDriver({
+    const driver = createTestDriver({
       assembly,
-      source: { bamPath: '/fake.bam' },
-      baseUrl: 'http://sidecar',
       onFeed: (f) => feeds.push(f),
       transport: held.transport,
     } as never);
@@ -5769,10 +5509,8 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
     const feeds: TileEngineFeed[] = [];
     const held = holdCoverageTransport();
     const assembly = humanScaleAssembly();
-    const driver = new TileEngineDriver({
+    const driver = createTestDriver({
       assembly,
-      source: { bamPath: '/fake.bam' },
-      baseUrl: 'http://sidecar',
       onFeed: (f) => feeds.push(f),
       transport: held.transport,
     } as never);
@@ -5829,10 +5567,8 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
     const feeds: TileEngineFeed[] = [];
     const held = holdCoverageTransport();
     const assembly = humanScaleAssembly();
-    const driver = new TileEngineDriver({
+    const driver = createTestDriver({
       assembly,
-      source: { bamPath: '/fake.bam' },
-      baseUrl: 'http://sidecar',
       onFeed: (f) => feeds.push(f),
       transport: held.transport,
     } as never);
@@ -5885,10 +5621,8 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
     const targetGlobalBp = targetChromGlobalStart + 5_500_000;
     const held = holdCoverageTileAtBpTransport(targetGlobalBp);
     held.holdCoverage(false);
-    const driver = new TileEngineDriver({
+    const driver = createTestDriver({
       assembly,
-      source: { bamPath: '/fake.bam' },
-      baseUrl: 'http://sidecar',
       onFeed: (f) => feeds.push(f),
       transport: held.transport,
     } as never);
@@ -5930,10 +5664,8 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
       start: targetRange.end + 250_000,
       end: targetRange.end + 350_000,
     };
-    const driver = new TileEngineDriver({
+    const driver = createTestDriver({
       assembly,
-      source: { bamPath: '/fake.bam' },
-      baseUrl: 'http://sidecar',
       onFeed: (f) => feeds.push(f),
       transport: offscreenPeakCoverageTransport(offscreenPeak),
     } as never);
@@ -5964,10 +5696,8 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
     )!.globalStartBp;
     const center = targetChromGlobalStart + 5_500_000;
     const initialRange = { start: center - 45_000, end: center + 45_000 };
-    const driver = new TileEngineDriver({
+    const driver = createTestDriver({
       assembly,
-      source: { bamPath: '/fake.bam' },
-      baseUrl: 'http://sidecar',
       onFeed: (f) => feeds.push(f),
       transport: fakeTransport(),
     } as never);
@@ -6056,10 +5786,8 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
     const feeds: TileEngineFeed[] = [];
     const held = holdCoverageTransport();
     const assembly = humanScaleAssembly();
-    const driver = new TileEngineDriver({
+    const driver = createTestDriver({
       assembly,
-      source: { bamPath: '/fake.bam' },
-      baseUrl: 'http://sidecar',
       onFeed: (f) => feeds.push(f),
       transport: held.transport,
     } as never);
@@ -6119,10 +5847,8 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
     )!.globalStartBp;
     const targetGlobalBp = targetChromGlobalStart + 5_500_000;
     const held = holdCoverageTileAtBpTransport(targetGlobalBp);
-    const driver = new TileEngineDriver({
+    const driver = createTestDriver({
       assembly,
-      source: { bamPath: '/fake.bam' },
-      baseUrl: 'http://sidecar',
       onFeed: (f) => feeds.push(f),
       transport: held.transport,
     } as never);
@@ -6163,10 +5889,8 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
     )!.globalStartBp;
     const targetGlobalBp = targetChromGlobalStart + 42_000_000;
     const held = holdCoverageTileAtBpTransport(targetGlobalBp);
-    const driver = new TileEngineDriver({
+    const driver = createTestDriver({
       assembly,
-      source: { bamPath: '/fake.bam' },
-      baseUrl: 'http://sidecar',
       onFeed: (f) => feeds.push(f),
       transport: held.transport,
     } as never);
@@ -6223,10 +5947,8 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
     )!.globalStartBp;
     const targetGlobalBp = targetChromGlobalStart + 42_000_000;
     const held = holdCoverageTileAtBpTransport(targetGlobalBp);
-    const driver = new TileEngineDriver({
+    const driver = createTestDriver({
       assembly,
-      source: { bamPath: '/fake.bam' },
-      baseUrl: 'http://sidecar',
       onFeed: (f) => feeds.push(f),
       transport: held.transport,
     } as never);
@@ -6258,10 +5980,8 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
     const assembly = humanScaleAssembly();
     const broadTileBp = 2_500_000_000;
     const held = holdCoverageTileAtBpTransport(broadTileBp);
-    const driver = new TileEngineDriver({
+    const driver = createTestDriver({
       assembly,
-      source: { bamPath: '/fake.bam' },
-      baseUrl: 'http://sidecar',
       onFeed: (f) => feeds.push(f),
       transport: held.transport,
     } as never);
@@ -6305,10 +6025,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
   it('does not publish partial or empty current-level coverage while a visible tile is pending', async () => {
     const feeds: TileEngineFeed[] = [];
     const held = holdCoverageTileAtBpTransport(3_000_000);
-    const driver = new TileEngineDriver({
-      assembly: twoChromAssembly(),
-      source: { bamPath: '/fake.bam' },
-      baseUrl: 'http://sidecar',
+    const driver = createTestDriver({
       onFeed: (f) => feeds.push(f),
       transport: held.transport,
     } as never);
@@ -6340,10 +6057,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
 
   it('bug #3 — reads PRESENT after a re-zoom to a NEW chromosome', async () => {
     const feeds: TileEngineFeed[] = [];
-    const driver = new TileEngineDriver({
-      assembly: twoChromAssembly(),
-      source: { bamPath: '/fake.bam' },
-      baseUrl: 'http://sidecar',
+    const driver = createTestDriver({
       onFeed: (f) => feeds.push(f),
       transport: fakeTransport(),
     } as never);
@@ -6368,10 +6082,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
 
   it('projects sidecar alternate-column summaries onto the assembly-global axis', async () => {
     const feeds: TileEngineFeed[] = [];
-    const driver = new TileEngineDriver({
-      assembly: twoChromAssembly(),
-      source: { bamPath: '/fake.bam' },
-      baseUrl: 'http://sidecar',
+    const driver = createTestDriver({
       onFeed: (f) => feeds.push(f),
       transport: alternateColumnTransport(),
     } as never);
@@ -6400,10 +6111,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
     const feeds: TileEngineFeed[] = [];
     const requests: Array<Parameters<TileTransport>[0]> = [];
     const base = alternateColumnTransport();
-    const driver = new TileEngineDriver({
-      assembly: twoChromAssembly(),
-      source: { bamPath: '/fake.bam' },
-      baseUrl: 'http://sidecar',
+    const driver = createTestDriver({
       onFeed: (feed) => feeds.push(feed),
       transport: async (request, signal) => {
         requests.push(request);
@@ -6448,10 +6156,8 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
     const feeds: TileEngineFeed[] = [];
     const alignmentLevels = new Set<number>();
     const transport = alternateColumnTransport();
-    const driver = new TileEngineDriver({
-      assembly: twoChromAssembly(),
+    const driver = createTestDriver({
       source: { bamPath: '/reads.bam', indexPath: '/reads.bam.bai' },
-      baseUrl: 'http://sidecar',
       onFeed: (feed) => feeds.push(feed),
       transport: (request, signal) => {
         if (request.kind === 'alignment') alignmentLevels.add(request.level);
@@ -6477,10 +6183,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
   it('publishes late first-histogram mutation columns after coverage is already reusable', async () => {
     const feeds: TileEngineFeed[] = [];
     const held = holdAlternateColumnAlignmentTransport();
-    const driver = new TileEngineDriver({
-      assembly: twoChromAssembly(),
-      source: { bamPath: '/fake.bam' },
-      baseUrl: 'http://sidecar',
+    const driver = createTestDriver({
       onFeed: (feed) => feeds.push(feed),
       transport: held.transport,
     } as never);
@@ -6512,10 +6215,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
     const calledPosition = 7_500_037;
     const expectedColumnPosition = tileIndex(calledPosition, 2) * tileSpanBp(2) + 37;
     const held = holdCalledAlternateColumnTileTransport(calledPosition, 2);
-    const driver = new TileEngineDriver({
-      assembly: twoChromAssembly(),
-      source: { bamPath: '/fake.bam' },
-      baseUrl: 'http://sidecar',
+    const driver = createTestDriver({
       onFeed: (feed) => feeds.push(feed),
       transport: held.transport,
     } as never);
@@ -6571,10 +6271,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
 
   it('debugSnapshot attributes exact-read records to visible alignment tile payloads', async () => {
     const feeds: TileEngineFeed[] = [];
-    const driver = new TileEngineDriver({
-      assembly: twoChromAssembly(),
-      source: { bamPath: '/fake.bam' },
-      baseUrl: 'http://sidecar',
+    const driver = createTestDriver({
       onFeed: (f) => feeds.push(f),
       transport: fakeTransport(),
     } as never);
@@ -6607,10 +6304,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
 
   it('reuses the composed read union without republishing while the resident band is unchanged', async () => {
     const feeds: TileEngineFeed[] = [];
-    const driver = new TileEngineDriver({
-      assembly: twoChromAssembly(),
-      source: { bamPath: '/fake.bam' },
-      baseUrl: 'http://sidecar',
+    const driver = createTestDriver({
       onFeed: (f) => feeds.push(f),
       transport: fakeTransport(),
     } as never);
@@ -6660,10 +6354,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
   });
 
   it('retains each read projection for exactly the lifetime of its immutable tile payload', () => {
-    const driver = new TileEngineDriver({
-      assembly: twoChromAssembly(),
-      source: { bamPath: '/fake.bam' },
-      baseUrl: 'http://sidecar',
+    const driver = createTestDriver({
       onFeed: () => {},
       transport: fakeTransport(),
     } as never);
@@ -6732,10 +6423,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
 
   it('propagates a truncated alignment tile to the read-source contract', async () => {
     const feeds: TileEngineFeed[] = [];
-    const driver = new TileEngineDriver({
-      assembly: twoChromAssembly(),
-      source: { bamPath: '/fake.bam' },
-      baseUrl: 'http://sidecar',
+    const driver = createTestDriver({
       onFeed: (feed) => feeds.push(feed),
       transport: truncatedReadTransport(),
     } as never);
@@ -6752,10 +6440,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
 
   it('deduplicates seam-spanning reads without a global string-key scan', async () => {
     const feeds: TileEngineFeed[] = [];
-    const driver = new TileEngineDriver({
-      assembly: twoChromAssembly(),
-      source: { bamPath: '/fake.bam' },
-      baseUrl: 'http://sidecar',
+    const driver = createTestDriver({
       onFeed: (f) => feeds.push(f),
       transport: seamDuplicateTransport(),
     } as never);
@@ -6809,10 +6494,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
         },
       };
     };
-    const driver = new TileEngineDriver({
-      assembly: twoChromAssembly(),
-      source: { bamPath: '/fake.bam' },
-      baseUrl: 'http://sidecar',
+    const driver = createTestDriver({
       onFeed: (feed) => feeds.push(feed),
       transport,
     } as never);
@@ -6834,10 +6516,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
   it('keeps nearby pending fine-alignment tiles resident across small read-window gestures', async () => {
     const feeds: TileEngineFeed[] = [];
     const held = holdAlignmentTransport();
-    const driver = new TileEngineDriver({
-      assembly: twoChromAssembly(),
-      source: { bamPath: '/fake.bam' },
-      baseUrl: 'http://sidecar',
+    const driver = createTestDriver({
       onFeed: (f) => feeds.push(f),
       transport: held.transport,
     } as never);
@@ -6872,10 +6551,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
   it('does not duplicate live tile requests through stale per-chrom sources', async () => {
     const feeds: TileEngineFeed[] = [];
     const requests: Array<Parameters<TileTransport>[0]> = [];
-    const driver = new TileEngineDriver({
-      assembly: twoChromAssembly(),
-      source: { bamPath: '/fake.bam' },
-      baseUrl: 'http://sidecar',
+    const driver = createTestDriver({
       onFeed: (f) => feeds.push(f),
       transport: recordingTransport(requests),
     } as never);
@@ -6906,10 +6582,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
   it('starts burst commits immediately but publishes the latest viewport feed', async () => {
     const feeds: TileEngineFeed[] = [];
     const requests: Array<Parameters<TileTransport>[0]> = [];
-    const driver = new TileEngineDriver({
-      assembly: twoChromAssembly(),
-      source: { bamPath: '/fake.bam' },
-      baseUrl: 'http://sidecar',
+    const driver = createTestDriver({
       onFeed: (f) => feeds.push(f),
       transport: recordingTransport(requests),
     } as never);
@@ -6946,10 +6619,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
   });
 
   it('evicts retained tiles and clears corridor and memo references on dispose', () => {
-    const driver = new TileEngineDriver({
-      assembly: twoChromAssembly(),
-      source: { bamPath: '/fake.bam' },
-      baseUrl: 'http://sidecar',
+    const driver = createTestDriver({
       onFeed: () => {},
       transport: seamDuplicateTransport(),
     } as never);
@@ -7012,10 +6682,8 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
       }
       return fakeTransport()(request, signal);
     };
-    const driver = new TileEngineDriver({
-      assembly: twoChromAssembly(),
+    const driver = createTestDriver({
       source: { bamPath: '/reads.bam', indexPath: '/reads.bam.bai' },
-      baseUrl: 'http://sidecar',
       onFeed: () => undefined,
       transport,
     });
@@ -7049,10 +6717,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
   });
 
   it('computes exactReadPreparationIsEligible against the passed viewport span', () => {
-    const driver = new TileEngineDriver({
-      assembly: twoChromAssembly(),
-      source: { bamPath: '/fake.bam' },
-      baseUrl: 'http://sidecar',
+    const driver = createTestDriver({
       onFeed: () => undefined,
       transport: seamDuplicateTransport(),
     } as never);
