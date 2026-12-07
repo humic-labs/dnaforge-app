@@ -9,7 +9,7 @@ import {
   getMessageReferencesForMessages,
   setMessageReferences,
 } from './index';
-import { initializeTestSchema } from '../test/initializeTestSchema';
+import { initPlatform } from '../platform';
 import '../platform/browser-mock';
 import {
   createEntityReference,
@@ -26,7 +26,7 @@ import {
 
 describe('entity_references CRUD', () => {
   beforeEach(async () => {
-    await initializeTestSchema();
+    await initPlatform();
   });
 
   it('creates and retrieves an entity reference', async () => {

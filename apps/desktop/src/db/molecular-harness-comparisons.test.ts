@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { initializeTestSchema } from '../test/initializeTestSchema';
+import { initPlatform } from '../platform';
 import {
   listMolecularHarnessComparisonRecords,
   saveMolecularHarnessComparisonRecord,
@@ -38,7 +38,7 @@ const comparison = {
 
 describe('molecular harness comparison records', () => {
   beforeEach(async () => {
-    await initializeTestSchema();
+    await initPlatform();
   });
 
   it('retains independent database runs with their question, provenance, view, and observed result', async () => {

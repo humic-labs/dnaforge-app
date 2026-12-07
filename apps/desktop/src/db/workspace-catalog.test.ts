@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { clearMockData, getMockData } from '../test/platform-mocks';
-import { initializeTestSchema } from '../test/initializeTestSchema';
-import { platform } from '../platform';
+import { initPlatform, platform } from '../platform';
 import {
   bindCatalogEntityToFile,
   deactivateCatalogWorkspacePlacement,
@@ -32,7 +31,7 @@ import {
 describe('workspace catalog', () => {
   beforeEach(async () => {
     clearMockData();
-    await initializeTestSchema();
+    await initPlatform();
   });
 
   it('writes, reads by exact parent, moves, deactivates, and deletes virtual placements', async () => {

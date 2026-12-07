@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { initializeTestSchema } from '../../../../../test/initializeTestSchema';
+import { initPlatform } from '../../../../../platform';
 import { createEntityReference, getEntityReference } from '../../../../../db/entity-references';
 import { getConnection } from '../../../../../db';
 import {
@@ -67,7 +67,9 @@ it('treats a chain palette trimmed to the chains present as the same appearance'
   expect(samePresentationAppearance(loaded, scene('#3cb44b', [2924588]))).toBe(false);
   expect(samePresentationAppearance(loaded, scene('#e6194b', [2924588]))).toBe(false);
 });
-beforeAll(initializeTestSchema);
+beforeAll(async () => {
+  await initPlatform();
+});
 
 async function cachePreparedRevision(
   snapshot: MolecularView,

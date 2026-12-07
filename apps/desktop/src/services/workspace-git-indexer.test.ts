@@ -3,8 +3,7 @@ import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearMockData, setMockFileContent } from '../test/platform-mocks';
-import { platform } from '../platform';
-import { initializeTestSchema } from '../test/initializeTestSchema';
+import { initPlatform, platform } from '../platform';
 import { createFileTestDb } from '../main/__tests__/test-db';
 import { ensureSchema } from '../main/schema';
 import { bindCatalogEntityFileInDb } from '../main/catalog-file-binding';
@@ -56,7 +55,7 @@ describe('indexWorkspaceHeadIntoCatalog (S3 renderer half)', () => {
   beforeEach(async () => {
     clearMockData();
     resetRendererInteractionActivityForTest();
-    await initializeTestSchema();
+    await initPlatform();
   });
 
   it('pauses managed HEAD projection while a renderer gesture owns the frame budget', async () => {
@@ -629,7 +628,7 @@ describe('indexWorkspaceHeadIntoCatalog (S3 renderer half)', () => {
 describe('indexWorkspaceHeadIntoCatalog — plasmid packages ', () => {
   beforeEach(async () => {
     clearMockData();
-    await initializeTestSchema();
+    await initPlatform();
     seedPackage('pMyConstruct', 'package-pMyConstruct', 'pMyConstruct', 'pMyConstruct.gb');
   });
 
@@ -847,7 +846,7 @@ describe('indexWorkspaceHeadIntoCatalog — plasmid packages ', () => {
     const withOuterFirst = await getCatalogFileForPath(`${REPO}/a/b`);
 
     clearMockData();
-    await initializeTestSchema();
+    await initPlatform();
     seedPackage('a', 'package-a', 'a', 'a.gb');
     seedPackage('a/b', 'package-b', 'b', 'b.gb');
 
