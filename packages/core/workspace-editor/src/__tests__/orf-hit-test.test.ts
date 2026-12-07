@@ -1,3 +1,4 @@
+import { expectEditorRange } from './expect-editor-range';
 import { describe, it, expect } from 'vitest';
 import { findOrfAtPointInBand, findOrfAtPoint, type OrfBand } from '../orf-hit-test';
 import { ORF_LANE_GAP } from '../orf-drawing';
@@ -51,14 +52,10 @@ describe('findOrfAtPointInBand', () => {
     const band = mkBand(100, 2, [orf(50, 250, 0), orf(100, 200, 1)]);
 
     const lane0Hit = findOrfAtPointInBand(band, 105, 150);
-    expect(lane0Hit).not.toBeNull();
-    expect(lane0Hit!.start).toBe(50);
-    expect(lane0Hit!.end).toBe(250);
+    expectEditorRange(lane0Hit, 50, 250);
 
     const lane1Hit = findOrfAtPointInBand(band, 100 + LANE_STEP + 5, 150);
-    expect(lane1Hit).not.toBeNull();
-    expect(lane1Hit!.start).toBe(100);
-    expect(lane1Hit!.end).toBe(200);
+    expectEditorRange(lane1Hit, 100, 200);
   });
 
   it('returns null when laneCount=0 even with ORFs in the array', () => {
