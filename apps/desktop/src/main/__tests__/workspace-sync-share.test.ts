@@ -17,6 +17,7 @@ import {
   type WorkspaceSyncShareClient,
 } from '../workspace-sync-share';
 import { createTestDb } from './test-db';
+import { seedBoundWorkspace } from './workspace-sync-queue-fixture';
 
 const REMOTE_WORKSPACE_ID = '8a4d99e9-2347-4d04-a447-d3070f7a7f9a';
 const REMOTE_VERSION_A = '54a53fed-2b63-44c8-a26e-b0fb7e1788d2';
@@ -59,7 +60,7 @@ describe('workspace sync share links', () => {
     }));
     client = { createPinnedShare };
 
-    seedSyncedWorkspace(db, {
+    seedBoundWorkspace(db, {
       workspaceId: 1,
       workspaceUuid: 'workspace-a',
       remoteWorkspaceId: REMOTE_WORKSPACE_ID,
@@ -297,46 +298,6 @@ describe('workspace sync share links', () => {
     });
   });
 });
-
-function seedSyncedWorkspace(
-  db: Database.Database,
-  input: {
-    workspaceId: number;
-    workspaceUuid: string;
-    remoteWorkspaceId: string | null;
-    remoteLatestVersionId: string | null;
-    remoteLatestVersionNumber: number | null;
-    remoteLatestContentSha256: string | null;
-    lastAckedLocalHeadSha: string | null;
-  }
-): void {
-  db.prepare(
-    `INSERT INTO workspaces (id, name, path, repo_uuid, created_at, last_opened_at)
-     VALUES (?, ?, ?, ?, ?, ?)`
-  ).run(
-    input.workspaceId,
-    'Project A',
-    `/managed/${input.workspaceUuid}/repo`,
-    input.workspaceUuid,
-    1,
-    1
-  );
-  db.prepare(
-    `INSERT INTO workspace_sync_bindings (
-      workspace_id, workspace_uuid, owner_account_id, remote_workspace_id,
-      enabled, remote_latest_version_id, remote_latest_version_number,
-      remote_latest_content_sha256, last_acked_local_head_sha, created_at, updated_at
-    ) VALUES (?, ?, 'account-a', ?, 1, ?, ?, ?, ?, 1, 1)`
-  ).run(
-    input.workspaceId,
-    input.workspaceUuid,
-    input.remoteWorkspaceId,
-    input.remoteLatestVersionId,
-    input.remoteLatestVersionNumber,
-    input.remoteLatestContentSha256,
-    input.lastAckedLocalHeadSha
-  );
-}
 
 function seedReadyVersion(
   db: Database.Database,

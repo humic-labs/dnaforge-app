@@ -35,6 +35,14 @@ import {
 } from '../workspace-sync-renderer-refresh-pending';
 import { hasWorkspaceSyncMutationLeaseForTest } from '../workspace-sync-mutation-lease';
 import { createTestDb } from './test-db';
+import {
+  seedBoundWorkspace,
+  queueRow,
+  queueCount,
+  bindingState,
+  seedSyncDevice,
+  enqueueWorkspaceAUpload,
+} from './workspace-sync-queue-fixture';
 import { recordWorkspaceSyncReplicaFiles } from '../workspace-sync-replica-files';
 import { prepareWorkspaceSyncProjection } from '../workspace-sync-projection';
 import {
@@ -119,7 +127,14 @@ describe('workspace sync runtime', () => {
       stopAll: vi.fn(),
     };
     interval = null;
-    seedSyncWorkspace(db, workspacePath);
+    seedSyncDevice(db);
+    seedBoundWorkspace(db, {
+      workspacePath,
+      remoteWorkspaceId: 'remote-workspace-a',
+      remoteLatestVersionId: 'remote-base-a',
+      remoteLatestVersionNumber: 1,
+      remoteLatestContentSha256: BASE_CONTENT,
+    });
     recordWorkspaceSyncReplicaFiles(db, {
       workspaceUuid: 'workspace-a',
       remoteWorkspaceId: 'remote-workspace-a',
@@ -130,13 +145,9 @@ describe('workspace sync runtime', () => {
   });
 
   it('keeps startup upload work queued until the renderer is ready and then delivers once', async () => {
-    enqueueWorkspaceSyncJob(db, {
+    enqueueWorkspaceAUpload(db, {
       id: 'queue-a',
-      workspaceId: 1,
-      operation: 'upload',
-      idempotencyKey: 'upload:workspace-a:remote-base-a:head-a',
       baseRemoteVersionId: 'remote-base-a',
-      localHeadSha: 'head-a',
       nowMs: 100,
     });
     let ready = false;
@@ -371,13 +382,9 @@ describe('workspace sync runtime', () => {
   ])(
     'startup recovers a recent upload only for admitted $runtimeDevice',
     async ({ runtimeDevice, recovered, status }) => {
-      enqueueWorkspaceSyncJob(db, {
+      enqueueWorkspaceAUpload(db, {
         id: 'queue-a',
-        workspaceId: 1,
-        operation: 'upload',
-        idempotencyKey: 'upload:workspace-a:remote-base-a:head-a',
         baseRemoteVersionId: 'remote-base-a',
-        localHeadSha: 'head-a',
         nowMs: 100,
       });
       db.prepare(
@@ -394,13 +401,9 @@ describe('workspace sync runtime', () => {
   );
 
   it('reclaims a stale running upload lock on startup before retrying due work', async () => {
-    enqueueWorkspaceSyncJob(db, {
+    enqueueWorkspaceAUpload(db, {
       id: 'queue-a',
-      workspaceId: 1,
-      operation: 'upload',
-      idempotencyKey: 'upload:workspace-a:remote-base-a:head-a',
       baseRemoteVersionId: 'remote-base-a',
-      localHeadSha: 'head-a',
       nowMs: 100,
     });
     db.prepare(
@@ -468,13 +471,9 @@ describe('workspace sync runtime', () => {
 
   it('unblocks account-paused durable work after sign-in and uploads on the next retry tick', async () => {
     activeAccountId = null;
-    enqueueWorkspaceSyncJob(db, {
+    enqueueWorkspaceAUpload(db, {
       id: 'queue-a',
-      workspaceId: 1,
-      operation: 'upload',
-      idempotencyKey: 'upload:workspace-a:remote-base-a:head-a',
       baseRemoteVersionId: 'remote-base-a',
-      localHeadSha: 'head-a',
       nowMs: 100,
     });
     const runtime = makeRuntime();
@@ -1930,22 +1929,15 @@ describe('workspace sync runtime', () => {
   });
 
   it('finishes the active drain job but does not claim a later job after shutdown begins', async () => {
-    enqueueWorkspaceSyncJob(db, {
+    enqueueWorkspaceAUpload(db, {
       id: 'queue-first',
-      workspaceId: 1,
-      operation: 'upload',
-      idempotencyKey: 'upload:workspace-a:remote-base-a:head-a',
       baseRemoteVersionId: 'remote-base-a',
-      localHeadSha: 'head-a',
       nowMs: 50,
     });
-    enqueueWorkspaceSyncJob(db, {
+    enqueueWorkspaceAUpload(db, {
       id: 'queue-later',
-      workspaceId: 1,
-      operation: 'upload',
-      idempotencyKey: 'upload:workspace-a:remote-base-a:head-b',
-      baseRemoteVersionId: 'remote-base-a',
       localHeadSha: 'head-b',
+      baseRemoteVersionId: 'remote-base-a',
       nowMs: 60,
     });
     let releaseUpload: (() => void) | undefined;
@@ -2300,27 +2292,6 @@ function invokeDeferred(callback: (() => void) | undefined): void {
   callback();
 }
 
-function seedSyncWorkspace(db: Database.Database, workspacePath: string): void {
-  db.prepare(
-    `INSERT INTO workspace_sync_device (id, device_id, created_at, updated_at)
-     VALUES (1, 'device-a', 1, 1)`
-  ).run();
-  db.prepare(
-    `INSERT INTO workspaces (id, name, path, repo_uuid, created_at, last_opened_at)
-     VALUES (1, 'Project A', ?, 'workspace-a', 1, 1)`
-  ).run(workspacePath);
-  db.prepare(
-    `INSERT INTO workspace_sync_bindings (
-      workspace_id, workspace_uuid, owner_account_id, remote_workspace_id,
-      enabled, remote_latest_version_id, remote_latest_version_number,
-      remote_latest_content_sha256, created_at, updated_at
-    ) VALUES (
-      1, 'workspace-a', 'account-a', 'remote-workspace-a',
-      1, 'remote-base-a', 1, ?, 1, 1
-    )`
-  ).run(BASE_CONTENT);
-}
-
 function snapshot(
   workspaceUuid: string,
   contentSha256: string,
@@ -2426,24 +2397,4 @@ function newerRemoteSummary(): DesktopSyncWorkspaceSummaryResponse {
     lastSeenAt: '2026-07-08T00:00:00.000Z',
     deviceId: 'device-b',
   };
-}
-
-function queueRow(db: Database.Database, id: string): Record<string, unknown> {
-  return db.prepare(`SELECT * FROM workspace_sync_queue WHERE id = ?`).get(id) as Record<
-    string,
-    unknown
-  >;
-}
-
-function queueCount(db: Database.Database): number {
-  return (
-    db.prepare(`SELECT COUNT(*) AS count FROM workspace_sync_queue`).get() as { count: number }
-  ).count;
-}
-
-function bindingState(db: Database.Database): Record<string, unknown> {
-  return db.prepare(`SELECT * FROM workspace_sync_bindings WHERE workspace_id = 1`).get() as Record<
-    string,
-    unknown
-  >;
 }
