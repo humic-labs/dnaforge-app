@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { BeforeQuitDeps } from '../quit-orchestration';
 import type Database from 'better-sqlite3';
 import type { AnalyticsOutboxAuthority, OptionalTelemetryOrigin } from '../analytics-outbox';
 
@@ -178,6 +179,21 @@ function makeMockWindow() {
   return {
     webContents: { send: vi.fn() },
     isDestroyed: () => false,
+  };
+}
+
+function quitDependencies(overrides: Partial<BeforeQuitDeps> = {}): BeforeQuitDeps {
+  return {
+    mainWindow: makeMockWindow() as never,
+    freezeRenderer: vi.fn(),
+    restoreRenderer: vi.fn(),
+    killSidecar: vi.fn(),
+    closeDatabase: vi.fn(),
+    trackAppClosed: vi.fn(),
+    shutdownAnalytics: vi.fn().mockResolvedValue(undefined),
+    quitApp: quitFn,
+    requestSaveAll: vi.fn(),
+    ...overrides,
   };
 }
 
@@ -724,17 +740,11 @@ describe('accepted updater operation provenance ', () => {
       const start = listPendingAnalyticsOutboxEvents(db)[0];
 
       updater._setUpdateDownloadedForTest(false);
-      const quit = await handleBeforeQuit({
-        mainWindow: null,
-        freezeRenderer: vi.fn(),
-        restoreRenderer: vi.fn(),
-        killSidecar: vi.fn(),
-        closeDatabase: vi.fn(),
-        trackAppClosed: vi.fn(),
-        shutdownAnalytics: vi.fn().mockResolvedValue(undefined),
-        quitApp: quitFn,
-        requestSaveAll: vi.fn(),
-      });
+      const quit = await handleBeforeQuit(
+        quitDependencies({
+          mainWindow: null,
+        })
+      );
 
       expect(quit).toEqual({ cancelled: false });
       expect(readFileSync(intentPath)).toEqual(persisted);
@@ -1035,17 +1045,13 @@ describe('macOS restart preparation', () => {
     const restoreRenderer = vi.fn();
     try {
       expect(
-        await handleBeforeQuit({
-          mainWindow: makeMockWindow() as never,
-          freezeRenderer: vi.fn(),
-          restoreRenderer,
-          killSidecar,
-          closeDatabase,
-          trackAppClosed: vi.fn(),
-          shutdownAnalytics: vi.fn().mockResolvedValue(undefined),
-          quitApp: quitFn,
-          requestSaveAll: vi.fn(),
-        })
+        await handleBeforeQuit(
+          quitDependencies({
+            restoreRenderer,
+            killSidecar,
+            closeDatabase,
+          })
+        )
       ).toEqual({ cancelled: true });
       expect(killSidecar).not.toHaveBeenCalled();
       expect(closeDatabase).not.toHaveBeenCalled();
@@ -1064,18 +1070,14 @@ describe('macOS restart preparation', () => {
     const restoreRenderer = vi.fn();
     const stopStatus = vi.fn();
     const killSidecar = vi.fn().mockResolvedValue(undefined);
-    const result = await handleBeforeQuit({
-      mainWindow: makeMockWindow() as never,
-      freezeRenderer: vi.fn(),
-      restoreRenderer,
-      showUpdateStatus: vi.fn().mockResolvedValue(stopStatus),
-      killSidecar,
-      closeDatabase: vi.fn().mockRejectedValue(new Error('Late service cleanup failed')),
-      trackAppClosed: vi.fn(),
-      shutdownAnalytics: vi.fn().mockResolvedValue(undefined),
-      quitApp: quitFn,
-      requestSaveAll: vi.fn(),
-    });
+    const result = await handleBeforeQuit(
+      quitDependencies({
+        restoreRenderer,
+        showUpdateStatus: vi.fn().mockResolvedValue(stopStatus),
+        killSidecar,
+        closeDatabase: vi.fn().mockRejectedValue(new Error('Late service cleanup failed')),
+      })
+    );
     expect(killSidecar).toHaveBeenCalledOnce();
     expect(result).toEqual({ cancelled: false });
     expect(restoreRenderer).not.toHaveBeenCalled();
@@ -1092,30 +1094,24 @@ describe('macOS restart preparation', () => {
     const statusStarted = Promise.withResolvers<void>();
     let resolveShown!: (stop: () => void) => void;
     const stop = vi.fn();
-    const quitting = handleBeforeQuit({
-      mainWindow: makeMockWindow() as never,
-      freezeRenderer: vi.fn(),
-      restoreRenderer: vi.fn(),
-      showUpdateStatus: async (version) => {
-        expect(version).toBe('2.1.0');
-        order.push('starting');
-        statusStarted.resolve();
-        return new Promise((resolve) => {
-          resolveShown = resolve;
-        });
-      },
-      concealRenderer: () => {
-        order.push('concealed');
-      },
-      killSidecar: () => {
-        order.push('stopped');
-      },
-      closeDatabase: vi.fn(),
-      trackAppClosed: vi.fn(),
-      shutdownAnalytics: vi.fn().mockResolvedValue(undefined),
-      quitApp: quitFn,
-      requestSaveAll: vi.fn(),
-    });
+    const quitting = handleBeforeQuit(
+      quitDependencies({
+        showUpdateStatus: async (version) => {
+          expect(version).toBe('2.1.0');
+          order.push('starting');
+          statusStarted.resolve();
+          return new Promise((resolve) => {
+            resolveShown = resolve;
+          });
+        },
+        concealRenderer: () => {
+          order.push('concealed');
+        },
+        killSidecar: () => {
+          order.push('stopped');
+        },
+      })
+    );
     await statusStarted.promise;
     expect(order).toEqual(['starting']);
     resolveShown(stop);
@@ -1133,18 +1129,11 @@ describe('macOS restart preparation', () => {
     setDirtyState({ hasDirtyWork: true, details: 'unsaved page' });
     showMessageBox.mockResolvedValueOnce({ response: 0, checkboxChecked: false });
     const showUpdateStatus = vi.fn();
-    const result = await handleBeforeQuit({
-      mainWindow: makeMockWindow() as never,
-      freezeRenderer: vi.fn(),
-      restoreRenderer: vi.fn(),
-      showUpdateStatus,
-      killSidecar: vi.fn(),
-      closeDatabase: vi.fn(),
-      trackAppClosed: vi.fn(),
-      shutdownAnalytics: vi.fn().mockResolvedValue(undefined),
-      quitApp: quitFn,
-      requestSaveAll: vi.fn(),
-    });
+    const result = await handleBeforeQuit(
+      quitDependencies({
+        showUpdateStatus,
+      })
+    );
     expect(result).toEqual({ cancelled: true });
     expect(showUpdateStatus).not.toHaveBeenCalled();
   });
@@ -1370,18 +1359,16 @@ describe('macOS restart preparation', () => {
       const restoreRenderer = vi.fn();
       const trackAppClosed = vi.fn();
       const stopUpdateStatus = vi.fn();
-      const result = await handleBeforeQuit({
-        mainWindow: win as never,
-        freezeRenderer: vi.fn(),
-        restoreRenderer,
-        showUpdateStatus: vi.fn().mockResolvedValue(stopUpdateStatus),
-        killSidecar: vi.fn().mockRejectedValue(new Error('An owned sidecar did not stop')),
-        closeDatabase,
-        trackAppClosed,
-        shutdownAnalytics: vi.fn().mockResolvedValue(undefined),
-        quitApp: quitFn,
-        requestSaveAll: vi.fn(),
-      });
+      const result = await handleBeforeQuit(
+        quitDependencies({
+          mainWindow: win as never,
+          restoreRenderer,
+          showUpdateStatus: vi.fn().mockResolvedValue(stopUpdateStatus),
+          killSidecar: vi.fn().mockRejectedValue(new Error('An owned sidecar did not stop')),
+          closeDatabase,
+          trackAppClosed,
+        })
+      );
       expect(result).toEqual({ cancelled: true });
       expect(restoreRenderer).toHaveBeenCalledOnce();
       expect(closeDatabase).not.toHaveBeenCalled();
@@ -1411,17 +1398,12 @@ describe('macOS restart preparation', () => {
     autoUpdaterEvents.get('update-downloaded')!({ version: '2.1.0' });
     setDirtyState({ hasDirtyWork: false, details: '' });
     const restoreRenderer = vi.fn();
-    const result = await handleBeforeQuit({
-      mainWindow: makeMockWindow() as never,
-      freezeRenderer: vi.fn(),
-      restoreRenderer,
-      killSidecar: vi.fn(),
-      closeDatabase: vi.fn().mockRejectedValue(new Error('Database close failed')),
-      trackAppClosed: vi.fn(),
-      shutdownAnalytics: vi.fn().mockResolvedValue(undefined),
-      quitApp: quitFn,
-      requestSaveAll: vi.fn(),
-    });
+    const result = await handleBeforeQuit(
+      quitDependencies({
+        restoreRenderer,
+        closeDatabase: vi.fn().mockRejectedValue(new Error('Database close failed')),
+      })
+    );
     expect(result).toEqual({ cancelled: false });
     expect(restoreRenderer).not.toHaveBeenCalled();
     expect(quitFn).not.toHaveBeenCalled();
@@ -1538,20 +1520,15 @@ describe('Task 2: Unsaved-work guard', () => {
     downloaded({ version: '2.1.0', files: [{ sha512: 'initial-candidate', size: 123 }] });
     setDirtyState({ hasDirtyWork: false, details: '' });
     const relaunchApp = vi.fn();
-    await handleBeforeQuit({
-      mainWindow: win as never,
-      freezeRenderer: vi.fn(),
-      restoreRenderer: vi.fn(),
-      killSidecar: () => {
-        downloaded({ version: '2.2.0', files: [{ sha512: 'replacement-candidate', size: 456 }] });
-      },
-      closeDatabase: vi.fn(),
-      trackAppClosed: vi.fn(),
-      shutdownAnalytics: vi.fn().mockResolvedValue(undefined),
-      quitApp: quitFn,
-      requestSaveAll: vi.fn(),
-      relaunchApp,
-    });
+    await handleBeforeQuit(
+      quitDependencies({
+        mainWindow: win as never,
+        killSidecar: () => {
+          downloaded({ version: '2.2.0', files: [{ sha512: 'replacement-candidate', size: 456 }] });
+        },
+        relaunchApp,
+      })
+    );
 
     expect(mockAutoUpdater.quitAndInstall).not.toHaveBeenCalled();
     expect(relaunchApp).toHaveBeenCalledOnce();
@@ -1631,17 +1608,15 @@ describe('Task 2: Unsaved-work guard', () => {
     const shutdownAnalytics = vi.fn().mockResolvedValue(undefined);
     const requestSaveAll = vi.fn();
 
-    const result = await handleBeforeQuit({
-      mainWindow: makeMockWindow() as never,
-      freezeRenderer: vi.fn(),
-      restoreRenderer: vi.fn(),
-      killSidecar,
-      closeDatabase,
-      trackAppClosed,
-      shutdownAnalytics,
-      quitApp: quitFn,
-      requestSaveAll,
-    });
+    const result = await handleBeforeQuit(
+      quitDependencies({
+        killSidecar,
+        closeDatabase,
+        trackAppClosed,
+        shutdownAnalytics,
+        requestSaveAll,
+      })
+    );
 
     expect(result.cancelled).toBe(false);
     expect(showMessageBox).not.toHaveBeenCalled();
@@ -1668,17 +1643,11 @@ describe('Task 2: Unsaved-work guard', () => {
     expect(existsSync(join(userDataRoot.value, 'update-install-intent.json'))).toBe(false);
 
     setDirtyState({ hasDirtyWork: true, details: '1 page' });
-    const cancelled = await handleBeforeQuit({
-      mainWindow: win as never,
-      freezeRenderer: vi.fn(),
-      restoreRenderer: vi.fn(),
-      killSidecar: vi.fn(),
-      closeDatabase: vi.fn(),
-      trackAppClosed: vi.fn(),
-      shutdownAnalytics: vi.fn().mockResolvedValue(undefined),
-      quitApp: quitFn,
-      requestSaveAll: vi.fn(),
-    });
+    const cancelled = await handleBeforeQuit(
+      quitDependencies({
+        mainWindow: win as never,
+      })
+    );
 
     expect(cancelled).toEqual({ cancelled: true });
     expect(mockAutoUpdater.quitAndInstall).not.toHaveBeenCalled();
@@ -1688,17 +1657,11 @@ describe('Task 2: Unsaved-work guard', () => {
     });
 
     await expect(installUpdate()).resolves.toEqual({ status: 'started' });
-    const authorized = await handleBeforeQuit({
-      mainWindow: win as never,
-      freezeRenderer: vi.fn(),
-      restoreRenderer: vi.fn(),
-      killSidecar: vi.fn(),
-      closeDatabase: vi.fn(),
-      trackAppClosed: vi.fn(),
-      shutdownAnalytics: vi.fn().mockResolvedValue(undefined),
-      quitApp: quitFn,
-      requestSaveAll: vi.fn(),
-    });
+    const authorized = await handleBeforeQuit(
+      quitDependencies({
+        mainWindow: win as never,
+      })
+    );
 
     expect(authorized).toEqual({ cancelled: false });
     expect(mockAutoUpdater.quitAndInstall).toHaveBeenCalledTimes(1);
@@ -1719,17 +1682,13 @@ describe('Task 2: Unsaved-work guard', () => {
       setDirtyState({ hasDirtyWork: true, details: '1 page' });
     });
 
-    const result = await handleBeforeQuit({
-      mainWindow: win as never,
-      freezeRenderer,
-      restoreRenderer,
-      killSidecar: vi.fn(),
-      closeDatabase: vi.fn(),
-      trackAppClosed: vi.fn(),
-      shutdownAnalytics: vi.fn().mockResolvedValue(undefined),
-      quitApp: quitFn,
-      requestSaveAll: vi.fn(),
-    });
+    const result = await handleBeforeQuit(
+      quitDependencies({
+        mainWindow: win as never,
+        freezeRenderer,
+        restoreRenderer,
+      })
+    );
 
     expect(result).toEqual({ cancelled: true });
     expect(freezeRenderer).toHaveBeenCalledTimes(1);
@@ -1747,17 +1706,7 @@ describe('Task 2: Unsaved-work guard', () => {
 
     setQuitConsentGranted();
 
-    await handleBeforeQuit({
-      mainWindow: makeMockWindow() as never,
-      freezeRenderer: vi.fn(),
-      restoreRenderer: vi.fn(),
-      killSidecar: vi.fn(),
-      closeDatabase: vi.fn(),
-      trackAppClosed: vi.fn(),
-      shutdownAnalytics: vi.fn().mockResolvedValue(undefined),
-      quitApp: quitFn,
-      requestSaveAll: vi.fn(),
-    });
+    await handleBeforeQuit(quitDependencies());
 
     expect(showMessageBox).not.toHaveBeenCalled();
   });
@@ -1786,17 +1735,15 @@ describe('Task 2: Unsaved-work guard', () => {
     const shutdownAnalytics = vi.fn().mockResolvedValue(undefined);
     const requestSaveAll = vi.fn();
 
-    await handleBeforeQuit({
-      mainWindow: makeMockWindow() as never,
-      freezeRenderer: vi.fn(),
-      restoreRenderer: vi.fn(),
-      killSidecar,
-      closeDatabase,
-      trackAppClosed,
-      shutdownAnalytics,
-      quitApp: quitFn,
-      requestSaveAll,
-    });
+    await handleBeforeQuit(
+      quitDependencies({
+        killSidecar,
+        closeDatabase,
+        trackAppClosed,
+        shutdownAnalytics,
+        requestSaveAll,
+      })
+    );
 
     expect(callOrder[0]).toBe('dialog');
     expect(callOrder.indexOf('killSidecar')).toBeGreaterThan(callOrder.indexOf('dialog'));
@@ -1821,20 +1768,15 @@ describe('Task 2: Unsaved-work guard', () => {
     const restoreRenderer = vi.fn(() => {
       callOrder.push('restore');
     });
-    await handleBeforeQuit({
-      mainWindow: makeMockWindow() as never,
-      freezeRenderer: vi.fn(),
-      restoreRenderer,
-      concealRenderer,
-      killSidecar: vi.fn(() => {
-        callOrder.push('killSidecar');
-      }),
-      closeDatabase: vi.fn(),
-      trackAppClosed: vi.fn(),
-      shutdownAnalytics: vi.fn().mockResolvedValue(undefined),
-      quitApp: quitFn,
-      requestSaveAll: vi.fn(),
-    });
+    await handleBeforeQuit(
+      quitDependencies({
+        restoreRenderer,
+        concealRenderer,
+        killSidecar: vi.fn(() => {
+          callOrder.push('killSidecar');
+        }),
+      })
+    );
 
     expect(callOrder).toEqual(['dialog', 'conceal', 'killSidecar']);
     expect(restoreRenderer).not.toHaveBeenCalled();
@@ -1850,18 +1792,12 @@ describe('Task 2: Unsaved-work guard', () => {
     const restoreOnCancel = vi.fn(() => {
       callOrder.push('restore');
     });
-    const cancelled = await handleBeforeQuit({
-      mainWindow: makeMockWindow() as never,
-      freezeRenderer: vi.fn(),
-      restoreRenderer: restoreOnCancel,
-      concealRenderer: concealOnCancel,
-      killSidecar: vi.fn(),
-      closeDatabase: vi.fn(),
-      trackAppClosed: vi.fn(),
-      shutdownAnalytics: vi.fn().mockResolvedValue(undefined),
-      quitApp: quitFn,
-      requestSaveAll: vi.fn(),
-    });
+    const cancelled = await handleBeforeQuit(
+      quitDependencies({
+        restoreRenderer: restoreOnCancel,
+        concealRenderer: concealOnCancel,
+      })
+    );
 
     expect(cancelled).toEqual({ cancelled: true });
     expect(callOrder).toEqual(['dialog', 'restore']);
@@ -1901,17 +1837,14 @@ describe('Task 2: Unsaved-work guard', () => {
     const trackAppClosed = vi.fn();
     const shutdownAnalytics = vi.fn().mockResolvedValue(undefined);
 
-    const result = await handleBeforeQuit({
-      mainWindow: makeMockWindow() as never,
-      freezeRenderer: vi.fn(),
-      restoreRenderer: vi.fn(),
-      killSidecar,
-      closeDatabase,
-      trackAppClosed,
-      shutdownAnalytics,
-      quitApp: quitFn,
-      requestSaveAll: vi.fn(),
-    });
+    const result = await handleBeforeQuit(
+      quitDependencies({
+        killSidecar,
+        closeDatabase,
+        trackAppClosed,
+        shutdownAnalytics,
+      })
+    );
 
     expect(result).toEqual({ cancelled: false });
     expect(killSidecar).toHaveBeenCalledTimes(1);
@@ -1933,17 +1866,14 @@ describe('Task 2: Unsaved-work guard', () => {
     const trackAppClosed = vi.fn();
     const shutdownAnalytics = vi.fn().mockResolvedValue(undefined);
 
-    const result = await handleBeforeQuit({
-      mainWindow: makeMockWindow() as never,
-      freezeRenderer: vi.fn(),
-      restoreRenderer: vi.fn(),
-      killSidecar,
-      closeDatabase,
-      trackAppClosed,
-      shutdownAnalytics,
-      quitApp: quitFn,
-      requestSaveAll: vi.fn(),
-    });
+    const result = await handleBeforeQuit(
+      quitDependencies({
+        killSidecar,
+        closeDatabase,
+        trackAppClosed,
+        shutdownAnalytics,
+      })
+    );
 
     expect(result).toEqual({ cancelled: false });
     expect(killSidecar).toHaveBeenCalledTimes(1);
@@ -2082,17 +2012,11 @@ describe('Task 3: Error state + UI fixes', () => {
     });
 
     const closeDatabase = vi.fn();
-    const result = await handleBeforeQuit({
-      mainWindow: makeMockWindow() as never,
-      freezeRenderer: vi.fn(),
-      restoreRenderer: vi.fn(),
-      killSidecar: vi.fn(),
-      closeDatabase,
-      trackAppClosed: vi.fn(),
-      shutdownAnalytics: vi.fn().mockResolvedValue(undefined),
-      quitApp: quitFn,
-      requestSaveAll: vi.fn(),
-    });
+    const result = await handleBeforeQuit(
+      quitDependencies({
+        closeDatabase,
+      })
+    );
 
     expect(result).toEqual({ cancelled: false });
     expect(closeDatabase).toHaveBeenCalledTimes(1);
@@ -3144,17 +3068,7 @@ describe('Task 6: Quit-consent latch reset ', () => {
     setQuitConsentGranted();
     expect(hasQuitConsent()).toBe(true);
 
-    await handleBeforeQuit({
-      mainWindow: makeMockWindow() as never,
-      freezeRenderer: vi.fn(),
-      restoreRenderer: vi.fn(),
-      killSidecar: vi.fn(),
-      closeDatabase: vi.fn(),
-      trackAppClosed: vi.fn(),
-      shutdownAnalytics: vi.fn().mockResolvedValue(undefined),
-      quitApp: quitFn,
-      requestSaveAll: vi.fn(),
-    });
+    await handleBeforeQuit(quitDependencies());
 
     expect(hasQuitConsent()).toBe(false);
   });
@@ -3168,31 +3082,11 @@ describe('Task 6: Quit-consent latch reset ', () => {
     setDirtyState({ hasDirtyWork: true, details: '1 page' });
 
     setQuitConsentGranted();
-    await handleBeforeQuit({
-      mainWindow: makeMockWindow() as never,
-      freezeRenderer: vi.fn(),
-      restoreRenderer: vi.fn(),
-      killSidecar: vi.fn(),
-      closeDatabase: vi.fn(),
-      trackAppClosed: vi.fn(),
-      shutdownAnalytics: vi.fn().mockResolvedValue(undefined),
-      quitApp: quitFn,
-      requestSaveAll: vi.fn(),
-    });
+    await handleBeforeQuit(quitDependencies());
     expect(showMessageBox).not.toHaveBeenCalled();
 
     showMessageBox.mockResolvedValueOnce({ response: 1, checkboxChecked: false });
-    await handleBeforeQuit({
-      mainWindow: makeMockWindow() as never,
-      freezeRenderer: vi.fn(),
-      restoreRenderer: vi.fn(),
-      killSidecar: vi.fn(),
-      closeDatabase: vi.fn(),
-      trackAppClosed: vi.fn(),
-      shutdownAnalytics: vi.fn().mockResolvedValue(undefined),
-      quitApp: quitFn,
-      requestSaveAll: vi.fn(),
-    });
+    await handleBeforeQuit(quitDependencies());
     expect(showMessageBox).toHaveBeenCalledTimes(1);
   });
 });

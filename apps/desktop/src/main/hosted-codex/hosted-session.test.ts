@@ -1,5 +1,4 @@
-import { EventEmitter } from 'node:events';
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { HOSTED_RESPONSES_MAX_TOOLS } from '@waypoint/hosted-ai-contract';
@@ -7,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createTestDb } from '../__tests__/test-db';
 import { createAgentStateCapsuleTable, AgentStateCapsuleStore } from './agent-state-capsule';
-import type { ResolvedCodexAppServerBinary } from './app-server-binary';
+import { BINARY, fakeAppServer, initializeResult, runtimeDirs } from './app-server.test-support';
 import { hostedCodexToolWireName, hostedCodexWireInputSchema } from './dynamic-tool-catalog';
 import {
   HOSTED_CODEX_RESERVED_TOOLS,
@@ -20,15 +19,6 @@ import { buildHostedProviderToolCatalog } from './hosted-tool-discovery';
 import type { ResponsesRequestSizeTrace, ResponsesTransportTrace } from './responses-server';
 import { appendHostedCodexTurnJournal } from './turn-journal';
 import { checkOriginalAssembly } from '../../../../../e2e/electron/helpers/original-assembly-acceptance';
-
-const BINARY: ResolvedCodexAppServerBinary = {
-  path: '/pinned/codex-app-server',
-  version: '0.148.0',
-  versionOutput: 'codex-app-server 0.148.0',
-  triple: 'aarch64-apple-darwin',
-  packageVersion: '0.9.0',
-  sha256: 'a'.repeat(64),
-};
 
 let roots: string[] = [];
 let sessions: HostedSession[] = [];
@@ -45,94 +35,54 @@ afterEach(async () => {
 });
 
 function fakeSpawn(
-  behavior: {
-    readonly throwOnSpawn?: Error;
-    readonly silent?: boolean;
-    readonly completeTurn?: boolean;
-  } = {}
+  behavior: { completeTurn?: boolean; silent?: boolean; throwOnSpawn?: Error } = {}
 ) {
-  const state = {
-    killed: [] as string[],
-    env: null as NodeJS.ProcessEnv | null,
-    requests: [] as { method: unknown; params: unknown }[],
-    completeTurn: (): void => {},
-    exitChild: (): void => {},
-  };
-  const spawn = ((command: string, args: readonly string[], opts: Record<string, unknown>) => {
-    if (behavior.throwOnSpawn) throw behavior.throwOnSpawn;
-    state.env = opts.env as NodeJS.ProcessEnv;
-    state.exitChild = () => exit.emit('exit', 1, null);
-    const stdout = new EventEmitter();
-    const exit = new EventEmitter();
-    state.completeTurn = () => {
-      stdout.emit(
-        'data',
-        Buffer.from(
-          `${JSON.stringify({
-            jsonrpc: '2.0',
-            method: 'item/agentMessage/delta',
-            params: {
-              threadId: 'thread-1',
-              turnId: 'turn-1',
-              itemId: 'item-1',
-              delta: 'done',
-            },
-          })}\n${JSON.stringify({
-            jsonrpc: '2.0',
-            method: 'turn/completed',
-            params: {
-              threadId: 'thread-1',
-              turn: { id: 'turn-1', status: 'completed' },
-            },
-          })}\n`,
-          'utf8'
-        )
-      );
-    };
-    return {
-      stdin: {
-        write: (chunk: string) => {
-          if (behavior.silent) return;
-          const message = JSON.parse(chunk) as Record<string, unknown>;
-          state.requests.push({ method: message.method, params: message.params });
-          const result =
-            message.method === 'thread/start'
-              ? { thread: { id: 'thread-1' } }
-              : message.method === 'turn/start'
-                ? { turn: { id: 'turn-1' } }
-                : message.method === 'turn/interrupt'
-                  ? {}
-                  : {
-                      userAgent: 'dnaforge/0.148.0',
-                      codexHome: (state.env ?? {}).CODEX_HOME,
-                      platformFamily: 'unix',
-                      platformOs: 'macos',
-                    };
-          queueMicrotask(() => {
-            stdout.emit(
-              'data',
-              Buffer.from(
-                `${JSON.stringify({
-                  jsonrpc: '2.0',
-                  id: message.id,
-                  result,
-                })}\n`,
-                'utf8'
-              )
-            );
-            if (behavior.completeTurn && message.method === 'turn/start') {
-              state.completeTurn();
-            }
-          });
+  function completeTurn() {
+    state.send(
+      {
+        jsonrpc: '2.0',
+        method: 'item/agentMessage/delta',
+        params: {
+          threadId: 'thread-1',
+          turnId: 'turn-1',
+          itemId: 'item-1',
+          delta: 'done',
         },
       },
-      stdout,
-      on: (event: 'exit', listener: () => void) => void exit.on(event, listener),
-      kill: (signal = 'SIGTERM') => void state.killed.push(String(signal)),
-      __exit: () => exit.emit('exit', 1, null),
-    } as never;
-  }) as never;
-  return { spawn, state };
+      {
+        jsonrpc: '2.0',
+        method: 'turn/completed',
+        params: {
+          threadId: 'thread-1',
+          turn: { id: 'turn-1', status: 'completed' },
+        },
+      }
+    );
+  }
+  const { spawn, state } = fakeAppServer({
+    ...behavior,
+    reply: (message, env) => {
+      let result: unknown;
+      switch (message.method) {
+        case 'thread/start':
+          result = { thread: { id: 'thread-1' } };
+          break;
+        case 'turn/start':
+          result = { turn: { id: 'turn-1' } };
+          break;
+        case 'turn/interrupt':
+          result = {};
+          break;
+        default:
+          result = initializeResult(env.CODEX_HOME);
+      }
+      return { jsonrpc: '2.0', id: message.id, result };
+    },
+    afterReply: (message) => {
+      if (behavior.completeTurn && message.method === 'turn/start') completeTurn();
+    },
+  });
+  return { spawn, state, completeTurn };
 }
 
 function store(): AgentStateCapsuleStore {
@@ -160,14 +110,6 @@ async function start(
   });
   sessions.push(session);
   return { session, state: spawned.state, dir };
-}
-
-function runtimeDirs(dir: string): string[] {
-  try {
-    return readdirSync(path.join(dir, 'hosted-codex-runtime'));
-  } catch {
-    return [];
-  }
 }
 
 describe('startHostedSession', () => {
@@ -382,7 +324,7 @@ describe('startHostedSession', () => {
 
     it('routes the child to the endpoint through its private provider config', async () => {
       const { session, state, dir } = await start();
-      const env = state.env ?? {};
+      const env = state.spawnedWith?.env ?? {};
       expect(env.OPENAI_API_KEY).toBe(session.endpoint.bearerToken);
       expect(env).not.toHaveProperty('OPENAI_BASE_URL');
 
@@ -402,7 +344,7 @@ describe('startHostedSession', () => {
       const { session, state } = await start({
         hostEnv: { PATH: '/usr/bin', OPENAI_API_KEY: 'the-users-real-key', HOME: '/Users/someone' },
       });
-      const env = state.env ?? {};
+      const env = state.spawnedWith?.env ?? {};
       expect(env).not.toHaveProperty('PATH');
       expect(env.HOME).toBe(session.appServer.isolation.codexHome);
       expect(env.HOME).not.toBe('/Users/someone');
@@ -481,7 +423,7 @@ describe('startHostedSession', () => {
     it('releases the endpoint when the child dies on its own', async () => {
       const { session, state } = await start();
       const { port } = session.endpoint;
-      state.exitChild();
+      state.exitChild(1);
 
       const net = await import('node:net');
       await vi.waitFor(async () => {
@@ -624,7 +566,7 @@ describe('startHostedSession', () => {
     });
     expect(response.status).toBe(200);
     await response.text();
-    spawned.state.completeTurn();
+    spawned.completeTurn();
 
     await expect(turn).resolves.toEqual({ outcome: 'completed', text: 'done' });
     expect(capsules.readActive('run-1')?.budget.providerAttempts).toBe(1);

@@ -1,41 +1,34 @@
-import { EventEmitter } from 'node:events';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
   AppServerSupervisor,
   AppServerSupervisorError,
+  type AppServerSupervisorOptions,
   FORBIDDEN_SERVER_METHODS,
 } from './app-server-supervisor';
+import { FakeAppServerChild } from './app-server.test-support';
 
 function fixtureChild() {
-  const stdout = new EventEmitter();
   const written: string[] = [];
-  const exit = new EventEmitter();
-  const killed: string[] = [];
-  const child = {
-    stdin: { write: (chunk: string) => void written.push(chunk) } as {
-      write: (chunk: string) => void;
-    },
-    stdout,
-    on: (event: 'exit', listener: (code: number | null, signal: string | null) => void) =>
-      void exit.on(event, listener),
-    kill: (signal: NodeJS.Signals | number = 'SIGTERM') => void killed.push(String(signal)),
-  };
+  const child = new FakeAppServerChild({ write: (chunk) => void written.push(chunk) });
   return {
     child,
-    written,
-    killed,
-    send: (frame: unknown) => stdout.emit('data', `${JSON.stringify(frame)}\n`),
-    sendRaw: (raw: string) => stdout.emit('data', raw),
-    exitChild: () => exit.emit('exit', 1, null),
+    killed: child.killed,
+    send: (frame: unknown) => child.stdout.emit('data', JSON.stringify(frame) + '\n'),
+    sendRaw: (raw: string) => child.stdout.emit('data', raw),
+    exitChild: () => child.emit('exit', 1, null),
     sentRequests: () => written.map((line) => JSON.parse(line) as Record<string, unknown>),
   };
 }
 
+function supervise(options: Omit<AppServerSupervisorOptions, 'child'> = {}) {
+  const f = fixtureChild();
+  return { f, s: new AppServerSupervisor({ child: f.child, ...options }) };
+}
+
 describe('AppServerSupervisor', () => {
   it('matches a response to the request that asked for it', async () => {
-    const f = fixtureChild();
-    const s = new AppServerSupervisor({ child: f.child });
+    const { f, s } = supervise();
 
     const first = s.request('initialize', { client: 'dnaforge' });
     const second = s.request('thread/start');
@@ -51,8 +44,7 @@ describe('AppServerSupervisor', () => {
   });
 
   it('discards a response whose id is not outstanding', async () => {
-    const f = fixtureChild();
-    const s = new AppServerSupervisor({ child: f.child });
+    const { f, s } = supervise();
     const pending = s.request('initialize');
 
     f.send({ jsonrpc: '2.0', id: 9999, result: { wrong: true } });
@@ -63,8 +55,7 @@ describe('AppServerSupervisor', () => {
   });
 
   it('settles every outstanding request when the child exits', async () => {
-    const f = fixtureChild();
-    const s = new AppServerSupervisor({ child: f.child });
+    const { f, s } = supervise();
     const first = s.request('initialize');
     const second = s.request('thread/start');
 
@@ -78,8 +69,7 @@ describe('AppServerSupervisor', () => {
   it('times out a request, retires its id, and stops the child', async () => {
     vi.useFakeTimers();
     try {
-      const f = fixtureChild();
-      const s = new AppServerSupervisor({ child: f.child, requestTimeoutMs: 1_000 });
+      const { f, s } = supervise({ requestTimeoutMs: 1_000 });
       const pending = s.request('initialize');
       const rejection = expect(pending).rejects.toThrow(/did not answer within the bound/u);
       vi.advanceTimersByTime(1_001);
@@ -93,9 +83,7 @@ describe('AppServerSupervisor', () => {
 
   it('refuses a native effect method even when it is on the allowed list', () => {
     for (const method of FORBIDDEN_SERVER_METHODS) {
-      const f = fixtureChild();
-      const s = new AppServerSupervisor({
-        child: f.child,
+      const { f, s } = supervise({
         allowedNotifications: [method],
       });
       f.send({ jsonrpc: '2.0', method, params: {} });
@@ -106,18 +94,15 @@ describe('AppServerSupervisor', () => {
   });
 
   it('stops on a native effect method sent as a request', () => {
-    const f = fixtureChild();
-    const s = new AppServerSupervisor({ child: f.child });
+    const { f, s } = supervise();
     f.send({ jsonrpc: '2.0', id: 1, method: 'shell/exec', params: { cmd: 'rm -rf ~' } });
     expect(s.isTerminated).toBe(true);
     expect(f.killed).toContain('SIGTERM');
   });
 
   it('answers a server request it was told to expect, instead of killing the child', () => {
-    const f = fixtureChild();
     const answered: { method: string; params: unknown }[] = [];
-    const s = new AppServerSupervisor({
-      child: f.child,
+    const { f, s } = supervise({
       answerableRequests: ['item/tool/call'],
       onServerRequest: (request) => {
         answered.push({ method: request.method, params: request.params });
@@ -142,9 +127,7 @@ describe('AppServerSupervisor', () => {
   });
 
   it('lets a handler refuse a request with an error rather than answering it', () => {
-    const f = fixtureChild();
-    const s = new AppServerSupervisor({
-      child: f.child,
+    const { f, s } = supervise({
       answerableRequests: ['item/tool/call'],
       onServerRequest: (request) => request.refuse('not_permitted'),
     });
@@ -155,9 +138,7 @@ describe('AppServerSupervisor', () => {
   });
 
   it('still terminates on a server request it was not told to expect', () => {
-    const f = fixtureChild();
-    const s = new AppServerSupervisor({
-      child: f.child,
+    const { f, s } = supervise({
       answerableRequests: ['item/tool/call'],
       onServerRequest: () => {
         throw new Error('must not be consulted for an unexpected request');
@@ -168,17 +149,14 @@ describe('AppServerSupervisor', () => {
   });
 
   it('terminates on an answerable request when nothing is there to answer it', () => {
-    const f = fixtureChild();
-    const s = new AppServerSupervisor({ child: f.child, answerableRequests: ['item/tool/call'] });
+    const { f, s } = supervise({ answerableRequests: ['item/tool/call'] });
     f.send({ jsonrpc: '2.0', id: 10, method: 'item/tool/call', params: {} });
     expect(s.isTerminated).toBe(true);
   });
 
   it('keeps the deny list above the answerable list', () => {
     for (const method of FORBIDDEN_SERVER_METHODS) {
-      const f = fixtureChild();
-      const s = new AppServerSupervisor({
-        child: f.child,
+      const { f, s } = supervise({
         answerableRequests: [method],
         onServerRequest: () => {
           throw new Error('a forbidden method must never reach a handler');
@@ -190,8 +168,7 @@ describe('AppServerSupervisor', () => {
   });
 
   it('terminates on an unexpected server-initiated request', () => {
-    const f = fixtureChild();
-    const s = new AppServerSupervisor({ child: f.child });
+    const { f, s } = supervise();
     f.send({ jsonrpc: '2.0', id: 1, method: 'workspace/readFile', params: {} });
     expect(s.isTerminated).toBe(true);
   });
@@ -199,8 +176,7 @@ describe('AppServerSupervisor', () => {
   it.each([1, 'req-1', 0, -3])(
     'terminates on a server-initiated request whatever shape its id takes (%p)',
     (id) => {
-      const f = fixtureChild();
-      const s = new AppServerSupervisor({ child: f.child, allowedNotifications: ['thread/event'] });
+      const { f, s } = supervise({ allowedNotifications: ['thread/event'] });
       f.send({ jsonrpc: '2.0', id, method: 'thread/event', params: {} });
       expect(s.isTerminated).toBe(true);
       expect(s.receivedNotifications()).toEqual([]);
@@ -209,17 +185,14 @@ describe('AppServerSupervisor', () => {
   );
 
   it('refuses a response bearing an id this runtime never issues', () => {
-    const f = fixtureChild();
-    const s = new AppServerSupervisor({ child: f.child });
+    const { f, s } = supervise();
     f.send({ jsonrpc: '2.0', id: 'not-a-number', result: { ok: true } });
     expect(s.isTerminated).toBe(true);
   });
 
   it('delivers each notification to a consumer as it arrives', () => {
     const seen: { method: string; params: unknown }[] = [];
-    const f = fixtureChild();
-    const s = new AppServerSupervisor({
-      child: f.child,
+    const { f, s } = supervise({
       allowedNotifications: ['thread/event'],
       onNotification: (notification) => void seen.push(notification),
     });
@@ -233,9 +206,7 @@ describe('AppServerSupervisor', () => {
   });
 
   it('bounds what it retains, because a real child streams events for the whole turn', () => {
-    const f = fixtureChild();
-    const s = new AppServerSupervisor({
-      child: f.child,
+    const { f, s } = supervise({
       allowedNotifications: ['thread/event'],
       maxRetainedNotifications: 4,
     });
@@ -248,8 +219,7 @@ describe('AppServerSupervisor', () => {
   });
 
   it('retains the last notifications after the child is gone, for the post-mortem', () => {
-    const f = fixtureChild();
-    const s = new AppServerSupervisor({ child: f.child, allowedNotifications: ['thread/event'] });
+    const { f, s } = supervise({ allowedNotifications: ['thread/event'] });
     f.send({ jsonrpc: '2.0', method: 'thread/event', params: { n: 1 } });
     f.exitChild();
     expect(s.isTerminated).toBe(true);
@@ -257,9 +227,7 @@ describe('AppServerSupervisor', () => {
   });
 
   it('terminates on a notification it was not told to expect', () => {
-    const f = fixtureChild();
-    const s = new AppServerSupervisor({
-      child: f.child,
+    const { f, s } = supervise({
       allowedNotifications: ['thread/event'],
     });
     f.send({ jsonrpc: '2.0', method: 'thread/event', params: { type: 'text' } });
@@ -273,15 +241,13 @@ describe('AppServerSupervisor', () => {
   });
 
   it('preserves notification order', () => {
-    const f = fixtureChild();
-    const s = new AppServerSupervisor({ child: f.child, allowedNotifications: ['e'] });
+    const { f, s } = supervise({ allowedNotifications: ['e'] });
     for (const n of [1, 2, 3]) f.send({ jsonrpc: '2.0', method: 'e', params: { n } });
     expect(s.receivedNotifications().map((x) => (x.params as { n: number }).n)).toEqual([1, 2, 3]);
   });
 
   it('reassembles a frame split across chunks', () => {
-    const f = fixtureChild();
-    const s = new AppServerSupervisor({ child: f.child, allowedNotifications: ['e'] });
+    const { f, s } = supervise({ allowedNotifications: ['e'] });
     f.sendRaw('{"jsonrpc":"2.0","method":"e","par');
     expect(s.receivedNotifications()).toHaveLength(0);
     f.sendRaw('ams":{"n":1}}\n');
@@ -289,31 +255,27 @@ describe('AppServerSupervisor', () => {
   });
 
   it('terminates on a malformed frame instead of skipping it', () => {
-    const f = fixtureChild();
-    const s = new AppServerSupervisor({ child: f.child });
+    const { f, s } = supervise();
     f.sendRaw('this is not json\n');
     expect(s.isTerminated).toBe(true);
   });
 
   it('refuses an oversized frame rather than buffering it', () => {
-    const f = fixtureChild();
-    const s = new AppServerSupervisor({ child: f.child, maxFrameBytes: 128 });
+    const { f, s } = supervise({ maxFrameBytes: 128 });
     f.sendRaw('x'.repeat(200));
     expect(s.isTerminated).toBe(true);
     expect(f.killed).toContain('SIGTERM');
   });
 
   it('refuses to send a request once terminated', () => {
-    const f = fixtureChild();
-    const s = new AppServerSupervisor({ child: f.child });
+    const { f, s } = supervise();
     s.shutdown();
     expect(() => s.request('initialize')).toThrow(/no longer running/u);
   });
 
   it('settles outstanding work on interrupt and on shutdown', async () => {
     for (const stop of ['interrupt', 'shutdown'] as const) {
-      const f = fixtureChild();
-      const s = new AppServerSupervisor({ child: f.child });
+      const { f, s } = supervise();
       const pending = s.request('initialize');
       s[stop]();
       await expect(pending).rejects.toBeInstanceOf(AppServerSupervisorError);
@@ -322,8 +284,7 @@ describe('AppServerSupervisor', () => {
   });
 
   it('waits for the exact child to exit during an orderly shutdown', async () => {
-    const f = fixtureChild();
-    const s = new AppServerSupervisor({ child: f.child });
+    const { f, s } = supervise();
     let settled = false;
 
     const shutdown = s.shutdownAndWait(1_000, 1_000).then(() => {
@@ -342,8 +303,7 @@ describe('AppServerSupervisor', () => {
   it('escalates to SIGKILL when the exact child ignores the shutdown grace period', async () => {
     vi.useFakeTimers();
     try {
-      const f = fixtureChild();
-      const s = new AppServerSupervisor({ child: f.child });
+      const { f, s } = supervise();
       const shutdown = s.shutdownAndWait(1_000, 1_000);
 
       await vi.advanceTimersByTimeAsync(1_001);
@@ -357,8 +317,7 @@ describe('AppServerSupervisor', () => {
   });
 
   it('reassembles a multibyte character split across stdout chunks', () => {
-    const f = fixtureChild();
-    const s = new AppServerSupervisor({ child: f.child, allowedNotifications: ['e'] });
+    const { f, s } = supervise({ allowedNotifications: ['e'] });
     const frame = Buffer.from(
       `${JSON.stringify({ jsonrpc: '2.0', method: 'e', params: { text: 'café — 🧬' } })}\n`,
       'utf8'
@@ -372,9 +331,7 @@ describe('AppServerSupervisor', () => {
   });
 
   it('does not count complete frames toward the size bound', () => {
-    const f = fixtureChild();
-    const s = new AppServerSupervisor({
-      child: f.child,
+    const { f, s } = supervise({
       allowedNotifications: ['e'],
       maxFrameBytes: 200,
     });
@@ -393,8 +350,7 @@ describe('AppServerSupervisor', () => {
   });
 
   it('reports a child error reply as an error, not as the child exiting', async () => {
-    const f = fixtureChild();
-    const s = new AppServerSupervisor({ child: f.child });
+    const { f, s } = supervise();
     const pending = s.request('initialize');
     f.send({
       jsonrpc: '2.0',
@@ -406,8 +362,7 @@ describe('AppServerSupervisor', () => {
   });
 
   it('retains the provider turn input limit separately from a local frame error', async () => {
-    const f = fixtureChild();
-    const supervisor = new AppServerSupervisor({ child: f.child });
+    const { f, s: supervisor } = supervise();
     const result = supervisor.request('turn/start');
     f.send({
       jsonrpc: '2.0',
@@ -423,8 +378,7 @@ describe('AppServerSupervisor', () => {
   });
 
   it('rejects with the child’s error message when it answers with one', async () => {
-    const f = fixtureChild();
-    const s = new AppServerSupervisor({ child: f.child });
+    const { f, s } = supervise();
     const pending = s.request('initialize');
     f.send({
       jsonrpc: '2.0',
@@ -437,9 +391,7 @@ describe('AppServerSupervisor', () => {
 
   describe('requests this build has decided against', () => {
     it('declines them instead of stopping the child', () => {
-      const f = fixtureChild();
-      const s = new AppServerSupervisor({
-        child: f.child,
+      const { f, s } = supervise({
         answerableRequests: ['item/tool/call'],
         refusedRequests: { 'attestation/generate': 'attestation is not part of the contract' },
       });
@@ -453,9 +405,7 @@ describe('AppServerSupervisor', () => {
     });
 
     it('still stops the child for a method nobody has decided about', () => {
-      const f = fixtureChild();
-      const s = new AppServerSupervisor({
-        child: f.child,
+      const { f, s } = supervise({
         answerableRequests: ['item/tool/call'],
         refusedRequests: { 'attestation/generate': 'attestation is not part of the contract' },
       });

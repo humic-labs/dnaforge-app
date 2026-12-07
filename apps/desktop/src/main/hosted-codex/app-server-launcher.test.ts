@@ -1,5 +1,4 @@
-import { EventEmitter } from 'node:events';
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -9,16 +8,7 @@ import {
   EXPECTED_PROTOCOL_GENERATION,
   launchAppServer,
 } from './app-server-launcher';
-import type { ResolvedCodexAppServerBinary } from './app-server-binary';
-
-const BINARY: ResolvedCodexAppServerBinary = {
-  path: '/pinned/codex-app-server',
-  version: '0.148.0',
-  versionOutput: 'codex-app-server 0.148.0',
-  triple: 'aarch64-apple-darwin',
-  packageVersion: '0.9.0',
-  sha256: 'a'.repeat(64),
-};
+import { BINARY, fakeAppServer, initializeResult, runtimeDirs } from './app-server.test-support';
 
 let roots: string[] = [];
 function root(): string {
@@ -31,78 +21,10 @@ afterEach(() => {
   roots = [];
 });
 
-function fakeSpawn(behavior: {
-  readonly reply?: (request: Record<string, unknown>) => unknown;
-  readonly replyFor?: (state: {
-    spawnedWith: null | Record<string, unknown>;
-  }) => (request: Record<string, unknown>) => unknown;
-  readonly throwOnSpawn?: Error;
-  readonly exitImmediately?: boolean;
-  readonly silent?: boolean;
-}) {
-  const state = {
-    killed: [] as string[],
-    spawnedWith: null as null | Record<string, unknown>,
-    exitChild: (): void => {},
-  };
-  const spawn = ((command: string, args: readonly string[], opts: Record<string, unknown>) => {
-    if (behavior.throwOnSpawn) throw behavior.throwOnSpawn;
-    state.spawnedWith = { command, args: [...args], ...opts };
-    const stdout = new EventEmitter();
-    const exit = new EventEmitter();
-    const child = {
-      stdin: {
-        write: (chunk: string) => {
-          if (behavior.silent) return;
-          const request = JSON.parse(chunk) as Record<string, unknown>;
-          const responder = behavior.replyFor?.(state) ?? behavior.reply;
-          const payload = responder?.(request);
-          if (payload === undefined) return;
-          queueMicrotask(() =>
-            stdout.emit('data', Buffer.from(`${JSON.stringify(payload)}\n`, 'utf8'))
-          );
-        },
-      },
-      stdout,
-      on: (event: 'exit', listener: () => void) => void exit.on(event, listener),
-      kill: (signal = 'SIGTERM') => void state.killed.push(signal),
-    };
-    if (behavior.exitImmediately) queueMicrotask(() => exit.emit('exit'));
-    state.exitChild = () => exit.emit('exit', 0, null);
-    return child as never;
-  }) as never;
-  return { spawn, state };
-}
-
-function okReplyFor(state: { spawnedWith: null | Record<string, unknown> }) {
-  return (request: Record<string, unknown>) => {
-    const env = (state.spawnedWith?.env ?? {}) as NodeJS.ProcessEnv;
-    return {
-      jsonrpc: '2.0',
-      id: request.id,
-      result: {
-        userAgent: 'dnaforge/0.148.0',
-        codexHome: env.CODEX_HOME,
-        platformFamily: 'unix',
-        platformOs: 'macos',
-      },
-    };
-  };
-}
-
-function runtimeDirs(dir: string): string[] {
-  const base = path.join(dir, 'hosted-codex-runtime');
-  try {
-    return readdirSync(base);
-  } catch {
-    return [];
-  }
-}
-
 describe('App Server launcher', () => {
   it('spawns the pinned binary into the isolated environment', async () => {
     const dir = root();
-    const { spawn, state } = fakeSpawn({ replyFor: okReplyFor });
+    const { spawn, state } = fakeAppServer();
     const launched = await launchAppServer({ binary: BINARY, rootDir: dir, spawn, runId: 'r1' });
 
     expect(state.spawnedWith?.command).toBe('/pinned/codex-app-server');
@@ -115,7 +37,7 @@ describe('App Server launcher', () => {
 
   it('validates the real fail-closed model catalog before spawning a Hosted provider', async () => {
     const dir = root();
-    const { spawn, state } = fakeSpawn({ replyFor: okReplyFor });
+    const { spawn, state } = fakeAppServer();
     const launched = await launchAppServer({
       binary: BINARY,
       rootDir: dir,
@@ -150,16 +72,9 @@ describe('App Server launcher', () => {
 
   it('sends only the fields the protocol actually has', async () => {
     const dir = root();
-    const seen: Record<string, unknown>[] = [];
-    const { spawn } = fakeSpawn({
-      replyFor: (state) => (request) => {
-        seen.push(request);
-        return okReplyFor(state)(request);
-      },
-    });
+    const { spawn, state } = fakeAppServer();
     const launched = await launchAppServer({ binary: BINARY, rootDir: dir, spawn, runId: 'r2' });
-
-    const params = seen[0]?.params as Record<string, unknown>;
+    const params = state.requests[0]?.params as Record<string, unknown>;
     expect(params).toEqual({
       clientInfo: { name: 'dnaforge', version: BINARY.packageVersion },
       capabilities: {
@@ -176,7 +91,7 @@ describe('App Server launcher', () => {
 
   it('leaves no process and no directory when the spawn itself fails', async () => {
     const dir = root();
-    const { spawn } = fakeSpawn({ throwOnSpawn: new Error('ENOENT') });
+    const { spawn } = fakeAppServer({ throwOnSpawn: new Error('ENOENT') });
     await expect(launchAppServer({ binary: BINARY, rootDir: dir, spawn })).rejects.toMatchObject({
       code: 'spawn_failed',
     });
@@ -187,7 +102,7 @@ describe('App Server launcher', () => {
     const dir = root();
     const elsewhere = mkdtempSync(path.join(tmpdir(), 'not-our-home-'));
     roots.push(elsewhere);
-    const { spawn, state } = fakeSpawn({
+    const { spawn, state } = fakeAppServer({
       reply: (request) => ({
         jsonrpc: '2.0',
         id: request.id,
@@ -213,7 +128,7 @@ describe('App Server launcher', () => {
 
   it('refuses a handshake that answers with no result', async () => {
     const dir = root();
-    const { spawn } = fakeSpawn({
+    const { spawn } = fakeAppServer({
       reply: (request) => ({ jsonrpc: '2.0', id: request.id, result: null }),
     });
     await expect(
@@ -224,7 +139,7 @@ describe('App Server launcher', () => {
 
   it('reports a child that dies during the handshake as an early exit', async () => {
     const dir = root();
-    const { spawn } = fakeSpawn({ silent: true, exitImmediately: true });
+    const { spawn } = fakeAppServer({ silent: true, exitImmediately: true });
     await expect(
       launchAppServer({ binary: BINARY, rootDir: dir, spawn, runId: 'r6' })
     ).rejects.toMatchObject({ code: 'child_exited_early' });
@@ -233,7 +148,7 @@ describe('App Server launcher', () => {
 
   it('separates a handshake the live child refused from a child that died', async () => {
     const dir = root();
-    const { spawn } = fakeSpawn({
+    const { spawn } = fakeAppServer({
       reply: (request) => ({
         jsonrpc: '2.0',
         id: request.id,
@@ -248,7 +163,7 @@ describe('App Server launcher', () => {
 
   it('cleans up when the handshake times out rather than leaking the child', async () => {
     const dir = root();
-    const { spawn, state } = fakeSpawn({ silent: true });
+    const { spawn, state } = fakeAppServer({ silent: true });
     await expect(
       launchAppServer({
         binary: BINARY,
@@ -264,9 +179,11 @@ describe('App Server launcher', () => {
 
   it('does not let the handshake bound become the bound on every later request', async () => {
     const dir = root();
-    const { spawn } = fakeSpawn({
-      replyFor: (state) => (request) =>
-        request.method === 'initialize' ? okReplyFor(state)(request) : undefined,
+    const { spawn } = fakeAppServer({
+      reply: (request, env) =>
+        request.method === 'initialize'
+          ? { jsonrpc: '2.0', id: request.id, result: initializeResult(env.CODEX_HOME) }
+          : undefined,
     });
     const launched = await launchAppServer({
       binary: BINARY,
@@ -289,18 +206,18 @@ describe('App Server launcher', () => {
 
   it('removes the private directory when the child exits on its own', async () => {
     const dir = root();
-    const { spawn, state } = fakeSpawn({ replyFor: okReplyFor });
+    const { spawn, state } = fakeAppServer();
     await launchAppServer({ binary: BINARY, rootDir: dir, spawn, runId: 'r-exit' });
     expect(runtimeDirs(dir)).toHaveLength(1);
 
-    state.exitChild();
+    state.exitChild(0);
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(runtimeDirs(dir)).toEqual([]);
   });
 
   it('disposes idempotently, so a second stop is not an error', async () => {
     const dir = root();
-    const { spawn, state } = fakeSpawn({ replyFor: okReplyFor });
+    const { spawn, state } = fakeAppServer();
     const launched = await launchAppServer({ binary: BINARY, rootDir: dir, spawn, runId: 'r8' });
     launched.dispose();
     launched.dispose();
@@ -313,13 +230,13 @@ describe('App Server launcher', () => {
     const a = await launchAppServer({
       binary: BINARY,
       rootDir: dir,
-      spawn: fakeSpawn({ replyFor: okReplyFor }).spawn,
+      spawn: fakeAppServer().spawn,
       runId: 'run-a',
     });
     const b = await launchAppServer({
       binary: BINARY,
       rootDir: dir,
-      spawn: fakeSpawn({ replyFor: okReplyFor }).spawn,
+      spawn: fakeAppServer().spawn,
       runId: 'run-b',
     });
     expect(a.isolation.codexHome).not.toBe(b.isolation.codexHome);

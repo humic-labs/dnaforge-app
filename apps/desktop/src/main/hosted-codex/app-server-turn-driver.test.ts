@@ -66,6 +66,15 @@ function transport(): AppServerTurnTransport & {
   };
 }
 
+function turnDriver(subject: AppServerTurnTransport) {
+  return createAppServerTurnDriver({
+    transport: subject,
+    model: 'gpt-5.1-codex-mini',
+    cwd: '/private/hosted-runtime',
+    catalog: CATALOG,
+  });
+}
+
 describe('createAppServerTurnDriver', () => {
   it('resolves a transport call to the original canonical action before execution', () => {
     const subject = transport();
@@ -181,12 +190,7 @@ describe('createAppServerTurnDriver', () => {
 
   it('forwards notifications and wraps a successful dynamic-tool result in the real protocol', async () => {
     const subject = transport();
-    const driver = createAppServerTurnDriver({
-      transport: subject,
-      model: 'gpt-5.1-codex-mini',
-      cwd: '/private/hosted-runtime',
-      catalog: CATALOG,
-    });
+    const driver = turnDriver(subject);
     const notification = vi.fn();
     const toolRequest = vi.fn((request: IncomingServerRequest) => request.respond({ rows: 2 }));
     driver.onNotification(notification);
@@ -223,12 +227,7 @@ describe('createAppServerTurnDriver', () => {
 
   it('forwards child exit to the active turn', () => {
     const subject = transport();
-    const driver = createAppServerTurnDriver({
-      transport: subject,
-      model: 'gpt-5.1-codex-mini',
-      cwd: '/private/hosted-runtime',
-      catalog: CATALOG,
-    });
+    const driver = turnDriver(subject);
     const exited = vi.fn();
     driver.onExit(exited);
 
@@ -239,12 +238,7 @@ describe('createAppServerTurnDriver', () => {
 
   it('returns a protocol failure result for a refused dynamic tool instead of stranding the child', () => {
     const subject = transport();
-    const driver = createAppServerTurnDriver({
-      transport: subject,
-      model: 'gpt-5.1-codex-mini',
-      cwd: '/private/hosted-runtime',
-      catalog: CATALOG,
-    });
+    const driver = turnDriver(subject);
     driver.onServerRequest((request) => request.refuse('unknown_tool'));
     const respond = vi.fn();
     const refuse = vi.fn();
@@ -265,12 +259,7 @@ describe('createAppServerTurnDriver', () => {
 
   it('interrupts the exact active turn before the child is disposed', async () => {
     const subject = transport();
-    const driver = createAppServerTurnDriver({
-      transport: subject,
-      model: 'gpt-5.1-codex-mini',
-      cwd: '/private/hosted-runtime',
-      catalog: CATALOG,
-    });
+    const driver = turnDriver(subject);
     await driver.send('stop me');
 
     await driver.interrupt();
@@ -284,12 +273,7 @@ describe('createAppServerTurnDriver', () => {
   it('fails closed when the App Server returns no real thread identity', async () => {
     const subject = transport();
     subject.request = async () => ({ thread: {} });
-    const driver = createAppServerTurnDriver({
-      transport: subject,
-      model: 'gpt-5.1-codex-mini',
-      cwd: '/private/hosted-runtime',
-      catalog: CATALOG,
-    });
+    const driver = turnDriver(subject);
 
     await expect(driver.send('hello')).rejects.toMatchObject({
       code: 'malformed_thread_start',
