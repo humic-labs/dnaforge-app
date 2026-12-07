@@ -4,9 +4,8 @@ import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { chromium } from 'playwright';
 import { expect } from '@playwright/test';
-import { finalizeJourneyRecording } from './lib/native-journey-recording.mjs';
+import { runRecordedSession } from './lib/recorded-native-session.mjs';
 
 const { values } = parseArgs({
   options: { out: { type: 'string' } },
@@ -27,34 +26,8 @@ const receipt = {
   pageErrors: [],
   frames: [],
 };
-let browser;
-let cdp;
-try {
-  const status = execFileSync(
-    process.execPath,
-    ['scripts/dev-single-instance-guard.cjs', '--status'],
-    { cwd: appDir, encoding: 'utf8', timeout: 15000 }
-  );
-  assert.match(status, /^ELECTRON_DEV_(?:HEALTHY|ATTACHED)$/mu);
-  const renderer = status.match(/Desktop renderer:\s*(http:\/\/[^\s]+)/u)?.[1];
-  const endpoint = status.match(/DevTools\/CDP:\s*(http:\/\/127\.0\.0\.1:\d+)/u)?.[1];
-  assert.ok(renderer && endpoint);
-  browser = await chromium.connectOverCDP(endpoint);
-  const page = browser
-    .contexts()
-    .flatMap((c) => c.pages())
-    .find((p) => new URL(p.url()).origin === new URL(renderer).origin);
-  assert.ok(page);
-  receipt.renderer = renderer;
-  page.on('pageerror', (error) => receipt.pageErrors.push(error.message));
-  cdp = await page.context().newCDPSession(page);
-  cdp.on('Page.screencastFrame', (frame) => {
-    const file = `frames/${String(receipt.frames.length).padStart(6, '0')}.jpg`;
-    writeFileSync(join(stage, file), Buffer.from(frame.data, 'base64'));
-    receipt.frames.push({ file, timestamp: frame.metadata.timestamp });
-    void cdp.send('Page.screencastFrameAck', { sessionId: frame.sessionId }).catch(() => {});
-  });
-  await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 85, everyNthFrame: 1 });
+async function driveGenomeSession(page, startRecording) {
+  await startRecording();
   page.on('response', (response) => {
     if (response.status() >= 400 && /\/(genome|tiles)\//u.test(response.url()))
       receipt.pageErrors.push(`${response.status()} ${response.url()}`);
@@ -184,20 +157,8 @@ try {
   assert.equal(warm.attributes['data-assembly-source-readiness'], 'ready');
   assert.equal(warm.shell.preparationError, undefined);
   assert.deepEqual(receipt.pageErrors, []);
-  receipt.status = 'passed';
-} catch (error) {
-  receipt.status = 'failed';
-  receipt.error = error.stack ?? String(error);
-  process.exitCode = 1;
-} finally {
-  if (cdp) await cdp.send('Page.stopScreencast').catch(() => {});
-  try {
-    finalizeJourneyRecording(stage, receipt);
-    if (receipt.status !== 'passed') process.exitCode = 1;
-    if (receipt.mediaError) console.error(receipt.mediaError);
-  } finally {
-    await browser?.close();
-  }
 }
+
+await runRecordedSession({ appDir, directory: stage, receipt }, driveGenomeSession);
 console.log(`GENOME_SESSION_${receipt.status.toUpperCase()} ${join(stage, 'receipt.json')}`);
 if (receipt.error) console.error(receipt.error);
