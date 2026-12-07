@@ -41,6 +41,7 @@ import type {
   MigrationRenderValidationResponse,
 } from './benchling-migration-render-validation';
 import type { InvokeContract } from './ipc-invoke-contract.generated';
+import type { GenericEventWithoutArguments } from './generic-renderer-events';
 import type { RemoteGenomicsStatusDeliveryV1 } from './remote-genomics-ipc';
 import type { FrameTabNavigationRequest } from './frame-tab-navigation';
 import type {
@@ -104,29 +105,7 @@ export interface RendererSendContract {
   'workspace:set-path-listener-ready': EventEntry<[]>;
 }
 
-const genericEventsWithoutArguments = [
-  'menu:check-for-updates',
-  'menu:close-tab',
-  'menu:explorer',
-  'menu:open-files',
-  'menu:import-files',
-  'menu:import-folder',
-  'menu:import-registry-records',
-  'menu:new-chat',
-  'menu:organizations',
-  'menu:reopen-closed-tab',
-  'menu:redo',
-  'menu:search',
-  'menu:settings',
-  'menu:undo',
-  'window:resize',
-  'window:move',
-] as const;
-
-export interface MainSendContract extends Record<
-  (typeof genericEventsWithoutArguments)[number],
-  EventEntry<[]>
-> {
+export interface MainSendContract extends Record<GenericEventWithoutArguments, EventEntry<[]>> {
   'window:frame-tab-navigation': EventEntry<[request: FrameTabNavigationRequest]>;
   'app:saveAll': EventEntry<[requestId: string]>;
   'remoteGenomics:statusChanged': EventEntry<[delivery: RemoteGenomicsStatusDeliveryV1]>;
@@ -227,31 +206,9 @@ type RendererSendEntryFor<C extends RendererSendChannel> = C extends DynamicIpcC
   : RendererSendContract[Extract<C, StaticRendererSendChannel>];
 type MainSendEntryFor<C extends StaticMainSendChannel> = MainSendContract[C];
 
+export type { GenericMainSendChannel } from './generic-renderer-events';
 export type MainSendChannel = StaticMainSendChannel;
 export type MainSendArguments<C extends MainSendChannel> = MainSendEntryFor<C>['args'];
-const genericMainSendChannels = [
-  ...genericEventsWithoutArguments,
-  'sidecar:status',
-  'window:frame-tab-navigation',
-  'file-changed',
-  'workspace:set-path',
-  'update:available',
-  'update:downloaded',
-  'update:progress',
-  'update:error',
-  'update:no-update',
-  'app:saveAll',
-  'genome:sessionUpdated',
-  'compute:jobTerminal',
-] as const satisfies readonly MainSendChannel[];
-
-export type GenericMainSendChannel = (typeof genericMainSendChannels)[number];
-
-const genericSubscriptions = new Set<string>(genericMainSendChannels);
-export function isGenericMainSendChannel(channel: string): channel is GenericMainSendChannel {
-  return genericSubscriptions.has(channel);
-}
-
 type BivariantInvokeListener<Args extends unknown[], Result> = {
   bivarianceHack(event: IpcMainInvokeEvent, ...args: Args): MaybePromise<Result>;
 }['bivarianceHack'];

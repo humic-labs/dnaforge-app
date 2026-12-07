@@ -43,11 +43,11 @@ import { createWorkspaceMutationEvents } from './workspace-mutation-events';
 import {
   createClient,
   rendererIpc,
-  isGenericMainSendChannel,
   type GenericMainSendChannel,
   type MainSendArguments,
 } from '../shared/ipc-contract';
 import { contextBridge, webUtils } from 'electron';
+import { isGenericMainSendChannel } from '../shared/generic-renderer-events';
 import { externalFormatForPath } from '../shared/external-preview';
 import { hostedAllowanceContract } from '../shared/ipc/hosted-allowance.contract';
 import type { RuntimeProfile, RuntimeProvenance } from '../shared/runtime-profile';
