@@ -1,6 +1,11 @@
-const CONTROL_RESPONSE_MAX_BYTES = 256 * 1024;
+import { isUnknownRecord as isRecord } from '../shared/unknown-record';
+import {
+  boundedString,
+  isSha256,
+  isUuid,
+  readBrowserControlResponse,
+} from './browser-control-response';
 const MAX_FILES = 200;
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export interface HostedBrowserWorkspaceReadProjection {
   readonly workspace: {
@@ -34,22 +39,6 @@ export class HostedBrowserWorkspaceReadError extends Error {
     super(message);
     this.name = 'HostedBrowserWorkspaceReadError';
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
-}
-
-function isUuid(value: unknown): value is string {
-  return typeof value === 'string' && UUID_PATTERN.test(value);
-}
-
-function boundedString(value: unknown, maximum: number): value is string {
-  return typeof value === 'string' && value.length > 0 && value.length <= maximum;
-}
-
-function isSha256(value: unknown): value is string {
-  return typeof value === 'string' && /^[0-9a-f]{64}$/i.test(value);
 }
 
 function isNonNegativeSafeInteger(value: unknown): value is number {
@@ -195,29 +184,16 @@ export async function loadHostedBrowserWorkspaceRead(args: {
     );
   }
 
-  const declared = Number(response.headers.get('content-length'));
-  if (Number.isFinite(declared) && declared > CONTROL_RESPONSE_MAX_BYTES) {
-    await response.body?.cancel().catch(() => undefined);
-    throw new HostedBrowserWorkspaceReadError(
-      502,
-      'OVERSIZED_RESPONSE',
-      'The browser workspace projection was too large.'
-    );
-  }
-  const bytes = new Uint8Array(await response.arrayBuffer());
-  if (bytes.byteLength > CONTROL_RESPONSE_MAX_BYTES) {
-    throw new HostedBrowserWorkspaceReadError(
-      502,
-      'OVERSIZED_RESPONSE',
-      'The browser workspace projection was too large.'
-    );
-  }
-  let body: unknown;
-  try {
-    body = bytes.byteLength === 0 ? {} : JSON.parse(new TextDecoder().decode(bytes));
-  } catch {
-    throw invalidResponse();
-  }
+  const body = await readBrowserControlResponse(
+    response,
+    () =>
+      new HostedBrowserWorkspaceReadError(
+        502,
+        'OVERSIZED_RESPONSE',
+        'The browser workspace projection was too large.'
+      ),
+    invalidResponse
+  );
   if (!response.ok) throw errorFromResponse(response.status, body);
   return parseHostedBrowserWorkspaceReadProjection(body);
 }
