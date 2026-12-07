@@ -40,6 +40,7 @@ type Read = Extract<SequenceReadTrackData, { kind: 'sanger' }>;
 type Glyph = LinearNucleotideGlyphAtlas['glyphs'] extends ReadonlyMap<string, infer G> ? G : never;
 type Metrics = {
   traceTop: number;
+  traceHeight: number;
   baseline: number;
   lettersTop: number;
   letterHeight: number;
@@ -67,7 +68,7 @@ uniform mat3 uProjectionMatrix, uWorldTransformMatrix, uTransformMatrix;
 ${readColumnProjection}
 uniform vec4 uMetrics;
 uniform vec4 uStyle;
-uniform vec2 uVariantSize;
+uniform vec4 uVariant;
 varying vec4 vColor;
 varying vec2 vUv;
 varying vec4 vRepeat;
@@ -89,11 +90,10 @@ void main() {
   vUv = mix(aUv.xy,aUv.zw,aCorner);
   vLetter = step(4.5,kind);
   if (kind < 2.5) {
-    float centerY = uMetrics.z + uMetrics.w * 0.5;
-    pos = vec2(x + scale*0.5 + (aCorner.x-0.5)*uVariantSize.x,
-               centerY + 7.0 - (1.0-aCorner.y)*uVariantSize.y);
-    vec3 color = kind < 0.5 ? vec3(198,35,70) : vec3(192,85,8);
-    vColor = vec4(color/255.0,1.0);
+    pos.x = x + scale*0.5 + (aCorner.x-0.5)*uVariant.x;
+    pos.y = mix(min(uMetrics.x,uMetrics.z),uVariant.w,aCorner.y);
+    vec3 color = kind < 0.5 ? vec3(239,68,68) : vec3(249,115,22);
+    vColor = vec4(color/255.0,kind < 0.5 ? uVariant.y : uVariant.z);
   } else if (kind < 3.5) {
     pos.y = uMetrics.z - (1.0-aCorner.y)*max(1.0,(uMetrics.z-uMetrics.y)*value);
     vColor = vec4(mix(vec3(15,23,42), vec3(226,232,240), dark)/255.0,(0.05+0.13*value)*opacity);
@@ -207,7 +207,7 @@ export class SangerCallLayer {
   private readonly shader: Shader;
   private readonly mesh: Mesh<Geometry, Shader>;
   private readonly layout = new Float32Array(4);
-  private readonly variantSize = new Float32Array(2);
+  private readonly variant = new Float32Array(4);
   private readonly style = new Float32Array(4);
   private last?: Read;
   private marks: Mark[] = [];
@@ -256,7 +256,7 @@ export class SangerCallLayer {
         callUniforms: {
           uCamera: { value: camera, type: 'vec4<f32>' },
           uMetrics: { value: this.layout, type: 'vec4<f32>' },
-          uVariantSize: { value: this.variantSize, type: 'vec2<f32>' },
+          uVariant: { value: this.variant, type: 'vec4<f32>' },
           uStyle: { value: this.style, type: 'vec4<f32>' },
         },
       },
@@ -288,8 +288,13 @@ export class SangerCallLayer {
       Number(args.theme.mode === 'dark'),
       0,
     ]);
-    const mark = readVariantMark(args.pathMapper.pixelsPerBp, metrics.letterOpacity);
-    this.variantSize.set([mark.width, mark.height]);
+    const mark = readVariantMark(args.pathMapper.pixelsPerBp, metrics.letterOpacity, 'sanger');
+    this.variant.set([
+      mark.width,
+      mark.substitutionAlpha,
+      mark.gapAlpha,
+      Math.max(metrics.lettersTop + metrics.letterHeight, metrics.traceTop + metrics.traceHeight),
+    ]);
     this.geometry.instanceCount =
       metrics.letterOpacity === 0 ? this.offsets[QUALITY] : this.marks.length;
     this.mesh.visible = this.geometry.instanceCount > 0;

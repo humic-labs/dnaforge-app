@@ -68,6 +68,14 @@ void main() {
   gl_FragColor = vec4(vColor*alpha,alpha)*uColor;
 }`;
 
+export function sangerStroke(pixelsPerBase: number, resolution: number) {
+  const detail = Math.min(1, Math.max(0, pixelsPerBase / 8));
+  const pixel = 1 / resolution;
+  const inkWidth = Math.max(0.1 * pixel, 1.25 * detail * (2 - detail));
+  const width = Math.max(pixel, inkWidth);
+  return { width, alpha: inkWidth / width };
+}
+
 function amplitude(values: readonly number[], sample: number) {
   const pos = Math.max(0, Math.min(values.length - 1, sample));
   const lo = Math.floor(pos);
@@ -344,9 +352,12 @@ export class SangerWaveformMesh {
     this.traceTop = this.signal[0] = traceTop;
     this.traceHeight = this.signal[1] = traceHeight;
     this.gain = this.signal[2] = data.gain ?? 1;
-    this.radius = this.signal[3] = Math.min(1.25, Math.max(0.6, scale / 2)) / 2;
+    const resolution = args.renderer?.resolution || 1;
+    const stroke = sangerStroke(scale, resolution);
+    this.radius = this.signal[3] = stroke.width / 2;
+    this.container.alpha = stroke.alpha;
     this.shader.resources.waveform.uniforms.uDark = args.theme.mode === 'dark' ? 1 : 0;
-    this.shader.resources.waveform.uniforms.uPixel = 1 / (args.renderer?.resolution || 1);
+    this.shader.resources.waveform.uniforms.uPixel = 1 / resolution;
     this.container.visible = this.drawnSegments > 0 && traceHeight > 0;
   }
 

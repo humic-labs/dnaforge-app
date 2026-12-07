@@ -2,7 +2,7 @@ import { Container, Graphics, RendererType, Text, type Renderer } from 'pixi.js'
 import { readTrackDetailProgress } from '@waypoint/sequence-utils/rendering';
 import { readVariantMark } from './read-variant-mark';
 import { updateReadCamera } from './sequence-read-camera';
-import { SangerWaveformMesh } from './sanger-waveform-mesh';
+import { SangerWaveformMesh, sangerStroke } from './sanger-waveform-mesh';
 import { firstBaseAtOrAfter, SangerCallLayer } from './sanger-call-layer';
 import {
   configureLinearSequenceGlyph,
@@ -182,13 +182,14 @@ function changedAlignmentColumns(data: Alignment) {
 function paintVariantMark(
   graphics: Graphics,
   x: number,
-  centerY: number,
+  top: number,
+  bottom: number,
   gap: boolean,
   mark: ReturnType<typeof readVariantMark>
 ) {
   graphics
-    .rect(x - mark.width / 2, centerY + 7 - mark.height, mark.width, mark.height)
-    .fill({ color: gap ? 0xc05508 : 0xc62346 });
+    .rect(x - mark.width / 2, top, mark.width, bottom - top)
+    .fill({ color: gap ? 0xf97316 : 0xef4444, alpha: gap ? mark.gapAlpha : mark.substitutionAlpha });
 }
 
 function drawBase(
@@ -497,7 +498,7 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
     const pixelsPerBase = args.pathMapper.pixelsPerBp;
     const baseY = state.label?.visible ? 29 : args.layoutEntry.height / 2;
     const letterOpacity = readLetterOpacity(args);
-    const mark = readVariantMark(pixelsPerBase, letterOpacity);
+    const mark = readVariantMark(pixelsPerBase, letterOpacity, 'alignment');
     const columns = changedAlignmentColumns(data);
     let lastX = -Infinity;
     for (
@@ -511,7 +512,8 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
         paintVariantMark(
           state.marks,
           x,
-          baseY,
+          baseY - 10,
+          baseY + 9,
           data.alignedReference[c] === '-' || data.alignedQuery[c] === '-',
           mark
         );
@@ -588,8 +590,9 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
     const dark = args.theme.mode === 'dark';
     const letterOpacity = readLetterOpacity(args);
     const qualityOpacity = letterOpacity;
-    const mark = readVariantMark(pixelsPerBase, letterOpacity);
-    const y = lettersTop + letterHeight / 2;
+    const mark = readVariantMark(pixelsPerBase, letterOpacity, 'sanger');
+    const markTop = Math.min(lettersTop, traceTop);
+    const markBottom = Math.max(lettersTop + letterHeight, traceTop + traceHeight);
     for (const [columns, gap] of [
       [mutationSet, false],
       [deletionSet, true],
@@ -601,7 +604,8 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
           paintVariantMark(
             state.marks,
             args.pathMapper.bpLeftX(c) + pixelsPerBase / 2,
-            y,
+            markTop,
+            markBottom,
             gap,
             mark
           );
@@ -666,6 +670,7 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
     state.marks.rect(0, baseline, args.viewportWidthPx, 1).fill({ color: 0x64748b, alpha: 0.25 });
     const maxValue = Math.max(1, data.trace.maxValue);
     const amplitudeScale = counts.gain / maxValue;
+    const stroke = sangerStroke(pixelsPerBase, args.renderer?.resolution || 1);
     const stepsPerHalf = Math.max(1, Math.min(8, Math.ceil(pixelsPerBase / 2)));
     const { baseToColumn, trace } = data;
     const startIndex = cycle ? 0 : firstBaseAtOrAfter(baseToColumn, bounds.start);
@@ -708,7 +713,7 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
           } else {
             state.curves.lineTo(x, y);
             counts.curveSegments++;
-            const radius = 1.25 / 2;
+            const radius = stroke.width / 2;
             visibility.traceVisible ||= primitiveIntersectsViewport(
               args,
               previousX - radius,
@@ -727,7 +732,7 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
         const color = channel === 'G' && dark ? 0xcbd5e1 : CHANNEL_COLORS[channel];
         state.curves.stroke({
           color,
-          width: Math.min(1.25, Math.max(0.6, pixelsPerBase / 2)),
+          ...stroke,
           join: 'round',
         });
         counts.channelStrokes += 1;

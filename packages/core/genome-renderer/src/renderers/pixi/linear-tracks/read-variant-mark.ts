@@ -1,6 +1,8 @@
-export function readVariantMark(scale: number, detail: number) {
+export function readVariantMark(scale: number, detail: number, lane: 'alignment' | 'sanger') {
+  const overviewAlpha = 0.32 * (1 - detail);
   return {
-    width: 4 + (Math.max(4, scale - 1) - 4) * detail,
-    height: 14 - 12 * detail,
+    width: Math.max(1.5, scale),
+    substitutionAlpha: overviewAlpha + (lane === 'sanger' ? 0.16 : 0.20) * detail,
+    gapAlpha: overviewAlpha + (lane === 'sanger' ? 0.22 : 0.20) * detail,
   };
 }

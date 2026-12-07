@@ -62,6 +62,7 @@ describe('Sanger call geometry', () => {
     } as unknown as TrackPaintArgs;
     layer.paint(args, data, {
       traceTop: 2,
+      traceHeight: 55,
       baseline: 58,
       lettersTop: 80,
       letterHeight: 16,
@@ -103,6 +104,7 @@ describe('Sanger call geometry', () => {
     };
     layer.paint(zoomedOut, data, {
       traceTop: 2,
+      traceHeight: 55,
       baseline: 58,
       lettersTop: 80,
       letterHeight: 16,
