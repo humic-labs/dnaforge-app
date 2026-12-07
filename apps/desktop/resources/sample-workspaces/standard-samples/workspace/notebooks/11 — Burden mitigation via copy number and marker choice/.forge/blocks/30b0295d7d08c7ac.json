@@ -1,0 +1,16 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "30b0295d7d08c7ac",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Switching marker alone gave no measurable benefit and was dropped."
+      }
+    ]
+  }
+}

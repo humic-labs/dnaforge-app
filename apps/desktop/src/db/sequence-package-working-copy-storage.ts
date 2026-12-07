@@ -271,6 +271,14 @@ export async function consumePackageAssemblyWorkingCopy(input: {
     artifactNoun: 'sequence package',
     mutationToken: input.mutationToken,
   });
-  await platform().shell.trashItem(path, input.mutationToken);
+  await platform().shell.retireDesignWorkingCopy(
+    {
+      designId: member.id,
+      constructId: document.id,
+      draftPath: path,
+      packageRoot: input.packageRoot,
+    },
+    input.mutationToken
+  );
   return path;
 }

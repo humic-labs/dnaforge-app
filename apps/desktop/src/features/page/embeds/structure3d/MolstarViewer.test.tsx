@@ -313,13 +313,17 @@ function seedCachedViewer(cacheKey: string, markerTestId: string): CachedViewer 
   return cached;
 }
 
-function attachCameraStateChangedMock(cached: CachedViewer) {
+function attachCameraStateChangedMock(
+  cached: CachedViewer,
+  { replayCurrentState = false }: { replayCurrentState?: boolean } = {}
+) {
   const listeners = new Set<() => void>();
   const unsubscribe = vi.fn((callback: () => void) => {
     listeners.delete(callback);
   });
   const subscribe = vi.fn((callback: () => void) => {
     listeners.add(callback);
+    if (replayCurrentState) callback();
     return {
       unsubscribe: () => unsubscribe(callback),
     };
@@ -2930,6 +2934,27 @@ describe('MolstarViewer — Electron E2E stub', () => {
       fog: 50,
       fov: 45,
     });
+  });
+
+  it('does not persist the current camera that the state subject replays on subscription', async () => {
+    const cacheKey = getViewerCacheKey('provider:RCSB:1ABC:ENTRY', 'replayed-camera-state');
+    const cached = seedCachedViewer(cacheKey, 'replayed-camera-state-cache');
+    const camera = attachCameraStateChangedMock(cached, { replayCurrentState: true });
+    const onCameraChange = vi.fn();
+    const { unmount } = render(
+      <MolstarViewer
+        pdbId="1ABC"
+        viewerInstanceId="replayed-camera-state"
+        height={240}
+        view={recipeView(createCartoonRecipe())}
+        onCameraChange={onCameraChange}
+      />
+    );
+    await waitFor(() => expect(camera.subscribe).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 650));
+    expect(onCameraChange).not.toHaveBeenCalled();
+    unmount();
+    expect(onCameraChange).not.toHaveBeenCalled();
   });
 
   it('flushes a retiring view camera only to the callback that owns that view', async () => {

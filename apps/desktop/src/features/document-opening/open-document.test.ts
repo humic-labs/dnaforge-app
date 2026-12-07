@@ -3,6 +3,7 @@ import { openDocument, resolveFileDocumentKind } from './open-document';
 import { cancelledDocumentOpen } from '../canvas/document-presentation';
 import { useCanvasStore } from '../canvas/store';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
+import { documentReadReason } from '../../shared/document-read-failure';
 import { finishGenomeViewFileOpen } from '../sequence/public/genome-view-open-request';
 
 const mocks = vi.hoisted(() => ({
@@ -10,12 +11,14 @@ const mocks = vi.hoisted(() => ({
   structure: vi.fn(),
   projects: vi.fn(),
   stat: vi.fn(),
+  checkDocument: vi.fn(),
 }));
 vi.mock('../../platform', () => ({
   platform: () => ({
     fs: {
       stat: mocks.stat,
     },
+    workspace: { checkDocument: mocks.checkDocument },
   }),
 }));
 vi.mock('../workspace-loader/public/project-edit-folders', async (importOriginal) => ({
@@ -32,6 +35,7 @@ describe('common document opening', () => {
     vi.resetAllMocks();
     mocks.projects.mockResolvedValue([]);
     mocks.stat.mockResolvedValue({ isFile: true, isDirectory: false });
+    mocks.checkDocument.mockResolvedValue({ state: 'unchecked' });
     useWorkspaceStore.setState({ folders: [] });
     useCanvasStore.setState({
       panels: { main: { id: 'main', tabs: [], activeTabId: null } },
@@ -76,6 +80,7 @@ describe('common document opening', () => {
       const path = `/ws/reads${extension}`;
       mocks.stat.mockResolvedValue({ isFile: true, isDirectory: false, size: 10 * 1024 * 1024 });
       mocks.sequence.mockResolvedValue({ status: 'presented', tabType: 'sequence' });
+      mocks.checkDocument.mockResolvedValue({ state: 'ready', kind: 'text', revision: 'large' });
 
       await expect(
         openDocument({ target: { kind: 'file', path, tabType: 'sequence' }, source: 'file_tree' })
@@ -86,6 +91,19 @@ describe('common document opening', () => {
       expect(mocks.sequence).not.toHaveBeenCalled();
     }
   );
+
+  it('does not open a FASTQ in the previous route after its size changes during preflight', async () => {
+    const path = '/ws/reads.fastq';
+    mocks.stat.mockResolvedValue({ isFile: true, isDirectory: false, size: 10 * 1024 * 1024 });
+    mocks.checkDocument.mockResolvedValue({ state: 'ready', kind: 'sequence', revision: 'small' });
+    await expect(
+      openDocument({ target: { kind: 'file', path, tabType: 'sequence' }, source: 'file_tree' })
+    ).resolves.toEqual({ status: 'blocked', message: documentReadReason('changed') });
+    expect(mocks.checkDocument).toHaveBeenCalledWith(
+      expect.objectContaining({ path, previewLargeFastq: true })
+    );
+    expect(useCanvasStore.getState().panels.main.tabs).toEqual([]);
+  });
 
   it('keeps normal sequence opening for small FASTQ and large GenBank files', async () => {
     const presented = { status: 'presented', tabType: 'sequence', content: 'loading' };
@@ -105,9 +123,188 @@ describe('common document opening', () => {
     mocks.structure.mockRejectedValue(new Error('Corrupt coordinates'));
     expect(
       await openDocument({ target: { kind: 'file', path: '/ws/bad.pdb', tabType: 'sequence' } })
-    ).toEqual({ status: 'failed', message: 'Corrupt coordinates' });
+    ).toEqual({ status: 'failed', message: 'DNAForge couldn’t open this file.' });
     expect(mocks.sequence).not.toHaveBeenCalled();
     expect(useCanvasStore.getState().panels.main.tabs).toEqual([]);
+  });
+
+  it.each([
+    'sample.primer.json',
+    'sample.wpnote.json',
+    'sample.wpdesign.json',
+    'sample.entity.json',
+    'sample.dnaforge-track-view.json',
+    'sample.dnaforge-protocol.json',
+    'sample.faa',
+    'sample.gb',
+    'sample.pdb',
+    'sample.pdf',
+    'sample.png',
+    'sample.csv',
+    'sample.xlsx',
+    'sample.html',
+  ])('blocks %s before a typed tab opens when the current reader refuses it', async (name) => {
+    const message = 'DNAForge couldn’t open this file.';
+    mocks.checkDocument.mockResolvedValue({
+      state: 'blocked', code: 'unknown', recognized: false, reason: message,
+    });
+    expect(await openDocument({ target: { kind: 'file', path: `/ws/${name}` } }))
+      .toEqual({ status: 'blocked', message });
+    expect(useCanvasStore.getState().panels.main.tabs).toEqual([]);
+    expect(mocks.sequence).not.toHaveBeenCalled();
+    expect(mocks.structure).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['damaged.gb', 'malformed'],
+    ['trace.ab1', 'newer-format'],
+  ] as const)(
+    'opens recognized %s into its sequence tab so the tab can explain the %s refusal',
+    async (name, code) => {
+      const presented = { status: 'presented', tabType: 'sequence', content: 'loading' };
+      mocks.sequence.mockResolvedValue(presented);
+      mocks.checkDocument.mockResolvedValue({
+        state: 'blocked', code, recognized: true, reason: documentReadReason(code),
+      });
+      await expect(
+        openDocument({ target: { kind: 'file', path: `/ws/${name}`, tabType: 'sequence' } })
+      ).resolves.toBe(presented);
+      expect(mocks.sequence).toHaveBeenCalledWith(
+        expect.objectContaining({ filePath: `/ws/${name}` })
+      );
+    }
+  );
+
+  it.each(['sample.pdb', 'sample.primer.json', 'sample.faa'])(
+    'keeps a recognized damaged %s out of its typed viewer',
+    async (name) => {
+      const message = documentReadReason('malformed');
+      mocks.checkDocument.mockResolvedValue({
+        state: 'blocked', code: 'malformed', recognized: true, reason: message,
+      });
+      expect(await openDocument({ target: { kind: 'file', path: `/ws/${name}` } }))
+        .toEqual({ status: 'blocked', message });
+      expect(useCanvasStore.getState().panels.main.tabs).toEqual([]);
+    }
+  );
+
+  it('opens a table its reader cannot parse into the table viewer so it can offer raw text', async () => {
+    const path = '/ws/bad.csv';
+    mocks.checkDocument.mockResolvedValue({
+      state: 'blocked', code: 'malformed', recognized: false, reason: documentReadReason('malformed'),
+    });
+    await expect(openDocument({ target: { kind: 'file', path } })).resolves.toMatchObject({
+      status: 'presented',
+      tabType: 'table',
+    });
+    expect(useCanvasStore.getState().panels.main.tabs).toMatchObject([
+      { type: 'table', entityId: path },
+    ]);
+  });
+
+  it('keeps a password-protected workbook out of the table viewer', async () => {
+    const message = documentReadReason('password');
+    mocks.checkDocument.mockResolvedValue({
+      state: 'blocked', code: 'password', recognized: true, reason: message,
+    });
+    expect(await openDocument({ target: { kind: 'file', path: '/ws/locked.xlsx' } }))
+      .toEqual({ status: 'blocked', message });
+    expect(useCanvasStore.getState().panels.main.tabs).toEqual([]);
+  });
+
+  it('presents an image tab before its bytes are read so closing it can cancel the read', async () => {
+    const path = '/ws/sample.jpg';
+    mocks.checkDocument.mockResolvedValue({
+      state: 'inspect', kind: 'image', path, revision: 'current', paths: [path],
+    });
+    await expect(openDocument({ target: { kind: 'file', path } })).resolves.toMatchObject({
+      status: 'presented',
+      tabType: 'image',
+    });
+    expect(useCanvasStore.getState().panels.main.tabs).toMatchObject([
+      { type: 'image', entityId: path },
+    ]);
+  });
+
+  const presentInMain = (documentId: string) => {
+    const tabId = useCanvasStore
+      .getState()
+      .openInFocusedPanel('text', documentId, documentId);
+    return {
+      status: 'presented' as const,
+      tabId,
+      panelId: 'main',
+      tabType: 'text' as const,
+      disposition: 'created' as const,
+      content: 'loading' as const,
+    };
+  };
+
+  it('presents an open that a newer open superseded without taking focus from the newer tab', async () => {
+    presentInMain('earlier-document');
+    let newer = '';
+    mocks.sequence.mockImplementation(async () => {
+      newer = presentInMain('newer-document').tabId;
+      return presentInMain('older-document');
+    });
+    await expect(
+      openDocument({ target: { kind: 'file', path: '/ws/older.gb' }, superseded: () => true })
+    ).resolves.toMatchObject({ status: 'presented' });
+    const panel = useCanvasStore.getState().panels.main;
+    expect(panel.tabs.map((tab) => tab.entityId)).toEqual([
+      'earlier-document',
+      'newer-document',
+      'older-document',
+    ]);
+    expect(panel.activeTabId).toBe(newer);
+  });
+
+  it('keeps a superseded open in front until the newer open presents', async () => {
+    presentInMain('earlier-document');
+    let older = '';
+    mocks.sequence.mockImplementation(async () => {
+      const result = presentInMain('older-document');
+      older = result.tabId;
+      return result;
+    });
+    await openDocument({ target: { kind: 'file', path: '/ws/older.gb' }, superseded: () => true });
+    expect(useCanvasStore.getState().panels.main.activeTabId).toBe(older);
+  });
+
+  it('lets a current open take focus as usual', async () => {
+    presentInMain('earlier-document');
+    let current = '';
+    mocks.sequence.mockImplementation(async () => {
+      presentInMain('other-document');
+      const result = presentInMain('current-document');
+      current = result.tabId;
+      return result;
+    });
+    await openDocument({ target: { kind: 'file', path: '/ws/current.gb' }, superseded: () => false });
+    expect(useCanvasStore.getState().panels.main.activeTabId).toBe(current);
+  });
+
+  it('checks the real PDF reader even when a caller supplies a PDF hint for an extensionless file', async () => {
+    mocks.checkDocument.mockResolvedValue({
+      state: 'blocked', code: 'unsupported-format', recognized: false,
+      reason: 'This format cannot be opened in DNAForge.',
+    });
+    await expect(openDocument({ target: { kind: 'file', path: '/ws/blob', tabType: 'pdf' } }))
+      .resolves.toMatchObject({ status: 'blocked' });
+    expect(mocks.checkDocument).toHaveBeenCalledWith(expect.objectContaining({
+      path: '/ws/blob', literalKind: 'pdf',
+    }));
+    expect(useCanvasStore.getState().panels.main.tabs).toEqual([]);
+  });
+
+  it('keeps a proven missing file distinct when the filesystem bridge cannot preserve the error code', async () => {
+    mocks.stat.mockRejectedValue(new Error('The underlying bridge failed.'));
+    const message = documentReadReason('missing');
+    mocks.checkDocument.mockResolvedValue({
+      state: 'blocked', code: 'missing', recognized: false, reason: message,
+    });
+    await expect(openDocument({ target: { kind: 'file', path: '/ws/absent.pdf' } }))
+      .resolves.toEqual({ status: 'blocked', message });
   });
 
   it('cancels during filesystem classification while another caller still opens', async () => {

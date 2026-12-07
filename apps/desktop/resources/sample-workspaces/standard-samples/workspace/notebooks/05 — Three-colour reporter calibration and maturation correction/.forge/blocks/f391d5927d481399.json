@@ -1,0 +1,58 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "f391d5927d481399",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "mention",
+        "attrs": {
+          "occurrenceId": null,
+          "representationId": null,
+          "versionId": null,
+          "resourceReference": null,
+          "referenceUri": null,
+          "id": "sample-359938dd",
+          "label": "eBFP2",
+          "entityType": "sequence",
+          "entityId": "sample-359938dd",
+          "path": "sequences/kits/moclo-cidar/eBFP2_CD",
+          "contentHash": null,
+          "objectUuid": null,
+          "registryKind": null,
+          "projectId": null
+        }
+      },
+      {
+        "type": "text",
+        "text": " reads 4.1-fold lower per unit protein than "
+      },
+      {
+        "type": "mention",
+        "attrs": {
+          "occurrenceId": null,
+          "representationId": null,
+          "versionId": null,
+          "resourceReference": null,
+          "referenceUri": null,
+          "id": "sample-694681f1",
+          "label": "E1010m (mRFP)",
+          "entityType": "sequence",
+          "entityId": "sample-694681f1",
+          "path": "sequences/kits/moclo-cidar/E1010m_CD",
+          "contentHash": null,
+          "objectUuid": null,
+          "registryKind": null,
+          "projectId": null
+        }
+      },
+      {
+        "type": "text",
+        "text": " at 30 minutes, converging to 1.6-fold by 90 minutes. That is maturation, not expression."
+      }
+    ]
+  }
+}

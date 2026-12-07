@@ -1,0 +1,16 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "dd730d90ced385f2",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Serial passage, 1:1000 daily, 10 days, roughly 100 generations, with and without selection. Retention by plating; function by re-assaying the eight input states at days 0, 5 and 10."
+      }
+    ]
+  }
+}

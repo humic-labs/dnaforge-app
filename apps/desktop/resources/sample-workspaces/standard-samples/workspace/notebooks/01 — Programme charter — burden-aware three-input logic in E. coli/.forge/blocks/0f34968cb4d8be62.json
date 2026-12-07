@@ -1,0 +1,16 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "0f34968cb4d8be62",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "That ratio retains at least 60 percent of its mid-exponential value at the onset of stationary phase."
+      }
+    ]
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "939da10a7589a817",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Charter precondition satisfied. Entry 12 attempts three inputs; entry 10 first measures what this gate already costs the host."
+      }
+    ]
+  }
+}

@@ -18,6 +18,7 @@ import {
   type NativeSequenceScope,
 } from './native-sequence-working-copy';
 import { parseSequenceFileAsDocument } from '../shared/parse-sequence-file';
+import { WORKSPACE_SYNC_DATABASE_BUSY_MESSAGE } from '../shared/workspace-sync-errors';
 import { writeTextFileAtomicInMain } from './text-file-atomic';
 import { nativeSequenceDocumentAdapter } from './native-sequence-document-adapter';
 import { NativeDocumentWorkspaces } from './native-document-workspaces';
@@ -226,6 +227,31 @@ describe('native sequence working copy without a view', () => {
       dirty: false,
     });
     expect((await f.command(initial, change)).dirty).toBe(true);
+  });
+
+  it('waits for a held workspace database fence before refusing a Save', async () => {
+    let busyChecks = 0;
+    const f = await fixture(undefined, false, {
+      captureWorkspace: () => () => {
+        if (busyChecks === 0) return;
+        busyChecks--;
+        throw new Error(WORKSPACE_SYNC_DATABASE_BUSY_MESSAGE);
+      },
+    });
+    const edited = await f.command(await f.inspect(), {
+      kind: 'replace-bases',
+      start: 0,
+      end: 1,
+      bases: 'T',
+      expectedBases: 'A',
+    });
+    busyChecks = 3;
+    const saved = await f.command(edited, { kind: 'save', message: 'Save while fenced' });
+    expect(busyChecks).toBe(0);
+    expect(saved.dirty).toBe(false);
+    expect(parseSequenceFileAsDocument(await readFile(f.path, 'utf8'), f.path).sequence.sequence).toBe(
+      'TAAACCCCGGGG'
+    );
   });
 
   it('does not extend a prior Save continuation to a revision accepted after its publication', async () => {

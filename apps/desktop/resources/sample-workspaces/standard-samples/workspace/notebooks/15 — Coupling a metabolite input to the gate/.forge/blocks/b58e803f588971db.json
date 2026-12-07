@@ -1,0 +1,39 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "b58e803f588971db",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "The arabinose-responsive "
+      },
+      {
+        "type": "mention",
+        "attrs": {
+          "occurrenceId": null,
+          "representationId": null,
+          "versionId": null,
+          "resourceReference": null,
+          "referenceUri": null,
+          "id": "sample-77b7ffc5",
+          "label": "C0080 (AraC)",
+          "entityType": "sequence",
+          "entityId": "sample-77b7ffc5",
+          "path": "sequences/kits/moclo-cidar/C0080_CD",
+          "contentHash": null,
+          "objectUuid": null,
+          "registryKind": null,
+          "projectId": null
+        }
+      },
+      {
+        "type": "text",
+        "text": " and its promoter replace the third synthetic input. LuxR is retained on the second input, which is why the entry-13 swap was deferred."
+      }
+    ]
+  }
+}

@@ -50,6 +50,7 @@ import { AssistantRoutePicker } from '../../../components/AssistantRoutePicker';
 import { confirmDialog } from '../../../components/confirm-dialog-store';
 import { hasDesktopAuthBridge, useAuthStore } from '../../../stores/auth-store';
 import { isHostedBrowserRuntime } from '../../../utils/environment';
+import { UI_ROUTE_AUTH_STATUS_CLASS, UI_ROUTE_NOTICE_CLASS } from '../../../components/ui/styles';
 
 export interface ChatRouteControlsOptions {
   onConfigureHost?: (hostId: AssistantHostId) => void;
@@ -105,6 +106,7 @@ export function useChatRouteControls({
       providerStatuses,
       providerModels,
       cliModelSettings,
+      cliExecutablePathOverrides,
       agentDetection,
       agentDetectError,
       hostedRouteReadiness: effectiveHostedRouteReadiness,
@@ -114,6 +116,7 @@ export function useChatRouteControls({
       agentDetectError,
       agentTransport,
       assistantRoute,
+      cliExecutablePathOverrides,
       cliModelSettings,
       model,
       provider,
@@ -339,7 +342,7 @@ export function useChatRouteControls({
 
   useEffect(() => {
     if (!isOpen || hostedBrowserRuntime) return;
-    void refreshAgentDetection?.(undefined, { useCache: true });
+    void refreshAgentDetection?.();
   }, [hostedBrowserRuntime, isOpen, refreshAgentDetection]);
 
   useEffect(() => {
@@ -704,9 +707,14 @@ export function useChatRouteControls({
                 ? 'No AI route'
                 : 'Add API key'}
         </button>
+        {activeRouteFallbackNotice && (
+          <span role="status" className={UI_ROUTE_NOTICE_CLASS}>
+            {activeRouteFallbackNotice}
+          </span>
+        )}
         {isCli && (cliAuthenticating || cliAuthFailed) && (
           <span
-            className={`hidden max-w-[11rem] truncate text-[11px] leading-7 sm:inline ${
+            className={`${UI_ROUTE_AUTH_STATUS_CLASS} ${
               cliAuthFailed ? 'text-error' : 'text-fg-subtle'
             }`}
             title={

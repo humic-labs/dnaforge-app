@@ -1,6 +1,7 @@
 import type { AgentSdkDetection } from '../agent-sdk/detect';
 import type { ProviderProbeVersions } from '../agent-sdk/probe';
 import type {
+  AgentProviderInputLimit,
   AgentShellSupervision,
   AgentToolExposure,
   AgentTraceEventShape,
@@ -262,6 +263,7 @@ export interface AgentSessionStartRequest {
   conversationId?: string | null;
   turnId?: string | null;
   provider: AgentProvider;
+  requireCodexChatGptDefault?: true;
   binaryPathOverride?: string;
   authorityProfileId: string;
   prompt: string;
@@ -282,6 +284,8 @@ export interface AgentSessionStartRequest {
 }
 
 export interface AgentSessionRunResult {
+  failure?: import('../../shared/native-turn-failure').NativeTurnFailure;
+  providerInputLimit?: AgentProviderInputLimit;
   sessionId: string;
   provider: AgentProvider;
   authorityProfileId: string;

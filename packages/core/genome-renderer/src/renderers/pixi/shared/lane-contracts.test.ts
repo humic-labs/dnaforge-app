@@ -787,6 +787,31 @@ describe('lane contracts', () => {
     expect(coarse.maxTrackScrollTop).toBeCloseTo(detail.maxTrackScrollTop, 6);
   });
 
+  it('keeps the indexed strand envelope fixed as annotated CDS glyphs expand', () => {
+    const state = createState();
+    const inputs = {
+      state,
+      genome: createGenome(false),
+      viewportHeight: state.height,
+      overlays: [createAnnotationOverlayStub(1)],
+      annotationLanes: 2,
+      cdsLanes: 1,
+      translationLanes: 1,
+      cdsSizing: 'cohesive' as const,
+      hasSequence: true,
+      reserveSequenceLayoutEnvelope: true,
+      trackStackEndReservePx: 24,
+    };
+    const first = computeUnifiedLayout({ ...inputs, pixelsPerBp: 0.5 });
+    const last = computeUnifiedLayout({ ...inputs, pixelsPerBp: 7 });
+
+    expect(last.strandEnvelopeTop).toBeCloseTo(first.strandEnvelopeTop, 3);
+    expect(last.strandEnvelopeBottom).toBeCloseTo(first.strandEnvelopeBottom, 3);
+    expect(last.revStrandCenter - last.fwdStrandCenter).toBeGreaterThan(
+      first.revStrandCenter - first.fwdStrandCenter
+    );
+  });
+
   it('reserves visible clearance between compact annotation bars and CDS label bars', () => {
     for (const height of [300, 400]) {
       const state = createState();

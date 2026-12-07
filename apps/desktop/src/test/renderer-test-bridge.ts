@@ -14,6 +14,7 @@ import type { JSONContent } from '@tiptap/core';
 import { usePageStore } from '../features/page/store';
 import { assemblyDispatcher, useDesignStore } from '../features/design/store';
 import { hasPendingDesignArtifactMirror } from '../features/design/design-artifact-mirror';
+import { designRecordedInArtifact } from '../features/design/design-artifact-create';
 import { useRichSequenceClipboardStore } from '../features/sequence-clipboard/store';
 import { describeDesignAssemblyState } from '../features/design/assembly-debug';
 import { useSettingsStore } from '../features/junction-workbench/settings';
@@ -381,11 +382,15 @@ export function installRendererTestBridge(options: RendererTestBridgeOptions): v
       const { registerCatalogEntity, getCurrentCatalogFileForEntity } =
         await import('../db/workspace-catalog');
       const { createDesignArtifactFile } = await import('../db/workspace-artifacts');
+      const design = designRecordedInArtifact(
+        input.design,
+        useDesignStore.getState().designs[input.design.id]
+      );
       const entity = await registerCatalogEntity({
-        id: input.design.id,
+        id: design.id,
         type: 'design',
-        name: input.design.name,
-        locator: `entity://design/${input.design.id}`,
+        name: design.name,
+        locator: `entity://design/${design.id}`,
         storageType: 'localStorage',
         workspaceRoot: input.workspaceRoot,
         metadata: {
@@ -395,9 +400,9 @@ export function installRendererTestBridge(options: RendererTestBridgeOptions): v
       });
       const artifact = await createDesignArtifactFile({
         entityId: entity.id,
-        designId: input.design.id,
-        name: input.design.name,
-        design: input.design,
+        designId: design.id,
+        name: design.name,
+        design,
         fileName: input.fileName,
         workspaceRoot: input.workspaceRoot,
         context: {
@@ -409,7 +414,7 @@ export function installRendererTestBridge(options: RendererTestBridgeOptions): v
       });
       return {
         artifact,
-        binding: await getCurrentCatalogFileForEntity(input.design.id),
+        binding: await getCurrentCatalogFileForEntity(design.id),
       };
     },
     getAuthState: () => useAuthStore.getState().state,

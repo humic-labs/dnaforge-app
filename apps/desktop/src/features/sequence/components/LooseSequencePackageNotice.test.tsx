@@ -122,6 +122,41 @@ describe('LooseSequencePackageNotice ', () => {
     );
   });
 
+  it('refreshes the project without failing on the preserved damaged source after recovery', async () => {
+    mocks.preview.mockResolvedValue({
+      state: 'recoverable',
+      reason: 'Line 4: Invalid sequence character "`" at column 18.',
+      sourceSha256: 'c'.repeat(64),
+      replacementCount: 1,
+      recordCount: 1,
+    });
+    mocks.convert.mockResolvedValue({
+      converted: true,
+      packageRoots: ['/repo/damaged recovered'],
+      reason: null,
+    });
+
+    render(
+      <LooseSequencePackageNotice tabId="tab-1" filePath="/repo/damaged.dnas" label="damaged" />
+    );
+    fireEvent.click(await screen.findByTestId('loose-sequence-package-recover'));
+
+    await waitFor(() => expect(mocks.openDocument).toHaveBeenCalled());
+    expect(mocks.convert).toHaveBeenCalledWith({
+      workspaceRoot: '/repo',
+      sourcePath: '/repo/damaged.dnas',
+      confirmedRecoverySourceSha256: 'c'.repeat(64),
+    });
+    expect(mocks.reconcile).toHaveBeenCalledWith(
+      expect.objectContaining({
+        workspaceRoot: '/repo',
+        revealPath: '/repo/damaged recovered',
+        strict: false,
+      })
+    );
+    expect(mocks.addToast).not.toHaveBeenCalled();
+  });
+
   it('shows the exact refusal and offers no conversion for a damaged file', async () => {
     mocks.preview.mockResolvedValue({
       state: 'refused',

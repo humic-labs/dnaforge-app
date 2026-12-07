@@ -380,10 +380,88 @@ describe('openLimsEntity', () => {
     );
   });
 
+  it('opens the current catalog binding of a record whose project is not mounted', async () => {
+    const target = sequenceFileTarget();
+    const packaged = {
+      kind: 'managed-sequence',
+      packageId: target.documentId,
+      packageRoot: '/registered/repo/sequences/pUC19',
+    };
+    mocks.resolveLimsEntityOpenTarget.mockResolvedValueOnce(target);
+    mocks.resolveSequenceDocumentById
+      .mockRejectedValueOnce(
+        new Error('The sequence identity does not belong to the requested project.')
+      )
+      .mockResolvedValueOnce({
+        documentId: target.documentId,
+        sourcePath: '/registered/repo/sequences/pUC19/pUC19.gb',
+        ref: packaged,
+      });
+    mocks.openSequenceDocument.mockResolvedValueOnce('tab-puc19');
+
+    await expect(openLimsEntity({ entityId: target.entityId })).resolves.toEqual({
+      status: 'opened',
+      tabId: 'tab-puc19',
+      target,
+    });
+    expect(mocks.resolveSequenceDocumentById.mock.calls).toEqual([
+      [target.documentId, ['/workspace']],
+      [target.documentId, []],
+    ]);
+    expect(mocks.openSequenceDocument).toHaveBeenCalledWith(packaged, {
+      label: 'pUC19',
+      strategy: { kind: 'focused' },
+    });
+    expect(mocks.openSequenceFile).not.toHaveBeenCalled();
+  });
+
+  it('opens the stored file of an unmounted record whose catalog binding is not yet a package', async () => {
+    const target = sequenceFileTarget();
+    mocks.resolveLimsEntityOpenTarget.mockResolvedValueOnce(target);
+    mocks.resolveSequenceDocumentById
+      .mockRejectedValueOnce(
+        new Error('The sequence identity does not belong to the requested project.')
+      )
+      .mockResolvedValueOnce({
+        documentId: target.documentId,
+        sourcePath: '/fixtures/pUC19.gb',
+        ref: { kind: 'catalog-sequence', entityId: target.documentId },
+      });
+    mocks.getLimsEntityById.mockResolvedValueOnce({
+      id: target.entityId,
+      kind: 'plasmid',
+      name: target.label,
+      tombstone: false,
+      fields: {
+        sequence: {
+          mode: 'file',
+          documentId: target.documentId,
+          relPath: '/fixtures/pUC19.gb',
+        },
+      },
+    });
+    mocks.openSequenceFile.mockResolvedValueOnce('tab-puc19');
+
+    await expect(openLimsEntity({ entityId: target.entityId })).resolves.toEqual({
+      status: 'opened',
+      tabId: 'tab-puc19',
+      target,
+    });
+    expect(mocks.openSequenceDocument).not.toHaveBeenCalled();
+    expect(mocks.openSequenceFile).toHaveBeenCalledWith({
+      filePath: '/fixtures/pUC19.gb',
+      label: 'pUC19',
+      strategy: { kind: 'focused' },
+      sourceSurface: 'menu',
+    });
+  });
+
   it('catalogs a persisted file source when the logical document has no binding yet', async () => {
     const target = sequenceFileTarget();
     mocks.resolveLimsEntityOpenTarget.mockResolvedValueOnce(target);
-    mocks.resolveSequenceDocumentById.mockRejectedValueOnce(new Error('not cataloged'));
+    mocks.resolveSequenceDocumentById
+      .mockRejectedValueOnce(new Error('not cataloged'))
+      .mockRejectedValueOnce(new Error('not cataloged'));
     mocks.getLimsEntityById.mockResolvedValueOnce({
       id: target.entityId,
       kind: 'plasmid',

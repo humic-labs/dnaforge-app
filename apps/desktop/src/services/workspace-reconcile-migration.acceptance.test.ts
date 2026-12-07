@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { clearMockData, setFileTree, setMockFileContent } from '../test/platform-mocks';
+import {
+  clearMockData,
+  seedMockData,
+  setFileTree,
+  setMockFileContent,
+} from '../test/platform-mocks';
 import { initializeTestSchema } from '../test/initializeTestSchema';
 import { platform } from '../platform';
 import {
@@ -70,5 +75,40 @@ describe('filesystem discovery of old native sequence packages', () => {
       message: 'A competing source version prevents marker publication.',
     });
     expect(await fs.readTextFile(metaPath)).toBe(original);
+  });
+});
+
+describe('legacy file migration during reconstruction', () => {
+  const pinned = '/pinned';
+  const refusal = 'This content change requires one active writable owning project.';
+  type WorkspaceApi = { migrateLegacyProjectFiles?: unknown };
+
+  beforeEach(() => {
+    setFileTree(pinned, [{ name: 'loose.gb', isDirectory: false }]);
+    setMockFileContent(`${pinned}/loose.gb`, 'LOCUS loose 4 bp DNA\nORIGIN\n 1 atgc\n//\n');
+  });
+
+  afterEach(() => {
+    delete (platform().workspace as WorkspaceApi).migrateLegacyProjectFiles;
+  });
+
+  it.each([
+    ['reference', 0],
+    ['writable', 1],
+  ] as const)('asks the owner to convert loose files only in a %s project', async (mode, calls) => {
+    seedMockData('workspaces', [
+      { id: 41, name: 'Pinned', path: pinned, access_mode: mode, created_at: 1 },
+    ]);
+    const migrate = vi.fn(async () => {
+      if (mode !== 'writable') throw new Error(refusal);
+      return { healedFileCount: 0, migrationIssues: [] };
+    });
+    (platform().workspace as WorkspaceApi).migrateLegacyProjectFiles = migrate;
+
+    const result = await reconcileWorkspaceRoot(pinned, { strict: true });
+
+    expect(migrate).toHaveBeenCalledTimes(calls);
+    expect(result.migrationIssues ?? []).toEqual([]);
+    expect(result.errors).toEqual([]);
   });
 });

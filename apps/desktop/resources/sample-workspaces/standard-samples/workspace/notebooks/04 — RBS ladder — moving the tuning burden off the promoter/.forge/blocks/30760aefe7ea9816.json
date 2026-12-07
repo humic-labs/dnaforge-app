@@ -1,0 +1,16 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "30760aefe7ea9816",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "The RBS ladder spans 31-fold, against 9-fold for the promoter ladder in the same backbone. Tuning moves to the RBS for the remainder of the programme."
+      }
+    ]
+  }
+}

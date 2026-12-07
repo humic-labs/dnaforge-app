@@ -3,8 +3,9 @@ import type Database from 'better-sqlite3';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { parseScientificDocumentIdentity } from '@waypoint/domain-services';
 
 const host = vi.hoisted(() => ({ userData: '' }));
 vi.mock('electron', () => ({ app: { getPath: () => host.userData, getVersion: () => '1.0.0' } }));
@@ -12,7 +13,9 @@ vi.mock('electron', () => ({ app: { getPath: () => host.userData, getVersion: ()
 import { createTestDb } from './test-db';
 import { ensureSchema } from '../schema';
 import {
+  LIMS_DEMO_IDS,
   findFixturePath,
+  seedLimsDemoDatasetInDb,
   seedLimsMockDemoInDb,
   seedLimsStarterRegistryInDb,
 } from '../lims-demo-seed';
@@ -43,6 +46,19 @@ afterEach(() => {
 });
 
 const runDatabase = <T>(operation: () => T): T => operation();
+
+function expectPortableOwnedBinding(entityId: string): void {
+  const binding = db
+    .prepare(
+      `SELECT f.path, f.relative_path, w.path AS repo_path
+       FROM catalog_entity_files f JOIN workspaces w ON w.id=f.workspace_id
+       WHERE f.entity_id=? AND f.status='current'`
+    )
+    .get(entityId) as { path: string; relative_path: string; repo_path: string };
+  const documentPath = relative(binding.repo_path, binding.path).replaceAll('\\', '/');
+  expect(binding.relative_path).toBe(documentPath);
+  expect(parseScientificDocumentIdentity(documentPath)).toBe(documentPath);
+}
 
 describe('intentional scenario imports own their current file bytes', () => {
   it('mock seeding stays eligible through current imported copies and never changes source bytes', async () => {
@@ -122,9 +138,20 @@ describe('intentional scenario imports own their current file bytes', () => {
           .pluck()
           .get(chromosome.id)
       ).toBe(sequence.relPath);
+      expectPortableOwnedBinding(chromosome.id);
     }
     expect(verifyLimsAuditHashChainInDb(db).ok).toBe(true);
     expect(() => assertLimsProjectionReplayParityInDb(db)).not.toThrow();
+  });
+
+  it('demo plasmid copies open through a portable project document identity', async () => {
+    await seedLimsScenarioWithOwnedFixtures({
+      db,
+      dataset: 'demo',
+      runDatabase,
+      seed: () => seedLimsDemoDatasetInDb(db),
+    });
+    expectPortableOwnedBinding(LIMS_DEMO_IDS.pUc19);
   });
 
   it('failed seeding rolls back workspace publication and removes only its owned partial project', async () => {

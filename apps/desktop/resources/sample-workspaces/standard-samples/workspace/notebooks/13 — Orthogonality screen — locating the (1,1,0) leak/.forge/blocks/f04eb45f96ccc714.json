@@ -1,0 +1,16 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "f04eb45f96ccc714",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "That single interaction accounts for the entire (1,1,0) excess measured in entry 12 — an independent confirmation, not a fitted explanation."
+      }
+    ]
+  }
+}

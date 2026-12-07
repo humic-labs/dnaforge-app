@@ -1,0 +1,21 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "956a7346ac799216",
+  "node": {
+    "type": "blockquote",
+    "content": [
+      {
+        "type": "paragraph",
+        "attrs": {
+          "indent": 0
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Directive — Re-measure the promoter ladder in OUR host and OUR backbone, because published strengths do not transfer."
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "2cd3c09a72a5a615",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Transcription units are oriented divergently wherever the vector allows, so read-through terminates into a non-coding region rather than into the next unit."
+      }
+    ]
+  }
+}

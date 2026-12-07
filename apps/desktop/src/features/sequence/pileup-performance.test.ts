@@ -4,6 +4,8 @@ import {
   PILEUP_PERFORMANCE_LIMITS,
   classifyPileupPerformance,
   pileupCoverageCoversViewport,
+  pileupObservationComplete,
+  pileupObservationFailures,
 } from '../../../scripts/lib/pileup-performance.mjs';
 
 function report(profile = 'portable-dense') {
@@ -148,6 +150,7 @@ function report(profile = 'portable-dense') {
     label,
     kind,
     elapsedMs: kind === 'gesture' ? 200 : 600,
+    pageLoading: { clock: 'rendererMonotonicMs', status: 'complete', elapsedMs: 150 },
     viewport: {
       startBp: 60_000,
       endBp: 60_000 + span,
@@ -185,6 +188,17 @@ function report(profile = 'portable-dense') {
       durationMs: 1_200,
       rafIntervalsMs: Array.from({ length: 72 }, () => 1_000 / 60),
       longTaskDurationsMs: [] as number[],
+      longAnimationFrames: {
+        status: 'available',
+        entries: [] as Array<{ durationMs: number }>,
+        omittedEntries: 0,
+        frames: [] as Array<{
+          startMs: number;
+          durationMs: number;
+          appScriptMs: number;
+          otherScriptMs: number;
+        }>,
+      },
     },
     nativePresentation: {
       status: 'valid',
@@ -258,7 +272,7 @@ describe('saved pileup performance qualification', () => {
       coldOpenMs: 5_000,
       gestureSettleMs: 1_000,
       maxRafGapMs: 50,
-      maxLongTaskMs: 50,
+      maxAppFrameScriptMs: 50,
       maxCacheBytes: 192 * 1024 * 1024,
       maxCacheEntries: 512,
       retainedHeapGrowthBytes: 64 * 1024 * 1024,
@@ -685,21 +699,53 @@ describe('saved pileup performance qualification', () => {
   });
 
   it.each([
-    ['slow cold open', 0, 5_001],
-    ['slow gesture settlement', 1, 1_001],
-    ['slow reopen', 3, 5_001],
-  ] as const)('fails %s', (_name, phaseIndex, elapsedMs) => {
+    ['slow cold open', (r: Report) => (r.phases[0].elapsedMs = 5_001)],
+    ['slow gesture settlement', (r: Report) => (r.phases[1].pageLoading.elapsedMs = 1_001)],
+    ['slow reopen', (r: Report) => (r.phases[3].elapsedMs = 5_001)],
+  ] as const)('fails %s', (_name, mutate) => {
     const input = report();
-    input.phases[phaseIndex].elapsedMs = elapsedMs;
+    mutate(input);
     expect(check(input, 'loading').found.status).toBe('fail');
+  });
+
+  it('names the completion checks a page observation still fails', () => {
+    const phase = report().phases.find((entry) => entry.label === 'pan-26612bp')!;
+    const observed = { ...phase, checks: { meshComplete: true }, errors: [] as string[] };
+    const expectation = phase.annotation.expectation;
+    expect(pileupObservationFailures(observed, expectation)).toEqual([]);
+    expect(pileupObservationComplete(observed, expectation)).toBe(true);
+    const pending = { ...observed, checks: { meshComplete: false }, errors: ['x'] };
+    expect(pileupObservationFailures(pending, expectation)).toEqual(['meshComplete', 'errors']);
+    expect(pileupObservationComplete(pending, expectation)).toBe(false);
+    expect(pileupObservationFailures(null, expectation)).toEqual(['observation']);
+  });
+
+  it('measures gesture loading on the page clock, not the harness clock', () => {
+    const input = report();
+    input.phases[1].elapsedMs = 3_500;
+    const { found } = check(input, 'loading');
+    expect(found.status).toBe('pass');
+    expect(found.metrics.phases[1]).toMatchObject({
+      clock: 'rendererMonotonicMs',
+      elapsedMs: 150,
+      harnessElapsedMs: 3_500,
+      limitMs: 1_000,
+    });
   });
 
   it('accepts values at the declared limits', () => {
     const input = report();
     input.phases.forEach((phase) => {
       phase.elapsedMs = phase.kind === 'gesture' ? 1_000 : 5_000;
+      phase.pageLoading.elapsedMs = 1_000;
       phase.cadence.rafIntervalsMs = Array.from({ length: 24 }, () => 50);
       phase.cadence.longTaskDurationsMs = [50];
+      phase.cadence.longAnimationFrames.frames.push({
+        startMs: 100,
+        durationMs: 80,
+        appScriptMs: 50,
+        otherScriptMs: 30,
+      });
     });
     input.resourceSamples[2].heapUsedBytes =
       input.resourceSamples[0].heapUsedBytes + 64 * 1024 * 1024;
@@ -714,34 +760,49 @@ describe('saved pileup performance qualification', () => {
     'keeps the verdict independent of receipt attribution (slow: %s)',
     (slow) => {
       const input = report();
-      if (slow) input.phases[1].elapsedMs = 1_001;
+      if (slow) input.phases[1].pageLoading.elapsedMs = 1_001;
       const original = classifyPileupPerformance(input);
       Object.assign(input.phases[1], { lastInputToAllAcknowledgedMs: 2_500 });
       Object.assign(input.phases[1].cadence, {
         wheel: { firstTrustedEventMs: 5, lastTrustedEventMs: 1_200 },
       });
-      Object.assign(input.phases[1].cadence, {
-        longAnimationFrames: {
-          status: 'available',
-          entries: [{ durationMs: 120 }],
-          omittedEntries: 0,
-        },
-      });
-      expect(classifyPileupPerformance(input)).toEqual(original);
-      Object.assign(input.phases[1].cadence, {
-        longAnimationFrames: { status: 'unsupported', entries: [], omittedEntries: 0 },
-      });
+      input.phases[1].cadence.longAnimationFrames.entries.push({ durationMs: 120 });
       expect(classifyPileupPerformance(input)).toEqual(original);
     }
   );
 
+  it('fails a frame whose app-attributed script time exceeds the frame budget', () => {
+    const input = report();
+    input.phases[1].cadence.longAnimationFrames.frames.push({
+      startMs: 400,
+      durationMs: 70,
+      appScriptMs: 51,
+      otherScriptMs: 0,
+    });
+    const { found } = check(input, 'js-cadence');
+    expect(found.status).toBe('fail');
+    expect(found.metrics.phases).toContainEqual(
+      expect.objectContaining({ label: 'pan-26612bp', maxAppFrameScriptMs: 51 })
+    );
+  });
+
   it.each([
     ['long animation gap', (r: Report) => (r.phases[1].cadence.rafIntervalsMs[10] = 51)],
     ['long task', (r: Report) => r.phases[1].cadence.longTaskDurationsMs.push(51)],
-  ] as const)('fails %s', (_name, mutate) => {
+    [
+      'long frame spent outside app scripts',
+      (r: Report) =>
+        r.phases[1].cadence.longAnimationFrames.frames.push({
+          startMs: 400,
+          durationMs: 400,
+          appScriptMs: 20,
+          otherScriptMs: 300,
+        }),
+    ],
+  ] as const)('records a %s without failing the app frame budget', (_name, mutate) => {
     const input = report();
     mutate(input);
-    expect(check(input, 'js-cadence').found.status).toBe('fail');
+    expect(check(input, 'js-cadence').found.status).toBe('pass');
   });
 
   it.each([
@@ -749,13 +810,42 @@ describe('saved pileup performance qualification', () => {
     ['empty frame samples', (r: Report) => (r.phases[1].cadence.rafIntervalsMs = [])],
     ['partly observed gesture', (r: Report) => (r.phases[1].cadence.rafIntervalsMs = [16, 16, 16])],
     [
-      'missing long-task observer',
-      (r: Report) => Object.assign(r.phases[1].cadence, { longTaskDurationsMs: null }),
+      'missing long-animation-frame observer',
+      (r: Report) => (r.phases[1].cadence.longAnimationFrames.status = 'unsupported'),
+    ],
+    [
+      'unattributable long-animation-frame scripts',
+      (r: Report) => (r.phases[1].cadence.longAnimationFrames.status = 'unattributable'),
+    ],
+    [
+      'missing per-frame attribution',
+      (r: Report) => Object.assign(r.phases[1].cadence.longAnimationFrames, { frames: null }),
     ],
   ] as const)('does not qualify %s', (_name, mutate) => {
     const input = report();
     mutate(input);
     expect(check(input, 'js-cadence').found.status).toBe('unqualified');
+    expect(classifyPileupPerformance(input).status).not.toBe('pass');
+  });
+
+  it.each([
+    [
+      'missing page-clock loading',
+      (r: Report) => Object.assign(r.phases[1], { pageLoading: null }),
+    ],
+    [
+      'incomplete page-clock loading',
+      (r: Report) =>
+        Object.assign(r.phases[1].pageLoading, { status: 'incomplete', elapsedMs: null }),
+    ],
+    [
+      'harness-clock loading',
+      (r: Report) => Object.assign(r.phases[1].pageLoading, { clock: 'harnessMonotonicMs' }),
+    ],
+  ] as const)('does not qualify %s', (_name, mutate) => {
+    const input = report();
+    mutate(input);
+    expect(check(input, 'loading').found.status).toBe('unqualified');
     expect(classifyPileupPerformance(input).status).not.toBe('pass');
   });
 
@@ -930,7 +1020,7 @@ describe('saved pileup performance qualification', () => {
       expect(classifyPileupPerformance(input).status).toBe('unqualified');
     }
     const input = report();
-    Object.assign(input.phases[1], { elapsedMs: Number.NaN });
+    Object.assign(input.phases[1].pageLoading, { elapsedMs: Number.NaN });
     expect(check(input, 'loading').found.status).toBe('unqualified');
   });
 

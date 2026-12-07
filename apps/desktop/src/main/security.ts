@@ -1,3 +1,5 @@
+import { HTML_VIEWER_DOCUMENT_ORIGIN } from './html-viewer-document-scheme';
+
 export const SAFE_EXTERNAL_PROTOCOLS = new Set(['http:', 'https:', 'mailto:']);
 
 export function isLocalUrl(raw: string): boolean {
@@ -55,10 +57,28 @@ export function buildRendererCspHeader(options: { readonly isDev: boolean }): st
     "img-src 'self' data: blob: https:",
     "font-src 'self' data:",
     "connect-src 'self' http://127.0.0.1:* http://localhost:* ws://127.0.0.1:* ws://localhost:* https: blob: data: waypoint-annotation-scene://artifact",
-    "frame-src 'self'",
+    `frame-src 'self' ${HTML_VIEWER_DOCUMENT_ORIGIN}`,
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
     "frame-ancestors 'none'",
+  ].join('; ');
+}
+
+export function buildHtmlViewerDocumentCsp(): string {
+  return [
+    "default-src 'none'",
+    "script-src 'unsafe-inline' 'unsafe-eval' https: data: blob:",
+    "style-src 'unsafe-inline' https: data: blob:",
+    'img-src https: data: blob:',
+    'font-src https: data:',
+    'media-src https: data: blob:',
+    'connect-src https: blob: data:',
+    'worker-src blob:',
+    "frame-src 'none'",
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'none'",
+    'sandbox allow-scripts',
   ].join('; ');
 }

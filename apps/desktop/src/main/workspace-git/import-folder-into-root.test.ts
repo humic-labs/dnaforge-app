@@ -1,3 +1,4 @@
+import { syntheticGenBank } from '../../test/fixtures/sequence-data';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -26,7 +27,7 @@ describe('importFolderIntoWorkspaceRoot  D4)', () => {
     managedRoot = join(tmp, 'managed');
     const seed = join(tmp, 'seed-ws');
     mkdirSync(seed, { recursive: true });
-    writeFileSync(join(seed, 'existing.gb'), 'LOCUS existing\n');
+    writeFileSync(join(seed, 'existing.gb'), syntheticGenBank('existing'));
     const managed = await importIntoManagedWorkspaceRepo(seed, { db, managedRootDir: managedRoot });
     root = managed.repoPath;
   });
@@ -35,7 +36,7 @@ describe('importFolderIntoWorkspaceRoot  D4)', () => {
   function makeDropFolder(name: string): string {
     const dir = join(tmp, 'drops', name);
     mkdirSync(join(dir, 'nested'), { recursive: true });
-    writeFileSync(join(dir, 'a.gb'), 'LOCUS a\n');
+    writeFileSync(join(dir, 'a.gb'), syntheticGenBank('a'));
     writeFileSync(join(dir, 'nested', 'b.fasta'), '>b plasmid DNA\nACGT\n');
     mkdirSync(join(dir, '.git'), { recursive: true });
     writeFileSync(join(dir, '.git', 'HEAD'), 'ref: refs/heads/x');
@@ -49,12 +50,12 @@ describe('importFolderIntoWorkspaceRoot  D4)', () => {
       { db, managedRootDir: managedRoot }
     );
     expect(res.relPath).toBe('Laura Export');
-    expect(readFileSync(join(root, 'Laura Export', 'a', 'a.gb'), 'utf8')).toContain('LOCUS a');
+    expect(readFileSync(join(root, 'Laura Export', 'a', 'a.gb'), 'utf8')).toBe(syntheticGenBank('a'));
     expect(readFileSync(join(root, 'Laura Export', 'nested', 'b', 'b.gb'), 'utf8')).toContain(
       'LOCUS'
     );
-    expect(readFileSync(join(drop, 'a.gb'), 'utf8')).toContain('LOCUS a');
-    expect(readFileSync(join(root, 'existing', 'existing.gb'), 'utf8')).toContain('LOCUS existing');
+    expect(readFileSync(join(drop, 'a.gb'), 'utf8')).toBe(syntheticGenBank('a'));
+    expect(readFileSync(join(root, 'existing', 'existing.gb'), 'utf8')).toBe(syntheticGenBank('existing'));
     expect(res.committed).toBe(true);
   });
 

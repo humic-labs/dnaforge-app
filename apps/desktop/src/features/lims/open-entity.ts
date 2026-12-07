@@ -18,7 +18,10 @@ import {
   getWorkspaceRootById,
   getCurrentCatalogFileForEntity,
 } from '../../db/workspace-catalog';
-import { isSafeWorkspaceRelativePath, pathIsAtOrUnder } from '@waypoint/scientific-artifacts/shared/path-boundary';
+import {
+  isSafeWorkspaceRelativePath,
+  pathIsAtOrUnder,
+} from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { primerServices } from '../primers/primer-services';
 
 async function openProteinTab(
@@ -415,10 +418,14 @@ export async function openLimsEntity(input: {
     };
   }
 
-  const resolvedDocument = await resolveSequenceDocumentById(
-    target.documentId,
-    useWorkspaceStore.getState().folders.map((folder) => folder.path)
-  ).catch(() => null);
+  const resolvedDocument =
+    (await resolveSequenceDocumentById(
+      target.documentId,
+      useWorkspaceStore.getState().folders.map((folder) => folder.path)
+    ).catch(() => null)) ??
+    (await resolveSequenceDocumentById(target.documentId, [])
+      .then((resolved) => (resolved.ref.kind === 'managed-sequence' ? resolved : null))
+      .catch(() => null));
   if (input.signal?.aborted) return cancelledLimsEntityOpen(target);
   let tabId: string | null;
   if (resolvedDocument) {

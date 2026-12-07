@@ -1,5 +1,6 @@
 import { platform } from '../platform';
 import { getCatalogFilesUnderPath } from '../db/workspace-catalog';
+import { isSequencePackageFileKind } from '../shared/sequence-package-contract';
 import {
   relinkByFileContentHash,
   type RelinkMissingEntity,
@@ -34,7 +35,11 @@ export async function applyExternalMovesForRoot(
 
   const missing: RelinkMissingEntity[] = catalog
     .filter(
-      (r) => r.status !== 'historical' && r.file_kind !== 'folder' && !currentPaths.has(r.path)
+      (r) =>
+        r.status !== 'historical' &&
+        r.file_kind !== 'folder' &&
+        !isSequencePackageFileKind(r.file_kind) &&
+        !currentPaths.has(r.path)
     )
     .map((r) => ({ id: r.entity_id, oldPath: r.path, fileContentHash: r.content_hash }));
 

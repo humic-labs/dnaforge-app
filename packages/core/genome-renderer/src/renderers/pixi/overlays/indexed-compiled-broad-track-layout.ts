@@ -26,11 +26,6 @@ export type CompiledBroadTrackLayoutHost = {
     policy: AnnotationPolicyGpuRuntimeV1,
     preserveLegacyFixedCapacity?: boolean
   ): number;
-  compiledBroadSurfaceLaneStart(
-    trackId: string,
-    requestedLayerTypes: readonly string[],
-    policy: AnnotationPolicyGpuRuntimeV1
-  ): number;
 };
 
 export function installCompiledBroadSurfaceCandidateOwner(
@@ -99,19 +94,56 @@ export function finalizeCompiledBroadSurfaceCandidateOwner(
   }
 }
 
+const PREFERRED_LANE_TRACK_RANK = new Map(
+  ['gene', 'mRNA', 'lncRNA', 'lnc_RNA', 'ncRNA', 'miRNA', 'snoRNA', 'tRNA'].map((type, index) => [
+    type,
+    index,
+  ])
+);
+
+function orderedLaneTrackIds(requestedLayerTypes: readonly string[]): string[] {
+  return [...new Set(requestedLayerTypes)].sort((left, right) => {
+    const leftRank = PREFERRED_LANE_TRACK_RANK.get(left) ?? Number.MAX_SAFE_INTEGER;
+    const rightRank = PREFERRED_LANE_TRACK_RANK.get(right) ?? Number.MAX_SAFE_INTEGER;
+    return leftRank === rightRank ? left.localeCompare(right) : leftRank - rightRank;
+  });
+}
+
+export type CompiledBroadSurfaceLaneStarts = {
+  readonly starts: ReadonlyMap<string, number>;
+  readonly endLane: number;
+};
+
+export function compiledBroadSurfaceLaneStarts(
+  host: Pick<CompiledBroadTrackLayoutHost, 'annotationTrackRealizedLaneCapacity'>,
+  requestedLayerTypes: readonly string[],
+  policy: AnnotationPolicyGpuRuntimeV1
+): CompiledBroadSurfaceLaneStarts {
+  const ordered = orderedLaneTrackIds(requestedLayerTypes);
+  const starts = new Map<string, number>();
+  let laneStart = 0;
+  for (const requestedTrackId of ordered) {
+    starts.set(requestedTrackId, laneStart);
+    laneStart +=
+      host.annotationTrackRealizedLaneCapacity(requestedTrackId, policy, ordered.length <= 1) + 1;
+  }
+  return { starts, endLane: laneStart };
+}
+
+export function laneStartInCompiledBroadSurfaceLaneStarts(
+  laneStarts: CompiledBroadSurfaceLaneStarts,
+  trackId: string
+): number {
+  return laneStarts.starts.get(trackId) ?? laneStarts.endLane;
+}
+
 export function compiledBroadSurfaceLaneStart(
   host: CompiledBroadTrackLayoutHost,
   trackId: string,
   requestedLayerTypes: readonly string[],
   policy: AnnotationPolicyGpuRuntimeV1
 ): number {
-  const preferred = ['gene', 'mRNA', 'lncRNA', 'lnc_RNA', 'ncRNA', 'miRNA', 'snoRNA', 'tRNA'];
-  const priority = new Map(preferred.map((type, index) => [type, index]));
-  const ordered = [...new Set(requestedLayerTypes)].sort((left, right) => {
-    const leftRank = priority.get(left) ?? Number.MAX_SAFE_INTEGER;
-    const rightRank = priority.get(right) ?? Number.MAX_SAFE_INTEGER;
-    return leftRank === rightRank ? left.localeCompare(right) : leftRank - rightRank;
-  });
+  const ordered = orderedLaneTrackIds(requestedLayerTypes);
   let laneStart = 0;
   for (const requestedTrackId of ordered) {
     if (requestedTrackId === trackId) return laneStart;
@@ -153,9 +185,10 @@ export function annotationTrackStackMaxLane(
   policy: AnnotationPolicyGpuRuntimeV1
 ): number {
   const requestedLayerTypes = host.annotationLayerTypesForPresentation();
+  const laneStarts = compiledBroadSurfaceLaneStarts(host, requestedLayerTypes, policy);
   let maxLane = -1;
   for (const trackId of requestedLayerTypes) {
-    const laneStart = host.compiledBroadSurfaceLaneStart(trackId, requestedLayerTypes, policy);
+    const laneStart = laneStartInCompiledBroadSurfaceLaneStarts(laneStarts, trackId);
     const laneCapacity = host.annotationTrackRealizedLaneCapacity(trackId, policy);
     maxLane = Math.max(maxLane, laneStart + laneCapacity - 1);
   }

@@ -111,6 +111,7 @@ import { ensureSchema } from '../schema';
 import { seedLimsBuiltinsInDb } from '../lims-engine-core';
 import { createTestDb } from './test-db';
 import { registerDatabaseHandlers } from '../ipc/database';
+import { getAdmittedProjectRoots } from '../admitted-project-roots';
 import {
   bindCatalogEntityToFile,
   registerWorkspaceFile,
@@ -576,6 +577,45 @@ describe('catalog binding through real renderer delegation, production IPC, and 
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
+  });
+
+  it('repairs legacy timestamps on a project whose folder is gone without admitting it', async () => {
+    const missingRoot = join(tmpdir(), 'catalog-missing-project-root', 'repo');
+    const seconds = 1_785_000_000;
+    state
+      .db!.prepare(
+        'UPDATE workspaces SET path=?,created_at=?,last_opened_at=?,archived_at=? WHERE id=7'
+      )
+      .run(missingRoot, seconds, seconds, seconds);
+    const resolve = state.handlers.get('db:ensureWorkspaceOwner')!;
+
+    await expect(Promise.resolve(resolve({ sender: state.sender }, missingRoot))).resolves.toBe(7);
+
+    expect(
+      state
+        .db!.prepare('SELECT created_at,last_opened_at,archived_at FROM workspaces WHERE id=7')
+        .get()
+    ).toEqual({
+      created_at: seconds * 1000,
+      last_opened_at: seconds * 1000,
+      archived_at: seconds * 1000,
+    });
+    expect(getAdmittedProjectRoots()).not.toContain(missingRoot);
+    await expect(
+      Promise.resolve().then(() => resolve({ sender: state.sender }, missingRoot, 'writable'))
+    ).rejects.toThrow(/ENOENT/);
+    await expect(
+      Promise.resolve().then(() =>
+        resolve({ sender: state.sender }, missingRoot, undefined, { recordOpen: true })
+      )
+    ).rejects.toThrow(/ENOENT/);
+    const unknownRoot = join(tmpdir(), 'catalog-missing-project-root', 'unknown');
+    await expect(
+      Promise.resolve().then(() => resolve({ sender: state.sender }, unknownRoot))
+    ).rejects.toThrow(/ENOENT/);
+    expect(state.db!.prepare('SELECT COUNT(*) AS count FROM workspaces').get()).toEqual({
+      count: 2,
+    });
   });
 
   it('refreshes the same identity in the same project without replacing its stable owner', async () => {

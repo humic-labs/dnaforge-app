@@ -23,6 +23,7 @@ import {
   beginWebglCameraRestore,
   beginWebglDrivenCanvasScroll,
   cancelWebglCameraRestoreState,
+  completeMapHandoff,
   consumeWebglDrivenCanvasEcho,
   createViewportCameraState,
   endWebglDrivenCanvasScrollSync,
@@ -71,6 +72,8 @@ interface UseSequenceViewportSyncInput {
   webglEnabled: boolean;
   webglRendererReadyEpoch: number;
   isWebglSyncLocked: boolean;
+  restoreLayoutZoom?: boolean;
+  onZoomRestored?: (zoom: number) => void;
   scrollToPositionWithTimeoutRef: CurrentRef<ScrollToPositionWithTimeout | null>;
   scrollActiveSequenceViewerToBiologicalPosition: (
     position: number,
@@ -96,6 +99,8 @@ export function useSequenceViewportSync({
   webglEnabled,
   webglRendererReadyEpoch,
   isWebglSyncLocked,
+  restoreLayoutZoom,
+  onZoomRestored,
   scrollToPositionWithTimeoutRef,
   scrollActiveSequenceViewerToBiologicalPosition,
   morphToCircleRef,
@@ -114,6 +119,9 @@ export function useSequenceViewportSync({
     ? `${paneLayout.rendererVisibility}:${paneLayout.mapPlacement}`
     : null;
 
+  const appliedCameraRef = useRef<{ scope: string; epoch: number; target: WebGLMapHandle } | null>(
+    null
+  );
   const cameraStateRef = useRef<ViewportCameraState | null>(null);
   if (cameraStateRef.current === null) {
     cameraStateRef.current = createViewportCameraState({
@@ -184,6 +192,41 @@ export function useSequenceViewportSync({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [flushSequenceViewportPersist, flushWebglCameraPersist, sequenceViewportScopeKey]);
 
+  const syncViewportTarget = useCallback(
+    (target: WebGLMapHandle | null) => {
+      const current = cameraStateRef.current;
+      if (!current) return;
+      const range = current.lastViewportRange;
+      if (target && range) target.setViewport(range);
+      const handoff = current.paneHandoff;
+      if (target && handoff?.mapPending) {
+        const handoffId = handoff.id;
+        cameraStateRef.current = {
+          ...current,
+          applyingWebglRestoreCommand: true,
+        };
+        try {
+          if (handoff.mapZoom != null) {
+            const bounds = resolveWebglMapZoomBounds(target.getCameraZoomBounds?.());
+            const zoom = clampWebglMapZoom(handoff.mapZoom, bounds);
+            target.setZoom?.(zoom);
+            onZoomRestored?.(zoom);
+          }
+          target.setViewCenter?.(handoff.centerBp - 1);
+        } finally {
+          const latest = cameraStateRef.current;
+          if (latest) {
+            cameraStateRef.current = {
+              ...completeMapHandoff(latest, handoffId),
+              applyingWebglRestoreCommand: false,
+            };
+          }
+        }
+      }
+    },
+    [onZoomRestored]
+  );
+
   useLayoutEffect(() => {
     const current = cameraStateRef.current!;
     if (current.scopeKey !== sequenceViewportScopeKey) return;
@@ -192,7 +235,10 @@ export function useSequenceViewportSync({
       cameraCenter == null ? seqView.webglCenterBp : cameraCenter + 1,
       sequenceLength
     );
-    const rawMapZoom = minimapRef.current?.getCameraZoom?.() ?? seqView.webglZoom;
+    const rawMapZoom =
+      restoreLayoutZoom && webglEnabled
+        ? seqView.webglZoom
+        : (minimapRef.current?.getCameraZoom?.() ?? seqView.webglZoom);
     const next = transitionViewportCameraPaneLayout(current, {
       paneLayoutKey,
       paneVisibility: paneLayout?.rendererVisibility,
@@ -214,6 +260,21 @@ export function useSequenceViewportSync({
       latestLiveWebglCamera: null,
     };
     lastViewportCenterRef.current = appliedHandoff.centerBp;
+    const target = minimapRef.current;
+    if (webglEnabled && target) {
+      syncViewportTarget(target);
+      appliedCameraRef.current = {
+        scope: sequenceViewportScopeKey,
+        epoch: webglRendererReadyEpoch,
+        target,
+      };
+      cameraStateRef.current = settleWebglCameraRestore(
+        cameraStateRef.current!,
+        sequenceViewportScopeKey,
+        appliedHandoff.id,
+        true
+      );
+    }
 
     if (sequenceViewportPersistTimerRef.current !== null) {
       clearTimeout(sequenceViewportPersistTimerRef.current);
@@ -252,7 +313,17 @@ export function useSequenceViewportSync({
       );
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [paneLayoutKey, patchSeqView, scrollToPositionWithTimeoutRef, sequenceViewportScopeKey]);
+  }, [
+    minimapRef,
+    paneLayoutKey,
+    patchSeqView,
+    restoreLayoutZoom,
+    scrollToPositionWithTimeoutRef,
+    sequenceViewportScopeKey,
+    syncViewportTarget,
+    webglEnabled,
+    webglRendererReadyEpoch,
+  ]);
 
   const applyCanvasDrivenMapCenter = useCallback((target: WebGLMapHandle, centerBp: number) => {
     const current = cameraStateRef.current;
@@ -273,47 +344,6 @@ export function useSequenceViewportSync({
       }
     }
   }, []);
-
-  const syncViewportTarget = useCallback(
-    (target: WebGLMapHandle | null) => {
-      const current = cameraStateRef.current;
-      if (!current) return;
-      const range = current.lastViewportRange;
-      if (target && range) target.setViewport(range);
-      const handoff = current.paneHandoff;
-      if (target && handoff?.mapPending) {
-        const handoffId = handoff.id;
-        cameraStateRef.current = {
-          ...current,
-          applyingWebglRestoreCommand: true,
-        };
-        try {
-          if (handoff.mapZoom != null) {
-            const bounds = resolveWebglMapZoomBounds(target.getCameraZoomBounds?.());
-            target.setZoom?.(clampWebglMapZoom(handoff.mapZoom, bounds));
-          }
-          target.setViewCenter?.(handoff.centerBp - 1);
-        } finally {
-          const latest = cameraStateRef.current;
-          if (latest) {
-            const activeHandoff = latest.paneHandoff;
-            const nextHandoff =
-              activeHandoff && activeHandoff.id === handoffId
-                ? activeHandoff.applied && !activeHandoff.sequencePending
-                  ? null
-                  : { ...activeHandoff, mapPending: false }
-                : activeHandoff;
-            cameraStateRef.current = {
-              ...latest,
-              applyingWebglRestoreCommand: false,
-              paneHandoff: nextHandoff,
-            };
-          }
-        }
-      }
-    },
-    []
-  );
 
   useEffect(() => {
     if (webglEnabled) syncViewportTarget(minimapRef.current);
@@ -436,6 +466,13 @@ export function useSequenceViewportSync({
       cameraStateRef.current = beginWebglCameraRestore(current, sequenceViewportScopeKey, false);
       return;
     }
+    const applied = appliedCameraRef.current;
+    if (
+      applied?.scope === sequenceViewportScopeKey &&
+      applied.epoch === webglRendererReadyEpoch &&
+      applied.target === minimapRef.current
+    )
+      return;
     const handoff = current.paneHandoff;
     const { savedZoom, savedCenterBp } = resolveWebglRestoreTarget(current, {
       webglZoom: seqView.webglZoom,
@@ -466,6 +503,12 @@ export function useSequenceViewportSync({
           map?.setZoom?.(clampWebglMapZoom(savedZoom, bounds));
         }
         if (savedCenterBp != null) map?.setViewCenter?.(Math.max(0, savedCenterBp - 1));
+        if (map)
+          appliedCameraRef.current = {
+            scope: sequenceViewportScopeKey,
+            epoch: webglRendererReadyEpoch,
+            target: map,
+          };
       } finally {
         const postApply = cameraStateRef.current;
         if (postApply) {

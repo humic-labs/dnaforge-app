@@ -27,6 +27,43 @@ export function terminalGroupViewId(group: TerminalGroup): string {
   return group.viewId || group.id;
 }
 
+export function restoreTerminalGroups(
+  saved: SavedTerminalGroup[] | undefined,
+  liveIds: ReadonlySet<string>,
+  floatingGroupId?: string
+): SavedTerminalGroup[] {
+  const assigned = new Set<string>();
+  const restored: SavedTerminalGroup[] = [];
+  if (Array.isArray(saved))
+    for (const group of saved) {
+      if (!group || typeof group.id !== 'string' || !Array.isArray(group.sessions)) continue;
+      const valid = [...new Set(group.sessions)].filter(
+        (id) => liveIds.has(id) && !assigned.has(id)
+      );
+      valid.forEach((id) => assigned.add(id));
+      if (valid.length)
+        restored.push({
+          id: group.id,
+          sessions: valid,
+          placement: group.placement,
+          viewId:
+            typeof group.viewId === 'string' && group.viewId.length <= 256
+              ? group.viewId
+              : undefined,
+          direction: group.direction === 'vertical' ? 'vertical' : 'horizontal',
+          sizes: group.sizes && typeof group.sizes === 'object' ? group.sizes : undefined,
+        });
+    }
+  const remaining = [...liveIds].filter((id) => !assigned.has(id));
+  if (!floatingGroupId) return [...restored, ...remaining.map((id) => ({ id, sessions: [id] }))];
+  if (!remaining.length) return restored;
+  if (!restored.some((group) => group.id === floatingGroupId))
+    return [...restored, { id: floatingGroupId, sessions: remaining }];
+  return restored.map((group) =>
+    group.id === floatingGroupId ? { ...group, sessions: [...group.sessions, ...remaining] } : group
+  );
+}
+
 export function migrateTerminalGroupViews(
   groups: SavedTerminalGroup[],
   previous?: string,

@@ -4,7 +4,8 @@ import {
   PRESERVED_FASTA_MARKER_PREFIX,
 } from '../../shared/preserved-fasta';
 import { isRecoveredComputeResultDirectory } from '../../shared/compute-result-path';
-import { type Dirent, promises as fs } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { createReadStream, type Dirent, promises as fs } from 'node:fs';
 import type { NucleicAcid } from '@waypoint/sequence-utils';
 import { basename, dirname, extname, isAbsolute, join, relative, sep } from 'node:path';
 import {
@@ -55,6 +56,10 @@ function annotatedReferenceMatcher(entries: readonly Dirent[]): (name: string) =
   return (name) => isFastaSource(name) && annotationStems.has(basename(name, extname(name)));
 }
 
+function isRetainedRootDirectory(name: string): boolean {
+  return name === 'compute' || name === 'test-fixtures' || isRecoveredComputeResultDirectory(name);
+}
+
 const MAX_DEPTH = 40;
 const MAX_REMEMBERED_REFUSALS = 10_000;
 
@@ -98,9 +103,15 @@ export interface ConvertTreeResult {
   expectedContentSha256: Record<string, string | null>;
 }
 
+export interface CatalogFileContent {
+  contentHash: string;
+  sizeBytes: number | null;
+}
+
 export interface ConvertTreeOptions extends MigrationPathOptions {
   onProgress?: (done: number, total: number) => void;
   packageIdForPath?: (path: string) => string | undefined;
+  catalogContentForPath?: (path: string) => CatalogFileContent | undefined;
 }
 
 export async function convertTreeToPlasmidPackages(
@@ -130,7 +141,14 @@ export async function convertTreeToPlasmidPackages(
   result.converted += settled.recovered;
   result.failures.push(...settled.failures);
   const discovery = await collectConstructFiles(rootDir, result.failures, options);
-  const candidates = discovery.files.filter((path) => !settled.pendingSources.includes(path));
+  const movedDeclared = await movedDeclaredFiles(
+    rootDir,
+    discovery.files,
+    options.catalogContentForPath
+  );
+  const candidates = discovery.files.filter(
+    (path) => !settled.pendingSources.includes(path) && !movedDeclared.has(path)
+  );
   const migration = { ...options, protectedPaths: discovery.protectedPaths };
   const total = candidates.length;
   let done = 0;
@@ -324,6 +342,11 @@ export async function convertLooseSequenceFile(
       reason: 'This is not a DNA sequence file type.',
       disposition: 'source-only',
     };
+  }
+  if (options.automatic) {
+    const segments = relative(rootDir, sourcePath).split(sep);
+    if (segments.length > 1 && isRetainedRootDirectory(segments[0]))
+      return { converted: false, packageRoots: [], reason: null, disposition: 'source-only' };
   }
   const protectedPaths = options.automatic
     ? [...(options.protectedPaths ?? []), ...(await declaredNativeMigrationPaths(rootDir))]
@@ -631,13 +654,7 @@ async function collectConstructFiles(
           await recoverInterruptedConversion(join(dirPath, entry.name), isAnnotatedReference);
           continue;
         }
-        if (
-          depth === 0 &&
-          (entry.name === 'compute' ||
-            entry.name === 'test-fixtures' ||
-            isRecoveredComputeResultDirectory(entry.name))
-        )
-          continue;
+        if (depth === 0 && isRetainedRootDirectory(entry.name)) continue;
         if (EXCLUDED_DIRS.has(entry.name) || entry.name.startsWith('.')) continue;
         await walk(join(dirPath, entry.name), depth + 1);
         continue;
@@ -659,14 +676,78 @@ async function collectConstructFiles(
   return { files: found, protectedPaths };
 }
 
-export async function declaredNativeMigrationPaths(rootDir: string): Promise<string[]> {
+async function readNativeManifest(rootDir: string) {
   const manifestText = await fs
     .readFile(join(rootDir, NATIVE_WORKSPACE_MANIFEST_PATH), 'utf8')
     .catch((error: NodeJS.ErrnoException) => {
       if (error.code === 'ENOENT') return null;
       throw error;
     });
-  const manifest = manifestText === null ? null : parseNativeWorkspaceManifest(manifestText);
+  return manifestText === null ? null : parseNativeWorkspaceManifest(manifestText);
+}
+
+async function missingDeclaredFilePaths(rootDir: string): Promise<string[]> {
+  const manifest = await readNativeManifest(rootDir);
+  if (manifest?.schema !== NATIVE_WORKSPACE_MANIFEST_V2_SCHEMA) return [];
+  const missing: string[] = [];
+  for (const entity of manifest.entities) {
+    if (entity.placement.kind !== 'file') continue;
+    const path = join(rootDir, entity.placement.relativePath);
+    const missingPath = await fs.lstat(path).then(
+      () => false,
+      (error: NodeJS.ErrnoException) => error.code === 'ENOENT' || error.code === 'ENOTDIR'
+    );
+    if (missingPath) missing.push(path);
+  }
+  return missing;
+}
+
+async function fileContentHashes(
+  path: string,
+  sizes: ReadonlySet<number | null>
+): Promise<string[]> {
+  const stats = await fs.lstat(path);
+  if (!stats.isFile() || (!sizes.has(null) && !sizes.has(stats.size))) return [];
+  const sha256 = createHash('sha256');
+  const gitBlob = createHash('sha1').update(`blob ${stats.size}\0`);
+  for await (const chunk of createReadStream(path)) {
+    sha256.update(chunk as Buffer);
+    gitBlob.update(chunk as Buffer);
+  }
+  return [`sha256:${sha256.digest('hex')}`, `git:${gitBlob.digest('hex')}`];
+}
+
+async function movedDeclaredFiles(
+  rootDir: string,
+  candidates: readonly string[],
+  catalogContentForPath: ConvertTreeOptions['catalogContentForPath']
+): Promise<Set<string>> {
+  const moved = new Set<string>();
+  if (!catalogContentForPath || candidates.length === 0) return moved;
+  const sizesByHash = new Map<string, number | null>();
+  const repeatedHashes = new Set<string>();
+  for (const path of await missingDeclaredFilePaths(rootDir)) {
+    const content = catalogContentForPath(path);
+    if (!content) continue;
+    const hash = content.contentHash.toLowerCase();
+    if (sizesByHash.has(hash)) repeatedHashes.add(hash);
+    sizesByHash.set(hash, content.sizeBytes);
+  }
+  for (const hash of repeatedHashes) sizesByHash.delete(hash);
+  if (sizesByHash.size === 0) return moved;
+  const sizes = new Set(sizesByHash.values());
+  const matches = new Map<string, string[]>();
+  for (const path of candidates) {
+    for (const hash of await fileContentHashes(path, sizes).catch(() => [])) {
+      if (sizesByHash.has(hash)) matches.set(hash, [...(matches.get(hash) ?? []), path]);
+    }
+  }
+  for (const paths of matches.values()) if (paths.length === 1) moved.add(paths[0]);
+  return moved;
+}
+
+export async function declaredNativeMigrationPaths(rootDir: string): Promise<string[]> {
+  const manifest = await readNativeManifest(rootDir);
   const nativeFiles = new Set<string>();
   const nativePackages = new Set<string>();
   if (manifest?.schema === NATIVE_WORKSPACE_MANIFEST_V2_SCHEMA) {
@@ -676,8 +757,24 @@ export async function declaredNativeMigrationPaths(rootDir: string): Promise<str
       if (entity.placement.kind === 'package')
         nativePackages.add(join(rootDir, entity.placement.rootRelativePath));
     }
+  } else if (manifest) {
+    const paths = manifest.entities.map((entity) => join(rootDir, entity.path));
+    const files = await Promise.all(paths.map(isDeclaredFile));
+    paths.forEach((path, index) => {
+      if (files[index]) nativeFiles.add(path);
+    });
   }
   return [...nativeFiles, ...nativePackages];
+}
+
+async function isDeclaredFile(path: string): Promise<boolean> {
+  try {
+    return (await fs.stat(path)).isFile();
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === 'ENOENT' || code === 'ENOTDIR') return false;
+    throw error;
+  }
 }
 
 async function isPackageRoot(

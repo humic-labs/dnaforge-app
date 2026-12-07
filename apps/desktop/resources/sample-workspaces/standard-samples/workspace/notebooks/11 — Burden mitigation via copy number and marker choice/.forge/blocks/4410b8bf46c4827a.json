@@ -1,0 +1,108 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "4410b8bf46c4827a",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Copy number: "
+      },
+      {
+        "type": "mention",
+        "attrs": {
+          "occurrenceId": null,
+          "representationId": null,
+          "versionId": null,
+          "resourceReference": null,
+          "referenceUri": null,
+          "id": "sample-84ad4efb",
+          "label": "DVA_AE",
+          "entityType": "sequence",
+          "entityId": "sample-84ad4efb",
+          "path": "sequences/kits/moclo-cidar/DVA_AE",
+          "contentHash": null,
+          "objectUuid": null,
+          "registryKind": null,
+          "projectId": null
+        }
+      },
+      {
+        "type": "text",
+        "text": " and "
+      },
+      {
+        "type": "mention",
+        "attrs": {
+          "occurrenceId": null,
+          "representationId": null,
+          "versionId": null,
+          "resourceReference": null,
+          "referenceUri": null,
+          "id": "sample-11f7a55d",
+          "label": "DVA_AF",
+          "entityType": "sequence",
+          "entityId": "sample-11f7a55d",
+          "path": "sequences/kits/moclo-cidar/DVA_AF",
+          "contentHash": null,
+          "objectUuid": null,
+          "registryKind": null,
+          "projectId": null
+        }
+      },
+      {
+        "type": "text",
+        "text": " (higher) against "
+      },
+      {
+        "type": "mention",
+        "attrs": {
+          "occurrenceId": null,
+          "representationId": null,
+          "versionId": null,
+          "resourceReference": null,
+          "referenceUri": null,
+          "id": "sample-567fd5b7",
+          "label": "DVK_AE",
+          "entityType": "sequence",
+          "entityId": "sample-567fd5b7",
+          "path": "sequences/kits/moclo-cidar/DVK_AE",
+          "contentHash": null,
+          "objectUuid": null,
+          "registryKind": null,
+          "projectId": null
+        }
+      },
+      {
+        "type": "text",
+        "text": " and "
+      },
+      {
+        "type": "mention",
+        "attrs": {
+          "occurrenceId": null,
+          "representationId": null,
+          "versionId": null,
+          "resourceReference": null,
+          "referenceUri": null,
+          "id": "sample-5d7adb95",
+          "label": "DVK_FG",
+          "entityType": "sequence",
+          "entityId": "sample-5d7adb95",
+          "path": "sequences/kits/moclo-cidar/DVK_FG",
+          "contentHash": null,
+          "objectUuid": null,
+          "registryKind": null,
+          "projectId": null
+        }
+      },
+      {
+        "type": "text",
+        "text": " (lower)."
+      }
+    ]
+  }
+}

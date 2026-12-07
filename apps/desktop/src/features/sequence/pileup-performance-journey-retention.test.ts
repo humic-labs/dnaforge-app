@@ -13,7 +13,7 @@ import {
 } from '../../../scripts/lib/pileup-performance.mjs';
 
 type RecordValue = Record<string, unknown>;
-type SubjectName = 'observation' | 'complete' | 'wheelGesture' | 'open';
+type SubjectName = 'observation' | 'readPileupObservation' | 'complete' | 'wheelGesture' | 'open';
 type Callable = (...args: unknown[]) => unknown;
 
 const sourcePath = resolve(
@@ -502,6 +502,9 @@ function observationFixture(missing?: 'mapper' | 'diagnostic' | 'driver', thrown
     pileupCoverageCoversViewport,
     pileupRangeMatchesViewport,
   };
+  Object.assign(bindings, {
+    readPileupObservation: subject('readPileupObservation', bindings),
+  });
   return {
     run: (tracePrefix?: string) =>
       subject('observation', bindings)(page, lane, 150, receipt, tracePrefix),

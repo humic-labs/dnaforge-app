@@ -3,10 +3,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_SIDE_MAP_PANE_WIDTH,
+  MAP_PANE_BORDER_WIDTH,
   MIN_SIDE_MAP_PANE_WIDTH,
   SIDE_MAP_RESIZE_HANDLE_WIDTH,
   clampSideMapPaneWidth,
   defaultSideMapPaneWidth,
+  mapPaneContentWidth,
   usableSideSplitWidth,
 } from './side-map-pane-width';
 
@@ -106,5 +108,45 @@ describe('defaultSideMapPaneWidth', () => {
     for (const unmeasured of [0, -5, Number.NaN, Number.POSITIVE_INFINITY]) {
       expect(defaultSideMapPaneWidth(unmeasured)).toBe(DEFAULT_SIDE_MAP_PANE_WIDTH);
     }
+  });
+});
+
+describe('mapPaneContentWidth — the map is drawn inside its own pane', () => {
+  function sideBySide(surfaceWidth: number, measuredMapWidth: number) {
+    const usable = usableSideSplitWidth(surfaceWidth, true);
+    const pane = clampSideMapPaneWidth(defaultSideMapPaneWidth(usable), usable);
+    const map = mapPaneContentWidth({
+      horizontalSequenceMapLayout: true,
+      sideMapPaneWidth: pane,
+      surfaceLayoutWidth: surfaceWidth,
+      measuredMapWidth,
+    });
+    return { pane, map };
+  }
+
+  it('fits beside the sequence in a 1024 px window even after a stale wider measurement', () => {
+    const { pane, map } = sideBySide(666, 418);
+    expect(pane).toBe(331);
+    expect(map).toBe(330);
+    expect(map + MAP_PANE_BORDER_WIDTH + SIDE_MAP_RESIZE_HANDLE_WIDTH).toBeLessThanOrEqual(666);
+  });
+
+  it('never draws wider than its pane in a side-by-side split', () => {
+    for (let surface = 1; surface <= 2400; surface += 13) {
+      for (const measured of [0, 200, 418, 800, 4000]) {
+        const { pane, map } = sideBySide(surface, measured);
+        expect(map).toBe(Math.max(0, pane - MAP_PANE_BORDER_WIDTH));
+      }
+    }
+  });
+
+  it('spans the viewer when stacked and falls back to the measured pane before layout', () => {
+    const stacked = { horizontalSequenceMapLayout: false, sideMapPaneWidth: 331 };
+    expect(
+      mapPaneContentWidth({ ...stacked, surfaceLayoutWidth: 666, measuredMapWidth: 418 })
+    ).toBe(666);
+    expect(
+      mapPaneContentWidth({ ...stacked, surfaceLayoutWidth: null, measuredMapWidth: 418 })
+    ).toBe(418);
   });
 });

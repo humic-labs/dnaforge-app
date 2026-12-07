@@ -1,0 +1,16 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "b197ffca59db5c40",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Selection-free operation does not merely lose the plasmid; it selects for broken versions of it. Any deployment outside selection needs chromosomal integration, which is out of scope here and recorded in entry 18."
+      }
+    ]
+  }
+}

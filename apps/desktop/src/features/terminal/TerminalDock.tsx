@@ -6,6 +6,7 @@ import {
   userMessageValue,
 } from '@waypoint/user-messages';
 import { safeFocus } from '../../shared/utils/safeFocus';
+import { presentationSurfaceFor } from '../../presentation/browser-input';
 import {
   createRef,
   useCallback,
@@ -14,6 +15,7 @@ import {
   useState,
   type HTMLAttributes,
   type KeyboardEventHandler,
+  type MouseEvent,
   type MouseEventHandler,
 } from 'react';
 import {
@@ -50,6 +52,7 @@ import {
   splitTerminalPane,
   terminalGroupViewId,
   migrateTerminalGroupViews,
+  restoreTerminalGroups,
   moveIndividualTerminalToView,
   type TerminalGroup,
   type SavedTerminalGroup,
@@ -161,7 +164,12 @@ export function TerminalDock({
     closeLifetime.current = lifetime;
     return () => lifetime.abort();
   }, []);
-  const [contextMenu, setContextMenu] = useState<{ id: string; x: number; y: number } | null>(null);
+  const [contextMenu, setContextMenu] = useState<{
+    id: string;
+    x: number;
+    y: number;
+    surface: string;
+  } | null>(null);
   const [outputView, setOutputView] = useState<{ id: string; text: string } | null>(null);
   const [dimensionsId, setDimensionsId] = useState<string | null>(null);
   const appearance = useTerminalPreferences();
@@ -244,7 +252,7 @@ export function TerminalDock({
     } else handles.current.delete(id);
   }, []);
   const showContextMenu = useCallback(
-    (id: string, x: number, y: number) => {
+    (id: string, event: MouseEvent<HTMLElement>) => {
       setActiveId(id);
       const group = groups.find((group) => group.sessions.includes(id));
       if (group) {
@@ -252,7 +260,12 @@ export function TerminalDock({
         setUiViewId(viewId);
         setActiveByView((current) => ({ ...current, [viewId]: id }));
       }
-      setContextMenu({ id, x, y });
+      setContextMenu({
+        id,
+        x: event.clientX,
+        y: event.clientY,
+        surface: presentationSurfaceFor(event.currentTarget),
+      });
     },
     [groups]
   );
@@ -495,31 +508,11 @@ export function TerminalDock({
           layout = JSON.parse(localStorage.getItem(storageKey) ?? '{}') ?? {};
         } catch {}
         const ids = new Set(nextSessions.map((session) => session.id));
-        const assigned = new Set<string>();
-        const restored: SavedTerminalGroup[] = [];
-        if (Array.isArray(layout.groups))
-          for (const group of layout.groups) {
-            if (!group || typeof group.id !== 'string' || !Array.isArray(group.sessions)) continue;
-            const valid = [...new Set(group.sessions)].filter(
-              (id) => ids.has(id) && !assigned.has(id)
-            );
-            valid.forEach((id) => assigned.add(id));
-            if (valid.length)
-              restored.push({
-                id: group.id,
-                sessions: valid,
-                placement: group.placement,
-                viewId:
-                  typeof group.viewId === 'string' && group.viewId.length <= 256
-                    ? group.viewId
-                    : undefined,
-                direction: group.direction === 'vertical' ? 'vertical' : 'horizontal',
-                sizes: group.sizes && typeof group.sizes === 'object' ? group.sizes : undefined,
-              });
-          }
-        const remaining = [...ids].filter((id) => !assigned.has(id));
-        for (const id of remaining) restored.push({ id, sessions: [id] });
-        let nextGroups = migrateTerminalGroupViews(restored, layout.presentation, floatingGroupId);
+        let nextGroups = migrateTerminalGroupViews(
+          restoreTerminalGroups(layout.groups, ids, floatingGroupId),
+          layout.presentation,
+          floatingGroupId
+        );
         let nextActiveByView: Record<string, string> =
           layout.activeByView && typeof layout.activeByView === 'object'
             ? Object.fromEntries(
@@ -1532,7 +1525,7 @@ export function TerminalDock({
                         'data-terminal-group-id': group.id,
                         onContextMenu: (event) => {
                           event.preventDefault();
-                          showContextMenu(session.id, event.clientX, event.clientY);
+                          showContextMenu(session.id, event);
                         },
                         draggable: true,
                         onDragStart: (event) => {
@@ -1743,6 +1736,7 @@ export function TerminalDock({
             <TerminalContextMenu
               x={contextMenu.x}
               y={contextMenu.y}
+              surface={contextMenu.surface}
               onClose={closeContextMenu}
               actions={[
                 {

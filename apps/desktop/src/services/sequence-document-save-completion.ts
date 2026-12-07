@@ -5,7 +5,12 @@ import type {
   SequenceDocumentHistoryResult,
 } from '../shared/sequence-edit-lineage';
 import { emitLimsRegistrationChanged } from '../features/lims/events';
-import { gitCommitFile, gitCommitPaths, gitRepoRoot } from '../features/workspace/public/git';
+import {
+  gitCommitFile,
+  gitCommitPaths,
+  gitPathsMatchHead,
+  gitRepoRoot,
+} from '../features/workspace/public/git';
 import {
   fromPackageRelative,
   parseSequencePackageDocument,
@@ -96,20 +101,14 @@ export async function completeSavedSequenceDocument(
           await platform().fs.commitSequenceDocumentHistory({ ...document, ...receipt, message })
         );
       else {
-        const packagePaths = await packageRevisionPathsForSavedFile(document.sourcePath);
-        if (packagePaths) {
-          const relativePaths = packagePaths.map((path) => {
-            const relative = pathRelativeToBoundary(path, repositoryRoot);
-            if (!relative)
-              throw new Error('Sequence package revision files are outside the Git repository.');
-            return relative;
-          });
-          await gitCommitPaths(repositoryRoot, message, relativePaths);
-        } else await gitCommitFile(document.sourcePath, message, repositoryRoot);
+        await commitSequenceFileHistory(document.sourcePath, message, repositoryRoot);
         completion = { status: 'committed', repositoryRoot };
       }
     } catch (error: unknown) {
-      completion = { status: 'commit-failed', error };
+      completion =
+        !receipt && (await savedSequenceHistoryMatchesHead(document.sourcePath, repositoryRoot))
+          ? { status: 'committed', repositoryRoot }
+          : { status: 'commit-failed', error };
     }
   }
 
@@ -122,7 +121,7 @@ export async function completeSavedSequenceDocument(
     }
   }
   try {
-    emitDesktopEvent("waypoint:workspace-files-changed", { path: document.sourcePath });
+    emitDesktopEvent('waypoint:workspace-files-changed', { path: document.sourcePath });
   } catch (error) {
     failures.push({ stage: 'workspace', error });
   }
@@ -151,6 +150,38 @@ export async function completeSavedSequenceDocument(
     throw new SequenceDocumentSaveProjectionError(completion, [firstFailure, ...otherFailures]);
 
   return completion;
+}
+
+export async function commitSequenceFileHistory(
+  sourcePath: string,
+  message: string,
+  repositoryRoot: string
+): Promise<void> {
+  const packagePaths = await packageRevisionPathsForSavedFile(sourcePath);
+  if (!packagePaths) return gitCommitFile(sourcePath, message, repositoryRoot);
+  const relativePaths = packagePaths.map((path) => {
+    const relative = pathRelativeToBoundary(path, repositoryRoot);
+    if (!relative)
+      throw new Error('Sequence package revision files are outside the Git repository.');
+    return relative;
+  });
+  await gitCommitPaths(repositoryRoot, message, relativePaths);
+}
+
+async function savedSequenceHistoryMatchesHead(
+  sourcePath: string,
+  repositoryRoot: string
+): Promise<boolean> {
+  try {
+    const paths = (await packageRevisionPathsForSavedFile(sourcePath)) ?? [sourcePath];
+    const relativePaths = paths
+      .map((path) => pathRelativeToBoundary(path, repositoryRoot))
+      .filter((path): path is string => Boolean(path));
+    if (relativePaths.length !== paths.length) return false;
+    return await gitPathsMatchHead(repositoryRoot, relativePaths);
+  } catch {
+    return false;
+  }
 }
 
 async function packageRevisionPathsForSavedFile(sourcePath: string): Promise<string[] | null> {

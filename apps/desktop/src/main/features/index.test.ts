@@ -22,6 +22,9 @@ vi.mock('./memory-pressure', () => ({ memoryPressureFeature: { id: 'memory-press
 vi.mock('./download-open', () => ({ downloadOpenFeature: { id: 'download-open' } }));
 vi.mock('./beta-attribution', () => ({ betaAttributionFeature: { id: 'beta-attribution' } }));
 vi.mock('./share-links', () => ({ shareLinksFeature: { id: 'share-links' } }));
+vi.mock('./html-viewer-documents', () => ({
+  htmlViewerDocumentsFeature: { id: 'html-viewer-documents' },
+}));
 vi.mock('./native-documents', () => ({ nativeDocuments: {} }));
 vi.mock('./administration', () => ({ administrationFeature: { id: 'administration' } }));
 vi.mock('./agent-tools-bridge', () => ({ agentToolsBridge: {} }));
@@ -116,6 +119,7 @@ describe('main feature lifecycle', () => {
       'track-store',
       'remote-hosts',
       'third-party-notices',
+      'html-viewer-documents',
       'external-agent-tools',
       'reference-assets',
       'entity-navigation',

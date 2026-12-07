@@ -24,6 +24,19 @@ export interface RelocateEntityFileResult {
   newPath: string;
   counts: RelocateEntityFileCounts;
   warnings?: string[];
+  nativeActionId?: string;
+  delivery?:
+    | { status: 'complete' }
+    | {
+        status: 'pending';
+        receiptId: string;
+        reason: 'export_pending' | 'journal_pending' | 'scientific_pending';
+      };
+}
+
+export interface RetryRelocationDeliveryInput {
+  receiptId: string;
+  mutationToken?: string;
 }
 
 export const WORKSPACE_FILE_RELOCATED_EVENT = 'waypoint:workspace-file-relocated';

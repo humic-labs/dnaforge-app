@@ -1,0 +1,16 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "38b4a062615c47e2",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "A non-metabolisable analogue, or an arabinose-catabolism-deficient host, is required. Recorded as the primary open problem in entry 18."
+      }
+    ]
+  }
+}

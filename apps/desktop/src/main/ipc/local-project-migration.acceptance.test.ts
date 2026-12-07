@@ -1,4 +1,5 @@
 import { actOnAcceptedScientificEntity } from '../scientific-resource-lifecycle';
+import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type Database from 'better-sqlite3';
@@ -243,5 +244,118 @@ describe('automatic migration of a writable local project without Git', () => {
     expect(existsSync(join(f.root, 'New.dnaforge-molecular.json'))).toBe(false);
     expect(existsSync(join(f.root, '.git'))).toBe(false);
     expect(f.store.read().head).toBe(f.head);
+  });
+});
+
+async function gitFixture() {
+  const f = createFileTestDb('local-git-project-migration');
+  cleanup.push(f.cleanup);
+  harness.db = f.db;
+  ensureSchema(f.db, f.dbPath);
+  const root = join(f.tmpDir, 'user-git-project');
+  mkdirSync(root);
+  f.db
+    .prepare('INSERT INTO workspaces(name,path,created_at) VALUES(?,?,?)')
+    .run('User Git project', root, 1);
+  await resolveProjectRootInMain(
+    { path: root },
+    {
+      db: f.db,
+      managedRootDir: join(f.tmpDir, 'managed'),
+      protectedAppDataRoot: join(f.tmpDir, 'profile'),
+    }
+  );
+  const git = (args: string[]) =>
+    execFileSync('git', ['--literal-pathspecs', ...args], { cwd: root, encoding: 'utf8' }).replace(
+      /\n+$/u,
+      ''
+    );
+  git(['init', '--quiet']);
+  git(['config', 'user.name', 'DNAForge Test']);
+  git(['config', 'user.email', 'test@dnaforge.invalid']);
+  writeFileSync(join(root, 'pUC19.gb'), genbank('pUC19'));
+  writeFileSync(join(root, 'staged.txt'), 'original staged file');
+  writeFileSync(join(root, 'dirty.txt'), 'original dirty file');
+  git(['add', '.']);
+  git(['commit', '--quiet', '-m', 'Initial project']);
+  writeFileSync(join(root, 'staged.txt'), 'staged user edit');
+  git(['add', 'staged.txt']);
+  writeFileSync(join(root, 'dirty.txt'), 'unsubmitted user edit');
+  const workspaces = new Workspaces({
+    authority: createRegisteredProjectAuthority({
+      db: () => f.db,
+      managedRootDir: () => join(f.tmpDir, 'managed'),
+    }),
+  });
+  harness.workspaces = workspaces;
+  harness.documents = createNativeFileDocuments({
+    db: () => f.db,
+    workspaceRoots: () => workspaces.readableRoots(),
+    writableWorkspaceRoots: () => workspaces.roots(),
+    captureWorkspace: (path, mutating) =>
+      mutating ? workspaces.capture(path) : workspaces.captureReadable(path),
+    profileDirectory: () => join(f.tmpDir, 'profile'),
+  });
+  registerWorkspaceGitHandlers();
+  return { root, git, initialHead: git(['rev-parse', 'HEAD']) };
+}
+
+function expectOnlyUserWorkUncommitted(f: Awaited<ReturnType<typeof gitFixture>>) {
+  expect(f.git(['status', '--porcelain']).split('\n').sort()).toEqual([
+    ' M dirty.txt',
+    'M  staged.txt',
+  ]);
+  expect(f.git(['show', 'HEAD:staged.txt'])).toBe('original staged file');
+  expect(f.git(['show', ':staged.txt'])).toBe('staged user edit');
+  expect(f.git(['show', 'HEAD:dirty.txt'])).toBe('original dirty file');
+}
+
+describe('automatic migration of a writable local project with Git', () => {
+  it('commits the arrival conversion as one unit and leaves the user work uncommitted', async () => {
+    const f = await gitFixture();
+    const handler = harness.handlers.get('migrateLegacyProjectFiles')!;
+
+    const result = await handler({ sender: { id: 5274 } }, { repoPath: f.root });
+
+    expect(result).toMatchObject({ healedFileCount: 1, migrationIssues: [] });
+    expect(f.git(['rev-list', '--count', `${f.initialHead}..HEAD`])).toBe('1');
+    const changed = f
+      .git(['show', '--no-renames', '--name-status', '--format=', 'HEAD'])
+      .split('\n');
+    expect(changed).toContain('D\tpUC19.gb');
+    expect(changed).toContain('A\tpUC19/pUC19.gb');
+    expect(changed).toContain('A\tpUC19/.forge/plasmid.json');
+    expect(changed.some((row) => row.includes('staged.txt') || row.includes('dirty.txt'))).toBe(
+      false
+    );
+    expect(f.git(['show', 'HEAD:pUC19/pUC19.gb'])).toBe(genbank('pUC19').trimEnd());
+    expectOnlyUserWorkUncommitted(f);
+
+    const head = f.git(['rev-parse', 'HEAD']);
+    expect((await handler({ sender: { id: 5274 } }, { repoPath: f.root })).healedFileCount).toBe(0);
+    expect(f.git(['rev-parse', 'HEAD'])).toBe(head);
+  });
+
+  it('commits an opened sequence conversion as one unit', async () => {
+    const f = await gitFixture();
+    const convert = harness.handlers.get('convert')!;
+
+    const result = await convert(
+      { sender: { id: 5274 } },
+      { workspaceRoot: f.root, sourcePath: join(f.root, 'pUC19.gb'), automatic: true }
+    );
+
+    expect(result).toMatchObject({
+      converted: true,
+      packageRoots: [expect.stringMatching(/\/pUC19$/u)],
+    });
+    expect(f.git(['rev-list', '--count', `${f.initialHead}..HEAD`])).toBe('1');
+    const changed = f
+      .git(['show', '--no-renames', '--name-status', '--format=', 'HEAD'])
+      .split('\n');
+    expect(changed).toContain('D\tpUC19.gb');
+    expect(changed).toContain('A\tpUC19/pUC19.gb');
+    expect(changed).toContain('A\tpUC19/.forge/plasmid.json');
+    expectOnlyUserWorkUncommitted(f);
   });
 });

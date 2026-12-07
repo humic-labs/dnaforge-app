@@ -55,8 +55,10 @@ interface SequenceCanvasProps {
   ) => void;
 
   canvasSurfaceWidth?: number;
+  reservedViewportHeight?: number;
 
   scrollEndHeadroom?: number;
+  scrollEndCenterY?: number;
   config: WorkspaceEditorConfig;
   sequenceLength: number;
 
@@ -210,7 +212,9 @@ export const SequenceCanvas: React.FC<SequenceCanvasProps> = ({
   onPaintLayoutPresented,
   onOrfsPresented,
   canvasSurfaceWidth,
+  reservedViewportHeight,
   scrollEndHeadroom = 0,
+  scrollEndCenterY,
   config: partialConfig,
   geneticCode,
   geneticCodeBasis,
@@ -672,6 +676,7 @@ export const SequenceCanvas: React.FC<SequenceCanvasProps> = ({
     onPaintLayoutPresented,
     onOrfsPresented,
     canvasSurfaceWidth,
+    reservedViewportHeight,
     scrollEndHeadroom,
     config,
     precomputedLinePositions,
@@ -715,11 +720,6 @@ export const SequenceCanvas: React.FC<SequenceCanvasProps> = ({
     previewCDS,
   });
 
-  useLayoutEffect(() => {
-    if (!viewport || viewport.height <= 0) return;
-    drawFnRef.current?.();
-  }, [viewport?.height, drawFnRef]);
-
   useEffect(() => {
     if (!isSelectingRef.current && !isHighlightingRef.current) {
       const effectiveSelection =
@@ -758,6 +758,7 @@ export const SequenceCanvas: React.FC<SequenceCanvasProps> = ({
         position: 'relative',
         width: layout.totalWidth,
         height: contentHeight + scrollEndHeadroom,
+        minHeight: scrollEndCenterY === undefined ? undefined : `calc(50% + ${scrollEndCenterY}px)`,
       }}
     >
       {renderError && (

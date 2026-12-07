@@ -5,7 +5,11 @@ import {
 import { runSavedFileSourceCommand } from './saved-file-source-command';
 import type Database from 'better-sqlite3';
 import { isAbsolute, join } from 'node:path';
-import { searchWorkspace, type WorkspaceSearchRequest } from '../shared/workspace-search-owner';
+import {
+  searchWorkspace,
+  workspaceSearchAgentResult,
+  type WorkspaceSearchRequest,
+} from '../shared/workspace-search-owner';
 import { createMountedCatalogSearch } from '../shared/workspace-search-catalog';
 import {
   projectHistoryAgentRequestSchema,
@@ -151,11 +155,13 @@ export function createNativeWorkspaceCommands(options: {
         : run();
   };
   return {
-    search(input: WorkspaceSearchRequest) {
-      return searchWorkspace(
-        input,
-        () => ({ projects: projects() }),
-        catalog.searchMountedCatalogEntityPage
+    async search(input: WorkspaceSearchRequest) {
+      return workspaceSearchAgentResult(
+        await searchWorkspace(
+          input,
+          () => ({ projects: projects() }),
+          catalog.searchMountedCatalogEntityPage
+        )
       );
     },
     history(input: ProjectHistoryAgentRequest) {

@@ -1,6 +1,7 @@
 import type { PileupRecord } from '@waypoint/genome-data';
 
 const READ_BLOCK_SIZE = 256;
+const BUDGET_CHECK_ITEMS = 64;
 interface ReadBlock {
   minStart: number;
   maxEnd: number;
@@ -104,7 +105,7 @@ export function advanceReadVisibleMembershipJob(
   let consumed = 0;
   let budgetCheckedItems = 0;
   while (!job.complete && consumed < maxItems) {
-    if (workBudgetMs !== undefined && consumed - budgetCheckedItems >= 4) {
+    if (workBudgetMs !== undefined && consumed - budgetCheckedItems >= BUDGET_CHECK_ITEMS) {
       budgetCheckedItems = consumed;
       if (now() - startedAt >= workBudgetMs) break;
     }

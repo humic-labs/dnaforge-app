@@ -19,7 +19,7 @@ const mocks = vi.hoisted(() => ({
   files: new Map<string, string>(),
   failMarkerWrite: false,
   writes: [] as Array<{ path: string; mode: string }>,
-  trashItem: vi.fn(),
+  retireDesignWorkingCopy: vi.fn(),
   beginWorkspaceMutation: vi.fn(async () => 'mutation-token'),
   endWorkspaceMutation: vi.fn(),
 }));
@@ -61,9 +61,11 @@ vi.mock('../platform', () => ({
       ),
     },
     shell: {
-      trashItem: mocks.trashItem.mockImplementation(async (path: string) => {
-        mocks.files.delete(path);
-      }),
+      retireDesignWorkingCopy: mocks.retireDesignWorkingCopy.mockImplementation(
+        async (request: { draftPath: string }) => {
+          mocks.files.delete(request.draftPath);
+        }
+      ),
     },
   }),
 }));
@@ -203,6 +205,10 @@ describe('assembly working-copy package storage', () => {
       })
     ).toBe(COPY);
     expect(parseSequencePackageDocument(mocks.files.get(META)!).members).toHaveLength(0);
+    expect(mocks.retireDesignWorkingCopy).toHaveBeenCalledExactlyOnceWith(
+      { designId: 'draft-1', constructId: 'sequence-1', draftPath: COPY, packageRoot: ROOT },
+      undefined
+    );
     expect(mocks.files.has(COPY)).toBe(false);
   });
 

@@ -42,6 +42,14 @@ describe('iconForLimsKind', () => {
     ).toEqual(['dna', 'rna']);
   });
 
+  it('colors a shared glyph by the record kind it represents', () => {
+    const { container } = render(<>{iconForLimsKind('primer', undefined, 'rna_oligo')}</>);
+    expect(iconForLimsKind('primer', undefined, 'rna_oligo')?.type).toBe(
+      iconForEntityKind('primer')?.type
+    );
+    expect(container.querySelector('svg')?.getAttribute('data-entity-color-family')).toBe('rna');
+  });
+
   it('uses the neutral family for organisms and preserves the unknown-kind fallback', () => {
     const { container } = render(<>{iconForLimsKind('organism')}</>);
     expect(container.querySelector('svg')?.getAttribute('data-entity-color-family')).toBe(

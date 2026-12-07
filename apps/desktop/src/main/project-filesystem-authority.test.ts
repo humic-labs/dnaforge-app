@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type Database from 'better-sqlite3';
@@ -17,6 +17,7 @@ import {
   resolveProjectRootInMain,
 } from './project-filesystem-authority';
 import { ensureSchema } from './schema';
+import { relinkWorkspaceRoot } from './workspace-root-recovery';
 
 const electronPaths = vi.hoisted(() => ({ home: '', userData: '' }));
 vi.mock('electron', () => ({
@@ -139,6 +140,83 @@ describe('managed project root identity', () => {
     await expect(resolveProjectRootInMain({ path: repo }, { db, managedRootDir })).rejects.toThrow(
       'PROJECT_ROOT_INVALID: The project identity or repository structure is missing.'
     );
+  });
+
+  it('opens a managed project after Locate folder relinks it inside its own storage folder', async () => {
+    const uuid = '6b0f2c47-5f0e-4d1e-9a3b-0d3c1a2b5006';
+    const repo = await managedProject(uuid, {
+      path: MANAGED_WORKSPACE_MARKER,
+      body: { schema: 1, workspaceUuid: uuid },
+    });
+    const moved = `${repo}-moved`;
+    await rename(repo, moved);
+
+    expect(
+      relinkWorkspaceRoot(db, { repoPath: repo, selectedPath: moved }, managedRootDir)
+    ).toMatchObject({ status: 'relinked', repoPath: moved });
+    await expect(
+      resolveProjectRootInMain({ path: moved }, { db, managedRootDir })
+    ).resolves.toMatchObject({ rootPath: moved, repoUuid: uuid });
+  });
+
+  it('refuses a managed project registered in another project storage folder', async () => {
+    const uuid = '6b0f2c47-5f0e-4d1e-9a3b-0d3c1a2b5007';
+    const repo = join(managedRootDir, '6b0f2c47-5f0e-4d1e-9a3b-0d3c1a2b5098', 'repo');
+    await mkdir(join(repo, '.git'), { recursive: true });
+    await writeFile(
+      join(repo, MANAGED_WORKSPACE_MARKER),
+      `${JSON.stringify({ schema: 1, workspaceUuid: uuid })}\n`
+    );
+    db.prepare('INSERT INTO workspaces(name,path,repo_uuid,created_at) VALUES(?,?,?,1)').run(
+      uuid,
+      repo,
+      uuid
+    );
+
+    await expect(resolveProjectRootInMain({ path: repo }, { db, managedRootDir })).rejects.toThrow(
+      'PROJECT_ROOT_INVALID: The content directory does not match its project identity.'
+    );
+  });
+
+  it('allows spreadsheet and import-set records only when asked and still refuses project identity', async () => {
+    const repo = join(root, 'sheet-project');
+    await mkdir(join(repo, '.git'), { recursive: true });
+    db.prepare('INSERT INTO workspaces(name,path,repo_uuid,created_at) VALUES(?,?,?,1)').run(
+      'sheet',
+      repo,
+      '6b0f2c47-5f0e-4d1e-9a3b-0d3c1a2b5010'
+    );
+    const records = [
+      join(repo, '.waypoint/sheet-sync/d788e456-ebdf-4672-818c-d5e6a1ff99b4.json'),
+      join(repo, '.waypoint/sheet-sync/snapshots/abc123.json'),
+      join(repo, '.waypoint/import-sets/import-set-abc/manifest.json'),
+      join(repo, '.waypoint/import-sets/import-set-abc/source/0123456789ab-primers.xlsx'),
+    ];
+    const allow = { allowAppProjectRecords: true };
+
+    for (const record of records) {
+      await expect(
+        assertProjectFilesystemMutationAllowed(db, [record], managedRootDir, allow)
+      ).resolves.toBeUndefined();
+      await expect(
+        assertProjectFilesystemMutationAllowed(db, [record], managedRootDir)
+      ).rejects.toThrow('PROJECT_FILESYSTEM_AUTHORITY_REQUIRED');
+    }
+    for (const refused of [
+      '.waypoint',
+      '.waypoint/sheet-sync',
+      '.waypoint/import-sets',
+      '.waypoint/forged-identity',
+      '.waypoint/lims/manifest.json',
+      '.git/config',
+      '.dnaforge-workspace.json',
+      '.forge/project.json',
+      '.dnaforge/sheet-sync/connection.json',
+    ]) {
+      await expect(
+        assertProjectFilesystemMutationAllowed(db, [join(repo, refused)], managedRootDir, allow)
+      ).rejects.toThrow('PROJECT_FILESYSTEM_AUTHORITY_REQUIRED');
+    }
   });
 
   it('denies ungranted filesystem mutations outside registered projects and app scratch roots', async () => {

@@ -1,4 +1,10 @@
-import { userEntityLabel, userMessageWithValues } from '@waypoint/user-messages';
+import {
+  toUserMessage,
+  userEntityLabel,
+  userMessage,
+  userMessageValue,
+  userMessageWithValues,
+} from '@waypoint/user-messages';
 import { useCanvasStore } from '../features/canvas/store';
 import { presentDocument } from '../features/canvas/present-document';
 import type { Tab } from '../features/canvas/types';
@@ -140,7 +146,8 @@ export async function openExternalPreview(
           .getState()
           .updateTab(result.panelId, result.tabId, { previewReceipt: durable });
       }
-      if (result.status === 'failed') throw new Error(result.message);
+      if (result.status === 'failed' || result.status === 'blocked')
+        throw new Error(result.message);
       const id = presentedTabId(result);
       if (id) window.dispatchEvent(new Event(REVEAL_OPEN_DOCUMENT_EVENT));
       return id;
@@ -149,11 +156,16 @@ export async function openExternalPreview(
     }
   } catch (error) {
     console.error('[external preview]', error);
-    useToastStore
-      .getState()
-      .addToast(userMessageWithValues('document.quickLookOpenFailed', { name }), {
-        definition: 'file-open-failed',
-      });
+    const reason = toUserMessage(error, 'document.openFailed');
+    useToastStore.getState().addToast(
+      reason === userMessage('document.openFailed')
+        ? userMessageWithValues('document.quickLookOpenFailed', { name })
+        : userMessageWithValues('document.quickLookOpenFailedBecause', {
+            name,
+            reason: userMessageValue(reason),
+          }),
+      { definition: 'file-open-failed' }
+    );
     return null;
   }
 }

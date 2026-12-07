@@ -1,0 +1,39 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "b2c7b57465243a4c",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Moving the output unit to the lower-copy "
+      },
+      {
+        "type": "mention",
+        "attrs": {
+          "occurrenceId": null,
+          "representationId": null,
+          "versionId": null,
+          "resourceReference": null,
+          "referenceUri": null,
+          "id": "sample-5d7adb95",
+          "label": "DVK_FG",
+          "entityType": "sequence",
+          "entityId": "sample-5d7adb95",
+          "path": "sequences/kits/moclo-cidar/DVK_FG",
+          "contentHash": null,
+          "objectUuid": null,
+          "registryKind": null,
+          "projectId": null
+        }
+      },
+      {
+        "type": "text",
+        "text": " recovers 9 of the 14 percent growth deficit and costs 4-fold of the 34-fold ON/OFF ratio — leaving 22-fold, still above criterion."
+      }
+    ]
+  }
+}

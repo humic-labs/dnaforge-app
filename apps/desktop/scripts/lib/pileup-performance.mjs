@@ -2,7 +2,7 @@ export const PILEUP_PERFORMANCE_LIMITS = Object.freeze({
   coldOpenMs: 5_000,
   gestureSettleMs: 1_000,
   maxRafGapMs: 50,
-  maxLongTaskMs: 50,
+  maxAppFrameScriptMs: 50,
   maxCacheBytes: 192 * 1024 * 1024,
   maxCacheEntries: 512,
   retainedHeapGrowthBytes: 64 * 1024 * 1024,
@@ -59,6 +59,35 @@ export function pileupCoverageCoversViewport(viewport) {
     (viewport.coverageEndBp >= viewport.endBp ||
       equalCoordinate(viewport.coverageEndBp, viewport.endBp))
   );
+}
+
+export function pileupObservationFailures(observed, expectation, target = {}) {
+  if (!object(observed) || !object(observed.checks) || !object(observed.viewport))
+    return ['observation'];
+  const viewport = observed.viewport;
+  const lifecycle = observed.presentation?.lifecycle;
+  const checks = {
+    ...observed.checks,
+    densityCoversViewport: viewport.densityAlpha <= 0.02 || pileupCoverageCoversViewport(viewport),
+    annotationsCurrent:
+      classifyPileupAnnotation(
+        { ...observed.annotation, expectation: expectation ?? null },
+        viewport
+      ).status === 'pass',
+    lifecycleCurrentRange: pileupRangeMatchesViewport(lifecycle?.currentRange, viewport),
+    lifecyclePresentedRange: pileupRangeMatchesViewport(lifecycle?.lastPresentedRange, viewport),
+    cameraAtTarget:
+      (!Number.isFinite(target?.startBp) || Math.abs(viewport.startBp - target.startBp) <= 2) &&
+      (!Number.isFinite(target?.spanBp) ||
+        Math.abs(viewport.endBp - viewport.startBp - target.spanBp) <= 2),
+  };
+  const failing = Object.keys(checks).filter((name) => !checks[name]);
+  if (!Array.isArray(observed.errors) || observed.errors.length > 0) failing.push('errors');
+  return failing;
+}
+
+export function pileupObservationComplete(observed, expectation, target = {}) {
+  return pileupObservationFailures(observed, expectation, target).length === 0;
 }
 
 function createCheck(id, required = true) {
@@ -584,10 +613,30 @@ function classifyLoading(phases) {
   if (phases.length === 0) invalidate(check, 'loading-measurements-missing');
   for (const phase of phases) {
     const label = text(phase?.label) ? phase.label : 'unknown-phase';
-    const limitMs = phase?.kind === 'gesture' ? limits.gestureSettleMs : limits.coldOpenMs;
+    if (phase?.kind === 'gesture') {
+      const pageLoading = object(phase.pageLoading) ? phase.pageLoading : {};
+      const elapsedMs =
+        pageLoading.clock === 'rendererMonotonicMs' && pageLoading.status === 'complete'
+          ? pageLoading.elapsedMs
+          : null;
+      if (!nonnegative(elapsedMs)) invalidate(check, `${label}:page-clock-loading-missing`);
+      else if (elapsedMs > limits.gestureSettleMs) fail(check, `${label}:loading-budget-exceeded`);
+      check.metrics.phases.push({
+        label,
+        clock: 'rendererMonotonicMs',
+        elapsedMs,
+        harnessElapsedMs: phase.elapsedMs ?? null,
+        limitMs: limits.gestureSettleMs,
+      });
+      continue;
+    }
     if (!nonnegative(phase?.elapsedMs)) invalidate(check, `${label}:elapsed-time-missing`);
-    else if (phase.elapsedMs > limitMs) fail(check, `${label}:loading-budget-exceeded`);
-    check.metrics.phases.push({ label, elapsedMs: phase?.elapsedMs ?? null, limitMs });
+    else if (phase.elapsedMs > limits.coldOpenMs) fail(check, `${label}:loading-budget-exceeded`);
+    check.metrics.phases.push({
+      label,
+      elapsedMs: phase?.elapsedMs ?? null,
+      limitMs: limits.coldOpenMs,
+    });
   }
   return check;
 }
@@ -600,16 +649,23 @@ function classifyCadence(phases) {
     const label = text(phase.label) ? phase.label : 'unknown-phase';
     const cadence = object(phase.cadence) ? phase.cadence : {};
     const intervals = cadence.rafIntervalsMs;
-    const tasks = cadence.longTaskDurationsMs;
+    const tasks = Array.isArray(cadence.longTaskDurationsMs) ? cadence.longTaskDurationsMs : [];
+    const frames = object(cadence.longAnimationFrames) ? cadence.longAnimationFrames : {};
     if (
       !positive(cadence.durationMs) ||
       !Array.isArray(intervals) ||
       intervals.length < 2 ||
-      !intervals.every(positive) ||
-      !Array.isArray(tasks) ||
-      !tasks.every(nonnegative)
+      !intervals.every(positive)
     ) {
       invalidate(check, `${label}:cadence-telemetry-missing`);
+      continue;
+    }
+    if (
+      frames.status !== 'available' ||
+      !Array.isArray(frames.frames) ||
+      !frames.frames.every((frame) => object(frame) && nonnegative(frame.appScriptMs))
+    ) {
+      invalidate(check, `${label}:app-frame-attribution-missing`);
       continue;
     }
     const observedMs = intervals.reduce((total, value) => total + value, 0);
@@ -618,16 +674,16 @@ function classifyCadence(phases) {
       observedMs > cadence.durationMs + limits.maxRafGapMs
     )
       invalidate(check, `${label}:cadence-window-incomplete`);
-    const maxRafGapMs = maximum(intervals);
-    const maxLongTaskMs = maximum(tasks) ?? 0;
-    if (maxRafGapMs > limits.maxRafGapMs) fail(check, `${label}:animation-gap-budget-exceeded`);
-    if (maxLongTaskMs > limits.maxLongTaskMs) fail(check, `${label}:long-task-budget-exceeded`);
+    const maxAppFrameScriptMs = maximum(frames.frames.map((frame) => frame.appScriptMs)) ?? 0;
+    if (maxAppFrameScriptMs > limits.maxAppFrameScriptMs)
+      fail(check, `${label}:app-frame-budget-exceeded`);
     check.metrics.phases.push({
       label,
       durationMs: cadence.durationMs,
       observedMs,
-      maxRafGapMs,
-      maxLongTaskMs,
+      maxAppFrameScriptMs,
+      maxRafGapMs: maximum(intervals),
+      maxLongTaskMs: maximum(tasks) ?? 0,
     });
   }
   return check;

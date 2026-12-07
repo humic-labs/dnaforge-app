@@ -4,8 +4,10 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   renameSync,
   symlinkSync,
+  unlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -16,7 +18,7 @@ vi.mock('../auth/session-store', () => ({
   getActiveStoredSession: vi.fn(async () => null),
 }));
 import type Database from 'better-sqlite3';
-import { createTestDb } from './test-db';
+import { createTestDb, openFileTestDb } from './test-db';
 import { ensureSchema } from '../schema';
 import { registerLimsEntityInDb } from '../lims';
 import { bindCatalogEntityFileInDb } from '../catalog-file-binding';
@@ -59,6 +61,8 @@ vi.mock('../lims-export-sync', () => ({
 
 const hoisted = vi.hoisted(() => ({
   forceThrow: null as Error | null,
+  cleanupFails: false,
+  manifestAckFails: false,
   afterMovePreparation: vi.fn(),
 }));
 vi.mock('../primer-file-move-intent', async (original) => {
@@ -69,6 +73,24 @@ vi.mock('../primer-file-move-intent', async (original) => {
       const intent = await actual.preparePrimerFileMove(...args);
       hoisted.afterMovePreparation();
       return intent;
+    },
+  };
+});
+vi.mock('../native-workspace-manifest-mutations', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../native-workspace-manifest-mutations')>();
+  return {
+    ...actual,
+    writeMovedNativeWorkspaceManifest: async (
+      move: Parameters<typeof actual.writeMovedNativeWorkspaceManifest>[0]
+    ) => {
+      await actual.writeMovedNativeWorkspaceManifest(move);
+      if (hoisted.manifestAckFails) throw new Error('injected manifest acknowledgement failure');
+    },
+    completeNativeWorkspaceManifestMove: async (
+      move: Parameters<typeof actual.completeNativeWorkspaceManifestMove>[0]
+    ) => {
+      if (hoisted.cleanupFails) throw new Error('injected journal cleanup failure');
+      return actual.completeNativeWorkspaceManifestMove(move);
     },
   };
 });
@@ -86,7 +108,16 @@ vi.mock('../workspace-relocate', async (importOriginal) => {
   };
 });
 
-import { relocateEntityFile, relinkMovedEntityFile } from '../ipc/workspace-relocate';
+import {
+  relocateEntityFile,
+  relinkMovedEntityFile,
+  retryRelocationDelivery,
+} from '../ipc/workspace-relocate';
+import { createWorkspaceRelocationTestOwner } from './workspace-relocate-fixture';
+import { ScientificObjectStore } from '../scientific-object-store';
+import { submitScientificWorkspace } from '../scientific-workspace-service';
+import * as scientificDelivery from '../scientific-object-materializer';
+import { parseResourceId } from '@waypoint/workspace-revisions';
 import { installNativeDocumentTestProfile } from './native-document-profile-fixture';
 
 installNativeDocumentTestProfile();
@@ -175,6 +206,8 @@ describe('relocateEntityFile IPC orchestration', () => {
 
   beforeEach(() => {
     hoisted.forceThrow = null;
+    hoisted.cleanupFails = false;
+    hoisted.manifestAckFails = false;
     hoisted.afterMovePreparation.mockReset();
     materializeSpy.mockClear();
     testDb = createTestDb();
@@ -408,6 +441,244 @@ describe('relocateEntityFile IPC orchestration', () => {
     expect(existsSync(join(ws, '.dnaforge/migration/native-workspace-manifest-move.v1.json'))).toBe(
       false
     );
+  });
+
+  it.each(['internal', 'external'] as const)(
+    '%s committed move retains file and manifest when derived export fails',
+    async (mode) => {
+      const entity = registerLimsEntityInDb(testDb, {
+        workspaceId: 1,
+        kind: 'plasmid',
+        name: 'settled move',
+        fields: { sequence: fileSeq(oldPath) },
+      });
+      seedCatalogFile(testDb, oldPath, 'sequence-portable');
+      writeNativeManifest(ws, 'old.gb');
+      const bytes = readFileSync(oldPath);
+      if (mode === 'external') renameSync(oldPath, newPath);
+      materializeSpy.mockImplementationOnce(() => {
+        throw new Error('injected derived export failure');
+      });
+
+      const result = await (mode === 'internal' ? relocateEntityFile : relinkMovedEntityFile)({
+        workspaceRoot: ws,
+        oldPath,
+        newPath,
+      }).catch(() => null);
+
+      expect(existsSync(newPath)).toBe(true);
+      expect(existsSync(oldPath)).toBe(false);
+      expect(readFileSync(newPath)).toEqual(bytes);
+      expect(catalogPath(testDb, oldPath)).toBe(newPath);
+      expect(limsRelPath(testDb, entity.id)).toBe(newPath);
+      const manifest = JSON.parse(
+        readFileSync(join(ws, NATIVE_WORKSPACE_MANIFEST_PATH), 'utf8')
+      ) as { entities: Array<{ placement: { relativePath: string } }> };
+      expect(manifest.entities[0]?.placement.relativePath).toBe('moved.gb');
+      expect(result).toMatchObject({ newPath });
+      expect(result?.delivery).toMatchObject({ status: 'pending', reason: 'export_pending' });
+      if (result?.delivery?.status !== 'pending') throw new Error('Delivery receipt missing');
+      materializeSpy.mockClear();
+      await expect(
+        retryRelocationDelivery({ receiptId: result.delivery.receiptId })
+      ).resolves.toMatchObject({
+        newPath,
+        nativeActionId: result.nativeActionId,
+        delivery: { status: 'complete' },
+      });
+      expect(materializeSpy).toHaveBeenCalledTimes(1);
+      expect(readFileSync(newPath)).toEqual(bytes);
+      expect(catalogPath(testDb, oldPath)).toBe(newPath);
+      expect(limsRelPath(testDb, entity.id)).toBe(newPath);
+      await expect(
+        retryRelocationDelivery({ receiptId: result.delivery.receiptId })
+      ).rejects.toThrow('RELOCATE_DELIVERY_UNAVAILABLE');
+    }
+  );
+
+  it('retains committed native placement and an owned retry when journal cleanup fails', async () => {
+    seedCatalogFile(testDb, oldPath, 'sequence-portable');
+    writeNativeManifest(ws, 'old.gb');
+    hoisted.cleanupFails = true;
+    const result = await relocateEntityFile({ workspaceRoot: ws, oldPath, newPath });
+    expect(result.delivery).toMatchObject({ status: 'pending', reason: 'journal_pending' });
+    expect(existsSync(oldPath)).toBe(false);
+    expect(existsSync(newPath)).toBe(true);
+    expect(catalogPath(testDb, oldPath)).toBe(newPath);
+    if (result.delivery?.status !== 'pending') throw new Error('Delivery receipt missing');
+    await expect(
+      retryRelocationDelivery({ receiptId: result.delivery.receiptId }, 999)
+    ).rejects.toThrow('RELOCATE_DELIVERY_UNAVAILABLE');
+    hoisted.cleanupFails = false;
+    await expect(
+      retryRelocationDelivery({ receiptId: result.delivery.receiptId })
+    ).resolves.toMatchObject({ delivery: { status: 'complete' } });
+    expect(existsSync(join(ws, '.dnaforge/migration/native-workspace-manifest-move.v1.json'))).toBe(
+      false
+    );
+  });
+
+  it('restores the portable manifest after its write acknowledgement fails', async () => {
+    seedCatalogFile(testDb, oldPath, 'sequence-portable');
+    writeNativeManifest(ws, 'old.gb');
+    hoisted.manifestAckFails = true;
+    await expect(relocateEntityFile({ workspaceRoot: ws, oldPath, newPath })).rejects.toThrow(
+      'injected manifest acknowledgement failure'
+    );
+    expect(existsSync(oldPath)).toBe(true);
+    expect(existsSync(newPath)).toBe(false);
+    expect(catalogPath(testDb, oldPath)).toBe(oldPath);
+    const manifest = JSON.parse(readFileSync(join(ws, NATIVE_WORKSPACE_MANIFEST_PATH), 'utf8')) as {
+      entities: Array<{ placement: { relativePath: string } }>;
+    };
+    expect(manifest.entities[0]?.placement.relativePath).toBe('old.gb');
+  });
+
+  it('settles a committed delivery journal after cold owner reload before another move', async () => {
+    seedCatalogFile(testDb, oldPath, 'sequence-portable');
+    writeNativeManifest(ws, 'old.gb');
+    const secondOld = join(ws, 'second.gb');
+    const secondNew = join(ws, 'second-moved.gb');
+    writeFileSync(secondOld, 'LOCUS second\n//\n');
+    seedCatalogFile(testDb, secondOld, 'second-portable');
+    const manifestPath = join(ws, NATIVE_WORKSPACE_MANIFEST_PATH);
+    const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+    manifest.entities.push({
+      id: 'second-portable',
+      type: 'sequence',
+      name: 'Second',
+      placement: { kind: 'file', relativePath: 'second.gb', fileKind: 'genbank' },
+    });
+    writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
+    hoisted.cleanupFails = true;
+    const first = await relocateEntityFile({ workspaceRoot: ws, oldPath, newPath });
+    expect(first.delivery).toMatchObject({ status: 'pending' });
+    hoisted.cleanupFails = false;
+    const cold = createWorkspaceRelocationTestOwner(testDb, ws);
+    await expect(
+      cold.relocateEntityFile({ workspaceRoot: ws, oldPath: secondOld, newPath: secondNew })
+    ).resolves.toMatchObject({ newPath: secondNew, delivery: { status: 'complete' } });
+    expect(existsSync(newPath)).toBe(true);
+    expect(existsSync(oldPath)).toBe(false);
+    expect(catalogPath(testDb, oldPath)).toBe(newPath);
+    expect(catalogPath(testDb, secondOld)).toBe(secondNew);
+    expect(existsSync(join(ws, '.dnaforge/migration/native-workspace-manifest-move.v1.json'))).toBe(
+      false
+    );
+  });
+
+  it('refuses delivery into a different logical workspace at the same physical root', async () => {
+    seedCatalogFile(testDb, oldPath, 'sequence-portable');
+    writeNativeManifest(ws, 'old.gb');
+    materializeSpy.mockImplementationOnce(() => {
+      throw new Error('injected export failure');
+    });
+    const result = await relocateEntityFile({ workspaceRoot: ws, oldPath, newPath });
+    if (result.delivery?.status !== 'pending') throw new Error('Delivery receipt missing');
+    testDb.prepare('UPDATE workspaces SET path=? WHERE id=1').run(join(ws, 'old-registration'));
+    testDb
+      .prepare("INSERT INTO workspaces (id,name,path,created_at) VALUES (2,'Replacement',?,0)")
+      .run(ws);
+    materializeSpy.mockClear();
+    await expect(retryRelocationDelivery({ receiptId: result.delivery.receiptId })).rejects.toThrow(
+      'RELOCATE_DELIVERY_BINDING_CHANGED'
+    );
+    expect(materializeSpy).not.toHaveBeenCalled();
+    expect(existsSync(newPath)).toBe(true);
+    expect(catalogPath(testDb, oldPath)).toBe(newPath);
+  });
+
+  it('retries accepted scientific move delivery without another acceptance or identity change', async () => {
+    ws = realpathSync(ws);
+    testDb.prepare('UPDATE workspaces SET path=?, repo_uuid=? WHERE id=1').run(ws, randomUUID());
+    unlinkSync(join(ws, 'old.gb'));
+    const dbPath = join(realpathSync(mkdtempSync(join(tmpdir(), 'reloc-db-'))), 'state.sqlite');
+    await testDb.backup(dbPath);
+    testDb.close();
+    testDb = openFileTestDb(dbPath);
+    testDb.pragma('foreign_keys = ON');
+    const sourcePath = 'accepted-sequence.json';
+    const destinationPath = 'delivery-blocker/moved.json';
+    const resourceId = 'accepted-move-sequence';
+    const parsed = parseResourceId(resourceId);
+    if (!parsed.ok) throw new Error('Invalid synthetic resource ID');
+    await submitScientificWorkspace({
+      db: testDb,
+      workspaceId: 1,
+      request: {
+        operationId: 'seed-accepted-move',
+        expectedHead: null,
+        source: {
+          kind: 'documents',
+          entries: [
+            {
+              resourceId,
+              path: sourcePath,
+              document: {
+                formatVersion: 1,
+                kind: 'sequence',
+                name: 'Synthetic accepted move',
+                molecule: 'DNA',
+                bases: 'ACGTACGT',
+                topology: 'linear',
+                annotations: [],
+                fields: {},
+              },
+            },
+          ],
+        },
+      },
+    });
+    const store = new ScientificObjectStore(testDb, 1);
+    const before = store.read();
+    const original = before.reader.current(parsed.value);
+    const bytes = readFileSync(join(ws, sourcePath));
+    const blocker = join(ws, 'delivery-blocker');
+    const deliver = scientificDelivery.materializeScientificWorkspace;
+    let calls = 0;
+    let blocked = false;
+    const interrupted = vi
+      .spyOn(scientificDelivery, 'materializeScientificWorkspace')
+      .mockImplementation(async (...args) => {
+        if (++calls === 2) {
+          writeFileSync(blocker, 'owned synthetic delivery blocker');
+          blocked = true;
+        }
+        return deliver(...args);
+      });
+    try {
+      const first = await relocateEntityFile({
+        workspaceRoot: ws,
+        oldPath: join(ws, sourcePath),
+        newPath: join(ws, destinationPath),
+      });
+      expect(first.delivery).toMatchObject({ status: 'pending', reason: 'scientific_pending' });
+      if (first.delivery?.status !== 'pending') throw new Error('Delivery receipt missing');
+      expect(first.nativeActionId).toMatch(
+        /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u
+      );
+      const accepted = store.read();
+      expect(accepted.head).not.toBe(before.head);
+      expect(accepted.reader.current(parsed.value)).toEqual(original);
+      expect(store.catalog().entries.find((slot) => slot.resourceId === resourceId)?.path).toBe(
+        destinationPath
+      );
+      unlinkSync(blocker);
+      blocked = false;
+      await expect(
+        retryRelocationDelivery({ receiptId: first.delivery.receiptId })
+      ).resolves.toMatchObject({
+        nativeActionId: first.nativeActionId,
+        delivery: { status: 'complete' },
+      });
+      expect(store.read().head).toBe(accepted.head);
+      expect(store.read().reader.current(parsed.value)).toEqual(original);
+      expect(readFileSync(join(ws, destinationPath))).toEqual(bytes);
+      expect(existsSync(join(ws, sourcePath))).toBe(false);
+    } finally {
+      interrupted.mockRestore();
+      if (blocked) unlinkSync(blocker);
+    }
   });
 
   it('restores the v2 manifest and file when the catalog transaction fails', async () => {

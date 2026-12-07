@@ -3163,6 +3163,50 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
       }
     });
 
+    it('widens the urgent read budget only after the camera has been still for 50 ms', () => {
+      const renderer = new PixiPileupTrackRenderer({ type: 'pileup-test' });
+      const container = renderer.mount(mountArgs);
+      let clock = 0;
+      let metered = false;
+      const records = makeWindowReads(4_000, 110_000).map((record) => {
+        const { start } = record;
+        Object.defineProperty(record, 'start', {
+          get: () => {
+            if (metered) clock += 0.005;
+            return start;
+          },
+        });
+        return record;
+      });
+      const timer = vi.spyOn(performance, 'now').mockImplementation(() => clock);
+      try {
+        const still = readPaint(container, records, 110_000);
+        const frameMs: Array<{ moving: boolean; startedAt: number; elapsed: number }> = [];
+        metered = true;
+        for (let frame = 0; renderer.hasPendingPaintWork(container) || frame === 0; frame++) {
+          if (frame >= 400) break;
+          const moving = frame < 40 && frame % 2 === 1;
+          const args = moving
+            ? { ...still, viewportBpRange: { start: 1, end: still.viewportBpRange.end + 1 } }
+            : still;
+          const startedAt = clock;
+          renderer.paint(args);
+          frameMs.push({ moving, startedAt, elapsed: clock - startedAt });
+        }
+        const lastMove = Math.max(...frameMs.filter((f) => f.moving).map((f) => f.startedAt));
+        const urgent = frameMs.filter((f) => f.startedAt < lastMove + 50);
+        const settled = frameMs.filter((f) => f.startedAt >= lastMove + 50);
+        expect(urgent.length).toBeGreaterThan(20);
+        for (const f of urgent) expect(f.elapsed).toBeLessThanOrEqual(2.25);
+        expect(settled.length).toBeGreaterThan(0);
+        for (const f of settled) expect(f.elapsed).toBeLessThanOrEqual(8.25);
+        expect(Math.max(...settled.map((f) => f.elapsed))).toBeGreaterThan(2.25);
+      } finally {
+        timer.mockRestore();
+        renderer.unmount(container);
+      }
+    });
+
     it('shares the elapsed allowance with height finalization before publishing new reads', () => {
       const renderer = new PixiPileupTrackRenderer({ type: 'pileup-test' });
       const container = renderer.mount(mountArgs);
@@ -3212,11 +3256,18 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
         expect(clock).toBeLessThanOrEqual(2.25);
         expect(renderer.hasPendingPaintWork(container)).toBe(true);
         expect(renderer.getDiagnostics(container)?.rowsMeshRecordCount).toBe(1);
+        let settledFrameMs = 0;
         for (let frame = 0; renderer.hasPendingPaintWork(container) && frame < 400; frame++) {
           const started = clock;
           renderer.paint(replacement);
-          expect(clock - started).toBeLessThanOrEqual(2.25);
+          const elapsed = clock - started;
+          if (started < 50) expect(elapsed).toBeLessThanOrEqual(2.25);
+          else {
+            expect(elapsed).toBeLessThanOrEqual(8.25);
+            settledFrameMs = Math.max(settledFrameMs, elapsed);
+          }
         }
+        expect(settledFrameMs).toBeGreaterThan(2.25);
         expect(renderer.hasPendingPaintWork(container)).toBe(false);
         expect(renderer.getDiagnostics(container)?.rowsMeshRecordCount).toBe(records.length);
       } finally {
@@ -3494,6 +3545,8 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     });
 
     it('reuses the visible empty read set when new reads remain offscreen', () => {
+      const preparationClock = vi.spyOn(performance, 'now').mockReturnValue(1_000);
+      onTestFinished(() => preparationClock.mockRestore());
       const r = new PixiPileupTrackRenderer({ type: 'pileup-test' });
       const c = r.mount(mountArgs);
       const paint = (records: PileupRecord[], end: number) =>
@@ -3511,14 +3564,13 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
             240
           )
         );
-      paint([read(100, 150, 'front')], 100_000);
-      const advance = PersistentRowLayout.prototype.advanceAssignmentWithinBudget;
-      const assignment = vi
-        .spyOn(PersistentRowLayout.prototype, 'advanceAssignmentWithinBudget')
-        .mockImplementation(function (this: PersistentRowLayout, job, maxRecords, budgetMs) {
-          return advance.call(this, job, maxRecords, budgetMs, () => 0);
-        });
+      const assignment = vi.spyOn(PersistentRowLayout.prototype, 'advanceAssignmentWithinBudget');
       try {
+        paint([read(100, 150, 'front')], 100_000);
+        expect(r.getDiagnostics(c)?.rowsMeshRecordCount).toBe(1);
+        expect(r.hasPendingPaintWork(c)).toBe(false);
+        assignment.mockClear();
+
         const records = makeWindowReads(5_500, 110_000);
         paint(records, 110_000);
         for (let frame = 0; r.hasPendingPaintWork(c) && frame < 100; frame++) {
@@ -3613,7 +3665,12 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
       const c = r.mount(mountArgs);
       const records = makeWindowReads(200, 100_000);
 
-      r.paint(readPaint(c, records));
+      const preparationClock = vi.spyOn(performance, 'now').mockReturnValue(1_000);
+      try {
+        r.paint(readPaint(c, records));
+      } finally {
+        preparationClock.mockRestore();
+      }
       const detail = r.getDiagnostics(c)!;
       expect(detail.rowsAssignmentBuildInProgress).toBe(true);
       expect(detail.rowsAssignmentBuildRecordsLastFrame).toBeGreaterThan(0);

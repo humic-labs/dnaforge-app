@@ -1,0 +1,21 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "e466d647d45ec2dd",
+  "node": {
+    "type": "blockquote",
+    "content": [
+      {
+        "type": "paragraph",
+        "attrs": {
+          "indent": 0
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Directive — Replace one synthetic input with a real metabolite sensor, and measure what that costs."
+          }
+        ]
+      }
+    ]
+  }
+}

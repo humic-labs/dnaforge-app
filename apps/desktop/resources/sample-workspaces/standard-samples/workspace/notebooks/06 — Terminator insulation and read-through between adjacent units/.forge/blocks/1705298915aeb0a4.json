@@ -1,0 +1,16 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "1705298915aeb0a4",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "A three-input gate places three transcription units on one plasmid. If unit 1 reads through into unit 2, the gate has an input it was never designed to have — and it will look like crosstalk, or like a bad fusion site, or like anything except what it is."
+      }
+    ]
+  }
+}

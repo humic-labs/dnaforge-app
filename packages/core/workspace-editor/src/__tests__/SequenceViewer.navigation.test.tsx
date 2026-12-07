@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { createRef, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SequenceViewer } from '../SequenceViewer';
+import * as layoutUtils from '../layout-utils';
 import type { ViewportChangeSource, ViewportRange, WorkspaceEditorHandle } from '../types';
 import { DEFAULT_EDITOR_CONFIG } from '../types';
 import { cdsReplacementZoomPresentation, computeScaledConfig } from '../zoom-math';
@@ -269,6 +270,45 @@ describe('SequenceViewer controlled navigation', () => {
     ).toBeGreaterThanOrEqual(scrollContainer.scrollTop + scrollContainer.clientHeight);
   });
 
+  it('captures a scroll anchor only when a resize changes the number of bases per row', () => {
+    const callbacks: Array<{ target: Element; notify: () => void }> = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(private callback: () => void) {}
+        observe(target: Element) {
+          callbacks.push({ target, notify: this.callback });
+        }
+        unobserve() {}
+        disconnect() {}
+      }
+    );
+    let width = 800;
+    let height = 600;
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => width);
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(() => height);
+    const capture = vi.spyOn(layoutUtils, 'captureSelectionScreenAnchor');
+    const { getByTestId } = render(
+      <SequenceViewer
+        sequence={sequence}
+        config={{ charsPerLine: 0, marginLeft: 20, charWidth: 10 }}
+        highlightedRange={{ start: 300, end: 330 }}
+      />
+    );
+    const pane = getByTestId('sequence-scroll-container');
+    pane.scrollTop = 300;
+    const resize = () =>
+      callbacks.filter(({ target }) => target === pane).forEach(({ notify }) => notify());
+    capture.mockClear();
+    width = 804;
+    height = 650;
+    act(resize);
+    expect(capture).not.toHaveBeenCalled();
+    width = 814;
+    act(resize);
+    expect(capture).toHaveBeenCalled();
+  });
+
   it('preserves an explicit instant destination through a pending width change instead of reanchoring its highlight', async () => {
     let width = 800;
     vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => width);
@@ -325,6 +365,64 @@ describe('SequenceViewer controlled navigation', () => {
     );
     expect(scrollContainer.scrollTop).toBeGreaterThan(0);
   });
+
+  it.each([
+    ['floors', Math.floor],
+    ['rounds', Math.round],
+  ])(
+    'reports base 1, not the last base, after centring a circular origin when the scroller %s to whole pixels',
+    async (_rule, snap) => {
+      viewportWidth = 700;
+      viewportHeight = 517;
+      const offsets = new WeakMap<HTMLElement, number>();
+      Object.defineProperty(HTMLElement.prototype, 'scrollTop', {
+        configurable: true,
+        get(this: HTMLElement) {
+          return offsets.get(this) ?? 0;
+        },
+        set(this: HTMLElement, top: number) {
+          offsets.set(this, Math.max(0, snap(top)));
+        },
+      });
+      try {
+        const plasmid = parseGenBankFull(
+          readFileSync(
+            join(__dirname, '../../../../../test-fixtures/sequences/circular/pUC19.gb'),
+            'utf8'
+          )
+        );
+        const zoomLevel = 90.9;
+        const config = computeScaledConfig(DEFAULT_EDITOR_CONFIG, zoomLevel);
+        const onViewportChange = vi.fn<(range: ViewportRange) => void>();
+        const onComplete = vi.fn();
+        const renderAt = (position: number) => (
+          <SequenceViewer
+            sequence={plasmid}
+            zoomLevel={zoomLevel}
+            config={config}
+            initialContainerWidth={viewportWidth}
+            viewportHeightHint={viewportHeight}
+            scrollToPosition={position}
+            scrollAnimate={false}
+            onScrollToPositionComplete={onComplete}
+            onViewportChange={onViewportChange}
+          />
+        );
+        const { rerender, container } = render(renderAt(500));
+        await waitFor(() => expect(onComplete).toHaveBeenCalledTimes(1));
+
+        rerender(renderAt(1));
+        await waitFor(() => expect(onComplete).toHaveBeenCalledTimes(2));
+        const scroller = container.querySelector<HTMLElement>(
+          '[data-testid="sequence-scroll-container"]'
+        )!;
+        expect(scroller.scrollTop).toBeGreaterThan(0);
+        expect(onViewportChange.mock.calls.at(-1)?.[0].centerColumn).toBe(0);
+      } finally {
+        Reflect.deleteProperty(HTMLElement.prototype, 'scrollTop');
+      }
+    }
+  );
 
   it('acknowledges an instant jump once and does not replay it on a layout change', async () => {
     const onComplete = vi.fn();
@@ -476,6 +574,59 @@ describe('SequenceViewer controlled navigation', () => {
         await vi.advanceTimersByTimeAsync(80);
       });
       expect(Math.abs(viewport.scrollTop - atDeadline)).toBeLessThanOrEqual(0.5);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it('centers an animated jump requested before measurement on its base after rows move', async () => {
+    vi.useFakeTimers({
+      toFake: [
+        'requestAnimationFrame',
+        'cancelAnimationFrame',
+        'performance',
+        'setTimeout',
+        'clearTimeout',
+      ],
+    });
+    try {
+      viewportHeight = 0;
+      const viewer = createRef<WorkspaceEditorHandle>();
+      const onViewportChange = vi.fn<(range: ViewportRange) => void>();
+      const longSequence = {
+        ...sequence,
+        id: 'long-navigation-relayout',
+        sequence: 'ACGT'.repeat(7500),
+        length: 30000,
+      };
+      const view = render(
+        <SequenceViewer ref={viewer} sequence={longSequence} onViewportChange={onViewportChange} />
+      );
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(65);
+      });
+      act(() => viewer.current!.scrollToBiologicalPosition(20001, { animate: true }));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(32);
+      });
+      viewportHeight = 96;
+      view.rerender(
+        <SequenceViewer
+          ref={viewer}
+          sequence={{
+            ...longSequence,
+            annotations: [
+              { name: 'early', type: 'misc_feature', start: 1, end: 1200, direction: 1 },
+            ],
+          }}
+          onViewportChange={onViewportChange}
+        />
+      );
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(800);
+      });
+      const range = onViewportChange.mock.calls.at(-1)![0];
+      expect(range.start).toBeLessThanOrEqual(20000);
+      expect(range.end).toBeGreaterThanOrEqual(20000);
     } finally {
       vi.useRealTimers();
     }
@@ -640,4 +791,57 @@ describe('SequenceViewer controlled navigation', () => {
       }
     }
   );
+
+  it('centers the last base when the scrollport grows before its resize notification', () => {
+    viewportHeight = 137;
+    vi.stubGlobal('requestAnimationFrame', () => 1);
+    vi.stubGlobal('cancelAnimationFrame', vi.fn());
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (
+      this: HTMLElement
+    ) {
+      const block = this.firstElementChild as HTMLElement | null;
+      const content = block?.firstElementChild as HTMLElement | null;
+      const percentBase = block?.style.height === '100%' ? this.clientHeight : 0;
+      const minHeight = /^calc\(50% \+ (.+)px\)$/.exec(content?.style.minHeight ?? '');
+      return Math.max(
+        this.clientHeight,
+        Number.parseFloat(content?.style.height || '0'),
+        minHeight ? percentBase / 2 + Number(minHeight[1]) : 0
+      );
+    });
+    const viewer = createRef<WorkspaceEditorHandle>();
+    const { container } = render(<SequenceViewer ref={viewer} sequence={sequence} />);
+    const scroller = container.querySelector<HTMLElement>(
+      '[data-testid="sequence-scroll-container"]'
+    )!;
+    let scrollTop = 0;
+    Object.defineProperty(scroller, 'scrollTop', {
+      configurable: true,
+      get: () => scrollTop,
+      set: (value: number) => {
+        scrollTop = Math.max(0, Math.min(value, scroller.scrollHeight - scroller.clientHeight));
+      },
+    });
+    const end = container.querySelector<HTMLElement>(
+      '[data-testid="sequence-scroll-end-headroom"]'
+    )!;
+    const centerError = () =>
+      Math.abs(
+        scroller.scrollTop +
+          scroller.clientHeight / 2 -
+          Number(end.dataset.lastRowTopY) -
+          Number(end.dataset.lastRowHeightPx) / 2
+      );
+
+    act(() => viewer.current!.scrollToBiologicalPosition(sequence.length, { animate: false }));
+    expect(centerError()).toBeLessThanOrEqual(1);
+
+    viewportHeight = 166;
+    let grownError = Number.NaN;
+    act(() => {
+      viewer.current!.scrollToBiologicalPosition(sequence.length, { animate: false });
+      grownError = centerError();
+    });
+    expect(grownError).toBeLessThanOrEqual(1);
+  });
 });

@@ -25,6 +25,7 @@ import {
   type ContactHit,
 } from '../../contact-projection';
 import { Application, Graphics, Container, Rectangle, Text, TextStyle } from 'pixi.js';
+import { prepareUnbatchedGraphicsPipeline } from './shared/pixi-gpu-program-preparation';
 import { compareProjectedCodons } from '../../biology/codon-mutations';
 import { TRACK_STACK_ABOVE_ZONE_PAD_PX } from '../../track-stack-layout-contract';
 import { assemblyScaffoldRulerTicks } from '@waypoint/sequence-utils';
@@ -77,7 +78,7 @@ import type { PrimerOverlayRenderStats } from './overlays/primer-overlay';
 import {
   capMaxZoomForStabilityMode,
   computeUnifiedLayout,
-  MAX_INDEXED_LINEAR_SEQUENCE_PIXELS_PER_BP,
+  linearSequenceMaxPixelsPerBp,
   maxZoomForSequencePixelsPerBp,
   unifiedLayoutCoreCameraKey,
   type UnifiedLayout,
@@ -580,6 +581,7 @@ interface UnifiedLayoutCache {
   readonly reserveSequenceLayoutEnvelope: boolean;
   readonly showSecondarySequenceRow: boolean;
   readonly showResidueNumbers: boolean;
+  readonly maxSequencePixelsPerBp: number | undefined;
   readonly cdsSizing: 'canvas' | 'indexed' | 'cohesive' | undefined;
   readonly translationLanes: number;
   readonly annotationLanes: number;
@@ -627,6 +629,7 @@ function unifiedLayoutCacheMatches(
     cached !== null &&
     cached.genome === input.genome &&
     cached.cdsSizing === input.cdsSizing &&
+    cached.maxSequencePixelsPerBp === input.state.sequencePresentation?.maxSequencePixelsPerBp &&
     cached.overlayLayoutRevision === input.overlayLayoutRevision &&
     Object.is(cached.coreCameraKey, input.coreCameraKey) &&
     cached.width === input.width &&
@@ -1455,6 +1458,9 @@ export class PixiLinearRenderer {
     for (const renderer of this.trackRenderers.values()) {
       renderer.prepareGpuPrograms?.(app.renderer);
     }
+    if (typeof app.renderer?.generateTexture === 'function') {
+      prepareUnbatchedGraphicsPipeline(app.renderer);
+    }
     this.overlayRegistry.register(this.annotationOverlay);
     this.overlayRegistry.register(this.primerOverlay);
     this.scrollingLayer.addChild(this.annotationOverlay.container);
@@ -1593,13 +1599,9 @@ export class PixiLinearRenderer {
     const hasAnySequence =
       !!this.genome?.sequence || !!this.genome?.sequenceWindow || this.genome?.sequenceAvailable;
     if (!this.genome || !hasAnySequence) return Number.POSITIVE_INFINITY;
-    const requestedPixelsPerBp = state.sequencePresentation?.maxSequencePixelsPerBp;
-    const maxPixelsPerBp =
-      requestedPixelsPerBp !== undefined &&
-      Number.isFinite(requestedPixelsPerBp) &&
-      requestedPixelsPerBp > 0
-        ? requestedPixelsPerBp
-        : MAX_INDEXED_LINEAR_SEQUENCE_PIXELS_PER_BP;
+    const maxPixelsPerBp = linearSequenceMaxPixelsPerBp(
+      state.sequencePresentation?.maxSequencePixelsPerBp
+    );
     const readableMaxZoom = Math.max(
       0.01,
       maxZoomForSequencePixelsPerBp(this.genome.length, state.width, maxPixelsPerBp)
@@ -1885,6 +1887,7 @@ export class PixiLinearRenderer {
             reserveSequenceLayoutEnvelope,
             showSecondarySequenceRow,
             showResidueNumbers: state.showResidueNumbers === true,
+            maxSequencePixelsPerBp: state.sequencePresentation?.maxSequencePixelsPerBp,
             cdsSizing: state.sequencePresentation?.cdsSizing ?? this.defaultCdsSizing,
             translationLanes,
             annotationLanes: stableAnnotationLanes,

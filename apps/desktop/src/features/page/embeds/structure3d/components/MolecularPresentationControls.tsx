@@ -336,13 +336,21 @@ export function MolecularPresentationControls({
         timer = setTimeout(check, 180);
       }
     };
+    const recheck = () => {
+      clearTimeout(timer);
+      timer = setTimeout(check, 180);
+    };
     check();
     const sub = plugin.canvas3d?.camera.stateChanged.subscribe(schedule);
     const draw = plugin.canvas3d?.didDraw?.subscribe(schedule);
+    const restyled = attrs.molViewSpec
+      ? undefined
+      : plugin.state?.data.events.changed.subscribe(recheck);
     return () => {
       clearTimeout(timer);
       sub?.unsubscribe();
       draw?.unsubscribe();
+      restyled?.unsubscribe();
     };
   }, [
     plugin,

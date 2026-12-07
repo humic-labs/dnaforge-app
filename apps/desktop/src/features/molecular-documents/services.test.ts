@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DBEntityReference } from '../../db/entity-references';
+import { documentReadReason } from '../../shared/document-read-failure';
 import {
   MOLECULAR_DOCUMENT_SCHEMA,
   molecularDocumentSchema,
@@ -36,6 +37,7 @@ vi.mock('../../platform', () => ({
   }),
 }));
 vi.mock('../../db/entity-substrate/molecular-document-adapter', () => ({
+  rememberMolecularDocumentSource: vi.fn(),
   molecularDocumentAdapter: {
     identity: mocks.identity,
     writeProjection: mocks.project,
@@ -385,14 +387,14 @@ describe('project molecular documents and retained conversation results', () => 
     const oldPath = '/project/Molecular views/1FS0.pdb.dnaforge-molecular.json';
     const newPath = '/project/Molecular views/1FS0.dnaforge-molecular.json';
     mocks.read.mockImplementation(async ({ path }: { path: string }) => {
-      if (path === oldPath) throw new Error('ENOENT');
+      if (path === oldPath) throw new Error(documentReadReason('missing'));
       return { document: doc, path: newPath, workspaceRoot: '/project', revision: 'e'.repeat(64) };
     });
     const followed = await readMolecularDocumentFollowingRename(oldPath, documentId);
     expect(followed.path).toBe(newPath);
     await expect(
       readMolecularDocumentFollowingRename(oldPath, '99999999-9999-4999-8999-999999999999')
-    ).rejects.toThrow(/ENOENT/);
+    ).rejects.toThrow(documentReadReason('missing'));
   });
 
   it('builds project-relative selection references for a view file ', () => {

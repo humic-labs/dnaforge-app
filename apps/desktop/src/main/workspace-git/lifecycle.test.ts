@@ -43,7 +43,7 @@ describe('managed workspace lifecycle transitions', () => {
       if (kind === 'file') {
         writeFileSync(join(repoPath, 'arbitrary.log'), 'saved');
         db.prepare(
-          "INSERT INTO catalog_entities(id,type,name,locator,storage_type,status,workspace_id,created_at,updated_at) VALUES('registered','file','Raw',?,'file','active',1,1,1)"
+          "INSERT INTO catalog_entities(id,type,name,locator,storage_type,status,workspace_id,created_at,updated_at) VALUES('registered','record','Raw',?,'file','active',1,1,1)"
         ).run('file://' + join(repoPath, 'arbitrary.log'));
       }
       if (kind === 'nested') {

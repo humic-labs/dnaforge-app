@@ -40,7 +40,7 @@ import { ensureSchema } from '../../schema';
 import { createTestDb } from '../../__tests__/test-db';
 import { AgentSessionManager } from '../manager';
 import { publicAgentTraceDisplay } from '../../../shared/agent-trace-display';
-import { userMessage } from '@waypoint/user-messages';
+import { userMessage, userMessageValue, userMessageWithValues } from '@waypoint/user-messages';
 import { CodexTraceAdapter } from '../../agent-sdk/trace-adapter';
 import type { AgentProvider, ProviderCapabilityReport } from '../types';
 import type { CliMcpBridgeConfig } from '../../agent-sdk/cli-mcp';
@@ -343,6 +343,124 @@ describe('AgentSessionManager', () => {
       })
     ).resolves.toMatchObject({ ok: true, text: 'done' });
     expect(queryCodex).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['codex-sdk', 'missing', 'executable_unavailable'],
+    ['claude-agent-sdk', 'unauthenticated', 'authentication_required'],
+  ] as const)(
+    'preserves the %s admission failure across duplicate starts and restart',
+    async (provider, auth, reason) => {
+      const db = createTestDb();
+      ensureSchema(db, ':memory:');
+      const execute = vi.fn();
+      const manager = new AgentSessionManager({
+        db,
+        describeCapabilities: async () => ({ ...capability(provider), auth }),
+        logFailure: vi.fn(),
+        queryCodex: execute,
+        queryClaudeCode: execute,
+      });
+      const turnId = '11111111-1111-4111-8111-111111111111';
+      insertRunningTurn(db, turnId, provider);
+      const request = {
+        turnId,
+        provider,
+        authorityProfileId: provider + ':app-supervised',
+        prompt: 'fixture-private-prompt',
+        cwd: '/private/fixture-workspace',
+        workspaceGrounding: 'not-required' as const,
+      };
+      const result = await manager.startSession(request);
+      expect(result).toMatchObject({ ok: false, failure: { reason, stage: 'admission' } });
+      const terminalReason = 'native:admission:' + reason;
+      expect(manager.getSession(result.sessionId)?.terminalReason).toBe(terminalReason);
+      await expect(manager.startSession(request)).rejects.toThrow('already has');
+      expect(execute).not.toHaveBeenCalled();
+      manager.recoverInterruptedSessions();
+      manager.recoverInterruptedSessions();
+      expect(
+        db.prepare('SELECT status, terminal_reason, error FROM chat_turns WHERE id = ?').get(turnId)
+      ).toEqual({
+        status: 'failed',
+        terminal_reason: terminalReason,
+        error: result.error,
+      });
+      const events = db
+        .prepare(
+          "SELECT properties_json FROM analytics_event_outbox WHERE event_name = 'ai_turn_finished'"
+        )
+        .all() as Array<{ properties_json: string }>;
+      expect(events).toHaveLength(1);
+      expect(JSON.parse(events[0]!.properties_json)).toMatchObject({
+        action_id: turnId,
+        reason_code: reason,
+        stage: 'admission',
+      });
+      expect(events[0]!.properties_json).not.toMatch(/fixture-private-prompt|fixture-workspace/);
+      db.close();
+    }
+  );
+
+  it.each([
+    [
+      'an empty account catalog',
+      userMessage('assistant.modelsUnavailable'),
+      userMessage('assistant.modelsUnavailable'),
+    ],
+    [
+      'a stale model',
+      userMessageWithValues('assistant.modelUnavailable', { model: userMessageValue('gpt-old') }),
+      userMessageWithValues('assistant.modelUnavailable', { model: userMessageValue('gpt-old') }),
+    ],
+    [
+      'unrecognized provider text',
+      'provider refused request 7f3a',
+      userMessage('assistant.nativeAdmissionRejected'),
+    ],
+  ])('shows and saves one admission message for %s', async (_case, providerError, expected) => {
+    const db = createTestDb();
+    ensureSchema(db, ':memory:');
+    const queryCodex = vi.fn(async () => ({
+      ok: false,
+      text: '',
+      error: providerError,
+      failureReason: 'admission_rejected' as const,
+      failure: { reason: 'admission_rejected' as const, stage: 'admission' as const },
+      durationMs: 1,
+      stopState: 'failed' as const,
+    }));
+    const manager = new AgentSessionManager({
+      db,
+      describeCapabilities: async (candidate) => capability(candidate),
+      logFailure: vi.fn(),
+      queryCodex,
+    });
+    const turnId = '22222222-2222-4222-8222-222222222222';
+    insertRunningTurn(db, turnId, 'codex-sdk');
+    const result = await manager.startSession({
+      turnId,
+      provider: 'codex-sdk',
+      authorityProfileId: 'codex-sdk:app-supervised',
+      prompt: 'Preserve this request',
+      cwd: '/workspace',
+      workspaceGrounding: 'not-required',
+    });
+    expect(queryCodex).toHaveBeenCalledOnce();
+    expect(result).toMatchObject({
+      ok: false,
+      error: expected,
+      failure: { reason: 'admission_rejected', stage: 'admission' },
+    });
+    manager.recoverInterruptedSessions();
+    expect(
+      db.prepare('SELECT status, terminal_reason, error FROM chat_turns WHERE id = ?').get(turnId)
+    ).toEqual({
+      status: 'failed',
+      terminal_reason: 'native:admission:admission_rejected',
+      error: expected,
+    });
+    db.close();
   });
 
   it('rejects a turn that does not belong to the supplied conversation before provider launch', async () => {
@@ -959,7 +1077,8 @@ describe('AgentSessionManager', () => {
       ok: false,
       text: 'Done.',
       stopState: 'failed',
-      error: expect.stringContaining('required tool did not complete'),
+      error: userMessage('assistant.nativeToolFailed'),
+      failure: { reason: 'tool_failed', stage: 'tool_execution' },
     });
   });
 
@@ -1196,7 +1315,8 @@ describe('AgentSessionManager', () => {
         completedWorkspaceTools: [],
       },
     });
-    expect(result.error).toContain('provider failed after streaming');
+    expect(result.error).toBe(userMessage('assistant.failed'));
+    expect(result.failure).toEqual({ reason: 'unknown', stage: 'provider_stream' });
   });
 
   it('consumes a workspace receipt once so a reused turn id cannot inherit grounding', async () => {
@@ -1397,7 +1517,7 @@ describe('AgentSessionManager', () => {
     });
     expect(manager.getSession('session_stop')).toMatchObject({
       status: 'stop_unconfirmed',
-      terminalReason: 'Stop requested.',
+      terminalReason: 'native:provider_stream:stop_unconfirmed',
     });
   });
 
@@ -1457,7 +1577,7 @@ describe('AgentSessionManager', () => {
     expect(queryCodex).not.toHaveBeenCalled();
     expect(manager.getSession('session_prestart_stop')).toMatchObject({
       status: 'stop_unconfirmed',
-      terminalReason: 'Stop requested.',
+      terminalReason: 'native:provider_start:stop_unconfirmed',
     });
   });
 
@@ -1570,14 +1690,17 @@ describe('AgentSessionManager', () => {
   it('recovers stale Stop intent as interrupted/stop_unconfirmed exactly once', () => {
     const db = createTestDb();
     ensureSchema(db, ':memory:');
+    const turnId = '00000000-0000-4000-8000-000000000001';
+    insertRunningTurn(db, turnId, 'claude-agent-sdk');
     db.prepare(
       `INSERT INTO agent_sessions (
-        id, provider, authority_profile_id, authority_class, release_mode,
+        id, turn_id, provider, authority_profile_id, authority_class, release_mode,
         permission_mode_label, status, cwd, provider_versions_json, authority_json,
         telemetry_had_workspace_context, telemetry_continuation, started_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(
       'session_stop_stale',
+      turnId,
       'claude-agent-sdk',
       'claude-agent-sdk:app-supervised',
       'app-supervised',
@@ -1602,16 +1725,209 @@ describe('AgentSessionManager', () => {
           WHERE reference_kind = 'ai_turn_terminal' AND reference_id = ?`
       )
       .all('session_stop_stale') as Array<{ properties_json: string }>;
+    expect(
+      db.prepare('SELECT status, terminal_reason FROM chat_turns WHERE id = ?').get(turnId)
+    ).toEqual({
+      status: 'stopped',
+      terminal_reason: 'native:recovery:stop_unconfirmed',
+    });
     expect(rows).toHaveLength(1);
     expect(JSON.parse(rows[0]!.properties_json)).toMatchObject({
       route: 'local_claude',
       outcome: 'interrupted',
       initiated_by: 'user',
+      action_id: turnId,
       reason_code: 'stop_unconfirmed',
       had_workspace_context: true,
       continuation: true,
     });
   });
+
+  it.each(['claude-agent-sdk', 'codex-sdk'] as const)(
+    'settles a legacy %s chat once from its final reply after restart',
+    async (provider) => {
+      for (const complete of [true, false]) {
+        const db = createTestDb();
+        ensureSchema(db, ':memory:');
+        const turn = 'chat';
+        const conversation = 'conversation_chat';
+        const answer = 'The final answer';
+        const trace =
+          provider === 'claude-agent-sdk'
+            ? {
+                type: 'result',
+                subtype: 'success',
+                is_error: false,
+                result: complete ? answer : '',
+              }
+            : {
+                type: 'turn.completed',
+                appServer: {
+                  method: 'turn/completed',
+                  params: {
+                    threadId: 'provider-thread',
+                    turn: { id: 'provider-turn', status: 'completed', error: null, items: [] },
+                  },
+                },
+              };
+        const query = vi.fn(async (_prompt: string, options: QueryOptions) => {
+          if (provider === 'codex-sdk') {
+            const item = { type: 'agentMessage', phase: 'final_answer', text: answer };
+            options.traceSink?.({
+              transport: provider,
+              sequence: 0,
+              receivedAt: new Date().toISOString(),
+              providerEventType: 'item.completed',
+              raw: {
+                type: 'item.completed',
+                appServer: {
+                  method: 'item/completed',
+                  params: {
+                    threadId: 'provider-thread',
+                    turnId: complete ? 'provider-turn' : 'another-turn',
+                    item,
+                  },
+                },
+              },
+              display: publicAgentTraceDisplay({
+                kind: 'assistant_text',
+                title: 'Assistant',
+                text: answer,
+              }),
+              versions: { sdkVersion: null, cliVersion: null },
+            });
+          }
+          options.traceSink?.({
+            transport: provider,
+            sequence: 1,
+            receivedAt: new Date().toISOString(),
+            providerEventType:
+              provider === 'claude-agent-sdk' ? 'result.success' : 'turn.completed',
+            terminal: 'completed',
+            raw: trace,
+            display: publicAgentTraceDisplay({ kind: 'result', title: 'Completed' }),
+            versions: { sdkVersion: null, cliVersion: null },
+          });
+          return {
+            ok: true,
+            text: complete ? answer : 'Stream fragment',
+            durationMs: 100,
+            stopState: 'completed' as const,
+          };
+        });
+        const deps = {
+          db,
+          describeCapabilities: async () => capability(provider),
+          resolveScratchCwd: async () => '/tmp/scratch',
+          queryCodex: query,
+          queryClaudeCode: query,
+          appendShadowLedgerEvent: vi.fn(),
+        };
+        const manager = new AgentSessionManager(deps);
+        insertRunningTurn(db, turn, provider);
+        db.prepare(
+          "INSERT INTO messages (id, conversation_id, turn_id, role, content, created_at) VALUES ('user', ?, ?, 'user', 'Question', 1)"
+        ).run(conversation, turn);
+        await manager.startSession({
+          sessionId: 'native',
+          provider,
+          conversationId: conversation,
+          turnId: turn,
+          authorityProfileId: provider + ':app-supervised',
+          prompt: 'Question',
+          cwd: null,
+          workspaceGrounding: 'not-required',
+        });
+        db.prepare("DELETE FROM pending_native_chat_replies WHERE session_id = 'native'").run();
+        const events = () =>
+          db
+            .prepare('SELECT properties_json FROM analytics_event_outbox WHERE reference_id = ?')
+            .all('native') as { properties_json: string }[];
+        expect(events()).toHaveLength(0);
+        for (let restart = 0; restart < 2; restart++) {
+          new AgentSessionManager(deps);
+          expect(db.prepare('SELECT status FROM chat_turns WHERE id = ?').pluck().get(turn)).toBe(
+            complete ? 'completed' : 'interrupted'
+          );
+          expect(
+            db
+              .prepare('SELECT content FROM messages WHERE turn_id = ? ORDER BY rowid')
+              .pluck()
+              .all(turn)
+          ).toEqual(complete ? ['Question', answer] : ['Question']);
+          expect(events()).toHaveLength(1);
+          expect(JSON.parse(events()[0].properties_json)).toMatchObject({
+            value_delivered: complete,
+          });
+          expect(events()[0].properties_json).not.toContain(answer);
+          expect(query).toHaveBeenCalledTimes(1);
+        }
+        db.close();
+      }
+    }
+  );
+
+  const longReply = 'The label is [REDACTED].\n' + 'Long reply. '.repeat(300) + 'Final sentence.';
+  it.each([
+    ['claude-agent-sdk', longReply, true],
+    ['codex-sdk', longReply, true],
+    ['claude-agent-sdk', '(no text)', true],
+    ['codex-sdk', '(no text)', true],
+    ['claude-agent-sdk', '(no text)', false],
+    ['codex-sdk', '(no text)', false],
+  ] as const)(
+    'recovers %s output according to provider confirmation across two restarts (case %#)',
+    async (provider, answer, confirmed) => {
+      const db = createTestDb();
+      ensureSchema(db, ':memory:');
+      const query = vi.fn(async () => ({
+        ok: true,
+        text: answer,
+        confirmedFinalReply: confirmed,
+        durationMs: 5,
+        stopState: 'completed' as const,
+      }));
+      const deps = {
+        db,
+        describeCapabilities: async () => capability(provider),
+        resolveScratchCwd: async () => '/tmp/scratch',
+        queryClaudeCode: query,
+        queryCodex: query,
+        appendShadowLedgerEvent: vi.fn(),
+      };
+      const manager = new AgentSessionManager(deps);
+      insertRunningTurn(db, 'chat', provider);
+      await manager.startSession({
+        sessionId: 'native',
+        provider,
+        conversationId: 'conversation_chat',
+        turnId: 'chat',
+        authorityProfileId: provider + ':app-supervised',
+        prompt: 'Question',
+        cwd: null,
+        workspaceGrounding: 'not-required',
+      });
+      db.prepare("DELETE FROM agent_trace_events WHERE session_id = 'native'").run();
+      db.prepare(
+        "UPDATE settings SET value = 'incomplete' WHERE key = '_native_chat_completion_metrics_v1:native'"
+      ).run();
+      for (let restart = 0; restart < 2; restart++) {
+        new AgentSessionManager(deps);
+        expect(
+          db
+            .prepare("SELECT content FROM messages WHERE turn_id = 'chat' AND role = 'assistant'")
+            .pluck()
+            .all()
+        ).toEqual(confirmed ? [answer] : []);
+        expect(db.prepare("SELECT status FROM chat_turns WHERE id = 'chat'").pluck().get()).toBe(
+          confirmed ? 'completed' : 'interrupted'
+        );
+        expect(query).toHaveBeenCalledTimes(1);
+      }
+      expect(db.prepare('SELECT COUNT(*) FROM pending_native_chat_replies').pluck().get()).toBe(0);
+      db.close();
+    }
+  );
 
   it('commits one content-free terminal event after a successful local turn', async () => {
     const db = createTestDb();

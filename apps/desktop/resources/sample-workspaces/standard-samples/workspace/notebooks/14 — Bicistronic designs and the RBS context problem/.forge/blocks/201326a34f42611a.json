@@ -1,0 +1,16 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "201326a34f42611a",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "The bicistronic designs hold their rank order across all three reporters, within 1.3-fold."
+      }
+    ]
+  }
+}

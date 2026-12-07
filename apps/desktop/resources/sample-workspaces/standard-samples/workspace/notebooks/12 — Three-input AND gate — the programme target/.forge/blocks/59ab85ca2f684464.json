@@ -1,0 +1,200 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "59ab85ca2f684464",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Inputs "
+      },
+      {
+        "type": "mention",
+        "attrs": {
+          "occurrenceId": null,
+          "representationId": null,
+          "versionId": null,
+          "resourceReference": null,
+          "referenceUri": null,
+          "id": "sample-17d5acad",
+          "label": "R0010 (pLac)",
+          "entityType": "sequence",
+          "entityId": "sample-17d5acad",
+          "path": "sequences/kits/moclo-cidar/R0010_AB",
+          "contentHash": null,
+          "objectUuid": null,
+          "registryKind": null,
+          "projectId": null
+        }
+      },
+      {
+        "type": "text",
+        "text": ", "
+      },
+      {
+        "type": "mention",
+        "attrs": {
+          "occurrenceId": null,
+          "representationId": null,
+          "versionId": null,
+          "resourceReference": null,
+          "referenceUri": null,
+          "id": "sample-84f9f52b",
+          "label": "R0040 (pTet)",
+          "entityType": "sequence",
+          "entityId": "sample-84f9f52b",
+          "path": "sequences/kits/moclo-cidar/R0040_AB",
+          "contentHash": null,
+          "objectUuid": null,
+          "registryKind": null,
+          "projectId": null
+        }
+      },
+      {
+        "type": "text",
+        "text": " and "
+      },
+      {
+        "type": "mention",
+        "attrs": {
+          "occurrenceId": null,
+          "representationId": null,
+          "versionId": null,
+          "resourceReference": null,
+          "referenceUri": null,
+          "id": "sample-21c2239d",
+          "label": "R0063 (pLux)",
+          "entityType": "sequence",
+          "entityId": "sample-21c2239d",
+          "path": "sequences/kits/moclo-cidar/R0063_AB",
+          "contentHash": null,
+          "objectUuid": null,
+          "registryKind": null,
+          "projectId": null
+        }
+      },
+      {
+        "type": "text",
+        "text": " drive "
+      },
+      {
+        "type": "mention",
+        "attrs": {
+          "occurrenceId": null,
+          "representationId": null,
+          "versionId": null,
+          "resourceReference": null,
+          "referenceUri": null,
+          "id": "sample-ff80508d",
+          "label": "C0012m (LacI)",
+          "entityType": "sequence",
+          "entityId": "sample-ff80508d",
+          "path": "sequences/kits/moclo-cidar/C0012m_CD",
+          "contentHash": null,
+          "objectUuid": null,
+          "registryKind": null,
+          "projectId": null
+        }
+      },
+      {
+        "type": "text",
+        "text": ", "
+      },
+      {
+        "type": "mention",
+        "attrs": {
+          "occurrenceId": null,
+          "representationId": null,
+          "versionId": null,
+          "resourceReference": null,
+          "referenceUri": null,
+          "id": "sample-a8dc997d",
+          "label": "C0040 (TetR)",
+          "entityType": "sequence",
+          "entityId": "sample-a8dc997d",
+          "path": "sequences/kits/moclo-cidar/C0040_CD",
+          "contentHash": null,
+          "objectUuid": null,
+          "registryKind": null,
+          "projectId": null
+        }
+      },
+      {
+        "type": "text",
+        "text": " and "
+      },
+      {
+        "type": "mention",
+        "attrs": {
+          "occurrenceId": null,
+          "representationId": null,
+          "versionId": null,
+          "resourceReference": null,
+          "referenceUri": null,
+          "id": "sample-4d0b00cd",
+          "label": "C0062 (LuxR)",
+          "entityType": "sequence",
+          "entityId": "sample-4d0b00cd",
+          "path": "sequences/kits/moclo-cidar/C0062_CD",
+          "contentHash": null,
+          "objectUuid": null,
+          "registryKind": null,
+          "projectId": null
+        }
+      },
+      {
+        "type": "text",
+        "text": " respectively. Output "
+      },
+      {
+        "type": "mention",
+        "attrs": {
+          "occurrenceId": null,
+          "representationId": null,
+          "versionId": null,
+          "resourceReference": null,
+          "referenceUri": null,
+          "id": "sample-694681f1",
+          "label": "E1010m (mRFP)",
+          "entityType": "sequence",
+          "entityId": "sample-694681f1",
+          "path": "sequences/kits/moclo-cidar/E1010m_CD",
+          "contentHash": null,
+          "objectUuid": null,
+          "registryKind": null,
+          "projectId": null
+        }
+      },
+      {
+        "type": "text",
+        "text": " on the lower-copy "
+      },
+      {
+        "type": "mention",
+        "attrs": {
+          "occurrenceId": null,
+          "representationId": null,
+          "versionId": null,
+          "resourceReference": null,
+          "referenceUri": null,
+          "id": "sample-5d7adb95",
+          "label": "DVK_FG",
+          "entityType": "sequence",
+          "entityId": "sample-5d7adb95",
+          "path": "sequences/kits/moclo-cidar/DVK_FG",
+          "contentHash": null,
+          "objectUuid": null,
+          "registryKind": null,
+          "projectId": null
+        }
+      },
+      {
+        "type": "text",
+        "text": " chosen in entry 11."
+      }
+    ]
+  }
+}

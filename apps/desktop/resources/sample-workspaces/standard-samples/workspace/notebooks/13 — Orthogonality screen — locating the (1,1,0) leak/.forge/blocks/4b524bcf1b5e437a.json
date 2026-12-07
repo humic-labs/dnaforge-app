@@ -1,0 +1,39 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "4b524bcf1b5e437a",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Swap "
+      },
+      {
+        "type": "mention",
+        "attrs": {
+          "occurrenceId": null,
+          "representationId": null,
+          "versionId": null,
+          "resourceReference": null,
+          "referenceUri": null,
+          "id": "sample-4d0b00cd",
+          "label": "C0062 (LuxR)",
+          "entityType": "sequence",
+          "entityId": "sample-4d0b00cd",
+          "path": "sequences/kits/moclo-cidar/C0062_CD",
+          "contentHash": null,
+          "objectUuid": null,
+          "registryKind": null,
+          "projectId": null
+        }
+      },
+      {
+        "type": "text",
+        "text": " for an orthogonal activator, at the cost of re-characterising an input; or accept a 26-fold gate with one asymmetric state. Entry 15 needs the LuxR input specifically, so the swap is deferred and the asymmetry documented."
+      }
+    ]
+  }
+}

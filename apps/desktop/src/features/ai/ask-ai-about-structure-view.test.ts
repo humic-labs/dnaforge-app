@@ -149,6 +149,29 @@ it('pins the actual displayed coordinate-source view through the document owner'
   );
 });
 
+it('attaches a document that shows its default scene', async () => {
+  const { text, snapshot } = await capturedViewFixture();
+  const reference = await askAiAboutStructureView({
+    structureViewId: 'molecular-document:catalog-1',
+    attrs: {
+      source: 'file',
+      sourceId: text,
+      label: 'Current document',
+      molecularDocumentId: '33290000-0000-4000-8000-000000000001',
+      molecularDocumentRevision: 'a'.repeat(64),
+      molecularDocumentSavedReferenceId: snapshot.id,
+      molecularDocumentPath: '/project/prediction.dnaforge-molecular.json',
+    },
+    selection: null,
+    workspaceRoot: '/project',
+  });
+  expect(capture).toHaveBeenCalledWith(
+    expect.objectContaining({ structureViewId: 'molecular-document:catalog-1' })
+  );
+  expect(reference.entity_type).toBe('molecular-document');
+  expect(picker).toHaveBeenCalledWith(expect.objectContaining({ reference, contextKind: 'view' }));
+});
+
 it('refuses an incomplete document binding even when its underlying structure is available', async () => {
   await expect(
     askAiAboutStructureView({

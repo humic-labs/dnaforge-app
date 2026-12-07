@@ -232,14 +232,21 @@ export function entitySpeciesTaxon(entity: LimsEntity): SpeciesTaxon | null {
 }
 
 export function buildEntitySearchableText(entity: LimsEntity): string {
-  const parts = [
+  return [
     entity.id,
     entity.registryId ?? '',
     entity.kind,
     entity.name,
     entity.registrationStatus,
-  ];
-  for (const value of Object.values(entity.fields)) {
+    entityFieldSearchableText(entity.fields),
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
+
+export function entityFieldSearchableText(fields: LimsEntity['fields']): string {
+  const parts: string[] = [];
+  for (const value of Object.values(fields)) {
     if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
       parts.push(String(value));
     } else if (Array.isArray(value)) {

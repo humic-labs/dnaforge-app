@@ -1,4 +1,5 @@
 import { captureCliModelSettings } from './cli-turn-model';
+import { isRefusedProviderInput } from './refused-provider-input';
 import { conversationExecution } from './conversation-execution';
 import { buildAgentExecutionInstructions } from './agent-execution-instructions';
 import { readAgentPresentationPreferences } from '../agent-presentation-preferences';
@@ -76,10 +77,7 @@ import type { ChatMessage } from './chat-types';
 import { recoverInterruptedChatTurns } from './chat-turn-repository';
 import { createChatTurnLifecycle, type ChatTurnLifecycle } from './chat-turn-lifecycle';
 import { assembleTurnModelMessages } from './assemble-turn-context';
-import {
-  defaultAgentTurnEngine,
-  type AgentTurnCommonContext,
-} from './agent-turn-engine';
+import { defaultAgentTurnEngine, type AgentTurnCommonContext } from './agent-turn-engine';
 import { HostedStopTerminalError } from './execute-hosted-turn';
 import { CHAT_TURN_MATERIALIZED_EVENT } from '../../../shared/conversation-ledger-ipc';
 import { createCliTranscriptAccumulator, materializeCliToolBlocks } from '../transports/cli';
@@ -106,6 +104,8 @@ type RunChatTurnOptions = ChatSendOptions & {
   readonly onUserMessageAccepted?: () => void;
   readonly routeSelection?: AssistantRouteSelection;
   readonly routeSnapshot?: AssistantTurnRouteSnapshot;
+  readonly routeFallback?: Extract<AssistantSendRouteResolution, { status: 'fallback' }>;
+  readonly onFallbackSent?: typeof announceAssistantRouteFallback;
   readonly cliModelSettings?: CliModelSettings;
 };
 
@@ -252,6 +252,9 @@ export async function runChatTurn(
   const uncapturedRouteResolution: AssistantSendRouteResolution | null = capturedRouteSelection
     ? null
     : resolveAssistantSendRoute(settings);
+  const fallback =
+    options?.routeFallback ??
+    (uncapturedRouteResolution?.status === 'fallback' ? uncapturedRouteResolution : null);
   if (uncapturedRouteResolution?.status === 'unresolved') {
     setNotStartedError(
       userMessage('failure.still-checking-available-ai-routes-try-again-in-a-moment')
@@ -300,6 +303,14 @@ export async function runChatTurn(
       }
       routeForTurn = activeRoute;
       turnRouteSnapshot = buildAssistantTurnRouteSnapshot(routeForTurn);
+    }
+    if (
+      fallback &&
+      (routeForTurn.kind !== 'cli' ||
+        routeForTurn.transport !== 'codex-sdk' ||
+        turnRouteSnapshot.permissionMode !== 'native-cli')
+    ) {
+      throw new Error('The queued fallback is no longer available. Choose a route and send again.');
     }
   } catch (error) {
     setNotStartedError(toUserMessage(error, 'assistant.failed'));
@@ -616,7 +627,12 @@ export async function runChatTurn(
           apiKey,
           userText: content,
         });
-    } else if (isFirstMessage && agentTransport && turnRouteSnapshot.authorityProfileId) {
+    } else if (
+      isFirstMessage &&
+      agentTransport &&
+      turnRouteSnapshot.authorityProfileId &&
+      !fallback
+    ) {
       const customHarness =
         routeForTurn.kind === 'cli' && routeForTurn.customHarnessId
           ? getCustomCliHarnessDefinition(routeForTurn.customHarnessId)
@@ -785,7 +801,6 @@ export async function runChatTurn(
         queuedMessages,
       };
     });
-    if (uncapturedRouteResolution) announceAssistantRouteFallback(uncapturedRouteResolution);
     options?.onUserMessageAccepted?.();
     const turnSummary: ChatTurnSummary = {
       id: turnId,
@@ -857,9 +872,13 @@ export async function runChatTurn(
       );
     }
 
+    const conversation = getConv();
+    const acceptedContext = conversation.messages.filter(
+      (message) => !message.turnId || !isRefusedProviderInput(conversation.turns[message.turnId])
+    );
     const { expandedMessages, modelMessages, exposedReferenceIds } =
       await assembleTurnModelMessages({
-        messages: getConv().messages,
+        messages: acceptedContext,
         currentUserMessageId: userMsg.id,
         stagedReferenceIds,
         workspacePath: turnWorkspacePath,
@@ -921,10 +940,11 @@ export async function runChatTurn(
           : null;
       const binaryPathOverride =
         customHarness?.executablePath ?? settings.cliExecutablePathOverrides?.[agentTransport];
-      await defaultAgentTurnEngine.executeTurn({
+      const execution = await defaultAgentTurnEngine.executeTurn({
         kind: 'cli',
         common: commonTurnContext,
         transport: agentTransport,
+        ...(fallback ? { requireCodexChatGptDefault: true } : {}),
         ...(binaryPathOverride ? { binaryPathOverride } : {}),
         permissionMode,
         permissions: turnPermissions,
@@ -942,6 +962,9 @@ export async function runChatTurn(
         capabilitySelection: options?.capabilitySelection,
         attachments: userMsg.attachments,
       });
+      if (fallback && execution.disposition === 'completed') {
+        (options?.onFallbackSent ?? announceAssistantRouteFallback)(fallback);
+      }
       controller = null;
       return 'started';
     }

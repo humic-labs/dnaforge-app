@@ -1,0 +1,81 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "4217cb53ffcb2d0a",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "mention",
+        "attrs": {
+          "occurrenceId": null,
+          "representationId": null,
+          "versionId": null,
+          "resourceReference": null,
+          "referenceUri": null,
+          "id": "sample-08928405",
+          "label": "J23100",
+          "entityType": "sequence",
+          "entityId": "sample-08928405",
+          "path": "sequences/kits/moclo-cidar/J23100_AB",
+          "contentHash": null,
+          "objectUuid": null,
+          "registryKind": null,
+          "projectId": null
+        }
+      },
+      {
+        "type": "text",
+        "text": " and "
+      },
+      {
+        "type": "mention",
+        "attrs": {
+          "occurrenceId": null,
+          "representationId": null,
+          "versionId": null,
+          "resourceReference": null,
+          "referenceUri": null,
+          "id": "sample-0bb366b5",
+          "label": "J23102",
+          "entityType": "sequence",
+          "entityId": "sample-0bb366b5",
+          "path": "sequences/kits/moclo-cidar/J23102_AB",
+          "contentHash": null,
+          "objectUuid": null,
+          "registryKind": null,
+          "projectId": null
+        }
+      },
+      {
+        "type": "text",
+        "text": " fall within 1.4-fold of each other in this backbone, closer than the published ladder suggests. "
+      },
+      {
+        "type": "mention",
+        "attrs": {
+          "occurrenceId": null,
+          "representationId": null,
+          "versionId": null,
+          "resourceReference": null,
+          "referenceUri": null,
+          "id": "sample-e1d41a3d",
+          "label": "J23116",
+          "entityType": "sequence",
+          "entityId": "sample-e1d41a3d",
+          "path": "sequences/kits/moclo-cidar/J23116_AB",
+          "contentHash": null,
+          "objectUuid": null,
+          "registryKind": null,
+          "projectId": null
+        }
+      },
+      {
+        "type": "text",
+        "text": " sits only 2.3-fold above the floor, which makes it unsuitable as a logic input."
+      }
+    ]
+  }
+}

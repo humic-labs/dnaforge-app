@@ -15,6 +15,7 @@ import {
   modelPatchToTabViewState,
   normalizeSequenceViewStatePatch,
   readSequenceViewMemory,
+  rememberMapLayoutZoom,
   resolveSeededViewState,
   sequenceViewCapabilities,
   sequenceViewMemoryKey,
@@ -829,5 +830,49 @@ describe(' default visible surfaces by hosting surface', () => {
       ...sequence,
       rendererVisibility: null,
     });
+  });
+});
+
+describe('map zoom across sequence layouts with scroll sync off', () => {
+  const sideBySide = {
+    rendererVisibility: 'both',
+    mapPlacement: 'right',
+    scrollSynced: false,
+    webglZoom: 8,
+    mapZoomByLayout: undefined,
+  } as const;
+
+  it('keeps the current map zoom when the map moves to another layout', () => {
+    expect(rememberMapLayoutZoom(sideBySide, { mapPlacement: 'bottom' })).toMatchObject({
+      webglZoom: 8,
+      mapZoomByLayout: { horizontal: 8 },
+    });
+    expect(
+      rememberMapLayoutZoom(
+        { ...sideBySide, mapZoomByLayout: { vertical: 1, map: 3 } },
+        { mapPlacement: 'top' }
+      )
+    ).toMatchObject({ webglZoom: 8, mapZoomByLayout: { horizontal: 8, vertical: 1 } });
+    expect(rememberMapLayoutZoom(sideBySide, { rendererVisibility: 'map' }, () => 6)).toMatchObject(
+      { webglZoom: 6, mapZoomByLayout: { horizontal: 6 } }
+    );
+  });
+
+  it('falls back to the zoom remembered for the layout when the current zoom is unknown', () => {
+    expect(
+      rememberMapLayoutZoom(
+        { ...sideBySide, webglZoom: null, mapZoomByLayout: { vertical: 3 } },
+        { mapPlacement: 'top' }
+      )
+    ).toMatchObject({ webglZoom: 3 });
+  });
+
+  it('carries the last map zoom when the map comes back from the sequence-only view', () => {
+    expect(
+      rememberMapLayoutZoom(
+        { ...sideBySide, rendererVisibility: 'sequence', mapZoomByLayout: { horizontal: 2 } },
+        { rendererVisibility: 'both', mapPlacement: 'bottom' }
+      )
+    ).toMatchObject({ webglZoom: 8 });
   });
 });
