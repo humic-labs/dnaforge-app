@@ -1,5 +1,15 @@
 import type Database from 'better-sqlite3';
 import { z } from 'zod';
+import type { OptionalTelemetryOrigin } from '../shared/analytics-types';
+import { openSqliteConnection } from './sqlite-connection';
+import { assertCommittedDatabaseReadAllowed } from './workspace-sync-database-fence';
+
+export interface WorkspaceSyncReceiptTelemetry<Event> {
+  captureOrigin(): OptionalTelemetryOrigin | null;
+  currentAccountId(): string | null;
+  openCommittedDatabase?(db: Database.Database): Database.Database;
+  publish(readCommitted: () => Event | null): boolean;
+}
 
 export const receiptClock = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
 export const receiptOriginSchema = z
@@ -61,7 +71,10 @@ export function workspaceSyncReceiptLedger<
     });
   type Ledger = z.infer<typeof ledgerSchema>;
 
-  function readLedger(db: Database.Database, key: string): { value: Ledger; encoded: string } | null {
+  function readLedger(
+    db: Database.Database,
+    key: string
+  ): { value: Ledger; encoded: string } | null {
     const row = z
       .object({ value: z.string() })
       .safeParse(db.prepare('SELECT value FROM settings WHERE key = ?').get(key));
@@ -98,5 +111,59 @@ export function workspaceSyncReceiptLedger<
     }
   }
 
-  return { ledgerSchema, readLedger, writeLedger };
+  function publishReceipts<Event>(
+    db: Database.Database,
+    jobId: string | undefined,
+    currentAdapter: () => WorkspaceSyncReceiptTelemetry<Event> | null,
+    buildEvent: (attempt: Ledger['attempts'][number], terminal: z.output<Terminal> | null) => Event
+  ): void {
+    try {
+      assertCommittedDatabaseReadAllowed(db);
+      const adapter = currentAdapter();
+      if (!adapter) return;
+
+      const readStage = (key: string, operationId: string, stage: 'accepted' | 'terminal') => {
+        const fileBacked = db.name !== ':memory:';
+        const reader = fileBacked
+          ? (adapter.openCommittedDatabase?.(db) ??
+            openSqliteConnection(db.name, { readonly: true, fileMustExist: true }))
+          : db;
+        try {
+          assertCommittedDatabaseReadAllowed(reader);
+          if (currentAdapter() !== adapter) return null;
+          const stored = readLedger(reader, key);
+          if (!stored || adapter.currentAccountId() !== stored.value.ownerAccountId) return null;
+          const attempt = stored.value.attempts.find((value) => value.operationId === operationId);
+          if (!attempt) return null;
+          if (stage === 'accepted') return buildEvent(attempt, null);
+          return attempt.terminal ? buildEvent(attempt, attempt.terminal) : null;
+        } finally {
+          if (fileBacked) reader.close();
+        }
+      };
+
+      const rows = z
+        .array(z.object({ key: z.string() }))
+        .parse(
+          jobId === undefined
+            ? db
+                .prepare('SELECT key FROM settings WHERE substr(key,1,?) = ? ORDER BY key')
+                .all(prefix.length, prefix)
+            : [{ key: prefix + jobId }]
+        );
+      for (const { key } of rows) {
+        try {
+          const stored = readLedger(db, key);
+          if (!stored || adapter.currentAccountId() !== stored.value.ownerAccountId) continue;
+          for (const attempt of stored.value.attempts) {
+            adapter.publish(() => readStage(key, attempt.operationId, 'accepted'));
+            if (attempt.terminal)
+              adapter.publish(() => readStage(key, attempt.operationId, 'terminal'));
+          }
+        } catch {}
+      }
+    } catch {}
+  }
+
+  return { ledgerSchema, readLedger, writeLedger, publishReceipts };
 }
