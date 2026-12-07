@@ -30,6 +30,28 @@ const HOSTED_REFERENCE_SOURCE_BY_ID_V1 = new Map(
   )
 );
 
+function pinnedTair10Bundle(): HostedReferencePreparedCatalogDefinitionV1['preparedBundle'] {
+  const { manifest, firstViewPack, fullTierShards } = tair10PreparedBundle;
+  return Object.freeze<HostedReferencePreparedCatalogDefinitionV1['preparedBundle']>({
+    manifest: { ...manifest },
+    firstViewPack: {
+      ...firstViewPack,
+      format: 'dnaforge-portable-prepared-reference-first-view-pack.br.v1',
+      tiers: ['shell', 'view'],
+    },
+    fullTierShards: {
+      ...fullTierShards,
+      contract: 'dnaforge-portable-prepared-reference-full-tier-shards.v1',
+      tiers: ['detail', 'search'],
+      individualObjectIds: [...fullTierShards.individualObjectIds],
+      shards: fullTierShards.shards.map((shard) => ({
+        ...shard,
+        format: 'dnaforge-portable-prepared-reference-full-tier-shard.br.v1',
+      })),
+    },
+  });
+}
+
 const HOSTED_REFERENCE_HARDCODED_ROLLOUT_IDS_V1 = new Set([
   'mm39',
   'grcz12tu',
@@ -201,9 +223,7 @@ export const HOSTED_REFERENCE_ROLLOUT_CATALOG_V1: ReadonlyArray<HostedReferenceP
           byteLength: 22_134_742,
         }),
       }),
-      preparedBundle: Object.freeze(
-        structuredClone(tair10PreparedBundle)
-      ) as HostedReferencePreparedCatalogDefinitionV1['preparedBundle'],
+      preparedBundle: pinnedTair10Bundle(),
       provenance: Object.freeze({
         provider: 'TAIR/Araport',
         datasetId: 'GCF_000001735.4',
