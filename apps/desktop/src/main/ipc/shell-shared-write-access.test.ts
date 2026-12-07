@@ -1,4 +1,4 @@
-import { EventEmitter } from 'node:events';
+import { createFilesystemIpcEventFactory } from '../../test/fixtures/filesystem-ipc-window';
 import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -49,7 +49,7 @@ vi.mock('./path-allowlist', () => ({
     operation(path),
 }));
 
-import { ipcMain, BrowserWindow, type IpcMainInvokeEvent } from 'electron';
+import { ipcMain, BrowserWindow } from 'electron';
 import { createTestDb } from '../__tests__/test-db';
 import { ensureSchema } from '../schema';
 import {
@@ -63,25 +63,7 @@ installNativeDocumentTestProfile();
 
 let root: string;
 let marker: string;
-const sender = Object.assign(new BrowserWindow(), {
-  webContents: Object.assign(new EventEmitter(), {
-    id: 986,
-    mainFrame: { url: 'file:///fixture/index.html' },
-    getURL: () => 'file:///fixture/index.html',
-    isDestroyed: () => false,
-    send: vi.fn(),
-  }),
-}).webContents;
-const event = () =>
-  ({
-    sender,
-    senderFrame: sender.mainFrame,
-    type: 'frame',
-    frameId: 0,
-    processId: 0,
-    preventDefault: vi.fn(),
-    defaultPrevented: false,
-  }) satisfies IpcMainInvokeEvent;
+const event = createFilesystemIpcEventFactory(new BrowserWindow(), 986);
 
 beforeEach(async () => {
   root = await realpath(await mkdtemp(join(tmpdir(), 'shared-shell-authority-')));
