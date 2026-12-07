@@ -1,3 +1,4 @@
+import { createDesktopPreviewFallbacks } from './desktop-preview-fallbacks';
 import type { PlatformBridge } from './types';
 import { userMessage } from '@waypoint/user-messages';
 import { googleSheetsUnavailable } from './google-sheets-unavailable';
@@ -193,35 +194,7 @@ const hostedImplemented: Partial<PlatformBridge> = {
   },
   workspaceMutations: { onLifecycle: () => () => undefined },
   fileAssociations: {
-    openPreview: async () => {
-      throw new Error('External document packages require the desktop app.');
-    },
-    adoptPreview: async () => {
-      throw new Error('External document packages require the desktop app.');
-    },
-    releasePreview: async () => {},
-    syncPreviewTabs: async () => {},
-    savePreview: async () => {
-      throw new Error('External document packages require the desktop app.');
-    },
-    readPreviewPackage: async () => {
-      throw new Error('External document packages require the desktop app.');
-    },
-    resolvePreviewImportSource: async () => {
-      throw new Error('External document packages require the desktop app.');
-    },
-    describeProjectPreviewPackage: async () => {
-      throw new Error('External document packages require the desktop app.');
-    },
-    readPreviewPresentation: async () => {
-      throw new Error('External document packages require the desktop app.');
-    },
-    readProjectPreviewPresentation: async () => {
-      throw new Error('External document packages require the desktop app.');
-    },
-    readProjectPreviewPackage: async () => {
-      throw new Error('External document packages require the desktop app.');
-    },
+    ...createDesktopPreviewFallbacks(),
     readPreviewBytes: async () => unavailable('fileAssociations.readPreviewBytes'),
     takePendingActivations: async () => [],
     materializeQuickLookPackage: async () =>

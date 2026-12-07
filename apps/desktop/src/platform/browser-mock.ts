@@ -1,3 +1,4 @@
+import { createDesktopPreviewFallbacks } from './desktop-preview-fallbacks';
 import { HANDLER_FAMILIES } from '../shared/file-associations';
 import type { AuthorizedProjectFolder } from '../shared/agent-project-scope';
 import { UserMessageError } from '@waypoint/user-messages';
@@ -47,6 +48,10 @@ export function getBrowserMockApiUrl(
   return env.VITE_API_URL || BROWSER_MOCK_UNCONFIGURED_API_URL;
 }
 
+function projectWorkUnavailable(): never {
+  throw new Error('Project work is unavailable in this workspace.');
+}
+
 function browserMockSyncStatus(workspaceUuid: string) {
   return deriveWorkspaceSyncStatus({
     workspaceUuid,
@@ -58,38 +63,7 @@ function browserMockSyncStatus(workspaceUuid: string) {
   });
 }
 
-let mockDbInstance: {
-  createEntityReference: PlatformBridge['db']['createEntityReference'];
-  updateEntityReference: PlatformBridge['db']['updateEntityReference'];
-  deleteEntityReference: PlatformBridge['db']['deleteEntityReference'];
-  setEntityReferenceWorkspaceRootPathIfMissing: PlatformBridge['db']['setEntityReferenceWorkspaceRootPathIfMissing'];
-  recordEntityReferenceRevision: PlatformBridge['db']['recordEntityReferenceRevision'];
-  linkCatalogEntities: PlatformBridge['db']['linkCatalogEntities'];
-  recordCatalogEvent: PlatformBridge['db']['recordCatalogEvent'];
-  updateCatalogEntityPresentation: PlatformBridge['db']['updateCatalogEntityPresentation'];
-  writeCatalogWorkspacePlacement: PlatformBridge['db']['writeCatalogWorkspacePlacement'];
-  removeCatalogWorkspacePlacement: PlatformBridge['db']['removeCatalogWorkspacePlacement'];
-  restoreCatalogProviderBinding: PlatformBridge['db']['restoreCatalogProviderBinding'];
-  archiveSupersededNotebookCatalog: PlatformBridge['db']['archiveSupersededNotebookCatalog'];
-
-  ensureSequenceIndex: PlatformBridge['db']['ensureSequenceIndex'];
-  rebindCatalogFiles: PlatformBridge['db']['rebindCatalogFiles'];
-  clearCatalogProjection: PlatformBridge['db']['clearCatalogProjection'];
-  deleteCatalogEntityIfUnbound: PlatformBridge['db']['deleteCatalogEntityIfUnbound'];
-  deleteCatalogEntityWithExactBinding: PlatformBridge['db']['deleteCatalogEntityWithExactBinding'];
-  ensureWorkspaceOwner: PlatformBridge['db']['ensureWorkspaceOwner'];
-  setCatalogFileState: PlatformBridge['db']['setCatalogFileState'];
-  refreshCatalogFileFingerprints: PlatformBridge['db']['refreshCatalogFileFingerprints'];
-  releaseMissingCatalogFilePath: PlatformBridge['db']['releaseMissingCatalogFilePath'];
-  registerWorkspaceFile: PlatformBridge['db']['registerWorkspaceFile'];
-  registerCatalogEntity: PlatformBridge['db']['registerCatalogEntity'];
-  bindCatalogEntityFile: PlatformBridge['db']['bindCatalogEntityFile'];
-  execute: (
-    sql: string,
-    params?: unknown[]
-  ) => Promise<{ changes: number; lastInsertRowid: number }>;
-  select: <T>(sql: string, params?: unknown[]) => Promise<T>;
-} | null = null;
+let mockDbInstance: Awaited<ReturnType<typeof MockDatabaseModule.load>> | null = null;
 
 export { resetBrowserMockLimsState };
 
@@ -195,42 +169,18 @@ export const browserMockBridge: PlatformBridge = {
     onOpen: () => () => undefined,
   },
   workTasks: {
-    split: async () => {
-      throw new Error('Project work is unavailable in this workspace.');
-    },
-    dates: async () => {
-      throw new Error('Project work is unavailable in this workspace.');
-    },
-    reminders: async () => {
-      throw new Error('Project work is unavailable in this workspace.');
-    },
-    reminderCommand: async () => {
-      throw new Error('Project work is unavailable in this workspace.');
-    },
-    placements: async () => {
-      throw new Error('Project work is unavailable in this workspace.');
-    },
-    finishPlacement: async () => {
-      throw new Error('Project work is unavailable in this workspace.');
-    },
-    assignees: async () => {
-      throw new Error('Project work is unavailable in this workspace.');
-    },
-    occurrences: async () => {
-      throw new Error('Project work is unavailable in this workspace.');
-    },
-    query: async () => {
-      throw new Error('Project work is unavailable in this workspace.');
-    },
-    read: async () => {
-      throw new Error('Project work is unavailable in this workspace.');
-    },
-    history: async () => {
-      throw new Error('Project work is unavailable in this workspace.');
-    },
-    mutate: async () => {
-      throw new Error('Project work is unavailable in this workspace.');
-    },
+    split: async () => projectWorkUnavailable(),
+    dates: async () => projectWorkUnavailable(),
+    reminders: async () => projectWorkUnavailable(),
+    reminderCommand: async () => projectWorkUnavailable(),
+    placements: async () => projectWorkUnavailable(),
+    finishPlacement: async () => projectWorkUnavailable(),
+    assignees: async () => projectWorkUnavailable(),
+    occurrences: async () => projectWorkUnavailable(),
+    query: async () => projectWorkUnavailable(),
+    read: async () => projectWorkUnavailable(),
+    history: async () => projectWorkUnavailable(),
+    mutate: async () => projectWorkUnavailable(),
   },
   scientificObjects: {
     catalog: async () => {
@@ -250,35 +200,7 @@ export const browserMockBridge: PlatformBridge = {
     },
   },
   fileAssociations: {
-    openPreview: async () => {
-      throw new Error('External document packages require the desktop app.');
-    },
-    adoptPreview: async () => {
-      throw new Error('External document packages require the desktop app.');
-    },
-    releasePreview: async () => {},
-    syncPreviewTabs: async () => {},
-    savePreview: async () => {
-      throw new Error('External document packages require the desktop app.');
-    },
-    readPreviewPackage: async () => {
-      throw new Error('External document packages require the desktop app.');
-    },
-    resolvePreviewImportSource: async () => {
-      throw new Error('External document packages require the desktop app.');
-    },
-    describeProjectPreviewPackage: async () => {
-      throw new Error('External document packages require the desktop app.');
-    },
-    readPreviewPresentation: async () => {
-      throw new Error('External document packages require the desktop app.');
-    },
-    readProjectPreviewPresentation: async () => {
-      throw new Error('External document packages require the desktop app.');
-    },
-    readProjectPreviewPackage: async () => {
-      throw new Error('External document packages require the desktop app.');
-    },
+    ...createDesktopPreviewFallbacks(),
     readPreviewBytes: (path, maxBytes) => browserMockBridge.fs.readFileBounded(path, maxBytes),
     takePendingActivations: async () => [],
     materializeQuickLookPackage: async (request) => {
