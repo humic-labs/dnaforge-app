@@ -104,7 +104,29 @@ export interface RendererSendContract {
   'workspace:set-path-listener-ready': EventEntry<[]>;
 }
 
-export interface MainSendContract {
+const genericEventsWithoutArguments = [
+  'menu:check-for-updates',
+  'menu:close-tab',
+  'menu:explorer',
+  'menu:open-files',
+  'menu:import-files',
+  'menu:import-folder',
+  'menu:import-registry-records',
+  'menu:new-chat',
+  'menu:organizations',
+  'menu:reopen-closed-tab',
+  'menu:redo',
+  'menu:search',
+  'menu:settings',
+  'menu:undo',
+  'window:resize',
+  'window:move',
+] as const;
+
+export interface MainSendContract extends Record<
+  (typeof genericEventsWithoutArguments)[number],
+  EventEntry<[]>
+> {
   'window:frame-tab-navigation': EventEntry<[request: FrameTabNavigationRequest]>;
   'app:saveAll': EventEntry<[requestId: string]>;
   'remoteGenomics:statusChanged': EventEntry<[delivery: RemoteGenomicsStatusDeliveryV1]>;
@@ -118,20 +140,6 @@ export interface MainSendContract {
   'compute:jobTerminal': EventEntry<[event: ComputeJobTerminalEvent]>;
   'file-changed': EventEntry<[path: string]>;
   'genome:sessionUpdated': EventEntry<[update: GenomeSessionUpdate]>;
-  'menu:check-for-updates': EventEntry<[]>;
-  'menu:close-tab': EventEntry<[]>;
-  'menu:explorer': EventEntry<[]>;
-  'menu:open-files': EventEntry<[]>;
-  'menu:import-files': EventEntry<[]>;
-  'menu:import-folder': EventEntry<[]>;
-  'menu:import-registry-records': EventEntry<[]>;
-  'menu:new-chat': EventEntry<[]>;
-  'menu:organizations': EventEntry<[]>;
-  'menu:reopen-closed-tab': EventEntry<[]>;
-  'menu:redo': EventEntry<[]>;
-  'menu:search': EventEntry<[]>;
-  'menu:settings': EventEntry<[]>;
-  'menu:undo': EventEntry<[]>;
   'sidecar:status': EventEntry<
     [status: 'starting' | 'ready' | 'stopped' | 'error' | 'timeout' | 'restarting']
   >;
@@ -140,8 +148,6 @@ export interface MainSendContract {
   'update:error': EventEntry<[payload: UpdateEventPayloadMap['update:error']]>;
   'update:no-update': EventEntry<[payload: UpdateEventPayloadMap['update:no-update']]>;
   'update:progress': EventEntry<[payload: UpdateEventPayloadMap['update:progress']]>;
-  'window:resize': EventEntry<[]>;
-  'window:move': EventEntry<[]>;
   'workspace:set-path': EventEntry<
     [workspacePath: string, deliveryId: string, telemetryContext?: 'managed_sync']
   >;
@@ -223,37 +229,28 @@ type MainSendEntryFor<C extends StaticMainSendChannel> = MainSendContract[C];
 
 export type MainSendChannel = StaticMainSendChannel;
 export type MainSendArguments<C extends MainSendChannel> = MainSendEntryFor<C>['args'];
-export type GenericMainSendChannel = Extract<
-  MainSendChannel,
-  | 'sidecar:status'
-  | 'menu:settings'
-  | 'menu:organizations'
-  | 'menu:new-chat'
-  | 'menu:explorer'
-  | 'menu:search'
-  | 'window:resize'
-  | 'window:frame-tab-navigation'
-  | 'window:move'
-  | 'compute:jobTerminal'
-  | 'file-changed'
-  | 'workspace:set-path'
-  | 'update:available'
-  | 'update:downloaded'
-  | 'update:progress'
-  | 'update:error'
-  | 'update:no-update'
-  | 'menu:check-for-updates'
-  | 'menu:close-tab'
-  | 'menu:reopen-closed-tab'
-  | 'menu:redo'
-  | 'menu:open-files'
-  | 'menu:import-files'
-  | 'menu:import-folder'
-  | 'menu:import-registry-records'
-  | 'menu:undo'
-  | 'app:saveAll'
-  | 'genome:sessionUpdated'
->;
+const genericMainSendChannels = [
+  ...genericEventsWithoutArguments,
+  'sidecar:status',
+  'window:frame-tab-navigation',
+  'file-changed',
+  'workspace:set-path',
+  'update:available',
+  'update:downloaded',
+  'update:progress',
+  'update:error',
+  'update:no-update',
+  'app:saveAll',
+  'genome:sessionUpdated',
+  'compute:jobTerminal',
+] as const satisfies readonly MainSendChannel[];
+
+export type GenericMainSendChannel = (typeof genericMainSendChannels)[number];
+
+const genericSubscriptions = new Set<string>(genericMainSendChannels);
+export function isGenericMainSendChannel(channel: string): channel is GenericMainSendChannel {
+  return genericSubscriptions.has(channel);
+}
 
 type BivariantInvokeListener<Args extends unknown[], Result> = {
   bivarianceHack(event: IpcMainInvokeEvent, ...args: Args): MaybePromise<Result>;
