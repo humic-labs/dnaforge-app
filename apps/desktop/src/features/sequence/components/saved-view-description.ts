@@ -1,7 +1,22 @@
 import type { VerificationTrack } from '../../alignment-manager/types';
 import type { SavedTrackView } from '../../../shared/track-view';
 
+import { alignmentReadKind } from '../sequence-track-membership';
+
 const count = (n: number, noun: string) => n + ' ' + noun + (n === 1 ? '' : 's');
+
+function readCounts(traces: number, aligned: number, unknown = 0): string[] {
+  const labels: string[] = [];
+  if (traces) labels.push(count(traces, 'Sanger trace'));
+  if (aligned) labels.push(count(aligned, 'aligned read'));
+  if (unknown) labels.push(count(unknown, 'read'));
+  return labels;
+}
+
+export function describeRecordedReads(tracks: readonly VerificationTrack[]): string {
+  const traces = tracks.filter((t) => alignmentReadKind(t) === 'sanger').length;
+  return readCounts(traces, tracks.length - traces).join(' · ') || 'No aligned reads';
+}
 
 export function describeSavedView(
   { document }: SavedTrackView,
@@ -9,12 +24,13 @@ export function describeSavedView(
 ): string {
   const stack = document.state?.stack ?? [];
   const alignment = document.sequenceView?.alignment;
-  const reads = stack.filter((t) => t.kind === 'sanger' || t.kind === 'alignment-row').length;
+  const reads = stack.filter((t) => t.kind === 'sanger' || t.kind === 'alignment-row');
   const included = alignment?.trackIds && new Set(alignment.trackIds);
   const sources =
     alignment?.sources ??
     recorded?.map((track) => ({
       id: track.id,
+      kind: alignmentReadKind(track),
       sampleId: track.sample?.id,
     }));
   const members = sources?.filter((source) => !included || included.has(source.id));
@@ -25,15 +41,15 @@ export function describeSavedView(
     (t) => t.kind === 'quantitative' || t.kind === 'signal-read-pileup'
   ).length;
   const annotations = stack.filter((t) => t.kind === 'annotation').length;
-  const details: string[] = [];
-  if (alignment) {
-    const readCount = document.state ? reads : (alignment.trackIds?.length ?? members?.length);
-    if (readCount !== undefined) details.push(count(readCount, 'read'));
-  } else if (reads) {
-    const traceCount = stack.filter((t) => t.kind === 'sanger').length;
-    if (traceCount) details.push(count(traceCount, 'Sanger trace'));
-    if (reads > traceCount) details.push(count(reads - traceCount, 'aligned read'));
-  }
+  const readRows = document.state ? reads : members ?? [];
+  const traceCount = readRows.filter((row) => row.kind === 'sanger').length;
+  const total = document.state ? reads.length : alignment?.trackIds?.length ?? members?.length;
+  const details = readCounts(
+    traceCount,
+    readRows.length - traceCount,
+    Math.max(0, (total ?? 0) - readRows.length)
+  );
+  if (alignment && total === 0) details.push('No aligned reads');
   if (samples > 1) details.push(count(samples, 'sample'));
   if (signals) details.push(count(signals, 'signal track'));
   if (annotations) details.push(count(annotations, 'annotation track'));

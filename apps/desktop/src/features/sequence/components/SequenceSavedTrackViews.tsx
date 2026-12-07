@@ -2,7 +2,7 @@ import { CheckIcon, PlusIcon, HistoryIcon } from '@/components/icons';
 import { useCanvasStore } from '../../canvas/store';
 import type { SavedViewsOrigin } from '../../canvas/types';
 import { rememberSavedViewsOrigin } from '../hooks/useDrawerState';
-import { describeSavedView } from './saved-view-description';
+import { describeRecordedReads, describeSavedView } from './saved-view-description';
 import { ActionMenu } from '../../../components/ActionMenu';
 import { RecordedAlignmentDetails } from '../../alignment-manager/public/recorded-alignment-details';
 import { toUserMessage } from '@waypoint/user-messages';
@@ -485,11 +485,7 @@ export function SequenceSavedTrackViews(current: Props) {
                       <span className="text-xs text-fg-muted">
                         {opening === session.id
                           ? 'Opening…'
-                          : session.tracks.length
-                            ? session.tracks.length +
-                              ' aligned ' +
-                              (session.tracks.length === 1 ? 'read' : 'reads')
-                            : 'No aligned reads'}{' '}
+                          : describeRecordedReads(session.tracks)}{' '}
                         ·{' '}
                         {new Date(session.createdAt).toLocaleDateString(undefined, {
                           month: 'short',

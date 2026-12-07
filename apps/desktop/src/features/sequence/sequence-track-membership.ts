@@ -69,10 +69,14 @@ export function sequenceAlignmentRevision(referenceId: string, session: Verifica
     ])
   );
 }
+export function alignmentReadKind(read: Pick<VerificationSession['tracks'][number], 'queryPath'>) {
+  return /\.(ab1|abi)$/i.test(read.queryPath) ? 'sanger' : 'alignment-row';
+}
+
 export function sequenceAlignmentSources(session: VerificationSession) {
   return session.tracks.map((read) => ({
     id: read.id,
-    kind: /\.(ab1|abi)$/i.test(read.queryPath) ? ('sanger' as const) : ('alignment-row' as const),
+    kind: alignmentReadKind(read),
     ...(read.sample && { sampleId: read.sample.id }),
   }));
 }
@@ -107,7 +111,7 @@ export function sequenceTrackStack(
       heightPx: track.heightPx,
     };
     const gain=track.kind==='sanger' ? track.gain : document.sequenceView?.layout.tracks[track.id]?.settings?.gain;
-    if (/\.(abi|ab1)$/i.test(read.queryPath))
+    if (alignmentReadKind(read) === 'sanger')
       return {
         ...common,
         kind: 'sanger',

@@ -136,6 +136,52 @@ it('opens associated views by path, keeps unrelated views out of the list and ma
   expect(await screen.findByText('Archived comparison')).toBeVisible();
 });
 
+it('distinguishes Sanger traces from other aligned reads in current and legacy layouts', async () => {
+  const base = view('Mixed', 'ref', 'reference');
+  const kinds = ['sanger', 'alignment-row', 'sanger'];
+  const sources = kinds.map((kind, i) => ({ id: String(i), kind }));
+  f.list.mockResolvedValue({
+    views: [
+      {
+        ...base,
+        document: {
+          ...base.document,
+          sequenceView: { alignment: { sources } },
+          state: { ...base.document.state, stack: sources },
+        },
+      },
+      {
+        ...base,
+        path: '/p/older',
+        document: {
+          ...base.document,
+          name: 'Older subset',
+          state: undefined,
+          sequenceView: { alignment: { sources, trackIds: ['0', '1', 'unknown'] } },
+        },
+      },
+    ],
+    errors: [],
+  });
+  render(
+    <SequenceSavedTrackViews
+      reference={{ kind: 'catalog-sequence', entityId: 'ref' }}
+      referenceName="Reference"
+      referencePath="/p/ref.gb"
+      readOnly
+      length={80}
+      workspaceRoot="/p"
+      tabId="tab"
+    />
+  );
+  expect(await screen.findByRole('button', { name: /^Mixed/ })).toHaveTextContent(
+    '2 Sanger traces · 1 aligned read'
+  );
+  expect(screen.getByRole('button', { name: /^Older subset/ })).toHaveTextContent(
+    '1 Sanger trace · 1 aligned read · 1 read'
+  );
+});
+
 it('shows the empty sequence library without a link picker', async () => {
   const existing = view('Other view', 'other', 'reference');
   f.list.mockResolvedValue({ views: [existing], errors: [] });
