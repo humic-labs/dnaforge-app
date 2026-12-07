@@ -576,7 +576,8 @@ export const IndexedGenomeTileNativeMap = memo(
         genome,
         antialias: hasQuantitativeTracks,
         resolution: hasQuantitativeTracks ? pixelRatio : Math.min(1.5, pixelRatio),
-        minimumFrameIntervalMs: hasQuantitativeTracks || hasPileupTracks ? 0 : 13,
+        minimumFrameIntervalMs:
+          sequencePresentation || hasQuantitativeTracks || hasPileupTracks ? 0 : 13,
         capCanvasToProvidedHeight: true,
 
         hiddenMapIdlePolicy: 'short-timeout',
