@@ -4,13 +4,12 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { chromium } from 'playwright';
 import { expect } from '@playwright/test';
 import {
   NATIVE_JOURNEY_COMMAND_TIMEOUT_MS,
   waitForInitialWorkspaceIndexing,
 } from './lib/native-journey-readiness.mjs';
-import { finalizeJourneyRecording } from './lib/native-journey-recording.mjs';
+import { runRecordedSession } from './lib/recorded-native-session.mjs';
 
 const { values } = parseArgs({
   options: { out: { type: 'string' }, phase: { type: 'string', default: 'transitions' } },
@@ -33,9 +32,6 @@ const receipt = {
   consoleErrors: [],
   frames: [],
 };
-let browser;
-let cdp;
-let page;
 function interruptJourney(reason) {
   receipt.status = 'failed';
   receipt.error = receipt.error ? `${receipt.error}\n${reason}` : reason;
@@ -50,24 +46,7 @@ const deadline = setTimeout(
 );
 const onTermination = () => interruptJourney('Workspace journey received SIGTERM');
 process.once('SIGTERM', onTermination);
-try {
-  const status = execFileSync(
-    process.execPath,
-    ['scripts/dev-single-instance-guard.cjs', '--status'],
-    { cwd: appDir, encoding: 'utf8', timeout: 15000 }
-  );
-  assert.match(status, /^ELECTRON_DEV_(?:HEALTHY|ATTACHED)$/mu);
-  const renderer = status.match(/Desktop renderer:\s*(http:\/\/[^\s]+)/u)?.[1];
-  const endpoint = status.match(/DevTools\/CDP:\s*(http:\/\/127\.0\.0\.1:\d+)/u)?.[1];
-  assert.ok(renderer && endpoint);
-  browser = await chromium.connectOverCDP(endpoint);
-  page = browser
-    .contexts()
-    .flatMap((c) => c.pages())
-    .find((p) => new URL(p.url()).origin === new URL(renderer).origin);
-  assert.ok(page);
-  receipt.renderer = renderer;
-  page.on('pageerror', (error) => receipt.pageErrors.push(error.message));
+async function driveWorkspaceSession(page, startRecording) {
   page.on('console', (message) => {
     if (message.type() === 'error' || message.type() === 'warning')
       receipt.consoleErrors.push({ type: message.type(), text: message.text() });
@@ -141,14 +120,7 @@ try {
       pending: [...pending.values()],
     });
   });
-  cdp = await page.context().newCDPSession(page);
-  cdp.on('Page.screencastFrame', (frame) => {
-    const file = `frames/${String(receipt.frames.length).padStart(6, '0')}.jpg`;
-    writeFileSync(join(stage, file), Buffer.from(frame.data, 'base64'));
-    receipt.frames.push({ file, timestamp: frame.metadata.timestamp });
-    void cdp.send('Page.screencastFrameAck', { sessionId: frame.sessionId }).catch(() => {});
-  });
-  await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 85, everyNthFrame: 1 });
+  await startRecording();
   const observe = () =>
     page.evaluate(async () => ({
       folders: await window.__test.getWorkspaceFoldersForTest(),
@@ -319,25 +291,21 @@ try {
     assert.ok(observed.projects.find((p) => p.path === expected.second.path)?.archived_at);
   }
   assert.deepEqual(receipt.pageErrors, []);
-  receipt.status = 'passed';
-} catch (error) {
-  receipt.status = 'failed';
-  receipt.error = error.stack ?? String(error);
-  process.exitCode = 1;
-} finally {
-  if (page)
-    receipt.commands = await page
-      .evaluate(() => window.__workspaceJourneyCalls?.())
-      .catch((error) => ({ captureError: String(error) }));
-  if (cdp) await cdp.send('Page.stopScreencast').catch(() => {});
-  try {
-    finalizeJourneyRecording(stage, receipt);
-    if (receipt.status !== 'passed') process.exitCode = 1;
-    if (receipt.mediaError) console.error(receipt.mediaError);
-  } finally {
-    await browser?.close();
-  }
 }
+
+await runRecordedSession(
+  {
+    appDir,
+    directory: stage,
+    receipt,
+    beforeStop: async (page) => {
+      receipt.commands = await page
+        .evaluate(() => window.__workspaceJourneyCalls?.())
+        .catch((error) => ({ captureError: String(error) }));
+    },
+  },
+  driveWorkspaceSession
+);
 clearTimeout(deadline);
 process.off('SIGTERM', onTermination);
 console.log(`WORKSPACE_SESSION_${receipt.status.toUpperCase()} ${join(stage, 'receipt.json')}`);
