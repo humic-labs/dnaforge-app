@@ -10,6 +10,8 @@ import {
 import { ActionError } from './errors';
 
 const baseInput = z.object({ value: z.number().int() });
+const rendererAction = { name: 'design.addRegion', description: 'x', runtime: 'renderer' } as const;
+const numericRendererAction = { ...rendererAction, inputSchema: baseInput };
 
 function ctx(overrides: Partial<ActionInvocationContext> = {}): ActionInvocationContext {
   return {
@@ -114,10 +116,7 @@ describe('defineAction (descriptor construction)', () => {
   it('deep-freeze short-circuits on already-frozen nested values (no double-work, cycle-safe)', () => {
     const presFrozen = Object.freeze({ pinned: true });
     const action = defineAction({
-      name: 'design.addRegion',
-      description: 'x',
-      runtime: 'renderer',
-      inputSchema: baseInput,
+      ...numericRendererAction,
       metadata: { presFrozen, fresh: { tag: 'v1' } },
       effects: ['read-only'],
       handler: async () => ({}),
@@ -129,10 +128,7 @@ describe('defineAction (descriptor construction)', () => {
 
   it('deep-freezes metadata so nested mcpAnnotations cannot be mutated post-definition', () => {
     const action = defineAction({
-      name: 'design.addRegion',
-      description: 'x',
-      runtime: 'renderer',
-      inputSchema: baseInput,
+      ...numericRendererAction,
       metadata: {
         mcpAnnotations: { idempotentHint: true, destructiveHint: false },
         tags: ['v1', 'experimental'],
@@ -252,9 +248,7 @@ describe('defineAction (descriptor construction)', () => {
   it('throws on missing inputSchema', () => {
     expect(() =>
       defineAction({
-        name: 'design.addRegion',
-        description: 'x',
-        runtime: 'renderer',
+        ...rendererAction,
         inputSchema: undefined as unknown as typeof baseInput,
         effects: ['read-only'],
         handler: async () => ({}),
@@ -265,10 +259,7 @@ describe('defineAction (descriptor construction)', () => {
   it('throws on missing handler', () => {
     expect(() =>
       defineAction({
-        name: 'design.addRegion',
-        description: 'x',
-        runtime: 'renderer',
-        inputSchema: baseInput,
+        ...numericRendererAction,
         effects: ['read-only'],
         handler: undefined as unknown as () => Promise<unknown>,
       })
@@ -315,10 +306,7 @@ describe('defineAction.invoke — SCOPE_DENIED', () => {
 
   it('returns SCOPE_DENIED when caller is missing any required capability', async () => {
     const action = defineAction({
-      name: 'design.addRegion',
-      description: 'x',
-      runtime: 'renderer',
-      inputSchema: baseInput,
+      ...numericRendererAction,
       requiredCapabilities: ['create-entity', 'read-sequences'],
       effects: ['read-only'],
       handler: async () => ({}),
@@ -336,10 +324,7 @@ describe('defineAction.invoke — SCOPE_DENIED', () => {
 
   it('passes when caller has every required capability', async () => {
     const action = defineAction({
-      name: 'design.addRegion',
-      description: 'x',
-      runtime: 'renderer',
-      inputSchema: baseInput,
+      ...numericRendererAction,
       requiredCapabilities: ['create-entity'],
       effects: ['read-only'],
       handler: async (input) => ({ value: input.value }),
@@ -355,10 +340,7 @@ describe('defineAction.invoke — SCOPE_DENIED', () => {
 
   it('wildcard "*" satisfies any required capability', async () => {
     const action = defineAction({
-      name: 'design.addRegion',
-      description: 'x',
-      runtime: 'renderer',
-      inputSchema: baseInput,
+      ...numericRendererAction,
       requiredCapabilities: ['cap-a', 'cap-b'],
       effects: ['read-only'],
       handler: async () => ({ ok: true }),
@@ -372,10 +354,7 @@ describe('defineAction.invoke — SCOPE_DENIED', () => {
 
   it('checks SCOPE before BAD_INPUT (cheaper, no validation wasted on unauthorized callers)', async () => {
     const action = defineAction({
-      name: 'design.addRegion',
-      description: 'x',
-      runtime: 'renderer',
-      inputSchema: baseInput,
+      ...numericRendererAction,
       requiredCapabilities: ['create-entity'],
       effects: ['read-only'],
       handler: async () => ({}),
@@ -390,9 +369,7 @@ describe('defineAction.invoke — SCOPE_DENIED', () => {
 describe('defineAction.invoke — BAD_INPUT', () => {
   it('returns BAD_INPUT with structured issues when schema rejects', async () => {
     const action = defineAction({
-      name: 'design.addRegion',
-      description: 'x',
-      runtime: 'renderer',
+      ...rendererAction,
       inputSchema: z.object({
         designId: z.string().min(1),
         start: z.number().int().min(1),
@@ -411,10 +388,7 @@ describe('defineAction.invoke — BAD_INPUT', () => {
 
   it('returns BAD_INPUT when input is the wrong shape entirely', async () => {
     const action = defineAction({
-      name: 'design.addRegion',
-      description: 'x',
-      runtime: 'renderer',
-      inputSchema: baseInput,
+      ...numericRendererAction,
       effects: ['read-only'],
       handler: async () => ({}),
     });
@@ -428,10 +402,7 @@ describe('defineAction.invoke — BAD_INPUT', () => {
 describe('defineAction.invoke — EXECUTION_FAILED & ActionError pass-through', () => {
   it('wraps a plain Error from the handler as EXECUTION_FAILED', async () => {
     const action = defineAction({
-      name: 'design.addRegion',
-      description: 'x',
-      runtime: 'renderer',
-      inputSchema: baseInput,
+      ...numericRendererAction,
       effects: ['read-only'],
       handler: async () => {
         throw new Error('boom');
@@ -447,10 +418,7 @@ describe('defineAction.invoke — EXECUTION_FAILED & ActionError pass-through', 
 
   it('wraps non-Error throws as EXECUTION_FAILED with stringified message', async () => {
     const action = defineAction({
-      name: 'design.addRegion',
-      description: 'x',
-      runtime: 'renderer',
-      inputSchema: baseInput,
+      ...numericRendererAction,
       // eslint-disable-next-line @typescript-eslint/only-throw-error
       effects: ['read-only'],
       handler: async () => {
@@ -467,10 +435,7 @@ describe('defineAction.invoke — EXECUTION_FAILED & ActionError pass-through', 
 
   it('stamps details.aborted=true when handler-thrown ActionError races with abort', async () => {
     const action = defineAction({
-      name: 'design.addRegion',
-      description: 'x',
-      runtime: 'renderer',
-      inputSchema: baseInput,
+      ...numericRendererAction,
       effects: ['read-only'],
       handler: async () => {
         throw new ActionError('STALE_STATE', 'revision changed', {
@@ -493,10 +458,7 @@ describe('defineAction.invoke — EXECUTION_FAILED & ActionError pass-through', 
 
   it('stamps details.aborted=true even when handler-thrown ActionError had no details', async () => {
     const action = defineAction({
-      name: 'design.addRegion',
-      description: 'x',
-      runtime: 'renderer',
-      inputSchema: baseInput,
+      ...numericRendererAction,
       effects: ['read-only'],
       handler: async () => {
         throw new ActionError('STALE_STATE', 'no details on this one');
@@ -513,10 +475,7 @@ describe('defineAction.invoke — EXECUTION_FAILED & ActionError pass-through', 
 
   it('does NOT stamp details.aborted when abort did not fire', async () => {
     const action = defineAction({
-      name: 'design.addRegion',
-      description: 'x',
-      runtime: 'renderer',
-      inputSchema: baseInput,
+      ...numericRendererAction,
       effects: ['read-only'],
       handler: async () => {
         throw new ActionError('STALE_STATE', 'revision changed');
@@ -530,10 +489,7 @@ describe('defineAction.invoke — EXECUTION_FAILED & ActionError pass-through', 
 
   it('passes through STALE_STATE thrown by the handler', async () => {
     const action = defineAction({
-      name: 'design.addRegion',
-      description: 'x',
-      runtime: 'renderer',
-      inputSchema: baseInput,
+      ...numericRendererAction,
       effects: ['read-only'],
       handler: async () => {
         throw new ActionError('STALE_STATE', 'design revision changed', {
@@ -551,10 +507,7 @@ describe('defineAction.invoke — EXECUTION_FAILED & ActionError pass-through', 
 
   it('passes through NOT_IMPLEMENTED thrown by the handler', async () => {
     const action = defineAction({
-      name: 'design.addRegion',
-      description: 'x',
-      runtime: 'renderer',
-      inputSchema: baseInput,
+      ...numericRendererAction,
       effects: ['read-only'],
       handler: notImplementedHandler('coming soon'),
     });
@@ -567,10 +520,7 @@ describe('defineAction.invoke — EXECUTION_FAILED & ActionError pass-through', 
 
   it('passes through BAD_INPUT thrown by the handler (handler-side checks)', async () => {
     const action = defineAction({
-      name: 'design.addRegion',
-      description: 'x',
-      runtime: 'renderer',
-      inputSchema: baseInput,
+      ...numericRendererAction,
       effects: ['read-only'],
       handler: async () => {
         throw new ActionError('BAD_INPUT', 'cross-field validation failed', {
@@ -587,10 +537,7 @@ describe('defineAction.invoke — EXECUTION_FAILED & ActionError pass-through', 
 
   it('returns EXECUTION_FAILED retriable=true when pre-aborted', async () => {
     const action = defineAction({
-      name: 'design.addRegion',
-      description: 'x',
-      runtime: 'renderer',
-      inputSchema: baseInput,
+      ...numericRendererAction,
       effects: ['read-only'],
       handler: async () => ({ never: true }),
     });
@@ -606,10 +553,7 @@ describe('defineAction.invoke — EXECUTION_FAILED & ActionError pass-through', 
 
   it('marks mid-execution abort as retriable=true', async () => {
     const action = defineAction({
-      name: 'design.addRegion',
-      description: 'x',
-      runtime: 'renderer',
-      inputSchema: baseInput,
+      ...numericRendererAction,
       effects: ['read-only'],
       handler: async (_input, c) => {
         (c as { abortSignal?: AbortSignal }).abortSignal;
@@ -631,10 +575,7 @@ describe('defineAction.invoke — EXECUTION_FAILED & ActionError pass-through', 
 describe('defineAction.invoke — success path', () => {
   it('returns the handler result when valid', async () => {
     const action = defineAction({
-      name: 'design.addRegion',
-      description: 'x',
-      runtime: 'renderer',
-      inputSchema: baseInput,
+      ...numericRendererAction,
       effects: ['read-only'],
       handler: async (input) => ({ doubled: input.value * 2 }),
     });
@@ -647,10 +588,7 @@ describe('defineAction.invoke — success path', () => {
   it('passes the typed actionId and granted capabilities through to the handler', async () => {
     const observed: ActionInvocationContext[] = [];
     const action = defineAction({
-      name: 'design.addRegion',
-      description: 'x',
-      runtime: 'renderer',
-      inputSchema: baseInput,
+      ...numericRendererAction,
       requiredCapabilities: ['cap-a'],
       effects: ['read-only'],
       handler: async (_input, c) => {
@@ -668,10 +606,7 @@ describe('defineAction.invoke — success path', () => {
 
   it('accepts synchronous (non-Promise) handlers', async () => {
     const action = defineAction({
-      name: 'design.addRegion',
-      description: 'x',
-      runtime: 'renderer',
-      inputSchema: baseInput,
+      ...numericRendererAction,
       effects: ['read-only'],
       handler: (input) => ({ value: input.value }),
     });
@@ -687,10 +622,7 @@ describe('defineAction.invoke — outputSchema validation', () => {
 
   it('returns the parsed output when the schema accepts it', async () => {
     const action = defineAction({
-      name: 'design.addRegion',
-      description: 'x',
-      runtime: 'renderer',
-      inputSchema: baseInput,
+      ...numericRendererAction,
       outputSchema,
       effects: ['read-only'],
       handler: async () => ({ id: 'r1', revision: 5 }),
@@ -703,10 +635,7 @@ describe('defineAction.invoke — outputSchema validation', () => {
 
   it('returns EXECUTION_FAILED with output-schema-mismatch when handler returns wrong shape', async () => {
     const action = defineAction({
-      name: 'design.addRegion',
-      description: 'x',
-      runtime: 'renderer',
-      inputSchema: baseInput,
+      ...numericRendererAction,
       outputSchema,
       effects: ['read-only'],
       handler: async () => ({ id: 'r1', revision: -1 }) as { id: string; revision: number },
@@ -723,10 +652,7 @@ describe('defineAction.invoke — outputSchema validation', () => {
   it('returns the canonicalized (Zod-transformed) output when outputSchema transforms', async () => {
     const schema = z.object({ id: z.string() }).transform((v) => ({ id: v.id.toUpperCase() }));
     const action = defineAction({
-      name: 'design.addRegion',
-      description: 'x',
-      runtime: 'renderer',
-      inputSchema: baseInput,
+      ...numericRendererAction,
       outputSchema: schema,
       effects: ['read-only'],
       handler: async () => ({ id: 'lowercase' }),
@@ -759,10 +685,7 @@ describe('notImplementedHandler', () => {
 describe('defineAction — runtime defense (TypeScript erasure)', () => {
   it('rejects a non-array grantedCapabilities (string-bypass guard)', async () => {
     const action = defineAction({
-      name: 'design.addRegion',
-      description: 'x',
-      runtime: 'renderer',
-      inputSchema: baseInput,
+      ...numericRendererAction,
       requiredCapabilities: ['create-entity'],
       effects: ['read-only'],
       handler: async () => ({}),
@@ -780,10 +703,7 @@ describe('defineAction — runtime defense (TypeScript erasure)', () => {
 
   it('filters non-string entries from grantedCapabilities', async () => {
     const action = defineAction({
-      name: 'design.addRegion',
-      description: 'x',
-      runtime: 'renderer',
-      inputSchema: baseInput,
+      ...numericRendererAction,
       requiredCapabilities: ['create-entity'],
       effects: ['read-only'],
       handler: async () => ({}),
@@ -802,10 +722,7 @@ describe('defineAction — runtime defense (TypeScript erasure)', () => {
     const sparse = ['create-entity', , 'read-sequences'] as string[]; // eslint-disable-line no-sparse-arrays
     expect(() =>
       defineAction({
-        name: 'design.addRegion',
-        description: 'x',
-        runtime: 'renderer',
-        inputSchema: baseInput,
+        ...numericRendererAction,
         requiredCapabilities: sparse,
         effects: ['read-only'],
         handler: async () => ({}),
@@ -816,10 +733,7 @@ describe('defineAction — runtime defense (TypeScript erasure)', () => {
   it('rejects non-string requiredCapabilities entries at definition time', () => {
     expect(() =>
       defineAction({
-        name: 'design.addRegion',
-        description: 'x',
-        runtime: 'renderer',
-        inputSchema: baseInput,
+        ...numericRendererAction,
         requiredCapabilities: [42 as unknown as string],
         effects: ['read-only'],
         handler: async () => ({}),
@@ -830,10 +744,7 @@ describe('defineAction — runtime defense (TypeScript erasure)', () => {
   it('rejects empty effects at definition time (forces explicit declaration)', () => {
     expect(() =>
       defineAction({
-        name: 'design.addRegion',
-        description: 'x',
-        runtime: 'renderer',
-        inputSchema: baseInput,
+        ...numericRendererAction,
         effects: [],
         handler: async () => ({}),
       })
@@ -843,10 +754,7 @@ describe('defineAction — runtime defense (TypeScript erasure)', () => {
   it('rejects unknown effects entries at definition time', () => {
     expect(() =>
       defineAction({
-        name: 'design.addRegion',
-        description: 'x',
-        runtime: 'renderer',
-        inputSchema: baseInput,
+        ...numericRendererAction,
         effects: ['mutates-everything' as unknown as 'mutating'],
         handler: async () => ({}),
       })
@@ -856,10 +764,7 @@ describe('defineAction — runtime defense (TypeScript erasure)', () => {
   it('rejects non-array requiredCapabilities at definition time', () => {
     expect(() =>
       defineAction({
-        name: 'design.addRegion',
-        description: 'x',
-        runtime: 'renderer',
-        inputSchema: baseInput,
+        ...numericRendererAction,
         requiredCapabilities: 'cap-a' as unknown as readonly string[],
         effects: ['read-only'],
         handler: async () => ({}),
@@ -870,10 +775,7 @@ describe('defineAction — runtime defense (TypeScript erasure)', () => {
   it('rejects non-array effects at definition time', () => {
     expect(() =>
       defineAction({
-        name: 'design.addRegion',
-        description: 'x',
-        runtime: 'renderer',
-        inputSchema: baseInput,
+        ...numericRendererAction,
         effects: 'mutating' as unknown as readonly 'mutating'[],
         handler: async () => ({}),
       })
@@ -882,10 +784,7 @@ describe('defineAction — runtime defense (TypeScript erasure)', () => {
 
   it('the returned DefinedAction is frozen (no late swap of invoke/descriptor)', () => {
     const action = defineAction({
-      name: 'design.addRegion',
-      description: 'x',
-      runtime: 'renderer',
-      inputSchema: baseInput,
+      ...numericRendererAction,
       effects: ['read-only'],
       handler: async () => ({}),
     });
@@ -899,10 +798,7 @@ describe('defineAction — runtime defense (TypeScript erasure)', () => {
     let observedFrozen = false;
     let mutationThrew = false;
     const action = defineAction({
-      name: 'design.addRegion',
-      description: 'x',
-      runtime: 'renderer',
-      inputSchema: baseInput,
+      ...numericRendererAction,
       requiredCapabilities: ['cap-a'],
       effects: ['read-only'],
       handler: async (_input, c) => {
@@ -925,9 +821,7 @@ describe('defineAction — async schema handling', () => {
   it('returns BAD_INPUT with reason=async-schema-not-supported instead of throwing', async () => {
     const asyncSchema = z.object({ value: z.number() }).refine(async () => true, 'async');
     const action = defineAction({
-      name: 'design.addRegion',
-      description: 'x',
-      runtime: 'renderer',
+      ...rendererAction,
       inputSchema: asyncSchema,
       effects: ['read-only'],
       handler: async () => ({}),
@@ -942,10 +836,7 @@ describe('defineAction — async schema handling', () => {
   it('returns EXECUTION_FAILED with reason=output-schema-async-not-supported for async outputSchema', async () => {
     const asyncOutput = z.object({ id: z.string() }).refine(async () => true, 'async');
     const action = defineAction({
-      name: 'design.addRegion',
-      description: 'x',
-      runtime: 'renderer',
-      inputSchema: baseInput,
+      ...numericRendererAction,
       outputSchema: asyncOutput,
       effects: ['read-only'],
       handler: async () => ({ id: 'r1' }),
@@ -962,9 +853,7 @@ describe('defineAction — async schema handling', () => {
       throw new TypeError('sync refinement failure');
     });
     const action = defineAction({
-      name: 'design.addRegion',
-      description: 'x',
-      runtime: 'renderer',
+      ...rendererAction,
       inputSchema: throwingInput,
       effects: ['read-only'],
       handler: async () => ({}),
@@ -982,10 +871,7 @@ describe('defineAction — async schema handling', () => {
       throw new Error('sync transform failure');
     });
     const action = defineAction({
-      name: 'design.addRegion',
-      description: 'x',
-      runtime: 'renderer',
-      inputSchema: baseInput,
+      ...numericRendererAction,
       outputSchema: throwingOutput,
       effects: ['read-only'],
       handler: async () => ({ id: 'r1' }),
@@ -1002,9 +888,7 @@ describe('defineAction — async schema handling', () => {
 describe('defineAction — BAD_INPUT issues cap', () => {
   it('caps issues at 50 and surfaces a truncatedIssueCount marker', async () => {
     const action = defineAction({
-      name: 'design.addRegion',
-      description: 'x',
-      runtime: 'renderer',
+      ...rendererAction,
       inputSchema: z.object({ values: z.array(z.string()) }),
       effects: ['read-only'],
       handler: async () => ({}),
@@ -1023,9 +907,7 @@ describe('defineAction — BAD_INPUT issues cap', () => {
     let visited = 0;
     let handled = false;
     const action = defineAction({
-      name: 'design.addRegion',
-      description: 'x',
-      runtime: 'renderer',
+      ...rendererAction,
       inputSchema: z.object({
         values: z
           .array(
@@ -1075,10 +957,7 @@ describe('defineAction — timeoutMs', () => {
 
   it('accepts timeoutMs: 0 (treated as no timeout, the same as undefined)', async () => {
     const action = defineAction({
-      name: 'design.addRegion',
-      description: 'x',
-      runtime: 'renderer',
-      inputSchema: baseInput,
+      ...numericRendererAction,
       effects: ['read-only'],
       timeoutMs: 0,
       handler: async () => ({ ok: true }),
@@ -1089,10 +968,7 @@ describe('defineAction — timeoutMs', () => {
 
   it('handler that completes within timeoutMs returns normally', async () => {
     const action = defineAction({
-      name: 'design.addRegion',
-      description: 'x',
-      runtime: 'renderer',
-      inputSchema: baseInput,
+      ...numericRendererAction,
       effects: ['read-only'],
       timeoutMs: 200,
       handler: async () => ({ fast: true }),
@@ -1105,10 +981,7 @@ describe('defineAction — timeoutMs', () => {
 
   it('handler exceeding timeoutMs returns EXECUTION_FAILED with reason=timeout', async () => {
     const action = defineAction({
-      name: 'design.addRegion',
-      description: 'x',
-      runtime: 'renderer',
-      inputSchema: baseInput,
+      ...numericRendererAction,
       effects: ['mutating'],
       timeoutMs: 10,
 
@@ -1128,10 +1001,7 @@ describe('defineAction — timeoutMs', () => {
   it('passes a combined abortSignal to the handler so it can clean up on timeout', async () => {
     let abortFiredOnHandlerSignal = false;
     const action = defineAction({
-      name: 'design.addRegion',
-      description: 'x',
-      runtime: 'renderer',
-      inputSchema: baseInput,
+      ...numericRendererAction,
       effects: ['mutating'],
       timeoutMs: 10,
       handler: (_input, c) => {
@@ -1153,10 +1023,7 @@ describe('defineAction — timeoutMs', () => {
 
   it('caller-supplied abort takes precedence and surfaces as aborted-during-execution (not timeout)', async () => {
     const action = defineAction({
-      name: 'design.addRegion',
-      description: 'x',
-      runtime: 'renderer',
-      inputSchema: baseInput,
+      ...numericRendererAction,
       effects: ['mutating'],
       timeoutMs: 1000,
       handler: async () => {
@@ -1177,10 +1044,7 @@ describe('defineAction — timeoutMs', () => {
   it('no timeoutMs leaves the handler unbounded (matches pre-timeout semantics)', async () => {
     let observedSignal: AbortSignal | undefined;
     const action = defineAction({
-      name: 'design.addRegion',
-      description: 'x',
-      runtime: 'renderer',
-      inputSchema: baseInput,
+      ...numericRendererAction,
       effects: ['read-only'],
       handler: async (_input, c) => {
         observedSignal = c.abortSignal;
@@ -1195,10 +1059,7 @@ describe('defineAction — timeoutMs', () => {
   it('combineAbortSignals: a second source aborting after the controller is already aborted is a no-op', async () => {
     const ac = new AbortController();
     const action = defineAction({
-      name: 'design.addRegion',
-      description: 'x',
-      runtime: 'renderer',
-      inputSchema: baseInput,
+      ...numericRendererAction,
       effects: ['mutating'],
       timeoutMs: 10,
       handler: () =>
@@ -1215,10 +1076,7 @@ describe('defineAction — timeoutMs', () => {
   it('combineAbortSignals: if caller signal already aborted, handler signal is pre-aborted', async () => {
     let preAborted = false;
     const action = defineAction({
-      name: 'design.addRegion',
-      description: 'x',
-      runtime: 'renderer',
-      inputSchema: baseInput,
+      ...numericRendererAction,
       effects: ['read-only'],
       timeoutMs: 1000,
       handler: async (_input, c) => {
@@ -1244,10 +1102,7 @@ describe('defineAction — timeoutMs', () => {
     process.on('unhandledRejection', onUnhandled);
     try {
       const action = defineAction({
-        name: 'design.addRegion',
-        description: 'x',
-        runtime: 'renderer',
-        inputSchema: baseInput,
+        ...numericRendererAction,
         effects: ['mutating'],
         timeoutMs: 10,
         handler: (_input, c) =>
@@ -1288,10 +1143,7 @@ describe('defineAction — timeoutMs', () => {
     }) as AbortSignal['removeEventListener'];
 
     const action = defineAction({
-      name: 'design.addRegion',
-      description: 'x',
-      runtime: 'renderer',
-      inputSchema: baseInput,
+      ...numericRendererAction,
       effects: ['read-only'],
       timeoutMs: 200,
       handler: async () => ({ done: true }),
