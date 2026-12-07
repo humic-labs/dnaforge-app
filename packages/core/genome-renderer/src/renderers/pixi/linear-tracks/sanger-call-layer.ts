@@ -15,7 +15,7 @@ import {
   BP_COORDINATE_CHUNK_SIZE,
   bpCoordinateDelta,
 } from '../overview/bp-coordinate-packing';
-import { readVariantMark } from './read-variant-mark';
+import { readVariantMark, sangerVariants } from './read-variant-mark';
 import { readColumnProjection } from './sequence-read-camera';
 import { destroyLayerShader } from '../shared/pixi-shader-lifecycle';
 import {
@@ -47,8 +47,7 @@ type Metrics = {
   letterOpacity: number;
 };
 const MUTATION = 0,
-  DELETION = 1,
-  INSERTION = 2,
+  GAP_VARIANT = 1,
   QUALITY = 3,
   DIVIDER = 4,
   LETTER = 5,
@@ -90,7 +89,9 @@ void main() {
   vUv = mix(aUv.xy,aUv.zw,aCorner);
   vLetter = step(4.5,kind);
   if (kind < 2.5) {
-    pos.x = x + scale*0.5 + (aCorner.x-0.5)*uVariant.x;
+    float span = value * scale;
+    float padding = max(0.0, (uVariant.x - span) * 0.5);
+    pos.x = x - padding + aCorner.x * (span + 2.0 * padding);
     pos.y = mix(min(uMetrics.x,uMetrics.z),uVariant.w,aCorner.y);
     vec3 color = kind < 0.5 ? vec3(239,68,68) : vec3(249,115,22);
     vColor = vec4(color/255.0,kind < 0.5 ? uVariant.y : uVariant.z);
@@ -147,16 +148,13 @@ interface Mark {
 function buildMarks(data: Read, atlas: LinearNucleotideGlyphAtlas) {
   const cycle = data.cycleLength;
   const normalize = (x: number) => (cycle ? ((x % cycle) + cycle) % cycle : x);
-  const mutated = new Set(data.mutationColumns.map(normalize));
+  const { mutations: mutated, deletions: deleted, runs } = sangerVariants(data);
   const changedColumns = [...mutated].sort((a, b) => a - b);
-  const deleted = new Set(data.deletionColumns.map(normalize));
   const marks: Mark[] = [];
   const mixed: number[] = [];
   const push = (column: number, kind: number, value = 1, glyph?: Glyph, tint?: number) =>
     marks.push({ column, kind, value, glyph, tint });
-  for (const column of mutated) push(column, MUTATION);
-  for (const column of deleted) push(column, DELETION);
-  for (const column of data.insertionColumns ?? []) push(normalize(column), INSERTION);
+  for (const run of runs) push(run.start, run.gap ? GAP_VARIANT : MUTATION, run.end - run.start);
   const hyphen = atlas.glyphs.get('-')!;
   const columns = data.baseToColumn;
   const limit = cycle ? columns[0] + cycle : Infinity;
@@ -193,7 +191,7 @@ function buildMarks(data: Read, atlas: LinearNucleotideGlyphAtlas) {
     }
   }
   marks.sort((a, b) => a.kind - b.kind || a.column - b.column);
-  return { marks, mixed };
+  return { marks, mixed, changedColumns, deletedColumns: [...deleted].sort((a, b) => a - b) };
 }
 
 export class SangerCallLayer {
@@ -212,6 +210,8 @@ export class SangerCallLayer {
   private last?: Read;
   private marks: Mark[] = [];
   private mixed: number[] = [];
+  private changedColumns: number[] = [];
+  private deletedColumns: number[] = [];
   private columnsByKind: number[][] = [];
   private offsets: number[] = [];
   private builds = 0;
@@ -302,6 +302,8 @@ export class SangerCallLayer {
   private rebuild(data: Read) {
     const built = buildMarks(data, this.atlas);
     this.marks = built.marks;
+    this.changedColumns = built.changedColumns;
+    this.deletedColumns = built.deletedColumns;
     this.mixed = built.mixed.sort((a, b) => a - b);
     this.columnsByKind = Array.from({ length: GAPS + 1 }, () => []);
     for (const mark of this.marks) this.columnsByKind[mark.kind].push(mark.column);
@@ -351,8 +353,8 @@ export class SangerCallLayer {
     const count = (columns: number[]) =>
       firstBaseAtOrAfter(columns, end) - firstBaseAtOrAfter(columns, start);
     if (this.style[1] > 0) counts.qualityBars = count(this.columnsByKind[QUALITY]);
-    counts.mutationColumns = count(this.columnsByKind[MUTATION]);
-    counts.deletionColumns = count(this.columnsByKind[DELETION]);
+    counts.mutationColumns = count(this.changedColumns);
+    counts.deletionColumns = count(this.deletedColumns);
     if (this.style[1] > 0) {
       counts.baseGlyphs = count(this.columnsByKind[LETTER]);
       for (const { column, value } of this.visibleMarks(GAPS, start, end)) {

@@ -208,6 +208,40 @@ it.each(['alignment', 'sanger'] as const)(
   }
 );
 
+it.each(['alignment', 'sanger'] as const)(
+  'paints a contiguous deletion once across fractional zooms on the %s row',
+  (kind) => {
+    const renderer = new rendererModule.PixiSequenceReadTrackRenderer();
+    const container = renderer.mount(mountArgs);
+    const data: SequenceReadTrackData =
+      kind === 'sanger'
+        ? { ...readData(), deletionColumns: [1, 2, 3, 4] }
+        : { kind, label: 'Consensus', alignedReference: 'ACTGAC', alignedQuery: 'A----C' };
+    const args = paintArgs(container, data);
+    const rect = vi.spyOn(container.children[1] as Graphics, 'rect');
+    try {
+      for (const scale of [1.36, 1.04, 0.8, 0.48]) {
+        rect.mockClear();
+        renderer.paint({
+          ...args,
+          pathMapper: {
+            ...args.pathMapper,
+            pixelsPerBp: scale,
+            bpLeftX: (bp) => bp * scale,
+            sequenceOpacity: 0,
+          },
+        });
+        const highlights = rect.mock.calls.filter(([, , , height]) => height >= 19);
+        expect(highlights).toHaveLength(1);
+        expect(highlights[0][0]).toBeCloseTo(scale);
+        expect(highlights[0][2]).toBeCloseTo(4 * scale);
+      }
+    } finally {
+      renderer.unmount(container);
+    }
+  }
+);
+
 it.each([1, 2, 3])(
   'narrows all four waveform strokes as peaks get closer at display scale %s',
   (resolution) => {

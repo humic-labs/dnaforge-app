@@ -110,17 +110,16 @@ describe('Sanger call geometry', () => {
       letterHeight: 16,
       letterOpacity: 0,
     });
-    expect(geometry.instanceCount).toBe(4);
+    expect(geometry.instanceCount).toBe(2);
     expect(
       Array.from({ length: geometry.instanceCount }, (_, i) => [
         values[13 * i + 2],
         values[13 * i + 1],
+        values[13 * i + 3],
       ])
     ).toEqual([
-      [0, 0],
-      [1, 0],
-      [1, 9],
-      [2, 1],
+      [1, 0, 2],
+      [1, 9, 1],
     ]);
     expect(layer.getDiagnostics(zoomedOut)).toMatchObject({
       baseGlyphs: 0,
