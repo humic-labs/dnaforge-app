@@ -3,12 +3,7 @@ import { getChatTransportMocks, resetUUID, resetChatTransportMocks } from './cha
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act } from '@testing-library/react';
 
-const {
-  mockAgentSessionStart,
-  mockAgentSessionCancel,
-  mockAgentSessionOnEvent,
-  mockConversationLedgerAppendEvent,
-} = getChatTransportMocks();
+const { mockAgentSessionStart } = getChatTransportMocks();
 
 vi.mock('./conversation-title', () => ({
   generateCliConversationTitle: vi.fn().mockResolvedValue(null),
@@ -22,46 +17,21 @@ vi.mock('../../../db', async () => {
 });
 
 vi.mock('../../../platform', async () => {
-  const { createRegisteredProjectPlatformFixture } =
-    await import('../../../test/ai/registered-project-platform-fixture');
-  return {
-    platform: vi.fn(() => ({
-      workspace: createRegisteredProjectPlatformFixture(),
-      path: { appDataDir: async () => '/app-data' },
-      agentSession: {
-        start: mockAgentSessionStart,
-        cancel: mockAgentSessionCancel,
-        onEvent: mockAgentSessionOnEvent,
-      },
-      conversationLedger: {
-        appendEvent: mockConversationLedgerAppendEvent,
-        unlinkConversation: vi.fn().mockResolvedValue({ ok: true }),
-      },
-    })),
-  };
+  const { createChatPlatformMock } = await import('./chat-store-test-mocks');
+  return createChatPlatformMock({ appDataDir: '/app-data' });
 });
 
 import { streamText } from 'ai';
 import * as db from '../../../db';
 import { getEntityReferencesByIds } from '../../../db/entity-references';
-import { createModel } from '../providers';
 import { useAISettingsStore } from '../settings';
-import { decodeAgentActivityMessage, encodeAgentActivityMessage } from '../agent-activity-message';
-import {
-  useChatStore,
-  expandReferences,
-  expandReferencesFromIds,
-  serializeReferenceCoords,
-  serializeReferenceDescriptorFence,
-  serializeSelectionHandle,
-  type ContentBlock,
-} from '../hooks/useChat';
+import { useChatStore } from '../hooks/useChat';
 import type { DBEntityReference } from '../../../db/entity-references';
-import { resolveReference } from '../references/resolver';
-import { useStructure3dStore } from '../../../test/ai/structure3d-test-store';
-import { useWorkspaceStore } from '../../../stores/workspaceStore';
-import { createEmptyConversationState } from './chat-store-types';
-import { mockTextStream, resetChatStoreFixtures } from './chat-store-test-fixtures';
+import {
+  configuredAnthropicSettings,
+  mockTextStream,
+  resetChatStoreFixtures,
+} from './chat-store-test-fixtures';
 
 function decodePromptXml(value: string): string {
   return value
@@ -235,18 +205,13 @@ describe('sendMessage — structured references ', () => {
   it('CLI: staged handle + descriptor blob come from the structured ids param (no token in content)', async () => {
     vi.mocked(getEntityReferencesByIds).mockResolvedValue([structRef]);
     vi.mocked(db.getMessageReferences).mockResolvedValue([STRUCT_REF_ID]);
-    vi.mocked(useAISettingsStore.getState).mockReturnValue({
-      assistantRoute: { kind: 'cli', transport: 'codex-sdk', permissionMode: 'native-cli' },
-      provider: 'anthropic',
-      model: 'claude-sonnet-4-6',
-      agentTransport: 'codex-sdk',
-      isConfigured: true,
-      providerStatuses: {
-        anthropic: { isConfigured: true },
-        openai: { isConfigured: true },
-      },
-      getApiKey: vi.fn().mockResolvedValue(null),
-    } as any);
+    vi.mocked(useAISettingsStore.getState).mockReturnValue(
+      configuredAnthropicSettings(
+        { kind: 'cli', transport: 'codex-sdk', permissionMode: 'native-cli' },
+        vi.fn().mockResolvedValue(null),
+        'codex-sdk'
+      ) as any
+    );
 
     await act(async () => {
       await useChatStore
@@ -275,22 +240,17 @@ describe('sendMessage — structured references ', () => {
   it('Claude Code: passes every persisted structure residue identity in the descriptor fence', async () => {
     vi.mocked(getEntityReferencesByIds).mockResolvedValue([identityCompleteStructureRef]);
     vi.mocked(db.getMessageReferences).mockResolvedValue([STRUCT_REF_ID]);
-    vi.mocked(useAISettingsStore.getState).mockReturnValue({
-      assistantRoute: {
-        kind: 'cli',
-        transport: 'claude-agent-sdk',
-        permissionMode: 'native-cli',
-      },
-      provider: 'anthropic',
-      model: 'claude-sonnet-4-6',
-      agentTransport: 'claude-agent-sdk',
-      isConfigured: true,
-      providerStatuses: {
-        anthropic: { isConfigured: true },
-        openai: { isConfigured: true },
-      },
-      getApiKey: vi.fn().mockResolvedValue(null),
-    } as any);
+    vi.mocked(useAISettingsStore.getState).mockReturnValue(
+      configuredAnthropicSettings(
+        {
+          kind: 'cli',
+          transport: 'claude-agent-sdk',
+          permissionMode: 'native-cli',
+        },
+        vi.fn().mockResolvedValue(null),
+        'claude-agent-sdk'
+      ) as any
+    );
 
     await act(async () => {
       await useChatStore

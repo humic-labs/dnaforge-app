@@ -5,6 +5,24 @@ import { useWorkspaceStore } from '../../../stores/workspaceStore';
 import { useChatStore } from '../hooks/useChat';
 import { useAISettingsStore } from '../settings';
 
+type SettingsState = ReturnType<typeof useAISettingsStore.getState>;
+
+export function configuredAnthropicSettings(
+  assistantRoute: SettingsState['assistantRoute'],
+  getApiKey: SettingsState['getApiKey'],
+  agentTransport: SettingsState['agentTransport'] = null
+) {
+  return {
+    assistantRoute,
+    provider: 'anthropic',
+    model: 'claude-sonnet-4-6',
+    agentTransport,
+    isConfigured: true,
+    providerStatuses: { anthropic: { isConfigured: true }, openai: { isConfigured: true } },
+    getApiKey,
+  };
+}
+
 export function resetChatStoreFixtures() {
   vi.stubGlobal(
     'requestAnimationFrame',

@@ -1,14 +1,7 @@
 // @vitest-environment jsdom
-import { getChatTransportMocks, resetUUID, resetChatTransportMocks } from './chat-store-test-mocks';
+import { resetUUID, resetChatTransportMocks } from './chat-store-test-mocks';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act } from '@testing-library/react';
-
-const {
-  mockAgentSessionStart,
-  mockAgentSessionCancel,
-  mockAgentSessionOnEvent,
-  mockConversationLedgerAppendEvent,
-} = getChatTransportMocks();
 
 vi.mock('./conversation-title', () => ({
   generateCliConversationTitle: vi.fn().mockResolvedValue(null),
@@ -22,30 +15,13 @@ vi.mock('../../../db', async () => {
 });
 
 vi.mock('../../../platform', async () => {
-  const { createRegisteredProjectPlatformFixture } =
-    await import('../../../test/ai/registered-project-platform-fixture');
-  return {
-    platform: vi.fn(() => ({
-      workspace: createRegisteredProjectPlatformFixture(),
-      agentSession: {
-        start: mockAgentSessionStart,
-        cancel: mockAgentSessionCancel,
-        onEvent: mockAgentSessionOnEvent,
-      },
-      conversationLedger: {
-        appendEvent: mockConversationLedgerAppendEvent,
-        unlinkConversation: vi.fn().mockResolvedValue({ ok: true }),
-      },
-    })),
-  };
+  const { createChatPlatformMock } = await import('./chat-store-test-mocks');
+  return createChatPlatformMock();
 });
 
 import { streamText } from 'ai';
 import * as db from '../../../db';
 import { getEntityReferencesByIds } from '../../../db/entity-references';
-import { createModel } from '../providers';
-import { useAISettingsStore } from '../settings';
-import { decodeAgentActivityMessage, encodeAgentActivityMessage } from '../agent-activity-message';
 import {
   useChatStore,
   expandReferences,
@@ -53,13 +29,9 @@ import {
   serializeReferenceCoords,
   serializeReferenceDescriptorFence,
   serializeSelectionHandle,
-  type ContentBlock,
 } from '../hooks/useChat';
 import type { DBEntityReference } from '../../../db/entity-references';
 import { resolveReference } from '../references/resolver';
-import { useStructure3dStore } from '../../../test/ai/structure3d-test-store';
-import { useWorkspaceStore } from '../../../stores/workspaceStore';
-import { createEmptyConversationState } from './chat-store-types';
 import { mockTextStream, resetChatStoreFixtures } from './chat-store-test-fixtures';
 
 function decodePromptXml(value: string): string {

@@ -1,15 +1,8 @@
 // @vitest-environment jsdom
-import { getChatTransportMocks, resetUUID, resetChatTransportMocks } from './chat-store-test-mocks';
+import { resetUUID, resetChatTransportMocks } from './chat-store-test-mocks';
 import { userMessage, userMessageWithValues, userMessageValue } from '@waypoint/user-messages';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act } from '@testing-library/react';
-
-const {
-  mockAgentSessionStart,
-  mockAgentSessionCancel,
-  mockAgentSessionOnEvent,
-  mockConversationLedgerAppendEvent,
-} = getChatTransportMocks();
 
 vi.mock('./conversation-title', () => ({
   generateCliConversationTitle: vi.fn().mockResolvedValue(null),
@@ -27,45 +20,21 @@ vi.mock('../../../db', async () => {
 });
 
 vi.mock('../../../platform', async () => {
-  const { createRegisteredProjectPlatformFixture } =
-    await import('../../../test/ai/registered-project-platform-fixture');
-  return {
-    platform: vi.fn(() => ({
-      workspace: createRegisteredProjectPlatformFixture(),
-      agentSession: {
-        start: mockAgentSessionStart,
-        cancel: mockAgentSessionCancel,
-        onEvent: mockAgentSessionOnEvent,
-      },
-      conversationLedger: {
-        appendEvent: mockConversationLedgerAppendEvent,
-        unlinkConversation: vi.fn().mockResolvedValue({ ok: true }),
-      },
-    })),
-  };
+  const { createChatPlatformMock } = await import('./chat-store-test-mocks');
+  return createChatPlatformMock();
 });
 
 import { streamText } from 'ai';
 import * as db from '../../../db';
-import { getEntityReferencesByIds } from '../../../db/entity-references';
 import { createModel } from '../providers';
 import { useAISettingsStore } from '../settings';
-import { decodeAgentActivityMessage, encodeAgentActivityMessage } from '../agent-activity-message';
-import {
-  useChatStore,
-  expandReferences,
-  expandReferencesFromIds,
-  serializeReferenceCoords,
-  serializeReferenceDescriptorFence,
-  serializeSelectionHandle,
-  type ContentBlock,
-} from '../hooks/useChat';
-import type { DBEntityReference } from '../../../db/entity-references';
-import { resolveReference } from '../references/resolver';
-import { useStructure3dStore } from '../../../test/ai/structure3d-test-store';
-import { useWorkspaceStore } from '../../../stores/workspaceStore';
+import { useChatStore } from '../hooks/useChat';
 import { createEmptyConversationState } from './chat-store-types';
-import { mockTextStream, resetChatStoreFixtures } from './chat-store-test-fixtures';
+import {
+  configuredAnthropicSettings,
+  mockTextStream,
+  resetChatStoreFixtures,
+} from './chat-store-test-fixtures';
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -78,22 +47,16 @@ beforeEach(() => {
 describe('useChatStore', () => {
   describe('sendMessage', () => {
     it('returns a live provider keychain miss to the submitting surface without leaking it', async () => {
-      vi.mocked(useAISettingsStore.getState).mockReturnValue({
-        assistantRoute: {
-          kind: 'provider',
-          provider: 'anthropic',
-          model: 'claude-sonnet-4-6',
-        },
-        provider: 'anthropic',
-        model: 'claude-sonnet-4-6',
-        agentTransport: null,
-        isConfigured: true,
-        providerStatuses: {
-          anthropic: { isConfigured: true },
-          openai: { isConfigured: true },
-        },
-        getApiKey: vi.fn().mockResolvedValue(null),
-      } as any);
+      vi.mocked(useAISettingsStore.getState).mockReturnValue(
+        configuredAnthropicSettings(
+          {
+            kind: 'provider',
+            provider: 'anthropic',
+            model: 'claude-sonnet-4-6',
+          },
+          vi.fn().mockResolvedValue(null)
+        ) as any
+      );
       const onNotStarted = vi.fn();
 
       await expect(
@@ -113,22 +76,16 @@ describe('useChatStore', () => {
     });
 
     it('returns a thrown pre-start keychain error to the submitting surface', async () => {
-      vi.mocked(useAISettingsStore.getState).mockReturnValue({
-        assistantRoute: {
-          kind: 'provider',
-          provider: 'anthropic',
-          model: 'claude-sonnet-4-6',
-        },
-        provider: 'anthropic',
-        model: 'claude-sonnet-4-6',
-        agentTransport: null,
-        isConfigured: true,
-        providerStatuses: {
-          anthropic: { isConfigured: true },
-          openai: { isConfigured: true },
-        },
-        getApiKey: vi.fn().mockRejectedValue(new Error('Keychain unavailable')),
-      } as any);
+      vi.mocked(useAISettingsStore.getState).mockReturnValue(
+        configuredAnthropicSettings(
+          {
+            kind: 'provider',
+            provider: 'anthropic',
+            model: 'claude-sonnet-4-6',
+          },
+          vi.fn().mockRejectedValue(new Error('Keychain unavailable'))
+        ) as any
+      );
       const onNotStarted = vi.fn();
 
       await expect(
@@ -146,22 +103,16 @@ describe('useChatStore', () => {
     });
 
     it('does not clear the focused conversation when a background send fails before start', async () => {
-      vi.mocked(useAISettingsStore.getState).mockReturnValue({
-        assistantRoute: {
-          kind: 'provider',
-          provider: 'anthropic',
-          model: 'claude-sonnet-4-6',
-        },
-        provider: 'anthropic',
-        model: 'claude-sonnet-4-6',
-        agentTransport: null,
-        isConfigured: true,
-        providerStatuses: {
-          anthropic: { isConfigured: true },
-          openai: { isConfigured: true },
-        },
-        getApiKey: vi.fn().mockResolvedValue(null),
-      } as any);
+      vi.mocked(useAISettingsStore.getState).mockReturnValue(
+        configuredAnthropicSettings(
+          {
+            kind: 'provider',
+            provider: 'anthropic',
+            model: 'claude-sonnet-4-6',
+          },
+          vi.fn().mockResolvedValue(null)
+        ) as any
+      );
       const focusedState = { ...createEmptyConversationState(), isLoading: true };
       useChatStore.setState({
         currentConversationId: 'focused-conversation',
@@ -420,22 +371,16 @@ describe('useChatStore', () => {
         releaseApiKey = resolve;
       });
       const getApiKey = vi.fn(() => apiKeyGate);
-      vi.mocked(useAISettingsStore.getState).mockReturnValue({
-        assistantRoute: {
-          kind: 'provider',
-          provider: 'anthropic',
-          model: 'claude-sonnet-4-6',
-        },
-        provider: 'anthropic',
-        model: 'claude-sonnet-4-6',
-        agentTransport: null,
-        isConfigured: true,
-        providerStatuses: {
-          anthropic: { isConfigured: true },
-          openai: { isConfigured: true },
-        },
-        getApiKey,
-      } as any);
+      vi.mocked(useAISettingsStore.getState).mockReturnValue(
+        configuredAnthropicSettings(
+          {
+            kind: 'provider',
+            provider: 'anthropic',
+            model: 'claude-sonnet-4-6',
+          },
+          getApiKey
+        ) as any
+      );
       vi.mocked(streamText).mockReturnValue(mockTextStream('Only once') as any);
 
       const first = useChatStore.getState().sendMessage('First', '/workspace', 'same-conversation');

@@ -123,6 +123,29 @@ export function createChatDatabaseMock() {
   };
 }
 
+export async function createChatPlatformMock({
+  projectPaths,
+  appDataDir,
+}: { projectPaths?: readonly string[]; appDataDir?: string } = {}) {
+  const { createRegisteredProjectPlatformFixture } =
+    await import('../../../test/ai/registered-project-platform-fixture');
+  return {
+    platform: vi.fn(() => ({
+      workspace: createRegisteredProjectPlatformFixture(projectPaths),
+      ...(appDataDir === undefined ? {} : { path: { appDataDir: async () => appDataDir } }),
+      agentSession: {
+        start: mockAgentSessionStart,
+        cancel: mockAgentSessionCancel,
+        onEvent: mockAgentSessionOnEvent,
+      },
+      conversationLedger: {
+        appendEvent: mockConversationLedgerAppendEvent,
+        unlinkConversation: vi.fn().mockResolvedValue({ ok: true }),
+      },
+    })),
+  };
+}
+
 export function resetUUID() {
   let uuidSuffix = 0;
   vi.spyOn(crypto, 'randomUUID').mockImplementation(
