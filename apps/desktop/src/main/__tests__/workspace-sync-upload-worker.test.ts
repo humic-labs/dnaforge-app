@@ -65,6 +65,14 @@ import {
 } from '../workspace-sync-upload-worker';
 import { createTestDb } from './test-db';
 import {
+  type BoundWorkspaceSeed,
+  seedBoundWorkspace,
+  queueRow,
+  queueCount,
+  bindingState,
+  enqueueWorkspaceAUpload,
+} from './workspace-sync-queue-fixture';
+import {
   enqueueWorkspaceSyncJob,
   markWorkspaceSyncJobFailed,
   requeueWorkspaceSyncJob,
@@ -1719,15 +1727,7 @@ describe('workspace sync upload worker', () => {
       nowMs,
     });
     try {
-      enqueueWorkspaceSyncJob(db, {
-        id: 'queue-a',
-        workspaceId: 1,
-        operation: 'upload',
-        idempotencyKey: 'upload:workspace-a:remote-base-a:head-a',
-        baseRemoteVersionId: 'remote-base-a',
-        localHeadSha: 'head-a',
-        nowMs,
-      });
+      enqueueWorkspaceAUpload(db, { id: 'queue-a', baseRemoteVersionId: 'remote-base-a', nowMs });
       let localHeadSha = 'head-a';
       let workingTreeDirty = false;
       let releaseUpload: (() => void) | undefined;
@@ -1969,13 +1969,10 @@ describe('workspace sync upload worker', () => {
 
   it('pauses timer, watcher, manual upload, and remote-pull admission while sync disables', async () => {
     const worker = makeWorker();
-    enqueueWorkspaceSyncJob(db, {
+    enqueueWorkspaceAUpload(db, {
       id: 'queue-paused',
-      workspaceId: 1,
-      operation: 'upload',
-      idempotencyKey: 'upload:workspace-a:remote-base-a:head-paused',
-      baseRemoteVersionId: 'remote-base-a',
       localHeadSha: 'head-paused',
+      baseRemoteVersionId: 'remote-base-a',
       nowMs: 40,
     });
 
@@ -3540,13 +3537,9 @@ describe('workspace sync upload worker', () => {
       localHeadSha: 'head-a',
       nowMs: 50,
     });
-    enqueueWorkspaceSyncJob(db, {
+    enqueueWorkspaceAUpload(db, {
       id: 'queue-a-later',
-      workspaceId: 1,
-      operation: 'upload',
-      idempotencyKey: 'upload:workspace-a:remote-base-a:head-a',
       baseRemoteVersionId: 'remote-base-a',
-      localHeadSha: 'head-a',
       nowMs: 60,
     });
     snapshotWorkspace.mockImplementation(async (workspaceUuid: string) => ({
@@ -3666,13 +3659,10 @@ describe('workspace sync upload worker', () => {
   });
 
   it('supersedes an older failed upload after a newer upload succeeds', async () => {
-    enqueueWorkspaceSyncJob(db, {
+    enqueueWorkspaceAUpload(db, {
       id: 'queue-old-failure',
-      workspaceId: 1,
-      operation: 'upload',
-      idempotencyKey: 'upload:workspace-a:remote-base-a:old-head',
-      baseRemoteVersionId: 'remote-base-a',
       localHeadSha: 'old-head',
+      baseRemoteVersionId: 'remote-base-a',
       nowMs: 10,
     });
     markWorkspaceSyncJobFailed(db, {
@@ -3701,13 +3691,10 @@ describe('workspace sync upload worker', () => {
   });
 
   it('deletes an obsolete disabled-upload snapshot after a newer upload succeeds', async () => {
-    const oldJob = enqueueWorkspaceSyncJob(db, {
+    const oldJob = enqueueWorkspaceAUpload(db, {
       id: 'queue-old-disabled',
-      workspaceId: 1,
-      operation: 'upload',
-      idempotencyKey: 'upload:workspace-a:remote-base-a:old-head',
-      baseRemoteVersionId: 'remote-base-a',
       localHeadSha: 'old-head',
+      baseRemoteVersionId: 'remote-base-a',
       bundleContentSha256: CONTENT_A,
       nowMs: 10,
     });
@@ -3823,46 +3810,12 @@ describe('workspace sync upload worker', () => {
   }
 });
 
-function seedSyncWorkspace(
-  db: Database.Database,
-  input: {
-    workspaceId: number;
-    workspaceUuid: string;
-    accountId: string;
-    remoteWorkspaceId: string;
-    remoteLatestVersionId: string | null;
-    remoteLatestVersionNumber: number | null;
-    remoteLatestContentSha256: string | null;
-  }
-): void {
+function seedSyncWorkspace(db: Database.Database, input: BoundWorkspaceSeed): void {
   db.prepare(
     `INSERT OR IGNORE INTO workspace_sync_device (id, device_id, created_at, updated_at)
      VALUES (1, 'device-a', 1, 1)`
   ).run();
-  db.prepare(
-    `INSERT INTO workspaces (id, name, path, repo_uuid, created_at, last_opened_at)
-     VALUES (?, ?, ?, ?, 1, 1)`
-  ).run(
-    input.workspaceId,
-    'Project A',
-    `/managed/${input.workspaceUuid}/repo`,
-    input.workspaceUuid
-  );
-  db.prepare(
-    `INSERT INTO workspace_sync_bindings (
-      workspace_id, workspace_uuid, owner_account_id, remote_workspace_id,
-      enabled, remote_latest_version_id, remote_latest_version_number,
-      remote_latest_content_sha256, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, 1, ?, ?, ?, 1, 1)`
-  ).run(
-    input.workspaceId,
-    input.workspaceUuid,
-    input.accountId,
-    input.remoteWorkspaceId,
-    input.remoteLatestVersionId,
-    input.remoteLatestVersionNumber,
-    input.remoteLatestContentSha256
-  );
+  seedBoundWorkspace(db, input);
 }
 
 function snapshot(workspaceUuid: string, contentSha256: string, localHeadSha: string) {
@@ -4035,26 +3988,6 @@ function uploadSnapshotCount(db: Database.Database, jobId: string): number {
       .prepare(`SELECT COUNT(*) AS count FROM workspace_sync_upload_snapshots WHERE job_id = ?`)
       .get(jobId) as { count: number }
   ).count;
-}
-
-function queueRow(db: Database.Database, id: string): Record<string, unknown> {
-  return db.prepare(`SELECT * FROM workspace_sync_queue WHERE id = ?`).get(id) as Record<
-    string,
-    unknown
-  >;
-}
-
-function queueCount(db: Database.Database): number {
-  return (
-    db.prepare(`SELECT COUNT(*) AS count FROM workspace_sync_queue`).get() as { count: number }
-  ).count;
-}
-
-function bindingState(db: Database.Database): Record<string, unknown> {
-  return db.prepare(`SELECT * FROM workspace_sync_bindings WHERE workspace_id = 1`).get() as Record<
-    string,
-    unknown
-  >;
 }
 
 function latestVersion(db: Database.Database): Record<string, unknown> {

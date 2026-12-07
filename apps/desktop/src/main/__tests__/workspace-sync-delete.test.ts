@@ -13,6 +13,11 @@ import {
 } from '../workspace-sync-delete';
 import { readWorkspaceSyncStatus } from '../workspace-sync-status';
 import { createTestDb } from './test-db';
+import {
+  seedBoundWorkspace,
+  queueRow,
+  bindingState as bindingRow,
+} from './workspace-sync-queue-fixture';
 import { markWorkspaceSyncJobFailed } from '../workspace-sync-queue';
 import {
   readPendingWorkspaceSyncRendererRefresh,
@@ -244,17 +249,13 @@ describe('workspace sync cloud delete action', () => {
 });
 
 function seedSyncedWorkspace(db: Database.Database): void {
-  db.prepare(
-    `INSERT INTO workspaces (id, name, path, repo_uuid, created_at, last_opened_at)
-     VALUES (1, 'Project A', '/managed/workspace-a/repo', 'workspace-a', 1, 1)`
-  ).run();
-  db.prepare(
-    `INSERT INTO workspace_sync_bindings (
-      workspace_id, workspace_uuid, owner_account_id, remote_workspace_id,
-      enabled, remote_latest_version_id, remote_latest_version_number,
-      remote_latest_content_sha256, last_acked_local_head_sha, created_at, updated_at
-    ) VALUES (1, 'workspace-a', 'account-a', ?, 1, ?, 2, ?, 'head-a', 1, 1)`
-  ).run(REMOTE_WORKSPACE_ID, REMOTE_VERSION_ID, HASH);
+  seedBoundWorkspace(db, {
+    remoteWorkspaceId: REMOTE_WORKSPACE_ID,
+    remoteLatestVersionId: REMOTE_VERSION_ID,
+    remoteLatestVersionNumber: 2,
+    remoteLatestContentSha256: HASH,
+    lastAckedLocalHeadSha: 'head-a',
+  });
   db.prepare(
     `INSERT INTO workspace_sync_versions (
       id, workspace_id, remote_version_id, version_number, content_sha256,
@@ -271,22 +272,8 @@ function seedSyncedWorkspace(db: Database.Database): void {
   ).run(REMOTE_VERSION_ID);
 }
 
-function bindingRow(db: Database.Database): Record<string, unknown> {
-  return db.prepare(`SELECT * FROM workspace_sync_bindings WHERE workspace_id = 1`).get() as Record<
-    string,
-    unknown
-  >;
-}
-
 function versionRow(db: Database.Database): Record<string, unknown> {
   return db.prepare(`SELECT * FROM workspace_sync_versions WHERE workspace_id = 1`).get() as Record<
-    string,
-    unknown
-  >;
-}
-
-function queueRow(db: Database.Database, id: string): Record<string, unknown> {
-  return db.prepare(`SELECT * FROM workspace_sync_queue WHERE id = ?`).get(id) as Record<
     string,
     unknown
   >;

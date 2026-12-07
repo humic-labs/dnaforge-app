@@ -13,6 +13,12 @@ import {
   requeueWorkspaceSyncJob,
 } from '../workspace-sync-queue';
 import { createTestDb } from './test-db';
+import {
+  seedBoundWorkspace,
+  queueCount,
+  seedSyncDevice,
+  enqueueWorkspaceAUpload,
+} from './workspace-sync-queue-fixture';
 
 describe('workspace sync queue reducer', () => {
   let db: Database.Database;
@@ -20,7 +26,8 @@ describe('workspace sync queue reducer', () => {
   beforeEach(() => {
     db = createTestDb();
     ensureSchema(db, ':memory:');
-    seedSyncWorkspace(db, { workspaceId: 1, workspaceUuid: 'workspace-a', accountId: 'account-a' });
+    seedSyncDevice(db);
+    seedBoundWorkspace(db, { name: 'workspace-a', remoteWorkspaceId: 'remote-workspace-a' });
   });
 
   it('retains native accepted identity for automatic retry and rotates it for a failed upload retry', () => {
@@ -140,21 +147,13 @@ describe('workspace sync queue reducer', () => {
   });
 
   it('collapses duplicate enqueue attempts by idempotency key', () => {
-    const first = enqueueWorkspaceSyncJob(db, {
+    const first = enqueueWorkspaceAUpload(db, {
       id: 'queue-a',
-      workspaceId: 1,
-      operation: 'upload',
-      idempotencyKey: 'upload:workspace-a:head-a',
-      localHeadSha: 'head-a',
       bundleContentSha256: sha('a'),
       nowMs: 100,
     });
-    const second = enqueueWorkspaceSyncJob(db, {
+    const second = enqueueWorkspaceAUpload(db, {
       id: 'queue-b',
-      workspaceId: 1,
-      operation: 'upload',
-      idempotencyKey: 'upload:workspace-a:head-a',
-      localHeadSha: 'head-a',
       bundleContentSha256: sha('a'),
       nowMs: 200,
     });
@@ -166,14 +165,7 @@ describe('workspace sync queue reducer', () => {
   });
 
   it('pauses jobs for the wrong active account and unpauses them when that owner is active', () => {
-    enqueueWorkspaceSyncJob(db, {
-      id: 'queue-a',
-      workspaceId: 1,
-      operation: 'upload',
-      idempotencyKey: 'upload:workspace-a:head-a',
-      localHeadSha: 'head-a',
-      nowMs: 100,
-    });
+    enqueueWorkspaceAUpload(db, { id: 'queue-a', nowMs: 100 });
 
     expect(
       recoverWorkspaceSyncQueue(db, {
@@ -205,14 +197,7 @@ describe('workspace sync queue reducer', () => {
   });
 
   it('recovers stale running locks on restart before claiming due work', () => {
-    enqueueWorkspaceSyncJob(db, {
-      id: 'queue-a',
-      workspaceId: 1,
-      operation: 'upload',
-      idempotencyKey: 'upload:workspace-a:head-a',
-      localHeadSha: 'head-a',
-      nowMs: 100,
-    });
+    enqueueWorkspaceAUpload(db, { id: 'queue-a', nowMs: 100 });
     expect(claimNextWorkspaceSyncJob(db, claimInput('account-a', 110))).toMatchObject({
       status: 'running',
       lockedByDeviceId: 'device-a',
@@ -249,14 +234,7 @@ describe('workspace sync queue reducer', () => {
   });
 
   it('schedules retryable failures and leaves terminal failures unclaimable', () => {
-    enqueueWorkspaceSyncJob(db, {
-      id: 'queue-a',
-      workspaceId: 1,
-      operation: 'upload',
-      idempotencyKey: 'upload:workspace-a:head-a',
-      localHeadSha: 'head-a',
-      nowMs: 100,
-    });
+    enqueueWorkspaceAUpload(db, { id: 'queue-a', nowMs: 100 });
     expect(claimNextWorkspaceSyncJob(db, claimInput('account-a', 110))).toMatchObject({
       attemptCount: 1,
     });
@@ -301,14 +279,7 @@ describe('workspace sync queue reducer', () => {
   });
 
   it('keeps an account-change failure retryable past the attempt budget so the owner can resume it ', async () => {
-    enqueueWorkspaceSyncJob(db, {
-      id: 'queue-acct',
-      workspaceId: 1,
-      operation: 'upload',
-      idempotencyKey: 'upload:workspace-a:head-acct',
-      localHeadSha: 'head-acct',
-      nowMs: 100,
-    });
+    enqueueWorkspaceAUpload(db, { id: 'queue-acct', localHeadSha: 'head-acct', nowMs: 100 });
     expect(claimNextWorkspaceSyncJob(db, claimInput('account-a', 110))).toMatchObject({
       id: 'queue-acct',
       attemptCount: 1,
@@ -397,14 +368,7 @@ describe('workspace sync queue reducer', () => {
   });
 
   it('does not claim uploads while a workspace has a failed recovery quarantine', () => {
-    enqueueWorkspaceSyncJob(db, {
-      id: 'upload-a',
-      workspaceId: 1,
-      operation: 'upload',
-      idempotencyKey: 'upload:workspace-a:head-a',
-      localHeadSha: 'head-a',
-      nowMs: 100,
-    });
+    enqueueWorkspaceAUpload(db, { id: 'upload-a', nowMs: 100 });
     enqueueWorkspaceSyncJob(db, {
       id: 'recovery-a',
       workspaceId: 1,
@@ -427,14 +391,7 @@ describe('workspace sync queue reducer', () => {
   });
 
   it('keeps NETWORK failures retryable past the attempt budget', () => {
-    enqueueWorkspaceSyncJob(db, {
-      id: 'queue-a',
-      workspaceId: 1,
-      operation: 'upload',
-      idempotencyKey: 'upload:workspace-a:head-a',
-      localHeadSha: 'head-a',
-      nowMs: 100,
-    });
+    enqueueWorkspaceAUpload(db, { id: 'queue-a', nowMs: 100 });
 
     let nowMs = 110;
     for (let attempt = 1; attempt <= 6; attempt += 1) {
@@ -466,14 +423,7 @@ describe('workspace sync queue reducer', () => {
   });
 
   it('requeues a failed job for immediate claim and can reset the attempt budget', () => {
-    enqueueWorkspaceSyncJob(db, {
-      id: 'queue-a',
-      workspaceId: 1,
-      operation: 'upload',
-      idempotencyKey: 'upload:workspace-a:head-a',
-      localHeadSha: 'head-a',
-      nowMs: 100,
-    });
+    enqueueWorkspaceAUpload(db, { id: 'queue-a', nowMs: 100 });
     claimNextWorkspaceSyncJob(db, claimInput('account-a', 110));
     markWorkspaceSyncJobFailed(db, {
       id: 'queue-a',
@@ -549,14 +499,7 @@ describe('workspace sync queue reducer', () => {
   });
 
   it('does not claim work while a restore lock is active and ignores terminal jobs', () => {
-    enqueueWorkspaceSyncJob(db, {
-      id: 'queue-a',
-      workspaceId: 1,
-      operation: 'upload',
-      idempotencyKey: 'upload:workspace-a:head-a',
-      localHeadSha: 'head-a',
-      nowMs: 100,
-    });
+    enqueueWorkspaceAUpload(db, { id: 'queue-a', nowMs: 100 });
     db.prepare(
       `INSERT INTO workspace_sync_restore_locks (
         workspace_id, lock_id, status, started_at, expires_at
@@ -579,33 +522,6 @@ describe('workspace sync queue reducer', () => {
   });
 });
 
-function seedSyncWorkspace(
-  db: Database.Database,
-  input: { workspaceId: number; workspaceUuid: string; accountId: string }
-): void {
-  db.prepare(
-    `INSERT INTO workspace_sync_device (id, device_id, created_at, updated_at)
-     VALUES (1, 'device-a', 1, 1)`
-  ).run();
-  db.prepare(
-    `INSERT INTO workspaces (id, name, path, repo_uuid, created_at, last_opened_at)
-     VALUES (?, ?, ?, ?, ?, ?)`
-  ).run(
-    input.workspaceId,
-    input.workspaceUuid,
-    `/managed/${input.workspaceUuid}/repo`,
-    input.workspaceUuid,
-    1,
-    1
-  );
-  db.prepare(
-    `INSERT INTO workspace_sync_bindings (
-      workspace_id, workspace_uuid, owner_account_id, remote_workspace_id,
-      enabled, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, 1, 1, 1)`
-  ).run(input.workspaceId, input.workspaceUuid, input.accountId, `remote-${input.workspaceUuid}`);
-}
-
 function claimInput(activeAccountId: string, nowMs: number) {
   return {
     activeAccountId,
@@ -618,12 +534,6 @@ function queueStatus(db: Database.Database, id: string): string {
   return (
     db.prepare(`SELECT status FROM workspace_sync_queue WHERE id = ?`).get(id) as { status: string }
   ).status;
-}
-
-function queueCount(db: Database.Database): number {
-  return (
-    db.prepare(`SELECT COUNT(*) AS count FROM workspace_sync_queue`).get() as { count: number }
-  ).count;
 }
 
 function sha(char: string): string {

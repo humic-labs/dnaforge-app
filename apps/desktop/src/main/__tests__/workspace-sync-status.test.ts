@@ -11,6 +11,7 @@ import {
   type WorkspaceSyncStatusDeps,
 } from '../workspace-sync-status';
 import { createTestDb } from './test-db';
+import { seedBoundWorkspace } from './workspace-sync-queue-fixture';
 
 describe('workspace sync main-process status model', () => {
   let db: Database.Database;
@@ -26,10 +27,8 @@ describe('workspace sync main-process status model', () => {
     ensureSchema(db, ':memory:');
     dirtyByWorkspace = {};
     activeAccountId = 'account-a';
-    seedSyncWorkspace(db, {
-      workspaceId: 1,
-      workspaceUuid: 'workspace-a',
-      accountId: 'account-a',
+    seedBoundWorkspace(db, {
+      name: 'workspace-a',
       remoteWorkspaceId: 'remote-a',
       lastAckedLocalHeadSha: 'head-a',
     });
@@ -374,41 +373,6 @@ describe('workspace sync main-process status model', () => {
     };
   }
 });
-
-function seedSyncWorkspace(
-  db: Database.Database,
-  input: {
-    workspaceId: number;
-    workspaceUuid: string;
-    accountId: string;
-    remoteWorkspaceId: string | null;
-    lastAckedLocalHeadSha: string | null;
-  }
-): void {
-  db.prepare(
-    `INSERT INTO workspaces (id, name, path, repo_uuid, created_at, last_opened_at)
-     VALUES (?, ?, ?, ?, ?, ?)`
-  ).run(
-    input.workspaceId,
-    input.workspaceUuid,
-    `/managed/${input.workspaceUuid}/repo`,
-    input.workspaceUuid,
-    1,
-    1
-  );
-  db.prepare(
-    `INSERT INTO workspace_sync_bindings (
-      workspace_id, workspace_uuid, owner_account_id, remote_workspace_id,
-      enabled, last_acked_local_head_sha, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, 1, ?, 1, 1)`
-  ).run(
-    input.workspaceId,
-    input.workspaceUuid,
-    input.accountId,
-    input.remoteWorkspaceId,
-    input.lastAckedLocalHeadSha
-  );
-}
 
 function seedQueue(
   db: Database.Database,

@@ -130,6 +130,7 @@ import {
   parseHostedResourceBindings,
 } from '../../shared/hosted-resource-bindings';
 import { createTestDb } from './test-db';
+import { seedBoundWorkspace } from './workspace-sync-queue-fixture';
 import { getDirtyState, setDirtyState } from '../dirty-state-cache';
 import {
   configureWorkspaceSyncRestoreTelemetry,
@@ -3899,17 +3900,14 @@ function addNotebookWithMissingPayload(bundle: WorkspaceSyncBundleV2): void {
 }
 
 function seedExistingSyncedWorkspace(db: Database.Database, path: string): void {
-  db.prepare(
-    `INSERT INTO workspaces (id, name, path, repo_uuid, created_at, last_opened_at)
-     VALUES (1, 'Project A', ?, 'workspace-a', 1, 1)`
-  ).run(path);
-  db.prepare(
-    `INSERT INTO workspace_sync_bindings (
-      workspace_id, workspace_uuid, owner_account_id, remote_workspace_id, enabled,
-      remote_latest_version_id, remote_latest_version_number, remote_latest_content_sha256,
-      last_acked_local_head_sha, created_at, updated_at
-    ) VALUES (1, 'workspace-a', 'account-a', ?, 1, ?, 3, ?, 'head-a', 1, 1)`
-  ).run(REMOTE_WORKSPACE_ID, REMOTE_VERSION_ID, validBundle().provenance.contentSha256);
+  seedBoundWorkspace(db, {
+    workspacePath: path,
+    remoteWorkspaceId: REMOTE_WORKSPACE_ID,
+    remoteLatestVersionId: REMOTE_VERSION_ID,
+    remoteLatestVersionNumber: 3,
+    remoteLatestContentSha256: validBundle().provenance.contentSha256,
+    lastAckedLocalHeadSha: 'head-a',
+  });
 }
 
 function seedExistingLocalWorkspace(db: Database.Database, path: string): void {
