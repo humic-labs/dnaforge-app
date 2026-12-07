@@ -8,7 +8,7 @@ import {
   createLinearSequenceGlyphStyles,
 } from '../shared/linear-sequence-glyph';
 import type { BUILTIN_TRACK_TYPES } from '../../../tracks/builtins';
-import { sequenceReadBaseAt, type TraceData } from '@waypoint/sequence-utils';
+import { IUPAC_EXPANSION, sequenceReadBaseAt, type TraceData } from '@waypoint/sequence-utils';
 import type {
   PixiLinearTrackRenderer,
   TrackHitResult,
@@ -39,6 +39,7 @@ export type SequenceReadTrackData =
       readonly quality?: ReadonlyArray<number>;
       readonly baseToColumn: ReadonlyArray<number>;
       readonly mutationColumns: ReadonlyArray<number>;
+      readonly insertionColumns?: ReadonlyArray<number>;
       readonly deletionColumns: ReadonlyArray<number>;
       readonly cycleLength?: number;
     };
@@ -142,6 +143,42 @@ function readLetterOpacity(args: TrackPaintArgs): number {
     (args.pathMapper.sequenceOpacity ?? 1) *
     Math.max(0, Math.min(1, (args.pathMapper.pixelsPerBp - 2) / 3))
   );
+}
+
+type Alignment = Extract<SequenceReadTrackData, { kind: 'alignment' }>;
+const alignmentChanges = new WeakMap<Alignment, number[]>();
+function changedAlignmentColumns(data: Alignment) {
+  const cached = alignmentChanges.get(data);
+  if (cached) return cached;
+  const columns: number[] = [];
+  const reference = data.alignedReference.toUpperCase();
+  const query = data.alignedQuery.toUpperCase();
+  const length = Math.min(reference.length, query.length);
+  for (const span of data.coveredColumns ?? [{ start: 0, end: length }]) {
+    let start = Math.max(span.start, 0);
+    let end = Math.min(span.end, length);
+    while (start < end && (reference[start] === '-' || query[start] === '-')) start++;
+    while (end > start && (reference[end - 1] === '-' || query[end - 1] === '-')) end--;
+    for (let col = start; col < end; col++) {
+      const base = query[col];
+      const ref = reference[col];
+      if (base === ref || base === 'N' || ref === 'N') continue;
+      if (base !== '-' && ref !== '-') {
+        const called = IUPAC_EXPANSION[base];
+        const expected = IUPAC_EXPANSION[ref];
+        if (!called || !expected || Array.from(called).some((symbol) => expected.includes(symbol)))
+          continue;
+      }
+      columns.push(col);
+    }
+  }
+  columns.sort((a, b) => a - b);
+  alignmentChanges.set(data, columns);
+  return columns;
+}
+
+function paintVariantMark(graphics: Graphics, x: number, y: number, gap: boolean, alpha: number) {
+  graphics.rect(x - 2, y - 7, 4, 14).fill({ color: gap ? 0xc05508 : 0xc62346, alpha });
 }
 
 function drawBase(
@@ -450,6 +487,29 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
     const pixelsPerBase = args.pathMapper.pixelsPerBp;
     const baseY = state.label?.visible ? 29 : args.layoutEntry.height / 2;
     const letterOpacity = readLetterOpacity(args);
+    if (letterOpacity < 1) {
+      const columns = changedAlignmentColumns(data);
+      let lastX = -Infinity;
+      for (
+        let i = firstBaseAtOrAfter(columns, bounds.start);
+        i < columns.length && columns[i] < bounds.end;
+        i++
+      ) {
+        const c = columns[i];
+        const x = args.pathMapper.bpLeftX(c) + pixelsPerBase / 2;
+        if (x - lastX >= 1) {
+          paintVariantMark(
+            state.marks,
+            x,
+            baseY,
+            data.alignedReference[c] === '-' || data.alignedQuery[c] === '-',
+            1 - letterOpacity
+          );
+          lastX = x;
+        }
+        if (!letterOpacity) counts.mutationColumns++;
+      }
+    }
     const spans = data.coveredColumns ?? [bounds];
     for (const span of spans) {
       const start = Math.max(span.start, bounds.start);
@@ -468,7 +528,7 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
               alpha: 0.55 * (1 - letterOpacity),
             });
       }
-      let lastMarkX = -Infinity;
+      if (!letterOpacity) continue;
       for (let column = start; column < end; column += 1) {
         const query = data.alignedQuery[column] ?? '-';
         const reference = data.alignedReference[column] ?? '-';
@@ -481,14 +541,6 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
             state.marks
               .rect(x, baseY - 10, Math.max(1, pixelsPerBase), 19)
               .fill({ color, alpha: 0.2 * letterOpacity });
-          const centerX = x + pixelsPerBase / 2;
-          if (letterOpacity < 1 && centerX - lastMarkX >= 1) {
-            state.marks
-              .moveTo(centerX, baseY - 2.5)
-              .lineTo(centerX, baseY + 2.5)
-              .stroke({ color, width: 1, alpha: 0.8 * (1 - letterOpacity) });
-            lastMarkX = centerX;
-          }
           counts.mutationColumns += 1;
         }
         if (letterOpacity === 0) continue;
@@ -537,6 +589,26 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
     const dark = args.theme.mode === 'dark';
     const letterOpacity = readLetterOpacity(args);
     const qualityOpacity = Math.max(0, Math.min(1, (pixelsPerBase - 1) / 2));
+    if (letterOpacity < 1) {
+      const y = lettersTop + letterHeight / 2;
+      for (const [columns, gap] of [
+        [mutationSet, false],
+        [deletionSet, true],
+        [data.insertionColumns ?? [], true],
+      ] as const) {
+        for (const pos of columns) {
+          const c = cycle ? ((pos % cycle) + cycle) % cycle : pos;
+          if (c >= bounds.start && c < bounds.end)
+            paintVariantMark(
+              state.marks,
+              args.pathMapper.bpLeftX(c) + pixelsPerBase / 2,
+              y,
+              gap,
+              1 - letterOpacity
+            );
+        }
+      }
+    }
     const showBases = letterOpacity > 0;
     const detailEnd = qualityOpacity > 0 || showBases ? bounds.end : bounds.start;
     for (let column = bounds.start; column < detailEnd; column += 1) {

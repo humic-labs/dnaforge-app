@@ -37,6 +37,7 @@ export interface SharedSangerLane {
   readonly quality?: ReadonlyArray<number>;
   readonly baseToColumn: ReadonlyArray<number>;
   readonly mutationColumns: ReadonlyArray<number>;
+  readonly insertionColumns?: ReadonlyArray<number>;
   readonly deletionColumns: ReadonlyArray<number>;
   readonly cycleLength?: number;
   readonly sourcePeakPositions?: ReadonlyArray<number>;
@@ -172,6 +173,10 @@ function sangerLane(
   });
   const projectedColumns = sourceColumns.map((column) => remapVirtualColumn(column, axis));
   const insertions = options.insertionPeaks ?? [];
+  const insertionIndices = new Set(insertions.map(({ peak }) => peak));
+  const firstAlignedPeak = projectedColumns.findIndex((_, peak) => !insertionIndices.has(peak));
+  let lastAlignedPeak = projectedColumns.length - 1;
+  while (lastAlignedPeak >= 0 && insertionIndices.has(lastAlignedPeak)) lastAlignedPeak--;
   const leadingWidth = insertions.filter(({ boundary }) => boundary === 0).length;
   for (const { peak, boundary, index } of insertions) {
     if (boundary === 0) {
@@ -200,6 +205,11 @@ function sangerLane(
     mutationColumns: (options.mutationColumns ?? []).map((column) =>
       remapVirtualColumn(column, axis)
     ),
+    insertionColumns: gapped
+      ? insertions
+          .filter(({ peak }) => peak > firstAlignedPeak && peak < lastAlignedPeak)
+          .map(({ peak }) => projectedColumns[peak])
+      : [],
     deletionColumns: (options.deletionColumns ?? []).map((column) =>
       remapVirtualColumn(column, axis)
     ),

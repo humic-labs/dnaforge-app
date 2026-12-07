@@ -39,6 +39,7 @@ describe('Sanger call geometry', () => {
       cycleLength: 10,
       quality: [40, 0],
       mutationColumns: [10],
+      insertionColumns: [11],
       deletionColumns: [9, 10],
       mixedCalls: new Map([[1, 'M']]),
       baseToColumn: [8, 11],
@@ -71,7 +72,7 @@ describe('Sanger call geometry', () => {
     const glyphs = Array.from({ length: geometry.instanceCount }, (_, i) =>
       Array.from(values.slice(i * 13, (i + 1) * 13))
     )
-      .filter((record) => record[2] >= 4)
+      .filter((record) => record[2] >= 5)
       .map((record) => ({
         column: record[1],
         kind: record[2],
@@ -80,10 +81,10 @@ describe('Sanger call geometry', () => {
         tint: record[12],
       }));
     expect(glyphs).toEqual([
-      { column: 1, kind: 4, count: 1, uv: 0.25, tint: 1 },
-      { column: 8, kind: 4, count: 1, uv: 0, tint: 0 },
-      { column: 0, kind: 5, count: 1, uv: 0.5, tint: 2 },
-      { column: 9, kind: 5, count: 1, uv: 0.5, tint: 0 },
+      { column: 1, kind: 5, count: 1, uv: 0.25, tint: 1 },
+      { column: 8, kind: 5, count: 1, uv: 0, tint: 0 },
+      { column: 0, kind: 6, count: 1, uv: 0.5, tint: 2 },
+      { column: 9, kind: 6, count: 1, uv: 0.5, tint: 0 },
     ]);
     expect(layer.getDiagnostics(args)).toMatchObject({
       baseGlyphs: 4,
@@ -95,6 +96,37 @@ describe('Sanger call geometry', () => {
     expect(layer.callVisibility({ ...args, contentClipTopPx: 80 })).toEqual({
       basesVisible: true,
       qualityVisible: false,
+    });
+    const zoomedOut = {
+      ...args,
+      pathMapper: { ...args.pathMapper, pixelsPerBp: 0.4 },
+    };
+    layer.paint(zoomedOut, data, {
+      traceTop: 2,
+      baseline: 58,
+      lettersTop: 80,
+      letterHeight: 16,
+      letterOpacity: 0,
+    });
+    expect(geometry.instanceCount).toBe(4);
+    expect(
+      Array.from({ length: geometry.instanceCount }, (_, i) => [
+        values[13 * i + 2],
+        values[13 * i + 1],
+      ])
+    ).toEqual([
+      [0, 0],
+      [1, 0],
+      [1, 9],
+      [2, 1],
+    ]);
+    expect(layer.getDiagnostics(zoomedOut)).toMatchObject({
+      baseGlyphs: 0,
+      qualityBars: 0,
+      mutationColumns: 1,
+      deletionColumns: 2,
+      geometryBuildCount: 1,
+      bufferUploadCount: 1,
     });
     layer.destroy();
   });

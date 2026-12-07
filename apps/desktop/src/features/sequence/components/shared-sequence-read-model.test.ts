@@ -83,6 +83,7 @@ describe('shared sequence/read scene', () => {
     expect(scene.lanes[0]).toMatchObject({
       id: 'sanger-attached-read-1',
       baseToColumn: [2, 3, 4, 5],
+      insertionColumns: [],
       cycleLength: 4,
       mutationColumns: [5],
       deletionColumns: [4],
@@ -172,6 +173,34 @@ describe('shared sequence/read scene', () => {
         mutationColumns: [3],
       }),
     ]);
+  });
+
+  it('marks only interior insertion peaks on the gapped axis', () => {
+    const scene = buildSharedSequenceReadScene({
+      genome: genome(),
+      documentId: 'reference',
+      coordinateSpace: { mode: 'gapped', gappedSequence: '-AC-GT', alignedQuery: 'AGCT--' },
+      alignmentLanes: [
+        {
+          kind: 'alignment',
+          id: 'partial',
+          label: 'Partial',
+          alignedReference: '-AC-GT',
+          alignedQuery: 'AA-GT-',
+          sanger: {
+            trace,
+            sequence: 'AAGT',
+            baseToColumn: [0, 0, 2, 2],
+            totalColumns: 4,
+            insertionPeaks: [
+              { peak: 0, boundary: 0, index: 0 },
+              { peak: 2, boundary: 2, index: 0 },
+            ],
+          },
+        },
+      ],
+    });
+    expect(scene.lanes[0]).toMatchObject({ baseToColumn: [0, 1, 3, 4], insertionColumns: [3] });
   });
 
   it('rejects an alignment from another reference instead of painting shifted data', () => {

@@ -46,10 +46,11 @@ type Metrics = {
 };
 const MUTATION = 0,
   DELETION = 1,
-  QUALITY = 2,
-  DIVIDER = 3,
-  LETTER = 4,
-  GAPS = 5;
+  INSERTION = 2,
+  QUALITY = 3,
+  DIVIDER = 4,
+  LETTER = 5,
+  GAPS = 6;
 const STRIDE = 13;
 const corners = new Float32Array([0, 0, 0, 1, 1, 1, 0, 0, 1, 1, 1, 0]);
 const atlases = new WeakMap<Renderer, { atlas: LinearNucleotideGlyphAtlas; refs: number }>();
@@ -84,21 +85,25 @@ void main() {
   vRepeat = vec4(0.0);
   vUvRange = aUv.xz;
   vUv = mix(aUv.xy,aUv.zw,aCorner);
-  vLetter = step(3.5,kind);
-  if (kind < 0.5) {
-    vColor = vec4(vec3(239,68,68)/255.0,0.16*opacity);
-  } else if (kind < 1.5) {
-    vColor = vec4(vec3(249,115,22)/255.0,0.22*opacity);
-  } else if (kind < 2.5) {
+  vLetter = step(4.5,kind);
+  if (kind < 2.5) {
+    float centerY = uMetrics.z + uMetrics.w * 0.5;
+    vec2 marker = vec2(x + scale*0.5 + (aCorner.x-0.5)*4.0, centerY + (aCorner.y-0.5)*14.0);
+    pos = mix(marker,pos,opacity);
+    vec3 overviewColor = kind < 0.5 ? vec3(198,35,70) : vec3(192,85,8);
+    vec3 detailColor = kind < 0.5 ? vec3(239,68,68) : vec3(249,115,22);
+    float detailAlpha = kind < 0.5 ? 0.16 : (kind < 1.5 ? 0.22 : 0.0);
+    vColor = vec4(mix(overviewColor,detailColor,opacity)/255.0,mix(1.0,detailAlpha,opacity));
+  } else if (kind < 3.5) {
     pos.y = uMetrics.z - (1.0-aCorner.y)*max(1.0,22.0*value);
     vColor = vec4(mix(vec3(15,23,42), vec3(226,232,240), dark)/255.0,(0.05+0.13*value)*qualityOpacity);
-  } else if (kind < 3.5) {
+  } else if (kind < 4.5) {
     pos = vec2(x+scale-1.0+aCorner.x,uMetrics.y+22.0*aCorner.y);
     vColor = vec4(vec3(148,163,184)/255.0,0.18*step(2.0,scale));
   } else {
     vec2 offset = mix(aGlyph.xy,aGlyph.zw,aCorner)*fontScale;
     pos = vec2(x+scale*0.5+offset.x, uMetrics.z+uMetrics.w*0.5+offset.y);
-    if (kind > 4.5) {
+    if (kind > 5.5) {
       pos.x = x + aCorner.x*value*scale;
       vRepeat = vec4(aCorner.x*value, scale, aGlyph.x*fontScale, (aGlyph.z-aGlyph.x)*fontScale);
     }
@@ -151,6 +156,7 @@ function buildMarks(data: Read, atlas: LinearNucleotideGlyphAtlas) {
     marks.push({ column, kind, value, glyph, tint });
   for (const column of mutated) push(column, MUTATION);
   for (const column of deleted) push(column, DELETION);
+  for (const column of data.insertionColumns ?? []) push(normalize(column), INSERTION);
   const hyphen = atlas.glyphs.get('-')!;
   const columns = data.baseToColumn;
   const limit = cycle ? columns[0] + cycle : Infinity;
@@ -208,7 +214,10 @@ export class SangerCallLayer {
   private columnsByKind: number[][] = [];
   private offsets: number[] = [];
   private builds = 0;
-  constructor(private readonly renderer: Renderer, camera: Float32Array) {
+  constructor(
+    private readonly renderer: Renderer,
+    camera: Float32Array
+  ) {
     let shared = atlases.get(renderer);
     if (!shared) {
       shared = { atlas: createLinearNucleotideGlyphAtlas(renderer, true), refs: 0 };
@@ -265,6 +274,7 @@ export class SangerCallLayer {
       prev.gapped !== data.gapped ||
       prev.cycleLength !== data.cycleLength ||
       prev.mutationColumns !== data.mutationColumns ||
+      prev.insertionColumns !== data.insertionColumns ||
       prev.deletionColumns !== data.deletionColumns
     )
       this.rebuild(data);
@@ -276,8 +286,11 @@ export class SangerCallLayer {
       Number(args.theme.mode === 'dark'),
       0,
     ]);
-    this.mesh.visible =
-      this.marks.length > 0 && (metrics.letterOpacity > 0 || args.pathMapper.pixelsPerBp > 1);
+    this.geometry.instanceCount =
+      metrics.letterOpacity === 0 && args.pathMapper.pixelsPerBp <= 1
+        ? this.offsets[QUALITY]
+        : this.marks.length;
+    this.mesh.visible = this.geometry.instanceCount > 0;
   }
   private rebuild(data: Read) {
     const built = buildMarks(data, this.atlas);
@@ -313,7 +326,6 @@ export class SangerCallLayer {
         );
     });
     this.buffer.data = packed;
-    this.geometry.instanceCount = this.marks.length;
     this.builds++;
   }
   getDiagnostics(args: TrackPaintArgs) {
@@ -333,10 +345,10 @@ export class SangerCallLayer {
     const count = (columns: number[]) =>
       firstBaseAtOrAfter(columns, end) - firstBaseAtOrAfter(columns, start);
     if (scale > 1) counts.qualityBars = count(this.columnsByKind[QUALITY]);
+    counts.mutationColumns = count(this.columnsByKind[MUTATION]);
+    counts.deletionColumns = count(this.columnsByKind[DELETION]);
     if (this.style[1] > 0) {
       counts.baseGlyphs = count(this.columnsByKind[LETTER]);
-      counts.mutationColumns = count(this.columnsByKind[MUTATION]);
-      counts.deletionColumns = count(this.columnsByKind[DELETION]);
       for (const { column, value } of this.visibleMarks(GAPS, start, end)) {
         counts.baseGlyphs += Math.max(0, Math.min(end, column + value) - Math.max(start, column));
       }

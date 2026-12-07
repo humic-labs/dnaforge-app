@@ -137,6 +137,31 @@ describe.each(['light', 'dark'] as const)('%s track highlights', (mode) => {
   );
 });
 
+it('marks covered consensus differences at subpixel zoom while leaving ambiguous matches and uncovered ends clear', () => {
+  const renderer = new rendererModule.PixiSequenceReadTrackRenderer();
+  const container = renderer.mount(mountArgs);
+  const data: SequenceReadTrackData = {
+    kind: 'alignment',
+    label: 'Consensus',
+    isConsensus: true,
+    alignedReference: 'AACGTACGTA',
+    alignedQuery: '---ATRC---',
+    coveredColumns: [{ start: 3, end: 7 }],
+  };
+  const args = paintArgs(container, data);
+  const rect = vi.spyOn(container.children[1] as Graphics, 'rect');
+  try {
+    renderer.paint({
+      ...args,
+      pathMapper: { ...args.pathMapper, pixelsPerBp: 0.5, bpLeftX: (bp) => bp * 0.5 },
+      viewportBpRange: { start: 0, end: 10 },
+    });
+    expect(rect.mock.calls).toEqual([[3.5 * 0.5 - 2, 62, 4, 14]]);
+  } finally {
+    renderer.unmount(container);
+  }
+});
+
 describe('Sanger read paint ownership', () => {
   it('attests only the exact successfully painted Sanger data', () => {
     const renderer = new rendererModule.PixiSequenceReadTrackRenderer();
