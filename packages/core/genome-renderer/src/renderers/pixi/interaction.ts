@@ -1142,7 +1142,7 @@ export function setupInteraction(canvas: HTMLCanvasElement, state: RenderState):
     }
 
     if (isTrackHitConsumed(e)) {
-      cancelGesture();
+      resetGesture();
       return;
     }
     plog('pointerup', { x: e.clientX, y: e.clientY, isDragging });
@@ -1226,7 +1226,7 @@ export function setupInteraction(canvas: HTMLCanvasElement, state: RenderState):
       dragMode !== 'new' &&
       (isDragging || !handle.hitTestFn?.(e.clientX, e.clientY))
     ) {
-      cancelGesture();
+      resetGesture();
       const bp = handle.screenToBp?.(e.clientX, e.clientY, state);
       if (bp !== undefined) {
         applySelectionAction(state, { type: 'place-cursor', bp });
@@ -1576,7 +1576,7 @@ export function setupInteraction(canvas: HTMLCanvasElement, state: RenderState):
     });
   };
 
-  const cancelGesture = () => {
+  const resetGesture = () => {
     cancelMotion();
     cancelPendingHostClear();
     const hadGesture = isDragging || pendingBackbonePart !== null || Boolean(contactPointer?.moved);
@@ -1593,12 +1593,15 @@ export function setupInteraction(canvas: HTMLCanvasElement, state: RenderState):
     activeBackboneBoundaryHandle = null;
     pendingBackbonePart = null;
     activeBackbonePart = null;
-    hasPointer = false;
     canvas.style.cursor = '';
     if (pointerId !== null && canvas.hasPointerCapture?.(pointerId))
       canvas.releasePointerCapture?.(pointerId);
     if (hadGesture) handle.onGestureCancel?.();
     markHoverDirty();
+  };
+  const cancelGesture = () => {
+    hasPointer = false;
+    resetGesture();
   };
   const disposeOwnership = subscribeInputRevocation(canvas, cancelGesture);
   canvas.addEventListener('wheel', onWheel, { passive: false });
