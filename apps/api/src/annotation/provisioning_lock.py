@@ -6,9 +6,10 @@ import asyncio
 import errno
 import os
 import threading
-import time
 from pathlib import Path
 from typing import BinaryIO
+
+from ..file_lock import lock_file, unlock_file
 
 _LOCAL_LOCKS_GUARD = threading.Lock()
 _LOCAL_LOCKS: dict[Path, threading.Lock] = {}
@@ -44,7 +45,7 @@ class AnnotationInstallationLease:
         try:
             descriptor = os.open(self.path, os.O_RDWR | os.O_CREAT, 0o600)
             file = os.fdopen(descriptor, "r+b", buffering=0)
-            self._lock(file, blocking=True)
+            lock_file(file)
             file.seek(0)
             file.truncate()
             file.write((self.owner_id[:512] + "\n").encode("utf-8"))
@@ -63,7 +64,7 @@ class AnnotationInstallationLease:
         if file is None:
             return
         try:
-            self._unlock(file)
+            unlock_file(file)
         finally:
             file.close()
             self._file = None
@@ -79,55 +80,15 @@ class AnnotationInstallationLease:
         file = os.fdopen(descriptor, "r+b", buffering=0)
         try:
             try:
-                cls._lock(file, blocking=False)
+                lock_file(file, blocking=False)
             except OSError as exc:
                 if exc.errno in {errno.EACCES, errno.EAGAIN, errno.EDEADLK}:
                     return True
                 raise
-            cls._unlock(file)
+            unlock_file(file)
             return False
         finally:
             file.close()
-
-    @staticmethod
-    def _lock(file: BinaryIO, *, blocking: bool) -> None:
-        if os.name == "nt":
-            import msvcrt
-
-            file.seek(0, os.SEEK_END)
-            if file.tell() == 0:
-                file.write(b"\0")
-            while True:
-                file.seek(0)
-                try:
-                    msvcrt.locking(file.fileno(), msvcrt.LK_NBLCK, 1)
-                    return
-                except OSError as exc:
-                    if not blocking or exc.errno not in {
-                        errno.EACCES,
-                        errno.EAGAIN,
-                        errno.EDEADLK,
-                    }:
-                        raise
-                    time.sleep(0.1)
-
-        import fcntl
-
-        operation = fcntl.LOCK_EX | (0 if blocking else fcntl.LOCK_NB)
-        fcntl.flock(file.fileno(), operation)
-
-    @staticmethod
-    def _unlock(file: BinaryIO) -> None:
-        if os.name == "nt":
-            import msvcrt
-
-            file.seek(0)
-            msvcrt.locking(file.fileno(), msvcrt.LK_UNLCK, 1)
-            return
-
-        import fcntl
-
-        fcntl.flock(file.fileno(), fcntl.LOCK_UN)
 
     def __enter__(self) -> AnnotationInstallationLease:
         self.acquire()
