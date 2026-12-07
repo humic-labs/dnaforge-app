@@ -596,12 +596,12 @@ afterEach(async () => {
   expect(mutationMocks.withRendererWorkspaceMutation).toHaveBeenCalledTimes(mutationCalls);
 });
 
-function renderWorkspaceBrowser(
-  onWorkspaceChanged: React.ComponentProps<typeof FileBrowser>['onWorkspaceChanged']
-) {
-  return render(
-    <FileBrowser onFileSelect={vi.fn()} onAddFolder={vi.fn()} onWorkspaceChanged={onWorkspaceChanged} />
-  );
+function renderWorkspaceBrowser({
+  onFileSelect = vi.fn(),
+  onAddFolder = vi.fn(),
+  ...props
+}: Partial<React.ComponentProps<typeof FileBrowser>> = {}) {
+  return render(<FileBrowser onFileSelect={onFileSelect} onAddFolder={onAddFolder} {...props} />);
 }
 
 describe('FileBrowser', () => {
@@ -611,7 +611,7 @@ describe('FileBrowser', () => {
       expandedPaths: new Set(['/mock/test/workspace']),
     });
     const onFileSelect = vi.fn();
-    render(<FileBrowser onFileSelect={onFileSelect} onAddFolder={vi.fn()} />);
+    renderWorkspaceBrowser({ onFileSelect });
     fireEvent.contextMenu(screen.getByText('sample'));
     fireEvent.click(screen.getByRole('menuitem', { name: /^Open$/ }));
     await waitFor(() =>
@@ -630,7 +630,7 @@ describe('FileBrowser', () => {
         expandedPaths: new Set(['/mock/test/workspace']),
       });
       const onFileSelect = vi.fn();
-      render(<FileBrowser onFileSelect={onFileSelect} onAddFolder={vi.fn()} />);
+      renderWorkspaceBrowser({ onFileSelect });
       const target =
         kind === 'root' ? rootTreeItemByPath('/mock/test/workspace') : screen.getByText('notes');
       fireEvent.contextMenu(target);
@@ -642,14 +642,14 @@ describe('FileBrowser', () => {
 
   describe('empty state', () => {
     it('uses project terminology when no project is mounted', () => {
-      render(<FileBrowser onFileSelect={vi.fn()} onAddFolder={vi.fn()} onImportEntity={vi.fn()} />);
+      renderWorkspaceBrowser({ onImportEntity: vi.fn() });
 
       expect(screen.getByText(/No projects/i)).toBeInTheDocument();
       expect(screen.queryByText(/workspace/i)).not.toBeInTheDocument();
     });
 
     it('shows add folder prompt when empty', () => {
-      render(<FileBrowser onFileSelect={vi.fn()} onAddFolder={vi.fn()} />);
+      renderWorkspaceBrowser();
 
       expect(screen.getByTestId('file-browser-open-folder')).toBeInTheDocument();
     });
@@ -661,21 +661,17 @@ describe('FileBrowser', () => {
         folders: [{ path: '/managed/project-a/repo', name: 'repo', addedAt: Date.now() }],
       });
 
-      render(
-        <FileBrowser
-          onFileSelect={vi.fn()}
-          onAddFolder={vi.fn()}
-          mountedProjects={[
-            {
-              entry: null,
-              repoPath: '/managed/project-a/repo',
-              name: 'Plasmid Project A',
-              lastOpenedAt: Date.now(),
-              originPath: '/Users/me/plasmid-project-a',
-            },
-          ]}
-        />
-      );
+      renderWorkspaceBrowser({
+        mountedProjects: [
+          {
+            entry: null,
+            repoPath: '/managed/project-a/repo',
+            name: 'Plasmid Project A',
+            lastOpenedAt: Date.now(),
+            originPath: '/Users/me/plasmid-project-a',
+          },
+        ],
+      });
 
       expect(screen.getByText('Projects')).toBeInTheDocument();
       expect(screen.getByText('1 open')).toBeInTheDocument();
@@ -712,28 +708,24 @@ describe('FileBrowser', () => {
         ],
       });
 
-      render(
-        <FileBrowser
-          onFileSelect={vi.fn()}
-          onAddFolder={vi.fn()}
-          mountedProjects={[
-            {
-              entry: null,
-              repoPath: '/managed/project-a/repo',
-              name: 'Project A',
-              lastOpenedAt: Date.now(),
-              originPath: '/Users/me/project-a',
-            },
-            {
-              entry: null,
-              repoPath: '/managed/project-b/repo',
-              name: 'Project B',
-              lastOpenedAt: Date.now(),
-              originPath: '/Users/me/project-b',
-            },
-          ]}
-        />
-      );
+      renderWorkspaceBrowser({
+        mountedProjects: [
+          {
+            entry: null,
+            repoPath: '/managed/project-a/repo',
+            name: 'Project A',
+            lastOpenedAt: Date.now(),
+            originPath: '/Users/me/project-a',
+          },
+          {
+            entry: null,
+            repoPath: '/managed/project-b/repo',
+            name: 'Project B',
+            lastOpenedAt: Date.now(),
+            originPath: '/Users/me/project-b',
+          },
+        ],
+      });
 
       expect(screen.getByText('Projects')).toBeInTheDocument();
       expect(screen.getByText('2 open')).toBeInTheDocument();
@@ -741,7 +733,7 @@ describe('FileBrowser', () => {
     });
 
     it('has import project button', () => {
-      render(<FileBrowser onFileSelect={vi.fn()} onAddFolder={vi.fn()} />);
+      renderWorkspaceBrowser();
 
       expect(screen.getAllByRole('button', { name: 'Import project' }).length).toBeGreaterThan(0);
     });
@@ -750,21 +742,17 @@ describe('FileBrowser', () => {
       setMockWorkspaceState({
         folders: [{ path: '/managed/project-a/repo', name: 'Project A', addedAt: Date.now() }],
       });
-      render(
-        <FileBrowser
-          onFileSelect={vi.fn()}
-          onAddFolder={vi.fn()}
-          mountedProjects={[
-            {
-              entry: null,
-              repoPath: '/managed/project-a/repo',
-              name: 'Project A',
-              lastOpenedAt: Date.now(),
-              originPath: '/Users/me/project-a',
-            },
-          ]}
-        />
-      );
+      renderWorkspaceBrowser({
+        mountedProjects: [
+          {
+            entry: null,
+            repoPath: '/managed/project-a/repo',
+            name: 'Project A',
+            lastOpenedAt: Date.now(),
+            originPath: '/Users/me/project-a',
+          },
+        ],
+      });
 
       expect(
         screen.getByRole('button', { name: 'Project actions for Project A' })
@@ -792,13 +780,7 @@ describe('FileBrowser', () => {
         },
       ];
       mockSharedRole = 'viewer';
-      const view = render(
-        <FileBrowser
-          onFileSelect={vi.fn()}
-          onAddFolder={vi.fn()}
-          mountedProjects={mountedProjects}
-        />
-      );
+      const view = renderWorkspaceBrowser({ mountedProjects });
       expect(screen.queryByRole('button', { name: 'Create in Shared' })).not.toBeInTheDocument();
       fireEvent.contextMenu(rootTreeItemByPath('/mock/test/workspace'));
       expect(screen.queryByRole('menuitem', { name: 'New Folder' })).not.toBeInTheDocument();
@@ -843,22 +825,18 @@ describe('FileBrowser', () => {
         expandedPaths: new Set(['/repo/test-fixtures']),
       });
 
-      render(
-        <FileBrowser
-          onFileSelect={vi.fn()}
-          onAddFolder={vi.fn()}
-          mountedProjects={[
-            {
-              entry: null,
-              repoPath: '/repo/test-fixtures',
-              name: 'Test Fixtures',
-              lastOpenedAt: null,
-              originPath: null,
-              access: 'reference',
-            },
-          ]}
-        />
-      );
+      renderWorkspaceBrowser({
+        mountedProjects: [
+          {
+            entry: null,
+            repoPath: '/repo/test-fixtures',
+            name: 'Test Fixtures',
+            lastOpenedAt: null,
+            originPath: null,
+            access: 'reference',
+          },
+        ],
+      });
 
       expect(
         screen.getByRole('button', { name: 'Project actions for Test Fixtures' })
@@ -907,21 +885,17 @@ describe('FileBrowser', () => {
       });
 
       try {
-        render(
-          <FileBrowser
-            onFileSelect={vi.fn()}
-            onAddFolder={vi.fn()}
-            mountedProjects={[
-              {
-                entry: null,
-                repoPath: '/managed/project-a/repo',
-                name: 'Project A',
-                lastOpenedAt: Date.now(),
-                originPath: '/Users/me/project-a',
-              },
-            ]}
-          />
-        );
+        renderWorkspaceBrowser({
+          mountedProjects: [
+            {
+              entry: null,
+              repoPath: '/managed/project-a/repo',
+              name: 'Project A',
+              lastOpenedAt: Date.now(),
+              originPath: '/Users/me/project-a',
+            },
+          ],
+        });
 
         const createButton = screen.getByRole('button', { name: 'Create in Project A' });
         fireEvent.mouseEnter(createButton.parentElement as HTMLElement);
@@ -946,7 +920,7 @@ describe('FileBrowser', () => {
 
     it('calls onAddFolder when add button clicked', () => {
       const onAddFolder = vi.fn();
-      render(<FileBrowser onFileSelect={vi.fn()} onAddFolder={onAddFolder} />);
+      renderWorkspaceBrowser({ onAddFolder });
 
       fireEvent.click(screen.getAllByRole('button', { name: 'Import project' })[0]);
 
@@ -958,15 +932,11 @@ describe('FileBrowser', () => {
         folders: [{ path: '/mock/test/workspace', name: 'workspace', addedAt: Date.now() }],
       });
 
-      render(
-        <FileBrowser
-          onFileSelect={vi.fn()}
-          onAddFolder={vi.fn()}
-          onImportFile={vi.fn()}
-          onNewNotebook={vi.fn()}
-          onNewAssembly={vi.fn()}
-        />
-      );
+      renderWorkspaceBrowser({
+        onImportFile: vi.fn(),
+        onNewNotebook: vi.fn(),
+        onNewAssembly: vi.fn(),
+      });
 
       expect(screen.queryByRole('button', { name: 'New…' })).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'New text file' })).not.toBeInTheDocument();
@@ -1024,13 +994,7 @@ describe('FileBrowser', () => {
       setMockWorkspaceState({
         folders: [{ path: '/mock/test/workspace', name: 'workspace', addedAt: Date.now() }],
       });
-      render(
-        <FileBrowser
-          onFileSelect={vi.fn()}
-          onAddFolder={vi.fn()}
-          onCreateAssembly={onCreateAssembly}
-        />
-      );
+      renderWorkspaceBrowser({ onCreateAssembly });
 
       let picker = openExplorerAddPicker();
       expect(within(picker).queryByRole('menuitem', { name: 'Assemblies' })).toBeNull();
@@ -1057,9 +1021,7 @@ describe('FileBrowser', () => {
         folders: [{ path: '/mock/test/workspace', name: 'workspace', addedAt: Date.now() }],
       });
       const onImportEntity = vi.fn();
-      render(
-        <FileBrowser onFileSelect={vi.fn()} onAddFolder={vi.fn()} onImportEntity={onImportEntity} />
-      );
+      renderWorkspaceBrowser({ onImportEntity });
 
       const picker = openExplorerAddPicker();
       fireEvent.click(within(picker).getByRole('menuitem', { name: 'DNA oligos' }));
@@ -1080,13 +1042,7 @@ describe('FileBrowser', () => {
       setMockWorkspaceState({
         folders: [{ path: '/mock/test/workspace', name: 'workspace', addedAt: Date.now() }],
       });
-      render(
-        <FileBrowser
-          onFileSelect={vi.fn()}
-          onAddFolder={vi.fn()}
-          onMigrateFromBenchling={onMigrateFromBenchling}
-        />
-      );
+      renderWorkspaceBrowser({ onMigrateFromBenchling });
 
       const picker = openExplorerAddPicker();
       expect(
@@ -1100,9 +1056,7 @@ describe('FileBrowser', () => {
       setMockWorkspaceState({
         folders: [{ path: '/mock/test/workspace', name: 'workspace', addedAt: Date.now() }],
       });
-      render(
-        <FileBrowser onFileSelect={vi.fn()} onAddFolder={vi.fn()} onCreateEntity={onCreateEntity} />
-      );
+      renderWorkspaceBrowser({ onCreateEntity });
 
       const openProjectScopedPicker = (): HTMLElement => {
         fireEvent.contextMenu(rootTreeItemByPath('/mock/test/workspace'));
@@ -1162,14 +1116,7 @@ describe('FileBrowser', () => {
       setMockWorkspaceState({
         folders: [{ path: '/mock/test/workspace', name: 'workspace', addedAt: Date.now() }],
       });
-      render(
-        <FileBrowser
-          onFileSelect={vi.fn()}
-          onAddFolder={vi.fn()}
-          onNewNotebook={onNewNotebook}
-          onNewAssembly={vi.fn()}
-        />
-      );
+      renderWorkspaceBrowser({ onNewNotebook, onNewAssembly: vi.fn() });
 
       fireEvent.contextMenu(rootTreeItemByPath('/mock/test/workspace'));
       const contextMenu = screen.getByRole('menu', { name: 'File actions for workspace' });
@@ -1200,7 +1147,7 @@ describe('FileBrowser', () => {
     });
 
     it('Manage projects opens over its own button and a second click closes it ', () => {
-      render(<FileBrowser onFileSelect={vi.fn()} onAddFolder={vi.fn()} />);
+      renderWorkspaceBrowser();
       const trigger = screen.getByRole('button', { name: 'Manage projects' });
       trigger.getBoundingClientRect = () =>
         ({ left: 200, top: 50, right: 300, bottom: 78, width: 100, height: 28 }) as DOMRect;
@@ -1223,9 +1170,7 @@ describe('FileBrowser', () => {
       setMockWorkspaceState({
         folders: [{ path: '/mock/test/workspace', name: 'workspace', addedAt: Date.now() }],
       });
-      render(
-        <FileBrowser onFileSelect={vi.fn()} onAddFolder={vi.fn()} onImportEntity={onImportEntity} />
-      );
+      renderWorkspaceBrowser({ onImportEntity });
 
       expect(screen.queryByRole('button', { name: 'New…' })).not.toBeInTheDocument();
       expect(screen.queryByTestId('explorer-add-picker')).not.toBeInTheDocument();
@@ -1257,7 +1202,7 @@ describe('FileBrowser', () => {
     });
 
     it('displays each root folder as a section', () => {
-      render(<FileBrowser onFileSelect={vi.fn()} onAddFolder={vi.fn()} />);
+      renderWorkspaceBrowser();
 
       const tree = screen.getByRole('tree');
       expect(within(tree).getByText('Project 1')).toBeInTheDocument();
@@ -1265,14 +1210,14 @@ describe('FileBrowser', () => {
     });
 
     it('root folders are collapsible', () => {
-      render(<FileBrowser onFileSelect={vi.fn()} onAddFolder={vi.fn()} />);
+      renderWorkspaceBrowser();
 
       const project1 = within(rootTreeItemByPath('/path/to/project1')).getByText('Project 1');
       expect(project1.closest('button')).toBe(rootTreeItemByPath('/path/to/project1'));
     });
 
     it('root folders have distinct styling', () => {
-      render(<FileBrowser onFileSelect={vi.fn()} onAddFolder={vi.fn()} />);
+      renderWorkspaceBrowser();
 
       const project1 = within(rootTreeItemByPath('/path/to/project1')).getByText('Project 1');
       expect(project1).toHaveClass('font-semibold');
@@ -1315,23 +1260,19 @@ describe('FileBrowser', () => {
       setMockWorkspaceState({
         folders: [{ path: '/managed/project-a/repo', name: 'Project A', addedAt: Date.now() }],
       });
-      render(
-        <FileBrowser
-          onFileSelect={vi.fn()}
-          onAddFolder={vi.fn()}
-          onOpenProjectHome={vi.fn()}
-          onTrashProject={vi.fn()}
-          mountedProjects={[
-            {
-              entry: null,
-              repoPath: '/managed/project-a/repo',
-              name: 'Project A',
-              lastOpenedAt: Date.now(),
-              originPath: null,
-            },
-          ]}
-        />
-      );
+      renderWorkspaceBrowser({
+        onOpenProjectHome: vi.fn(),
+        onTrashProject: vi.fn(),
+        mountedProjects: [
+          {
+            entry: null,
+            repoPath: '/managed/project-a/repo',
+            name: 'Project A',
+            lastOpenedAt: Date.now(),
+            originPath: null,
+          },
+        ],
+      });
 
       fireEvent.click(screen.getByRole('button', { name: 'Project actions for Project A' }));
 
@@ -1352,29 +1293,25 @@ describe('FileBrowser', () => {
           { path: '/managed/project-b/repo', name: 'Project B', addedAt: Date.now() },
         ],
       });
-      render(
-        <FileBrowser
-          onFileSelect={vi.fn()}
-          onAddFolder={vi.fn()}
-          onOpenProjectHome={onOpenProjectHome}
-          mountedProjects={[
-            {
-              entry: null,
-              repoPath: '/managed/project-a/repo',
-              name: 'Project A',
-              lastOpenedAt: Date.now(),
-              originPath: null,
-            },
-            {
-              entry: null,
-              repoPath: '/managed/project-b/repo',
-              name: 'Project B',
-              lastOpenedAt: Date.now(),
-              originPath: null,
-            },
-          ]}
-        />
-      );
+      renderWorkspaceBrowser({
+        onOpenProjectHome,
+        mountedProjects: [
+          {
+            entry: null,
+            repoPath: '/managed/project-a/repo',
+            name: 'Project A',
+            lastOpenedAt: Date.now(),
+            originPath: null,
+          },
+          {
+            entry: null,
+            repoPath: '/managed/project-b/repo',
+            name: 'Project B',
+            lastOpenedAt: Date.now(),
+            originPath: null,
+          },
+        ],
+      });
 
       fireEvent.click(screen.getByRole('button', { name: 'Project actions for Project B' }));
       fireEvent.click(screen.getByText('Project history…'));
@@ -1394,30 +1331,26 @@ describe('FileBrowser', () => {
         selectedPath: '/managed/project-a/repo/selected.txt',
       });
 
-      render(
-        <FileBrowser
-          onFileSelect={vi.fn()}
-          onAddFolder={vi.fn()}
-          selectedPath="/managed/project-a/repo/selected.txt"
-          onCreateEntity={onCreateEntity}
-          mountedProjects={[
-            {
-              entry: null,
-              repoPath: '/managed/project-a/repo',
-              name: 'Project A',
-              lastOpenedAt: Date.now(),
-              originPath: null,
-            },
-            {
-              entry: null,
-              repoPath: '/managed/project-b/repo',
-              name: 'Project B',
-              lastOpenedAt: Date.now(),
-              originPath: null,
-            },
-          ]}
-        />
-      );
+      renderWorkspaceBrowser({
+        selectedPath: '/managed/project-a/repo/selected.txt',
+        onCreateEntity,
+        mountedProjects: [
+          {
+            entry: null,
+            repoPath: '/managed/project-a/repo',
+            name: 'Project A',
+            lastOpenedAt: Date.now(),
+            originPath: null,
+          },
+          {
+            entry: null,
+            repoPath: '/managed/project-b/repo',
+            name: 'Project B',
+            lastOpenedAt: Date.now(),
+            originPath: null,
+          },
+        ],
+      });
 
       fireEvent.click(screen.getByRole('button', { name: 'Create in Project B' }));
       const picker = screen.getByTestId('explorer-add-picker');
@@ -1435,7 +1368,7 @@ describe('FileBrowser', () => {
     });
 
     it('managed project roots have "Archive project..." instead of a hide action', async () => {
-      render(<FileBrowser onFileSelect={vi.fn()} onAddFolder={vi.fn()} />);
+      renderWorkspaceBrowser();
 
       const project1 = within(rootTreeItemByPath('/path/to/project1')).getByText('Project 1');
       fireEvent.contextMenu(project1);
@@ -1454,7 +1387,7 @@ describe('FileBrowser', () => {
         ],
       });
 
-      render(<FileBrowser onFileSelect={vi.fn()} onAddFolder={vi.fn()} />);
+      renderWorkspaceBrowser();
 
       fireEvent.contextMenu(screen.getByText('Dev Assets'));
 
@@ -1493,7 +1426,7 @@ describe('FileBrowser', () => {
     });
 
     it('opens the shared type-first cascade beside a right-clicked file', async () => {
-      render(<FileBrowser onFileSelect={vi.fn()} onAddFolder={vi.fn()} />);
+      renderWorkspaceBrowser();
 
       await waitFor(() => {
         expect(screen.getByText('plasmid')).toBeInTheDocument();
@@ -1512,7 +1445,7 @@ describe('FileBrowser', () => {
     });
 
     it('keeps parent keyboard navigation after hovering New and enters its shared child explicitly', async () => {
-      render(<FileBrowser onFileSelect={vi.fn()} onAddFolder={vi.fn()} />);
+      renderWorkspaceBrowser();
       const file = await screen.findByText('plasmid');
       fireEvent.contextMenu(file);
       const newItem = screen.getByRole('menuitem', { name: 'New…' });
@@ -1534,7 +1467,7 @@ describe('FileBrowser', () => {
     });
 
     it('selects and focuses a right-clicked tree row with an app-styled focus ring', async () => {
-      render(<FileBrowser onFileSelect={vi.fn()} onAddFolder={vi.fn()} />);
+      renderWorkspaceBrowser();
 
       await waitFor(() => {
         expect(screen.getByText('plasmid')).toBeInTheDocument();
@@ -1588,10 +1521,12 @@ describe('FileBrowser', () => {
           fireEvent.contextMenu(label);
           const menu = screen.getByRole('menu', { name: 'File actions for plasmid' });
           expect(Boolean(within(menu).queryByRole('menuitem', { name: 'Open' }))).toBe(offered);
+          expect(Boolean(within(menu).queryByRole('menuitem', { name: /Open in New Panel/ }))).toBe(
+            offered
+          );
           expect(
-            Boolean(within(menu).queryByRole('menuitem', { name: /Open in New Panel/ }))
-          ).toBe(offered);
-          expect(within(menu).getByRole('menuitem', { name: /Show in folder/ })).toBeInTheDocument();
+            within(menu).getByRole('menuitem', { name: /Show in folder/ })
+          ).toBeInTheDocument();
           expect(within(menu).getByRole('menuitem', { name: /Rename/ })).toBeInTheDocument();
           fireEvent.doubleClick(label);
           await waitFor(() => expect(open).toHaveBeenCalledOnce());
@@ -1628,7 +1563,7 @@ describe('FileBrowser', () => {
         });
       };
       try {
-        render(<FileBrowser onFileSelect={vi.fn()} onAddFolder={vi.fn()} />);
+        renderWorkspaceBrowser();
         fireEvent.contextMenu(await screen.findByText('Lab notes'));
         const menu = screen.getByRole('menu', { name: 'File actions for Lab notes' });
 
@@ -1665,7 +1600,7 @@ describe('FileBrowser', () => {
         configurable: true,
       });
 
-      render(<FileBrowser onFileSelect={vi.fn()} onAddFolder={vi.fn()} />);
+      renderWorkspaceBrowser();
 
       await waitFor(() => {
         expect(screen.getByText('plasmid')).toBeInTheDocument();
@@ -1695,7 +1630,7 @@ describe('FileBrowser', () => {
         expandedPaths: new Set(['/mock/test/workspace', '/mock/dev-assets']),
       });
 
-      render(<FileBrowser onFileSelect={vi.fn()} onAddFolder={vi.fn()} />);
+      renderWorkspaceBrowser();
 
       await waitFor(() => {
         expect(screen.getByText('pUC19')).toBeInTheDocument();
@@ -1709,7 +1644,7 @@ describe('FileBrowser', () => {
     });
 
     it('opens the shared native cascade from folder right-click -> New File', async () => {
-      render(<FileBrowser onFileSelect={vi.fn()} onAddFolder={vi.fn()} />);
+      renderWorkspaceBrowser();
 
       await waitFor(() => {
         expect(screen.getByText('notes')).toBeInTheDocument();
@@ -1731,9 +1666,7 @@ describe('FileBrowser', () => {
 
     it('wires Find in Folder... for directory context menus', async () => {
       const onFindInFolder = vi.fn();
-      render(
-        <FileBrowser onFileSelect={vi.fn()} onAddFolder={vi.fn()} onFindInFolder={onFindInFolder} />
-      );
+      renderWorkspaceBrowser({ onFindInFolder });
 
       await waitFor(() => {
         expect(screen.getByText('notes')).toBeInTheDocument();
@@ -1752,7 +1685,7 @@ describe('FileBrowser', () => {
           isDirectory: true,
           packageKind: 'sequence',
         });
-        render(<FileBrowser onFileSelect={vi.fn()} onAddFolder={vi.fn()} />);
+        renderWorkspaceBrowser();
 
         const label = await screen.findByText('Sequence');
         if (gesture === 'context-menu') {
@@ -1779,7 +1712,7 @@ describe('FileBrowser', () => {
     it('does not double-expand the parent chain when revealing a new pending file inside a collapsed folder  review)', async () => {
       fileBrowserMockState.expandedPaths = new Set();
 
-      render(<FileBrowser onFileSelect={vi.fn()} onAddFolder={vi.fn()} onCreateEntity={vi.fn()} />);
+      renderWorkspaceBrowser({ onCreateEntity: vi.fn() });
 
       await waitFor(() => {
         expect(screen.getByText('notes')).toBeInTheDocument();
@@ -1808,9 +1741,7 @@ describe('FileBrowser', () => {
     it('repoints selection at the real path on commit, and clears it on cancel, instead of stranding it on the placeholder  review)', async () => {
       const createdPath = '/mock/test/workspace/renamed/renamed.gb';
       const onCreateEntity = vi.fn(() => ({ filePath: createdPath }));
-      render(
-        <FileBrowser onFileSelect={vi.fn()} onAddFolder={vi.fn()} onCreateEntity={onCreateEntity} />
-      );
+      renderWorkspaceBrowser({ onCreateEntity });
 
       await waitFor(() => {
         expect(screen.getByText('plasmid')).toBeInTheDocument();
@@ -1861,7 +1792,7 @@ describe('FileBrowser', () => {
       'makes registered %s available without starting a project rebuild',
       async (name) => {
         const changed = vi.fn();
-        renderWorkspaceBrowser(changed);
+        renderWorkspaceBrowser({ onWorkspaceChanged: changed });
         await screen.findByText('plasmid');
         fireEvent.contextMenu(screen.getByText('plasmid'));
         fireEvent.click(screen.getByRole('menuitem', { name: 'Text File', exact: true }));
@@ -1902,7 +1833,7 @@ describe('FileBrowser', () => {
       if (name === 'Notes.txt')
         catalogMocks.registerWorkspaceFile.mockRejectedValueOnce(new Error('catalog unavailable'));
       try {
-        renderWorkspaceBrowser(changed);
+        renderWorkspaceBrowser({ onWorkspaceChanged: changed });
         await screen.findByText('plasmid');
         fireEvent.contextMenu(screen.getByText('plasmid'));
         fireEvent.click(screen.getByRole('menuitem', { name: 'Text File', exact: true }));
@@ -1920,7 +1851,7 @@ describe('FileBrowser', () => {
     });
 
     it('creates folders beside a right-clicked file', async () => {
-      render(<FileBrowser onFileSelect={vi.fn()} onAddFolder={vi.fn()} />);
+      renderWorkspaceBrowser();
 
       await waitFor(() => {
         expect(screen.getByText('plasmid')).toBeInTheDocument();
@@ -1955,7 +1886,7 @@ describe('FileBrowser', () => {
       const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
       platformMocks.mkdir.mockRejectedValueOnce(new Error('disk unavailable'));
       try {
-        render(<FileBrowser onFileSelect={vi.fn()} onAddFolder={vi.fn()} />);
+        renderWorkspaceBrowser();
 
         await screen.findByText('plasmid');
         fireEvent.contextMenu(screen.getByText('plasmid'));
@@ -1974,7 +1905,7 @@ describe('FileBrowser', () => {
     });
 
     it('creates folders inside a right-clicked folder', async () => {
-      render(<FileBrowser onFileSelect={vi.fn()} onAddFolder={vi.fn()} />);
+      renderWorkspaceBrowser();
 
       await waitFor(() => {
         expect(screen.getByText('notes')).toBeInTheDocument();
@@ -1998,7 +1929,7 @@ describe('FileBrowser', () => {
     });
 
     it('cancels pending folder creation without touching the filesystem', async () => {
-      render(<FileBrowser onFileSelect={vi.fn()} onAddFolder={vi.fn()} />);
+      renderWorkspaceBrowser();
 
       await waitFor(() => {
         expect(screen.getByText('plasmid')).toBeInTheDocument();
@@ -2021,7 +1952,7 @@ describe('FileBrowser', () => {
     it('surfaces git color markers for untracked files after git status refreshes', async () => {
       fileBrowserMockState.gitStatusMap = new Map([['plasmid.gb', 'untracked']]);
 
-      render(<FileBrowser onFileSelect={vi.fn()} onAddFolder={vi.fn()} />);
+      renderWorkspaceBrowser();
 
       await waitFor(() => {
         expect(screen.getByText('plasmid')).toHaveClass('text-green-600');
@@ -2040,7 +1971,7 @@ describe('FileBrowser', () => {
         file_kind: 'waypoint-notebook',
         path,
       });
-      render(<FileBrowser onFileSelect={vi.fn()} onAddFolder={vi.fn()} />);
+      renderWorkspaceBrowser();
 
       fireEvent.contextMenu(await screen.findByText('Review notebook'));
       fireEvent.click(screen.getByRole('menuitem', { name: 'Rename' }));
@@ -2062,7 +1993,7 @@ describe('FileBrowser', () => {
 
     it('rebinds catalog identity after renaming a file', async () => {
       const onWorkspaceChanged = vi.fn();
-      renderWorkspaceBrowser(onWorkspaceChanged);
+      renderWorkspaceBrowser({ onWorkspaceChanged });
 
       await waitFor(() => {
         expect(screen.getByText('plasmid')).toBeInTheDocument();
@@ -2111,7 +2042,7 @@ describe('FileBrowser', () => {
       fileBrowserMockState.createdEntries.set('/mock/test/workspace/plasmid copy.gb', {
         isDirectory: false,
       });
-      renderWorkspaceBrowser(onWorkspaceChanged);
+      renderWorkspaceBrowser({ onWorkspaceChanged });
 
       await screen.findByText('plasmid');
       fireEvent.contextMenu(screen.getByText('plasmid'));
@@ -2153,7 +2084,7 @@ describe('FileBrowser', () => {
       packageCopyMocks.duplicateHostedSequencePackage.mockResolvedValueOnce(destination);
       const changed = vi.fn().mockResolvedValue(undefined);
       try {
-        renderWorkspaceBrowser(changed);
+        renderWorkspaceBrowser({ onWorkspaceChanged: changed });
         await screen.findByText('Sequence');
         fireEvent.contextMenu(screen.getByText('Sequence'));
         fireEvent.click(screen.getByRole('menuitem', { name: 'Duplicate' }));
@@ -2176,7 +2107,7 @@ describe('FileBrowser', () => {
       const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
       platformMocks.writeWorkspaceBinaryFileAtomic.mockRejectedValueOnce(new Error('disk full'));
       try {
-        render(<FileBrowser onFileSelect={vi.fn()} onAddFolder={vi.fn()} />);
+        renderWorkspaceBrowser();
 
         await screen.findByText('plasmid');
         fireEvent.contextMenu(screen.getByText('plasmid'));
@@ -2196,7 +2127,7 @@ describe('FileBrowser', () => {
       const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
       platformMocks.relocateEntityFile.mockRejectedValueOnce(new Error('MOVE_FAILED: denied'));
       try {
-        render(<FileBrowser onFileSelect={vi.fn()} onAddFolder={vi.fn()} />);
+        renderWorkspaceBrowser();
 
         await screen.findByText('plasmid');
         fireEvent.contextMenu(screen.getByText('plasmid'));
@@ -2232,7 +2163,7 @@ describe('FileBrowser', () => {
               : []),
           ],
         });
-        renderWorkspaceBrowser(onWorkspaceChanged);
+        renderWorkspaceBrowser({ onWorkspaceChanged });
         try {
           if (action === 'move') {
             window.dispatchEvent(
@@ -2280,7 +2211,7 @@ describe('FileBrowser', () => {
         void refresh.catch(() => {});
         const onWorkspaceChanged = vi.fn(() => refresh);
         const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
-        renderWorkspaceBrowser(onWorkspaceChanged);
+        renderWorkspaceBrowser({ onWorkspaceChanged });
         try {
           if (action === 'move') {
             window.dispatchEvent(
@@ -2332,7 +2263,7 @@ describe('FileBrowser', () => {
       setMockWorkspaceState({
         folders: [{ path: '/mock/test/workspace', name: 'workspace', addedAt: Date.now() }],
       });
-      render(<FileBrowser onFileSelect={vi.fn()} onAddFolder={vi.fn()} />);
+      renderWorkspaceBrowser();
 
       window.dispatchEvent(
         new CustomEvent('waypoint-file-move', {
@@ -2378,7 +2309,7 @@ describe('FileBrowser', () => {
       platformMocks.relocateEntityFile.mockRejectedValueOnce(
         new Error('RELOCATE_CROSS_WORKSPACE: /private/other-project')
       );
-      render(<FileBrowser onFileSelect={vi.fn()} onAddFolder={vi.fn()} />);
+      renderWorkspaceBrowser();
 
       window.dispatchEvent(
         new CustomEvent('waypoint-file-move', {
@@ -2412,7 +2343,7 @@ describe('FileBrowser', () => {
       const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
       platformMocks.relocateEntityFile.mockRejectedValueOnce(new Error('MOVE_FAILED: denied'));
       try {
-        render(<FileBrowser onFileSelect={vi.fn()} onAddFolder={vi.fn()} />);
+        renderWorkspaceBrowser();
 
         window.dispatchEvent(
           new CustomEvent('waypoint-file-move', {
@@ -2438,7 +2369,7 @@ describe('FileBrowser', () => {
       const onWorkspaceChanged = vi.fn();
       platformMocks.fileTrash.mockRejectedValue(new Error('Native Trash is unavailable'));
       try {
-        renderWorkspaceBrowser(onWorkspaceChanged);
+        renderWorkspaceBrowser({ onWorkspaceChanged });
         await screen.findByText('plasmid');
         expect(screen.queryByTestId('file-trash-open')).toBeNull();
         fireEvent.contextMenu(screen.getByText('plasmid'));
@@ -2473,7 +2404,7 @@ describe('FileBrowser', () => {
       platformMocks.fileTrash.mockRejectedValue(new Error('Native Trash is unavailable'));
       platformMocks.trashItem.mockRejectedValue(new Error('Finish the pending project mutation.'));
       try {
-        renderWorkspaceBrowser(onWorkspaceChanged);
+        renderWorkspaceBrowser({ onWorkspaceChanged });
         await screen.findByText('plasmid');
         fireEvent.contextMenu(screen.getByText('plasmid'));
         fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
@@ -2499,14 +2430,10 @@ describe('FileBrowser', () => {
 
     it('moves files into recoverable Trash and marks their catalog binding missing', async () => {
       const onWorkspaceChanged = vi.fn();
-      render(
-        <FileBrowser
-          onFileSelect={vi.fn()}
-          onAddFolder={vi.fn()}
-          onWorkspaceChanged={onWorkspaceChanged}
-          selectedPath="/mock/test/workspace/plasmid.gb"
-        />
-      );
+      renderWorkspaceBrowser({
+        onWorkspaceChanged,
+        selectedPath: '/mock/test/workspace/plasmid.gb',
+      });
 
       await waitFor(() => {
         expect(screen.getByText('plasmid')).toBeInTheDocument();
@@ -2586,7 +2513,7 @@ describe('FileBrowser', () => {
             : runFileTrashMock(request)
         );
         try {
-          renderWorkspaceBrowser(onWorkspaceChanged);
+          renderWorkspaceBrowser({ onWorkspaceChanged });
 
           await waitFor(() => {
             expect(screen.getByText('plasmid')).toBeInTheDocument();
@@ -2630,7 +2557,7 @@ describe('FileBrowser', () => {
         value: 'Win32',
         configurable: true,
       });
-      render(<FileBrowser onFileSelect={vi.fn()} onAddFolder={vi.fn()} />);
+      renderWorkspaceBrowser();
 
       await waitFor(() => {
         expect(screen.getByText('plasmid')).toBeInTheDocument();
@@ -2650,7 +2577,7 @@ describe('FileBrowser', () => {
     });
 
     it('moves folders into recoverable Trash without deleting the mounted root folder', async () => {
-      render(<FileBrowser onFileSelect={vi.fn()} onAddFolder={vi.fn()} />);
+      renderWorkspaceBrowser();
 
       await waitFor(() => {
         expect(screen.getByText('notes')).toBeInTheDocument();
@@ -2737,13 +2664,11 @@ describe('FileBrowser', () => {
         onAddFolder: vi.fn(),
         selectedPath: '/mock/test/workspace/notes/selected.txt',
       };
-      const { rerender } = render(
-        <FileBrowser
-          onFileSelect={props.onFileSelect}
-          onAddFolder={props.onAddFolder}
-          selectedPath={props.selectedPath}
-        />
-      );
+      const { rerender } = renderWorkspaceBrowser({
+        onFileSelect: props.onFileSelect,
+        onAddFolder: props.onAddFolder,
+        selectedPath: props.selectedPath,
+      });
 
       await waitFor(() => {
         expect(fileBrowserMockState.expandPathChain).toHaveBeenCalledWith([
@@ -2775,13 +2700,9 @@ describe('FileBrowser', () => {
         revealTargetPath: '/mock/test/workspace/sample.fasta',
       });
 
-      const { rerender } = render(
-        <FileBrowser
-          onFileSelect={vi.fn()}
-          onAddFolder={vi.fn()}
-          selectedPath="/mock/test/workspace/sample.fasta"
-        />
-      );
+      const { rerender } = renderWorkspaceBrowser({
+        selectedPath: '/mock/test/workspace/sample.fasta',
+      });
 
       await waitFor(() => {
         expect(safeFocusMocks.scrollIntoNearestScrollContainer).toHaveBeenCalledWith(
@@ -2814,13 +2735,7 @@ describe('FileBrowser', () => {
         revealRequestId: 2,
       });
 
-      render(
-        <FileBrowser
-          onFileSelect={vi.fn()}
-          onAddFolder={vi.fn()}
-          selectedPath="/mock/test/workspace/notes/selected.txt"
-        />
-      );
+      renderWorkspaceBrowser({ selectedPath: '/mock/test/workspace/notes/selected.txt' });
 
       await waitFor(() => {
         expect(mockExpandPath).toHaveBeenCalledWith('/mock/test/workspace');
@@ -2890,7 +2805,7 @@ describe('FileBrowser', () => {
 
     it('single-clicking a file selects it without opening a tab', async () => {
       const onFileSelect = vi.fn();
-      render(<FileBrowser onFileSelect={onFileSelect} onAddFolder={vi.fn()} />);
+      renderWorkspaceBrowser({ onFileSelect });
 
       await waitFor(
         () => {
@@ -2922,7 +2837,7 @@ describe('FileBrowser', () => {
         expandedPaths: new Set(['/mock/test/workspace', nestedRoot]),
       });
 
-      render(<FileBrowser onFileSelect={vi.fn()} onAddFolder={vi.fn()} />);
+      renderWorkspaceBrowser();
 
       const duplicateRows = await waitFor(() => {
         const rows = Array.from(
@@ -2941,7 +2856,7 @@ describe('FileBrowser', () => {
     });
 
     it('qualifies a user-driven folder activation without sending its path or name', async () => {
-      const { rerender } = render(<FileBrowser onFileSelect={vi.fn()} onAddFolder={vi.fn()} />);
+      const { rerender } = renderWorkspaceBrowser();
 
       await screen.findByText('notes');
       fireEvent.click(screen.getByText('notes'));
@@ -2965,7 +2880,7 @@ describe('FileBrowser', () => {
 
     it('uses arrow keys for tree selection instead of browser scrolling', async () => {
       const onFileSelect = vi.fn();
-      render(<FileBrowser onFileSelect={onFileSelect} onAddFolder={vi.fn()} />);
+      renderWorkspaceBrowser({ onFileSelect });
 
       await waitFor(() => {
         expect(screen.getByText('sample')).toBeInTheDocument();
@@ -2991,7 +2906,7 @@ describe('FileBrowser', () => {
     });
 
     it('extends contiguous tree selection with Shift+Arrow', async () => {
-      render(<FileBrowser onFileSelect={vi.fn()} onAddFolder={vi.fn()} />);
+      renderWorkspaceBrowser();
 
       await waitFor(() => {
         expect(screen.getByText('sample')).toBeInTheDocument();
@@ -3014,7 +2929,7 @@ describe('FileBrowser', () => {
     });
 
     it('supports filesystem-style folder expansion and collapse from arrow keys', async () => {
-      render(<FileBrowser onFileSelect={vi.fn()} onAddFolder={vi.fn()} />);
+      renderWorkspaceBrowser();
 
       await waitFor(() => {
         expect(screen.getByText('notes')).toBeInTheDocument();
@@ -3037,7 +2952,7 @@ describe('FileBrowser', () => {
 
     it('opens the focused file with Enter, not with arrow navigation', async () => {
       const onFileSelect = vi.fn();
-      render(<FileBrowser onFileSelect={onFileSelect} onAddFolder={vi.fn()} />);
+      renderWorkspaceBrowser({ onFileSelect });
 
       await waitFor(() => {
         expect(screen.getByText('sample')).toBeInTheDocument();
@@ -3056,7 +2971,7 @@ describe('FileBrowser', () => {
 
     it('double-clicking a sequence file opens it with the detected tab type', async () => {
       const onFileSelect = vi.fn();
-      render(<FileBrowser onFileSelect={onFileSelect} onAddFolder={vi.fn()} />);
+      renderWorkspaceBrowser({ onFileSelect });
 
       await waitFor(
         () => {
@@ -3081,7 +2996,7 @@ describe('FileBrowser', () => {
           packageKind,
         });
         const onFileSelect = vi.fn();
-        render(<FileBrowser onFileSelect={onFileSelect} onAddFolder={vi.fn()} />);
+        renderWorkspaceBrowser({ onFileSelect });
 
         await screen.findByText('PCR');
         fireEvent.doubleClick(screen.getByText('PCR'));
@@ -3095,7 +3010,7 @@ describe('FileBrowser', () => {
 
     it('double-clicking a GBFF file opens it as a sequence', async () => {
       const onFileSelect = vi.fn();
-      render(<FileBrowser onFileSelect={onFileSelect} onAddFolder={vi.fn()} />);
+      renderWorkspaceBrowser({ onFileSelect });
 
       await waitFor(
         () => {
@@ -3111,7 +3026,7 @@ describe('FileBrowser', () => {
 
     it('double-clicking a FASTA file opens it as a sequence', async () => {
       const onFileSelect = vi.fn();
-      render(<FileBrowser onFileSelect={onFileSelect} onAddFolder={vi.fn()} />);
+      renderWorkspaceBrowser({ onFileSelect });
 
       await waitFor(
         () => {
@@ -3150,7 +3065,7 @@ describe('FileBrowser', () => {
       const opened = vi.fn();
       window.addEventListener('waypoint:open-entity', opened);
       try {
-        render(<FileBrowser onFileSelect={vi.fn()} onAddFolder={vi.fn()} />);
+        renderWorkspaceBrowser();
         const row = (await screen.findByText('Strain A')).closest(
           '[data-testid="file-tree-item"]'
         ) as HTMLElement;
@@ -3180,7 +3095,7 @@ describe('FileBrowser', () => {
       const sourceRequested = vi.fn();
       window.addEventListener('waypoint:view-original-provider-source', sourceRequested);
       try {
-        render(<FileBrowser onFileSelect={vi.fn()} onAddFolder={vi.fn()} />);
+        renderWorkspaceBrowser();
         const row = (await screen.findByText('Strain A')).closest(
           '[data-testid="file-tree-item"]'
         ) as HTMLElement;
@@ -3212,7 +3127,7 @@ describe('FileBrowser', () => {
       const opened = vi.fn();
       window.addEventListener('waypoint:open-entity', opened);
       try {
-        render(<FileBrowser onFileSelect={vi.fn()} onAddFolder={vi.fn()} />);
+        renderWorkspaceBrowser();
         const sampleRow = (await screen.findByText('sample')).closest(
           '[data-testid="file-tree-item"]'
         ) as HTMLElement;
@@ -3238,7 +3153,7 @@ describe('FileBrowser', () => {
         code: 'catalog_listing_failed',
         message: 'catalog unavailable',
       };
-      render(<FileBrowser onFileSelect={vi.fn()} onAddFolder={vi.fn()} />);
+      renderWorkspaceBrowser();
 
       expect(await screen.findByTestId('catalog-listing-partial-error')).toBeVisible();
       expect(screen.getByRole('button', { name: 'Retry registry items' })).toBeEnabled();
@@ -3252,14 +3167,10 @@ describe('FileBrowser', () => {
       expandedPaths: new Set(['/mock/test/workspace']),
     });
     const retry = vi.fn();
-    render(
-      <FileBrowser
-        onFileSelect={vi.fn()}
-        onAddFolder={vi.fn()}
-        failedProjectIndexRoots={new Set(['/mock/test/workspace'])}
-        onRetryProjectIndex={retry}
-      />
-    );
+    renderWorkspaceBrowser({
+      failedProjectIndexRoots: new Set(['/mock/test/workspace']),
+      onRetryProjectIndex: retry,
+    });
     expect(await screen.findByTestId('project-index-error')).toHaveTextContent(
       'Project records could not be loaded.'
     );
@@ -3275,7 +3186,7 @@ describe('FileBrowser', () => {
         folders: [{ path: '/path/to/project', name: 'Project', addedAt: Date.now() }],
       });
 
-      render(<FileBrowser onFileSelect={vi.fn()} onAddFolder={vi.fn()} />);
+      renderWorkspaceBrowser();
 
       expect(screen.queryByText('my-project.waypoint-workspace')).not.toBeInTheDocument();
       expect(screen.getByText('Projects')).toBeInTheDocument();
@@ -3287,7 +3198,7 @@ describe('FileBrowser', () => {
         folders: [{ path: '/path/to/project', name: 'Project', addedAt: Date.now() }],
       });
 
-      render(<FileBrowser onFileSelect={vi.fn()} onAddFolder={vi.fn()} />);
+      renderWorkspaceBrowser();
 
       expect(screen.queryByText('.waypoint-workspace')).not.toBeInTheDocument();
     });
