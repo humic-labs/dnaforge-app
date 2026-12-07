@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { cachedNotebookPage } from '../../../../test/fixtures/notebook-page';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import { useState } from 'react';
@@ -455,14 +456,7 @@ describe('real table admission → notebook save → independent open correlatio
       initialized: true,
       listError: null,
       pages: {
-        [PAGE]: {
-          id: PAGE,
-          title: TITLE,
-          content: initial,
-          date: null,
-          createdAt: new Date(0),
-          updatedAt: new Date(0),
-        },
+        [PAGE]: cachedNotebookPage(PAGE, TITLE, 0, { content: initial }),
       },
       pageList: [{ id: PAGE, title: TITLE, updatedAt: new Date(0) }],
       dirtyIds: new Set([PAGE]),

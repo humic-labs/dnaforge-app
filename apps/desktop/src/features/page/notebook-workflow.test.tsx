@@ -1,3 +1,4 @@
+import { cachedNotebookPage } from '../../test/fixtures/notebook-page';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Editor, type JSONContent } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
@@ -176,14 +177,7 @@ describe('authored notebook revision authority', () => {
     );
     usePageStore.setState({
       pages: {
-        [PAGE]: {
-          id: PAGE,
-          title: 'PRIVATE_TITLE',
-          content: initial(),
-          date: null,
-          createdAt: new Date(0),
-          updatedAt: new Date(0),
-        },
+        [PAGE]: cachedNotebookPage(PAGE, 'PRIVATE_TITLE', 0, { content: initial() }),
       },
       pageList: [{ id: PAGE, title: 'PRIVATE_TITLE' }],
       dirtyIds: new Set(),

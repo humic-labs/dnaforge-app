@@ -1,3 +1,4 @@
+import { storedNotebookPage } from '../../test/fixtures/notebook-page';
 import type Database from 'better-sqlite3';
 import { createTestDb } from '../../main/__tests__/test-db';
 import { ensureSchema } from '../../main/schema';
@@ -98,14 +99,7 @@ const REPAIRED_DOC = repairedDocument();
 const STORED_REPAIRED_DOC = repairedDocument('legacy-4a3beb335fd49edb');
 
 function pageRow(id: string, content: unknown) {
-  const row = {
-    id,
-    title: 'Cloning log',
-    content: JSON.stringify(content),
-    date: null,
-    created_at: 1,
-    updated_at: 2,
-  };
+  const row = storedNotebookPage(id, 'Cloning log', 1, { content: JSON.stringify(content), updatedAt: 2 });
   nativeDb
     .prepare(
       'INSERT OR REPLACE INTO pages(id,title,content,date,created_at,updated_at) VALUES(@id,@title,@content,@date,@created_at,@updated_at)'
