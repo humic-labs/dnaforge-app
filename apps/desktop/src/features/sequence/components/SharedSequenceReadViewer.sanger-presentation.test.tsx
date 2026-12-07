@@ -481,6 +481,17 @@ async function mountViewer(
 }
 
 describe('Sanger read caller presentation', () => {
+  it('allows read panning on every display frame', async () => {
+    const loaded = await mountedRead();
+    const f = await mountViewer(loaded.sequence);
+    try {
+      expect(options().minimumFrameIntervalMs).toBe(0);
+    } finally {
+      f.view.unmount();
+      loaded.read.unmount();
+    }
+  });
+
   it('previews the click target while keeping the committed columns and row until pointerdown', async () => {
     const loaded = await mountedRead();
     const f = await mountViewer(loaded.sequence);
