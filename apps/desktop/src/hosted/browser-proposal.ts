@@ -1,6 +1,11 @@
-const CONTROL_RESPONSE_MAX_BYTES = 256 * 1024;
+import { isUnknownRecord as isRecord } from '../shared/unknown-record';
+import {
+  boundedString,
+  isSha256,
+  isUuid,
+  readBrowserControlResponse,
+} from './browser-control-response';
 const ARGUMENTS_MAX_BYTES = 16 * 1024;
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export type HostedBrowserProposalToolName = 'workspace.metadata_read' | 'workspace.file_remove';
 
@@ -58,22 +63,6 @@ export class HostedBrowserProposalError extends Error {
     super(message);
     this.name = 'HostedBrowserProposalError';
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
-}
-
-function isUuid(value: unknown): value is string {
-  return typeof value === 'string' && UUID_PATTERN.test(value);
-}
-
-function isSha256(value: unknown): value is string {
-  return typeof value === 'string' && /^[0-9a-f]{64}$/i.test(value);
-}
-
-function boundedString(value: unknown, maximum: number): value is string {
-  return typeof value === 'string' && value.length > 0 && value.length <= maximum;
 }
 
 function hasControlCharacters(value: string): boolean {
@@ -253,32 +242,6 @@ function errorFromResponse(status: number, value: unknown): HostedBrowserProposa
   );
 }
 
-async function readJsonResponse(response: Response): Promise<unknown> {
-  const declared = Number(response.headers.get('content-length'));
-  if (Number.isFinite(declared) && declared > CONTROL_RESPONSE_MAX_BYTES) {
-    await response.body?.cancel().catch(() => undefined);
-    throw new HostedBrowserProposalError(
-      502,
-      'OVERSIZED_RESPONSE',
-      'The browser proposal response was too large.'
-    );
-  }
-  const bytes = new Uint8Array(await response.arrayBuffer());
-  if (bytes.byteLength > CONTROL_RESPONSE_MAX_BYTES) {
-    throw new HostedBrowserProposalError(
-      502,
-      'OVERSIZED_RESPONSE',
-      'The browser proposal response was too large.'
-    );
-  }
-  if (bytes.byteLength === 0) return {};
-  try {
-    return JSON.parse(new TextDecoder().decode(bytes));
-  } catch {
-    throw invalidResponse();
-  }
-}
-
 async function requestProposal(
   path: string,
   init: RequestInit
@@ -302,7 +265,16 @@ async function requestProposal(
       'The browser proposal service is unavailable.'
     );
   }
-  const body = await readJsonResponse(response);
+  const body = await readBrowserControlResponse(
+    response,
+    () =>
+      new HostedBrowserProposalError(
+        502,
+        'OVERSIZED_RESPONSE',
+        'The browser proposal response was too large.'
+      ),
+    invalidResponse
+  );
   if (!response.ok) throw errorFromResponse(response.status, body);
   return parseSnapshot(body);
 }

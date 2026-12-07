@@ -1,11 +1,9 @@
+import { isUuid, readBrowserControlResponse } from './browser-control-response';
 import { isUnknownRecord as isRecord } from '../shared/unknown-record';
 import {
   parseHostedBrowserWorkspaceReadProjection,
   type HostedBrowserWorkspaceReadProjection,
 } from './browser-workspace-read';
-
-const CONTROL_RESPONSE_MAX_BYTES = 256 * 1024;
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export interface HostedBrowserQuestionObservation {
   readonly status: 'read_observation';
@@ -29,10 +27,6 @@ export class HostedBrowserQuestionError extends Error {
     super(message);
     this.name = 'HostedBrowserQuestionError';
   }
-}
-
-function isUuid(value: unknown): value is string {
-  return typeof value === 'string' && UUID_PATTERN.test(value);
 }
 
 function boundedString(value: unknown, maximum: number): value is string {
@@ -113,32 +107,6 @@ function errorFromResponse(status: number, value: unknown): HostedBrowserQuestio
   );
 }
 
-async function readJsonResponse(response: Response): Promise<unknown> {
-  const declared = Number(response.headers.get('content-length'));
-  if (Number.isFinite(declared) && declared > CONTROL_RESPONSE_MAX_BYTES) {
-    await response.body?.cancel().catch(() => undefined);
-    throw new HostedBrowserQuestionError(
-      502,
-      'OVERSIZED_RESPONSE',
-      'The browser question response was too large.'
-    );
-  }
-  const bytes = new Uint8Array(await response.arrayBuffer());
-  if (bytes.byteLength > CONTROL_RESPONSE_MAX_BYTES) {
-    throw new HostedBrowserQuestionError(
-      502,
-      'OVERSIZED_RESPONSE',
-      'The browser question response was too large.'
-    );
-  }
-  if (bytes.byteLength === 0) return {};
-  try {
-    return JSON.parse(new TextDecoder().decode(bytes));
-  } catch {
-    throw invalidResponse();
-  }
-}
-
 export async function askHostedBrowserQuestion(args: {
   readonly workspaceId: string;
   readonly versionId: string;
@@ -180,7 +148,16 @@ export async function askHostedBrowserQuestion(args: {
       'The browser question service is unavailable.'
     );
   }
-  const body = await readJsonResponse(response);
+  const body = await readBrowserControlResponse(
+    response,
+    () =>
+      new HostedBrowserQuestionError(
+        502,
+        'OVERSIZED_RESPONSE',
+        'The browser question response was too large.'
+      ),
+    invalidResponse
+  );
   if (!response.ok) throw errorFromResponse(response.status, body);
   return parseObservation(body);
 }
