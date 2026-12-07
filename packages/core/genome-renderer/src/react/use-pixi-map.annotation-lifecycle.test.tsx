@@ -1623,6 +1623,9 @@ describe('usePixiMap annotation/source lifecycle', () => {
     const firstCanvas = view.container.querySelector('canvas');
     expect(firstCanvas).not.toBeNull();
     const firstRenderer = lifecycle.instances[0];
+    const tooltip = document.createElement('div');
+    tooltip.setAttribute('role', 'tooltip');
+    firstCanvas!.parentElement!.appendChild(tooltip);
 
     const lostEvent = new Event('webglcontextlost', { cancelable: true });
     act(() => {
@@ -1637,6 +1640,8 @@ describe('usePixiMap annotation/source lifecycle', () => {
     });
 
     await waitFor(() => expect(readyEpochs).toEqual([1, 2]));
+    expect(tooltip.isConnected).toBe(true);
+    expect(firstCanvas!.isConnected).toBe(false);
     expect(latestWebglContextLost).toBe(false);
     expect(onWebGLContextRestored).toHaveBeenCalledTimes(1);
     expect(firstRenderer?.destroyed).toBe(true);
