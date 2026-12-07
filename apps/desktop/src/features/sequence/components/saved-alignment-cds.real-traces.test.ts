@@ -46,7 +46,7 @@ describe('published zebrafish amer1 Sanger frameshifts', () => {
   });
 
   for (const { id, reads, expected } of manifest.cases) {
-    it('projects the measured ' + id + ' into both traces and their consensus at codon 7', () => {
+    it('marks the covered reverse CDS for the ' + id, () => {
       expect(reads).toHaveLength(2);
       const tracks = reads.map(({ file }) => {
         const { alignedReference, alignedQuery } = observation(file);
@@ -77,17 +77,19 @@ describe('published zebrafish amer1 Sanger frameshifts', () => {
         const coding = savedAlignmentCds(genome, axis, lane);
         const codons = [...coding.values()].flatMap((feature) => feature.codons);
         const marked = codons.filter((codon) => codon.mutation?.kind === 'frameshifted');
-        expect(marked.length, lane.id).toBeGreaterThan(0);
-        for (const { mutation } of marked) {
-          expect(mutation?.codingIndels).toEqual([
-            {
-              delta: expected.lengthDelta,
-              referenceStart: expected.referenceStart1,
-              referenceEnd: expected.referenceEnd1,
-            },
-          ]);
-          expect(mutation?.referenceCodons).toEqual([{ residueIndex: 7, codon: 'TGT', aa: 'C' }]);
-        }
+        const residues = [...new Set(marked.map((codon) => codon.residueIndex))].sort(
+          (a, b) => a! - b!
+        );
+        expect(residues, lane.id).toEqual([7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]);
+        const junction = marked.find((codon) => codon.residueIndex === 7)!.mutation!;
+        expect(junction.codingIndels).toEqual([
+          {
+            delta: expected.lengthDelta,
+            referenceStart: expected.referenceStart1,
+            referenceEnd: expected.referenceEnd1,
+          },
+        ]);
+        expect(junction.referenceCodons).toEqual([{ residueIndex: 7, codon: 'TGT', aa: 'C' }]);
       }
     });
 
@@ -101,7 +103,7 @@ describe('published zebrafish amer1 Sanger frameshifts', () => {
             filename: read.file,
           }).sequence;
           expect(parsed.sequence).toHaveLength(read.rawCallCount);
-        expect(parsed.sequence.toUpperCase()).toBe(observation(read.file).instrumentBaseCalls);
+          expect(parsed.sequence.toUpperCase()).toBe(observation(read.file).instrumentBaseCalls);
           const oriented =
             read.strand === 'reverse' ? reverseComplement(parsed.sequence) : parsed.sequence;
           const { alignedQuery, orientedCallStart1 } = observation(read.file);

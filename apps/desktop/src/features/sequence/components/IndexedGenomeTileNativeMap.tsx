@@ -386,7 +386,7 @@ export const IndexedGenomeTileNativeMap = memo(
       const [hoveredMutation, setHoveredMutation] = useState<CodonMutationInfo | undefined>();
       const handleCodonHover = useCallback<NonNullable<UseIndexedPixiMapOptions['onCodonHover']>>(
         (codon) => {
-          needsCodonTooltipAnchor.current = !!(codon?.mutation?.queryCodon || codon?.mutation?.codingIndels);
+          needsCodonTooltipAnchor.current = !!(codon?.mutation?.queryCodon || codon?.mutation?.codingIndels || codon?.mutation?.frameshiftFromResidue);
           setHoveredMutation(codon?.mutation);
           onCodonHover?.(codon);
         },
@@ -1972,7 +1972,7 @@ function FeatureTooltip(props: {
 
   const evidence = props.referenceEvidence;
   const reference = evidence?.referenceCodons[0];
-  if (reference && evidence && (evidence.codingIndels?.length || (evidence.queryCodon && evidence.queryAa))) {
+  if (reference && evidence && (evidence.codingIndels?.length || evidence.frameshiftFromResidue || (evidence.queryCodon && evidence.queryAa))) {
     const anchor = props.screenX + cursorOffset + width > props.containerWidth
       ? { right: props.containerWidth - props.screenX + cursorOffset }
       : { left };
@@ -1983,6 +1983,9 @@ function FeatureTooltip(props: {
         : referenceStart === referenceEnd ? `at base ${referenceStart}` : `at bases ${referenceStart}–${referenceEnd}`;
       return `${change} ${location} · Frameshift`;
     }) ?? [];
+    if (evidence.frameshiftFromResidue !== undefined) {
+      facts.push(`Reading frame shifted from codon ${evidence.frameshiftFromResidue}`);
+    }
     if (evidence.queryCodon && evidence.queryAa) {
       const refAa = AMINO_ACID_NAMES[reference.aa] ?? reference.aa;
       const observedAa = AMINO_ACID_NAMES[evidence.queryAa] ?? evidence.queryAa;

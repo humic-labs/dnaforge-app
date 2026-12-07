@@ -9,7 +9,7 @@ Two independently sequenced embryos provide an insertion and a deletion in the s
 
 `manifest.json` identifies the original files, their checksums, and the expected alleles. `observations.json` records each instrument's full base calls in acquisition order and the desktop aligner's gapped output over reference bases 295–350. Each excerpt starts at the recorded one-based call index after orienting the read to the reference. The insertion pair includes a reverse read. The CDS itself is on the reverse strand in both cases. [Data sources and attribution](../../PROVENANCE.md#test-fixturesalignmentssanger-frameshifts)
 
-The aligner regression starts from the four instrument sequences, aligns them to the GenBank record and checks the resulting local alignments and variant calls. The desktop regression projects the measured alignments onto each trace and its sample consensus and checks the affected codon. Both run offline.
+The aligner regression starts from the four instrument sequences, aligns them to the GenBank record and checks the resulting local alignments and variant calls. The desktop regression projects the measured alignments onto each trace and its sample consensus and checks the affected codons. In the 295–350 excerpt, both frameshifts start at codon 7 and extend leftward through codon 17, the last complete codon covered by the excerpt. Both regressions run offline.
 
 ```sh
 (cd apps/api && python -m pytest -q tests/test_sanger_frameshift_fixtures.py)

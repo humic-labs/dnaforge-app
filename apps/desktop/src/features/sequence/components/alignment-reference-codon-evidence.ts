@@ -121,23 +121,57 @@ export function markReferenceCodons(
     observed.genomicCoordinateMap,
     observed.codonStartOffset
   );
-  const outOfFrame = new Set<number>();
-  let delta = 0;
+  const continuedFrom = new Map<number, number>();
+  const unresolvedPhase = new Set<number>();
   if (events.size) {
+    const deletedBases = new Set<number>();
+    for (const edit of observedIndels(sample)) {
+      if (edit.delta >= 0) continue;
+      for (let bp = edit.referenceStart; bp <= edit.referenceEnd; bp++) deletedBases.add(bp - 1);
+    }
+    let delta: number | undefined = 0;
+    let origin: number | undefined;
     for (let residue = 1; residue <= observed.proteinLength; residue++) {
-      if (delta % 3 !== 0) outOfFrame.add(residue);
-      for (const event of events.get(residue) ?? []) delta += event.delta;
+      const offset = observed.codonStartOffset + (residue - 1) * 3;
+      const edits = events.get(residue);
+      if (delta === undefined) {
+        unresolvedPhase.add(residue);
+        continue;
+      }
+      if (delta % 3 === 0 && !edits) continue;
+      const supported = [offset, offset + 1, offset + 2].every((i) => {
+        const call = observed.codingSequence[i];
+        return (
+          /^[ACGT]$/i.test(call) ||
+          (call === '-' && deletedBases.has(observed.genomicCoordinateMap[i]))
+        );
+      });
+      if (!supported) {
+        delta = undefined;
+        unresolvedPhase.add(residue);
+        continue;
+      }
+      if (delta % 3 !== 0) {
+        if (origin !== undefined) continuedFrom.set(residue, origin);
+        else unresolvedPhase.add(residue);
+      }
+      if (edits) {
+        if (delta % 3 === 0) origin = residue;
+        for (const edit of edits) delta += edit.delta;
+        if (delta % 3 === 0) origin = undefined;
+      }
     }
   }
   return codons.map((codon) => {
     if (!codon.residueIndex || !/^[ACGT]{3}$/.test(codon.codon)) return codon;
     const codingIndels = events.get(codon.residueIndex);
-    if (codingIndels) {
+    const frameshiftFromResidue = continuedFrom.get(codon.residueIndex);
+    if (codingIndels || frameshiftFromResidue !== undefined) {
       return {
         ...codon,
         mutation: {
           kind: 'frameshifted',
-          codingIndels,
+          ...(codingIndels ? { codingIndels } : { frameshiftFromResidue }),
           referenceCodons: [{ codon: codon.codon, aa: codon.aa, residueIndex: codon.residueIndex }],
           frameShifted: true,
           prematureStop: false,
@@ -145,7 +179,7 @@ export function markReferenceCodons(
         },
       };
     }
-    if (outOfFrame.has(codon.residueIndex)) return codon;
+    if (unresolvedPhase.has(codon.residueIndex)) return codon;
     const offset = observed.codonStartOffset + (codon.residueIndex - 1) * 3;
     const query = observed.codingSequence.slice(offset, offset + 3).toUpperCase();
     if (query === codon.codon || !/^[ACGT]{3}$/.test(query)) return codon;

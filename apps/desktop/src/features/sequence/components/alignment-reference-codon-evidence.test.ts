@@ -86,10 +86,12 @@ describe('coding indels relative to the reference', () => {
     expect(codons.map((c) => c.mutation?.kind)).toEqual([
       undefined,
       'frameshifted',
-      undefined,
+      'frameshifted',
       'frameshifted',
       'synonymous',
     ]);
+    expect(codons[2].mutation?.frameshiftFromResidue).toBe(2);
+    expect(codons[2].mutation?.codingIndels).toBeUndefined();
     expect(codons[1].mutation?.codingIndels).toEqual([
       { delta: 1, referenceStart: 3, referenceEnd: 4 },
     ]);
@@ -114,6 +116,35 @@ describe('coding indels relative to the reference', () => {
     expect(codons[2].mutation?.codingIndels).toEqual([
       { delta: 1, referenceStart: 5, referenceEnd: 6 },
     ]);
+  });
+  it('propagates in coding order and ends at an unsupported stretch', () => {
+    const sequence = 'CCCAAACCCTTT-AAACCC';
+    const query = 'CCCAAACCCTTTCAAACCC';
+    const reverse = marks(sequence, query, { direction: 'reverse' }, [
+      { start: 0, end: 3 },
+      { start: 6, end: 19 },
+    ]);
+    expect(
+      reverse.map((c) => [c.residueIndex, c.mutation?.kind, c.mutation?.frameshiftFromResidue])
+    ).toEqual([
+      [1, undefined, undefined],
+      [2, undefined, undefined],
+      [3, 'frameshifted', undefined],
+      [4, 'frameshifted', 3],
+      [5, undefined, undefined],
+      [6, undefined, undefined],
+    ]);
+  });
+  it('does not infer frame restoration across missing evidence', () => {
+    const codons = marks('ATG-AAACCCTTTGGG', 'ATGTAAAGCC-TTGGA', {}, [
+      { start: 0, end: 7 },
+      { start: 8, end: 16 },
+    ]);
+    expect(codons[1].mutation?.kind).toBe('frameshifted');
+    expect(codons[3].mutation?.codingIndels).toEqual([
+      { delta: -1, referenceStart: 10, referenceEnd: 10 },
+    ]);
+    expect(codons[4].mutation).toBeUndefined();
   });
   it('does not call a frameshift from overhangs, uncovered spans, intron boundaries or three-base gaps', () => {
     expect(marks('ATGAAACCCTTT', '---AAA---TT-').some((c) => c.mutation)).toBe(false);
