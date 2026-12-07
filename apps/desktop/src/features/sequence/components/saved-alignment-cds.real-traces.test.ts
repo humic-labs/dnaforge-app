@@ -1,0 +1,130 @@
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { convertPlasmid } from '@waypoint/plasmid-viewer';
+import {
+  decodeSequenceDocument,
+  reverseComplement,
+  type Ab1Metadata,
+} from '@waypoint/sequence-utils';
+import manifest from '../../../../../../test-fixtures/alignments/sanger-frameshifts/manifest.json';
+import observations from '../../../../../../test-fixtures/alignments/sanger-frameshifts/observations.json';
+import { annotatedSequenceToParsedPlasmid } from '../adapters';
+import { referenceEvidenceLane, savedAlignmentCds } from './saved-alignment-cds';
+import { buildSharedAlignmentProjection } from './shared-alignment-projection';
+import { buildSharedSequenceAxis } from './shared-sequence-read-model';
+
+const fixtures = resolve(
+  __dirname,
+  '../../../../../../test-fixtures/alignments/sanger-frameshifts'
+);
+const reference = readFileSync(resolve(fixtures, manifest.reference.file));
+const document = decodeSequenceDocument(reference.toString('utf8'), {
+  filename: manifest.reference.file,
+});
+const genome = convertPlasmid(annotatedSequenceToParsedPlasmid(document.sequence));
+const sequence = document.sequence.sequence.toUpperCase();
+const rawDirectory = process.env.SANGER_FRAMESHIFT_AB1_DIR;
+
+function observation(file: string) {
+  const read = observations.reads.find((row) => row.file === file);
+  if (!read) throw new Error('Missing alignment excerpt for ' + file);
+  return read;
+}
+
+describe('published zebrafish amer1 Sanger frameshifts', () => {
+  it('uses the original reverse-strand GenBank coding feature and every measured trace', () => {
+    expect(createHash('sha256').update(reference).digest('hex')).toBe(manifest.reference.sha256);
+    expect(sequence).toHaveLength(manifest.reference.end1 - manifest.reference.start1 + 1);
+    expect(genome.features).toContainEqual(
+      expect.objectContaining({ displayName: 'amer1', direction: 'reverse' })
+    );
+    expect(observations.reads.map((r) => r.file).sort()).toEqual(
+      manifest.cases.flatMap((c) => c.reads.map((r) => r.file)).sort()
+    );
+  });
+
+  for (const { id, reads, expected } of manifest.cases) {
+    it('projects the measured ' + id + ' into both traces and their consensus at codon 7', () => {
+      expect(reads).toHaveLength(2);
+      const tracks = reads.map(({ file }) => {
+        const { alignedReference, alignedQuery } = observation(file);
+        expect(alignedReference.replaceAll('-', '')).toBe(
+          sequence.slice(observations.referenceStart1 - 1, observations.referenceEnd1)
+        );
+        const inserted = [...alignedQuery].filter((_, i) => alignedReference[i] === '-').join('');
+        const deleted = [...alignedReference].filter((_, i) => alignedQuery[i] === '-').join('');
+        expect(inserted).toBe(expected.insertedBases);
+        expect(deleted).toBe(expected.deletedBases);
+        return {
+          id: file,
+          label: file,
+          sample: { id, label: id },
+          alignedReference,
+          alignedQuery,
+          referenceOffset: observations.referenceStart1 - 1,
+        };
+      });
+      const projection = buildSharedAlignmentProjection(sequence, tracks)!;
+      const readLanes = projection.lanes.filter((lane) => !lane.isConsensus);
+      expect(readLanes.map((lane) => lane.label).sort()).toEqual(reads.map((r) => r.file).sort());
+      const consensus = referenceEvidenceLane(projection.lanes, readLanes[1].id);
+      expect(consensus?.isConsensus).toBe(true);
+      expect(projection.lanes).toHaveLength(3);
+      const axis = buildSharedSequenceAxis(sequence, projection.coordinateSpace);
+      for (const lane of projection.lanes) {
+        const coding = savedAlignmentCds(genome, axis, lane);
+        const codons = [...coding.values()].flatMap((feature) => feature.codons);
+        const marked = codons.filter((codon) => codon.mutation?.kind === 'frameshifted');
+        expect(marked.length, lane.id).toBeGreaterThan(0);
+        for (const { mutation } of marked) {
+          expect(mutation?.codingIndels).toEqual([
+            {
+              delta: expected.lengthDelta,
+              referenceStart: expected.referenceStart1,
+              referenceEnd: expected.referenceEnd1,
+            },
+          ]);
+          expect(mutation?.referenceCodons).toEqual([{ residueIndex: 7, codon: 'TGT', aa: 'C' }]);
+        }
+      }
+    });
+
+    for (const read of reads) {
+      it.runIf(rawDirectory)(
+        'recovers the aligned calls and peak evidence from ' + read.file,
+        () => {
+          const bytes = readFileSync(resolve(rawDirectory!, read.file));
+          expect(createHash('sha256').update(bytes).digest('hex')).toBe(read.sha256);
+          const parsed = decodeSequenceDocument(Uint8Array.from(bytes), {
+            filename: read.file,
+          }).sequence;
+          expect(parsed.sequence).toHaveLength(read.rawCallCount);
+        expect(parsed.sequence.toUpperCase()).toBe(observation(read.file).instrumentBaseCalls);
+          const oriented =
+            read.strand === 'reverse' ? reverseComplement(parsed.sequence) : parsed.sequence;
+          const { alignedQuery, orientedCallStart1 } = observation(read.file);
+          const calls = alignedQuery.replaceAll('-', '');
+          expect(
+            oriented
+              .toUpperCase()
+              .slice(orientedCallStart1 - 1, orientedCallStart1 - 1 + calls.length)
+          ).toBe(calls);
+          const { trace } = parsed.metadata as Ab1Metadata;
+          expect(trace!.peakPositions).toHaveLength(read.rawCallCount);
+          const start = read.rawQualityWindowStart1 - 1;
+          const end = read.rawQualityWindowEnd1;
+          expect(Math.min(...parsed.quality!.slice(start, end))).toBe(read.minimumFlankQuality);
+          for (let i = start; i < end; i++) {
+            const peak = trace!.peakPositions[i];
+            const strongest = Object.entries(trace!.channels).sort(
+              ([, a], [, b]) => b[peak] - a[peak]
+            )[0][0];
+            expect(strongest).toBe(parsed.sequence[i].toUpperCase());
+          }
+        }
+      );
+    }
+  }
+});

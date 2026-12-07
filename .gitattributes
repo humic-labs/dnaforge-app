@@ -52,3 +52,5 @@ apps/desktop/third-party/licenses/minimap2-sse2neon-LICENSE.txt -text -whitespac
 apps/desktop/third-party/licenses/htscodecs-LICENSE.txt -text -whitespace
 
 scripts/fixtures/published-notes-a9/** -text
+
+test-fixtures/alignments/sanger-frameshifts/reference.gb -text -whitespace

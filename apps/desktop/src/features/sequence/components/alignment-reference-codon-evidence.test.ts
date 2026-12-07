@@ -56,9 +56,12 @@ describe('substitutions supported by local sample calls in a reference CDS', () 
       ['M', 'M', 'synonymous'],
     ]);
   });
-  it('requires all three sample bases and excludes an insertion interrupting a codon', () => {
+  it('skips unsupported, ambiguous and in-frame events', () => {
     const codons = marks('AC-AGGTAAATCA', 'TCGAGNT---GCT', {}, [{ start: 0, end: 12 }]);
-    expect(codons.every((c) => !c.mutation)).toBe(true);
+    expect(codons[0].mutation?.codingIndels).toEqual([
+      { delta: 1, referenceStart: 2, referenceEnd: 3 },
+    ]);
+    expect(codons.slice(1).every((c) => !c.mutation)).toBe(true);
   });
   it('joins reverse-strand CDS fragments before interpreting a substitution', () => {
     const codons = marks('TCAAG', 'TCCAA', {
@@ -74,5 +77,59 @@ describe('substitutions supported by local sample calls in a reference CDS', () 
         (c) => c.codon === 'CTA' && c.mutation?.queryAa === 'L' && c.mutation.kind === 'synonymous'
       )
     ).toBe(true);
+  });
+});
+
+describe('coding indels relative to the reference', () => {
+  it('labels the first affected codon and resumes comparisons only after the frame is restored', () => {
+    const codons = marks('ATG-AAACCCTTTGGG', 'ATGTAAAGCC-TTGGA');
+    expect(codons.map((c) => c.mutation?.kind)).toEqual([
+      undefined,
+      'frameshifted',
+      undefined,
+      'frameshifted',
+      'synonymous',
+    ]);
+    expect(codons[1].mutation?.codingIndels).toEqual([
+      { delta: 1, referenceStart: 3, referenceEnd: 4 },
+    ]);
+    expect(codons[3].mutation?.codingIndels).toEqual([
+      { delta: -1, referenceStart: 10, referenceEnd: 10 },
+    ]);
+  });
+  it('reports two missing or extra bases as a single signed event', () => {
+    const deletion = marks('ATGAAACCCTTT', 'ATGA--CCCTTT');
+    expect(deletion.flatMap((c) => c.mutation?.codingIndels ?? [])).toEqual([
+      { delta: -2, referenceStart: 5, referenceEnd: 6 },
+    ]);
+    const insertion = marks('ATGAA---ACCCTTT', 'ATGAA-TCACCCTTT');
+    expect(insertion.flatMap((c) => c.mutation?.codingIndels ?? [])).toEqual([
+      { delta: 2, referenceStart: 5, referenceEnd: 6 },
+    ]);
+    const triplet = marks('ATGAA---ACCCTTT', 'ATGAATGCACCCTTT');
+    expect(triplet.every((c) => !c.mutation)).toBe(true);
+  });
+  it('keeps the trace-relative direction on the reverse strand', () => {
+    const codons = marks('AAACC-GGGTTT', 'AAACCTGGGTTT', { direction: 'reverse' });
+    expect(codons[2].mutation?.codingIndels).toEqual([
+      { delta: 1, referenceStart: 5, referenceEnd: 6 },
+    ]);
+  });
+  it('does not call a frameshift from overhangs, uncovered spans, intron boundaries or three-base gaps', () => {
+    expect(marks('ATGAAACCCTTT', '---AAA---TT-').some((c) => c.mutation)).toBe(false);
+    expect(
+      marks('ATGAAACCCTTT', 'ATG--ACCCTTT', {}, [
+        { start: 0, end: 3 },
+        { start: 5, end: 12 },
+      ]).some((c) => c.mutation)
+    ).toBe(false);
+    expect(
+      marks('ATGAA-ACCCTTT', 'ATGAAAACCCTTT', {
+        segments: [
+          { start: 1, end: 3 },
+          { start: 7, end: 12 },
+        ],
+      }).some((c) => c.mutation)
+    ).toBe(false);
   });
 });

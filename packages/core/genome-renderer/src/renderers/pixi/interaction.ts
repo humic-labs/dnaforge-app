@@ -633,6 +633,7 @@ export function setupInteraction(canvas: HTMLCanvasElement, state: RenderState):
       a.mutation?.kind === b.mutation?.kind &&
       a.mutation?.queryAa === b.mutation?.queryAa &&
       a.mutation?.queryCodon === b.mutation?.queryCodon &&
+      a.mutation?.codingIndels === b.mutation?.codingIndels &&
       a.mutation?.referenceAa === b.mutation?.referenceAa
     );
   };

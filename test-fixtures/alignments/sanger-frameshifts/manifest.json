@@ -1,0 +1,81 @@
+{
+  "reference": {
+    "file": "reference.gb",
+    "accession": "NC_007116.5",
+    "start1": 23800201,
+    "end1": 23800900,
+    "gene": "amer1",
+    "cdsStrand": "reverse",
+    "url": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=nuccore&id=NC_007116.5&seq_start=23800201&seq_stop=23800900&rettype=gbwithparts&retmode=text",
+    "sha256": "3f981f65a2d8b6906b8a6fa40253e3ba497f6e97b4f2901caa3ef8e2f4cccbd8"
+  },
+  "upstreamRevision": "358bb2b441f42f7a15d073a936449650c197ffc2",
+  "cases": [
+    {
+      "id": "insertion",
+      "expected": {
+        "kind": "insertion",
+        "referenceStart1": 326,
+        "referenceEnd1": 327,
+        "insertedBases": "A",
+        "deletedBases": "",
+        "lengthDelta": 1
+      },
+      "reads": [
+        {
+          "file": "AB1065.ab1",
+          "url": "https://raw.githubusercontent.com/markrobinsonuzh/CrispRvariants_manuscript/358bb2b441f42f7a15d073a936449650c197ffc2/Burger_Sanger_data/wtx_ccA/ab1/heart%20phenotype/embryo%201/AB1065.ab1",
+          "sha256": "1351ca4dd4252c4d02839e9d7528d11c088576573f2a75794c3c77ca1ecaf87c",
+          "strand": "forward",
+          "rawCallCount": 484,
+          "rawQualityWindowStart1": 211,
+          "rawQualityWindowEnd1": 219,
+          "minimumFlankQuality": 44
+        },
+        {
+          "file": "AB1071.ab1",
+          "url": "https://raw.githubusercontent.com/markrobinsonuzh/CrispRvariants_manuscript/358bb2b441f42f7a15d073a936449650c197ffc2/Burger_Sanger_data/wtx_ccA/ab1/heart%20phenotype/embryo%201/AB1071.ab1",
+          "sha256": "fc7966897a5ab44b6efbed409a5ebf1ea1bfa7bb9c80f730cb6ba8fe741eb040",
+          "strand": "reverse",
+          "rawCallCount": 484,
+          "rawQualityWindowStart1": 234,
+          "rawQualityWindowEnd1": 242,
+          "minimumFlankQuality": 33
+        }
+      ]
+    },
+    {
+      "id": "deletion",
+      "expected": {
+        "kind": "deletion",
+        "referenceStart1": 320,
+        "referenceEnd1": 326,
+        "insertedBases": "",
+        "deletedBases": "ACCTCAC",
+        "lengthDelta": -7
+      },
+      "reads": [
+        {
+          "file": "AB1041.ab1",
+          "url": "https://raw.githubusercontent.com/markrobinsonuzh/CrispRvariants_manuscript/358bb2b441f42f7a15d073a936449650c197ffc2/Burger_Sanger_data/wtx_ccA/ab1/monsters/embryo%202/AB1041.ab1",
+          "sha256": "a758152dfabe01268fae96cec734de7dd65541017370c0234b643f7bd86288fa",
+          "strand": "forward",
+          "rawCallCount": 477,
+          "rawQualityWindowStart1": 203,
+          "rawQualityWindowEnd1": 210,
+          "minimumFlankQuality": 43
+        },
+        {
+          "file": "AB1046.ab1",
+          "url": "https://raw.githubusercontent.com/markrobinsonuzh/CrispRvariants_manuscript/358bb2b441f42f7a15d073a936449650c197ffc2/Burger_Sanger_data/wtx_ccA/ab1/monsters/embryo%202/AB1046.ab1",
+          "sha256": "7c7f7a6951c98cb71d308c3a8ce2d3248aa24c5815b6170b3c3ee43d19e54a8c",
+          "strand": "forward",
+          "rawCallCount": 478,
+          "rawQualityWindowStart1": 204,
+          "rawQualityWindowEnd1": 211,
+          "minimumFlankQuality": 34
+        }
+      ]
+    }
+  ]
+}

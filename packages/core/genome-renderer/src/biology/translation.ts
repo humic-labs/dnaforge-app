@@ -36,6 +36,11 @@ export interface CodonMutationInfo {
   readonly referenceAa?: string;
   readonly queryAa?: string;
   readonly queryCodon?: string;
+  readonly codingIndels?: readonly {
+    readonly delta: number;
+    readonly referenceStart: number;
+    readonly referenceEnd: number;
+  }[];
   readonly queryResidueIndex?: number;
   readonly frameShifted: boolean;
   readonly prematureStop: boolean;

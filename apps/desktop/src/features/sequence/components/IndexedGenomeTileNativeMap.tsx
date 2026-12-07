@@ -386,7 +386,7 @@ export const IndexedGenomeTileNativeMap = memo(
       const [hoveredMutation, setHoveredMutation] = useState<CodonMutationInfo | undefined>();
       const handleCodonHover = useCallback<NonNullable<UseIndexedPixiMapOptions['onCodonHover']>>(
         (codon) => {
-          needsCodonTooltipAnchor.current = !!codon?.mutation?.queryCodon;
+          needsCodonTooltipAnchor.current = !!(codon?.mutation?.queryCodon || codon?.mutation?.codingIndels);
           setHoveredMutation(codon?.mutation);
           onCodonHover?.(codon);
         },
@@ -1972,22 +1972,33 @@ function FeatureTooltip(props: {
 
   const evidence = props.referenceEvidence;
   const reference = evidence?.referenceCodons[0];
-  if (reference && evidence?.queryCodon && evidence.queryAa) {
-    const refAa = AMINO_ACID_NAMES[reference.aa] ?? reference.aa;
-    const observedAa = AMINO_ACID_NAMES[evidence.queryAa] ?? evidence.queryAa;
+  if (reference && evidence && (evidence.codingIndels?.length || (evidence.queryCodon && evidence.queryAa))) {
     const anchor = props.screenX + cursorOffset + width > props.containerWidth
       ? { right: props.containerWidth - props.screenX + cursorOffset }
       : { left };
-
+    const facts = evidence.codingIndels?.map(({ delta, referenceStart, referenceEnd }) => {
+      const change = delta > 0 ? `+${delta} bp insertion` : `−${Math.abs(delta)} bp deletion`;
+      const location = delta > 0
+        ? `between bases ${referenceStart} and ${referenceEnd}`
+        : referenceStart === referenceEnd ? `at base ${referenceStart}` : `at bases ${referenceStart}–${referenceEnd}`;
+      return `${change} ${location} · Frameshift`;
+    }) ?? [];
+    if (evidence.queryCodon && evidence.queryAa) {
+      const refAa = AMINO_ACID_NAMES[reference.aa] ?? reference.aa;
+      const observedAa = AMINO_ACID_NAMES[evidence.queryAa] ?? evidence.queryAa;
+      const consequence = evidence.kind === 'synonymous' ? `${refAa} (synonymous)` : `${refAa} → ${observedAa}`;
+      facts.push(`${reference.codon} → ${evidence.queryCodon} · ${consequence}`);
+    }
     return (
       <div data-testid="indexed-annotation-feature-tooltip" style={{ ...TOOLTIP_STYLE, ...anchor, top }}>
         <div style={{ fontWeight: 600 }}>
           {props.displayName} · Codon {reference.residueIndex}
         </div>
-        <div data-testid="cds-mutation-hover-facts" style={TOOLTIP_SUBTEXT}>
-          {reference.codon} → {evidence.queryCodon} ·{' '}
-          {evidence.kind === 'synonymous' ? refAa + ' (synonymous)' : refAa + ' → ' + observedAa}
-        </div>
+        {facts.map(fact => (
+          <div key={fact} data-testid="cds-mutation-hover-facts" style={TOOLTIP_SUBTEXT}>
+            {fact}
+          </div>
+        ))}
       </div>
     );
   }

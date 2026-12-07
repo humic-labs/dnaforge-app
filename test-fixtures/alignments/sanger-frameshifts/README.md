@@ -1,0 +1,25 @@
+# Zebrafish amer1 Sanger frameshifts
+
+Two independently sequenced embryos provide an insertion and a deletion in the same annotated coding sequence. Coordinates are one-based within the 700-base GenBank reference and follow the reference strand.
+
+| Sample | Original traces | Difference from reference | First affected codon |
+| --- | --- | --- | --- |
+| Insertion | AB1065, AB1071 | A between bases 326 and 327 | 7 (TGT) |
+| Deletion | AB1041, AB1046 | ACCTCAC missing at bases 320–326 | 7 (TGT) |
+
+`manifest.json` identifies the original files, their checksums, and the expected alleles. `observations.json` records each instrument's full base calls in acquisition order and the desktop aligner's gapped output over reference bases 295–350. Each excerpt starts at the recorded one-based call index after orienting the read to the reference. The insertion pair includes a reverse read. The CDS itself is on the reverse strand in both cases. [Data sources and attribution](../../PROVENANCE.md#test-fixturesalignmentssanger-frameshifts)
+
+The aligner regression starts from the four instrument sequences, aligns them to the GenBank record and checks the resulting local alignments and variant calls. The desktop regression projects the measured alignments onto each trace and its sample consensus and checks the affected codon. Both run offline.
+
+```sh
+(cd apps/api && python -m pytest -q tests/test_sanger_frameshift_fixtures.py)
+(cd apps/desktop && pnpm exec vitest run src/features/sequence/components/saved-alignment-cds.real-traces.test.ts)
+```
+
+To additionally verify every base call against the original instrument files, retrieve them into a local cache. The desktop tests also check the measured peak channels and quality scores around each junction.
+
+```sh
+trace_dir="$(mktemp -d)"
+node test-fixtures/alignments/sanger-frameshifts/fetch-traces.mjs "$trace_dir"
+(cd apps/desktop && SANGER_FRAMESHIFT_AB1_DIR="$trace_dir" pnpm exec vitest run src/features/sequence/components/saved-alignment-cds.real-traces.test.ts)
+```

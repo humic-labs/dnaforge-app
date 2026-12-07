@@ -1,11 +1,85 @@
 import {
   codonCarrierRange,
   type CodonInfo,
+  type CodonMutationInfo,
   type Feature,
   type Genome,
 } from '@waypoint/genome-renderer';
 import { codonPositionOf, codonReaderFor, projectCodingSequence } from '@waypoint/sequence-utils';
 import type { SharedAlignmentLane, SharedSequenceAxis } from './shared-sequence-read-model';
+
+type CodingIndel = NonNullable<CodonMutationInfo['codingIndels']>[number];
+const indelsByLane = new WeakMap<SharedAlignmentLane, CodingIndel[]>();
+
+function observedIndels(sample: SharedAlignmentLane): CodingIndel[] {
+  const cached = indelsByLane.get(sample);
+  if (cached) return cached;
+  const indels: CodingIndel[] = [];
+  const ref = sample.alignedReference.toUpperCase();
+  const query = sample.alignedQuery.toUpperCase();
+  const spans = sample.coveredColumns ?? [{ start: 0, end: ref.length }];
+  let referencePosition = 0;
+  let spanIndex = 0;
+  let leftAnchor = -1;
+  let inserted = 0;
+  let deleted = 0;
+  for (let col = 0; col < ref.length; col++) {
+    const r = ref[col],
+      q = query[col];
+    if (r !== '-') referencePosition++;
+    while (spanIndex < spans.length && spans[spanIndex].end <= col) spanIndex++;
+    const covered = spanIndex < spans.length && spans[spanIndex].start <= col;
+    if (!covered || !/^[ACGT-]$/.test(r) || !/^[ACGT-]$/.test(q)) {
+      leftAnchor = -1;
+      inserted = deleted = 0;
+      continue;
+    }
+    if (r === '-' || q === '-') {
+      if (r !== '-') deleted++;
+      if (q !== '-') inserted++;
+      continue;
+    }
+    if (leftAnchor >= 0 && inserted !== deleted && !(inserted && deleted)) {
+      indels.push({
+        delta: inserted - deleted,
+        referenceStart: inserted ? leftAnchor : leftAnchor + 1,
+        referenceEnd: inserted ? referencePosition : referencePosition - 1,
+      });
+    }
+    leftAnchor = referencePosition;
+    inserted = deleted = 0;
+  }
+  indelsByLane.set(sample, indels);
+  return indels;
+}
+
+function codingFrameshifts(
+  sample: SharedAlignmentLane,
+  positions: readonly number[],
+  frameOffset: number
+) {
+  const edits = new Map<number, CodingIndel[]>();
+  const observed = observedIndels(sample).filter((edit) => edit.delta % 3 !== 0);
+  if (!observed.length) return edits;
+  const offsetByBp = new Map(positions.map((bp, i) => [bp + 1, i]));
+  for (const edit of observed) {
+    const start = offsetByBp.get(edit.referenceStart);
+    const end = offsetByBp.get(edit.referenceEnd);
+    if (
+      start === undefined ||
+      end === undefined ||
+      Math.abs(end - start) !== edit.referenceEnd - edit.referenceStart
+    )
+      continue;
+    const firstAffected = edit.delta > 0 ? Math.max(start, end) : Math.min(start, end);
+    const residue = 1 + Math.floor((firstAffected - frameOffset) / 3);
+    if (residue < 1) continue;
+    const events = edits.get(residue);
+    if (events) events.push(edit);
+    else edits.set(residue, [edit]);
+  }
+  return edits;
+}
 
 export function markReferenceCodons(
   codons: readonly CodonInfo[],
@@ -42,8 +116,36 @@ export function markReferenceCodons(
     }
   );
   const read = codonReaderFor(feature, genome.geneticCode, genome.geneticCodeBasis);
+  const events = codingFrameshifts(
+    sample,
+    observed.genomicCoordinateMap,
+    observed.codonStartOffset
+  );
+  const outOfFrame = new Set<number>();
+  let delta = 0;
+  if (events.size) {
+    for (let residue = 1; residue <= observed.proteinLength; residue++) {
+      if (delta % 3 !== 0) outOfFrame.add(residue);
+      for (const event of events.get(residue) ?? []) delta += event.delta;
+    }
+  }
   return codons.map((codon) => {
     if (!codon.residueIndex || !/^[ACGT]{3}$/.test(codon.codon)) return codon;
+    const codingIndels = events.get(codon.residueIndex);
+    if (codingIndels) {
+      return {
+        ...codon,
+        mutation: {
+          kind: 'frameshifted',
+          codingIndels,
+          referenceCodons: [{ codon: codon.codon, aa: codon.aa, residueIndex: codon.residueIndex }],
+          frameShifted: true,
+          prematureStop: false,
+          stopLost: false,
+        },
+      };
+    }
+    if (outOfFrame.has(codon.residueIndex)) return codon;
     const offset = observed.codonStartOffset + (codon.residueIndex - 1) * 3;
     const query = observed.codingSequence.slice(offset, offset + 3).toUpperCase();
     if (query === codon.codon || !/^[ACGT]{3}$/.test(query)) return codon;

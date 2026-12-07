@@ -169,6 +169,7 @@ const FINAL_CDS_KEY = [
 const REFERENCE_CDS_KEY = [
   ['Amino acid change', REFERENCE_CDS_EVIDENCE_COLORS.substitution],
   ['Synonymous', REFERENCE_CDS_EVIDENCE_COLORS.synonymous],
+  ['Frameshift', CDS_MUTATION_MARKUP.frameshifted.background.color],
   ['New stop', REFERENCE_CDS_EVIDENCE_COLORS.prematureStop],
 ] as const;
 

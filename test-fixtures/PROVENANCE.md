@@ -6646,3 +6646,11 @@ Sources, licenses and digests below describe fixtures included in this public so
 - **License:** ISC (repository-generated synthetic test data).
 - **SHA-256:** `460d614e425e659dddc3f13895ba6757f98d6f98e3061855629a3d1f6301ba2b`
 
+
+## test-fixtures/alignments/sanger-frameshifts
+
+The reference is the unchanged NCBI GenBank export of the 700-base zebrafish chromosome 5 interval NC_007116.5:23800201..23800900 (Zv9). The coding feature for **amer1** (formerly **wtx**) is on the reverse strand. The manifest records the retrieval URL and SHA-256 digest. [NCBI sequence record](https://www.ncbi.nlm.nih.gov/nuccore/NC_007116.5?from=23800201&to=23800900)
+
+The raw AB1 chromatograms come from the Burger zebrafish Sanger dataset archived by Lindsay et al. The upstream repository does not declare a license for those files. The manifest pins four downloads by commit and SHA-256. Run `node test-fixtures/alignments/sanger-frameshifts/fetch-traces.mjs /path/to/fixture-cache` to retrieve them directly from the authors. [Published data and authorship](https://github.com/markrobinsonuzh/CrispRvariants_manuscript/tree/358bb2b441f42f7a15d073a936449650c197ffc2/Burger_Sanger_data/wtx_ccA)
+
+The two insertion traces come from the same heart-phenotype embryo. The two deletion traces come from a different embryo. Forward and reverse orientations refer to the displayed genomic reference. The expected insertion is normalized to the boundary between bases 326 and 327, and the deletion to bases 320–326 inclusive. Equivalent placements in repeated sequence describe the same allele. Expectations were checked by decoding instrument base calls and quality scores with Biopython, aligning both orientations independently to the Zv9 reference, and examining four flanking quality calls on either side plus any inserted calls. Coordinates and allele strings in the manifest follow the reference's forward strand.

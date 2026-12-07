@@ -1,0 +1,103 @@
+LOCUS       NC_007116                700 bp    DNA     linear   CON 01-AUG-2013
+DEFINITION  Danio rerio strain Tuebingen chromosome 5, Zv9.
+ACCESSION   NC_007116 REGION: 23800201..23800900
+VERSION     NC_007116.5
+DBLINK      BioProject: PRJNA13922
+            Assembly: GCF_000002035.4
+KEYWORDS    RefSeq.
+SOURCE      Danio rerio (zebrafish)
+  ORGANISM  Danio rerio
+            Eukaryota; Metazoa; Chordata; Craniata; Vertebrata; Euteleostomi;
+            Actinopterygii; Neopterygii; Teleostei; Ostariophysi;
+            Cypriniformes; Cyprinidae; Danio.
+COMMENT     REFSEQ INFORMATION: The reference sequence is identical to
+            CU651608.3.
+            
+            [WARNING] On Sep 24, 2014 this sequence was replaced by
+            NC_007116.6.
+            
+            On Mar 24, 2011 this sequence version replaced NC_007116.4.
+            Assembly Name: Zv9
+            The genomic sequence for this RefSeq record is from the genome
+            assembly released by the Wellcome Trust Sanger Institute as Zv9 in
+            July 2010 (see
+            http://www.sanger.ac.uk/Projects/D_rerio/Zv9_assembly_information.s
+            html). The Zv9 assembly is a mixed assembly of clones and contigs
+            from the whole genome shotgun project CABZ00000000.1.
+            
+            ##Genome-Annotation-Data-START##
+            Annotation Provider         :: NCBI
+            Annotation Status           :: Full annotation
+            Annotation Version          :: Danio rerio Annotation Release 103
+            Annotation Pipeline         :: NCBI eukaryotic genome annotation
+                                           pipeline
+            Annotation Software Version :: 5.1
+            Annotation Method           :: Best-placed RefSeq; Gnomon
+            Features Annotated          :: Gene; mRNA; CDS; ncRNA
+            ##Genome-Annotation-Data-END##
+FEATURES             Location/Qualifiers
+     source          1..700
+                     /organism="Danio rerio"
+                     /mol_type="genomic DNA"
+                     /strain="Tuebingen"
+                     /db_xref="taxon:7955"
+                     /chromosome="5"
+     gene            complement(<1..>700)
+                     /gene="amer1"
+                     /note="Derived by automated computational analysis using
+                     gene prediction method: Gnomon."
+                     /db_xref="GeneID:100885784"
+                     /db_xref="ZFIN:ZDB-GENE-070719-2"
+     mRNA            complement(<1..>450)
+                     /gene="amer1"
+                     /product="APC membrane recruitment protein 1"
+                     /note="Derived by automated computational analysis using
+                     gene prediction method: Gnomon. Supporting evidence
+                     includes similarity to: 1 mRNA, 20 ESTs, 4 Proteins, and
+                     90% coverage of the annotated genomic feature by RNAseq
+                     alignments, including 11 samples with support for all
+                     annotated introns"
+                     /transcript_id="XM_005165207.1"
+                     /db_xref="GeneID:100885784"
+                     /db_xref="ZFIN:ZDB-GENE-070719-2"
+     CDS             complement(<1..345)
+                     /gene="amer1"
+                     /note="Derived by automated computational analysis using
+                     gene prediction method: Gnomon."
+                     /codon_start=1
+                     /product="APC membrane recruitment protein 1"
+                     /protein_id="XP_005165264.1"
+                     /db_xref="GeneID:100885784"
+                     /db_xref="ZFIN:ZDB-GENE-070719-2"
+                     /translation="MEIATRCEVGAMRGPSSDSVSHDIPQPQSPPSVKIRKTAFKFFG
+                     GRKSICVLPSFFGGRGRSQRKGSSKTGVTKSQTYDGVSRACWDDLGRSSSEVASGDFE
+                     FCSEPQKSQEDHGKSQSLPRQRRGLRGLFSSIRRHRKNKNVEVEKREALEMSSSFHAK
+                     TVPGALPSVSDRGDYHGDSQGEELVPDVPNQTTGSECELPLAATECTIDVTLVPEKRR
+                     SRVEMDKRRRAEEEGIGEDEKTGRQEGLMTYHQPLSAESELDRLAEQNVDVPDGEPPV
+                     ASCSSENLVFGDVSSLKSFDSLTGCGDIIADQDDVSVAESSVSADRGSRNAGKRSSCF
+                     VTYQGGGEEMATPDEIDADYLQSLWESETSNEVCYIPSDRGSDSPSLTPDQQLSSIRA
+                     TSSSSPMGITETALTPADLLSPQSDRQESVPNSDEGYYDSTTPGMEEESRERPHQERL
+                     PRDSYSGDALYELFEPDDRLLSPSLPPKDAHSFVGAPLQADKSPTNPLYSLASTAIET
+                     GAMETEEERLSKIQHALLCCELQNLRSPSKNQLLFHSDCFYDDSNLPVDDSKQDLQEV
+                     INQRYPQSPPRSQAVKEGVPRIRGQVQESSLFAPCADSVLNPQVIETTRPQPQSDDQG
+                     SLRPSRGCSQSQEELMVCFSQALVDFTKNTRLYRNSTESLDGSESSSPFGPSLRALPA
+                     IVTFDVVDMENEGECEQQTDLAEEEEELASPYEPFEDDGCYLQQDAFAECDQRTFDAY
+                     EQSLLLSNAWGIASLPRHLSLGRPCPPVPAPLALNRRSRSLDTDSLEFQTSEIYTSVT
+                     KYDSKGTAFSQSRTVDCNDMDFPRQPCRITVDSWRRGYRQNFDSSNASQQELKLPHLS
+                     QSTVRPSHLPLKNNCRSRNLPAATRVDGEGEILFGGGDALYPCSYPPMGTQWKNRPVG
+                     VTQGVPHLRSEQSADHQEITMKNRRGELKGGFTPAPPKL"
+ORIGIN      
+        1 cccatgatcc tcctgtgatt tctgaggttc actgcagaac tcaaagtccc ctgatgccac
+       61 ttcactgcta cttctaccca aatcatccca gcatgctcgg ctcaccccat catatgtctg
+      121 gctttttgtt actcctgttt ttgatgaccc ctttctttga cttctgccac ggcctccaaa
+      181 aaagctaggt agaacacata tgcttttgcg acctccaaaa aatttgaaag ctgtcttccg
+      241 tattttcaca gaagggggtg actgtggttg agggatatca tgggaaacgg agtctgacga
+      301 tggacccctc attgcaccaa cctcacatct tgtggcgatc tccataatga cacaggtgac
+      361 tgtggctaat ggagcatatc tgtgttaaat actccaccct gagaggcagg ctggaacaga
+      421 tgaggactgt gtttatctga catgttctac ctgtaaaaga aatagggaaa aaaacatcat
+      481 taaaaaaact cttttgcaaa aaattatacc catatttgag caactatcca ttgaggttta
+      541 atattcaaaa tagtttattt tattttaaaa catgttgatt ttgtttaatg tcatgcaagt
+      601 ttctatacgt gtttaacagg taccaatcaa tttaaattca aaagtttgac tgtggaaaaa
+      661 gagacagaga caaaatacta ttgtatacaa tgtccacaaa
+//
+
