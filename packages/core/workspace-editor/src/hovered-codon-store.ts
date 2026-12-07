@@ -1,4 +1,5 @@
-import { createContext, useContext, useRef, useSyncExternalStore } from 'react';
+import { createContext, useContext } from 'react';
+import { createHoverStore, useHoverSnapshot, useStableHoverStore } from './hover-store';
 
 export interface HoveredCodonKey {
   start: number;
@@ -20,37 +21,16 @@ export interface HoveredCodonStore {
 }
 
 export function createHoveredCodonStore(): HoveredCodonStore {
-  let current: HoveredCodonKey | null = null;
-  const listeners = new Set<() => void>();
-  return {
-    subscribe(listener) {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    getSnapshot() {
-      return current;
-    },
-    set(next) {
-      if (sameKey(current, next)) return;
-      current = next;
-      for (const l of listeners) l();
-    },
-  };
+  return createHoverStore<HoveredCodonKey>(sameKey);
 }
 
 const HoveredCodonContext = createContext<HoveredCodonStore | null>(null);
 
 export const HoveredCodonProvider = HoveredCodonContext.Provider;
 
-const NOOP_SUBSCRIBE = () => () => {};
-const NULL_SNAPSHOT = (): HoveredCodonKey | null => null;
-
 export function useHoveredCodon(): HoveredCodonKey | null {
   const store = useContext(HoveredCodonContext);
-  return useSyncExternalStore(
-    store ? store.subscribe : NOOP_SUBSCRIBE,
-    store ? store.getSnapshot : NULL_SNAPSHOT
-  );
+  return useHoverSnapshot(store);
 }
 
 export function useHoveredCodonStore(): HoveredCodonStore | null {
@@ -58,19 +38,14 @@ export function useHoveredCodonStore(): HoveredCodonStore | null {
 }
 
 export function useCreateHoveredCodonStore(): HoveredCodonStore {
-  const ref = useRef<HoveredCodonStore | null>(null);
-  if (ref.current === null) ref.current = createHoveredCodonStore();
-  return ref.current;
+  return useStableHoverStore(createHoveredCodonStore);
 }
 
 export function useEffectiveHoveredCodon(
   localValue: HoveredCodonKey | null | undefined
 ): HoveredCodonKey | null {
   const store = useContext(HoveredCodonContext);
-  const fromStore = useSyncExternalStore(
-    store ? store.subscribe : NOOP_SUBSCRIBE,
-    store ? store.getSnapshot : NULL_SNAPSHOT
-  );
+  const fromStore = useHoverSnapshot(store);
   if (fromStore !== null) return fromStore;
   return localValue ?? null;
 }
