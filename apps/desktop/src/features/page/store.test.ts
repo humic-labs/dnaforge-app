@@ -1,3 +1,4 @@
+import { cachedNotebookPage, storedNotebookPage } from '../../test/fixtures/notebook-page';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 const { mockPlatform } = vi.hoisted(() => ({
@@ -98,14 +99,7 @@ describe('usePageStore', () => {
     const rejected = expect(loaded).rejects.toThrow('Refresh cancelled');
     current = false;
     pending.resolve([
-      {
-        id: 'page-1',
-        title: 'Stale',
-        content: '{"type":"doc"}',
-        date: null,
-        created_at: 1,
-        updated_at: 1,
-      },
+      storedNotebookPage('page-1', 'Stale', 1, { content: '{"type":"doc"}' }),
     ]);
     await rejected;
     expect(usePageStore.getState().pages).toEqual({});
@@ -117,14 +111,7 @@ describe('usePageStore', () => {
   });
   describe('reloadPage', () => {
     it('evicts a remotely deleted page from every in-memory index', async () => {
-      const stalePage = {
-        id: 'page-deleted',
-        title: 'Stale',
-        content: { type: 'doc' as const, content: [] },
-        date: null,
-        createdAt: new Date(1),
-        updatedAt: new Date(1),
-      };
+      const stalePage = cachedNotebookPage('page-deleted', 'Stale', 1);
       usePageStore.setState({
         initialized: true,
         pages: { [stalePage.id]: stalePage },
@@ -141,14 +128,7 @@ describe('usePageStore', () => {
     });
 
     it('preserves a dirty page when a remote refresh would delete it', async () => {
-      const stalePage = {
-        id: 'page-dirty',
-        title: 'Unsaved',
-        content: { type: 'doc' as const, content: [] },
-        date: null,
-        createdAt: new Date(1),
-        updatedAt: new Date(1),
-      };
+      const stalePage = cachedNotebookPage('page-dirty', 'Unsaved', 1);
       usePageStore.setState({
         initialized: true,
         pages: { [stalePage.id]: stalePage },
@@ -166,14 +146,7 @@ describe('usePageStore', () => {
 
     it('adds a remotely created page to both the content and search indexes', async () => {
       mockPlatform.db.select.mockResolvedValueOnce([
-        {
-          id: 'page-new',
-          title: 'Remote notebook',
-          content: '{"type":"doc","content":[]}',
-          date: null,
-          created_at: 10,
-          updated_at: 20,
-        },
+        storedNotebookPage('page-new', 'Remote notebook', 10, { content: '{"type":"doc","content":[]}', updatedAt: 20 }),
       ]);
       usePageStore.setState({ initialized: true });
 
@@ -242,14 +215,7 @@ describe('usePageStore', () => {
     it('loads pages from database', async () => {
       const now = Date.now();
       mockPlatform.db.select.mockResolvedValueOnce([
-        {
-          id: 'page_1',
-          title: 'Test Page',
-          content: JSON.stringify({ type: 'doc', content: [] }),
-          date: null,
-          created_at: now,
-          updated_at: now,
-        },
+        storedNotebookPage('page_1', 'Test Page', now),
       ]);
 
       await usePageStore.getState().initialize();
@@ -342,14 +308,7 @@ describe('usePageStore', () => {
       const now = Date.now();
       usePageStore.setState({
         pages: {
-          page_1: {
-            id: 'page_1',
-            title: 'Test',
-            content: { type: 'doc', content: [] },
-            date: null,
-            createdAt: new Date(now),
-            updatedAt: new Date(now),
-          },
+          page_1: cachedNotebookPage('page_1', 'Test', now),
         },
       });
 
@@ -377,14 +336,7 @@ describe('usePageStore', () => {
       const now = Date.now();
       usePageStore.setState({
         pages: {
-          page_1: {
-            id: 'page_1',
-            title: 'Untitled',
-            content: { type: 'doc', content: [] },
-            date: null,
-            createdAt: new Date(now),
-            updatedAt: new Date(now),
-          },
+          page_1: cachedNotebookPage('page_1', 'Untitled', now),
         },
         pageList: [{ id: 'page_1', title: 'Untitled', updatedAt: new Date(now) }],
       });
@@ -428,14 +380,7 @@ describe('usePageStore', () => {
         content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Unchanged' }] }],
       };
       mockPlatform.db.select.mockResolvedValueOnce([
-        {
-          id: 'page_1',
-          title: 'Test',
-          content: JSON.stringify(content),
-          date: null,
-          created_at: 500,
-          updated_at: 1_000,
-        },
+        storedNotebookPage('page_1', 'Test', 500, { content: JSON.stringify(content), updatedAt: 1_000 }),
       ]);
 
       await usePageStore.getState().upsertPageFromArtifact({
@@ -467,25 +412,11 @@ describe('usePageStore', () => {
       };
       usePageStore.setState({
         pages: {
-          page_1: {
-            id: 'page_1',
-            title: 'Test',
-            content,
-            date: null,
-            createdAt: new Date(500),
-            updatedAt: new Date(1_000),
-          },
+          page_1: cachedNotebookPage('page_1', 'Test', 500, { content, updatedAt: 1_000 }),
         },
       });
       mockPlatform.db.select.mockResolvedValueOnce([
-        {
-          id: 'page_1',
-          title: 'Stale',
-          content: JSON.stringify({ type: 'doc', content: [] }),
-          date: null,
-          created_at: 500,
-          updated_at: 750,
-        },
+        storedNotebookPage('page_1', 'Stale', 500, { updatedAt: 750 }),
       ]);
 
       await usePageStore.getState().upsertPageFromArtifact({
@@ -545,14 +476,7 @@ describe('usePageStore', () => {
       const now = Date.now();
       usePageStore.setState({
         pages: {
-          page_1: {
-            id: 'page_1',
-            title: 'Original Title',
-            content: { type: 'doc', content: [] },
-            date: null,
-            createdAt: new Date(now),
-            updatedAt: new Date(now),
-          },
+          page_1: cachedNotebookPage('page_1', 'Original Title', now),
         },
         pageList: [],
       });
@@ -583,14 +507,7 @@ describe('usePageStore', () => {
       usePageStore.setState({
         initialized: true,
         pages: {
-          page_1: {
-            id: 'page_1',
-            title: 'Test Page',
-            content: { type: 'doc', content: [] },
-            date: null,
-            createdAt: new Date(now),
-            updatedAt: new Date(now),
-          },
+          page_1: cachedNotebookPage('page_1', 'Test Page', now),
         },
       });
 
@@ -604,14 +521,7 @@ describe('usePageStore', () => {
       usePageStore.setState({ initialized: true });
 
       mockPlatform.db.select.mockResolvedValueOnce([
-        {
-          id: 'page_1',
-          title: 'Fetched Page',
-          content: JSON.stringify({ type: 'doc', content: [] }),
-          date: null,
-          created_at: now,
-          updated_at: now,
-        },
+        storedNotebookPage('page_1', 'Fetched Page', now),
       ]);
 
       const page = await usePageStore.getState().fetchPage('page_1');
@@ -635,14 +545,7 @@ describe('usePageStore', () => {
       const now = Date.now();
       usePageStore.setState({
         pages: {
-          page_1: {
-            id: 'page_1',
-            title: 'To Delete',
-            content: { type: 'doc', content: [] },
-            date: null,
-            createdAt: new Date(now),
-            updatedAt: new Date(now),
-          },
+          page_1: cachedNotebookPage('page_1', 'To Delete', now),
         },
         pageList: [
           {
@@ -670,22 +573,8 @@ describe('usePageStore', () => {
     it('initializes store and returns page list', async () => {
       const now = Date.now();
       mockPlatform.db.select.mockResolvedValueOnce([
-        {
-          id: 'page_1',
-          title: 'Page 1',
-          content: JSON.stringify({ type: 'doc', content: [] }),
-          date: null,
-          created_at: now,
-          updated_at: now,
-        },
-        {
-          id: 'page_2',
-          title: 'Page 2',
-          content: JSON.stringify({ type: 'doc', content: [] }),
-          date: null,
-          created_at: now,
-          updated_at: now,
-        },
+        storedNotebookPage('page_1', 'Page 1', now),
+        storedNotebookPage('page_2', 'Page 2', now),
       ]);
 
       const pages = await usePageStore.getState().fetchPages();
@@ -711,14 +600,7 @@ describe('usePageStore', () => {
       const now = Date.now();
       usePageStore.setState({
         pages: {
-          page_1: {
-            id: 'page_1',
-            title: 'Test',
-            content: { type: 'doc', content: [] },
-            date: null,
-            createdAt: new Date(now),
-            updatedAt: new Date(now),
-          },
+          page_1: cachedNotebookPage('page_1', 'Test', now),
         },
       });
       const before = usePageStore.getState().revision;
@@ -730,14 +612,7 @@ describe('usePageStore', () => {
       const now = Date.now();
       usePageStore.setState({
         pages: {
-          page_1: {
-            id: 'page_1',
-            title: 'Original',
-            content: { type: 'doc', content: [] },
-            date: null,
-            createdAt: new Date(now),
-            updatedAt: new Date(now),
-          },
+          page_1: cachedNotebookPage('page_1', 'Original', now),
         },
         pageList: [],
       });
@@ -750,14 +625,7 @@ describe('usePageStore', () => {
       const now = Date.now();
       usePageStore.setState({
         pages: {
-          page_1: {
-            id: 'page_1',
-            title: 'Doomed',
-            content: { type: 'doc', content: [] },
-            date: null,
-            createdAt: new Date(now),
-            updatedAt: new Date(now),
-          },
+          page_1: cachedNotebookPage('page_1', 'Doomed', now),
         },
         pageList: [
           {
@@ -834,22 +702,8 @@ describe('notebook startup isolation', () => {
     const now = Date.now();
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     mockPlatform.db.select.mockResolvedValueOnce([
-      {
-        id: 'page_good',
-        title: 'Valid Notebook',
-        content: JSON.stringify({ type: 'doc', content: [] }),
-        date: null,
-        created_at: now,
-        updated_at: now,
-      },
-      {
-        id: 'page_corrupt',
-        title: 'Corrupt Notebook',
-        content: '{not-valid-json',
-        date: null,
-        created_at: now,
-        updated_at: now,
-      },
+      storedNotebookPage('page_good', 'Valid Notebook', now),
+      storedNotebookPage('page_corrupt', 'Corrupt Notebook', now, { content: '{not-valid-json' }),
     ]);
 
     try {
