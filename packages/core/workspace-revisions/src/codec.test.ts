@@ -5,6 +5,14 @@ import { bytesToHex, concatBytes, utf8ToBytes } from '@noble/hashes/utils';
 import { describe, expect, it } from 'vitest';
 
 import {
+  MAIN_REF,
+  createResource,
+  must,
+  mutateAtHead,
+  mutateFromEmptyHead,
+} from './revision-fixture.test-support';
+
+import {
   canonicalize,
   MAX_CANONICAL_JSON_BYTES,
   MAX_CANONICAL_KEY_BYTES,
@@ -30,16 +38,12 @@ import {
   defineResourceState,
   parseMemberId,
   parseOperationId,
-  parseRefName,
   parseResourceRevisionId,
   parseResourceId,
   parseResourcePath,
   parseWorkspaceId,
   parseWorkspacePath,
-  type Result,
 } from './index';
-
-const MAIN_REF = must(parseRefName('main'));
 
 interface CanonicalVector {
   readonly id: string;
@@ -516,19 +520,11 @@ describe('immutable record admission', () => {
         ],
       })
     );
-    const created = applyWorkspaceMutation({
-      graph: initial,
-      refName: MAIN_REF,
-      expectedHead: null,
-      operationId: must(parseOperationId('overflow-import-create')),
-      mutation: {
-        kind: 'create-resource',
-        resourceId,
-        path: must(parseWorkspacePath('x')),
-        state,
-        origin: { kind: 'created' },
-      },
-    });
+    const created = mutateFromEmptyHead(
+      initial,
+      must(parseOperationId('overflow-import-create')),
+      createResource(resourceId, must(parseWorkspacePath('x')), state)
+    );
     if (created.kind !== 'changed') throw new Error('Expected overflow import fixture.');
     const bundle = exportCanonicalClosure(created.graph);
     const version = acceptedWorkspaceVersion(bundle);
@@ -569,33 +565,17 @@ function exampleBundle(): CanonicalGraphBundle {
       blob: defineBlob(new TextEncoder().encode('shared')),
     })
   );
-  const first = applyWorkspaceMutation({
+  const first = mutateFromEmptyHead(
     graph,
-    refName: MAIN_REF,
-    expectedHead: null,
-    operationId: must(parseOperationId('codec-create-a')),
-    mutation: {
-      kind: 'create-resource',
-      resourceId: must(parseResourceId('resource-a')),
-      path: must(parseWorkspacePath('a.txt')),
-      state,
-      origin: { kind: 'created' },
-    },
-  });
+    must(parseOperationId('codec-create-a')),
+    createResource(must(parseResourceId('resource-a')), must(parseWorkspacePath('a.txt')), state)
+  );
   if (first.kind !== 'changed') throw new Error('Expected codec fixture create A.');
-  const second = applyWorkspaceMutation({
-    graph: first.graph,
-    refName: MAIN_REF,
-    expectedHead: first.version.id,
-    operationId: must(parseOperationId('codec-create-b')),
-    mutation: {
-      kind: 'create-resource',
-      resourceId: must(parseResourceId('resource-b')),
-      path: must(parseWorkspacePath('b.txt')),
-      state,
-      origin: { kind: 'created' },
-    },
-  });
+  const second = mutateAtHead(
+    first,
+    must(parseOperationId('codec-create-b')),
+    createResource(must(parseResourceId('resource-b')), must(parseWorkspacePath('b.txt')), state)
+  );
   if (second.kind !== 'changed') throw new Error('Expected codec fixture create B.');
   return exportCanonicalClosure(second.graph);
 }
@@ -613,33 +593,17 @@ function siblingEditBundles() {
       blob: defineBlob(new TextEncoder().encode('shared')),
     })
   );
-  const first = applyWorkspaceMutation({
-    graph: initial,
-    refName: MAIN_REF,
-    expectedHead: null,
-    operationId: must(parseOperationId('sibling-create-a')),
-    mutation: {
-      kind: 'create-resource',
-      resourceId: must(parseResourceId('resource-a')),
-      path: must(parseWorkspacePath('a.txt')),
-      state: shared,
-      origin: { kind: 'created' },
-    },
-  });
+  const first = mutateFromEmptyHead(
+    initial,
+    must(parseOperationId('sibling-create-a')),
+    createResource(must(parseResourceId('resource-a')), must(parseWorkspacePath('a.txt')), shared)
+  );
   if (first.kind !== 'changed') throw new Error('Expected sibling fixture resource A.');
-  const base = applyWorkspaceMutation({
-    graph: first.graph,
-    refName: MAIN_REF,
-    expectedHead: first.version.id,
-    operationId: must(parseOperationId('sibling-create-b')),
-    mutation: {
-      kind: 'create-resource',
-      resourceId: must(parseResourceId('resource-b')),
-      path: must(parseWorkspacePath('b.txt')),
-      state: shared,
-      origin: { kind: 'created' },
-    },
-  });
+  const base = mutateAtHead(
+    first,
+    must(parseOperationId('sibling-create-b')),
+    createResource(must(parseResourceId('resource-b')), must(parseWorkspacePath('b.txt')), shared)
+  );
   if (base.kind !== 'changed') throw new Error('Expected sibling fixture resource B.');
   const baseBundle = exportCanonicalClosure(base.graph);
   const revision = findDecoded(baseBundle, 'resource-revision', 'resource-a').record.id;
@@ -781,11 +745,6 @@ function forgeWorkspaceResourceRoot(input: {
     id: `wrn_${digest}`,
     canonicalJson,
   };
-}
-
-function must<Value, ErrorValue>(result: Result<Value, ErrorValue>): Value {
-  if (!result.ok) throw new Error(`Expected success, received ${JSON.stringify(result.error)}`);
-  return result.value;
 }
 
 function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {

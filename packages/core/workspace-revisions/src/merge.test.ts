@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
+import { MAIN_REF, createResource, must, mutateAtHead } from './revision-fixture.test-support';
+
 import { exportCanonicalClosure, importCanonicalRecords } from './codec-public';
 import {
   applyWorkspaceMutation,
@@ -10,25 +12,18 @@ import {
   listWorkspaceResources,
   parseMemberId,
   parseOperationId,
-  parseRefName,
   parseResourceId,
   parseResourcePath,
   parseWorkspaceId,
   parseWorkspacePath,
   type ApplyMutationResult,
   type ResourceState,
-  type Result,
   type RevisionGraph,
   type WorkspaceMutation,
+  type WorkspaceResourceSlotView,
 } from './index';
 
 type Changed = Extract<ApplyMutationResult, { readonly kind: 'changed' }>;
-const MAIN_REF = must(parseRefName('main'));
-
-function must<Value, ErrorValue>(result: Result<Value, ErrorValue>): Value {
-  if (!result.ok) throw new Error(`Expected success, received ${JSON.stringify(result.error)}`);
-  return result.value;
-}
 
 function mustChange(result: ApplyMutationResult): Changed {
   if (result.kind !== 'changed') {
@@ -81,13 +76,11 @@ function baseWithResources(
         refName: MAIN_REF,
         expectedHead: head?.version.id ?? null,
         operationId: must(parseOperationId(`base-create-${index}`)),
-        mutation: {
-          kind: 'create-resource',
-          resourceId: must(parseResourceId(resource.id)),
-          path: must(parseWorkspacePath(resource.path)),
-          state: fileState(resource.contents),
-          origin: { kind: 'created' },
-        },
+        mutation: createResource(
+          must(parseResourceId(resource.id)),
+          must(parseWorkspacePath(resource.path)),
+          fileState(resource.contents)
+        ),
       })
     );
     graph = head.graph;
@@ -97,15 +90,7 @@ function baseWithResources(
 }
 
 function branch(base: Changed, operationId: string, mutation: WorkspaceMutation): Changed {
-  return mustChange(
-    applyWorkspaceMutation({
-      graph: base.graph,
-      refName: MAIN_REF,
-      expectedHead: base.version.id,
-      operationId: must(parseOperationId(operationId)),
-      mutation,
-    })
-  );
+  return mustChange(mutateAtHead(base, must(parseOperationId(operationId)), mutation));
 }
 
 function branchSequence(
@@ -114,17 +99,29 @@ function branchSequence(
 ): Changed {
   let current = base;
   for (const step of mutations) {
-    current = mustChange(
-      applyWorkspaceMutation({
-        graph: current.graph,
-        refName: MAIN_REF,
-        expectedHead: current.version.id,
-        operationId: must(parseOperationId(step.operationId)),
-        mutation: step.mutation,
-      })
-    );
+    current = branch(current, step.operationId, step.mutation);
   }
   return current;
+}
+
+function mergeBranches(left: Changed, right: Changed, id: string) {
+  return mergeWorkspaceVersions({
+    graph: graphWithBranches(left, right),
+    refName: MAIN_REF,
+    expectedHead: left.version.id,
+    operationId: must(parseOperationId(id)),
+    leftVersionId: left.version.id,
+    rightVersionId: right.version.id,
+  });
+}
+
+function editFile(slot: WorkspaceResourceSlotView, contents: string): WorkspaceMutation {
+  return {
+    kind: 'edit-resource',
+    resourceId: slot.resourceId,
+    expectedRevision: slot.revisionId,
+    state: fileState(contents),
+  };
 }
 
 function graphWithBranches(left: Changed, right: Changed): RevisionGraph {
@@ -158,18 +155,8 @@ describe('deterministic workspace merge', () => {
     ]);
     const baseA = slot(base, 'resource-a');
     const baseB = slot(base, 'resource-b');
-    const left = branch(base, 'left-edit-a', {
-      kind: 'edit-resource',
-      resourceId: baseA.resourceId,
-      expectedRevision: baseA.revisionId,
-      state: fileState('a1'),
-    });
-    const right = branch(base, 'right-edit-b', {
-      kind: 'edit-resource',
-      resourceId: baseB.resourceId,
-      expectedRevision: baseB.revisionId,
-      state: fileState('b1'),
-    });
+    const left = branch(base, 'left-edit-a', editFile(baseA, 'a1'));
+    const right = branch(base, 'right-edit-b', editFile(baseB, 'b1'));
     const graph = graphWithBranches(left, right);
     const operationId = must(parseOperationId('merge-disjoint'));
     const merged = mergeWorkspaceVersions({
@@ -219,26 +206,14 @@ describe('deterministic workspace merge', () => {
       { id: 'resource-edit-move', path: 'drafts/design.txt', contents: 'draft' },
     ]);
     const baseSlot = slot(base, 'resource-edit-move');
-    const left = branch(base, 'left-edit', {
-      kind: 'edit-resource',
-      resourceId: baseSlot.resourceId,
-      expectedRevision: baseSlot.revisionId,
-      state: fileState('final'),
-    });
+    const left = branch(base, 'left-edit', editFile(baseSlot, 'final'));
     const right = branch(base, 'right-move', {
       kind: 'move-resource',
       resourceId: baseSlot.resourceId,
       expectedPath: must(parseWorkspacePath('drafts/design.txt')),
       destination: must(parseWorkspacePath('archive/design.txt')),
     });
-    const merged = mergeWorkspaceVersions({
-      graph: graphWithBranches(left, right),
-      refName: MAIN_REF,
-      expectedHead: left.version.id,
-      operationId: must(parseOperationId('merge-edit-move')),
-      leftVersionId: left.version.id,
-      rightVersionId: right.version.id,
-    });
+    const merged = mergeBranches(left, right, 'merge-edit-move');
 
     expect(merged.kind).toBe('changed');
     if (merged.kind !== 'changed') throw new Error('Expected edit plus move to change.');
@@ -278,21 +253,9 @@ describe('deterministic workspace merge', () => {
       expectedPath: must(parseWorkspacePath('b.txt')),
       destination: must(parseWorkspacePath('a.txt')),
     });
-    const right = branch(shared, 'right-edit-after-shared-move', {
-      kind: 'edit-resource',
-      resourceId: sharedSlot.resourceId,
-      expectedRevision: sharedSlot.revisionId,
-      state: fileState('edited'),
-    });
+    const right = branch(shared, 'right-edit-after-shared-move', editFile(sharedSlot, 'edited'));
 
-    const merged = mergeWorkspaceVersions({
-      graph: graphWithBranches(left, right),
-      refName: MAIN_REF,
-      expectedHead: left.version.id,
-      operationId: must(parseOperationId('merge-with-stale-base')),
-      leftVersionId: left.version.id,
-      rightVersionId: right.version.id,
-    });
+    const merged = mergeBranches(left, right, 'merge-with-stale-base');
 
     expect(merged.kind).toBe('changed');
     if (merged.kind !== 'changed') throw new Error('Expected internal-base merge to change.');
@@ -307,28 +270,11 @@ describe('deterministic workspace merge', () => {
       { id: 'resource-converged', path: 'notes/converged.txt', contents: 'v0' },
     ]);
     const baseSlot = slot(base, 'resource-converged');
-    const left = branch(base, 'left-identical', {
-      kind: 'edit-resource',
-      resourceId: baseSlot.resourceId,
-      expectedRevision: baseSlot.revisionId,
-      state: fileState('same-v1'),
-    });
-    const right = branch(base, 'right-identical', {
-      kind: 'edit-resource',
-      resourceId: baseSlot.resourceId,
-      expectedRevision: baseSlot.revisionId,
-      state: fileState('same-v1'),
-    });
+    const left = branch(base, 'left-identical', editFile(baseSlot, 'same-v1'));
+    const right = branch(base, 'right-identical', editFile(baseSlot, 'same-v1'));
     expect(right.version.id).toBe(left.version.id);
 
-    const merged = mergeWorkspaceVersions({
-      graph: graphWithBranches(left, right),
-      refName: MAIN_REF,
-      expectedHead: left.version.id,
-      operationId: must(parseOperationId('merge-converged')),
-      leftVersionId: left.version.id,
-      rightVersionId: right.version.id,
-    });
+    const merged = mergeBranches(left, right, 'merge-converged');
     expect(merged).toMatchObject({
       kind: 'no-op',
       head: left.version.id,
@@ -343,26 +289,9 @@ describe('deterministic workspace merge', () => {
       { id: 'resource-conflict', path: 'notes/conflict.txt', contents: 'v0' },
     ]);
     const baseSlot = slot(base, 'resource-conflict');
-    const editLeft = branch(base, 'edit-left', {
-      kind: 'edit-resource',
-      resourceId: baseSlot.resourceId,
-      expectedRevision: baseSlot.revisionId,
-      state: fileState('left'),
-    });
-    const editRight = branch(base, 'edit-right', {
-      kind: 'edit-resource',
-      resourceId: baseSlot.resourceId,
-      expectedRevision: baseSlot.revisionId,
-      state: fileState('right'),
-    });
-    const editConflict = mergeWorkspaceVersions({
-      graph: graphWithBranches(editLeft, editRight),
-      refName: MAIN_REF,
-      expectedHead: editLeft.version.id,
-      operationId: must(parseOperationId('merge-edit-conflict')),
-      leftVersionId: editLeft.version.id,
-      rightVersionId: editRight.version.id,
-    });
+    const editLeft = branch(base, 'edit-left', editFile(baseSlot, 'left'));
+    const editRight = branch(base, 'edit-right', editFile(baseSlot, 'right'));
+    const editConflict = mergeBranches(editLeft, editRight, 'merge-edit-conflict');
     expect(editConflict).toMatchObject({
       kind: 'conflict',
       conflicts: [
@@ -382,14 +311,7 @@ describe('deterministic workspace merge', () => {
       expectedPath: baseSlot.path ?? must(parseWorkspacePath('unreachable')),
       destination: must(parseWorkspacePath('right/conflict.txt')),
     });
-    const moveConflict = mergeWorkspaceVersions({
-      graph: graphWithBranches(moveLeft, moveRight),
-      refName: MAIN_REF,
-      expectedHead: moveLeft.version.id,
-      operationId: must(parseOperationId('merge-move-conflict')),
-      leftVersionId: moveLeft.version.id,
-      rightVersionId: moveRight.version.id,
-    });
+    const moveConflict = mergeBranches(moveLeft, moveRight, 'merge-move-conflict');
     expect(moveConflict).toMatchObject({
       kind: 'conflict',
       conflicts: [
@@ -448,14 +370,7 @@ describe('deterministic workspace merge', () => {
     };
     const leftBranch = branch(base, `${reason}-left`, mutation(left));
     const rightBranch = branch(base, `${reason}-right`, mutation(right));
-    const result = mergeWorkspaceVersions({
-      graph: graphWithBranches(leftBranch, rightBranch),
-      refName: MAIN_REF,
-      expectedHead: leftBranch.version.id,
-      operationId: must(parseOperationId(`merge-${reason}`)),
-      leftVersionId: leftBranch.version.id,
-      rightVersionId: rightBranch.version.id,
-    });
+    const result = mergeBranches(leftBranch, rightBranch, `merge-${reason}`);
 
     expect(result).toMatchObject({
       kind: 'conflict',
@@ -498,14 +413,7 @@ describe('deterministic workspace merge', () => {
     ];
     const left = branchSequence(base, edits('left'));
     const right = branchSequence(base, edits('right'));
-    const result = mergeWorkspaceVersions({
-      graph: graphWithBranches(left, right),
-      refName: MAIN_REF,
-      expectedHead: left.version.id,
-      operationId: must(parseOperationId('merge-sorted-conflicts')),
-      leftVersionId: left.version.id,
-      rightVersionId: right.version.id,
-    });
+    const result = mergeBranches(left, right, 'merge-sorted-conflicts');
     expect(result.kind).toBe('conflict');
     if (result.kind !== 'conflict') throw new Error('Expected multiple conflicts.');
     expect(
@@ -535,14 +443,7 @@ describe('deterministic workspace merge', () => {
       expectedPath: rightSlot.path ?? must(parseWorkspacePath('unreachable')),
       destination,
     });
-    const result = mergeWorkspaceVersions({
-      graph: graphWithBranches(left, right),
-      refName: MAIN_REF,
-      expectedHead: left.version.id,
-      operationId: must(parseOperationId('merge-path-conflict')),
-      leftVersionId: left.version.id,
-      rightVersionId: right.version.id,
-    });
+    const result = mergeBranches(left, right, 'merge-path-conflict');
 
     expect(result).toMatchObject({
       kind: 'conflict',
@@ -568,14 +469,7 @@ describe('deterministic workspace merge', () => {
       expectedPath: must(parseWorkspacePath('x')),
       destination: must(parseWorkspacePath(longPath)),
     });
-    const result = mergeWorkspaceVersions({
-      graph: graphWithBranches(left, right),
-      refName: MAIN_REF,
-      expectedHead: left.version.id,
-      operationId: must(parseOperationId('overflow-merge-apply')),
-      leftVersionId: left.version.id,
-      rightVersionId: right.version.id,
-    });
+    const result = mergeBranches(left, right, 'overflow-merge-apply');
     expect(result).toMatchObject({
       kind: 'rejected',
       error: {
@@ -597,57 +491,16 @@ describe('deterministic workspace merge', () => {
     const b = slot(base, 'criss-b');
     const c = slot(base, 'criss-c');
     const d = slot(base, 'criss-d');
-    const a1 = branch(base, 'criss-a1', {
-      kind: 'edit-resource',
-      resourceId: a.resourceId,
-      expectedRevision: a.revisionId,
-      state: fileState('a1'),
-    });
-    const b1 = branch(base, 'criss-b1', {
-      kind: 'edit-resource',
-      resourceId: b.resourceId,
-      expectedRevision: b.revisionId,
-      state: fileState('b1'),
-    });
-    const aPre = branch(a1, 'criss-a-pre', {
-      kind: 'edit-resource',
-      resourceId: c.resourceId,
-      expectedRevision: c.revisionId,
-      state: fileState('c1'),
-    });
-    const bPre = branch(b1, 'criss-b-pre', {
-      kind: 'edit-resource',
-      resourceId: d.resourceId,
-      expectedRevision: d.revisionId,
-      state: fileState('d1'),
-    });
-    const a2 = mergeWorkspaceVersions({
-      graph: graphWithBranches(aPre, b1),
-      refName: MAIN_REF,
-      expectedHead: aPre.version.id,
-      operationId: must(parseOperationId('criss-merge-a2')),
-      leftVersionId: aPre.version.id,
-      rightVersionId: b1.version.id,
-    });
+    const a1 = branch(base, 'criss-a1', editFile(a, 'a1'));
+    const b1 = branch(base, 'criss-b1', editFile(b, 'b1'));
+    const aPre = branch(a1, 'criss-a-pre', editFile(c, 'c1'));
+    const bPre = branch(b1, 'criss-b-pre', editFile(d, 'd1'));
+    const a2 = mergeBranches(aPre, b1, 'criss-merge-a2');
     if (a2.kind !== 'changed') throw new Error('Expected first criss-cross merge.');
-    const b2 = mergeWorkspaceVersions({
-      graph: graphWithBranches(bPre, a1),
-      refName: MAIN_REF,
-      expectedHead: bPre.version.id,
-      operationId: must(parseOperationId('criss-merge-b2')),
-      leftVersionId: bPre.version.id,
-      rightVersionId: a1.version.id,
-    });
+    const b2 = mergeBranches(bPre, a1, 'criss-merge-b2');
     if (b2.kind !== 'changed') throw new Error('Expected second criss-cross merge.');
 
-    const result = mergeWorkspaceVersions({
-      graph: graphWithBranches(a2, b2),
-      refName: MAIN_REF,
-      expectedHead: a2.version.id,
-      operationId: must(parseOperationId('criss-ambiguous-final')),
-      leftVersionId: a2.version.id,
-      rightVersionId: b2.version.id,
-    });
+    const result = mergeBranches(a2, b2, 'criss-ambiguous-final');
     expect(result).toMatchObject({
       kind: 'rejected',
       error: {
