@@ -174,3 +174,21 @@ describe('Benchling migration feature', () => {
     expect(benchlingMigrationFeature.shutdown).toBeUndefined();
   });
 });
+
+it('passes the exact live native main-window closure from prepare into later parameterless IPC registration', async () => {
+  const { benchlingMigrationFeature } = await loadFeature();
+  let current: unknown = { id: 'original-main' };
+  const getMainWindow = () => current;
+  const prepare = benchlingMigrationFeature.prepare;
+  if (!prepare) throw Error('Feature prepare missing');
+  await Reflect.apply(prepare, undefined, [{ getMainWindow }]);
+  const stop = benchlingMigrationFeature.registerIpc?.();
+  const deps = state.registeredDeps[0];
+  expect(deps?.getMainWindow).toBe(getMainWindow);
+  const getter = deps?.getMainWindow;
+  if (typeof getter !== 'function') throw Error('Native main-window owner getter missing');
+  expect(getter()).toBe(current);
+  current = { id: 'replacement-main' };
+  expect(getter()).toBe(current);
+  stop?.();
+});
