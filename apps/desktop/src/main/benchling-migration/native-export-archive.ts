@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { lstat } from 'node:fs/promises';
 import type { Readable } from 'node:stream';
+import { crc32 } from 'node:zlib';
 import yauzl, { type Entry, type ZipFile } from 'yauzl';
 import {
   ArchiveEntryValidationError,
@@ -644,9 +645,9 @@ async function* verifiedNativeExportEntryChunks(
   stream: Readable,
   entry: NativeExportArchiveEntry,
   limits: NativeExportArchiveLimits
-): AsyncGenerator<Uint8Array> {
+): AsyncGenerator<Buffer> {
   let actualSize = 0;
-  let crc = 0xffffffff;
+  let crc = 0;
   try {
     for await (const chunk of eventDrivenReadableChunks(stream)) {
       actualSize += chunk.byteLength;
@@ -657,7 +658,7 @@ async function* verifiedNativeExportEntryChunks(
           entry.path
         );
       }
-      crc = updateCrc32(crc, chunk);
+      crc = crc32(chunk, crc);
       yield chunk;
     }
     if (actualSize !== entry.uncompressedSize) {
@@ -667,8 +668,7 @@ async function* verifiedNativeExportEntryChunks(
         entry.path
       );
     }
-    const actualCrc = (crc ^ 0xffffffff) >>> 0;
-    if (actualCrc !== entry.crc32) {
+    if (crc !== entry.crc32) {
       throw new NativeExportArchiveError(
         'native_export_entry_crc_mismatch',
         `Entry ${entry.path} CRC-32 does not match the central directory.`,
@@ -1145,20 +1145,9 @@ async function consumeEntry(
   const hash = createHash('sha256');
   const chunks: Buffer[] = [];
   let capturedBytes = 0;
-  let actualSize = 0;
-  let crc = 0xffffffff;
   try {
-    for await (const chunk of eventDrivenReadableChunks(stream)) {
-      actualSize += chunk.byteLength;
-      if (actualSize > entry.uncompressedSize || actualSize > limits.maxEntryUncompressedBytes) {
-        throw new NativeExportArchiveError(
-          'native_export_actual_size_limit',
-          `Entry ${entry.path} produced more bytes than declared or allowed.`,
-          entry.path
-        );
-      }
+    for await (const chunk of verifiedNativeExportEntryChunks(stream, entry, limits)) {
       hash.update(chunk);
-      crc = updateCrc32(crc, chunk);
       if (capture.kind === 'full') {
         chunks.push(chunk);
         capturedBytes += chunk.byteLength;
@@ -1179,24 +1168,9 @@ async function consumeEntry(
       entry.path
     );
   }
-  if (actualSize !== entry.uncompressedSize) {
-    throw new NativeExportArchiveError(
-      'native_export_entry_size_mismatch',
-      `Entry ${entry.path} produced ${actualSize} bytes but declared ${entry.uncompressedSize}.`,
-      entry.path
-    );
-  }
-  const actualCrc = (crc ^ 0xffffffff) >>> 0;
-  if (actualCrc !== entry.crc32) {
-    throw new NativeExportArchiveError(
-      'native_export_entry_crc_mismatch',
-      `Entry ${entry.path} CRC-32 does not match the central directory.`,
-      entry.path
-    );
-  }
   return {
     sha256: `sha256:${hash.digest('hex')}`,
-    actualSize,
+    actualSize: entry.uncompressedSize,
     captured: capture.kind === 'none' ? null : Uint8Array.from(Buffer.concat(chunks)),
   };
 }
@@ -1527,55 +1501,4 @@ async function sha256File(localPath: string): Promise<string> {
   const hash = createHash('sha256');
   for await (const value of createReadStream(localPath)) hash.update(value as Buffer);
   return `sha256:${hash.digest('hex')}`;
-}
-
-const CRC32_TABLE = Uint32Array.from({ length: 256 }, (_, index) => {
-  let value = index;
-  for (let bit = 0; bit < 8; bit += 1) {
-    value = (value & 1) !== 0 ? 0xedb88320 ^ (value >>> 1) : value >>> 1;
-  }
-  return value >>> 0;
-});
-
-const CRC32_SLICES = (() => {
-  const slices = [CRC32_TABLE];
-  for (let slice = 1; slice < 8; slice += 1) {
-    const prior = slices[slice - 1];
-    slices.push(
-      Uint32Array.from({ length: 256 }, (_, index) => {
-        const value = prior[index];
-        return (CRC32_TABLE[value & 0xff] ^ (value >>> 8)) >>> 0;
-      })
-    );
-  }
-  return slices;
-})();
-
-function updateCrc32(crc: number, bytes: Uint8Array): number {
-  let value = crc >>> 0;
-  let offset = 0;
-  const eightByteLimit = bytes.byteLength - (bytes.byteLength % 8);
-  while (offset < eightByteLimit) {
-    const firstWord =
-      bytes[offset] |
-      (bytes[offset + 1] << 8) |
-      (bytes[offset + 2] << 16) |
-      (bytes[offset + 3] << 24);
-    value = (value ^ firstWord) >>> 0;
-    value =
-      CRC32_SLICES[7][value & 0xff] ^
-      CRC32_SLICES[6][(value >>> 8) & 0xff] ^
-      CRC32_SLICES[5][(value >>> 16) & 0xff] ^
-      CRC32_SLICES[4][value >>> 24] ^
-      CRC32_SLICES[3][bytes[offset + 4]] ^
-      CRC32_SLICES[2][bytes[offset + 5]] ^
-      CRC32_SLICES[1][bytes[offset + 6]] ^
-      CRC32_SLICES[0][bytes[offset + 7]];
-    offset += 8;
-  }
-  while (offset < bytes.byteLength) {
-    value = CRC32_TABLE[(value ^ bytes[offset]) & 0xff] ^ (value >>> 8);
-    offset += 1;
-  }
-  return value >>> 0;
 }
