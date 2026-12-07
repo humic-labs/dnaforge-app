@@ -9,7 +9,10 @@ import {
   loadHostedBrowserProposal,
 } from './browser-proposal';
 import { askHostedBrowserQuestion } from './browser-question';
-import { loadHostedBrowserWorkspaceRead } from './browser-workspace-read';
+import {
+  loadHostedBrowserWorkspaceRead,
+  type HostedBrowserWorkspaceReadProjection,
+} from './browser-workspace-read';
 
 vi.mock('./browser-workspace-read', async () => {
   const actual = await vi.importActual<typeof import('./browser-workspace-read')>(
@@ -43,6 +46,35 @@ const target = {
   displayName: 'Shared project',
 };
 
+function genbankFile(path: string, size = 2_048) {
+  return {
+    path,
+    resource_id: '33333333-3333-4333-8333-333333333333',
+    content_sha256: 'b'.repeat(64),
+    size_bytes: size,
+    content_type: 'application/genbank',
+  };
+}
+
+function mockWorkspaceRead(
+  files: HostedBrowserWorkspaceReadProjection['files'],
+  version: Partial<NonNullable<HostedBrowserWorkspaceReadProjection['version']>> = {}
+) {
+  readMock.mockResolvedValue({
+    workspace: { id: target.workspaceId, display_name: target.displayName, owner_kind: 'personal' },
+    version: {
+      id: '22222222-2222-4222-8222-222222222222',
+      version_number: 3,
+      content_sha256: 'a'.repeat(64),
+      size_bytes: 2_048,
+      file_count: 1,
+      created_at: '2026-09-29T12:00:00.000Z',
+      ...version,
+    },
+    files,
+  });
+}
+
 afterEach(() => {
   readMock.mockReset();
   createProposalMock.mockReset();
@@ -56,30 +88,7 @@ afterEach(() => {
 
 describe('BrowserWorkspaceReadPanel', () => {
   it('shows the bounded browser boundary and renders a bounded projection', async () => {
-    readMock.mockResolvedValue({
-      workspace: {
-        id: target.workspaceId,
-        display_name: target.displayName,
-        owner_kind: 'personal',
-      },
-      version: {
-        id: '22222222-2222-4222-8222-222222222222',
-        version_number: 3,
-        content_sha256: 'a'.repeat(64),
-        size_bytes: 2_048,
-        file_count: 1,
-        created_at: '2026-09-29T12:00:00.000Z',
-      },
-      files: [
-        {
-          path: 'sequences/example.gbk',
-          resource_id: '33333333-3333-4333-8333-333333333333',
-          content_sha256: 'b'.repeat(64),
-          size_bytes: 2_048,
-          content_type: 'application/genbank',
-        },
-      ],
-    });
+    mockWorkspaceRead([genbankFile('sequences/example.gbk')]);
     const onClose = vi.fn();
     render(<BrowserWorkspaceReadPanel target={target} versionId="version-3" onClose={onClose} />);
 
@@ -102,22 +111,7 @@ describe('BrowserWorkspaceReadPanel', () => {
   });
 
   it('records and denies a revision-bound proposal without implying an effect', async () => {
-    readMock.mockResolvedValue({
-      workspace: {
-        id: target.workspaceId,
-        display_name: target.displayName,
-        owner_kind: 'personal',
-      },
-      version: {
-        id: '22222222-2222-4222-8222-222222222222',
-        version_number: 3,
-        content_sha256: 'a'.repeat(64),
-        size_bytes: 2_048,
-        file_count: 1,
-        created_at: '2026-09-29T12:00:00.000Z',
-      },
-      files: [],
-    });
+    mockWorkspaceRead([]);
     createProposalMock.mockResolvedValue({
       proposal_id: '33333333-3333-4333-8333-333333333333',
       workspace_id: target.workspaceId,
@@ -186,28 +180,16 @@ describe('BrowserWorkspaceReadPanel', () => {
       'vectors/vector_%/assets/notes.txt',
     ];
     const paths = [...removedPaths, 'vectors/vector_AA/vector.gb'];
-    readMock.mockResolvedValue({
-      workspace: {
-        id: target.workspaceId,
-        display_name: target.displayName,
-        owner_kind: 'personal',
-      },
-      version: {
-        id: versionId,
-        version_number: 3,
-        content_sha256: 'a'.repeat(64),
-        size_bytes: paths.length,
-        file_count: paths.length,
-        created_at: '2026-09-29T12:00:00.000Z',
-      },
-      files: paths.map((path, index) => ({
+    mockWorkspaceRead(
+      paths.map((path, index) => ({
         path,
         resource_id: `33333333-3333-4333-8333-33333333333${index}`,
         content_sha256: 'b'.repeat(64),
         size_bytes: 1,
         content_type: 'application/octet-stream',
       })),
-    });
+      { id: versionId, size_bytes: paths.length, file_count: paths.length }
+    );
     const pending = {
       proposal_id: '44444444-4444-4444-8444-444444444444',
       workspace_id: target.workspaceId,
@@ -263,29 +245,9 @@ describe('BrowserWorkspaceReadPanel', () => {
   });
 
   it('does not offer removal when the inspected file list is incomplete', async () => {
-    readMock.mockResolvedValue({
-      workspace: {
-        id: target.workspaceId,
-        display_name: target.displayName,
-        owner_kind: 'personal',
-      },
-      version: {
-        id: '22222222-2222-4222-8222-222222222222',
-        version_number: 3,
-        content_sha256: 'a'.repeat(64),
-        size_bytes: 2,
-        file_count: 2,
-        created_at: '2026-09-29T12:00:00.000Z',
-      },
-      files: [
-        {
-          path: 'vectors/example/example.gb',
-          resource_id: '33333333-3333-4333-8333-333333333333',
-          content_sha256: 'b'.repeat(64),
-          size_bytes: 1,
-          content_type: 'application/genbank',
-        },
-      ],
+    mockWorkspaceRead([genbankFile('vectors/example/example.gb', 1)], {
+      size_bytes: 2,
+      file_count: 2,
     });
     render(<BrowserWorkspaceReadPanel target={target} versionId={null} onClose={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Inspect current workspace' }));
@@ -295,22 +257,7 @@ describe('BrowserWorkspaceReadPanel', () => {
   });
 
   it('runs the bounded browser read-question rehearsal without implying a model turn', async () => {
-    readMock.mockResolvedValue({
-      workspace: {
-        id: target.workspaceId,
-        display_name: target.displayName,
-        owner_kind: 'personal',
-      },
-      version: {
-        id: '22222222-2222-4222-8222-222222222222',
-        version_number: 3,
-        content_sha256: 'a'.repeat(64),
-        size_bytes: 2_048,
-        file_count: 1,
-        created_at: '2026-09-29T12:00:00.000Z',
-      },
-      files: [],
-    });
+    mockWorkspaceRead([]);
     askQuestionMock.mockResolvedValue({
       status: 'read_observation',
       question: 'What files are in this workspace?',
@@ -377,30 +324,7 @@ describe('BrowserWorkspaceReadPanel', () => {
   });
 
   it('reuses the effect idempotency key after an ambiguous response and offers recovery', async () => {
-    readMock.mockResolvedValue({
-      workspace: {
-        id: target.workspaceId,
-        display_name: target.displayName,
-        owner_kind: 'personal',
-      },
-      version: {
-        id: '22222222-2222-4222-8222-222222222222',
-        version_number: 3,
-        content_sha256: 'a'.repeat(64),
-        size_bytes: 2_048,
-        file_count: 1,
-        created_at: '2026-09-29T12:00:00.000Z',
-      },
-      files: [
-        {
-          path: 'sequences/example.gbk',
-          resource_id: '33333333-3333-4333-8333-333333333333',
-          content_sha256: 'b'.repeat(64),
-          size_bytes: 2_048,
-          content_type: 'application/genbank',
-        },
-      ],
-    });
+    mockWorkspaceRead([genbankFile('sequences/example.gbk')]);
     const pendingProposal = {
       proposal_id: '44444444-4444-4444-8444-444444444444',
       workspace_id: target.workspaceId,
@@ -468,30 +392,7 @@ describe('BrowserWorkspaceReadPanel', () => {
   });
 
   it('reuses the decision idempotency key when a decision response is lost', async () => {
-    readMock.mockResolvedValue({
-      workspace: {
-        id: target.workspaceId,
-        display_name: target.displayName,
-        owner_kind: 'personal',
-      },
-      version: {
-        id: '22222222-2222-4222-8222-222222222222',
-        version_number: 3,
-        content_sha256: 'a'.repeat(64),
-        size_bytes: 2_048,
-        file_count: 1,
-        created_at: '2026-09-29T12:00:00.000Z',
-      },
-      files: [
-        {
-          path: 'sequences/example.gbk',
-          resource_id: '33333333-3333-4333-8333-333333333333',
-          content_sha256: 'b'.repeat(64),
-          size_bytes: 2_048,
-          content_type: 'application/genbank',
-        },
-      ],
-    });
+    mockWorkspaceRead([genbankFile('sequences/example.gbk')]);
     const pendingProposal = {
       proposal_id: '44444444-4444-4444-8444-444444444444',
       workspace_id: target.workspaceId,
@@ -542,29 +443,9 @@ describe('BrowserWorkspaceReadPanel', () => {
 
   it('does not restore a mutation proposal from a different accepted revision', async () => {
     const currentVersionId = '22222222-2222-4222-8222-222222222222';
-    readMock.mockResolvedValue({
-      workspace: {
-        id: target.workspaceId,
-        display_name: target.displayName,
-        owner_kind: 'personal',
-      },
-      version: {
-        id: currentVersionId,
-        version_number: 4,
-        content_sha256: 'a'.repeat(64),
-        size_bytes: 2_048,
-        file_count: 1,
-        created_at: '2026-09-29T12:00:00.000Z',
-      },
-      files: [
-        {
-          path: 'sequences/current.gbk',
-          resource_id: '33333333-3333-4333-8333-333333333333',
-          content_sha256: 'b'.repeat(64),
-          size_bytes: 2_048,
-          content_type: 'application/genbank',
-        },
-      ],
+    mockWorkspaceRead([genbankFile('sequences/current.gbk')], {
+      id: currentVersionId,
+      version_number: 4,
     });
     loadProposalMock.mockResolvedValue({
       proposal_id: '44444444-4444-4444-8444-444444444444',
@@ -607,29 +488,9 @@ describe('BrowserWorkspaceReadPanel', () => {
 
   it('renders a durable terminal outcome after reloading a proposal', async () => {
     const currentVersionId = '22222222-2222-4222-8222-222222222222';
-    readMock.mockResolvedValue({
-      workspace: {
-        id: target.workspaceId,
-        display_name: target.displayName,
-        owner_kind: 'personal',
-      },
-      version: {
-        id: currentVersionId,
-        version_number: 4,
-        content_sha256: 'a'.repeat(64),
-        size_bytes: 2_048,
-        file_count: 1,
-        created_at: '2026-09-29T12:00:00.000Z',
-      },
-      files: [
-        {
-          path: 'sequences/current.gbk',
-          resource_id: '33333333-3333-4333-8333-333333333333',
-          content_sha256: 'b'.repeat(64),
-          size_bytes: 2_048,
-          content_type: 'application/genbank',
-        },
-      ],
+    mockWorkspaceRead([genbankFile('sequences/current.gbk')], {
+      id: currentVersionId,
+      version_number: 4,
     });
     loadProposalMock.mockResolvedValue({
       proposal_id: '44444444-4444-4444-8444-444444444444',
@@ -672,29 +533,9 @@ describe('BrowserWorkspaceReadPanel', () => {
 
   it('restores a completed effect receipt after the workspace advances to a new revision', async () => {
     const currentVersionId = '22222222-2222-4222-8222-222222222222';
-    readMock.mockResolvedValue({
-      workspace: {
-        id: target.workspaceId,
-        display_name: target.displayName,
-        owner_kind: 'personal',
-      },
-      version: {
-        id: currentVersionId,
-        version_number: 4,
-        content_sha256: 'a'.repeat(64),
-        size_bytes: 2_048,
-        file_count: 1,
-        created_at: '2026-09-29T12:00:00.000Z',
-      },
-      files: [
-        {
-          path: 'sequences/current.gbk',
-          resource_id: '33333333-3333-4333-8333-333333333333',
-          content_sha256: 'b'.repeat(64),
-          size_bytes: 2_048,
-          content_type: 'application/genbank',
-        },
-      ],
+    mockWorkspaceRead([genbankFile('sequences/current.gbk')], {
+      id: currentVersionId,
+      version_number: 4,
     });
     loadProposalMock.mockResolvedValue({
       proposal_id: '44444444-4444-4444-8444-444444444444',
