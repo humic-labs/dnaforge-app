@@ -36,6 +36,36 @@ export function pileupSample(result) {
   return Object.fromEntries(phases.map((phase) => [`pileup ${phase.label}`, phase.elapsedMs]));
 }
 
+export function readPileupCadenceFailure(result, dir, sha) {
+  const check = result?.checks?.find(({ id, status }) => id === 'js-cadence' && status === 'fail');
+  if (!check) return null;
+
+  let journey;
+  try {
+    journey = JSON.parse(readFileSync(path.join(dir, 'pileup-performance-journey.json'), 'utf8'));
+  } catch {
+    journey = null;
+  }
+
+  const source = journey?.source;
+  const sourceMatches =
+    source?.commit === sha &&
+    source.runtimeCommit === sha &&
+    source.sourceModified === false &&
+    source.runtimeModified === false;
+  const phases = sourceMatches && Array.isArray(journey.phases) ? journey.phases : [];
+  const { failures = [], metrics } = check;
+  return {
+    failures,
+    phases: (metrics?.phases ?? [])
+      .filter(({ label }) => failures.some((reason) => reason.startsWith(`${label}:`)))
+      .map((phase) => ({
+        ...phase,
+        cadence: phases.find((observed) => observed?.label === phase.label)?.cadence ?? null,
+      })),
+  };
+}
+
 export function compare(current, baseline) {
   return Object.entries(current).map(([metric, ms]) => {
     const baselineMs = baseline[metric] ?? null;
@@ -56,7 +86,8 @@ function measure(out) {
       env: { ...process.env, PILEUP_PERFORMANCE_OUTPUT: dir },
     });
     const file = path.join(dir, 'pileup-performance-result.json');
-    return existsSync(file) ? pileupSample(JSON.parse(readFileSync(file, 'utf8'))) : null;
+    const result = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null;
+    return { dir, result };
   });
 }
 
@@ -117,9 +148,19 @@ function main(argv) {
     writeFileSync(path.join(out, name), `${JSON.stringify(value, null, 2)}\n`);
   const sha = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
   const samples = measure(out);
-  const valid = samples.filter(Boolean);
+  const valid = samples.map(({ result }) => pileupSample(result)).filter(Boolean);
   const metrics = medians(valid);
-  write('metrics.json', { sha, samples: samples.length, valid: valid.length, metrics });
+  const cadenceFailures = samples.flatMap(({ dir, result }, index) => {
+    const failure = readPileupCadenceFailure(result, dir, sha);
+    return failure ? [{ sample: index + 1, ...failure }] : [];
+  });
+  write('metrics.json', {
+    sha,
+    samples: samples.length,
+    valid: valid.length,
+    metrics,
+    cadenceFailures,
+  });
   if (valid.length < MINIMUM_VALID_SAMPLES) {
     console.error(`Only ${valid.length} of ${SAMPLES} runs produced valid measurements.`);
     return 1;
