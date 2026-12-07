@@ -872,7 +872,6 @@ function usePixiMapImpl(options: PixiMapImplOptions): UsePixiMapResult {
       presentedGenomeRef.current = null;
       initLifecycle = destroyed ? 'failed' : 'idle';
 
-      while (container.firstChild) container.removeChild(container.firstChild);
     };
 
     const measureContainerSize = () => {
@@ -1400,7 +1399,6 @@ function usePixiMapImpl(options: PixiMapImplOptions): UsePixiMapResult {
           destroyPixiApplication(pixiApp);
           if (app === pixiApp) app = null;
           if (appRef.current === pixiApp) appRef.current = null;
-          while (container.firstChild) container.removeChild(container.firstChild);
           return;
         }
         if (latest.genome !== activeGenome) {

@@ -115,6 +115,8 @@ export function destroyPixiApplication(target: Application | null): boolean {
   removeRetainedEntry(target);
   destroyedPixiApplications.add(target);
   detachPixiEventTarget(target);
+  const canvas = target.canvas;
+  canvas?.parentNode?.removeChild(canvas);
   try {
     for (const child of Array.from(target.stage?.children ?? [])) {
       try {
