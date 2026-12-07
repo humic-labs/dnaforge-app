@@ -14,6 +14,13 @@ import { createTestDb } from './test-db';
 const REMOTE_WORKSPACE_A = '11111111-1111-4111-8111-111111111111';
 const REMOTE_WORKSPACE_B = '22222222-2222-4222-8222-222222222222';
 
+const personalWorkspace = {
+  workspaceUuid: 'workspace-a',
+  ownerAccountId: 'account-a',
+  ownerOrgId: null,
+  nowMs: 100,
+};
+
 describe('workspace sync identity binding', () => {
   let db: Database.Database;
 
@@ -41,10 +48,7 @@ describe('workspace sync identity binding', () => {
       /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
     try {
       const accepted = ensureWorkspaceSyncBinding(db, {
-        workspaceUuid: 'workspace-a',
-        ownerAccountId: 'account-a',
-        ownerOrgId: null,
-        nowMs: 100,
+        ...personalWorkspace,
         claimClient: {
           claimWorkspace: async (request) => {
             await pendingClaim;
@@ -80,9 +84,7 @@ describe('workspace sync identity binding', () => {
       const repeatedClaim = claimClient({ remoteWorkspaceId: REMOTE_WORKSPACE_B });
       time.mockReturnValue(1100);
       await ensureWorkspaceSyncBinding(db, {
-        workspaceUuid: 'workspace-a',
-        ownerAccountId: 'account-a',
-        ownerOrgId: null,
+        ...personalWorkspace,
         nowMs: 1100,
         claimClient: repeatedClaim,
       });
@@ -92,9 +94,7 @@ describe('workspace sync identity binding', () => {
       );
       time.mockReturnValue(1500);
       await ensureWorkspaceSyncBinding(db, {
-        workspaceUuid: 'workspace-a',
-        ownerAccountId: 'account-a',
-        ownerOrgId: null,
+        ...personalWorkspace,
         nowMs: 1400,
         claimClient: repeatedClaim,
       });
@@ -130,9 +130,7 @@ describe('workspace sync identity binding', () => {
     ).run(REMOTE_WORKSPACE_A);
     const claim = claimClient({ remoteWorkspaceId: REMOTE_WORKSPACE_B });
     await ensureWorkspaceSyncBinding(db, {
-      workspaceUuid: 'workspace-a',
-      ownerAccountId: 'account-a',
-      ownerOrgId: null,
+      ...personalWorkspace,
       nowMs: 200,
       claimClient: claim,
     });
@@ -149,10 +147,7 @@ describe('workspace sync identity binding', () => {
     const claim = claimClient({ remoteWorkspaceId: REMOTE_WORKSPACE_A });
 
     const result = await ensureWorkspaceSyncBinding(db, {
-      workspaceUuid: 'workspace-a',
-      ownerAccountId: 'account-a',
-      ownerOrgId: null,
-      nowMs: 100,
+      ...personalWorkspace,
       claimClient: claim,
     });
 
@@ -182,18 +177,13 @@ describe('workspace sync identity binding', () => {
     seedWorkspace(db, { id: 1, repoUuid: 'workspace-a', name: 'Lab A' });
     const firstClaim = claimClient({ remoteWorkspaceId: REMOTE_WORKSPACE_A });
     await ensureWorkspaceSyncBinding(db, {
-      workspaceUuid: 'workspace-a',
-      ownerAccountId: 'account-a',
-      ownerOrgId: null,
-      nowMs: 100,
+      ...personalWorkspace,
       claimClient: firstClaim,
     });
 
     const secondClaim = claimClient({ remoteWorkspaceId: REMOTE_WORKSPACE_B });
     const result = await ensureWorkspaceSyncBinding(db, {
-      workspaceUuid: 'workspace-a',
-      ownerAccountId: 'account-a',
-      ownerOrgId: null,
+      ...personalWorkspace,
       nowMs: 200,
       claimClient: secondClaim,
     });
@@ -209,10 +199,7 @@ describe('workspace sync identity binding', () => {
   it('reenables an existing remote binding without a second remote claim', async () => {
     seedWorkspace(db, { id: 1, repoUuid: 'workspace-a', name: 'Lab A' });
     await ensureWorkspaceSyncBinding(db, {
-      workspaceUuid: 'workspace-a',
-      ownerAccountId: 'account-a',
-      ownerOrgId: null,
-      nowMs: 100,
+      ...personalWorkspace,
       claimClient: claimClient({ remoteWorkspaceId: REMOTE_WORKSPACE_A }),
     });
     db.prepare(
@@ -224,9 +211,7 @@ describe('workspace sync identity binding', () => {
 
     const secondClaim = claimClient({ remoteWorkspaceId: REMOTE_WORKSPACE_B });
     const result = await ensureWorkspaceSyncBinding(db, {
-      workspaceUuid: 'workspace-a',
-      ownerAccountId: 'account-a',
-      ownerOrgId: null,
+      ...personalWorkspace,
       nowMs: 200,
       claimClient: secondClaim,
     });
@@ -243,18 +228,14 @@ describe('workspace sync identity binding', () => {
   it('refuses to reuse a local repo_uuid binding under a different active account', async () => {
     seedWorkspace(db, { id: 1, repoUuid: 'workspace-a', name: 'Lab A' });
     await ensureWorkspaceSyncBinding(db, {
-      workspaceUuid: 'workspace-a',
-      ownerAccountId: 'account-a',
-      ownerOrgId: null,
-      nowMs: 100,
+      ...personalWorkspace,
       claimClient: claimClient({ remoteWorkspaceId: REMOTE_WORKSPACE_A }),
     });
 
     await expect(
       ensureWorkspaceSyncBinding(db, {
-        workspaceUuid: 'workspace-a',
+        ...personalWorkspace,
         ownerAccountId: 'account-b',
-        ownerOrgId: null,
         nowMs: 200,
         claimClient: claimClient({ remoteWorkspaceId: REMOTE_WORKSPACE_B }),
       })
@@ -269,10 +250,8 @@ describe('workspace sync identity binding', () => {
 
     await expect(
       ensureWorkspaceSyncBinding(db, {
-        workspaceUuid: 'workspace-a',
-        ownerAccountId: 'account-a',
+        ...personalWorkspace,
         ownerOrgId: 'org-a',
-        nowMs: 100,
         claimClient: claimClient({
           remoteWorkspaceId: REMOTE_WORKSPACE_A,
           ownerAccountId: 'account-a',
@@ -284,10 +263,8 @@ describe('workspace sync identity binding', () => {
 
     await expect(
       ensureWorkspaceSyncBinding(db, {
-        workspaceUuid: 'workspace-a',
-        ownerAccountId: 'account-a',
+        ...personalWorkspace,
         ownerOrgId: 'org-a',
-        nowMs: 100,
         claimClient: claimClient({
           remoteWorkspaceId: REMOTE_WORKSPACE_A,
           ownerAccountId: 'account-a',
@@ -298,8 +275,7 @@ describe('workspace sync identity binding', () => {
     expect(readWorkspaceSyncBinding(db, { workspaceUuid: 'workspace-a' })).toBeNull();
 
     const result = await ensureWorkspaceSyncBinding(db, {
-      workspaceUuid: 'workspace-a',
-      ownerAccountId: 'account-a',
+      ...personalWorkspace,
       ownerOrgId: 'org-a',
       nowMs: 200,
       claimClient: claimClient({
@@ -343,10 +319,7 @@ describe('workspace sync identity binding', () => {
 
     await expect(
       ensureWorkspaceSyncBinding(db, {
-        workspaceUuid: 'workspace-a',
-        ownerAccountId: 'account-a',
-        ownerOrgId: null,
-        nowMs: 100,
+        ...personalWorkspace,
         claimClient: claimClient({
           remoteWorkspaceId: REMOTE_WORKSPACE_B,
           claimedByAccountId: 'account-b',
@@ -361,100 +334,58 @@ describe('workspace sync identity binding', () => {
     expect(readWorkspaceSyncBinding(db, { workspaceUuid: 'workspace-a' })).toBeNull();
   });
 
-  it('rejects a server-confirmed personal owner that differs from the initiating account', async () => {
-    seedWorkspace(db, { id: 1, repoUuid: 'workspace-a', name: 'Lab A' });
-
-    await expect(
-      ensureWorkspaceSyncBinding(db, {
-        workspaceUuid: 'workspace-a',
+  for (const { title, reply, code } of [
+    {
+      title: 'rejects a server-confirmed personal owner that differs from the initiating account',
+      reply: {
+        remoteWorkspaceId: REMOTE_WORKSPACE_B,
+        claimedByAccountId: 'account-b',
+        ownerAccountId: 'account-b',
+      },
+      code: 'CLAIM_OWNER_MISMATCH',
+    },
+    {
+      title:
+        'rejects a personal owner that differs from the initiating account even when the claimant matches',
+      reply: {
+        remoteWorkspaceId: REMOTE_WORKSPACE_B,
+        claimedByAccountId: 'account-a',
+        ownerAccountId: 'account-b',
+      },
+      code: 'CLAIM_OWNER_MISMATCH',
+    },
+    {
+      title: 'rejects an org claim the server confirmed under a personal owner',
+      reply: {
+        remoteWorkspaceId: REMOTE_WORKSPACE_A,
         ownerAccountId: 'account-a',
-        ownerOrgId: null,
-        nowMs: 100,
-        claimClient: claimClient({
-          remoteWorkspaceId: REMOTE_WORKSPACE_B,
-          claimedByAccountId: 'account-b',
-          ownerAccountId: 'account-b',
-        }),
-      })
-    ).rejects.toMatchObject({ code: 'CLAIM_OWNER_MISMATCH' });
-
-    expect(readWorkspaceSyncBinding(db, { workspaceUuid: 'workspace-a' })).toBeNull();
-  });
-
-  it('rejects a personal owner that differs from the initiating account even when the claimant matches', async () => {
-    seedWorkspace(db, { id: 1, repoUuid: 'workspace-a', name: 'Lab A' });
-
-    await expect(
-      ensureWorkspaceSyncBinding(db, {
-        workspaceUuid: 'workspace-a',
-        ownerAccountId: 'account-a',
-        ownerOrgId: null,
-        nowMs: 100,
-        claimClient: claimClient({
-          remoteWorkspaceId: REMOTE_WORKSPACE_B,
-          claimedByAccountId: 'account-a',
-          ownerAccountId: 'account-b',
-        }),
-      })
-    ).rejects.toMatchObject({ code: 'CLAIM_OWNER_MISMATCH' });
-
-    expect(readWorkspaceSyncBinding(db, { workspaceUuid: 'workspace-a' })).toBeNull();
-  });
-
-  it('rejects an org claim the server confirmed under a personal owner', async () => {
-    seedWorkspace(db, { id: 1, repoUuid: 'workspace-a', name: 'Lab A' });
-
-    await expect(
-      ensureWorkspaceSyncBinding(db, {
-        workspaceUuid: 'workspace-a',
-        ownerAccountId: 'account-a',
-        ownerOrgId: null,
-        nowMs: 100,
-        claimClient: claimClient({
-          remoteWorkspaceId: REMOTE_WORKSPACE_A,
-          ownerAccountId: 'account-a',
-          ownerOrgId: 'org-a',
-        }),
-      })
-    ).rejects.toMatchObject({ code: 'CLAIM_OWNER_MISMATCH' });
-
-    expect(readWorkspaceSyncBinding(db, { workspaceUuid: 'workspace-a' })).toBeNull();
-  });
-
-  it('rejects a claim whose local workspace correlation does not match before storing a binding', async () => {
-    seedWorkspace(db, { id: 1, repoUuid: 'workspace-a', name: 'Lab A' });
-
-    await expect(
-      ensureWorkspaceSyncBinding(db, {
-        workspaceUuid: 'workspace-a',
-        ownerAccountId: 'account-a',
-        ownerOrgId: null,
-        nowMs: 100,
-        claimClient: claimClient({
-          remoteWorkspaceId: REMOTE_WORKSPACE_A,
-          clientWorkspaceId: 'workspace-b',
-        }),
-      })
-    ).rejects.toMatchObject({ code: 'CLAIM_RESPONSE_INVALID' });
-
-    expect(readWorkspaceSyncBinding(db, { workspaceUuid: 'workspace-a' })).toBeNull();
-  });
-
-  it('rejects a malformed claimed workspace id before storing a binding', async () => {
-    seedWorkspace(db, { id: 1, repoUuid: 'workspace-a', name: 'Lab A' });
-
-    await expect(
-      ensureWorkspaceSyncBinding(db, {
-        workspaceUuid: 'workspace-a',
-        ownerAccountId: 'account-a',
-        ownerOrgId: null,
-        nowMs: 100,
-        claimClient: claimClient({ remoteWorkspaceId: 'not-a-uuid' }),
-      })
-    ).rejects.toMatchObject({ code: 'CLAIM_RESPONSE_INVALID' });
-
-    expect(readWorkspaceSyncBinding(db, { workspaceUuid: 'workspace-a' })).toBeNull();
-  });
+        ownerOrgId: 'org-a',
+      },
+      code: 'CLAIM_OWNER_MISMATCH',
+    },
+    {
+      title:
+        'rejects a claim whose local workspace correlation does not match before storing a binding',
+      reply: {
+        remoteWorkspaceId: REMOTE_WORKSPACE_A,
+        clientWorkspaceId: 'workspace-b',
+      },
+      code: 'CLAIM_RESPONSE_INVALID',
+    },
+    {
+      title: 'rejects a malformed claimed workspace id before storing a binding',
+      reply: { remoteWorkspaceId: 'not-a-uuid' },
+      code: 'CLAIM_RESPONSE_INVALID',
+    },
+  ]) {
+    it(title, async () => {
+      seedWorkspace(db, { id: 1, repoUuid: 'workspace-a', name: 'Lab A' });
+      await expect(
+        ensureWorkspaceSyncBinding(db, { ...personalWorkspace, claimClient: claimClient(reply) })
+      ).rejects.toMatchObject({ code });
+      expect(readWorkspaceSyncBinding(db, { workspaceUuid: 'workspace-a' })).toBeNull();
+    });
+  }
 });
 
 function seedWorkspace(
