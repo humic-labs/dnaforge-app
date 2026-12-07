@@ -898,147 +898,48 @@ export interface FormulaOption {
   example: string;
 }
 
+function formulaOption(
+  name: SupportedTableFormula,
+  parameters: string,
+  description: string,
+  exampleArguments: string
+): FormulaOption {
+  return {
+    name,
+    syntax: `${name}(${parameters})`,
+    description,
+    example: `=${name}(${exampleArguments})`,
+  };
+}
+
 export const FORMULA_OPTIONS: FormulaOption[] = [
-  {
-    name: 'SUM',
-    syntax: 'SUM(range)',
-    description: 'Add all numbers in a range',
-    example: '=SUM(A1:A10)',
-  },
-  {
-    name: 'AVG',
-    syntax: 'AVG(range)',
-    description: 'Calculate average of numbers',
-    example: '=AVG(B1:B5)',
-  },
-  {
-    name: 'COUNT',
-    syntax: 'COUNT(range)',
-    description: 'Count cells with numbers',
-    example: '=COUNT(A1:C3)',
-  },
-  {
-    name: 'MIN',
-    syntax: 'MIN(range)',
-    description: 'Find smallest value',
-    example: '=MIN(A1:A10)',
-  },
-  { name: 'MAX', syntax: 'MAX(range)', description: 'Find largest value', example: '=MAX(A1:A10)' },
-  {
-    name: 'MEDIAN',
-    syntax: 'MEDIAN(range)',
-    description: 'Find middle value',
-    example: '=MEDIAN(A1:A10)',
-  },
-  {
-    name: 'PRODUCT',
-    syntax: 'PRODUCT(range)',
-    description: 'Multiply all numbers',
-    example: '=PRODUCT(A1:A5)',
-  },
-
-  {
-    name: 'ROUND',
-    syntax: 'ROUND(value, decimals)',
-    description: 'Round to decimal places',
-    example: '=ROUND(A1, 2)',
-  },
-  { name: 'ABS', syntax: 'ABS(value)', description: 'Absolute value', example: '=ABS(A1)' },
-  { name: 'SQRT', syntax: 'SQRT(value)', description: 'Square root', example: '=SQRT(A1)' },
-  {
-    name: 'POWER',
-    syntax: 'POWER(base, exp)',
-    description: 'Raise to power',
-    example: '=POWER(2, 8)',
-  },
-
-  { name: 'LEN', syntax: 'LEN(text)', description: 'Length of text', example: '=LEN(A1)' },
-  { name: 'TRIM', syntax: 'TRIM(text)', description: 'Remove extra spaces', example: '=TRIM(A1)' },
-  {
-    name: 'UPPER',
-    syntax: 'UPPER(text)',
-    description: 'Convert to uppercase',
-    example: '=UPPER(A1)',
-  },
-  {
-    name: 'LOWER',
-    syntax: 'LOWER(text)',
-    description: 'Convert to lowercase',
-    example: '=LOWER(A1)',
-  },
-  {
-    name: 'LEFT',
-    syntax: 'LEFT(text, count)',
-    description: 'First N characters',
-    example: '=LEFT(A1, 3)',
-  },
-  {
-    name: 'RIGHT',
-    syntax: 'RIGHT(text, count)',
-    description: 'Last N characters',
-    example: '=RIGHT(A1, 3)',
-  },
-  {
-    name: 'MID',
-    syntax: 'MID(text, start, count)',
-    description: 'Extract substring',
-    example: '=MID(A1, 2, 3)',
-  },
-  {
-    name: 'CONCAT',
-    syntax: 'CONCAT(a, b, ...)',
-    description: 'Join text values',
-    example: '=CONCAT(A1, " ", B1)',
-  },
-  {
-    name: 'SUBSTITUTE',
-    syntax: 'SUBSTITUTE(text, old, new)',
-    description: 'Replace text',
-    example: '=SUBSTITUTE(A1, "old", "new")',
-  },
-
-  {
-    name: 'IF',
-    syntax: 'IF(cond, true, false)',
-    description: 'Conditional value',
-    example: '=IF(A1>100, "High", "Low")',
-  },
-  {
-    name: 'AND',
-    syntax: 'AND(cond1, cond2, ...)',
-    description: 'All conditions true',
-    example: '=AND(A1>0, A1<100)',
-  },
-  {
-    name: 'OR',
-    syntax: 'OR(cond1, cond2, ...)',
-    description: 'Any condition true',
-    example: '=OR(A1="Yes", A1="Y")',
-  },
-  {
-    name: 'NOT',
-    syntax: 'NOT(condition)',
-    description: 'Negate condition',
-    example: '=NOT(A1>100)',
-  },
-  {
-    name: 'ISBLANK',
-    syntax: 'ISBLANK(cell)',
-    description: 'Check if empty',
-    example: '=ISBLANK(A1)',
-  },
-  {
-    name: 'ISNUMBER',
-    syntax: 'ISNUMBER(cell)',
-    description: 'Check if number',
-    example: '=ISNUMBER(A1)',
-  },
-  {
-    name: 'IFERROR',
-    syntax: 'IFERROR(value, fallback)',
-    description: 'Handle errors',
-    example: '=IFERROR(A1/B1, 0)',
-  },
+  formulaOption('SUM', 'range', 'Add all numbers in a range', 'A1:A10'),
+  formulaOption('AVG', 'range', 'Calculate average of numbers', 'B1:B5'),
+  formulaOption('COUNT', 'range', 'Count cells with numbers', 'A1:C3'),
+  formulaOption('MIN', 'range', 'Find smallest value', 'A1:A10'),
+  formulaOption('MAX', 'range', 'Find largest value', 'A1:A10'),
+  formulaOption('MEDIAN', 'range', 'Find middle value', 'A1:A10'),
+  formulaOption('PRODUCT', 'range', 'Multiply all numbers', 'A1:A5'),
+  formulaOption('ROUND', 'value, decimals', 'Round to decimal places', 'A1, 2'),
+  formulaOption('ABS', 'value', 'Absolute value', 'A1'),
+  formulaOption('SQRT', 'value', 'Square root', 'A1'),
+  formulaOption('POWER', 'base, exp', 'Raise to power', '2, 8'),
+  formulaOption('LEN', 'text', 'Length of text', 'A1'),
+  formulaOption('TRIM', 'text', 'Remove extra spaces', 'A1'),
+  formulaOption('UPPER', 'text', 'Convert to uppercase', 'A1'),
+  formulaOption('LOWER', 'text', 'Convert to lowercase', 'A1'),
+  formulaOption('LEFT', 'text, count', 'First N characters', 'A1, 3'),
+  formulaOption('RIGHT', 'text, count', 'Last N characters', 'A1, 3'),
+  formulaOption('MID', 'text, start, count', 'Extract substring', 'A1, 2, 3'),
+  formulaOption('CONCAT', 'a, b, ...', 'Join text values', 'A1, " ", B1'),
+  formulaOption('SUBSTITUTE', 'text, old, new', 'Replace text', 'A1, "old", "new"'),
+  formulaOption('IF', 'cond, true, false', 'Conditional value', 'A1>100, "High", "Low"'),
+  formulaOption('AND', 'cond1, cond2, ...', 'All conditions true', 'A1>0, A1<100'),
+  formulaOption('OR', 'cond1, cond2, ...', 'Any condition true', 'A1="Yes", A1="Y"'),
+  formulaOption('NOT', 'condition', 'Negate condition', 'A1>100'),
+  formulaOption('ISBLANK', 'cell', 'Check if empty', 'A1'),
+  formulaOption('ISNUMBER', 'cell', 'Check if number', 'A1'),
+  formulaOption('IFERROR', 'value, fallback', 'Handle errors', 'A1/B1, 0'),
 ];
 
 export function filterFormulaOptions(searchTerm: string): FormulaOption[] {
