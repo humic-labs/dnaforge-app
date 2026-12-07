@@ -4,6 +4,7 @@ import asyncio
 import json
 import sqlite3
 import threading
+from functools import partial
 
 import pytest
 from pydantic import BaseModel, ConfigDict
@@ -42,6 +43,15 @@ class ExampleResult(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     value: str
+
+
+example_operation_service = partial(
+    ManagedOperationService,
+    runtime_scope="runtime-a",
+    kind=OperationKind.ANNOTATION,
+    input_model=ExampleInput,
+    result_model=ExampleResult,
+)
 
 
 class AlternateInput(BaseModel):
@@ -149,14 +159,7 @@ async def test_same_submission_is_one_operation_and_changed_payload_conflicts(st
         await release.wait()
         return ExampleResult(value=value.value.upper())
 
-    service = ManagedOperationService(
-        store=store,
-        runtime_scope="runtime-a",
-        kind=OperationKind.ANNOTATION,
-        input_model=ExampleInput,
-        result_model=ExampleResult,
-        executor=execute,
-    )
+    service = example_operation_service(store=store, executor=execute)
     first = await service.start(human(), submission("request-a"))
     await entered.wait()
 
@@ -189,12 +192,8 @@ async def test_one_physical_worker_queued_stop_and_active_settlement(store):
 
         return await asyncio.to_thread(physical)
 
-    service = ManagedOperationService(
+    service = example_operation_service(
         store=store,
-        runtime_scope="runtime-a",
-        kind=OperationKind.ANNOTATION,
-        input_model=ExampleInput,
-        result_model=ExampleResult,
         executor=execute,
         max_pending=1,
         cancellation_mode=CancellationMode.COOPERATIVE,
@@ -247,12 +246,8 @@ async def test_cooperative_cancel_needs_explicit_executor_canceled_outcome(store
 
         return await asyncio.to_thread(physical)
 
-    service = ManagedOperationService(
+    service = example_operation_service(
         store=store,
-        runtime_scope="runtime-a",
-        kind=OperationKind.ANNOTATION,
-        input_model=ExampleInput,
-        result_model=ExampleResult,
         executor=execute,
         cancellation_mode=CancellationMode.COOPERATIVE,
     )
@@ -287,12 +282,8 @@ async def test_real_failure_after_cooperative_stop_remains_failed(store):
         assert cancel.is_set()
         raise OperationExecutionError("ENGINE_FAILED", "Engine failed after Stop")
 
-    service = ManagedOperationService(
+    service = example_operation_service(
         store=store,
-        runtime_scope="runtime-a",
-        kind=OperationKind.ANNOTATION,
-        input_model=ExampleInput,
-        result_model=ExampleResult,
         executor=execute,
         cancellation_mode=CancellationMode.COOPERATIVE,
     )
@@ -319,14 +310,7 @@ async def test_default_queued_only_mode_refuses_active_cancel_without_signaling(
         observed_cancel.append(cancel.is_set())
         return ExampleResult(value=value.value)
 
-    service = ManagedOperationService(
-        store=store,
-        runtime_scope="runtime-a",
-        kind=OperationKind.ANNOTATION,
-        input_model=ExampleInput,
-        result_model=ExampleResult,
-        executor=execute,
-    )
+    service = example_operation_service(store=store, executor=execute)
     operation = await service.start(human(), submission("queued-only"))
     await entered.wait()
     running = service.get(human(), operation.id)
@@ -359,14 +343,7 @@ async def test_submit_takes_an_immutable_deep_input_snapshot(store):
         observed.append(value.value)
         return ExampleResult(value=value.value)
 
-    service = ManagedOperationService(
-        store=store,
-        runtime_scope="runtime-a",
-        kind=OperationKind.ANNOTATION,
-        input_model=ExampleInput,
-        result_model=ExampleResult,
-        executor=execute,
-    )
+    service = example_operation_service(store=store, executor=execute)
     first = await service.start(human(), submission("first", "first"))
     await eventually_state(service, human(), first.id, OperationState.RUNNING)
     mutable = submission("second", "original")
@@ -398,14 +375,7 @@ async def test_shutdown_cancels_queue_and_waits_for_active_physical_settlement(s
 
         return await asyncio.to_thread(physical)
 
-    service = ManagedOperationService(
-        store=store,
-        runtime_scope="runtime-a",
-        kind=OperationKind.ANNOTATION,
-        input_model=ExampleInput,
-        result_model=ExampleResult,
-        executor=execute,
-    )
+    service = example_operation_service(store=store, executor=execute)
     active = await service.start(human(), submission("active", "active"))
     assert await asyncio.to_thread(active_entered.wait, 1)
     queued = await service.start(human(), submission("queued", "queued"))
@@ -436,14 +406,7 @@ async def test_duplicate_live_runtime_refuses_without_interrupting_owner(store):
         await release.wait()
         return ExampleResult(value="done")
 
-    owner = ManagedOperationService(
-        store=store,
-        runtime_scope="runtime-a",
-        kind=OperationKind.ANNOTATION,
-        input_model=ExampleInput,
-        result_model=ExampleResult,
-        executor=execute,
-    )
+    owner = example_operation_service(store=store, executor=execute)
     started = await owner.start(human(), submission("owned"))
     await eventually_state(owner, human(), started.id, OperationState.RUNNING)
 
@@ -451,14 +414,7 @@ async def test_duplicate_live_runtime_refuses_without_interrupting_owner(store):
     second_store.initialize()
     try:
         with pytest.raises(RuntimeOwnerConflict):
-            ManagedOperationService(
-                store=second_store,
-                runtime_scope="runtime-a",
-                kind=OperationKind.ANNOTATION,
-                input_model=ExampleInput,
-                result_model=ExampleResult,
-                executor=execute,
-            )
+            example_operation_service(store=second_store, executor=execute)
         assert owner.get(human(), started.id).state == OperationState.RUNNING
     finally:
         second_store.close()
@@ -489,14 +445,7 @@ def test_restart_reconciles_only_after_proving_prior_owner_dead(store):
     async def execute(_value: ExampleInput, _cancel: threading.Event) -> ExampleResult:
         return ExampleResult(value="must-not-replay")
 
-    replacement = ManagedOperationService(
-        store=store,
-        runtime_scope="runtime-a",
-        kind=OperationKind.ANNOTATION,
-        input_model=ExampleInput,
-        result_model=ExampleResult,
-        executor=execute,
-    )
+    replacement = example_operation_service(store=store, executor=execute)
 
     recovered = replacement.get(human(), operation_id)
     assert recovered.state == OperationState.INTERRUPTED
@@ -511,27 +460,13 @@ async def test_restart_preserves_settled_owner_instance_identity(store):
     async def execute(value: ExampleInput, _cancel: threading.Event) -> ExampleResult:
         return ExampleResult(value=value.value)
 
-    first = ManagedOperationService(
-        store=store,
-        runtime_scope="runtime-a",
-        kind=OperationKind.ANNOTATION,
-        input_model=ExampleInput,
-        result_model=ExampleResult,
-        executor=execute,
-    )
+    first = example_operation_service(store=store, executor=execute)
     operation = await first.start(human(), submission("settled"))
     await eventually_state(first, human(), operation.id, OperationState.SUCCEEDED)
     settled_owner = first.owner_instance_id
     await first.aclose()
 
-    replacement = ManagedOperationService(
-        store=store,
-        runtime_scope="runtime-a",
-        kind=OperationKind.ANNOTATION,
-        input_model=ExampleInput,
-        result_model=ExampleResult,
-        executor=execute,
-    )
+    replacement = example_operation_service(store=store, executor=execute)
     assert replacement.owner_instance_id != settled_owner
     assert replacement.get(human(), operation.id).owner_instance_id == settled_owner
     assert replacement.get_result(human(), operation.id).status == "available"
@@ -543,14 +478,7 @@ async def test_service_enforces_scope_and_agent_capabilities(store):
     async def execute(value: ExampleInput, _cancel: threading.Event) -> ExampleResult:
         return ExampleResult(value=value.value)
 
-    service = ManagedOperationService(
-        store=store,
-        runtime_scope="runtime-a",
-        kind=OperationKind.ANNOTATION,
-        input_model=ExampleInput,
-        result_model=ExampleResult,
-        executor=execute,
-    )
+    service = example_operation_service(store=store, executor=execute)
     operation = await service.start(human(), submission("request-a"))
 
     with pytest.raises(OperationAccessDenied):
@@ -585,14 +513,7 @@ async def test_typed_failure_is_safe_and_empty_result_is_success(store):
             raise RuntimeError("secret=/private/token")
         return ExampleResult(value="")
 
-    service = ManagedOperationService(
-        store=store,
-        runtime_scope="runtime-a",
-        kind=OperationKind.ANNOTATION,
-        input_model=ExampleInput,
-        result_model=ExampleResult,
-        executor=execute,
-    )
+    service = example_operation_service(store=store, executor=execute)
     failure = await service.start(human(), submission("failure", "fail"))
     unexpected = await service.start(human(), submission("unexpected", "secret"))
     empty = await service.start(human(), submission("empty", "empty"))
@@ -619,12 +540,8 @@ async def test_retained_result_has_no_timer_and_metadata_pruning_cannot_delete_i
             raise OperationExecutionError("EXPECTED_FAILURE", "Expected test failure")
         return ExampleResult(value=value.value)
 
-    service = ManagedOperationService(
+    service = example_operation_service(
         store=store,
-        runtime_scope="runtime-a",
-        kind=OperationKind.ANNOTATION,
-        input_model=ExampleInput,
-        result_model=ExampleResult,
         executor=execute,
         clock=lambda: now[0],
         max_terminal_history=1,
@@ -675,12 +592,8 @@ async def test_result_read_remains_consistent_during_release_or_pruning(
             raise OperationExecutionError("EXPECTED_FAILURE", "Expected test failure")
         return ExampleResult(value=value.value)
 
-    service = ManagedOperationService(
+    service = example_operation_service(
         store=store,
-        runtime_scope="runtime-a",
-        kind=OperationKind.ANNOTATION,
-        input_model=ExampleInput,
-        result_model=ExampleResult,
         executor=execute,
         clock=lambda: now[0],
         max_terminal_history=1,
@@ -749,12 +662,8 @@ async def test_storage_budget_reserves_before_execution_and_duplicate_does_not_r
         await release.wait()
         return ExampleResult(value=value.value)
 
-    service = ManagedOperationService(
+    service = example_operation_service(
         store=store,
-        runtime_scope="runtime-a",
-        kind=OperationKind.ANNOTATION,
-        input_model=ExampleInput,
-        result_model=ExampleResult,
         executor=execute,
         max_result_bytes=32,
         max_retained_result_bytes=32,
@@ -821,22 +730,15 @@ async def test_database_wide_reservation_is_atomic_across_runtime_owners(store):
 
     second_store = ControlPlaneStore(store.db_path)
     second_store.initialize()
-    first = ManagedOperationService(
+    first = example_operation_service(
         store=store,
-        runtime_scope="runtime-a",
-        kind=OperationKind.ANNOTATION,
-        input_model=ExampleInput,
-        result_model=ExampleResult,
         executor=first_executor,
         max_result_bytes=32,
         max_retained_result_bytes=32,
     )
-    second = ManagedOperationService(
+    second = example_operation_service(
         store=second_store,
         runtime_scope="runtime-b",
-        kind=OperationKind.ANNOTATION,
-        input_model=ExampleInput,
-        result_model=ExampleResult,
         executor=second_executor,
         max_result_bytes=32,
         max_retained_result_bytes=32,
@@ -873,12 +775,8 @@ async def test_oversized_result_fails_and_releases_reservation(store):
     async def execute(_value: ExampleInput, _cancel: threading.Event) -> ExampleResult:
         return ExampleResult(value="x" * 100)
 
-    service = ManagedOperationService(
+    service = example_operation_service(
         store=store,
-        runtime_scope="runtime-a",
-        kind=OperationKind.ANNOTATION,
-        input_model=ExampleInput,
-        result_model=ExampleResult,
         executor=execute,
         max_result_bytes=32,
         max_retained_result_bytes=32,
@@ -901,12 +799,8 @@ async def test_retained_result_count_bounds_tiny_results(store):
     async def execute(value: ExampleInput, _cancel: threading.Event) -> ExampleResult:
         return ExampleResult(value=value.value)
 
-    service = ManagedOperationService(
+    service = example_operation_service(
         store=store,
-        runtime_scope="runtime-a",
-        kind=OperationKind.ANNOTATION,
-        input_model=ExampleInput,
-        result_model=ExampleResult,
         executor=execute,
         max_result_bytes=32,
         max_retained_result_bytes=1_024,
@@ -930,14 +824,7 @@ async def test_list_page_reports_a_truthful_total_and_continuation(store):
         await release.wait()
         return ExampleResult(value=value.value)
 
-    service = ManagedOperationService(
-        store=store,
-        runtime_scope="runtime-a",
-        kind=OperationKind.ANNOTATION,
-        input_model=ExampleInput,
-        result_model=ExampleResult,
-        executor=execute,
-    )
+    service = example_operation_service(store=store, executor=execute)
     operations = [
         await service.start(human(), submission(f"page-{index}", str(index)))
         for index in range(3)
@@ -969,12 +856,8 @@ async def test_subscription_initial_contains_more_than_the_old_default_page(stor
     async def execute(value: ExampleInput, _cancel: threading.Event) -> ExampleResult:
         return ExampleResult(value=value.value)
 
-    service = ManagedOperationService(
+    service = example_operation_service(
         store=store,
-        runtime_scope="runtime-a",
-        kind=OperationKind.ANNOTATION,
-        input_model=ExampleInput,
-        result_model=ExampleResult,
         executor=execute,
         max_result_bytes=64,
         max_retained_result_bytes=64 * 200,
@@ -1006,12 +889,8 @@ async def test_subscription_never_drops_active_rows_when_legacy_history_exceeds_
         await release.wait()
         return ExampleResult(value=value.value)
 
-    service = ManagedOperationService(
+    service = example_operation_service(
         store=store,
-        runtime_scope="runtime-a",
-        kind=OperationKind.ANNOTATION,
-        input_model=ExampleInput,
-        result_model=ExampleResult,
         executor=execute,
         max_result_bytes=64,
         max_retained_result_bytes=64,
@@ -1071,12 +950,8 @@ async def test_subscription_snapshot_events_carry_exact_live_collection_counts(s
         await release.wait()
         return ExampleResult(value=value.value)
 
-    service = ManagedOperationService(
+    service = example_operation_service(
         store=store,
-        runtime_scope="runtime-a",
-        kind=OperationKind.ANNOTATION,
-        input_model=ExampleInput,
-        result_model=ExampleResult,
         executor=execute,
         subscriber_queue_size=8,
     )
@@ -1117,12 +992,8 @@ async def test_metadata_pruning_requires_subscriber_resync(store):
     async def execute(value: ExampleInput, _cancel: threading.Event) -> ExampleResult:
         return ExampleResult(value=value.value)
 
-    service = ManagedOperationService(
+    service = example_operation_service(
         store=store,
-        runtime_scope="runtime-a",
-        kind=OperationKind.ANNOTATION,
-        input_model=ExampleInput,
-        result_model=ExampleResult,
         executor=execute,
         max_terminal_history=1,
     )
@@ -1416,14 +1287,7 @@ async def test_pending_document_write_keeps_its_retained_result(store, outcome):
     async def execute(value: ExampleInput, _cancel: threading.Event) -> ExampleResult:
         return ExampleResult(value=value.value)
 
-    service = ManagedOperationService(
-        store=store,
-        runtime_scope="runtime-a",
-        kind=OperationKind.ANNOTATION,
-        input_model=ExampleInput,
-        result_model=ExampleResult,
-        executor=execute,
-    )
+    service = example_operation_service(store=store, executor=execute)
     try:
         operation = await service.start(human(), submission("document-result-pin"))
         await eventually_state(service, human(), operation.id, OperationState.SUCCEEDED)
@@ -1511,12 +1375,8 @@ async def test_subscription_has_race_free_initial_state_and_explicit_overflow(st
         await release.wait()
         return ExampleResult(value=value.value)
 
-    service = ManagedOperationService(
+    service = example_operation_service(
         store=store,
-        runtime_scope="runtime-a",
-        kind=OperationKind.ANNOTATION,
-        input_model=ExampleInput,
-        result_model=ExampleResult,
         executor=execute,
         cancellation_mode=CancellationMode.COOPERATIVE,
         subscriber_queue_size=1,
