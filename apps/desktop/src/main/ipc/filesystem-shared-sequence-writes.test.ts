@@ -1,4 +1,4 @@
-import { EventEmitter } from 'node:events';
+import { createFilesystemIpcEventFactory } from '../../test/fixtures/filesystem-ipc-window';
 import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import {
@@ -125,7 +125,7 @@ vi.mock('../sequence-package-revision-publication', async (original) => {
   };
 });
 
-import { ipcMain, BrowserWindow, type IpcMainInvokeEvent } from 'electron';
+import { ipcMain, BrowserWindow } from 'electron';
 import { createTestDb } from '../__tests__/test-db';
 import { ensureSchema } from '../schema';
 import { configureSavedFileBlobRoot } from '../saved-file-sources';
@@ -139,25 +139,7 @@ import { registerFilesystemHandlers } from './filesystem';
 let root: string;
 let packageRoot: string;
 let nativeProfile: string;
-const sender = Object.assign(new BrowserWindow(), {
-  webContents: Object.assign(new EventEmitter(), {
-    id: 962,
-    mainFrame: { url: 'file:///fixture/index.html' },
-    getURL: () => 'file:///fixture/index.html',
-    isDestroyed: () => false,
-    send: vi.fn(),
-  }),
-}).webContents;
-const event = () =>
-  ({
-    sender,
-    senderFrame: sender.mainFrame,
-    type: 'frame',
-    frameId: 0,
-    processId: 0,
-    preventDefault: vi.fn(),
-    defaultPrevented: false,
-  }) satisfies IpcMainInvokeEvent;
+const event = createFilesystemIpcEventFactory(new BrowserWindow(), 962);
 const kinds = ['metadata', 'assembly', 'attachment', 'restore'] as const;
 type Kind = (typeof kinds)[number];
 const channels: Record<Kind, string> = {

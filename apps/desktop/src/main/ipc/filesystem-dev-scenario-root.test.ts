@@ -1,4 +1,4 @@
-import { EventEmitter } from 'node:events';
+import { createFilesystemIpcEventFactory } from '../../test/fixtures/filesystem-ipc-window';
 import { mkdir, mkdtemp, readFile, realpath, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -39,30 +39,12 @@ vi.mock('electron', async () => {
 vi.mock('@sentry/electron/main', () => ({ captureMessage: vi.fn(), captureException: vi.fn() }));
 vi.mock('./database', () => ({ getDb: () => host.db }));
 
-import { ipcMain, BrowserWindow, type IpcMainInvokeEvent } from 'electron';
+import { ipcMain, BrowserWindow } from 'electron';
 import { createTestDb } from '../__tests__/test-db';
 import { ensureSchema } from '../schema';
 import { registerFilesystemHandlers } from './filesystem';
 
-const sender = Object.assign(new BrowserWindow(), {
-  webContents: Object.assign(new EventEmitter(), {
-    id: 966,
-    mainFrame: { url: 'file:///fixture/index.html' },
-    getURL: () => 'file:///fixture/index.html',
-    isDestroyed: () => false,
-    send: vi.fn(),
-  }),
-}).webContents;
-const event = () =>
-  ({
-    sender,
-    senderFrame: sender.mainFrame,
-    type: 'frame',
-    frameId: 0,
-    processId: 0,
-    preventDefault: vi.fn(),
-    defaultPrevented: false,
-  }) satisfies IpcMainInvokeEvent;
+const event = createFilesystemIpcEventFactory(new BrowserWindow(), 966);
 
 function handler(channel: string) {
   const fn = new Map(vi.mocked(ipcMain.handle).mock.calls).get(channel);

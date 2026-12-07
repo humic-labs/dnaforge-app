@@ -1,4 +1,4 @@
-import { EventEmitter } from 'node:events';
+import { createFilesystemIpcEventFactory } from '../../test/fixtures/filesystem-ipc-window';
 import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
@@ -44,32 +44,14 @@ vi.mock('node:fs/promises', async (original) => {
   };
 });
 vi.mock('electron', async () => {
-  const { EventEmitter } = await import('node:events');
-  const { tmpdir } = await import('node:os');
-  const { join } = await import('node:path');
-  return {
-    ipcMain: { handle: vi.fn(), on: vi.fn() },
-    app: {
-      getPath: (kind: string) =>
-        kind === 'home' ? tmpdir() : join(tmpdir(), 'notebook-permission-unit-appdata'),
-      getVersion: () => 'test',
-      on: vi.fn(),
-    },
-    BrowserWindow: class extends EventEmitter {
-      static getAllWindows() {
-        return [];
-      }
-      static fromWebContents() {
-        return null;
-      }
-    },
-    dialog: { showErrorBox: vi.fn() },
-  };
+  const { createFilesystemElectronMock } =
+    await import('../../test/fixtures/filesystem-ipc-window');
+  return createFilesystemElectronMock('notebook-permission-unit-appdata');
 });
 vi.mock('@sentry/electron/main', () => ({ captureMessage: vi.fn(), captureException: vi.fn() }));
 vi.mock('./database', () => ({ getDb: () => host.db }));
 
-import { ipcMain, BrowserWindow, type IpcMainInvokeEvent } from 'electron';
+import { ipcMain, BrowserWindow } from 'electron';
 import { createTestDb } from '../__tests__/test-db';
 import { ensureSchema } from '../schema';
 import { registerFilesystemHandlers } from './filesystem';
@@ -82,25 +64,7 @@ import { updateWorkspaceSyncAccessRecord } from '../workspace-sync-access-record
 import { notebookPackagePaths, buildNotebookPackageDocument } from '../../db/notebook-package';
 import type { SerializablePublishNotebookPackageInput } from '../../shared/notebook-package-ipc';
 
-const sender = Object.assign(new BrowserWindow(), {
-  webContents: Object.assign(new EventEmitter(), {
-    id: 963,
-    mainFrame: { url: 'file:///fixture/index.html' },
-    getURL: () => 'file:///fixture/index.html',
-    isDestroyed: () => false,
-    send: vi.fn(),
-  }),
-}).webContents;
-const event = () =>
-  ({
-    sender,
-    senderFrame: sender.mainFrame,
-    type: 'frame',
-    frameId: 0,
-    processId: 0,
-    preventDefault: vi.fn(),
-    defaultPrevented: false,
-  }) satisfies IpcMainInvokeEvent;
+const event = createFilesystemIpcEventFactory(new BrowserWindow(), 963);
 const content = (text: string) => ({
   type: 'doc',
   content: [{ type: 'paragraph', content: [{ type: 'text', text }] }],
