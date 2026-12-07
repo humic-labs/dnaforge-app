@@ -58,6 +58,7 @@ describe('portable paths', () => {
       pathCollisionKey(workspacePath('STRASSE/product.GB'))
     );
     expect(pathCollisionKey(workspacePath('Σ/ς/σ'))).toBe(pathCollisionKey(workspacePath('σ/σ/σ')));
+    expect(pathCollisionKey(workspacePath('ĀāĂăĄą/İ'))).toBe('āāăăąą/i\u0307');
   });
 });
 
