@@ -1,3 +1,12 @@
+import {
+  INSERT_CHAT_TURN_SQL,
+  INSERT_MESSAGE_ATTACHMENT_SQL,
+  INSERT_MESSAGE_REFERENCE_SQL,
+  INSERT_MESSAGE_SQL,
+  attachmentInsertValues,
+  chatTurnInsertValues,
+  messageInsertValues,
+} from '../shared/chat-record-sql';
 import { HANDLER_FAMILIES } from '../shared/file-associations';
 import type { AuthorizedProjectFolder } from '../shared/agent-project-scope';
 import { UserMessageError } from '@waypoint/user-messages';
@@ -566,48 +575,14 @@ export const browserMockBridge: PlatformBridge = {
     },
     createChatTurnWithUserMessage: async (input) => {
       const db = await getMockDb();
+      await db.execute(INSERT_CHAT_TURN_SQL, chatTurnInsertValues(input.turn));
       await db.execute(
-        `INSERT INTO chat_turns (
-          id, conversation_id, route_kind, host_id, provider, model, transport,
-          authority_profile_id, permission_mode, route_snapshot_json, status,
-          terminal_reason, error, started_at, completed_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-          input.turn.id,
-          input.turn.conversation_id,
-          input.turn.route_kind,
-          input.turn.host_id,
-          input.turn.provider,
-          input.turn.model,
-          input.turn.transport,
-          input.turn.authority_profile_id,
-          input.turn.permission_mode,
-          input.turn.route_snapshot_json,
-          input.turn.status,
-          input.turn.terminal_reason,
-          input.turn.error,
-          input.turn.started_at,
-          input.turn.completed_at,
-        ]
-      );
-      await db.execute(
-        `INSERT INTO messages (
-          id, conversation_id, turn_id, role, content, tool_name, tool_call_id, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-          input.message.id,
-          input.message.conversation_id,
-          input.turn.id,
-          input.message.role,
-          input.message.content,
-          input.message.tool_name,
-          input.message.tool_call_id,
-          input.message.created_at,
-        ]
+        INSERT_MESSAGE_SQL,
+        messageInsertValues(input.message, input.turn.id)
       );
       for (let position = 0; position < (input.reference_ids ?? []).length; position++) {
         await db.execute(
-          `INSERT INTO message_references (message_id, reference_id, position) VALUES (?, ?, ?)`,
+          INSERT_MESSAGE_REFERENCE_SQL,
           [input.message.id, input.reference_ids?.[position], position]
         );
       }
@@ -615,19 +590,8 @@ export const browserMockBridge: PlatformBridge = {
         const attachment = input.attachment_manifests?.[position];
         if (!attachment) continue;
         await db.execute(
-          `INSERT INTO message_attachments (
-             message_id, attachment_id, position, name, media_type, size, sha256, kind
-           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-          [
-            input.message.id,
-            attachment.id,
-            position,
-            attachment.name,
-            attachment.mediaType,
-            attachment.size,
-            attachment.sha256,
-            attachment.kind,
-          ]
+          INSERT_MESSAGE_ATTACHMENT_SQL,
+          attachmentInsertValues(input.message.id, position, attachment)
         );
       }
       await db.execute(`UPDATE conversations SET updated_at = ? WHERE id = ?`, [
@@ -671,23 +635,12 @@ export const browserMockBridge: PlatformBridge = {
       }
       for (const entry of input.messages) {
         await db.execute(
-          `INSERT INTO messages (
-            id, conversation_id, turn_id, role, content, tool_name, tool_call_id, created_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-          [
-            entry.message.id,
-            entry.message.conversation_id,
-            input.turn_id,
-            entry.message.role,
-            entry.message.content,
-            entry.message.tool_name,
-            entry.message.tool_call_id,
-            entry.message.created_at,
-          ]
+          INSERT_MESSAGE_SQL,
+          messageInsertValues(entry.message, input.turn_id)
         );
         for (let position = 0; position < entry.reference_ids.length; position++) {
           await db.execute(
-            `INSERT INTO message_references (message_id, reference_id, position) VALUES (?, ?, ?)`,
+            INSERT_MESSAGE_REFERENCE_SQL,
             [entry.message.id, entry.reference_ids[position], position]
           );
         }
@@ -769,17 +722,8 @@ export const browserMockBridge: PlatformBridge = {
     addMessage: async (message) => {
       const db = await getMockDb();
       await db.execute(
-        `INSERT INTO messages (id, conversation_id, turn_id, role, content, tool_name, tool_call_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-          message.id,
-          message.conversation_id,
-          message.turn_id ?? null,
-          message.role,
-          message.content,
-          message.tool_name,
-          message.tool_call_id,
-          message.created_at,
-        ]
+        INSERT_MESSAGE_SQL,
+        messageInsertValues(message, message.turn_id ?? null)
       );
       await db.execute(`UPDATE conversations SET updated_at = ? WHERE id = ?`, [
         Date.now(),
@@ -791,7 +735,7 @@ export const browserMockBridge: PlatformBridge = {
       await db.execute(`DELETE FROM message_references WHERE message_id = ?`, [messageId]);
       for (let i = 0; i < referenceIds.length; i++) {
         await db.execute(
-          `INSERT INTO message_references (message_id, reference_id, position) VALUES (?, ?, ?)`,
+          INSERT_MESSAGE_REFERENCE_SQL,
           [messageId, referenceIds[i], i]
         );
       }

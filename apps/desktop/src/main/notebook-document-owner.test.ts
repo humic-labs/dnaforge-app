@@ -6,6 +6,7 @@ import { mkdtemp, readFile, writeFile, access, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { JSONContent } from '@tiptap/core';
+import type { NativeNotebookRequest } from '../shared/notebook-document';
 import {
   NativeNotebookWorkingCopyOwner,
   type NativeNotebookOptions,
@@ -178,13 +179,28 @@ async function fixture(pausePublish?: () => Promise<void>) {
       throw new Error('unused');
     },
   };
+  const owner = new NativeNotebookWorkingCopyOwner(options);
+  const command = (expectedRevision: string, operation: NativeNotebookRequest['operation']) =>
+    owner.execute({ documentId: 'book', expectedRevision, operation });
+  const inspect = () => owner.execute({ documentId: 'book', operation: { kind: 'inspect-copy' } });
+  const awaitSave = (saveCaptureId: string) =>
+    owner.execute({ documentId: 'book', operation: { kind: 'await-save', saveCaptureId } });
+  async function captureSaveId(revision: string) {
+    const capture = await command(revision, { kind: 'capture-save' });
+    if (!capture.saveCaptureId) throw new Error('Expected a Save capture identity');
+    return capture.saveCaptureId;
+  }
   return {
     root,
     path,
     recordPath,
+    inspect,
+    command,
+    captureSaveId,
+    awaitSave,
     options,
     load,
-    owner: new NativeNotebookWorkingCopyOwner(options),
+    owner,
     ops,
     get publishes() {
       return publishes;
@@ -200,36 +216,14 @@ async function fixture(pausePublish?: () => Promise<void>) {
 describe('native notebook working copy', () => {
   it('replays a completed Save receipt after a later notebook edit', async () => {
     const f = await fixture();
-    const opened = await f.owner.execute({
-      documentId: 'book',
-      operation: { kind: 'inspect-copy' },
-    });
-    const edited = await f.owner.execute({
-      documentId: 'book',
-      expectedRevision: opened.revision,
-      operation: { kind: 'set-title', title: 'Captured title' },
-    });
-    const capture = await f.owner.execute({
-      documentId: 'book',
-      expectedRevision: edited.revision,
-      operation: { kind: 'capture-save' },
-    });
-    const captureId = capture.saveCaptureId;
-    if (!captureId) throw new Error('Expected a Save capture identity');
-    const awaitSave = () =>
-      f.owner.execute({
-        documentId: 'book',
-        operation: { kind: 'await-save', saveCaptureId: captureId },
-      });
-    const saved = await awaitSave();
-    const newer = await f.owner.execute({
-      documentId: 'book',
-      expectedRevision: saved.revision,
-      operation: { kind: 'set-title', title: 'Later title' },
-    });
+    const opened = await f.inspect();
+    const edited = await f.command(opened.revision, { kind: 'set-title', title: 'Captured title' });
+    const captureId = await f.captureSaveId(edited.revision);
+    const saved = await f.awaitSave(captureId);
+    const newer = await f.command(saved.revision, { kind: 'set-title', title: 'Later title' });
     try {
       expect(newer.revision).not.toBe(saved.revision);
-      expect(await awaitSave()).toMatchObject({
+      expect(await f.awaitSave(captureId)).toMatchObject({
         revision: saved.revision,
         persistedRevision: saved.persistedRevision,
         canonicalFingerprint: saved.canonicalFingerprint,
@@ -237,12 +231,11 @@ describe('native notebook working copy', () => {
         title: saved.title,
       });
       expect((await f.load()).title).toBe('Captured title');
-      expect(
-        await f.owner.execute({
-          documentId: 'book',
-          operation: { kind: 'inspect-copy' },
-        })
-      ).toMatchObject({ revision: newer.revision, title: 'Later title', dirty: true });
+      expect(await f.inspect()).toMatchObject({
+        revision: newer.revision,
+        title: 'Later title',
+        dirty: true,
+      });
     } finally {
       await f.owner.close();
     }
@@ -250,23 +243,9 @@ describe('native notebook working copy', () => {
 
   it('isolates a completed Save receipt from caller mutations', async () => {
     const f = await fixture();
-    const opened = await f.owner.execute({
-      documentId: 'book',
-      operation: { kind: 'inspect-copy' },
-    });
-    const capture = await f.owner.execute({
-      documentId: 'book',
-      expectedRevision: opened.revision,
-      operation: { kind: 'capture-save' },
-    });
-    const captureId = capture.saveCaptureId;
-    if (!captureId) throw new Error('Expected a Save capture identity');
-    const awaitSave = () =>
-      f.owner.execute({
-        documentId: 'book',
-        operation: { kind: 'await-save', saveCaptureId: captureId },
-      });
-    const first = await awaitSave();
+    const opened = await f.inspect();
+    const captureId = await f.captureSaveId(opened.revision);
+    const first = await f.awaitSave(captureId);
     const expected = structuredClone(first);
     const blocks = first.copy.content.content;
     if (!blocks) throw new Error('Expected notebook blocks');
@@ -275,16 +254,9 @@ describe('native notebook working copy', () => {
       content: [{ type: 'text', text: 'Caller mutation' }],
     });
     try {
-      expect(await awaitSave()).toEqual(expected);
+      expect(await f.awaitSave(captureId)).toEqual(expected);
       expect((await f.load()).content).toEqual(expected.copy.content);
-      expect(
-        (
-          await f.owner.execute({
-            documentId: 'book',
-            operation: { kind: 'inspect-copy' },
-          })
-        ).copy
-      ).toEqual(expected.copy);
+      expect((await f.inspect()).copy).toEqual(expected.copy);
     } finally {
       await f.owner.close();
     }
@@ -294,29 +266,11 @@ describe('native notebook working copy', () => {
     const f = await fixture();
     const failure = new Error('Captured publication failed');
     vi.spyOn(f.options, 'publish').mockRejectedValueOnce(failure);
-    const opened = await f.owner.execute({
-      documentId: 'book',
-      operation: { kind: 'inspect-copy' },
-    });
-    const edited = await f.owner.execute({
-      documentId: 'book',
-      expectedRevision: opened.revision,
-      operation: { kind: 'set-title', title: 'Unsaved title' },
-    });
-    const capture = await f.owner.execute({
-      documentId: 'book',
-      expectedRevision: edited.revision,
-      operation: { kind: 'capture-save' },
-    });
-    const captureId = capture.saveCaptureId;
-    if (!captureId) throw new Error('Expected a Save capture identity');
-    const awaitSave = () =>
-      f.owner.execute({
-        documentId: 'book',
-        operation: { kind: 'await-save', saveCaptureId: captureId },
-      });
+    const opened = await f.inspect();
+    const edited = await f.command(opened.revision, { kind: 'set-title', title: 'Unsaved title' });
+    const captureId = await f.captureSaveId(edited.revision);
     try {
-      const firstFailure: unknown = await awaitSave().then(
+      const firstFailure: unknown = await f.awaitSave(captureId).then(
         () => undefined,
         (error) => error
       );
@@ -325,16 +279,9 @@ describe('native notebook working copy', () => {
       }
       expect(firstFailure.code).toBe('NOTEBOOK_SAVE_FAILED');
       expect(firstFailure.cause).toBe(failure);
-      const current = await f.owner.execute({
-        documentId: 'book',
-        operation: { kind: 'inspect-copy' },
-      });
-      await f.owner.execute({
-        documentId: 'book',
-        expectedRevision: current.revision,
-        operation: { kind: 'set-title', title: 'Later unsaved title' },
-      });
-      await expect(awaitSave()).rejects.toBe(firstFailure);
+      const current = await f.inspect();
+      await f.command(current.revision, { kind: 'set-title', title: 'Later unsaved title' });
+      await expect(f.awaitSave(captureId)).rejects.toBe(firstFailure);
       expect((await f.load()).title).toBe('Book');
     } finally {
       await f.owner.close();
@@ -343,42 +290,23 @@ describe('native notebook working copy', () => {
 
   it('bounds completed Save receipts and evicts the oldest settled capture', async () => {
     const f = await fixture();
-    const opened = await f.owner.execute({
-      documentId: 'book',
-      operation: { kind: 'inspect-copy' },
-    });
+    const opened = await f.inspect();
     const ids: string[] = [];
     try {
       for (let index = 0; index < 257; index++) {
-        const capture = await f.owner.execute({
-          documentId: 'book',
-          expectedRevision: opened.revision,
-          operation: { kind: 'capture-save' },
-        });
-        if (!capture.saveCaptureId) throw new Error('Expected a Save capture identity');
-        ids.push(capture.saveCaptureId);
-        await f.owner.execute({
-          documentId: 'book',
-          operation: { kind: 'await-save', saveCaptureId: capture.saveCaptureId },
-        });
+        const id = await f.captureSaveId(opened.revision);
+        ids.push(id);
+        await f.awaitSave(id);
       }
       const oldest = ids[0],
         next = ids[1],
         latest = ids[256];
       if (!oldest || !next || !latest) throw new Error('Expected bounded Save capture identities');
-      await expect(
-        f.owner.execute({
-          documentId: 'book',
-          operation: { kind: 'await-save', saveCaptureId: oldest },
-        })
-      ).rejects.toMatchObject({ code: 'NOTEBOOK_SAVE_CAPTURE_UNAVAILABLE' });
+      await expect(f.awaitSave(oldest)).rejects.toMatchObject({
+        code: 'NOTEBOOK_SAVE_CAPTURE_UNAVAILABLE',
+      });
       for (const id of [next, latest]) {
-        expect(
-          await f.owner.execute({
-            documentId: 'book',
-            operation: { kind: 'await-save', saveCaptureId: id },
-          })
-        ).toMatchObject({ revision: opened.revision, dirty: false });
+        expect(await f.awaitSave(id)).toMatchObject({ revision: opened.revision, dirty: false });
       }
       expect(f.publishes).toBe(0);
     } finally {
@@ -387,9 +315,7 @@ describe('native notebook working copy', () => {
   });
   it('keeps the last recoverable revision when a title edit cannot be recorded', async () => {
     const f = await fixture();
-    const inspect = () =>
-      f.owner.execute({ documentId: 'book', operation: { kind: 'inspect-copy' } });
-    const initial = await inspect();
+    const initial = await f.inspect();
     vi.spyOn(f.options, 'storeRecord').mockRejectedValueOnce(new Error('recovery unavailable'));
     const edit = {
       documentId: 'book',
@@ -397,7 +323,7 @@ describe('native notebook working copy', () => {
       operation: { kind: 'set-title', title: 'New title' },
     } as const;
     await expect(f.owner.execute(edit)).rejects.toThrow('recovery unavailable');
-    expect(await inspect()).toMatchObject({
+    expect(await f.inspect()).toMatchObject({
       revision: initial.revision,
       copy: initial.copy,
       dirty: false,
@@ -637,41 +563,26 @@ describe('native notebook working copy', () => {
   });
   it('edits a closed rich package, keeps shared undo, saves canonical bytes and reopens the same rich nodes', async () => {
     const f = await fixture();
-    let state = await f.owner.execute({ documentId: 'book', operation: { kind: 'inspect-copy' } });
+    let state = await f.inspect();
     expect(state.dirty).toBe(false);
     const original = state.copy.content;
-    state = await f.owner.execute({
-      documentId: 'book',
-      expectedRevision: state.revision,
-      operation: { kind: 'insert-table', index: 1, rows: 2, columns: 2 },
+    state = await f.command(state.revision, {
+      kind: 'insert-table',
+      index: 1,
+      rows: 2,
+      columns: 2,
     });
     const tableId = (state.result as { tableId: string }).tableId;
     expect(tableId).toBeTruthy();
-    state = await f.owner.execute({
-      documentId: 'book',
-      expectedRevision: state.revision,
-      operation: {
-        kind: 'table',
-        tableId,
-        command: { kind: 'set-cell', row: 0, column: 0, value: '=2+3' },
-      },
+    state = await f.command(state.revision, {
+      kind: 'table',
+      tableId,
+      command: { kind: 'set-cell', row: 0, column: 0, value: '=2+3' },
     });
-    state = await f.owner.execute({
-      documentId: 'book',
-      expectedRevision: state.revision,
-      operation: { kind: 'undo' },
-    });
+    state = await f.command(state.revision, { kind: 'undo' });
     expect(state.copy.content.content?.[1].attrs?.data.cells ?? []).toEqual([]);
-    state = await f.owner.execute({
-      documentId: 'book',
-      expectedRevision: state.revision,
-      operation: { kind: 'redo' },
-    });
-    const saved = await f.owner.execute({
-      documentId: 'book',
-      expectedRevision: state.revision,
-      operation: { kind: 'save' },
-    });
+    state = await f.command(state.revision, { kind: 'redo' });
+    const saved = await f.command(state.revision, { kind: 'save' });
     expect(saved).toMatchObject({ dirty: false, saving: false });
     expect(f.publishes).toBe(1);
     const disk = await f.load();
@@ -680,11 +591,7 @@ describe('native notebook working copy', () => {
       type: 'formula',
     });
     expect(disk.content.content?.slice(2)).toEqual(original.content?.slice(1));
-    await f.owner.execute({
-      documentId: 'book',
-      expectedRevision: saved.revision,
-      operation: { kind: 'save' },
-    });
+    await f.command(saved.revision, { kind: 'save' });
     expect(f.publishes).toBe(1);
     await f.owner.close();
     const reopened = await new NativeNotebookWorkingCopyOwner(f.options).execute({
@@ -696,42 +603,26 @@ describe('native notebook working copy', () => {
   });
   it('rejects stale revisions and outside edits without overwriting either version', async () => {
     const f = await fixture();
-    const initial = await f.owner.execute({
-      documentId: 'book',
-      operation: { kind: 'inspect-copy' },
+    const initial = await f.inspect();
+    const changed = await f.command(initial.revision, {
+      kind: 'splice-blocks',
+      index: 0,
+      deleteCount: 1,
+      blocks: [{ type: 'paragraph', content: [{ type: 'text', text: 'Draft' }] }],
     });
-    const changed = await f.owner.execute({
-      documentId: 'book',
-      expectedRevision: initial.revision,
-      operation: {
-        kind: 'splice-blocks',
-        index: 0,
-        deleteCount: 1,
-        blocks: [{ type: 'paragraph', content: [{ type: 'text', text: 'Draft' }] }],
-      },
+    await expect(f.command(initial.revision, { kind: 'undo' })).rejects.toMatchObject({
+      stateChanged: false,
+      code: 'STALE_NOTEBOOK',
     });
-    await expect(
-      f.owner.execute({
-        documentId: 'book',
-        expectedRevision: initial.revision,
-        operation: { kind: 'undo' },
-      })
-    ).rejects.toMatchObject({ stateChanged: false, code: 'STALE_NOTEBOOK' });
     const markdown = notebookPackagePaths(f.path).markdownPath;
     const external = (await readFile(markdown, 'utf8')).replace('Original', 'Outside');
     await writeFile(markdown, external);
-    await expect(
-      f.owner.execute({
-        documentId: 'book',
-        expectedRevision: changed.revision,
-        operation: { kind: 'save' },
-      })
-    ).rejects.toMatchObject({ stateChanged: false, code: 'NOTEBOOK_EXTERNAL_CONFLICT' });
+    await expect(f.command(changed.revision, { kind: 'save' })).rejects.toMatchObject({
+      stateChanged: false,
+      code: 'NOTEBOOK_EXTERNAL_CONFLICT',
+    });
     expect(await readFile(markdown, 'utf8')).toBe(external);
-    expect(
-      (await f.owner.execute({ documentId: 'book', operation: { kind: 'inspect-copy' } })).copy
-        .content.content?.[0].content?.[0].text
-    ).toBe('Draft');
+    expect((await f.inspect()).copy.content.content?.[0].content?.[0].text).toBe('Draft');
   });
   it('waits for native notebook initialization before an external refresh inspects its copy', async () => {
     const f = await fixture();
@@ -822,11 +713,12 @@ describe('native notebook working copy', () => {
   });
   it('retains a closed draft across owner restart and fences recovery against changed source', async () => {
     const f = await fixture();
-    let state = await f.owner.execute({ documentId: 'book', operation: { kind: 'inspect-copy' } });
-    state = await f.owner.execute({
-      documentId: 'book',
-      expectedRevision: state.revision,
-      operation: { kind: 'insert-table', index: 1, rows: 1, columns: 1 },
+    let state = await f.inspect();
+    state = await f.command(state.revision, {
+      kind: 'insert-table',
+      index: 1,
+      rows: 1,
+      columns: 1,
     });
     await f.owner.close();
     const restarted = new NativeNotebookWorkingCopyOwner(f.options);
@@ -863,7 +755,7 @@ describe('native notebook working copy', () => {
   });
   it('rejects a second view transaction based on another document and replays mutation IDs without another effect', async () => {
     const f = await fixture();
-    let state = await f.owner.execute({ documentId: 'book', operation: { kind: 'inspect-copy' } });
+    let state = await f.inspect();
     const model = new NotebookDocumentModel(state.copy.content, state.title),
       transaction = model.state.tr.insertText('A', 1),
       operation = {
@@ -882,9 +774,10 @@ describe('native notebook working copy', () => {
     expect(replayed.revision).toBe(state.revision);
     expect(replayed.requestReceipt).toMatchObject({ replayed: true });
     expect(replayed.copy.content).toEqual(state.copy.content);
-    await expect(
-      f.owner.execute({ documentId: 'book', expectedRevision: state.revision, operation })
-    ).rejects.toMatchObject({ code: 'STALE_NOTEBOOK_TRANSACTION', stateChanged: false });
+    await expect(f.command(state.revision, operation)).rejects.toMatchObject({
+      code: 'STALE_NOTEBOOK_TRANSACTION',
+      stateChanged: false,
+    });
   });
   it('rechecks enrollment after insertion preparation and freezes edits during actual lifecycle work', async () => {
     const f = await fixture();
@@ -896,14 +789,11 @@ describe('native notebook working copy', () => {
       await wait;
       return { block: { type: 'paragraph' }, verify: async () => {} };
     };
-    const state = await f.owner.execute({
-      documentId: 'book',
-      operation: { kind: 'inspect-copy' },
-    });
-    const pending = f.owner.execute({
-      documentId: 'book',
-      expectedRevision: state.revision,
-      operation: { kind: 'insert', index: 1, source: { kind: 'table', rows: 1, columns: 1 } },
+    const state = await f.inspect();
+    const pending = f.command(state.revision, {
+      kind: 'insert',
+      index: 1,
+      source: { kind: 'table', rows: 1, columns: 1 },
     });
     await Promise.resolve();
     f.setEnrolled(false);
@@ -912,11 +802,7 @@ describe('native notebook working copy', () => {
     f.setEnrolled(true);
     await f.owner.withCleanPaths([f.path], async () => {
       await expect(
-        f.owner.execute({
-          documentId: 'book',
-          expectedRevision: state.revision,
-          operation: { kind: 'insert-table', index: 1, rows: 1, columns: 1 },
-        })
+        f.command(state.revision, { kind: 'insert-table', index: 1, rows: 1, columns: 1 })
       ).rejects.toMatchObject({ code: 'NOTEBOOK_LIFECYCLE_BUSY', stateChanged: false });
     });
   });
@@ -925,21 +811,14 @@ describe('native notebook working copy', () => {
 describe('notebook write failure causes', () => {
   it('retains the original publication error cause and the dirty recovery', async () => {
     const f = await fixture();
-    const initial = await f.owner.execute({
-      documentId: 'book',
-      operation: { kind: 'inspect-copy' },
-    });
+    const initial = await f.inspect();
     const markdown = notebookPackagePaths(f.path).markdownPath;
     const before = await readFile(markdown, 'utf8');
-    const changed = await f.owner.execute({
-      documentId: 'book',
-      expectedRevision: initial.revision,
-      operation: {
-        kind: 'splice-blocks',
-        index: 0,
-        deleteCount: 1,
-        blocks: [{ type: 'paragraph', content: [{ type: 'text', text: 'Retained local draft' }] }],
-      },
+    const changed = await f.command(initial.revision, {
+      kind: 'splice-blocks',
+      index: 0,
+      deleteCount: 1,
+      blocks: [{ type: 'paragraph', content: [{ type: 'text', text: 'Retained local draft' }] }],
     });
     const originalError = Object.assign(new Error('EPERM: notebook file is in use'), {
       code: 'EPERM',
@@ -950,22 +829,13 @@ describe('notebook write failure causes', () => {
       throw originalError;
     };
 
-    const failure: unknown = await f.owner
-      .execute({
-        documentId: 'book',
-        expectedRevision: changed.revision,
-        operation: { kind: 'save' },
-      })
-      .then(
-        () => undefined,
-        (error) => error
-      );
+    const failure: unknown = await f.command(changed.revision, { kind: 'save' }).then(
+      () => undefined,
+      (error) => error
+    );
 
     expect(await readFile(markdown, 'utf8')).toBe(before);
-    const retained = await f.owner.execute({
-      documentId: 'book',
-      operation: { kind: 'inspect-copy' },
-    });
+    const retained = await f.inspect();
     expect(retained).toMatchObject({ dirty: true, saving: false });
     expect(retained.copy.content).toEqual(changed.copy.content);
     expect(JSON.parse(await readFile(f.recordPath, 'utf8'))).toMatchObject({

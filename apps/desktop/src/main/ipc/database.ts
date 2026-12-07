@@ -1,3 +1,12 @@
+import {
+  INSERT_CHAT_TURN_SQL,
+  INSERT_MESSAGE_ATTACHMENT_SQL,
+  INSERT_MESSAGE_REFERENCE_SQL,
+  INSERT_MESSAGE_SQL,
+  attachmentInsertValues,
+  chatTurnInsertValues,
+  messageInsertValues,
+} from '../../shared/chat-record-sql';
 import { settleNativeChatMetrics } from '../agent-session/chat-completion-telemetry';
 import { takePreparedCatalogFile } from '../prepared-loose-catalog-files';
 import { withCatalogFileSource } from '../catalog-file-source-retention';
@@ -261,71 +270,21 @@ export function createChatTurnWithUserMessageInDb(
 
   const insert = database.transaction((request: CreateChatTurnWithUserMessageRequest) => {
     database
-      .prepare(
-        `INSERT INTO chat_turns (
-          id, conversation_id, route_kind, host_id, provider, model, transport,
-          authority_profile_id, permission_mode, route_snapshot_json, status,
-          terminal_reason, error, started_at, completed_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-      )
-      .run(
-        request.turn.id,
-        request.turn.conversation_id,
-        request.turn.route_kind,
-        request.turn.host_id,
-        request.turn.provider,
-        request.turn.model,
-        request.turn.transport,
-        request.turn.authority_profile_id,
-        request.turn.permission_mode,
-        request.turn.route_snapshot_json,
-        request.turn.status,
-        request.turn.terminal_reason,
-        request.turn.error,
-        request.turn.started_at,
-        request.turn.completed_at
-      );
+      .prepare(INSERT_CHAT_TURN_SQL)
+      .run(...chatTurnInsertValues(request.turn));
 
     database
-      .prepare(
-        `INSERT INTO messages (
-          id, conversation_id, turn_id, role, content, tool_name, tool_call_id, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-      )
-      .run(
-        request.message.id,
-        request.message.conversation_id,
-        request.turn.id,
-        request.message.role,
-        request.message.content,
-        request.message.tool_name,
-        request.message.tool_call_id,
-        request.message.created_at
-      );
+      .prepare(INSERT_MESSAGE_SQL)
+      .run(...messageInsertValues(request.message, request.turn.id));
 
-    const insertReference = database.prepare(
-      `INSERT INTO message_references (message_id, reference_id, position) VALUES (?, ?, ?)`
-    );
+    const insertReference = database.prepare(INSERT_MESSAGE_REFERENCE_SQL);
     (request.reference_ids ?? []).forEach((referenceId, position) => {
       insertReference.run(request.message.id, referenceId, position);
     });
 
-    const insertAttachment = database.prepare(
-      `INSERT INTO message_attachments (
-         message_id, attachment_id, position, name, media_type, size, sha256, kind
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-    );
+    const insertAttachment = database.prepare(INSERT_MESSAGE_ATTACHMENT_SQL);
     (request.attachment_manifests ?? []).forEach((attachment, position) => {
-      insertAttachment.run(
-        request.message.id,
-        attachment.id,
-        position,
-        attachment.name,
-        attachment.mediaType,
-        attachment.size,
-        attachment.sha256,
-        attachment.kind
-      );
+      insertAttachment.run(...attachmentInsertValues(request.message.id, position, attachment));
     });
 
     database
@@ -391,21 +350,8 @@ export function addMessageInDb(
 ): void {
   const insert = database.transaction((row: ChatMessageIpcRow) => {
     database
-      .prepare(
-        `INSERT INTO messages (
-          id, conversation_id, turn_id, role, content, tool_name, tool_call_id, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-      )
-      .run(
-        row.id,
-        row.conversation_id,
-        row.turn_id ?? null,
-        row.role,
-        row.content,
-        row.tool_name,
-        row.tool_call_id,
-        row.created_at
-      );
+      .prepare(INSERT_MESSAGE_SQL)
+      .run(...messageInsertValues(row, row.turn_id ?? null));
     database
       .prepare('UPDATE conversations SET updated_at = ? WHERE id = ?')
       .run(now(), row.conversation_id);
@@ -423,9 +369,7 @@ export function setMessageReferencesInDb(
   }
   const replace = database.transaction((id: string, refs: string[]) => {
     database.prepare('DELETE FROM message_references WHERE message_id = ?').run(id);
-    const insert = database.prepare(
-      'INSERT INTO message_references (message_id, reference_id, position) VALUES (?, ?, ?)'
-    );
+    const insert = database.prepare(INSERT_MESSAGE_REFERENCE_SQL);
     for (let i = 0; i < refs.length; i++) {
       insert.run(id, refs[i], i);
     }
@@ -463,27 +407,11 @@ export function commitChatTurnTerminalStateInDb(
       for (const row of request.proposed_entity_references ?? [])
         createEntityReferenceInDb(database, row);
 
-      const insertMessage = database.prepare(
-        `INSERT INTO messages (
-          id, conversation_id, turn_id, role, content, tool_name, tool_call_id, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-      );
-      const insertReference = database.prepare(
-        `INSERT INTO message_references (message_id, reference_id, position)
-         VALUES (?, ?, ?)`
-      );
+      const insertMessage = database.prepare(INSERT_MESSAGE_SQL);
+      const insertReference = database.prepare(INSERT_MESSAGE_REFERENCE_SQL);
       for (const entry of request.messages) {
         const message = entry.message;
-        insertMessage.run(
-          message.id,
-          message.conversation_id,
-          request.turn_id,
-          message.role,
-          message.content,
-          message.tool_name,
-          message.tool_call_id,
-          message.created_at
-        );
+        insertMessage.run(...messageInsertValues(message, request.turn_id));
         entry.reference_ids.forEach((referenceId, position) => {
           insertReference.run(message.id, referenceId, position);
         });

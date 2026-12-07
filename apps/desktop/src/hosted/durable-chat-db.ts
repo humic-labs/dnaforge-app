@@ -1,3 +1,8 @@
+import {
+  INSERT_MESSAGE_REFERENCE_SQL,
+  INSERT_MESSAGE_SQL,
+  messageInsertValues,
+} from '../shared/chat-record-sql';
 import { createHostedMemoryDb, type HostedMemoryDbSnapshot } from './memory-db';
 
 const CHAT_TABLES = new Set([
@@ -313,17 +318,8 @@ export function createHostedDurableChatDb(options: {
     addMessage: (message: import('../shared/chat-turn-ipc').ChatMessageIpcRow) =>
       run(true, async (db) => {
         await db.execute(
-          'INSERT INTO messages (id, conversation_id, turn_id, role, content, tool_name, tool_call_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-          [
-            message.id,
-            message.conversation_id,
-            message.turn_id ?? null,
-            message.role,
-            message.content,
-            message.tool_name,
-            message.tool_call_id,
-            message.created_at,
-          ]
+          INSERT_MESSAGE_SQL,
+          messageInsertValues(message, message.turn_id ?? null)
         );
         await db.execute('UPDATE conversations SET updated_at = ? WHERE id = ?', [
           Date.now(),
@@ -336,7 +332,7 @@ export function createHostedDurableChatDb(options: {
         await db.execute('DELETE FROM message_references WHERE message_id = ?', [messageId]);
         for (let i = 0; i < referenceIds.length; i++) {
           await db.execute(
-            'INSERT INTO message_references (message_id, reference_id, position) VALUES (?, ?, ?)',
+            INSERT_MESSAGE_REFERENCE_SQL,
             [messageId, referenceIds[i], i]
           );
         }
