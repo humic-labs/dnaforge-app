@@ -2018,6 +2018,36 @@ describe('setupInteraction selection clearing', () => {
     }
   });
 
+  it.each(['track', 'background'] as const)(
+    'keeps the hover guide after a %s click with a stationary pointer',
+    (target) => {
+      const canvas = document.createElement('canvas');
+      document.body.appendChild(canvas);
+      const state = makeState({ highlightRange: [3, 7], selectionTapAction: 'clear' });
+      const interaction = setupInteraction(canvas, state);
+      interaction.genomeLength = 100;
+      interaction.screenToBp = (x) => x;
+      try {
+        const point = { clientX: 30, clientY: 10 };
+        canvas.dispatchEvent(new MouseEvent('pointermove', point));
+        interaction.flushInteraction();
+        expect(state.hoverPosition).toBe(30);
+        canvas.dispatchEvent(new MouseEvent('pointerdown', point));
+        const release = new MouseEvent('pointerup', point);
+        if (target === 'track') markTrackHitConsumed(release);
+        canvas.dispatchEvent(release);
+        interaction.flushInteraction();
+        expect(state.hoverPosition).toBe(30);
+        canvas.dispatchEvent(new MouseEvent('pointerleave', point));
+        interaction.flushInteraction();
+        expect(state.hoverPosition).toBeNull();
+      } finally {
+        interaction.cleanup();
+        canvas.remove();
+      }
+    }
+  );
+
   it('ends the pending drag when a track consumes the pointer release', () => {
     const canvas = document.createElement('canvas');
     document.body.appendChild(canvas);
