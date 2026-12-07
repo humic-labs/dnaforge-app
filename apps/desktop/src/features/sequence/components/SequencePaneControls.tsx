@@ -12,13 +12,13 @@ import { SequenceViewerModeToggle, type SequenceViewMode } from './SequenceViewe
 export const MIN_SEQUENCE_ZOOM = MIN_ZOOM;
 export const MAX_SEQUENCE_ZOOM = MAX_ZOOM;
 
-function PaneControlShell({ children, testId }: { children: ReactNode; testId: string }) {
+function PaneControlShell({ children, atBottom }: { children: ReactNode; atBottom: boolean }) {
   return (
     <div
-      data-testid={testId}
+      data-testid="sequence-pane-controls"
       style={{
         position: 'absolute',
-        top: 8,
+        ...(atBottom ? { bottom: 8 } : { top: 8 }),
         right: 8,
         zIndex: 18,
         display: 'flex',
@@ -198,7 +198,7 @@ export function SequencePaneControls({
   mode: SequenceViewMode;
   onModeChange: (mode: SequenceViewMode) => void;
   showModeToggle?: boolean;
-  tracksLabel?: string;
+  tracksLabel?: string | null;
   zoom: number;
   minZoom?: number;
   onZoomChange: (zoom: number) => void;
@@ -218,24 +218,19 @@ export function SequencePaneControls({
     setControl({ reported: clampedZoom, value: target });
     onZoomChange(target);
   };
+  const modeLabel = mode === 'tracks' ? tracksLabel : 'Wrap';
   return (
-    <PaneControlShell testId="sequence-pane-controls">
+    <PaneControlShell atBottom={mode === 'tracks' && !showModeToggle}>
       {showModeToggle ? (
         <SequenceViewerModeToggle value={mode} onChange={onModeChange} />
-      ) : (
+      ) : modeLabel ? (
         <span
-          data-testid={
-            mode === 'tracks'
-              ? tracksLabel === 'Alignment'
-                ? 'sequence-alignment-mode'
-                : 'sequence-trace-mode'
-              : 'sequence-wrap-mode'
-          }
+          data-testid={mode === 'tracks' ? 'sequence-trace-mode' : 'sequence-wrap-mode'}
           className="text-xs text-fg-muted"
         >
-          {mode === 'tracks' ? tracksLabel : 'Wrap'}
+          {modeLabel}
         </span>
-      )}
+      ) : null}
       <PaneZoomControl
         value={controlZoom}
         min={minimum}

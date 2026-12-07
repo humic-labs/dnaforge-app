@@ -130,6 +130,25 @@ describe('sequence pane controls', () => {
     expect(screen.getByTestId('sequence-pane-zoom-slider')).toBeInTheDocument();
   });
 
+  it('places the zoom controls at the bottom right of an alignment without a mode label', () => {
+    render(
+      <SequencePaneControls
+        mode="tracks"
+        tracksLabel={null}
+        onModeChange={vi.fn()}
+        zoom={100}
+        onZoomChange={vi.fn()}
+      />
+    );
+    expect(screen.getByTestId('sequence-pane-controls')).toHaveStyle({
+      bottom: '8px',
+      right: '8px',
+    });
+    expect(screen.getByRole('slider', { name: 'Zoom' })).toBeVisible();
+    expect(screen.queryByTestId('sequence-trace-mode')).toBeNull();
+    expect(screen.queryByText('Alignment')).toBeNull();
+  });
+
   it('labels the preserved Sanger display without exposing a layout picker', () => {
     render(
       <SequencePaneControls

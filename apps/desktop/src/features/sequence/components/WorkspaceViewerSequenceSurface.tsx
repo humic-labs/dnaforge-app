@@ -34,7 +34,7 @@ export function WorkspaceViewerSequenceSurface({
   minZoom?: number;
   onModeChange: (mode: SequenceViewMode) => void;
   showModeToggle?: boolean;
-  tracksLabel?: string;
+  tracksLabel?: string | null;
   onZoomChange: (zoom: number) => void;
 }): ReactNode {
   const mode = sequenceSurfaceMode(sequenceSurfaceVisible, sequenceViewMode);

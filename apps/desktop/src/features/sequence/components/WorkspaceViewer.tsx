@@ -2597,7 +2597,7 @@ function WorkspaceViewerInternal({
                     comparison
                       ? 'DNA comparison'
                       : coordinateSpace?.mode === 'gapped'
-                        ? 'Alignment'
+                        ? null
                         : 'Sanger traces'
                   }
                   onZoomChange={handleSequenceZoomChange}
