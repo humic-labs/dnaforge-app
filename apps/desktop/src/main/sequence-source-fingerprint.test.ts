@@ -1,13 +1,19 @@
 import { execFileSync } from 'node:child_process';
+import { EventEmitter } from 'node:events';
 import { promises as fs } from 'node:fs';
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { computeSequenceFingerprint } from '@waypoint/sequence-utils/sequence-fingerprint';
 import { SEQUENCE_PACKAGE_FILE_KIND } from '../db/sequence-package-contract';
 import { convertTreeToPlasmidPackages } from './workspace-git/convert-tree-to-packages';
 import { fingerprintSequenceSource } from './sequence-source-fingerprint';
+
+const { createWorker } = vi.hoisted(() => ({ createWorker: vi.fn() }));
+vi.mock('./sequence-source-fingerprint-worker-entry?nodeWorker', () => ({
+  default: createWorker,
+}));
 
 const INSERT = 'ATGACCATGATTACGGATTCACTGGCCGTCGTTTTACAACGTCGTGACTGGGAAAACCCTG';
 
@@ -81,6 +87,30 @@ describe('fingerprintSequenceSource', () => {
     expect(await fingerprintSequenceSource(garbage, 'genbank')).toBeNull();
     expect(await fingerprintSequenceSource(join(root, 'absent.fasta'), 'fasta')).toBeNull();
     expect(await fingerprintSequenceSource(multi, 'notebook')).toBeNull();
+  });
+
+  it('runs sequence fingerprinting outside the desktop main thread', async () => {
+    const source = await file('main.gb', genbank('main', INSERT, 'linear'));
+    const result = await computeSequenceFingerprint({
+      kind: 'dna',
+      topology: 'linear',
+      residues: INSERT,
+    });
+    const worker = new EventEmitter();
+    const postMessage = vi.fn(() => queueMicrotask(() => worker.emit('message', result)));
+    const terminate = vi.fn(async () => 0);
+    createWorker.mockReturnValue(Object.assign(worker, { postMessage, terminate }));
+    const previousType = Object.getOwnPropertyDescriptor(process, 'type');
+    Object.defineProperty(process, 'type', { configurable: true, value: 'browser' });
+    try {
+      expect(await fingerprintSequenceSource(source, 'genbank')).toBe(result);
+      expect(postMessage).toHaveBeenCalledExactlyOnceWith({ path: source, fileKind: 'genbank' });
+      expect(terminate).toHaveBeenCalledOnce();
+    } finally {
+      if (previousType) Object.defineProperty(process, 'type', previousType);
+      else Reflect.deleteProperty(process, 'type');
+      createWorker.mockReset();
+    }
   });
 
   it('refuses a named pipe without waiting for a writer', async () => {
