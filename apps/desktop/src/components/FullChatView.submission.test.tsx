@@ -6,43 +6,16 @@ import {
   userMessageValue,
   type UserMessage,
 } from '@waypoint/user-messages';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-
 import {
-  encodeAgentActivityMessage,
   FullChatView,
   getFullChatViewHarness,
   platform,
   resetFullChatViewHarness,
-  useDestructiveConfirmStore,
 } from './FullChatView.test-harness';
 
-const {
-  mockAgentSdkAuthenticate,
-  mockAISettingsState,
-  mockChatState,
-  mockRefreshAgentDetection,
-  mockSetAssistantRoute,
-  mockSetCliModel,
-  mockSetCliReasoningEffort,
-  mockSetModel,
-} = getFullChatViewHarness();
-
-function expectComposerPickerDisclosureIcon(button: HTMLElement) {
-  const icon = within(button).getByTestId('chat-composer-picker-icon');
-  expect(icon).toHaveClass('rotate-90', 'opacity-90', 'transition-transform');
-  expect(icon.querySelector('svg')).toHaveAttribute('width', '10');
-  expect(icon.querySelector('svg')).toHaveAttribute('height', '10');
-  for (const className of ['justify-between', 'w-28', 'w-36', 'w-44']) {
-    expect(button).not.toHaveClass(className);
-  }
-  return icon;
-}
-
-function expectElementBefore(first: HTMLElement, second: HTMLElement) {
-  expect(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-}
+const { mockAgentSdkAuthenticate, mockAISettingsState, mockChatState } = getFullChatViewHarness();
 
 describe('FullChatView submission recovery', () => {
   beforeEach(resetFullChatViewHarness);
