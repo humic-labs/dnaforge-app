@@ -1,3 +1,8 @@
+import {
+  INSERT_MESSAGE_REFERENCE_SQL,
+  INSERT_MESSAGE_SQL,
+  messageInsertValues,
+} from '../shared/chat-record-sql';
 import { platform } from '../platform';
 import { isDesktopRuntime } from '../utils/environment';
 import type {
@@ -217,17 +222,8 @@ export async function addMessage(message: DBMessage): Promise<void> {
     return;
   }
   await sqlite.execute(
-    `INSERT INTO messages (id, conversation_id, turn_id, role, content, tool_name, tool_call_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    [
-      message.id,
-      message.conversation_id,
-      message.turn_id ?? null,
-      message.role,
-      message.content,
-      message.tool_name,
-      message.tool_call_id,
-      message.created_at,
-    ]
+    INSERT_MESSAGE_SQL,
+    messageInsertValues(message, message.turn_id ?? null)
   );
 
   await sqlite.execute(`UPDATE conversations SET updated_at = ? WHERE id = ?`, [
@@ -325,7 +321,7 @@ export async function setMessageReferences(
   await sqlite.execute(`DELETE FROM message_references WHERE message_id = ?`, [messageId]);
   for (let i = 0; i < referenceIds.length; i++) {
     await sqlite.execute(
-      `INSERT INTO message_references (message_id, reference_id, position) VALUES (?, ?, ?)`,
+      INSERT_MESSAGE_REFERENCE_SQL,
       [messageId, referenceIds[i], i]
     );
   }

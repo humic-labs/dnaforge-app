@@ -144,59 +144,64 @@ function activeShortcuts(
   }));
 }
 
+function pageFormattingShortcut(
+  id: string,
+  label: string,
+  chord: ShortcutDefinition
+): ActiveShortcut {
+  return { id, label, chords: [chord], when: 'Page' };
+}
+
+function bindCommand(command: CommandId, options: Omit<ShortcutCommandLink, 'command'> = {}) {
+  return { commandIds: [command], commandBindings: [{ command, ...options }] };
+}
+
 export const APP_SHORTCUTS: readonly AppShortcut[] = [
   ...activeShortcuts('application', 'global', [
     {
       id: 'terminal.toggle',
       label: 'Focus Terminal Tab',
       chords: [['ctrl', '`']],
-      commandIds: [COMMAND_IDS.terminalToggle],
-      commandBindings: [{ command: COMMAND_IDS.terminalToggle, allowInInput: true }],
+      ...bindCommand(COMMAND_IDS.terminalToggle, { allowInInput: true }),
     },
     {
       id: 'terminal.new',
       label: 'New Terminal Tab',
       chords: [['ctrl', 'shift', '`']],
-      commandIds: [COMMAND_IDS.terminalNew],
-      commandBindings: [{ command: COMMAND_IDS.terminalNew, allowInInput: true }],
+      ...bindCommand(COMMAND_IDS.terminalNew, { allowInInput: true }),
     },
     {
       id: 'app.new-chat',
       label: 'New Chat',
       chords: [['cmd', 'n']],
       inAppMenu: true,
-      commandIds: [COMMAND_IDS.appNewChat],
-      commandBindings: [{ command: COMMAND_IDS.appNewChat, allowInInput: true }],
+      ...bindCommand(COMMAND_IDS.appNewChat, { allowInInput: true }),
     },
     {
       id: 'app.ai-chat',
       label: 'AI Chat',
       chords: [['cmd', '/']],
-      commandIds: [COMMAND_IDS.appFocusCommandInput],
-      commandBindings: [{ command: COMMAND_IDS.appFocusCommandInput, allowInInput: true }],
+      ...bindCommand(COMMAND_IDS.appFocusCommandInput, { allowInInput: true }),
     },
     {
       id: 'app.settings',
       label: 'Settings',
       chords: [['cmd', ',']],
       inAppMenu: true,
-      commandIds: [COMMAND_IDS.appOpenSettings],
-      commandBindings: [{ command: COMMAND_IDS.appOpenSettings }],
+      ...bindCommand(COMMAND_IDS.appOpenSettings),
     },
     {
       id: 'app.toggle-sidebar',
       label: 'Toggle Sidebar',
       chords: [['cmd', 'shift', 'b']],
-      commandIds: [COMMAND_IDS.appToggleSidebar],
-      commandBindings: [{ command: COMMAND_IDS.appToggleSidebar }],
+      ...bindCommand(COMMAND_IDS.appToggleSidebar),
     },
     {
       id: 'app.explorer',
       label: 'Explorer',
       chords: [['cmd', 'shift', 'e']],
       inAppMenu: true,
-      commandIds: [COMMAND_IDS.appShowExplorer],
-      commandBindings: [{ command: COMMAND_IDS.appShowExplorer }],
+      ...bindCommand(COMMAND_IDS.appShowExplorer),
     },
     {
       id: 'app.search',
@@ -204,8 +209,7 @@ export const APP_SHORTCUTS: readonly AppShortcut[] = [
       chords: [['cmd', 'shift', 'f']],
       when: 'The whole project',
       inAppMenu: true,
-      commandIds: [COMMAND_IDS.workspaceSearch],
-      commandBindings: [{ command: COMMAND_IDS.workspaceSearch }],
+      ...bindCommand(COMMAND_IDS.workspaceSearch),
     },
     {
       id: 'app.dark-mode',
@@ -217,8 +221,7 @@ export const APP_SHORTCUTS: readonly AppShortcut[] = [
       label: 'Undo',
       chords: [['cmd', 'z']],
       inAppMenu: true,
-      commandIds: [COMMAND_IDS.editUndo],
-      commandBindings: [{ command: COMMAND_IDS.editUndo }],
+      ...bindCommand(COMMAND_IDS.editUndo),
     },
     {
       id: 'app.redo',
@@ -262,8 +265,7 @@ export const APP_SHORTCUTS: readonly AppShortcut[] = [
       id: 'app.go-to-file',
       label: 'Go to file',
       chords: [['cmd', 'p']],
-      commandIds: [COMMAND_IDS.appGoToFile],
-      commandBindings: [{ command: COMMAND_IDS.appGoToFile, allowInInput: true }],
+      ...bindCommand(COMMAND_IDS.appGoToFile, { allowInInput: true }),
     },
   ]),
   ...activeShortcuts('files', 'file-tree', [
@@ -272,8 +274,7 @@ export const APP_SHORTCUTS: readonly AppShortcut[] = [
       label: 'New Folder',
       chords: [['cmd', 'shift', 'n']],
       when: 'Files',
-      commandIds: [COMMAND_IDS.fileNewFolder],
-      commandBindings: [{ command: COMMAND_IDS.fileNewFolder }],
+      ...bindCommand(COMMAND_IDS.fileNewFolder),
     },
     {
       id: 'files.open-files',
@@ -295,8 +296,7 @@ export const APP_SHORTCUTS: readonly AppShortcut[] = [
       scope: 'document',
       chords: [['cmd', 's']],
       when: 'The editable document in the focused panel',
-      commandIds: [COMMAND_IDS.fileSave],
-      commandBindings: [{ command: COMMAND_IDS.fileSave, allowInInput: true }],
+      ...bindCommand(COMMAND_IDS.fileSave, { allowInInput: true }),
     },
     {
       id: 'files.move',
@@ -351,8 +351,7 @@ export const APP_SHORTCUTS: readonly AppShortcut[] = [
       scope: 'global',
       chords: [['alt', 'cmd', 'e']],
       note: 'Shows the open tab in Explorer.',
-      commandIds: [COMMAND_IDS.workspaceRevealActiveFile],
-      commandBindings: [{ command: COMMAND_IDS.workspaceRevealActiveFile, allowInInput: true }],
+      ...bindCommand(COMMAND_IDS.workspaceRevealActiveFile, { allowInInput: true }),
     },
     {
       id: 'files.copy-path',
@@ -455,8 +454,7 @@ export const APP_SHORTCUTS: readonly AppShortcut[] = [
     scope: 'global',
     availability: 'active',
     chords: [['alt', 'cmd', 'w']],
-    commandIds: [COMMAND_IDS.canvasCloseOtherTabs],
-    commandBindings: [{ command: COMMAND_IDS.canvasCloseOtherTabs, allowInInput: true }],
+    ...bindCommand(COMMAND_IDS.canvasCloseOtherTabs, { allowInInput: true }),
   },
   ...activeShortcuts('pdf', 'pdf', [
     {
@@ -483,16 +481,14 @@ export const APP_SHORTCUTS: readonly AppShortcut[] = [
       label: 'Zoom out',
       chords: [['cmd', '-']],
       when: 'Focused PDF',
-      commandIds: [COMMAND_IDS.pdfZoomOut],
-      commandBindings: [{ command: COMMAND_IDS.pdfZoomOut }],
+      ...bindCommand(COMMAND_IDS.pdfZoomOut),
     },
     {
       id: 'pdf.reset-zoom',
       label: 'Actual size (100%)',
       chords: [['cmd', '0']],
       when: 'Focused PDF',
-      commandIds: [COMMAND_IDS.pdfResetZoom],
-      commandBindings: [{ command: COMMAND_IDS.pdfResetZoom }],
+      ...bindCommand(COMMAND_IDS.pdfResetZoom),
       sharesChordWith: ['tabs.go-to'],
     },
   ]),
@@ -636,132 +632,27 @@ export const APP_SHORTCUTS: readonly AppShortcut[] = [
     },
   ]),
   ...activeShortcuts('pages', 'page', [
-    {
-      id: 'pages.bold',
-      label: 'Bold',
-      chords: [['cmd', 'b']],
-      when: 'Page',
-    },
-    {
-      id: 'pages.italic',
-      label: 'Italic',
-      chords: [['cmd', 'i']],
-      when: 'Page',
-    },
-    {
-      id: 'pages.underline',
-      label: 'Underline',
-      chords: [['cmd', 'u']],
-      when: 'Page',
-    },
-    {
-      id: 'pages.strike',
-      label: 'Strikethrough',
-      chords: [['cmd', 'shift', 'x']],
-      when: 'Page',
-    },
-    {
-      id: 'pages.code',
-      label: 'Inline code',
-      chords: [['cmd', 'e']],
-      when: 'Page',
-    },
-    {
-      id: 'pages.highlight',
-      label: 'Highlight',
-      chords: [['cmd', 'shift', 'h']],
-      when: 'Page',
-    },
-    {
-      id: 'pages.heading-1',
-      label: 'Heading 1',
-      chords: [['alt', 'cmd', '1']],
-      when: 'Page',
-    },
-    {
-      id: 'pages.heading-2',
-      label: 'Heading 2',
-      chords: [['alt', 'cmd', '2']],
-      when: 'Page',
-    },
-    {
-      id: 'pages.heading-3',
-      label: 'Heading 3',
-      chords: [['alt', 'cmd', '3']],
-      when: 'Page',
-    },
-    {
-      id: 'pages.numbered-list',
-      label: 'Numbered list',
-      chords: [['cmd', 'shift', '7']],
-      when: 'Page',
-    },
-    {
-      id: 'pages.bullet-list',
-      label: 'Bullet list',
-      chords: [['cmd', 'shift', '8']],
-      when: 'Page',
-    },
-    {
-      id: 'pages.task-list',
-      label: 'Task list',
-      chords: [['cmd', 'shift', '9']],
-      when: 'Page',
-    },
-    {
-      id: 'pages.quote',
-      label: 'Quote',
-      chords: [['cmd', 'shift', '.']],
-      when: 'Page',
-    },
-    {
-      id: 'pages.code-block',
-      label: 'Code block',
-      chords: [['alt', 'cmd', 'c']],
-      when: 'Page',
-    },
-    {
-      id: 'pages.clear-formatting',
-      label: 'Clear formatting',
-      chords: [['cmd', '\\']],
-      when: 'Page',
-    },
-    {
-      id: 'pages.subscript',
-      label: 'Subscript',
-      chords: [['cmd', 'shift', ',']],
-      when: 'Page',
-    },
-    {
-      id: 'pages.superscript',
-      label: 'Superscript',
-      chords: [['cmd', '.']],
-      when: 'Page',
-    },
-    {
-      id: 'pages.move-up',
-      label: 'Move block up',
-      chords: [['cmd', 'shift', 'arrowup']],
-      when: 'Page',
-    },
-    {
-      id: 'pages.move-down',
-      label: 'Move block down',
-      chords: [['cmd', 'shift', 'arrowdown']],
-      when: 'Page',
-    },
-    {
-      id: 'pages.duplicate-block',
-      label: 'Duplicate block',
-      chords: [['cmd', 'd']],
-      when: 'Page',
-    },
-    {
-      id: 'pages.delete-block',
-      label: 'Delete block',
-      chords: [['cmd', 'shift', 'backspace']],
-      when: 'Page',
-    },
+    pageFormattingShortcut('pages.bold', 'Bold', ['cmd', 'b']),
+    pageFormattingShortcut('pages.italic', 'Italic', ['cmd', 'i']),
+    pageFormattingShortcut('pages.underline', 'Underline', ['cmd', 'u']),
+    pageFormattingShortcut('pages.strike', 'Strikethrough', ['cmd', 'shift', 'x']),
+    pageFormattingShortcut('pages.code', 'Inline code', ['cmd', 'e']),
+    pageFormattingShortcut('pages.highlight', 'Highlight', ['cmd', 'shift', 'h']),
+    pageFormattingShortcut('pages.heading-1', 'Heading 1', ['alt', 'cmd', '1']),
+    pageFormattingShortcut('pages.heading-2', 'Heading 2', ['alt', 'cmd', '2']),
+    pageFormattingShortcut('pages.heading-3', 'Heading 3', ['alt', 'cmd', '3']),
+    pageFormattingShortcut('pages.numbered-list', 'Numbered list', ['cmd', 'shift', '7']),
+    pageFormattingShortcut('pages.bullet-list', 'Bullet list', ['cmd', 'shift', '8']),
+    pageFormattingShortcut('pages.task-list', 'Task list', ['cmd', 'shift', '9']),
+    pageFormattingShortcut('pages.quote', 'Quote', ['cmd', 'shift', '.']),
+    pageFormattingShortcut('pages.code-block', 'Code block', ['alt', 'cmd', 'c']),
+    pageFormattingShortcut('pages.clear-formatting', 'Clear formatting', ['cmd', '\\']),
+    pageFormattingShortcut('pages.subscript', 'Subscript', ['cmd', 'shift', ',']),
+    pageFormattingShortcut('pages.superscript', 'Superscript', ['cmd', '.']),
+    pageFormattingShortcut('pages.move-up', 'Move block up', ['cmd', 'shift', 'arrowup']),
+    pageFormattingShortcut('pages.move-down', 'Move block down', ['cmd', 'shift', 'arrowdown']),
+    pageFormattingShortcut('pages.duplicate-block', 'Duplicate block', ['cmd', 'd']),
+    pageFormattingShortcut('pages.delete-block', 'Delete block', ['cmd', 'shift', 'backspace']),
     {
       id: 'pages.link',
       label: 'Insert link',
@@ -792,15 +683,13 @@ export const APP_SHORTCUTS: readonly AppShortcut[] = [
       id: 'chat.previous',
       label: 'Previous conversation',
       chords: [['alt', 'cmd', '[']],
-      commandIds: [COMMAND_IDS.chatPrevious],
-      commandBindings: [{ command: COMMAND_IDS.chatPrevious, allowInInput: true }],
+      ...bindCommand(COMMAND_IDS.chatPrevious, { allowInInput: true }),
     },
     {
       id: 'chat.next',
       label: 'Next conversation',
       chords: [['alt', 'cmd', ']']],
-      commandIds: [COMMAND_IDS.chatNext],
-      commandBindings: [{ command: COMMAND_IDS.chatNext, allowInInput: true }],
+      ...bindCommand(COMMAND_IDS.chatNext, { allowInInput: true }),
     },
   ]),
   {

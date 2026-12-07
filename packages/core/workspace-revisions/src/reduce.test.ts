@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
+import {
+  MAIN_REF,
+  createResource,
+  must,
+  mutateAtHead,
+  mutateFromEmptyHead,
+} from './revision-fixture.test-support';
+
 import { exportCanonicalClosure, importCanonicalRecords } from './codec-public';
 import { expectDurableEqualEdit } from './equal-edit.test-support';
 
@@ -13,23 +21,15 @@ import {
   listWorkspaceResources,
   parseMemberId,
   parseOperationId,
-  parseRefName,
   parseResourceId,
   parseResourcePath,
   parseWorkspaceId,
   parseWorkspacePath,
   type ResourceState,
   type ApplyMutationResult,
-  type Result,
 } from './index';
 
 type Changed = Extract<ApplyMutationResult, { readonly kind: 'changed' }>;
-const MAIN_REF = must(parseRefName('main'));
-
-function must<Value, ErrorValue>(result: Result<Value, ErrorValue>): Value {
-  if (!result.ok) throw new Error(`Expected success, received ${JSON.stringify(result.error)}`);
-  return result.value;
-}
 
 function versionResources(result: Changed) {
   return must(listWorkspaceResources(result.graph, result.version.id));
@@ -118,19 +118,15 @@ describe('resource state definition', () => {
       })
     );
     expect(state).toEqual(cleanState);
-    const created = applyWorkspaceMutation({
-      graph: emptyGraph(),
-      refName: MAIN_REF,
-      expectedHead: null,
-      operationId: must(parseOperationId('normalized-blob-create')),
-      mutation: {
-        kind: 'create-resource',
-        resourceId: must(parseResourceId('normalized-blob-resource')),
-        path: must(parseWorkspacePath('normalized.txt')),
-        state,
-        origin: { kind: 'created' },
-      },
-    });
+    const created = mutateFromEmptyHead(
+      emptyGraph(),
+      must(parseOperationId('normalized-blob-create')),
+      createResource(
+        must(parseResourceId('normalized-blob-resource')),
+        must(parseWorkspacePath('normalized.txt')),
+        state
+      )
+    );
     if (created.kind !== 'changed') throw new Error('Expected normalized blob create.');
     expect(importCanonicalRecords(exportCanonicalClosure(created.graph)).ok).toBe(true);
   });
@@ -198,19 +194,15 @@ describe('resource state definition', () => {
 
 describe('first workspace revision reducer slice', () => {
   it('rejects joined-path overflow during create without throwing or publishing', () => {
-    const result = applyWorkspaceMutation({
-      graph: emptyGraph(),
-      refName: MAIN_REF,
-      expectedHead: null,
-      operationId: must(parseOperationId('overflow-create')),
-      mutation: {
-        kind: 'create-resource',
-        resourceId: must(parseResourceId('overflow-create-resource')),
-        path: longPortableRoot(),
-        state: packageState('e'.repeat(250)),
-        origin: { kind: 'created' },
-      },
-    });
+    const result = mutateFromEmptyHead(
+      emptyGraph(),
+      must(parseOperationId('overflow-create')),
+      createResource(
+        must(parseResourceId('overflow-create-resource')),
+        longPortableRoot(),
+        packageState('e'.repeat(250))
+      )
+    );
     expect(result).toMatchObject({
       kind: 'rejected',
       error: {
@@ -222,31 +214,21 @@ describe('first workspace revision reducer slice', () => {
   });
 
   it('rejects joined-path overflow during move without changing the accepted version', () => {
-    const created = applyWorkspaceMutation({
-      graph: emptyGraph(),
-      refName: MAIN_REF,
-      expectedHead: null,
-      operationId: must(parseOperationId('overflow-move-create')),
-      mutation: {
-        kind: 'create-resource',
-        resourceId: must(parseResourceId('overflow-move-resource')),
-        path: must(parseWorkspacePath('x')),
-        state: packageState('e'.repeat(250)),
-        origin: { kind: 'created' },
-      },
-    });
+    const created = mutateFromEmptyHead(
+      emptyGraph(),
+      must(parseOperationId('overflow-move-create')),
+      createResource(
+        must(parseResourceId('overflow-move-resource')),
+        must(parseWorkspacePath('x')),
+        packageState('e'.repeat(250))
+      )
+    );
     if (created.kind !== 'changed') throw new Error('Expected overflow move fixture.');
-    const moved = applyWorkspaceMutation({
-      graph: created.graph,
-      refName: MAIN_REF,
-      expectedHead: created.version.id,
-      operationId: must(parseOperationId('overflow-move-apply')),
-      mutation: {
-        kind: 'move-resource',
-        resourceId: must(parseResourceId('overflow-move-resource')),
-        expectedPath: must(parseWorkspacePath('x')),
-        destination: longPortableRoot(),
-      },
+    const moved = mutateAtHead(created, must(parseOperationId('overflow-move-apply')), {
+      kind: 'move-resource',
+      resourceId: must(parseResourceId('overflow-move-resource')),
+      expectedPath: must(parseWorkspacePath('x')),
+      destination: longPortableRoot(),
     });
     expect(moved).toMatchObject({
       kind: 'rejected',
@@ -304,19 +286,15 @@ describe('first workspace revision reducer slice', () => {
       contents: 'shared bytes',
       operationId: 'create-first',
     });
-    const second = applyWorkspaceMutation({
-      graph: first.graph,
-      refName: MAIN_REF,
-      expectedHead: first.version.id,
-      operationId: must(parseOperationId('create-second')),
-      mutation: {
-        kind: 'create-resource',
-        resourceId: must(parseResourceId('resource-second')),
-        path: must(parseWorkspacePath('notes/second.txt')),
-        state: fileState('shared bytes'),
-        origin: { kind: 'created' },
-      },
-    });
+    const second = mutateAtHead(
+      first,
+      must(parseOperationId('create-second')),
+      createResource(
+        must(parseResourceId('resource-second')),
+        must(parseWorkspacePath('notes/second.txt')),
+        fileState('shared bytes')
+      )
+    );
     if (second.kind !== 'changed') throw new Error('Expected second create to change.');
 
     const firstRevisionId = versionResources(first)[0]?.revisionId;
@@ -384,17 +362,11 @@ describe('first workspace revision reducer slice', () => {
     const priorRevision = versionResources(created)[0]?.revisionId;
     if (!priorRevision) throw new Error('Expected created revision.');
 
-    const moved = applyWorkspaceMutation({
-      graph: created.graph,
-      refName: MAIN_REF,
-      expectedHead: created.version.id,
-      operationId: must(parseOperationId('move-resource')),
-      mutation: {
-        kind: 'move-resource',
-        resourceId: must(parseResourceId('resource-move')),
-        expectedPath: must(parseWorkspacePath('notes/old.txt')),
-        destination: must(parseWorkspacePath('archive/new.txt')),
-      },
+    const moved = mutateAtHead(created, must(parseOperationId('move-resource')), {
+      kind: 'move-resource',
+      resourceId: must(parseResourceId('resource-move')),
+      expectedPath: must(parseWorkspacePath('notes/old.txt')),
+      destination: must(parseWorkspacePath('archive/new.txt')),
     });
 
     expect(moved.kind).toBe('changed');
@@ -418,34 +390,26 @@ describe('first workspace revision reducer slice', () => {
   });
 
   it('rejects expanded compound-member collisions without admitting a partial revision', () => {
-    const created = applyWorkspaceMutation({
-      graph: emptyGraph(),
-      refName: MAIN_REF,
-      expectedHead: null,
-      operationId: must(parseOperationId('create-package')),
-      mutation: {
-        kind: 'create-resource',
-        resourceId: must(parseResourceId('resource-package')),
-        path: must(parseWorkspacePath('constructs/pUC19')),
-        state: packageState(),
-        origin: { kind: 'created' },
-      },
-    });
+    const created = mutateFromEmptyHead(
+      emptyGraph(),
+      must(parseOperationId('create-package')),
+      createResource(
+        must(parseResourceId('resource-package')),
+        must(parseWorkspacePath('constructs/pUC19')),
+        packageState()
+      )
+    );
     if (created.kind !== 'changed') throw new Error('Expected package create to change.');
 
-    const collided = applyWorkspaceMutation({
-      graph: created.graph,
-      refName: MAIN_REF,
-      expectedHead: created.version.id,
-      operationId: must(parseOperationId('colliding-create')),
-      mutation: {
-        kind: 'create-resource',
-        resourceId: must(parseResourceId('resource-collision')),
-        path: must(parseWorkspacePath('constructs/puc19/.FORGE/PLASMID.JSON')),
-        state: fileState('collision'),
-        origin: { kind: 'created' },
-      },
-    });
+    const collided = mutateAtHead(
+      created,
+      must(parseOperationId('colliding-create')),
+      createResource(
+        must(parseResourceId('resource-collision')),
+        must(parseWorkspacePath('constructs/puc19/.FORGE/PLASMID.JSON')),
+        fileState('collision')
+      )
+    );
 
     expect(collided.kind).toBe('conflict');
     if (collided.kind !== 'conflict') throw new Error('Expected path conflict.');
@@ -477,13 +441,11 @@ describe('operation receipts', () => {
       refName: MAIN_REF,
       expectedHead: null,
       operationId: must(parseOperationId('immutable-result-create')),
-      mutation: {
-        kind: 'create-resource',
-        resourceId: must(parseResourceId('immutable-result-resource')),
-        path: must(parseWorkspacePath('notes/immutable.txt')),
-        state: fileState('sealed'),
-        origin: { kind: 'created' },
-      },
+      mutation: createResource(
+        must(parseResourceId('immutable-result-resource')),
+        must(parseWorkspacePath('notes/immutable.txt')),
+        fileState('sealed')
+      ),
     });
     expect(replay.kind).toBe('replay');
     if (replay.kind !== 'replay') throw new Error('Expected an immutable replay result.');
@@ -501,13 +463,7 @@ describe('operation receipts', () => {
       state: fileState('retry'),
       origin: { kind: 'created' as const },
     };
-    const first = applyWorkspaceMutation({
-      graph,
-      refName: MAIN_REF,
-      expectedHead: null,
-      operationId,
-      mutation,
-    });
+    const first = mutateFromEmptyHead(graph, operationId, mutation);
     if (first.kind !== 'changed') throw new Error('Expected first operation to change.');
 
     const replay = applyWorkspaceMutation({
@@ -545,13 +501,7 @@ describe('operation receipts', () => {
       destination: must(parseWorkspacePath('after.txt')),
       callerTrace: 'ignored',
     };
-    const moved = applyWorkspaceMutation({
-      graph: created.graph,
-      refName: MAIN_REF,
-      expectedHead: created.version.id,
-      operationId,
-      mutation: mutationWithCallerMetadata,
-    });
+    const moved = mutateAtHead(created, operationId, mutationWithCallerMetadata);
     if (moved.kind !== 'changed') throw new Error('Expected semantic move.');
     const replay = applyWorkspaceMutation({
       graph: moved.graph,
@@ -592,24 +542,18 @@ describe('operation receipts', () => {
     });
     const sourceRevision = versionResources(source)[0]?.revisionId;
     if (!sourceRevision) throw new Error('Expected source revision.');
-    const result = applyWorkspaceMutation({
-      graph: source.graph,
-      refName: MAIN_REF,
-      expectedHead: source.version.id,
-      operationId: must(parseOperationId(`${example.operation}-create`)),
-      mutation: {
-        kind: 'create-resource',
-        resourceId: must(parseResourceId(`${example.operation}-resource`)),
-        path: must(parseWorkspacePath('derived.txt')),
-        state: fileState('derived'),
-        origin: {
-          kind: 'derived',
-          relation: example.relation,
-          sources: [
-            sourceRevision,
-            ...Array.from({ length: example.count - 1 }, () => sourceRevision),
-          ],
-        },
+    const result = mutateAtHead(source, must(parseOperationId(`${example.operation}-create`)), {
+      kind: 'create-resource',
+      resourceId: must(parseResourceId(`${example.operation}-resource`)),
+      path: must(parseWorkspacePath('derived.txt')),
+      state: fileState('derived'),
+      origin: {
+        kind: 'derived',
+        relation: example.relation,
+        sources: [
+          sourceRevision,
+          ...Array.from({ length: example.count - 1 }, () => sourceRevision),
+        ],
       },
     });
     if (result.kind !== 'rejected') throw new Error('Expected invalid derived origin.');
@@ -736,19 +680,13 @@ describe('resource lifecycle mutations', () => {
     const slot = versionResources(created)[0];
     if (!slot) throw new Error('Expected created slot.');
 
-    const result = applyWorkspaceMutation({
-      graph: created.graph,
-      refName: MAIN_REF,
-      expectedHead: created.version.id,
-      operationId: must(parseOperationId('lifecycle-edit-move-apply')),
-      mutation: {
-        kind: 'edit-and-move-resource',
-        resourceId: slot.resourceId,
-        expectedRevision: slot.revisionId,
-        expectedPath: must(parseWorkspacePath('drafts/design.txt')),
-        state: fileState('final'),
-        destination: must(parseWorkspacePath('archive/design.txt')),
-      },
+    const result = mutateAtHead(created, must(parseOperationId('lifecycle-edit-move-apply')), {
+      kind: 'edit-and-move-resource',
+      resourceId: slot.resourceId,
+      expectedRevision: slot.revisionId,
+      expectedPath: must(parseWorkspacePath('drafts/design.txt')),
+      state: fileState('final'),
+      destination: must(parseWorkspacePath('archive/design.txt')),
     });
 
     expect(result.kind).toBe('changed');
@@ -778,17 +716,11 @@ describe('resource lifecycle mutations', () => {
     const slot = versionResources(created)[0];
     if (!slot) throw new Error('Expected created slot.');
 
-    const removed = applyWorkspaceMutation({
-      graph: created.graph,
-      refName: MAIN_REF,
-      expectedHead: created.version.id,
-      operationId: must(parseOperationId('lifecycle-membership-remove')),
-      mutation: {
-        kind: 'remove-membership',
-        resourceId: slot.resourceId,
-        expectedRevision: slot.revisionId,
-        expectedPath: must(parseWorkspacePath('notes/member.txt')),
-      },
+    const removed = mutateAtHead(created, must(parseOperationId('lifecycle-membership-remove')), {
+      kind: 'remove-membership',
+      resourceId: slot.resourceId,
+      expectedRevision: slot.revisionId,
+      expectedPath: must(parseWorkspacePath('notes/member.txt')),
     });
 
     expect(removed.kind).toBe('changed');
@@ -801,19 +733,15 @@ describe('resource lifecycle mutations', () => {
     });
     expect(must(inspectResourceRevision(removed.graph, slot.revisionId)).tombstone).toBe(false);
 
-    const reused = applyWorkspaceMutation({
-      graph: removed.graph,
-      refName: MAIN_REF,
-      expectedHead: removed.version.id,
-      operationId: must(parseOperationId('lifecycle-membership-reuse-id')),
-      mutation: {
-        kind: 'create-resource',
-        resourceId: slot.resourceId,
-        path: must(parseWorkspacePath('notes/recreated.txt')),
-        state: fileState('unrelated replacement'),
-        origin: { kind: 'created' },
-      },
-    });
+    const reused = mutateAtHead(
+      removed,
+      must(parseOperationId('lifecycle-membership-reuse-id')),
+      createResource(
+        slot.resourceId,
+        must(parseWorkspacePath('notes/recreated.txt')),
+        fileState('unrelated replacement')
+      )
+    );
     expect(reused).toMatchObject({
       kind: 'rejected',
       error: {
@@ -844,17 +772,11 @@ describe('resource lifecycle mutations', () => {
     const slot = versionResources(created)[0];
     if (!slot) throw new Error('Expected created slot.');
 
-    const deleted = applyWorkspaceMutation({
-      graph: created.graph,
-      refName: MAIN_REF,
-      expectedHead: created.version.id,
-      operationId: must(parseOperationId('lifecycle-delete-apply')),
-      mutation: {
-        kind: 'delete-resource',
-        resourceId: slot.resourceId,
-        expectedRevision: slot.revisionId,
-        expectedPath: must(parseWorkspacePath('notes/reusable.txt')),
-      },
+    const deleted = mutateAtHead(created, must(parseOperationId('lifecycle-delete-apply')), {
+      kind: 'delete-resource',
+      resourceId: slot.resourceId,
+      expectedRevision: slot.revisionId,
+      expectedPath: must(parseWorkspacePath('notes/reusable.txt')),
     });
     expect(deleted.kind).toBe('changed');
     if (deleted.kind !== 'changed') throw new Error('Expected delete to change.');
@@ -878,19 +800,15 @@ describe('resource lifecycle mutations', () => {
       tombstone
     );
 
-    const reused = applyWorkspaceMutation({
-      graph: deleted.graph,
-      refName: MAIN_REF,
-      expectedHead: deleted.version.id,
-      operationId: must(parseOperationId('lifecycle-reuse-path')),
-      mutation: {
-        kind: 'create-resource',
-        resourceId: must(parseResourceId('lifecycle-replacement')),
-        path: must(parseWorkspacePath('notes/reusable.txt')),
-        state: fileState('replacement'),
-        origin: { kind: 'created' },
-      },
-    });
+    const reused = mutateAtHead(
+      deleted,
+      must(parseOperationId('lifecycle-reuse-path')),
+      createResource(
+        must(parseResourceId('lifecycle-replacement')),
+        must(parseWorkspacePath('notes/reusable.txt')),
+        fileState('replacement')
+      )
+    );
     expect(reused.kind).toBe('changed');
   });
 
@@ -903,34 +821,22 @@ describe('resource lifecycle mutations', () => {
     });
     const liveSlot = versionResources(created)[0];
     if (!liveSlot) throw new Error('Expected live slot.');
-    const deleted = applyWorkspaceMutation({
-      graph: created.graph,
-      refName: MAIN_REF,
-      expectedHead: created.version.id,
-      operationId: must(parseOperationId('lifecycle-restore-delete')),
-      mutation: {
-        kind: 'delete-resource',
-        resourceId: liveSlot.resourceId,
-        expectedRevision: liveSlot.revisionId,
-        expectedPath: must(parseWorkspacePath('notes/restore.txt')),
-      },
+    const deleted = mutateAtHead(created, must(parseOperationId('lifecycle-restore-delete')), {
+      kind: 'delete-resource',
+      resourceId: liveSlot.resourceId,
+      expectedRevision: liveSlot.revisionId,
+      expectedPath: must(parseWorkspacePath('notes/restore.txt')),
     });
     if (deleted.kind !== 'changed') throw new Error('Expected delete before restore.');
     const tombstoneSlot = versionResources(deleted)[0];
     if (!tombstoneSlot) throw new Error('Expected tombstone slot.');
 
-    const restored = applyWorkspaceMutation({
-      graph: deleted.graph,
-      refName: MAIN_REF,
-      expectedHead: deleted.version.id,
-      operationId: must(parseOperationId('lifecycle-restore-apply')),
-      mutation: {
-        kind: 'restore-resource',
-        resourceId: liveSlot.resourceId,
-        expectedTombstoneRevision: tombstoneSlot.revisionId,
-        restoreFromRevision: liveSlot.revisionId,
-        destination: must(parseWorkspacePath('restored/restore.txt')),
-      },
+    const restored = mutateAtHead(deleted, must(parseOperationId('lifecycle-restore-apply')), {
+      kind: 'restore-resource',
+      resourceId: liveSlot.resourceId,
+      expectedTombstoneRevision: tombstoneSlot.revisionId,
+      restoreFromRevision: liveSlot.revisionId,
+      destination: must(parseWorkspacePath('restored/restore.txt')),
     });
 
     expect(restored.kind).toBe('changed');
@@ -960,33 +866,21 @@ describe('resource lifecycle mutations', () => {
     });
     const v1Slot = versionResources(created)[0];
     if (!v1Slot) throw new Error('Expected v1 slot.');
-    const edited = applyWorkspaceMutation({
-      graph: created.graph,
-      refName: MAIN_REF,
-      expectedHead: created.version.id,
-      operationId: must(parseOperationId('lifecycle-revert-edit')),
-      mutation: {
-        kind: 'edit-resource',
-        resourceId: v1Slot.resourceId,
-        expectedRevision: v1Slot.revisionId,
-        state: fileState('v2'),
-      },
+    const edited = mutateAtHead(created, must(parseOperationId('lifecycle-revert-edit')), {
+      kind: 'edit-resource',
+      resourceId: v1Slot.resourceId,
+      expectedRevision: v1Slot.revisionId,
+      state: fileState('v2'),
     });
     if (edited.kind !== 'changed') throw new Error('Expected edit before revert.');
     const v2Slot = versionResources(edited)[0];
     if (!v2Slot) throw new Error('Expected v2 slot.');
 
-    const reverted = applyWorkspaceMutation({
-      graph: edited.graph,
-      refName: MAIN_REF,
-      expectedHead: edited.version.id,
-      operationId: must(parseOperationId('lifecycle-revert-apply')),
-      mutation: {
-        kind: 'revert-resource',
-        resourceId: v1Slot.resourceId,
-        expectedRevision: v2Slot.revisionId,
-        restoreFromRevision: v1Slot.revisionId,
-      },
+    const reverted = mutateAtHead(edited, must(parseOperationId('lifecycle-revert-apply')), {
+      kind: 'revert-resource',
+      resourceId: v1Slot.resourceId,
+      expectedRevision: v2Slot.revisionId,
+      restoreFromRevision: v1Slot.revisionId,
     });
 
     expect(reverted.kind).toBe('changed');
@@ -1009,19 +903,15 @@ function createFileResource(
     readonly operationId: string;
   } & ({ readonly contents: string } | { readonly state: ResourceState })
 ) {
-  const result = applyWorkspaceMutation({
-    graph: emptyGraph(),
-    refName: MAIN_REF,
-    expectedHead: null,
-    operationId: must(parseOperationId(input.operationId)),
-    mutation: {
-      kind: 'create-resource',
-      resourceId: must(parseResourceId(input.resourceId)),
-      path: must(parseWorkspacePath(input.path)),
-      state: 'state' in input ? input.state : fileState(input.contents),
-      origin: { kind: 'created' },
-    },
-  });
+  const result = mutateFromEmptyHead(
+    emptyGraph(),
+    must(parseOperationId(input.operationId)),
+    createResource(
+      must(parseResourceId(input.resourceId)),
+      must(parseWorkspacePath(input.path)),
+      'state' in input ? input.state : fileState(input.contents)
+    )
+  );
   if (result.kind !== 'changed') throw new Error('Expected resource create to change.');
   return result;
 }
