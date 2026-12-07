@@ -5,6 +5,7 @@ import {
   setFileTree,
   setMockFileContent,
 } from '../test/platform-mocks';
+import { legacyNotebookJson } from '../test/fixtures/legacy-notebook';
 import { initializeTestSchema } from '../test/initializeTestSchema';
 import { expectNoProjectMemoryFilesWritten } from '../test/project-memory-guards';
 import {
@@ -103,13 +104,7 @@ describe('project memory catalog projection', () => {
   it('can rebuild from native DNAForge artifact files when Project Memory is empty', async () => {
     setMockFileContent(
       '/lab/recovered/Recovered.wpnote.json',
-      JSON.stringify({
-        schema: 'waypoint.notebook.v1',
-        kind: 'notebook',
-        id: 'page-recovered',
-        title: 'Recovered',
-        content: { type: 'doc', content: [] },
-      })
+      legacyNotebookJson('page-recovered', 'Recovered')
     );
     setFileTree('/lab', [{ name: 'recovered', isDirectory: true }]);
     setFileTree('/lab/recovered', [{ name: 'Recovered.wpnote.json', isDirectory: false }]);

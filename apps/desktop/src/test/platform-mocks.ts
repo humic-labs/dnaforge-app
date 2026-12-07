@@ -1276,6 +1276,18 @@ export function setFileTree(
   console.log(`[MockFs] setFileTree: ${normalized} → ${entries.length} entries`);
 }
 
+export function seedMockDirectoryFiles(
+  dirPath: string,
+  ...files: Array<[name: string, content: string | Uint8Array]>
+): void {
+  setFileTree(
+    dirPath,
+    files.map(([name]) => ({ name, isDirectory: false }))
+  );
+  const directory = dirPath.endsWith('/') ? dirPath.slice(0, -1) : dirPath;
+  for (const [name, content] of files) setMockFileContent(`${directory}/${name}`, content);
+}
+
 export function clearFileTree(): void {
   for (const key of Object.keys(VIRTUAL_FILE_TREE)) {
     delete VIRTUAL_FILE_TREE[key];
