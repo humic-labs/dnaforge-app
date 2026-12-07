@@ -1,4 +1,5 @@
-import { createContext, useContext, useRef, useSyncExternalStore } from 'react';
+import { createContext, useContext } from 'react';
+import { createHoverStore, useHoverSnapshot, useStableHoverStore } from './hover-store';
 
 export interface HoveredAnnotationKey {
   type: string;
@@ -27,37 +28,16 @@ export interface HoveredAnnotationStore {
 }
 
 export function createHoveredAnnotationStore(): HoveredAnnotationStore {
-  let current: HoveredAnnotationKey | null = null;
-  const listeners = new Set<() => void>();
-  return {
-    subscribe(listener) {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    getSnapshot() {
-      return current;
-    },
-    set(next) {
-      if (sameKey(current, next)) return;
-      current = next;
-      for (const l of listeners) l();
-    },
-  };
+  return createHoverStore<HoveredAnnotationKey>(sameKey);
 }
 
 const HoveredAnnotationContext = createContext<HoveredAnnotationStore | null>(null);
 
 export const HoveredAnnotationProvider = HoveredAnnotationContext.Provider;
 
-const NOOP_SUBSCRIBE = () => () => {};
-const NULL_SNAPSHOT = (): HoveredAnnotationKey | null => null;
-
 export function useHoveredAnnotation(): HoveredAnnotationKey | null {
   const store = useContext(HoveredAnnotationContext);
-  return useSyncExternalStore(
-    store ? store.subscribe : NOOP_SUBSCRIBE,
-    store ? store.getSnapshot : NULL_SNAPSHOT
-  );
+  return useHoverSnapshot(store);
 }
 
 export function useHoveredAnnotationStore(): HoveredAnnotationStore | null {
@@ -65,19 +45,14 @@ export function useHoveredAnnotationStore(): HoveredAnnotationStore | null {
 }
 
 export function useCreateHoveredAnnotationStore(): HoveredAnnotationStore {
-  const ref = useRef<HoveredAnnotationStore | null>(null);
-  if (ref.current === null) ref.current = createHoveredAnnotationStore();
-  return ref.current;
+  return useStableHoverStore(createHoveredAnnotationStore);
 }
 
 export function useEffectiveHoveredAnnotation(
   localValue: HoveredAnnotationKey | null | undefined
 ): HoveredAnnotationKey | null {
   const store = useContext(HoveredAnnotationContext);
-  const fromStore = useSyncExternalStore(
-    store ? store.subscribe : NOOP_SUBSCRIBE,
-    store ? store.getSnapshot : NULL_SNAPSHOT
-  );
+  const fromStore = useHoverSnapshot(store);
   if (fromStore !== null) return fromStore;
   return localValue ?? null;
 }
