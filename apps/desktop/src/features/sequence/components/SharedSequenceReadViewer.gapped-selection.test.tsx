@@ -238,3 +238,43 @@ it.each([alignment, { ...alignment, gappedSequence: 'A----CT--', alignedQuery: '
     }
   }
 );
+
+it('shows the annotated reference CDS for a saved view and a final CDS for a standalone comparison', () => {
+  const bases = 'ATGAAACCCTAA';
+  const record: AnnotatedSequence = {
+    ...sequence,
+    sequence: bases,
+    length: bases.length,
+    annotations: [{ type: 'CDS', name: 'Reference protein', start: 1, end: 12, direction: 1 }],
+  };
+  const axis = { mode: 'gapped' as const, gappedSequence: bases, alignedQuery: 'ATGTAACCCTAA' };
+  const props = {
+    sequence: record,
+    plasmid: annotatedSequenceToParsedPlasmid(record),
+    coordinateSpace: axis,
+    alignmentLanes: [
+      {
+        kind: 'alignment' as const,
+        id: 'one',
+        label: 'Specimen',
+        alignedReference: bases,
+        alignedQuery: axis.alignedQuery,
+      },
+    ],
+    selection: null,
+    onSelectionChange: () => {},
+    onViewportChange: () => {},
+    zoomPercent: 100,
+  };
+  const readView: SequenceReadView = {
+    referenceId: record.id,
+    stack: [],
+    tabId: 'tab',
+    saved: { document: trackViewFixture('saved'), path: '/project/saved', revision: 'one' },
+  };
+  const ui = render(<SharedSequenceReadViewer {...props} readView={readView} />);
+  expect(ui.getByTestId('cds-comparison-controls').textContent).toContain('Reference CDS');
+  expect(ui.getByRole('option', { name: 'Reference protein' })).toBeTruthy();
+  ui.rerender(<SharedSequenceReadViewer {...props} />);
+  expect(ui.getByTestId('cds-comparison-controls').textContent).toContain('Final CDS');
+});
