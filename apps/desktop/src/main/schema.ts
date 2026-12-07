@@ -329,139 +329,56 @@ export function ensureSchema(
 
   try {
     if (!isVirginDatabase && version < 45) installSavedEntityRowHistory(db, true);
-    if (version < 1) {
-      migrateToV1(db);
+    const migrations: [number, (database: Database.Database) => void][] = [
+      [1, migrateToV1],
+      [2, migrateToV2],
+      [3, migrateToV3],
+      [4, migrateToV4],
+      [5, migrateToV5],
+      [6, migrateToV6],
+      [7, migrateToV7],
+      [8, migrateToV8],
+      [9, migrateToV9],
+      [10, migrateToV10],
+      [11, migrateToV11],
+      [12, migrateToV12],
+      [13, migrateToV13],
+      [14, migrateToV14],
+      [15, migrateToV15],
+      [16, migrateToV16],
+      [17, migrateToV17],
+      [18, migrateToV18],
+      [19, migrateToV19],
+      [20, migrateToV20],
+      [21, migrateToV21],
+      [22, migrateToV22],
+      [23, migrateToV23],
+      [24, migrateToV24],
+      [25, migrateToV25],
+      [26, migrateToV26],
+      [27, migrateToV27],
+      [28, migrateToV28],
+      [29, migrateToV29],
+      [32, retireBenchlingUndoStorage],
+      [33, migrateToV33],
+      [34, createWorkspaceSyncRendererDeliveries],
+      [35, migrateToV35],
+      [36, migrateToV36],
+      [37, migrateToV37],
+      [38, migrateToV38],
+      [39, createEntityProjectionSourcesTable],
+      [40, createMolecularCatalogTables],
+      [41, createGraphPersistenceTables],
+      [44, createCatalogNameSearchIndex],
+      [45, migrateToV45],
+      [46, createAdministrationTables],
+      [47, ensureWorkspaceSyncOperationIdentityColumns],
+      [48, migrateAgentSessionStopStates],
+      [49, createNotebookReferenceProjectionTables],
+    ];
+    for (const [targetVersion, migrate] of migrations) {
+      if (version < targetVersion) migrate(db);
     }
-    if (version < 2) {
-      migrateToV2(db);
-    }
-    if (version < 3) {
-      migrateToV3(db);
-    }
-    if (version < 4) {
-      migrateToV4(db);
-    }
-    if (version < 5) {
-      migrateToV5(db);
-    }
-    if (version < 6) {
-      migrateToV6(db);
-    }
-    if (version < 7) {
-      migrateToV7(db);
-    }
-    if (version < 8) {
-      migrateToV8(db);
-    }
-    if (version < 9) {
-      migrateToV9(db);
-    }
-    if (version < 10) {
-      migrateToV10(db);
-    }
-    if (version < 11) {
-      migrateToV11(db);
-    }
-    if (version < 12) {
-      migrateToV12(db);
-    }
-    if (version < 13) {
-      migrateToV13(db);
-    }
-    if (version < 14) {
-      migrateToV14(db);
-    }
-    if (version < 15) {
-      migrateToV15(db);
-    }
-    if (version < 16) {
-      migrateToV16(db);
-    }
-    if (version < 17) {
-      migrateToV17(db);
-    }
-    if (version < 18) {
-      migrateToV18(db);
-    }
-    if (version < 19) {
-      migrateToV19(db);
-    }
-    if (version < 20) {
-      migrateToV20(db);
-    }
-    if (version < 21) {
-      migrateToV21(db);
-    }
-    if (version < 22) {
-      migrateToV22(db);
-    }
-    if (version < 23) {
-      migrateToV23(db);
-    }
-    if (version < 24) {
-      migrateToV24(db);
-    }
-    if (version < 25) {
-      migrateToV25(db);
-    }
-    if (version < 26) {
-      migrateToV26(db);
-    }
-    if (version < 27) {
-      migrateToV27(db);
-    }
-    if (version < 28) {
-      migrateToV28(db);
-    }
-    if (version < 29) {
-      migrateToV29(db);
-    }
-    if (version < 32) {
-      retireBenchlingUndoStorage(db);
-    }
-    if (version < 33) {
-      migrateToV33(db);
-    }
-    if (version < 34) {
-      createWorkspaceSyncRendererDeliveries(db);
-    }
-    if (version < 35) {
-      migrateToV35(db);
-    }
-    if (version < 36) {
-      migrateToV36(db);
-    }
-    if (version < 37) {
-      migrateToV37(db);
-    }
-    if (version < 38) {
-      migrateToV38(db);
-    }
-    if (version < 39) {
-      createEntityProjectionSourcesTable(db);
-    }
-    if (version < 40) {
-      createMolecularCatalogTables(db);
-    }
-    if (version < 41) {
-      createGraphPersistenceTables(db);
-    }
-    if (version < 44) {
-      createCatalogNameSearchIndex(db);
-    }
-
-    if (version < 45) {
-      createOrgRegistryScopedSyncTables(db);
-      createOrgRegistryRecordSyncTables(db);
-      migrateToV42(db);
-      migrateScientificHistoryIdentity(db);
-      migrateToV45(db);
-    }
-
-    if (version < 46) createAdministrationTables(db);
-    if (version < 47) ensureWorkspaceSyncOperationIdentityColumns(db);
-    if (version < 48) migrateAgentSessionStopStates(db);
-    if (version < 49) createNotebookReferenceProjectionTables(db);
 
     repairCurrentSchemaWithLimsWriteGuards(db, version < 26, isVirginDatabase);
   } catch (err) {
@@ -2496,6 +2413,10 @@ function createOrgRegistryScopedSyncTables(db: Database.Database): void {
 }
 
 function migrateToV45(db: Database.Database): void {
+  createOrgRegistryScopedSyncTables(db);
+  createOrgRegistryRecordSyncTables(db);
+  migrateToV42(db);
+  migrateScientificHistoryIdentity(db);
   const tables = [
     'org_registry_local_records',
     'org_registry_record_publications',
