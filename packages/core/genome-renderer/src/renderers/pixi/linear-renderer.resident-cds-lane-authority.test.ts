@@ -1,18 +1,14 @@
 // @vitest-environment jsdom
 
+import { idleRenderInteraction } from '../../test-support/idle-render-interaction';
+import { installTextMeasurementContext } from '../../test-support/text-canvas-context';
 import { beforeAll, expect, it } from 'vitest';
 import { Container, type Application } from 'pixi.js';
 import type { AnnotationResidentPagePublication, Feature, Genome, RenderState } from '../../types';
 import { IndexedPixiLinearRenderer } from './indexed-linear-renderer';
 
 beforeAll(() => {
-  HTMLCanvasElement.prototype.getContext = ((contextId: string) => {
-    if (contextId !== '2d') return null;
-    return {
-      font: '',
-      measureText: (text: string) => ({ width: text.length * 6 }),
-    } as unknown as CanvasRenderingContext2D;
-  }) as typeof HTMLCanvasElement.prototype.getContext;
+  installTextMeasurementContext(6);
 });
 
 it('renders a resident CDS codon carrier at coding detail without granting it body lane authority', async () => {
@@ -34,13 +30,7 @@ it('renders a resident CDS codon carrier at coding detail without granting it bo
     zoom: 1,
     width: 1102,
     height: 178,
-    selectedIds: new Set(),
-    hoveredId: null,
-    viewportRange: null,
-    highlightRange: null,
-    cursorPosition: null,
-    hoveredCutSiteId: null,
-    perfPanelVisible: false,
+    ...idleRenderInteraction({ viewportRange: null }),
   };
   const cds: Feature = {
     id: 1,

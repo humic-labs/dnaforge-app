@@ -1,3 +1,5 @@
+import { idleRenderInteraction } from '../../test-support/idle-render-interaction';
+import { installTextDrawingContext } from '../../test-support/text-canvas-context';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Container, Text } from 'pixi.js';
 import { createGenomeComparisonBlock } from '@waypoint/genome-data';
@@ -12,20 +14,7 @@ import { comparisonFixture } from '../../test-support/comparison-projection-fixt
 import type { RenderState } from '../../types';
 import { ComparisonProjectionPainter } from './comparison-projection-painter';
 
-beforeAll(() => {
-  HTMLCanvasElement.prototype.getContext = ((id: string) =>
-    id !== '2d'
-      ? null
-      : {
-          font: '',
-          fillStyle: '',
-          textBaseline: '',
-          scale: () => undefined,
-          measureText: (text: string) => ({ width: text.length * 6 }),
-          fillText: () => undefined,
-          clearRect: () => undefined,
-        }) as typeof HTMLCanvasElement.prototype.getContext;
-});
+beforeAll(installTextDrawingContext);
 
 const state: RenderState = {
   morph: 0,
@@ -33,12 +22,7 @@ const state: RenderState = {
   zoom: 1,
   width: 1000,
   height: 600,
-  selectedIds: new Set(),
-  hoveredId: null,
-  highlightRange: null,
-  cursorPosition: null,
-  hoveredCutSiteId: null,
-  perfPanelVisible: false,
+  ...idleRenderInteraction(),
 };
 
 function labelsAtY(container: Container, y: number): Array<{ text: string; x: number }> {

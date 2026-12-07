@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { installTextMeasurementContext } from '../../../test-support/text-canvas-context';
 import { Container, Graphics, Text, TextStyle } from 'pixi.js';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { SequenceTrack } from './sequence-track';
@@ -31,13 +32,7 @@ function linearModel(): LayoutModel {
 }
 
 beforeAll(() => {
-  HTMLCanvasElement.prototype.getContext = ((contextId: string) => {
-    if (contextId !== '2d') return null;
-    return {
-      font: '',
-      measureText: (text: string) => ({ width: text.length * 6 }),
-    } as unknown as CanvasRenderingContext2D;
-  }) as typeof HTMLCanvasElement.prototype.getContext;
+  installTextMeasurementContext(6);
 });
 
 describe('gapped nucleotide change markup', () => {

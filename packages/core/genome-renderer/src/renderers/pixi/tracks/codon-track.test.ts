@@ -1,3 +1,4 @@
+import { idleRenderInteraction } from '../../../test-support/idle-render-interaction';
 import { CODON_FONT_WEIGHT, SEQUENCE_FONT_FAMILY, codonFontSize } from '@waypoint/sequence-utils/rendering';
 // @vitest-environment jsdom
 
@@ -44,12 +45,7 @@ function createState(): RenderState {
     zoom: 1,
     width: 200,
     height: 120,
-    selectedIds: new Set(),
-    hoveredId: null,
-    highlightRange: null,
-    cursorPosition: null,
-    hoveredCutSiteId: null,
-    perfPanelVisible: false,
+    ...idleRenderInteraction(),
   };
 }
 

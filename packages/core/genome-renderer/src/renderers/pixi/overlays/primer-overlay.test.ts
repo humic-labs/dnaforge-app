@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { idleRenderInteraction } from '../../../test-support/idle-render-interaction';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { GOLDEN_GATE_JUNCTION_VISUAL } from '@waypoint/sequence-utils';
 import { PrimerOverlay } from './primer-overlay';
@@ -23,12 +24,7 @@ function createRenderState(): RenderState {
     zoom: 1,
     width: 800,
     height: 200,
-    selectedIds: new Set(),
-    hoveredId: null,
-    highlightRange: null,
-    cursorPosition: null,
-    hoveredCutSiteId: null,
-    perfPanelVisible: false,
+    ...idleRenderInteraction(),
   };
 }
 

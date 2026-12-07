@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { idleRenderInteraction } from '../test-support/idle-render-interaction';
 import { describe, expect, it, vi } from 'vitest';
 import type { Genome, RenderState } from '@waypoint/genome-renderer';
 import { attachPixiInteractionAdapter } from './interaction-adapter';
@@ -12,12 +13,7 @@ function makeState(): RenderState {
     zoom: 1,
     width: 800,
     height: 220,
-    selectedIds: new Set(),
-    hoveredId: null,
-    highlightRange: null,
-    cursorPosition: null,
-    hoveredCutSiteId: null,
-    perfPanelVisible: false,
+    ...idleRenderInteraction(),
   };
 }
 

@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 
+import { idleRenderInteraction } from '../../test-support/idle-render-interaction';
+import { installTextMeasurementContext } from '../../test-support/text-canvas-context';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -28,13 +30,7 @@ beforeAll(() => {
   if (typeof CanvasRenderingContext2D === 'undefined') {
     vi.stubGlobal('CanvasRenderingContext2D', class CanvasRenderingContext2D {});
   }
-  HTMLCanvasElement.prototype.getContext = ((contextId: string) => {
-    if (contextId !== '2d') return null;
-    return {
-      font: '',
-      measureText: (text: string) => ({ width: text.length * 7 }),
-    } as unknown as CanvasRenderingContext2D;
-  }) as typeof HTMLCanvasElement.prototype.getContext;
+  installTextMeasurementContext(7);
 });
 
 afterEach(() => {
@@ -65,13 +61,7 @@ describe.each([
       zoom: 20,
       width: 800,
       height: 400,
-      selectedIds: new Set(),
-      hoveredId: null,
-      viewportRange: null,
-      highlightRange: null,
-      cursorPosition: null,
-      hoveredCutSiteId: null,
-      perfPanelVisible: false,
+      ...idleRenderInteraction({ viewportRange: null }),
     };
     const renderer = new Renderer();
     try {

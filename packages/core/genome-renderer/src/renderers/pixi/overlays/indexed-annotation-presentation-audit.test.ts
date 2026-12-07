@@ -1,3 +1,4 @@
+import { idleRenderInteraction } from '../../../test-support/idle-render-interaction';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Feature, RenderState } from '../../../types';
 import type { PathMapper } from '../shared/path-mapper';
@@ -33,12 +34,7 @@ function renderState(overrides: Partial<RenderState> = {}): RenderState {
     zoom: 1,
     width: 800,
     height: 400,
-    selectedIds: new Set(),
-    hoveredId: null,
-    highlightRange: null,
-    cursorPosition: null,
-    hoveredCutSiteId: null,
-    perfPanelVisible: false,
+    ...idleRenderInteraction(),
     ...overrides,
   };
 }

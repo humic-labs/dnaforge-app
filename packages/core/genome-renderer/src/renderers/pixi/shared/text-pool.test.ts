@@ -1,17 +1,12 @@
 // @vitest-environment jsdom
 
+import { installTextMeasurementContext } from '../../../test-support/text-canvas-context';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Container, TextStyle } from 'pixi.js';
 import { KeyedTextPool } from './text-pool';
 
 beforeAll(() => {
-  HTMLCanvasElement.prototype.getContext = ((contextId: string) => {
-    if (contextId !== '2d') return null;
-    return {
-      font: '',
-      measureText: (text: string) => ({ width: text.length * 6 }),
-    } as unknown as CanvasRenderingContext2D;
-  }) as typeof HTMLCanvasElement.prototype.getContext;
+  installTextMeasurementContext(6);
 });
 
 describe('KeyedTextPool', () => {

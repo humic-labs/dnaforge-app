@@ -1,3 +1,4 @@
+import { idleRenderInteraction } from '../../../test-support/idle-render-interaction';
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -48,12 +49,7 @@ function createState(): RenderState {
     zoom: 1,
     width: 800,
     height: 400,
-    selectedIds: new Set(),
-    hoveredId: null,
-    highlightRange: null,
-    cursorPosition: null,
-    hoveredCutSiteId: null,
-    perfPanelVisible: false,
+    ...idleRenderInteraction(),
   };
 }
 

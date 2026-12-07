@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { installTextDrawingContext } from '../../../test-support/text-canvas-context';
 import { beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { Mesh } from 'pixi.js';
 
@@ -1318,20 +1319,7 @@ describe('PixiPileupTrackRenderer GPU preparation', () => {
   });
 });
 
-beforeAll(() => {
-  HTMLCanvasElement.prototype.getContext = ((contextId: string) => {
-    if (contextId !== '2d') return null;
-    return {
-      font: '',
-      fillStyle: '',
-      textBaseline: '',
-      scale: () => undefined,
-      measureText: (text: string) => ({ width: text.length * 6 }),
-      fillText: () => undefined,
-      clearRect: () => undefined,
-    } as unknown as CanvasRenderingContext2D;
-  }) as typeof HTMLCanvasElement.prototype.getContext;
-});
+beforeAll(installTextDrawingContext);
 
 const CHROM = { id: 'chr7', displayName: 'chr7', length: 159_345_973, cytobands: [] };
 const mountArgs: TrackMountArgs = { chromosome: CHROM, theme: webglThemeForMode('light') };

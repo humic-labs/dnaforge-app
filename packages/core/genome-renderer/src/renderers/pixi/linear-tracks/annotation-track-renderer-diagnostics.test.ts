@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { installTextDrawingContext } from '../../../test-support/text-canvas-context';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import type { AnnotationRecord } from '@waypoint/genome-data';
@@ -7,20 +8,7 @@ import type { AnnotationRecord } from '@waypoint/genome-data';
 import { webglThemeForMode } from '../shared/theme';
 import type { TrackPaintArgs } from './types';
 
-beforeAll(() => {
-  HTMLCanvasElement.prototype.getContext = ((contextId: string) => {
-    if (contextId !== '2d') return null;
-    return {
-      font: '',
-      fillStyle: '',
-      textBaseline: '',
-      scale: () => undefined,
-      measureText: (text: string) => ({ width: text.length * 6 }),
-      fillText: () => undefined,
-      clearRect: () => undefined,
-    } as unknown as CanvasRenderingContext2D;
-  }) as typeof HTMLCanvasElement.prototype.getContext;
-});
+beforeAll(installTextDrawingContext);
 
 describe('PixiAnnotationTrackRenderer.getDiagnostics — Phase 6 surface', () => {
   it('mounts no legacy in-canvas text and measures occupied rows from shared presentation', async () => {

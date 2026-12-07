@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { idleRenderInteraction } from '../../test-support/idle-render-interaction';
+import { installTextMeasurementContext } from '../../test-support/text-canvas-context';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { beforeAll, expect, it } from 'vitest';
@@ -13,10 +15,7 @@ beforeAll(() => {
     (globalThis as unknown as { CanvasRenderingContext2D: unknown }).CanvasRenderingContext2D =
       class CanvasRenderingContext2D {};
   }
-  HTMLCanvasElement.prototype.getContext = ((contextId: string) =>
-    contextId === '2d'
-      ? { font: '', measureText: (text: string) => ({ width: text.length * 7 }) }
-      : null) as typeof HTMLCanvasElement.prototype.getContext;
+  installTextMeasurementContext(7);
 });
 
 function puc19(): Genome {
@@ -55,13 +54,7 @@ function sideBySideState(width: number): RenderState {
     width,
     height: 900,
     geometryHeight: 600,
-    selectedIds: new Set(),
-    hoveredId: null,
-    viewportRange: null,
-    highlightRange: null,
-    cursorPosition: null,
-    hoveredCutSiteId: null,
-    perfPanelVisible: false,
+    ...idleRenderInteraction({ viewportRange: null }),
   };
 }
 

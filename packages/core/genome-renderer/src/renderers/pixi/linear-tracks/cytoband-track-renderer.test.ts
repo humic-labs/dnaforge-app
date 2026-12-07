@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { installTextDrawingContext } from '../../../test-support/text-canvas-context';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 import type { CytoBand } from '@waypoint/genome-data';
@@ -15,18 +16,7 @@ beforeAll(async () => {
     (globalThis as unknown as { CanvasRenderingContext2D: unknown }).CanvasRenderingContext2D =
       class CanvasRenderingContext2D {};
   }
-  HTMLCanvasElement.prototype.getContext = ((contextId: string) => {
-    if (contextId !== '2d') return null;
-    return {
-      font: '',
-      fillStyle: '',
-      textBaseline: '',
-      scale: () => undefined,
-      measureText: (text: string) => ({ width: text.length * 6 }),
-      fillText: () => undefined,
-      clearRect: () => undefined,
-    } as unknown as CanvasRenderingContext2D;
-  }) as typeof HTMLCanvasElement.prototype.getContext;
+  installTextDrawingContext();
   cytobandRendererModule = await import('./cytoband-track-renderer');
 }, 15_000);
 

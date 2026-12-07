@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { idleRenderInteraction } from '../../../test-support/idle-render-interaction';
 import { createHash } from 'node:crypto';
 
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -117,13 +118,7 @@ function state(): RenderState {
     width: VIEWPORT_WIDTH_PX,
     height: 500,
     themeMode: 'light',
-    selectedIds: new Set(),
-    hoveredId: null,
-    viewportRange: null,
-    highlightRange: null,
-    cursorPosition: null,
-    hoveredCutSiteId: null,
-    perfPanelVisible: false,
+    ...idleRenderInteraction({ viewportRange: null }),
   };
 }
 

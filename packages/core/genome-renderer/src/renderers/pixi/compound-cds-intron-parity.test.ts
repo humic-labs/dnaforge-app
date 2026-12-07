@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { idleRenderInteraction } from '../../test-support/idle-render-interaction';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { Application, Container } from 'pixi.js';
 import { PixiLinearRenderer } from './linear-renderer';
@@ -62,13 +63,7 @@ describe('compound CDS intron preservation', () => {
           zoom: 10,
           width: 800,
           height: 400,
-          selectedIds: new Set(),
-          hoveredId: null,
-          viewportRange: null,
-          highlightRange: null,
-          cursorPosition: null,
-          hoveredCutSiteId: null,
-          perfPanelVisible: false,
+          ...idleRenderInteraction({ viewportRange: null }),
           sequencePresentation: { cdsSizing: 'canvas' },
         };
         await renderer.init(
