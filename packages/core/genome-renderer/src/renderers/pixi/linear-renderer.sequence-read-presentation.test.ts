@@ -1,3 +1,4 @@
+import { installTextDrawingContext } from '../../test-support/text-canvas-context';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Application } from 'pixi.js';
 import type { Genome, RenderState } from '../../types';
@@ -25,18 +26,7 @@ beforeAll(async () => {
   if (typeof CanvasRenderingContext2D === 'undefined') {
     Object.assign(globalThis, { CanvasRenderingContext2D: class CanvasRenderingContext2D {} });
   }
-  HTMLCanvasElement.prototype.getContext = ((contextId: string) => {
-    if (contextId !== '2d') return null;
-    return {
-      font: '',
-      fillStyle: '',
-      textBaseline: '',
-      scale: () => undefined,
-      measureText: (text: string) => ({ width: text.length * 6 }),
-      fillText: () => undefined,
-      clearRect: () => undefined,
-    } as unknown as CanvasRenderingContext2D;
-  }) as typeof HTMLCanvasElement.prototype.getContext;
+  installTextDrawingContext();
   pixi = await import('pixi.js');
   linearModule = await import('./linear-renderer');
   readModule = await import('./linear-tracks/sequence-read-track-renderer');

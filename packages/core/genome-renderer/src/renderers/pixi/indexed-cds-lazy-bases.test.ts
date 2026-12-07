@@ -1,3 +1,4 @@
+import { idleRenderInteraction } from '../../test-support/idle-render-interaction';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { Application, Container } from 'pixi.js';
 import { IndexedPixiLinearRenderer } from './indexed-linear-renderer';
@@ -37,12 +38,7 @@ describe('indexed coding body while lazy bases are pending', () => {
       zoom: 45,
       width: 800,
       height: 400,
-      selectedIds: new Set(),
-      hoveredId: null,
-      highlightRange: null,
-      cursorPosition: null,
-      hoveredCutSiteId: null,
-      perfPanelVisible: false,
+      ...idleRenderInteraction(),
     };
     const renderer = new IndexedPixiLinearRenderer();
     await renderer.init(

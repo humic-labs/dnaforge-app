@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 
+import { idleRenderInteraction } from '../../../test-support/idle-render-interaction';
+import { installTextDrawingContext } from '../../../test-support/text-canvas-context';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Feature, Genome, RenderState } from '../../../types';
 
@@ -7,18 +9,7 @@ let AnnotationOverlayClass: typeof import('./sequence-annotation-overlay').Seque
 let LinearPathMapperClass: typeof import('../shared/path-mapper').LinearPathMapper;
 
 beforeAll(async () => {
-  HTMLCanvasElement.prototype.getContext = ((contextId: string) => {
-    if (contextId !== '2d') return null;
-    return {
-      font: '',
-      fillStyle: '',
-      textBaseline: '',
-      scale: () => undefined,
-      measureText: (text: string) => ({ width: text.length * 6 }),
-      fillText: () => undefined,
-      clearRect: () => undefined,
-    } as unknown as CanvasRenderingContext2D;
-  }) as typeof HTMLCanvasElement.prototype.getContext;
+  installTextDrawingContext();
 
   ({ SequenceAnnotationOverlay: AnnotationOverlayClass } =
     await import('./sequence-annotation-overlay'));
@@ -35,13 +26,7 @@ function createState(): RenderState {
     width: 800,
     height: 400,
     themeMode: 'light',
-    selectedIds: new Set(),
-    hoveredId: null,
-    viewportRange: null,
-    highlightRange: null,
-    cursorPosition: null,
-    hoveredCutSiteId: null,
-    perfPanelVisible: false,
+    ...idleRenderInteraction({ viewportRange: null }),
   };
 }
 

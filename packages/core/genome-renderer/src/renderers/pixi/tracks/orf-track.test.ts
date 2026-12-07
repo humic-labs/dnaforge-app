@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { installTextMeasurementContext } from '../../../test-support/text-canvas-context';
 import { codonFontSize } from '@waypoint/sequence-utils/rendering';
 import { Container, type Text } from 'pixi.js';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
@@ -10,13 +11,7 @@ import type { UnifiedLayout } from '../shared/track-layout';
 import { OrfTrack } from './orf-track';
 
 beforeAll(() => {
-  HTMLCanvasElement.prototype.getContext = ((contextId: string) => {
-    if (contextId !== '2d') return null;
-    return {
-      font: '',
-      measureText: (text: string) => ({ width: text.length * 6 }),
-    } as unknown as CanvasRenderingContext2D;
-  }) as typeof HTMLCanvasElement.prototype.getContext;
+  installTextMeasurementContext(6);
 });
 
 function state(): RenderState {

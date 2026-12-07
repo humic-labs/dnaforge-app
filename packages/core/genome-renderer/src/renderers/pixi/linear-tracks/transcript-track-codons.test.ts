@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { idleRenderInteraction } from '../../../test-support/idle-render-interaction';
+import { installTextMeasurementContext } from '../../../test-support/text-canvas-context';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Application, Container } from 'pixi.js';
 import type { TranscriptRecord } from '@waypoint/genome-data';
@@ -14,13 +16,7 @@ import { PixiTranscriptTrackRenderer, type TranscriptTrackData } from './transcr
 import type { TrackPaintArgs } from './types';
 
 beforeAll(() => {
-  HTMLCanvasElement.prototype.getContext = ((id: string) =>
-    id === '2d'
-      ? {
-          font: '',
-          measureText: (text: string) => ({ width: text.length * 6 }),
-        }
-      : null) as typeof HTMLCanvasElement.prototype.getContext;
+  installTextMeasurementContext(6);
 });
 afterEach(() => vi.restoreAllMocks());
 
@@ -32,13 +28,7 @@ const renderState: RenderState = {
   zoom: 20,
   width: 800,
   height: 600,
-  selectedIds: new Set(),
-  hoveredId: null,
-  viewportRange: null,
-  highlightRange: null,
-  cursorPosition: null,
-  hoveredCutSiteId: null,
-  perfPanelVisible: false,
+  ...idleRenderInteraction({ viewportRange: null }),
 };
 const genome: Genome = {
   name: 'indexed coding window',

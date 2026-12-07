@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { idleRenderInteraction } from '../../test-support/idle-render-interaction';
+import { installTextMeasurementContext } from '../../test-support/text-canvas-context';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { Application, Container } from 'pixi.js';
@@ -12,10 +14,7 @@ beforeAll(() => {
     (globalThis as unknown as { CanvasRenderingContext2D: unknown }).CanvasRenderingContext2D =
       class CanvasRenderingContext2D {};
   }
-  HTMLCanvasElement.prototype.getContext = ((contextId: string) =>
-    contextId === '2d'
-      ? { font: '', measureText: (text: string) => ({ width: text.length * 7 }) }
-      : null) as typeof HTMLCanvasElement.prototype.getContext;
+  installTextMeasurementContext(7);
 });
 
 it(' repeated fixed-camera draws retain circle geometry and label placement from the first frame', async () => {
@@ -58,13 +57,7 @@ it(' repeated fixed-camera draws retain circle geometry and label placement from
     width: 455,
     height: 965,
     geometryHeight: 600,
-    selectedIds: new Set(),
-    hoveredId: null,
-    viewportRange: null,
-    highlightRange: null,
-    cursorPosition: null,
-    hoveredCutSiteId: null,
-    perfPanelVisible: false,
+    ...idleRenderInteraction({ viewportRange: null }),
   };
   const renderer = new PixiStadiumRenderer();
   await renderer.init(

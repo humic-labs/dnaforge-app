@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { idleRenderInteraction } from '../../../test-support/idle-render-interaction';
 import { Container, Text } from 'pixi.js';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { translateCDS } from '../../../biology/translation';
@@ -28,12 +29,7 @@ function state(overrides: Partial<RenderState> = {}): RenderState {
     zoom: 1,
     width: 100_000,
     height: 400,
-    selectedIds: new Set(),
-    hoveredId: null,
-    highlightRange: null,
-    cursorPosition: null,
-    hoveredCutSiteId: null,
-    perfPanelVisible: false,
+    ...idleRenderInteraction(),
     showResidueNumbers: true,
     ...overrides,
   };

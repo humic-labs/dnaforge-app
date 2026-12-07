@@ -1,3 +1,4 @@
+import { idleRenderInteraction } from '../test-support/idle-render-interaction';
 import { afterEach, expect, it, vi } from 'vitest';
 import {
   dispatchNativeWheel,
@@ -38,12 +39,7 @@ it.each(['scroll', 'zoom'] as const)(
       zoom: 4,
       width: 800,
       height: 300,
-      selectedIds: new Set(),
-      hoveredId: null,
-      highlightRange: null,
-      cursorPosition: null,
-      hoveredCutSiteId: null,
-      perfPanelVisible: false,
+      ...idleRenderInteraction(),
     };
     const interaction = setupInteraction(canvas, state);
     interaction.genomeLength = 1000;

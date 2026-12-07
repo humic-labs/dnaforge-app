@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { idleRenderInteraction } from '../../../test-support/idle-render-interaction';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Renderer } from 'pixi.js';
 import type {
@@ -711,13 +712,7 @@ function state(themeMode: 'light' | 'dark' = 'light'): RenderState {
     width: 1600,
     height: 500,
     themeMode,
-    selectedIds: new Set(),
-    hoveredId: null,
-    viewportRange: null,
-    highlightRange: null,
-    cursorPosition: null,
-    hoveredCutSiteId: null,
-    perfPanelVisible: false,
+    ...idleRenderInteraction({ viewportRange: null }),
   };
 }
 

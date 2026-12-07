@@ -1,3 +1,4 @@
+import { idleRenderInteraction } from '../../../test-support/idle-render-interaction';
 import { describe, expect, it } from 'vitest';
 import type { Feature, RenderState } from '../../../types';
 import { getLabelOccupancyRecords, resetLabelOccupancy } from '../shared/label-occupancy';
@@ -32,13 +33,7 @@ function state(overrides: Partial<RenderState> = {}): RenderState {
     width: 800,
     height: 400,
     themeMode: 'light',
-    selectedIds: new Set(),
-    hoveredId: null,
-    viewportRange: null,
-    highlightRange: null,
-    cursorPosition: null,
-    hoveredCutSiteId: null,
-    perfPanelVisible: false,
+    ...idleRenderInteraction({ viewportRange: null }),
     ...overrides,
   };
 }

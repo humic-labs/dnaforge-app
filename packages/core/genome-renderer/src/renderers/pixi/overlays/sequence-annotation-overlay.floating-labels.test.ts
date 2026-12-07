@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 
+import { idleRenderInteraction } from '../../../test-support/idle-render-interaction';
+import { installTextDrawingContext } from '../../../test-support/text-canvas-context';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import type { Genome, RenderState } from '../../../types';
@@ -34,18 +36,7 @@ type FloatingFrameReceipt = {
 let AnnotationOverlayClass: typeof import('./sequence-annotation-overlay').SequenceAnnotationOverlay;
 
 beforeAll(async () => {
-  HTMLCanvasElement.prototype.getContext = ((contextId: string) => {
-    if (contextId !== '2d') return null;
-    return {
-      font: '',
-      fillStyle: '',
-      textBaseline: '',
-      scale: () => undefined,
-      measureText: (text: string) => ({ width: text.length * 6 }),
-      fillText: () => undefined,
-      clearRect: () => undefined,
-    } as unknown as CanvasRenderingContext2D;
-  }) as typeof HTMLCanvasElement.prototype.getContext;
+  installTextDrawingContext();
   ({ SequenceAnnotationOverlay: AnnotationOverlayClass } =
     await import('./sequence-annotation-overlay'));
 });
@@ -57,12 +48,7 @@ function state(viewOffset: number): RenderState {
     zoom: 1,
     width: 800,
     height: 400,
-    selectedIds: new Set(),
-    hoveredId: null,
-    highlightRange: null,
-    cursorPosition: null,
-    hoveredCutSiteId: null,
-    perfPanelVisible: false,
+    ...idleRenderInteraction(),
   };
 }
 

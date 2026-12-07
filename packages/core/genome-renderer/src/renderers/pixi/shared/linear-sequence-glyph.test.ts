@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { installTextDrawingContext } from '../../../test-support/text-canvas-context';
 import { Container, Text } from 'pixi.js';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -14,20 +15,7 @@ import {
 } from './linear-sequence-glyph';
 import { SEQUENCE_FONT_FAMILY, webglThemeForMode } from './theme';
 
-beforeAll(() => {
-  HTMLCanvasElement.prototype.getContext = ((contextId: string) => {
-    if (contextId !== '2d') return null;
-    return {
-      font: '',
-      fillStyle: '',
-      textBaseline: '',
-      scale: () => undefined,
-      measureText: (text: string) => ({ width: text.length * 6 }),
-      fillText: () => undefined,
-      clearRect: () => undefined,
-    } as unknown as CanvasRenderingContext2D;
-  }) as typeof HTMLCanvasElement.prototype.getContext;
-});
+beforeAll(installTextDrawingContext);
 
 describe('linear sequence glyph contract', () => {
   it('owns the exact reference-track typography and rasterization settings', () => {

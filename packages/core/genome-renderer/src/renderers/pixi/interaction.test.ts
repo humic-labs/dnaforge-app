@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { idleRenderInteraction } from '../../test-support/idle-render-interaction';
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import {
   dispatchNativeWheel,
@@ -277,12 +278,7 @@ function makeState(overrides: Partial<RenderState> = {}): RenderState {
     zoom: 1,
     width: 800,
     height: 300,
-    selectedIds: new Set(),
-    hoveredId: null,
-    highlightRange: null,
-    cursorPosition: null,
-    hoveredCutSiteId: null,
-    perfPanelVisible: false,
+    ...idleRenderInteraction(),
     ...overrides,
   };
 }

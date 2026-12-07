@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 
+import { idleRenderInteraction } from '../../test-support/idle-render-interaction';
+import { installTextMeasurementContext } from '../../test-support/text-canvas-context';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { Application, Container } from 'pixi.js';
 import type {
@@ -45,13 +47,7 @@ function realHbbSequenceWindow(startBp: number, endBp: number): string {
 }
 
 beforeAll(() => {
-  HTMLCanvasElement.prototype.getContext = ((contextId: string) => {
-    if (contextId !== '2d') return null;
-    return {
-      font: '',
-      measureText: (text: string) => ({ width: text.length * 6 }),
-    } as unknown as CanvasRenderingContext2D;
-  }) as typeof HTMLCanvasElement.prototype.getContext;
+  installTextMeasurementContext(6);
 });
 
 function shell(): Genome {
@@ -99,13 +95,7 @@ function state(): RenderState {
     zoom: 1,
     width: 800,
     height: 300,
-    selectedIds: new Set(),
-    hoveredId: null,
-    viewportRange: null,
-    highlightRange: null,
-    cursorPosition: null,
-    hoveredCutSiteId: null,
-    perfPanelVisible: false,
+    ...idleRenderInteraction({ viewportRange: null }),
   };
 }
 

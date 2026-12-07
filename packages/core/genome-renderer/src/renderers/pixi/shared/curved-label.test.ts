@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { installTextMeasurementContext } from '../../../test-support/text-canvas-context';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 let Container: typeof import('pixi.js').Container;
@@ -7,13 +8,7 @@ let Text: typeof import('pixi.js').Text;
 let CurvedLabelRenderer: typeof import('./curved-label').CurvedLabelRenderer;
 
 beforeAll(async () => {
-  HTMLCanvasElement.prototype.getContext = ((contextId: string) => {
-    if (contextId !== '2d') return null;
-    return {
-      font: '',
-      measureText: (text: string) => ({ width: text.length * 6 }),
-    } as unknown as CanvasRenderingContext2D;
-  }) as typeof HTMLCanvasElement.prototype.getContext;
+  installTextMeasurementContext(6);
 
   ({ Container, Text } = await import('pixi.js'));
   ({ CurvedLabelRenderer } = await import('./curved-label'));

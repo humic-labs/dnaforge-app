@@ -1,3 +1,4 @@
+import { idleRenderInteraction } from '../../../test-support/idle-render-interaction';
 import { describe, it, expect } from 'vitest';
 import { LinearPathMapper, StadiumPathMapper, type PathMapper } from './path-mapper';
 import { LANE_HEIGHT } from './layout-model';
@@ -15,12 +16,7 @@ describe('linear nucleotide viewport projection', () => {
         zoom: 19617274,
         width: 1155,
         height,
-        selectedIds: new Set(),
-        hoveredId: null,
-        highlightRange: null,
-        cursorPosition: null,
-        hoveredCutSiteId: null,
-        perfPanelVisible: false,
+        ...idleRenderInteraction(),
       };
       const genome: Genome = { name: 'GRCh38', circular: false, length: 3088269832, features: [] };
       const layout = computeUnifiedLayout({

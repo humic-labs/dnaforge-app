@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 
+import { idleRenderInteraction } from '../../../test-support/idle-render-interaction';
+import { installTextDrawingContext } from '../../../test-support/text-canvas-context';
 import { Container } from 'pixi.js';
 import { PILL_LABEL_EMPHASIS_STROKE_PX } from '../shared/label-pill';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -30,18 +32,7 @@ const DEEPER_PIXELS_PER_BP = 2 ** -7;
 const OVERVIEW_PIXELS_PER_BP = 2 ** -14;
 
 beforeAll(async () => {
-  HTMLCanvasElement.prototype.getContext = ((contextId: string) => {
-    if (contextId !== '2d') return null;
-    return {
-      font: '',
-      fillStyle: '',
-      textBaseline: '',
-      scale: () => undefined,
-      measureText: (text: string) => ({ width: text.length * 6 }),
-      fillText: () => undefined,
-      clearRect: () => undefined,
-    } as unknown as CanvasRenderingContext2D;
-  }) as typeof HTMLCanvasElement.prototype.getContext;
+  installTextDrawingContext();
   ({ FloatingAnnotationLabelPresenter: PresenterClass, floatingLabelLeaderInteractionWidth } =
     await import('./floating-annotation-label-presenter'));
 });
@@ -78,12 +69,7 @@ function state(): RenderState {
     zoom: 1,
     width: 800,
     height: 400,
-    selectedIds: new Set(),
-    hoveredId: null,
-    highlightRange: null,
-    cursorPosition: null,
-    hoveredCutSiteId: null,
-    perfPanelVisible: false,
+    ...idleRenderInteraction(),
   } as RenderState;
 }
 

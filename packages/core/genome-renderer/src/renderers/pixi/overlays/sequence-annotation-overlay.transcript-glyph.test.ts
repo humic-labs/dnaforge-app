@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 
+import { idleRenderInteraction } from '../../../test-support/idle-render-interaction';
+import { installTextDrawingContext } from '../../../test-support/text-canvas-context';
 import { describe, expect, it, vi } from 'vitest';
 import type { Graphics } from 'pixi.js';
 import { genomeFeatures, type Feature, type Genome, type RenderState } from '../../../types';
@@ -16,18 +18,7 @@ let LinearPathMapperClass: typeof import('../shared/path-mapper').LinearPathMapp
 let getStadiumDimensionsFn: typeof import('../../../geometry/stadium').getStadiumDimensions;
 
 {
-  HTMLCanvasElement.prototype.getContext = ((contextId: string) => {
-    if (contextId !== '2d') return null;
-    return {
-      font: '',
-      fillStyle: '',
-      textBaseline: '',
-      scale: () => undefined,
-      measureText: (text: string) => ({ width: text.length * 6 }),
-      fillText: () => undefined,
-      clearRect: () => undefined,
-    } as unknown as CanvasRenderingContext2D;
-  }) as typeof HTMLCanvasElement.prototype.getContext;
+  installTextDrawingContext();
 
   ({ SequenceAnnotationOverlay: AnnotationOverlayClass } =
     await import('./sequence-annotation-overlay'));
@@ -46,13 +37,7 @@ function createState(themeMode: 'light' | 'dark' = 'light'): RenderState {
     width: 800,
     height: 400,
     themeMode,
-    selectedIds: new Set(),
-    hoveredId: null,
-    viewportRange: null,
-    highlightRange: null,
-    cursorPosition: null,
-    hoveredCutSiteId: null,
-    perfPanelVisible: false,
+    ...idleRenderInteraction({ viewportRange: null }),
   };
 }
 

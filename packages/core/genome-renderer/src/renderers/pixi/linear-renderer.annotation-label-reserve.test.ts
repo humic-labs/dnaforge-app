@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 
+import { idleRenderInteraction } from '../../test-support/idle-render-interaction';
+import { installTextDrawingContext } from '../../test-support/text-canvas-context';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { Application, Container } from 'pixi.js';
 import type { Genome, RenderState } from '../../types';
@@ -12,20 +14,7 @@ import type { UnifiedLayout } from './shared/track-layout';
 
 vi.mock('./shared/canvas-middle-text', () => ({ canvasMiddleTextAnchorY: () => 0.5 }));
 
-beforeAll(() => {
-  HTMLCanvasElement.prototype.getContext = ((contextId: string) => {
-    if (contextId !== '2d') return null;
-    return {
-      font: '',
-      fillStyle: '',
-      textBaseline: '',
-      scale: () => undefined,
-      measureText: (text: string) => ({ width: text.length * 6 }),
-      fillText: () => undefined,
-      clearRect: () => undefined,
-    } as unknown as CanvasRenderingContext2D;
-  }) as typeof HTMLCanvasElement.prototype.getContext;
-});
+beforeAll(installTextDrawingContext);
 
 function state(): RenderState {
   return {
@@ -34,12 +23,7 @@ function state(): RenderState {
     zoom: 0.665,
     width: 1104,
     height: 607,
-    selectedIds: new Set(),
-    hoveredId: null,
-    highlightRange: null,
-    cursorPosition: null,
-    hoveredCutSiteId: null,
-    perfPanelVisible: false,
+    ...idleRenderInteraction(),
   };
 }
 

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { idleRenderInteraction } from '../../test-support/idle-render-interaction';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { Application, Container } from 'pixi.js';
 import { CDS_GLYPH_STYLE } from '@waypoint/sequence-utils/rendering';
@@ -54,13 +55,7 @@ describe('compound CDS row and connector placement', () => {
           zoom: 10,
           width: 800,
           height: 400,
-          selectedIds: new Set(),
-          hoveredId: null,
-          viewportRange: null,
-          highlightRange: null,
-          cursorPosition: null,
-          hoveredCutSiteId: null,
-          perfPanelVisible: false,
+          ...idleRenderInteraction({ viewportRange: null }),
           sequencePresentation: { cdsSizing: 'canvas' },
         };
         await renderer.init(

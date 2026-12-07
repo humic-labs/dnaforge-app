@@ -1,3 +1,4 @@
+import { idleRenderInteraction } from '../../../test-support/idle-render-interaction';
 import { describe, expect, it } from 'vitest';
 import type { RenderState } from '../../../types';
 import { interactionOutlineStyle } from './interaction-outline';
@@ -9,12 +10,7 @@ function createState(overrides: Partial<RenderState> = {}): RenderState {
     zoom: 1,
     width: 200,
     height: 120,
-    selectedIds: new Set(),
-    hoveredId: null,
-    highlightRange: null,
-    cursorPosition: null,
-    hoveredCutSiteId: null,
-    perfPanelVisible: false,
+    ...idleRenderInteraction(),
     ...overrides,
   };
 }

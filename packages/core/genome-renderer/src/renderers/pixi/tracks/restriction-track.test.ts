@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 
+import { idleRenderInteraction } from '../../../test-support/idle-render-interaction';
+import { installTextMeasurementContext } from '../../../test-support/text-canvas-context';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   INTERNAL_CUT_SITE_STYLE,
@@ -19,13 +21,7 @@ let buildConnectorPolyline: typeof import('./restriction-track').buildCutSiteLab
 let previewColor: number;
 
 beforeAll(async () => {
-  HTMLCanvasElement.prototype.getContext = ((contextId: string) => {
-    if (contextId !== '2d') return null;
-    return {
-      font: '',
-      measureText: (text: string) => ({ width: text.length * 7 }),
-    } as unknown as CanvasRenderingContext2D;
-  }) as typeof HTMLCanvasElement.prototype.getContext;
+  installTextMeasurementContext(7);
 
   ({ Container: ContainerClass, Graphics: GraphicsClass } = await import('pixi.js'));
   ({
@@ -46,12 +42,7 @@ function createState(): RenderState {
     zoom: 1,
     width: 240,
     height: 120,
-    selectedIds: new Set(),
-    hoveredId: null,
-    highlightRange: null,
-    cursorPosition: null,
-    hoveredCutSiteId: null,
-    perfPanelVisible: false,
+    ...idleRenderInteraction(),
   };
 }
 

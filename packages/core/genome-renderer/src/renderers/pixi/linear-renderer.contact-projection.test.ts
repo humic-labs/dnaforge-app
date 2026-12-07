@@ -1,3 +1,5 @@
+import { idleRenderInteraction } from '../../test-support/idle-render-interaction';
+import { installTextDrawingContext } from '../../test-support/text-canvas-context';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Application, Container, type Graphics } from 'pixi.js';
 import { attachPixiInteractionAdapter } from '../../react/interaction-adapter';
@@ -8,20 +10,7 @@ import { PixiLinearRenderer } from './linear-renderer';
 
 vi.mock('./shared/canvas-middle-text', () => ({ canvasMiddleTextAnchorY: () => 0.5 }));
 
-beforeAll(() => {
-  HTMLCanvasElement.prototype.getContext = ((id: string) =>
-    id !== '2d'
-      ? null
-      : {
-          font: '',
-          fillStyle: '',
-          textBaseline: '',
-          scale: () => undefined,
-          measureText: (text: string) => ({ width: text.length * 6 }),
-          fillText: () => undefined,
-          clearRect: () => undefined,
-        }) as typeof HTMLCanvasElement.prototype.getContext;
-});
+beforeAll(installTextDrawingContext);
 
 afterEach(() => document.body.replaceChildren());
 
@@ -74,12 +63,7 @@ async function fixture(Renderer: typeof PixiLinearRenderer = PixiLinearRenderer)
     zoom: 3,
     width: 1000,
     height: 600,
-    selectedIds: new Set(),
-    hoveredId: null,
-    highlightRange: null,
-    cursorPosition: null,
-    hoveredCutSiteId: null,
-    perfPanelVisible: false,
+    ...idleRenderInteraction(),
   };
   const genome: Genome = {
     name: 'NC_000913.3',

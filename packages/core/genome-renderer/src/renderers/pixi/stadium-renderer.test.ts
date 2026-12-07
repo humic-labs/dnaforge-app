@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { installTextMeasurementContext } from '../../test-support/text-canvas-context';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   Application,
@@ -37,13 +38,7 @@ beforeAll(() => {
     (globalThis as unknown as { CanvasRenderingContext2D: unknown }).CanvasRenderingContext2D =
       class CanvasRenderingContext2D {};
   }
-  HTMLCanvasElement.prototype.getContext = ((contextId: string) => {
-    if (contextId !== '2d') return null;
-    return {
-      font: '',
-      measureText: (text: string) => ({ width: text.length * 7 }),
-    } as unknown as CanvasRenderingContext2D;
-  }) as typeof HTMLCanvasElement.prototype.getContext;
+  installTextMeasurementContext(7);
 });
 
 function createStadiumTestApp() {

@@ -1,3 +1,4 @@
+import { idleRenderInteraction } from '../../../test-support/idle-render-interaction';
 import { describe, it, expect } from 'vitest';
 import {
   computeUnifiedLayout,
@@ -37,12 +38,7 @@ const STATE: RenderState = {
   zoom: 1,
   width: 1440,
   height: 900,
-  selectedIds: new Set(),
-  hoveredId: null,
-  highlightRange: null,
-  cursorPosition: null,
-  hoveredCutSiteId: null,
-  perfPanelVisible: false,
+  ...idleRenderInteraction(),
 };
 
 function layout(overlays: OverlayTrack[], overrides?: Partial<UnifiedLayoutInputs>) {
