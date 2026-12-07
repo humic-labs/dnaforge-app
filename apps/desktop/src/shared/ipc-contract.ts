@@ -41,6 +41,7 @@ import type {
   MigrationRenderValidationResponse,
 } from './benchling-migration-render-validation';
 import type { InvokeContract } from './ipc-invoke-contract.generated';
+import type { GenericEventWithoutArguments } from './generic-renderer-events';
 import type { RemoteGenomicsStatusDeliveryV1 } from './remote-genomics-ipc';
 import type { FrameTabNavigationRequest } from './frame-tab-navigation';
 import type {
@@ -104,7 +105,7 @@ export interface RendererSendContract {
   'workspace:set-path-listener-ready': EventEntry<[]>;
 }
 
-export interface MainSendContract {
+export interface MainSendContract extends Record<GenericEventWithoutArguments, EventEntry<[]>> {
   'window:frame-tab-navigation': EventEntry<[request: FrameTabNavigationRequest]>;
   'app:saveAll': EventEntry<[requestId: string]>;
   'remoteGenomics:statusChanged': EventEntry<[delivery: RemoteGenomicsStatusDeliveryV1]>;
@@ -118,20 +119,6 @@ export interface MainSendContract {
   'compute:jobTerminal': EventEntry<[event: ComputeJobTerminalEvent]>;
   'file-changed': EventEntry<[path: string]>;
   'genome:sessionUpdated': EventEntry<[update: GenomeSessionUpdate]>;
-  'menu:check-for-updates': EventEntry<[]>;
-  'menu:close-tab': EventEntry<[]>;
-  'menu:explorer': EventEntry<[]>;
-  'menu:open-files': EventEntry<[]>;
-  'menu:import-files': EventEntry<[]>;
-  'menu:import-folder': EventEntry<[]>;
-  'menu:import-registry-records': EventEntry<[]>;
-  'menu:new-chat': EventEntry<[]>;
-  'menu:organizations': EventEntry<[]>;
-  'menu:reopen-closed-tab': EventEntry<[]>;
-  'menu:redo': EventEntry<[]>;
-  'menu:search': EventEntry<[]>;
-  'menu:settings': EventEntry<[]>;
-  'menu:undo': EventEntry<[]>;
   'sidecar:status': EventEntry<
     [status: 'starting' | 'ready' | 'stopped' | 'error' | 'timeout' | 'restarting']
   >;
@@ -140,8 +127,6 @@ export interface MainSendContract {
   'update:error': EventEntry<[payload: UpdateEventPayloadMap['update:error']]>;
   'update:no-update': EventEntry<[payload: UpdateEventPayloadMap['update:no-update']]>;
   'update:progress': EventEntry<[payload: UpdateEventPayloadMap['update:progress']]>;
-  'window:resize': EventEntry<[]>;
-  'window:move': EventEntry<[]>;
   'workspace:set-path': EventEntry<
     [workspacePath: string, deliveryId: string, telemetryContext?: 'managed_sync']
   >;
@@ -221,40 +206,9 @@ type RendererSendEntryFor<C extends RendererSendChannel> = C extends DynamicIpcC
   : RendererSendContract[Extract<C, StaticRendererSendChannel>];
 type MainSendEntryFor<C extends StaticMainSendChannel> = MainSendContract[C];
 
+export type { GenericMainSendChannel } from './generic-renderer-events';
 export type MainSendChannel = StaticMainSendChannel;
 export type MainSendArguments<C extends MainSendChannel> = MainSendEntryFor<C>['args'];
-export type GenericMainSendChannel = Extract<
-  MainSendChannel,
-  | 'sidecar:status'
-  | 'menu:settings'
-  | 'menu:organizations'
-  | 'menu:new-chat'
-  | 'menu:explorer'
-  | 'menu:search'
-  | 'window:resize'
-  | 'window:frame-tab-navigation'
-  | 'window:move'
-  | 'compute:jobTerminal'
-  | 'file-changed'
-  | 'workspace:set-path'
-  | 'update:available'
-  | 'update:downloaded'
-  | 'update:progress'
-  | 'update:error'
-  | 'update:no-update'
-  | 'menu:check-for-updates'
-  | 'menu:close-tab'
-  | 'menu:reopen-closed-tab'
-  | 'menu:redo'
-  | 'menu:open-files'
-  | 'menu:import-files'
-  | 'menu:import-folder'
-  | 'menu:import-registry-records'
-  | 'menu:undo'
-  | 'app:saveAll'
-  | 'genome:sessionUpdated'
->;
-
 type BivariantInvokeListener<Args extends unknown[], Result> = {
   bivarianceHack(event: IpcMainInvokeEvent, ...args: Args): MaybePromise<Result>;
 }['bivarianceHack'];

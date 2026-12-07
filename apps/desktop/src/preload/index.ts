@@ -47,6 +47,7 @@ import {
   type MainSendArguments,
 } from '../shared/ipc-contract';
 import { contextBridge, webUtils } from 'electron';
+import { isGenericMainSendChannel } from '../shared/generic-renderer-events';
 import { externalFormatForPath } from '../shared/external-preview';
 import { hostedAllowanceContract } from '../shared/ipc/hosted-allowance.contract';
 import type { RuntimeProfile, RuntimeProvenance } from '../shared/runtime-profile';
@@ -413,37 +414,7 @@ const api = {
     channel: C,
     callback: (...args: MainSendArguments<C>) => void
   ) => {
-    const allowedChannels = new Set<GenericMainSendChannel>([
-      'sidecar:status',
-      'menu:settings',
-      'menu:organizations',
-      'menu:new-chat',
-      'menu:explorer',
-      'menu:search',
-      'window:resize',
-      'window:frame-tab-navigation',
-      'window:move',
-      'file-changed',
-      'workspace:set-path',
-      'update:available',
-      'update:downloaded',
-      'update:progress',
-      'update:error',
-      'update:no-update',
-      'menu:check-for-updates',
-      'menu:close-tab',
-      'menu:reopen-closed-tab',
-      'menu:redo',
-      'menu:open-files',
-      'menu:import-files',
-      'menu:import-folder',
-      'menu:import-registry-records',
-      'menu:undo',
-      'app:saveAll',
-      'genome:sessionUpdated',
-      'compute:jobTerminal',
-    ]);
-    if (!allowedChannels.has(channel)) {
+    if (!isGenericMainSendChannel(channel)) {
       throw new Error(`IPC channel not allowed: ${channel}`);
     }
     const subscription = (_event: Electron.IpcRendererEvent, ...args: MainSendArguments<C>) =>
