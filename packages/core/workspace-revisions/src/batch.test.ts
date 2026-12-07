@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+
+import { createResource } from './revision-fixture.test-support';
 import { exportCanonicalClosure, importCanonicalRecords } from './codec-public';
 import {
   applyWorkspaceBatch,
@@ -41,15 +43,7 @@ const state = (text: string) =>
   );
 
 it('restores and edits owned tombstoned history in one final intent, retaining the exact source and replay', () => {
-  const created = changed(
-    applyWorkspaceBatch({
-      graph: empty(),
-      refName,
-      expectedHead: null,
-      operationId: must(parseOperationId('restore-edit-create')),
-      mutations,
-    })
-  );
+  const created = changed(initialBatch('restore-edit-create', mutations));
   const original = must(inspectWorkspaceResource(created.graph, created.version.id, resourceA))!;
   const deleted = changed(
     applyWorkspaceBatch({
@@ -104,30 +98,20 @@ it('restores and edits owned tombstoned history in one final intent, retaining t
   ).toBe('rejected');
 });
 const mutations: readonly WorkspaceMutation[] = [
-  {
-    kind: 'create-resource',
-    resourceId: resourceA,
-    path: pathA,
-    state: state('AAA'),
-    origin: { kind: 'created' },
-  },
-  {
-    kind: 'create-resource',
-    resourceId: resourceB,
-    path: pathB,
-    state: state('CCC'),
-    origin: { kind: 'created' },
-  },
+  createResource(resourceA, pathA, state('AAA')),
+  createResource(resourceB, pathB, state('CCC')),
 ];
 const empty = () => createRevisionGraph({ workspaceId, acceptedRef: refName });
-const create = () =>
-  applyWorkspaceBatch({
+function initialBatch(id: string, mutations: readonly WorkspaceMutation[]) {
+  return applyWorkspaceBatch({
     graph: empty(),
     refName,
     expectedHead: null,
-    operationId: must(parseOperationId('create-both')),
+    operationId: must(parseOperationId(id)),
     mutations,
   });
+}
+const create = () => initialBatch('create-both', mutations);
 function changed(result: ApplyMutationResult) {
   if (result.kind !== 'changed') throw new Error(`Expected changed: ${JSON.stringify(result)}`);
   return result;
@@ -291,21 +275,15 @@ describe('complete workspace batches', () => {
   });
 
   it('discards earlier candidates when a later item fails', () => {
-    const result = applyWorkspaceBatch({
-      graph: empty(),
-      refName,
-      expectedHead: null,
-      operationId: must(parseOperationId('bad-tail')),
-      mutations: [
-        mutations[0]!,
-        {
-          kind: 'move-resource',
-          resourceId: resourceB,
-          expectedPath: pathB,
-          destination: must(parseWorkspacePath('other.json')),
-        },
-      ],
-    });
+    const result = initialBatch('bad-tail', [
+      mutations[0]!,
+      {
+        kind: 'move-resource',
+        resourceId: resourceB,
+        expectedPath: pathB,
+        destination: must(parseWorkspacePath('other.json')),
+      },
+    ]);
     expect(result.kind).toBe('rejected');
     const closure = exportCanonicalClosure(result.graph);
     expect(closure.refs).toEqual([{ name: refName, head: null }]);
@@ -317,28 +295,10 @@ describe('complete workspace batches', () => {
     const first = must(parseResourceId('first')),
       second = must(parseResourceId('second'));
     const initial = changed(
-      applyWorkspaceBatch({
-        graph: empty(),
-        refName,
-        expectedHead: null,
-        operationId: must(parseOperationId('create-siblings')),
-        mutations: [
-          {
-            kind: 'create-resource',
-            resourceId: first,
-            path: must(parseWorkspacePath('primers/first.json')),
-            state: state('AAA'),
-            origin: { kind: 'created' },
-          },
-          {
-            kind: 'create-resource',
-            resourceId: second,
-            path: must(parseWorkspacePath('primers/second.json')),
-            state: state('CCC'),
-            origin: { kind: 'created' },
-          },
-        ],
-      })
+      initialBatch('create-siblings', [
+        createResource(first, must(parseWorkspacePath('primers/first.json')), state('AAA')),
+        createResource(second, must(parseWorkspacePath('primers/second.json')), state('CCC')),
+      ])
     );
     const reopened = must(importCanonicalRecords(exportCanonicalClosure(initial.graph)));
     const prior = must(inspectWorkspaceResource(reopened, initial.version.id, first));
@@ -369,13 +329,10 @@ describe('complete workspace batches', () => {
   });
 
   it('does not publish any candidate when paths collide', () => {
-    const result = applyWorkspaceBatch({
-      graph: empty(),
-      refName,
-      expectedHead: null,
-      operationId: must(parseOperationId('collision')),
-      mutations: [mutations[0]!, { ...mutations[1]!, path: pathA } as WorkspaceMutation],
-    });
+    const result = initialBatch('collision', [
+      mutations[0]!,
+      { ...mutations[1]!, path: pathA } as WorkspaceMutation,
+    ]);
     expect(result.kind).toBe('conflict');
     expect(exportCanonicalClosure(result.graph).records.map((r) => r.kind)).toEqual([
       'operation-receipt',
@@ -428,13 +385,7 @@ describe('complete workspace batches', () => {
   });
 
   it('rejects repeated resource IDs rather than accepting a hidden intermediate revision', () => {
-    const result = applyWorkspaceBatch({
-      graph: empty(),
-      refName,
-      expectedHead: null,
-      operationId: must(parseOperationId('duplicate')),
-      mutations: [mutations[0]!, mutations[0]!],
-    });
+    const result = initialBatch('duplicate', [mutations[0]!, mutations[0]!]);
     expect(result.kind).toBe('rejected');
     expect(exportCanonicalClosure(result.graph).records.map((r) => r.kind)).toEqual([
       'operation-receipt',
@@ -466,39 +417,30 @@ describe('complete workspace batches', () => {
   });
 
   it('rejects an empty batch and preserves a replayable receipt', () => {
-    const result = applyWorkspaceBatch({
-      graph: empty(),
-      refName,
-      expectedHead: null,
-      operationId: must(parseOperationId('empty-batch')),
-      mutations: [],
-    });
+    const result = initialBatch('empty-batch', []);
     expect(result).toMatchObject({ kind: 'rejected', error: { reason: 'batch is empty' } });
     expect(importCanonicalRecords(exportCanonicalClosure(result.graph)).ok).toBe(true);
   });
 
   it('rejects an oversized publication without leaking objects or throwing', () => {
-    const result = applyWorkspaceBatch({
-      graph: empty(),
-      refName,
-      expectedHead: null,
-      operationId: must(parseOperationId('large-batch')),
-      mutations: Array.from({ length: 24 }, (_, i) => ({
-        kind: 'create-resource',
-        resourceId: must(parseResourceId(`large-${i}`)),
-        path: must(parseWorkspacePath(`large-${i}.txt`)),
-        state: must(
-          defineResourceState({
-            layout: 'file',
-            resourceKind: 'test',
-            mediaType: 'text/plain',
-            blob: defineBlob(new Uint8Array([i])),
-            materialMetadata: { description: 'x'.repeat(50_000) },
-          })
-        ),
-        origin: { kind: 'created' },
-      })),
-    });
+    const result = initialBatch(
+      'large-batch',
+      Array.from({ length: 24 }, (_, i) =>
+        createResource(
+          must(parseResourceId(`large-${i}`)),
+          must(parseWorkspacePath(`large-${i}.txt`)),
+          must(
+            defineResourceState({
+              layout: 'file',
+              resourceKind: 'test',
+              mediaType: 'text/plain',
+              blob: defineBlob(new Uint8Array([i])),
+              materialMetadata: { description: 'x'.repeat(50_000) },
+            })
+          )
+        )
+      )
+    );
     expect(result).toMatchObject({
       kind: 'rejected',
       error: { reason: 'batch publication exceeds canonical receipt limits' },

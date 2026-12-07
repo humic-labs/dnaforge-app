@@ -1,24 +1,26 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  applyWorkspaceMutation,
+  MAIN_REF,
+  createResource,
+  must,
+  mutateFromEmptyHead,
+} from './revision-fixture.test-support';
+
+import {
   commitPublication,
   createRevisionGraph,
   defineBlob,
   defineResourceState,
   parseOperationId,
-  parseRefName,
   parseResourceId,
   parseWorkspaceId,
   parseWorkspacePath,
   type AtomicPublicationAdapter,
   type PublicationCommitResult,
   type PublicationPlan,
-  type Result,
   type WorkspaceVersionId,
 } from './index';
-
-const MAIN_REF = must(parseRefName('main'));
 
 describe('atomic publication capability', () => {
   it('commits immutable metadata and the accepted ref as one adapter operation', async () => {
@@ -99,24 +101,15 @@ function changedResult() {
       blob: defineBlob(new TextEncoder().encode('atomic')),
     })
   );
-  const result = applyWorkspaceMutation({
+  const result = mutateFromEmptyHead(
     graph,
-    refName: MAIN_REF,
-    expectedHead: null,
-    operationId: must(parseOperationId('publication-create')),
-    mutation: {
-      kind: 'create-resource',
-      resourceId: must(parseResourceId('publication-resource')),
-      path: must(parseWorkspacePath('publication.txt')),
-      state,
-      origin: { kind: 'created' },
-    },
-  });
+    must(parseOperationId('publication-create')),
+    createResource(
+      must(parseResourceId('publication-resource')),
+      must(parseWorkspacePath('publication.txt')),
+      state
+    )
+  );
   if (result.kind !== 'changed') throw new Error('Expected a changed publication fixture.');
   return result;
-}
-
-function must<Value, ErrorValue>(result: Result<Value, ErrorValue>): Value {
-  if (!result.ok) throw new Error(`Expected success, received ${JSON.stringify(result.error)}`);
-  return result.value;
 }

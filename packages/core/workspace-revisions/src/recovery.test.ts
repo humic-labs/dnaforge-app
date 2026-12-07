@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
+import {
+  MAIN_REF,
+  createResource,
+  must,
+  mutateAtHead,
+  mutateFromEmptyHead,
+} from './revision-fixture.test-support';
+
 import { exportCanonicalClosure, importCanonicalRecords } from './codec-public';
 import {
   applyWorkspaceMutation,
@@ -9,14 +17,10 @@ import {
   defineResourceState,
   listWorkspaceResources,
   parseOperationId,
-  parseRefName,
   parseResourceId,
   parseWorkspaceId,
   parseWorkspacePath,
-  type Result,
 } from './index';
-
-const MAIN_REF = must(parseRefName('main'));
 
 describe('recovery candidate isolation', () => {
   it('captures invalid working bytes without advancing an accepted ref', () => {
@@ -145,32 +149,26 @@ describe('recovery candidate isolation', () => {
         blob: defineBlob(new TextEncoder().encode('base')),
       })
     );
-    const accepted = applyWorkspaceMutation({
-      graph: acceptedGraph,
-      refName: MAIN_REF,
-      expectedHead: null,
-      operationId: must(parseOperationId('recovery-divergence-base')),
-      mutation: {
-        kind: 'create-resource',
-        resourceId: must(parseResourceId('recovery-resource')),
-        path: must(parseWorkspacePath('notes/base.txt')),
-        state,
-        origin: { kind: 'created' },
-      },
-    });
+    const accepted = mutateFromEmptyHead(
+      acceptedGraph,
+      must(parseOperationId('recovery-divergence-base')),
+      createResource(
+        must(parseResourceId('recovery-resource')),
+        must(parseWorkspacePath('notes/base.txt')),
+        state
+      )
+    );
     if (accepted.kind !== 'changed') throw new Error('Expected accepted base.');
-    const candidate = applyWorkspaceMutation({
-      graph: accepted.graph,
-      refName: MAIN_REF,
-      expectedHead: accepted.version.id,
-      operationId: must(parseOperationId('recovery-divergence-candidate')),
-      mutation: {
+    const candidate = mutateAtHead(
+      accepted,
+      must(parseOperationId('recovery-divergence-candidate')),
+      {
         kind: 'move-resource',
         resourceId: must(parseResourceId('recovery-resource')),
         expectedPath: must(parseWorkspacePath('notes/base.txt')),
         destination: must(parseWorkspacePath('notes/candidate.txt')),
-      },
-    });
+      }
+    );
     if (candidate.kind !== 'changed') throw new Error('Expected candidate version.');
     const bundle = exportCanonicalClosure(candidate.graph);
     const isolatedGraph = must(
@@ -306,9 +304,4 @@ function emptyRecoveryGraph() {
     workspaceId: must(parseWorkspaceId('workspace-recovery')),
     acceptedRef: MAIN_REF,
   });
-}
-
-function must<Value, ErrorValue>(result: Result<Value, ErrorValue>): Value {
-  if (!result.ok) throw new Error(`Expected success, received ${JSON.stringify(result.error)}`);
-  return result.value;
 }
