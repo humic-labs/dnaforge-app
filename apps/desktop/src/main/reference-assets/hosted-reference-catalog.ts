@@ -1,3 +1,4 @@
+import { pinnedHostedReferenceBundle } from './hosted-reference-pinned-publications';
 import type { HostedReferenceCatalogEntryV1 } from '../../shared/reference-assets-ipc';
 import { HOSTED_REFERENCE_ROLLOUT_CATALOG_V1 } from './hosted-reference-rollout-catalog';
 import type {
@@ -156,53 +157,7 @@ const HOSTED_REFERENCE_BASE_CATALOG_V1: ReadonlyArray<HostedReferencePreparedCat
           byteLength: 12_464_547,
         }),
       }),
-      preparedBundle: Object.freeze({
-        manifest: {
-          relativePath:
-            'objects/sha256/5f/5f0670dc842c9ea3eabb5836e8d85f8e31a70e8cb83bf31c217ccc7b9cb82686',
-          sha256: '5f0670dc842c9ea3eabb5836e8d85f8e31a70e8cb83bf31c217ccc7b9cb82686',
-          byteLength: 266711,
-        },
-        firstViewPack: {
-          format: 'dnaforge-portable-prepared-reference-first-view-pack.br.v1',
-          relativePath:
-            'objects/sha256/5a/5a0acf68f7fba84fbd0e84c12825469b22ddc711020befc7edfa4d8b97798efe',
-          sha256: '5a0acf68f7fba84fbd0e84c12825469b22ddc711020befc7edfa4d8b97798efe',
-          byteLength: 586934,
-          bundleManifestSha256: '5f0670dc842c9ea3eabb5836e8d85f8e31a70e8cb83bf31c217ccc7b9cb82686',
-          bundleFingerprint: '42c7550275b5f626188a030dd26ed65506ad926d52d6e0e1713875ba25a18a5f',
-          tiers: ['shell', 'view'],
-          rosterSha256: '7cbcf8e15bc6d224ad217b0e976195824f7ed7d034292dca45c2b4547debe9d3',
-          memberCount: 212,
-          uncompressedByteLength: 4985104,
-        },
-        fullTierShards: {
-          contract: 'dnaforge-portable-prepared-reference-full-tier-shards.v1',
-          bundleManifestSha256: '5f0670dc842c9ea3eabb5836e8d85f8e31a70e8cb83bf31c217ccc7b9cb82686',
-          bundleFingerprint: '42c7550275b5f626188a030dd26ed65506ad926d52d6e0e1713875ba25a18a5f',
-          tiers: ['detail', 'search'],
-          rosterSha256: 'bd7fb638b145acbb26baa38bdea9f7cc408e231bc2e9c4da03566aee80d954c6',
-          memberCount: 247,
-          individualObjectIds: [],
-          shards: [
-            {
-              format: 'dnaforge-portable-prepared-reference-full-tier-shard.br.v1',
-              relativePath:
-                'objects/sha256/28/282220957ddcbcb48006f43e540f7f00b4bc4913f21fbad54cfcccbc67150fc6',
-              sha256: '282220957ddcbcb48006f43e540f7f00b4bc4913f21fbad54cfcccbc67150fc6',
-              byteLength: 10683762,
-              bundleManifestSha256:
-                '5f0670dc842c9ea3eabb5836e8d85f8e31a70e8cb83bf31c217ccc7b9cb82686',
-              bundleFingerprint: '42c7550275b5f626188a030dd26ed65506ad926d52d6e0e1713875ba25a18a5f',
-              shardIndex: 0,
-              shardCount: 1,
-              rosterSha256: 'bd7fb638b145acbb26baa38bdea9f7cc408e231bc2e9c4da03566aee80d954c6',
-              memberCount: 247,
-              uncompressedByteLength: 27350119,
-            },
-          ],
-        },
-      } as const),
+      preparedBundle: pinnedHostedReferenceBundle('sacCer3'),
       provenance: Object.freeze({
         provider: 'SGD',
         datasetId: 'GCF_000146045.2',
@@ -251,131 +206,7 @@ const HOSTED_REFERENCE_BASE_CATALOG_V1: ReadonlyArray<HostedReferencePreparedCat
           byteLength: 174_184_304,
         }),
       }),
-      preparedBundle: Object.freeze({
-        manifest: {
-          relativePath:
-            'objects/sha256/2e/2e0279435ecb3b17434899460d8d107ad8d34dc1db878de74609b0b7e018257c',
-          sha256: '2e0279435ecb3b17434899460d8d107ad8d34dc1db878de74609b0b7e018257c',
-          byteLength: 77764,
-        },
-        firstViewPack: {
-          format: 'dnaforge-portable-prepared-reference-first-view-pack.br.v1',
-          relativePath:
-            'objects/sha256/a1/a174a80a10f489d8bb81f785bb122f1e30b1f151abed7c0783ad75baf2173de6',
-          sha256: 'a174a80a10f489d8bb81f785bb122f1e30b1f151abed7c0783ad75baf2173de6',
-          byteLength: 3536885,
-          bundleManifestSha256: '2e0279435ecb3b17434899460d8d107ad8d34dc1db878de74609b0b7e018257c',
-          bundleFingerprint: 'e2a1dd3164b02f6d9bbbdb739ca10bea03c00e772e817e2832b6a90b095d679a',
-          tiers: ['shell', 'view'],
-          rosterSha256: '74d5572a4b25d304e78b79d799f886c80464535edc10c8d04b6fa090705dac30',
-          memberCount: 56,
-          uncompressedByteLength: 19603060,
-        },
-        fullTierShards: {
-          contract: 'dnaforge-portable-prepared-reference-full-tier-shards.v1',
-          bundleManifestSha256: '2e0279435ecb3b17434899460d8d107ad8d34dc1db878de74609b0b7e018257c',
-          bundleFingerprint: 'e2a1dd3164b02f6d9bbbdb739ca10bea03c00e772e817e2832b6a90b095d679a',
-          tiers: ['detail', 'search'],
-          rosterSha256: '0fb7306057f2c4b928abf3e01643b2b9b3b1de3939b49f0e9932eba5c253c377',
-          memberCount: 83,
-          individualObjectIds: [
-            'scene-payload-light-453649a62106359a724c',
-            'annotation-search-payload',
-          ],
-          shards: [
-            {
-              format: 'dnaforge-portable-prepared-reference-full-tier-shard.br.v1',
-              relativePath:
-                'objects/sha256/66/66db1f4bc555d3355e18b1bad0a4b14d73636835c0446e1af403fb801cb168db',
-              sha256: '66db1f4bc555d3355e18b1bad0a4b14d73636835c0446e1af403fb801cb168db',
-              byteLength: 14692925,
-              bundleManifestSha256:
-                '2e0279435ecb3b17434899460d8d107ad8d34dc1db878de74609b0b7e018257c',
-              bundleFingerprint: 'e2a1dd3164b02f6d9bbbdb739ca10bea03c00e772e817e2832b6a90b095d679a',
-              shardIndex: 0,
-              shardCount: 6,
-              rosterSha256: '18b45be2b005f3afb0dcd9d489853aa48a2ba251aff8f96f33d49f64c38c680c',
-              memberCount: 32,
-              uncompressedByteLength: 30509864,
-            },
-            {
-              format: 'dnaforge-portable-prepared-reference-full-tier-shard.br.v1',
-              relativePath:
-                'objects/sha256/e6/e6c60bc1a351144901be16701fed1cace527f4df1d3f2b36278b46b84e0241cf',
-              sha256: 'e6c60bc1a351144901be16701fed1cace527f4df1d3f2b36278b46b84e0241cf',
-              byteLength: 16132202,
-              bundleManifestSha256:
-                '2e0279435ecb3b17434899460d8d107ad8d34dc1db878de74609b0b7e018257c',
-              bundleFingerprint: 'e2a1dd3164b02f6d9bbbdb739ca10bea03c00e772e817e2832b6a90b095d679a',
-              shardIndex: 1,
-              shardCount: 6,
-              rosterSha256: '91e8d47a439a888b2a611e12ecd10ef7a1266150a249ac2afe1c3094c41ec8c3',
-              memberCount: 17,
-              uncompressedByteLength: 30966276,
-            },
-            {
-              format: 'dnaforge-portable-prepared-reference-full-tier-shard.br.v1',
-              relativePath:
-                'objects/sha256/d7/d7f4745ace4d120af84f870fd814d5980c945c0e1f1ecbb679d58d8368bdf29b',
-              sha256: 'd7f4745ace4d120af84f870fd814d5980c945c0e1f1ecbb679d58d8368bdf29b',
-              byteLength: 16342972,
-              bundleManifestSha256:
-                '2e0279435ecb3b17434899460d8d107ad8d34dc1db878de74609b0b7e018257c',
-              bundleFingerprint: 'e2a1dd3164b02f6d9bbbdb739ca10bea03c00e772e817e2832b6a90b095d679a',
-              shardIndex: 2,
-              shardCount: 6,
-              rosterSha256: '7ddc5565c6f4abf2c22a06501b0860d3e1b70753f7e758d7a445d3dc5090cf60',
-              memberCount: 10,
-              uncompressedByteLength: 31186016,
-            },
-            {
-              format: 'dnaforge-portable-prepared-reference-full-tier-shard.br.v1',
-              relativePath:
-                'objects/sha256/a5/a5f4c91577d23ca265edef3baae3e058312ddbced45b0d83d2241b21fa00fa4b',
-              sha256: 'a5f4c91577d23ca265edef3baae3e058312ddbced45b0d83d2241b21fa00fa4b',
-              byteLength: 1860673,
-              bundleManifestSha256:
-                '2e0279435ecb3b17434899460d8d107ad8d34dc1db878de74609b0b7e018257c',
-              bundleFingerprint: 'e2a1dd3164b02f6d9bbbdb739ca10bea03c00e772e817e2832b6a90b095d679a',
-              shardIndex: 3,
-              shardCount: 6,
-              rosterSha256: '3c24f83e8bff39e1b4f1761250d34dd09454bbedafce029fbeadad31fd106913',
-              memberCount: 3,
-              uncompressedByteLength: 1878487,
-            },
-            {
-              format: 'dnaforge-portable-prepared-reference-full-tier-shard.br.v1',
-              relativePath:
-                'objects/sha256/ed/ed16a2e9e37670127362be5b1cd007df6d49f3c2e52f43de5262ed238a00e6a6',
-              sha256: 'ed16a2e9e37670127362be5b1cd007df6d49f3c2e52f43de5262ed238a00e6a6',
-              byteLength: 1972376,
-              bundleManifestSha256:
-                '2e0279435ecb3b17434899460d8d107ad8d34dc1db878de74609b0b7e018257c',
-              bundleFingerprint: 'e2a1dd3164b02f6d9bbbdb739ca10bea03c00e772e817e2832b6a90b095d679a',
-              shardIndex: 4,
-              shardCount: 6,
-              rosterSha256: 'fe2cc6f8cf02ed3a8c7760672b5e7401fac6d1b24f2224f1c8e737faef105b0e',
-              memberCount: 17,
-              uncompressedByteLength: 13762552,
-            },
-            {
-              format: 'dnaforge-portable-prepared-reference-full-tier-shard.br.v1',
-              relativePath:
-                'objects/sha256/9b/9be695549640783851cf0958bd4466661054453ce84594796aacd64bfd17370d',
-              sha256: '9be695549640783851cf0958bd4466661054453ce84594796aacd64bfd17370d',
-              byteLength: 7243316,
-              bundleManifestSha256:
-                '2e0279435ecb3b17434899460d8d107ad8d34dc1db878de74609b0b7e018257c',
-              bundleFingerprint: 'e2a1dd3164b02f6d9bbbdb739ca10bea03c00e772e817e2832b6a90b095d679a',
-              shardIndex: 5,
-              shardCount: 6,
-              rosterSha256: '897e6641f79295b28ced840786f48cdeaaee40b4a35302ca1b1d1d824b0af7b3',
-              memberCount: 2,
-              uncompressedByteLength: 28333820,
-            },
-          ],
-        },
-      } as const),
+      preparedBundle: pinnedHostedReferenceBundle('ce11'),
       provenance: Object.freeze({
         provider: 'WormBase',
         datasetId: 'GCF_000002985.6',
