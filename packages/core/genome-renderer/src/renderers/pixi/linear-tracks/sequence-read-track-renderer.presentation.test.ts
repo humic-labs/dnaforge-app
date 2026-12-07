@@ -156,7 +156,7 @@ it('marks covered consensus differences at subpixel zoom while leaving ambiguous
       pathMapper: { ...args.pathMapper, pixelsPerBp: 0.5, bpLeftX: (bp) => bp * 0.5 },
       viewportBpRange: { start: 0, end: 10 },
     });
-    expect(rect.mock.calls).toEqual([[3.5 * 0.5 - 2, 62, 4, 14]]);
+    expect(rect.mock.calls).toEqual([[3.5 * 0.5 - 0.75, 59, 1.5, 19]]);
   } finally {
     renderer.unmount(container);
   }
@@ -180,19 +180,59 @@ it.each(['alignment', 'sanger'] as const)(
     const args = paintArgs(container, data);
     const rect = vi.spyOn(container.children[1] as Graphics, 'rect');
     try {
-      let anchor: number | undefined;
-      for (const progress of [0, 0.5, 1, 0.5, 0]) {
+      const fill = vi.spyOn(container.children[1] as Graphics, 'fill');
+      for (const [scale, progress] of [[0.5, 0], [3.5, 0.5], [10, 1], [3.5, 0.5], [0.5, 0]]) {
         rect.mockClear();
-        renderer.paint({ ...args, pathMapper: { ...args.pathMapper, sequenceOpacity: progress } });
-        const width = 4 + 5 * progress;
-        const changed = rect.mock.calls.filter(
-          ([x, , w, h]) => x === 25 - width / 2 && w === width && h === 14 - 12 * progress
+        fill.mockClear();
+        renderer.paint({
+          ...args,
+          pathMapper: { ...args.pathMapper, pixelsPerBp: scale, bpLeftX: bp => bp * scale, sequenceOpacity: progress },
+        });
+        const width = Math.max(1.5, scale);
+        const columns = rect.mock.calls.filter(([x, , w, h]) =>
+          x === 2.5 * scale - width / 2 && w === width && h >= (kind === 'sanger' ? 90 : 19)
         );
-        expect(changed).toHaveLength(1);
-        const bottom = changed[0][1] + changed[0][3];
-        anchor ??= bottom;
-        expect(bottom).toBe(anchor);
+        expect(columns).toHaveLength(1);
+        const highlights = fill.mock.calls.map(([style]) => style).filter(
+          style => typeof style === 'object' && style !== null && 'color' in style && style.color === 0xef4444
+        );
+        expect(highlights).toHaveLength(1);
+        expect(highlights[0]).toMatchObject({
+          alpha: expect.closeTo(0.32 * (1 - progress) + (kind === 'sanger' ? 0.16 : 0.20) * progress),
+        });
         expect(renderer.getDiagnostics(container)?.baseGlyphs).toBe(progress > 0 ? 6 : 0);
+      }
+    } finally {
+      renderer.unmount(container);
+    }
+  }
+);
+
+it.each([1, 2, 3])(
+  'narrows all four waveform strokes as peaks get closer at display scale %s',
+  (resolution) => {
+    const renderer = new rendererModule.PixiSequenceReadTrackRenderer();
+    const container = renderer.mount(mountArgs);
+    const args = paintArgs(container, readData());
+    const strokes = vi.spyOn(container.children[2] as Graphics, 'stroke');
+    try {
+      let previousInkWidth = 2;
+      for (const scale of [8, 4, 2, 1, 0.5, 0.25]) {
+        strokes.mockClear();
+        renderer.paint({
+          ...args,
+          renderer: { resolution } as TrackPaintArgs['renderer'],
+          pathMapper: { ...args.pathMapper, pixelsPerBp: scale, bpLeftX: (bp) => scale * bp },
+        });
+        expect(strokes).toHaveBeenCalledTimes(4);
+        const style = strokes.mock.calls[0][0] as { width: number; alpha: number };
+        expect(style.width).toBeGreaterThanOrEqual(1 / resolution);
+        const inkWidth = style.width * style.alpha;
+        expect(inkWidth).toBeGreaterThan(0);
+        expect(inkWidth).toBeLessThan(previousInkWidth);
+        if (scale === 8) expect(inkWidth).toBe(1.25);
+        if (scale <= 0.5) expect(inkWidth).toBeLessThan(0.2);
+        previousInkWidth = inkWidth;
       }
     } finally {
       renderer.unmount(container);
