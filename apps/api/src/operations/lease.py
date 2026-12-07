@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 from typing import BinaryIO
 
+from ..file_lock import unlock_file
 from .contracts import RuntimeOwnerConflict
 
 
@@ -46,7 +47,7 @@ class RuntimeScopeLease:
         if file is None:
             return
         try:
-            self._unlock(file)
+            unlock_file(file)
         finally:
             file.close()
             self._file = None
@@ -67,19 +68,6 @@ class RuntimeScopeLease:
         import fcntl
 
         fcntl.flock(file.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-
-    @staticmethod
-    def _unlock(file: BinaryIO) -> None:
-        if os.name == "nt":
-            import msvcrt
-
-            file.seek(0)
-            msvcrt.locking(file.fileno(), msvcrt.LK_UNLCK, 1)
-            return
-
-        import fcntl
-
-        fcntl.flock(file.fileno(), fcntl.LOCK_UN)
 
     def __enter__(self) -> RuntimeScopeLease:
         self.acquire()

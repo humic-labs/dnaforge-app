@@ -3,22 +3,21 @@
 from __future__ import annotations
 
 import asyncio
-import errno
 import json
 import os
 import subprocess
 import sys
-import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from types import TracebackType
-from typing import Any, BinaryIO
+from typing import Any
 from uuid import uuid4
 
 import httpx
 
+from .file_lock import lock_file, unlock_file
 from .managed_operations_cli import (
     OperationConnection,
     describe_runtimes,
@@ -536,45 +535,12 @@ async def _app_launch_lock() -> AsyncIterator[None]:
     path.parent.mkdir(parents=True, exist_ok=True)
     descriptor = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
     with os.fdopen(descriptor, "r+b", buffering=0) as file:
-        await asyncio.to_thread(_lock_file, file)
+        await asyncio.to_thread(lock_file, file)
         try:
             yield
         finally:
-            _unlock_file(file)
+            unlock_file(file)
 
-
-def _lock_file(file: BinaryIO) -> None:
-    if os.name == "nt":
-        import msvcrt
-
-        if file.seek(0, os.SEEK_END) == 0:
-            file.write(b"\0")
-        while True:
-            file.seek(0)
-            try:
-                msvcrt.locking(file.fileno(), msvcrt.LK_NBLCK, 1)
-                return
-            except OSError as exc:
-                if exc.errno not in {errno.EACCES, errno.EAGAIN, errno.EDEADLK}:
-                    raise
-                time.sleep(0.1)
-
-    import fcntl
-
-    fcntl.flock(file.fileno(), fcntl.LOCK_EX)
-
-
-def _unlock_file(file: BinaryIO) -> None:
-    if os.name == "nt":
-        import msvcrt
-
-        file.seek(0)
-        msvcrt.locking(file.fileno(), msvcrt.LK_UNLCK, 1)
-        return
-
-    import fcntl
-
-    fcntl.flock(file.fileno(), fcntl.LOCK_UN)
 
 
 async def run_external_mcp(
