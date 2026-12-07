@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { beforeEach, describe, expect, it } from 'vitest';
-import { initializeTestSchema } from '../../../../test/initializeTestSchema';
+import { initPlatform } from '../../../../platform';
 import { createEntityReference } from '../../../../db/entity-references';
 import { MVSData } from 'molstar/lib/extensions/mvs/mvs-data';
 import { createMolecularComparison } from '../structure3d/utils/molecularComparison';
@@ -17,7 +17,7 @@ const coordinateSha256 = 'd475d1656749714ddef3f00c0f07674d39db634924dd7a3e022f19
 
 describe('saved protein run version navigation', () => {
   beforeEach(async () => {
-    await initializeTestSchema();
+    await initPlatform();
     useCanvasStore.getState().reset();
   });
 

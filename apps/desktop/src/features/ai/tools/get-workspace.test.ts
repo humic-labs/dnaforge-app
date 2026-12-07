@@ -7,7 +7,7 @@ import { resetCanvasStore, mockUUID, execTool as executeTool } from './test-help
 import { useWorkspaceStore } from '../../../stores/workspaceStore';
 import { bindCatalogEntityToFile, registerCatalogEntity, registerWorkspaceFile } from '../../../db/workspace-catalog';
 import { clearMockData } from '../../../test/platform-mocks';
-import { initializeTestSchema } from '../../../test/initializeTestSchema';
+import { initPlatform } from '../../../platform';
 import { createElement } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { ToolResultDisplay } from '../../../components/chat/ToolResultDisplay';
@@ -213,7 +213,7 @@ describe('get_workspace tool', () => {
 
     beforeEach(async () => {
       clearMockData();
-      await initializeTestSchema();
+      await initPlatform();
       await registerCatalogEntity({
         id: 'first-notebook',
         type: 'notebook',

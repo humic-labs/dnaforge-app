@@ -5,7 +5,7 @@ import {
   getCatalogEventsForEntity,
   getCatalogFileForPath,
 } from '../../db/workspace-catalog';
-import { initializeTestSchema } from '../../test/initializeTestSchema';
+import { initPlatform } from '../../platform';
 import { clearMockData, MockFsModule } from '../../test/platform-mocks';
 import {
   appendProtocolRunTextAmendment,
@@ -23,7 +23,7 @@ import {
 describe('native protocol packages', () => {
   beforeEach(async () => {
     clearMockData();
-    await initializeTestSchema();
+    await initPlatform();
   });
 
   it('creates, catalogs, and reopens a provider-neutral protocol', async () => {

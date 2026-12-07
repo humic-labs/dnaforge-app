@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { clearMockData } from '../../test/platform-mocks';
-import { initializeTestSchema } from '../../test/initializeTestSchema';
-import { platform } from '../../platform';
+import { initPlatform, platform } from '../../platform';
 import {
   archiveWorkspace,
   archiveWorkspaceByPath,
@@ -25,7 +24,7 @@ async function seedManagedWorkspace(uuid: string, name: string, lastOpened: numb
 describe('workspace library', () => {
   beforeEach(async () => {
     clearMockData();
-    await initializeTestSchema();
+    await initPlatform();
   });
 
   it('lists registered writable projects newest-opened first regardless of Git tracking', async () => {

@@ -1,14 +1,13 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { platform } from '../../platform';
+import { initPlatform, platform } from '../../platform';
 import { clearMockData } from '../../test/platform-mocks';
-import { initializeTestSchema } from '../../test/initializeTestSchema';
 import { listProjectEditFolders, mergeProjectEditFolders } from './project-edit-folders';
 import { managedSequenceEditAccess } from '../lims/public/registry-record-edit-access';
 
 describe('durable project editing availability', () => {
   beforeEach(async () => {
     clearMockData();
-    await initializeTestSchema();
+    await initPlatform();
   });
 
   it('keeps an active legacy project editable without a sidebar folder or managed repo UUID', async () => {

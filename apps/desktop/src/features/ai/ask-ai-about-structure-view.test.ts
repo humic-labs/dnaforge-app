@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, expect, it, vi } from 'vitest';
-import { initializeTestSchema } from '../../test/initializeTestSchema';
+import { initPlatform } from '../../platform';
 import { createEntityReference } from '../../db/entity-references';
 import { coordinateDigest } from '../../shared/molecular-view';
 import {
@@ -26,7 +26,7 @@ vi.mock('../molecular-documents/public/references', () => ({
 }));
 
 beforeEach(async () => {
-  await initializeTestSchema();
+  await initPlatform();
   picker.mockReset();
   capture.mockReset();
   resolveDocument.mockReset();

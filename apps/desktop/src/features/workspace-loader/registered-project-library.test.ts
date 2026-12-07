@@ -1,7 +1,6 @@
 import { beforeEach, expect, it } from 'vitest';
 import { clearMockData } from '../../test/platform-mocks';
-import { initializeTestSchema } from '../../test/initializeTestSchema';
-import { platform } from '../../platform';
+import { initPlatform, platform } from '../../platform';
 import {
   archiveWorkspaceByPath,
   listWorkspaceLibrary,
@@ -12,7 +11,7 @@ import {
 
 beforeEach(async () => {
   clearMockData();
-  await initializeTestSchema();
+  await initPlatform();
 });
 
 it('keeps untracked writable projects discoverable and recoverable across library refreshes', async () => {

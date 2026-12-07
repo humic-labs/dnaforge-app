@@ -5,7 +5,7 @@ import {
   setFileTree,
   setMockFileContent,
 } from '../test/platform-mocks';
-import { initializeTestSchema } from '../test/initializeTestSchema';
+import { initPlatform } from '../platform';
 import { expectNoProjectMemoryFilesWritten } from '../test/project-memory-guards';
 import {
   clearCatalogProjectionForWorkspaceRoot,
@@ -23,7 +23,7 @@ import { scopedProjectionId } from '../shared/workspace-scoped-identity';
 describe('project memory catalog projection', () => {
   beforeEach(async () => {
     clearMockData();
-    await initializeTestSchema();
+    await initPlatform();
   });
 
   it('rebuilds catalog entities, file bindings, and events after SQLite projection loss', async () => {

@@ -12,7 +12,7 @@ import {
   MockFsModule,
   setMockFileContent,
 } from '../test/platform-mocks';
-import { initializeTestSchema } from '../test/initializeTestSchema';
+import { initPlatform } from '../platform';
 import {
   getCatalogEntity,
   getCatalogEventsForEntity,
@@ -61,7 +61,7 @@ function selectionDocument(): SavedResidueSelectionDocument {
 describe('saved residue selection artifacts', () => {
   beforeEach(async () => {
     clearMockData();
-    await initializeTestSchema();
+    await initPlatform();
   });
 
   it('creates a visible portable artifact and indexes stable selection identity', async () => {
