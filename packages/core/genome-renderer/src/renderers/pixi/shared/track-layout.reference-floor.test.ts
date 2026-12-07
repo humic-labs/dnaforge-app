@@ -64,6 +64,25 @@ describe('computeUnifiedLayout — reference envelope floor ', () => {
     expect(single.revStrandCenter).toBe(single.fwdStrandBottom);
     expect(single.totalHeight).toBeLessThan(paired.totalHeight);
   });
+  it.each([
+    [2, 0],
+    [3.5, 0.5],
+    [5, 1],
+  ])(
+    'reveals reference strands and read bases together at %s pixels per base',
+    (pixelsPerBp, progress) => {
+      const input = inputs({ hasSequence: true, pixelsPerBp });
+      const layout = computeUnifiedLayout({
+        ...input,
+        state: { ...input.state, sequencePresentation: { compactReferenceTrack: true } },
+      });
+      expect(layout.sequenceOpacity).toBe(progress);
+      expect(layout.sequenceRevealProgress).toBe(progress);
+      expect(layout.sequenceVisible).toBe(progress > 0);
+      expect(layout.fwdStrandBottom - layout.fwdStrandTop).toBeCloseTo(layout.rowHeight * progress);
+    }
+  );
+
   it('keeps the reference envelope tall enough for its gutter controls with no annotation lanes', () => {
     const layout = computeUnifiedLayout(inputs({ trackStackEndReservePx: 32 }));
 

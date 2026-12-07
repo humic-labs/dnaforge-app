@@ -20,6 +20,11 @@ const smoothstep = (start: number, end: number, value: number) => {
   return p * p * (3 - 2 * p);
 };
 
+export function readTrackDetailProgress(pixelsPerBp: number, viewportSpanPx: number): number {
+  const onset = Math.max(2, indexedSequenceFullViewportDensity(viewportSpanPx));
+  return smoothstep(onset, onset + 3, pixelsPerBp);
+}
+
 export function indexedSequenceFontSize(pixelsPerBp: number): number {
   return Math.max(
     INDEXED_SEQUENCE_ZOOM.minFontSize,

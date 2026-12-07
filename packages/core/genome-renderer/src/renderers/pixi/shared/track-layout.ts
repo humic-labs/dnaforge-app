@@ -1,5 +1,6 @@
 import {
   canvasCdsMetrics,
+  readTrackDetailProgress,
   CDS_GLYPH_STYLE,
   cdsReplacementZoomPresentation,
   cdsZoomBandCenterOffset,
@@ -560,6 +561,7 @@ function unifiedLayoutCompactMetrics(args: {
 
 function unifiedLayoutTranslationEnvelope(args: {
   compactScale: number;
+  residueReveal: number;
   translationLabelH: number;
   aaTrackHeight: number;
   orfTrackHeight: number;
@@ -587,7 +589,9 @@ function unifiedLayoutTranslationEnvelope(args: {
     sequenceVisible: args.sequenceVisible,
     pixelsPerBp: args.pixelsPerBp,
   });
-  const residueRowHeight = residueLabelsVisible ? RESIDUE_NUMBER_ROW_HEIGHT * args.compactScale : 0;
+  const residueRowHeight = residueLabelsVisible
+    ? RESIDUE_NUMBER_ROW_HEIGHT * args.compactScale * args.residueReveal
+    : 0;
   const orfLaneHeight = args.orfTrackHeight;
   const orfLaneGap = ORF_LANE_GAP * args.compactScale;
   return {
@@ -808,12 +812,19 @@ export function computeUnifiedLayout(inputs: UnifiedLayoutInputs): UnifiedLayout
     pixelsPerBp,
     sequenceViewportSpanPx
   );
-  const sequenceVisible = hasSequence && reveal.sequenceVisible;
-  const sequenceOpacity = sequenceVisible ? reveal.sequenceOpacity : 0;
-  const sequenceRevealProgress = reveal.sequenceRevealProgress;
+  const readView = state.sequencePresentation?.compactReferenceTrack === true;
+  const readProgress = readView
+    ? readTrackDetailProgress(pixelsPerBp, sequenceViewportSpanPx)
+    : undefined;
+  const sequenceRevealProgress = sequenceAvailable
+    ? (readProgress ?? reveal.sequenceRevealProgress)
+    : 0;
+  const sequenceVisible =
+    hasSequence && (readView ? sequenceRevealProgress > 0 : reveal.sequenceVisible);
+  const sequenceOpacity = sequenceVisible ? (readProgress ?? reveal.sequenceOpacity) : 0;
   const sequenceFontSize = reveal.sequenceFontSize;
   const reserveSequenceLayoutEnvelope =
-    inputs.reserveSequenceLayoutEnvelope === true && sequenceAvailable;
+    !readView && inputs.reserveSequenceLayoutEnvelope === true && sequenceAvailable;
 
   const rowHeight = sequenceRowHeightForFontSize(sequenceFontSize);
   const layoutRowHeight = reserveSequenceLayoutEnvelope
@@ -885,12 +896,13 @@ export function computeUnifiedLayout(inputs: UnifiedLayoutInputs): UnifiedLayout
     orfLaneStep,
   } = unifiedLayoutTranslationEnvelope({
     compactScale,
+    residueReveal: readProgress ?? 1,
     translationLabelH,
     aaTrackHeight,
     orfTrackHeight: indexedAaTrackHeight,
     showResidueNumbers: inputs.state.showResidueNumbers,
     reserveSequenceLayoutEnvelope,
-    sequenceVisible: reveal.sequenceVisible,
+    sequenceVisible: readView ? sequenceVisible : reveal.sequenceVisible,
     pixelsPerBp,
     cdsLanes: inputs.cdsLanes,
     orfForwardLanes: inputs.orfForwardLanes,
@@ -1060,12 +1072,11 @@ export function computeUnifiedLayout(inputs: UnifiedLayoutInputs): UnifiedLayout
     rulerY = Math.min(rulerY, drawnBottom + sectionGap);
   }
 
-  const totalHeight =
-    state.sequencePresentation?.compactReferenceTrack
-      ? rulerY + rulerH
-      : inputs.trackStackEndReservePx === undefined
-        ? y
-        : Math.max(y, TRACK_MANAGEMENT_REFERENCE_MIN_HEIGHT_PX);
+  const totalHeight = state.sequencePresentation?.compactReferenceTrack
+    ? rulerY + rulerH
+    : inputs.trackStackEndReservePx === undefined
+      ? y
+      : Math.max(y, TRACK_MANAGEMENT_REFERENCE_MIN_HEIGHT_PX);
 
   const { offset, trackScrollTop, maxTrackScrollTop, trackContentHeight } = computeTrackStackOffset(
     {

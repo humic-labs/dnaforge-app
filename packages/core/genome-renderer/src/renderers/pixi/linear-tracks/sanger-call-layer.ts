@@ -15,6 +15,7 @@ import {
   BP_COORDINATE_CHUNK_SIZE,
   bpCoordinateDelta,
 } from '../overview/bp-coordinate-packing';
+import { readVariantMark } from './read-variant-mark';
 import { readColumnProjection } from './sequence-read-camera';
 import { destroyLayerShader } from '../shared/pixi-shader-lifecycle';
 import {
@@ -66,6 +67,7 @@ uniform mat3 uProjectionMatrix, uWorldTransformMatrix, uTransformMatrix;
 ${readColumnProjection}
 uniform vec4 uMetrics;
 uniform vec4 uStyle;
+uniform vec2 uVariantSize;
 varying vec4 vColor;
 varying vec2 vUv;
 varying vec4 vRepeat;
@@ -79,7 +81,7 @@ void main() {
   float fontScale = uStyle.x;
   float opacity = uStyle.y;
   float dark = uStyle.z;
-  float qualityOpacity = clamp((scale-1.0)/2.0, 0.0, 1.0);
+
   vec2 pos = vec2(x+aCorner.x*scale, mix(uMetrics.x,uMetrics.z+uMetrics.w,aCorner.y));
   vec3 ink = mix(vec3(51,65,85), vec3(226,232,240), dark);
   vRepeat = vec4(0.0);
@@ -88,18 +90,16 @@ void main() {
   vLetter = step(4.5,kind);
   if (kind < 2.5) {
     float centerY = uMetrics.z + uMetrics.w * 0.5;
-    vec2 marker = vec2(x + scale*0.5 + (aCorner.x-0.5)*4.0, centerY + (aCorner.y-0.5)*14.0);
-    pos = mix(marker,pos,opacity);
-    vec3 overviewColor = kind < 0.5 ? vec3(198,35,70) : vec3(192,85,8);
-    vec3 detailColor = kind < 0.5 ? vec3(239,68,68) : vec3(249,115,22);
-    float detailAlpha = kind < 0.5 ? 0.16 : (kind < 1.5 ? 0.22 : 0.0);
-    vColor = vec4(mix(overviewColor,detailColor,opacity)/255.0,mix(1.0,detailAlpha,opacity));
+    pos = vec2(x + scale*0.5 + (aCorner.x-0.5)*uVariantSize.x,
+               centerY + 7.0 - (1.0-aCorner.y)*uVariantSize.y);
+    vec3 color = kind < 0.5 ? vec3(198,35,70) : vec3(192,85,8);
+    vColor = vec4(color/255.0,1.0);
   } else if (kind < 3.5) {
-    pos.y = uMetrics.z - (1.0-aCorner.y)*max(1.0,22.0*value);
-    vColor = vec4(mix(vec3(15,23,42), vec3(226,232,240), dark)/255.0,(0.05+0.13*value)*qualityOpacity);
+    pos.y = uMetrics.z - (1.0-aCorner.y)*max(1.0,(uMetrics.z-uMetrics.y)*value);
+    vColor = vec4(mix(vec3(15,23,42), vec3(226,232,240), dark)/255.0,(0.05+0.13*value)*opacity);
   } else if (kind < 4.5) {
-    pos = vec2(x+scale-1.0+aCorner.x,uMetrics.y+22.0*aCorner.y);
-    vColor = vec4(vec3(148,163,184)/255.0,0.18*step(2.0,scale));
+    pos = vec2(x+scale-1.0+aCorner.x,mix(uMetrics.y,uMetrics.z,aCorner.y));
+    vColor = vec4(vec3(148,163,184)/255.0,0.18*opacity);
   } else {
     vec2 offset = mix(aGlyph.xy,aGlyph.zw,aCorner)*fontScale;
     pos = vec2(x+scale*0.5+offset.x, uMetrics.z+uMetrics.w*0.5+offset.y);
@@ -207,6 +207,7 @@ export class SangerCallLayer {
   private readonly shader: Shader;
   private readonly mesh: Mesh<Geometry, Shader>;
   private readonly layout = new Float32Array(4);
+  private readonly variantSize = new Float32Array(2);
   private readonly style = new Float32Array(4);
   private last?: Read;
   private marks: Mark[] = [];
@@ -255,6 +256,7 @@ export class SangerCallLayer {
         callUniforms: {
           uCamera: { value: camera, type: 'vec4<f32>' },
           uMetrics: { value: this.layout, type: 'vec4<f32>' },
+          uVariantSize: { value: this.variantSize, type: 'vec2<f32>' },
           uStyle: { value: this.style, type: 'vec4<f32>' },
         },
       },
@@ -286,10 +288,10 @@ export class SangerCallLayer {
       Number(args.theme.mode === 'dark'),
       0,
     ]);
+    const mark = readVariantMark(args.pathMapper.pixelsPerBp, metrics.letterOpacity);
+    this.variantSize.set([mark.width, mark.height]);
     this.geometry.instanceCount =
-      metrics.letterOpacity === 0 && args.pathMapper.pixelsPerBp <= 1
-        ? this.offsets[QUALITY]
-        : this.marks.length;
+      metrics.letterOpacity === 0 ? this.offsets[QUALITY] : this.marks.length;
     this.mesh.visible = this.geometry.instanceCount > 0;
   }
   private rebuild(data: Read) {
@@ -339,12 +341,11 @@ export class SangerCallLayer {
       bufferUploadCount: this.builds,
     };
     if (!this.mesh.visible) return counts;
-    const scale = args.pathMapper.pixelsPerBp;
     const start = Math.max(0, Math.floor(args.viewportBpRange.start)),
       end = Math.min(args.chromosome.length, Math.ceil(args.viewportBpRange.end));
     const count = (columns: number[]) =>
       firstBaseAtOrAfter(columns, end) - firstBaseAtOrAfter(columns, start);
-    if (scale > 1) counts.qualityBars = count(this.columnsByKind[QUALITY]);
+    if (this.style[1] > 0) counts.qualityBars = count(this.columnsByKind[QUALITY]);
     counts.mutationColumns = count(this.columnsByKind[MUTATION]);
     counts.deletionColumns = count(this.columnsByKind[DELETION]);
     if (this.style[1] > 0) {
@@ -384,7 +385,7 @@ export class SangerCallLayer {
       for (const type of [QUALITY, LETTER, GAPS]) {
         if (
           type === QUALITY
-            ? scale <= 1 || lettersTop <= top || lettersTop - 22 >= bottom
+            ? this.style[1] <= 0 || lettersTop <= top || this.layout[1] >= bottom
             : this.style[1] <= 0 || basesVisible
         )
           continue;
@@ -392,11 +393,10 @@ export class SangerCallLayer {
           const x = args.pathMapper.bpLeftX(column);
           if (kind === QUALITY) {
             if (
-              scale > 1 &&
               x < rightClip &&
               x + scale > leftClip &&
               lettersTop > top &&
-              lettersTop - Math.max(1, 22 * value) < bottom
+              lettersTop - Math.max(1, (lettersTop - this.layout[1]) * value) < bottom
             )
               qualityVisible = true;
           } else if (glyph && this.style[1] > 0) {

@@ -162,6 +162,44 @@ it('marks covered consensus differences at subpixel zoom while leaving ambiguous
   }
 });
 
+it.each(['alignment', 'sanger'] as const)(
+  'keeps one mutation mark attached to its base during the %s reveal',
+  (kind) => {
+    const renderer = new rendererModule.PixiSequenceReadTrackRenderer();
+    const container = renderer.mount(mountArgs);
+    const data: SequenceReadTrackData =
+      kind === 'sanger'
+        ? { ...readData(), mutationColumns: [2] }
+        : {
+            kind,
+            label: 'Consensus',
+            isConsensus: true,
+            alignedReference: 'ACGTAC',
+            alignedQuery: 'ACTTAC',
+          };
+    const args = paintArgs(container, data);
+    const rect = vi.spyOn(container.children[1] as Graphics, 'rect');
+    try {
+      let anchor: number | undefined;
+      for (const progress of [0, 0.5, 1, 0.5, 0]) {
+        rect.mockClear();
+        renderer.paint({ ...args, pathMapper: { ...args.pathMapper, sequenceOpacity: progress } });
+        const width = 4 + 5 * progress;
+        const changed = rect.mock.calls.filter(
+          ([x, , w, h]) => x === 25 - width / 2 && w === width && h === 14 - 12 * progress
+        );
+        expect(changed).toHaveLength(1);
+        const bottom = changed[0][1] + changed[0][3];
+        anchor ??= bottom;
+        expect(bottom).toBe(anchor);
+        expect(renderer.getDiagnostics(container)?.baseGlyphs).toBe(progress > 0 ? 6 : 0);
+      }
+    } finally {
+      renderer.unmount(container);
+    }
+  }
+);
+
 describe('Sanger read paint ownership', () => {
   it('attests only the exact successfully painted Sanger data', () => {
     const renderer = new rendererModule.PixiSequenceReadTrackRenderer();

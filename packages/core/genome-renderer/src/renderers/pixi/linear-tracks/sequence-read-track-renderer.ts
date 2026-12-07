@@ -1,4 +1,6 @@
 import { Container, Graphics, RendererType, Text, type Renderer } from 'pixi.js';
+import { readTrackDetailProgress } from '@waypoint/sequence-utils/rendering';
+import { readVariantMark } from './read-variant-mark';
 import { updateReadCamera } from './sequence-read-camera';
 import { SangerWaveformMesh } from './sanger-waveform-mesh';
 import { firstBaseAtOrAfter, SangerCallLayer } from './sanger-call-layer';
@@ -140,8 +142,8 @@ function sampleAmplitude(samples: ReadonlyArray<number>, index: number): number 
 function readLetterOpacity(args: TrackPaintArgs): number {
   if (args.pathMapper.sequenceVisible === false) return 0;
   return (
-    (args.pathMapper.sequenceOpacity ?? 1) *
-    Math.max(0, Math.min(1, (args.pathMapper.pixelsPerBp - 2) / 3))
+    args.pathMapper.sequenceOpacity ??
+    readTrackDetailProgress(args.pathMapper.pixelsPerBp, args.viewportWidthPx)
   );
 }
 
@@ -177,8 +179,16 @@ function changedAlignmentColumns(data: Alignment) {
   return columns;
 }
 
-function paintVariantMark(graphics: Graphics, x: number, y: number, gap: boolean, alpha: number) {
-  graphics.rect(x - 2, y - 7, 4, 14).fill({ color: gap ? 0xc05508 : 0xc62346, alpha });
+function paintVariantMark(
+  graphics: Graphics,
+  x: number,
+  centerY: number,
+  gap: boolean,
+  mark: ReturnType<typeof readVariantMark>
+) {
+  graphics
+    .rect(x - mark.width / 2, centerY + 7 - mark.height, mark.width, mark.height)
+    .fill({ color: gap ? 0xc05508 : 0xc62346 });
 }
 
 function drawBase(
@@ -248,7 +258,7 @@ function sangerLayout(args: TrackPaintArgs, hasCaption: boolean) {
     };
   }
   const traceTop = 2;
-  const qualityHeight = 22;
+  const qualityHeight = 22 * readLetterOpacity(args);
   const lettersTop = height - Math.min(4, Math.floor(height * 0.03)) - letterHeight;
   const baseline = lettersTop - qualityHeight;
   const traceHeight = Math.max(0, baseline - traceTop - 1);
@@ -487,28 +497,27 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
     const pixelsPerBase = args.pathMapper.pixelsPerBp;
     const baseY = state.label?.visible ? 29 : args.layoutEntry.height / 2;
     const letterOpacity = readLetterOpacity(args);
-    if (letterOpacity < 1) {
-      const columns = changedAlignmentColumns(data);
-      let lastX = -Infinity;
-      for (
-        let i = firstBaseAtOrAfter(columns, bounds.start);
-        i < columns.length && columns[i] < bounds.end;
-        i++
-      ) {
-        const c = columns[i];
-        const x = args.pathMapper.bpLeftX(c) + pixelsPerBase / 2;
-        if (x - lastX >= 1) {
-          paintVariantMark(
-            state.marks,
-            x,
-            baseY,
-            data.alignedReference[c] === '-' || data.alignedQuery[c] === '-',
-            1 - letterOpacity
-          );
-          lastX = x;
-        }
-        if (!letterOpacity) counts.mutationColumns++;
+    const mark = readVariantMark(pixelsPerBase, letterOpacity);
+    const columns = changedAlignmentColumns(data);
+    let lastX = -Infinity;
+    for (
+      let i = firstBaseAtOrAfter(columns, bounds.start);
+      i < columns.length && columns[i] < bounds.end;
+      i++
+    ) {
+      const c = columns[i];
+      const x = args.pathMapper.bpLeftX(c) + pixelsPerBase / 2;
+      if (x - lastX >= 1) {
+        paintVariantMark(
+          state.marks,
+          x,
+          baseY,
+          data.alignedReference[c] === '-' || data.alignedQuery[c] === '-',
+          mark
+        );
+        lastX = x;
       }
+      counts.mutationColumns++;
     }
     const spans = data.coveredColumns ?? [bounds];
     for (const span of spans) {
@@ -531,19 +540,9 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
       if (!letterOpacity) continue;
       for (let column = start; column < end; column += 1) {
         const query = data.alignedQuery[column] ?? '-';
-        const reference = data.alignedReference[column] ?? '-';
+        const changed = query.toUpperCase() !== data.alignedReference[column]?.toUpperCase();
         const x = args.pathMapper.bpLeftX(column);
         if (x > args.viewportWidthPx || x + pixelsPerBase < 0) continue;
-        const changed = query.toUpperCase() !== reference.toUpperCase();
-        if (changed) {
-          const color = query === '-' || reference === '-' ? 0xf97316 : 0xef4444;
-          if (letterOpacity > 0)
-            state.marks
-              .rect(x, baseY - 10, Math.max(1, pixelsPerBase), 19)
-              .fill({ color, alpha: 0.2 * letterOpacity });
-          counts.mutationColumns += 1;
-        }
-        if (letterOpacity === 0) continue;
         drawBase(
           state,
           args,
@@ -588,25 +587,24 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
       sangerLayout(args, Boolean(state.label));
     const dark = args.theme.mode === 'dark';
     const letterOpacity = readLetterOpacity(args);
-    const qualityOpacity = Math.max(0, Math.min(1, (pixelsPerBase - 1) / 2));
-    if (letterOpacity < 1) {
-      const y = lettersTop + letterHeight / 2;
-      for (const [columns, gap] of [
-        [mutationSet, false],
-        [deletionSet, true],
-        [data.insertionColumns ?? [], true],
-      ] as const) {
-        for (const pos of columns) {
-          const c = cycle ? ((pos % cycle) + cycle) % cycle : pos;
-          if (c >= bounds.start && c < bounds.end)
-            paintVariantMark(
-              state.marks,
-              args.pathMapper.bpLeftX(c) + pixelsPerBase / 2,
-              y,
-              gap,
-              1 - letterOpacity
-            );
-        }
+    const qualityOpacity = letterOpacity;
+    const mark = readVariantMark(pixelsPerBase, letterOpacity);
+    const y = lettersTop + letterHeight / 2;
+    for (const [columns, gap] of [
+      [mutationSet, false],
+      [deletionSet, true],
+      [data.insertionColumns ?? [], true],
+    ] as const) {
+      for (const pos of columns) {
+        const c = cycle ? ((pos % cycle) + cycle) % cycle : pos;
+        if (c >= bounds.start && c < bounds.end)
+          paintVariantMark(
+            state.marks,
+            args.pathMapper.bpLeftX(c) + pixelsPerBase / 2,
+            y,
+            gap,
+            mark
+          );
       }
     }
     const showBases = letterOpacity > 0;
@@ -616,18 +614,8 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
       const peak = virtual === null ? -1 : calledBaseIndex(data.baseToColumn, virtual);
       const x = args.pathMapper.bpLeftX(column);
       if (x > args.viewportWidthPx || x + pixelsPerBase < 0) continue;
-      if (showBases && mutationSet.has(column)) {
-        state.marks
-          .rect(x, traceTop, pixelsPerBase, lettersTop + letterHeight - traceTop)
-          .fill({ color: 0xef4444, alpha: 0.16 * letterOpacity });
-        counts.mutationColumns += 1;
-      }
-      if (showBases && deletionSet.has(column)) {
-        state.marks
-          .rect(x, traceTop, pixelsPerBase, lettersTop + letterHeight - traceTop)
-          .fill({ color: 0xf97316, alpha: 0.22 * letterOpacity });
-        counts.deletionColumns += 1;
-      }
+      if (mutationSet.has(column)) counts.mutationColumns++;
+      if (deletionSet.has(column)) counts.deletionColumns++;
       if (virtual === null || (peak < 0 && !data.gapped)) continue;
       const quality = peak < 0 ? 0 : Math.max(0, Math.min(1, (data.quality?.[peak] ?? 0) / 40));
       if (qualityOpacity > 0 && quality > 0) {
@@ -645,10 +633,10 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
           barHeight
         );
       }
-      if (peak >= 0 && pixelsPerBase >= 2) {
+      if (peak >= 0 && qualityOpacity > 0) {
         state.marks
           .rect(x + pixelsPerBase - 1, baseline, 1, qualityHeight)
-          .fill({ color: 0x94a3b8, alpha: 0.18 });
+          .fill({ color: 0x94a3b8, alpha: 0.18 * qualityOpacity });
       }
       const mixed = data.mixedCalls?.get(peak);
       if (mixed) counts.mixedCalls += 1;
