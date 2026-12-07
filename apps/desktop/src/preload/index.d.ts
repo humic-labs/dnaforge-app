@@ -1,3 +1,4 @@
+import type * as ipc from '../shared/ipc/contracts';
 import { entityDiscoveryContract } from '../shared/ipc/entity-discovery.contract';
 import { primerArtifactContract } from '../shared/ipc/primer-artifact.contract';
 import { sequenceAlignmentHistoryContract } from '../shared/ipc/sequence-alignment-history.contract';
@@ -9,38 +10,14 @@ import type { LooseSequenceFilesPort } from '../shared/ipc/loose-sequence-files.
 import type { FeedbackPort } from '../shared/ipc/feedback.contract';
 import type { HostedAllowancePort } from '../shared/ipc/hosted-allowance.contract';
 import type { ClientOf } from '../shared/ipc/contract';
-import type { administrationContract } from '../shared/ipc/administration.contract';
-import type { importReviewContract } from '../shared/ipc/import-review.contract';
-import type { notebookContract } from '../shared/ipc/notebook.contract';
-import type { analyticsContract } from '../shared/ipc/analytics.contract';
-import type { molecularCatalogContract } from '../shared/ipc/molecular-catalog.contract';
-import type { configContract } from '../shared/ipc/config.contract';
-import type { startupContract } from '../shared/ipc/startup.contract';
-import type { updateContract } from '../shared/ipc/update.contract';
-import type { keyringContract } from '../shared/ipc/keyring.contract';
-import type { limsContract } from '../shared/ipc/lims.contract';
-import type { scientificDocumentsContract } from '../shared/ipc/scientific-documents.contract';
 import type { RemoteHostsPort } from '../shared/remote-hosts';
 import type { RemoteGenomicsRuntimeStatusEventV1 } from '../shared/remote-genomics-ipc';
 import type { GenericMainSendChannel, MainSendArguments } from '../shared/ipc-contract';
-import type { SqliteIpcValue } from '../shared/sqlite-ipc';
 import type { WorkspaceRendererMutationEvents } from '../shared/workspace-renderer-mutation';
 import type { ThirdPartyNoticesPort } from '../shared/ipc/third-party-notices.contract';
 import type { HtmlViewerDocumentsPort } from '../shared/ipc/html-viewer-documents.contract';
 import type { UpdateSimulationArguments } from '../shared/update-ipc';
 import type { ProteinExperimentWorkersApi } from '../shared/protein-experiment-workers';
-import type {
-  AgentAuthOptionsShape,
-  AgentAuthResultShape,
-  AgentCancelQueryResultShape,
-  AgentCliPathOverridesShape,
-  AgentMcpServerLaunchShape,
-  AgentProviderProbeShape,
-  AgentQueryOptionsShape,
-  AgentQueryResultShape,
-  AgentSdkDetectionShape,
-  AgentTransport,
-} from '../shared/agent-runtime-ipc';
 import type {
   RendererResourceReadResponseShape,
   RendererToolCallResponseShape,
@@ -50,16 +27,7 @@ import type {
   DestructiveFileConfirmResponse,
 } from '../shared/agent-confirm-types';
 import type { LargeFileImportDialogResponse } from '../shared/large-file-import-dialog';
-import type { PackageScratchLeaseSet } from '../shared/package-scratch-capability';
-import type { GitReadLifecycleSnapshot } from '../shared/git-read-ipc';
-import type { AgentHelperLifecycleSnapshot } from '../shared/agent-helper-lifecycle';
-import type { ExternalMcpRegistrationSnapshot } from '../shared/external-mcp-registration';
-import type {
-  CommitChatTurnTerminalStateRequest,
-  CommitChatTurnTerminalStateResult,
-  CreateChatTurnWithUserMessageRequest,
-} from '../shared/chat-turn-ipc';
-import type { RuntimeProfile, RuntimeProvenance } from '../shared/runtime-profile';
+import type { RuntimeProfile } from '../shared/runtime-profile';
 import type {
   AssemblyAnnotationRasterReadRequestV2,
   AssemblyAnnotationRasterReadResultV2,
@@ -76,7 +44,6 @@ import type {
   AssemblyTextureWriteResult,
   AssemblyAnnotationProductSetInventoryReadRequestV1,
   AssemblyAnnotationProductSetInventoryReadResultV1,
-  AssemblyReferenceAssetGenerationV1,
   AssemblyAnnotationSceneDetailReadRequestV1,
   AssemblyAnnotationSceneDetailWireReadResultV1,
   AssemblyAnnotationSceneReadRequest,
@@ -103,21 +70,6 @@ import type {
   WorkspaceTextFileAtomicWriteResult,
 } from '../shared/workspace-file-atomic';
 import type {
-  MigrateNotebookPackageAtPathInput,
-  PrepareNotebookPackageRenameInput,
-  PublishNotebookPackageResult,
-  RecoverNotebookPackageRenameInput,
-  SerializablePublishNotebookPackageInput,
-} from '../shared/notebook-package-ipc';
-import type {
-  HostedAiRawTraceDeletionResult,
-  HostedAiRouteAvailabilityResult,
-  HostedAiContributionGateRequest,
-  HostedAiContributionGateResult,
-} from '../shared/hosted-ai-gateway-ipc';
-import type {
-  WorkspaceSyncHistoryOptions,
-  WorkspaceSyncVersionHistory,
   WorkspaceSyncReplicaLifecycleEvent,
   WorkspaceSyncStatusEvent,
 } from '../shared/workspace-sync-ipc';
@@ -129,48 +81,6 @@ import type {
   MigrationRenderValidationRequest,
   MigrationRenderValidationResponse,
 } from '../shared/benchling-migration-render-validation';
-import type { TrackStoreBridge } from '../shared/track-store';
-import type { TrackViewsBridge } from '../shared/track-view';
-import type { molecularDocumentsContract } from '../shared/ipc/molecular-documents.contract';
-import type { ReferenceAssetsBridge } from './reference-assets';
-import type {
-  LimsApplyImportBatchInput,
-  LimsApplyImportBatchResult,
-  LimsAttachGenomeHypothesisInput,
-  LimsAttachGenomeHypothesisResult,
-  LimsAttachVerifiedGenomeInput,
-  LimsAttachVerifiedGenomeResult,
-  LimsDefineSchemaInput,
-  LimsEntityActionInput,
-  LimsEntityHistoryEntry,
-  LimsEntityHistoryInput,
-  LimsIdScheme,
-  LimsLink,
-  LimsLinkEntitiesInput,
-  LimsReplaceOutgoingRelationshipsInput,
-  LimsReplaceOutgoingRelationshipsResult,
-  LimsPrimerUnionRow,
-  LimsRecordStrainParentGenomeInput,
-  LimsRecordStrainParentGenomeResult,
-  LimsRefineSchemaInput,
-  LimsRegistryPreview,
-  LimsRegistryPreviewInput,
-  LimsRegisterEntityInput,
-  LimsRegistrationBadgeCandidate,
-  LimsRegistrationBadgeInput,
-  LimsRevertEntityResult,
-  LimsSetIdSchemeInput,
-  LimsStrainGenomeSummariesInput,
-  LimsStrainGenomeSummariesResult,
-  LimsStrainGenomeSummary,
-  LimsStrainGenomeSummaryInput,
-  LimsTelemetryInput,
-  LimsAuditRow,
-  LimsSchemaRow,
-  LimsUndoImportBatchInput,
-  LimsUndoImportBatchResult,
-  LimsUpdateEntityInput,
-} from '../shared/lims';
 
 export type {
   GenomeAnnotationCompactGlyphGeometryPayloadItem,
@@ -232,53 +142,7 @@ import type {
   GenomeSessionShell,
   GenomeTrackDescriptor,
 } from '../shared/indexed-genome';
-import type { computeContract } from '../shared/ipc/compute.contract';
-import type { genomeCredentialsContract } from '../shared/ipc/genome-credentials.contract';
-import type { pathContract } from '../shared/ipc/path.contract';
 import type { entityNavigationContract } from '../shared/ipc/entity-navigation.contract';
-import type { dialogContract } from '../shared/ipc/dialog.contract';
-import type { googleSheetsContract } from '../shared/ipc/google-sheets.contract';
-import type { clipboardContract } from '../shared/ipc/clipboard.contract';
-import type { windowContract } from '../shared/ipc/window.contract';
-import type { agentCapabilitiesContract } from '../shared/ipc/agent-capabilities.contract';
-import type { agentAttachmentsContract } from '../shared/ipc/agent-attachments.contract';
-import type { conversationLedgerContract } from '../shared/ipc/conversation-ledger.contract';
-import type { remoteGenomicsContract } from '../shared/ipc/remote-genomics.contract';
-import type { fileAssociationsContract } from '../shared/ipc/file-associations.contract';
-import type { agentSessionContract } from '../shared/ipc/agent-session.contract';
-import type { dbContract } from '../shared/ipc/db.contract';
-import type { shellContract } from '../shared/ipc/shell.contract';
-import type { cloudSyncBackupContract } from '../shared/ipc/cloud-sync-backup.contract';
-import type { cloudSyncContract } from '../shared/ipc/cloud-sync.contract';
-import type { cloudSyncDeepShareContract } from '../shared/ipc/cloud-sync-deep-share.contract';
-import type { fsContract } from '../shared/ipc/fs.contract';
-import type { fsInlineReferenceTargetContract } from '../shared/ipc/fs-inline-reference-target.contract';
-import type { workspaceSamplesContract } from '../shared/ipc/workspace-samples.contract';
-import type { workspaceContract } from '../shared/ipc/workspace.contract';
-import type { workspaceRelocateContract } from '../shared/ipc/workspace-relocate.contract';
-import type { workspaceBrowserContract } from '../shared/ipc/workspace-browser.contract';
-import type { authContract } from '../shared/ipc/auth.contract';
-import type { tracingContract } from '../shared/ipc/tracing.contract';
-import type { agentToolsContract } from '../shared/ipc/agent-tools.contract';
-import type { agentSdkContract } from '../shared/ipc/agent-sdk.contract';
-import type { runtimeContract } from '../shared/ipc/runtime.contract';
-import type { runtimeMemoryPressureOverrideContract } from '../shared/ipc/runtime-memory-pressure-override.contract';
-import type { pdfContract } from '../shared/ipc/pdf.contract';
-import type { benchlingMigrationContract } from '../shared/ipc/benchling-migration.contract';
-import type { agentConfirmContract } from '../shared/ipc/agent-confirm.contract';
-import type { largeFileImportDialogContract } from '../shared/ipc/large-file-import-dialog.contract';
-import type { hostedCodexContract } from '../shared/ipc/hosted-codex.contract';
-import type { internalFixturesContract } from '../shared/ipc/internal-fixtures.contract';
-import type { workspaceNativeDocumentsContract } from '../shared/ipc/workspace-native-documents.contract';
-import type { agentSdkMcpHttpListenerContract } from '../shared/ipc/agent-sdk-mcp-http-listener.contract';
-import type { appDirtyStateContract } from '../shared/ipc/app-dirty-state.contract';
-import type { trackStoreContract } from '../shared/ipc/track-store.contract';
-import type { trackViewsContract } from '../shared/ipc/track-views.contract';
-import type { referenceAssetsContract } from '../shared/ipc/reference-assets.contract';
-import type { hostedAiGatewayContract } from '../shared/ipc/hosted-ai-gateway.contract';
-import type { fsPackagesContract } from '../shared/ipc/fs-packages.contract';
-import type { runtimeProvenanceContract } from '../shared/ipc/runtime-provenance.contract';
-import type { entityReconcileContract } from '../shared/ipc/entity-reconcile.contract';
 import type { SaveAllResult } from '../shared/save-all-result';
 export type { GenomeOpenIntent, GenomeOpenSource, GenomeSessionShell, GenomeTrackDescriptor };
 
@@ -375,38 +239,38 @@ export interface GenomeDebugSnapshot {
 }
 
 export interface ElectronAPI {
-  administration: ClientOf<typeof administrationContract>;
-  importReview: ClientOf<typeof importReviewContract>;
+  administration: ClientOf<typeof ipc.administrationContract>;
+  importReview: ClientOf<typeof ipc.importReviewContract>;
   entityDiscovery: ClientOf<typeof entityDiscoveryContract>;
-  entityReconcile: ClientOf<typeof entityReconcileContract>;
-  notebook: ClientOf<typeof notebookContract>;
+  entityReconcile: ClientOf<typeof ipc.entityReconcileContract>;
+  notebook: ClientOf<typeof ipc.notebookContract>;
   terminal: import('../shared/terminal-port').TerminalPort;
-  startup: ClientOf<typeof startupContract>;
+  startup: ClientOf<typeof ipc.startupContract>;
   platform: NodeJS.Platform;
   sequenceWheel: import('../shared/sequence-wheel-ownership').SequenceWheelBridge;
-  runtime: ClientOf<typeof runtimeContract> &
-    ClientOf<typeof runtimeMemoryPressureOverrideContract> &
-    ClientOf<typeof runtimeProvenanceContract> & {
+  runtime: ClientOf<typeof ipc.runtimeContract> &
+    ClientOf<typeof ipc.runtimeMemoryPressureOverrideContract> &
+    ClientOf<typeof ipc.runtimeProvenanceContract> & {
       getProfile(): RuntimeProfile;
     };
-  molecularCatalog: ClientOf<typeof molecularCatalogContract>;
+  molecularCatalog: ClientOf<typeof ipc.molecularCatalogContract>;
   molecularData: ClientOf<typeof molecularDataContract>;
-  scientificDocuments: ClientOf<typeof scientificDocumentsContract>;
+  scientificDocuments: ClientOf<typeof ipc.scientificDocumentsContract>;
   entityNavigation: ClientOf<typeof entityNavigationContract>;
   workTasks: ClientOf<typeof import('../shared/ipc/work-tasks.contract').workTasksContract>;
   scientificObjects: ClientOf<
     typeof import('../shared/ipc/scientific-objects.contract').scientificObjectsContract
   >;
-  fileAssociations: ClientOf<typeof fileAssociationsContract>;
+  fileAssociations: ClientOf<typeof ipc.fileAssociationsContract>;
 
-  db: ClientOf<typeof dbContract>;
+  db: ClientOf<typeof ipc.dbContract>;
 
-  lims: ClientOf<typeof limsContract> & ClientOf<typeof primerArtifactContract>;
+  lims: ClientOf<typeof ipc.limsContract> & ClientOf<typeof primerArtifactContract>;
 
   fs: ClientOf<typeof sequenceAlignmentHistoryContract> &
-    ClientOf<typeof fsContract> &
-    ClientOf<typeof fsInlineReferenceTargetContract> &
-    ClientOf<typeof fsPackagesContract> & {
+    ClientOf<typeof ipc.fsContract> &
+    ClientOf<typeof ipc.fsInlineReferenceTargetContract> &
+    ClientOf<typeof ipc.fsPackagesContract> & {
       writeWorkspaceBinaryFileAtomic(
         input: WorkspaceBinaryFileAtomicWriteInput
       ): Promise<WorkspaceTextFileAtomicWriteResult>;
@@ -415,55 +279,51 @@ export interface ElectronAPI {
       ): Promise<WorkspaceTextFileAtomicWriteResult>;
     };
 
-  pdf: ClientOf<typeof pdfContract>;
+  pdf: ClientOf<typeof ipc.pdfContract>;
 
-  dialog: ClientOf<typeof dialogContract>;
+  dialog: ClientOf<typeof ipc.dialogContract>;
 
   remoteHosts: RemoteHostsPort;
   feedback: FeedbackPort &
     ClientOf<typeof import('../shared/ipc/agent-feedback.contract').agentFeedbackContract>;
   looseSequenceFiles: LooseSequenceFilesPort;
-  remoteGenomics: ClientOf<typeof remoteGenomicsContract> & {
+  remoteGenomics: ClientOf<typeof ipc.remoteGenomicsContract> & {
     subscribeStatus(callback: (event: RemoteGenomicsRuntimeStatusEventV1) => void): () => void;
   };
 
-  path: ClientOf<typeof pathContract>;
+  path: ClientOf<typeof ipc.pathContract>;
 
   trackViewCommands: ClientOf<
     typeof import('../shared/ipc/track-view-commands.contract').trackViewCommandsContract
   >;
-  trackViews: ClientOf<typeof trackViewsContract>;
-  comparisonSources: ClientOf<
-    typeof import('../shared/ipc/comparison-sources.contract').comparisonSourcesContract
-  >;
-  contactSources: ClientOf<
-    typeof import('../shared/ipc/contact-sources.contract').contactSourcesContract
-  >;
+  trackViews: ClientOf<typeof ipc.trackViewsContract>;
+  comparisonSources: ClientOf<typeof ipc.comparisonSourcesContract>;
+  contactSources: ClientOf<typeof ipc.contactSourcesContract>;
   sequenceDataLayers: ClientOf<
     typeof import('../shared/ipc/sequence-data-layers.contract').sequenceDataLayersContract
   >;
-  molecularDocuments: ClientOf<typeof molecularDocumentsContract>;
-  trackStore: ClientOf<typeof trackStoreContract>;
-  referenceAssets: ClientOf<typeof referenceAssetsContract>;
+  molecularDocuments: ClientOf<typeof ipc.molecularDocumentsContract>;
+  trackStore: ClientOf<typeof ipc.trackStoreContract>;
+  referenceAssets: ClientOf<typeof ipc.referenceAssetsContract>;
 
   workspace: ClientOf<typeof originalProjectContract> &
-    ClientOf<typeof workspaceBrowserContract> &
-    ClientOf<typeof workspaceRelocateContract> &
-    ClientOf<typeof workspaceSamplesContract> &
-    ClientOf<typeof workspaceContract> &
-    ClientOf<typeof workspaceNativeDocumentsContract> & {
+    ClientOf<typeof ipc.workspaceBrowserContract> &
+    ClientOf<typeof ipc.workspaceRelocateContract> &
+    ClientOf<typeof ipc.workspaceSamplesContract> &
+    ClientOf<typeof ipc.workspaceContract> &
+    ClientOf<typeof ipc.workspaceNativeDocumentsContract> & {
       getPathForFile(file: File): string;
     };
 
   thirdPartyNotices: ThirdPartyNoticesPort;
   htmlViewerDocuments: HtmlViewerDocumentsPort;
 
-  tracing: ClientOf<typeof tracingContract>;
+  tracing: ClientOf<typeof ipc.tracingContract>;
 
-  shell: ClientOf<typeof shellContract>;
+  shell: ClientOf<typeof ipc.shellContract>;
 
-  clipboard: ClientOf<typeof clipboardContract>;
-  googleSheets: ClientOf<typeof googleSheetsContract>;
+  clipboard: ClientOf<typeof ipc.clipboardContract>;
+  googleSheets: ClientOf<typeof ipc.googleSheetsContract>;
 
   genome: {
     open(source: GenomeOpenSource): Promise<GenomeSessionShell>;
@@ -578,7 +438,7 @@ export interface ElectronAPI {
     cancelSequenceSearch(request: GenomeSearchRequestIdentityV1): Promise<boolean>;
   };
 
-  window: ClientOf<typeof windowContract>;
+  window: ClientOf<typeof ipc.windowContract>;
 
   on<C extends GenericMainSendChannel>(
     channel: C,
@@ -587,42 +447,42 @@ export interface ElectronAPI {
 
   proteinExperimentWorkers: ProteinExperimentWorkersApi;
 
-  agentTools: ClientOf<typeof agentToolsContract> & {
+  agentTools: ClientOf<typeof ipc.agentToolsContract> & {
     respond(requestId: string, response: RendererToolCallResponseShape): void;
     respondResource(requestId: string, response: RendererResourceReadResponseShape): void;
   };
 
-  agentConfirm: ClientOf<typeof agentConfirmContract> & {
+  agentConfirm: ClientOf<typeof ipc.agentConfirmContract> & {
     respond(requestId: string, response: DestructiveFileConfirmResponse): void;
     respondUserInput(requestId: string, response: AgentUserInputResponse): void;
   };
 
-  largeFileImportDialog: ClientOf<typeof largeFileImportDialogContract> & {
+  largeFileImportDialog: ClientOf<typeof ipc.largeFileImportDialogContract> & {
     respond(requestId: string, response: LargeFileImportDialogResponse): void;
   };
 
-  app: ClientOf<typeof appDirtyStateContract> & {
+  app: ClientOf<typeof ipc.appDirtyStateContract> & {
     saveAllDone(requestId: string, result?: SaveAllResult): void;
   };
 
-  keyring: ClientOf<typeof keyringContract>;
+  keyring: ClientOf<typeof ipc.keyringContract>;
 
-  genomeCredentials: ClientOf<typeof genomeCredentialsContract>;
+  genomeCredentials: ClientOf<typeof ipc.genomeCredentialsContract>;
 
-  compute: ClientOf<typeof computeContract>;
+  compute: ClientOf<typeof ipc.computeContract>;
 
-  auth: ClientOf<typeof authContract>;
+  auth: ClientOf<typeof ipc.authContract>;
 
-  hostedAi: HostedAllowancePort & ClientOf<typeof hostedAiGatewayContract>;
+  hostedAi: HostedAllowancePort & ClientOf<typeof ipc.hostedAiGatewayContract>;
 
-  hostedCodex: ClientOf<typeof hostedCodexContract>;
+  hostedCodex: ClientOf<typeof ipc.hostedCodexContract>;
 
   workspaceMutations: WorkspaceRendererMutationEvents;
   cloudSync: ClientOf<typeof organizationRegistryContract> &
     ScientificRecoveryPort &
-    ClientOf<typeof cloudSyncBackupContract> &
-    ClientOf<typeof cloudSyncDeepShareContract> &
-    ClientOf<typeof cloudSyncContract> & {
+    ClientOf<typeof ipc.cloudSyncBackupContract> &
+    ClientOf<typeof ipc.cloudSyncDeepShareContract> &
+    ClientOf<typeof ipc.cloudSyncContract> & {
       subscribeStatus(
         workspaceUuid: string,
         callback: (event: WorkspaceSyncStatusEvent) => void
@@ -632,7 +492,7 @@ export interface ElectronAPI {
       ): () => void;
     };
 
-  benchlingMigration: ClientOf<typeof benchlingMigrationContract> & {
+  benchlingMigration: ClientOf<typeof ipc.benchlingMigrationContract> & {
     subscribeProgress(
       runId: string,
       callback: (event: BenchlingMigrationProgressEvent) => void,
@@ -644,23 +504,24 @@ export interface ElectronAPI {
     respondRenderValidation(requestId: string, response: MigrationRenderValidationResponse): void;
   };
 
-  agentCapabilities: ClientOf<typeof agentCapabilitiesContract>;
+  agentCapabilities: ClientOf<typeof ipc.agentCapabilitiesContract>;
 
-  agentAttachments: ClientOf<typeof agentAttachmentsContract>;
+  agentAttachments: ClientOf<typeof ipc.agentAttachmentsContract>;
 
-  agentSdk: ClientOf<typeof agentSdkContract> & ClientOf<typeof agentSdkMcpHttpListenerContract>;
+  agentSdk: ClientOf<typeof ipc.agentSdkContract> &
+    ClientOf<typeof ipc.agentSdkMcpHttpListenerContract>;
 
-  agentSession: ClientOf<typeof agentSessionContract>;
+  agentSession: ClientOf<typeof ipc.agentSessionContract>;
 
-  conversationLedger: ClientOf<typeof conversationLedgerContract>;
+  conversationLedger: ClientOf<typeof ipc.conversationLedgerContract>;
 
-  update: ClientOf<typeof updateContract> & {
+  update: ClientOf<typeof ipc.updateContract> & {
     simulate?(...args: UpdateSimulationArguments): Promise<void>;
   };
 
-  config: ClientOf<typeof configContract>;
+  config: ClientOf<typeof ipc.configContract>;
 
-  analytics: ClientOf<typeof analyticsContract>;
+  analytics: ClientOf<typeof ipc.analyticsContract>;
 
   reportRendererError(payload: {
     errorClass: string;
@@ -671,7 +532,7 @@ export interface ElectronAPI {
 
   convertFileSrc(filePath: string): Promise<string>;
 
-  internalFixtures: ClientOf<typeof internalFixturesContract>;
+  internalFixtures: ClientOf<typeof ipc.internalFixturesContract>;
 
   getPathForFile(file: File): string;
 }
