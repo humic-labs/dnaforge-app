@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "reason": "Initial ratcheted static analysis baseline for dnaforge-app",
+  "reason": "Sync ESLint baseline with commits merged to dev while PR #512 was queued",
   "checks": {
     "eslint": {
       "kind": "counts",
@@ -56,6 +56,7 @@
         "no-control-regex|apps/desktop/src/shared/table-package.ts": 2,
         "no-control-regex|apps/desktop/src/shared/work-task-reference.ts": 1,
         "no-control-regex|scripts/lib/sidecar-source-hash.cjs": 1,
+        "no-empty-pattern|apps/desktop/src/main/__tests__/schema-migration-fixture.ts": 1,
         "no-fallthrough|apps/desktop/src/hosted/memory-sql.ts": 1,
         "no-inner-declarations|apps/desktop/src/shared/molecular-document-reader.ts": 1,
         "no-regex-spaces|apps/desktop/src/features/external-preview/StructurePreview.tsx": 1,
@@ -72,6 +73,7 @@
         "react-hooks/rules-of-hooks|apps/desktop/src/main/comparison-source-window.ts": 3,
         "react/no-unescaped-entities|apps/desktop/src/features/work/WorkReminders.tsx": 1,
         "user-messages/approved-text|apps/desktop/src/components/FileTreeItem.tsx": 1,
+        "user-messages/approved-text|apps/desktop/src/features/benchling-migration/MigrationRunSteps.tsx": 1,
         "user-messages/approved-text|apps/desktop/src/features/canvas/components/PanelContent.tsx": 1,
         "user-messages/approved-text|apps/desktop/src/features/external-preview/ChromatogramPreview.tsx": 1,
         "user-messages/approved-text|apps/desktop/src/features/external-preview/FastaPreview.tsx": 1,
