@@ -202,7 +202,7 @@ const {
       status: 'ready' as 'idle' | 'loading' | 'ready' | 'error',
       hasLoaded: true,
     },
-    currentConversationId: null,
+    currentConversationId: null as string | null,
     isLoading: false,
     isStreaming: false,
     error: null,
