@@ -1511,10 +1511,7 @@ describe('additive Benchling workspace append', () => {
         );
         if (mode === 'interrupted-database' || mode === 'interrupted-manifest') {
           const advance = actionJournal.advancePersistedBenchlingMigrationAllocations;
-          let markStopped!: () => void;
-          const stopped = new Promise<void>((resolve) => {
-            markStopped = resolve;
-          });
+          const { promise: stopped, resolve: markStopped } = Promise.withResolvers<void>();
           let release: () => void = () => undefined;
           const released = new Promise<void>((resolve) => {
             release = resolve;
@@ -1882,10 +1879,7 @@ describe('additive Benchling workspace append', () => {
           .run(sourceId, previousTarget);
         if (laterEdit !== 'none') {
           const advance = actionJournal.advancePersistedBenchlingMigrationAllocations;
-          let markStopped!: () => void;
-          const stopped = new Promise<void>((resolve) => {
-            markStopped = resolve;
-          });
+          const { promise: stopped, resolve: markStopped } = Promise.withResolvers<void>();
           let release: () => void = () => undefined;
           const fault = vi
             .spyOn(actionJournal, 'advancePersistedBenchlingMigrationAllocations')

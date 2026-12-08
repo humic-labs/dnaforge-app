@@ -423,10 +423,7 @@ describe('agent-sdk query transports', () => {
   });
 
   it('retains Grok process protection until its child exits after closing RPC', async () => {
-    let finishProcess!: () => void;
-    const processExited = new Promise<void>((resolve) => {
-      finishProcess = resolve;
-    });
+    const { promise: processExited, resolve: finishProcess } = Promise.withResolvers<void>();
     const opened = mockOpenGrokAcpClient.getMockImplementation()!();
     mockOpenGrokAcpClient.mockReturnValueOnce({ ...opened, processExited });
     const { queryGrok } = await import('../query');

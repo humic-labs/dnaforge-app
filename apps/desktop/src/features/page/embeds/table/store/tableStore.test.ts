@@ -257,12 +257,7 @@ describe('T2/T-N5 actual source acceptance and rebind', () => {
   it.each(['resolve', 'reject'] as const)(
     'does not acknowledge an async writer or let its late %s replace a real rebind',
     async (outcome) => {
-      let resolve!: () => void;
-      let reject!: (error: Error) => void;
-      const held = new Promise<void>((yes, no) => {
-        resolve = yes;
-        reject = no;
-      });
+      const { promise: held, resolve, reject } = Promise.withResolvers<void>();
       const data = original();
       const source = vi.fn(() => held);
       useTableStore.getState().registerTable('table', data, 'Table', { onUpdate: source });

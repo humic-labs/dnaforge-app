@@ -140,10 +140,7 @@ describe('runChatTurn direct-provider execution', () => {
   });
 
   it('does not recreate a conversation deleted while credentials are loading', async () => {
-    let resolveApiKey!: (key: string) => void;
-    const apiKeyGate = new Promise<string>((resolve) => {
-      resolveApiKey = resolve;
-    });
+    const { promise: apiKeyGate, resolve: resolveApiKey } = Promise.withResolvers<string>();
     const getApiKey = vi.fn(() => apiKeyGate);
     vi.mocked(useAISettingsStore.getState).mockReturnValue({
       assistantRoute: {
@@ -304,10 +301,7 @@ describe('runChatTurn direct-provider execution', () => {
   });
 
   it('waits for provider shadow ledger appends to flush before send resolves', async () => {
-    let releaseLedger!: () => void;
-    const ledgerBarrier = new Promise<void>((resolve) => {
-      releaseLedger = resolve;
-    });
+    const { promise: ledgerBarrier, resolve: releaseLedger } = Promise.withResolvers<void>();
     mockConversationLedgerAppendEvent.mockImplementation(async () => {
       await ledgerBarrier;
       return { ok: true };

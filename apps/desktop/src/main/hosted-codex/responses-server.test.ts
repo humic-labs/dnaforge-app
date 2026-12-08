@@ -307,10 +307,7 @@ describe('startResponsesServer', () => {
     });
 
     it('closes connections that are still open when it shuts down', async () => {
-      let entered!: () => void;
-      const stepEntered = new Promise<void>((resolve) => {
-        entered = resolve;
-      });
+      const { promise: stepEntered, resolve: entered } = Promise.withResolvers<void>();
       const started = await start({
         step: () =>
           (async function* () {

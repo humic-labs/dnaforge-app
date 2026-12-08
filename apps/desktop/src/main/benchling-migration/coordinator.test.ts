@@ -1241,10 +1241,7 @@ describe('LocalBenchlingMigrationCoordinator ZIP-only boundary', () => {
       internals.ensureRunState(original.id).workspacePath = original.workspacePath;
       if (order === 'recovery-first') {
         vi.spyOn(internals, 'scanRuns').mockResolvedValue([unlocked]);
-        let finish!: () => void;
-        const barrier = new Promise<void>((resolve) => {
-          finish = resolve;
-        });
+        const { promise: barrier, resolve: finish } = Promise.withResolvers<void>();
         perform.mockImplementation(async () => {
           await barrier;
           return unlocked;
@@ -1437,10 +1434,7 @@ describe('LocalBenchlingMigrationCoordinator ZIP-only boundary', () => {
       runs: Map<string, { control: string | null }>;
       requireRun(runId: string): Promise<MigrationRun>;
     };
-    let releaseFirstLookup!: () => void;
-    const lookupGate = new Promise<void>((resolve) => {
-      releaseFirstLookup = resolve;
-    });
+    const { promise: lookupGate, resolve: releaseFirstLookup } = Promise.withResolvers<void>();
     const originalRequireRun = internals.requireRun.bind(subject);
     let callCount = 0;
     vi.spyOn(internals, 'requireRun').mockImplementation(async (runId: string) => {

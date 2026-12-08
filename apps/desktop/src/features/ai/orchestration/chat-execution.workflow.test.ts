@@ -14,8 +14,7 @@ describe('conversation execution settlement', () => {
   beforeEach(resetUseChatConversationHarness);
 
   it('does not recreate a deleted active conversation when a provider completes late', async () => {
-    let release!: () => void;
-    const delayed = new Promise<void>((resolve) => { release = resolve; });
+    const { promise: delayed, resolve: release } = Promise.withResolvers<void>();
     const result = mockTextStream('Late deleted answer');
     const original = result.fullStream;
     result.fullStream = {

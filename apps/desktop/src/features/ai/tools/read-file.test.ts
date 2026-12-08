@@ -103,9 +103,8 @@ describe('read_file tool', () => {
   });
 
   it('retires a selected locator when native context changes during the inventory await', async () => {
-    let resolve!: (value: { skills: AgentManagedSkill[] }) => void;
-    const pending = new Promise<{ skills: AgentManagedSkill[] }>((yes) => { resolve = yes; });
-    let entered!: () => void; const called = new Promise<void>((yes) => { entered = yes; });
+    const { promise: pending, resolve } = Promise.withResolvers<{ skills: AgentManagedSkill[] }>();
+    const { promise: called, resolve: entered } = Promise.withResolvers<void>();
     mockPlatform.agentCapabilities.discover.mockResolvedValueOnce(native()).mockResolvedValue(native('changed-context'));
     mockPlatform.agentCapabilities.listManaged.mockImplementationOnce(() => { entered(); return pending; });
     const read = execTool(createReadFileTool(singleFolder), { path: managedSkillLocator(portable, context) }); await called;

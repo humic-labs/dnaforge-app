@@ -783,12 +783,7 @@ describe('renderer analytics', () => {
     async (completion, resumeExistingEpisode) => {
       installBridge();
       const analytics = await initializeAndEnable();
-      let resolve!: (value: string | null) => void;
-      let reject!: (reason: Error) => void;
-      const read = new Promise<string | null>((yes, no) => {
-        resolve = yes;
-        reject = no;
-      });
+      const { promise: read, resolve, reject } = Promise.withResolvers<string | null>();
       const apply = vi.fn(async (factor: number) => ({ status: 'applied' as const, factor }));
       const write = vi.fn(async (_key: string, _value: string) => {});
       vi.doMock('../../db', () => ({ getSetting: () => read, setSetting: write }));
@@ -1188,10 +1183,10 @@ describe('renderer analytics', () => {
     const sync = vi.fn(async () => ({ accepted: true, optionalOrigin: origin }));
     installBridge({ syncContext: sync });
     const analytics = await initializeAndEnable();
-    let release!: (value: { accepted: boolean; optionalOrigin: typeof origin }) => void;
-    const held = new Promise<{ accepted: boolean; optionalOrigin: typeof origin }>((yes) => {
-      release = yes;
-    });
+    const { promise: held, resolve: release } = Promise.withResolvers<{
+      accepted: boolean;
+      optionalOrigin: typeof origin;
+    }>();
     sync.mockImplementationOnce(() => held);
     const pending = analytics.setAnalyticsConsent(true, { resumeExistingEpisode: true });
     await vi.waitFor(() => expect(sync).toHaveBeenCalledTimes(2));
@@ -1868,10 +1863,9 @@ describe('renderer analytics', () => {
   });
 
   it('buffers pre-identity semantic events losslessly and flushes them once in FIFO order', async () => {
-    let acceptIdentity!: (result: { accepted: boolean }) => void;
-    const identityAccepted = new Promise<{ accepted: boolean }>((resolve) => {
-      acceptIdentity = resolve;
-    });
+    const { promise: identityAccepted, resolve: acceptIdentity } = Promise.withResolvers<{
+      accepted: boolean;
+    }>();
     installBridge({
       syncContext: vi.fn(() => identityAccepted),
     });
@@ -1969,10 +1963,9 @@ describe('renderer analytics', () => {
     const { useAuthStore } = await import('../../stores/auth-store');
     vi.clearAllMocks();
 
-    let acceptResync!: (result: { accepted: boolean }) => void;
-    const resyncAccepted = new Promise<{ accepted: boolean }>((resolve) => {
-      acceptResync = resolve;
-    });
+    const { promise: resyncAccepted, resolve: acceptResync } = Promise.withResolvers<{
+      accepted: boolean;
+    }>();
     bridge.syncContext.mockImplementationOnce(() => resyncAccepted);
     useAuthStore.setState({
       state: { status: 'unavailable', reason: 'encryption_unavailable' },
@@ -2028,10 +2021,9 @@ describe('renderer analytics', () => {
       activeDistinctId = IDS.distinct;
     });
 
-    let acceptAccountSwitch!: (result: { accepted: boolean }) => void;
-    const accountSwitchAccepted = new Promise<{ accepted: boolean }>((resolve) => {
-      acceptAccountSwitch = resolve;
-    });
+    const { promise: accountSwitchAccepted, resolve: acceptAccountSwitch } = Promise.withResolvers<{
+      accepted: boolean;
+    }>();
     bridge.syncContext
       .mockImplementationOnce(() => accountSwitchAccepted)
       .mockResolvedValueOnce({ accepted: true });
@@ -2268,10 +2260,7 @@ describe('renderer analytics', () => {
   });
 
   it('closes renderer and main egress before persisting an opt-out', async () => {
-    let acknowledgeMainClose!: () => void;
-    const mainClose = new Promise<void>((resolve) => {
-      acknowledgeMainClose = resolve;
-    });
+    const { promise: mainClose, resolve: acknowledgeMainClose } = Promise.withResolvers<void>();
     const bridge = installBridge({
       setConsent: vi.fn((enabled: boolean) => (enabled ? Promise.resolve() : mainClose)),
     });
@@ -2356,10 +2345,8 @@ describe('renderer analytics', () => {
     const analytics = await initializeAndEnable();
     vi.clearAllMocks();
 
-    let finishPriorTransition!: () => void;
-    const priorTransition = new Promise<void>((resolve) => {
-      finishPriorTransition = resolve;
-    });
+    const { promise: priorTransition, resolve: finishPriorTransition } =
+      Promise.withResolvers<void>();
     const closeError = new Error('main close failed');
     const eagerRejection = Promise.reject(closeError);
     const catchSpy = vi.spyOn(eagerRejection, 'catch');
@@ -2386,10 +2373,9 @@ describe('renderer analytics', () => {
     const { useAuthStore } = await import('../../stores/auth-store');
     vi.clearAllMocks();
 
-    let acceptResync!: (result: { accepted: boolean }) => void;
-    const resyncAccepted = new Promise<{ accepted: boolean }>((resolve) => {
-      acceptResync = resolve;
-    });
+    const { promise: resyncAccepted, resolve: acceptResync } = Promise.withResolvers<{
+      accepted: boolean;
+    }>();
     bridge.syncContext.mockImplementationOnce(() => resyncAccepted);
     useAuthStore.setState({
       state: { status: 'unavailable', reason: 'encryption_unavailable' },
@@ -2414,10 +2400,7 @@ describe('renderer analytics', () => {
   });
 
   it('serializes competing opt-out and opt-in transitions', async () => {
-    let acknowledgeMainClose!: () => void;
-    const mainClose = new Promise<void>((resolve) => {
-      acknowledgeMainClose = resolve;
-    });
+    const { promise: mainClose, resolve: acknowledgeMainClose } = Promise.withResolvers<void>();
     const bridge = installBridge({
       setConsent: vi.fn((enabled: boolean) => (enabled ? Promise.resolve() : mainClose)),
     });
@@ -2438,10 +2421,7 @@ describe('renderer analytics', () => {
   });
 
   it('never reopens capture when opt-out supersedes an in-flight opt-in', async () => {
-    let acknowledgeEnable!: () => void;
-    const enableMain = new Promise<void>((resolve) => {
-      acknowledgeEnable = resolve;
-    });
+    const { promise: enableMain, resolve: acknowledgeEnable } = Promise.withResolvers<void>();
     const bridge = installBridge({
       setConsent: vi.fn((enabled: boolean) => (enabled ? enableMain : Promise.resolve())),
     });
@@ -2469,10 +2449,7 @@ describe('renderer analytics', () => {
 
   it('keeps durable consent revoked when atomic opt-out races an in-flight grant', async () => {
     let durableConsent = false;
-    let acknowledgeGrant!: () => void;
-    const grantResponse = new Promise<void>((resolve) => {
-      acknowledgeGrant = resolve;
-    });
+    const { promise: grantResponse, resolve: acknowledgeGrant } = Promise.withResolvers<void>();
     const grantConsent = vi.fn(() => {
       durableConsent = true;
       return grantResponse;

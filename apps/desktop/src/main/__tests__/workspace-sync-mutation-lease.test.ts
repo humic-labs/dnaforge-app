@@ -77,10 +77,7 @@ describe('workspace sync mutation lease', () => {
     try {
       await capabilities.runWithToken(token, 17, identity, async () => undefined);
       expect(observed).toEqual([]);
-      let complete!: () => void;
-      const blocked = new Promise<void>((resolve) => {
-        complete = resolve;
-      });
+      const { promise: blocked, resolve: complete } = Promise.withResolvers<void>();
       const borrowing = capabilities.runWithToken(token, 17, identity, async () => {
         await blocked;
       });

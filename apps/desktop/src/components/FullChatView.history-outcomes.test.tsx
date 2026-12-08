@@ -67,10 +67,7 @@ describe('FullChatView H1 commitment at the existing H2/H3 owner', () => {
     vi.restoreAllMocks();
   });
   it('does not mistake a matching pointer or a resolved hydrate for a visible hydrated transcript', async () => {
-    let release!: () => void;
-    const pending = new Promise<void>((yes) => {
-      release = yes;
-    });
+    const { promise: pending, resolve: release } = Promise.withResolvers<void>();
     mockChatState.hydrateConversation.mockReturnValue(pending);
     const view = render(
       <FullChatView workspacePath="/private-root-a" conversationId="private-a" isOpen />
@@ -101,10 +98,7 @@ describe('FullChatView H1 commitment at the existing H2/H3 owner', () => {
     mockChatState.composerDrafts = new Map([
       ['private-a', { text: 'PRIVATE-DRAFT-A', attachments: [], references: [] }],
     ]);
-    let release!: () => void;
-    const pending = new Promise<void>((yes) => {
-      release = yes;
-    });
+    const { promise: pending, resolve: release } = Promise.withResolvers<void>();
     mockChatState.hydrateConversation.mockReturnValue(pending);
     const view = render(
       <>
@@ -191,10 +185,7 @@ describe('FullChatView H1 commitment at the existing H2/H3 owner', () => {
     expect(mockChatState.currentConversationId).toBe('private-a');
   });
   it('retires a background completion after its bound view changes', async () => {
-    let release!: () => void;
-    const pending = new Promise<void>((yes) => {
-      release = yes;
-    });
+    const { promise: pending, resolve: release } = Promise.withResolvers<void>();
     mockChatState.hydrateConversation.mockReturnValue(pending);
     const view = render(
       <FullChatView

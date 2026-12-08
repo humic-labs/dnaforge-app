@@ -43,10 +43,7 @@ function createTestRendererSender(id: number): TestRendererSender {
 it('returns a single awaited result and checks committed authority again after an async lookup', async () => {
   const db = createTestDb();
   const sender = createTestRendererSender(974);
-  let resume!: () => void;
-  const wait = new Promise<void>((resolve) => {
-    resume = resolve;
-  });
+  const { promise: wait, resolve: resume } = Promise.withResolvers<void>();
   try {
     const result = withRendererDatabaseRead(db, sender, async () => {
       assertCommittedDatabaseReadAllowed(db);

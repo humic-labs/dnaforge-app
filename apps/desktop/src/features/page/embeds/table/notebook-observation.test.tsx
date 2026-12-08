@@ -736,10 +736,7 @@ describe('real table admission → notebook save → independent open correlatio
     const owner = source();
     edit(owner);
     await idle();
-    let release!: () => void;
-    const hold = new Promise<void>((resolve) => {
-      release = resolve;
-    });
+    const { promise: hold, resolve: release } = Promise.withResolvers<void>();
     state.writeReceipt.mockImplementation(async (request) => {
       const written = native.mutateTableNotebookReceipt(request);
       if (request.kind === 'write' && JSON.parse(request.value).phase === 'committed') await hold;
@@ -756,10 +753,7 @@ describe('real table admission → notebook save → independent open correlatio
   });
 
   it('does not recreate a private marker when native receipt admission is held across revoke/regrant', async () => {
-    let release!: () => void;
-    const hold = new Promise<void>((yes) => {
-      release = yes;
-    });
+    const { promise: hold, resolve: release } = Promise.withResolvers<void>();
     state.writeReceipt.mockImplementationOnce(async (request) => {
       await hold;
       return native.mutateTableNotebookReceipt(request);

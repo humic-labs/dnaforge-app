@@ -263,10 +263,7 @@ describe('scanTabForOversize', () => {
   });
 
   it('does not apply a deferred stat after the same managed document changes its package locator', async () => {
-    let finish!: (value: { size: number }) => void;
-    const statResult = new Promise<{ size: number }>((resolve) => {
-      finish = resolve;
-    });
+    const { promise: statResult, resolve: finish } = Promise.withResolvers<{ size: number }>();
     const old = tab({
       id: 'reopened-package',
       entityId: 'sequence-document:synthetic',

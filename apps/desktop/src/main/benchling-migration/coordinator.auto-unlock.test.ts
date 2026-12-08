@@ -177,10 +177,7 @@ describe('a local bundle import unlocks itself when it passes', () => {
   it('joins a renderer unlock to the automatic unlock already in progress', async () => {
     const run = await createRun();
     let readyRun = run;
-    let resolveUnlock!: () => void;
-    const unlockPending = new Promise<void>((resolve) => {
-      resolveUnlock = resolve;
-    });
+    const { promise: unlockPending, resolve: resolveUnlock } = Promise.withResolvers<void>();
 
     executeLocalBundleMigration.mockImplementation(async () => {
       const store = openStore(run.workspacePath);

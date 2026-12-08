@@ -53,10 +53,7 @@ describe('two history surfaces share the actual action owner  H2)', () => {
         },
       ],
     });
-    let release!: () => void;
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
+    const { promise: gate, resolve: release } = Promise.withResolvers<void>();
     let nativePinned = false;
     let calls = 0;
     vi.mocked(db.toggleConversationPinned).mockImplementation(async () => {

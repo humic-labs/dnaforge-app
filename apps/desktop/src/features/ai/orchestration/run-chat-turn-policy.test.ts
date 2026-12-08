@@ -361,10 +361,7 @@ describe('useChatStore', () => {
     });
 
     it('keeps a manual rename made while title generation is pending', async () => {
-      let releaseTitle!: (title: string) => void;
-      const generatedText = new Promise<string>((resolve) => {
-        releaseTitle = resolve;
-      });
+      const { promise: generatedText, resolve: releaseTitle } = Promise.withResolvers<string>();
       vi.mocked(streamText).mockImplementation((request: any) =>
         request.system.startsWith('Name this conversation')
           ? ({ ...mockTextStream(''), text: generatedText } as any)

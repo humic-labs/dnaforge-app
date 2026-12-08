@@ -566,10 +566,7 @@ describe('compatibility preference ordering (F22)', () => {
     useWorkspaceStore.getState().clearWorkspace();
   });
   it('an old preference acknowledgement cannot claim the newer pointer', async () => {
-    let finish!: () => void;
-    const pending = new Promise<void>((r) => {
-      finish = r;
-    });
+    const { promise: pending, resolve: finish } = Promise.withResolvers<void>();
     const nativeExecute = platform().db.execute.bind(platform().db);
     const setter = vi.spyOn(platform().db, 'execute').mockImplementation(async (sql, args) => {
       if (sql.includes('settings') && args?.includes('/fixture/a')) await pending;

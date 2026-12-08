@@ -377,10 +377,10 @@ describe('external MCP client registration', () => {
   });
 
   it('starts desktop registration without waiting for CLI detection', async () => {
-    let finishDetection!: (value: { cli: 'missing'; path: null }) => void;
-    const slowDetection = new Promise<{ cli: 'missing'; path: null }>((resolve) => {
-      finishDetection = resolve;
-    });
+    const { promise: slowDetection, resolve: finishDetection } = Promise.withResolvers<{
+      cli: 'missing';
+      path: null;
+    }>();
     const registerDesktopClients = vi.fn(async () => [
       { client: 'Cursor' as const, status: 'registered' as const },
     ]);

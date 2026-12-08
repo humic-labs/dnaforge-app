@@ -785,10 +785,7 @@ describe('relocateEntityFile IPC orchestration', () => {
         writerEntered = true;
         return release;
       });
-      let requested!: () => void;
-      const leaseRequested = new Promise<void>((resolve) => {
-        requested = resolve;
-      });
+      const { promise: leaseRequested, resolve: requested } = Promise.withResolvers<void>();
       const original = mutationLease.withDeclaredWorkspaceMutation;
       const spy = vi
         .spyOn(mutationLease, 'withDeclaredWorkspaceMutation')

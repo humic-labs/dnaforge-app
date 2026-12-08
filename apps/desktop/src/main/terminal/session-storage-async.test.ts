@@ -112,10 +112,7 @@ describe('asynchronous terminal secure storage', () => {
 
   it('does not publish an in-flight encrypted save after the checkpoint is discarded', async () => {
     const { path, saved } = fixture();
-    let finish!: (bytes: Buffer) => void;
-    const encrypted = new Promise<Buffer>((resolve) => {
-      finish = resolve;
-    });
+    const { promise: encrypted, resolve: finish } = Promise.withResolvers<Buffer>();
     const checkpoint = new TerminalSessionCheckpoint(path, {
       isEncryptionAvailable: async () => true,
       encryptString: () => encrypted,

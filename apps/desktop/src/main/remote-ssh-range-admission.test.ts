@@ -176,10 +176,7 @@ describe('SSH one-byte range admission', () => {
   });
 
   it('still aborts an unfinished valid response with its owning request', async () => {
-    let firstByte!: () => void;
-    const started = new Promise<void>((resolve) => {
-      firstByte = resolve;
-    });
+    const { promise: started, resolve: firstByte } = Promise.withResolvers<void>();
     const url = await serve((_request, response) => {
       response.writeHead(206, { 'accept-ranges': 'bytes', 'content-range': 'bytes 0-0/19' });
       response.write('x');

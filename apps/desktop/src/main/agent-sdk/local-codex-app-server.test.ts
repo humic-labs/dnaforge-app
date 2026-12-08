@@ -484,10 +484,7 @@ describe('runLocalCodexAppServerTurn', () => {
       const stdout = new EventEmitter();
       const childEvents = new EventEmitter();
       const kill = vi.fn();
-      let turnStarted!: () => void;
-      const started = new Promise<void>((resolve) => {
-        turnStarted = resolve;
-      });
+      const { promise: started, resolve: turnStarted } = Promise.withResolvers<void>();
       const child: SupervisedChild = {
         stdout,
         stdin: {

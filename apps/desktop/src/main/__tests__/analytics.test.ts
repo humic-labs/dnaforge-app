@@ -1724,10 +1724,7 @@ describe('analytics main process', () => {
         updatedAtMs: Date.now(),
         origin,
       };
-      let release!: () => void;
-      const held = new Promise<void>((yes) => {
-        release = yes;
-      });
+      const { promise: held, resolve: release } = Promise.withResolvers<void>();
       const queued = held.then(() => analytics.mutateTableNotebookReceipt(stale));
       analytics.persistAnalyticsConsent(false);
       release();

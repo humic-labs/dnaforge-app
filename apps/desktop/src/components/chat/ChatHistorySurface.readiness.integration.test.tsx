@@ -126,10 +126,8 @@ describe('history readiness uses the actual shared read owner  H3)', () => {
         reject = no;
       }
     );
-    let releaseRetry!: (rows: Awaited<ReturnType<typeof db.getConversationHistory>>) => void;
-    const retry = new Promise<Awaited<ReturnType<typeof db.getConversationHistory>>>((yes) => {
-      releaseRetry = yes;
-    });
+    const { promise: retry, resolve: releaseRetry } =
+      Promise.withResolvers<Awaited<ReturnType<typeof db.getConversationHistory>>>();
     vi.mocked(db.getConversationHistory).mockReturnValueOnce(refused).mockReturnValueOnce(retry);
     const mounted = renderHistory();
     try {

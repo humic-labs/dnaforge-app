@@ -80,10 +80,8 @@ describe('FullChatView submission recovery', () => {
         size: 13,
       },
     } as const;
-    let resolveFirst!: (result: typeof firstResult) => void;
-    const firstCapture = new Promise<typeof firstResult>((resolve) => {
-      resolveFirst = resolve;
-    });
+    const { promise: firstCapture, resolve: resolveFirst } =
+      Promise.withResolvers<typeof firstResult>();
     const capture = vi.fn(({ path }: { path: string }) =>
       path.endsWith('first.txt') ? firstCapture : Promise.resolve(secondResult)
     );

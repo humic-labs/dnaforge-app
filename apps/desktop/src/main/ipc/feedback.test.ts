@@ -233,10 +233,10 @@ describe('durable feedback ownership regressions', () => {
 
   it.each([true, false])('retains concurrent B when draining A succeeds=%s', async (ok) => {
     seed(['harmless A']);
-    let release!: (response: { ok: boolean; status: number }) => void;
-    const first = new Promise<{ ok: boolean; status: number }>((resolve) => {
-      release = resolve;
-    });
+    const { promise: first, resolve: release } = Promise.withResolvers<{
+      ok: boolean;
+      status: number;
+    }>();
     stubPost(vi.fn().mockReturnValueOnce(first).mockRejectedValue(new Error('offline B')));
     const draining = flushPendingFeedback(url, tempDir);
     const b = await sendFeedback({ message: 'harmless B' }, url, tempDir);

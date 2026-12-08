@@ -138,10 +138,10 @@ describe('DeepShareControl entry point', () => {
 
   it('keeps conversation review through a parent redraw with equivalent workspace roots', async () => {
     signInForReview();
-    let finishReview!: (result: { ok: true; review: DeepShareReview }) => void;
-    const pendingReview = new Promise<{ ok: true; review: DeepShareReview }>((resolve) => {
-      finishReview = resolve;
-    });
+    const { promise: pendingReview, resolve: finishReview } = Promise.withResolvers<{
+      ok: true;
+      review: DeepShareReview;
+    }>();
     platformMocks.preflightDeepShare
       .mockResolvedValueOnce({ ok: true, review: sequenceReview() })
       .mockReturnValueOnce(pendingReview);
@@ -179,10 +179,10 @@ describe('DeepShareControl entry point', () => {
     'does not reinstall private review after the %s context changes',
     async (changed) => {
       signInForReview();
-      let finishReview!: (result: { ok: true; review: DeepShareReview }) => void;
-      const pendingReview = new Promise<{ ok: true; review: DeepShareReview }>((resolve) => {
-        finishReview = resolve;
-      });
+      const { promise: pendingReview, resolve: finishReview } = Promise.withResolvers<{
+        ok: true;
+        review: DeepShareReview;
+      }>();
       platformMocks.preflightDeepShare.mockReturnValueOnce(pendingReview);
       const view = render(
         <DeepShareControl workspaceRootPaths={['/workspace']} targetReference="sequence-1" />
