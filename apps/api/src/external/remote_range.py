@@ -21,6 +21,7 @@ import sys
 import tempfile
 import time
 from collections import OrderedDict
+from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -62,6 +63,13 @@ from .public_http import (
     resolve_host,
 )
 from .ref_counted_flight import RefCountedFlight
+from .replica_router import (
+    DEFAULT_REPLICA_MIRROR_GROUPS,
+    ReplicaBinding,
+    ReplicaRouter,
+    ReplicaStats,
+    verify_mirror_probe,
+)
 
 RemoteIndexedFormat = Literal[
     "bigwig",
@@ -204,6 +212,7 @@ class _AdmittedSource:
     local_identity: tuple[int, int, int, int, int] | None = None
     owned_snapshot_path: str | None = None
     owned_snapshot_bytes: int = 0
+    probe_sha256: str | None = None
 
 
 class RemoteRangeService:
@@ -223,6 +232,9 @@ class RemoteRangeService:
         origin_pool: ValidatedOriginPool | None = None,
         paged_store: PagedBlockStore | None = None,
         page_size: int = DEFAULT_PAGE_SIZE,
+        replica_router: ReplicaRouter | None = None,
+        mirror_groups: Sequence[Sequence[str]] | None = None,
+        primary_recovery_probe_s: float = 60.0,
     ) -> None:
         self._client = client
         self._resolver = resolver or resolve_host
@@ -257,6 +269,19 @@ class RemoteRangeService:
             persistence_queue_bytes=_MAX_PERSISTENCE_QUEUE_BYTES,
             persistence_queue_items=_MAX_PERSISTENCE_QUEUE_ITEMS,
         )
+        self._replica_router = replica_router or ReplicaRouter(
+            self._origin_control,
+            mirror_groups=(
+                mirror_groups
+                if mirror_groups is not None
+                else DEFAULT_REPLICA_MIRROR_GROUPS
+            ),
+            clock=self._clock,
+            primary_recovery_probe_s=primary_recovery_probe_s,
+        )
+        self._mirror_verify_flight = RefCountedFlight[
+            tuple[str, str, str], ReplicaBinding | None
+        ]()
         self._local_range_single_flight = AsyncSingleFlight[
             tuple[str, str, int, int], bytes
         ]()
@@ -280,6 +305,10 @@ class RemoteRangeService:
     @property
     def paged_store(self) -> PagedBlockStore:
         return self._paged_store
+
+    @property
+    def replica_router(self) -> ReplicaRouter:
+        return self._replica_router
 
     @property
     def _persistence_queue(self) -> asyncio.Queue[tuple[str, str, int, bytes, int]]:
@@ -306,8 +335,12 @@ class RemoteRangeService:
     def paged_cache_stats(self) -> PagedStoreStats:
         return self._paged_store.stats()
 
+    def replica_stats(self) -> ReplicaStats:
+        return self._replica_router.stats()
+
     async def aclose(self) -> None:
         self._closing = True
+        await self._mirror_verify_flight.aclose()
         await self._content_sha256_single_flight.aclose()
         if self._owns_paged_store:
             await self._paged_store.aclose()
@@ -347,46 +380,126 @@ class RemoteRangeService:
             or billing_project is not None
             else None
         )
-        response, canonical_url = await self._fetch_bounded_range(
-            destination,
-            range_header=f"bytes=0-{_PROBE_BYTES - 1}",
+        candidates = self._replica_router.candidate_urls(
+            destination.canonical_url,
             allowed_hosts=allowed_hosts,
-            max_body_bytes=_PROBE_BYTES,
-            authorization=authorization,
-            priority=RequestPriority.CORE,
-            track_key=provenance_id or "admit",
+            has_authorization=authorization is not None,
         )
-        probe, total_length = await self._validated_partial_response(
-            response,
-            requested_start=0,
-            requested_length=_PROBE_BYTES,
-        )
-        if len(probe) < 4:
-            raise RemoteRangeSourceError(
-                "The remote genomic file is too short to identify"
+        admitted_from_mirror = False
+        active_url = destination.canonical_url
+        active_canonical_url = destination.canonical_url
+        primary_error: RemoteRangeSourceError | None = None
+        probe: bytes | None = None
+        total_length = 0
+        detected: RemoteIndexedFormat = expected_format
+        etag: str | None = None
+        last_modified: str | None = None
+
+        async def _probe_candidate(
+            dest: ValidatedPublicDestination,
+            auth: _RemoteAuthorizationContext | None,
+        ) -> tuple[str, bytes, int, RemoteIndexedFormat, str | None, str | None]:
+            resp, final_url = await self._fetch_bounded_range(
+                dest,
+                range_header=f"bytes=0-{_PROBE_BYTES - 1}",
+                allowed_hosts=allowed_hosts,
+                max_body_bytes=_PROBE_BYTES,
+                authorization=auth,
+                priority=RequestPriority.CORE,
+                track_key=provenance_id or "admit",
             )
-        detected = _require_expected_format(
-            probe, expected_format, source_kind="remote"
-        )
-        etag = _clean_header(response.headers.get("ETag"))
-        last_modified = _clean_header(response.headers.get("Last-Modified"))
-        if etag is None and last_modified is None:
-            raise RemoteRangeSourceError(
-                "The remote genomic source has no ETag or Last-Modified validator"
+            probe_bytes, length_bytes = await self._validated_partial_response(
+                resp,
+                requested_start=0,
+                requested_length=_PROBE_BYTES,
             )
+            if len(probe_bytes) < 4:
+                raise RemoteRangeSourceError(
+                    "The remote genomic file is too short to identify"
+                )
+            detected_format = _require_expected_format(
+                probe_bytes, expected_format, source_kind="remote"
+            )
+            resp_etag = _clean_header(resp.headers.get("ETag"))
+            resp_last_modified = _clean_header(resp.headers.get("Last-Modified"))
+            if resp_etag is None and resp_last_modified is None:
+                raise RemoteRangeSourceError(
+                    "The remote genomic source has no ETag or Last-Modified validator"
+                )
+            return (
+                final_url,
+                probe_bytes,
+                length_bytes,
+                detected_format,
+                resp_etag,
+                resp_last_modified,
+            )
+
+        try:
+            (
+                active_canonical_url,
+                probe,
+                total_length,
+                detected,
+                etag,
+                last_modified,
+            ) = await _probe_candidate(destination, authorization)
+        except RemoteRangeSourceError as exc:
+            if not _is_failover_eligible_error(exc) or len(candidates) <= 1:
+                raise
+            primary_error = exc
+            for mirror_url in candidates[1:]:
+                try:
+                    mirror_dest = await self._validate_destination(
+                        mirror_url, allowed_hosts
+                    )
+                    (
+                        active_canonical_url,
+                        probe,
+                        total_length,
+                        detected,
+                        etag,
+                        last_modified,
+                    ) = await _probe_candidate(mirror_dest, None)
+                    active_url = mirror_url
+                    admitted_from_mirror = True
+                    break
+                except RemoteRangeSourceError:
+                    continue
+            if probe is None:
+                raise primary_error from None
 
         now = self._clock()
         token = secrets.token_urlsafe(32)
+        logical_canonical_url = (
+            destination.canonical_url if admitted_from_mirror else active_canonical_url
+        )
+        probe_sha256 = hashlib.sha256(probe).hexdigest()
         source_key, generation_key = _remote_cache_identity(
-            canonical_url=canonical_url,
+            canonical_url=logical_canonical_url,
             format=detected,
             byte_length=total_length,
             etag=etag,
             last_modified=last_modified,
         )
+        source_identity = (source_key, generation_key)
+        self._replica_router.record_verified(
+            source_identity,
+            ReplicaBinding(
+                url=active_url if admitted_from_mirror else logical_canonical_url,
+                canonical_url=active_canonical_url,
+                origin=canonical_origin(active_canonical_url),
+                etag=etag,
+                last_modified=last_modified,
+                verified_at=now,
+                is_primary=not admitted_from_mirror,
+            ),
+        )
+        if admitted_from_mirror:
+            self._replica_router.record_failover(source_identity)
         source = _AdmittedSource(
             token=token,
-            canonical_url=canonical_url,
+            canonical_url=logical_canonical_url,
             canonical_path=None,
             allowed_hosts=allowed_hosts,
             format=detected,
@@ -402,6 +515,7 @@ class RemoteRangeService:
                 asyncio.Semaphore(_MAX_CONCURRENT_READS_PER_SOURCE)
             ),
             authorization=authorization,
+            probe_sha256=probe_sha256,
         )
         async with self._lock:
             self._register_source_locked(source, now)
@@ -1054,19 +1168,215 @@ class RemoteRangeService:
 
         if source.canonical_url is None:
             raise RemoteRangeSourceError("The indexed source locator is missing")
-        response, final_url = await self._fetch_bounded_range(
+        effective_track_key = track_key or source.provenance_id or source.source_key
+        source_identity = (source.source_key, source.generation_key)
+        candidates = self._replica_router.ordered_candidates(
+            source_identity,
             source.canonical_url,
+            allowed_hosts=source.allowed_hosts,
+            has_authorization=source.authorization is not None,
+        )
+        if not candidates:
+            candidates = [source.canonical_url]
+
+        first_error: RemoteRangeSourceError | None = None
+        for candidate_url in candidates:
+            is_primary = candidate_url == source.canonical_url
+            binding = self._replica_router.get_binding(source_identity, candidate_url)
+            if binding is None:
+                if is_primary and source.probe_sha256 is None:
+                    binding = ReplicaBinding(
+                        url=source.canonical_url,
+                        canonical_url=source.canonical_url,
+                        origin=canonical_origin(source.canonical_url),
+                        etag=source.etag,
+                        last_modified=source.last_modified,
+                        verified_at=self._clock(),
+                        is_primary=True,
+                    )
+                    self._replica_router.record_verified(source_identity, binding)
+                else:
+                    try:
+                        binding = await self._verify_replica_candidate(
+                            source,
+                            candidate_url,
+                            is_primary=is_primary,
+                            track_key=effective_track_key,
+                        )
+                    except RemoteRangeSourceError as exc:
+                        if first_error is None:
+                            first_error = exc
+                        continue
+                    if binding is None:
+                        continue
+
+            try:
+                payload = await self._fetch_from_binding(
+                    source,
+                    binding,
+                    start=start,
+                    length=length,
+                    priority=priority,
+                    track_key=effective_track_key,
+                )
+            except RemoteRangeSourceError as exc:
+                if exc.failure_kind == "source_changed":
+                    if binding.is_primary:
+                        await self._paged_store.invalidate_generation(
+                            source.source_key, source.generation_key
+                        )
+                        raise
+                    self._replica_router.record_rejected(
+                        source_identity,
+                        candidate_url,
+                        str(exc),
+                    )
+                    if first_error is None:
+                        first_error = exc
+                    continue
+                if not _is_failover_eligible_error(exc):
+                    if binding.is_primary:
+                        raise
+                    self._replica_router.record_rejected(
+                        source_identity,
+                        candidate_url,
+                        str(exc),
+                    )
+                    if first_error is None:
+                        first_error = exc
+                    continue
+                if first_error is None:
+                    first_error = exc
+                continue
+
+            if binding.is_primary:
+                if self._replica_router.is_failed_over(source_identity):
+                    self._replica_router.record_primary_recovery(source_identity)
+            else:
+                self._replica_router.record_failover(source_identity)
+            return payload
+
+        if first_error is not None:
+            raise first_error
+        raise RemoteRangeSourceError(
+            "No verified remote replica could serve the requested byte range",
+            failure_kind="remote_unreachable",
+            retryable=True,
+        )
+
+    async def _verify_replica_candidate(
+        self,
+        source: _AdmittedSource,
+        candidate_url: str,
+        *,
+        is_primary: bool,
+        track_key: str,
+    ) -> ReplicaBinding | None:
+        source_identity = (source.source_key, source.generation_key)
+        flight_key = (source.source_key, source.generation_key, candidate_url)
+
+        async def _probe() -> ReplicaBinding | None:
+            existing = self._replica_router.get_binding(source_identity, candidate_url)
+            if existing is not None:
+                return existing
+            if source.probe_sha256 is None:
+                return None
+            try:
+                destination = await self._validate_destination(
+                    candidate_url, source.allowed_hosts
+                )
+                response, final_url = await self._fetch_bounded_range(
+                    destination,
+                    range_header=f"bytes=0-{_PROBE_BYTES - 1}",
+                    allowed_hosts=source.allowed_hosts,
+                    max_body_bytes=_PROBE_BYTES,
+                    authorization=source.authorization if is_primary else None,
+                    priority=RequestPriority.PROBE,
+                    track_key=track_key,
+                )
+            except RemoteRangeSourceError as exc:
+                if not _is_failover_eligible_error(exc):
+                    self._replica_router.record_rejected(
+                        source_identity, candidate_url, str(exc)
+                    )
+                    return None
+                raise
+
+            try:
+                probe, total_length = await self._validated_partial_response(
+                    response,
+                    requested_start=0,
+                    requested_length=_PROBE_BYTES,
+                )
+                detected = _require_expected_format(
+                    probe, source.format, source_kind="remote"
+                )
+            except RemoteRangeSourceError as exc:
+                self._replica_router.record_rejected(
+                    source_identity, candidate_url, str(exc)
+                )
+                return None
+
+            ok, mismatch_reason = verify_mirror_probe(
+                expected_byte_length=source.byte_length,
+                expected_probe_sha256=source.probe_sha256,
+                expected_format=source.format,
+                mirror_probe=probe,
+                mirror_total_length=total_length,
+                mirror_format=detected,
+            )
+            if not ok:
+                self._replica_router.record_rejected(
+                    source_identity,
+                    candidate_url,
+                    mismatch_reason or "Mirror content verification failed",
+                )
+                return None
+
+            etag = _clean_header(response.headers.get("ETag"))
+            last_modified = _clean_header(response.headers.get("Last-Modified"))
+            if etag is None and last_modified is None:
+                self._replica_router.record_rejected(
+                    source_identity,
+                    candidate_url,
+                    "Mirror source has no ETag or Last-Modified validator",
+                )
+                return None
+
+            binding = ReplicaBinding(
+                url=candidate_url,
+                canonical_url=final_url,
+                origin=canonical_origin(final_url),
+                etag=etag,
+                last_modified=last_modified,
+                verified_at=self._clock(),
+                is_primary=is_primary,
+            )
+            self._replica_router.record_verified(source_identity, binding)
+            return binding
+
+        return await self._mirror_verify_flight.run(flight_key, _probe)
+
+    async def _fetch_from_binding(
+        self,
+        source: _AdmittedSource,
+        binding: ReplicaBinding,
+        *,
+        start: int,
+        length: int,
+        priority: RequestPriority,
+        track_key: str,
+    ) -> bytes:
+        response, final_url = await self._fetch_bounded_range(
+            binding.canonical_url,
             range_header=f"bytes={start}-{start + length - 1}",
             allowed_hosts=source.allowed_hosts,
             max_body_bytes=length,
-            authorization=source.authorization,
+            authorization=source.authorization if binding.is_primary else None,
             priority=priority,
-            track_key=track_key or source.provenance_id or source.source_key,
+            track_key=track_key,
         )
-        if final_url != source.canonical_url:
-            await self._paged_store.invalidate_generation(
-                source.source_key, source.generation_key
-            )
+        if final_url != binding.canonical_url:
             raise RemoteRangeSourceError(
                 "The remote genomic source redirect changed",
                 failure_kind="source_changed",
@@ -1079,9 +1389,6 @@ class RemoteRangeService:
             requested_length=length,
         )
         if total_length != source.byte_length:
-            await self._paged_store.invalidate_generation(
-                source.source_key, source.generation_key
-            )
             raise RemoteRangeSourceError(
                 "The remote genomic source length changed",
                 failure_kind="source_changed",
@@ -1090,20 +1397,14 @@ class RemoteRangeService:
             )
         etag = _clean_header(response.headers.get("ETag"))
         last_modified = _clean_header(response.headers.get("Last-Modified"))
-        if source.etag and etag != source.etag:
-            await self._paged_store.invalidate_generation(
-                source.source_key, source.generation_key
-            )
+        if binding.etag and etag != binding.etag:
             raise RemoteRangeSourceError(
                 "The remote genomic source validator changed",
                 failure_kind="source_changed",
                 origin=response.origin,
                 failure_class="source_mutated",
             )
-        if source.last_modified and last_modified != source.last_modified:
-            await self._paged_store.invalidate_generation(
-                source.source_key, source.generation_key
-            )
+        if binding.last_modified and last_modified != binding.last_modified:
             raise RemoteRangeSourceError(
                 "The remote genomic source validator changed",
                 failure_kind="source_changed",
@@ -1221,6 +1522,10 @@ class RemoteRangeService:
                 )
             source.owned_snapshot_path = None
         source.read_limiter.grant_refs -= 1
+        if source.read_limiter.grant_refs == 0:
+            self._replica_router.evict_source(
+                (source.source_key, source.generation_key)
+            )
         self._remove_read_limiter_if_unused_locked(source)
 
     def _remove_read_limiter_if_unused_locked(self, source: _AdmittedSource) -> None:
@@ -2085,6 +2390,27 @@ def _unlink_snapshot(snapshot_path: str) -> None:
         Path(snapshot_path).unlink(missing_ok=True)
     except OSError:
         pass
+
+
+def _is_failover_eligible_error(exc: RemoteRangeSourceError) -> bool:
+    if not exc.retryable:
+        return False
+    if exc.failure_class in (
+        "permanent_protocol",
+        "auth_required",
+        "source_mutated",
+        "network_offline",
+        "cancelled",
+    ):
+        return False
+    if exc.failure_kind in (
+        "source_changed",
+        "grant_expired",
+        "range_not_satisfiable",
+        "source_invalid",
+    ):
+        return False
+    return True
 
 
 def _local_identity(metadata: os.stat_result) -> tuple[int, int, int, int, int]:

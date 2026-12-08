@@ -327,10 +327,9 @@ def classify_transport_exception(
 ) -> OriginFailureClass:
     """Classify a transport exception into a typed origin failure class."""
 
+    if isinstance(exc, asyncio.CancelledError):
+        return "cancelled"
     chain = _iter_exception_chain(exc)
-    for item in chain:
-        if isinstance(item, asyncio.CancelledError):
-            return "cancelled"
     for item in chain:
         if _is_tls_cert_error(item):
             return "permanent_protocol"
@@ -348,11 +347,15 @@ def classify_transport_exception(
             (
                 httpx.TimeoutException,
                 httpcore.TimeoutException,
+                TimeoutError,
                 httpx.ConnectError,
                 httpcore.ConnectError,
             ),
         ):
             return "transient_network"
+    for item in chain:
+        if isinstance(item, asyncio.CancelledError):
+            return "cancelled"
     for item in chain:
         if isinstance(
             item,

@@ -66,6 +66,7 @@ from .remote_range import (
     RemoteRangeService,
     Resolver,
 )
+from .replica_router import ReplicaStats
 from .resilience import (
     DEFAULT_RATE_LIMIT_BURST,
     DEFAULT_RATE_LIMIT_PER_S,
@@ -106,6 +107,7 @@ from .structure_identity import CanonicalStructureIdentity
 UCSC_REMOTE_RANGE_HOSTS = frozenset(
     {
         "hgdownload.soe.ucsc.edu",
+        "hgdownload-euro.soe.ucsc.edu",
         "encode-public.s3.amazonaws.com",
     }
 )
@@ -910,6 +912,9 @@ class ExternalResourcesService:
 
     def paged_cache_stats(self) -> PagedStoreStats:
         return self._remote_range.paged_cache_stats()
+
+    def replica_stats(self) -> ReplicaStats:
+        return self._remote_range.replica_stats()
 
     async def reset_remote_origin(
         self, origin_or_url: str | None = None
