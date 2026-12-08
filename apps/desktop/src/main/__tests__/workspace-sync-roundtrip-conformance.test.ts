@@ -43,11 +43,7 @@ import {
   parseSequencePackageDocument,
   serializeSequencePackageDocument,
 } from '../../db/sequence-package';
-import {
-  buildNotebookPackageMetadata,
-  serializeNotebookPackageMetadata,
-} from '../../db/notebook-package';
-import { serializeNotebookMarkdown } from '../../db/notebook-markdown-codec';
+import { writeNotebookSyncPackage } from './notebook-sync-fixtures';
 import { ensureSchema } from '../schema';
 import { materializeWorkspaceSyncBundleFiles } from '../workspace-sync-projects';
 import { rehydrateWorkspaceSyncState } from '../workspace-sync-restore';
@@ -516,7 +512,10 @@ async function writeGreenFixture(root: string): Promise<void> {
     })}\n`,
     'utf8'
   );
-  await writeNotebookFixture(root);
+  await writeNotebookSyncPackage(root, 'Round trip notebook', NOTEBOOK_ID, {
+    text: 'portable notebook',
+    updatedAt: '2026-08-27T00:00:00.000Z',
+  });
 
   await mkdir(join(root, 'many'), { recursive: true });
   for (let index = 0; index < 64; index += 1) {
@@ -531,35 +530,6 @@ async function writeGreenFixture(root: string): Promise<void> {
   for (const [index, extension] of ['fastq', 'bam', 'cram', 'vcf', 'ab1'].entries()) {
     await writeFile(join(root, 'private-raw', `excluded.${extension}`), RAW_CANARIES[index]!);
   }
-}
-
-async function writeNotebookFixture(root: string): Promise<void> {
-  const title = 'Round trip notebook';
-  const packageRoot = join(root, title);
-  const canonical = serializeNotebookMarkdown({
-    identity: { id: NOTEBOOK_ID, title, formatVersion: 2 },
-    content: {
-      type: 'doc',
-      content: [{ type: 'paragraph', content: [{ type: 'text', text: 'portable notebook' }] }],
-    },
-  });
-  await mkdir(join(packageRoot, '.forge', 'blocks'), { recursive: true });
-  await writeFile(join(packageRoot, `${title}.md`), canonical.markdown, 'utf8');
-  for (const payload of canonical.payloads) {
-    await writeFile(join(packageRoot, payload.relativePath), payload.content, 'utf8');
-  }
-  await writeFile(
-    join(packageRoot, '.forge', 'notebook.json'),
-    serializeNotebookPackageMetadata(
-      buildNotebookPackageMetadata({
-        id: NOTEBOOK_ID,
-        title,
-        markdownFileName: `${title}.md`,
-        updatedAt: '2026-08-27T00:00:00.000Z',
-      })
-    ),
-    'utf8'
-  );
 }
 
 async function readScientificProjection(

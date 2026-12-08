@@ -1,3 +1,9 @@
+import {
+  writeNotebookSyncPackage,
+  writeNotebookWithLegacyCopy,
+  writeDuplicateNotebookId,
+  legacyNotebookFile,
+} from './notebook-sync-fixtures';
 import '../../test/fixtures/database-electron';
 import {
   access,
@@ -1743,45 +1749,7 @@ describe('workspace sync snapshotter', () => {
       name: 'Dual notebook',
       path: root,
     });
-    const packageRoot = join(root, 'Lab notes');
-    const canonical = serializeNotebookMarkdown({
-      identity: { id: 'page-dual', title: 'Lab notes', formatVersion: 2 },
-      content: { type: 'doc', content: [{ type: 'paragraph' }] },
-    });
-    await mkdir(join(packageRoot, '.forge', 'migrations'), { recursive: true });
-    await writeFile(join(packageRoot, 'Lab notes.md'), canonical.markdown, 'utf8');
-    await writeFile(join(packageRoot, '.forge', 'migrations', 'legacy.json'), '{}', 'utf8');
-    await writeFile(
-      join(packageRoot, '.forge', 'notebook.json'),
-      serializeNotebookPackageMetadata(
-        buildNotebookPackageMetadata({
-          id: 'page-dual',
-          title: 'Lab notes',
-          markdownFileName: 'Lab notes.md',
-          updatedAt: '2026-08-25T00:00:00.000Z',
-          migration: {
-            fromFormatVersion: 1,
-            completedAt: '2026-08-25T00:00:00.000Z',
-            archivePath: 'migrations/legacy.json',
-            sourceShape: 'legacy-wpnote',
-          },
-        })
-      ),
-      'utf8'
-    );
-    await writeFile(
-      join(root, 'old-copy.wpnote.json'),
-      JSON.stringify({
-        schema: 'waypoint.notebook.v1',
-        kind: 'notebook',
-        id: 'page-dual',
-        title: 'Old copy',
-        content: { type: 'doc', content: [{ type: 'paragraph' }] },
-        storage: { type: 'database', table: 'pages', id: 'page-dual' },
-        updatedAt: '2026-08-24T00:00:00.000Z',
-      }),
-      'utf8'
-    );
+    await writeNotebookWithLegacyCopy(root);
 
     await expect(
       buildWorkspaceSyncSnapshot(db, {
@@ -1799,8 +1767,8 @@ describe('workspace sync snapshotter', () => {
       name: 'Duplicate notebooks',
       path: root,
     });
-    await writeV2NotebookPackageFixture(root, 'Notebook A', 'shared-portable-id');
-    await writeV2NotebookPackageFixture(root, 'Notebook B', 'shared-portable-id');
+    await writeNotebookSyncPackage(root, 'Notebook A', 'shared-portable-id');
+    await writeNotebookSyncPackage(root, 'Notebook B', 'shared-portable-id');
 
     await expect(
       buildWorkspaceSyncSnapshot(db, {
@@ -1821,13 +1789,7 @@ describe('workspace sync snapshotter', () => {
       name: 'Mixed duplicate notebooks',
       path: root,
     });
-    await writeV2NotebookPackageFixture(root, 'Notebook package', 'shared-mixed-id');
-    await mkdir(join(root, 'archive'), { recursive: true });
-    await writeFile(
-      join(root, 'archive', 'old.wpnote.json'),
-      legacyNotebookFile('shared-mixed-id', 'Old loose notebook'),
-      'utf8'
-    );
+    await writeDuplicateNotebookId(root);
 
     await expect(
       buildWorkspaceSyncSnapshot(db, {
@@ -1901,9 +1863,9 @@ describe('workspace sync snapshotter', () => {
         name: 'Nested authority',
         path: root,
       });
-      await writeV2NotebookPackageFixture(root, 'Outer', 'outer-page');
+      await writeNotebookSyncPackage(root, 'Outer', 'outer-page');
       if (nestedShape === 'nested-v2') {
-        await writeV2NotebookPackageFixture(join(root, 'Outer'), 'Inner', 'inner-page');
+        await writeNotebookSyncPackage(join(root, 'Outer'), 'Inner', 'inner-page');
       } else {
         await mkdir(join(root, 'Outer', 'assets'), { recursive: true });
         await writeFile(
@@ -2167,50 +2129,6 @@ function nodeSequencePackageIoForTest() {
 
 function genbank(name: string): string {
   return `LOCUS       ${name}\nORIGIN\n        1 atgc\n//\n`;
-}
-
-async function writeV2NotebookPackageFixture(
-  workspaceRoot: string,
-  title: string,
-  id: string
-): Promise<void> {
-  const packageRoot = join(workspaceRoot, title);
-  const canonical = serializeNotebookMarkdown({
-    identity: { id, title, formatVersion: 2 },
-    content: {
-      type: 'doc',
-      content: [{ type: 'paragraph', content: [{ type: 'text', text: title }] }],
-    },
-  });
-  await mkdir(join(packageRoot, '.forge', 'blocks'), { recursive: true });
-  await writeFile(join(packageRoot, `${title}.md`), canonical.markdown, 'utf8');
-  for (const payload of canonical.payloads) {
-    await writeFile(join(packageRoot, payload.relativePath), payload.content, 'utf8');
-  }
-  await writeFile(
-    join(packageRoot, '.forge', 'notebook.json'),
-    serializeNotebookPackageMetadata(
-      buildNotebookPackageMetadata({
-        id,
-        title,
-        markdownFileName: `${title}.md`,
-        updatedAt: '2026-08-25T00:00:00.000Z',
-      })
-    ),
-    'utf8'
-  );
-}
-
-function legacyNotebookFile(id: string, title: string): string {
-  return `${JSON.stringify({
-    schema: 'waypoint.notebook.v1',
-    kind: 'notebook',
-    id,
-    title,
-    content: { type: 'doc', content: [{ type: 'paragraph' }] },
-    storage: { type: 'database', table: 'pages', id },
-    updatedAt: '2026-08-24T00:00:00.000Z',
-  })}\n`;
 }
 
 function sha256Hex(value: string): string {
