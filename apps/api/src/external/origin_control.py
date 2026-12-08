@@ -151,6 +151,7 @@ _CDN_DOMAINS: tuple[str, ...] = (
     "fastly.net",
     "cloudflare.com",
     "akamaized.net",
+    "tracks-cache.dnaforge.com",
 )
 _OFFLINE_ERRNOS: frozenset[int] = frozenset(
     {errno.ENETUNREACH, errno.EHOSTUNREACH, errno.ENETDOWN}

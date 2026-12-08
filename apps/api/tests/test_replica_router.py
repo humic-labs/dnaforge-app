@@ -9,9 +9,15 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from src.control_plane.store import ControlPlaneStore
-from src.external.origin_control import OriginControlPlane
+from src.external.origin_control import OriginControlPlane, classify_origin
 from src.external.remote_range import RemoteRangeService, RemoteRangeSourceError
-from src.external.replica_router import ReplicaRouter, verify_mirror_probe
+from src.external.replica_router import (
+    DEFAULT_EDGE_CACHE_BASE_URL,
+    EDGE_CACHE_ENV_VAR,
+    ReplicaRouter,
+    resolve_default_edge_cache_base_url,
+    verify_mirror_probe,
+)
 from src.external.service import UCSC_REMOTE_RANGE_HOSTS, ExternalResourcesService
 from src.routes import external as external_routes
 from src.routes.external import router as external_router
@@ -321,3 +327,194 @@ def test_origins_health_route_exposes_replica_stats(tmp_path, monkeypatch):
         }
     finally:
         external_routes.set_service(None)  # type: ignore[arg-type]
+
+
+def test_edge_cache_classification_env_and_url_eligibility(monkeypatch):
+    assert classify_origin("https://tracks-cache.dnaforge.com:443") == "cdn"
+
+    monkeypatch.delenv(EDGE_CACHE_ENV_VAR, raising=False)
+    monkeypatch.delenv("DNAFORGE_ALLOW_PRIVATE_REMOTE_RANGE_FOR_TESTS", raising=False)
+    assert resolve_default_edge_cache_base_url() is None
+
+    monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
+    assert resolve_default_edge_cache_base_url() == DEFAULT_EDGE_CACHE_BASE_URL
+
+    monkeypatch.setenv(EDGE_CACHE_ENV_VAR, "off")
+    assert resolve_default_edge_cache_base_url() is None
+
+    monkeypatch.setenv(EDGE_CACHE_ENV_VAR, "https://tracks-cache.dnaforge.com/")
+    assert resolve_default_edge_cache_base_url() == "https://tracks-cache.dnaforge.com"
+
+    control = OriginControlPlane()
+    router = ReplicaRouter(control, edge_cache_base_url=DEFAULT_EDGE_CACHE_BASE_URL)
+    ucsc_url = "https://hgdownload.soe.ucsc.edu/gbdb/hg38/signal.bw"
+    encode_url = "https://encode-public.s3.amazonaws.com/2024/ENCFF001.bigWig"
+    edge_ucsc = router.edge_cache_url(ucsc_url)
+    assert (
+        edge_ucsc
+        == "https://tracks-cache.dnaforge.com/v1/range?url=https%3A%2F%2Fhgdownload.soe.ucsc.edu%2Fgbdb%2Fhg38%2Fsignal.bw"
+    )
+    assert router.is_edge_cache_url(edge_ucsc)
+    assert router.edge_cache_url(edge_ucsc) is None
+    assert router.edge_cache_url(encode_url) is not None
+    assert router.edge_cache_url(ucsc_url, has_authorization=True) is None
+    assert router.edge_cache_url(f"{ucsc_url}?X-Amz-Signature=secret") is None
+    assert router.edge_cache_url("https://private.example.org/data.bw") is None
+    assert router.candidate_urls(ucsc_url, allowed_hosts=UCSC_REMOTE_RANGE_HOSTS) == (
+        edge_ucsc,
+        ucsc_url,
+        "https://hgdownload-euro.soe.ucsc.edu/gbdb/hg38/signal.bw",
+    )
+
+
+@pytest.mark.asyncio
+async def test_edge_cache_preferred_on_admit_and_read_without_weakening_allowlist():
+    payload = _make_bigwig_payload()
+    hosts_hit: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        host = request.headers.get("host") or request.url.host
+        hosts_hit.append(host)
+        if host == "tracks-cache.dnaforge.com":
+            assert request.url.path == "/v1/range"
+            assert (
+                request.url.params.get("url")
+                == "https://hgdownload.soe.ucsc.edu/gbdb/hg38/gc5Base.bw"
+            )
+            return _serve_bytes_response(payload, request, etag='"edge-v1"')
+        return httpx.Response(500)
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    service = RemoteRangeService(
+        client,
+        resolver=_public_resolver,
+        allowed_hosts=UCSC_REMOTE_RANGE_HOSTS,
+        edge_cache_base_url=DEFAULT_EDGE_CACHE_BASE_URL,
+    )
+    try:
+        grant = await service.admit(
+            "https://hgdownload.soe.ucsc.edu/gbdb/hg38/gc5Base.bw",
+            expected_format="bigwig",
+            provenance_id="ucsc:gc5base",
+        )
+        assert grant.source_uri == "https://hgdownload.soe.ucsc.edu/gbdb/hg38/gc5Base.bw"
+        assert grant.byte_length == len(payload)
+        assert service.replica_stats().failovers == 0
+
+        data = await service.read(grant.source_token, 65_536, 1024)
+        assert data == payload[65_536 : 65_536 + 1024]
+        assert hosts_hit == ["tracks-cache.dnaforge.com", "tracks-cache.dnaforge.com"]
+
+        with pytest.raises(RemoteRangeSourceError):
+            await service.admit(
+                "https://tracks-cache.dnaforge.com/v1/range?url=https%3A%2F%2Fexample.com%2Fsecret.bw",
+                expected_format="bigwig",
+                provenance_id="direct-edge-attempt",
+            )
+    finally:
+        await service.aclose()
+        await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_edge_cache_outage_falls_back_to_primary_and_mirror_then_recovers():
+    payload = _make_bigwig_payload(size=262_144)
+    edge_down = [False]
+    primary_down = [False]
+    hosts_hit: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        host = request.headers.get("host") or request.url.host
+        hosts_hit.append(host)
+        if host == "tracks-cache.dnaforge.com":
+            if edge_down[0]:
+                return httpx.Response(503)
+            return _serve_bytes_response(payload, request, etag='"v1"')
+        if host == "hgdownload.soe.ucsc.edu":
+            if primary_down[0]:
+                return httpx.Response(503)
+            return _serve_bytes_response(payload, request, etag='"v1"')
+        if host == "hgdownload-euro.soe.ucsc.edu":
+            return _serve_bytes_response(payload, request, etag='"eu-v1"')
+        return httpx.Response(404)
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    service = RemoteRangeService(
+        client,
+        resolver=_public_resolver,
+        allowed_hosts=UCSC_REMOTE_RANGE_HOSTS,
+        edge_cache_base_url=DEFAULT_EDGE_CACHE_BASE_URL,
+    )
+    try:
+        grant = await service.admit(
+            "https://hgdownload.soe.ucsc.edu/gbdb/hg38/signal.bw",
+            expected_format="bigwig",
+            provenance_id="ucsc:edge-fallback",
+        )
+        assert hosts_hit == ["tracks-cache.dnaforge.com"]
+
+        edge_down[0] = True
+        read_primary = await service.read(grant.source_token, 65_536, 1024)
+        assert read_primary == payload[65_536 : 65_536 + 1024]
+        assert hosts_hit[-1] == "hgdownload.soe.ucsc.edu"
+        assert service.replica_stats().failovers == 0
+
+        primary_down[0] = True
+        read_mirror = await service.read(grant.source_token, 131_072, 1024)
+        assert read_mirror == payload[131_072 : 131_072 + 1024]
+        assert hosts_hit[-1] == "hgdownload-euro.soe.ucsc.edu"
+        assert service.replica_stats().failovers == 1
+
+        edge_down[0] = False
+        await service.origin_control.reset_origin("https://tracks-cache.dnaforge.com:443")
+        read_edge = await service.read(grant.source_token, 196_608, 512)
+        assert read_edge == payload[196_608 : 196_608 + 512]
+        assert hosts_hit[-1] == "tracks-cache.dnaforge.com"
+    finally:
+        await service.aclose()
+        await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_edge_cache_admit_error_and_mismatch_fall_back_to_primary():
+    payload = _make_bigwig_payload(size=131_072, tag=b"V1")
+    tampered_edge = _make_bigwig_payload(size=131_072, tag=b"BAD")
+    edge_mode = ["403"]
+    hosts_hit: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        host = request.headers.get("host") or request.url.host
+        hosts_hit.append(host)
+        if host == "tracks-cache.dnaforge.com":
+            if edge_mode[0] == "403":
+                return httpx.Response(403)
+            return _serve_bytes_response(tampered_edge, request, etag='"bad"')
+        if host == "hgdownload.soe.ucsc.edu":
+            return _serve_bytes_response(payload, request, etag='"us-v1"')
+        return httpx.Response(404)
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    service = RemoteRangeService(
+        client,
+        resolver=_public_resolver,
+        allowed_hosts=UCSC_REMOTE_RANGE_HOSTS,
+        edge_cache_base_url=DEFAULT_EDGE_CACHE_BASE_URL,
+    )
+    try:
+        grant = await service.admit(
+            "https://hgdownload.soe.ucsc.edu/gbdb/hg38/fallback.bw",
+            expected_format="bigwig",
+            provenance_id="ucsc:edge-403",
+        )
+        assert grant.source_uri == "https://hgdownload.soe.ucsc.edu/gbdb/hg38/fallback.bw"
+        assert hosts_hit == ["tracks-cache.dnaforge.com", "hgdownload.soe.ucsc.edu"]
+
+        edge_mode[0] = "tampered"
+        await service.origin_control.reset_origin("https://tracks-cache.dnaforge.com:443")
+        data = await service.read(grant.source_token, 65_536, 512)
+        assert data == payload[65_536 : 65_536 + 512]
+        assert hosts_hit[-1] == "hgdownload.soe.ucsc.edu"
+        assert service.replica_stats().rejected_mirrors == 1
+    finally:
+        await service.aclose()
+        await client.aclose()
