@@ -12,9 +12,9 @@ import { ensureSchema } from '../schema';
 import { createOrganizationRegistryActionHandlers } from '../org-registry-actions';
 import {
   readOrgRegistrySyncDetails,
-  replaceOrgRegistrySnapshot,
   revokeOrgRegistryCache,
 } from '../org-registry-sync-cache';
+import { seedOrgRegistrySnapshot } from './org-registry-snapshot-fixture';
 import type { OrganizationRegistryClient } from '../org-registry-sync-client';
 import { createTestDb } from './test-db';
 
@@ -65,21 +65,13 @@ describe('organization Registry main actions', () => {
     const otherOrg = '20000000-0000-4000-8000-000000000002';
     const revokedOrg = '20000000-0000-4000-8000-000000000003';
     const seed = (orgId: string, accountId: string) =>
-      replaceOrgRegistrySnapshot(db, {
+      seedOrgRegistrySnapshot(db, {
         orgId,
         accountId,
         cursor: 1,
         accessGeneration: 'verified-home-access',
         now: 1,
-        snapshot: {
-          idSchemes: [],
-          schemas: [],
-          schemaRevisions: [],
-          entities: [],
-          entityRevisions: [],
-          relationships: [],
-          placements: [],
-        },
+        snapshot: {},
       });
     seed(ORG, ACCOUNT);
     seed(otherOrg, 'another-account');

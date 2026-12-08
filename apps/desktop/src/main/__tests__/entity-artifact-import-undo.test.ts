@@ -53,8 +53,8 @@ import {
   acknowledgeOrgRegistryMutation,
   enqueueOrgRegistryMutation,
   readPendingOrgRegistryMutations,
-  replaceOrgRegistrySnapshot,
 } from '../org-registry-sync-cache';
+import { seedOrgRegistrySnapshot } from './org-registry-snapshot-fixture';
 
 let root: string;
 let paths: string[];
@@ -400,19 +400,13 @@ async function enrollImportedRecords() {
     archivedAt: null,
     revision: 1,
   }));
-  replaceOrgRegistrySnapshot(db, {
+  seedOrgRegistrySnapshot(db, {
     ...organizationScope,
     cursor: 2,
     accessGeneration,
     now: 1,
     snapshot: {
-      idSchemes: [],
-      schemas: [],
-      schemaRevisions: [],
       entities: canonical,
-      entityRevisions: [],
-      relationships: [],
-      placements: [],
     },
   });
   for (const [index, entity] of records.entries()) {
