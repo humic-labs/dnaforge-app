@@ -84,18 +84,22 @@ export interface ReportedUsage {
 
 export function readUsage(response: unknown): ReportedUsage {
   const usage = (response as { usage?: Record<string, unknown> } | null)?.usage ?? {};
-  const asNumber = (value: unknown): number | null =>
-    typeof value === 'number' && Number.isFinite(value) ? value : null;
+  const asNonNegativeSafeInteger = (value: unknown): number | null =>
+    typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+      ? value === 0
+        ? 0
+        : value
+      : null;
   const inputDetails = usage.input_tokens_details as Record<string, unknown> | undefined;
   const outputDetails = usage.output_tokens_details as Record<string, unknown> | undefined;
-  const inputTokens = asNumber(usage.input_tokens);
-  const outputTokens = asNumber(usage.output_tokens);
+  const inputTokens = asNonNegativeSafeInteger(usage.input_tokens);
+  const outputTokens = asNonNegativeSafeInteger(usage.output_tokens);
   return {
     status: inputTokens !== null || outputTokens !== null ? 'reported' : 'missing',
     inputTokens,
     outputTokens,
-    cacheReadTokens: asNumber(inputDetails?.cached_tokens),
-    reasoningTokens: asNumber(outputDetails?.reasoning_tokens),
+    cacheReadTokens: asNonNegativeSafeInteger(inputDetails?.cached_tokens),
+    reasoningTokens: asNonNegativeSafeInteger(outputDetails?.reasoning_tokens),
   };
 }
 
