@@ -1,3 +1,4 @@
+import { columnIndexToLetter } from './spreadsheet-column';
 import {
   isUnknownRecord,
   type NotebookMarkdownAstNode,
@@ -5,17 +6,6 @@ import {
 } from './notebook-content-extension';
 import { isSourceFormulaMetadataValid } from './source-formula-result';
 import { isTableCellContent, tableCellContentText } from './table-cell-content';
-
-function spreadsheetColumnLabel(index: number): string {
-  let remaining = index + 1;
-  let label = '';
-  while (remaining > 0) {
-    const offset = (remaining - 1) % 26;
-    label = String.fromCharCode(65 + offset) + label;
-    remaining = Math.floor((remaining - 1) / 26);
-  }
-  return label;
-}
 
 function cellValue(value: unknown): string {
   if (!isUnknownRecord(value)) return '';
@@ -242,7 +232,7 @@ function markdownTable(input: {
   }
 
   const headers = Array.from({ length: columnCount }, (_, index) =>
-    escapeGfmCell(labels[index] || spreadsheetColumnLabel(index))
+    escapeGfmCell(labels[index] || columnIndexToLetter(index))
   );
   const lines = [
     `| ${headers.join(' | ')} |`,

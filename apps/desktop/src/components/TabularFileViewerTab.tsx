@@ -1,3 +1,4 @@
+import { columnIndexToLetter } from '../shared/spreadsheet-column';
 import { useFileEditorSession } from './use-file-editor-session';
 import { INTERACTION_CLASS } from '@waypoint/ui-components';
 import { useDocumentLifecycle } from '../hooks/use-document-lifecycle';
@@ -790,7 +791,7 @@ function tabularPreviewToGridProjection(
 
   const headerRowValues =
     table.sourceRows[0] ??
-    Array.from({ length: table.totalColumns }, (_, index) => columnLabel(index));
+    Array.from({ length: table.totalColumns }, (_, index) => columnIndexToLetter(index));
 
   return {
     headerRowValues: padStringRow(headerRowValues, table.totalColumns),
@@ -824,16 +825,6 @@ function getPhysicalRows({
 function padStringRow(row: string[], totalColumns: number): string[] {
   if (row.length >= totalColumns) return row;
   return [...row, ...Array.from({ length: totalColumns - row.length }, () => '')];
-}
-
-function columnLabel(index: number): string {
-  let label = '';
-  let n = index;
-  do {
-    label = String.fromCharCode(65 + (n % 26)) + label;
-    n = Math.floor(n / 26) - 1;
-  } while (n >= 0);
-  return label;
 }
 
 function formatBytes(bytes: number): string {

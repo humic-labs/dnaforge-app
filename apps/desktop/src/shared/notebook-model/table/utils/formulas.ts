@@ -1,3 +1,4 @@
+import { columnIndexToLetter } from '../../../spreadsheet-column';
 import type { Cell, CellPosition, CellRange, SelectionRange } from '../../../table-document-types';
 import { readSavedFormulaResult } from '../../../source-formula-result';
 import {
@@ -14,16 +15,7 @@ function columnLetterToIndex(letter: string): number {
   return result - 1;
 }
 
-export function columnIndexToLetter(index: number): string {
-  let result = '';
-  let n = index + 1;
-  while (n > 0) {
-    n--;
-    result = String.fromCharCode(65 + (n % 26)) + result;
-    n = Math.floor(n / 26);
-  }
-  return result;
-}
+export { columnIndexToLetter };
 
 function parseCellRef(ref: string): { row: number; col: number } | null {
   const match = ref.match(/^\$?([A-Z]+)\$?(\d+)$/i);
