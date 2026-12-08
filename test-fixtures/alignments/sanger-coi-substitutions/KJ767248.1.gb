@@ -1,0 +1,68 @@
+LOCUS       KJ767248                 841 bp    DNA     linear   INV 28-OCT-2014
+DEFINITION  Drosophila yakuba strain 14021-0261.0 cytochrome c oxidase subunit
+            I (COI) gene, partial cds; mitochondrial.
+ACCESSION   KJ767248
+VERSION     KJ767248.1
+KEYWORDS    .
+SOURCE      mitochondrion Drosophila yakuba
+  ORGANISM  Drosophila yakuba
+            Eukaryota; Metazoa; Ecdysozoa; Arthropoda; Altocrustacea;
+            Allotriocarida; Hexapoda; Insecta; Pterygota; Neoptera; Eumetabola;
+            Endopterygota; Aparaglossata; Panorpida; Diptera; Brachycera;
+            Muscomorpha; Ephydroidea; Drosophilidae; Drosophila; Sophophora.
+REFERENCE   1  (bases 1 to 841)
+  AUTHORS   Yeh,S.D., von Grotthuss,M., Gandasetiawan,K.A., Jayasekera,S.,
+            Xia,X.Q., Chan,C., Jayaswal,V. and Ranz,J.M.
+  TITLE     Functional Divergence of the miRNA Transcriptome at the Onset of
+            Drosophila Metamorphosis
+  JOURNAL   Mol. Biol. Evol. 31 (10), 2557-2572 (2014)
+   PUBMED   24951729
+REFERENCE   2  (bases 1 to 841)
+  AUTHORS   Yeh,S.-D., von Grotthuss,M., Gandasetiawan,K.A., Jayasekera,S.,
+            Xia,X.-Q., Chan,C., Jayaswal,V. and Ranz,J.M.
+  TITLE     Direct Submission
+  JOURNAL   Submitted (30-APR-2014) Ecology and Evolutionary Biology,
+            University of California, Irvine, 321 Steinhaus Hall, Irvine, CA
+            92697-2525, USA
+COMMENT     ##Assembly-Data-START##
+            Sequencing Technology :: Sanger dideoxy sequencing
+            ##Assembly-Data-END##
+FEATURES             Location/Qualifiers
+     source          1..841
+                     /organism="Drosophila yakuba"
+                     /organelle="mitochondrion"
+                     /mol_type="genomic DNA"
+                     /strain="14021-0261.0"
+                     /db_xref="taxon:7245"
+     gene            <1..>841
+                     /gene="COI"
+     CDS             <1..>841
+                     /gene="COI"
+                     /codon_start=1
+                     /transl_table=5
+                     /product="cytochrome c oxidase subunit I"
+                     /protein_id="AIL88529.1"
+                     /translation="AWAGMVGTSLSILIRAELGHPGALIGDDQIYNVIVTAHAFIMIF
+                     FMVMPIMIGGFGNWLVPLMLGAPDMAFPRMNNMSFWLLPPALSLLLVSSMVENGAGTG
+                     WTVYPPLSSGIAHGGASVDLAIFSLHLAGISSILGAVNFITTVINMRSTGITLDRMPL
+                     FVWSVVITALLLLLSLPVLAGAITMLLTDRNLNTSFFDPAGGGDPILYQHLFWFFGHP
+                     EVYILILPGFGMISHIISQESGKKETFGSLGMIYAMLAIGLLGFIVWAHHMFTVGMDV
+                     DTRA"
+ORIGIN      
+        1 gcttgagccg gaatagtagg aacatcttta agaattttaa ttcgagcaga attaggtcat
+       61 ccaggagcat taattggaga tgatcaaatt tataatgtaa ttgttactgc acatgctttt
+      121 attataattt tttttatagt aatacctatt ataattgggg ggtttggaaa ttgattagtg
+      181 cctttaatat taggagctcc tgacatagca ttcccacgaa taaataatat aagattttga
+      241 ttactacctc ctgctctttc tttattatta gtaagaagaa tagttgaaaa cggagctggt
+      301 acaggttgaa ctgtttaccc tcctttatct tcaggtatcg ctcatggtgg agcttctgta
+      361 gatttagcta ttttttctct tcatttagct ggaatttctt caattttagg agctgtaaat
+      421 tttattacga ctgtaattaa tatacgatca actggaatta cattagaccg aataccttta
+      481 tttgtatgat cagtagttat tactgcttta ttacttttac tatctttacc agttcttgcc
+      541 ggagctatta ctatattatt aacagaccga aatttaaata cttctttttt tgatccagct
+      601 ggaggaggag atcctatttt gtaccaacat ttattttgat tttttggtca ccctgaagtt
+      661 tatattttaa ttttaccggg atttggaata atttctcata ttattagaca agaatctggt
+      721 aaaaaggaaa ctttcggttc tttaggaata atctatgcta tacttgctat tggattatta
+      781 ggatttattg tttgagctca tcatatattt acagttggaa tagacgttga tacacgagct
+      841 t
+//
+

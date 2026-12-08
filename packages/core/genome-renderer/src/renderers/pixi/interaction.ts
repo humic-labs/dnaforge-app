@@ -169,7 +169,7 @@ function applyFeatureHoverHitTestFlush(args: {
   hoveredNucleotideText: boolean;
 }): void {
   const result = ptime('interaction.flush.hoverHitTest', () =>
-    args.handle.hitTestFn!(args.cursorX, args.cursorY)
+    args.handle.hitTestFn!(args.cursorX, args.cursorY, 'hover')
   );
   const hoverFeature = result
     ? null
@@ -179,7 +179,7 @@ function applyFeatureHoverHitTestFlush(args: {
   const pileupColumnHover = pileupColumnHitPayload(result);
   if (pileupColumnHover && !readHover) args.state.hoverPosition = null;
   const codonHover = codonHitPayload(result);
-  if (codonHover) args.state.hoverPosition = null;
+  if (codonHover && !codonHover.sampleTrackId) args.state.hoverPosition = null;
   const orfHover = orfHitPayload(result);
   args.setHoveredCodon(
     codonHover
@@ -187,6 +187,7 @@ function applyFeatureHoverHitTestFlush(args: {
           start: codonHover.start,
           end: codonHover.end,
           strand: codonHover.strand === -1 ? -1 : 1,
+          ...(codonHover.sampleTrackId ? { sampleTrackId: codonHover.sampleTrackId } : {}),
           ...(codonHover.codingSource ? { codingSource: codonHover.codingSource } : {}),
           ...(codonHover.mutation ? { mutation: codonHover.mutation } : {}),
         }
@@ -357,7 +358,7 @@ export interface InteractionHandle {
       ) => number)
     | null;
 
-  hitTestFn: ((screenX: number, screenY: number) => WebGLHitTarget | null) | null;
+  hitTestFn: ((screenX: number, screenY: number, purpose?: 'hover') => WebGLHitTarget | null) | null;
 
   hitTestHoverFeatureFn?: ((screenX: number, screenY: number) => FeatureHitPayload | null) | null;
 
@@ -630,6 +631,7 @@ export function setupInteraction(canvas: HTMLCanvasElement, state: RenderState):
       a.end === b.end &&
       a.strand === b.strand &&
       a.codingSource === b.codingSource &&
+      a.sampleTrackId === b.sampleTrackId &&
       a.mutation?.kind === b.mutation?.kind &&
       a.mutation?.queryAa === b.mutation?.queryAa &&
       a.mutation?.queryCodon === b.mutation?.queryCodon &&

@@ -555,6 +555,7 @@ export interface RenderState {
   cursorBlinking?: boolean;
   hoverPosition?: number | null;
   hoveredCodon?: {
+    sampleTrackId?: string;
     codingSource?: 'reference' | 'query';
     start: number;
     end: number;

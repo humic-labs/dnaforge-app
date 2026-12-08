@@ -125,6 +125,61 @@ describe('IndexedGenomeTileNativeMap exact-read interaction', () => {
     expect(onCodonHover).toHaveBeenCalledExactlyOnceWith(hoveredCodon);
     expect(onCodonHover.mock.calls[0][0]).toBe(hoveredCodon);
   });
+  it('identifies a shifted TGA using the sample residue and restores ordinary reference hover', () => {
+    const feature = {
+      id: 9,
+      type: 'CDS',
+      displayName: 'amer1',
+      start: 200,
+      end: 350,
+      lane: 0,
+      color: 0,
+      direction: 'reverse' as const,
+    };
+    render(
+      <IndexedGenomeTileNativeMap
+        genome={{ ...genome, features: [feature] }}
+        themeMode="light"
+        width={800}
+        height={400}
+        sampleLabelsByTrackId={new Map([['pair', 'Embryo 1']])}
+      />
+    );
+    const codonHover = pixi.options?.onCodonHover;
+    const featureHover = pixi.options?.onHoverChange;
+    if (typeof codonHover !== 'function' || typeof featureHover !== 'function')
+      throw new Error('Native hover callbacks are unavailable.');
+    const hit = { ...feature, screenX: 30, screenY: 60, position: 323 };
+    act(() => {
+      codonHover({
+        start: 322,
+        end: 324,
+        strand: -1,
+        sampleTrackId: 'pair',
+        mutation: {
+          kind: 'frameshifted',
+          frameShifted: true,
+          prematureStop: true,
+          stopLost: false,
+          referenceCodons: [{ codon: 'ACT', aa: 'T', residueIndex: 7 }],
+          queryCodon: 'TGA',
+          queryAa: '*',
+          queryResidueIndex: 8,
+        },
+      });
+      featureHover(hit);
+    });
+    const card = screen.getByTestId('indexed-annotation-feature-tooltip');
+    expect(card.textContent).toContain('Embryo 1 · amer1');
+    expect(card.textContent).toContain('Codon 8 · TGA · Premature stop');
+    expect(card.textContent).not.toContain('Codon 7');
+    act(() => {
+      codonHover(null);
+      featureHover({ ...hit, screenY: 20 });
+    });
+    expect(card.textContent).not.toContain('Embryo 1');
+    expect(card.textContent).not.toContain('Premature stop');
+  });
   beforeEach(() => {
     pixi.renderer = null;
     pixi.presentedListener = null;

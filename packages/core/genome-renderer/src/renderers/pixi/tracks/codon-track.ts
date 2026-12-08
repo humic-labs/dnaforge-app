@@ -75,7 +75,7 @@ function residueNumberStep(pixelsPerCodon: number): number {
   return 100;
 }
 
-function intronBoundaryResidues(codons: CodonInfo[], genomeLength: number): Set<number> {
+function intronBoundaryResidues(codons: readonly CodonInfo[], genomeLength: number): Set<number> {
   const boundary = new Set<number>();
   for (const codon of codons) {
     if (
@@ -448,7 +448,7 @@ export class CodonTrack {
 
   renderCodons(
     feature: Feature,
-    codons: CodonInfo[],
+    codons: readonly CodonInfo[],
     path: PathMapper,
     chevronOffsetPx: number,
     genomeLength: number,
@@ -495,7 +495,7 @@ export class CodonTrack {
     const hoveredCodonCells: CodonCellGeometry[] = [];
     const selectedCodonCells: CodonCellGeometry[] = [];
     const draftLetters: PendingCodonLetter[] = [];
-    const hoveredCodon = state.hoveredCodon ?? null;
+    const hoveredCodon = state.hoveredCodon?.sampleTrackId ? null : state.hoveredCodon;
     const selectedCodonKeys =
       state.selectedCodons && state.selectedCodons.length > 0
         ? new Set(
@@ -829,7 +829,7 @@ export class CodonTrack {
   }
 
   private renderResidueNumbers(
-    codons: CodonInfo[],
+    codons: readonly CodonInfo[],
     path: PathMapper,
     residueRowOffsetPx: number,
     genomeLength: number,

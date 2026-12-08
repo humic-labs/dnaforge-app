@@ -37,7 +37,7 @@ function selectedIdsKey(selectedIds: Set<number>): string {
 
 function codonKey(codon: RenderState['hoveredCodon']): string {
   if (!codon) return '';
-  return `${codon.start}:${codon.end}:${codon.strand}`;
+  return `${codon.sampleTrackId ?? ''}:${codon.start}:${codon.end}:${codon.strand}`;
 }
 
 function codonsKey(codons: RenderState['selectedCodons']): string {

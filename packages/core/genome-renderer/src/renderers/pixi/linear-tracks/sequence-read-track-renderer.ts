@@ -19,32 +19,40 @@ import type {
   TrackPaintArgs,
 } from './types';
 
+import {
+  SampleAnnotationLayer,
+  sampleAnnotationHeight,
+  type SampleAnnotationPresentation,
+} from './sample-annotation-band';
+
 export const SEQUENCE_READ_TRACK_TYPE = 'sequence-read';
 
-export type SequenceReadTrackData =
-  | {
-      readonly kind: 'alignment';
-      readonly isConsensus?: boolean;
-      readonly label: string;
-      readonly alignedReference: string;
-      readonly alignedQuery: string;
-      readonly coveredColumns?: readonly { start: number; end: number }[];
-    }
-  | {
-      readonly kind: 'sanger';
-      readonly gapped?: boolean;
-      readonly label: string;
-      readonly trace: TraceData;
-      readonly gain?: number;
-      readonly mixedCalls?: ReadonlyMap<number, string>;
-      readonly sequence: string;
-      readonly quality?: ReadonlyArray<number>;
-      readonly baseToColumn: ReadonlyArray<number>;
-      readonly mutationColumns: ReadonlyArray<number>;
-      readonly insertionColumns?: ReadonlyArray<number>;
-      readonly deletionColumns: ReadonlyArray<number>;
-      readonly cycleLength?: number;
-    };
+export type SequenceReadTrackData = SampleAnnotationPresentation &
+  (
+    | {
+        readonly kind: 'alignment';
+        readonly isConsensus?: boolean;
+        readonly label: string;
+        readonly alignedReference: string;
+        readonly alignedQuery: string;
+        readonly coveredColumns?: readonly { start: number; end: number }[];
+      }
+    | {
+        readonly kind: 'sanger';
+        readonly gapped?: boolean;
+        readonly label: string;
+        readonly trace: TraceData;
+        readonly gain?: number;
+        readonly mixedCalls?: ReadonlyMap<number, string>;
+        readonly sequence: string;
+        readonly quality?: ReadonlyArray<number>;
+        readonly baseToColumn: ReadonlyArray<number>;
+        readonly mutationColumns: ReadonlyArray<number>;
+        readonly insertionColumns?: ReadonlyArray<number>;
+        readonly deletionColumns: ReadonlyArray<number>;
+        readonly cycleLength?: number;
+      }
+  );
 
 export interface SequenceReadPaintReceipt {
   readonly paintCount: number;
@@ -73,6 +81,7 @@ interface MountedState {
   readonly background: Graphics;
   readonly marks: Graphics;
   readonly curves: Graphics;
+  annotations?: SampleAnnotationLayer;
   readonly label: Text | null;
   readonly glyphStyle: Text['style'];
   readonly glyphs: Map<string, { texts: Text[]; used: number }>;
@@ -363,6 +372,7 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
     const state = this.states.get(args.container);
     if (!state) return;
     state.painted = null;
+    if (state.annotations) state.annotations.container.visible = false;
     const { background, marks, curves } = state;
     const data = args.data;
     const useGpu = data?.kind === 'sanger' && args.renderer?.type === RendererType.WEBGL;
@@ -387,6 +397,13 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
 
     const width = args.viewportWidthPx;
     const height = args.layoutEntry.height;
+    const annotationHeight = sampleAnnotationHeight(data.sampleAnnotations, data.sampleShowTranslation);
+    if (annotationHeight) {
+      const bodyHeight = Math.max(0, height - annotationHeight);
+      state.annotations ??= new SampleAnnotationLayer(state.container);
+      state.annotations.paint(args, data, bodyHeight);
+      args = { ...args, layoutEntry: { ...args.layoutEntry, height: bodyHeight } };
+    }
     const dark = args.theme.mode === 'dark';
     const ink = dark ? 0xe2e8f0 : 0x334155;
     const muted = dark ? 0x94a3b8 : 0x64748b;
@@ -734,6 +751,10 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
     }
   }
 
+  hitTestSampleCodon(container: Container, x: number, y: number) {
+    return this.states.get(container)?.annotations?.hitTestCodon(x, y) ?? null;
+  }
+
   hitTest(args: TrackHoverArgs): TrackHitResult | null {
     const column = Math.floor(
       args.viewportBpRange.start +
@@ -795,6 +816,7 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
 
   unmount(container: Container): void {
     const state = this.states.get(container);
+    state?.annotations?.destroy();
     if (state) removeGpuRead(state);
     this.states.delete(container);
     container.destroy({ children: true });

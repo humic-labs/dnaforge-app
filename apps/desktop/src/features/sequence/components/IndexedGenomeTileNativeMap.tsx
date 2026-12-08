@@ -161,6 +161,7 @@ export interface IndexedGenomeTileNativeMapProps
   hoveredCodon?: UseIndexedPixiMapOptions['hoveredCodon'];
   selectedCodons?: UseIndexedPixiMapOptions['selectedCodons'];
   onCodonHover?: UseIndexedPixiMapOptions['onCodonHover'];
+  sampleLabelsByTrackId?: ReadonlyMap<string, string>;
   backboneSegments?: UseIndexedPixiMapOptions['backboneSegments'];
   annotationsVisible?: boolean;
   height: number;
@@ -242,6 +243,7 @@ export const IndexedGenomeTileNativeMap = memo(
         hoveredCodon,
         selectedCodons,
         onCodonHover,
+        sampleLabelsByTrackId,
         backboneSegments,
         annotationsVisible,
         height,
@@ -383,10 +385,12 @@ export const IndexedGenomeTileNativeMap = memo(
         setContactSelection(null);
       }, [contactProjection?.id]);
       const needsCodonTooltipAnchor = useRef(false);
+      const [hoveredSampleTrack, setHoveredSampleTrack] = useState<string>();
       const [hoveredMutation, setHoveredMutation] = useState<CodonMutationInfo | undefined>();
       const handleCodonHover = useCallback<NonNullable<UseIndexedPixiMapOptions['onCodonHover']>>(
         (codon) => {
-          needsCodonTooltipAnchor.current = hasReferenceCodonEvidence(codon?.mutation);
+          needsCodonTooltipAnchor.current = !!codon?.sampleTrackId || hasReferenceCodonEvidence(codon?.mutation);
+          setHoveredSampleTrack(codon?.sampleTrackId);
           setHoveredMutation(codon?.mutation);
           onCodonHover?.(codon);
         },
@@ -1121,6 +1125,8 @@ export const IndexedGenomeTileNativeMap = memo(
           )}
           {!contactProjection && !comparisonProjection && hover && hoveredFeature && (
             <FeatureTooltip
+              sampleLabel={hoveredSampleTrack ? (sampleLabelsByTrackId?.get(hoveredSampleTrack) ?? 'Sample') : undefined}
+              sampleCodon={hoveredSampleTrack ? hoveredMutation : undefined}
               referenceEvidence={
                 sequencePresentation?.cdsComparisonLayout === 'reference-evidence'
                   ? hoveredMutation
@@ -1957,6 +1963,8 @@ function hasReferenceCodonEvidence(evidence: CodonMutationInfo | undefined): boo
 }
 
 function FeatureTooltip(props: {
+  sampleLabel?: string;
+  sampleCodon?: CodonMutationInfo;
   referenceEvidence?: CodonMutationInfo;
   mutationLine?: string | null;
   regionLine: string | null;
@@ -1984,6 +1992,22 @@ function FeatureTooltip(props: {
   if (top + height > props.containerHeight) top = props.screenY - height - cursorOffset;
   left = Math.max(4, left);
   top = Math.max(4, top);
+
+  const sample = props.sampleCodon;
+  if (props.sampleLabel && sample?.queryCodon && sample.queryAa) {
+    const effect = sample.prematureStop
+      ? 'Premature stop'
+      : AMINO_ACID_NAMES[sample.queryAa] ?? sample.queryAa;
+    return (
+      <div data-testid="indexed-annotation-feature-tooltip" style={{ ...TOOLTIP_STYLE, left, top }}>
+        <div style={{ fontWeight: 600 }}>{props.sampleLabel} · {props.displayName}</div>
+        <div data-testid="cds-mutation-hover-facts">
+          {sample.queryResidueIndex !== undefined && `Codon ${sample.queryResidueIndex} · `}
+          {sample.queryCodon} · {effect}
+        </div>
+      </div>
+    );
+  }
 
   const evidence = props.referenceEvidence;
   const reference = evidence?.referenceCodons[0];

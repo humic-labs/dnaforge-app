@@ -88,7 +88,7 @@ import {
   resolveInteractionOverlayContract,
 } from './shared/lane-contracts';
 import { drawDashedLine } from './shared/dashed-line';
-import type { ReadHitPayload, WebGLHitTarget } from './shared/hit-targets';
+import type { CodonHitPayload, ReadHitPayload, WebGLHitTarget } from './shared/hit-targets';
 import { clampLinearViewOffset, linearGenomeXOffset } from './shared/linear-viewport';
 import { prepareLinearSequenceGlyphTextures } from './shared/linear-sequence-glyph';
 import { resetLabelOccupancy } from './shared/label-occupancy';
@@ -805,7 +805,7 @@ export class PixiLinearRenderer {
   private trackContainers = new Map<string, Container>();
   private trackMasks = new Map<string, { mask: Graphics; width: number; height: number }>();
   private animateTrackSlides = true;
-  private trackSlides = new Map<string, {from:number;to:number;start:number}>();
+  private trackSlides = new Map<string, { from: number; to: number; start: number }>();
   private trackPresentationDrag: TrackPresentationDrag | null = null;
   private trackDragBackground = new Graphics();
   private trackDataStore = new TrackDataStore();
@@ -3548,6 +3548,19 @@ export class PixiLinearRenderer {
       this.getSelectableSequenceTrackAt(screenY) !== null ||
       (path.sequenceOpacity > 0 && this.getSequenceRowAt(screenY) !== null)
     );
+  }
+
+  hitTestSampleCodon(screenX: number, screenY: number): CodonHitPayload | null {
+    const id = this.getSelectableSequenceTrackAt(screenY);
+    if (!id) return null;
+    const track = this.trackInstancesById.get(id);
+    const container = this.trackContainers.get(id);
+    const top = this.lastTrackContainerTops.get(id);
+    if (!track || !container || top === undefined) return null;
+    const hit = this.trackRenderers
+      .get(track.type)
+      ?.hitTestSampleCodon?.(container, screenX, screenY - top);
+    return hit ? { ...hit, sampleTrackId: id, codingSource: 'query' } : null;
   }
 
   hitTestCodon(

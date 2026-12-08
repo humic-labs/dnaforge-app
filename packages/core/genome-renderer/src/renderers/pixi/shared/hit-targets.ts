@@ -13,6 +13,7 @@ export interface FeatureHitPayload {
 }
 
 export interface CodonHitPayload {
+  sampleTrackId?: string;
   codingSource?: 'reference' | 'query';
   mutation?: import('../../../biology/translation').CodonMutationInfo;
   start: number;

@@ -222,8 +222,10 @@ export function buildSharedAlignmentProjection(
         alignedReference: sharedReference,
         ...sampleConsensus(members),
       });
+      lanes.push(...visible.map(({ lane }) => ({ ...lane, sourceForConsensus: true as const })));
+    } else {
+      lanes.push(...visible.map(({ lane }) => lane));
     }
-    lanes.push(...visible.map((read) => read.lane));
   }
   const selectedIndex = rows.findIndex(
     (row, i) => row.track.id === selectedTrackId && reads[i].visible

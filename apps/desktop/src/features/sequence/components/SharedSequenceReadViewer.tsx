@@ -21,7 +21,7 @@ import { matchesAppShortcut, shortcutChord } from '../../../keyboard/shortcutReg
 import { usePresentationOverlay } from '../../../presentation/PresentationSurface';
 import { toUserMessage } from '@waypoint/user-messages';
 import type { SharedSequenceColumnNavigation } from './alignment-mutation-navigation';
-import { referenceEvidenceLane, savedAlignmentCds } from './saved-alignment-cds';
+import { projectSampleAnnotations } from './sample-annotation-projection';
 import { buildAlignmentCodingProjection } from './alignment-coding-genome';
 import {
   computeAlignmentCdsComparison,
@@ -67,6 +67,8 @@ import {
   SEQUENCE_READ_TRACK_TYPE,
   publishTrackInstanceData,
   renderTrackInstance,
+  sampleAnnotationHeight,
+  type SampleAnnotationBand,
   type AnnotationChangeDecoration,
   type LinearSequencePresentation,
   type RenderState,
@@ -402,33 +404,39 @@ export function SharedSequenceReadViewer({
     reference: Columns | null;
   } | null>(null);
   const savedAlignment = !!readView?.saved && !comparison && coordinateSpace?.mode === 'gapped';
-  const evidenceLane = savedAlignment && alignmentLanes
-    ? referenceEvidenceLane(alignmentLanes,
-        pickedRow?.documentId === sequence.id && pickedRow.savedViewId === readView?.saved?.document.id
-          ? pickedRow.laneId : undefined)
-    : undefined;
-  const referenceEvidence = useMemo(
-    () => sourceScene && evidenceLane
-      ? savedAlignmentCds(biologicalGenome, sourceScene.axis, evidenceLane)
-      : undefined,
-    [biologicalGenome, sourceScene, evidenceLane]
+  const sampleBands = useMemo(() => {
+    const bands = new Map<string, SampleAnnotationBand>();
+    if (!savedAlignment || !alignmentLanes || !sourceScene) return bands;
+    const visible = new Set(sourceScene.lanes.map((lane) => lane.id));
+    for (const lane of alignmentLanes) {
+      if (lane.sourceForConsensus || !visible.has(lane.id)) continue;
+      const band = projectSampleAnnotations(biologicalGenome, sourceScene.axis, lane);
+      if (band.length) bands.set(lane.id, band);
+    }
+    return bands;
+  }, [biologicalGenome, sourceScene, alignmentLanes, savedAlignment]);
+  const sampleLabelsByTrackId = useMemo(
+    () => new Map(alignmentLanes?.map((lane) => [lane.id, lane.sample?.label ?? lane.label])),
+    [alignmentLanes]
   );
   const [palettePreview, setPalettePreview] = useState<FrameshiftStyle>('Copper');
   const palette = useMemo(() => import.meta.env.DEV
     ? previewCdsPalette(palettePreview, darkMode)
     : REFERENCE_CDS_PALETTES[darkMode ? 'dark' : 'light'], [darkMode, palettePreview]);
-  const referenceLegend = useMemo(() => {
+  const sampleLegend = useMemo(() => {
     const effects = new Set<keyof typeof REFERENCE_CDS_EFFECT_LABELS>();
-    for (const coding of referenceEvidence?.values() ?? []) {
-      for (const codon of coding.codons) {
-        const effect = referenceCdsEffect(codon.mutation);
-        if (effect) effects.add(effect);
+    for (const band of sampleBands.values()) {
+      for (const annotation of band) {
+        for (const codon of annotation.codons) {
+          const effect = referenceCdsEffect(codon.mutation);
+          if (effect) effects.add(effect);
+        }
       }
     }
     return (Object.keys(REFERENCE_CDS_EFFECT_LABELS) as (keyof typeof REFERENCE_CDS_EFFECT_LABELS)[])
       .filter(effect => effects.has(effect))
       .map(effect => [REFERENCE_CDS_EFFECT_LABELS[effect], palette[effect]] as const);
-  }, [referenceEvidence, palette]);
+  }, [sampleBands, palette]);
   const codingProjection = useMemo(() => {
     if (!sourceScene) return null;
     if (comparison && !comparison.after.features?.length && baseComparison) {
@@ -486,10 +494,8 @@ export function SharedSequenceReadViewer({
       cdsSizing: 'canvas',
       aminoAcidColorScheme: aaColorScheme ?? 'rasmol',
       showTranslation,
-      referenceEvidencePalette: referenceEvidence?.size ? palette : undefined,
-      referenceEvidenceTheme: referenceEvidence?.size ? (darkMode ? 'dark' : 'light') : undefined,
-      cdsComparisonLayout: referenceEvidence?.size ? 'reference-evidence' : cdsPresentation ? cdsLayout : undefined,
-      codingFeatures: referenceEvidence ?? cdsPresentation?.codingFeatures,
+      cdsComparisonLayout: cdsPresentation ? cdsLayout : undefined,
+      codingFeatures: cdsPresentation?.codingFeatures,
       referenceCoding: baseComparison
         ? {
             genome: baseComparison.referenceCodingGenome,
@@ -530,9 +536,6 @@ export function SharedSequenceReadViewer({
     aaColorScheme,
     showTranslation,
     cdsPresentation,
-    referenceEvidence,
-    palette,
-    darkMode,
     cdsLayout,
     cdsModel,
     hideReverseComplement,
@@ -595,6 +598,7 @@ export function SharedSequenceReadViewer({
       const resolved =
         codon &&
         codonAxis &&
+        !codon.sampleTrackId &&
         !mutation?.frameShifted &&
         !['inserted', 'deleted', 'unknown'].includes(mutation?.kind ?? '')
           ? primaryBiologicalSelectionForColumns(codonAxis, codon)
@@ -1040,14 +1044,27 @@ export function SharedSequenceReadViewer({
             : referenceFrame(currentReferenceId);
       if (!equalTrackFrames(instance.binding.frame, frame)) return [];
       const defaultHeight = lane.kind === 'sanger' ? 138 : lane.isConsensus ? 24 : 42;
+      const sampleAnnotations = sampleBands.get(lane.id);
+      const payload = sampleAnnotations
+        ? {
+            ...lane,
+            sampleAnnotations,
+            sampleAnnotationPalette: palette,
+            sampleShowTranslation: showTranslation,
+            sampleAminoAcidColorScheme: aaColorScheme ?? 'rasmol',
+          }
+        : lane;
+      const annotationHeight = sampleAnnotations
+        ? sampleAnnotationHeight(sampleAnnotations, showTranslation)
+        : 0;
       const track = renderTrackInstance(instance, {
         assemblyId: sequence.id,
         referenceId: currentReferenceId,
         order: orderById.get(lane.id) ?? order,
         zone: 'below-legacy',
-        sizing: { kind: 'fixed', pixels: saved?.heightPx ?? defaultHeight },
+        sizing: { kind: 'fixed', pixels: (saved?.heightPx ?? defaultHeight) + annotationHeight },
       });
-      return [{ track, instance, lane, frame }];
+      return [{ track, instance, lane: payload, frame }];
     });
     const renderedIds=new Set(rows.map(({track})=>track.id));
     const headers=presentedStack?.flatMap((instance,order)=>{
@@ -1111,6 +1128,7 @@ export function SharedSequenceReadViewer({
     currentReferenceId,
     projectedFrame,
     signals.binding, signals.data,
+    sampleBands, palette, aaColorScheme, showTranslation,
   ]);
 
   const applySavedViewport = useCallback((epoch: number) => {
@@ -1550,8 +1568,8 @@ export function SharedSequenceReadViewer({
           data-testid="cds-comparison-controls"
           className="flex shrink-0 flex-wrap items-center gap-3 border-b border-border bg-bg py-1 pl-3 pr-72 text-[11px]"
         >
-          <span className="font-medium">{savedAlignment ? 'Reference CDS' : 'Final CDS'}</span>
-          {import.meta.env.DEV && savedAlignment && referenceEvidence?.size ? (
+          <span className="font-medium">{savedAlignment ? (sampleBands.size ? 'Sample annotations' : 'Reference CDS') : 'Final CDS'}</span>
+          {import.meta.env.DEV && savedAlignment && sampleBands.size > 0 ? (
             <label className="inline-flex items-center gap-1 text-fg">
               Frameshift color
               <select
@@ -1570,7 +1588,7 @@ export function SharedSequenceReadViewer({
             className="flex items-center gap-3 text-fg-muted"
             aria-label="Protein mutation markup"
           >
-            {(savedAlignment ? referenceLegend : FINAL_CDS_KEY).map(([label, color]) => (
+            {(savedAlignment ? sampleLegend : FINAL_CDS_KEY).map(([label, color]) => (
               <span key={String(label)} className="flex items-center gap-1">
                 <span
                   className="h-2 w-2 rounded-sm"
@@ -1689,6 +1707,7 @@ export function SharedSequenceReadViewer({
               hoveredCodon={externalHoveredCodon}
               selectedCodons={externalSelectedCodons}
               onCodonHover={handleCodonHover}
+              sampleLabelsByTrackId={sampleLabelsByTrackId}
               themeMode={darkMode ? 'dark' : 'light'}
               width={size.width}
               height={size.height}

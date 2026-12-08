@@ -116,6 +116,7 @@ export function compareProjectedCodons(input: CodonComparisonInput): CodonInfo[]
       })),
       referenceAa: previous?.aa,
       queryAa: entry.info.aa,
+      queryCodon: entry.info.codon,
       queryResidueIndex: entry.info.residueIndex,
       frameShifted,
       prematureStop:

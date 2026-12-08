@@ -35,6 +35,7 @@ describe('query codon mutation comparison', () => {
         kind: 'substitution',
         referenceAa: 'K',
         queryAa: '*',
+        queryCodon: 'TAA',
         queryResidueIndex: 2,
         prematureStop: true,
         frameShifted: false,

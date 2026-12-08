@@ -519,3 +519,156 @@ describe('Sanger read paint ownership', () => {
     }
   });
 });
+
+describe('sample annotation translation', () => {
+  it.each(['sanger', 'consensus'] as const)(
+    'keeps the sample stop glyph on its gapped columns while panning the %s row',
+    async (kind) => {
+      const { LinearPathMapper } = await import('../shared/path-mapper');
+      const { sampleAnnotationHeight } = await import('./sample-annotation-band');
+      const { Text, Graphics } = await import('pixi.js');
+      const renderer = new rendererModule.PixiSequenceReadTrackRenderer('sequence-read', 'gutter');
+      const theme = webglThemeForMode('light');
+      const container = renderer.mount({ chromosome, theme });
+      const data: SequenceReadTrackData = {
+        ...(kind === 'sanger'
+          ? readData()
+          : {
+              kind: 'alignment' as const,
+              isConsensus: true,
+              label: 'sample',
+              alignedReference: 'ATG-AG',
+              alignedQuery: 'ATTGAG',
+            }),
+        sampleAnnotations: [
+          {
+            feature: {
+              id: 1,
+              start: 0,
+              end: 6,
+              type: 'CDS',
+              direction: 'forward',
+              color: 0x008800,
+              lane: 0,
+              displayName: 'CDS',
+              segments: [
+                { start: 1, end: 1 },
+                { start: 3, end: 6 },
+              ],
+            },
+            codons: [
+              {
+                startBp: 2,
+                endBp: 5,
+                aa: '*',
+                codon: 'TGA',
+                isStop: true,
+                isStart: false,
+                mutation: {
+                  kind: 'substitution',
+                  referenceCodons: [],
+                  queryCodon: 'TGA',
+                  queryAa: '*',
+                  queryResidueIndex: 1,
+                  prematureStop: true,
+                  frameShifted: false,
+                  stopLost: false,
+                },
+              },
+            ],
+          },
+        ],
+      };
+      const bodyHeight = kind === 'sanger' ? 80 : 20;
+      const bandHeight = sampleAnnotationHeight(data.sampleAnnotations);
+      const args = paintArgs(container, data);
+      const paint = (first: number, showTranslation: boolean, detailProgress = 1) => {
+        const pathMapper = new LinearPathMapper({
+          viewportWidth: 120,
+          viewportHeight: 250,
+          bpPerPixel: 1 / 20,
+          viewStartBp: first,
+          viewEndBp: first + 6,
+          annotationLanes: 1,
+          translationLanes: 1,
+          hasSequence: true,
+        });
+        renderer.paint({
+          ...args,
+          data: { ...data, sampleShowTranslation: showTranslation },
+          theme,
+          viewportWidthPx: 120,
+          viewportBpRange: { start: first, end: first + 6 },
+          layoutEntry: {
+            ...args.layoutEntry,
+            height: bodyHeight + sampleAnnotationHeight(data.sampleAnnotations, showTranslation),
+          },
+          pathMapper,
+          cdsRendering: {
+            genome: { length: chromosome.length, circular: false },
+            state: {
+              morph: 0,
+              viewOffset: 0,
+              zoom: 20,
+              width: 120,
+              height: 250,
+              selectedIds: new Set(),
+              hoveredId: null,
+              highlightRange: null,
+              cursorPosition: null,
+              hoveredCutSiteId: null,
+              perfPanelVisible: false,
+            },
+            detailProgress,
+          },
+        });
+      };
+      function stopPosition(children: Container): { x: number; y: number } | null {
+        for (const child of children.children) {
+          if (!child.visible) continue;
+          if (child instanceof Text && child.text === '*') return child.getGlobalPosition();
+          const nested = stopPosition(child);
+          if (nested) return nested;
+        }
+        return null;
+      }
+      paint(0, true);
+      const stop = stopPosition(container);
+      expect(stop).not.toBeNull();
+      expect(stop!.y).toBeGreaterThan(bodyHeight);
+      expect(stop!.y).toBeLessThan(bodyHeight + bandHeight);
+      expect(stop!.x).toBeGreaterThanOrEqual(40);
+      expect(stop!.x).toBeLessThan(100);
+      expect(renderer.hitTestSampleCodon(container, stop!.x, stop!.y)).toMatchObject({
+        start: 2,
+        end: 4,
+        mutation: { queryCodon: 'TGA', queryAa: '*', prematureStop: true },
+      });
+      paint(1, true);
+      expect(stopPosition(container)?.x).toBeCloseTo(stop!.x - 20);
+      expect(renderer.hitTestSampleCodon(container, stop!.x - 20, stop!.y)?.start).toBe(2);
+      const rectangles = vi.spyOn(Graphics.prototype, 'rect');
+      const polygons = vi.spyOn(Graphics.prototype, 'poly');
+      paint(0, true, 0);
+      const codonBoxes = rectangles.mock.calls.filter(
+        ([, y, , height]) => y === 16 && height === 14
+      );
+      expect(codonBoxes.map(([x, , width]) => [x, width])).toEqual([[40, 60]]);
+      const blocks = polygons.mock.calls.flatMap(([points]) => {
+        if (!Array.isArray(points) || points.length !== 12 || points[1] !== 0 || points[7] !== 14)
+          return [];
+        return [[points[10], points[4]]];
+      });
+      expect(blocks).toEqual([
+        [0, 20],
+        [40, 120],
+      ]);
+      polygons.mockRestore();
+      rectangles.mockRestore();
+      paint(0, false);
+      expect(stopPosition(container)).toBeNull();
+      expect(sampleAnnotationHeight(data.sampleAnnotations, false)).toBeLessThan(bandHeight);
+      renderer.unmount(container);
+    }
+  );
+});

@@ -57,3 +57,5 @@ export {
 } from './sequence-read-track-renderer';
 
 export type { AnnotationRecord, VariantRecord } from '@waypoint/genome-data';
+
+export { sampleAnnotationHeight, type SampleAnnotationBand } from './sample-annotation-band';

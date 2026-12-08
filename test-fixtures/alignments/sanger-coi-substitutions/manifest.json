@@ -1,0 +1,52 @@
+{
+  "sample": "BBDCN941-10",
+  "upstreamRevision": "4c5ebc9298a873c209819f12b7dfd85e126f1406",
+  "reference": {
+    "file": "KJ767248.1.gb",
+    "accession": "KJ767248.1",
+    "url": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=nuccore&id=KJ767248.1&rettype=gb&retmode=text",
+    "sha256": "5a98834d39f72fbfaf9b8677e7f1d6ec170959dca9e98404fa2efcbea322d325"
+  },
+  "window": {
+    "referenceStart1": 316,
+    "referenceEnd1": 345,
+    "orientedCalls": "TATCCACCTCTATCCGCTGGAATTGCTCAT"
+  },
+  "codonEvidenceStart1": 328,
+  "reads": [
+    {
+      "file": "Dmel_BBDCN941-10_1_F.ab1",
+      "sha256": "41030cd8922a81e3e77c76220068e6b9337792b86c95f0037b89a04217b79de2",
+      "url": "https://raw.githubusercontent.com/roblanf/sangeranalyseR/4c5ebc9298a873c209819f12b7dfd85e126f1406/inst/extdata/Drosophila_melanogaster/Dmel_BBDCN941-10_1_F.ab1",
+      "strand": "forward",
+      "orientedWindowStart1": 337,
+      "codonEvidencePhred": [
+        61,
+        61,
+        61,
+        52,
+        61,
+        61
+      ],
+      "alignedQuery": "GNTTGANCT-GNNNNGTTGGAACATCTTTAAGAATTTTAATTCGAGCTGAATTAGGACATCCTGGAGCATTAATTGGAGATGATCAAATTTATAATGTAATTGTAACTGCACATGCTTTTATTATAATTTTTTTTATAGTTATACCTATTATAATTGGTGGATTTGGAAATTGATTAGTGCCTTTAATATTAGGTGCTCCTGATATAGCATTCCCACGAATAAATAATATAAGATTTTGACTTCTACCTCCTGCTCTTTCTTTACTATTAGTAAGTAGAATAGTTGAAAATGGAGCTGGGACAGGATGAACTGTTTATCCACCTCTATCCGCTGGAATTGCTCAT",
+      "orientedAlignmentStart1": 23
+    },
+    {
+      "file": "Dmel_BBDCN941-10_2_R.ab1",
+      "sha256": "e412dbfef8f3b7f659f181270b780489bd75d28ce65b3bd1e8968aa9982f0cec",
+      "url": "https://raw.githubusercontent.com/roblanf/sangeranalyseR/4c5ebc9298a873c209819f12b7dfd85e126f1406/inst/extdata/Drosophila_melanogaster/Dmel_BBDCN941-10_2_R.ab1",
+      "strand": "reverse",
+      "orientedWindowStart1": 369,
+      "codonEvidencePhred": [
+        61,
+        61,
+        61,
+        61,
+        61,
+        61
+      ],
+      "alignedQuery": "GCTTGAGCTGGAATAGTTGGAACATCTTTAAGAATTTTAATTCGAGCTGAATTAGGACATCCTGGAGCATTAATTGGAGATGATCAAATTTATAATGTAATTGTAACTGCACATGCTTTTATTATAATTTTTTTTATAGTTATACCTATTATAATTGGTGGATTTGGAAATTGATTAGTGCCTTTAATATTAGGTGCTCCTGATATAGCATTCCCACGAATAAATAATATAAGATTTTGACTTCTACCTCCTGCTCTTTCTTTACTATTAGTAAGTAGAATAGTTGAAAATGGAGCTGGGACAGGATGAACTGTTTATCCACCTCTATCCGCTGGAATTGCTCAT",
+      "orientedAlignmentStart1": 54
+    }
+  ]
+}

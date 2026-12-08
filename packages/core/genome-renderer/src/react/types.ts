@@ -82,6 +82,7 @@ export interface HoverFeatureInfo extends FeatureHitPayload {
 }
 
 export interface HoveredCodonInfo {
+  sampleTrackId?: string;
   codingSource?: 'reference' | 'query';
   mutation?: import('../biology/translation').CodonMutationInfo;
   start: number;

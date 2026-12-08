@@ -237,7 +237,7 @@ export function attachPixiInteractionAdapter(params: {
     return hit?.kind === 'feature' ? hit : null;
   };
 
-  interaction.hitTestFn = (sx, sy) => {
+  interaction.hitTestFn = (sx, sy, purpose) => {
     const local = canvasLocalPoint(canvasEl, stateRef.current, sx, sy);
     if (!isContentPoint(local)) return null;
     const registry = renderer.getOverlayRegistry();
@@ -264,6 +264,11 @@ export function attachPixiInteractionAdapter(params: {
     if (backbonePartHit) return backbonePartHit;
     const pileupHit = hitTestPileupAtLocal(local);
     if (pileupHit) return pileupHit;
+
+    if (purpose === 'hover' && 'hitTestSampleCodon' in renderer) {
+      const sampleCodon = renderer.hitTestSampleCodon(local.x, local.y);
+      if (sampleCodon) return { kind: 'codon', payload: sampleCodon };
+    }
 
     const hitTestCodon = (
       renderer as {

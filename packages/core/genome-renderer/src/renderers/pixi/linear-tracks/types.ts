@@ -11,6 +11,7 @@ import type {
 } from '../../../tracks/types';
 import type { PathMapper } from '../shared/path-types';
 import type { WebGLRenderTheme } from '../shared/theme';
+import type { CodonHitPayload } from '../shared/hit-targets';
 import type { Genome, RenderState } from '../../../types';
 
 export interface BpRange {
@@ -117,6 +118,7 @@ export interface PixiLinearTrackRenderer<TData = unknown> {
   hasPendingPaintWork?(container: Container): boolean;
   hitTest?(args: TrackHoverArgs): TrackHitResult | null;
   readonly selectsNucleotides?: boolean;
+  hitTestSampleCodon?(container: Container, x: number, y: number): CodonHitPayload | null;
   updateHover?(args: TrackHoverArgs): void;
   clearHover?(container: Container): void;
   getDiagnostics?(container: Container): object | null;

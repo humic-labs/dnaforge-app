@@ -64,6 +64,34 @@ describe('attachPixiInteractionAdapter codon hover bridge', () => {
     interaction.cleanup();
   });
 
+  it('exposes sample stop evidence on hover and leaves row clicks on the nucleotide path', () => {
+    const canvasEl = document.createElement('canvas');
+    canvasEl.getBoundingClientRect = () =>
+      ({ left: 0, top: 0, width: 800, height: 220 }) as DOMRect;
+    const hit = {
+      sampleTrackId: 'clone-2',
+      start: 21,
+      end: 23,
+      strand: 1,
+      mutation: { queryCodon: 'TGA', queryAa: '*', prematureStop: true },
+    };
+    const interaction = attachPixiInteractionAdapter({
+      canvasEl,
+      stateRef: { current: makeState() },
+      optionsRef: { current: { genome, circular: false, width: 800, height: 220 } },
+      renderer: {
+        hitTestSampleCodon: () => hit,
+        getOverlayRegistry: () => null,
+        getCurrentPathMapper: () => null,
+      } as never,
+      activeGenome: genome,
+      circular: false,
+    });
+    expect(interaction.hitTestFn?.(120, 99, 'hover')).toEqual({ kind: 'codon', payload: hit });
+    expect(interaction.hitTestFn?.(120, 99)).toBeNull();
+    interaction.cleanup();
+  });
+
   it('prioritizes read evidence, attaches the same aggregate column, and forwards column-only hover', () => {
     const canvasEl = document.createElement('canvas');
     canvasEl.width = 800;
