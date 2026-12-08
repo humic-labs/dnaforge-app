@@ -1,5 +1,6 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { expectMenuAction } from '../test/menu-interactions';
 import { FileContextMenu } from './FileContextMenu';
 import { useWorkspaceStore } from '../stores/workspaceStore';
 
@@ -35,13 +36,12 @@ it.each([
       onCollapseOthers={() => useWorkspaceStore.getState().collapseOtherBranches(path)}
     />
   );
-  fireEvent.click(screen.getByRole('menuitem', { name: label, exact: true }));
+  expectMenuAction(label, 'row', onClose);
   const after = useWorkspaceStore.getState();
   expect([...after.expandedPaths]).toEqual(['/lab/project']);
   expect(after.selectedPath).toBe(before.selectedPath);
   expect(after.folders).toBe(before.folders);
   expect(after.collapseOthersRequest?.path).toBe(path);
-  expect(onClose).toHaveBeenCalledOnce();
   const request = after.collapseOthersRequest;
   after.expandPath('/lab/project-other');
   after.collapseOtherBranches(path);
