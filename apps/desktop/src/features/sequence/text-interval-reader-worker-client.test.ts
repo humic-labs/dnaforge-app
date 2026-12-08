@@ -143,6 +143,27 @@ describe('TextIntervalReaderWorkerClient', () => {
     expect(worker.requests[1]).toEqual({ id: 2, type: 'cancel', targetId: 1 });
   });
 
+  it('rejects the cancelled request before a failed cancel send rejects other requests', async () => {
+    const worker = new FakeWorker();
+    const client = new TextIntervalReaderWorkerClient(worker);
+    const controller = new AbortController();
+    const cancelled = client.query(
+      'source',
+      [],
+      { maxRecords: 1, maxOverlap: 1, densityBinCount: 1 },
+      controller.signal
+    );
+    const other = client.closeSource('source');
+    const failure = new Error('Worker cannot receive messages');
+    worker.postMessage = () => {
+      throw failure;
+    };
+    controller.abort();
+    await expect(cancelled).rejects.toMatchObject({ name: 'AbortError' });
+    await expect(other).rejects.toBe(failure);
+    expect(worker.terminated).toBe(1);
+  });
+
   it('detaches listeners, terminates the worker, and reports hasFailed on worker crash', async () => {
     const worker = new FakeWorker();
     const client = new TextIntervalReaderWorkerClient(worker);
