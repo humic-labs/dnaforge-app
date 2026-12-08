@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
+import { expectMenuAction, chooseMenuItem, expectMenuItems } from '../test/menu-interactions';
 import { ExplorerAddPicker } from './ExplorerAddPicker';
 
 afterEach(cleanup);
@@ -10,7 +11,17 @@ const base = {
   hasWorkspace: true,
   onRequestClose: vi.fn(),
 };
-const labels = ['Import a project', 'Import with agent', 'Migrate from Benchling'];
+const projectActions = [
+  ['Import a project', 'onImportProject'],
+  ['Import with agent', 'onImportProjectWithAgent'],
+  ['Migrate from Benchling', 'onMigrateFromBenchling'],
+] as const;
+const labels = projectActions.map(([name]) => name);
+
+function chooseEntityAction(name: 'Create' | 'Import') {
+  chooseMenuItem('DNA sequences', screen.getByTestId('explorer-add-picker'));
+  chooseMenuItem(name, screen.getByRole('menu', { name: 'DNA sequences actions' }));
+}
 
 it('keeps global actions out of folder destinations while retaining typed create and import intents', () => {
   const create = vi.fn(),
@@ -29,14 +40,8 @@ it('keeps global actions out of folder destinations while retaining typed create
       onMigrateFromBenchling={project}
     />
   );
-  const picker = screen.getByTestId('explorer-add-picker');
-  for (const name of labels) expect(within(picker).queryByRole('menuitem', { name })).toBeNull();
-  fireEvent.click(within(picker).getByRole('menuitem', { name: 'DNA sequences' }));
-  fireEvent.click(
-    within(screen.getByRole('menu', { name: 'DNA sequences actions' })).getByRole('menuitem', {
-      name: 'Create',
-    })
-  );
+  expectMenuItems({ hidden: labels }, screen.getByTestId('explorer-add-picker'));
+  chooseEntityAction('Create');
   expect(create).toHaveBeenCalledWith({
     entityType: 'dna-sequences',
     destinationPath: '/project/selected',
@@ -50,13 +55,7 @@ it('keeps global actions out of folder destinations while retaining typed create
       onImportEntity={imported}
     />
   );
-  const reopened = screen.getByTestId('explorer-add-picker');
-  fireEvent.click(within(reopened).getByRole('menuitem', { name: 'DNA sequences' }));
-  fireEvent.click(
-    within(screen.getByRole('menu', { name: 'DNA sequences actions' })).getByRole('menuitem', {
-      name: 'Import',
-    })
-  );
+  chooseEntityAction('Import');
   expect(imported).toHaveBeenCalledWith({
     entityType: 'dna-sequences',
     destination: { kind: 'explicit', path: '/project/selected' },
@@ -67,12 +66,12 @@ it('keeps global actions out of folder destinations while retaining typed create
 it('omits the global section when no global action is available', () => {
   render(<ExplorerAddPicker {...base} launchSource="registry" />);
   expect(screen.queryByText('Project-scale actions')).toBeNull();
-  for (const name of labels) expect(screen.queryByRole('menuitem', { name })).toBeNull();
+  expectMenuItems({ hidden: labels });
 });
 
-it.each(labels)(
+it.each(projectActions)(
   'preserves the available global %s callback and omits unavailable rows',
-  (label) => {
+  (label, handler) => {
     const action = vi.fn(),
       close = vi.fn(),
       committed = vi.fn();
@@ -82,16 +81,10 @@ it.each(labels)(
         launchSource="registry"
         onRequestClose={close}
         onCommitAction={committed}
-        onImportProject={label === labels[0] ? action : undefined}
-        onImportProjectWithAgent={label === labels[1] ? action : undefined}
-        onMigrateFromBenchling={label === labels[2] ? action : undefined}
+        {...{ [handler]: action }}
       />
     );
-    for (const other of labels.filter((name) => name !== label))
-      expect(screen.queryByRole('menuitem', { name: other })).toBeNull();
-    fireEvent.click(screen.getByRole('menuitem', { name: label }));
-    expect(action).toHaveBeenCalledOnce();
-    expect(close).toHaveBeenCalledOnce();
-    expect(committed).toHaveBeenCalledOnce();
+    expectMenuItems({ hidden: labels.filter((name) => name !== label) });
+    expectMenuAction(label, 'row', action, close, committed);
   }
 );

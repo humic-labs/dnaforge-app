@@ -1,5 +1,12 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { render, screen, fireEvent, cleanup, within, waitFor } from '@testing-library/react';
+import type { ComponentProps } from 'react';
+import {
+  expectMenuAction,
+  chooseMenuItem,
+  expectMenuItems,
+  menuItem,
+} from '../test/menu-interactions';
 import { FileContextMenu } from './FileContextMenu';
 import { fileMenuPathActions } from './file-menu-path-actions';
 
@@ -52,6 +59,20 @@ describe('FileContextMenu', () => {
     onRemoveFromWorkspace: vi.fn(),
   };
 
+  function fileMenu(props: Partial<ComponentProps<typeof FileContextMenu>> = {}) {
+    return <FileContextMenu {...defaultProps} {...props} />;
+  }
+
+  const directory = { isDirectory: true };
+  const root = { ...directory, isRootFolder: true };
+  const pinned = { ...root, pinnedRoot: true };
+  const newFiles = {
+    onNewNotebook: vi.fn(),
+    onNewAssembly: vi.fn(),
+    onNewTextFile: vi.fn(),
+    onNewFolder: vi.fn(),
+  };
+
   describe('visibility and positioning', () => {
     it('renders at the specified position', () => {
       const rect = vi
@@ -72,7 +93,7 @@ describe('FileContextMenu', () => {
           };
         });
       try {
-        render(<FileContextMenu {...defaultProps} />);
+        render(fileMenu());
         const menu = screen.getByRole('menu');
         expect(menu).toHaveStyle({ left: '100px', top: '200px' });
       } finally {
@@ -82,7 +103,7 @@ describe('FileContextMenu', () => {
 
     it('closes when clicking outside', () => {
       const onClose = vi.fn();
-      render(<FileContextMenu {...defaultProps} onClose={onClose} />);
+      render(fileMenu({ onClose }));
 
       fireEvent.mouseDown(document.body);
 
@@ -91,7 +112,7 @@ describe('FileContextMenu', () => {
 
     it('closes on Escape key', () => {
       const onClose = vi.fn();
-      render(<FileContextMenu {...defaultProps} onClose={onClose} />);
+      render(fileMenu({ onClose }));
 
       fireEvent.keyDown(document, { key: 'Escape' });
 
@@ -104,14 +125,13 @@ describe('FileContextMenu', () => {
       const onNewFolder = vi.fn();
       const onClose = vi.fn();
       render(
-        <FileContextMenu
-          {...defaultProps}
-          isDirectory
-          onOpen={undefined}
-          onOpenInNewPanel={undefined}
-          onNewFolder={onNewFolder}
-          onClose={onClose}
-        />
+        fileMenu({
+          isDirectory: true,
+          onOpen: undefined,
+          onOpenInNewPanel: undefined,
+          onNewFolder,
+          onClose,
+        })
       );
       const menu = screen.getByRole('menu');
       const actions = screen.getAllByRole('menuitem');
@@ -134,77 +154,76 @@ describe('FileContextMenu', () => {
       expect(onClose).toHaveBeenCalledOnce();
     });
     it('starts with a real common action when Open and creation are unavailable', () => {
-      render(
-        <FileContextMenu
-          {...defaultProps}
-          isDirectory
-          onOpen={undefined}
-          onOpenInNewPanel={undefined}
-        />
-      );
+      render(fileMenu({ isDirectory: true, onOpen: undefined, onOpenInNewPanel: undefined }));
       expect(screen.getByRole('menu').firstElementChild).not.toHaveAttribute('role', 'separator');
       expect(screen.getAllByRole('menuitem')[0]).toHaveAttribute('tabindex', '0');
     });
 
-    it('shows "Open" option for files', () => {
-      render(<FileContextMenu {...defaultProps} />);
-
-      expect(screen.getByText('Open')).toBeInTheDocument();
-    });
-
-    it('shows "Open in New Panel" option for files', () => {
-      render(<FileContextMenu {...defaultProps} />);
-
-      expect(screen.getByText('Open in New Panel')).toBeInTheDocument();
-    });
-
-    it('shows "Copy Path" option', () => {
-      render(<FileContextMenu {...defaultProps} />);
-
-      expect(screen.getByText('Copy Path')).toBeInTheDocument();
-    });
-
     it('shows "Copy Relative Path" only when a workspace relative path is provided', () => {
-      const { rerender } = render(<FileContextMenu {...defaultProps} />);
+      const { rerender } = render(fileMenu());
 
       expect(screen.queryByText('Copy Relative Path')).not.toBeInTheDocument();
 
-      rerender(
-        <FileContextMenu
-          {...defaultProps}
-          {...fileMenuPathActions('/path/to/file.txt', 'nested/file.txt')}
-        />
-      );
+      rerender(fileMenu(fileMenuPathActions('/path/to/file.txt', 'nested/file.txt')));
 
       expect(screen.getByText('Copy Relative Path')).toBeInTheDocument();
     });
 
-    it('shows "Show in folder" option', () => {
-      render(<FileContextMenu {...defaultProps} />);
-
-      expect(screen.getByText('Show in folder')).toBeInTheDocument();
+    it.each([
+      {
+        context: 'file',
+        props: {},
+        shown: ['Open', 'Open in New Panel', 'Copy Path', 'Show in folder'],
+      },
+      { context: 'directory', props: directory, hidden: ['Open in New Panel'] },
+      {
+        context: 'managed root',
+        props: { ...root, onArchiveProject: vi.fn() },
+        shown: ['Archive project…'],
+        hidden: ['Hide project from Files', 'Delete'],
+      },
+      {
+        context: 'project management',
+        props: {
+          ...root,
+          onProjectHistory: vi.fn(),
+          onArchiveProject: vi.fn(),
+          onTrashProject: vi.fn(),
+        },
+        shown: ['Project history…', 'Archive project…', 'Move to Trash…'],
+      },
+      {
+        context: 'protected root',
+        props: { ...pinned, onArchiveProject: vi.fn() },
+        shown: ['Hide project from Files'],
+        hidden: ['Archive project…'],
+      },
+      {
+        context: 'non-root',
+        props: { onArchiveProject: vi.fn() },
+        hidden: ['Hide project from Files', 'Archive project…'],
+      },
+    ])('offers the expected actions for a $context', ({ props, shown, hidden }) => {
+      render(fileMenu(props));
+      expectMenuItems({ shown, hidden });
     });
 
     it('uses OS-sensitive Delete shortcut hints', () => {
       mockNavigatorPlatform('MacIntel');
-      const { rerender } = render(<FileContextMenu {...defaultProps} />);
-      expect(
-        within(screen.getByRole('menuitem', { name: 'Delete' })).getByTestId(
-          'context-menu-shortcut'
-        )
-      ).toHaveTextContent('⌘⌫');
+      const { rerender } = render(fileMenu());
+      expect(within(menuItem('Delete')).getByTestId('context-menu-shortcut')).toHaveTextContent(
+        '⌘⌫'
+      );
 
       mockNavigatorPlatform('Win32');
-      rerender(<FileContextMenu {...defaultProps} />);
-      expect(
-        within(screen.getByRole('menuitem', { name: 'Delete' })).getByTestId(
-          'context-menu-shortcut'
-        )
-      ).toHaveTextContent('Del');
+      rerender(fileMenu());
+      expect(within(menuItem('Delete')).getByTestId('context-menu-shortcut')).toHaveTextContent(
+        'Del'
+      );
     });
 
     it('shows separator between action groups', () => {
-      render(<FileContextMenu {...defaultProps} />);
+      render(fileMenu());
 
       const separators = screen.getAllByRole('separator');
       expect(separators.length).toBeGreaterThan(0);
@@ -215,214 +234,69 @@ describe('FileContextMenu', () => {
     it.each([
       { isDirectory: false, isRootFolder: false },
       { isDirectory: true, isRootFolder: false },
-      { isDirectory: true, isRootFolder: true },
+      root,
     ])('keeps Notebook and Assembly inside the shared picker for %j', (context) => {
       const onNewTextFile = vi.fn();
       render(
-        <FileContextMenu
-          {...defaultProps}
-          {...context}
-          onNewNotebook={vi.fn()}
-          onNewAssembly={vi.fn()}
-          onNewTextFile={onNewTextFile}
-          newMenuEntries={[
+        fileMenu({
+          ...context,
+          onNewNotebook: vi.fn(),
+          onNewAssembly: vi.fn(),
+          onNewTextFile,
+          newMenuEntries: [
             { id: 'notebook', label: 'Notebook Entry', onSelect: vi.fn() },
             { id: 'assembly', label: 'Assembly', onSelect: vi.fn() },
-          ]}
-        />
+          ],
+        })
       );
 
       expect(screen.queryByRole('menuitem', { name: 'Notebook Entry' })).not.toBeInTheDocument();
       expect(screen.queryByRole('menuitem', { name: 'Assembly' })).not.toBeInTheDocument();
-      fireEvent.click(screen.getByRole('menuitem', { name: 'New…' }));
+      chooseMenuItem('New…');
       expect(screen.getByTestId('explorer-add-picker')).toBeInTheDocument();
-      expect(screen.getByRole('menuitem', { name: 'Notebook Entry' })).toBeInTheDocument();
-      expect(screen.getByRole('menuitem', { name: 'Assembly' })).toBeInTheDocument();
-      fireEvent.click(screen.getByRole('menuitem', { name: 'Text File' }));
+      expect(menuItem('Notebook Entry')).toBeInTheDocument();
+      expect(menuItem('Assembly')).toBeInTheDocument();
+      chooseMenuItem('Text File');
       expect(onNewTextFile).toHaveBeenCalledOnce();
     });
 
-    it('does not show "Open in New Panel" for directories', () => {
-      render(<FileContextMenu {...defaultProps} isDirectory={true} />);
-
-      expect(screen.queryByText('Open in New Panel')).not.toBeInTheDocument();
-    });
-
-    it('shows New Folder and a nested New File submenu for directories', () => {
-      render(
-        <FileContextMenu
-          {...defaultProps}
-          isDirectory={true}
-          onNewNotebook={vi.fn()}
-          onNewAssembly={vi.fn()}
-          onNewTextFile={vi.fn()}
-          onNewFolder={vi.fn()}
-        />
-      );
-
-      expect(screen.getByRole('menuitem', { name: 'New Folder' })).toBeInTheDocument();
-      const newFileItem = screen.getByRole('menuitem', { name: 'New File(s)...' });
-      expect(newFileItem).toHaveAttribute('aria-haspopup', 'menu');
-
-      fireEvent.click(newFileItem);
-
-      expect(screen.getByRole('menuitem', { name: 'Notebook Entry' })).toBeInTheDocument();
-      expect(screen.getByRole('menuitem', { name: 'Assembly' })).toBeInTheDocument();
-      expect(screen.getByRole('menuitem', { name: 'Text File' })).toBeInTheDocument();
-      expect(
-        within(screen.getByRole('menuitem', { name: 'Text File' })).queryByTestId(
-          'context-menu-shortcut'
-        )
-      ).not.toBeInTheDocument();
-      expect(screen.queryByRole('menuitem', { name: 'Folder' })).not.toBeInTheDocument();
-    });
-
-    it('also exposes New Folder and New File for files so new items can be created beside a file', () => {
-      render(
-        <FileContextMenu
-          {...defaultProps}
-          onNewNotebook={vi.fn()}
-          onNewAssembly={vi.fn()}
-          onNewTextFile={vi.fn()}
-          onNewFolder={vi.fn()}
-        />
-      );
-
-      expect(screen.getByRole('menuitem', { name: 'New Folder' })).toBeInTheDocument();
-      const newFileItem = screen.getByRole('menuitem', { name: 'New File(s)...' });
-      fireEvent.click(newFileItem);
-
-      expect(screen.getByRole('menuitem', { name: 'Notebook Entry' })).toBeInTheDocument();
-      expect(screen.getByRole('menuitem', { name: 'Assembly' })).toBeInTheDocument();
-      expect(screen.getByRole('menuitem', { name: 'Text File' })).toBeInTheDocument();
-    });
+    it.each([false, true])(
+      'offers folder and nested file creation for isDirectory=%s',
+      (isDirectory) => {
+        render(fileMenu({ isDirectory, ...newFiles }));
+        expectMenuItems({ shown: ['New Folder'] });
+        const submenu = menuItem('New File(s)...');
+        expect(submenu).toHaveAttribute('aria-haspopup', 'menu');
+        fireEvent.click(submenu);
+        expectMenuItems({ shown: ['Notebook Entry', 'Assembly', 'Text File'], hidden: ['Folder'] });
+        expect(within(menuItem('Text File')).queryByTestId('context-menu-shortcut')).toBeNull();
+      }
+    );
 
     it('shows Find in Folder... only for directories when the callback is provided', () => {
-      const { rerender } = render(
-        <FileContextMenu {...defaultProps} onFindInFolder={vi.fn()} isDirectory={false} />
-      );
+      const { rerender } = render(fileMenu({ onFindInFolder: vi.fn(), isDirectory: false }));
 
       expect(screen.queryByRole('menuitem', { name: 'Find in Folder...' })).not.toBeInTheDocument();
 
-      rerender(<FileContextMenu {...defaultProps} onFindInFolder={vi.fn()} isDirectory={true} />);
+      rerender(fileMenu({ onFindInFolder: vi.fn(), isDirectory: true }));
 
-      expect(screen.getByRole('menuitem', { name: 'Find in Folder...' })).toBeInTheDocument();
+      expect(menuItem('Find in Folder...')).toBeInTheDocument();
     });
   });
 
   describe('rename project item', () => {
-    it('shows "Rename project…" for a managed root and routes the click', () => {
-      const onRenameProject = vi.fn();
-      render(
-        <FileContextMenu
-          {...defaultProps}
-          isDirectory={true}
-          isRootFolder={true}
-          onRenameProject={onRenameProject}
-        />
-      );
-      fireEvent.click(screen.getByRole('menuitem', { name: 'Rename project…' }));
-      expect(onRenameProject).toHaveBeenCalledTimes(1);
-    });
-
     it('hides "Rename project…" without a handler or on a pinned reference root', () => {
-      const { rerender } = render(
-        <FileContextMenu {...defaultProps} isDirectory={true} isRootFolder={true} />
-      );
+      const { rerender } = render(fileMenu(root));
       expect(screen.queryByText('Rename project…')).not.toBeInTheDocument();
 
-      rerender(
-        <FileContextMenu
-          {...defaultProps}
-          isDirectory={true}
-          isRootFolder={true}
-          pinnedRoot={true}
-          onRenameProject={vi.fn()}
-        />
-      );
+      rerender(fileMenu({ ...pinned, onRenameProject: vi.fn() }));
       expect(screen.queryByText('Rename project…')).not.toBeInTheDocument();
     });
   });
 
   describe('root folder menu items', () => {
-    it('shows "Archive project…" for a managed workspace root, NOT "Remove"', () => {
-      render(
-        <FileContextMenu
-          {...defaultProps}
-          isDirectory={true}
-          isRootFolder={true}
-          onArchiveProject={vi.fn()}
-        />
-      );
-
-      expect(screen.getByText('Archive project…')).toBeInTheDocument();
-
-      expect(screen.queryByText('Hide project from Files')).not.toBeInTheDocument();
-    });
-
-    it('shows the shared project actions (history / archive / trash) for a managed root', () => {
-      render(
-        <FileContextMenu
-          {...defaultProps}
-          isDirectory={true}
-          isRootFolder={true}
-          onProjectHistory={vi.fn()}
-          onArchiveProject={vi.fn()}
-          onTrashProject={vi.fn()}
-        />
-      );
-
-      expect(screen.getByText('Project history…')).toBeInTheDocument();
-      expect(screen.getByText('Archive project…')).toBeInTheDocument();
-      expect(screen.getByText('Move to Trash…')).toBeInTheDocument();
-    });
-
-    it('shows "Hide project from Files" for a protected reference project, NOT "Archive"', () => {
-      render(
-        <FileContextMenu
-          {...defaultProps}
-          isDirectory={true}
-          isRootFolder={true}
-          pinnedRoot={true}
-          onArchiveProject={vi.fn()}
-        />
-      );
-
-      expect(screen.getByText('Hide project from Files')).toBeInTheDocument();
-      expect(screen.queryByText('Archive project…')).not.toBeInTheDocument();
-    });
-
-    it('shows neither Archive nor Remove for non-root items', () => {
-      render(<FileContextMenu {...defaultProps} isRootFolder={false} onArchiveProject={vi.fn()} />);
-
-      expect(screen.queryByText('Hide project from Files')).not.toBeInTheDocument();
-      expect(screen.queryByText('Archive project…')).not.toBeInTheDocument();
-    });
-
-    it('does not offer filesystem Delete for root folders', () => {
-      render(
-        <FileContextMenu
-          {...defaultProps}
-          isDirectory={true}
-          isRootFolder={true}
-          onArchiveProject={vi.fn()}
-        />
-      );
-
-      expect(screen.queryByRole('menuitem', { name: 'Delete' })).not.toBeInTheDocument();
-      expect(screen.getByText('Archive project…')).toBeInTheDocument();
-    });
-
     it('"Move to Trash…" is destructive (red); "Archive project…" is not', () => {
-      render(
-        <FileContextMenu
-          {...defaultProps}
-          isDirectory={true}
-          isRootFolder={true}
-          onArchiveProject={vi.fn()}
-          onTrashProject={vi.fn()}
-        />
-      );
+      render(fileMenu({ ...root, onArchiveProject: vi.fn(), onTrashProject: vi.fn() }));
 
       expect(screen.getByText('Archive project…').closest('button')).toHaveAttribute(
         'data-tone',
@@ -436,26 +310,37 @@ describe('FileContextMenu', () => {
   });
 
   describe('menu actions', () => {
-    it('calls onOpen when "Open" is clicked', () => {
-      const onOpen = vi.fn();
-      render(<FileContextMenu {...defaultProps} onOpen={onOpen} />);
-
-      fireEvent.click(screen.getByText('Open'));
-
-      expect(onOpen).toHaveBeenCalled();
+    const folderActions = { ...directory, onNewFolder: vi.fn(), onFindInFolder: vi.fn() };
+    describe.each(['row', 'label'] as const)('clicking a menu %s', (target) => {
+      it.each([
+        ['Open', 'onOpen', {}],
+        ['Open in New Panel', 'onOpenInNewPanel', {}],
+        ['Rename', 'onRename', {}],
+        ['Delete', 'onDelete', {}],
+        ['Move to…', 'onMoveTo', {}],
+        ['Rename project…', 'onRenameProject', root],
+        ['Hide project from Files', 'onRemoveFromWorkspace', pinned],
+        ['Archive project…', 'onArchiveProject', root],
+        ['New Folder', 'onNewFolder', folderActions],
+        ['Find in Folder...', 'onFindInFolder', folderActions],
+      ] as const)('routes %s to %s and closes the menu', (name, handler, props) => {
+        const action = vi.fn();
+        const close = vi.fn();
+        render(fileMenu({ ...props, [handler]: action, onClose: close }));
+        expectMenuAction(name, target, action, close);
+      });
     });
 
-    it('calls onOpenInNewPanel when "Open in New Panel" is clicked', () => {
-      const onOpenInNewPanel = vi.fn();
-      render(<FileContextMenu {...defaultProps} onOpenInNewPanel={onOpenInNewPanel} />);
-
-      fireEvent.click(screen.getByText('Open in New Panel'));
-
-      expect(onOpenInNewPanel).toHaveBeenCalled();
+    it('routes the nested Text File action', () => {
+      const action = vi.fn();
+      render(fileMenu({ ...directory, onNewTextFile: action, onNewFolder: vi.fn() }));
+      chooseMenuItem('New File(s)...');
+      chooseMenuItem('Text File');
+      expect(action).toHaveBeenCalledOnce();
     });
 
     it('copies path to clipboard when "Copy Path" is clicked', () => {
-      render(<FileContextMenu {...defaultProps} />);
+      render(fileMenu());
 
       fireEvent.click(screen.getByText('Copy Path'));
 
@@ -463,12 +348,7 @@ describe('FileContextMenu', () => {
     });
 
     it('copies the workspace relative path to clipboard', () => {
-      render(
-        <FileContextMenu
-          {...defaultProps}
-          {...fileMenuPathActions('/path/to/file.txt', 'nested/file.txt')}
-        />
-      );
+      render(fileMenu(fileMenuPathActions('/path/to/file.txt', 'nested/file.txt')));
 
       fireEvent.click(screen.getByText('Copy Relative Path'));
 
@@ -476,7 +356,7 @@ describe('FileContextMenu', () => {
     });
 
     it('reveals the item in the OS file manager', async () => {
-      render(<FileContextMenu {...defaultProps} />);
+      render(fileMenu());
 
       fireEvent.click(screen.getByText('Show in folder'));
 
@@ -485,189 +365,62 @@ describe('FileContextMenu', () => {
       });
     });
 
-    it('calls onRename when "Rename" is clicked', () => {
-      const onRename = vi.fn();
-      render(<FileContextMenu {...defaultProps} onRename={onRename} />);
-
-      fireEvent.click(screen.getByText('Rename'));
-
-      expect(onRename).toHaveBeenCalled();
-    });
-
     it('offers Duplicate for a supported non-root item and calls its handler', () => {
       const onDuplicate = vi.fn();
-      const { unmount } = render(<FileContextMenu {...defaultProps} onDuplicate={onDuplicate} />);
+      const { unmount } = render(fileMenu({ onDuplicate }));
 
-      fireEvent.click(screen.getByRole('menuitem', { name: 'Duplicate' }));
+      chooseMenuItem('Duplicate');
       expect(onDuplicate).toHaveBeenCalledOnce();
 
       unmount();
       const { rerender } = render(
-        <FileContextMenu
-          {...defaultProps}
-          isDirectory={true}
-          isRootFolder={false}
-          onDuplicate={vi.fn()}
-        />
+        fileMenu({ isDirectory: true, isRootFolder: false, onDuplicate: vi.fn() })
       );
-      expect(screen.getByRole('menuitem', { name: 'Duplicate' })).toBeInTheDocument();
-      rerender(<FileContextMenu {...defaultProps} isRootFolder={true} onDuplicate={vi.fn()} />);
+      expect(menuItem('Duplicate')).toBeInTheDocument();
+      rerender(fileMenu({ isRootFolder: true, onDuplicate: vi.fn() }));
       expect(screen.queryByRole('menuitem', { name: 'Duplicate' })).not.toBeInTheDocument();
     });
 
-    it('calls onDelete when "Delete" is clicked', () => {
-      const onDelete = vi.fn();
-      render(<FileContextMenu {...defaultProps} onDelete={onDelete} />);
-
-      fireEvent.click(screen.getByText('Delete'));
-
-      expect(onDelete).toHaveBeenCalled();
-    });
-
     it('shows "Move to…" only when onMoveTo is provided and the item is not a root folder', () => {
-      const { rerender } = render(<FileContextMenu {...defaultProps} />);
+      const { rerender } = render(fileMenu());
 
       expect(screen.queryByRole('menuitem', { name: 'Move to…' })).not.toBeInTheDocument();
 
-      rerender(<FileContextMenu {...defaultProps} onMoveTo={vi.fn()} />);
-      expect(screen.getByRole('menuitem', { name: 'Move to…' })).toBeInTheDocument();
+      rerender(fileMenu({ onMoveTo: vi.fn() }));
+      expect(menuItem('Move to…')).toBeInTheDocument();
 
-      rerender(
-        <FileContextMenu
-          {...defaultProps}
-          isDirectory={true}
-          isRootFolder={true}
-          onMoveTo={vi.fn()}
-          onArchiveProject={vi.fn()}
-        />
-      );
+      rerender(fileMenu({ ...root, onMoveTo: vi.fn(), onArchiveProject: vi.fn() }));
       expect(screen.queryByRole('menuitem', { name: 'Move to…' })).not.toBeInTheDocument();
-    });
-
-    it('calls onMoveTo when "Move to…" is clicked', () => {
-      const onMoveTo = vi.fn();
-      render(<FileContextMenu {...defaultProps} onMoveTo={onMoveTo} />);
-
-      fireEvent.click(screen.getByRole('menuitem', { name: 'Move to…' }));
-
-      expect(onMoveTo).toHaveBeenCalled();
-    });
-
-    it('calls onRemoveFromWorkspace when a reference project is hidden', () => {
-      const onRemoveFromWorkspace = vi.fn();
-      render(
-        <FileContextMenu
-          {...defaultProps}
-          isDirectory={true}
-          isRootFolder={true}
-          pinnedRoot={true}
-          onRemoveFromWorkspace={onRemoveFromWorkspace}
-        />
-      );
-
-      fireEvent.click(screen.getByText('Hide project from Files'));
-
-      expect(onRemoveFromWorkspace).toHaveBeenCalled();
-    });
-
-    it('calls onArchiveProject when "Archive project…" is clicked (managed root)', () => {
-      const onArchiveProject = vi.fn();
-      render(
-        <FileContextMenu
-          {...defaultProps}
-          isDirectory={true}
-          isRootFolder={true}
-          onArchiveProject={onArchiveProject}
-        />
-      );
-
-      fireEvent.click(screen.getByText('Archive project…'));
-
-      expect(onArchiveProject).toHaveBeenCalled();
-    });
-
-    it('calls submenu actions from the "New File(s)..." submenu', () => {
-      const onNewTextFile = vi.fn();
-      render(
-        <FileContextMenu
-          {...defaultProps}
-          isDirectory={true}
-          onNewTextFile={onNewTextFile}
-          onNewFolder={vi.fn()}
-        />
-      );
-
-      fireEvent.click(screen.getByRole('menuitem', { name: 'New File(s)...' }));
-      fireEvent.click(screen.getByRole('menuitem', { name: 'Text File' }));
-
-      expect(onNewTextFile).toHaveBeenCalled();
-    });
-
-    it('calls direct New Folder and Find in Folder... actions', () => {
-      const onNewFolder = vi.fn();
-      const onFindInFolder = vi.fn();
-      const { unmount } = render(
-        <FileContextMenu
-          {...defaultProps}
-          isDirectory={true}
-          onNewFolder={onNewFolder}
-          onFindInFolder={onFindInFolder}
-        />
-      );
-
-      fireEvent.click(screen.getByRole('menuitem', { name: 'New Folder' }));
-      expect(onNewFolder).toHaveBeenCalled();
-
-      unmount();
-      render(
-        <FileContextMenu
-          {...defaultProps}
-          isDirectory={true}
-          onNewFolder={onNewFolder}
-          onFindInFolder={onFindInFolder}
-        />
-      );
-      fireEvent.click(screen.getByRole('menuitem', { name: 'Find in Folder...' }));
-      expect(onFindInFolder).toHaveBeenCalled();
-    });
-
-    it('closes menu after action is executed', () => {
-      const onClose = vi.fn();
-      render(<FileContextMenu {...defaultProps} onClose={onClose} />);
-
-      fireEvent.click(screen.getByText('Open'));
-
-      expect(onClose).toHaveBeenCalled();
     });
   });
 
   describe('keyboard navigation', () => {
     it('can navigate with arrow keys', () => {
-      render(<FileContextMenu {...defaultProps} />);
+      render(fileMenu());
 
-      const firstItem = screen.getByRole('menuitem', { name: 'Open' });
+      const firstItem = menuItem('Open');
       firstItem.focus();
 
       fireEvent.keyDown(firstItem, { key: 'ArrowDown' });
 
-      expect(screen.getByRole('menuitem', { name: 'Open in New Panel' })).toHaveFocus();
+      expect(menuItem('Open in New Panel')).toHaveFocus();
     });
 
     it('keeps arrow-key navigation on top-level items when the New File submenu is open', () => {
-      render(<FileContextMenu {...defaultProps} onNewTextFile={vi.fn()} onNewFolder={vi.fn()} />);
+      render(fileMenu({ onNewTextFile: vi.fn(), onNewFolder: vi.fn() }));
 
-      const newItem = screen.getByRole('menuitem', { name: 'New File(s)...' });
+      const newItem = menuItem('New File(s)...');
       fireEvent.click(newItem);
       newItem.focus();
 
       fireEvent.keyDown(newItem, { key: 'ArrowDown' });
 
-      expect(screen.getByRole('menuitem', { name: 'Copy Path' })).toHaveFocus();
+      expect(menuItem('Copy Path')).toHaveFocus();
     });
 
     it('can select with Enter key', () => {
       const onOpen = vi.fn();
-      render(<FileContextMenu {...defaultProps} onOpen={onOpen} />);
+      render(fileMenu({ onOpen }));
 
       const openItem = screen.getByText('Open');
       openItem.focus();
@@ -679,22 +432,22 @@ describe('FileContextMenu', () => {
 
   describe('accessibility', () => {
     it('has role="menu"', () => {
-      render(<FileContextMenu {...defaultProps} />);
+      render(fileMenu());
 
       expect(screen.getByRole('menu')).toBeInTheDocument();
     });
 
     it('menu items have role="menuitem"', () => {
-      render(<FileContextMenu {...defaultProps} />);
+      render(fileMenu());
 
       const menuItems = screen.getAllByRole('menuitem');
       expect(menuItems.length).toBeGreaterThan(0);
     });
 
     it('normalizes top-level and submenu row rhythm for compact context menus', () => {
-      render(<FileContextMenu {...defaultProps} onNewTextFile={vi.fn()} onNewFolder={vi.fn()} />);
+      render(fileMenu({ onNewTextFile: vi.fn(), onNewFolder: vi.fn() }));
 
-      fireEvent.click(screen.getByRole('menuitem', { name: 'New File(s)...' }));
+      fireEvent.click(menuItem('New File(s)...'));
 
       for (const item of screen.getAllByRole('menuitem')) {
         expect(item).toHaveClass('wp-menu-row');
@@ -711,18 +464,17 @@ describe('FileContextMenu', () => {
       mockNavigatorPlatform('MacIntel');
 
       render(
-        <FileContextMenu
-          {...defaultProps}
-          {...fileMenuPathActions('/path/to/file.txt', 'nested/file.txt')}
-          isDirectory={true}
-          onNewTextFile={vi.fn()}
-          onNewFolder={vi.fn()}
-          onFindInFolder={vi.fn()}
-        />
+        fileMenu({
+          ...fileMenuPathActions('/path/to/file.txt', 'nested/file.txt'),
+          isDirectory: true,
+          onNewTextFile: vi.fn(),
+          onNewFolder: vi.fn(),
+          onFindInFolder: vi.fn(),
+        })
       );
 
-      expect(screen.getByRole('menuitem', { name: 'New Folder' })).toBeInTheDocument();
-      expect(screen.getByRole('menuitem', { name: 'Find in Folder...' })).toBeInTheDocument();
+      expect(menuItem('New Folder')).toBeInTheDocument();
+      expect(menuItem('Find in Folder...')).toBeInTheDocument();
       expect(screen.getByText('⌘⇧N').closest('.wp-menu-row-shortcut')).toHaveAttribute(
         'aria-hidden',
         'true'
@@ -737,9 +489,9 @@ describe('FileContextMenu', () => {
     it('does not advertise Cmd+Shift+F for Find in Folder because global search owns it', () => {
       mockNavigatorPlatform('MacIntel');
 
-      render(<FileContextMenu {...defaultProps} isDirectory={true} onFindInFolder={vi.fn()} />);
+      render(fileMenu({ isDirectory: true, onFindInFolder: vi.fn() }));
 
-      const findInFolderItem = screen.getByRole('menuitem', { name: 'Find in Folder...' });
+      const findInFolderItem = menuItem('Find in Folder...');
       expect(
         within(findInFolderItem).queryByTestId('context-menu-shortcut')
       ).not.toBeInTheDocument();
@@ -748,40 +500,20 @@ describe('FileContextMenu', () => {
     it('does not show a generic shortcut on New File because the child file type owns it', () => {
       mockNavigatorPlatform('MacIntel');
 
-      render(
-        <FileContextMenu
-          {...defaultProps}
-          onNewNotebook={vi.fn()}
-          onNewAssembly={vi.fn()}
-          onNewTextFile={vi.fn()}
-          onNewFolder={vi.fn()}
-        />
-      );
+      render(fileMenu(newFiles));
 
-      const newFileItem = screen.getByRole('menuitem', { name: 'New File(s)...' });
+      const newFileItem = menuItem('New File(s)...');
       expect(within(newFileItem).queryByTestId('context-menu-shortcut')).not.toBeInTheDocument();
 
       fireEvent.click(newFileItem);
 
-      expect(
-        within(screen.getByRole('menuitem', { name: 'Notebook Entry' })).queryByTestId(
-          'context-menu-shortcut'
-        )
-      ).not.toBeInTheDocument();
-      expect(
-        within(screen.getByRole('menuitem', { name: 'Assembly' })).queryByTestId(
-          'context-menu-shortcut'
-        )
-      ).not.toBeInTheDocument();
-      expect(
-        within(screen.getByRole('menuitem', { name: 'Text File' })).queryByTestId(
-          'context-menu-shortcut'
-        )
-      ).not.toBeInTheDocument();
+      for (const name of ['Notebook Entry', 'Assembly', 'Text File']) {
+        expect(within(menuItem(name)).queryByTestId('context-menu-shortcut')).toBeNull();
+      }
     });
 
     it('has aria-label describing the context', () => {
-      render(<FileContextMenu {...defaultProps} />);
+      render(fileMenu());
 
       const menu = screen.getByRole('menu');
       expect(menu).toHaveAttribute('aria-label', 'File actions for file.txt');
