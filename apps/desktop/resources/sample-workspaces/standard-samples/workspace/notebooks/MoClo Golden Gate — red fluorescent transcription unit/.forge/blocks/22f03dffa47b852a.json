@@ -1,0 +1,337 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "22f03dffa47b852a",
+  "node": {
+    "type": "embed",
+    "attrs": {
+      "type": "table",
+      "version": 1,
+      "refId": "gg-reaction-calc",
+      "data": {
+        "id": "gg-reaction-calc",
+        "name": "Golden Gate reaction — equimolar calculator",
+        "rows": 12,
+        "cols": 6,
+        "cells": [
+          [
+            {
+              "value": "Target fmol / part",
+              "type": "text"
+            },
+            {
+              "value": "20",
+              "type": "number"
+            },
+            {
+              "value": "# reactions",
+              "type": "text"
+            },
+            {
+              "value": "4",
+              "type": "number"
+            },
+            {
+              "value": "MM multiplier (#rxns×1.1)",
+              "type": "text"
+            },
+            {
+              "value": "4.4",
+              "type": "number"
+            }
+          ],
+          [
+            {
+              "value": "Component",
+              "type": "text"
+            },
+            {
+              "value": "Size (bp)",
+              "type": "text"
+            },
+            {
+              "value": "Yield (ng/µL)",
+              "type": "text"
+            },
+            {
+              "value": "fmol/µL",
+              "type": "text"
+            },
+            {
+              "value": "µL / rxn",
+              "type": "text"
+            },
+            {
+              "value": "Master mix (µL)",
+              "type": "text"
+            }
+          ],
+          [
+            {
+              "value": "J23106",
+              "type": "text"
+            },
+            {
+              "value": "2143",
+              "type": "number"
+            },
+            {
+              "value": "60",
+              "type": "number"
+            },
+            {
+              "value": "=C3*1000000/650/B3",
+              "type": "formula"
+            },
+            {
+              "value": "=$B$1*B3*650/C3/1000000",
+              "type": "formula"
+            },
+            {
+              "value": "=$B$1*B3*650/C3/1000000*$F$1",
+              "type": "formula"
+            }
+          ],
+          [
+            {
+              "value": "B0034m",
+              "type": "text"
+            },
+            {
+              "value": "2129",
+              "type": "number"
+            },
+            {
+              "value": "55",
+              "type": "number"
+            },
+            {
+              "value": "=C4*1000000/650/B4",
+              "type": "formula"
+            },
+            {
+              "value": "=$B$1*B4*650/C4/1000000",
+              "type": "formula"
+            },
+            {
+              "value": "=$B$1*B4*650/C4/1000000*$F$1",
+              "type": "formula"
+            }
+          ],
+          [
+            {
+              "value": "E1010m (mRFP)",
+              "type": "text"
+            },
+            {
+              "value": "2789",
+              "type": "number"
+            },
+            {
+              "value": "75",
+              "type": "number"
+            },
+            {
+              "value": "=C5*1000000/650/B5",
+              "type": "formula"
+            },
+            {
+              "value": "=$B$1*B5*650/C5/1000000",
+              "type": "formula"
+            },
+            {
+              "value": "=$B$1*B5*650/C5/1000000*$F$1",
+              "type": "formula"
+            }
+          ],
+          [
+            {
+              "value": "B0015",
+              "type": "text"
+            },
+            {
+              "value": "2237",
+              "type": "number"
+            },
+            {
+              "value": "50",
+              "type": "number"
+            },
+            {
+              "value": "=C6*1000000/650/B6",
+              "type": "formula"
+            },
+            {
+              "value": "=$B$1*B6*650/C6/1000000",
+              "type": "formula"
+            },
+            {
+              "value": "=$B$1*B6*650/C6/1000000*$F$1",
+              "type": "formula"
+            }
+          ],
+          [
+            {
+              "value": "DVA_AE",
+              "type": "text"
+            },
+            {
+              "value": "2606",
+              "type": "number"
+            },
+            {
+              "value": "40",
+              "type": "number"
+            },
+            {
+              "value": "=C7*1000000/650/B7",
+              "type": "formula"
+            },
+            {
+              "value": "=$B$1*B7*650/C7/1000000",
+              "type": "formula"
+            },
+            {
+              "value": "=$B$1*B7*650/C7/1000000*$F$1",
+              "type": "formula"
+            }
+          ],
+          [
+            {
+              "value": "BsaI-HFv2 (NEB)",
+              "type": "text"
+            },
+            {
+              "value": "",
+              "type": "text"
+            },
+            {
+              "value": "",
+              "type": "text"
+            },
+            {
+              "value": "",
+              "type": "text"
+            },
+            {
+              "value": "1",
+              "type": "number"
+            },
+            {
+              "value": "=E8*$F$1",
+              "type": "formula"
+            }
+          ],
+          [
+            {
+              "value": "T4 DNA ligase",
+              "type": "text"
+            },
+            {
+              "value": "",
+              "type": "text"
+            },
+            {
+              "value": "",
+              "type": "text"
+            },
+            {
+              "value": "",
+              "type": "text"
+            },
+            {
+              "value": "1",
+              "type": "number"
+            },
+            {
+              "value": "=E9*$F$1",
+              "type": "formula"
+            }
+          ],
+          [
+            {
+              "value": "10× T4 ligase buffer",
+              "type": "text"
+            },
+            {
+              "value": "",
+              "type": "text"
+            },
+            {
+              "value": "",
+              "type": "text"
+            },
+            {
+              "value": "",
+              "type": "text"
+            },
+            {
+              "value": "2",
+              "type": "number"
+            },
+            {
+              "value": "=E10*$F$1",
+              "type": "formula"
+            }
+          ],
+          [
+            {
+              "value": "Nuclease-free water",
+              "type": "text"
+            },
+            {
+              "value": "",
+              "type": "text"
+            },
+            {
+              "value": "",
+              "type": "text"
+            },
+            {
+              "value": "",
+              "type": "text"
+            },
+            {
+              "value": "to 20 µL",
+              "type": "text"
+            },
+            {
+              "value": "to 20 µL × mult",
+              "type": "text"
+            }
+          ],
+          [
+            {
+              "value": "Reaction total",
+              "type": "text"
+            },
+            {
+              "value": "",
+              "type": "text"
+            },
+            {
+              "value": "",
+              "type": "text"
+            },
+            {
+              "value": "",
+              "type": "text"
+            },
+            {
+              "value": "20",
+              "type": "number"
+            },
+            {
+              "value": "=E12*$F$1",
+              "type": "formula"
+            }
+          ]
+        ]
+      }
+    }
+  },
+  "extension": {
+    "kind": "rich-block",
+    "type": "table",
+    "version": 1
+  }
+}

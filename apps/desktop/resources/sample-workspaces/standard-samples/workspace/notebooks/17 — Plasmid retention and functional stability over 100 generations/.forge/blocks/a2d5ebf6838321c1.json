@@ -1,0 +1,16 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "a2d5ebf6838321c1",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Without selection: 41 percent retention by day 10, and the retained population’s ON/OFF falls to 6-fold — worse than plasmid loss alone predicts, indicating enrichment for cells carrying a functionally degraded gate."
+      }
+    ]
+  }
+}

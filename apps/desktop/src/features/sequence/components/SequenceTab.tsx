@@ -1591,9 +1591,10 @@ export function SequenceTab({
         sequence: aminoAcidSequence,
         workspaceRoot: primerWorkspaceRoot,
         sourceFilePath: filePath,
+        sourcePackageRoot: managedDocument?.packageRoot,
       });
     },
-    [sequence, primerWorkspaceRoot, filePath]
+    [sequence, primerWorkspaceRoot, filePath, managedDocument?.packageRoot]
   );
 
   const handleConfirmCreateAminoAcidSequence = useCallback(

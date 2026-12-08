@@ -86,6 +86,8 @@ import {
   annotationTrackStackMaxLane as annotationTrackStackMaxLaneFn,
   compiledBroadSurfaceCandidateRegistrationMatches as compiledBroadSurfaceCandidateRegistrationMatchesFn,
   compiledBroadSurfaceLaneStart as compiledBroadSurfaceLaneStartFn,
+  compiledBroadSurfaceLaneStarts as compiledBroadSurfaceLaneStartsFn,
+  type CompiledBroadSurfaceLaneStarts,
   disposeCompiledBroadSurfaceRegisteredCandidate as disposeCompiledBroadSurfaceRegisteredCandidateFn,
   finalizeCompiledBroadSurfaceCandidateOwner as finalizeCompiledBroadSurfaceCandidateOwnerFn,
   installCompiledBroadSurfaceCandidateOwner as installCompiledBroadSurfaceCandidateOwnerFn,
@@ -554,6 +556,13 @@ export class CompiledBroadSurfaceController {
     policy: AnnotationPolicyGpuRuntimeV1
   ): number {
     return compiledBroadSurfaceLaneStartFn(this, trackId, requestedLayerTypes, policy);
+  }
+
+  compiledBroadSurfaceLaneStarts(
+    requestedLayerTypes: readonly string[],
+    policy: AnnotationPolicyGpuRuntimeV1
+  ): CompiledBroadSurfaceLaneStarts {
+    return compiledBroadSurfaceLaneStartsFn(this, requestedLayerTypes, policy);
   }
 
   annotationTrackRealizedLaneCapacity(

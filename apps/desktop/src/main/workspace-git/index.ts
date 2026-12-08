@@ -309,6 +309,7 @@ export interface CommitOwnedPathsIfDirtyOptions extends CommitPathsIfDirtyOption
 }
 
 export interface CommitOwnedPathsTestHooks {
+  afterOwnedStaging?: () => void | Promise<void>;
   beforeHeadCompareAndSet?: () => void | Promise<void>;
 }
 
@@ -566,6 +567,15 @@ export async function commitOwnedPathsIfDirty(
     if (!gitDir) throw new Error('MANAGED_GIT_DIRECTORY_NOT_FOUND');
     const indexPath = join(gitDir, 'index');
     const originalIndex = await fs.promises.readFile(indexPath);
+    const readIndex = () => fs.promises.readFile(indexPath).catch(() => null);
+    let ownedIndex = originalIndex;
+    let foreignIndexChange = false;
+    const assertIndexOwned = async () => {
+      if (!(await readIndex())?.equals(ownedIndex)) {
+        foreignIndexChange = true;
+        throw new Error('MANAGED_GIT_INDEX_CHANGED: index moved during owned commit preparation.');
+      }
+    };
     let candidateCommit: string | null = null;
     let candidateIndex: Buffer | null = null;
     try {
@@ -581,10 +591,13 @@ export async function commitOwnedPathsIfDirty(
           continue;
         selected.add(path);
       }
+      await assertIndexOwned();
       const rows = (await managedGitStatus(dir, paths, true)).filter((row) =>
         selected.has(row.path)
       );
+      ownedIndex = (await readIndex()) ?? ownedIndex;
       for (let start = 0; start < rows.length; start += GIT_FILEPATH_BATCH_SIZE) {
+        await assertIndexOwned();
         await executeManagedGit(dir, [
           'add',
           '-A',
@@ -592,7 +605,9 @@ export async function commitOwnedPathsIfDirty(
           '--',
           ...rows.slice(start, start + GIT_FILEPATH_BATCH_SIZE).map((row) => row.path),
         ]);
+        ownedIndex = (await readIndex()) ?? ownedIndex;
       }
+      await testHooks.afterOwnedStaging?.();
       const tree = await writeOwnedCommitTree(dir, expectedHead, selected);
       for (const [path, expected] of Object.entries(options.expectedContentSha256 ?? {})) {
         if (!selected.has(path) || (expected !== null && !/^[a-f0-9]{64}$/u.test(expected))) {
@@ -621,8 +636,12 @@ export async function commitOwnedPathsIfDirty(
         tree,
       });
     } finally {
-      await fs.promises.writeFile(indexPath, originalIndex);
+      if (!foreignIndexChange && (await readIndex())?.equals(ownedIndex))
+        await fs.promises.writeFile(indexPath, originalIndex);
+      else foreignIndexChange = true;
     }
+    if (foreignIndexChange)
+      throw new Error('MANAGED_GIT_INDEX_CHANGED: index moved during owned commit preparation.');
     if (!candidateCommit || !candidateIndex) return null;
 
     await testHooks.beforeHeadCompareAndSet?.();

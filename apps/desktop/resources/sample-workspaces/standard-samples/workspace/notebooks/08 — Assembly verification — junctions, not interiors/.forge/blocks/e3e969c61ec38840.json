@@ -1,0 +1,39 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "e3e969c61ec38840",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "All four junctions exact. One clone carried a silent interior single-nucleotide difference in "
+      },
+      {
+        "type": "mention",
+        "attrs": {
+          "occurrenceId": null,
+          "representationId": null,
+          "versionId": null,
+          "resourceReference": null,
+          "referenceUri": null,
+          "id": "sample-694681f1",
+          "label": "E1010m (mRFP)",
+          "entityType": "sequence",
+          "entityId": "sample-694681f1",
+          "path": "sequences/kits/moclo-cidar/E1010m_CD",
+          "contentHash": null,
+          "objectUuid": null,
+          "registryKind": null,
+          "projectId": null
+        }
+      },
+      {
+        "type": "text",
+        "text": " relative to the reference, attributable to the part stock rather than to assembly, and it was retained as the working clone with the difference recorded."
+      }
+    ]
+  }
+}

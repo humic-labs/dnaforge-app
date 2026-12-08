@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { performance } from 'node:perf_hooks';
@@ -216,367 +217,362 @@ async function activeLane(page, bamPath) {
   }, bamPath);
 }
 
+function readPileupObservation({ lane, readLengthBp, traceMarker }) {
+  const startMs = performance.now();
+  if (traceMarker) performance.mark(`${traceMarker}-start`);
+  const finish = (observed) => {
+    const endMs = performance.now();
+    if (traceMarker) performance.mark(`${traceMarker}-end`);
+    return {
+      observed,
+      rendererTiming: { clock: 'rendererMonotonicMs', startMs, endMs },
+    };
+  };
+  const renderer = window.__webglRenderer;
+  const mapper = renderer?.getCurrentPathMapper?.();
+  const diagnostic = renderer?.getTrackDiagnostics?.(lane.trackId);
+  const driver = window.__tileEngineDebug?.()?.[lane.trackId];
+  if (!mapper || !diagnostic || !driver) return finish(null);
+  const composition = driver.readComposition;
+  const startBp = mapper.model.viewStartBp;
+  const endBp = mapper.model.viewEndBp;
+  const physicalReadPx = readLengthBp * mapper.pixelsPerBp;
+  const rowsAlpha = diagnostic.renderedReadRowsAlpha;
+  const densityAlpha = diagnostic.renderedReadDensityAlpha;
+  const lifecycle = driver.alignedReadLifecycle ?? null;
+  const gutter = document.querySelector(
+    `[data-testid=${JSON.stringify(`aligned-read-gutter-status-${lane.trackId}`)}]`
+  );
+  const gutterObservation = gutter
+    ? {
+        trackId: gutter.getAttribute('data-testid').slice('aligned-read-gutter-status-'.length),
+        phase: gutter.getAttribute('data-status-phase'),
+        visible: gutter.getClientRects().length > 0,
+        text: gutter.textContent,
+      }
+    : null;
+  const selectedTabId = document
+    .querySelector('[role="tab"][data-tab-id][aria-selected="true"]')
+    ?.getAttribute('data-tab-id');
+  const tab = Object.values(window.__test.getCanvasStore().panels)
+    .flatMap((panel) => panel.tabs)
+    .find((candidate) => candidate.id === selectedTabId);
+  const indexedGenome = tab?.indexedGenome;
+  const snapshot = (name) =>
+    typeof window[name] === 'function' ? window[name]() : (window[name] ?? null);
+  const annotation = {
+    admitted: {
+      readiness: document
+        .querySelector('[data-testid="indexed-genome-tab"]')
+        ?.getAttribute('data-session-assembly-annotation-products-readiness'),
+      datasetContract: indexedGenome?.assemblySearchSource?.datasetContract ?? null,
+      artifact: indexedGenome?.assemblySearchSource?.artifact ?? null,
+      assetGeneration: indexedGenome?.assemblyAssetGeneration ?? null,
+    },
+    viewer: {
+      visibleTypes: window.__indexedGenomeViewerDebug?.visibleTypes ?? null,
+      annotationAuthority: window.__indexedGenomeViewerDebug?.annotationAuthority ?? null,
+    },
+    policy: snapshot('__webglAnnotationPolicyReadinessSnapshot'),
+    body: snapshot('__webglAnnotationBodyPresentationAuthoritySnapshot'),
+    scene: snapshot('__webglPrepackedAnnotationSceneOwnerSnapshot'),
+    operations: snapshot('__webglRendererOperationSnapshot'),
+    activeRenderer: renderer.getColdGestureSnapshot?.(lane.trackId) ?? null,
+  };
+  const checks = {
+    sourceComplete: diagnostic.readSourceWindowCoversViewport === true,
+    meshComplete: diagnostic.rowsMeshViewportCoverageFraction >= 0.999,
+    currentGeneration:
+      Boolean(lane.generationKey) &&
+      String(diagnostic.rowsMeshGenerationKey).includes(lane.generationKey),
+    untruncated: diagnostic.readSourceTruncated === false,
+    tilesComplete:
+      composition?.readyCoversViewport === true &&
+      composition?.readCoversViewport === true &&
+      composition?.errorTileCount === 0,
+    visible:
+      diagnostic.rowsMeshVisible === true && diagnostic.rowsVertexCount > 0 && rowsAlpha > 0.02,
+    densityMatchesScale: physicalReadPx >= 3.6 ? densityAlpha <= 0.02 : densityAlpha > 0.02,
+    lifecycleReady: lifecycle?.status?.phase === 'ready' && lifecycle.status.kind === 'reads',
+    lifecycleCurrentSource:
+      typeof lifecycle?.sourceKey === 'string' &&
+      Boolean(lane.generationKey) &&
+      lifecycle.sourceKey.includes(lane.generationKey),
+    lifecycleCurrentRequest:
+      Number.isSafeInteger(lifecycle?.generation) &&
+      lifecycle.generation > 0 &&
+      Number.isSafeInteger(lifecycle?.requestSequence) &&
+      lifecycle.requestSequence > 0,
+    lifecycleCurrentPlan:
+      typeof lifecycle?.planKey === 'string' &&
+      lifecycle.planKey.length > 0 &&
+      lifecycle.planKey === lifecycle.currentPlanKey,
+    presentationCommitted: lifecycle?.pendingPresentation === null,
+    gutterReady: gutterObservation?.phase === 'ready' && gutterObservation.visible,
+  };
+  const unavailableFields = [];
+  const primitive = (field, value, type) => {
+    if (typeof value === type && (type !== 'number' || Number.isFinite(value))) {
+      if (type === 'string' && value.length === 0) {
+        unavailableFields.push({ field, reason: 'empty-string' });
+      }
+      return value;
+    }
+    unavailableFields.push({
+      field,
+      reason:
+        value === undefined
+          ? 'not-exposed'
+          : value === null
+            ? 'null'
+            : typeof value === 'number' && !Number.isFinite(value)
+              ? 'non-finite-number'
+              : 'unexpected-type',
+    });
+    return null;
+  };
+  const recordsTiming = diagnostic.recordsCommitTiming;
+  let recordsCommitTiming = null;
+  if (recordsTiming && typeof recordsTiming === 'object' && !Array.isArray(recordsTiming)) {
+    recordsCommitTiming = {
+      recordCount: primitive(
+        'recordsCommitTiming.recordCount',
+        recordsTiming.recordCount,
+        'number'
+      ),
+      totalMs: primitive('recordsCommitTiming.totalMs', recordsTiming.totalMs, 'number'),
+      assignMs: primitive('recordsCommitTiming.assignMs', recordsTiming.assignMs, 'number'),
+      assignRecordsProcessed: primitive(
+        'recordsCommitTiming.assignRecordsProcessed',
+        recordsTiming.assignRecordsProcessed,
+        'number'
+      ),
+      assignmentPending: primitive(
+        'recordsCommitTiming.assignmentPending',
+        recordsTiming.assignmentPending,
+        'boolean'
+      ),
+      finishAssignmentMs: primitive(
+        'recordsCommitTiming.finishAssignmentMs',
+        recordsTiming.finishAssignmentMs,
+        'number'
+      ),
+      beginRetainMs: primitive(
+        'recordsCommitTiming.beginRetainMs',
+        recordsTiming.beginRetainMs,
+        'number'
+      ),
+      extentMs: primitive('recordsCommitTiming.extentMs', recordsTiming.extentMs, 'number'),
+      occupancyMs: primitive(
+        'recordsCommitTiming.occupancyMs',
+        recordsTiming.occupancyMs,
+        'number'
+      ),
+      rowHeightFieldMs: primitive(
+        'recordsCommitTiming.rowHeightFieldMs',
+        recordsTiming.rowHeightFieldMs,
+        'number'
+      ),
+      collapsedFieldMs: primitive(
+        'recordsCommitTiming.collapsedFieldMs',
+        recordsTiming.collapsedFieldMs,
+        'number'
+      ),
+      rowAssignmentMapMs: primitive(
+        'recordsCommitTiming.rowAssignmentMapMs',
+        recordsTiming.rowAssignmentMapMs,
+        'number'
+      ),
+      retainScheduled: primitive(
+        'recordsCommitTiming.retainScheduled',
+        recordsTiming.retainScheduled,
+        'boolean'
+      ),
+      exactDerivedBuilt: primitive(
+        'recordsCommitTiming.exactDerivedBuilt',
+        recordsTiming.exactDerivedBuilt,
+        'boolean'
+      ),
+      metadataOnly: primitive(
+        'recordsCommitTiming.metadataOnly',
+        recordsTiming.metadataOnly,
+        'boolean'
+      ),
+    };
+  } else {
+    unavailableFields.push({
+      field: 'recordsCommitTiming',
+      reason: recordsTiming === null ? 'not-yet-observed' : 'not-exposed-as-object',
+    });
+  }
+  const paintedTiming = diagnostic.paintTiming;
+  let paintTiming = null;
+  if (paintedTiming && typeof paintedTiming === 'object' && !Array.isArray(paintedTiming)) {
+    paintTiming = {
+      totalMs: primitive('paintTiming.totalMs', paintedTiming.totalMs, 'number'),
+      coverageMs: primitive('paintTiming.coverageMs', paintedTiming.coverageMs, 'number'),
+      recordsMs: primitive('paintTiming.recordsMs', paintedTiming.recordsMs, 'number'),
+      retainMs: primitive('paintTiming.retainMs', paintedTiming.retainMs, 'number'),
+      readRowsMeshMs: primitive(
+        'paintTiming.readRowsMeshMs',
+        paintedTiming.readRowsMeshMs,
+        'number'
+      ),
+      densityMs: primitive('paintTiming.densityMs', paintedTiming.densityMs, 'number'),
+      overflowMs: primitive('paintTiming.overflowMs', paintedTiming.overflowMs, 'number'),
+    };
+  } else {
+    unavailableFields.push({
+      field: 'paintTiming',
+      reason: paintedTiming === null ? 'not-yet-observed' : 'not-exposed-as-object',
+    });
+  }
+  const retainedPreparation = {
+    recordsCommitTiming,
+    paintTiming,
+    diagnosticCounters: {
+      rowsAssignmentBuildRecordsLastFrame: primitive(
+        'diagnosticCounters.rowsAssignmentBuildRecordsLastFrame',
+        diagnostic.rowsAssignmentBuildRecordsLastFrame,
+        'number'
+      ),
+      rowsAssignmentBuildChunkCount: primitive(
+        'diagnosticCounters.rowsAssignmentBuildChunkCount',
+        diagnostic.rowsAssignmentBuildChunkCount,
+        'number'
+      ),
+      rowsMeshBuildRecordsLastFrame: primitive(
+        'diagnosticCounters.rowsMeshBuildRecordsLastFrame',
+        diagnostic.rowsMeshBuildRecordsLastFrame,
+        'number'
+      ),
+      rowsMeshBuildChunkCount: primitive(
+        'diagnosticCounters.rowsMeshBuildChunkCount',
+        diagnostic.rowsMeshBuildChunkCount,
+        'number'
+      ),
+      rowsMeshBuildRecordCursor: primitive(
+        'diagnosticCounters.rowsMeshBuildRecordCursor',
+        diagnostic.rowsMeshBuildRecordCursor,
+        'number'
+      ),
+      rowsMeshBuildRecordCount: primitive(
+        'diagnosticCounters.rowsMeshBuildRecordCount',
+        diagnostic.rowsMeshBuildRecordCount,
+        'number'
+      ),
+      rowsMeshBuildTargetMatchesRecordsKey: primitive(
+        'diagnosticCounters.rowsMeshBuildTargetMatchesRecordsKey',
+        diagnostic.rowsMeshBuildTargetMatchesRecordsKey,
+        'boolean'
+      ),
+    },
+    identity: {
+      expectedLaneTrackId: primitive('identity.expectedLaneTrackId', lane.trackId, 'string'),
+      expectedGenerationKey: primitive(
+        'identity.expectedGenerationKey',
+        lane.generationKey,
+        'string'
+      ),
+      rowsMeshGenerationKey: primitive(
+        'identity.rowsMeshGenerationKey',
+        diagnostic.rowsMeshGenerationKey,
+        'string'
+      ),
+      sourceKey: primitive('identity.sourceKey', lifecycle?.sourceKey, 'string'),
+      generation: primitive('identity.generation', lifecycle?.generation, 'number'),
+      requestSequence: primitive('identity.requestSequence', lifecycle?.requestSequence, 'number'),
+      planKey: primitive('identity.planKey', lifecycle?.planKey, 'string'),
+      currentPlanKey: primitive('identity.currentPlanKey', lifecycle?.currentPlanKey, 'string'),
+      sourceGenerationKey: null,
+      presentationOwnerKey: null,
+    },
+    unavailableFields,
+  };
+  unavailableFields.push(
+    {
+      field: 'identity.sourceGenerationKey',
+      reason: 'not-exposed-through-existing-observation',
+    },
+    {
+      field: 'identity.presentationOwnerKey',
+      reason: 'not-exposed-through-existing-observation',
+    }
+  );
+  const observed = {
+    viewport: {
+      startBp,
+      endBp,
+      sourceGenerationKey: checks.currentGeneration
+        ? lane.generationKey
+        : diagnostic.rowsMeshGenerationKey,
+      sourceFraction: diagnostic.readSourceWindowCoverageFraction,
+      meshFraction: diagnostic.rowsMeshViewportCoverageFraction,
+      recordCount: diagnostic.rowsMeshRecordCount,
+      truncated: diagnostic.readSourceTruncated,
+      pendingTiles: composition?.pendingTileCount,
+      rowsAlpha,
+      densityAlpha,
+      physicalReadPx,
+      coverageStartBp: diagnostic.coverageSignalStartBp,
+      coverageEndBp: diagnostic.coverageSignalEndBp,
+    },
+    checks,
+    presentation: { trackId: lane.trackId, lifecycle, gutter: gutterObservation },
+    annotation,
+    preparation: {
+      rowsAssignmentBuilding: diagnostic.rowsAssignmentBuildInProgress,
+      rowsMeshBuilding: diagnostic.rowsMeshBuildInProgress,
+      rowsMeshRecordCursor: diagnostic.rowsMeshBuildRecordCursor,
+      rowsMeshTargetRecordCount: diagnostic.rowsMeshBuildRecordCount,
+      corridorFloorState: driver.coverageCorridorFloor?.state,
+      residentBandReady: composition?.stableBandReady,
+      residentReadyTileCount: composition?.readyBandTileCount,
+      residentExpectedTileCount: composition?.expectedBandTileCount,
+      lifecyclePhase: lifecycle?.status?.phase,
+      lifecycleRequestSequence: lifecycle?.requestSequence,
+      lifecyclePlanKey: lifecycle?.planKey,
+      lifecycleCurrentPlanKey: lifecycle?.currentPlanKey,
+      presentationPending: lifecycle?.pendingPresentation != null,
+      gutterPhase: gutterObservation?.phase,
+    },
+    sourceWindow: {
+      startBp: diagnostic.readSourceWindowStartBp,
+      endBp: diagnostic.readSourceWindowEndBp,
+    },
+    cache: { bytes: driver.cache?.byteSize, entries: driver.cache?.entries },
+    errors: [
+      ...(driver.cache?.errors ?? []).map((entry) => entry.reason ?? 'Alignment tile failed'),
+      ...(driver.aln?.error ? [`${driver.aln.error} failed alignment tiles`] : []),
+    ],
+    retainedPreparation,
+  };
+  if (traceMarker) {
+    retainedPreparation.pendingTileKeys = (composition?.visibleTiles ?? [])
+      .filter((tile) => tile.state === 'pending')
+      .map(({ chrom, level, index }) => ({ chrom, level, index }));
+  }
+  return finish(observed);
+}
+
 async function observation(page, lane, readLengthBp, receipt = {}, tracePrefix) {
   const traceMarker = tracePrefix ? `${tracePrefix}-readiness-${receipt.index}` : undefined;
   receipt.evaluation = {
     startMs: performance.now(),
     endMs: null,
     outcome: null,
+    rendererTiming: null,
     ...(traceMarker && { rendererMarker: traceMarker }),
   };
   let result;
   try {
-    result = await page.evaluate(
-      ({ lane, readLengthBp, traceMarker }) => {
-        if (traceMarker) performance.mark(`${traceMarker}-start`);
-        const renderer = window.__webglRenderer;
-        const mapper = renderer?.getCurrentPathMapper?.();
-        const diagnostic = renderer?.getTrackDiagnostics?.(lane.trackId);
-        const driver = window.__tileEngineDebug?.()?.[lane.trackId];
-        if (!mapper || !diagnostic || !driver) {
-          if (traceMarker) performance.mark(`${traceMarker}-end`);
-          return null;
-        }
-        const composition = driver.readComposition;
-        const startBp = mapper.model.viewStartBp;
-        const endBp = mapper.model.viewEndBp;
-        const physicalReadPx = readLengthBp * mapper.pixelsPerBp;
-        const rowsAlpha = diagnostic.renderedReadRowsAlpha;
-        const densityAlpha = diagnostic.renderedReadDensityAlpha;
-        const lifecycle = driver.alignedReadLifecycle ?? null;
-        const gutter = document.querySelector(
-          `[data-testid=${JSON.stringify(`aligned-read-gutter-status-${lane.trackId}`)}]`
-        );
-        const gutterObservation = gutter
-          ? {
-              trackId: gutter
-                .getAttribute('data-testid')
-                .slice('aligned-read-gutter-status-'.length),
-              phase: gutter.getAttribute('data-status-phase'),
-              visible: gutter.getClientRects().length > 0,
-              text: gutter.textContent,
-            }
-          : null;
-        const selectedTabId = document
-          .querySelector('[role="tab"][data-tab-id][aria-selected="true"]')
-          ?.getAttribute('data-tab-id');
-        const tab = Object.values(window.__test.getCanvasStore().panels)
-          .flatMap((panel) => panel.tabs)
-          .find((candidate) => candidate.id === selectedTabId);
-        const indexedGenome = tab?.indexedGenome;
-        const snapshot = (name) =>
-          typeof window[name] === 'function' ? window[name]() : (window[name] ?? null);
-        const annotation = {
-          admitted: {
-            readiness: document
-              .querySelector('[data-testid="indexed-genome-tab"]')
-              ?.getAttribute('data-session-assembly-annotation-products-readiness'),
-            datasetContract: indexedGenome?.assemblySearchSource?.datasetContract ?? null,
-            artifact: indexedGenome?.assemblySearchSource?.artifact ?? null,
-            assetGeneration: indexedGenome?.assemblyAssetGeneration ?? null,
-          },
-          viewer: {
-            visibleTypes: window.__indexedGenomeViewerDebug?.visibleTypes ?? null,
-            annotationAuthority: window.__indexedGenomeViewerDebug?.annotationAuthority ?? null,
-          },
-          policy: snapshot('__webglAnnotationPolicyReadinessSnapshot'),
-          body: snapshot('__webglAnnotationBodyPresentationAuthoritySnapshot'),
-          scene: snapshot('__webglPrepackedAnnotationSceneOwnerSnapshot'),
-          operations: snapshot('__webglRendererOperationSnapshot'),
-          activeRenderer: renderer.getColdGestureSnapshot?.(lane.trackId) ?? null,
-        };
-        const checks = {
-          sourceComplete: diagnostic.readSourceWindowCoversViewport === true,
-          meshComplete: diagnostic.rowsMeshViewportCoverageFraction >= 0.999,
-          currentGeneration:
-            Boolean(lane.generationKey) &&
-            String(diagnostic.rowsMeshGenerationKey).includes(lane.generationKey),
-          untruncated: diagnostic.readSourceTruncated === false,
-          tilesComplete:
-            composition?.readyCoversViewport === true &&
-            composition?.readCoversViewport === true &&
-            composition?.errorTileCount === 0,
-          visible:
-            diagnostic.rowsMeshVisible === true &&
-            diagnostic.rowsVertexCount > 0 &&
-            rowsAlpha > 0.02,
-          densityMatchesScale: physicalReadPx >= 3.6 ? densityAlpha <= 0.02 : densityAlpha > 0.02,
-          lifecycleReady: lifecycle?.status?.phase === 'ready' && lifecycle.status.kind === 'reads',
-          lifecycleCurrentSource:
-            typeof lifecycle?.sourceKey === 'string' &&
-            Boolean(lane.generationKey) &&
-            lifecycle.sourceKey.includes(lane.generationKey),
-          lifecycleCurrentRequest:
-            Number.isSafeInteger(lifecycle?.generation) &&
-            lifecycle.generation > 0 &&
-            Number.isSafeInteger(lifecycle?.requestSequence) &&
-            lifecycle.requestSequence > 0,
-          lifecycleCurrentPlan:
-            typeof lifecycle?.planKey === 'string' &&
-            lifecycle.planKey.length > 0 &&
-            lifecycle.planKey === lifecycle.currentPlanKey,
-          presentationCommitted: lifecycle?.pendingPresentation === null,
-          gutterReady: gutterObservation?.phase === 'ready' && gutterObservation.visible,
-        };
-        const unavailableFields = [];
-        const primitive = (field, value, type) => {
-          if (typeof value === type && (type !== 'number' || Number.isFinite(value))) {
-            if (type === 'string' && value.length === 0) {
-              unavailableFields.push({ field, reason: 'empty-string' });
-            }
-            return value;
-          }
-          unavailableFields.push({
-            field,
-            reason:
-              value === undefined
-                ? 'not-exposed'
-                : value === null
-                  ? 'null'
-                  : typeof value === 'number' && !Number.isFinite(value)
-                    ? 'non-finite-number'
-                    : 'unexpected-type',
-          });
-          return null;
-        };
-        const recordsTiming = diagnostic.recordsCommitTiming;
-        let recordsCommitTiming = null;
-        if (recordsTiming && typeof recordsTiming === 'object' && !Array.isArray(recordsTiming)) {
-          recordsCommitTiming = {
-            recordCount: primitive(
-              'recordsCommitTiming.recordCount',
-              recordsTiming.recordCount,
-              'number'
-            ),
-            totalMs: primitive('recordsCommitTiming.totalMs', recordsTiming.totalMs, 'number'),
-            assignMs: primitive('recordsCommitTiming.assignMs', recordsTiming.assignMs, 'number'),
-            assignRecordsProcessed: primitive(
-              'recordsCommitTiming.assignRecordsProcessed',
-              recordsTiming.assignRecordsProcessed,
-              'number'
-            ),
-            assignmentPending: primitive(
-              'recordsCommitTiming.assignmentPending',
-              recordsTiming.assignmentPending,
-              'boolean'
-            ),
-            finishAssignmentMs: primitive(
-              'recordsCommitTiming.finishAssignmentMs',
-              recordsTiming.finishAssignmentMs,
-              'number'
-            ),
-            beginRetainMs: primitive(
-              'recordsCommitTiming.beginRetainMs',
-              recordsTiming.beginRetainMs,
-              'number'
-            ),
-            extentMs: primitive('recordsCommitTiming.extentMs', recordsTiming.extentMs, 'number'),
-            occupancyMs: primitive(
-              'recordsCommitTiming.occupancyMs',
-              recordsTiming.occupancyMs,
-              'number'
-            ),
-            rowHeightFieldMs: primitive(
-              'recordsCommitTiming.rowHeightFieldMs',
-              recordsTiming.rowHeightFieldMs,
-              'number'
-            ),
-            collapsedFieldMs: primitive(
-              'recordsCommitTiming.collapsedFieldMs',
-              recordsTiming.collapsedFieldMs,
-              'number'
-            ),
-            rowAssignmentMapMs: primitive(
-              'recordsCommitTiming.rowAssignmentMapMs',
-              recordsTiming.rowAssignmentMapMs,
-              'number'
-            ),
-            retainScheduled: primitive(
-              'recordsCommitTiming.retainScheduled',
-              recordsTiming.retainScheduled,
-              'boolean'
-            ),
-            exactDerivedBuilt: primitive(
-              'recordsCommitTiming.exactDerivedBuilt',
-              recordsTiming.exactDerivedBuilt,
-              'boolean'
-            ),
-            metadataOnly: primitive(
-              'recordsCommitTiming.metadataOnly',
-              recordsTiming.metadataOnly,
-              'boolean'
-            ),
-          };
-        } else {
-          unavailableFields.push({
-            field: 'recordsCommitTiming',
-            reason: recordsTiming === null ? 'not-yet-observed' : 'not-exposed-as-object',
-          });
-        }
-        const paintedTiming = diagnostic.paintTiming;
-        let paintTiming = null;
-        if (paintedTiming && typeof paintedTiming === 'object' && !Array.isArray(paintedTiming)) {
-          paintTiming = {
-            totalMs: primitive('paintTiming.totalMs', paintedTiming.totalMs, 'number'),
-            coverageMs: primitive('paintTiming.coverageMs', paintedTiming.coverageMs, 'number'),
-            recordsMs: primitive('paintTiming.recordsMs', paintedTiming.recordsMs, 'number'),
-            retainMs: primitive('paintTiming.retainMs', paintedTiming.retainMs, 'number'),
-            readRowsMeshMs: primitive(
-              'paintTiming.readRowsMeshMs',
-              paintedTiming.readRowsMeshMs,
-              'number'
-            ),
-            densityMs: primitive('paintTiming.densityMs', paintedTiming.densityMs, 'number'),
-            overflowMs: primitive('paintTiming.overflowMs', paintedTiming.overflowMs, 'number'),
-          };
-        } else {
-          unavailableFields.push({
-            field: 'paintTiming',
-            reason: paintedTiming === null ? 'not-yet-observed' : 'not-exposed-as-object',
-          });
-        }
-        const retainedPreparation = {
-          recordsCommitTiming,
-          paintTiming,
-          diagnosticCounters: {
-            rowsAssignmentBuildRecordsLastFrame: primitive(
-              'diagnosticCounters.rowsAssignmentBuildRecordsLastFrame',
-              diagnostic.rowsAssignmentBuildRecordsLastFrame,
-              'number'
-            ),
-            rowsAssignmentBuildChunkCount: primitive(
-              'diagnosticCounters.rowsAssignmentBuildChunkCount',
-              diagnostic.rowsAssignmentBuildChunkCount,
-              'number'
-            ),
-            rowsMeshBuildRecordsLastFrame: primitive(
-              'diagnosticCounters.rowsMeshBuildRecordsLastFrame',
-              diagnostic.rowsMeshBuildRecordsLastFrame,
-              'number'
-            ),
-            rowsMeshBuildChunkCount: primitive(
-              'diagnosticCounters.rowsMeshBuildChunkCount',
-              diagnostic.rowsMeshBuildChunkCount,
-              'number'
-            ),
-            rowsMeshBuildRecordCursor: primitive(
-              'diagnosticCounters.rowsMeshBuildRecordCursor',
-              diagnostic.rowsMeshBuildRecordCursor,
-              'number'
-            ),
-            rowsMeshBuildRecordCount: primitive(
-              'diagnosticCounters.rowsMeshBuildRecordCount',
-              diagnostic.rowsMeshBuildRecordCount,
-              'number'
-            ),
-            rowsMeshBuildTargetMatchesRecordsKey: primitive(
-              'diagnosticCounters.rowsMeshBuildTargetMatchesRecordsKey',
-              diagnostic.rowsMeshBuildTargetMatchesRecordsKey,
-              'boolean'
-            ),
-          },
-          identity: {
-            expectedLaneTrackId: primitive('identity.expectedLaneTrackId', lane.trackId, 'string'),
-            expectedGenerationKey: primitive(
-              'identity.expectedGenerationKey',
-              lane.generationKey,
-              'string'
-            ),
-            rowsMeshGenerationKey: primitive(
-              'identity.rowsMeshGenerationKey',
-              diagnostic.rowsMeshGenerationKey,
-              'string'
-            ),
-            sourceKey: primitive('identity.sourceKey', lifecycle?.sourceKey, 'string'),
-            generation: primitive('identity.generation', lifecycle?.generation, 'number'),
-            requestSequence: primitive(
-              'identity.requestSequence',
-              lifecycle?.requestSequence,
-              'number'
-            ),
-            planKey: primitive('identity.planKey', lifecycle?.planKey, 'string'),
-            currentPlanKey: primitive(
-              'identity.currentPlanKey',
-              lifecycle?.currentPlanKey,
-              'string'
-            ),
-            sourceGenerationKey: null,
-            presentationOwnerKey: null,
-          },
-          unavailableFields,
-        };
-        unavailableFields.push(
-          {
-            field: 'identity.sourceGenerationKey',
-            reason: 'not-exposed-through-existing-observation',
-          },
-          {
-            field: 'identity.presentationOwnerKey',
-            reason: 'not-exposed-through-existing-observation',
-          }
-        );
-        const observed = {
-          viewport: {
-            startBp,
-            endBp,
-            sourceGenerationKey: checks.currentGeneration
-              ? lane.generationKey
-              : diagnostic.rowsMeshGenerationKey,
-            sourceFraction: diagnostic.readSourceWindowCoverageFraction,
-            meshFraction: diagnostic.rowsMeshViewportCoverageFraction,
-            recordCount: diagnostic.rowsMeshRecordCount,
-            truncated: diagnostic.readSourceTruncated,
-            pendingTiles: composition?.pendingTileCount,
-            rowsAlpha,
-            densityAlpha,
-            physicalReadPx,
-            coverageStartBp: diagnostic.coverageSignalStartBp,
-            coverageEndBp: diagnostic.coverageSignalEndBp,
-          },
-          checks,
-          presentation: { trackId: lane.trackId, lifecycle, gutter: gutterObservation },
-          annotation,
-          preparation: {
-            rowsAssignmentBuilding: diagnostic.rowsAssignmentBuildInProgress,
-            rowsMeshBuilding: diagnostic.rowsMeshBuildInProgress,
-            rowsMeshRecordCursor: diagnostic.rowsMeshBuildRecordCursor,
-            rowsMeshTargetRecordCount: diagnostic.rowsMeshBuildRecordCount,
-            corridorFloorState: driver.coverageCorridorFloor?.state,
-            residentBandReady: composition?.stableBandReady,
-            residentReadyTileCount: composition?.readyBandTileCount,
-            residentExpectedTileCount: composition?.expectedBandTileCount,
-            lifecyclePhase: lifecycle?.status?.phase,
-            lifecycleRequestSequence: lifecycle?.requestSequence,
-            lifecyclePlanKey: lifecycle?.planKey,
-            lifecycleCurrentPlanKey: lifecycle?.currentPlanKey,
-            presentationPending: lifecycle?.pendingPresentation != null,
-            gutterPhase: gutterObservation?.phase,
-          },
-          sourceWindow: {
-            startBp: diagnostic.readSourceWindowStartBp,
-            endBp: diagnostic.readSourceWindowEndBp,
-          },
-          cache: { bytes: driver.cache?.byteSize, entries: driver.cache?.entries },
-          errors: [
-            ...(driver.cache?.errors ?? []).map((entry) => entry.reason ?? 'Alignment tile failed'),
-            ...(driver.aln?.error ? [`${driver.aln.error} failed alignment tiles`] : []),
-          ],
-          retainedPreparation,
-        };
-        if (traceMarker) {
-          retainedPreparation.pendingTileKeys = (composition?.visibleTiles ?? [])
-            .filter((tile) => tile.state === 'pending')
-            .map(({ chrom, level, index }) => ({ chrom, level, index }));
-          performance.mark(`${traceMarker}-end`);
-        }
-        return observed;
-      },
-      {
-        lane: { trackId: lane.trackId, generationKey: lane.generationKey },
-        readLengthBp,
-        traceMarker,
-      }
-    );
+    const evaluation = await page.evaluate(readPileupObservation, {
+      lane: { trackId: lane.trackId, generationKey: lane.generationKey },
+      readLengthBp,
+      traceMarker,
+    });
+    result = evaluation.observed;
+    receipt.evaluation.rendererTiming = evaluation.rendererTiming;
     receipt.evaluation.outcome = 'fulfilled';
   } catch (error) {
     receipt.evaluation.outcome = 'rejected';
@@ -697,6 +693,7 @@ async function complete(
         meshFraction: latest.viewport.meshFraction,
         pendingTiles: latest.viewport.pendingTiles,
         recordCount: latest.viewport.recordCount,
+        annotationFailures: latest.annotation?.failures ?? null,
       };
       const signature = JSON.stringify(state);
       poll.signatureChanged = signature !== previous;
@@ -959,8 +956,19 @@ async function admitPortable(page, fixture) {
   return { ...fixture, savedViewPath };
 }
 
-export async function startCadence(page) {
-  return page.evaluate(() => {
+const pileupRulesSource = readFileSync(
+  new URL('./pileup-performance.mjs', import.meta.url),
+  'utf8'
+).replace(/^export /gmu, '');
+const completionMonitorSource = `window.__pileupReadObservation = ${readPileupObservation};
+window.__pileupObservationFailures = (() => {
+${pileupRulesSource}
+return pileupObservationFailures;
+})();`;
+
+export async function startCadence(page, completion) {
+  if (completion) await page.evaluate(completionMonitorSource);
+  return page.evaluate((completion) => {
     const started = performance.now();
     const hasLongTasks = PerformanceObserver.supportedEntryTypes.includes('longtask');
     const capture = {
@@ -968,7 +976,7 @@ export async function startCadence(page) {
       previous: started,
       rafIntervalsMs: [],
       longTaskDurationsMs: hasLongTasks ? [] : null,
-      longAnimationFrames: { status: 'unsupported', entries: [], omittedEntries: 0 },
+      longAnimationFrames: { status: 'unsupported', entries: [], omittedEntries: 0, frames: [] },
       frameObserver: null,
       recordFrames: null,
       raf: 0,
@@ -982,6 +990,49 @@ export async function startCadence(page) {
       },
       onWheel: null,
     };
+    const monitor = completion && {
+      lastWheelAtMs: null,
+      completeSinceMs: null,
+      previous: null,
+      frames: 0,
+      transitions: [],
+      omittedTransitions: 0,
+      observationErrors: 0,
+      lastObservationError: null,
+      raf: 0,
+    };
+    if (window.__pileupCompletionMonitor) {
+      cancelAnimationFrame(window.__pileupCompletionMonitor.raf);
+      delete window.__pileupCompletionMonitor;
+    }
+    if (monitor) {
+      monitor.tick = () => {
+        const atMs = performance.now();
+        monitor.frames += 1;
+        let failing = ['observation-error'];
+        try {
+          failing = window.__pileupObservationFailures(
+            window.__pileupReadObservation(completion).observed,
+            completion.expectation,
+            completion.target
+          );
+        } catch (error) {
+          monitor.observationErrors += 1;
+          monitor.lastObservationError = String(error?.message ?? error);
+        }
+        const complete = failing.length === 0;
+        const signature = failing.join(',');
+        if (signature !== monitor.previous) {
+          monitor.previous = signature;
+          if (monitor.transitions.length < 64)
+            monitor.transitions.push({ atMs: atMs - monitor.lastWheelAtMs, complete, failing });
+          else monitor.omittedTransitions += 1;
+        }
+        monitor.completeSinceMs = complete ? (monitor.completeSinceMs ?? atMs) : null;
+        monitor.raf = requestAnimationFrame(monitor.tick);
+      };
+      window.__pileupCompletionMonitor = monitor;
+    }
     capture.onWheel = (event) => {
       capture.wheel.eventCount += 1;
       capture.wheel.deltaY += event.deltaY;
@@ -990,6 +1041,14 @@ export async function startCadence(page) {
         const elapsed = performance.now() - started;
         capture.wheel.firstTrustedEventMs ??= elapsed;
         capture.wheel.lastTrustedEventMs = elapsed;
+        if (
+          monitor &&
+          monitor.lastWheelAtMs === null &&
+          Math.abs(capture.wheel.deltaY - completion.expectedDeltaY) <= 0.001
+        ) {
+          monitor.lastWheelAtMs = started + elapsed;
+          monitor.raf = requestAnimationFrame(monitor.tick);
+        }
       }
     };
     document.addEventListener('wheel', capture.onWheel, { capture: true, passive: true });
@@ -1026,6 +1085,17 @@ export async function startCadence(page) {
       capture.recordFrames = (entries) => {
         for (const entry of entries) {
           if (entry.startTime < started) continue;
+          const frame = {
+            startMs: entry.startTime - started,
+            durationMs: entry.duration,
+            appScriptMs: 0,
+            otherScriptMs: 0,
+          };
+          for (const script of entry.scripts) {
+            if (filename(script.sourceURL) === null) frame.otherScriptMs += script.duration;
+            else frame.appScriptMs += script.duration;
+          }
+          capture.longAnimationFrames.frames.push(frame);
           if (capture.longAnimationFrames.entries.length === 8) {
             capture.longAnimationFrames.omittedEntries += 1;
             continue;
@@ -1056,7 +1126,9 @@ export async function startCadence(page) {
           capture.recordFrames(list.getEntries());
         });
         capture.frameObserver.observe({ type: 'long-animation-frame' });
-        capture.longAnimationFrames.status = 'available';
+        capture.longAnimationFrames.status = /^https?:$/.test(location.protocol)
+          ? 'available'
+          : 'unattributable';
       } catch {
         capture.frameObserver?.disconnect();
         capture.frameObserver = null;
@@ -1065,6 +1137,35 @@ export async function startCadence(page) {
     }
     window.__pileupPerformanceCapture = capture;
     return performance.timeOrigin + started;
+  }, completion ?? null);
+}
+
+export async function stopCompletionMonitor(page) {
+  return page.evaluate(async () => {
+    const monitor = window.__pileupCompletionMonitor;
+    if (!monitor) return { clock: 'rendererMonotonicMs', status: 'missing', elapsedMs: null };
+    if (monitor.lastWheelAtMs !== null) {
+      for (let frame = 0; frame < 2; frame += 1)
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+    }
+    cancelAnimationFrame(monitor.raf);
+    delete window.__pileupCompletionMonitor;
+    const status =
+      monitor.lastWheelAtMs === null
+        ? 'not-started'
+        : monitor.completeSinceMs === null
+          ? 'incomplete'
+          : 'complete';
+    return {
+      clock: 'rendererMonotonicMs',
+      status,
+      elapsedMs: status === 'complete' ? monitor.completeSinceMs - monitor.lastWheelAtMs : null,
+      frames: monitor.frames,
+      transitions: monitor.transitions,
+      omittedTransitions: monitor.omittedTransitions,
+      observationErrors: monitor.observationErrors,
+      lastObservationError: monitor.lastObservationError,
+    };
   });
 }
 
@@ -1106,7 +1207,7 @@ export async function stopCadence(page, expectedDeltaY) {
 async function wheelGesture(
   page,
   cdp,
-  { deltaY, modifiers = 0, captureInputReplies = false },
+  { deltaY, modifiers = 0, captureInputReplies = false, completion },
   collector = {}
 ) {
   Object.assign(collector, {
@@ -1120,7 +1221,10 @@ async function wheelGesture(
   const x = box.x + box.width * 0.5;
   const y = box.y + box.height * 0.5;
   await page.mouse.move(x, y);
-  const inputStartEpochMs = await startCadence(page);
+  const inputStartEpochMs = await startCadence(
+    page,
+    completion && { ...completion, expectedDeltaY: deltaY * 120 }
+  );
   const started = performance.now();
   const requests = [];
   const dispatches = captureInputReplies ? [] : null;
@@ -1497,12 +1601,22 @@ export async function runPileupPerformanceJourney({
       failures.push(...errors.slice(firstError), ...(state.errors ?? []));
       await record({ label, kind, ...state, opening, failures });
     };
+    const completionFor = (target) => ({
+      lane: { trackId: lane.trackId, generationKey: lane.generationKey },
+      readLengthBp: fixture.readLengthBp,
+      expectation: lane.annotationExpectation ?? null,
+      target,
+    });
     const gesture = async (label, direction) => {
       const firstError = errors.length;
       const before = await observation(page, lane, fixture.readLengthBp);
-      let input = await beginInput(label, { deltaY: direction * 25 });
-      const failures = [];
       const span = before.viewport.endBp - before.viewport.startBp;
+      const target = { startBp: before.viewport.startBp + direction * span * 3, spanBp: span };
+      let input = await beginInput(label, {
+        deltaY: direction * 25,
+        completion: completionFor(target),
+      });
+      const failures = [];
       const observationRetention = {};
       report.diagnostics.observations.push({ label, observationRetention });
       const state = await complete(
@@ -1511,13 +1625,11 @@ export async function runPileupPerformanceJourney({
         fixture.readLengthBp,
         input.finalInput,
         failures,
-        {
-          startBp: before.viewport.startBp + direction * span * 3,
-          spanBp: span,
-        },
+        target,
         observationRetention,
         activeTrace?.token
       );
+      const pageLoading = await stopCompletionMonitor(page);
       input = await finishInput(input);
       const movement = Math.abs(state.viewport.startBp - before.viewport.startBp);
       if (movement < span * 2)
@@ -1539,14 +1651,16 @@ export async function runPileupPerformanceJourney({
       }
       failures.push(...errors.slice(firstError), ...(state.errors ?? []));
       const { finalInput, ...timing } = input;
-      await record({ label, kind: 'gesture', ...state, ...timing, failures });
+      await record({ label, kind: 'gesture', ...state, ...timing, pageLoading, failures });
     };
     await open('cold-open-4000bp', 'cold-open', fixture.savedViewPath);
     for (const span of [26612, 44000]) {
       const before = await observation(page, lane, fixture.readLengthBp);
+      const target = { spanBp: span };
       let input = await beginInput(`zoom-${span}bp`, {
         deltaY: Math.log(span / (before.viewport.endBp - before.viewport.startBp)) / 0.008 / 120,
         modifiers: 2,
+        completion: completionFor(target),
       });
       const failures = [];
       const observationRetention = {};
@@ -1557,18 +1671,24 @@ export async function runPileupPerformanceJourney({
         fixture.readLengthBp,
         input.finalInput,
         failures,
-        {
-          spanBp: span,
-        },
+        target,
         observationRetention,
         activeTrace?.token
       );
+      const pageLoading = await stopCompletionMonitor(page);
       input = await finishInput(input);
       if (Math.abs(state.viewport.endBp - state.viewport.startBp - span) > 2) {
         failures.push(`The native wheel zoom did not reach ${span} bp.`);
       }
       const { finalInput, ...timing } = input;
-      await record({ label: `zoom-${span}bp`, kind: 'gesture', ...state, ...timing, failures });
+      await record({
+        label: `zoom-${span}bp`,
+        kind: 'gesture',
+        ...state,
+        ...timing,
+        pageLoading,
+        failures,
+      });
       await frame(page, fixture.locusStart, span, lane);
       const preconditionFailures = [];
       const preconditionRetention = {};
@@ -1700,6 +1820,11 @@ export async function runPileupPerformanceJourney({
     await flush();
     await page
       .evaluate((previous) => {
+        const monitor = window.__pileupCompletionMonitor;
+        if (monitor) {
+          cancelAnimationFrame(monitor.raf);
+          delete window.__pileupCompletionMonitor;
+        }
         const capture = window.__pileupPerformanceCapture;
         if (capture) {
           cancelAnimationFrame(capture.raf);

@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { constants, type Stats } from 'node:fs';
+import { constants, lstatSync, rmSync, type Stats } from 'node:fs';
+import { discoveredFileRevision } from './discovered-file-revision';
 import { chmod, lstat, mkdir, open, rename, rm, type FileHandle } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { TextDecoder } from 'node:util';
@@ -84,12 +85,14 @@ async function openRegular(path: string): Promise<FileHandle> {
 async function publishCacheFile(
   temp: string,
   identity: WorkspaceSyncBlobIdentity,
-  options: CacheOptions
+  options: CacheOptions,
+  assertCurrent?: () => void
 ): Promise<void> {
   const path = await workspaceSyncBlobPath(identity.sha256, options.cacheRoot);
   await mkdir(dirname(path), { recursive: true, mode: 0o700 });
   await chmod(temp, 0o400);
   try {
+    assertCurrent?.();
     await rename(temp, path);
   } catch (error) {
     if (!REPLACE_REFUSED_CODES.has((error as NodeJS.ErrnoException).code ?? '')) throw error;
@@ -99,8 +102,10 @@ async function publishCacheFile(
       await chmod(temp, 0o600);
       return;
     }
+    assertCurrent?.();
     await chmod(path, 0o600);
     await rm(path, { force: true });
+    assertCurrent?.();
     await rename(temp, path);
   }
   await syncDirectory(dirname(path));
@@ -122,21 +127,53 @@ async function cachedBlobState(
   }
 }
 
-export async function captureWorkspaceSyncBlob(
+type CaptureOptions = CacheOptions & {
+  maxBytes: number;
+  utf8?: boolean;
+  expectedIdentity?: Pick<Stats, 'dev' | 'ino' | 'size' | 'mtimeMs' | 'ctimeMs'>;
+  expectedSha256?: string;
+};
+
+export interface PreparedWorkspaceSyncBlob {
+  readonly identity: WorkspaceSyncBlobIdentity;
+  readonly sourceRevision: string;
+  publish(assertCurrent: () => void): Promise<WorkspaceSyncBlobIdentity>;
+  discard(): void;
+}
+
+export function captureWorkspaceSyncBlob(source: string, options: CaptureOptions) {
+  return captureBlob(source, options, false);
+}
+
+export function prepareWorkspaceSyncBlob(source: string, options: CaptureOptions) {
+  return captureBlob(source, options, true);
+}
+
+function captureBlob(
   source: string,
-  options: CacheOptions & {
-    maxBytes: number;
-    utf8?: boolean;
-    expectedIdentity?: Pick<Stats, 'dev' | 'ino' | 'size' | 'mtimeMs' | 'ctimeMs'>;
-    expectedSha256?: string;
-  }
-): Promise<WorkspaceSyncBlobIdentity> {
+  options: CaptureOptions,
+  deferred: true
+): Promise<PreparedWorkspaceSyncBlob>;
+function captureBlob(
+  source: string,
+  options: CaptureOptions,
+  deferred: false
+): Promise<WorkspaceSyncBlobIdentity>;
+async function captureBlob(
+  source: string,
+  options: CaptureOptions,
+  deferred: boolean
+): Promise<PreparedWorkspaceSyncBlob | WorkspaceSyncBlobIdentity> {
   const root = options.cacheRoot ?? (await workspaceSyncBlobCacheRoot());
   await mkdir(root, { recursive: true, mode: 0o700 });
   const temp = join(root, `.capture-${randomUUID()}`);
   const sourceHandle = await openRegular(source);
   let output: FileHandle | undefined;
+  let staged = false;
   try {
+    const sourceRevision = deferred
+      ? discoveredFileRevision(await sourceHandle.stat({ bigint: true }))
+      : undefined;
     const before = await sourceHandle.stat();
     if (
       before.size > options.maxBytes ||
@@ -186,12 +223,37 @@ export async function captureWorkspaceSyncBlob(
     await output.close();
     output = undefined;
     checkAbort(options.signal);
-    await publishCacheFile(temp, identity, { ...options, cacheRoot: root });
-    return identity;
+    if (sourceRevision === undefined) {
+      await publishCacheFile(temp, identity, { ...options, cacheRoot: root });
+      return identity;
+    }
+    const tempRevision = discoveredFileRevision(await lstat(temp, { bigint: true }));
+    let used = false;
+    staged = true;
+    return {
+      identity,
+      sourceRevision,
+      async publish(assertCurrent) {
+        if (used) throw new Error('The prepared source has already been consumed.');
+        used = true;
+        assertCurrent();
+        if (
+          discoveredFileRevision(lstatSync(source, { bigint: true })) !== sourceRevision ||
+          discoveredFileRevision(lstatSync(temp, { bigint: true })) !== tempRevision
+        )
+          throw new SourceDigestChangedError('The prepared source changed before publication.');
+        await publishCacheFile(temp, identity, { ...options, cacheRoot: root }, assertCurrent);
+        return identity;
+      },
+      discard() {
+        used = true;
+        rmSync(temp, { force: true });
+      },
+    };
   } finally {
     await sourceHandle.close();
     await output?.close();
-    await rm(temp, { force: true });
+    if (!staged) await rm(temp, { force: true });
   }
 }
 

@@ -1737,7 +1737,11 @@ const MolstarViewerComponent: React.FC<MolstarViewerProps> = ({
         recordCameraPersistenceDiagnostic({ stage: 'scheduled', at: lastCameraChangeAt });
       }
     };
-    const subscription = camera.stateChanged.subscribe(scheduleCameraPersistence);
+    let subscribed = false;
+    const subscription = camera.stateChanged.subscribe(() => {
+      if (subscribed) scheduleCameraPersistence();
+    });
+    subscribed = true;
     const drawSubscription = plugin.canvas3d?.didDraw?.subscribe(() => {
       if (!mountedRef.current || !cameraPersistenceOwner.save) return;
       const snapshot = JSON.stringify(readCameraSnapshot());

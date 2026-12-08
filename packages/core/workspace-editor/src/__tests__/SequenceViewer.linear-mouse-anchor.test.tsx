@@ -1,7 +1,10 @@
 /** @vitest-environment jsdom */
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
-import { installNativeWheelSource } from '../../../platform/src/wheel-input.test-helper';
+import {
+  dispatchNativeWheelTo,
+  installNativeWheelSource,
+} from '../../../platform/src/wheel-input.test-helper';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { SequenceViewer } from '../SequenceViewer';
 import { bpAtCursorForZoom } from '../use-zoom-gesture';
@@ -149,7 +152,17 @@ it.each([
   const startWidth = draws.latest!.config.charWidth;
   const pinned = () => expect(pinnedOrigin()).toEqual({ firstStart: 0, firstX: 0, topSpace: 0 });
   for (let step = 0; step < 6; step++) {
-    fireEvent.wheel(container, { deltaY, ctrlKey: true, ...point });
+    dispatchNativeWheelTo(container, {
+      deltaX: 0,
+      deltaY,
+      ctrlKey: true,
+      x: point.clientX,
+      y: point.clientY,
+      precise: true,
+      phase: 0,
+      momentumPhase: 0,
+      ordinal: step + 1,
+    });
     advanceFrames(12, pinned);
     expect(baseAt()).toBe(anchored);
   }

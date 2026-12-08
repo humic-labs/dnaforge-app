@@ -1,0 +1,16 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "cf7470b1b5563bda",
+  "node": {
+    "type": "heading",
+    "attrs": {
+      "level": 1
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Single transcription unit assembly — Golden Gate conditions"
+      }
+    ]
+  }
+}

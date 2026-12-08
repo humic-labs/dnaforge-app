@@ -15,6 +15,9 @@ import { inspectDesktopReports } from './qualification.mjs';
 
 const controlRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const SHA = /^[a-f0-9]{40}$/u;
+const MAX_SYNTAX_INPUT_BYTES = 2 * 1024 * 1024;
+// The generated renderer tool manifest already exceeds the general input limit.
+const MAX_RENDERER_MANIFEST_BYTES = 4 * 1024 * 1024;
 const read = (file) => JSON.parse(readFileSync(file, 'utf8'));
 const git = (root, ...args) =>
   execFileSync('git', ['-C', root, ...args], { encoding: 'utf8' }).trim();
@@ -22,6 +25,24 @@ const write = (file, value) => {
   mkdirSync(path.dirname(file), { recursive: true });
   writeFileSync(file, JSON.stringify(value, null, 2) + '\n');
 };
+
+export function readCommittedSyntaxInput(root, sourceSha, file) {
+  const limit =
+    file === 'packages/core/agent-tools/renderer-tool-manifest.json'
+      ? MAX_RENDERER_MANIFEST_BYTES
+      : MAX_SYNTAX_INPUT_BYTES;
+  const revision = `${sourceSha}:${file}`;
+  const size = Number(git(root, 'cat-file', '-s', revision));
+  assert.ok(
+    Number.isSafeInteger(size) && size >= 0 && size <= limit,
+    `Syntax input too large: ${file}`
+  );
+  return execFileSync('git', ['cat-file', 'blob', revision], {
+    cwd: root,
+    encoding: 'utf8',
+    maxBuffer: limit,
+  });
+}
 
 export function ciLane(
   eventName,
@@ -364,11 +385,7 @@ async function main(args) {
         deferred.push(file);
         continue;
       }
-      const text = execFileSync('git', ['show', `${manifest.sourceSha}:${file}`], {
-        cwd: root,
-        encoding: 'utf8',
-      });
-      assert.ok(Buffer.byteLength(text) <= 2 * 1024 * 1024, `Syntax input too large: ${file}`);
+      const text = readCommittedSyntaxInput(root, manifest.sourceSha, file);
       if (/\.[cm]?[jt]sx?$/u.test(file)) {
         const parsed = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
         assert.equal(

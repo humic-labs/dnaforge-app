@@ -1,0 +1,16 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "db8de7c3ea64c22e",
+  "node": {
+    "type": "heading",
+    "attrs": {
+      "level": 1
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Programme charter — burden-aware three-input logic in E. coli"
+      }
+    ]
+  }
+}

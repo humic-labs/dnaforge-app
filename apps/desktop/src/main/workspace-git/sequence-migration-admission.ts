@@ -53,6 +53,13 @@ export function captureSequenceMigrationAdmission(
     if (path) protect(join(root, path));
     if (!slot.tombstone && slot.path) protect(join(root, slot.path), activeAcceptedPaths);
   }
+  const proteinFastaBindings = db
+    .prepare(
+      `SELECT f.path FROM catalog_entity_files f JOIN catalog_entities e ON e.id = f.entity_id
+       WHERE f.status = 'current' AND f.file_kind = 'fasta' AND e.type = 'protein' AND e.status = 'active'`
+    )
+    .all() as Array<{ path: string }>;
+  for (const binding of proteinFastaBindings) protect(binding.path);
   if (acceptedIds.size > 0) {
     const bindings = db.prepare('SELECT entity_id, path FROM catalog_entity_files').all() as Array<{
       entity_id: string;

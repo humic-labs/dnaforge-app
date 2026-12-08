@@ -1,0 +1,16 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "57af558bcd43e1e8",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "If burden mitigation costs more than half the dynamic range, the architecture is rejected rather than tuned further."
+      }
+    ]
+  }
+}

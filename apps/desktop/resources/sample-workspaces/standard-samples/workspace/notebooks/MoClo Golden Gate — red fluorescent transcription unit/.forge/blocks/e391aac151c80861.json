@@ -1,0 +1,16 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "e391aac151c80861",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "This transcription unit can now be dropped into a Level 2 Golden Gate reaction with other Level 1 units to build a multigene construct — the same grammar, one tier up."
+      }
+    ]
+  }
+}

@@ -23,6 +23,29 @@ describe('clone verification evidence', () => {
     expect(() => queryInReferenceCoordinates('CGTA', 'CGTA', 'ACGT')).toThrow(/coordinate order/);
   });
 
+  it('places a partial circular read at its reference offset and leaves unread bases unknown', () => {
+    const reference = 'AACCGGTTAC';
+    expect(queryInReferenceCoordinates('AACC', 'ATCC', reference)).toBe('ATCCNNNNNN');
+    expect(queryInReferenceCoordinates('GG-TT', 'GAC-T', reference, 4)).toBe('NNNNGANTNN');
+    expect(queryInReferenceCoordinates('acaa', 'ACTA', reference, 8)).toBe('TANNNNNNAC');
+  });
+
+  it('refuses a partial read whose bases do not match the reference at its offset', () => {
+    const reference = 'AACCGGTTAC';
+    expect(() => queryInReferenceCoordinates('GGTT', 'GGTT', reference, 3)).toThrow(
+      /coordinate order/
+    );
+    expect(() => queryInReferenceCoordinates('ACAA', 'ACAA', reference, 10)).toThrow(
+      /coordinate order/
+    );
+    expect(() => queryInReferenceCoordinates('ACAA', 'ACA', reference, 8)).toThrow(
+      /coordinate order/
+    );
+    expect(() => queryInReferenceCoordinates('AACCGGTTACA', 'AACCGGTTACA', reference)).toThrow(
+      /coordinate order/
+    );
+  });
+
   it('keeps complete, missing and ambiguous evidence distinct', () => {
     expect(getAlignmentEvidence('ACGT', 'ACGT')).toMatchObject({ complete: true, unresolved: 0 });
     expect(getAlignmentEvidence('ACGT', '--GT')).toMatchObject({ complete: false, unresolved: 2 });

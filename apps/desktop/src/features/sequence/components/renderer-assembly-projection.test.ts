@@ -1,8 +1,11 @@
+import { renderHook } from '@testing-library/react';
+import type { GenomeAssembly } from '@waypoint/genome-data';
 import { describe, expect, it } from 'vitest';
 
 import {
   projectGenomeAssemblyToRendererAssembly,
   resolveRendererAssembly,
+  useRendererAssembly,
 } from './renderer-assembly-projection';
 
 describe('projectGenomeAssemblyToRendererAssembly', () => {
@@ -280,5 +283,83 @@ describe('projectGenomeAssemblyToRendererAssembly', () => {
 
     expect(resolved?.totalLengthBp).toBe(745_751);
     expect(resolved?.chromosomes[0].chromosome.cytobands).toEqual([]);
+  });
+});
+
+describe('useRendererAssembly', () => {
+  const definition = (chr11LengthBp: number, fastaRoot: string): GenomeAssembly => ({
+    assemblyId: 'grch38',
+    displayName: 'GRCh38',
+    chromosomes: [
+      {
+        chrom: 'chr11',
+        displayName: 'chr11',
+        length: chr11LengthBp,
+        role: 'assembled-molecule',
+        circular: false,
+        cytobandId: 'chr11',
+        manifest: {
+          chrom: 'chr11',
+          fastaPath: `${fastaRoot}/chr11.fa`,
+          faiPath: `${fastaRoot}/chr11.fa.fai`,
+          length: chr11LengthBp,
+        },
+      },
+      {
+        chrom: 'chrM',
+        displayName: 'chrM',
+        length: 16_569,
+        role: 'assembled-molecule',
+        circular: true,
+        manifest: {
+          chrom: 'chrM',
+          fastaPath: `${fastaRoot}/chrM.fa`,
+          faiPath: `${fastaRoot}/chrM.fa.fai`,
+          length: 16_569,
+        },
+      },
+    ],
+  });
+
+  it('keeps the coordinate assembly when a refreshed publication describes the same sequences', () => {
+    const { result, rerender } = renderHook(
+      ({ ids, assembly }) => useRendererAssembly(ids, assembly),
+      {
+        initialProps: {
+          ids: ['chr11', 'chrM'],
+          assembly: definition(135_086_622, '/cache/grch38/generation-a'),
+        },
+      }
+    );
+    const first = result.current;
+    expect(first?.totalLengthBp).toBe(135_086_622 + 16_569);
+
+    rerender({
+      ids: ['chr11', 'chrM'],
+      assembly: definition(135_086_622, '/cache/grch38/generation-b'),
+    });
+
+    expect(result.current).toBe(first);
+  });
+
+  it('replaces the coordinate assembly when a sequence length changes', () => {
+    const { result, rerender } = renderHook(
+      ({ ids, assembly }) => useRendererAssembly(ids, assembly),
+      {
+        initialProps: {
+          ids: ['chr11', 'chrM'],
+          assembly: definition(135_086_622, '/cache/grch38/generation-a'),
+        },
+      }
+    );
+    const first = result.current;
+
+    rerender({
+      ids: ['chr11', 'chrM'],
+      assembly: definition(135_086_623, '/cache/grch38/generation-a'),
+    });
+
+    expect(result.current).not.toBe(first);
+    expect(result.current?.totalLengthBp).toBe(135_086_623 + 16_569);
   });
 });

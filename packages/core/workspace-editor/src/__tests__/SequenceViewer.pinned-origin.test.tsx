@@ -1,7 +1,10 @@
 /** @vitest-environment jsdom */
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import { useState } from 'react';
-import { installNativeWheelSource } from '../../../platform/src/wheel-input.test-helper';
+import {
+  dispatchNativeWheelTo,
+  installNativeWheelSource,
+} from '../../../platform/src/wheel-input.test-helper';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { SequenceViewer } from '../SequenceViewer';
 import type { useCanvasWorkerDraw } from '../hooks/useCanvasWorkerDraw';
@@ -103,11 +106,16 @@ it('keeps the finite wrapped origin at the top-left during off-center zoom and r
     };
   };
   expect(origin()).toEqual({ topBp: 0, x: 0, topSpace: 0 });
-  fireEvent.wheel(screen.getByTestId('sequence-scroll-container'), {
+  dispatchNativeWheelTo(screen.getByTestId('sequence-scroll-container'), {
+    deltaX: 0,
     deltaY: 60,
     ctrlKey: true,
-    clientX: 431,
-    clientY: 48,
+    x: 431,
+    y: 48,
+    precise: true,
+    phase: 0,
+    momentumPhase: 0,
+    ordinal: 1,
   });
   for (let frame = 0; frame < 30; frame++) {
     act(() => {

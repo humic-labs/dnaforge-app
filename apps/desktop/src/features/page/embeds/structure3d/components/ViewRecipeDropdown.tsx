@@ -6,6 +6,7 @@ import { MenuRow, MenuTrigger, useMenu } from '@waypoint/ui-components';
 import { PortalMenu } from '@/components/PortalMenu';
 import { safeFocus } from '@/shared/utils/safeFocus';
 import type { ViewRecipe } from '../types';
+import { applyNativeProteinView } from '../hooks/proteinViewMachine';
 import type { ProteinExtensionView } from '../hooks/useProteinExtensionView';
 
 interface ViewRecipeDropdownProps {
@@ -28,7 +29,8 @@ export const ViewRecipeDropdown = memo(function ViewRecipeDropdown({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const activeId = extensions?.active ?? activeRecipeId;
+  const activeId =
+    (extensions?.pending ? extensions.selectedId : extensions?.active) ?? activeRecipeId;
   const options = recipes.map(({ id, name }) => ({ id, textValue: name }));
   if (extensions) {
     if (!recipes.length) options.push({ id: 'native-scene', textValue: 'Scene' });
@@ -52,8 +54,7 @@ export const ViewRecipeDropdown = memo(function ViewRecipeDropdown({
       }
       const recipe = recipes.find((candidate) => candidate.id === id);
       if (recipe) {
-        extensions?.select(null);
-        onSelectRecipe(recipe);
+        applyNativeProteinView(extensions, () => onSelectRecipe(recipe));
       } else {
         extensions?.select(id === 'native-scene' ? null : id);
       }
@@ -90,7 +91,9 @@ export const ViewRecipeDropdown = memo(function ViewRecipeDropdown({
         onKeyDown={menu.handleKeyDown}
         data-testid="structure-view-recipe-trigger"
       >
-        <span className={activeId ? undefined : 'text-warning'}>{activeRecipeName}</span>
+        <span className={activeId ? undefined : 'text-warning'}>
+          {extensions?.pending ? `Applying ${activeRecipeName}…` : activeRecipeName}
+        </span>
       </MenuTrigger>
       <PortalMenu
         density="compact"

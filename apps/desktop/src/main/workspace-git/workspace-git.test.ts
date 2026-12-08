@@ -776,6 +776,53 @@ describe('workspace-git wrappers (S0)', () => {
     );
   });
 
+  it('keeps a commit made by another git client while owned paths were being staged', async () => {
+    await initManagedRepo(dir);
+    writeFileSync(join(dir, 'owned.txt'), 'owned');
+    const expectedHead = await commitAllIfDirty(dir, 'seed');
+    const committed = await commitOwnedPathsIfDirty(
+      dir,
+      'owned',
+      { paths: ['owned.txt'], expectedHead },
+      {
+        afterOwnedStaging: async () => {
+          writeFileSync(join(dir, 'user.txt'), 'committed outside the app');
+          await git.add({ fs, dir, filepath: 'user.txt' });
+          await git.commit({
+            fs,
+            dir,
+            message: 'user commit',
+            author: { name: 'User', email: 'user@example.com' },
+          });
+        },
+      }
+    );
+    expect(committed).toBeNull();
+    expect(await resolveHeadCommit(dir)).not.toBe(expectedHead);
+    expect(await nativeGit.managedGitStatus(dir)).toEqual([]);
+  });
+
+  it('leaves an index another git client staged while owned paths were being staged', async () => {
+    await initManagedRepo(dir);
+    writeFileSync(join(dir, 'other.txt'), 'base');
+    const expectedHead = await commitAllIfDirty(dir, 'seed');
+    writeFileSync(join(dir, 'owned.txt'), 'owned');
+    writeFileSync(join(dir, 'other.txt'), 'staged outside the app');
+    await expect(
+      commitOwnedPathsIfDirty(
+        dir,
+        'owned',
+        { paths: ['owned.txt'], expectedHead },
+        { afterOwnedStaging: () => git.add({ fs, dir, filepath: 'other.txt' }) }
+      )
+    ).rejects.toThrow('MANAGED_GIT_INDEX_CHANGED');
+    expect(await resolveHeadCommit(dir)).toBe(expectedHead);
+    const matrix = new Map(
+      (await git.statusMatrix({ fs, dir })).map(([path, ...state]) => [path, state])
+    );
+    expect(matrix.get('other.txt')).toEqual([1, 2, 2]);
+  });
+
   it('preserves concurrent index edits and refuses publication', async () => {
     await initManagedRepo(dir);
     writeFileSync(join(dir, 'other.txt'), 'base');

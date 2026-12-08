@@ -1,0 +1,108 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "0a01a75764817a3a",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Each reporter is expressed from the identical context — "
+      },
+      {
+        "type": "mention",
+        "attrs": {
+          "occurrenceId": null,
+          "representationId": null,
+          "versionId": null,
+          "resourceReference": null,
+          "referenceUri": null,
+          "id": "sample-525cf33d",
+          "label": "J23106",
+          "entityType": "sequence",
+          "entityId": "sample-525cf33d",
+          "path": "sequences/kits/moclo-cidar/J23106_AB",
+          "contentHash": null,
+          "objectUuid": null,
+          "registryKind": null,
+          "projectId": null
+        }
+      },
+      {
+        "type": "text",
+        "text": " plus "
+      },
+      {
+        "type": "mention",
+        "attrs": {
+          "occurrenceId": null,
+          "representationId": null,
+          "versionId": null,
+          "resourceReference": null,
+          "referenceUri": null,
+          "id": "sample-7981ffa1",
+          "label": "B0034m",
+          "entityType": "sequence",
+          "entityId": "sample-7981ffa1",
+          "path": "sequences/kits/moclo-cidar/B0034m_BC",
+          "contentHash": null,
+          "objectUuid": null,
+          "registryKind": null,
+          "projectId": null
+        }
+      },
+      {
+        "type": "text",
+        "text": " plus "
+      },
+      {
+        "type": "mention",
+        "attrs": {
+          "occurrenceId": null,
+          "representationId": null,
+          "versionId": null,
+          "resourceReference": null,
+          "referenceUri": null,
+          "id": "sample-5427ea3f",
+          "label": "B0015",
+          "entityType": "sequence",
+          "entityId": "sample-5427ea3f",
+          "path": "sequences/kits/moclo-cidar/B0015_DE",
+          "contentHash": null,
+          "objectUuid": null,
+          "registryKind": null,
+          "projectId": null
+        }
+      },
+      {
+        "type": "text",
+        "text": " in "
+      },
+      {
+        "type": "mention",
+        "attrs": {
+          "occurrenceId": null,
+          "representationId": null,
+          "versionId": null,
+          "resourceReference": null,
+          "referenceUri": null,
+          "id": "sample-84ad4efb",
+          "label": "DVA_AE",
+          "entityType": "sequence",
+          "entityId": "sample-84ad4efb",
+          "path": "sequences/kits/moclo-cidar/DVA_AE",
+          "contentHash": null,
+          "objectUuid": null,
+          "registryKind": null,
+          "projectId": null
+        }
+      },
+      {
+        "type": "text",
+        "text": " — so the only variable is the CDS."
+      }
+    ]
+  }
+}

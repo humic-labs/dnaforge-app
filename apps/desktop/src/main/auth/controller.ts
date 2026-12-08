@@ -825,24 +825,28 @@ export async function cancelSignIn(): Promise<void> {
 export async function signOut(accountId?: string): Promise<void> {
   const epoch = ++sessionEpoch;
   profileOperation = null;
+  const interrupted = activeAttempt?.persistence?.session;
   await cleanupFlow();
   clearRefreshTimer();
+  const revoking: StoredSession[] = [];
   if (accountId) {
     const active = await getActiveStoredSession();
     await removeSession(
       accountId,
       active?.accountId === accountId ? active.desktopSessionId : undefined
     );
-    if (active && accountId === active.accountId) {
-      await client.revoke(active.accessToken, active.desktopSessionId).catch(() => false);
-    }
+    if (active && accountId === active.accountId) revoking.push(active);
   } else {
     const all = await getAllStoredSessions();
     await clearAllSessions(all);
-    await Promise.all(
-      all.map((s) => client.revoke(s.accessToken, s.desktopSessionId).catch(() => false))
-    );
+    revoking.push(...all);
   }
+  if (interrupted && !revoking.some((s) => s.desktopSessionId === interrupted.desktopSessionId)) {
+    revoking.push(interrupted);
+  }
+  await Promise.all(
+    revoking.map((s) => client.revoke(s.accessToken, s.desktopSessionId).catch(() => false))
+  );
   const pub = await getActivePublicSession();
   if (epoch !== sessionEpoch || activeAttempt) return;
   emit(pub ? { status: 'signed-in', session: pub } : { status: 'signed-out' });

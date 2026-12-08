@@ -6,8 +6,13 @@ import { startFileDrag } from '../hooks/useFileDrag';
 import type { FileEntry } from '../hooks/useFileBrowser';
 import { useCanvasStore } from '../features/canvas/store';
 import { useSequenceStore } from '../features/sequence/store';
+import * as fileAvailability from '../features/document-opening/useDocumentAvailability';
 
 vi.mock('../hooks/useFileDrag', () => ({ startFileDrag: vi.fn() }));
+vi.mock('../platform', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../platform')>()),
+  platform: () => ({ workspace: {} }),
+}));
 
 const treeItemProps = {
   depth: 0,
@@ -82,6 +87,118 @@ function renderItem(entry: FileEntry) {
     />
   );
 }
+
+describe('file opening feedback', () => {
+  it.each(['ready', 'blocked', 'different workspace', 'selection changed'] as const)(
+    'opens a notebook double-clicked while checking exactly once: %s',
+    (outcome) => {
+      const entry: FileEntry = { ...makeEntry('Notes', null), packageKind: 'notebook' };
+      const onOpen = vi.fn();
+      const props = {
+        ...treeItemProps,
+        entry,
+        onOpen,
+        rootPath: '/ws',
+        selectedEntryId: entry.entryId,
+      };
+      const check = vi.spyOn(fileAvailability, 'useDocumentAvailability');
+      const ready = { state: 'ready', kind: 'notebook', revision: 'current' } as const;
+      try {
+        check.mockReturnValue({ state: 'checking' });
+        const view = render(<FileTreeItem {...props} />);
+        fireEvent.doubleClick(view.getByRole('treeitem'));
+        expect(onOpen).toHaveBeenCalledExactlyOnceWith(entry);
+
+        check.mockReturnValue(
+          outcome === 'blocked'
+            ? { state: 'blocked', recognized: true, code: 'malformed', reason: 'Invalid notebook' }
+            : ready
+        );
+        view.rerender(
+          <FileTreeItem
+            {...props}
+            rootPath={outcome === 'different workspace' ? '/other' : '/ws'}
+            selectedEntryId={outcome === 'selection changed' ? null : entry.entryId}
+          />
+        );
+        check.mockReturnValue({ ...ready });
+        view.rerender(<FileTreeItem {...props} />);
+        expect(onOpen).toHaveBeenCalledExactlyOnceWith(entry);
+      } finally {
+        check.mockRestore();
+      }
+    }
+  );
+
+  it('shows the ordinary notebook and primer rows without a message about checking', () => {
+    const notebook = renderItem(makeEntry('Notes.wpnote.json', 'json'));
+    expect(notebook.getByRole('treeitem')).toHaveTextContent('Notes');
+    expect(notebook.getByRole('treeitem')).not.toHaveTextContent('Check on open');
+    notebook.unmount();
+    const primer = renderItem(makeEntry('Primer.primer.json', 'json'));
+    expect(primer.getByRole('treeitem')).toHaveTextContent('Primer');
+    expect(primer.getByRole('treeitem')).not.toHaveTextContent('Check on open');
+  });
+
+  it.each([
+    [
+      'a settled refusal',
+      {
+        state: 'blocked',
+        code: 'malformed',
+        recognized: false,
+        reason: 'This file is damaged or incomplete. Try another copy.',
+      },
+    ],
+    ['a check that is still running', { state: 'checking' }],
+  ] as const)(
+    'passes a double-click on %s to the open-time check and keeps the row reason',
+    (_name, verdict) => {
+      const availability = vi
+        .spyOn(fileAvailability, 'useDocumentAvailability')
+        .mockReturnValue(verdict);
+      try {
+        const onOpen = vi.fn();
+        const entry = makeEntry('Damaged.dnaforge-molecular.json', 'json');
+        const { getByRole } = render(
+          <FileTreeItem {...treeItemProps} entry={entry} onOpen={onOpen} />
+        );
+        const row = getByRole('treeitem');
+        expect(row).toHaveTextContent('Damaged');
+        if (verdict.state === 'blocked') {
+          expect(row).toHaveAccessibleDescription(verdict.reason);
+          expect(row).not.toHaveTextContent(verdict.reason);
+        }
+        fireEvent.doubleClick(row);
+        expect(onOpen).toHaveBeenCalledExactlyOnceWith(entry);
+      } finally {
+        availability.mockRestore();
+      }
+    }
+  );
+
+  it('retains a recognizable notebook icon when the format needs a newer reader', () => {
+    const availability = vi.spyOn(fileAvailability, 'useDocumentAvailability').mockReturnValue({
+      state: 'blocked',
+      code: 'newer-format',
+      recognized: true,
+      reason: 'This file needs a newer or compatible version of DNAForge.',
+    });
+    try {
+      const control = renderItem(makeEntry('Control.wpnote.json', 'json'));
+      const icon = control.getByRole('treeitem').querySelector('svg')?.innerHTML;
+      control.unmount();
+      const { getByRole } = renderItem(makeEntry('Future.wpnote.json', 'json'));
+      const row = getByRole('treeitem');
+      expect(icon).toBeTruthy();
+      expect(row.querySelector('svg')?.innerHTML).toBe(icon);
+      expect(row).toHaveAccessibleDescription('This file needs a newer or compatible version of DNAForge.');
+      expect(row).toHaveTextContent('Future');
+    } finally {
+      availability.mockRestore();
+    }
+  });
+});
 
 describe('FileTreeItem icon ', () => {
   it('uses the protein glyph and color for a typed native record artifact', () => {

@@ -16,7 +16,10 @@ import {
   getMockGitStatusPorcelain,
   setFileTree,
 } from '../test/platform-mocks';
-import { isPathInsideAnyBoundary, normalizePathForBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
+import {
+  isPathInsideAnyBoundary,
+  normalizePathForBoundary,
+} from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { STANDARD_SAMPLE_WORKSPACE_MANIFEST } from '../shared/sample-workspace-ipc';
 import { ASSEMBLY_COMPILED_BROAD_RASTER_WIRE_V1 } from '../shared/indexed-genome';
 import { deriveWorkspaceSyncStatus } from '../shared/cloud-sync-status';
@@ -29,6 +32,7 @@ import {
   type WorkspaceSyncStatusEvent,
 } from '../shared/workspace-sync-ipc';
 import { createBrowserMockBenchlingMigrationBridge } from './browser-mock-benchling-migration';
+import { createBrowserMockKeyring } from './browser-mock-keyring';
 import { createBrowserMockLimsBridge, resetBrowserMockLimsState } from './browser-mock-lims';
 import { createUnavailablePort } from './unavailable-bridge';
 import { BUILT_IN_AGENT_PERMISSION_CATALOG } from '../shared/agent-permissions';
@@ -118,32 +122,6 @@ async function browserRegisteredProjects(): Promise<AuthorizedProjectFolder[]> {
     if (matches.length !== 1) return [];
     return [{ path, name: row.name, addedAt: 0, pinned: row.access_mode !== 'writable' }];
   });
-}
-
-const BROWSER_MOCK_KEYRING_PREFIX = 'dnaforge-browser-mock-keyring:';
-
-function getBrowserMockKeyringKey(service: string, name: string): string {
-  return `${BROWSER_MOCK_KEYRING_PREFIX}${service}:${name}`;
-}
-
-async function hasBrowserMockPassword(service: string, name: string): Promise<boolean> {
-  return globalThis.localStorage?.getItem(getBrowserMockKeyringKey(service, name)) != null;
-}
-
-async function getBrowserMockPassword(service: string, name: string): Promise<string | null> {
-  return globalThis.localStorage?.getItem(getBrowserMockKeyringKey(service, name)) ?? null;
-}
-
-async function setBrowserMockPassword(
-  service: string,
-  name: string,
-  password: string
-): Promise<void> {
-  globalThis.localStorage?.setItem(getBrowserMockKeyringKey(service, name), password);
-}
-
-async function deleteBrowserMockPassword(service: string, name: string): Promise<void> {
-  globalThis.localStorage?.removeItem(getBrowserMockKeyringKey(service, name));
 }
 
 export const browserMockBridge: PlatformBridge = {
@@ -381,9 +359,15 @@ export const browserMockBridge: PlatformBridge = {
   },
   benchlingMigration: createBrowserMockBenchlingMigrationBridge(),
   db: withDurableBrowserSettings({
-    savedRowRecoveryGenerations: async () => { throw new Error('Saved SQLite recovery requires Electron.'); },
-    listSavedEntityRowVersions: async () => { throw new Error('Saved SQLite recovery requires Electron.'); },
-    recoverSavedEntityRowVersion: async () => { throw new Error('Saved SQLite recovery requires Electron.'); },
+    savedRowRecoveryGenerations: async () => {
+      throw new Error('Saved SQLite recovery requires Electron.');
+    },
+    listSavedEntityRowVersions: async () => {
+      throw new Error('Saved SQLite recovery requires Electron.');
+    },
+    recoverSavedEntityRowVersion: async () => {
+      throw new Error('Saved SQLite recovery requires Electron.');
+    },
     health: async () => {
       throw new Error('Native SQLite connection diagnostics require Electron.');
     },
@@ -774,7 +758,11 @@ export const browserMockBridge: PlatformBridge = {
       ]);
       return {
         status:
-          result?.changes === 1 ? 'updated' : result?.changes === 0 ? 'not_applied' : 'not_attested',
+          result?.changes === 1
+            ? 'updated'
+            : result?.changes === 0
+              ? 'not_applied'
+              : 'not_attested',
         pinned: newPinned === 1,
       };
     },
@@ -1310,6 +1298,9 @@ ORIGIN
         lims: { rebasedEntityIds: [], workspaceIds: [] },
       },
     }),
+    retryRelocationDelivery: async () => {
+      throw new Error('RELOCATE_DELIVERY_UNAVAILABLE');
+    },
     relinkMovedEntityFile: async (request) => ({
       newPath: request.newPath,
       counts: {
@@ -1488,13 +1479,16 @@ ORIGIN
     onImportProgress: () => () => {},
   },
   shell: {
-    savedFileSource: async () => {throw new Error('Saved native file versions require the desktop application.');},
+    savedFileSource: async () => {
+      throw new Error('Saved native file versions require the desktop application.');
+    },
     projectHistory: async () => {
       throw new Error('Project history requires the native desktop app.');
     },
     onProjectHistoryChanged: () => () => undefined,
     revealItemInDir: async () => {},
     trashItem: async () => {},
+    retireDesignWorkingCopy: async () => {},
     fileTrash: async () => {
       throw new Error('File Trash requires the native desktop app.');
     },
@@ -1769,12 +1763,7 @@ ORIGIN
     checkManual: async () => {},
     simulate: async () => {},
   },
-  keyring: {
-    hasPassword: hasBrowserMockPassword,
-    getPassword: getBrowserMockPassword,
-    setPassword: setBrowserMockPassword,
-    deletePassword: deleteBrowserMockPassword,
-  },
+  keyring: createBrowserMockKeyring(),
   genomeCredentials: {
     save: async () => {
       throw new Error('Private genomic source credentials are only available in the desktop app.');

@@ -109,6 +109,19 @@ describe('shared entity discovery against real SQLite', () => {
     ).toEqual(['repo-a::same', 'repo-b::same']);
   });
 
+  it('finds a Registry record by the text of its fields', () => {
+    registry('strain-a', 'Atlas BL21 test strain');
+    registry('strain-b', 'Other strain');
+    db.prepare('UPDATE lims_entity SET fields=? WHERE id=?').run(
+      JSON.stringify({ notes: 'Registry search acceptance', passage: 3 }),
+      'strain-a'
+    );
+    expect(all({ query: 'registry search acceptance' }).map((entity) => entity.id)).toEqual([
+      'strain-a',
+    ]);
+    expect(all({ query: 'strain-b' }).map((entity) => entity.id)).toEqual(['strain-b']);
+  });
+
   it('treats Unicode names and SQL wildcard characters as literal search text', () => {
     catalog('unicode', 'Δοκιμή café 🧬');
     catalog('literal', 'Sample 100%_complete');

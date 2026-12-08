@@ -1,0 +1,16 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "751203972354c18b",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Every downstream measurement inherits the identity of these parts. A mislabelled RBS does not fail loudly; it produces a clean, reproducible, wrong number, and the error is only discovered when a model stops fitting three months later."
+      }
+    ]
+  }
+}

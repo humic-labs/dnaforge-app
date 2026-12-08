@@ -180,7 +180,7 @@ import {
   type PrepackedAssemblyAnnotationScenePresentationReceipt,
   usePrepackedAssemblyAnnotationScene,
 } from './usePrepackedAssemblyAnnotationScene';
-import { resolveRendererAssembly } from './renderer-assembly-projection';
+import { useRendererAssembly } from './renderer-assembly-projection';
 import {
   LEGACY_BUCKET,
   useLaneContractStore,
@@ -759,10 +759,7 @@ export function IndexedGenomeViewer({
   const compiledBroadRasterPhysicalOwnerKeyRef = useRef<string | null>(null);
   const effectiveAssemblyIds = assemblyChromIds;
 
-  const rendererAssembly = useMemo<Assembly | null>(
-    () => resolveRendererAssembly(effectiveAssemblyIds, assemblyDefinition),
-    [assemblyDefinition, effectiveAssemblyIds]
-  );
+  const rendererAssembly = useRendererAssembly(effectiveAssemblyIds, assemblyDefinition);
   const compiledBroadSurfaceRequirement = useMemo(
     () =>
       rendererAssembly && !contactProjection && !comparisonProjection

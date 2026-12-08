@@ -363,6 +363,31 @@ describe('PixiLinearRenderer render-loop guards  frozen-frame)', () => {
     expect(prepareAfterInit).toHaveBeenCalledWith(gpuRenderer);
   });
 
+  it('renders one unbatched graphics context at renderer init', async () => {
+    const state = createState();
+    const renderer = new PixiLinearRenderer();
+    const renderedContexts: Array<{ batchMode: string; destroyed: boolean }> = [];
+    const destroyTexture = vi.fn();
+    const app = {
+      stage: new Container(),
+      canvas: document.createElement('canvas'),
+      renderer: {
+        generateTexture: ({ target }: { target: Graphics }) => {
+          renderedContexts.push({
+            batchMode: target.context.batchMode,
+            destroyed: target.destroyed,
+          });
+          return { destroy: destroyTexture };
+        },
+      },
+    } as unknown as Application;
+
+    await renderer.init(app, createGenome(), () => state);
+
+    expect(renderedContexts).toEqual([{ batchMode: 'no-batch', destroyed: false }]);
+    expect(destroyTexture).toHaveBeenCalledWith(true);
+  });
+
   it('a genome-unset frame is a clean no-op, not a throw (no frozen/fatal-freeze)', async () => {
     const state = createState();
     const renderer = new PixiLinearRenderer();

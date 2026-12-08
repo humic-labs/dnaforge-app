@@ -5,10 +5,10 @@ import {
   gitFileLog,
   gitShowCommit,
   gitRevertFile,
-  gitCommitFile,
   gitRepoRoot,
   type GitLogEntry,
 } from '../../workspace/public/git';
+import { commitSequenceFileHistory } from '../../../services/sequence-document-save-completion';
 import { parseGenBankFull } from '@waypoint/sequence-utils';
 import type { AnnotatedSequence } from '@waypoint/sequence-utils';
 
@@ -34,7 +34,11 @@ interface UseGitHistoryResult {
   refreshLog: () => void;
 }
 
-type HistoryScope = { filePath: string | null; root: string | null; autoCommitted: boolean };
+type HistoryScope = {
+  filePath: string | null;
+  root: string | null;
+  initialVersion: Promise<boolean> | null;
+};
 type HistoryState =
   | { phase: 'idle'; scope: HistoryScope }
   | { phase: 'loading'; scope: HistoryScope; log: GitLogEntry[]; isGitRepo: boolean }
@@ -64,7 +68,7 @@ export function useGitHistory({
   }, []);
 
   useEffect(() => {
-    const scope: HistoryScope = { filePath, root: null, autoCommitted: false };
+    const scope: HistoryScope = { filePath, root: null, initialVersion: null };
     scopeRef.current = scope;
     setHistory({ phase: 'idle', scope });
     clearSelection();
@@ -96,21 +100,36 @@ export function useGitHistory({
         setHistory({ phase: 'ready', scope, log: [], isGitRepo: false });
         return;
       }
+      await scope.initialVersion;
+      if (!ownsRequest()) return;
       entries = await gitFileLog(filePath, root);
       if (!ownsRequest()) return;
-      if (!readOnly && entries.length === 0 && !scope.autoCommitted) {
-        scope.autoCommitted = true;
-        try {
-          await gitCommitFile(filePath, 'Initial version', root);
-          if (!ownsRequest()) return;
+      if (!readOnly && entries.length === 0 && !scope.initialVersion) {
+        const initialVersion: Promise<boolean> = commitSequenceFileHistory(
+          filePath,
+          'Initial version',
+          root
+        ).then(
+          () => {
+            if (scopeRef.current === scope) {
+              addToast(userMessage('notice.created-initial-version-for-git-tracking'), {
+                definition: 'use-git-history-created-initial-version-for-git-tracking',
+              });
+              onCommit?.();
+            }
+            return true;
+          },
+          () => {
+            if (scope.initialVersion === initialVersion) scope.initialVersion = null;
+            return false;
+          }
+        );
+        scope.initialVersion = initialVersion;
+        const created = await initialVersion;
+        if (!ownsRequest()) return;
+        if (created) {
           entries = await gitFileLog(filePath, root);
           if (!ownsRequest()) return;
-          addToast(userMessage('notice.created-initial-version-for-git-tracking'), {
-            definition: 'use-git-history-created-initial-version-for-git-tracking',
-          });
-          onCommit?.();
-        } catch {
-          scope.autoCommitted = false;
         }
       }
       if (ownsRequest()) setHistory({ phase: 'ready', scope, log: entries, isGitRepo: true });
@@ -173,7 +192,7 @@ export function useGitHistory({
       const root = scope.root ?? (await gitRepoRoot(filePath));
       if (scopeRef.current !== scope || !root) return;
       scope.root = root;
-      await gitCommitFile(filePath, message, root);
+      await commitSequenceFileHistory(filePath, message, root);
       if (scopeRef.current !== scope) return;
       await fetchLog();
       if (scopeRef.current === scope) onCommit?.();

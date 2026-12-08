@@ -7,6 +7,7 @@ import { useDesignStore } from '../../features/design/store';
 import { normalizeAssemblySlots } from '../../features/design/assembly-slots';
 import { useRichSequenceClipboardStore } from '../../features/sequence-clipboard/store';
 import type { SequenceDesign } from '../../features/design/types';
+import { MOCLO_KIT_DIRECTORY } from '../../features/design/moclo-kit-definition';
 import { useSequenceStore } from '../../features/sequence/store';
 import { loadAnnotationCatalogs } from '../../features/sequence/annotation-catalog/annotation-catalog-registry';
 import { useEmptySequenceEntryStore } from '../../features/sequence/empty-sequence-entry-store';
@@ -64,6 +65,7 @@ import {
 } from '../../features/file-associations/handler-status-source';
 import { setUsageAnalyticsDevOverride } from '../../lib/usage-analytics-setting-source';
 import { openSettingsEntry } from '../../features/auth/cloud-surface-store';
+export { getDevScenarioPresetById } from './dev-presets';
 
 type BrowserMockUtils = {
   setMockFileContent?: (path: string, content: string | Uint8Array) => void;
@@ -1943,9 +1945,15 @@ async function materializeScenarioFilesForRuntime(
       : `${scenarioRoot}/${scenarioRelativePath(sourcePath)}`;
     return { project, targetPath, sourceIsDocument };
   };
+  const mocloKitProjectRoot = (targetPath: string) => {
+    const directory = targetPath.slice(0, targetPath.lastIndexOf('/'));
+    if (!targetPath.toLowerCase().endsWith('.json')) return undefined;
+    return [...authoringRoots].find((root) => directory === `${root}/${MOCLO_KIT_DIRECTORY}`);
+  };
   const directories = new Set(referenceRoots.keys());
   for (const sourcePath of Object.keys(scenario.files)) {
     const { targetPath } = destinationFor(sourcePath);
+    if (mocloKitProjectRoot(targetPath)) continue;
     directories.add(targetPath.slice(0, targetPath.lastIndexOf('/')));
   }
   for (const targetParent of directories) {
@@ -2078,7 +2086,24 @@ async function materializeScenarioFilesForRuntime(
       }
       continue;
     }
-    await bridge.fs.writeTextFile(targetPath, textContent(content, sourcePath));
+    const kitProjectRoot = mocloKitProjectRoot(targetPath);
+    if (kitProjectRoot) {
+      const replacing = reusedRoots.has(kitProjectRoot) && (await bridge.fs.exists(targetPath));
+      await bridge.fs.writeWorkspaceTextFileAtomic({
+        workspaceRoot: kitProjectRoot,
+        path: targetPath,
+        content: textContent(content, sourcePath),
+        mode: replacing ? 'replace' : 'create',
+        ...(replacing
+          ? {
+              expectedContentHash: (await bridge.fs.sha256File(targetPath)).replace(/^sha256:/, ''),
+            }
+          : {}),
+        artifactNoun: 'MoClo kit',
+      });
+    } else {
+      await bridge.fs.writeTextFile(targetPath, textContent(content, sourcePath));
+    }
     pathMap.set(sourcePath, targetPath);
     materializedFiles[targetPath] = content;
   }

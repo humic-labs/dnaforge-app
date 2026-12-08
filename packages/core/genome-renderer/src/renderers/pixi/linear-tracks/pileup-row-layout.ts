@@ -62,17 +62,13 @@ export interface PileupRowLayout {
 const ROW_ASSIGNMENT_BUDGET_CHECK_RECORDS = 4;
 const monotonicNow = (): number => performance.now();
 
-const placementKeyByRecord = new WeakMap<PileupRecord, string>();
 
 export function pileupReadPlacementKey(record: PileupRecord): string {
-  const cached = placementKeyByRecord.get(record);
-  if (cached !== undefined) return cached;
-  const key =
+  return (
     `${record.readId}\x00${record.start}\x00${record.end}\x00${record.strand}\x00` +
     `${record.flag ?? ''}\x00${record.pair?.readNumber ?? ''}\x00` +
-    `${record.pair?.mateStart ?? ''}`;
-  placementKeyByRecord.set(record, key);
-  return key;
+    `${record.pair?.mateStart ?? ''}`
+  );
 }
 
 function lastRecordAtOrBefore(

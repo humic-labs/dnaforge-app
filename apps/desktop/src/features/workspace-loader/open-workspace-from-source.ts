@@ -383,7 +383,16 @@ export async function materializeWorkspaceSource(
       return {
         id: `local-folder:${path}`,
         displayName,
-        rootFolders: [{ path, name: displayName, ...(pinned ? { pinned: true } : {}) }],
+        rootFolders: [
+          {
+            path,
+            name: displayName,
+            ...(pinned ? { pinned: true } : {}),
+            ...(inPlace && normalizePathForBoundary(requestedPath) !== normalizePathForBoundary(path)
+              ? { mountedAlias: requestedPath }
+              : {}),
+          },
+        ],
         source,
         writable: !pinned,
         createdAt: Date.now(),
@@ -469,10 +478,13 @@ export function projectWorkspaceFolders(
     const rootName = root.name.trim() || basenameForPath(root.path);
     if (existingIndex >= 0) {
       const existing = folders[existingIndex];
-      if (existing.name !== rootName || (root.pinned && !existing.pinned)) {
+      const alias = root.mountedAlias;
+      const addAlias = alias && !existing.mountedAliases?.includes(alias);
+      if (existing.name !== rootName || (root.pinned && !existing.pinned) || addAlias) {
         folders[existingIndex] = {
           ...existing,
           name: rootName,
+          ...(addAlias ? { mountedAliases: [...(existing.mountedAliases ?? []), alias] } : {}),
           ...(root.pinned ? { pinned: true } : {}),
         };
       }
@@ -482,6 +494,7 @@ export function projectWorkspaceFolders(
       path: root.path,
       name: rootName,
       addedAt: now,
+      ...(root.mountedAlias ? { mountedAliases: [root.mountedAlias] } : {}),
       ...(root.pinned ? { pinned: true } : {}),
     });
   }

@@ -1,0 +1,21 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "7b5480fd5dcba27b",
+  "node": {
+    "type": "blockquote",
+    "content": [
+      {
+        "type": "paragraph",
+        "attrs": {
+          "indent": 0
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Directive — Clear the 20-fold criterion at two inputs, which the charter makes a precondition for attempting three."
+          }
+        ]
+      }
+    ]
+  }
+}

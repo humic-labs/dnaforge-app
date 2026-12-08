@@ -21,6 +21,7 @@ interface FenceState {
   fenced: boolean;
   transactionSettledWaiters: Array<() => void>;
   rendererWorkspaceMutations: Set<Promise<void>>;
+  waiting: number;
   rendererTransactionOwnerId: number | null;
   rendererTransactionTimer: ReturnType<typeof setTimeout> | null;
 }
@@ -59,6 +60,11 @@ export async function waitForRendererWorkspaceMutations(db: Database.Database): 
   while (active.size) await Promise.all(active);
 }
 
+export function workspaceDatabaseWorkIsWaiting(db: Database.Database): boolean {
+  const state = states.get(db);
+  return !!state && (state.waiting > 0 || state.rendererWorkspaceMutations.size > 0);
+}
+
 export function assertWorkspaceSyncDatabaseFence(db: Database.Database, release: Release): void {
   if (heldFences.get(release) !== db) throw new Error('WORKSPACE_DATABASE_FENCE_INVALID');
 }
@@ -70,7 +76,12 @@ export async function acquireWorkspaceSyncDatabaseFence(db: Database.Database): 
   state.tail = new Promise<void>((resolve) => {
     releaseQueue = resolve;
   });
-  await previous;
+  state.waiting++;
+  try {
+    await previous;
+  } finally {
+    state.waiting--;
+  }
   state.requested = true;
   while (db.inTransaction) {
     await new Promise<void>((resolve) => state.transactionSettledWaiters.push(resolve));
@@ -221,7 +232,12 @@ export async function withRendererDatabaseStatementWhenReady<T>(
 
     if (db.inTransaction || !(state?.requested || state?.fenced))
       return await withRendererDatabaseStatement(db, sender, operation);
-    await state.tail;
+    state.waiting++;
+    try {
+      await state.tail;
+    } finally {
+      state.waiting--;
+    }
   }
 }
 
@@ -272,6 +288,7 @@ function stateFor(db: Database.Database): FenceState {
     fenced: false,
     transactionSettledWaiters: [],
     rendererWorkspaceMutations: new Set(),
+    waiting: 0,
     rendererTransactionOwnerId: null,
     rendererTransactionTimer: null,
   };

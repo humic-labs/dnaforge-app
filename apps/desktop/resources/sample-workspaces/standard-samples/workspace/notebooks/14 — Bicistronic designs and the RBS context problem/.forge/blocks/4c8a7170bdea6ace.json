@@ -1,0 +1,39 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "4c8a7170bdea6ace",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Entry 04 measured the RBS ladder against "
+      },
+      {
+        "type": "mention",
+        "attrs": {
+          "occurrenceId": null,
+          "representationId": null,
+          "versionId": null,
+          "resourceReference": null,
+          "referenceUri": null,
+          "id": "sample-694681f1",
+          "label": "E1010m (mRFP)",
+          "entityType": "sequence",
+          "entityId": "sample-694681f1",
+          "path": "sequences/kits/moclo-cidar/E1010m_CD",
+          "contentHash": null,
+          "objectUuid": null,
+          "registryKind": null,
+          "projectId": null
+        }
+      },
+      {
+        "type": "text",
+        "text": " only, and flagged that monocistronic RBS strength is a property of the RBS-CDS pair rather than of the RBS. This entry tests that flag instead of trusting it."
+      }
+    ]
+  }
+}

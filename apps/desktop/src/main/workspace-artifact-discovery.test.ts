@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -13,6 +14,59 @@ describe('discoverWorkspaceArtifacts', () => {
 
   afterEach(() => {
     rmSync(rootPath, { recursive: true, force: true });
+  });
+
+  it('supplies content hashes for external move matching even when new file hashing is deferred', async () => {
+    const source = join(rootPath, 'arrived.fasta');
+    const bytes = '>ref\nACGT\n';
+    writeFileSync(source, bytes);
+    const catalogProjection = (
+      await discoverWorkspaceArtifacts({
+        rootPath,
+        knownFiles: [
+          {
+            path: join(rootPath, 'gone.fasta'),
+            contentHash: 'sha256:prior',
+            modifiedAt: 1,
+            sizeBytes: bytes.length,
+          },
+        ],
+        deferNewSequenceHashes: true,
+      })
+    ).catalogProjection;
+    expect(catalogProjection?.missingPaths).toContain(join(rootPath, 'gone.fasta'));
+    expect(catalogProjection?.candidates).toContainEqual(
+      expect.objectContaining({
+        path: source,
+        contentHash: 'sha256:' + createHash('sha256').update(bytes).digest('hex'),
+      })
+    );
+  });
+
+  it('keeps new file hashing deferred when only a package fingerprint is absent from the files', async () => {
+    const source = join(rootPath, 'arrived.fasta');
+    writeFileSync(source, '>ref\nACGT\n');
+    const catalogProjection = (
+      await discoverWorkspaceArtifacts({
+        rootPath,
+        knownFiles: [
+          {
+            path: join(rootPath, 'pUC19'),
+            contentHash: `sha256:${'c'.repeat(64)}`,
+            modifiedAt: null,
+            sizeBytes: null,
+          },
+        ],
+        deferNewSequenceHashes: true,
+      })
+    ).catalogProjection;
+    expect(catalogProjection?.candidates).toContainEqual(
+      expect.objectContaining({
+        path: source,
+        contentHash: null,
+        discoveryRevision: expect.any(String),
+      })
+    );
   });
 
   it('returns sparse primer/entity candidates and excludes trash and dependency trees', async () => {

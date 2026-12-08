@@ -1,4 +1,6 @@
-import { getEntityReference } from '../../db/entity-references';
+import { UserMessageError } from '@waypoint/user-messages';
+import { getCurrentWorkspaceScope, useWorkspaceStore } from '../../stores/workspaceStore';
+import { createEntityReference, getEntityReference } from '../../db/entity-references';
 import type { Structure3dAttrs } from '../page/embeds/structure3d/types';
 import { useCanvasStore } from '../canvas/store';
 import { useChatStore } from './hooks/useChat';
@@ -16,7 +18,25 @@ async function referenceForViewer({
   selection: AskAiSelectionInput | null;
   workspaceRoot: string | null;
 }) {
-  resolveMolecularViewerSubject(structureViewId, attrs);
+  const subject = resolveMolecularViewerSubject(structureViewId, attrs);
+  const sourceFolder = useWorkspaceStore
+    .getState()
+    .folders.find((folder) => folder.path === workspaceRoot);
+  if (subject.kind === 'structure' && (attrs.source === 'file' || sourceFolder?.pinned)) {
+    if (selection)
+      return createAskAiSelectionReference({ ...selection, workspaceRootPath: workspaceRoot });
+    return createEntityReference({
+      entityType: 'structure',
+      displayLabel: attrs.label?.trim() || attrs.title?.trim() || 'Current structure',
+      locator: `entity://structure/${subject.structureId}`,
+      data: null,
+      deepLinkParams: null,
+      source: 'user',
+      workspaceScope: getCurrentWorkspaceScope(),
+      workspaceRootPath: workspaceRoot,
+    });
+  }
+  if (sourceFolder?.pinned) throw new UserMessageError('molecular.readOnlyViewChat');
   const { handleMolSaveView } = await import('../agent-bridge/structure-tools/index');
   const captured = await handleMolSaveView({
     structureViewId,
@@ -66,7 +86,11 @@ export async function askAiAboutStructureView({
   const sourcePane = sourcePanelId ?? useCanvasStore.getState().focusedPanelId ?? undefined;
   const reference = await referenceForViewer({ structureViewId, attrs, selection, workspaceRoot });
   useChatStore.getState().setPendingAskAiPicker({
-    contextKind: selection ? 'selection' : 'view',
+    contextKind: selection
+      ? 'selection'
+      : reference.entity_type === 'structure'
+        ? 'structure'
+        : 'view',
     reference,
     chatWorkspacePath: workspaceRoot,
     sourcePanelId: sourcePane,

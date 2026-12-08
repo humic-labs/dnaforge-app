@@ -24,6 +24,17 @@ export const workspaceFileTrashRequestSchema = z.discriminatedUnion('kind', [
   z.object({ ...entry, kind: z.literal('purge') }).strict(),
 ]);
 export type WorkspaceFileTrashRequest = z.input<typeof workspaceFileTrashRequestSchema>;
+export const designWorkingCopyRetirementRequestSchema = z
+  .object({
+    designId: z.string().min(1),
+    constructId: z.string().min(1),
+    draftPath: z.string().min(1),
+    packageRoot: z.string().min(1),
+  })
+  .strict();
+export type DesignWorkingCopyRetirementRequest = z.infer<
+  typeof designWorkingCopyRetirementRequestSchema
+>;
 export interface FileTrashSource {
   path: string;
   type: 'file' | 'directory';

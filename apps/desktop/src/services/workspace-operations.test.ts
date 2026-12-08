@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   reportPrimerReconcileFailures: vi.fn(),
   reportEntityReconcileConflicts: vi.fn(),
   isBrowserOnly: vi.fn(() => false),
+  waitForNativeFileDocumentReadiness: vi.fn(() => Promise.resolve()),
 }));
 
 vi.mock('./mounted-workspace-reconcile', () => ({
@@ -29,6 +30,9 @@ vi.mock('../hooks/useGitStatus', () => ({
   notifyGitStatusChanged: mocks.notifyGitStatusChanged,
 }));
 vi.mock('../utils/environment', () => ({ isBrowserOnly: mocks.isBrowserOnly }));
+vi.mock('../features/workspace/file-document-client', () => ({
+  waitForNativeFileDocumentReadiness: mocks.waitForNativeFileDocumentReadiness,
+}));
 vi.mock('./workspace-reconcile-report', () => ({
   reportPrimerReconcileFailures: mocks.reportPrimerReconcileFailures,
   reportEntityReconcileConflicts: mocks.reportEntityReconcileConflicts,
@@ -45,7 +49,11 @@ import {
   disarmWorkspaceOperationFailure,
   workspaceOperationFailureState,
 } from './workspace-operation-test-injection';
-import { waitForWorkspaceReconcileIdle } from './workspace-reconcile-lifecycle';
+import {
+  migratingReconcileCompletedSince,
+  nextWorkspaceReconcileMark,
+  waitForWorkspaceReconcileIdle,
+} from './workspace-reconcile-lifecycle';
 import {
   WORKSPACE_RECONCILED_EVENT,
   type WorkspaceReconciledEventDetail,
@@ -96,6 +104,7 @@ describe('workspace operation owner', () => {
     vi.clearAllMocks();
     disarmWorkspaceOperationFailure();
     mocks.isBrowserOnly.mockReturnValue(false);
+    mocks.waitForNativeFileDocumentReadiness.mockImplementation(() => Promise.resolve());
     reconciledEvents.length = 0;
     window.addEventListener(WORKSPACE_RECONCILED_EVENT, onReconciled);
     revealPath = vi.fn();
@@ -429,6 +438,48 @@ describe('workspace operation owner', () => {
     expect(useWorkspaceStore.getState().fileTreeRefreshToken).toBe(0);
     expect(mocks.notifyGitStatusChanged).not.toHaveBeenCalled();
     expect(reconciledEvents).toEqual([{ path: null, workspaceRoot: ROOT }]);
+  });
+
+  it('starts mount reconstruction only after native document enrollment is ready', async () => {
+    const enrollment = deferred<void>();
+    mocks.waitForNativeFileDocumentReadiness.mockImplementationOnce(() => enrollment.promise);
+    const mount = reconcileWorkspaceOnMount(ROOT);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(mocks.migrateDatabaseOnlyNotebooksForWorkspace).not.toHaveBeenCalled();
+    expect(mocks.reconcileMountedWorkspaceRoot).not.toHaveBeenCalled();
+    enrollment.resolve();
+    await mount;
+    expect(mocks.reconcileMountedWorkspaceRoot).toHaveBeenCalledOnce();
+  });
+
+  it('still mounts when native document enrollment fails', async () => {
+    mocks.waitForNativeFileDocumentReadiness.mockImplementationOnce(() =>
+      Promise.reject(new Error('enrollment refused'))
+    );
+    await reconcileWorkspaceOnMount(ROOT);
+    expect(mocks.reconcileMountedWorkspaceRoot).toHaveBeenCalledOnce();
+  });
+
+  it('records only clean head reconstructions as covering automatic migration', async () => {
+    const before = nextWorkspaceReconcileMark();
+    mocks.reconcileMountedWorkspaceRoot.mockImplementationOnce(async (root: string) => {
+      const durable = durableResult(root);
+      durable.result.migrationIssues = [{ path: `${root}/a.gb`, kind: 'failed', reason: 'busy' }];
+      return durable;
+    });
+    await reconcileWorkspaceAfterFilesChanged({ workspaceRoot: ROOT });
+    expect(migratingReconcileCompletedSince(ROOT, before)).toBe(false);
+    await runWorkspaceReconcileOperation({
+      workspaceRoot: ROOT,
+      strict: false,
+      catalogSource: 'working-tree',
+      healManagedHead: false,
+      displayDelivery: 'optional',
+    });
+    expect(migratingReconcileCompletedSince(ROOT, before)).toBe(false);
+    await reconcileWorkspaceOnMount(`${ROOT}/`);
+    expect(migratingReconcileCompletedSince(ROOT, before)).toBe(true);
   });
 
   it('keeps per-notebook materialization failures internal and continues reconstruction', async () => {

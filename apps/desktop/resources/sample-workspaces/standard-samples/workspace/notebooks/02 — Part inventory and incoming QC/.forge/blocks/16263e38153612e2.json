@@ -1,0 +1,108 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "16263e38153612e2",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Regulators: "
+      },
+      {
+        "type": "mention",
+        "attrs": {
+          "occurrenceId": null,
+          "representationId": null,
+          "versionId": null,
+          "resourceReference": null,
+          "referenceUri": null,
+          "id": "sample-ff80508d",
+          "label": "C0012m (LacI)",
+          "entityType": "sequence",
+          "entityId": "sample-ff80508d",
+          "path": "sequences/kits/moclo-cidar/C0012m_CD",
+          "contentHash": null,
+          "objectUuid": null,
+          "registryKind": null,
+          "projectId": null
+        }
+      },
+      {
+        "type": "text",
+        "text": ", "
+      },
+      {
+        "type": "mention",
+        "attrs": {
+          "occurrenceId": null,
+          "representationId": null,
+          "versionId": null,
+          "resourceReference": null,
+          "referenceUri": null,
+          "id": "sample-a8dc997d",
+          "label": "C0040 (TetR)",
+          "entityType": "sequence",
+          "entityId": "sample-a8dc997d",
+          "path": "sequences/kits/moclo-cidar/C0040_CD",
+          "contentHash": null,
+          "objectUuid": null,
+          "registryKind": null,
+          "projectId": null
+        }
+      },
+      {
+        "type": "text",
+        "text": ", "
+      },
+      {
+        "type": "mention",
+        "attrs": {
+          "occurrenceId": null,
+          "representationId": null,
+          "versionId": null,
+          "resourceReference": null,
+          "referenceUri": null,
+          "id": "sample-4d0b00cd",
+          "label": "C0062 (LuxR)",
+          "entityType": "sequence",
+          "entityId": "sample-4d0b00cd",
+          "path": "sequences/kits/moclo-cidar/C0062_CD",
+          "contentHash": null,
+          "objectUuid": null,
+          "registryKind": null,
+          "projectId": null
+        }
+      },
+      {
+        "type": "text",
+        "text": ", "
+      },
+      {
+        "type": "mention",
+        "attrs": {
+          "occurrenceId": null,
+          "representationId": null,
+          "versionId": null,
+          "resourceReference": null,
+          "referenceUri": null,
+          "id": "sample-77b7ffc5",
+          "label": "C0080 (AraC)",
+          "entityType": "sequence",
+          "entityId": "sample-77b7ffc5",
+          "path": "sequences/kits/moclo-cidar/C0080_CD",
+          "contentHash": null,
+          "objectUuid": null,
+          "registryKind": null,
+          "projectId": null
+        }
+      },
+      {
+        "type": "text",
+        "text": "."
+      }
+    ]
+  }
+}

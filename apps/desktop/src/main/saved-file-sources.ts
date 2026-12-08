@@ -8,6 +8,8 @@ import { z } from 'zod';
 import { isSafeWorkspaceRelativePath, pathIsAtOrUnder } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import {
   captureWorkspaceSyncBlob,
+  prepareWorkspaceSyncBlob,
+  type WorkspaceSyncBlobIdentity,
   hashWorkspaceSyncFileOnDisk,
   materializeWorkspaceSyncFile,
   receiveWorkspaceSyncBlob,
@@ -250,11 +252,21 @@ export async function captureSavedFileSource(
   return stage(input);
 }
 
+export async function prepareLooseFileCapture(db: Database.Database, path: string, sizeBytes: number, signal: AbortSignal) {
+  return prepareWorkspaceSyncBlob(path, { cacheRoot: blobRoot(db), maxBytes: sizeBytes, signal });
+}
+
+export function stagePreparedLooseFile(db: Database.Database, path: string, identity: WorkspaceSyncBlobIdentity) {
+  const manifest = validateMembers([{ relativePath: '', kind: 'file', ...identity }]);
+  return (owner: Owner) => append(db, { ...owner, path }, manifest, 'committed');
+}
+
 export async function stageExistingFileSource(
   db: Database.Database,
   path: string,
   expectedSha256?: string,
-  directory?: string
+  directory?: string,
+  onFileDigest?: (digest: string) => void
 ): Promise<(owner: Owner) => SavedFileSourceReceipt> {
   const root = blobRoot(db, directory),
     members: Member[] = [];
@@ -273,6 +285,8 @@ export async function stageExistingFileSource(
       });
   }
   const manifest = validateMembers(members);
+  const first = manifest.members[0];
+  if (first.kind === 'file') onFileDigest?.(first.sha256);
   if (tree[0].directory && !(await matchesWorkingSource(path, manifest)))
     throw new Error('Package members changed while retaining the saved source.');
   return (owner) => append(db, { ...owner, path }, manifest, 'committed');

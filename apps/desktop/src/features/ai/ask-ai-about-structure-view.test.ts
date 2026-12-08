@@ -149,6 +149,29 @@ it('pins the actual displayed coordinate-source view through the document owner'
   );
 });
 
+it('attaches a document that shows its default scene', async () => {
+  const { text, snapshot } = await capturedViewFixture();
+  const reference = await askAiAboutStructureView({
+    structureViewId: 'molecular-document:catalog-1',
+    attrs: {
+      source: 'file',
+      sourceId: text,
+      label: 'Current document',
+      molecularDocumentId: '33290000-0000-4000-8000-000000000001',
+      molecularDocumentRevision: 'a'.repeat(64),
+      molecularDocumentSavedReferenceId: snapshot.id,
+      molecularDocumentPath: '/project/prediction.dnaforge-molecular.json',
+    },
+    selection: null,
+    workspaceRoot: '/project',
+  });
+  expect(capture).toHaveBeenCalledWith(
+    expect.objectContaining({ structureViewId: 'molecular-document:catalog-1' })
+  );
+  expect(reference.entity_type).toBe('molecular-document');
+  expect(picker).toHaveBeenCalledWith(expect.objectContaining({ reference, contextKind: 'view' }));
+});
+
 it('refuses an incomplete document binding even when its underlying structure is available', async () => {
   await expect(
     askAiAboutStructureView({
@@ -217,3 +240,37 @@ it('keeps view ownership and a resolvable selection ID together in model context
     payload.documentReference
   );
 });
+
+it.each([true, false])(
+  'opens chat for a local coordinate file without saving a document (pinned=%s)',
+  async (pinned) => {
+    const { useWorkspaceStore } = await import('../../stores/workspaceStore');
+    const previous = useWorkspaceStore.getState().folders;
+    useWorkspaceStore.setState({
+      folders: [{ path: '/structures', name: 'Structures', addedAt: 1, pinned }],
+    });
+    try {
+      const reference = await askAiAboutStructureView({
+        structureViewId: 'file-1TIM',
+        attrs: { source: 'file', sourceId: 'ATOM', label: '1TIM' },
+        selection: null,
+        workspaceRoot: '/structures',
+      });
+      expect(capture).not.toHaveBeenCalled();
+      expect(reference).toMatchObject({
+        entity_type: 'structure',
+        locator: 'entity://structure/file-1TIM',
+        workspace_root_path: '/structures',
+      });
+      expect(picker).toHaveBeenCalledWith(
+        expect.objectContaining({
+          reference,
+          contextKind: 'structure',
+          chatWorkspacePath: '/structures',
+        })
+      );
+    } finally {
+      useWorkspaceStore.setState({ folders: previous });
+    }
+  }
+);

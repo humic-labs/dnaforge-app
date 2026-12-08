@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -17,6 +18,7 @@ import {
   serializeSequencePackageDocument,
 } from '../../db/sequence-package';
 import { reconcileSequencePackageCatalogEntity } from '../../services/sequence-package-catalog-reconcile';
+import { resolveFileByContentHash } from '../../db/resolve-by-content-hash';
 import { serializeGenBank } from '@waypoint/sequence-utils';
 
 const bridge = vi.hoisted(() => ({
@@ -26,7 +28,13 @@ const bridge = vi.hoisted(() => ({
 
 vi.mock('../../platform', () => ({
   platform: () => ({
-    fs: { readTextFile: (path: string) => fs.readFile(path, 'utf8') },
+    fs: {
+      readTextFile: (path: string) => fs.readFile(path, 'utf8'),
+      sha256File: async (path: string) =>
+        `sha256:${createHash('sha256')
+          .update(await fs.readFile(path))
+          .digest('hex')}`,
+    },
     db: {
       registerCatalogEntity: async (input: CatalogEntityRegistrationRequest) => {
         if (!bridge.db) throw new Error('Test database is not open.');
@@ -181,6 +189,33 @@ describe('catalog identity across loose-file conversion (real SQLite)', () => {
         workspaceRoot: root,
       }).id
     ).toBe('independent-file');
+  });
+
+  it('fingerprints the package by its product bytes so a moved package is found by content', async () => {
+    const productHash = `sha256:${createHash('sha256')
+      .update(await fs.readFile(join(packageRoot, 'clone.gb')))
+      .digest('hex')}`;
+    await reconcileSequencePackageCatalogEntity({
+      metaPath: join(packageRoot, '.forge', 'plasmid.json'),
+      workspaceRoot: root,
+    });
+    expect(
+      db.prepare('SELECT content_hash FROM catalog_entity_files WHERE path = ?').get(packageRoot)
+    ).toEqual({ content_hash: productHash });
+
+    const movedRoot = join(root, 'moved', 'clone');
+    await fs.mkdir(join(root, 'moved'));
+    await fs.rename(packageRoot, movedRoot);
+    await reconcileSequencePackageCatalogEntity({
+      metaPath: join(movedRoot, '.forge', 'plasmid.json'),
+      workspaceRoot: root,
+    });
+
+    await expect(resolveFileByContentHash(productHash, root)).resolves.toMatchObject({
+      absolutePath: movedRoot,
+      workspaceRelativePath: 'moved/clone',
+      entityId: 'clone-entity',
+    });
   });
 
   it('refuses a mismatching package marker without moving catalog identity or history', async () => {

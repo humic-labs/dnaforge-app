@@ -1,0 +1,16 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "0089bd337227a5d5",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Under selection: 97 percent retention, ON/OFF 26-fold falling to 24-fold. Stable."
+      }
+    ]
+  }
+}

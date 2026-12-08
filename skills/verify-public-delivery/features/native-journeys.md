@@ -72,6 +72,19 @@ a retained capture into a new evidence directory and drive
 video with `ffprobe` and compare its frame count and duration with the capture.
 This proves encoding only; the unchanged full journey must still pass in CI.
 
+During Track reload, the driver can also observe Electron's live load and shell
+events from the owned disposable profile. It binds them to the fresh load ID
+read from the target page. Both readiness flags must be observed before the
+original 30 s deadline. A success through main records the event and observation
+times in `mainObservation`. The separate 60 s saved-document check still runs.
+
+On a Track reload failure, the final `reloadStartup` observation includes the
+start time, elapsed time of the last completed IPC read (null if none completed),
+and elapsed time at failure. The outer journey's `trackReloadTransitions` lists
+matching main-process transitions in milliseconds from that same start, through
+cleanup. An empty list means no matching record was found. A null value means
+the collector could not read the diagnostic evidence.
+
 ## Gotchas
 
 - The runner temporarily replaces this checkout's regular `.env.local` file with

@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import type { Dirent } from 'node:fs';
-import { readdir, stat } from 'node:fs/promises';
+import { lstat, readdir, stat } from 'node:fs/promises';
+import { discoveredFileRevision } from './discovered-file-revision';
 import { join } from 'node:path';
 
 import {
@@ -45,10 +46,6 @@ const MAX_DEPTH = 40;
 
 function hidden(name: string): boolean {
   return name.startsWith('.');
-}
-
-function normalizedMtime(fileStat: { mtimeMs: number }): number {
-  return fileStat.mtimeMs;
 }
 
 async function sha256File(path: string): Promise<string> {
@@ -95,26 +92,33 @@ export async function discoverWorkspaceArtifacts(
   const addCatalogCandidate = async (path: string, fileKind: string): Promise<void> => {
     if (retained(path)) return;
     try {
-      const fileStat = await stat(path);
-      const modifiedAt = normalizedMtime(fileStat);
+      const textSequence = isTextSequenceFileKind(fileKind);
+      const known = knownByPath.get(path);
+      const metadata =
+        request.deferNewSequenceHashes && textSequence && !known
+          ? await lstat(path, { bigint: true })
+          : await stat(path);
+      const sizeBytes = Number(metadata.size);
+      const modifiedAt =
+        'mtimeNs' in metadata
+          ? Number(metadata.mtimeMs) + Number(metadata.mtimeNs % 1_000_000n) / 1_000_000
+          : metadata.mtimeMs;
       let contentHash: string | null = null;
-      if (isTextSequenceFileKind(fileKind)) {
-        const known = knownByPath.get(path);
-        if (
-          known?.contentHash &&
-          known.sizeBytes === fileStat.size &&
-          known.modifiedAt === modifiedAt
-        ) {
+      let discoveryRevision: string | undefined;
+      if (textSequence) {
+        if (known?.contentHash && known.sizeBytes === sizeBytes && known.modifiedAt === modifiedAt)
           contentHash = known.contentHash;
-        } else if (fileStat.size <= HARD_CAP_BYTES) {
-          contentHash = await sha256File(path);
+        else if (sizeBytes <= HARD_CAP_BYTES) {
+          if ('mtimeNs' in metadata) discoveryRevision = discoveredFileRevision(metadata);
+          else contentHash = await sha256File(path);
         }
       }
       projection.candidates.push({
         path,
         fileKind,
-        sizeBytes: fileStat.size,
+        sizeBytes,
         modifiedAt,
+        ...(discoveryRevision ? { discoveryRevision } : {}),
         contentHash,
       });
     } catch (error) {
@@ -330,5 +334,41 @@ export async function discoverWorkspaceArtifacts(
         .filter((path) => !retained(path))
         .sort((left, right) => left.localeCompare(right))
     : [];
+  if (request.deferNewSequenceHashes) {
+    const textPaths = new Set(
+      projection.candidates
+        .filter((file) => isTextSequenceFileKind(file.fileKind))
+        .map((file) => file.path)
+    );
+    if (
+      knownFiles.some(
+        (file) =>
+          file.contentHash &&
+          isTextSequenceFileKind(inferCatalogFileKind(file.path)) &&
+          !textPaths.has(file.path)
+      )
+    ) {
+      const admitted = [];
+      for (const candidate of projection.candidates) {
+        try {
+          if (candidate.discoveryRevision) {
+            candidate.contentHash = await sha256File(candidate.path);
+            if (
+              discoveredFileRevision(await lstat(candidate.path, { bigint: true })) !==
+              candidate.discoveryRevision
+            )
+              throw new Error('Source changed during workspace discovery.');
+          }
+          admitted.push(candidate);
+        } catch (error) {
+          result.errors.push({
+            path: candidate.path,
+            message: error instanceof Error ? error.message : String(error),
+          });
+        }
+      }
+      projection.candidates = admitted;
+    }
+  }
   return result;
 }

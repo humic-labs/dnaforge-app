@@ -37,9 +37,12 @@ import {
 } from './screen-track-morph';
 import { computeLineTrackPositions, lineTrackBoundaries } from './line-track-layout';
 import { linearScrollEndGeometry, offsetLayoutViewport } from './linear-scroll-headroom';
-import { useScrollCoordinator } from './use-scroll-coordinator';
+import { ensureScrollTopReaches, useScrollCoordinator } from './use-scroll-coordinator';
 import type { ScrollPlacement } from './use-scroll-coordinator';
-import { computeCircularVirtualRowCount } from './circular-buffer-rows';
+import {
+  circularBufferResizeScrollTop,
+  computeCircularVirtualRowCount,
+} from './circular-buffer-rows';
 import { useEditorState, hasUncommittedSequenceEdits } from './hooks/useEditorState';
 import { useKeyboardNavigation } from './hooks/useKeyboardNavigation';
 import { useTrackedRef, summarize } from './hooks/useTrackedRef';
@@ -114,6 +117,7 @@ import {
 
 const EMPTY_PRIMERS: PrimerDisplay[] = [];
 const AUTO_WRAP_FALLBACK_WIDTH = 920;
+const SEQUENCE_SCROLLBAR_WIDTH = 28;
 const VIEWPORT_SCOPED_LAYOUT_SEQUENCE_THRESHOLD = 100_000;
 const DISTAL_ROW_X_MORPH_MS = 48;
 const DISTAL_ROW_X_STEP_PX = 3;
@@ -307,6 +311,9 @@ function WorkspaceEditorInner(
     onMinZoomChange,
     circularBufferViewportHeight,
     initialContainerWidth,
+    surfaceVisible = true,
+    mapPlacement,
+    viewportCapacity,
     viewportHeightHint,
     freezeViewportHeight = false,
   }: WorkspaceEditorProps,
@@ -321,57 +328,38 @@ function WorkspaceEditorInner(
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [scrollContainerElement, setScrollContainerElement] = useState<HTMLDivElement | null>(null);
   const minimapRef = useRef<SequenceScrollbarHandle>(null);
-  const [containerWidth, setContainerWidth] = useState(() =>
-    Math.max(0, initialContainerWidth ?? 0)
-  );
+  const [measuredContainerWidth, setContainerWidth] = useState(0);
+  const containerWidth =
+    measuredContainerWidth ||
+    Math.max(0, (initialContainerWidth ?? 0) - (showMinimap ? SEQUENCE_SCROLLBAR_WIDTH : 0));
   const [viewport, setViewport] = useState({ scrollTop: 0, height: 0 });
-  const viewportHeightHintValue =
-    typeof viewportHeightHint === 'number' && viewportHeightHint > 0 ? viewportHeightHint : 0;
   const frozenScrollAnchorRef = useRef<{
     scrollTop: number;
     topBp: number | null;
-    height: number;
     layoutTotalHeight: number;
   } | null>(null);
   const wasFreezeViewportHeightRef = useRef(false);
+  const unfrozenLayoutRef = useRef<LayoutSnapshot2D | null>(null);
   if (freezeViewportHeight && !wasFreezeViewportHeightRef.current) {
     const container = containerRef.current;
-    const height =
-      container && container.clientHeight > 0
-        ? container.clientHeight
-        : viewport.height > 0
-          ? viewport.height
-          : 0;
     frozenScrollAnchorRef.current = {
       scrollTop: container?.scrollTop ?? viewport.scrollTop,
       topBp: null,
-      height,
       layoutTotalHeight: 0,
     };
   }
-  // eslint-disable-next-line no-empty
-  if (!freezeViewportHeight && wasFreezeViewportHeightRef.current) {
-  }
   wasFreezeViewportHeightRef.current = freezeViewportHeight;
 
-  const frozenHeight =
-    freezeViewportHeight &&
-    frozenScrollAnchorRef.current &&
-    frozenScrollAnchorRef.current.height > 0
-      ? frozenScrollAnchorRef.current.height
+  const liveScrollContainerHeight = scrollContainerElement?.clientHeight ?? 0;
+  const viewportHeightHintValue =
+    liveScrollContainerHeight === 0 && (surfaceVisible || measuredContainerWidth === 0)
+      ? Math.max(0, viewportHeightHint ?? 0)
       : 0;
-  const liveScrollContainerHeight =
-    scrollContainerElement && scrollContainerElement.clientHeight > 0
-      ? scrollContainerElement.clientHeight
-      : 0;
+  const renderHeight = liveScrollContainerHeight || viewportHeightHintValue;
   const renderViewport =
-    frozenHeight > 0
-      ? { ...viewport, height: frozenHeight }
-      : liveScrollContainerHeight > 0 && Math.abs(liveScrollContainerHeight - viewport.height) > 1
-        ? { ...viewport, height: liveScrollContainerHeight }
-        : viewportHeightHintValue > 0 && Math.abs(viewportHeightHintValue - viewport.height) > 1
-          ? { ...viewport, height: viewportHeightHintValue }
-          : viewport;
+    renderHeight > 0 && Math.abs(renderHeight - viewport.height) > 1
+      ? { ...viewport, height: renderHeight }
+      : viewport;
 
   const canvasScrollDrawRef = useRef<
     ((scrollTop: number, height: number, paintNow?: boolean) => void) | null
@@ -1213,12 +1201,14 @@ function WorkspaceEditorInner(
     onCopyDraftSelection,
   });
 
-  useEffect(() => {
+  const resizeConfigRef = useRef(baseConfig);
+  resizeConfigRef.current = baseConfig;
+  const measureScrollContainerRef = useRef<(() => void) | null>(null);
+  useLayoutEffect(() => {
     const container = scrollContainerElement;
     if (!container) return;
     let lastWidth = 0;
     let lastHeight = 0;
-    let rafId: number | null = null;
 
     let reattachWidthSettling = false;
     let reattachWidthStability: PortalWidthStability = INITIAL_PORTAL_WIDTH_STABILITY;
@@ -1238,6 +1228,10 @@ function WorkspaceEditorInner(
       } else if (Math.abs(width - lastWidth) > 1) {
         if (
           lastWidth > 0 &&
+          calculateAutoCharsPerLine(resizeConfigRef.current, lastWidth) !==
+            calculateAutoCharsPerLine(resizeConfigRef.current, width) &&
+          pendingScrollTargetRef.current?.cause !== 'navigation' &&
+          pendingScrollTargetRef.current?.cause !== 'selection-anchor' &&
           (!effectiveSequence?.circular || initialScrollAppliedYRef.current !== null)
         ) {
           const capturedGappedSeq = layoutGappedSequenceRef.current;
@@ -1249,11 +1243,7 @@ function WorkspaceEditorInner(
             lastKnownSequencePositionRef.current
           );
 
-          if (
-            centerPos !== null &&
-            pendingScrollTargetRef.current?.cause !== 'navigation' &&
-            pendingScrollTargetRef.current?.cause !== 'selection-anchor'
-          ) {
+          if (centerPos !== null) {
             pendingScrollTargetRef.current = buildRewrapScrollTarget(
               centerPos,
               currentScrollTop,
@@ -1268,10 +1258,6 @@ function WorkspaceEditorInner(
         setContainerWidth(width);
       }
 
-      if (freezeViewportHeight) {
-        return;
-      }
-
       if (Math.abs(height - lastHeight) > 1) {
         lastHeight = height;
         const newViewport = {
@@ -1284,12 +1270,11 @@ function WorkspaceEditorInner(
       }
     };
 
+    measureScrollContainerRef.current = handleResize;
     handleResize();
-    rafId = requestAnimationFrame(handleResize);
 
     const resizeObserver = new ResizeObserver(() => handleResize());
     resizeObserver.observe(container);
-    window.addEventListener('resize', handleResize);
 
     const onPortalHostAttachedForWidth = () => {
       if (containerRef.current !== container || !container.isConnected) return;
@@ -1317,15 +1302,18 @@ function WorkspaceEditorInner(
     window.addEventListener('waypoint:tab-portal-host-attached', onPortalHostAttachedForWidth);
 
     return () => {
-      if (rafId !== null) cancelAnimationFrame(rafId);
+      measureScrollContainerRef.current = null;
       if (settleRafId !== null) cancelAnimationFrame(settleRafId);
       reattachWidthSettling = false;
       reattachWidthStability = INITIAL_PORTAL_WIDTH_STABILITY;
       resizeObserver.disconnect();
-      window.removeEventListener('resize', handleResize);
       window.removeEventListener('waypoint:tab-portal-host-attached', onPortalHostAttachedForWidth);
     };
-  }, [scrollContainerElement, getPreviousLayoutForScrollPreservation, freezeViewportHeight]);
+  }, [scrollContainerElement, getPreviousLayoutForScrollPreservation]);
+
+  useLayoutEffect(() => {
+    if (surfaceVisible) measureScrollContainerRef.current?.();
+  }, [mapPlacement, surfaceVisible]);
 
   const zoomWrapAnchorRef = useRef<WrapScreenAnchor | null>(null);
   const releasedZoomAnchorRef = useRef<{
@@ -2210,10 +2198,6 @@ function WorkspaceEditorInner(
         const scrollTop = containerRef.current?.scrollTop ?? anchor.scrollTop;
         anchor.scrollTop = scrollTop;
         anchor.topBp = getSequencePositionAtScrollY(scrollTop, layoutRef.current);
-        if (anchor.height <= 0) {
-          const liveHeight = containerRef.current?.clientHeight ?? viewportRef.current.height;
-          if (liveHeight > 0) anchor.height = liveHeight;
-        }
         anchor.layoutTotalHeight = layoutRef.current?.totalHeight ?? 0;
       }
       const container = containerRef.current;
@@ -2226,6 +2210,7 @@ function WorkspaceEditorInner(
     const anchor = frozenScrollAnchorRef.current;
     if (!anchor) return;
     frozenScrollAnchorRef.current = null;
+    unfrozenLayoutRef.current = layoutRef.current;
     const container = containerRef.current;
     if (!container) return;
 
@@ -3013,6 +2998,31 @@ function WorkspaceEditorInner(
 
     const bpOffsetChanged = bpOffset !== prevBpOffsetRef.current;
     const isZoomCommit = bpOffsetChanged || zoomInFlightRef.current;
+    const bufferResizeScrollTop =
+      container &&
+      !rowAnchor &&
+      !isZoomCommit &&
+      !freezeViewportHeight &&
+      unfrozenLayoutRef.current !== layout &&
+      !pendingScrollTargetRef.current &&
+      scrollAnimationRafRef.current === null &&
+      initialScrollAppliedYRef.current !== null
+        ? circularBufferResizeScrollTop(
+            getPreviousLayoutForScrollPreservation()?.summary,
+            layout.summary,
+            container.scrollTop
+          )
+        : null;
+    if (container && bufferResizeScrollTop !== null) {
+      const previousScrollTop = container.scrollTop;
+      container.scrollTop = Math.max(0, bufferResizeScrollTop);
+      if (
+        initialScrollAppliedYRef.current !== null &&
+        Math.abs(initialScrollAppliedYRef.current - previousScrollTop) <= 1
+      ) {
+        initialScrollAppliedYRef.current = container.scrollTop;
+      }
+    }
     const previousPrimers = committedTrackGeometryRef.current?.primers;
     const primerTracksChanged =
       previousPrimers != null &&
@@ -3030,6 +3040,7 @@ function WorkspaceEditorInner(
 
     if (
       (charsPerLineChanged || heightChangedSignificantly || primerTracksChanged) &&
+      bufferResizeScrollTop === null &&
       !rowAnchor &&
       !pendingScrollTargetRef.current &&
       !(screenTrackMorph && screenTrackMorph.layout !== targetLayout) &&
@@ -3092,11 +3103,14 @@ function WorkspaceEditorInner(
       pendingScrollTargetRef.current?.cause !== 'circular-wrap' &&
       container != null &&
       Math.abs(clientWidth - containerWidth) > 1;
+    const navigationForecastPending =
+      pendingScrollTargetRef.current?.cause === 'navigation' && config.wrapTrackForecast;
     if (
       pendingScrollTargetRef.current &&
       layout.lines.length > 0 &&
       !isZoomCommit &&
-      !widthStillPending
+      !widthStillPending &&
+      !navigationForecastPending
     ) {
       const { placement, anchorOffsetPx } = pendingScrollTargetRef.current;
       const activeAnimation =
@@ -3119,19 +3133,6 @@ function WorkspaceEditorInner(
       );
 
       const reason = placement === 'top' ? 'circular-wrap' : 'center-preserve';
-      debugLog('[SequenceViewer] Restoring scroll via coordinator:', {
-        originalPosition,
-        convertedPosition: position,
-        reason,
-        placement: restorePlacement,
-        anchorOffsetPx: activeAnimation ? undefined : anchorOffsetPx,
-        wasCapturedInGapped,
-        currentlyGapped,
-        capturedGappedSeqLen: capturedGappedSequence?.length ?? 'none',
-        layoutSeqLen: layout.sequenceLength,
-        layoutLinesCount: layout.lines.length,
-        timestamp: new Date().toISOString(),
-      });
       scrollCoordinator.setScrollToBp(position, reason, {
         placement: restorePlacement,
         anchorOffsetPx: activeAnimation ? undefined : anchorOffsetPx,
@@ -3344,6 +3345,7 @@ function WorkspaceEditorInner(
 
         if (!options?.animate) {
           container.scrollTo({ top: targetScroll, behavior: 'instant' });
+          ensureScrollTopReaches(container, targetScroll);
           if (!hasCircularScrollBuffers(layout)) {
             const maxScroll = Math.max(0, container.scrollHeight - container.clientHeight);
             for (let i = 0; i < 2; i += 1) {
@@ -3382,6 +3384,7 @@ function WorkspaceEditorInner(
         const startScroll = container.scrollTop;
         const distance = targetScroll - startScroll;
         if (Math.abs(distance) < 0.5) {
+          ensureScrollTopReaches(container, targetScroll);
           onComplete?.();
           return;
         }
@@ -3409,6 +3412,16 @@ function WorkspaceEditorInner(
           if (scrollAnimationDestinationRef.current !== destination) return;
           destination.cancel();
           container.scrollTop = targetScroll;
+          ensureScrollTopReaches(container, targetScroll);
+          if (options?.continuousCircular !== true) {
+            pendingScrollTargetRef.current = {
+              position: pos,
+              placement: 'center',
+              capturedGappedSequence: destination.capturedGappedSequence,
+              cause: 'navigation',
+            };
+            setNavigationEpoch((epoch) => epoch + 1);
+          }
           handleViewportScroll(container.scrollTop, container.clientHeight, container.scrollHeight);
           if (scrollAnimationDestinationRef.current !== destination) return;
           scrollAnimationDestinationRef.current = null;
@@ -3637,7 +3650,8 @@ function WorkspaceEditorInner(
             releasedZoomAnchorRef.current = null;
             newZoomController.cancelGesture();
           }}
-          width={28}
+          width={SEQUENCE_SCROLLBAR_WIDTH}
+          reservedHeight={viewportCapacity?.height}
           searchMatches={searchMatches}
           activeSearchIndex={activeSearchIndex}
         />
@@ -3657,11 +3671,9 @@ function WorkspaceEditorInner(
           newZoomController.cancelGesture();
         }}
         style={{
-          flex: freezeViewportHeight ? '0 0 auto' : 1,
-          height:
-            freezeViewportHeight && renderViewport.height > 0
-              ? `${renderViewport.height}px`
-              : '100%',
+          flex: 1,
+          minWidth: 0,
+          height: '100%',
           overflow: 'auto',
           contain: 'layout',
           scrollbarWidth: showMinimap ? 'none' : 'auto',
@@ -3671,7 +3683,7 @@ function WorkspaceEditorInner(
         }}
       >
         {containerWidth > 0 && (
-          <div>
+          <div style={{ height: '100%' }}>
             <SequenceCanvas
               onCdsExtensionAnchor={handleCdsExtensionAnchor}
               layout={layout}
@@ -3680,12 +3692,21 @@ function WorkspaceEditorInner(
               onViewportPresented={onViewportPresented}
               viewportElementRef={containerRef}
               onOrfsPresented={onOrfsPresented}
+              reservedViewportHeight={viewportCapacity?.height}
               canvasSurfaceWidth={viewportCanvasWidth(
-                containerWidth,
+                Math.max(
+                  containerWidth,
+                  (viewportCapacity?.width ?? 0) - (showMinimap ? SEQUENCE_SCROLLBAR_WIDTH : 0)
+                ),
                 layout.totalWidth,
                 baseConfig.charsPerLine <= 0
               )}
               scrollEndHeadroom={scrollEnd.headroom + scrollEndAnchorHeadroom}
+              scrollEndCenterY={
+                scrollEnd.centerY === undefined
+                  ? undefined
+                  : scrollEnd.centerY + scrollEndAnchorHeadroom
+              }
               config={config}
               geneticCode={recordCode.code}
               geneticCodeBasis={recordCode.basis}

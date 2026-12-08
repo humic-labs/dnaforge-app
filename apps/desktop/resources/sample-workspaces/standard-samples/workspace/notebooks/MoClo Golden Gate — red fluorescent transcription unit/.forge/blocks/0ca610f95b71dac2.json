@@ -1,0 +1,55 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "0ca610f95b71dac2",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Read-out: "
+      },
+      {
+        "type": "text",
+        "marks": [
+          {
+            "type": "bold"
+          }
+        ],
+        "text": "white"
+      },
+      {
+        "type": "text",
+        "text": " colonies = lacZα replaced by the transcription unit (assembled); "
+      },
+      {
+        "type": "text",
+        "marks": [
+          {
+            "type": "bold"
+          }
+        ],
+        "text": "blue"
+      },
+      {
+        "type": "text",
+        "text": " = empty/re-ligated vector. Correct white colonies are also "
+      },
+      {
+        "type": "text",
+        "marks": [
+          {
+            "type": "bold"
+          }
+        ],
+        "text": "red/pink"
+      },
+      {
+        "type": "text",
+        "text": " — mRFP is expressed from J23106."
+      }
+    ]
+  }
+}

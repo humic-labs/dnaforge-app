@@ -69,7 +69,7 @@ import {
   type NativeAgentAuthority,
 } from './agent-grant-authority';
 import { hasRequiredCapabilities } from '../shared/capability-policy';
-import { nativeDocumentFetch } from './sidecar-session-runtime';
+import { sidecarFetch } from './sidecar-session-runtime';
 import { NativeDocumentCommandError } from '../shared/native-document-error';
 import { createNativeCatalogRepository } from './native-catalog-repository';
 import {
@@ -136,8 +136,7 @@ export function createNativeImportReviews(options: {
   authorizeAgent?(agent: NativeAgentAuthority, required: readonly string[]): Promise<void>;
 }) {
   const authorizeAgent =
-    options.authorizeAgent ??
-    createNativeAgentGrantAuthorizer(nativeDocumentFetch, 'IMPORT_REVIEW');
+    options.authorizeAgent ?? createNativeAgentGrantAuthorizer(sidecarFetch, 'IMPORT_REVIEW');
   const refusal = (error: unknown) =>
     new NativeDocumentCommandError(
       error instanceof Error

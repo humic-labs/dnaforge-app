@@ -51,6 +51,29 @@ describe('useScrollCoordinator placement ', () => {
     expect(containerRef.current!.scrollTop).toBe(1000 - CLIENT_HEIGHT / 2);
   });
 
+  it("'center' rounds a whole-pixel scroller up to the bp instead of leaving it on the base before", () => {
+    const containerRef = createRef<HTMLElement>();
+    const container = makeContainer();
+    let offset = 0;
+    Object.defineProperty(container, 'scrollTop', {
+      configurable: true,
+      get: () => offset,
+      set: (top: number) => {
+        offset = Math.floor(top);
+      },
+    });
+    (containerRef as { current: HTMLElement }).current = container;
+    const { result } = renderHook(() => useScrollCoordinator({ containerRef, layout }));
+    expect(result.current.setScrollToBp(4010, 'center-preserve', { placement: 'center' })).toBe(
+      true
+    );
+    expect(container.scrollTop).toBe(703);
+    expect(result.current.setScrollToBp(4010, 'center-preserve', { placement: 'center' })).toBe(
+      false
+    );
+    expect(container.scrollTop).toBe(703);
+  });
+
   it("'anchor' places the bp at a caller-supplied screen-y (scrollTop = rowY - anchorOffsetPx)", () => {
     const containerRef = createRef<HTMLElement>();
     (containerRef as { current: HTMLElement }).current = makeContainer();

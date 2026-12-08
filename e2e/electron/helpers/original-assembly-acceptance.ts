@@ -13,12 +13,12 @@ export const ORIGINAL_ASSEMBLY = {
   primerProfile: {
     model: 'santalucia98',
     targetPcrTm: 58,
-    primerConcNm: 250,
+    primerConcNm: 500,
     sodiumMm: 50,
     pbs: [
-      { forward: { start: 0, end: 42 }, reverse: { start: 1374, end: 1398 } },
-      { forward: { start: 1398, end: 1429 }, reverse: { start: 1592, end: 1621 } },
-      { forward: { start: 1621, end: 1656 }, reverse: { start: 3864, end: 3881 } },
+      { forward: { start: 0, end: 41 }, reverse: { start: 1375, end: 1398 } },
+      { forward: { start: 1398, end: 1428 }, reverse: { start: 1593, end: 1621 } },
+      { forward: { start: 1621, end: 1655 }, reverse: { start: 3864, end: 3881 } },
     ],
   },
   parts: [

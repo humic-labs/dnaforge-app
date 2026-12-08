@@ -1,0 +1,42 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "89a222036bbff884",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Enter each miniprep's "
+      },
+      {
+        "type": "text",
+        "marks": [
+          {
+            "type": "bold"
+          }
+        ],
+        "text": "yield"
+      },
+      {
+        "type": "text",
+        "text": " (ng/µL); the table computes fmol/µL from the fragment size, the "
+      },
+      {
+        "type": "text",
+        "marks": [
+          {
+            "type": "bold"
+          }
+        ],
+        "text": "equimolar µL to add"
+      },
+      {
+        "type": "text",
+        "text": " for the target fmol, and the master-mix volume. Set the master-mix multiplier to your number of reactions × 1.1 (e.g. 4 reactions → 4.4×); every master-mix column scales by it."
+      }
+    ]
+  }
+}

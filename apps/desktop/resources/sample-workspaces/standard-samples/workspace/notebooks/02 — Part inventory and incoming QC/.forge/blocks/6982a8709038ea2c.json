@@ -1,0 +1,131 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "6982a8709038ea2c",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Anderson series, spanning roughly two orders of magnitude: "
+      },
+      {
+        "type": "mention",
+        "attrs": {
+          "occurrenceId": null,
+          "representationId": null,
+          "versionId": null,
+          "resourceReference": null,
+          "referenceUri": null,
+          "id": "sample-08928405",
+          "label": "J23100 (strong)",
+          "entityType": "sequence",
+          "entityId": "sample-08928405",
+          "path": "sequences/kits/moclo-cidar/J23100_AB",
+          "contentHash": null,
+          "objectUuid": null,
+          "registryKind": null,
+          "projectId": null
+        }
+      },
+      {
+        "type": "text",
+        "text": ", "
+      },
+      {
+        "type": "mention",
+        "attrs": {
+          "occurrenceId": null,
+          "representationId": null,
+          "versionId": null,
+          "resourceReference": null,
+          "referenceUri": null,
+          "id": "sample-0bb366b5",
+          "label": "J23102",
+          "entityType": "sequence",
+          "entityId": "sample-0bb366b5",
+          "path": "sequences/kits/moclo-cidar/J23102_AB",
+          "contentHash": null,
+          "objectUuid": null,
+          "registryKind": null,
+          "projectId": null
+        }
+      },
+      {
+        "type": "text",
+        "text": ", "
+      },
+      {
+        "type": "mention",
+        "attrs": {
+          "occurrenceId": null,
+          "representationId": null,
+          "versionId": null,
+          "resourceReference": null,
+          "referenceUri": null,
+          "id": "sample-525cf33d",
+          "label": "J23106 (medium)",
+          "entityType": "sequence",
+          "entityId": "sample-525cf33d",
+          "path": "sequences/kits/moclo-cidar/J23106_AB",
+          "contentHash": null,
+          "objectUuid": null,
+          "registryKind": null,
+          "projectId": null
+        }
+      },
+      {
+        "type": "text",
+        "text": ", "
+      },
+      {
+        "type": "mention",
+        "attrs": {
+          "occurrenceId": null,
+          "representationId": null,
+          "versionId": null,
+          "resourceReference": null,
+          "referenceUri": null,
+          "id": "sample-e1682855",
+          "label": "J23107",
+          "entityType": "sequence",
+          "entityId": "sample-e1682855",
+          "path": "sequences/kits/moclo-cidar/J23107_AB",
+          "contentHash": null,
+          "objectUuid": null,
+          "registryKind": null,
+          "projectId": null
+        }
+      },
+      {
+        "type": "text",
+        "text": ", "
+      },
+      {
+        "type": "mention",
+        "attrs": {
+          "occurrenceId": null,
+          "representationId": null,
+          "versionId": null,
+          "resourceReference": null,
+          "referenceUri": null,
+          "id": "sample-e1d41a3d",
+          "label": "J23116 (weak)",
+          "entityType": "sequence",
+          "entityId": "sample-e1d41a3d",
+          "path": "sequences/kits/moclo-cidar/J23116_AB",
+          "contentHash": null,
+          "objectUuid": null,
+          "registryKind": null,
+          "projectId": null
+        }
+      },
+      {
+        "type": "text",
+        "text": "."
+      }
+    ]
+  }
+}

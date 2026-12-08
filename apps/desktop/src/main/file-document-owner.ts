@@ -43,6 +43,7 @@ import {
 import type { TextFileAtomicWriteInput } from '../shared/text-file-atomic';
 import { NativeDocumentCommandError } from '../shared/native-document-error';
 import type { NativeDirtyDocument } from '../shared/native-document-drafts';
+import { WorkspaceFileContentChangedError } from './primer-artifact-files';
 
 export interface NativeFileDocumentAdmission {
   path: string;
@@ -1179,6 +1180,8 @@ export class NativeFileDocumentOwner {
           document.documentId
         );
       } catch (error) {
+        if (error instanceof WorkspaceFileContentChangedError)
+          throw new NativeDocumentCommandError('FILE_CHANGED', error.message, false);
         const message = error instanceof Error ? error.message : String(error);
         if (/^FILE_CHANGED(?::|$)/.test(message))
           throw new NativeDocumentCommandError(

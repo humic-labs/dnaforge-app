@@ -1,3 +1,4 @@
+import type { LiteralOpenSnapshot } from './literal-open-snapshot';
 import type { Tab, TabType, TabViewState } from '../canvas/types';
 import type { OpenStrategy } from '../canvas/document-presentation';
 import type { SequenceDocumentRef } from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
@@ -17,6 +18,7 @@ export interface OpenDocumentRequest {
   placement?: OpenStrategy;
   navigation?: TabViewState;
   signal?: AbortSignal;
+  superseded?: () => boolean;
   source?: OpenSequenceFileOptions['sourceSurface'];
   sequenceOptions?: Pick<
     OpenSequenceFileOptions,
@@ -29,4 +31,5 @@ export interface OpenDocumentRequest {
 export interface OpenFileDocumentRequest extends Omit<OpenDocumentRequest, 'target' | 'label'> {
   target: Extract<DocumentTarget, { kind: 'file' }>;
   label: string;
+  initialLiteral?: LiteralOpenSnapshot;
 }

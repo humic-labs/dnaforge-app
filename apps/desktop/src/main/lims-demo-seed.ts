@@ -1799,7 +1799,12 @@ function ownScenarioSeedInput(
   }
   const path = isPathInsideBoundary(sequence.relPath, scenario.repoPath)
     ? sequence.relPath
-    : join(scenario.repoPath, 'sequences', contentHash, basename(sequence.relPath));
+    : join(
+        scenario.repoPath,
+        'sequences',
+        contentHash.slice('sha256:'.length),
+        basename(sequence.relPath)
+      );
   if (!existsSync(path)) {
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, content, { encoding: 'utf8', flag: 'wx' });

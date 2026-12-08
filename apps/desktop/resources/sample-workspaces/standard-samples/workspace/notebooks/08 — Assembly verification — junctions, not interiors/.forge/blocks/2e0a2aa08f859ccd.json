@@ -1,0 +1,21 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "2e0a2aa08f859ccd",
+  "node": {
+    "type": "blockquote",
+    "content": [
+      {
+        "type": "paragraph",
+        "attrs": {
+          "indent": 0
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Directive — Verify the fusion sites specifically, because that is where Golden Gate fails and where colony PCR is blind."
+          }
+        ]
+      }
+    ]
+  }
+}

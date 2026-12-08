@@ -1,0 +1,39 @@
+{
+  "schema": "waypoint.notebook.block.v1",
+  "fingerprint": "97115cb42d4dad87",
+  "node": {
+    "type": "paragraph",
+    "attrs": {
+      "indent": 0
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "The (1,1,0) state sits 2.4-fold above the true OFF, the largest single-state leak. Traced in entry 13 to "
+      },
+      {
+        "type": "mention",
+        "attrs": {
+          "occurrenceId": null,
+          "representationId": null,
+          "versionId": null,
+          "resourceReference": null,
+          "referenceUri": null,
+          "id": "sample-4d0b00cd",
+          "label": "C0062 (LuxR)",
+          "entityType": "sequence",
+          "entityId": "sample-4d0b00cd",
+          "path": "sequences/kits/moclo-cidar/C0062_CD",
+          "contentHash": null,
+          "objectUuid": null,
+          "registryKind": null,
+          "projectId": null
+        }
+      },
+      {
+        "type": "text",
+        "text": " crosstalk, not to read-through."
+      }
+    ]
+  }
+}

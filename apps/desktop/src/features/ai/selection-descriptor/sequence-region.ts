@@ -5,11 +5,11 @@ import {
   getSelectionLength,
   isPositionInRange,
   type SelectionRange,
-} from '../../../../../../packages/core/workspace-editor/src/selection-model';
+} from '@waypoint/workspace-editor/shift-click-range';
 import {
   buildSplicedCodingSequence,
   isSplicedCDS,
-} from '../../../../../../packages/core/workspace-editor/src/translation/spliced-coding-sequence';
+} from '@waypoint/workspace-editor/spliced-coding-sequence';
 
 import { projectVisibleOverlays } from './active-overlays';
 import { OVERLAP_FEATURE_CAP, overlapRelation } from './overlap';

@@ -77,6 +77,48 @@ describe('JunctionHandleOverlay', () => {
     expect(cancel).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['the dragged handle', 'junction-field-handle-primerPbs-pbs-end'],
+    ['another handle in the strip', 'junction-field-handle-homologyArm-tail-start'],
+  ])('cancels an active drag when Escape reaches %s', (_focus, focusedTestId) => {
+    const commit = vi.fn();
+    const cancel = vi.fn();
+    const livePreview = vi.fn();
+    const livePreviewEnd = vi.fn();
+    const handle = fieldHandle({ value: 20, dragScale: 1 });
+
+    render(
+      <JunctionHandleOverlay
+        handles={[handle, homologyHandle({ x: 300 })]}
+        pxPerBase={10}
+        scrollLeft={0}
+        height={100}
+        onPreview={vi.fn()}
+        onCommit={commit}
+        onCancel={cancel}
+        onLivePreview={livePreview}
+        onLivePreviewEnd={livePreviewEnd}
+      />
+    );
+
+    const dragged = screen.getByTestId('junction-field-handle-primerPbs-pbs-end');
+    const focused = screen.getByTestId(focusedTestId);
+    focused.focus();
+    fireEvent.mouseDown(dragged, { button: 0, clientX: 0 });
+    fireEvent.mouseMove(window, { clientX: 35 });
+    expect(livePreview).toHaveBeenCalledWith(handle, 24);
+
+    fireEvent.keyDown(focused, { key: 'Escape' });
+    fireEvent.mouseMove(window, { clientX: 70 });
+    fireEvent.mouseUp(window, { clientX: 70 });
+
+    expect(commit).not.toHaveBeenCalled();
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(livePreviewEnd).toHaveBeenCalledOnce();
+    expect(dragged).toHaveAttribute('data-dragging', 'false');
+    expect(dragged).toHaveAttribute('data-drag-offset-px', '0');
+  });
+
   it('moves the active handle continuously and live-previews primer length on snapped changes', () => {
     vi.stubGlobal(
       'requestAnimationFrame',

@@ -1,6 +1,7 @@
-import {NotebookLayoutIcon} from './NotebookLayoutIcon';
+import { NotebookLayoutIcon } from './NotebookLayoutIcon';
 import { useEffect, useRef, useState } from 'react';
 import type { Editor } from '@tiptap/react';
+import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { MenuRow, MenuTrigger, useMenu } from '@waypoint/ui-components';
 import { PortalMenu } from '../../../components/PortalMenu';
 import { safeFocus } from '../../../shared/utils/safeFocus';
@@ -48,12 +49,11 @@ export function NotebookLayoutControl({ editor }: { editor: Editor }) {
 
   useEffect(() => {
     const update = () => setState(readLayoutState(editor));
-    editor.on('transaction', update);
-    editor.on('update', update);
+    const key = new PluginKey('notebookLayoutControl');
+    editor.registerPlugin(new Plugin({ key, view: () => ({ update }) }));
     update();
     return () => {
-      editor.off('transaction', update);
-      editor.off('update', update);
+      editor.unregisterPlugin(key);
     };
   }, [editor]);
 

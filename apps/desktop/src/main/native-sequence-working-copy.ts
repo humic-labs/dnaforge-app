@@ -1,6 +1,7 @@
 import { createKeyedMutex } from './workspace-git/keyed-mutex';
 import type { ScientificAcceptedDocumentRevision } from '@waypoint/domain-services';
 import { NativeDocumentCommandError } from '../shared/native-document-error';
+import { waitForWorkspaceSyncDatabase } from '../db/workspace-sync-retry';
 import { createHash, randomUUID } from 'node:crypto';
 import { getSequenceSavePolicy, type AnnotatedSequence } from '@waypoint/sequence-utils';
 import {
@@ -138,7 +139,7 @@ const refusal = (message: string) => {
 };
 const beforeEffects = async <T>(operation: () => Promise<T> | T): Promise<T> => {
   try {
-    return await operation();
+    return await waitForWorkspaceSyncDatabase(async () => operation());
   } catch (error) {
     if (error instanceof NativeDocumentCommandError) throw error;
     throw refusal(error instanceof Error ? error.message : String(error));

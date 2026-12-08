@@ -47,6 +47,7 @@ import {
 } from '../shared/notebook-document';
 import type { NativeDirtyDocument } from '../shared/native-document-drafts';
 import { NativeDocumentCommandError } from '../shared/native-document-error';
+import { TABLE_NOTEBOOK_BLOCK } from '../shared/table-notebook-contract';
 import {
   resolveNotebookResourceReferenceRequestSchema,
   type ResolveNotebookResourceReferenceRequest,
@@ -1050,7 +1051,15 @@ export class NativeNotebookWorkingCopyOwner {
                     placementId: reference.placementId,
                     disposition: 'draft',
                   };
-                } else result = { changed: true };
+                } else
+                  result = {
+                    changed: true,
+                    ...(prepared.block.type === 'embed' &&
+                    prepared.block.attrs?.type === TABLE_NOTEBOOK_BLOCK.type &&
+                    typeof prepared.block.attrs.refId === 'string'
+                      ? { tableId: prepared.block.attrs.refId }
+                      : {}),
+                  };
               } else if (['create', 'list', 'search'].includes(operation.kind))
                 throw refused(
                   'NOTEBOOK_OPERATION_TARGET',

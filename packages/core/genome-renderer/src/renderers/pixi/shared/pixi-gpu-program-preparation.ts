@@ -1,4 +1,4 @@
-import { Shader, type GlProgram } from 'pixi.js';
+import { Graphics, Rectangle, Shader, type GlProgram, type Renderer } from 'pixi.js';
 
 import { destroyLayerShader } from './pixi-shader-lifecycle';
 
@@ -19,5 +19,16 @@ export function prepareSharedPixiGpuPrograms(
   } finally {
     renderer.shader.resetState();
     for (const shader of shaders) destroyLayerShader(shader);
+  }
+}
+
+export function prepareUnbatchedGraphicsPipeline(renderer: Renderer): void {
+  const graphics = new Graphics();
+  graphics.context.batchMode = 'no-batch';
+  graphics.rect(0, 0, 1, 1).fill(0xffffff);
+  try {
+    renderer.generateTexture({ target: graphics, frame: new Rectangle(0, 0, 1, 1) }).destroy(true);
+  } finally {
+    graphics.destroy({ context: true });
   }
 }

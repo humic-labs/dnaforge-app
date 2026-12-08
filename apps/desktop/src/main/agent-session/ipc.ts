@@ -308,11 +308,18 @@ function sanitizeStartRequest(value: unknown): AgentSessionStartRequest {
   }
   const cwd = typeof raw.cwd === 'string' && raw.cwd.trim().length > 0 ? raw.cwd : null;
   const modelPersonality = sanitizeOptionalPersonality(raw.modelPersonality, raw.provider);
+  if (
+    raw.requireCodexChatGptDefault !== undefined &&
+    (raw.requireCodexChatGptDefault !== true || raw.provider !== 'codex-sdk')
+  ) {
+    throw new Error('Automatic Codex fallback requires the built-in Codex CLI.');
+  }
   return {
     sessionId: raw.sessionId,
     conversationId: raw.conversationId ?? null,
     turnId: raw.turnId ?? null,
     provider: raw.provider,
+    ...(raw.requireCodexChatGptDefault ? { requireCodexChatGptDefault: true } : {}),
     ...(binaryPathOverride ? { binaryPathOverride } : {}),
     authorityProfileId: raw.authorityProfileId,
     prompt: raw.prompt,

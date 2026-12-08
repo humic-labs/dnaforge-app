@@ -1,5 +1,6 @@
 import type { AgentTransport } from '../../platform';
 import {
+  DEFAULT_ASSISTANT_CLI_PERMISSION_MODE,
   hostedAiEnabledInThisBuild,
   type AssistantHostDescriptor,
   type AssistantRouteState,
@@ -7,6 +8,7 @@ import {
 import {
   getActiveAssistantRoute,
   getAssistantHostDescriptorsForRuntime,
+  getDefaultAssistantRouteCandidates,
   getAssistantRouteLabel,
   getAssistantRouteReadinessLabel,
   isAssistantRouteSendBlocked,
@@ -38,6 +40,35 @@ export function resolveAssistantSendRoute(
   if (!preferred) return { status: 'blocked', preferred: null };
   if (!isAssistantRouteSendBlocked(state, hostDescriptors)) {
     return { status: 'selected', route: preferred };
+  }
+  if (
+    state.assistantRoute?.kind === 'cli' &&
+    preferred.kind === 'cli' &&
+    preferred.transport === 'claude-agent-sdk' &&
+    !preferred.customHarnessId &&
+    (preferred.permissionMode ?? DEFAULT_ASSISTANT_CLI_PERMISSION_MODE) === 'native-cli' &&
+    !state.agentDetectError &&
+    state.agentDetection?.claudeCode.auth === 'unauthenticated' &&
+    state.agentDetection.codex?.authMode === 'chatgpt' &&
+    !state.cliExecutablePathOverrides?.['claude-agent-sdk'] &&
+    !state.cliExecutablePathOverrides?.['codex-sdk'] &&
+    !state.cliModelSettings?.['codex-sdk']?.serviceTier
+  ) {
+    const codex = getDefaultAssistantRouteCandidates(state, hostDescriptors).find(
+      ({ selection, availability }) =>
+        selection.kind === 'cli' &&
+        selection.transport === 'codex-sdk' &&
+        !selection.customHarnessId &&
+        availability === 'ready'
+    );
+    if (codex) {
+      return {
+        status: 'fallback',
+        route: codex.selection,
+        preferred,
+        preferredReadiness: 'needs-login',
+      };
+    }
   }
   return { status: 'blocked', preferred };
 }

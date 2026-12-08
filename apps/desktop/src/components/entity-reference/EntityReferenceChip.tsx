@@ -24,6 +24,7 @@ import { iconForEntityKind, referenceIconPresentation } from '../icons/entity-ic
 import type { EntityColorContext } from '../../shared/entity-color-family';
 import { ActionMenu } from '../ActionMenu';
 import { useReferenceEntityType, type ReferenceTypeLookup } from './useReferenceEntityType';
+import { useCatalogResourceType } from './useCatalogResourceType';
 import { ReferenceChipSurface } from '../ui/controls';
 
 function pointerIsOnChipRemove(target: EventTarget | null): boolean {
@@ -36,6 +37,7 @@ export interface EntityReferenceChipProps {
   entityType: string;
   kindLabel?: string;
   typeLookup?: ReferenceTypeLookup;
+  resourceLookup?: string | null;
   iconKind?: string;
   iconOverride?: ReactNode;
   iconContext?: EntityColorContext;
@@ -64,8 +66,9 @@ interface MenuAction {
 }
 
 function EntityReferenceChipInner({
-  entityType,
+  entityType: declaredType,
   typeLookup,
+  resourceLookup,
   kindLabel: kindLabelOverride,
   iconKind: iconKindOverride,
   iconOverride,
@@ -88,11 +91,17 @@ function EntityReferenceChipInner({
 }: EntityReferenceChipProps) {
   const displayLabel = preserveExtension ? label : stripDisplayExtension(label);
   const resolvedType = useReferenceEntityType(typeLookup);
+  const catalogResource = useCatalogResourceType(declaredType, resourceLookup);
+  const entityType = catalogResource.entityType ?? declaredType;
+  const declaredPresentation = entityType === declaredType;
   const fallback = namedEntityTypePresentation(resolveNamedEntityType({ type: entityType }));
-  const kindLabel = resolvedType?.kindLabel ?? kindLabelOverride ?? fallback.kindLabel;
+  const kindLabel =
+    resolvedType?.kindLabel ??
+    (declaredPresentation ? kindLabelOverride : undefined) ??
+    fallback.kindLabel;
   const iconKind =
     resolvedType?.iconKind ??
-    iconKindOverride ??
+    (declaredPresentation ? iconKindOverride : undefined) ??
     (entityTypeIconKind(entityType) ? fallback.iconKind : entityType);
   const displayDetail = `${displayLabel} · ${kindLabel}${unavailable ? ' · Unavailable' : ''}`;
   const resolvedPrimaryAction =
@@ -128,12 +137,13 @@ function EntityReferenceChipInner({
       registryKind: resolvedType?.registryKind,
       iconContext: {
         ...iconContext,
+        ...catalogResource.iconContext,
         ...(resolvedType?.registryKind ? { kind: resolvedType.registryKind } : {}),
         ...resolvedType?.iconContext,
       },
     });
     return iconForEntityKind(kind, 'h-3.5 w-3.5', context);
-  }, [entityType, iconKind, iconContext, resolvedType]);
+  }, [entityType, iconKind, iconContext, catalogResource.iconContext, resolvedType]);
   const icon = iconOverride ?? defaultIcon;
   const actions = useMemo<MenuAction[]>(() => {
     if (unavailable || busy) return [];
@@ -249,7 +259,7 @@ function EntityReferenceChipInner({
         tabIndex={hasPrimaryAction || unavailable ? 0 : -1}
         aria-label={displayLabel ? `${displayLabel}, ${kindLabel}` : kindLabel}
         aria-disabled={unavailable ? 'true' : undefined}
-        aria-busy={busy ? 'true' : undefined}
+        aria-busy={busy || catalogResource.pending ? 'true' : undefined}
         aria-describedby={showDetail ? detailId : undefined}
         onFocus={() => setFocused(true)}
         onBlur={(event) => {

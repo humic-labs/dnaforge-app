@@ -1,6 +1,6 @@
 'use client';
 
-import { MenuNativeSelect } from '@waypoint/ui-components';
+import { StructureColorSelect } from './StructureColorSelect';
 
 import { memo, useState, useRef } from 'react';
 import type {
@@ -107,18 +107,18 @@ export const ViewerControls = memo(function ViewerControls({
         {}
         <div className="flex flex-col gap-1">
           <span className="text-[10px] text-fg-muted uppercase tracking-wide">Color</span>
-          <MenuNativeSelect
-            aria-label="Structure color mode"
+          <StructureColorSelect
+            extensions={proteinExtensions}
+            label="Structure color mode"
             value={colorMode}
-            onChange={(e) => onColorModeChange(e.target.value as Structure3dColorMode)}
-            data-testid="color-mode-select"
+            onChange={onColorModeChange}
           >
             {colorOptions.map((opt) => (
               <option key={opt.value} value={opt.value}>
                 {opt.label}
               </option>
             ))}
-          </MenuNativeSelect>
+          </StructureColorSelect>
         </div>
 
         {}
@@ -212,18 +212,18 @@ export const ViewerControls = memo(function ViewerControls({
       {}
       <div className="flex items-center gap-2">
         <span className="text-xs text-fg-muted">Color:</span>
-        <MenuNativeSelect
-          aria-label="Structure color mode"
+        <StructureColorSelect
+          extensions={proteinExtensions}
+          label="Structure color mode"
           value={colorMode}
-          onChange={(e) => onColorModeChange(e.target.value as Structure3dColorMode)}
-          data-testid="color-mode-select"
+          onChange={onColorModeChange}
         >
           {colorOptions.map((opt) => (
             <option key={opt.value} value={opt.value}>
               {opt.label}
             </option>
           ))}
-        </MenuNativeSelect>
+        </StructureColorSelect>
       </div>
 
       <div className="w-px h-4 bg-border" />

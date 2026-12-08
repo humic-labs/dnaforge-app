@@ -62,6 +62,7 @@ interface WorkspaceReconcileOptions {
 }
 
 interface ManagedWorkspaceReconcileMutationOptions {
+  prepareLooseSources?: boolean;
   signal?: AbortSignal;
   mutationToken?: string;
   waitForMutationAvailability?: boolean;
@@ -119,10 +120,23 @@ export async function withManagedWorkspaceReconcileMutation<T>(
       rootPath,
       (mutationToken) => operation(mutationToken, managedRepo),
       undefined,
-      { waitForAvailability: options.waitForMutationAvailability }
+      { waitForAvailability: options.waitForMutationAvailability, prepareLooseSources: !managedRepo && options.prepareLooseSources }
     );
   }
   return operation(options.mutationToken, managedRepo);
+}
+
+async function isReadOnlyWorkspaceRoot(rootPath: string): Promise<boolean> {
+  const owners = await platform().db.select<
+    Array<{ access_mode?: string | null; access_role?: string | null }>
+  >(
+    'SELECT w.access_mode,b.access_role FROM workspaces w LEFT JOIN workspace_sync_bindings b ON b.workspace_id=w.id WHERE w.path=?',
+    [rootPath]
+  );
+  return (
+    owners.length > 0 &&
+    owners.every((owner) => owner.access_mode === 'reference' || owner.access_role === 'viewer')
+  );
 }
 
 async function reconcileWorkspaceRootWithinMutation(
@@ -189,7 +203,12 @@ async function reconcileWorkspaceRootWithinMutation(
     result.entityArtifactDiscoveryComplete = true;
   } else {
     const migrate = platform().workspace.migrateLegacyProjectFiles;
-    if (options.healManagedHead !== false && !nativeManifestError && migrate) {
+    if (
+      options.healManagedHead !== false &&
+      !nativeManifestError &&
+      migrate &&
+      !(await isReadOnlyWorkspaceRoot(rootPath))
+    ) {
       try {
         fileMigration = await migrate({
           repoPath: rootPath,
@@ -223,6 +242,7 @@ async function reconcileWorkspaceRootWithinMutation(
     } else {
       try {
         const discovery = await discoverArtifacts({
+          deferNewSequenceHashes: Boolean(options.mutationToken),
           rootPath,
           knownFiles: knownFiles
             .filter((file) => file.status !== 'historical' && file.file_kind !== 'folder')
@@ -329,6 +349,7 @@ const MAX_FILES = 10000;
 const MAX_DEPTH = 40;
 
 type PendingRegistryFile = Readonly<{
+  discoveryRevision?: string;
   path: string;
   fileKind: string;
   entityType: CatalogEntityType;
@@ -481,6 +502,7 @@ async function reconcileWorkspaceProjection(
       if (isTextSequenceFileKind(candidate.fileKind)) {
         currentRegistryFiles.push({ path: candidate.path, contentHash: candidate.contentHash });
         pendingRegistryFiles.push({
+          discoveryRevision: candidate.discoveryRevision,
           path: candidate.path,
           fileKind: candidate.fileKind,
           entityType,
@@ -533,6 +555,7 @@ async function reconcileWorkspaceProjection(
         fileKind: file.fileKind,
         workspaceRoot: rootPath,
         contentHash: file.contentHash,
+        discoveryRevision: file.discoveryRevision,
         sizeBytes: file.sizeBytes,
         modifiedAt: file.modifiedAt,
         metadata: { discoveredFrom: 'workspace-main-projection' },

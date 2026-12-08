@@ -1,5 +1,24 @@
+import { stripTrailingSep } from '@waypoint/scientific-artifacts/shared/path-boundary';
+
 const inFlightByRoot = new Map<string, Set<Promise<unknown>>>();
 const tailByRoot = new Map<string, Promise<unknown>>();
+const migratingReconcileStartByRoot = new Map<string, number>();
+let reconcileMark = 0;
+
+export function nextWorkspaceReconcileMark(): number {
+  reconcileMark += 1;
+  return reconcileMark;
+}
+
+export function recordCompletedMigratingReconcile(workspaceRoot: string, startMark: number): void {
+  const root = stripTrailingSep(workspaceRoot);
+  if ((migratingReconcileStartByRoot.get(root) ?? 0) < startMark)
+    migratingReconcileStartByRoot.set(root, startMark);
+}
+
+export function migratingReconcileCompletedSince(workspaceRoot: string, mark: number): boolean {
+  return (migratingReconcileStartByRoot.get(stripTrailingSep(workspaceRoot)) ?? 0) > mark;
+}
 
 export interface TrackedWorkspaceReconcileOptions {
   ordered?: boolean;

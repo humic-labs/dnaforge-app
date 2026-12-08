@@ -18,8 +18,8 @@ vi.mock('electron', () => ({
   protocol: {},
   safeStorage: { setUsePlainTextEncryption: native.plaintext },
 }));
-vi.mock('./ipc/assembly-annotation-scene-scheme', () => ({
-  registerAssemblyAnnotationSceneScheme: vi.fn(),
+vi.mock('./privileged-schemes', () => ({
+  registerPrivilegedSchemes: vi.fn(),
 }));
 vi.mock('./native-crash-reporter-start', () => ({ startNativeCrashReporter: vi.fn() }));
 vi.mock('./sentry', () => ({ initSentryMain: vi.fn() }));
