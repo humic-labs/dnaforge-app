@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { policy } from './merge-policy.mjs';
 
 const script =
   process.env.DNAFORGE_QUALIFICATION_SCRIPT ??
@@ -45,7 +46,7 @@ function fixture(t) {
     workflowSha: '7'.repeat(40),
     runId: '123456',
     attempt: 2,
-    desktopShards: [1, 2, 3, 4, 5, 6, 7, 8],
+    desktopShards: Array.from({ length: policy.desktop.shards }, (_, index) => index + 1),
     coverage: { nativeRequired: true, journeys: [...journeys] },
   };
   const manifestFile = path.join(root, 'manifest.json');

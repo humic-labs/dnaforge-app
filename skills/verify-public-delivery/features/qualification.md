@@ -39,7 +39,7 @@ independent inventory. It does not run the application test suite. The existing
 inventory jobs run this adapter check before discovering the full suite.
 
 These checks supply small report fixtures to the production assessor. The
-positive controls include all eight desktop shards and all six native journeys.
+positive controls include all declared desktop shards and all six native journeys.
 Negative controls alter one source identity, report, shard, file, outcome or
 skip allowance at a time. Preserve the command, exit status and source commit
 alongside its output.
