@@ -6,6 +6,8 @@ export interface GutterRow {
   groupId?: string;
   label: string;
   visible: boolean;
+  visibilityChecked?: boolean;
+  visibilityLabel?: string;
   removable: boolean;
   togglable: boolean;
   trackId?: string;

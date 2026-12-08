@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   applyTrackInstanceCommand as edit,
   parseTrackStack,
+  trackInstanceActions,
   type TrackStack,
 } from './track-instance';
 
@@ -83,6 +84,26 @@ const indexed: TrackStack = [
 ];
 
 describe('track instances', () => {
+  it('advertises only row actions accepted by the command handler', () => {
+    for (const tracks of [stack, indexed]) {
+      for (const track of tracks) {
+        const actions = trackInstanceActions(tracks, track);
+        for (const command of [
+          { type: 'visibility' as const, id: track.id, visible: !track.visible },
+          { type: 'resize' as const, id: track.id, heightPx: 80 },
+          { type: 'remove' as const, id: track.id },
+          { type: 'gain' as const, id: track.id, gain: 2 },
+        ]) {
+          const apply = () => edit(tracks, command);
+          if (actions[command.type]) expect(apply, track.label).not.toThrow();
+          else expect(apply, track.label).toThrow();
+        }
+      }
+    }
+    expect(trackInstanceActions(indexed, indexed[0], 'with-dependent-tracks').remove).toBe(true);
+    expect(trackInstanceActions(stack, stack[1])).toMatchObject({ move: true, visibility: false });
+    expect(trackInstanceActions(stack, stack[3])).toMatchObject({ move: false, visibility: true });
+  });
   it('uses instance identity and an explicit group header when two views share one read', () => {
     const parsed = parseTrackStack(JSON.parse(JSON.stringify(stack)));
     const result = edit(parsed, { type: 'gain', id: 'f', gain: 4 });

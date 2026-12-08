@@ -128,4 +128,3 @@ export function selectableCardClass(
 
 export const UI_TRACK_GUTTER_BACKGROUND_CLASS =
   'bg-[var(--indexed-viewer-track-background,hsl(var(--color-bg)))]';
-export const UI_READ_TRACK_GUTTER_CLASS = 'max-w-[40%]';

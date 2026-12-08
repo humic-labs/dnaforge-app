@@ -29,7 +29,12 @@ import { RefreshIcon } from '../../../components/icons';
 import { PortalMenu } from '../../../components/PortalMenu';
 import { Button, UI_PROSE_WRAP_CLASS } from '../../../components/ui';
 import { platform } from '../../../platform';
-import { isIndexedBbiTrackSource } from '@waypoint/genome-data';
+import {
+  isIndexedBbiTrackSource,
+  trackInstanceActions,
+  trackInstanceDependsOn,
+} from '@waypoint/genome-data';
+import { indexedTrackStack } from '../indexed-track-instance';
 import { relinkIndexedBbiTrack } from '../relink-indexed-bbi-track';
 import { useToastStore } from '../../../stores/toast-store';
 import type { GenomeSourceCredentialInput } from '../../../shared/genome-source-credentials';
@@ -272,7 +277,8 @@ export function IndexedViewerTrackGutter({
   const collapsed = useTrackGutterLayoutStore(
     (state) => state.collapsedByTabId[laneOwnerId] ?? false
   );
-  const { cytobandVisible, cytoband, setCytobandVisible } = useIndexedTrackPresentation(laneOwnerId);
+  const { cytobandVisible, cytoband, setCytobandVisible } =
+    useIndexedTrackPresentation(laneOwnerId);
   const [addDialogOpen, setAddDialogOpen] = useState(false);
   const [rememberedCatalogLanes, setRememberedCatalogLanes] = useState<ReadonlyMap<string, string>>(
     () => new Map()
@@ -485,6 +491,20 @@ export function IndexedViewerTrackGutter({
       webglRef.current?.setTrackPresentationOrder(rendererOrderForOwnerOrder(ownerOrder)) ?? false,
     [rendererOrderForOwnerOrder, webglRef]
   );
+  const dataGutterLanes = useMemo(() => {
+    const stack = indexedTrackStack(dataLanes);
+    return dataLanes.map((lane, i) => {
+      const allowed = trackInstanceActions(stack, stack[i], 'with-dependent-tracks');
+      return {
+        dataset: lane.dataset,
+        visible: lane.visible,
+        bucket: lane.bucket,
+        removable: allowed.remove,
+        togglable: allowed.visibility,
+        reorderable: allowed.move && lane.bucket === laneOwnerId,
+      };
+    });
+  }, [dataLanes, laneOwnerId]);
   const rows = useMemo(
     () =>
       buildLaneGutterRows({
@@ -494,12 +514,7 @@ export function IndexedViewerTrackGutter({
         cytobandTrack: cytoband,
         annotationVisibleCount: visibleTypes.size,
         dataLanes: [
-          ...dataLanes.map((lane) => ({
-            dataset: lane.dataset,
-            visible: lane.visible,
-            bucket: lane.bucket,
-            reorderable: lane.bucket === laneOwnerId,
-          })),
+          ...dataGutterLanes,
           ...(dataLayerControls?.rows.map((layer) => ({
             dataset: { trackId: layer.trackId ?? `sequence-data-${layer.id}`, label: layer.label },
             visible: layer.visible,
@@ -514,9 +529,8 @@ export function IndexedViewerTrackGutter({
       bands,
       cytobandVisible,
       cytoband,
-      dataLanes,
+      dataGutterLanes,
       dataLayerControls,
-      laneOwnerId,
       visibleTypes.size,
     ]
   );
@@ -562,14 +576,10 @@ export function IndexedViewerTrackGutter({
   const handleRemove = useCallback(
     async (row: GutterRow) => {
       if (row.kind !== 'data' || !row.bucket || !row.trackId) return;
-      const dependentCount = useLaneContractStore
-        .getState()
-        .lanesForOwner(row.bucket)
-        .filter(
-          (lane) =>
-            lane.dataset.experimentalHybrid?.alignmentTrackId === row.trackId ||
-            lane.dataset.experimentalHybrid?.quantitativeTrackId === row.trackId
-        ).length;
+      const targetId = row.trackId;
+      const dependentCount = indexedTrackStack(
+        useLaneContractStore.getState().lanesForOwner(row.bucket)
+      ).filter((candidate) => trackInstanceDependsOn(candidate, targetId)).length;
       const confirmed = await confirmDialog({
         title: userMessage('dialog.remove-track'),
         message:
@@ -2177,10 +2187,7 @@ function defaultTrackPresentationPatch(lane: Lane, canSetColor: boolean): TrackP
   };
 }
 
-function presentationPatchMatchesDataset(
-  lane: Lane,
-  patch: TrackPresentationPatch
-): boolean {
+function presentationPatchMatchesDataset(lane: Lane, patch: TrackPresentationPatch): boolean {
   const { dataset } = lane;
   const next = applyTrackPresentationPatch(lane, patch);
   const currentQuantitative = isQuantitativeDataset(dataset)

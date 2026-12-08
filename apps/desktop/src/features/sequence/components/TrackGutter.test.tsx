@@ -604,6 +604,65 @@ describe('TrackGutter', () => {
     expect(onRemove).toHaveBeenCalledWith(expect.objectContaining({ id: '__legacy__:p1' }));
   });
 
+  it('uses the shared row actions for a sample and its children and ends the group at the last member', () => {
+    const header = dataRow({
+      id: 'sample',
+      trackId: 'sample',
+      kind: 'group',
+      label: 'Clone 10',
+      removable: false,
+      reorderable: true,
+      visibilityChecked: false,
+      visibilityLabel: 'Show consensus for Clone 10',
+      band: { topPx: 0, heightPx: 24 },
+    });
+    const first = dataRow({
+      id: 'forward',
+      trackId: 'forward',
+      label: 'Forward',
+      groupId: 'sample',
+      reorderable: true,
+      band: { topPx: 24, heightPx: 120 },
+    });
+    const last = dataRow({
+      ...first,
+      id: 'reverse',
+      trackId: 'reverse',
+      label: 'Reverse',
+      band: { topPx: 144, heightPx: 120 },
+    });
+    const ungrouped = dataRow({
+      id: 'single',
+      label: 'Ungrouped',
+      band: { topPx: 264, heightPx: 100 },
+    });
+    const onRemove = vi.fn();
+    const onToggleVisible = vi.fn();
+    render(
+      <TrackGutter
+        rows={[header, first, last, ungrouped]}
+        onToggleVisible={onToggleVisible}
+        onRemove={onRemove}
+        onMoveDataRow={noop}
+        hasDataSettings={(row) => row.kind === 'data'}
+        renderDataControls={() => null}
+      />
+    );
+    for (const id of ['sample', 'forward', 'reverse'])
+      expect(screen.getByTestId(`track-gutter-drag-grip-${id}`)).toBeVisible();
+    expect(screen.getByRole('checkbox', { name: 'Show consensus for Clone 10' })).not.toBeChecked();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Show consensus for Clone 10' }));
+    expect(onToggleVisible).toHaveBeenCalledWith(header);
+    expect(screen.queryByRole('button', { name: 'Remove Clone 10' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Open settings for Clone 10' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Forward' }));
+    expect(onRemove).toHaveBeenCalledWith(first);
+    expect(screen.getByTestId('track-gutter-row-forward')).toHaveClass('track-gutter-member');
+    expect(screen.getByTestId('track-gutter-row-forward')).not.toHaveAttribute('data-group-end');
+    expect(screen.getByTestId('track-gutter-row-reverse')).toHaveAttribute('data-group-end');
+    expect(screen.getByTestId('track-gutter-row-single')).not.toHaveClass('track-gutter-member');
+  });
+
   it('moves data tracks from a dedicated drag handle without making the whole row draggable', () => {
     const onMoveDataRow = vi.fn();
     render(

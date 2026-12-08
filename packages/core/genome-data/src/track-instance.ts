@@ -132,7 +132,9 @@ export const trackInstanceSchema = z.union([
   }),
   signal.extend({
     kind: z.literal('quantitative'),
-    projection: z.object({contig: id, referenceBasesSha256: z.string().regex(/^[a-f0-9]{64}$/)}).strict(),
+    projection: z
+      .object({ contig: id, referenceBasesSha256: z.string().regex(/^[a-f0-9]{64}$/) })
+      .strict(),
     binding: sourceBindingSchema('quantitative-signal', alignmentFrameSchema),
   }),
   signal.extend({
@@ -295,6 +297,42 @@ function ungroupMember(track: TrackInstance): TrackInstance {
   return member;
 }
 
+export function trackInstanceDependsOn(row: TrackInstance, trackId: string): boolean {
+  return (
+    row.kind === 'signal-read-pileup' &&
+    (row.readsTrackId === trackId || ('signalTrackId' in row && row.signalTrackId === trackId))
+  );
+}
+
+export function trackInstanceActions(
+  stack: TrackStack,
+  track: TrackInstance,
+  removal: 'track-only' | 'with-dependent-tracks' = 'track-only'
+) {
+  const isGroup = track.kind === 'group';
+  const isReference = track.kind === 'reference';
+  const isConsensusHeader =
+    track.kind === 'consensus' &&
+    stack.some(
+      (owner) =>
+        owner.kind === 'group' &&
+        owner.groupType === 'sample' &&
+        owner.consensusTrackId === track.id
+    );
+  const ownsTracks =
+    isGroup && (track.groupType === 'sample' || stack.some((child) => child.groupId === track.id));
+  const hasDependents =
+    removal === 'track-only' && stack.some((row) => trackInstanceDependsOn(row, track.id));
+  return {
+    visibility: !isReference && !isGroup,
+    resize: !isReference && !isGroup,
+    move: !isReference && !isConsensusHeader,
+    remove: !isReference && !isConsensusHeader && !ownsTracks && !hasDependents,
+    gain: track.kind === 'sanger',
+    ungroup: isGroup && track.groupType === 'user',
+  };
+}
+
 export function applyTrackInstanceCommand(
   stack: TrackStack,
   input: TrackInstanceCommand
@@ -333,24 +371,23 @@ export function applyTrackInstanceCommand(
   } else {
     if (!track) throw new Error('Track instance is missing.');
     const group = track.kind === 'group';
-    const header = stack.some(
-      (t) => t.kind === 'group' && t.groupType === 'sample' && t.consensusTrackId === track.id
-    );
+    const allowed = trackInstanceActions(stack, track);
     const replace = (updated: TrackInstance) => stack.map((t) => (t === track ? updated : t));
     switch (command.type) {
       case 'visibility':
-        if (group || track.kind === 'reference')
-          throw new Error('This row has no visibility control.');
+        if (!allowed.visibility) throw new Error('This row has no visibility control.');
         next = replace({ ...track, visible: command.visible });
         break;
       case 'resize':
-        if (group || track.kind === 'reference') throw new Error('This row has no height control.');
+        if (!allowed.resize) throw new Error('This row has no height control.');
         next = replace({ ...track, heightPx: command.heightPx });
         break;
-      case 'gain':
-        if (track.kind !== 'sanger') throw new Error('Only a Sanger read has a gain control.');
-        next = replace({ ...track, gain: command.gain });
+      case 'gain': {
+        if (!allowed.gain) throw new Error('Only a Sanger read has a gain control.');
+        const updated = { ...track, gain: command.gain };
+        next = replace(updated);
         break;
+      }
       case 'label':
       case 'rename-group':
         if ((command.type === 'rename-group' && !group) || (group && track.groupType === 'sample'))
@@ -361,23 +398,17 @@ export function applyTrackInstanceCommand(
         next = replace(applyTrackInstancePresentation(track, command.patch));
         break;
       case 'ungroup':
-        if (!group || track.groupType !== 'user')
-          throw new Error('Only a user group can be dissolved.');
+        if (!allowed.ungroup) throw new Error('Only a user group can be dissolved.');
         next = stack
           .filter((t) => t !== track)
           .map((t) => (t.groupId === track.id ? ungroupMember(t) : t));
         break;
       case 'remove':
-        if (
-          track.kind === 'reference' ||
-          header ||
-          (group && (track.groupType === 'sample' || stack.some((t) => t.groupId === track.id)))
-        )
-          throw new Error('This row owns other tracks or anchors the view.');
+        if (!allowed.remove) throw new Error('This row owns other tracks or anchors the view.');
         next = stack.filter((t) => t !== track);
         break;
       case 'move': {
-        if (track.kind === 'reference' || header || (group && command.groupId))
+        if (!allowed.move || (group && command.groupId))
           throw new Error('This row cannot move to the requested position.');
         if (command.groupId !== track.groupId && (sample(command.groupId) || sample(track.groupId)))
           throw new Error('Sample membership is fixed by its alignment.');

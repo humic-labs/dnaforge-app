@@ -15,6 +15,8 @@ import type {
 } from '@waypoint/genome-data';
 import {
   applyTrackInstanceCommand,
+  trackInstanceActions,
+  trackInstanceDependsOn,
   reorderTrackStack,
   type TrackInstancePresentationPatch,
 } from '@waypoint/genome-data';
@@ -327,23 +329,14 @@ export const useLaneContractStore = create<LaneContractState>((set, get) => ({
     }),
 
   removeLane: (ownerId, trackId) => {
-    if (!(get().lanesByOwnerId[ownerId] ?? []).some((lane) => lane.dataset.trackId === trackId)) {
-      return;
-    }
-    set((state) =>
-      commitOwnerLaneChange(
-        state,
-        ownerId,
-        (state.lanesByOwnerId[ownerId] ?? []).filter((lane) => {
-          if (lane.dataset.trackId === trackId) return false;
-          const composition = lane.dataset.experimentalHybrid;
-          return (
-            composition?.alignmentTrackId !== trackId &&
-            composition?.quantitativeTrackId !== trackId
-          );
-        })
-      )
+    const lanes = get().lanesByOwnerId[ownerId] ?? [];
+    const stack = indexedTrackStack(lanes);
+    const target = stack.find((row) => row.id === trackId);
+    if (!target || !trackInstanceActions(stack, target, 'with-dependent-tracks').remove) return;
+    const remaining = lanes.filter(
+      (lane, i) => lane.dataset.trackId !== trackId && !trackInstanceDependsOn(stack[i], trackId)
     );
+    set((state) => commitOwnerLaneChange(state, ownerId, remaining));
   },
 
   moveLane: (ownerId, trackId, targetTrackId, placement, historyMode = 'record') => {

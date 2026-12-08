@@ -16,10 +16,7 @@ import {
 } from 'react';
 
 import type { TrackPresentationDrag } from '@waypoint/genome-renderer/pure';
-import {
-  UI_TRACK_GUTTER_BACKGROUND_CLASS,
-  UI_READ_TRACK_GUTTER_CLASS,
-} from '../../../components/ui/styles';
+import { UI_TRACK_GUTTER_BACKGROUND_CLASS } from '../../../components/ui/styles';
 import { cn } from '../../../shared/lib/cn';
 import { Tooltip } from '../../../shared/components/Tooltip';
 import { safeFocus } from '../../../shared/utils/safeFocus';
@@ -66,7 +63,7 @@ export interface TrackGutterProps {
   onAddTrack?: () => void;
   onOpenMutationNavigator?: () => void;
   width?: number;
-  readLayout?: boolean;
+  maxWidth?: CSSProperties['maxWidth'];
   onResize?: (width: number) => void;
   collapsed?: boolean;
   annotationTrackRegistry?: ReadonlyArray<AnnotationTrackDefinition>;
@@ -387,19 +384,18 @@ function TrackHeightResizeHandle({
   );
 }
 
+type TrackDragActions = {
+  onMoveUp?: () => void;
+  onMoveDown?: () => void;
+  onPointerDown: (event: React.PointerEvent<HTMLElement>) => void;
+};
+
 function TrackDragHandle({
   row,
-  label,
   onMoveUp,
   onMoveDown,
   onPointerDown,
-}: {
-  row: GutterRow;
-  label?: ReactNode;
-  onMoveUp?: () => void;
-  onMoveDown?: () => void;
-  onPointerDown: (event: React.PointerEvent<HTMLButtonElement>) => void;
-}) {
+}: TrackDragActions & { row: GutterRow }) {
   return (
     <button
       type="button"
@@ -416,29 +412,22 @@ function TrackDragHandle({
           onMoveDown();
         }
       }}
-      className={cn(
-        'cursor-grab rounded outline-none focus-visible:ring-1 focus-visible:ring-accent active:cursor-grabbing',
-        label
-          ? 'block w-full min-w-0 text-left'
-          : 'wp-interactive flex h-6 w-5 shrink-0 items-center justify-center text-fg-subtle'
-      )}
+      className="track-gutter-affordance wp-interactive flex h-6 w-5 shrink-0 cursor-grab items-center justify-center rounded text-fg-subtle outline-none focus-visible:ring-1 focus-visible:ring-accent active:cursor-grabbing"
     >
-      {label ?? (
-        <svg
-          aria-hidden
-          data-testid={`track-gutter-drag-grip-${row.id}`}
-          className="h-[18px] w-3"
-          viewBox="0 0 12 18"
-          fill="currentColor"
-        >
-          <circle cx="3" cy="3" r="1.25" />
-          <circle cx="9" cy="3" r="1.25" />
-          <circle cx="3" cy="9" r="1.25" />
-          <circle cx="9" cy="9" r="1.25" />
-          <circle cx="3" cy="15" r="1.25" />
-          <circle cx="9" cy="15" r="1.25" />
-        </svg>
-      )}
+      <svg
+        aria-hidden
+        data-testid={`track-gutter-drag-grip-${row.id}`}
+        className="h-[18px] w-3"
+        viewBox="0 0 12 18"
+        fill="currentColor"
+      >
+        <circle cx="3" cy="3" r="1.25" />
+        <circle cx="9" cy="3" r="1.25" />
+        <circle cx="3" cy="9" r="1.25" />
+        <circle cx="9" cy="9" r="1.25" />
+        <circle cx="3" cy="15" r="1.25" />
+        <circle cx="9" cy="15" r="1.25" />
+      </svg>
     </button>
   );
 }
@@ -456,8 +445,7 @@ function RowBody({
   referenceControls,
   renderDataControls,
   dataRowTone,
-  dragHandle,
-  readLayout,
+  dragActions,
   dataSettingsExpanded,
   onToggleDataSettings,
   settingsButtonRef,
@@ -481,8 +469,7 @@ function RowBody({
   referenceControls?: ReactNode;
   renderDataControls?: (row: GutterRow, settingsExpanded: boolean) => ReactNode;
   dataRowTone?: (row: GutterRow) => TrackGutterDataTone;
-  dragHandle?: (label?: ReactNode) => ReactNode;
-  readLayout?: boolean;
+  dragActions?: TrackDragActions | null;
   dataSettingsExpanded?: boolean;
   onToggleDataSettings?: () => void;
   settingsButtonRef?: Ref<HTMLButtonElement>;
@@ -503,10 +490,10 @@ function RowBody({
     <input
       type="checkbox"
       data-testid={`track-gutter-visible-${row.id}`}
-      checked={row.visible}
+      checked={row.visibilityChecked ?? row.visible}
       onChange={() => onToggleVisible(row)}
-      aria-label={`Show ${row.label}`}
-      className="shrink-0 accent-blue-500 outline-none focus-visible:ring-1 focus-visible:ring-fg-subtle/30"
+      aria-label={row.visibilityLabel ?? `Show ${row.label}`}
+      className="track-gutter-affordance shrink-0 accent-blue-500 outline-none focus-visible:ring-1 focus-visible:ring-fg-subtle/30"
     />
   ) : null;
   const rowTone = dataRowTone?.(row) ?? 'default';
@@ -523,12 +510,13 @@ function RowBody({
   const nameText = (
     <span
       ref={nameRef}
-      tabIndex={readLayout && row.reorderable && dragHandle ? undefined : 0}
+      tabIndex={0}
+      onPointerDown={dragActions?.onPointerDown}
       data-testid={`track-gutter-name-${row.id}`}
       data-name-layout={wrappedDataName ? 'wrapped' : 'single-line'}
       className={`block min-w-0 flex-1 text-[12px] leading-[1.25] ${row.kind === 'group' ? 'font-semibold' : 'font-medium'} ${
         wrappedDataName ? 'h-full overflow-hidden whitespace-normal break-words' : 'truncate'
-      } ${row.visible ? 'text-fg' : 'text-fg-muted opacity-60'}`}
+      } ${dragActions ? 'cursor-grab active:cursor-grabbing' : ''} ${row.visible ? 'text-fg' : 'text-fg-muted opacity-60'}`}
     >
       {row.label}
     </span>
@@ -548,7 +536,7 @@ function RowBody({
       }}
       className={`min-w-0 flex-1 ${wrappedDataName ? 'h-full w-full overflow-hidden' : ''}`}
     >
-      {readLayout ? (dragHandle?.(nameText) ?? nameText) : nameText}
+      {nameText}
     </Tooltip>
   );
   const settingsControl =
@@ -574,7 +562,7 @@ function RowBody({
       data-testid={`track-gutter-remove-${row.id}`}
       onClick={() => onRemove(row)}
       aria-label={`Remove ${row.label}`}
-      className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-fg-subtle opacity-60 outline-none transition-colors hover:bg-danger/10 hover:text-danger hover:opacity-100 focus:opacity-100 focus-visible:bg-danger/10 focus-visible:text-danger group-hover:opacity-100"
+      className="track-gutter-action flex h-6 w-6 shrink-0 items-center justify-center rounded text-fg-subtle outline-none transition-colors hover:bg-danger/10 hover:text-danger focus-visible:bg-danger/10 focus-visible:text-danger focus-visible:ring-1 focus-visible:ring-accent"
     >
       <TrashIcon size={13} />
     </button>
@@ -582,44 +570,25 @@ function RowBody({
 
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col gap-1">
-      {readLayout ? (
-        <div className="flex min-w-0 items-start gap-1.5">
-          {statusDot}
-          {nameControl}
-          {settingsControl}
-        </div>
-      ) : wrappedDataName ? (
-        <>
-          <div
-            data-testid={`track-gutter-actions-${row.id}`}
-            data-control-placement="top-toolbar"
-            className="flex h-6 min-w-0 flex-none items-center gap-1.5"
-          >
-            <span className="flex min-w-0 items-center gap-1.5">
-              {dragHandle?.()}
-              {visibilityControl}
-              {statusDot}
-            </span>
-            <span className="min-w-0 flex-1" />
-            <span
-              data-testid={`track-gutter-action-cluster-${row.id}`}
-              className="track-gutter-action flex h-6 shrink-0 items-center"
-            >
-              {settingsControl}
-              {removeControl}
-            </span>
-          </div>
-          <div className="flex min-h-0 w-full min-w-0 flex-1 overflow-hidden">{nameControl}</div>
-        </>
-      ) : (
-        <div className="flex min-w-0 items-center gap-1.5">
-          {dragHandle?.()}
-          <span className="flex shrink-0">{visibilityControl}</span>
-          <span className="flex shrink-0">{statusDot}</span>
-          {nameControl}
+      <div
+        data-testid={wrappedDataName ? `track-gutter-actions-${row.id}` : undefined}
+        data-control-placement={wrappedDataName ? 'top-toolbar' : 'inline'}
+        className="flex h-6 min-w-0 flex-none items-center gap-1.5"
+      >
+        {dragActions && <TrackDragHandle row={row} {...dragActions} />}
+        {visibilityControl}
+        {statusDot}
+        {wrappedDataName ? <span className="min-w-0 flex-1" /> : nameControl}
+        <span
+          data-testid={`track-gutter-action-cluster-${row.id}`}
+          className="flex shrink-0 items-center"
+        >
           {settingsControl}
           {removeControl}
-        </div>
+        </span>
+      </div>
+      {wrappedDataName && (
+        <div className="flex min-h-0 w-full min-w-0 flex-1 overflow-hidden">{nameControl}</div>
       )}
       {showTypePicker ? (
         <AnnotationTypePicker
@@ -927,7 +896,7 @@ export function TrackGutter({
   onAddTrack,
   onOpenMutationNavigator,
   width = GUTTER_DEFAULT_WIDTH,
-  readLayout,
+  maxWidth,
   onResize,
   collapsed = false,
   annotationTrackRegistry,
@@ -1048,7 +1017,7 @@ export function TrackGutter({
         ? (previewPositions.get(entry.row.trackId) ?? entry.top)
         : entry.top,
   }));
-  const dragHandleFor = (row: GutterRow, label?: ReactNode): ReactNode => {
+  const dragActionsFor = (row: GutterRow): TrackDragActions | null => {
     if (
       (!onMoveDataRow && !onCommitDataRowOrder) ||
       (row.kind !== 'data' && row.kind !== 'group') ||
@@ -1064,213 +1033,207 @@ export function TrackGutter({
     const index = candidates.findIndex((candidate) => candidate.trackId === trackId);
     const previous = index > 0 ? candidates[index - 1] : null;
     const next = index >= 0 && index < candidates.length - 1 ? candidates[index + 1] : null;
-    return (
-      <TrackDragHandle
-        row={row}
-        label={label}
-        onMoveUp={
-          previous && onMoveDataRow
-            ? () => onMoveDataRow(trackId, previous.trackId, 'before')
-            : undefined
-        }
-        onMoveDown={
-          next && onMoveDataRow ? () => onMoveDataRow(trackId, next.trackId, 'after') : undefined
-        }
-        onPointerDown={(event) => {
-          if (event.button !== 0) return;
-          const gutter = gutterRef.current;
-          const rowElement = event.currentTarget.closest<HTMLElement>('[data-track-gutter-row]');
-          if (!gutter || !rowElement) return;
-          event.preventDefault();
-          event.stopPropagation();
-          cancelReorderRef.current?.();
-          const pointerId = event.pointerId;
-          const ownsCursor = !document.body.classList.contains('dragging-track-row');
-          document.body.classList.add('dragging-track-row');
-          const gutterBounds = gutter.getBoundingClientRect();
-          const bounds = rowElement.getBoundingClientRect();
-          const grabOffset = event.clientY - bounds.top;
-          const initialOrder = [...stableDataRowOrder];
-          const elements = Array.from(
-            gutter.querySelectorAll<HTMLElement>('[data-track-gutter-row]')
-          );
-          const elementsByTestId = new Map(elements.map((el) => [el.dataset.testid, el]));
-          const rowRects = new Map(
-            rows.flatMap((entry) => {
-              const element = elementsByTestId.get(`track-gutter-row-${entry.id}`);
-              return entry.trackId && entry.visible && element
-                ? [[entry.trackId, element.getBoundingClientRect()] as const]
-                : [];
-            })
-          );
-          const memberRects = (group: GutterRow) =>
-            rows.flatMap((entry) => {
-              if (group.kind !== 'group' || entry.groupId !== group.trackId || !entry.trackId)
-                return [];
-              const rect = rowRects.get(entry.trackId);
-              return rect ? [{ id: entry.trackId, rect }] : [];
-            });
-          const blockBottom = (group: GutterRow, fallback: number) =>
-            Math.max(fallback, ...memberRects(group).map(({ rect }) => rect.bottom));
-          const blockHeight = blockBottom(row, bounds.bottom) - bounds.top;
-          const members = memberRects(row);
-          const memberOffsets = members.length
-            ? new Map(members.map(({ id, rect }) => [id, rect.top - bounds.top]))
-            : undefined;
-          const peers = candidates.flatMap((candidate) => {
-            const rect = rowRects.get(candidate.trackId);
-            if (candidate.trackId === trackId || !rect) return [];
-            const bottom =
-              row.kind === 'group' || rows.some((child) => child.reorderScope === candidate.trackId)
-                ? blockBottom(candidate, rect.bottom)
-                : rect.bottom;
-            return [
-              {
-                trackId: candidate.trackId,
-                top: rect.top,
-                bottom,
-                center: (rect.top + bottom) / 2,
-              },
-            ];
+    return {
+      onMoveUp:
+        previous && onMoveDataRow
+          ? () => onMoveDataRow(trackId, previous.trackId, 'before')
+          : undefined,
+      onMoveDown:
+        next && onMoveDataRow ? () => onMoveDataRow(trackId, next.trackId, 'after') : undefined,
+      onPointerDown: (event) => {
+        if (event.button !== 0) return;
+        const gutter = gutterRef.current;
+        const rowElement = event.currentTarget.closest<HTMLElement>('[data-track-gutter-row]');
+        if (!gutter || !rowElement) return;
+        event.preventDefault();
+        event.stopPropagation();
+        cancelReorderRef.current?.();
+        const pointerId = event.pointerId;
+        const ownsCursor = !document.body.classList.contains('dragging-track-row');
+        document.body.classList.add('dragging-track-row');
+        const gutterBounds = gutter.getBoundingClientRect();
+        const bounds = rowElement.getBoundingClientRect();
+        const grabOffset = event.clientY - bounds.top;
+        const initialOrder = [...stableDataRowOrder];
+        const elements = Array.from(
+          gutter.querySelectorAll<HTMLElement>('[data-track-gutter-row]')
+        );
+        const elementsByTestId = new Map(elements.map((el) => [el.dataset.testid, el]));
+        const rowRects = new Map(
+          rows.flatMap((entry) => {
+            const element = elementsByTestId.get(`track-gutter-row-${entry.id}`);
+            return entry.trackId && entry.visible && element
+              ? [[entry.trackId, element.getBoundingClientRect()] as const]
+              : [];
+          })
+        );
+        const memberRects = (group: GutterRow) =>
+          rows.flatMap((entry) => {
+            if (group.kind !== 'group' || entry.groupId !== group.trackId || !entry.trackId)
+              return [];
+            const rect = rowRects.get(entry.trackId);
+            return rect ? [{ id: entry.trackId, rect }] : [];
           });
-          const peersFromBottom = [...peers].reverse();
-          const minTop = Math.min(bounds.top, ...peers.map((peer) => peer.top));
-          const maxTop =
-            Math.max(bounds.bottom, bounds.top + blockHeight, ...peers.map((peer) => peer.bottom)) -
-            blockHeight;
-          const drawAt = (top: number) =>
-            onPreviewDataRowDrag?.({
-              trackId,
-              topPx: top - gutterBounds.top,
-              ...(memberOffsets && { memberOffsets }),
-            });
-          let placement: { id: string; side: TrackMovePlacement } | null = null;
-          let finished = false;
-          setDraggingTrackId(trackId);
-          previewTrackOrderRef.current = initialOrder;
-          setPreviewTrackOrder(initialOrder);
-          drawAt(bounds.top);
-          const removeListeners = () => {
-            document.removeEventListener('pointermove', move);
-            document.removeEventListener('pointerup', up);
-            document.removeEventListener('pointercancel', cancel);
-            presentationEvents.remove(document, 'keydown', keyDown, true);
-            window.removeEventListener('blur', cancel);
-            gutter.removeEventListener('lostpointercapture', lostCapture);
-            if (gutter.hasPointerCapture?.(pointerId)) {
-              gutter.releasePointerCapture(pointerId);
-            }
-            if (ownsCursor) document.body.classList.remove('dragging-track-row');
-            cancelReorderRef.current = null;
-          };
-          const finish = (commit: boolean) => {
-            if (finished) return;
-            finished = true;
-            removeListeners();
-            if (commit) {
-              const order = previewTrackOrderRef.current ?? initialOrder;
-              if (onPreviewMoveDataRow) {
-                if (placement) onMoveDataRow?.(trackId, placement.id, placement.side);
-                else onCancelDataRowOrder?.();
-              } else if (onCommitDataRowOrder) onCommitDataRowOrder(order);
-              else if (!order.every((id, position) => id === initialOrder[position])) {
-                const position = order.indexOf(trackId);
-                const target = position > 0 ? order[position - 1] : order[position + 1];
-                if (target) onMoveDataRow?.(trackId, target, position > 0 ? 'after' : 'before');
-              }
-            } else onCancelDataRowOrder?.();
-            onPreviewDataRowDrag?.(null);
-            previewTrackOrderRef.current = null;
-            setDraggingTrackId(null);
-            setPreviewTrackOrder(null);
-          };
-          const preview = (clientY: number) => {
+        const blockBottom = (group: GutterRow, fallback: number) =>
+          Math.max(fallback, ...memberRects(group).map(({ rect }) => rect.bottom));
+        const blockHeight = blockBottom(row, bounds.bottom) - bounds.top;
+        const members = memberRects(row);
+        const memberOffsets = members.length
+          ? new Map(members.map(({ id, rect }) => [id, rect.top - bounds.top]))
+          : undefined;
+        const peers = candidates.flatMap((candidate) => {
+          const rect = rowRects.get(candidate.trackId);
+          if (candidate.trackId === trackId || !rect) return [];
+          const bottom =
+            row.kind === 'group' || rows.some((child) => child.reorderScope === candidate.trackId)
+              ? blockBottom(candidate, rect.bottom)
+              : rect.bottom;
+          return [
+            {
+              trackId: candidate.trackId,
+              top: rect.top,
+              bottom,
+              center: (rect.top + bottom) / 2,
+            },
+          ];
+        });
+        const peersFromBottom = [...peers].reverse();
+        const minTop = Math.min(bounds.top, ...peers.map((peer) => peer.top));
+        const maxTop =
+          Math.max(bounds.bottom, bounds.top + blockHeight, ...peers.map((peer) => peer.bottom)) -
+          blockHeight;
+        const drawAt = (top: number) =>
+          onPreviewDataRowDrag?.({
+            trackId,
+            topPx: top - gutterBounds.top,
+            ...(memberOffsets && { memberOffsets }),
+          });
+        let placement: { id: string; side: TrackMovePlacement } | null = null;
+        let finished = false;
+        setDraggingTrackId(trackId);
+        previewTrackOrderRef.current = initialOrder;
+        setPreviewTrackOrder(initialOrder);
+        drawAt(bounds.top);
+        const removeListeners = () => {
+          document.removeEventListener('pointermove', move);
+          document.removeEventListener('pointerup', up);
+          document.removeEventListener('pointercancel', cancel);
+          presentationEvents.remove(document, 'keydown', keyDown, true);
+          window.removeEventListener('blur', cancel);
+          gutter.removeEventListener('lostpointercapture', lostCapture);
+          if (gutter.hasPointerCapture?.(pointerId)) {
+            gutter.releasePointerCapture(pointerId);
+          }
+          if (ownsCursor) document.body.classList.remove('dragging-track-row');
+          cancelReorderRef.current = null;
+        };
+        const finish = (commit: boolean) => {
+          if (finished) return;
+          finished = true;
+          removeListeners();
+          if (commit) {
+            const order = previewTrackOrderRef.current ?? initialOrder;
             if (onPreviewMoveDataRow) {
-              const top = Math.max(minTop, Math.min(clientY - grabOffset, maxTop));
-              drawAt(top);
-              const above = peers.find((peer) => peer.top < bounds.top && top < peer.center);
-              const below = peersFromBottom.find(
-                (peer) => peer.top >= bounds.bottom && top + blockHeight > peer.center
-              );
-              const target = above ?? below;
-              const side = above ? 'before' : 'after';
-              if (!target) {
-                if (placement) onCancelDataRowOrder?.();
-                placement = null;
-              } else if (placement?.id !== target.trackId || placement.side !== side) {
-                placement = { id: target.trackId, side };
-                onPreviewMoveDataRow(trackId, target.trackId, side);
-              }
-              return;
+              if (placement) onMoveDataRow?.(trackId, placement.id, placement.side);
+              else onCancelDataRowOrder?.();
+            } else if (onCommitDataRowOrder) onCommitDataRowOrder(order);
+            else if (!order.every((id, position) => id === initialOrder[position])) {
+              const position = order.indexOf(trackId);
+              const target = position > 0 ? order[position - 1] : order[position + 1];
+              if (target) onMoveDataRow?.(trackId, target, position > 0 ? 'after' : 'before');
             }
-            const target = peers.find((peer) => clientY < peer.center) ?? peers.at(-1);
-            const order = target
-              ? moveTrackOrder(
-                  initialOrder,
-                  trackId,
-                  target.trackId,
-                  clientY < target.center ? 'before' : 'after'
-                )
-              : initialOrder;
-            if (!order.every((id, position) => id === previewTrackOrderRef.current?.[position])) {
-              previewTrackOrderRef.current = order;
-              setPreviewTrackOrder(order);
-              onPreviewDataRowOrder?.(order);
+          } else onCancelDataRowOrder?.();
+          onPreviewDataRowDrag?.(null);
+          previewTrackOrderRef.current = null;
+          setDraggingTrackId(null);
+          setPreviewTrackOrder(null);
+        };
+        const preview = (clientY: number) => {
+          if (onPreviewMoveDataRow) {
+            const top = Math.max(minTop, Math.min(clientY - grabOffset, maxTop));
+            drawAt(top);
+            const above = peers.find((peer) => peer.top < bounds.top && top < peer.center);
+            const below = peersFromBottom.find(
+              (peer) => peer.top >= bounds.bottom && top + blockHeight > peer.center
+            );
+            const target = above ?? below;
+            const side = above ? 'before' : 'after';
+            if (!target) {
+              if (placement) onCancelDataRowOrder?.();
+              placement = null;
+            } else if (placement?.id !== target.trackId || placement.side !== side) {
+              placement = { id: target.trackId, side };
+              onPreviewMoveDataRow(trackId, target.trackId, side);
             }
-            onPreviewDataRowDrag?.({
-              trackId,
-              topPx: clientY - grabOffset - gutterBounds.top,
-            });
-          };
-          function move(moveEvent: PointerEvent) {
-            if (moveEvent.pointerId !== pointerId) return;
-            moveEvent.preventDefault();
-            preview(moveEvent.clientY);
+            return;
           }
-          function up(upEvent: PointerEvent) {
-            if (upEvent.pointerId !== pointerId) return;
-            const parentBounds = gutter!.parentElement?.getBoundingClientRect();
-            const dropBounds =
-              parentBounds && parentBounds.width > 0 && parentBounds.height > 0
-                ? parentBounds
-                : gutterBounds;
-            const inside =
-              upEvent.clientX >= dropBounds.left &&
-              upEvent.clientX <= dropBounds.right &&
-              upEvent.clientY >= dropBounds.top &&
-              upEvent.clientY <= dropBounds.bottom;
-            if (inside) preview(upEvent.clientY);
-            finish(inside);
+          const target = peers.find((peer) => clientY < peer.center) ?? peers.at(-1);
+          const order = target
+            ? moveTrackOrder(
+                initialOrder,
+                trackId,
+                target.trackId,
+                clientY < target.center ? 'before' : 'after'
+              )
+            : initialOrder;
+          if (!order.every((id, position) => id === previewTrackOrderRef.current?.[position])) {
+            previewTrackOrderRef.current = order;
+            setPreviewTrackOrder(order);
+            onPreviewDataRowOrder?.(order);
           }
-          function cancel(cancelEvent?: Event) {
-            if (
-              cancelEvent &&
-              'pointerId' in cancelEvent &&
-              (cancelEvent as PointerEvent).pointerId !== pointerId
-            )
-              return;
-            finish(false);
-          }
-          function lostCapture(captureEvent: PointerEvent) {
-            if (captureEvent.pointerId === pointerId) finish(false);
-          }
-          function keyDown(keyEvent: KeyboardEvent) {
-            if (keyEvent.key !== 'Escape') return;
-            keyEvent.preventDefault();
-            keyEvent.stopPropagation();
-            finish(false);
-          }
-          cancelReorderRef.current = cancel;
-          document.addEventListener('pointermove', move);
-          document.addEventListener('pointerup', up);
-          document.addEventListener('pointercancel', cancel);
-          presentationEvents.add(document, 'keydown', keyDown, true);
-          window.addEventListener('blur', cancel);
-          gutter.addEventListener('lostpointercapture', lostCapture);
-          gutter.setPointerCapture?.(pointerId);
-        }}
-      />
-    );
+          onPreviewDataRowDrag?.({
+            trackId,
+            topPx: clientY - grabOffset - gutterBounds.top,
+          });
+        };
+        function move(moveEvent: PointerEvent) {
+          if (moveEvent.pointerId !== pointerId) return;
+          moveEvent.preventDefault();
+          preview(moveEvent.clientY);
+        }
+        function up(upEvent: PointerEvent) {
+          if (upEvent.pointerId !== pointerId) return;
+          const parentBounds = gutter!.parentElement?.getBoundingClientRect();
+          const dropBounds =
+            parentBounds && parentBounds.width > 0 && parentBounds.height > 0
+              ? parentBounds
+              : gutterBounds;
+          const inside =
+            upEvent.clientX >= dropBounds.left &&
+            upEvent.clientX <= dropBounds.right &&
+            upEvent.clientY >= dropBounds.top &&
+            upEvent.clientY <= dropBounds.bottom;
+          if (inside) preview(upEvent.clientY);
+          finish(inside);
+        }
+        function cancel(cancelEvent?: Event) {
+          if (
+            cancelEvent &&
+            'pointerId' in cancelEvent &&
+            (cancelEvent as PointerEvent).pointerId !== pointerId
+          )
+            return;
+          finish(false);
+        }
+        function lostCapture(captureEvent: PointerEvent) {
+          if (captureEvent.pointerId === pointerId) finish(false);
+        }
+        function keyDown(keyEvent: KeyboardEvent) {
+          if (keyEvent.key !== 'Escape') return;
+          keyEvent.preventDefault();
+          keyEvent.stopPropagation();
+          finish(false);
+        }
+        cancelReorderRef.current = cancel;
+        document.addEventListener('pointermove', move);
+        document.addEventListener('pointerup', up);
+        document.addEventListener('pointercancel', cancel);
+        presentationEvents.add(document, 'keydown', keyDown, true);
+        window.addEventListener('blur', cancel);
+        gutter.addEventListener('lostpointercapture', lostCapture);
+        gutter.setPointerCapture?.(pointerId);
+      },
+    };
   };
   const heightResizeHandleFor = (row: GutterRow): ReactNode => {
     if (
@@ -1306,7 +1269,6 @@ export function TrackGutter({
     temporaryAnnotationReveal,
     visibleAnnotationSearchFocus,
     referenceControls,
-    readLayout,
     renderDataControls,
     dataRowTone,
   };
@@ -1321,7 +1283,9 @@ export function TrackGutter({
     : null;
 
   const pinnedRows = positioned.filter(({ row }) => row.kind === 'cytoband' && row.band);
-  const scrollingRows = positioned.filter((entry) => !pinnedRows.includes(entry));
+  const scrollingRows = positioned
+    .filter((entry) => !pinnedRows.includes(entry))
+    .sort((a, b) => a.top - b.top);
   const pinned = pinnedRows.map(({ row, top, height }) => (
     <div
       key={row.id}
@@ -1415,7 +1379,7 @@ export function TrackGutter({
         data-testid="track-gutter-row-container"
         className={aligned ? 'relative h-full' : 'flex h-full min-h-0 flex-col overflow-y-auto'}
       >
-        {scrollingRows.map(({ row, top, height }) => {
+        {scrollingRows.map(({ row, top, height }, index) => {
           const settingsExpanded = expandedDataRowId === row.id;
           const heightResizeHandle = heightResizeHandleFor(row);
           return (
@@ -1424,6 +1388,11 @@ export function TrackGutter({
               data-track-gutter-row
               data-track-row-kind={row.kind}
               data-track-group={row.groupId}
+              data-group-end={
+                row.groupId && scrollingRows[index + 1]?.row.groupId !== row.groupId
+                  ? true
+                  : undefined
+              }
               data-track-reorderable={row.reorderable === true ? 'true' : 'false'}
               data-testid={`track-gutter-row-${row.id}`}
               data-renderer-band={row.band ? 'true' : 'false'}
@@ -1435,8 +1404,7 @@ export function TrackGutter({
                       height,
                       left: 0,
                       right: 0,
-                      paddingTop:
-                        row.kind === 'group' && row.togglable ? Math.max(0, (height - 15) / 2) : 6,
+                      paddingTop: Math.min(6, Math.max(0, (height - 24) / 2)),
                       paddingBottom: heightResizeHandle ? 7 : undefined,
                     }
                   : undefined
@@ -1454,7 +1422,7 @@ export function TrackGutter({
             >
               <RowBody
                 row={row}
-                dragHandle={row.reorderable ? (label) => dragHandleFor(row, label) : undefined}
+                dragActions={dragActionsFor(row)}
                 dataSettingsExpanded={settingsExpanded}
                 settingsButtonRef={(target) => {
                   if (target) settingsButtonRefs.current.set(row.id, target);
@@ -1497,8 +1465,8 @@ export function TrackGutter({
     <div
       ref={gutterRef}
       data-testid="track-gutter"
-      style={{ width }}
-      className={`relative h-full shrink-0 overflow-visible ${UI_TRACK_GUTTER_BACKGROUND_CLASS} ${readLayout ? UI_READ_TRACK_GUTTER_CLASS : ''}`}
+      style={{ width, maxWidth }}
+      className={`relative h-full shrink-0 overflow-visible ${UI_TRACK_GUTTER_BACKGROUND_CLASS}`}
     >
       <GutterEdgeLine />
       <div data-testid="track-gutter-scroll-viewport" className="absolute inset-0 overflow-hidden">
