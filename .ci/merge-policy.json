@@ -36,7 +36,7 @@
   "externalChecks": {
     "Electron E2E": { "appId": 5792306 }
   },
-  "desktop": { "shards": 8 },
+  "desktop": { "shards": 4 },
   "native": { "journeys": ["workspace", "track", "genome", "canvas", "chat", "palettes"] },
   "delivery": {
     "default": "prepare",

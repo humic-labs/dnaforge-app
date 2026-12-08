@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { policy } from './merge-policy.mjs';
 import {
   expectedFilesFromInventory,
   inspectDesktopReports,
@@ -7,6 +8,7 @@ import {
 } from './qualification.mjs';
 
 const journeys = ['workspace', 'track', 'genome', 'canvas', 'chat', 'palettes'];
+const desktopShards = Array.from({ length: policy.desktop.shards }, (_, index) => index + 1);
 
 function manifest() {
   return {
@@ -15,7 +17,7 @@ function manifest() {
     controlSha: '3'.repeat(40),
     runId: '123456',
     attempt: 1,
-    desktopShards: [1, 2, 3, 4, 5, 6, 7, 8],
+    desktopShards: [...desktopShards],
   };
 }
 
@@ -103,7 +105,7 @@ function addPendingTest(input, count = 1) {
   }
 }
 
-test('desktop qualification accepts a complete source-bound eight-shard run without mutating it', () => {
+test('desktop qualification accepts a complete source-bound sharded run without mutating it', () => {
   const input = desktopFixture();
   const original = structuredClone(input);
   assert.doesNotThrow(() => inspectDesktopReports(freeze(input)));
@@ -168,13 +170,13 @@ const invalidDesktopCases = [
   [
     'unexpected shard number',
     (input) => {
-      input.reports[0].shard = 9;
+      input.reports[0].shard = input.manifest.desktopShards.length + 1;
     },
   ],
   [
     'wrong shard count',
     (input) => {
-      input.reports[0].shards = 9;
+      input.reports[0].shards = input.manifest.desktopShards.length + 1;
     },
   ],
   ...invalidReportIdentityCases,
@@ -455,7 +457,7 @@ const invalidInventoryShardCases = [
   [
     'unknown requested shard',
     (input) => {
-      input.shard = 9;
+      input.shard = input.manifest.desktopShards.length + 1;
     },
   ],
   [
@@ -467,13 +469,15 @@ const invalidInventoryShardCases = [
   [
     'missing shard key',
     (input) => {
-      delete input.inventory.shards['8'];
+      delete input.inventory.shards[String(input.manifest.desktopShards.at(-1))];
     },
   ],
   [
     'extra shard key',
     (input) => {
-      input.inventory.shards['9'] = ['src/feature-1.test.ts'];
+      input.inventory.shards[String(input.manifest.desktopShards.length + 1)] = [
+        'src/feature-1.test.ts',
+      ];
     },
   ],
   [
