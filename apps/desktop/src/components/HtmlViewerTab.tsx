@@ -1,3 +1,4 @@
+import { findContainingPathBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { INTERACTION_CLASS } from '@waypoint/ui-components';
 import { toUserMessage, type UserMessage } from '@waypoint/user-messages';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -9,15 +10,21 @@ import { commitReadableContent, failReadableContent } from '../lib/readable-cont
 import { FRAME_TAB_NAME_PREFIX } from '../shared/frame-tab-navigation';
 import { useInitialLiteralOpenSnapshot } from '../features/document-opening/literal-open-snapshot';
 import { useCanvasStore } from '../features/canvas/store';
+import { useWorkspaceStore } from '../stores/workspaceStore';
 import {
+  ARTIFACT_BRIDGE_RESULT_TYPE,
+  artifactBridgeStatusLabel,
+  dispatchArtifactBridgeAction,
   findMatchingOutputRecord,
   isNamedInteractiveArtifactFile,
   isSelfContainedInteractiveHtml,
+  parseArtifactBridgeMessage,
   parseCodeExecutionReceipt,
   runCodeArtifact,
   runtimeBadgeLabel,
   siblingReceiptPath,
   verificationBadgeMeta,
+  type ArtifactBridgeAction,
   type CodeExecutionReceipt,
 } from '../features/code-execution';
 import { Button } from './ui/controls';
@@ -80,9 +87,23 @@ export function HtmlViewerTab({ filePath }: HtmlViewerTabProps) {
   }>({ filePath, running: false, error: null });
   const rerunning = rerunState.filePath === filePath && rerunState.running;
   const rerunError = rerunState.filePath === filePath ? rerunState.error : null;
+  const [bridgeStatus, setBridgeStatus] = useState<{
+    filePath: string;
+    action: ArtifactBridgeAction['action'];
+  } | null>(null);
+  const activeBridgeStatus =
+    bridgeStatus?.filePath === filePath ? artifactBridgeStatusLabel(bridgeStatus.action) : null;
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const mountedRef = useRef(true);
   const activeFilePathRef = useRef(filePath);
   activeFilePathRef.current = filePath;
+
+  const workspaceFolderRoot = useWorkspaceStore(
+    (s) =>
+      findContainingPathBoundary(s.folders, filePath)?.path ??
+      findContainingPathBoundary(s.folders, resolveFilePathWithFallback(filePath))?.path
+  );
+  const workspaceRoot = workspaceFolderRoot ?? null;
 
   useEffect(() => {
     mountedRef.current = true;
@@ -90,6 +111,40 @@ export function HtmlViewerTab({ filePath }: HtmlViewerTabProps) {
       mountedRef.current = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (!autoOfflineInteractive || mode !== 'rendered') return;
+    let cancelled = false;
+    const handleMessage = (event: MessageEvent) => {
+      const frameWindow = iframeRef.current?.contentWindow;
+      if (!frameWindow || event.source !== frameWindow) return;
+      const action = parseArtifactBridgeMessage(event.data);
+      if (!action) return;
+      void dispatchArtifactBridgeAction(action, { workspaceRoot }).then((result) => {
+        if (cancelled || iframeRef.current?.contentWindow !== frameWindow) return;
+        try {
+          frameWindow.postMessage(
+            {
+              type: ARTIFACT_BRIDGE_RESULT_TYPE,
+              requestId: action.requestId,
+              ok: result.ok,
+              action: result.action,
+              code: result.ok ? undefined : result.code,
+            },
+            '*'
+          );
+        } catch {}
+        if (result.ok) {
+          setBridgeStatus({ filePath, action: result.action });
+        }
+      });
+    };
+    window.addEventListener('message', handleMessage);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('message', handleMessage);
+    };
+  }, [autoOfflineInteractive, filePath, mode, workspaceRoot]);
 
   const scriptsEnabled = autoOfflineInteractive || allowScripts;
   const frameName = useMemo(
@@ -357,6 +412,7 @@ export function HtmlViewerTab({ filePath }: HtmlViewerTabProps) {
       {mode === 'rendered' ? (
         <iframe
           key={frameName}
+          ref={iframeRef}
           name={frameName}
           data-testid="html-viewer-iframe"
           title={filename}
@@ -376,14 +432,24 @@ export function HtmlViewerTab({ filePath }: HtmlViewerTabProps) {
       )}
 
       {}
-      <div className="px-3 py-1.5 border-t border-border bg-bg-subtle text-xs text-fg-muted text-center">
-        {mode === 'rendered'
-          ? autoOfflineInteractive
-            ? 'Offline interactive artifact (sandboxed, network blocked) — safe interactive plots with zero access to the app, files, or network.'
-            : scriptsEnabled
-              ? 'Sandboxed (scripts enabled, opaque origin) — the page cannot access the app or your files.'
-              : 'Sandboxed preview — scripts are disabled. Enable scripts for interactive pages.'
-          : 'Raw HTML source.'}
+      <div className="flex items-center justify-center gap-3 px-3 py-1.5 border-t border-border bg-bg-subtle text-xs text-fg-muted text-center">
+        <span>
+          {mode === 'rendered'
+            ? autoOfflineInteractive
+              ? 'Offline interactive artifact (sandboxed, network blocked) — safe interactive plots with zero access to the app, files, or network.'
+              : scriptsEnabled
+                ? 'Sandboxed (scripts enabled, opaque origin) — the page cannot access the app or your files.'
+                : 'Sandboxed preview — scripts are disabled. Enable scripts for interactive pages.'
+            : 'Raw HTML source.'}
+        </span>
+        {mode === 'rendered' && autoOfflineInteractive && activeBridgeStatus && (
+          <span
+            data-testid="html-viewer-bridge-status"
+            className={navigationStatusClass('success')}
+          >
+            {activeBridgeStatus}
+          </span>
+        )}
       </div>
     </div>
   );

@@ -6,6 +6,7 @@ import './image';
 import './table';
 import './benchling-reference';
 import './protein-prompt-history';
+import './interactive-artifact';
 
 export { embedRegistry } from './registry';
 export type { EmbedRegistry } from './registry';
@@ -30,3 +31,4 @@ export { structure3dEmbed, Structure3dRenderer } from './structure3d';
 export { imageEmbed, ImageRenderer } from './image';
 export { tableEmbed, TableRenderer, InlineConfig as TableInlineConfig } from './table';
 export { benchlingReferenceEmbed, BenchlingReferenceRenderer } from './benchling-reference';
+export { interactiveArtifactEmbed, InteractiveArtifactRenderer } from './interactive-artifact';
