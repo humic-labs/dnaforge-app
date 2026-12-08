@@ -2,17 +2,15 @@
 
 import { useEffect } from 'react';
 import { platform } from '../../platform';
+import {
+  formatDevLogLine,
+  interceptDevConsole,
+  snapshotConsole,
+} from '../../lib/dev-console-capture';
 
 const DEFAULT_LOG_FILE = 'logs/client.log';
 
 const CUSTOM_LOG_PATH = import.meta.env.VITE_CLIENT_LOG_PATH as string | undefined;
-
-interface LogEntry {
-  timestamp: string;
-  level: string;
-  message: string;
-  source?: string;
-}
 
 interface DevConsoleState {
   logBuffer: string[];
@@ -62,7 +60,6 @@ async function flushLogs() {
 
   state.isWriting = true;
   const logsToWrite = [...state.logBuffer];
-  const _count = logsToWrite.length;
   state.logBuffer = [];
 
   try {
@@ -89,31 +86,11 @@ async function flushLogs() {
   }
 }
 
-function formatLogEntry(entry: LogEntry): string {
-  const { timestamp, level, message, source } = entry;
-  const sourceStr = source ? ` (${source})` : '';
-  return `[${timestamp}] [${level.toUpperCase()}]${sourceStr} ${message}`;
-}
-
 function captureLog(level: string, args: unknown[]) {
   if (writeFailed) return;
   const state = getState();
-  const timestamp = new Date().toISOString();
-  const message = args
-    .map((arg) => {
-      if (typeof arg === 'object') {
-        try {
-          return JSON.stringify(arg, null, 2);
-        } catch {
-          return String(arg);
-        }
-      }
-      return String(arg);
-    })
-    .join(' ');
-
-  const entry: LogEntry = { timestamp, level, message };
-  state.logBuffer.push(formatLogEntry(entry));
+  const line = formatDevLogLine(level, args);
+  state.logBuffer.push(line);
 
   window.__originalConsole?.log?.(
     `[DevConsoleCapture] Captured: ${level} - buffer size: ${state.logBuffer.length}`
@@ -128,72 +105,17 @@ export function DevConsoleCapture() {
   useEffect(() => {
     if (import.meta.env.PROD) return;
 
-    if (!window.__trueOriginalConsole) {
-      window.__trueOriginalConsole = {
-        log: console.log,
-        warn: console.warn,
-        error: console.error,
-        info: console.info,
-        debug: console.debug,
-      };
-    }
-
+    if (!window.__trueOriginalConsole) window.__trueOriginalConsole = snapshotConsole();
     const originals = window.__trueOriginalConsole;
     window.__originalConsole = originals;
-
-    console.log = (...args: unknown[]) => {
-      captureLog('log', args);
-      originals.log.apply(console, args);
-    };
-
-    console.warn = (...args: unknown[]) => {
-      captureLog('warn', args);
-      originals.warn.apply(console, args);
-    };
-
-    console.error = (...args: unknown[]) => {
-      captureLog('error', args);
-      originals.error.apply(console, args);
-    };
-
-    console.info = (...args: unknown[]) => {
-      captureLog('info', args);
-      originals.info.apply(console, args);
-    };
-
-    console.debug = (...args: unknown[]) => {
-      captureLog('debug', args);
-      originals.debug.apply(console, args);
-    };
-
-    const errorHandler = (event: ErrorEvent) => {
-      captureLog('error', [
-        `Uncaught Error: ${event.message}`,
-        `at ${event.filename}:${event.lineno}:${event.colno}`,
-      ]);
-    };
-
-    const rejectionHandler = (event: PromiseRejectionEvent) => {
-      captureLog('error', ['Unhandled Promise Rejection:', event.reason]);
-    };
-
-    window.addEventListener('error', errorHandler);
-    window.addEventListener('unhandledrejection', rejectionHandler);
-
+    const restore = interceptDevConsole(originals, captureLog);
     const flushInterval = setInterval(flushLogs, 1000);
 
     const logPath = CUSTOM_LOG_PATH || 'AppData/logs/client.log';
     captureLog('info', [`[DevConsoleCapture] Initialized - logging to ${logPath}`]);
 
     return () => {
-      console.log = originals.log;
-      console.warn = originals.warn;
-      console.error = originals.error;
-      console.info = originals.info;
-      console.debug = originals.debug;
-
-      window.removeEventListener('error', errorHandler);
-      window.removeEventListener('unhandledrejection', rejectionHandler);
+      restore();
       clearInterval(flushInterval);
 
       flushLogs();
