@@ -1491,55 +1491,20 @@ a[data-benchling-link-destination='external']::after {
 
 .track-gutter-group,
 .track-gutter-member {
-  --group-ink: color-mix(in srgb, hsl(var(--color-accent)) 68%, hsl(var(--color-fg-subtle)));
-  --group-surface: var(--indexed-viewer-track-background, hsl(var(--color-bg)));
-  background-color: color-mix(in srgb, var(--group-ink) var(--group-tint), var(--group-surface));
+  border-inline-start: 3px solid hsl(var(--color-accent) / 0.65);
+  background-color: color-mix(
+    in srgb,
+    hsl(var(--color-accent)) var(--track-gutter-tint),
+    var(--indexed-viewer-track-background, hsl(var(--color-bg)))
+  );
 }
 
 .track-gutter-group {
-  --group-tint: 15%;
-  padding-inline-start: 18px;
-  box-shadow: inset 0 1px color-mix(in srgb, var(--group-ink) 50%, transparent);
+  --track-gutter-tint: 12%;
+  padding-inline-start: 8px;
 }
 
 .track-gutter-member {
-  --group-tint: 5%;
-  padding-inline-start: 26px;
-}
-
-.track-gutter-group::before,
-.track-gutter-member::before,
-.track-gutter-member::after {
-  content: '';
-  position: absolute;
-  inset-inline-start: 9px;
-  pointer-events: none;
-  background: var(--group-ink);
-}
-
-.track-gutter-group::before,
-.track-gutter-member::before {
-  top: 0;
-  bottom: 0;
-  width: 2px;
-}
-
-.track-gutter-group::before {
-  top: 1px;
-  width: 3px;
-}
-
-.track-gutter-member::after {
-  top: min(18px, 50%);
-  height: 2px;
-  width: 11px;
-}
-
-.track-gutter-member[data-group-end] {
-  box-shadow: inset 0 -1px color-mix(in srgb, var(--group-ink) 25%, transparent);
-}
-
-.track-gutter-member[data-group-end]::before {
-  bottom: auto;
-  height: min(20px, calc(50% + 2px));
+  --track-gutter-tint: 4.5%;
+  padding-inline-start: 20px;
 }

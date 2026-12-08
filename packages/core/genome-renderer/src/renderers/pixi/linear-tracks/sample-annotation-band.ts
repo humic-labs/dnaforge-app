@@ -123,7 +123,11 @@ export class SampleAnnotationLayer {
     }
     this.overlay.setLayout(layout, content);
     const parent = context.state.sequencePresentation;
-    if (this.parentPresentation !== parent || this.data !== data) {
+    if (
+      this.parentPresentation !== parent ||
+      this.data !== data ||
+      this.presentation?.referenceEvidenceTheme !== args.theme.mode
+    ) {
       this.parentPresentation = parent;
       this.data = data;
       this.presentation = {
@@ -133,7 +137,9 @@ export class SampleAnnotationLayer {
         nucleotideChanges: undefined,
         aminoAcidColorScheme: data.sampleAminoAcidColorScheme ?? parent?.aminoAcidColorScheme,
         showTranslation: data.sampleShowTranslation ?? parent?.showTranslation,
-        sampleMutationPalette: data.sampleAnnotationPalette,
+        cdsComparisonLayout: 'reference-evidence',
+        referenceEvidenceTheme: args.theme.mode,
+        referenceEvidencePalette: data.sampleAnnotationPalette,
       };
     }
     const hover = context.state.hoveredCodon;

@@ -604,7 +604,7 @@ describe('TrackGutter', () => {
     expect(onRemove).toHaveBeenCalledWith(expect.objectContaining({ id: '__legacy__:p1' }));
   });
 
-  it('uses the shared row actions for a sample and its children and ends the group at the last member', () => {
+  it('uses the shared row actions for a sample and its children', () => {
     const header = dataRow({
       id: 'sample',
       trackId: 'sample',
@@ -658,8 +658,6 @@ describe('TrackGutter', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Remove Forward' }));
     expect(onRemove).toHaveBeenCalledWith(first);
     expect(screen.getByTestId('track-gutter-row-forward')).toHaveClass('track-gutter-member');
-    expect(screen.getByTestId('track-gutter-row-forward')).not.toHaveAttribute('data-group-end');
-    expect(screen.getByTestId('track-gutter-row-reverse')).toHaveAttribute('data-group-end');
     expect(screen.getByTestId('track-gutter-row-single')).not.toHaveClass('track-gutter-member');
   });
 

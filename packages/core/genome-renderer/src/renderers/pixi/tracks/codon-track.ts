@@ -583,14 +583,13 @@ export class CodonTrack {
 
       if (opacity <= 0) continue;
       const mutation = focusDimmed ? undefined : codon.mutation;
-      const samplePalette = state.sequencePresentation?.sampleMutationPalette;
       const mutationColor = focusDimmed
         ? null
         : codonMutationColor(
             codon,
-            referenceEvidence || !!samplePalette,
+            referenceEvidence,
             evidenceTheme,
-            samplePalette ?? palette
+            palette
           );
       const mutationPaint = mutationColor === null ? null : { color: mutationColor };
       const diffColor = mutationPaint?.color ?? fillColor;
@@ -616,10 +615,6 @@ export class CodonTrack {
         if (inlineDiff && !focusDimmed) {
           paintedColor = mutationPaint ? diffColor : (palette?.unchanged ?? 0x9e9e9e);
           paintedAlpha = mutationPaint || palette ? 1 : 0.3;
-        }
-        if (samplePalette && mutationPaint) {
-          paintedColor = mutationPaint.color;
-          paintedAlpha = 1;
         }
         filledCells.push({ cell, fillColor: paintedColor, fillAlpha: paintedAlpha });
         if (mutation && mutation.kind !== 'match' && mutation.kind !== 'unknown') {

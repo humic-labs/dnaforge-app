@@ -1,4 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { REFERENCE_CDS_PALETTES } from '@waypoint/sequence-utils/sequence-edit-markup';
+import { buildAnnotationMutationPaint } from '../overlays/annotation-mutation-paint';
 import type { Container, Graphics } from 'pixi.js';
 import { webglThemeForMode } from '../shared/theme';
 import type { TrackMountArgs, TrackPaintArgs } from './types';
@@ -726,6 +728,20 @@ describe('sample annotation translation', () => {
       const { layout } = paint(0.1);
       expect(layout.sequenceVisible).toBe(false);
       expect(stopPosition(container)).toBeNull();
+      const calls = nativeRender.mock.calls as Array<[unknown, typeof state]>;
+      const sampleCall = calls.find(
+        (_, index) => nativeRender.mock.instances[index] !== referenceOverlay
+      )!;
+      const sampleState = sampleCall[1].sequencePresentation;
+      const colors = buildAnnotationMutationPaint([source], sampleState, genome.length).get(
+        source.id
+      );
+      expect(colors?.baseColor).toBe(REFERENCE_CDS_PALETTES.light.unchanged);
+      expect(colors?.sectors).toContainEqual({
+        start: 6,
+        end: 9,
+        color: REFERENCE_CDS_PALETTES.light.prematureStop,
+      });
       expect(nativeRender.mock.instances).toContain(referenceOverlay);
       expect(new Set(nativeRender.mock.instances).size).toBe(2);
       nativeRender.mockRestore();

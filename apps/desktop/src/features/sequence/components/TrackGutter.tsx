@@ -1379,7 +1379,7 @@ export function TrackGutter({
         data-testid="track-gutter-row-container"
         className={aligned ? 'relative h-full' : 'flex h-full min-h-0 flex-col overflow-y-auto'}
       >
-        {scrollingRows.map(({ row, top, height }, index) => {
+        {scrollingRows.map(({ row, top, height }) => {
           const settingsExpanded = expandedDataRowId === row.id;
           const heightResizeHandle = heightResizeHandleFor(row);
           return (
@@ -1388,11 +1388,6 @@ export function TrackGutter({
               data-track-gutter-row
               data-track-row-kind={row.kind}
               data-track-group={row.groupId}
-              data-group-end={
-                row.groupId && scrollingRows[index + 1]?.row.groupId !== row.groupId
-                  ? true
-                  : undefined
-              }
               data-track-reorderable={row.reorderable === true ? 'true' : 'false'}
               data-testid={`track-gutter-row-${row.id}`}
               data-renderer-band={row.band ? 'true' : 'false'}
