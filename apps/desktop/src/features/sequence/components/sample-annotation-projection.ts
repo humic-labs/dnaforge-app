@@ -209,7 +209,8 @@ export function projectSampleAnnotations(
     return {
       source,
       geometry: { ...geometry, lane, cdsLane: source.type === 'CDS' ? lane : undefined },
-      codons, introns,
+      codons,
+      introns,
     };
   });
 }

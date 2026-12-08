@@ -534,13 +534,16 @@ describe('sample annotation translation', () => {
       const nativeCodons = new CodonTrack(referenceContainer);
       const renderer = new rendererModule.PixiSequenceReadTrackRenderer('sequence-read', 'gutter');
       const theme = webglThemeForMode('light');
-      const chromosome = {id:'spliced', displayName:'Spliced CDS', length:9, cytobands:[]};
+      const chromosome = { id: 'spliced', displayName: 'Spliced CDS', length: 9, cytobands: [] };
       const container = renderer.mount({ chromosome, theme });
       const source = {
         id: 1,
         start: 0,
         end: 9,
-        segments: [{start:1,end:3},{start:7,end:9}],
+        segments: [
+          { start: 1, end: 3 },
+          { start: 7, end: 9 },
+        ],
         type: 'CDS',
         direction: 'forward' as const,
         color: 0x008800,
@@ -548,10 +551,20 @@ describe('sample annotation translation', () => {
         cdsLane: 0,
         displayName: 'CDS',
       };
-      const geometry = {start:0,end:9,lane:0,cdsLane:0,segments:source.segments};
-      const introns = [{number:1,genomicStart:3,genomicEnd:5,length:3,phase:0,donorSite:'CC',acceptorSite:'CC'}];
+      const geometry = { start: 0, end: 9, lane: 0, cdsLane: 0, segments: source.segments };
+      const introns = [
+        {
+          number: 1,
+          genomicStart: 3,
+          genomicEnd: 5,
+          length: 3,
+          phase: 0,
+          donorSite: 'CC',
+          acceptorSite: 'CC',
+        },
+      ];
       const codons = [
-        {startBp:0,endBp:3,aa:'M',codon:'ATG',isStop:false,isStart:true},
+        { startBp: 0, endBp: 3, aa: 'M', codon: 'ATG', isStop: false, isStart: true },
         {
           startBp: 6,
           endBp: 9,
@@ -578,10 +591,10 @@ describe('sample annotation translation', () => {
               kind: 'alignment' as const,
               isConsensus: true,
               label: 'sample',
-              alignedReference:'ATG-CCCAG',
-              alignedQuery:'ATGCCCTGA',
+              alignedReference: 'ATG-CCCAG',
+              alignedQuery: 'ATGCCCTGA',
             }),
-        sampleAnnotations: [{source,geometry,codons,introns}],
+        sampleAnnotations: [{ source, geometry, codons, introns }],
       };
       const genome = { name: 'sample reference', length: 9, circular: false, features: [source] };
       referenceOverlay.loadGenome(genome);
@@ -637,7 +650,7 @@ describe('sample annotation translation', () => {
         renderLinearCodonCarrier(
           nativeCodons,
           source,
-          {codons,introns},
+          { codons, introns },
           path,
           layout,
           state,
@@ -645,7 +658,8 @@ describe('sample annotation translation', () => {
           referenceOverlay.getFeatureRenderOffset(source)
         );
         renderer.paint({
-          ...args, chromosome,
+          ...args,
+          chromosome,
           data: { ...data, sampleShowTranslation: showTranslation },
           theme,
           viewportWidthPx: width,
@@ -670,11 +684,18 @@ describe('sample annotation translation', () => {
       const heights: number[] = [];
       for (const pixelsPerBp of [6, 15, 30]) {
         const { layout, frame } = paint(pixelsPerBp);
-        const sampleCarrier = nativeIntrons.mock.instances.find((track) => track !== nativeCodons)!;
+        const sampleCarrier = nativeIntrons.mock.contexts.find(
+          (track): track is InstanceType<typeof CodonTrack> =>
+            track instanceof CodonTrack && track !== nativeCodons
+        )!;
         const intronX = pixelsPerBp * 4.5;
-        const referenceHits = Array.from({length:height},(_,y)=>nativeCodons.hitTestIntron(intronX,y));
-        expect(referenceHits.some((hit)=>!!hit)).toBe(true);
-        expect(Array.from({length:height},(_,y)=>sampleCarrier.hitTestIntron(intronX,y))).toEqual(referenceHits);
+        const referenceHits = Array.from({ length: height }, (_, y) =>
+          nativeCodons.hitTestIntron(intronX, y)
+        );
+        expect(referenceHits.some((hit) => !!hit)).toBe(true);
+        expect(
+          Array.from({ length: height }, (_, y) => sampleCarrier.hitTestIntron(intronX, y))
+        ).toEqual(referenceHits);
         const native = stopPosition(referenceContainer);
         const sample = stopPosition(container);
         expect(sample).not.toBeNull();

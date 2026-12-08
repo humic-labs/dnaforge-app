@@ -2543,7 +2543,6 @@ export class PixiLinearRenderer {
             }
           : undefined
       );
-
     }
     compoundCdsOverlay?.renderCompoundCdsInteractionOutlines(path, state, cdsInteractionContours);
   }

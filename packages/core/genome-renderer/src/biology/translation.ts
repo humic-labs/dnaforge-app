@@ -140,7 +140,7 @@ export function getCDSIntrons(
   options: TranslateOptions = {},
   genomeLength?: number
 ): IntronInfo[] {
-  if (direction === 'none' || !hasSeq(sequence)) return [];
+  if (direction === 'none' || !hasSeq(sequence) || (options.segments?.length ?? 0) < 2) return [];
   return buildSplicedCodingSequence(sequence, cdsStart, cdsEnd, direction, options, genomeLength)
     .introns;
 }
