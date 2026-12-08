@@ -12,7 +12,10 @@ type Deferred<T = void> = {
 };
 
 function deferred<T = void>(): Deferred<T> {
-  const { promise, resolve } = Promise.withResolvers<T>();
+  let resolve!: (value: T | PromiseLike<T>) => void;
+  const promise = new Promise<T>((res) => {
+    resolve = res;
+  });
   return { promise, resolve };
 }
 
