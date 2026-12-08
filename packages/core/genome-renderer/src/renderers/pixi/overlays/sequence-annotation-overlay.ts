@@ -1,6 +1,13 @@
 import { CDS_GLYPH_STYLE, TRANSCRIPT_INTRON_STYLE } from '@waypoint/sequence-utils/rendering';
 import { compoundCdsOutlineCommands } from './compound-cds-outline';
-import { interactionOutlineStrokeStyle } from './indexed-annotation-draft-outlines';
+import {
+  interactionOutlineStrokeStyle,
+  strokeCurrentPath,
+  strokeDraftOutlineCommands,
+  strokeOutlineCommand,
+  strokeOutlineCommands,
+} from './indexed-annotation-draft-outlines';
+import { flatAnnotationSearchFocusBlockGeometry } from './indexed-annotation-search-focus-geometry';
 
 import { Container, Graphics, Renderer, Text } from 'pixi.js';
 import type {
@@ -60,7 +67,6 @@ import { retainedOverviewHitCandidates } from './retained-overview-hit-index';
 import {
   buildDirectionalPolygon as annotationBuildDirectionalPolygon,
   cdsLabelStripOutlineCommand as annotationCdsLabelStripOutlineCommand,
-  flatPolygonToPolyline as annotationFlatPolygonToPolyline,
   lanePillOutlineCommand as annotationLanePillOutlineCommand,
   lerp as annotationLerp,
   type OutlineCommand,
@@ -82,7 +88,6 @@ import {
   reserveLabelBounds,
 } from '../shared/label-occupancy';
 import { interactionOutlineStyle } from '../shared/interaction-outline';
-import { drawDashedPolyline, type Point2 } from '../shared/dashed-line';
 import {
   OVERVIEW_LOD_COMPRESSED_PIXELS_PER_BP,
   OVERVIEW_DENSITY_ATLAS_SAMPLE_SCREEN_PX,
@@ -96,7 +101,6 @@ import { planLinearImmediateAnnotationRender } from './linear-lod-policy';
 import {
   buildTranscriptGlyphBlocks,
   getRetainedLinearTranscriptPackDebugSnapshot,
-  type DirectionalBlock,
 } from '../overview/retained-linear-transcript-layer';
 import {
   retainedOverviewAnnotationStyle,
@@ -104,10 +108,7 @@ import {
   stadiumRetainedCameraParams,
 } from '../overview/retained-overview-style';
 import { linearViewerRenderContract } from '../overview/viewer-render-contract';
-import {
-  RETAINED_SUBPIXEL_MIN_WIDTH_PX,
-  retainedSubpixelAlphaScale,
-} from '../overview/retained-subpixel-aa';
+import { retainedSubpixelAlphaScale } from '../overview/retained-subpixel-aa';
 import {
   GraphicsPrimitiveSink,
   type FeaturePrimitiveSink,
@@ -174,8 +175,6 @@ const RETAINED_TRANSCRIPT_DECORATION_MIN_PIXELS_PER_BP = 0.0005;
 const RETAINED_TRANSCRIPT_DECORATION_FULL_PIXELS_PER_BP = 0.003;
 
 const DECORATION_CACHE_MARGIN_VIEWPORTS = 1.5;
-const DRAFT_OUTLINE_DASH_PX = 2;
-const DRAFT_OUTLINE_GAP_PX = 2;
 
 const RETAINED_OVERVIEW_BUILD_ONCE_MIN_VISIBLE_BP = 512_000;
 
@@ -189,7 +188,6 @@ const isSplicedFeature = isSplicedFeatureCached;
 const isTranscript = isTranscriptCached;
 const stableSourceLaneAssignments = annotationFeatureStableSourceLaneAssignments;
 const normalizeAnnotationLayerTypes = annotationFeatureNormalizeLayerTypes;
-const flatPolygonToPolyline = annotationFlatPolygonToPolyline;
 const buildDirectionalPolygon = annotationBuildDirectionalPolygon;
 const visibleCenterFromPolygon = annotationVisibleCenterFromPolygon;
 const truncateForWidth = annotationTruncateForWidth;
@@ -325,8 +323,7 @@ export class SequenceAnnotationOverlay implements RetainedOverlayTrack {
     cdsExonLabelAlpha: () => this.cdsExonLabelAlpha(),
     overviewLabelAlpha: () => this.overviewLabelAlpha(),
     acquireLabel: () => this.acquireLabel(),
-    strokeOutlineCommands: (g, path, commands, color, alpha) =>
-      this.strokeOutlineCommands(g, path, commands, color, alpha),
+    strokeOutlineCommands,
     strokeLanePill: (g, path, startBp, widthPx, offset, halfHeight, color, alpha) =>
       this.strokeLanePill(g, path, startBp, widthPx, offset, halfHeight, color, alpha),
     transcriptViewportBounds: (path) => this.transcriptViewportBounds(path),
@@ -2140,7 +2137,7 @@ export class SequenceAnnotationOverlay implements RetainedOverlayTrack {
       const outlineCommands = [{ kind: 'poly' as const, pts }];
       this.setFeatureOutline(feature.id, outlineCommands);
       if (hasDraftOutline(feature)) {
-        this.strokeDraftOutlineCommands(
+        strokeDraftOutlineCommands(
           this.graphics,
           path,
           outlineCommands,
@@ -2265,7 +2262,7 @@ export class SequenceAnnotationOverlay implements RetainedOverlayTrack {
     if (hasDraftOutline(feature)) {
       const outlineCommands = this.outlineCache.get(feature.id);
       if (outlineCommands) {
-        this.strokeDraftOutlineCommands(
+        strokeDraftOutlineCommands(
           this.graphics,
           path,
           outlineCommands,
@@ -2622,7 +2619,7 @@ export class SequenceAnnotationOverlay implements RetainedOverlayTrack {
         g.setStrokeStyle(interactionOutlineStrokeStyle(command, style));
         if (command.kind === 'poly')
           this.lastInteractionContours.push({ featureId, points: command.pts });
-        this.strokeOutlineCommand(g, command);
+        strokeOutlineCommand(g, command);
       }
     }
   }
@@ -2745,7 +2742,7 @@ export class SequenceAnnotationOverlay implements RetainedOverlayTrack {
     if (isTranscript(feature)) {
       if (isOutlineOnlyFeature(feature)) {
         const commands = this.transcriptGlyphOutlineCommands(feature, path);
-        this.strokeOutlineCommands(
+        strokeOutlineCommands(
           graphics,
           path,
           commands,
@@ -2763,7 +2760,7 @@ export class SequenceAnnotationOverlay implements RetainedOverlayTrack {
         cdsDetail,
       });
       for (const block of blocks) {
-        const geometry = this.flatAnnotationSearchFocusBlockGeometry(path, state, block);
+        const geometry = flatAnnotationSearchFocusBlockGeometry(path, state, block);
         if (!geometry) continue;
         const alpha =
           block.alpha *
@@ -2796,65 +2793,6 @@ export class SequenceAnnotationOverlay implements RetainedOverlayTrack {
     this.annotationSearchFocusPrimitiveDrawCount = 1;
   }
 
-  private flatAnnotationSearchFocusBlockGeometry(
-    path: PathMapper,
-    state: RenderState,
-    block: DirectionalBlock
-  ): { points: number[]; actualWidthPx: number } | null {
-    let xMin = path.bpLeftX(block.startBp);
-    let xMax = path.bpLeftX(block.endBp);
-    if (xMax < xMin) {
-      const swap = xMin;
-      xMin = xMax;
-      xMax = swap;
-    }
-    const actualWidthPx = Math.max(0, xMax - xMin);
-    if (actualWidthPx < RETAINED_SUBPIXEL_MIN_WIDTH_PX) {
-      const midpoint = (xMin + xMax) / 2;
-      xMin = midpoint - RETAINED_SUBPIXEL_MIN_WIDTH_PX / 2;
-      xMax = midpoint + RETAINED_SUBPIXEL_MIN_WIDTH_PX / 2;
-    }
-    if (xMax < 0 || xMin > state.width) return null;
-
-    const centerY = path.fwdStrandTop + block.offsetCenter;
-    let arrowWidth = 0;
-    if (block.dirSign !== 0) {
-      const candidate = Math.min(
-        2 * block.halfH * ARROW_HEIGHT_RATIO,
-        actualWidthPx * 0.3,
-        ARROW_MAX_WIDTH
-      );
-      if (actualWidthPx > candidate * 2) arrowWidth = candidate;
-    }
-    const points =
-      block.dirSign < 0
-        ? [
-            xMin + arrowWidth,
-            centerY - block.halfH,
-            xMax,
-            centerY - block.halfH,
-            xMax,
-            centerY + block.halfH,
-            xMin + arrowWidth,
-            centerY + block.halfH,
-            xMin,
-            centerY,
-          ]
-        : [
-            xMin,
-            centerY - block.halfH,
-            xMax - arrowWidth,
-            centerY - block.halfH,
-            xMax,
-            centerY,
-            xMax - arrowWidth,
-            centerY + block.halfH,
-            xMin,
-            centerY + block.halfH,
-          ];
-    return { points, actualWidthPx };
-  }
-
   private invalidateCameraDependentInteractionOutline(featureId: number): void {
     if (this.retainedLinear.retainedOverviewMode !== 'retained') return;
     const retainedSet = this.retainedLinear.retainedLinearTranscriptFeatureSet;
@@ -2862,32 +2800,6 @@ export class SequenceAnnotationOverlay implements RetainedOverlayTrack {
     const feature = this.featureById.get(featureId);
     if (!feature || !retainedSet.has(feature) || !isTranscript(feature)) return;
     this.outlineCache.delete(featureId);
-  }
-
-  private strokeOutlineCommand(g: Graphics, command: OutlineCommand): void {
-    if (command.kind === 'poly') {
-      g.poly(command.pts);
-    } else if (command.kind === 'polyline') {
-      if (command.pts.length < 4) return;
-      g.moveTo(command.pts[0], command.pts[1]);
-      for (let i = 2; i < command.pts.length; i += 2) {
-        g.lineTo(command.pts[i], command.pts[i + 1]);
-      }
-    } else {
-      g.roundRect(command.x, command.y, command.width, command.height, command.radius);
-    }
-    g.stroke();
-  }
-
-  private strokeCurrentPath(
-    g: Graphics,
-    path: PathMapper,
-    color: number,
-    alpha: number,
-    width = 1.5
-  ): void {
-    g.setStrokeStyle({ width: path.scaleStroke(width), color, alpha });
-    g.stroke();
   }
 
   private strokeLanePill(
@@ -2918,60 +2830,6 @@ export class SequenceAnnotationOverlay implements RetainedOverlayTrack {
       g.poly(pts);
     }
     g.stroke();
-  }
-
-  private strokeOutlineCommands(
-    g: Graphics,
-    path: PathMapper,
-    commands: OutlineCommand[],
-    color: number,
-    alpha: number
-  ): void {
-    if (commands.length === 0) return;
-    g.setStrokeStyle({ width: path.scaleStroke(1.5), color, alpha });
-    for (const command of commands) {
-      this.strokeOutlineCommand(g, command);
-    }
-  }
-
-  private strokeDraftOutlineCommands(
-    g: Graphics,
-    path: PathMapper,
-    commands: OutlineCommand[],
-    color: number,
-    alpha: number
-  ): void {
-    if (commands.length === 0) return;
-    g.setStrokeStyle({ width: path.scaleStroke(1.5), color, alpha });
-    for (const command of commands) {
-      if (command.kind === 'poly') {
-        drawDashedPolyline(
-          g,
-          flatPolygonToPolyline(command.pts),
-          DRAFT_OUTLINE_DASH_PX,
-          DRAFT_OUTLINE_GAP_PX
-        );
-      } else if (command.kind === 'polyline') {
-        const points: Point2[] = [];
-        for (let i = 0; i + 1 < command.pts.length; i += 2) {
-          points.push({ x: command.pts[i], y: command.pts[i + 1] });
-        }
-        drawDashedPolyline(g, points, DRAFT_OUTLINE_DASH_PX, DRAFT_OUTLINE_GAP_PX);
-      } else {
-        drawDashedPolyline(
-          g,
-          [
-            { x: command.x, y: command.y },
-            { x: command.x + command.width, y: command.y },
-            { x: command.x + command.width, y: command.y + command.height },
-            { x: command.x, y: command.y + command.height },
-            { x: command.x, y: command.y },
-          ],
-          DRAFT_OUTLINE_DASH_PX,
-          DRAFT_OUTLINE_GAP_PX
-        );
-      }
-    }
   }
 
   private featureLevelLabelCenterBp(
@@ -3049,7 +2907,7 @@ export class SequenceAnnotationOverlay implements RetainedOverlayTrack {
 
     g.poly(drawPts);
     if (outlineOnly) {
-      this.strokeCurrentPath(g, path, color, 0.9);
+      strokeCurrentPath(g, path, color, 0.9);
     } else {
       g.fill({ color, alpha });
     }
