@@ -2,7 +2,7 @@ import { fireEvent, screen, within } from '@testing-library/react';
 import { expect } from 'vitest';
 
 export function menuItem(name: string, menu?: HTMLElement) {
-  return (menu ? within(menu) : screen).getByRole('menuitem', { name, exact: true });
+  return (menu ? within(menu) : screen).getByRole('menuitem', { name });
 }
 
 export function chooseMenuItem(name: string, menu?: HTMLElement) {
@@ -30,7 +30,7 @@ export function expectMenuItems(
     expect(item).toHaveTextContent(name);
   }
   for (const name of hidden) {
-    expect(scope.queryByRole('menuitem', { name, exact: true })).toBeNull();
+    expect(scope.queryByRole('menuitem', { name })).toBeNull();
     expect(scope.queryByText(name, { exact: true })).toBeNull();
   }
 }
