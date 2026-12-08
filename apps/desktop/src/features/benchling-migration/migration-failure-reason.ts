@@ -1,26 +1,27 @@
+import { userMessage, type UserMessage } from '@waypoint/user-messages';
 import type { MigrationIssueCode } from '../../shared/benchling-migration';
 
-export function migrationFailureReason(code: MigrationIssueCode | undefined): string {
+export function migrationFailureReason(code: MigrationIssueCode | undefined): UserMessage {
   switch (code) {
     case 'unsafe_archive':
-      return 'The export could not be read safely.';
+      return userMessage('benchling.importUnsafeArchive');
     case 'hash_mismatch':
-      return 'The export changed or could not be verified.';
+      return userMessage('benchling.importHashMismatch');
     case 'source_unavailable':
-      return 'The selected export is missing or could not be read.';
+      return userMessage('benchling.importSourceUnavailable');
     case 'insufficient_storage':
-      return 'There was not enough free space to finish the import.';
+      return userMessage('benchling.importInsufficientStorage');
     case 'validation_failed':
-      return 'Some imported content did not pass validation.';
+      return userMessage('benchling.importValidationFailed');
     case 'projection_failed':
-      return 'DNAForge could not save the imported content.';
+      return userMessage('benchling.importProjectionFailed');
     case 'projection_contract_restart_required':
-      return 'An import format change requires a new import from the original export.';
+      return userMessage('benchling.importRestartRequired');
     case 'migration_interrupted':
-      return 'The import was interrupted before it finished.';
+      return userMessage('benchling.importInterrupted');
     case 'unsupported_scope_item':
-      return 'This export contains content that this import does not support.';
+      return userMessage('benchling.importUnsupportedContent');
     default:
-      return 'DNAForge could not complete this import.';
+      return userMessage('benchling.importFailed');
   }
 }

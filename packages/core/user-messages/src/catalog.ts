@@ -525,6 +525,18 @@ export const USER_MESSAGES = {
   'alignment.countsChanged': 'The source analysis no longer matches these saved counts.',
   'benchling.invalidExport':
     'This is not a Benchling HTML export. In Benchling, choose All Items and HTML, then select the downloaded ZIP.',
+  'benchling.importUnsafeArchive': 'The export could not be read safely.',
+  'benchling.importHashMismatch': 'The export changed or could not be verified.',
+  'benchling.importSourceUnavailable': 'The selected export is missing or could not be read.',
+  'benchling.importInsufficientStorage': 'There was not enough free space to finish the import.',
+  'benchling.importValidationFailed': 'Some imported content did not pass validation.',
+  'benchling.importProjectionFailed': 'DNAForge could not save the imported content.',
+  'benchling.importRestartRequired':
+    'An import format change requires a new import from the original export.',
+  'benchling.importInterrupted': 'The import was interrupted before it finished.',
+  'benchling.importUnsupportedContent':
+    'This export contains content that this import does not support.',
+  'benchling.importFailed': 'DNAForge could not complete this import.',
   'benchling.failed': 'The export could not be imported. Check the selected files and try again.',
   'benchling.linkedItemsFailed':
     'DNAForge could not add those linked-item exports. Check the ZIP files or folders and try again.',

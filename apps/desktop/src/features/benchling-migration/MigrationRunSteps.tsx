@@ -1,4 +1,4 @@
-import { toUserMessage } from '@waypoint/user-messages';
+import { renderUserMessage, toUserMessage } from '@waypoint/user-messages';
 import { useState } from 'react';
 import { SpinnerIcon } from '../../components/icons/glyphs';
 import { migrationFailureReason } from './migration-failure-reason';
@@ -213,7 +213,7 @@ export function ImportFailureStep({ run }: { run: BenchlingMigrationRunView }) {
         id="benchling-migration-import-failed-details"
         className="mt-4 space-y-3 text-sm leading-6"
       >
-        <p>{migrationFailureReason(run.lastError?.code)}</p>
+        <p>{renderUserMessage(migrationFailureReason(run.lastError?.code))}</p>
         {fileName ? (
           <div>
             <p className="text-xs leading-5 text-fg-muted">on</p>
