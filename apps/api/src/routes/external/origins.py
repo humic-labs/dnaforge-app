@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ...external.origin_control import OriginHealthSnapshot
 from ...external.paged_block_store import PagedStoreStats
+from ...external.replica_router import ReplicaStats
 from .common import _enforce_session, _service_or_raise
 from .errors import ExternalAPIRouter
 
@@ -48,11 +49,21 @@ class PagedCacheStatsModel(BaseModel):
     coalesced_pages: int
 
 
+class ReplicaStatsModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    failovers: int
+    verified_mirrors: int
+    rejected_mirrors: int
+    primary_recoveries: int
+
+
 class OriginHealthResponseModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     origins: list[OriginHealthModel]
     paged_cache: PagedCacheStatsModel
+    replicas: ReplicaStatsModel
 
 
 class OriginResetRequestModel(BaseModel):
@@ -92,6 +103,15 @@ def _serialize_paged_cache(stats: PagedStoreStats) -> PagedCacheStatsModel:
     )
 
 
+def _serialize_replicas(stats: ReplicaStats) -> ReplicaStatsModel:
+    return ReplicaStatsModel(
+        failovers=stats.failovers,
+        verified_mirrors=stats.verified_mirrors,
+        rejected_mirrors=stats.rejected_mirrors,
+        primary_recoveries=stats.primary_recoveries,
+    )
+
+
 @router.get(
     "/health",
     response_model=OriginHealthResponseModel,
@@ -113,6 +133,7 @@ async def get_origin_health(
     return OriginHealthResponseModel(
         origins=[_serialize_origin(snapshot) for snapshot in snapshots],
         paged_cache=_serialize_paged_cache(service.paged_cache_stats()),
+        replicas=_serialize_replicas(service.replica_stats()),
     )
 
 
@@ -137,6 +158,7 @@ async def reset_remote_origins(
     return OriginHealthResponseModel(
         origins=[_serialize_origin(snapshot) for snapshot in snapshots],
         paged_cache=_serialize_paged_cache(service.paged_cache_stats()),
+        replicas=_serialize_replicas(service.replica_stats()),
     )
 
 
