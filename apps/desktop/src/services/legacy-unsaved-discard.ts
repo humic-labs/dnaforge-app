@@ -1,7 +1,7 @@
+import { defaultFileInspectOperation } from '../shared/file-document-inspect';
 import { platform } from '../platform';
 import { useWorkspaceStore } from '../stores/workspaceStore';
 import { createLegacyUnsavedDiscard } from '../shared/legacy-unsaved-discard';
-import { fileDocumentInspectSchema } from '../shared/file-document';
 import {
   readUnsavedDraft,
   deleteUnsavedDraftIfUnchanged,
@@ -28,7 +28,7 @@ export function installLegacyUnsavedDiscard(): () => void {
       const document = await platform().fs.fileDocument({
         target: { path },
         projection: 'inspection',
-        operation: fileDocumentInspectSchema.parse({ kind: 'inspect' }),
+        operation: defaultFileInspectOperation(),
       });
       return (
         document.ready && !document.recoveryId && ['text', 'csv', 'tsv'].includes(document.type)
@@ -38,7 +38,7 @@ export function installLegacyUnsavedDiscard(): () => void {
       const document = await platform().fs.fileDocument({
         target: { documentId },
         projection: 'inspection',
-        operation: fileDocumentInspectSchema.parse({ kind: 'inspect' }),
+        operation: defaultFileInspectOperation(),
       });
       if (
         !document.ready ||

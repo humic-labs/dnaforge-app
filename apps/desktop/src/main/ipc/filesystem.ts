@@ -1,3 +1,4 @@
+import { defaultFileInspectOperation } from '../../shared/file-document-inspect';
 import { prepareLooseCatalogFiles, bindPreparedCatalogFiles, releasePreparedCatalogFiles } from '../prepared-loose-catalog-files';
 import { getDb } from './database';
 import { managedRootDir } from './workspace-git';
@@ -719,15 +720,7 @@ export function registerFilesystemHandlers(): void {
             const snapshot = await nativeDocuments.fileDocuments.execute(
               {
                 target: { documentId: result.table.owner.documentId },
-                operation: {
-                  kind: 'inspect',
-                  offset: 0,
-                  limit: 2000,
-                  rowOffset: 0,
-                  rowLimit: 20,
-                  columnOffset: 0,
-                  columnLimit: 20,
-                },
+                operation: defaultFileInspectOperation(),
               },
               'renderer'
             );

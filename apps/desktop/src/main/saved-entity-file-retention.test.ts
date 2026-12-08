@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { defaultFileInspectOperation } from '../shared/file-document-inspect';
 
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
@@ -24,15 +25,7 @@ import { workspaceEntityOwnsPath } from './saved-entity-file-retention';
 import { MANAGED_WORKSPACE_MARKER } from '../shared/workspace-git-types';
 
 const bytes = 'Native recovery α\r\nExact second line\r\n';
-const inspect = {
-  kind: 'inspect' as const,
-  offset: 0,
-  limit: 2000,
-  rowOffset: 0,
-  rowLimit: 20,
-  columnOffset: 0,
-  columnLimit: 20,
-};
+const inspect = defaultFileInspectOperation();
 let db: Database.Database;
 let directory: string;
 let root: string;

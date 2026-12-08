@@ -1,3 +1,4 @@
+import { defaultFileInspectOperation } from '../../shared/file-document-inspect';
 import { createHash } from 'node:crypto';
 import { mkdtemp, mkdir, readFile, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -116,15 +117,7 @@ export async function tableCommandFixture(fixtureOptions: { nativeIdentityPrefix
     files.execute({
       target: { path },
       projection: 'document',
-      operation: {
-        kind: 'inspect',
-        offset: 0,
-        limit: 2000,
-        rowOffset: 0,
-        rowLimit: 20,
-        columnOffset: 0,
-        columnLimit: 20,
-      },
+      operation: defaultFileInspectOperation(),
     });
   const options: NativeTableDocumentCommandsOptions = {
     db: () => db,

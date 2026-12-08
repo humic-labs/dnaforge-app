@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { defaultFileInspectOperation } from '../shared/file-document-inspect';
 
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
@@ -127,15 +128,7 @@ async function fixture() {
     current.execute({
       target: { path: paths.headPath },
       projection: 'document',
-      operation: {
-        kind: 'inspect',
-        offset: 0,
-        limit: 2000,
-        rowOffset: 0,
-        rowLimit: 20,
-        columnOffset: 0,
-        columnLimit: 20,
-      },
+      operation: defaultFileInspectOperation(),
     });
   const command = (before: FileDocumentSnapshot, operation: FileDocumentClientOperation) =>
     owner.execute({
@@ -556,15 +549,7 @@ describe('rich table file working copy', () => {
       owner.execute({
         target: { path },
         projection: 'document',
-        operation: {
-          kind: 'inspect',
-          offset: 0,
-          limit: 2000,
-          rowOffset: 0,
-          rowLimit: 20,
-          columnOffset: 0,
-          columnLimit: 20,
-        },
+        operation: defaultFileInspectOperation(),
       });
     const before = await inspect();
     await expect(

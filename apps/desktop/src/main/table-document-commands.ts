@@ -1,3 +1,4 @@
+import { defaultFileInspectOperation } from '../shared/file-document-inspect';
 import type Database from 'better-sqlite3';
 import type { JSONContent } from '@tiptap/core';
 import { createHash, randomUUID } from 'node:crypto';
@@ -476,15 +477,7 @@ export class NativeTableDocumentCommands {
   private async inspect(location: LocatedTable): Promise<FileDocumentSnapshot> {
     const copy = await this.options.files.execute({
       target: { path: location.actual.headPath, workspaceRoot: location.authority.workspaceRoot },
-      operation: {
-        kind: 'inspect',
-        offset: 0,
-        limit: 2000,
-        rowOffset: 0,
-        rowLimit: 20,
-        columnOffset: 0,
-        columnLimit: 20,
-      },
+      operation: defaultFileInspectOperation(),
       projection: 'document',
     });
     location.authority.assertCurrent();
