@@ -1,3 +1,5 @@
+import { useAISettingsStore } from '../../features/ai/settings';
+import { settingsDatabase } from './settings-panel-database';
 import { SettingsPanel } from '../SettingsPanel';
 import { subscribeRegistryOpen } from '../../shared/registry-events';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -34,10 +36,7 @@ const h = vi.hoisted(() => ({
   },
 }));
 
-vi.mock('../../db', () => ({
-  getSetting: vi.fn().mockResolvedValue(null),
-  setSetting: vi.fn().mockResolvedValue(undefined),
-}));
+vi.mock('../../db', () => import('../../db/settings'));
 vi.mock('../../lib/analytics', () => ({
   setAnalyticsConsent: vi.fn().mockResolvedValue(true),
   subscribeAnalyticsCaptureReady: vi.fn(() => () => undefined),
@@ -48,26 +47,6 @@ vi.mock('../HostedContributionSettings', () => ({
 }));
 vi.mock('../../lib/workflow-telemetry', () => ({
   explicitlyBindHistoricalMeaningfulActivity: vi.fn().mockResolvedValue(0),
-}));
-vi.mock('../../features/ai/settings', () => ({
-  useAISettingsStore: vi.fn(() => ({
-    provider: 'anthropic',
-    model: 'claude-sonnet-4-6',
-    providerStatuses: {},
-    providerModels: {},
-    providerCredentialNames: {},
-    keyringError: null,
-    setProvider: vi.fn(),
-    setModel: vi.fn(),
-    setApiKey: vi.fn(),
-    deleteApiKey: vi.fn(),
-    retryFetchModels: vi.fn(),
-    refreshProviderStatuses: vi.fn(),
-  })),
-}));
-vi.mock('../../features/ai/providers', () => ({
-  PROVIDERS: [],
-  getAllProviderMetas: () => [],
 }));
 vi.mock('../../features/agent-integrations', () => ({
   ExternalMcpRegistrationIssues: () => null,
@@ -88,6 +67,7 @@ vi.mock('../../stores/workspaceStore', () => ({
 }));
 vi.mock('../../platform', () => ({
   platform: () => ({
+    db: settingsDatabase,
     lims: { listSchemas: vi.fn().mockResolvedValue([]) },
     window: {
       setZoomLevel: vi.fn(async (factor: number) => ({ status: 'applied' as const, factor })),
@@ -294,6 +274,11 @@ describe('SettingsPanel — Organizations', () => {
   });
 
   beforeEach(() => {
+    useAISettingsStore.setState({
+      ...useAISettingsStore.getInitialState(),
+      initializationStatus: 'ready',
+      refreshProviderStatuses: vi.fn(),
+    });
     vi.clearAllMocks();
     h.signedIn = true;
     h.cloudSync.listOrganizations.mockResolvedValue({
