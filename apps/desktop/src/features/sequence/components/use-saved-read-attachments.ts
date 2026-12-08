@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   isAbsoluteFilesystemPath,
   resolveAlignmentQueryPath,
@@ -13,10 +13,22 @@ const empty: AttachmentResult = { reads: [], missing: [] };
 export function useSavedReadAttachments(
   tabId: string,
   viewId: string | undefined,
-  files: Files | undefined,
+  attachments: Files | undefined,
   referencePath: string,
   evidencePath: string | null
 ): AttachmentResult {
+  const previous = useRef(attachments);
+  if (
+    attachments !== previous.current &&
+    (!attachments ||
+      attachments.length !== previous.current?.length ||
+      attachments.some(
+        (file, i) =>
+          file.id !== previous.current?.[i].id || file.path !== previous.current?.[i].path
+      ))
+  )
+    previous.current = attachments;
+  const files = previous.current;
   const [loaded, setLoaded] = useState<{
     files: Files;
     owner: string;

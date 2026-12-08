@@ -194,6 +194,30 @@ describe('Sanger linear-renderer paint receipt owner', () => {
     expect(receipt(f.renderer, f.track.id, f.data)).toBeNull();
   });
 
+  it('reuses the mounted read and its data after a hide/show cycle and releases them on removal', async () => {
+    const f = await fixture();
+    const mount = vi.spyOn(f.producer, 'mount');
+    const paint = vi.spyOn(f.producer, 'paint');
+    const unmount = vi.spyOn(f.producer, 'unmount');
+    try {
+      f.renderer.render(f.state);
+      const row = paint.mock.calls[0]![0].container;
+      f.renderer.setTrackInstances([{ ...f.track, visible: false }]);
+      f.renderer.render(f.state);
+      expect(row.visible).toBe(false);
+      expect(paint).toHaveBeenCalledTimes(1);
+      f.renderer.setTrackInstances([f.track]);
+      f.renderer.render(f.state);
+      expect(mount).toHaveBeenCalledTimes(1);
+      expect(row.visible).toBe(true);
+      expect(receipt(f.renderer, f.track.id, f.data)).not.toBeNull();
+      f.renderer.setTrackInstances([]);
+      expect(unmount).toHaveBeenCalledWith(row);
+    } finally {
+      f.renderer.destroy();
+    }
+  });
+
   it('preserves the real scrolling-mask top and the above-legacy exception', async () => {
     for (const zone of ['below-legacy', 'above-legacy'] as const) {
       const f = await fixture(zone);

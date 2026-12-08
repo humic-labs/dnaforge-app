@@ -1,5 +1,6 @@
 import { getSequenceDocumentMetadata } from '@waypoint/sequence-utils';
 import { legacyTrackViewInputIds } from './legacy-track-view-inputs';
+import { queueTrackEdit, recordCommittedTrackEdit } from './pending-track-edits';
 import { applyUnsavedSequenceTrackCommands } from './unsaved-sequence-tracks';
 import { captureSequencePresentation } from '../../shared/sequence-track-presentation';
 import {
@@ -23,6 +24,7 @@ import {
 } from '../../shared/managed-sequence-document';
 import {
   getSavedTrackViewState,
+  requireResolvedTrackView,
   validateTrackViewDocument,
   withSavedTrackViewState,
   type SavedTrackView,
@@ -274,16 +276,25 @@ export async function saveCurrentSequenceTrackView(options: {
   }
 }
 
+const editLineages = new WeakMap<SavedTrackView, symbol>();
+
 export async function editSequenceTrackView(
   tabId: string,
   saved: SavedTrackView,
   stack: TrackStack,
   command: TrackInstanceCommand
 ) {
-  const owner = tabOwner(tabId);
-  if (!owner || owner.tab.trackView?.revision !== saved.revision)
-    throw new Error('The view changed. Reopen its track menu.');
-  return editSavedTrackInstance(saved, stack, command);
+  const current = tabOwner(tabId)?.tab.trackView;
+  const lineage = editLineages.get(saved);
+  if (
+    !current ||
+    current.path !== saved.path ||
+    current.document.id !== saved.document.id ||
+    (current.revision !== saved.revision && (!lineage || lineage !== editLineages.get(current)))
+  ) throw new Error('The view changed. Reopen its track menu.');
+  return queueTrackEdit(
+    current, current.document.state?.stack ?? stack, command, persistTrackStack, publishTrackEdit
+  );
 }
 
 export async function migratedSavedTrackState(
@@ -307,11 +318,17 @@ export async function editSavedTrackInstance(
   stack: TrackStack,
   command: TrackInstanceCommand
 ): Promise<SavedTrackView> {
+  const next = applyTrackInstanceCommand(stack, command);
+  const committed = await persistTrackStack(saved, next);
+  publishTrackEdit(saved, committed);
+  return committed;
+}
+
+async function persistTrackStack(saved: SavedTrackView, next: TrackStack): Promise<SavedTrackView> {
   const resolved = saved.document.state
-    ? { document: saved.document, stack }
+    ? { document: saved.document, stack: saved.document.state.stack }
     : await resolveSavedSequenceTrackDocument(saved.document);
   const state = await migratedSavedTrackState(saved, resolved);
-  const next = applyTrackInstanceCommand(state.stack, command);
   const document = withSavedTrackViewState(
     { ...resolved.document, updatedAt: new Date().toISOString() },
     { ...state, stack: [...next] },
@@ -324,14 +341,22 @@ export async function editSavedTrackInstance(
       ? { destination: { workspaceRoot: saved.workspaceRoot, path: saved.path } }
       : {}),
   });
+  return recordCommittedTrackEdit(requireResolvedTrackView(result.saved));
+}
+
+function publishTrackEdit(saved: SavedTrackView, committed: SavedTrackView) {
   const canvas = useCanvasStore.getState();
+  const lineage = editLineages.get(saved) ?? Symbol();
+  editLineages.set(saved, lineage);
+  editLineages.set(committed, lineage);
   for (const [panelId, panel] of Object.entries(canvas.panels)) {
     for (const tab of panel.tabs) {
-      if (tab.trackView?.path === saved.path && tab.trackView.revision === saved.revision)
-        canvas.updateTab(panelId, tab.id, { trackView: result.saved });
+      if (tab.trackView?.path === saved.path && tab.trackView.revision === saved.revision) {
+        editLineages.set(tab.trackView, lineage);
+        canvas.updateTab(panelId, tab.id, { trackView: committed });
+      }
     }
   }
-  return result.saved;
 }
 
 export interface SequenceReadView {

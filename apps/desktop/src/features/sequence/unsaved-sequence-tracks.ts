@@ -23,7 +23,11 @@ export function applyUnsavedSequenceTrackCommands(
   if (entry?.context !== context) return stack;
   return entry.commands.reduce(
     (result, command) =>
-      result.some((track) => track.id === command.id)
+      (
+        command.type === 'create-group'
+          ? command.trackIds.every((id) => result.some((track) => track.id === id))
+          : result.some((track) => track.id === command.id)
+      )
         ? applyTrackInstanceCommand(result, command)
         : result,
     stack

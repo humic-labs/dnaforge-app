@@ -4,6 +4,7 @@ import {
   parseTrackStack,
   trackInstanceActions,
   type TrackStack,
+  visibleTrackIds,
 } from './track-instance';
 
 import { alignmentFrame, bindTrackSource, readFrame, referenceFrame } from './track-source-binding';
@@ -101,9 +102,19 @@ describe('track instances', () => {
       }
     }
     expect(trackInstanceActions(indexed, indexed[0], 'with-dependent-tracks').remove).toBe(true);
-    expect(trackInstanceActions(stack, stack[1])).toMatchObject({ move: true, visibility: false });
+    expect(trackInstanceActions(stack, stack[1])).toMatchObject({ move: true, visibility: true });
     expect(trackInstanceActions(stack, stack[3])).toMatchObject({ move: false, visibility: true });
   });
+  it('hides a whole sample and preserves each member visibility through save and restore', () => {
+    const mixed = edit(stack, { type: 'visibility', id: 'f', visible: false });
+    const hidden = edit(mixed, { type: 'visibility', id: 'sample', visible: false });
+    expect([...visibleTrackIds(hidden)]).toEqual(['ref', 'copy']);
+    const reopened = parseTrackStack(JSON.parse(JSON.stringify(hidden)));
+    const shown = edit(reopened, { type: 'visibility', id: 'sample', visible: true });
+    expect(shown).toEqual(mixed);
+    expect([...visibleTrackIds(shown)]).toEqual(['ref', 'sample', 'head', 'copy']);
+  });
+
   it('uses instance identity and an explicit group header when two views share one read', () => {
     const parsed = parseTrackStack(JSON.parse(JSON.stringify(stack)));
     const result = edit(parsed, { type: 'gain', id: 'f', gain: 4 });

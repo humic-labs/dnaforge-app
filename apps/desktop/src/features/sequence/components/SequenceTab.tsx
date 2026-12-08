@@ -1,3 +1,4 @@
+import { usePendingTrackStack } from '../pending-track-edits';
 import { resolveSequenceDocument } from '../sequence-document-repository';
 import {
   applyUnsavedSequenceTrackCommands,
@@ -92,6 +93,7 @@ import { AssemblyEditUnsavedDialog } from './AssemblyEditUnsavedDialog';
 import { resolveSequenceGeneticCode, type GeneticCodeSpec } from '@waypoint/sequence-utils';
 import { useGeneticCodePrompt } from '../use-genetic-code-prompt';
 import { SequenceTabWorkspaceCanvas } from './SequenceTabWorkspaceCanvas';
+import { visibleTrackIds } from '@waypoint/genome-data';
 import { buildSharedAlignmentProjection } from './shared-alignment-projection';
 import { buildSharedSequenceAxis } from './shared-sequence-read-model';
 import { resolveAlignmentMutationNavigation } from './alignment-mutation-navigation';
@@ -1189,10 +1191,11 @@ export function SequenceTab({
     (state) => state.attachedBySequenceId[sequenceDocumentId]
   );
   const pending = useUnsavedSequenceTracks((state) => state.byTab.get(tabId));
+  const pendingSavedStack = usePendingTrackStack(savedView);
   const readStack = useMemo(
     () =>
       savedView && sequenceView
-        ? sequenceTrackStack(savedView.document, savedSession)
+        ? pendingSavedStack ?? sequenceTrackStack(savedView.document, savedSession)
         : !activeSession && (directTrace || rawAttachments?.length)
           ? applyUnsavedSequenceTrackCommands(
               rawReadStack(
@@ -1207,6 +1210,7 @@ export function SequenceTab({
           : undefined,
     [
       savedView,
+      pendingSavedStack,
       sequenceView,
       savedSession,
       activeSession,
@@ -1267,9 +1271,11 @@ export function SequenceTab({
     [tabId, evidencePath, sequence?.sequence, sequenceDocumentId, pinnedReference, prepareTraces]
   );
   const unavailableReads = [...savedAttachments.missing, ...missingTraces].join(', ');
+  const hasReadStack = !!readStack;
+  const visibleReadIds = useMemo(() => readStack && visibleTrackIds(readStack), [readStack]);
   const alignmentProjection = useMemo(() => {
     if (!activeSession || !alignmentPanelOpen || !alignmentVisible) return null;
-    const visibleIds = readStack
+    const visibleIds = hasReadStack
       ? undefined
       : new Set(
           activeSession.tracks
@@ -1281,7 +1287,7 @@ export function SequenceTab({
             )
             .map((track) => track.id)
         );
-    const projection = buildSharedAlignmentProjection(
+    return buildSharedAlignmentProjection(
       sequence?.sequence ?? '',
       activeSession.tracks.map((track) => ({
         id: track.id,
@@ -1295,28 +1301,11 @@ export function SequenceTab({
       selectedTrackId,
       visibleIds
     );
-    if (!projection || !readStack) return projection;
-    const rows = new Map(projection.lanes.map((lane) => [lane.id, lane]));
-    return {
-      ...projection,
-      lanes: readStack.flatMap((track) => {
-        if (
-          !track.visible ||
-          (track.kind !== 'alignment-row' && track.kind !== 'sanger' && track.kind !== 'consensus')
-        )
-          return [];
-        const row = rows.get(
-          (track.kind === 'consensus' ? 'alignment-consensus-' : 'alignment-query-') +
-            track.sourceId
-        );
-        return row ? [{ ...row, id: track.id, label: track.label }] : [];
-      }),
-    };
   }, [
     activeSession,
     alignmentPanelOpen,
     alignmentVisible,
-    readStack,
+    hasReadStack,
     hiddenTrackIds,
     live.viewMode,
     selectedTrackId,
@@ -1372,7 +1361,7 @@ export function SequenceTab({
     if (
       readStack
         ? !readStack.some(
-            (row) => 'sourceId' in row && row.sourceId === effectiveTrackId && row.visible
+            (row) => 'sourceId' in row && row.sourceId === effectiveTrackId && visibleReadIds?.has(row.id)
           )
         : hiddenTrackIds.includes(effectiveTrackId)
     )
@@ -1397,6 +1386,7 @@ export function SequenceTab({
     alignmentProjection,
     hiddenTrackIds,
     readStack,
+    visibleReadIds,
     sequenceDocumentId,
     getTrackMutations,
   ]);

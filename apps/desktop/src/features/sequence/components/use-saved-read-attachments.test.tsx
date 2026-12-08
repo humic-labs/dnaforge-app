@@ -65,3 +65,19 @@ it('reports missing read files and continues displaying the other recorded attac
     expect(hook.result.current).toEqual({ missing: ['lost.ab1'], reads: [{ id: 'intact' }] })
   );
 });
+
+it('retains loaded traces when a saved presentation edit returns a fresh attachment list', async () => {
+  const files = [{ id: 'trace', path: '/reads/trace.ab1' }];
+  vi.mocked(attachReadToReference)
+    .mockClear()
+    .mockResolvedValue({ read: { id: 'trace' } } as AttachResult);
+  const hook = renderHook(
+    ({ attachments }) => useSavedReadAttachments('tab', 'view', attachments, '/reference.gb', null),
+    { initialProps: { attachments: files } }
+  );
+  await waitFor(() => expect(hook.result.current.reads).toHaveLength(1));
+  const loaded = hook.result.current;
+  hook.rerender({ attachments: files.map((file) => ({ ...file })) });
+  expect(hook.result.current).toBe(loaded);
+  expect(attachReadToReference).toHaveBeenCalledTimes(1);
+});

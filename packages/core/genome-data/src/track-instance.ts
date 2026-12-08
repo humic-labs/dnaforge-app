@@ -304,6 +304,14 @@ export function trackInstanceDependsOn(row: TrackInstance, trackId: string): boo
   );
 }
 
+export function visibleTrackIds(stack: TrackStack): ReadonlySet<string> {
+  const visible = new Set<string>();
+  for (const track of stack) {
+    if (track.visible && (!track.groupId || visible.has(track.groupId))) visible.add(track.id);
+  }
+  return visible;
+}
+
 export function trackInstanceActions(
   stack: TrackStack,
   track: TrackInstance,
@@ -324,7 +332,7 @@ export function trackInstanceActions(
   const hasDependents =
     removal === 'track-only' && stack.some((row) => trackInstanceDependsOn(row, track.id));
   return {
-    visibility: !isReference && !isGroup,
+    visibility: !isReference,
     resize: !isReference && !isGroup,
     move: !isReference && !isConsensusHeader,
     remove: !isReference && !isConsensusHeader && !ownsTracks && !hasDependents,

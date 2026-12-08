@@ -1,3 +1,4 @@
+import type { TrackInstance, TrackStack } from '@waypoint/genome-data';
 import type { Genome } from '@waypoint/genome-renderer';
 import type { TraceData } from '@waypoint/sequence-utils';
 import type { CoordinateSpace } from '@waypoint/workspace-editor';
@@ -47,12 +48,55 @@ export interface SharedSangerLane {
   readonly mixedCalls?: ReadonlyMap<number, string>;
 }
 
-export type SharedSequenceReadLane = SharedAlignmentLane | SharedSangerLane;
+export type SharedSequenceReadLane = (SharedAlignmentLane | SharedSangerLane) & {
+  readonly sourceLaneId?: string;
+};
 
 export interface SharedSequenceReadScene {
   readonly genome: Genome;
   readonly axis: SharedSequenceAxis;
   readonly lanes: ReadonlyArray<SharedSequenceReadLane>;
+}
+
+function trackReadSourceLaneId(
+  track: Extract<TrackInstance, { kind: 'alignment-row' | 'consensus' | 'sanger' }>,
+  documentId: string
+) {
+  if (track.kind === 'consensus') return 'alignment-consensus-' + track.sourceId;
+  if (track.kind === 'sanger' && track.projection === 'read-bases') return 'sanger-direct-' + documentId;
+  if (track.kind === 'sanger' && track.projection === 'reference-bases') return 'sanger-attached-' + track.sourceId;
+  return 'alignment-query-' + track.sourceId;
+}
+
+export function bindSequenceReadScene(scene: SharedSequenceReadScene, documentId: string) {
+  const sources = new Map(scene.lanes.map(lane => [lane.id, lane]));
+  let previous = scene;
+  let bindings = new Map<string, SharedSequenceReadLane>();
+  return (stack?: TrackStack): SharedSequenceReadScene => {
+    if (!stack) return scene;
+    const next = new Map<string, SharedSequenceReadLane>();
+    const lanes: SharedSequenceReadLane[] = [];
+    for (const track of stack) {
+      if (track.kind !== 'sanger' && track.kind !== 'alignment-row' && track.kind !== 'consensus') continue;
+      const source = sources.get(trackReadSourceLaneId(track, documentId)) ?? sources.get(track.sourceId);
+      if (!source) continue;
+      const old = bindings.get(track.id);
+      const gain = track.kind === 'sanger' ? track.gain : undefined;
+      const reuse = old?.sourceLaneId === source.id && old.label === track.label &&
+        (old.kind !== 'sanger' || old.gain === gain);
+      const lane = reuse ? old : {
+        ...source, id: track.id, label: track.label, sourceLaneId: source.id,
+        ...(source.kind === 'sanger' ? { gain, nativeReadId: source.id } : {}),
+      };
+      next.set(track.id, lane);
+      lanes.push(lane);
+    }
+    bindings = next;
+    if (lanes.length !== previous.lanes.length || lanes.some((lane, i) => lane !== previous.lanes[i])) {
+      previous = { ...scene, lanes };
+    }
+    return previous;
+  };
 }
 
 export interface SharedSequenceReadSceneInput {

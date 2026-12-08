@@ -5,6 +5,7 @@ import {
   referenceFrame,
   parseTrackStack,
   trackInstanceSchema,
+  visibleTrackIds,
   type TrackInstance,
   type TrackStack,
 } from '@waypoint/genome-data';
@@ -277,11 +278,13 @@ export function projectSavedTrackView(document: TrackViewDocument): TrackViewDoc
   const seenLayers = new Set<string>();
   let cytoband = { visible: false };
   let variantSource: TrackViewDocument['variantSource'];
+  const visibleIds = visibleTrackIds(document.state.stack);
   for (const instance of document.state.stack) {
+    const visible = visibleIds.has(instance.id);
     const order = dataTracks.length + bamTracks.length + signalReadPileupViews.length;
     if (instance.kind === 'reference' || instance.kind === 'group') continue;
     if (instance.kind === 'cytoband') {
-      cytoband = { visible: instance.visible };
+      cytoband = { visible };
       continue;
     }
     if (instance.kind === 'measurement') {
@@ -293,13 +296,13 @@ export function projectSavedTrackView(document: TrackViewDocument): TrackViewDoc
         measurements.push(source);
         seenLayers.add(source.id);
       }
-      if (instance.visible) visibleLayerIds.add(source.id);
+      if (visible) visibleLayerIds.add(source.id);
       continue;
     }
     if (instance.kind === 'variant') {
       if (instance.sourceId !== document.variantSource?.sourceIdentity)
         throw new Error('Missing saved variant source: ' + instance.sourceId);
-      if (instance.visible) variantSource = { ...document.variantSource, label: instance.label };
+      if (visible) variantSource = { ...document.variantSource, label: instance.label };
       continue;
     }
     if (instance.kind === 'annotation' && !data.has(instance.sourceId)) {
@@ -312,14 +315,14 @@ export function projectSavedTrackView(document: TrackViewDocument): TrackViewDoc
       if (!document.annotation.orderedTrackIds.includes(instance.sourceId))
         throw new Error('Missing reference annotation: ' + instance.sourceId);
       annotationIds.push(instance.sourceId);
-      if (!instance.visible || instance.sourceId in document.annotation.visibilityByTrackId)
-        visibilityByTrackId[instance.sourceId] = instance.visible;
+      if (!visible || instance.sourceId in document.annotation.visibilityByTrackId)
+        visibilityByTrackId[instance.sourceId] = visible;
       continue;
     }
     const fields = {
       trackId: instance.id,
       label: instance.label,
-      visible: instance.visible,
+      visible,
       ...(reorder && { order }),
       ...(instance.color !== undefined && { color: instance.color }),
       ...(instance.heightPx !== undefined && { trackPx: instance.heightPx }),
@@ -556,6 +559,8 @@ export function captureIndexedTrackView(
     }
     return [...bySource.values()];
   };
+  const isMasked = (row: TrackInstance) =>
+    row.groupId !== undefined && priorRows.get(row.groupId)?.visible === false;
   const mergedRow = (track: TrackInstance): TrackInstance => {
     const old = priorRows.get(track.id);
     if (old?.kind !== track.kind) return track;
@@ -563,6 +568,7 @@ export function captureIndexedTrackView(
       ...old,
       ...track,
       ...('sourceId' in old && { sourceId: old.sourceId }),
+      visible: isMasked(old) ? old.visible : track.visible,
     });
   };
   const participatesInLaneOrder = (row: TrackInstance) =>
@@ -585,7 +591,7 @@ export function captureIndexedTrackView(
   for (const row of prior.stack) {
     if (row.kind === 'cytoband') {
       const visible = captured.cytoband?.visible;
-      stack.push(visible === undefined ? row : { ...row, visible });
+      stack.push(visible === undefined || isMasked(row) ? row : { ...row, visible });
       continue;
     }
     if (row.kind === 'measurement') {
@@ -595,7 +601,7 @@ export function captureIndexedTrackView(
             (track) => track.kind === 'measurement' && track.sourceId === row.sourceId
           ).length === 1;
         const changed =
-          onlyInstance && projectedVisible.has(row.sourceId) !== capturedVisible.has(row.sourceId);
+          !isMasked(row) && onlyInstance && projectedVisible.has(row.sourceId) !== capturedVisible.has(row.sourceId);
         stack.push(changed ? { ...row, visible: capturedVisible.has(row.sourceId) } : row);
       }
       continue;

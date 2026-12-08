@@ -1,5 +1,10 @@
-import { useEffect, useState } from 'react';
-import { isResolvedTrackView, requireResolvedTrackView } from '../../shared/track-view';
+import { useEffect, useRef, useState } from 'react';
+import {
+  isResolvedTrackView,
+  requireResolvedTrackView,
+  type SavedTrackView,
+} from '../../shared/track-view';
+import { isCommittedTrackEdit } from './pending-track-edits';
 import { platform } from '../../platform';
 import { useToastStore } from '../../stores/toast-store';
 import { toUserMessage } from '@waypoint/user-messages';
@@ -11,8 +16,20 @@ export function useRestoredTrackView(tab: Tab | null | undefined, active: boolea
   const tabId = tab?.id;
   const dirty = tab?.isDirty;
   const [checked, setChecked] = useState<{ saved: typeof saved; result: string }>();
+  const lastActive = useRef<{ saved: SavedTrackView; tabId: string; dirty: boolean | undefined }>();
   useEffect(() => {
+    const previous = lastActive.current;
+    lastActive.current = active && saved && tabId ? { saved, tabId, dirty } : undefined;
     if (!active || !saved || !tabId) return;
+    if (
+      previous?.tabId === tabId &&
+      previous.dirty === dirty &&
+      previous.saved !== saved &&
+      previous.saved.path === saved.path &&
+      isResolvedTrackView(saved) &&
+      isCommittedTrackEdit(saved)
+    )
+      return;
     let current = true;
     const ownsSnapshot = () =>
       current &&

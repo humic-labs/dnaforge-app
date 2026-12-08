@@ -1,3 +1,4 @@
+import { usePendingTrackStack } from './pending-track-edits';
 import { useCallback } from 'react';
 import type { TrackInstanceCommand } from '@waypoint/genome-data';
 import { toUserMessage } from '@waypoint/user-messages';
@@ -13,7 +14,7 @@ export function useIndexedTrackPresentation(tabId: string) {
   );
   const legacyVisible = useTrackGutterLayoutStore((s) => s.cytobandVisible);
   const saved = tab?.trackView;
-  const stack = saved?.document.state?.stack;
+  const stack = usePendingTrackStack(saved) ?? saved?.document.state?.stack;
   const cytoband = stack?.find((t) => t.kind === 'cytoband');
   const edit = useCallback(
     (command: TrackInstanceCommand) => {

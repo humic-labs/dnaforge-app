@@ -1292,6 +1292,10 @@ export class PixiLinearRenderer {
       const sameRenderer = next?.type === previous.type;
       if (sameRenderer && next.visible) continue;
       const container = this.trackContainers.get(previous.id);
+      if (sameRenderer && this.trackRenderers.get(next.type) instanceof PixiSequenceReadTrackRenderer) {
+        if (container) container.visible = false;
+        continue;
+      }
       if (container) {
         this.unmountTrackContainer(previous.id, container, { preserveData: sameRenderer });
       } else if (!sameRenderer) {
@@ -1385,6 +1389,9 @@ export class PixiLinearRenderer {
   }
 
   setTrackData(trackId: string, data: unknown): void {
+    const track = this.trackInstancesById.get(trackId);
+    if (track && this.trackRenderers.get(track.type) instanceof PixiSequenceReadTrackRenderer &&
+        this.trackDataStore.get(trackId) === data) return;
     this.trackDataStore.set(trackId, data);
     this.reconcilePileupAlternateColumns(trackId, data);
     this.invalidateMeasuredTrackLayout(trackId);

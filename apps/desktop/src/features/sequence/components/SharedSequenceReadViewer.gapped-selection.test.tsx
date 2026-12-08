@@ -7,16 +7,19 @@ import { annotatedSequenceToParsedPlasmid } from '../adapters';
 import { SharedSequenceReadViewer } from './SharedSequenceReadViewer';
 import type {
   Genome,
+  Track,
   LinearSequencePresentation,
   TrackInstanceData,
 } from '@waypoint/genome-renderer';
-import { alignmentFrame, bindTrackSource, type TrackStack } from '@waypoint/genome-data';
+import { alignmentFrame, applyTrackInstanceCommand, bindTrackSource, type TrackStack } from '@waypoint/genome-data';
 import { buildSharedAlignmentProjection } from './shared-alignment-projection';
 import type { AnnotatedSequence } from '@waypoint/sequence-utils';
 
 const native = vi.hoisted(() => ({
   range: null as [number, number] | null,
   setViewport: vi.fn(),
+  tracks: [] as readonly Track[],
+  genome: undefined as Genome | undefined,
   data: new Map<string, TrackInstanceData<'alignment-row'>>(),
   presentation: undefined as LinearSequencePresentation | undefined,
   ready: () => {},
@@ -29,7 +32,7 @@ vi.mock('./IndexedGenomeTileNativeMap', async (importOriginal) => {
     setChromosome() {},
     registerTrack() {},
     setTrackHitHandler() {},
-    setTrackInstances() {},
+    setTrackInstances(tracks: readonly Track[]) { native.tracks = tracks; },
     setTrackData(id: string, data: TrackInstanceData<'alignment-row'>) {
       native.data.set(id, data);
     },
@@ -65,6 +68,7 @@ vi.mock('./IndexedGenomeTileNativeMap', async (importOriginal) => {
       ref
     ) {
       useImperativeHandle(ref, () => handle, []);
+      native.genome = props.genome;
       native.presentation = props.sequencePresentation;
       native.ready = () => props.onRendererGenomeCommit(1, props.genome);
       native.drag = (start, end) => {
@@ -366,4 +370,62 @@ it('puts each sample translation on its singleton or consensus track and leaves 
   expect(native.data.get('alignment-query-forward')).toBeDefined();
   expect(native.data.get('alignment-query-forward')?.sampleAnnotations).toBeUndefined();
   expect(native.data.get('alignment-query-solo')?.sampleAnnotations?.[0].codons[1].aa).toBe('E');
+});
+
+it('toggles an entire sample in place while retaining source-bound row data and the alignment axis', () => {
+  const record = {
+    ...sequence,
+    annotations: [{ type: 'CDS', name: 'Protein', start: 1, end: 3, direction: 1 as const }],
+  };
+  const frame = alignmentFrame(record.id, 'test-axis');
+  const groupId = 'sample-instance';
+  const read = (id: string, sourceId: string, visible: boolean, owner?: string) => ({
+    id, sourceId, visible, groupId: owner, label: sourceId,
+    kind: 'alignment-row' as const, binding: bindTrackSource('aligned-read', frame),
+  });
+  const consensus = {
+    id: 'consensus-instance', sourceId: 'sample-source', label: 'Sample', visible: true, groupId,
+    kind: 'consensus' as const, binding: bindTrackSource('sample-consensus', frame),
+  };
+  const stack: TrackStack = [
+    { id: groupId, kind: 'group', groupType: 'sample', label: 'Sample', visible: true, consensusTrackId: consensus.id },
+    consensus, read('first-instance', 'forward', true, groupId),
+    read('second-instance', 'reverse', false, groupId), read('peer-instance', 'peer', true),
+  ];
+  const alignmentLanes = [
+    { ...lanes[0], id: 'alignment-consensus-sample-source', isConsensus: true as const },
+    ...['forward', 'reverse', 'peer'].map(id => ({ ...lanes[0], id: 'alignment-query-' + id })),
+  ];
+  const view: SequenceReadView = {
+    referenceId: record.id, axisRevision: frame.axisRevision, stack, tabId: 'tab',
+    saved: { document: trackViewFixture('grouped'), path: '/project/grouped', revision: 'one' },
+  };
+  const props = {
+    sequence: record, plasmid: annotatedSequenceToParsedPlasmid(record),
+    coordinateSpace: alignment, alignmentLanes, selection: null,
+    onSelectionChange: vi.fn(), onViewportChange: vi.fn(), zoomPercent: 100,
+  };
+  const ui = render(<SharedSequenceReadViewer {...props} readView={view} />);
+  const visible = () => native.tracks.filter(t => t.visible).map(t => t.id);
+  const expected = [consensus.id, 'first-instance', 'peer-instance'];
+  expect(visible()).toEqual(expected);
+  expect(native.data.get(consensus.id)?.sampleAnnotations?.[0].source).toBeDefined();
+  const retained = new Map(native.data);
+  const genome = native.genome;
+  const assertRetained = () => {
+    expect(native.genome).toBe(genome);
+    expect(native.data.size).toBe(4);
+    for (const [id, data] of retained) expect(native.data.get(id)).toBe(data);
+  };
+  const hidden = applyTrackInstanceCommand(stack, { type: 'visibility', id: groupId, visible: false });
+  ui.rerender(<SharedSequenceReadViewer {...props} readView={{ ...view, stack: hidden }} />);
+  expect(visible()).toEqual([groupId, 'peer-instance']);
+  expect(native.tracks[0]).toMatchObject({
+    id: groupId, type: 'track-group-header', sizing: { kind: 'fixed', pixels: 28 },
+  });
+  assertRetained();
+  const shown = applyTrackInstanceCommand(hidden, { type: 'visibility', id: groupId, visible: true });
+  ui.rerender(<SharedSequenceReadViewer {...props} readView={{ ...view, stack: shown }} />);
+  expect(visible()).toEqual(expected);
+  assertRetained();
 });

@@ -45,6 +45,24 @@ describe('saved track membership', () => {
       projectSavedTrackView(reopened).bamTracks.map((row) => [row.trackId, row.label])
     ).toEqual([['b', 'Renamed read']]);
   });
+  it('projects group visibility and retains individual settings after a grouped view is saved again', () => {
+    const original = indexed();
+    const state = getSavedTrackViewState(original);
+    const grouped = applyTrackInstanceCommand(state.stack, {
+      type: 'create-group', id: 'reads', label: 'Reads', trackIds: ['a', 'b'],
+    });
+    const mixed = applyTrackInstanceCommand(grouped, { type: 'visibility', id: 'b', visible: false });
+    const hidden = applyTrackInstanceCommand(mixed, { type: 'visibility', id: 'reads', visible: false });
+    const view = withSavedTrackViewState(original, { ...state, stack: hidden });
+    const presented = projectSavedTrackView(view);
+    expect(presented.bamTracks.map(t => t.visible)).toEqual([false, false]);
+    const saved = parseTrackViewDocument(JSON.stringify(captureIndexedTrackView(presented, view)));
+    const reopened = getSavedTrackViewState(saved);
+    const shown = applyTrackInstanceCommand(reopened.stack, { type: 'visibility', id: 'reads', visible: true });
+    const restored = projectSavedTrackView(withSavedTrackViewState(saved, { ...reopened, stack: shown }));
+    expect(restored.bamTracks.map(t => t.visible)).toEqual([true, false]);
+  });
+
   it('reads held-format sequence views without publishing an incomplete alignment stack', () => {
     const data = indexed();
     const saved = parseTrackViewDocument(

@@ -582,11 +582,11 @@ describe('TrackGutter', () => {
     fireEvent.click(screen.getByTestId('track-gutter-visible-__legacy__:p1'));
     expect(onToggleVisible).toHaveBeenNthCalledWith(
       1,
-      expect.objectContaining({ id: 'lane:reference' })
+      expect.objectContaining({ id: 'lane:reference' }), false
     );
     expect(onToggleVisible).toHaveBeenNthCalledWith(
       2,
-      expect.objectContaining({ id: '__legacy__:p1' })
+      expect.objectContaining({ id: '__legacy__:p1' }), false
     );
   });
 
@@ -652,7 +652,7 @@ describe('TrackGutter', () => {
       expect(screen.getByTestId(`track-gutter-drag-grip-${id}`)).toBeVisible();
     expect(screen.getByRole('checkbox', { name: 'Show consensus for Clone 10' })).not.toBeChecked();
     fireEvent.click(screen.getByRole('checkbox', { name: 'Show consensus for Clone 10' }));
-    expect(onToggleVisible).toHaveBeenCalledWith(header);
+    expect(onToggleVisible).toHaveBeenCalledWith(header, true);
     expect(screen.queryByRole('button', { name: 'Remove Clone 10' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Open settings for Clone 10' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Remove Forward' }));

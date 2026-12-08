@@ -5,6 +5,7 @@ import { SequenceReadTrackGutter } from './SequenceReadTrackGutter';
 import { groupHeader } from './sequence-group-header';
 import {
   applyTrackInstanceCommand,
+  visibleTrackIds,
   alignmentFrame,
   bindTrackSource,
   readFrame,
@@ -14,7 +15,7 @@ import {
   type TrackInstanceCommand,
   type TrackStack,
 } from '@waypoint/genome-data';
-import type { SequenceReadView } from '../sequence-track-view';
+import { editSequenceTrackView, type SequenceReadView } from '../sequence-track-view';
 import { MenuNativeSelect, SequenceContextMenu } from '@waypoint/ui-components';
 import { formatShortcut } from '@waypoint/ui-components/keyboard';
 import { matchesAppShortcut, shortcutChord } from '../../../keyboard/shortcutRegistry';
@@ -78,6 +79,7 @@ import { useAttachedReadsStore } from '../tracks/attached-reads-store';
 import { getTraceData } from '../tracks/SequenceTracksView';
 import {
   buildSharedSequenceReadScene,
+  bindSequenceReadScene,
   type SharedAlignmentLane,
   type SharedSequenceReadScene,
   type SharedSequenceReadLane,
@@ -299,43 +301,18 @@ export function SharedSequenceReadViewer({
     try { return applyTrackInstanceCommand(stack, preview); }
     catch { return stack; }
   }, [readView?.stack,preview]);
-  const sourceScene = useMemo(() => {
-    if (!readView || !loadedScene || comparison) return loadedScene;
-    const byId = new Map(loadedScene.lanes.map((lane) => [lane.id, lane]));
-    return {
-      ...loadedScene,
-      lanes: readView.stack.flatMap((instance) => {
-        if (
-          !instance.visible ||
-          (instance.kind !== 'sanger' &&
-            instance.kind !== 'alignment-row' &&
-            instance.kind !== 'consensus')
-        )
-          return [];
-        const lane =
-          byId.get(instance.id) ??
-          (instance.kind === 'sanger'
-            ? byId.get(
-                instance.projection === 'read-bases'
-                  ? 'sanger-direct-' + sequence.id
-                  : 'sanger-attached-' + instance.sourceId
-              )
-            : undefined);
-        return lane
-          ? [
-              {
-                ...lane,
-                id: instance.id,
-                label: instance.label,
-                ...(lane.kind === 'sanger' && instance.kind === 'sanger'
-                  ? { gain: instance.gain, nativeReadId: lane.id }
-                  : {}),
-              },
-            ]
-          : [];
-      }),
-    };
-  }, [loadedScene, readView?.stack, comparison, sequence.id]);
+  const visibleIds = useMemo(
+    () => presentedStack && visibleTrackIds(presentedStack),
+    [presentedStack]
+  );
+  const bindScene = useMemo(
+    () => loadedScene && bindSequenceReadScene(loadedScene, sequence.id),
+    [loadedScene, sequence.id]
+  );
+  const sourceScene = useMemo(
+    () => bindScene && bindScene(comparison ? undefined : readView?.stack),
+    [bindScene, comparison, readView?.stack]
+  );
   const nativeComparison = useMemo(() => {
     if (!baseComparison) return null;
     const defaults = remapNativeSequenceComparisonColors(baseComparison, comparisonColors);
@@ -403,28 +380,39 @@ export function SharedSequenceReadViewer({
     reference: Columns | null;
   } | null>(null);
   const savedAlignment = !!readView?.saved && !comparison && coordinateSpace?.mode === 'gapped';
-  const sampleBands = useMemo(() => {
+  const sourceBands = useMemo(() => {
     const bands = new Map<string, SampleAnnotationBand>();
-    if (!savedAlignment || !alignmentLanes || !sourceScene) return bands;
-    const visible = new Set(sourceScene.lanes.map((lane) => lane.id));
+    if (!savedAlignment || !alignmentLanes || !loadedScene) return bands;
     for (const lane of alignmentLanes) {
-      if (lane.sourceForConsensus || !visible.has(lane.id)) continue;
-      const band = projectSampleAnnotations(biologicalGenome, sourceScene.axis, lane);
+      if (lane.sourceForConsensus) continue;
+      const band = projectSampleAnnotations(biologicalGenome, loadedScene.axis, lane);
       if (band.length) bands.set(lane.id, band);
     }
     return bands;
-  }, [biologicalGenome, sourceScene, alignmentLanes, savedAlignment]);
-  const sampleLabelsByTrackId = useMemo(
-    () => new Map(alignmentLanes?.map((lane) => [lane.id, lane.sample?.label ?? lane.label])),
-    [alignmentLanes]
+  }, [biologicalGenome, loadedScene, alignmentLanes, savedAlignment]);
+  const sampleBands = useMemo(() => {
+    const bands = new Map<string, SampleAnnotationBand>();
+    for (const lane of sourceScene?.lanes ?? []) {
+      const band = sourceBands.get(lane.sourceLaneId ?? lane.id);
+      if (band) bands.set(lane.id, band);
+    }
+    return bands;
+  }, [sourceScene, sourceBands]);
+  const visibleSampleBands = useMemo(() =>
+    Array.from(sampleBands).filter(([id]) => !visibleIds || visibleIds.has(id)).map(([, band]) => band),
+    [sampleBands, visibleIds]
   );
+  const sampleLabelsByTrackId = useMemo(() => {
+    const labels = new Map(alignmentLanes?.map(lane => [lane.id, lane.sample?.label ?? lane.label]));
+    return new Map(sourceScene?.lanes.map(lane => [lane.id, labels.get(lane.sourceLaneId ?? lane.id) ?? lane.label]));
+  }, [alignmentLanes, sourceScene]);
   const [palettePreview, setPalettePreview] = useState<FrameshiftStyle>('Copper');
   const palette = useMemo(() => import.meta.env.DEV
     ? previewCdsPalette(palettePreview, darkMode)
     : REFERENCE_CDS_PALETTES[darkMode ? 'dark' : 'light'], [darkMode, palettePreview]);
   const sampleLegend = useMemo(() => {
     const effects = new Set<keyof typeof REFERENCE_CDS_EFFECT_LABELS>();
-    for (const band of sampleBands.values()) {
+    for (const band of visibleSampleBands) {
       for (const annotation of band) {
         for (const codon of annotation.codons) {
           const effect = referenceCdsEffect(codon.mutation);
@@ -435,7 +423,18 @@ export function SharedSequenceReadViewer({
     return (Object.keys(REFERENCE_CDS_EFFECT_LABELS) as (keyof typeof REFERENCE_CDS_EFFECT_LABELS)[])
       .filter(effect => effects.has(effect))
       .map(effect => [REFERENCE_CDS_EFFECT_LABELS[effect], palette[effect]] as const);
-  }, [sampleBands, palette]);
+  }, [visibleSampleBands, palette]);
+  const readPayloads = useMemo(() => new Map(sourceScene?.lanes.map(lane => {
+    const sampleAnnotations = sampleBands.get(lane.id);
+    const payload = sampleAnnotations ? {
+      ...lane,
+      sampleAnnotations,
+      sampleAnnotationPalette: palette,
+      sampleShowTranslation: showTranslation,
+      sampleAminoAcidColorScheme: aaColorScheme ?? 'rasmol',
+    } : lane;
+    return [lane.id, payload] as const;
+  })), [sourceScene, sampleBands, palette, showTranslation, aaColorScheme]);
   const codingProjection = useMemo(() => {
     if (!sourceScene) return null;
     if (comparison && !comparison.after.features?.length && baseComparison) {
@@ -777,7 +776,7 @@ export function SharedSequenceReadViewer({
     )
       return null;
     const lane = scene.lanes.find((candidate) => candidate.id === pickedRow.laneId);
-    if (pickedRow.laneId && !lane) return null;
+    if (pickedRow.laneId && (!lane || (visibleIds && !visibleIds.has(pickedRow.laneId)))) return null;
     return {
       ...pickedRow,
       lane,
@@ -791,6 +790,7 @@ export function SharedSequenceReadViewer({
     };
   }, [
     pickedRow,
+    visibleIds,
     scene,
     sequence.id,
     readView?.saved?.document.id,
@@ -985,6 +985,11 @@ export function SharedSequenceReadViewer({
         if (!String(error).includes('already registered')) throw error;
       }
     }
+  }, [rendererEpoch, genomeEpoch, scene?.genome, scene?.axis, sequence.id, !!readView]);
+
+  useLayoutEffect(() => {
+    const renderer = mapRef.current?.getLinearRenderer();
+    if (!renderer || !scene) return;
     renderer.setTrackHitHandler((hit) => {
       if (hit.kind !== 'select-bp-range') return;
       if (pointerRow.current.clearOnTap) {
@@ -996,6 +1001,12 @@ export function SharedSequenceReadViewer({
       mapRef.current?.setSelection(range.start, range.end);
       commitColumns(range, lane, lane && { trackId: lane.id });
     });
+  }, [rendererEpoch, genomeEpoch, scene, commitColumns, clearTrackSelection]);
+
+  useLayoutEffect(() => {
+    const map = mapRef.current;
+    const renderer = map?.getLinearRenderer();
+    if (!renderer || !map || !scene) return;
     const lanes = scene.lanes.filter(
       (lane) => !(lane.kind === 'alignment' && sequencePresentation?.alignedQuery)
     );
@@ -1043,16 +1054,6 @@ export function SharedSequenceReadViewer({
             : referenceFrame(currentReferenceId);
       if (!equalTrackFrames(instance.binding.frame, frame)) return [];
       const defaultHeight = lane.kind === 'sanger' ? 138 : lane.isConsensus ? 24 : 42;
-      const sampleAnnotations = sampleBands.get(lane.id);
-      const payload = sampleAnnotations
-        ? {
-            ...lane,
-            sampleAnnotations,
-            sampleAnnotationPalette: palette,
-            sampleShowTranslation: showTranslation,
-            sampleAminoAcidColorScheme: aaColorScheme ?? 'rasmol',
-          }
-        : lane;
       const track = renderTrackInstance(instance, {
         assemblyId: sequence.id,
         referenceId: currentReferenceId,
@@ -1060,9 +1061,9 @@ export function SharedSequenceReadViewer({
         zone: 'below-legacy',
         sizing: { kind: 'fixed', pixels: saved?.heightPx ?? defaultHeight },
       });
-      return [{ track, instance, lane: payload, frame }];
+      return [{ track, instance, lane: scene === sourceScene ? (readPayloads.get(lane.id) ?? lane) : lane, frame }];
     });
-    const renderedIds = new Set(rows.map(({ track }) => track.id));
+    const renderedIds = new Set(rows.filter(({ track }) => !visibleIds || visibleIds.has(track.id)).map(({ track }) => track.id));
     const groupStarts = new Set<string>();
     const headers = presentedStack?.flatMap((instance, order) => {
       if (instance.kind !== 'group') return [];
@@ -1071,7 +1072,7 @@ export function SharedSequenceReadViewer({
         return [];
       }
       groupStarts.add(instance.id);
-      return [renderTrackInstance(instance, {
+      return [renderTrackInstance({ ...instance, visible: true }, {
         assemblyId: sequence.id, order, sizing: { kind: 'fixed', pixels: 28 },
       })];
     }) ?? [];
@@ -1080,9 +1081,11 @@ export function SharedSequenceReadViewer({
       sizing:{kind:'fixed',pixels:instance.heightPx??entry.trackPx},quantitativeSourceSummary:entry.source.quantitativeSummary
     }));
     const tracks = [...headers, ...signalRows, ...rows.map(row => row.track)].sort((a, b) => a.order - b.order);
-    renderer.setTrackInstances(tracks.map(track =>
-      groupStarts.has(track.id) ? { ...track, spacingBeforePx: 10 } : track
-    ));
+    renderer.setTrackInstances(tracks.map(track => ({
+      ...track,
+      visible: track.type === groupHeader.type || (visibleIds?.has(track.id) ?? track.visible),
+      spacingBeforePx: groupStarts.has(track.id) ? 10 : undefined,
+    })));
     installedStack.current = presentedStack;
     for (const {instance} of signals.binding.lanes)
       publishTrackInstanceData(renderer, instance,{records:signals.data?.get(instance.id)??[]},projectedFrame);
@@ -1125,17 +1128,15 @@ export function SharedSequenceReadViewer({
     sequence.id,
     rendererEpoch,
     genomeEpoch,
-    commitColumns,
-    clearTrackSelection,
     sequencePresentation,
     sequence,
     sangerReadBinding,
     presentedStack,
-    !!readView,
+    visibleIds,
     currentReferenceId,
     projectedFrame,
     signals.binding, signals.data,
-    sampleBands, palette, aaColorScheme, showTranslation,
+    readPayloads, sourceScene,
   ]);
 
   const applySavedViewport = useCallback((epoch: number) => {
@@ -1509,15 +1510,14 @@ export function SharedSequenceReadViewer({
       }
       return;
     }
-    const saved=readView.saved;
-    void import('../sequence-track-view').then(({editSequenceTrackView})=>editSequenceTrackView(readView.tabId, saved, readView.stack, command)).catch((e) =>
+    void editSequenceTrackView(readView.tabId, readView.saved, readView.stack, command).catch((e) =>
       setEditError(e instanceof Error ? e.message : String(e))
     );
   };
   return (
     <div
       data-testid="shared-sequence-read-viewer"
-      data-read-lane-ids={scene?.lanes.map((lane) => lane.id).join(',') ?? ''}
+      data-read-lane-ids={scene?.lanes.filter(lane => !visibleIds || visibleIds.has(lane.id)).map(lane => lane.id).join(',') ?? ''}
       data-selection-target={
         typeof activePick?.row === 'object' ? activePick.row.trackId : activePick?.row
       }
@@ -1575,8 +1575,8 @@ export function SharedSequenceReadViewer({
           data-testid="cds-comparison-controls"
           className="flex shrink-0 flex-wrap items-center gap-3 border-b border-border bg-bg py-1 pl-3 pr-72 text-[11px]"
         >
-          <span className="font-medium">{savedAlignment ? (sampleBands.size ? 'Sample annotations' : 'Reference CDS') : 'Final CDS'}</span>
-          {import.meta.env.DEV && savedAlignment && sampleBands.size > 0 ? (
+          <span className="font-medium">{savedAlignment ? (visibleSampleBands.length ? 'Sample annotations' : 'Reference CDS') : 'Final CDS'}</span>
+          {import.meta.env.DEV && savedAlignment && visibleSampleBands.length > 0 ? (
             <label className="inline-flex items-center gap-1 text-fg">
               Frameshift color
               <select

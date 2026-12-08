@@ -8,6 +8,7 @@ import {
 import { trackViewFixture } from '../../shared/track-view-fixture';
 import { savedSequenceViewTabId } from '../../shared/sequence-track-view-identity';
 import { useCanvasStore } from '../canvas/store';
+import { recordCommittedTrackEdit } from './pending-track-edits';
 import { useRestoredTrackView } from './use-restored-track-view';
 
 const ports = vi.hoisted(() => ({ read: vi.fn(), open: vi.fn(), toast: vi.fn() }));
@@ -150,6 +151,40 @@ describe('reopening the active tab after restart', () => {
     await waitFor(() => expect(ports.read).toHaveBeenCalled());
     await act(async () => reject(new Error('Missing reference')));
     expect(hook.result.current).toBe('Missing reference');
+  });
+
+  it('uses the verified save reply on a live edit and rechecks when the pane is revisited', async () => {
+    const { tab, saved } = restore('sequence');
+    ports.read.mockImplementation(() => new Promise(() => {}));
+    const hook = renderHook(
+      ({ view, active }) => useRestoredTrackView({ ...tab, trackView: view }, active),
+      { initialProps: { view: saved, active: true } }
+    );
+    await waitFor(() => expect(ports.read).toHaveBeenCalledTimes(1));
+    const committed = recordCommittedTrackEdit(
+      requireResolvedTrackView({
+        ...saved,
+        revision: 'b'.repeat(64),
+        resolvedReference: {
+          kind: 'project-file',
+          sourcePath: '/retained/ref.gb',
+          binding: {
+            kind: 'project-file',
+            scope: 'project',
+            sourceId: saved.document.reference.assemblyId,
+            sha256: 'a'.repeat(64),
+            extension: '.gb',
+          },
+        },
+      })
+    );
+    hook.rerender({ view: committed, active: true });
+    expect(hook.result.current).toBe('ready');
+    await act(async () => {});
+    expect(ports.read).toHaveBeenCalledTimes(1);
+    hook.rerender({ view: committed, active: false });
+    hook.rerender({ view: committed, active: true });
+    await waitFor(() => expect(ports.read).toHaveBeenCalledTimes(2));
   });
 
   it('preserves changes made while the saved file is being read', async () => {
