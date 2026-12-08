@@ -222,3 +222,97 @@ export function cdsLabelStripOutlineCommand(
   );
   return [{ kind: 'poly', pts }];
 }
+
+function linearWrappedSplicedFeatureSegments(
+  feature: Feature,
+  genomeLength: number
+): Feature[] | null {
+  const sourceSegments = feature.segments ?? [];
+  const pieces: Feature[] = [];
+  const splitInclusiveSegment = (segment: { start: number; end: number }) =>
+    segment.start <= segment.end
+      ? [segment]
+      : [
+          { start: segment.start, end: genomeLength },
+          { start: 1, end: segment.end },
+        ];
+
+  const pushPiece = (rangeStart0: number, rangeEnd0: number, direction: Feature['direction']) => {
+    const rangeStart1 = rangeStart0 + 1;
+    const rangeEnd1 = rangeEnd0;
+    const clippedSegments = sourceSegments.flatMap((segment) =>
+      splitInclusiveSegment(segment)
+        .map((part) => ({
+          start: Math.max(part.start, rangeStart1),
+          end: Math.min(part.end, rangeEnd1),
+        }))
+        .filter((part) => part.start <= part.end)
+    );
+    if (clippedSegments.length === 0) return;
+
+    const start = Math.min(...clippedSegments.map((segment) => segment.start)) - 1;
+    const end = Math.max(...clippedSegments.map((segment) => segment.end));
+    const qualifiers = { ...(feature.qualifiers ?? {}) };
+    qualifiers._locationString =
+      clippedSegments.length > 1
+        ? `join(${clippedSegments.map((segment) => `${segment.start}..${segment.end}`).join(',')})`
+        : `${clippedSegments[0].start}..${clippedSegments[0].end}`;
+
+    pieces.push({
+      ...feature,
+      start,
+      end,
+      direction,
+      segments: clippedSegments,
+      qualifiers,
+    });
+  };
+
+  if (feature.start < genomeLength) {
+    pushPiece(
+      feature.start,
+      genomeLength,
+      feature.direction === 'reverse' ? 'reverse' : 'none'
+    );
+  }
+  if (feature.end > 0) {
+    pushPiece(0, feature.end, feature.direction === 'forward' ? 'forward' : 'none');
+  }
+
+  return pieces.length > 0 ? pieces : null;
+}
+
+export function linearWrappedFeatureSegments(
+  feature: Feature,
+  genomeLength: number,
+  spliced: boolean
+): Feature[] {
+  if (spliced) {
+    const pieces = linearWrappedSplicedFeatureSegments(feature, genomeLength);
+    if (pieces) return pieces;
+  }
+
+  const qualifiers = feature.qualifiers ? { ...feature.qualifiers } : undefined;
+  if (qualifiers) delete qualifiers._locationString;
+  const baseSegment = {
+    ...feature,
+    segments: undefined,
+    qualifiers,
+  };
+  const segments: Feature[] = [];
+  if (feature.start < genomeLength) {
+    segments.push({
+      ...baseSegment,
+      end: genomeLength,
+      direction: feature.direction === 'reverse' ? 'reverse' : 'none',
+    });
+  }
+  if (feature.end > 0) {
+    segments.push({
+      ...baseSegment,
+      start: 0,
+      direction: feature.direction === 'forward' ? 'forward' : 'none',
+    });
+  }
+  return segments;
+}
