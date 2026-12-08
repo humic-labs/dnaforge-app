@@ -1,6 +1,7 @@
 import { toUserMessage } from '@waypoint/user-messages';
 import { useState } from 'react';
 import { SpinnerIcon } from '../../components/icons/glyphs';
+import { migrationFailureReason } from './migration-failure-reason';
 import type {
   BenchlingMigrationReportView,
   BenchlingMigrationRunView,
@@ -208,12 +209,25 @@ export function ImportFailureStep({ run }: { run: BenchlingMigrationRunView }) {
       >
         Import failed
       </h2>
-      {fileName ? (
-        <div id="benchling-migration-import-failed-details" className="mt-4">
-          <p className="text-xs leading-5 text-fg-muted">on</p>
-          <p className="mt-1 break-words font-mono text-sm leading-6">{fileName}</p>
-        </div>
-      ) : null}
+      <div
+        id="benchling-migration-import-failed-details"
+        className="mt-4 space-y-3 text-sm leading-6"
+      >
+        <p>{migrationFailureReason(run.lastError?.code)}</p>
+        {fileName ? (
+          <div>
+            <p className="text-xs leading-5 text-fg-muted">on</p>
+            <p className="mt-1 break-words font-mono text-sm leading-6">{fileName}</p>
+          </div>
+        ) : null}
+        <p className="text-fg-muted">
+          Closing does not delete your export, existing projects, or the failed import&apos;s files.
+        </p>
+        <p className="text-fg-muted">
+          To try again, close this window, choose Migrate from Benchling, and select an export
+          again.
+        </p>
+      </div>
     </section>
   );
 }

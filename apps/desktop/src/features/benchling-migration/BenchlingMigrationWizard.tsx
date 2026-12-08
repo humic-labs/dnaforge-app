@@ -72,7 +72,7 @@ export function BenchlingMigrationWizard({
   const { view, loading, pendingAction, error } = wizard;
   const run = view.run;
   const report = view.report;
-  const localImportFailure = isLocalImportFailureRun(run);
+  const localImportFailure = isLocalImportFailureRun(run) && !run?.bestEffortRecoveryPending;
   const [openingWorkspace, setOpeningWorkspace] = useState(false);
   const openingWorkspaceRef = useRef(false);
   const [openingError, setOpeningError] = useState<UserMessage | null>(null);
@@ -262,9 +262,7 @@ export function BenchlingMigrationWizard({
             : 'benchling-migration-title'
         }
         aria-describedby={
-          localImportFailure && run?.lastError?.sourceFileName
-            ? 'benchling-migration-import-failed-details'
-            : undefined
+          localImportFailure ? 'benchling-migration-import-failed-details' : undefined
         }
         className="fixed inset-0 z-[10001] flex items-center justify-center bg-black/40 p-6 backdrop-blur-sm"
         ref={presentationOverlay.bindRef(undefined, '0')}

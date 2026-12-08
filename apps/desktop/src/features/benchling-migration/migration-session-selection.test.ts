@@ -7,6 +7,20 @@ import {
 } from './migration-session-selection';
 
 describe('Benchling migration session selection', () => {
+  it('pins the durable run when a fresh import leaves new-migration mode', () => {
+    const fresh = reduceMigrationSessionSelection(initialMigrationSessionSelection, {
+      type: 'new_migration_opened',
+    });
+    const runId = '33660000-0000-4000-8000-000000000019';
+
+    expect(reduceMigrationSessionSelection(fresh, { type: 'run_observed', runId })).toEqual({
+      mode: 'existing',
+      observedRunId: runId,
+      selectedRunId: runId,
+      initialView: 'summary',
+    });
+  });
+
   it('reopens the last observed durable run after an ordinary close', () => {
     const observed = reduceMigrationSessionSelection(initialMigrationSessionSelection, {
       type: 'run_observed',
