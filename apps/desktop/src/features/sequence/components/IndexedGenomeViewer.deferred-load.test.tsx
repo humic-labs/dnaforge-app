@@ -29,6 +29,12 @@ import * as indexedPileupStreamingModule from './useIndexedPileupStreaming';
 
 type IndexedGenomeViewerComponent = typeof import('./IndexedGenomeViewer').IndexedGenomeViewer;
 
+const inactiveHybridStreaming = {
+  publishQuantitative: vi.fn(),
+  publishHistogramPendingIntervals: vi.fn(),
+  replay: vi.fn(),
+};
+
 const EXPECTED_SEQUENCE_WINDOW_BP = SEQUENCE_WINDOW_TARGET_BP + SEQUENCE_WINDOW_PAD_BP * 2;
 
 const compatibilityWork = vi.hoisted(() => ({
@@ -2196,6 +2202,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     const stream = vi
       .spyOn(indexedPileupStreamingModule, 'useIndexedPileupStreaming')
       .mockReturnValue({
+        experimentalHybridStreaming: inactiveHybridStreaming,
         streamPileupViaTileEngine: vi.fn(() => true),
         noteLaneContractWired: vi.fn(),
         firstInteractionReadiness: {
@@ -2226,6 +2233,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     const pileupStreamingSpy = vi
       .spyOn(indexedPileupStreamingModule, 'useIndexedPileupStreaming')
       .mockReturnValue({
+        experimentalHybridStreaming: inactiveHybridStreaming,
         streamPileupViaTileEngine,
         noteLaneContractWired: vi.fn(),
         firstInteractionReadiness: {
