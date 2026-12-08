@@ -678,190 +678,98 @@ function buildV1PrimerSchema(database: Database.Database): void {
 }
 
 describe('migrateToV2 ', () => {
-  function seedV1WithLegacyData(database: Database.Database): {
-    forwardPrimerId: string;
-    reversePrimerId: string;
-    nullDirPrimerId: string;
-    fwdBindingId: string;
-    revBindingId: string;
-    nullStrandFwdBindingId: string;
-    nullStrandRevBindingId: string;
-    nullStrandNullDirBindingId: string;
-    sequenceId: number;
-  } {
-    buildV1PrimerSchema(database);
+  const bindingSql = `INSERT INTO primer_bindings
+    (id, primer_id, sequence_id, binding_start, binding_end, strand, source, created_at, updated_at)
+    VALUES (?, ?, 1, ?, ?, ?, 'manual', 1, 1)`;
 
-    const now = Date.now();
-    database
-      .prepare('INSERT INTO workspaces (name, path, created_at) VALUES (?, ?, ?)')
-      .run('ws', '/tmp/ws', now);
-    database
-      .prepare(
-        'INSERT INTO indexed_files (workspace_id, path, name, extension, indexed_at) VALUES (?, ?, ?, ?, ?)'
-      )
-      .run(1, '/tmp/ws/seq.gb', 'seq.gb', 'gb', now);
-    database
-      .prepare('INSERT INTO sequences (file_id, name, length) VALUES (?, ?, ?)')
-      .run(1, 'seq', 1000);
-
-    const insertPrimer = database.prepare(
-      'INSERT INTO primers (id, catalog_number, name, sequence, direction, length, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+  function legacyDatabase(sequenceLength?: number) {
+    buildV1PrimerSchema(db);
+    db.pragma('user_version = 1');
+    if (sequenceLength === undefined) return;
+    db.exec(`
+      INSERT INTO workspaces (name, path, created_at) VALUES ('ws', '/tmp/ws', 1);
+      INSERT INTO indexed_files (workspace_id, path, name, extension, indexed_at)
+        VALUES (1, '/tmp/ws/seq.gb', 'seq.gb', 'gb', 1);
+    `);
+    db.prepare("INSERT INTO sequences (file_id, name, length) VALUES (1, 'seq', ?)").run(
+      sequenceLength
     );
-    insertPrimer.run('p-fwd', 'P001', 'fwd', 'ATCGATCGATCG', 'forward', 12, now, now);
-    insertPrimer.run('p-rev', 'P002', 'rev', 'TTTTAAAACCCC', 'reverse', 12, now, now);
-    insertPrimer.run('p-null', 'P003', 'null', 'GGGGCCCCAAAA', null, 12, now, now);
-
-    const insertBinding = database.prepare(
-      'INSERT INTO primer_bindings (id, primer_id, sequence_id, binding_start, binding_end, strand, source, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
-    );
-    insertBinding.run('b-fwd', 'p-fwd', 1, 100, 112, 1, 'manual', now, now);
-    insertBinding.run('b-rev', 'p-rev', 1, 200, 212, -1, 'manual', now, now);
-    insertBinding.run('b-null-fwd', 'p-fwd', 1, 300, 312, null, 'manual', now, now);
-    insertBinding.run('b-null-rev', 'p-rev', 1, 400, 412, null, 'manual', now, now);
-    insertBinding.run('b-null-null', 'p-null', 1, 500, 512, null, 'manual', now, now);
-
-    database.pragma('user_version = 1');
-
-    return {
-      forwardPrimerId: 'p-fwd',
-      reversePrimerId: 'p-rev',
-      nullDirPrimerId: 'p-null',
-      fwdBindingId: 'b-fwd',
-      revBindingId: 'b-rev',
-      nullStrandFwdBindingId: 'b-null-fwd',
-      nullStrandRevBindingId: 'b-null-rev',
-      nullStrandNullDirBindingId: 'b-null-null',
-      sequenceId: 1,
-    };
   }
 
-  it('drops primers.direction column', () => {
-    seedV1WithLegacyData(db);
-    ensureSchema(db, ':memory:');
-    expect(getColumnNames(db, 'primers')).not.toContain('direction');
-  });
-
-  it('drops the primer_pairs table', () => {
-    seedV1WithLegacyData(db);
-    ensureSchema(db, ':memory:');
-    expect(getTableNames(db)).not.toContain('primer_pairs');
-  });
-
-  it('makes primer_bindings.strand NOT NULL with default 1', () => {
-    seedV1WithLegacyData(db);
-    ensureSchema(db, ':memory:');
-
-    const cols = db.prepare(`PRAGMA table_info(primer_bindings)`).all() as Array<{
-      name: string;
-      notnull: number;
-      dflt_value: string | null;
-    }>;
-    const strand = cols.find((c) => c.name === 'strand');
-    expect(strand).toBeDefined();
-    expect(strand!.notnull).toBe(1);
-    expect(strand!.dflt_value).toBe('1');
-  });
-
-  it('preserves rows with explicit strand values across rebuild', () => {
-    const seed = seedV1WithLegacyData(db);
-    ensureSchema(db, ':memory:');
-
-    const fwdBinding = db
-      .prepare('SELECT strand FROM primer_bindings WHERE id = ?')
-      .get(seed.fwdBindingId) as { strand: number };
-    const revBinding = db
-      .prepare('SELECT strand FROM primer_bindings WHERE id = ?')
-      .get(seed.revBindingId) as { strand: number };
-
-    expect(fwdBinding.strand).toBe(1);
-    expect(revBinding.strand).toBe(-1);
-  });
-
-  it('backfills null strand from primer.direction before dropping the column', () => {
-    const seed = seedV1WithLegacyData(db);
-    ensureSchema(db, ':memory:');
-
-    const fwd = db
-      .prepare('SELECT strand FROM primer_bindings WHERE id = ?')
-      .get(seed.nullStrandFwdBindingId) as { strand: number };
-    const rev = db
-      .prepare('SELECT strand FROM primer_bindings WHERE id = ?')
-      .get(seed.nullStrandRevBindingId) as { strand: number };
-    const nullDir = db
-      .prepare('SELECT strand FROM primer_bindings WHERE id = ?')
-      .get(seed.nullStrandNullDirBindingId) as { strand: number };
-
-    expect(fwd.strand).toBe(1);
-    expect(rev.strand).toBe(-1);
-    expect(nullDir.strand).toBe(1);
-  });
-
-  it('lands at current user_version after running on a v1 DB', () => {
-    seedV1WithLegacyData(db);
+  function migrateAndCheckSchema() {
     ensureSchema(db, ':memory:');
     expect(db.pragma('user_version', { simple: true })).toBe(CURRENT_SCHEMA_VERSION);
-  });
+    expect(getColumnNames(db, 'primers')).not.toContain('direction');
+    expect(getTableNames(db)).not.toContain('primer_pairs');
+    expect(
+      db
+        .prepare(
+          "SELECT [notnull], dflt_value FROM pragma_table_info('primer_bindings') WHERE name = 'strand'"
+        )
+        .get()
+    ).toEqual({ notnull: 1, dflt_value: '1' });
+  }
 
-  it('is idempotent — running the chain twice is a no-op the second time', () => {
-    seedV1WithLegacyData(db);
-    ensureSchema(db, ':memory:');
+  function checkBindings(...expected: Array<[string, number]>) {
+    expect(db.prepare('SELECT id, strand FROM primer_bindings ORDER BY id').raw().all()).toEqual(
+      expected
+    );
+  }
+
+  const primerSql = `INSERT INTO primers (id, catalog_number, name, sequence, direction, length, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, 12, 1, 1)`;
+
+  it('preserves explicit strands, backfills missing strands, and keeps the rebuilt schema on a second migration', () => {
+    legacyDatabase(1000);
+    const primer = db.prepare(primerSql);
+    primer.run('p-fwd', 'P001', 'fwd', 'ATCGATCGATCG', 'forward');
+    primer.run('p-rev', 'P002', 'rev', 'TTTTAAAACCCC', 'reverse');
+    primer.run('p-null', 'P003', 'null', 'GGGGCCCCAAAA', null);
+    const binding = db.prepare(bindingSql);
+    binding.run('b-fwd', 'p-fwd', 100, 112, 1);
+    binding.run('b-rev', 'p-rev', 200, 212, -1);
+    binding.run('b-null-fwd', 'p-fwd', 300, 312, null);
+    binding.run('b-null-rev', 'p-rev', 400, 412, null);
+    binding.run('b-null-null', 'p-null', 500, 512, null);
+    migrateAndCheckSchema();
+    checkBindings(
+      ['b-fwd', 1],
+      ['b-null-fwd', 1],
+      ['b-null-null', 1],
+      ['b-null-rev', -1],
+      ['b-rev', -1]
+    );
+    expect(getIndexNames(db)).toEqual(
+      expect.arrayContaining([
+        'idx_primers_workspace',
+        'idx_primer_bindings_primer',
+        'idx_primer_bindings_sequence',
+      ])
+    );
+    expect(() => db.prepare(bindingSql).run('bad-strand', 'p-fwd', 600, 612, 0)).toThrow(
+      /CHECK constraint/
+    );
 
     db.exec(`
       DELETE FROM lims_safety_legacy_scan_candidates;
-      UPDATE lims_safety_legacy_scan_state
-      SET status = 'completed', completed_at = 1
-      WHERE id = 1
+      UPDATE lims_safety_legacy_scan_state SET status = 'completed', completed_at = 1 WHERE id = 1;
     `);
-
     db.pragma('user_version = 1');
-    expect(() => ensureSchema(db, ':memory:')).not.toThrow();
-
-    expect(getColumnNames(db, 'primers')).not.toContain('direction');
-    expect(getTableNames(db)).not.toContain('primer_pairs');
-    expect(db.pragma('user_version', { simple: true })).toBe(CURRENT_SCHEMA_VERSION);
+    migrateAndCheckSchema();
   });
 
-  it('migrates an empty v1 DB (zero primers, zero bindings) cleanly', () => {
-    buildV1PrimerSchema(db);
-    db.pragma('user_version = 1');
-    ensureSchema(db, ':memory:');
-    expect(db.pragma('user_version', { simple: true })).toBe(CURRENT_SCHEMA_VERSION);
-    expect(getColumnNames(db, 'primers')).not.toContain('direction');
-    expect(getTableNames(db)).not.toContain('primer_pairs');
+  it('migrates an empty legacy database', () => {
+    legacyDatabase();
+    migrateAndCheckSchema();
   });
 
-  it('aborts via foreign_key_check when an orphan primer_binding exists', () => {
-    buildV1PrimerSchema(db);
-    const now = Date.now();
-    db.prepare('INSERT INTO workspaces (name, path, created_at) VALUES (?, ?, ?)').run(
-      'ws',
-      '/tmp/ws',
-      now
-    );
-    db.prepare(
-      'INSERT INTO indexed_files (workspace_id, path, name, extension, indexed_at) VALUES (?, ?, ?, ?, ?)'
-    ).run(1, '/tmp/ws/seq.gb', 'seq.gb', 'gb', now);
-    db.prepare('INSERT INTO sequences (file_id, name, length) VALUES (?, ?, ?)').run(1, 'seq', 100);
-
+  it('aborts on an orphan binding and preserves the legacy version', () => {
+    legacyDatabase(100);
     db.pragma('foreign_keys = OFF');
-    db.prepare(
-      'INSERT INTO primer_bindings (id, primer_id, sequence_id, binding_start, binding_end, strand, source, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
-    ).run('orphan', 'ghost-primer', 1, 0, 10, 1, 'manual', now, now);
+    db.prepare(bindingSql).run('orphan', 'ghost-primer', 0, 10, 1);
     db.pragma('foreign_keys = ON');
-    db.pragma('user_version = 1');
-
     expect(() => ensureSchema(db, ':memory:')).toThrow(/foreign_key_check/);
-
     expect(db.pragma('user_version', { simple: true })).toBe(1);
-  });
-
-  it('recreates indexes after the rebuild on a v1 DB', () => {
-    seedV1WithLegacyData(db);
-    ensureSchema(db, ':memory:');
-    const indexes = getIndexNames(db);
-    expect(indexes).toContain('idx_primers_workspace');
-    expect(indexes).toContain('idx_primer_bindings_primer');
-    expect(indexes).toContain('idx_primer_bindings_sequence');
   });
 
   it('resumes from a partial state — direction already gone, primer_pairs still present', () => {
@@ -874,74 +782,24 @@ describe('migrateToV2 ', () => {
       CREATE TABLE primer_bindings (id TEXT PRIMARY KEY, primer_id TEXT NOT NULL REFERENCES primers(id), sequence_id INTEGER NOT NULL REFERENCES sequences(id), binding_start INTEGER NOT NULL, binding_end INTEGER NOT NULL, strand INTEGER, source TEXT NOT NULL DEFAULT 'manual', created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, UNIQUE(primer_id, sequence_id, binding_start));
     `);
     db.pragma('user_version = 1');
-
-    ensureSchema(db, ':memory:');
-
-    expect(db.pragma('user_version', { simple: true })).toBe(CURRENT_SCHEMA_VERSION);
-    expect(getColumnNames(db, 'primers')).not.toContain('direction');
-    expect(getTableNames(db)).not.toContain('primer_pairs');
-    const strand = db
-      .prepare(`SELECT [notnull] FROM pragma_table_info('primer_bindings') WHERE name = 'strand'`)
-      .get() as { notnull: number };
-    expect(strand.notnull).toBe(1);
+    migrateAndCheckSchema();
   });
 
-  it('CHECK(strand IN (1, -1)) constraint is enforced on the rebuilt table', () => {
-    seedV1WithLegacyData(db);
-    ensureSchema(db, ':memory:');
-
-    expect(() =>
-      db
-        .prepare(
-          'INSERT INTO primer_bindings (id, primer_id, sequence_id, binding_start, binding_end, strand, source, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
-        )
-        .run('bad-strand', 'p-fwd', 1, 600, 612, 0, 'manual', Date.now(), Date.now())
-    ).toThrow(/CHECK constraint/);
-  });
-
-  it('backfills variant direction spellings (Reverse, REV, -1) case-insensitively', () => {
-    buildV1PrimerSchema(db);
-    const now = Date.now();
-    db.prepare('INSERT INTO workspaces (name, path, created_at) VALUES (?, ?, ?)').run(
-      'ws',
-      '/tmp/ws',
-      now
-    );
-    db.prepare(
-      'INSERT INTO indexed_files (workspace_id, path, name, extension, indexed_at) VALUES (?, ?, ?, ?, ?)'
-    ).run(1, '/tmp/ws/seq.gb', 'seq.gb', 'gb', now);
-    db.prepare('INSERT INTO sequences (file_id, name, length) VALUES (?, ?, ?)').run(
-      1,
-      'seq',
-      1000
-    );
-    const insertPrimer = db.prepare(
-      'INSERT INTO primers (id, catalog_number, name, sequence, direction, length, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
-    );
-    insertPrimer.run('p-uppercase', 'P010', 'pU', 'AAAATTTTGGGG', 'Reverse', 12, now, now);
-    insertPrimer.run('p-abbrev', 'P011', 'pA', 'CCCCAAAATTTT', 'REV', 12, now, now);
-    insertPrimer.run('p-numeric', 'P012', 'pN', 'GGGGAAAATTTT', '-1', 12, now, now);
-    insertPrimer.run('p-whitespace', 'P013', 'pW', 'TTTTAAAACCCC', '  reverse  ', 12, now, now);
-
-    const insertBinding = db.prepare(
-      'INSERT INTO primer_bindings (id, primer_id, sequence_id, binding_start, binding_end, strand, source, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
-    );
-    insertBinding.run('b-uc', 'p-uppercase', 1, 100, 112, null, 'manual', now, now);
-    insertBinding.run('b-ab', 'p-abbrev', 1, 200, 212, null, 'manual', now, now);
-    insertBinding.run('b-nu', 'p-numeric', 1, 300, 312, null, 'manual', now, now);
-    insertBinding.run('b-ws', 'p-whitespace', 1, 400, 412, null, 'manual', now, now);
-    db.pragma('user_version = 1');
-
-    ensureSchema(db, ':memory:');
-
-    const get = (id: string) =>
-      db.prepare('SELECT strand FROM primer_bindings WHERE id = ?').get(id) as {
-        strand: number;
-      };
-    expect(get('b-uc').strand).toBe(-1);
-    expect(get('b-ab').strand).toBe(-1);
-    expect(get('b-nu').strand).toBe(-1);
-    expect(get('b-ws').strand).toBe(-1);
+  it('backfills legacy reverse-direction spellings', () => {
+    legacyDatabase(1000);
+    const primer = db.prepare(primerSql);
+    const binding = db.prepare(bindingSql);
+    for (const [id, catalog, name, sequence, direction, bindingId, start] of [
+      ['p-uppercase', 'P010', 'pU', 'AAAATTTTGGGG', 'Reverse', 'b-uc', 100],
+      ['p-abbrev', 'P011', 'pA', 'CCCCAAAATTTT', 'REV', 'b-ab', 200],
+      ['p-numeric', 'P012', 'pN', 'GGGGAAAATTTT', '-1', 'b-nu', 300],
+      ['p-whitespace', 'P013', 'pW', 'TTTTAAAACCCC', '  reverse  ', 'b-ws', 400],
+    ] as const) {
+      primer.run(id, catalog, name, sequence, direction);
+      binding.run(bindingId, id, start, start + 12, null);
+    }
+    migrateAndCheckSchema();
+    checkBindings(['b-ab', -1], ['b-nu', -1], ['b-uc', -1], ['b-ws', -1]);
   });
 });
 
