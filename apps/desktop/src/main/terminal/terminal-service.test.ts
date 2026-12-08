@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { execFile } from 'node:child_process';
 import { homedir, tmpdir } from 'node:os';
 import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -16,6 +16,11 @@ import * as completion from './completion';
 import * as shellLaunch from './shell-launch';
 import { TerminalHistory } from './history';
 import type { TerminalHistoryProvider } from './history';
+
+const shellIntegrationRoot = new URL(
+  '../../../resources/terminal-shell-integration',
+  import.meta.url
+).pathname;
 
 function fixture(
   environment?: NodeJS.ProcessEnv,
@@ -89,30 +94,32 @@ function fixture(
   };
 }
 
+function terminalForTest(...options: Parameters<typeof fixture>) {
+  const terminal = fixture(...options);
+  onTestFinished(() => terminal.service.dispose());
+  return terminal;
+}
+
 describe('native terminal ownership and stream lifecycle', () => {
   it('retains live color-report subscriptions across native renderer attachments', async () => {
-    const f = fixture();
+    const f = terminalForTest();
     const session = await f.service.create(1, { cwd: '/tmp' });
-    try {
-      f.output('\x1b[?2031;2004h');
-      await f.service.flush(1, session.id);
-      const first = await f.service.attach(1, session.id);
-      expect(first.session.colorSchemeReports).toBe(true);
-      await f.service.detach(1, session.id, first.attachmentId);
-      const second = await f.service.attach(1, session.id);
-      expect(second.session.colorSchemeReports).toBe(true);
-      f.output('\x1b[?2031l');
-      await f.service.flush(1, session.id);
-      expect(f.service.list(1)[0]?.colorSchemeReports).toBe(false);
-      f.output('\x1b[?2031h\x1bc');
-      await f.service.flush(1, session.id);
-      expect(f.service.list(1)[0]?.colorSchemeReports).toBe(false);
-    } finally {
-      await f.service.dispose();
-    }
+    f.output('\x1b[?2031;2004h');
+    await f.service.flush(1, session.id);
+    const first = await f.service.attach(1, session.id);
+    expect(first.session.colorSchemeReports).toBe(true);
+    await f.service.detach(1, session.id, first.attachmentId);
+    const second = await f.service.attach(1, session.id);
+    expect(second.session.colorSchemeReports).toBe(true);
+    f.output('\x1b[?2031l');
+    await f.service.flush(1, session.id);
+    expect(f.service.list(1)[0]?.colorSchemeReports).toBe(false);
+    f.output('\x1b[?2031h\x1bc');
+    await f.service.flush(1, session.id);
+    expect(f.service.list(1)[0]?.colorSchemeReports).toBe(false);
   });
   it('refreshes completion once when queued PTY echo arrives during discovery', async () => {
-    const f = fixture();
+    const f = terminalForTest();
     const session = await f.service.create(1, { cwd: '/tmp' });
     const discover = vi.spyOn(completion, 'suggestTerminalCompletions');
     try {
@@ -132,11 +139,10 @@ describe('native terminal ownership and stream lifecycle', () => {
       expect(await f.service.commitCompletion(1, session.id, item!.token)).toBe(false);
     } finally {
       discover.mockRestore();
-      await f.service.dispose();
     }
   });
   it('does not refresh discovery after a new native input write', async () => {
-    const f = fixture();
+    const f = terminalForTest();
     const session = await f.service.create(1, { cwd: '/tmp' });
     const discover = vi.spyOn(completion, 'suggestTerminalCompletions');
     try {
@@ -153,11 +159,10 @@ describe('native terminal ownership and stream lifecycle', () => {
       expect(f.process.write).toHaveBeenCalledExactlyOnceWith('t');
     } finally {
       discover.mockRestore();
-      await f.service.dispose();
     }
   });
   it('bounds discovery refresh when output continues changing', async () => {
-    const f = fixture();
+    const f = terminalForTest();
     const session = await f.service.create(1, { cwd: '/tmp' });
     const discover = vi.spyOn(completion, 'suggestTerminalCompletions');
     try {
@@ -173,7 +178,6 @@ describe('native terminal ownership and stream lifecycle', () => {
       expect(f.process.write).not.toHaveBeenCalled();
     } finally {
       discover.mockRestore();
-      await f.service.dispose();
     }
   });
   it.skipIf(process.platform === 'win32')(
@@ -249,74 +253,64 @@ describe('native terminal ownership and stream lifecycle', () => {
     15_000
   );
   it('fences completion tokens by owner, cancellation and input even before PTY echo', async () => {
-    const f = fixture();
+    const f = terminalForTest();
     const session = await f.service.create(1, { cwd: '/tmp' });
-    try {
-      f.output('\x1b]633;A\x07$ \x1b]633;B\x07git sta');
-      await f.service.flush(1, session.id);
-      const result = await f.service.complete(1, session.id, randomUUID());
-      const token = result.items.find((item) => item.label === 'status')!.token;
-      await expect(f.service.commitCompletion(2, session.id, token)).rejects.toThrow('not owned');
-      f.service.cancelCompletions(1, result.requestId);
-      expect(await f.service.commitCompletion(1, session.id, token)).toBe(false);
-      const next = await f.service.complete(1, session.id, randomUUID());
-      const stale = next.items.find((item) => item.label === 'status')!.token;
-      f.service.write(1, session.id, 'x');
-      expect(await f.service.commitCompletion(1, session.id, stale)).toBe(false);
-      expect(f.process.write).toHaveBeenCalledExactlyOnceWith('x');
-    } finally {
-      await f.service.dispose();
-    }
+    f.output('\x1b]633;A\x07$ \x1b]633;B\x07git sta');
+    await f.service.flush(1, session.id);
+    const result = await f.service.complete(1, session.id, randomUUID());
+    const token = result.items.find((item) => item.label === 'status')!.token;
+    await expect(f.service.commitCompletion(2, session.id, token)).rejects.toThrow('not owned');
+    f.service.cancelCompletions(1, result.requestId);
+    expect(await f.service.commitCompletion(1, session.id, token)).toBe(false);
+    const next = await f.service.complete(1, session.id, randomUUID());
+    const stale = next.items.find((item) => item.label === 'status')!.token;
+    f.service.write(1, session.id, 'x');
+    expect(await f.service.commitCompletion(1, session.id, stale)).toBe(false);
+    expect(f.process.write).toHaveBeenCalledExactlyOnceWith('x');
   });
   it('does not treat the Windows terminal type as an idle shell foreground process', async () => {
-    const root = new URL('../../../resources/terminal-shell-integration', import.meta.url).pathname;
-    const f = fixture(undefined, undefined, root, { confirmBusyClose: true }, 'win32');
+    const f = terminalForTest(
+      undefined,
+      undefined,
+      shellIntegrationRoot,
+      { confirmBusyClose: true },
+      'win32'
+    );
     f.process.process = 'xterm-256color';
     const session = await f.service.create(1, { cwd: '/tmp' });
-    try {
-      f.output('\x1b]633;A\x07PS> \x1b]633;B\x07');
-      await f.service.flush(1, session.id);
-      expect(f.service.closeStatus(1, session.id).requiresConfirmation).toBe(false);
-    } finally {
-      await f.service.dispose();
-    }
+    f.output('\x1b]633;A\x07PS> \x1b]633;B\x07');
+    await f.service.flush(1, session.id);
+    expect(f.service.closeStatus(1, session.id).requiresConfirmation).toBe(false);
   });
   it('uses the current inheritance policy and application environment when explicitly relaunching a shell', async () => {
-    const f = fixture(
+    const f = terminalForTest(
       { HOME: '/tmp', PATH: '/bin', PRIVATE_VALUE: 'current-value' },
       undefined,
       null,
       { inheritEnvironment: false }
     );
-    try {
-      const first = await f.service.create(1, { cwd: '/tmp' });
-      expect(f.environments[0]).not.toHaveProperty('PRIVATE_VALUE');
-      f.service.configureRuntimePolicy({ inheritEnvironment: true });
-      await f.service.relaunch(1, first.id);
-      expect(f.environments[1]?.PRIVATE_VALUE).toBe('current-value');
-    } finally {
-      await f.service.dispose();
-    }
+    const first = await f.service.create(1, { cwd: '/tmp' });
+    expect(f.environments[0]).not.toHaveProperty('PRIVATE_VALUE');
+    f.service.configureRuntimePolicy({ inheritEnvironment: true });
+    await f.service.relaunch(1, first.id);
+    expect(f.environments[1]?.PRIVATE_VALUE).toBe('current-value');
   });
   it('requires configured busy-close confirmation from native command state without affecting prompt shells', async () => {
-    const root = new URL('../../../resources/terminal-shell-integration', import.meta.url).pathname;
-    const f = fixture(undefined, undefined, root, { confirmBusyClose: true });
+    const f = terminalForTest(undefined, undefined, shellIntegrationRoot, {
+      confirmBusyClose: true,
+    });
     const session = await f.service.create(1, { cwd: '/tmp' });
-    try {
-      f.output('\x1b]633;A\x07$ \x1b]633;B\x07');
-      await f.service.flush(1, session.id);
-      expect(f.service.closeStatus(1, session.id).requiresConfirmation).toBe(false);
-      f.output(`\x1b]633;E;sleep 60;${f.environments[0]?.VSCODE_NONCE}\x07\x1b]633;C\x07`);
-      await f.service.flush(1, session.id);
-      expect(f.service.closeStatus(1, session.id).requiresConfirmation).toBe(true);
-      expect(() => f.service.closeStatus(2, session.id)).toThrow(/window/);
-      expect(f.process.kill).not.toHaveBeenCalled();
-    } finally {
-      await f.service.dispose();
-    }
+    f.output('\x1b]633;A\x07$ \x1b]633;B\x07');
+    await f.service.flush(1, session.id);
+    expect(f.service.closeStatus(1, session.id).requiresConfirmation).toBe(false);
+    f.output(`\x1b]633;E;sleep 60;${f.environments[0]?.VSCODE_NONCE}\x07\x1b]633;C\x07`);
+    await f.service.flush(1, session.id);
+    expect(f.service.closeStatus(1, session.id).requiresConfirmation).toBe(true);
+    expect(() => f.service.closeStatus(2, session.id)).toThrow(/window/);
+    expect(f.process.kill).not.toHaveBeenCalled();
   });
   it('limits inherited environment while preserving OS paths and explicit profile choices', async () => {
-    const f = fixture(
+    const f = terminalForTest(
       { HOME: '/tmp', PATH: '/bin', PRIVATE_VALUE: 'private', LANG: 'C' },
       undefined,
       null,
@@ -333,65 +327,53 @@ describe('native terminal ownership and stream lifecycle', () => {
         },
       ],
     });
-    try {
-      await f.service.create(1, { cwd: '/tmp' });
-      expect(f.environments[0]).not.toHaveProperty('PRIVATE_VALUE');
-      expect(f.environments[0]?.PATH).toBe('/bin');
-      expect(f.environments[0]?.LANG).toMatch(/UTF-8$/);
-      await f.service.create(1, { cwd: '/tmp', profileId: 'custom' });
-      expect(f.environments[1]?.EXPLICIT).toBe('kept');
-      expect(f.environments[1]).not.toHaveProperty('LANG');
-    } finally {
-      await f.service.dispose();
-    }
+    await f.service.create(1, { cwd: '/tmp' });
+    expect(f.environments[0]).not.toHaveProperty('PRIVATE_VALUE');
+    expect(f.environments[0]?.PATH).toBe('/bin');
+    expect(f.environments[0]?.LANG).toMatch(/UTF-8$/);
+    await f.service.create(1, { cwd: '/tmp', profileId: 'custom' });
+    expect(f.environments[1]?.EXPLICIT).toBe('kept');
+    expect(f.environments[1]).not.toHaveProperty('LANG');
   });
   it('lets the shell erase its wrapped input after narrowing without retaining fragments in replay', async () => {
-    const f = fixture();
+    const f = terminalForTest();
     const session = await f.service.create(1, { cwd: '/tmp', cols: 20, rows: 10 });
+    f.output('$ ' + 'UNEXECUTED_'.repeat(4));
+    await f.service.flush(1, session.id);
+    f.service.resize(1, session.id, 10, 10);
+    f.output('\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\r$ ');
+    const attached = await f.service.attach(1, session.id);
+    const { default: headless } = await import('@xterm/headless');
+    const mirror = new headless.Terminal({ cols: 10, rows: 10, allowProposedApi: true });
     try {
-      f.output('$ ' + 'UNEXECUTED_'.repeat(4));
-      await f.service.flush(1, session.id);
-      f.service.resize(1, session.id, 10, 10);
-      f.output('\r\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\r$ ');
-      const attached = await f.service.attach(1, session.id);
-      const { default: headless } = await import('@xterm/headless');
-      const mirror = new headless.Terminal({ cols: 10, rows: 10, allowProposedApi: true });
-      try {
-        await new Promise<void>((resolve) => mirror.write(attached.replay, resolve));
-        const lines = Array.from({ length: mirror.buffer.active.length }, (_, index) =>
-          mirror.buffer.active.getLine(index)?.translateToString(true).trimEnd()
-        ).filter(Boolean);
-        expect(lines).toEqual(['$']);
-        expect(f.process.resize).toHaveBeenLastCalledWith(10, 10);
-      } finally {
-        mirror.dispose();
-      }
+      await new Promise<void>((resolve) => mirror.write(attached.replay, resolve));
+      const lines = Array.from({ length: mirror.buffer.active.length }, (_, index) =>
+        mirror.buffer.active.getLine(index)?.translateToString(true).trimEnd()
+      ).filter(Boolean);
+      expect(lines).toEqual(['$']);
+      expect(f.process.resize).toHaveBeenLastCalledWith(10, 10);
     } finally {
-      await f.service.dispose();
+      mirror.dispose();
     }
   });
   it('uses the selected native tab stops and Unicode widths when serializing replay', async () => {
-    const f = fixture(undefined, undefined, null, { unicodeVersion: '6', tabStopWidth: 4 });
+    const f = terminalForTest(undefined, undefined, null, { unicodeVersion: '6', tabStopWidth: 4 });
     const session = await f.service.create(1, { cwd: '/tmp' });
+    f.output('🙂\tZ');
+    const attached = await f.service.attach(1, session.id);
+    const { default: headless } = await import('@xterm/headless');
+    const mirror = new headless.Terminal({
+      cols: 80,
+      rows: 24,
+      tabStopWidth: 4,
+      allowProposedApi: true,
+    });
     try {
-      f.output('🙂\tZ');
-      const attached = await f.service.attach(1, session.id);
-      const { default: headless } = await import('@xterm/headless');
-      const mirror = new headless.Terminal({
-        cols: 80,
-        rows: 24,
-        tabStopWidth: 4,
-        allowProposedApi: true,
-      });
-      try {
-        await new Promise<void>((resolve) => mirror.write(attached.replay, resolve));
-        expect(mirror.buffer.active.cursorX).toBe(5);
-        expect(mirror.buffer.active.getLine(0)?.translateToString(true)).toBe('🙂   Z');
-      } finally {
-        mirror.dispose();
-      }
+      await new Promise<void>((resolve) => mirror.write(attached.replay, resolve));
+      expect(mirror.buffer.active.cursorX).toBe(5);
+      expect(mirror.buffer.active.getLine(0)?.translateToString(true)).toBe('🙂   Z');
     } finally {
-      await f.service.dispose();
+      mirror.dispose();
     }
   });
   it('drains every native shell even if another shell cleanup fails', async () => {
@@ -490,59 +472,54 @@ describe('native terminal ownership and stream lifecycle', () => {
     expect(f.process.kill).not.toHaveBeenCalled();
   });
   it('normalizes native clipboard input, brackets only when enabled, and preserves chunked Unicode', async () => {
-    const { service, output, process } = fixture();
+    const { service, output, process } = terminalForTest();
     const session = await service.create(1, { cwd: '/tmp' });
-    try {
-      expect(() => service.paste(2, session.id, 'private')).toThrow(/owner|window/i);
-      expect(process.write).not.toHaveBeenCalled();
-      service.paste(1, session.id, 'first\r\nsecond\n');
-      expect(process.write).toHaveBeenCalledExactlyOnceWith('first\rsecond\r');
-      process.write.mockClear();
-      output('\x1b[?2004h');
-      await service.flush(1, session.id);
-      const text = 'x'.repeat(65_529) + '🙂\nEND';
-      service.paste(1, session.id, text);
-      const chunks = process.write.mock.calls.map(([data]) => data as string);
-      expect(chunks.join('')).toBe(`\x1b[200~${text.replace(/\n/g, '\r')}\x1b[201~`);
-      expect(chunks.every((chunk) => chunk.length <= 65_536)).toBe(true);
-      expect(chunks.map((chunk) => Buffer.from(chunk).toString('utf8')).join('')).not.toContain(
-        '\uFFFD'
-      );
-    } finally {
-      service.dispose();
-    }
+    expect(() => service.paste(2, session.id, 'private')).toThrow(/owner|window/i);
+    expect(process.write).not.toHaveBeenCalled();
+    service.paste(1, session.id, 'first\r\nsecond\n');
+    expect(process.write).toHaveBeenCalledExactlyOnceWith('first\rsecond\r');
+    process.write.mockClear();
+    output('\x1b[?2004h');
+    await service.flush(1, session.id);
+    const text = 'x'.repeat(65_529) + '🙂\nEND';
+    service.paste(1, session.id, text);
+    const chunks = process.write.mock.calls.map(([data]) => data as string);
+    expect(chunks.join('')).toBe(`\x1b[200~${text.replace(/\n/g, '\r')}\x1b[201~`);
+    expect(chunks.every((chunk) => chunk.length <= 65_536)).toBe(true);
+    expect(chunks.map((chunk) => Buffer.from(chunk).toString('utf8')).join('')).not.toContain(
+      '\uFFFD'
+    );
   });
   it('names sessions from command and directory metadata while preserving manual names', async () => {
-    const root = new URL('../../../resources/terminal-shell-integration', import.meta.url).pathname;
-    const { service, output, environments } = fixture(undefined, undefined, root);
+    const { service, output, environments } = terminalForTest(
+      undefined,
+      undefined,
+      shellIntegrationRoot
+    );
     const session = await service.create(1, { cwd: '/tmp' });
     const nonce = environments[0]?.VSCODE_NONCE;
-    try {
-      output('\x1b]633;P;Cwd=/tmp/project\x07\x1b]633;B\x07');
-      await service.flush(1, session.id);
-      expect(service.list(1)[0]?.title).toBe('project');
-      output(`\x1b]633;E;sleep 30;${nonce}\x07\x1b]633;C\x07`);
-      await service.flush(1, session.id);
-      expect(service.list(1)[0]?.title).toBe('sleep · project');
-      service.rename(1, session.id, 'Pinned analysis');
-      output('\x1b]633;D;0\x07\x1b]633;P;Cwd=/tmp/results\x07\x1b]633;B\x07');
-      await service.flush(1, session.id);
-      expect(service.list(1)[0]?.title).toBe('Pinned analysis');
-      expect(() => service.rename(2, session.id, null)).toThrow(/owner|window/i);
-      service.rename(1, session.id, null);
-      expect(service.list(1)[0]?.title).toBe('results');
-      output(`\x1b]633;E;python analysis.py;${nonce}\x07\x1b]633;C\x07`);
-      await service.flush(1, session.id);
-      expect(service.list(1)[0]?.title).toBe('python · results');
-      output('\x1b]0;Analysis running\x07');
-      await service.flush(1, session.id);
-      expect(service.list(1)[0]?.title).toBe('Analysis running');
-      output('\x1b]633;D;0\x07\x1b]633;B\x07');
-      await service.flush(1, session.id);
-      expect(service.list(1)[0]?.title).toBe('results');
-    } finally {
-      service.dispose();
-    }
+    output('\x1b]633;P;Cwd=/tmp/project\x07\x1b]633;B\x07');
+    await service.flush(1, session.id);
+    expect(service.list(1)[0]?.title).toBe('project');
+    output(`\x1b]633;E;sleep 30;${nonce}\x07\x1b]633;C\x07`);
+    await service.flush(1, session.id);
+    expect(service.list(1)[0]?.title).toBe('sleep · project');
+    service.rename(1, session.id, 'Pinned analysis');
+    output('\x1b]633;D;0\x07\x1b]633;P;Cwd=/tmp/results\x07\x1b]633;B\x07');
+    await service.flush(1, session.id);
+    expect(service.list(1)[0]?.title).toBe('Pinned analysis');
+    expect(() => service.rename(2, session.id, null)).toThrow(/owner|window/i);
+    service.rename(1, session.id, null);
+    expect(service.list(1)[0]?.title).toBe('results');
+    output(`\x1b]633;E;python analysis.py;${nonce}\x07\x1b]633;C\x07`);
+    await service.flush(1, session.id);
+    expect(service.list(1)[0]?.title).toBe('python · results');
+    output('\x1b]0;Analysis running\x07');
+    await service.flush(1, session.id);
+    expect(service.list(1)[0]?.title).toBe('Analysis running');
+    output('\x1b]633;D;0\x07\x1b]633;B\x07');
+    await service.flush(1, session.id);
+    expect(service.list(1)[0]?.title).toBe('results');
   });
   it('persists pending parsed command history before a session checkpoint completes', async () => {
     let saved: string | undefined;
@@ -553,8 +530,7 @@ describe('native terminal ownership and stream lifecycle', () => {
       },
     };
     const history = new TerminalHistory(storage, async () => undefined);
-    const root = new URL('../../../resources/terminal-shell-integration', import.meta.url).pathname;
-    const { service, output, environments } = fixture(undefined, history, root);
+    const { service, output, environments } = fixture(undefined, history, shellIntegrationRoot);
     const session = await service.create(1, { cwd: '/tmp' });
     try {
       output(
@@ -570,13 +546,12 @@ describe('native terminal ownership and stream lifecycle', () => {
     }
   });
   it('notifies the owning view when a terminal closes through the native port', async () => {
-    const { service, events } = fixture();
+    const { service, events } = terminalForTest();
     const session = await service.create(1, { cwd: '/tmp' });
     service.close(1, session.id);
     expect(service.list(1)).toEqual([]);
     expect(events).toContainEqual({ kind: 'removed', ids: [session.id] });
     expect(() => service.resize(1, session.id, 80, 24)).toThrow(/owner|window/i);
-    service.dispose();
   });
   it('stops shells at app shutdown without telling the renderer to erase its saved layout', async () => {
     const { service, process, events } = fixture();
@@ -588,27 +563,28 @@ describe('native terminal ownership and stream lifecycle', () => {
     expect(events).toEqual([]);
   });
   it('relaunches without removing the old pane before its caller can replace the session identity', async () => {
-    const { service, events } = fixture();
+    const { service, events } = terminalForTest();
     const original = await service.create(1, { cwd: '/tmp' });
     events.length = 0;
     const replacement = await service.relaunch(1, original.id);
     expect(replacement.id).not.toBe(original.id);
     expect(service.list(1).map((session) => session.id)).toEqual([replacement.id]);
     expect(events).not.toContainEqual({ kind: 'removed', ids: [original.id] });
-    service.dispose();
   });
   it('provides the native user home for links without exposing the launch environment', async () => {
-    const { service } = fixture({ PRIVATE_LINK_SENTINEL: 'do-not-expose' });
+    const { service } = terminalForTest({ PRIVATE_LINK_SENTINEL: 'do-not-expose' });
     const session = await service.create(1, { cwd: '/tmp' });
     expect(session).toMatchObject({ userHome: homedir() });
     expect(session).not.toHaveProperty('environment');
     expect(session).not.toHaveProperty('env');
     expect(JSON.stringify(session)).not.toContain('do-not-expose');
-    service.dispose();
   });
   it('delivers command markers with their parsed output sequence and attachment', async () => {
-    const root = new URL('../../../resources/terminal-shell-integration', import.meta.url).pathname;
-    const { service, output, events, environments } = fixture(undefined, undefined, root);
+    const { service, output, events, environments } = terminalForTest(
+      undefined,
+      undefined,
+      shellIntegrationRoot
+    );
     const session = await service.create(1, { cwd: '/tmp', cols: 24, rows: 4 });
     const attachment = await service.attach(1, session.id);
     const data = `\x1b]633;A\x07$ printf ok\r\n\x1b]633;E;printf ok;${environments[0]?.VSCODE_NONCE}\x07\x1b]633;C\x07ok\r\n\x1b]633;D;0\x07`;
@@ -625,11 +601,9 @@ describe('native terminal ownership and stream lifecycle', () => {
         commandState: { commands: current.commands, bufferBaseY: current.bufferBaseY },
       })
     );
-    service.dispose();
   });
   it('keeps owned command output exact across native checkpoint revival and disables cleared ranges', async () => {
-    const root = new URL('../../../resources/terminal-shell-integration', import.meta.url).pathname;
-    const first = fixture(undefined, undefined, root);
+    const first = fixture(undefined, undefined, shellIntegrationRoot);
     const session = await first.service.create(1, { cwd: '/tmp', cols: 12, rows: 4 });
     const nonce = first.environments[0]?.VSCODE_NONCE;
     expect(nonce).toBeTruthy();
@@ -659,7 +633,7 @@ describe('native terminal ownership and stream lifecycle', () => {
       recordDirectory: vi.fn(),
       read: vi.fn(async () => ({ previousCommands: [], directories: [], shellCommands: [] })),
     };
-    const { service, output } = fixture({ PRIVATE_SENTINEL: 'native-only' }, history);
+    const { service, output } = terminalForTest({ PRIVATE_SENTINEL: 'native-only' }, history);
     const session = await service.create(1, { cwd: '/tmp' });
     await expect(service.history(2, session.id)).rejects.toThrow(/owner|window/i);
     expect(history.read).not.toHaveBeenCalled();
@@ -673,10 +647,9 @@ describe('native terminal ownership and stream lifecycle', () => {
     await service.flush(1, session.id);
     expect(history.recordCommand).not.toHaveBeenCalled();
     expect(history.recordDirectory).toHaveBeenCalledWith('/tmp');
-    service.dispose();
   });
   it('keeps owned fixed dimensions authoritative over automatic resize requests', async () => {
-    const { service, process } = fixture();
+    const { service, process } = terminalForTest();
     const session = await service.create(1, { cwd: '/tmp' });
     expect(() => service.setFixedDimensions(2, session.id, { cols: 120 })).toThrow(/owner|window/i);
     expect(() => service.setFixedDimensions(1, session.id, { cols: 0 })).toThrow(/dimension/i);
@@ -700,7 +673,6 @@ describe('native terminal ownership and stream lifecycle', () => {
     service.resize(1, session.id, 80, 24);
     expect(service.list(1)[0]).toMatchObject({ cols: 80, rows: 24 });
     expect(service.list(1)[0]?.fixedDimensions).toBeUndefined();
-    service.dispose();
   });
 
   it('retains fixed dimensions across transfer, app revival and explicit relaunch', async () => {
@@ -729,7 +701,7 @@ describe('native terminal ownership and stream lifecycle', () => {
     next.service.dispose();
   });
   it('clears parsed scrollback while preserving the current prompt and ownership', async () => {
-    const { service, output, events } = fixture();
+    const { service, output, events } = terminalForTest();
     const session = await service.create(1, { cwd: '/tmp' });
     output('ERASED_HISTORY\r\nCURRENT_PROMPT> ');
     const original = await service.attach(1, session.id);
@@ -741,7 +713,6 @@ describe('native terminal ownership and stream lifecycle', () => {
     expect(events).toContainEqual(
       expect.objectContaining({ kind: 'clear', attachmentId: original.attachmentId })
     );
-    service.dispose();
   });
   it('revives from the current environment and only retains explicit profile overrides', async () => {
     const first = fixture({ DNAFORGE_TERMINAL_LAUNCH_TEST: 'first-launch', PATH: '/usr/bin:/bin' });
@@ -794,7 +765,7 @@ describe('native terminal ownership and stream lifecycle', () => {
     next.service.dispose();
   });
   it('transfers a live session between windows without allowing its previous owner to write', async () => {
-    const { service, process, output, events } = fixture();
+    const { service, process, output, events } = terminalForTest();
     const session = await service.create(1, { cwd: '/tmp' });
     const original = await service.attach(1, session.id);
     service.transferSessions(1, 2, [session.id]);
@@ -816,7 +787,6 @@ describe('native terminal ownership and stream lifecycle', () => {
     );
     service.write(2, session.id, 'correct window\r');
     expect(process.write).toHaveBeenCalledWith('correct window\r');
-    service.dispose();
   });
   it('revives stable identities, cwd, names and parsed output without executing old commands', async () => {
     const first = fixture();
@@ -840,7 +810,7 @@ describe('native terminal ownership and stream lifecycle', () => {
   });
 
   it('keeps the old terminal available when a relaunch cannot spawn its replacement', async () => {
-    const { service, process } = fixture();
+    const { service, process } = terminalForTest();
     const session = await service.create(1, { cwd: '/tmp' });
     await expect(service.relaunch(2, session.id)).rejects.toThrow(/owner|window/i);
     await expect(
@@ -848,7 +818,6 @@ describe('native terminal ownership and stream lifecycle', () => {
     ).rejects.toThrow();
     expect(service.list(1)).toHaveLength(1);
     expect(process.kill).not.toHaveBeenCalled();
-    service.dispose();
   });
 
   it('refuses cross-window read, input, resize, attachment and termination', async () => {
