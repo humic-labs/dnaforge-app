@@ -135,16 +135,16 @@ export function entityDiscoveryGenerationInDb(db: Database.Database): string {
 
 function candidatesSql(db: Database.Database): string {
   const projectTypes = LINKABLE_CATALOG_ENTITY_TYPES.map((type) => `'${type}'`).join(',');
-  return `WITH raw_candidates AS (
+  return `WITH project_candidates AS NOT MATERIALIZED (
     SELECT e.id, CASE WHEN e.type='notebook' THEN 'page' ELSE e.type END AS type,
-      e.name, 'project' AS source, 0 AS priority,
+      e.name, 'project' AS source,
       entity_discovery_path(f.path,w.path) AS path, f.content_hash AS contentHash,
       f.object_uuid AS objectUuid, CASE WHEN s.id IS NOT NULL THEN l.kind END AS registryKind, l.registry_id AS registryId,
       s.id AS schemaId, s.display_name AS schemaLabel,
       entity_discovery_project(w.repo_uuid,w.id) AS projectId, w.path AS projectRoot,
       w.name AS projectName, (e.status='archived' OR w.archived_at IS NOT NULL OR COALESCE(l.tombstone,0)=1 OR l.archived_at IS NOT NULL) AS archived,
       CASE WHEN json_valid(l.fields) THEN json_extract(l.fields,'$.use') END AS role,
-      f.id AS representationId, f.file_kind AS representationKind,
+      f.file_kind AS representationKind,
       CASE WHEN json_valid(l.fields) THEN json_extract(l.fields,'$.sequence.length') END AS sequenceLength,
       s.name AS schemaName,s.builtin AS schemaBuiltin,e.metadata AS iconMetadata,l.kind AS colorKind
     FROM catalog_entities e
@@ -156,21 +156,24 @@ function candidatesSql(db: Database.Database): string {
     WHERE e.type IN (${projectTypes}) AND e.status IN ('active','archived')
       AND entity_discovery_path(f.path,w.path) IS NOT NULL
       AND NOT EXISTS (SELECT 1 FROM workspace_sync_restore_locks lock WHERE lock.workspace_id=w.id AND lock.status<>'completed')
+  ), raw_candidates AS (
+    SELECT * FROM project_candidates
     UNION ALL
-    SELECT lims_entity.id, 'registry', lims_entity.name, 'registry', 1,
+    SELECT lims_entity.id, 'registry', lims_entity.name, 'registry',
       NULL,NULL,NULL,lims_entity.kind,lims_entity.registry_id,
       s.id,s.display_name,
       entity_discovery_project(w.repo_uuid,w.id),w.path,w.name,
       (lims_entity.tombstone=1 OR lims_entity.archived_at IS NOT NULL OR w.archived_at IS NOT NULL),
       CASE WHEN json_valid(lims_entity.fields) THEN json_extract(lims_entity.fields,'$.use') END,
-      '',NULL,CASE WHEN json_valid(lims_entity.fields) THEN json_extract(lims_entity.fields,'$.sequence.length') END,
+      NULL,CASE WHEN json_valid(lims_entity.fields) THEN json_extract(lims_entity.fields,'$.sequence.length') END,
       s.name,s.builtin,c.metadata,lims_entity.kind
     FROM lims_entity
     LEFT JOIN catalog_entities c ON c.id=lims_entity.id
     LEFT JOIN workspaces w ON w.id=COALESCE(c.workspace_id,lims_entity.workspace_id)
     LEFT JOIN lims_schema_revision r ON r.id=lims_entity.schema_revision_id
     LEFT JOIN lims_schema s ON s.id=r.schema_id AND s.kind='entity'
-    WHERE (w.id IS NULL OR w.trashed_at IS NULL) AND (${registrySourceEligibilitySql(db)})
+    WHERE NOT EXISTS (SELECT 1 FROM project_candidates project WHERE project.id=lims_entity.id)
+      AND (w.id IS NULL OR w.trashed_at IS NULL) AND (${registrySourceEligibilitySql(db)})
       AND CASE entity_discovery_registry_target(lims_entity.id,lims_entity.kind,lims_entity.name,
         CASE WHEN json_valid(lims_entity.fields) THEN CASE WHEN json_type(lims_entity.fields)='object' THEN lims_entity.fields END END,
         lims_entity.registration_status,lims_entity.workspace_id)
@@ -185,25 +188,23 @@ function candidatesSql(db: Database.Database): string {
         ELSE 1 END
       AND NOT EXISTS (SELECT 1 FROM workspace_sync_restore_locks lock WHERE lock.workspace_id=w.id AND lock.status<>'completed')
     UNION ALL
-    SELECT p.id,'primer',p.name,'primer',2,NULL,NULL,NULL,NULL,p.catalog_number,NULL,NULL,
+    SELECT p.id,'primer',p.name,'primer',NULL,NULL,NULL,NULL,p.catalog_number,NULL,NULL,
       entity_discovery_project(w.repo_uuid,w.id),w.path,w.name,
-      (COALESCE(p.status='archived',0) OR w.archived_at IS NOT NULL),'primer','',NULL,p.length,NULL,NULL,NULL,NULL
+      (COALESCE(p.status='archived',0) OR w.archived_at IS NOT NULL),'primer',NULL,p.length,NULL,NULL,NULL,NULL
     FROM primers p
     LEFT JOIN workspaces w ON w.id=p.workspace_id
-    WHERE (w.id IS NULL OR w.trashed_at IS NULL)
+    WHERE NOT EXISTS (SELECT 1 FROM project_candidates project WHERE project.id=p.id)
+      AND (w.id IS NULL OR w.trashed_at IS NULL)
       AND NOT EXISTS (SELECT 1 FROM workspace_sync_restore_locks lock WHERE lock.workspace_id=w.id AND lock.status<>'completed')
       AND NOT EXISTS (SELECT 1 FROM lims_entity alias_target
         WHERE alias_target.id=p.id OR alias_target.id=CASE WHEN json_valid(p.origin_details) THEN json_extract(p.origin_details,'$.limsEntityId') END)
-  ), numbered AS (
-    SELECT *,ROW_NUMBER() OVER(PARTITION BY id ORDER BY priority,representationId) AS ordinal
-    FROM raw_candidates
   ), candidates AS (
     SELECT *,entity_discovery_text(name) AS normalizedName,
       entity_discovery_text(registryId) AS normalizedRegistryId,
       entity_discovery_category(type,registryKind,representationKind,path) AS category,
       entity_discovery_is_primer(type,registryKind,role) AS isPrimer,
       entity_discovery_named_type(type,registryKind,schemaId,schemaBuiltin,representationKind) AS namedTypeKey
-    FROM numbered WHERE ordinal=1
+    FROM raw_candidates
   )`;
 }
 
