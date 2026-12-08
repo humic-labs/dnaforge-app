@@ -1,4 +1,9 @@
 import {
+  assertProductRoute,
+  migrationRenderDestinationPath,
+  validateMigrationRenderItems,
+} from '../../shared/benchling-migration-render-checks';
+import {
   parseMigrationJsonRecord,
   validateStagedLimsRecord,
 } from '../../shared/benchling-migration-registry-validation';
@@ -17,7 +22,6 @@ import { getBaseExtensions, MentionExtension, EmbedNode } from '../page/editor/e
 import { platform, type PlatformBridge } from '../../platform';
 import {
   BENCHLING_MIGRATION_RENDER_VALIDATION_VERSION,
-  isSafeMigrationDestinationPath,
   parseMigrationRenderValidationRequest,
   type MigrationRenderSurface,
   type MigrationRenderValidationItem,
@@ -29,14 +33,12 @@ import {
   isLimsFieldType,
   type LimsFieldDefinition,
 } from '@waypoint/scientific-artifacts/shared/lims';
-import { getTabTypeForFile } from '../../utils/fileTypes';
 
 type RendererValidationDeps = {
   fs: Pick<PlatformBridge['fs'], 'readFile' | 'readTextFile'>;
   renderSandboxedHtml?: (html: string) => Promise<void>;
 };
 
-const RENDER_VALIDATION_CONCURRENCY = 16;
 let notebookSchema: ReturnType<typeof getSchema> | null = null;
 
 export function installMigrationRenderValidationProbe(): () => void {
@@ -67,46 +69,14 @@ export function installMigrationRenderValidationProbe(): () => void {
   });
 }
 
-export async function validateMigrationRenderRequest(
+export function validateMigrationRenderRequest(
   input: MigrationRenderValidationRequest,
   deps: RendererValidationDeps
 ): Promise<MigrationRenderValidationResponse> {
-  const request = parseMigrationRenderValidationRequest(input);
-  const checks: MigrationRenderValidationResponse['checks'] = new Array(request.items.length);
-  let nextIndex = 0;
-  const validateNext = async (): Promise<void> => {
-    while (nextIndex < request.items.length) {
-      const index = nextIndex++;
-      const item = request.items[index];
-      try {
-        await validateOne(request, item, deps);
-        checks[index] = {
-          sourceObjectId: item.sourceObjectId,
-          surface: item.surface,
-          passed: true,
-        };
-      } catch (error) {
-        checks[index] = {
-          sourceObjectId: item.sourceObjectId,
-          surface: item.surface,
-          passed: false,
-          message: error instanceof Error ? error.message : 'Destination could not be rendered.',
-        };
-      }
-    }
-  };
-  await Promise.all(
-    Array.from(
-      { length: Math.min(RENDER_VALIDATION_CONCURRENCY, request.items.length) },
-      validateNext
-    )
+  return validateMigrationRenderItems(
+    input,
+    (request) => (item) => validateOne(request, item, deps)
   );
-  return {
-    version: BENCHLING_MIGRATION_RENDER_VALIDATION_VERSION,
-    requestId: request.requestId,
-    runId: request.runId,
-    checks,
-  };
 }
 
 async function validateOne(
@@ -118,10 +88,7 @@ async function validateOne(
     validateNativeCatalogRecord(item);
     return;
   }
-  if (!isSafeMigrationDestinationPath(item.destinationPath)) {
-    throw new Error('Projection path is unsafe.');
-  }
-  const path = joinWorkspacePath(request.workspaceRoot, item.destinationPath);
+  const path = migrationRenderDestinationPath(request.workspaceRoot, item.destinationPath);
 
   switch (item.surface) {
     case 'sequence':
@@ -275,19 +242,6 @@ async function validateText(path: string, deps: RendererValidationDeps): Promise
   if (!(await deps.fs.readTextFile(path)).trim()) {
     throw new Error('The text editor parsed empty content.');
   }
-}
-
-function assertProductRoute(path: string, expected: ReturnType<typeof getTabTypeForFile>): void {
-  const actual = getTabTypeForFile(path);
-  if (actual !== expected) {
-    throw new Error(`Product routing selected ${actual}, not ${expected}.`);
-  }
-}
-
-function joinWorkspacePath(workspaceRoot: string, destinationPath: string): string {
-  const separator = workspaceRoot.includes('\\') && !workspaceRoot.includes('/') ? '\\' : '/';
-  const root = workspaceRoot.replace(/[/\\]+$/, '');
-  return `${root}${separator}${destinationPath.replace(/\//g, separator)}`;
 }
 
 async function renderSandboxedHtml(html: string): Promise<void> {
