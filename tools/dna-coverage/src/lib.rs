@@ -1,3 +1,5 @@
+pub mod alignment_tile;
+
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 use std::fs::{self, File};
@@ -236,7 +238,7 @@ fn drain_pending_blocks(
     Ok(())
 }
 
-fn open_indexed_reader(
+pub(crate) fn open_indexed_reader(
     bam_path: &Path,
     index_path: Option<&Path>,
     reference_fasta: Option<&Path>,
@@ -317,10 +319,8 @@ pub fn coverage_tile_from_bam_with_bin_size(
     )
 }
 
-fn coverage_tile_from_bam_with_optional_bin_size(
-    bam_path: &Path,
-    index_path: Option<&Path>,
-    reference_fasta: Option<&Path>,
+pub fn coverage_tile_with_reader(
+    reader: &mut IndexedReader,
     chrom: &str,
     start: i64,
     end: i64,
@@ -340,7 +340,6 @@ fn coverage_tile_from_bam_with_optional_bin_size(
         }
     };
 
-    let mut reader = open_indexed_reader(bam_path, index_path, reference_fasta, 1)?;
     reader.fetch((chrom, start, end))?;
 
     let mut sweep = StreamingPeakBins::new_window(
@@ -383,6 +382,20 @@ fn coverage_tile_from_bam_with_optional_bin_size(
             exact: true,
         },
     })
+}
+
+fn coverage_tile_from_bam_with_optional_bin_size(
+    bam_path: &Path,
+    index_path: Option<&Path>,
+    reference_fasta: Option<&Path>,
+    chrom: &str,
+    start: i64,
+    end: i64,
+    bins: usize,
+    bin_size: Option<usize>,
+) -> anyhow::Result<CoverageTile> {
+    let mut reader = open_indexed_reader(bam_path, index_path, reference_fasta, 1)?;
+    coverage_tile_with_reader(&mut reader, chrom, start, end, bins, bin_size)
 }
 
 pub fn build_base_layer_from_bam(

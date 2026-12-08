@@ -2,7 +2,8 @@ use std::path::PathBuf;
 
 use clap::{Parser, Subcommand};
 use dna_coverage::{
-    build_base_layer_from_bam, coverage_tile_from_bam, coverage_tile_from_bam_with_bin_size,
+    alignment_tile::run_server, build_base_layer_from_bam, coverage_tile_from_bam,
+    coverage_tile_from_bam_with_bin_size,
 };
 
 const SCHEMA_VERSION: u32 = 2;
@@ -62,6 +63,8 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// Serve multiplexed binary alignment and JSON coverage tiles over stdin/stdout.
+    Serve,
 }
 
 fn main() -> anyhow::Result<()> {
@@ -133,6 +136,9 @@ fn main() -> anyhow::Result<()> {
                     SCHEMA_VERSION
                 );
             }
+        }
+        Command::Serve => {
+            run_server()?;
         }
     }
     Ok(())

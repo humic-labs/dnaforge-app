@@ -302,6 +302,11 @@ class _TileSourceBody(_AlignedReadSourceBody):
     model_config = {"populate_by_name": True, "extra": "forbid"}
 
 
+class _StaticAlignmentTileBody(_TileSourceBody):
+    level: int
+    tile_index: int = Field(..., alias="tileIndex")
+
+
 class CoverageReadinessBody(_AlignedReadSourceBody):
     chroms: list[str] = Field(..., min_length=1)
 
@@ -322,6 +327,11 @@ class CoverageAssemblySegmentBody(BaseModel):
 
 class CoverageAssemblyTileBody(_AlignedReadSourceBody):
     segments: list[CoverageAssemblySegmentBody] = Field(..., min_length=1)
+
+
+class StaticCoverageAssemblyTileBody(CoverageAssemblyTileBody):
+    level: int
+    tile_index: int = Field(..., alias="tileIndex")
 
 
 class CoverageCorridorFloorBody(_AlignedReadSourceBody):
@@ -466,6 +476,24 @@ _TRUNCATED_ALIGNMENT_DETAIL = (
 )
 
 
+_ALIGNMENT_TILE_BINARY_MIME = "application/x-dnaforge-alignment-tile-v1"
+
+
+def _wants_binary_alignment_tile(request: Request | None) -> bool:
+    if request is None:
+        return False
+    return _ALIGNMENT_TILE_BINARY_MIME in request.headers.get("accept", "")
+
+
+def _encode_json_bytes(payload: object) -> bytes:
+    return _json.dumps(
+        payload,
+        separators=(",", ":"),
+        ensure_ascii=False,
+        allow_nan=False,
+    ).encode("utf-8")
+
+
 def _compute_alignment_tile(
     bam_path: str,
     chrom: str,
@@ -483,7 +511,12 @@ def _compute_alignment_tile(
     resolved = pileup._resolve_bam_path(bam_path)
     resolved_index = pileup._resolve_index_path(index_path)
     resolved_reference = pileup._resolve_reference_path(reference_path)
-    with pileup._open_alignment(resolved, resolved_index, resolved_reference) as bam:
+    opener = (
+        alignment_tiles.borrow_local_alignment
+        if pileup._open_alignment is pileup._DEFAULT_OPEN_ALIGNMENT
+        else pileup._open_alignment
+    )
+    with opener(resolved, resolved_index, resolved_reference) as bam:
         _guard_cram_needs_reference(bam, resolved_reference, bam_path)
         if chrom not in set(bam.references):
             raise pileup.BamNotFoundError(f"chrom {chrom} not in {bam_path}")
@@ -502,6 +535,67 @@ def _compute_alignment_tile(
             opened_alignment=bam,
             check_cancelled=check_cancelled,
         )
+
+
+_DEFAULT_COMPUTE_ALIGNMENT_TILE = _compute_alignment_tile
+
+
+def _compute_alignment_tile_binary_rust(
+    bam_path: str,
+    chrom: str,
+    index_path: str | None,
+    reference_path: str | None,
+    level: int,
+    tile_index: int,
+    chrom_global_start: int,
+    guides_only: bool,
+    check_cancelled: Callable[[], None] | None = None,
+) -> bytes:
+    if check_cancelled is not None:
+        check_cancelled()
+    alignment_tiles, pileup = _load_alignment_services()
+    from ..services import dna_coverage_worker
+
+    resolved = pileup._resolve_bam_path(bam_path)
+    if not Path(resolved).is_file():
+        raise pileup.BamNotFoundError(f"BAM not found: {bam_path}")
+    resolved_index = pileup._resolve_index_path(index_path)
+    resolved_reference = pileup._resolve_reference_path(reference_path)
+    try:
+        return dna_coverage_worker.fetch_alignment_tile_binary(
+            bam_path=resolved,
+            chrom=chrom,
+            level=level,
+            tile_index=tile_index,
+            chrom_global_start=chrom_global_start,
+            index_path=resolved_index,
+            reference_fasta=resolved_reference,
+            guides_only=guides_only,
+            check_cancelled=check_cancelled,
+        )
+    except dna_coverage_worker.DnaCoverageWorkerError as exc:
+        if exc.code == "BAM_NOT_FOUND":
+            raise pileup.BamNotFoundError(exc.message) from exc
+        if exc.code == "INDEX_NOT_FOUND":
+            raise pileup.IndexNotFoundError(exc.message) from exc
+        if exc.code == "REFERENCE_REQUIRED":
+            raise pileup.ReferenceNotFoundError(exc.message) from exc
+        if exc.code == "TRUNCATED_ALIGNMENT":
+            raise OSError("truncated file") from exc
+        if exc.is_transport or exc.code == "INTERNAL_ERROR":
+            tile = _compute_alignment_tile(
+                bam_path,
+                chrom,
+                index_path,
+                reference_path,
+                level,
+                tile_index,
+                chrom_global_start,
+                guides_only,
+                check_cancelled=check_cancelled,
+            )
+            return alignment_tiles.encode_alignment_tile_binary(tile)
+        raise
 
 
 def _compute_alignment_header(
@@ -841,16 +935,9 @@ def _assembly_depth_percentiles(
         return None
 
 
-@router.post("/coverage-assembly/{level}/{tile_index}")
-async def coverage_assembly_tile_route(
-    level: int, tile_index: int, body: CoverageAssemblyTileBody, request: Request = None
+async def _handle_coverage_assembly_tile(
+    level: int, tile_index: int, body: CoverageAssemblyTileBody, request: Request | None
 ) -> JSONResponse:
-    """A complete coverage tile for all chromosome segments in one global tile.
-
-    Whole-genome overview cannot wait for one HTTP request per chromosome before
-    it has a complete histogram. This route keeps the exact resident-pyramid
-    contract, but batches the per-segment slices into one response.
-    """
     if level < 0 or tile_index < 0:
         raise HTTPException(status_code=422, detail="level and tileIndex must be >= 0")
 
@@ -1009,6 +1096,22 @@ async def coverage_assembly_tile_route(
     ) as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     return JSONResponse(content=result)
+
+
+@router.post("/coverage-assembly")
+async def coverage_assembly_tile_static_route(
+    body: StaticCoverageAssemblyTileBody, request: Request = None
+) -> JSONResponse:
+    return await _handle_coverage_assembly_tile(
+        body.level, body.tile_index, body, request
+    )
+
+
+@router.post("/coverage-assembly/{level}/{tile_index}")
+async def coverage_assembly_tile_route(
+    level: int, tile_index: int, body: CoverageAssemblyTileBody, request: Request = None
+) -> JSONResponse:
+    return await _handle_coverage_assembly_tile(level, tile_index, body, request)
 
 
 @router.post("/coverage-corridor-floor")
@@ -1611,18 +1714,15 @@ async def alignment_read_route(
     return JSONResponse(content=result)
 
 
-@router.post("/alignment/{level}/{tile_index}")
-async def alignment_tile_route(
-    level: int, tile_index: int, body: _TileSourceBody, request: Request = None
-) -> JSONResponse:
-    """Read pileup for a FINE tile (coarse levels return empty — the coverage band
-    carries zoomed-out depth). Reads overlapping the tile span, with a GLOBAL
-    stable top-K lane assignment so rows do not jump across tile seams."""
+async def _handle_alignment_tile(
+    level: int, tile_index: int, body: _TileSourceBody, request: Request | None
+) -> Response:
     if level < 0 or tile_index < 0:
         raise HTTPException(status_code=422, detail="level and tileIndex must be >= 0")
 
     alignment_tiles, pileup = _load_alignment_services()
     pool = get_pool_manager().get(PoolName.TILE_IO.value)
+    wants_binary = _wants_binary_alignment_tile(request)
 
     if _is_htsget_source(body):
         session = _htsget_session(body)
@@ -1645,7 +1745,21 @@ async def alignment_tile_route(
                 tile_index=tile_index,
                 guides_only=body.guides_only,
             )
-            return JSONResponse(content=result, headers={"Content-Encoding": "identity"})
+            if wants_binary:
+                payload = await asyncio.to_thread(
+                    alignment_tiles.encode_alignment_tile_binary, result
+                )
+                return Response(
+                    content=payload,
+                    media_type=_ALIGNMENT_TILE_BINARY_MIME,
+                    headers={"Content-Encoding": "identity"},
+                )
+            payload = await asyncio.to_thread(_encode_json_bytes, result)
+            return Response(
+                content=payload,
+                media_type="application/json",
+                headers={"Content-Encoding": "identity"},
+            )
         try:
             snapshot = await get_external_runtime().materialize_htsget_region(
                 body.htsget_token,
@@ -1678,9 +1792,37 @@ async def alignment_tile_route(
             return _refuse_response(exc)
         except HtsgetSourceError as exc:
             raise _htsget_tile_error(exc) from exc
-        return JSONResponse(content=result, headers={"Content-Encoding": "identity"})
+        if wants_binary:
+            payload = await asyncio.to_thread(
+                alignment_tiles.encode_alignment_tile_binary, result
+            )
+            return Response(
+                content=payload,
+                media_type=_ALIGNMENT_TILE_BINARY_MIME,
+                headers={"Content-Encoding": "identity"},
+            )
+        payload = await asyncio.to_thread(_encode_json_bytes, result)
+        return Response(
+            content=payload,
+            media_type="application/json",
+            headers={"Content-Encoding": "identity"},
+        )
 
     bam_path = _require_file_bam_path(body)
+    is_remote = pileup._is_remote_bam(bam_path) or (
+        body.index_path is not None and pileup._is_remote_bam(body.index_path)
+    )
+    use_rust_binary = False
+    if (
+        wants_binary
+        and not is_remote
+        and _compute_alignment_tile is _DEFAULT_COMPUTE_ALIGNMENT_TILE
+        and alignment_tiles.alignment_tile is alignment_tiles._DEFAULT_ALIGNMENT_TILE
+        and pileup._open_alignment is pileup._DEFAULT_OPEN_ALIGNMENT
+    ):
+        from ..services import dna_coverage_worker
+
+        use_rust_binary = dna_coverage_worker.is_worker_available()
 
     local_cancellation = threading.Event()
 
@@ -1688,7 +1830,7 @@ async def alignment_tile_route(
         if local_cancellation.is_set():
             raise _LocalAlignmentClientClosed
 
-    async def admitted_read() -> dict:
+    async def admitted_read() -> tuple[str, bytes]:
         async with pool.slot():
             check_cancelled()
             await asyncio.to_thread(
@@ -1702,6 +1844,27 @@ async def alignment_tile_route(
                 and await request.is_disconnected()
             ):
                 raise _LocalAlignmentClientClosed
+            if use_rust_binary:
+                raw_bytes = await asyncio.to_thread(
+                    _compute_alignment_tile_binary_rust,
+                    bam_path,
+                    body.chrom,
+                    body.index_path,
+                    body.reference_path,
+                    level,
+                    tile_index,
+                    body.chrom_global_start,
+                    body.guides_only,
+                    check_cancelled,
+                )
+                await asyncio.to_thread(
+                    _validate_aligned_read_source_generation,
+                    body,
+                    pileup.require_aligned_read_source_generation,
+                )
+                check_cancelled()
+                return _ALIGNMENT_TILE_BINARY_MIME, raw_bytes
+
             result = await _run_alignment_native(
                 bam_path,
                 _compute_alignment_tile,
@@ -1720,10 +1883,16 @@ async def alignment_tile_route(
                 body,
                 pileup.require_aligned_read_source_generation,
             )
-            return result
+            if wants_binary:
+                raw_bytes = await asyncio.to_thread(
+                    alignment_tiles.encode_alignment_tile_binary, result
+                )
+                return _ALIGNMENT_TILE_BINARY_MIME, raw_bytes
+            raw_json = await asyncio.to_thread(_encode_json_bytes, result)
+            return "application/json", raw_json
 
     try:
-        result = await _run_alignment_request(
+        media_type, payload = await _run_alignment_request(
             bam_path, request, admitted_read, local_cancellation
         )
     except _LocalAlignmentClientClosed:
@@ -1747,7 +1916,25 @@ async def alignment_tile_route(
                 detail=_TRUNCATED_ALIGNMENT_DETAIL,
             ) from exc
         raise
-    return JSONResponse(content=result, headers={"Content-Encoding": "identity"})
+    return Response(
+        content=payload,
+        media_type=media_type,
+        headers={"Content-Encoding": "identity"},
+    )
+
+
+@router.post("/alignment")
+async def alignment_tile_static_route(
+    body: _StaticAlignmentTileBody, request: Request = None
+) -> Response:
+    return await _handle_alignment_tile(body.level, body.tile_index, body, request)
+
+
+@router.post("/alignment/{level}/{tile_index}")
+async def alignment_tile_route(
+    level: int, tile_index: int, body: _TileSourceBody, request: Request = None
+) -> Response:
+    return await _handle_alignment_tile(level, tile_index, body, request)
 
 
 class _AlignmentHeaderBody(_AlignedReadSourceBody):

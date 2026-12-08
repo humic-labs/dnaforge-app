@@ -57,8 +57,19 @@ from .dna_coverage_shellout import (
     run_coverage_tile,
     use_rust_coverage,
 )
+from .dna_coverage_worker import (
+    DnaCoverageWorkerError,
+)
+from .dna_coverage_worker import (
+    fetch_coverage_tile as _worker_coverage_tile,
+)
+from .dna_coverage_worker import (
+    is_worker_available as _is_coverage_worker_available,
+)
 from .pileup import (
     BamNotFoundError,
+    IndexNotFoundError,
+    ReferenceNotFoundError,
     _is_remote_bam,
     _open_alignment,
     _resolve_bam_path,
@@ -66,6 +77,8 @@ from .pileup import (
     _resolve_reference_path,
     accumulate_alignment_depth,
 )
+
+_DEFAULT_RUN_COVERAGE_TILE = run_coverage_tile
 
 BASE_BINS = 33_554_432
 
@@ -96,7 +109,7 @@ _BASE_LAYER_LOCKS: dict[str, _BaseLayerLockOwner] = {}
 _PRECOMPUTE_WORKERS_ENV = "WAYPOINT_COVERAGE_PRECOMPUTE_WORKERS"
 _HTSLIB_THREADS_ENV = "WAYPOINT_COVERAGE_HTSLIB_THREADS"
 _BASE_LAYER_MEMORY_CACHE_BYTES_ENV = "WAYPOINT_COVERAGE_BASE_LAYER_MEMORY_CACHE_BYTES"
-_BASE_LAYER_MEMORY_CACHE_DEFAULT_BYTES = 128 * 1024 * 1024
+_BASE_LAYER_MEMORY_CACHE_DEFAULT_BYTES = 512 * 1024 * 1024
 _BASE_LAYER_MEMORY_CACHE_GUARD = threading.Lock()
 _BASE_LAYER_MEMORY_CACHE: "OrderedDict[str, tuple[int, int, int, np.ndarray]]" = (
     OrderedDict()
@@ -1074,6 +1087,11 @@ def _local_coverage_tile(
                 bin_size_bp=bin_size_bp,
                 index_path=resolved_index,
                 reference_fasta=resolved_reference,
+                **(
+                    {"check_cancelled": check_cancelled}
+                    if check_cancelled is not None
+                    else {}
+                ),
             )
 
             if check_cancelled is not None:
@@ -1148,7 +1166,31 @@ def _coverage_tile_from_rust(
     bin_size_bp: Optional[int] = None,
     index_path: Optional[str],
     reference_fasta: Optional[str],
+    check_cancelled: Callable[[], None] | None = None,
 ) -> CoverageTile:
+    if run_coverage_tile is _DEFAULT_RUN_COVERAGE_TILE and _is_coverage_worker_available():
+        try:
+            return _worker_coverage_tile(
+                bam_path=bam_path,
+                chrom=chrom,
+                start=start,
+                end=end,
+                bins=bins,
+                bin_size_bp=bin_size_bp,
+                index_path=index_path,
+                reference_fasta=reference_fasta,
+                check_cancelled=check_cancelled,
+            )
+        except DnaCoverageWorkerError as exc:
+            if not exc.is_transport:
+                if exc.code == "BAM_NOT_FOUND":
+                    raise BamNotFoundError(exc.message) from exc
+                if exc.code == "INDEX_NOT_FOUND":
+                    raise IndexNotFoundError(exc.message) from exc
+                if exc.code == "REFERENCE_REQUIRED":
+                    raise ReferenceNotFoundError(exc.message) from exc
+                raise DnaCoverageError("COVERAGE_TILE_FAILED", exc.message) from exc
+
     return run_coverage_tile(
         bam_path=Path(bam_path),
         chrom=chrom,
@@ -1194,23 +1236,44 @@ def _coverage_tile_from_base_layer(
         )
 
     out = np.zeros(actual_bins, dtype=np.float32)
-    for i in range(actual_bins):
-        if i % 64 == 0 and check_cancelled is not None:
+    chunk_size = 64 if check_cancelled is not None else actual_bins
+    for chunk_start in range(0, actual_bins, chunk_size):
+        if check_cancelled is not None:
             check_cancelled()
-        lo_bp = start + i * bin_size
-        hi_bp = min(lo_bp + bin_size, end)
-        if hi_bp <= lo_bp:
-            continue
-        b_lo = lo_bp // base_bin_bp
-        b_hi = (hi_bp - 1) // base_bin_bp
-        b_lo = max(0, min(base_len - 1, b_lo))
-        b_hi = max(0, min(base_len - 1, b_hi))
-
-        out[i] = float(base[b_lo : b_hi + 1].mean())
+        chunk_end = min(actual_bins, chunk_start + chunk_size)
+        idx = np.arange(chunk_start, chunk_end, dtype=np.int64)
+        lo_bp = start + idx * bin_size
+        hi_bp = np.minimum(lo_bp + bin_size, end)
+        b_lo = np.clip(lo_bp // base_bin_bp, 0, base_len - 1)
+        b_hi = np.clip((hi_bp - 1) // base_bin_bp, 0, base_len - 1)
+        if chunk_end - chunk_start == 1:
+            if hi_bp[0] > lo_bp[0]:
+                lo0 = int(b_lo[0])
+                hi0 = int(b_hi[0])
+                out[chunk_start] = np.float32(base[lo0 : hi0 + 1].mean(dtype=np.float64))
+        elif np.all(hi_bp > lo_bp) and np.all(b_lo[1:] > b_lo[:-1]):
+            first_b = int(b_lo[0])
+            last_b = int(b_hi[-1])
+            view = base[first_b : last_b + 1]
+            sums = np.add.reduceat(view, b_lo - first_b, dtype=np.float64)
+            overlap = b_lo[1:] == b_hi[:-1]
+            if np.any(overlap):
+                sums[:-1][overlap] += base[b_hi[:-1][overlap]]
+            counts = (b_hi - b_lo + 1).astype(np.float64)
+            out[chunk_start:chunk_end] = (sums / counts).astype(np.float32)
+        else:
+            for j in range(chunk_end - chunk_start):
+                if hi_bp[j] <= lo_bp[j]:
+                    continue
+                lo_j = int(b_lo[j])
+                hi_j = int(b_hi[j])
+                out[chunk_start + j] = np.float32(
+                    base[lo_j : hi_j + 1].mean(dtype=np.float64)
+                )
 
     if check_cancelled is not None:
         check_cancelled()
-    bin_values = [float(v) for v in out]
+    bin_values = out.tolist()
     return {
         "chrom": chrom,
         "start": start,
