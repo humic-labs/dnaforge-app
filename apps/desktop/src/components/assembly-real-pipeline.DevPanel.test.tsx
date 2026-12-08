@@ -87,14 +87,7 @@ describe('DevPanel real assembly pipeline presets', () => {
       isStreaming: false,
       error: null,
     });
-    useWorkspaceStore.setState({
-      folders: [],
-      activeWorkspaceFile: null,
-      expandedPaths: new Set(),
-      selectedPath: null,
-      isLoading: false,
-      error: null,
-    });
+    useWorkspaceStore.setState(useWorkspaceStore.getInitialState(), true);
     useCanvasStore.setState(singlePanelCanvas());
     useSequenceStore.setState({
       sequences: {},
