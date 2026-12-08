@@ -414,7 +414,7 @@ export function SequenceTabDrawerSlot({
           reference={documentRef}
           referencePath={alignmentSourcePath ?? ''}
           readOnly={readOnly}
-          referenceName={sequence.name}
+          referenceName={presentation.name}
           length={sequence.sequence.length}
           workspaceRoot={primerWorkspaceRoot ?? undefined}
           tabId={tabId}
@@ -426,7 +426,7 @@ export function SequenceTabDrawerSlot({
           workspaceRoot={primerWorkspaceRoot ?? undefined}
           documentId={sequenceDocumentId}
           sourcePath={alignmentSourcePath}
-          referenceName={alignmentSourcePath.split('/').pop() || 'Reference'}
+          referenceName={presentation.name}
           pendingFiles={pendingAlignmentFiles}
           onClearPendingFiles={onClearPendingAlignmentFiles}
           onAddFiles={onAddAlignmentFiles}

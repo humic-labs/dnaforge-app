@@ -4,6 +4,11 @@ import { fileURLToPath } from 'node:url';
 import { chmod, cp, mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { gzipSync } from 'node:zlib';
 import { beforeAll, afterAll, it, expect } from 'vitest';
+import {
+  buildSequencePackageDocument,
+  sequencePackagePaths,
+  serializeSequencePackageDocument,
+} from '../db/sequence-package';
 import { parseVerifiedSequenceBytes } from '../shared/parse-sequence-file';
 import { sangerRead } from '../test/sanger-read-fixture';
 import { trackViewFixture } from '../shared/track-view-fixture';
@@ -31,6 +36,37 @@ beforeAll(async () => {
     .run(root);
 });
 afterAll(() => profile.cleanup());
+
+it('requires a managed reference to resolve to a package whose manifest owns the ID', async () => {
+  const bytes = await file('sequences/circular/pUC19.gb');
+  const sourcePath = join(root, 'pUC19.gb');
+  await writeFile(sourcePath, bytes);
+  const files = new TrackViewReferenceFiles(profile.db, join(profile.tmpDir, 'references'));
+  await expect(
+    files.capture(root, { kind: 'managed-sequence', packageId: 'pUC19.gb', packageRoot: sourcePath })
+  ).rejects.toThrow('requires its sequence package');
+
+  const packageRoot = join(root, 'managed');
+  const names = sequencePackagePaths(packageRoot, { productFile: 'product.gb' });
+  await mkdir(names.metaDir, { recursive: true });
+  await writeFile(names.productPath, bytes);
+  const legacyId = 'sequence-0042';
+  const manifest = buildSequencePackageDocument({
+    id: legacyId,
+    name: 'Named package',
+    product: { file: 'product.gb', topology: 'circular' },
+  });
+  await writeFile(names.metaPath, serializeSequencePackageDocument(manifest));
+  await expect(
+    files.capture(root, { kind: 'managed-sequence', packageId: 'product.gb', packageRoot })
+  ).rejects.toThrow('belongs to a different reference');
+  const pinned = await files.capture(root, {
+    kind: 'managed-sequence',
+    packageId: legacyId,
+    packageRoot,
+  });
+  expect(pinned).toMatchObject({ sourceId: legacyId, sha256: sha(bytes), extension: '.gb' });
+});
 
 const cases = [
   ['circular.gb', () => file('sequences/circular/origin-spanning-synthetic.gb')],

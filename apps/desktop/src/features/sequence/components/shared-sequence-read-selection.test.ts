@@ -3,6 +3,8 @@ import type { SharedSangerLane } from './shared-sequence-read-model';
 import { buildSharedSequenceAxis } from './shared-sequence-read-model';
 import {
   readSelectionForColumns,
+  referenceCameraAnchor,
+  readGapAt,
   primaryBiologicalSelectionForColumns,
 } from './shared-sequence-read-selection';
 
@@ -90,4 +92,30 @@ it('projects a wrapped highlight through both sides of a circular gapped referen
     end: 2,
   });
   expect(primaryBiologicalSelectionForColumns(axis, { start: 8, end: 1 }, true)).toBeNull();
+});
+
+it('anchors the same reference base when another sample adds alignment columns', () => {
+  const shared = buildSharedSequenceAxis('ACT', {
+    mode: 'gapped',
+    gappedSequence: 'A--CT',
+    alignedQuery: 'AGGCT',
+  });
+  const local = buildSharedSequenceAxis('ACT');
+  const anchor = referenceCameraAnchor(shared, 3.25)!;
+  expect(local.bioToColumn(anchor.referenceBase)! + anchor.fraction).toBe(1.25);
+  expect(referenceCameraAnchor(local, 1.25)).toEqual(anchor);
+});
+
+it('distinguishes a covered shared gap from a deletion and the uncovered end of a row', () => {
+  const row = {
+    kind: 'alignment' as const,
+    id: 'sample',
+    label: 'sample',
+    alignedReference: 'AC-GT-',
+    alignedQuery: 'A--GT-',
+    coveredColumns: [{ start: 0, end: 5 }],
+  };
+  expect(readGapAt(row, 1)).toBeUndefined();
+  expect(readGapAt(row, 2)).toBe('padding');
+  expect(readGapAt(row, 5)).toBe('uncovered');
 });

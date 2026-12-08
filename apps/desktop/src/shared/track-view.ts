@@ -1,3 +1,4 @@
+import { sequenceDisplayName } from '@waypoint/sequence-utils/sequence-file-types';
 import { savedReferenceContentIdentity } from './reference-content-identity';
 import { trackViewReferenceBindingSchema, type TrackViewFileProof, type TrackViewReferenceBinding } from './track-view-reference';
 import { sha256Hex } from './sha256-sync';
@@ -419,7 +420,7 @@ const documentSchema = z
     reference: z
       .object({
         assemblyId: text,
-        name: text,
+        name: text.transform(sequenceDisplayName),
         chromosomes: z
           .array(z.object({ chrom: text, length: positive }).strict())
           .min(1)

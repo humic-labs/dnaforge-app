@@ -1,3 +1,4 @@
+import { sequenceDisplayName } from '@waypoint/sequence-utils/sequence-file-types';
 import { prepareTrackView } from './track-view-preparation';
 import { extensionForPath } from './indexed-genome-paths';
 import { savedSequenceViewTabId } from '../../shared/sequence-track-view-identity';
@@ -49,7 +50,7 @@ export function trackViewReference(
   if (!assembly) throw new Error('A Track view must be built against a reference assembly.');
   return {
     assemblyId: assembly.assemblyId,
-    name: assembly.displayName,
+    name: sequenceDisplayName(assembly.displayName),
     chromosomes: assembly.chromosomes.map(({ chrom, length }) => ({ chrom, length })),
     sourceFingerprint: state.assemblyAssetGeneration?.sourceFingerprint ?? null,
     inventoryFingerprint: state.assemblyAssetGeneration?.inventoryFingerprint ?? null,

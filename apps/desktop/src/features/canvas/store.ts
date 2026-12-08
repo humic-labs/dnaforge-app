@@ -576,6 +576,13 @@ function dropUnrenderableTabs(state: CanvasState): CanvasState {
 function repairPersistedTab(tab: Tab): Tab[] {
   if (tab.type !== 'sequence') return [tab];
   if (looksLikeWorkspacePath(tab.entityId)) return [];
+  if (tab.savedViewsOrigin) {
+    const origin = tab.savedViewsOrigin;
+    tab = {
+      ...tab,
+      savedViewsOrigin: { ...origin, referenceName: sequenceDisplayName(origin.referenceName) },
+    };
+  }
   if (tab.sequenceDocument?.kind === 'indexed-sequence' && !tab.trackView?.document.sequenceView) {
     const sourceId =
       tab.indexedGenome?.assembly?.assemblyId ?? tab.trackView?.document.reference.assemblyId;
@@ -2478,7 +2485,7 @@ export const useCanvasStore = create<CanvasState & CanvasActions>()(
     }),
     {
       name: 'waypoint-desktop-canvas',
-      version: 9,
+      version: 10,
       partialize: partializeCanvasState,
       migrate: migratePersistedCanvasState,
 

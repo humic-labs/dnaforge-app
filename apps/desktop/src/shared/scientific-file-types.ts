@@ -1,7 +1,7 @@
-import { SEQUENCE_FILE_EXTENSIONS } from '@waypoint/sequence-utils/sequence-file-types';
+import { SUPPORTED_SEQUENCE_EXTENSIONS } from '@waypoint/sequence-utils/sequence-file-types';
 import { dispatchRouteFor, type ParserRoute } from '@waypoint/sequence-utils';
 
-export const SUPPORTED_SEQUENCE_EXTENSIONS = [...SEQUENCE_FILE_EXTENSIONS, 'gff', 'gff3'] as const;
+export { SUPPORTED_SEQUENCE_EXTENSIONS };
 
 const SEQUENCE_EXTENSIONS = new Set<string>(SUPPORTED_SEQUENCE_EXTENSIONS);
 

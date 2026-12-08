@@ -1,3 +1,4 @@
+import type { SequenceDisplayName } from '@waypoint/sequence-utils/sequence-file-types';
 import {
   alignmentFrame,
   readFrame,
@@ -12,7 +13,7 @@ import type { VerificationSession } from '../alignment-manager/types';
 
 export function rawReadStack(
   referenceId: string,
-  label: string,
+  label: SequenceDisplayName,
   trace: boolean,
   attachments: readonly { id: string; label: string }[]
 ): TrackStack {

@@ -1,3 +1,4 @@
+import { sequenceDisplayName } from '@waypoint/sequence-utils/sequence-file-types';
 import { render } from '@testing-library/react';
 import { WorkspaceCommandProvider } from '../../../test/document-save-commands';
 import { trackViewFixture } from '../../../shared/track-view-fixture';
@@ -16,7 +17,7 @@ function SessionControls({
   readyForDirtyCheck: boolean;
 }) {
   const session = useTrackViewSessionSource(tab, {
-    referenceName: 'Session reference',
+    referenceName: sequenceDisplayName('Session reference'),
     readyForDirtyCheck,
     capture: () => validateTrackViewDocument(capture()),
   });

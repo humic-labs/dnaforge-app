@@ -104,6 +104,8 @@ import { ComparisonColorControls } from './ComparisonColorControls';
 import { SequenceComparisonKey } from './SequenceComparisonKey';
 import type { SequenceComparisonInput } from './sequence-comparison-input';
 import {
+  readGapAt,
+  referenceCameraAnchor,
   primaryBiologicalSelectionForColumns,
   primaryColumnSelectionForBiological,
   readSelectionForColumns,
@@ -759,6 +761,8 @@ export function SharedSequenceReadViewer({
     return {
       ...pickedRow,
       lane,
+      padding: !!lane && pickedRow.columns.start === pickedRow.columns.end &&
+        readGapAt(lane, pickedRow.columns.start) === 'padding',
       call: lane
         ? readSelectionForColumns(
             lane,
@@ -791,7 +795,7 @@ export function SharedSequenceReadViewer({
     const query = row === 'secondary' ? sequencePresentation?.alignedQuery : undefined;
     const source = query ?? scene?.genome.sequence;
     const bases = lane
-      ? call?.bases
+      ? call?.bases ?? (activePick.padding ? '-' : undefined)
       : source &&
         (columns.start <= columns.end
           ? source.slice(columns.start, columns.end + 1)
@@ -839,6 +843,7 @@ export function SharedSequenceReadViewer({
   );
   const wrapperRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<IndexedGenomeTileNativeMapHandle>(null);
+  const gapHintRef = useRef<HTMLSpanElement>(null);
   const clearTrackSelection = useCallback(() => {
     setPickedRow(null);
     setReadMenu(null);
@@ -889,7 +894,31 @@ export function SharedSequenceReadViewer({
   const [size, setSize] = useState({ width: 1, height: 1 });
   const [rendererEpoch, setRendererEpoch] = useState(0);
   const [genomeEpoch, setGenomeEpoch] = useState(0);
+  const sampleComparison = readView?.sampleComparison;
+  const comparisonGroup = sampleComparison?.groupId;
+  const pendingCamera = useRef<{
+    documentId: string;
+    groupId: string | null;
+    referenceBase: number;
+    fraction: number;
+    span: number;
+  } | null>(null);
+  const compareGroup = (groupId: string | null) => {
+    const map = mapRef.current;
+    const center = map?.getViewCenter();
+    const mapper = map?.getLinearRenderer()?.getCurrentPathMapper();
+    const documentId = readView?.saved?.document.id;
+    if (!sampleComparison || !scene || !documentId || !map || center == null || !mapper) return;
+    const anchor = referenceCameraAnchor(scene.axis, center);
+    if (!anchor) return;
+    pendingCamera.current = {
+      documentId, groupId, ...anchor, span: mapper.viewEndBp - mapper.viewStartBp,
+    };
+    setPreview(null);
+    sampleComparison.setGroup(groupId);
+  };
   const viewportKey = JSON.stringify([
+    comparisonGroup,
     sequence.id,
     readView?.saved?.workspaceRoot,
     readView?.saved?.document.id,
@@ -1129,13 +1158,20 @@ export function SharedSequenceReadViewer({
     );
     applyingZoomRef.current = true;
     try {
-      const savedCenter =
+      const anchor = pendingCamera.current;
+      const match = anchor && anchor.documentId === readView?.saved?.document.id &&
+        anchor.groupId === (comparisonGroup ?? null);
+      const projected = match ? scene.axis.bioToColumn(anchor.referenceBase) : null;
+      const span = projected != null && anchor && anchor.span > 0 ? anchor.span : end;
+      const savedCenter = projected != null && anchor ? projected + anchor.fraction :
         readView?.saved?.document.sequenceView?.presentation?.sequenceViewportCenterBp;
       const start =
         savedCenter == null
           ? (readView?.saved?.document.viewport.start0 ?? 0)
-          : Math.max(0, savedCenter - end / 2);
-      map.setViewport({ start, end: start + end });
+          : projected == null ? Math.max(0, savedCenter - span / 2) : savedCenter - span / 2;
+      map.setViewport({ start, end: start + span });
+      if (projected != null && savedCenter != null) map.setViewCenter(savedCenter);
+      pendingCamera.current = null;
     } finally {
       applyingZoomRef.current = false;
     }
@@ -1146,7 +1182,7 @@ export function SharedSequenceReadViewer({
       width: size.width,
       genomeEpoch: epoch,
     };
-  }, [scene, sequence.id, size.width, size.height, zoomPercent, readView?.saved, viewportKey]);
+  }, [scene, sequence.id, size.width, size.height, zoomPercent, readView?.saved, viewportKey, comparisonGroup]);
 
   const commitGenome = useCallback((epoch: number, genome: Genome) => {
     committedGenomeRef.current = genome;
@@ -1478,7 +1514,7 @@ export function SharedSequenceReadViewer({
 
   const [editError, setEditError] = useState('');
   const edit = useCallback((command: TrackInstanceCommand) => {
-    if (!readView) return;
+    if (!readView || readView.sampleComparison?.groupId) return;
     setPreview(null);
     setEditError('');
     if (!readView.saved) {
@@ -1596,6 +1632,9 @@ export function SharedSequenceReadViewer({
       >
         {readView && presentedStack && (
           <SequenceReadTrackGutter
+            key={comparisonGroup ?? ''}
+            comparing={!!comparisonGroup}
+            onCompareGroup={sampleComparison ? compareGroup : undefined}
             bindRows={bindRows}
             installedStack={installedStack}
             originalStack={readView.stack}
@@ -1618,6 +1657,38 @@ export function SharedSequenceReadViewer({
         <div
           ref={wrapperRef}
           tabIndex={-1}
+          onPointerMove={(event) => {
+            const canvas = event.target;
+            const tooltip = gapHintRef.current;
+            if (!tooltip) return;
+            if (!sampleComparison || event.buttons || !(canvas instanceof HTMLCanvasElement)) {
+              tooltip.hidden = true;
+              return;
+            }
+            const map = mapRef.current;
+            const mapper = map?.getLinearRenderer()?.getCurrentPathMapper();
+            const { lane } = rowAt(map?.clientToCanvasY(event.clientY) ?? NaN);
+            let hint = '';
+            if (lane && mapper) {
+              const rect = canvas.getBoundingClientRect();
+              const x = (event.clientX - rect.left) * size.width / rect.width;
+              const column = Math.floor((x - mapper.bpLeftX(0)) / mapper.pixelsPerBp);
+              if (scene && column >= 0 && column < scene.axis.length) {
+                const gap = readGapAt(lane, column);
+                if (gap === 'padding') hint = 'Space for an insertion in another read';
+                if (gap === 'uncovered') hint = 'No coverage at this position';
+              }
+            }
+            if (!hint) {
+              tooltip.hidden = true;
+            } else if (tooltip.hidden || tooltip.textContent !== hint) {
+              tooltip.hidden = false;
+              const bounds = event.currentTarget.getBoundingClientRect();
+              tooltip.textContent = hint;
+              tooltip.style.left = Math.max(0, Math.min(bounds.width - tooltip.offsetWidth, event.clientX - bounds.left + 12)) + 'px';
+              tooltip.style.top = Math.max(0, Math.min(bounds.height - tooltip.offsetHeight, event.clientY - bounds.top + 18)) + 'px';
+            }
+          }}
           onPointerMoveCapture={(event) => {
             if (
               event.buttons ||
@@ -1632,9 +1703,13 @@ export function SharedSequenceReadViewer({
             const { row, retained, changedRow } = pointerSelection(event);
             mapRef.current?.setSelectionPreviewRow(retained && changedRow ? row : undefined);
           }}
-          onPointerLeave={clearSelectionPreview}
+          onPointerLeave={() => {
+            if (gapHintRef.current) gapHintRef.current.hidden = true;
+            clearSelectionPreview();
+          }}
           onPointerCancel={clearSelectionPreview}
           onPointerDownCapture={(event) => {
+            if (gapHintRef.current) gapHintRef.current.hidden = true;
             clearSelectionPreview();
             if (event.button !== 0 || !(event.target instanceof HTMLCanvasElement)) return;
             dismissColumnSelection();
@@ -1653,6 +1728,14 @@ export function SharedSequenceReadViewer({
           }}
           className="relative min-h-0 w-full flex-1 overflow-hidden"
         >
+          {sampleComparison && (
+            <span ref={gapHintRef} role="tooltip" hidden className="pointer-events-none absolute z-10 rounded border border-border bg-bg px-2 py-1 text-xs text-fg shadow-sm" />
+          )}
+          {comparisonGroup && (
+            <button type="button" className="absolute bottom-2 left-2 z-10 rounded border border-border bg-bg px-2 py-1 text-xs text-fg shadow-sm hover:bg-surface" onClick={() => compareGroup(null)}>
+              Show all groups
+            </button>
+          )}
           {scene ? (
             <IndexedGenomeTileNativeMap
               ref={mapRef}
@@ -1694,7 +1777,7 @@ export function SharedSequenceReadViewer({
           )}
         </div>
       </div>
-      {readMenu && activePick?.lane?.id === readMenu.laneId && activePick.call && (
+      {readMenu && activePick?.lane?.id === readMenu.laneId && (activePick.call || activePick.padding) && (
         <SequenceContextMenu
           rootRef={readOverlay.bindRef(undefined, 'menu')}
           x={readMenu.x}

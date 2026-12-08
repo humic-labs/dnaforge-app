@@ -5,6 +5,7 @@ import {
   useUnsavedSequenceTracks,
 } from '../unsaved-sequence-tracks';
 import { rawReadStack } from '../sequence-track-membership';
+import { comparisonSamples, sampleComparisonStack, sessionForComparison } from '../sample-comparison';
 import { useSavedReadAttachments } from './use-saved-read-attachments';
 import { useAttachedReadsStore } from '../tracks/attached-reads-store';
 import { sequenceAlignmentRevision, sequenceTrackStack } from '../sequence-track-view';
@@ -93,7 +94,7 @@ import { AssemblyEditUnsavedDialog } from './AssemblyEditUnsavedDialog';
 import { resolveSequenceGeneticCode, type GeneticCodeSpec } from '@waypoint/sequence-utils';
 import { useGeneticCodePrompt } from '../use-genetic-code-prompt';
 import { SequenceTabWorkspaceCanvas } from './SequenceTabWorkspaceCanvas';
-import { visibleTrackIds } from '@waypoint/genome-data';
+import { alignmentFrame, visibleTrackIds } from '@waypoint/genome-data';
 import { buildSharedAlignmentProjection } from './shared-alignment-projection';
 import { buildSharedSequenceAxis } from './shared-sequence-read-model';
 import { resolveAlignmentMutationNavigation } from './alignment-mutation-navigation';
@@ -1200,7 +1201,7 @@ export function SequenceTab({
           ? applyUnsavedSequenceTrackCommands(
               rawReadStack(
                 sequenceDocumentId,
-                sequence?.name ?? 'Reference',
+                presentation.name,
                 directTrace,
                 rawAttachments ?? []
               ),
@@ -1217,7 +1218,7 @@ export function SequenceTab({
       directTrace,
       rawAttachments,
       sequenceDocumentId,
-      sequence?.name,
+      presentation.name,
       tabId,
       pending,
     ]
@@ -1226,6 +1227,78 @@ export function SequenceTab({
     () =>
       activeSession ? sequenceAlignmentRevision(sequenceDocumentId, activeSession) : undefined,
     [sequenceDocumentId, activeSession]
+  );
+  const fullFrame = useMemo(
+    () => (axisRevision ? alignmentFrame(sequenceDocumentId, axisRevision) : undefined),
+    [axisRevision, sequenceDocumentId]
+  );
+  const comparisonGroups = useMemo(
+    () =>
+      savedAlignment && readStack && fullFrame
+        ? comparisonSamples(readStack, fullFrame)
+        : undefined,
+    [savedAlignment, readStack, fullFrame]
+  );
+  const viewId = savedView?.document.id;
+  const [sampleFocus, setSampleFocus] = useState<{
+    viewId: string;
+    groupId: string | null;
+    priorNavigation?: number;
+  } | null>(null);
+  useEffect(() => {
+    setSampleFocus((focus) => (focus?.viewId === viewId ? focus : null));
+  }, [viewId]);
+  const focusInView = sampleFocus?.viewId === viewId ? sampleFocus : null;
+  const requestedGroup = focusInView?.groupId;
+  const groupId =
+    requestedGroup &&
+    comparisonGroups &&
+    comparisonGroups.size > 1 &&
+    comparisonGroups.has(requestedGroup)
+      ? requestedGroup
+      : undefined;
+  const sampleId = groupId && comparisonGroups?.get(groupId);
+  const projectionSession = useMemo(
+    () => activeSession && sessionForComparison(activeSession, sampleId),
+    [activeSession, sampleId]
+  );
+  const projectionFrame = useMemo(
+    () =>
+      projectionSession && projectionSession !== activeSession
+        ? alignmentFrame(
+            sequenceDocumentId,
+            sequenceAlignmentRevision(sequenceDocumentId, projectionSession)
+          )
+        : fullFrame,
+    [projectionSession, activeSession, sequenceDocumentId, fullFrame]
+  );
+  const displayedStack = useMemo(
+    () =>
+      readStack && groupId && fullFrame && projectionFrame && projectionSession
+        ? sampleComparisonStack(
+            readStack,
+            groupId,
+            fullFrame,
+            projectionFrame,
+            projectionSession.tracks
+          )
+        : readStack,
+    [readStack, groupId, fullFrame, projectionFrame, projectionSession]
+  );
+  const setComparisonGroup = useCallback(
+    (id: string | null) => {
+      if (!viewId || (id && !comparisonGroups?.has(id))) return;
+      setSampleFocus({ viewId, groupId: id, priorNavigation: focusedPosition?.timestamp });
+      setScrollToPosition(null);
+    },
+    [viewId, comparisonGroups, focusedPosition?.timestamp]
+  );
+  const sampleComparison = useMemo(
+    () =>
+      comparisonGroups && comparisonGroups.size > 1
+        ? { groupId, setGroup: setComparisonGroup }
+        : undefined,
+    [comparisonGroups, groupId, setComparisonGroup]
   );
   const {
     rows: waveformByRead,
@@ -1272,24 +1345,24 @@ export function SequenceTab({
   );
   const unavailableReads = [...savedAttachments.missing, ...missingTraces].join(', ');
   const hasReadStack = !!readStack;
-  const visibleReadIds = useMemo(() => readStack && visibleTrackIds(readStack), [readStack]);
+  const visibleReadIds = useMemo(() => displayedStack && visibleTrackIds(displayedStack), [displayedStack]);
   const alignmentProjection = useMemo(() => {
-    if (!activeSession || !alignmentPanelOpen || !alignmentVisible) return null;
+    if (!projectionSession || !alignmentPanelOpen || !alignmentVisible) return null;
     const visibleIds = hasReadStack
       ? undefined
       : new Set(
-          activeSession.tracks
+          projectionSession.tracks
             .filter(
               (track) =>
                 !hiddenTrackIds.includes(track.id) &&
                 (live.viewMode === 'stacked' ||
-                  track.id === (selectedTrackId ?? activeSession.tracks[0]?.id))
+                  track.id === (selectedTrackId ?? projectionSession.tracks[0]?.id))
             )
             .map((track) => track.id)
         );
     return buildSharedAlignmentProjection(
       sequence?.sequence ?? '',
-      activeSession.tracks.map((track) => ({
+      projectionSession.tracks.map((track) => ({
         id: track.id,
         label: track.label,
         alignedReference: track.alignment.alignedReference,
@@ -1302,7 +1375,7 @@ export function SequenceTab({
       visibleIds
     );
   }, [
-    activeSession,
+    projectionSession,
     alignmentPanelOpen,
     alignmentVisible,
     hasReadStack,
@@ -1330,7 +1403,7 @@ export function SequenceTab({
   );
   const mutationNavigation = useMemo(
     () =>
-      mutationAxis
+      mutationAxis && focusedPosition?.timestamp !== focusInView?.priorNavigation
         ? resolveAlignmentMutationNavigation(
             focusedPosition,
             sequenceDocumentId,
@@ -1338,7 +1411,7 @@ export function SequenceTab({
             mutationAxis
           )
         : null,
-    [focusedPosition, sequenceDocumentId, alignmentProjection, mutationAxis]
+    [focusedPosition, focusInView?.priorNavigation, sequenceDocumentId, alignmentProjection, mutationAxis]
   );
   const mutationHighlight = mutationNavigation?.highlightRange ?? null;
   const lastFocusTimestamp = useRef<number>(0);
@@ -2746,14 +2819,15 @@ export function SequenceTab({
                   isAnyDiffViewActive={isAnyDiffViewActive}
                   coordinateSpace={coordinateSpace ?? undefined}
                   readView={
-                    readStack
+                    displayedStack
                       ? {
                           saved: savedView,
                           referenceId: sequenceDocumentId,
-                          stack: readStack,
+                          stack: displayedStack,
+                          sampleComparison,
                           tabId,
-                          axisRevision,
-                          attachments: savedAttachments.reads,
+                          axisRevision: projectionFrame?.axisRevision,
+                          attachments: groupId ? undefined : savedAttachments.reads,
                           warning: unavailableReads
                             ? 'Could not reopen traces for ' + unavailableReads
                             : undefined,

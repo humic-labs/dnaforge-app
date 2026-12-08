@@ -85,6 +85,28 @@ describe('native saved Track view document', () => {
       expect(parseTrackViewDocument(JSON.stringify({ ...current, schema }))).toEqual(current);
     }
   });
+  it('migrates saved reference labels while preserving source IDs, contigs and independent row names', () => {
+    const fixture = trackViewFixture();
+    const reference = { ...fixture.reference, name: 'amer1.gb', chromosomes: [{ chrom: 'scaffold.v1.gb', length: 2686 }] };
+    const old = { ...fixture, reference };
+    const decoded = parseTrackViewDocument(JSON.stringify(old));
+    expect(decoded.reference).toEqual({ ...reference, name: 'amer1' });
+    expectTypeOf<string>().not.toExtend<TrackViewDocument['reference']['name']>();
+    const state = getSavedTrackViewState(decoded);
+    const current = {
+      ...old,
+      schema: 'dnaforge.track-view.v4',
+      state: {
+        ...state,
+        stack: state.stack.map(row => row.kind === 'reference' ? { ...row, label: '/imports/amer1.gb' } : row),
+      },
+    };
+    const reopened = parseTrackViewDocument(serializeTrackViewDocument(current));
+    expect(reopened.reference).toEqual(decoded.reference);
+    expect(reopened.state?.stack).toEqual(state.stack);
+    expect(state.stack[0]).toMatchObject({ kind: 'reference', label: 'amer1', sourceId: reference.assemblyId });
+  });
+
   it('roundtrips a named custom-reference view without serializing reference payloads', () => {
     const value = trackViewFixture();
     expect(parseTrackViewDocument(serializeTrackViewDocument(value))).toEqual(value);

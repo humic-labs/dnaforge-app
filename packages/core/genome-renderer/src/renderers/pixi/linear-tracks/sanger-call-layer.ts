@@ -10,7 +10,7 @@ import {
   Shader,
   State,
 } from 'pixi.js';
-import { sequenceReadBaseAt } from '@waypoint/sequence-utils';
+import { isAlignmentPadding, sequenceReadBaseAt } from '@waypoint/sequence-utils';
 import {
   bpCoordinateChunk,
   BP_COORDINATE_CHUNK_SIZE,
@@ -175,16 +175,24 @@ function buildMarks(data: Read, atlas: LinearNucleotideGlyphAtlas) {
   const hyphen = atlas.glyphs.get('-')!;
   const columns = data.baseToColumn;
   const limit = cycle ? columns[0] + cycle : Infinity;
+  const padding = data.paddingColumns ?? [];
+  let nextPadding = 0;
   function gap(start: number, end: number) {
     let bp = start;
     while (bp < end) {
+      while (nextPadding < padding.length && padding[nextPadding] < bp) nextPadding++;
+      if (padding[nextPadding] === bp) {
+        bp++;
+        nextPadding++;
+        continue;
+      }
       const column = normalize(bp);
       const run = runs[firstVariantRunAfter(runs, column)];
       const highlighted = run !== undefined && run.start <= column;
       const nextBoundary = highlighted ? run.end : (run?.start ?? Infinity);
       const length = Math.min(
         nextBoundary - column,
-        end - bp,
+        Math.min(end, padding[nextPadding] ?? Infinity) - bp,
         cycle ? cycle - column : Infinity,
         BP_COORDINATE_CHUNK_SIZE
       );
@@ -293,6 +301,7 @@ export class SangerCallLayer {
       prev.quality !== data.quality ||
       prev.mixedCalls !== data.mixedCalls ||
       prev.gapped !== data.gapped ||
+      prev.paddingColumns !== data.paddingColumns ||
       prev.cycleLength !== data.cycleLength ||
       prev.mutationColumns !== data.mutationColumns ||
       prev.insertionColumns !== data.insertionColumns ||
@@ -355,6 +364,7 @@ export class SangerCallLayer {
           column++
         ) {
           const base = data.alignedQuery[column];
+          if (isAlignmentPadding(data.alignedReference[column], base)) continue;
           const glyph = this.atlas.glyphs.get(base) ?? this.atlas.glyphs.get('n');
           while (run < runs.length && runs[run].end <= column) run++;
           const changed = run < runs.length && runs[run].start <= column;

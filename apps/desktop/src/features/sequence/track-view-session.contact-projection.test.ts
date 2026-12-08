@@ -1,3 +1,4 @@
+import { sequenceDisplayName } from '@waypoint/sequence-utils/sequence-file-types';
 import { savedSequenceViewTabId } from '../../shared/sequence-track-view-identity';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { documentLifecycle } from '../../shared/document-lifecycle';
@@ -63,7 +64,7 @@ async function fixture(hasSavedIdentity = false) {
   const owner = getTrackViewSession(tabId)!;
   const capturePortableReference = vi.fn(async () => portableReference);
   owner.attachSource(Symbol(), {
-    referenceName: 'Reference',
+    referenceName: sequenceDisplayName('Reference'),
     readyForDirtyCheck: true,
     capture: () => document,
     capturePortableReference,
@@ -124,13 +125,13 @@ describe('native contact Track view save with portable reference capture', () =>
         contactProjection: {
           ...projection,
           project: binding === 'unchanged' ? projection.project : '/other-project',
-          camera: { ...projection.camera, xStart: 120 },
+          camera: { ...projection.camera!, xStart: 120 },
         },
       };
       capturePortableReference.mockRejectedValue(new Error('Local reference index is offline.'));
       boundary.read.mockRejectedValue(new Error('Contact source is offline.'));
       owner.attachSource(Symbol(), {
-        referenceName: document.name,
+        referenceName: document.reference.name,
         readyForDirtyCheck: true,
         capture: () => edited,
         capturePortableReference,
@@ -166,7 +167,7 @@ describe('native contact Track view save with portable reference capture', () =>
     };
     capturePortableReference.mockRejectedValue(new Error('Cannot verify the changed reference.'));
     owner.attachSource(Symbol(), {
-      referenceName: document.name,
+      referenceName: document.reference.name,
       readyForDirtyCheck: true,
       capture: () => edited,
       capturePortableReference,

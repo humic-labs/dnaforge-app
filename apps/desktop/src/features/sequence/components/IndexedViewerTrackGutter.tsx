@@ -1,3 +1,4 @@
+import { sequenceDisplayName } from '@waypoint/sequence-utils/sequence-file-types';
 import { NumberSetting, TrackLabelControl, TRACK_SETTING_ROW_CLASS } from './track-presentation-inputs';
 import { useIndexedTrackPresentation } from '../use-indexed-track-presentation';
 import { MenuNativeSelect, MenuSearchInput, MenuTrigger } from '@waypoint/ui-components';
@@ -502,7 +503,7 @@ export function IndexedViewerTrackGutter({
     () =>
       buildLaneGutterRows({
         bands,
-        referenceLabel: assemblyDisplayName,
+        referenceLabel: sequenceDisplayName(assemblyDisplayName),
         cytobandVisible,
         cytobandTrack: cytoband,
         annotationVisibleCount: visibleTypes.size,

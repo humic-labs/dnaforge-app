@@ -1,6 +1,6 @@
 import type { TrackInstance, TrackStack } from '@waypoint/genome-data';
 import type { Genome } from '@waypoint/genome-renderer';
-import type { TraceData } from '@waypoint/sequence-utils';
+import { isAlignmentPadding, type TraceData } from '@waypoint/sequence-utils';
 import type { CoordinateSpace } from '@waypoint/workspace-editor';
 import type { AlignmentSample } from '../../../shared/alignment-sample';
 import { detectMixedCall, validateTraceQuality } from '../../trace/public';
@@ -43,6 +43,7 @@ export interface SharedSangerLane {
   readonly baseToColumn: ReadonlyArray<number>;
   readonly mutationColumns: ReadonlyArray<number>;
   readonly insertionColumns?: ReadonlyArray<number>;
+  readonly paddingColumns?: ReadonlyArray<number>;
   readonly deletionColumns: ReadonlyArray<number>;
   readonly cycleLength?: number;
   readonly sourcePeakPositions?: ReadonlyArray<number>;
@@ -234,12 +235,17 @@ export function alignedTraceColumns(
   }
   if (baseToColumn.length !== calls.length)
     throw new Error('Trace call count does not match the aligned row.');
-  for (let virtual = firstAnchor + 1; virtual < lastAnchor; virtual++) {
+  const paddingColumns: number[] = [];
+  const firstPeak = baseToColumn[0] ?? 0;
+  const lastPeak = baseToColumn.at(-1) ?? 0;
+  for (let virtual = firstPeak + 1; virtual < lastPeak; virtual++) {
     const column = virtual % query.length;
+    if (isAlignmentPadding(reference[column], query[column])) paddingColumns.push(virtual);
+    if (virtual <= firstAnchor || virtual >= lastAnchor) continue;
     if (reference[column] === '-' && query[column] !== '-') insertionColumns.push(virtual);
     if (reference[column] !== '-' && query[column] === '-') deletionColumns.push(virtual);
   }
-  return { baseToColumn, mutationColumns, insertionColumns, deletionColumns };
+  return { baseToColumn, mutationColumns, insertionColumns, deletionColumns, paddingColumns };
 }
 
 function sangerLane(

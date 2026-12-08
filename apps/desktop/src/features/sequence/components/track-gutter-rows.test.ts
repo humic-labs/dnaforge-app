@@ -1,3 +1,4 @@
+import { sequenceDisplayName } from '@waypoint/sequence-utils/sequence-file-types';
 // @vitest-environment node
 
 import { describe, it, expect, vi } from 'vitest';
@@ -138,7 +139,7 @@ describe('buildLaneGutterRows', () => {
   it('labels the Reference row with the reference name when one is given', () => {
     const rows = buildLaneGutterRows({
       bands: NO_BANDS,
-      referenceLabel: 'GRCh38 (human)',
+      referenceLabel: sequenceDisplayName('GRCh38 (human)'),
       ...visibilityWriters,
       annotationVisibleCount: 0,
       dataLanes: [],

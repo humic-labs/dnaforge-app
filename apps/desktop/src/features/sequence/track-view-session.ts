@@ -1,3 +1,4 @@
+import type { SequenceDisplayName } from '@waypoint/sequence-utils/sequence-file-types';
 import {
   captureIndexedTrackView,
   projectSavedTrackView,
@@ -40,7 +41,7 @@ export type TrackViewInteraction =
   | { kind: 'saving'; mode: Mode; naming: Naming | null }
   | { kind: 'closed' };
 export interface TrackViewSource {
-  referenceName: string;
+  referenceName: SequenceDisplayName;
   readyForDirtyCheck: boolean;
   capture(): TrackViewSnapshot;
   capturePortableReference?: () => Promise<PortableGenomeViewReference | undefined>;

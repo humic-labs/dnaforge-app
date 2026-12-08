@@ -1,12 +1,11 @@
+import { sequenceDisplayName, type SequenceDisplayName } from '@waypoint/sequence-utils/sequence-file-types';
 import { bindTrackVisibility, type TrackVisibilityControl } from '@waypoint/genome-data';
 import type { SequenceDataLayerTrackControls } from '../data-layers/useSequenceDataLayers';
 import type { LaneBand, LaneScreenBands } from './lane-screen-bands';
 
-export interface GutterRow {
+export type GutterRow = {
   id: string;
-  kind: 'cytoband' | 'reference' | 'data' | 'group';
   groupId?: string;
-  label: string;
   visible: boolean;
   readonly visibility: TrackVisibilityControl | null;
   visibilityLabel?: string;
@@ -18,13 +17,16 @@ export interface GutterRow {
   requestedHeightPx?: number;
   band?: LaneBand;
   color?: string;
-}
+} & (
+  | { kind: 'reference'; label: SequenceDisplayName }
+  | { kind: 'cytoband' | 'data' | 'group'; label: string }
+);
 
 export const DATA_LAYER_BUCKET = 'sequence-data-layers';
 
 interface BuildLaneGutterRowsInput {
   bands: LaneScreenBands;
-  referenceLabel?: string;
+  referenceLabel?: SequenceDisplayName;
   cytobandVisible?: boolean;
   cytobandTrack?: { id: string; label: string };
   annotationVisibleCount: number;
@@ -79,7 +81,7 @@ export function buildLaneGutterRows(input: BuildLaneGutterRowsInput): GutterRow[
   rows.push({
     id: 'lane:reference',
     kind: 'reference',
-    label: input.referenceLabel ?? 'Reference',
+    label: input.referenceLabel ?? sequenceDisplayName('Reference'),
     visible: input.annotationVisibleCount > 0,
     removable: false,
     visibility: {

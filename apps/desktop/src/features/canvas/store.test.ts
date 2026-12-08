@@ -105,6 +105,21 @@ describe('sequence presentation at the canvas boundary', () => {
     }
   );
 
+  it('restores the saved views drawer with the package name and original source binding', () => {
+    const opened = useCanvasStore.getState();
+    opened.openTab('main', createTab({ label: 'amer1' }));
+    const state = partializeCanvasState(useCanvasStore.getState());
+    const raw = {
+      reference: { kind: 'catalog-sequence', entityId: 'ref-1' },
+      referenceName: 'amer1.gb',
+      referencePath: '/project/amer1.gb',
+      length: 100,
+    };
+    Object.assign(state.panels.main.tabs[0], { savedViewsOrigin: raw });
+    expect(migratePersistedCanvasState(state, 9).panels.main.tabs[0].savedViewsOrigin)
+      .toEqual({ ...raw, referenceName: 'amer1' });
+  });
+
   it('admits older recently closed labels when reopening a sequence', () => {
     const store = useCanvasStore.getState();
     const id = store.openTab('main', createTab({ label: 'Sequence' }));

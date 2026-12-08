@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   isResolvedTrackView,
   requireResolvedTrackView,
+  validateTrackViewDocument,
   type SavedTrackView,
 } from '../../shared/track-view';
 import { isCommittedTrackEdit } from './pending-track-edits';
@@ -81,6 +82,7 @@ export function useRestoredTrackView(tab: Tab | null | undefined, active: boolea
         if (!ownsSnapshot()) return;
         const original = requireResolvedTrackView({
           ...saved,
+          document: validateTrackViewDocument(saved.document),
           resolvedReference: fresh.resolvedReference,
         });
         await openSavedTrackView(original, { intoTabId: tabId, commitGuard: ownsSnapshot });

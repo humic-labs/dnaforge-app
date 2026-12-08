@@ -10,7 +10,7 @@ import {
   createLinearSequenceGlyphStyles,
 } from '../shared/linear-sequence-glyph';
 import type { BUILTIN_TRACK_TYPES } from '../../../tracks/builtins';
-import { IUPAC_EXPANSION, sequenceReadBaseAt, type TraceData } from '@waypoint/sequence-utils';
+import { IUPAC_EXPANSION, isAlignmentPadding, sequenceReadBaseAt, type TraceData } from '@waypoint/sequence-utils';
 import type {
   PixiLinearTrackRenderer,
   TrackHitResult,
@@ -51,6 +51,7 @@ export type SequenceReadTrackData = SampleAnnotationPresentation &
         readonly baseToColumn: ReadonlyArray<number>;
         readonly mutationColumns: ReadonlyArray<number>;
         readonly insertionColumns?: ReadonlyArray<number>;
+        readonly paddingColumns?: ReadonlyArray<number>;
         readonly deletionColumns: ReadonlyArray<number>;
         readonly cycleLength?: number;
       }
@@ -595,6 +596,7 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
       let run = firstVariantRunAfter(runs, start);
       for (let column = start; column < end; column += 1) {
         const query = data.alignedQuery[column] ?? '-';
+        if (isAlignmentPadding(data.alignedReference[column], query)) continue;
         while (run < runs.length && runs[run].end <= column) run++;
         const changed = run < runs.length && runs[run].start <= column;
         const x = args.pathMapper.bpLeftX(column);
@@ -652,7 +654,11 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
       if (x > args.viewportWidthPx || x + pixelsPerBase < 0) continue;
       if (mutationSet.has(column)) counts.mutationColumns++;
       if (deletionSet.has(column)) counts.deletionColumns++;
-      if (virtual === null || (peak < 0 && !data.gapped)) continue;
+      if (virtual === null) continue;
+      if (
+        peak < 0 &&
+        (!data.gapped || (data.paddingColumns && calledBaseIndex(data.paddingColumns, virtual) >= 0))
+      ) continue;
       const quality = peak < 0 ? 0 : Math.max(0, Math.min(1, (data.quality?.[peak] ?? 0) / 40));
       if (qualityOpacity > 0 && quality > 0) {
         const barHeight = Math.max(1, qualityHeight * quality);

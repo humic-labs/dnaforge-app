@@ -1,3 +1,5 @@
+import { resolveSequenceDocument } from '../sequence/sequence-document-repository';
+import { sequenceDisplayName } from '@waypoint/sequence-utils/sequence-file-types';
 import { platform } from '../../platform';
 import { hasRetainedSessionView, legacySessionViewRequestKey } from '../../shared/track-view';
 import { isPathInsideBoundary } from '../../shared/path-boundary';
@@ -85,9 +87,10 @@ export async function openSessionTrackView(input: {
       );
     })
   );
+  const resolved = await resolveSequenceDocument(reference);
   const saved = await saveCurrentSequenceTrackView({
     reference,
-    referenceName: referencePath.split(/[\\/]/).pop() ?? 'Reference',
+    referenceName: sequenceDisplayName(resolved.name ?? resolved.sourcePath),
     length: input.referenceLength ?? (await readSequenceFile(referencePath)).length,
     workspaceRoot,
     name: session.name,

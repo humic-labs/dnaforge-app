@@ -1,3 +1,4 @@
+import { sequenceDisplayName } from '@waypoint/sequence-utils/sequence-file-types';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import { cleanup } from '@testing-library/react';
@@ -104,7 +105,7 @@ it('opens associated views by path, keeps unrelated views out of the list and ma
   render(
     <SequenceSavedTrackViews
       reference={{ kind: 'catalog-sequence', entityId: 'read' }}
-      referenceName="My read"
+      referenceName={sequenceDisplayName('My read')}
       referencePath="/p/read.ab1"
       readOnly
       length={80}
@@ -166,7 +167,7 @@ it('distinguishes Sanger traces from other aligned reads in current and legacy l
   render(
     <SequenceSavedTrackViews
       reference={{ kind: 'catalog-sequence', entityId: 'ref' }}
-      referenceName="Reference"
+      referenceName={sequenceDisplayName('Reference')}
       referencePath="/p/ref.gb"
       readOnly
       length={80}
@@ -188,7 +189,7 @@ it('shows the empty sequence library without a link picker', async () => {
   render(
     <SequenceSavedTrackViews
       reference={{ kind: 'catalog-sequence', entityId: 'current' }}
-      referenceName="Reference"
+      referenceName={sequenceDisplayName('Reference')}
       referencePath="/p/ref.gb"
       readOnly={false}
       length={90}
@@ -212,7 +213,7 @@ it('opens associations for a directly indexed project file using its catalog ide
     <SequenceSavedTrackViews
       indexedViewer="project-file"
       reference={{ kind: 'catalog-sequence', entityId: 'catalog-file' }}
-      referenceName="Chromosome"
+      referenceName={sequenceDisplayName('Chromosome')}
       referencePath="/p/chromosome.fa"
       readOnly={false}
       length={2000000}
@@ -265,7 +266,7 @@ it('offers saved-view actions on the invoked row by pointer and keyboard', async
   render(
     <SequenceSavedTrackViews
       reference={{ kind: 'catalog-sequence', entityId: 'ref' }}
-      referenceName="Reference"
+      referenceName={sequenceDisplayName('Reference')}
       referencePath="/p/ref.gb"
       readOnly={false}
       length={90}
@@ -352,7 +353,7 @@ it('identifies the recorded alignment behind each layout and separates runs with
   render(
     <SequenceSavedTrackViews
       reference={{ kind: 'catalog-sequence', entityId: 'ref' }}
-      referenceName="Reference"
+      referenceName={sequenceDisplayName('Reference')}
       referencePath="/p/ref.gb"
       readOnly={false}
       length={90}

@@ -214,7 +214,10 @@ export class TrackViewReferenceFiles {
   ): Promise<FileTrackViewReference> {
     const ws = await this.workspace(root);
     let path = await this.location(root, ws.id, ref);
-    if ((await lstat(path)).isDirectory()) {
+    const isDirectory = (await lstat(path)).isDirectory();
+    if (ref.kind === 'managed-sequence' && !isDirectory)
+      throw Error('A managed reference requires its sequence package.');
+    if (isDirectory) {
       const document = await this.packageDocument(root ?? path, path, ref);
       path = join(path, document.product.file);
     }

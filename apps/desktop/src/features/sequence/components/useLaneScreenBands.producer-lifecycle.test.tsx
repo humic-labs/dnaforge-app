@@ -163,7 +163,9 @@ vi.mock('../../canvas/components/TabContentPortalManager', () => ({
   useTabPortalHost: () => fixture.portalHost,
 }));
 
-function dataRow(over: Partial<GutterRow> = {}): GutterRow {
+type DataRow = Exclude<GutterRow, { kind: 'reference' }>;
+
+function dataRow(over: Partial<DataRow> = {}): DataRow {
   return {
     id: '__legacy__:p1',
     kind: 'data',

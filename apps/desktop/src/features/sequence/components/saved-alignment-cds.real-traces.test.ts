@@ -71,6 +71,13 @@ describe('published zebrafish amer1 Sanger frameshifts', () => {
       expect(positions.baseToColumn).toEqual(peaks);
       expect(positions.insertionColumns).toEqual(insertions);
       expect(positions.deletionColumns).toEqual(deletions);
+      const junction = lane.alignedReference.indexOf('TGACGATGGACCCCTCATTGCACCAACCTCAC-');
+      expect(junction).toBeGreaterThanOrEqual(0);
+      const sharedInsertion = junction + 'TGACGATGGACCCCTCATTGCACCAACCTCAC'.length;
+      const deletesSeven = read.file === 'AB1041.ab1' || read.file === 'AB1046.ab1';
+      expect(positions.paddingColumns.includes(sharedInsertion)).toBe(deletesSeven);
+      expect(positions.deletionColumns.includes(sharedInsertion)).toBe(false);
+      expect(lane.alignedQuery[sharedInsertion]).toBe(deletesSeven ? '-' : 'A');
     }
   });
   it('uses the original reverse-strand GenBank coding feature and every measured trace', () => {

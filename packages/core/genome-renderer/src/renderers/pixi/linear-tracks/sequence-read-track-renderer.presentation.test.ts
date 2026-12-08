@@ -165,6 +165,26 @@ it('marks covered consensus differences at subpixel zoom while leaving ambiguous
 });
 
 it.each(['alignment', 'sanger'] as const)(
+  'leaves shared insertion padding blank while drawing deleted bases on the %s row',
+  (kind) => {
+    const renderer = new rendererModule.PixiSequenceReadTrackRenderer();
+    const container = renderer.mount(mountArgs);
+    const data: SequenceReadTrackData = kind === 'alignment'
+      ? { kind, label: '', alignedReference: 'ACG-TC', alignedQuery: 'A---TC' }
+      : { ...readData(), sequence: 'ATC', baseToColumn: [0, 4, 5], gapped: true, paddingColumns: [3], deletionColumns: [1, 2] };
+    try {
+      const args = paintArgs(container, data);
+      renderer.paint({ ...args, pathMapper: { ...args.pathMapper, sequenceOpacity: 1 } });
+      const hyphens = container.children.filter((child) => 'text' in child && child.text === '-');
+      expect(hyphens.map((glyph) => glyph.x)).toEqual([15, 25]);
+      expect(renderer.getDiagnostics(container)?.baseGlyphs).toBe(5);
+    } finally {
+      renderer.unmount(container);
+    }
+  }
+);
+
+it.each(['alignment', 'sanger'] as const)(
   'keeps one mutation mark attached to its base during the %s reveal',
   (kind) => {
     const renderer = new rendererModule.PixiSequenceReadTrackRenderer();

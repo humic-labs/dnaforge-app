@@ -1,3 +1,4 @@
+import { sequenceDisplayName } from '@waypoint/sequence-utils/sequence-file-types';
 import { findWorkspaceRootForPath } from '../../../db/workspace-catalog';
 import { useIndexedTrackPresentation } from '../use-indexed-track-presentation';
 import { useIndexedSequenceDataLayers } from '../data-layers/useIndexedSequenceDataLayers';
@@ -2592,13 +2593,16 @@ export function IndexedGenomeTab({ tab, isActive = true }: IndexedGenomeTabProps
       }),
     [openInFocusedPanel]
   );
+  const referenceName = sequenceDisplayName(
+    assembly?.displayName ?? tab.trackView?.document.reference.name ?? tab.label
+  );
   const indexedTools = useIndexedGenomeTools({
     trackViewTab: tab.sequenceDocument
       ? {
           indexedViewer: assembly ? 'prepared-assembly' : 'project-file',
           reference: tab.sequenceDocument,
           referencePath: genomeOpenSourcePath,
-          referenceName: assembly?.displayName ?? fileName,
+          referenceName,
           length,
           readOnly: Boolean(tab.readOnly),
           tabId: tab.id,
@@ -2814,7 +2818,7 @@ export function IndexedGenomeTab({ tab, isActive = true }: IndexedGenomeTabProps
   const { cytobandVisible } = useIndexedTrackPresentation(tab.id);
 
   const trackViewSession = useTrackViewSessionSource(tab, {
-    referenceName: assembly?.displayName ?? tab.label,
+    referenceName,
     readyForDirtyCheck:
       Boolean(assembly || indexedState?.fileReference) &&
       liveViewportRange !== null &&
@@ -2851,7 +2855,7 @@ export function IndexedGenomeTab({ tab, isActive = true }: IndexedGenomeTabProps
         reference: current.fileReference
           ? {
               assemblyId: current.fileReference.binding.sourceId,
-              name: tab.label,
+              name: referenceName,
               chromosomes: [{ chrom: current.chrom, length }],
               sourceFingerprint: null,
               inventoryFingerprint: null,

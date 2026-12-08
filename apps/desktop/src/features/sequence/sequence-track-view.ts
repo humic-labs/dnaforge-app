@@ -1,3 +1,4 @@
+import type { SequenceDisplayName } from '@waypoint/sequence-utils/sequence-file-types';
 import { getSequenceDocumentMetadata } from '@waypoint/sequence-utils';
 import { legacyTrackViewInputIds } from './legacy-track-view-inputs';
 import { queueTrackEdit, recordCommittedTrackEdit } from './pending-track-edits';
@@ -82,7 +83,7 @@ function tabOwner(tabId?: string) {
 export async function saveCurrentSequenceTrackView(options: {
   name: string;
   reference: SequenceDocumentRef;
-  referenceName: string;
+  referenceName: SequenceDisplayName;
   length: number;
   workspaceRoot?: string;
   referenceHasTrace?: boolean;
@@ -360,6 +361,10 @@ function publishTrackEdit(saved: SavedTrackView, committed: SavedTrackView) {
 }
 
 export interface SequenceReadView {
+  sampleComparison?: {
+    readonly groupId?: string;
+    readonly setGroup: (groupId: string | null) => void;
+  };
   attachments?: AttachedRead[];
   warning?: string;
   axisRevision?: string;

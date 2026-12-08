@@ -1,3 +1,4 @@
+import { sequenceDisplayName } from '@waypoint/sequence-utils/sequence-file-types';
 import { describe, expect, it } from 'vitest';
 import {
   applyTrackInstanceCommand as edit,
@@ -18,7 +19,7 @@ const stack: TrackStack = [
     binding: bindTrackSource('reference-sequence', ref),
     id: 'ref',
     sourceId: 'sequence:1',
-    label: 'Reference',
+    label: sequenceDisplayName('Reference'),
     visible: true,
   },
   {
@@ -58,6 +59,14 @@ const stack: TrackStack = [
     visible: true,
   },
 ];
+it('admits and edits reference labels as sequence names without renaming read or group rows', () => {
+  const fromFile = parseTrackStack(stack.map(t => t.kind === 'reference' ? { ...t, label: 'amer1.gb' } : t));
+  expect(fromFile[0]).toMatchObject({ label: 'amer1', sourceId: 'sequence:1' });
+  const changed = edit(fromFile, { type: 'label', id: 'ref', label: 'assembly.v1.fasta.gz' });
+  expect(changed[0].label).toBe('assembly.v1');
+  expect(edit(changed, { type: 'label', id: 'f', label: 'original.ab1' })[2].label).toBe('original.ab1');
+});
+
 const indexed: TrackStack = [
   {
     kind: 'quantitative',

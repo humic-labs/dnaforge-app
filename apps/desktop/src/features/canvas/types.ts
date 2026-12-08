@@ -1,3 +1,4 @@
+import type { SequenceDisplayName } from '@waypoint/sequence-utils/sequence-file-types';
 import type { TableDocumentReference } from '../../shared/table-document-reference';
 import type {
   IndexedGenomeInitialAnnotationMapperPolicy,
@@ -144,7 +145,7 @@ export type TabLoadStatus =
 export interface SavedViewsOrigin {
   reference: SequenceDocumentRef;
   referencePath: string;
-  referenceName: string;
+  referenceName: SequenceDisplayName;
   length: number;
   workspaceRoot?: string;
   indexedViewer?: 'prepared-assembly' | 'project-file';

@@ -213,6 +213,46 @@ describe('Sanger call geometry', () => {
     }
   });
 
+  it('leaves shared insertion padding blank in consensus and Sanger geometry', () => {
+    const renderer = new PixiSequenceReadTrackRenderer();
+    const ref = 'AACCTCAC-C';
+    const query = 'A--------C';
+    const args = {
+      renderer: { type: RendererType.WEBGL } as Renderer,
+      containerTopPx: 0, viewportWidthPx: 160, viewportHeightPx: 160, viewportBpRange: { start: 0, end: ref.length },
+      pathMapper: { pixelsPerBp: 16, bpLeftX: (bp: number) => bp * 16, sequenceOpacity: 1, sequenceFontSize: 16 },
+      theme: { mode: 'light' }, layoutEntry: { height: 100 }, chromosome: { length: ref.length },
+    };
+    const deletionColumns = [1, 2, 3, 4, 5, 6, 7];
+    const rows: SequenceReadTrackData[] = [
+      { kind: 'alignment', isConsensus: true, label: '', alignedReference: ref, alignedQuery: query },
+      {
+        kind: 'sanger', label: '', sequence: 'AC', gapped: true, baseToColumn: [0, 9],
+        deletionColumns, paddingColumns: [8], mutationColumns: [],
+        trace: { channels: { A: [], C: [], G: [], T: [] }, peakPositions: [], baseOrder: 'ACGT', maxValue: 1 },
+      },
+    ];
+    for (const data of rows) {
+      const container = renderer.mount({} as never);
+      try {
+        renderer.paint({ ...args, container, data } as unknown as TrackPaintArgs<SequenceReadTrackData>);
+        const geometry = (container.getChildByLabel('sanger-call-quads', true) as Mesh).geometry;
+        const values = geometry.getBuffer('aCall').data;
+        const hyphens: number[] = [];
+        for (let i = 0; i < geometry.instanceCount; i++) {
+          const [, column, kind, length] = values.slice(i * 13, i * 13 + 4);
+          if (kind === 6 || (kind === 5 && values[13 * i + 8] === 0.5)) {
+            for (let offset = 0; offset < length; offset++) hyphens.push(column + offset);
+          }
+        }
+        expect(hyphens).toEqual(deletionColumns);
+        expect(renderer.getDiagnostics(container)?.baseGlyphs).toBe(9);
+      } finally {
+        renderer.unmount(container);
+      }
+    }
+  });
+
   it('draws the called sequence and only interior gap hyphens across a circular origin', () => {
     const layer = new SangerCallLayer({} as Renderer, new Float32Array(4));
     const data: Extract<SequenceReadTrackData, { kind: 'sanger' }> = {

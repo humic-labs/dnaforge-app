@@ -92,9 +92,10 @@ function TrackGroupSettings({
 function readGutterRows(
   controls: readonly TrackControlRow[],
   stack: TrackStack,
-  bands: LaneScreenBands
+  bands: LaneScreenBands,
+  comparing: boolean
 ): GutterRow[] {
-  return controls.map(({ track, visibility, consensus }) => {
+  return controls.map<GutterRow>(({ track, visibility, consensus }) => {
     const group = track.kind === 'group';
     const reference = track.kind === 'reference';
     const allowed = trackInstanceActions(stack, track);
@@ -102,21 +103,22 @@ function readGutterRows(
     const band = reference ? unionReferenceBand(bands) : bands.dataBounds[target.id];
     const canResize =
       target.visible && (target === track ? allowed : trackInstanceActions(stack, target)).resize;
-    return {
+    const row = {
       id: track.id,
       trackId: track.id,
-      label: track.label,
-      kind: group ? 'group' : reference ? 'reference' : 'data',
       groupId: track.groupId,
       reorderScope: track.groupId,
       visible: group || track.visible,
-      visibility,
-      removable: allowed.remove,
-      reorderable: allowed.move,
+      visibility: comparing ? null : visibility,
+      removable: !comparing && allowed.remove,
+      reorderable: !comparing && allowed.move,
       visibilityLabel: group ? 'Show group ' + track.label : undefined,
-      requestedHeightPx: canResize ? (target.heightPx ?? band?.heightPx) : undefined,
+      requestedHeightPx: !comparing && canResize ? (target.heightPx ?? band?.heightPx) : undefined,
       band,
     };
+    return reference
+      ? { ...row, kind: 'reference', label: track.label }
+      : { ...row, kind: group ? 'group' : 'data', label: track.label };
   });
 }
 
@@ -146,6 +148,8 @@ export function SequenceReadTrackGutter({
   originalStack,
   bindRows,
   renderAnnotationSettings,
+  comparing = false,
+  onCompareGroup,
   mapRef,
   rendererEpoch,
   onCommand,
@@ -153,6 +157,8 @@ export function SequenceReadTrackGutter({
 }: {
   installedStack: RefObject<TrackStack | undefined>;
   originalStack: TrackStack;
+  comparing?: boolean;
+  onCompareGroup?: (groupId: string) => void;
   renderAnnotationSettings?: (owner: TrackInstance) => ReactNode;
   bindRows: (stack: TrackStack) => readonly TrackControlRow[];
   mapRef: RefObject<IndexedGenomeTileNativeMapHandle | null>;
@@ -169,7 +175,10 @@ export function SequenceReadTrackGutter({
   const width = useTrackGutterLayoutStore((s) => s.width);
   const resize = useTrackGutterLayoutStore((s) => s.setWidth);
   const controls = useMemo(() => bindRows(stack), [bindRows, stack]);
-  const rows = useMemo(() => readGutterRows(controls, stack, bands), [controls, stack, bands]);
+  const rows = useMemo(
+    () => readGutterRows(controls, stack, bands, comparing),
+    [controls, stack, bands, comparing]
+  );
   const rowById = useMemo(() => new Map(controls.map((row) => [row.track.id, row])), [controls]);
   const byId = useMemo(() => new Map(stack.map((t) => [t.id, t])), [stack]);
   const groups = stack.filter((t): t is Group => t.kind === 'group' && t.groupType === 'user');
@@ -249,7 +258,7 @@ export function SequenceReadTrackGutter({
       onRemove={async (row) => {
         if (await confirmTrackRemoval(row.label)) onCommand({ type: 'remove', id: row.id });
       }}
-      hasDataSettings={(row) => row.kind === 'data' || row.kind === 'group'}
+      hasDataSettings={(row) => !comparing && (row.kind === 'data' || row.kind === 'group')}
       renderDataControls={(row, expanded) => {
         const controlRow = rowById.get(row.id);
         const instance = controlRow?.track;
@@ -258,6 +267,9 @@ export function SequenceReadTrackGutter({
         if (!expanded || !target || !instance) return null;
         return (
           <div className="flex flex-col gap-2">
+            {instance.kind === 'group' && instance.groupType === 'sample' && onCompareGroup && (
+              <Button onClick={() => onCompareGroup(instance.id)}>Compare with reference</Button>
+            )}
             {consensus && (
               <label className="flex items-center gap-2">
                 <input

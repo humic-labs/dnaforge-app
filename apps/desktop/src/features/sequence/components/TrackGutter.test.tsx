@@ -1,3 +1,4 @@
+import { sequenceDisplayName } from '@waypoint/sequence-utils/sequence-file-types';
 import { act, cleanup, createEvent, fireEvent, render, screen } from '@testing-library/react';
 import { createRef, type ComponentProps } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -17,11 +18,14 @@ const {
 
 afterEach(cleanup);
 
-function referenceRow(over: Partial<GutterRow> = {}): GutterRow {
+type ReferenceRow = Extract<GutterRow, { kind: 'reference' }>;
+type DataRow = Exclude<GutterRow, ReferenceRow>;
+
+function referenceRow(over: Partial<ReferenceRow> = {}): ReferenceRow {
   return {
     id: 'lane:reference',
     kind: 'reference',
-    label: 'Reference',
+    label: sequenceDisplayName('Reference'),
     visible: true,
     removable: false,
     visibility: { checked: true, setChecked: noop },
@@ -30,7 +34,7 @@ function referenceRow(over: Partial<GutterRow> = {}): GutterRow {
   };
 }
 
-function dataRow(over: Partial<GutterRow> = {}): GutterRow {
+function dataRow(over: Partial<DataRow> = {}): DataRow {
   return {
     id: '__legacy__:p1',
     kind: 'data',

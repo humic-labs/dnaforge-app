@@ -12,7 +12,9 @@ const f = vi.hoisted(() => ({
   open: vi.fn(async () => 'tab-result'),
   files: new Map<string, Uint8Array>(),
 }));
-vi.mock('../sequence/sequence-document-repository', () => ({}));
+vi.mock('../sequence/sequence-document-repository', () => ({
+  resolveSequenceDocument: async () => ({ name: 'Package display name', sourcePath: '/p/ref.gb' }),
+}));
 vi.mock('../../db/workspace-catalog', () => ({
   getCurrentSequenceFileForDocumentId: async () => null,
   resolveWorkspaceScope: async () => 'project',
@@ -133,6 +135,10 @@ describe('clone-check results', () => {
     expect(f.align).toHaveBeenCalledTimes(1);
     expect(f.align.mock.calls[0].at(-1)).toMatchObject({ preserveSourceFiles: true });
     expect(f.save).toHaveBeenCalledTimes(1);
+    expect(f.save.mock.calls[0][0].document.reference).toMatchObject({
+      name: 'Package display name',
+      assemblyId: 'reference',
+    });
     expect(f.open).toHaveBeenCalledTimes(2);
   });
   it('opens new and existing recorded sessions in the sidebar-selected tab', async () => {

@@ -5,6 +5,10 @@ export function sequenceReadBaseAt(
   return read.sequence[index] ?? read.mixedCalls?.get(index);
 }
 
+export function isAlignmentPadding(referenceBase: string, queryBase: string): boolean {
+  return referenceBase === '-' && queryBase === '-';
+}
+
 export function applyAlignmentGaps(aligned: string, sequence: string): string {
   if (aligned === sequence) return sequence;
   if (aligned.replace(/-/g, '').toUpperCase() !== sequence.toUpperCase()) return aligned;

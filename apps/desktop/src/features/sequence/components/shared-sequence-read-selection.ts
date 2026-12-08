@@ -1,4 +1,4 @@
-import { sequenceReadBaseAt } from '@waypoint/sequence-utils';
+import { isAlignmentPadding, sequenceReadBaseAt } from '@waypoint/sequence-utils';
 import type { SharedSequenceAxis, SharedSequenceReadLane } from './shared-sequence-read-model';
 
 export interface PrimarySequenceSelection {
@@ -16,6 +16,42 @@ function lowerBoundBase(axis: SharedSequenceAxis, column: number): number {
     else high = middle;
   }
   return low;
+}
+
+export function referenceCameraAnchor(axis: SharedSequenceAxis, center: number) {
+  if (!axis.biologicalLength) return null;
+  const next = Math.min(axis.biologicalLength - 1, lowerBoundBase(axis, Math.floor(center)));
+  const previous = Math.max(0, next - 1);
+  const right = axis.bioToColumn(next)!;
+  const left = axis.bioToColumn(previous)!;
+  const column = Math.abs(left - center) < Math.abs(right - center) ? left : right;
+  return {
+    referenceBase: column === right ? next : previous,
+    fraction: center < 0 || center >= axis.length ? center - column : center - Math.floor(center),
+  };
+}
+
+export function readGapAt(
+  lane: SharedSequenceReadLane,
+  column: number
+): 'padding' | 'uncovered' | undefined {
+  if (lane.kind === 'alignment') {
+    if (
+      lane.coveredColumns &&
+      !lane.coveredColumns.some((s) => column >= s.start && column < s.end)
+    )
+      return 'uncovered';
+    return isAlignmentPadding(lane.alignedReference[column], lane.alignedQuery[column])
+      ? 'padding'
+      : undefined;
+  }
+  const first = lane.baseToColumn[0];
+  const last = lane.baseToColumn.at(-1);
+  const cycle = lane.cycleLength;
+  const unwrapped =
+    cycle && first != null ? column + Math.ceil((first - column) / cycle) * cycle : column;
+  if (first == null || last == null || unwrapped < first || unwrapped > last) return 'uncovered';
+  return lane.paddingColumns?.includes(unwrapped) ? 'padding' : undefined;
 }
 
 export function primaryBiologicalSelectionForColumns(

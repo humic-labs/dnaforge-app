@@ -1,3 +1,4 @@
+import { sequenceDisplayName } from '@waypoint/sequence-utils/sequence-file-types';
 import { act, renderHook } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { trackViewFixture } from '../../shared/track-view-fixture';
@@ -9,7 +10,7 @@ import {
   editUnsavedSequenceTrack,
 } from './unsaved-sequence-tracks';
 
-const stack = rawReadStack('ref', 'Reference', true, []);
+const stack = rawReadStack('ref', sequenceDisplayName('Reference'), true, []);
 const saved: SavedTrackView = { document: trackViewFixture(), path: '/view', revision: 'one' };
 const hide = { type: 'visibility', id: 'sanger-direct', visible: false } as const;
 const show = { ...hide, visible: true } as const;

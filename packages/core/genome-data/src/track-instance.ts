@@ -1,3 +1,4 @@
+import { sequenceDisplayName } from '@waypoint/sequence-utils/sequence-file-types';
 import { z } from 'zod';
 import { measurementPresentationSchema } from './measurement-presentation';
 import {
@@ -106,6 +107,7 @@ export const trackInstanceSchema = z.union([
   }),
   read.extend({
     kind: z.literal('reference'),
+    label: label.transform(sequenceDisplayName),
     binding: sourceBindingSchema('reference-sequence', referenceFrameSchema),
   }),
   read.extend({
@@ -486,7 +488,11 @@ export function applyTrackInstanceCommand(
       case 'rename-group':
         if ((command.type === 'rename-group' && !group) || (group && track.groupType === 'sample'))
           throw new Error('Only a user group can be renamed here.');
-        next = replace({ ...track, label: command.label });
+        next = replace(
+          track.kind === 'reference'
+            ? { ...track, label: sequenceDisplayName(command.label) }
+            : { ...track, label: command.label }
+        );
         break;
       case 'presentation':
         next = replace(applyTrackInstancePresentation(track, command.patch));
