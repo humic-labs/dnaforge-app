@@ -1,3 +1,4 @@
+import { createIndexedDbStore } from '../../shared/indexed-db-store';
 import { userMessageWithValues, userMessageValue } from '@waypoint/user-messages';
 import { isDesktopRuntime } from '../../utils/environment';
 import { sequenceLegacyBaselineFingerprint } from '../../shared/sequence-document';
@@ -7,9 +8,7 @@ import { useCanvasStore } from '../canvas/store';
 import { useSequenceStore, type RecoveredDraftContent } from './store';
 import { deleteIndexedDbEntryIfUnchanged } from '../../shared/indexed-db-compare-delete';
 
-const DB_NAME = 'dnaforge-unsaved-recovery';
 const STORE_NAME = 'sequence-drafts';
-const DB_VERSION = 1;
 const ENTRY_VERSION = 1;
 
 const WRITE_DELAY_MS = 1000;
@@ -32,47 +31,13 @@ export interface UnsavedSequenceEntry {
   content: RecoveredDraftContent;
 }
 
-let dbPromise: Promise<IDBDatabase> | null = null;
-
-function openDb(): Promise<IDBDatabase> {
-  if (dbPromise) return dbPromise;
-  if (typeof indexedDB === 'undefined') return Promise.reject(new Error('IndexedDB unavailable'));
-  const pending = new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, DB_VERSION);
-    request.onupgradeneeded = () => {
-      if (!request.result.objectStoreNames.contains(STORE_NAME)) {
-        request.result.createObjectStore(STORE_NAME, { keyPath: 'documentId' });
-      }
-    };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error ?? new Error('Recovery database failed'));
-    request.onblocked = () => reject(new Error('Recovery database is blocked'));
-  });
-  const tracked = pending.catch((error: unknown) => {
-    if (dbPromise === tracked) dbPromise = null;
-    throw error;
-  });
-  dbPromise = tracked;
-  return tracked;
-}
-
-async function run<T>(
-  mode: IDBTransactionMode,
-  operate: (store: IDBObjectStore) => IDBRequest<T>
-): Promise<T> {
-  const db = await openDb();
-  return new Promise<T>((resolve, reject) => {
-    const transaction = db.transaction(STORE_NAME, mode);
-    const request = operate(transaction.objectStore(STORE_NAME));
-    let result: T;
-    request.onsuccess = () => {
-      result = request.result;
-    };
-    transaction.oncomplete = () => resolve(result);
-    transaction.onerror = () => reject(transaction.error ?? new Error('Recovery database failed'));
-    transaction.onabort = () => reject(transaction.error ?? new Error('Recovery write aborted'));
-  });
-}
+const { open: openDb, run } = createIndexedDbStore({
+  databaseName: 'dnaforge-unsaved-recovery',
+  version: 1,
+  storeName: STORE_NAME,
+  keyPath: 'documentId',
+  description: 'Recovery',
+});
 
 export function readUnsavedSequenceEntry(
   documentId: string

@@ -1,8 +1,7 @@
+import { createIndexedDbStore } from '../../shared/indexed-db-store';
 import type { UcscCatalogSnapshot } from './ucsc-track-client';
 
-const DB_NAME = 'dnaforge-ucsc-catalog';
 const STORE_NAME = 'hosted-catalogs';
-const DB_VERSION = 1;
 const SNAPSHOT_VERSION = 1;
 const MAX_SNAPSHOT_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -13,32 +12,16 @@ interface StoredSnapshot {
   readonly snapshot: UcscCatalogSnapshot;
 }
 
-let dbPromise: Promise<IDBDatabase> | null = null;
+const { open: openDb, reset } = createIndexedDbStore({
+  databaseName: 'dnaforge-ucsc-catalog',
+  version: 1,
+  storeName: STORE_NAME,
+  keyPath: 'key',
+  description: 'Catalog snapshot',
+});
 
 function keyFor(genome: string): string {
   return `ucsc-native\u0000${genome}`;
-}
-
-function openDb(): Promise<IDBDatabase> {
-  if (dbPromise) return dbPromise;
-  if (typeof indexedDB === 'undefined') return Promise.reject(new Error('IndexedDB unavailable'));
-  const pending = new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, DB_VERSION);
-    request.onupgradeneeded = () => {
-      if (!request.result.objectStoreNames.contains(STORE_NAME)) {
-        request.result.createObjectStore(STORE_NAME, { keyPath: 'key' });
-      }
-    };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error ?? new Error('Catalog snapshot database failed'));
-    request.onblocked = () => reject(new Error('Catalog snapshot database is blocked'));
-  });
-  const tracked = pending.catch((error: unknown) => {
-    if (dbPromise === tracked) dbPromise = null;
-    throw error;
-  });
-  dbPromise = tracked;
-  return tracked;
 }
 
 export async function readHostedUcscCatalogSnapshot(
@@ -92,6 +75,5 @@ export async function writeHostedUcscCatalogSnapshot(
 }
 
 export function resetHostedUcscCatalogSnapshotDbForTests(): void {
-  void dbPromise?.then((db) => db.close()).catch(() => undefined);
-  dbPromise = null;
+  reset();
 }
