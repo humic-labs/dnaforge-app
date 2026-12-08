@@ -1,16 +1,25 @@
 import { randomBytes } from 'node:crypto';
 import { session } from 'electron';
 import { handleGroup } from '../../shared/ipc-contract';
-import { htmlViewerDocumentsContract } from '../../shared/ipc/html-viewer-documents.contract';
+import {
+  htmlViewerDocumentsContract,
+  type HtmlViewerDocumentOpenOptions,
+} from '../../shared/ipc/html-viewer-documents.contract';
 import {
   HTML_VIEWER_DOCUMENT_ORIGIN,
   HTML_VIEWER_DOCUMENT_SCHEME,
 } from '../html-viewer-document-scheme';
 import { RendererOwnerLifecycle } from '../renderer-owner-lifecycle';
-import { buildHtmlViewerDocumentCsp } from '../security';
+import { buildHtmlViewerDocumentCsp, buildHtmlViewerOfflineInteractiveCsp } from '../security';
 import type { MainFeature } from './main-feature';
 
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
+
+export interface HtmlViewerDocumentEntry {
+  readonly html: string;
+  readonly ownerId: number;
+  readonly offlineInteractive: boolean;
+}
 
 function tokenFromDocumentUrl(raw: string): string | null {
   try {
@@ -24,28 +33,30 @@ function tokenFromDocumentUrl(raw: string): string | null {
 }
 
 export class HtmlViewerDocumentRegistry {
-  private readonly documents = new Map<
-    string,
-    { readonly html: string; readonly ownerId: number }
-  >();
+  private readonly documents = new Map<string, HtmlViewerDocumentEntry>();
 
   constructor(
     private readonly createToken: () => string = () => randomBytes(32).toString('base64url')
   ) {}
 
-  open(ownerId: number, html: string): string {
+  open(ownerId: number, html: string, options?: HtmlViewerDocumentOpenOptions): string {
     if (typeof html !== 'string') throw new TypeError('An HTML viewer document must be text.');
     const token = this.createToken();
     if (!TOKEN_PATTERN.test(token) || this.documents.has(token)) {
       throw new Error('Unable to allocate an HTML viewer document.');
     }
-    this.documents.set(token, { html, ownerId });
+    const offlineInteractive = options?.offlineInteractive === true;
+    this.documents.set(token, { html, ownerId, offlineInteractive });
     return `${HTML_VIEWER_DOCUMENT_ORIGIN}/${token}`;
   }
 
-  read(url: string): string | null {
+  readEntry(url: string): HtmlViewerDocumentEntry | null {
     const token = tokenFromDocumentUrl(url);
-    return token === null ? null : (this.documents.get(token)?.html ?? null);
+    return token === null ? null : (this.documents.get(token) ?? null);
+  }
+
+  read(url: string): string | null {
+    return this.readEntry(url)?.html ?? null;
   }
 
   close(ownerId: number, url: string): void {
@@ -66,15 +77,17 @@ export function createHtmlViewerDocumentProtocolHandler(
   registry: HtmlViewerDocumentRegistry
 ): (request: Request) => Promise<Response> {
   return async (request) => {
-    const html = request.method === 'GET' ? registry.read(request.url) : null;
-    if (html === null) {
+    const entry = request.method === 'GET' ? registry.readEntry(request.url) : null;
+    if (entry === null) {
       return new Response(null, { status: 404, headers: { 'cache-control': 'no-store' } });
     }
-    return new Response(html, {
+    return new Response(entry.html, {
       status: 200,
       headers: {
         'content-type': 'text/html; charset=utf-8',
-        'content-security-policy': buildHtmlViewerDocumentCsp(),
+        'content-security-policy': entry.offlineInteractive
+          ? buildHtmlViewerOfflineInteractiveCsp()
+          : buildHtmlViewerDocumentCsp(),
         'cross-origin-embedder-policy': 'require-corp',
         'cross-origin-resource-policy': 'cross-origin',
         'referrer-policy': 'no-referrer',
@@ -88,9 +101,9 @@ export function createHtmlViewerDocumentProtocolHandler(
 export function registerHtmlViewerDocumentsIpc(registry: HtmlViewerDocumentRegistry): () => void {
   const owners = new RendererOwnerLifecycle((sender) => registry.releaseOwner(sender.id));
   return handleGroup(htmlViewerDocumentsContract, {
-    open: async (event, html) => {
+    open: async (event, html, options) => {
       owners.register(event.sender);
-      return registry.open(event.sender.id, html);
+      return registry.open(event.sender.id, html, options);
     },
     close: async (event, url) => {
       registry.close(event.sender.id, url);

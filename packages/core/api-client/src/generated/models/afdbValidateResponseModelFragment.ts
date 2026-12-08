@@ -6,7 +6,4 @@
  * OpenAPI spec version: 0.1.0
  */
 
-/**
- * AlphaFold model fragment, e.g. F1
- */
 export type AfdbValidateResponseModelFragment = string | null;

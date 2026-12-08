@@ -7,16 +7,6 @@
  */
 import type { SequenceBytesRequestModelWorkspaceId } from './sequenceBytesRequestModelWorkspaceId';
 
-/**
- *  — fetch a sequence record's bytes + provenance from a registered
- * sequence provider (today: NCBI nuccore).
- *
- * The renderer's `import_sequence` tool POSTs this instead of fetching NCBI
- * renderer-side via `@waypoint/bioinfo-client`. `provider` is a closed
- * `Literal` so the route can never be steered at an arbitrary provider id;
- * `format` is `genbank`-only because the NCBI nuccore provider fetches
- * `gbwithparts` (a FASTA selector is a future provider capability).
- */
 export interface SequenceBytesRequestModel {
   /**
    * Provider accession, e.g. 'NC_000913.3'

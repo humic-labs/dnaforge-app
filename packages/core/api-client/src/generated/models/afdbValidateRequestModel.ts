@@ -7,14 +7,6 @@
  */
 import type { AfdbValidateRequestModelWorkspaceId } from './afdbValidateRequestModelWorkspaceId';
 
-/**
- * : thin wrapper around AlphaFold DB existence check.
- *
- * Returns the prediction's mean pLDDT when AFDB has a structure for the
- * requested UniProt accession, otherwise null. Renderer's resolver chain
- * uses this to gate UniProt-resolving steps (2-7) — a UniProt entry without
- * an AFDB prediction is a chain-fall-through, not a drawer render.
- */
 export interface AfdbValidateRequestModel {
   /** UniProt primary accession */
   accession: string;

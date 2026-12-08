@@ -11,9 +11,7 @@ import type { PdbXrefModel } from './pdbXrefModel';
 export interface UniProtBySequenceHitModel {
   accession: string;
   match_evidence: MatchEvidenceModel;
-  /** PDB cross-references for this UniProt entry, preserved in UniProt's REST order. Used by the structure drawer to prefer experimental over predicted structures. Empty when the entry has no PDB xrefs (most bacterial proteins, novel sequences). */
   pdb_ids?: string[];
-  /** Structured PDB cross-references with normalized method, resolution, chain ids, and raw UniProt properties. Kept alongside pdb_ids for backwards compatibility during the candidate-browser migration. */
   pdb_xrefs?: PdbXrefModel[];
   reviewed: boolean;
 }

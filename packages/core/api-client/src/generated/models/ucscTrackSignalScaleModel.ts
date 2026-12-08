@@ -8,9 +8,6 @@
 import type { UcscTrackSignalScaleModelMaximum } from './ucscTrackSignalScaleModelMaximum';
 import type { UcscTrackSignalScaleModelMinimum } from './ucscTrackSignalScaleModelMinimum';
 
-/**
- * The value range a publisher intends a signal track to be drawn against.
- */
 export interface UcscTrackSignalScaleModel {
   always_zero: boolean;
   auto: boolean;

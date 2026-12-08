@@ -12,14 +12,6 @@ import type { SequenceBytesResponseModelMetadata } from './sequenceBytesResponse
 import type { SequenceBytesResponseModelSourceUrl } from './sequenceBytesResponseModelSourceUrl';
 import type { SequenceBytesResponseModelVersionIdentifier } from './sequenceBytesResponseModelVersionIdentifier';
 
-/**
- * The fetched record as UTF-8 text plus provider/source provenance.
- *
- * `content` is the GenBank record text (returned inline, not via a header,
- * so non-ASCII organism/definition fields can't break header encoding).
- * `metadata` is the provider's light header parse (organism, definition,
- * length, topology, taxon_id, accession, locus).
- */
 export interface SequenceBytesResponseModel {
   attribution?: SequenceBytesResponseModelAttribution;
   content: string;

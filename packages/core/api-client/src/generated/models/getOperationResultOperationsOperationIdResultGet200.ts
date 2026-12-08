@@ -9,6 +9,7 @@ import type { AlignmentCoveragePreparationOperationResultEnvelope } from './alig
 import type { AlignmentIndexPreparationOperationResultEnvelope } from './alignmentIndexPreparationOperationResultEnvelope';
 import type { AnnotationOperationResultEnvelope } from './annotationOperationResultEnvelope';
 import type { AnnotationProvisioningOperationResultEnvelope } from './annotationProvisioningOperationResultEnvelope';
+import type { CodeExecutionOperationResultEnvelope } from './codeExecutionOperationResultEnvelope';
 import type { FastqPreprocessingOperationResultEnvelope } from './fastqPreprocessingOperationResultEnvelope';
 import type { GenomeIndexingOperationResultEnvelope } from './genomeIndexingOperationResultEnvelope';
 import type { MultipleSequenceAlignmentOperationResultEnvelope } from './multipleSequenceAlignmentOperationResultEnvelope';
@@ -23,6 +24,7 @@ export type GetOperationResultOperationsOperationIdResultGet200 =
   | AlignmentIndexPreparationOperationResultEnvelope
   | AnnotationOperationResultEnvelope
   | AnnotationProvisioningOperationResultEnvelope
+  | CodeExecutionOperationResultEnvelope
   | FastqPreprocessingOperationResultEnvelope
   | GenomeIndexingOperationResultEnvelope
   | MultipleSequenceAlignmentOperationResultEnvelope

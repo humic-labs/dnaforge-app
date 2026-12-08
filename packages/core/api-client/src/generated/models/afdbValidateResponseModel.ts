@@ -14,20 +14,12 @@ import type { AfdbValidateResponseModelModelId } from './afdbValidateResponseMod
 import type { AfdbValidateResponseModelProviderIdentityKey } from './afdbValidateResponseModelProviderIdentityKey';
 
 export interface AfdbValidateResponseModel {
-  /** canonical UniProt accession or null on miss */
   accession?: AfdbValidateResponseModelAccession;
-  /** canonical AlphaFold CIF URL, when AFDB reports it */
   cif_url?: AfdbValidateResponseModelCifUrl;
-  /** convenience: true iff AFDB has a prediction */
   exists: boolean;
-  /** AlphaFold model fragment, e.g. F1 */
   fragment?: AfdbValidateResponseModelFragment;
-  /** latest AlphaFold model version, when AFDB reports it */
   latest_version?: AfdbValidateResponseModelLatestVersion;
-  /** mean pLDDT confidence 0-100; null if AFDB doesn't report it */
   mean_plddt?: AfdbValidateResponseModelMeanPlddt;
-  /** AlphaFold file/model identifier */
   model_id?: AfdbValidateResponseModelModelId;
-  /** canonical scoped AlphaFold provider identity */
   provider_identity_key?: AfdbValidateResponseModelProviderIdentityKey;
 }

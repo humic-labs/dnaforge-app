@@ -7,12 +7,6 @@
  */
 import type { UcscTrackModel } from './ucscTrackModel';
 
-/**
- * Every renderable track in one assembly's catalog.
- *
- * ``total`` is the length of ``tracks``. It is stated anyway so a reader
- * of the payload never has to infer whether anything was held back.
- */
 export interface UcscCatalogResponseModel {
   total: number;
   tracks: UcscTrackModel[];
