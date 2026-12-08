@@ -128,178 +128,101 @@ test('desktop qualification preserves an explicit existing per-file skip allowan
   assert.doesNotThrow(() => inspectDesktopReports(input));
 });
 
+function changeReport(fields) {
+  return ({ reports }) => Object.assign(reports[0], fields);
+}
+
+function changeResult(fields) {
+  return ({ reports }) => Object.assign(reports[0].result, fields);
+}
+
 const invalidReportIdentityCases = [
-  [
-    'different source commit',
-    (input) => {
-      input.reports[0].sourceSha = '4'.repeat(40);
-    },
-  ],
-  [
-    'different source tree',
-    (input) => {
-      input.reports[0].sourceTree = '4'.repeat(40);
-    },
-  ],
-  [
-    'different control revision',
-    (input) => {
-      input.reports[0].controlSha = '4'.repeat(40);
-    },
-  ],
-  [
-    'different run',
-    (input) => {
-      input.reports[0].runId = '123457';
-    },
-  ],
-  [
-    'different run attempt',
-    (input) => {
-      input.reports[0].attempt = 2;
-    },
-  ],
-  [
-    'missing source identity',
-    (input) => {
-      delete input.reports[0].sourceSha;
-    },
-  ],
+  ['different source commit', changeReport({ sourceSha: '4'.repeat(40) })],
+  ['different source tree', changeReport({ sourceTree: '4'.repeat(40) })],
+  ['different control revision', changeReport({ controlSha: '4'.repeat(40) })],
+  ['different run', changeReport({ runId: '123457' })],
+  ['different run attempt', changeReport({ attempt: 2 })],
+  ['missing source identity', ({ reports }) => delete reports[0].sourceSha],
 ];
 
 const invalidDesktopCases = [
-  ['missing shard', (input) => input.reports.pop()],
-  ['duplicate shard', (input) => input.reports.push(structuredClone(input.reports[0]))],
+  ['missing shard', ({ reports }) => reports.pop()],
+  ['duplicate shard', ({ reports }) => reports.push(structuredClone(reports[0]))],
   [
     'unexpected shard number',
-    (input) => {
-      input.reports[0].shard = input.manifest.desktopShards.length + 1;
+    ({ reports, manifest }) => {
+      reports[0].shard = manifest.desktopShards.length + 1;
     },
   ],
   [
     'wrong shard count',
-    (input) => {
-      input.reports[0].shards = input.manifest.desktopShards.length + 1;
+    ({ reports, manifest }) => {
+      reports[0].shards = manifest.desktopShards.length + 1;
     },
   ],
   ...invalidReportIdentityCases,
-  [
-    'wrong report kind',
-    (input) => {
-      input.reports[0].kind = 'native';
-    },
-  ],
-  [
-    'empty independent inventory',
-    (input) => {
-      input.expectedFiles = [];
-    },
-  ],
+  ['wrong report kind', changeReport({ kind: 'native' })],
+  ['empty independent inventory', (input) => Object.assign(input, { expectedFiles: [] })],
   [
     'duplicate independent inventory entry',
-    (input) => {
-      input.expectedFiles.push(input.expectedFiles[0]);
-    },
+    ({ expectedFiles }) => expectedFiles.push(expectedFiles[0]),
   ],
-  [
-    'empty shard selection',
-    (input) => {
-      input.reports[0].expectedFiles = [];
-    },
-  ],
+  ['empty shard selection', changeReport({ expectedFiles: [] })],
   [
     'duplicate shard selection entry',
-    (input) => {
-      input.reports[0].expectedFiles.push(input.expectedFiles[0]);
-    },
+    ({ reports, expectedFiles }) => reports[0].expectedFiles.push(expectedFiles[0]),
   ],
-  [
-    'unreported selected file',
-    (input) => {
-      input.reports[0].result.testResults = [];
-    },
-  ],
-  [
-    'file missing from independent inventory',
-    (input) => {
-      input.expectedFiles.pop();
-    },
-  ],
+  ['unreported selected file', changeResult({ testResults: [] })],
+  ['file missing from independent inventory', ({ expectedFiles }) => expectedFiles.pop()],
   [
     'independent file omitted by all shards',
-    (input) => {
-      input.expectedFiles.push('apps/desktop/src/omitted.test.ts');
-    },
+    ({ expectedFiles }) => expectedFiles.push('apps/desktop/src/omitted.test.ts'),
   ],
   [
     'unselected result file',
-    (input) => {
-      input.reports[0].result.testResults[0].name = 'apps/desktop/src/unselected.test.ts';
+    ({ reports }) => {
+      reports[0].result.testResults[0].name = 'apps/desktop/src/unselected.test.ts';
     },
   ],
   [
     'file executed by two shards',
-    (input) => {
-      input.reports[1].expectedFiles = [...input.reports[0].expectedFiles];
-      input.reports[1].result = structuredClone(input.reports[0].result);
+    ({ reports }) => {
+      reports[1].expectedFiles = [...reports[0].expectedFiles];
+      reports[1].result = structuredClone(reports[0].result);
     },
   ],
-  [
-    'absent test report',
-    (input) => {
-      delete input.reports[0].result;
-    },
-  ],
-  [
-    'failed test report',
-    (input) => {
-      input.reports[0].result.success = false;
-    },
-  ],
-  [
-    'failed test count despite claimed success',
-    (input) => {
-      input.reports[0].result.numFailedTests = 1;
-    },
-  ],
-  [
-    'runtime error despite claimed success',
-    (input) => {
-      input.reports[0].result.numRuntimeErrorTestSuites = 1;
-    },
-  ],
+  ['absent test report', ({ reports }) => delete reports[0].result],
+  ['failed test report', changeResult({ success: false })],
+  ['failed test count despite claimed success', changeResult({ numFailedTests: 1 })],
+  ['runtime error despite claimed success', changeResult({ numRuntimeErrorTestSuites: 1 })],
   [
     'failed suite despite claimed success',
-    (input) => {
-      input.reports[0].result.testResults[0].status = 'failed';
+    ({ reports }) => {
+      reports[0].result.testResults[0].status = 'failed';
     },
   ],
   [
     'failed assertion despite claimed success',
-    (input) => {
-      input.reports[0].result.testResults[0].assertionResults[0].status = 'failed';
+    ({ reports }) => {
+      reports[0].result.testResults[0].assertionResults[0].status = 'failed';
     },
   ],
   [
     'zero collected tests',
-    (input) => {
-      input.reports[0].result.numTotalTests = 0;
-      input.reports[0].result.numPassedTests = 0;
-      input.reports[0].result.testResults[0].assertionResults = [];
+    ({ reports }) => {
+      const { result } = reports[0];
+      result.numTotalTests = 0;
+      result.numPassedTests = 0;
+      result.testResults[0].assertionResults = [];
     },
   ],
   [
     'claimed tests without assertions',
-    (input) => {
-      input.reports[0].result.testResults[0].assertionResults = [];
+    ({ reports }) => {
+      reports[0].result.testResults[0].assertionResults = [];
     },
   ],
-  [
-    'unexpected pending test',
-    (input) => {
-      addPendingTest(input);
-    },
-  ],
+  ['unexpected pending test', addPendingTest],
   [
     'pending tests exceeding allowance',
     (input) => {
@@ -316,14 +239,14 @@ const invalidDesktopCases = [
   ],
   [
     'malformed source identity',
-    (input) => {
-      input.manifest.sourceSha = 'not-a-commit';
+    ({ manifest }) => {
+      manifest.sourceSha = 'not-a-commit';
     },
   ],
   [
     'duplicate manifest shard',
-    (input) => {
-      input.manifest.desktopShards[1] = 1;
+    ({ manifest }) => {
+      manifest.desktopShards[1] = 1;
     },
   ],
 ];
@@ -350,57 +273,17 @@ test('native qualification accepts journey reports in a different arrival order'
 });
 
 const invalidNativeCases = [
-  ['missing journey', (input) => input.reports.pop()],
-  ['duplicate journey', (input) => input.reports.push(structuredClone(input.reports[0]))],
-  [
-    'unexpected journey',
-    (input) => {
-      input.reports[0].journey = 'unselected';
-    },
-  ],
-  [
-    'empty required roster',
-    (input) => {
-      input.journeys = [];
-    },
-  ],
-  ['duplicate required journey', (input) => input.journeys.push(input.journeys[0])],
-  [
-    'failed journey',
-    (input) => {
-      input.reports[0].status = 'failed';
-    },
-  ],
-  [
-    'skipped journey',
-    (input) => {
-      input.reports[0].status = 'skipped';
-    },
-  ],
-  [
-    'cancelled journey',
-    (input) => {
-      input.reports[0].status = 'cancelled';
-    },
-  ],
-  [
-    'pending journey',
-    (input) => {
-      input.reports[0].status = 'pending';
-    },
-  ],
-  [
-    'missing journey status',
-    (input) => {
-      delete input.reports[0].status;
-    },
-  ],
-  [
-    'wrong report kind',
-    (input) => {
-      input.reports[0].kind = 'desktop';
-    },
-  ],
+  ['missing journey', ({ reports }) => reports.pop()],
+  ['duplicate journey', ({ reports }) => reports.push(structuredClone(reports[0]))],
+  ['unexpected journey', changeReport({ journey: 'unselected' })],
+  ['empty required roster', (input) => Object.assign(input, { journeys: [] })],
+  ['duplicate required journey', ({ journeys }) => journeys.push(journeys[0])],
+  ...['failed', 'skipped', 'cancelled', 'pending'].map((status) => [
+    `${status} journey`,
+    changeReport({ status }),
+  ]),
+  ['missing journey status', ({ reports }) => delete reports[0].status],
+  ['wrong report kind', changeReport({ kind: 'desktop' })],
   ...invalidReportIdentityCases,
 ];
 
@@ -438,75 +321,50 @@ test('inventory shard lookup returns null for legacy inventories without per-sha
   assert.equal(expectedFilesFromInventory(input), null);
 });
 
+function changeInventory(fields) {
+  return ({ inventory }) => Object.assign(inventory, fields);
+}
+
 const invalidInventoryShardCases = [
-  [
-    'wrong kind',
-    (input) => {
-      input.inventory.kind = 'desktop';
-    },
-  ],
-  [
-    'source commit mismatch',
-    (input) => {
-      input.inventory.sourceSha = '4'.repeat(40);
-    },
-  ],
-  [
-    'source tree mismatch',
-    (input) => {
-      input.inventory.sourceTree = '4'.repeat(40);
-    },
-  ],
+  ['wrong kind', changeInventory({ kind: 'desktop' })],
+  ['source commit mismatch', changeInventory({ sourceSha: '4'.repeat(40) })],
+  ['source tree mismatch', changeInventory({ sourceTree: '4'.repeat(40) })],
   [
     'unknown requested shard',
     (input) => {
       input.shard = input.manifest.desktopShards.length + 1;
     },
   ],
-  [
-    'non-object shards map',
-    (input) => {
-      input.inventory.shards = [];
-    },
-  ],
+  ['non-object shards map', changeInventory({ shards: [] })],
   [
     'missing shard key',
-    (input) => {
-      delete input.inventory.shards[String(input.manifest.desktopShards.at(-1))];
-    },
+    ({ inventory, manifest }) => delete inventory.shards[String(manifest.desktopShards.at(-1))],
   ],
   [
     'extra shard key',
-    (input) => {
-      input.inventory.shards[String(input.manifest.desktopShards.length + 1)] = [
-        'src/feature-1.test.ts',
-      ];
+    ({ inventory, manifest }) => {
+      inventory.shards[String(manifest.desktopShards.length + 1)] = ['src/feature-1.test.ts'];
     },
   ],
   [
     'empty shard partition',
-    (input) => {
-      input.inventory.shards['1'] = [];
+    ({ inventory }) => {
+      inventory.shards['1'] = [];
     },
   ],
   [
     'duplicate file across shards',
-    (input) => {
-      input.inventory.shards['2'] = [...input.inventory.shards['1']];
+    ({ inventory }) => {
+      inventory.shards['2'] = [...inventory.shards['1']];
     },
   ],
   [
     'undeclared shard file',
-    (input) => {
-      input.inventory.shards['1'] = ['src/unlisted.test.ts'];
+    ({ inventory }) => {
+      inventory.shards['1'] = ['src/unlisted.test.ts'];
     },
   ],
-  [
-    'omitted inventory file',
-    (input) => {
-      input.inventory.files.push('src/omitted.test.ts');
-    },
-  ],
+  ['omitted inventory file', ({ inventory }) => inventory.files.push('src/omitted.test.ts')],
 ];
 
 for (const [name, mutate] of invalidInventoryShardCases) {
