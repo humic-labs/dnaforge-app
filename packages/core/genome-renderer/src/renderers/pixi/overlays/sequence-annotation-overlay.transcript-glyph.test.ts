@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { createStadiumPath as createPath } from '../../../test-support/annotation-overlay-fixture';
 import { idleRenderInteraction } from '../../../test-support/idle-render-interaction';
 import { installTextDrawingContext } from '../../../test-support/text-canvas-context';
 import { describe, expect, it, vi } from 'vitest';
@@ -13,9 +14,7 @@ const GENOME_LENGTH = 1000;
 
 let AnnotationOverlayClass: typeof import('./sequence-annotation-overlay').SequenceAnnotationOverlay;
 let IndexedAnnotationOverlayClass: typeof import('./annotation-overlay').IndexedAnnotationOverlay;
-let StadiumPathMapperClass: typeof import('../shared/path-mapper').StadiumPathMapper;
 let LinearPathMapperClass: typeof import('../shared/path-mapper').LinearPathMapper;
-let getStadiumDimensionsFn: typeof import('../../../geometry/stadium').getStadiumDimensions;
 
 {
   installTextDrawingContext();
@@ -24,9 +23,7 @@ let getStadiumDimensionsFn: typeof import('../../../geometry/stadium').getStadiu
     await import('./sequence-annotation-overlay'));
   ({ IndexedAnnotationOverlay: IndexedAnnotationOverlayClass } =
     await import('./annotation-overlay'));
-  ({ StadiumPathMapper: StadiumPathMapperClass, LinearPathMapper: LinearPathMapperClass } =
-    await import('../shared/path-mapper'));
-  ({ getStadiumDimensions: getStadiumDimensionsFn } = await import('../../../geometry/stadium'));
+  ({ LinearPathMapper: LinearPathMapperClass } = await import('../shared/path-mapper'));
 }
 
 function createState(themeMode: 'light' | 'dark' = 'light'): RenderState {
@@ -155,25 +152,6 @@ describe.each(['sequence', 'indexed'] as const)('%s narrow annotation interactio
     }
   );
 });
-
-function createPath(state: RenderState, genome: Genome) {
-  const dims = getStadiumDimensionsFn(state.width, state.height, state.morph, 80);
-  const pixelsPerBp = (dims.totalLength * state.zoom) / genome.length;
-  return new StadiumPathMapperClass({
-    genomeLength: genome.length,
-    viewOffset: state.viewOffset,
-    zoom: state.zoom,
-    dims,
-    ox: 80,
-    oy: 80,
-    stagePosX: 0,
-    stagePosY: 0,
-    bpPerPixel: 1 / pixelsPerBp,
-    hasSequence: !!genome.sequence,
-    viewportWidth: state.width,
-    viewportHeight: state.height,
-  });
-}
 
 function createLinearPath(
   state: RenderState,

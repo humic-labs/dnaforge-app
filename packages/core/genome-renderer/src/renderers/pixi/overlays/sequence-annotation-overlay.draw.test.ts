@@ -1,13 +1,19 @@
 // @vitest-environment jsdom
 
-import { idleRenderInteraction } from '../../../test-support/idle-render-interaction';
+import {
+  createAnnotationLayout,
+  createLinearPath,
+  createStadiumPath as createPath,
+  createState,
+} from '../../../test-support/annotation-overlay-fixture';
+import { getStadiumDimensions } from '../../../geometry/stadium';
 import { installTextDrawingContext } from '../../../test-support/text-canvas-context';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { Container } from 'pixi.js';
 import { CodonTrack } from '../tracks/codon-track';
 import { setupInteraction } from '../interaction';
 import { PILL_LABEL_EMPHASIS_STROKE_PX } from '../shared/label-pill';
-import { genomeFeatures, type Feature, type Genome, type RenderState } from '../../../types';
+import { genomeFeatures, type Feature, type Genome } from '../../../types';
 import type { PathMapper } from '../shared/path-mapper';
 import type { UnifiedLayout } from '../shared/track-layout';
 import { getLabelOccupancyRecords, resetLabelOccupancy } from '../shared/label-occupancy';
@@ -21,31 +27,16 @@ import {
 const GENOME_LENGTH = 1000;
 
 let AnnotationOverlayClass: typeof import('./sequence-annotation-overlay').SequenceAnnotationOverlay;
-let StadiumPathMapperClass: typeof import('../shared/path-mapper').StadiumPathMapper;
-let getStadiumDimensionsFn: typeof import('../../../geometry/stadium').getStadiumDimensions;
 
 beforeAll(async () => {
   installTextDrawingContext();
 
   ({ SequenceAnnotationOverlay: AnnotationOverlayClass } =
     await import('./sequence-annotation-overlay'));
-  ({ StadiumPathMapper: StadiumPathMapperClass } = await import('../shared/path-mapper'));
-  ({ getStadiumDimensions: getStadiumDimensionsFn } = await import('../../../geometry/stadium'));
 });
 
-function createState(): RenderState {
-  return {
-    morph: 0,
-    viewOffset: 0,
-    zoom: 1,
-    width: 800,
-    height: 400,
-    ...idleRenderInteraction({ viewportRange: null }),
-  };
-}
-
 function createCapCdsGenome(): Genome {
-  const dims = getStadiumDimensionsFn(800, 400, 0, 80);
+  const dims = getStadiumDimensions(800, 400, 0, 80);
   const topEnd = dims.straightLength / dims.totalLength;
   const rightCapEnd = (dims.straightLength + Math.PI * dims.radius) / dims.totalLength;
   const startNorm = topEnd + (rightCapEnd - topEnd) * 0.2;
@@ -72,7 +63,7 @@ function createCapCdsGenome(): Genome {
 }
 
 function createTransitionCdsGenome(): Genome {
-  const dims = getStadiumDimensionsFn(800, 400, 0, 80);
+  const dims = getStadiumDimensions(800, 400, 0, 80);
   const topEnd = dims.straightLength / dims.totalLength;
   const startNorm = topEnd - 0.045;
   const endNorm = topEnd + 0.045;
@@ -490,113 +481,6 @@ function createRightEdgeCdsGenome(): Genome {
   };
 }
 
-function createPath(state: RenderState, genome: Genome) {
-  const dims = getStadiumDimensionsFn(state.width, state.height, state.morph, 80);
-  const pixelsPerBp = (dims.totalLength * state.zoom) / genome.length;
-  return new StadiumPathMapperClass({
-    genomeLength: genome.length,
-    viewOffset: state.viewOffset,
-    zoom: state.zoom,
-    dims,
-    ox: 80,
-    oy: 80,
-    stagePosX: 0,
-    stagePosY: 0,
-    bpPerPixel: 1 / pixelsPerBp,
-    hasSequence: !!genome.sequence,
-    viewportWidth: state.width,
-    viewportHeight: state.height,
-  });
-}
-
-function createLinearPath(pixelsPerBp = 10, viewStartBp = 0): PathMapper {
-  const y = 100;
-  return {
-    isArcMode: false,
-    pixelsPerBp,
-    viewStartBp,
-    viewEndBp: viewStartBp + 100,
-    sequenceVisible: false,
-    sequenceOpacity: 0,
-    rowHeight: 12,
-    sequenceFontSize: 10,
-    fwdStrandTop: y,
-    fwdStrandBottom: y + 12,
-    revStrandTop: y + 18,
-    revStrandBottom: y + 30,
-    cutLineTopY: y,
-    cutLineBottomY: y + 30,
-    cutLabelY: y + 40,
-    scaleStroke: (baseWidth: number) => baseWidth,
-    bpLeftX: (bp: number) => (bp - viewStartBp) * pixelsPerBp,
-    bpCenterX: (bp: number) => (bp - viewStartBp) * pixelsPerBp + pixelsPerBp / 2,
-    featureLabelPosAt: (bp: number, offset: number) => ({
-      x: (bp - viewStartBp) * pixelsPerBp + pixelsPerBp / 2,
-      y: y + offset,
-      angle: 0,
-    }),
-    featurePolygonAt: (startBp: number, endBp: number, offset: number, halfHeight = 7) => [
-      (startBp - viewStartBp) * pixelsPerBp,
-      y + offset - halfHeight,
-      (endBp - viewStartBp) * pixelsPerBp,
-      y + offset - halfHeight,
-      (endBp - viewStartBp) * pixelsPerBp,
-      y + offset + halfHeight,
-      (startBp - viewStartBp) * pixelsPerBp,
-      y + offset + halfHeight,
-    ],
-    featureQuadAt: (startBp: number, endBp: number, offset: number, halfHeight = 7) => [
-      (startBp - viewStartBp) * pixelsPerBp,
-      y + offset - halfHeight,
-      (endBp - viewStartBp) * pixelsPerBp,
-      y + offset - halfHeight,
-      (endBp - viewStartBp) * pixelsPerBp,
-      y + offset + halfHeight,
-      (startBp - viewStartBp) * pixelsPerBp,
-      y + offset + halfHeight,
-    ],
-    isFeatureVisible: () => true,
-    backboneAt: (bp: number) => ({
-      x: (bp - viewStartBp) * pixelsPerBp + pixelsPerBp / 2,
-      y,
-      angle: 0,
-    }),
-    fwdStrandAt: (bp: number) => ({
-      x: (bp - viewStartBp) * pixelsPerBp + pixelsPerBp / 2,
-      y,
-      angle: 0,
-    }),
-    revStrandAt: (bp: number) => ({
-      x: (bp - viewStartBp) * pixelsPerBp + pixelsPerBp / 2,
-      y: y + 18,
-      angle: 0,
-    }),
-    cutLineTopAt: (bp: number) => ({ x: (bp - viewStartBp) * pixelsPerBp, y }),
-    cutLineConnectorAt: (bp: number) => ({
-      x: (bp - viewStartBp) * pixelsPerBp,
-      y: y + 15,
-    }),
-    cutLineBottomAt: (bp: number) => ({ x: (bp - viewStartBp) * pixelsPerBp, y: y + 30 }),
-    translationAt: (bp: number) => ({
-      x: (bp - viewStartBp) * pixelsPerBp + pixelsPerBp / 2,
-      y,
-      angle: 0,
-    }),
-    annotationAt: (bp: number) => ({
-      x: (bp - viewStartBp) * pixelsPerBp + pixelsPerBp / 2,
-      y,
-      angle: 0,
-    }),
-    rulerAt: (bp: number) => ({
-      x: (bp - viewStartBp) * pixelsPerBp + pixelsPerBp / 2,
-      y,
-      angle: 0,
-    }),
-    boundaryAt: (bp: number) => ({ x: (bp - viewStartBp) * pixelsPerBp, y }),
-    cutLabelAt: (bp: number) => ({ x: (bp - viewStartBp) * pixelsPerBp, y: y + 40 }),
-  };
-}
-
 function createSegmentedArcPath(pixelsPerBp = 1): PathMapper {
   const y = 100;
   const posAt = (bp: number, offset: number) => ({
@@ -756,21 +640,6 @@ function createCompactAnnotationLayout(): UnifiedLayout {
   } as UnifiedLayout;
 }
 
-function createAnnotationLayout(
-  sequenceVisible: boolean,
-  sequenceRevealProgress = sequenceVisible ? 1 : 0
-): UnifiedLayout {
-  return {
-    compactScale: 1,
-    sequenceVisible,
-    sequenceRevealProgress,
-    annotationOffset: 0,
-    annotationStep: 16,
-    cdsBarOffset: -20,
-    cdsLaneStep: 30,
-  } as UnifiedLayout;
-}
-
 function averageEdgeLength(pts: number[]): number {
   const pointCount = pts.length / 2;
   const edgePointCount = pointCount / 2;
@@ -834,7 +703,7 @@ describe('AnnotationOverlay curved labels', () => {
   it('keeps minimum-width overview annotations visually stable on straight and curved stadium segments', () => {
     const overlay = new AnnotationOverlayClass();
     const state = { ...createState(), zoom: 0.32 };
-    const dims = getStadiumDimensionsFn(state.width, state.height, state.morph, 80);
+    const dims = getStadiumDimensions(state.width, state.height, state.morph, 80);
     const topEnd = dims.straightLength / dims.totalLength;
     const rightCapEnd = (dims.straightLength + Math.PI * dims.radius) / dims.totalLength;
     const straightBp = Math.floor(topEnd * 0.5 * GENOME_LENGTH);
