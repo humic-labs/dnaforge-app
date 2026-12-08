@@ -95,16 +95,10 @@ export type IndexedGenomeCompatibilityResolverOutput = {
 export type IndexedGenomeCompatibilityProjection = {
   resolverOutput: IndexedGenomeCompatibilityResolverOutput | null;
   annotationIndex: AnnotationIndex | null;
-  assemblyComposedFeatures: ReadonlyArray<Feature> | null;
   assemblyObservedAvailableTypes: string[];
-  assemblyFilteredRendererFeatures: FilteredRendererFeatureResult | null;
-  filteredRendererFeatures: FilteredRendererFeatureResult | null;
   annotationViewportResolvedFeaturesByGeneration: ReadonlyMap<number, GenomeFeature[]>;
-  annotationViewportGlyphPayloads: ReadonlyMap<number, GenomeAnnotationGlyphPayload>;
   annotationOverviewGlyphPayload: GenomeAnnotationGlyphPayload | null;
   annotationOverviewGlyphPayloadByteCount: number;
-  tileNativeScene: IndexedGenomeScene | null;
-  assemblyTileNativeScene: IndexedGenomeScene | null;
   activeTileNativeScene: IndexedGenomeScene | null;
   tileNativeRendererGenome: Genome | null;
   activeFilteredRendererFeatures: FilteredRendererFeatureResult | null;
@@ -179,9 +173,7 @@ export function IndexedGenomeCompatibilityScene({
     INITIAL_TRANSITION_STATE
   );
 
-  type ResolverOutput = IndexedGenomeCompatibilityResolverOutput;
-  const retainedResolverOutputRef = useRef<ResolverOutput | null>(null);
-  const resolverOutput = useMemo<ResolverOutput | null>(() => {
+  const resolverOutput = useMemo<IndexedGenomeCompatibilityResolverOutput | null>(() => {
     if (state.kind !== 'ready') return null;
     const startedAt =
       typeof performance !== 'undefined' && typeof performance.now === 'function'
@@ -204,7 +196,6 @@ export function IndexedGenomeCompatibilityScene({
       resolvedFeatures: overviewResolved,
       availableTypes,
     };
-    retainedResolverOutputRef.current = result;
     recordEvent?.('resolver-end', {
       resolvedFeatureCount: result.resolvedFeatures.length,
       dt:
@@ -242,15 +233,9 @@ export function IndexedGenomeCompatibilityScene({
     return next;
   }, [rawAssemblyComposedFeatures]);
 
-  const retainedAssemblyCompatibilityProjectionRef = useRef<FilteredRendererFeatureResult | null>(
-    null
-  );
   const assemblyFilteredRendererFeatures = useMemo<FilteredRendererFeatureResult | null>(() => {
-    if (!rendererAssembly) {
-      retainedAssemblyCompatibilityProjectionRef.current = null;
-      return null;
-    }
-    const computed = applyAssemblyRendererLaneControls({
+    if (!rendererAssembly) return null;
+    return applyAssemblyRendererLaneControls({
       features: assemblyComposedFeatures ?? [],
       length: rendererAssembly.totalLengthBp,
       visibleTypes: rendererEffectiveVisibleTypes,
@@ -258,8 +243,6 @@ export function IndexedGenomeCompatibilityScene({
       typeOrder: ANNOTATION_LANE_STACKING_BY_TYPE.typeOrder,
       spacerLanes: ANNOTATION_LANE_STACKING_BY_TYPE.spacerLanes,
     });
-    retainedAssemblyCompatibilityProjectionRef.current = computed;
-    return computed;
   }, [rendererAssembly, assemblyComposedFeatures, rendererEffectiveVisibleTypes, laneLimit]);
 
   const assemblyObservedAvailableTypes = useMemo(() => {
@@ -439,8 +422,7 @@ export function IndexedGenomeCompatibilityScene({
   );
 
   const tileNativeScene = useMemo<IndexedGenomeScene | null>(() => {
-    if (state.kind !== 'ready') return null;
-    if (!sessionId) return null;
+    if (rendererAssembly || state.kind !== 'ready' || !sessionId) return null;
     return buildIndexedGenomeViewerScene({
       manifest,
       sessionId,
@@ -499,6 +481,7 @@ export function IndexedGenomeCompatibilityScene({
     manifest,
     pendingAnnotationViewportTile,
     pendingSequenceWindow,
+    rendererAssembly,
     sceneViewportRange,
     sequenceWindow,
     sessionId,
@@ -552,9 +535,8 @@ export function IndexedGenomeCompatibilityScene({
     [assemblyDetailGlyphPayload]
   );
 
-  const retainedAssemblyCompatibilitySceneRef = useRef<IndexedGenomeScene | null>(null);
   const assemblyTileNativeScene = useMemo<IndexedGenomeScene | null>(() => {
-    const scene = buildAssemblyAnnotationScene({
+    return buildAssemblyAnnotationScene({
       rendererAssembly,
       features: assemblyFilteredRendererFeatures?.features ?? null,
       payload: assemblyDetailGlyphPayload,
@@ -569,8 +551,6 @@ export function IndexedGenomeCompatibilityScene({
       viewportHeightPx: height,
       generation: state.kind === 'ready' ? state.summaryTileGeneration : 0,
     });
-    retainedAssemblyCompatibilitySceneRef.current = scene;
-    return scene;
   }, [
     assemblyDetailGlyphPayload,
     assemblyDetailGlyphPayloadByteCount,
@@ -599,7 +579,6 @@ export function IndexedGenomeCompatibilityScene({
 
   const activeTileNativeSceneRef = useRef(activeTileNativeScene);
   activeTileNativeSceneRef.current = activeTileNativeScene;
-  const retainedAssemblyCompatibilityGenomeRef = useRef<Genome | null>(null);
   const tileNativeRendererGenome = useMemo(() => {
     const scene = activeTileNativeSceneRef.current;
     if (!scene) return null;
@@ -613,7 +592,7 @@ export function IndexedGenomeCompatibilityScene({
         ? previousLaneAssignments
         : undefined,
     });
-    const nextGenome = rendererAssembly
+    return rendererAssembly
       ? {
           ...genome,
           name: rendererAssembly.displayName,
@@ -625,8 +604,6 @@ export function IndexedGenomeCompatibilityScene({
           ...genome,
           sequenceAvailable: Boolean(manifest.fastaPath),
         };
-    if (rendererAssembly) retainedAssemblyCompatibilityGenomeRef.current = nextGenome;
-    return nextGenome;
   }, [
     rendererGenomeDataKey,
     assemblyAnnotationLayoutOwnerKey,
@@ -700,16 +677,10 @@ export function IndexedGenomeCompatibilityScene({
     () => ({
       resolverOutput,
       annotationIndex,
-      assemblyComposedFeatures,
       assemblyObservedAvailableTypes,
-      assemblyFilteredRendererFeatures,
-      filteredRendererFeatures,
       annotationViewportResolvedFeaturesByGeneration,
-      annotationViewportGlyphPayloads,
       annotationOverviewGlyphPayload,
       annotationOverviewGlyphPayloadByteCount,
-      tileNativeScene,
-      assemblyTileNativeScene,
       activeTileNativeScene,
       tileNativeRendererGenome,
       activeFilteredRendererFeatures,
@@ -721,17 +692,11 @@ export function IndexedGenomeCompatibilityScene({
       annotationIndex,
       annotationOverviewGlyphPayload,
       annotationOverviewGlyphPayloadByteCount,
-      annotationViewportGlyphPayloads,
       annotationViewportResolvedFeaturesByGeneration,
-      assemblyComposedFeatures,
-      assemblyFilteredRendererFeatures,
       assemblyObservedAvailableTypes,
-      assemblyTileNativeScene,
-      filteredRendererFeatures,
       invariantViolations,
       resolverOutput,
       tileNativeRendererGenome,
-      tileNativeScene,
     ]
   );
 
