@@ -1,3 +1,5 @@
+import { bindTrackVisibility, type TrackVisibilityControl } from '@waypoint/genome-data';
+import type { SequenceDataLayerTrackControls } from '../data-layers/useSequenceDataLayers';
 import type { LaneBand, LaneScreenBands } from './lane-screen-bands';
 
 export interface GutterRow {
@@ -6,10 +8,9 @@ export interface GutterRow {
   groupId?: string;
   label: string;
   visible: boolean;
-  visibilityChecked?: boolean;
+  readonly visibility: TrackVisibilityControl | null;
   visibilityLabel?: string;
   removable: boolean;
-  togglable: boolean;
   trackId?: string;
   bucket?: string;
   reorderable?: boolean;
@@ -19,18 +20,24 @@ export interface GutterRow {
   color?: string;
 }
 
+export const DATA_LAYER_BUCKET = 'sequence-data-layers';
+
 interface BuildLaneGutterRowsInput {
   bands: LaneScreenBands;
   referenceLabel?: string;
   cytobandVisible?: boolean;
   cytobandTrack?: { id: string; label: string };
   annotationVisibleCount: number;
+  setAnnotationVisible: (visible: boolean) => void;
+  setCytobandVisible: (visible: boolean) => void;
+  setLaneVisible: (bucket: string, trackId: string, visible: boolean) => void;
+  dataLayers?: SequenceDataLayerTrackControls;
   dataLanes: ReadonlyArray<{
     dataset: { trackId: string; label: string; kind?: string; trackPx?: number; color?: number };
     visible: boolean;
     bucket: string;
     removable?: boolean;
-    togglable?: boolean;
+    canSetVisibility: boolean;
     reorderable?: boolean;
   }>;
 }
@@ -60,7 +67,7 @@ export function buildLaneGutterRows(input: BuildLaneGutterRowsInput): GutterRow[
         label: input.cytobandTrack?.label ?? 'Chromosomes',
         visible: input.cytobandVisible,
         removable: false,
-        togglable: true,
+        visibility: { checked: input.cytobandVisible, setChecked: input.setCytobandVisible },
         band: input.cytobandVisible ? band : undefined,
       });
     }
@@ -75,10 +82,14 @@ export function buildLaneGutterRows(input: BuildLaneGutterRowsInput): GutterRow[
     label: input.referenceLabel ?? 'Reference',
     visible: input.annotationVisibleCount > 0,
     removable: false,
-    togglable: true,
+    visibility: {
+      checked: input.annotationVisibleCount > 0,
+      setChecked: input.setAnnotationVisible,
+    },
     band: hasReferenceBand ? unionReferenceBand(input.bands) : undefined,
   });
 
+  const { setLaneVisible } = input;
   for (const lane of input.dataLanes) {
     rows.push({
       id: `${lane.bucket}:${lane.dataset.trackId}`,
@@ -86,7 +97,11 @@ export function buildLaneGutterRows(input: BuildLaneGutterRowsInput): GutterRow[
       label: lane.dataset.label,
       visible: lane.visible,
       removable: lane.removable ?? true,
-      togglable: lane.togglable ?? true,
+      visibility: lane.canSetVisibility
+        ? bindTrackVisibility(lane, (owner, checked) =>
+            setLaneVisible(owner.bucket, owner.dataset.trackId, checked)
+          )
+        : null,
       trackId: lane.dataset.trackId,
       bucket: lane.bucket,
       reorderable: lane.reorderable ?? false,
@@ -99,6 +114,27 @@ export function buildLaneGutterRows(input: BuildLaneGutterRowsInput): GutterRow[
         ? {}
         : { color: `#${lane.dataset.color.toString(16).padStart(6, '0')}` }),
     });
+  }
+
+  const layers = input.dataLayers;
+  if (layers) {
+    for (const layer of layers.rows) {
+      const trackId = layer.trackId ?? `sequence-data-${layer.id}`;
+      rows.push({
+        id: `${DATA_LAYER_BUCKET}:${trackId}`,
+        kind: 'data',
+        label: layer.label,
+        visible: layer.visible,
+        visibility: bindTrackVisibility(layer, (owner, checked) =>
+          layers.onVisibilityChange(owner.id, checked)
+        ),
+        bucket: DATA_LAYER_BUCKET,
+        trackId,
+        removable: false,
+        reorderable: false,
+        band: input.bands.dataBounds[trackId],
+      });
+    }
   }
 
   return rows

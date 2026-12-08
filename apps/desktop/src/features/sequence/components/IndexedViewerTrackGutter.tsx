@@ -111,7 +111,7 @@ import {
   READ_PILEUP_DEFAULT_ROW_HEIGHT_PX,
   READ_PILEUP_DEFAULT_TRACK_HEIGHT_PX,
 } from '../read-pileup-import';
-import { buildLaneGutterRows, type GutterRow } from './track-gutter-rows';
+import { buildLaneGutterRows, DATA_LAYER_BUCKET, type GutterRow } from './track-gutter-rows';
 import {
   applyPresentedTrackScrollReceipt,
   GUTTER_ADD_ROW_HEIGHT_PX,
@@ -135,7 +135,6 @@ import {
   createSignalReadPileupViewState,
 } from '../experimental-hybrid-pileup';
 
-const DATA_LAYER_BUCKET = 'sequence-data-layers';
 const EMPTY_LANES: ReadonlyArray<Lane> = [];
 const TRACK_TYPE_REGISTRY = defaultBuiltinRegistry();
 
@@ -202,7 +201,7 @@ interface IndexedViewerTrackGutterProps {
   assemblyReferences?: ReadonlyArray<AlignmentReferenceIdentity>;
   assemblyUcscTrackTarget?: HostedReferenceUcscTrackTargetV1 | null;
   visibleTypes: ReadonlySet<string>;
-  onToggleAnnotationLane: () => void;
+  onSetAnnotationLaneVisible: (visible: boolean) => void;
   annotationTrackRegistry: ReadonlyArray<AnnotationTrackDefinition>;
   onToggleVisibleType: (type: string) => void;
   onSetVisibleTypes: (types: ReadonlySet<string>) => void;
@@ -242,7 +241,7 @@ export function IndexedViewerTrackGutter({
   assemblyReferences,
   assemblyUcscTrackTarget = null,
   visibleTypes,
-  onToggleAnnotationLane,
+  onSetAnnotationLaneVisible,
   annotationTrackRegistry,
   onToggleVisibleType,
   onSetVisibleTypes,
@@ -494,7 +493,7 @@ export function IndexedViewerTrackGutter({
         visible: lane.visible,
         bucket: lane.bucket,
         removable: allowed.remove,
-        togglable: allowed.visibility,
+        canSetVisibility: allowed.visibility,
         reorderable: allowed.move && lane.bucket === laneOwnerId,
       };
     });
@@ -507,22 +506,20 @@ export function IndexedViewerTrackGutter({
         cytobandVisible,
         cytobandTrack: cytoband,
         annotationVisibleCount: visibleTypes.size,
-        dataLanes: [
-          ...dataGutterLanes,
-          ...(dataLayerControls?.rows.map((layer) => ({
-            dataset: { trackId: layer.trackId ?? `sequence-data-${layer.id}`, label: layer.label },
-            visible: layer.visible,
-            bucket: DATA_LAYER_BUCKET,
-            removable: false,
-            reorderable: false,
-          })) ?? []),
-        ],
+        setAnnotationVisible: onSetAnnotationLaneVisible,
+        setCytobandVisible,
+        setLaneVisible,
+        dataLanes: dataGutterLanes,
+        dataLayers: dataLayerControls,
       }),
     [
       assemblyDisplayName,
       bands,
       cytobandVisible,
       cytoband,
+      onSetAnnotationLaneVisible,
+      setCytobandVisible,
+      setLaneVisible,
       dataGutterLanes,
       dataLayerControls,
       visibleTypes.size,
@@ -548,24 +545,6 @@ export function IndexedViewerTrackGutter({
       if (retryFrame !== null) cancelAnimationFrame(retryFrame);
     };
   }, [rendererReadyEpoch, trackStackEndReservePx, webglRef]);
-
-  const handleToggleVisible = useCallback(
-    (row: GutterRow, visible: boolean) => {
-      if (row.bucket === DATA_LAYER_BUCKET) {
-        const layer = dataLayerControls?.rows.find(
-          (entry) => row.trackId === (entry.trackId ?? `sequence-data-${entry.id}`)
-        );
-        if (layer) dataLayerControls?.onVisibilityChange(layer.id, visible);
-      } else if (row.kind === 'reference') {
-        onToggleAnnotationLane();
-      } else if (row.kind === 'cytoband') {
-        setCytobandVisible(visible);
-      } else if (row.bucket && row.trackId) {
-        setLaneVisible(row.bucket, row.trackId, visible);
-      }
-    },
-    [dataLayerControls, onToggleAnnotationLane, setCytobandVisible, setLaneVisible]
-  );
 
   const handleRemove = useCallback(
     async (row: GutterRow) => {
@@ -1130,7 +1109,6 @@ export function IndexedViewerTrackGutter({
       <span ref={axisPortalAnchorRef} className="hidden" aria-hidden />
       <TrackGutter
         rows={rows}
-        onToggleVisible={handleToggleVisible}
         onRemove={handleRemove}
         onMoveDataRow={handleMoveDataRow}
         dataRowOrder={durableOwnerOrder}

@@ -44,7 +44,6 @@ export const GUTTER_ADD_ROW_HEIGHT_PX = TRACK_STACK_END_CONTROL_HEIGHT_PX;
 
 export interface TrackGutterProps {
   rows: ReadonlyArray<GutterRow>;
-  onToggleVisible: (row: GutterRow, visible: boolean) => void;
   onRemove: (row: GutterRow) => void;
   onMoveDataRow?: (trackId: string, targetTrackId: string, placement: TrackMovePlacement) => void;
   onPreviewMoveDataRow?: (
@@ -434,7 +433,6 @@ function TrackDragHandle({
 
 function RowBody({
   row,
-  onToggleVisible,
   onRemove,
   annotationTrackRegistry,
   visibleTypes,
@@ -451,7 +449,6 @@ function RowBody({
   settingsButtonRef,
 }: {
   row: GutterRow;
-  onToggleVisible: (row: GutterRow, visible: boolean) => void;
   onRemove: (row: GutterRow) => void;
   annotationTrackRegistry?: ReadonlyArray<AnnotationTrackDefinition>;
   visibleTypes?: ReadonlySet<string>;
@@ -486,12 +483,13 @@ function RowBody({
     row.kind === 'data' &&
     row.band !== undefined &&
     row.band.heightPx >= TRACK_MANAGEMENT_STACKED_CONTROL_MIN_HEIGHT_PX;
-  const visibilityControl = row.togglable ? (
+  const { visibility } = row;
+  const visibilityControl = visibility ? (
     <input
       type="checkbox"
       data-testid={`track-gutter-visible-${row.id}`}
-      checked={row.visibilityChecked ?? row.visible}
-      onChange={event => onToggleVisible(row, event.currentTarget.checked)}
+      checked={visibility.checked}
+      onChange={(event) => visibility.setChecked(event.currentTarget.checked)}
       aria-label={row.visibilityLabel ?? `Show ${row.label}`}
       className="track-gutter-affordance shrink-0 accent-blue-500 outline-none focus-visible:ring-1 focus-visible:ring-fg-subtle/30"
     />
@@ -881,7 +879,6 @@ function AddTrackRow({
 
 export function TrackGutter({
   rows,
-  onToggleVisible,
   onRemove,
   onMoveDataRow,
   onPreviewMoveDataRow,
@@ -1260,7 +1257,6 @@ export function TrackGutter({
   );
 
   const rowBodyProps = {
-    onToggleVisible,
     onRemove,
     annotationTrackRegistry,
     visibleTypes,

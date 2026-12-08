@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   applyTrackInstanceCommand as edit,
+  bindTrackControlRows,
+  type TrackInstanceCommand,
   parseTrackStack,
   trackInstanceActions,
   type TrackStack,
@@ -105,6 +107,32 @@ describe('track instances', () => {
     expect(trackInstanceActions(stack, stack[1])).toMatchObject({ move: true, visibility: true });
     expect(trackInstanceActions(stack, stack[3])).toMatchObject({ move: false, visibility: true });
   });
+  it('binds each checkbox to the owning instance, including the two controls on a sample header', () => {
+    let current: TrackStack = stack;
+    const write = (command: TrackInstanceCommand) => {
+      current = edit(current, command);
+    };
+    const rows = () => bindTrackControlRows(current, write);
+    const sample = rows().find((row) => row.track.id === 'sample')!;
+    expect(rows().map((row) => row.track.id)).toEqual(['ref', 'sample', 'f', 'copy']);
+    expect(rows()[0].visibility).toBeNull();
+    sample.consensus!.setConsensusChecked(false);
+    const header = rows().find((row) => row.track.id === 'sample')!;
+    expect(header.visibility?.checked).toBe(true);
+    expect(header.consensus?.checked).toBe(false);
+    header.visibility!.setChecked(false);
+    expect(rows().map((row) => row.track.id)).toEqual(['ref', 'sample', 'copy']);
+    rows()[1].visibility!.setChecked(true);
+    rows()
+      .find((row) => row.track.id === 'f')!
+      .visibility!.setChecked(false);
+    expect(rows().find((row) => row.track.id === 'copy')!.visibility?.checked).toBe(true);
+    expect(rows()[1].consensus?.checked).toBe(false);
+    current = indexed;
+    rows()[0].visibility!.setChecked(false);
+    expect(rows().map((row) => row.visibility?.checked)).toEqual([false, true, true]);
+  });
+
   it('hides a whole sample and preserves each member visibility through save and restore', () => {
     const mixed = edit(stack, { type: 'visibility', id: 'f', visible: false });
     const hidden = edit(mixed, { type: 'visibility', id: 'sample', visible: false });

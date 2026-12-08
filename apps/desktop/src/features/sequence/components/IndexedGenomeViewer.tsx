@@ -1379,8 +1379,9 @@ export function IndexedGenomeViewer({
     if (laneLimit === null) return;
     changeLaneLimit(laneLimit + 1);
   }, [changeLaneLimit, laneLimit]);
-  const toggleAnnotationLane = useCallback(() => {
+  const setAnnotationLaneVisible = useCallback((visible: boolean) => {
     setVisibleTypes((previous) => {
+      if ((previous.size > 0) === visible) return previous;
       const { next, stash } = toggleAnnotationLaneVisible(
         previous,
         annotationLaneStashRef.current,
@@ -3711,7 +3712,7 @@ export function IndexedGenomeViewer({
       assemblyDefinition={assemblyDefinition}
       trackAssemblyReferences={trackAssemblyReferences}
       visibleTypes={visibleTypes}
-      toggleAnnotationLane={toggleAnnotationLane}
+      setAnnotationLaneVisible={setAnnotationLaneVisible}
       annotationTrackRegistry={annotationTrackRegistry}
       toggleVisibleType={toggleVisibleType}
       setVisibleTypesFromPicker={setVisibleTypesFromPicker}

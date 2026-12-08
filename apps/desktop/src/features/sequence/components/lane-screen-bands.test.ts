@@ -62,12 +62,16 @@ describe('normalizeLaneScreenBands', () => {
     const bands = normalizeLaneScreenBands(REAL_SNAPSHOT);
     const rows = buildLaneGutterRows({
       bands,
+      setAnnotationVisible: () => {},
+      setCytobandVisible: () => {},
+      setLaneVisible: () => {},
       annotationVisibleCount: 2,
       dataLanes: [
         {
           dataset: { trackId: 'pileup-1', label: 'HG002' },
           visible: true,
           bucket: '__legacy__',
+          canSetVisibility: true,
         },
       ],
     });

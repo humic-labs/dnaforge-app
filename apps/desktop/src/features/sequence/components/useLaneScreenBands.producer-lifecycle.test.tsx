@@ -170,7 +170,7 @@ function dataRow(over: Partial<GutterRow> = {}): GutterRow {
     label: 'HG002 pileup',
     visible: true,
     removable: true,
-    togglable: true,
+    visibility: { checked: true, setChecked: noop },
     trackId: 'p1',
     bucket: '__legacy__',
     band: { topPx: 440, heightPx: 60 },
@@ -245,7 +245,6 @@ function PresentedRows({ width = 800 }: { width?: number }) {
             band: bands.dataBounds.p2,
           }),
         ]}
-        onToggleVisible={noop}
         onRemove={noop}
         onPreviewDataRowHeight={noop}
         onCommitDataRowHeight={noop}

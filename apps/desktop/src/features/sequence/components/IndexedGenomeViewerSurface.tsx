@@ -199,7 +199,7 @@ export function IndexedGenomeViewerSurface({
   assemblyDefinition,
   trackAssemblyReferences,
   visibleTypes,
-  toggleAnnotationLane,
+  setAnnotationLaneVisible,
   annotationTrackRegistry,
   toggleVisibleType,
   setVisibleTypesFromPicker,
@@ -329,7 +329,7 @@ export function IndexedGenomeViewerSurface({
   assemblyDefinition?: GenomeAssembly;
   trackAssemblyReferences: ReadonlyArray<AlignmentReferenceIdentity>;
   visibleTypes: ReadonlySet<string>;
-  toggleAnnotationLane: () => void;
+  setAnnotationLaneVisible: (visible: boolean) => void;
   annotationTrackRegistry: ReadonlyArray<AnnotationTrackDefinition>;
   toggleVisibleType: (type: string) => void;
   setVisibleTypesFromPicker: (types: ReadonlySet<string>) => void;
@@ -508,7 +508,7 @@ export function IndexedGenomeViewerSurface({
             assemblyReferences={trackAssemblyReferences}
             assemblyUcscTrackTarget={assemblyDefinition?.ucscTrackTarget ?? null}
             visibleTypes={visibleTypes}
-            onToggleAnnotationLane={toggleAnnotationLane}
+            onSetAnnotationLaneVisible={setAnnotationLaneVisible}
             annotationTrackRegistry={annotationTrackRegistry}
             onToggleVisibleType={toggleVisibleType}
             onSetVisibleTypes={setVisibleTypesFromPicker}

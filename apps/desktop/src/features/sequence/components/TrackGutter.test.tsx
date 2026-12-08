@@ -24,7 +24,7 @@ function referenceRow(over: Partial<GutterRow> = {}): GutterRow {
     label: 'Reference',
     visible: true,
     removable: false,
-    togglable: true,
+    visibility: { checked: true, setChecked: noop },
     band: { topPx: 14, heightPx: 400 },
     ...over,
   };
@@ -37,7 +37,7 @@ function dataRow(over: Partial<GutterRow> = {}): GutterRow {
     label: 'HG002 pileup',
     visible: true,
     removable: true,
-    togglable: true,
+    visibility: { checked: true, setChecked: noop },
     trackId: 'p1',
     bucket: '__legacy__',
     band: { topPx: 440, heightPx: 60 },
@@ -78,7 +78,7 @@ function firePointerAt(
 
 describe('TrackGutter', () => {
   it('shows the empty state + add when there are no lanes', () => {
-    render(<TrackGutter rows={[]} onToggleVisible={noop} onRemove={noop} onAddTrack={noop} />);
+    render(<TrackGutter rows={[]} onRemove={noop} onAddTrack={noop} />);
     expect(screen.getByTestId('track-gutter-empty')).toBeTruthy();
     expect(screen.getByTestId('track-gutter-add')).toBeTruthy();
   });
@@ -88,7 +88,6 @@ describe('TrackGutter', () => {
     render(
       <TrackGutter
         rows={[referenceRow()]}
-        onToggleVisible={noop}
         onRemove={noop}
         onAddTrack={noop}
         onOpenMutationNavigator={onOpenMutationNavigator}
@@ -104,7 +103,7 @@ describe('TrackGutter', () => {
   });
 
   it('does not render a dead add action when the host has no add workflow', () => {
-    render(<TrackGutter rows={[]} onToggleVisible={noop} onRemove={noop} />);
+    render(<TrackGutter rows={[]} onRemove={noop} />);
     expect(screen.getByTestId('track-gutter-empty')).toHaveTextContent('No tracks yet.');
     expect(screen.queryByTestId('track-gutter-add')).toBeNull();
   });
@@ -113,7 +112,6 @@ describe('TrackGutter', () => {
     render(
       <TrackGutter
         rows={[referenceRow()]}
-        onToggleVisible={noop}
         onRemove={noop}
         onAddTrack={noop}
       />
@@ -132,7 +130,6 @@ describe('TrackGutter', () => {
     render(
       <TrackGutter
         rows={[referenceRow(), dataRow()]}
-        onToggleVisible={noop}
         onRemove={noop}
         onAddTrack={noop}
       />
@@ -147,7 +144,6 @@ describe('TrackGutter', () => {
     render(
       <TrackGutter
         rows={[referenceRow(), dataRow()]}
-        onToggleVisible={noop}
         onRemove={noop}
         onAddTrack={noop}
       />
@@ -174,7 +170,6 @@ describe('TrackGutter', () => {
     render(
       <TrackGutter
         rows={[referenceRow(), dataRow({ band: undefined })]}
-        onToggleVisible={noop}
         onRemove={noop}
         onAddTrack={noop}
       />
@@ -190,7 +185,6 @@ describe('TrackGutter', () => {
     render(
       <TrackGutter
         rows={[referenceRow(), dataRow()]}
-        onToggleVisible={noop}
         onRemove={noop}
         onAddTrack={noop}
       />
@@ -206,7 +200,6 @@ describe('TrackGutter', () => {
     render(
       <TrackGutter
         rows={[referenceRow(), dataRow({ label })]}
-        onToggleVisible={noop}
         onRemove={noop}
       />
     );
@@ -229,7 +222,6 @@ describe('TrackGutter', () => {
     render(
       <TrackGutter
         rows={[referenceRow(), dataRow({ label })]}
-        onToggleVisible={noop}
         onRemove={noop}
       />
     );
@@ -253,7 +245,6 @@ describe('TrackGutter', () => {
     render(
       <TrackGutter
         rows={[referenceRow(), dataRow({ label, band: { topPx: 440, heightPx: 96 } })]}
-        onToggleVisible={noop}
         onRemove={noop}
         renderDataControls={() => <div>Settings</div>}
       />
@@ -281,7 +272,6 @@ describe('TrackGutter', () => {
     render(
       <TrackGutter
         rows={[dataRow({ requestedHeightPx: 96, band: { topPx: 100, heightPx: 96 } })]}
-        onToggleVisible={noop}
         onRemove={noop}
         onPreviewDataRowHeight={onPreviewDataRowHeight}
         onCommitDataRowHeight={onCommitDataRowHeight}
@@ -321,7 +311,6 @@ describe('TrackGutter', () => {
     render(
       <TrackGutter
         rows={[dataRow({ requestedHeightPx: 96, band: { topPx: 100, heightPx: 96 } })]}
-        onToggleVisible={noop}
         onRemove={noop}
         onPreviewDataRowHeight={onPreviewDataRowHeight}
         onCommitDataRowHeight={onCommitDataRowHeight}
@@ -352,7 +341,6 @@ describe('TrackGutter', () => {
     render(
       <TrackGutter
         rows={[dataRow({ label, band: undefined })]}
-        onToggleVisible={noop}
         onRemove={noop}
         renderDataControls={() => <div>Settings</div>}
       />
@@ -371,7 +359,6 @@ describe('TrackGutter', () => {
     render(
       <TrackGutter
         rows={[referenceRow(), dataRow()]}
-        onToggleVisible={noop}
         onRemove={noop}
         renderDataControls={(_row, expanded) =>
           expanded ? <div data-testid="data-settings-content">Settings content</div> : null
@@ -396,7 +383,6 @@ describe('TrackGutter', () => {
     render(
       <TrackGutter
         rows={[referenceRow(), dataRow()]}
-        onToggleVisible={noop}
         onRemove={noop}
         renderDataControls={(_row, expanded) =>
           expanded ? <div data-testid="data-settings-content">Settings content</div> : null
@@ -431,12 +417,11 @@ describe('TrackGutter', () => {
               label: 'Chromosomes',
               visible: true,
               removable: false,
-              togglable: false,
+              visibility: null,
               band: { topPx: 4, heightPx: 18 },
             },
             dataRow(),
           ]}
-          onToggleVisible={noop}
           onRemove={noop}
           renderDataControls={(_row, expanded) => (expanded ? <div>Settings content</div> : null)}
         />
@@ -458,7 +443,6 @@ describe('TrackGutter', () => {
       <div data-testid="outside">
         <TrackGutter
           rows={[referenceRow(), dataRow()]}
-          onToggleVisible={noop}
           onRemove={noop}
           renderDataControls={(_row, expanded) =>
             expanded ? <div data-testid="data-settings-content">Settings content</div> : null
@@ -519,7 +503,6 @@ describe('TrackGutter', () => {
     render(
       <TrackGutter
         rows={[referenceRow({ band: undefined })]}
-        onToggleVisible={noop}
         onRemove={noop}
       />
     );
@@ -531,7 +514,6 @@ describe('TrackGutter', () => {
 
   it('keeps the annotation picker open when renderer bands arrive', () => {
     const props = {
-      onToggleVisible: noop,
       onRemove: noop,
       annotationTrackRegistry: [
         { trackId: 'gene', label: 'gene', order: 0, visible: true },
@@ -557,7 +539,6 @@ describe('TrackGutter', () => {
     render(
       <TrackGutter
         rows={[referenceRow(), dataRow()]}
-        onToggleVisible={noop}
         onRemove={noop}
         onAddTrack={noop}
       />
@@ -568,26 +549,24 @@ describe('TrackGutter', () => {
     expect(screen.getByTestId('track-gutter-remove-__legacy__:p1')).toBeTruthy();
   });
 
-  it('routes Reference and data on/off toggles to onToggleVisible with the row', () => {
-    const onToggleVisible = vi.fn();
+  it('sends only the requested checked state to the clicked row’s bound control', () => {
+    const setReference = vi.fn();
+    const setData = vi.fn();
     render(
       <TrackGutter
-        rows={[referenceRow(), dataRow()]}
-        onToggleVisible={onToggleVisible}
+        rows={[
+          referenceRow({ visibility: { checked: true, setChecked: setReference } }),
+          dataRow({ visibility: { checked: false, setChecked: setData } }),
+        ]}
         onRemove={noop}
-        onAddTrack={noop}
       />
     );
     fireEvent.click(screen.getByTestId('track-gutter-visible-lane:reference'));
+    expect(setReference.mock.calls).toEqual([[false]]);
+    expect(setData).not.toHaveBeenCalled();
     fireEvent.click(screen.getByTestId('track-gutter-visible-__legacy__:p1'));
-    expect(onToggleVisible).toHaveBeenNthCalledWith(
-      1,
-      expect.objectContaining({ id: 'lane:reference' }), false
-    );
-    expect(onToggleVisible).toHaveBeenNthCalledWith(
-      2,
-      expect.objectContaining({ id: '__legacy__:p1' }), false
-    );
+    expect(setData.mock.calls).toEqual([[true]]);
+    expect(setReference).toHaveBeenCalledTimes(1);
   });
 
   it('routes remove to onRemove with the row', () => {
@@ -595,7 +574,6 @@ describe('TrackGutter', () => {
     render(
       <TrackGutter
         rows={[dataRow()]}
-        onToggleVisible={noop}
         onRemove={onRemove}
         onAddTrack={noop}
       />
@@ -605,6 +583,7 @@ describe('TrackGutter', () => {
   });
 
   it('uses the shared row actions for a sample and its children', () => {
+    const setGroup = vi.fn();
     const header = dataRow({
       id: 'sample',
       trackId: 'sample',
@@ -612,8 +591,8 @@ describe('TrackGutter', () => {
       label: 'Clone 10',
       removable: false,
       reorderable: true,
-      visibilityChecked: false,
-      visibilityLabel: 'Show consensus for Clone 10',
+      visibility: { checked: false, setChecked: setGroup },
+      visibilityLabel: 'Show group Clone 10',
       band: { topPx: 0, heightPx: 24 },
     });
     const first = dataRow({
@@ -637,11 +616,9 @@ describe('TrackGutter', () => {
       band: { topPx: 264, heightPx: 100 },
     });
     const onRemove = vi.fn();
-    const onToggleVisible = vi.fn();
     render(
       <TrackGutter
         rows={[header, first, last, ungrouped]}
-        onToggleVisible={onToggleVisible}
         onRemove={onRemove}
         onMoveDataRow={noop}
         hasDataSettings={(row) => row.kind === 'data'}
@@ -650,9 +627,9 @@ describe('TrackGutter', () => {
     );
     for (const id of ['sample', 'forward', 'reverse'])
       expect(screen.getByTestId(`track-gutter-drag-grip-${id}`)).toBeVisible();
-    expect(screen.getByRole('checkbox', { name: 'Show consensus for Clone 10' })).not.toBeChecked();
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Show consensus for Clone 10' }));
-    expect(onToggleVisible).toHaveBeenCalledWith(header, true);
+    expect(screen.getByRole('checkbox', { name: 'Show group Clone 10' })).not.toBeChecked();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Show group Clone 10' }));
+    expect(setGroup).toHaveBeenCalledWith(true);
     expect(screen.queryByRole('button', { name: 'Remove Clone 10' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Open settings for Clone 10' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Remove Forward' }));
@@ -679,7 +656,6 @@ describe('TrackGutter', () => {
             reorderable: true,
           }),
         ]}
-        onToggleVisible={noop}
         onRemove={noop}
         onMoveDataRow={onMoveDataRow}
       />
@@ -715,7 +691,6 @@ describe('TrackGutter', () => {
     render(
       <TrackGutter
         rows={[dataRow({ label: 'Signal with status' })]}
-        onToggleVisible={noop}
         onRemove={noop}
         dataRowTone={() => tone}
       />
@@ -732,7 +707,6 @@ describe('TrackGutter', () => {
     const { rerender } = render(
       <TrackGutter
         rows={[row]}
-        onToggleVisible={noop}
         onRemove={noop}
         dataRowTone={() => 'default'}
       />
@@ -746,7 +720,6 @@ describe('TrackGutter', () => {
     rerender(
       <TrackGutter
         rows={[row]}
-        onToggleVisible={noop}
         onRemove={noop}
         dataRowTone={() => 'blocked'}
       />
@@ -778,7 +751,6 @@ describe('TrackGutter', () => {
           }),
         ]}
         dataRowOrder={['signal', 'interval']}
-        onToggleVisible={noop}
         onRemove={noop}
         onPreviewDataRowOrder={onPreviewDataRowOrder}
         onCommitDataRowOrder={onCommitDataRowOrder}
@@ -862,7 +834,6 @@ describe('TrackGutter', () => {
           }),
         ]}
         dataRowOrder={['signal', 'interval']}
-        onToggleVisible={noop}
         onRemove={noop}
         onPreviewDataRowOrder={onPreviewDataRowOrder}
         onCommitDataRowOrder={vi.fn()}
@@ -908,7 +879,6 @@ describe('TrackGutter', () => {
     render(
       <TrackGutter
         rows={[dataRow()]}
-        onToggleVisible={noop}
         onRemove={noop}
         onAddTrack={onAddTrack}
       />
@@ -919,7 +889,7 @@ describe('TrackGutter', () => {
 
   it('renders as a dedicated in-flow column, not a click-through overlay', () => {
     render(
-      <TrackGutter rows={[dataRow()]} onToggleVisible={noop} onRemove={noop} onAddTrack={noop} />
+      <TrackGutter rows={[dataRow()]} onRemove={noop} onAddTrack={noop} />
     );
     const cls = screen.getByTestId('track-gutter').className;
     expect(cls).not.toContain('pointer-events-none');
@@ -933,7 +903,6 @@ describe('TrackGutter', () => {
       <div onWheel={onOuterWheel}>
         <TrackGutter
           rows={[referenceRow()]}
-          onToggleVisible={noop}
           onRemove={noop}
           onVerticalScroll={onVerticalScroll}
         />
@@ -958,7 +927,6 @@ describe('TrackGutter', () => {
       <div onWheel={onOuterWheel}>
         <TrackGutter
           rows={[referenceRow()]}
-          onToggleVisible={noop}
           onRemove={noop}
           onVerticalScroll={onVerticalScroll}
         />
@@ -1000,7 +968,6 @@ describe('TrackGutter', () => {
             }),
           ]}
           dataRowOrder={['signal', 'interval']}
-          onToggleVisible={noop}
           onRemove={noop}
           onPreviewDataRowDrag={vi.fn()}
           onCommitDataRowOrder={commit}
@@ -1092,7 +1059,6 @@ describe('TrackGutter', () => {
           }),
         ]}
         dataRowOrder={['signal', 'interval']}
-        onToggleVisible={noop}
         onRemove={noop}
         onPreviewDataRowOrder={onPreviewDataRowOrder}
         onPreviewDataRowDrag={onPreviewDataRowDrag}
@@ -1215,7 +1181,6 @@ describe('TrackGutter', () => {
               band: bands.dataBounds.p2,
             }),
           ]}
-          onToggleVisible={noop}
           onRemove={noop}
           onPreviewDataRowHeight={noop}
           onCommitDataRowHeight={noop}
@@ -1278,7 +1243,6 @@ describe('TrackGutter', () => {
     render(
       <TrackGutter
         rows={[referenceRow(), dataRow()]}
-        onToggleVisible={noop}
         onRemove={noop}
         onAddTrack={noop}
       />
@@ -1294,7 +1258,6 @@ describe('TrackGutter', () => {
       return (
         <TrackGutter
           rows={[referenceRow(), dataRow()]}
-          onToggleVisible={noop}
           onRemove={noop}
           onAddTrack={noop}
           collapsed
@@ -1366,12 +1329,11 @@ describe('TrackGutter', () => {
               label: 'Chromosomes',
               visible: true,
               removable: false,
-              togglable: true,
+              visibility: { checked: true, setChecked: noop },
               band: { topPx: 8, heightPx: 32 },
             },
             referenceRow(),
           ]}
-          onToggleVisible={noop}
           onRemove={noop}
           collapsed={false}
         />

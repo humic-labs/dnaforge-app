@@ -5,6 +5,7 @@ import { SequenceReadTrackGutter } from './SequenceReadTrackGutter';
 import { groupHeader } from './sequence-group-header';
 import {
   applyTrackInstanceCommand,
+  bindTrackControlRows,
   visibleTrackIds,
   alignmentFrame,
   bindTrackSource,
@@ -1498,7 +1499,7 @@ export function SharedSequenceReadViewer({
   );
 
   const [editError, setEditError] = useState('');
-  const edit = (command: TrackInstanceCommand) => {
+  const edit = useCallback((command: TrackInstanceCommand) => {
     if (!readView) return;
     setPreview(null);
     setEditError('');
@@ -1513,7 +1514,8 @@ export function SharedSequenceReadViewer({
     void editSequenceTrackView(readView.tabId, readView.saved, readView.stack, command).catch((e) =>
       setEditError(e instanceof Error ? e.message : String(e))
     );
-  };
+  }, [readView]);
+  const bindRows = useCallback((stack: TrackStack) => bindTrackControlRows(stack, edit), [edit]);
   return (
     <div
       data-testid="shared-sequence-read-viewer"
@@ -1664,7 +1666,7 @@ export function SharedSequenceReadViewer({
         }}
       >
         {readView && presentedStack && (
-          <SequenceReadTrackGutter installedStack={installedStack} originalStack={readView.stack} mapRef={mapRef} rendererEpoch={rendererEpoch} onCommand={edit} onPreview={setPreview}/>
+          <SequenceReadTrackGutter bindRows={bindRows} installedStack={installedStack} originalStack={readView.stack} mapRef={mapRef} rendererEpoch={rendererEpoch} onCommand={edit} onPreview={setPreview}/>
         )}
         <div
           ref={wrapperRef}

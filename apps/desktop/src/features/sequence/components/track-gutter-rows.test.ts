@@ -1,9 +1,15 @@
 // @vitest-environment node
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 
 import type { LaneScreenBands } from './lane-screen-bands';
 import { buildLaneGutterRows, unionReferenceBand } from './track-gutter-rows';
+
+const visibilityWriters = {
+  setAnnotationVisible: () => {},
+  setCytobandVisible: () => {},
+  setLaneVisible: () => {},
+};
 
 const NO_BANDS: LaneScreenBands = { dataBounds: {} };
 
@@ -35,9 +41,36 @@ describe('unionReferenceBand', () => {
 });
 
 describe('buildLaneGutterRows', () => {
+  it('keeps identical data track IDs in separate buckets bound to their own visibility writers', () => {
+    const setLaneVisible = vi.fn();
+    const setAnnotationVisible = vi.fn();
+    const setCytobandVisible = vi.fn();
+    const dataset = { trackId: 'signal', label: 'Signal' };
+    const rows = buildLaneGutterRows({
+      bands: NO_BANDS,
+      annotationVisibleCount: 1,
+      cytobandVisible: false,
+      setAnnotationVisible,
+      setCytobandVisible,
+      setLaneVisible,
+      dataLanes: [
+        { dataset, visible: true, bucket: 'tab', canSetVisibility: true },
+        { dataset, visible: false, bucket: '__legacy__', canSetVisibility: true },
+      ],
+    });
+    for (const row of rows) row.visibility!.setChecked(!row.visibility!.checked);
+    expect(setLaneVisible.mock.calls).toEqual([
+      ['tab', 'signal', false],
+      ['__legacy__', 'signal', true],
+    ]);
+    expect(setAnnotationVisible.mock.calls).toEqual([[false]]);
+    expect(setCytobandVisible.mock.calls).toEqual([[true]]);
+  });
+
   it('always emits the built-in Reference row (even with no bands / no data)', () => {
     const rows = buildLaneGutterRows({
       bands: NO_BANDS,
+      ...visibilityWriters,
       annotationVisibleCount: 0,
       dataLanes: [],
     });
@@ -48,7 +81,7 @@ describe('buildLaneGutterRows', () => {
       label: 'Reference',
       visible: false,
       removable: false,
-      togglable: true,
+      visibility: { checked: false, setChecked: expect.any(Function) },
     });
     expect(rows[0].band).toBeUndefined();
   });
@@ -57,6 +90,7 @@ describe('buildLaneGutterRows', () => {
     const rows = buildLaneGutterRows({
       bands: { dataBounds: { 'cytoband-grch38': { topPx: 0, heightPx: 32 } } },
       cytobandVisible: true,
+      ...visibilityWriters,
       annotationVisibleCount: 0,
       dataLanes: [],
     });
@@ -73,12 +107,14 @@ describe('buildLaneGutterRows', () => {
   it("carries a data track's color for its hover bar", () => {
     const rows = buildLaneGutterRows({
       bands: NO_BANDS,
+      ...visibilityWriters,
       annotationVisibleCount: 0,
       dataLanes: [
         {
           dataset: { trackId: 't1', label: 'Signal', color: 0x16a34a },
           visible: true,
           bucket: 'owner',
+          canSetVisibility: true,
         },
       ],
     });
@@ -89,6 +125,7 @@ describe('buildLaneGutterRows', () => {
     const rows = buildLaneGutterRows({
       bands: NO_BANDS,
       cytobandVisible: false,
+      ...visibilityWriters,
       annotationVisibleCount: 0,
       dataLanes: [],
     });
@@ -102,6 +139,7 @@ describe('buildLaneGutterRows', () => {
     const rows = buildLaneGutterRows({
       bands: NO_BANDS,
       referenceLabel: 'GRCh38 (human)',
+      ...visibilityWriters,
       annotationVisibleCount: 0,
       dataLanes: [],
     });
@@ -115,6 +153,7 @@ describe('buildLaneGutterRows', () => {
         sequence: { topPx: 366, heightPx: 48 },
         dataBounds: {},
       },
+      ...visibilityWriters,
       annotationVisibleCount: 2,
       dataLanes: [],
     });
@@ -134,9 +173,15 @@ describe('buildLaneGutterRows', () => {
         sequence: { topPx: 224, heightPx: 48 },
         dataBounds: { pileup: { topPx: 303.6, heightPx: 276 } },
       },
+      ...visibilityWriters,
       annotationVisibleCount: 2,
       dataLanes: [
-        { dataset: { trackId: 'pileup', label: 'Reads' }, visible: true, bucket: 'assembly' },
+        {
+          dataset: { trackId: 'pileup', label: 'Reads' },
+          visible: true,
+          bucket: 'assembly',
+          canSetVisibility: true,
+        },
       ],
     });
 
@@ -147,6 +192,7 @@ describe('buildLaneGutterRows', () => {
   it('dims Reference when no annotation types are visible', () => {
     const rows = buildLaneGutterRows({
       bands: { annotation: { topPx: 14, heightPx: 352 }, dataBounds: {} },
+      ...visibilityWriters,
       annotationVisibleCount: 0,
       dataLanes: [],
     });
@@ -160,12 +206,14 @@ describe('buildLaneGutterRows', () => {
         sequence: { topPx: 366, heightPx: 48 },
         dataBounds: { 'pileup-1': { topPx: 440, heightPx: 60 } },
       },
+      ...visibilityWriters,
       annotationVisibleCount: 1,
       dataLanes: [
         {
           dataset: { trackId: 'pileup-1', label: 'HG002', trackPx: 96 },
           visible: true,
           bucket: '__legacy__',
+          canSetVisibility: true,
         },
       ],
     });
@@ -183,8 +231,16 @@ describe('buildLaneGutterRows', () => {
   it('sorts a not-yet-painted data track (no band) last', () => {
     const rows = buildLaneGutterRows({
       bands: { annotation: { topPx: 14, heightPx: 352 }, dataBounds: {} },
+      ...visibilityWriters,
       annotationVisibleCount: 1,
-      dataLanes: [{ dataset: { trackId: 'new', label: 'New' }, visible: true, bucket: 'a' }],
+      dataLanes: [
+        {
+          dataset: { trackId: 'new', label: 'New' },
+          visible: true,
+          bucket: 'a',
+          canSetVisibility: true,
+        },
+      ],
     });
     expect(rows.map((r) => r.id)).toEqual(['lane:reference', 'a:new']);
     expect(rows[1].band).toBeUndefined();

@@ -154,6 +154,20 @@ export const trackInstanceSchema = z.union([
 export type TrackInstance = z.infer<typeof trackInstanceSchema>;
 export type TrackStack = readonly TrackInstance[];
 
+type ReferenceTrack = Extract<TrackInstance, { kind: 'reference' }>;
+type SampleGroup = Extract<TrackInstance, { kind: 'group'; groupType: 'sample' }>;
+type ConsensusTrack = Extract<TrackInstance, { kind: 'consensus' }>;
+
+function ownedConsensus(sample: SampleGroup, candidate: TrackInstance | undefined): ConsensusTrack {
+  if (
+    candidate?.kind !== 'consensus' ||
+    candidate.groupId !== sample.id ||
+    candidate.id !== sample.consensusTrackId
+  )
+    throw new Error('A sample header must refer to its own consensus.');
+  return candidate;
+}
+
 function validateGraph(stack: TrackStack): void {
   const byId = new Map(stack.map((track) => [track.id, track]));
   if (byId.size !== stack.length) throw new Error('Track instance IDs must be unique.');
@@ -202,9 +216,7 @@ function validateGraph(stack: TrackStack): void {
       group = track.kind === 'group' ? track.id : undefined;
     }
     if (track.kind === 'group' && track.groupType === 'sample') {
-      const header = byId.get(track.consensusTrackId);
-      if (header?.kind !== 'consensus' || header.groupId !== track.id)
-        throw new Error('A sample header must refer to its own consensus.');
+      ownedConsensus(track, byId.get(track.consensusTrackId));
     }
     if (
       track.kind === 'signal-read-pileup' &&
@@ -312,6 +324,80 @@ export function visibleTrackIds(stack: TrackStack): ReadonlySet<string> {
   return visible;
 }
 
+export interface TrackVisibilityControl {
+  readonly checked: boolean;
+  readonly setChecked: (checked: boolean) => void;
+}
+
+export function bindTrackVisibility<Owner extends { readonly visible: boolean }>(
+  owner: Owner,
+  write: (owner: Owner, checked: boolean) => void
+): TrackVisibilityControl {
+  return { checked: owner.visible, setChecked: (next) => write(owner, next) };
+}
+
+type VisibilityCommand = Extract<TrackInstanceCommand, { type: 'visibility' }>;
+export type TrackRowEdit = Exclude<TrackInstanceCommand, VisibilityCommand>;
+
+export type TrackControlRow =
+  | { readonly track: ReferenceTrack; readonly visibility: null; readonly consensus?: never }
+  | {
+      readonly track: SampleGroup;
+      readonly visibility: TrackVisibilityControl;
+      readonly consensus: {
+        readonly track: ConsensusTrack;
+        readonly checked: boolean;
+        readonly setConsensusChecked: (checked: boolean) => void;
+      };
+    }
+  | {
+      readonly track: Exclude<TrackInstance, ReferenceTrack | SampleGroup>;
+      readonly visibility: TrackVisibilityControl;
+      readonly consensus?: never;
+    };
+
+export function bindTrackControlRows(
+  stack: TrackStack,
+  dispatch: (command: VisibilityCommand) => void
+): TrackControlRow[] {
+  const consensusById = new Map<string, ConsensusTrack>();
+  const headerIds = new Set<string>();
+  for (const track of stack) {
+    if (track.kind === 'consensus') consensusById.set(track.id, track);
+    if (track.kind === 'group' && track.groupType === 'sample')
+      headerIds.add(track.consensusTrackId);
+  }
+  const visible = visibleTrackIds(stack);
+  const write = (owner: TrackInstance, checked: boolean) =>
+    dispatch({ type: 'visibility', id: owner.id, visible: checked });
+
+  return stack.flatMap((track): TrackControlRow[] => {
+    if (headerIds.has(track.id) || (track.groupId && !visible.has(track.groupId))) return [];
+    if (!canSetTrackVisibility(track)) return [{ track, visibility: null }];
+    const visibility = bindTrackVisibility(track, write);
+    if (track.kind !== 'group' || track.groupType !== 'sample') return [{ track, visibility }];
+    const consensus = ownedConsensus(track, consensusById.get(track.consensusTrackId));
+    const control = bindTrackVisibility(consensus, write);
+    return [
+      {
+        track,
+        visibility,
+        consensus: {
+          track: consensus,
+          checked: control.checked,
+          setConsensusChecked: control.setChecked,
+        },
+      },
+    ];
+  });
+}
+
+function canSetTrackVisibility(
+  track: TrackInstance
+): track is Exclude<TrackInstance, ReferenceTrack> {
+  return track.kind !== 'reference';
+}
+
 export function trackInstanceActions(
   stack: TrackStack,
   track: TrackInstance,
@@ -332,7 +418,7 @@ export function trackInstanceActions(
   const hasDependents =
     removal === 'track-only' && stack.some((row) => trackInstanceDependsOn(row, track.id));
   return {
-    visibility: !isReference,
+    visibility: canSetTrackVisibility(track),
     resize: !isReference && !isGroup,
     move: !isReference && !isConsensusHeader,
     remove: !isReference && !isConsensusHeader && !ownsTracks && !hasDependents,

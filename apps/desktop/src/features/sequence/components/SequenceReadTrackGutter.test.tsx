@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import {
   alignmentFrame,
   bindTrackSource,
+  bindTrackControlRows,
   applyTrackInstanceCommand,
   type TrackInstanceCommand,
   type TrackStack,
@@ -70,6 +71,7 @@ function harness() {
         mapRef={{ current: null }}
         rendererEpoch={0}
         onPreview={() => {}}
+        bindRows={(tracks) => bindTrackControlRows(tracks, edit)}
         onCommand={edit}
       />
     );

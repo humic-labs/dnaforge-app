@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState, type RefObject } from 'react';
 import {
   trackInstanceActions,
-  visibleTrackIds,
+  type TrackControlRow,
+  type TrackRowEdit,
   type TrackInstance,
   type TrackInstanceCommand,
   type TrackStack,
@@ -37,7 +38,7 @@ function TrackGroupSettings({
   group?: string;
   groups: readonly Group[];
   isGroup: boolean;
-  onCommand: (command: TrackInstanceCommand) => void;
+  onCommand: (command: TrackRowEdit) => void;
 }) {
   const [name, setName] = useState(isGroup ? label : '');
   return (
@@ -88,45 +89,34 @@ function TrackGroupSettings({
   );
 }
 
-function sampleConsensusId(track: TrackInstance | undefined) {
-  return track?.kind === 'group' && track.groupType === 'sample'
-    ? track.consensusTrackId
-    : undefined;
-}
-
-export function readGutterRows(stack: TrackStack, bands: LaneScreenBands): GutterRow[] {
-  const byId = new Map(stack.map((t) => [t.id, t]));
-  const headerIds = new Set(stack.map(sampleConsensusId));
-  const visible = visibleTrackIds(stack);
-  return stack.flatMap((track): GutterRow[] => {
-    if (headerIds.has(track.id) || (track.groupId && !visible.has(track.groupId))) return [];
+function readGutterRows(
+  controls: readonly TrackControlRow[],
+  stack: TrackStack,
+  bands: LaneScreenBands
+): GutterRow[] {
+  return controls.map(({ track, visibility, consensus }) => {
     const group = track.kind === 'group';
     const reference = track.kind === 'reference';
-    const headerId = sampleConsensusId(track);
-    const header = headerId ? byId.get(headerId) : undefined;
     const allowed = trackInstanceActions(stack, track);
-    const target = header && visible.has(header.id) ? header : track;
+    const target = visibility?.checked && consensus?.checked ? consensus.track : track;
     const band = reference ? unionReferenceBand(bands) : bands.dataBounds[target.id];
     const canResize =
       target.visible && (target === track ? allowed : trackInstanceActions(stack, target)).resize;
-    return [
-      {
-        id: track.id,
-        trackId: track.id,
-        label: track.label,
-        kind: group ? 'group' : reference ? 'reference' : 'data',
-        groupId: track.groupId,
-        reorderScope: track.groupId,
-        visible: group || track.visible,
-        visibilityChecked: track.visible,
-        removable: allowed.remove,
-        togglable: allowed.visibility,
-        reorderable: allowed.move,
-        visibilityLabel: group ? 'Show group ' + track.label : undefined,
-        requestedHeightPx: canResize ? (target.heightPx ?? band?.heightPx) : undefined,
-        band,
-      },
-    ];
+    return {
+      id: track.id,
+      trackId: track.id,
+      label: track.label,
+      kind: group ? 'group' : reference ? 'reference' : 'data',
+      groupId: track.groupId,
+      reorderScope: track.groupId,
+      visible: group || track.visible,
+      visibility,
+      removable: allowed.remove,
+      reorderable: allowed.move,
+      visibilityLabel: group ? 'Show group ' + track.label : undefined,
+      requestedHeightPx: canResize ? (target.heightPx ?? band?.heightPx) : undefined,
+      band,
+    };
   });
 }
 
@@ -135,7 +125,7 @@ export function readMoveCommand(
   id: string,
   target: string,
   placement: TrackMovePlacement
-): TrackInstanceCommand | undefined {
+): Extract<TrackInstanceCommand, { type: 'move' }> | undefined {
   const dragged = stack.find((track) => track.id === id);
   const peer = stack.find((track) => track.id === target);
   if (!dragged || !peer || id === target || dragged.groupId !== peer.groupId) return;
@@ -154,6 +144,7 @@ const EMPTY_STACK: TrackStack = [];
 export function SequenceReadTrackGutter({
   installedStack,
   originalStack,
+  bindRows,
   mapRef,
   rendererEpoch,
   onCommand,
@@ -161,10 +152,11 @@ export function SequenceReadTrackGutter({
 }: {
   installedStack: RefObject<TrackStack | undefined>;
   originalStack: TrackStack;
+  bindRows: (stack: TrackStack) => readonly TrackControlRow[];
   mapRef: RefObject<IndexedGenomeTileNativeMapHandle | null>;
   rendererEpoch: number;
-  onCommand: (command: TrackInstanceCommand) => void;
-  onPreview: (command: TrackInstanceCommand | null) => void;
+  onCommand: (command: TrackRowEdit) => void;
+  onPreview: (command: Extract<TrackRowEdit, { type: 'move' | 'resize' }> | null) => void;
 }) {
   const { bands, stack = EMPTY_STACK } = usePresentedLaneLayout(
     mapRef,
@@ -174,10 +166,15 @@ export function SequenceReadTrackGutter({
   const scrollLayerRef = useTrackGutterScroll(mapRef, rendererEpoch);
   const width = useTrackGutterLayoutStore((s) => s.width);
   const resize = useTrackGutterLayoutStore((s) => s.setWidth);
-  const rows = useMemo(() => readGutterRows(stack, bands), [stack, bands]);
+  const controls = useMemo(() => bindRows(stack), [bindRows, stack]);
+  const rows = useMemo(() => readGutterRows(controls, stack, bands), [controls, stack, bands]);
+  const rowById = useMemo(() => new Map(controls.map((row) => [row.track.id, row])), [controls]);
   const byId = useMemo(() => new Map(stack.map((t) => [t.id, t])), [stack]);
   const groups = stack.filter((t): t is Group => t.kind === 'group' && t.groupType === 'user');
-  const resolve = (id: string) => byId.get(sampleConsensusId(byId.get(id)) ?? id);
+  const resolve = (id: string) => {
+    const row = rowById.get(id);
+    return row?.consensus?.track ?? row?.track;
+  };
   const canEditGroup = (track: TrackInstance) => {
     const parent = track.groupId && byId.get(track.groupId);
     return (
@@ -247,36 +244,29 @@ export function SequenceReadTrackGutter({
             ),
           });
       }}
-      onToggleVisible={(row, visible) => onCommand({ type: 'visibility', id: row.id, visible })}
       onRemove={async (row) => {
         if (await confirmTrackRemoval(row.label)) onCommand({ type: 'remove', id: row.id });
       }}
       hasDataSettings={(row) => row.kind === 'data' || row.kind === 'group'}
       renderDataControls={(row, expanded) => {
-        const target = resolve(row.id),
-          instance = byId.get(row.id);
+        const controlRow = rowById.get(row.id);
+        const instance = controlRow?.track;
+        const consensus = controlRow?.consensus;
+        const target = consensus?.track ?? instance;
         if (!expanded || !target || !instance) return null;
         return (
           <div className="flex flex-col gap-2">
-            {instance.kind === 'group' &&
-              instance.groupType === 'sample' &&
-              target.kind === 'consensus' && (
-                <label className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    checked={target.visible}
-                    aria-label={'Show consensus for ' + instance.label}
-                    onChange={(event) =>
-                      onCommand({
-                        type: 'visibility',
-                        id: target.id,
-                        visible: event.target.checked,
-                      })
-                    }
-                  />
-                  Show consensus
-                </label>
-              )}
+            {consensus && (
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={consensus.checked}
+                  aria-label={'Show consensus for ' + instance.label}
+                  onChange={(event) => consensus.setConsensusChecked(event.currentTarget.checked)}
+                />
+                Show consensus
+              </label>
+            )}
             {instance.kind !== 'group' && (
               <TrackLabelControl
                 trackId={instance.id}

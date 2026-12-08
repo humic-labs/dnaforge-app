@@ -317,7 +317,7 @@ function renderGutter(
         { name: 'chr2', length: 242_193_529 },
       ]}
       visibleTypes={new Set(['gene'])}
-      onToggleAnnotationLane={vi.fn()}
+      onSetAnnotationLaneVisible={vi.fn()}
       annotationTrackRegistry={ANNOTATION_REGISTRY}
       onToggleVisibleType={vi.fn()}
       onSetVisibleTypes={vi.fn()}
@@ -493,6 +493,23 @@ describe('IndexedViewerTrackGutter', () => {
         .lanesForOwner(ASSEMBLY_ID)
         .map((lane) => lane.dataset.trackId)
     ).toEqual(['bam-a', 'bam-b']);
+  });
+
+  it('writes to the saved layer identity when its renderer track ID matches an indexed signal', () => {
+    const controls = savedLayerControls();
+    const rows = controls.rows.map(layer => ({ ...layer, trackId: 'bam-a' }));
+    renderSavedLayers({ ...controls, rows });
+    const store = useLaneContractStore.getState();
+    const owned = () => store.lanesForOwner(ASSEMBLY_ID).find(lane => lane.dataset.trackId === 'bam-a')!.visible;
+    const before = owned();
+    const savedRow = screen.getByTestId('track-gutter-row-sequence-data-layers:bam-a');
+    fireEvent.click(within(savedRow).getByRole('checkbox'));
+    expect(controls.onVisibilityChange).toHaveBeenCalledWith('expression', false);
+    expect(owned()).toBe(before);
+    const indexedRow = screen.getByTestId(`track-gutter-row-${ASSEMBLY_ID}:bam-a`);
+    fireEvent.click(within(indexedRow).getByRole('checkbox'));
+    expect(owned()).toBe(!before);
+    expect(controls.onVisibilityChange).toHaveBeenCalledTimes(1);
   });
 
   it('uses the native gear for retained samples, drawing styles and shared palette changes', () => {
