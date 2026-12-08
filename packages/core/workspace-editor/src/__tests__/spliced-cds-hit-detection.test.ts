@@ -1,3 +1,5 @@
+import { DEFAULT_CONFIG, createLine } from './editor-hit-fixtures';
+import { expectEditorRange } from './expect-editor-range';
 import { describe, it, expect, vi } from 'vitest';
 
 vi.mock('../translation/codon-calculator', () => ({
@@ -10,9 +12,8 @@ import {
   findIntronAtPosition,
   detectCDSLabelHit,
   calculateLineTrackBounds,
-  type HitDetectionConfig,
 } from '../hit-detection';
-import type { Layout2DRow, ClassifiedCDS } from '../types';
+import type { ClassifiedCDS } from '../types';
 
 const FWD_SEGMENTS = [
   { start: 1, end: 93 },
@@ -30,23 +31,17 @@ describe('findSplicedCodonAtPosition', () => {
   describe('forward CDS with 4 exons', () => {
     it('returns correct codon for position at start of exon 1', () => {
       const result = findSplicedCodonAtPosition(0, FWD_SEGMENTS);
-      expect(result).not.toBeNull();
-      expect(result!.start).toBe(0);
-      expect(result!.end).toBe(2);
+      expectEditorRange(result, 0, 2);
     });
 
     it('returns correct codon for position in middle of exon 1', () => {
       const result = findSplicedCodonAtPosition(30, FWD_SEGMENTS);
-      expect(result).not.toBeNull();
-      expect(result!.start).toBe(30);
-      expect(result!.end).toBe(32);
+      expectEditorRange(result, 30, 32);
     });
 
     it('returns correct codon for last codon of exon 1', () => {
       const result = findSplicedCodonAtPosition(91, FWD_SEGMENTS);
-      expect(result).not.toBeNull();
-      expect(result!.start).toBe(90);
-      expect(result!.end).toBe(92);
+      expectEditorRange(result, 90, 92);
     });
 
     it('returns null for position in intron 1', () => {
@@ -66,16 +61,12 @@ describe('findSplicedCodonAtPosition', () => {
 
     it('returns correct codon for first position of exon 2', () => {
       const result = findSplicedCodonAtPosition(243, FWD_SEGMENTS);
-      expect(result).not.toBeNull();
-      expect(result!.start).toBe(243);
-      expect(result!.end).toBe(245);
+      expectEditorRange(result, 243, 245);
     });
 
     it('returns correct codon for position in exon 3', () => {
       const result = findSplicedCodonAtPosition(490, FWD_SEGMENTS);
-      expect(result).not.toBeNull();
-      expect(result!.start).toBe(490);
-      expect(result!.end).toBe(492);
+      expectEditorRange(result, 490, 492);
     });
 
     it('codon boundaries do NOT span introns', () => {
@@ -94,9 +85,7 @@ describe('findSplicedCodonAtPosition', () => {
   describe('origin-spanning CDS', () => {
     it('returns correct codon in exon 1 (high positions)', () => {
       const result = findSplicedCodonAtPosition(453, ORIGIN_SEGMENTS);
-      expect(result).not.toBeNull();
-      expect(result!.start).toBe(453);
-      expect(result!.end).toBe(455);
+      expectEditorRange(result, 453, 455);
     });
 
     it('returns correct codon in exon 2 (low positions, after origin)', () => {
@@ -121,16 +110,12 @@ describe('findSplicedCodonAtPosition', () => {
 describe('findIntronAtPosition', () => {
   it('returns intron range for position in first intron', () => {
     const result = findIntronAtPosition(100, FWD_SEGMENTS);
-    expect(result).not.toBeNull();
-    expect(result!.start).toBe(93);
-    expect(result!.end).toBe(242);
+    expectEditorRange(result, 93, 242);
   });
 
   it('returns intron range for position in second intron', () => {
     const result = findIntronAtPosition(400, FWD_SEGMENTS);
-    expect(result).not.toBeNull();
-    expect(result!.start).toBe(336);
-    expect(result!.end).toBe(486);
+    expectEditorRange(result, 336, 486);
   });
 
   it('returns null for position in an exon', () => {
@@ -184,15 +169,6 @@ describe('findIntronAtPosition', () => {
   });
 });
 
-const DEFAULT_CONFIG: HitDetectionConfig = {
-  showAnnotations: true,
-  showTranslation: true,
-  showPrimers: false,
-  marginLeft: 18,
-  charWidth: 12,
-  rowHeight: 20,
-};
-
 function createSplicedCDS(
   start: number,
   end: number,
@@ -209,21 +185,6 @@ function createSplicedCDS(
     translationLane,
     segments,
     qualifiers: { _locationString: ['join(mock)'] },
-  };
-}
-
-function createLine(overrides: Partial<Layout2DRow> = {}): Layout2DRow {
-  return {
-    lineIndex: 0,
-    startPos: 0,
-    endPos: 100,
-    sequence: 'A'.repeat(100),
-    complementSequence: 'T'.repeat(100),
-    y: 0,
-    annotations: [],
-    annotationLaneCount: 0,
-    translationLaneCount: 0,
-    ...overrides,
   };
 }
 
@@ -248,25 +209,19 @@ describe('detectCDSLabelHit — label strip always returns full CDS', () => {
   it('clicking thin line over exon 1 returns FULL CDS', () => {
     const mouseX = DEFAULT_CONFIG.marginLeft + 15 * DEFAULT_CONFIG.charWidth;
     const result = detectCDSLabelHit(mouseX, labelStripY, line, bounds, DEFAULT_CONFIG, 100);
-    expect(result).not.toBeNull();
-    expect(result!.start).toBe(0);
-    expect(result!.end).toBe(79);
+    expectEditorRange(result, 0, 79);
   });
 
   it('clicking thin line over exon 2 returns FULL CDS', () => {
     const mouseX = DEFAULT_CONFIG.marginLeft + 60 * DEFAULT_CONFIG.charWidth;
     const result = detectCDSLabelHit(mouseX, labelStripY, line, bounds, DEFAULT_CONFIG, 100);
-    expect(result).not.toBeNull();
-    expect(result!.start).toBe(0);
-    expect(result!.end).toBe(79);
+    expectEditorRange(result, 0, 79);
   });
 
   it('clicking thin line over intron returns FULL CDS', () => {
     const mouseX = DEFAULT_CONFIG.marginLeft + 40 * DEFAULT_CONFIG.charWidth;
     const result = detectCDSLabelHit(mouseX, labelStripY, line, bounds, DEFAULT_CONFIG, 100);
-    expect(result).not.toBeNull();
-    expect(result!.start).toBe(0);
-    expect(result!.end).toBe(79);
+    expectEditorRange(result, 0, 79);
   });
 
   it('clicking outside CDS returns null', () => {
@@ -297,9 +252,7 @@ describe('detectCDSLabelHit — origin-spanning CDS returns full CDS', () => {
     const mouseX = DEFAULT_CONFIG.marginLeft + charIdx * DEFAULT_CONFIG.charWidth;
     const labelY = exon1Line.y + exon1Bounds.translationY + 2;
     const result = detectCDSLabelHit(mouseX, labelY, exon1Line, exon1Bounds, DEFAULT_CONFIG, 603);
-    expect(result).not.toBeNull();
-    expect(result!.start).toBe(450);
-    expect(result!.end).toBe(249);
+    expectEditorRange(result, 450, 249);
   });
 });
 
@@ -330,52 +283,38 @@ describe('detectCDSLabelHit — exon pill click returns exon range', () => {
 
   it('clicking on E1 pill returns exon 1 range', () => {
     const result = detectCDSLabelHit(60, labelStripY, line, bounds, DEFAULT_CONFIG, 600);
-    expect(result).not.toBeNull();
-    expect(result!.start).toBe(0);
-    expect(result!.end).toBe(92);
+    expectEditorRange(result, 0, 92);
   });
 
   it('clicking on E2 pill returns exon 2 range', () => {
     const result = detectCDSLabelHit(100, labelStripY, line, bounds, DEFAULT_CONFIG, 600);
-    expect(result).not.toBeNull();
-    expect(result!.start).toBe(243);
-    expect(result!.end).toBe(335);
+    expectEditorRange(result, 243, 335);
   });
 
   it('clicking on E3 floating pill returns exon 3 range', () => {
     const result = detectCDSLabelHit(510, labelStripY, line, bounds, DEFAULT_CONFIG, 600);
-    expect(result).not.toBeNull();
-    expect(result!.start).toBe(487);
-    expect(result!.end).toBe(575);
+    expectEditorRange(result, 487, 575);
   });
 
   it('clicking between pills (on thin line) returns full CDS range', () => {
     const mouseX = DEFAULT_CONFIG.marginLeft + 15 * DEFAULT_CONFIG.charWidth;
     const result = detectCDSLabelHit(mouseX, labelStripY, line, bounds, DEFAULT_CONFIG, 600);
-    expect(result).not.toBeNull();
-    expect(result!.start).toBe(0);
-    expect(result!.end).toBe(575);
+    expectEditorRange(result, 0, 575);
   });
 
   it('clicking at pill left edge returns exon range', () => {
     const result = detectCDSLabelHit(50, labelStripY, line, bounds, DEFAULT_CONFIG, 600);
-    expect(result).not.toBeNull();
-    expect(result!.start).toBe(0);
-    expect(result!.end).toBe(92);
+    expectEditorRange(result, 0, 92);
   });
 
   it('clicking at pill right edge returns exon range', () => {
     const result = detectCDSLabelHit(80, labelStripY, line, bounds, DEFAULT_CONFIG, 600);
-    expect(result).not.toBeNull();
-    expect(result!.start).toBe(0);
-    expect(result!.end).toBe(92);
+    expectEditorRange(result, 0, 92);
   });
 
   it('clicking 1px past pill right edge falls through to full CDS', () => {
     const result = detectCDSLabelHit(81, labelStripY, line, bounds, DEFAULT_CONFIG, 600);
-    expect(result).not.toBeNull();
-    expect(result!.start).toBe(0);
-    expect(result!.end).toBe(575);
+    expectEditorRange(result, 0, 575);
   });
 });
 
@@ -400,8 +339,6 @@ describe('detectCDSLabelHit — CDS without pill bounds returns full CDS', () =>
   it('clicking anywhere in label strip returns full CDS range', () => {
     const mouseX = DEFAULT_CONFIG.marginLeft + 25 * DEFAULT_CONFIG.charWidth;
     const result = detectCDSLabelHit(mouseX, labelStripY, line, bounds, DEFAULT_CONFIG, 150);
-    expect(result).not.toBeNull();
-    expect(result!.start).toBe(0);
-    expect(result!.end).toBe(119);
+    expectEditorRange(result, 0, 119);
   });
 });

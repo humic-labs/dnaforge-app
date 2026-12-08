@@ -1,3 +1,4 @@
+import { expectEditorRange } from './expect-editor-range';
 import { describe, it, expect } from 'vitest';
 import {
   isPositionInRange,
@@ -573,17 +574,13 @@ describe('computeShiftClickRangeForAnnotation', () => {
 describe('invertSelection', () => {
   it('inverts a normal (non-wrapping) selection', () => {
     const result = invertSelection({ start: 10, end: 19 }, 100);
-    expect(result).not.toBeNull();
-    expect(result!.start).toBe(20);
-    expect(result!.end).toBe(9);
+    expectEditorRange(result, 20, 9);
     expect(result!.wraps).toBe(true);
   });
 
   it('inverts a wrapping selection back to non-wrapping', () => {
     const result = invertSelection({ start: 90, end: 9, wraps: true }, 100);
-    expect(result).not.toBeNull();
-    expect(result!.start).toBe(10);
-    expect(result!.end).toBe(89);
+    expectEditorRange(result, 10, 89);
     expect(result!.wraps).toBeUndefined();
   });
 
@@ -597,25 +594,19 @@ describe('invertSelection', () => {
 
   it('handles selection at start of sequence', () => {
     const result = invertSelection({ start: 0, end: 4 }, 100);
-    expect(result).not.toBeNull();
-    expect(result!.start).toBe(5);
-    expect(result!.end).toBe(99);
+    expectEditorRange(result, 5, 99);
     expect(result!.wraps).toBeUndefined();
   });
 
   it('handles selection at end of sequence', () => {
     const result = invertSelection({ start: 95, end: 99 }, 100);
-    expect(result).not.toBeNull();
-    expect(result!.start).toBe(0);
-    expect(result!.end).toBe(94);
+    expectEditorRange(result, 0, 94);
     expect(result!.wraps).toBeUndefined();
   });
 
   it('handles single-base selection', () => {
     const result = invertSelection({ start: 50, end: 50 }, 100);
-    expect(result).not.toBeNull();
-    expect(result!.start).toBe(51);
-    expect(result!.end).toBe(49);
+    expectEditorRange(result, 51, 49);
     expect(result!.wraps).toBe(true);
   });
 });
