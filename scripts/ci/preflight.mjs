@@ -303,7 +303,14 @@ export function assessPreflight({ manifest, needs, reports, expectedFiles, skipB
   const isExtendedRoster =
     needKeys.length === EXTENDED_NEEDS_ROSTER.length &&
     needKeys.every((key, index) => key === EXTENDED_NEEDS_ROSTER[index]);
-  assert.ok(isLegacyRoster || isExtendedRoster, 'Unexpected preflight dependency roster');
+  const rustRequired = !selection.draft && Boolean(selection.rustRequired);
+  const pythonRequired = !selection.draft && Boolean(selection.pythonRequired);
+  assert.ok(
+    isExtendedRoster || (isLegacyRoster && !rustRequired && !pythonRequired),
+    isLegacyRoster
+      ? 'Preflight dependency roster omitted required rust-tests or python-tests'
+      : 'Unexpected preflight dependency roster'
+  );
   for (const name of ['plan', 'syntax', 'controls'])
     assert.equal(needs[name]?.result, 'success', `${name} did not succeed`);
   assert.equal(
@@ -319,8 +326,6 @@ export function assessPreflight({ manifest, needs, reports, expectedFiles, skipB
       `${name} did not conclude as selected`
     );
   if (isExtendedRoster) {
-    const rustRequired = !selection.draft && Boolean(selection.rustRequired);
-    const pythonRequired = !selection.draft && Boolean(selection.pythonRequired);
     assert.equal(
       needs['rust-tests']?.result,
       rustRequired ? 'success' : 'skipped',
