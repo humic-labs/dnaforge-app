@@ -122,7 +122,7 @@ vi.mock('../events', async (importOriginal) => ({
 }));
 
 import { EntityRecordTab } from './EntityRecordTab';
-import { RegistryPendingRecordResolution } from './registry/RegistryPendingRecordResolution';
+import { RegistryPreviewPane, type RegistryPreviewPaneProps } from './registry/RegistryPreviewPane';
 import { emitLimsRegistryChanged } from '../events';
 import { emitRegistryChanged } from '../../../shared/registry-events';
 import { deliverWorkspaceDisplay } from '../../../services/workspace-display-participants';
@@ -1048,16 +1048,16 @@ describe('explicit saved-record organization resolution', () => {
     };
     mocks.syncStatus.mockResolvedValue(resolutionStatus('publication_pending', approved));
     render(
-      <RegistryPendingRecordResolution
-        entityId="10000000-0000-4000-8000-000000000001"
-        workspaceId={7}
-        workspaceFolders={mocks.folders}
-        actionBusy={false}
+      <RegistryPreviewPane
+        registryPreview={fixture().preview as RegistryPreviewPaneProps['registryPreview']}
+        openRegistrySummary={vi.fn()}
+        onViewOriginalSource={vi.fn()}
       />
     );
-    const retry = await screen.findByTestId('registry-record-retry-organization-resolution');
+    const retry = await screen.findByRole('button', { name: 'Retry approved change' });
     await waitFor(() => expect(retry).toBeEnabled());
-    expect(mocks.load).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('entity-record-tab')).not.toBeInTheDocument();
+    expect(mocks.resolveOrganization).not.toHaveBeenCalled();
     expect(mocks.syncReview).not.toHaveBeenCalled();
     const next = resolvedFile('use_remote');
     mocks.resolveOrganization.mockImplementationOnce(async () => {
@@ -1066,9 +1066,13 @@ describe('explicit saved-record organization resolution', () => {
       return { ok: true, entity: next.preview.entity, replayed: true };
     });
     fireEvent.click(retry);
-    expect(await screen.findByText('Approved change saved on this device.')).toBeVisible();
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Edit Name', exact: true })).toHaveTextContent(
+        next.artifact.name
+      )
+    );
     expect(mocks.resolveOrganization).toHaveBeenCalledWith('organization', approved);
-    expect(mocks.load).toHaveBeenCalledTimes(1);
+    expect(mocks.resolveOrganization).toHaveBeenCalledTimes(1);
     expect(emitLimsRegistryChanged).toHaveBeenCalledTimes(1);
   });
 });
