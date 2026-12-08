@@ -1,4 +1,6 @@
 import {
+  classifyLimsEntityFieldIssues,
+  isLimsFieldType,
   validateLimsEntityFields,
   type LimsEntity,
   type LimsFieldDefinition,
@@ -9,6 +11,52 @@ import type {
   MigrationRenderValidationRequest,
 } from './benchling-migration-render-validation';
 import { registryRepresentationForEntity } from './registry-entity-opening';
+
+export function validateNativeCatalogRecord(
+  item: Extract<MigrationRenderValidationItem, { catalogRecord: object }>
+): void {
+  const catalogRecord = item.catalogRecord;
+  const fields: LimsFieldDefinition[] = (catalogRecord.schemaSnapshot?.fields ?? []).map(
+    (field) => {
+      if (!isLimsFieldType(field.type)) {
+        throw new Error(`Unsupported catalog field type: ${field.type}`);
+      }
+      return {
+        ...field,
+        type: field.type,
+        ...(field.enumOptions ? { enumOptions: [...field.enumOptions] } : {}),
+      };
+    }
+  );
+  const errors = classifyLimsEntityFieldIssues(
+    catalogRecord.kind,
+    catalogRecord.fields,
+    fields
+  ).malformed;
+  if (errors.length) {
+    throw new Error(`Native catalog fields are invalid: ${errors.join('; ')}`);
+  }
+  const entity: LimsEntity = {
+    id: item.destinationObjectId,
+    ...catalogRecord,
+    schemaId: null,
+    schemaRevisionId: '',
+    registryId: null,
+    registrationStatus: 'unresolved',
+    domainStatus: null,
+    workspaceId: null,
+    actor: null,
+    eventSeq: null,
+    tombstone: false,
+    createdAt: 0,
+    updatedAt: 0,
+    archivedAt: null,
+  };
+  const target = registryRepresentationForEntity(entity).openTarget;
+  if (target.kind !== 'record_detail' || target.entityId !== item.destinationObjectId) {
+    throw new Error('The native catalog target does not open in the record-detail surface.');
+  }
+}
 
 export function validateStagedLimsRecord(
   request: MigrationRenderValidationRequest,
