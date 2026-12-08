@@ -24,8 +24,6 @@ import type {
   LimsRefineSchemaInput,
   LimsRegistryPreview,
   LimsRegistryPreviewInput,
-  LimsRecordRelationshipTargetQuery,
-  LimsRecordRelationshipTargetPage,
   LimsRegistrySummaryPage,
   LimsRegisterEntityInput,
   LimsRegistrationBadgeCandidate,
@@ -140,12 +138,6 @@ export function getLimsRegistryPreview(
   input: LimsRegistryPreviewInput
 ): Promise<LimsRegistryPreview> {
   return waitForWorkspaceSyncDatabase(() => platform().lims.getRegistryPreview(input));
-}
-
-export function queryLimsRecordRelationshipTargets(
-  input: LimsRecordRelationshipTargetQuery
-): Promise<LimsRecordRelationshipTargetPage> {
-  return platform().lims.queryRecordRelationshipTargets(input);
 }
 
 export function getLimsIdSchemes(): Promise<LimsIdScheme[]> {
