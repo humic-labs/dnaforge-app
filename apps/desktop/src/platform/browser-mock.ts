@@ -1,3 +1,4 @@
+import { sha256Hex } from '../shared/sha256';
 import { createDesktopPreviewFallbacks } from './desktop-preview-fallbacks';
 import {
   INSERT_CHAT_TURN_SQL,
@@ -55,6 +56,16 @@ export function getBrowserMockApiUrl(
   env: BrowserMockApiEnv = import.meta.env as BrowserMockApiEnv
 ): string {
   return env.VITE_API_URL || BROWSER_MOCK_UNCONFIGURED_API_URL;
+}
+
+function isBrowserWorkspacePath(input: { workspaceRoot: string; path: string }): boolean {
+  const normalizedRoot = input.workspaceRoot.replace(/\\/g, '/').replace(/\/+$/, '');
+  const normalizedPath = input.path.replace(/\\/g, '/');
+  if (!normalizedPath.startsWith(`${normalizedRoot}/`)) return false;
+  return !normalizedPath
+    .slice(normalizedRoot.length + 1)
+    .split('/')
+    .some((part) => part === '..' || part === '.');
 }
 
 function projectWorkUnavailable(): never {
@@ -748,16 +759,9 @@ export const browserMockBridge: PlatformBridge = {
       }
       return MockFsModule.readTextFile(input.path);
     },
-    readTextFileSlice: async (path, maxBytes) => {
-      const text = await MockFsModule.readTextFile(path);
-      return { text: text.slice(0, maxBytes), bytesRead: Math.min(text.length, maxBytes) };
-    },
+    readTextFileSlice: (path, maxBytes) => MockFsModule.readTextFileSlice(path, maxBytes),
     readFile: (path) => MockFsModule.readFile(path),
-    readFileBounded: async (path, maxBytes) => {
-      const bytes = await MockFsModule.readFile(path);
-      if (bytes.byteLength > maxBytes) throw new Error(`File exceeds ${maxBytes} bytes`);
-      return bytes;
-    },
+    readFileBounded: (path, maxBytes) => MockFsModule.readFileBounded(path, maxBytes),
     sha256File: (path) => MockFsModule.sha256File(path),
     writeTextFile: async (path, content, options) => {
       if (options?.append) {
@@ -813,35 +817,19 @@ export const browserMockBridge: PlatformBridge = {
       throw new Error('Sequence evidence requires the desktop app.');
     },
     writeWorkspaceBinaryFileAtomic: async (input) => {
-      const normalizedRoot = input.workspaceRoot.replace(/\\/g, '/').replace(/\/+$/, '');
-      const normalizedPath = input.path.replace(/\\/g, '/');
-      const parts = normalizedPath.slice(normalizedRoot.length + 1).split('/');
-      if (
-        !normalizedPath.startsWith(`${normalizedRoot}/`) ||
-        parts.some((part) => part === '..' || part === '.')
-      ) {
+      if (!isBrowserWorkspacePath(input)) {
         throw new Error('Paper source files must be saved inside the owning workspace.');
       }
       if (await MockFsModule.exists(input.path)) {
         throw new Error('A paper source artifact already exists at that location.');
       }
       await MockFsModule.writeFile(input.path, input.content);
-      const digest = await crypto.subtle.digest('SHA-256', input.content);
-      const contentHash = Array.from(new Uint8Array(digest))
-        .map((byte) => byte.toString(16).padStart(2, '0'))
-        .join('');
-      return { path: input.path, contentHash };
+      return { path: input.path, contentHash: await sha256Hex(input.content) };
     },
     writeWorkspaceTextFileAtomic: async (input) => {
       const noun = input.artifactNoun ?? 'primer';
       const Noun = noun.charAt(0).toUpperCase() + noun.slice(1);
-      const normalizedRoot = input.workspaceRoot.replace(/\\/g, '/').replace(/\/+$/, '');
-      const normalizedPath = input.path.replace(/\\/g, '/');
-      const parts = normalizedPath.slice(normalizedRoot.length + 1).split('/');
-      if (
-        !normalizedPath.startsWith(`${normalizedRoot}/`) ||
-        parts.some((part) => part === '..' || part === '.')
-      ) {
+      if (!isBrowserWorkspacePath(input)) {
         throw new Error(`${Noun} files must be saved inside the owning workspace.`);
       }
       const exists = await MockFsModule.exists(input.path);
@@ -856,34 +844,15 @@ export const browserMockBridge: PlatformBridge = {
           throw new Error(`Replacing a ${noun} artifact requires its expected content hash.`);
         }
         const existingContent = await MockFsModule.readTextFile(input.path);
-        const existingDigest = await crypto.subtle.digest(
-          'SHA-256',
-          new TextEncoder().encode(existingContent)
-        );
-        const existingHash = Array.from(new Uint8Array(existingDigest))
-          .map((byte) => byte.toString(16).padStart(2, '0'))
-          .join('');
+        const existingHash = await sha256Hex(existingContent);
         if (existingHash !== input.expectedContentHash) {
           throw new Error(`${Noun} artifact changed on disk; reload before saving again.`);
         }
       }
       await MockFsModule.writeTextFile(input.path, input.content);
-      const bytes = new TextEncoder().encode(input.content);
-      const digest = await crypto.subtle.digest('SHA-256', bytes);
-      const contentHash = Array.from(new Uint8Array(digest))
-        .map((byte) => byte.toString(16).padStart(2, '0'))
-        .join('');
-      return { path: input.path, contentHash };
+      return { path: input.path, contentHash: await sha256Hex(input.content) };
     },
-    validateWorkspacePath: async (input) => {
-      const normalizedRoot = input.workspaceRoot.replace(/\\/g, '/').replace(/\/+$/, '');
-      const normalizedPath = input.path.replace(/\\/g, '/');
-      if (!normalizedPath.startsWith(`${normalizedRoot}/`)) return false;
-      return !normalizedPath
-        .slice(normalizedRoot.length + 1)
-        .split('/')
-        .some((part) => part === '..' || part === '.');
-    },
+    validateWorkspacePath: async (input) => isBrowserWorkspacePath(input),
     contentHash: async (input) => {
       const normalizedRoot = input.workspaceRoot.replace(/\\/g, '/').replace(/\/+$/, '');
       const segments = input.workspaceRelativePath.replace(/\\/g, '/').split('/');
@@ -893,14 +862,7 @@ export const browserMockBridge: PlatformBridge = {
         );
       }
       const text = await MockFsModule.readTextFile(`${normalizedRoot}/${segments.join('/')}`);
-      const digest = await globalThis.crypto.subtle.digest(
-        'SHA-256',
-        new TextEncoder().encode(text)
-      );
-      const hex = Array.from(new Uint8Array(digest))
-        .map((byte) => byte.toString(16).padStart(2, '0'))
-        .join('');
-      return `sha256:${hex}`;
+      return `sha256:${await sha256Hex(text)}`;
     },
     resolveInlineReferenceTarget: async (input) => {
       const waitForTestRelease = (
