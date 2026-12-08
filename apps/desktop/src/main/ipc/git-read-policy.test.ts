@@ -1,16 +1,15 @@
-import { access, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { temporaryDirectoryFixture } from '../../test/fixtures/temporary-directories';
+import { access, mkdir, rm, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { exec as execGit, resolveEmbeddedGitDir, resolveGitBinary } from 'dugite';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import { createSterileGitReadRuntime, executeOwnedGitRead } from './git-read-executor';
 import { createMutableSubprocessEnvironment } from './sterile-subprocess-environment';
 import { executeManagedGit, hashManagedGitBlob } from '../workspace-git/native';
-
-const temporaryRepositories: string[] = [];
 
 function shellCommandPath(value: string): string {
   return value.replaceAll('\\', '/').replaceAll('"', '\\"');
@@ -26,15 +25,10 @@ async function exists(path: string): Promise<boolean> {
 }
 
 describe('sterile Git read policy', () => {
-  afterEach(async () => {
-    await Promise.all(
-      temporaryRepositories.splice(0).map((repo) => rm(repo, { recursive: true, force: true }))
-    );
-  });
+  const makeTemporaryDirectory = temporaryDirectoryFixture();
 
   it('enables long Windows paths in the bundled process without changing repository configuration', async () => {
-    const repo = await mkdtemp(join(tmpdir(), 'dnaforge-git-long-path-policy-'));
-    temporaryRepositories.push(repo);
+    const repo = await makeTemporaryDirectory('dnaforge-git-long-path-policy-');
     await execGit(['init', '--quiet'], repo);
     const result = await executeOwnedGitRead({
       args: ['config', '--bool', '--get', 'core.longpaths'],
@@ -49,8 +43,7 @@ describe('sterile Git read policy', () => {
   });
 
   it('stages, commits and reads the original long Unicode notebook path through managed Git', async () => {
-    const scratch = await mkdtemp(join(tmpdir(), 'dnaforge-long-notebook-'));
-    temporaryRepositories.push(scratch);
+    const scratch = await makeTemporaryDirectory('dnaforge-long-notebook-');
     const repo = join(
       scratch,
       'managed-workspaces',
@@ -142,8 +135,7 @@ describe('sterile Git read policy', () => {
   });
 
   it('prevents a repository core.fsmonitor command from executing', async () => {
-    const repo = await mkdtemp(join(tmpdir(), 'dnaforge-git-read-policy-'));
-    temporaryRepositories.push(repo);
+    const repo = await makeTemporaryDirectory('dnaforge-git-read-policy-');
     const trackedPath = join(repo, 'sequence.gb');
     const markerPath = join(repo, 'fsmonitor-ran');
     const helperPath = join(repo, 'fsmonitor-helper.cjs');

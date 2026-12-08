@@ -1,12 +1,12 @@
 // @vitest-environment node
 
+import { temporaryDirectoryFixture } from '../../test/fixtures/temporary-directories';
 import { createHash } from 'node:crypto';
-import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readFile, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import {
   convertTwoBitToFasta,
@@ -21,18 +21,10 @@ const MIXED_TWOBIT = join(PROJECT_ROOT, 'test-fixtures/twobit/mixed.2bit');
 const CHRIV_FASTA_SHA256 = '24558646324f6b0c3ed81fd8a0c336ce998cd62bcda7e36a5cab84f648366ab0';
 const CHRIV_TWOBIT = join(PROJECT_ROOT, 'test-fixtures/indexed/yeast-chrIV/chrIV.2bit');
 
-const temporaryRoots: string[] = [];
+const makeTemporaryDirectory = temporaryDirectoryFixture();
 
-afterEach(async () => {
-  await Promise.all(
-    temporaryRoots.splice(0).map((root) => rm(root, { recursive: true, force: true }))
-  );
-});
-
-async function temporaryRoot(): Promise<string> {
-  const root = await mkdtemp(join(tmpdir(), 'dnaforge-twobit-'));
-  temporaryRoots.push(root);
-  return root;
+function temporaryRoot() {
+  return makeTemporaryDirectory('dnaforge-twobit-');
 }
 
 interface TwoBitRecord {

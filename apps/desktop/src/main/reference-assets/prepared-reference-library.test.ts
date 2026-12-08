@@ -1,9 +1,9 @@
+import { temporaryDirectoryFixture } from '../../test/fixtures/temporary-directories';
 import { createHash } from 'node:crypto';
-import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import {
   REFERENCE_ASSET_PUBLICATION_FILE,
@@ -23,12 +23,8 @@ import {
   referenceAssemblyIdentitySha256V2,
 } from './reference-preparation-manifest';
 
-const temporaryRoots: string[] = [];
-
-async function temporaryCacheRoot(): Promise<string> {
-  const root = await mkdtemp(join(tmpdir(), 'dnaforge-prepared-library-'));
-  temporaryRoots.push(root);
-  return root;
+function temporaryCacheRoot() {
+  return makeTemporaryDirectory('dnaforge-prepared-library-');
 }
 
 function validDefinition(assetCacheKey: string, id = assetCacheKey): Record<string, unknown> {
@@ -148,11 +144,7 @@ async function writePublishedFamily(input: {
   );
 }
 
-afterEach(async () => {
-  await Promise.all(
-    temporaryRoots.splice(0).map((root) => rm(root, { recursive: true, force: true }))
-  );
-});
+const makeTemporaryDirectory = temporaryDirectoryFixture();
 
 describe('prepared reference library', () => {
   it('lists a published v2 sequence-only reference without annotation assets', async () => {

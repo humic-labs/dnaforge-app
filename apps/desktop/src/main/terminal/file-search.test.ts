@@ -1,21 +1,15 @@
+import { temporaryDirectoryFixture } from '../../test/fixtures/temporary-directories';
 import { createRegisteredProjectAuthorityFixture } from '../__tests__/registered-project-authority-fixture';
-import { afterEach, describe, expect, it } from 'vitest';
-import { mkdtemp, mkdir, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { describe, expect, it } from 'vitest';
+import { mkdir, realpath, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { tmpdir } from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { TerminalFileSearch } from './file-search';
 import { NativeDocumentWorkspaces } from '../native-document-workspaces';
 
-const directories: string[] = [];
-afterEach(async () => {
-  await Promise.all(
-    directories.splice(0).map((path) => rm(path, { recursive: true, force: true }))
-  );
-});
+const makeTemporaryDirectory = temporaryDirectoryFixture();
 async function workspace() {
-  const path = await mkdtemp(join(tmpdir(), 'terminal-file-search-'));
-  directories.push(path);
+  const path = await makeTemporaryDirectory('terminal-file-search-');
   return realpath(path);
 }
 async function file(root: string, name: string) {

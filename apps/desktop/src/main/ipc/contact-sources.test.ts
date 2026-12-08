@@ -1,8 +1,8 @@
+import { temporaryDirectoryFixture } from '../../test/fixtures/temporary-directories';
 import { createHash } from 'node:crypto';
-import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { realpath, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
   ContactSourceReadRequest,
   ContactSourceReadResult,
@@ -29,7 +29,6 @@ vi.mock('./path-allowlist', () => ({ resolveCanonicalPath: (path: string) => rea
 
 import { registerContactSourceIpcHandlers } from './contact-sources';
 
-const folders: string[] = [];
 beforeEach(() => {
   mocks.rows = [];
   mocks.roots = [];
@@ -37,13 +36,10 @@ beforeEach(() => {
   mocks.assertCurrent.mockReset();
   mocks.captureReadable.mockReset().mockReturnValue(mocks.assertCurrent);
 });
-afterEach(async () => {
-  await Promise.all(folders.splice(0).map((path) => rm(path, { recursive: true, force: true })));
-});
+const makeTemporaryDirectory = temporaryDirectoryFixture();
 
 async function fixture() {
-  const temporary = await mkdtemp(join(tmpdir(), 'dnaforge-contact-ipc-'));
-  folders.push(temporary);
+  const temporary = await makeTemporaryDirectory('dnaforge-contact-ipc-');
   const root = await realpath(temporary);
   const reference = { id: 'source-reference', chrom: 'chr1', length: 100 };
   const content = JSON.stringify({

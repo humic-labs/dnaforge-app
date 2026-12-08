@@ -1,21 +1,17 @@
+import { temporaryDirectoryFixture } from '../test/fixtures/temporary-directories';
 import { defaultFileInspectOperation } from '../shared/file-document-inspect';
-import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { NativeFileDocumentOwner, type NativeFileDocumentRecord } from './file-document-owner';
 import { writeTextFileAtomicInMain } from './text-file-atomic';
 import type { FileDocumentClientOperation, FileDocumentSnapshot } from '../shared/file-document';
 import { NativeDocumentCommandError } from '../shared/native-document-error';
 
-const roots: string[] = [];
-afterEach(async () => {
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
-});
+const makeTemporaryDirectory = temporaryDirectoryFixture();
 
 async function fixture(name: string, content: string, pause?: () => Promise<void>) {
-  const root = await mkdtemp(join(tmpdir(), 'dnaforge-file-document-'));
-  roots.push(root);
+  const root = await makeTemporaryDirectory('dnaforge-file-document-');
   const path = join(root, name);
   await writeFile(path, content);
   const records = new Map<string, NativeFileDocumentRecord>();

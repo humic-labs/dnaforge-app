@@ -1,17 +1,13 @@
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { temporaryDirectoryFixture } from '../test/fixtures/temporary-directories';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { afterEach, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 import { missingInternalTrackPath, internalTrackFixturePath } from './internal-track-recovery';
 
-const roots: string[] = [];
-afterEach(async () => {
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
-});
+const makeTemporaryDirectory = temporaryDirectoryFixture();
 
 it('checks a narrowly identified former checkout without renderer workspace access', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'old-track-checkout-'));
-  roots.push(root);
+  const root = await makeTemporaryDirectory('old-track-checkout-');
   const relativePath = 'test-fixtures/indexed/signal.bw';
   const path = join(root, relativePath);
   expect(await missingInternalTrackPath(path, relativePath)).toBe(true);
@@ -25,8 +21,7 @@ it('checks a narrowly identified former checkout without renderer workspace acce
 });
 
 it('resolves fixtures from both development and compiled Electron launch directories', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'track-fixture-root-'));
-  roots.push(root);
+  const root = await makeTemporaryDirectory('track-fixture-root-');
   await mkdir(join(root, '.git'));
   const relativePath = 'test-fixtures/indexed/signal.bw';
   for (const start of [join(root, 'apps/desktop'), join(root, 'apps/desktop/out/main')]) {

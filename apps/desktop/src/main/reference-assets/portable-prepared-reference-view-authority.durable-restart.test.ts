@@ -1,6 +1,6 @@
+import { temporaryDirectoryFixture } from '../../test/fixtures/temporary-directories';
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 
 import {
@@ -9,7 +9,7 @@ import {
   packPrepackedAnnotationSearchIndexV1,
   packPrepackedProteinSearchIndexV1,
 } from '@waypoint/genome-data';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { ASSEMBLY_ANNOTATION_SCENE_IPC_CONTRACT } from '../../shared/indexed-genome';
 import {
@@ -35,11 +35,7 @@ import type {
 } from './portable-prepared-reference-hydrator';
 import { PortablePreparedReferenceViewAuthorityV1 } from './portable-prepared-reference-view-authority';
 
-const roots: string[] = [];
-
-afterEach(async () => {
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
-});
+const makeTemporaryDirectory = temporaryDirectoryFixture();
 
 describe('portable prepared-reference durable view admission', () => {
   it('reconstructs the full search capability after restart without rerunning payload workers', async () => {
@@ -95,8 +91,7 @@ describe('portable prepared-reference durable view admission', () => {
 });
 
 async function fullAdmissionFixture() {
-  const root = await mkdtemp(join(tmpdir(), 'dnaforge-portable-full-admission-'));
-  roots.push(root);
+  const root = await makeTemporaryDirectory('dnaforge-portable-full-admission-');
   const generationRoot = join(root, 'generation');
   const familyRoot = join(root, 'family');
   await Promise.all([mkdir(generationRoot, { recursive: true }), mkdir(familyRoot)]);

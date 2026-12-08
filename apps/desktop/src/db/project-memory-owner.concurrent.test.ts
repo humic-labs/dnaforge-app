@@ -1,22 +1,18 @@
 // @vitest-environment node
-import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { temporaryDirectoryFixture } from '../test/fixtures/temporary-directories';
+import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { afterEach, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 import {
   createArtifactCreatedProjectMemoryEvent,
   createProjectMemoryOwner,
   type ProjectMemoryFiles,
 } from './project-memory-owner';
 
-const roots: string[] = [];
-afterEach(async () => {
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
-});
+const makeTemporaryDirectory = temporaryDirectoryFixture();
 
 it('orders journal and projection mutations across owners of the same real project directory', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'fixture-memory-'));
-  roots.push(root);
+  const root = await makeTemporaryDirectory('fixture-memory-');
   const memory = join(root, '.waypoint/project-memory');
   await mkdir(memory, { recursive: true });
   await writeFile(join(memory, 'events.jsonl'), '');

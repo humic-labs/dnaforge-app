@@ -1,8 +1,8 @@
-import { mkdir, mkdtemp, readFile, rm, symlink, truncate, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { temporaryDirectoryFixture } from '../test/fixtures/temporary-directories';
+import { mkdir, readFile, rm, symlink, truncate, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import {
   buildNotebookPackageMetadata,
@@ -22,19 +22,12 @@ const TEST_LIMITS = {
   maxTotalBytes: 512 * 1024 * 1024,
 };
 
-const cleanupRoots: string[] = [];
-
 async function temporaryRoot(name: string): Promise<string> {
-  const root = await mkdtemp(join(tmpdir(), name));
-  cleanupRoots.push(root);
+  const root = await makeTemporaryDirectory(name);
   return root;
 }
 
-afterEach(async () => {
-  await Promise.all(
-    cleanupRoots.splice(0).map((root) => rm(root, { recursive: true, force: true }))
-  );
-});
+const makeTemporaryDirectory = temporaryDirectoryFixture();
 
 async function writeNotebookPackage(workspaceRoot: string): Promise<{
   packageRoot: string;

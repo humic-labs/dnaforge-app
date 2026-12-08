@@ -1,23 +1,16 @@
-import { mkdtemp, mkdir, rm, symlink, unlink, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { temporaryDirectoryFixture } from '../../test/fixtures/temporary-directories';
+import { mkdir, symlink, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import { resolveCanonicalPath } from './path-allowlist';
 import { assertIndexedGenomeWorkspaceAuthority } from './indexed-genome-workspace-authority';
 
-const cleanupPaths: string[] = [];
-
-afterEach(async () => {
-  await Promise.all(
-    cleanupPaths.splice(0).map((path) => rm(path, { recursive: true, force: true }))
-  );
-});
+const makeTemporaryDirectory = temporaryDirectoryFixture();
 
 describe('indexed genome workspace authority', () => {
   it('rejects a source replaced by an outside-workspace symlink after renderer admission', async () => {
-    const fixtureRoot = await mkdtemp(join(tmpdir(), 'dnaforge-indexed-authority-'));
-    cleanupPaths.push(fixtureRoot);
+    const fixtureRoot = await makeTemporaryDirectory('dnaforge-indexed-authority-');
     const workspaceRoot = join(fixtureRoot, 'workspace');
     const outsideRoot = join(fixtureRoot, 'outside');
     await Promise.all([mkdir(workspaceRoot), mkdir(outsideRoot)]);

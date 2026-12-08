@@ -1,23 +1,19 @@
 // @vitest-environment node
 
-import { afterEach, describe, expect, it } from 'vitest';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { temporaryDirectoryFixture } from '../test/fixtures/temporary-directories';
+import { describe, expect, it } from 'vitest';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { executeManagedGit } from './workspace-git/native';
 import { ProjectHistoryOwner } from './project-history-owner';
 
-const roots: string[] = [];
 const allowed = () => {};
 const owner = new ProjectHistoryOwner();
 
-afterEach(async () => {
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
-});
+const makeTemporaryDirectory = temporaryDirectoryFixture();
 
 async function repository() {
-  const root = await mkdtemp(join(tmpdir(), 'project-history-owner-'));
-  roots.push(root);
+  const root = await makeTemporaryDirectory('project-history-owner-');
   await executeManagedGit(root, ['init']);
   await writeFile(join(root, 'first.txt'), 'first\r\n');
   await writeFile(join(root, 'second.txt'), 'second\n');
