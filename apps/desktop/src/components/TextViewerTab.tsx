@@ -374,14 +374,14 @@ export function TextViewerTab({
           if (document instanceof FileDocumentClient) {
             try {
               await document.load(readText);
+              if (document.snapshot?.dirty || document.snapshot?.recoveryId) await readText();
+              else if (document.snapshot?.diskContent) {
+                binary = isBinaryContent(
+                  new TextEncoder().encode(document.snapshot.diskContent.slice(0, 8192))
+                );
+              }
             } catch (error) {
               if ((await readText()) !== null) throw error;
-            }
-            if (document.snapshot?.dirty || document.snapshot?.recoveryId) await readText();
-            else if (document.snapshot?.diskContent) {
-              binary = isBinaryContent(
-                new TextEncoder().encode(document.snapshot.diskContent.slice(0, 8192))
-              );
             }
           } else {
             const text = await readText();
