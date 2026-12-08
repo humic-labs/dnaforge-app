@@ -2,7 +2,6 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { OrganizationRegistryView } from '../../../../shared/org-registry-sync';
 import type { WorkspaceSyncOrganizationSummary } from '../../../../shared/workspace-sync-ipc';
-import { UnconnectedFilterButton } from './RegistryFailedTag';
 import {
   OrganizationRegistryTable,
   RegistryScopeControls,
@@ -209,26 +208,6 @@ describe('Registry scope surface', () => {
         { projectIds: [projectA, projectB] }
       )
     ).toEqual([]);
-  });
-
-  it('hides an empty unresolved-links filter but keeps an active filter clearable', () => {
-    const onClick = vi.fn();
-    const view = render(
-      <UnconnectedFilterButton active={false} count={0} onClick={onClick} testId="unresolved" />
-    );
-    expect(screen.queryByTestId('unresolved')).not.toBeInTheDocument();
-    view.rerender(
-      <UnconnectedFilterButton active count={0} onClick={onClick} testId="unresolved" />
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Unresolved links (0)' }));
-    expect(onClick).toHaveBeenCalledTimes(1);
-    view.rerender(
-      <UnconnectedFilterButton active={false} count={2} onClick={onClick} testId="unresolved" />
-    );
-    expect(screen.getByRole('button', { name: 'Unresolved links (2)' })).toHaveAttribute(
-      'aria-pressed',
-      'false'
-    );
   });
 
   it('shows canonical organization provenance and every project placement', () => {
