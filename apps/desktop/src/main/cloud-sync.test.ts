@@ -1,3 +1,8 @@
+import {
+  writeNotebookSyncPackage,
+  writeNotebookWithLegacyCopy,
+  writeDuplicateNotebookId,
+} from './__tests__/notebook-sync-fixtures';
 import { mkdir, mkdtemp, rm, symlink, truncate, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -82,7 +87,7 @@ describe('cloud sync snapshot producer', () => {
 
   it('excludes a notebook asset above the bundle cap without rejecting its authority', async () => {
     tempRoot = await mkdtemp(join(tmpdir(), 'dnaforge-cloud-sync-large-notebook-asset-'));
-    await writeCloudNotebookPackage(tempRoot, 'Lab notes', 'page-large-asset');
+    await writeNotebookSyncPackage(tempRoot, 'Lab notes', 'page-large-asset');
     const privateAsset = join(tempRoot, 'Lab notes', 'assets', 'reads.fastq');
     await mkdir(join(tempRoot, 'Lab notes', 'assets'), { recursive: true });
     await writeFile(privateAsset, '');
@@ -108,7 +113,7 @@ describe('cloud sync snapshot producer', () => {
 
   it('excludes a notebook package atomically when its migration archive exceeds the bundle cap', async () => {
     tempRoot = await mkdtemp(join(tmpdir(), 'dnaforge-cloud-sync-large-notebook-archive-'));
-    await writeCloudNotebookPackage(tempRoot, 'Lab notes', 'page-large-archive');
+    await writeNotebookSyncPackage(tempRoot, 'Lab notes', 'page-large-archive');
     await writeFile(join(tempRoot, 'plasmid.gb'), 'LOCUS       TEST\nORIGIN\n//\n', 'utf8');
     const archivePath = join(tempRoot, 'Lab notes', '.forge', 'migrations', 'legacy.json');
     await mkdir(join(tempRoot, 'Lab notes', '.forge', 'migrations'), { recursive: true });
@@ -346,45 +351,7 @@ describe('cloud sync snapshot producer', () => {
 
   it('rejects the transitional state where legacy and v2 notebook authorities coexist', async () => {
     tempRoot = await mkdtemp(join(tmpdir(), 'dnaforge-cloud-sync-dual-notebook-'));
-    const packageRoot = join(tempRoot, 'Lab notes');
-    const canonical = serializeNotebookMarkdown({
-      identity: { id: 'page-dual', title: 'Lab notes', formatVersion: 2 },
-      content: { type: 'doc', content: [{ type: 'paragraph' }] },
-    });
-    await mkdir(join(packageRoot, '.forge', 'migrations'), { recursive: true });
-    await writeFile(join(packageRoot, 'Lab notes.md'), canonical.markdown, 'utf8');
-    await writeFile(join(packageRoot, '.forge', 'migrations', 'legacy.json'), '{}', 'utf8');
-    await writeFile(
-      join(packageRoot, '.forge', 'notebook.json'),
-      serializeNotebookPackageMetadata(
-        buildNotebookPackageMetadata({
-          id: 'page-dual',
-          title: 'Lab notes',
-          markdownFileName: 'Lab notes.md',
-          updatedAt: '2026-08-25T00:00:00.000Z',
-          migration: {
-            fromFormatVersion: 1,
-            completedAt: '2026-08-25T00:00:00.000Z',
-            archivePath: 'migrations/legacy.json',
-            sourceShape: 'legacy-wpnote',
-          },
-        })
-      ),
-      'utf8'
-    );
-    await writeFile(
-      join(tempRoot, 'old-copy.wpnote.json'),
-      JSON.stringify({
-        schema: 'waypoint.notebook.v1',
-        kind: 'notebook',
-        id: 'page-dual',
-        title: 'Old copy',
-        content: { type: 'doc', content: [{ type: 'paragraph' }] },
-        storage: { type: 'database', table: 'pages', id: 'page-dual' },
-        updatedAt: '2026-08-24T00:00:00.000Z',
-      }),
-      'utf8'
-    );
+    await writeNotebookWithLegacyCopy(tempRoot);
 
     await expect(
       buildShareBundle({
@@ -396,21 +363,7 @@ describe('cloud sync snapshot producer', () => {
 
   it('rejects a portable notebook id shared by a v2 package and a loose legacy file', async () => {
     tempRoot = await mkdtemp(join(tmpdir(), 'dnaforge-cloud-sync-mixed-duplicate-'));
-    await writeCloudNotebookPackage(tempRoot, 'Notebook package', 'shared-mixed-id');
-    await mkdir(join(tempRoot, 'archive'), { recursive: true });
-    await writeFile(
-      join(tempRoot, 'archive', 'old.wpnote.json'),
-      `${JSON.stringify({
-        schema: 'waypoint.notebook.v1',
-        kind: 'notebook',
-        id: 'shared-mixed-id',
-        title: 'Old loose notebook',
-        content: { type: 'doc', content: [{ type: 'paragraph' }] },
-        storage: { type: 'database', table: 'pages', id: 'shared-mixed-id' },
-        updatedAt: '2026-08-24T00:00:00.000Z',
-      })}\n`,
-      'utf8'
-    );
+    await writeDuplicateNotebookId(tempRoot);
 
     await expect(
       buildShareBundle({
@@ -455,9 +408,9 @@ describe('cloud sync snapshot producer', () => {
     'refuses to produce a cloud bundle containing %s notebook authority',
     async (nestedShape) => {
       tempRoot = await mkdtemp(join(tmpdir(), 'dnaforge-cloud-sync-nested-notebook-'));
-      await writeCloudNotebookPackage(tempRoot, 'Outer', 'outer-page');
+      await writeNotebookSyncPackage(tempRoot, 'Outer', 'outer-page');
       if (nestedShape === 'nested-v2') {
-        await writeCloudNotebookPackage(join(tempRoot, 'Outer'), 'Inner', 'inner-page');
+        await writeNotebookSyncPackage(join(tempRoot, 'Outer'), 'Inner', 'inner-page');
       } else {
         await mkdir(join(tempRoot, 'Outer', 'assets'), { recursive: true });
         await writeFile(
@@ -488,8 +441,8 @@ describe('cloud sync snapshot producer', () => {
     tempRoot = await mkdtemp(join(tmpdir(), 'dnaforge-cloud-sync-root-collision-a-'));
     const secondRoot = await mkdtemp(join(tmpdir(), 'dnaforge-cloud-sync-root-collision-b-'));
     try {
-      await writeCloudNotebookPackage(tempRoot, 'Lab notes', 'page-a');
-      await writeCloudNotebookPackage(secondRoot, 'Lab notes', 'page-b');
+      await writeNotebookSyncPackage(tempRoot, 'Lab notes', 'page-a');
+      await writeNotebookSyncPackage(secondRoot, 'Lab notes', 'page-b');
 
       await expect(
         buildShareBundle({
@@ -530,35 +483,3 @@ describe('cloud sync snapshot producer', () => {
     ).rejects.toThrow(/ENOENT|no such file|missing or unreadable|regular file|not restorable/i);
   });
 });
-
-async function writeCloudNotebookPackage(
-  workspaceRoot: string,
-  title: string,
-  id: string
-): Promise<void> {
-  const packageRoot = join(workspaceRoot, title);
-  const canonical = serializeNotebookMarkdown({
-    identity: { id, title, formatVersion: 2 },
-    content: {
-      type: 'doc',
-      content: [{ type: 'paragraph', content: [{ type: 'text', text: title }] }],
-    },
-  });
-  await mkdir(join(packageRoot, '.forge', 'blocks'), { recursive: true });
-  await writeFile(join(packageRoot, `${title}.md`), canonical.markdown, 'utf8');
-  for (const payload of canonical.payloads) {
-    await writeFile(join(packageRoot, payload.relativePath), payload.content, 'utf8');
-  }
-  await writeFile(
-    join(packageRoot, '.forge', 'notebook.json'),
-    serializeNotebookPackageMetadata(
-      buildNotebookPackageMetadata({
-        id,
-        title,
-        markdownFileName: `${title}.md`,
-        updatedAt: '2026-08-25T00:00:00.000Z',
-      })
-    ),
-    'utf8'
-  );
-}
