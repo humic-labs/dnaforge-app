@@ -417,8 +417,10 @@ ALLOWED_CORS_HEADERS = [
     "X-DNAForge-Agent-Identity",
     "X-DNAForge-API-Key",
     "X-DNAForge-Canary-Token",
+    "X-DNAForge-Request-Priority",
     "X-DNAForge-Session",
     "X-DNAForge-Source-Token",
+    "X-DNAForge-Track-Key",
     "X-DNAForge-Turn-Id",
 ]
 EXPOSED_CORS_HEADERS = [
@@ -427,6 +429,7 @@ EXPOSED_CORS_HEADERS = [
     "Content-Range",
     "ETag",
     "Last-Modified",
+    "Retry-After",
     "X-Waypoint-Coverage-Contract",
     "X-Waypoint-Coverage-Source",
     "X-Structure-Format",

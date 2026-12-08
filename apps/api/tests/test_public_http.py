@@ -555,3 +555,272 @@ async def test_send_error_closes_the_per_hop_pinned_client(
         await client.aclose()
 
     assert pinned_close_count == 1
+
+
+@pytest.mark.asyncio
+async def test_validated_origin_pool_reuses_persistent_keepalive_connection() -> None:
+    async def resolver(
+        _host: str, port: int, *, type: socket.SocketKind
+    ) -> list[tuple]:
+        assert type == socket.SOCK_STREAM
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("1.1.1.1", port))]
+
+    backend = _RecordingBackend(
+        [
+            b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\naa"
+            b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nbb"
+            b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\ncc"
+        ]
+    )
+    pool = public_http_module.ValidatedOriginPool(
+        resolver=resolver, network_backend=backend, http2=False
+    )
+    client = httpx.AsyncClient()
+    try:
+        boundary = PublicHttpBoundary(
+            client, resolver=resolver, network_backend=backend, origin_pool=pool
+        )
+        bodies: list[bytes] = []
+        for idx in range(3):
+            response, _ = await boundary.open_get(
+                f"https://example.org/chunk-{idx}",
+                accept="application/octet-stream",
+                user_agent="DNAForge/test",
+                timeout=httpx.Timeout(2.0),
+            )
+            try:
+                bodies.append(await response.aread())
+            finally:
+                await response.aclose()
+    finally:
+        await pool.aclose()
+        await client.aclose()
+
+    assert bodies == [b"aa", b"bb", b"cc"]
+    assert backend.connect_targets == [("1.1.1.1", 443)]
+
+
+@pytest.mark.asyncio
+async def test_validated_origin_pool_transparently_retries_stale_keepalive_socket() -> None:
+    async def resolver(
+        _host: str, port: int, *, type: socket.SocketKind
+    ) -> list[tuple]:
+        assert type == socket.SOCK_STREAM
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("1.1.1.1", port))]
+
+    class _StaleOnceBackend(_RecordingBackend):
+        async def connect_tcp(
+            self,
+            host: str,
+            port: int,
+            timeout: float | None = None,
+            local_address: str | None = None,
+            socket_options: Iterable[object] | None = None,
+        ) -> httpcore.AsyncNetworkStream:
+            self.connect_targets.append((host, port))
+            if len(self.connect_targets) == 1:
+                stream = _RecordingStream(
+                    [b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok", b""],
+                    writes=self.writes,
+                    server_hostnames=self.server_hostnames,
+                )
+            else:
+                stream = _RecordingStream(
+                    [b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nfresh"],
+                    writes=self.writes,
+                    server_hostnames=self.server_hostnames,
+                )
+            self.streams.append(stream)
+            return stream
+
+    backend = _StaleOnceBackend([])
+    stale_retries: list[str] = []
+    pool = public_http_module.ValidatedOriginPool(
+        resolver=resolver, network_backend=backend, http2=False
+    )
+    client = httpx.AsyncClient()
+    try:
+        boundary = PublicHttpBoundary(
+            client, resolver=resolver, network_backend=backend, origin_pool=pool
+        )
+        r1, _ = await boundary.open_get(
+            "https://example.org/one",
+            accept="application/octet-stream",
+            user_agent="DNAForge/test",
+            timeout=httpx.Timeout(2.0),
+            on_stale_retry=stale_retries.append,
+        )
+        assert await r1.aread() == b"ok"
+        await r1.aclose()
+
+        r2, _ = await boundary.open_get(
+            "https://example.org/two",
+            accept="application/octet-stream",
+            user_agent="DNAForge/test",
+            timeout=httpx.Timeout(2.0),
+            on_stale_retry=stale_retries.append,
+        )
+        assert await r2.aread() == b"fresh"
+        await r2.aclose()
+    finally:
+        await pool.aclose()
+        await client.aclose()
+
+    assert stale_retries == ["https://example.org:443"]
+    assert backend.connect_targets == [("1.1.1.1", 443), ("1.1.1.1", 443)]
+
+
+@pytest.mark.asyncio
+async def test_happy_eyeballs_races_ipv4_when_ipv6_stalls() -> None:
+    async def dual_stack_resolver(
+        _host: str, port: int, *, type: socket.SocketKind
+    ) -> list[tuple]:
+        assert type == socket.SOCK_STREAM
+        return [
+            (
+                socket.AF_INET6,
+                socket.SOCK_STREAM,
+                6,
+                "",
+                ("2606:4700:4700::1111", port, 0, 0),
+            ),
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("1.1.1.1", port)),
+        ]
+
+    stalled_cancelled = asyncio.Event()
+
+    class _DualStackBackend(_RecordingBackend):
+        async def connect_tcp(
+            self,
+            host: str,
+            port: int,
+            timeout: float | None = None,
+            local_address: str | None = None,
+            socket_options: Iterable[object] | None = None,
+        ) -> httpcore.AsyncNetworkStream:
+            self.connect_targets.append((host, port))
+            if ":" in host:
+                try:
+                    await asyncio.sleep(5.0)
+                except asyncio.CancelledError:
+                    stalled_cancelled.set()
+                    raise
+                raise httpcore.ConnectTimeout("stalled ipv6")
+            stream = _RecordingStream(
+                [b"HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\nfast"],
+                writes=self.writes,
+                server_hostnames=self.server_hostnames,
+            )
+            self.streams.append(stream)
+            return stream
+
+    backend = _DualStackBackend([])
+    pool = public_http_module.ValidatedOriginPool(
+        resolver=dual_stack_resolver,
+        network_backend=backend,
+        happy_eyeballs_delay_s=0.02,
+        http2=False,
+    )
+    client = httpx.AsyncClient()
+    try:
+        boundary = PublicHttpBoundary(
+            client,
+            resolver=dual_stack_resolver,
+            network_backend=backend,
+            origin_pool=pool,
+        )
+        response, _ = await boundary.open_get(
+            "https://dual.example/data",
+            accept="application/octet-stream",
+            user_agent="DNAForge/test",
+            timeout=httpx.Timeout(2.0),
+        )
+        assert await response.aread() == b"fast"
+        await response.aclose()
+    finally:
+        await pool.aclose()
+        await client.aclose()
+
+    assert stalled_cancelled.is_set()
+    assert backend.connect_targets == [("2606:4700:4700::1111", 443), ("1.1.1.1", 443)]
+
+
+@pytest.mark.asyncio
+async def test_watchdog_stream_aborts_mid_body_stall_within_idle_budget() -> None:
+    class _StallingStream(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            yield b"head"
+            await asyncio.sleep(5.0)
+            yield b"tail"
+
+    async def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(206, stream=_StallingStream())
+
+    async def resolver(
+        _host: str, port: int, *, type: socket.SocketKind
+    ) -> list[tuple]:
+        assert type == socket.SOCK_STREAM
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("1.1.1.1", port))]
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    try:
+        boundary = PublicHttpBoundary(client, resolver=resolver)
+        response, _ = await boundary.open_get(
+            "https://example.org/stall",
+            accept="application/octet-stream",
+            user_agent="DNAForge/test",
+            timeout=httpx.Timeout(2.0),
+            idle_read_s=0.03,
+            total_s=1.0,
+        )
+        chunks: list[bytes] = []
+        with pytest.raises(httpx.ReadTimeout, match="stalled"):
+            async for chunk in response.aiter_raw():
+                chunks.append(chunk)
+        assert chunks == [b"head"]
+    finally:
+        await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_pooled_dialer_rejects_dns_rebinding_to_private_address_after_ttl() -> None:
+    now = [100.0]
+    calls = 0
+
+    async def rebinding_resolver(
+        _host: str, port: int, *, type: socket.SocketKind
+    ) -> list[tuple]:
+        nonlocal calls
+        assert type == socket.SOCK_STREAM
+        calls += 1
+        ip = "1.1.1.1" if calls == 1 else "127.0.0.1"
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (ip, port))]
+
+    backend = _RecordingBackend(
+        [b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok"]
+    )
+    pool = public_http_module.ValidatedOriginPool(
+        resolver=rebinding_resolver,
+        network_backend=backend,
+        dns_ttl_s=10.0,
+        clock=lambda: now[0],
+        http2=False,
+    )
+    client = httpx.AsyncClient()
+    try:
+        boundary = PublicHttpBoundary(
+            client, resolver=rebinding_resolver, network_backend=backend, origin_pool=pool
+        )
+        dest = await boundary.validate_destination("https://rebind.example/a")
+        r1 = await pool.send_get(dest, headers={"Accept": "*/*"})
+        assert await r1.aread() == b"ok"
+        await r1.aclose()
+
+        now[0] += 15.0
+        with pytest.raises(PublicHttpBoundaryError, match="public host"):
+            await pool.send_get(dest, headers={"Accept": "*/*"})
+    finally:
+        await pool.aclose()
+        await client.aclose()
+
+    assert backend.connect_targets == [("1.1.1.1", 443)]

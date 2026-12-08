@@ -38,6 +38,8 @@ from .htsget import (
     HtsgetService,
     HtsgetSession,
 )
+from .origin_control import OriginHealthSnapshot, RequestPriority
+from .paged_block_store import PagedStoreStats
 from .paper_graph import (
     PaperReferenceGraph,
     PaperReferenceRecordResult,
@@ -885,9 +887,50 @@ class ExternalResourcesService:
         )
 
     async def read_remote_track_range(
-        self, source_token: str, start: int, length: int
+        self,
+        source_token: str,
+        start: int,
+        length: int,
+        *,
+        priority: RequestPriority = RequestPriority.CORE,
+        track_key: str | None = None,
     ) -> RemoteRangeRead:
-        return await self._ucsc.read_remote_track_range(source_token, start, length)
+        return await self._ucsc.read_remote_track_range(
+            source_token,
+            start,
+            length,
+            priority=priority,
+            track_key=track_key,
+        )
+
+    def origin_health_snapshots(
+        self, origin_or_url: str | None = None
+    ) -> list[OriginHealthSnapshot]:
+        return self._remote_range.origin_health_snapshots(origin_or_url)
+
+    def paged_cache_stats(self) -> PagedStoreStats:
+        return self._remote_range.paged_cache_stats()
+
+    async def reset_remote_origin(
+        self, origin_or_url: str | None = None
+    ) -> list[OriginHealthSnapshot]:
+        await self._remote_range.origin_control.reset_origin(origin_or_url)
+        return self._remote_range.origin_health_snapshots(origin_or_url)
+
+    async def notify_remote_origin_lifecycle(
+        self,
+        event: Literal["suspend", "wake", "online", "offline", "network_changed"],
+    ) -> list[OriginHealthSnapshot]:
+        control = self._remote_range.origin_control
+        if event == "suspend":
+            await control.notify_system_suspend()
+        elif event == "wake":
+            await control.notify_system_wake()
+        elif event == "offline":
+            await control.notify_network_change(online=False)
+        else:
+            await control.notify_network_change(online=True)
+        return self._remote_range.origin_health_snapshots()
 
     async def get_remote_track_grant(self, source_token: str) -> RemoteRangeGrant:
         return await self._ucsc.get_remote_track_grant(source_token)

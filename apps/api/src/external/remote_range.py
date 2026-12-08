@@ -11,7 +11,6 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
-import logging
 import os
 import re
 import secrets
@@ -39,13 +38,30 @@ from .credential_broker import (
     CredentialBroker,
     CredentialBrokerError,
 )
+from .origin_control import (
+    OriginControlPlane,
+    OriginFailureClass,
+    OriginHealthSnapshot,
+    OriginUnavailableError,
+    RequestPriority,
+    canonical_origin,
+    classify_http_status,
+    classify_transport_exception,
+)
+from .paged_block_store import (
+    DEFAULT_PAGE_SIZE,
+    PagedBlockStore,
+    PagedStoreStats,
+)
 from .persistent_track_cache import PersistentTrackCache
 from .public_http import (
     PublicHttpBoundary,
     PublicHttpBoundaryError,
+    ValidatedOriginPool,
     ValidatedPublicDestination,
     resolve_host,
 )
+from .ref_counted_flight import RefCountedFlight
 
 RemoteIndexedFormat = Literal[
     "bigwig",
@@ -74,7 +90,6 @@ _MAX_READ_BYTES = 8 * 1024 * 1024
 _CONTENT_HASH_CHUNK_BYTES = _MAX_READ_BYTES
 _MAX_TOKENS = 64
 _TOKEN_TTL_S = 30 * 60
-_MAX_CACHE_BYTES = 64 * 1024 * 1024
 _MAX_CONCURRENT_READS_PER_SOURCE = 4
 _MAX_PERSISTENCE_QUEUE_BYTES = 16 * 1024 * 1024
 _MAX_PERSISTENCE_QUEUE_ITEMS = 8
@@ -94,11 +109,19 @@ class RemoteRangeSourceError(Exception):
         failure_kind: str = "source_invalid",
         retryable: bool = False,
         status_code: int | None = None,
+        origin: str | None = None,
+        origin_phase: str | None = None,
+        failure_class: str | None = None,
+        retry_after_s: float | None = None,
     ) -> None:
         super().__init__(message)
         self.failure_kind = failure_kind
         self.retryable = retryable
         self.status_code = status_code
+        self.origin = origin
+        self.origin_phase = origin_phase
+        self.failure_class = failure_class
+        self.retry_after_s = retry_after_s
 
 
 @dataclass(frozen=True)
@@ -138,6 +161,10 @@ class _BoundedHttpResponse:
     status_code: int
     headers: httpx.Headers
     content: bytes
+    origin: str | None = None
+    origin_phase: str | None = None
+    failure_class: str | None = None
+    retry_after_s: float | None = None
 
 
 @dataclass(frozen=True)
@@ -192,6 +219,10 @@ class RemoteRangeService:
         persistent_cache: PersistentTrackCache | None = None,
         credential_broker: CredentialBroker | None = None,
         network_backend: httpcore.AsyncNetworkBackend | None = None,
+        origin_control: OriginControlPlane | None = None,
+        origin_pool: ValidatedOriginPool | None = None,
+        paged_store: PagedBlockStore | None = None,
+        page_size: int = DEFAULT_PAGE_SIZE,
     ) -> None:
         self._client = client
         self._resolver = resolver or resolve_host
@@ -208,30 +239,80 @@ class RemoteRangeService:
         self._read_limiters: dict[tuple[str, str], _SourceReadLimiter] = {}
         self._retired_snapshots: dict[str, tuple[_SourceReadLimiter, int]] = {}
         self._managed_snapshot_bytes = 0
-        self._cache: OrderedDict[tuple[str, str, int, int], bytes] = OrderedDict()
-        self._cache_bytes = 0
-        self._range_single_flight = AsyncSingleFlight[
+        self._owns_origin_pool = origin_pool is None
+        self._origin_pool = origin_pool or ValidatedOriginPool(
+            resolver=self._resolve_dynamic,
+            network_backend=self._network_backend,
+            clock=self._clock,
+        )
+        self._origin_control = origin_control or OriginControlPlane(
+            clock=self._clock,
+            on_flush_origin=self._origin_pool.flush_origin,
+            on_flush_all=self._origin_pool.flush_all,
+        )
+        self._owns_paged_store = paged_store is None
+        self._paged_store = paged_store or PagedBlockStore(
+            page_size=page_size,
+            persistent_cache=self._persistent_cache,
+            persistence_queue_bytes=_MAX_PERSISTENCE_QUEUE_BYTES,
+            persistence_queue_items=_MAX_PERSISTENCE_QUEUE_ITEMS,
+        )
+        self._local_range_single_flight = AsyncSingleFlight[
             tuple[str, str, int, int], bytes
         ]()
-        self._content_sha256_single_flight = AsyncSingleFlight[str, str]()
-        self._persistence_queue: asyncio.Queue[tuple[str, str, int, bytes]] = (
-            asyncio.Queue(maxsize=_MAX_PERSISTENCE_QUEUE_ITEMS)
-        )
-        self._persistence_queued_bytes = 0
-        self._persistence_worker: asyncio.Task[None] | None = None
+        self._content_sha256_single_flight = RefCountedFlight[str, str]()
         self._closing = False
         self._lock = asyncio.Lock()
 
+    async def _resolve_dynamic(
+        self, host: str, port: int, *, type: socket.SocketKind
+    ) -> list[tuple]:
+        return await self._resolver(host, port, type=type)
+
+    @property
+    def origin_control(self) -> OriginControlPlane:
+        return self._origin_control
+
+    @property
+    def origin_pool(self) -> ValidatedOriginPool:
+        return self._origin_pool
+
+    @property
+    def paged_store(self) -> PagedBlockStore:
+        return self._paged_store
+
+    @property
+    def _persistence_queue(self) -> asyncio.Queue[tuple[str, str, int, bytes, int]]:
+        return self._paged_store._persistence_queue
+
+    @property
+    def _persistence_queued_bytes(self) -> int:
+        return self._paged_store._persistence_queued_bytes
+
+    @property
+    def _persistence_worker(self) -> asyncio.Task[None] | None:
+        return self._paged_store._persistence_worker
+
+    async def drain_persistence(self) -> None:
+        await self._paged_store.drain_persistence()
+
+    def origin_health_snapshots(
+        self, origin_or_url: str | None = None
+    ) -> list[OriginHealthSnapshot]:
+        if origin_or_url is not None:
+            return [self._origin_control.snapshot(origin_or_url)]
+        return self._origin_control.snapshots()
+
+    def paged_cache_stats(self) -> PagedStoreStats:
+        return self._paged_store.stats()
+
     async def aclose(self) -> None:
         self._closing = True
-        worker = self._persistence_worker
-        if worker is not None:
-            await self._persistence_queue.join()
-            worker.cancel()
-            await asyncio.gather(worker, return_exceptions=True)
-            self._persistence_worker = None
-        if self._persistent_cache is not None:
-            await asyncio.to_thread(self._persistent_cache.close)
+        await self._content_sha256_single_flight.aclose()
+        if self._owns_paged_store:
+            await self._paged_store.aclose()
+        if self._owns_origin_pool:
+            await self._origin_pool.aclose()
         async with self._lock:
             for token in list(self._sources):
                 self._remove_source_locked(token)
@@ -272,6 +353,8 @@ class RemoteRangeService:
             allowed_hosts=allowed_hosts,
             max_body_bytes=_PROBE_BYTES,
             authorization=authorization,
+            priority=RequestPriority.CORE,
+            track_key=provenance_id or "admit",
         )
         probe, total_length = await self._validated_partial_response(
             response,
@@ -526,18 +609,101 @@ class RemoteRangeService:
                 snapshot_directory,
                 source.byte_length,
             )
-            response, final_url = await self._open_public_get(
-                source.canonical_url,
-                allowed_hosts=source.allowed_hosts,
-                authorization=source.authorization,
-            )
+            target_origin = canonical_origin(source.canonical_url)
             try:
+                lease = await self._origin_control.acquire(
+                    target_origin,
+                    priority=RequestPriority.CORE,
+                    track_key=source.provenance_id or source.source_key,
+                )
+            except OriginUnavailableError as exc:
+                raise _origin_unavailable_to_range_error(exc) from exc
+
+            started = self._clock()
+            watchdogs = lease.watchdogs
+            response: httpx.Response | None = None
+            bytes_received = False
+            try:
+                response, final_url = await self._open_public_get(
+                    source.canonical_url,
+                    allowed_hosts=source.allowed_hosts,
+                    authorization=source.authorization,
+                    connect_s=watchdogs.connect_s,
+                    ttfb_s=watchdogs.ttfb_s,
+                    idle_read_s=max(15.0, watchdogs.idle_read_s),
+                    total_s=max(300.0, watchdogs.total_s),
+                )
+            except asyncio.CancelledError:
+                self._origin_control.release_failure(
+                    lease, "cancelled", message="Request cancelled"
+                )
+                raise
+            except PublicHttpBoundaryError as exc:
+                failure_class = _classify_boundary_error(exc)
+                self._origin_control.release_failure(
+                    lease,
+                    failure_class,
+                    message=str(exc),
+                    is_connect_failure=(failure_class == "transient_network"),
+                )
+                snap = self._origin_control.snapshot(lease.origin)
+                raise _translate_boundary_error(
+                    exc,
+                    origin=lease.origin,
+                    origin_phase=snap.phase,
+                    failure_class=failure_class,
+                    retry_after_s=snap.retry_after_s,
+                ) from exc
+            except httpx.TransportError as exc:
+                failure_class = _effective_transport_failure_class(
+                    exc, bytes_received=False
+                )
+                self._origin_control.release_failure(
+                    lease,
+                    failure_class,
+                    message=str(exc) or type(exc).__name__,
+                    is_connect_failure=_is_connect_transport_error(exc),
+                )
+                snap = self._origin_control.snapshot(lease.origin)
+                raise RemoteRangeSourceError(
+                    "The remote source could not be reached",
+                    failure_kind="remote_unreachable",
+                    retryable=failure_class
+                    in ("transient_network", "network_offline", "rate_limited"),
+                    origin=lease.origin,
+                    origin_phase=snap.phase,
+                    failure_class=failure_class,
+                    retry_after_s=snap.retry_after_s,
+                ) from exc
+            except BaseException:
+                self._origin_control.release_failure(lease, "permanent_protocol")
+                raise
+
+            try:
+                bytes_received = True
                 if final_url != source.canonical_url:
+                    self._origin_control.release_failure(lease, "source_mutated")
+                    await self._paged_store.invalidate_generation(
+                        source.source_key, source.generation_key
+                    )
                     raise RemoteRangeSourceError(
                         "The remote genomic source redirect changed",
                         failure_kind="source_changed",
+                        origin=lease.origin,
+                        failure_class="source_mutated",
                     )
                 if response.status_code != 200:
+                    failure_class, retry_after_s = classify_http_status(
+                        response.status_code,
+                        retry_after=response.headers.get("Retry-After"),
+                    )
+                    self._origin_control.release_failure(
+                        lease,
+                        failure_class,
+                        message=_remote_http_failure_message(response.status_code),
+                        retry_after_s=retry_after_s,
+                    )
+                    snap = self._origin_control.snapshot(lease.origin)
                     raise RemoteRangeSourceError(
                         _remote_http_failure_message(response.status_code),
                         failure_kind="remote_http_error",
@@ -545,6 +711,14 @@ class RemoteRangeService:
                             response.status_code
                         ),
                         status_code=response.status_code,
+                        origin=lease.origin,
+                        origin_phase=snap.phase,
+                        failure_class=failure_class,
+                        retry_after_s=(
+                            retry_after_s
+                            if retry_after_s is not None
+                            else snap.retry_after_s
+                        ),
                     )
 
                 raw_content_length = response.headers.get("Content-Length")
@@ -552,26 +726,47 @@ class RemoteRangeService:
                     try:
                         content_length = int(raw_content_length)
                     except ValueError as exc:
+                        self._origin_control.release_failure(
+                            lease, "permanent_protocol"
+                        )
                         raise RemoteRangeSourceError(
                             "The remote genomic source returned an invalid length"
                         ) from exc
                     if content_length != source.byte_length:
+                        self._origin_control.release_failure(lease, "source_mutated")
+                        await self._paged_store.invalidate_generation(
+                            source.source_key, source.generation_key
+                        )
                         raise RemoteRangeSourceError(
                             "The remote genomic source length changed",
                             failure_kind="source_changed",
+                            origin=lease.origin,
+                            failure_class="source_mutated",
                         )
 
                 etag = _clean_header(response.headers.get("ETag"))
                 last_modified = _clean_header(response.headers.get("Last-Modified"))
                 if source.etag and etag != source.etag:
+                    self._origin_control.release_failure(lease, "source_mutated")
+                    await self._paged_store.invalidate_generation(
+                        source.source_key, source.generation_key
+                    )
                     raise RemoteRangeSourceError(
                         "The remote genomic source validator changed",
                         failure_kind="source_changed",
+                        origin=lease.origin,
+                        failure_class="source_mutated",
                     )
                 if source.last_modified and last_modified != source.last_modified:
+                    self._origin_control.release_failure(lease, "source_mutated")
+                    await self._paged_store.invalidate_generation(
+                        source.source_key, source.generation_key
+                    )
                     raise RemoteRangeSourceError(
                         "The remote genomic source validator changed",
                         failure_kind="source_changed",
+                        origin=lease.origin,
+                        failure_class="source_mutated",
                     )
 
                 snapshot, snapshot_path = await _create_managed_snapshot_off_loop(
@@ -590,6 +785,8 @@ class RemoteRangeService:
                             raise RemoteRangeSourceError(
                                 "The remote genomic source length changed",
                                 failure_kind="source_changed",
+                                origin=lease.origin,
+                                failure_class="source_mutated",
                             )
                         digest.update(chunk)
                         pending.extend(chunk)
@@ -613,6 +810,8 @@ class RemoteRangeService:
                         raise RemoteRangeSourceError(
                             "The remote genomic source returned a truncated body",
                             failure_kind="source_changed",
+                            origin=lease.origin,
+                            failure_class="source_mutated",
                         )
                     if pending:
                         payload = bytes(pending)
@@ -631,6 +830,8 @@ class RemoteRangeService:
                         raise RemoteRangeSourceError(
                             "The remote genomic source returned a truncated body",
                             failure_kind="source_changed",
+                            origin=lease.origin,
+                            failure_class="source_mutated",
                         )
                     await _run_snapshot_operation(
                         _finalize_managed_snapshot, snapshot
@@ -652,7 +853,15 @@ class RemoteRangeService:
                         raise RemoteRangeSourceError(
                             "The remote genomic source changed format",
                             failure_kind="source_changed",
+                            origin=lease.origin,
+                            failure_class="source_mutated",
                         ) from exc
+                    rtt_ms = max(0.0, (self._clock() - started) * 1000.0)
+                    self._origin_control.release_success(
+                        lease,
+                        rtt_ms=rtt_ms,
+                        protocol=_response_protocol(response),
+                    )
                     return (
                         digest.hexdigest(),
                         canonical_path,
@@ -665,17 +874,48 @@ class RemoteRangeService:
                         snapshot_path,
                     )
                     raise
+            except asyncio.CancelledError:
+                self._origin_control.release_failure(
+                    lease, "cancelled", message="Request cancelled"
+                )
+                raise
             except httpx.TransportError as exc:
+                failure_class = _effective_transport_failure_class(
+                    exc, bytes_received=bytes_received
+                )
+                self._origin_control.release_failure(
+                    lease,
+                    failure_class,
+                    message=str(exc) or type(exc).__name__,
+                    is_connect_failure=False,
+                )
+                snap = self._origin_control.snapshot(lease.origin)
                 raise RemoteRangeSourceError(
                     "The remote source could not be reached",
                     failure_kind="remote_unreachable",
-                    retryable=_is_retryable_transport_error(exc),
+                    retryable=failure_class
+                    in ("transient_network", "network_offline", "rate_limited"),
+                    origin=lease.origin,
+                    origin_phase=snap.phase,
+                    failure_class=failure_class,
+                    retry_after_s=snap.retry_after_s,
                 ) from exc
+            except BaseException:
+                if not lease.released:
+                    self._origin_control.release_failure(lease, "permanent_protocol")
+                raise
             finally:
-                await response.aclose()
+                if response is not None:
+                    await response.aclose()
 
     async def read_response(
-        self, source_token: str, start: int, length: int
+        self,
+        source_token: str,
+        start: int,
+        length: int,
+        *,
+        priority: RequestPriority = RequestPriority.CORE,
+        track_key: str | None = None,
     ) -> RemoteRangeRead:
         if start < 0 or length < 1 or length > _MAX_READ_BYTES:
             raise RemoteRangeSourceError(
@@ -683,12 +923,24 @@ class RemoteRangeService:
             )
         source = await self._source_for_token(source_token)
         try:
-            return await self._read_response_for_source(source, start, length)
+            return await self._read_response_for_source(
+                source,
+                start,
+                length,
+                priority=priority,
+                track_key=track_key,
+            )
         finally:
             await self._release_source_read(source)
 
     async def _read_response_for_source(
-        self, source: _AdmittedSource, start: int, length: int
+        self,
+        source: _AdmittedSource,
+        start: int,
+        length: int,
+        *,
+        priority: RequestPriority = RequestPriority.CORE,
+        track_key: str | None = None,
     ) -> RemoteRangeRead:
         if start >= source.byte_length:
             raise RemoteRangeSourceError(
@@ -696,31 +948,39 @@ class RemoteRangeService:
                 failure_kind="range_not_satisfiable",
             )
         bounded_length = min(length, source.byte_length - start)
-        key = (source.source_key, source.generation_key, start, bounded_length)
 
-        if source.canonical_path is None:
-            async with self._lock:
-                cached = self._cache.get(key)
-                if cached is not None:
-                    self._cache.move_to_end(key)
-                    return RemoteRangeRead(
-                        payload=cached,
-                        start=start,
-                        end=start + len(cached) - 1,
-                        byte_length=source.byte_length,
-                        etag=source.etag,
-                        last_modified=source.last_modified,
-                    )
-
-        payload = await self._range_single_flight.run(
-            key,
-            lambda: self._fetch_and_cache_range(
+        if source.canonical_path is not None:
+            key = (source.source_key, source.generation_key, start, bounded_length)
+            payload = await self._local_range_single_flight.run(
                 key,
-                source,
+                lambda: self._fetch_local_range_with_ref(
+                    source,
+                    start=start,
+                    length=bounded_length,
+                ),
+            )
+        else:
+            effective_track_key = track_key or source.provenance_id or source.source_key
+
+            async def _fetch_remote_aligned(
+                aligned_start: int, aligned_length: int
+            ) -> bytes:
+                return await self._fetch_remote_range_with_ref(
+                    source,
+                    start=aligned_start,
+                    length=aligned_length,
+                    priority=priority,
+                    track_key=effective_track_key,
+                )
+
+            payload = await self._paged_store.read(
+                source_key=source.source_key,
+                generation_key=source.generation_key,
+                byte_length=source.byte_length,
                 start=start,
                 length=bounded_length,
-            ),
-        )
+                fetch_range=_fetch_remote_aligned,
+            )
         return RemoteRangeRead(
             payload=payload,
             start=start,
@@ -730,9 +990,8 @@ class RemoteRangeService:
             last_modified=source.last_modified,
         )
 
-    async def _fetch_and_cache_range(
+    async def _fetch_local_range_with_ref(
         self,
-        key: tuple[str, str, int, int],
         source: _AdmittedSource,
         *,
         start: int,
@@ -741,102 +1000,43 @@ class RemoteRangeService:
         async with self._lock:
             source.read_limiter.active_reads += 1
         try:
-            if self._persistent_cache is not None and source.canonical_url is not None:
-                persisted = await asyncio.to_thread(
-                    self._persistent_cache.get,
-                    source.source_key,
-                    source.generation_key,
-                    start,
-                    length,
-                )
-                if persisted is not None:
-                    await self._remember_range(key, persisted)
-                    return persisted
-
-            payload = await self._fetch_range(source, start=start, length=length)
-            if source.canonical_path is None:
-                await self._remember_range(key, payload)
-            if self._persistent_cache is not None and source.canonical_url is not None:
-                self._enqueue_persistence(
-                    source.source_key,
-                    source.generation_key,
-                    start,
-                    payload,
-                )
-            return payload
+            return await self._fetch_range(source, start=start, length=length)
         finally:
             await self._release_source_read(source)
 
-    def _enqueue_persistence(
+    async def _fetch_remote_range_with_ref(
         self,
-        source_key: str,
-        generation_key: str,
+        source: _AdmittedSource,
+        *,
         start: int,
-        payload: bytes,
-    ) -> None:
-        """Best-effort persistence with one worker and a strict memory budget.
-
-        Rendering never waits for disk caching. When the writer is slower than
-        incoming range reads, excess blocks remain in the normal in-memory LRU
-        and are simply not persisted instead of creating an unbounded task and
-        payload backlog.
-        """
-
-        if self._closing or self._persistent_cache is None:
-            return
-        payload_bytes = len(payload)
-        if (
-            payload_bytes > _MAX_PERSISTENCE_QUEUE_BYTES
-            or self._persistence_queued_bytes + payload_bytes
-            > _MAX_PERSISTENCE_QUEUE_BYTES
-            or self._persistence_queue.full()
-        ):
-            return
-        self._persistence_queued_bytes += payload_bytes
-        self._persistence_queue.put_nowait((source_key, generation_key, start, payload))
-        if self._persistence_worker is None or self._persistence_worker.done():
-            self._persistence_worker = asyncio.create_task(
-                self._run_persistence_worker()
-            )
-
-    async def _run_persistence_worker(self) -> None:
-        while True:
-            source_key, generation_key, start, payload = (
-                await self._persistence_queue.get()
-            )
-            try:
-                if self._persistent_cache is not None:
-                    await asyncio.to_thread(
-                        self._persistent_cache.put,
-                        source_key,
-                        generation_key,
-                        start,
-                        payload,
-                    )
-            except Exception:
-                logging.getLogger(__name__).warning(
-                    "Failed to persist remote range cache entry for %s",
-                    source_key,
-                    exc_info=True,
-                )
-            finally:
-                self._persistence_queued_bytes -= len(payload)
-                self._persistence_queue.task_done()
-
-    async def _remember_range(
-        self, key: tuple[str, str, int, int], payload: bytes
-    ) -> None:
+        length: int,
+        priority: RequestPriority,
+        track_key: str,
+    ) -> bytes:
         async with self._lock:
-            if key not in self._cache:
-                self._cache[key] = payload
-                self._cache_bytes += len(payload)
-                self._trim_cache_locked()
+            source.read_limiter.active_reads += 1
+        try:
+            return await self._fetch_range(
+                source,
+                start=start,
+                length=length,
+                priority=priority,
+                track_key=track_key,
+            )
+        finally:
+            await self._release_source_read(source)
 
     async def _fetch_range(
-        self, source: _AdmittedSource, *, start: int, length: int
+        self,
+        source: _AdmittedSource,
+        *,
+        start: int,
+        length: int,
+        priority: RequestPriority = RequestPriority.CORE,
+        track_key: str | None = None,
     ) -> bytes:
-        async with source.read_limiter.slots:
-            if source.canonical_path is not None:
+        if source.canonical_path is not None:
+            async with source.read_limiter.slots:
                 identity, payload = await asyncio.to_thread(
                     _read_local_range, source.canonical_path, start, length
                 )
@@ -852,43 +1052,65 @@ class RemoteRangeService:
                     )
                 return payload
 
-            if source.canonical_url is None:
-                raise RemoteRangeSourceError("The indexed source locator is missing")
-            response, final_url = await self._fetch_bounded_range(
-                source.canonical_url,
-                range_header=f"bytes={start}-{start + length - 1}",
-                allowed_hosts=source.allowed_hosts,
-                max_body_bytes=length,
-                authorization=source.authorization,
+        if source.canonical_url is None:
+            raise RemoteRangeSourceError("The indexed source locator is missing")
+        response, final_url = await self._fetch_bounded_range(
+            source.canonical_url,
+            range_header=f"bytes={start}-{start + length - 1}",
+            allowed_hosts=source.allowed_hosts,
+            max_body_bytes=length,
+            authorization=source.authorization,
+            priority=priority,
+            track_key=track_key or source.provenance_id or source.source_key,
+        )
+        if final_url != source.canonical_url:
+            await self._paged_store.invalidate_generation(
+                source.source_key, source.generation_key
             )
-            if final_url != source.canonical_url:
-                raise RemoteRangeSourceError(
-                    "The remote genomic source redirect changed",
-                    failure_kind="source_changed",
-                )
-            payload, total_length = await self._validated_partial_response(
-                response,
-                requested_start=start,
-                requested_length=length,
+            raise RemoteRangeSourceError(
+                "The remote genomic source redirect changed",
+                failure_kind="source_changed",
+                origin=response.origin,
+                failure_class="source_mutated",
             )
-            if total_length != source.byte_length:
-                raise RemoteRangeSourceError(
-                    "The remote genomic source length changed",
-                    failure_kind="source_changed",
-                )
-            etag = _clean_header(response.headers.get("ETag"))
-            last_modified = _clean_header(response.headers.get("Last-Modified"))
-            if source.etag and etag != source.etag:
-                raise RemoteRangeSourceError(
-                    "The remote genomic source validator changed",
-                    failure_kind="source_changed",
-                )
-            if source.last_modified and last_modified != source.last_modified:
-                raise RemoteRangeSourceError(
-                    "The remote genomic source validator changed",
-                    failure_kind="source_changed",
-                )
-            return payload
+        payload, total_length = await self._validated_partial_response(
+            response,
+            requested_start=start,
+            requested_length=length,
+        )
+        if total_length != source.byte_length:
+            await self._paged_store.invalidate_generation(
+                source.source_key, source.generation_key
+            )
+            raise RemoteRangeSourceError(
+                "The remote genomic source length changed",
+                failure_kind="source_changed",
+                origin=response.origin,
+                failure_class="source_mutated",
+            )
+        etag = _clean_header(response.headers.get("ETag"))
+        last_modified = _clean_header(response.headers.get("Last-Modified"))
+        if source.etag and etag != source.etag:
+            await self._paged_store.invalidate_generation(
+                source.source_key, source.generation_key
+            )
+            raise RemoteRangeSourceError(
+                "The remote genomic source validator changed",
+                failure_kind="source_changed",
+                origin=response.origin,
+                failure_class="source_mutated",
+            )
+        if source.last_modified and last_modified != source.last_modified:
+            await self._paged_store.invalidate_generation(
+                source.source_key, source.generation_key
+            )
+            raise RemoteRangeSourceError(
+                "The remote genomic source validator changed",
+                failure_kind="source_changed",
+                origin=response.origin,
+                failure_class="source_mutated",
+            )
+        return payload
 
     async def _source_for_token(self, token: str) -> _AdmittedSource:
         now = self._clock()
@@ -1018,6 +1240,7 @@ class RemoteRangeService:
             allowed_hosts=allowed_hosts,
             allowlist_error="The remote source host is not approved for indexed genomic data",
             network_backend=self._network_backend,
+            origin_pool=self._origin_pool,
         )
 
     async def _validate_destination(
@@ -1035,36 +1258,40 @@ class RemoteRangeService:
         allowed_hosts: frozenset[str] | None,
         range_header: str | None = None,
         authorization: _RemoteAuthorizationContext | None = None,
+        connect_s: float = 3.5,
+        ttfb_s: float = 6.0,
+        idle_read_s: float = 5.0,
+        total_s: float = 20.0,
     ) -> tuple[httpx.Response, str]:
         boundary = self._http_boundary(allowed_hosts)
         base_headers = {
             "Accept": "application/octet-stream",
             "Accept-Encoding": "identity",
-            "Connection": "close",
             "User-Agent": "DNAForge/remote-range",
         }
-        try:
-            return await boundary.open_get(
-                source_url,
-                headers_factory=lambda destination: self._authorized_headers(
-                    authorization,
-                    destination.canonical_url,
-                    base_headers,
-                ),
-                range_header=range_header,
-                allow_cross_origin_redirects=True,
-                accept="application/octet-stream",
-                user_agent="DNAForge/remote-range",
-                timeout=httpx.Timeout(20.0, connect=8.0),
-            )
-        except PublicHttpBoundaryError as exc:
-            raise _translate_boundary_error(exc) from exc
-        except httpx.TransportError as exc:
-            raise RemoteRangeSourceError(
-                "The remote source could not be reached",
-                failure_kind="remote_unreachable",
-                retryable=_is_retryable_transport_error(exc),
-            ) from exc
+        timeout = httpx.Timeout(
+            timeout=total_s,
+            connect=min(connect_s, total_s),
+            read=min(ttfb_s, total_s),
+            write=min(connect_s, total_s),
+            pool=min(connect_s, total_s),
+        )
+        return await boundary.open_get(
+            source_url,
+            headers_factory=lambda destination: self._authorized_headers(
+                authorization,
+                destination.canonical_url,
+                base_headers,
+            ),
+            range_header=range_header,
+            allow_cross_origin_redirects=True,
+            accept="application/octet-stream",
+            user_agent="DNAForge/remote-range",
+            timeout=timeout,
+            idle_read_s=idle_read_s,
+            total_s=total_s,
+            on_stale_retry=self._origin_control.record_stale_socket_retry,
+        )
 
     async def _fetch_bounded_range(
         self,
@@ -1074,33 +1301,137 @@ class RemoteRangeService:
         allowed_hosts: frozenset[str] | None,
         max_body_bytes: int,
         authorization: _RemoteAuthorizationContext | None = None,
+        priority: RequestPriority = RequestPriority.CORE,
+        track_key: str = "default",
     ) -> tuple[_BoundedHttpResponse, str]:
-        response, canonical_url = await self._open_public_get(
-            source_url,
-            allowed_hosts=allowed_hosts,
-            range_header=range_header,
-            authorization=authorization,
+        raw_url = (
+            source_url.canonical_url
+            if isinstance(source_url, ValidatedPublicDestination)
+            else source_url
         )
+        target_origin = canonical_origin(raw_url)
         try:
+            lease = await self._origin_control.acquire(
+                target_origin,
+                priority=priority,
+                track_key=track_key,
+            )
+        except OriginUnavailableError as exc:
+            raise _origin_unavailable_to_range_error(exc) from exc
+
+        started = self._clock()
+        watchdogs = lease.watchdogs
+        response: httpx.Response | None = None
+        bytes_received = False
+        try:
+            response, canonical_url = await self._open_public_get(
+                source_url,
+                allowed_hosts=allowed_hosts,
+                range_header=range_header,
+                authorization=authorization,
+                connect_s=watchdogs.connect_s,
+                ttfb_s=watchdogs.ttfb_s,
+                idle_read_s=watchdogs.idle_read_s,
+                total_s=watchdogs.total_s,
+            )
+            bytes_received = True
             content = await _read_bounded_response_body(
                 response, max_body_bytes=max_body_bytes
             )
+            if response.status_code == 206:
+                rtt_ms = max(0.0, (self._clock() - started) * 1000.0)
+                self._origin_control.release_success(
+                    lease,
+                    rtt_ms=rtt_ms,
+                    protocol=_response_protocol(response),
+                )
+                return (
+                    _BoundedHttpResponse(
+                        status_code=response.status_code,
+                        headers=response.headers,
+                        content=content,
+                        origin=lease.origin,
+                    ),
+                    canonical_url,
+                )
+            failure_class, retry_after_s = classify_http_status(
+                response.status_code,
+                retry_after=response.headers.get("Retry-After"),
+            )
+            self._origin_control.release_failure(
+                lease,
+                failure_class,
+                message=_remote_http_failure_message(response.status_code),
+                retry_after_s=retry_after_s,
+            )
+            snap = self._origin_control.snapshot(lease.origin)
             return (
                 _BoundedHttpResponse(
                     status_code=response.status_code,
                     headers=response.headers,
                     content=content,
+                    origin=lease.origin,
+                    origin_phase=snap.phase,
+                    failure_class=failure_class,
+                    retry_after_s=(
+                        retry_after_s
+                        if retry_after_s is not None
+                        else snap.retry_after_s
+                    ),
                 ),
                 canonical_url,
             )
+        except asyncio.CancelledError:
+            self._origin_control.release_failure(
+                lease, "cancelled", message="Request cancelled"
+            )
+            raise
+        except PublicHttpBoundaryError as exc:
+            failure_class = _classify_boundary_error(exc)
+            self._origin_control.release_failure(
+                lease,
+                failure_class,
+                message=str(exc),
+                is_connect_failure=(failure_class == "transient_network"),
+            )
+            snap = self._origin_control.snapshot(lease.origin)
+            raise _translate_boundary_error(
+                exc,
+                origin=lease.origin,
+                origin_phase=snap.phase,
+                failure_class=failure_class,
+                retry_after_s=snap.retry_after_s,
+            ) from exc
         except httpx.TransportError as exc:
+            failure_class = _effective_transport_failure_class(
+                exc, bytes_received=bytes_received
+            )
+            self._origin_control.release_failure(
+                lease,
+                failure_class,
+                message=str(exc) or type(exc).__name__,
+                is_connect_failure=(
+                    not bytes_received and _is_connect_transport_error(exc)
+                ),
+            )
+            snap = self._origin_control.snapshot(lease.origin)
             raise RemoteRangeSourceError(
                 "The remote source could not be reached",
                 failure_kind="remote_unreachable",
-                retryable=_is_retryable_transport_error(exc),
+                retryable=failure_class
+                in ("transient_network", "network_offline", "rate_limited"),
+                origin=lease.origin,
+                origin_phase=snap.phase,
+                failure_class=failure_class,
+                retry_after_s=snap.retry_after_s,
             ) from exc
+        except BaseException:
+            if not lease.released:
+                self._origin_control.release_failure(lease, "permanent_protocol")
+            raise
         finally:
-            await response.aclose()
+            if response is not None:
+                await response.aclose()
 
     def _authorized_headers(
         self,
@@ -1156,6 +1487,10 @@ class RemoteRangeService:
                 failure_kind=failure_kind,
                 retryable=_is_retryable_remote_http_status(response.status_code),
                 status_code=response.status_code,
+                origin=response.origin,
+                origin_phase=response.origin_phase,
+                failure_class=response.failure_class,
+                retry_after_s=response.retry_after_s,
             )
         match = _CONTENT_RANGE_RE.match(response.headers.get("Content-Range", ""))
         if match is None:
@@ -1189,15 +1524,77 @@ class RemoteRangeService:
             if source.expires_at <= now and source.read_limiter.active_reads == 0:
                 self._remove_source_locked(token)
 
-    def _trim_cache_locked(self) -> None:
-        while self._cache_bytes > _MAX_CACHE_BYTES and self._cache:
-            _, payload = self._cache.popitem(last=False)
-            self._cache_bytes -= len(payload)
-
 
 def _clean_header(value: str | None) -> str | None:
     clean = (value or "").strip()
     return clean or None
+
+
+def _response_protocol(response: httpx.Response) -> str | None:
+    version = getattr(response, "http_version", None)
+    if not isinstance(version, str) or not version:
+        return None
+    if version.startswith("HTTP/2"):
+        return "h2"
+    if version.startswith("HTTP/1"):
+        return "h1"
+    return version
+
+
+def _is_connect_transport_error(exc: httpx.TransportError) -> bool:
+    current: BaseException | None = exc
+    for _ in range(8):
+        if isinstance(
+            current,
+            (
+                httpx.ConnectTimeout,
+                httpx.ConnectError,
+                httpcore.ConnectTimeout,
+                httpcore.ConnectError,
+            ),
+        ):
+            return True
+        current = current.__cause__ or current.__context__
+        if current is None:
+            break
+    return False
+
+
+def _effective_transport_failure_class(
+    exc: httpx.TransportError, *, bytes_received: bool
+) -> OriginFailureClass:
+    failure_class = classify_transport_exception(exc, bytes_received=bytes_received)
+    if failure_class == "stale_socket":
+        return "transient_network"
+    return failure_class
+
+
+def _classify_boundary_error(exc: PublicHttpBoundaryError) -> OriginFailureClass:
+    cause = exc.__cause__
+    if isinstance(cause, (socket.gaierror, OSError)):
+        return classify_transport_exception(cause, bytes_received=False)
+    return "permanent_protocol"
+
+
+def _origin_unavailable_to_range_error(
+    exc: OriginUnavailableError,
+) -> RemoteRangeSourceError:
+    if exc.phase == "offline":
+        failure_kind = "origin_offline"
+    elif exc.phase == "rate_limited":
+        failure_kind = "origin_rate_limited"
+    else:
+        failure_kind = "remote_unreachable"
+    return RemoteRangeSourceError(
+        str(exc),
+        failure_kind=failure_kind,
+        retryable=True,
+        status_code=exc.status_code,
+        origin=exc.origin,
+        origin_phase=exc.phase,
+        failure_class=exc.failure_class,
+        retry_after_s=exc.retry_after_s,
+    )
 
 
 def _is_retryable_remote_http_status(status_code: int) -> bool:
@@ -1206,6 +1603,11 @@ def _is_retryable_remote_http_status(status_code: int) -> bool:
 
 def _translate_boundary_error(
     exc: PublicHttpBoundaryError,
+    *,
+    origin: str | None = None,
+    origin_phase: str | None = None,
+    failure_class: OriginFailureClass | None = None,
+    retry_after_s: float | None = None,
 ) -> RemoteRangeSourceError:
     cause = exc.__cause__
     if isinstance(cause, socket.gaierror):
@@ -1213,20 +1615,38 @@ def _translate_boundary_error(
             str(exc),
             failure_kind="remote_unreachable",
             retryable=_is_retryable_dns_error(cause),
+            origin=origin,
+            origin_phase=origin_phase,
+            failure_class=failure_class or classify_transport_exception(cause),
+            retry_after_s=retry_after_s,
         )
     if isinstance(cause, OSError):
         return RemoteRangeSourceError(
             str(exc),
             failure_kind="remote_unreachable",
             retryable=True,
+            origin=origin,
+            origin_phase=origin_phase,
+            failure_class=failure_class or classify_transport_exception(cause),
+            retry_after_s=retry_after_s,
         )
     if str(exc) == "The remote source host could not be resolved":
         return RemoteRangeSourceError(
             str(exc),
             failure_kind="remote_unreachable",
             retryable=False,
+            origin=origin,
+            origin_phase=origin_phase,
+            failure_class=failure_class or "permanent_protocol",
+            retry_after_s=retry_after_s,
         )
-    return RemoteRangeSourceError(str(exc))
+    return RemoteRangeSourceError(
+        str(exc),
+        origin=origin,
+        origin_phase=origin_phase,
+        failure_class=failure_class,
+        retry_after_s=retry_after_s,
+    )
 
 
 def _is_retryable_dns_error(error: socket.gaierror) -> bool:

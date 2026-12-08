@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 from collections.abc import Callable
 from functools import wraps
 from typing import Any
@@ -97,7 +98,22 @@ def _remote_range_error_detail(
     }
     if exc.status_code is not None:
         detail["status_code"] = exc.status_code
+    if exc.origin is not None:
+        detail["origin"] = exc.origin
+    if exc.origin_phase is not None:
+        detail["origin_phase"] = exc.origin_phase
+    if exc.failure_class is not None:
+        detail["failure_class"] = exc.failure_class
+    if exc.retry_after_s is not None:
+        detail["retry_after_s"] = exc.retry_after_s
     return detail
+
+
+def _retry_after_headers(retry_after_s: float | None) -> dict[str, str] | None:
+    if retry_after_s is None or not math.isfinite(retry_after_s):
+        return None
+    seconds = max(0, int(math.ceil(retry_after_s)))
+    return {"Retry-After": str(seconds)}
 
 
 def _remote_range_error_http(
@@ -110,6 +126,7 @@ def _remote_range_error_http(
             else status.HTTP_422_UNPROCESSABLE_CONTENT
         ),
         detail=_remote_range_error_detail(error_code, exc),
+        headers=_retry_after_headers(exc.retry_after_s),
     )
 
 
@@ -127,6 +144,7 @@ def _remote_range_read_error_http(exc: RemoteRangeSourceError) -> HTTPException:
     return HTTPException(
         status_code=status_code,
         detail=_remote_range_error_detail("range_read_failed", exc),
+        headers=_retry_after_headers(exc.retry_after_s),
     )
 
 

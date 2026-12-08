@@ -1443,8 +1443,8 @@ def test_ucsc_admission_resolves_native_bigwig_then_serves_opaque_ranges(
             "bytes=0-63",
             "bytes=0-63",
             "bytes=0-63",
-            "bytes=128-135",
-            "bytes=128-135",
+            f"bytes=0-{len(binary_payload) - 1}",
+            f"bytes=0-{len(binary_payload) - 1}",
         ]
         if identity_kind == "strong-etag"
         else ["bytes=0-63", None]
@@ -1506,6 +1506,9 @@ def test_ucsc_admission_marks_a_missing_remote_bigwig_terminal(tmp_path, monkeyp
         "message": "The remote track file was not found (HTTP 404)",
         "retryable": False,
         "status_code": 404,
+        "origin": "https://hgdownload.soe.ucsc.edu:443",
+        "origin_phase": "online",
+        "failure_class": "permanent_protocol",
     }
 
     external_routes.set_service(None)  # type: ignore[arg-type]
@@ -1556,6 +1559,9 @@ def test_ucsc_admission_marks_remote_503_as_retryable(tmp_path, monkeypatch):
         "message": "The remote track request failed (HTTP 503)",
         "retryable": True,
         "status_code": 503,
+        "origin": "https://hgdownload.soe.ucsc.edu:443",
+        "origin_phase": "degraded",
+        "failure_class": "transient_network",
     }
 
     external_routes.set_service(None)  # type: ignore[arg-type]
@@ -1565,24 +1571,21 @@ def test_explicit_url_and_local_bigwig_share_the_opaque_range_route(
     tmp_path, monkeypatch
 ):
     binary_requests: list[str] = []
+    remote_bytes = bytes.fromhex("26fc8f88") + bytes(124) + b"remote!!" + bytes(100_000 - 136)
 
     def handler(request: httpx.Request) -> httpx.Response:
         byte_range = request.headers["range"]
         binary_requests.append(byte_range)
-        if byte_range == "bytes=0-63":
-            return httpx.Response(
-                206,
-                content=bytes.fromhex("26fc8f88") + bytes(60),
-                headers={
-                    "Content-Range": "bytes 0-63/100000",
-                    "ETag": '"linked-v1"',
-                },
-            )
+        start, end = (
+            int(value)
+            for value in byte_range.removeprefix("bytes=").split("-", maxsplit=1)
+        )
+        body = remote_bytes[start : end + 1]
         return httpx.Response(
             206,
-            content=b"remote!!",
+            content=body,
             headers={
-                "Content-Range": "bytes 128-135/100000",
+                "Content-Range": f"bytes {start}-{end}/{len(remote_bytes)}",
                 "ETag": '"linked-v1"',
             },
         )
@@ -1697,7 +1700,7 @@ def test_explicit_url_and_local_bigwig_share_the_opaque_range_route(
     )
     assert out_of_bounds.status_code == 416
     assert out_of_bounds.json()["detail"]["failure_kind"] == "range_not_satisfiable"
-    assert binary_requests == ["bytes=0-63", "bytes=128-135"]
+    assert binary_requests == ["bytes=0-63", "bytes=0-65535"]
 
     external_routes.set_service(None)  # type: ignore[arg-type]
 
