@@ -18,6 +18,7 @@ MANAGED_OPERATION_KINDS = frozenset(
         "alignment-index-preparation",
         "annotation",
         "annotation-provisioning",
+        "code-execution",
         "fastq-preprocessing",
         "genome-indexing",
         "multiple-sequence-alignment",

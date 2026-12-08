@@ -3632,6 +3632,214 @@
       }
     },
     {
+      "name": "operations.code-execution.start",
+      "handlerRef": "src.managed_operation_agent_tools.start_managed_code_execution_handler",
+      "home": "in-host-transitional",
+      "runtime": "in-host",
+      "handlerRegistered": true,
+      "effects": [
+        "mutating"
+      ],
+      "requiredCapabilities": [
+        "operations.start"
+      ],
+      "conditionalCapabilities": [],
+      "requiresWorkspace": false,
+      "conditionallyRequiresWorkspace": false,
+      "replayPolicy": "execute",
+      "description": "Start or reattach to one durable run reproducible code artifact operation.",
+      "inputSchema": {
+        "$defs": {
+          "CodeExecutionRequest": {
+            "additionalProperties": false,
+            "properties": {
+              "workspaceRoot": {
+                "maxLength": 4096,
+                "minLength": 1,
+                "title": "Workspaceroot",
+                "type": "string"
+              },
+              "scriptPath": {
+                "maxLength": 4096,
+                "minLength": 1,
+                "title": "Scriptpath",
+                "type": "string"
+              },
+              "workingDir": {
+                "anyOf": [
+                  {
+                    "maxLength": 4096,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Workingdir"
+              },
+              "outputDir": {
+                "anyOf": [
+                  {
+                    "maxLength": 4096,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Outputdir"
+              },
+              "args": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 128,
+                "title": "Args",
+                "type": "array"
+              },
+              "inputPaths": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 256,
+                "title": "Inputpaths",
+                "type": "array"
+              },
+              "runtime": {
+                "default": "auto",
+                "enum": [
+                  "auto",
+                  "uv",
+                  "pixi",
+                  "direct"
+                ],
+                "title": "Runtime",
+                "type": "string"
+              },
+              "pixiEnvironment": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Pixienvironment"
+              },
+              "lockMode": {
+                "default": "lock_if_missing",
+                "enum": [
+                  "require_lock",
+                  "lock_if_missing",
+                  "allow_unpinned"
+                ],
+                "title": "Lockmode",
+                "type": "string"
+              },
+              "timeoutSeconds": {
+                "default": 300,
+                "maximum": 3600,
+                "minimum": 1,
+                "title": "Timeoutseconds",
+                "type": "integer"
+              },
+              "deterministicEnv": {
+                "default": true,
+                "title": "Deterministicenv",
+                "type": "boolean"
+              },
+              "writeReceipt": {
+                "default": true,
+                "title": "Writereceipt",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "workspaceRoot",
+              "scriptPath"
+            ],
+            "title": "CodeExecutionRequest",
+            "type": "object"
+          },
+          "CodeExecutionSubjectInput": {
+            "additionalProperties": false,
+            "properties": {
+              "scope_id": {
+                "maxLength": 512,
+                "minLength": 1,
+                "title": "Scope Id",
+                "type": "string"
+              },
+              "subject_id": {
+                "anyOf": [
+                  {
+                    "maxLength": 1024,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Subject Id"
+              },
+              "input_revision": {
+                "anyOf": [
+                  {
+                    "maxLength": 512,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Input Revision"
+              }
+            },
+            "required": [
+              "scope_id"
+            ],
+            "title": "CodeExecutionSubjectInput",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "submission_key": {
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Submission Key",
+            "type": "string"
+          },
+          "subject": {
+            "$ref": "#/$defs/CodeExecutionSubjectInput"
+          },
+          "input": {
+            "$ref": "#/$defs/CodeExecutionRequest"
+          }
+        },
+        "required": [
+          "submission_key",
+          "subject",
+          "input"
+        ],
+        "title": "CodeExecutionSubmission",
+        "type": "object"
+      }
+    },
+    {
       "name": "operations.discover",
       "handlerRef": "src.managed_operation_agent_tools.discover_managed_operations_handler",
       "home": "in-host-transitional",

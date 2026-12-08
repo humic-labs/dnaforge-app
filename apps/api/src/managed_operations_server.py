@@ -34,6 +34,7 @@ from .operation_kinds import (
     ALIGNMENT_INDEX_PREPARATION_OPERATION_KIND,
     ANNOTATION_OPERATION_KIND,
     ANNOTATION_PROVISIONING_OPERATION_KIND,
+    CODE_EXECUTION_OPERATION_KIND,
     FASTQ_PREPROCESSING_OPERATION_KIND,
     GENOME_INDEXING_OPERATION_KIND,
     MULTIPLE_SEQUENCE_ALIGNMENT_OPERATION_KIND,
@@ -50,6 +51,7 @@ from .operation_kinds.alignment_index_preparation.executor import execute_manage
 from .operation_kinds.annotation_provisioning.executor import (
     execute_managed_annotation_provisioning,
 )
+from .operation_kinds.code_execution.executor import execute_managed_code_execution
 from .operation_kinds.genome_indexing.executor import execute_managed_genome_index
 from .operation_kinds.multiple_sequence_alignment.executor import execute_managed_msa
 from .operation_kinds.pairwise_session_alignment.executor import (
@@ -221,6 +223,7 @@ def _managed_service(
                 ALIGNMENT_INDEX_PREPARATION_OPERATION_KIND.key: execute_managed_alignment_index,
                 ANNOTATION_OPERATION_KIND.key: execute,
                 ANNOTATION_PROVISIONING_OPERATION_KIND.key: execute_managed_annotation_provisioning,
+                CODE_EXECUTION_OPERATION_KIND.key: execute_managed_code_execution,
                 GENOME_INDEXING_OPERATION_KIND.key: execute_managed_genome_index,
                 MULTIPLE_SEQUENCE_ALIGNMENT_OPERATION_KIND.key: execute_managed_msa,
                 PAIRWISE_SESSION_ALIGNMENT_OPERATION_KIND.key: execute_managed_pairwise_session_alignment,
