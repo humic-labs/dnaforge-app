@@ -20,6 +20,7 @@ import { recoverInterruptedChatTurns } from '../orchestration/chat-turn-reposito
 export type { ChatMessage, ContentBlock } from '../orchestration/chat-types';
 import {
   EMPTY_CONV_STATE,
+  createEmptyChatState,
   createEmptyConversationState,
   type AskAiInlineChat,
   type ChatActions,
@@ -201,23 +202,7 @@ function materializePlaceholderDraft(
 }
 
 export const useChatStore = create<ChatState & ChatActions>((set, get) => ({
-  messages: [],
-  turns: {},
-  activeTurnId: null,
-  conversations: [],
-  conversationHistoryRead: { status: 'idle', hasLoaded: false },
-  currentConversationId: null,
-  isLoading: false,
-  isStreaming: false,
-  streamingBlocks: [],
-  error: null,
-  queuedMessages: [],
-  pendingMessage: null,
-  pendingDraft: null,
-  composerDrafts: new Map(),
-  pendingAskAiPicker: null,
-  askAiInlineChat: null,
-  _convStates: new Map<string, ConversationState>(),
+  ...createEmptyChatState(),
 
   sendMessage: (content, workspacePath, conversationId, referenceIds, options) =>
     submitChatMessage(set, get, content, workspacePath, conversationId, referenceIds, options),

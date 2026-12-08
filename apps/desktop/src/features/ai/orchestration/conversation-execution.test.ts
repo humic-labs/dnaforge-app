@@ -1,3 +1,4 @@
+import { chatStoreForTest } from '../../../test/fixtures/chat-state';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   ConversationExecution,
@@ -5,7 +6,7 @@ import {
   resetConversationExecutionsForTests,
 } from './conversation-execution';
 import { createEmptyConversationState } from './chat-store-types';
-import { setConversationState, type ChatStore, type ChatStoreSet } from './chat-runtime';
+import { setConversationState } from './chat-runtime';
 
 describe('conversation execution authority', () => {
   beforeEach(resetConversationExecutionsForTests);
@@ -110,20 +111,14 @@ describe('conversation execution authority', () => {
     owner.attachController(controller);
     claim.acceptTurn('turn');
     owner.providerPhase(controller, 'streaming');
-    let state = {
-      currentConversationId: 'conversation',
-      _convStates: new Map([['conversation', createEmptyConversationState()]]),
-    } as ChatStore;
-    const set: ChatStoreSet = (patch) => {
-      state = { ...state, ...(typeof patch === 'function' ? patch(state) : patch) };
-    };
+    const { set, get } = chatStoreForTest('conversation', createEmptyConversationState());
     setConversationState(set, 'conversation', () => ({
       isLoading: false,
       isStreaming: false,
       activeTurnId: 'wrong',
     }));
-    expect(state).toMatchObject({ isLoading: true, isStreaming: true, activeTurnId: 'turn' });
-    expect(state._convStates.get('conversation')).toMatchObject({
+    expect(get()).toMatchObject({ isLoading: true, isStreaming: true, activeTurnId: 'turn' });
+    expect(get()._convStates.get('conversation')).toMatchObject({
       isLoading: true,
       isStreaming: true,
       activeTurnId: 'turn',

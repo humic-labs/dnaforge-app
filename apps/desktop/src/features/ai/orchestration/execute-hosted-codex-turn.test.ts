@@ -15,7 +15,7 @@ import {
   HostedCodexTurnExecutionError,
   type ExecuteHostedCodexTurnOptions,
 } from './execute-hosted-codex-turn';
-import type { ChatStore, ChatStoreGet, ChatStoreSet } from './chat-runtime';
+import { chatStoreForTest } from '../../../test/fixtures/chat-state';
 import { createEmptyConversationState } from './chat-store-types';
 import {
   appendHostedCodexTurnJournal,
@@ -49,14 +49,7 @@ describe('executeHostedCodexTurn', () => {
         updated_at: 1,
       };
       vi.mocked(getEntityReferencesByIds).mockResolvedValue([reference]);
-      let store = {
-        _convStates: new Map([[conversationId, createEmptyConversationState()]]),
-        currentConversationId: conversationId,
-      } as unknown as ChatStore;
-      const set: ChatStoreSet = (patch) => {
-        store = { ...store, ...(typeof patch === 'function' ? patch(store) : patch) };
-      };
-      const get: ChatStoreGet = () => store;
+      const { set, get } = chatStoreForTest(conversationId, createEmptyConversationState());
       const listeners = new Set<Parameters<HostedCodexBridge['onTurnEvent']>[0]>();
       const partial = withReference
         ? `Useful partial answer about [pUC19](dnaforge-chat://reference/${referenceId}).`
@@ -80,7 +73,7 @@ describe('executeHostedCodexTurn', () => {
             });
           if (withReference)
             await vi.waitFor(() => {
-              const block = store._convStates.get(conversationId)?.streamingBlocks[0];
+              const block = get()._convStates.get(conversationId)?.streamingBlocks[0];
               expect(block?.type === 'text' && block.document?.parts[0]?.state.status).toBe(
                 'resolved'
               );
@@ -134,7 +127,7 @@ describe('executeHostedCodexTurn', () => {
         finishTurn: vi.fn(),
       };
       await expect(executeHostedCodexTurn(options)).resolves.toBe('stopped');
-      const message = store._convStates.get(conversationId)?.messages.at(-1);
+      const message = get()._convStates.get(conversationId)?.messages.at(-1);
       expect(message?.content).toBe(partial + '\n\n*[Stopped. Send a follow-up to resume.]*');
       const terminalResult = await vi.mocked(bridge.startTurn).mock.results[0]!.value;
       expect(terminalResult.ok).toBe(true);
@@ -192,7 +185,7 @@ describe('executeHostedCodexTurn', () => {
         expect(message?.referenceIds).toEqual([referenceId]);
       }
       expect(options.queueTerminalMessage).toHaveBeenCalledWith(message, message?.referenceIds);
-      expect(store._convStates.get(conversationId)?.isStreaming).toBe(false);
+      expect(get()._convStates.get(conversationId)?.isStreaming).toBe(false);
       expect(listeners.size).toBe(0);
     }
   );
@@ -219,15 +212,7 @@ describe('executeHostedCodexTurn', () => {
       };
       vi.mocked(getEntityReferencesByIds).mockResolvedValue([reference]);
 
-      let store = {
-        _convStates: new Map([[conversationId, createEmptyConversationState()]]),
-        currentConversationId: conversationId,
-      } as unknown as ChatStore;
-      const set: ChatStoreSet = (patch) => {
-        const resolved = typeof patch === 'function' ? patch(store) : patch;
-        store = { ...store, ...resolved };
-      };
-      const get: ChatStoreGet = () => store;
+      const { set, get } = chatStoreForTest(conversationId, createEmptyConversationState());
       const listeners = new Set<Parameters<HostedCodexBridge['onTurnEvent']>[0]>();
       const answer = 'Created a sequence reference for the open pUC19.gb file.';
       const bridge: HostedCodexBridge = {
@@ -311,7 +296,7 @@ describe('executeHostedCodexTurn', () => {
 
       expect(getEntityReferencesByIds).toHaveBeenCalledWith([referenceId]);
       expect(options.queueMaterializedEntityReference).toHaveBeenCalledWith(reference);
-      expect(store._convStates.get(conversationId)?.messages).toEqual(
+      expect(get()._convStates.get(conversationId)?.messages).toEqual(
         expect.arrayContaining([
           expect.objectContaining({
             role: 'tool',
@@ -326,15 +311,7 @@ describe('executeHostedCodexTurn', () => {
   it('keeps streamed assistant text when the terminal Hosted result is an error', async () => {
     const conversationId = 'conversation-1';
     const turnId = 'turn-1';
-    let store = {
-      _convStates: new Map([[conversationId, createEmptyConversationState()]]),
-      currentConversationId: conversationId,
-    } as unknown as ChatStore;
-    const set: ChatStoreSet = (patch) => {
-      const resolved = typeof patch === 'function' ? patch(store) : patch;
-      store = { ...store, ...resolved };
-    };
-    const get: ChatStoreGet = () => store;
+    const { set, get } = chatStoreForTest(conversationId, createEmptyConversationState());
 
     const listeners = new Set<Parameters<HostedCodexBridge['onTurnEvent']>[0]>();
     const bridge: HostedCodexBridge = {
@@ -393,7 +370,7 @@ describe('executeHostedCodexTurn', () => {
       name: HostedCodexTurnExecutionError.name,
       code: 'provider_stream_failed',
     });
-    const conversation = store._convStates.get(conversationId);
+    const conversation = get()._convStates.get(conversationId);
     expect(conversation?.messages).toMatchObject([
       { role: 'assistant', content: 'I started a useful answer.' },
     ]);
@@ -406,14 +383,7 @@ describe('executeHostedCodexTurn', () => {
   it('isolates transient tool-event errors so subsequent streaming deltas are not dropped', async () => {
     const conversationId = 'conv-event-isolation';
     const turnId = 'turn-event-isolation';
-    let store = {
-      _convStates: new Map([[conversationId, createEmptyConversationState()]]),
-      currentConversationId: conversationId,
-    } as unknown as ChatStore;
-    const set: ChatStoreSet = (patch) => {
-      store = { ...store, ...(typeof patch === 'function' ? patch(store) : patch) };
-    };
-    const get: ChatStoreGet = () => store;
+    const { set, get } = chatStoreForTest(conversationId, createEmptyConversationState());
     const listeners = new Set<Parameters<HostedCodexBridge['onTurnEvent']>[0]>();
     const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     vi.mocked(getEntityReferencesByIds).mockRejectedValueOnce(new Error('transient db error'));
@@ -475,7 +445,7 @@ describe('executeHostedCodexTurn', () => {
         finishTurn,
       });
 
-      const conversation = store._convStates.get(conversationId);
+      const conversation = get()._convStates.get(conversationId);
       expect(
         conversation?.messages.some((msg) =>
           msg.content.includes('Streaming continued after transient error.')

@@ -1,9 +1,4 @@
-import {
-  EMPTY_CONV_STATE,
-  type ChatActions,
-  type ChatState,
-  type ConversationState,
-} from './chat-store-types';
+import { EMPTY_CONV_STATE, type ChatState, type ConversationState } from './chat-store-types';
 import {
   conversationExecution,
   claimConversationExecution,
@@ -12,10 +7,9 @@ import {
 } from './conversation-execution';
 export type { ChatCancellationReason } from './conversation-execution';
 
-export type ChatStore = ChatState & ChatActions;
-export type ChatStoreGet = () => ChatStore;
+export type ChatStoreGet = () => ChatState;
 export type ChatStoreSet = (
-  patch: Partial<ChatStore> | ((state: ChatStore) => Partial<ChatStore>)
+  patch: Partial<ChatState> | ((state: ChatState) => Partial<ChatState>)
 ) => void;
 
 let activeConversationSelectionVersion = 0;
@@ -106,7 +100,7 @@ function deriveExecutionProjection(
   return owner.isClaimed && projection.isLoading ? { ...state, ...projection } : state;
 }
 
-function activeConversationProjection(next: ConversationState): Partial<ChatStore> {
+function activeConversationProjection(next: ConversationState): Partial<ChatState> {
   return {
     messages: next.messages,
     turns: next.turns,
