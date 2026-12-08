@@ -148,34 +148,23 @@ describe('TextViewerTab', () => {
     it('displays mock content in browser mode', async () => {
       render(<TextViewerTab filePath="/path/to/script.js" />);
 
-      await waitFor(
-        () => {
-          expect(screen.getByText(/Mock content for script.js/)).toBeInTheDocument();
-        },
-        { timeout: 1000 }
-      );
+      expect(
+        await screen.findByText(/Mock content for script.js/, undefined, { timeout: 1000 })
+      ).toBeInTheDocument();
     });
 
     it('shows filename in header', async () => {
       render(<TextViewerTab filePath="/path/to/myfile.ts" />);
 
-      await waitFor(
-        () => {
-          expect(screen.getByText('myfile.ts')).toBeInTheDocument();
-        },
-        { timeout: 1000 }
-      );
+      expect(
+        await screen.findByText('myfile.ts', undefined, { timeout: 1000 })
+      ).toBeInTheDocument();
     });
 
     it('shows language identifier', async () => {
       render(<TextViewerTab filePath="/path/to/script.py" />);
 
-      await waitFor(
-        () => {
-          expect(screen.getByText('python')).toBeInTheDocument();
-        },
-        { timeout: 1000 }
-      );
+      expect(await screen.findByText('python', undefined, { timeout: 1000 })).toBeInTheDocument();
     });
   });
 
@@ -226,77 +215,34 @@ describe('TextViewerTab', () => {
     it('has copy path button', async () => {
       render(<TextViewerTab filePath="/path/to/file.txt" />);
 
-      await waitFor(
-        () => {
-          expect(screen.getByText('Copy Path')).toBeInTheDocument();
-        },
-        { timeout: 1000 }
-      );
+      expect(
+        await screen.findByText('Copy Path', undefined, { timeout: 1000 })
+      ).toBeInTheDocument();
     });
 
-    it('has line numbers toggle button', async () => {
-      render(<TextViewerTab filePath="/path/to/file.txt" />);
-
-      await waitFor(
-        () => {
-          expect(screen.getByTitle('Toggle line numbers')).toBeInTheDocument();
-        },
-        { timeout: 1000 }
-      );
-    });
-
-    it('has word wrap toggle button', async () => {
-      render(<TextViewerTab filePath="/path/to/file.txt" />);
-
-      await waitFor(
-        () => {
-          expect(screen.getByTitle('Toggle word wrap')).toBeInTheDocument();
-        },
-        { timeout: 1000 }
-      );
-    });
-
-    it('toggles line numbers when button clicked', async () => {
-      render(<TextViewerTab filePath="/path/to/file.txt" />);
-
-      await waitFor(
-        () => {
-          expect(screen.getByTitle('Toggle line numbers')).toBeInTheDocument();
-        },
-        { timeout: 1000 }
-      );
-
-      const toggleButton = screen.getByTitle('Toggle line numbers');
-
-      expect(toggleButton).toHaveClass('bg-accent/10');
-
-      fireEvent.click(toggleButton);
-
-      expect(toggleButton).not.toHaveClass('bg-accent/10');
-
-      fireEvent.click(toggleButton);
-
-      expect(toggleButton).toHaveClass('bg-accent/10');
-    });
-
-    it('toggles word wrap when button clicked', async () => {
-      render(<TextViewerTab filePath="/path/to/file.txt" />);
-
-      await waitFor(
-        () => {
-          expect(screen.getByTitle('Toggle word wrap')).toBeInTheDocument();
-        },
-        { timeout: 1000 }
-      );
-
-      const toggleButton = screen.getByTitle('Toggle word wrap');
-
-      expect(toggleButton).toHaveClass('bg-accent/10');
-
-      fireEvent.click(toggleButton);
-
-      expect(toggleButton).not.toHaveClass('bg-accent/10');
-    });
+    it.each(['file.txt', 'file.js'])(
+      'toggles line numbers and wrapping independently in %s',
+      async (file) => {
+        const editor = await openEditorAt(`/path/to/${file}`);
+        const linesButton = screen.getByTitle('Toggle line numbers');
+        const wrapButton = screen.getByTitle('Toggle word wrap');
+        function expectSettings(lines: boolean, wrap: boolean) {
+          expect(linesButton.classList.contains('bg-accent/10')).toBe(lines);
+          expect(wrapButton.classList.contains('bg-accent/10')).toBe(wrap);
+          expect(editor).toHaveAttribute('data-line-numbers', String(lines));
+          expect(editor).toHaveAttribute('data-word-wrap', String(wrap));
+        }
+        expectSettings(true, true);
+        fireEvent.click(linesButton);
+        expectSettings(false, true);
+        fireEvent.click(wrapButton);
+        expectSettings(false, false);
+        fireEvent.click(linesButton);
+        expectSettings(true, false);
+        fireEvent.click(wrapButton);
+        expectSettings(true, true);
+      }
+    );
   });
 
   describe('copy path functionality', () => {
@@ -308,12 +254,9 @@ describe('TextViewerTab', () => {
 
       render(<TextViewerTab filePath="/path/to/myfile.txt" />);
 
-      await waitFor(
-        () => {
-          expect(screen.getByText('Copy Path')).toBeInTheDocument();
-        },
-        { timeout: 1000 }
-      );
+      expect(
+        await screen.findByText('Copy Path', undefined, { timeout: 1000 })
+      ).toBeInTheDocument();
 
       fireEvent.click(screen.getByText('Copy Path'));
 
@@ -330,12 +273,9 @@ describe('TextViewerTab', () => {
 
       render(<TextViewerTab filePath="/path/to/myfile.txt" />);
 
-      await waitFor(
-        () => {
-          expect(screen.getByText('Copy Path')).toBeInTheDocument();
-        },
-        { timeout: 1000 }
-      );
+      expect(
+        await screen.findByText('Copy Path', undefined, { timeout: 1000 })
+      ).toBeInTheDocument();
 
       fireEvent.click(screen.getByText('Copy Path'));
 
@@ -357,38 +297,16 @@ describe('TextViewerTab', () => {
         { timeout: 1000 }
       );
     });
-
-    it('passes the line-number toggle state down to the editor', async () => {
-      const editor = await openEditorAt('/path/to/file.js');
-      expect(editor).toHaveAttribute('data-line-numbers', 'true');
-
-      fireEvent.click(screen.getByTitle('Toggle line numbers'));
-      expect(editor).toHaveAttribute('data-line-numbers', 'false');
-    });
   });
 
   describe('language-aware editor surface', () => {
-    it('passes the detected language id down to the code editor', async () => {
-      const editor = await openEditorAt('/path/to/script.py');
-      expect(editor).toHaveAttribute('data-language', 'python');
-    });
-
-    it('uses the JS/TS language id for TypeScript files', async () => {
-      const editor = await openEditorAt('/path/to/module.ts');
-      expect(editor).toHaveAttribute('data-language', 'typescript');
-    });
-
-    it('falls back to plaintext for unknown extensions', async () => {
-      const editor = await openEditorAt('/path/to/notes.txt');
-      expect(editor).toHaveAttribute('data-language', 'plaintext');
-    });
-
-    it('passes the word-wrap toggle state down to the editor', async () => {
-      const editor = await openEditorAt('/path/to/file.js');
-      expect(editor).toHaveAttribute('data-word-wrap', 'true');
-
-      fireEvent.click(screen.getByTitle('Toggle word wrap'));
-      expect(editor).toHaveAttribute('data-word-wrap', 'false');
+    it.each([
+      ['script.py', 'python'],
+      ['module.ts', 'typescript'],
+      ['notes.txt', 'plaintext'],
+    ])('uses %s with the %s editor language', async (file, language) => {
+      const editor = await openEditorAt(`/path/to/${file}`);
+      expect(editor).toHaveAttribute('data-language', language);
     });
   });
 

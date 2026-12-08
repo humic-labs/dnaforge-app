@@ -29,6 +29,14 @@ vi.mock('../platform', () => ({
   initPlatform: vi.fn().mockResolvedValue(undefined),
 }));
 
+function finishImageLoad(image: HTMLImageElement) {
+  Object.defineProperties(image, {
+    naturalWidth: { value: 24 },
+    naturalHeight: { value: 24 },
+  });
+  fireEvent.load(image);
+}
+
 describe('ImageViewerTab', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -64,11 +72,7 @@ describe('ImageViewerTab', () => {
       render(<ImageViewerTab filePath={path} />);
 
       const image = await screen.findByTestId<HTMLImageElement>('image-viewer-img');
-      Object.defineProperties(image, {
-        naturalWidth: { value: 24 },
-        naturalHeight: { value: 24 },
-      });
-      fireEvent.load(image);
+      finishImageLoad(image);
       expect(screen.getByText('24 × 24')).toBeVisible();
       expect(readFileBoundedMock).not.toHaveBeenCalled();
       expect(URL.createObjectURL).toHaveBeenCalledWith(
@@ -106,12 +110,9 @@ describe('ImageViewerTab', () => {
     it('shows filename in header', async () => {
       render(<ImageViewerTab filePath="/path/to/photo.jpg" />);
 
-      await waitFor(
-        () => {
-          expect(screen.getByText('photo.jpg')).toBeInTheDocument();
-        },
-        { timeout: 2000 }
-      );
+      expect(
+        await screen.findByText('photo.jpg', undefined, { timeout: 2000 })
+      ).toBeInTheDocument();
     });
 
     it('renders image element', async () => {
@@ -129,72 +130,53 @@ describe('ImageViewerTab', () => {
   });
 
   describe('zoom controls', () => {
-    it('has Fit button', async () => {
-      render(<ImageViewerTab filePath="/path/to/image.png" />);
+    const presets = ['Fit', '25%', '50%', '100%', '200%'];
 
-      await waitFor(
-        () => {
-          expect(screen.getByText('Fit')).toBeInTheDocument();
-        },
-        { timeout: 2000 }
+    function expectZoom(active: string) {
+      const selected = presets.filter((name) =>
+        screen.getByRole('button', { name }).classList.contains('bg-accent/10')
       );
+      expect(selected).toEqual([active]);
+      expect(
+        screen.getByText(active === 'Fit' ? /Double-click for 100%/ : /Drag to pan/)
+      ).toBeInTheDocument();
+    }
+
+    it('selects each preset and steps between percentage levels with the toolbar', async () => {
+      render(<ImageViewerTab filePath="/path/to/image.png" />);
+      const image = await screen.findByRole<HTMLImageElement>('img', undefined, { timeout: 2000 });
+      expect(screen.getByTitle('Zoom out')).toBeDisabled();
+      finishImageLoad(image);
+      expectZoom('Fit');
+      for (const name of presets) {
+        fireEvent.click(screen.getByRole('button', { name }));
+        expectZoom(name);
+      }
+      fireEvent.click(screen.getByTitle('Zoom in'));
+      expectZoom('200%');
+      for (const name of ['100%', '50%', '25%', '25%']) {
+        fireEvent.click(screen.getByTitle('Zoom out'));
+        expectZoom(name);
+      }
+      fireEvent.click(screen.getByTitle('Zoom in'));
+      expectZoom('50%');
     });
 
-    it('has percentage zoom buttons', async () => {
+    it('double-clicks from Fit to 100% and from each percentage level back to Fit', async () => {
       render(<ImageViewerTab filePath="/path/to/image.png" />);
-
-      await waitFor(
-        () => {
-          expect(screen.getByText('25%')).toBeInTheDocument();
-          expect(screen.getByText('50%')).toBeInTheDocument();
-          expect(screen.getByText('100%')).toBeInTheDocument();
-          expect(screen.getByText('200%')).toBeInTheDocument();
-        },
-        { timeout: 2000 }
-      );
-    });
-
-    it('has zoom in/out buttons', async () => {
-      render(<ImageViewerTab filePath="/path/to/image.png" />);
-
-      await waitFor(
-        () => {
-          expect(screen.getByTitle('Zoom in')).toBeInTheDocument();
-          expect(screen.getByTitle('Zoom out')).toBeInTheDocument();
-        },
-        { timeout: 2000 }
-      );
-    });
-
-    it('Fit is active by default', async () => {
-      render(<ImageViewerTab filePath="/path/to/image.png" />);
-
-      await waitFor(
-        () => {
-          const fitButton = screen.getByText('Fit');
-          expect(fitButton).toHaveClass('bg-accent/10');
-        },
-        { timeout: 2000 }
-      );
-    });
-
-    it('changes active zoom when clicking different level', async () => {
-      render(<ImageViewerTab filePath="/path/to/image.png" />);
-
-      await waitFor(
-        () => {
-          expect(screen.getByText('100%')).toBeInTheDocument();
-        },
-        { timeout: 2000 }
-      );
-
-      const hundredPercentButton = screen.getByText('100%');
-      fireEvent.click(hundredPercentButton);
-
-      expect(hundredPercentButton).toHaveClass('bg-accent/10');
-
-      const fitButton = screen.getByText('Fit');
-      expect(fitButton).not.toHaveClass('bg-accent/10');
+      const image = await screen.findByRole('img', undefined, { timeout: 2000 });
+      const container = image.parentElement!;
+      expect(container).toBeInTheDocument();
+      expectZoom('Fit');
+      fireEvent.doubleClick(container);
+      expectZoom('100%');
+      fireEvent.doubleClick(container);
+      expectZoom('Fit');
+      for (const name of presets.slice(1)) {
+        fireEvent.click(screen.getByRole('button', { name }));
+        fireEvent.doubleClick(container);
+        expectZoom('Fit');
+      }
     });
   });
 
@@ -202,12 +184,9 @@ describe('ImageViewerTab', () => {
     it('has copy path button', async () => {
       render(<ImageViewerTab filePath="/path/to/image.png" />);
 
-      await waitFor(
-        () => {
-          expect(screen.getByText('Copy Path')).toBeInTheDocument();
-        },
-        { timeout: 2000 }
-      );
+      expect(
+        await screen.findByText('Copy Path', undefined, { timeout: 2000 })
+      ).toBeInTheDocument();
     });
 
     it('copies path to clipboard when clicked', async () => {
@@ -218,73 +197,15 @@ describe('ImageViewerTab', () => {
 
       render(<ImageViewerTab filePath="/path/to/myimage.png" />);
 
-      await waitFor(
-        () => {
-          expect(screen.getByText('Copy Path')).toBeInTheDocument();
-        },
-        { timeout: 2000 }
-      );
+      expect(
+        await screen.findByText('Copy Path', undefined, { timeout: 2000 })
+      ).toBeInTheDocument();
 
       fireEvent.click(screen.getByText('Copy Path'));
 
       await waitFor(() => {
         expect(writeTextMock).toHaveBeenCalledWith('/path/to/myimage.png');
       });
-    });
-  });
-
-  describe('footer hint', () => {
-    it('shows hint for fit mode', async () => {
-      render(<ImageViewerTab filePath="/path/to/image.png" />);
-
-      await waitFor(
-        () => {
-          expect(screen.getByText(/Double-click for 100%/)).toBeInTheDocument();
-        },
-        { timeout: 2000 }
-      );
-    });
-
-    it('shows hint for zoomed mode', async () => {
-      render(<ImageViewerTab filePath="/path/to/image.png" />);
-
-      await waitFor(
-        () => {
-          expect(screen.getByText('100%')).toBeInTheDocument();
-        },
-        { timeout: 2000 }
-      );
-
-      fireEvent.click(screen.getByText('100%'));
-
-      expect(screen.getByText(/Drag to pan/)).toBeInTheDocument();
-    });
-  });
-
-  describe('double click behavior', () => {
-    it('toggles between fit and 100% on double click', async () => {
-      render(<ImageViewerTab filePath="/path/to/image.png" />);
-
-      await waitFor(
-        () => {
-          expect(screen.getByRole('img')).toBeInTheDocument();
-        },
-        { timeout: 2000 }
-      );
-
-      const container = screen.getByRole('img').parentElement;
-      expect(container).not.toBeNull();
-
-      expect(screen.getByText('Fit')).toHaveClass('bg-accent/10');
-
-      fireEvent.doubleClick(container!);
-
-      expect(screen.getByText('100%')).toHaveClass('bg-accent/10');
-      expect(screen.getByText('Fit')).not.toHaveClass('bg-accent/10');
-
-      fireEvent.doubleClick(container!);
-
-      expect(screen.getByText('Fit')).toHaveClass('bg-accent/10');
     });
   });
 });
