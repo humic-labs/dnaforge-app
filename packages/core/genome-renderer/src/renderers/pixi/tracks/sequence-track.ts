@@ -1,3 +1,4 @@
+import { LruCache } from '@waypoint/genome-data/lru';
 import { Color, Container, Graphics, Text, TextStyle, type Renderer } from 'pixi.js';
 import { canvasMiddleTextAnchorY } from '../shared/canvas-middle-text';
 import {
@@ -266,7 +267,7 @@ export class SequenceTrack {
   private prepareLinearGlyphsForGpu?: LinearSequenceGlyphGpuPreparer;
   private retainedLinearNucleotideLayer: RetainedLinearNucleotideLayer | null;
 
-  private sizedStyleCache = new Map<string, { fwd: TextStyle; rev: TextStyle }>();
+  private sizedStyleCache = new LruCache<string, { fwd: TextStyle; rev: TextStyle }>(SIZED_STYLE_CACHE_MAX_ENTRIES);
   private nucleicAcid: NucleicAcid = 'dna';
   private complement: Readonly<Record<string, string>> = complementTable('dna');
   private theme = webglThemeForMode('light');
@@ -1905,11 +1906,7 @@ export class SequenceTrack {
   private stylesForRasterSize(rasterSize: number): { fwd: TextStyle; rev: TextStyle } {
     const key = `${rasterSize}`;
     const cached = this.sizedStyleCache.get(key);
-    if (cached) {
-      this.sizedStyleCache.delete(key);
-      this.sizedStyleCache.set(key, cached);
-      return cached;
-    }
+    if (cached) return cached;
     const linearStyles =
       rasterSize === LINEAR_SEQUENCE_GLYPH_RASTER_SIZE ? createLinearSequenceGlyphStyles() : null;
     const neutral = linearStyles
@@ -1922,11 +1919,6 @@ export class SequenceTrack {
         });
     const styles = { fwd: neutral, rev: neutral };
     this.sizedStyleCache.set(key, styles);
-    while (this.sizedStyleCache.size > SIZED_STYLE_CACHE_MAX_ENTRIES) {
-      const oldestKey = this.sizedStyleCache.keys().next().value;
-      if (oldestKey === undefined) break;
-      this.sizedStyleCache.delete(oldestKey);
-    }
     return styles;
   }
 
