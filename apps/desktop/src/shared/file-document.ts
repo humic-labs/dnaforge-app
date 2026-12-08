@@ -178,6 +178,7 @@ export interface FileDocumentRequest {
   operation: FileDocumentClientOperation;
   expectedRevision?: string;
   requestId?: string;
+  refreshClean?: boolean;
   projection?: 'document' | 'inspection';
   ordinaryOnly?: boolean;
 }
@@ -232,6 +233,7 @@ export const fileDocumentRequestSchema = z
     ]),
     expectedRevision: z.string().min(1).optional(),
     requestId: z.string().min(1).max(128).optional(),
+    refreshClean: z.boolean().optional(),
     projection: z.enum(['document', 'inspection']).optional(),
     ordinaryOnly: z.boolean().optional(),
   })

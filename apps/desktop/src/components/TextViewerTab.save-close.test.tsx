@@ -285,6 +285,16 @@ describe('text Save and Close durable revision', () => {
     expect(io.files.get(filePath)).toBe(baseline);
   });
 
+  it('reopens clean text from disk after an external replacement', async () => {
+    await mount();
+    cleanup();
+    io.files.set(filePath, 'updated outside the editor');
+    render(<Scene />);
+    expect(await screen.findByRole('textbox', { name: 'Text buffer' })).toHaveValue(
+      'updated outside the editor'
+    );
+  });
+
   it('keeps a reopened view loading until its retired save owner settles', async () => {
     await mount();
     edit(editA);

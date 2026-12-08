@@ -158,12 +158,6 @@ export function TextViewerTab({
     },
     [document]
   );
-  const updateOriginalContent = useCallback(
-    (content: string | null) => {
-      setOriginalContent(content);
-    },
-    [document]
-  );
   const [cursorLine, setCursorLine] = useState(1);
   const [editorView, setEditorView] = useState<EditorView | null>(null);
   const terminalAvailable = Boolean(platform().terminal);
@@ -329,17 +323,85 @@ export function TextViewerTab({
       await waitForFileDocumentSaves(filePath);
       if (cancelled) return;
 
-      const loadFromPlatform = async ({
-        emptyFileIsReal,
-      }: {
-        emptyFileIsReal: boolean;
-      }): Promise<boolean> => {
+      const showBinary = () => {
+        setIsBinary(true);
+        setOriginalContent(null);
+        updateEditedContent(null);
+      };
+
+      const loadText = async (size: number, read: () => Promise<Uint8Array>) => {
+        if (size > MAX_FULL_TEXT_FILE_SIZE) {
+          setOriginalContent(null);
+          updateEditedContent(null);
+          const skipped = size > MAX_LARGE_PREVIEW_SOURCE_BYTES;
+          const preview = {
+            fileSizeBytes: size,
+            previewText: null,
+            previewBytes: 0,
+            previewSkipped: skipped,
+          };
+          try {
+            const bytes = skipped ? null : (await read()).subarray(0, LARGE_PREVIEW_BYTES);
+            if (cancelled) return;
+            if (bytes && isBinaryContent(bytes)) showBinary();
+            else
+              setLargePreview(
+                bytes
+                  ? {
+                      ...preview,
+                      previewText: new TextDecoder().decode(bytes),
+                      previewBytes: bytes.byteLength,
+                    }
+                  : preview
+              );
+          } catch (error) {
+            if (cancelled) return;
+            setLargePreview({
+              ...preview,
+              previewError: error instanceof Error ? error.message : 'Failed to read preview',
+            });
+          }
+        } else {
+          let binary = false;
+          let pendingRead: Promise<string | null> | undefined;
+          const readText = () =>
+            (pendingRead ??= read().then((bytes) => {
+              binary = isBinaryContent(bytes);
+              return binary
+                ? null
+                : new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+            }));
+          if (document instanceof FileDocumentClient) {
+            try {
+              await document.load(readText);
+            } catch (error) {
+              if ((await readText()) !== null) throw error;
+            }
+            if (document.snapshot?.dirty || document.snapshot?.recoveryId) await readText();
+            else if (document.snapshot?.diskContent) {
+              binary = isBinaryContent(
+                new TextEncoder().encode(document.snapshot.diskContent.slice(0, 8192))
+              );
+            }
+          } else {
+            const text = await readText();
+            if (cancelled) return;
+            if (text !== null) await document.load(text);
+          }
+          if (cancelled) return;
+          if (binary) showBinary();
+          else {
+            setOriginalContent(document.persistedContent);
+            updateEditedContent(document.content);
+          }
+        }
+        setLoading(false);
+      };
+
+      const loadFromPlatform = async (emptyFileIsReal: boolean) => {
         const fileStat = await platform().fs.stat(filePath);
         if (cancelled) return true;
-        if (!emptyFileIsReal && fileStat.size === 0) {
-          return false;
-        }
-
+        if (!emptyFileIsReal && fileStat.size === 0) return false;
         if (
           workspaceRoot &&
           !sourceFileName &&
@@ -348,91 +410,13 @@ export function TextViewerTab({
           fileStat.isFile &&
           isLargeFastqForTextPreview(filePath, fileStat.size)
         ) {
-          updateOriginalContent(null);
+          setOriginalContent(null);
           updateEditedContent(null);
           setSequenceSource({ filePath, workspaceRoot, size: fileStat.size });
           setLoading(false);
-          return true;
+        } else {
+          await loadText(fileStat.size, () => platform().fs.readFile(filePath));
         }
-
-        if (fileStat.size > MAX_FULL_TEXT_FILE_SIZE) {
-          if (!cancelled) {
-            if (fileStat.size > MAX_LARGE_PREVIEW_SOURCE_BYTES) {
-              updateOriginalContent(null);
-              updateEditedContent(null);
-              setLargePreview({
-                fileSizeBytes: fileStat.size,
-                previewText: null,
-                previewBytes: 0,
-                previewSkipped: true,
-              });
-              setLoading(false);
-              return true;
-            }
-
-            try {
-              const bytes = await platform().fs.readFile(filePath);
-              if (cancelled) return true;
-              const previewBytes = bytes.slice(0, Math.min(bytes.byteLength, LARGE_PREVIEW_BYTES));
-              if (isBinaryContent(previewBytes)) {
-                setIsBinary(true);
-                updateOriginalContent(null);
-                updateEditedContent(null);
-                setLoading(false);
-                return true;
-              }
-              const decoder = new TextDecoder('utf-8');
-              const previewText = decoder.decode(previewBytes);
-              updateOriginalContent(null);
-              updateEditedContent(null);
-              setLargePreview({
-                fileSizeBytes: fileStat.size,
-                previewText,
-                previewBytes: previewBytes.byteLength,
-                previewSkipped: false,
-              });
-            } catch (previewErr) {
-              updateOriginalContent(null);
-              updateEditedContent(null);
-              setLargePreview({
-                fileSizeBytes: fileStat.size,
-                previewText: null,
-                previewBytes: 0,
-                previewSkipped: false,
-                previewError:
-                  previewErr instanceof Error ? previewErr.message : 'Failed to read preview',
-              });
-            }
-            setLoading(false);
-          }
-          return true;
-        }
-
-        const bytes = await platform().fs.readFile(filePath);
-
-        if (cancelled) return true;
-
-        if (!emptyFileIsReal && fileStat.size === 0 && bytes.byteLength === 0) {
-          return false;
-        }
-
-        if (isBinaryContent(bytes)) {
-          setIsBinary(true);
-          updateOriginalContent(null);
-          updateEditedContent(null);
-          setLoading(false);
-          return true;
-        }
-
-        const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
-        const text = decoder.decode(bytes);
-
-        await document.load(text);
-        if (cancelled) return true;
-        updateOriginalContent(document.persistedContent);
-        updateEditedContent(document.content);
-        setLargePreview(null);
-        setLoading(false);
         return true;
       };
 
@@ -450,35 +434,13 @@ export function TextViewerTab({
             saved.document.id !== sequenceDataLayer.id
           )
             throw new Error('The saved sequence data layer could not be verified.');
-          const text = `${JSON.stringify(saved.document, null, 2)}\n`;
-          const bytes = new TextEncoder().encode(text);
-          if (bytes.byteLength > MAX_FULL_TEXT_FILE_SIZE) {
-            const previewSkipped = bytes.byteLength > MAX_LARGE_PREVIEW_SOURCE_BYTES;
-            const previewBytes = previewSkipped
-              ? 0
-              : Math.min(bytes.byteLength, LARGE_PREVIEW_BYTES);
-            updateOriginalContent(null);
-            updateEditedContent(null);
-            setLargePreview({
-              fileSizeBytes: bytes.byteLength,
-              previewText: previewSkipped
-                ? null
-                : new TextDecoder().decode(bytes.slice(0, previewBytes)),
-              previewBytes,
-              previewSkipped,
-            });
-          } else {
-            await document.load(text);
-            if (cancelled) return;
-            updateOriginalContent(document.persistedContent);
-            updateEditedContent(document.content);
-          }
-          setLoading(false);
+          const bytes = new TextEncoder().encode(`${JSON.stringify(saved.document, null, 2)}\n`);
+          await loadText(bytes.byteLength, async () => bytes);
           return;
         }
         if (isBrowserOnly()) {
           try {
-            const loaded = await loadFromPlatform({ emptyFileIsReal: false });
+            const loaded = await loadFromPlatform(false);
             if (loaded) return;
           } catch {}
 
@@ -486,14 +448,14 @@ export function TextViewerTab({
           if (!cancelled) {
             const mockContent = `// Mock content for ${filename}\n// Running in browser mode\n\nfunction hello() {\n  console.log("Hello, world!");\n}\n`;
             await document.load(mockContent);
-            updateOriginalContent(mockContent);
+            setOriginalContent(mockContent);
             updateEditedContent(mockContent);
             setLoading(false);
           }
           return;
         }
 
-        await loadFromPlatform({ emptyFileIsReal: true });
+        await loadFromPlatform(true);
       } catch (err) {
         if (!cancelled) {
           console.error('[TextViewerTab] Failed to load file:', err);
@@ -515,7 +477,7 @@ export function TextViewerTab({
     sequenceDataLayer,
     sourceFileName,
     updateEditedContent,
-    updateOriginalContent,
+    setOriginalContent,
     workspaceRoot,
   ]);
 
@@ -552,7 +514,7 @@ export function TextViewerTab({
             : null
         );
         if (session.isCurrent()) {
-          updateOriginalContent(document.persistedContent);
+          setOriginalContent(document.persistedContent);
           setSaveSuccess(!document.dirty);
           setTimeout(() => {
             if (session.isCurrent()) {
@@ -573,7 +535,7 @@ export function TextViewerTab({
     } finally {
       if (session.isCurrent()) setSaving(document.saving);
     }
-  }, [canvasTabId, document, filePath, flushDraft, readOnly, session, updateOriginalContent]);
+  }, [canvasTabId, document, filePath, flushDraft, readOnly, session, setOriginalContent]);
 
   const handleDiscard = useCallback(() => {
     if (document.persistedContent === null) return;
