@@ -1,3 +1,4 @@
+import { createEmptyConversationState } from '../features/ai/orchestration/chat-store-types';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { blocksToMessages } from '../features/ai/orchestration/chat-projections';
@@ -635,17 +636,12 @@ describe('FullChatView assistant route selector', () => {
     docked.unmount();
 
     writeText.mockClear();
-    (mockChatState._convStates as Map<string, unknown>).set('scoped-B', {
+    mockChatState._convStates.set('scoped-B', {
+      ...createEmptyConversationState(),
       messages: [
         { id: 'scoped-user', role: 'user', content: 'SCOPED-QUESTION', createdAt: 1 },
         { id: 'scoped-assistant', role: 'assistant', content: 'SCOPED-ANSWER', createdAt: 2 },
       ],
-      turns: {},
-      activeTurnId: null,
-      streamingBlocks: [],
-      isLoading: false,
-      isStreaming: false,
-      error: null,
     });
 
     render(<FullChatView workspacePath="/workspace" conversationId="scoped-B" scoped hideHeader />);

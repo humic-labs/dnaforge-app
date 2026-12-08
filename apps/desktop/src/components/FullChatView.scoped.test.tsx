@@ -1,3 +1,5 @@
+import { userMessage } from '@waypoint/user-messages';
+import { createEmptyConversationState } from '../features/ai/orchestration/chat-store-types';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
@@ -16,14 +18,9 @@ describe('FullChatView — SCOPED mode  #49 inline chat foundation)', () => {
     mockChatState.messages = [
       { id: 'm-a', role: 'assistant', content: 'ACTIVE-A-ANSWER', createdAt: 1 },
     ] as typeof mockChatState.messages;
-    (mockChatState._convStates as Map<string, unknown>).set('scoped-B', {
+    mockChatState._convStates.set('scoped-B', {
+      ...createEmptyConversationState(),
       messages: [{ id: 'm-b', role: 'user', content: 'SCOPED-B-QUESTION', createdAt: 2 }],
-      turns: {},
-      activeTurnId: null,
-      streamingBlocks: [],
-      isLoading: false,
-      isStreaming: false,
-      error: null,
     });
 
     render(<FullChatView workspacePath="/workspace" conversationId="scoped-B" scoped />);
@@ -62,16 +59,7 @@ describe('FullChatView — SCOPED mode  #49 inline chat foundation)', () => {
 
   it('submits from an inactive mounted pane without claiming an empty global owner', () => {
     mockChatState.currentConversationId = null;
-    (mockChatState._convStates as Map<string, unknown>).set('inactive-conv', {
-      messages: [],
-      turns: {},
-      activeTurnId: null,
-      streamingBlocks: [],
-      isLoading: false,
-      isStreaming: false,
-      error: null,
-      queuedMessages: [],
-    });
+    mockChatState._convStates.set('inactive-conv', createEmptyConversationState());
 
     render(
       <FullChatView workspacePath="/workspace" conversationId="inactive-conv" isOpen={false} />
@@ -105,14 +93,9 @@ describe('FullChatView — SCOPED mode  #49 inline chat foundation)', () => {
       xai: { isConfigured: false },
       deepseek: { isConfigured: false },
     };
-    (mockChatState._convStates as Map<string, unknown>).set('scoped-connect', {
+    mockChatState._convStates.set('scoped-connect', {
+      ...createEmptyConversationState(),
       messages: [{ id: 's1', role: 'user', content: 'scoped question', createdAt: 1 }],
-      turns: {},
-      activeTurnId: null,
-      streamingBlocks: [],
-      isLoading: false,
-      isStreaming: false,
-      error: null,
     });
 
     render(<FullChatView workspacePath="/workspace" conversationId="scoped-connect" scoped />);
@@ -123,15 +106,9 @@ describe('FullChatView — SCOPED mode  #49 inline chat foundation)', () => {
   });
 
   it('clears and submits only the scoped conversation without claiming an empty global owner', () => {
-    (mockChatState._convStates as Map<string, unknown>).set('scoped-send', {
-      messages: [],
-      turns: {},
-      activeTurnId: null,
-      streamingBlocks: [],
-      isLoading: false,
-      isStreaming: false,
-      error: 'Old scoped error',
-      queuedMessages: [],
+    mockChatState._convStates.set('scoped-send', {
+      ...createEmptyConversationState(),
+      error: userMessage('assistant.failed'),
     });
 
     render(<FullChatView workspacePath="/workspace" conversationId="scoped-send" scoped />);
