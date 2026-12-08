@@ -332,6 +332,57 @@ export class UcscTrackStreamingController {
     this.presentCurrentViewport();
   }
 
+  resetOrigin(origin: string): void {
+    if (this.disposed || !this.viewport) return;
+    const normalizedOrigin = canonicalOriginFromUri(origin) ?? origin;
+    this.clearFlingSettleTimer();
+    const blockedSourceIds = new Set<string>();
+    for (const [sourceId, lifetime] of this.sourceLifetimes) {
+      if (this.sourceOrigins.get(sourceId) !== normalizedOrigin) continue;
+      this.overviewAttemptedGenerations.delete(sourceId);
+      if (lifetime.recovery.phase === 'active') continue;
+      if (lifetime.recovery.phase === 'blocked') blockedSourceIds.add(sourceId);
+      this.cancelSourceRecovery(sourceId, lifetime);
+      lifetime.recovery = { phase: 'active' };
+    }
+    if (blockedSourceIds.size > 0) {
+      this.cache.setPins(
+        this.cache
+          .entries()
+          .filter(
+            (entry) => !blockedSourceIds.has(entry.key.sourceId) && this.cache.isPinned(entry.key)
+          )
+          .map((entry) => entry.key)
+      );
+      this.cache.setRetained(
+        this.cache
+          .entries()
+          .filter(
+            (entry) => !blockedSourceIds.has(entry.key.sourceId) && this.cache.isRetained(entry.key)
+          )
+          .map((entry) => entry.key)
+      );
+      for (const entry of this.cache.entries()) {
+        if (blockedSourceIds.has(entry.key.sourceId)) this.cache.evict(entry.key);
+      }
+    }
+    this.originStateMachine.resetOrigin(normalizedOrigin);
+    this.originProbeLeaders.delete(normalizedOrigin);
+    const generation = ++this.retryGeneration;
+    if (this.resetOrigins) {
+      void this.resetOrigins([normalizedOrigin])
+        .catch(() => undefined)
+        .finally(() => {
+          if (this.disposed || !this.viewport || generation !== this.retryGeneration) return;
+          this.commitViewportFetch(this.viewport);
+          this.presentCurrentViewport();
+        });
+      return;
+    }
+    this.commitViewportFetch(this.viewport);
+    this.presentCurrentViewport();
+  }
+
   notifyLifecycle(event: OriginLifecycleEvent): void {
     if (this.disposed) return;
     const readyOrigins = this.originStateMachine.notifyLifecycle(event);

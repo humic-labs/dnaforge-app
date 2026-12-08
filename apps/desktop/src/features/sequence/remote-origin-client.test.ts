@@ -11,6 +11,7 @@ import {
   BbiOriginError,
   canonicalOriginFromUri,
   extractOriginErrorMeta,
+  fetchRemoteOriginDiagnostics,
   fetchRemoteOriginHealth,
   isOriginAdjudicatedBackoff,
   notifyRemoteOriginLifecycle,
@@ -82,6 +83,33 @@ describe('remote-origin-client', () => {
                 origin: 'https://hgdownload.soe.ucsc.edu:443',
                 origin_class: 'academic',
                 phase: 'online',
+                protocol: 'h2',
+                concurrency_limit: 2,
+                active_requests: 0,
+                queued_requests: 0,
+                retry_after_s: 0,
+                last_failure_class: null,
+                ewma_rtt_ms: 42.5,
+              },
+            ],
+            replicas: {
+              failovers: 2,
+              verified_mirrors: 1,
+              rejected_mirrors: 0,
+              primary_recoveries: 1,
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            origins: [
+              {
+                origin: 'https://hgdownload.soe.ucsc.edu:443',
+                origin_class: 'academic',
+                phase: 'online',
                 concurrency_limit: 2,
                 active_requests: 0,
                 queued_requests: 0,
@@ -106,6 +134,17 @@ describe('remote-origin-client', () => {
         })
       );
 
+    const diagnostics = await fetchRemoteOriginDiagnostics('https://hgdownload.soe.ucsc.edu:443');
+    expect(diagnostics.origins).toHaveLength(1);
+    expect(diagnostics.origins[0]?.protocol).toBe('h2');
+    expect(diagnostics.origins[0]?.ewmaRttMs).toBe(42.5);
+    expect(diagnostics.replicas).toEqual({
+      failovers: 2,
+      verifiedMirrors: 1,
+      rejectedMirrors: 0,
+      primaryRecoveries: 1,
+    });
+
     const health = await fetchRemoteOriginHealth();
     expect(health).toHaveLength(1);
     expect(health[0]?.origin).toBe('https://hgdownload.soe.ucsc.edu:443');
@@ -113,7 +152,7 @@ describe('remote-origin-client', () => {
 
     await resetRemoteOrigin('https://hgdownload.soe.ucsc.edu:443');
     expect(sidecarFetchMock).toHaveBeenNthCalledWith(
-      2,
+      3,
       'http://127.0.0.1:8099/external/origins/reset',
       expect.objectContaining({
         method: 'POST',
@@ -124,7 +163,7 @@ describe('remote-origin-client', () => {
 
     await notifyRemoteOriginLifecycle('wake');
     expect(sidecarFetchMock).toHaveBeenNthCalledWith(
-      3,
+      4,
       'http://127.0.0.1:8099/external/origins/lifecycle',
       expect.objectContaining({
         method: 'POST',

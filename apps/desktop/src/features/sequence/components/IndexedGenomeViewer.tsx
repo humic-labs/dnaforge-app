@@ -3753,7 +3753,10 @@ export function IndexedGenomeViewer({
             annotationPreparationState={annotationPreparationState}
             rendererReadyEpoch={rendererReadyEpoch}
             ucscTrackErrors={ucscStreaming.trackErrors}
+            ucscTrackOriginHealth={ucscStreaming.trackOriginHealth}
+            ucscTrackCoverage={ucscStreaming.trackCoverage}
             onRetryUcscTracks={ucscStreaming.retryFailedTiles}
+            onResetUcscOrigin={ucscStreaming.resetOrigin}
             pileupTrackLifecycle={pileupStreaming.trackLifecycle}
             onRetryPileupTrack={pileupStreaming.retryTrack}
             bamImport={bamImport}

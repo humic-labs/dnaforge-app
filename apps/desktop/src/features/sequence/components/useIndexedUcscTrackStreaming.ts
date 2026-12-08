@@ -8,7 +8,9 @@ import type { Assembly } from '@waypoint/genome-renderer';
 
 import { platform } from '../../../platform';
 import type { Lane } from '../lane-contract-store';
+import type { TrackCoverageKind } from '../multi-lod-tile-compositor';
 import { notifyRemoteOriginLifecycle, resetRemoteOrigin } from '../remote-origin-client';
+import type { TrackOriginHealthProjection } from '../track-origin-state-machine';
 import { UCSC_TRACK_RECOVERING_STATUS } from '../ucsc-streaming-status';
 import {
   UcscTrackStreamingController,
@@ -32,7 +34,10 @@ interface RemoteSignalRecoveryEpisode {
 export interface IndexedUcscStreamingController {
   noteLaneContractWired(reseededTrackIds?: ReadonlyArray<string>): void;
   retryFailedTiles(): void;
+  resetOrigin(origin: string): void;
   readonly trackErrors: Readonly<Record<string, string>>;
+  readonly trackOriginHealth: Readonly<Record<string, TrackOriginHealthProjection>>;
+  readonly trackCoverage: Readonly<Record<string, TrackCoverageKind>>;
 }
 
 export function useIndexedUcscTrackStreaming(input: {
@@ -69,10 +74,33 @@ export function useIndexedUcscTrackStreaming(input: {
   const [trackErrors, setTrackErrors] = useState<Readonly<Record<string, string>>>({});
   const trackErrorsRef = useRef(trackErrors);
   trackErrorsRef.current = trackErrors;
+  const [trackOriginHealth, setTrackOriginHealth] = useState<
+    Readonly<Record<string, TrackOriginHealthProjection>>
+  >({});
+  const trackOriginHealthRef = useRef(trackOriginHealth);
+  trackOriginHealthRef.current = trackOriginHealth;
+  const [trackCoverage, setTrackCoverage] = useState<Readonly<Record<string, TrackCoverageKind>>>(
+    {}
+  );
+  const trackCoverageRef = useRef(trackCoverage);
+  trackCoverageRef.current = trackCoverage;
   const publishTrackErrors = useCallback((next: Readonly<Record<string, string>>) => {
     if (sameTrackErrors(trackErrorsRef.current, next)) return;
     trackErrorsRef.current = next;
     setTrackErrors(next);
+  }, []);
+  const publishTrackOriginHealth = useCallback(
+    (next: Readonly<Record<string, TrackOriginHealthProjection>>) => {
+      if (sameTrackOriginHealth(trackOriginHealthRef.current, next)) return;
+      trackOriginHealthRef.current = next;
+      setTrackOriginHealth(next);
+    },
+    []
+  );
+  const publishTrackCoverage = useCallback((next: Readonly<Record<string, TrackCoverageKind>>) => {
+    if (sameTrackCoverage(trackCoverageRef.current, next)) return;
+    trackCoverageRef.current = next;
+    setTrackCoverage(next);
   }, []);
   const pauseRemoteSignalRecoveries = useCallback(() => {
     powerSuspendedRef.current = true;
@@ -109,10 +137,21 @@ export function useIndexedUcscTrackStreaming(input: {
     resetRemoteSignalRecoveries();
     controllerRef.current?.retryFailedTiles();
   }, [resetRemoteSignalRecoveries]);
+  const resetOrigin = useCallback(
+    (origin: string) => {
+      if (isLocalLoopbackOrigin(origin)) {
+        resetRemoteSignalRecoveries();
+      }
+      controllerRef.current?.resetOrigin(origin);
+    },
+    [resetRemoteSignalRecoveries]
+  );
 
   useEffect(() => {
     if (!input.rendererAssembly) {
       publishTrackErrors({});
+      publishTrackOriginHealth({});
+      publishTrackCoverage({});
       return;
     }
     let disposed = false;
@@ -138,7 +177,22 @@ export function useIndexedUcscTrackStreaming(input: {
           for (const trackId of debug.recoveringTrackIds ?? []) {
             statuses[trackId] = UCSC_TRACK_RECOVERING_STATUS;
           }
-          publishTrackErrors({ ...debug.errorsByTrackId, ...statuses });
+          const nextErrors = { ...debug.errorsByTrackId, ...statuses };
+          const activeOriginHealth: Record<string, TrackOriginHealthProjection> = {};
+          const activeCoverage: Record<string, TrackCoverageKind> = {};
+          for (const [trackId, health] of Object.entries(debug.originHealthByTrackId ?? {})) {
+            if (health.phase !== 'online' || trackId in nextErrors) {
+              activeOriginHealth[trackId] = health;
+            }
+          }
+          for (const [trackId, coverage] of Object.entries(debug.coverageByTrackId ?? {})) {
+            if (trackId in activeOriginHealth || trackId in nextErrors) {
+              activeCoverage[trackId] = coverage;
+            }
+          }
+          publishTrackErrors(nextErrors);
+          publishTrackOriginHealth(activeOriginHealth);
+          publishTrackCoverage(activeCoverage);
           if (typeof window === 'undefined') return;
           (
             window as Window & {
@@ -238,7 +292,9 @@ export function useIndexedUcscTrackStreaming(input: {
     input.rendererAssembly,
     input.webglRef,
     pauseRemoteSignalRecoveries,
+    publishTrackCoverage,
     publishTrackErrors,
+    publishTrackOriginHealth,
     resetRemoteSignalRecoveries,
   ]);
 
@@ -357,7 +413,14 @@ export function useIndexedUcscTrackStreaming(input: {
     []
   );
 
-  return { noteLaneContractWired, retryFailedTiles, trackErrors };
+  return {
+    noteLaneContractWired,
+    retryFailedTiles,
+    resetOrigin,
+    trackErrors,
+    trackOriginHealth,
+    trackCoverage,
+  };
 }
 
 function remoteSignalRecoveryTarget(
@@ -402,6 +465,39 @@ function isLocalLoopbackOrigin(origin: string): boolean {
 function sameTrackErrors(
   previous: Readonly<Record<string, string>>,
   next: Readonly<Record<string, string>>
+): boolean {
+  const previousKeys = Object.keys(previous);
+  const nextKeys = Object.keys(next);
+  return (
+    previousKeys.length === nextKeys.length &&
+    previousKeys.every((trackId) => previous[trackId] === next[trackId])
+  );
+}
+
+function sameTrackOriginHealth(
+  previous: Readonly<Record<string, TrackOriginHealthProjection>>,
+  next: Readonly<Record<string, TrackOriginHealthProjection>>
+): boolean {
+  const previousKeys = Object.keys(previous);
+  const nextKeys = Object.keys(next);
+  if (previousKeys.length !== nextKeys.length) return false;
+  return previousKeys.every((trackId) => {
+    const a = previous[trackId];
+    const b = next[trackId];
+    if (!a || !b) return a === b;
+    return (
+      a.origin === b.origin &&
+      a.phase === b.phase &&
+      a.failureClass === b.failureClass &&
+      a.nextProbeAtMs === b.nextProbeAtMs &&
+      a.message === b.message
+    );
+  });
+}
+
+function sameTrackCoverage(
+  previous: Readonly<Record<string, TrackCoverageKind>>,
+  next: Readonly<Record<string, TrackCoverageKind>>
 ): boolean {
   const previousKeys = Object.keys(previous);
   const nextKeys = Object.keys(next);

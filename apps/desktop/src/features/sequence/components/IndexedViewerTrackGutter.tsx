@@ -77,6 +77,12 @@ import {
 } from '../ucsc-track-admission';
 import { classifyUcscCatalogTrackSupport } from '../ucsc-track-support';
 import { UCSC_TRACK_RECOVERING_STATUS } from '../ucsc-streaming-status';
+import type { TrackCoverageKind } from '../multi-lod-tile-compositor';
+import type { TrackOriginHealthProjection } from '../track-origin-state-machine';
+import {
+  TrackOriginDiagnosticsTrigger,
+  TrackOriginStatusRow,
+} from './TrackOriginDiagnosticsPopover';
 import {
   datasetForAdmittedTrack,
   trackHeightForAdmittedScientificKind,
@@ -225,7 +231,10 @@ interface IndexedViewerTrackGutterProps {
   annotationPreparationState?: 'idle' | 'preparing' | 'error';
   rendererReadyEpoch: number;
   ucscTrackErrors?: Readonly<Record<string, string>>;
+  ucscTrackOriginHealth?: Readonly<Record<string, TrackOriginHealthProjection>>;
+  ucscTrackCoverage?: Readonly<Record<string, TrackCoverageKind>>;
   onRetryUcscTracks?: () => void;
+  onResetUcscOrigin?: (origin: string) => void;
   pileupTrackLifecycle: AlignedReadTrackLifecycleSignal;
   onRetryPileupTrack?: (trackId: string) => void;
   bamImport: BamTrackImportController;
@@ -258,7 +267,10 @@ export function IndexedViewerTrackGutter({
   annotationPreparationState,
   rendererReadyEpoch,
   ucscTrackErrors,
+  ucscTrackOriginHealth,
+  ucscTrackCoverage,
   onRetryUcscTracks,
+  onResetUcscOrigin,
   pileupTrackLifecycle,
   onRetryPileupTrack,
   bamImport,
@@ -721,9 +733,15 @@ export function IndexedViewerTrackGutter({
       const hybridSignalError = lane.dataset.experimentalHybrid?.sourceError;
       const streamStatus = ucscTrackErrors?.[streamErrorTrackId];
       const streamRecovering = streamStatus === UCSC_TRACK_RECOVERING_STATUS;
-      const streamError = streamRecovering
-        ? hybridSignalError
-        : (streamStatus ?? hybridSignalError);
+      const originHealth = ucscTrackOriginHealth?.[streamErrorTrackId];
+      const coverage = ucscTrackCoverage?.[streamErrorTrackId];
+      const streamOffline = originHealth?.phase === 'offline' && !hybridSignalError;
+      const streamSourceChanged =
+        originHealth?.failureClass === 'source_mutated' && !hybridSignalError;
+      const streamError =
+        streamRecovering || streamOffline || streamSourceChanged
+          ? hybridSignalError
+          : (streamStatus ?? hybridSignalError);
       const canLocate =
         lane.bucket === laneOwnerId &&
         lane.source &&
@@ -764,7 +782,16 @@ export function IndexedViewerTrackGutter({
       const signalError =
         remoteSignal?.admissionError ?? remoteSignal?.connection?.lastFailure?.message;
       const signalOpening = signalError?.startsWith('Opening') === true;
-      if (!streamError && !streamRecovering && !pileupStatusView && !remoteSignal) return controls;
+      if (
+        !streamError &&
+        !streamRecovering &&
+        !streamOffline &&
+        !streamSourceChanged &&
+        !pileupStatusView &&
+        !remoteSignal
+      ) {
+        return controls;
+      }
       return (
         <div className="flex min-w-0 flex-col gap-1">
           {controls}
@@ -884,16 +911,49 @@ export function IndexedViewerTrackGutter({
                   Retry
                 </button>
               ) : null}
+              {originHealth && !hybridSignalError && !canLocate ? (
+                <TrackOriginDiagnosticsTrigger
+                  originHealth={originHealth}
+                  coverage={coverage}
+                  trackLabel={lane.dataset.label}
+                  onResetOrigin={onResetUcscOrigin}
+                  onRetryAll={onRetryUcscTracks}
+                />
+              ) : null}
             </div>
           ) : null}
-          {streamRecovering ? (
-            <div
-              role="status"
-              data-testid={`ucsc-track-stream-recovering-${trackId}`}
-              className="text-[10px] text-amber-700"
-            >
-              Reconnecting…
-            </div>
+          {streamSourceChanged ? (
+            <TrackOriginStatusRow
+              trackId={trackId}
+              trackLabel={lane.dataset.label}
+              mode="source-changed"
+              originHealth={originHealth}
+              coverage={coverage}
+              onResetOrigin={onResetUcscOrigin}
+              onRetryAll={onRetryUcscTracks}
+            />
+          ) : null}
+          {streamOffline && !streamSourceChanged ? (
+            <TrackOriginStatusRow
+              trackId={trackId}
+              trackLabel={lane.dataset.label}
+              mode="offline"
+              originHealth={originHealth}
+              coverage={coverage}
+              onResetOrigin={onResetUcscOrigin}
+              onRetryAll={onRetryUcscTracks}
+            />
+          ) : null}
+          {streamRecovering && !streamOffline && !streamSourceChanged ? (
+            <TrackOriginStatusRow
+              trackId={trackId}
+              trackLabel={lane.dataset.label}
+              mode="recovering"
+              originHealth={originHealth}
+              coverage={coverage}
+              onResetOrigin={onResetUcscOrigin}
+              onRetryAll={onRetryUcscTracks}
+            />
           ) : null}
         </div>
       );
@@ -908,10 +968,13 @@ export function IndexedViewerTrackGutter({
       assemblyReferences,
       locateTrack,
       relinkingTrackId,
+      onResetUcscOrigin,
       onRetryPileupTrack,
       onRetryUcscTracks,
       pileupTrackStatuses,
+      ucscTrackCoverage,
       ucscTrackErrors,
+      ucscTrackOriginHealth,
       webglRef,
     ]
   );
@@ -929,6 +992,18 @@ export function IndexedViewerTrackGutter({
         pileupSourceLane?.dataset.kind !== 'pileup' ||
         !pileupSourceLane.dataset.source?.bamPath
       ) {
+        const streamTrackId = lane.dataset.experimentalHybrid?.quantitativeTrackId ?? trackId;
+        const streamStatus = ucscTrackErrors?.[streamTrackId];
+        const originHealth = ucscTrackOriginHealth?.[streamTrackId];
+        const coverage = ucscTrackCoverage?.[streamTrackId];
+        if (originHealth?.failureClass === 'source_mutated') return 'blocked';
+        if (originHealth?.phase === 'offline') {
+          return coverage === 'exact' || coverage === 'coarse-fallback' || coverage === 'partial'
+            ? 'stalled'
+            : 'blocked';
+        }
+        if (streamStatus === UCSC_TRACK_RECOVERING_STATUS) return 'recovering';
+        if (streamStatus) return 'blocked';
         return 'default';
       }
       const status = alignedReadStatusWithRemoteConnection(
@@ -945,7 +1020,7 @@ export function IndexedViewerTrackGutter({
       if (status.phase === 'blocked') return 'blocked';
       return status.kind === 'empty' ? 'empty' : 'default';
     },
-    [dataLanes, pileupTrackStatuses]
+    [dataLanes, pileupTrackStatuses, ucscTrackCoverage, ucscTrackErrors, ucscTrackOriginHealth]
   );
   const ucscTarget = useMemo(
     () => ucscTrackTargetForAssembly(assemblyId) ?? assemblyUcscTrackTarget ?? null,

@@ -20,6 +20,8 @@ import { useConfirmDialogStore } from '../../../components/confirm-dialog-store'
 import type { AnnotationTrackDefinition } from '../annotation-track-registry';
 import { useLaneContractStore, type ActiveStressDataset } from '../lane-contract-store';
 import { UCSC_TRACK_RECOVERING_STATUS } from '../ucsc-streaming-status';
+import type { TrackCoverageKind } from '../multi-lod-tile-compositor';
+import type { TrackOriginHealthProjection } from '../track-origin-state-machine';
 import type { IndexedGenomeTileNativeMapHandle } from './IndexedGenomeTileNativeMap';
 
 import {
@@ -105,6 +107,42 @@ const remoteProfileMocks = vi.hoisted(() => ({
     observedPlatform: 'linux',
     lastFailure: null,
   })),
+}));
+
+const originDiagnosticsMocks = vi.hoisted(() => ({
+  fetchDiagnostics: vi.fn(async () => ({
+    origins: [
+      {
+        origin: 'https://hgdownload.soe.ucsc.edu:443',
+        originClass: 'academic',
+        phase: 'unreachable' as const,
+        protocol: 'h2',
+        concurrencyLimit: 4,
+        activeRequests: 2,
+        queuedRequests: 1,
+        consecutiveFailures: 3,
+        retryAfterMs: 4_000,
+        lastFailureClass: 'transient_network' as const,
+        lastFailureMessage: 'Connection reset by peer',
+        ewmaRttMs: 42.4,
+        totalRequests: 18,
+        totalFailures: 3,
+        staleSocketRetries: 1,
+        circuitOpenCount: 2,
+      },
+    ],
+    replicas: {
+      failovers: 1,
+      verifiedMirrors: 1,
+      rejectedMirrors: 0,
+      primaryRecoveries: 0,
+    },
+  })),
+}));
+
+vi.mock('../remote-origin-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../remote-origin-client')>()),
+  fetchRemoteOriginDiagnostics: originDiagnosticsMocks.fetchDiagnostics,
 }));
 
 vi.mock('../../../platform', () => ({
@@ -277,7 +315,10 @@ function renderGutter(
   onRepairPileupTrack = vi.fn(),
   recentRemoteEndpoints: readonly RemoteEndpointProfileV1[] = [],
   refreshRemoteEndpoints = vi.fn(async () => undefined),
-  dataLayerControls?: SequenceDataLayerTrackControls
+  dataLayerControls?: SequenceDataLayerTrackControls,
+  ucscTrackOriginHealth: Readonly<Record<string, TrackOriginHealthProjection>> = {},
+  ucscTrackCoverage: Readonly<Record<string, TrackCoverageKind>> = {},
+  onResetUcscOrigin = vi.fn()
 ) {
   const onOpenMutationNavigator = vi.fn();
   const onAddVariantTrackRequest = vi.fn(async () => undefined);
@@ -337,7 +378,10 @@ function renderGutter(
       expandedGeneCount={0}
       rendererReadyEpoch={rendererReadyEpoch}
       ucscTrackErrors={ucscTrackErrors}
+      ucscTrackOriginHealth={ucscTrackOriginHealth}
+      ucscTrackCoverage={ucscTrackCoverage}
       onRetryUcscTracks={onRetryUcscTracks}
+      onResetUcscOrigin={onResetUcscOrigin}
       pileupTrackLifecycle={pileupTrackLifecycle}
       onRetryPileupTrack={onRetryPileupTrack}
       bamImport={{
@@ -749,6 +793,166 @@ describe('IndexedViewerTrackGutter', () => {
       'Reconnecting'
     );
     expect(screen.queryByLabelText('Retry GC Percent')).toBeNull();
+  });
+
+  it('projects host-specific retry status and opens live origin diagnostics popover with reset', async () => {
+    const trackId = 'ucsc:hg38-k562-cpg';
+    const onResetUcscOrigin = vi.fn();
+    originDiagnosticsMocks.fetchDiagnostics.mockClear();
+    useLaneContractStore
+      .getState()
+      .addLane(ASSEMBLY_ID, ASSEMBLY_ID, quantitative(trackId, 'K562 CpG'));
+    laneBands.current.dataBounds[trackId] = { topPx: 274, heightPx: 80 };
+
+    renderGutter(
+      undefined,
+      null,
+      null,
+      { [trackId]: UCSC_TRACK_RECOVERING_STATUS },
+      vi.fn(),
+      {},
+      vi.fn(),
+      vi.fn(),
+      [],
+      vi.fn(async () => undefined),
+      undefined,
+      {
+        [trackId]: {
+          origin: 'https://hgdownload.soe.ucsc.edu:443',
+          phase: 'unreachable',
+          failureClass: 'transient_network',
+          nextProbeAtMs: Date.now() + 4_000,
+          message: 'Host circuit open',
+        },
+      },
+      { [trackId]: 'coarse-fallback' },
+      onResetUcscOrigin
+    );
+
+    const status = screen.getByTestId(`ucsc-track-stream-recovering-${trackId}`);
+    expect(status).toHaveTextContent('Reconnecting (4s)');
+    expect(status).toHaveTextContent('hgdownload.soe.ucsc.edu');
+    expect(screen.getByTestId(`track-gutter-row-${ASSEMBLY_ID}:${trackId}`).innerHTML).toContain(
+      'bg-amber-500'
+    );
+
+    const details = screen.getByRole('button', { name: 'Host diagnostics for K562 CpG' });
+    fireEvent.click(details);
+
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Host diagnostics for hgdownload.soe.ucsc.edu',
+    });
+    await waitFor(() => {
+      expect(dialog).toHaveTextContent('HTTP/2');
+      expect(dialog).toHaveTextContent('42 ms');
+      expect(dialog).toHaveTextContent('2 / 4 (1 queued)');
+      expect(dialog).toHaveTextContent('1 failovers · 1 verified');
+      expect(dialog).toHaveTextContent('Cached coarse preview');
+      expect(dialog).toHaveTextContent('Academic host');
+    });
+
+    fireEvent.click(
+      within(dialog).getByRole('button', {
+        name: 'Reset host and retry hgdownload.soe.ucsc.edu',
+      })
+    );
+    expect(onResetUcscOrigin).toHaveBeenCalledWith('https://hgdownload.soe.ucsc.edu:443');
+
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(dialog).not.toBeInTheDocument();
+  });
+
+  it('shows rate-limited, offline-with-cache, and source-changed track gutter states cleanly', () => {
+    const rateTrack = 'ucsc:hg38-rate';
+    const offlineCachedTrack = 'ucsc:hg38-offline-cached';
+    const offlineEmptyTrack = 'ucsc:hg38-offline-empty';
+    const mutatedTrack = 'ucsc:hg38-mutated';
+    const onResetUcscOrigin = vi.fn();
+
+    useLaneContractStore
+      .getState()
+      .addLane(ASSEMBLY_ID, ASSEMBLY_ID, quantitative(rateTrack, 'A549 Signal'));
+    useLaneContractStore
+      .getState()
+      .addLane(ASSEMBLY_ID, ASSEMBLY_ID, quantitative(offlineCachedTrack, 'Adipose Signal'));
+    useLaneContractStore
+      .getState()
+      .addLane(ASSEMBLY_ID, ASSEMBLY_ID, quantitative(offlineEmptyTrack, 'Cold Signal'));
+    useLaneContractStore
+      .getState()
+      .addLane(ASSEMBLY_ID, ASSEMBLY_ID, quantitative(mutatedTrack, 'Updated Signal'));
+    laneBands.current.dataBounds[rateTrack] = { topPx: 274, heightPx: 80 };
+    laneBands.current.dataBounds[offlineCachedTrack] = { topPx: 354, heightPx: 80 };
+    laneBands.current.dataBounds[offlineEmptyTrack] = { topPx: 434, heightPx: 80 };
+    laneBands.current.dataBounds[mutatedTrack] = { topPx: 514, heightPx: 80 };
+
+    renderGutter(
+      undefined,
+      null,
+      null,
+      {
+        [rateTrack]: UCSC_TRACK_RECOVERING_STATUS,
+        [offlineCachedTrack]: 'Offline — showing cached data',
+        [offlineEmptyTrack]: 'Offline — showing cached data',
+        [mutatedTrack]: 'Source ETag changed',
+      },
+      vi.fn(),
+      {},
+      vi.fn(),
+      vi.fn(),
+      [],
+      vi.fn(async () => undefined),
+      undefined,
+      {
+        [rateTrack]: {
+          origin: 'https://hgdownload.soe.ucsc.edu:443',
+          phase: 'rate_limited',
+          failureClass: 'rate_limited',
+          nextProbeAtMs: Date.now() + 5_000,
+        },
+        [offlineCachedTrack]: {
+          origin: 'https://hgdownload.soe.ucsc.edu:443',
+          phase: 'offline',
+          failureClass: 'network_offline',
+        },
+        [offlineEmptyTrack]: {
+          origin: 'https://hgdownload.soe.ucsc.edu:443',
+          phase: 'offline',
+          failureClass: 'network_offline',
+        },
+        [mutatedTrack]: {
+          origin: 'https://s3.amazonaws.com:443',
+          phase: 'online',
+          failureClass: 'source_mutated',
+          message: 'Remote file changed on server',
+        },
+      },
+      {
+        [rateTrack]: 'coarse-fallback',
+        [offlineCachedTrack]: 'exact',
+        [offlineEmptyTrack]: 'empty',
+        [mutatedTrack]: 'exact',
+      },
+      onResetUcscOrigin
+    );
+
+    const rateStatus = screen.getByTestId(`ucsc-track-stream-recovering-${rateTrack}`);
+    expect(rateStatus).toHaveTextContent('Rate limited (5s)');
+    expect(rateStatus).toHaveTextContent('hgdownload.soe.ucsc.edu');
+    expect(screen.getByTestId(`ucsc-track-stream-offline-${offlineCachedTrack}`)).toHaveTextContent(
+      'Offline — showing cached data'
+    );
+    expect(screen.getByTestId(`ucsc-track-stream-offline-${offlineEmptyTrack}`)).toHaveTextContent(
+      'Offline'
+    );
+    expect(
+      screen.getByTestId(`ucsc-track-stream-offline-${offlineEmptyTrack}`)
+    ).not.toHaveTextContent('showing cached data');
+
+    const mutated = screen.getByTestId(`ucsc-track-stream-source-changed-${mutatedTrack}`);
+    expect(mutated).toHaveTextContent('Source changed');
+    fireEvent.click(within(mutated).getByRole('button', { name: 'Reload Updated Signal' }));
+    expect(onResetUcscOrigin).toHaveBeenCalledWith('https://s3.amazonaws.com:443');
   });
 
   it('shows blocked and valid-empty BAM states from the shared lifecycle snapshot', () => {
