@@ -1,3 +1,4 @@
+import { getExtension, getFilename } from './file-path-parts';
 import { SEQUENCE_FILE_EXTENSIONS } from '@waypoint/sequence-utils/sequence-file-types';
 import { dispatchRouteFor, type ParserRoute } from '@waypoint/sequence-utils';
 
@@ -25,45 +26,34 @@ const STRUCTURE_FILE_FORMATS = {
 export type StructureFileFormat =
   (typeof STRUCTURE_FILE_FORMATS)[keyof typeof STRUCTURE_FILE_FORMATS];
 
-function filename(path: string): string {
-  return path.replace(/\\/g, '/').split('/').pop() ?? path;
-}
-
-function extension(path: string): string | null {
-  const name = filename(path);
-  const lastDot = name.lastIndexOf('.');
-  if (lastDot === -1 || lastDot === 0 || lastDot === name.length - 1) return null;
-  return name.slice(lastDot + 1).toLowerCase();
-}
-
 export function isSupportedSequencePath(path: string): boolean {
-  const lowerName = filename(path).toLowerCase();
+  const lowerName = getFilename(path).toLowerCase();
   for (const compoundExtension of SEQUENCE_COMPOUND_GZ_EXTENSIONS) {
     if (lowerName.endsWith(`.${compoundExtension}`)) return true;
   }
-  const ext = extension(path);
+  const ext = getExtension(path);
   return ext !== null && SEQUENCE_EXTENSIONS.has(ext);
 }
 
 export function isCompressedGenBankPath(path: string): boolean {
-  return filename(path).toLowerCase().endsWith('.gbff.gz');
+  return getFilename(path).toLowerCase().endsWith('.gbff.gz');
 }
 
 export function sequenceParserRouteForPath(path: string, sizeBytes: number): ParserRoute {
   if (isCompressedGenBankPath(path)) return 'legacy';
-  const name = filename(path).toLowerCase();
+  const name = getFilename(path).toLowerCase();
   if (name.endsWith('.gz')) {
     const sourceName = name.slice(0, -3);
-    const sourceExtension = extension(sourceName);
+    const sourceExtension = getExtension(sourceName);
     if (sourceExtension && SEQUENCE_COMPOUND_GZ_EXTENSIONS.has(`${sourceExtension}.gz`))
       return 'indexed';
     return dispatchRouteFor({ sizeBytes, ext: sourceExtension ?? '' });
   }
-  return dispatchRouteFor({ sizeBytes, ext: extension(name) ?? '' });
+  return dispatchRouteFor({ sizeBytes, ext: getExtension(name) ?? '' });
 }
 
 export function getStructureFileFormat(path: string): StructureFileFormat | null {
-  const ext = extension(path);
+  const ext = getExtension(path);
   if (!ext || !(ext in STRUCTURE_FILE_FORMATS)) return null;
   return STRUCTURE_FILE_FORMATS[ext as keyof typeof STRUCTURE_FILE_FORMATS];
 }
