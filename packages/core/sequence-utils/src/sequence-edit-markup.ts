@@ -94,6 +94,8 @@ export const REFERENCE_CDS_PALETTES = {
   },
 } as const;
 
+export type ReferenceCdsPalette = Readonly<Record<keyof typeof REFERENCE_CDS_PALETTES.light, number>>;
+
 export const REFERENCE_CDS_EVIDENCE_COLORS = {
   synonymous: REFERENCE_CDS_PALETTES.light.synonymous,
   substitution: REFERENCE_CDS_PALETTES.light.substitution,

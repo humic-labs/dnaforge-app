@@ -482,7 +482,7 @@ export class CodonTrack {
     const original = feature.codingSource === 'reference';
     const referenceEvidence = state.sequencePresentation?.cdsComparisonLayout === 'reference-evidence';
     const evidenceTheme = state.sequencePresentation?.referenceEvidenceTheme ?? 'light';
-    const palette = referenceEvidence ? REFERENCE_CDS_PALETTES[evidenceTheme] : undefined;
+    const palette = referenceEvidence ? (state.sequencePresentation?.referenceEvidencePalette ?? REFERENCE_CDS_PALETTES[evidenceTheme]) : undefined;
     const inlineDiff = referenceEvidence || state.sequencePresentation?.cdsComparisonLayout === 'diff';
     const visualColor = focusDimmed ? ANNOTATION_SEARCH_FOCUS_DIM_COLOR : (palette?.outline ?? feature.color);
     const effectiveOpacity =
@@ -581,7 +581,7 @@ export class CodonTrack {
 
       if (opacity <= 0) continue;
       const mutation = focusDimmed ? undefined : codon.mutation;
-      const mutationColor = focusDimmed ? null : codonMutationColor(codon, referenceEvidence, evidenceTheme);
+      const mutationColor = focusDimmed ? null : codonMutationColor(codon, referenceEvidence, evidenceTheme, palette);
       const mutationPaint = mutationColor === null ? null : { color: mutationColor };
       const diffColor = mutationPaint?.color ?? fillColor;
       if (!outlineOnly) {
@@ -1247,7 +1247,7 @@ export class CodonTrack {
     state: RenderState
   ): void {
     const color = state.sequencePresentation?.cdsComparisonLayout === 'reference-evidence'
-      ? REFERENCE_CDS_PALETTES[state.sequencePresentation.referenceEvidenceTheme ?? 'light'].letter
+      ? (state.sequencePresentation.referenceEvidencePalette ?? REFERENCE_CDS_PALETTES[state.sequencePresentation.referenceEvidenceTheme ?? 'light']).letter
       : state.themeMode === 'dark' ? MOLSTAR_HOVER_COLOR_DARK : MOLSTAR_HOVER_COLOR_LIGHT;
     g.setStrokeStyle({ width: 2.5, color, alpha: 0.95 });
     for (const cell of cells) {

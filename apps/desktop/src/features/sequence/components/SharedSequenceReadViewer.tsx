@@ -54,6 +54,7 @@ import { reverseComplement, type AnnotatedSequence, type Annotation } from '@way
 import {
   CDS_MUTATION_MARKUP,
   REFERENCE_CDS_PALETTES,
+  type ReferenceCdsPalette,
   REFERENCE_CDS_EFFECT_LABELS,
   referenceCdsEffect,
   sequenceEditMarkupStyle,
@@ -160,6 +161,24 @@ interface SharedSequenceReadViewerProps {
 
 const EMPTY_READS: never[] = [];
 const DEFAULT_COMPARISON_COLORS: ComparisonColorOverrides = {};
+
+const PALETTE_PREVIEWS = ['Classic orange', 'Soft amber', 'Violet'] as const;
+type PalettePreview = typeof PALETTE_PREVIEWS[number];
+
+function previewCdsPalette(style: PalettePreview, dark: boolean): ReferenceCdsPalette {
+  const palette = REFERENCE_CDS_PALETTES[dark ? 'dark' : 'light'];
+  if (style === 'Violet') return palette;
+  const classic = style === 'Classic orange';
+  return {
+    ...palette,
+    substitution: dark ? 0x826813 : 0xffc800,
+    synonymous: dark ? 0x586e7e : 0x879aa9,
+    junction: dark ? (classic ? 0xa34d00 : 0xffb65c) : (classic ? 0xff9800 : 0xa3490b),
+    shifted: dark ? (classic ? 0xa34d00 : 0x674625) : (classic ? 0xff9800 : 0xffdbac),
+    prematureStop: dark ? (classic ? 0xa13536 : 0xf68fa6) : (classic ? 0xf44336 : 0xb5354d),
+    inverseLetter: classic ? (dark ? 0xffffff : 0x24201c) : palette.inverseLetter,
+  };
+}
 
 const FINAL_CDS_KEY = [
   ['Substitution', CDS_MUTATION_MARKUP.substitution.background.color],
@@ -402,8 +421,11 @@ export function SharedSequenceReadViewer({
       : undefined,
     [biologicalGenome, sourceScene, evidenceLane]
   );
+  const [palettePreview, setPalettePreview] = useState<PalettePreview>('Classic orange');
+  const palette = useMemo(() => import.meta.env.DEV
+    ? previewCdsPalette(palettePreview, darkMode)
+    : REFERENCE_CDS_PALETTES[darkMode ? 'dark' : 'light'], [darkMode, palettePreview]);
   const referenceLegend = useMemo(() => {
-    const palette = REFERENCE_CDS_PALETTES[darkMode ? 'dark' : 'light'];
     const effects = new Set<keyof typeof REFERENCE_CDS_EFFECT_LABELS>();
     for (const coding of referenceEvidence?.values() ?? []) {
       for (const codon of coding.codons) {
@@ -414,7 +436,7 @@ export function SharedSequenceReadViewer({
     return (Object.keys(REFERENCE_CDS_EFFECT_LABELS) as (keyof typeof REFERENCE_CDS_EFFECT_LABELS)[])
       .filter(effect => effects.has(effect))
       .map(effect => [REFERENCE_CDS_EFFECT_LABELS[effect], palette[effect]] as const);
-  }, [referenceEvidence, darkMode]);
+  }, [referenceEvidence, palette]);
   const codingProjection = useMemo(() => {
     if (!sourceScene) return null;
     if (comparison && !comparison.after.features?.length && baseComparison) {
@@ -472,6 +494,7 @@ export function SharedSequenceReadViewer({
       cdsSizing: 'canvas',
       aminoAcidColorScheme: aaColorScheme ?? 'rasmol',
       showTranslation,
+      referenceEvidencePalette: referenceEvidence?.size ? palette : undefined,
       referenceEvidenceTheme: referenceEvidence?.size ? (darkMode ? 'dark' : 'light') : undefined,
       cdsComparisonLayout: referenceEvidence?.size ? 'reference-evidence' : cdsPresentation ? cdsLayout : undefined,
       codingFeatures: referenceEvidence ?? cdsPresentation?.codingFeatures,
@@ -516,6 +539,7 @@ export function SharedSequenceReadViewer({
     showTranslation,
     cdsPresentation,
     referenceEvidence,
+    palette,
     darkMode,
     cdsLayout,
     cdsModel,
@@ -1535,6 +1559,21 @@ export function SharedSequenceReadViewer({
           className="flex shrink-0 flex-wrap items-center gap-3 border-b border-border bg-bg py-1 pl-3 pr-72 text-[11px]"
         >
           <span className="font-medium">{savedAlignment ? 'Reference CDS' : 'Final CDS'}</span>
+          {import.meta.env.DEV && savedAlignment && referenceEvidence?.size ? (
+            <label className="inline-flex items-center gap-1 text-fg">
+              Palette
+              <select
+                value={palettePreview}
+                onChange={event => {
+                  const choice = PALETTE_PREVIEWS.find(name => name === event.target.value);
+                  if (choice) setPalettePreview(choice);
+                }}
+                className="rounded border border-border bg-bg px-1 py-0.5 text-fg"
+              >
+                {PALETTE_PREVIEWS.map(name => <option key={name}>{name}</option>)}
+              </select>
+            </label>
+          ) : null}
           <div
             className="flex items-center gap-3 text-fg-muted"
             aria-label="Protein mutation markup"

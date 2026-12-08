@@ -1,4 +1,4 @@
-import { CDS_MUTATION_MARKUP, REFERENCE_CDS_PALETTES, referenceCdsEffect } from '@waypoint/sequence-utils/sequence-edit-markup';
+import { CDS_MUTATION_MARKUP, REFERENCE_CDS_PALETTES, type ReferenceCdsPalette, referenceCdsEffect } from '@waypoint/sequence-utils/sequence-edit-markup';
 import type { CodonInfo } from '../../../biology/translation';
 import type { Feature, LinearSequencePresentation } from '../../../types';
 
@@ -14,7 +14,7 @@ export function annotationMutationBodyColor(
   presentation: LinearSequencePresentation | undefined
 ): number | undefined {
   if (presentation?.cdsComparisonLayout === 'reference-evidence' && presentation.codingFeatures?.has(feature.id))
-    return REFERENCE_CDS_PALETTES[presentation.referenceEvidenceTheme ?? 'light'].unchanged;
+    return (presentation.referenceEvidencePalette ?? REFERENCE_CDS_PALETTES[presentation.referenceEvidenceTheme ?? 'light']).unchanged;
   if (
     presentation?.cdsComparisonLayout === 'diff' &&
     presentation.codingFeatures?.get(feature.id)?.source === 'query'
@@ -59,11 +59,11 @@ export function annotationMutationBodyColors(
   return result;
 }
 
-export function codonMutationColor(codon: CodonInfo, referenceEvidence = false, theme: 'light' | 'dark' = 'light'): number | null {
+export function codonMutationColor(codon: CodonInfo, referenceEvidence = false, theme: 'light' | 'dark' = 'light', palette: ReferenceCdsPalette = REFERENCE_CDS_PALETTES[theme]): number | null {
   const mutation = codon.mutation;
   if (referenceEvidence) {
     const effect = referenceCdsEffect(mutation);
-    return effect ? REFERENCE_CDS_PALETTES[theme][effect] : null;
+    return effect ? palette[effect] : null;
   }
   if (!mutation || !['substitution', 'inserted', 'frameshifted'].includes(mutation.kind))
     return null;
@@ -107,7 +107,8 @@ export function buildAnnotationMutationPaint(
         const color = codonMutationColor(
           codon,
           presentation.cdsComparisonLayout === 'reference-evidence',
-          presentation.referenceEvidenceTheme
+          presentation.referenceEvidenceTheme,
+          presentation.referenceEvidencePalette
         );
         return color === null || codon.endBp <= codon.startBp
           ? []
