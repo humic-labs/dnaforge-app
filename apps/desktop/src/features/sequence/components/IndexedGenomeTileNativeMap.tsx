@@ -386,7 +386,7 @@ export const IndexedGenomeTileNativeMap = memo(
       const [hoveredMutation, setHoveredMutation] = useState<CodonMutationInfo | undefined>();
       const handleCodonHover = useCallback<NonNullable<UseIndexedPixiMapOptions['onCodonHover']>>(
         (codon) => {
-          needsCodonTooltipAnchor.current = !!(codon?.mutation?.queryCodon || codon?.mutation?.codingIndels || codon?.mutation?.frameshiftFromResidue);
+          needsCodonTooltipAnchor.current = hasReferenceCodonEvidence(codon?.mutation);
           setHoveredMutation(codon?.mutation);
           onCodonHover?.(codon);
         },
@@ -1941,6 +1941,21 @@ const TOOLTIP_ID_STYLE: CSSProperties = {
   marginTop: 2,
 };
 
+const frameUncertaintyText = {
+  'base-or-gap': 'The reads disagree on whether a base is present.',
+  'missing-coverage': 'The aligned reads leave a gap in coverage.',
+  'unresolved-gap': 'The alignment does not establish the length of this gap.',
+} satisfies Record<NonNullable<CodonMutationInfo['frameUncertaintyReason']>, string>;
+
+function hasReferenceCodonEvidence(evidence: CodonMutationInfo | undefined): boolean {
+  return !!(
+    evidence?.queryCodon ||
+    evidence?.codingIndels?.length ||
+    evidence?.frameshiftFromResidue ||
+    evidence?.frameUncertainFromResidue
+  );
+}
+
 function FeatureTooltip(props: {
   referenceEvidence?: CodonMutationInfo;
   mutationLine?: string | null;
@@ -1972,7 +1987,7 @@ function FeatureTooltip(props: {
 
   const evidence = props.referenceEvidence;
   const reference = evidence?.referenceCodons[0];
-  if (reference && evidence && (evidence.codingIndels?.length || evidence.frameshiftFromResidue || (evidence.queryCodon && evidence.queryAa))) {
+  if (reference && evidence && hasReferenceCodonEvidence(evidence)) {
     const anchor = props.screenX + cursorOffset + width > props.containerWidth
       ? { right: props.containerWidth - props.screenX + cursorOffset }
       : { left };
@@ -1983,6 +1998,10 @@ function FeatureTooltip(props: {
         : referenceStart === referenceEnd ? `at base ${referenceStart}` : `at bases ${referenceStart}–${referenceEnd}`;
       return `${change} ${location} · Frameshift`;
     }) ?? [];
+    if (evidence.frameUncertainFromResidue !== undefined) {
+      facts.push(`Reading frame uncertain from codon ${evidence.frameUncertainFromResidue}`);
+      if (evidence.frameUncertaintyReason) facts.push(frameUncertaintyText[evidence.frameUncertaintyReason]);
+    }
     if (evidence.frameshiftFromResidue !== undefined) {
       facts.push(`Reading frame shifted from codon ${evidence.frameshiftFromResidue}`);
     }
@@ -1998,7 +2017,7 @@ function FeatureTooltip(props: {
           {props.displayName} · Codon {reference.residueIndex}
         </div>
         {facts.map(fact => (
-          <div key={fact} data-testid="cds-mutation-hover-facts" style={TOOLTIP_SUBTEXT}>
+          <div key={fact} data-testid="cds-mutation-hover-facts" style={{ lineHeight: 1.4 }}>
             {fact}
           </div>
         ))}

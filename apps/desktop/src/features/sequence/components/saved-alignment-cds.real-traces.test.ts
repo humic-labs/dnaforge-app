@@ -53,8 +53,15 @@ describe('published zebrafish amer1 Sanger frameshifts', () => {
         expect(alignedReference.replaceAll('-', '')).toBe(
           sequence.slice(observations.referenceStart1 - 1, observations.referenceEnd1)
         );
-        const inserted = [...alignedQuery].filter((_, i) => alignedReference[i] === '-').join('');
-        const deleted = [...alignedReference].filter((_, i) => alignedQuery[i] === '-').join('');
+        const junction = [...alignedReference].flatMap((base, i) => (base === '-' ? [] : [i]));
+        const start = junction[expected.referenceStart1 - observations.referenceStart1];
+        const end = junction[expected.referenceEnd1 - observations.referenceStart1] + 1;
+        const inserted = [...alignedQuery.slice(start, end)]
+          .filter((_, i) => alignedReference[start + i] === '-')
+          .join('');
+        const deleted = [...alignedReference.slice(start, end)]
+          .filter((_, i) => alignedQuery[start + i] === '-')
+          .join('');
         expect(inserted).toBe(expected.insertedBases);
         expect(deleted).toBe(expected.deletedBases);
         return {
@@ -80,7 +87,17 @@ describe('published zebrafish amer1 Sanger frameshifts', () => {
         const residues = [...new Set(marked.map((codon) => codon.residueIndex))].sort(
           (a, b) => a! - b!
         );
-        expect(residues, lane.id).toEqual([7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]);
+        expect(
+          residues.filter((i) => i! <= 68),
+          lane.id
+        ).toEqual(Array.from({ length: 62 }, (_, i) => i + 7));
+        if (lane.isConsensus) {
+          expect(codons.find((c) => c.residueIndex === 69)?.mutation).toMatchObject({
+            kind: 'unknown',
+            frameUncertainFromResidue: 69,
+            frameUncertaintyReason: 'base-or-gap',
+          });
+        }
         const junction = marked.find((codon) => codon.residueIndex === 7)!.mutation!;
         expect(junction.codingIndels).toEqual([
           {

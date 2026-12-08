@@ -37,6 +37,7 @@ const ambiguityCodes = new Map(
 
 function sampleConsensus(reads: readonly ProjectedRead[]) {
   const columns: string[] = [];
+  const uncertainLengthColumns = new Set<number>();
   const coveredColumns: { start: number; end: number }[] = [];
   for (let column = 0; column < reads[0].lane.alignedQuery.length; column++) {
     const votes: Record<string, number> = { A: 0, C: 0, G: 0, T: 0 };
@@ -64,6 +65,7 @@ function sampleConsensus(reads: readonly ProjectedRead[]) {
       if (last?.end === column) last.end++;
       else coveredColumns.push({ start: column, end: column + 1 });
     }
+    if (gaps > 0 && gaps === baseCalls) uncertainLengthColumns.add(column);
     const best = Math.max(...Object.values(votes));
     if (!baseCalls || gaps > baseCalls) columns.push('-');
     else if (gaps === baseCalls || best === 0) columns.push('N');
@@ -72,7 +74,7 @@ function sampleConsensus(reads: readonly ProjectedRead[]) {
         ambiguityCodes.get(DNA_ALPHABET.filter((base) => votes[base] === best).join('')) ?? 'N'
       );
   }
-  return { alignedQuery: columns.join(''), coveredColumns };
+  return { alignedQuery: columns.join(''), coveredColumns, uncertainLengthColumns };
 }
 
 export function buildSharedAlignmentProjection(

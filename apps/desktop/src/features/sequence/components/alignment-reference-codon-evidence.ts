@@ -29,7 +29,12 @@ function observedIndels(sample: SharedAlignmentLane): CodingIndel[] {
     if (r !== '-') referencePosition++;
     while (spanIndex < spans.length && spans[spanIndex].end <= col) spanIndex++;
     const covered = spanIndex < spans.length && spans[spanIndex].start <= col;
-    if (!covered || !/^[ACGT-]$/.test(r) || !/^[ACGT-]$/.test(q)) {
+    if (
+      !covered ||
+      sample.uncertainLengthColumns?.has(col) ||
+      !/^[ACGT-]$/.test(r) ||
+      !/^[ACGTRYSWKMBDHVN-]$/.test(q)
+    ) {
       leftAnchor = -1;
       inserted = deleted = 0;
       continue;
@@ -123,32 +128,63 @@ export function markReferenceCodons(
   );
   const continuedFrom = new Map<number, number>();
   const unresolvedPhase = new Set<number>();
+  type UncertainFrame = {
+    frameUncertainFromResidue: number;
+    frameUncertaintyReason: NonNullable<CodonMutationInfo['frameUncertaintyReason']>;
+  };
+  const coveredUncertain = new Map<number, UncertainFrame>();
   if (events.size) {
     const deletedBases = new Set<number>();
     for (const edit of observedIndels(sample)) {
       if (edit.delta >= 0) continue;
       for (let bp = edit.referenceStart; bp <= edit.referenceEnd; bp++) deletedBases.add(bp - 1);
     }
-    let delta: number | undefined = 0;
+    const isCovered = (column: number | null) =>
+      column !== null &&
+      (!sample.coveredColumns ||
+        sample.coveredColumns.some((span) => span.start <= column && column < span.end));
+    let uncertainty: UncertainFrame | undefined;
+    let delta = 0;
     let origin: number | undefined;
     for (let residue = 1; residue <= observed.proteinLength; residue++) {
       const offset = observed.codonStartOffset + (residue - 1) * 3;
       const edits = events.get(residue);
-      if (delta === undefined) {
-        unresolvedPhase.add(residue);
-        continue;
+      if (delta === 0 && !edits) continue;
+      const columns = observed.genomicCoordinateMap.slice(offset, offset + 3).map(axis.bioToColumn);
+      const covered = columns.every(isCovered);
+      if (!uncertainty) {
+        let reason: UncertainFrame['frameUncertaintyReason'] | undefined;
+        for (const [j, column] of columns.entries()) {
+          const bp = observed.genomicCoordinateMap[offset + j];
+          const prev = observed.genomicCoordinateMap[offset + j - 1];
+          if (column === null || !isCovered(column)) {
+            reason = 'missing-coverage';
+            break;
+          }
+          const previousColumn = Math.abs(prev - bp) === 1 ? axis.bioToColumn(prev) : null;
+          if (previousColumn !== null) {
+            for (
+              let i = Math.min(previousColumn, column) + 1;
+              i < Math.max(previousColumn, column);
+              i++
+            ) {
+              if (sample.uncertainLengthColumns?.has(i)) reason = 'base-or-gap';
+              else if (!isCovered(i)) reason = 'missing-coverage';
+              if (reason) break;
+            }
+          }
+          if (reason) break;
+          if (sample.uncertainLengthColumns?.has(column)) reason = 'base-or-gap';
+          else if (sample.alignedQuery[column] === '-' && !deletedBases.has(bp))
+            reason = 'unresolved-gap';
+          if (reason) break;
+        }
+        if (reason)
+          uncertainty = { frameUncertainFromResidue: residue, frameUncertaintyReason: reason };
       }
-      if (delta % 3 === 0 && !edits) continue;
-      const supported = [offset, offset + 1, offset + 2].every((i) => {
-        const call = observed.codingSequence[i];
-        return (
-          /^[ACGT]$/i.test(call) ||
-          (call === '-' && deletedBases.has(observed.genomicCoordinateMap[i]))
-        );
-      });
-      if (!supported) {
-        delta = undefined;
+      if (uncertainty) {
         unresolvedPhase.add(residue);
+        if (covered) coveredUncertain.set(residue, uncertainty);
         continue;
       }
       if (delta % 3 !== 0) {
@@ -158,7 +194,10 @@ export function markReferenceCodons(
       if (edits) {
         if (delta % 3 === 0) origin = residue;
         for (const edit of edits) delta += edit.delta;
-        if (delta % 3 === 0) origin = undefined;
+        if (delta % 3 === 0) {
+          origin = undefined;
+          delta = 0;
+        }
       }
     }
   }
@@ -179,7 +218,21 @@ export function markReferenceCodons(
         },
       };
     }
-    if (unresolvedPhase.has(codon.residueIndex)) return codon;
+    if (unresolvedPhase.has(codon.residueIndex)) {
+      const uncertainty = coveredUncertain.get(codon.residueIndex);
+      if (!uncertainty) return codon;
+      return {
+        ...codon,
+        mutation: {
+          kind: 'unknown',
+          ...uncertainty,
+          referenceCodons: [{ codon: codon.codon, aa: codon.aa, residueIndex: codon.residueIndex }],
+          frameShifted: false,
+          prematureStop: false,
+          stopLost: false,
+        },
+      };
+    }
     const offset = observed.codonStartOffset + (codon.residueIndex - 1) * 3;
     const query = observed.codingSequence.slice(offset, offset + 3).toUpperCase();
     if (query === codon.codon || !/^[ACGT]{3}$/.test(query)) return codon;

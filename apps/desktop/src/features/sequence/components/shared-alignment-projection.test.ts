@@ -2,6 +2,20 @@ import { describe, expect, it } from 'vitest';
 import { buildSharedAlignmentProjection } from './shared-alignment-projection';
 
 describe('shared alignment projection', () => {
+  it('distinguishes a known-length N from a gap/base tie at a reference or insertion column', () => {
+    const view = buildSharedAlignmentProjection(
+      'ACGTA',
+      ['ANNTTA', 'AN---A'].map((alignedQuery, i) => ({
+        id: String(i),
+        label: String(i),
+        sample: { id: 'pair', label: 'pair' },
+        alignedReference: 'AC-GTA',
+        alignedQuery,
+      }))
+    )!;
+    expect(view.lanes[0].alignedQuery).toBe('ANNNNA');
+    expect([...view.lanes[0].uncertainLengthColumns!]).toEqual([2, 3, 4]);
+  });
   it('aligns rows with different insertions on one reference and preserves column navigation', () => {
     const projection = buildSharedAlignmentProjection(
       'ACGT',

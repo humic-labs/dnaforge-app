@@ -15,6 +15,7 @@ export interface SharedSequenceAxis {
 export interface SharedAlignmentLane {
   readonly sample?: AlignmentSample;
   readonly isConsensus?: true;
+  readonly uncertainLengthColumns?: ReadonlySet<number>;
   readonly coveredColumns?: ReadonlyArray<{ readonly start: number; readonly end: number }>;
   readonly id: string;
   readonly kind: 'alignment';

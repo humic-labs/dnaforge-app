@@ -634,6 +634,8 @@ export function setupInteraction(canvas: HTMLCanvasElement, state: RenderState):
       a.mutation?.queryAa === b.mutation?.queryAa &&
       a.mutation?.queryCodon === b.mutation?.queryCodon &&
       a.mutation?.frameshiftFromResidue === b.mutation?.frameshiftFromResidue &&
+      a.mutation?.frameUncertainFromResidue === b.mutation?.frameUncertainFromResidue &&
+      a.mutation?.frameUncertaintyReason === b.mutation?.frameUncertaintyReason &&
       a.mutation?.codingIndels === b.mutation?.codingIndels &&
       a.mutation?.referenceAa === b.mutation?.referenceAa
     );

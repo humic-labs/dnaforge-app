@@ -46,7 +46,8 @@ async def test_original_instrument_calls_reproduce_the_saved_coding_alignment(re
 
     junctions = [
         call for call in result.mutations
-        if OBSERVATIONS["referenceStart1"] <= call.position <= OBSERVATIONS["referenceEnd1"]
+        if call.type in ("insertion", "deletion")
+        and expected["referenceStart1"] <= call.position <= expected["referenceEnd1"]
     ]
     assert len(junctions) == 1
     call = junctions[0]

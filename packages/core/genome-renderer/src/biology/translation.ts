@@ -37,6 +37,8 @@ export interface CodonMutationInfo {
   readonly queryAa?: string;
   readonly queryCodon?: string;
   readonly frameshiftFromResidue?: number;
+  readonly frameUncertainFromResidue?: number;
+  readonly frameUncertaintyReason?: 'base-or-gap' | 'missing-coverage' | 'unresolved-gap';
   readonly codingIndels?: readonly {
     readonly delta: number;
     readonly referenceStart: number;

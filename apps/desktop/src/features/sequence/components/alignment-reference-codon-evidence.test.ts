@@ -56,12 +56,17 @@ describe('substitutions supported by local sample calls in a reference CDS', () 
       ['M', 'M', 'synonymous'],
     ]);
   });
-  it('skips unsupported, ambiguous and in-frame events', () => {
+  it('preserves length through ambiguous nucleotides and an in-frame deletion', () => {
     const codons = marks('AC-AGGTAAATCA', 'TCGAGNT---GCT', {}, [{ start: 0, end: 12 }]);
     expect(codons[0].mutation?.codingIndels).toEqual([
       { delta: 1, referenceStart: 2, referenceEnd: 3 },
     ]);
-    expect(codons.slice(1).every((c) => !c.mutation)).toBe(true);
+    expect(codons.map((c) => c.mutation?.kind)).toEqual([
+      'frameshifted',
+      'frameshifted',
+      'frameshifted',
+      undefined,
+    ]);
   });
   it('joins reverse-strand CDS fragments before interpreting a substitution', () => {
     const codons = marks('TCAAG', 'TCCAA', {
@@ -132,7 +137,7 @@ describe('coding indels relative to the reference', () => {
       [3, 'frameshifted', undefined],
       [4, 'frameshifted', 3],
       [5, undefined, undefined],
-      [6, undefined, undefined],
+      [6, 'unknown', undefined],
     ]);
   });
   it('does not infer frame restoration across missing evidence', () => {
@@ -144,7 +149,7 @@ describe('coding indels relative to the reference', () => {
     expect(codons[3].mutation?.codingIndels).toEqual([
       { delta: -1, referenceStart: 10, referenceEnd: 10 },
     ]);
-    expect(codons[4].mutation).toBeUndefined();
+    expect(codons[4].mutation).toMatchObject({ kind: 'unknown', frameUncertainFromResidue: 3 });
   });
   it('does not call a frameshift from overhangs, uncovered spans, intron boundaries or three-base gaps', () => {
     expect(marks('ATGAAACCCTTT', '---AAA---TT-').some((c) => c.mutation)).toBe(false);
