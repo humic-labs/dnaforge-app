@@ -2463,28 +2463,18 @@ export class IndexedAnnotationOverlay implements RetainedOverlayTrack {
   private drawTranscriptGlyph(
     sink: FeaturePrimitiveSink,
     feature: Feature,
-    endBp: number,
-    featureLen: number,
-    pixelWidth: number,
-    baseColor: number,
     alpha: number,
     path: PathMapper,
     state: RenderState,
-    hitPts: number[],
     labelAlphaScale: number
   ): void {
     drawTranscriptGlyphFn(
       this.transcriptGlyphHost(),
       sink,
       feature,
-      endBp,
-      featureLen,
-      pixelWidth,
-      baseColor,
       alpha,
       path,
       state,
-      hitPts,
       labelAlphaScale
     );
   }

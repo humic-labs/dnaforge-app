@@ -280,19 +280,7 @@ export function renderImmediateFeature(
   });
 
   if (isTranscript(feature)) {
-    host.drawTranscriptGlyph(
-      sink,
-      feature,
-      endBp,
-      featureLen,
-      pixelWidth,
-      color,
-      alpha,
-      path,
-      state,
-      hitPts,
-      effectiveAlphaScale
-    );
+    host.drawTranscriptGlyph(sink, feature, alpha, path, state, effectiveAlphaScale);
     if (feature.cds?.length && path.cdsZoomPresentation?.bandProgress) {
       const transcriptOutline = host.outlineCache.get(feature.id) ?? [];
       if (

@@ -1,53 +1,42 @@
-import { TRANSCRIPT_INTRON_STYLE, cdsConnectorCenterOffset } from '@waypoint/sequence-utils/rendering';
+import { cdsConnectorCenterOffset } from '@waypoint/sequence-utils/rendering';
 import { Graphics, Text } from 'pixi.js';
 import type { Feature, RenderState } from '../../../types';
 import type { PathMapper } from '../shared/path-mapper';
 import type { CurvedLabelRenderer } from '../shared/curved-label';
-import {
-  PILL_LABEL_FONT_SIZE,
-  PILL_LABEL_PADDING,
-  drawLanePillLabelText,
-  measurePillLabelTextWidth,
-  pillLabelTextStyle,
-  targetPillLabelTextResolution,
-} from '../shared/label-pill';
+import { PILL_LABEL_PADDING, measurePillLabelTextWidth } from '../shared/label-pill';
 import {
   advanceBpByScreenWidth,
   clampedLanePillPlacement,
-  drawLaneBand,
-  drawLanePill,
   isLaneRangeVisibleInViewport,
-  laneRoundedPillShellPolygons,
   normalizeBp,
-  rangeLength,
   screenWidthToBp,
 } from '../shared/lane-path';
 import { reserveLabelBounds, type LabelOccupancyRecord } from '../shared/label-occupancy';
-import {
-  isNonCodingTranscriptType,
-  rnaAccentColorForMode,
-  transcriptColorForMode,
-} from '../../../feature-colors';
 import { computeBBox, type HitRecord } from './hit-testing';
 import {
   cdsLabelStripOutlineCommand as annotationCdsLabelStripOutlineCommand,
   lanePillOutlineCommand as annotationLanePillOutlineCommand,
   screenDistanceFromFeatureStart,
-  buildDirectionalPolygon,
   type OutlineCommand,
 } from './annotation-feature-geometry';
-import { isOutlineOnlyFeature } from './annotation-feature-semantics';
+import {
+  drawCdsDirectionGlyphInPill,
+  drawLabelTextInPill,
+  drawLanePillShell,
+  drawPillSeparator,
+} from './indexed-annotation-draw-pills';
+import { drawLaneBandWithGaps } from './indexed-annotation-draw-lane-band';
+import {
+  drawTranscriptGlyph,
+  type SequenceTranscriptPaint,
+} from './indexed-annotation-draw-transcript';
 import { drawCDSLabelStrip as drawCDSLabelStripFn } from './indexed-annotation-draw-cds';
-import { bestVisiblePolygonLabelCandidate, truncateForWidth } from './annotation-label-geometry';
 import { shouldRenderFeatureTextAtLod } from './feature-text-lod';
 import type { FeaturePrimitiveSink } from '../overview/feature-primitive-sink';
 
 const LABEL_PADDING = PILL_LABEL_PADDING;
-const DIRECTION_GLYPH_FONT_SIZE = PILL_LABEL_FONT_SIZE;
-const MIN_BAR_FOR_LABEL = 30;
 
-export type SequenceImmediateDrawGlue = {
-  featureBodyColor?: (feature: Feature) => number | undefined;
+export type SequenceImmediateDrawGlue = SequenceTranscriptPaint & {
   graphics: () => Graphics;
   curvedLabels: () => CurvedLabelRenderer;
   hitCache: () => HitRecord[];
@@ -101,14 +90,6 @@ export type SequenceImmediateDrawGlue = {
     rangeStartBp: number,
     rangeEndBp: number,
     textColor?: number
-  ) => void;
-  drawTranscriptIntronChevrons: (
-    g: Graphics,
-    feature: Feature,
-    path: PathMapper,
-    state: RenderState,
-    alpha: number,
-    clipRange?: { lo: number; hi: number }
   ) => void;
 };
 
@@ -234,16 +215,6 @@ export class SequenceImmediateDrawPresenter {
       rangeEndBp,
       textColor
     );
-  }
-  drawTranscriptIntronChevrons(
-    g: Graphics,
-    feature: Feature,
-    path: PathMapper,
-    state: RenderState,
-    alpha: number,
-    clipRange?: { lo: number; hi: number }
-  ): void {
-    this.requiredGlue().drawTranscriptIntronChevrons(g, feature, path, state, alpha, clipRange);
   }
 
   cdsLabelStripOutlineCommand(
@@ -519,128 +490,11 @@ export class SequenceImmediateDrawPresenter {
 
     return { appended, floating };
   }
-  drawLanePillShell(
-    g: Graphics,
-    path: PathMapper,
-    pillStartBp: number,
-    widthPx: number,
-    offset: number,
-    pillHalfHeight: number,
-    centerCutoutHalfHeight: number,
-    color: number,
-    alpha: number
-  ): void {
-    if (widthPx <= 0) return;
-    const cutoutHalfHeight = Math.max(0, Math.min(pillHalfHeight - 1e-3, centerCutoutHalfHeight));
-    if (cutoutHalfHeight <= 0) {
-      drawLanePill(
-        g,
-        path,
-        pillStartBp,
-        widthPx,
-        offset,
-        pillHalfHeight,
-        color,
-        alpha,
-        this.genomeLength
-      );
-      return;
-    }
+  drawLanePillShell = drawLanePillShell.bind(null, this);
 
-    const shellPolygons = laneRoundedPillShellPolygons(
-      path,
-      pillStartBp,
-      widthPx,
-      offset,
-      pillHalfHeight,
-      cutoutHalfHeight
-    );
-    for (const pts of shellPolygons) {
-      g.poly(pts);
-      g.fill({ color, alpha });
-    }
-  }
+  drawLaneBandWithGaps = drawLaneBandWithGaps.bind(null, this);
 
-  drawLaneBandWithGaps(
-    g: Graphics,
-    path: PathMapper,
-    startBp: number,
-    endBp: number,
-    offset: number,
-    halfHeight: number,
-    color: number,
-    alpha: number,
-    gaps: Array<{ startBp: number; endBp: number }>
-  ): void {
-    const totalLen = rangeLength(startBp, endBp, this.genomeLength);
-    if (totalLen <= 0) return;
-
-    const gapPadBp = screenWidthToBp(path, startBp, 1.5, offset, totalLen);
-    const normalizedGaps = gaps
-      .map((gap) => {
-        const rawStart = rangeLength(startBp, gap.startBp, this.genomeLength);
-        const rawEnd = rangeLength(startBp, gap.endBp, this.genomeLength);
-        return {
-          start: Math.max(0, rawStart - gapPadBp),
-          end: Math.min(totalLen, rawEnd + gapPadBp),
-        };
-      })
-      .filter((gap) => gap.end > gap.start && gap.start < totalLen && gap.end > 0)
-      .sort((a, b) => a.start - b.start);
-
-    let cursor = 0;
-    for (const gap of normalizedGaps) {
-      const gapStart = Math.max(cursor, gap.start);
-      if (gapStart > cursor + 1e-6) {
-        drawLaneBand(
-          g,
-          path,
-          startBp + cursor,
-          startBp + gapStart,
-          offset,
-          halfHeight,
-          color,
-          alpha,
-          this.genomeLength
-        );
-      }
-      cursor = Math.max(cursor, gap.end);
-    }
-
-    if (cursor < totalLen - 1e-6) {
-      drawLaneBand(
-        g,
-        path,
-        startBp + cursor,
-        endBp,
-        offset,
-        halfHeight,
-        color,
-        alpha,
-        this.genomeLength
-      );
-    }
-  }
-
-  drawPillSeparator(
-    g: Graphics,
-    path: PathMapper,
-    pillStartBp: number,
-    offsetPxFromPillStart: number,
-    offset: number,
-    height: number,
-    alpha = 1
-  ): void {
-    const bp = advanceBpByScreenWidth(path, pillStartBp, offsetPxFromPillStart, offset);
-    const center = path.featureLabelPosAt(bp, offset);
-    const nx = -Math.sin(center.angle);
-    const ny = Math.cos(center.angle);
-    const half = Math.max(1, height / 2 - 2);
-    g.setStrokeStyle({ width: 1, color: 0xffffff, alpha: 0.3 * alpha });
-    g.moveTo(center.x - nx * half, center.y - ny * half);
-    g.lineTo(center.x + nx * half, center.y + ny * half);
-    g.stroke();
-  }
+  drawPillSeparator = drawPillSeparator;
 
   cdsDirectionGlyph(feature: Feature): string | null {
     if (feature.direction === 'forward') return '»';
@@ -648,78 +502,9 @@ export class SequenceImmediateDrawPresenter {
     return null;
   }
 
-  drawCdsDirectionGlyphInPill(
-    feature: Feature,
-    glyph: string,
-    pillStartBp: number,
-    pillWidthPx: number,
-    glyphWidthPx: number,
-    offset: number,
-    color: number,
-    path: PathMapper,
-    alpha = 1,
-    textColor?: number
-  ): void {
-    if (pillWidthPx <= 0) return;
-    const sideOffset =
-      feature.direction === 'reverse'
-        ? Math.min(pillWidthPx / 2, LABEL_PADDING + glyphWidthPx / 2)
-        : Math.max(pillWidthPx / 2, pillWidthPx - LABEL_PADDING - glyphWidthPx / 2);
-    const centerBp = advanceBpByScreenWidth(path, pillStartBp, sideOffset, offset);
-    const startOffset = Math.max(0, sideOffset - glyphWidthPx / 2);
-    const endOffset = Math.min(pillWidthPx, sideOffset + glyphWidthPx / 2);
-    drawLanePillLabelText({
-      text: glyph,
-      path,
-      startBp: advanceBpByScreenWidth(path, pillStartBp, startOffset, offset),
-      widthPx: Math.max(1, endOffset - startOffset),
-      offsetPx: offset,
-      color,
-      maxTextWidth: glyphWidthPx,
-      acquireText: () => this.acquireLabel(),
-      curvedLabels: this.curvedLabels,
-      alpha,
-      fontSize: DIRECTION_GLYPH_FONT_SIZE,
-      textColor,
-      centerBpOverride: centerBp,
-      curvedRangeStartBp: advanceBpByScreenWidth(path, pillStartBp, startOffset, offset),
-      curvedRangeEndBp: advanceBpByScreenWidth(path, pillStartBp, endOffset, offset),
-    });
-  }
+  drawCdsDirectionGlyphInPill = drawCdsDirectionGlyphInPill.bind(null, this);
 
-  drawLabelTextInPill(
-    feature: Feature,
-    text: string,
-    startBp: number,
-    widthPx: number,
-    offset: number,
-    color: number,
-    path: PathMapper,
-    maxTextWidth: number,
-    alpha = 1,
-    centerBpOverride: number | null = null,
-    curvedRangeStartBp: number | null = null,
-    curvedRangeEndBp: number | null = null,
-    textColor?: number
-  ): void {
-    void feature;
-    drawLanePillLabelText({
-      text,
-      path,
-      startBp,
-      widthPx,
-      offsetPx: offset,
-      color,
-      maxTextWidth,
-      acquireText: () => this.acquireLabel(),
-      curvedLabels: this.curvedLabels,
-      alpha,
-      textColor,
-      centerBpOverride,
-      curvedRangeStartBp,
-      curvedRangeEndBp,
-    });
-  }
+  drawLabelTextInPill = drawLabelTextInPill.bind(null, this);
 
   pushPillHit(
     feature: Feature,
@@ -777,263 +562,20 @@ export class SequenceImmediateDrawPresenter {
   drawTranscriptGlyph(
     sink: FeaturePrimitiveSink,
     feature: Feature,
-    _endBp: number,
-    _featureLen: number,
-    _pixelWidth: number,
-    _baseColor: number,
     alpha: number,
     path: PathMapper,
     state: RenderState,
-    _hitPts: number[],
     labelAlphaScale: number
   ): void {
-    const offset = this.featureOffset(feature);
-    const outlineOnly = isOutlineOnlyFeature(feature);
-    const halfHeight = this.scaledBarHeight() / 2;
-    const intronHalfH = Math.max(0.5, halfHeight * TRANSCRIPT_INTRON_STYLE.heightRatio);
-
-    const transcriptType = feature.annotationTrackId ?? feature.type;
-    const isNonCodingType = isNonCodingTranscriptType(transcriptType);
-    const hasCdsData = (feature.cds?.length ?? 0) > 0;
-
-    const mappedColor =
-      this.glue?.featureBodyColor?.(feature) ??
-      state.sequencePresentation?.annotationColors?.get(feature.id);
-    const utrColor =
-      mappedColor ??
-      (isNonCodingType
-        ? rnaAccentColorForMode(transcriptType, state.themeMode)
-        : transcriptColorForMode('utr', state.themeMode));
-    const cdsColor = mappedColor ?? transcriptColorForMode('cdsThick', state.themeMode);
-    const intronColor = mappedColor ?? transcriptColorForMode('intron', state.themeMode);
-
-    const cdsHalfH = halfHeight;
-    const utrHalfH = Math.max(2, halfHeight * TRANSCRIPT_INTRON_STYLE.utrHeightRatio);
-
-    const cdsDetail = this.cdsDetailProgress();
-
-    const exons = feature.exons ?? [];
-    const cdsSegments = feature.cds ?? [];
-    const dir = feature.direction;
-    const drawArrow = dir === 'forward' || dir === 'reverse';
-
-    const drawCdsBlocks = !isNonCodingType && hasCdsData && !outlineOnly;
-
-    const exonOutlinePolys: number[][] = [];
-    const transcriptOutlineCommands: OutlineCommand[] = [];
-
-    const { visLo, visHi } = this.transcriptViewportBounds(path);
-    const exonVisible = (s: number, e: number): boolean => e >= visLo && s <= visHi;
-
-    const directionalArrowWidthFor = (w: number, h: number): number =>
-      this.directionalArrowWidth(w, h);
-
-    const buildBlockPts = (
-      segStart: number,
-      segEnd: number,
-      halfH: number,
-      pointed: boolean
-    ): number[] => {
-      const segWidthPx = (segEnd - segStart) * path.pixelsPerBp;
-      if (drawArrow && pointed) {
-        const aw = directionalArrowWidthFor(segWidthPx, halfH * 2);
-        if (segWidthPx > aw * 2) {
-          const subFeature = { ...feature, start: segStart };
-          return buildDirectionalPolygon(path, subFeature, segEnd, offset, aw, halfH);
-        }
-      }
-      return path.featurePolygonAt(segStart, segEnd, offset, halfH);
-    };
-
-    const splitExon = (
-      exStart: number,
-      exEnd: number
-    ): Array<{ s: number; e: number; kind: 'utr' | 'cds' }> => {
-      if (!drawCdsBlocks) return [{ s: exStart, e: exEnd, kind: 'utr' }];
-      const clipped = cdsSegments
-        .map((c) => ({ s: Math.max(exStart, c.start - 1), e: Math.min(exEnd, c.end) }))
-        .filter((c) => c.e > c.s)
-        .sort((a, b) => a.s - b.s);
-      if (clipped.length === 0) return [{ s: exStart, e: exEnd, kind: 'utr' }];
-      const parts: Array<{ s: number; e: number; kind: 'utr' | 'cds' }> = [];
-      let cursor = exStart;
-      for (const c of clipped) {
-        if (c.s > cursor) parts.push({ s: cursor, e: c.s, kind: 'utr' });
-        parts.push({ s: c.s, e: c.e, kind: 'cds' });
-        cursor = c.e;
-      }
-      if (cursor < exEnd) parts.push({ s: cursor, e: exEnd, kind: 'utr' });
-      return parts;
-    };
-
-    if (exons.length > 1) {
-      for (const { startBp, endBp } of this.transcriptIntronGapRanges(feature, path)) {
-        if ((endBp - startBp) * path.pixelsPerBp < 0.5) continue;
-        const intronPts = path.featurePolygonAt(startBp, endBp, offset, intronHalfH);
-        sink.fillPoly(intronPts, intronColor, alpha * 0.7);
-      }
-    }
-
-    for (let i = 0; i < exons.length; i++) {
-      const exon = exons[i];
-      const exStart = exon.start - 1;
-      const exEnd = exon.end;
-
-      if (!exonVisible(exStart, exEnd)) {
-        exonOutlinePolys.push([]);
-        continue;
-      }
-
-      exonOutlinePolys.push(path.featurePolygonAt(exStart, exEnd, offset, cdsHalfH));
-
-      const parts = splitExon(exStart, exEnd);
-      const arrowPartIdx = dir === 'reverse' ? 0 : parts.length - 1;
-      for (let p = 0; p < parts.length; p++) {
-        const part = parts[p];
-        const isCds = part.kind === 'cds';
-        const halfH = isCds ? cdsHalfH : utrHalfH;
-        const fill = isCds ? cdsColor : utrColor;
-        const pointed = p === arrowPartIdx;
-        const pts = buildBlockPts(part.s, part.e, halfH, pointed);
-        transcriptOutlineCommands.push({ kind: 'poly', pts });
-        if (outlineOnly) {
-          sink.strokePoly(pts, fill, 0.9 * labelAlphaScale);
-        } else if (isCds) {
-          const cdsFillAlpha = alpha * (1 - 0.85 * cdsDetail);
-          sink.fillPoly(pts, fill, cdsFillAlpha);
-        } else {
-          sink.fillPoly(pts, fill, alpha);
-        }
-      }
-    }
-
-    this.drawTranscriptIntronChevrons(this.graphics, feature, path, state, alpha);
-
-    transcriptOutlineCommands.push(
-      ...this.transcriptIntronLineOutlineCommands(feature, path, offset)
+    drawTranscriptGlyph(
+      this,
+      sink,
+      feature,
+      alpha,
+      path,
+      state,
+      labelAlphaScale,
+      this.requiredGlue()
     );
-    this.setFeatureOutline(feature.id, transcriptOutlineCommands);
-
-    const labelAlpha = this.overviewLabelAlpha() * labelAlphaScale;
-    if (labelAlpha > 0.01 && feature.displayName) {
-      const labelPlacement = bestVisiblePolygonLabelCandidate(
-        exonOutlinePolys,
-        state.width,
-        state.height
-      );
-      if (labelPlacement && labelPlacement.visibleWidth > MIN_BAR_FOR_LABEL) {
-        const labelExon = exons[labelPlacement.candidateIndex];
-        const labelExonPts = exonOutlinePolys[labelPlacement.candidateIndex] ?? [];
-        const exStart0 = labelExon.start - 1;
-        const exEnd0 = labelExon.end;
-        const labelMidExon =
-          Math.floor(exStart0 + (exEnd0 - exStart0) * labelPlacement.fraction) + 1;
-        const labelOverCds = cdsSegments.some(
-          (c) => c.start <= labelMidExon && c.end >= labelMidExon
-        );
-        const labelColor =
-          state.sequencePresentation?.annotationColors?.get(feature.id) ??
-          (labelOverCds ? 0xffffff : cdsColor);
-        if (path.isArcMode) {
-          const availW = labelPlacement.visibleWidth - 8;
-          const labelText = truncateForWidth(
-            feature.displayName,
-            availW,
-            this.labelCache,
-            feature.id
-          );
-          if (labelText) {
-            const textWidth = measurePillLabelTextWidth(labelText);
-            const centerBp0 = exStart0 + (exEnd0 - exStart0) * labelPlacement.fraction;
-            this.renderCurvedLabel(
-              labelText,
-              centerBp0,
-              textWidth,
-              feature,
-              exEnd0,
-              cdsColor,
-              offset,
-              path,
-              labelAlpha,
-              exStart0,
-              exEnd0,
-              labelColor
-            );
-          }
-        } else {
-          const labelPosX = labelPlacement.cx;
-          const labelPosY = labelPlacement.cy;
-          const availW = labelPlacement.visibleWidth - 8;
-
-          const labelText = truncateForWidth(
-            feature.displayName,
-            availW,
-            this.labelCache,
-            feature.id
-          );
-          if (labelText) {
-            const labelMode =
-              typeof window !== 'undefined'
-                ? (window as Window & { __transcriptLabelMode?: string }).__transcriptLabelMode
-                : undefined;
-
-            if (labelMode === 'gutter') {
-              let barTop = Infinity;
-              for (let i = 1; i < labelExonPts.length; i += 2) {
-                if (labelExonPts[i] < barTop) barTop = labelExonPts[i];
-              }
-              if (!Number.isFinite(barTop)) barTop = labelPosY;
-              const PLATE_H = 14;
-              const GUTTER_GAP = 3;
-              const padX = 4;
-              const gutterCenterY = barTop - GUTTER_GAP - PLATE_H / 2;
-              const textW = measurePillLabelTextWidth(labelText);
-              const isDark = state.themeMode === 'dark';
-
-              const g = this.graphics;
-              g.roundRect(
-                labelPosX - textW / 2 - padX,
-                gutterCenterY - PLATE_H / 2,
-                textW + padX * 2,
-                PLATE_H,
-                3
-              );
-              g.fill({ color: isDark ? 0x1f2937 : 0xffffff, alpha: 0.82 * labelAlpha });
-              const textObj = this.acquireLabel();
-              textObj.text = labelText;
-              const gStyle = pillLabelTextStyle(
-                isDark ? 0xe5e7eb : 0x1f2937,
-                undefined,
-                state.sequencePresentation?.annotationColors?.get(feature.id)
-              );
-              if (textObj.style !== gStyle) textObj.style = gStyle;
-              textObj.alpha = labelAlpha;
-              textObj.resolution = targetPillLabelTextResolution();
-              textObj.x = labelPosX;
-              textObj.y = gutterCenterY;
-              textObj.anchor.set(0.5, 0.5);
-              textObj.rotation = 0;
-              textObj.scale.set(1);
-            } else {
-              const textObj = this.acquireLabel();
-              textObj.text = labelText;
-              const targetStyle = pillLabelTextStyle(
-                labelColor,
-                undefined,
-                state.sequencePresentation?.annotationColors?.get(feature.id)
-              );
-              if (textObj.style !== targetStyle) textObj.style = targetStyle;
-              textObj.alpha = labelAlpha;
-              textObj.resolution = targetPillLabelTextResolution();
-              textObj.x = labelPosX;
-              textObj.y = labelPosY;
-              textObj.anchor.set(0.5, 0.5);
-              textObj.rotation = 0;
-              textObj.scale.set(1);
-            }
-          }
-        }
-      }
-    }
   }
 }

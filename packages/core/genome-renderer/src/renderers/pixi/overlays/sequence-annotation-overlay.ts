@@ -2174,14 +2174,9 @@ export class SequenceAnnotationOverlay implements RetainedOverlayTrack {
       this.immediateDraw.drawTranscriptGlyph(
         sink,
         feature,
-        endBp,
-        featureLen,
-        pixelWidth,
-        color,
         alpha,
         path,
         state,
-        hitPts,
         effectiveAlphaScale
       );
       return 'drawn';

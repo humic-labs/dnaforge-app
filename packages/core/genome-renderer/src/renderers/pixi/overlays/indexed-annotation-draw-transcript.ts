@@ -1,5 +1,8 @@
 import { annotationMutationBodyColor } from './annotation-mutation-paint';
-import { TRANSCRIPT_INTRON_STYLE, cdsZoomBandCenterOffset } from '@waypoint/sequence-utils/rendering';
+import {
+  TRANSCRIPT_INTRON_STYLE,
+  cdsZoomBandCenterOffset,
+} from '@waypoint/sequence-utils/rendering';
 
 import type { Graphics, Text } from 'pixi.js';
 import type { Feature, RenderState } from '../../../types';
@@ -58,21 +61,29 @@ export type TranscriptGlyphDrawHost = {
   acquireLabel(): Text;
 };
 
+export type SequenceTranscriptPaint = {
+  featureBodyColor?: (feature: Feature) => number | undefined;
+  drawTranscriptIntronChevrons: (
+    g: Graphics,
+    feature: Feature,
+    path: PathMapper,
+    state: RenderState,
+    alpha: number,
+    clipRange?: { lo: number; hi: number }
+  ) => void;
+};
+
 export function drawTranscriptGlyph(
   host: TranscriptGlyphDrawHost,
   sink: FeaturePrimitiveSink,
   feature: Feature,
-  _endBp: number,
-  _featureLen: number,
-  _pixelWidth: number,
-  _baseColor: number,
   alpha: number,
   path: PathMapper,
   state: RenderState,
-  _hitPts: number[],
-  labelAlphaScale: number
+  labelAlphaScale: number,
+  sequencePaint?: SequenceTranscriptPaint
 ): void {
-  const pose = path.cdsZoomPresentation;
+  const pose = sequencePaint ? undefined : path.cdsZoomPresentation;
   const codingMorph = Boolean(pose?.bandProgress && feature.cds?.length);
   const offset =
     host.featureOffset(feature) + (codingMorph && pose ? cdsZoomBandCenterOffset(pose) : 0);
@@ -84,7 +95,10 @@ export function drawTranscriptGlyph(
   const isNonCodingType = isNonCodingTranscriptType(transcriptType);
   const hasCdsData = (feature.cds?.length ?? 0) > 0;
 
-  const mappedColor = annotationMutationBodyColor(feature, state.sequencePresentation);
+  const mappedColor = sequencePaint
+    ? (sequencePaint.featureBodyColor?.(feature) ??
+      state.sequencePresentation?.annotationColors?.get(feature.id))
+    : annotationMutationBodyColor(feature, state.sequencePresentation);
   const utrColor =
     mappedColor ??
     (isNonCodingType
@@ -194,7 +208,11 @@ export function drawTranscriptGlyph(
     }
   }
 
-  drawTranscriptIntronChevrons(host.graphics, feature, path, state, alpha, offset);
+  if (sequencePaint) {
+    sequencePaint.drawTranscriptIntronChevrons(host.graphics, feature, path, state, alpha);
+  } else {
+    drawTranscriptIntronChevrons(host.graphics, feature, path, state, alpha, offset);
+  }
 
   transcriptOutlineCommands.push(
     ...host.transcriptIntronLineOutlineCommands(feature, path, offset)

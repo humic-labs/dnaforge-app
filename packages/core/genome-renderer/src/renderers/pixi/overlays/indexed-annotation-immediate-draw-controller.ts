@@ -966,28 +966,18 @@ export class AnnotationImmediateDrawController
   drawTranscriptGlyph(
     sink: FeaturePrimitiveSink,
     feature: Feature,
-    endBp: number,
-    featureLen: number,
-    pixelWidth: number,
-    color: number,
     alpha: number,
     path: PathMapper,
     state: RenderState,
-    hitPts: number[],
     labelAlphaScale: number
   ): void {
     drawTranscriptGlyphFn(
       this,
       sink,
       feature,
-      endBp,
-      featureLen,
-      pixelWidth,
-      color,
       alpha,
       path,
       state,
-      hitPts,
       labelAlphaScale
     );
   }
