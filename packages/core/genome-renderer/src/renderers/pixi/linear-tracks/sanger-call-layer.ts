@@ -1,6 +1,7 @@
 import {
   Buffer as PixiBuffer,
   BufferUsage,
+  Color,
   Container,
   Geometry,
   GlProgram,
@@ -15,7 +16,7 @@ import {
   BP_COORDINATE_CHUNK_SIZE,
   bpCoordinateDelta,
 } from '../overview/bp-coordinate-packing';
-import { readVariantMark, sangerVariants } from './read-variant-mark';
+import { readCallInk, readVariantMark, sangerVariants } from './read-variant-mark';
 import { readColumnProjection } from './sequence-read-camera';
 import { destroyLayerShader } from '../shared/pixi-shader-lifecycle';
 import {
@@ -55,6 +56,11 @@ const MUTATION = 0,
 const STRIDE = 13;
 const corners = new Float32Array([0, 0, 0, 1, 1, 1, 0, 0, 1, 1, 1, 0]);
 const atlases = new WeakMap<Renderer, { atlas: LinearNucleotideGlyphAtlas; refs: number }>();
+
+function themedInk(role: keyof typeof readCallInk.light) {
+  const rgb = (color: number) => new Color(color).toUint8RgbArray().join(',');
+  return `mix(vec3(${rgb(readCallInk.light[role])}),vec3(${rgb(readCallInk.dark[role])}),dark)`;
+}
 
 const vertex = `
 precision highp float;
@@ -108,7 +114,7 @@ void main() {
       pos.x = x + aCorner.x*value*scale;
       vRepeat = vec4(aCorner.x*value, scale, aGlyph.x*fontScale, (aGlyph.z-aGlyph.x)*fontScale);
     }
-    vec3 tint = aTint > 1.5 ? vec3(220,38,38) : (aTint > 0.5 ? vec3(180,83,9) : ink);
+    vec3 tint = aTint > 1.5 ? ${themedInk('mutation')} : (aTint > 0.5 ? ${themedInk('mixed')} : ink);
     vColor = vec4(tint/255.0, opacity);
   }
   gl_Position = vec4((uProjectionMatrix*uWorldTransformMatrix*uTransformMatrix*vec3(pos,1.0)).xy,0.0,1.0);

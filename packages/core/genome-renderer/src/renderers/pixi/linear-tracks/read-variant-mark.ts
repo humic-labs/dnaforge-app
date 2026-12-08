@@ -1,5 +1,10 @@
 import type { SequenceReadTrackData } from './sequence-read-track-renderer';
 
+export const readCallInk = {
+  light: { mutation: 0x991b28, mixed: 0x783d09 },
+  dark: { mutation: 0xffb4ac, mixed: 0xffd18a },
+} as const;
+
 export function readVariantMark(scale: number, detail: number, lane: 'alignment' | 'sanger') {
   const overviewAlpha = 0.32 * (1 - detail);
   return {

@@ -242,6 +242,37 @@ it.each(['alignment', 'sanger'] as const)(
   }
 );
 
+it.each(['sanger', 'alignment'] as const)(
+  'updates changed base ink with the theme on a mounted %s row',
+  (kind) => {
+    const renderer = new rendererModule.PixiSequenceReadTrackRenderer();
+    const container = renderer.mount(mountArgs);
+    const data: SequenceReadTrackData =
+      kind === 'sanger'
+        ? { ...readData(), mutationColumns: [2] }
+        : { kind, label: 'Consensus', alignedReference: 'ACATAC', alignedQuery: 'ACGTAC' };
+    const args = paintArgs(container, data);
+    try {
+      for (const [mode, ink] of [
+        ['light', 0x991b28],
+        ['dark', 0xffb4ac],
+        ['light', 0x991b28],
+      ] as const) {
+        renderer.paint({
+          ...args,
+          theme: webglThemeForMode(mode),
+          pathMapper: { ...args.pathMapper, sequenceOpacity: 1 },
+        });
+        expect(container.children.some((child) => 'text' in child && child.tint === ink)).toBe(
+          true
+        );
+      }
+    } finally {
+      renderer.unmount(container);
+    }
+  }
+);
+
 it.each([1, 2, 3])(
   'narrows all four waveform strokes as peaks get closer at display scale %s',
   (resolution) => {

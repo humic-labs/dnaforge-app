@@ -67,8 +67,59 @@ export const CDS_MUTATION_MARKUP = {
   },
 } as const;
 
-export const REFERENCE_CDS_EVIDENCE_COLORS = {
-  synonymous: 0x879aa9,
-  substitution: CDS_MUTATION_MARKUP.substitution.background.color,
-  prematureStop: CDS_MUTATION_MARKUP.prematureStop.background.color,
+export const REFERENCE_CDS_PALETTES = {
+  light: {
+    unchanged: 0xe9edf1,
+    substitution: 0xf3c66e,
+    synonymous: 0x91c9c0,
+    junction: 0x67439a,
+    shifted: 0xd6c7eb,
+    uncertain: 0xb8b7bf,
+    prematureStop: 0xb5354d,
+    letter: 0x232737,
+    inverseLetter: 0xffffff,
+    outline: 0x737789,
+  },
+  dark: {
+    unchanged: 0x303845,
+    substitution: 0x80601f,
+    synonymous: 0x30665f,
+    junction: 0xc5a4ec,
+    shifted: 0x58426f,
+    uncertain: 0x4d4e59,
+    prematureStop: 0xf68fa6,
+    letter: 0xf4f2f8,
+    inverseLetter: 0x251b31,
+    outline: 0xabb0bd,
+  },
 } as const;
+
+export const REFERENCE_CDS_EVIDENCE_COLORS = {
+  synonymous: REFERENCE_CDS_PALETTES.light.synonymous,
+  substitution: REFERENCE_CDS_PALETTES.light.substitution,
+  prematureStop: REFERENCE_CDS_PALETTES.light.prematureStop,
+} as const;
+
+export const REFERENCE_CDS_EFFECT_LABELS = {
+  substitution: 'Amino acid change',
+  synonymous: 'Synonymous',
+  junction: 'Frameshift site',
+  shifted: 'Shifted frame',
+  uncertain: 'Frame uncertain',
+  prematureStop: 'New stop',
+} as const;
+
+export function referenceCdsEffect(mutation?: {
+  readonly kind: string;
+  readonly prematureStop: boolean;
+  readonly frameshiftFromResidue?: number;
+  readonly frameUncertainFromResidue?: number;
+}): keyof typeof REFERENCE_CDS_EFFECT_LABELS | undefined {
+  if (!mutation) return undefined;
+  if (mutation.frameUncertainFromResidue !== undefined) return 'uncertain';
+  if (mutation.prematureStop) return 'prematureStop';
+  if (mutation.kind === 'frameshifted')
+    return mutation.frameshiftFromResidue === undefined ? 'junction' : 'shifted';
+  if (mutation.kind === 'synonymous' || mutation.kind === 'substitution') return mutation.kind;
+  return undefined;
+}

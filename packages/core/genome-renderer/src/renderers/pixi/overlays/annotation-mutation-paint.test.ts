@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   CDS_MUTATION_MARKUP,
-  REFERENCE_CDS_EVIDENCE_COLORS,
+  REFERENCE_CDS_PALETTES,
 } from '@waypoint/sequence-utils/sequence-edit-markup';
 import type { CodonInfo, CodonMutationKind } from '../../../biology/translation';
 import type { Feature } from '../../../types';
@@ -126,31 +126,41 @@ describe('annotation mutation paint', () => {
   });
 });
 
-it('paints reference evidence at overview and detail zoom without reclassifying a reference stop', () => {
+it.each(['light', 'dark'] as const)('matches the %s reference key across zoom levels', (theme) => {
+  const palette = REFERENCE_CDS_PALETTES[theme];
   const stop = codon(9, 12, 'substitution');
+  const continued = codon(18, 21, 'frameshifted');
+  const uncertain = codon(21, 24, 'unknown');
   const codons = [
     codon(0, 3, 'match'),
     codon(3, 6, 'synonymous'),
     codon(6, 9, 'substitution'),
     { ...stop, mutation: { ...stop.mutation!, prematureStop: true } },
     codon(12, 15, 'substitution', { isStop: true }),
+    codon(15, 18, 'frameshifted'),
+    { ...continued, mutation: { ...continued.mutation!, frameshiftFromResidue: 7 } },
+    { ...uncertain, mutation: { ...uncertain.mutation!, frameUncertainFromResidue: 7 } },
   ];
   const paints = buildAnnotationMutationPaint(
     [feature],
     {
       cdsComparisonLayout: 'reference-evidence',
+      referenceEvidenceTheme: theme,
       codingFeatures: new Map([[feature.id, { source: 'reference', codons, introns: [] }]]),
     },
     30
   );
-  expect(paints.get(feature.id)?.baseColor).toBe(0x9e9e9e);
+  expect(paints.get(feature.id)?.baseColor).toBe(palette.unchanged);
   expect(paints.get(feature.id)?.sectors.map((s) => s.color)).toEqual([
-    REFERENCE_CDS_EVIDENCE_COLORS.synonymous,
-    CDS_MUTATION_MARKUP.substitution.background.color,
-    CDS_MUTATION_MARKUP.prematureStop.background.color,
-    CDS_MUTATION_MARKUP.substitution.background.color,
+    palette.synonymous,
+    palette.substitution,
+    palette.prematureStop,
+    palette.substitution,
+    palette.junction,
+    palette.shifted,
+    palette.uncertain,
   ]);
-  expect(codons.map((codon) => codonMutationColor(codon, true))).toEqual([
+  expect(codons.map((codon) => codonMutationColor(codon, true, theme))).toEqual([
     null,
     ...paints.get(feature.id)!.sectors.map((s) => s.color),
   ]);

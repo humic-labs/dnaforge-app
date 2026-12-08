@@ -1,4 +1,4 @@
-import { CDS_MUTATION_MARKUP, REFERENCE_CDS_EVIDENCE_COLORS } from '@waypoint/sequence-utils/sequence-edit-markup';
+import { CDS_MUTATION_MARKUP, REFERENCE_CDS_PALETTES, referenceCdsEffect } from '@waypoint/sequence-utils/sequence-edit-markup';
 import type { CodonInfo } from '../../../biology/translation';
 import type { Feature, LinearSequencePresentation } from '../../../types';
 
@@ -13,11 +13,11 @@ export function annotationMutationBodyColor(
   feature: Feature,
   presentation: LinearSequencePresentation | undefined
 ): number | undefined {
+  if (presentation?.cdsComparisonLayout === 'reference-evidence' && presentation.codingFeatures?.has(feature.id))
+    return REFERENCE_CDS_PALETTES[presentation.referenceEvidenceTheme ?? 'light'].unchanged;
   if (
-    (presentation?.cdsComparisonLayout === 'diff' &&
-      presentation.codingFeatures?.get(feature.id)?.source === 'query') ||
-    (presentation?.cdsComparisonLayout === 'reference-evidence' &&
-      presentation.codingFeatures?.has(feature.id))
+    presentation?.cdsComparisonLayout === 'diff' &&
+    presentation.codingFeatures?.get(feature.id)?.source === 'query'
   )
     return 0x9e9e9e;
   if (presentation?.nucleotideChanges && feature.type !== 'CDS' && !feature.cds?.length)
@@ -59,13 +59,15 @@ export function annotationMutationBodyColors(
   return result;
 }
 
-export function codonMutationColor(codon: CodonInfo, referenceEvidence = false): number | null {
+export function codonMutationColor(codon: CodonInfo, referenceEvidence = false, theme: 'light' | 'dark' = 'light'): number | null {
   const mutation = codon.mutation;
-  if (referenceEvidence && mutation?.kind === 'synonymous')
-    return REFERENCE_CDS_EVIDENCE_COLORS.synonymous;
+  if (referenceEvidence) {
+    const effect = referenceCdsEffect(mutation);
+    return effect ? REFERENCE_CDS_PALETTES[theme][effect] : null;
+  }
   if (!mutation || !['substitution', 'inserted', 'frameshifted'].includes(mutation.kind))
     return null;
-  return (referenceEvidence ? mutation.prematureStop : codon.isStop)
+  return codon.isStop
     ? CDS_MUTATION_MARKUP.prematureStop.background.color
     : mutation.frameShifted
       ? CDS_MUTATION_MARKUP.frameshifted.background.color
@@ -104,13 +106,14 @@ export function buildAnnotationMutationPaint(
       const sectors = coding.codons.flatMap((codon) => {
         const color = codonMutationColor(
           codon,
-          presentation.cdsComparisonLayout === 'reference-evidence'
+          presentation.cdsComparisonLayout === 'reference-evidence',
+          presentation.referenceEvidenceTheme
         );
         return color === null || codon.endBp <= codon.startBp
           ? []
           : [{ start: codon.startBp, end: codon.endBp, color }];
       });
-      paints.set(feature.id, { baseColor: 0x9e9e9e, coding: true, sectors: mergeSectors(sectors) });
+      paints.set(feature.id, { baseColor: annotationMutationBodyColor(feature, presentation) ?? 0x9e9e9e, coding: true, sectors: mergeSectors(sectors) });
     } else if (presentation.nucleotideChanges && feature.type !== 'CDS' && !feature.cds?.length) {
       const parts = feature.exons?.length ? feature.exons : feature.segments;
       const ranges = parts?.length

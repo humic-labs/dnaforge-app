@@ -53,7 +53,9 @@ import type { CoordinateSpace, AnnotationStateIdentity } from '@waypoint/workspa
 import { reverseComplement, type AnnotatedSequence, type Annotation } from '@waypoint/sequence-utils';
 import {
   CDS_MUTATION_MARKUP,
-  REFERENCE_CDS_EVIDENCE_COLORS,
+  REFERENCE_CDS_PALETTES,
+  REFERENCE_CDS_EFFECT_LABELS,
+  referenceCdsEffect,
   sequenceEditMarkupStyle,
 } from '@waypoint/sequence-utils/sequence-edit-markup';
 import type { ParsedPlasmid } from '@waypoint/plasmid-viewer';
@@ -164,13 +166,6 @@ const FINAL_CDS_KEY = [
   ['Insertion', CDS_MUTATION_MARKUP.inserted.background.color],
   ['Frameshift', CDS_MUTATION_MARKUP.frameshifted.background.color],
   ['New stop', CDS_MUTATION_MARKUP.prematureStop.background.color],
-] as const;
-
-const REFERENCE_CDS_KEY = [
-  ['Amino acid change', REFERENCE_CDS_EVIDENCE_COLORS.substitution],
-  ['Synonymous', REFERENCE_CDS_EVIDENCE_COLORS.synonymous],
-  ['Frameshift', CDS_MUTATION_MARKUP.frameshifted.background.color],
-  ['New stop', REFERENCE_CDS_EVIDENCE_COLORS.prematureStop],
 ] as const;
 
 function sceneFor(
@@ -407,6 +402,19 @@ export function SharedSequenceReadViewer({
       : undefined,
     [biologicalGenome, sourceScene, evidenceLane]
   );
+  const referenceLegend = useMemo(() => {
+    const palette = REFERENCE_CDS_PALETTES[darkMode ? 'dark' : 'light'];
+    const effects = new Set<keyof typeof REFERENCE_CDS_EFFECT_LABELS>();
+    for (const coding of referenceEvidence?.values() ?? []) {
+      for (const codon of coding.codons) {
+        const effect = referenceCdsEffect(codon.mutation);
+        if (effect) effects.add(effect);
+      }
+    }
+    return (Object.keys(REFERENCE_CDS_EFFECT_LABELS) as (keyof typeof REFERENCE_CDS_EFFECT_LABELS)[])
+      .filter(effect => effects.has(effect))
+      .map(effect => [REFERENCE_CDS_EFFECT_LABELS[effect], palette[effect]] as const);
+  }, [referenceEvidence, darkMode]);
   const codingProjection = useMemo(() => {
     if (!sourceScene) return null;
     if (comparison && !comparison.after.features?.length && baseComparison) {
@@ -464,6 +472,7 @@ export function SharedSequenceReadViewer({
       cdsSizing: 'canvas',
       aminoAcidColorScheme: aaColorScheme ?? 'rasmol',
       showTranslation,
+      referenceEvidenceTheme: referenceEvidence?.size ? (darkMode ? 'dark' : 'light') : undefined,
       cdsComparisonLayout: referenceEvidence?.size ? 'reference-evidence' : cdsPresentation ? cdsLayout : undefined,
       codingFeatures: referenceEvidence ?? cdsPresentation?.codingFeatures,
       referenceCoding: baseComparison
@@ -507,6 +516,7 @@ export function SharedSequenceReadViewer({
     showTranslation,
     cdsPresentation,
     referenceEvidence,
+    darkMode,
     cdsLayout,
     cdsModel,
     hideReverseComplement,
@@ -1529,7 +1539,7 @@ export function SharedSequenceReadViewer({
             className="flex items-center gap-3 text-fg-muted"
             aria-label="Protein mutation markup"
           >
-            {(savedAlignment ? (evidenceLane ? REFERENCE_CDS_KEY : []) : FINAL_CDS_KEY).map(([label, color]) => (
+            {(savedAlignment ? referenceLegend : FINAL_CDS_KEY).map(([label, color]) => (
               <span key={String(label)} className="flex items-center gap-1">
                 <span
                   className="h-2 w-2 rounded-sm"

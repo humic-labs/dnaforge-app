@@ -7,7 +7,7 @@ import {
   type CodonMutationInfo,
 } from '../../../biology/translation';
 import { codonLabelThatFits } from '@waypoint/sequence-utils';
-import { CDS_MUTATION_MARKUP } from '@waypoint/sequence-utils/sequence-edit-markup';
+import { CDS_MUTATION_MARKUP, REFERENCE_CDS_PALETTES, referenceCdsEffect } from '@waypoint/sequence-utils/sequence-edit-markup';
 import { tintedTextColor } from '@waypoint/sequence-utils/annotation-text-color';
 import { codonMutationColor } from '../overlays/annotation-mutation-paint';
 import type { Feature, RenderState } from '../../../types';
@@ -481,8 +481,10 @@ export class CodonTrack {
     const focusDimmed = focusTreatment === 'dimmed';
     const original = feature.codingSource === 'reference';
     const referenceEvidence = state.sequencePresentation?.cdsComparisonLayout === 'reference-evidence';
+    const evidenceTheme = state.sequencePresentation?.referenceEvidenceTheme ?? 'light';
+    const palette = referenceEvidence ? REFERENCE_CDS_PALETTES[evidenceTheme] : undefined;
     const inlineDiff = referenceEvidence || state.sequencePresentation?.cdsComparisonLayout === 'diff';
-    const visualColor = focusDimmed ? ANNOTATION_SEARCH_FOCUS_DIM_COLOR : feature.color;
+    const visualColor = focusDimmed ? ANNOTATION_SEARCH_FOCUS_DIM_COLOR : (palette?.outline ?? feature.color);
     const effectiveOpacity =
       opacity *
       reviewAlphaForFeature(feature, state) *
@@ -579,7 +581,7 @@ export class CodonTrack {
 
       if (opacity <= 0) continue;
       const mutation = focusDimmed ? undefined : codon.mutation;
-      const mutationColor = focusDimmed ? null : codonMutationColor(codon, referenceEvidence);
+      const mutationColor = focusDimmed ? null : codonMutationColor(codon, referenceEvidence, evidenceTheme);
       const mutationPaint = mutationColor === null ? null : { color: mutationColor };
       const diffColor = mutationPaint?.color ?? fillColor;
       if (!outlineOnly) {
@@ -602,8 +604,8 @@ export class CodonTrack {
           paintedAlpha = paint.alpha;
         }
         if (inlineDiff && !focusDimmed) {
-          paintedColor = mutationPaint ? diffColor : 0x9e9e9e;
-          paintedAlpha = mutationPaint ? 1 : 0.3;
+          paintedColor = mutationPaint ? diffColor : (palette?.unchanged ?? 0x9e9e9e);
+          paintedAlpha = mutationPaint || palette ? 1 : 0.3;
         }
         filledCells.push({ cell, fillColor: paintedColor, fillAlpha: paintedAlpha });
         if (mutation && mutation.kind !== 'match' && mutation.kind !== 'unknown') {
@@ -661,6 +663,7 @@ export class CodonTrack {
         selectedCodonCells.push(cell);
       }
 
+      const effect = palette ? referenceCdsEffect(mutation) : undefined;
       const cellWidth = Math.hypot(endPos.x - startPos.x, endPos.y - startPos.y);
       if ((codon.renderLetter ?? true) && indexedCodonLettersVisible(cellWidth)) {
         if (outlineOnly) {
@@ -677,7 +680,9 @@ export class CodonTrack {
             path,
             focusDimmed
               ? this.letterStyleAnnotationSearchDimmed
-              : inlineDiff
+              : palette
+                ? this.getDraftLetterStyle(effect === 'junction' || effect === 'prematureStop' ? palette.inverseLetter : palette.letter)
+                : inlineDiff
                 ? mutationPaint
                   ? codon.isStop
                     ? this.letterStyleDark
@@ -698,7 +703,7 @@ export class CodonTrack {
                           )
                         )
                       : this.getCodonLetterStyle(codon, fillColor),
-            (path.isArcMode ? 1 : 0.85) * effectiveOpacity * (original ? 0.7 : 1),
+            (palette || path.isArcMode ? 1 : 0.85) * effectiveOpacity * (original ? 0.7 : 1),
             state.themeMode === 'dark'
           );
         }
@@ -1241,7 +1246,9 @@ export class CodonTrack {
     cells: CodonCellGeometry[],
     state: RenderState
   ): void {
-    const color = state.themeMode === 'dark' ? MOLSTAR_HOVER_COLOR_DARK : MOLSTAR_HOVER_COLOR_LIGHT;
+    const color = state.sequencePresentation?.cdsComparisonLayout === 'reference-evidence'
+      ? REFERENCE_CDS_PALETTES[state.sequencePresentation.referenceEvidenceTheme ?? 'light'].letter
+      : state.themeMode === 'dark' ? MOLSTAR_HOVER_COLOR_DARK : MOLSTAR_HOVER_COLOR_LIGHT;
     g.setStrokeStyle({ width: 2.5, color, alpha: 0.95 });
     for (const cell of cells) {
       g.poly(cell.pts);

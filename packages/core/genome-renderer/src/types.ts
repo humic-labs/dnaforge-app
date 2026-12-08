@@ -20,6 +20,7 @@ export interface LinearSequencePresentation {
   readonly cdsSizing?: 'canvas' | 'indexed' | 'cohesive';
   readonly aminoAcidColorScheme?: string;
   readonly showTranslation?: boolean;
+  readonly referenceEvidenceTheme?: 'light' | 'dark';
   readonly cdsComparisonLayout?: 'rows' | 'shared' | 'diff' | 'reference-evidence';
   readonly codingFeatures?: ReadonlyMap<
     number,

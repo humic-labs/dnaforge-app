@@ -1,6 +1,6 @@
 import { Container, Graphics, RendererType, Text, type Renderer } from 'pixi.js';
 import { readTrackDetailProgress } from '@waypoint/sequence-utils/rendering';
-import { readVariantMark, readVariantRuns, sangerVariants, type ReadVariantRun } from './read-variant-mark';
+import { readCallInk, readVariantMark, readVariantRuns, sangerVariants, type ReadVariantRun } from './read-variant-mark';
 import { updateReadCamera } from './sequence-read-camera';
 import { SangerWaveformMesh, sangerStroke } from './sanger-waveform-mesh';
 import { firstBaseAtOrAfter, SangerCallLayer } from './sanger-call-layer';
@@ -563,7 +563,7 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
           query,
           x + pixelsPerBase / 2,
           baseY,
-          changed ? 0xdc2626 : ink,
+          changed ? readCallInk[args.theme.mode].mutation : ink,
           letterOpacity
         );
         counts.baseGlyphs += 1;
@@ -643,7 +643,11 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
         base,
         x + pixelsPerBase / 2,
         lettersTop + letterHeight / 2,
-        mutationSet.has(column) ? 0xdc2626 : mixed ? 0xb45309 : ink,
+        mutationSet.has(column)
+          ? readCallInk[args.theme.mode].mutation
+          : mixed
+            ? readCallInk[args.theme.mode].mixed
+            : ink,
         letterOpacity
       );
       counts.baseGlyphs += 1;
