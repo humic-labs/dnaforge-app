@@ -2,34 +2,11 @@ import { serviceManager } from '../services/service-manager';
 import { configureApiClient } from '@waypoint/api-client';
 import { waitForWorkspaceSyncDatabase } from '../db/workspace-sync-retry';
 import type { PlatformBridge } from './types';
-import type { PrepackedAnnotationSceneLoadInput } from '@waypoint/genome-renderer';
-import type { UnpackedPartitionedTranscriptSceneBinaryV4 } from '@waypoint/genome-renderer/pure';
-import type { GenomeSearchRequestIdentityV1 } from '../shared/indexed-genome';
 import {
   DEVELOPER_IMPORT_SOURCE_ROOTS_SETTING_KEY,
   parseStoredDeveloperImportSourceRoots,
   setRememberedDeveloperImportSourceRootsForRenderer,
 } from '../shared/developer-import-sources';
-
-export interface GenomeSearchRequestControlV1 extends GenomeSearchRequestIdentityV1 {
-  signal?: AbortSignal;
-}
-
-export type TrustedAssemblyAnnotationSceneV4 = UnpackedPartitionedTranscriptSceneBinaryV4 & {
-  rendererAdmissionCapability: NonNullable<
-    PrepackedAnnotationSceneLoadInput['trustedRendererAdmissionV4']
-  >;
-  rendererAdmissionProvenance: NonNullable<
-    PrepackedAnnotationSceneLoadInput['trustedRendererAdmissionProvenanceV4']
-  >;
-  rendererAdmissionLoadIdentity: NonNullable<
-    PrepackedAnnotationSceneLoadInput['trustedRendererAdmissionLoadIdentityV4']
-  >;
-  colorRoles?: PrepackedAnnotationSceneLoadInput['colorRoles'];
-};
-
-export type * from '../shared/agent-runtime-ipc';
-export type * from '../shared/agent-capability-controls';
 
 export type * from './types';
 let _bridge: PlatformBridge | null = null;

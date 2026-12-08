@@ -1,54 +1,24 @@
+import type { ElectronAPI } from '../preload/index.d';
 import type { workspaceContract } from '../shared/ipc/workspace.contract';
 import type { shellContract } from '../shared/ipc/shell.contract';
-import type { agentSdkContract } from '../shared/ipc/agent-sdk.contract';
-import type { agentSdkMcpHttpListenerContract } from '../shared/ipc/agent-sdk-mcp-http-listener.contract';
-import type { benchlingMigrationContract } from '../shared/ipc/benchling-migration.contract';
-import type { cloudSyncContract } from '../shared/ipc/cloud-sync.contract';
-import type { organizationRegistryContract } from '../shared/ipc/organization-registry.contract';
-import type { cloudSyncBackupContract } from '../shared/ipc/cloud-sync-backup.contract';
-import type { cloudSyncDeepShareContract } from '../shared/ipc/cloud-sync-deep-share.contract';
 import type {
   AppendProjectMemoryEventInput,
   ProjectMemorySnapshot,
 } from '../db/project-memory-owner';
-import type { SaveAllResult } from '../shared/save-all-result';
 import type { SqliteIpcValue } from '../shared/sqlite-ipc';
 import type { ArtifactFiles, ArtifactDatabase, ArtifactRegistryIO } from '../shared/artifact-io';
-import type {
-  NativeNotebookRequest,
-  NotebookDocumentSnapshot,
-  NativeNotebookCreateRequest,
-  NativeNotebookCreateResult,
-} from '../shared/notebook-document';
 import type {
   IndexedFastaSourcePositionRequest,
   SequenceTextRangeRequest,
   SequenceTextRangeResult,
 } from '../shared/sequence-text-range';
 import type { EntityNavigationTarget } from '../shared/entity-navigation';
-import type { administrationContract } from '../shared/ipc/administration.contract';
-import type { agentAttachmentsContract } from '../shared/ipc/agent-attachments.contract';
-import type { agentCapabilitiesContract } from '../shared/ipc/agent-capabilities.contract';
-import type { agentSessionContract } from '../shared/ipc/agent-session.contract';
-import type { clipboardContract } from '../shared/ipc/clipboard.contract';
-import type { computeContract } from '../shared/ipc/compute.contract';
-import type { configContract } from '../shared/ipc/config.contract';
-import type { conversationLedgerContract } from '../shared/ipc/conversation-ledger.contract';
-import type { dialogContract } from '../shared/ipc/dialog.contract';
 import type { fsContract } from '../shared/ipc/fs.contract';
 import type { fsInlineReferenceTargetContract } from '../shared/ipc/fs-inline-reference-target.contract';
 import type { fsPackagesContract } from '../shared/ipc/fs-packages.contract';
-import type { genomeCredentialsContract } from '../shared/ipc/genome-credentials.contract';
-import type { importReviewContract } from '../shared/ipc/import-review.contract';
-import type { internalFixturesContract } from '../shared/ipc/internal-fixtures.contract';
-import type { keyringContract } from '../shared/ipc/keyring.contract';
 import type { limsContract } from '../shared/ipc/lims.contract';
-import type { pathContract } from '../shared/ipc/path.contract';
-import type { pdfContract } from '../shared/ipc/pdf.contract';
 import type { primerArtifactContract } from '../shared/ipc/primer-artifact.contract';
-import type { scientificDocumentsContract } from '../shared/ipc/scientific-documents.contract';
 import type { sequenceAlignmentHistoryContract } from '../shared/ipc/sequence-alignment-history.contract';
-import type { windowContract } from '../shared/ipc/window.contract';
 import type { AnyContractGroup, ClientOf } from '../shared/ipc/contract';
 import type { entityNavigationContract } from '../shared/ipc/entity-navigation.contract';
 import type { ScientificRecoveryPort } from '../shared/ipc/scientific-recovery.contract';
@@ -56,19 +26,6 @@ import type { AgentFeedbackInput, AgentFeedbackResult } from '../shared/agent-fe
 import type { RemoteHostsPort } from '../shared/remote-hosts';
 import type { OriginalProjectPort } from '../shared/ipc/original-project.contract';
 import type { ShellReadinessBridge } from '../shared/shell-readiness';
-import type {
-  RemoteAlignmentConnectRequestV1,
-  RemoteAlignmentMaterializationV1,
-  RemoteSignalConnectRequestV1,
-  RemoteSignalMaterializationV1,
-  RemoteEndpointProfileV1,
-  RemoteExplorerSessionV1,
-  RemoteExplorerClosedEventV1,
-  RemoteDirectoryListingV1,
-  RemoteSshAuthPromptV1,
-  RemoteGenomicsRuntimeStatusEventV1,
-  RemoteGenomicsRuntimeStatusV1,
-} from '../shared/remote-genomics-ipc';
 import type { NativeDocumentWorkspaceRootsRequest } from '../shared/native-document-workspaces';
 import type { WorkspaceRendererMutationEvents } from '../shared/workspace-renderer-mutation';
 import type {
@@ -76,8 +33,6 @@ import type {
   IndexedGenomePort,
   MainSendArguments,
 } from '../shared/ipc-contract';
-import type { DirtyWorkState } from '../shared/dirty-work-state';
-import type { UpdateInstallResult, UpdateSimulationArguments } from '../shared/update-ipc';
 import type { PrepackedAnnotationSceneLoadInput } from '@waypoint/genome-renderer';
 import type { UnpackedPartitionedTranscriptSceneBinaryV4 } from '@waypoint/genome-renderer/pure';
 import type {
@@ -143,42 +98,6 @@ import type {
   CreateChatTurnWithUserMessageRequest,
 } from '../shared/chat-turn-ipc';
 
-import type {
-  AgentUserInputRequest,
-  AgentUserInputResponse,
-  DestructiveFileConfirmRequest,
-  DestructiveFileConfirmResponse,
-} from '../shared/agent-confirm-types';
-import type {
-  LargeFileImportDialogRequest,
-  LargeFileImportDialogResponse,
-} from '../shared/large-file-import-dialog';
-import type { RuntimeProfile, RuntimeProvenance } from '../shared/runtime-profile';
-import type { MemoryPressureLevel, MemoryPressureSnapshot } from '../shared/memory-pressure';
-import type { ResourcePressureSnapshot } from '../shared/resource-pressure';
-import type {
-  AnalyticsIdentityContext,
-  AnalyticsIdentitySyncResult,
-  AnalyticsRuntimeConfig,
-  RendererWorkflowTelemetryRequest,
-} from '../shared/analytics-types';
-import type {
-  WorkspaceSyncReplicaLifecycleEvent,
-  WorkspaceSyncStatusEvent,
-} from '../shared/workspace-sync-ipc';
-import type {
-  BenchlingMigrationProgressEvent,
-  BenchlingMigrationProgressSubscriptionStatus,
-} from '../shared/benchling-migration-ipc';
-import type {
-  MigrationRenderValidationRequest,
-  MigrationRenderValidationResponse,
-} from '../shared/benchling-migration-render-validation';
-import type {
-  RendererAgentBridgeCancelPayload,
-  RendererAgentBridgePayload,
-  RendererToolCallResponseShape,
-} from '../shared/agent-tools-ipc';
 
 export type * from '../shared/agent-runtime-ipc';
 export type * from '../shared/agent-capability-controls';
@@ -187,72 +106,41 @@ type PlatformMethod<Method> = Method extends (...args: infer Args) => infer Resu
   ? { call(...args: Args): Result }['call']
   : Method;
 
-type PlatformPort<Group extends AnyContractGroup> = {
-  -readonly [Name in keyof ClientOf<Group>]: PlatformMethod<ClientOf<Group>[Name]>;
+type PlatformMethods<Port> = {
+  -readonly [Name in keyof Port]: PlatformMethod<Port[Name]>;
 };
 
+type PlatformPort<Group extends AnyContractGroup> = PlatformMethods<ClientOf<Group>>;
+type NativePort<Name extends keyof ElectronAPI> = PlatformMethods<ElectronAPI[Name]>;
+type OptionalMethods<Port, Names extends keyof Port> = Omit<Port, Names> & Partial<Pick<Port, Names>>;
+
 export interface PlatformBridge {
-  entityDiscovery: import('../shared/ipc/contract').ClientOf<
-    typeof import('../shared/ipc/entity-discovery.contract').entityDiscoveryContract
+  entityDiscovery: ElectronAPI['entityDiscovery'];
+  entityReconcile?: ElectronAPI['entityReconcile'];
+  notebook: OptionalMethods<
+    NativePort<'notebook'>,
+    | 'resolveResourceReference'
+    | 'inspectConflict'
+    | 'resolveConflict'
+    | 'onMarkdownAdoptionFailed'
+    | 'adoptMarkdown'
+    | 'onMarkdownAdopted'
   >;
-  entityReconcile?: import('../shared/ipc/contract').ClientOf<
-    typeof import('../shared/ipc/entity-reconcile.contract').entityReconcileContract
-  >;
-  notebook: {
-    migrateLegacyProjectFiles(request: {
-      workspaceRoot: string;
-    }): Promise<import('../shared/notebook-document').NotebookLegacyProjectMigrationResult>;
-    resolveResourceReference?(
-      request: import('../shared/project-resource-reference').ResolveNotebookResourceReferenceRequest
-    ): Promise<import('../shared/project-resource-reference').ResolvedProjectResourceReference>;
-    inspectConflict?(
-      documentId: string
-    ): Promise<import('../shared/notebook-conflict').NotebookConflictComparison>;
-    resolveConflict?(
-      request: import('../shared/notebook-conflict').ResolveNotebookConflictRequest
-    ): Promise<import('../shared/notebook-conflict').NotebookConflictResolution>;
-    onMarkdownAdoptionFailed?(
-      listener: (issue: import('../shared/markdown-notebook').MarkdownNotebookAdoptionIssue) => void
-    ): () => void;
-    adoptMarkdown?(
-      request: import('../shared/markdown-notebook').MarkdownNotebookAdoptionRequest
-    ): Promise<import('../shared/markdown-notebook').MarkdownNotebookAdoption | null>;
-    onMarkdownAdopted?(
-      listener: (result: import('../shared/markdown-notebook').MarkdownNotebookAdoption) => void
-    ): () => void;
-    create(request: NativeNotebookCreateRequest): Promise<NativeNotebookCreateResult>;
-    completeLegacyDraftMigration(pendingIds: readonly string[]): Promise<void>;
-    execute(request: NativeNotebookRequest): Promise<NotebookDocumentSnapshot>;
-    onChanged(listener: (snapshot: NotebookDocumentSnapshot) => void): () => void;
-  };
-  administration: PlatformPort<typeof administrationContract>;
+  administration: NativePort<'administration'>;
   hostedAi: import('../shared/ipc/hosted-allowance.contract').HostedAllowancePort;
   terminal?: import('../shared/terminal-port').TerminalPort;
   startup: ShellReadinessBridge;
   sequenceWheel?: import('../shared/sequence-wheel-ownership').SequenceWheelBridge;
-  runtime: {
-    getProfile(): RuntimeProfile;
-    getProvenance(): Promise<RuntimeProvenance>;
-    sampleMemoryPressure(): Promise<MemoryPressureSnapshot>;
-    sampleResourcePressure(): Promise<ResourcePressureSnapshot>;
-    onMemoryPressureChanged(callback: (snapshot: MemoryPressureSnapshot) => void): () => void;
-    forceMemoryPressure(level: MemoryPressureLevel | null): Promise<MemoryPressureSnapshot>;
-  };
+  runtime: NativePort<'runtime'>;
   molecularCatalog: import('../shared/molecular-catalog').MolecularCatalogAPI;
   molecularData: import('../shared/molecular-data-ipc').MolecularDataAPI;
-  scientificDocuments: PlatformPort<typeof scientificDocumentsContract>;
+  scientificDocuments: NativePort<'scientificDocuments'>;
   entityNavigation: ClientOf<typeof entityNavigationContract> & {
     onOpen(callback: (targets: EntityNavigationTarget[]) => void): () => void;
   };
-  workTasks: import('../shared/ipc/contract').ClientOf<
-    typeof import('../shared/ipc/work-tasks.contract').workTasksContract
-  >;
-  scientificObjects: import('../shared/ipc/contract').ClientOf<
-    typeof import('../shared/ipc/scientific-objects.contract').scientificObjectsContract
-  >;
-  fileAssociations: ClientOf<
-    typeof import('../shared/ipc/file-associations.contract').fileAssociationsContract
-  >;
+  workTasks: ElectronAPI['workTasks'];
+  scientificObjects: ElectronAPI['scientificObjects'];
+  fileAssociations: ElectronAPI['fileAssociations'];
   db: ArtifactDatabase &
     import('../shared/ipc/contract').ClientOf<
       typeof import('../shared/ipc/db.contract').dbContract
@@ -272,7 +160,7 @@ export interface PlatformBridge {
         mutationToken?: string
       ): Promise<string>;
     };
-  importReview: PlatformPort<typeof importReviewContract>;
+  importReview: NativePort<'importReview'>;
   lims: ArtifactRegistryIO &
     Omit<PlatformPort<typeof limsContract>, keyof ArtifactRegistryIO> &
     PlatformPort<typeof primerArtifactContract>;
@@ -304,56 +192,24 @@ export interface PlatformBridge {
         reference: string | import('../shared/project-resource-reference').ProjectResourceReference
       ): Promise<import('../shared/project-resource-reference').ResolvedProjectResourceReference>;
     };
-  pdf?: PlatformPort<typeof pdfContract>;
-  dialog: PlatformPort<typeof dialogContract>;
+  pdf?: NativePort<'pdf'>;
+  dialog: NativePort<'dialog'>;
   remoteHosts?: RemoteHostsPort;
   looseSequenceFiles?: import('../shared/ipc/loose-sequence-files.contract').LooseSequenceFilesPort;
   thirdPartyNotices?: import('../shared/ipc/third-party-notices.contract').ThirdPartyNoticesPort;
   htmlViewerDocuments?: import('../shared/ipc/html-viewer-documents.contract').HtmlViewerDocumentsPort;
-  remoteGenomics?: {
-    listEndpoints(): Promise<RemoteEndpointProfileV1[]>;
-    renameEndpoint(
-      endpointId: string,
-      displayName: string
-    ): Promise<RemoteEndpointProfileV1 | null>;
-    forgetEndpoint(endpointId: string): Promise<boolean>;
-    listStatuses(): Promise<RemoteGenomicsRuntimeStatusV1[]>;
-    openExplorer(request: { requestId: string; target: string }): Promise<RemoteExplorerSessionV1>;
-    listRemoteDirectory(sessionId: string, path: string): Promise<RemoteDirectoryListingV1>;
-    closeExplorer(sessionId: string): Promise<boolean>;
-    subscribeExplorerClosed(callback: (event: RemoteExplorerClosedEventV1) => void): () => void;
-    cancelExplorerOpen(requestId: string): Promise<boolean>;
-    respondAuthPrompt(promptId: string, answer: string | null): Promise<boolean>;
-    subscribeAuthPrompt(callback: (prompt: RemoteSshAuthPromptV1) => void): () => void;
-    subscribeAuthPromptClosed(callback: (promptId: string) => void): () => void;
-    connectAlignment(
-      request: RemoteAlignmentConnectRequestV1
-    ): Promise<RemoteAlignmentMaterializationV1>;
-    connectSignal(request: RemoteSignalConnectRequestV1): Promise<RemoteSignalMaterializationV1>;
-    cancelConnect(requestId: string): Promise<boolean>;
-    disconnectSession(sessionId: string): Promise<void>;
-    retryEndpoint(endpointIdOrTarget: string): Promise<boolean>;
-    subscribeStatus(callback: (event: RemoteGenomicsRuntimeStatusEventV1) => void): () => void;
-  };
-  path: PlatformPort<typeof pathContract>;
-  trackViewCommands: ClientOf<
-    typeof import('../shared/ipc/track-view-commands.contract').trackViewCommandsContract
-  >;
+  remoteGenomics?: NativePort<'remoteGenomics'>;
+  path: NativePort<'path'>;
+  trackViewCommands: ElectronAPI['trackViewCommands'];
   trackViews: TrackViewsBridge & {
     command(
       request: import('@waypoint/domain-services').TrackViewCommand
     ): Promise<import('@waypoint/domain-services').TrackViewCommandResult>;
   };
   molecularDocuments: MolecularDocumentsBridge;
-  comparisonSources: ClientOf<
-    typeof import('../shared/ipc/comparison-sources.contract').comparisonSourcesContract
-  >;
-  contactSources: ClientOf<
-    typeof import('../shared/ipc/contact-sources.contract').contactSourcesContract
-  >;
-  sequenceDataLayers: ClientOf<
-    typeof import('../shared/ipc/sequence-data-layers.contract').sequenceDataLayersContract
-  >;
+  comparisonSources: ElectronAPI['comparisonSources'];
+  contactSources: ElectronAPI['contactSources'];
+  sequenceDataLayers: ElectronAPI['sequenceDataLayers'];
   trackStore: TrackStoreBridge;
   referenceAssets: ReferenceAssetsBridge;
   workspace: OriginalProjectPort &
@@ -396,7 +252,7 @@ export interface PlatformBridge {
     };
   shell: Omit<PlatformPort<typeof shellContract>, 'getGitReadLifecycleSnapshot'>;
   googleSheets: import('../shared/ipc/google-sheets.contract').GoogleSheetsPort;
-  clipboard: PlatformPort<typeof clipboardContract>;
+  clipboard: NativePort<'clipboard'>;
   genome: Pick<
     IndexedGenomePort,
     | 'open'
@@ -467,90 +323,47 @@ export interface PlatformBridge {
       options?: { signal?: AbortSignal }
     ): Promise<AssemblySequenceSearchResultV1>;
   };
-  window: PlatformPort<typeof windowContract>;
+  window: NativePort<'window'>;
   on<C extends GenericMainSendChannel>(
     channel: C,
     callback: (...args: MainSendArguments<C>) => void
   ): () => void;
-  agentTools: {
-    onCall(callback: (payload: RendererAgentBridgePayload) => void): () => void;
-    onCancel(callback: (payload: RendererAgentBridgeCancelPayload) => void): () => void;
-    respond(requestId: string, response: RendererToolCallResponseShape): void;
-  };
-  agentConfirm: {
-    onRequest(callback: (payload: DestructiveFileConfirmRequest) => void): () => void;
-    onCancel(callback: (requestId: string) => void): () => void;
-    respond(requestId: string, response: DestructiveFileConfirmResponse): void;
-    onUserInputRequest(callback: (payload: AgentUserInputRequest) => void): () => void;
-    onUserInputCancel(callback: (requestId: string) => void): () => void;
-    respondUserInput(requestId: string, response: AgentUserInputResponse): void;
-  };
-  largeFileImportDialog: {
-    onRequest(callback: (payload: LargeFileImportDialogRequest) => void): () => void;
-    onCancel(callback: (requestId: string) => void): () => void;
-    respond(requestId: string, response: LargeFileImportDialogResponse): void;
-  };
-  app: {
-    reportDirtyState(state: DirtyWorkState): void;
-    saveAllDone(requestId: string, result?: SaveAllResult): void;
-  };
-  update: {
-    install(expectedVersion?: string): Promise<UpdateInstallResult>;
-    retry(): Promise<void>;
-    checkManual(): Promise<void>;
-    simulate?(...args: UpdateSimulationArguments): Promise<void>;
-  };
-  keyring: PlatformPort<typeof keyringContract>;
-  genomeCredentials: PlatformPort<typeof genomeCredentialsContract>;
+  agentTools: Pick<NativePort<'agentTools'>, 'onCall' | 'onCancel' | 'respond'>;
+  agentConfirm: NativePort<'agentConfirm'>;
+  largeFileImportDialog: NativePort<'largeFileImportDialog'>;
+  app: NativePort<'app'>;
+  update: NativePort<'update'>;
+  keyring: NativePort<'keyring'>;
+  genomeCredentials: NativePort<'genomeCredentials'>;
   workspaceMutations: WorkspaceRendererMutationEvents;
-  compute: PlatformPort<typeof computeContract>;
+  compute: NativePort<'compute'>;
   cloudSync: ScientificRecoveryPort &
-    Omit<PlatformPort<typeof cloudSyncContract>, 'listWorkspaceHistory'> &
-    PlatformPort<typeof organizationRegistryContract> &
-    PlatformPort<typeof cloudSyncBackupContract> &
-    PlatformPort<typeof cloudSyncDeepShareContract> & {
-      subscribeStatus(
-        workspaceUuid: string,
-        callback: (event: WorkspaceSyncStatusEvent) => void
-      ): () => void;
-      onReplicaLifecycle(
-        callback: (event: WorkspaceSyncReplicaLifecycleEvent) => void | Promise<void>
-      ): () => void;
-    };
-  benchlingMigration: PlatformPort<typeof benchlingMigrationContract> & {
-    subscribeProgress(
-      runId: string,
-      callback: (event: BenchlingMigrationProgressEvent) => void,
-      onStatus?: (status: BenchlingMigrationProgressSubscriptionStatus) => void
-    ): () => void;
-    onRenderValidationRequest(
-      callback: (request: MigrationRenderValidationRequest) => void
-    ): () => void;
-    respondRenderValidation(requestId: string, response: MigrationRenderValidationResponse): void;
-  };
-  agentCapabilities: PlatformPort<typeof agentCapabilitiesContract>;
+    Omit<NativePort<'cloudSync'>, keyof ScientificRecoveryPort | 'listWorkspaceHistory'>;
+  benchlingMigration: NativePort<'benchlingMigration'>;
+  agentCapabilities: NativePort<'agentCapabilities'>;
 
-  agentAttachments: PlatformPort<typeof agentAttachmentsContract>;
+  agentAttachments: NativePort<'agentAttachments'>;
 
-  agentSdk: Omit<PlatformPort<typeof agentSdkContract>, 'getMcpBridgeLaunchForTest'> &
-    PlatformPort<typeof agentSdkMcpHttpListenerContract>;
-  agentSession: PlatformPort<typeof agentSessionContract>;
-  conversationLedger: PlatformPort<typeof conversationLedgerContract>;
-  config: PlatformPort<typeof configContract>;
+  agentSdk: Omit<NativePort<'agentSdk'>, 'getMcpBridgeLaunchForTest'>;
+  agentSession: NativePort<'agentSession'>;
+  conversationLedger: NativePort<'conversationLedger'>;
+  config: NativePort<'config'>;
   feedback: import('../shared/ipc/feedback.contract').FeedbackPort & {
     report(input: AgentFeedbackInput): Promise<AgentFeedbackResult>;
   };
-  internalFixtures: PlatformPort<typeof internalFixturesContract>;
-  analytics: {
-    getRuntimeConfig(): Promise<AnalyticsRuntimeConfig | null>;
-    getOptIn(): Promise<boolean>;
-    persistConsent(enabled: boolean): Promise<void>;
-    syncContext(context: AnalyticsIdentityContext): Promise<AnalyticsIdentitySyncResult>;
-    enqueueWorkflowEvent?(request: RendererWorkflowTelemetryRequest): Promise<boolean>;
-    writeTableNotebookReceipt?(
-      request: import('../shared/table-notebook-observation').TableNotebookReceiptMutation
-    ): Promise<boolean>;
-    setConsent(enabled: boolean): Promise<void>;
-  };
+  internalFixtures: NativePort<'internalFixtures'>;
+  analytics: OptionalMethods<
+    Pick<
+      NativePort<'analytics'>,
+      | 'getRuntimeConfig'
+      | 'getOptIn'
+      | 'persistConsent'
+      | 'syncContext'
+      | 'enqueueWorkflowEvent'
+      | 'writeTableNotebookReceipt'
+      | 'setConsent'
+    >,
+    'enqueueWorkflowEvent' | 'writeTableNotebookReceipt'
+  >;
   convertFileSrc(filePath: string): Promise<string>;
 }
