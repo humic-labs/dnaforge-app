@@ -1,26 +1,8 @@
+import { createRegistryImportSession } from '../../main/__tests__/registry-import-session';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createLimsTestBridge } from '../../main/__tests__/lims-bridge-for-db';
 import { normalizeInlineDnaSequenceRef } from '@waypoint/scientific-artifacts/shared/lims';
-import type { PlatformBridge } from '../../platform/index';
-
-vi.mock('electron', () => ({
-  ipcMain: { handle: vi.fn() },
-  dialog: {},
-  app: { getPath: vi.fn(() => '/tmp'), getVersion: vi.fn(() => '1.0.0'), exit: vi.fn() },
-}));
-
-const mocks = vi.hoisted(() => ({ bridge: null as PlatformBridge['lims'] | null }));
-function ops(): PlatformBridge['lims'] {
-  if (!mocks.bridge) throw new Error('mocks.bridge not initialized');
-  return mocks.bridge;
-}
-
-vi.mock('../lims/operations', () => ({
-  queryLimsEntities: (input: unknown) => ops().queryEntities(input as never),
-  applyLimsImportBatch: (input: unknown) => ops().applyImportBatch(input as never),
-}));
 
 import {
   buildTabularImportPlans,
@@ -40,8 +22,7 @@ const CARRIED_PLASMIDS = ['pUC19', 'pET28a', 'pACYC184', 'pRS416'];
 describe(' Phase 1 tier-2 — Resolve/Review summaries (real engine plans)', () => {
   beforeEach(async () => {
     vi.clearAllMocks();
-    const bridge = createLimsTestBridge();
-    mocks.bridge = bridge.lims;
+    const bridge = createRegistryImportSession();
     await bridge.lims.ensureSeeded();
     for (const name of CARRIED_PLASMIDS) {
       await bridge.lims.registerEntity({
