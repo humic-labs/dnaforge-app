@@ -1,4 +1,9 @@
 import {
+  assertProductRoute,
+  migrationRenderDestinationPath,
+  validateMigrationRenderItems,
+} from '../../shared/benchling-migration-render-checks';
+import {
   parseMigrationJsonRecord,
   validateStagedLimsRecord,
 } from '../../shared/benchling-migration-registry-validation';
@@ -11,14 +16,10 @@ import { readCanonicalNotebookPackage } from '../../db/notebook-package-migratio
 import { parseScientificDocument } from '../../features/scientific-document/model';
 import { parseFastaAminoAcidSequence } from '../../shared/amino-acid-sequence';
 import {
-  BENCHLING_MIGRATION_RENDER_VALIDATION_VERSION,
-  isSafeMigrationDestinationPath,
-  parseMigrationRenderValidationRequest,
   type MigrationRenderValidationItem,
   type MigrationRenderValidationRequest,
   type MigrationRenderValidationResponse,
 } from '../../shared/benchling-migration-render-validation';
-import { isForgePackageMetaPath } from '../../shared/forge-package-path';
 import {
   classifyLimsEntityFieldIssues,
   isLimsFieldType,
@@ -31,13 +32,6 @@ import {
   parseTextSequenceFileAsAnnotated,
 } from '../../shared/parse-sequence-file';
 import { registryRepresentationForEntity } from '../../shared/registry-entity-opening';
-import { MOLECULAR_DOCUMENT_FILE_SUFFIX } from '@waypoint/scientific-artifacts/shared/registry-file-types';
-import {
-  getStructureFileFormat,
-  isSupportedSequencePath,
-} from '../../shared/scientific-file-types';
-import { scientificPackageKindForMetaPath } from '../../shared/scientific-package';
-import { TABULAR_DATA_EXTENSIONS } from '../../shared/tabular-file-types';
 import { parseLinkedomHtmlDocument } from './html-document';
 
 export const MAIN_RENDER_VALIDATION_WORKER_JOB_SCHEMA =
@@ -60,8 +54,6 @@ export type MainRenderValidationDeps = Readonly<{
   fs?: MainRenderValidationFs;
 }>;
 
-const RENDER_VALIDATION_CONCURRENCY = 16;
-
 const nodeRenderValidationFs: MainRenderValidationFs = {
   async exists(path: string): Promise<boolean> {
     try {
@@ -80,47 +72,14 @@ const nodeRenderValidationFs: MainRenderValidationFs = {
   },
 };
 
-export async function validateMigrationRenderRequestInMain(
+export function validateMigrationRenderRequestInMain(
   input: MigrationRenderValidationRequest,
   deps: MainRenderValidationDeps = {}
 ): Promise<MigrationRenderValidationResponse> {
-  const request = parseMigrationRenderValidationRequest(input);
-  const fs = deps.fs ?? nodeRenderValidationFs;
-  const checks: MigrationRenderValidationResponse['checks'] = new Array(request.items.length);
-  let nextIndex = 0;
-  const validateNext = async (): Promise<void> => {
-    while (nextIndex < request.items.length) {
-      const index = nextIndex++;
-      const item = request.items[index];
-      try {
-        await validateOne(request, item, fs);
-        checks[index] = {
-          sourceObjectId: item.sourceObjectId,
-          surface: item.surface,
-          passed: true,
-        };
-      } catch (error) {
-        checks[index] = {
-          sourceObjectId: item.sourceObjectId,
-          surface: item.surface,
-          passed: false,
-          message: error instanceof Error ? error.message : 'Destination could not be rendered.',
-        };
-      }
-    }
-  };
-  await Promise.all(
-    Array.from(
-      { length: Math.min(RENDER_VALIDATION_CONCURRENCY, request.items.length) },
-      validateNext
-    )
-  );
-  return {
-    version: BENCHLING_MIGRATION_RENDER_VALIDATION_VERSION,
-    requestId: request.requestId,
-    runId: request.runId,
-    checks,
-  };
+  return validateMigrationRenderItems(input, (request) => {
+    const fs = deps.fs ?? nodeRenderValidationFs;
+    return (item) => validateOne(request, item, fs);
+  });
 }
 
 async function validateOne(
@@ -132,10 +91,7 @@ async function validateOne(
     validateNativeCatalogRecord(item);
     return;
   }
-  if (!isSafeMigrationDestinationPath(item.destinationPath)) {
-    throw new Error('Projection path is unsafe.');
-  }
-  const path = joinWorkspacePath(request.workspaceRoot, item.destinationPath);
+  const path = migrationRenderDestinationPath(request.workspaceRoot, item.destinationPath);
 
   switch (item.surface) {
     case 'sequence':
@@ -300,77 +256,4 @@ async function validateText(path: string, fs: MainRenderValidationFs): Promise<v
   if (!(await fs.readTextFile(path)).trim()) {
     throw new Error('The text editor parsed empty content.');
   }
-}
-
-type ProductRouteTabType =
-  | 'table'
-  | 'structure'
-  | 'page'
-  | 'design'
-  | 'primer'
-  | 'scientific-document'
-  | 'protein'
-  | 'sequence'
-  | 'image'
-  | 'pdf'
-  | 'html'
-  | 'text';
-
-const IMAGE_EXTENSIONS = new Set([
-  'png',
-  'jpg',
-  'jpeg',
-  'gif',
-  'svg',
-  'webp',
-  'bmp',
-  'ico',
-  'tiff',
-  'tif',
-]);
-const HTML_EXTENSIONS = new Set(['html', 'htm']);
-const PDF_EXTENSIONS = new Set(['pdf']);
-
-function productTabTypeForPath(path: string): ProductRouteTabType {
-  if (isForgePackageMetaPath(path, 'table.json')) return 'table';
-  const normalized = path.replace(/\\/g, '/');
-  const filename = normalized.split('/').pop() ?? normalized;
-  const lowerFilename = filename.toLowerCase();
-  const lastDot = lowerFilename.lastIndexOf('.');
-  const ext =
-    lastDot > 0 && lastDot < lowerFilename.length - 1 ? lowerFilename.slice(lastDot + 1) : null;
-
-  if (lowerFilename.endsWith(MOLECULAR_DOCUMENT_FILE_SUFFIX)) return 'structure';
-  if (lowerFilename.endsWith('.wpnote.json')) return 'page';
-  if (lowerFilename.endsWith('.wpdesign.json')) return 'design';
-  if (lowerFilename.endsWith('.primer.json')) return 'primer';
-  if (
-    lowerFilename.endsWith('.dnaforge-protocol.json') ||
-    lowerFilename.endsWith('.dnaforge-protocol-run.json')
-  ) {
-    return 'scientific-document';
-  }
-  if (scientificPackageKindForMetaPath(path)) return 'scientific-document';
-  if (lowerFilename.endsWith('.faa')) return 'protein';
-  if (lowerFilename === 'notebook.json' && normalized.includes('/.forge/')) return 'page';
-  if (getStructureFileFormat(path) !== null) return 'structure';
-  if (isSupportedSequencePath(path)) return 'sequence';
-  if (ext && IMAGE_EXTENSIONS.has(ext)) return 'image';
-  if (ext && PDF_EXTENSIONS.has(ext)) return 'pdf';
-  if (ext && HTML_EXTENSIONS.has(ext)) return 'html';
-  if (ext && TABULAR_DATA_EXTENSIONS.has(ext)) return 'table';
-  return 'text';
-}
-
-function assertProductRoute(path: string, expected: ProductRouteTabType): void {
-  const actual = productTabTypeForPath(path);
-  if (actual !== expected) {
-    throw new Error(`Product routing selected ${actual}, not ${expected}.`);
-  }
-}
-
-function joinWorkspacePath(workspaceRoot: string, destinationPath: string): string {
-  const separator = workspaceRoot.includes('\\') && !workspaceRoot.includes('/') ? '\\' : '/';
-  const root = workspaceRoot.replace(/[/\\]+$/, '');
-  return `${root}${separator}${destinationPath.replace(/\//g, separator)}`;
 }

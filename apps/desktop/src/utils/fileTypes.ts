@@ -1,3 +1,10 @@
+import {
+  DESIGN_FILE_SUFFIX,
+  getTabTypeForFile,
+  HTML_EXTENSIONS,
+  IMAGE_EXTENSIONS,
+  PDF_EXTENSIONS,
+} from '../shared/file-tab-type';
 import { getExtension, getFilename } from '../shared/file-path-parts';
 import { TABULAR_DATA_EXTENSIONS } from '../shared/tabular-file-types';
 import {
@@ -16,25 +23,8 @@ import { isForgePackageMetaPath } from '../shared/forge-package-path';
 import { SEQUENCE_PACKAGE_META_ALIASES } from '../shared/sequence-package-contract';
 import type { TypedDocumentKind } from '../shared/document-availability';
 
-export { getExtension, getFilename };
+export { getExtension, getFilename, getTabTypeForFile };
 export { getStructureFileFormat, type StructureFileFormat } from '../shared/scientific-file-types';
-
-const IMAGE_EXTENSIONS = new Set([
-  'png',
-  'jpg',
-  'jpeg',
-  'gif',
-  'svg',
-  'webp',
-  'bmp',
-  'ico',
-  'tiff',
-  'tif',
-]);
-
-const DESIGN_FILE_SUFFIX = '.wpdesign.json';
-
-const HTML_EXTENSIONS = new Set(['html', 'htm']);
 
 const TEXT_CODE_EXTENSIONS = [
   'js',
@@ -87,8 +77,6 @@ const TEXT_EXTENSIONS = new Set([
   'dockerignore',
 ]);
 
-const PDF_EXTENSIONS = new Set(['pdf']);
-
 const ARCHIVE_EXTENSIONS = new Set(['zip', 'tar', 'gz', 'tgz', 'bz2', 'xz', 'zst', '7z', 'rar']);
 
 const SPREADSHEET_EXTENSIONS = new Set(['csv', 'tsv', 'xls', 'xlsx', 'ods', 'numbers']);
@@ -110,67 +98,6 @@ const TEXT_FILENAMES = new Set([
   '.dockerignore',
   '.env',
 ]);
-
-export function getTabTypeForFile(path: string) {
-  if (isForgePackageMetaPath(path, 'table.json')) return 'table';
-  const ext = getExtension(path);
-  const lowerFilename = getFilename(path).toLowerCase();
-
-  if (lowerFilename.endsWith(MOLECULAR_DOCUMENT_FILE_SUFFIX)) return 'structure';
-
-  if (lowerFilename.endsWith('.wpnote.json')) {
-    return 'page';
-  }
-
-  if (lowerFilename.endsWith(DESIGN_FILE_SUFFIX)) {
-    return 'design';
-  }
-
-  if (lowerFilename.endsWith('.primer.json')) {
-    return 'primer';
-  }
-
-  if (
-    lowerFilename.endsWith('.dnaforge-protocol.json') ||
-    lowerFilename.endsWith('.dnaforge-protocol-run.json')
-  ) {
-    return 'scientific-document';
-  }
-
-  if (scientificPackageKindForMetaPath(path)) return 'scientific-document';
-
-  if (lowerFilename.endsWith('.faa')) return 'protein';
-
-  if (lowerFilename === 'notebook.json' && path.replace(/\\/g, '/').includes('/.forge/')) {
-    return 'page';
-  }
-
-  if (isStructureFile(path)) {
-    return 'structure';
-  }
-
-  if (isBiologyFile(path)) {
-    return 'sequence';
-  }
-
-  if (ext && IMAGE_EXTENSIONS.has(ext)) {
-    return 'image';
-  }
-
-  if (ext && PDF_EXTENSIONS.has(ext)) {
-    return 'pdf';
-  }
-
-  if (ext && HTML_EXTENSIONS.has(ext)) {
-    return 'html';
-  }
-
-  if (ext && TABULAR_DATA_EXTENSIONS.has(ext)) {
-    return 'table';
-  }
-
-  return 'text';
-}
 
 export function isMolecularDocumentFile(path: string): boolean {
   return path.toLowerCase().endsWith(MOLECULAR_DOCUMENT_FILE_SUFFIX);
