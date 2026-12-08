@@ -50,6 +50,26 @@ export function saveTargetForTab(tab: Tab): SaveDocumentTarget {
   return { kind: 'file', filePath: tab.entityId };
 }
 
+export type TabCloseGroup = 'others' | 'right' | 'saved' | 'all';
+
+export function tabsForGroupClose<T extends { id: string }>(
+  tabs: readonly T[],
+  group: TabCloseGroup,
+  anchorIndex: number,
+  dirty: (tab: T) => boolean
+): readonly T[] {
+  switch (group) {
+    case 'others':
+      return tabs.filter((tab) => tab.id !== tabs[anchorIndex]?.id);
+    case 'right':
+      return tabs.slice(anchorIndex + 1);
+    case 'saved':
+      return tabs.filter((tab) => !dirty(tab));
+    case 'all':
+      return tabs;
+  }
+}
+
 export function requestTabsClose(panelId: string, tabIds: readonly string[]): void {
   const uniqueTabIds = [...new Set(tabIds)];
   if (uniqueTabIds.length === 0) return;
