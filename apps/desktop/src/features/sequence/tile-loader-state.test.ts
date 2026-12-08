@@ -1,3 +1,4 @@
+import type { TileEngineFeed } from './tile-engine-driver';
 import { describe, expect, it } from 'vitest';
 import {
   activeCorridorFloorAbortController,
@@ -9,15 +10,14 @@ import {
   evaluateTileLoaderViewportGate,
   failCorridorFloorLoadTransition,
   markTileLoaderRetryRequired,
-  recordComposedFeedPresentation,
-  recordCorridorAtlasPresentation,
+  recordTilePresentation,
   shouldBypassCoverageBandMemoForCorridorAtlas,
 } from './tile-loader-state';
 
 describe('tile-loader-state', () => {
   it('transitions corridor floor through loading, ready, preserved-ready reload error, and dispose', () => {
     const controller1 = new AbortController();
-    let state = createTileLoaderState<{ id: string }, { authorityKey: string }, 'coverage' | 'reads'>();
+    let state = createTileLoaderState<{ id: string }, { authorityKey: string }>();
     expect(state.corridorFloor.phase).toBe('idle');
     expect(activeCorridorFloorAbortController(state)).toBeNull();
 
@@ -53,11 +53,11 @@ describe('tile-loader-state', () => {
     state = disposeTileLoaderState(state);
     expect(state.corridorFloor).toEqual({ phase: 'idle', contractGeneration: 1 });
     expect(state.retryGate).toEqual({ phase: 'active' });
-    expect(state.presentation.owner).toBe('none');
+    expect(state.presentation).toBeNull();
   });
 
   it('transitions loading directly to error when no ready corridor floor exists', () => {
-    let state = createTileLoaderState<string, string, 'coverage'>();
+    let state = createTileLoaderState<string, string>();
     state = beginCorridorFloorLoadTransition(state, new AbortController());
     state = failCorridorFloorLoadTransition(state, 'loader-returned-no-candidate');
     expect(state.corridorFloor).toEqual({
@@ -68,7 +68,7 @@ describe('tile-loader-state', () => {
   });
 
   it('gates matching retry-required viewport plans and clears on a different plan or explicit clear', () => {
-    let state = createTileLoaderState<string, string, 'coverage'>();
+    let state = createTileLoaderState<string, string>();
     state = markTileLoaderRetryRequired(state, 'L0|core:0-1|reads:L0:0-1');
 
     const samePlan = evaluateTileLoaderViewportGate(state, 'L0|core:0-1|reads:L0:0-1');
@@ -84,27 +84,26 @@ describe('tile-loader-state', () => {
   });
 
   it('bypasses coverage band memoization whenever a ready corridor atlas is physically eligible', () => {
-    let state = createTileLoaderState<string, string, 'coverage' | 'reads'>();
+    let state = createTileLoaderState<string, string, TileEngineFeed>();
     expect(shouldBypassCoverageBandMemoForCorridorAtlas(state, true)).toBe(false);
 
     state = completeCorridorFloorLoadTransition(state, 'floor', 'atlas');
-    state = recordComposedFeedPresentation(state, {
-      ownerPresentationKind: 'coverage',
-      corridorAtlasAuthorityKey: 'atlas',
-      corridorAtlasPresentation: 'standby',
+    const composed: TileEngineFeed = {
+      records: [],
+      ownerPresentation: { kind: 'coverage' },
+      coverageGpuAtlasPresentation: 'standby',
       fullAssemblyInteractionCorridorReady: true,
-    });
-    expect(state.presentation.owner).toBe('composed');
+    };
+    state = recordTilePresentation(state, composed);
+    expect(state.presentation).toBe(composed);
+    expect(state.presentation?.coverageGpuAtlasPresentation).toBe('standby');
     expect(shouldBypassCoverageBandMemoForCorridorAtlas(state, false)).toBe(false);
     expect(shouldBypassCoverageBandMemoForCorridorAtlas(state, true)).toBe(true);
 
-    state = recordCorridorAtlasPresentation(state, {
-      atlasAuthorityKey: 'atlas',
-      fullAssemblyInteractionCorridorReady: true,
-      ownerPresentationKind: 'coverage',
-    });
-    expect(state.presentation.owner).toBe('corridor-atlas');
-    expect(state.presentation.corridorAtlasPresentation).toBe('active');
+    const active: TileEngineFeed = { ...composed, coverageGpuAtlasPresentation: 'active' };
+    state = recordTilePresentation(state, active);
+    expect(state.presentation).toBe(active);
+    expect(state.presentation?.coverageGpuAtlasPresentation).toBe('active');
     expect(shouldBypassCoverageBandMemoForCorridorAtlas(state, true)).toBe(true);
   });
 });

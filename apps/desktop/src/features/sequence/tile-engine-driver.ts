@@ -88,8 +88,7 @@ import {
   evaluateTileLoaderViewportGate,
   failCorridorFloorLoadTransition,
   markTileLoaderRetryRequired,
-  recordComposedFeedPresentation,
-  recordCorridorAtlasPresentation,
+  recordTilePresentation,
   shouldBypassCoverageBandMemoForCorridorAtlas,
   type TileLoaderState,
 } from './tile-loader-state';
@@ -168,6 +167,9 @@ export interface TileEngineFeed {
     exactCoverageGeneration?: number;
   };
 }
+
+type PublishedTileEngineFeed = TileEngineFeed &
+  Required<Pick<TileEngineFeed, 'ownerPresentation' | 'fullAssemblyInteractionCorridorReady'>>;
 
 type TileEngineOwnerPresentationKind = NonNullable<TileEngineFeed['ownerPresentation']>['kind'];
 
@@ -487,7 +489,7 @@ export class TileEngineDriver {
   private loaderState: TileLoaderState<
     VerifiedCoverageCorridorFloor,
     CoverageGpuAtlas,
-    TileEngineOwnerPresentationKind
+    PublishedTileEngineFeed
   > = createTileLoaderState();
   private corridorReadinessCache: {
     sourceGeneration: string;
@@ -1336,9 +1338,10 @@ export class TileEngineDriver {
     );
   }
 
-  private publishFeed(feed: TileEngineFeed): void {
+  private publishFeed(feed: PublishedTileEngineFeed): void {
     this.lastPublishedFeed = feed;
     this.opts.onFeed(feed);
+    this.loaderState = recordTilePresentation(this.loaderState, feed);
   }
 
   private recomputeFeed(publishMemoHit = true): boolean {
@@ -1352,11 +1355,11 @@ export class TileEngineDriver {
     );
     const corridorReadinessChanged =
       fullAssemblyInteractionCorridorReady !==
-      this.loaderState.presentation.fullAssemblyInteractionCorridorReady;
+      this.loaderState.presentation?.fullAssemblyInteractionCorridorReady;
     const corridorAtlas = this.verifiedCorridorFloorGpuAtlas;
     const corridorAtlasChanged =
       (corridorAtlas?.authorityKey ?? null) !==
-      this.loaderState.presentation.corridorAtlasAuthorityKey;
+      (this.loaderState.presentation?.coverageGpuAtlas?.authorityKey ?? null);
     const alignmentPresentationChanged =
       this.alignmentPresentationGeneration !== this.processedAlignmentPresentationGeneration;
     let forceViewportAuthority = false;
@@ -1417,7 +1420,7 @@ export class TileEngineDriver {
     });
     const exactReadOwnerPresentationChanged =
       exactReadOwner &&
-      exactReadOwnerPresentationKind !== this.loaderState.presentation.ownerPresentationKind;
+      exactReadOwnerPresentationKind !== this.loaderState.presentation?.ownerPresentation?.kind;
     this.processedAlignmentPresentationGeneration = this.alignmentPresentationGeneration;
     const readsComposeMs = driverNowMs() - readsStartedAt;
     const readChanged = readRevisionKey !== this.lastPublishedReadRevisionKey;
@@ -1518,7 +1521,7 @@ export class TileEngineDriver {
       readRevisionChanged;
     const corridorAtlasPresentation = this.corridorAtlasPresentationForFeed(corridorAtlas, finest);
     const corridorAtlasPresentationChanged =
-      corridorAtlasPresentation !== this.loaderState.presentation.corridorAtlasPresentation;
+      corridorAtlasPresentation !== this.loaderState.presentation?.coverageGpuAtlasPresentation;
     const externalHistogram = this.remoteHistogramIsBigWig();
     if (
       !finest &&
@@ -1596,12 +1599,6 @@ export class TileEngineDriver {
       },
     });
     this.lastPublishedReadRevisionKey = readRevisionKey;
-    this.loaderState = recordComposedFeedPresentation(this.loaderState, {
-      ownerPresentationKind: ownerPresentation.kind,
-      corridorAtlasAuthorityKey: corridorAtlas?.authorityKey ?? null,
-      corridorAtlasPresentation,
-      fullAssemblyInteractionCorridorReady,
-    });
     this.lastReferenceIntervalSignature = referenceIntervalSignature;
     return true;
   }
@@ -1789,10 +1786,10 @@ export class TileEngineDriver {
   }): boolean {
     const presentation = 'active' as const;
     const presentationChanged =
-      this.loaderState.presentation.corridorAtlasPresentation !== presentation ||
+      this.loaderState.presentation?.coverageGpuAtlasPresentation !== presentation ||
       args.corridorAtlasChanged;
     const ownerPresentationChanged =
-      this.loaderState.presentation.ownerPresentationKind !== 'coverage';
+      this.loaderState.presentation?.ownerPresentation?.kind !== 'coverage';
     if (
       !args.readChanged &&
       !presentationChanged &&
@@ -1850,11 +1847,6 @@ export class TileEngineDriver {
       },
     });
     this.lastPublishedReadRevisionKey = args.readRevisionKey;
-    this.loaderState = recordCorridorAtlasPresentation(this.loaderState, {
-      atlasAuthorityKey: args.corridorAtlas.authorityKey,
-      fullAssemblyInteractionCorridorReady: args.fullAssemblyInteractionCorridorReady,
-      ownerPresentationKind: 'coverage',
-    });
     return true;
   }
 
