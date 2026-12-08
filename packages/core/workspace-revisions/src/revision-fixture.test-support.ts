@@ -1,5 +1,7 @@
 import {
   applyWorkspaceMutation,
+  defineBlob,
+  defineResourceState,
   parseRefName,
   type ApplyMutationResult,
   type OperationId,
@@ -17,6 +19,17 @@ export function must<Value, ErrorValue>(result: Result<Value, ErrorValue>): Valu
 }
 
 export const MAIN_REF = must(parseRefName('main'));
+
+export function fileState(contents: string): ResourceState {
+  return must(
+    defineResourceState({
+      layout: 'file',
+      resourceKind: 'text.note',
+      mediaType: 'text/plain',
+      blob: defineBlob(new TextEncoder().encode(contents)),
+    })
+  );
+}
 
 export function createResource(resourceId: ResourceId, path: WorkspacePath, state: ResourceState) {
   return { kind: 'create-resource', resourceId, path, state, origin: { kind: 'created' } } as const;
