@@ -13,7 +13,7 @@ import {
 } from './annotation-feature-semantics';
 import { fullShapeOverviewAlphaScale, MIN_NARROW_FEATURE_PX } from './annotation-lod-policy';
 import type { FeaturePrimitiveSink } from '../overview/feature-primitive-sink';
-import type { OutlineCommand } from './annotation-feature-geometry';
+import { linearWrappedFeatureSegments, type OutlineCommand } from './annotation-feature-geometry';
 import type { AnnotationDrawAuditDecision } from './annotation-draw-audit';
 import { drawIndexedCdsZoomGlyph } from './indexed-cds-zoom-drawing';
 
@@ -25,96 +25,6 @@ export function shouldSplitLinearWrappedFeature(
   return (
     host.genomeCircular && !path.isArcMode && host.genomeLength > 0 && feature.start > feature.end
   );
-}
-
-export function linearWrappedSplicedFeatureSegments(
-  host: ImmediateDrawHost,
-  feature: Feature
-): Feature[] | null {
-  if (!isSplicedFeature(feature)) return null;
-
-  const sourceSegments = feature.segments ?? [];
-  const pieces: Feature[] = [];
-  const splitInclusiveSegment = (segment: { start: number; end: number }) =>
-    segment.start <= segment.end
-      ? [segment]
-      : [
-          { start: segment.start, end: host.genomeLength },
-          { start: 1, end: segment.end },
-        ];
-
-  const pushPiece = (rangeStart0: number, rangeEnd0: number, direction: Feature['direction']) => {
-    const rangeStart1 = rangeStart0 + 1;
-    const rangeEnd1 = rangeEnd0;
-    const clippedSegments = sourceSegments.flatMap((segment) =>
-      splitInclusiveSegment(segment)
-        .map((part) => ({
-          start: Math.max(part.start, rangeStart1),
-          end: Math.min(part.end, rangeEnd1),
-        }))
-        .filter((part) => part.start <= part.end)
-    );
-    if (clippedSegments.length === 0) return;
-
-    const start = Math.min(...clippedSegments.map((segment) => segment.start)) - 1;
-    const end = Math.max(...clippedSegments.map((segment) => segment.end));
-    const qualifiers = { ...(feature.qualifiers ?? {}) };
-    qualifiers._locationString =
-      clippedSegments.length > 1
-        ? `join(${clippedSegments.map((segment) => `${segment.start}..${segment.end}`).join(',')})`
-        : `${clippedSegments[0].start}..${clippedSegments[0].end}`;
-
-    pieces.push({
-      ...feature,
-      start,
-      end,
-      direction,
-      segments: clippedSegments,
-      qualifiers,
-    });
-  };
-
-  if (feature.start < host.genomeLength) {
-    pushPiece(
-      feature.start,
-      host.genomeLength,
-      feature.direction === 'reverse' ? 'reverse' : 'none'
-    );
-  }
-  if (feature.end > 0) {
-    pushPiece(0, feature.end, feature.direction === 'forward' ? 'forward' : 'none');
-  }
-
-  return pieces.length > 0 ? pieces : null;
-}
-
-export function linearWrappedFeatureSegments(host: ImmediateDrawHost, feature: Feature): Feature[] {
-  const splicedSegments = linearWrappedSplicedFeatureSegments(host, feature);
-  if (splicedSegments) return splicedSegments;
-
-  const qualifiers = feature.qualifiers ? { ...feature.qualifiers } : undefined;
-  if (qualifiers) delete qualifiers._locationString;
-  const baseSegment = {
-    ...feature,
-    segments: undefined,
-    qualifiers,
-  };
-  const segments: Feature[] = [];
-  if (feature.start < host.genomeLength) {
-    segments.push({
-      ...baseSegment,
-      end: host.genomeLength,
-      direction: feature.direction === 'reverse' ? 'reverse' : 'none',
-    });
-  }
-  if (feature.end > 0) {
-    segments.push({
-      ...baseSegment,
-      start: 0,
-      direction: feature.direction === 'forward' ? 'forward' : 'none',
-    });
-  }
-  return segments;
 }
 
 export function renderLinearWrappedFeatureSegments(
@@ -129,7 +39,12 @@ export function renderLinearWrappedFeatureSegments(
 ): AnnotationDrawAuditDecision {
   const outlineCommands: OutlineCommand[] = [];
   let aggregateDecision: AnnotationDrawAuditDecision = 'skipped-empty-visual-range';
-  for (const segment of linearWrappedFeatureSegments(host, feature)) {
+  const segments = linearWrappedFeatureSegments(
+    feature,
+    host.genomeLength,
+    isSplicedFeature(feature)
+  );
+  for (const segment of segments) {
     const hitStartIndex = host.hitCache.length;
     const segmentDecision = renderImmediateFeature(
       host,

@@ -22,6 +22,7 @@ import {
   drawStandard as drawStandardFn,
   drawFeatureLevelTransitionShape as drawFeatureLevelTransitionShapeFn,
   type FeatureTransitionDrawHost,
+  standardFeatureDrawPoints,
   type StandardFeatureDrawHost,
 } from './indexed-annotation-draw-standard';
 import {
@@ -47,14 +48,12 @@ import {
   cdsTransitionHalfHeight as cdsTransitionHalfHeightFn,
   directionalArrowWidth as directionalArrowWidthFn,
 } from './indexed-annotation-layout';
-import { buildDirectionalPolygon } from './annotation-feature-geometry';
 import {
   bestVisibleFeatureLabelPlacement,
   visibleCenterFromPolygon,
 } from './annotation-label-geometry';
 import { PILL_LABEL_PADDING } from '../shared/label-pill';
 import { getThemedColor } from './annotation-feature-semantics';
-
 import type { OverlayPresenterCollaborators } from './indexed-annotation-overlay-collaborators';
 
 export type AnnotationImmediateDrawGlue = {
@@ -644,14 +643,7 @@ export class AnnotationImmediateDrawController
     hitPts: number[],
     halfHeight = this.scaledBarHeight() / 2
   ): number[] {
-    const offset = this.featureOffset(feature);
-    const barH = halfHeight * 2;
-    const hasArrow = feature.direction !== 'none';
-    const aw = hasArrow ? this.directionalArrowWidth(pixelWidth, barH) : 0;
-    const drawArrow = hasArrow && pixelWidth > aw * 2;
-    if (drawArrow) return buildDirectionalPolygon(path, feature, endBp, offset, aw, halfHeight);
-    if (Math.abs(halfHeight - this.scaledBarHeight() / 2) < 1e-6) return hitPts;
-    return path.featurePolygonAt(feature.start, endBp, offset, halfHeight);
+    return standardFeatureDrawPoints(this, feature, endBp, pixelWidth, path, hitPts, halfHeight);
   }
   renderCurvedLabel(
     labelText: string,

@@ -17,11 +17,7 @@ import { scientificRecoveryContract } from '../shared/ipc/scientific-recovery.co
 import { workTasksContract } from '../shared/ipc/work-tasks.contract';
 import { scientificObjectsContract } from '../shared/ipc/scientific-objects.contract';
 import { agentFeedbackContract } from '../shared/ipc/agent-feedback.contract';
-import type {
-  GenomeSearchRequestControlV1,
-  PlatformBridge,
-  TrustedAssemblyAnnotationSceneV4,
-} from './types';
+import type { PlatformBridge, TrustedAssemblyAnnotationSceneV4 } from './types';
 import { createReferenceAssetsPlatformBridge } from './reference-assets';
 import { forwardGroup } from '../shared/ipc/contract';
 import {
@@ -113,17 +109,7 @@ import {
   type AssemblyAnnotationSceneWireReadResult,
   type AssemblyCompiledBroadInteractionHitResultV1,
   type AssemblyCompiledBroadInteractionWireHitResultV1,
-  type AssemblyAnnotationSearchCancelRequestV1,
-  type AssemblyAnnotationSearchQueryRequestV1,
-  type AssemblyAnnotationSearchQueryResultV1,
-  type AssemblyProteinSearchCancelRequestV1,
-  type AssemblyProteinSearchQueryRequestV1,
-  type AssemblyProteinSearchQueryResultV1,
-  type AssemblySequenceSearchRequestV1,
-  type AssemblySequenceSearchResultV1,
-  type GenomeSearchHit,
-  type GenomeSearchOptions,
-  type IndexedGenomeManifest,
+  type GenomeSearchRequestIdentityV1,
 } from '../shared/indexed-genome';
 
 declare global {
@@ -622,128 +608,24 @@ function rememberRetainedTrustedAssemblyAnnotationScene(
   }
 }
 
-async function queryAssemblyAnnotationSearch(
-  request: AssemblyAnnotationSearchQueryRequestV1,
-  options?: { signal?: AbortSignal }
-): Promise<AssemblyAnnotationSearchQueryResultV1 | null> {
-  const signal = options?.signal;
+async function runNativeSearch<T>(
+  request: GenomeSearchRequestIdentityV1,
+  signal: AbortSignal | undefined,
+  cancel: 'cancelAssemblyAnnotationSearch' | 'cancelAssemblyProteinSearch' | 'cancelSequenceSearch',
+  search: (identity: GenomeSearchRequestIdentityV1) => Promise<T>
+): Promise<T> {
   signal?.throwIfAborted();
-  const cancelRequest: AssemblyAnnotationSearchCancelRequestV1 = {
-    clientId: request.clientId,
-    requestId: request.requestId,
-  };
+  const identity = { clientId: request.clientId, requestId: request.requestId };
   const onAbort = () => {
-    void Promise.resolve(api().genome.cancelAssemblyAnnotationSearch(cancelRequest)).catch(
-      () => undefined
-    );
+    void Promise.resolve(api().genome[cancel](identity)).catch(() => undefined);
   };
   signal?.addEventListener('abort', onAbort, { once: true });
   try {
-    const result = await api().genome.queryAssemblyAnnotationSearch(request);
+    const result = await search(identity);
     signal?.throwIfAborted();
     return result;
   } catch (error) {
-    if (signal?.aborted) signal.throwIfAborted();
-    throw error;
-  } finally {
-    signal?.removeEventListener('abort', onAbort);
-  }
-}
-
-async function cancelAssemblyAnnotationSearch(
-  request: AssemblyAnnotationSearchCancelRequestV1
-): Promise<boolean> {
-  return api().genome.cancelAssemblyAnnotationSearch(request);
-}
-
-async function queryAssemblyProteinSearch(
-  request: AssemblyProteinSearchQueryRequestV1,
-  options?: { signal?: AbortSignal }
-): Promise<AssemblyProteinSearchQueryResultV1 | null> {
-  const signal = options?.signal;
-  signal?.throwIfAborted();
-  const cancelRequest: AssemblyProteinSearchCancelRequestV1 = {
-    clientId: request.clientId,
-    requestId: request.requestId,
-  };
-  const onAbort = () => {
-    void Promise.resolve(api().genome.cancelAssemblyProteinSearch(cancelRequest)).catch(
-      () => undefined
-    );
-  };
-  signal?.addEventListener('abort', onAbort, { once: true });
-  try {
-    const result = await api().genome.queryAssemblyProteinSearch(request);
     signal?.throwIfAborted();
-    return result;
-  } catch (error) {
-    if (signal?.aborted) signal.throwIfAborted();
-    throw error;
-  } finally {
-    signal?.removeEventListener('abort', onAbort);
-  }
-}
-
-async function cancelAssemblyProteinSearch(
-  request: AssemblyProteinSearchCancelRequestV1
-): Promise<boolean> {
-  return api().genome.cancelAssemblyProteinSearch(request);
-}
-
-async function searchSequence(
-  manifest: IndexedGenomeManifest,
-  chrom: string,
-  motif: string,
-  opts: GenomeSearchOptions | undefined,
-  control: GenomeSearchRequestControlV1
-): Promise<GenomeSearchHit[]> {
-  const { signal, clientId, requestId } = control;
-  signal?.throwIfAborted();
-  const serializableControl = { clientId, requestId };
-  const onAbort = () => {
-    void Promise.resolve(api().genome.cancelSequenceSearch(serializableControl)).catch(
-      () => undefined
-    );
-  };
-  signal?.addEventListener('abort', onAbort, { once: true });
-  try {
-    const result = await api().genome.searchSequence(
-      manifest,
-      chrom,
-      motif,
-      opts,
-      serializableControl
-    );
-    signal?.throwIfAborted();
-    return result;
-  } catch (error) {
-    if (signal?.aborted) signal.throwIfAborted();
-    throw error;
-  } finally {
-    signal?.removeEventListener('abort', onAbort);
-  }
-}
-
-async function searchAssemblySequence(
-  request: AssemblySequenceSearchRequestV1,
-  options?: { signal?: AbortSignal }
-): Promise<AssemblySequenceSearchResultV1> {
-  const signal = options?.signal;
-  signal?.throwIfAborted();
-  const cancelRequest = {
-    clientId: request.clientId,
-    requestId: request.requestId,
-  };
-  const onAbort = () => {
-    void Promise.resolve(api().genome.cancelSequenceSearch(cancelRequest)).catch(() => undefined);
-  };
-  signal?.addEventListener('abort', onAbort, { once: true });
-  try {
-    const result = await api().genome.searchAssemblySequence(request);
-    signal?.throwIfAborted();
-    return result;
-  } catch (error) {
-    if (signal?.aborted) signal.throwIfAborted();
     throw error;
   } finally {
     signal?.removeEventListener('abort', onAbort);
@@ -982,10 +864,18 @@ export const electronBridge: PlatformBridge = {
     readAssemblyAnnotationScene,
     readAssemblyAnnotationSceneDetailV1,
     readAssemblyCompiledBroadInteractionV1,
-    queryAssemblyAnnotationSearch,
-    cancelAssemblyAnnotationSearch,
-    queryAssemblyProteinSearch,
-    cancelAssemblyProteinSearch,
+    queryAssemblyAnnotationSearch: (request, options) =>
+      runNativeSearch(request, options?.signal, 'cancelAssemblyAnnotationSearch', () =>
+        api().genome.queryAssemblyAnnotationSearch(request)
+      ),
+    cancelAssemblyAnnotationSearch: async (request) =>
+      api().genome.cancelAssemblyAnnotationSearch(request),
+    queryAssemblyProteinSearch: (request, options) =>
+      runNativeSearch(request, options?.signal, 'cancelAssemblyProteinSearch', () =>
+        api().genome.queryAssemblyProteinSearch(request)
+      ),
+    cancelAssemblyProteinSearch: async (request) =>
+      api().genome.cancelAssemblyProteinSearch(request),
     getTrustedAssemblyAnnotationScene,
     readAssemblyAnnotationProductSetInventoryV1: (request) =>
       api().genome.readAssemblyAnnotationProductSetInventoryV1(request),
@@ -1010,8 +900,14 @@ export const electronBridge: PlatformBridge = {
       api().genome.getSequence(manifest, chrom, start, end),
     getFeatures: (manifest, chrom, start, end, zoomLevel) =>
       api().genome.getFeatures(manifest, chrom, start, end, zoomLevel),
-    searchSequence,
-    searchAssemblySequence,
+    searchSequence: (manifest, chrom, motif, opts, control) =>
+      runNativeSearch(control, control.signal, 'cancelSequenceSearch', (identity) =>
+        api().genome.searchSequence(manifest, chrom, motif, opts, identity)
+      ),
+    searchAssemblySequence: (request, options) =>
+      runNativeSearch(request, options?.signal, 'cancelSequenceSearch', () =>
+        api().genome.searchAssemblySequence(request)
+      ),
     cancelSequenceSearch: (request) => api().genome.cancelSequenceSearch(request),
   },
   window: forwardGroup(windowContract, () => api().window),

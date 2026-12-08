@@ -1,3 +1,4 @@
+import { conversationSummaryFixture } from '../../../test/fixtures/chat-conversation';
 import { act } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -15,26 +16,8 @@ describe('useChat conversation deletion and metadata', () => {
     useChatStore.setState({
       currentConversationId: 'c1',
       conversations: [
-        {
-          id: 'c1',
-          title: 'First',
-          workspacePath: '/ws',
-          pinned: false,
-          provider: null,
-          model: null,
-          createdAt: 0,
-          updatedAt: 0,
-        },
-        {
-          id: 'c2',
-          title: 'Second',
-          workspacePath: '/ws',
-          pinned: false,
-          provider: null,
-          model: null,
-          createdAt: 0,
-          updatedAt: 0,
-        },
+        conversationSummaryFixture({ id: 'c1', title: 'First', workspacePath: '/ws' }),
+        conversationSummaryFixture({ id: 'c2', title: 'Second', workspacePath: '/ws' }),
       ],
       messages: [{ id: 'm1', role: 'user', content: 'test', createdAt: 0 }],
     });
@@ -55,16 +38,7 @@ describe('useChat conversation deletion and metadata', () => {
     useChatStore.setState({
       currentConversationId: 'c1',
       conversations: [
-        {
-          id: 'c1',
-          title: 'Only',
-          workspacePath: '/ws',
-          pinned: false,
-          provider: null,
-          model: null,
-          createdAt: 0,
-          updatedAt: 0,
-        },
+        conversationSummaryFixture({ id: 'c1', title: 'Only', workspacePath: '/ws' }),
       ],
       messages: [{ id: 'm1', role: 'user', content: 'test', createdAt: 0 }],
     });
@@ -86,16 +60,8 @@ describe('useChat conversation deletion and metadata', () => {
           resolveReplacementMessages = resolve;
         })
     );
-    const summary = (id: string) => ({
-      id,
-      title: id,
-      workspacePath: '/ws',
-      pinned: false,
-      provider: null,
-      model: null,
-      createdAt: 0,
-      updatedAt: 0,
-    });
+    const summary = (id: string) =>
+      conversationSummaryFixture({ id, title: id, workspacePath: '/ws' });
     useChatStore.setState({
       currentConversationId: 'delete-me',
       conversations: [summary('delete-me'), summary('replacement')],
@@ -141,16 +107,8 @@ describe('useChat conversation deletion and metadata', () => {
           resolveReplacementMessages = resolve;
         })
     );
-    const summary = (id: string) => ({
-      id,
-      title: id,
-      workspacePath: '/ws',
-      pinned: false,
-      provider: null,
-      model: null,
-      createdAt: 0,
-      updatedAt: 0,
-    });
+    const summary = (id: string) =>
+      conversationSummaryFixture({ id, title: id, workspacePath: '/ws' });
     useChatStore.setState({
       currentConversationId: 'delete-me',
       conversations: [summary('delete-me'), summary('replacement'), summary('new-owner')],
@@ -172,18 +130,7 @@ describe('useChat conversation deletion and metadata', () => {
 
   it('renames conversation', async () => {
     useChatStore.setState({
-      conversations: [
-        {
-          id: 'c1',
-          title: 'Old',
-          workspacePath: '/ws',
-          pinned: false,
-          provider: null,
-          model: null,
-          createdAt: 0,
-          updatedAt: 0,
-        },
-      ],
+      conversations: [conversationSummaryFixture({ id: 'c1', title: 'Old', workspacePath: '/ws' })],
     });
 
     await act(async () => {
@@ -199,26 +146,18 @@ describe('useChat conversation deletion and metadata', () => {
 
     useChatStore.setState({
       conversations: [
-        {
+        conversationSummaryFixture({
           id: 'newer',
           title: 'Newer',
           workspacePath: '/ws',
-          pinned: false,
-          provider: null,
-          model: null,
-          createdAt: 0,
           updatedAt: 20,
-        },
-        {
+        }),
+        conversationSummaryFixture({
           id: 'older',
           title: 'Older',
           workspacePath: '/ws',
-          pinned: false,
-          provider: null,
-          model: null,
-          createdAt: 0,
           updatedAt: 10,
-        },
+        }),
       ],
     });
 
@@ -279,16 +218,7 @@ describe('useChat conversation deletion and metadata', () => {
     useChatStore.setState({
       currentConversationId: 'other',
       conversations: [
-        {
-          id: 'deleting',
-          title: 'Deleting',
-          workspacePath: '/ws',
-          pinned: false,
-          provider: null,
-          model: null,
-          createdAt: 0,
-          updatedAt: 0,
-        },
+        conversationSummaryFixture({ id: 'deleting', title: 'Deleting', workspacePath: '/ws' }),
       ],
     });
 

@@ -13,22 +13,13 @@ import {
   type ContributionReceipt,
 } from '@waypoint/hosted-ai-contract';
 import type {
-  HostedAiAgentModelStepRequest,
-  HostedAiAgentModelStepResult,
-  HostedAiAgentToolObservationRequest,
-  HostedAiAgentToolObservationResult,
-  HostedAiAgentToolTicket,
-  HostedAiAgentWorkflowFinalizationRequest,
-  HostedAiAgentWorkflowFinalizationResult,
-  HostedAiGenerationRequest,
-  HostedAiGenerationResult,
+  HostedAiGatewayFailure,
   HostedAiRawTraceDeletionReceipt,
   HostedAiRawTraceDeletionResult,
   HostedAiRouteAvailabilityResult,
   HostedAiRouteUnavailableReason,
   HostedAiWorkflowAuthority,
   HostedAiWorkflowAuthorityResult,
-  HostedAiWorkflowTraceStep,
   HostedAiToolObservationRequest,
   HostedAiToolObservationResult,
   HostedAiToolClaimRequest,
@@ -38,14 +29,10 @@ import type {
   HostedAiWorkflowTerminalRequest,
   HostedAiWorkflowTerminalResult,
   HostedAiWorkflowStopIntentResult,
-  ResearchContributionNotice,
 } from '../shared/hosted-ai-gateway-ipc';
 
 export const HOSTED_AI_GATEWAY_URL_ENV = 'DNAFORGE_HOSTED_AI_GATEWAY_URL';
 const STOP_INTENT_TIMEOUT_MS = 2_000;
-const NOTICE_TEXT =
-  'DNAForge AI is offered in accordance with our Terms of Service and Privacy Policy.' as const;
-
 type FetchLike = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
 
 function fetchWithoutRedirect(
@@ -73,74 +60,10 @@ function boundedToolTicket(value: unknown): value is string {
   );
 }
 
-function validPendingTicketCount(value: unknown): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 1;
-}
-
 function uuid(value: unknown): value is string {
   return (
     typeof value === 'string' &&
     /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)
-  );
-}
-
-function validRequest(value: unknown): value is HostedAiGenerationRequest {
-  if (!isRecord(value)) return false;
-  return (
-    boundedIdentifier(value.workflowId) &&
-    boundedIdentifier(value.runId) &&
-    boundedIdentifier(value.turnId) &&
-    boundedIdentifier(value.requestId) &&
-    boundedIdentifier(value.idempotencyKey) &&
-    (value.tier === 'auto' || value.tier === 'deep') &&
-    typeof value.input === 'string' &&
-    value.input.trim().length > 0 &&
-    Buffer.byteLength(value.input, 'utf8') <= MAX_HOSTED_WHOLE_REQUEST_BYTES &&
-    typeof value.maxOutputTokens === 'number' &&
-    Number.isInteger(value.maxOutputTokens) &&
-    isRecord(value.tracePayload) &&
-    (value.routePinScope === undefined ||
-      value.routePinScope === 'turn' ||
-      value.routePinScope === 'workflow')
-  );
-}
-
-function validAgentModelStepRequest(value: unknown): value is HostedAiAgentModelStepRequest {
-  if (!isRecord(value)) return false;
-  const candidate: Record<string, unknown> = value;
-  if (!validRequest(value)) return false;
-  const stepSequence = candidate.agentStepSequence;
-  return (
-    typeof stepSequence === 'number' &&
-    Number.isSafeInteger(stepSequence) &&
-    stepSequence >= 0 &&
-    stepSequence <= 1_024 &&
-    (candidate.agentWorkflowRunId === undefined || uuid(candidate.agentWorkflowRunId))
-  );
-}
-
-function validAgentWorkflowFinalizationRequest(
-  value: unknown
-): value is HostedAiAgentWorkflowFinalizationRequest {
-  if (!isRecord(value)) return false;
-  return (
-    uuid(value.workflowRunId) &&
-    uuid(value.workflowStepId) &&
-    typeof value.terminalOutput === 'string' &&
-    value.terminalOutput.trim().length > 0 &&
-    Buffer.byteLength(value.terminalOutput, 'utf8') <= MAX_HOSTED_WHOLE_REQUEST_BYTES
-  );
-}
-
-function validAgentToolObservationRequest(
-  value: unknown
-): value is HostedAiAgentToolObservationRequest {
-  if (!isRecord(value)) return false;
-  return (
-    boundedIdentifier(value.ticket) &&
-    value.ticket.length <= 4096 &&
-    isRecord(value.argumentsPayload) &&
-    isRecord(value.observationPayload)
   );
 }
 
@@ -231,40 +154,6 @@ function validWorkflowTerminalRequest(value: unknown): value is HostedAiWorkflow
   );
 }
 
-function safeToolTickets(value: unknown): readonly HostedAiAgentToolTicket[] | null {
-  if (value === undefined) return [];
-  if (!Array.isArray(value)) return null;
-  const tickets: HostedAiAgentToolTicket[] = [];
-  for (const item of value) {
-    if (
-      !isRecord(item) ||
-      !boundedToolTicket(item.token) ||
-      !boundedIdentifier(item.providerCallId ?? item.provider_call_id) ||
-      !boundedIdentifier(item.toolName ?? item.tool_name) ||
-      !isRecord(item.argumentsPayload ?? item.arguments_payload) ||
-      (typeof item.requiresUserApproval !== 'boolean' &&
-        typeof item.requires_user_approval !== 'boolean') ||
-      (typeof item.expiresAt !== 'string' && typeof item.expires_at !== 'string')
-    )
-      return null;
-    const expiresAt = item.expiresAt ?? item.expires_at;
-    if (typeof expiresAt !== 'string' || !Number.isFinite(new Date(expiresAt).valueOf()))
-      return null;
-    tickets.push({
-      token: item.token,
-      expiresAt: new Date(expiresAt).toISOString(),
-      providerCallId: (item.providerCallId ?? item.provider_call_id) as string,
-      toolName: (item.toolName ?? item.tool_name) as string,
-      argumentsPayload: (item.argumentsPayload ?? item.arguments_payload) as Record<
-        string,
-        unknown
-      >,
-      requiresUserApproval: (item.requiresUserApproval ?? item.requires_user_approval) as boolean,
-    });
-  }
-  return tickets;
-}
-
 function bakedHostedAiGatewayUrl(): string {
   return typeof __DNAFORGE_HOSTED_AI_GATEWAY_URL__ === 'string'
     ? __DNAFORGE_HOSTED_AI_GATEWAY_URL__.trim()
@@ -328,25 +217,6 @@ export function resolveHostedAiGatewayUrl(env: NodeJS.ProcessEnv = process.env):
   return url;
 }
 
-function safeNotice(value: unknown): ResearchContributionNotice | null {
-  if (!isRecord(value) || value.show_notice !== true || value.notice_text !== NOTICE_TEXT)
-    return null;
-  if (typeof value.terms_url !== 'string' || typeof value.privacy_url !== 'string') return null;
-  try {
-    const terms = new URL(value.terms_url);
-    const privacy = new URL(value.privacy_url);
-    if (terms.protocol !== 'https:' || privacy.protocol !== 'https:') return null;
-  } catch {
-    return null;
-  }
-  return {
-    showNotice: true,
-    noticeText: NOTICE_TEXT,
-    termsUrl: value.terms_url,
-    privacyUrl: value.privacy_url,
-  };
-}
-
 function gatewayErrorCode(payload: unknown): string | null {
   return isRecord(payload) && typeof payload.error === 'string' ? payload.error : null;
 }
@@ -391,9 +261,7 @@ function retryAfterSeconds(response: Response): number {
   return Math.min(parsed, 300);
 }
 
-async function safeGatewayError(
-  response: Response
-): Promise<Extract<HostedAiGenerationResult, { ok: false }>> {
+async function safeGatewayError(response: Response): Promise<HostedAiGatewayFailure> {
   const status = response.status;
   if (status === 401)
     return { ok: false, code: 'signed_out', message: 'Sign in to use DNAForge AI.' };
@@ -448,12 +316,6 @@ async function safeGatewayError(
     code: 'gateway_unavailable',
     message: 'DNAForge AI is temporarily unavailable.',
   };
-}
-
-function safeWorkflowTrace(value: unknown): HostedAiWorkflowTraceStep | null {
-  if (!isRecord(value) || !uuid(value.workflow_run_id) || !uuid(value.workflow_step_id))
-    return null;
-  return { workflowRunId: value.workflow_run_id, workflowStepId: value.workflow_step_id };
 }
 
 function httpsUrl(value: unknown): value is string {
@@ -613,211 +475,6 @@ export class HostedAiGatewayClient {
       throw new Error('DNAForge AI returned an invalid contribution receipt.');
     }
     return receipt;
-  }
-
-  async agentModelStep(rawRequest: unknown): Promise<HostedAiAgentModelStepResult> {
-    if (!validAgentModelStepRequest(rawRequest)) {
-      return {
-        ok: false,
-        code: 'invalid_request',
-        message: 'The AI workflow request was invalid. Please try again.',
-      };
-    }
-    const gateway = (this.deps.resolveUrl ?? resolveHostedAiGatewayUrl)();
-    if (!gateway) {
-      return {
-        ok: false,
-        code: 'not_configured',
-        message: 'DNAForge AI is not configured in this build.',
-      };
-    }
-    const session = await (this.deps.getSession ?? getActiveStoredSession)();
-    if (!session) return { ok: false, code: 'signed_out', message: 'Sign in to use DNAForge AI.' };
-
-    const body = JSON.stringify({
-      workflow_id: rawRequest.workflowId,
-      run_id: rawRequest.runId,
-      turn_id: rawRequest.turnId,
-      request_id: rawRequest.requestId,
-      idempotency_key: rawRequest.idempotencyKey,
-      tier: rawRequest.tier,
-      input: rawRequest.input,
-      max_output_tokens: rawRequest.maxOutputTokens,
-      trace_payload: rawRequest.tracePayload,
-      agent_step_sequence: rawRequest.agentStepSequence,
-      ...(rawRequest.agentWorkflowRunId
-        ? { agent_workflow_run_id: rawRequest.agentWorkflowRunId }
-        : {}),
-      ...(rawRequest.routePinScope ? { route_pin_scope: rawRequest.routePinScope } : {}),
-    });
-    if (Buffer.byteLength(body, 'utf8') > MAX_HOSTED_WHOLE_REQUEST_BYTES) {
-      return {
-        ok: false,
-        code: 'invalid_request',
-        message: 'The AI workflow request was too large.',
-      };
-    }
-
-    let response: Response;
-    try {
-      response = await fetchWithoutRedirect(
-        this.deps.fetch ?? globalThis.fetch,
-        new URL('/v1/hosted/agent/model-step', gateway),
-        {
-          method: 'POST',
-          headers: {
-            authorization: `Bearer ${session.accessToken}`,
-            'content-type': 'application/json',
-          },
-          body,
-        }
-      );
-    } catch {
-      return {
-        ok: false,
-        code: 'gateway_unavailable',
-        message: 'DNAForge AI is temporarily unavailable.',
-      };
-    }
-    if (!response.ok) return safeGatewayError(response);
-    const payload: unknown = await response.json().catch(() => null);
-    if (!isRecord(payload) || !('providerResponse' in payload)) {
-      return {
-        ok: false,
-        code: 'gateway_unavailable',
-        message: 'DNAForge AI returned an invalid response.',
-      };
-    }
-    const rawTrace =
-      payload.workflowTrace !== undefined ? payload.workflowTrace : payload.workflow_trace;
-    const trace = rawTrace === null ? null : safeWorkflowTrace(rawTrace);
-    if (rawTrace !== null && !trace) {
-      return {
-        ok: false,
-        code: 'gateway_unavailable',
-        message: 'DNAForge AI returned an invalid workflow trace.',
-      };
-    }
-    const toolTickets = safeToolTickets(payload.toolTickets ?? payload.tool_tickets);
-    if (!toolTickets) {
-      return {
-        ok: false,
-        code: 'gateway_unavailable',
-        message: 'DNAForge AI returned invalid tool authorization.',
-      };
-    }
-    return {
-      ok: true,
-      providerResponse: payload.providerResponse,
-      workflowTrace: trace,
-      toolTickets,
-      researchContributionNotice: safeNotice(payload.researchContributionNotice),
-    };
-  }
-
-  async submitAgentToolObservation(
-    rawRequest: unknown
-  ): Promise<HostedAiAgentToolObservationResult> {
-    if (!validAgentToolObservationRequest(rawRequest)) {
-      return {
-        ok: false,
-        code: 'invalid_request',
-        message: 'The AI tool result was invalid. Please try again.',
-      };
-    }
-    const gateway = (this.deps.resolveUrl ?? resolveHostedAiGatewayUrl)();
-    if (!gateway)
-      return {
-        ok: false,
-        code: 'not_configured',
-        message: 'DNAForge AI is not configured in this build.',
-      };
-    const session = await (this.deps.getSession ?? getActiveStoredSession)();
-    if (!session) return { ok: false, code: 'signed_out', message: 'Sign in to use DNAForge AI.' };
-    const body = JSON.stringify({
-      tool_ticket: rawRequest.ticket,
-      arguments: rawRequest.argumentsPayload,
-      observation: rawRequest.observationPayload,
-    });
-    if (Buffer.byteLength(body, 'utf8') > MAX_HOSTED_WHOLE_REQUEST_BYTES) {
-      return { ok: false, code: 'invalid_request', message: 'The AI tool result was too large.' };
-    }
-    let response: Response;
-    try {
-      response = await fetchWithoutRedirect(
-        this.deps.fetch ?? globalThis.fetch,
-        new URL('/v1/hosted/agent/tool-observation', gateway),
-        {
-          method: 'POST',
-          headers: {
-            authorization: `Bearer ${session.accessToken}`,
-            'content-type': 'application/json',
-          },
-          body,
-        }
-      );
-    } catch {
-      return {
-        ok: false,
-        code: 'gateway_unavailable',
-        message: 'DNAForge AI is temporarily unavailable.',
-      };
-    }
-    if (!response.ok) return safeGatewayError(response);
-    const payload: unknown = await response.json().catch(() => null);
-    if (!isRecord(payload)) {
-      return {
-        ok: false,
-        code: 'gateway_unavailable',
-        message: 'DNAForge AI returned an invalid response.',
-      };
-    }
-    if (payload.pendingToolObservations === true || payload.pending_tool_observations === true) {
-      const trace = safeWorkflowTrace({
-        workflow_run_id: payload.workflowRunId ?? payload.workflow_run_id,
-        workflow_step_id: payload.workflowStepId ?? payload.workflow_step_id,
-      });
-      const pendingTicketCount = payload.pendingTicketCount ?? payload.pending_ticket_count;
-      if (!trace || !validPendingTicketCount(pendingTicketCount)) {
-        return {
-          ok: false,
-          code: 'gateway_unavailable',
-          message: 'DNAForge AI returned invalid pending tool state.',
-        };
-      }
-      return { ok: true, pendingToolObservations: true, workflowTrace: trace, pendingTicketCount };
-    }
-    if (!('providerResponse' in payload)) {
-      return {
-        ok: false,
-        code: 'gateway_unavailable',
-        message: 'DNAForge AI returned an invalid response.',
-      };
-    }
-    const rawTrace =
-      payload.workflowTrace !== undefined ? payload.workflowTrace : payload.workflow_trace;
-    const trace = rawTrace === null ? null : safeWorkflowTrace(rawTrace);
-    if (rawTrace !== null && !trace) {
-      return {
-        ok: false,
-        code: 'gateway_unavailable',
-        message: 'DNAForge AI returned an invalid workflow trace.',
-      };
-    }
-    const toolTickets = safeToolTickets(payload.toolTickets ?? payload.tool_tickets);
-    if (!toolTickets)
-      return {
-        ok: false,
-        code: 'gateway_unavailable',
-        message: 'DNAForge AI returned invalid tool authorization.',
-      };
-    return {
-      ok: true,
-      providerResponse: payload.providerResponse,
-      workflowTrace: trace,
-      toolTickets,
-      researchContributionNotice: safeNotice(payload.researchContributionNotice),
-    };
   }
 
   async recordToolObservation(
@@ -1149,54 +806,6 @@ export class HostedAiGatewayClient {
         idempotent: payload.idempotent,
       },
     };
-  }
-
-  async finalizeAgentWorkflow(
-    rawRequest: unknown
-  ): Promise<HostedAiAgentWorkflowFinalizationResult> {
-    if (!validAgentWorkflowFinalizationRequest(rawRequest)) {
-      return {
-        ok: false,
-        code: 'invalid_request',
-        message: 'The AI workflow request was invalid. Please try again.',
-      };
-    }
-    const gateway = (this.deps.resolveUrl ?? resolveHostedAiGatewayUrl)();
-    if (!gateway)
-      return {
-        ok: false,
-        code: 'not_configured',
-        message: 'DNAForge AI is not configured in this build.',
-      };
-    const session = await (this.deps.getSession ?? getActiveStoredSession)();
-    if (!session) return { ok: false, code: 'signed_out', message: 'Sign in to use DNAForge AI.' };
-    let response: Response;
-    try {
-      response = await fetchWithoutRedirect(
-        this.deps.fetch ?? globalThis.fetch,
-        new URL('/v1/hosted/agent/finalize', gateway),
-        {
-          method: 'POST',
-          headers: {
-            authorization: `Bearer ${session.accessToken}`,
-            'content-type': 'application/json',
-          },
-          body: JSON.stringify({
-            agent_workflow_run_id: rawRequest.workflowRunId,
-            agent_workflow_step_id: rawRequest.workflowStepId,
-            terminal_output: rawRequest.terminalOutput,
-          }),
-        }
-      );
-    } catch {
-      return {
-        ok: false,
-        code: 'gateway_unavailable',
-        message: 'DNAForge AI is temporarily unavailable.',
-      };
-    }
-    if (!response.ok) return safeGatewayError(response);
-    return { ok: true };
   }
 
   async getWorkflowAuthority(): Promise<HostedAiWorkflowAuthorityResult> {

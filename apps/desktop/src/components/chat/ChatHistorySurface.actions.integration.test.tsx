@@ -1,3 +1,4 @@
+import { conversationSummaryFixture } from '../../test/fixtures/chat-conversation';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { db, resetUseChatConversationHarness, useChatStore } from '../../test/ai/useChat-harness';
@@ -31,26 +32,20 @@ describe('two history surfaces share the actual action owner  H2)', () => {
   it('orders two accepted pin gestures across actual mounted surfaces rather than relying on one component guard', async () => {
     useChatStore.setState({
       conversations: [
-        {
+        conversationSummaryFixture({
           id: 'h2-two-surface-a',
           title: 'Two-surface A',
           workspacePath: '/a',
-          pinned: false,
-          provider: null,
-          model: null,
           createdAt: 1,
           updatedAt: 2,
-        },
-        {
+        }),
+        conversationSummaryFixture({
           id: 'h2-two-surface-b',
           title: 'Two-surface B',
           workspacePath: '/b',
-          pinned: false,
-          provider: null,
-          model: null,
           createdAt: 1,
           updatedAt: 1,
-        },
+        }),
       ],
     });
     const { promise: gate, resolve: release } = Promise.withResolvers<void>();

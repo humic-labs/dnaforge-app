@@ -1119,6 +1119,138 @@ export function createHostedVirtualFs(
     return pending;
   }
 
+  type HostedWorkspaceWrite<T extends { path: string; content: unknown }> = Partial<T> &
+    Pick<T, 'path' | 'content'>;
+
+  async function writeWorkspaceFile(
+    request:
+      | { kind: 'text'; input: HostedWorkspaceWrite<WorkspaceTextFileAtomicWriteInput> }
+      | { kind: 'binary'; input: HostedWorkspaceWrite<WorkspaceBinaryFileAtomicWriteInput> }
+  ) {
+    if (request.kind === 'text') {
+      if (typeof request.input.content !== 'string') {
+        throw new Error('Atomic text file write requires string content.');
+      }
+    } else {
+      if (!(request.input.content instanceof Uint8Array)) {
+        throw new Error('Atomic binary file write requires Uint8Array content.');
+      }
+      if (request.input.content.byteLength > MAX_WORKSPACE_BINARY_WRITE_BYTES) {
+        throw new Error(
+          `Binary file exceeds the maximum allowed size of ${MAX_WORKSPACE_BINARY_WRITE_BYTES} bytes.`
+        );
+      }
+    }
+    const { input } = request;
+    if (input.workspaceRoot !== undefined) {
+      const valid = await validateWorkspacePath({
+        workspaceRoot: input.workspaceRoot,
+        path: input.path,
+        allowMissing: true,
+        artifactNoun: input.artifactNoun,
+      });
+      if (!valid) {
+        throw new Error(
+          `${input.artifactNoun ? input.artifactNoun[0].toUpperCase() + input.artifactNoun.slice(1) : 'Workspace'} files must be saved inside the owning workspace.`
+        );
+      }
+    }
+    const bytes =
+      request.kind === 'text'
+        ? new TextEncoder().encode(request.input.content)
+        : request.input.content.slice();
+    const contentHash = await sha256Hex(bytes);
+    const text = request.kind === 'text' ? request.input : undefined;
+    const noun = text?.artifactNoun ?? 'workspace';
+    const expectedHash = text?.expectedContentHash
+      ?.trim()
+      .replace(/^sha256:/u, '')
+      .toLowerCase();
+    const accountId = await captureActor();
+    assertActor(accountId);
+    if (input.mutationToken && mutationLeases.get(input.mutationToken) !== accountId) {
+      throw new Error('The signed-in account changed before the staged mutation could finish.');
+    }
+
+    async function publish(
+      actor: string,
+      relativePath: string,
+      files: readonly WorkspaceSessionFile[],
+      base?: WorkspaceSessionSnapshot
+    ) {
+      const existing = files.find((file) => file.path === relativePath);
+      if (
+        files.some(
+          (file) =>
+            file.path.startsWith(`${relativePath}/`) || relativePath.startsWith(`${file.path}/`)
+        )
+      ) {
+        throw new Error(
+          text
+            ? 'Refusing to replace a non-regular text file.'
+            : 'Refusing to replace a non-regular file.'
+        );
+      }
+      if (text?.mode === 'create' && existing) {
+        throw Object.assign(
+          new Error(`A ${noun} artifact already exists at that location.`),
+          { code: 'EEXIST' }
+        );
+      }
+      if (text?.mode === 'replace' && expectedHash !== undefined) {
+        if (!existing) throw new Error('FILE_CHANGED: The file changed. Reopen it before saving.');
+        const currentHash = await sha256Hex(await readFile(input.path));
+        if (base) {
+          assertActor(actor);
+          assertNoPendingMutation(actor);
+          if (controller.getState().snapshot !== base) {
+            throw new Error('The project changed before the prepared file edit.');
+          }
+        }
+        if (currentHash !== expectedHash) {
+          throw new Error('FILE_CHANGED: The file changed. Reopen it before saving.');
+        }
+      }
+      if (base) {
+        await controller.commit(
+          [
+            {
+              path: relativePath,
+              bytes,
+              contentType: existing?.contentType ?? contentTypeForPath(relativePath),
+              ...(existing ? { resourceId: existing.resourceId } : {}),
+            },
+          ],
+          undefined,
+          undefined,
+          undefined,
+          base
+        );
+      } else {
+        await writeBytes(input.path, bytes, undefined, existing?.resourceId, actor);
+      }
+    }
+
+    if (mutationDepth(accountId) === 0) {
+      await withAtomicFileMutation(input.path, ({ accountId: actor, relativePath, base }) =>
+        publish(actor, relativePath, base.files, base)
+      );
+    } else if (text) {
+      const parsed = parseHostedFsPath(input.path);
+      if (!parsed?.workspaceId || !parsed.relativePath) {
+        throw new HostedCapabilityError(`fs.writeWorkspaceTextFileAtomic:${input.path}`);
+      }
+      await publish(
+        accountId,
+        parsed.relativePath,
+        await snapshotFiles(parsed.workspaceId, accountId)
+      );
+    } else {
+      await writeBytes(input.path, bytes, undefined, undefined, accountId);
+    }
+    return { path: input.path, contentHash };
+  }
+
   return {
     getCatalogSourceSnapshot(): WorkspaceSessionSnapshot | null {
       const state = controller.getState();
@@ -1183,178 +1315,12 @@ export function createHostedVirtualFs(
     mkdir: async () => undefined,
     watchFile,
     unwatchFile,
-    writeWorkspaceTextFileAtomic: async (
-      input: Partial<WorkspaceTextFileAtomicWriteInput> & { path: string; content: string }
-    ) => {
-      if (typeof input.content !== 'string') {
-        throw new Error('Atomic text file write requires string content.');
-      }
-      if (input.workspaceRoot !== undefined) {
-        const valid = await validateWorkspacePath({
-          workspaceRoot: input.workspaceRoot,
-          path: input.path,
-          allowMissing: true,
-          artifactNoun: input.artifactNoun,
-        });
-        if (!valid) {
-          throw new Error(
-            `${input.artifactNoun ? input.artifactNoun[0].toUpperCase() + input.artifactNoun.slice(1) : 'Workspace'} files must be saved inside the owning workspace.`
-          );
-        }
-      }
-      const bytes = new TextEncoder().encode(input.content);
-      const contentHash = await sha256Hex(bytes);
-      const noun = input.artifactNoun ?? 'workspace';
-      const expectedHash = input.expectedContentHash
-        ?.trim()
-        .replace(/^sha256:/u, '')
-        .toLowerCase();
-      const accountId = await captureActor();
-      assertActor(accountId);
-      if (input.mutationToken && mutationLeases.get(input.mutationToken) !== accountId) {
-        throw new Error('The signed-in account changed before the staged mutation could finish.');
-      }
-      if (mutationDepth(accountId) > 0) {
-        const parsed = parseHostedFsPath(input.path);
-        if (!parsed?.workspaceId || !parsed.relativePath) {
-          throw new HostedCapabilityError(`fs.writeWorkspaceTextFileAtomic:${input.path}`);
-        }
-        const files = await snapshotFiles(parsed.workspaceId, accountId);
-        const existing = files.find((file) => file.path === parsed.relativePath);
-        if (
-          files.some(
-            (file) =>
-              file.path.startsWith(`${parsed.relativePath}/`) ||
-              parsed.relativePath.startsWith(`${file.path}/`)
-          )
-        ) {
-          throw new Error('Refusing to replace a non-regular text file.');
-        }
-        if (input.mode === 'create' && existing) {
-          throw Object.assign(new Error(`A ${noun} artifact already exists at that location.`), {
-            code: 'EEXIST',
-          });
-        }
-        if (input.mode === 'replace' && expectedHash !== undefined) {
-          if (!existing) {
-            throw new Error('FILE_CHANGED: The file changed. Reopen it before saving.');
-          }
-          const currentHash = await sha256Hex(await readFile(input.path));
-          if (currentHash !== expectedHash) {
-            throw new Error('FILE_CHANGED: The file changed. Reopen it before saving.');
-          }
-        }
-        await writeBytes(input.path, bytes, undefined, existing?.resourceId, accountId);
-        return { path: input.path, contentHash };
-      }
-      await withAtomicFileMutation(input.path, async ({ accountId: actor, relativePath, base }) => {
-        const existing = base.files.find((file) => file.path === relativePath);
-        if (
-          base.files.some(
-            (file) =>
-              file.path.startsWith(`${relativePath}/`) || relativePath.startsWith(`${file.path}/`)
-          )
-        ) {
-          throw new Error('Refusing to replace a non-regular text file.');
-        }
-        if (input.mode === 'create' && existing) {
-          throw Object.assign(new Error(`A ${noun} artifact already exists at that location.`), {
-            code: 'EEXIST',
-          });
-        }
-        if (input.mode === 'replace' && expectedHash !== undefined) {
-          if (!existing) {
-            throw new Error('FILE_CHANGED: The file changed. Reopen it before saving.');
-          }
-          const currentHash = await sha256Hex(await readFile(input.path));
-          assertActor(actor);
-          assertNoPendingMutation(actor);
-          if (controller.getState().snapshot !== base) {
-            throw new Error('The project changed before the prepared file edit.');
-          }
-          if (currentHash !== expectedHash) {
-            throw new Error('FILE_CHANGED: The file changed. Reopen it before saving.');
-          }
-        }
-        await controller.commit(
-          [
-            {
-              path: relativePath,
-              bytes,
-              contentType: existing?.contentType ?? contentTypeForPath(relativePath),
-              ...(existing ? { resourceId: existing.resourceId } : {}),
-            },
-          ],
-          undefined,
-          undefined,
-          undefined,
-          base
-        );
-      });
-      return { path: input.path, contentHash };
-    },
-    writeWorkspaceBinaryFileAtomic: async (
-      input: Partial<WorkspaceBinaryFileAtomicWriteInput> & { path: string; content: Uint8Array }
-    ) => {
-      if (!(input.content instanceof Uint8Array)) {
-        throw new Error('Atomic binary file write requires Uint8Array content.');
-      }
-      if (input.content.byteLength > MAX_WORKSPACE_BINARY_WRITE_BYTES) {
-        throw new Error(
-          `Binary file exceeds the maximum allowed size of ${MAX_WORKSPACE_BINARY_WRITE_BYTES} bytes.`
-        );
-      }
-      if (input.workspaceRoot !== undefined) {
-        const valid = await validateWorkspacePath({
-          workspaceRoot: input.workspaceRoot,
-          path: input.path,
-          allowMissing: true,
-          artifactNoun: input.artifactNoun,
-        });
-        if (!valid) {
-          throw new Error(
-            `${input.artifactNoun ? input.artifactNoun[0].toUpperCase() + input.artifactNoun.slice(1) : 'Workspace'} files must be saved inside the owning workspace.`
-          );
-        }
-      }
-      const bytes = input.content.slice();
-      const contentHash = await sha256Hex(bytes);
-      const accountId = await captureActor();
-      assertActor(accountId);
-      if (input.mutationToken && mutationLeases.get(input.mutationToken) !== accountId) {
-        throw new Error('The signed-in account changed before the staged mutation could finish.');
-      }
-      if (mutationDepth(accountId) > 0) {
-        await writeBytes(input.path, bytes, undefined, undefined, accountId);
-        return { path: input.path, contentHash };
-      }
-      await withAtomicFileMutation(input.path, async ({ relativePath, base }) => {
-        const existing = base.files.find((file) => file.path === relativePath);
-        if (
-          base.files.some(
-            (file) =>
-              file.path.startsWith(`${relativePath}/`) || relativePath.startsWith(`${file.path}/`)
-          )
-        ) {
-          throw new Error('Refusing to replace a non-regular file.');
-        }
-        await controller.commit(
-          [
-            {
-              path: relativePath,
-              bytes,
-              contentType: existing?.contentType ?? contentTypeForPath(relativePath),
-              ...(existing ? { resourceId: existing.resourceId } : {}),
-            },
-          ],
-          undefined,
-          undefined,
-          undefined,
-          base
-        );
-      });
-      return { path: input.path, contentHash };
-    },
+    writeWorkspaceTextFileAtomic: (
+      input: HostedWorkspaceWrite<WorkspaceTextFileAtomicWriteInput>
+    ) => writeWorkspaceFile({ kind: 'text', input }),
+    writeWorkspaceBinaryFileAtomic: (
+      input: HostedWorkspaceWrite<WorkspaceBinaryFileAtomicWriteInput>
+    ) => writeWorkspaceFile({ kind: 'binary', input }),
     abortWorkspaceMutation: async (token?: string) => {
       const accountId = await captureActor();
       const ownedToken =

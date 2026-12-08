@@ -1,65 +1,13 @@
-import { createHash, randomUUID } from 'node:crypto';
-import { existsSync } from 'node:fs';
-import { lstat, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { lstat, readFile, readdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import {
   parseBenchlingRegistryProjectionDocument,
-  serializeBenchlingRegistryProjection,
   type BenchlingRegistryProjectionDocument,
 } from './registry-projection';
 
 export const BENCHLING_REGISTRY_PROJECTION_DIRECTORY = '.dnaforge/migration/registry-projections';
-export const BENCHLING_REGISTRY_PROJECTION_STAGING_DIRECTORY =
-  '.dnaforge/migration/projection-staging/registry-projections';
 const FILE_PATTERN = /^registry-([a-f0-9]{64})\.json$/;
-
-export async function persistBenchlingRegistryProjectionDocument(input: {
-  workspacePath: string;
-  document: BenchlingRegistryProjectionDocument;
-}): Promise<{ path: string; relativePath: string; sha256: string }> {
-  const workspacePath = resolve(input.workspacePath);
-  const directory = join(workspacePath, BENCHLING_REGISTRY_PROJECTION_DIRECTORY);
-  await assertRegularDirectoryPathOrMissing(workspacePath, BENCHLING_REGISTRY_PROJECTION_DIRECTORY);
-  await mkdir(directory, { recursive: true });
-  await assertRegularDirectoryPathOrMissing(workspacePath, BENCHLING_REGISTRY_PROJECTION_DIRECTORY);
-  const contents = serializeBenchlingRegistryProjection(input.document);
-  const sha256 = createHash('sha256').update(contents).digest('hex');
-  const path = join(directory, `registry-${sha256}.json`);
-  if (existsSync(path)) {
-    const existing = await readFile(path, 'utf8');
-    if (existing !== contents) {
-      throw new Error(`Registry projection content-address collision at ${path}.`);
-    }
-    return {
-      path,
-      relativePath: `${BENCHLING_REGISTRY_PROJECTION_DIRECTORY}/registry-${sha256}.json`,
-      sha256,
-    };
-  }
-
-  const stagingDirectory = join(workspacePath, BENCHLING_REGISTRY_PROJECTION_STAGING_DIRECTORY);
-  await assertRegularDirectoryPathOrMissing(
-    workspacePath,
-    BENCHLING_REGISTRY_PROJECTION_STAGING_DIRECTORY
-  );
-  await mkdir(stagingDirectory, { recursive: true });
-  await assertRegularDirectoryPathOrMissing(
-    workspacePath,
-    BENCHLING_REGISTRY_PROJECTION_STAGING_DIRECTORY
-  );
-  const temporaryPath = join(stagingDirectory, `${sha256}.${randomUUID()}.tmp`);
-  try {
-    await writeFile(temporaryPath, contents, { encoding: 'utf8', mode: 0o600, flag: 'wx' });
-    await rename(temporaryPath, path);
-  } finally {
-    await rm(temporaryPath, { force: true });
-  }
-  return {
-    path,
-    relativePath: `${BENCHLING_REGISTRY_PROJECTION_DIRECTORY}/registry-${sha256}.json`,
-    sha256,
-  };
-}
 
 export async function readBenchlingRegistryProjectionDocuments(
   workspacePathInput: string

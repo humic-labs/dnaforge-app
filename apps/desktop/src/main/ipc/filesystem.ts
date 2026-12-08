@@ -179,133 +179,106 @@ export function registerFilesystemHandlers(): void {
     () => new Error('WORKSPACE_MUTATION_RENDERER_GONE')
   );
 
-  mainIpc.handle(
-    'fs:writeWorkspaceBinaryFileAtomic',
-    async (event, input: WorkspaceBinaryFileAtomicWriteInput) => {
-      try {
-        if (!(input.content instanceof Uint8Array)) {
+  async function writeWorkspaceFile(
+    event: Electron.IpcMainInvokeEvent,
+    request:
+      | { kind: 'text'; input: WorkspaceTextFileAtomicWriteInput }
+      | { kind: 'binary'; input: WorkspaceBinaryFileAtomicWriteInput }
+  ) {
+    try {
+      if (request.kind === 'binary') {
+        if (!(request.input.content instanceof Uint8Array)) {
           throw new Error('Binary workspace content must be a Uint8Array.');
         }
-        if (input.content.byteLength > MAX_WORKSPACE_BINARY_WRITE_BYTES) {
+        if (request.input.content.byteLength > MAX_WORKSPACE_BINARY_WRITE_BYTES) {
           throw new Error(
             `Binary workspace content exceeds ${MAX_WORKSPACE_BINARY_WRITE_BYTES} bytes.`
           );
         }
-        const workspaceRoot = await assertSafePath(input.workspaceRoot);
-        const targetPath = await withSafeWritablePath(input.path, async (path) => path);
-        const db = getDb();
-        assertWorkspaceContentPublicationWritable(db, event, workspaceRoot);
-        return await withDeclaredRendererFilesystemMutation({
-          fileWrite: true,
-          allowAppProjectRecords: true,
-          db,
-          ownerId: event.sender.id,
-          workspaceRoot,
-          mutationPaths: [targetPath],
-          mutationToken: input.mutationToken,
-          operation: () =>
-            withSafeWritablePath(input.path, async (path) => {
-              assertWorkspaceContentPublicationWritable(db, event, workspaceRoot);
-              return {
-                ok: true as const,
-                result: await writeWithBoundFileRetention(
-                  db,
-                  {
-                    path,
-                    content: input.content,
-                    workspaceRoot,
-                  },
-                  (mark) =>
-                    writeWorkspaceBinaryFileAtomicInMain(
-                      { ...input, workspaceRoot, path },
-                      {
-                        beforePublish: (staged) => {
-                          assertWorkspaceContentPublicationWritable(db, event, workspaceRoot);
-                          mark(staged);
-                        },
-                      }
-                    )
-                ),
-              };
-            }),
-        });
-      } catch (error) {
-        return serializeWorkspaceTextFileAtomicWriteFailure(error);
       }
+      const { input } = request;
+      const workspaceRoot = await assertSafePath(input.workspaceRoot);
+      const targetPath = await withSafeWritablePath(input.path, async (path) => path);
+      const db = getDb();
+      const assertCurrent = () =>
+        assertWorkspaceContentPublicationWritable(db, event, workspaceRoot);
+      assertCurrent();
+      return await withDeclaredRendererFilesystemMutation({
+        fileWrite: true,
+        allowMocloKitDefinitions: request.kind === 'text',
+        allowAppProjectRecords: true,
+        db,
+        ownerId: event.sender.id,
+        workspaceRoot,
+        mutationPaths: [targetPath],
+        mutationToken: input.mutationToken,
+        operation: () =>
+          withSafeWritablePath(input.path, async (path) => {
+            assertCurrent();
+            const write = () =>
+              writeWithBoundFileRetention(
+                db,
+                {
+                  path,
+                  content: input.content,
+                  workspaceRoot,
+                  expectedSha256:
+                    request.kind === 'text' ? request.input.expectedContentHash : undefined,
+                },
+                (mark) => {
+                  const beforePublish = (staged: string) => {
+                    assertCurrent();
+                    if (request.kind === 'text') {
+                      withRendererDatabaseStatement(db, event.sender, () =>
+                        assertEnrolledPrimerPathMutationAllowed(db, [path])
+                      );
+                    }
+                    mark(staged);
+                  };
+                  return request.kind === 'text'
+                    ? writeWorkspaceTextFileAtomicInMain(
+                        { ...request.input, workspaceRoot, path },
+                        { beforePublish }
+                      )
+                    : writeWorkspaceBinaryFileAtomicInMain(
+                        { ...request.input, workspaceRoot, path },
+                        { beforePublish }
+                      );
+                }
+              );
+            const sequencePackageRoot =
+              request.kind === 'text' &&
+              packageRootForLockedSequenceMarkerReplace(workspaceRoot, path, request.input.mode);
+            return {
+              ok: true as const,
+              result: sequencePackageRoot
+                ? await withRecoveredSequencePackageMutationInMain(
+                    workspaceRoot,
+                    sequencePackageRoot,
+                    write,
+                    createRegisteredSequencePackagePublicationContext({
+                      db,
+                      runDatabase: (work) => withRendererDatabaseStatement(db, event.sender, work),
+                    })
+                  )
+                : await write(),
+            };
+          }),
+      });
+    } catch (error) {
+      return serializeWorkspaceTextFileAtomicWriteFailure(error);
     }
-  );
+  }
 
   mainIpc.handle(
+    'fs:writeWorkspaceBinaryFileAtomic',
+    (event, input: WorkspaceBinaryFileAtomicWriteInput) =>
+      writeWorkspaceFile(event, { kind: 'binary', input })
+  );
+  mainIpc.handle(
     'fs:writeWorkspaceTextFileAtomic',
-    async (event, input: WorkspaceTextFileAtomicWriteInput) => {
-      try {
-        const workspaceRoot = await assertSafePath(input.workspaceRoot);
-        const targetPath = await withSafeWritablePath(input.path, async (path) => path);
-        const db = getDb();
-        const assertCurrent = () =>
-          assertWorkspaceContentPublicationWritable(db, event, workspaceRoot);
-        assertCurrent();
-        return await withDeclaredRendererFilesystemMutation({
-          fileWrite: true,
-          allowMocloKitDefinitions: true,
-          allowAppProjectRecords: true,
-          db,
-          ownerId: event.sender.id,
-          workspaceRoot,
-          mutationPaths: [targetPath],
-          mutationToken: input.mutationToken,
-          operation: () =>
-            withSafeWritablePath(input.path, async (path) => {
-              assertCurrent();
-              const write = () =>
-                writeWithBoundFileRetention(
-                  db,
-                  {
-                    path,
-                    content: input.content,
-                    workspaceRoot,
-                    expectedSha256: input.expectedContentHash,
-                  },
-                  (mark) =>
-                    writeWorkspaceTextFileAtomicInMain(
-                      { ...input, workspaceRoot, path },
-                      {
-                        beforePublish: (staged) => {
-                          assertCurrent();
-                          withRendererDatabaseStatement(db, event.sender, () =>
-                            assertEnrolledPrimerPathMutationAllowed(db, [path])
-                          );
-                          mark(staged);
-                        },
-                      }
-                    )
-                );
-              const sequencePackageRoot = packageRootForLockedSequenceMarkerReplace(
-                workspaceRoot,
-                path,
-                input.mode
-              );
-              return {
-                ok: true as const,
-                result: sequencePackageRoot
-                  ? await withRecoveredSequencePackageMutationInMain(
-                      workspaceRoot,
-                      sequencePackageRoot,
-                      write,
-                      createRegisteredSequencePackagePublicationContext({
-                        db,
-                        runDatabase: (work) =>
-                          withRendererDatabaseStatement(db, event.sender, work),
-                      })
-                    )
-                  : await write(),
-              };
-            }),
-        });
-      } catch (error) {
-        return serializeWorkspaceTextFileAtomicWriteFailure(error);
-      }
-    }
+    (event, input: WorkspaceTextFileAtomicWriteInput) =>
+      writeWorkspaceFile(event, { kind: 'text', input })
   );
 
   handleGroup(fsPackagesContract, {

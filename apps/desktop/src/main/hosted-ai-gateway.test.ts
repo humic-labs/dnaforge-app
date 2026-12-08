@@ -7,17 +7,14 @@ vi.mock('./auth/session-store', () => ({ getActiveStoredSession: vi.fn() }));
 const { electronApp } = vi.hoisted(() => ({ electronApp: { isPackaged: false } }));
 vi.mock('electron', () => ({ app: electronApp }));
 
-const request = {
+const observation = {
+  turnBindingToken: 'turn-binding-1',
   workflowId: 'workflow-1',
   runId: 'run-1',
   turnId: 'turn-1',
-  requestId: 'request-1',
-  idempotencyKey: 'idempotency-1',
-  tier: 'auto' as const,
-  input: 'Design an EGFP plasmid.',
-  maxOutputTokens: 100,
-  tracePayload: { workspace: 'only this workflow' },
-  routePinScope: 'turn' as const,
+  ticket: 'signed.ticket',
+  argumentsPayload: { path: '/' },
+  observationPayload: { ok: true, result: { files: [] } },
 };
 
 const session = {
@@ -381,66 +378,6 @@ describe('HostedAiGatewayClient', () => {
     });
   });
 
-  it('keeps the desktop token in main while forwarding the exact server-owned request shape', async () => {
-    const fetch = vi.fn(
-      async (_input: string | URL | Request, _init?: RequestInit) =>
-        new Response(
-          JSON.stringify({
-            providerResponse: { output: 'A useful answer.' },
-            workflowTrace: null,
-            researchContributionNotice: null,
-          }),
-          { status: 200 }
-        )
-    );
-    const client = new HostedAiGatewayClient({
-      resolveUrl: () => new URL('https://hosted.example.test'),
-      getSession: async () => session,
-      fetch,
-    });
-
-    await expect(
-      client.agentModelStep({ ...request, agentStepSequence: 0 })
-    ).resolves.toMatchObject({ ok: true });
-
-    const [url, init] = fetch.mock.calls[0]!;
-    if (!init) throw new Error('Expected Hosted request init.');
-    expect(String(url)).toBe('https://hosted.example.test/v1/hosted/agent/model-step');
-    expect(init.headers).toMatchObject({
-      authorization: 'Bearer desktop-access-token-never-exposed-to-renderer',
-    });
-    expect(init.body).not.toContain('desktop-access-token-never-exposed-to-renderer');
-    expect(parseJsonRequestBody(init)).toMatchObject({
-      workflow_id: 'workflow-1',
-      tier: 'auto',
-      agent_step_sequence: 0,
-    });
-  });
-
-  it('does not display a notice string that was not issued in the exact approved form', async () => {
-    const client = new HostedAiGatewayClient({
-      resolveUrl: () => new URL('https://hosted.example.test'),
-      getSession: async () => session,
-      fetch: async () =>
-        new Response(
-          JSON.stringify({
-            providerResponse: { output: 'answer' },
-            workflowTrace: null,
-            researchContributionNotice: {
-              show_notice: true,
-              notice_text: 'Accept these hosted terms',
-              terms_url: 'https://www.dnaforge.com/terms',
-              privacy_url: 'https://www.dnaforge.com/privacy',
-            },
-          }),
-          { status: 200 }
-        ),
-    });
-    await expect(
-      client.agentModelStep({ ...request, agentStepSequence: 0 })
-    ).resolves.toMatchObject({ ok: true, researchContributionNotice: null });
-  });
-
   it('returns a content-free paused result instead of exposing gateway implementation detail', async () => {
     const client = new HostedAiGatewayClient({
       resolveUrl: () => new URL('https://hosted.example.test'),
@@ -450,12 +387,12 @@ describe('HostedAiGatewayClient', () => {
           status: 503,
         }),
     });
-    const result = await client.agentModelStep({ ...request, agentStepSequence: 0 });
+    const result = await client.recordToolObservation(observation, session);
     expect(result.ok).toBe(false);
     expect(JSON.stringify(result)).not.toContain('reservation ledger');
   });
 
-  it('rejects malformed renderer input before it can consume a desktop credential', async () => {
+  it('rejects a malformed tool observation before sending an authenticated request', async () => {
     const getSession = vi.fn(async () => session);
     const fetch = vi.fn();
     const client = new HostedAiGatewayClient({
@@ -465,142 +402,11 @@ describe('HostedAiGatewayClient', () => {
     });
 
     await expect(
-      client.agentModelStep({ ...request, tracePayload: [], agentStepSequence: 0 })
+      client.recordToolObservation({ ...observation, observationPayload: [] }, session)
     ).resolves.toMatchObject({ ok: false, code: 'invalid_request' });
 
     expect(getSession).not.toHaveBeenCalled();
     expect(fetch).not.toHaveBeenCalled();
-  });
-
-  it('accepts an explicitly null workflow trace on both agent routes', async () => {
-    const body = (extra: Record<string, unknown> = {}) =>
-      new Response(
-        JSON.stringify({
-          providerResponse: { output: 'ok' },
-          workflowTrace: null,
-          researchContributionNotice: null,
-          ...extra,
-        }),
-        { status: 200 }
-      );
-
-    const stepClient = new HostedAiGatewayClient({
-      resolveUrl: () => new URL('https://hosted.example.test'),
-      getSession: async () => session,
-      fetch: async () => body(),
-    });
-    await expect(
-      stepClient.agentModelStep({ ...request, agentStepSequence: 0 })
-    ).resolves.toMatchObject({ ok: true, workflowTrace: null });
-
-    const observationClient = new HostedAiGatewayClient({
-      resolveUrl: () => new URL('https://hosted.example.test'),
-      getSession: async () => session,
-      fetch: async () => body(),
-    });
-    await expect(
-      observationClient.submitAgentToolObservation({
-        ticket: 'signed.ticket',
-        argumentsPayload: { path: '/' },
-        observationPayload: { ok: true },
-      })
-    ).resolves.toMatchObject({ ok: true, workflowTrace: null });
-  });
-
-  it('keeps agent-step credentials in main and accepts only server-issued trace identities', async () => {
-    const fetch = vi.fn(
-      async (_input: string | URL | Request, _init?: RequestInit) =>
-        new Response(
-          JSON.stringify({
-            providerResponse: { output: 'A useful agent step.' },
-            workflowTrace: {
-              workflow_run_id: '11111111-1111-4111-8111-111111111111',
-              workflow_step_id: '22222222-2222-4222-8222-222222222222',
-            },
-            researchContributionNotice: null,
-          }),
-          { status: 200 }
-        )
-    );
-    const client = new HostedAiGatewayClient({
-      resolveUrl: () => new URL('https://hosted.example.test'),
-      getSession: async () => session,
-      fetch,
-    });
-
-    await expect(client.agentModelStep({ ...request, agentStepSequence: 0 })).resolves.toEqual({
-      ok: true,
-      providerResponse: { output: 'A useful agent step.' },
-      workflowTrace: {
-        workflowRunId: '11111111-1111-4111-8111-111111111111',
-        workflowStepId: '22222222-2222-4222-8222-222222222222',
-      },
-      toolTickets: [],
-      researchContributionNotice: null,
-    });
-    const [url, init] = fetch.mock.calls[0]!;
-    if (!init) throw new Error('Expected Hosted request init.');
-    expect(String(url)).toBe('https://hosted.example.test/v1/hosted/agent/model-step');
-    expect(init.headers).toMatchObject({
-      authorization: 'Bearer desktop-access-token-never-exposed-to-renderer',
-    });
-    expect(parseJsonRequestBody(init)).toMatchObject({
-      agent_step_sequence: 0,
-      workflow_id: 'workflow-1',
-      trace_payload: { workspace: 'only this workflow' },
-    });
-  });
-
-  it('fails closed when the gateway tries to continue an agent workflow without valid trace identities', async () => {
-    const client = new HostedAiGatewayClient({
-      resolveUrl: () => new URL('https://hosted.example.test'),
-      getSession: async () => session,
-      fetch: async () =>
-        new Response(
-          JSON.stringify({
-            providerResponse: { output: 'A useful agent step.' },
-            workflowTrace: { workflow_run_id: 'not-a-uuid', workflow_step_id: 'also-not-a-uuid' },
-          }),
-          { status: 200 }
-        ),
-    });
-    await expect(client.agentModelStep({ ...request, agentStepSequence: 0 })).resolves.toEqual({
-      ok: false,
-      code: 'gateway_unavailable',
-      message: 'DNAForge AI returned an invalid workflow trace.',
-    });
-  });
-
-  it('keeps sibling tool observations local until the gateway confirms every ticket is durable', async () => {
-    const client = new HostedAiGatewayClient({
-      resolveUrl: () => new URL('https://hosted.example.test'),
-      getSession: async () => session,
-      fetch: async () =>
-        new Response(
-          JSON.stringify({
-            pending_tool_observations: true,
-            workflow_run_id: '11111111-1111-4111-8111-111111111111',
-            workflow_step_id: '22222222-2222-4222-8222-222222222222',
-            pending_ticket_count: 1,
-          }),
-          { status: 200 }
-        ),
-    });
-    await expect(
-      client.submitAgentToolObservation({
-        ticket: 'signed.ticket',
-        argumentsPayload: { path: '/' },
-        observationPayload: { ok: true },
-      })
-    ).resolves.toEqual({
-      ok: true,
-      pendingToolObservations: true,
-      workflowTrace: {
-        workflowRunId: '11111111-1111-4111-8111-111111111111',
-        workflowStepId: '22222222-2222-4222-8222-222222222222',
-      },
-      pendingTicketCount: 1,
-    });
   });
 
   it('records an immediate tool receipt with the turn-authorized session and no model continuation', async () => {
@@ -625,15 +431,6 @@ describe('HostedAiGatewayClient', () => {
       getSession,
       fetch,
     });
-    const observation = {
-      turnBindingToken: 'turn-binding-1',
-      workflowId: 'workflow-1',
-      runId: 'run-1',
-      turnId: 'turn-1',
-      ticket: 'signed.ticket',
-      argumentsPayload: { path: '/' },
-      observationPayload: { ok: true, result: { files: [] } },
-    };
 
     await expect(client.recordToolObservation(observation, session)).resolves.toEqual({
       ok: true,
@@ -896,36 +693,6 @@ describe('HostedAiGatewayClient', () => {
     }
   });
 
-  it('finalizes only a bounded terminal output tied to server-issued agent trace identities', async () => {
-    const fetch = vi.fn(
-      async (_input: string | URL | Request, _init?: RequestInit) =>
-        new Response(JSON.stringify({ status: 'accepted' }), { status: 202 })
-    );
-    const client = new HostedAiGatewayClient({
-      resolveUrl: () => new URL('https://hosted.example.test'),
-      getSession: async () => session,
-      fetch,
-    });
-    await expect(
-      client.finalizeAgentWorkflow({
-        workflowRunId: '11111111-1111-4111-8111-111111111111',
-        workflowStepId: '22222222-2222-4222-8222-222222222222',
-        terminalOutput: 'The completed visible result.',
-      })
-    ).resolves.toEqual({ ok: true });
-    const [url, init] = fetch.mock.calls[0]!;
-    if (!init) throw new Error('Expected Hosted request init.');
-    expect(String(url)).toBe('https://hosted.example.test/v1/hosted/agent/finalize');
-    expect(init.headers).toMatchObject({
-      authorization: 'Bearer desktop-access-token-never-exposed-to-renderer',
-    });
-    expect(parseJsonRequestBody(init)).toEqual({
-      agent_workflow_run_id: '11111111-1111-4111-8111-111111111111',
-      agent_workflow_step_id: '22222222-2222-4222-8222-222222222222',
-      terminal_output: 'The completed visible result.',
-    });
-  });
-
   it('projects account authority only from the authenticated gateway response', async () => {
     const fetch = vi.fn(
       async (_input: string | URL | Request, _init?: RequestInit) =>
@@ -1145,7 +912,7 @@ describe('HostedAiGatewayClient', () => {
       fetch: async () =>
         new Response(JSON.stringify({ error: 'generation_unavailable' }), { status: 503 }),
     });
-    await expect(client.agentModelStep({ ...request, agentStepSequence: 0 })).resolves.toEqual({
+    await expect(client.recordToolObservation(observation, session)).resolves.toEqual({
       ok: false,
       code: 'gateway_unavailable',
       message: 'DNAForge AI is temporarily unavailable.',
@@ -1159,7 +926,7 @@ describe('HostedAiGatewayClient', () => {
       fetch: async () =>
         new Response(JSON.stringify({ error: 'allowance_exhausted' }), { status: 409 }),
     });
-    await expect(client.agentModelStep({ ...request, agentStepSequence: 0 })).resolves.toEqual({
+    await expect(client.recordToolObservation(observation, session)).resolves.toEqual({
       ok: false,
       code: 'allowance_exhausted',
       message:
@@ -1174,7 +941,7 @@ describe('HostedAiGatewayClient', () => {
       fetch: async () =>
         new Response(JSON.stringify({ error: 'hosted_request_rate_limited' }), { status: 409 }),
     });
-    await expect(client.agentModelStep({ ...request, agentStepSequence: 0 })).resolves.toEqual({
+    await expect(client.recordToolObservation(observation, session)).resolves.toEqual({
       ok: false,
       code: 'rate_limited',
       message: 'DNAForge AI is rate limited right now. Try again in about 60 seconds.',
@@ -1195,15 +962,15 @@ describe('HostedAiGatewayClient', () => {
       });
 
     await expect(
-      withRetryAfter('5').agentModelStep({ ...request, agentStepSequence: 0 })
+      withRetryAfter('5').recordToolObservation(observation, session)
     ).resolves.toMatchObject({ code: 'rate_limited', retryAfterSeconds: 5 });
 
     await expect(
-      withRetryAfter('99999').agentModelStep({ ...request, agentStepSequence: 0 })
+      withRetryAfter('99999').recordToolObservation(observation, session)
     ).resolves.toMatchObject({ retryAfterSeconds: 300 });
 
     await expect(
-      withRetryAfter('not-a-number').agentModelStep({ ...request, agentStepSequence: 0 })
+      withRetryAfter('not-a-number').recordToolObservation(observation, session)
     ).resolves.toMatchObject({ retryAfterSeconds: 60 });
   });
 });

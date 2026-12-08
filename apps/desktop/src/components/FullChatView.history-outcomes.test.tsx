@@ -1,3 +1,4 @@
+import { conversationSummaryFixture } from '../test/fixtures/chat-conversation';
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
@@ -24,26 +25,20 @@ import {
 import { createEmptyConversationState } from '../features/ai/orchestration/chat-store-types';
 const { mockChatState } = getFullChatViewHarness();
 const rows = [
-  {
+  conversationSummaryFixture({
     id: 'private-a',
     title: 'PRIVATE-TITLE-A',
     workspacePath: '/private-root-a',
-    pinned: false,
-    provider: null,
-    model: null,
     createdAt: 1,
     updatedAt: 1,
-  },
-  {
+  }),
+  conversationSummaryFixture({
     id: 'private-b',
     title: 'PRIVATE-TITLE-B',
     workspacePath: '/private-root-b',
-    pinned: false,
-    provider: null,
-    model: null,
     createdAt: 1,
     updatedAt: 1,
-  },
+  }),
 ];
 function panes() {
   return track.mock.calls

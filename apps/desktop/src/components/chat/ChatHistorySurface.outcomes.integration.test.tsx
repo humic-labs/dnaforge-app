@@ -1,3 +1,4 @@
+import { conversationSummaryFixture } from '../../test/fixtures/chat-conversation';
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
@@ -25,16 +26,13 @@ import {
 } from '../../test/ai/useChat-harness';
 import { ChatHistorySurface } from './ChatHistorySurface';
 import { useHistoryPaneObservation } from './useHistoryPaneObservation';
-const a = {
+const a = conversationSummaryFixture({
   id: 'PRIVATE-ID-A',
   title: 'PRIVATE-TITLE-Alpha',
   workspacePath: '/PRIVATE-ROOT-A',
-  pinned: false,
-  provider: null,
-  model: null,
   createdAt: 1,
   updatedAt: 2,
-};
+});
 const b = {
   ...a,
   id: 'PRIVATE-ID-B',

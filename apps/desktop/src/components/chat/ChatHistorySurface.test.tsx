@@ -1,3 +1,4 @@
+import { conversationSummaryFixture } from '../../test/fixtures/chat-conversation';
 import { expectToastCall } from '../../test/toast-assertions';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useRef, useState } from 'react';
@@ -44,16 +45,13 @@ vi.mock('../../platform', () => ({
 vi.mock('./MessageFormatting', () => ({ formatTimeAgo: () => 'now' }));
 
 const conversations: ConversationSummary[] = [
-  {
+  conversationSummaryFixture({
     id: 'conv-1',
     title: 'First conversation',
     workspacePath: '/workspace',
-    pinned: false,
-    provider: null,
-    model: null,
     createdAt: 1,
     updatedAt: 2,
-  },
+  }),
   {
     id: 'conv-2',
     title: 'Second conversation',

@@ -9,6 +9,7 @@ import type {
   WorkspaceTextFileAtomicWriteResult,
 } from '../shared/workspace-file-atomic';
 import { syncDirectory } from './fs-durability';
+import { createKeyedMutex } from './workspace-git/keyed-mutex';
 
 export class WorkspaceFilePreconditionError extends Error {
   override name = 'WorkspaceFilePreconditionError';
@@ -30,7 +31,7 @@ function checkPublication(fsOps: { beforePublish?: (path: string) => void }, pat
   }
 }
 
-const pathQueues = new Map<string, Promise<void>>();
+const withPathQueue = createKeyedMutex();
 
 export async function sha256Text(content: string): Promise<string> {
   return createHash('sha256').update(content, 'utf8').digest('hex');
@@ -114,23 +115,6 @@ export async function validateWorkspacePathInMain(
     return true;
   } catch {
     return false;
-  }
-}
-
-async function withPathQueue<T>(path: string, operation: () => Promise<T>): Promise<T> {
-  const previous = pathQueues.get(path) ?? Promise.resolve();
-  let release!: () => void;
-  const current = new Promise<void>((resolveQueue) => {
-    release = resolveQueue;
-  });
-  const queued = previous.then(() => current);
-  pathQueues.set(path, queued);
-  await previous;
-  try {
-    return await operation();
-  } finally {
-    release();
-    if (pathQueues.get(path) === queued) pathQueues.delete(path);
   }
 }
 

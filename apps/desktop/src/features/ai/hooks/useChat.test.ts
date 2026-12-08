@@ -1,3 +1,7 @@
+import {
+  conversationRowFixture,
+  conversationSummaryFixture,
+} from '../../../test/fixtures/chat-conversation';
 import { userMessage } from '@waypoint/user-messages';
 import { act } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -288,26 +292,20 @@ function seedActionHistory() {
   useChatStore.setState({
     currentConversationId: 'action-b',
     conversations: [
-      {
+      conversationSummaryFixture({
         id: 'action-b',
         title: 'Confirmed B',
         workspacePath: '/b',
-        pinned: false,
-        provider: null,
-        model: null,
         createdAt: 1,
         updatedAt: 2,
-      },
-      {
+      }),
+      conversationSummaryFixture({
         id: 'action-a',
         title: 'Confirmed A',
         workspacePath: '/a',
-        pinned: false,
-        provider: null,
-        model: null,
         createdAt: 1,
         updatedAt: 1,
-      },
+      }),
     ],
     _convStates: new Map([
       ['action-a', createEmptyConversationState()],
@@ -552,31 +550,25 @@ describe('useChat conversation history', () => {
           })
       )
       .mockResolvedValueOnce([
-        {
+        conversationRowFixture({
           id: 'workspace-b',
           title: 'Workspace B',
           workspace_path: '/b',
-          pinned: 0,
-          provider: null,
-          model: null,
           created_at: 1,
           updated_at: 1,
-        },
+        }),
       ]);
 
     const firstLoad = useChatStore.getState().loadConversations();
     await useChatStore.getState().loadConversations();
     resolveFirstRead([
-      {
+      conversationRowFixture({
         id: 'workspace-a',
         title: 'Workspace A',
         workspace_path: '/a',
-        pinned: 0,
-        provider: null,
-        model: null,
         created_at: 1,
         updated_at: 1,
-      },
+      }),
     ]);
     await firstLoad;
 
@@ -596,29 +588,23 @@ describe('useChat conversation history', () => {
     const load = useChatStore.getState().loadConversations();
     useChatStore.setState({
       conversations: [
-        {
+        conversationSummaryFixture({
           id: 'new-local',
           title: 'New local',
           workspacePath: '/ws',
-          pinned: false,
-          provider: null,
-          model: null,
           createdAt: 2,
           updatedAt: 2,
-        },
+        }),
       ],
     });
     resolveHistory([
-      {
+      conversationRowFixture({
         id: 'existing-db',
         title: 'Existing DB',
         workspace_path: '/ws',
-        pinned: 0,
-        provider: null,
-        model: null,
         created_at: 1,
         updated_at: 1,
-      },
+      }),
     ]);
     await load;
 
@@ -677,16 +663,7 @@ describe('useChat conversation history', () => {
 
     useChatStore.setState({
       conversations: [
-        {
-          id: 'c1',
-          title: 'Test',
-          workspacePath: '/ws',
-          pinned: false,
-          provider: null,
-          model: null,
-          createdAt: 0,
-          updatedAt: 0,
-        },
+        conversationSummaryFixture({ id: 'c1', title: 'Test', workspacePath: '/ws' }),
       ],
     });
 
@@ -720,26 +697,20 @@ describe('useChat conversation history', () => {
       currentConversationId: 'left',
       messages: left.messages,
       conversations: [
-        {
+        conversationSummaryFixture({
           id: 'left',
           title: 'Left',
           workspacePath: '/ws',
-          pinned: false,
-          provider: null,
-          model: null,
           createdAt: 1,
           updatedAt: 1,
-        },
-        {
+        }),
+        conversationSummaryFixture({
           id: 'right',
           title: 'Right',
           workspacePath: '/ws',
-          pinned: false,
-          provider: null,
-          model: null,
           createdAt: 2,
           updatedAt: 2,
-        },
+        }),
       ],
       _convStates: new Map([
         ['left', left],
@@ -966,16 +937,7 @@ describe('useChat conversation history', () => {
     useChatStore.setState({
       currentConversationId: 'source',
       conversations: [
-        {
-          id: 'target',
-          title: 'Target',
-          workspacePath: '/ws',
-          pinned: false,
-          provider: null,
-          model: null,
-          createdAt: 0,
-          updatedAt: 0,
-        },
+        conversationSummaryFixture({ id: 'target', title: 'Target', workspacePath: '/ws' }),
       ],
     });
 
@@ -1046,16 +1008,7 @@ describe('useChat conversation history', () => {
 
     useChatStore.setState({
       conversations: [
-        {
-          id: 'c1',
-          title: 'Test',
-          workspacePath: '/ws',
-          pinned: false,
-          provider: null,
-          model: null,
-          createdAt: 0,
-          updatedAt: 0,
-        },
+        conversationSummaryFixture({ id: 'c1', title: 'Test', workspacePath: '/ws' }),
       ],
     });
 

@@ -450,7 +450,35 @@ export function createWorkspaceFileRelocator(options: {
     }
   }
 
-  async function relocateEntityFile(
+  type RelocationMode = 'move' | 'relink';
+
+  async function assertRelocationPaths(mode: RelocationMode, oldPath: string, newPath: string) {
+    if (mode === 'move') {
+      if (!(await pathExists(oldPath))) {
+        throw new Error(`RELOCATE_SOURCE_MISSING: nothing to move at "${oldPath}"`);
+      }
+      if (await pathExists(newPath)) {
+        throw withUserMessage(
+          new Error(
+            `MOVE_EXISTS: an item named "${basename(newPath)}" already exists at the destination`
+          ),
+          'file.moveDestinationExists'
+        );
+      }
+      return;
+    }
+    if (!(await pathExists(newPath))) {
+      throw new Error(`RELINK_TARGET_MISSING: nothing at "${newPath}" to relink to`);
+    }
+    if (await pathExists(oldPath)) {
+      throw new Error(
+        `RELINK_SOURCE_PRESENT: "${oldPath}" still exists — that is a copy, not a move; not relinking`
+      );
+    }
+  }
+
+  async function relocate(
+    mode: RelocationMode,
     input: RelocateEntityFileInput,
     rendererOwnerId?: number
   ): Promise<RelocateEntityFileResult> {
@@ -482,12 +510,13 @@ export function createWorkspaceFileRelocator(options: {
 
     return withRelocationAuthority(canonicalInput, rendererOwnerId, (lockedInput) => {
       return withSafeWritablePaths(requests, () =>
-        relocateEntityFileLocked(lockedInput, rendererOwnerId)
+        relocateLocked(mode, lockedInput, rendererOwnerId)
       );
     });
   }
 
-  async function relocateEntityFileLocked(
+  async function relocateLocked(
+    mode: RelocationMode,
     input: RelocateEntityFileInput,
     rendererOwnerId?: number
   ): Promise<RelocateEntityFileResult> {
@@ -505,23 +534,15 @@ export function createWorkspaceFileRelocator(options: {
     }
 
     if (workspaceRoot && !pathIsAtOrUnder(newPath, workspaceRoot)) {
+      const action =
+        mode === 'move' ? 'Moving a registry file to' : 'Relinking a registry file into';
       throw new Error(
         `RELOCATE_CROSS_WORKSPACE: "${newPath}" is outside its workspace ("${workspaceRoot}"). ` +
-          `Moving a registry file to a different workspace isn't supported yet.`
+          `${action} a different workspace isn't supported yet.`
       );
     }
 
-    if (!(await pathExists(oldPath))) {
-      throw new Error(`RELOCATE_SOURCE_MISSING: nothing to move at "${oldPath}"`);
-    }
-    if (await pathExists(newPath)) {
-      throw withUserMessage(
-        new Error(
-          `MOVE_EXISTS: an item named "${basename(newPath)}" already exists at the destination`
-        ),
-        'file.moveDestinationExists'
-      );
-    }
+    await assertRelocationPaths(mode, oldPath, newPath);
 
     const deliveryOwner = captureDeliveryOwner(input, rendererOwnerId);
     const db = getDb();
@@ -552,18 +573,20 @@ export function createWorkspaceFileRelocator(options: {
     };
     const recheckFileAuthority = () => assertEnrolledPrimerRelocationAllowed(db, input);
     const primerMove =
-      workspaceRoot && !nativeManifestMove
+      mode === 'move' && workspaceRoot && !nativeManifestMove
         ? await preparePrimerFileMove(db, { workspaceRoot, oldPath, newPath, actor: input.actor })
         : null;
     try {
-      try {
-        await movePathWithoutReplacement(oldPath, newPath, assertCurrent, recheckFileAuthority);
-      } catch (error) {
-        if (!(error instanceof PublishedMoveIncompleteError)) {
-          if (nativeManifestMove) await completeNativeWorkspaceManifestMove(nativeManifestMove);
-          if (primerMove) db.transaction(() => finishPrimerFileMoveInTx(db, primerMove))();
+      if (mode === 'move') {
+        try {
+          await movePathWithoutReplacement(oldPath, newPath, assertCurrent, recheckFileAuthority);
+        } catch (error) {
+          if (!(error instanceof PublishedMoveIncompleteError)) {
+            if (nativeManifestMove) await completeNativeWorkspaceManifestMove(nativeManifestMove);
+            if (primerMove) db.transaction(() => finishPrimerFileMoveInTx(db, primerMove))();
+          }
+          throw error;
         }
-        throw error;
       }
 
       let primerRewrite: ReturnType<typeof rewriteAffectedPrimerArtifacts> | null = null;
@@ -588,7 +611,7 @@ export function createWorkspaceFileRelocator(options: {
           if (primerRewrite.failedPaths.length > 0) {
             throw new Error(
               `RELOCATE_PRIMER_WRITE_FAILED: ${primerRewrite.failedPaths.length} primer artifact(s) could ` +
-                `not be rewritten (e.g. "${primerRewrite.failedPaths[0]}"); relocation aborted to avoid a stale reference.`
+                `not be rewritten (e.g. "${primerRewrite.failedPaths[0]}"); ${mode === 'move' ? 'relocation' : 'relink'} aborted to avoid a stale reference.`
             );
           }
         }
@@ -620,16 +643,18 @@ export function createWorkspaceFileRelocator(options: {
             manifestRestoreError = error;
           }
         }
-        try {
-          if (await pathExists(oldPath))
-            throw new Error('The original location now has another occupant.');
-          await movePathWithoutReplacement(newPath, oldPath, assertCurrent, recheckFileAuthority);
-        } catch (reverseErr) {
-          throw new Error(
-            `RELOCATE_SPLIT_STATE: the reference update failed (${(err as Error).message}) AND the file ` +
-              `could not be moved back from "${newPath}" to "${oldPath}" (${(reverseErr as Error).message}). ` +
-              `The file is at the new path but its registry references were not updated — move it back manually.`
-          );
+        if (mode === 'move') {
+          try {
+            if (await pathExists(oldPath))
+              throw new Error('The original location now has another occupant.');
+            await movePathWithoutReplacement(newPath, oldPath, assertCurrent, recheckFileAuthority);
+          } catch (reverseErr) {
+            throw new Error(
+              `RELOCATE_SPLIT_STATE: the reference update failed (${(err as Error).message}) AND the file ` +
+                `could not be moved back from "${newPath}" to "${oldPath}" (${(reverseErr as Error).message}). ` +
+                `The file is at the new path but its registry references were not updated — move it back manually.`
+            );
+          }
         }
         if (nativeManifestMove && manifestRestoreError === null) {
           await completeNativeWorkspaceManifestMove(nativeManifestMove);
@@ -670,161 +695,11 @@ export function createWorkspaceFileRelocator(options: {
     return error instanceof Error ? error.message : String(error);
   }
 
-  async function relinkMovedEntityFile(
-    input: RelocateEntityFileInput,
-    rendererOwnerId?: number
-  ): Promise<RelocateEntityFileResult> {
-    const requests = [
-      { path: input.oldPath },
-      { path: input.newPath },
-      ...(input.workspaceRoot ? [{ path: input.workspaceRoot }] : []),
-    ];
-    const [oldPath, newPath, canonicalWorkspaceRoot] = await withSafeWritablePaths(
-      requests,
-      async (paths) => paths
-    );
-    const canonicalInput: RelocateEntityFileInput = {
-      ...input,
-      oldPath,
-      newPath,
-      workspaceRoot: input.workspaceRoot ? canonicalWorkspaceRoot : null,
-    };
-    if (
-      canonicalInput.workspaceRoot &&
-      canonicalInput.oldPath !== canonicalInput.newPath &&
-      !pathIsAtOrUnder(canonicalInput.newPath, canonicalInput.workspaceRoot)
-    ) {
-      throw new Error(
-        `RELOCATE_CROSS_WORKSPACE: "${canonicalInput.newPath}" is outside its workspace ("${canonicalInput.workspaceRoot}"). ` +
-          `Moving a registry file to a different workspace isn't supported yet.`
-      );
-    }
-    return withRelocationAuthority(canonicalInput, rendererOwnerId, (lockedInput) => {
-      return withSafeWritablePaths(requests, () =>
-        relinkMovedEntityFileLocked(lockedInput, rendererOwnerId)
-      );
-    });
-  }
-
-  async function relinkMovedEntityFileLocked(
-    input: RelocateEntityFileInput,
-    rendererOwnerId?: number
-  ): Promise<RelocateEntityFileResult> {
-    const { oldPath, newPath, workspaceRoot } = input;
-
-    if (oldPath === newPath) {
-      return {
-        newPath,
-        counts: {
-          catalog: { updated: 0 },
-          indexed: { indexedFilesMoved: 0, staleIndexedFilesMerged: 0, primerBindingsRepointed: 0 },
-          lims: { rebasedEntityIds: [], workspaceIds: [] },
-        },
-      };
-    }
-
-    if (workspaceRoot && !pathIsAtOrUnder(newPath, workspaceRoot)) {
-      throw new Error(
-        `RELOCATE_CROSS_WORKSPACE: "${newPath}" is outside its workspace ("${workspaceRoot}"). ` +
-          `Relinking a registry file into a different workspace isn't supported yet.`
-      );
-    }
-
-    if (!(await pathExists(newPath))) {
-      throw new Error(`RELINK_TARGET_MISSING: nothing at "${newPath}" to relink to`);
-    }
-    if (await pathExists(oldPath)) {
-      throw new Error(
-        `RELINK_SOURCE_PRESENT: "${oldPath}" still exists — that is a copy, not a move; not relinking`
-      );
-    }
-
-    const deliveryOwner = captureDeliveryOwner(input, rendererOwnerId);
-    const db = getDb();
-    const catalogConflict = detectCatalogRelocationConflict(db, oldPath, newPath);
-    if (catalogConflict) {
-      throw new Error(
-        `RELOCATE_CATALOG_CONFLICT: another registry file already occupies "${catalogConflict}"`
-      );
-    }
-
-    assertLimsRelocationOwnerUnique(input);
-    assertEnrolledPrimerRelocationAllowed(getDb(), input);
-
-    const nativeManifestMove = workspaceRoot
-      ? await prepareNativeWorkspaceDirectFileMove({
-          db,
-          workspaceRoot,
-          oldPath,
-          newPath,
-        })
-      : null;
-    assertEnrolledPrimerRelocationAllowed(getDb(), input);
-    if (nativeManifestMove) await beginNativeWorkspaceManifestMove(nativeManifestMove);
-
-    let primerRewrite: ReturnType<typeof rewriteAffectedPrimerArtifacts> | null = null;
-    let counts: RelocateEntityFileResult['counts'];
-    try {
-      if (workspaceRoot) {
-        primerRewrite = rewriteAffectedPrimerArtifacts({
-          db,
-          workspaceRoot,
-          oldAbs: oldPath,
-          newAbs: newPath,
-          assertWritable: (path) => assertEnrolledPrimerPathMutationAllowed(getDb(), [path]),
-        });
-        if (primerRewrite.failedPaths.length > 0) {
-          throw new Error(
-            `RELOCATE_PRIMER_WRITE_FAILED: ${primerRewrite.failedPaths.length} primer artifact(s) could ` +
-              `not be rewritten (e.g. "${primerRewrite.failedPaths[0]}"); relink aborted to avoid a stale reference.`
-          );
-        }
-      }
-
-      if (nativeManifestMove) {
-        await writeMovedNativeWorkspaceManifest(nativeManifestMove);
-      }
-
-      counts = db.transaction(() =>
-        relocateWorkspaceFileRefsInDb(db, {
-          workspaceRoot,
-          oldPath,
-          newPath,
-          actor: input.actor,
-          savedPrimers: primerRewrite?.saved,
-        })
-      )();
-    } catch (err) {
-      const failedPrimerRestores = primerRewrite
-        ? restorePrimerArtifactBytes(primerRewrite.originalBytes, primerRewrite.writtenHashes)
-        : [];
-      let manifestRestoreError: unknown = null;
-      if (nativeManifestMove) {
-        try {
-          await restoreNativeWorkspaceManifestMove(nativeManifestMove);
-        } catch (error) {
-          manifestRestoreError = error;
-        }
-      }
-      if (nativeManifestMove && manifestRestoreError === null) {
-        await completeNativeWorkspaceManifestMove(nativeManifestMove);
-      }
-      if (manifestRestoreError && nativeManifestMove) {
-        throw nativeManifestSplitStateError(nativeManifestMove, err, manifestRestoreError);
-      }
-      if (failedPrimerRestores.length)
-        throw new Error(
-          `RELOCATE_PRIMER_RESTORE_FAILED: ${failedPrimerRestores.length} file(s) changed or could not be restored. Retained source versions were preserved. ${errorMessage(err)}`
-        );
-      throw err;
-    }
-    return finishRelocationDelivery({
-      ...deliveryOwner,
-      kind: 'legacy',
-      counts,
-      manifestMove: nativeManifestMove,
-    });
-  }
-
-  return { relocateEntityFile, relinkMovedEntityFile, retryRelocationDelivery };
+  return {
+    relocateEntityFile: (input: RelocateEntityFileInput, rendererOwnerId?: number) =>
+      relocate('move', input, rendererOwnerId),
+    relinkMovedEntityFile: (input: RelocateEntityFileInput, rendererOwnerId?: number) =>
+      relocate('relink', input, rendererOwnerId),
+    retryRelocationDelivery,
+  };
 }
