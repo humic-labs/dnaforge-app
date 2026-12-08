@@ -4,6 +4,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type { Tab } from '../types';
 import { TabContextMenu } from './TabContextMenu';
 import { useWorkspaceStore } from '../../../stores/workspaceStore';
 import { CommandScopeProvider, COMMAND_IDS, useCommandHandler } from '../../../commands';
@@ -12,8 +13,8 @@ vi.mock('../../../services/entity-registry-reference', () => ({
   resolveEntityRegistryReference: vi.fn().mockResolvedValue(null),
 }));
 
-const canvasMocks = vi.hoisted(() => ({
-  state: {
+const canvasMocks = vi.hoisted(() => {
+  const createState = () => ({
     panels: {},
     closeTab: vi.fn(),
     closeOtherTabs: vi.fn(),
@@ -23,8 +24,13 @@ const canvasMocks = vi.hoisted(() => ({
     joinAllPanels: vi.fn(),
     mergePanels: vi.fn(),
     splitAndMoveTab: vi.fn(),
-  } as Record<string, unknown>,
-}));
+  });
+  return { state: createState(), createState };
+});
+
+function setPanelTabs(tabs: Tab[], activeTabId = 'tab-1') {
+  canvasMocks.state.panels = { main: { id: 'main', tabs, activeTabId } };
+}
 
 const catalogMocks = vi.hoisted(() => ({
   getCurrentCatalogFileForEntity: vi.fn(),
@@ -61,10 +67,23 @@ function renderContextMenu(onClose: () => void): void {
   );
 }
 
+beforeEach(() => {
+  vi.clearAllMocks();
+  catalogMocks.getCurrentCatalogFileForEntity.mockResolvedValue(null);
+  canvasMocks.state = canvasMocks.createState();
+});
+afterEach(cleanup);
+
 describe('TabContextMenu workspace reveal', () => {
+  function openLabWorkspace() {
+    useWorkspaceStore.setState({
+      folders: [{ path: '/lab', name: 'lab', addedAt: 0 }],
+      expandedPaths: new Set(),
+      selectedPath: null,
+    });
+  }
+
   beforeEach(() => {
-    vi.clearAllMocks();
-    catalogMocks.getCurrentCatalogFileForEntity.mockResolvedValue(null);
     useWorkspaceStore.setState({
       folders: [],
       activeWorkspaceFile: null,
@@ -73,50 +92,14 @@ describe('TabContextMenu workspace reveal', () => {
       isLoading: false,
       error: null,
     });
-    canvasMocks.state = {
-      panels: {
-        main: {
-          id: 'main',
-          tabs: [
-            {
-              id: 'tab-1',
-              type: 'page',
-              entityId: 'page-1',
-              label: 'Notebook',
-            },
-          ],
-          activeTabId: 'tab-1',
-        },
-      },
-      closeTab: vi.fn(),
-      closeOtherTabs: vi.fn(),
-      closeTabsToRight: vi.fn(),
-      closeSavedTabs: vi.fn(),
-      closeAllTabs: vi.fn(),
-      joinAllPanels: vi.fn(),
-      mergePanels: vi.fn(),
-      splitAndMoveTab: vi.fn(),
-    };
-  });
-
-  afterEach(() => {
-    cleanup();
+    setPanelTabs([{ id: 'tab-1', type: 'page', entityId: 'page-1', label: 'Notebook' }]);
   });
 
   it('routes dirty-capable close actions through the shared close coordinator', () => {
-    canvasMocks.state = {
-      ...canvasMocks.state,
-      panels: {
-        main: {
-          id: 'main',
-          tabs: [
-            { id: 'tab-1', type: 'design', entityId: 'design-1', label: 'One' },
-            { id: 'tab-2', type: 'primer', entityId: 'primer-1', label: 'Two', isDirty: true },
-          ],
-          activeTabId: 'tab-1',
-        },
-      },
-    };
+    setPanelTabs([
+      { id: 'tab-1', type: 'design', entityId: 'design-1', label: 'One' },
+      { id: 'tab-2', type: 'primer', entityId: 'primer-1', label: 'Two', isDirty: true },
+    ]);
     const requests: Array<{ panelId: string; tabIds: string[] }> = [];
     const capture = (event: WindowEventMap['artifact-document-close-request']) => {
       requests.push(event.detail);
@@ -132,36 +115,30 @@ describe('TabContextMenu workspace reveal', () => {
   });
 
   it('routes Close Saved through the coordinator so pristine drafts are discarded', () => {
-    canvasMocks.state = {
-      ...canvasMocks.state,
-      panels: {
-        main: {
-          id: 'main',
-          tabs: [
-            {
-              id: 'tab-1',
-              type: 'design',
-              entityId: 'assembly-draft:1',
-              label: 'Untitled Assembly',
-              artifactDocument: {
-                kind: 'assembly',
-                persistence: 'draft',
-                workspaceRoot: '/workspace',
-                destinationPath: '/workspace',
-              },
-            },
-            {
-              id: 'dirty-tab',
-              type: 'text',
-              entityId: '/lab/notes.txt',
-              label: 'Notes',
-              isDirty: true,
-            },
-          ],
-          activeTabId: 'draft-tab',
+    setPanelTabs(
+      [
+        {
+          id: 'tab-1',
+          type: 'design',
+          entityId: 'assembly-draft:1',
+          label: 'Untitled Assembly',
+          artifactDocument: {
+            kind: 'assembly',
+            persistence: 'draft',
+            workspaceRoot: '/workspace',
+            destinationPath: '/workspace',
+          },
         },
-      },
-    };
+        {
+          id: 'dirty-tab',
+          type: 'text',
+          entityId: '/lab/notes.txt',
+          label: 'Notes',
+          isDirty: true,
+        },
+      ],
+      'draft-tab'
+    );
     const capture = vi.fn();
     window.addEventListener('artifact-document-close-request', capture);
 
@@ -178,21 +155,15 @@ describe('TabContextMenu workspace reveal', () => {
   it.each(['Close', 'Close All'])(
     'routes %s through confirmation when a view is unsaved',
     async (label) => {
-      canvasMocks.state.panels = {
-        main: {
-          id: 'main',
-          activeTabId: 'tab-1',
-          tabs: [
-            {
-              id: 'tab-1',
-              type: 'sequence',
-              entityId: 'track-view-unsaved1',
-              label: 'Unsaved view',
-              isDirty: true,
-            },
-          ],
+      setPanelTabs([
+        {
+          id: 'tab-1',
+          type: 'sequence',
+          entityId: 'track-view-unsaved1',
+          label: 'Unsaved view',
+          isDirty: true,
         },
-      };
+      ]);
       const request = vi.fn();
       window.addEventListener('artifact-document-close-request', request);
       renderContextMenu(vi.fn());
@@ -207,33 +178,20 @@ describe('TabContextMenu workspace reveal', () => {
   );
 
   it('reveals a managed sequence package from its logical document reference', async () => {
-    useWorkspaceStore.setState({
-      folders: [{ path: '/lab', name: 'lab', addedAt: 0 }],
-      expandedPaths: new Set(),
-      selectedPath: null,
-    });
-    canvasMocks.state = {
-      ...canvasMocks.state,
-      panels: {
-        main: {
-          id: 'main',
-          tabs: [
-            {
-              id: 'tab-1',
-              type: 'sequence',
-              entityId: 'sequence-1',
-              label: 'plasmid',
-              sequenceDocument: {
-                kind: 'managed-sequence',
-                packageId: 'sequence-1',
-                packageRoot: '/lab/sequences/plasmid-package',
-              },
-            },
-          ],
-          activeTabId: 'tab-1',
+    openLabWorkspace();
+    setPanelTabs([
+      {
+        id: 'tab-1',
+        type: 'sequence',
+        entityId: 'sequence-1',
+        label: 'plasmid',
+        sequenceDocument: {
+          kind: 'managed-sequence',
+          packageId: 'sequence-1',
+          packageRoot: '/lab/sequences/plasmid-package',
         },
       },
-    };
+    ]);
     const onClose = vi.fn();
 
     renderContextMenu(onClose);
@@ -249,28 +207,15 @@ describe('TabContextMenu workspace reveal', () => {
   });
 
   it('reveals an html tab directly  — entityId is the file path, no catalog lookup)', async () => {
-    useWorkspaceStore.setState({
-      folders: [{ path: '/lab', name: 'lab', addedAt: 0 }],
-      expandedPaths: new Set(),
-      selectedPath: null,
-    });
-    canvasMocks.state = {
-      ...canvasMocks.state,
-      panels: {
-        main: {
-          id: 'main',
-          tabs: [
-            {
-              id: 'tab-1',
-              type: 'html',
-              entityId: '/lab/reports/qc.html',
-              label: 'qc.html',
-            },
-          ],
-          activeTabId: 'tab-1',
-        },
+    openLabWorkspace();
+    setPanelTabs([
+      {
+        id: 'tab-1',
+        type: 'html',
+        entityId: '/lab/reports/qc.html',
+        label: 'qc.html',
       },
-    };
+    ]);
     const onClose = vi.fn();
 
     renderContextMenu(onClose);
@@ -299,23 +244,14 @@ describe('TabContextMenu workspace reveal', () => {
       expandedPaths: new Set(),
       selectedPath: null,
     });
-    canvasMocks.state = {
-      ...canvasMocks.state,
-      panels: {
-        main: {
-          id: 'main',
-          tabs: [
-            {
-              id: 'tab-1',
-              type: 'file',
-              entityId: 'Dev Assets/sequences/local/pUC19.gb',
-              label: 'pUC19.gb',
-            },
-          ],
-          activeTabId: 'tab-1',
-        },
+    setPanelTabs([
+      {
+        id: 'tab-1',
+        type: 'file',
+        entityId: 'Dev Assets/sequences/local/pUC19.gb',
+        label: 'pUC19.gb',
       },
-    };
+    ]);
     const onClose = vi.fn();
 
     renderContextMenu(onClose);
@@ -352,28 +288,15 @@ describe('TabContextMenu workspace reveal', () => {
       catalogPath: '/lab/designs/Assembly.wpdesign.json',
     },
   ] as const)('resolves $type tabs through the catalog before revealing them', async (tab) => {
-    useWorkspaceStore.setState({
-      folders: [{ path: '/lab', name: 'lab', addedAt: 0 }],
-      expandedPaths: new Set(),
-      selectedPath: null,
-    });
-    canvasMocks.state = {
-      ...canvasMocks.state,
-      panels: {
-        main: {
-          id: 'main',
-          tabs: [
-            {
-              id: 'tab-1',
-              type: tab.type,
-              entityId: tab.entityId,
-              label: tab.label,
-            },
-          ],
-          activeTabId: 'tab-1',
-        },
+    openLabWorkspace();
+    setPanelTabs([
+      {
+        id: 'tab-1',
+        type: tab.type,
+        entityId: tab.entityId,
+        label: tab.label,
       },
-    };
+    ]);
     catalogMocks.getCurrentCatalogFileForEntity.mockResolvedValue({
       path: tab.catalogPath,
     });
@@ -396,56 +319,15 @@ describe('TabContextMenu workspace reveal', () => {
 });
 
 describe('TabContextMenu rename', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    catalogMocks.getCurrentCatalogFileForEntity.mockResolvedValue(null);
-    canvasMocks.state = {
-      panels: {},
-      closeTab: vi.fn(),
-      closeOtherTabs: vi.fn(),
-      closeTabsToRight: vi.fn(),
-      closeSavedTabs: vi.fn(),
-      closeAllTabs: vi.fn(),
-      joinAllPanels: vi.fn(),
-      mergePanels: vi.fn(),
-      splitAndMoveTab: vi.fn(),
-    };
-  });
-
-  afterEach(() => {
-    cleanup();
-  });
-
   async function renderForTab(
-    tab: {
-      id: string;
-      type: string;
-      entityId: string;
-      label: string;
-      readOnly?: boolean;
-      sequenceDocument?: {
-        kind: string;
-        packageId?: string;
-        packageRoot?: string;
-        entityId?: string;
-      };
-    },
+    tab: Tab,
     handlers: {
       onStartRename?: (tabId: string) => void;
       onSelectTab?: (tabId: string) => void;
       onRenameManagedSequence?: (tabId: string) => void;
     } = {}
   ) {
-    canvasMocks.state = {
-      ...canvasMocks.state,
-      panels: {
-        main: {
-          id: 'main',
-          tabs: [tab],
-          activeTabId: tab.id,
-        },
-      },
-    };
+    setPanelTabs([tab], tab.id);
     render(
       <CommandScopeProvider>
         <TabContextMenu

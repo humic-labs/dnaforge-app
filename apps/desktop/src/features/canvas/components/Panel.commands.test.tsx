@@ -10,33 +10,17 @@ import { Panel } from './Panel';
 
 import { documentLifecycle } from '../../../shared/document-lifecycle';
 import {
-  saveDocumentTargetId,
-  type SaveDocumentTarget,
-} from '../../../shared/save-document-events';
-
-const pendingSaves = new Map<string, (success: boolean) => void>();
-const saveKey = (target: SaveDocumentTarget) => `${target.kind}:${saveDocumentTargetId(target)}`;
-beforeEach(() => {
-  pendingSaves.clear();
-  vi.spyOn(documentLifecycle, 'save').mockImplementation(
-    (target) =>
-      new Promise<boolean>((resolve) => {
-        pendingSaves.set(saveKey(target), resolve);
-      })
-  );
-  vi.spyOn(documentLifecycle, 'discard').mockResolvedValue(true);
-});
-afterEach(() => vi.restoreAllMocks());
-function completeSave(detail: SaveDocumentTarget & { success: boolean }) {
-  const key = saveKey(detail);
-  pendingSaves.get(key)?.(detail.success);
-  pendingSaves.delete(key);
-}
+  chooseCloseAction,
+  requestTabClosures,
+  installControlledDocumentSaves,
+} from './panel-close.test-support';
 
 import { TabPortalProvider } from './TabContentPortalManager';
 import { useCanvasStore } from '../store';
 import type { Tab } from '../types';
 import { observeWorkflowAction } from '../../../lib/workflow-telemetry';
+
+const completeSave = installControlledDocumentSaves();
 
 vi.mock('./PanelContent', () => ({
   PanelContent: ({ tab }: { tab: Tab }) => (
@@ -293,7 +277,7 @@ describe('CV2 real Panel/store/command authority', () => {
       expect(press().defaultPrevented).toBe(false);
       expect(press(window, true).defaultPrevented).toBe(false);
       expect(active('main')).toBe(left[2]);
-      await act(async () => fireEvent.click(screen.getByRole('button', { name: choice })));
+      await act(async () => chooseCloseAction(choice));
       if (choice === 'Save') {
         expect(documentLifecycle.save).toHaveBeenCalledExactlyOnceWith(
           { kind: 'file', filePath: '/synthetic/F29-left-C.txt' },
@@ -301,9 +285,7 @@ describe('CV2 real Panel/store/command authority', () => {
         );
         expect(press().defaultPrevented).toBe(false);
         expect(active('main')).toBe(left[2]);
-        await act(async () =>
-          completeSave({ kind: 'file', filePath: '/synthetic/F29-left-C.txt', success: false })
-        );
+        await completeSave({ kind: 'file', filePath: '/synthetic/F29-left-C.txt', success: false });
         expect(active('main')).toBe(left[2]);
       } else if (choice === "Don't Save") {
         expect(useCanvasStore.getState().panels.main.tabs.some((tab) => tab.id === left[2])).toBe(
@@ -320,9 +302,6 @@ describe('CV2 real Panel/store/command authority', () => {
 
 describe('CV1 real Panel/store guarded close ownership', () => {
   const filePath = '/synthetic/F29-left-C.txt';
-  async function complete(detail: SaveDocumentTarget & { success: boolean }) {
-    await act(async () => completeSave(detail));
-  }
   function requestClose() {
     act(() => useCanvasStore.getState().updateTab('main', left[2], { isDirty: true }));
     render(<Scene />);
@@ -352,16 +331,16 @@ describe('CV1 real Panel/store guarded close ownership', () => {
       );
       render(<Scene />);
       fireEvent.click(screen.getByTestId(`tab-close-${left[2]}`));
-      await act(async () => fireEvent.click(screen.getByRole('button', { name: choice })));
+      await act(async () => chooseCloseAction(choice));
       if (choice === 'Save') {
         expect(documentLifecycle.save).toHaveBeenCalledExactlyOnceWith(
           { kind: 'page', pageId: 'synthetic-page' },
           left[2]
         );
         expect(targetStillOpen()).toBe(true);
-        await complete({ kind: 'file', filePath: 'synthetic-page', success: true });
+        await completeSave({ kind: 'file', filePath: 'synthetic-page', success: true });
         expect(targetStillOpen()).toBe(true);
-        await complete({ kind: 'page', pageId: 'synthetic-page', success: true });
+        await completeSave({ kind: 'page', pageId: 'synthetic-page', success: true });
       } else {
         expect(documentLifecycle.discard).toHaveBeenCalledExactlyOnceWith(
           { kind: 'page', pageId: 'synthetic-page' },
@@ -375,14 +354,14 @@ describe('CV1 real Panel/store guarded close ownership', () => {
 
   it('observes an unanswered confirmation and Cancel without a completed removal', async () => {
     requestClose();
-    await complete({ kind: 'file', filePath, success: true });
+    await completeSave({ kind: 'file', filePath, success: true });
     expect(closeReceipts()).toHaveLength(1);
     expect(closeReceipts()[0]).toMatchObject({
       outcomeKind: 'canvas_close',
       status: 'selected',
       resultCount: 0,
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    chooseCloseAction('Cancel');
     expect(closeReceipts()).toHaveLength(2);
     expect(closeReceipts()[1]).toMatchObject({
       status: 'cancelled',
@@ -395,7 +374,7 @@ describe('CV1 real Panel/store guarded close ownership', () => {
 
   it('observes Save choice as waiting and removal only after the matching controlled owner result', async () => {
     requestClose();
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    chooseCloseAction('Save');
     expect(closeReceipts()).toHaveLength(2);
     expect(closeReceipts()[1]).toMatchObject({
       outcomeKind: 'canvas_close_save',
@@ -403,7 +382,7 @@ describe('CV1 real Panel/store guarded close ownership', () => {
       resultCount: 0,
     });
     expect(closeReceipts().some((input) => input.phase === 'commit')).toBe(false);
-    await complete({ kind: 'file', filePath, success: true });
+    await completeSave({ kind: 'file', filePath, success: true });
     expect(closeReceipts()).toHaveLength(3);
     expect(closeReceipts()[2]).toMatchObject({
       outcomeKind: 'canvas_close',
@@ -418,7 +397,7 @@ describe('CV1 real Panel/store guarded close ownership', () => {
 
   it('separates discard confirmation from the actual tab removal', async () => {
     requestClose();
-    await act(async () => fireEvent.click(screen.getByRole('button', { name: "Don't Save" })));
+    await act(async () => chooseCloseAction("Don't Save"));
     expect(closeReceipts().map((input) => [input.outcomeKind, input.phase])).toEqual([
       ['canvas_close', 'result'],
       ['canvas_close_discard', 'result'],
@@ -429,7 +408,7 @@ describe('CV1 real Panel/store guarded close ownership', () => {
 
   it('ignores same-target completion before the user has chosen Save', async () => {
     requestClose();
-    await complete({ kind: 'file', filePath, success: true });
+    await completeSave({ kind: 'file', filePath, success: true });
     expect(targetStillOpen()).toBe(true);
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     expect(active('main')).toBe(left[2]);
@@ -439,12 +418,12 @@ describe('CV1 real Panel/store guarded close ownership', () => {
 
   it('ignores another target and a different target kind with the same string identity', async () => {
     requestClose();
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await complete({ kind: 'file', filePath: '/synthetic/unrelated.txt', success: true });
-    await complete({ kind: 'tab', tabId: filePath, success: true });
+    chooseCloseAction('Save');
+    await completeSave({ kind: 'file', filePath: '/synthetic/unrelated.txt', success: true });
+    await completeSave({ kind: 'tab', tabId: filePath, success: true });
     expect(targetStillOpen()).toBe(true);
     expect(press().defaultPrevented).toBe(false);
-    await complete({ kind: 'file', filePath, success: true });
+    await completeSave({ kind: 'file', filePath, success: true });
     expect(targetStillOpen()).toBe(false);
     expect(active(rightPanel)).toBe(right[1]);
     expect(press().defaultPrevented).toBe(true);
@@ -452,33 +431,33 @@ describe('CV1 real Panel/store guarded close ownership', () => {
 
   it('keeps Cancel final when a late completion arrives and a new confirmation is unanswered', async () => {
     requestClose();
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    await complete({ kind: 'file', filePath, success: true });
+    chooseCloseAction('Cancel');
+    await completeSave({ kind: 'file', filePath, success: true });
     expect(targetStillOpen()).toBe(true);
     fireEvent.click(screen.getByTestId(`tab-close-${left[2]}`));
-    await complete({ kind: 'file', filePath, success: true });
+    await completeSave({ kind: 'file', filePath, success: true });
     expect(targetStillOpen()).toBe(true);
     expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 
   it('preserves the document after failure and permits a deliberate Save retry', async () => {
     requestClose();
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await complete({ kind: 'file', filePath, success: false });
+    chooseCloseAction('Save');
+    await completeSave({ kind: 'file', filePath, success: false });
     expect(targetStillOpen()).toBe(true);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    await complete({ kind: 'file', filePath, success: true });
+    await completeSave({ kind: 'file', filePath, success: true });
     expect(targetStillOpen()).toBe(true);
     fireEvent.click(screen.getByTestId(`tab-close-${left[2]}`));
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await complete({ kind: 'file', filePath, success: true });
+    chooseCloseAction('Save');
+    await completeSave({ kind: 'file', filePath, success: true });
     expect(targetStillOpen()).toBe(false);
   });
 
   it('accepts an immediately resolved promise from the requested owner port', async () => {
     requestClose();
     vi.mocked(documentLifecycle.save).mockResolvedValueOnce(true);
-    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save' })));
+    await act(async () => chooseCloseAction('Save'));
     expect(targetStillOpen()).toBe(false);
     expect(press().defaultPrevented).toBe(true);
   });
@@ -502,7 +481,7 @@ describe('CV1 real Panel/store guarded close ownership', () => {
     );
     render(<Scene />);
     fireEvent.click(screen.getByTestId(`tab-close-${left[2]}`));
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    chooseCloseAction('Save');
     act(() =>
       useCanvasStore.getState().retargetTab(
         'main',
@@ -514,7 +493,7 @@ describe('CV1 real Panel/store guarded close ownership', () => {
         }
       )
     );
-    await complete({ kind: 'tab', tabId: left[2], success: true });
+    await completeSave({ kind: 'tab', tabId: left[2], success: true });
     expect(targetStillOpen()).toBe(false);
     expect(active(rightPanel)).toBe(right[1]);
   });
@@ -539,19 +518,13 @@ describe('CV1 real Panel/store guarded close ownership', () => {
       store.updateTab('main', left[1], { isDirty: true });
     });
     render(<Scene />);
-    act(() =>
-      window.dispatchEvent(
-        new CustomEvent('artifact-document-close-request', {
-          detail: { panelId: 'main', tabIds: [left[2], left[1]] },
-        })
-      )
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    requestTabClosures('main', [left[2], left[1]]);
+    chooseCloseAction('Save');
     act(() => useCanvasStore.getState().closeTab('main', left[2]));
-    await complete({ kind: 'tab', tabId: left[2], success: true });
+    await completeSave({ kind: 'tab', tabId: left[2], success: true });
     expect(screen.getByRole('dialog')).toHaveTextContent('Left B');
     expect(useCanvasStore.getState().panels.main.tabs.some((tab) => tab.id === left[1])).toBe(true);
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    chooseCloseAction('Cancel');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
@@ -559,7 +532,7 @@ describe('CV1 real Panel/store guarded close ownership', () => {
     'does not use a late completion to close a replacement or another pane after %s',
     async (change) => {
       requestClose();
-      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      chooseCloseAction('Save');
       act(() => {
         const store = useCanvasStore.getState();
         if (change === 'move') store.moveTab('main', rightPanel, left[2]);
@@ -571,7 +544,7 @@ describe('CV1 real Panel/store guarded close ownership', () => {
         else store.closeTab('main', left[2]);
       });
       const before = useCanvasStore.getState().panels;
-      await complete({ kind: 'file', filePath, success: true });
+      await completeSave({ kind: 'file', filePath, success: true });
       expect(useCanvasStore.getState().panels).toBe(before);
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
       if (change === 'move') {
@@ -593,7 +566,7 @@ describe('CV1 real Panel/store guarded close ownership', () => {
         .getState()
         .retargetTab('main', left[2], { type: 'text', entityId: '/synthetic/replacement.txt' })
     );
-    await act(async () => fireEvent.click(screen.getByRole('button', { name: "Don't Save" })));
+    await act(async () => chooseCloseAction("Don't Save"));
     expect(documentLifecycle.discard).not.toHaveBeenCalled();
     expect(targetStillOpen()).toBe(true);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();

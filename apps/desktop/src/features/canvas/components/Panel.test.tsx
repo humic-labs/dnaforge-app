@@ -8,31 +8,15 @@ import { registerTerminalTabCloser } from '../../terminal/terminal-opening';
 
 import { documentLifecycle } from '../../../shared/document-lifecycle';
 import {
-  saveDocumentTargetId,
-  type SaveDocumentTarget,
-} from '../../../shared/save-document-events';
-
-const pendingSaves = new Map<string, (success: boolean) => void>();
-const saveKey = (target: SaveDocumentTarget) => `${target.kind}:${saveDocumentTargetId(target)}`;
-beforeEach(() => {
-  pendingSaves.clear();
-  vi.spyOn(documentLifecycle, 'save').mockImplementation(
-    (target) =>
-      new Promise<boolean>((resolve) => {
-        pendingSaves.set(saveKey(target), resolve);
-      })
-  );
-  vi.spyOn(documentLifecycle, 'discard').mockResolvedValue(true);
-});
-afterEach(() => vi.restoreAllMocks());
-function completeSave(detail: SaveDocumentTarget & { success: boolean }) {
-  const key = saveKey(detail);
-  pendingSaves.get(key)?.(detail.success);
-  pendingSaves.delete(key);
-}
+  chooseCloseAction,
+  requestTabClosures,
+  installControlledDocumentSaves,
+} from './panel-close.test-support';
 
 import type { PanelState, Tab } from '../types';
 import { consumeSequenceTabCloseGesture } from '../../../shared/tab-close-gesture';
+
+const completeSave = installControlledDocumentSaves();
 
 const mockSetActiveTab = vi.fn();
 const mockCloseTab = vi.fn();
@@ -314,6 +298,26 @@ describe('Panel', () => {
   );
 
   describe('close confirmation for dirty tabs', () => {
+    function renderFileTab(tab: Tab, closeLabel: RegExp = /close file/i) {
+      renderPanel(createPanel({ tabs: [tab] }), true);
+      fireEvent.click(screen.getByLabelText(closeLabel));
+    }
+
+    function waitForPromptDismissal() {
+      return waitFor(() =>
+        expect(screen.queryByText('Do you want to save changes?')).not.toBeInTheDocument()
+      );
+    }
+
+    async function confirmDirtyFile(overrides: Partial<Tab> = {}, closeLabel?: RegExp) {
+      const tab = createTab({ isDirty: true, ...overrides });
+      renderFileTab(tab, closeLabel);
+      await waitFor(() =>
+        expect(screen.getByText('Do you want to save changes?')).toBeInTheDocument()
+      );
+      return tab;
+    }
+
     it('reopens an unsettled metadata session instead of allowing a tab discard to bypass it', () => {
       const tab = createTab({
         type: 'primer',
@@ -345,46 +349,20 @@ describe('Panel', () => {
       expect(screen.queryByText('Do you want to save changes?')).not.toBeInTheDocument();
     });
     it('shows confirmation dialog when closing a dirty tab', async () => {
-      const dirtyTab = createTab({ isDirty: true });
-      const panel = createPanel({ tabs: [dirtyTab] });
-
-      renderPanel(panel, true);
-
-      const closeButton = screen.getByLabelText(/close file\.ts/i);
-      fireEvent.click(closeButton);
-
-      await waitFor(() => {
-        expect(screen.getByText('Do you want to save changes?')).toBeInTheDocument();
-      });
+      await confirmDirtyFile({}, /close file\.ts/i);
     });
 
     it('closes tab immediately when not dirty', async () => {
-      const cleanTab = createTab({ isDirty: false });
-      const panel = createPanel({ tabs: [cleanTab] });
-
-      renderPanel(panel, true);
-
-      const closeButton = screen.getByLabelText(/close file/i);
-      fireEvent.click(closeButton);
+      renderFileTab(createTab({ isDirty: false }));
 
       expect(mockCloseTab).toHaveBeenCalledWith('panel-1', 'tab-1');
       expect(screen.queryByText('Do you want to save changes?')).not.toBeInTheDocument();
     });
 
     it('closes dialog and tab when "Don\'t Save" is clicked', async () => {
-      const dirtyTab = createTab({ isDirty: true });
-      const panel = createPanel({ tabs: [dirtyTab] });
+      const dirtyTab = await confirmDirtyFile();
 
-      renderPanel(panel, true);
-
-      const closeButton = screen.getByLabelText(/close file/i);
-      fireEvent.click(closeButton);
-
-      await waitFor(() => {
-        expect(screen.getByText('Do you want to save changes?')).toBeInTheDocument();
-      });
-
-      await act(async () => fireEvent.click(screen.getByRole('button', { name: "Don't Save" })));
+      await act(async () => chooseCloseAction("Don't Save"));
       expect(documentLifecycle.discard).toHaveBeenCalledWith(
         { kind: 'file', filePath: dirtyTab.entityId },
         dirtyTab.id
@@ -392,31 +370,17 @@ describe('Panel', () => {
 
       expect(mockCloseTab).toHaveBeenCalledWith('panel-1', 'tab-1');
 
-      await waitFor(() => {
-        expect(screen.queryByText('Do you want to save changes?')).not.toBeInTheDocument();
-      });
+      await waitForPromptDismissal();
     });
 
     it('closes dialog without closing tab when "Cancel" is clicked', async () => {
-      const dirtyTab = createTab({ isDirty: true });
-      const panel = createPanel({ tabs: [dirtyTab] });
+      await confirmDirtyFile();
 
-      renderPanel(panel, true);
-
-      const closeButton = screen.getByLabelText(/close file/i);
-      fireEvent.click(closeButton);
-
-      await waitFor(() => {
-        expect(screen.getByText('Do you want to save changes?')).toBeInTheDocument();
-      });
-
-      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      chooseCloseAction('Cancel');
 
       expect(mockCloseTab).not.toHaveBeenCalled();
 
-      await waitFor(() => {
-        expect(screen.queryByText('Do you want to save changes?')).not.toBeInTheDocument();
-      });
+      await waitForPromptDismissal();
     });
 
     it('does not leave a sequence close token when confirmation is cancelled before a tab switch', async () => {
@@ -437,7 +401,7 @@ describe('Panel', () => {
       await waitFor(() => {
         expect(screen.getByText('Do you want to save changes?')).toBeInTheDocument();
       });
-      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      chooseCloseAction('Cancel');
       view.rerender(<Panel panel={{ ...panel, activeTabId: otherTab.id }} isFocused={true} />);
 
       expect(mockCloseTab).not.toHaveBeenCalled();
@@ -445,24 +409,10 @@ describe('Panel', () => {
     });
 
     it('saves through the file owner when "Save" is clicked for a text tab', async () => {
-      const dirtyTab = createTab({
-        isDirty: true,
-        entityId: '/path/to/testfile.ts',
-      });
-      const panel = createPanel({ tabs: [dirtyTab] });
-
+      await confirmDirtyFile({ entityId: '/path/to/testfile.ts' });
       const saveRequestHandler = vi.mocked(documentLifecycle.save);
 
-      renderPanel(panel, true);
-
-      const closeButton = screen.getByLabelText(/close file/i);
-      fireEvent.click(closeButton);
-
-      await waitFor(() => {
-        expect(screen.getByText('Do you want to save changes?')).toBeInTheDocument();
-      });
-
-      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      chooseCloseAction('Save');
 
       expect(saveRequestHandler).toHaveBeenCalled();
       expect(saveRequestHandler.mock.calls[0]).toEqual([
@@ -475,21 +425,13 @@ describe('Panel', () => {
     });
 
     it('saves through a sequence-document owner without presenting the ID as a file path', async () => {
-      const dirtyTab = createTab({
+      await confirmDirtyFile({
         type: 'sequence',
-        isDirty: true,
+
         entityId: 'sequence-package-01',
       });
-      const panel = createPanel({ tabs: [dirtyTab] });
-
       const saveRequestHandler = vi.mocked(documentLifecycle.save);
-
-      renderPanel(panel, true);
-      fireEvent.click(screen.getByLabelText(/close file/i));
-      await waitFor(() => {
-        expect(screen.getByText('Do you want to save changes?')).toBeInTheDocument();
-      });
-      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      chooseCloseAction('Save');
 
       expect(saveRequestHandler.mock.calls[0]).toEqual([
         {
@@ -513,7 +455,7 @@ describe('Panel', () => {
       fireEvent.click(screen.getByLabelText(/close file/i));
       expect(await screen.findByRole('dialog')).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: "Don't Save" })).not.toBeInTheDocument();
-      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      chooseCloseAction('Save');
       expect(mockCloseTab).not.toHaveBeenCalled();
       expect(onDiscard).not.toHaveBeenCalled();
     });
@@ -545,9 +487,7 @@ describe('Panel', () => {
         },
         'tab-1',
       ]);
-      await act(async () => {
-        completeSave({ kind: 'tab', tabId: 'tab-1', success: true });
-      });
+      await completeSave({ kind: 'tab', tabId: 'tab-1', success: true });
       await waitFor(() => expect(mockCloseTab).toHaveBeenCalledWith('panel-1', 'tab-1'));
     });
 
@@ -556,13 +496,7 @@ describe('Panel', () => {
       const panel = createPanel({ tabs: [dirtyTab] });
       renderPanel(panel, true);
 
-      act(() => {
-        window.dispatchEvent(
-          new CustomEvent('artifact-document-close-request', {
-            detail: { panelId: 'panel-1', tabIds: ['tab-1'] },
-          })
-        );
-      });
+      requestTabClosures('panel-1', ['tab-1']);
 
       expect(await screen.findByText('Do you want to save changes?')).toBeInTheDocument();
       expect(mockCloseTab).not.toHaveBeenCalled();
@@ -585,13 +519,10 @@ describe('Panel', () => {
       const secondDirty = createTab({ id: 'dirty-two', label: 'second.txt', isDirty: true });
       const panel = createPanel({ tabs: [pristineDraft, firstDirty, secondDirty] });
       renderPanel(panel, true);
-      act(() => {
-        window.dispatchEvent(
-          new CustomEvent('artifact-document-close-request', {
-            detail: { panelId: panel.id, tabIds: panel.tabs.map((tab) => tab.id) },
-          })
-        );
-      });
+      requestTabClosures(
+        panel.id,
+        panel.tabs.map((tab) => tab.id)
+      );
 
       expect(mockCloseTab).toHaveBeenCalledWith(panel.id, pristineDraft.id);
       expect(documentLifecycle.discard).toHaveBeenCalledWith(
@@ -600,12 +531,12 @@ describe('Panel', () => {
       );
       expect(await screen.findByRole('dialog')).toHaveTextContent('first.txt');
 
-      fireEvent.click(screen.getByRole('button', { name: "Don't Save" }));
+      chooseCloseAction("Don't Save");
       await waitFor(() => expect(screen.getByRole('dialog')).toHaveTextContent('second.txt'));
       expect(mockCloseTab).toHaveBeenCalledWith(panel.id, firstDirty.id);
       expect(mockCloseTab).not.toHaveBeenCalledWith(panel.id, secondDirty.id);
 
-      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      chooseCloseAction('Cancel');
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     });
 
@@ -626,18 +557,15 @@ describe('Panel', () => {
         activeTabId: activeDocument.id,
       });
       renderPanel(panel, true);
-      act(() => {
-        window.dispatchEvent(
-          new CustomEvent('artifact-document-close-request', {
-            detail: { panelId: panel.id, tabIds: panel.tabs.map((tab) => tab.id) },
-          })
-        );
-      });
+      requestTabClosures(
+        panel.id,
+        panel.tabs.map((tab) => tab.id)
+      );
 
       expect(await screen.findByRole('dialog')).toHaveTextContent('draft.txt');
       expect(canvasRuntime.panels[panel.id].activeTabId).toBe(dirtyDraft.id);
 
-      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      chooseCloseAction('Cancel');
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
       expect(canvasRuntime.panels[panel.id].activeTabId).toBe(activeDocument.id);
@@ -653,7 +581,7 @@ describe('Panel', () => {
 
       fireEvent.click(screen.getByTestId('tab-close-tab-1'));
       expect(await screen.findByRole('dialog')).toHaveTextContent('file.ts');
-      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      chooseCloseAction('Cancel');
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
       expect(canvasRuntime.panels[panel.id].activeTabId).toBe(dirtyTab.id);
@@ -677,19 +605,14 @@ describe('Panel', () => {
         activeTabId: activeDocument.id,
       });
       renderPanel(panel, true);
-      act(() => {
-        window.dispatchEvent(
-          new CustomEvent('artifact-document-close-request', {
-            detail: { panelId: panel.id, tabIds: panel.tabs.map((tab) => tab.id) },
-          })
-        );
-      });
+      requestTabClosures(
+        panel.id,
+        panel.tabs.map((tab) => tab.id)
+      );
       expect(await screen.findByRole('dialog')).toHaveTextContent('draft.txt');
 
-      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-      await act(async () => {
-        completeSave({ kind: 'file', filePath: dirtyDraft.entityId, success: false });
-      });
+      chooseCloseAction('Save');
+      await completeSave({ kind: 'file', filePath: dirtyDraft.entityId, success: false });
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
       expect(canvasRuntime.panels[panel.id].activeTabId).toBe(dirtyDraft.id);
@@ -697,97 +620,48 @@ describe('Panel', () => {
     });
 
     it('closes tab after its save promise succeeds', async () => {
-      const dirtyTab = createTab({
-        isDirty: true,
-        entityId: '/path/to/testfile.ts',
-      });
-      const panel = createPanel({ tabs: [dirtyTab] });
+      await confirmDirtyFile({ entityId: '/path/to/testfile.ts' });
 
-      renderPanel(panel, true);
+      chooseCloseAction('Save');
 
-      const closeButton = screen.getByLabelText(/close file/i);
-      fireEvent.click(closeButton);
-
-      await waitFor(() => {
-        expect(screen.getByText('Do you want to save changes?')).toBeInTheDocument();
-      });
-
-      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-
-      await act(async () => {
-        completeSave({
-          kind: 'file',
-          filePath: '/path/to/testfile.ts',
-          success: true,
-        });
+      await completeSave({
+        kind: 'file',
+        filePath: '/path/to/testfile.ts',
+        success: true,
       });
 
       await waitFor(() => {
         expect(mockCloseTab).toHaveBeenCalledWith('panel-1', 'tab-1');
       });
 
-      await waitFor(() => {
-        expect(screen.queryByText('Do you want to save changes?')).not.toBeInTheDocument();
-      });
+      await waitForPromptDismissal();
     });
 
     it('does not close tab if its save promise returns false', async () => {
-      const dirtyTab = createTab({
-        isDirty: true,
-        entityId: '/path/to/testfile.ts',
-      });
-      const panel = createPanel({ tabs: [dirtyTab] });
+      await confirmDirtyFile({ entityId: '/path/to/testfile.ts' });
 
-      renderPanel(panel, true);
+      chooseCloseAction('Save');
 
-      const closeButton = screen.getByLabelText(/close file/i);
-      fireEvent.click(closeButton);
-
-      await waitFor(() => {
-        expect(screen.getByText('Do you want to save changes?')).toBeInTheDocument();
-      });
-
-      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-
-      await act(async () => {
-        completeSave({
-          kind: 'file',
-          filePath: '/path/to/testfile.ts',
-          success: false,
-        });
+      await completeSave({
+        kind: 'file',
+        filePath: '/path/to/testfile.ts',
+        success: false,
       });
 
       expect(mockCloseTab).not.toHaveBeenCalled();
 
-      await waitFor(() => {
-        expect(screen.queryByText('Do you want to save changes?')).not.toBeInTheDocument();
-      });
+      await waitForPromptDismissal();
     });
 
     it('ignores another document owner finishing its save', async () => {
-      const dirtyTab = createTab({
-        isDirty: true,
-        entityId: '/path/to/testfile.ts',
-      });
-      const panel = createPanel({ tabs: [dirtyTab] });
+      await confirmDirtyFile({ entityId: '/path/to/testfile.ts' });
 
-      renderPanel(panel, true);
+      chooseCloseAction('Save');
 
-      const closeButton = screen.getByLabelText(/close file/i);
-      fireEvent.click(closeButton);
-
-      await waitFor(() => {
-        expect(screen.getByText('Do you want to save changes?')).toBeInTheDocument();
-      });
-
-      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-
-      await act(async () => {
-        completeSave({
-          kind: 'file',
-          filePath: '/different/file.ts',
-          success: true,
-        });
+      await completeSave({
+        kind: 'file',
+        filePath: '/different/file.ts',
+        success: true,
       });
 
       expect(mockCloseTab).not.toHaveBeenCalled();
