@@ -238,12 +238,13 @@ function parseBundle(value: unknown, errors: string[]): DeepShareBundleV1 | null
   if (schema !== DEEP_SHARE_SCHEMA) errors.push(`schema must be ${DEEP_SHARE_SCHEMA}`);
   const appVersion = requireText(input.appVersion, 'appVersion', errors);
   const createdAt = requireTimestamp(input.createdAt, 'createdAt', errors);
-  const source = parseSource(input.source, errors);
-  const parent = parseParent(input.parent, errors);
+  const source = readSource(input.source, 'source', errors);
+  const parent =
+    input.parent === null ? null : (readParent(input.parent, 'parent', errors) ?? undefined);
   const manifest = parseManifest(input.manifest, errors);
   const files = parseArray(input.files, 'files', errors, parseFile);
   const chats = parseArray(input.chats, 'chats', errors, parseChat);
-  const limits = parseLimits(input.limits, errors);
+  const limits = readLimits(input.limits, 'limits', errors);
   const contentSha256 = requireSha256(input.contentSha256, 'contentSha256', errors);
 
   if (
@@ -275,76 +276,60 @@ function parseBundle(value: unknown, errors: string[]): DeepShareBundleV1 | null
   };
 }
 
-function parseSource(value: unknown, errors: string[]): DeepShareBundleV1['source'] | null {
-  const input = requireRecord(value, 'source', errors);
-  if (!input) return null;
-  rejectExtraFields(
-    input,
-    [
-      'workspaceId',
-      'workspaceName',
-      'artifact',
-      'pinnedVersionId',
-      'pinnedVersionNumber',
-      'pinnedVersionContentSha256',
-    ],
-    'source',
-    errors
-  );
-  const workspaceId = requireId(input.workspaceId, 'source.workspaceId', errors);
-  const workspaceName = requireText(input.workspaceName, 'source.workspaceName', errors);
-  const artifact = parseArtifactRef(input.artifact, 'source.artifact', errors);
-  const pinnedVersionId = requireId(input.pinnedVersionId, 'source.pinnedVersionId', errors);
-  const pinnedVersionNumber = requirePositiveInteger(
-    input.pinnedVersionNumber,
-    'source.pinnedVersionNumber',
-    errors
-  );
-  const pinnedVersionContentSha256 = requireSha256(
-    input.pinnedVersionContentSha256,
-    'source.pinnedVersionContentSha256',
-    errors
-  );
-  if (
-    !workspaceId ||
-    !workspaceName ||
-    !artifact ||
-    !pinnedVersionId ||
-    pinnedVersionNumber === null ||
-    !pinnedVersionContentSha256
-  ) {
-    return null;
-  }
-  return {
-    workspaceId,
-    workspaceName,
-    artifact,
-    pinnedVersionId,
-    pinnedVersionNumber,
-    pinnedVersionContentSha256,
+type FieldReader<T> = (value: unknown, label: string, errors: string[]) => T | null;
+
+function readFields<T extends object>(fields: {
+  [K in keyof T]-?: FieldReader<T[K]>;
+}): FieldReader<T> {
+  const keys = Object.keys(fields) as Array<keyof T & string>;
+  return (value, label, errors) => {
+    const input = requireRecord(value, label, errors);
+    if (!input) return null;
+    rejectExtraFields(input, keys, label, errors);
+    const result: Partial<T> = {};
+    let complete = true;
+    for (const key of keys) {
+      const parsed = fields[key](input[key], `${label}.${key}`, errors);
+      if (parsed === null) complete = false;
+      else result[key] = parsed;
+    }
+    return complete ? (result as T) : null;
   };
 }
 
-function parseParent(value: unknown, errors: string[]): DeepShareParentRef | null | undefined {
-  if (value === null) return null;
-  const input = requireRecord(value, 'parent', errors);
-  if (!input) return undefined;
-  rejectExtraFields(
-    input,
-    ['shareId', 'sourceArtifactId', 'bundleContentSha256'],
-    'parent',
-    errors
-  );
-  const shareId = requireId(input.shareId, 'parent.shareId', errors);
-  const sourceArtifactId = requireId(input.sourceArtifactId, 'parent.sourceArtifactId', errors);
-  const bundleContentSha256 = requireSha256(
-    input.bundleContentSha256,
-    'parent.bundleContentSha256',
-    errors
-  );
-  if (!shareId || !sourceArtifactId || !bundleContentSha256) return undefined;
-  return { shareId, sourceArtifactId, bundleContentSha256 };
-}
+const readArtifactType: FieldReader<DeepShareArtifactType> = (value, label, errors) =>
+  requireLiteral(value, DEEP_SHARE_ARTIFACT_TYPES, label, errors);
+
+const readSource = readFields<DeepShareBundleV1['source']>({
+  workspaceId: requireId,
+  workspaceName: requireText,
+  artifact: readFields<DeepShareArtifactRef>({
+    id: requireId,
+    type: readArtifactType,
+    name: requireText,
+  }),
+  pinnedVersionId: requireId,
+  pinnedVersionNumber: requirePositiveInteger,
+  pinnedVersionContentSha256: requireSha256,
+});
+
+const readParent = readFields<DeepShareParentRef>({
+  shareId: requireId,
+  sourceArtifactId: requireId,
+  bundleContentSha256: requireSha256,
+});
+
+const readLimits = readFields<ShareBundleLimits>({
+  maxFileBytes: requirePositiveInteger,
+  maxBundleBytes: requirePositiveInteger,
+  maxFiles: requirePositiveInteger,
+});
+
+const readReference = readFields<PortableChatReferenceV1>({
+  artifactId: requireId,
+  artifactType: readArtifactType,
+  label: requireText,
+});
 
 function parseManifest(value: unknown, errors: string[]): DeepShareManifestV1 | null {
   const input = requireRecord(value, 'manifest', errors);
@@ -375,20 +360,6 @@ function parseManifest(value: unknown, errors: string[]): DeepShareManifestV1 | 
     return null;
   }
   return { rootArtifactId, artifacts, relationships, files, chats, omissions };
-}
-
-function parseArtifactRef(
-  value: unknown,
-  label: string,
-  errors: string[]
-): DeepShareArtifactRef | null {
-  const input = requireRecord(value, label, errors);
-  if (!input) return null;
-  rejectExtraFields(input, ['id', 'type', 'name'], label, errors);
-  const id = requireId(input.id, `${label}.id`, errors);
-  const type = requireLiteral(input.type, DEEP_SHARE_ARTIFACT_TYPES, `${label}.type`, errors);
-  const name = requireText(input.name, `${label}.name`, errors);
-  return id && type && name ? { id, type, name } : null;
 }
 
 function parseManifestArtifact(
@@ -589,50 +560,11 @@ function parseMessage(
     `${label}.references`,
     errors,
     (entry, referenceIndex, xs) =>
-      parseReference(entry, chatIndex, messageIndex, referenceIndex, xs)
+      readReference(entry, `${label}.references[${referenceIndex}]`, xs)
   );
   return id && role && content !== null && createdAt && references
     ? { id, role, content, createdAt, references }
     : null;
-}
-
-function parseReference(
-  value: unknown,
-  chatIndex: number,
-  messageIndex: number,
-  referenceIndex: number,
-  errors: string[]
-): PortableChatReferenceV1 | null {
-  const label = `chats[${chatIndex}].messages[${messageIndex}].references[${referenceIndex}]`;
-  const input = requireRecord(value, label, errors);
-  if (!input) return null;
-  rejectExtraFields(input, ['artifactId', 'artifactType', 'label'], label, errors);
-  const artifactId = requireId(input.artifactId, `${label}.artifactId`, errors);
-  const artifactType = requireLiteral(
-    input.artifactType,
-    DEEP_SHARE_ARTIFACT_TYPES,
-    `${label}.artifactType`,
-    errors
-  );
-  const displayLabel = requireText(input.label, `${label}.label`, errors);
-  return artifactId && artifactType && displayLabel
-    ? { artifactId, artifactType, label: displayLabel }
-    : null;
-}
-
-function parseLimits(value: unknown, errors: string[]): ShareBundleLimits | null {
-  const input = requireRecord(value, 'limits', errors);
-  if (!input) return null;
-  rejectExtraFields(input, ['maxFileBytes', 'maxBundleBytes', 'maxFiles'], 'limits', errors);
-  const maxFileBytes = requirePositiveInteger(input.maxFileBytes, 'limits.maxFileBytes', errors);
-  const maxBundleBytes = requirePositiveInteger(
-    input.maxBundleBytes,
-    'limits.maxBundleBytes',
-    errors
-  );
-  const maxFiles = requirePositiveInteger(input.maxFiles, 'limits.maxFiles', errors);
-  if (maxFileBytes === null || maxBundleBytes === null || maxFiles === null) return null;
-  return { maxFileBytes, maxBundleBytes, maxFiles };
 }
 
 function validateBundleReferences(bundle: DeepShareBundleV1, errors: string[]): void {
