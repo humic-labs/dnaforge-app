@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { access, lstat, readFile, readdir } from 'node:fs/promises';
-import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { access, readdir } from 'node:fs/promises';
+import { basename, dirname, extname, join, resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { isDeepStrictEqual } from 'node:util';
 import type { RegistryTableMappingDecision } from '../../shared/benchling-registry-table-review';
@@ -2713,53 +2713,4 @@ function safeLocalIntakeFailureMessage(error: unknown): string {
         'A Benchling migration is already running. Finish or discard it before importing another export.',
     } as const
   )[error.code];
-}
-
-export async function validateProjectedFilesStructurally(
-  input: LocalBundleRenderValidationInput
-): Promise<MigrationRenderCheck[]> {
-  const receiptBySource = new Map(
-    input.receipts.map((receipt) => [receipt.sourceObjectId, receipt])
-  );
-  return Promise.all(
-    input.selectedSourceObjectIds.map(async (sourceObjectId) => {
-      const receipt = receiptBySource.get(sourceObjectId);
-      if (!receipt) {
-        return { sourceObjectId, passed: false, message: 'Projection receipt is missing.' };
-      }
-      const destinationPath = resolve(input.run.workspacePath, receipt.destinationPath);
-      const relativeDestination = relative(resolve(input.run.workspacePath), destinationPath);
-      if (
-        relativeDestination.length === 0 ||
-        relativeDestination === '..' ||
-        relativeDestination.startsWith(`..${sep}`) ||
-        isAbsolute(relativeDestination)
-      ) {
-        return { sourceObjectId, passed: false, message: 'Projection path escaped the workspace.' };
-      }
-      try {
-        const stats = await lstat(destinationPath);
-        if (!stats.isFile() || stats.isSymbolicLink() || stats.size === 0) {
-          return {
-            sourceObjectId,
-            passed: false,
-            message: 'Projected content is not a non-empty file.',
-          };
-        }
-        const bytes = await readFile(destinationPath);
-        return {
-          sourceObjectId,
-          passed: bytes.byteLength > 0,
-          ...(bytes.byteLength > 0 ? {} : { message: 'Projected content is empty.' }),
-        };
-      } catch (error) {
-        return {
-          sourceObjectId,
-          passed: false,
-          message:
-            error instanceof Error ? error.message : 'Projected content could not be opened.',
-        };
-      }
-    })
-  );
 }

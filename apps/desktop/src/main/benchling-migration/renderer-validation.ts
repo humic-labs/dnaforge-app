@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 import { lstat } from 'node:fs/promises';
 import { isAbsolute, resolve, sep } from 'node:path';
 import type { Worker } from 'node:worker_threads';
-import type { BrowserWindow } from 'electron';
 import {
   BENCHLING_MIGRATION_RENDER_VALIDATION_MAX_ITEMS,
   BENCHLING_MIGRATION_RENDER_VALIDATION_VERSION,
@@ -28,7 +27,6 @@ export type RendererMigrationRenderValidatorOptions = {
 };
 
 export function createRendererMigrationRenderValidator(
-  _getMainWindow: () => BrowserWindow | null = () => null,
   options: RendererMigrationRenderValidatorOptions = {}
 ): (input: LocalBundleRenderValidationInput) => Promise<MigrationRenderCheck[]> {
   const timeoutMs = options.timeoutMs ?? DEFAULT_RENDER_VALIDATION_TIMEOUT_MS;
