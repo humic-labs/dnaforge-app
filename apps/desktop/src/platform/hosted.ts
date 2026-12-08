@@ -1,3 +1,9 @@
+import {
+  createBrowserComputeProviderFallbacks,
+  createBrowserFastaFallbacks,
+  createBrowserPlatformFallbacks,
+} from './browser-platform-fallbacks';
+import { desktopUnavailable } from './unavailable-bridge';
 import { createDesktopPreviewFallbacks } from './desktop-preview-fallbacks';
 import type { PlatformBridge } from './types';
 import { userMessage } from '@waypoint/user-messages';
@@ -103,11 +109,11 @@ const hostedWorkspaceTarget = hostedSectionTarget<PlatformBridge['workspace']>({
   }),
 });
 
+const browserFallbacks = createBrowserPlatformFallbacks();
+
 const hostedImplemented: Partial<PlatformBridge> = {
   googleSheets: googleSheetsUnavailable,
-  hostedAi: {
-    readIncludedAllowance: async () => ({ status: 'unavailable', code: 'not_configured' }),
-  },
+  hostedAi: browserFallbacks.hostedAi,
   runtime: {
     ...unavailableMemoryPressure,
     getProfile: () => HOSTED_PROFILE,
@@ -167,10 +173,7 @@ const hostedImplemented: Partial<PlatformBridge> = {
     referenceAssetPublicationRoot: async () => '/hosted/reference-publication',
     projectRoot: async () => null,
   },
-  app: {
-    reportDirtyState: () => undefined,
-    saveAllDone: () => undefined,
-  },
+  app: browserFallbacks.app,
   update: {
     install: async () => ({
       status: 'failed',
@@ -192,7 +195,7 @@ const hostedImplemented: Partial<PlatformBridge> = {
     prepare: async () => unavailable('genomeCredentials.prepare'),
     remove: async (authRef) => ({ authRef, removed: false }),
   },
-  workspaceMutations: { onLifecycle: () => () => undefined },
+  workspaceMutations: browserFallbacks.workspaceMutations,
   fileAssociations: {
     ...createDesktopPreviewFallbacks(),
     readPreviewBytes: async () => unavailable('fileAssociations.readPreviewBytes'),
@@ -210,20 +213,7 @@ const hostedImplemented: Partial<PlatformBridge> = {
     listSavedEntityRowVersions: async () => unavailable('db.listSavedEntityRowVersions'),
     recoverSavedEntityRowVersion: async () => unavailable('db.recoverSavedEntityRowVersion'),
     health: async () => unavailable('db.health'),
-    assertCanonicalSequenceSource: async () => {
-      throw new Error(
-        'FASTA_KIND_UNSUPPORTED: Canonical FASTA source authority requires Electron.'
-      );
-    },
-    getFastaKindReadAuthority: async () => {
-      throw new Error('FASTA_KIND_UNSUPPORTED: Native FASTA kind authority requires Electron.');
-    },
-    getFastaKindAuthority: async () => {
-      throw new Error('FASTA_KIND_UNSUPPORTED: Native FASTA kind inspection requires Electron.');
-    },
-    classifyFasta: async () => {
-      throw new Error('FASTA_KIND_UNSUPPORTED: Native FASTA classification requires Electron.');
-    },
+    ...createBrowserFastaFallbacks(),
     createEntityReference: hostedChatDb.createEntityReference,
     updateEntityReference: hostedChatDb.updateEntityReference,
     deleteEntityReference: hostedChatDb.deleteEntityReference,
@@ -297,15 +287,7 @@ const hostedImplemented: Partial<PlatformBridge> = {
     execute: async () => unavailable('notebook.execute'),
     onChanged: () => () => undefined,
   },
-  administration: {
-    execute: async () => ({
-      kind: 'failed',
-      code: 'ADMINISTRATION_UNAVAILABLE',
-      message: 'Native administration is unavailable in this runtime.',
-      stateChanged: false,
-    }),
-    onChanged: () => () => {},
-  },
+  administration: browserFallbacks.administration,
   lims: hostedLims,
   genome: hostedGenome,
   referenceAssets: hostedReferenceAssets,
@@ -348,7 +330,8 @@ const hostedImplemented: Partial<PlatformBridge> = {
     setZoomLevel: async () => ({ status: 'unavailable' }),
   },
   shell: {
-    savedFileSource: async () => {throw new Error('Saved native file versions require the desktop application.');},
+    savedFileSource: async () =>
+      desktopUnavailable('Saved native file versions require the desktop application.'),
     projectHistory: async () => unavailable('shell.projectHistory'),
     onProjectHistoryChanged: () => () => undefined,
     revealItemInDir: async () => unavailable('shell.revealItemInDir'),
@@ -367,41 +350,11 @@ const hostedImplemented: Partial<PlatformBridge> = {
     retain: async () => unavailable('molecularData.retain'),
     load: async () => unavailable('molecularData.load'),
   },
-  molecularCatalog: {
-    register: async () => {
-      throw new Error('The shared structure catalog requires the desktop app.');
-    },
-    list: async () => [],
-    load: async () => {
-      throw new Error('The shared structure catalog requires the desktop app.');
-    },
-  },
+  molecularCatalog: browserFallbacks.molecularCatalog,
   compute: {
-    recoverLegacyResult: async () => {
-      throw new Error('Compute recovery is only available in the desktop app.');
-    },
-    listProviders: async () => [],
-    installManifest: async () => ({
-      ok: false,
-      kind: 'sidecar_unavailable',
-      message: 'Custom compute endpoints are only available in the desktop app.',
-    }),
-    removeCustomProvider: async () => ({
-      ok: false,
-      kind: 'not_found',
-      message: 'Custom compute endpoints are only available in the desktop app.',
-    }),
-    connect: async () => ({
-      ok: false,
-      kind: 'sidecar_unavailable',
-      message: 'Local compute providers are only available in the desktop app.',
-    }),
-    test: async () => ({
-      ok: false,
-      kind: 'sidecar_unavailable',
-      message: 'Local compute providers are only available in the desktop app.',
-    }),
-    disconnect: async (providerId) => ({ ok: true, providerId, removed: false }),
+    ...createBrowserComputeProviderFallbacks(
+      'Local compute providers are only available in the desktop app.'
+    ),
     recordJobIntent: async () => unavailable('compute.recordJobIntent'),
     markJobSubmitted: async () => null,
     markJobFailed: async () => null,
@@ -425,21 +378,7 @@ const hostedImplemented: Partial<PlatformBridge> = {
       return failClosed(`cloudSync.${String(prop)}`);
     },
   }),
-  analytics: {
-    getRuntimeConfig: async () => null,
-    writeTableNotebookReceipt: async () => false,
-    getOptIn: async () => false,
-    persistConsent: async () => undefined,
-    syncContext: async () => ({
-      accepted: false,
-      authority: {
-        actorKind: 'unknown',
-        executionMode: 'interactive',
-        impersonated: false,
-      },
-    }),
-    setConsent: async () => undefined,
-  },
+  analytics: browserFallbacks.analytics,
   feedback: {
     ...createHostedFeedback(),
     report: async () => ({
@@ -451,25 +390,14 @@ const hostedImplemented: Partial<PlatformBridge> = {
       partialEffects: [],
     }),
   },
-  agentTools: {
-    onCall: () => () => undefined,
-    onCancel: () => () => undefined,
-    respond: () => undefined,
-  },
+  agentTools: browserFallbacks.agentTools,
   agentConfirm: hostedAgentConfirm,
   agentCapabilities: createHostedAgentCapabilities(),
   agentAttachments: createHostedAgentAttachments(),
   agentSdk: createHostedAgentSdk(),
   agentSession: createHostedAgentSession(),
-  conversationLedger: {
-    appendEvent: async () => ({ ok: false, event: null }),
-    unlinkConversation: async () => ({ ok: true }),
-  },
-  largeFileImportDialog: {
-    onRequest: () => () => undefined,
-    onCancel: () => () => undefined,
-    respond: () => undefined,
-  },
+  conversationLedger: browserFallbacks.conversationLedger,
+  largeFileImportDialog: browserFallbacks.largeFileImportDialog,
   convertFileSrc: async (filePath) => filePath,
   fs: new Proxy(hostedFsTarget, {
     get(target, prop, receiver) {

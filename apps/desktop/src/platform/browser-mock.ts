@@ -1,3 +1,8 @@
+import {
+  createBrowserComputeProviderFallbacks,
+  createBrowserFastaFallbacks,
+  createBrowserPlatformFallbacks,
+} from './browser-platform-fallbacks';
 import { createDesktopPreviewFallbacks } from './desktop-preview-fallbacks';
 import {
   INSERT_CHAT_TURN_SQL,
@@ -44,7 +49,7 @@ import {
 import { createBrowserMockBenchlingMigrationBridge } from './browser-mock-benchling-migration';
 import { createBrowserMockKeyring } from './browser-mock-keyring';
 import { createBrowserMockLimsBridge, resetBrowserMockLimsState } from './browser-mock-lims';
-import { createUnavailablePort } from './unavailable-bridge';
+import { createUnavailablePort, desktopUnavailable } from './unavailable-bridge';
 import { BUILT_IN_AGENT_PERMISSION_CATALOG } from '../shared/agent-permissions';
 
 type BrowserMockApiEnv = { readonly VITE_API_URL?: string };
@@ -107,11 +112,11 @@ async function browserRegisteredProjects(): Promise<AuthorizedProjectFolder[]> {
   });
 }
 
+const browserFallbacks = createBrowserPlatformFallbacks();
+
 export const browserMockBridge: PlatformBridge = {
   googleSheets: googleSheetsUnavailable,
-  hostedAi: {
-    readIncludedAllowance: async () => ({ status: 'unavailable', code: 'not_configured' }),
-  },
+  hostedAi: browserFallbacks.hostedAi,
   runtime: {
     ...unavailableMemoryPressure,
     getProfile: () => ({
@@ -146,22 +151,10 @@ export const browserMockBridge: PlatformBridge = {
     }),
   },
   molecularData: {
-    retain: async () => {
-      throw new Error('Retaining molecular data requires the desktop app.');
-    },
-    load: async () => {
-      throw new Error('Loading molecular data requires the desktop app.');
-    },
+    retain: async () => desktopUnavailable('Retaining molecular data requires the desktop app.'),
+    load: async () => desktopUnavailable('Loading molecular data requires the desktop app.'),
   },
-  molecularCatalog: {
-    register: async () => {
-      throw new Error('The shared structure catalog requires the desktop app.');
-    },
-    list: async () => [],
-    load: async () => {
-      throw new Error('The shared structure catalog requires the desktop app.');
-    },
-  },
+  molecularCatalog: browserFallbacks.molecularCatalog,
   scientificDocuments: {
     read: async () => ({
       ok: false,
@@ -192,21 +185,13 @@ export const browserMockBridge: PlatformBridge = {
     mutate: async () => projectWorkUnavailable(),
   },
   scientificObjects: {
-    catalog: async () => {
-      throw new Error('Scientific objects are unavailable in this workspace.');
-    },
-    reconcileProjections: async () => {
-      throw new Error('Scientific objects are unavailable in this workspace.');
-    },
-    list: async () => {
-      throw new Error('Scientific objects are unavailable in this workspace.');
-    },
-    read: async () => {
-      throw new Error('Scientific objects are unavailable in this workspace.');
-    },
-    submit: async () => {
-      throw new Error('Scientific objects are unavailable in this workspace.');
-    },
+    catalog: async () =>
+      desktopUnavailable('Scientific objects are unavailable in this workspace.'),
+    reconcileProjections: async () =>
+      desktopUnavailable('Scientific objects are unavailable in this workspace.'),
+    list: async () => desktopUnavailable('Scientific objects are unavailable in this workspace.'),
+    read: async () => desktopUnavailable('Scientific objects are unavailable in this workspace.'),
+    submit: async () => desktopUnavailable('Scientific objects are unavailable in this workspace.'),
   },
   fileAssociations: {
     ...createDesktopPreviewFallbacks(),
@@ -290,32 +275,15 @@ export const browserMockBridge: PlatformBridge = {
   },
   benchlingMigration: createBrowserMockBenchlingMigrationBridge(),
   db: withDurableBrowserSettings({
-    savedRowRecoveryGenerations: async () => {
-      throw new Error('Saved SQLite recovery requires Electron.');
-    },
-    listSavedEntityRowVersions: async () => {
-      throw new Error('Saved SQLite recovery requires Electron.');
-    },
-    recoverSavedEntityRowVersion: async () => {
-      throw new Error('Saved SQLite recovery requires Electron.');
-    },
-    health: async () => {
-      throw new Error('Native SQLite connection diagnostics require Electron.');
-    },
-    assertCanonicalSequenceSource: async () => {
-      throw new Error(
-        'FASTA_KIND_UNSUPPORTED: Canonical FASTA source authority requires Electron.'
-      );
-    },
-    getFastaKindReadAuthority: async () => {
-      throw new Error('FASTA_KIND_UNSUPPORTED: Native FASTA kind authority requires Electron.');
-    },
-    getFastaKindAuthority: async () => {
-      throw new Error('FASTA_KIND_UNSUPPORTED: Native FASTA kind inspection requires Electron.');
-    },
-    classifyFasta: async () => {
-      throw new Error('FASTA_KIND_UNSUPPORTED: Native FASTA classification requires Electron.');
-    },
+    savedRowRecoveryGenerations: async () =>
+      desktopUnavailable('Saved SQLite recovery requires Electron.'),
+    listSavedEntityRowVersions: async () =>
+      desktopUnavailable('Saved SQLite recovery requires Electron.'),
+    recoverSavedEntityRowVersion: async () =>
+      desktopUnavailable('Saved SQLite recovery requires Electron.'),
+    health: async () =>
+      desktopUnavailable('Native SQLite connection diagnostics require Electron.'),
+    ...createBrowserFastaFallbacks(),
     createEntityReference: async (row) => (await getMockDb()).createEntityReference(row),
     updateEntityReference: async (id, updates) =>
       (await getMockDb()).updateEntityReference(id, updates),
@@ -674,51 +642,35 @@ export const browserMockBridge: PlatformBridge = {
     'Native notebook commands require the desktop runtime.',
     { onChanged: () => () => undefined }
   ),
-  administration: {
-    execute: async () => ({
-      kind: 'failed',
-      code: 'ADMINISTRATION_UNAVAILABLE',
-      message: 'Native administration is unavailable in this runtime.',
-      stateChanged: false,
-    }),
-    onChanged: () => () => {},
-  },
+  administration: browserFallbacks.administration,
   lims: createBrowserMockLimsBridge(async () => {
     const db = await getMockDb();
     return db.select<Array<{ id: number; name: string }>>('SELECT id, name FROM workspaces');
   }),
   fs: {
     listDirtyDocuments: async () => [],
-    settleDirtyDocuments: async () => {
-      throw new Error('Native dirty documents require the desktop runtime.');
-    },
+    settleDirtyDocuments: async () =>
+      desktopUnavailable('Native dirty documents require the desktop runtime.'),
     onDirtyDocumentsChanged: () => () => {},
-    sequenceDocument: async () => {
-      throw new Error('Native sequence documents require the desktop runtime.');
-    },
+    sequenceDocument: async () =>
+      desktopUnavailable('Native sequence documents require the desktop runtime.'),
     isSequenceDocumentAvailable: async () => false,
-    retainLegacySequenceDraft: async () => {
-      throw new Error('Native sequence recovery requires the desktop runtime.');
-    },
-    completeLegacySequenceDraftMigration: async () => {
-      throw new Error('Native sequence recovery requires the desktop runtime.');
-    },
+    retainLegacySequenceDraft: async () =>
+      desktopUnavailable('Native sequence recovery requires the desktop runtime.'),
+    completeLegacySequenceDraftMigration: async () =>
+      desktopUnavailable('Native sequence recovery requires the desktop runtime.'),
     subscribeSequenceDocuments: () => () => {},
     onFileDocumentFlush: () => () => {},
     acknowledgeFileDocumentFlush: async () => false,
-    completeLegacyFileDraftMigration: async () => {
-      throw new Error('Native draft migration requires the desktop runtime.');
-    },
-    retainLegacyFileDraft: async () => {
-      throw new Error('Native draft migration requires the desktop runtime.');
-    },
+    completeLegacyFileDraftMigration: async () =>
+      desktopUnavailable('Native draft migration requires the desktop runtime.'),
+    retainLegacyFileDraft: async () =>
+      desktopUnavailable('Native draft migration requires the desktop runtime.'),
     assertFileDocumentsClean: async () => {},
-    fileDocument: async () => {
-      throw new Error('Native file documents require the desktop runtime.');
-    },
-    tableDocument: async () => {
-      throw new Error('Native table documents require the desktop runtime.');
-    },
+    fileDocument: async () =>
+      desktopUnavailable('Native file documents require the desktop runtime.'),
+    tableDocument: async () =>
+      desktopUnavailable('Native table documents require the desktop runtime.'),
     subscribeFileDocuments: () => () => {},
     beginWorkspaceMutation: async () => 'browser-workspace-mutation',
     endWorkspaceMutation: async () => undefined,
@@ -779,39 +731,28 @@ export const browserMockBridge: PlatformBridge = {
     publishSequenceMetadataRevision: async () => {
       throw new UserMessageError('metadata.revisionsNeedDesktop');
     },
-    recoverLegacySequenceMetadataTransaction: async () => {
-      throw new Error('Legacy sequence metadata recovery requires the desktop app.');
-    },
-    publishAcceptedAssemblyRevision: async () => {
-      throw new Error('Accepted assembly revisions require the desktop app.');
-    },
-    publishSequenceUserAttachmentMutation: async () => {
-      throw new Error('User attachment revisions require the desktop app.');
-    },
-    previewSequenceRestore: async () => {
-      throw new Error('Sequence Restore requires the desktop app.');
-    },
-    applySequenceRestore: async () => {
-      throw new Error('Sequence Restore requires the desktop app.');
-    },
-    publishSequenceAlignmentHistory: async () => {
-      throw new Error('Native alignment history requires the desktop app.');
-    },
-    prepareSequenceEvidenceRun: async () => {
-      throw new Error('Sequence evidence requires the desktop app.');
-    },
-    activateSequenceEvidenceRun: async () => {
-      throw new Error('Sequence evidence requires the desktop app.');
-    },
-    completeSequenceEvidenceRun: async () => {
-      throw new Error('Sequence evidence requires the desktop app.');
-    },
-    failSequenceEvidenceRun: async () => {
-      throw new Error('Sequence evidence requires the desktop app.');
-    },
-    appendSequenceEvidenceState: async () => {
-      throw new Error('Sequence evidence requires the desktop app.');
-    },
+    recoverLegacySequenceMetadataTransaction: async () =>
+      desktopUnavailable('Legacy sequence metadata recovery requires the desktop app.'),
+    publishAcceptedAssemblyRevision: async () =>
+      desktopUnavailable('Accepted assembly revisions require the desktop app.'),
+    publishSequenceUserAttachmentMutation: async () =>
+      desktopUnavailable('User attachment revisions require the desktop app.'),
+    previewSequenceRestore: async () =>
+      desktopUnavailable('Sequence Restore requires the desktop app.'),
+    applySequenceRestore: async () =>
+      desktopUnavailable('Sequence Restore requires the desktop app.'),
+    publishSequenceAlignmentHistory: async () =>
+      desktopUnavailable('Native alignment history requires the desktop app.'),
+    prepareSequenceEvidenceRun: async () =>
+      desktopUnavailable('Sequence evidence requires the desktop app.'),
+    activateSequenceEvidenceRun: async () =>
+      desktopUnavailable('Sequence evidence requires the desktop app.'),
+    completeSequenceEvidenceRun: async () =>
+      desktopUnavailable('Sequence evidence requires the desktop app.'),
+    failSequenceEvidenceRun: async () =>
+      desktopUnavailable('Sequence evidence requires the desktop app.'),
+    appendSequenceEvidenceState: async () =>
+      desktopUnavailable('Sequence evidence requires the desktop app.'),
     writeWorkspaceBinaryFileAtomic: async (input) => {
       const normalizedRoot = input.workspaceRoot.replace(/\\/g, '/').replace(/\/+$/, '');
       const normalizedPath = input.path.replace(/\\/g, '/');
@@ -1031,68 +972,47 @@ export const browserMockBridge: PlatformBridge = {
     'Sequence data layers require the native desktop owner.'
   ),
   trackViews: {
-    command: async () => {
-      throw new Error('Native Track View commands require the desktop app.');
-    },
+    command: async () => desktopUnavailable('Native Track View commands require the desktop app.'),
     locations: async () => ({
       defaultDirectory: '/tmp/waypoint-mock/Track views',
       homeDirectory: '/tmp',
     }),
     list: async () => ({ views: [], errors: [] }),
-    read: async () => {
-      throw new Error('Saved Track views require the desktop app.');
-    },
-    save: async () => {
-      throw new Error('Saving Track views requires the desktop app.');
-    },
+    read: async () => desktopUnavailable('Saved Track views require the desktop app.'),
+    save: async () => desktopUnavailable('Saving Track views requires the desktop app.'),
   },
   molecularDocuments: {
     resolveImportedCoordinate: async () => null,
-    reconcileSourceLinks: async () => {
-      throw new Error('Molecular document source projection requires the desktop app.');
-    },
-    read: async () => {
-      throw new Error('Molecular documents require the desktop app.');
-    },
-    save: async () => {
-      throw new Error('Saving molecular documents requires the desktop app.');
-    },
+    reconcileSourceLinks: async () =>
+      desktopUnavailable('Molecular document source projection requires the desktop app.'),
+    read: async () => desktopUnavailable('Molecular documents require the desktop app.'),
+    save: async () => desktopUnavailable('Saving molecular documents requires the desktop app.'),
   },
   trackStore: {
     root: async () => '/tmp/waypoint-mock/tracks',
     listAssemblies: async () => [],
     listTracks: async () => [],
-    readMeta: async () => {
-      throw new Error('The track store requires the desktop app.');
-    },
-    readTrackFile: async () => {
-      throw new Error('The track store requires the desktop app.');
-    },
+    readMeta: async () => desktopUnavailable('The track store requires the desktop app.'),
+    readTrackFile: async () => desktopUnavailable('The track store requires the desktop app.'),
     refresh: async () => ({ seeded: 0 }),
   },
   referenceAssets: {
     setOpenVersions: async () => {},
     importLocal: async () => ({ status: 'cancelled' }),
-    importHubGenome: async () => {
-      throw new Error('Assembly hub import is Electron-only.');
-    },
+    importHubGenome: async () => desktopUnavailable('Assembly hub import is Electron-only.'),
     listLocal: async () => [],
     getLocalPreparationStatus: async () => null,
-    retryLocal: async () => {
-      throw new Error('Local reference retry is Electron-only.');
-    },
+    retryLocal: async () => desktopUnavailable('Local reference retry is Electron-only.'),
     listHosted: async () => [],
     getHostedPreparationStatus: async () => null,
-    installHosted: async () => {
-      throw new Error('Hosted reference installation is Electron-only.');
-    },
+    installHosted: async () =>
+      desktopUnavailable('Hosted reference installation is Electron-only.'),
     onPreparationProgress: () => () => {},
     onHostedInstallProgress: () => () => {},
   },
   workspace: {
-    resolveProjectRoot: async () => {
-      throw new Error('Native project root admission requires the desktop application.');
-    },
+    resolveProjectRoot: async () =>
+      desktopUnavailable('Native project root admission requires the desktop application.'),
     listRegisteredProjects: browserRegisteredProjects,
     resolveRegisteredProject: async (reference) => {
       const projects = await browserRegisteredProjects();
@@ -1134,28 +1054,24 @@ ORIGIN
         createdAt: Date.now(),
       };
     },
-    importManaged: async () => {
-      throw new Error('Managed workspace import is not available in the browser mock');
-    },
+    importManaged: async () =>
+      desktopUnavailable('Managed workspace import is not available in the browser mock'),
     getOriginalDefaultProject: async () => ({
       status: 'unresolved',
       reason: 'identity-not-recorded',
       message: 'The browser fixture has no original desktop project.',
     }),
-    identifyOriginalDefaultProject: async () => {
-      throw new Error('Original project recovery requires the desktop application.');
-    },
-    recoverLegacyPrimerLibrary: async () => {
-      throw new Error('Primer library file recovery requires the desktop app.');
-    },
+    identifyOriginalDefaultProject: async () =>
+      desktopUnavailable('Original project recovery requires the desktop application.'),
+    recoverLegacyPrimerLibrary: async () =>
+      desktopUnavailable('Primer library file recovery requires the desktop app.'),
     createEmptyWorkspace: async (request) => ({
       rootPath: `/mock/empty-workspaces/${Date.now()}`,
       displayName: request?.name?.trim() || 'Untitled project',
       createdAt: Date.now(),
     }),
-    importFile: async () => {
-      throw new Error('Workspace file import is not available in the browser mock');
-    },
+    importFile: async () =>
+      desktopUnavailable('Workspace file import is not available in the browser mock'),
     relocateEntityFile: async (request) => ({
       newPath: request.newPath,
       counts: {
@@ -1164,9 +1080,7 @@ ORIGIN
         lims: { rebasedEntityIds: [], workspaceIds: [] },
       },
     }),
-    retryRelocationDelivery: async () => {
-      throw new Error('RELOCATE_DELIVERY_UNAVAILABLE');
-    },
+    retryRelocationDelivery: async () => desktopUnavailable('RELOCATE_DELIVERY_UNAVAILABLE'),
     relinkMovedEntityFile: async (request) => ({
       newPath: request.newPath,
       counts: {
@@ -1194,9 +1108,8 @@ ORIGIN
       stateChanged: false,
       partialEffects: [],
     }),
-    importFolder: async () => {
-      throw new Error('Workspace folder import is not available in the browser mock');
-    },
+    importFolder: async () =>
+      desktopUnavailable('Workspace folder import is not available in the browser mock'),
     previewImportDedup: async () => [],
     previewSequenceImport: async ({ sourcePath }) => {
       const fileName = sourcePath.replace(/\\/g, '/').split('/').pop() ?? 'sequence';
@@ -1214,15 +1127,12 @@ ORIGIN
         ],
       };
     },
-    importFileAsNewWorkspace: async () => {
-      throw new Error('Workspace-from-file import is not available in the browser mock');
-    },
-    registerImportedSequence: async () => {
-      throw new Error('Sequence registration import is not available in the browser mock');
-    },
-    registerImportedSequenceFromContent: async () => {
-      throw new Error('Sequence registration import is not available in the browser mock');
-    },
+    importFileAsNewWorkspace: async () =>
+      desktopUnavailable('Workspace-from-file import is not available in the browser mock'),
+    registerImportedSequence: async () =>
+      desktopUnavailable('Sequence registration import is not available in the browser mock'),
+    registerImportedSequenceFromContent: async () =>
+      desktopUnavailable('Sequence registration import is not available in the browser mock'),
     getPathForFile: () => '',
     purgeTrashed: async () => ({ purged: false }),
     rootStatus: async () => [],
@@ -1320,9 +1230,8 @@ ORIGIN
       scannedEntries: 0,
       errors: [],
     }),
-    reconcileNativeRecords: async () => {
-      throw new Error('Portable custom records require the desktop project engine.');
-    },
+    reconcileNativeRecords: async () =>
+      desktopUnavailable('Portable custom records require the desktop project engine.'),
     listChildren: async (request) => {
       const parentPath = request.parentRelativePath
         ? `${request.workspaceRoot.replace(/\/$/u, '')}/${request.parentRelativePath}`
@@ -1345,19 +1254,15 @@ ORIGIN
     onImportProgress: () => () => {},
   },
   shell: {
-    savedFileSource: async () => {
-      throw new Error('Saved native file versions require the desktop application.');
-    },
-    projectHistory: async () => {
-      throw new Error('Project history requires the native desktop app.');
-    },
+    savedFileSource: async () =>
+      desktopUnavailable('Saved native file versions require the desktop application.'),
+    projectHistory: async () =>
+      desktopUnavailable('Project history requires the native desktop app.'),
     onProjectHistoryChanged: () => () => undefined,
     revealItemInDir: async () => {},
     trashItem: async () => {},
     retireDesignWorkingCopy: async () => {},
-    fileTrash: async () => {
-      throw new Error('File Trash requires the native desktop app.');
-    },
+    fileTrash: async () => desktopUnavailable('File Trash requires the native desktop app.'),
     execute: async (program, args) => ({
       stdout: program === 'git' && args[0] === 'status' ? getMockGitStatusPorcelain() : '',
       stderr: '',
@@ -1593,11 +1498,7 @@ ORIGIN
     setZoomLevel: async () => ({ status: 'unavailable' }),
   },
   on: () => () => {},
-  agentTools: {
-    onCall: () => () => {},
-    onCancel: () => () => {},
-    respond: () => {},
-  },
+  agentTools: browserFallbacks.agentTools,
   agentConfirm: {
     onRequest: () => () => {},
     onCancel: () => () => {},
@@ -1606,20 +1507,13 @@ ORIGIN
     onUserInputCancel: () => () => {},
     respondUserInput: () => {},
   },
-  largeFileImportDialog: {
-    onRequest: () => () => {},
-    onCancel: () => () => {},
-    respond: () => {},
-  },
+  largeFileImportDialog: browserFallbacks.largeFileImportDialog,
   startup: {
     getState: async () => ({ loadId: 'browser', pageLoaded: true, shellReady: false }),
     isErrorReportingEnabled: async () => false,
     acknowledge: async () => true,
   },
-  app: {
-    reportDirtyState: () => {},
-    saveAllDone: () => {},
-  },
+  app: browserFallbacks.app,
   update: {
     install: async () => ({
       status: 'failed',
@@ -1631,67 +1525,42 @@ ORIGIN
   },
   keyring: createBrowserMockKeyring(),
   genomeCredentials: {
-    save: async () => {
-      throw new Error('Private genomic source credentials are only available in the desktop app.');
-    },
+    save: async () =>
+      desktopUnavailable(
+        'Private genomic source credentials are only available in the desktop app.'
+      ),
     status: async (authRef: string) => ({ authRef, connected: false }),
-    prepare: async () => {
-      throw new Error('Private genomic source credentials are only available in the desktop app.');
-    },
+    prepare: async () =>
+      desktopUnavailable(
+        'Private genomic source credentials are only available in the desktop app.'
+      ),
     remove: async (authRef: string) => ({ authRef, removed: false }),
   },
-  workspaceMutations: { onLifecycle: () => () => {} },
+  workspaceMutations: browserFallbacks.workspaceMutations,
   compute: {
-    recoverLegacyResult: async () => {
-      throw new Error('Compute recovery is only available in the desktop app.');
-    },
-    listProviders: async () => [],
-    installManifest: async () => ({
-      ok: false,
-      kind: 'sidecar_unavailable',
-      message: 'Custom compute endpoints are only available in the desktop app.',
-    }),
-    removeCustomProvider: async () => ({
-      ok: false,
-      kind: 'not_found',
-      message: 'Custom compute endpoints are only available in the desktop app.',
-    }),
-    connect: async () => ({
-      ok: false,
-      kind: 'sidecar_unavailable',
-      message: 'Compute providers are only available in the desktop app.',
-    }),
-    test: async () => ({
-      ok: false,
-      kind: 'sidecar_unavailable',
-      message: 'Compute providers are only available in the desktop app.',
-    }),
-    disconnect: async (providerId: string) => ({ ok: true, providerId, removed: false }),
-    recordJobIntent: async () => {
-      throw new Error('Compute jobs are only available in the desktop app.');
-    },
+    ...createBrowserComputeProviderFallbacks(
+      'Compute providers are only available in the desktop app.'
+    ),
+    recordJobIntent: async () =>
+      desktopUnavailable('Compute jobs are only available in the desktop app.'),
     markJobSubmitted: async () => null,
     markJobSubmissionUnknown: async () => null,
     markJobFailed: async () => null,
     markJobCanceled: async () => null,
     markJobImported: async () => null,
     listJobs: async () => [],
-    listJobsSnapshot: async () => {
-      throw new Error('Compute jobs are only available in the desktop app.');
-    },
+    listJobsSnapshot: async () =>
+      desktopUnavailable('Compute jobs are only available in the desktop app.'),
     findJob: async () => null,
   },
   cloudSync: {
-    backupWorkspace: async () => {
-      throw new Error('Cloud sync is only available in the desktop app.');
-    },
-    shareWorkspace: async () => {
-      throw new Error('Cloud sync is only available in the desktop app.');
-    },
+    backupWorkspace: async () =>
+      desktopUnavailable('Cloud sync is only available in the desktop app.'),
+    shareWorkspace: async () =>
+      desktopUnavailable('Cloud sync is only available in the desktop app.'),
     listSnapshots: async () => [],
-    restoreSnapshot: async () => {
-      throw new Error('Cloud restore is only available in the desktop app.');
-    },
+    restoreSnapshot: async () =>
+      desktopUnavailable('Cloud restore is only available in the desktop app.'),
     getStatus: async (workspaceUuid) => browserMockSyncStatus(parseWorkspaceUuid(workspaceUuid)),
     subscribeStatus: (workspaceUuid, callback) => {
       const parsedWorkspaceUuid = parseWorkspaceUuid(workspaceUuid);
@@ -2077,10 +1946,7 @@ ORIGIN
     removeAlwaysAllowRule: async () => [],
     permissionCatalog: async () => BUILT_IN_AGENT_PERMISSION_CATALOG,
   },
-  conversationLedger: {
-    appendEvent: async () => ({ ok: false, event: null }),
-    unlinkConversation: async () => ({ ok: true }),
-  },
+  conversationLedger: browserFallbacks.conversationLedger,
   config: {
     getApiUrl: async () => getBrowserMockApiUrl(),
     getSidecarStatus: async () => 'ready',
@@ -2101,20 +1967,6 @@ ORIGIN
   internalFixtures: createUnavailablePort<PlatformBridge['internalFixtures']>(
     'Internal fixtures require Electron.'
   ),
-  analytics: {
-    getRuntimeConfig: async () => null,
-    writeTableNotebookReceipt: async () => false,
-    getOptIn: async () => false,
-    persistConsent: async () => {},
-    syncContext: async () => ({
-      accepted: false,
-      authority: {
-        actorKind: 'unknown',
-        executionMode: 'interactive',
-        impersonated: false,
-      },
-    }),
-    setConsent: async () => {},
-  },
+  analytics: browserFallbacks.analytics,
   convertFileSrc: async (path) => `https://placehold.co/800x600?text=${encodeURIComponent(path)}`,
 };
