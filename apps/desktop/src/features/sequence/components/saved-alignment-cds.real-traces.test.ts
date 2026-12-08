@@ -45,7 +45,7 @@ describe('published zebrafish amer1 Sanger frameshifts', () => {
     );
   });
 
-  for (const { id, reads, expected } of manifest.cases) {
+  for (const { id, reads, expected, firstStop } of manifest.cases) {
     it('marks the covered reverse CDS for the ' + id, () => {
       expect(reads).toHaveLength(2);
       const tracks = reads.map(({ file }) => {
@@ -135,7 +135,21 @@ describe('published zebrafish amer1 Sanger frameshifts', () => {
           const start = read.rawQualityWindowStart1 - 1;
           const end = read.rawQualityWindowEnd1;
           expect(Math.min(...parsed.quality!.slice(start, end))).toBe(read.minimumFlankQuality);
-          for (let i = start; i < end; i++) {
+          const stopIndices = read.stopRawCallIndices1.map((index) => index - 1);
+          const rawStop = stopIndices.map((index) => parsed.sequence[index]).join('');
+          const codingStop =
+            read.strand === 'reverse'
+              ? rawStop
+              : reverseComplement([...rawStop].reverse().join(''));
+          expect(codingStop.toUpperCase()).toBe(firstStop.codon);
+          expect(
+            Math.min(...stopIndices.map((index) => parsed.quality![index]))
+          ).toBeGreaterThanOrEqual(30);
+          const junctionIndices = Array.from(
+            { length: end - start },
+            (_, offset) => start + offset
+          );
+          for (const i of new Set([...junctionIndices, ...stopIndices])) {
             const peak = trace!.peakPositions[i];
             const strongest = Object.entries(trace!.channels).sort(
               ([, a], [, b]) => b[peak] - a[peak]

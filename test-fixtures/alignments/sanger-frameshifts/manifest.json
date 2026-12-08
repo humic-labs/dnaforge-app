@@ -30,7 +30,12 @@
           "rawCallCount": 484,
           "rawQualityWindowStart1": 211,
           "rawQualityWindowEnd1": 219,
-          "minimumFlankQuality": 44
+          "minimumFlankQuality": 44,
+          "stopRawCallIndices1": [
+            213,
+            212,
+            211
+          ]
         },
         {
           "file": "AB1071.ab1",
@@ -40,9 +45,21 @@
           "rawCallCount": 484,
           "rawQualityWindowStart1": 234,
           "rawQualityWindowEnd1": 242,
-          "minimumFlankQuality": 33
+          "minimumFlankQuality": 33,
+          "stopRawCallIndices1": [
+            240,
+            241,
+            242
+          ]
         }
-      ]
+      ],
+      "firstStop": {
+        "sampleResidue1": 8,
+        "codon": "TGA",
+        "referenceStart1": 323,
+        "referenceEnd1": 325,
+        "sampleTranslation": "MEIATRL*"
+      }
     },
     {
       "id": "deletion",
@@ -63,7 +80,12 @@
           "rawCallCount": 477,
           "rawQualityWindowStart1": 203,
           "rawQualityWindowEnd1": 210,
-          "minimumFlankQuality": 43
+          "minimumFlankQuality": 43,
+          "stopRawCallIndices1": [
+            198,
+            197,
+            196
+          ]
         },
         {
           "file": "AB1046.ab1",
@@ -73,9 +95,21 @@
           "rawCallCount": 478,
           "rawQualityWindowStart1": 204,
           "rawQualityWindowEnd1": 211,
-          "minimumFlankQuality": 34
+          "minimumFlankQuality": 34,
+          "stopRawCallIndices1": [
+            199,
+            198,
+            197
+          ]
         }
-      ]
+      ],
+      "firstStop": {
+        "sampleResidue1": 10,
+        "codon": "TGA",
+        "referenceStart1": 309,
+        "referenceEnd1": 311,
+        "sampleTranslation": "MEIATRLVQ*"
+      }
     }
   ]
 }
