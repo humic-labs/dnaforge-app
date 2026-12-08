@@ -8,14 +8,6 @@
 import type { NebTmRequestModelSeq2 } from './nebTmRequestModelSeq2';
 import type { NebTmRequestModelWorkspaceId } from './nebTmRequestModelWorkspaceId';
 
-/**
- * : NEB Tm calculator (tmapi.neb.com) wrapper.
- *
- * Submits a primer (or forward/reverse pair) and returns NEB's authoritative
- * Tm / annealing temperature for the chosen polymerase product (Q5, ...). The
- * renderer uses this as the authoritative displayed/stored Tm when the NEB Tm
- * model is selected; the local SantaLucia calc stays the offline fallback.
- */
 export interface NebTmRequestModel {
   /**
    * Primer concentration (nM)

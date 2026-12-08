@@ -9,9 +9,7 @@ import type { QueryIdentityModel } from './queryIdentityModel';
 import type { UniProtBySequenceHitModel } from './uniProtBySequenceHitModel';
 
 export interface UniProtBySequenceResponseModel {
-  /** Sorted reviewed-first (Swiss-Prot before TrEMBL). Empty list indicates no UniProt entry has this exact sequence — caller should fall through to homology search. */
   hits: UniProtBySequenceHitModel[];
-  /** Uppercase hex MD5 we queried with. Echoed back so callers can audit / cache / display the hash that resolved their protein. */
   md5: string;
   query_identity: QueryIdentityModel;
 }

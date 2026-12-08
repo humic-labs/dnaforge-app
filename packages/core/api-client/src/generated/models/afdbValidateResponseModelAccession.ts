@@ -6,7 +6,4 @@
  * OpenAPI spec version: 0.1.0
  */
 
-/**
- * canonical UniProt accession or null on miss
- */
 export type AfdbValidateResponseModelAccession = string | null;

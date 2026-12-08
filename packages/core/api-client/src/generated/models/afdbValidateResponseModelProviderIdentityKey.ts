@@ -6,7 +6,4 @@
  * OpenAPI spec version: 0.1.0
  */
 
-/**
- * canonical scoped AlphaFold provider identity
- */
 export type AfdbValidateResponseModelProviderIdentityKey = string | null;

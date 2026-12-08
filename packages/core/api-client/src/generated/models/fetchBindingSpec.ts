@@ -8,17 +8,6 @@
 import type { FetchBindingSpecEvidence } from './fetchBindingSpecEvidence';
 import type { FetchBindingSpecSourceKind } from './fetchBindingSpecSourceKind';
 
-/**
- * Optional `bind_to` block — when present, the service also writes an
- * external_resource_binding row tying the fetched resource to a workspace
- * sequence/feature/project.
- *
- * `source_kind` and `evidence` are `Literal`-validated at the API layer so
- * invalid values produce 422 (Pydantic validation) rather than 500 (sqlite
- * CHECK constraint violation). Length bounds mirror the renderer-side
- * zod schema (apps/desktop/src/features/ai/tools/external-fetch.ts) and
- * the manifest entry (packages/core/agent-tools/renderer-tool-manifest.json).
- */
 export interface FetchBindingSpec {
   evidence: FetchBindingSpecEvidence;
   /**

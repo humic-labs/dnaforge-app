@@ -14,6 +14,7 @@ export const ExecutableOperationKindDescriptionKind = {
   'alignment-index-preparation': 'alignment-index-preparation',
   annotation: 'annotation',
   'annotation-provisioning': 'annotation-provisioning',
+  'code-execution': 'code-execution',
   'fastq-preprocessing': 'fastq-preprocessing',
   'genome-indexing': 'genome-indexing',
   'multiple-sequence-alignment': 'multiple-sequence-alignment',
