@@ -1142,50 +1142,52 @@ export function parseSqlStatement(sql: string): SqlStatement {
   return new SqlParser(tokens).parseStatement();
 }
 
-export function validateInsertValueExpr(expr: Expr): void {
+function visitExpressionColumns(
+  expr: Expr,
+  visit: (column: Extract<Expr, { kind: 'column' }>) => void
+): void {
   switch (expr.kind) {
     case 'literal':
     case 'param':
       return;
     case 'column':
-      throw new HostedCapabilityError(`db.value-expression:${expr.column}`);
+      visit(expr);
+      return;
     case 'unary':
-      validateInsertValueExpr(expr.operand);
+      visitExpressionColumns(expr.operand, visit);
       return;
     case 'binary':
-      validateInsertValueExpr(expr.left);
-      validateInsertValueExpr(expr.right);
-      return;
-    case 'is_null':
-      validateInsertValueExpr(expr.expr);
-      return;
-    case 'in_list':
-      validateInsertValueExpr(expr.expr);
-      expr.values.forEach(validateInsertValueExpr);
-      return;
-    case 'between':
-      validateInsertValueExpr(expr.expr);
-      validateInsertValueExpr(expr.low);
-      validateInsertValueExpr(expr.high);
-      return;
-    case 'like':
-      validateInsertValueExpr(expr.expr);
-      validateInsertValueExpr(expr.pattern);
-      if (expr.escape) validateInsertValueExpr(expr.escape);
-      return;
-    case 'case':
-      if (expr.base) validateInsertValueExpr(expr.base);
-      for (const item of expr.whens) {
-        validateInsertValueExpr(item.when);
-        validateInsertValueExpr(item.then);
-      }
-      if (expr.elseExpr) validateInsertValueExpr(expr.elseExpr);
-      return;
-    case 'call':
-      expr.args.forEach(validateInsertValueExpr);
+      visitExpressionColumns(expr.left, visit);
+      visitExpressionColumns(expr.right, visit);
       return;
     case 'cast':
-      validateInsertValueExpr(expr.expr);
+    case 'is_null':
+      visitExpressionColumns(expr.expr, visit);
+      return;
+    case 'in_list':
+      visitExpressionColumns(expr.expr, visit);
+      expr.values.forEach((value) => visitExpressionColumns(value, visit));
+      return;
+    case 'between':
+      visitExpressionColumns(expr.expr, visit);
+      visitExpressionColumns(expr.low, visit);
+      visitExpressionColumns(expr.high, visit);
+      return;
+    case 'like':
+      visitExpressionColumns(expr.expr, visit);
+      visitExpressionColumns(expr.pattern, visit);
+      if (expr.escape) visitExpressionColumns(expr.escape, visit);
+      return;
+    case 'case':
+      if (expr.base) visitExpressionColumns(expr.base, visit);
+      for (const item of expr.whens) {
+        visitExpressionColumns(item.when, visit);
+        visitExpressionColumns(item.then, visit);
+      }
+      if (expr.elseExpr) visitExpressionColumns(expr.elseExpr, visit);
+      return;
+    case 'call':
+      expr.args.forEach((value) => visitExpressionColumns(value, visit));
       return;
     case 'subquery':
     case 'exists':
@@ -1194,78 +1196,26 @@ export function validateInsertValueExpr(expr: Expr): void {
   }
 }
 
+export function validateInsertValueExpr(expr: Expr): void {
+  visitExpressionColumns(expr, ({ column }) => {
+    throw new HostedCapabilityError(`db.value-expression:${column}`);
+  });
+}
+
 export function validateColumnScopedExpr(
   expr: Expr,
   allowedTables: ReadonlySet<string>,
   allowedBareColumns: ReadonlySet<string>,
   errorCode: string
 ): void {
-  switch (expr.kind) {
-    case 'literal':
-    case 'param':
-      return;
-    case 'column':
-      if (expr.table) {
-        if (!allowedTables.has(expr.table.toLowerCase())) {
-          throw new HostedCapabilityError(`${errorCode}:${expr.table}.${expr.column}`);
-        }
-        return;
-      }
-      if (!allowedBareColumns.has(expr.column.toLowerCase())) {
-        throw new HostedCapabilityError(`${errorCode}:${expr.column}`);
-      }
-      return;
-    case 'unary':
-      validateColumnScopedExpr(expr.operand, allowedTables, allowedBareColumns, errorCode);
-      return;
-    case 'binary':
-      validateColumnScopedExpr(expr.left, allowedTables, allowedBareColumns, errorCode);
-      validateColumnScopedExpr(expr.right, allowedTables, allowedBareColumns, errorCode);
-      return;
-    case 'is_null':
-      validateColumnScopedExpr(expr.expr, allowedTables, allowedBareColumns, errorCode);
-      return;
-    case 'in_list':
-      validateColumnScopedExpr(expr.expr, allowedTables, allowedBareColumns, errorCode);
-      expr.values.forEach((v) =>
-        validateColumnScopedExpr(v, allowedTables, allowedBareColumns, errorCode)
-      );
-      return;
-    case 'between':
-      validateColumnScopedExpr(expr.expr, allowedTables, allowedBareColumns, errorCode);
-      validateColumnScopedExpr(expr.low, allowedTables, allowedBareColumns, errorCode);
-      validateColumnScopedExpr(expr.high, allowedTables, allowedBareColumns, errorCode);
-      return;
-    case 'like':
-      validateColumnScopedExpr(expr.expr, allowedTables, allowedBareColumns, errorCode);
-      validateColumnScopedExpr(expr.pattern, allowedTables, allowedBareColumns, errorCode);
-      if (expr.escape) {
-        validateColumnScopedExpr(expr.escape, allowedTables, allowedBareColumns, errorCode);
-      }
-      return;
-    case 'case':
-      if (expr.base)
-        validateColumnScopedExpr(expr.base, allowedTables, allowedBareColumns, errorCode);
-      for (const item of expr.whens) {
-        validateColumnScopedExpr(item.when, allowedTables, allowedBareColumns, errorCode);
-        validateColumnScopedExpr(item.then, allowedTables, allowedBareColumns, errorCode);
-      }
-      if (expr.elseExpr)
-        validateColumnScopedExpr(expr.elseExpr, allowedTables, allowedBareColumns, errorCode);
-      return;
-    case 'call':
-      expr.args.forEach((arg) =>
-        validateColumnScopedExpr(arg, allowedTables, allowedBareColumns, errorCode)
-      );
-      return;
-    case 'cast':
-      validateColumnScopedExpr(expr.expr, allowedTables, allowedBareColumns, errorCode);
-      return;
-    case 'subquery':
-    case 'exists':
-    case 'in_subquery':
-      return;
-  }
+  visitExpressionColumns(expr, ({ table, column }) => {
+    if (table) {
+      if (!allowedTables.has(table.toLowerCase()))
+        throw new HostedCapabilityError(`${errorCode}:${table}.${column}`);
+    } else if (!allowedBareColumns.has(column.toLowerCase())) {
+      throw new HostedCapabilityError(`${errorCode}:${column}`);
+    }
+  });
 }
 
 export interface EvalSource {
