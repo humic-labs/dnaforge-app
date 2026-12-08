@@ -12,8 +12,8 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createTestDb, insertWorkspaceRow } from './__tests__/test-db';
-import { ensureSchema } from './schema';
+import { createSchemaTestDb } from './__tests__/schema-test-db';
+import { insertWorkspaceRow } from './__tests__/test-db';
 import { MANAGED_WORKSPACE_MARKER } from '../shared/workspace-git-types';
 import { listWorkspaceRootStatus, relinkWorkspaceRoot } from './workspace-root-recovery';
 
@@ -38,8 +38,7 @@ function relink(selectedPath = movedRoot) {
   return relinkWorkspaceRoot(db, { repoPath: oldRoot, selectedPath }, managedRootDir);
 }
 beforeEach(() => {
-  db = createTestDb();
-  ensureSchema(db, ':memory:');
+  db = createSchemaTestDb();
   root = realpathSync(mkdtempSync(join(tmpdir(), 'dnaforge-root-relink-')));
   oldRoot = join(root, 'original');
   movedRoot = join(root, 'moved');
@@ -48,7 +47,7 @@ beforeEach(() => {
   insertWorkspaceRow(db, 'Experiment', oldRoot, 1, { id: 1, repo_uuid: uuid, last_opened_at: 1 });
 });
 afterEach(() => {
-  db.close();
+  db?.close();
   rmSync(root, { recursive: true, force: true });
 });
 

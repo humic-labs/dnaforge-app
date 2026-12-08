@@ -9,8 +9,8 @@ vi.mock('electron', () => ({
 }));
 
 import type Database from 'better-sqlite3';
-import { ensureSchema } from '../schema';
-import { createTestDb, insertWorkspaceRow } from './test-db';
+import { createSchemaTestDb } from './schema-test-db';
+import { insertWorkspaceRow } from './test-db';
 import {
   queryLimsRegistrySummariesInDb,
   registerLimsEntityInDb,
@@ -40,8 +40,7 @@ function registerOligo(name: string, workspaceId?: number | null): string {
 }
 
 beforeEach(() => {
-  db = createTestDb();
-  ensureSchema(db, ':memory:');
+  db = createSchemaTestDb();
   originalProjectId = seedOriginalProjectFixture(db).workspaceId;
   seedLimsBuiltinsInDb(db);
 });

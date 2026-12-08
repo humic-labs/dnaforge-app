@@ -5,8 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type Database from 'better-sqlite3';
 
-import { ensureSchema } from '../schema';
-import { createTestDb } from '../__tests__/test-db';
+import { createSchemaTestDb } from '../__tests__/schema-test-db';
 import { readCatalogProviderSource } from '../catalog-provider-source';
 import { buildSyntheticNativeExportZip } from './__fixtures__/native-export-zip-fixture';
 import { selectExternalZipSource } from './external-zip-source';
@@ -25,8 +24,7 @@ describe('external provider source viewer', () => {
   const roots: string[] = [];
 
   beforeEach(async () => {
-    db = createTestDb();
-    ensureSchema(db, ':memory:');
+    db = createSchemaTestDb();
     root = await mkdtemp(join(tmpdir(), 'dnaforge-source-viewer-'));
     roots.push(root);
     sourcePath = join(root, 'benchling-export.zip');
@@ -37,7 +35,7 @@ describe('external provider source viewer', () => {
   });
 
   afterEach(async () => {
-    db.close();
+    db?.close();
     await Promise.all(roots.splice(0).map((path) => rm(path, { recursive: true, force: true })));
   });
 

@@ -79,7 +79,6 @@ vi.mock('../auth/session-store', async (importOriginal) => {
   };
 });
 
-import { ensureSchema } from '../schema';
 import {
   applyLatestToExistingManagedRepo,
   createWorkspaceSyncProjectsClient,
@@ -130,7 +129,7 @@ import {
   HOSTED_RESOURCE_BINDINGS_PATH,
   parseHostedResourceBindings,
 } from '../../shared/hosted-resource-bindings';
-import { createTestDb, insertWorkspaceRow } from './test-db';
+import { insertWorkspaceRow } from './test-db';
 import { seedBoundWorkspace } from './workspace-sync-queue-fixture';
 import { getDirtyState, setDirtyState } from '../dirty-state-cache';
 import {
@@ -211,8 +210,7 @@ describe('workspace sync list/open projects', () => {
     bindWorkspaceSyncObservationSink((observation) => syncObservations.push(observation));
     journalIoFault.failSqliteCommit = false;
     journalIoFault.durabilityEvents.length = 0;
-    db = createTestDb();
-    ensureSchema(db, ':memory:');
+    db = createSchemaTestDb();
     managedRoot = mkdtempSync(join(tmpdir(), 'dnaforge-sync-open-'));
     listWorkspaces = vi.fn(async () => [remoteSummary()]);
     downloadLatest = vi.fn(async () => latestResponse(validBundle()));

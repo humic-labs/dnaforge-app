@@ -3,8 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type Database from 'better-sqlite3';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { createTestDb } from './__tests__/test-db';
-import { ensureSchema } from './schema';
+import { createSchemaTestDb } from './__tests__/schema-test-db';
 import { createNativeFileDocuments } from './native-file-documents';
 
 let db: Database.Database;
@@ -18,12 +17,11 @@ beforeEach(async () => {
   profile = join(directory, 'profile');
   await mkdir(root);
   await writeFile(join(root, 'experiment.txt'), 'original experiment');
-  db = createTestDb();
-  ensureSchema(db, ':memory:');
+  db = createSchemaTestDb();
 });
 
 afterEach(async () => {
-  db.close();
+  db?.close();
   await rm(directory, { recursive: true, force: true });
 });
 

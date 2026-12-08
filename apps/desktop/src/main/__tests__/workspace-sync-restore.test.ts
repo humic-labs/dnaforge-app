@@ -24,11 +24,10 @@ import {
 import { serializeNotebookMarkdown } from '../../db/notebook-markdown-codec';
 import { registerLimsEntityInDb } from '../lims';
 import { materializeLimsGitReadableExportInDb } from '../lims-git-export';
-import { ensureSchema } from '../schema';
 import { prepareWorkspaceSyncProjection } from '../workspace-sync-projection';
 import { rehydrateWorkspaceSyncState, upsertNotebookCatalog } from '../workspace-sync-restore';
 import { bindCatalogEntityFileInDb } from '../catalog-file-binding';
-import { createTestDb, insertWorkspaceRow } from './test-db';
+import { insertWorkspaceRow } from './test-db';
 import { notebookProjectionFingerprint } from '../../shared/notebook-projection';
 import { scopedProjectionId } from '../../shared/workspace-scoped-identity';
 
@@ -96,15 +95,14 @@ describe('workspace sync restore rehydrate (A2)', () => {
   let workspaceRoot: string;
 
   beforeEach(() => {
-    db = createTestDb();
-    ensureSchema(db, ':memory:');
+    db = createSchemaTestDb();
     workspaceRoot = mkdtempSync(join(tmpdir(), 'dnaforge-sync-rehydrate-'));
     insertWorkspaceRow(db, 'Restored', workspaceRoot, 1, { id: 1, last_opened_at: 1 });
   });
 
   afterEach(() => {
     rmSync(workspaceRoot, { recursive: true, force: true });
-    db.close();
+    db?.close();
   });
 
   it('rehydrates pages + catalog exclusively from canonical v2 Markdown', () => {

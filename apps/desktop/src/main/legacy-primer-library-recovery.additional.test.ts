@@ -4,8 +4,7 @@ import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { createTestDb } from './__tests__/test-db';
-import { ensureSchema } from './schema';
+import { createSchemaTestDb } from './__tests__/schema-test-db';
 import { recoverLegacyPrimerLibraryInMain } from './legacy-primer-library-recovery';
 
 vi.mock('electron', () => ({
@@ -13,7 +12,7 @@ vi.mock('electron', () => ({
   ipcMain: { handle: vi.fn() },
   dialog: { showErrorBox: vi.fn() },
 }));
-let db: ReturnType<typeof createTestDb>;
+let db: ReturnType<typeof createSchemaTestDb>;
 let directory: string;
 const firstId = '00000000-0000-4000-9000-000000000000';
 const secondId = '00000000-0000-4000-9000-000000000001';
@@ -38,12 +37,11 @@ function seed(id = firstId) {
 }
 beforeEach(async () => {
   directory = await mkdtemp(join(tmpdir(), 'primer-recovery-boundary-'));
-  db = createTestDb();
-  ensureSchema(db, ':memory:');
+  db = createSchemaTestDb();
   seed();
 });
 afterEach(async () => {
-  db.close();
+  db?.close();
   await rm(directory, { recursive: true, force: true });
 });
 const recover = (

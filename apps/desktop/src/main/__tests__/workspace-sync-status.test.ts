@@ -3,14 +3,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type Database from 'better-sqlite3';
 
 import { migrateLegacyWorkspaceSyncRendererRefresh } from '../workspace-sync-renderer-refresh-pending';
-import { ensureSchema } from '../schema';
 import {
   createWorkspaceSyncStatusPublisher,
   readWorkspaceSyncStatus,
   recordWorkspaceSyncAutomaticMergeResult,
   type WorkspaceSyncStatusDeps,
 } from '../workspace-sync-status';
-import { createTestDb } from './test-db';
+import { createSchemaTestDb } from './schema-test-db';
 import { seedBoundWorkspace } from './workspace-sync-queue-fixture';
 
 describe('workspace sync main-process status model', () => {
@@ -23,8 +22,7 @@ describe('workspace sync main-process status model', () => {
   let activeAccountId: string | null;
 
   beforeEach(() => {
-    db = createTestDb();
-    ensureSchema(db, ':memory:');
+    db = createSchemaTestDb();
     dirtyByWorkspace = {};
     activeAccountId = 'account-a';
     seedBoundWorkspace(db, {

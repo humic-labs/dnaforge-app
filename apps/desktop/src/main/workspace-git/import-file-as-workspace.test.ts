@@ -18,8 +18,7 @@ vi.mock('../molecular-catalog/inventory-worker', async () => ({
 }));
 
 import type Database from 'better-sqlite3';
-import { createTestDb } from '../__tests__/test-db';
-import { ensureSchema } from '../schema';
+import { createSchemaTestDb } from '../__tests__/schema-test-db';
 import {
   importFileAsNewManagedWorkspace,
   importFileIntoWorkspaceRoot,
@@ -38,8 +37,7 @@ describe('importFileAsNewManagedWorkspace ', () => {
   let managedRoot: string;
 
   beforeEach(() => {
-    db = createTestDb();
-    ensureSchema(db, ':memory:');
+    db = createSchemaTestDb();
     tmp = mkdtempSync(join(tmpdir(), 'wp-file-ws-'));
     managedRoot = join(tmp, 'managed');
   });

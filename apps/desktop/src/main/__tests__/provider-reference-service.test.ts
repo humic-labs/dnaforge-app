@@ -3,8 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import type Database from 'better-sqlite3';
 
-import { ensureSchema } from '../schema';
-import { createTestDb } from './test-db';
+import { createSchemaTestDb } from './schema-test-db';
 import { upsertProviderBinding } from '../catalog-provider-bindings';
 import {
   allowedWorkspaceIds,
@@ -86,8 +85,7 @@ function resolve(overrides: Partial<Parameters<typeof resolveStoredProviderRefer
 }
 
 beforeEach(() => {
-  db = createTestDb();
-  ensureSchema(db, ':memory:');
+  db = createSchemaTestDb();
   db.pragma('foreign_keys = ON');
   seedWorkspace(1, DESTINATION_ROOT);
   seedWorkspace(2, OTHER_ROOT);

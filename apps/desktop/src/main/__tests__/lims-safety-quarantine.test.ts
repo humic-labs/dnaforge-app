@@ -15,7 +15,8 @@ import {
   reconcileLegacyLimsSafetyQuarantine,
 } from '../lims-safety-quarantine';
 import { ensureSchema } from '../schema';
-import { createTestDb, insertWorkspaceRow } from './test-db';
+import { createSchemaTestDb } from './schema-test-db';
+import { insertWorkspaceRow } from './test-db';
 
 const testRoots: string[] = [];
 const LEGACY_EVENT_CREATED_AT_MS = Date.parse('2026-07-08T00:00:00.000Z');
@@ -563,8 +564,7 @@ interface LegacyEventFixture {
 }
 
 function currentDb(): Database.Database {
-  const db = createTestDb();
-  ensureSchema(db, ':memory:');
+  const db = createSchemaTestDb();
   return db;
 }
 

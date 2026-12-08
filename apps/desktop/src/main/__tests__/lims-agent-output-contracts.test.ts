@@ -4,9 +4,9 @@ import type { ToolExecutionOptions } from 'ai';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createTestDb, insertWorkspaceRow } from './test-db';
+import { createSchemaTestDb } from './schema-test-db';
+import { insertWorkspaceRow } from './test-db';
 import { rememberOriginalDefaultProject } from '../original-default-project';
-import { ensureSchema } from '../schema';
 import {
   getLimsRegistryPreviewInDb,
   linkLimsEntitiesInDb,
@@ -55,8 +55,7 @@ import {
 let db: Database.Database;
 let projectRoot: string;
 beforeEach(() => {
-  db = createTestDb();
-  ensureSchema(db, ':memory:');
+  db = createSchemaTestDb();
   projectRoot = mkdtempSync(join(tmpdir(), 'lims-agent-contracts-'));
   insertWorkspaceRow(db, 'My Project', projectRoot, 1, {
     id: 1,
@@ -75,7 +74,7 @@ beforeEach(() => {
   );
 });
 afterEach(() => {
-  db.close();
+  db?.close();
   rmSync(projectRoot, { recursive: true, force: true });
 });
 

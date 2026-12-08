@@ -3,8 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import type Database from 'better-sqlite3';
-import { createTestDb } from '../__tests__/test-db';
-import { ensureSchema } from '../schema';
+import { createSchemaTestDb } from '../__tests__/schema-test-db';
 import { ensureWorkspaceOwnerInDb } from '../catalog-projection-commands';
 import { registerWorkspaceFileInDb } from '../catalog-entity-registration';
 import { transitionManagedWorkspaceLifecycle } from './lifecycle';
@@ -14,8 +13,7 @@ let root: string;
 let repoPath: string;
 
 beforeEach(() => {
-  db = createTestDb();
-  ensureSchema(db, ':memory:');
+  db = createSchemaTestDb();
   root = mkdtempSync(join(tmpdir(), 'registered-project-lifecycle-'));
   repoPath = join(root, 'Track views');
   mkdirSync(repoPath);
@@ -24,7 +22,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  db.close();
+  db?.close();
   rmSync(root, { recursive: true, force: true });
 });
 

@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type Database from 'better-sqlite3';
-import { createTestDb, insertWorkspaceRow } from './__tests__/test-db';
+import { createSchemaTestDb } from './__tests__/schema-test-db';
+import { insertWorkspaceRow } from './__tests__/test-db';
 import { seedOriginalProjectFixture } from './__tests__/original-project-fixture';
-import { ensureSchema } from './schema';
 import {
   getEntityRowById,
   registerLimsEntityInsideTx,
@@ -24,12 +24,11 @@ describe('Registry projection create idempotency', () => {
   const register = (value = input) => db.transaction(() => registerLimsEntityInsideTx(db, value))();
 
   beforeEach(() => {
-    db = createTestDb();
-    ensureSchema(db, ':memory:');
+    db = createSchemaTestDb();
     seedOriginalProjectFixture(db);
     seedLimsBuiltinsInDb(db);
   });
-  afterEach(() => db.close());
+  afterEach(() => db?.close());
 
   it('replays the stable create key 100 times without writes, display ID allocation or lost edits', () => {
     const first = register();

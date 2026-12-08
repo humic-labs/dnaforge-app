@@ -17,7 +17,6 @@ import {
   buildSequencePackageDocument,
   serializeSequencePackageDocument,
 } from '../../db/sequence-package';
-import { ensureSchema } from '../schema';
 import { reconcileWorkspaceBundles } from '../workspace-sync-reconcile';
 import {
   resolveWorkspaceSyncMergeConflict,
@@ -25,7 +24,8 @@ import {
 } from '../workspace-sync-reconcile-runtime';
 import { buildWorkspaceSyncSnapshot } from '../workspace-sync-snapshotter';
 import { recordWorkspaceSyncReplicaFiles } from '../workspace-sync-replica-files';
-import { createTestDb, insertWorkspaceRow } from './test-db';
+import { createSchemaTestDb } from './schema-test-db';
+import { insertWorkspaceRow } from './test-db';
 
 const WORKSPACE = '8a4d99e9-2347-4d04-a447-d3070f7a7f9a';
 const BASE_ID = '54a53fed-2b63-44c8-a26e-b0fb7e1788d2';
@@ -70,8 +70,7 @@ describe('a conflict choice authorizes only the exact package contents reviewed'
   let choices: Record<string, 'theirs'>;
 
   beforeEach(async () => {
-    db = createTestDb();
-    ensureSchema(db, ':memory:');
+    db = createSchemaTestDb();
     repo = mkdtempSync(join(tmpdir(), 'dnaforge-reviewed-package-'));
     userData = mkdtempSync(join(tmpdir(), 'dnaforge-reviewed-cache-'));
     vi.mocked(app.getPath).mockReturnValue(userData);
@@ -159,7 +158,7 @@ describe('a conflict choice authorizes only the exact package contents reviewed'
   });
 
   afterEach(() => {
-    db.close();
+    db?.close();
     rmSync(repo, { recursive: true, force: true });
     rmSync(userData, { recursive: true, force: true });
   });

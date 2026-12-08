@@ -46,7 +46,6 @@ const TEST_STORAGE_POLICY = {
   storageQuotaBytes: 32 * 1024 * 1024,
 };
 
-import { ensureSchema } from '../schema';
 import { registerLimsEntityInDb } from '../lims';
 import { materializeLimsGitReadableExportInDb } from '../lims-git-export';
 import {
@@ -82,7 +81,7 @@ import {
   acquireWorkspaceMutationShared,
   acquireWorkspaceSyncMutationLease,
 } from '../workspace-sync-mutation-lease';
-import { createTestDb } from './test-db';
+import { createSchemaTestDb } from './schema-test-db';
 import { writeWorkspaceTextFileAtomicInMain } from '../primer-artifact-files';
 import { recordWorkspaceSyncReplicaFiles } from '../workspace-sync-replica-files';
 import { workspaceSyncBlobPath, verifyWorkspaceSyncBlob } from '../workspace-sync-blob-cache';
@@ -93,8 +92,7 @@ describe('workspace sync snapshotter', () => {
   let db: Database.Database;
 
   beforeEach(() => {
-    db = createTestDb();
-    ensureSchema(db, ':memory:');
+    db = createSchemaTestDb();
   });
 
   it('freezes allowed present bytes of an invalid package only as incomplete recovery, without weakening accepted capture', async () => {

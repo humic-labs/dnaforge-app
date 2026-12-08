@@ -6,13 +6,12 @@ vi.mock('@sentry/electron/main', () => ({
   captureMessage: vi.fn(),
 }));
 
-import { ensureSchema } from '../schema';
 import {
   deleteWorkspaceSyncCloudCopy,
   type WorkspaceSyncDeleteClient,
 } from '../workspace-sync-delete';
 import { readWorkspaceSyncStatus } from '../workspace-sync-status';
-import { createTestDb } from './test-db';
+import { createSchemaTestDb } from './schema-test-db';
 import {
   seedBoundWorkspace,
   queueRow,
@@ -45,8 +44,7 @@ describe('workspace sync cloud delete action', () => {
   };
 
   beforeEach(() => {
-    db = createTestDb();
-    ensureSchema(db, ':memory:');
+    db = createSchemaTestDb();
     deleteCloudCopy = vi.fn(async () => ({
       status: 'deleted' as const,
       workspaceId: REMOTE_WORKSPACE_ID,

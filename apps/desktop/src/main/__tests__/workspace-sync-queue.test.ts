@@ -2,7 +2,6 @@ import '../../test/fixtures/database-electron';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type Database from 'better-sqlite3';
 
-import { ensureSchema } from '../schema';
 import {
   claimNextWorkspaceSyncJob,
   enqueueWorkspaceSyncJob,
@@ -12,7 +11,7 @@ import {
   recoverWorkspaceSyncQueue,
   requeueWorkspaceSyncJob,
 } from '../workspace-sync-queue';
-import { createTestDb } from './test-db';
+import { createSchemaTestDb } from './schema-test-db';
 import {
   seedBoundWorkspace,
   queueCount,
@@ -24,8 +23,7 @@ describe('workspace sync queue reducer', () => {
   let db: Database.Database;
 
   beforeEach(() => {
-    db = createTestDb();
-    ensureSchema(db, ':memory:');
+    db = createSchemaTestDb();
     seedSyncDevice(db);
     seedBoundWorkspace(db, { name: 'workspace-a', remoteWorkspaceId: 'remote-workspace-a' });
   });

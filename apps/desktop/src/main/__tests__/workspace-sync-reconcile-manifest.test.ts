@@ -36,14 +36,14 @@ import {
 } from '../../db/sequence-package';
 import type { StoredSession } from '../auth/session-store';
 import { DesktopSyncClientError, type DesktopSyncClient } from '../desktop-sync-client';
-import { ensureSchema } from '../schema';
 import { workspaceSyncBlobPath } from '../workspace-sync-blob-cache';
 import { workspaceSyncManifestFromBundle } from '../workspace-sync-manifest-upload';
 import { createWorkspaceSyncProjectsClient } from '../workspace-sync-projects';
 import { reconcileWorkspaceSyncConflict } from '../workspace-sync-reconcile-runtime';
 import { recordWorkspaceSyncReplicaFiles } from '../workspace-sync-replica-files';
 import { buildWorkspaceSyncSnapshot } from '../workspace-sync-snapshotter';
-import { createTestDb, insertWorkspaceRow } from './test-db';
+import { createSchemaTestDb } from './schema-test-db';
+import { insertWorkspaceRow } from './test-db';
 
 const WORKSPACE = '8a4d99e9-2347-4d04-a447-d3070f7a7f9a';
 const BASE_ID = '54a53fed-2b63-44c8-a26e-b0fb7e1788d2';
@@ -138,8 +138,7 @@ describe('automatic merge of a manifest-backed shared project ', () => {
   let reconcilerCache: string;
 
   beforeEach(() => {
-    db = createTestDb();
-    ensureSchema(db, ':memory:');
+    db = createSchemaTestDb();
     repo = mkdtempSync(join(tmpdir(), 'dnaforge-manifest-merge-'));
     uploaderCache = mkdtempSync(join(tmpdir(), 'dnaforge-manifest-merge-uploader-'));
     reconcilerCache = mkdtempSync(join(tmpdir(), 'dnaforge-manifest-merge-reconciler-'));
@@ -147,7 +146,7 @@ describe('automatic merge of a manifest-backed shared project ', () => {
   });
 
   afterEach(() => {
-    db.close();
+    db?.close();
     for (const path of [repo, uploaderCache, reconcilerCache])
       rmSync(path, { recursive: true, force: true });
   });

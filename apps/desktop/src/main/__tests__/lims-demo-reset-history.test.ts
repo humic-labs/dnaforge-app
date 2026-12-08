@@ -5,8 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('electron', () => ({ app: { getPath: () => '/tmp' } }));
 
-import { createTestDb } from './test-db';
-import { ensureSchema } from '../schema';
+import { createSchemaTestDb } from './schema-test-db';
 import {
   clearDevSeededLimsRegistryInsideTx,
   clearLimsRegistryInsideTx,
@@ -23,12 +22,11 @@ import {
 let db: Database.Database;
 
 beforeEach(() => {
-  db = createTestDb();
-  ensureSchema(db, ':memory:');
+  db = createSchemaTestDb();
   seedOriginalProjectFixture(db);
   seedLimsBuiltinsInDb(db);
 });
-afterEach(() => db.close());
+afterEach(() => db?.close());
 
 const register = (id: string) =>
   db.transaction(() =>

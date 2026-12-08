@@ -15,8 +15,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type Database from 'better-sqlite3';
 
 import { MAX_FULL_TEXT_FILE_SIZE } from '../../shared/text-file-limits';
-import { ensureSchema } from '../schema';
-import { createTestDb, insertWorkspaceRow } from './test-db';
+import { createSchemaTestDb } from './schema-test-db';
+import { insertWorkspaceRow } from './test-db';
 
 vi.mock('electron', () => ({
   ipcMain: { handle: vi.fn() },
@@ -35,8 +35,7 @@ describe('workspace:listChildren', () => {
   let root: string;
 
   beforeEach(() => {
-    db = createTestDb();
-    ensureSchema(db, ':memory:');
+    db = createSchemaTestDb();
     root = mkdtempSync(join(tmpdir(), 'workspace-browser-'));
     mkdirSync(join(root, 'Strains'));
     writeFileSync(join(root, 'Strains', 'notes.txt'), 'notes');
@@ -62,7 +61,7 @@ describe('workspace:listChildren', () => {
     ).run();
   });
 
-  afterEach(() => db.close());
+  afterEach(() => db?.close());
 
   it('checks the actual bytes after replacement and repair even with the original timestamp', async () => {
     const path = join(root, 'Structure.dnaforge-molecular.json');

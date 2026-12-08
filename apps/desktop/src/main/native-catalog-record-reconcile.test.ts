@@ -4,8 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type Database from 'better-sqlite3';
-import { createTestDb } from './__tests__/test-db';
-import { ensureSchema } from './schema';
+import { createSchemaTestDb } from './__tests__/schema-test-db';
 import {
   registerNativeWorkspaceInsideTx,
   materializeNativeWorkspaceInsideTx,
@@ -97,8 +96,7 @@ function fixture(): NativeWorkspaceManifestV2 {
 describe('portable record reconstruction', () => {
   let db: Database.Database;
   beforeEach(() => {
-    db = createTestDb();
-    ensureSchema(db, ':memory:');
+    db = createSchemaTestDb();
     db.transaction(() =>
       registerNativeWorkspaceInsideTx(db, {
         path: root,
@@ -109,7 +107,7 @@ describe('portable record reconstruction', () => {
       })
     )();
   });
-  afterEach(() => db.close());
+  afterEach(() => db?.close());
   const project = (manifest = fixture()) =>
     db.transaction(() =>
       reconcileNativeCatalogRecordsInsideTx(

@@ -4,8 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type Database from 'better-sqlite3';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createTestDb } from '../__tests__/test-db';
-import { ensureSchema } from '../schema';
+import { createSchemaTestDb } from '../__tests__/schema-test-db';
 import { fromPackageRelative, parseSequencePackageDocument } from '../../db/sequence-package';
 import { convertLooseSequenceFile, convertTreeToPlasmidPackages } from './convert-tree-to-packages';
 
@@ -35,14 +34,13 @@ describe('a program that saves the same sequence file again', () => {
   let out: string;
 
   beforeEach(async () => {
-    db = createTestDb();
-    ensureSchema(db, ':memory:');
+    db = createSchemaTestDb();
     root = await mkdtemp(join(tmpdir(), 'fixture-rerun-'));
     out = join(root, 'out');
     await mkdir(out, { recursive: true });
   });
   afterEach(async () => {
-    db.close();
+    db?.close();
     await fs.rm(root, { recursive: true, force: true });
   });
 

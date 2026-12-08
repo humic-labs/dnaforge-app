@@ -21,7 +21,6 @@ import {
   type WorkspaceSyncManifestV1,
 } from '@waypoint/share-bundle';
 
-import { ensureSchema } from '../schema';
 import {
   deleteWorkspaceSyncUploadSnapshot,
   deleteWorkspaceSyncUploadSnapshotsForWorkspace,
@@ -37,7 +36,8 @@ import type {
   WorkspaceSyncSnapshot,
   WorkspaceSyncUploadCapture,
 } from '../workspace-sync-snapshotter';
-import { createTestDb, insertWorkspaceRow } from './test-db';
+import { createSchemaTestDb } from './schema-test-db';
+import { insertWorkspaceRow } from './test-db';
 import {
   WORKSPACE_SYNC_RECOVERY_RETENTION_MS,
   type WorkspaceSyncRecoveryCandidateReceipt,
@@ -50,8 +50,7 @@ describe('durable workspace sync upload snapshots', () => {
 
   beforeEach(() => {
     stagingRoot = mkdtempSync(join(tmpdir(), 'dnaforge-workspace-sync-snapshot-'));
-    db = createTestDb();
-    ensureSchema(db, ':memory:');
+    db = createSchemaTestDb();
     insertWorkspaceRow(db, 'Project A', '/managed/workspace-a/repo', 1, {
       id: 1,
       repo_uuid: 'workspace-a',

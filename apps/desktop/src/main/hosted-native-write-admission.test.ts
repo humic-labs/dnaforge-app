@@ -15,8 +15,8 @@ import type Database from 'better-sqlite3';
 import { HostedNativeToolBroker, hostedNativeScratchSegment } from './hosted-native-tool-broker';
 import { withHostedNativeWritablePaths } from './hosted-native-write-admission';
 import { assertSafePath, assertSafeWritablePath } from './ipc/path-allowlist';
-import { createTestDb, insertWorkspaceRow } from './__tests__/test-db';
-import { ensureSchema } from './schema';
+import { createSchemaTestDb } from './__tests__/schema-test-db';
+import { insertWorkspaceRow } from './__tests__/test-db';
 import {
   acquireWorkspaceSyncMutationLease,
   workspaceMutationWaiterCountForTest,
@@ -68,8 +68,7 @@ beforeEach(async () => {
   scratch = join(root, 'scratch');
   await mkdir(workspace);
   await mkdir(scratch);
-  db = createTestDb();
-  ensureSchema(db, ':memory:');
+  db = createSchemaTestDb();
   insertWorkspaceRow(db, 'Project', workspace, 1, { id: 7 });
   broker = new HostedNativeToolBroker({
     authorizeTurn: async () => ({ workspacePath: workspace }),
@@ -87,7 +86,7 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   await broker.cancelOwner(7);
-  db.close();
+  db?.close();
   await rm(root, { recursive: true, force: true });
 });
 

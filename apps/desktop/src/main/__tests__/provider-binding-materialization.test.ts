@@ -3,8 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import type Database from 'better-sqlite3';
 
-import { ensureSchema } from '../schema';
-import { createTestDb } from './test-db';
+import { createSchemaTestDb } from './schema-test-db';
 import {
   materializeNativeWorkspaceInsideTx,
   NATIVE_WORKSPACE_MATERIALIZATION_SCHEMA,
@@ -87,8 +86,7 @@ function resolve(stableObjectId: string, objectClass: 'sequence' | 'notebook' = 
 }
 
 beforeEach(() => {
-  db = createTestDb();
-  ensureSchema(db, ':memory:');
+  db = createSchemaTestDb();
   db.pragma('foreign_keys = ON');
 });
 

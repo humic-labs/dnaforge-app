@@ -8,8 +8,8 @@ import {
   rebuildLimsProjectionFromAuditRowsInDb,
   verifyLimsAuditHashChainInDb,
 } from '../lims-projection-rebuild';
-import { ensureSchema } from '../schema';
-import { createTestDb, insertWorkspaceRow } from './test-db';
+import { createSchemaTestDb } from './schema-test-db';
+import { insertWorkspaceRow } from './test-db';
 import type { LimsAuditRow } from '@waypoint/scientific-artifacts/shared/lims';
 
 let db: Database.Database;
@@ -18,12 +18,11 @@ const oldRoot = `/profiles/DNAForge/managed-workspaces/${uuid}/repo`;
 const currentRoot = `/profiles/DNAForge-dev-1680/managed-workspaces/${uuid}/repo`;
 
 beforeEach(() => {
-  db = createTestDb();
-  ensureSchema(db, ':memory:');
+  db = createSchemaTestDb();
   seedOriginalProjectFixture(db);
   insertWorkspaceRow(db, 'Relocated fixture', currentRoot, 1, { id: 7, repo_uuid: uuid });
 });
-afterEach(() => db.close());
+afterEach(() => db?.close());
 
 function notebook(id: string, packagePath = `${oldRoot}/${id}`) {
   return registerLimsEntityInDb(db, {

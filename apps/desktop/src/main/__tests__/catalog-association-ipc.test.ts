@@ -37,8 +37,8 @@ vi.mock('../../platform', () => ({
   }),
 }));
 
-import { createTestDb, insertWorkspaceRow } from './test-db';
-import { ensureSchema } from '../schema';
+import { createSchemaTestDb } from './schema-test-db';
+import { insertWorkspaceRow } from './test-db';
 import { registerDatabaseHandlers } from '../ipc/database';
 import { ensureSequenceIdentity } from '../../db/sequence-identity';
 import {
@@ -53,8 +53,7 @@ import { restoreProviderBinding } from '../../db/catalog-provider-bindings';
 let db: Database.Database;
 let root: string;
 beforeEach(() => {
-  db = createTestDb();
-  ensureSchema(db, ':memory:');
+  db = createSchemaTestDb();
   root = realpathSync(mkdtempSync(join(tmpdir(), 'catalog-ipc-authority-')));
   mkdirSync(join(root, '.forge'));
   insertWorkspaceRow(db, 'Owner', root, 1, { id: 7 });
@@ -99,7 +98,7 @@ beforeEach(() => {
   );
 });
 afterEach(() => {
-  db.close();
+  db?.close();
   rmSync(root, { recursive: true, force: true });
 });
 
