@@ -12,17 +12,6 @@ import type { NativeNotebookRequest } from '../../shared/notebook-document';
 
 const port = vi.hoisted(() => ({ execute: vi.fn() }));
 vi.mock('../../platform', () => ({ platform: () => ({ notebook: { execute: port.execute } }) }));
-vi.mock('../workspace/file-document-client', () => ({
-  registerNativeDocumentClientFlush() {},
-  waitForNativeFileDocumentReadiness: async () => {},
-}));
-vi.mock('../../lib/unsaved-draft-recovery', () => ({
-  readAllUnsavedDrafts: async () => [],
-  deleteUnsavedDraft: async () => {},
-}));
-vi.mock('../../stores/toast-store', () => ({
-  useToastStore: { getState: () => ({ addRichToast() {} }) },
-}));
 vi.mock('./store', () => ({ usePageStore: { getState: () => ({ pages: {} }) } }));
 afterEach(() => {
   port.execute.mockReset();

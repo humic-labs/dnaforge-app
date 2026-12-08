@@ -8,17 +8,6 @@ import type { NotebookDocumentSnapshot } from '../../../shared/notebook-document
 import { NotebookLayoutControl } from './NotebookLayoutControl';
 
 vi.mock('../../../platform', () => ({ platform: () => ({ notebook: {} }) }));
-vi.mock('../../workspace/file-document-client', () => ({
-  registerNativeDocumentClientFlush() {},
-  waitForNativeFileDocumentReadiness: async () => {},
-}));
-vi.mock('../../../lib/unsaved-draft-recovery', () => ({
-  readAllUnsavedDrafts: async () => [],
-  deleteUnsavedDraft: async () => {},
-}));
-vi.mock('../../../stores/toast-store', () => ({
-  useToastStore: { getState: () => ({ addRichToast() {} }) },
-}));
 
 const editors: Editor[] = [];
 
