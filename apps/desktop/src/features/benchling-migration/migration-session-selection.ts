@@ -58,7 +58,7 @@ export function reduceMigrationSessionSelection(
       return {
         mode: 'existing',
         observedRunId: event.runId,
-        selectedRunId: state.mode === 'existing' ? state.selectedRunId : undefined,
+        selectedRunId: state.mode === 'existing' ? state.selectedRunId : event.runId,
         initialView: state.mode === 'existing' ? state.initialView : 'summary',
       };
     }

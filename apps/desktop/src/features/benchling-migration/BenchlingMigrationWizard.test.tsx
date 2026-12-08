@@ -9,6 +9,11 @@ import type {
 } from '../../shared/benchling-migration-ipc';
 import { BenchlingMigrationWizard, ImportDecisionChoiceStep } from './BenchlingMigrationWizard';
 import type { BenchlingMigrationWizardBridge, BenchlingMigrationWizardView } from './types';
+import { useCallback, useReducer } from 'react';
+import {
+  initialMigrationSessionSelection,
+  reduceMigrationSessionSelection,
+} from './migration-session-selection';
 import { useBenchlingMigrationWizard } from './useBenchlingMigrationWizard';
 
 const toastMocks = vi.hoisted(() => ({ addToast: vi.fn() }));
@@ -664,6 +669,62 @@ describe('BenchlingMigrationWizard ZIP-only surface', () => {
     expect(localBridge.importPreparedLocalBundle).toHaveBeenCalledOnce();
     expect(result.current.view.run).toEqual(importing);
     expect(result.current.pendingImport).toBeNull();
+  });
+
+  it('retains the created failure when the app leaves new-migration mode', async () => {
+    const importing = run('scope_planning', {
+      localBundleState: 'copying',
+      scope: {
+        version: 1,
+        kind: 'file',
+        acquisition: 'local_bundle',
+        source: {
+          id: 'local-export-pending-fixture',
+          url: 'urn:dnaforge:benchling-local-export:pending',
+          objectType: 'notebook',
+        },
+      },
+    });
+    const failed = run('failed', { scope: importing.scope });
+    const localBridge = bridge(view(null));
+    localBridge.chooseLocalBundle = vi.fn(async () => '/Users/test/Downloads/export.zip');
+    localBridge.prepareLocalBundle = vi.fn(async (sourcePath) => ({
+      sourcePath,
+      archiveName: 'export.zip',
+      archiveObjectCount: 3,
+      candidates: [],
+    }));
+    localBridge.load = vi.fn(async (runId) => (runId === importing.id ? view(failed) : view(null)));
+    localBridge.importPreparedLocalBundle = vi.fn(async () => view(importing));
+    function FreshImportSession() {
+      const [session, dispatch] = useReducer(
+        reduceMigrationSessionSelection,
+        reduceMigrationSessionSelection(initialMigrationSessionSelection, {
+          type: 'new_migration_opened',
+        })
+      );
+      const observeRun = useCallback((observed: BenchlingMigrationRunView | null) => {
+        dispatch({ type: 'run_observed', runId: observed?.id });
+      }, []);
+      return (
+        <BenchlingMigrationWizard
+          bridge={localBridge}
+          onClose={vi.fn()}
+          onRunChange={observeRun}
+          selectedRunId={session.selectedRunId}
+          startFresh={session.mode === 'new'}
+        />
+      );
+    }
+    render(<FreshImportSession />);
+    fireEvent.click(await screen.findByTestId('benchling-migration-choose-export'));
+    await screen.findByTestId('benchling-import-destination-step');
+    fireEvent.click(screen.getByTestId('benchling-import-confirm-destination'));
+    expect(await screen.findByRole('heading', { name: 'Import failed' })).toBeVisible();
+    expect(localBridge.load).toHaveBeenCalledWith(importing.id);
+    expect(localBridge.importPreparedLocalBundle).toHaveBeenCalledOnce();
+    expect(screen.queryByTestId('benchling-import-destination-step')).not.toBeInTheDocument();
+    expect(screen.queryByText('Drop your Benchling export here')).not.toBeInTheDocument();
   });
 
   it('reconciles a fast local import by durable run id after it leaves the active slot', async () => {
@@ -1337,7 +1398,7 @@ describe('BenchlingMigrationWizard ZIP-only surface', () => {
     ).not.toBeInTheDocument();
     expect(screen.getByRole('dialog')).toHaveAccessibleName('Import failed');
     expect(screen.getByRole('dialog')).toHaveAccessibleDescription(
-      'on Bad sequence (seq_BADSEQ12).gb'
+      "Some imported content did not pass validation. on Bad sequence (seq_BADSEQ12).gb Closing does not delete your export, existing projects, or the failed import's files. To try again, close this window, choose Migrate from Benchling, and select an export again."
     );
     expect(screen.queryByText('Migrate from Benchling')).not.toBeInTheDocument();
     expect(screen.queryByText('Validation failed')).not.toBeInTheDocument();
@@ -1355,7 +1416,7 @@ describe('BenchlingMigrationWizard ZIP-only surface', () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 
-  it('shows only a generic failure when no file is identified', async () => {
+  it('shows a bounded reason and fresh-entry guidance when no file is identified', async () => {
     const failed = run('failed', {
       lastError: {
         code: 'validation_failed',
@@ -1366,6 +1427,10 @@ describe('BenchlingMigrationWizard ZIP-only surface', () => {
     render(<BenchlingMigrationWizard bridge={bridge(view(failed))} onClose={vi.fn()} />);
 
     expect(await screen.findByRole('heading', { name: 'Import failed' })).toBeVisible();
+    expect(screen.getByText('Some imported content did not pass validation.')).toBeVisible();
+    expect(screen.getByRole('dialog')).toHaveAccessibleDescription(
+      "Some imported content did not pass validation. Closing does not delete your export, existing projects, or the failed import's files. To try again, close this window, choose Migrate from Benchling, and select an export again."
+    );
     expect(screen.queryByText('The export could not be verified.')).not.toBeInTheDocument();
     expect(screen.queryByText('on')).not.toBeInTheDocument();
     expect(
@@ -1392,6 +1457,10 @@ describe('BenchlingMigrationWizard ZIP-only surface', () => {
 
     expect(await screen.findByTestId('benchling-migration-progress')).toBeVisible();
     expect(screen.queryByRole('heading', { name: 'Import failed' })).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toHaveAccessibleName('Migrate from Benchling');
+    expect(
+      screen.queryByText('Some imported content did not pass validation.')
+    ).not.toBeInTheDocument();
     expect(localBridge.retryWithoutFailedFile).not.toHaveBeenCalled();
   });
 
