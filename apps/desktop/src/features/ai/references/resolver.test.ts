@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { resolveReference, parseLocatorPath } from './resolver';
 import type { DBEntityReference } from '../../../db/entity-references';
 import { useWorkspaceStore } from '../../../stores/workspaceStore';
+import { createdReferenceMetadata } from '../../../test/entity-reference-fixture';
 
 describe('resolveReference', () => {
   beforeEach(() => {
@@ -19,10 +20,7 @@ describe('resolveReference', () => {
       locator: 'git://lab/plasmids/pUC19.gb',
       deep_link_params: null,
       data: null,
-      source: 'ai',
-      status: 'created',
-      created_at: Date.now(),
-      updated_at: Date.now(),
+      ...createdReferenceMetadata('ai'),
     };
 
     const action = resolveReference(ref);
@@ -43,10 +41,7 @@ describe('resolveReference', () => {
       locator: 'git://lab/plasmids/pUC19.gb',
       deep_link_params: JSON.stringify({ start: 1204, end: 1228 }),
       data: null,
-      source: 'ai',
-      status: 'created',
-      created_at: Date.now(),
-      updated_at: Date.now(),
+      ...createdReferenceMetadata('ai'),
     };
 
     const action = resolveReference(ref);
@@ -70,10 +65,7 @@ describe('resolveReference', () => {
       locator: 'git://lab/plasmids/pUC19.gb',
       deep_link_params: JSON.stringify({ start: 2600, end: 100, wraps: true }),
       data: null,
-      source: 'ai',
-      status: 'created',
-      created_at: Date.now(),
-      updated_at: Date.now(),
+      ...createdReferenceMetadata('ai'),
     };
 
     const action = resolveReference(ref);
@@ -91,10 +83,7 @@ describe('resolveReference', () => {
       locator: 'git://lab/plasmids/pUC19.gb',
       deep_link_params: JSON.stringify({ featureName: 'bla', start: 1629, end: 2489 }),
       data: null,
-      source: 'ai',
-      status: 'created',
-      created_at: Date.now(),
-      updated_at: Date.now(),
+      ...createdReferenceMetadata('ai'),
     };
 
     expect(resolveReference(ref)).toEqual({
@@ -117,10 +106,7 @@ describe('resolveReference', () => {
       locator: 'git://lab/plasmids/pUC19.gb',
       deep_link_params: JSON.stringify({ featureName: 'legacy', featureStart: 900 }),
       data: null,
-      source: 'ai',
-      status: 'created',
-      created_at: Date.now(),
-      updated_at: Date.now(),
+      ...createdReferenceMetadata('ai'),
     };
 
     expect(resolveReference(ref).viewState).toEqual({ scrollPosition: 900 });
@@ -134,10 +120,7 @@ describe('resolveReference', () => {
       locator: 'entity://page/page-uuid-123',
       deep_link_params: null,
       data: null,
-      source: 'ai',
-      status: 'created',
-      created_at: Date.now(),
-      updated_at: Date.now(),
+      ...createdReferenceMetadata('ai'),
     };
 
     const action = resolveReference(ref);
@@ -160,10 +143,7 @@ describe('resolveReference', () => {
       locator: `git://lab/${relativePath}`,
       deep_link_params: null,
       data: null,
-      source: 'ai',
-      status: 'created',
-      created_at: Date.now(),
-      updated_at: Date.now(),
+      ...createdReferenceMetadata('ai'),
     };
 
     expect(resolveReference(ref)).toEqual({
@@ -206,10 +186,7 @@ describe('resolveReference', () => {
         colorMode: 'chain',
       }),
       data: null,
-      source: 'ai',
-      status: 'created',
-      created_at: Date.now(),
-      updated_at: Date.now(),
+      ...createdReferenceMetadata('ai'),
     };
 
     const action = resolveReference(ref);
@@ -238,10 +215,7 @@ describe('resolveReference', () => {
       locator: 'entity://structure/1TUP',
       deep_link_params: JSON.stringify({ cameraSnapshot }),
       data: null,
-      source: 'ai',
-      status: 'created',
-      created_at: Date.now(),
-      updated_at: Date.now(),
+      ...createdReferenceMetadata('ai'),
     };
 
     const action = resolveReference(ref);
@@ -256,10 +230,7 @@ describe('resolveReference', () => {
       locator: 'entity://structure/1TUP',
       deep_link_params: null,
       data: null,
-      source: 'ai',
-      status: 'created',
-      created_at: Date.now(),
-      updated_at: Date.now(),
+      ...createdReferenceMetadata('ai'),
     };
 
     const action = resolveReference(ref);
@@ -279,10 +250,7 @@ describe('resolveReference', () => {
       locator: 'entity://primer/p1',
       deep_link_params: JSON.stringify({ bindingStart: 1204, bindingEnd: 1228 }),
       data: null,
-      source: 'ai',
-      status: 'created',
-      created_at: Date.now(),
-      updated_at: Date.now(),
+      ...createdReferenceMetadata('ai'),
     };
 
     const action = resolveReference(ref);
@@ -308,10 +276,7 @@ describe('resolveReference', () => {
         name: 'qualification-primer-f1',
         targetPath: 'sequences/pUC19.gb',
       }),
-      source: 'ai',
-      status: 'created',
-      created_at: Date.now(),
-      updated_at: Date.now(),
+      ...createdReferenceMetadata('ai'),
     };
 
     expect(resolveReference(ref)).toEqual({
@@ -336,10 +301,7 @@ describe('resolveReference', () => {
       locator: 'entity://unknown/123',
       deep_link_params: null,
       data: null,
-      source: 'ai',
-      status: 'created',
-      created_at: Date.now(),
-      updated_at: Date.now(),
+      ...createdReferenceMetadata('ai'),
     };
 
     const action = resolveReference(ref);
@@ -357,10 +319,7 @@ describe('resolveReference', () => {
       locator: 'entity://protein/aa-uuid-1',
       deep_link_params: null,
       data: null,
-      source: 'ai',
-      status: 'created',
-      created_at: Date.now(),
-      updated_at: Date.now(),
+      ...createdReferenceMetadata('ai'),
     };
 
     const action = resolveReference(ref);

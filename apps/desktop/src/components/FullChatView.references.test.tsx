@@ -15,6 +15,7 @@ import {
   useWorkspaceStore,
   useToastStore,
 } from './FullChatView.test-harness';
+import { createdReferenceMetadata } from '../test/entity-reference-fixture';
 
 const {
   mockChatState,
@@ -47,10 +48,7 @@ describe('FullChatView — reference navigation ownership', () => {
       locator: 'entity://structure/PDB:3OAA',
       deep_link_params: null,
       data: null,
-      source: 'ai',
-      status: 'created',
-      created_at: 1,
-      updated_at: 1,
+      ...createdReferenceMetadata('ai', 1),
     };
     mockChatState.currentConversationId = 'visible-conv';
     mockChatState.messages = [
@@ -79,10 +77,7 @@ describe('FullChatView — reference navigation ownership', () => {
       locator: 'entity://alignment/some-random-uuid',
       deep_link_params: null,
       data: null,
-      source: 'ai',
-      status: 'created',
-      created_at: 1,
-      updated_at: 1,
+      ...createdReferenceMetadata('ai', 1),
     };
     mockChatState.currentConversationId = 'visible-conv';
     mockChatState.messages = [
@@ -110,10 +105,7 @@ describe('FullChatView — reference navigation ownership', () => {
       locator: 'git://workspace/alignments/pUC19-vs-variant.aln',
       deep_link_params: null,
       data: null,
-      source: 'ai',
-      status: 'created',
-      created_at: 1,
-      updated_at: 1,
+      ...createdReferenceMetadata('ai', 1),
     };
     mockChatState.currentConversationId = 'visible-conv';
     mockChatState.messages = [
@@ -143,10 +135,7 @@ describe('FullChatView — reference navigation ownership', () => {
       locator: 'entity://structure/PDB:3OAA',
       deep_link_params: null,
       data: null,
-      source: 'ai',
-      status: 'created',
-      created_at: 1,
-      updated_at: 1,
+      ...createdReferenceMetadata('ai', 1),
     };
     (mockChatState._convStates as Map<string, unknown>).set('scoped-B', {
       messages: [
@@ -689,10 +678,7 @@ describe('FullChatView — reference chip durability across conversation switche
     locator: 'git://workspace/plasmids/pUC19.gb',
     deep_link_params: null,
     data: null,
-    source: 'ai',
-    status: 'created',
-    created_at: 0,
-    updated_at: 0,
+    ...createdReferenceMetadata('ai', 0),
   };
 
   beforeEach(() => {

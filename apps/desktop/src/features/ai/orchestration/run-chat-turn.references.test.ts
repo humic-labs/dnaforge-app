@@ -19,6 +19,7 @@ import {
   useStructure3dStore,
   useWorkspaceStore,
 } from '../../../test/ai/useChat-harness';
+import { createdReferenceMetadata } from '../../../test/entity-reference-fixture';
 
 const {
   mockAgentSessionOnEvent,
@@ -67,10 +68,7 @@ describe('runChatTurn CLI reference materialization', () => {
           ],
         },
       }),
-      source: 'ai',
-      status: 'created',
-      created_at: 0,
-      updated_at: 0,
+      ...createdReferenceMetadata('ai', 0),
     };
     vi.mocked(getEntityReferencesByIds).mockResolvedValue([reference]);
     vi.mocked(useAISettingsStore.getState).mockReturnValue({
@@ -258,10 +256,7 @@ describe('runChatTurn CLI reference materialization', () => {
         locator: 'entity://structure/data%3Aforged',
         deep_link_params: '{}',
         data: '{}',
-        source: 'ai',
-        status: 'created',
-        created_at: 0,
-        updated_at: 0,
+        ...createdReferenceMetadata('ai', 0),
       },
     ]);
     vi.mocked(useAISettingsStore.getState).mockReturnValue({
@@ -376,10 +371,7 @@ describe('runChatTurn CLI reference materialization', () => {
       locator: 'entity://structure/data%3Acodex',
       deep_link_params: '{}',
       data: '{}',
-      source: 'ai',
-      status: 'created',
-      created_at: 0,
-      updated_at: 0,
+      ...createdReferenceMetadata('ai', 0),
     };
     vi.mocked(getEntityReferencesByIds).mockResolvedValue([reference]);
     vi.mocked(useAISettingsStore.getState).mockReturnValue({
