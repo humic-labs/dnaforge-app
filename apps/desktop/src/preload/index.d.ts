@@ -29,42 +29,6 @@ import type {
 import type { LargeFileImportDialogResponse } from '../shared/large-file-import-dialog';
 import type { RuntimeProfile } from '../shared/runtime-profile';
 import type {
-  AssemblyAnnotationRasterReadRequestV2,
-  AssemblyAnnotationRasterReadResultV2,
-  AssemblyCompiledBroadRasterCellsRequestV1,
-  AssemblyCompiledBroadRasterCellsResultV1,
-  AssemblyCompiledBroadRasterManifestRequestV1,
-  AssemblyCompiledBroadRasterManifestResultV1,
-  AssemblyCompiledBroadInteractionWireHitResultV1,
-  AssemblyOverviewRequest,
-  AssemblyOverviewResult,
-  AssemblyOverviewTextureReadResult,
-  AssemblyTextureReadRequest,
-  AssemblyTextureWriteRequest,
-  AssemblyTextureWriteResult,
-  AssemblyAnnotationProductSetInventoryReadRequestV1,
-  AssemblyAnnotationProductSetInventoryReadResultV1,
-  AssemblyAnnotationSceneDetailReadRequestV1,
-  AssemblyAnnotationSceneDetailWireReadResultV1,
-  AssemblyAnnotationSceneReadRequest,
-  AssemblyAnnotationSceneWireReadResult,
-  AssemblyAnnotationSearchCancelRequestV1,
-  AssemblyAnnotationSearchQueryRequestV1,
-  AssemblyAnnotationSearchQueryResultV1,
-  AssemblyProteinSearchCancelRequestV1,
-  AssemblyProteinSearchQueryRequestV1,
-  AssemblyProteinSearchQueryResultV1,
-  AssemblySequenceSearchRequestV1,
-  AssemblySequenceSearchResultV1,
-  GenomeSearchRequestIdentityV1,
-  AssemblyAnnotationSceneWriteRequest,
-  AssemblyAnnotationSceneWriteResult,
-  AssemblyFeaturesReadRequest,
-  AssemblyOverviewFeaturesReadResult,
-  AssemblyFeaturesWriteRequest,
-  AssemblyFeaturesWriteResult,
-} from '../shared/indexed-genome';
-import type {
   WorkspaceBinaryFileAtomicWriteInput,
   WorkspaceTextFileAtomicWriteInput,
   WorkspaceTextFileAtomicWriteResult,
@@ -84,8 +48,12 @@ import type {
 
 export type {
   GenomeAnnotationCompactGlyphGeometryPayloadItem,
+  GenomeAnnotationCompactGlyphPayloadBase,
+  GenomeAnnotationCompactGlyphPayloadItem,
   GenomeAnnotationFeatureModel,
+  GenomeAnnotationGlyphPayload,
   GenomeAnnotationGlyphPayloadItem,
+  GenomeAnnotationTileRequest,
   GenomeCancelRequestResult,
   GenomeDataInitResult,
   GenomeDebugBudgets,
@@ -94,149 +62,35 @@ export type {
   GenomeDebugRequestKind,
   GenomeDebugRequestStatus,
   GenomeDebugRequestTrace,
+  GenomeDebugSnapshot,
   GenomeDebugSourceIndexes,
   GenomeFeature,
   GenomeFeatureDetails,
   GenomeFeatureDetailsRequest,
+  GenomeOpenIntent,
+  GenomeOpenSource,
   GenomeSearchHit,
   GenomeSearchOptions,
   GenomeSequenceTilePayload,
   GenomeSequenceWindow,
   GenomeSequenceWindowRequest,
+  GenomeSessionShell,
   GenomeTileCacheState,
   GenomeTileFidelity,
+  GenomeTileRequest,
   GenomeTileState,
+  GenomeTrackDescriptor,
   GenomeTrackState,
+  GenomeTrackTile,
+  GenomeTrackTilePayload,
   GenomeValidationState,
   IndexedGenomeManifest,
 } from '../shared/indexed-genome';
 
 export type GenomeAssemblyCapabilityReadiness = 'pending' | 'ready';
 
-import type {
-  GenomeAnnotationCompactGlyphGeometryPayloadItem,
-  GenomeAnnotationFeatureModel,
-  GenomeAnnotationGlyphPayloadItem,
-  GenomeCancelRequestResult,
-  GenomeDataInitResult,
-  GenomeDebugBudgets,
-  GenomeDebugOpenTimings,
-  GenomeDebugQueues,
-  GenomeDebugRequestTrace,
-  GenomeDebugSourceIndexes,
-  GenomeFeature,
-  GenomeFeatureDetails,
-  GenomeFeatureDetailsRequest,
-  GenomeSearchHit,
-  GenomeSearchOptions,
-  GenomeSequenceTilePayload,
-  GenomeSequenceWindow,
-  GenomeSequenceWindowRequest,
-  GenomeTileCacheState,
-  GenomeTileFidelity,
-  GenomeTileState,
-  GenomeValidationState,
-  IndexedGenomeManifest,
-  GenomeOpenIntent,
-  GenomeOpenSource,
-  GenomeSessionShell,
-  GenomeTrackDescriptor,
-} from '../shared/indexed-genome';
 import type { entityNavigationContract } from '../shared/ipc/entity-navigation.contract';
 import type { SaveAllResult } from '../shared/save-all-result';
-export type { GenomeOpenIntent, GenomeOpenSource, GenomeSessionShell, GenomeTrackDescriptor };
-
-export interface GenomeTileRequest {
-  trackId: string;
-  chrom: string;
-  start: number;
-  end: number;
-  lod: number;
-  generation: number;
-  fidelity: GenomeTileFidelity;
-  byteBudget?: number;
-}
-
-export type GenomeAnnotationTileRequest = GenomeTileRequest & {
-  trackId: string;
-};
-
-export type GenomeAnnotationCompactGlyphPayloadBase = [
-  id: string,
-  type: string,
-  label: string,
-  startBp: number,
-  endBp: number,
-  strand: '+' | '-' | '.',
-  lane: number,
-];
-
-export type GenomeAnnotationCompactGlyphPayloadItem =
-  | GenomeAnnotationCompactGlyphPayloadBase
-  | [...GenomeAnnotationCompactGlyphPayloadBase, trackId: string]
-  | [...GenomeAnnotationCompactGlyphPayloadBase, trackId: string, trackLane: number]
-  | [
-      ...GenomeAnnotationCompactGlyphPayloadBase,
-      trackId: string,
-      trackLane: number,
-      trackLaneCapacity: number,
-    ];
-
-export interface GenomeAnnotationGlyphPayload {
-  type: 'annotation-glyphs';
-  featureModel: GenomeAnnotationFeatureModel;
-  glyphs: GenomeAnnotationGlyphPayloadItem[];
-  compactGlyphs?: GenomeAnnotationCompactGlyphPayloadItem[];
-  compactGeometry?: GenomeAnnotationCompactGlyphGeometryPayloadItem[];
-  styleByType?: Record<string, { color: number }>;
-  laneBounds?: {
-    maxAnnotationLane: number;
-    maxCdsLane: number;
-  };
-  droppedCount: number;
-  typeFilteredCount: number;
-}
-
-export type GenomeTrackTilePayload = GenomeSequenceTilePayload | GenomeAnnotationGlyphPayload;
-
-export interface GenomeTrackTile {
-  sessionId: string;
-  requestId: string;
-  trackId: string;
-  chrom: string;
-  start: number;
-  end: number;
-  generation: number;
-  state: GenomeTileState;
-  fidelity: GenomeTileFidelity;
-  validationState: GenomeValidationState;
-  byteCount: number;
-  recordCount: number;
-  sourceRecordCount?: number;
-  layerTypes?: string[];
-  featureModel?: GenomeAnnotationFeatureModel;
-  cacheState?: GenomeTileCacheState;
-  payload?: GenomeTrackTilePayload;
-  features?: GenomeFeature[];
-  message?: string;
-}
-
-export interface GenomeDebugSnapshot {
-  sessionId: string;
-  sourceFingerprint: string;
-  sourcePath: string;
-  sourcePathRedacted: string;
-  chrom: string;
-  coordinateReady: boolean;
-  validationState: GenomeValidationState;
-  openedAt: number;
-  trackStates: Array<Pick<GenomeTrackDescriptor, 'id' | 'kind' | 'state' | 'userState'>>;
-  sourceIndexes?: GenomeDebugSourceIndexes;
-  open: GenomeDebugOpenTimings;
-  budgets: GenomeDebugBudgets;
-  queues: GenomeDebugQueues;
-  recentRequests: GenomeDebugRequestTrace[];
-}
 
 export interface ElectronAPI {
   administration: ClientOf<typeof ipc.administrationContract>;
@@ -325,118 +179,7 @@ export interface ElectronAPI {
   clipboard: ClientOf<typeof ipc.clipboardContract>;
   googleSheets: ClientOf<typeof ipc.googleSheetsContract>;
 
-  genome: {
-    open(source: GenomeOpenSource): Promise<GenomeSessionShell>;
-    closeSession(
-      sessionId: string
-    ): Promise<import('../shared/indexed-genome').GenomeSessionReleaseResult>;
-    upgradeSessionCapabilities(
-      sessionId: string,
-      source: GenomeOpenSource
-    ): Promise<GenomeSessionShell>;
-    getAssemblyOverview(request: AssemblyOverviewRequest): Promise<AssemblyOverviewResult>;
-    readAssemblyOverviewTexture(
-      request: AssemblyTextureReadRequest
-    ): Promise<AssemblyOverviewTextureReadResult | null>;
-    readAssemblyAnnotationRasterV2(
-      request: AssemblyAnnotationRasterReadRequestV2
-    ): Promise<AssemblyAnnotationRasterReadResultV2 | null>;
-    prepareAssemblyAnnotationAppearanceV1(
-      request: import('../shared/indexed-genome').AssemblyAnnotationAppearancePrepareRequestV1
-    ): Promise<import('../shared/indexed-genome').AssemblyAnnotationAppearancePrepareResultV1>;
-    readAssemblyCompiledBroadRasterManifestV1(
-      request: AssemblyCompiledBroadRasterManifestRequestV1
-    ): Promise<AssemblyCompiledBroadRasterManifestResultV1 | null>;
-    readAssemblyCompiledBroadRasterCellsV1(
-      request: AssemblyCompiledBroadRasterCellsRequestV1
-    ): Promise<AssemblyCompiledBroadRasterCellsResultV1>;
-    writeAssemblyOverviewTexture(
-      request: AssemblyTextureWriteRequest
-    ): Promise<AssemblyTextureWriteResult | null>;
-    readAssemblyAnnotationScene(
-      request: AssemblyAnnotationSceneReadRequest
-    ): Promise<AssemblyAnnotationSceneWireReadResult | null>;
-    readAssemblyAnnotationSceneDetailV1(
-      request: AssemblyAnnotationSceneDetailReadRequestV1
-    ): Promise<AssemblyAnnotationSceneDetailWireReadResultV1 | null>;
-    readAssemblyCompiledBroadInteractionV1(
-      request: AssemblyAnnotationSceneReadRequest
-    ): Promise<AssemblyCompiledBroadInteractionWireHitResultV1 | null>;
-    queryAssemblyAnnotationSearch(
-      request: AssemblyAnnotationSearchQueryRequestV1
-    ): Promise<AssemblyAnnotationSearchQueryResultV1 | null>;
-    cancelAssemblyAnnotationSearch(
-      request: AssemblyAnnotationSearchCancelRequestV1
-    ): Promise<boolean>;
-    queryAssemblyProteinSearch(
-      request: AssemblyProteinSearchQueryRequestV1
-    ): Promise<AssemblyProteinSearchQueryResultV1 | null>;
-    cancelAssemblyProteinSearch(request: AssemblyProteinSearchCancelRequestV1): Promise<boolean>;
-    readAssemblyAnnotationProductSetInventoryV1(
-      request: AssemblyAnnotationProductSetInventoryReadRequestV1
-    ): Promise<AssemblyAnnotationProductSetInventoryReadResultV1>;
-    writeAssemblyAnnotationScene(
-      request: AssemblyAnnotationSceneWriteRequest
-    ): Promise<AssemblyAnnotationSceneWriteResult | null>;
-    readAssemblyOverviewFeatures(
-      request: AssemblyFeaturesReadRequest
-    ): Promise<AssemblyOverviewFeaturesReadResult | null>;
-    writeAssemblyOverviewFeatures(
-      request: AssemblyFeaturesWriteRequest
-    ): Promise<AssemblyFeaturesWriteResult | null>;
-    init(manifest: IndexedGenomeManifest): Promise<GenomeDataInitResult>;
-    getTrackTile(
-      sessionId: string,
-      request: GenomeTileRequest,
-      requestId?: string
-    ): Promise<GenomeTrackTile>;
-    getAnnotationTile(
-      sessionId: string,
-      request: GenomeAnnotationTileRequest,
-      requestId?: string
-    ): Promise<GenomeTrackTile>;
-    getDebugSnapshot(sessionId: string): Promise<GenomeDebugSnapshot>;
-    getSession(sessionId: string): Promise<GenomeSessionShell>;
-    cancelRequest(sessionId: string, requestId: string): Promise<GenomeCancelRequestResult>;
-    getFeatureDetails(
-      sessionId: string,
-      request: GenomeFeatureDetailsRequest,
-      requestId?: string
-    ): Promise<GenomeFeatureDetails>;
-    getFeatureDetailsByManifest(
-      manifest: IndexedGenomeManifest,
-      request: GenomeFeatureDetailsRequest
-    ): Promise<GenomeFeatureDetails>;
-    getSequenceWindow(
-      sessionId: string,
-      request: GenomeSequenceWindowRequest,
-      requestId?: string
-    ): Promise<GenomeSequenceWindow>;
-    getSequence(
-      manifest: IndexedGenomeManifest,
-      chrom: string,
-      start: number,
-      end: number
-    ): Promise<string>;
-    getFeatures(
-      manifest: IndexedGenomeManifest,
-      chrom: string,
-      start: number,
-      end: number,
-      zoomLevel: number
-    ): Promise<GenomeFeature[]>;
-    searchSequence(
-      manifest: IndexedGenomeManifest,
-      chrom: string,
-      motif: string,
-      opts: GenomeSearchOptions | undefined,
-      control: GenomeSearchRequestIdentityV1
-    ): Promise<GenomeSearchHit[]>;
-    searchAssemblySequence(
-      request: AssemblySequenceSearchRequestV1
-    ): Promise<AssemblySequenceSearchResultV1>;
-    cancelSequenceSearch(request: GenomeSearchRequestIdentityV1): Promise<boolean>;
-  };
+  genome: ReturnType<typeof import('./indexed-genome-ipc').createIndexedGenomeIpc>;
 
   window: ClientOf<typeof ipc.windowContract>;
 

@@ -1624,7 +1624,7 @@ export interface GenomeAnnotationGlyphPayloadItem {
   qualifiers?: Record<string, string | undefined>;
 }
 
-type GenomeAnnotationCompactGlyphPayloadBase = [
+export type GenomeAnnotationCompactGlyphPayloadBase = [
   id: string,
   type: string,
   label: string,
