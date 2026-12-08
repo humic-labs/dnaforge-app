@@ -119,6 +119,7 @@ export interface MainSendContract extends Record<GenericEventWithoutArguments, E
   'compute:jobTerminal': EventEntry<[event: ComputeJobTerminalEvent]>;
   'file-changed': EventEntry<[path: string]>;
   'genome:sessionUpdated': EventEntry<[update: GenomeSessionUpdate]>;
+  'power:lifecycle': EventEntry<[event: 'suspend' | 'resume']>;
   'sidecar:status': EventEntry<
     [status: 'starting' | 'ready' | 'stopped' | 'error' | 'timeout' | 'restarting']
   >;

@@ -6,6 +6,7 @@ import {
 } from '@waypoint/genome-data';
 import type { Assembly } from '@waypoint/genome-renderer';
 
+import { platform } from '../../../platform';
 import type { Lane } from '../lane-contract-store';
 import { notifyRemoteOriginLifecycle, resetRemoteOrigin } from '../remote-origin-client';
 import { UCSC_TRACK_RECOVERING_STATUS } from '../ucsc-streaming-status';
@@ -62,6 +63,9 @@ export function useIndexedUcscTrackStreaming(input: {
   const reconnectRemoteTrackRef = useRef(input.reconnectRemoteTrack);
   reconnectRemoteTrackRef.current = input.reconnectRemoteTrack;
   const remoteSignalRecoveryRef = useRef(new Map<string, RemoteSignalRecoveryEpisode>());
+  const inFlightRemoteReconnectsRef = useRef(new Map<string, Promise<boolean>>());
+  const powerSuspendedRef = useRef(false);
+  const [remoteSignalRecoveryRevision, setRemoteSignalRecoveryRevision] = useState(0);
   const [trackErrors, setTrackErrors] = useState<Readonly<Record<string, string>>>({});
   const trackErrorsRef = useRef(trackErrors);
   trackErrorsRef.current = trackErrors;
@@ -70,12 +74,41 @@ export function useIndexedUcscTrackStreaming(input: {
     trackErrorsRef.current = next;
     setTrackErrors(next);
   }, []);
+  const pauseRemoteSignalRecoveries = useCallback(() => {
+    powerSuspendedRef.current = true;
+    for (const recovery of remoteSignalRecoveryRef.current.values()) {
+      if (recovery.timer !== null) {
+        globalThis.clearTimeout(recovery.timer);
+        recovery.timer = null;
+      }
+    }
+  }, []);
+  const resetRemoteSignalRecoveries = useCallback(() => {
+    powerSuspendedRef.current = false;
+    let changed = false;
+    for (const recovery of remoteSignalRecoveryRef.current.values()) {
+      if (recovery.timer !== null) {
+        globalThis.clearTimeout(recovery.timer);
+        recovery.timer = null;
+        changed = true;
+      }
+      if (recovery.complete || recovery.attempt !== 0) {
+        recovery.complete = false;
+        recovery.attempt = 0;
+        changed = true;
+      }
+    }
+    if (changed || Object.keys(trackErrorsRef.current).length > 0) {
+      setRemoteSignalRecoveryRevision((revision) => revision + 1);
+    }
+  }, []);
   const noteLaneContractWired = useCallback((reseededTrackIds?: ReadonlyArray<string>) => {
     controllerRef.current?.refreshPresentationOwner(reseededTrackIds);
   }, []);
   const retryFailedTiles = useCallback(() => {
+    resetRemoteSignalRecoveries();
     controllerRef.current?.retryFailedTiles();
-  }, []);
+  }, [resetRemoteSignalRecoveries]);
 
   useEffect(() => {
     if (!input.rendererAssembly) {
@@ -93,7 +126,9 @@ export function useIndexedUcscTrackStreaming(input: {
       assembly: input.rendererAssembly,
       lanes: latestActiveLanesRef.current,
       resetOrigins: async (origins) => {
-        await Promise.allSettled(origins.map((origin) => resetRemoteOrigin(origin)));
+        const externalOrigins = origins.filter((origin) => !isLocalLoopbackOrigin(origin));
+        if (externalOrigins.length === 0) return;
+        await Promise.allSettled(externalOrigins.map((origin) => resetRemoteOrigin(origin)));
       },
       target: {
         getRenderer: () => input.webglRef.current?.getLinearRenderer?.() ?? null,
@@ -152,13 +187,34 @@ export function useIndexedUcscTrackStreaming(input: {
       map.requestRender();
     };
     const handleOnline = () => {
+      resetRemoteSignalRecoveries();
       void notifyRemoteOriginLifecycle('online').catch(() => undefined);
       controller.notifyLifecycle('online');
     };
     const handleOffline = () => {
+      pauseRemoteSignalRecoveries();
       void notifyRemoteOriginLifecycle('offline').catch(() => undefined);
       controller.notifyLifecycle('offline');
     };
+    let unsubscribePowerLifecycle: (() => void) | undefined;
+    try {
+      const bridge = platform();
+      if (typeof bridge.on === 'function') {
+        unsubscribePowerLifecycle = bridge.on('power:lifecycle', (event) => {
+          if (event === 'suspend') {
+            pauseRemoteSignalRecoveries();
+            controller.notifyLifecycle('suspend');
+            return;
+          }
+          if (event === 'resume') {
+            resetRemoteSignalRecoveries();
+            controller.notifyLifecycle('wake');
+          }
+        });
+      }
+    } catch {
+      unsubscribePowerLifecycle = undefined;
+    }
     if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
       window.addEventListener('online', handleOnline);
       window.addEventListener('offline', handleOffline);
@@ -168,6 +224,7 @@ export function useIndexedUcscTrackStreaming(input: {
 
     return () => {
       disposed = true;
+      unsubscribePowerLifecycle?.();
       if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
         window.removeEventListener('online', handleOnline);
         window.removeEventListener('offline', handleOffline);
@@ -177,7 +234,13 @@ export function useIndexedUcscTrackStreaming(input: {
       unsubscribe?.();
       if (retryFrame !== null) cancelAnimationFrame(retryFrame);
     };
-  }, [input.rendererAssembly, input.webglRef, publishTrackErrors]);
+  }, [
+    input.rendererAssembly,
+    input.webglRef,
+    pauseRemoteSignalRecoveries,
+    publishTrackErrors,
+    resetRemoteSignalRecoveries,
+  ]);
 
   useLayoutEffect(() => {
     controllerRef.current?.updateActiveLanes(input.activeLanes);
@@ -196,7 +259,14 @@ export function useIndexedUcscTrackStreaming(input: {
     };
 
     const scheduleRecovery = (trackId: string, recovery: RemoteSignalRecoveryEpisode): void => {
-      if (recovery.timer !== null || recovery.reconnecting || recovery.complete) return;
+      if (
+        powerSuspendedRef.current ||
+        recovery.timer !== null ||
+        recovery.reconnecting ||
+        recovery.complete
+      ) {
+        return;
+      }
       const delayMs =
         recovery.attempt === 0
           ? 0
@@ -206,23 +276,40 @@ export function useIndexedUcscTrackStreaming(input: {
             );
       recovery.timer = globalThis.setTimeout(() => {
         recovery.timer = null;
-        if (recoveries.get(trackId) !== recovery || recovery.complete) return;
+        if (
+          powerSuspendedRef.current ||
+          recoveries.get(trackId) !== recovery ||
+          recovery.complete
+        ) {
+          return;
+        }
         const liveReconnect = reconnectRemoteTrackRef.current;
         if (!liveReconnect) {
           clearRecovery(trackId);
           return;
         }
         recovery.reconnecting = true;
-        void liveReconnect(recovery.alignmentTrackId)
+        let pendingReconnect = inFlightRemoteReconnectsRef.current.get(recovery.alignmentTrackId);
+        if (!pendingReconnect) {
+          pendingReconnect = liveReconnect(recovery.alignmentTrackId).finally(() => {
+            if (
+              inFlightRemoteReconnectsRef.current.get(recovery.alignmentTrackId) ===
+              pendingReconnect
+            ) {
+              inFlightRemoteReconnectsRef.current.delete(recovery.alignmentTrackId);
+            }
+          });
+          inFlightRemoteReconnectsRef.current.set(recovery.alignmentTrackId, pendingReconnect);
+        }
+        void pendingReconnect
           .then((handled) => {
             if (recoveries.get(trackId) !== recovery) return;
             recovery.reconnecting = false;
             recovery.attempt += 1;
-            if (handled) {
-              recovery.complete = true;
-              return;
-            }
             recovery.complete = true;
+            if (handled) {
+              controllerRef.current?.retryFailedTiles();
+            }
           })
           .catch(() => {
             if (recoveries.get(trackId) !== recovery) return;
@@ -257,7 +344,7 @@ export function useIndexedUcscTrackStreaming(input: {
     for (const trackId of [...recoveries.keys()]) {
       if (!activeRecoveryTrackIds.has(trackId)) clearRecovery(trackId);
     }
-  }, [input.activeLanes, input.reconnectRemoteTrack, trackErrors]);
+  }, [input.activeLanes, input.reconnectRemoteTrack, remoteSignalRecoveryRevision, trackErrors]);
 
   useEffect(
     () => () => {
@@ -265,6 +352,7 @@ export function useIndexedUcscTrackStreaming(input: {
         if (recovery.timer !== null) globalThis.clearTimeout(recovery.timer);
       }
       remoteSignalRecoveryRef.current.clear();
+      inFlightRemoteReconnectsRef.current.clear();
     },
     []
   );
@@ -295,6 +383,20 @@ function remoteSignalRecoveryTarget(
     alignmentTrackId,
     identity: `${signalLane.source.fingerprint}\u0000${signalLane.source.uri}\u0000${alignmentTrackId}`,
   };
+}
+
+function isLocalLoopbackOrigin(origin: string): boolean {
+  try {
+    const { hostname } = new URL(origin);
+    return (
+      hostname === '127.0.0.1' ||
+      hostname === 'localhost' ||
+      hostname === '::1' ||
+      hostname === '[::1]'
+    );
+  } catch {
+    return false;
+  }
 }
 
 function sameTrackErrors(

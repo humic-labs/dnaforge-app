@@ -668,4 +668,241 @@ describe('UCSC visible tiles under cache pressure', () => {
       vi.useRealTimers();
     }
   });
+
+  it('prefetches and pins the coarsest quantitative overview from deep zoom for instant zoom-out fallback', async () => {
+    const assembly: Assembly = {
+      id: 'deep-start-ref',
+      displayName: 'Deep start reference',
+      totalLengthBp: 16_384,
+      chromosomes: [
+        {
+          chromosome: { id: 'chr1', displayName: 'chr1', length: 16_384, cytobands: [] },
+          globalStartBp: 0,
+          globalEndBp: 16_384,
+          order: 0,
+        },
+      ],
+    };
+    const source = {
+      fingerprint: 'deep-start-signal',
+      scientificKind: 'quantitative',
+      uri: 'https://hgdownload.soe.ucsc.edu/goldenPath/hg38/deep.bw',
+    } as UcscTrackSource;
+    const lane: Lane = {
+      visible: true,
+      dataset: {
+        kind: 'quantitative',
+        trackType: 'quantitative',
+        trackId: 'deep-sig',
+        label: 'Deep Signal',
+        records: [],
+        quantitativePresentation: {
+          version: 1,
+          graph: 'bar',
+          showRange: true,
+          smoothingSigmaBins: 0,
+          scale: { mode: 'robust-global', transform: 'linear' },
+        },
+      },
+      source,
+    };
+
+    const fetched: Array<{ level: number; index: number; purpose?: string; core?: boolean }> = [];
+    const pendingZoomOut = new Map<
+      string,
+      (value: {
+        key: { sourceId: string; level: number; index: number };
+        state: 'ready';
+        count: number;
+        byteSize: number;
+        payload: { records: Array<{ chrom: string; start: number; end: number; value: number }> };
+      }) => void
+    >();
+    let debug: UcscStreamingDebug | undefined;
+    const setTrackData = vi.fn();
+    const controller = new UcscTrackStreamingController({
+      assembly,
+      lanes: [lane],
+      target: {
+        getRenderer: () => ({ hasTrackInstance: () => true, setTrackData }),
+        requestRender: vi.fn(),
+        publishDebug: (next) => {
+          debug = next;
+        },
+      },
+      createSource: () => ({
+        id: 'deep-start-signal',
+        trackId: 'deep-sig',
+        source,
+        levelRange: [0, 4],
+        fetchTile: (level, index, _segments, _signal, context) => {
+          fetched.push({
+            level,
+            index,
+            purpose: context?.priority?.purpose,
+            core: context?.priority?.core,
+          });
+          if (level === 3) {
+            return new Promise((resolve) => {
+              pendingZoomOut.set(`${level}:${index}`, resolve);
+            });
+          }
+          if (level === 4) {
+            return Promise.resolve({
+              key: { sourceId: 'deep-start-signal', level, index },
+              state: 'ready',
+              count: 2,
+              byteSize: 256,
+              payload: {
+                records: [
+                  { chrom: 'chr1', start: 0, end: 8_192, value: 11 },
+                  { chrom: 'chr1', start: 8_192, end: 16_384, value: 22 },
+                ],
+              },
+            });
+          }
+          return Promise.resolve({
+            key: { sourceId: 'deep-start-signal', level, index },
+            state: 'ready',
+            count: 1,
+            byteSize: 64,
+            payload: {
+              records: [
+                {
+                  chrom: 'chr1',
+                  start: index * 1024 * 2 ** level,
+                  end: index * 1024 * 2 ** level + 100,
+                  value: 7,
+                },
+              ],
+            },
+          });
+        },
+      }),
+    });
+
+    try {
+      controller.setViewport({ globalStart: 0, globalEnd: 512, viewportPx: 1024 });
+      await vi.waitFor(() => expect(debug?.status).toBe('ready'));
+      await vi.waitFor(() =>
+        expect(fetched).toContainEqual({
+          level: 4,
+          index: 0,
+          purpose: 'coarser',
+          core: false,
+        })
+      );
+
+      controller.setViewport({ globalStart: 0, globalEnd: 8_192, viewportPx: 1024 });
+      expect(debug?.status).toBe('loading');
+      expect(debug?.coverageByTrackId?.['deep-sig']).toBe('coarse-fallback');
+      expect(setTrackData).toHaveBeenLastCalledWith('deep-sig', {
+        records: [{ chrom: 'chr1', start: 0, end: 8_192, value: 11 }],
+      });
+
+      const resolveLevel3 = pendingZoomOut.get('3:0');
+      expect(resolveLevel3).toBeTypeOf('function');
+      resolveLevel3!({
+        key: { sourceId: 'deep-start-signal', level: 3, index: 0 },
+        state: 'ready',
+        count: 1,
+        byteSize: 128,
+        payload: { records: [{ chrom: 'chr1', start: 1_000, end: 2_000, value: 99 }] },
+      });
+      await vi.waitFor(() => expect(debug?.status).toBe('ready'));
+      expect(debug?.coverageByTrackId?.['deep-sig']).toBe('exact');
+    } finally {
+      controller.dispose();
+    }
+  });
+
+  it('isolates background overview prefetch failures from a healthy zoomed-in track', async () => {
+    const assembly: Assembly = {
+      id: 'overview-fail-ref',
+      displayName: 'Overview fail reference',
+      totalLengthBp: 16_384,
+      chromosomes: [
+        {
+          chromosome: { id: 'chr1', displayName: 'chr1', length: 16_384, cytobands: [] },
+          globalStartBp: 0,
+          globalEndBp: 16_384,
+          order: 0,
+        },
+      ],
+    };
+    const source = {
+      fingerprint: 'overview-fail-signal',
+      scientificKind: 'quantitative',
+      uri: 'https://hgdownload.soe.ucsc.edu/goldenPath/hg38/overview-fail.bw',
+    } as UcscTrackSource;
+    const lane: Lane = {
+      visible: true,
+      dataset: {
+        kind: 'quantitative',
+        trackType: 'quantitative',
+        trackId: 'overview-fail',
+        label: 'Overview Fail',
+        records: [],
+        quantitativePresentation: {
+          version: 1,
+          graph: 'bar',
+          showRange: true,
+          smoothingSigmaBins: 0,
+          scale: { mode: 'robust-global', transform: 'linear' },
+        },
+      },
+      source,
+    };
+
+    let overviewAttempts = 0;
+    let debug: UcscStreamingDebug | undefined;
+    const controller = new UcscTrackStreamingController({
+      assembly,
+      lanes: [lane],
+      target: {
+        getRenderer: () => ({ hasTrackInstance: () => true, setTrackData: vi.fn() }),
+        requestRender: vi.fn(),
+        publishDebug: (next) => {
+          debug = next;
+        },
+      },
+      createSource: () => ({
+        id: 'overview-fail-signal',
+        trackId: 'overview-fail',
+        source,
+        levelRange: [0, 4],
+        fetchTile: async (level, index) => {
+          if (level === 4) {
+            overviewAttempts += 1;
+            return {
+              key: { sourceId: 'overview-fail-signal', level, index },
+              state: 'error',
+              count: 0,
+              byteSize: 0,
+              errorReason: 'Overview timeout',
+              errorRetryable: true,
+            };
+          }
+          return {
+            key: { sourceId: 'overview-fail-signal', level, index },
+            state: 'ready',
+            count: 1,
+            byteSize: 64,
+            payload: { records: [{ chrom: 'chr1', start: 0, end: 100, value: 3 }] },
+          };
+        },
+      }),
+    });
+
+    try {
+      controller.setViewport({ globalStart: 0, globalEnd: 512, viewportPx: 1024 });
+      await vi.waitFor(() => expect(overviewAttempts).toBe(1));
+      await Promise.resolve();
+      expect(debug?.status).toBe('ready');
+      expect(debug?.errorsByTrackId).toBeUndefined();
+      expect(overviewAttempts).toBe(1);
+    } finally {
+      controller.dispose();
+    }
+  });
 });
