@@ -1,8 +1,7 @@
 import { INTERACTION_CLASS } from '@waypoint/ui-components';
-import { reportSaveFailure } from '../lib/report-save-failure';
+import { useFileEditorSession } from './use-file-editor-session';
 import { useDocumentLifecycle } from '../hooks/use-document-lifecycle';
-import { toUserMessage, userMessage } from '@waypoint/user-messages';
-import { captureWorkspaceSessionIntent } from '../features/workspace-session/public/electron-session';
+import { toUserMessage } from '@waypoint/user-messages';
 import { useState, useEffect, useMemo, useCallback, useRef, lazy, Suspense } from 'react';
 import { getLanguageForFile, isBinaryContent, getFilename } from '../utils/fileTypes';
 import { useCanvasStore } from '../features/canvas/store';
@@ -21,7 +20,6 @@ import { parseSequenceDataLayerPath } from '../shared/sequence-data-layer-path';
 import type { EditorView } from '@codemirror/view';
 import {
   FileDocumentDraft,
-  saveCurrentFileEdits,
   waitForFileDocumentSaves,
 } from '../features/workspace/public/file-document-draft';
 import {
@@ -113,8 +111,6 @@ export function TextViewerTab({
   const [wordWrap, setWordWrap] = useState(true);
   const [copied, setCopied] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
-  const lastSaveError = useRef<string | null>(null);
-  const offeredNativeRecovery = useRef<string | null>(null);
   const lastNativeError = useRef<string | null>(null);
   const [nativeReadOnly, setNativeReadOnly] = useState(false);
   const sequenceDataLayer = useMemo(() => parseSequenceDataLayerPath(filePath), [filePath]);
@@ -134,6 +130,7 @@ export function TextViewerTab({
         : getFileDocumentClient(filePath),
     [filePath, requestedReadOnly, sequenceDataLayer, sourceFileName]
   );
+  const session = useFileEditorSession(document, 'text');
   useEffect(() => {
     setNativeReadOnly(
       document instanceof FileDocumentClient && document.snapshot?.readOnly === true
@@ -150,29 +147,9 @@ export function TextViewerTab({
           definition: 'text-viewer-tab-save-failed',
         });
       }
-      const recoveryId = document.snapshot?.recoveryId;
-      if (recoveryId && offeredNativeRecovery.current !== recoveryId) {
-        offeredNativeRecovery.current = recoveryId;
-        useToastStore.getState().addRichToast({
-          definition: 'unsaved-draft-recovery-available',
-          message: userMessage(
-            'notice.this-file-has-an-unsaved-native-working-copy-from-a-previous-session'
-          ),
-          actions: [
-            {
-              label: 'Restore',
-              onClick: async () => {
-                await document.execute({ kind: 'restore-recovery', recoveryId });
-              },
-            },
-            { label: 'Discard', onClick: () => document.execute({ kind: 'discard' }) },
-          ],
-        });
-      }
+      session.offerRecovery();
     });
-  }, [document]);
-  const currentDocumentRef = useRef(document);
-  currentDocumentRef.current = document;
+  }, [document, session]);
   const updateEditedContent = useCallback(
     (content: string | null) => {
       document.change(content);
@@ -559,85 +536,48 @@ export function TextViewerTab({
     [filePath]
   );
 
-  const mountedRef = useRef(true);
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
-
   const handleSave = useCallback(async (): Promise<boolean> => {
     if (readOnly) return true;
     if (document.content === null) return false;
     setSaving(true);
     setSaveSuccess(false);
-    lastSaveError.current = null;
     try {
-      const assertSessionCurrent = isHostedBrowserRuntime()
-        ? captureWorkspaceSessionIntent()
-        : () => {};
-      await document.save(
-        async (input) => {
-          assertSessionCurrent();
-          await platform().fs.writeTextFileAtomic(input);
-          assertSessionCurrent();
-        },
-        () => {
-          if (!mountedRef.current || currentDocumentRef.current !== document)
-            throw new Error('That file editor has closed.');
-        },
-        async () => {
-          if (mountedRef.current && currentDocumentRef.current === document) {
-            await flushDraft(
-              document.content !== null && document.content !== document.persistedContent
-                ? {
-                    baseline: fingerprintText(document.persistedContent!),
-                    payload: document.content,
-                  }
-                : null
-            );
-          }
-          if (mountedRef.current && currentDocumentRef.current === document) {
-            updateOriginalContent(document.persistedContent);
-            setSaveSuccess(!document.dirty);
-            setTimeout(() => {
-              if (mountedRef.current && currentDocumentRef.current === document) {
-                setSaveSuccess(false);
+      await session.publish(async () => {
+        await flushDraft(
+          document.content !== null && document.content !== document.persistedContent
+            ? {
+                baseline: fingerprintText(document.persistedContent!),
+                payload: document.content,
               }
-            }, 2000);
-          }
+            : null
+        );
+        if (session.isCurrent()) {
+          updateOriginalContent(document.persistedContent);
+          setSaveSuccess(!document.dirty);
+          setTimeout(() => {
+            if (session.isCurrent()) {
+              setSaveSuccess(false);
+            }
+          }, 2000);
         }
-      );
+      });
       return true;
     } catch (error) {
-      reportSaveFailure(
-        '[TextViewerTab] Save failed:',
-        {
-          filePath,
-          tabId: canvasTabId,
-          ...(document instanceof FileDocumentClient
-            ? { documentId: document.snapshot?.documentId }
-            : {}),
-        },
-        error
-      );
-      lastSaveError.current = error instanceof Error ? error.message : 'Failed to save file';
-      if (mountedRef.current && currentDocumentRef.current === document) {
+      session.reportFailure(filePath, canvasTabId, error);
+      if (session.isCurrent()) {
         useToastStore.getState().addToast(toUserMessage(error, 'failure.failed-to-save-file'), {
           definition: 'text-viewer-tab-save-failed',
         });
       }
       return false;
     } finally {
-      if (mountedRef.current && currentDocumentRef.current === document) setSaving(document.saving);
+      if (session.isCurrent()) setSaving(document.saving);
     }
-  }, [canvasTabId, document, filePath, flushDraft, readOnly, updateOriginalContent]);
+  }, [canvasTabId, document, filePath, flushDraft, readOnly, session, updateOriginalContent]);
 
   const handleDiscard = useCallback(() => {
     if (document.persistedContent === null) return;
-    if (document instanceof FileDocumentClient) document.discard();
-    else document.change(document.persistedContent);
+    document.discard();
     setEditedContent(document.persistedContent);
   }, [document]);
 
@@ -648,24 +588,7 @@ export function TextViewerTab({
     [readOnly, updateEditedContent]
   );
 
-  useDocumentLifecycle({
-    target: { kind: 'file', filePath },
-    tabId: canvasTabId,
-    readRevision: () => document.revision,
-    isDirty: () => !readOnly && document.content !== document.persistedContent,
-    save: () =>
-      readOnly
-        ? Promise.resolve(true)
-        : saveCurrentFileEdits(
-            document,
-            handleSave,
-            () => mountedRef.current && currentDocumentRef.current === document
-          ),
-    discard: () => {
-      if (document instanceof FileDocumentClient) document.discard();
-      else document.change(document.persistedContent);
-    },
-  });
+  useDocumentLifecycle(session.lifecycle(filePath, canvasTabId, readOnly, handleSave));
 
   const handleCopyPath = useCallback(async () => {
     try {

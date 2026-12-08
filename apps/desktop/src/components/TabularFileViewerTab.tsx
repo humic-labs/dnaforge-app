@@ -1,10 +1,7 @@
-import { reportSaveFailure } from '../lib/report-save-failure';
+import { useFileEditorSession } from './use-file-editor-session';
 import { INTERACTION_CLASS } from '@waypoint/ui-components';
 import { useDocumentLifecycle } from '../hooks/use-document-lifecycle';
-import { toUserMessage, userMessage } from '@waypoint/user-messages';
-import { captureWorkspaceSessionIntent } from '../features/workspace-session/public/electron-session';
-import { isHostedBrowserRuntime } from '../utils/environment';
-import { useToastStore } from '../stores/toast-store';
+import { toUserMessage } from '@waypoint/user-messages';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { platform } from '../platform';
 import { useCanvasStore } from '../features/canvas/store';
@@ -35,10 +32,7 @@ import {
   type ReadableContentOwner,
 } from '../lib/readable-content-telemetry';
 import { fingerprintText, useUnsavedDraftRecovery } from '../lib/unsaved-draft-recovery';
-import {
-  FileDocumentDraft,
-  saveCurrentFileEdits,
-} from '../features/workspace/public/file-document-draft';
+import { FileDocumentDraft } from '../features/workspace/public/file-document-draft';
 import {
   FileDocumentClient,
   getFileDocumentClient,
@@ -89,7 +83,6 @@ export function TabularFileViewerTab({
   const [dirty, setDirty] = useState(false);
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [saveError, setSaveError] = useState<string | null>(null);
-  const lastSaveError = useRef<string | null>(null);
   const document = useMemo(
     () =>
       isBrowserOnly() || (readOnly && Boolean(sourceFileName))
@@ -97,6 +90,7 @@ export function TabularFileViewerTab({
         : getFileDocumentClient(resolveFilePathWithFallback(filePath)),
     [filePath, readOnly, sourceFileName]
   );
+  const session = useFileEditorSession(document, 'table');
   useEffect(() => {
     if (!(document instanceof FileDocumentClient)) return;
     return document.subscribe(() => {
@@ -108,42 +102,14 @@ export function TabularFileViewerTab({
       }
       setBaselineText(document.diskContent ?? '');
       setDirty(document.dirty);
-      const recoveryId = document.snapshot?.recoveryId;
-      if (recoveryId && offeredNativeRecovery.current !== recoveryId) {
-        offeredNativeRecovery.current = recoveryId;
-        useToastStore.getState().addRichToast({
-          definition: 'unsaved-draft-recovery-available',
-          message: userMessage(
-            'notice.this-file-has-an-unsaved-native-working-copy-from-a-previous-session'
-          ),
-          actions: [
-            {
-              label: 'Restore',
-              onClick: async () => {
-                await document.execute({ kind: 'restore-recovery', recoveryId });
-              },
-            },
-            { label: 'Discard', onClick: () => document.execute({ kind: 'discard' }) },
-          ],
-        });
-      }
+      session.offerRecovery();
       if (document.error) {
         setSaveError(toUserMessage(document.error, 'document.openFailed'));
         setSaveState('error');
       }
     });
-  }, [document]);
-  const currentDocument = useRef(document);
-  currentDocument.current = document;
-  const mounted = useRef(false);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  }, [document, session]);
   const [historyEpoch, setHistoryEpoch] = useState(0);
-  const offeredNativeRecovery = useRef<string | null>(null);
   const filename = useMemo(
     () => getFilename(sourceFileName ?? filePath),
     [filePath, sourceFileName]
@@ -341,7 +307,7 @@ export function TabularFileViewerTab({
           } catch (error) {
             if (!admitted) throw error;
           }
-          if (cancelled || currentDocument.current !== document) return;
+          if (cancelled || !session.isCurrent()) return;
           const native = document.snapshot;
           const hasDraft = document.dirty || native?.dirty || Boolean(native?.recoveryId);
           // A native draft still owns its edits. A different clean source cannot own this preview.
@@ -354,7 +320,7 @@ export function TabularFileViewerTab({
             serializeDelimitedRows(parsed.sourceRows, delimiterInfo.delimiter, text),
             text
           );
-        if (cancelled || currentDocument.current !== document) return;
+        if (cancelled || !session.isCurrent()) return;
         setTableData(
           nativeSnapshot?.tableData ?? {
             cells: rowsToGridCells(initialProjection.bodyRows),
@@ -409,6 +375,7 @@ export function TabularFileViewerTab({
     filePath,
     filename,
     readInitialSnapshot,
+    session,
     updateTabByEntityId,
   ]);
 
@@ -524,84 +491,41 @@ export function TabularFileViewerTab({
 
     setSaveState('saving');
     setSaveError(null);
-    lastSaveError.current = null;
 
     try {
-      const assertSessionCurrent = isHostedBrowserRuntime()
-        ? captureWorkspaceSessionIntent()
-        : () => {};
-      await document.save(
-        async (input) => {
-          assertSessionCurrent();
-          await platform().fs.writeTextFileAtomic(input);
-          assertSessionCurrent();
-        },
-        () => {
-          if (!mounted.current || currentDocument.current !== document)
-            throw new Error('That table editor has closed.');
-        },
-        async () => {
-          if (!mounted.current || currentDocument.current !== document) return;
-          setBaselineText(document.diskContent!);
-          const savedSize = new TextEncoder().encode(document.diskContent!).byteLength;
-          setState((current) =>
-            current.status === 'ready'
-              ? { ...current, sizeBytes: savedSize, previewBytesRead: savedSize }
-              : current
-          );
-          setDirty(document.dirty);
-          await flushDraft(
-            document.dirty
-              ? {
-                  baseline: fingerprintText(document.diskContent!),
-                  payload: currentRecoveryPayload.current,
-                }
-              : null
-          );
-        }
-      );
-      if (!mounted.current || currentDocument.current !== document) return true;
+      await session.publish(async () => {
+        setBaselineText(document.diskContent!);
+        const savedSize = new TextEncoder().encode(document.diskContent!).byteLength;
+        setState((current) =>
+          current.status === 'ready'
+            ? { ...current, sizeBytes: savedSize, previewBytesRead: savedSize }
+            : current
+        );
+        setDirty(document.dirty);
+        await flushDraft(
+          document.dirty
+            ? {
+                baseline: fingerprintText(document.diskContent!),
+                payload: currentRecoveryPayload.current,
+              }
+            : null
+        );
+      });
+      if (!session.isCurrent()) return true;
       setSaveState(document.saving ? 'saving' : document.dirty ? 'idle' : 'saved');
       return true;
     } catch (err) {
-      reportSaveFailure(
-        '[TabularFileViewerTab] Save failed:',
-        {
-          filePath,
-          tabId: canvasTabId,
-          ...(document instanceof FileDocumentClient
-            ? { documentId: document.snapshot?.documentId }
-            : {}),
-        },
-        err
-      );
-      lastSaveError.current = err instanceof Error ? err.message : 'Failed to save table file';
-      if (!mounted.current || currentDocument.current !== document) return false;
+      session.reportFailure(filePath, canvasTabId, err);
+      if (!session.isCurrent()) return false;
       setSaveState('error');
       setSaveError(toUserMessage(err, 'failure.failed-to-save-table-file'));
       return false;
     }
-  }, [canvasTabId, delimiterInfo, document, filePath, flushDraft, viewReadOnly, state]);
+  }, [canvasTabId, delimiterInfo, document, filePath, flushDraft, session, viewReadOnly, state]);
 
-  useDocumentLifecycle({
-    target: { kind: 'file', filePath },
-    tabId: canvasTabId,
-    readRevision: () => document.revision,
-    isDirty: () => !viewReadOnly && document.dirty,
-    save: () =>
-      viewReadOnly
-        ? Promise.resolve(true)
-        : saveCurrentFileEdits(
-            document,
-            saveChanges,
-            () => mounted.current && currentDocument.current === document
-          ),
-    discard: () => {
-      if (snapshotOnly) return;
-      if (document instanceof FileDocumentClient) document.discard();
-      else document.change(document.persistedContent);
-    },
-  });
+  useDocumentLifecycle(
+    session.lifecycle(filePath, canvasTabId, viewReadOnly, saveChanges, snapshotOnly)
+  );
 
   const revertChanges = useCallback(() => {
     if (state.status !== 'ready' || !delimiterInfo.delimiter) return;
@@ -610,8 +534,7 @@ export function TabularFileViewerTab({
       maxRows: MAX_PREVIEW_ROWS,
     });
     if (!reparsed.ok) return;
-    if (document instanceof FileDocumentClient) document.discard();
-    else document.change(document.persistedContent);
+    document.discard();
     setHistoryEpoch((epoch) => epoch + 1);
 
     const revertedProjection = tabularPreviewToGridProjection(reparsed, firstRowAsHeader);
