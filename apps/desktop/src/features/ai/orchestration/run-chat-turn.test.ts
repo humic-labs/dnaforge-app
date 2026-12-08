@@ -562,7 +562,7 @@ describe('runChatTurn direct-provider execution', () => {
     expect(mockAgentSessionStart).not.toHaveBeenCalled();
     expect(useChatStore.getState().error).toBe(userMessage('assistant.failed'));
     expect(useChatStore.getState().messages).toEqual([]);
-    expect(db.updateConversation).not.toHaveBeenCalled();
+    expect(db.updateConversationWithResult).not.toHaveBeenCalled();
   });
 
   it('uses provider route state after CLI is cleared and does not call the CLI transport', async () => {
