@@ -38,7 +38,6 @@ import {
   DEFAULT_CLI_REASONING_EFFORTS,
   MAX_ADDITIONAL_AGENT_INSTRUCTIONS_LENGTH,
   useAISettingsStore,
-  type CustomCliHarnessDefinition,
 } from '../ai/settings';
 import { useAgentCliAuthFlow } from '../ai/hooks/useAgentCliAuthFlow';
 import { useAuthStore } from '../../stores/auth-store';
@@ -81,13 +80,13 @@ import {
   SETTINGS_PRIMARY_BUTTON_CLASS,
   SETTINGS_SECONDARY_BUTTON_CLASS,
   SETTINGS_SPLIT_PANEL_CLASS,
-  SETTINGS_SPLIT_PANEL_EDITOR_CLASS,
   SETTINGS_SPLIT_PANEL_LIST_CLASS,
   SETTINGS_SURFACE_CLASS,
   SETTINGS_TEXTAREA_CLASS,
   settingsSplitPanelTabClass,
   SettingsSelect,
 } from '../../components/SettingsSubsection';
+import { UI_SPLIT_PANEL_EDITOR_CLASS } from '../../components/ui/styles';
 import {
   AGENT_PERMISSION_PICKERS,
   parseAgentPermissions,
@@ -106,7 +105,7 @@ export interface AssistantHostSettingsContentProps {
 type SelectedAssistantHost = string;
 
 function isAgentTransport(value: string): value is AgentTransport {
-  return value === 'codex-sdk' || value === 'claude-agent-sdk' || value === 'grok-acp';
+  return value === 'codex-sdk' || value === 'claude-agent-sdk';
 }
 
 const SHOW_AGENT_DEV_GRANTS = import.meta.env.VITE_SHOW_AGENT_DEV_GRANTS === 'true';
@@ -127,7 +126,6 @@ function getAgentTransportDetection(
 ) {
   if (!detection) return null;
   if (transport === 'codex-sdk') return detection.codex;
-  if (transport === 'grok-acp') return detection.grok;
   return detection.claudeCode;
 }
 
@@ -894,247 +892,9 @@ function DirectApiHostRow({
   );
 }
 
-type CustomHarnessAvailability = 'checking' | 'ready' | 'missing';
-
 function looksLikeAbsoluteExecutablePath(value: string): boolean {
   const path = value.trim();
   return path.startsWith('/') || /^[A-Za-z]:[\\/]/.test(path) || path.startsWith('\\\\');
-}
-
-function CustomHarnessForm({
-  onCancel,
-  onCreate,
-}: {
-  onCancel: () => void;
-  onCreate: (input: {
-    label: string;
-    transport: AgentTransport;
-    executablePath: string;
-  }) => Promise<void>;
-}) {
-  const [label, setLabel] = useState('');
-  const [transport, setTransport] = useState<AgentTransport>('codex-sdk');
-  const [executablePath, setExecutablePath] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const valid = label.trim().length > 0 && looksLikeAbsoluteExecutablePath(executablePath);
-
-  const chooseExecutable = async () => {
-    const selected = await platform().dialog.open({ title: 'Choose harness executable' });
-    if (typeof selected === 'string') setExecutablePath(selected);
-  };
-
-  return (
-    <form
-      className="min-w-0 py-5 pl-6"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (!valid || saving) return;
-        setSaving(true);
-        setError(null);
-        void onCreate({
-          label: label.trim(),
-          transport,
-          executablePath: executablePath.trim(),
-        })
-          .catch((reason) => {
-            setError(toUserMessage(reason, 'failure.could-not-save-this-harness'));
-          })
-          .finally(() => setSaving(false));
-      }}
-    >
-      <h4 className="text-lg font-semibold tracking-tight text-fg">Add harness</h4>
-      <div className={`mt-5 grid gap-4 ${SETTINGS_FORM_WIDTH_CLASS}`}>
-        <label className="grid gap-1.5 text-xs font-medium text-fg">
-          Harness name
-          <input
-            autoFocus
-            aria-label="Harness name"
-            value={label}
-            onChange={(event) => setLabel(event.currentTarget.value)}
-            placeholder="Lab Codex"
-            className={SETTINGS_FIELD_CLASS}
-          />
-        </label>
-        <label className="grid gap-1.5 text-xs font-medium text-fg">
-          Compatibility
-          <SettingsSelect
-            value={transport}
-            onValueChange={(value) => setTransport(value as AgentTransport)}
-            ariaLabel="Harness compatibility"
-            options={[
-              { value: 'codex-sdk', label: 'Codex CLI' },
-              { value: 'claude-agent-sdk', label: 'Claude Code' },
-              { value: 'grok-acp', label: 'Grok Build' },
-            ]}
-          />
-        </label>
-        <label className="grid gap-1.5 text-xs font-medium text-fg">
-          Executable path
-          <span className="flex gap-2">
-            <input
-              aria-label="Executable path"
-              value={executablePath}
-              onChange={(event) => setExecutablePath(event.currentTarget.value)}
-              placeholder="/opt/lab/bin/codex"
-              className={SETTINGS_FIELD_CLASS}
-            />
-            <button
-              type="button"
-              onClick={() => void chooseExecutable()}
-              className={SETTINGS_SECONDARY_BUTTON_CLASS}
-            >
-              Choose…
-            </button>
-          </span>
-        </label>
-      </div>
-      {error && (
-        <p role="alert" className="mt-3 text-xs text-danger">
-          {toUserMessage(error, 'assistant.failed')}
-        </p>
-      )}
-      <div className="mt-5 flex justify-end gap-2">
-        <button type="submit" disabled={!valid || saving} className={SETTINGS_PRIMARY_BUTTON_CLASS}>
-          {saving ? 'Saving…' : 'Save harness'}
-        </button>
-        <button type="button" onClick={onCancel} className={SETTINGS_SECONDARY_BUTTON_CLASS}>
-          Cancel
-        </button>
-      </div>
-    </form>
-  );
-}
-
-function CustomCliHarnessEditor({
-  harness,
-  detection,
-  availability,
-  isActive,
-  onUse,
-  onUpdate,
-  onRemove,
-}: {
-  harness: CustomCliHarnessDefinition;
-  detection: AgentSdkDetectionShape | null;
-  availability: CustomHarnessAvailability;
-  isActive: boolean;
-  onUse: () => void;
-  onUpdate: (update: Partial<Omit<CustomCliHarnessDefinition, 'id'>>) => Promise<void>;
-  onRemove: () => Promise<void>;
-}) {
-  const [label, setLabel] = useState(harness.label);
-  const [executablePath, setExecutablePath] = useState(harness.executablePath);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const dirty = label.trim() !== harness.label || executablePath.trim() !== harness.executablePath;
-  const runtimeModels = getDetectedCliModels(detection, harness.transport);
-  const transportDetection = getAgentTransportDetection(detection, harness.transport);
-  const codexAuthMode =
-    harness.transport === 'codex-sdk' && transportDetection && 'authMode' in transportDetection
-      ? transportDetection.authMode
-      : undefined;
-  const compatibilityLabel = AGENT_TRANSPORT_LABELS[harness.transport];
-  const status =
-    availability === 'checking'
-      ? 'Checking'
-      : availability === 'ready'
-        ? 'Ready'
-        : 'Executable not found';
-
-  useEffect(() => {
-    setLabel(harness.label);
-    setExecutablePath(harness.executablePath);
-  }, [harness.executablePath, harness.label]);
-
-  const saveIdentity = async () => {
-    if (!dirty || !label.trim() || !looksLikeAbsoluteExecutablePath(executablePath)) return;
-    setSaving(true);
-    setError(null);
-    try {
-      await onUpdate({ label: label.trim(), executablePath: executablePath.trim() });
-    } catch (reason) {
-      setError(toUserMessage(reason, 'failure.could-not-update-this-harness'));
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <div className="min-w-0 py-4 pl-5" data-testid={`custom-harness-${harness.id}`}>
-      <div className="flex items-start justify-between gap-5">
-        <div className="min-w-0 flex-1">
-          <h4 className="text-lg font-semibold tracking-tight text-fg">{harness.label}</h4>
-          <p className="mt-1.5 text-sm text-fg-muted">
-            {compatibilityLabel} compatible · {status}
-          </p>
-        </div>
-        <DefaultRouteButton
-          isDefault={isActive}
-          disabled={availability !== 'ready'}
-          onClick={onUse}
-          testId={`custom-harness-default-${harness.id}`}
-        />
-      </div>
-
-      <div className={`mt-3 gap-3 ${SETTINGS_FORM_GRID_CLASS} ${SETTINGS_FORM_WIDTH_CLASS}`}>
-        <label className="grid gap-1.5 text-xs font-medium text-fg">
-          Name
-          <input
-            value={label}
-            onChange={(event) => setLabel(event.currentTarget.value)}
-            className={SETTINGS_FIELD_CLASS}
-          />
-        </label>
-        <label className="grid gap-1.5 text-xs font-medium text-fg">
-          Executable
-          <input
-            value={executablePath}
-            onChange={(event) => setExecutablePath(event.currentTarget.value)}
-            className={SETTINGS_FIELD_CLASS}
-          />
-        </label>
-        <AgentCliModelControls
-          transport={harness.transport}
-          model={harness.model}
-          reasoningEffort={harness.reasoningEffort}
-          serviceTier={harness.serviceTier}
-          personality={harness.personality}
-          defaultModel={getDetectedCliDefaultModel(detection, harness.transport)}
-          availableModels={runtimeModels}
-          codexAuthMode={codexAuthMode}
-          onModelChange={async (_transport, model) => onUpdate({ model })}
-          onReasoningEffortChange={async (_transport, reasoningEffort) =>
-            onUpdate({ reasoningEffort })
-          }
-          onServiceTierChange={async (_transport, serviceTier) => onUpdate({ serviceTier })}
-          onPersonalityChange={async (_transport, personality) => onUpdate({ personality })}
-        />
-      </div>
-      {dirty && (
-        <button
-          type="button"
-          onClick={() => void saveIdentity()}
-          disabled={saving || !label.trim() || !looksLikeAbsoluteExecutablePath(executablePath)}
-          className={`${SETTINGS_SECONDARY_BUTTON_CLASS} mt-3`}
-        >
-          {saving ? 'Saving…' : 'Save changes'}
-        </button>
-      )}
-      {error && (
-        <p role="alert" className="mt-3 text-xs text-danger">
-          {toUserMessage(error, 'assistant.failed')}
-        </p>
-      )}
-      <button
-        type="button"
-        onClick={() => void onRemove()}
-        className={`${SETTINGS_DANGER_BUTTON_CLASS} mt-4`}
-      >
-        Remove harness
-      </button>
-    </div>
-  );
 }
 
 export function AssistantHostSettingsContent({
@@ -1165,7 +925,6 @@ function InitializedAssistantHostSettingsContent({
     providerModels,
     cliModelSettings,
     cliExecutablePathOverrides,
-    customCliHarnesses,
     hostedRouteReadiness,
     agentPermissions,
     permissionCatalog,
@@ -1183,17 +942,11 @@ function InitializedAssistantHostSettingsContent({
     setCliExecutablePathOverride,
     setAgentPermissions,
     setAdditionalAgentInstructions,
-    addCustomCliHarness,
-    updateCustomCliHarness,
-    removeCustomCliHarness,
   } = useAISettingsStore();
   const [instructionDraft, setInstructionDraft] = useState(additionalAgentInstructions);
   useEffect(() => {
     void loadPermissionCatalog();
   }, [loadPermissionCatalog]);
-  const [customHarnessAvailability, setCustomHarnessAvailability] = useState<
-    Record<string, CustomHarnessAvailability>
-  >({});
   const {
     authenticatingTransport,
     authResult: agentAuthResult,
@@ -1223,10 +976,7 @@ function InitializedAssistantHostSettingsContent({
   const directApiRoute = buildAssistantRouteOptions(routeState).find(
     (option) => option.selection.kind === 'provider'
   )?.selection;
-  const activeCustomHarnessId =
-    activeRoute?.kind === 'cli' ? (activeRoute.customHarnessId ?? null) : null;
-  const activeCliTransport =
-    activeRoute?.kind === 'cli' && !activeRoute.customHarnessId ? activeRoute.transport : null;
+  const activeCliTransport = activeRoute?.kind === 'cli' ? activeRoute.transport : null;
   const directApiProvider = directApiRoute?.kind === 'provider' ? directApiRoute.provider : null;
   const directApiModel = directApiRoute?.kind === 'provider' ? directApiRoute.model : null;
   const providerMetas = getAllProviderMetas();
@@ -1250,14 +1000,11 @@ function InitializedAssistantHostSettingsContent({
     __DNAFORGE_HOSTED_AI_ENABLED__ &&
     (focusHostId === 'dnaforge-hosted-auto' || focusHostId === 'dnaforge-hosted-deep')
       ? 'dnaforge-agent'
-      : customCliHarnesses.some((harness) => harness.id === focusHostId)
-        ? focusHostId
-        : focusHostId === getDirectApiHostDescriptor()?.id
-          ? 'direct-api'
-          : (cliHosts.find((host) => host.id === focusHostId)?.target.transport ?? null);
+      : focusHostId === getDirectApiHostDescriptor()?.id
+        ? 'direct-api'
+        : (cliHosts.find((host) => host.id === focusHostId)?.target.transport ?? null);
   const [selectedHost, setSelectedHost] = useState<SelectedAssistantHost>(
     focusedHost ??
-      activeCustomHarnessId ??
       activeCliTransport ??
       (directApiActive
         ? 'direct-api'
@@ -1268,7 +1015,6 @@ function InitializedAssistantHostSettingsContent({
   const selectedCliHost = isAgentTransport(selectedHost)
     ? (cliHosts.find((host) => host.target.transport === selectedHost) ?? null)
     : null;
-  const selectedCustomHarness = customCliHarnesses.find((harness) => harness.id === selectedHost);
 
   useEffect(() => {
     void refreshAgentDetection(undefined, { useCache: true });
@@ -1293,34 +1039,6 @@ function InitializedAssistantHostSettingsContent({
     if (focusedHost) setSelectedHost(focusedHost);
   }, [focusedHost]);
 
-  useEffect(() => {
-    let cancelled = false;
-    if (customCliHarnesses.length === 0) {
-      setCustomHarnessAvailability({});
-      return () => {
-        cancelled = true;
-      };
-    }
-    setCustomHarnessAvailability((current) =>
-      Object.fromEntries(
-        customCliHarnesses.map((harness) => [harness.id, current[harness.id] ?? 'checking'])
-      )
-    );
-    void Promise.all(
-      customCliHarnesses.map(
-        async (harness) => [harness.id, await platform().fs.exists(harness.executablePath)] as const
-      )
-    ).then((entries) => {
-      if (cancelled) return;
-      setCustomHarnessAvailability(
-        Object.fromEntries(entries.map(([id, exists]) => [id, exists ? 'ready' : 'missing']))
-      );
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [customCliHarnesses]);
-
   const useCliRoute = useCallback(
     (transport: AgentTransport) => {
       setSelectedHost(transport);
@@ -1342,21 +1060,6 @@ function InitializedAssistantHostSettingsContent({
       console.error('[AgentIntegrationsPanel] Failed to select Direct API route:', error);
     });
   }, [directApiRoute, setAssistantRoute]);
-
-  const selectCustomHarnessRoute = useCallback(
-    (harness: CustomCliHarnessDefinition) => {
-      setSelectedHost(harness.id);
-      setAssistantRoute({
-        kind: 'cli',
-        transport: harness.transport,
-        permissionMode: DEFAULT_CLI_PERMISSION_MODE,
-        customHarnessId: harness.id,
-      }).catch((error) => {
-        console.error('[AgentIntegrationsPanel] Failed to select custom harness:', error);
-      });
-    },
-    [setAssistantRoute]
-  );
 
   return (
     <div className="space-y-2" data-testid="agent-integrations-section-cli">
@@ -1469,67 +1172,13 @@ function InitializedAssistantHostSettingsContent({
                 </button>
               );
             })}
-            {customCliHarnesses.map((harness) => {
-              const availability = customHarnessAvailability[harness.id] ?? 'checking';
-              const status =
-                availability === 'checking'
-                  ? 'Checking'
-                  : availability === 'ready'
-                    ? 'Ready'
-                    : 'Not found';
-              return (
-                <button
-                  key={harness.id}
-                  type="button"
-                  role="tab"
-                  id={`assistant-host-tab-${harness.id}`}
-                  aria-controls="assistant-host-editor"
-                  aria-selected={selectedHost === harness.id}
-                  onClick={() => setSelectedHost(harness.id)}
-                  className={settingsSplitPanelTabClass(selectedHost === harness.id)}
-                >
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-medium">{harness.label}</span>
-                    <span
-                      className={`mt-1 block text-[11px] ${
-                        availability === 'ready'
-                          ? 'text-success'
-                          : availability === 'missing'
-                            ? 'text-warning'
-                            : 'text-fg-subtle'
-                      }`}
-                    >
-                      {status}
-                    </span>
-                  </span>
-                  {activeCustomHarnessId === harness.id ? (
-                    <span className="ml-2 shrink-0 rounded-full bg-accent/10 px-2 py-0.5 text-[10px] font-semibold text-accent">
-                      active
-                    </span>
-                  ) : null}
-                </button>
-              );
-            })}
-          </div>
-          <div className="shrink-0 p-2">
-            <button
-              type="button"
-              onClick={() => setSelectedHost('new-harness')}
-              className={`${SETTINGS_SECONDARY_BUTTON_CLASS} flex w-full items-center justify-center gap-1.5`}
-            >
-              <PlusIcon className="h-3.5 w-3.5" />
-              Add harness
-            </button>
           </div>
         </div>
         <div
           id="assistant-host-editor"
           role="tabpanel"
-          aria-labelledby={
-            selectedHost === 'new-harness' ? undefined : `assistant-host-tab-${selectedHost}`
-          }
-          aria-label={selectedHost === 'new-harness' ? 'Add harness' : undefined}
-          className={`h-[24rem] ${selectedHost === 'direct-api' && directApiSettings ? 'min-w-0 overflow-hidden bg-bg' : SETTINGS_SPLIT_PANEL_EDITOR_CLASS}`}
+          aria-labelledby={`assistant-host-tab-${selectedHost}`}
+          className={`h-[24rem] ${selectedHost === 'direct-api' && directApiSettings ? 'min-w-0 overflow-hidden bg-bg' : UI_SPLIT_PANEL_EDITOR_CLASS}`}
           data-testid="assistant-host-editor"
         >
           {selectedHost === 'dnaforge-agent' && __DNAFORGE_HOSTED_AI_ENABLED__ ? (
@@ -1538,16 +1187,6 @@ function InitializedAssistantHostSettingsContent({
               activeTier={activeRoute?.kind === 'hosted' ? activeRoute.tier : null}
               onUse={(tier) => setAssistantRoute({ kind: 'hosted', tier })}
               onSignIn={startSignIn}
-            />
-          ) : selectedHost === 'new-harness' ? (
-            <CustomHarnessForm
-              onCancel={() =>
-                setSelectedHost(activeCustomHarnessId ?? activeCliTransport ?? 'codex-sdk')
-              }
-              onCreate={async (input) => {
-                const id = await addCustomCliHarness(input);
-                setSelectedHost(id);
-              }}
             />
           ) : selectedHost === 'direct-api' && directApiSettings ? (
             directApiSettings(directApiActive)
@@ -1561,19 +1200,6 @@ function InitializedAssistantHostSettingsContent({
               configuredProviderCount={configuredProviderCount}
               isActive={directApiActive}
               onUse={useDirectApiRoute}
-            />
-          ) : selectedCustomHarness ? (
-            <CustomCliHarnessEditor
-              harness={selectedCustomHarness}
-              detection={agentDetection}
-              availability={customHarnessAvailability[selectedCustomHarness.id] ?? 'checking'}
-              isActive={activeCustomHarnessId === selectedCustomHarness.id}
-              onUse={() => selectCustomHarnessRoute(selectedCustomHarness)}
-              onUpdate={(update) => updateCustomCliHarness(selectedCustomHarness.id, update)}
-              onRemove={async () => {
-                await removeCustomCliHarness(selectedCustomHarness.id);
-                setSelectedHost('codex-sdk');
-              }}
             />
           ) : selectedCliHost ? (
             <AgentCliSignInRow

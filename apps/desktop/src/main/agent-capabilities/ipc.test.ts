@@ -87,15 +87,15 @@ describe('agent capability IPC', () => {
         {},
         {
           snapshotId: 'snapshot-1',
-          provider: 'grok-acp',
-          capabilityId: 'grok-acp:command:review',
+          provider: 'claude-agent-sdk',
+          capabilityId: 'claude-agent-sdk:command:review',
         }
       )
     ).resolves.toEqual({ ok: false, reason: 'stale-snapshot' });
     expect(resolve).toHaveBeenCalledWith({
       snapshotId: 'snapshot-1',
-      provider: 'grok-acp',
-      capabilityId: 'grok-acp:command:review',
+      provider: 'claude-agent-sdk',
+      capabilityId: 'claude-agent-sdk:command:review',
     });
   });
 

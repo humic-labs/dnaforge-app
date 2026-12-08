@@ -62,15 +62,6 @@ describe('parseCmdShimTargets', () => {
     expect(out).toEqual([`${shimDir}\\node_modules\\@openai\\codex\\bin\\codex.js`]);
   });
 
-  it('recognizes the official Grok npm package extensionless Node trampoline', () => {
-    const shimDir = 'C:\\Users\\me\\AppData\\Roaming\\npm';
-    const out = parseCmdShimTargets(
-      npmCmdShim('node_modules\\@xai-official\\grok\\bin\\grok'),
-      shimDir
-    );
-    expect(out).toEqual([`${shimDir}\\node_modules\\@xai-official\\grok\\bin\\grok`]);
-  });
-
   it('unknown / non-vendor shape → [] (caller falls through)', () => {
     expect(parseCmdShimTargets('@echo off\r\n"%dp0%\\node.exe" %*', 'C:\\x')).toEqual([]);
     expect(parseCmdShimTargets('nonsense', 'C:\\x')).toEqual([]);
@@ -133,17 +124,10 @@ describe('nodeAwareSpawn', () => {
     expect(r.env.ELECTRON_RUN_AS_NODE).toBeUndefined();
   });
 
-  it('the official Grok npm trampoline runs via Node on Windows', () => {
-    const command = 'C:\\npm\\node_modules\\@xai-official\\grok\\bin\\grok';
-    const r = nodeAwareSpawn(command, ['agent', 'stdio'], { FOO: '1' });
-    expect(r.file).toBe(process.execPath);
-    expect(r.args).toEqual([command, 'agent', 'stdio']);
-    expect(r.env.ELECTRON_RUN_AS_NODE).toBe('1');
-  });
-
   it('resolveWin32SpawnablePath rejects arbitrary .js scripts outside vendor packages', async () => {
-    await expect(resolveWin32SpawnablePath('claude', ['C:\\Users\\me\\payload.js'])).resolves.toBeNull();
-    await expect(resolveWin32SpawnablePath('grok', ['C:\\Users\\me\\payload.mjs'])).resolves.toBeNull();
+    await expect(
+      resolveWin32SpawnablePath('claude', ['C:\\Users\\me\\payload.js'])
+    ).resolves.toBeNull();
     await expect(
       resolveWin32SpawnablePath('claude', [
         'C:\\npm\\node_modules\\@anthropic-ai\\claude-code\\cli.js',

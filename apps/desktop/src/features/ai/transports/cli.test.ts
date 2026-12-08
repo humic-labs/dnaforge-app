@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AgentTraceEventShape } from '../../../platform';
 import { ClaudeTraceAdapter } from '../../../main/agent-sdk/trace-adapter';
-import { createGrokSessionTraceProjector } from '../../../main/agent-sdk/grok-acp';
-import { createCliAssistantTextAccumulator } from '../../../shared/cli-assistant-text';
 import {
   createCliTranscriptAccumulator,
   materializeCliToolBlocks,
@@ -105,54 +103,6 @@ describe('CLI transcript accumulator', () => {
       )
     ).toEqual([5, ...Array.from({ length: 100 }, (_, index) => index + 10)]);
     expect(accumulator.indexedItems).toBe(101);
-  });
-
-  it('replaces one Grok answer with the latest joined text', () => {
-    const accumulator = createCliTranscriptAccumulator();
-    accumulator.append(grokAssistant('Hel', 1, 'grok-message-0'));
-    accumulator.append(grokAssistant('Hello ', 2, 'grok-message-0'));
-    accumulator.append(grokAssistant('Hello world', 3, 'grok-message-0'));
-
-    expect(accumulator.blocks).toHaveLength(1);
-    expect(accumulator.blocks[0]).toMatchObject({
-      type: 'assistant_text',
-      content: 'Hello world',
-    });
-  });
-
-  it('accumulates incremental Grok delta chunks in O(N) without prefix re-emission', () => {
-    const projector = createGrokSessionTraceProjector({ sdkVersion: '1.0.0', cliVersion: '1.0.0' });
-    const chunks = ['Hel', 'lo', ' ', 'world'];
-    const events = chunks.map((text, index) =>
-      projector.project(
-        {
-          sessionId: 'sess-1',
-          update: {
-            sessionUpdate: 'agent_message_chunk',
-            content: { type: 'text', text },
-          },
-        },
-        index + 1
-      )
-    );
-
-    expect(events.map((event) => event.display.text)).toEqual(chunks);
-    expect(events.every((event) => event.display.textDelta === true)).toBe(true);
-
-    const transcript = createCliTranscriptAccumulator();
-    const assistantText = createCliAssistantTextAccumulator();
-    for (const event of events) {
-      expect(isCliTranscriptTraceEvent(event as AgentTraceEventShape)).toBe(true);
-      transcript.append(event as AgentTraceEventShape);
-      assistantText.append(event as AgentTraceEventShape);
-    }
-
-    expect(transcript.blocks).toHaveLength(1);
-    expect(transcript.blocks[0]).toMatchObject({
-      type: 'assistant_text',
-      content: 'Hello world',
-    });
-    expect(assistantText.text()).toBe('Hello world');
   });
 
   it('keeps a provider item in its first position when a later lifecycle update arrives', () => {
@@ -258,26 +208,6 @@ function trace(status: string, sequence = 0): AgentTraceEventShape {
     providerItemId: 'item-1',
     providerItemType: 'command_execution',
     display: { kind: 'command', title: 'Command', status },
-    terminal: null,
-    toolCalls: [],
-    raw: {},
-    versions: { sdkVersion: null, cliVersion: null },
-  };
-}
-
-function grokAssistant(
-  text: string,
-  sequence: number,
-  providerItemId: string
-): AgentTraceEventShape {
-  return {
-    transport: 'grok-acp',
-    sequence,
-    receivedAt: new Date(0).toISOString(),
-    providerEventType: 'session/update',
-    providerItemId,
-    providerItemType: 'agent_message_chunk',
-    display: { kind: 'assistant_text', title: 'Grok', text },
     terminal: null,
     toolCalls: [],
     raw: {},

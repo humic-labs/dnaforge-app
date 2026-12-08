@@ -24,7 +24,6 @@
     "src/main/agent-sdk/agent-process-host-broker.test.ts": 1,
     "src/main/agent-sdk/agent-process-network-controls.test.ts": 4,
     "src/main/agent-sdk/agent-process-readonly-fcntl.test.ts": 1,
-    "src/main/agent-sdk/grok-acp-live.test.ts": 1,
     "src/main/agent-sdk/local-codex-app-server-live.test.ts": 4,
     "src/main/agent-sdk/managed-agent-process-confinement.test.ts": 3,
     "src/main/benchling-migration/workspace-append-executor.integration.test.ts": 1,

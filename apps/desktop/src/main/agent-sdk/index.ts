@@ -16,12 +16,9 @@ import {
   refreshExternalMcpRegistration,
 } from '../external-mcp-registration';
 import { buildStaticProviderProbeMatrix, getProviderProbeVersions } from './probe';
-import { queryClaudeCode, queryCodex, queryGrok } from './query';
+import { queryClaudeCode, queryCodex } from './query';
 import { authenticateAgentCli, type AgentAuthOptions, type AgentAuthFailureKind } from './auth';
-import {
-  validateAgentCliOverridePath,
-  type AgentCliTransportName,
-} from './cli-override-policy';
+import { validateAgentCliOverridePath, type AgentCliTransportName } from './cli-override-policy';
 import type { QueryOptions } from './query';
 import { buildCliMcpServerLaunch } from './cli-mcp';
 import type { CliMcpBridgeProvider } from './cli-mcp-provider';
@@ -174,7 +171,11 @@ function sanitizeAuthOptions(
   if (typeof raw.authId === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(raw.authId)) {
     options.authId = raw.authId;
   }
-  if (raw.binaryPathOverride !== undefined && raw.binaryPathOverride !== null && raw.binaryPathOverride !== '') {
+  if (
+    raw.binaryPathOverride !== undefined &&
+    raw.binaryPathOverride !== null &&
+    raw.binaryPathOverride !== ''
+  ) {
     const validated = validateAgentCliOverridePath(transport, raw.binaryPathOverride);
     if (!validated.ok) {
       return { ok: false, authId: options.authId ?? '', error: validated.error };
@@ -187,7 +188,7 @@ function sanitizeAuthOptions(
 function sanitizeCliPathOverrides(value: unknown): AgentCliPathOverridesShape {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return {};
   const raw = value as Record<string, unknown>;
-  const transports: AgentCliTransportName[] = ['codex-sdk', 'claude-agent-sdk', 'grok-acp'];
+  const transports: AgentCliTransportName[] = ['codex-sdk', 'claude-agent-sdk'];
   return Object.fromEntries(
     transports.flatMap((transport) => {
       const candidate = raw[transport];
@@ -211,13 +212,7 @@ function trackAgentAuthResult(
   result: { authId?: string; ok: boolean; failureKind?: AgentAuthFailureKind; durationMs: number }
 ): void {
   const vendor =
-    transport === 'codex-sdk'
-      ? 'codex'
-      : transport === 'claude-agent-sdk'
-        ? 'claude'
-        : transport === 'grok-acp'
-          ? 'grok'
-          : 'unknown';
+    transport === 'codex-sdk' ? 'codex' : transport === 'claude-agent-sdk' ? 'claude' : 'unknown';
   trackEvent('agent_auth_result', {
     feature_area: 'auth',
     auth_vendor: vendor,
@@ -287,11 +282,7 @@ export function registerAgentSdkHandlers(): void {
         }
       : null,
     authenticate: async (event, transport: unknown, options: unknown) => {
-      if (
-        transport !== 'claude-agent-sdk' &&
-        transport !== 'codex-sdk' &&
-        transport !== 'grok-acp'
-      ) {
+      if (transport !== 'claude-agent-sdk' && transport !== 'codex-sdk') {
         const invalidResult: AgentAuthBoundaryFailureShape = {
           authId: '',
           transport: String(transport),
@@ -352,11 +343,7 @@ export function registerAgentSdkHandlers(): void {
           durationMs: 0,
         };
       }
-      if (
-        transport !== 'claude-agent-sdk' &&
-        transport !== 'codex-sdk' &&
-        transport !== 'grok-acp'
-      ) {
+      if (transport !== 'claude-agent-sdk' && transport !== 'codex-sdk') {
         return {
           transport: String(transport),
           ok: false,
@@ -419,10 +406,7 @@ export function registerAgentSdkHandlers(): void {
         if (transport === 'claude-agent-sdk') {
           return await queryClaudeCode(prompt, internalOptions);
         }
-        if (transport === 'codex-sdk') {
-          return await queryCodex(prompt, internalOptions);
-        }
-        return await queryGrok(prompt, internalOptions);
+        return await queryCodex(prompt, internalOptions);
       } catch (error) {
         const stopped = abortController.signal.aborted;
         return {
@@ -444,12 +428,7 @@ export function registerAgentSdkHandlers(): void {
   });
 }
 
-export type {
-  AgentSdkDetection,
-  ClaudeCodeDetection,
-  CodexDetection,
-  GrokDetection,
-} from './detect';
+export type { AgentSdkDetection, ClaudeCodeDetection, CodexDetection } from './detect';
 export type {
   ProviderProbeInput,
   ProviderProbeResult,

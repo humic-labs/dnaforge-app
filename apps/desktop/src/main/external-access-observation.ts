@@ -56,7 +56,6 @@ export function observeExternalRegistration(client: string, result: string): voi
     const clients: Record<string, ExternalAccessObservation['access_client']> = {
       'Claude Code': 'claude_code',
       Codex: 'codex',
-      'Grok Build': 'grok_build',
       'Claude Desktop': 'desktop',
       Cursor: 'desktop',
       Windsurf: 'desktop',

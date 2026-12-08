@@ -4,7 +4,6 @@ import {
   collectProviderDescriptorContract,
   createClaudeProviderDescriptor,
   createCodexProviderDescriptor,
-  createGrokProviderDescriptor,
   getProviderDescriptorContractFailures,
   migrateLegacyAuthorityProfileInput,
   resolveLegacyAuthorityProfileId,
@@ -32,13 +31,6 @@ const installedDetection: AgentSdkDetection = {
     authMode: 'chatgpt',
     authFilePresent: true,
   },
-  grok: {
-    cli: 'installed',
-    path: '/usr/local/bin/grok',
-    auth: 'authenticated',
-    defaultModel: null,
-    availableModels: [],
-  },
 };
 
 const deps: ProviderDescriptorDependencies = {
@@ -48,18 +40,12 @@ const deps: ProviderDescriptorDependencies = {
     claudeSdkVersion: '0.3.150',
     codexCliVersion: 'codex-cli 0.136.0',
     claudeCliVersion: '2.1.161 (Claude Code)',
-    grokAcpSdkVersion: '1.4.0',
-    grokCliVersion: '1.0.13',
   }),
 };
 
 describe('agent provider descriptor parity contract', () => {
-  it('runs the same descriptor parity harness against Codex, Claude, and Grok', async () => {
-    const descriptors = [
-      createCodexProviderDescriptor(deps),
-      createClaudeProviderDescriptor(deps),
-      createGrokProviderDescriptor(deps),
-    ];
+  it('runs the same descriptor parity harness against Codex and Claude', async () => {
+    const descriptors = [createCodexProviderDescriptor(deps), createClaudeProviderDescriptor(deps)];
 
     for (const descriptor of descriptors) {
       const snapshot = await collectProviderDescriptorContract(descriptor);
@@ -73,7 +59,6 @@ describe('agent provider descriptor parity contract', () => {
   it('reports provider auth, exact binary path, SDK version, and CLI version', async () => {
     const codex = await createCodexProviderDescriptor(deps).describeCapabilities();
     const claude = await createClaudeProviderDescriptor(deps).describeCapabilities();
-    const grok = await createGrokProviderDescriptor(deps).describeCapabilities();
 
     expect(codex).toMatchObject({
       provider: 'codex-sdk',
@@ -91,30 +76,6 @@ describe('agent provider descriptor parity contract', () => {
         sdkVersion: '0.3.150',
         cliVersion: '2.1.161 (Claude Code)',
         binaryPath: '/usr/local/bin/claude',
-      },
-    });
-    expect(grok).toMatchObject({
-      provider: 'grok-acp',
-      auth: 'authenticated',
-      versions: {
-        sdkVersion: '1.4.0',
-        cliVersion: '1.0.13',
-        binaryPath: '/usr/local/bin/grok',
-      },
-      activity: {
-        permissionEvents: { status: 'supported', evidence: 'declared' },
-      },
-      cancellation: {
-        modelStop: { status: 'supported', evidence: 'declared' },
-        activeToolStop: 'supported',
-      },
-      workspace: {
-        cwd: { supported: true, evidence: 'declared' },
-        additionalRoots: { supported: false, evidence: 'declared' },
-      },
-      mcp: {
-        stdioServer: { supported: true, evidence: 'declared' },
-        perTurnCorrelation: { supported: true, evidence: 'declared' },
       },
     });
     expect(codex.cancellation.childReaping).toMatchObject({
@@ -145,8 +106,6 @@ describe('agent provider descriptor parity contract', () => {
         claudeSdkVersion: '0.3.150',
         codexCliVersion: null,
         claudeCliVersion: '2.1.161 (Claude Code)',
-        grokAcpSdkVersion: '1.4.0',
-        grokCliVersion: '1.0.13',
       }),
     };
 
@@ -159,24 +118,6 @@ describe('agent provider descriptor parity contract', () => {
       versions: { binaryPath: null, cliVersion: null },
     });
     expect(getProviderDescriptorContractFailures(snapshot)).toEqual([]);
-  });
-
-  it('preserves an inconclusive Grok auth probe so the real CLI turn can decide', async () => {
-    const inconclusiveGrokDeps: ProviderDescriptorDependencies = {
-      ...deps,
-      detectAgentSdk: async () => ({
-        ...installedDetection,
-        grok: {
-          ...installedDetection.grok,
-          auth: 'unknown',
-        },
-      }),
-    };
-
-    const capabilities =
-      await createGrokProviderDescriptor(inconclusiveGrokDeps).describeCapabilities();
-
-    expect(capabilities.auth).toBe('unknown');
   });
 
   it('exposes Claude standard CLI workspace write as startable while preserving the legacy blocked profile', async () => {
@@ -295,33 +236,12 @@ describe('agent provider descriptor parity contract', () => {
       authorityClass: 'native-workspace-write',
     });
 
-    expect(
-      validateProviderSessionStartSpec({
-        provider: 'grok-acp',
-        authorityProfileId: 'grok-acp:native-workspace-write',
-        cwd: '/workspace',
-        releaseChannel: 'production',
-      })
-    ).toMatchObject({
-      id: 'grok-acp:native-workspace-write',
-      authorityClass: 'native-workspace-write',
-    });
-
     expect(() =>
       validateProviderSessionStartSpec({
         provider: 'claude-agent-sdk',
         authorityProfileId: 'claude-agent-sdk:native-workspace-write-blocked',
         cwd: '/workspace',
         releaseChannel: 'development',
-      })
-    ).toThrow('disabled');
-
-    expect(() =>
-      validateProviderSessionStartSpec({
-        provider: 'grok-acp',
-        authorityProfileId: 'grok-acp:app-supervised',
-        cwd: '/workspace',
-        releaseChannel: 'production',
       })
     ).toThrow('disabled');
   });

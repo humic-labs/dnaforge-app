@@ -1,12 +1,11 @@
 import {
   detectClaudeCode,
   detectCodex,
-  detectGrok,
   readCodexConfiguredReasoningEffort,
   readCodexConfiguredMcpServerNames,
 } from './detect';
 import { CLAUDE_NATIVE_CHAT_ALLOWED_TOOLS } from './native-tool-capabilities';
-import { codexCliEnv, grokCliEnv, subprocessEnv } from './subprocess-env';
+import { codexCliEnv, subprocessEnv } from './subprocess-env';
 import {
   prepareManagedAgentProcessConfinement,
   type AgentProcessConfinement,
@@ -28,7 +27,6 @@ import {
   buildCodexMcpConfig,
   buildCodexMcpIsolationConfig,
   CODEX_APP_MCP_FEATURES,
-  buildGrokMcpServer,
   DNAFORGE_MCP_TOOL_PREFIX,
   type CliMcpServerLaunch,
   isDnaForgeMcpTool,
@@ -66,12 +64,7 @@ import {
 import type { AgentToolExposure } from '../../shared/agent-runtime-ipc';
 import { DNAFORGE_CLI_SYSTEM_PROMPT } from '../../shared/ai-reference-system-prompt';
 import type { AgentCapabilityControl } from '../../shared/agent-capability-controls';
-import {
-  resolveClaudePluginInstallPath,
-  resolveGrokPluginInstallPath,
-  resolveGrokSkillSourcePath,
-  resolveGrokSkillSourcePaths,
-} from '../agent-capabilities/provider-operations';
+import { resolveClaudePluginInstallPath } from '../agent-capabilities/provider-operations';
 import { isCodexModelSupportedForAuth, type CodexAuthMode } from '../../shared/codex-model-support';
 import {
   appServerNotificationAsCodexSdkEvent,
@@ -81,11 +74,8 @@ import {
   runLocalCodexAppServerTurn,
 } from './local-codex-app-server';
 import { collectCodexModelCatalog, validateModelSelection } from './model-catalog';
-import { createGrokSessionTraceProjector, openGrokAcpClient, runGrokAcpTurn } from './grok-acp';
 import { AppServerSupervisorError } from '../hosted-codex/app-server-supervisor';
 import { isProviderContextError } from './provider-input-limit';
-import { join } from 'node:path';
-import { tmpdir } from 'node:os';
 
 export { DNAFORGE_CLI_SYSTEM_PROMPT } from '../../shared/ai-reference-system-prompt';
 
@@ -108,7 +98,7 @@ export type CliModelReasoningEffort =
   | 'ultra';
 
 export interface QueryResult {
-  transport: 'claude-agent-sdk' | 'codex-sdk' | 'grok-acp';
+  transport: 'claude-agent-sdk' | 'codex-sdk';
   ok: boolean;
   text: string;
   confirmedFinalReply?: boolean;
@@ -161,17 +151,6 @@ export interface QueryOptions {
   approvalMemory?: import('./approval-memory').ApprovalMemory | null;
   approvalRoots?: readonly import('./approval-rules').ApprovalRoot[];
   requestUserInput?: RequestAgentUserInput;
-}
-
-function isAbortLikeError(err: unknown): boolean {
-  if (err instanceof Error) {
-    return (
-      err.name === 'AbortError' ||
-      err.message === 'The operation was aborted' ||
-      err.message === 'The operation was aborted.'
-    );
-  }
-  return false;
 }
 
 function stoppedResult(
@@ -335,16 +314,6 @@ function uniqueNativeSkillIds(values: readonly string[] | undefined): string[] {
   return [...new Set(values ?? [])]
     .filter((value) => SAFE_NATIVE_SKILL_ID.test(value) && !value.includes('..'))
     .sort((left, right) => left.localeCompare(right));
-}
-
-function uniquePortableSkills(
-  values: readonly { name: string; sourcePath: string }[] | undefined
-): Array<{ name: string; sourcePath: string }> {
-  const byName = new Map<string, { name: string; sourcePath: string }>();
-  for (const value of values ?? []) {
-    if (!byName.has(value.name)) byName.set(value.name, value);
-  }
-  return [...byName.values()].sort((left, right) => left.name.localeCompare(right.name));
 }
 
 export function resolveCodexModelOverride(
@@ -1455,238 +1424,6 @@ export async function queryCodex(prompt: string, options: QueryOptions = {}): Pr
       await codexPermissionBridge?.close();
     } finally {
       confinement?.dispose();
-    }
-  }
-}
-
-export async function queryGrok(prompt: string, options: QueryOptions = {}): Promise<QueryResult> {
-  const start = Date.now();
-  const isChat = options.purpose === 'chat';
-  let providerConversationId = options.providerConversationId;
-  if (isChat && requiresToolPreflight(options) && !options.cliMcpBridge) {
-    return missingCliBridgeResult('grok-acp', start);
-  }
-
-  const detection = await detectGrok();
-  const binaryPath = options.binaryPathOverride ?? detection.path;
-  if (!binaryPath) {
-    return {
-      transport: 'grok-acp',
-      ok: false,
-      text: '',
-      error:
-        'Grok Build not found on PATH. Install it, then recheck Settings or set DNAFORGE_GROK_PATH to its absolute path.',
-      durationMs: Date.now() - start,
-    };
-  }
-  if (!options.binaryPathOverride && detection.auth === 'unauthenticated') {
-    return {
-      transport: 'grok-acp',
-      ok: false,
-      text: '',
-      error:
-        'Grok Build is installed but not signed in. Sign in from Settings or run `grok login --oauth`. An XAI_API_KEY in your shell is not used for Grok Build turns.',
-      durationMs: Date.now() - start,
-    };
-  }
-
-  let opened: ReturnType<typeof openGrokAcpClient> | null = null;
-  let confinement: AgentProcessConfinement | null = null;
-  try {
-    confinement = await prepareManagedAgentProcessConfinement({
-      provider: 'grok',
-      runtimeExecutable: binaryPath,
-      cwd: options.cwd,
-      writableRoots: options.writableRoots,
-      purpose: options.purpose,
-      env: grokCliEnv(),
-      authorityReadPaths: options.cliMcpBridge?.sessionAuthority
-        ? [options.cliMcpBridge.sessionAuthority.path]
-        : [],
-    });
-    options = { ...options, cwd: confinement.cwd, scratchRoot: confinement.scratchRoot };
-    const mcpBridge = isChat ? mcpBridgeForQuery(options) : null;
-    const mcpLaunch = mcpBridge ? buildCliMcpServerLaunch(mcpBridge) : null;
-    const mcpProofDeadline = Date.now() + MCP_TOOL_PROOF_TIMEOUT_MS;
-    const discoveredMcpTools =
-      mcpLaunch && requiresToolPreflight(options)
-        ? await listDnaForgeMcpToolNames(mcpBridge!, {
-            signal: options.abortController?.signal,
-            timeoutMs: remainingMcpProofMs(mcpProofDeadline),
-          })
-        : [];
-    if (mcpLaunch && requiresToolPreflight(options) && discoveredMcpTools.length === 0) {
-      throw new Error('DNAForge CLI tool bridge did not advertise any MCP tools.');
-    }
-    if (mcpLaunch && requiresToolPreflight(options)) {
-      const failed = await proveChatToolsOrFail(
-        'grok-acp',
-        mcpLaunch,
-        start,
-        discoveredMcpTools,
-        options.abortController,
-        mcpProofDeadline
-      );
-      if (failed) return failed;
-    }
-
-    const selectedGrokCapability =
-      options.selectedCapability?.provider === 'grok-acp' ? options.selectedCapability : null;
-    const selectedPluginPath =
-      selectedGrokCapability?.kind === 'plugin'
-        ? await resolveGrokPluginInstallPath(selectedGrokCapability.nativeId, options.cwd ?? null)
-        : null;
-    const selectedSkillPath =
-      selectedGrokCapability?.kind === 'skill' &&
-      selectedGrokCapability.source === 'grok-inspect-skills'
-        ? await resolveGrokSkillSourcePath(selectedGrokCapability.nativeId, options.cwd ?? null)
-        : null;
-    const portableGrokSkills = uniquePortableSkills(options.portableSkills).filter(
-      (skill) => skill.name !== selectedGrokCapability?.nativeId
-    );
-    const portableGrokSkillNames = new Set(portableGrokSkills.map((skill) => skill.name));
-    const automaticGrokSkillIds = uniqueNativeSkillIds(options.enabledNativeSkillIds).filter(
-      (nativeId) =>
-        nativeId !== selectedGrokCapability?.nativeId && !portableGrokSkillNames.has(nativeId)
-    );
-    const automaticGrokSkills =
-      automaticGrokSkillIds.length > 0
-        ? await resolveGrokSkillSourcePaths(automaticGrokSkillIds, options.cwd ?? null)
-        : [];
-    const selectedSkills = [
-      ...portableGrokSkills.map((skill) => ({
-        nativeId: skill.name,
-        sourcePath: skill.sourcePath,
-      })),
-      ...automaticGrokSkills,
-      ...(selectedSkillPath
-        ? [
-            {
-              nativeId: selectedGrokCapability!.nativeId,
-              sourcePath: selectedSkillPath,
-            },
-          ]
-        : []),
-    ];
-
-    let sequence = 0;
-    const grokTrace = createGrokSessionTraceProjector({
-      sdkVersion: '1.4.0',
-      cliVersion: null,
-    });
-    mcpLaunch?.assertCurrent?.();
-    opened = openGrokAcpClient({
-      binaryPath,
-      processConfinement: confinement,
-      cwd: options.cwd ?? process.cwd(),
-      permissionMode: options.permissionMode ?? 'native-cli',
-      ...(options.permissions ? { grokMode: options.permissions.grok } : {}),
-      ...(cleanModelOverride(options.model) ? { model: cleanModelOverride(options.model) } : {}),
-      ...(options.modelReasoningEffort ? { reasoningEffort: options.modelReasoningEffort } : {}),
-      systemPrompt: cliSystemPrompt(options, Boolean(mcpLaunch)),
-      mcpUserInputBridge: Boolean(mcpLaunch),
-      runtimeRoot: join(options.scratchRoot ?? tmpdir(), 'dnaforge-grok-runtime'),
-      ...(selectedPluginPath ? { pluginDirectories: [selectedPluginPath] } : {}),
-      ...(selectedSkills.length > 0 ? { selectedSkills } : {}),
-      conversationId: options.conversationId ?? null,
-      approvalMemory: options.approvalMemory ?? null,
-      approvalRoots: options.approvalRoots ?? [],
-      signal: options.abortController?.signal ?? new AbortController().signal,
-      requestUserInput:
-        options.requestUserInput ?? (async () => ({ outcome: 'cancelled' as const, answers: {} })),
-    });
-    const result = await runGrokAcpTurn({
-      rpc: opened.rpc,
-      registerUpdateSink: opened.registerUpdateSink,
-      cwd: options.cwd ?? process.cwd(),
-      prompt,
-      ...(mcpLaunch
-        ? {
-            mcpServer: buildGrokMcpServer(mcpLaunch, opened.mcpUserInputHandoff),
-            assertMcpCurrent: mcpLaunch.assertCurrent,
-          }
-        : {}),
-      permissionMode: options.permissionMode ?? 'native-cli',
-      ...(options.permissions ? { grokMode: options.permissions.grok } : {}),
-      ...(cleanModelOverride(options.model) ? { model: cleanModelOverride(options.model) } : {}),
-      ...(options.modelReasoningEffort ? { reasoningEffort: options.modelReasoningEffort } : {}),
-      ...(options.providerConversationId
-        ? { providerConversationId: options.providerConversationId }
-        : {}),
-      signal: options.abortController?.signal ?? new AbortController().signal,
-      ...(options.emitTrace
-        ? {
-            onUpdate: (notification) => {
-              options.traceSink?.(grokTrace.project(notification, sequence));
-              sequence += 1;
-            },
-          }
-        : {}),
-    });
-    providerConversationId = result.sessionId;
-    if (options.abortController?.signal.aborted || result.stopReason === 'cancelled') {
-      return stoppedResult('grok-acp', start, providerConversationId);
-    }
-    if (!result.ok) {
-      return {
-        transport: 'grok-acp',
-        ok: false,
-        text: result.text,
-        error: `Grok stopped the turn: ${result.stopReason}.`,
-        durationMs: Date.now() - start,
-        stopState: 'failed',
-        providerConversationId,
-      };
-    }
-    return {
-      transport: 'grok-acp',
-      ok: true,
-      text: result.text || '(no text)',
-      durationMs: Date.now() - start,
-      stopState: 'completed',
-      providerConversationId,
-    };
-  } catch (error) {
-    if (options.abortController?.signal.aborted || isAbortLikeError(error)) {
-      return stoppedResult('grok-acp', start, providerConversationId);
-    }
-    const detail = opened?.stderr();
-    return {
-      transport: 'grok-acp',
-      ok: false,
-      text: '',
-      error:
-        error instanceof Error
-          ? detail
-            ? `${error.message}\n${detail}`
-            : error.message
-          : String(error),
-      durationMs: Date.now() - start,
-      stopState: 'failed',
-      ...(providerConversationId ? { providerConversationId } : {}),
-    };
-  } finally {
-    const policy = confinement;
-    try {
-      opened?.rpc.close();
-    } finally {
-      if (opened) {
-        let disposedPolicy = false;
-        const disposePolicy = () => {
-          if (disposedPolicy) return;
-          disposedPolicy = true;
-          clearTimeout(disposalTimer);
-          policy?.dispose();
-        };
-        const disposalTimer = setTimeout(disposePolicy, 5_000);
-        disposalTimer.unref?.();
-        void opened.processExited.then(disposePolicy, (error: unknown) => {
-          disposePolicy();
-          console.error('[agent-sdk] Could not release the Grok process policy:', error);
-        });
-      } else {
-        policy?.dispose();
-      }
     }
   }
 }

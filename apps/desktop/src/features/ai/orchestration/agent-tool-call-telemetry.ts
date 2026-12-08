@@ -58,7 +58,6 @@ function workflowForTurn(turn: ChatTurnSummary | undefined): ScientificWorkflow 
   if (turn?.routeKind === 'hosted') return 'hosted_ai';
   if (turn?.routeKind === 'cli' && turn.transport === 'codex-sdk') return 'local_codex';
   if (turn?.routeKind === 'cli' && turn.transport === 'claude-agent-sdk') return 'local_claude';
-  if (turn?.routeKind === 'cli' && turn.transport === 'grok-acp') return 'local_grok';
   return 'ask_ai';
 }
 

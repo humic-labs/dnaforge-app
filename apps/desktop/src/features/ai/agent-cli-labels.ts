@@ -3,7 +3,6 @@ import type { AgentTransport } from '../../platform';
 export const AGENT_TRANSPORT_LABELS: Record<AgentTransport, string> = {
   'claude-agent-sdk': 'Claude Code',
   'codex-sdk': 'Codex CLI',
-  'grok-acp': 'Grok Build',
 };
 
 export function getCodexAuthModeLabel(

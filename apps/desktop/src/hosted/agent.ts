@@ -43,7 +43,6 @@ export function createHostedAgentSdk(): PlatformBridge['agentSdk'] {
     detect: async () => ({
       claudeCode: { ...missing, keychainEntryPresent: null, credentialsFilePresent: null },
       codex: { ...missing, authMode: null, authFilePresent: false },
-      grok: missing,
     }),
     getHelperLifecycleSnapshot: async () => ({
       active: 0,

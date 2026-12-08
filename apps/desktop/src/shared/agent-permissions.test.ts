@@ -18,22 +18,20 @@ describe('agent permissions', () => {
     expect(parseAgentPermissions({ claude: 'two words' })).toBeNull();
   });
 
-  it("shows each CLI's own names, hides words the CLI never shows, and keeps new words", () => {
-    expect(
-      cliModeChoices('grok', ['default', 'acceptEdits', 'auto', 'futureMode', 'plan']).map(
-        (choice) => choice.label
-      )
-    ).toEqual(['Normal', 'Plan', 'Auto-review', 'futureMode']);
-    expect(cliModeChoices('claude', ['bypassPermissions', 'manual'])).toEqual([
+  it("shows each CLI's own names and keeps new words", () => {
+    expect(cliModeChoices('claude', ['bypassPermissions', 'futureMode', 'manual'])).toEqual([
       { value: 'manual', label: 'Manual mode' },
       { value: 'bypassPermissions', label: 'Bypass permissions' },
+      { value: 'futureMode', label: 'futureMode' },
     ]);
   });
 
   it('uses only words the installed CLI offers', () => {
-    expect(resolveAgentPermissions(CATALOG, { claude: 'notOffered', grok: 'plan' })).toEqual({
+    expect(
+      resolveAgentPermissions(CATALOG, { claude: 'notOffered', codex: ':ask-for-approval' })
+    ).toEqual({
       ...BUILT_IN_AGENT_PERMISSIONS,
-      grok: 'plan',
+      codex: ':ask-for-approval',
     });
   });
 

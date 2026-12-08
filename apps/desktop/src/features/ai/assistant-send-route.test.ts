@@ -57,8 +57,7 @@ function detection(
   return {
     codex: codexDetection,
     claudeCode: claudeDetection,
-    grok: { cli: 'missing', path: null, auth: 'unknown', defaultModel: null },
-  } as AgentSdkDetectionShape;
+  };
 }
 
 function state(overrides: Partial<AssistantRouteState> = {}): AssistantRouteState {

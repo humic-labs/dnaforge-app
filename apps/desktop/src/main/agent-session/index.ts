@@ -12,10 +12,8 @@ export {
 export {
   ClaudeProviderDescriptor,
   CodexProviderDescriptor,
-  GrokProviderDescriptor,
   createClaudeProviderDescriptor,
   createCodexProviderDescriptor,
-  createGrokProviderDescriptor,
   createProviderDescriptors,
 } from './provider-descriptor';
 export {

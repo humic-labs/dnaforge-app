@@ -1,4 +1,4 @@
-export type AgentTransport = 'claude-agent-sdk' | 'codex-sdk' | 'grok-acp';
+export type AgentTransport = 'claude-agent-sdk' | 'codex-sdk';
 export type CliPermissionMode = 'app-supervised' | 'native-cli';
 
 export const CODEX_APP_SUPERVISED_PROFILE_ID = 'codex-sdk:app-supervised';
@@ -11,9 +11,6 @@ export const CLAUDE_NATIVE_WORKSPACE_WRITE_PROFILE_ID = 'claude-agent-sdk:native
 export const CLAUDE_NATIVE_WORKSPACE_WRITE_BLOCKED_PROFILE_ID =
   'claude-agent-sdk:native-workspace-write-blocked';
 
-export const GROK_APP_SUPERVISED_PROFILE_ID = 'grok-acp:app-supervised';
-export const GROK_NATIVE_WORKSPACE_WRITE_PROFILE_ID = 'grok-acp:native-workspace-write';
-
 export function resolveCliAuthorityProfileId(input: {
   transport: AgentTransport;
   permissionMode: CliPermissionMode;
@@ -22,11 +19,6 @@ export function resolveCliAuthorityProfileId(input: {
     return input.permissionMode === 'app-supervised'
       ? CODEX_APP_SUPERVISED_PROFILE_ID
       : CODEX_NATIVE_WORKSPACE_WRITE_PROFILE_ID;
-  }
-  if (input.transport === 'grok-acp') {
-    return input.permissionMode === 'app-supervised'
-      ? GROK_APP_SUPERVISED_PROFILE_ID
-      : GROK_NATIVE_WORKSPACE_WRITE_PROFILE_ID;
   }
 
   return input.permissionMode === 'app-supervised'

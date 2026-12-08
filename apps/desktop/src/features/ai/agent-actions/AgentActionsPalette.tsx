@@ -68,7 +68,6 @@ const CAPABILITY_FILTERS: Array<{
 const PROVIDER_LABELS: Record<AgentTransport, string> = {
   'codex-sdk': 'Codex CLI',
   'claude-agent-sdk': 'Claude Code',
-  'grok-acp': 'Grok Build',
 };
 
 function isInvocable(control: AgentCapabilityControl): boolean {

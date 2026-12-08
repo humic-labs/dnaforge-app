@@ -170,12 +170,6 @@ describe('runChatTurn CLI execution and trace lifecycle', () => {
         },
         agentTransport: transport,
         agentDetection: {
-          grok: {
-            cli: 'missing' as const,
-            path: null,
-            auth: 'unauthenticated' as const,
-            defaultModel: null,
-          },
           codex: {
             cli: 'installed' as const,
             path: '/fixture/codex',

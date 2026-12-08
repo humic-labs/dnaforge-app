@@ -26,7 +26,6 @@ import {
 import {
   queryClaudeCode,
   queryCodex,
-  queryGrok,
   type CliPermissionMode,
   type QueryOptions,
 } from '../agent-sdk/query';
@@ -42,7 +41,6 @@ import type {
 import {
   createClaudeProviderDescriptor,
   createCodexProviderDescriptor,
-  createGrokProviderDescriptor,
 } from './provider-descriptor';
 import { findProviderContinuation } from './provider-continuation';
 import {
@@ -150,7 +148,6 @@ export interface AgentSessionManagerDependencies {
   resolveGuardrailContext?: () => Promise<GuardrailContext>;
   queryCodex?: QueryExecutor;
   queryClaudeCode?: QueryExecutor;
-  queryGrok?: QueryExecutor;
   resolveCapabilityInstructions?: (input: {
     selection: AgentCapabilitySelection;
     provider: AgentProvider;
@@ -230,12 +227,11 @@ async function defaultResolveAttachmentText(
 }
 
 function isAgentProvider(value: unknown): value is AgentProvider {
-  return value === 'codex-sdk' || value === 'claude-agent-sdk' || value === 'grok-acp';
+  return value === 'codex-sdk' || value === 'claude-agent-sdk';
 }
 
 function providerDescriptor(provider: AgentProvider) {
   if (provider === 'codex-sdk') return createCodexProviderDescriptor();
-  if (provider === 'grok-acp') return createGrokProviderDescriptor();
   return createClaudeProviderDescriptor();
 }
 
@@ -309,7 +305,6 @@ function traceSequence(value: unknown): number {
 
 function ledgerSourceForAgentProvider(provider: AgentProvider): ConversationLedgerSource {
   if (provider === 'codex-sdk') return 'cli:codex';
-  if (provider === 'grok-acp') return 'cli:grok';
   return 'cli:claude-agent';
 }
 
@@ -414,7 +409,6 @@ export class AgentSessionManager {
       'codex-sdk': deps.queryCodex ?? ((prompt, options) => queryCodex(prompt, options)),
       'claude-agent-sdk':
         deps.queryClaudeCode ?? ((prompt, options) => queryClaudeCode(prompt, options)),
-      'grok-acp': deps.queryGrok ?? ((prompt, options) => queryGrok(prompt, options)),
     };
     this.resolveCapabilityInstructions =
       deps.resolveCapabilityInstructions ?? resolveRuntimeCapabilityInstructions;
@@ -477,7 +471,7 @@ export class AgentSessionManager {
           completedWorkspaceToolCount: 'unknown',
           hadWorkspaceContext: stale.telemetry_had_workspace_context === 1,
           continuation: stale.telemetry_continuation === 1,
-          ...(stale.status === 'stopping' && stale.provider !== 'grok-acp'
+          ...(stale.status === 'stopping'
             ? { failure: { reason: 'stop_unconfirmed' as const, stage: 'recovery' as const } }
             : {}),
           recovered: true,
@@ -596,7 +590,6 @@ export class AgentSessionManager {
     eventSink?: (envelope: AgentSessionTraceEnvelope) => void
   ): Promise<AgentSessionRunResult> {
     const sessionId = this.assertValidAgentSessionStart(request);
-    const recordsNativeFailure = request.provider !== 'grok-acp';
     const provenanceTurnId = sessionId;
     const privateRenderer = proteinExperimentRendererForTurn(provenanceTurnId);
     const molecularTrialAuthor = privateRenderer !== undefined;
@@ -657,13 +650,6 @@ export class AgentSessionManager {
           if (!validated.ok) {
             throw new Error(validated.error);
           }
-        }
-        if (
-          !recordsNativeFailure &&
-          !request.binaryPathOverride &&
-          (capabilities.auth === 'missing' || capabilities.auth === 'unauthenticated')
-        ) {
-          throw new Error(`${request.provider} is not authenticated (${capabilities.auth}).`);
         }
         const capabilityInstructions = request.capabilitySelection
           ? await this.resolveCapabilityInstructions({
@@ -734,7 +720,7 @@ export class AgentSessionManager {
     const abortController = new AbortController();
     try {
       this.db.transaction(() => {
-        if (recordsNativeFailure && request.turnId) {
+        if (request.turnId) {
           const conflicting = this.db
             .prepare(
               `SELECT 1 FROM agent_sessions WHERE turn_id = ?
@@ -982,15 +968,14 @@ export class AgentSessionManager {
           ? 'The required tool did not complete during this turn.'
           : result.error,
       });
-      const failure =
-        !ok && recordsNativeFailure
-          ? nativeSessionFailure(
-              terminal,
-              result.failure,
-              abortController.signal.aborted,
-              requiredToolMissing
-            )
-          : undefined;
+      const failure = !ok
+        ? nativeSessionFailure(
+            terminal,
+            result.failure,
+            abortController.signal.aborted,
+            requiredToolMissing
+          )
+        : undefined;
       const completedProviderConversationId =
         normalizeProviderConversationId(result.providerConversationId) ?? providerConversationId;
       const structuredOutput =
@@ -1061,9 +1046,8 @@ export class AgentSessionManager {
           : err instanceof Error
             ? err.message
             : String(err);
-      const failure: NativeTurnFailure | undefined = !recordsNativeFailure
-        ? undefined
-        : terminal === 'stop_requested'
+      const failure: NativeTurnFailure | undefined =
+        terminal === 'stop_requested'
           ? { reason: 'stop_unconfirmed', stage: failureStage }
           : (observedFailure ?? { reason: 'unknown', stage: failureStage });
       const durationMs = this.now() - startedAt;
@@ -1180,7 +1164,7 @@ export class AgentSessionManager {
         conversationId: schedule.conversationId,
         providerConversationId: schedule.providerConversationId,
         permissionMode: 'native-cli',
-        permissions: { claude: 'dontAsk', grok: 'dontAsk', codex: ':read-only' },
+        permissions: { claude: 'dontAsk', codex: ':read-only' },
         shellSupervision: 'always',
         restrictedTools,
         workspaceGrounding: 'not-required',
@@ -1320,7 +1304,7 @@ export class AgentSessionManager {
             telemetry.actionId
           );
       }
-      if (status === 'completed' && telemetry.provider !== 'grok-acp' && telemetry.actionId) {
+      if (status === 'completed' && telemetry.actionId) {
         this.db
           .prepare(
             `

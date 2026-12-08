@@ -435,7 +435,6 @@ export const USER_MESSAGES = {
   'assistant.approval.codexFileAccess': 'Codex wants file system access',
   'assistant.approval.codexNetworkFiles': 'Codex wants network and file system access',
   'assistant.approval.codexMore': 'Codex wants more access',
-  'assistant.approval.grokTool': 'Grok wants to use a tool',
 
   'registry.importFailed': 'We couldn’t import these items. Check the source and try again.',
   'registry.refreshFailed':
@@ -907,7 +906,6 @@ export const USER_MESSAGES = {
   'assistant.host.provider': 'Configured provider model',
   'assistant.host.everyday': 'Everyday AI workflow',
   'assistant.host.deep': 'Harder AI workflow',
-  'assistant.source.custom': 'Custom harness',
   'assistant.source.local': 'Local CLI login',
   'assistant.source.hosted': 'DNAForge-hosted',
   'assistant.tools.appSupervised': 'DNAForge-only tools',
@@ -958,8 +956,7 @@ export const USER_MESSAGES = {
   'document.readCoordinates':
     'The saved coordinates could not be loaded. Try another copy of the structure.',
   'document.readScene': 'The saved view could not be loaded. Try another copy of this document.',
-  'document.readMissingAsset':
-    'A file this document needs is missing. Ask for a complete copy.',
+  'document.readMissingAsset': 'A file this document needs is missing. Ask for a complete copy.',
   'document.readTooLarge': 'This file is larger than DNAForge can open.',
   'document.readNewer': 'This file needs a newer or compatible version of DNAForge.',
   'document.readUnsupported': 'This format cannot be opened in DNAForge.',
@@ -1006,7 +1003,7 @@ export const USER_MESSAGES = {
   'failure.could-not-target-this-reference': 'Could not target this reference.',
   'failure.could-not-open-this-reference': 'Could not open this reference.',
   'failure.file-attachments-currently-require-a-local-cli-agent-route-choose-clau':
-    'To attach files, choose Claude Code, Codex or Grok before sending your message.',
+    'To attach files, choose Claude Code or Codex before sending your message.',
   'failure.attachments-must-be-4-mib-or-smaller-in-total':
     'Attachments must be 4 MiB or smaller in total.',
   'structure.failed': 'We couldn’t display this structure. Try opening it again.',
@@ -1054,9 +1051,6 @@ export const USER_MESSAGES = {
     'The installation outcome could not be read.',
   'failure.could-not-load-scheduled-tasks': 'Could not load scheduled tasks.',
   'failure.could-not-cancel-the-scheduled-task': 'Could not cancel the scheduled task.',
-  'failure.could-not-save-this-harness': 'We couldn’t save these assistant settings. Try again.',
-  'failure.could-not-update-this-harness':
-    'We couldn’t update these assistant settings. Try again.',
   'failure.failed-to-load-agent-access': 'Failed to load agent access',
   'failure.failed-to-load-more-agent-access': 'Failed to load more agent access',
   'failure.failed-to-revoke-grant': 'Failed to revoke grant',
@@ -2611,8 +2605,7 @@ export const USER_MESSAGE_TEMPLATES = {
     'Position {residue} is a stop codon. Select amino-acid residues without the terminal stop.',
   'assistant.providerApi': '{provider} API',
   'assistant.routeTitle': '{route} / {detail}',
-  'sequenceImport.plainFile':
-    'Kept {names} as a plain file in Files.',
+  'sequenceImport.plainFile': 'Kept {names} as a plain file in Files.',
   'sequenceImport.plainFiles':
     'Kept {count} sequence files as plain files in Files ({names}{more}).',
   'sequenceImport.additionalFiles': ' and {count} more',
@@ -3098,7 +3091,8 @@ export function toUserMessage(
     }
     if (failure !== null && typeof failure === 'object' && 'code' in failure) {
       const code = (failure as { code: unknown }).code;
-      const annotationError = typeof code === 'string' ? annotationSetupErrors.get(code) : undefined;
+      const annotationError =
+        typeof code === 'string' ? annotationSetupErrors.get(code) : undefined;
       if (annotationError) return userMessage(annotationError);
       if (code === 'ENOENT' || code === 'NOT_FOUND') return userMessage('file.notFound');
       if (code === 'EACCES' || code === 'EPERM' || code === 'FORBIDDEN')
