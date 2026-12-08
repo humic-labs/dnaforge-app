@@ -1,6 +1,7 @@
 export {
   Button,
   TextField,
+  Checkbox,
   TextArea,
   Notice,
   Select,
