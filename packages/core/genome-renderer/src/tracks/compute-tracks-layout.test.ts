@@ -47,6 +47,27 @@ describe('computeTracksLayout —  /  Phase 1 lane contract', () => {
     expect(layout.every((e) => !e.contentClipped)).toBe(true);
   });
 
+  it('places the gap outside the visible header bounds and keeps the scrollable rows at full height', () => {
+    const sizing = { kind: 'fixed', pixels: 24 } as const;
+    const tracks = [
+      track({ id: 'hidden', order: 0, sizing, visible: false, spacingBeforePx: 10 }),
+      track({ id: 'header', order: 1, sizing, spacingBeforePx: 8 }),
+      track({ id: 'trace', order: 2, sizing }),
+    ];
+    const options = { availableHeight: 48, overflow: 'scroll' } as const;
+    const layout = computeTracksLayout(tracks, () => 0, options);
+    expect(layout.map(({ top, height }) => [top, height])).toEqual([[0, 0], [8, 24], [32, 24]]);
+    expect(layoutMemoKey(tracks, () => 0, options)).not.toBe(
+      layoutMemoKey(tracks.map(t => ({ ...t, spacingBeforePx: 0 })), () => 0, options)
+    );
+  });
+
+  it('reserves a header gap before sharing remaining space between flex rows', () => {
+    const tracks = [track({ id: 'a' }), track({ id: 'b', spacingBeforePx: 8 })];
+    const layout = computeTracksLayout(tracks, () => 0, { availableHeight: 48 });
+    expect(layout.map(({ top, height }) => [top, height])).toEqual([[0, 20], [28, 20]]);
+  });
+
   it('2. fitContent-only: each track gets its content height (no flex/fixed peers)', () => {
     const tracks: Track[] = [
       track({ id: 'a', order: 0, sizing: { kind: 'fitContent' } }),

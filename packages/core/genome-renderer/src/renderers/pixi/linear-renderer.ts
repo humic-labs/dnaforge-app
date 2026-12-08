@@ -26,7 +26,7 @@ import {
   type ContactCamera,
   type ContactHit,
 } from '../../contact-projection';
-import { Application, Graphics, Container, Rectangle, Sprite, Text, TextStyle, Texture } from 'pixi.js';
+import { Application, Graphics, Container, Rectangle, Text, TextStyle } from 'pixi.js';
 import { compareProjectedCodons } from '../../biology/codon-mutations';
 import { TRACK_STACK_ABOVE_ZONE_PAD_PX } from '../../track-stack-layout-contract';
 import { assemblyScaffoldRulerTicks } from '@waypoint/sequence-utils';
@@ -806,7 +806,6 @@ export class PixiLinearRenderer {
   private trackInstances: ReadonlyArray<Track> = [];
 
   private trackInstancesById = new Map<string, Track>();
-  private trackBackgrounds = new WeakMap<Container, Sprite>();
   private trackContainers = new Map<string, Container>();
   private trackMasks = new Map<string, { mask: Graphics; width: number; height: number }>();
   private animateTrackSlides = true;
@@ -2693,7 +2692,6 @@ export class PixiLinearRenderer {
               }
             : undefined,
         });
-        this.updateTrackBackground(track, container, state.width, entry.height);
         if (renderer.hasPendingPaintWork?.(container) === true) pendingPaintWork = true;
       }
     };
@@ -2792,7 +2790,7 @@ export class PixiLinearRenderer {
       overflow: 'scroll',
     });
     const aboveTracksHeight = aboveLayout.reduce(
-      (sum, entry) => sum + (entry.hidden ? 0 : entry.height),
+      (bottom, entry) => Math.max(bottom, entry.top + entry.height),
       0
     );
 
@@ -2800,7 +2798,7 @@ export class PixiLinearRenderer {
       hasCompanionGutter && aboveTracksHeight > 0 ? TRACK_STACK_ABOVE_ZONE_PAD_PX : 0;
     const aboveZoneHeight = aboveTracksHeight + 2 * aboveZoneTopPadPx;
     const belowZoneHeight = belowLayout.reduce(
-      (sum, entry) => sum + (entry.hidden ? 0 : entry.height),
+      (bottom, entry) => Math.max(bottom, entry.top + entry.height),
       0
     );
     const next: RegisteredTrackZoneLayout = {
@@ -2829,32 +2827,6 @@ export class PixiLinearRenderer {
     bounds.width = width;
     bounds.height = clipHeight;
     this.scrollingMask.clear().rect(0, y, width, clipHeight).fill(0xffffff);
-  }
-
-  private updateTrackBackground(
-    track: Track,
-    container: Container,
-    width: number,
-    height: number
-  ): void {
-    const tint = track.backgroundTint;
-    let fill = this.trackBackgrounds.get(container);
-    if (!tint || tint.alpha <= 0) {
-      if (fill) fill.visible = false;
-      return;
-    }
-    if (!fill) {
-      fill = new Sprite(Texture.WHITE);
-      fill.eventMode = 'none';
-      container.addChildAt(fill, 0);
-      this.trackBackgrounds.set(container, fill);
-    } else if (container.children[0] !== fill) {
-      container.setChildIndex(fill, 0);
-    }
-    fill.visible = true;
-    fill.tint = tint.color;
-    fill.alpha = tint.alpha;
-    if (fill.width !== width || fill.height !== height) fill.setSize(width, height);
   }
 
   private updateTrackMask(track: Track, container: Container, width: number, height: number): void {
@@ -3850,7 +3822,6 @@ export class PixiLinearRenderer {
     const track = this.trackInstancesById.get(id);
     const renderer = track ? this.trackRenderers.get(track.type) : null;
     container.parent?.removeChild(container);
-    this.trackBackgrounds.get(container)?.destroy();
     try {
       renderer?.unmount(container);
     } finally {

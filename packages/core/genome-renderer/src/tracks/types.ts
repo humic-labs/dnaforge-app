@@ -62,7 +62,7 @@ export type TrackSizingProfile =
     };
 
 export interface TrackPresentationMetadata {
-  backgroundTint?: Readonly<{ color: number; alpha: number }>;
+  spacingBeforePx?: number;
   sizing?: TrackSizingProfile;
   color?: string;
   rowHeightPx?: number;

@@ -48,6 +48,7 @@ export function computeTracksLayout(
     inputIndex: number;
     profile: ResolvedSizingProfile;
     contentHeight: number;
+    spacingBeforePx: number;
     desired: number;
   };
   const slots: Slot[] = sortedVisible.map((idx) => {
@@ -55,19 +56,22 @@ export function computeTracksLayout(
     const profile = resolveSizingProfile(t.sizing);
     const content = Math.max(0, Math.floor(contentHeightFor(t)));
     const desired = desiredHeight(profile, content);
-    return { inputIndex: idx, profile, contentHeight: content, desired };
+    return { inputIndex: idx, profile, contentHeight: content, desired, spacingBeforePx: trackSpacing(t) };
   });
+  const totalSpacing = slots.reduce((sum, slot) => sum + slot.spacingBeforePx, 0);
+  const spacingBudget = options.overflow === 'scroll' ? totalSpacing : Math.min(requestedHeight, totalSpacing);
+  const rowBudget = Math.max(0, requestedHeight - spacingBudget);
   const availableHeight =
     options.overflow === 'scroll'
       ? Math.max(
-          requestedHeight,
+          rowBudget,
           slots.reduce(
             (height, slot) =>
               height + (slot.profile.kind === 'flex' ? slot.profile.minHeight : slot.desired),
             0
           )
         )
-      : requestedHeight;
+      : rowBudget;
 
   const nonFlexDesired = slots.reduce(
     (sum, s) => sum + (s.profile.kind === 'flex' ? 0 : s.desired),
@@ -165,7 +169,11 @@ export function computeTracksLayout(
 
   const layout: TrackLayoutEntry[] = new Array(tracks.length);
   let runningTop = 0;
-  for (const idx of sortedVisible) {
+  let remainingSpacing = spacingBudget;
+  for (const { inputIndex: idx, spacingBeforePx } of slots) {
+    const gap = Math.min(remainingSpacing, spacingBeforePx);
+    remainingSpacing -= gap;
+    runningTop += gap;
     const height = Math.max(0, heightByInputIndex.get(idx) ?? 0);
     layout[idx] = {
       id: tracks[idx].id,
@@ -200,9 +208,14 @@ export function layoutMemoKey(
   for (const t of tracks) {
     const profile = encodeSizingProfile(t.sizing);
     const content = Math.max(0, Math.floor(contentHeightFor(t)));
-    parts.push(`${t.id}|${t.type}|o=${t.order}|v=${t.visible ? 1 : 0}|s=${profile}|c=${content}`);
+    parts.push(`${t.id}|${t.type}|o=${t.order}|v=${t.visible ? 1 : 0}|s=${profile}|c=${content}|gap=${trackSpacing(t)}`);
   }
   return parts.join(';');
+}
+
+function trackSpacing(track: Track): number {
+  const gap = track.spacingBeforePx ?? 0;
+  return Number.isFinite(gap) ? Math.max(0, Math.floor(gap)) : 0;
 }
 
 interface ResolvedFixed {

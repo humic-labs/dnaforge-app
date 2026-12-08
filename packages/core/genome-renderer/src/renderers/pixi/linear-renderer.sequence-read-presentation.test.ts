@@ -136,34 +136,6 @@ async function fixture(zone: Track['zone'] = 'below-legacy') {
 }
 
 describe('Sanger linear-renderer paint receipt owner', () => {
-  it('keeps a group tint behind the entire track as the camera moves and restores the plain row', async () => {
-    const f = await fixture();
-    const paint = vi.spyOn(f.producer, 'paint');
-    try {
-      const backgroundTint = { color: 0x8699b0, alpha: 0.14 };
-      f.renderer.setTrackInstances([{ ...f.track, backgroundTint }]);
-      f.renderer.render(f.state);
-      const args = paint.mock.calls[0]![0];
-      const fill = args.container.children[0];
-      expect(fill).toBeInstanceOf(pixi.Sprite);
-      expect(fill).toMatchObject({
-        tint: backgroundTint.color,
-        alpha: backgroundTint.alpha,
-        width: f.state.width,
-        height: args.layoutEntry.height,
-        visible: true,
-      });
-      f.renderer.render({ ...f.state, viewOffset: 0.25 });
-      expect(args.container.children[0]).toBe(fill);
-      f.renderer.setTrackInstances([f.track]);
-      f.renderer.render(f.state);
-      expect(fill.visible).toBe(false);
-    } finally {
-      paint.mockRestore();
-      f.renderer.destroy();
-    }
-  });
-
   it('delegates only the exact current painted lane to the known Sanger producer', async () => {
     const f = await fixture();
     try {
