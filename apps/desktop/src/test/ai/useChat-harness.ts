@@ -1,4 +1,5 @@
 import { vi } from 'vitest';
+import type { AgentSessionEventEnvelopeShape, AgentTraceEventShape } from '../../shared/agent-runtime-ipc';
 
 const {
   mockDatabaseExecute,
@@ -39,6 +40,24 @@ const useChatConversationHarness = {
 
 export function getUseChatConversationHarness(): typeof useChatConversationHarness {
   return useChatConversationHarness;
+}
+
+export function captureSessionTrace(
+  provider: AgentTraceEventShape['transport'],
+  unsubscribe = vi.fn()
+) {
+  let listener: ((payload: AgentSessionEventEnvelopeShape) => void) | undefined;
+  mockAgentSessionOnEvent.mockImplementationOnce((handler) => {
+    listener = handler;
+    return unsubscribe;
+  });
+  return (sessionId: string, event: Omit<AgentTraceEventShape, 'transport' | 'versions'>) =>
+    listener?.({
+      sessionId,
+      provider,
+      type: 'trace',
+      event: { transport: provider, ...event, versions: { sdkVersion: null, cliVersion: null } },
+    });
 }
 
 vi.mock('ai', async (importOriginal) => ({

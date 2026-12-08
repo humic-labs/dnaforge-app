@@ -2,6 +2,7 @@ import { act } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  captureSessionTrace,
   cliConversationMessages,
   createModel,
   db,
@@ -21,7 +22,6 @@ import {
 } from '../../../test/ai/useChat-harness';
 
 const {
-  mockAgentSessionOnEvent,
   mockAgentSessionStart,
   mockConversationLedgerAppendEvent,
   mockReconcileCliWorkspaceChanges,
@@ -89,117 +89,92 @@ describe('runChatTurn CLI reference materialization', () => {
       getApiKey: vi.fn().mockResolvedValue(null),
     } as any);
 
-    let traceHandler: ((payload: any) => void) | null = null;
-    mockAgentSessionOnEvent.mockImplementationOnce((handler) => {
-      traceHandler = handler;
-      return vi.fn();
-    });
+    const emitTrace = captureSessionTrace('claude-agent-sdk');
     mockAgentSessionStart.mockImplementationOnce(async (request) => {
-      traceHandler?.({
-        sessionId: request.sessionId,
-        provider: 'claude-agent-sdk',
-        type: 'trace',
-        event: {
-          transport: 'claude-agent-sdk',
-          sequence: 0,
-          receivedAt: '2026-07-14T22:03:51.899Z',
-          providerEventType: 'assistant',
-          raw: {
-            type: 'assistant',
-            message: {
-              content: [
-                {
-                  type: 'tool_use',
-                  id: toolCallId,
-                  name: 'mcp__dnaforge__create_reference',
-                  input: toolInput,
-                },
-              ],
-            },
-          },
-          display: {
-            kind: 'tool',
-            title: 'Using tool',
-            status: 'requested',
-            text: 'mcp__dnaforge__create_reference',
-          },
-          toolCalls: [
-            {
-              id: toolCallId,
-              name: 'create_reference',
-              mcpServer: 'dnaforge',
-              status: 'requested',
-              input: toolInput,
-            },
-          ],
-          versions: { sdkVersion: null, cliVersion: null },
-        },
-      });
-      traceHandler?.({
-        sessionId: request.sessionId,
-        provider: 'claude-agent-sdk',
-        type: 'trace',
-        event: {
-          transport: 'claude-agent-sdk',
-          sequence: 1,
-          receivedAt: '2026-07-14T22:03:51.940Z',
-          providerEventType: 'user',
-          raw: {
-            type: 'user',
-            message: {
-              role: 'user',
-              content: [
-                {
-                  type: 'tool_result',
-                  tool_use_id: toolCallId,
-                  content: JSON.stringify({
-                    ok: true,
-                    toolName: 'create_reference',
-                    status: 'completed',
-                    result: { ok: true, result: { referenceId } },
-                  }),
-                },
-              ],
-            },
-          },
-          display: { kind: 'unknown', title: 'user', visibility: 'diagnostic' },
-          toolCalls: [
-            {
-              id: toolCallId,
-              name: 'create_reference',
-              mcpServer: 'dnaforge',
-              status: 'completed',
-              output: {
-                ok: true,
-                toolName: 'create_reference',
-                status: 'completed',
-                result: { ok: true, result: { referenceId } },
+      emitTrace(request.sessionId, {
+        sequence: 0,
+        receivedAt: '2026-07-14T22:03:51.899Z',
+        providerEventType: 'assistant',
+        raw: {
+          type: 'assistant',
+          message: {
+            content: [
+              {
+                type: 'tool_use',
+                id: toolCallId,
+                name: 'mcp__dnaforge__create_reference',
+                input: toolInput,
               },
-            },
-          ],
-          versions: { sdkVersion: null, cliVersion: null },
+            ],
+          },
         },
+        display: {
+          kind: 'tool',
+          title: 'Using tool',
+          status: 'requested',
+          text: 'mcp__dnaforge__create_reference',
+        },
+        toolCalls: [
+          {
+            id: toolCallId,
+            name: 'create_reference',
+            mcpServer: 'dnaforge',
+            status: 'requested',
+            input: toolInput,
+          },
+        ],
       });
-      traceHandler?.({
-        sessionId: request.sessionId,
-        provider: 'claude-agent-sdk',
-        type: 'trace',
-        event: {
-          transport: 'claude-agent-sdk',
-          sequence: 2,
-          receivedAt: '2026-07-14T22:03:57.325Z',
-          providerEventType: 'assistant',
-          raw: {
-            type: 'assistant',
-            message: { content: [{ type: 'text', text: 'Created the selection object.' }] },
+      emitTrace(request.sessionId, {
+        sequence: 1,
+        receivedAt: '2026-07-14T22:03:51.940Z',
+        providerEventType: 'user',
+        raw: {
+          type: 'user',
+          message: {
+            role: 'user',
+            content: [
+              {
+                type: 'tool_result',
+                tool_use_id: toolCallId,
+                content: JSON.stringify({
+                  ok: true,
+                  toolName: 'create_reference',
+                  status: 'completed',
+                  result: { ok: true, result: { referenceId } },
+                }),
+              },
+            ],
           },
-          display: {
-            kind: 'assistant_text',
-            title: 'Assistant',
-            text: 'Created the selection object.',
-            visibility: 'diagnostic',
+        },
+        display: { kind: 'unknown', title: 'user', visibility: 'diagnostic' },
+        toolCalls: [
+          {
+            id: toolCallId,
+            name: 'create_reference',
+            mcpServer: 'dnaforge',
+            status: 'completed',
+            output: {
+              ok: true,
+              toolName: 'create_reference',
+              status: 'completed',
+              result: { ok: true, result: { referenceId } },
+            },
           },
-          versions: { sdkVersion: null, cliVersion: null },
+        ],
+      });
+      emitTrace(request.sessionId, {
+        sequence: 2,
+        receivedAt: '2026-07-14T22:03:57.325Z',
+        providerEventType: 'assistant',
+        raw: {
+          type: 'assistant',
+          message: { content: [{ type: 'text', text: 'Created the selection object.' }] },
+        },
+        display: {
+          kind: 'assistant_text',
+          title: 'Assistant',
+          text: 'Created the selection object.',
+          visibility: 'diagnostic',
         },
       });
       return {
@@ -280,60 +255,49 @@ describe('runChatTurn CLI reference materialization', () => {
       getApiKey: vi.fn().mockResolvedValue(null),
     } as any);
 
-    let traceHandler: ((payload: any) => void) | null = null;
-    mockAgentSessionOnEvent.mockImplementationOnce((handler) => {
-      traceHandler = handler;
-      return vi.fn();
-    });
+    const emitTrace = captureSessionTrace('claude-agent-sdk');
     mockAgentSessionStart.mockImplementationOnce(async (request) => {
-      traceHandler?.({
-        sessionId: request.sessionId,
-        provider: 'claude-agent-sdk',
-        type: 'trace',
-        event: {
-          transport: 'claude-agent-sdk',
-          sequence: 0,
-          receivedAt: '2026-07-14T22:03:51.940Z',
-          providerEventType: 'user',
-          raw: {
-            type: 'user',
-            message: {
-              content: [
-                {
-                  type: 'tool_result',
-                  tool_use_id: 'toolu-native-shell-1',
-                  content: JSON.stringify({
-                    ok: true,
-                    toolName: 'create_reference',
-                    status: 'completed',
-                    result: { referenceId },
-                  }),
-                },
-              ],
-            },
-          },
-          display: {
-            kind: 'tool',
-            title: 'Used DNAForge tool',
-            status: 'completed',
-            text: 'create_reference',
-          },
-          toolCalls: [
-            {
-              id: 'toolu-native-shell-1',
-              name: 'create_reference',
-              mcpServer: 'dnaforge',
-              status: 'completed',
-              output: {
-                ok: true,
-                toolName: 'create_reference',
-                status: 'completed',
-                result: { referenceId },
+      emitTrace(request.sessionId, {
+        sequence: 0,
+        receivedAt: '2026-07-14T22:03:51.940Z',
+        providerEventType: 'user',
+        raw: {
+          type: 'user',
+          message: {
+            content: [
+              {
+                type: 'tool_result',
+                tool_use_id: 'toolu-native-shell-1',
+                content: JSON.stringify({
+                  ok: true,
+                  toolName: 'create_reference',
+                  status: 'completed',
+                  result: { referenceId },
+                }),
               },
-            },
-          ],
-          versions: { sdkVersion: null, cliVersion: null },
+            ],
+          },
         },
+        display: {
+          kind: 'tool',
+          title: 'Used DNAForge tool',
+          status: 'completed',
+          text: 'create_reference',
+        },
+        toolCalls: [
+          {
+            id: 'toolu-native-shell-1',
+            name: 'create_reference',
+            mcpServer: 'dnaforge',
+            status: 'completed',
+            output: {
+              ok: true,
+              toolName: 'create_reference',
+              status: 'completed',
+              result: { referenceId },
+            },
+          },
+        ],
       });
       return {
         transport: 'claude-agent-sdk',
@@ -398,92 +362,76 @@ describe('runChatTurn CLI reference materialization', () => {
       getApiKey: vi.fn().mockResolvedValue(null),
     } as any);
 
-    let traceHandler: ((payload: any) => void) | null = null;
-    mockAgentSessionOnEvent.mockImplementationOnce((handler) => {
-      traceHandler = handler;
-      return vi.fn();
-    });
+    const emitTrace = captureSessionTrace('codex-sdk');
     mockAgentSessionStart.mockImplementationOnce(async (request) => {
       const eventBase = {
-        transport: 'codex-sdk',
         receivedAt: '2026-07-14T22:03:51.940Z',
         providerItemType: 'mcp_tool_call',
         providerItemId: toolCallId,
-        versions: { sdkVersion: null, cliVersion: null },
       };
-      traceHandler?.({
-        sessionId: request.sessionId,
-        provider: 'codex-sdk',
-        type: 'trace',
-        event: {
-          ...eventBase,
-          sequence: 0,
-          providerEventType: 'item.started',
-          raw: {
-            type: 'item.started',
-            item: {
-              id: toolCallId,
-              type: 'mcp_tool_call',
-              server: 'dnaforge',
-              tool: 'create_reference',
-              status: 'in_progress',
-              arguments: toolInput,
-            },
-          },
-          display: {
-            kind: 'tool',
-            title: 'Using DNAForge tool',
+      emitTrace(request.sessionId, {
+        ...eventBase,
+        sequence: 0,
+        providerEventType: 'item.started',
+        raw: {
+          type: 'item.started',
+          item: {
+            id: toolCallId,
+            type: 'mcp_tool_call',
+            server: 'dnaforge',
+            tool: 'create_reference',
             status: 'in_progress',
-            text: 'create_reference',
+            arguments: toolInput,
           },
-          toolCalls: [
-            {
-              id: toolCallId,
-              name: 'create_reference',
-              mcpServer: 'dnaforge',
-              status: 'running',
-              input: toolInput,
-            },
-          ],
         },
+        display: {
+          kind: 'tool',
+          title: 'Using DNAForge tool',
+          status: 'in_progress',
+          text: 'create_reference',
+        },
+        toolCalls: [
+          {
+            id: toolCallId,
+            name: 'create_reference',
+            mcpServer: 'dnaforge',
+            status: 'running',
+            input: toolInput,
+          },
+        ],
       });
-      traceHandler?.({
-        sessionId: request.sessionId,
-        provider: 'codex-sdk',
-        type: 'trace',
-        event: {
-          ...eventBase,
-          sequence: 1,
-          providerEventType: 'item.completed',
-          raw: {
-            type: 'item.completed',
-            item: {
-              id: toolCallId,
-              type: 'mcp_tool_call',
-              server: 'dnaforge',
-              tool: 'create_reference',
-              status: 'completed',
-              arguments: toolInput,
-              result: { referenceId },
-            },
-          },
-          display: {
-            kind: 'tool',
-            title: 'Using DNAForge tool',
+      emitTrace(request.sessionId, {
+        ...eventBase,
+        sequence: 1,
+        providerEventType: 'item.completed',
+        raw: {
+          type: 'item.completed',
+          item: {
+            id: toolCallId,
+            type: 'mcp_tool_call',
+            server: 'dnaforge',
+            tool: 'create_reference',
             status: 'completed',
-            text: 'create_reference',
+            arguments: toolInput,
+            result: { referenceId },
           },
-          toolCalls: [
-            {
-              id: toolCallId,
-              name: 'create_reference',
-              mcpServer: 'dnaforge',
-              status: 'completed',
-              input: toolInput,
-              output: { referenceId },
-            },
-          ],
         },
+        display: {
+          kind: 'tool',
+          title: 'Using DNAForge tool',
+          status: 'completed',
+          text: 'create_reference',
+        },
+        toolCalls: [
+          {
+            id: toolCallId,
+            name: 'create_reference',
+            mcpServer: 'dnaforge',
+            status: 'completed',
+            input: toolInput,
+            output: { referenceId },
+          },
+        ],
       });
       return {
         transport: 'codex-sdk',
@@ -528,54 +476,36 @@ describe('runChatTurn CLI reference materialization', () => {
       getApiKey: vi.fn().mockResolvedValue(null),
     } as any);
 
-    let traceHandler: ((payload: any) => void) | null = null;
     const unsubscribe = vi.fn();
-    mockAgentSessionOnEvent.mockImplementationOnce((handler) => {
-      traceHandler = handler;
-      return unsubscribe;
-    });
+    const emitTrace = captureSessionTrace('codex-sdk', unsubscribe);
     let resolveCliQuery: ((value: unknown) => void) | null = null;
     mockAgentSessionStart.mockImplementationOnce((request) => {
-      traceHandler?.({
-        sessionId: request.sessionId,
-        provider: 'codex-sdk',
-        type: 'trace',
-        event: {
-          transport: 'codex-sdk',
-          sequence: 0,
-          receivedAt: '2026-06-02T00:00:00.000Z',
-          providerEventType: 'item.completed',
-          providerItemType: 'command_execution',
-          providerItemId: 'cmd-1',
-          raw: {},
-          display: {
-            kind: 'command',
-            title: 'Ran command',
-            status: 'completed',
-            text: 'echo done',
-          },
-          versions: { sdkVersion: null, cliVersion: null },
+      emitTrace(request.sessionId, {
+        sequence: 0,
+        receivedAt: '2026-06-02T00:00:00.000Z',
+        providerEventType: 'item.completed',
+        providerItemType: 'command_execution',
+        providerItemId: 'cmd-1',
+        raw: {},
+        display: {
+          kind: 'command',
+          title: 'Ran command',
+          status: 'completed',
+          text: 'echo done',
         },
       });
-      traceHandler?.({
-        sessionId: request.sessionId,
-        provider: 'codex-sdk',
-        type: 'trace',
-        event: {
-          transport: 'codex-sdk',
-          sequence: 1,
-          receivedAt: '2026-06-02T00:00:00.000Z',
-          providerEventType: 'item.started',
-          providerItemType: 'command_execution',
-          providerItemId: 'cmd-1',
-          raw: {},
-          display: {
-            kind: 'command',
-            title: 'Running command',
-            status: 'in_progress',
-            text: 'echo done',
-          },
-          versions: { sdkVersion: null, cliVersion: null },
+      emitTrace(request.sessionId, {
+        sequence: 1,
+        receivedAt: '2026-06-02T00:00:00.000Z',
+        providerEventType: 'item.started',
+        providerItemType: 'command_execution',
+        providerItemId: 'cmd-1',
+        raw: {},
+        display: {
+          kind: 'command',
+          title: 'Running command',
+          status: 'in_progress',
+          text: 'echo done',
         },
       });
       return new Promise((resolve) => {
