@@ -570,19 +570,7 @@ async function reconcileWorkspaceRootByFsWalk(
   acceptedPaths: readonly string[] = []
 ): Promise<WorkspaceReconcileResult> {
   signal?.throwIfAborted();
-  const result: WorkspaceReconcileResult = {
-    scanned: 0,
-    visibleFileCount: 0,
-    registered: 0,
-    repaired: 0,
-    missing: 0,
-    externalMovesRelinked: 0,
-    externalMovesAmbiguous: 0,
-    primerArtifactsDiscovered: 0,
-    primerArtifactsReconciled: 0,
-    primerArtifactErrors: [],
-    errors: [],
-  };
+  const result = emptyWorkspaceReconcileResult();
   const seen = new Set<string>(acceptedPaths);
   const accepted = new Set(acceptedPaths);
 
@@ -596,23 +584,20 @@ async function reconcileWorkspaceRootByFsWalk(
   const currentRegistryFiles: CurrentRegistryFile[] = [];
   const pendingRegistryFiles: PendingRegistryFile[] = [];
 
-  async function reconcileScannedDirectory(args: {
-    entry: { name: string; isDirectory: boolean; isFile: boolean };
-    entryPath: string;
-    dirPath: string;
-    depth: number;
-    sequencePackageRoot: string | null;
-    scanDirectory: (
-      dirPath: string,
-      depth: number,
-      sequencePackageRoot?: string | null
-    ) => Promise<void>;
-  }): Promise<void> {
-    const { entry, entryPath, dirPath, depth, sequencePackageRoot, scanDirectory } = args;
-    if (EXCLUDED_DIRS.has(entry.name)) return;
+  function recordError(path: string, error: unknown) {
+    result.errors.push({ path, message: error instanceof Error ? error.message : String(error) });
+  }
+
+  async function visitDirectory(
+    entryPath: string,
+    depth: number,
+    sequencePackageRoot: string | null,
+    entry?: { name: string; parentPath: string }
+  ): Promise<void> {
+    if (entry && EXCLUDED_DIRS.has(entry.name)) return;
     if (
-      entry.name === 'original' &&
-      (await platform().fs.exists(dirPath + '/' + SOURCE_DOCUMENT_MARKER_PATH))
+      entry?.name === 'original' &&
+      (await platform().fs.exists(entry.parentPath + '/' + SOURCE_DOCUMENT_MARKER_PATH))
     )
       return;
     const metaPath = `${entryPath}/${NOTEBOOK_PACKAGE_MARKER_DIR}/${NOTEBOOK_PACKAGE_META_NAME}`;
@@ -624,7 +609,7 @@ async function reconcileWorkspaceRootByFsWalk(
     }
     if (isNotebookPackage) {
       result.scanned++;
-      result.visibleFileCount = (result.visibleFileCount ?? 0) + 1;
+      if (entry) result.visibleFileCount = (result.visibleFileCount ?? 0) + 1;
       seen.add(entryPath);
       try {
         const resolved = await resolveArtifactFile({
@@ -635,10 +620,7 @@ async function reconcileWorkspaceRootByFsWalk(
         result.registered++;
         if (resolved.repaired) result.repaired++;
       } catch (err) {
-        result.errors.push({
-          path: entryPath,
-          message: err instanceof Error ? err.message : String(err),
-        });
+        recordError(entryPath, err);
       }
       return;
     }
@@ -659,10 +641,7 @@ async function reconcileWorkspaceRootByFsWalk(
         });
         result.registered++;
       } catch (err) {
-        result.errors.push({
-          path: scientificPackage.path,
-          message: err instanceof Error ? err.message : String(err),
-        });
+        recordError(scientificPackage.path, err);
       }
       return;
     }
@@ -682,27 +661,26 @@ async function reconcileWorkspaceRootByFsWalk(
       result.scanned++;
       result.visibleFileCount = (result.visibleFileCount ?? 0) + 1;
       seen.add(entryPath);
-      const fs = platform().fs;
-      try {
-        await loadSequencePackageDocument(
-          entryPath,
-          {
-            exists: fs.exists,
-            readTextFile: fs.readTextFile,
-            writeTextFile: fs.writeTextFile,
-            writeWorkspaceTextFileAtomic: fs.writeWorkspaceTextFileAtomic,
-            mkdir: fs.mkdir,
-            move: fs.move,
-            readFile: fs.readFile,
-            rename: fs.rename,
-          },
-          rootPath
-        );
-      } catch (err) {
-        result.errors.push({
-          path: sequencePackageMetaPath,
-          message: err instanceof Error ? err.message : String(err),
-        });
+      if (entry) {
+        const fs = platform().fs;
+        try {
+          await loadSequencePackageDocument(
+            entryPath,
+            {
+              exists: fs.exists,
+              readTextFile: fs.readTextFile,
+              writeTextFile: fs.writeTextFile,
+              writeWorkspaceTextFileAtomic: fs.writeWorkspaceTextFileAtomic,
+              mkdir: fs.mkdir,
+              move: fs.move,
+              readFile: fs.readFile,
+              rename: fs.rename,
+            },
+            rootPath
+          );
+        } catch (err) {
+          recordError(sequencePackageMetaPath, err);
+        }
       }
       try {
         await reconcileSequencePackageCatalogEntity({
@@ -712,15 +690,12 @@ async function reconcileWorkspaceRootByFsWalk(
         });
         result.registered++;
       } catch (err) {
-        result.errors.push({
-          path: sequencePackageMetaPath,
-          message: err instanceof Error ? err.message : String(err),
-        });
+        recordError(sequencePackageMetaPath, err);
       }
-      await scanDirectory(entryPath, depth + 1, entryPath);
+      await scanDirectory(entryPath, depth, entryPath);
       return;
     }
-    if (sequencePackageRoot === null) {
+    if (entry && sequencePackageRoot === null) {
       seen.add(entryPath);
       try {
         await registerWorkspaceFile({
@@ -731,19 +706,16 @@ async function reconcileWorkspaceRootByFsWalk(
           workspaceRoot: rootPath,
           metadata: {
             discoveredFrom: 'workspace-reconcile',
-            parentPath: dirPath,
+            parentPath: entry.parentPath,
           },
           mutationToken: mutationToken,
         });
         result.registered++;
       } catch (err) {
-        result.errors.push({
-          path: entryPath,
-          message: err instanceof Error ? err.message : String(err),
-        });
+        recordError(entryPath, err);
       }
     }
-    await scanDirectory(entryPath, depth + 1, sequencePackageRoot);
+    await scanDirectory(entryPath, depth, sequencePackageRoot);
   }
 
   async function scanDirectory(
@@ -758,10 +730,7 @@ async function reconcileWorkspaceRootByFsWalk(
     try {
       entries = await platform().fs.readDir(dirPath);
     } catch (err) {
-      result.errors.push({
-        path: dirPath,
-        message: err instanceof Error ? err.message : String(err),
-      });
+      recordError(dirPath, err);
       return;
     }
     if (!Array.isArray(entries)) return;
@@ -776,13 +745,9 @@ async function reconcileWorkspaceRootByFsWalk(
       const entryPath = `${dirPath}/${entry.name}`;
       if (accepted.has(entryPath)) continue;
       if (entry.isDirectory) {
-        await reconcileScannedDirectory({
-          entry,
-          entryPath,
-          dirPath,
-          depth,
-          sequencePackageRoot,
-          scanDirectory,
+        await visitDirectory(entryPath, depth + 1, sequencePackageRoot, {
+          name: entry.name,
+          parentPath: dirPath,
         });
         continue;
       }
@@ -869,101 +834,12 @@ async function reconcileWorkspaceRootByFsWalk(
         });
         result.registered++;
       } catch (err) {
-        result.errors.push({
-          path: resolvedPath,
-          message: err instanceof Error ? err.message : String(err),
-        });
+        recordError(resolvedPath, err);
       }
     }
   }
 
-  let rootIsNotebookPackage = false;
-  try {
-    rootIsNotebookPackage = await platform().fs.exists(
-      `${rootPath}/${NOTEBOOK_PACKAGE_MARKER_DIR}/${NOTEBOOK_PACKAGE_META_NAME}`
-    );
-  } catch {
-    rootIsNotebookPackage = false;
-  }
-
-  if (rootIsNotebookPackage) {
-    result.scanned++;
-    seen.add(rootPath);
-    try {
-      const resolved = await resolveArtifactFile({
-        path: rootPath,
-        workspaceRoot: rootPath,
-        mutationToken,
-      });
-      result.registered++;
-      if (resolved.repaired) result.repaired++;
-    } catch (err) {
-      result.errors.push({
-        path: rootPath,
-        message: err instanceof Error ? err.message : String(err),
-      });
-    }
-  }
-
-  const rootScientificPackage = rootIsNotebookPackage
-    ? null
-    : await findScientificPackageMetaPath(rootPath);
-  if (rootScientificPackage) {
-    result.scanned++;
-    result.visibleFileCount = (result.visibleFileCount ?? 0) + 1;
-    seen.add(rootScientificPackage.path);
-    try {
-      const stat = await platform().fs.stat(rootScientificPackage.path);
-      await reconcileNativeScientificPackage({
-        path: rootScientificPackage.path,
-        workspaceRoot: rootPath,
-        sizeBytes: stat.size,
-        modifiedAt: stat.mtime,
-        discoveredFrom: 'workspace-reconcile',
-        mutationToken: mutationToken,
-      });
-      result.registered++;
-    } catch (err) {
-      result.errors.push({
-        path: rootScientificPackage.path,
-        message: err instanceof Error ? err.message : String(err),
-      });
-    }
-  }
-
-  let rootSequencePackageMetaPath: string | null = null;
-  if (!rootIsNotebookPackage && !rootScientificPackage) {
-    try {
-      for (const metaName of SEQUENCE_PACKAGE_META_ALIASES) {
-        const candidateMetaPath = `${rootPath}/${NOTEBOOK_PACKAGE_MARKER_DIR}/${metaName}`;
-        if (await platform().fs.exists(candidateMetaPath)) {
-          rootSequencePackageMetaPath = candidateMetaPath;
-          break;
-        }
-      }
-    } catch {
-      rootSequencePackageMetaPath = null;
-    }
-    if (rootSequencePackageMetaPath) {
-      result.scanned++;
-      result.visibleFileCount = (result.visibleFileCount ?? 0) + 1;
-      seen.add(rootPath);
-      try {
-        await reconcileSequencePackageCatalogEntity({
-          metaPath: rootSequencePackageMetaPath,
-          workspaceRoot: rootPath,
-          mutationToken: mutationToken,
-        });
-        result.registered++;
-      } catch (err) {
-        result.errors.push({
-          path: rootSequencePackageMetaPath,
-          message: err instanceof Error ? err.message : String(err),
-        });
-      }
-    }
-    await scanDirectory(rootPath, 0, rootSequencePackageMetaPath ? rootPath : null);
-  }
+  await visitDirectory(rootPath, 0, null);
 
   const moveResult = await applyExternalMovesForRoot(rootPath, currentRegistryFiles, mutationToken);
   signal?.throwIfAborted();
@@ -989,10 +865,7 @@ async function reconcileWorkspaceRootByFsWalk(
       });
       result.registered++;
     } catch (err) {
-      result.errors.push({
-        path: file.path,
-        message: err instanceof Error ? err.message : String(err),
-      });
+      recordError(file.path, err);
     }
   }
 
