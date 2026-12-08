@@ -175,7 +175,7 @@ function selectCurrentSequenceFiles(params: unknown[] | undefined): Array<Record
     .slice(0, 2);
 }
 
-class MockDatabase {
+export const browserMemoryDatabase = {
   async createEntityReference(row: ChatEntityReferenceIpcRow): Promise<ChatEntityReferenceIpcRow> {
     validatePreparedEntityReferenceRow(row);
     const rows = mockStorage.get('entity_references') as ChatEntityReferenceIpcRow[];
@@ -190,7 +190,7 @@ class MockDatabase {
     }
     rows.push({ ...row });
     return { ...row };
-  }
+  },
   async updateEntityReference(id: string, updates: EntityReferenceUpdates): Promise<void> {
     const rows = mockStorage.get('entity_references') as ChatEntityReferenceIpcRow[];
     const index = rows.findIndex((row) => row.id === id);
@@ -198,7 +198,7 @@ class MockDatabase {
     const row = updatedEntityReferenceRow(rows[index], updates);
     assertEntityReferenceMolecularTarget(row, (id) => rows.find((row) => row.id === id) ?? null);
     rows[index] = { ...row };
-  }
+  },
   async deleteEntityReference(id: string): Promise<void> {
     const rows = mockStorage.get('entity_references') as ChatEntityReferenceIpcRow[];
     const row = rows.find((row) => row.id === id);
@@ -211,7 +211,7 @@ class MockDatabase {
       'entity_references',
       rows.filter((row) => row.id !== id)
     );
-  }
+  },
   async setEntityReferenceWorkspaceRootPathIfMissing(
     id: string,
     root: string
@@ -228,7 +228,7 @@ class MockDatabase {
     row.workspace_root_path = root;
     row.updated_at = Date.now();
     return root;
-  }
+  },
   async recordEntityReferenceRevision(
     input: EntityReferenceRevisionInput
   ): Promise<EntityReferenceRevisionRow> {
@@ -257,7 +257,7 @@ class MockDatabase {
     };
     rows.push(row);
     return { ...row };
-  }
+  },
 
   async linkCatalogEntities(input: CatalogEntityLinkInput): Promise<CatalogEntityLinkRow> {
     const entities = mockStorage.get('catalog_entities') as CatalogEntityRow[];
@@ -288,7 +288,7 @@ class MockDatabase {
     if (existing) Object.assign(existing, row);
     else links.push(row);
     return row;
-  }
+  },
 
   async recordCatalogEvent(input: CatalogEventInput): Promise<CatalogEventRow> {
     const row = {
@@ -305,7 +305,7 @@ class MockDatabase {
     if (existing) return existing;
     rows.push(row);
     return row;
-  }
+  },
 
   async updateCatalogEntityPresentation(
     input: CatalogEntityPresentationInput
@@ -322,7 +322,7 @@ class MockDatabase {
       });
     entity.updated_at = Date.now();
     return entity;
-  }
+  },
 
   async writeCatalogWorkspacePlacement(
     input: CatalogWorkspacePlacementInput
@@ -362,7 +362,7 @@ class MockDatabase {
     if (existing) Object.assign(existing, row);
     else rows.push(row);
     return row;
-  }
+  },
 
   async removeCatalogWorkspacePlacement(
     entityId: string,
@@ -374,7 +374,7 @@ class MockDatabase {
     if (mode === 'delete') rows.splice(index, 1);
     else Object.assign(rows[index], { status: 'hidden', updated_at: Date.now() });
     return true;
-  }
+  },
 
   async restoreCatalogProviderBinding(input: RestoreCatalogProviderBindingInput): Promise<void> {
     const rows = mockStorage.get('catalog_provider_bindings') as Array<Record<string, unknown>>;
@@ -395,7 +395,7 @@ class MockDatabase {
     };
     if (existing) Object.assign(existing, row);
     else rows.push(row);
-  }
+  },
 
   async archiveSupersededNotebookCatalog(
     input: ArchiveSupersededNotebookCatalogInput
@@ -420,7 +420,7 @@ class MockDatabase {
       throw new Error('Legacy notebook projection could not be retired after scoped recovery');
     source.status = 'archived';
     source.updated_at = Date.now();
-  }
+  },
 
   async ensureSequenceIndex(
     input: import('../shared/sequence-index-command').SequenceIndexRequest
@@ -458,7 +458,7 @@ class MockDatabase {
     };
     rows.push(sequence);
     return Number(sequence.id);
-  }
+  },
 
   async ensureWorkspaceOwner(
     root: string,
@@ -505,7 +505,7 @@ class MockDatabase {
       trashed_at: null,
     });
     return id;
-  }
+  },
 
   async setCatalogFileState(
     path: string,
@@ -551,7 +551,7 @@ class MockDatabase {
       created_at: now,
     });
     return file;
-  }
+  },
 
   async refreshCatalogFileFingerprints(files: readonly CatalogFileFingerprint[]): Promise<void> {
     const current = mockStorage.get('catalog_entity_files') as CatalogFileBindingRow[];
@@ -580,7 +580,7 @@ class MockDatabase {
         updated_at: Date.now(),
       });
     }
-  }
+  },
 
   async releaseMissingCatalogFilePath(
     file: CatalogFileBindingRow,
@@ -611,7 +611,7 @@ class MockDatabase {
       payload: JSON.stringify({ previousFile: file, replacementEntityId }),
       created_at: Date.now(),
     });
-  }
+  },
 
   async registerWorkspaceFile(
     input: CatalogWorkspaceFileRegistrationRequest
@@ -640,7 +640,7 @@ class MockDatabase {
         )
           throw new Error('Discovered file must use its existing entity workspace owner.');
         if (!owner.locator.startsWith('file://')) {
-          await this.bindCatalogEntityFile({
+          await browserMemoryDatabase.bindCatalogEntityFile({
             ...input,
             entityId: owner.id,
             fileKind: current.file_kind,
@@ -665,7 +665,7 @@ class MockDatabase {
             entity?.locator === `file://${candidate.path}` &&
             entity.workspace_id === (workspace?.id ?? null)
           )
-            await this.rebindCatalogFiles({
+            await browserMemoryDatabase.rebindCatalogFiles({
               oldPath: candidate.path,
               newPath: input.path,
               workspaceRoot: input.workspaceRoot,
@@ -673,7 +673,7 @@ class MockDatabase {
             });
         }
       }
-      const row = await this.registerCatalogEntity({
+      const row = await browserMemoryDatabase.registerCatalogEntity({
         type: input.entityType ?? (input.fileKind === 'folder' ? 'folder' : 'file'),
         name: input.name ?? input.path.split('/').pop()!,
         locator: `file://${input.path}`,
@@ -689,14 +689,14 @@ class MockDatabase {
           fileKind: input.fileKind ?? 'file',
         },
       });
-      await this.bindCatalogEntityFile({ ...input, entityId: row.id });
+      await browserMemoryDatabase.bindCatalogEntityFile({ ...input, entityId: row.id });
       return row;
     } catch (error) {
       mockStorage.clear();
       for (const [table, rows] of snapshot) mockStorage.set(table, rows);
       throw error;
     }
-  }
+  },
 
   async rebindCatalogFiles(input: CatalogFileRebindRequest) {
     if (input.oldPath === input.newPath) return { updated: 0, missingOldPath: false };
@@ -798,7 +798,7 @@ class MockDatabase {
       ...events,
     ]);
     return { updated: matches.length, missingOldPath: matches.length === 0 };
-  }
+  },
 
   async clearCatalogProjection(workspaceRoot: string): Promise<CatalogProjectionClearResult> {
     const workspace = (mockStorage.get('workspaces') as Array<{ id: number; path: string }>).find(
@@ -815,7 +815,7 @@ class MockDatabase {
     )
       throw new Error(CATALOG_RESET_RETAINED_MESSAGE);
     return { workspaceId, entities: 0, files: 0, links: 0, events: 0 };
-  }
+  },
 
   async deleteCatalogEntityIfUnbound(entityId: string): Promise<boolean> {
     if (
@@ -827,7 +827,7 @@ class MockDatabase {
     const entities = mockStorage.get('catalog_entities') as CatalogEntityRow[];
     if (!entities.some((entity) => entity.id === entityId)) return false;
     throw new Error(CATALOG_ROLLBACK_RETAINED_MESSAGE);
-  }
+  },
 
   async deleteCatalogEntityWithExactBinding(input: CatalogEntityRollbackRequest): Promise<boolean> {
     const files = mockStorage.get('catalog_entity_files') as CatalogFileBindingRow[];
@@ -842,7 +842,7 @@ class MockDatabase {
     )
       return false;
     throw new Error(CATALOG_ROLLBACK_RETAINED_MESSAGE);
-  }
+  },
 
   async registerCatalogEntity(input: CatalogEntityRegistrationRequest): Promise<CatalogEntityRow> {
     const workspace = input.workspaceRoot
@@ -870,7 +870,7 @@ class MockDatabase {
       row,
     ]);
     return row;
-  }
+  },
 
   async bindCatalogEntityFile(input: CatalogFileBindingRequest): Promise<CatalogFileBindingRow> {
     const entities = mockStorage.get('catalog_entities') as Array<{
@@ -908,14 +908,7 @@ class MockDatabase {
     mockStorage.set('catalog_entity_files', plan.files);
     mockStorage.set('catalog_entity_events', events);
     return plan.binding;
-  }
-
-  private name: string;
-
-  constructor(name: string) {
-    this.name = name;
-    console.log(`[MockDB] Initialized mock database: ${name}`);
-  }
+  },
 
   async execute(
     sql: string,
@@ -1060,7 +1053,7 @@ class MockDatabase {
     }
 
     return { changes: 0, lastInsertRowid: 0 };
-  }
+  },
 
   async select<T>(sql: string, params?: unknown[]): Promise<T> {
     console.log(`[MockDB] Select: ${sql.slice(0, 100)}...`, params);
@@ -1179,15 +1172,7 @@ class MockDatabase {
     }
 
     return rows as T;
-  }
-
-  async close(): Promise<void> {
-    console.log(`[MockDB] Closed mock database: ${this.name}`);
-  }
-}
-
-export const MockDatabaseModule = {
-  load: async (name: string) => new MockDatabase(name),
+  },
 };
 
 export const MockDialogModule = {
