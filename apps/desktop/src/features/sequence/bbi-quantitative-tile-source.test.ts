@@ -75,7 +75,8 @@ describe('createBbiQuantitativeTileSource', () => {
         sourceUri: uri,
         directRangeUrl: uri,
         byteLength: 10_000,
-      })
+      }),
+      expect.any(AbortSignal)
     );
   });
 
@@ -225,18 +226,20 @@ describe('createBbiQuantitativeTileSource', () => {
           formatId: 'bigwig',
           provenanceId: source.fingerprint,
         },
-        { localAuthorityContext }
+        { localAuthorityContext, signal: expect.any(AbortSignal) }
       );
       expect(reader.open).toHaveBeenCalledWith(
         expect.stringContaining(source.fingerprint),
         'bigwig',
-        expect.any(Object)
+        expect.any(Object),
+        expect.any(AbortSignal)
       );
       expect(reader.queryQuantitative).toHaveBeenCalledWith(
         expect.stringContaining(source.fingerprint),
         [{ refName: sourceContig, start: 100, end: 200 }],
         expect.any(Number),
-        expect.any(AbortSignal)
+        expect.any(AbortSignal),
+        { priority: 'core', trackKey: 'data:signal' }
       );
     }
   );
@@ -325,7 +328,8 @@ describe('createBbiQuantitativeTileSource', () => {
       secondWorkerKey,
       [],
       expect.any(Number),
-      expect.any(AbortSignal)
+      expect.any(AbortSignal),
+      { priority: 'core', trackKey: 'data:signal' }
     );
   });
 
@@ -430,7 +434,8 @@ describe('createBbiQuantitativeTileSource', () => {
         },
       ],
       1,
-      signal
+      signal,
+      { priority: 'core', trackKey: 'ucsc:hg38-gc5BaseBw' }
     );
     expect(tile).toMatchObject({
       key: {
@@ -458,7 +463,8 @@ describe('createBbiQuantitativeTileSource', () => {
         },
       ],
       1_024,
-      signal
+      signal,
+      { priority: 'core', trackKey: 'ucsc:hg38-gc5BaseBw' }
     );
 
     now.mockReturnValue(62_000);

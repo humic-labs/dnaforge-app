@@ -1,5 +1,11 @@
 import { BigBed, BigWig } from '@gmod/bbi';
 
+import { RefCountedRangeFile } from '../../shared/genome/ref-counted-range-file';
+import {
+  BbiOriginError,
+  extractOriginErrorMeta,
+  parseSidecarOriginErrorDetail,
+} from '../../shared/genome/remote-origin-errors';
 import {
   findBbiRangeGrantExpiredError,
   throwIfBbiRangeGrantExpiredResponse,
@@ -16,6 +22,8 @@ import type {
   BbiRangeGrant,
   BbiReaderWorkerRequest,
   BbiReaderWorkerResponse,
+  BbiRequestPriority,
+  BbiWorkerErrorPayload,
 } from './bbi-reader-worker-protocol';
 
 const MAX_BIGBED_QUERY_COMPRESSED_BYTES = 16 * 1024 * 1024;
@@ -27,16 +35,72 @@ interface BbiWorkerScope {
 
 type OpenBbi = BigWig | BigBed;
 
+interface ActiveSourceHints {
+  priority: BbiRequestPriority;
+  trackKey?: string;
+}
+
+interface OpenSourceEntry {
+  readonly format: 'bigwig' | 'bigbed';
+  readonly reader: OpenBbi;
+  readonly filehandle: RefCountedRangeFile;
+  readonly hints: ActiveSourceHints;
+}
+
+const PRIORITY_RANK: Record<BbiRequestPriority, number> = {
+  core: 0,
+  halo: 1,
+  prefetch: 2,
+};
+
 const scope = globalThis as typeof globalThis & BbiWorkerScope;
-const sources = new Map<
-  string,
-  { readonly format: 'bigwig' | 'bigbed'; readonly reader: OpenBbi }
->();
+const sources = new Map<string, OpenSourceEntry>();
 const activeRequests = new Map<number, AbortController>();
+const sourceRequestPriorities = new Map<string, Map<number, BbiRequestPriority>>();
 
 scope.onmessage = (event) => {
   void handleRequest(event.data);
 };
+
+function updateSourcePriority(
+  sourceKey: string,
+  requestId: number,
+  priority: BbiRequestPriority | undefined,
+  trackKey: string | undefined
+): () => void {
+  const entry = sources.get(sourceKey);
+  if (!entry) return () => undefined;
+  if (trackKey) entry.hints.trackKey = trackKey;
+  let active = sourceRequestPriorities.get(sourceKey);
+  if (!active) {
+    active = new Map();
+    sourceRequestPriorities.set(sourceKey, active);
+  }
+  active.set(requestId, priority ?? 'core');
+  recomputeEffectivePriority(entry, active);
+  return () => {
+    const map = sourceRequestPriorities.get(sourceKey);
+    if (!map) return;
+    map.delete(requestId);
+    if (map.size === 0) {
+      sourceRequestPriorities.delete(sourceKey);
+      entry.hints.priority = 'core';
+    } else {
+      recomputeEffectivePriority(entry, map);
+    }
+  };
+}
+
+function recomputeEffectivePriority(
+  entry: OpenSourceEntry,
+  active: ReadonlyMap<number, BbiRequestPriority>
+): void {
+  let best: BbiRequestPriority = 'prefetch';
+  for (const priority of active.values()) {
+    if (PRIORITY_RANK[priority] < PRIORITY_RANK[best]) best = priority;
+  }
+  entry.hints.priority = best;
+}
 
 async function handleRequest(request: BbiReaderWorkerRequest): Promise<void> {
   if (request.type === 'cancel') {
@@ -45,13 +109,27 @@ async function handleRequest(request: BbiReaderWorkerRequest): Promise<void> {
   }
   const controller = new AbortController();
   activeRequests.set(request.id, controller);
+  let releasePriority: (() => void) | undefined;
   try {
     if (request.type === 'open') {
+      const previous = sources.get(request.sourceKey);
+      previous?.filehandle.dispose();
+      const hints: ActiveSourceHints = {
+        priority: request.priority ?? 'core',
+        trackKey: request.trackKey ?? request.grant.provenanceId,
+      };
+      const filehandle = new RefCountedRangeFile(remoteFileForGrant(request.grant, hints));
       const reader =
         request.format === 'bigwig'
-          ? new BigWig({ filehandle: remoteFileForGrant(request.grant) })
-          : new BigBed({ filehandle: remoteFileForGrant(request.grant) });
-      sources.set(request.sourceKey, { format: request.format, reader });
+          ? new BigWig({ filehandle })
+          : new BigBed({ filehandle });
+      sources.set(request.sourceKey, { format: request.format, reader, filehandle, hints });
+      releasePriority = updateSourcePriority(
+        request.sourceKey,
+        request.id,
+        request.priority,
+        request.trackKey
+      );
       const header = await readBbiWithSharedAbortRecovery(
         () => reader.getHeader({ signal: controller.signal }),
         controller.signal
@@ -74,12 +152,21 @@ async function handleRequest(request: BbiReaderWorkerRequest): Promise<void> {
       return;
     }
     if (request.type === 'close') {
+      const existing = sources.get(request.sourceKey);
+      existing?.filehandle.dispose();
       sources.delete(request.sourceKey);
+      sourceRequestPriorities.delete(request.sourceKey);
       postResult(request.id, true);
       return;
     }
     const source = sources.get(request.sourceKey);
     if (!source) throw new Error(`BBI source "${request.sourceKey}" is not open`);
+    releasePriority = updateSourcePriority(
+      request.sourceKey,
+      request.id,
+      request.priority,
+      request.trackKey
+    );
     if (request.type === 'query-quantitative') {
       if (source.format !== 'bigwig' || !(source.reader instanceof BigWig)) {
         throw new Error('Quantitative queries require an admitted BigWig source');
@@ -158,11 +245,27 @@ async function handleRequest(request: BbiReaderWorkerRequest): Promise<void> {
     scope.postMessage({
       id: request.id,
       type: 'error',
-      error: { name: normalized.name, message: normalized.message },
+      error: serializeWorkerError(normalized, error),
     });
   } finally {
+    releasePriority?.();
     activeRequests.delete(request.id);
   }
+}
+
+function serializeWorkerError(normalized: Error, original: unknown): BbiWorkerErrorPayload {
+  const meta = extractOriginErrorMeta(original) ?? extractOriginErrorMeta(normalized);
+  return {
+    name: normalized.name,
+    message: normalized.message,
+    ...(meta?.origin !== undefined ? { origin: meta.origin } : {}),
+    ...(meta?.originPhase !== undefined ? { originPhase: meta.originPhase } : {}),
+    ...(meta?.failureClass !== undefined ? { failureClass: meta.failureClass } : {}),
+    ...(meta?.retryAfterMs !== undefined ? { retryAfterMs: meta.retryAfterMs } : {}),
+    ...(meta?.failureKind !== undefined ? { failureKind: meta.failureKind } : {}),
+    ...(meta?.retryable !== undefined ? { retryable: meta.retryable } : {}),
+    ...(meta?.statusCode !== undefined ? { statusCode: meta.statusCode } : {}),
+  };
 }
 
 function postResult(
@@ -176,7 +279,7 @@ function postResult(
   scope.postMessage({ id, type: 'result', result });
 }
 
-function remoteFileForGrant(grant: BbiRangeGrant): BbiRangeFile {
+function remoteFileForGrant(grant: BbiRangeGrant, hints: ActiveSourceHints): BbiRangeFile {
   if (grant.directRangeUrl) {
     if (!isTrustedRemoteSignalUrl(grant.directRangeUrl)) {
       throw new Error('The remote histogram URL is not a DNAForge SSH range endpoint.');
@@ -199,14 +302,28 @@ function remoteFileForGrant(grant: BbiRangeGrant): BbiRangeFile {
       credentials: 'same-origin',
     },
     fetch: async (input, init) => {
-      const response = await fetchBbiRangeWithRetry(input, init);
+      const headers = new Headers(init?.headers);
+      headers.set('X-DNAForge-Request-Priority', hints.priority);
+      if (hints.trackKey) headers.set('X-DNAForge-Track-Key', hints.trackKey);
+      const response = await fetchBbiRangeWithRetry(input, { ...init, headers });
       if (response.ok) return response;
       await throwIfBbiRangeGrantExpiredResponse(response);
-      let message = '';
+      let detail: unknown;
       try {
-        const body = (await response.clone().json()) as { detail?: { message?: unknown } };
-        if (typeof body.detail?.message === 'string') message = body.detail.message;
+        const body = (await response.clone().json()) as { detail?: unknown };
+        detail = body.detail;
       } catch {}
+      const parsed = parseSidecarOriginErrorDetail(detail, {
+        statusCode: response.status,
+        retryAfterHeader: response.headers.get('retry-after'),
+      });
+      if (parsed && (parsed.origin || parsed.originPhase || parsed.failureClass)) {
+        throw new BbiOriginError(
+          parsed.message ?? `Remote track range read failed (HTTP ${response.status}).`,
+          parsed
+        );
+      }
+      const message = parsed?.message ?? '';
       if (!message) return response;
       return new Response(response.body, {
         status: response.status,

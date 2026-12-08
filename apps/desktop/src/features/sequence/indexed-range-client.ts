@@ -1,4 +1,8 @@
 import type { LocalAuthorityContext } from '../../shared/local-indexed-track-authority';
+import {
+  BbiOriginError,
+  parseSidecarOriginErrorDetail,
+} from '../../shared/genome/remote-origin-errors';
 import { platform } from '../../platform';
 import { sha256Hex } from '../../shared/sha256-sync';
 import {
@@ -121,13 +125,30 @@ export async function admitIndexedRangeSource(
     throw new Error(`Could not reach the indexed-data service: ${(error as Error).message}`);
   }
   if (!response.ok) {
-    throw Object.assign(
-      new Error(
-        (await responseMessage(response)) ||
-          `Indexed source admission failed (HTTP ${response.status}).`
-      ),
-      { retryable: response.status === 408 || response.status === 429 || response.status >= 500 }
-    );
+    let detail: unknown;
+    try {
+      const parsed = (await response.clone().json()) as { detail?: unknown };
+      detail = parsed.detail;
+    } catch {}
+    const originMeta = parseSidecarOriginErrorDetail(detail, {
+      statusCode: response.status,
+      retryAfterHeader: response.headers.get('retry-after'),
+    });
+    const fallbackMessage =
+      originMeta?.message ??
+      (await responseMessage(response)) ??
+      `Indexed source admission failed (HTTP ${response.status}).`;
+    const defaultRetryable =
+      response.status === 408 || response.status === 429 || response.status >= 500;
+    if (originMeta && (originMeta.origin || originMeta.originPhase || originMeta.failureClass)) {
+      throw new BbiOriginError(fallbackMessage, {
+        ...originMeta,
+        retryable: originMeta.retryable ?? defaultRetryable,
+      });
+    }
+    throw Object.assign(new Error(fallbackMessage), {
+      retryable: originMeta?.retryable ?? defaultRetryable,
+    });
   }
 
   const body = (await response.json()) as IndexedRangeAdmissionWire;

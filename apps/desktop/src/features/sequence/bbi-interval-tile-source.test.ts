@@ -107,7 +107,8 @@ describe('createBbiIntervalTileSource', () => {
       expect(reader.queryIntervals).toHaveBeenCalledWith(
         expect.stringContaining(source.fingerprint),
         [{ refName: sourceContig, start: 100, end: 220 }],
-        expect.any(AbortSignal)
+        expect.any(AbortSignal),
+        { priority: 'core', trackKey: 'data:transcripts' }
       );
       expect(tile).toMatchObject({
         key: { level: 0, index: 7 },
@@ -213,17 +214,21 @@ describe('createBbiIntervalTileSource', () => {
       new AbortController().signal
     );
 
-    expect(admit).toHaveBeenCalledWith({
-      genome: 'hg38',
-      track: 'hubGenes',
-      formatId: 'bigbed',
-      probeChrom: 'chr1',
-      hubUrl: 'https://example.org/hg38/hub.txt',
-    });
+    expect(admit).toHaveBeenCalledWith(
+      {
+        genome: 'hg38',
+        track: 'hubGenes',
+        formatId: 'bigbed',
+        probeChrom: 'chr1',
+        hubUrl: 'https://example.org/hg38/hub.txt',
+      },
+      { signal: expect.any(AbortSignal) }
+    );
     expect(reader.queryIntervals).toHaveBeenCalledWith(
       expect.stringContaining(source.fingerprint),
       [{ refName: '1', start: 100, end: 220 }],
-      expect.any(AbortSignal)
+      expect.any(AbortSignal),
+      { priority: 'core', trackKey: 'ucsc:hg38-hubGenes' }
     );
     expect(tile.state).toBe('ready');
   });

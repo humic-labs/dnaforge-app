@@ -110,3 +110,123 @@ it('retires cached-open continuation before it can dispatch a query', async () =
   await disposal;
   expect(query).not.toHaveBeenCalled();
 });
+
+it('keeps shared admission open when one waiter cancels and aborts upstream when the last waiter cancels', async () => {
+  const admitSignals: Array<AbortSignal | undefined> = [];
+  let resolveAdmit!: (value: {
+    baseUrl: string;
+    sourceUri: string;
+    sourceToken: string;
+    canonicalUrlHash: string;
+    byteLength: number;
+    provenanceId: string;
+    expiresAtMs: number;
+  }) => void;
+  const admit = vi.fn(
+    (_input: unknown, options?: { signal?: AbortSignal }) =>
+      new Promise((resolve, reject) => {
+        admitSignals.push(options?.signal);
+        resolveAdmit = resolve as typeof resolveAdmit;
+        options?.signal?.addEventListener(
+          'abort',
+          () => reject(new DOMException('aborted', 'AbortError')),
+          { once: true }
+        );
+      })
+  );
+  const reader = {
+    open: vi.fn().mockResolvedValue({
+      fileType: 'bigwig' as const,
+      references: [{ name: 'chr1', length: 100 }],
+      zoomReductionLevels: [],
+    }),
+    closeSource: vi.fn().mockResolvedValue(undefined),
+  };
+  const session = createBbiSourceSession({
+    assembly,
+    source,
+    format: 'bigwig',
+    reader,
+    admit: admit as never,
+  });
+
+  const firstAbort = new AbortController();
+  const secondAbort = new AbortController();
+  const first = session.execute(firstAbort.signal, async () => 'one');
+  const second = session.execute(secondAbort.signal, async () => 'two');
+  expect(admit).toHaveBeenCalledTimes(1);
+
+  firstAbort.abort();
+  await expect(first).rejects.toMatchObject({ name: 'AbortError' });
+  expect(admitSignals[0]?.aborted).toBe(false);
+
+  resolveAdmit({
+    baseUrl: 'http://127.0.0.1:8099',
+    sourceUri: source.uri,
+    sourceToken: 'tok-1',
+    canonicalUrlHash: 'hash',
+    byteLength: 100,
+    provenanceId: 'fixture',
+    expiresAtMs: Date.now() + 60_000,
+  });
+  await expect(second).resolves.toBe('two');
+
+  const thirdAbort = new AbortController();
+  const session2 = createBbiSourceSession({
+    assembly,
+    source,
+    format: 'bigwig',
+    reader,
+    admit: admit as never,
+  });
+  const third = session2.execute(thirdAbort.signal, async () => 'three');
+  thirdAbort.abort();
+  await expect(third).rejects.toMatchObject({ name: 'AbortError' });
+  expect(admitSignals[1]?.aborted).toBe(true);
+});
+
+it('uses direct URL grant refresh before UCSC metadata re-admission on expired grants', async () => {
+  const now = vi.spyOn(Date, 'now').mockReturnValue(1_000);
+  const validatedSource: UcscTrackSource = {
+    ...source,
+    expectedValidators: { etag: '"v1"', contentLength: 100 },
+  };
+  const grant = (token: string) => ({
+    baseUrl: 'http://127.0.0.1:8099',
+    sourceUri: validatedSource.uri,
+    sourceToken: token,
+    canonicalUrlHash: 'hash',
+    byteLength: 100,
+    etag: '"v1"',
+    provenanceId: 'fixture',
+    expiresAtMs: Date.now() + 60_000,
+  });
+  const admit = vi.fn().mockResolvedValue(grant('ucsc-initial'));
+  const admitIndexed = vi.fn().mockResolvedValue(grant('direct-refresh'));
+  const reader = {
+    open: vi.fn().mockResolvedValue({
+      fileType: 'bigwig' as const,
+      references: [{ name: 'chr1', length: 100 }],
+      zoomReductionLevels: [],
+    }),
+    closeSource: vi.fn().mockResolvedValue(undefined),
+  };
+  const session = createBbiSourceSession({
+    assembly,
+    source: validatedSource,
+    format: 'bigwig',
+    reader,
+    admit,
+    admitIndexed,
+  });
+
+  await session.execute(new AbortController().signal, async () => 'first');
+  expect(admit).toHaveBeenCalledTimes(1);
+  expect(admitIndexed).not.toHaveBeenCalled();
+
+  now.mockReturnValue(62_000);
+  await session.execute(new AbortController().signal, async () => 'second');
+  expect(admit).toHaveBeenCalledTimes(1);
+  expect(admitIndexed).toHaveBeenCalledTimes(1);
+  now.mockRestore();
+});

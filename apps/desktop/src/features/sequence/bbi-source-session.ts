@@ -6,9 +6,13 @@ import {
 } from '@waypoint/genome-data';
 import type { Assembly } from '@waypoint/genome-renderer';
 
+import {
+  extractOriginErrorMeta,
+  isOriginAdjudicatedBackoff,
+} from '../../shared/genome/remote-origin-errors';
 import { remoteSignalReferenceReceipt } from './attach-remote-signal-bigwig';
 import { isBbiRangeGrantExpiredError } from './bbi-range-grant-recovery';
-import type { BbiReaderWorkerClient } from './bbi-reader-worker-client';
+import type { BbiReaderRuntimeClient } from './bbi-reader-runtime';
 import type { BbiHeaderSummary, BbiRangeGrant } from './bbi-reader-worker-protocol';
 import { assertBbiReferencesCompatible } from './bbi-reference-compatibility';
 import { admitIndexedTrack } from './indexed-track-client';
@@ -19,9 +23,9 @@ import { admitUcscTrack } from './ucsc-track-client';
 const RANGE_GRANT_REFRESH_SKEW_MS = 30_000;
 
 export interface BbiSessionReader {
-  open: BbiReaderWorkerClient['open'];
-  peekOpen?: BbiReaderWorkerClient['peekOpen'];
-  closeSource: BbiReaderWorkerClient['closeSource'];
+  open: BbiReaderRuntimeClient['open'];
+  peekOpen?: BbiReaderRuntimeClient['peekOpen'];
+  closeSource: BbiReaderRuntimeClient['closeSource'];
 }
 
 export interface BbiQueryContext {
@@ -34,6 +38,17 @@ export interface BbiSourceSession {
   dispose(): Promise<void>;
 }
 
+interface RefCountedOpenFlight {
+  readonly promise: Promise<BbiHeaderSummary>;
+  readonly controller: AbortController;
+  readonly waiters: Set<AbortSignal>;
+  settled: boolean;
+}
+
+function isDirectHttpUri(uri: string): boolean {
+  return uri.startsWith('https://') || uri.startsWith('http://');
+}
+
 export function createBbiSourceSession(input: {
   readonly assembly: Assembly;
   readonly source: AdmittedTrackSource;
@@ -44,20 +59,58 @@ export function createBbiSourceSession(input: {
 }): BbiSourceSession {
   const admit = input.admit ?? admitUcscTrack;
   const admitIndexed = input.admitIndexed ?? admitIndexedTrack;
+  const customUcscAdmitOnly = input.admit !== undefined && input.admitIndexed === undefined;
   const ucscSource = isUcscTrackSource(input.source) ? input.source : null;
   const workerSourceKey = `${input.source.fingerprint}\u0000worker:${crypto.randomUUID()}`;
-  let admitSource: () => Promise<BbiRangeGrant>;
+  let currentHeader: BbiHeaderSummary | null = null;
+  let grantExpiresAtMs = 0;
+  let openFlight: RefCountedOpenFlight | null = null;
+  let openGeneration = 0;
+  let recoveryPromise: Promise<void> | null = null;
+  let lifecycleGeneration = 0;
+  let lifecycle:
+    | { phase: 'active' }
+    | { phase: 'disposing' | 'disposed'; completion: Promise<void> } = { phase: 'active' };
+
+  let admitSource: (signal: AbortSignal) => Promise<BbiRangeGrant>;
 
   if (ucscSource) {
     const assemblyName = input.assembly.chromosomes[0]?.chromosome.id ?? 'chr1';
-    admitSource = () =>
-      admit({
-        genome: ucscSource.provenance.ucscGenome,
-        track: ucscSource.provenance.track,
-        formatId: input.format,
-        probeChrom: assemblyName,
-        hubUrl: ucscSource.provenance.hubUrl,
-      });
+    admitSource = async (signal: AbortSignal): Promise<BbiRangeGrant> => {
+      const canTryDirectRefresh =
+        !customUcscAdmitOnly &&
+        openGeneration > 0 &&
+        isDirectHttpUri(ucscSource.uri) &&
+        ucscSource.expectedValidators !== undefined;
+      if (canTryDirectRefresh) {
+        try {
+          return await admitIndexed(
+            {
+              source: { kind: 'url', url: ucscSource.uri },
+              formatId: input.format,
+              provenanceId: ucscSource.fingerprint,
+            },
+            { signal }
+          );
+        } catch (error) {
+          if (signal.aborted || (error as { name?: unknown } | null)?.name === 'AbortError') {
+            throw error;
+          }
+          const originMeta = extractOriginErrorMeta(error);
+          if (isOriginAdjudicatedBackoff(originMeta)) throw error;
+        }
+      }
+      return admit(
+        {
+          genome: ucscSource.provenance.ucscGenome,
+          track: ucscSource.provenance.track,
+          formatId: input.format,
+          probeChrom: assemblyName,
+          hubUrl: ucscSource.provenance.hubUrl,
+        },
+        { signal }
+      );
+    };
   } else {
     if (!isIndexedBbiTrackSource(input.source) || input.source.formatId !== input.format) {
       throw new Error(
@@ -77,74 +130,91 @@ export function createBbiSourceSession(input: {
         formatId: input.format,
         provenanceId: indexedSource.fingerprint,
       } as const;
-      admitSource = () => {
+      admitSource = (signal: AbortSignal) => {
         if (indexedSource.provenance.devScenarioFixture) {
           return admitIndexed(admissionInput, {
             localAuthorityContext: 'dev-scenario-fixture',
+            signal,
           });
         }
         if (request.source.kind === 'local-file') {
           return admitIndexed(admissionInput, {
             localAuthorityContext: 'workspace-grounded',
+            signal,
           });
         }
-        return admitIndexed(admissionInput);
+        return admitIndexed(admissionInput, { signal });
       };
     }
   }
-
-  let currentHeader: BbiHeaderSummary | null = null;
-  let grantExpiresAtMs = 0;
-  let openPromise: Promise<BbiHeaderSummary> | null = null;
-  let openGeneration = 0;
-  let recoveryPromise: Promise<void> | null = null;
-  let lifecycleGeneration = 0;
-  let lifecycle:
-    | { phase: 'active' }
-    | { phase: 'disposing' | 'disposed'; completion: Promise<void> } = { phase: 'active' };
 
   const assertActive = (generation: number): void => {
     if (lifecycle.phase !== 'active' || generation !== lifecycleGeneration) throw abortError();
   };
 
-  const ensureOpen = (): Promise<BbiHeaderSummary> => {
+  const ensureOpen = (callerSignal?: AbortSignal): Promise<BbiHeaderSummary> => {
     if (lifecycle.phase !== 'active') return Promise.reject(abortError());
+    if (callerSignal?.aborted) return Promise.reject(abortError());
     const generation = lifecycleGeneration;
     if (currentHeader && Date.now() < grantExpiresAtMs - RANGE_GRANT_REFRESH_SKEW_MS) {
       return Promise.resolve(currentHeader);
     }
-    if (openPromise) return openPromise;
-    const cached = input.reader.peekOpen?.(workerSourceKey, input.format);
-    if (cached) {
-      assertActive(generation);
-      currentHeader = cached.header;
-      grantExpiresAtMs = cached.expiresAtMs;
-      openGeneration += 1;
-      return Promise.resolve(cached.header);
+    if (!openFlight) {
+      const cached = input.reader.peekOpen?.(workerSourceKey, input.format);
+      if (cached) {
+        assertActive(generation);
+        currentHeader = cached.header;
+        grantExpiresAtMs = cached.expiresAtMs;
+        openGeneration += 1;
+        return Promise.resolve(cached.header);
+      }
+      const controller = new AbortController();
+      const flight: RefCountedOpenFlight = {
+        controller,
+        waiters: new Set(),
+        settled: false,
+        promise: (async () => {
+          const grant = await admitSource(controller.signal);
+          assertActive(generation);
+          if (controller.signal.aborted) throw abortError();
+          assertGrantMatchesDurableSource(input.source, grant);
+          const header = await input.reader.open(
+            workerSourceKey,
+            input.format,
+            grant,
+            controller.signal
+          );
+          assertActive(generation);
+          if (controller.signal.aborted) throw abortError();
+          await assertAssemblyCompatible(input.assembly, input.source, input.format, header);
+          assertActive(generation);
+          if (controller.signal.aborted) throw abortError();
+          currentHeader = header;
+          grantExpiresAtMs = grant.expiresAtMs;
+          openGeneration += 1;
+          return header;
+        })(),
+      };
+      openFlight = flight;
+      const clearFlight = (): void => {
+        flight.settled = true;
+        if (openFlight === flight) openFlight = null;
+      };
+      void flight.promise.then(clearFlight, clearFlight);
     }
-    openPromise = (async () => {
-      const grant = await admitSource();
-      assertActive(generation);
-      assertGrantMatchesDurableSource(input.source, grant);
-      const header = await input.reader.open(workerSourceKey, input.format, grant);
-      assertActive(generation);
-      await assertAssemblyCompatible(input.assembly, input.source, input.format, header);
-      assertActive(generation);
-      currentHeader = header;
-      grantExpiresAtMs = grant.expiresAtMs;
-      openGeneration += 1;
-      return header;
-    })();
-    const pendingOpen = openPromise;
-    const clearPendingOpen = (): void => {
-      if (openPromise === pendingOpen) openPromise = null;
-    };
-    void pendingOpen.then(clearPendingOpen, clearPendingOpen);
-    return pendingOpen;
+    const activeFlight = openFlight;
+    if (!callerSignal) return activeFlight.promise;
+    return awaitRefCountedOpen(activeFlight, callerSignal, () => {
+      if (openFlight === activeFlight) openFlight = null;
+    });
   };
 
-  const recoverMissingGrant = async (failedGeneration: number): Promise<void> => {
+  const recoverMissingGrant = async (
+    failedGeneration: number,
+    callerSignal?: AbortSignal
+  ): Promise<void> => {
     if (lifecycle.phase !== 'active') throw abortError();
+    if (callerSignal?.aborted) throw abortError();
     if (openGeneration !== failedGeneration) return;
     if (!recoveryPromise) {
       const generation = lifecycleGeneration;
@@ -154,7 +224,8 @@ export function createBbiSourceSession(input: {
         assertActive(generation);
         currentHeader = null;
         grantExpiresAtMs = 0;
-        openPromise = null;
+        openFlight?.controller.abort();
+        openFlight = null;
         await ensureOpen();
         assertActive(generation);
       })();
@@ -164,7 +235,7 @@ export function createBbiSourceSession(input: {
       };
       void pendingRecovery.then(clearPendingRecovery, clearPendingRecovery);
     }
-    await recoveryPromise;
+    await awaitWithSignal(recoveryPromise, callerSignal);
   };
 
   return {
@@ -175,7 +246,7 @@ export function createBbiSourceSession(input: {
       if (signal.aborted) throw abortError();
       const generation = lifecycleGeneration;
       assertActive(generation);
-      let header = await ensureOpen();
+      let header = await ensureOpen(signal);
       assertActive(generation);
       if (signal.aborted) throw abortError();
       const failedGeneration = openGeneration;
@@ -184,10 +255,10 @@ export function createBbiSourceSession(input: {
         assertActive(generation);
         return result;
       } catch (error) {
-        if (!isBbiRangeGrantExpiredError(error)) throw error;
-        await recoverMissingGrant(failedGeneration);
+        if (signal.aborted || !isBbiRangeGrantExpiredError(error)) throw error;
+        await recoverMissingGrant(failedGeneration, signal);
         if (signal.aborted) throw abortError();
-        header = await ensureOpen();
+        header = await ensureOpen(signal);
         assertActive(generation);
         if (signal.aborted) throw abortError();
         const result = await operation({ sourceKey: workerSourceKey, header });
@@ -199,14 +270,17 @@ export function createBbiSourceSession(input: {
       if (lifecycle.phase !== 'active') return lifecycle.completion;
       lifecycleGeneration += 1;
       const pending: Promise<unknown>[] = [];
-      if (openPromise) pending.push(openPromise);
+      if (openFlight) {
+        openFlight.controller.abort();
+        pending.push(openFlight.promise);
+      }
       if (recoveryPromise) pending.push(recoveryPromise);
       const completion = (async () => {
         if (pending.length > 0) await Promise.allSettled(pending);
         await input.reader.closeSource(workerSourceKey);
         currentHeader = null;
         grantExpiresAtMs = 0;
-        openPromise = null;
+        openFlight = null;
         recoveryPromise = null;
       })();
       lifecycle = { phase: 'disposing', completion };
@@ -219,6 +293,68 @@ export function createBbiSourceSession(input: {
       return completion;
     },
   };
+}
+
+function awaitRefCountedOpen(
+  flight: RefCountedOpenFlight,
+  callerSignal: AbortSignal,
+  clearIfCurrent: () => void
+): Promise<BbiHeaderSummary> {
+  if (callerSignal.aborted) return Promise.reject(abortError());
+  flight.waiters.add(callerSignal);
+  return new Promise<BbiHeaderSummary>((resolve, reject) => {
+    let settled = false;
+    const detach = (): void => {
+      callerSignal.removeEventListener('abort', onAbort);
+      flight.waiters.delete(callerSignal);
+    };
+    const onAbort = (): void => {
+      if (settled) return;
+      settled = true;
+      detach();
+      if (flight.waiters.size === 0 && !flight.settled) {
+        flight.settled = true;
+        clearIfCurrent();
+        flight.controller.abort();
+      }
+      reject(abortError());
+    };
+    callerSignal.addEventListener('abort', onAbort, { once: true });
+    flight.promise.then(
+      (header) => {
+        if (settled) return;
+        settled = true;
+        detach();
+        resolve(header);
+      },
+      (error: unknown) => {
+        if (settled) return;
+        settled = true;
+        detach();
+        reject(error);
+      }
+    );
+    if (callerSignal.aborted) onAbort();
+  });
+}
+
+function awaitWithSignal<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return promise;
+  if (signal.aborted) return Promise.reject(abortError());
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = (): void => reject(abortError());
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort);
+        resolve(value);
+      },
+      (error: unknown) => {
+        signal.removeEventListener('abort', onAbort);
+        reject(error);
+      }
+    );
+  });
 }
 
 function assertGrantMatchesDurableSource(source: AdmittedTrackSource, grant: BbiRangeGrant): void {
