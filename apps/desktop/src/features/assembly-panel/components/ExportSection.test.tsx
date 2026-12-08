@@ -408,12 +408,8 @@ describe('ExportSection accepted assembly finalization', () => {
       dirtyPaths: {},
     });
     useWorkspaceStore.setState({
+      ...useWorkspaceStore.getInitialState(),
       folders: [{ path: '/workspace/project', name: 'Project', addedAt: 1 }],
-      activeWorkspaceFile: null,
-      expandedPaths: new Set(),
-      selectedPath: null,
-      isLoading: false,
-      error: null,
     });
     useCanvasStore.setState({
       ...singlePanelCanvas(),
@@ -941,11 +937,6 @@ describe('ExportSection accepted assembly finalization', () => {
         { path: '/workspace/project', name: 'Project', addedAt: 1 },
         { path: '/workspace/other', name: 'Other', addedAt: 2 },
       ],
-      activeWorkspaceFile: null,
-      expandedPaths: new Set(),
-      selectedPath: null,
-      isLoading: false,
-      error: null,
     });
     useDesignStore.setState({
       designs: { [design.id]: design },
@@ -1114,10 +1105,6 @@ describe('ExportSection accepted assembly finalization', () => {
     useWorkspaceStore.setState({
       folders: [{ path: '/mounted/folder', name: 'Mounted', addedAt: 1 }],
       activeWorkspaceFile: '/saved/workspaces/constructs.waypoint-workspace',
-      expandedPaths: new Set(),
-      selectedPath: null,
-      isLoading: false,
-      error: null,
     });
     useDesignStore.setState({
       designs: { [design.id]: design },

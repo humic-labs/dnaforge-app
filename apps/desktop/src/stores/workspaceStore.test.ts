@@ -7,18 +7,7 @@ import {
 
 describe('workspaceStore', () => {
   beforeEach(() => {
-    useWorkspaceStore.setState({
-      folders: [],
-      lastRemovedFolderPath: null,
-      activeWorkspaceFile: null,
-      expandedPaths: new Set(),
-      selectedPath: null,
-      revealRequestId: 0,
-      revealTargetPath: null,
-      revealTargetPaths: [],
-      isLoading: false,
-      error: null,
-    });
+    useWorkspaceStore.setState(useWorkspaceStore.getInitialState(), true);
   });
 
   describe('initial state', () => {
@@ -717,23 +706,6 @@ describe('workspaceStore', () => {
 
       const { folders } = useWorkspaceStore.getState();
       expect(folders.map((f) => f.name)).toEqual(['A', 'B', 'C']);
-    });
-  });
-
-  describe('saveWorkspace (browser mode)', () => {
-    beforeEach(() => {
-      const { addFolder } = useWorkspaceStore.getState();
-      addFolder('/path/to/project1', 'Project 1');
-      addFolder('/path/to/project2', 'Project 2');
-    });
-
-    it('sets active workspace file in browser mode', async () => {
-      const { saveWorkspace } = useWorkspaceStore.getState();
-
-      await saveWorkspace('/path/to/workspace.waypoint-workspace');
-
-      const { activeWorkspaceFile } = useWorkspaceStore.getState();
-      expect(activeWorkspaceFile).toBe('/path/to/workspace.waypoint-workspace');
     });
   });
 

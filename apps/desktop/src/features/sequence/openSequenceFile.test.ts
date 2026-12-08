@@ -161,14 +161,7 @@ describe('openSequenceFile  Layer A)', () => {
     mockRegisterWorkspaceFile.mockResolvedValue({ id: 'catalog-entity-1' });
     mockGetCatalogEntityForFilePath.mockReset();
     mockGetCatalogEntityForFilePath.mockResolvedValue(null);
-    useWorkspaceStore.setState({
-      folders: [],
-      activeWorkspaceFile: null,
-      expandedPaths: new Set(),
-      selectedPath: null,
-      isLoading: false,
-      error: null,
-    });
+    useWorkspaceStore.setState(useWorkspaceStore.getInitialState(), true);
   });
 
   it('opens a successfully converted sequence when another project file cannot reconcile', async () => {
