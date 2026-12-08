@@ -14,6 +14,29 @@ const mocks = vi.hoisted(() => ({
   openBbi: vi.fn(),
   queryBbi: vi.fn(),
   closeBbi: vi.fn(),
+  resetRemoteOrigin: vi.fn(),
+  notifyRemoteOriginLifecycle: vi.fn(),
+  powerLifecycleListeners: new Set<(event: 'suspend' | 'resume') => void>(),
+}));
+
+vi.mock('../../../platform', () => ({
+  platform: () => ({
+    on: (channel: string, listener: (event: 'suspend' | 'resume') => void) => {
+      if (channel === 'power:lifecycle') {
+        mocks.powerLifecycleListeners.add(listener);
+        return () => {
+          mocks.powerLifecycleListeners.delete(listener);
+        };
+      }
+      return () => undefined;
+    },
+  }),
+}));
+
+vi.mock('../remote-origin-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../remote-origin-client')>()),
+  resetRemoteOrigin: mocks.resetRemoteOrigin,
+  notifyRemoteOriginLifecycle: mocks.notifyRemoteOriginLifecycle,
 }));
 
 vi.mock('../ucsc-track-client', async (importOriginal) => ({
@@ -262,6 +285,9 @@ beforeEach(() => {
   mocks.openBbi.mockReset();
   mocks.queryBbi.mockReset();
   mocks.closeBbi.mockReset();
+  mocks.resetRemoteOrigin.mockReset().mockResolvedValue([]);
+  mocks.notifyRemoteOriginLifecycle.mockReset().mockResolvedValue([]);
+  mocks.powerLifecycleListeners.clear();
   mocks.fetchRegion.mockResolvedValue({
     records: [
       {
@@ -1402,6 +1428,183 @@ describe('useIndexedUcscTrackStreaming', () => {
     }>;
     expect(lastRecords.length).toBeGreaterThan(0);
     expect(lastRecords.every((record) => record.transcriptId?.startsWith('current-'))).toBe(true);
+  });
+
+  it('forwards Electron power:lifecycle suspend and resume events to the streaming controller', async () => {
+    const successfulQuery = mocks.queryBbi.getMockImplementation()!;
+    const abortSignals: Array<AbortSignal | undefined> = [];
+    let allowResolve = false;
+    mocks.queryBbi.mockImplementation((...args) => {
+      const signal = args[3] as AbortSignal | undefined;
+      abortSignals.push(signal);
+      if (!allowResolve) {
+        return new Promise((_resolve, reject) => {
+          signal?.addEventListener(
+            'abort',
+            () => reject(new DOMException('Aborted', 'AbortError')),
+            { once: true }
+          );
+        });
+      }
+      return successfulQuery(...args);
+    });
+    const setTrackData = vi.fn();
+    const map = {
+      getViewportRange: () => ({ start: 0, end: ASSEMBLY.totalLengthBp }),
+      getLinearRenderer: () => ({ hasTrackInstance: () => true, setTrackData }),
+      requestRender: vi.fn(),
+      subscribeToPresentedFrames: vi.fn(() => () => undefined),
+    };
+    const webglRef = { current: map } as never;
+    const activeLanes: ReadonlyArray<Lane> = [BIGWIG_LANE];
+
+    const { unmount } = renderHook(() =>
+      useIndexedUcscTrackStreaming({
+        webglRef,
+        rendererAssembly: ASSEMBLY,
+        containerWidth: 1_000,
+        activeLanes,
+      })
+    );
+    await settle();
+    expect(mocks.powerLifecycleListeners.size).toBe(1);
+    expect(abortSignals.length).toBeGreaterThan(0);
+
+    act(() => {
+      for (const listener of mocks.powerLifecycleListeners) listener('suspend');
+    });
+    expect(abortSignals.some((signal) => signal?.aborted)).toBe(true);
+
+    allowResolve = true;
+    act(() => {
+      for (const listener of mocks.powerLifecycleListeners) listener('resume');
+    });
+    await settle();
+
+    expect(
+      (window as unknown as { __ucscTrackDebug?: { status?: string } }).__ucscTrackDebug?.status
+    ).toBe('ready');
+    expect(setTrackData).toHaveBeenCalled();
+
+    unmount();
+    expect(mocks.powerLifecycleListeners.size).toBe(0);
+  });
+
+  it('skips sidecar origin reset for SSH loopback tracks and re-triggers SSH reconnect on retry and wake', async () => {
+    mocks.queryBbi.mockRejectedValue(new Error('Failed to fetch'));
+    const reconnectRemoteTrack = vi.fn().mockResolvedValue(true);
+    const map = {
+      getViewportRange: () => ({ start: 0, end: ASSEMBLY.totalLengthBp }),
+      getLinearRenderer: () => ({ hasTrackInstance: () => true, setTrackData: vi.fn() }),
+      requestRender: vi.fn(),
+      subscribeToPresentedFrames: vi.fn(() => () => undefined),
+    };
+    const webglRef = { current: map } as never;
+    const lanes = remoteHybridLanes();
+
+    const { result } = renderHook(() =>
+      useIndexedUcscTrackStreaming({
+        webglRef,
+        rendererAssembly: ASSEMBLY,
+        containerWidth: 1_000,
+        activeLanes: lanes,
+        reconnectRemoteTrack,
+      })
+    );
+    await settle();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+      for (let index = 0; index < 10; index += 1) await Promise.resolve();
+    });
+    expect(reconnectRemoteTrack).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      result.current.retryFailedTiles();
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+      for (let index = 0; index < 10; index += 1) await Promise.resolve();
+    });
+    expect(mocks.resetRemoteOrigin).not.toHaveBeenCalled();
+    expect(reconnectRemoteTrack).toHaveBeenCalledTimes(2);
+
+    act(() => {
+      for (const listener of mocks.powerLifecycleListeners) listener('suspend');
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(30_000);
+    });
+    expect(reconnectRemoteTrack).toHaveBeenCalledTimes(2);
+
+    act(() => {
+      for (const listener of mocks.powerLifecycleListeners) listener('resume');
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+      for (let index = 0; index < 10; index += 1) await Promise.resolve();
+    });
+    expect(reconnectRemoteTrack).toHaveBeenCalledTimes(3);
+  });
+
+  it('deduplicates concurrent SSH reconnects across sibling signal tracks sharing an alignment', async () => {
+    mocks.queryBbi.mockRejectedValue(new Error('Failed to fetch'));
+    let resolveReconnect: ((handled: boolean) => void) | undefined;
+    const reconnectRemoteTrack = vi.fn(
+      () =>
+        new Promise<boolean>((resolve) => {
+          resolveReconnect = resolve;
+        })
+    );
+    const map = {
+      getViewportRange: () => ({ start: 0, end: ASSEMBLY.totalLengthBp }),
+      getLinearRenderer: () => ({ hasTrackInstance: () => true, setTrackData: vi.fn() }),
+      requestRender: vi.fn(),
+      subscribeToPresentedFrames: vi.fn(() => () => undefined),
+    };
+    const webglRef = { current: map } as never;
+    const [signalA, alignment, hybridA] = remoteHybridLanes();
+    const signalB: Lane = {
+      ...signalA,
+      dataset: { ...signalA.dataset, trackId: 'data:remote-signal-b', label: 'signal-b.bigWig' },
+      source: {
+        ...signalA.source!,
+        fingerprint: `${signalA.source!.fingerprint}:b`,
+      },
+    };
+    const hybridB: Lane = {
+      ...hybridA,
+      dataset: {
+        ...hybridA.dataset,
+        trackId: 'hybrid:remote-alignment-b',
+        experimentalHybrid: {
+          ...hybridA.dataset.experimentalHybrid!,
+          quantitativeTrackId: 'data:remote-signal-b',
+        },
+      },
+    };
+    const activeLanes: ReadonlyArray<Lane> = [signalA, signalB, alignment, hybridA, hybridB];
+
+    renderHook(() =>
+      useIndexedUcscTrackStreaming({
+        webglRef,
+        rendererAssembly: ASSEMBLY,
+        containerWidth: 1_000,
+        activeLanes,
+        reconnectRemoteTrack,
+      })
+    );
+    await settle();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+      for (let index = 0; index < 10; index += 1) await Promise.resolve();
+    });
+
+    expect(reconnectRemoteTrack).toHaveBeenCalledTimes(1);
+    expect(reconnectRemoteTrack).toHaveBeenCalledWith('pileup:remote-alignment');
+    resolveReconnect?.(true);
+    await act(async () => {
+      for (let index = 0; index < 10; index += 1) await Promise.resolve();
+    });
   });
 });
 

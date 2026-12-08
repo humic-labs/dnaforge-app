@@ -23,6 +23,7 @@ export type GenericEventWithoutArguments = (typeof genericEventsWithoutArguments
 
 const genericMainSendChannels = [
   ...genericEventsWithoutArguments,
+  'power:lifecycle',
   'sidecar:status',
   'window:frame-tab-navigation',
   'file-changed',

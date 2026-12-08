@@ -13,8 +13,10 @@ import {
   tileKeyString,
   visibleTiles,
   type Assembly,
+  type TileEntry,
   type TileKey,
   type Viewport,
+  type VisibleTile,
 } from '@waypoint/genome-renderer';
 
 import {
@@ -37,6 +39,7 @@ import {
 
 const MAX_CACHE_ENTRIES = 192;
 const MAX_CACHE_BYTES = 64 * 1024 * 1024;
+const MAX_PINNED_OVERVIEW_TILE_BYTES = 2 * 1024 * 1024;
 const TILE_STALL_TIMEOUT_MS = 15_000;
 const RETRY_MAX_DELAY_MS = 30_000;
 const MAX_AUTOMATIC_RETRIES = 5;
@@ -113,6 +116,8 @@ export class UcscTrackStreamingController {
   private readonly sourceOrigins = new Map<string, string>();
   private readonly originProbeLeaders = new Map<string, string>();
   private readonly presentationKeys = new Set<string>();
+  private readonly overviewControllers = new Map<string, AbortController>();
+  private readonly overviewAttemptedGenerations = new Map<string, number>();
   private smoothingHaloTrackIds = new Set<string>();
   private presentationRenderer: RendererTrackDataTarget | null = null;
   private viewport: Viewport | null = null;
@@ -276,16 +281,38 @@ export class UcscTrackStreamingController {
   retryFailedTiles(): void {
     if (this.disposed || !this.viewport) return;
     this.clearFlingSettleTimer();
+    this.overviewAttemptedGenerations.clear();
     const affectedOrigins = new Set<string>();
+    const blockedSourceIds = new Set<string>();
     for (const [sourceId, lifetime] of this.sourceLifetimes) {
       const origin = this.sourceOrigins.get(sourceId);
       if (origin && this.originStateMachine.snapshot(origin).phase !== 'online') {
         affectedOrigins.add(origin);
       }
       if (lifetime.recovery.phase === 'active') continue;
+      if (lifetime.recovery.phase === 'blocked') blockedSourceIds.add(sourceId);
       if (origin) affectedOrigins.add(origin);
       this.cancelSourceRecovery(sourceId, lifetime);
       lifetime.recovery = { phase: 'active' };
+    }
+    if (blockedSourceIds.size > 0) {
+      this.cache.setPins(
+        this.cache
+          .entries()
+          .filter((entry) => !blockedSourceIds.has(entry.key.sourceId) && this.cache.isPinned(entry.key))
+          .map((entry) => entry.key)
+      );
+      this.cache.setRetained(
+        this.cache
+          .entries()
+          .filter(
+            (entry) => !blockedSourceIds.has(entry.key.sourceId) && this.cache.isRetained(entry.key)
+          )
+          .map((entry) => entry.key)
+      );
+      for (const entry of this.cache.entries()) {
+        if (blockedSourceIds.has(entry.key.sourceId)) this.cache.evict(entry.key);
+      }
     }
     this.originStateMachine.resetOrigin();
     this.originProbeLeaders.clear();
@@ -317,9 +344,11 @@ export class UcscTrackStreamingController {
         if (lifetime) lifetime.generation += 1;
       }
       this.coordinator.cancelPendingWhere((entry) => this.sourceOrigins.has(entry.key.sourceId));
+      this.pruneAbortedOverviewControllers();
       this.presentCurrentViewport();
       return;
     }
+    this.overviewAttemptedGenerations.clear();
     for (const origin of readyOrigins) {
       this.pickOriginProbeLeader(origin);
     }
@@ -340,6 +369,8 @@ export class UcscTrackStreamingController {
     this.sourceLifetimes.clear();
     this.sourceOrigins.clear();
     this.originProbeLeaders.clear();
+    this.overviewControllers.clear();
+    this.overviewAttemptedGenerations.clear();
     this.presentationKeys.clear();
     this.cache.clear();
     this.publicationSignatures.clear();
@@ -378,6 +409,7 @@ export class UcscTrackStreamingController {
       this.commitViewportFetch(this.viewport);
     }
     this.presentCurrentViewport(key.sourceId);
+    this.maybePrefetchCoarseOverview(key.sourceId);
   }
 
   private handleTileError(key: TileKey, reason: string, retryable: boolean): void {
@@ -559,16 +591,36 @@ export class UcscTrackStreamingController {
       }
     }
 
-    const pinnedKeys = [...coreKeys, ...haloKeys];
-    const retainedKeys = this.cache
+    const maxLevel = maxLevelForAssembly(this.assembly);
+    const overviewSourceIds = new Set(
+      this.sources
+        .filter(
+          (source) =>
+            source.source.scientificKind === 'quantitative' && levelInRange(source, maxLevel)
+        )
+        .map((source) => source.id)
+    );
+    const overviewPinnedKeys = this.cache
       .entries()
       .filter(
         (entry) =>
           entry.state === 'ready' &&
-          this.sourceLifetimes.has(entry.key.sourceId) &&
-          entry.key.level !== level &&
+          entry.key.level === maxLevel &&
+          entry.byteSize <= MAX_PINNED_OVERVIEW_TILE_BYTES &&
+          overviewSourceIds.has(entry.key.sourceId) &&
           !refreshKeys.has(tileKeyString(entry.key))
       )
+      .map((entry) => entry.key);
+
+    const pinnedKeys = [...coreKeys, ...haloKeys, ...overviewPinnedKeys];
+    const retainedKeys = this.cache
+      .entries()
+      .filter((entry) => {
+        if (!this.sourceLifetimes.has(entry.key.sourceId)) return false;
+        const ks = tileKeyString(entry.key);
+        if (entry.state === 'pending' && this.overviewControllers.has(ks)) return true;
+        return entry.state === 'ready' && entry.key.level !== level && !refreshKeys.has(ks);
+      })
       .map((entry) => entry.key);
 
     this.cache.setPins(pinnedKeys.filter((key) => !refreshKeys.has(tileKeyString(key))));
@@ -682,11 +734,147 @@ export class UcscTrackStreamingController {
     if (lifetime.recovery.phase === 'recovering') clearTimeout(lifetime.recovery.timer);
     lifetime.generation += 1;
     this.coordinator.cancelPendingWhere((entry) => entry.key.sourceId === sourceId);
+    this.pruneAbortedOverviewControllers();
+  }
+
+  private pruneAbortedOverviewControllers(): void {
+    for (const [ks, controller] of this.overviewControllers) {
+      if (controller.signal.aborted) this.overviewControllers.delete(ks);
+    }
+  }
+
+  private maybePrefetchCoarseOverview(sourceId: string): void {
+    const viewport = this.viewport;
+    const currentLevel = this.coordinator.level;
+    if (this.disposed || !viewport || currentLevel === null || this.flingSettleTimer !== null) {
+      return;
+    }
+    const maxLevel = maxLevelForAssembly(this.assembly);
+    if (currentLevel >= maxLevel) return;
+    const source = this.sources.find((candidate) => candidate.id === sourceId);
+    if (!source || source.source.scientificKind !== 'quantitative') return;
+    if (!levelInRange(source, maxLevel)) return;
+    const lifetime = this.sourceLifetimes.get(source.id);
+    if (!lifetime || lifetime.recovery.phase !== 'active') return;
+    const origin = this.sourceOrigins.get(source.id);
+    if (origin && this.originStateMachine.snapshot(origin).phase !== 'online') return;
+    if (this.overviewAttemptedGenerations.get(source.id) === lifetime.generation) return;
+
+    const coreTiles = visibleTiles(viewport, currentLevel, this.assembly, 0);
+    if (
+      coreTiles.length === 0 ||
+      !coreTiles.every(
+        (tile) =>
+          this.cache.peek({ sourceId: source.id, level: currentLevel, index: tile.index })
+            ?.state === 'ready'
+      )
+    ) {
+      return;
+    }
+
+    const overviewTiles: ReadonlyArray<VisibleTile> = visibleTiles(
+      { globalStart: 0, globalEnd: this.assembly.totalLengthBp, viewportPx: 1024 },
+      maxLevel,
+      this.assembly,
+      0
+    );
+    const missingTiles = overviewTiles.filter(
+      (tile) => !this.cache.peek({ sourceId: source.id, level: maxLevel, index: tile.index })
+    );
+    if (missingTiles.length === 0) {
+      this.overviewAttemptedGenerations.set(source.id, lifetime.generation);
+      return;
+    }
+
+    const generation = lifetime.generation;
+    this.overviewAttemptedGenerations.set(source.id, generation);
+    for (const tile of missingTiles) {
+      const overviewKey: TileKey = { sourceId: source.id, level: maxLevel, index: tile.index };
+      const ks = tileKeyString(overviewKey);
+      const ac = new AbortController();
+      const priority = {
+        purpose: 'coarser' as const,
+        epoch: this.coordinator.epoch,
+        core: false,
+        marginDistanceTiles: 0,
+      };
+      const entry: TileEntry = {
+        key: overviewKey,
+        state: 'pending',
+        epoch: this.coordinator.epoch,
+        byteSize: 0,
+        abort: ac,
+        priority,
+      };
+      this.overviewControllers.set(ks, ac);
+      this.cache.set(entry);
+      source
+        .fetchTile(maxLevel, tile.index, tile.segments, ac.signal, { priority })
+        .then((data) => {
+          if (this.overviewControllers.get(ks) === ac) this.overviewControllers.delete(ks);
+          if (
+            this.disposed ||
+            this.sourceLifetimes.get(source.id) !== lifetime ||
+            lifetime.generation !== generation ||
+            this.cache.peek(overviewKey) !== entry
+          ) {
+            return;
+          }
+          if (data.state === 'error') {
+            if (this.presentationKeys.has(ks)) {
+              this.cache.resolve(overviewKey, data);
+              this.handleTileError(
+                overviewKey,
+                data.errorReason ?? 'error',
+                data.errorRetryable !== false
+              );
+            } else {
+              this.cache.evict(overviewKey);
+            }
+            return;
+          }
+          this.cache.resolve(overviewKey, data);
+          if (data.byteSize <= MAX_PINNED_OVERVIEW_TILE_BYTES) {
+            this.cache.pin(overviewKey);
+          }
+          if (this.presentationKeys.has(ks) || this.coordinator.level === maxLevel) {
+            this.handleTileReady(overviewKey);
+          } else if (this.viewport && this.coordinator.level !== null) {
+            this.presentCurrentViewport(source.id);
+          }
+        })
+        .catch((err) => {
+          if (this.overviewControllers.get(ks) === ac) this.overviewControllers.delete(ks);
+          const name = (err as { name?: string } | undefined)?.name;
+          if (name === 'AbortError' && ac.signal.aborted) {
+            if (this.overviewAttemptedGenerations.get(source.id) === generation) {
+              this.overviewAttemptedGenerations.delete(source.id);
+            }
+            return;
+          }
+          if (this.cache.peek(overviewKey) !== entry) return;
+          if (this.presentationKeys.has(ks)) {
+            entry.state = 'error';
+            entry.abort = undefined;
+            entry.priority = undefined;
+            this.handleTileError(overviewKey, 'fetch-failed', true);
+          } else {
+            this.cache.evict(overviewKey);
+          }
+        });
+    }
   }
 
   private removeSource(trackId: string, source: UcscTileSource): void {
     const lifetime = this.sourceLifetimes.get(source.id);
     if (lifetime) this.cancelSourceRecovery(source.id, lifetime);
+    this.overviewAttemptedGenerations.delete(source.id);
+    for (const [ks, controller] of this.overviewControllers) {
+      if (ks.startsWith(`${source.id}:`)) {
+        controller.abort();
+        this.overviewControllers.delete(ks);
+      }
+    }
     this.sourceLifetimes.delete(source.id);
     const origin = this.sourceOrigins.get(source.id);
     this.sourceOrigins.delete(source.id);

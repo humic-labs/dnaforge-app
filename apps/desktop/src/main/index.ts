@@ -240,13 +240,31 @@ process.on('unhandledRejection', (reason) => {
 let mainWindowRef: BrowserWindow | null = null;
 let mainWindowLifecycleInitialized = false;
 let sidecarResumeListenerRegistered = false;
+const sendPowerLifecycleToRenderer = (event: 'suspend' | 'resume'): void => {
+  const windows = BrowserWindow.getAllWindows();
+  if (windows.length > 0) {
+    for (const win of windows) {
+      if (!win.isDestroyed()) {
+        sendRendererIpc(win.webContents, 'power:lifecycle', event);
+      }
+    }
+    return;
+  }
+  if (mainWindowRef && !mainWindowRef.isDestroyed()) {
+    sendRendererIpc(mainWindowRef.webContents, 'power:lifecycle', event);
+  }
+};
 const onSidecarSystemSuspend = (): void => {
+  sendPowerLifecycleToRenderer('suspend');
   void notifySidecarOriginLifecycle('suspend').catch(() => undefined);
 };
 const onSidecarSystemResume = (): void => {
   void verifySidecarLiveness()
     .then(() => notifySidecarOriginLifecycle('wake'))
-    .catch(() => undefined);
+    .catch(() => undefined)
+    .finally(() => {
+      sendPowerLifecycleToRenderer('resume');
+    });
 };
 const mainFeatureContext = { getMainWindow: (): BrowserWindow | null => mainWindowRef };
 
