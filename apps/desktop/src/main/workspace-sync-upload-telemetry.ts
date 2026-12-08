@@ -6,29 +6,21 @@ import type { WorkspaceSyncQueueJob } from './workspace-sync-queue';
 import { workspaceSyncErrorCode } from './workspace-sync-observation';
 import {
   receiptClock,
-  receiptOriginSchema,
   workspaceSyncReceiptLedger,
-  type WorkspaceSyncReceiptTelemetry,
+  type WorkspaceSyncReceiptTimes,
 } from './workspace-sync-receipt-ledger';
 
 export const WORKSPACE_SYNC_UPLOAD_RECEIPT_PREFIX = '_cloud_backup_telemetry_receipt_v2:';
 
-export type WorkspaceSyncUploadStageProperties = {
+export type WorkspaceSyncUploadStageProperties = WorkspaceSyncReceiptTimes & {
   feature_area: 'workspace';
   sync_operation: 'upload';
   sync_stage: 'accepted' | 'uploaded' | 'unchanged' | 'failed';
-  operation_id: string;
-  parent_action_id?: string;
-  origin_started_at_ms: number;
-  occurred_at_ms: number;
   error_code?: string;
 };
 
 export type WorkspaceSyncUploadTelemetryEvent =
   CommittedOptionalAnalyticsReceipt<WorkspaceSyncUploadStageProperties>;
-
-type WorkspaceSyncUploadTelemetry =
-  WorkspaceSyncReceiptTelemetry<WorkspaceSyncUploadTelemetryEvent>;
 
 const terminalSchema = z
   .object({
@@ -42,20 +34,33 @@ const terminalSchema = z
       .optional(),
   })
   .strict();
-const { ledgerSchema, readLedger, writeLedger, publishReceipts } = workspaceSyncReceiptLedger(
-  WORKSPACE_SYNC_UPLOAD_RECEIPT_PREFIX,
-  'workspace-sync-upload',
-  2,
-  terminalSchema
-);
-type Ledger = z.infer<typeof ledgerSchema>;
-let telemetry: WorkspaceSyncUploadTelemetry | null = null;
-
-export function configureWorkspaceSyncUploadTelemetry(
-  next: WorkspaceSyncUploadTelemetry | null
-): void {
-  telemetry = next;
-}
+const {
+  configure: configureWorkspaceSyncUploadTelemetry,
+  acceptAttempt,
+  settleAttempt,
+  readLedger,
+  publishReceipts: publishWorkspaceSyncUploadTelemetry,
+  purgeReceipts: purgeWorkspaceSyncUploadTelemetry,
+} = workspaceSyncReceiptLedger({
+  prefix: WORKSPACE_SYNC_UPLOAD_RECEIPT_PREFIX,
+  format: 'workspace-sync-upload',
+  schemaVersion: 2,
+  terminalSchema,
+  eventName: 'workspace_sync_stage',
+  referenceKind: 'workspace_sync_upload',
+  properties: (terminal, times): WorkspaceSyncUploadStageProperties => ({
+    feature_area: 'workspace',
+    sync_operation: 'upload',
+    sync_stage: terminal?.outcome ?? 'accepted',
+    ...times,
+    ...(terminal?.errorCode ? { error_code: terminal.errorCode } : {}),
+  }),
+});
+export {
+  configureWorkspaceSyncUploadTelemetry,
+  publishWorkspaceSyncUploadTelemetry,
+  purgeWorkspaceSyncUploadTelemetry,
+};
 
 export function acceptWorkspaceSyncUploadTelemetry(
   db: Database.Database,
@@ -68,50 +73,13 @@ export function acceptWorkspaceSyncUploadTelemetry(
   }
 ): void {
   try {
-    if (!db.inTransaction || input.job.operation !== 'upload') return;
-    const identity = z.object({ id: z.string().uuid(), startedAt: receiptClock }).safeParse({
-      id: input.job.acceptedOperationId,
-      startedAt: input.job.acceptedOperationStartedAt,
+    acceptAttempt(db, input.job, input.nowMs, {
+      ownerAccountId: input.ownerAccountId,
+      operationId: input.job.acceptedOperationId,
+      parentOperationId: input.parentOperationId ?? null,
+      startedAtMs: input.job.acceptedOperationStartedAt,
+      allowRetry: input.retry,
     });
-    if (!identity.success || identity.data.startedAt !== input.nowMs) return;
-    db.transaction(() => {
-      const key = WORKSPACE_SYNC_UPLOAD_RECEIPT_PREFIX + input.job.id;
-      const stored = readLedger(db, key);
-      if (
-        stored &&
-        (stored.value.jobCreatedAtMs !== input.job.createdAt ||
-          stored.value.ownerAccountId !== input.ownerAccountId)
-      )
-        return;
-      if (
-        stored &&
-        (!input.retry ||
-          stored.value.attempts.some((attempt) => attempt.operationId === identity.data.id))
-      )
-        return;
-      if (telemetry?.currentAccountId() !== input.ownerAccountId) return;
-      const origin = receiptOriginSchema.safeParse(telemetry?.captureOrigin());
-      if (!origin.success) return;
-      const value: Ledger = {
-        format: 'workspace-sync-upload',
-        schemaVersion: 2,
-        jobId: input.job.id,
-        jobCreatedAtMs: input.job.createdAt,
-        ownerAccountId: input.ownerAccountId,
-        attempts: [
-          ...(stored?.value.attempts ?? []),
-          {
-            operationId: identity.data.id,
-            parentOperationId: input.parentOperationId ?? null,
-            acceptedEventId: randomUUID(),
-            origin: origin.data,
-            startedAtMs: identity.data.startedAt,
-            terminal: null,
-          },
-        ],
-      };
-      writeLedger(db, key, value, stored?.encoded ?? null, input.nowMs);
-    })();
   } catch {}
 }
 
@@ -145,21 +113,14 @@ export function settleWorkspaceSyncUploadTelemetry(
   }
 ): void {
   try {
-    if (!db.inTransaction) return;
-    db.transaction(() => {
-      const key = WORKSPACE_SYNC_UPLOAD_RECEIPT_PREFIX + input.job.id;
-      const stored = readLedger(db, key);
-      if (!stored || stored.value.jobCreatedAtMs !== input.job.createdAt) return;
-      const attempt = stored.value.attempts.at(-1);
+    settleAttempt(db, input.job, (attempt) => {
       if (
-        !attempt ||
-        attempt.terminal ||
         attempt.operationId !== input.operationId ||
         attempt.operationId !== input.job.acceptedOperationId ||
         attempt.startedAtMs !== input.job.acceptedOperationStartedAt
       )
-        return;
-      attempt.terminal = {
+        return null;
+      return {
         eventId: randomUUID(),
         outcome: input.outcome,
         occurredAtMs: input.nowMs,
@@ -167,47 +128,6 @@ export function settleWorkspaceSyncUploadTelemetry(
           ? { errorCode: workspaceSyncErrorCode(input.errorCode) }
           : {}),
       };
-      writeLedger(db, key, stored.value, stored.encoded, input.nowMs);
-    })();
+    });
   } catch {}
-}
-
-export function publishWorkspaceSyncUploadTelemetry(db: Database.Database, jobId?: string): void {
-  publishReceipts<WorkspaceSyncUploadTelemetryEvent>(
-    db,
-    jobId,
-    () => telemetry,
-    (attempt, terminal) => {
-      const eventId = terminal?.eventId ?? attempt.acceptedEventId;
-      const occurredAtMs = terminal?.occurredAtMs ?? attempt.startedAtMs;
-      return {
-        origin: attempt.origin,
-        event: {
-          eventId,
-          eventName: 'workspace_sync_stage',
-          payloadSchemaVersion: 1,
-          referenceKind: 'workspace_sync_upload',
-          referenceId: attempt.operationId,
-          createdAtMs: occurredAtMs,
-          properties: {
-            feature_area: 'workspace',
-            sync_operation: 'upload',
-            sync_stage: terminal?.outcome ?? 'accepted',
-            operation_id: attempt.operationId,
-            ...(attempt.parentOperationId ? { parent_action_id: attempt.parentOperationId } : {}),
-            origin_started_at_ms: attempt.startedAtMs,
-            occurred_at_ms: occurredAtMs,
-            ...(terminal?.errorCode ? { error_code: terminal.errorCode } : {}),
-          },
-        },
-      };
-    }
-  );
-}
-
-export function purgeWorkspaceSyncUploadTelemetry(db: Database.Database): void {
-  db.prepare('DELETE FROM settings WHERE substr(key,1,?) = ?').run(
-    WORKSPACE_SYNC_UPLOAD_RECEIPT_PREFIX.length,
-    WORKSPACE_SYNC_UPLOAD_RECEIPT_PREFIX
-  );
 }
