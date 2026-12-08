@@ -6,7 +6,4 @@
  * OpenAPI spec version: 0.1.0
  */
 
-/**
- * canonical AlphaFold CIF URL, when AFDB reports it
- */
 export type AfdbValidateResponseModelCifUrl = string | null;

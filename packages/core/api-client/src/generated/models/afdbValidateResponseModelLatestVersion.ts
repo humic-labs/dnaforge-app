@@ -6,7 +6,4 @@
  * OpenAPI spec version: 0.1.0
  */
 
-/**
- * latest AlphaFold model version, when AFDB reports it
- */
 export type AfdbValidateResponseModelLatestVersion = number | null;

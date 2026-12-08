@@ -7,16 +7,6 @@
  */
 import type { UniProtSearchRequestModelWorkspaceId } from './uniProtSearchRequestModelWorkspaceId';
 
-/**
- * : thin wrapper around UniProt /uniprotkb/search.
- *
- * The renderer's resolver chain (`apps/desktop/src/features/structure-drawer/`)
- * builds opaque queries (`xref:embl-AAC73112.1 AND reviewed:true`,
- * `gene_oln:b0001 AND organism_id:83333`, etc.) and POSTs them here. The
- * sidecar wraps the call with the provider's rate-limit + circuit-breaker +
- * backoff so the resolver chain doesn't have to duplicate those guarantees
- * in TypeScript.
- */
 export interface UniProtSearchRequestModel {
   granted_capabilities?: string[];
   /** When true, include the UniProt canonical sequence and organism metadata for strict renderer-side sequence-overlap validation. */

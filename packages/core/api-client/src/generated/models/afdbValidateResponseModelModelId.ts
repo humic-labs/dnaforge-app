@@ -6,7 +6,4 @@
  * OpenAPI spec version: 0.1.0
  */
 
-/**
- * AlphaFold file/model identifier
- */
 export type AfdbValidateResponseModelModelId = string | null;

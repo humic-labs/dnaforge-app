@@ -15,7 +15,7 @@ vi.mock('electron', () => ({
   ipcRenderer: {},
 }));
 
-import { buildHtmlViewerDocumentCsp } from '../security';
+import { buildHtmlViewerDocumentCsp, buildHtmlViewerOfflineInteractiveCsp } from '../security';
 import {
   HtmlViewerDocumentRegistry,
   createHtmlViewerDocumentProtocolHandler,
@@ -85,5 +85,39 @@ describe('HTML viewer documents', () => {
 
     owner.sender.emit('destroyed');
     expect(registry.read(second)).toBeNull();
+  });
+
+  it('serves the strict offline interactive CSP only when offlineInteractive is requested', async () => {
+    const registry = new HtmlViewerDocumentRegistry(tokens());
+    const handler = createHtmlViewerDocumentProtocolHandler(registry);
+    const standardUrl = registry.open(1, REPORT);
+    const offlineUrl = registry.open(1, REPORT, { offlineInteractive: true });
+
+    const standardResponse = await handler(new Request(standardUrl));
+    const offlineResponse = await handler(new Request(offlineUrl));
+
+    expect(registry.readEntry(standardUrl)?.offlineInteractive).toBe(false);
+    expect(registry.readEntry(offlineUrl)?.offlineInteractive).toBe(true);
+    expect(standardResponse.headers.get('content-security-policy')).toBe(
+      buildHtmlViewerDocumentCsp()
+    );
+    expect(offlineResponse.headers.get('content-security-policy')).toBe(
+      buildHtmlViewerOfflineInteractiveCsp()
+    );
+  });
+
+  it('forwards offlineInteractive options through the IPC open handler', async () => {
+    const registry = new HtmlViewerDocumentRegistry(tokens());
+    registerHtmlViewerDocumentsIpc(registry);
+    const open = ipc.handlers.get('htmlViewerDocuments:open')!;
+    const owner = renderer(12);
+
+    const url = (await open(owner.event, REPORT, { offlineInteractive: true })) as string;
+    const response = await createHtmlViewerDocumentProtocolHandler(registry)(new Request(url));
+
+    expect(registry.read(url)).toBe(REPORT);
+    expect(response.headers.get('content-security-policy')).toBe(
+      buildHtmlViewerOfflineInteractiveCsp()
+    );
   });
 });

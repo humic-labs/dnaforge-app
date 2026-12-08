@@ -8,15 +8,6 @@
 import type { UniProtBySequenceRequestModelCanonicalFormHint } from './uniProtBySequenceRequestModelCanonicalFormHint';
 import type { UniProtBySequenceRequestModelWorkspaceId } from './uniProtBySequenceRequestModelWorkspaceId';
 
-/**
- * Look up UniProt entries by exact protein-sequence MD5 match.
- *
- * The structure drawer's primary resolver mechanism: most user CDSes
- * (reference-genome proteins, cloned wild-types, codon-optimized
- * variants) have an exact UniProt entry. Hashing locally + querying
- * UniProt's `checksum:` field returns the canonical accession with
- * 1.0 identity, no organism guessing or qualifier hints required.
- */
 export interface UniProtBySequenceRequestModel {
   /** Renderer-declared canonicalization contract. The sidecar still canonicalizes authoritatively before provider lookup. */
   canonical_form_hint?: UniProtBySequenceRequestModelCanonicalFormHint;
@@ -28,7 +19,6 @@ export interface UniProtBySequenceRequestModel {
    */
   sequence: string;
   /**
-   * Max hits to return. Default 10 covers the common case (highly-conserved proteins identical across many strains); raise only when the caller wants the full identical-sequence set across UniProt.
    * @minimum 1
    * @maximum 50
    */

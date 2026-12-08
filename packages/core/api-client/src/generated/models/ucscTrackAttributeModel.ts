@@ -7,9 +7,6 @@
  */
 import type { UcscTrackAttributeModelOrigin } from './ucscTrackAttributeModelOrigin';
 
-/**
- * One fact the catalog declares about a track, such as cellType=vagina.
- */
 export interface UcscTrackAttributeModel {
   key: string;
   origin: UcscTrackAttributeModelOrigin;

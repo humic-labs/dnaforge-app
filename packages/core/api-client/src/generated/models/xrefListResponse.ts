@@ -8,11 +8,6 @@
 import type { XrefListItem } from './xrefListItem';
 import type { XrefListResponseTargetProvider } from './xrefListResponseTargetProvider';
 
-/**
- * Listing for a cached resource. /xrefs returns 404 (matching sibling
- * /resource/by-external-id semantics) when the (provider, external_id)
- * tuple isn't cached — callers must fetch first.
- */
 export interface XrefListResponse {
   resource_id: string;
   target_provider?: XrefListResponseTargetProvider;

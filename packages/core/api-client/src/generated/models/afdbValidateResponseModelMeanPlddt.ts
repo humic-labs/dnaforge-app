@@ -6,7 +6,4 @@
  * OpenAPI spec version: 0.1.0
  */
 
-/**
- * mean pLDDT confidence 0-100; null if AFDB doesn't report it
- */
 export type AfdbValidateResponseModelMeanPlddt = number | null;
