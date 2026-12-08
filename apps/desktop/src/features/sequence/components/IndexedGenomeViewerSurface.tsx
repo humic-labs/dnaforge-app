@@ -1,4 +1,16 @@
+import type { CSSProperties } from 'react';
+import { webglThemeColorToCss, webglThemeForMode } from '@waypoint/genome-renderer';
 import type { BamTrackImportController } from './useBamTrackImport';
+
+export function indexedGenomeTrackSurfaceStyle(
+  themeMode: 'light' | 'dark'
+): CSSProperties & { '--indexed-viewer-track-background': string } {
+  const trackBackground = webglThemeColorToCss(webglThemeForMode(themeMode).background);
+  return {
+    backgroundColor: trackBackground,
+    '--indexed-viewer-track-background': trackBackground,
+  };
+}
 
 export function AlignedReadRepairNotice({ bamImport }: { bamImport: BamTrackImportController }) {
   if (bamImport.lastOperation !== 'repair' || (!bamImport.busy && !bamImport.notice)) {

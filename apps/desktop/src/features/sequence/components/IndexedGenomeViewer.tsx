@@ -4,7 +4,7 @@ import type { ComparisonProjectionProps } from './comparison-projection-props';
 import type { ContactProjectionProps } from './contact-projection-props';
 import { toUserMessage } from '@waypoint/user-messages';
 import { assemblyContigNaming } from '../contig-name-map';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import type {
   GenomeFeature,
@@ -139,8 +139,6 @@ import {
   COMPILED_BROAD_SURFACE_MAX_FINITE_LANE_LIMIT_V2,
   PREPACKED_TRANSCRIPT_FINE_PREWARM_MAX_SPAN_BP,
   resolveAnnotationTrackIdentity,
-  webglThemeForMode,
-  webglThemeColorToCss,
   type Assembly,
   type Feature,
   type Genome,
@@ -275,6 +273,7 @@ import {
 import {
   AlignedReadRepairNotice,
   IndexedGenomeAnnotationOwnerPendingNotice,
+  indexedGenomeTrackSurfaceStyle,
 } from './IndexedGenomeViewerSurface';
 import { AnnotationSummaryStatus } from './AnnotationSummaryStatus';
 import { IndexedViewerTrackGutter } from './IndexedViewerTrackGutter';
@@ -3671,11 +3670,7 @@ export function IndexedGenomeViewer({
     activeStressDatasets.length > 0 ||
     (dataLayerTracks?.length ?? 0) > 0 ||
     Boolean(contactProjection || comparisonProjection);
-  const trackBackground = webglThemeColorToCss(webglThemeForMode(themeMode).background);
-  const trackSurfaceStyle: CSSProperties & { '--indexed-viewer-track-background': string } = {
-    backgroundColor: trackBackground,
-    '--indexed-viewer-track-background': trackBackground,
-  };
+  const trackSurfaceStyle = indexedGenomeTrackSurfaceStyle(themeMode);
   return (
     <>
       {compatibilityScene}
@@ -3740,7 +3735,7 @@ export function IndexedGenomeViewer({
             laneOwnerId={laneOwnerId}
             assemblyId={laneAssemblyId}
             assemblyDisplayName={
-              assemblyDefinition?.displayName ?? rendererAssembly?.displayName ?? laneAssemblyId
+              assemblyDefinition?.displayName ?? rendererAssembly?.displayName ?? undefined
             }
             assemblyReferences={trackAssemblyReferences}
             assemblyUcscTrackTarget={assemblyDefinition?.ucscTrackTarget ?? null}
