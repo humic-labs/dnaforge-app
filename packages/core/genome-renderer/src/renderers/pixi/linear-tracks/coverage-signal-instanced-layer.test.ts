@@ -1,8 +1,11 @@
+// @vitest-environment jsdom
+import { Container } from 'pixi.js';
 import { describe, expect, it } from 'vitest';
 
 import { unpackBpCoordinate } from '../overview/bp-coordinate-packing';
 import { PILEUP_COVERAGE_ALPHA } from './pileup-coverage-resample';
 import {
+  CoverageSignalInstancedLayer,
   coverageSignalInstancedPresentationAlpha,
   packCoverageSignalInstances,
 } from './coverage-signal-instanced-layer';
@@ -72,5 +75,37 @@ describe('packCoverageSignalInstances', () => {
     expect(coverageSignalInstancedPresentationAlpha(0.5)).toBe(PILEUP_COVERAGE_ALPHA * 0.5);
     expect(coverageSignalInstancedPresentationAlpha(2)).toBe(PILEUP_COVERAGE_ALPHA);
     expect(coverageSignalInstancedPresentationAlpha(-1)).toBe(0);
+  });
+
+  it('skips redundant buffer uploads when range and segment heights are unchanged', () => {
+    const layer = new CoverageSignalInstancedLayer(new Container());
+    const heights = new Float32Array([4, 8, 12]);
+    layer.setAlpha(0.4);
+    layer.setHorizontalExclusion([10, 50]);
+    layer.update({
+      viewStartBp: 0,
+      viewEndBp: 300,
+      segmentHeights: heights,
+      color: 0x4a90d9,
+    });
+    expect(layer.diagnostics().bufferUploadCount).toBe(1);
+
+    layer.update({
+      viewStartBp: 0,
+      viewEndBp: 300,
+      segmentHeights: heights,
+      color: 0x4a90d9,
+    });
+    expect(layer.diagnostics().bufferUploadCount).toBe(1);
+
+    heights[1] = 16;
+    layer.update({
+      viewStartBp: 0,
+      viewEndBp: 300,
+      segmentHeights: heights,
+      color: 0x4a90d9,
+    });
+    expect(layer.diagnostics().bufferUploadCount).toBe(2);
+    layer.destroy();
   });
 });

@@ -296,6 +296,8 @@ export function fillCoverageSegmentHeights(args: {
   let rowStackVisible = 0;
   let rowStackFillSum = 0;
   let rowStackMaxFill = 0;
+  const morph = clamp01(args.morph);
+  const morphFromDepth = args.rowStackHeights === null && morph > 0 && args.visibleRowCapacity > 0;
   for (let c = 0; c < args.columnCount; c++) {
     const d = args.sampledDepths[c] ?? 0;
     let coverageFill = 0;
@@ -322,14 +324,27 @@ export function fillCoverageSegmentHeights(args: {
         rowStackFillSum += rowStackFill;
         if (rowStackFill > rowStackMaxFill) rowStackMaxFill = rowStackFill;
       }
+    } else if (morphFromDepth && d > 0) {
+      rowStackFill = Math.max(
+        0,
+        Math.min(args.maxRowStackFillFraction, d / args.visibleRowCapacity)
+      );
+      if (rowStackFill > 0) {
+        rowStackVisible++;
+        rowStackFillSum += rowStackFill;
+        if (rowStackFill > rowStackMaxFill) rowStackMaxFill = rowStackFill;
+      }
     }
-    const exactCappedCoverageFill =
-      args.rowStackHeights && rowStackFill > 0
-        ? Math.min(coverageFill, rowStackFill)
-        : coverageFill;
-    const fill = args.rowStackHeights
-      ? exactCappedCoverageFill + (rowStackFill - exactCappedCoverageFill) * args.morph
-      : coverageFill;
+    let fill: number;
+    if (args.rowStackHeights) {
+      const exactCappedCoverageFill =
+        rowStackFill > 0 ? Math.min(coverageFill, rowStackFill) : coverageFill;
+      fill = exactCappedCoverageFill + (rowStackFill - exactCappedCoverageFill) * morph;
+    } else if (morphFromDepth) {
+      fill = coverageFill + (rowStackFill - coverageFill) * morph;
+    } else {
+      fill = coverageFill;
+    }
     args.segmentHeights[c] = fill * args.densityHeightPx;
   }
   return { rowStackVisible, rowStackFillSum, rowStackMaxFill };

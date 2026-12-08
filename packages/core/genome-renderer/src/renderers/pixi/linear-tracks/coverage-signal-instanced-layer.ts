@@ -167,6 +167,10 @@ export class CoverageSignalInstancedLayer {
   private geometryBuildCount = 0;
   private bufferUploadCount = 0;
   private cameraUniformUpdateCount = 0;
+  private transitionAlpha = 1;
+  private horizontalExclusion: readonly [number, number] | null = null;
+  private lastViewStartBp = Number.NaN;
+  private lastViewEndBp = Number.NaN;
 
   constructor(container: Container) {
     this.container = container;
@@ -181,15 +185,44 @@ export class CoverageSignalInstancedLayer {
     if (count === 0) {
       this.setVisible(false);
       this.instanceCount = 0;
+      this.lastViewStartBp = Number.NaN;
+      this.lastViewEndBp = Number.NaN;
       if (this.geometry) this.geometry.instanceCount = 0;
       return false;
     }
     this.ensureCapacity(count);
-    packCoverageSignalInstances(this.data!, input);
+    const data = this.data!;
+    let bufferDirty = true;
+    if (
+      count === this.instanceCount &&
+      input.viewStartBp === this.lastViewStartBp &&
+      input.viewEndBp === this.lastViewEndBp
+    ) {
+      bufferDirty = false;
+      const heights = input.segmentHeights;
+      for (let column = 0; column < count; column += 1) {
+        const height = heights[column] ?? 0;
+        const leftHeight = column > 0 ? ((heights[column - 1] ?? 0) + height) * 0.5 : height;
+        const rightHeight =
+          column < count - 1 ? ((heights[column + 1] ?? 0) + height) * 0.5 : height;
+        const offset = column * INSTANCE_STRIDE_FLOATS;
+        if (data[offset + 4] !== leftHeight || data[offset + 5] !== rightHeight) {
+          data[offset + 4] = leftHeight;
+          data[offset + 5] = rightHeight;
+          bufferDirty = true;
+        }
+      }
+    } else {
+      packCoverageSignalInstances(data, input);
+      this.lastViewStartBp = input.viewStartBp;
+      this.lastViewEndBp = input.viewEndBp;
+    }
     this.geometry!.instanceCount = count;
     this.instanceCount = count;
-    this.instanceBuffer!.update();
-    this.bufferUploadCount += 1;
+    if (bufferDirty) {
+      this.instanceBuffer!.update(count * INSTANCE_STRIDE_BYTES);
+      this.bufferUploadCount += 1;
+    }
     const uniforms = this.uniforms();
     uniforms.uCoverageColor[0] = ((input.color >> 16) & 0xff) / 255;
     uniforms.uCoverageColor[1] = ((input.color >> 8) & 0xff) / 255;
@@ -212,10 +245,14 @@ export class CoverageSignalInstancedLayer {
   }
 
   setAlpha(alpha: number): void {
-    if (this.shader) this.uniforms().uAlpha = coverageSignalInstancedPresentationAlpha(alpha);
+    this.transitionAlpha = Number.isFinite(alpha) ? Math.max(0, Math.min(1, alpha)) : 0;
+    if (this.shader) {
+      this.uniforms().uAlpha = coverageSignalInstancedPresentationAlpha(this.transitionAlpha);
+    }
   }
 
   setHorizontalExclusion(rangePx: readonly [number, number] | null): void {
+    this.horizontalExclusion = rangePx ? [rangePx[0], rangePx[1]] : null;
     if (!this.shader) return;
     const uniforms = this.uniforms();
     uniforms.uHorizontalExcludeActive = rangePx ? 1 : 0;
@@ -247,6 +284,8 @@ export class CoverageSignalInstancedLayer {
     this.data = null;
     this.instanceCapacity = 0;
     this.instanceCount = 0;
+    this.lastViewStartBp = Number.NaN;
+    this.lastViewEndBp = Number.NaN;
   }
 
   private ensureCapacity(required: number): void {
@@ -257,6 +296,8 @@ export class CoverageSignalInstancedLayer {
     );
     this.destroyResources();
     this.instanceCapacity = nextCapacity;
+    this.lastViewStartBp = Number.NaN;
+    this.lastViewEndBp = Number.NaN;
     this.data = new Float32Array(nextCapacity * INSTANCE_STRIDE_FLOATS);
     const cornerBuffer = new PixiBuffer({
       data: CORNERS,
@@ -288,7 +329,10 @@ export class CoverageSignalInstancedLayer {
     });
     const viewport = new Float32Array([1, 1]);
     const color = new Float32Array([0, 0, 0]);
-    const horizontalExclude = new Float32Array([0, 0]);
+    const horizontalExclude = new Float32Array([
+      this.horizontalExclusion?.[0] ?? 0,
+      this.horizontalExclusion?.[1] ?? 0,
+    ]);
     const shader = new Shader({
       glProgram: coverageSignalInstancedGlProgram(),
       resources: {
@@ -300,8 +344,11 @@ export class CoverageSignalInstancedLayer {
           uY0: { value: 0, type: 'f32' },
           uViewportSize: { value: viewport, type: 'vec2<f32>' },
           uCoverageColor: { value: color, type: 'vec3<f32>' },
-          uAlpha: { value: PILEUP_COVERAGE_ALPHA, type: 'f32' },
-          uHorizontalExcludeActive: { value: 0, type: 'f32' },
+          uAlpha: {
+            value: coverageSignalInstancedPresentationAlpha(this.transitionAlpha),
+            type: 'f32',
+          },
+          uHorizontalExcludeActive: { value: this.horizontalExclusion ? 1 : 0, type: 'f32' },
           uHorizontalExcludePx: { value: horizontalExclude, type: 'vec2<f32>' },
         },
       },

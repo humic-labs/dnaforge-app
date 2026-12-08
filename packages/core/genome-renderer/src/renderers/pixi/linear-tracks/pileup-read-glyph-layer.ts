@@ -298,9 +298,12 @@ export class PileupReadDifferenceLayer {
     this.capacity = preparation.pool.capacity;
     this.residentMarks = marks;
     this.rowMarkIndices = preparation.marksJob.rowMarkIndices;
-    this.instanceBuffer.data = this.instanceData;
     this.geometry.instanceCount = marks.length;
-    if (marks.length > 0) this.instanceBuffer.update();
+    this.instanceBuffer.setDataWithSize(
+      this.instanceData,
+      marks.length * INSTANCE_FLOATS,
+      marks.length > 0
+    );
     this.recordsRef = preparation.records;
     this.rowsRef = preparation.rows;
     this.rowHeightPx = preparation.rowHeightPx;

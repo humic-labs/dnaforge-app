@@ -19,9 +19,11 @@ interface PileupReadRecordStats {
 }
 
 interface OccupiedRowPrefix {
-  nextRow: number;
-  earliestEnd: number;
   highestStart: number;
+  sameStartIntervals: IV[];
+  baselineStartCursor: number;
+  treeSize: number;
+  rowMinEndTree: Float64Array;
 }
 
 export interface PileupRowAssignmentJob {
@@ -60,15 +62,126 @@ export interface PileupRowLayout {
   reset(): void;
 }
 
-const ROW_ASSIGNMENT_BUDGET_CHECK_RECORDS = 4;
+const ROW_ASSIGNMENT_BUDGET_CHECK_RECORDS = 128;
+const ROW_ASSIGNMENT_CUSTOM_CLOCK_BUDGET_CHECK_RECORDS = 4;
 const monotonicNow = (): number => performance.now();
 
-export function pileupReadPlacementKey(record: PileupRecord): string {
+function createRowMinEndTree(maxRows: number): { treeSize: number; tree: Float64Array } {
+  let treeSize = 1;
+  while (treeSize < maxRows) treeSize <<= 1;
+  const tree = new Float64Array(treeSize * 2);
+  tree.fill(-Infinity);
+  for (let r = maxRows; r < treeSize; r++) {
+    tree[treeSize + r] = Infinity;
+  }
+  for (let i = treeSize - 1; i >= 1; i--) {
+    const left = tree[i << 1];
+    const right = tree[(i << 1) | 1];
+    tree[i] = left <= right ? left : right;
+  }
+  return { treeSize, tree };
+}
+
+function updateRowMinEndTree(tree: Float64Array, treeSize: number, row: number, end: number): void {
+  let node = treeSize + row;
+  if (end <= tree[node]) return;
+  tree[node] = end;
+  for (node >>= 1; node >= 1; node >>= 1) {
+    const left = tree[node << 1];
+    const right = tree[(node << 1) | 1];
+    const next = left <= right ? left : right;
+    if (next === tree[node]) break;
+    tree[node] = next;
+  }
+}
+
+function findFirstClearRowFrom(
+  tree: Float64Array,
+  treeSize: number,
+  maxRows: number,
+  s: number,
+  startRow: number
+): number {
+  if (startRow >= maxRows || tree[1] > s) return -1;
+  if (startRow <= 0) {
+    let node = 1;
+    while (node < treeSize) {
+      const left = node << 1;
+      node = tree[left] <= s ? left : left | 1;
+    }
+    const r = node - treeSize;
+    return r < maxRows ? r : -1;
+  }
+  let node = treeSize + startRow;
+  if (tree[node] <= s) return startRow;
+  while (node > 1) {
+    if ((node & 1) === 0) {
+      const rightSibling = node | 1;
+      if (tree[rightSibling] <= s) {
+        node = rightSibling;
+        while (node < treeSize) {
+          const left = node << 1;
+          node = tree[left] <= s ? left : left | 1;
+        }
+        const r = node - treeSize;
+        return r < maxRows ? r : -1;
+      }
+    }
+    node >>= 1;
+  }
+  return -1;
+}
+
+function samePlacementIdentity(a: PileupRecord, b: PileupRecord): boolean {
+  if (a === b) return true;
+  if (a.readId !== b.readId || a.strand !== b.strand) return false;
+  if ((a.flag ?? null) !== (b.flag ?? null)) return false;
+  const ap = a.pair;
+  const bp = b.pair;
+  if (ap === bp) return true;
   return (
-    `${record.readId}\x00${record.start}\x00${record.end}\x00${record.strand}\x00` +
+    (ap?.readNumber ?? null) === (bp?.readNumber ?? null) &&
+    (ap?.mateStart ?? null) === (bp?.mateStart ?? null)
+  );
+}
+
+function findIntervalInSortedOrder(
+  ordered: ReadonlyArray<IV>,
+  record: PileupRecord,
+  s: number,
+  e: number
+): IV | undefined {
+  let lo = 0;
+  let hi = ordered.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (ordered[mid][0] < s) lo = mid + 1;
+    else hi = mid;
+  }
+  for (let i = lo; i < ordered.length; i++) {
+    const candidate = ordered[i];
+    if (candidate[0] !== s) break;
+    if (candidate[3] && candidate[1] === e && samePlacementIdentity(candidate[2], record)) {
+      return candidate;
+    }
+  }
+  return undefined;
+}
+
+function pileupReadPlacementKeyWithCoords(
+  record: PileupRecord,
+  start: number,
+  end: number
+): string {
+  return (
+    `${record.readId}\x00${start}\x00${end}\x00${record.strand}\x00` +
     `${record.flag ?? ''}\x00${record.pair?.readNumber ?? ''}\x00` +
     `${record.pair?.mateStart ?? ''}`
   );
+}
+
+export function pileupReadPlacementKey(record: PileupRecord): string {
+  return pileupReadPlacementKeyWithCoords(record, record.start, record.end);
 }
 
 function lastRecordAtOrBefore(
@@ -126,16 +239,47 @@ export class PileupReadHitIndex {
   }
 }
 
-type IV = [start: number, end: number, id: string, active: boolean, row: number];
+type IV = [start: number, end: number, record: PileupRecord, active: boolean, row: number];
 
 export class PersistentRowLayout implements PileupRowLayout {
   private placed = new Map<string, IV>();
+  private placedKeyMaterialized = false;
+  private placedByRecord = new Map<PileupRecord, IV>();
+  private placedInStartOrder: IV[] = [];
+  private placedInStartOrderSorted = true;
   private rows: { maxEnd: number; iv: IV[] }[] = [];
   private baseline: PersistentRowLayout | null = null;
+  private minPlacedStart = Infinity;
+  private maxPlacedStart = -Infinity;
+  private globalMaxEnd = -Infinity;
+
+  private ensurePlacedByKey(): void {
+    if (this.placedKeyMaterialized) return;
+    this.placed.clear();
+    for (const interval of this.placedByRecord.values()) {
+      if (!interval[3]) continue;
+      this.placed.set(
+        pileupReadPlacementKeyWithCoords(interval[2], interval[0], interval[1]),
+        interval
+      );
+    }
+    this.placedKeyMaterialized = true;
+  }
+
+  private findPlacedByIdentity(record: PileupRecord, s: number, e: number): IV | undefined {
+    if (this.placedByRecord.size === 0 || s < this.minPlacedStart || s > this.maxPlacedStart) {
+      return undefined;
+    }
+    if (this.placedInStartOrderSorted) {
+      return findIntervalInSortedOrder(this.placedInStartOrder, record, s, e);
+    }
+    this.ensurePlacedByKey();
+    return this.placed.get(pileupReadPlacementKeyWithCoords(record, s, e));
+  }
 
   private rowClear(r: number, s: number, e: number, cursors: number[]): boolean {
     const row = this.rows[r];
-    if (!row) return true;
+    if (!row || row.iv.length === 0) return true;
     if (s >= row.maxEnd) return true;
     let cursor = cursors[r] ?? 0;
     while (cursor < row.iv.length) {
@@ -151,7 +295,7 @@ export class PersistentRowLayout implements PileupRowLayout {
   }
 
   private place(
-    key: string,
+    record: PileupRecord,
     s: number,
     e: number,
     maxRows: number,
@@ -159,46 +303,90 @@ export class PersistentRowLayout implements PileupRowLayout {
     baselineCursors: number[],
     occupiedPrefix: OccupiedRowPrefix | null
   ): number {
-    if (occupiedPrefix && this.baseline === null && s > occupiedPrefix.highestStart) {
-      occupiedPrefix.highestStart = s;
+    if (maxRows <= 0) return -1;
+    if (occupiedPrefix) {
+      if (s > occupiedPrefix.highestStart) {
+        occupiedPrefix.highestStart = s;
+        occupiedPrefix.sameStartIntervals.length = 0;
+      } else {
+        const bucket = occupiedPrefix.sameStartIntervals;
+        for (let i = 0; i < bucket.length; i++) {
+          const existing = bucket[i];
+          if (existing[1] === e && samePlacementIdentity(existing[2], record)) {
+            return existing[4];
+          }
+        }
+      }
     } else {
-      const existing = this.placed.get(key);
-      if (existing != null) return existing[4];
+      const existingByRef = this.placedByRecord.get(record);
+      if (existingByRef !== undefined && existingByRef[3]) return existingByRef[4];
+      const existing = this.findPlacedByIdentity(record, s, e);
+      if (existing !== undefined) return existing[4];
     }
-    const inherited = this.baseline?.placed.get(key);
-    let r = inherited && inherited[4] < maxRows ? inherited[4] : 0;
-    if (!inherited || inherited[4] >= maxRows) {
-      if (occupiedPrefix) {
-        if (s >= occupiedPrefix.earliestEnd) {
-          occupiedPrefix.nextRow = 0;
-          occupiedPrefix.earliestEnd = Infinity;
-        }
-        r = occupiedPrefix.nextRow;
-      }
-      const rowCount = Math.min(
-        maxRows,
-        Math.max(this.rows.length, this.baseline?.rows.length ?? 0)
-      );
-      for (; r < rowCount; r++) {
-        const end = this.rows[r]?.maxEnd;
-        if (occupiedPrefix && r === occupiedPrefix.nextRow && end !== undefined && s < end) {
-          occupiedPrefix.nextRow++;
-          occupiedPrefix.earliestEnd = Math.min(occupiedPrefix.earliestEnd, end);
-          continue;
-        }
-        if (
-          this.rowClear(r, s, e, cursors) &&
-          (!this.baseline || this.baseline.rowClear(r, s, e, baselineCursors))
-        ) {
-          break;
+
+    let inherited: IV | undefined;
+    const baseline = this.baseline;
+    if (baseline !== null) {
+      const inheritedByRef = baseline.placedByRecord.get(record);
+      if (inheritedByRef !== undefined && inheritedByRef[3]) {
+        inherited = inheritedByRef;
+      } else if (s >= baseline.minPlacedStart && s <= baseline.maxPlacedStart) {
+        if (occupiedPrefix && baseline.placedInStartOrderSorted) {
+          const baseOrdered = baseline.placedInStartOrder;
+          let cursor = occupiedPrefix.baselineStartCursor;
+          const len = baseOrdered.length;
+          while (cursor < len && baseOrdered[cursor][0] < s) cursor++;
+          occupiedPrefix.baselineStartCursor = cursor;
+          for (let j = cursor; j < len; j++) {
+            const candidate = baseOrdered[j];
+            if (candidate[0] !== s) break;
+            if (candidate[3] && candidate[1] === e && samePlacementIdentity(candidate[2], record)) {
+              inherited = candidate;
+              break;
+            }
+          }
+        } else {
+          inherited = baseline.findPlacedByIdentity(record, s, e);
         }
       }
     }
-    if (r >= maxRows) return -1;
+
+    let r = inherited && inherited[4] < maxRows ? inherited[4] : -1;
+    if (r < 0) {
+      if (occupiedPrefix && e > s) {
+        const { rowMinEndTree, treeSize } = occupiedPrefix;
+        if (baseline === null || s >= baseline.globalMaxEnd) {
+          r = findFirstClearRowFrom(rowMinEndTree, treeSize, maxRows, s, 0);
+        } else {
+          let candidate = findFirstClearRowFrom(rowMinEndTree, treeSize, maxRows, s, 0);
+          while (candidate >= 0) {
+            if (baseline.rowClear(candidate, s, e, baselineCursors)) {
+              r = candidate;
+              break;
+            }
+            candidate = findFirstClearRowFrom(rowMinEndTree, treeSize, maxRows, s, candidate + 1);
+          }
+        }
+        if (r < 0) return -1;
+      } else {
+        r = 0;
+        const rowCount = Math.min(maxRows, Math.max(this.rows.length, baseline?.rows.length ?? 0));
+        for (; r < rowCount; r++) {
+          if (
+            this.rowClear(r, s, e, cursors) &&
+            (!baseline || baseline.rowClear(r, s, e, baselineCursors))
+          ) {
+            break;
+          }
+        }
+        if (r >= maxRows) return -1;
+      }
+    }
+
     while (r >= this.rows.length) this.rows.push({ maxEnd: 0, iv: [] });
     const row = this.rows[r];
-    const interval: IV = [s, e, key, true, r];
-    if (s >= row.maxEnd) {
+    const interval: IV = [s, e, record, true, r];
+    if (row.iv.length === 0 || s >= row.maxEnd) {
       cursors[r] = row.iv.length;
       row.iv.push(interval);
     } else {
@@ -212,8 +400,26 @@ export class PersistentRowLayout implements PileupRowLayout {
       row.iv.splice(lo, 0, interval);
       cursors[r] = lo;
     }
-    if (e > row.maxEnd) row.maxEnd = e;
-    this.placed.set(key, interval);
+    if (row.iv.length === 1 || e > row.maxEnd) row.maxEnd = e;
+    if (occupiedPrefix) {
+      occupiedPrefix.sameStartIntervals.push(interval);
+      updateRowMinEndTree(occupiedPrefix.rowMinEndTree, occupiedPrefix.treeSize, r, row.maxEnd);
+    }
+    if (s < this.minPlacedStart) this.minPlacedStart = s;
+    if (s > this.maxPlacedStart) this.maxPlacedStart = s;
+    if (e > this.globalMaxEnd) this.globalMaxEnd = e;
+    if (
+      this.placedInStartOrderSorted &&
+      this.placedInStartOrder.length > 0 &&
+      s < this.placedInStartOrder[this.placedInStartOrder.length - 1][0]
+    ) {
+      this.placedInStartOrderSorted = false;
+    }
+    this.placedInStartOrder.push(interval);
+    this.placedByRecord.set(record, interval);
+    if (this.placedKeyMaterialized) {
+      this.placed.set(pileupReadPlacementKeyWithCoords(record, s, e), interval);
+    }
     return r;
   }
 
@@ -249,16 +455,26 @@ export class PersistentRowLayout implements PileupRowLayout {
             ? records[a].start - records[b].start
             : records[a].end - records[b].end
         );
+    const occupiedPrefix: OccupiedRowPrefix | null =
+      this.rows.length === 0 && maxRows > 0
+        ? (() => {
+            const { treeSize, tree } = createRowMinEndTree(maxRows);
+            return {
+              highestStart: -Infinity,
+              sameStartIntervals: [],
+              baselineStartCursor: 0,
+              treeSize,
+              rowMinEndTree: tree,
+            };
+          })()
+        : null;
     return {
       records,
       maxRows,
       rows,
       rowCursors: [],
       baselineRowCursors: [],
-      occupiedPrefix:
-        coordinateOrdered && this.rows.length === 0
-          ? { nextRow: 0, earliestEnd: Infinity, highestStart: -Infinity }
-          : null,
+      occupiedPrefix,
       order,
       totalCount: n,
       processedCount: 0,
@@ -286,18 +502,19 @@ export class PersistentRowLayout implements PileupRowLayout {
     for (let ordinal = job.processedCount; ordinal < limit; ordinal++) {
       const idx = job.order ? job.order[ordinal] : ordinal;
       const rec = job.records[idx];
-      if (rec.start < job.recordStats.startBp) job.recordStats.startBp = rec.start;
-      if (rec.end > job.recordStats.endBp) job.recordStats.endBp = rec.end;
-      job.recordStats.earliestEndBp = Math.min(job.recordStats.earliestEndBp, rec.end);
-      job.recordStats.latestStartBp = Math.max(job.recordStats.latestStartBp, rec.start);
+      const recStart = rec.start;
+      const recEnd = rec.end;
+      if (recStart < job.recordStats.startBp) job.recordStats.startBp = recStart;
+      if (recEnd > job.recordStats.endBp) job.recordStats.endBp = recEnd;
+      if (recEnd < job.recordStats.earliestEndBp) job.recordStats.earliestEndBp = recEnd;
+      if (recStart > job.recordStats.latestStartBp) job.recordStats.latestStartBp = recStart;
       if (rec.strand === '-') job.recordStats.reverseReadCount++;
       else job.recordStats.forwardReadCount++;
       if (rec.pair?.paired === true) job.recordStats.pairedReadCount++;
-      const key = pileupReadPlacementKey(rec);
       const row = this.place(
-        key,
-        rec.start,
-        rec.end,
+        rec,
+        recStart,
+        recEnd,
         job.maxRows,
         job.rowCursors,
         job.baselineRowCursors,
@@ -326,13 +543,35 @@ export class PersistentRowLayout implements PileupRowLayout {
     if (!(Number.isFinite(budgetMs) && budgetMs > 0)) {
       throw new TypeError('pileup row assignment budget must be finite and positive');
     }
+    const customClock = now !== monotonicNow;
     const startedAt = now();
     let processed = 0;
+    let checkRecords = customClock
+      ? ROW_ASSIGNMENT_CUSTOM_CLOCK_BUDGET_CHECK_RECORDS
+      : Math.max(
+          ROW_ASSIGNMENT_CUSTOM_CLOCK_BUDGET_CHECK_RECORDS,
+          Math.min(ROW_ASSIGNMENT_BUDGET_CHECK_RECORDS, Math.floor(budgetMs * 16))
+        );
     while (!job.complete && processed < maxRecords) {
-      const batchSize = Math.min(ROW_ASSIGNMENT_BUDGET_CHECK_RECORDS, maxRecords - processed);
+      const batchSize = Math.min(checkRecords, maxRecords - processed);
       const advanced = this.advanceAssignment(job, batchSize);
       processed += advanced;
-      if (advanced === 0 || now() - startedAt >= budgetMs) break;
+      if (advanced === 0) break;
+      const elapsed = now() - startedAt;
+      if (elapsed >= budgetMs) break;
+      if (!customClock) {
+        const remaining = budgetMs - elapsed;
+        checkRecords =
+          elapsed > 0 && processed > 0
+            ? Math.max(
+                ROW_ASSIGNMENT_CUSTOM_CLOCK_BUDGET_CHECK_RECORDS,
+                Math.min(
+                  ROW_ASSIGNMENT_BUDGET_CHECK_RECORDS,
+                  Math.floor((remaining * 0.5) / (elapsed / processed))
+                )
+              )
+            : ROW_ASSIGNMENT_BUDGET_CHECK_RECORDS;
+      }
     }
     return processed;
   }
@@ -366,14 +605,26 @@ export class PersistentRowLayout implements PileupRowLayout {
 
   clone(): PersistentRowLayout {
     const copy = new PersistentRowLayout();
+    copy.minPlacedStart = this.minPlacedStart;
+    copy.maxPlacedStart = this.maxPlacedStart;
+    copy.globalMaxEnd = this.globalMaxEnd;
+    const ivCloneMap = new Map<IV, IV>();
     copy.rows = this.rows.map((row) => ({
       maxEnd: row.maxEnd,
       iv: row.iv.map((interval) => {
         const cloned: IV = [...interval];
-        if (cloned[3]) copy.placed.set(cloned[2], cloned);
+        ivCloneMap.set(interval, cloned);
+        if (cloned[3]) copy.placedByRecord.set(cloned[2], cloned);
         return cloned;
       }),
     }));
+    copy.placedInStartOrderSorted = this.placedInStartOrderSorted;
+    for (let i = 0; i < this.placedInStartOrder.length; i++) {
+      const orig = this.placedInStartOrder[i];
+      if (!orig[3]) continue;
+      const cloned = ivCloneMap.get(orig);
+      if (cloned) copy.placedInStartOrder.push(cloned);
+    }
     return copy;
   }
 
@@ -383,6 +634,7 @@ export class PersistentRowLayout implements PileupRowLayout {
   }
 
   beginRetain(activeRecords: ReadonlyArray<PileupRecord>): PileupRowRetainJob {
+    this.ensurePlacedByKey();
     return {
       activeRecords,
       activeKeys: new Set(),
@@ -408,11 +660,15 @@ export class PersistentRowLayout implements PileupRowLayout {
           processed++;
         }
         if (job.activeIndex >= job.activeRecords.length) {
+          this.ensurePlacedByKey();
           job.placedIterator = this.placed[Symbol.iterator]();
           job.phase = 'scan-placed';
         }
       } else if (job.phase === 'scan-placed') {
-        if (!job.placedIterator) job.placedIterator = this.placed[Symbol.iterator]();
+        if (!job.placedIterator) {
+          this.ensurePlacedByKey();
+          job.placedIterator = this.placed[Symbol.iterator]();
+        }
         while (remaining > 0) {
           const next = job.placedIterator.next();
           if (next.done) {
@@ -424,6 +680,7 @@ export class PersistentRowLayout implements PileupRowLayout {
           if (!job.activeKeys.has(id)) {
             interval[3] = false;
             this.placed.delete(id);
+            this.placedByRecord.delete(interval[2]);
             job.dirtyRows.add(interval[4]);
           }
           remaining--;
@@ -437,6 +694,9 @@ export class PersistentRowLayout implements PileupRowLayout {
           processed++;
         }
         if (job.dirtyRowIndex >= rows.length) {
+          if (rows.length > 0) {
+            this.placedInStartOrder = this.placedInStartOrder.filter((iv) => iv[3]);
+          }
           job.phase = 'complete';
           job.complete = true;
         }
@@ -455,7 +715,7 @@ export class PersistentRowLayout implements PileupRowLayout {
   }
 
   retainedPlacementCount(): number {
-    return this.placed.size;
+    return this.placedByRecord.size;
   }
 
   retainedIntervalCount(): number {
@@ -466,7 +726,14 @@ export class PersistentRowLayout implements PileupRowLayout {
 
   reset(): void {
     this.placed.clear();
+    this.placedKeyMaterialized = false;
+    this.placedByRecord.clear();
+    this.placedInStartOrder = [];
+    this.placedInStartOrderSorted = true;
     this.rows = [];
     this.baseline = null;
+    this.minPlacedStart = Infinity;
+    this.maxPlacedStart = -Infinity;
+    this.globalMaxEnd = -Infinity;
   }
 }

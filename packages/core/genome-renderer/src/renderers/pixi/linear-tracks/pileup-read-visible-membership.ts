@@ -99,14 +99,30 @@ export function advanceReadVisibleMembershipJob(
   if (workBudgetMs !== undefined && (!Number.isFinite(workBudgetMs) || workBudgetMs <= 0)) {
     throw new TypeError('visible read membership work budget must be finite and positive');
   }
+  const customClock = options?.now !== undefined;
   const now = options?.now ?? monotonicNow;
   const startedAt = workBudgetMs === undefined ? 0 : now();
   let consumed = 0;
-  let budgetCheckedItems = 0;
+  let nextBudgetCheck =
+    workBudgetMs === undefined
+      ? 0
+      : customClock
+        ? 4
+        : Math.max(4, Math.min(128, Math.floor(workBudgetMs * 16)));
   while (!job.complete && consumed < maxItems) {
-    if (workBudgetMs !== undefined && consumed - budgetCheckedItems >= 4) {
-      budgetCheckedItems = consumed;
-      if (now() - startedAt >= workBudgetMs) break;
+    if (workBudgetMs !== undefined && consumed >= nextBudgetCheck) {
+      const elapsed = now() - startedAt;
+      if (elapsed >= workBudgetMs) break;
+      if (customClock) {
+        nextBudgetCheck = consumed + 4;
+      } else {
+        const remaining = workBudgetMs - elapsed;
+        const step =
+          elapsed > 0 && consumed > 0
+            ? Math.max(4, Math.min(128, Math.floor((remaining * 0.5) / (elapsed / consumed))))
+            : 128;
+        nextBudgetCheck = consumed + step;
+      }
     }
     if (job.candidateNext === null && !job.candidateDone) {
       if (job.candidateCursor < job.candidateLimit) {
