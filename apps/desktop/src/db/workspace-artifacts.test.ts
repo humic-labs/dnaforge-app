@@ -8,6 +8,7 @@ import {
   MockFsModule,
   setMockFileContent,
 } from '../test/platform-mocks';
+import { legacyNotebookJson } from '../test/fixtures/legacy-notebook';
 import {
   bindCatalogEntityToFile,
   getCatalogEventsForEntity,
@@ -606,47 +607,29 @@ describe('workspace artifacts', () => {
   });
 
   it('parses and rejects DNAForge artifact files', () => {
-    expect(
-      parseWorkspaceArtifact(
-        JSON.stringify({
-          schema: 'waypoint.notebook.v1',
-          kind: 'notebook',
-          id: 'page-1',
-          title: 'Recovered',
-          content: { type: 'doc', content: [] },
-        })
-      )
-    ).toMatchObject({ kind: 'notebook', id: 'page-1', title: 'Recovered' });
+    expect(parseWorkspaceArtifact(legacyNotebookJson('page-1', 'Recovered'))).toMatchObject({
+      kind: 'notebook',
+      id: 'page-1',
+      title: 'Recovered',
+    });
 
     expect(() => parseWorkspaceArtifact('{nope')).toThrow(/Invalid DNAForge artifact JSON/);
     expect(() =>
       parseWorkspaceArtifact(JSON.stringify({ schema: 'unknown', kind: 'x', id: '1' }))
     ).toThrow(/Unsupported DNAForge artifact schema/);
 
-    expect(
-      parseWorkspaceArtifact(
-        JSON.stringify({
-          schema: 'waypoint.notebook.v1',
-          kind: 'notebook',
-          id: 'ws7::page-scoped',
-          title: 'Scoped',
-          content: { type: 'doc', content: [] },
-        })
-      )
-    ).toMatchObject({ kind: 'notebook', id: 'page-scoped', title: 'Scoped' });
+    expect(parseWorkspaceArtifact(legacyNotebookJson('ws7::page-scoped', 'Scoped'))).toMatchObject({
+      kind: 'notebook',
+      id: 'page-scoped',
+      title: 'Scoped',
+    });
   });
 
   it('resolves a vault-shaped notebook package with an empty catalog and repairs the binding', async () => {
     const packageRoot = '/lab/recovered/Recovered Package';
     setMockFileContent(
       `${packageRoot}/.forge/notebook.json`,
-      JSON.stringify({
-        schema: 'waypoint.notebook.v1',
-        kind: 'notebook',
-        id: 'page-package-recovered',
-        title: 'Recovered Package',
-        content: { type: 'doc', content: [] },
-      })
+      legacyNotebookJson('page-package-recovered', 'Recovered Package')
     );
     setMockFileContent(`${packageRoot}/Recovered Package.md`, '# Recovered Package\n');
 
@@ -845,16 +828,7 @@ describe('workspace artifacts', () => {
 
   it('resolves a legacy .wpnote.json with an empty catalog and repairs the binding', async () => {
     const path = '/lab/recovered/Recovered.wpnote.json';
-    setMockFileContent(
-      path,
-      JSON.stringify({
-        schema: 'waypoint.notebook.v1',
-        kind: 'notebook',
-        id: 'page-recovered',
-        title: 'Recovered',
-        content: { type: 'doc', content: [] },
-      })
-    );
+    setMockFileContent(path, legacyNotebookJson('page-recovered', 'Recovered'));
 
     const resolved = await resolveArtifactFile({ path, workspaceRoot: '/lab' });
 
@@ -1244,13 +1218,7 @@ describe('workspace artifacts', () => {
     };
     setMockFileContent(
       legacyPath,
-      JSON.stringify({
-        schema: 'waypoint.notebook.v1',
-        kind: 'notebook',
-        id: 'page-external-winner',
-        title: 'External Winner',
-        content: externalContent,
-      })
+      legacyNotebookJson('page-external-winner', 'External Winner', externalContent)
     );
     await registerCatalogEntity({
       id: 'page-external-winner',
@@ -1287,13 +1255,7 @@ describe('workspace artifacts', () => {
     const content = { type: 'doc', content: [{ type: 'paragraph' }] };
     setMockFileContent(
       legacyPath,
-      JSON.stringify({
-        schema: 'waypoint.notebook.v1',
-        kind: 'notebook',
-        id: 'page-publish-failure',
-        title: 'Publish Failure',
-        content,
-      })
+      legacyNotebookJson('page-publish-failure', 'Publish Failure', content)
     );
     await registerCatalogEntity({
       id: 'page-publish-failure',

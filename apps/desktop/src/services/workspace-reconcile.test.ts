@@ -14,9 +14,11 @@ import {
   clearMockData,
   getMockData,
   MockFsModule,
+  seedMockDirectoryFiles,
   setFileTree,
   setMockFileContent,
 } from '../test/platform-mocks';
+import { legacyNotebookJson } from '../test/fixtures/legacy-notebook';
 import { expectNoProjectMemoryFilesWritten } from '../test/project-memory-guards';
 import {
   bindCatalogEntityToFile,
@@ -90,13 +92,7 @@ describe('workspace reconcile', () => {
       setFileTree('/lab', [{ name: 'Notebook', isDirectory: true }]);
       setMockFileContent(
         '/lab/Notebook/.forge/notebook.json',
-        JSON.stringify({
-          schema: 'waypoint.notebook.v1',
-          kind: 'notebook',
-          id: 'fast-notebook',
-          title: 'Notebook',
-          content: { type: 'doc', content: [] },
-        })
+        legacyNotebookJson('fast-notebook', 'Notebook')
       );
       const manifest = {
         schema: NATIVE_WORKSPACE_MANIFEST_V2_SCHEMA,
@@ -134,13 +130,7 @@ describe('workspace reconcile', () => {
       if (change === 'changed source') {
         setMockFileContent(
           '/lab/Notebook/.forge/notebook.json',
-          JSON.stringify({
-            schema: 'waypoint.notebook.v1',
-            kind: 'notebook',
-            id: 'fast-notebook',
-            title: 'Updated notebook',
-            content: { type: 'doc', content: [] },
-          })
+          legacyNotebookJson('fast-notebook', 'Updated notebook')
         );
       }
 
@@ -156,11 +146,10 @@ describe('workspace reconcile', () => {
 
   it('leaves atomic native sequence provider bindings to the checked main projector', async () => {
     const root = '/atomic-sequence';
-    setFileTree(root, [{ name: 'Candidate.gb', isDirectory: false }]);
-    setMockFileContent(
-      `${root}/Candidate.gb`,
-      'LOCUS Candidate 4 bp DNA linear\nORIGIN\n 1 atgc\n//\n'
-    );
+    seedMockDirectoryFiles(root, [
+      'Candidate.gb',
+      'LOCUS Candidate 4 bp DNA linear\nORIGIN\n 1 atgc\n//\n',
+    ]);
     setMockFileContent(
       `${root}/.forge/catalog.json`,
       serializeNativeWorkspaceManifest({
@@ -283,23 +272,12 @@ describe('workspace reconcile', () => {
   });
 
   it('discovers native artifacts and biology files under a workspace root', async () => {
-    setFileTree('/lab', [
-      { name: 'Recovered.wpnote.json', isDirectory: false },
-      { name: 'seq.gb', isDirectory: false },
-      { name: 'protein.faa', isDirectory: false },
-    ]);
-    setMockFileContent(
-      '/lab/Recovered.wpnote.json',
-      JSON.stringify({
-        schema: 'waypoint.notebook.v1',
-        kind: 'notebook',
-        id: 'page-recovered',
-        title: 'Recovered',
-        content: { type: 'doc', content: [] },
-      })
+    seedMockDirectoryFiles(
+      '/lab',
+      ['Recovered.wpnote.json', legacyNotebookJson('page-recovered', 'Recovered')],
+      ['seq.gb', 'LOCUS       seq 1 bp DNA\nORIGIN\n        1 a\n//'],
+      ['protein.faa', '>protein\nMKTW\n']
     );
-    setMockFileContent('/lab/seq.gb', 'LOCUS       seq 1 bp DNA\nORIGIN\n        1 a\n//');
-    setMockFileContent('/lab/protein.faa', '>protein\nMKTW\n');
 
     const result = await reconcileWorkspaceRoot('/lab');
 
@@ -342,11 +320,10 @@ describe('workspace reconcile', () => {
   });
 
   it('opens a discovered loose plasmid by its exact catalog id only in its owning workspace', async () => {
-    setFileTree('/lab', [{ name: 'pUC19.gb', isDirectory: false }]);
-    setMockFileContent(
-      '/lab/pUC19.gb',
-      'LOCUS       pUC19 2686 bp DNA circular\nORIGIN\n        1 acgt\n//'
-    );
+    seedMockDirectoryFiles('/lab', [
+      'pUC19.gb',
+      'LOCUS       pUC19 2686 bp DNA circular\nORIGIN\n        1 acgt\n//',
+    ]);
     await reconcileWorkspaceRoot('/lab');
     const plasmid = await getCatalogEntityForFilePath('/lab/pUC19.gb');
     if (!plasmid) throw new Error('loose pUC19 catalog fixture was not registered');
@@ -451,8 +428,10 @@ describe('workspace reconcile', () => {
   });
 
   it('continues indexing healthy files when a native manifest entry is missing', async () => {
-    setFileTree('/lab', [{ name: 'healthy.gb', isDirectory: false }]);
-    setMockFileContent('/lab/healthy.gb', 'LOCUS healthy 1 bp DNA\nORIGIN\n        1 a\n//');
+    seedMockDirectoryFiles('/lab', [
+      'healthy.gb',
+      'LOCUS healthy 1 bp DNA\nORIGIN\n        1 a\n//',
+    ]);
     setMockFileContent(
       '/lab/.forge/catalog.json',
       serializeNativeWorkspaceManifest({
@@ -1127,26 +1106,20 @@ describe('workspace reconcile', () => {
     setMockFileContent(`${root}/${notebookPath}/assets/result.png`, new Uint8Array([1, 2, 3]));
     setMockFileContent(
       `${root}/${notebookPath}/.forge/notebook.json`,
-      JSON.stringify({
-        schema: 'waypoint.notebook.v1',
-        kind: 'notebook',
-        id: 'notebook-study',
-        title: 'Study notebook',
-        content: {
-          type: 'doc',
-          content: [
-            {
-              type: 'paragraph',
-              content: [
-                {
-                  type: 'text',
-                  text: 'PCR protocol',
-                  marks: [{ type: 'link', attrs: { href: protocolHref } }],
-                },
-              ],
-            },
-          ],
-        },
+      legacyNotebookJson('notebook-study', 'Study notebook', {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            content: [
+              {
+                type: 'text',
+                text: 'PCR protocol',
+                marks: [{ type: 'link', attrs: { href: protocolHref } }],
+              },
+            ],
+          },
+        ],
       })
     );
     setMockFileContent(
@@ -1333,11 +1306,10 @@ describe('workspace reconcile', () => {
   it('rebuilds v2 file and virtual records from a copied workspace without probing fake paths', async () => {
     const root = '/copied-v2';
     setFileTree(root, [{ name: 'Sequences', isDirectory: true }]);
-    setFileTree(`${root}/Sequences`, [{ name: 'plasmid.gb', isDirectory: false }]);
-    setMockFileContent(
-      `${root}/Sequences/plasmid.gb`,
-      'LOCUS plasmid 4 bp DNA linear\nORIGIN\n        1 acgt\n//'
-    );
+    seedMockDirectoryFiles(`${root}/Sequences`, [
+      'plasmid.gb',
+      'LOCUS plasmid 4 bp DNA linear\nORIGIN\n        1 acgt\n//',
+    ]);
     setMockFileContent(
       `${root}/.forge/catalog.json`,
       serializeNativeWorkspaceManifest({
@@ -1586,8 +1558,10 @@ describe('workspace reconcile', () => {
   });
 
   it('streams new sequence hashes through the platform boundary without renderer text encoding', async () => {
-    setFileTree('/lab', [{ name: 'large.gb', isDirectory: false }]);
-    setMockFileContent('/lab/large.gb', 'LOCUS large 8 bp DNA\nORIGIN\n        1 acgtacgt\n//\n');
+    seedMockDirectoryFiles('/lab', [
+      'large.gb',
+      'LOCUS large 8 bp DNA\nORIGIN\n        1 acgtacgt\n//\n',
+    ]);
     const readTextFile = vi.spyOn(MockFsModule, 'readTextFile');
     const sha256File = vi.spyOn(MockFsModule, 'sha256File');
 
@@ -1603,8 +1577,7 @@ describe('workspace reconcile', () => {
   });
 
   it('rejects expected oversize move candidates before invoking the hash IPC boundary', async () => {
-    setFileTree('/lab', [{ name: 'oversize.gb', isDirectory: false }]);
-    setMockFileContent('/lab/oversize.gb', 'LOCUS oversize');
+    seedMockDirectoryFiles('/lab', ['oversize.gb', 'LOCUS oversize']);
     const stat = vi.spyOn(MockFsModule, 'stat').mockResolvedValue({
       size: HARD_CAP_BYTES + 1,
       mtime: 1,
@@ -1626,8 +1599,10 @@ describe('workspace reconcile', () => {
 
   it('does not add a second filesystem walk for move detection', async () => {
     setFileTree('/lab', [{ name: 'nested', isDirectory: true }]);
-    setFileTree('/lab/nested', [{ name: 'sequence.gb', isDirectory: false }]);
-    setMockFileContent('/lab/nested/sequence.gb', 'LOCUS sequence 4 bp DNA\nORIGIN\n1 acgt\n//');
+    seedMockDirectoryFiles('/lab/nested', [
+      'sequence.gb',
+      'LOCUS sequence 4 bp DNA\nORIGIN\n1 acgt\n//',
+    ]);
     const readDir = vi.spyOn(MockFsModule, 'readDir');
 
     const result = await reconcileWorkspaceRoot('/lab');
@@ -1762,13 +1737,7 @@ describe('workspace reconcile', () => {
       setFileTree('/lab', [{ name: 'Notebook', isDirectory: true }]);
       setMockFileContent(
         '/lab/Notebook/.forge/notebook.json',
-        JSON.stringify({
-          schema: 'waypoint.notebook.v1',
-          kind: 'notebook',
-          id: 'lease-notebook',
-          title: 'Notebook',
-          content: { type: 'doc', content: [] },
-        })
+        legacyNotebookJson('lease-notebook', 'Notebook')
       );
       const originalMigration = platform().fs.migrateNotebookPackageAtPathInMain;
       const migrate = vi.fn<NonNullable<typeof originalMigration>>(async (input) => {
@@ -1817,14 +1786,12 @@ describe('workspace reconcile', () => {
   );
 
   it('projects supported coordinate files as structure catalog entities', async () => {
-    setFileTree('/lab', [
-      { name: '1FS0.pdb', isDirectory: false },
-      { name: '1FS0.cif', isDirectory: false },
-      { name: '1FS0.bcif', isDirectory: false },
-    ]);
-    setMockFileContent('/lab/1FS0.pdb', 'HEADER TEST\nATOM 1\nEND\n');
-    setMockFileContent('/lab/1FS0.cif', 'data_1fs0\n_atom_site.id 1\n#\n');
-    setMockFileContent('/lab/1FS0.bcif', 'binary-placeholder');
+    seedMockDirectoryFiles(
+      '/lab',
+      ['1FS0.pdb', 'HEADER TEST\nATOM 1\nEND\n'],
+      ['1FS0.cif', 'data_1fs0\n_atom_site.id 1\n#\n'],
+      ['1FS0.bcif', 'binary-placeholder']
+    );
 
     const result = await reconcileWorkspaceRoot('/lab');
 
@@ -1842,14 +1809,12 @@ describe('workspace reconcile', () => {
   });
 
   it('counts only user-visible files in the committed filesystem projection', async () => {
-    setFileTree('/lab', [
-      { name: 'seq.gb', isDirectory: false },
-      { name: '.hidden.txt', isDirectory: false },
-      { name: 'seq.gb.waypoint.json', isDirectory: false },
-    ]);
-    setMockFileContent('/lab/seq.gb', 'LOCUS seq');
-    setMockFileContent('/lab/.hidden.txt', 'hidden');
-    setMockFileContent('/lab/seq.gb.waypoint.json', '{}');
+    seedMockDirectoryFiles(
+      '/lab',
+      ['seq.gb', 'LOCUS seq'],
+      ['.hidden.txt', 'hidden'],
+      ['seq.gb.waypoint.json', '{}']
+    );
 
     const result = await reconcileWorkspaceRoot('/lab');
 
@@ -1904,17 +1869,10 @@ describe('workspace reconcile', () => {
   });
 
   it('does not write Project Memory files during passive native artifact discovery', async () => {
-    setFileTree('/lab', [{ name: 'Recovered.wpnote.json', isDirectory: false }]);
-    setMockFileContent(
-      '/lab/Recovered.wpnote.json',
-      JSON.stringify({
-        schema: 'waypoint.notebook.v1',
-        kind: 'notebook',
-        id: 'page-passive-recovered',
-        title: 'Passive Recovered',
-        content: { type: 'doc', content: [] },
-      })
-    );
+    seedMockDirectoryFiles('/lab', [
+      'Recovered.wpnote.json',
+      legacyNotebookJson('page-passive-recovered', 'Passive Recovered'),
+    ]);
 
     const result = await reconcileWorkspaceRoot('/lab');
 
@@ -1931,13 +1889,7 @@ describe('workspace reconcile', () => {
     setFileTree('/lab', [{ name: 'My Notebook', isDirectory: true }]);
     setMockFileContent(
       '/lab/My Notebook/.forge/notebook.json',
-      JSON.stringify({
-        schema: 'waypoint.notebook.v1',
-        kind: 'notebook',
-        id: 'page-pkg',
-        title: 'My Notebook',
-        content: { type: 'doc', content: [] },
-      })
+      legacyNotebookJson('page-pkg', 'My Notebook')
     );
 
     const first = await reconcileWorkspaceRoot('/lab');
@@ -1958,13 +1910,7 @@ describe('workspace reconcile', () => {
     setFileTree('/lab/Nested plasmid', [{ name: 'Nested plasmid.gb', isDirectory: false }]);
     setMockFileContent(
       '/lab/.forge/notebook.json',
-      JSON.stringify({
-        schema: 'waypoint.notebook.v1',
-        kind: 'notebook',
-        id: 'root-notebook',
-        title: 'Root Notebook',
-        content: { type: 'doc', content: [] },
-      })
+      legacyNotebookJson('root-notebook', 'Root Notebook')
     );
     setMockFileContent(
       '/lab/Nested plasmid/.forge/plasmid.json',
@@ -2022,8 +1968,7 @@ describe('workspace reconcile', () => {
   });
 
   it('marks previously-known files missing without deleting identity', async () => {
-    setFileTree('/lab', [{ name: 'seq.gb', isDirectory: false }]);
-    setMockFileContent('/lab/seq.gb', 'LOCUS       seq 1 bp DNA\nORIGIN\n        1 a\n//');
+    seedMockDirectoryFiles('/lab', ['seq.gb', 'LOCUS       seq 1 bp DNA\nORIGIN\n        1 a\n//']);
     await reconcileWorkspaceRoot('/lab');
 
     setFileTree('/lab', []);
@@ -2394,8 +2339,7 @@ describe('reconcileWorkspaceRoot — plasmid packages ', () => {
   });
 
   it('keeps a matured plasmid binding current when the package is the workspace ROOT', async () => {
-    setFileTree('/ws', [{ name: 'pUC19.gb', isDirectory: false }]);
-    setMockFileContent('/ws/pUC19.gb', 'LOCUS pUC19 4 bp DNA circular\n//\n');
+    seedMockDirectoryFiles('/ws', ['pUC19.gb', 'LOCUS pUC19 4 bp DNA circular\n//\n']);
     setMockFileContent(
       '/ws/.forge/plasmid.json',
       JSON.stringify({
@@ -2587,8 +2531,10 @@ describe('workspace reconcile — provider identities ', () => {
   });
 
   it('keeps indexing healthy files when a manifest identity is malformed', async () => {
-    setFileTree('/lab', [{ name: 'healthy.gb', isDirectory: false }]);
-    setMockFileContent('/lab/healthy.gb', 'LOCUS healthy 1 bp DNA\nORIGIN\n        1 a\n//');
+    seedMockDirectoryFiles('/lab', [
+      'healthy.gb',
+      'LOCUS healthy 1 bp DNA\nORIGIN\n        1 a\n//',
+    ]);
     setMockFileContent(
       '/lab/.forge/catalog.json',
       JSON.stringify({

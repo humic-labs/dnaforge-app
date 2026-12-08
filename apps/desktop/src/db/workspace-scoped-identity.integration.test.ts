@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearMockData, setMockFileContent } from '../test/platform-mocks';
+import { legacyNotebookJson } from '../test/fixtures/legacy-notebook';
 import {
   createNotebookArtifactFile,
   resolveArtifactFile,
@@ -12,15 +13,6 @@ import {
 } from './workspace-catalog';
 import { scopedProjectionId, workspaceScopeKey } from '../shared/workspace-scoped-identity';
 import { initPlatform, platform } from '../platform';
-
-const NOTEBOOK = (id: string, title: string) =>
-  JSON.stringify({
-    schema: 'waypoint.notebook.v1',
-    kind: 'notebook',
-    id,
-    title,
-    content: { type: 'doc', content: [] },
-  });
 
 async function upsertPagesRow(id: string, title: string): Promise<void> {
   const now = Date.now();
@@ -52,8 +44,8 @@ describe('workspace-scoped catalog identity', () => {
     const embeddedId = 'example-moclo-golden-gate';
     const pkgA = '/workspace-a/notebooks/MoClo';
     const pkgB = '/workspace-b/notebooks/MoClo';
-    setMockFileContent(`${pkgA}/.forge/notebook.json`, NOTEBOOK(embeddedId, 'MoClo'));
-    setMockFileContent(`${pkgB}/.forge/notebook.json`, NOTEBOOK(embeddedId, 'MoClo'));
+    setMockFileContent(`${pkgA}/.forge/notebook.json`, legacyNotebookJson(embeddedId, 'MoClo'));
+    setMockFileContent(`${pkgB}/.forge/notebook.json`, legacyNotebookJson(embeddedId, 'MoClo'));
 
     const a = await resolveArtifactFile({ path: pkgA, workspaceRoot: '/workspace-a' });
     const b = await resolveArtifactFile({ path: pkgB, workspaceRoot: '/workspace-b' });
@@ -77,7 +69,7 @@ describe('workspace-scoped catalog identity', () => {
     const pkg = '/solo/notebooks/MoClo';
     setMockFileContent(
       `${pkg}/.forge/notebook.json`,
-      NOTEBOOK('example-moclo-golden-gate', 'MoClo')
+      legacyNotebookJson('example-moclo-golden-gate', 'MoClo')
     );
 
     await resolveArtifactFile({ path: pkg, workspaceRoot: '/solo' });
@@ -92,7 +84,7 @@ describe('workspace-scoped catalog identity', () => {
   it('reconcile and repair derive the IDENTICAL scoped id as the canonical rule', async () => {
     const embeddedId = 'nb-parity';
     const pkg = '/wsp/notebooks/Nb';
-    setMockFileContent(`${pkg}/.forge/notebook.json`, NOTEBOOK(embeddedId, 'Nb'));
+    setMockFileContent(`${pkg}/.forge/notebook.json`, legacyNotebookJson(embeddedId, 'Nb'));
 
     const canonical = scopedProjectionId(await resolveWorkspaceScope('/wsp'), embeddedId);
     const reconciled = await resolveArtifactFile({ path: pkg, workspaceRoot: '/wsp' });
@@ -149,7 +141,7 @@ describe('workspace-scoped catalog identity', () => {
     const embeddedId = 'open-nb-uuid';
     const workspaceRoot = '/open-ws';
     const pkg = `${workspaceRoot}/notebooks/OpenMe`;
-    setMockFileContent(`${pkg}/.forge/notebook.json`, NOTEBOOK(embeddedId, 'OpenMe'));
+    setMockFileContent(`${pkg}/.forge/notebook.json`, legacyNotebookJson(embeddedId, 'OpenMe'));
 
     const resolved = await resolveArtifactFile({ path: pkg, workspaceRoot });
     expect(resolved.entity.id).toContain('::');
@@ -167,8 +159,8 @@ describe('workspace-scoped catalog identity', () => {
     const embeddedId = 'copied-nb';
     const pkgA = '/copy-a/notebooks/Shared';
     const pkgB = '/copy-b/notebooks/Shared';
-    setMockFileContent(`${pkgA}/.forge/notebook.json`, NOTEBOOK(embeddedId, 'Shared'));
-    setMockFileContent(`${pkgB}/.forge/notebook.json`, NOTEBOOK(embeddedId, 'Shared'));
+    setMockFileContent(`${pkgA}/.forge/notebook.json`, legacyNotebookJson(embeddedId, 'Shared'));
+    setMockFileContent(`${pkgB}/.forge/notebook.json`, legacyNotebookJson(embeddedId, 'Shared'));
 
     const a = await resolveArtifactFile({ path: pkgA, workspaceRoot: '/copy-a' });
     const b = await resolveArtifactFile({ path: pkgB, workspaceRoot: '/copy-b' });
