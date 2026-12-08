@@ -25,73 +25,36 @@ export type ViewportRetryGateState =
   | { readonly phase: 'active' }
   | { readonly phase: 'retry-required'; readonly planKey: string };
 
-export type CorridorAtlasPresentationKind = 'active' | 'standby' | 'handoff-hold' | undefined;
-
-export type TileLoaderPresentationState<TOwnerKind extends string> =
-  | {
-      readonly owner: 'none';
-      readonly fullAssemblyInteractionCorridorReady: boolean | null;
-      readonly corridorAtlasAuthorityKey: string | null;
-      readonly corridorAtlasPresentation: undefined;
-      readonly ownerPresentationKind: null;
-    }
-  | {
-      readonly owner: 'corridor-atlas';
-      readonly fullAssemblyInteractionCorridorReady: boolean;
-      readonly corridorAtlasAuthorityKey: string;
-      readonly corridorAtlasPresentation: 'active';
-      readonly ownerPresentationKind: TOwnerKind;
-    }
-  | {
-      readonly owner: 'composed';
-      readonly fullAssemblyInteractionCorridorReady: boolean;
-      readonly corridorAtlasAuthorityKey: string | null;
-      readonly corridorAtlasPresentation: 'standby' | 'handoff-hold' | undefined;
-      readonly ownerPresentationKind: TOwnerKind;
-    };
-
-export interface TileLoaderState<TFloor, TAtlas, TOwnerKind extends string> {
+export interface TileLoaderState<TFloor, TAtlas, TPresentation> {
   readonly corridorFloor: CorridorFloorLoaderState<TFloor, TAtlas>;
   readonly retryGate: ViewportRetryGateState;
-  readonly presentation: TileLoaderPresentationState<TOwnerKind>;
+  readonly presentation: TPresentation | null;
 }
 
-function emptyPresentationState<
-  TOwnerKind extends string,
->(): TileLoaderPresentationState<TOwnerKind> {
-  return {
-    owner: 'none',
-    fullAssemblyInteractionCorridorReady: null,
-    corridorAtlasAuthorityKey: null,
-    corridorAtlasPresentation: undefined,
-    ownerPresentationKind: null,
-  };
-}
-
-export function createTileLoaderState<TFloor, TAtlas, TOwnerKind extends string>(): TileLoaderState<
+export function createTileLoaderState<TFloor, TAtlas, TPresentation = never>(): TileLoaderState<
   TFloor,
   TAtlas,
-  TOwnerKind
+  TPresentation
 > {
   return {
     corridorFloor: { phase: 'idle', contractGeneration: 0 },
     retryGate: { phase: 'active' },
-    presentation: emptyPresentationState<TOwnerKind>(),
+    presentation: null,
   };
 }
 
-export function activeCorridorFloorAbortController<TFloor, TAtlas, TOwnerKind extends string>(
-  state: TileLoaderState<TFloor, TAtlas, TOwnerKind>
+export function activeCorridorFloorAbortController<TFloor, TAtlas, TPresentation>(
+  state: TileLoaderState<TFloor, TAtlas, TPresentation>
 ): AbortController | null {
   if (state.corridorFloor.phase === 'loading') return state.corridorFloor.abortController;
   if (state.corridorFloor.phase === 'ready') return state.corridorFloor.reloadController;
   return null;
 }
 
-export function beginCorridorFloorLoadTransition<TFloor, TAtlas, TOwnerKind extends string>(
-  state: TileLoaderState<TFloor, TAtlas, TOwnerKind>,
+export function beginCorridorFloorLoadTransition<TFloor, TAtlas, TPresentation>(
+  state: TileLoaderState<TFloor, TAtlas, TPresentation>,
   abortController: AbortController
-): TileLoaderState<TFloor, TAtlas, TOwnerKind> {
+): TileLoaderState<TFloor, TAtlas, TPresentation> {
   if (state.corridorFloor.phase === 'ready') {
     return {
       ...state,
@@ -111,11 +74,11 @@ export function beginCorridorFloorLoadTransition<TFloor, TAtlas, TOwnerKind exte
   };
 }
 
-export function completeCorridorFloorLoadTransition<TFloor, TAtlas, TOwnerKind extends string>(
-  state: TileLoaderState<TFloor, TAtlas, TOwnerKind>,
+export function completeCorridorFloorLoadTransition<TFloor, TAtlas, TPresentation>(
+  state: TileLoaderState<TFloor, TAtlas, TPresentation>,
   floor: TFloor,
   gpuAtlas: TAtlas
-): TileLoaderState<TFloor, TAtlas, TOwnerKind> {
+): TileLoaderState<TFloor, TAtlas, TPresentation> {
   return {
     ...state,
     corridorFloor: {
@@ -128,10 +91,10 @@ export function completeCorridorFloorLoadTransition<TFloor, TAtlas, TOwnerKind e
   };
 }
 
-export function failCorridorFloorLoadTransition<TFloor, TAtlas, TOwnerKind extends string>(
-  state: TileLoaderState<TFloor, TAtlas, TOwnerKind>,
+export function failCorridorFloorLoadTransition<TFloor, TAtlas, TPresentation>(
+  state: TileLoaderState<TFloor, TAtlas, TPresentation>,
   failureReason: string
-): TileLoaderState<TFloor, TAtlas, TOwnerKind> {
+): TileLoaderState<TFloor, TAtlas, TPresentation> {
   if (state.corridorFloor.phase === 'ready') {
     return {
       ...state,
@@ -151,32 +114,32 @@ export function failCorridorFloorLoadTransition<TFloor, TAtlas, TOwnerKind exten
   };
 }
 
-export function disposeTileLoaderState<TFloor, TAtlas, TOwnerKind extends string>(
-  state: TileLoaderState<TFloor, TAtlas, TOwnerKind>
-): TileLoaderState<TFloor, TAtlas, TOwnerKind> {
+export function disposeTileLoaderState<TFloor, TAtlas, TPresentation>(
+  state: TileLoaderState<TFloor, TAtlas, TPresentation>
+): TileLoaderState<TFloor, TAtlas, TPresentation> {
   return {
     corridorFloor: {
       phase: 'idle',
       contractGeneration: state.corridorFloor.contractGeneration,
     },
     retryGate: { phase: 'active' },
-    presentation: emptyPresentationState<TOwnerKind>(),
+    presentation: null,
   };
 }
 
-export function markTileLoaderRetryRequired<TFloor, TAtlas, TOwnerKind extends string>(
-  state: TileLoaderState<TFloor, TAtlas, TOwnerKind>,
+export function markTileLoaderRetryRequired<TFloor, TAtlas, TPresentation>(
+  state: TileLoaderState<TFloor, TAtlas, TPresentation>,
   planKey: string
-): TileLoaderState<TFloor, TAtlas, TOwnerKind> {
+): TileLoaderState<TFloor, TAtlas, TPresentation> {
   return {
     ...state,
     retryGate: { phase: 'retry-required', planKey },
   };
 }
 
-export function clearTileLoaderRetryGate<TFloor, TAtlas, TOwnerKind extends string>(
-  state: TileLoaderState<TFloor, TAtlas, TOwnerKind>
-): TileLoaderState<TFloor, TAtlas, TOwnerKind> {
+export function clearTileLoaderRetryGate<TFloor, TAtlas, TPresentation>(
+  state: TileLoaderState<TFloor, TAtlas, TPresentation>
+): TileLoaderState<TFloor, TAtlas, TPresentation> {
   if (state.retryGate.phase === 'active') return state;
   return {
     ...state,
@@ -184,12 +147,12 @@ export function clearTileLoaderRetryGate<TFloor, TAtlas, TOwnerKind extends stri
   };
 }
 
-export function evaluateTileLoaderViewportGate<TFloor, TAtlas, TOwnerKind extends string>(
-  state: TileLoaderState<TFloor, TAtlas, TOwnerKind>,
+export function evaluateTileLoaderViewportGate<TFloor, TAtlas, TPresentation>(
+  state: TileLoaderState<TFloor, TAtlas, TPresentation>,
   nextPlanKey: string
 ): {
   readonly allowCommit: boolean;
-  readonly nextState: TileLoaderState<TFloor, TAtlas, TOwnerKind>;
+  readonly nextState: TileLoaderState<TFloor, TAtlas, TPresentation>;
 } {
   if (state.retryGate.phase === 'retry-required') {
     if (state.retryGate.planKey === nextPlanKey) {
@@ -200,53 +163,15 @@ export function evaluateTileLoaderViewportGate<TFloor, TAtlas, TOwnerKind extend
   return { allowCommit: true, nextState: state };
 }
 
-export function recordCorridorAtlasPresentation<TFloor, TAtlas, TOwnerKind extends string>(
-  state: TileLoaderState<TFloor, TAtlas, TOwnerKind>,
-  args: {
-    readonly atlasAuthorityKey: string;
-    readonly fullAssemblyInteractionCorridorReady: boolean;
-    readonly ownerPresentationKind: TOwnerKind;
-  }
-): TileLoaderState<TFloor, TAtlas, TOwnerKind> {
-  return {
-    ...state,
-    presentation: {
-      owner: 'corridor-atlas',
-      corridorAtlasAuthorityKey: args.atlasAuthorityKey,
-      corridorAtlasPresentation: 'active',
-      fullAssemblyInteractionCorridorReady: args.fullAssemblyInteractionCorridorReady,
-      ownerPresentationKind: args.ownerPresentationKind,
-    },
-  };
+export function recordTilePresentation<TFloor, TAtlas, TPresentation>(
+  state: TileLoaderState<TFloor, TAtlas, TPresentation>,
+  presentation: TPresentation
+): TileLoaderState<TFloor, TAtlas, TPresentation> {
+  return { ...state, presentation };
 }
 
-export function recordComposedFeedPresentation<TFloor, TAtlas, TOwnerKind extends string>(
-  state: TileLoaderState<TFloor, TAtlas, TOwnerKind>,
-  args: {
-    readonly ownerPresentationKind: TOwnerKind;
-    readonly corridorAtlasAuthorityKey: string | null;
-    readonly corridorAtlasPresentation: 'standby' | 'handoff-hold' | undefined;
-    readonly fullAssemblyInteractionCorridorReady: boolean;
-  }
-): TileLoaderState<TFloor, TAtlas, TOwnerKind> {
-  return {
-    ...state,
-    presentation: {
-      owner: 'composed',
-      ownerPresentationKind: args.ownerPresentationKind,
-      corridorAtlasAuthorityKey: args.corridorAtlasAuthorityKey,
-      corridorAtlasPresentation: args.corridorAtlasPresentation,
-      fullAssemblyInteractionCorridorReady: args.fullAssemblyInteractionCorridorReady,
-    },
-  };
-}
-
-export function shouldBypassCoverageBandMemoForCorridorAtlas<
-  TFloor,
-  TAtlas,
-  TOwnerKind extends string,
->(
-  state: TileLoaderState<TFloor, TAtlas, TOwnerKind>,
+export function shouldBypassCoverageBandMemoForCorridorAtlas<TFloor, TAtlas, TPresentation>(
+  state: TileLoaderState<TFloor, TAtlas, TPresentation>,
   corridorAtlasPhysicallyEligible: boolean
 ): boolean {
   return state.corridorFloor.phase === 'ready' && corridorAtlasPhysicallyEligible;
