@@ -5,6 +5,7 @@ type WorkerReply<T> = { value: T } | { error: Error };
 type WorkerRequestOptions<Message, Result> = {
   reply(message: Message): WorkerReply<Result> | undefined;
   exitError(code: number): Error;
+  waitForTermination?: boolean;
   cancellation?: { signal?: AbortSignal; error(): Error };
   timeout?: { ms: number; message: string };
 };
@@ -35,13 +36,13 @@ export function runWorkerSession<Message, Result>(
       worker.removeListener('error', onError);
       worker.removeListener('exit', onExit);
       cancellation?.signal?.removeEventListener('abort', onAbort);
-      void worker
-        .terminate()
-        .catch(() => undefined)
-        .then(() => {
-          if ('error' in outcome) reject(outcome.error);
-          else resolve(outcome.value);
-        });
+      const settle = () => {
+        if ('error' in outcome) reject(outcome.error);
+        else resolve(outcome.value);
+      };
+      const termination = worker.terminate().catch(() => undefined);
+      if (options.waitForTermination === false) settle();
+      else void termination.then(settle);
     };
     const onMessage = (message: Message) => {
       const outcome = options.reply(message);
