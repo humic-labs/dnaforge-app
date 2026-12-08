@@ -1,16 +1,13 @@
 import '../../test/fixtures/database-electron';
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, expect, vi } from 'vitest';
 import type Database from 'better-sqlite3';
-import { createTestDb } from './test-db';
+import { historicalMigrationTest, migrateDatabase } from './schema-migration-fixture';
 
 vi.mock('../analytics', () => ({ trackEvent: vi.fn() }));
 
-import { ensureSchema, CURRENT_SCHEMA_VERSION } from '../schema';
-
-const V17 = 17;
-
-function seedV17(db: Database.Database): void {
-  db.exec(`
+const it = historicalMigrationTest(
+  17,
+  `
     CREATE TABLE workspaces (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       name TEXT NOT NULL,
@@ -79,9 +76,8 @@ function seedV17(db: Database.Database): void {
     );
     CREATE UNIQUE INDEX idx_catalog_entity_files_one_current
       ON catalog_entity_files(entity_id) WHERE status = 'current';
-  `);
-  db.pragma(`user_version = ${V17}`);
-}
+  `
+);
 
 function insWorkspace(db: Database.Database, id: number, path: string, repoUuid: string | null) {
   db.prepare(
@@ -97,43 +93,40 @@ function insNotebook(db: Database.Database, id: string, wsId: number | null) {
     `INSERT INTO pages (id, title, content, created_at, updated_at) VALUES (?, ?, '{}', 0, 0)`
   ).run(id, id);
 }
-function insFile(db: Database.Database, fileId: string, entityId: string, path: string) {
+
+function seedManagedNotebook(
+  db: Database.Database,
+  id = 'nb-1',
+  fileId = 'f1',
+  workspaceId = 1,
+  root = '/ws-a',
+  repoUuid: string | null = 'repo-a'
+) {
+  insWorkspace(db, workspaceId, root, repoUuid);
+  insNotebook(db, id, workspaceId);
   db.prepare(
     `INSERT INTO catalog_entity_files (id, entity_id, path, file_kind, status, created_at, updated_at)
-     VALUES (?, ?, ?, 'waypoint-notebook', 'current', 0, 0)`
-  ).run(fileId, entityId, path);
+    VALUES (?, ?, ?, 'waypoint-notebook', 'current', 0, 0)`
+  ).run(fileId, id, `${root}/nb/.forge/notebook.json`);
 }
 
-let db: Database.Database | null = null;
-afterEach(() => {
-  db?.close();
-  db = null;
-});
-
-const entityIds = (d: Database.Database) =>
-  (d.prepare(`SELECT id FROM catalog_entities ORDER BY id`).all() as { id: string }[]).map(
-    (r) => r.id
-  );
-const fkViolations = (d: Database.Database) => d.prepare(`PRAGMA foreign_key_check`).all();
+function entityIds(db: Database.Database) {
+  return db.prepare('SELECT id FROM catalog_entities ORDER BY id').pluck().all();
+}
 
 describe('migrateToV18 — workspace-scoped notebook identity', () => {
-  it('re-keys a bare notebook (entity + file + event + link + page) to repo_uuid scope', () => {
-    db = createTestDb();
-    seedV17(db);
-    insWorkspace(db, 1, '/ws-a', 'repo-a');
-    insNotebook(db, 'nb-1', 1);
-    insFile(db, 'f1', 'nb-1', '/ws-a/nb/.forge/notebook.json');
-    db.prepare(
-      `INSERT INTO catalog_entity_events (id, entity_id, event_type, created_at) VALUES ('e1', 'nb-1', 'created', 0)`
-    ).run();
-    db.prepare(
-      `INSERT INTO catalog_entity_links (id, source_entity_id, relation, target_entity_id, created_at, updated_at)
+  it('re-keys a bare notebook (entity + file + event + link + page) to repo_uuid scope', ({
+    db,
+  }) => {
+    seedManagedNotebook(db);
+    db.exec(
+      `INSERT INTO catalog_entity_events (id, entity_id, event_type, created_at) VALUES ('e1', 'nb-1', 'created', 0);
+       INSERT INTO catalog_entity_links (id, source_entity_id, relation, target_entity_id, created_at, updated_at)
        VALUES ('l1', 'nb-1', 'derived-from', 'nb-1', 0, 0)`
-    ).run();
+    );
 
-    ensureSchema(db, ':memory:');
+    migrateDatabase(db);
 
-    expect(db.pragma('user_version', { simple: true })).toBe(CURRENT_SCHEMA_VERSION);
     const newId = 'repo-a::nb-1';
     expect(entityIds(db)).toEqual([newId]);
     expect(db.prepare(`SELECT locator FROM catalog_entities WHERE id = ?`).get(newId)).toEqual({
@@ -153,25 +146,18 @@ describe('migrateToV18 — workspace-scoped notebook identity', () => {
         .get()
     ).toEqual({ source_entity_id: newId, target_entity_id: newId });
     expect(db.prepare(`SELECT id FROM pages`).all()).toEqual([{ id: newId }]);
-    expect(fkViolations(db)).toEqual([]);
   });
 
-  it('falls back to ws<id> scope when the workspace has no repo_uuid', () => {
-    db = createTestDb();
-    seedV17(db);
-    insWorkspace(db, 5, '/ws-b', null);
-    insNotebook(db, 'nb-2', 5);
-    insFile(db, 'f2', 'nb-2', '/ws-b/nb/.forge/notebook.json');
+  it('falls back to ws<id> scope when the workspace has no repo_uuid', ({ db }) => {
+    seedManagedNotebook(db, 'nb-2', 'f2', 5, '/ws-b', null);
 
-    ensureSchema(db, ':memory:');
+    migrateDatabase(db);
 
     expect(entityIds(db)).toEqual(['ws5::nb-2']);
     expect(db.prepare(`SELECT id FROM pages`).all()).toEqual([{ id: 'ws5::nb-2' }]);
   });
 
-  it('leaves designs, null-workspace notebooks, and already-scoped ids untouched', () => {
-    db = createTestDb();
-    seedV17(db);
+  it('leaves designs, null-workspace notebooks, and already-scoped ids untouched', ({ db }) => {
     insWorkspace(db, 1, '/ws-a', 'repo-a');
     db.prepare(
       `INSERT INTO catalog_entities (id, type, name, locator, storage_type, status, workspace_id, created_at, updated_at)
@@ -180,88 +166,58 @@ describe('migrateToV18 — workspace-scoped notebook identity', () => {
     insNotebook(db, 'nb-nows', null);
     insNotebook(db, 'repo-a::nb-already', 1);
 
-    ensureSchema(db, ':memory:');
+    migrateDatabase(db);
 
     expect(entityIds(db).sort()).toEqual(['design-1', 'nb-nows', 'repo-a::nb-already']);
   });
 
-  it('is idempotent — a second run (repair path at CURRENT) re-keys nothing more', () => {
-    db = createTestDb();
-    seedV17(db);
-    insWorkspace(db, 1, '/ws-a', 'repo-a');
-    insNotebook(db, 'nb-1', 1);
-    insFile(db, 'f1', 'nb-1', '/ws-a/nb/.forge/notebook.json');
+  it('is idempotent — a second run (repair path at CURRENT) re-keys nothing more', ({ db }) => {
+    seedManagedNotebook(db);
 
-    ensureSchema(db, ':memory:');
+    migrateDatabase(db);
     const after1 = entityIds(db);
-    ensureSchema(db, ':memory:');
+    migrateDatabase(db);
     expect(entityIds(db)).toEqual(after1);
     expect(after1).toEqual(['repo-a::nb-1']);
-    expect(fkViolations(db)).toEqual([]);
   });
 
-  it('preserves every row across all tables (no data loss)', () => {
-    db = createTestDb();
-    seedV17(db);
-    insWorkspace(db, 1, '/ws-a', 'repo-a');
-    insWorkspace(db, 2, '/ws-b', 'repo-b');
-    insNotebook(db, 'nb-1', 1);
-    insNotebook(db, 'nb-2', 2);
-    insFile(db, 'f1', 'nb-1', '/ws-a/nb/.forge/notebook.json');
-    insFile(db, 'f2', 'nb-2', '/ws-b/nb/.forge/notebook.json');
-    const count = (t: string) =>
-      (db!.prepare(`SELECT COUNT(*) c FROM ${t}`).get() as { c: number }).c;
-    const before = {
-      e: count('catalog_entities'),
-      f: count('catalog_entity_files'),
-      p: count('pages'),
-    };
-
-    ensureSchema(db, ':memory:');
-
-    expect({
-      e: count('catalog_entities'),
-      f: count('catalog_entity_files'),
-      p: count('pages'),
-    }).toEqual(before);
+  it('preserves every row across all tables (no data loss)', ({ db }) => {
+    seedManagedNotebook(db);
+    seedManagedNotebook(db, 'nb-2', 'f2', 2, '/ws-b', 'repo-b');
+    const counts = () =>
+      ['catalog_entities', 'catalog_entity_files', 'pages'].map((table) =>
+        db.prepare(`SELECT COUNT(*) FROM ${table}`).pluck().get()
+      );
+    const before = counts();
+    migrateDatabase(db);
+    expect(counts()).toEqual(before);
     expect(entityIds(db).sort()).toEqual(['repo-a::nb-1', 'repo-b::nb-2']);
-    expect(fkViolations(db)).toEqual([]);
   });
 
-  it('re-keys a page @-mention locator in entity_references (SSOT soft ref, #7)', () => {
-    db = createTestDb();
-    seedV17(db);
-    insWorkspace(db, 1, '/ws-a', 'repo-a');
-    insNotebook(db, 'nb-1', 1);
-    insFile(db, 'f1', 'nb-1', '/ws-a/nb/.forge/notebook.json');
+  it('re-keys a page @-mention locator in entity_references (SSOT soft ref, #7)', ({ db }) => {
+    seedManagedNotebook(db);
     db.prepare(
       `INSERT INTO entity_references (id, entity_type, display_label, locator, source, status, created_at, updated_at)
        VALUES ('ref1', 'page', 'NB', 'entity://page/nb-1', 'ai', 'created', 0, 0)`
     ).run();
 
-    ensureSchema(db, ':memory:');
+    migrateDatabase(db);
 
     expect(db.prepare(`SELECT locator FROM entity_references WHERE id = 'ref1'`).get()).toEqual({
       locator: 'entity://page/repo-a::nb-1',
     });
   });
 
-  it('does NOT wedge the upgrade when the target scoped id already exists in pages', () => {
-    db = createTestDb();
-    seedV17(db);
-    insWorkspace(db, 1, '/ws-a', 'repo-a');
-    insNotebook(db, 'nb-x', 1);
-    insFile(db, 'f1', 'nb-x', '/ws-a/nb/.forge/notebook.json');
+  it('does NOT wedge the upgrade when the target scoped id already exists in pages', ({ db }) => {
+    seedManagedNotebook(db, 'nb-x');
     db.prepare(
       `INSERT INTO pages (id, title, content, created_at, updated_at) VALUES ('repo-a::nb-x', 'preexisting', '{}', 0, 0)`
     ).run();
 
-    expect(() => ensureSchema(db!, ':memory:')).not.toThrow();
-    expect(db.pragma('user_version', { simple: true })).toBe(CURRENT_SCHEMA_VERSION);
+    migrateDatabase(db);
     expect(entityIds(db)).toContain('nb-x');
     expect(db.prepare(`SELECT title FROM pages WHERE id = 'repo-a::nb-x'`).get()).toEqual({
       title: 'preexisting',
     });
-    expect(fkViolations(db)).toEqual([]);
   });
 });

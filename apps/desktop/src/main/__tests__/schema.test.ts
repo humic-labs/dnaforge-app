@@ -4,6 +4,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { ensureSchema, CURRENT_SCHEMA_VERSION } from '../schema';
 import { SchemaVersionTooNewError } from '../native-module-error';
 import { createTestDb } from './test-db';
+import { migrateDatabase } from './schema-migration-fixture';
 import type Database from 'better-sqlite3';
 
 let db: Database.Database;
@@ -443,64 +444,47 @@ describe('ensureSchema', () => {
     }
   });
 
-  it('repairs the provider conversation handle onto an already-current database', () => {
+  function repairCurrentDatabase(removedSchema: string) {
     ensureSchema(db, ':memory:');
-    db.exec('ALTER TABLE agent_sessions DROP COLUMN provider_conversation_id');
+    db.exec(removedSchema);
     db.pragma(`user_version = ${CURRENT_SCHEMA_VERSION}`);
+    migrateDatabase(db);
+  }
 
-    ensureSchema(db, ':memory:');
+  it('repairs the provider conversation handle onto an already-current database', () => {
+    repairCurrentDatabase('ALTER TABLE agent_sessions DROP COLUMN provider_conversation_id');
 
     expect(getColumnNames(db, 'agent_sessions')).toContain('provider_conversation_id');
-    expect(db.pragma('user_version', { simple: true })).toBe(CURRENT_SCHEMA_VERSION);
   });
 
   it('repairs the capsule table after the v22 branch collision on an already-current database', () => {
-    ensureSchema(db, ':memory:');
-    db.exec('DROP TABLE agent_state_capsules');
-    db.pragma(`user_version = ${CURRENT_SCHEMA_VERSION}`);
-
-    ensureSchema(db, ':memory:');
+    repairCurrentDatabase('DROP TABLE agent_state_capsules');
 
     expect(getTableNames(db)).toContain('agent_state_capsules');
-    expect(db.pragma('user_version', { simple: true })).toBe(CURRENT_SCHEMA_VERSION);
   });
 
   it('repairs the placement table on an already-current database', () => {
-    ensureSchema(db, ':memory:');
-    db.exec('DROP TABLE catalog_workspace_placements');
-    db.pragma(`user_version = ${CURRENT_SCHEMA_VERSION}`);
-
-    ensureSchema(db, ':memory:');
+    repairCurrentDatabase('DROP TABLE catalog_workspace_placements');
 
     expect(getTableNames(db)).toContain('catalog_workspace_placements');
     expect(getIndexNames(db)).toContain('idx_catalog_workspace_placements_active_sibling');
-    expect(db.pragma('user_version', { simple: true })).toBe(CURRENT_SCHEMA_VERSION);
   });
 
   it('repairs the SSH endpoint table on an already-current organization-v38 database', () => {
-    ensureSchema(db, ':memory:');
-    db.exec('DROP TABLE remote_endpoint_profiles');
-    db.pragma(`user_version = ${CURRENT_SCHEMA_VERSION}`);
-
-    ensureSchema(db, ':memory:');
+    repairCurrentDatabase('DROP TABLE remote_endpoint_profiles');
 
     expect(getTableNames(db)).toContain('remote_endpoint_profiles');
     expect(getIndexNames(db)).toContain('idx_remote_endpoint_profiles_recent');
     expect(getTableNames(db)).toContain('org_registry_sync_state');
-    expect(db.pragma('user_version', { simple: true })).toBe(CURRENT_SCHEMA_VERSION);
   });
 
   it('repairs the organization tables on an already-current SSH-v38 database', () => {
-    ensureSchema(db, ':memory:');
-    db.exec(`
+    repairCurrentDatabase(`
       DROP TABLE org_registry_conflicts;
       DROP TABLE org_registry_outbox;
       DROP TABLE org_registry_cache;
       DROP TABLE org_registry_sync_state;
     `);
-    db.pragma(`user_version = ${CURRENT_SCHEMA_VERSION}`);
-
-    ensureSchema(db, ':memory:');
 
     expect(getTableNames(db)).toEqual(
       expect.arrayContaining([
@@ -511,7 +495,6 @@ describe('ensureSchema', () => {
         'org_registry_conflicts',
       ])
     );
-    expect(db.pragma('user_version', { simple: true })).toBe(CURRENT_SCHEMA_VERSION);
   });
 
   it('fresh database starts at user_version 0 and migrates to current', () => {
