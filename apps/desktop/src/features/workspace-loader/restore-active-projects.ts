@@ -5,40 +5,7 @@ import {
 } from './workspace-telemetry';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
 import { isExampleWorkspaceEntry } from './example-workspace-identity';
-import type { WorkspaceLibraryEntry } from './workspace-library';
 import type { ProjectEditFolder } from './project-edit-folders';
-
-export function restoreActiveProjects(entries: readonly WorkspaceLibraryEntry[]): void {
-  for (const entry of entries) {
-    if (
-      entry.rootState ||
-      entry.archivedAt != null ||
-      entry.trashedAt != null ||
-      isExampleWorkspaceEntry(entry)
-    ) {
-      continue;
-    }
-    const lifecycle = beginRestorationObservation(entry.repoPath, entry.access === 'reference');
-    const name = entry.name.trim();
-    useWorkspaceStore.getState().addFolder(entry.repoPath, name, {
-      pinned: entry.access === 'reference',
-    });
-    if (name) useWorkspaceStore.getState().renameFolder(entry.repoPath, name);
-    finishRestorationObservation(entry.repoPath, lifecycle);
-    if (
-      entry.access === 'reference' &&
-      useWorkspaceStore
-        .getState()
-        .folders.some((folder) => folder.path === entry.repoPath && !folder.pinned)
-    ) {
-      useWorkspaceStore.setState((state) => ({
-        folders: state.folders.map((folder) =>
-          folder.path === entry.repoPath && !folder.pinned ? { ...folder, pinned: true } : folder
-        ),
-      }));
-    }
-  }
-}
 
 export function restoreRegisteredActiveProjects(entries: readonly ProjectEditFolder[]): void {
   for (const entry of entries) {
