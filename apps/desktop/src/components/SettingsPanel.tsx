@@ -990,7 +990,7 @@ function AISettingsSection({
               {...settingsSubsectionProps('ai-skills')}
               testId="settings-ai-agent-capabilities"
             >
-              <AgentExtensionsPanel conversationId={conversationId} view="overview" />
+              <AgentExtensionsPanel conversationId={conversationId} />
             </SettingsSubsection>
             <SettingsSubsection
               {...settingsSubsectionProps('app-permissions')}
