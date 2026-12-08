@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
-import { getServiceLogger } from '@/lib/service-logger-instance';
-import { createDebugSnapshot, type CaptureResult } from '@/shared/utils/debug-snapshot';
-import { platform } from '../platform';
+import { captureDebugSnapshot } from '../lib/capture-debug-snapshot';
+
+type CaptureResult = Awaited<ReturnType<typeof captureDebugSnapshot>>;
 
 interface UseDebugSnapshotOptions {
   getAppState?: () => Record<string, unknown>;
@@ -26,40 +26,7 @@ export function useDebugSnapshot(options: UseDebugSnapshotOptions = {}): UseDebu
 
       setIsCapturing(true);
       try {
-        const appData = await platform().path.appDataDir();
-        const snapshotDir = `${appData}/snapshots`;
-
-        try {
-          await platform().fs.mkdir(snapshotDir, { recursive: true });
-        } catch {}
-
-        const logger = await getServiceLogger();
-
-        const snapshot = createDebugSnapshot({
-          snapshotDir,
-          fileOps: {
-            async writeFile(path: string, content: string): Promise<void> {
-              await platform().fs.writeTextFile(path, content);
-            },
-            async ensureDir(path: string): Promise<void> {
-              try {
-                await platform().fs.mkdir(path, { recursive: true });
-              } catch {}
-            },
-            async listFiles(dir: string): Promise<string[]> {
-              try {
-                const entries = await platform().fs.readDir(dir);
-                return entries.filter((e) => e.isFile).map((e) => e.name);
-              } catch {
-                return [];
-              }
-            },
-          },
-          getRecentServiceCalls: () => logger.getRecentCalls(10),
-          getAppState,
-        });
-
-        const result = await snapshot.capture({ note });
+        const result = await captureDebugSnapshot(getAppState, note);
         setLastSnapshotPath(result.filePath);
         onCapture?.(result);
 
