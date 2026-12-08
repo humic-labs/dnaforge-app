@@ -1,7 +1,9 @@
+export function desktopUnavailable(message: string): never {
+  throw new Error(message);
+}
+
 export function unavailableAsync(message: string): () => Promise<never> {
-  return async () => {
-    throw new Error(message);
-  };
+  return async () => desktopUnavailable(message);
 }
 
 export function createUnavailablePort<T extends object>(
