@@ -8,7 +8,6 @@ import {
   unlinkSync,
   renameSync,
   rmSync,
-  utimesSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -16,7 +15,6 @@ import { join } from 'node:path';
 
 import { openFileTestDb, openReadonlyFileTestDb } from './__tests__/test-db';
 import {
-  findNewestCompatibleBackup,
   reconcileInterruptedDatabaseRestore,
   reinstateNewerPreservedDatabase,
   resetIsolatedDatabase,
@@ -60,42 +58,6 @@ function readSentinel(path: string): string {
 }
 
 describe('database refusal recovery', () => {
-  it('offers the newest backup whose schema this build can understand', () => {
-    const dbPath = setup();
-    const old = join(dir, 'dnaforge-backup-v16-100.db');
-    const compatible = join(dir, 'dnaforge-backup-v19-200.db');
-    const tooNew = join(dir, 'dnaforge-backup-v20-300.db');
-    createDatabase(old, 16, 'old');
-    createDatabase(compatible, 19, 'compatible');
-    createDatabase(tooNew, 20, 'too-new');
-    utimesSync(old, 300, 300);
-    utimesSync(compatible, 100, 100);
-    utimesSync(tooNew, 200, 200);
-
-    expect(findNewestCompatibleBackup(dbPath, 19, deps)).toMatchObject({
-      path: compatible,
-      schemaVersion: 19,
-    });
-  });
-
-  it('rejects corrupt and filename/schema-mismatched backup candidates', () => {
-    const dbPath = setup();
-    const compatible = join(dir, 'dnaforge-backup-v18-good.db');
-    const corrupt = join(dir, 'dnaforge-backup-v19-corrupt.db');
-    const mismatched = join(dir, 'dnaforge-backup-v19-mismatch.db');
-    createDatabase(compatible, 18, 'compatible');
-    writeFileSync(corrupt, 'not a SQLite database');
-    createDatabase(mismatched, 18, 'mismatched');
-    utimesSync(compatible, 100, 100);
-    utimesSync(corrupt, 300, 300);
-    utimesSync(mismatched, 200, 200);
-
-    expect(findNewestCompatibleBackup(dbPath, 19, deps)).toMatchObject({
-      path: compatible,
-      schemaVersion: 18,
-    });
-  });
-
   it('restores only after preserving the newer live database and sidecars', () => {
     const dbPath = setup();
     const backupPath = join(dir, 'dnaforge-backup-v19-100.db');
@@ -224,12 +186,17 @@ describe('database refusal recovery', () => {
     expect(existsSync(dbPath + '.restore-intent.json')).toBe(false);
   });
 
-  it('refuses an invalid backup before moving the live database', () => {
+  it.each([
+    ['truncated', 19, null],
+    ['mismatched', 19, 18],
+    ['newer', 21, 21],
+  ] as const)('refuses a %s backup before moving the live database', (label, filenameVersion, version) => {
     const dbPath = setup();
-    const backupPath = join(dir, 'dnaforge-backup-v19-corrupt.db');
+    const backupPath = join(dir, `dnaforge-backup-v${filenameVersion}-${label}.db`);
     createDatabase(dbPath, 20, 'newer-live');
     const liveBytes = readFileSync(dbPath);
-    writeFileSync(backupPath, 'truncated');
+    if (version === null) writeFileSync(backupPath, 'truncated');
+    else createDatabase(backupPath, version, label);
 
     expect(() =>
       restoreDatabaseBackupNonDestructively(dbPath, backupPath, 20, 19, 1234, deps)
