@@ -4,7 +4,7 @@ import { useCallback, useMemo, useRef, useState, useEffect, useLayoutEffect } fr
 import type { Cell, CellPosition, CellSpan, ColumnSort, SelectionRange } from '../types';
 import { TableCell } from './TableCell';
 import { useKeyboardNav } from '../hooks/useKeyboardNav';
-import { useColumnResize } from '../hooks/useColumnResize';
+import { MIN_COL_WIDTH, useColumnResize } from '../hooks/useColumnResize';
 import { useOverflowXWhenNeeded } from '../hooks/useOverflowXWhenNeeded';
 import { useRowResize, autoFitColumnWidth } from '../hooks/useRowResize';
 import { useFormatting } from '../hooks/useFormatting';
@@ -69,7 +69,6 @@ interface EditingColumnLabelState {
 const GHOST_ROWS = 50;
 const GHOST_COLS = 10;
 
-const MIN_COL_WIDTH = 40;
 const COLUMN_LABEL_SELECTION_ROW = -1;
 const NOOP = () => {};
 const NOOP_FALSE = () => false;
