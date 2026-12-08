@@ -14,13 +14,7 @@ const io = vi.hoisted(() => ({
   align: vi.fn<typeof callPairwiseCircularAware>(),
 }));
 vi.mock('../../../hooks/useMockedFileSystem', () => ({
-  getFileSystem: async () =>
-    ({
-      readFile: io.readFile,
-      readTextFile: io.readTextFile,
-      readDir: async () => [],
-      exists: async () => true,
-    }) satisfies Awaited<ReturnType<typeof getFileSystem>>,
+  getFileSystem: async (): ReturnType<typeof getFileSystem> => io,
 }));
 vi.mock('../../alignment-manager/utils/circular-alignment', () => ({
   callPairwiseCircularAware: io.align,

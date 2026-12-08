@@ -26,8 +26,6 @@ vi.mock('../../../hooks/useMockedFileSystem', () => ({
       readTextFile: async () => {
         throw new Error('AB1_BINARY_READ_REQUIRED');
       },
-      readDir: async () => [],
-      exists: async () => true,
     }) satisfies Awaited<ReturnType<typeof getFileSystem>>,
 }));
 
