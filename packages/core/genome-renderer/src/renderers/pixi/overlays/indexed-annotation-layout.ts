@@ -3,7 +3,6 @@ import type { PathMapper } from '../shared/path-mapper';
 import type { UnifiedLayout } from '../shared/track-layout';
 import {
   ANNOTATION_BAR_HEIGHT,
-  ANNOTATION_LANE_TOTAL,
   getAnnotationLaneEnvelope,
   resolveAnnotationTrackContract,
   type TrackContract,
@@ -14,7 +13,6 @@ import { smoothstep } from './annotation-lod-policy';
 import { CDS_GLYPH_STYLE, indexedCdsBodyHeight } from '@waypoint/sequence-utils/rendering';
 
 export const CDS_LINE_HEIGHT = CDS_GLYPH_STYLE.replacementTopEdgeHeight;
-export const RETAINED_TRANSCRIPT_VERTICAL_CULL_MARGIN_PX = ANNOTATION_LANE_TOTAL;
 
 export type AnnotationRenderKeyParts = Record<string, string>;
 
@@ -126,20 +124,6 @@ export function retainedLinearTranscriptFeatureKey(
   g.__webglFeatureKeyMs = (g.__webglFeatureKeyMs ?? 0) + (performance.now() - t0);
   g.__webglFeatureKeyCalls = (g.__webglFeatureKeyCalls ?? 0) + 1;
   return result;
-}
-
-export function isRetainedTranscriptLaneVisible(
-  host: OverlayLayoutHost,
-  feature: Feature,
-  path: PathMapper,
-  state: RenderState
-): boolean {
-  if (path.isArcMode) return true;
-  const env = featureEnvelope(host, feature);
-  if (!env) return false;
-  const y = path.featureLabelPosAt(path.viewStartBp, env.centerOffset).y;
-  const margin = Math.max(RETAINED_TRANSCRIPT_VERTICAL_CULL_MARGIN_PX, env.halfHeight);
-  return y + env.halfHeight + margin >= 0 && y - env.halfHeight - margin <= state.height;
 }
 
 export function cdsDetailProgress(host: OverlayLayoutHost): number {
