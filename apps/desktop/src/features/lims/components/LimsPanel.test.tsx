@@ -16,7 +16,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import type Database from 'better-sqlite3';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { LimsPanel } from './LimsPanel';
 import { emitLimsRegistryChanged } from '../events';
 import type {
@@ -2157,23 +2157,17 @@ describe('LIMS panel workflows', () => {
       .find((row) => row.getAttribute('data-entry-path') === destinationDir);
     if (!destinationRow) throw new Error('nested destination row did not render');
     fireEvent.click(destinationRow);
-    const onImportChanged = vi.fn();
-    const unsubscribe = mocks.importReview!.onChanged(onImportChanged);
-    try {
-      const apply = await screen.findByTestId('lims-import-apply');
-      await waitFor(() => expect(apply).toBeEnabled());
-      fireEvent.click(apply);
-      await waitFor(() =>
-        expect(onImportChanged).toHaveBeenCalledWith(
-          expect.objectContaining({
-            workspaceRoot,
-            phase: expect.stringMatching(/^(applied|partial|failed)$/),
-          })
-        )
-      );
-    } finally {
-      unsubscribe();
-    }
+    const completed = Promise.withResolvers<void>();
+    const unsubscribe = mocks.importReview!.onChanged(({ workspaceRoot: root, phase }) => {
+      if (root === workspaceRoot && ['applied', 'partial', 'failed'].includes(phase)) {
+        completed.resolve();
+      }
+    });
+    onTestFinished(unsubscribe);
+    const apply = await screen.findByTestId('lims-import-apply');
+    await waitFor(() => expect(apply).toBeEnabled());
+    fireEvent.click(apply);
+    await completed.promise;
 
     await waitFor(() => expect(mocks.recordImportedPrimers).toHaveBeenCalledTimes(1));
     const [plan, destination] = mocks.recordImportedPrimers.mock.calls[0];
