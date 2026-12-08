@@ -1,3 +1,4 @@
+import { createWorkingCopyMigration, writeWorkingCopyRecord } from './working-copy-records';
 import { createPrimerBindingOwnershipStore } from '../shared/primer-artifacts/primer-binding-ownership';
 import { createNativeCatalogDatabase } from './native-catalog-repository';
 import { ensureSequenceIndexInDb } from './sequence-index-command';
@@ -12,17 +13,7 @@ import {
 } from './scientific-document-reader';
 import { NativeDocumentCommandError } from '../shared/native-document-error';
 import { createHash, randomUUID } from 'node:crypto';
-import {
-  access,
-  mkdir,
-  open,
-  readFile,
-  readdir,
-  realpath,
-  rename,
-  rm,
-  stat,
-} from 'node:fs/promises';
+import { readFile, readdir, realpath, stat } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import type Database from 'better-sqlite3';
@@ -39,7 +30,6 @@ import { parseSequenceFileAsDocument, isBinarySequencePath } from '../shared/par
 import { HARD_CAP_BYTES } from '../shared/oversized-guard';
 import { saveSequenceDocumentWithLineage } from './sequence-document-save';
 import { commitSequenceDocumentHistory } from './sequence-document-history';
-import { syncDirectory } from './fs-durability';
 import { createKeyedMutex } from './workspace-git/keyed-mutex';
 import { persistRichPastePrimerBindingsInMain } from './native-rich-paste-primer-bindings';
 import { createSequenceIdentityRepository } from '../db/sequence-identity-repository';
@@ -69,56 +59,12 @@ export function createNativeSequenceWorkingCopies(options: {
     join(directory(), createHash('sha256').update(id).digest('hex') + '.identity.json');
   const hash = (content: Uint8Array) =>
     `sha256:${createHash('sha256').update(content).digest('hex')}`;
-  const writeJson = async (path: string, value: unknown) => {
-    await mkdir(directory(), { recursive: true, mode: 0o700 });
-    const temporary = path + '.' + randomUUID() + '.tmp',
-      file = await open(temporary, 'wx', 0o600);
-    try {
-      await file.writeFile(JSON.stringify(value), 'utf8');
-      await file.sync();
-    } finally {
-      await file.close();
-    }
-    try {
-      await rename(temporary, path);
-      await syncDirectory(directory());
-    } catch (error) {
-      await rm(temporary, { force: true });
-      throw error;
-    }
-  };
-  let legacyRunning = false,
-    legacyState: { pendingIds: readonly string[] } | undefined;
-  const legacyPath = () => join(directory(), 'legacy-migration-v1.json');
-  const currentLegacyMigration = async () => {
-    if (legacyRunning) return undefined;
-    if (legacyState) return legacyState;
-    try {
-      const record: unknown = JSON.parse(await readFile(legacyPath(), 'utf8'));
-      if (
-        !record ||
-        typeof record !== 'object' ||
-        !('complete' in record) ||
-        record.complete !== true ||
-        !('pendingIds' in record) ||
-        !Array.isArray(record.pendingIds) ||
-        record.pendingIds.some((id) => typeof id !== 'string')
-      )
-        throw new Error('The native sequence migration record is invalid.');
-      legacyState = { pendingIds: record.pendingIds as string[] };
-      return legacyState;
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-    }
-    try {
-      await access(join(options.profileDirectory(), 'IndexedDB'));
-      return undefined;
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-      legacyState = { pendingIds: [] };
-      return legacyState;
-    }
-  };
+  const legacyMigration = createWorkingCopyMigration(
+    () => options.profileDirectory(),
+    'sequence-working-copies',
+    'pendingIds',
+    'The native sequence migration record is invalid.'
+  );
   const resolve = async (id: string, mutating: boolean): Promise<NativeSequenceScope> => {
     const database = options.db();
     const readBinding = () =>
@@ -279,24 +225,20 @@ export function createNativeSequenceWorkingCopies(options: {
       }
       return false;
     },
-    beginLegacyMigration() {
-      legacyRunning = true;
-    },
+    beginLegacyMigration: legacyMigration.begin,
     async completeLegacyMigration(pendingIds) {
       if (pendingIds.length > 10000 || pendingIds.some((id) => !id.trim() || /[\\/]/.test(id)))
         throw new Error('Invalid native sequence migration results.');
-      await writeJson(legacyPath(), { version: 1, complete: true, pendingIds });
-      legacyState = { pendingIds: [...pendingIds] };
-      legacyRunning = false;
+      await legacyMigration.complete(pendingIds);
     },
     async beforeExecute(documentId, operation) {
-      const state = await currentLegacyMigration();
+      const state = await legacyMigration.pending();
       if (!state)
         throw new Error(
           'LEGACY_SEQUENCE_DRAFT_MIGRATION_REQUIRED: Start the desktop once to transfer its earlier sequence recovery records.'
         );
       if (
-        state.pendingIds.includes(documentId) &&
+        state.includes(documentId) &&
         !['inspect', 'discard', 'restore-recovery', 'reload'].includes(operation)
       )
         throw new Error(
@@ -542,19 +484,19 @@ export function createNativeSequenceWorkingCopies(options: {
     storeRecord: (record) =>
       locks(record.documentId, async () => {
         const metadata = { documentId: record.documentId, path: record.path, dirty: record.dirty };
-        if (record.dirty) await writeJson(metadataPath(record.documentId), metadata);
-        await writeJson(recordPath(record.documentId), record);
-        if (!record.dirty) await writeJson(metadataPath(record.documentId), metadata);
+        if (record.dirty) await writeWorkingCopyRecord(metadataPath(record.documentId), metadata);
+        await writeWorkingCopyRecord(recordPath(record.documentId), record);
+        if (!record.dirty) await writeWorkingCopyRecord(metadataPath(record.documentId), metadata);
       }),
     async assertRecoveryClean(path) {
-      const legacy = await currentLegacyMigration();
+      const legacy = await legacyMigration.pending();
       if (!legacy)
         throw new Error(
           'LEGACY_SEQUENCE_DRAFT_MIGRATION_REQUIRED: Transfer the earlier sequence recovery records before changing project lifecycle.'
         );
       const canonical = workspaceMutationRootIdentity(path),
         canonicalPrefix = canonical.replace(/[\\/]+$/, '') + '/';
-      for (const documentId of legacy.pendingIds) {
+      for (const documentId of legacy) {
         const rows = options
           .db()
           .prepare("SELECT path FROM catalog_entity_files WHERE entity_id=? AND status='current'")

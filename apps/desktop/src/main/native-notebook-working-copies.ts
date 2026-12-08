@@ -1,3 +1,4 @@
+import { createWorkingCopyMigration, writeWorkingCopyRecord } from './working-copy-records';
 import { TABLE_REFERENCE_NOTEBOOK_BLOCK } from '../shared/table-reference-notebook-contract';
 import { notebookTableReference, tableDocumentKey } from '../shared/table-document-reference';
 import { createNotebookTableAliases } from './notebook-table-aliases';
@@ -9,7 +10,7 @@ import type { RegisteredProjectAuthority } from './registered-project-authority'
 import { prepareNotebookReferenceInsertion } from './notebook-reference-insertion';
 import { resolvePortablePrimerReferencePath } from '../shared/primer-reference-path';
 import { createHash, randomUUID } from 'node:crypto';
-import { access, lstat, mkdir, open, readFile, readdir, rename, rm, stat } from 'node:fs/promises';
+import { access, lstat, mkdir, readFile, readdir, rename, rm, stat } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
 import type Database from 'better-sqlite3';
 import {
@@ -115,24 +116,6 @@ export function createNativeNotebookWorkingCopies(options: {
     join(directory(), createHash('sha256').update(id).digest('hex') + '.json');
   const identityPath = (id: string) =>
     join(directory(), createHash('sha256').update(id).digest('hex') + '.identity.json');
-  const writeJson = async (path: string, value: unknown) => {
-    await mkdir(directory(), { recursive: true, mode: 0o700 });
-    const temporary = path + '.' + randomUUID() + '.tmp',
-      file = await open(temporary, 'wx', 0o600);
-    try {
-      await file.writeFile(JSON.stringify(value), 'utf8');
-      await file.sync();
-    } finally {
-      await file.close();
-    }
-    try {
-      await rename(temporary, path);
-      await syncDirectory(directory());
-    } catch (error) {
-      await rm(temporary, { force: true });
-      throw error;
-    }
-  };
   const under = (path: string, root: string) => {
     const rel = relative(root, path);
     return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
@@ -471,36 +454,12 @@ export function createNativeNotebookWorkingCopies(options: {
       promise: Promise<import('../shared/notebook-document').NotebookDocumentSnapshot>;
     }
   >();
-  let legacyRunning = false,
-    legacyState: { pendingIds: readonly string[] } | undefined;
-  const legacyPath = () => join(directory(), 'legacy-migration-v1.json');
-  const currentLegacyMigration = async () => {
-    if (legacyRunning) return undefined;
-    if (legacyState) return legacyState;
-    try {
-      const record: unknown = JSON.parse(await readFile(legacyPath(), 'utf8'));
-      if (
-        !record ||
-        typeof record !== 'object' ||
-        !('complete' in record) ||
-        record.complete !== true ||
-        !('pendingIds' in record) ||
-        !Array.isArray(record.pendingIds) ||
-        record.pendingIds.some((id) => typeof id !== 'string')
-      )
-        throw new Error('The notebook draft migration record is invalid.');
-      return (legacyState = { pendingIds: record.pendingIds as string[] });
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-    }
-    try {
-      await access(join(options.profileDirectory(), 'IndexedDB'));
-      return undefined;
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-      return (legacyState = { pendingIds: [] });
-    }
-  };
+  const legacyMigration = createWorkingCopyMigration(
+    () => options.profileDirectory(),
+    'notebook-working-copies',
+    'pendingIds',
+    'The notebook draft migration record is invalid.'
+  );
   const conflictRecovery = createNotebookConflictRecovery(options);
   const readRetainedRecord = async (id: string): Promise<NativeNotebookRecord | undefined> => {
     try {
@@ -663,8 +622,8 @@ export function createNativeNotebookWorkingCopies(options: {
       }
     }
     if (record?.dirty && !resuming) return { scope, migrated: false };
-    const state = await currentLegacyMigration();
-    const ready = resuming || Boolean(state && !state.pendingIds.includes(scope.documentId));
+    const state = await legacyMigration.pending();
+    const ready = resuming || Boolean(state && !state.includes(scope.documentId));
     if (!ready && !assertScanningProject) return { scope, migrated: false };
 
     const change = async (publish: () => Promise<boolean>) => {
@@ -940,9 +899,7 @@ export function createNativeNotebookWorkingCopies(options: {
     prepareTableAliases: tableAliases.prepare,
     inspectConflict: (scope) => conflictRecovery.inspect(scope),
     resolveConflict: (scope, request) => conflictRecovery.resolve(scope, request),
-    beginLegacyMigration() {
-      legacyRunning = true;
-    },
+    beginLegacyMigration: legacyMigration.begin,
     async completeLegacyMigration(pendingIds) {
       if (pendingIds.length > 10000 || pendingIds.some((id) => !id.trim() || /[\\/]/.test(id)))
         throw new NativeDocumentCommandError(
@@ -950,12 +907,10 @@ export function createNativeNotebookWorkingCopies(options: {
           'Invalid notebook draft migration identities.',
           false
         );
-      await writeJson(legacyPath(), { version: 1, complete: true, pendingIds });
-      legacyState = { pendingIds: [...pendingIds] };
-      legacyRunning = false;
+      await legacyMigration.complete(pendingIds);
     },
     async beforeExecute(id, operation) {
-      const state = await currentLegacyMigration();
+      const state = await legacyMigration.pending();
       if (!state)
         throw new NativeDocumentCommandError(
           'LEGACY_NOTEBOOK_DRAFT_MIGRATION_REQUIRED',
@@ -963,7 +918,7 @@ export function createNativeNotebookWorkingCopies(options: {
           false
         );
       if (
-        state.pendingIds.includes(id) &&
+        state.includes(id) &&
         !['inspect', 'discard', 'restore-recovery', 'reload'].includes(operation)
       )
         throw new NativeDocumentCommandError(
@@ -973,14 +928,14 @@ export function createNativeNotebookWorkingCopies(options: {
         );
     },
     async assertRecoveryClean(path) {
-      const state = await currentLegacyMigration();
+      const state = await legacyMigration.pending();
       if (!state)
         throw new NativeDocumentCommandError(
           'LEGACY_NOTEBOOK_DRAFT_MIGRATION_REQUIRED',
           'Earlier notebook recovery records must be transferred before project lifecycle changes.',
           false
         );
-      for (const id of state.pendingIds) {
+      for (const id of state) {
         const rows = options
           .db()
           .prepare("SELECT path FROM catalog_entity_files WHERE entity_id=? AND status='current'")
@@ -1376,9 +1331,9 @@ export function createNativeNotebookWorkingCopies(options: {
     loadRecord: readRetainedRecord,
     async storeRecord(record) {
       const identity = { documentId: record.documentId, path: record.path, dirty: record.dirty };
-      if (record.dirty) await writeJson(identityPath(record.documentId), identity);
-      await writeJson(recordPath(record.documentId), record);
-      if (!record.dirty) await writeJson(identityPath(record.documentId), identity);
+      if (record.dirty) await writeWorkingCopyRecord(identityPath(record.documentId), identity);
+      await writeWorkingCopyRecord(recordPath(record.documentId), record);
+      if (!record.dirty) await writeWorkingCopyRecord(identityPath(record.documentId), identity);
     },
     async retainedDirty() {
       const entries = await readdir(directory()).catch((error: NodeJS.ErrnoException) => {
@@ -1814,7 +1769,7 @@ export function createNativeNotebookWorkingCopies(options: {
           workspaceRoot: root,
           state,
         });
-        await writeJson(receiptPath, receipt('creating'));
+        await writeWorkingCopyRecord(receiptPath, receipt('creating'));
         try {
           return await withKnownWorkspacePathMutation(options.db(), [root], async () => {
             assertCurrent();
@@ -1835,7 +1790,7 @@ export function createNativeNotebookWorkingCopies(options: {
               }
             }
             created = true;
-            await writeJson(receiptPath, receipt('creating'));
+            await writeWorkingCopyRecord(receiptPath, receipt('creating'));
             assertCurrent();
             const saved = await publishNotebookPackageV2InMain(
               {
@@ -1888,13 +1843,13 @@ export function createNativeNotebookWorkingCopies(options: {
                 operationId: requestId,
               })
             );
-            await writeJson(receiptPath, receipt('created'));
+            await writeWorkingCopyRecord(receiptPath, receipt('created'));
             settled = true;
             return owner.execute({ documentId: id, operation: { kind: 'inspect-copy' } });
           });
         } catch (error) {
           try {
-            await writeJson(
+            await writeWorkingCopyRecord(
               receiptPath,
               receipt(settled ? 'created' : created ? 'partial' : 'refused')
             );
