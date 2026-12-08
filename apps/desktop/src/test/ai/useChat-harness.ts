@@ -93,7 +93,6 @@ vi.mock('../../db', async () => {
     getChatTurns: vi.fn(async () => []),
     createChatTurnWithUserMessage: vi.fn(async () => undefined),
     commitChatTurnTerminalState: vi.fn(async () => ({ committed: true })),
-    updateChatTurnStatus: vi.fn(async () => undefined),
     addMessage: vi.fn(async () => undefined),
     updateConversationRoute: vi.fn(async () => undefined),
     deleteConversation: vi.fn(async () => undefined),
