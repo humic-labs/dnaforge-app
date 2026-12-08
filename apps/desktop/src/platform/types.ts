@@ -71,63 +71,31 @@ import type {
 } from '../shared/remote-genomics-ipc';
 import type { NativeDocumentWorkspaceRootsRequest } from '../shared/native-document-workspaces';
 import type { WorkspaceRendererMutationEvents } from '../shared/workspace-renderer-mutation';
-import type { GenericMainSendChannel, MainSendArguments } from '../shared/ipc-contract';
+import type {
+  GenericMainSendChannel,
+  IndexedGenomePort,
+  MainSendArguments,
+} from '../shared/ipc-contract';
 import type { DirtyWorkState } from '../shared/dirty-work-state';
 import type { UpdateInstallResult, UpdateSimulationArguments } from '../shared/update-ipc';
 import type { PrepackedAnnotationSceneLoadInput } from '@waypoint/genome-renderer';
 import type { UnpackedPartitionedTranscriptSceneBinaryV4 } from '@waypoint/genome-renderer/pure';
 import type {
-  AssemblyAnnotationRasterReadRequestV2,
-  AssemblyAnnotationRasterReadResultV2,
-  AssemblyCompiledBroadRasterCellsRequestV1,
-  AssemblyCompiledBroadRasterCellsResultV1,
-  AssemblyCompiledBroadRasterManifestRequestV1,
-  AssemblyCompiledBroadRasterManifestResultV1,
   AssemblyCompiledBroadInteractionHitResultV1,
-  AssemblyOverviewRequest,
-  AssemblyOverviewResult,
-  AssemblyOverviewTextureReadResult,
-  AssemblyTextureReadRequest,
-  AssemblyTextureWriteRequest,
-  AssemblyTextureWriteResult,
-  AssemblyAnnotationProductSetInventoryReadRequestV1,
-  AssemblyAnnotationProductSetInventoryReadResultV1,
   AssemblyAnnotationSceneDetailReadResultV1,
   AssemblyAnnotationSceneDetailReadRequestV1,
   AssemblyAnnotationSceneReadRequest,
   AssemblyAnnotationSceneReadResult,
   AssemblyReferenceAssetGenerationV1,
-  AssemblyAnnotationSearchCancelRequestV1,
   AssemblyAnnotationSearchQueryRequestV1,
   AssemblyAnnotationSearchQueryResultV1,
-  AssemblyProteinSearchCancelRequestV1,
   AssemblyProteinSearchQueryRequestV1,
   AssemblyProteinSearchQueryResultV1,
   AssemblySequenceSearchRequestV1,
   AssemblySequenceSearchResultV1,
-  AssemblyAnnotationSceneWriteRequest,
-  AssemblyAnnotationSceneWriteResult,
-  AssemblyFeaturesReadRequest,
-  AssemblyOverviewFeaturesReadResult,
-  AssemblyFeaturesWriteRequest,
-  AssemblyFeaturesWriteResult,
-  GenomeDataInitResult,
-  GenomeAnnotationTileRequest,
-  GenomeCancelRequestResult,
-  GenomeDebugSnapshot,
-  GenomeFeature,
-  GenomeFeatureDetails,
-  GenomeFeatureDetailsRequest,
-  GenomeOpenSource,
   GenomeSearchHit,
   GenomeSearchOptions,
   GenomeSearchRequestIdentityV1,
-  GenomeSequenceWindow,
-  GenomeSequenceWindowRequest,
-  GenomeSessionShell,
-  GenomeSessionReleaseResult,
-  GenomeTileRequest,
-  GenomeTrackTile,
   IndexedGenomeManifest,
 } from '../shared/indexed-genome';
 
@@ -429,32 +397,37 @@ export interface PlatformBridge {
   shell: Omit<PlatformPort<typeof shellContract>, 'getGitReadLifecycleSnapshot'>;
   googleSheets: import('../shared/ipc/google-sheets.contract').GoogleSheetsPort;
   clipboard: PlatformPort<typeof clipboardContract>;
-  genome: {
-    open(source: GenomeOpenSource): Promise<GenomeSessionShell>;
-    closeSession(sessionId: string): Promise<GenomeSessionReleaseResult>;
-    upgradeSessionCapabilities(
-      sessionId: string,
-      source: GenomeOpenSource
-    ): Promise<GenomeSessionShell>;
-    getAssemblyOverview(request: AssemblyOverviewRequest): Promise<AssemblyOverviewResult>;
-    readAssemblyOverviewTexture(
-      request: AssemblyTextureReadRequest
-    ): Promise<AssemblyOverviewTextureReadResult | null>;
-    readAssemblyAnnotationRasterV2(
-      request: AssemblyAnnotationRasterReadRequestV2
-    ): Promise<AssemblyAnnotationRasterReadResultV2 | null>;
-    prepareAssemblyAnnotationAppearanceV1(
-      request: import('../shared/indexed-genome').AssemblyAnnotationAppearancePrepareRequestV1
-    ): Promise<import('../shared/indexed-genome').AssemblyAnnotationAppearancePrepareResultV1>;
-    readAssemblyCompiledBroadRasterManifestV1(
-      request: AssemblyCompiledBroadRasterManifestRequestV1
-    ): Promise<AssemblyCompiledBroadRasterManifestResultV1 | null>;
-    readAssemblyCompiledBroadRasterCellsV1(
-      request: AssemblyCompiledBroadRasterCellsRequestV1
-    ): Promise<AssemblyCompiledBroadRasterCellsResultV1>;
-    writeAssemblyOverviewTexture(
-      request: AssemblyTextureWriteRequest
-    ): Promise<AssemblyTextureWriteResult | null>;
+  genome: Pick<
+    IndexedGenomePort,
+    | 'open'
+    | 'closeSession'
+    | 'upgradeSessionCapabilities'
+    | 'getAssemblyOverview'
+    | 'readAssemblyOverviewTexture'
+    | 'readAssemblyAnnotationRasterV2'
+    | 'prepareAssemblyAnnotationAppearanceV1'
+    | 'readAssemblyCompiledBroadRasterManifestV1'
+    | 'readAssemblyCompiledBroadRasterCellsV1'
+    | 'writeAssemblyOverviewTexture'
+    | 'cancelAssemblyAnnotationSearch'
+    | 'cancelAssemblyProteinSearch'
+    | 'readAssemblyAnnotationProductSetInventoryV1'
+    | 'writeAssemblyAnnotationScene'
+    | 'readAssemblyOverviewFeatures'
+    | 'writeAssemblyOverviewFeatures'
+    | 'init'
+    | 'getTrackTile'
+    | 'getAnnotationTile'
+    | 'getDebugSnapshot'
+    | 'getSession'
+    | 'cancelRequest'
+    | 'getFeatureDetails'
+    | 'getFeatureDetailsByManifest'
+    | 'getSequenceWindow'
+    | 'getSequence'
+    | 'getFeatures'
+    | 'cancelSequenceSearch'
+  > & {
     readAssemblyAnnotationScene(
       request: AssemblyAnnotationSceneReadRequest,
       options?: {
@@ -475,70 +448,13 @@ export interface PlatformBridge {
       request: AssemblyAnnotationSearchQueryRequestV1,
       options?: { signal?: AbortSignal }
     ): Promise<AssemblyAnnotationSearchQueryResultV1 | null>;
-    cancelAssemblyAnnotationSearch(
-      request: AssemblyAnnotationSearchCancelRequestV1
-    ): Promise<boolean>;
     queryAssemblyProteinSearch(
       request: AssemblyProteinSearchQueryRequestV1,
       options?: { signal?: AbortSignal }
     ): Promise<AssemblyProteinSearchQueryResultV1 | null>;
-    cancelAssemblyProteinSearch(request: AssemblyProteinSearchCancelRequestV1): Promise<boolean>;
     getTrustedAssemblyAnnotationScene(
       result: AssemblyAnnotationSceneReadResult
     ): TrustedAssemblyAnnotationSceneV4 | null;
-    readAssemblyAnnotationProductSetInventoryV1(
-      request: AssemblyAnnotationProductSetInventoryReadRequestV1
-    ): Promise<AssemblyAnnotationProductSetInventoryReadResultV1>;
-    writeAssemblyAnnotationScene(
-      request: AssemblyAnnotationSceneWriteRequest
-    ): Promise<AssemblyAnnotationSceneWriteResult | null>;
-    readAssemblyOverviewFeatures(
-      request: AssemblyFeaturesReadRequest
-    ): Promise<AssemblyOverviewFeaturesReadResult | null>;
-    writeAssemblyOverviewFeatures(
-      request: AssemblyFeaturesWriteRequest
-    ): Promise<AssemblyFeaturesWriteResult | null>;
-    init(manifest: IndexedGenomeManifest): Promise<GenomeDataInitResult>;
-    getTrackTile(
-      sessionId: string,
-      request: GenomeTileRequest,
-      requestId?: string
-    ): Promise<GenomeTrackTile>;
-    getAnnotationTile(
-      sessionId: string,
-      request: GenomeAnnotationTileRequest,
-      requestId?: string
-    ): Promise<GenomeTrackTile>;
-    getDebugSnapshot(sessionId: string): Promise<GenomeDebugSnapshot>;
-    getSession(sessionId: string): Promise<GenomeSessionShell>;
-    cancelRequest(sessionId: string, requestId: string): Promise<GenomeCancelRequestResult>;
-    getFeatureDetails(
-      sessionId: string,
-      request: GenomeFeatureDetailsRequest,
-      requestId?: string
-    ): Promise<GenomeFeatureDetails>;
-    getFeatureDetailsByManifest(
-      manifest: IndexedGenomeManifest,
-      request: GenomeFeatureDetailsRequest
-    ): Promise<GenomeFeatureDetails>;
-    getSequenceWindow(
-      sessionId: string,
-      request: GenomeSequenceWindowRequest,
-      requestId?: string
-    ): Promise<GenomeSequenceWindow>;
-    getSequence(
-      manifest: IndexedGenomeManifest,
-      chrom: string,
-      start: number,
-      end: number
-    ): Promise<string>;
-    getFeatures(
-      manifest: IndexedGenomeManifest,
-      chrom: string,
-      start: number,
-      end: number,
-      zoomLevel: number
-    ): Promise<GenomeFeature[]>;
     searchSequence(
       manifest: IndexedGenomeManifest,
       chrom: string,
@@ -550,7 +466,6 @@ export interface PlatformBridge {
       request: AssemblySequenceSearchRequestV1,
       options?: { signal?: AbortSignal }
     ): Promise<AssemblySequenceSearchResultV1>;
-    cancelSequenceSearch(request: GenomeSearchRequestIdentityV1): Promise<boolean>;
   };
   window: PlatformPort<typeof windowContract>;
   on<C extends GenericMainSendChannel>(

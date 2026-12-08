@@ -187,6 +187,13 @@ type _ContractChannelsDisjoint = AssertNever<Extract<ContractChannel, StaticIpcC
 type StaticInvokeEntry<C extends StaticInvokeChannel> = InvokeContract[C];
 export type StaticInvokeArguments<C extends StaticInvokeChannel> = StaticInvokeEntry<C>['args'];
 export type StaticInvokeResult<C extends StaticInvokeChannel> = StaticInvokeEntry<C>['result'];
+
+export type IndexedGenomePort = {
+  [C in Extract<StaticInvokeChannel, `genome:${string}`> as C extends `genome:${infer Method}`
+    ? Method
+    : never]: (...args: StaticInvokeArguments<C>) => Promise<StaticInvokeResult<C>>;
+};
+
 type DynamicRendererSendEntry<C extends DynamicIpcChannel> =
   C extends DynamicContract['agent-tools:response']['channel']
     ? DynamicContract['agent-tools:response']

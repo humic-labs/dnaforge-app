@@ -1,5 +1,7 @@
-import { rendererIpc } from '../shared/ipc-contract';
+import { rendererIpc, type IndexedGenomePort } from '../shared/ipc-contract';
 import type {
+  AssemblyAnnotationAppearancePrepareRequestV1,
+  AssemblyAnnotationAppearancePrepareResultV1,
   AssemblyAnnotationProductSetInventoryReadRequestV1,
   AssemblyAnnotationProductSetInventoryReadResultV1,
   AssemblyAnnotationRasterReadRequestV2,
@@ -52,7 +54,7 @@ import type {
   IndexedGenomeManifest,
 } from '../shared/indexed-genome';
 
-export function createIndexedGenomeIpc() {
+export function createIndexedGenomeIpc(): IndexedGenomePort {
   const api = {
     genome: {
       open: (source: GenomeOpenSource): Promise<GenomeSessionShell> =>
@@ -75,8 +77,9 @@ export function createIndexedGenomeIpc() {
       ): Promise<AssemblyAnnotationRasterReadResultV2 | null> =>
         rendererIpc.invoke('genome:readAssemblyAnnotationRasterV2', input),
       prepareAssemblyAnnotationAppearanceV1: (
-        input: import('../shared/indexed-genome').AssemblyAnnotationAppearancePrepareRequestV1
-      ) => rendererIpc.invoke('genome:prepareAssemblyAnnotationAppearanceV1', input),
+        input: AssemblyAnnotationAppearancePrepareRequestV1
+      ): Promise<AssemblyAnnotationAppearancePrepareResultV1> =>
+        rendererIpc.invoke('genome:prepareAssemblyAnnotationAppearanceV1', input),
       readAssemblyCompiledBroadRasterManifestV1: (
         input: AssemblyCompiledBroadRasterManifestRequestV1
       ): Promise<AssemblyCompiledBroadRasterManifestResultV1 | null> =>
