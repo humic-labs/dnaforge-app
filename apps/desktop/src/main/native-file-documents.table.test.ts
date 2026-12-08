@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { defaultFileInspectOperation } from '../shared/file-document-inspect';
 
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
@@ -34,15 +35,7 @@ const cleanups: Array<() => Promise<void>> = [];
 afterEach(async () => {
   await Promise.all(cleanups.splice(0).map((cleanup) => cleanup()));
 });
-const inspect = {
-  kind: 'inspect' as const,
-  offset: 0,
-  limit: 2000,
-  rowOffset: 0,
-  rowLimit: 20,
-  columnOffset: 0,
-  columnLimit: 20,
-};
+const inspect = defaultFileInspectOperation();
 
 async function fixture() {
   const directory = await realpath(await mkdtemp(join(tmpdir(), 'table-file-admission-')));

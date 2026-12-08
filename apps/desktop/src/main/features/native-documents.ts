@@ -1,3 +1,4 @@
+import { defaultFileInspectOperation } from '../../shared/file-document-inspect';
 import { createNativeNotebookWorkingCopies } from '../native-notebook-working-copies';
 import { MarkdownNotebookImporter } from '../markdown-notebook-import';
 import { nativeNotebookDocumentAdapter } from '../native-notebook-document-adapter';
@@ -149,15 +150,7 @@ export function createNativeDocuments(
       });
       const copy = await ordinaryFiles.execute({
         target: { path: actual.headPath, workspaceRoot: location.workspaceRoot },
-        operation: {
-          kind: 'inspect',
-          offset: 0,
-          limit: 2000,
-          rowOffset: 0,
-          rowLimit: 20,
-          columnOffset: 0,
-          columnLimit: 20,
-        },
+        operation: defaultFileInspectOperation(),
       });
       assertCurrent();
       if (!copy.ready || copy.tableDocument?.id !== actual.head.id)

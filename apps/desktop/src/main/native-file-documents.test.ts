@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { defaultFileInspectOperation } from '../shared/file-document-inspect';
 
 import { mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -34,15 +35,7 @@ const createOwner = () =>
     writableWorkspaceRoots: () => writable,
     profileDirectory: () => profile,
   });
-const inspectOperation = {
-  kind: 'inspect' as const,
-  offset: 0,
-  limit: 2000,
-  rowOffset: 0,
-  rowLimit: 20,
-  columnOffset: 0,
-  columnLimit: 20,
-};
+const inspectOperation = defaultFileInspectOperation();
 
 beforeEach(async () => {
   directory = await realpath(await mkdtemp(join(tmpdir(), 'native-file-documents-')));

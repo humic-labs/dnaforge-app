@@ -1,3 +1,4 @@
+import { fileDocumentInspectSchema } from './file-document-inspect';
 import { tableEditorCommandSchema } from './table-editor-command';
 import { z } from 'zod';
 import type { TableData } from './table-document-types';
@@ -11,18 +12,9 @@ import {
   type NotebookDocumentSnapshot,
 } from './notebook-document';
 
+export { fileDocumentInspectSchema };
+
 const index = z.number().int().min(0);
-export const fileDocumentInspectSchema = z
-  .object({
-    kind: z.literal('inspect'),
-    offset: index.default(0),
-    limit: z.number().int().min(1).max(20000).default(2000),
-    rowOffset: index.default(0),
-    rowLimit: z.number().int().min(1).max(50).default(20),
-    columnOffset: index.default(0),
-    columnLimit: z.number().int().min(1).max(50).default(20),
-  })
-  .strict();
 export const fileDocumentTableCommandSchema = tableEditorCommandSchema;
 export const fileDocumentOperationSchema = z.discriminatedUnion('kind', [
   fileDocumentInspectSchema,

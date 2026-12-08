@@ -1,3 +1,4 @@
+import { defaultFileInspectOperation } from '../shared/file-document-inspect';
 import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -34,15 +35,7 @@ async function fixture(name: string, content: string, pause?: () => Promise<void
   const inspect = () =>
     owner.execute({
       target: { path },
-      operation: {
-        kind: 'inspect',
-        offset: 0,
-        limit: 2000,
-        rowOffset: 0,
-        rowLimit: 20,
-        columnOffset: 0,
-        columnLimit: 20,
-      },
+      operation: defaultFileInspectOperation(),
     });
   const command = (snapshot: FileDocumentSnapshot, operation: FileDocumentClientOperation) =>
     owner.execute({

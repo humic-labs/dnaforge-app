@@ -1,3 +1,4 @@
+import { defaultFileInspectOperation } from '../../shared/file-document-inspect';
 import { tableDataForPersistence } from '../../shared/table-document-data';
 import {
   parseTablePackageHead,
@@ -173,15 +174,7 @@ export class FileDocumentClient {
     const snapshot = await platform().fs.fileDocument({
       target: documentId ? { documentId } : { path: this.filePath },
       projection: 'document',
-      operation: {
-        kind: 'inspect',
-        offset: 0,
-        limit: 2000,
-        rowOffset: 0,
-        rowLimit: 20,
-        columnOffset: 0,
-        columnLimit: 20,
-      },
+      operation: defaultFileInspectOperation(),
     });
     if (documentId && snapshot.documentId !== documentId && !this.isTableActivation(snapshot))
       throw new Error(
@@ -307,15 +300,7 @@ export class FileDocumentClient {
         await this.refreshAfterFailedSave(capture.documentId);
         throw error;
       }
-      const snapshot = await this.enqueue({
-        kind: 'inspect',
-        offset: 0,
-        limit: 2000,
-        rowOffset: 0,
-        rowLimit: 20,
-        columnOffset: 0,
-        columnLimit: 20,
-      });
+      const snapshot = await this.enqueue(defaultFileInspectOperation());
       if (afterPublish) await afterPublish();
       return snapshot;
     });
@@ -343,15 +328,7 @@ export class FileDocumentClient {
       if (this.snapshot?.documentId !== documentId) return;
       const snapshot = await platform().fs.fileDocument({
         target: { documentId },
-        operation: {
-          kind: 'inspect',
-          offset: 0,
-          limit: 2000,
-          rowOffset: 0,
-          rowLimit: 20,
-          columnOffset: 0,
-          columnLimit: 20,
-        },
+        operation: defaultFileInspectOperation(),
         projection: 'document',
       });
       if (this.snapshot?.documentId === documentId && snapshot.documentId === documentId)

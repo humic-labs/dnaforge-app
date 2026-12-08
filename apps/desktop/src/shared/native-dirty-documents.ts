@@ -1,8 +1,5 @@
-import {
-  fileDocumentInspectSchema,
-  type FileDocumentRequest,
-  type FileDocumentSnapshot,
-} from './file-document';
+import { defaultFileInspectOperation } from './file-document-inspect';
+import type { FileDocumentRequest, FileDocumentSnapshot } from './file-document';
 import type { NativeDirtyDocument } from './native-document-drafts';
 
 export interface NativeDirtySettlementRequest {
@@ -74,7 +71,7 @@ export async function settleNativeDirtyDocuments(
       const current = await owner.execute({
         target: item.target,
         projection: 'inspection',
-        operation: fileDocumentInspectSchema.parse({ kind: 'inspect' }),
+        operation: defaultFileInspectOperation(),
       });
       if (request.action === 'save' && current.recoveryId)
         throw new Error(

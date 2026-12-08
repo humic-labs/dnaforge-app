@@ -1,3 +1,4 @@
+import { defaultFileInspectOperation } from '../../shared/file-document-inspect';
 import { existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type Database from 'better-sqlite3';
@@ -290,15 +291,7 @@ describe('workspace lifecycle and clean-path lock ordering', () => {
     const notePath = join(f.repoPath, 'notes.txt');
     const snapshot = await f.documents.execute({
       target: { path: notePath },
-      operation: {
-        kind: 'inspect',
-        offset: 0,
-        limit: 2000,
-        rowOffset: 0,
-        rowLimit: 20,
-        columnOffset: 0,
-        columnLimit: 20,
-      },
+      operation: defaultFileInspectOperation(),
     });
     await f.documents.execute({
       target: { documentId: snapshot.documentId },
