@@ -1,3 +1,4 @@
+import { createNavigationIcon } from './ui/navigation';
 import { INTERACTION_CLASS } from '@waypoint/ui-components';
 import { Button, Notice } from './ui';
 import { toUserMessage, userMessage } from '@waypoint/user-messages';
@@ -1217,6 +1218,80 @@ function TerminalNavIcon({ className }: { className?: string }) {
   );
 }
 
+const UserIcon = createNavigationIcon(
+  1.75,
+  <>
+    <circle cx="12" cy="8" r="4" />
+    <path d="M4 20a8 8 0 0 1 16 0" />
+  </>
+);
+function SparkIcon({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+      <path d="M9.2 2.6c.25-.8 1.35-.8 1.6 0l1.05 3.4a2.2 2.2 0 0 0 1.45 1.45l3.4 1.05c.8.25.8 1.35 0 1.6l-3.4 1.05a2.2 2.2 0 0 0-1.45 1.45l-1.05 3.4c-.25.8-1.35.8-1.6 0l-1.05-3.4a2.2 2.2 0 0 0-1.45-1.45l-3.4-1.05c-.8-.25-.8-1.35 0-1.6l3.4-1.05a2.2 2.2 0 0 0 1.45-1.45L9.2 2.6Z" />
+      <path d="M17.7 14.2c.16-.5.84-.5 1 0l.45 1.45c.1.32.35.57.67.67l1.45.45c.5.16.5.84 0 1l-1.45.45a1.1 1.1 0 0 0-.67.67l-.45 1.45c-.16.5-.84.5-1 0l-.45-1.45a1.1 1.1 0 0 0-.67-.67l-1.45-.45c-.5-.16-.5-.84 0-1l1.45-.45c.32-.1.57-.35.67-.67l.45-1.45Z" />
+    </svg>
+  );
+}
+const PlugIcon = createNavigationIcon(
+  1.75,
+  <path d="M9 2v6M15 2v6M7 8h10v3a5 5 0 01-5 5 5 5 0 01-5-5V8zM12 16v6" />
+);
+
+const FolderIcon = createNavigationIcon(
+  1.75,
+  <path d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
+);
+const ArrowIcon = createNavigationIcon(1.75, <path d="M7 17L17 7M8 7h9v9" />);
+const PaletteIcon = createNavigationIcon(
+  1.75,
+  <>
+    <path d="M12 3a9 9 0 100 18 2.2 2.2 0 002.2-2.2c0-.8-.4-1.2-.9-1.7-.5-.5-.9-.9-.9-1.7A3.4 3.4 0 0115.8 12 9 9 0 0012 3z" />
+    <circle cx="7.5" cy="10" r="1" fill="currentColor" />
+    <circle cx="10.5" cy="7.5" r="1" fill="currentColor" />
+    <circle cx="14.5" cy="8" r="1" fill="currentColor" />
+  </>
+);
+const ShieldIcon = createNavigationIcon(
+  1.75,
+  <path d="M12 3l8 3v6c0 5-3.4 8.4-8 9-4.6-.6-8-4-8-9V6l8-3z" />
+);
+const EditNavIcon = createNavigationIcon(1.75, <path d="M4 20h4L19 9l-4-4L4 16v4z" />);
+const ThermometerIcon = createNavigationIcon(
+  1.75,
+  <path d="M10 14.5V6.5a2 2 0 114 0v8a3.5 3.5 0 11-4 0z" />
+);
+const KeyboardIcon = createNavigationIcon(
+  1.75,
+  <>
+    <rect x="3" y="7" width="18" height="12" rx="2" />
+    <path d="M7 11h.01M11 11h.01M15 11h.01M8 15h8" />
+  </>
+);
+const InfoIcon = createNavigationIcon(
+  1.75,
+  <>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M12 11v5M12 8h.01" />
+  </>
+);
+const BuildingIcon = createNavigationIcon(
+  1.75,
+  <path d="M4 21V5a1 1 0 011-1h8a1 1 0 011 1v16M14 9h5a1 1 0 011 1v11M8 8h2M8 12h2M8 16h2M17 13h1M17 16h1M3 21h18" />
+);
+const UsersIcon = createNavigationIcon(
+  1.75,
+  <>
+    <circle cx="9" cy="8" r="3" />
+    <path d="M3.5 19a5.5 5.5 0 0111 0M17 11a3 3 0 10-2.2-5M16.5 19a5.2 5.2 0 00-1.8-3.7" />
+  </>
+);
+const ListIcon = createNavigationIcon(
+  1.75,
+  <path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" />
+);
+const PlusIcon = createNavigationIcon(1.75, <path d="M12 5v14M5 12h14" />);
+
 const APP_NAV_ITEMS = [
   { id: 'ai', label: SETTINGS_SECTIONS['ai'].label, icon: SparkIcon },
   { id: 'integrations', label: SETTINGS_SECTIONS['integrations'].label, icon: PlugIcon },
@@ -1233,205 +1308,6 @@ const APP_NAV_ITEMS = [
 const SCIENCE_NAV_ITEMS = [
   { id: 'primer-tm', label: SETTINGS_SECTIONS['primer-tm'].label, icon: ThermometerIcon },
 ] as const;
-function UserIcon({ className }: { className?: string }) {
-  return (
-    <svg
-      className={className}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.75"
-    >
-      <circle cx="12" cy="8" r="4" />
-      <path d="M4 20a8 8 0 0 1 16 0" />
-    </svg>
-  );
-}
-function SparkIcon({ className }: { className?: string }) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" fill="currentColor" aria-hidden>
-      <path d="M9.2 2.6c.25-.8 1.35-.8 1.6 0l1.05 3.4a2.2 2.2 0 0 0 1.45 1.45l3.4 1.05c.8.25.8 1.35 0 1.6l-3.4 1.05a2.2 2.2 0 0 0-1.45 1.45l-1.05 3.4c-.25.8-1.35.8-1.6 0l-1.05-3.4a2.2 2.2 0 0 0-1.45-1.45l-3.4-1.05c-.8-.25-.8-1.35 0-1.6l3.4-1.05a2.2 2.2 0 0 0 1.45-1.45L9.2 2.6Z" />
-      <path d="M17.7 14.2c.16-.5.84-.5 1 0l.45 1.45c.1.32.35.57.67.67l1.45.45c.5.16.5.84 0 1l-1.45.45a1.1 1.1 0 0 0-.67.67l-.45 1.45c-.16.5-.84.5-1 0l-.45-1.45a1.1 1.1 0 0 0-.67-.67l-1.45-.45c-.5-.16-.5-.84 0-1l1.45-.45c.32-.1.57-.35.67-.67l.45-1.45Z" />
-    </svg>
-  );
-}
-function PlugIcon({ className }: { className?: string }) {
-  return (
-    <svg
-      className={className}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.75"
-    >
-      <path d="M9 2v6M15 2v6M7 8h10v3a5 5 0 01-5 5 5 5 0 01-5-5V8zM12 16v6" />
-    </svg>
-  );
-}
-
-function FolderIcon({ className }: { className?: string }) {
-  return (
-    <svg
-      className={className}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.75"
-    >
-      <path d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
-    </svg>
-  );
-}
-function ArrowIcon({ className }: { className?: string }) {
-  return (
-    <svg
-      className={className}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.75"
-    >
-      <path d="M7 17L17 7M8 7h9v9" />
-    </svg>
-  );
-}
-function PaletteIcon({ className }: { className?: string }) {
-  return (
-    <svg
-      className={className}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.75"
-    >
-      <path d="M12 3a9 9 0 100 18 2.2 2.2 0 002.2-2.2c0-.8-.4-1.2-.9-1.7-.5-.5-.9-.9-.9-1.7A3.4 3.4 0 0115.8 12 9 9 0 0012 3z" />
-      <circle cx="7.5" cy="10" r="1" fill="currentColor" />
-      <circle cx="10.5" cy="7.5" r="1" fill="currentColor" />
-      <circle cx="14.5" cy="8" r="1" fill="currentColor" />
-    </svg>
-  );
-}
-function ShieldIcon({ className }: { className?: string }) {
-  return (
-    <svg
-      className={className}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.75"
-    >
-      <path d="M12 3l8 3v6c0 5-3.4 8.4-8 9-4.6-.6-8-4-8-9V6l8-3z" />
-    </svg>
-  );
-}
-function EditNavIcon({ className }: { className?: string }) {
-  return (
-    <svg
-      className={className}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.75"
-    >
-      <path d="M4 20h4L19 9l-4-4L4 16v4z" />
-    </svg>
-  );
-}
-function ThermometerIcon({ className }: { className?: string }) {
-  return (
-    <svg
-      className={className}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.75"
-    >
-      <path d="M10 14.5V6.5a2 2 0 114 0v8a3.5 3.5 0 11-4 0z" />
-    </svg>
-  );
-}
-function KeyboardIcon({ className }: { className?: string }) {
-  return (
-    <svg
-      className={className}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.75"
-    >
-      <rect x="3" y="7" width="18" height="12" rx="2" />
-      <path d="M7 11h.01M11 11h.01M15 11h.01M8 15h8" />
-    </svg>
-  );
-}
-function InfoIcon({ className }: { className?: string }) {
-  return (
-    <svg
-      className={className}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.75"
-    >
-      <circle cx="12" cy="12" r="9" />
-      <path d="M12 11v5M12 8h.01" />
-    </svg>
-  );
-}
-function BuildingIcon({ className }: { className?: string }) {
-  return (
-    <svg
-      className={className}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.75"
-    >
-      <path d="M4 21V5a1 1 0 011-1h8a1 1 0 011 1v16M14 9h5a1 1 0 011 1v11M8 8h2M8 12h2M8 16h2M17 13h1M17 16h1M3 21h18" />
-    </svg>
-  );
-}
-function UsersIcon({ className }: { className?: string }) {
-  return (
-    <svg
-      className={className}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.75"
-    >
-      <circle cx="9" cy="8" r="3" />
-      <path d="M3.5 19a5.5 5.5 0 0111 0M17 11a3 3 0 10-2.2-5M16.5 19a5.2 5.2 0 00-1.8-3.7" />
-    </svg>
-  );
-}
-function ListIcon({ className }: { className?: string }) {
-  return (
-    <svg
-      className={className}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.75"
-    >
-      <path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" />
-    </svg>
-  );
-}
-function PlusIcon({ className }: { className?: string }) {
-  return (
-    <svg
-      className={className}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.75"
-    >
-      <path d="M12 5v14M5 12h14" />
-    </svg>
-  );
-}
-
 function isAccountOrOrganizationSection(section: SettingsNavId): boolean {
   return section === 'account' || section === 'privacy' || section.startsWith('organization-');
 }
