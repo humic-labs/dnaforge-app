@@ -536,7 +536,6 @@ export function registerHostedAiGatewayHandlers(
         db: getDb(),
         request,
         privateRoot: join(app.getPath('userData'), 'hosted-native-shell'),
-        resolveBinary: getVerifiedAppServerBinary,
       }),
     authorizeTurn: async (ownerId, request) => {
       const scope = await turnAuthority.authorizeScope(ownerId, request.turnBindingToken, request);
