@@ -1,4 +1,6 @@
-import { CDS_GLYPH_STYLE, TRANSCRIPT_INTRON_STYLE } from '@waypoint/sequence-utils/rendering';
+import { drawStandard, standardFeatureDrawPoints } from './indexed-annotation-draw-standard';
+import { transcriptGlyphOutlineCommands } from './indexed-annotation-draw-transcript';
+import { CDS_GLYPH_STYLE } from '@waypoint/sequence-utils/rendering';
 import { compoundCdsOutlineCommands } from './compound-cds-outline';
 import {
   interactionOutlineStrokeStyle,
@@ -8,7 +10,6 @@ import {
   strokeOutlineCommands,
 } from './indexed-annotation-draft-outlines';
 import { flatAnnotationSearchFocusBlockGeometry } from './indexed-annotation-search-focus-geometry';
-
 import { Container, Graphics, Renderer, Text } from 'pixi.js';
 import type {
   OverlayPosition,
@@ -31,7 +32,6 @@ import {
 import { ARROW_HEIGHT_RATIO, ARROW_MAX_WIDTH, webglAnnotationColorForMode } from '../shared/theme';
 import {
   PILL_LABEL_FONT_SIZE,
-  measurePillLabelTextWidth,
   pillLabelTextColor,
   pillLabelTextStyle,
   targetPillLabelTextResolution,
@@ -47,7 +47,7 @@ import { genomeFeatures, type Feature, type Genome, type RenderState } from '../
 import { assignFeatureLanes } from '../../../geometry/lane-assignment';
 import { time as ptime } from '../../../perf-log';
 import { isWebGLDiagnosticsEnabled } from '../../../diagnostics-gate';
-import { isNonCodingTranscriptType, transcriptColorForMode } from '../../../feature-colors';
+import { transcriptColorForMode } from '../../../feature-colors';
 import {
   getColor as annotationFeatureGetColor,
   getThemedColor as annotationFeatureGetThemedColor,
@@ -65,18 +65,14 @@ import {
 } from './annotation-mutation-sectors';
 import { retainedOverviewHitCandidates } from './retained-overview-hit-index';
 import {
-  buildDirectionalPolygon as annotationBuildDirectionalPolygon,
   cdsLabelStripOutlineCommand as annotationCdsLabelStripOutlineCommand,
   lanePillOutlineCommand as annotationLanePillOutlineCommand,
   lerp as annotationLerp,
   type OutlineCommand,
 } from './annotation-feature-geometry';
 import {
-  bestVisiblePolygonLabelCandidate as annotationBestVisiblePolygonLabelCandidate,
-  truncateForWidth as annotationTruncateForWidth,
   visibleCenterFromPolygon as annotationVisibleCenterFromPolygon,
 } from './annotation-label-geometry';
-
 import {
   advanceBpByScreenWidth,
   laneRoundedPillPolygon,
@@ -156,7 +152,6 @@ export type { FloatingAnnotationLabelFrameReceipt } from './floating-annotation-
 
 const CDS_LINE_HEIGHT = CDS_GLYPH_STYLE.replacementTopEdgeHeight;
 const LABEL_FONT_SIZE = PILL_LABEL_FONT_SIZE;
-const MIN_BAR_FOR_LABEL = 30;
 const CURVED_BODY_FILL_RATIO = 0.5;
 
 function polygonArea(pts: readonly number[]): number {
@@ -188,10 +183,7 @@ const isSplicedFeature = isSplicedFeatureCached;
 const isTranscript = isTranscriptCached;
 const stableSourceLaneAssignments = annotationFeatureStableSourceLaneAssignments;
 const normalizeAnnotationLayerTypes = annotationFeatureNormalizeLayerTypes;
-const buildDirectionalPolygon = annotationBuildDirectionalPolygon;
 const visibleCenterFromPolygon = annotationVisibleCenterFromPolygon;
-const truncateForWidth = annotationTruncateForWidth;
-const bestVisiblePolygonLabelCandidate = annotationBestVisiblePolygonLabelCandidate;
 const lerp = annotationLerp;
 
 type AnnotationRenderKeyParts = Record<string, string>;
@@ -2194,7 +2186,8 @@ export class SequenceAnnotationOverlay implements RetainedOverlayTrack {
         state
       );
       if (detailProgress <= 0) {
-        this.drawStandard(
+        drawStandard(
+          this.immediateDraw,
           sink,
           feature,
           endBp,
@@ -2206,7 +2199,8 @@ export class SequenceAnnotationOverlay implements RetainedOverlayTrack {
           state,
           hitPts,
           true,
-          effectiveAlphaScale
+          effectiveAlphaScale,
+          isSpliced
         );
       } else if (detailProgress < 1 && !outlineOnly) {
         this.drawFeatureLevelTransitionShape(
@@ -2238,7 +2232,8 @@ export class SequenceAnnotationOverlay implements RetainedOverlayTrack {
         );
       }
     } else {
-      this.drawStandard(
+      drawStandard(
+        this.immediateDraw,
         sink,
         feature,
         endBp,
@@ -2250,7 +2245,8 @@ export class SequenceAnnotationOverlay implements RetainedOverlayTrack {
         state,
         hitPts,
         true,
-        effectiveAlphaScale
+        effectiveAlphaScale,
+        isSpliced
       );
     }
 
@@ -2488,7 +2484,7 @@ export class SequenceAnnotationOverlay implements RetainedOverlayTrack {
           halfHeight,
           this.cdsDetailProgress()
         ),
-        ...this.transcriptGlyphOutlineCommands(feature, path).filter(
+        ...transcriptGlyphOutlineCommands(this.immediateDraw, feature, path).filter(
           (command) => command.kind === 'polyline'
         ),
       ]);
@@ -2500,7 +2496,7 @@ export class SequenceAnnotationOverlay implements RetainedOverlayTrack {
     const hitPts = path.featurePolygonAt(feature.start, endBp, offset, halfHeight);
     const drawPts = this.standardFeatureDrawPoints(feature, endBp, pixelWidth, path, hitPts);
     if (isTranscript(feature)) {
-      this.setFeatureOutline(feature.id, this.transcriptGlyphOutlineCommands(feature, path));
+      this.setFeatureOutline(feature.id, transcriptGlyphOutlineCommands(this.immediateDraw, feature, path));
     } else {
       this.setFeatureOutline(feature.id, [{ kind: 'poly', pts: drawPts }]);
     }
@@ -2736,7 +2732,7 @@ export class SequenceAnnotationOverlay implements RetainedOverlayTrack {
     const offset = this.featureOffset(feature);
     if (isTranscript(feature)) {
       if (isOutlineOnlyFeature(feature)) {
-        const commands = this.transcriptGlyphOutlineCommands(feature, path);
+        const commands = transcriptGlyphOutlineCommands(this.immediateDraw, feature, path);
         strokeOutlineCommands(
           graphics,
           path,
@@ -2865,15 +2861,7 @@ export class SequenceAnnotationOverlay implements RetainedOverlayTrack {
     hitPts: number[],
     halfHeight = this.scaledBarHeight() / 2
   ): number[] {
-    const offset = this.featureOffset(feature);
-    const barH = halfHeight * 2;
-
-    const hasArrow = feature.direction !== 'none';
-    const aw = hasArrow ? this.directionalArrowWidth(pixelWidth, barH) : 0;
-    const drawArrow = hasArrow && pixelWidth > aw * 2;
-    if (drawArrow) return buildDirectionalPolygon(path, feature, endBp, offset, aw, halfHeight);
-    if (Math.abs(halfHeight - this.scaledBarHeight() / 2) < 1e-6) return hitPts;
-    return path.featurePolygonAt(feature.start, endBp, offset, halfHeight);
+    return standardFeatureDrawPoints(this.immediateDraw, feature, endBp, pixelWidth, path, hitPts, halfHeight);
   }
 
   private drawFeatureLevelTransitionShape(
@@ -2905,216 +2893,6 @@ export class SequenceAnnotationOverlay implements RetainedOverlayTrack {
       strokeCurrentPath(g, path, color, 0.9);
     } else {
       g.fill({ color, alpha });
-    }
-  }
-
-  private drawStandard(
-    sink: FeaturePrimitiveSink,
-    feature: Feature,
-    endBp: number,
-    featureLen: number,
-    pixelWidth: number,
-    color: number,
-    alpha: number,
-    path: PathMapper,
-    state: RenderState,
-    hitPts: number[],
-    renderLabel = true,
-    labelAlphaScale = 1
-  ): void {
-    const offset = this.featureOffset(feature);
-    const outlineOnly = isOutlineOnlyFeature(feature);
-    const halfHeight = this.scaledBarHeight() / 2;
-
-    if (isSplicedFeature(feature) && feature.segments && feature.segments.length > 1) {
-      const segments = feature.segments;
-      const dir = feature.direction;
-      const drawArrow = dir === 'forward' || dir === 'reverse';
-      const arrowExonIdx = dir === 'reverse' ? 0 : segments.length - 1;
-
-      const exonOutlinePolys: number[][] = [];
-      for (let i = 0; i < segments.length; i++) {
-        const seg = segments[i];
-
-        const segStart = seg.start - 1;
-        const segEnd = seg.end;
-        const segWidthPx = (segEnd - segStart) * path.pixelsPerBp;
-
-        let exonPts: number[];
-        if (drawArrow && i === arrowExonIdx) {
-          const aw = this.directionalArrowWidth(segWidthPx, halfHeight * 2);
-          if (segWidthPx > aw * 2) {
-            const subFeature = { ...feature, start: segStart };
-            exonPts = buildDirectionalPolygon(path, subFeature, segEnd, offset, aw, halfHeight);
-          } else {
-            exonPts = path.featurePolygonAt(segStart, segEnd, offset, halfHeight);
-          }
-        } else {
-          exonPts = path.featurePolygonAt(segStart, segEnd, offset, halfHeight);
-        }
-        if (outlineOnly) {
-          sink.strokePoly(exonPts, color, 0.9 * labelAlphaScale);
-        } else {
-          sink.fillPoly(exonPts, color, alpha);
-        }
-        exonOutlinePolys.push(exonPts);
-
-        if (i < segments.length - 1) {
-          const nextSeg = segments[i + 1];
-          const intronStart = segEnd;
-          const intronEnd = nextSeg.start - 1;
-          if (intronEnd > intronStart) {
-            const connectorHalfHeight = Math.max(0.5, halfHeight * 0.08);
-            const linePts = path.featurePolygonAt(
-              intronStart,
-              intronEnd,
-              offset,
-              connectorHalfHeight
-            );
-            sink.fillPoly(linePts, color, alpha * 0.55);
-          }
-        }
-      }
-      this.setFeatureOutline(
-        feature.id,
-        exonOutlinePolys.map((pts) => ({ kind: 'poly' as const, pts }))
-      );
-
-      const labelAlpha = this.overviewLabelAlpha() * labelAlphaScale;
-      if (renderLabel && labelAlpha > 0.01 && feature.displayName) {
-        const labelPlacement = bestVisiblePolygonLabelCandidate(
-          exonOutlinePolys,
-          state.width,
-          state.height
-        );
-        if (labelPlacement && labelPlacement.visibleWidth > MIN_BAR_FOR_LABEL) {
-          const labelSegment = segments[labelPlacement.candidateIndex];
-          const availW = labelPlacement.visibleWidth - 8;
-          const labelText = truncateForWidth(
-            feature.displayName,
-            availW,
-            this.labelCache,
-            feature.id
-          );
-          if (labelText && path.isArcMode) {
-            const rangeStartBp = labelSegment.start - 1;
-            const rangeEndBp = labelSegment.end;
-            const centerBp = rangeStartBp + (rangeEndBp - rangeStartBp) * labelPlacement.fraction;
-            this.renderCurvedLabel(
-              labelText,
-              centerBp,
-              measurePillLabelTextWidth(labelText),
-              feature,
-              rangeEndBp,
-              color,
-              offset,
-              path,
-              labelAlpha,
-              rangeStartBp,
-              rangeEndBp,
-              state.sequencePresentation?.annotationColors?.get(feature.id) ??
-                (outlineOnly ? color : undefined)
-            );
-          } else if (labelText) {
-            const textObj = this.acquireLabel();
-            textObj.text = labelText;
-            const targetStyle = pillLabelTextStyle(
-              color,
-              undefined,
-              state.sequencePresentation?.annotationColors?.get(feature.id) ??
-                (outlineOnly ? color : undefined)
-            );
-            if (textObj.style !== targetStyle) textObj.style = targetStyle;
-            textObj.alpha = labelAlpha;
-            const resolution = targetPillLabelTextResolution();
-            if (textObj.resolution !== resolution) textObj.resolution = resolution;
-            textObj.roundPixels = true;
-            textObj.anchor.set(0.5, 0.5);
-            textObj.x = labelPlacement.cx;
-            textObj.y = labelPlacement.cy;
-            textObj.rotation = 0;
-            textObj.scale.set(1);
-          }
-        }
-      }
-      return;
-    }
-
-    const drawPts = this.standardFeatureDrawPoints(feature, endBp, pixelWidth, path, hitPts);
-    this.setFeatureOutline(feature.id, [{ kind: 'poly', pts: drawPts }]);
-    if (outlineOnly) {
-      sink.strokePoly(drawPts, color, 0.9 * labelAlphaScale);
-    } else {
-      sink.fillPoly(drawPts, color, alpha);
-    }
-
-    const labelAlpha = this.overviewLabelAlpha() * labelAlphaScale;
-    if (
-      renderLabel &&
-      this.shouldRenderFeatureText(path) &&
-      labelAlpha > 0.01 &&
-      pixelWidth > MIN_BAR_FOR_LABEL &&
-      feature.displayName
-    ) {
-      const {
-        cx: labelPosX,
-        cy: labelPosY,
-        visibleWidth: visW,
-        fraction,
-      } = visibleCenterFromPolygon(hitPts, state.width, state.height);
-      const availW = visW - 8;
-
-      const labelText = truncateForWidth(feature.displayName, availW, this.labelCache, feature.id);
-      if (labelText) {
-        if (path.isArcMode) {
-          const centerBp = feature.start + featureLen * fraction;
-          const textWidth = measurePillLabelTextWidth(labelText);
-          this.renderCurvedLabel(
-            labelText,
-            centerBp,
-            textWidth,
-            feature,
-            endBp,
-            color,
-            offset,
-            path,
-            labelAlpha,
-            feature.start,
-            endBp,
-            state.sequencePresentation?.annotationColors?.get(feature.id) ??
-              (outlineOnly ? color : undefined)
-          );
-          return;
-        }
-
-        const textObj = this.acquireLabel();
-        textObj.text = labelText;
-        const targetStyle = pillLabelTextStyle(
-          color,
-          undefined,
-          state.sequencePresentation?.annotationColors?.get(feature.id) ??
-            (outlineOnly ? color : undefined)
-        );
-        if (textObj.style !== targetStyle) textObj.style = targetStyle;
-        textObj.alpha = labelAlpha;
-        const resolution = targetPillLabelTextResolution();
-        if (textObj.resolution !== resolution) textObj.resolution = resolution;
-        textObj.roundPixels = true;
-        textObj.anchor.set(0.5, 0.5);
-        textObj.x = labelPosX;
-        textObj.y = labelPosY;
-
-        const outerCount = hitPts.length / 4;
-        const midIdx = Math.floor(outerCount / 2);
-        let labelAngle = 0;
-        if (midIdx > 0 && midIdx < outerCount) {
-          const dx = hitPts[midIdx * 2] - hitPts[(midIdx - 1) * 2];
-          const dy = hitPts[midIdx * 2 + 1] - hitPts[(midIdx - 1) * 2 + 1];
-          labelAngle = Math.atan2(dy, dx);
-        }
-        textObj.rotation = labelAngle;
-        textObj.scale.set(1);
-      }
     }
   }
 
@@ -3300,81 +3078,6 @@ export class SequenceAnnotationOverlay implements RetainedOverlayTrack {
         pts: this.laneCenterlinePoints(path, startBp, endBp, offset),
       }))
       .filter((command) => command.pts.length >= 4);
-  }
-
-  private transcriptGlyphOutlineCommands(feature: Feature, path: PathMapper): OutlineCommand[] {
-    const offset = this.featureOffset(feature);
-    const outlineOnly = isOutlineOnlyFeature(feature);
-    const halfHeight = this.scaledBarHeight() / 2;
-    const cdsHalfH = halfHeight;
-    const utrHalfH = Math.max(2, halfHeight * TRANSCRIPT_INTRON_STYLE.utrHeightRatio);
-    const isNonCodingType = isNonCodingTranscriptType(feature.annotationTrackId ?? feature.type);
-    const cdsSegments = feature.cds ?? [];
-    const drawCdsBlocks = !isNonCodingType && cdsSegments.length > 0 && !outlineOnly;
-    const exons = feature.exons ?? [];
-    const dir = feature.direction;
-    const drawArrow = dir === 'forward' || dir === 'reverse';
-    const { visLo, visHi } = this.transcriptViewportBounds(path);
-    const commands: OutlineCommand[] = [];
-
-    const buildBlockPts = (
-      segStart: number,
-      segEnd: number,
-      halfH: number,
-      pointed: boolean
-    ): number[] => {
-      const segWidthPx = (segEnd - segStart) * path.pixelsPerBp;
-      if (drawArrow && pointed) {
-        const aw = this.directionalArrowWidth(segWidthPx, halfH * 2);
-        if (segWidthPx > aw * 2) {
-          const subFeature = { ...feature, start: segStart };
-          return buildDirectionalPolygon(path, subFeature, segEnd, offset, aw, halfH);
-        }
-      }
-      return path.featurePolygonAt(segStart, segEnd, offset, halfH);
-    };
-
-    const splitExon = (
-      exStart: number,
-      exEnd: number
-    ): Array<{ s: number; e: number; kind: 'utr' | 'cds' }> => {
-      if (!drawCdsBlocks) return [{ s: exStart, e: exEnd, kind: 'utr' }];
-      const clipped = cdsSegments
-        .map((c) => ({ s: Math.max(exStart, c.start - 1), e: Math.min(exEnd, c.end) }))
-        .filter((c) => c.e > c.s)
-        .sort((a, b) => a.s - b.s);
-      if (clipped.length === 0) return [{ s: exStart, e: exEnd, kind: 'utr' }];
-      const parts: Array<{ s: number; e: number; kind: 'utr' | 'cds' }> = [];
-      let cursor = exStart;
-      for (const c of clipped) {
-        if (c.s > cursor) parts.push({ s: cursor, e: c.s, kind: 'utr' });
-        parts.push({ s: c.s, e: c.e, kind: 'cds' });
-        cursor = c.e;
-      }
-      if (cursor < exEnd) parts.push({ s: cursor, e: exEnd, kind: 'utr' });
-      return parts;
-    };
-
-    for (const exon of exons) {
-      const exStart = exon.start - 1;
-      const exEnd = exon.end;
-      if (exEnd < visLo || exStart > visHi) continue;
-      const parts = splitExon(exStart, exEnd);
-      const arrowPartIdx = dir === 'reverse' ? 0 : parts.length - 1;
-      for (let p = 0; p < parts.length; p++) {
-        const part = parts[p];
-        const isCds = part.kind === 'cds';
-        const halfH = isCds ? cdsHalfH : utrHalfH;
-        const pointed = p === arrowPartIdx;
-        commands.push({
-          kind: 'poly',
-          pts: buildBlockPts(part.s, part.e, halfH, pointed),
-        });
-      }
-    }
-
-    commands.push(...this.transcriptIntronLineOutlineCommands(feature, path, offset));
-    return commands;
   }
 
   private renderCurvedLabel(

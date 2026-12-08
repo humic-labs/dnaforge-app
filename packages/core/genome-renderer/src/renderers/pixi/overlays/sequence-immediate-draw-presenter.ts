@@ -1,22 +1,16 @@
+import { standardFeatureDrawPoints } from './indexed-annotation-draw-standard';
+import { computeSplicedExonLabels } from './indexed-annotation-draw-geometry';
 import { cdsConnectorCenterOffset } from '@waypoint/sequence-utils/rendering';
 import { Graphics, Text } from 'pixi.js';
 import type { Feature, RenderState } from '../../../types';
 import type { PathMapper } from '../shared/path-mapper';
 import type { CurvedLabelRenderer } from '../shared/curved-label';
-import { PILL_LABEL_PADDING, measurePillLabelTextWidth } from '../shared/label-pill';
-import {
-  advanceBpByScreenWidth,
-  clampedLanePillPlacement,
-  isLaneRangeVisibleInViewport,
-  normalizeBp,
-  screenWidthToBp,
-} from '../shared/lane-path';
+import { advanceBpByScreenWidth, normalizeBp, screenWidthToBp } from '../shared/lane-path';
 import { reserveLabelBounds, type LabelOccupancyRecord } from '../shared/label-occupancy';
 import { computeBBox, type HitRecord } from './hit-testing';
 import {
   cdsLabelStripOutlineCommand as annotationCdsLabelStripOutlineCommand,
   lanePillOutlineCommand as annotationLanePillOutlineCommand,
-  screenDistanceFromFeatureStart,
   type OutlineCommand,
 } from './annotation-feature-geometry';
 import {
@@ -33,8 +27,6 @@ import {
 import { drawCDSLabelStrip as drawCDSLabelStripFn } from './indexed-annotation-draw-cds';
 import { shouldRenderFeatureTextAtLod } from './feature-text-lod';
 import type { FeaturePrimitiveSink } from '../overview/feature-primitive-sink';
-
-const LABEL_PADDING = PILL_LABEL_PADDING;
 
 export type SequenceImmediateDrawGlue = SequenceTranscriptPaint & {
   graphics: () => Graphics;
@@ -131,6 +123,15 @@ export class SequenceImmediateDrawPresenter {
   }
   scaledBarHeight(): number {
     return this.requiredGlue().scaledBarHeight();
+  }
+  standardFeatureDrawPoints(
+    feature: Feature,
+    endBp: number,
+    pixelWidth: number,
+    path: PathMapper,
+    hitPts: number[]
+  ): number[] {
+    return standardFeatureDrawPoints(this, feature, endBp, pixelWidth, path, hitPts);
   }
   scaledCdsLineHeight(): number {
     return this.requiredGlue().scaledCdsLineHeight();
@@ -347,148 +348,16 @@ export class SequenceImmediateDrawPresenter {
     offset: number,
     nameBlockW: number,
     namePillStartBp: number
-  ): {
-    appended: Array<{
-      label: string;
-      outerWidth: number;
-      textBlockWidth: number;
-      separatorBefore: number;
-      separatorWidth: number;
-      separatorAfter: number;
-      rangeStart: number;
-      rangeEnd: number;
-    }>;
-    floating: Array<{
-      label: string;
-      widthPx: number;
-      startBp: number;
-      rangeStart: number;
-      rangeEnd: number;
-    }>;
-  } {
-    const segments = feature.segments ?? [];
-    const isReverse = feature.direction === 'reverse';
-    const totalExons = segments.length;
-    const sepWidth = 1;
-    const sepGap = 3;
-    const appended: Array<{
-      label: string;
-      outerWidth: number;
-      textBlockWidth: number;
-      separatorBefore: number;
-      separatorWidth: number;
-      separatorAfter: number;
-      rangeStart: number;
-      rangeEnd: number;
-    }> = [];
-    const floating: Array<{
-      label: string;
-      widthPx: number;
-      startBp: number;
-      rangeStart: number;
-      rangeEnd: number;
-    }> = [];
-
-    const candidates: Array<{
-      label: string;
-      textBlockWidth: number;
-      requestedWidthPx: number;
-      startBp: number;
-      endExclusiveBp: number;
-      distanceFromFeatureStartPx: number;
-      rangeStart: number;
-      rangeEnd: number;
-    }> = [];
-
-    for (let si = 0; si < totalExons; si++) {
-      const segment = segments[si];
-      const startBp = segment.start - 1;
-      const exonNum = isReverse ? totalExons - si : si + 1;
-      const exonBp =
-        segment.end >= segment.start
-          ? segment.end - segment.start + 1
-          : this.genomeLength - segment.start + 1 + segment.end;
-      const label = `exon ${exonNum} (${exonBp} bp)`;
-      const textBlockWidth = measurePillLabelTextWidth(label) + LABEL_PADDING;
-      const requestedWidthPx = textBlockWidth + LABEL_PADDING;
-      const exonEndExclusive = segment.end;
-      if (
-        !isLaneRangeVisibleInViewport(
-          path,
-          state.width,
-          state.height,
-          startBp,
-          exonEndExclusive,
-          offset,
-          this.genomeLength
-        )
-      ) {
-        continue;
-      }
-      const distanceFromFeatureStartPx = screenDistanceFromFeatureStart(
-        feature.start,
-        startBp,
-        this.genomeLength,
-        path.pixelsPerBp
-      );
-
-      candidates.push({
-        label,
-        textBlockWidth,
-        requestedWidthPx,
-        startBp,
-        endExclusiveBp: exonEndExclusive,
-        distanceFromFeatureStartPx,
-        rangeStart: startBp,
-        rangeEnd: segment.end - 1,
-      });
-    }
-
-    candidates.sort((a, b) => a.distanceFromFeatureStartPx - b.distanceFromFeatureStartPx);
-
-    const namePillDistancePx = screenDistanceFromFeatureStart(
-      feature.start,
+  ) {
+    return computeSplicedExonLabels(
+      feature,
+      path,
+      state,
+      offset,
+      nameBlockW,
       namePillStartBp,
-      this.genomeLength,
-      path.pixelsPerBp
+      this.genomeLength
     );
-    for (const candidate of candidates) {
-      if (candidate.distanceFromFeatureStartPx <= namePillDistancePx + nameBlockW + 10) {
-        const outerWidth = sepGap + sepWidth + sepGap + candidate.textBlockWidth;
-        appended.push({
-          label: candidate.label,
-          outerWidth,
-          textBlockWidth: candidate.textBlockWidth,
-          separatorBefore: sepGap,
-          separatorWidth: sepWidth,
-          separatorAfter: sepGap,
-          rangeStart: candidate.rangeStart,
-          rangeEnd: candidate.rangeEnd,
-        });
-      } else {
-        const floatingPlacement = clampedLanePillPlacement(
-          path,
-          state.width,
-          state.height,
-          candidate.startBp,
-          candidate.endExclusiveBp,
-          candidate.requestedWidthPx,
-          offset,
-          this.genomeLength,
-          candidate.startBp
-        );
-        if (floatingPlacement.widthPx <= 0) continue;
-        floating.push({
-          label: candidate.label,
-          widthPx: floatingPlacement.widthPx,
-          startBp: floatingPlacement.startBp,
-          rangeStart: candidate.rangeStart,
-          rangeEnd: candidate.rangeEnd,
-        });
-      }
-    }
-
-    return { appended, floating };
   }
   drawLanePillShell = drawLanePillShell.bind(null, this);
 

@@ -49,6 +49,25 @@ export type StandardFeatureDrawHost = {
   ): void;
 };
 
+export function standardFeatureDrawPoints(
+  host: Pick<StandardFeatureDrawHost, 'scaledBarHeight' | 'featureOffset' | 'directionalArrowWidth'>,
+  feature: Feature,
+  endBp: number,
+  pixelWidth: number,
+  path: PathMapper,
+  hitPts: number[],
+  halfHeight = host.scaledBarHeight() / 2
+): number[] {
+  const offset = host.featureOffset(feature);
+  const barH = halfHeight * 2;
+  const hasArrow = feature.direction !== 'none';
+  const aw = hasArrow ? host.directionalArrowWidth(pixelWidth, barH) : 0;
+  const drawArrow = hasArrow && pixelWidth > aw * 2;
+  if (drawArrow) return buildDirectionalPolygon(path, feature, endBp, offset, aw, halfHeight);
+  if (Math.abs(halfHeight - host.scaledBarHeight() / 2) < 1e-6) return hitPts;
+  return path.featurePolygonAt(feature.start, endBp, offset, halfHeight);
+}
+
 export function drawStandard(
   host: StandardFeatureDrawHost,
   sink: FeaturePrimitiveSink,
@@ -62,13 +81,14 @@ export function drawStandard(
   state: RenderState,
   hitPts: number[],
   renderLabel = true,
-  labelAlphaScale = 1
+  labelAlphaScale = 1,
+  spliced = isSplicedFeature(feature)
 ): void {
   const offset = host.featureOffset(feature);
   const outlineOnly = isOutlineOnlyFeature(feature);
   const halfHeight = host.scaledBarHeight() / 2;
 
-  if (isSplicedFeature(feature) && feature.segments && feature.segments.length > 1) {
+  if (spliced && feature.segments && feature.segments.length > 1) {
     const segments = feature.segments;
     const dir = feature.direction;
     const drawArrow = dir === 'forward' || dir === 'reverse';
