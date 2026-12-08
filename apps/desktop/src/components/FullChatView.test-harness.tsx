@@ -6,6 +6,124 @@ import type {
 } from '../features/ai/references/inline/types';
 import type { AgentSdkDetectionShape } from '../shared/agent-runtime-ipc';
 
+function createChatSettings() {
+  return {
+    assistantRoute: { kind: 'provider', provider: 'openai', model: 'gpt-4o' },
+    isConfigured: true,
+    provider: 'openai',
+    model: 'gpt-4o',
+    agentTransport: null,
+    agentDetection: {
+      codex: {
+        cli: 'installed',
+        path: '/usr/local/bin/codex',
+        auth: 'authenticated',
+        defaultModel: 'gpt-5.5',
+        authMode: 'chatgpt',
+        authFilePresent: true,
+        models: [
+          {
+            id: 'gpt-5.5',
+            displayName: 'GPT-5.5',
+            reasoningEfforts: ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'],
+            defaultReasoningEffort: 'high',
+            isDefault: true,
+          },
+          {
+            id: 'gpt-5-codex',
+            displayName: 'GPT-5 Codex',
+            reasoningEfforts: ['low', 'medium', 'high', 'xhigh'],
+            defaultReasoningEffort: 'high',
+          },
+          {
+            id: 'gpt-5',
+            displayName: 'GPT-5',
+            reasoningEfforts: ['low', 'medium', 'high'],
+            defaultReasoningEffort: 'medium',
+          },
+        ],
+        modelCatalog: {
+          status: 'complete',
+          source: 'codex-app-server',
+          executablePath: '/usr/local/bin/codex',
+          observedModelCount: 3,
+          error: null,
+        },
+      },
+      claudeCode: {
+        cli: 'installed',
+        path: '/usr/local/bin/claude',
+        auth: 'authenticated',
+        defaultModel: 'claude-fable-5[1m]',
+        keychainEntryPresent: true,
+        credentialsFilePresent: null,
+        models: [
+          {
+            id: 'claude-fable-5[1m]',
+            displayName: 'Claude Fable 5.1',
+            reasoningEfforts: ['low', 'medium', 'high', 'xhigh', 'max'],
+            defaultReasoningEffort: 'high',
+            isDefault: true,
+          },
+        ],
+        modelCatalog: {
+          status: 'complete',
+          source: 'claude-sdk-initialization',
+          executablePath: '/usr/local/bin/claude',
+          observedModelCount: 1,
+          error: null,
+        },
+      },
+      grok: {
+        cli: 'installed',
+        path: '/usr/local/bin/grok',
+        auth: 'authenticated',
+        defaultModel: 'grok-code-fast-1',
+        availableModels: ['grok-code-fast-1'],
+        models: [
+          {
+            id: 'grok-code-fast-1',
+            displayName: 'Grok Code Fast 1',
+            reasoningEfforts: [],
+            isDefault: true,
+          },
+        ],
+        modelCatalog: {
+          status: 'complete',
+          source: 'grok-acp-initialization',
+          executablePath: '/usr/local/bin/grok',
+          observedModelCount: 1,
+          error: null,
+        },
+      },
+    } as AgentSdkDetectionShape,
+    providerStatuses: {
+      anthropic: { isConfigured: true },
+      openai: { isConfigured: true },
+      google: { isConfigured: false },
+      xai: { isConfigured: false },
+      deepseek: { isConfigured: false },
+    },
+    providerModels: {
+      anthropic: { models: ['claude-sonnet-4-6'] },
+      openai: { models: ['gpt-4o'] },
+      google: { models: [] },
+      xai: { models: [] },
+      deepseek: { models: [] },
+    },
+    cliModelSettings: {
+      'codex-sdk': { model: null, reasoningEffort: null, serviceTier: null, personality: null },
+      'claude-agent-sdk': {
+        model: null,
+        reasoningEffort: null,
+        serviceTier: null,
+        personality: null,
+      },
+      'grok-acp': { model: null, reasoningEffort: null, serviceTier: null, personality: null },
+    },
+  };
+}
+
 const {
   mockChatState,
   mockAISettingsState,
@@ -121,119 +239,7 @@ const {
     setError: vi.fn(),
   },
   mockAISettingsState: {
-    assistantRoute: { kind: 'provider', provider: 'openai', model: 'gpt-4o' },
-    isConfigured: true,
-    provider: 'openai',
-    model: 'gpt-4o',
-    agentTransport: null,
-    agentDetection: {
-      codex: {
-        cli: 'installed',
-        path: '/usr/local/bin/codex',
-        auth: 'authenticated',
-        defaultModel: 'gpt-5.5',
-        authMode: 'chatgpt',
-        authFilePresent: true,
-        models: [
-          {
-            id: 'gpt-5.5',
-            displayName: 'GPT-5.5',
-            reasoningEfforts: ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'],
-            defaultReasoningEffort: 'high',
-            isDefault: true,
-          },
-          {
-            id: 'gpt-5-codex',
-            displayName: 'GPT-5 Codex',
-            reasoningEfforts: ['low', 'medium', 'high', 'xhigh'],
-            defaultReasoningEffort: 'high',
-          },
-          {
-            id: 'gpt-5',
-            displayName: 'GPT-5',
-            reasoningEfforts: ['low', 'medium', 'high'],
-            defaultReasoningEffort: 'medium',
-          },
-        ],
-        modelCatalog: {
-          status: 'complete',
-          source: 'codex-app-server',
-          executablePath: '/usr/local/bin/codex',
-          observedModelCount: 3,
-          error: null,
-        },
-      },
-      claudeCode: {
-        cli: 'installed',
-        path: '/usr/local/bin/claude',
-        auth: 'authenticated',
-        defaultModel: 'claude-fable-5[1m]',
-        keychainEntryPresent: true,
-        credentialsFilePresent: null,
-        models: [
-          {
-            id: 'claude-fable-5[1m]',
-            displayName: 'Claude Fable 5.1',
-            reasoningEfforts: ['low', 'medium', 'high', 'xhigh', 'max'],
-            defaultReasoningEffort: 'high',
-            isDefault: true,
-          },
-        ],
-        modelCatalog: {
-          status: 'complete',
-          source: 'claude-sdk-initialization',
-          executablePath: '/usr/local/bin/claude',
-          observedModelCount: 1,
-          error: null,
-        },
-      },
-      grok: {
-        cli: 'installed',
-        path: '/usr/local/bin/grok',
-        auth: 'authenticated',
-        defaultModel: 'grok-code-fast-1',
-        availableModels: ['grok-code-fast-1'],
-        models: [
-          {
-            id: 'grok-code-fast-1',
-            displayName: 'Grok Code Fast 1',
-            reasoningEfforts: [],
-            isDefault: true,
-          },
-        ],
-        modelCatalog: {
-          status: 'complete',
-          source: 'grok-acp-initialization',
-          executablePath: '/usr/local/bin/grok',
-          observedModelCount: 1,
-          error: null,
-        },
-      },
-    } as AgentSdkDetectionShape,
-    providerStatuses: {
-      anthropic: { isConfigured: true },
-      openai: { isConfigured: true },
-      google: { isConfigured: false },
-      xai: { isConfigured: false },
-      deepseek: { isConfigured: false },
-    },
-    providerModels: {
-      anthropic: { models: ['claude-sonnet-4-6'] },
-      openai: { models: ['gpt-4o'] },
-      google: { models: [] },
-      xai: { models: [] },
-      deepseek: { models: [] },
-    },
-    cliModelSettings: {
-      'codex-sdk': { model: null, reasoningEffort: null, serviceTier: null, personality: null },
-      'claude-agent-sdk': {
-        model: null,
-        reasoningEffort: null,
-        serviceTier: null,
-        personality: null,
-      },
-      'grok-acp': { model: null, reasoningEffort: null, serviceTier: null, personality: null },
-    },
+    ...createChatSettings(),
     setAssistantRoute: vi.fn().mockResolvedValue(undefined),
     setModel: vi.fn().mockResolvedValue(undefined),
     setCliModel: vi.fn().mockResolvedValue(undefined),
@@ -572,123 +578,7 @@ export function resetFullChatViewHarness(): void {
     output: 'ok',
     durationMs: 1,
   });
-  mockAISettingsState.provider = 'openai';
-  mockAISettingsState.model = 'gpt-4o';
-  mockAISettingsState.assistantRoute = {
-    kind: 'provider',
-    provider: 'openai',
-    model: 'gpt-4o',
-  };
-  mockAISettingsState.agentTransport = null;
-  mockAISettingsState.isConfigured = true;
-  mockAISettingsState.agentDetection = {
-    codex: {
-      cli: 'installed',
-      path: '/usr/local/bin/codex',
-      auth: 'authenticated',
-      defaultModel: 'gpt-5.5',
-      authMode: 'chatgpt',
-      authFilePresent: true,
-      models: [
-        {
-          id: 'gpt-5.5',
-          displayName: 'GPT-5.5',
-          reasoningEfforts: ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'],
-          defaultReasoningEffort: 'high',
-          isDefault: true,
-        },
-        {
-          id: 'gpt-5-codex',
-          displayName: 'GPT-5 Codex',
-          reasoningEfforts: ['low', 'medium', 'high', 'xhigh'],
-          defaultReasoningEffort: 'high',
-        },
-        {
-          id: 'gpt-5',
-          displayName: 'GPT-5',
-          reasoningEfforts: ['low', 'medium', 'high'],
-          defaultReasoningEffort: 'medium',
-        },
-      ],
-      modelCatalog: {
-        status: 'complete',
-        source: 'codex-app-server',
-        executablePath: '/usr/local/bin/codex',
-        observedModelCount: 3,
-        error: null,
-      },
-    },
-    claudeCode: {
-      cli: 'installed',
-      path: '/usr/local/bin/claude',
-      auth: 'authenticated',
-      defaultModel: 'claude-fable-5[1m]',
-      keychainEntryPresent: true,
-      credentialsFilePresent: null,
-      models: [
-        {
-          id: 'claude-fable-5[1m]',
-          displayName: 'Claude Fable 5.1',
-          reasoningEfforts: ['low', 'medium', 'high', 'xhigh', 'max'],
-          defaultReasoningEffort: 'high',
-          isDefault: true,
-        },
-      ],
-      modelCatalog: {
-        status: 'complete',
-        source: 'claude-sdk-initialization',
-        executablePath: '/usr/local/bin/claude',
-        observedModelCount: 1,
-        error: null,
-      },
-    },
-    grok: {
-      cli: 'installed',
-      path: '/usr/local/bin/grok',
-      auth: 'authenticated',
-      defaultModel: 'grok-code-fast-1',
-      availableModels: ['grok-code-fast-1'],
-      models: [
-        {
-          id: 'grok-code-fast-1',
-          displayName: 'Grok Code Fast 1',
-          reasoningEfforts: [],
-          isDefault: true,
-        },
-      ],
-      modelCatalog: {
-        status: 'complete',
-        source: 'grok-acp-initialization',
-        executablePath: '/usr/local/bin/grok',
-        observedModelCount: 1,
-        error: null,
-      },
-    },
-  } as AgentSdkDetectionShape;
-  mockAISettingsState.providerStatuses = {
-    anthropic: { isConfigured: true },
-    openai: { isConfigured: true },
-    google: { isConfigured: false },
-    xai: { isConfigured: false },
-    deepseek: { isConfigured: false },
-  };
-  mockAISettingsState.providerModels = {
-    anthropic: { models: ['claude-sonnet-4-6'] },
-    openai: { models: ['gpt-4o'] },
-    google: { models: [] },
-    xai: { models: [] },
-    deepseek: { models: [] },
-  };
-  mockAISettingsState.cliModelSettings = {
-    'codex-sdk': { model: null, reasoningEffort: null, serviceTier: null, personality: null },
-    'claude-agent-sdk': {
-      model: null,
-      reasoningEffort: null,
-      serviceTier: null,
-      personality: null,
-    },
-    'grok-acp': { model: null, reasoningEffort: null, serviceTier: null, personality: null },
-  };
+  Object.assign(mockAISettingsState, createChatSettings());
   mockAISettingsState.refreshProviderStatuses.mockClear();
   mockAISettingsState.setApiKey.mockClear();
   mockAISettingsState.refreshAgentDetection = mockRefreshAgentDetection;
