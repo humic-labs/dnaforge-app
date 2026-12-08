@@ -1,7 +1,7 @@
 import {
-  INSERT_MESSAGE_REFERENCE_SQL,
-  INSERT_MESSAGE_SQL,
-  messageInsertValues,
+  appendStoredChatMessage,
+  replaceStoredMessageReferences,
+  toggleStoredConversationPin,
 } from '../shared/chat-record-sql';
 import { platform } from '../platform';
 import { isDesktopRuntime } from '../utils/environment';
@@ -195,21 +195,7 @@ export async function toggleConversationPinnedWithResult(
   if (typeof sqlite.toggleConversationPinned === 'function') {
     return sqlite.toggleConversationPinned(id);
   }
-  const rows = await sqlite.select<{ pinned: number }[]>(
-    `SELECT pinned FROM conversations WHERE id = ?`,
-    [id]
-  );
-  if (rows.length === 0) return { status: 'missing', pinned: false };
-  const newPinned = rows[0].pinned === 1 ? 0 : 1;
-  const result = await sqlite.execute(`UPDATE conversations SET pinned = ? WHERE id = ?`, [
-    newPinned,
-    id,
-  ]);
-  return {
-    status:
-      result?.changes === 1 ? 'updated' : result?.changes === 0 ? 'not_applied' : 'not_attested',
-    pinned: newPinned === 1,
-  };
+  return toggleStoredConversationPin(sqlite, id);
 }
 export async function toggleConversationPinned(id: string): Promise<boolean> {
   return (await toggleConversationPinnedWithResult(id)).pinned;
@@ -221,15 +207,7 @@ export async function addMessage(message: DBMessage): Promise<void> {
     await sqlite.addMessage(message);
     return;
   }
-  await sqlite.execute(
-    INSERT_MESSAGE_SQL,
-    messageInsertValues(message, message.turn_id ?? null)
-  );
-
-  await sqlite.execute(`UPDATE conversations SET updated_at = ? WHERE id = ?`, [
-    Date.now(),
-    message.conversation_id,
-  ]);
+  await appendStoredChatMessage(sqlite, message);
 }
 
 export async function createChatTurnWithUserMessage(
@@ -318,13 +296,7 @@ export async function setMessageReferences(
     await sqlite.setMessageReferences(messageId, referenceIds);
     return;
   }
-  await sqlite.execute(`DELETE FROM message_references WHERE message_id = ?`, [messageId]);
-  for (let i = 0; i < referenceIds.length; i++) {
-    await sqlite.execute(
-      INSERT_MESSAGE_REFERENCE_SQL,
-      [messageId, referenceIds[i], i]
-    );
-  }
+  await replaceStoredMessageReferences(sqlite, messageId, referenceIds);
 }
 
 export async function getMessageReferences(messageId: string): Promise<string[]> {

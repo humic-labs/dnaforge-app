@@ -197,6 +197,25 @@ describe('hosted browser conversation durability', () => {
     }
   );
 
+  it('reopens the replacement message references with their new positions', async () => {
+    const f = fixture();
+    const db = f.fresh();
+    await conversation(db, 'notes');
+    const { message } = turn('notes');
+    await db.addMessage(message);
+    await db.setMessageReferences(message.id, ['first', 'second']);
+    await db.setMessageReferences(message.id, ['second', 'third']);
+    await expect(
+      f.fresh().select(
+        'SELECT reference_id, position FROM message_references WHERE message_id = ? ORDER BY position',
+        [message.id]
+      )
+    ).resolves.toEqual([
+      { reference_id: 'second', position: 0 },
+      { reference_id: 'third', position: 1 },
+    ]);
+  });
+
   it('atomically removes a conversation transcript and its links while retaining another conversation', async () => {
     const f = fixture();
     const db = f.fresh();

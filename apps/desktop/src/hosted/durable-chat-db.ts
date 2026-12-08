@@ -1,7 +1,8 @@
 import {
-  INSERT_MESSAGE_REFERENCE_SQL,
-  INSERT_MESSAGE_SQL,
-  messageInsertValues,
+  appendStoredChatMessage,
+  deleteStoredChatMessage,
+  replaceStoredMessageReferences,
+  toggleStoredConversationPin,
 } from '../shared/chat-record-sql';
 import { createHostedMemoryDb, type HostedMemoryDbSnapshot } from './memory-db';
 
@@ -264,9 +265,7 @@ export function createHostedDurableChatDb(options: {
     deleteMessage: (id) =>
       run(true, async (db) => {
         if (!id.trim()) throw new Error('Message id is required.');
-        await db.execute('DELETE FROM message_references WHERE message_id = ?', [id]);
-        await db.execute('DELETE FROM message_attachments WHERE message_id = ?', [id]);
-        await db.execute('DELETE FROM messages WHERE id = ?', [id]);
+        await deleteStoredChatMessage(db, id);
       }),
     deleteConversation: (id) =>
       run(true, async (db) => {
@@ -295,47 +294,14 @@ export function createHostedDurableChatDb(options: {
     toggleConversationPinned: (id: string) =>
       run(true, async (db) => {
         if (!id.trim()) throw new Error('Conversation id is required.');
-        const rows = await db.select<Array<{ pinned: number }>>(
-          'SELECT pinned FROM conversations WHERE id = ?',
-          [id]
-        );
-        if (rows.length === 0) return { status: 'missing' as const, pinned: false };
-        const newPinned = rows[0].pinned === 1 ? 0 : 1;
-        const result = await db.execute('UPDATE conversations SET pinned = ? WHERE id = ?', [
-          newPinned,
-          id,
-        ]);
-        return {
-          status:
-            result?.changes === 1
-              ? ('updated' as const)
-              : result?.changes === 0
-                ? ('not_applied' as const)
-                : ('not_attested' as const),
-          pinned: newPinned === 1,
-        };
+        return toggleStoredConversationPin(db, id);
       }),
     addMessage: (message: import('../shared/chat-turn-ipc').ChatMessageIpcRow) =>
-      run(true, async (db) => {
-        await db.execute(
-          INSERT_MESSAGE_SQL,
-          messageInsertValues(message, message.turn_id ?? null)
-        );
-        await db.execute('UPDATE conversations SET updated_at = ? WHERE id = ?', [
-          Date.now(),
-          message.conversation_id,
-        ]);
-      }),
+      run(true, (db) => appendStoredChatMessage(db, message)),
     setMessageReferences: (messageId: string, referenceIds: string[]) =>
       run(true, async (db) => {
         if (!messageId.trim()) throw new Error('Message id is required.');
-        await db.execute('DELETE FROM message_references WHERE message_id = ?', [messageId]);
-        for (let i = 0; i < referenceIds.length; i++) {
-          await db.execute(
-            INSERT_MESSAGE_REFERENCE_SQL,
-            [messageId, referenceIds[i], i]
-          );
-        }
+        await replaceStoredMessageReferences(db, messageId, referenceIds);
       }),
   };
 }
