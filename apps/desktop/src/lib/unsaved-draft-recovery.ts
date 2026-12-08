@@ -1,12 +1,11 @@
+import { createIndexedDbStore } from '../shared/indexed-db-store';
 import { userMessageWithValues, userMessageValue } from '@waypoint/user-messages';
 import { useCallback, useEffect, useRef } from 'react';
 import { useToastStore } from '../stores/toast-store';
 import { saveDocumentTargetId, type SaveDocumentTarget } from '../shared/save-document-events';
 import { deleteIndexedDbEntryIfUnchanged } from '../shared/indexed-db-compare-delete';
 
-const DB_NAME = 'dnaforge-unsaved-drafts';
 const STORE_NAME = 'drafts';
-const DB_VERSION = 1;
 const ENTRY_VERSION = 1;
 
 const WRITE_DELAY_MS = 300;
@@ -39,47 +38,13 @@ interface DraftEntry<T> {
   payload: T;
 }
 
-let dbPromise: Promise<IDBDatabase> | null = null;
-
-function openDb(): Promise<IDBDatabase> {
-  if (dbPromise) return dbPromise;
-  if (typeof indexedDB === 'undefined') return Promise.reject(new Error('IndexedDB unavailable'));
-  const pending = new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, DB_VERSION);
-    request.onupgradeneeded = () => {
-      if (!request.result.objectStoreNames.contains(STORE_NAME)) {
-        request.result.createObjectStore(STORE_NAME, { keyPath: 'key' });
-      }
-    };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error ?? new Error('Draft database failed'));
-    request.onblocked = () => reject(new Error('Draft database is blocked'));
-  });
-  const tracked = pending.catch((error: unknown) => {
-    if (dbPromise === tracked) dbPromise = null;
-    throw error;
-  });
-  dbPromise = tracked;
-  return tracked;
-}
-
-async function run<T>(
-  mode: IDBTransactionMode,
-  operate: (store: IDBObjectStore) => IDBRequest<T>
-): Promise<T> {
-  const db = await openDb();
-  return new Promise<T>((resolve, reject) => {
-    const transaction = db.transaction(STORE_NAME, mode);
-    const request = operate(transaction.objectStore(STORE_NAME));
-    let result: T;
-    request.onsuccess = () => {
-      result = request.result;
-    };
-    transaction.oncomplete = () => resolve(result);
-    transaction.onerror = () => reject(transaction.error ?? new Error('Draft database failed'));
-    transaction.onabort = () => reject(transaction.error ?? new Error('Draft write aborted'));
-  });
-}
+const { open: openDb, run } = createIndexedDbStore({
+  databaseName: 'dnaforge-unsaved-drafts',
+  version: 1,
+  storeName: STORE_NAME,
+  keyPath: 'key',
+  description: 'Draft',
+});
 
 export function readUnsavedDraft<T>(key: string): Promise<DraftEntry<T> | undefined> {
   return run('readonly', (store) => store.get(key) as IDBRequest<DraftEntry<T>>);
