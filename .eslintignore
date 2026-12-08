@@ -2,15 +2,15 @@ node_modules/
 
 dist/
 dist-electron/
+out/
 build/
 .nx/
 
 apps/desktop/resources/binaries/
 
-apps/web/public/hosted/
-
 coverage/
 *.generated.ts
+**/src/generated/
 **/next-env.d.ts
 
 test-fixtures/

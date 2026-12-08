@@ -1,0 +1,27 @@
+{
+  "extends": "./apps/desktop/tsconfig.json",
+  "compilerOptions": {
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["apps/desktop/src/*"],
+      "@waypoint/sequence-utils": ["packages/core/sequence-utils/src"],
+      "@waypoint/genome-data": ["packages/core/genome-data/src"],
+      "@waypoint/platform": ["packages/core/platform/src"],
+      "@waypoint/genome-renderer/react": ["packages/core/genome-renderer/src/react/index.ts"],
+      "@waypoint/workspace-editor/shift-click-range": [
+        "packages/core/workspace-editor/src/selection-model.ts"
+      ],
+      "@waypoint/workspace-editor/find-bar": ["packages/core/workspace-editor/src/FindBar.tsx"],
+      "@waypoint/workspace-editor": ["packages/core/workspace-editor/src"],
+      "@waypoint/plasmid-viewer": ["packages/features/plasmid-viewer/src"],
+      "@waypoint/ui-components": ["packages/ui/components/src"]
+    }
+  },
+  "include": [
+    "apps/desktop/src/**/*.ts",
+    "apps/desktop/src/**/*.tsx",
+    "packages/**/*.ts",
+    "packages/**/*.tsx"
+  ],
+  "exclude": ["node_modules", "dist", "dist-electron", "out", "coverage"]
+}

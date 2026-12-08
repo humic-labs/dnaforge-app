@@ -1,0 +1,50 @@
+{
+  "$schema": "https://unpkg.com/knip@5/schema.json",
+  "workspaces": {
+    ".": {
+      "entry": ["scripts/**/*.{js,mjs,cjs,ts}", "start.mjs", "orval.config.ts"],
+      "project": ["scripts/**/*.{js,mjs,cjs,ts}", "start.mjs"],
+      "ignore": ["**/*.test.*", "**/__tests__/**"]
+    },
+    "apps/desktop": {
+      "entry": [
+        "src/main.tsx!",
+        "src/App.tsx!",
+        "src/main/bootstrap.ts!",
+        "src/main/index.ts!",
+        "src/main/build-globals.d.ts!",
+        "src/preload/index.ts!",
+        "src/preload/index.d.ts!",
+        "src/hosted/main.tsx!",
+        "src/**/*.typecheck.ts!"
+      ],
+      "project": ["src/**/*.{ts,tsx}!"],
+      "ignore": ["**/*.test.ts", "**/*.test.tsx", "**/__tests__/**", "src/generated/**"]
+    },
+    "packages/core/*": {
+      "entry": ["src/index.ts", "src/**/*.test-d.ts"],
+      "project": ["src/**/*.{ts,tsx}"],
+      "ignore": ["**/*.test.ts", "**/*.test.tsx", "**/__tests__/**", "src/generated/**"]
+    },
+    "packages/features/*": {
+      "entry": ["src/index.ts"],
+      "project": ["src/**/*.{ts,tsx}"],
+      "ignore": ["**/*.test.ts", "**/*.test.tsx", "**/__tests__/**"]
+    },
+    "packages/ui/*": {
+      "entry": ["src/index.ts"],
+      "project": ["src/**/*.{ts,tsx}"],
+      "ignore": ["**/*.test.ts", "**/*.test.tsx", "**/__tests__/**"]
+    }
+  },
+  "ignoreDependencies": [
+    "@types/*",
+    "@waypoint/*",
+    "typescript",
+    "eslint*",
+    "prettier",
+    "@playwright/test"
+  ],
+  "ignoreBinaries": ["build", "python", "unset", "uv", "vite-node"],
+  "ignoreExportsUsedInFile": true
+}
