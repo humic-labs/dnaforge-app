@@ -111,6 +111,7 @@ function currentReadBandHarness() {
     cache,
     coordinator,
     source,
+    limited,
     held,
     consumers,
     peakRawActive: () => peakRawActive,
@@ -609,13 +610,33 @@ describe('tile-engine transport scheduling', () => {
 
   it('settles the required current read-band neighbor while obsolete coarse reads retain six slots', async () => {
     const h = currentReadBandHarness();
+    const obsoleteControllers: AbortController[] = [];
+    const obsoletePending: Array<ReturnType<TileTransport>> = [];
+    const submitCoarse = (tileIndex: number, epoch: number) => {
+      const ac = new AbortController();
+      obsoleteControllers.push(ac);
+      const req = {
+        ...alignmentRequest(tileIndex, {
+          purpose: 'coarser',
+          epoch,
+          core: false,
+          marginDistanceTiles: 1,
+        }),
+        level: 1,
+      };
+      h.consumers.push({ req, signal: ac.signal });
+      const call = h.limited(req, ac.signal);
+      void call.catch(() => undefined);
+      obsoletePending.push(call);
+    };
     try {
-      h.commit(10_000);
+      for (let i = 0; i < 2; i += 1) submitCoarse(i, 1);
       await settleTilePromises();
       expect(h.held).toHaveLength(2);
-      h.commit(30_000);
+      for (let i = 2; i < 6; i += 1) submitCoarse(i, 2);
       await settleTilePromises();
       expect(h.held).toHaveLength(6);
+      for (const ac of obsoleteControllers) ac.abort();
       h.commit(50_000);
       await settleTilePromises();
 
@@ -632,7 +653,7 @@ describe('tile-engine transport scheduling', () => {
       }
       expect(
         h.consumers.find(
-          (c) => c.req.level === 0 && c.req.tileIndex === 47 && c.req.priority?.epoch === 3
+          (c) => c.req.level === 0 && c.req.tileIndex === 47 && c.req.priority?.epoch === 1
         )?.req.priority
       ).toMatchObject({ purpose: 'current', core: false, marginDistanceTiles: 1 });
       for (const index of [47, 51]) {
@@ -645,6 +666,7 @@ describe('tile-engine transport scheduling', () => {
       }
     } finally {
       h.release();
+      await Promise.allSettled(obsoletePending);
       await settleTilePromises();
     }
   });
@@ -854,5 +876,55 @@ describe('tile-engine transport scheduling', () => {
     coreActive.resolve(okCoverage());
     await visibleCore;
     await Promise.allSettled(marginRequests);
+  });
+
+  it('always dispatches current core tiles ahead of newer-epoch pan-lead tiles', async () => {
+    const first = deferred<Awaited<ReturnType<TileTransport>>>();
+    const started: number[] = [];
+    const limited = limitConcurrency((req) => {
+      started.push(req.tileIndex);
+      return req.tileIndex === 1 ? first.promise : Promise.resolve(okCoverage());
+    }, 1);
+    const active = limited(
+      alignmentRequest(1, { purpose: 'current', epoch: 1, core: true, marginDistanceTiles: 0 }),
+      new AbortController().signal
+    );
+    await settleTilePromises();
+    const panLeadNewer = limited(
+      alignmentRequest(2, { purpose: 'pan-lead', epoch: 10, core: true, marginDistanceTiles: 0 }),
+      new AbortController().signal
+    );
+    const currentOlder = limited(
+      alignmentRequest(3, { purpose: 'current', epoch: 5, core: true, marginDistanceTiles: 0 }),
+      new AbortController().signal
+    );
+    first.resolve(okCoverage());
+    await Promise.all([active, panLeadNewer, currentOlder]);
+    expect(started).toEqual([1, 3, 2]);
+  });
+
+  it('caps pan-lead concurrency so pan deceleration leaves slots free for current cores', async () => {
+    const held = deferred<Awaited<ReturnType<TileTransport>>>();
+    const started: Array<{ tileIndex: number; purpose: string | undefined }> = [];
+    const limited = limitConcurrency((req) => {
+      started.push({ tileIndex: req.tileIndex, purpose: req.priority?.purpose });
+      return held.promise;
+    }, 6);
+    const leads = Array.from({ length: 6 }, (_, i) =>
+      limited(
+        alignmentRequest(i, { purpose: 'pan-lead', epoch: 2, core: true, marginDistanceTiles: 0 }),
+        new AbortController().signal
+      )
+    );
+    await settleTilePromises();
+    expect(started).toHaveLength(3);
+    const currentCore = limited(
+      alignmentRequest(99, { purpose: 'current', epoch: 3, core: true, marginDistanceTiles: 0 }),
+      new AbortController().signal
+    );
+    await settleTilePromises();
+    expect(started).toContainEqual({ tileIndex: 99, purpose: 'current' });
+    held.resolve(okCoverage());
+    await Promise.allSettled([...leads, currentCore]);
   });
 });

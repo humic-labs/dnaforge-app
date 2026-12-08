@@ -982,7 +982,18 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
     const collar = deferred<Awaited<ReturnType<TileTransport>>>();
     const errors = vi.fn();
     const driver = createTestDriver({
-      source: { bamPath: '/current.bam' },
+      source: {
+        bamPath: 'http://127.0.0.1:61234/remote/current.bam',
+        remote: {
+          locator: {
+            contract: 'remote-alignment-locator.v1',
+            endpointId: 'collar',
+            target: 'collar',
+            alignmentPath: '/current.bam',
+            signalPath: '/signal.bw',
+          },
+        },
+      },
       onFeed: () => {},
       onTileError: errors,
       transport: (request, signal) =>
@@ -1005,6 +1016,34 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
       collar.resolve({ ok: false, status: 429, body: {} });
       await flushFeedCycle();
       expect(errors).toHaveBeenCalledExactlyOnceWith({ key: pending.key, reason: 'queue-full' });
+    } finally {
+      driver.dispose();
+    }
+  });
+
+  it('ignores offscreen halo tile errors on local BAMs without locking retryGate', async () => {
+    const errors = vi.fn();
+    const feeds: TileEngineFeed[] = [];
+    const range = { start: 10 * 1024 + 256, end: 12 * 1024 + 256 };
+    const driver = createTestDriver({
+      source: { bamPath: '/local-halo-error.bam' },
+      onFeed: (feed) => feeds.push(feed),
+      onTileError: errors,
+      transport: (request, signal) => {
+        if (request.kind === 'alignment' && request.level === 0 && request.tileIndex === 9) {
+          return Promise.resolve({ ok: false, status: 500, body: {} });
+        }
+        return fakeTransport()(request, signal);
+      },
+    });
+    try {
+      driver.setViewport(range, 4096);
+      await flushFeedCycle();
+      expect(errors).not.toHaveBeenCalled();
+      expect(feeds.at(-1)?.ownerPresentation?.kind).toBe('reads');
+      expect(
+        driver.debugSnapshot().cache.errors.every((entry) => entry.requiredByCurrentPlan === false)
+      ).toBe(true);
     } finally {
       driver.dispose();
     }
@@ -1113,7 +1152,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
       expect(queue?.active).toHaveLength(5);
       expect(queue?.active.every((entry) => entry.purpose === 'current')).toBe(true);
       expect(queue?.queued.some((entry) => entry.purpose === 'pan-lead')).toBe(true);
-      expect(queue?.queued.some((entry) => entry.level > 0)).toBe(true);
+      expect(queue?.queued.every((entry) => entry.level === 0)).toBe(true);
       if (entersLead) {
         const lead = queue.queued.find(
           (entry) => entry.kind === 'alignment' && entry.level === 0 && entry.purpose === 'pan-lead'
@@ -1213,7 +1252,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
       expect(started).toHaveLength(5);
       for (const item of started) item.result.resolve(response(item.level, item.index));
       await flushFeedCycle();
-      expect(started.some(({ level }) => level > 0)).toBe(true);
+      expect(started.every(({ level }) => level === 0)).toBe(true);
       expect(
         driver.debugSnapshot({ ...view, viewportPx: 2204 }).readComposition?.stableBandReady
       ).toBe(true);
@@ -1234,14 +1273,22 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
         index: number | null;
         result: ReturnType<typeof deferred<Response>>;
       }> = [];
-      const fetchImpl: typeof fetch = async (url) => {
+      const fetchImpl: typeof fetch = async (url, init) => {
         if (String(url).includes('/tiles/coverage-corridor-floor'))
           return new Response('{}', { status: 425 });
-        const match = /\/tiles\/alignment\/(\d+)\/(\d+)$/.exec(String(url));
+        const pathname = new URL(String(url)).pathname;
+        const dynamicMatch = /\/tiles\/alignment\/(\d+)\/(\d+)$/.exec(pathname);
+        let level: number | null = dynamicMatch ? Number(dynamicMatch[1]) : null;
+        let index: number | null = dynamicMatch ? Number(dynamicMatch[2]) : null;
+        if (pathname === '/tiles/alignment' && typeof init?.body === 'string') {
+          const parsed = JSON.parse(init.body) as { level?: number; tileIndex?: number };
+          level = typeof parsed.level === 'number' ? parsed.level : null;
+          index = typeof parsed.tileIndex === 'number' ? parsed.tileIndex : null;
+        }
         const result = deferred<Response>();
         started.push({
-          level: match ? Number(match[1]) : null,
-          index: match ? Number(match[2]) : null,
+          level,
+          index,
           result,
         });
         return result.promise;
@@ -1269,20 +1316,20 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
       const response = (): Response =>
         new Response(JSON.stringify({ reads: [], count: 0, alternateColumns: [] }));
       try {
-        const view = { start: 50_000, end: 76_612 };
+        const view = { start: 50_000, end: 150_000 };
         driver.setViewport(view, 2204);
         await flushMicrotasks();
         expect(started).toHaveLength(6);
         expect(driver.debugSnapshot().transportQueue.queued.length).toBeGreaterThan(0);
-        const activeRead = started.find((request) => request.level === 2);
+        const activeRead = started.find((request) => request.level === 4);
         expect(activeRead).toBeDefined();
         activeRead!.result.resolve(response());
         await flushMicrotasks();
         expect(started).toHaveLength(7);
         const next = started[6]!;
-        expect(next.level).toBe(2);
-        expect(next.index).toBeGreaterThanOrEqual(Math.floor(view.start / tileSpanBp(2)));
-        expect(next.index).toBeLessThan(Math.ceil(view.end / tileSpanBp(2)));
+        expect(next.level).toBe(4);
+        expect(next.index).toBeGreaterThanOrEqual(Math.floor(view.start / tileSpanBp(4)));
+        expect(next.index).toBeLessThan(Math.ceil(view.end / tileSpanBp(4)));
       } finally {
         driver.dispose();
         for (const request of started) request.result.resolve(response());
@@ -1314,24 +1361,28 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
     }
   });
 
-  it('starts a queued alignment tile when zoom makes it visible with a free request slot', async () => {
-    const assembly = buildAssembly('zoom', 'zoom', [
-      { id: 'chr1', displayName: 'chr1', length: 2048, cytobands: [] },
+  it('starts a queued alignment tile when pan makes it visible with a free request slot', async () => {
+    const assembly = buildAssembly('pan-promote', 'pan promote', [
+      { id: 'chr1', displayName: 'chr1', length: 32_768, cytobands: [] },
     ]);
     const olderCoverage = deferred<void>();
     const respond = fakeTransport();
-    const currentTile = vi.fn();
+    const targetTile = vi.fn();
     const fetchImpl: typeof fetch = async (url, init) => {
       const path = new URL(String(url)).pathname;
-      const [, , kind, level, index] = path.split('/');
-      if (path === '/tiles/coverage-assembly/0/1') await olderCoverage.promise;
-      if (path === '/tiles/alignment/1/0') currentTile();
+      const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+      const parts = path.split('/');
+      const kind = parts[2] as Parameters<TileTransport>[0]['kind'];
+      const level = parts.length >= 5 ? Number(parts[3]) : Number(body.level);
+      const index = parts.length >= 5 ? Number(parts[4]) : Number(body.tileIndex);
+      if (kind === 'coverage-assembly' && level === 0 && index === 1) await olderCoverage.promise;
+      if (kind === 'alignment' && level === 0 && index === 3) targetTile();
       const result = await respond(
         {
-          kind: kind as Parameters<TileTransport>[0]['kind'],
-          level: Number(level),
-          tileIndex: Number(index),
-          body: JSON.parse(String(init?.body)),
+          kind,
+          level,
+          tileIndex: index,
+          body,
         },
         init!.signal!
       );
@@ -1348,15 +1399,15 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
       driver.setViewport({ start: 64, end: 576 }, 512);
       await flushFeedCycle();
       const queue = driver.debugSnapshot().transportQueue;
-      expect(currentTile).not.toHaveBeenCalled();
+      expect(targetTile).not.toHaveBeenCalled();
       expect(queue.active).toHaveLength(1);
       expect(queue.queued).toContainEqual(
-        expect.objectContaining({ kind: 'alignment', level: 1, purpose: 'coarser' })
+        expect.objectContaining({ kind: 'alignment', level: 0, tileIndex: 3 })
       );
 
-      driver.setViewport({ start: 0, end: 640 }, 512);
+      driver.setViewport({ start: 3 * 1024 + 64, end: 3 * 1024 + 576 }, 512);
       await flushMicrotasks();
-      expect(currentTile).toHaveBeenCalledTimes(1);
+      expect(targetTile).toHaveBeenCalledTimes(1);
     } finally {
       driver.dispose();
       olderCoverage.resolve();
@@ -1369,11 +1420,11 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
     const requests: AbortSignal[] = [];
     const fetchImpl: typeof fetch = async (url, init) => {
       const pathname = new URL(String(url)).pathname;
-      const data = pathname.includes('/alignment/')
-        ? { reads: [], count: 0, truncated: false }
-        : { bins: [], count: 0 };
+      const body = JSON.parse(String(init?.body ?? '{}')) as { level?: number; tileIndex?: number };
+      const isAlignment = pathname === '/tiles/alignment' || pathname.includes('/alignment/');
+      const data = isAlignment ? { reads: [], count: 0, truncated: false } : { bins: [], count: 0 };
       const response = Response.json(data);
-      if (pathname === '/tiles/alignment/2/50') {
+      if (isAlignment && body.level === 4 && body.tileIndex === 12) {
         requests.push(init!.signal!);
         const json = response.json.bind(response);
         response.json = async () => {
@@ -1409,7 +1460,8 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
     const fetchImpl: typeof fetch = async (url, init) => {
       const signal = init?.signal;
       if (!signal) throw new Error('The real HTTP adapter must provide a signal.');
-      if (String(url).includes('/tiles/alignment/')) {
+      const pathname = new URL(String(url)).pathname;
+      if (pathname === '/tiles/alignment' || pathname.includes('/tiles/alignment/')) {
         alignments.push({ url: String(url), signal });
         return new Promise<Response>((_resolve, reject) => {
           const aborted = (): void =>
@@ -1446,12 +1498,15 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
 
   it('keeps ready local HTTP read tiles reusable and completes its bounded empty band', async () => {
     const requests = new Map<string, number>();
-    const fetchImpl: typeof fetch = async (url) => {
-      const key = String(url);
+    const fetchImpl: typeof fetch = async (url, init) => {
+      const pathname = new URL(String(url)).pathname;
+      const body = JSON.parse(String(init?.body ?? '{}')) as { level?: number; tileIndex?: number };
+      const isAlignment = pathname === '/tiles/alignment' || pathname.includes('/tiles/alignment/');
+      const key = `${pathname}:${body.level ?? ''}:${body.tileIndex ?? ''}`;
       requests.set(key, (requests.get(key) ?? 0) + 1);
       return new Response(
         JSON.stringify(
-          key.includes('/tiles/alignment/')
+          isAlignment
             ? { reads: [], count: 0, truncated: false }
             : { bins: [0], binSize: 1024, maxDepth: 0 }
         ),
@@ -1468,14 +1523,14 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
       await flushFeedCycle();
       const initial = driver.debugSnapshot().readComposition;
       expect(initial?.stableBandReady).toBe(true);
-      expect(initial?.expectedBandTileCount).toBeLessThanOrEqual(5);
-      const readyUrls = [...requests.keys()].filter((url) => url.includes('/tiles/alignment/'));
-      expect(readyUrls.length).toBeGreaterThan(0);
+      expect(initial?.expectedBandTileCount).toBeLessThanOrEqual(6);
+      const readyKeys = [...requests.keys()].filter((key) => key.startsWith('/tiles/alignment'));
+      expect(readyKeys.length).toBeGreaterThan(0);
       driver.setViewport({ start: 16000, end: 18000 }, 2000);
       await flushFeedCycle();
       driver.setViewport({ start: 1000, end: 3000 }, 2000);
       await flushFeedCycle();
-      expect(readyUrls.every((url) => requests.get(url) === 1)).toBe(true);
+      expect(readyKeys.every((key) => requests.get(key) === 1)).toBe(true);
       expect(driver.debugSnapshot().readComposition?.stableBandReady).toBe(true);
     } finally {
       driver.dispose();
@@ -3860,20 +3915,21 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
     );
     expect(
       readFloorCoverageRequests.length,
-      'read-level coverage must also warm its finer floor band'
-    ).toBeGreaterThanOrEqual(8);
+      'read-level coverage must warm its immediate finer floor without flooding the queue'
+    ).toBeGreaterThanOrEqual(4);
+    expect(readFloorCoverageRequests.length).toBeLessThanOrEqual(16);
 
     const level2AlignmentRequests = requests.filter(
       (req) => req.kind === 'alignment' && req.level === 2
     );
     expect(
       level2AlignmentRequests.length,
-      'read-level alignment must also look ahead beyond the visible three tiles, otherwise exact rows lag the density handoff on side-pan'
-    ).toBeGreaterThanOrEqual(24);
+      'read-level alignment must look ahead beyond the visible tiles without flooding'
+    ).toBeGreaterThanOrEqual(8);
     expect(
       level2AlignmentRequests.length,
       'read-level alignment lookahead must remain bounded; it should not flood a whole chromosome with read payloads'
-    ).toBeLessThanOrEqual(48);
+    ).toBeLessThanOrEqual(16);
     driver.dispose();
   });
 
@@ -4061,8 +4117,8 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
     const visibleTileStart = Math.floor(range.start / span) * span;
     const visibleTileEnd = Math.ceil(range.end / span) * span;
 
-    expect(feed?.readSource?.windowStartBp).toBeLessThanOrEqual(visibleTileStart - span * 4);
-    expect(feed?.readSource?.windowEndBp).toBeGreaterThanOrEqual(visibleTileEnd + span * 4);
+    expect(feed?.readSource?.windowStartBp).toBeLessThanOrEqual(visibleTileStart - span);
+    expect(feed?.readSource?.windowEndBp).toBeGreaterThanOrEqual(visibleTileEnd + span);
     expect(feed?.records.length ?? 0).toBeGreaterThan(0);
     driver.dispose();
   });
@@ -4077,7 +4133,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
     const broadView = {
       globalStart: 0,
       globalEnd: 40 * span,
-      viewportPx: 300,
+      viewportPx: 150,
     };
     const narrowView = {
       globalStart: 4 * span + span / 2,
@@ -4140,8 +4196,8 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
     expect(broad.records, 'broad guide-only composition must not allocate exact records').toEqual(
       []
     );
-    expect(broad.alternateColumns).toHaveLength(48);
-    expect(broad.windowEndBp! - broad.windowStartBp!).toBe(48 * span);
+    expect(broad.alternateColumns).toHaveLength(42);
+    expect(broad.windowEndBp! - broad.windowStartBp!).toBe(42 * span);
 
     for (let index = 0; index < 48; index += 1) {
       if (index === 4 || index === 5) continue;
@@ -4235,11 +4291,11 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
       sources: Array<{ id: string }>;
     };
 
-    driver.setViewport({ start: 0, end: 120_000 }, 2_308, 1_154);
+    driver.setViewport({ start: 0, end: 350_000 }, 2_308, 1_154);
     expect(internals.exactReadDetailEligible).toBe(false);
     expect(internals.sources.some((source) => source.id.startsWith('aln:'))).toBe(false);
 
-    driver.setViewport({ start: 0, end: 100_000 }, 2_308, 1_154);
+    driver.setViewport({ start: 0, end: 200_000 }, 2_308, 1_154);
     expect(internals.exactReadDetailEligible).toBe(true);
     expect(internals.sources.some((source) => source.id.startsWith('aln:'))).toBe(true);
     driver.dispose();
@@ -4315,7 +4371,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
     expect(first.records).toHaveLength(2);
     expect(first.stableBandReady).toBe(false);
     expect(first.readyBandTileCount).toBe(2);
-    expect(first.expectedBandTileCount).toBe(16);
+    expect(first.expectedBandTileCount).toBe(6);
 
     publishReadyTile(6);
     const partialExpansion = internals.composeReads(view, level);
@@ -4326,7 +4382,8 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
     expect(partialExpansion.windowStartBp).toBe(first.windowStartBp);
     expect(partialExpansion.windowEndBp).toBe(first.windowEndBp);
 
-    for (let index = 0; index < 4; index += 1) publishReadyTile(index);
+    publishReadyTile(2);
+    publishReadyTile(3);
     const stagedHandoff = internals.composeReads(view, level);
     expect(
       stagedHandoff.revisionKey,
@@ -4336,21 +4393,14 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
     expect(stagedHandoff.windowEndBp).toBe(first.windowEndBp);
 
     publishReadyTile(7);
-    const oneTileAfterHandoff = internals.composeReads(view, level);
-    expect(
-      oneTileAfterHandoff.revisionKey,
-      'successive partial arrivals must remain data-cache-only until the atomic band handoff'
-    ).toBe(first.revisionKey);
-
-    for (let index = 0; index < 16; index += 1) publishReadyTile(index);
     const completeBand = internals.composeReads(view, level);
     expect(completeBand.revisionKey).not.toBe(first.revisionKey);
     expect(completeBand.stableBandReady).toBe(true);
-    expect(completeBand.readyBandTileCount).toBe(16);
-    expect(completeBand.expectedBandTileCount).toBe(16);
-    expect(completeBand.records).toHaveLength(16);
-    expect(completeBand.windowStartBp).toBe(0);
-    expect(completeBand.windowEndBp).toBe(16 * span);
+    expect(completeBand.readyBandTileCount).toBe(6);
+    expect(completeBand.expectedBandTileCount).toBe(6);
+    expect(completeBand.records).toHaveLength(6);
+    expect(completeBand.windowStartBp).toBe(2 * span);
+    expect(completeBand.windowEndBp).toBe(8 * span);
 
     driver.dispose();
   });
@@ -4448,8 +4498,8 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
     const level = 0;
     const span = tileSpanBp(level);
     const view = {
-      globalStart: 48_050,
-      globalEnd: 48_550,
+      globalStart: 40_500,
+      globalEnd: 41_500,
       viewportPx: 1_000,
     };
     const internals = driver as unknown as {
@@ -4469,7 +4519,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
     };
     internals.ensureSourcesForRange(view.globalStart, view.globalEnd);
 
-    for (let index = 39; index <= 53; index += 1) {
+    for (let index = 39; index <= 43; index += 1) {
       const key = { sourceId: 'aln:/fake.bam:chrB', level, index };
       const localTileStart = index * span - 40_000;
       internals.cache.set({
@@ -4481,10 +4531,10 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
           key,
           state: 'ready',
           byteSize: 1,
-          count: index === 47 ? 1 : 0,
+          count: index === 40 ? 1 : 0,
           payload: {
             reads:
-              index === 47
+              index === 40
                 ? [
                     {
                       start: localTileStart + 100,
@@ -4505,8 +4555,8 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
 
     const composed = internals.composeReads(view, level);
     expect(composed.stableBandReady).toBe(true);
-    expect(composed.readyBandTileCount).toBe(15);
-    expect(composed.expectedBandTileCount).toBe(15);
+    expect(composed.readyBandTileCount).toBe(5);
+    expect(composed.expectedBandTileCount).toBe(5);
     expect(composed.records).toHaveLength(1);
 
     driver.dispose();
@@ -4708,7 +4758,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
         expect(snapshot.cov.pending).toBe(0);
         expect(snapshot.cov.error).toBe(0);
         expect(
-          requests.some((request) => request.kind === 'alignment' && request.level <= 2),
+          requests.some((request) => request.kind === 'alignment' && request.level <= 4),
           'fine BAM tiles must be available before the settled exact-read publication'
         ).toBe(true);
 
@@ -4833,10 +4883,10 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
       onFeed: (feed) => feeds.push(feed),
       transport: recordingTransport(requests),
     } as never);
-    const initial = { start: 100_000, end: 144_000 };
-    const panned = { start: 115_000, end: 159_000 };
-    const samplePx = 2488;
-    const presentationPx = 1244;
+    const initial = { start: 100_000, end: 156_000 };
+    const panned = { start: 130_000, end: 186_000 };
+    const samplePx = 1600;
+    const presentationPx = 1200;
 
     try {
       const first = await feedFor(driver, feeds, initial, samplePx, presentationPx);
@@ -4957,25 +5007,25 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
     ).toBeLessThan(exactDensityIndex);
 
     const alignmentRequests = requests.filter((req) => req.kind === 'alignment');
-    const fineRequests = alignmentRequests.filter((request) => request.level <= 2);
+    const fineRequests = alignmentRequests.filter((request) => request.level <= 4);
     expect(
       fineRequests.some(
-        (request) => request.level === 2 && request.priority?.purpose === 'current'
+        (request) => request.level === 4 && request.priority?.purpose === 'current'
       ),
       'physically readable rows are current work even while coverage uses L7'
     ).toBe(true);
     expect(
       alignmentRequests.every(
-        (request) => request.level <= 2 || (request.level === 3 && request.body.guidesOnly === true)
+        (request) => request.level <= 4 || (request.level === 5 && request.body.guidesOnly === true)
       ),
       'coarser alignment requests contain bounded guides rather than coarse read payloads'
     ).toBe(true);
-    const fineSpan = tileSpanBp(2);
+    const fineSpan = tileSpanBp(4);
     const visibleFineTiles = Math.ceil(view.end / fineSpan) - Math.floor(view.start / fineSpan);
     expect(
       fineRequests.length,
       'current read preparation covers the viewport with only its bounded margin'
-    ).toBeLessThanOrEqual(visibleFineTiles + 32);
+    ).toBeLessThanOrEqual(visibleFineTiles + 12);
     expect(feed?.ownerPresentation).toEqual({ kind: 'reads' });
     expect(feed?.readSource?.windowStartBp).toBeLessThanOrEqual(view.start);
     expect(feed?.readSource?.windowEndBp).toBeGreaterThanOrEqual(view.end);
@@ -4992,12 +5042,12 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
       onFeed: (feed) => feeds.push(feed),
       transport: recordingTransport(requests),
     } as never);
-    const view = { start: 1_543_721_334, end: 1_543_921_334 };
+    const view = { start: 1_543_721_334, end: 1_544_141_334 };
 
     try {
       const feed = await feedFor(driver, feeds, view, 2676, 1338);
       expect(requests[0]?.kind).toBe('coverage-assembly');
-      expect(requests[0]?.level).toBe(7);
+      expect(requests[0]?.level).toBe(8);
       expect(requests.filter((request) => request.kind === 'alignment')).toEqual([]);
       expect(feed?.ownerPresentation).toEqual({ kind: 'coverage' });
       expect(feed?.records).toEqual([]);
@@ -5028,13 +5078,13 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
       const fineQueue = [
         ...snapshot.transportQueue.active,
         ...snapshot.transportQueue.queued,
-      ].filter((request) => request.kind === 'alignment' && request.level <= 2);
-      const fineSpan = tileSpanBp(2);
+      ].filter((request) => request.kind === 'alignment' && request.level <= 4);
+      const fineSpan = tileSpanBp(4);
       const visibleFineTiles = Math.ceil(view.end / fineSpan) - Math.floor(view.start / fineSpan);
       expect(
         fineQueue.length,
         'exact-read preparation stays within the visible band and its bounded margin'
-      ).toBeLessThanOrEqual(visibleFineTiles + 32);
+      ).toBeLessThanOrEqual(visibleFineTiles + 12);
       const coverage = feeds.find(
         (feed) => feed.coverage && coverageCoversRange(feed.coverage, view)
       );
@@ -6137,17 +6187,14 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
     expect(
       requests.some(
         (request) =>
-          request.kind === 'alignment' && request.level === 2 && request.body.guidesOnly !== true
+          request.kind === 'alignment' && request.level === 3 && request.body.guidesOnly !== true
       ),
       'the histogram grid must not replace exact BAM reads with guide-only payloads'
     ).toBe(true);
     expect(
-      requests.some(
-        (request) =>
-          request.kind === 'alignment' && request.level === 3 && request.body.guidesOnly === true
-      ),
-      'coarser alignment prefetch remains a bounded guide-only request'
-    ).toBe(true);
+      requests.some((request) => request.kind === 'alignment' && request.body.guidesOnly === true),
+      'read-level alignment must not enqueue redundant guide-only prefetches'
+    ).toBe(false);
 
     driver.dispose();
   });
@@ -6174,7 +6221,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
       expect(feed?.ownerPresentation).toEqual({ kind: 'reads' });
       expect(feed?.records.length).toBeGreaterThan(0);
       expect(feed?.alternateColumns.length).toBeGreaterThan(0);
-      expect([...alignmentLevels]).toEqual([2]);
+      expect([...alignmentLevels]).toEqual([4]);
     } finally {
       driver.dispose();
     }
@@ -6213,8 +6260,8 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
   it('publishes a called exact-read tile that settles after the histogram band is otherwise stable', async () => {
     const feeds: TileEngineFeed[] = [];
     const calledPosition = 7_500_037;
-    const expectedColumnPosition = tileIndex(calledPosition, 2) * tileSpanBp(2) + 37;
-    const held = holdCalledAlternateColumnTileTransport(calledPosition, 2);
+    const expectedColumnPosition = tileIndex(calledPosition, 3) * tileSpanBp(3) + 37;
+    const held = holdCalledAlternateColumnTileTransport(calledPosition, 3);
     const driver = createTestDriver({
       onFeed: (feed) => feeds.push(feed),
       transport: held.transport,
@@ -6729,18 +6776,18 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
       }) => boolean;
     };
 
-    driver.setViewport({ start: 0, end: 120_000 }, 2_308, 1_154);
+    driver.setViewport({ start: 0, end: 250_000 }, 2_308, 1_154);
     expect(
       internals.exactReadPreparationIsEligible({
         globalStart: 0,
-        globalEnd: 120_000,
+        globalEnd: 250_000,
         viewportPx: 2_308,
       })
     ).toBe(false);
     expect(
       internals.exactReadPreparationIsEligible({
         globalStart: 0,
-        globalEnd: 100_000,
+        globalEnd: 200_000,
         viewportPx: 2_308,
       })
     ).toBe(true);
@@ -6752,5 +6799,228 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
       })
     ).toBe(true);
     driver.dispose();
+  });
+
+  it('reuses cached untruncated L4 read tiles on zoom-in without refetching finer levels', async () => {
+    const feeds: TileEngineFeed[] = [];
+    const reused = vi.fn();
+    const alignmentRequests: Array<{ level: number; tileIndex: number }> = [];
+    const base = fakeTransport();
+    const driver = createTestDriver({
+      onFeed: (feed) => feeds.push(feed),
+      onReadPresentationReuse: reused,
+      transport: (request, signal) => {
+        if (request.kind === 'alignment') {
+          alignmentRequests.push({ level: request.level, tileIndex: request.tileIndex });
+        }
+        return base(request, signal);
+      },
+    } as never);
+    try {
+      await feedFor(driver, feeds, { start: 60_000, end: 86_612 }, 2676, 1338);
+      const initialFeed = feeds.at(-1);
+      expect(initialFeed?.ownerPresentation).toEqual({ kind: 'reads' });
+      expect(initialFeed?.readSource?.windowEndBp).toBeLessThan(139_836);
+      expect(alignmentRequests.some((r) => r.level === 4)).toBe(true);
+
+      alignmentRequests.length = 0;
+      driver.setViewport({ start: 68_000, end: 72_000 }, 2676, 1338);
+      await flushFeedCycle();
+      expect(reused).toHaveBeenCalledWith(
+        expect.objectContaining({
+          viewRange: { start: 68_000, end: 72_000 },
+          requiredReadBandReady: true,
+        })
+      );
+      expect(
+        driver.debugSnapshot({ start: 68_000, end: 72_000, viewportPx: 2676 }).readComposition
+          ?.readCoversViewport
+      ).toBe(true);
+      expect(alignmentRequests.filter((r) => r.level < 4)).toEqual([]);
+    } finally {
+      driver.dispose();
+    }
+  });
+
+  it('notifies onCoverageBandReuse when panning inside an already-published coverage band', async () => {
+    const feeds: TileEngineFeed[] = [];
+    const reused = vi.fn();
+    const driver = createTestDriver({
+      assembly: humanScaleAssembly(),
+      onFeed: (feed) => feeds.push(feed),
+      onCoverageBandReuse: reused,
+      transport: fakeTransport(),
+    } as never);
+    try {
+      await feedFor(driver, feeds, { start: 10_000_000, end: 11_000_000 }, 2048, 1024);
+      expect(feeds.at(-1)?.ownerPresentation).toEqual({ kind: 'coverage' });
+      const beforeFeeds = feeds.length;
+      const presented = driver.presentViewport({ start: 10_100_000, end: 11_100_000 }, 2048, 1024);
+      expect(presented).toBe(true);
+      expect(feeds).toHaveLength(beforeFeeds);
+      expect(reused).toHaveBeenCalledWith(
+        expect.objectContaining({
+          viewRange: { start: 10_100_000, end: 11_100_000 },
+        })
+      );
+    } finally {
+      driver.dispose();
+    }
+  });
+
+  it('notifies onReadPresentationReuse even when lastCoverageMemo is null', async () => {
+    const feeds: TileEngineFeed[] = [];
+    const reused = vi.fn();
+    const base = fakeTransport();
+    const driver = createTestDriver({
+      onFeed: (feed) => feeds.push(feed),
+      onReadPresentationReuse: reused,
+      transport: (request, signal) => {
+        if (request.kind === 'coverage-assembly' || request.kind === 'coverage') {
+          return new Promise(() => {});
+        }
+        return base(request, signal);
+      },
+    } as never);
+    try {
+      await feedFor(driver, feeds, { start: 60_000, end: 86_612 }, 2676, 1338);
+      expect(feeds.at(-1)?.ownerPresentation).toEqual({ kind: 'reads' });
+      expect(feeds.at(-1)?.coverage).toBeUndefined();
+      const presented = driver.presentViewport({ start: 61_000, end: 87_612 }, 2676, 1338);
+      expect(presented).toBe(true);
+      expect(reused).toHaveBeenCalledWith(
+        expect.objectContaining({
+          viewRange: { start: 61_000, end: 87_612 },
+        })
+      );
+    } finally {
+      driver.dispose();
+    }
+  });
+
+  it('decodes binary DFAT v1 alignment tiles over static local HTTP routes', async () => {
+    const pad4 = (n: number) => (n + 3) & ~3;
+    const encodeSingleReadDfat = (
+      level: number,
+      tileIndex: number,
+      chrom: string,
+      readStart: number,
+      readEnd: number,
+      readId: string
+    ): ArrayBuffer => {
+      const enc = new TextEncoder();
+      const chromBytes = enc.encode(chrom);
+      const idBytes = enc.encode(readId);
+      const readCount = 1;
+      const start = tileIndex * tileSpanBp(level);
+      const end = start + tileSpanBp(level);
+      const total =
+        64 +
+        4 * readCount +
+        4 * readCount +
+        pad4(2 * readCount) +
+        pad4(readCount) +
+        4 * readCount +
+        4 * readCount +
+        4 * (readCount + 1) +
+        pad4(idBytes.byteLength) +
+        pad4(chromBytes.byteLength);
+      const buf = new ArrayBuffer(total);
+      const u32 = new Uint32Array(buf);
+      const u8 = new Uint8Array(buf);
+      const view = new DataView(buf);
+      u32[0] = 0x54414644;
+      u32[1] = 1;
+      u32[2] = level;
+      u32[3] = tileIndex;
+      u32[4] = start;
+      u32[5] = end;
+      u32[6] = readCount;
+      u32[7] = readCount;
+      u32[8] = 1;
+      u32[9] = 0;
+      u32[10] = 0;
+      u32[11] = 0;
+      u32[12] = chromBytes.byteLength;
+      u32[13] = idBytes.byteLength;
+      u32[14] = 0;
+      u32[15] = 0;
+      let off = 64;
+      view.setUint32(off, readStart, true);
+      off += 4;
+      view.setUint32(off, readEnd, true);
+      off += 4;
+      view.setUint16(off, 16, true);
+      off += 4;
+      u8[off] = 60;
+      off += 4;
+      view.setInt32(off, -1, true);
+      off += 4;
+      view.setInt32(off, 0, true);
+      off += 4;
+      view.setUint32(off, 0, true);
+      view.setUint32(off + 4, idBytes.byteLength, true);
+      off += 8;
+      u8.set(idBytes, off);
+      off += pad4(idBytes.byteLength);
+      u8.set(chromBytes, off);
+      return buf;
+    };
+
+    const feeds: TileEngineFeed[] = [];
+    const seenRequests: Array<{ pathname: string; accept: string | null }> = [];
+    const base = fakeTransport();
+    const fetchImpl: typeof fetch = async (url, init) => {
+      const parsed = new URL(String(url));
+      const headers = new Headers(init?.headers);
+      seenRequests.push({ pathname: parsed.pathname, accept: headers.get('accept') });
+      const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+      if (parsed.pathname === '/tiles/alignment') {
+        const level = Number(body.level);
+        const tileIndex = Number(body.tileIndex);
+        const start = tileIndex * tileSpanBp(level);
+        const dfat = encodeSingleReadDfat(
+          level,
+          tileIndex,
+          String(body.chrom ?? 'chrA'),
+          start + 100,
+          start + 250,
+          `bin-read-${tileIndex}`
+        );
+        return new Response(dfat, {
+          status: 200,
+          headers: { 'content-type': 'application/x-dnaforge-alignment-tile-v1' },
+        });
+      }
+      const level = Number(body.level);
+      const tileIndex = Number(body.tileIndex);
+      const result = await base(
+        { kind: 'coverage-assembly', level, tileIndex, body },
+        init!.signal!
+      );
+      return Response.json(result.body, { status: result.status });
+    };
+
+    const driver = createTestDriver({
+      source: { bamPath: '/local/binary.bam' },
+      onFeed: (feed) => feeds.push(feed),
+      fetchImpl,
+      corridorFloorLoader: async () => null,
+    });
+    try {
+      const feed = await feedFor(driver, feeds, { start: 60_000, end: 86_612 }, 2676, 1338);
+      expect(feed?.ownerPresentation).toEqual({ kind: 'reads' });
+      expect(feed?.records.length ?? 0).toBeGreaterThan(0);
+      expect(feed?.records.some((r) => r.readId === 'bin-read-4' && r.strand === '-')).toBe(true);
+      expect(
+        seenRequests.some(
+          (r) =>
+            r.pathname === '/tiles/alignment' &&
+            r.accept?.includes('application/x-dnaforge-alignment-tile-v1')
+        )
+      ).toBe(true);
+    } finally {
+      driver.dispose();
+    }
   });
 });

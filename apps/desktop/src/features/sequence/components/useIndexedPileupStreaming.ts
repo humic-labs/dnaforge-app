@@ -4,7 +4,10 @@ import type { CoverageSignal, PileupRecord, PileupTrackData } from '@waypoint/ge
 import {
   baseLevelForBpPerPx,
   maxLevelForAssembly,
+  maxReadAlignmentLevel,
   pileupDensitySampleColumnCount,
+  pileupExactReadPrefetchEligible,
+  pileupExactReadPreparationEligible,
   tileIndex,
   tileSpanBp,
   type Assembly,
@@ -202,6 +205,7 @@ type TileEngineDriverEntry = {
   planKey: string;
   currentRange: PileupRange;
   lastPresentedRange: PileupRange | null;
+  lastReadyKind: AlignedReadTrackReadyKind | null;
   lastProgressSignature: string | null;
   publishedRenderer: object | null;
   pendingPresentation: PendingAlignedReadPresentation | null;
@@ -254,6 +258,7 @@ type AlignedReadStallWatch = {
   readonly requestSequence: number;
   readonly planKey: string;
   readonly startedAtMs: number;
+  readonly settledAtArm: number | null;
   readonly timer: number;
 };
 
@@ -276,7 +281,11 @@ type ScheduleTrackRecovery = (
   trackId: string,
   driver: TileEngineDriver,
   reason: string,
-  options?: { readonly immediate?: boolean; readonly requiredReadBand?: boolean }
+  options?: {
+    readonly immediate?: boolean;
+    readonly requiredReadBand?: boolean;
+    readonly preserveStalledStatus?: boolean;
+  }
 ) => void;
 
 type PileupPresentationRenderer = {
@@ -286,9 +295,11 @@ type PileupPresentationRenderer = {
 const TILE_ENGINE_CAMERA_COMMIT_MIN_MS = 96;
 const TILE_ENGINE_CRITICAL_FINE_COMMIT_LEVEL = 11;
 export const ALIGNED_READ_STALL_NOTICE_MS = 4_000;
+export const LOCAL_ALIGNED_READ_STALL_NOTICE_MS = 10_000;
 export const REMOTE_ALIGNED_READ_TILE_TIMEOUT_MS = 20_000;
 const LOCAL_ALIGNED_READ_TILE_TIMEOUT_MS = 90_000;
 const REMOTE_SOURCE_PROBE_TIMEOUT_MS = 2_500;
+const EMPTY_PILEUP_RECORDS: ReadonlyArray<PileupRecord> = Object.freeze([]);
 const TILE_ENGINE_ASSEMBLY_KEY_CACHE = new WeakMap<Assembly, string>();
 const TILE_ENGINE_DRIVER_SOURCE_KEY_CACHE = new WeakMap<
   Assembly,
@@ -302,6 +313,11 @@ const TILE_ENGINE_DRIVER_SOURCE_KEY_CACHE = new WeakMap<
       referencePath: string;
       generationKey: string;
       grantExpiresAtMs: number;
+      remoteTileBaseUrl: string;
+      remoteNativeBamUrl: string;
+      remoteSessionId: string;
+      htsgetSourceToken: string;
+      htsgetSourceIdentity: string;
       key: string;
     }
   >
@@ -510,10 +526,23 @@ export function useIndexedPileupStreaming({
     alignedReadStallWatchesRef.current.clear();
   }, []);
 
+  const isRemotePileupTrack = useCallback((trackId: string): boolean => {
+    const dataset = activeStressDatasetsRef.current.find(
+      (candidate) => candidate.trackId === trackId && candidate.kind === 'pileup'
+    );
+    return Boolean(dataset?.source?.remote);
+  }, []);
+
   const armTrackStallWatch = useCallback(
-    (trackId: string, entry: TileEngineDriverEntry): void => {
+    function armTrackStallWatch(trackId: string, entry: TileEngineDriverEntry): void {
       clearTrackStallWatch(trackId);
       const startedAtMs = Date.now();
+      const remote = isRemotePileupTrack(trackId);
+      const noticeMs = remote ? ALIGNED_READ_STALL_NOTICE_MS : LOCAL_ALIGNED_READ_STALL_NOTICE_MS;
+      const settledAtArm =
+        typeof entry.driver.debugSnapshot === 'function'
+          ? (entry.driver.debugSnapshot()?.transportQueue?.settled ?? null)
+          : null;
       const identity = {
         sourceKey: entry.sourceKey,
         generation: entry.generation,
@@ -539,22 +568,46 @@ export function useIndexedPileupStreaming({
           clearTrackStallWatch(trackId);
           return;
         }
+        if (!remote) {
+          const settledNow =
+            typeof current.driver.debugSnapshot === 'function'
+              ? (current.driver.debugSnapshot()?.transportQueue?.settled ?? null)
+              : null;
+          if (
+            settledNow !== null &&
+            watch.settledAtArm !== null &&
+            settledNow > watch.settledAtArm
+          ) {
+            armTrackStallWatch(trackId, current);
+            return;
+          }
+          trackLifecycle.set(trackId, {
+            phase: 'stalled',
+            hasLastGood: current.lastPresentedRange !== null,
+            elapsedMs: Math.max(noticeMs, Date.now() - startedAtMs),
+          });
+          scheduleTrackRecoveryRef.current(trackId, current.driver, 'stalled', {
+            preserveStalledStatus: true,
+          });
+          return;
+        }
         trackLifecycle.set(trackId, {
           phase: 'stalled',
           hasLastGood: current.lastPresentedRange !== null,
-          elapsedMs: Math.max(ALIGNED_READ_STALL_NOTICE_MS, Date.now() - startedAtMs),
+          elapsedMs: Math.max(noticeMs, Date.now() - startedAtMs),
         });
         scheduleTrackRecoveryRef.current(trackId, current.driver, 'stalled', {
           immediate: true,
         });
-      }, ALIGNED_READ_STALL_NOTICE_MS);
+      }, noticeMs);
       alignedReadStallWatchesRef.current.set(trackId, {
         ...identity,
         startedAtMs,
+        settledAtArm,
         timer,
       });
     },
-    [clearTrackStallWatch, trackLifecycle]
+    [clearTrackStallWatch, isRemotePileupTrack, trackLifecycle]
   );
 
   const beginTrackStreaming = useCallback(
@@ -562,7 +615,13 @@ export function useIndexedPileupStreaming({
       entry.lastProgressSignature = null;
       trackLifecycle.set(
         trackId,
-        entry.lastPresentedRange ? { phase: 'refreshing', hasLastGood: true } : { phase: 'loading' }
+        entry.lastPresentedRange
+          ? {
+              phase: 'refreshing',
+              hasLastGood: true,
+              ...(entry.lastReadyKind === 'coverage' ? { lastKind: 'coverage' as const } : {}),
+            }
+          : { phase: 'loading' }
       );
       armTrackStallWatch(trackId, entry);
     },
@@ -627,35 +686,78 @@ export function useIndexedPileupStreaming({
         continue;
       }
       if (pending.kind === 'reads' || pending.kind === 'empty') {
-        const presentation = currentRenderer?.getReadPresentationSnapshot?.(trackId);
         const payload = tileEnginePublishedPayloadsRef.current.get(trackId);
-        const sourceGenerationKey = payload?.readSource?.sourceGenerationKey ?? '';
-        const presentationOwnerKey =
-          payload?.readSource?.presentationOwnerKey ?? sourceGenerationKey;
-        if (
-          !presentation ||
-          !payload ||
-          presentation.kind !== pending.kind ||
-          presentation.sourceGenerationKey !== sourceGenerationKey ||
-          presentation.presentationOwnerKey !== presentationOwnerKey ||
-          !pileupRangesEqual(
-            { start: presentation.viewStartBp, end: presentation.viewEndBp },
-            currentRange
-          ) ||
-          presentation.sourceCoversViewport !== true ||
-          presentation.truncated !== false ||
-          (pending.kind === 'reads' &&
-            (!Number.isFinite(presentation.meshCoverageFraction) ||
-              presentation.meshCoverageFraction < 0.999 ||
-              presentation.visible !== true ||
-              !Number.isSafeInteger(presentation.recordCount) ||
-              presentation.recordCount <= 0)) ||
-          (pending.kind === 'empty' &&
-            (presentation.visible !== false || presentation.recordCount !== 0))
-        ) {
-          if (trackLifecycle.getSnapshot()[trackId]?.phase === 'ready')
-            beginTrackStreaming(trackId, entry);
-          continue;
+        const directPresentation = currentRenderer?.getReadPresentationSnapshot?.(trackId) ?? null;
+        let presentation = directPresentation;
+        let acceptedHiddenHybridSource = false;
+        let diagnosticsTrackId = trackId;
+        if (!presentation) {
+          const hybridLane = activeStressDatasetsRef.current.find(
+            (dataset) =>
+              dataset.kind === 'pileup' && dataset.experimentalHybrid?.alignmentTrackId === trackId
+          );
+          if (hybridLane) {
+            presentation =
+              currentRenderer?.getReadPresentationSnapshot?.(hybridLane.trackId) ?? null;
+            diagnosticsTrackId = hybridLane.trackId;
+            if (!presentation) {
+              const hasOwnInstance =
+                typeof (currentRenderer as { hasTrackInstance?: unknown } | null)
+                  ?.hasTrackInstance === 'function'
+                  ? (
+                      currentRenderer as { hasTrackInstance: (id: string) => boolean }
+                    ).hasTrackInstance(trackId)
+                  : false;
+              acceptedHiddenHybridSource = !hasOwnInstance && Boolean(payload);
+            }
+          }
+        }
+        if (!acceptedHiddenHybridSource) {
+          const diagnostics = (
+            currentRenderer as
+              | {
+                  getTrackDiagnostics?: (id: string) => {
+                    collapsed?: unknown;
+                  } | null;
+                }
+              | null
+              | undefined
+          )?.getTrackDiagnostics?.(diagnosticsTrackId);
+          const trackCollapsed = diagnostics?.collapsed === true;
+          const payloadTruncated = payload?.readSource?.truncated === true;
+          const sourceGenerationKey = payload?.readSource?.sourceGenerationKey ?? '';
+          const presentationOwnerKey =
+            payload?.readSource?.presentationOwnerKey ?? sourceGenerationKey;
+          const presentedRange = presentation
+            ? normalizeTileEngineDataRange(
+                { start: presentation.viewStartBp, end: presentation.viewEndBp },
+                assembly.totalLengthBp
+              )
+            : null;
+          const baseValid =
+            Boolean(presentation) &&
+            Boolean(payload) &&
+            presentation!.sourceGenerationKey === sourceGenerationKey &&
+            presentation!.presentationOwnerKey === presentationOwnerKey &&
+            pileupRangesEqual(presentedRange, currentRange) &&
+            presentation!.sourceCoversViewport === true &&
+            (payloadTruncated || presentation!.truncated === false);
+          const geometryValid =
+            (trackCollapsed && Boolean(payload)) ||
+            (baseValid &&
+              (payloadTruncated || presentation!.kind === pending.kind) &&
+              (pending.kind === 'reads'
+                ? Number.isFinite(presentation!.meshCoverageFraction) &&
+                  presentation!.meshCoverageFraction >= 0.999 &&
+                  presentation!.visible === true &&
+                  Number.isSafeInteger(presentation!.recordCount) &&
+                  presentation!.recordCount > 0
+                : presentation!.visible === false && presentation!.recordCount === 0));
+          if (!geometryValid) {
+            if (trackLifecycle.getSnapshot()[trackId]?.phase === 'ready')
+              beginTrackStreaming(trackId, entry);
+            continue;
+          }
         }
       }
       entry.pendingPresentation = null;
@@ -673,6 +775,7 @@ export function useIndexedPileupStreaming({
       }
       clearTrackRecovery(trackId);
       clearTrackStallWatch(trackId);
+      entry.lastReadyKind = pending.kind;
       trackLifecycle.set(trackId, { phase: 'ready', kind: pending.kind });
     }
     detachPresentedFrameSubscriptionIfIdle();
@@ -858,7 +961,10 @@ export function useIndexedPileupStreaming({
           });
           webglRef.current?.requestRender?.();
         }
-        trackLifecycle.set(trackId, alignedReadBlockedStatus(reason, hasLastGood));
+        trackLifecycle.set(
+          trackId,
+          alignedReadBlockedStatus(reason, hasLastGood, { remote: isRemotePileupTrack(trackId) })
+        );
         return;
       }
 
@@ -898,82 +1004,95 @@ export function useIndexedPileupStreaming({
         recovery.retrying = false;
         entry.pendingPresentation = null;
         detachPresentedFrameSubscriptionIfIdle();
-        trackLifecycle.set(trackId, alignedReadBlockedStatus(reason, hasLastGood));
+        trackLifecycle.set(
+          trackId,
+          alignedReadBlockedStatus(reason, hasLastGood, { remote: isRemotePileupTrack(trackId) })
+        );
         return;
       }
 
-      trackLifecycle.set(trackId, {
-        phase: 'recovering',
-        attempt: recovery.completedAttempts + 1,
-        hasLastGood,
-      });
+      if (!options?.preserveStalledStatus) {
+        trackLifecycle.set(trackId, {
+          phase: 'recovering',
+          attempt: recovery.completedAttempts + 1,
+          hasLastGood,
+        });
+      }
       const recoveryEpisode = recovery;
       const retryCurrentEntry = async (): Promise<void> => {
         recoveryEpisode.timer = null;
         recoveryEpisode.retrying = true;
-        let refreshedBaseUrl: string | null = null;
-        const retryReason = recoveryEpisode.reason;
-        if (retryReason === 'fetch-failed' && !recoveryEpisode.sidecarRefreshAttempted) {
-          recoveryEpisode.sidecarRefreshAttempted = true;
-          try {
-            refreshedBaseUrl = await resolveSidecarBaseUrl('tile-engine');
-          } catch {}
-        }
-
-        if (tileEngineRecoveryRef.current.get(trackId) !== recoveryEpisode) return;
-        const current = tileEngineDriversRef.current.get(trackId);
-        if (
-          !current ||
-          current.driver !== driver ||
-          current.sourceKey !== recoveryEpisode.sourceKey ||
-          current.generation !== recoveryEpisode.generation ||
-          current.planKey !== recoveryEpisode.planKey
-        ) {
-          return;
-        }
-        recoveryEpisode.retrying = false;
-        recoveryEpisode.completedAttempts += 1;
-
-        if (refreshedBaseUrl && refreshedBaseUrl !== tileEngineBaseUrlRef.current) {
-          replaceTileEngineSidecarUrl(refreshedBaseUrl);
-          return;
-        }
-
-        const currentDataset = activeStressDatasetsRef.current.find(
-          (dataset) => dataset.trackId === trackId && isTileEngineOwnedPileupDataset(dataset)
-        );
-        const remoteTransportOwnsTimeout = Boolean(currentDataset?.source?.remote);
-        if (
-          currentDataset?.source?.remote &&
-          reconnectRemoteTrack &&
-          (retryReason === 'fetch-failed' || retryReason === 'timeout' || retryReason === 'stalled')
-        ) {
-          let sourceHealthy = false;
-          try {
-            sourceHealthy = await remoteSourceProbe(currentDataset.source);
-          } catch {
-            sourceHealthy = false;
-          }
-          if (tileEngineRecoveryRef.current.get(trackId) !== recoveryEpisode) return;
-          if (!sourceHealthy) {
+        try {
+          let refreshedBaseUrl: string | null = null;
+          const retryReason = recoveryEpisode.reason;
+          if (retryReason === 'fetch-failed' && !recoveryEpisode.sidecarRefreshAttempted) {
+            recoveryEpisode.sidecarRefreshAttempted = true;
             try {
-              await reconnectRemoteTrack(trackId);
+              refreshedBaseUrl = await resolveSidecarBaseUrl('tile-engine');
             } catch {}
           }
+
+          if (tileEngineRecoveryRef.current.get(trackId) !== recoveryEpisode) return;
+          const current = tileEngineDriversRef.current.get(trackId);
+          if (
+            !current ||
+            current.driver !== driver ||
+            current.sourceKey !== recoveryEpisode.sourceKey ||
+            current.generation !== recoveryEpisode.generation ||
+            current.planKey !== recoveryEpisode.planKey
+          ) {
+            return;
+          }
+
+          if (refreshedBaseUrl && refreshedBaseUrl !== tileEngineBaseUrlRef.current) {
+            recoveryEpisode.completedAttempts += 1;
+            recoveryEpisode.retrying = false;
+            replaceTileEngineSidecarUrl(refreshedBaseUrl);
+            return;
+          }
+
+          const currentDataset = activeStressDatasetsRef.current.find(
+            (dataset) => dataset.trackId === trackId && isTileEngineOwnedPileupDataset(dataset)
+          );
+          const remoteTransportOwnsTimeout = Boolean(currentDataset?.source?.remote);
+          if (
+            currentDataset?.source?.remote &&
+            reconnectRemoteTrack &&
+            (retryReason === 'fetch-failed' ||
+              retryReason === 'timeout' ||
+              retryReason === 'stalled')
+          ) {
+            let sourceHealthy = false;
+            try {
+              sourceHealthy = await remoteSourceProbe(currentDataset.source);
+            } catch {
+              sourceHealthy = false;
+            }
+            if (tileEngineRecoveryRef.current.get(trackId) !== recoveryEpisode) return;
+            if (!sourceHealthy) {
+              try {
+                await reconnectRemoteTrack(trackId);
+              } catch {}
+            }
+          }
+
+          if (tileEngineRecoveryRef.current.get(trackId) !== recoveryEpisode) return;
+          const retryEntry = tileEngineDriversRef.current.get(trackId);
+          if (retryEntry !== current) return;
+
+          recoveryEpisode.completedAttempts += 1;
+          recoveryEpisode.retrying = false;
+          current.pendingPresentation = null;
+          detachPresentedFrameSubscriptionIfIdle();
+          current.requestSequence += 1;
+          current.lastProgressSignature = null;
+          armTrackStallWatch(trackId, current);
+          current.driver.retryCurrentViewport({
+            restartPending: retryReason === 'stalled' && !remoteTransportOwnsTimeout,
+          });
+        } finally {
+          recoveryEpisode.retrying = false;
         }
-
-        if (tileEngineRecoveryRef.current.get(trackId) !== recoveryEpisode) return;
-        const retryEntry = tileEngineDriversRef.current.get(trackId);
-        if (retryEntry !== current) return;
-
-        current.pendingPresentation = null;
-        detachPresentedFrameSubscriptionIfIdle();
-        current.requestSequence += 1;
-        current.lastProgressSignature = null;
-        armTrackStallWatch(trackId, current);
-        current.driver.retryCurrentViewport({
-          restartPending: retryReason === 'stalled' && !remoteTransportOwnsTimeout,
-        });
       };
       if (delayMs === 0) {
         void retryCurrentEntry();
@@ -988,6 +1107,7 @@ export function useIndexedPileupStreaming({
       clearTrackStallWatch,
       armTrackStallWatch,
       detachPresentedFrameSubscriptionIfIdle,
+      isRemotePileupTrack,
       replaceTileEngineSidecarUrl,
       reconnectRemoteTrack,
       remoteSourceProbe,
@@ -1023,7 +1143,12 @@ export function useIndexedPileupStreaming({
       if (delayMs == null) {
         recovery.terminal = true;
         for (const trackId of tileEngineOwnedTrackIdsRef.current) {
-          trackLifecycle.set(trackId, alignedReadBlockedStatus('fetch-failed', false));
+          trackLifecycle.set(
+            trackId,
+            alignedReadBlockedStatus('fetch-failed', false, {
+              remote: isRemotePileupTrack(trackId),
+            })
+          );
         }
         return;
       }
@@ -1068,7 +1193,7 @@ export function useIndexedPileupStreaming({
           });
       }, delayMs);
     },
-    [clearSidecarResolutionRecovery, trackLifecycle]
+    [clearSidecarResolutionRecovery, isRemotePileupTrack, trackLifecycle]
   );
 
   const retryTrack = useCallback(
@@ -1139,6 +1264,7 @@ export function useIndexedPileupStreaming({
       clearTrackRecovery,
       clearTrackStallWatch,
       detachPresentedFrameSubscriptionIfIdle,
+      isRemotePileupTrack,
       replaceTileEngineSidecarUrl,
       reconnectRemoteTrack,
       scheduleTrackRecovery,
@@ -1236,6 +1362,9 @@ export function useIndexedPileupStreaming({
                     )
                   : null;
               const kind = alignedReadReadyKindForFeed(presentation.feed);
+              const recordsMatch =
+                payload?.records === presentation.feed.records ||
+                (payload?.records?.length === 0 && presentation.feed.records.length === 0);
               if (
                 !isCurrentTileEngineFeedSource({
                   currentAssembly,
@@ -1250,7 +1379,7 @@ export function useIndexedPileupStreaming({
                 !renderer ||
                 currentEntry.publishedRenderer !== renderer ||
                 renderer !== presentationRendererRef.current ||
-                payload?.records !== presentation.feed.records ||
+                !recordsMatch ||
                 !currentRange ||
                 !pileupRangesEqual(currentRange, reusedRange) ||
                 !pileupRangesEqual(currentEntry.currentRange, currentRange) ||
@@ -1275,7 +1404,6 @@ export function useIndexedPileupStreaming({
                   status.kind === kind)
               )
                 return;
-              if (status?.phase === 'ready') beginTrackStreaming(trackId, currentEntry);
               tileEnginePublicationSequenceRef.current += 1;
               currentEntry.pendingPresentation = {
                 sourceKey: currentEntry.sourceKey,
@@ -1287,6 +1415,92 @@ export function useIndexedPileupStreaming({
                 range: currentRange,
                 kind,
                 requiredReadBandReady: presentation.requiredReadBandReady,
+              };
+              ensurePresentedFrameSubscription(currentMap);
+              currentMap.requestRender?.();
+            },
+            onCoverageBandReuse: (presentation) => {
+              if (!enabledRef.current) return;
+              const currentAssembly = rendererAssemblyRef.current;
+              const currentDataset = activeStressDatasetsRef.current.find(
+                (dataset) => dataset.trackId === trackId && isTileEngineOwnedPileupDataset(dataset)
+              );
+              const currentMap = webglRef.current;
+              const renderer = currentMap?.getLinearRenderer?.();
+              const currentEntry = tileEngineDriversRef.current.get(trackId);
+              const payload = tileEnginePublishedPayloadsRef.current.get(trackId);
+              const currentRange = currentAssembly
+                ? normalizeTileEngineDataRange(
+                    currentMap?.getViewportRange?.(),
+                    currentAssembly.totalLengthBp
+                  )
+                : null;
+              const reusedRange = currentAssembly
+                ? normalizeTileEngineDataRange(
+                    presentation.viewRange,
+                    currentAssembly.totalLengthBp
+                  )
+                : null;
+              const currentPlanKey =
+                currentRange && currentAssembly
+                  ? tileEngineCommitPlanKey(
+                      currentRange,
+                      currentAssembly,
+                      containerWidthRef.current
+                    )
+                  : null;
+              const coverageMatches =
+                payload?.coverage === presentation.coverage ||
+                (payload?.coverage?.coverageRevision != null &&
+                  payload.coverage.coverageRevision === presentation.coverage.coverageRevision);
+              if (
+                !isCurrentTileEngineFeedSource({
+                  currentAssembly,
+                  currentBaseUrl: tileEngineBaseUrlRef.current,
+                  currentDataset,
+                  sourceKey,
+                  referencePathsKey: referencePathsKeyRef.current,
+                }) ||
+                currentEntry?.driver !== driver ||
+                !currentMap ||
+                !renderer ||
+                currentEntry.publishedRenderer !== renderer ||
+                renderer !== presentationRendererRef.current ||
+                !coverageMatches ||
+                !currentRange ||
+                !pileupRangesEqual(currentRange, reusedRange) ||
+                currentEntry.planKey !== currentPlanKey
+              )
+                return;
+              firstInteractionReadinessRef.current.noteCoverageFeed(
+                renderer,
+                trackId,
+                currentRange,
+                {
+                  records: EMPTY_PILEUP_RECORDS,
+                  viewRange: currentRange,
+                  coverage: presentation.coverage,
+                  ownerPresentation: { kind: 'coverage' },
+                  fullAssemblyInteractionCorridorReady:
+                    presentation.fullAssemblyInteractionCorridorReady,
+                }
+              );
+              if (
+                pileupRangesEqual(currentEntry.pendingPresentation?.range ?? null, currentRange) ||
+                (pileupRangesEqual(currentEntry.lastPresentedRange, currentRange) &&
+                  trackLifecycle.getSnapshot()[trackId]?.phase === 'ready')
+              )
+                return;
+              tileEnginePublicationSequenceRef.current += 1;
+              currentEntry.pendingPresentation = {
+                sourceKey: currentEntry.sourceKey,
+                generation: currentEntry.generation,
+                rendererGeneration: presentationRendererGenerationRef.current,
+                requestSequence: currentEntry.requestSequence,
+                publicationSequence: tileEnginePublicationSequenceRef.current,
+                planKey: currentEntry.planKey,
+                range: currentRange,
+                kind: 'coverage',
               };
               ensurePresentedFrameSubscription(currentMap);
               currentMap.requestRender?.();
@@ -1432,7 +1646,13 @@ export function useIndexedPileupStreaming({
                     trackLifecycle.set(
                       trackId,
                       progressEntry.lastPresentedRange
-                        ? { phase: 'refreshing', hasLastGood: true }
+                        ? {
+                            phase: 'refreshing',
+                            hasLastGood: true,
+                            ...(progressEntry.lastReadyKind === 'coverage'
+                              ? { lastKind: 'coverage' as const }
+                              : {}),
+                          }
                         : { phase: 'loading' }
                     );
                   }
@@ -1501,7 +1721,11 @@ export function useIndexedPileupStreaming({
                 presentationKind !== 'reads' &&
                 presentationKind !== 'empty';
               const presentsEmptyViewport = feedMatchesCurrentPlan && presentationKind === 'empty';
-              const feedRecords = presentsEmptyViewport ? [] : feed.records;
+              const feedRecords = presentsEmptyViewport
+                ? feed.records.length === 0
+                  ? feed.records
+                  : EMPTY_PILEUP_RECORDS
+                : feed.records;
               const publishedRecords = retainsCommittedExactOwner
                 ? (previousPayload?.records ?? [])
                 : feedRecords;
@@ -1696,6 +1920,7 @@ export function useIndexedPileupStreaming({
             planKey,
             currentRange: dataRange,
             lastPresentedRange: null,
+            lastReadyKind: null,
             lastProgressSignature: null,
             publishedRenderer: null,
             pendingPresentation: null,
@@ -1908,7 +2133,11 @@ export function useIndexedPileupStreaming({
                 tileEngineDriverSourceKey(asm, baseUrl, dataset, referencePathsKey)
               );
             });
-          if (presentedFromTargetGrid && everyCurrentTrackHasDriver) return true;
+          if (presentedFromTargetGrid && everyCurrentTrackHasDriver) {
+            clearTileEngineCommitTimer();
+            tileEnginePendingCommitRef.current = null;
+            return true;
+          }
           clearTileEngineCommitTimer();
           return commitTileEnginePending(pending);
         }
@@ -2065,7 +2294,9 @@ export function useIndexedPileupStreaming({
       );
       if (!wasEnabled || missingCurrentDriver) {
         for (const trackId of tileEngineOwnedTrackIds) {
-          trackLifecycle.set(trackId, { phase: 'loading' });
+          if (!wasEnabled || !tileEngineDriversRef.current.has(trackId)) {
+            trackLifecycle.set(trackId, { phase: 'loading' });
+          }
         }
         const range = webglRef.current?.getViewportRange?.() ?? null;
         if (range) streamPileupViaTileEngineRef.current?.(range);
@@ -2381,6 +2612,9 @@ function alignedReadFeedProgressSignature(feed: TileEngineFeed): string {
     feed.readSource?.windowStartBp ?? '',
     feed.readSource?.windowEndBp ?? '',
     feed.readSource?.truncated === true ? 1 : 0,
+    feed.coverage?.coverageRevision ?? '',
+    feed.coverage?.binSize ?? '',
+    feed.coverageGpuAtlas?.authorityKey ?? '',
   ].join('|');
 }
 
@@ -2400,11 +2634,24 @@ function tileEngineCommitPlanKey(
   const lastCore = Math.max(0, Math.min(maxIndex, tileIndex(range.end - 1, level)));
   const firstResident = Math.max(0, firstCore - 1);
   const lastResident = Math.min(maxIndex, lastCore + 1);
+  const pxPerBp = containerWidth / span;
+  const exactReadEligible = pileupExactReadPreparationEligible(pxPerBp);
+  const prefetchEligible = pileupExactReadPrefetchEligible(pxPerBp);
+  let readPart = 'reads:0';
+  if (exactReadEligible || prefetchEligible) {
+    const readLevel = Math.min(level, maxReadAlignmentLevel());
+    const readSpanBp = tileSpanBp(readLevel);
+    const maxReadIndex = Math.max(0, Math.floor((assembly.totalLengthBp - 1) / readSpanBp));
+    const firstReadCore = Math.max(0, Math.min(maxReadIndex, tileIndex(range.start, readLevel)));
+    const lastReadCore = Math.max(0, Math.min(maxReadIndex, tileIndex(range.end - 1, readLevel)));
+    readPart = `${exactReadEligible ? 'reads' : 'reads-prefetch'}:L${readLevel}:${firstReadCore}-${lastReadCore}`;
+  }
   return [
     `L${level}`,
     `core:${firstCore}-${lastCore}`,
     `resident:${firstResident}-${lastResident}`,
     `px:${viewportPx}`,
+    readPart,
   ].join('|');
 }
 
@@ -2414,6 +2661,9 @@ function shouldCommitTileEnginePlanImmediately(
   elapsedMs: number
 ): boolean {
   if (!previousPlanKey) return true;
+  if (nextPlanKey.includes('|reads:L') && !previousPlanKey.includes('|reads:L')) {
+    return true;
+  }
   const nextLevel = tileEnginePlanLevel(nextPlanKey);
   const previousLevel = tileEnginePlanLevel(previousPlanKey);
   if (
@@ -2690,6 +2940,11 @@ function tileEngineDriverSourceKey(
   const cached = assemblyCache.get(dataset);
   const generationKey = alignedReadSourceGenerationKey(source?.generation);
   const grantExpiresAtMs = source?.grantExpiresAtMs ?? 0;
+  const remoteTileBaseUrl = source?.remote?.tileBaseUrl ?? '';
+  const remoteNativeBamUrl = source?.remote?.nativeBamUrl ?? '';
+  const remoteSessionId = source?.remote?.sessionId ?? '';
+  const htsgetSourceToken = source?.htsget?.sourceToken ?? '';
+  const htsgetSourceIdentity = source?.htsget?.sourceIdentity ?? '';
   if (
     cached?.baseUrl === baseUrl &&
     cached.referencePathsKey === referencePathsKey &&
@@ -2697,7 +2952,12 @@ function tileEngineDriverSourceKey(
     cached.indexPath === (source?.indexPath ?? '') &&
     cached.referencePath === (source?.referencePath ?? '') &&
     cached.generationKey === generationKey &&
-    cached.grantExpiresAtMs === grantExpiresAtMs
+    cached.grantExpiresAtMs === grantExpiresAtMs &&
+    cached.remoteTileBaseUrl === remoteTileBaseUrl &&
+    cached.remoteNativeBamUrl === remoteNativeBamUrl &&
+    cached.remoteSessionId === remoteSessionId &&
+    cached.htsgetSourceToken === htsgetSourceToken &&
+    cached.htsgetSourceIdentity === htsgetSourceIdentity
   ) {
     return cached.key;
   }
@@ -2709,6 +2969,11 @@ function tileEngineDriverSourceKey(
     source?.referencePath ?? '',
     generationKey,
     String(grantExpiresAtMs),
+    remoteTileBaseUrl,
+    remoteNativeBamUrl,
+    remoteSessionId,
+    htsgetSourceToken,
+    htsgetSourceIdentity,
     referencePathsKey,
   ].join('\0');
   assemblyCache.set(dataset, {
@@ -2719,6 +2984,11 @@ function tileEngineDriverSourceKey(
     referencePath: source?.referencePath ?? '',
     generationKey,
     grantExpiresAtMs,
+    remoteTileBaseUrl,
+    remoteNativeBamUrl,
+    remoteSessionId,
+    htsgetSourceToken,
+    htsgetSourceIdentity,
     key,
   });
   return key;
@@ -2743,6 +3013,11 @@ export function tileEngineReplayKey(
           source.referencePath ?? '',
           alignedReadSourceGenerationKey(source.generation),
           String(source.grantExpiresAtMs ?? 0),
+          source.remote?.tileBaseUrl ?? '',
+          source.remote?.nativeBamUrl ?? '',
+          source.remote?.sessionId ?? '',
+          source.htsget?.sourceToken ?? '',
+          source.htsget?.sourceIdentity ?? '',
         ].join(':');
       })
       .sort()

@@ -40,6 +40,7 @@ export function limitConcurrency(
   } = {}
 ): LimitedTileTransport {
   let active = 0;
+  let activePanLeadCount = 0;
   const activeRequests: Array<Parameters<TileTransport>[0]> = [];
   const activeSpeculativeEpochs: number[] = [];
   const requestStartedAt = new WeakMap<Parameters<TileTransport>[0], number>();
@@ -51,6 +52,7 @@ export function limitConcurrency(
   let pumpScheduled = false;
   const speculativeLimit = speculativeActiveLimit(limit);
   const newerEpochSpeculativeLimit = newerEpochSpeculativeActiveLimit(limit);
+  const panLeadLimit = panLeadActiveLimit(limit);
   const queue: Array<{
     req: Parameters<TileTransport>[0];
     signal: AbortSignal;
@@ -67,17 +69,27 @@ export function limitConcurrency(
   const pump = (): void => {
     while (active < limit && queue.length > 0) {
       const currentReadLevel = options.currentReadAlignmentLevel?.();
+      const pumpState = buildPumpState(
+        activeRequests,
+        queue,
+        activeSpeculativeEpochs,
+        currentReadLevel,
+        limit
+      );
       const next = takeNextQueuedTile(
         queue,
         (item) =>
           canStartQueuedTile(
             item.req,
-            activeSpeculativeEpochs,
+            activeSpeculativeEpochs.length,
+            pumpState.oldestActiveSpeculativeEpoch,
             speculativeLimit,
-            newerEpochSpeculativeLimit
+            newerEpochSpeculativeLimit,
+            activePanLeadCount,
+            panLeadLimit
           ) &&
-          !currentCoreWaitsForPeerSurface(item.req, activeRequests, queue, limit) &&
-          !alignmentWaitsForRequiredReads(item.req, currentReadLevel, activeRequests, queue),
+          !currentCoreWaitsForPeerSurface(item.req, pumpState, limit) &&
+          !alignmentWaitsForRequiredReads(item.req, currentReadLevel, pumpState.requiredReadKeys),
         limit > 1 && options.preferCurrentCoverage?.() === true,
         currentReadLevel
       );
@@ -91,12 +103,14 @@ export function limitConcurrency(
         next.reject(new TileTransportDeadlineError());
         continue;
       }
-      const speculative = tileRequestIsSpeculative(next.req);
+      const panLead = tileRequestIsPanLead(next.req);
+      const speculative = !panLead && tileRequestIsSpeculative(next.req);
       const speculativeEpoch = next.req.priority?.epoch ?? 0;
       active += 1;
       started += 1;
       requestStartedAt.set(next.req, Date.now());
       activeRequests.push(next.req);
+      if (panLead) activePanLeadCount += 1;
       if (speculative) activeSpeculativeEpochs.push(speculativeEpoch);
       const rawController = new AbortController();
       const onActiveAbort = (): void => {
@@ -123,6 +137,7 @@ export function limitConcurrency(
           active -= 1;
           settled += 1;
           activeRequests.splice(activeRequests.indexOf(next.req), 1);
+          if (panLead) activePanLeadCount -= 1;
           if (speculative) {
             const index = activeSpeculativeEpochs.indexOf(speculativeEpoch);
             if (index >= 0) activeSpeculativeEpochs.splice(index, 1);
@@ -204,31 +219,113 @@ function currentCoreSurface(req: Parameters<TileTransport>[0]): 'coverage' | 're
   return null;
 }
 
-function currentCoreWaitsForPeerSurface(
-  req: Parameters<TileTransport>[0],
+type PumpState = {
+  readonly activeCount: number;
+  readonly maxActiveCoverageCoreEpoch: number;
+  readonly maxActiveReadsCoreEpoch: number;
+  readonly maxQueuedCoverageCoreEpoch: number;
+  readonly maxQueuedReadsCoreEpoch: number;
+  readonly requiredReadKeys: Set<string> | null;
+  readonly oldestActiveSpeculativeEpoch: number;
+};
+
+function buildPumpState(
   activeRequests: ReadonlyArray<Parameters<TileTransport>[0]>,
   queue: ReadonlyArray<QueuedTileTransportRequest>,
+  activeSpeculativeEpochs: ReadonlyArray<number>,
+  currentReadLevel: number | null | undefined,
+  limit: number
+): PumpState {
+  const trackPeerSurfaces = limit >= 2 && activeRequests.length >= limit - 1;
+  let maxActiveCoverageCoreEpoch = Number.NEGATIVE_INFINITY;
+  let maxActiveReadsCoreEpoch = Number.NEGATIVE_INFINITY;
+  let maxQueuedCoverageCoreEpoch = Number.NEGATIVE_INFINITY;
+  let maxQueuedReadsCoreEpoch = Number.NEGATIVE_INFINITY;
+  const trackRequiredReads =
+    currentReadLevel != null && currentReadLevel <= maxReadAlignmentLevel();
+  let requiredReadKeys: Set<string> | null = null;
+
+  for (let i = 0; i < activeRequests.length; i += 1) {
+    const req = activeRequests[i]!;
+    if (trackPeerSurfaces) {
+      const surface = currentCoreSurface(req);
+      if (surface === 'coverage') {
+        const epoch = req.priority?.epoch ?? 0;
+        if (epoch > maxActiveCoverageCoreEpoch) maxActiveCoverageCoreEpoch = epoch;
+      } else if (surface === 'reads') {
+        const epoch = req.priority?.epoch ?? 0;
+        if (epoch > maxActiveReadsCoreEpoch) maxActiveReadsCoreEpoch = epoch;
+      }
+    }
+    if (trackRequiredReads && isRequiredCurrentRead(req, currentReadLevel)) {
+      const bamPath = req.body.bamPath;
+      const epoch = req.priority?.epoch;
+      if (typeof bamPath === 'string' && epoch != null) {
+        requiredReadKeys ??= new Set();
+        requiredReadKeys.add(`${bamPath}\0${epoch}`);
+      }
+    }
+  }
+
+  for (let i = 0; i < queue.length; i += 1) {
+    const req = queue[i]!.req;
+    if (trackPeerSurfaces) {
+      const surface = currentCoreSurface(req);
+      if (surface === 'coverage') {
+        const epoch = req.priority?.epoch ?? 0;
+        if (epoch > maxQueuedCoverageCoreEpoch) maxQueuedCoverageCoreEpoch = epoch;
+      } else if (surface === 'reads') {
+        const epoch = req.priority?.epoch ?? 0;
+        if (epoch > maxQueuedReadsCoreEpoch) maxQueuedReadsCoreEpoch = epoch;
+      }
+    }
+    if (trackRequiredReads && isRequiredCurrentRead(req, currentReadLevel)) {
+      const bamPath = req.body.bamPath;
+      const epoch = req.priority?.epoch;
+      if (typeof bamPath === 'string' && epoch != null) {
+        requiredReadKeys ??= new Set();
+        requiredReadKeys.add(`${bamPath}\0${epoch}`);
+      }
+    }
+  }
+
+  let oldestActiveSpeculativeEpoch = Number.POSITIVE_INFINITY;
+  for (let i = 0; i < activeSpeculativeEpochs.length; i += 1) {
+    const epoch = activeSpeculativeEpochs[i]!;
+    if (epoch < oldestActiveSpeculativeEpoch) oldestActiveSpeculativeEpoch = epoch;
+  }
+
+  return {
+    activeCount: activeRequests.length,
+    maxActiveCoverageCoreEpoch,
+    maxActiveReadsCoreEpoch,
+    maxQueuedCoverageCoreEpoch,
+    maxQueuedReadsCoreEpoch,
+    requiredReadKeys,
+    oldestActiveSpeculativeEpoch,
+  };
+}
+
+function currentCoreWaitsForPeerSurface(
+  req: Parameters<TileTransport>[0],
+  pumpState: PumpState,
   limit: number
 ): boolean {
-  if (limit < 2 || activeRequests.length < limit - 1) return false;
+  if (limit < 2 || pumpState.activeCount < limit - 1) return false;
   const surface = currentCoreSurface(req);
   if (surface === null) return false;
   const epoch = req.priority?.epoch ?? 0;
-  const isPeer = (candidate: Parameters<TileTransport>[0]): boolean => {
-    const candidateSurface = currentCoreSurface(candidate);
+  if (surface === 'coverage') {
     return (
-      candidateSurface !== null &&
-      candidateSurface !== surface &&
-      (candidate.priority?.epoch ?? 0) >= epoch
+      pumpState.maxActiveCoverageCoreEpoch >= epoch &&
+      pumpState.maxActiveReadsCoreEpoch < epoch &&
+      pumpState.maxQueuedReadsCoreEpoch >= epoch
     );
-  };
+  }
   return (
-    activeRequests.some(
-      (candidate) =>
-        currentCoreSurface(candidate) === surface && (candidate.priority?.epoch ?? 0) >= epoch
-    ) &&
-    !activeRequests.some(isPeer) &&
-    queue.some(({ req: candidate }) => isPeer(candidate))
+    pumpState.maxActiveReadsCoreEpoch >= epoch &&
+    pumpState.maxActiveCoverageCoreEpoch < epoch &&
+    pumpState.maxQueuedCoverageCoreEpoch >= epoch
   );
 }
 
@@ -249,21 +346,21 @@ function isRequiredCurrentRead(
 function alignmentWaitsForRequiredReads(
   req: Parameters<TileTransport>[0],
   currentLevel: number | null | undefined,
-  activeRequests: ReadonlyArray<Parameters<TileTransport>[0]>,
-  queue: ReadonlyArray<QueuedTileTransportRequest>
+  requiredReadKeys: Set<string> | null
 ): boolean {
-  if (req.kind !== 'alignment' || currentLevel == null || currentLevel > maxReadAlignmentLevel()) {
+  if (
+    requiredReadKeys === null ||
+    req.kind !== 'alignment' ||
+    currentLevel == null ||
+    currentLevel > maxReadAlignmentLevel()
+  ) {
     return false;
   }
   if (isRequiredCurrentRead(req, currentLevel)) return false;
   const bamPath = req.body.bamPath;
   const epoch = req.priority?.epoch;
   if (typeof bamPath !== 'string' || epoch == null) return false;
-  const blocks = (candidate: Parameters<TileTransport>[0]): boolean =>
-    isRequiredCurrentRead(candidate, currentLevel) &&
-    candidate.body.bamPath === bamPath &&
-    candidate.priority?.epoch === epoch;
-  return activeRequests.some(blocks) || queue.some(({ req: candidate }) => blocks(candidate));
+  return requiredReadKeys.has(`${bamPath}\0${epoch}`);
 }
 
 function takeNextQueuedTile<T extends QueuedTileTransportRequest>(
@@ -293,18 +390,26 @@ function takeNextQueuedTile<T extends QueuedTileTransportRequest>(
 
 function canStartQueuedTile(
   req: Parameters<TileTransport>[0],
-  activeSpeculativeEpochs: ReadonlyArray<number>,
+  activeSpeculativeCount: number,
+  oldestActiveSpeculativeEpoch: number,
   speculativeLimit: number,
-  newerEpochSpeculativeLimit: number
+  newerEpochSpeculativeLimit: number,
+  activePanLeadCount: number,
+  panLeadLimit: number
 ): boolean {
+  if (tileRequestIsPanLead(req)) {
+    return activePanLeadCount < panLeadLimit;
+  }
   if (!tileRequestIsSpeculative(req)) return true;
-  if (activeSpeculativeEpochs.length < speculativeLimit) return true;
+  if (activeSpeculativeCount < speculativeLimit) return true;
   const reqEpoch = req.priority?.epoch ?? 0;
-  const oldestActiveSpeculativeEpoch = Math.min(...activeSpeculativeEpochs);
   return (
-    reqEpoch > oldestActiveSpeculativeEpoch &&
-    activeSpeculativeEpochs.length < newerEpochSpeculativeLimit
+    reqEpoch > oldestActiveSpeculativeEpoch && activeSpeculativeCount < newerEpochSpeculativeLimit
   );
+}
+
+function tileRequestIsPanLead(req: Parameters<TileTransport>[0]): boolean {
+  return req.priority?.purpose === 'pan-lead' && req.priority.core === true;
 }
 
 function tileRequestIsSpeculative(req: Parameters<TileTransport>[0]): boolean {
@@ -320,6 +425,10 @@ function tileRequestIsSpeculative(req: Parameters<TileTransport>[0]): boolean {
   }
   if (priority?.purpose === 'pan-lead' && priority.core === true) return false;
   return true;
+}
+
+function panLeadActiveLimit(limit: number): number {
+  return Math.max(1, Math.floor(Math.max(1, limit) / 2));
 }
 
 function speculativeActiveLimit(limit: number): number {
@@ -339,8 +448,8 @@ function compareQueuedTileRequest(
   const aPriority = tileTransportPriority(a.req, preferCurrentCoverage, currentReadLevel);
   const bPriority = tileTransportPriority(b.req, preferCurrentCoverage, currentReadLevel);
   return (
-    bPriority.epoch - aPriority.epoch ||
     aPriority.currentRank - bPriority.currentRank ||
+    bPriority.epoch - aPriority.epoch ||
     aPriority.coreRank - bPriority.coreRank ||
     aPriority.purposeRank - bPriority.purposeRank ||
     aPriority.marginDistanceTiles - bPriority.marginDistanceTiles ||

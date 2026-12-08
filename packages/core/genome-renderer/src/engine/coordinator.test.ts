@@ -96,7 +96,7 @@ describe('engine/coordinator — abort + epoch dataflow', () => {
   it.each([
     { name: 'local sixteen-tile margin', sourceId: 'aln:local', margin: 16, level: 0 },
     { name: 'generic wider margin', sourceId: 'aln:generic', margin: 2, level: 0 },
-    { name: 'guide-only alignment', sourceId: 'aln:guide', margin: 1, level: 3 },
+    { name: 'guide-only alignment', sourceId: 'aln:guide', margin: 1, level: 5 },
   ])('preserves pan-lead promotion for $name', ({ sourceId, margin, level }) => {
     const source = new FakeInMemoryTileSource({
       id: sourceId,
@@ -1194,6 +1194,23 @@ describe('engine/coordinator — abort + epoch dataflow', () => {
     await Promise.resolve();
     await Promise.resolve();
     expect(ready.length).toBeGreaterThan(0);
+  });
+
+  it('does not prefetch adjacent-finer or coarser levels for aln sources at read levels', () => {
+    const source = new FakeInMemoryTileSource({
+      id: 'aln:local:chr1',
+      levelRange: [0, 5],
+      manual: true,
+    }) as FakeInMemoryTileSource & { prefetch: TileSource['prefetch'] };
+    source.prefetch = { sameLevelMarginTiles: 3, sameLevelMarginMinLevel: 0 };
+    const cache = new TileCache({ maxEntries: 256, maxBytes: 1e9 });
+    const coord = new TileCoordinator({ assembly: asm, sources: [source], cache });
+
+    coord.setViewport({ globalStart: 0, globalEnd: 11_300, viewportPx: 1_000 });
+    expect(coord.level).toBe(4);
+    expect(source.fetches.some(({ key }) => key.level === 4)).toBe(true);
+    expect(source.fetches.some(({ key }) => key.level === 3)).toBe(false);
+    expect(source.fetches.some(({ key }) => key.level === 5)).toBe(false);
   });
 
   it('inFlight drops back to 0 once all current fetches resolve', async () => {

@@ -1,3 +1,5 @@
+import { ALIGNMENT_TILE_BINARY_MIME, decodeBinaryAlignmentTile } from './alignment-tile-binary';
+
 export type TileRouteKind =
   | 'coverage'
   | 'coverage-assembly'
@@ -59,6 +61,7 @@ export interface HttpTileTransportOptions {
   readonly baseUrl: string;
   readonly sessionToken?: string;
   readonly fetchImpl?: typeof fetch;
+  readonly preferStaticRoutes?: boolean;
 }
 
 export const SIDECAR_SESSION_HEADER = 'X-DNAForge-Session';
@@ -71,14 +74,44 @@ export function httpTileTransport(opts: HttpTileTransportOptions): TileTransport
   return async (req, signal) => {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (opts.sessionToken) headers[SIDECAR_SESSION_HEADER] = opts.sessionToken;
-    const res = await fetchImpl(`${base}${tileRoutePath(req)}`, {
+    if (req.kind === 'alignment') {
+      headers.Accept = `${ALIGNMENT_TILE_BINARY_MIME}, application/json`;
+    }
+    const useStaticRoute =
+      opts.preferStaticRoutes === true &&
+      (req.kind === 'alignment' || req.kind === 'coverage-assembly');
+    const routePath = useStaticRoute ? `/tiles/${req.kind}` : tileRoutePath(req);
+    const requestBody = useStaticRoute
+      ? { ...req.body, level: req.level, tileIndex: req.tileIndex }
+      : req.body;
+    const res = await fetchImpl(`${base}${routePath}`, {
       method: 'POST',
       headers,
-      body: JSON.stringify(req.body),
+      body: JSON.stringify(requestBody),
       signal,
     });
+    const contentType = res.headers?.get('Content-Type')?.toLowerCase() ?? '';
+    if (res.ok && contentType.startsWith(ALIGNMENT_TILE_BINARY_MIME)) {
+      try {
+        const buffer = await res.arrayBuffer();
+        const decoded = decodeBinaryAlignmentTile(buffer);
+        return {
+          ok: true,
+          status: res.status,
+          body: decoded,
+          bodyByteSize: buffer.byteLength,
+        };
+      } catch {
+        return {
+          ok: false,
+          status: 0,
+          body: null,
+        };
+      }
+    }
     let body: unknown = null;
     let bodyByteSize: number | undefined;
+    let decodeFailed = false;
     try {
       body = await res.json();
       const length = res.headers?.get('Content-Length');
@@ -94,6 +127,14 @@ export function httpTileTransport(opts: HttpTileTransportOptions): TileTransport
       }
     } catch {
       body = null;
+      decodeFailed = true;
+    }
+    if (res.ok && decodeFailed) {
+      return {
+        ok: false,
+        status: 0,
+        body: null,
+      };
     }
     return {
       ok: res.ok,

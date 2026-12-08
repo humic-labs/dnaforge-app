@@ -1,7 +1,9 @@
 export const ASSUMED_READ_LENGTH_BP = 150;
-const READ_LOD_FADE_START_READ_PX = 0.6;
-const READ_LOD_FADE_END_READ_PX = 3.6;
-const READ_DETAIL_PREPARATION_START_READ_PX = 1.5;
+export const READ_LOD_FADE_START_READ_PX = 0.75;
+export const READ_LOD_FADE_END_READ_PX = 3.6;
+export const READ_DETAIL_PREPARATION_START_READ_PX = 0.75;
+export const READ_DETAIL_PREFETCH_START_READ_PX = 0.55;
+export const READ_DETAIL_RETAIN_MIN_READ_PX = 0.5;
 
 export function pileupExactReadZoomAlpha(pixelsPerBp: number): number {
   if (!Number.isFinite(pixelsPerBp) || pixelsPerBp <= 0) return 0;
@@ -17,6 +19,22 @@ export function pileupExactReadPreparationEligible(pixelsPerBp: number): boolean
     Number.isFinite(pixelsPerBp) &&
     pixelsPerBp > 0 &&
     pixelsPerBp * ASSUMED_READ_LENGTH_BP >= READ_DETAIL_PREPARATION_START_READ_PX
+  );
+}
+
+export function pileupExactReadPrefetchEligible(pixelsPerBp: number): boolean {
+  return (
+    Number.isFinite(pixelsPerBp) &&
+    pixelsPerBp > 0 &&
+    pixelsPerBp * ASSUMED_READ_LENGTH_BP >= READ_DETAIL_PREFETCH_START_READ_PX
+  );
+}
+
+export function pileupExactReadRetainEligible(pixelsPerBp: number): boolean {
+  return (
+    Number.isFinite(pixelsPerBp) &&
+    pixelsPerBp > 0 &&
+    pixelsPerBp * ASSUMED_READ_LENGTH_BP >= READ_DETAIL_RETAIN_MIN_READ_PX
   );
 }
 

@@ -133,7 +133,7 @@ describe('httpTileTransport', () => {
     }
   );
 
-  it('does not retain body bytes when JSON decoding fails', async () => {
+  it('does not retain body bytes and returns ok:false when JSON decoding fails on 200', async () => {
     const transport = httpTileTransport({
       baseUrl: 'http://h',
       fetchImpl: vi.fn(
@@ -142,10 +142,108 @@ describe('httpTileTransport', () => {
     });
 
     expect(await transport(req, new AbortController().signal)).toEqual({
-      ok: true,
-      status: 200,
+      ok: false,
+      status: 0,
       body: null,
     });
+  });
+
+  it('uses static no-preflight routes for alignment and coverage-assembly when preferStaticRoutes is true', async () => {
+    const fetchImpl = vi.fn(async () => jsonResponse(200, { reads: [], count: 0 }));
+    const transport = httpTileTransport({
+      baseUrl: 'http://localhost:8015',
+      preferStaticRoutes: true,
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    });
+
+    await transport(
+      {
+        kind: 'alignment',
+        level: 4,
+        tileIndex: 9,
+        body: { bamPath: '/x.bam', chrom: 'chr1', chromGlobalStart: 0 },
+      },
+      new AbortController().signal
+    );
+    await transport(
+      {
+        kind: 'coverage-assembly',
+        level: 6,
+        tileIndex: 2,
+        body: { bamPath: '/x.bam', segments: [] },
+      },
+      new AbortController().signal
+    );
+
+    const [alnUrl, alnInit] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
+    expect(alnUrl).toBe('http://localhost:8015/tiles/alignment');
+    expect(JSON.parse(alnInit.body as string)).toEqual({
+      bamPath: '/x.bam',
+      chrom: 'chr1',
+      chromGlobalStart: 0,
+      level: 4,
+      tileIndex: 9,
+    });
+    expect((alnInit.headers as Record<string, string>).Accept).toBe(
+      'application/x-dnaforge-alignment-tile-v1, application/json'
+    );
+
+    const [covUrl, covInit] = fetchImpl.mock.calls[1] as unknown as [string, RequestInit];
+    expect(covUrl).toBe('http://localhost:8015/tiles/coverage-assembly');
+    expect(JSON.parse(covInit.body as string)).toEqual({
+      bamPath: '/x.bam',
+      segments: [],
+      level: 6,
+      tileIndex: 2,
+    });
+  });
+
+  it('decodes binary DFAT v1 alignment responses and rejects corrupt binary payloads', async () => {
+    const header = new Uint32Array(16);
+    header[0] = 0x54414644;
+    header[1] = 1;
+    header[2] = 4;
+    header[3] = 3;
+    header[4] = 0;
+    header[5] = 16384;
+    header[8] = 1;
+    const validBuf = header.buffer;
+
+    const okTransport = httpTileTransport({
+      baseUrl: 'http://localhost:8015',
+      fetchImpl: vi.fn(
+        async () =>
+          new Response(validBuf, {
+            status: 200,
+            headers: { 'Content-Type': 'application/x-dnaforge-alignment-tile-v1' },
+          })
+      ) as unknown as typeof fetch,
+    });
+    const okRes = await okTransport(
+      { kind: 'alignment', level: 4, tileIndex: 3, body: {} },
+      new AbortController().signal
+    );
+    expect(okRes.ok).toBe(true);
+    expect(okRes.status).toBe(200);
+    expect(okRes.bodyByteSize).toBe(64);
+    expect(okRes.body).toMatchObject({ kind: 'dnaforge-alignment-tile-binary-v1', readCount: 0 });
+
+    const corruptTransport = httpTileTransport({
+      baseUrl: 'http://localhost:8015',
+      fetchImpl: vi.fn(
+        async () =>
+          new Response(new Uint8Array([1, 2, 3]), {
+            status: 200,
+            headers: { 'Content-Type': 'application/x-dnaforge-alignment-tile-v1' },
+          })
+      ) as unknown as typeof fetch,
+    });
+    expect(
+      await corruptTransport(
+        { kind: 'alignment', level: 4, tileIndex: 3, body: {} },
+        new AbortController().signal
+      )
+    ).toEqual({ ok: false, status: 0, body: null });
   });
 
   it('a 404 RESOLVES with ok:false (transport does not throw on HTTP error)', async () => {

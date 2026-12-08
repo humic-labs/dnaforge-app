@@ -72,7 +72,7 @@ export class TileCache {
     }
     this.bytes += entry.byteSize;
     this.map.set(ks, entry);
-    this.enforceBounds();
+    this.enforceBounds(ks);
   }
 
   resolve(key: TileKey, data: TileData, gpu?: unknown): void {
@@ -89,7 +89,7 @@ export class TileCache {
     this.bytes += e.byteSize;
     this.map.delete(ks);
     this.map.set(ks, e);
-    this.enforceBounds();
+    this.enforceBounds(ks);
   }
 
   pin(key: TileKey): void {
@@ -143,7 +143,27 @@ export class TileCache {
     }
   }
 
-  private enforceBounds(): void {
+  private enforceBounds(protectedKey?: string): void {
+    if (this.map.size <= this.maxEntries && this.bytes <= this.maxBytes) return;
+    for (const [ks, entry] of [...this.map.entries()]) {
+      if (this.map.size <= this.maxEntries && this.bytes <= this.maxBytes) return;
+      if (
+        ks === protectedKey ||
+        this.pinned.has(ks) ||
+        this.retained.has(ks) ||
+        entry.state === 'pending'
+      ) {
+        continue;
+      }
+      this.evictByString(ks);
+    }
+    if (this.map.size <= this.maxEntries && this.bytes <= this.maxBytes) return;
+    for (const [ks, entry] of [...this.map.entries()]) {
+      if (this.map.size <= this.maxEntries && this.bytes <= this.maxBytes) return;
+      if (ks === protectedKey || this.pinned.has(ks) || entry.state === 'pending') continue;
+      this.evictByString(ks);
+    }
+    if (this.map.size <= this.maxEntries && this.bytes <= this.maxBytes) return;
     for (const ks of [...this.map.keys()]) {
       if (this.map.size <= this.maxEntries && this.bytes <= this.maxBytes) break;
       if (this.pinned.has(ks)) continue;

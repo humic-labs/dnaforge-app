@@ -4,7 +4,7 @@ export type AlignedReadTrackReadyKind = 'coverage' | 'reads' | 'empty';
 
 export type AlignedReadTrackStatus =
   | { phase: 'loading' }
-  | { phase: 'refreshing'; hasLastGood: true }
+  | { phase: 'refreshing'; hasLastGood: true; lastKind?: AlignedReadTrackReadyKind }
   | { phase: 'stalled'; hasLastGood: boolean; elapsedMs: number }
   | { phase: 'recovering'; attempt: number; hasLastGood: boolean }
   | { phase: 'waiting-for-authentication'; hasLastGood: boolean }
@@ -189,7 +189,12 @@ export function classifyAlignedReadTileFailure(reason: string): AlignedReadTileF
   ) {
     return 'transient';
   }
-  if (/^http-5\d\d$/.test(reason) || reason === 'http-408' || reason === 'http-429') {
+  if (
+    /^http-5\d\d$/.test(reason) ||
+    reason === 'http-408' ||
+    reason === 'http-429' ||
+    reason === 'http-499'
+  ) {
     return 'transient';
   }
   return 'permanent';
@@ -216,16 +221,20 @@ export function alignedReadRetryDelayMs(reason: string, completedAttempts: numbe
 
 export function alignedReadBlockedStatus(
   reason: string,
-  hasLastGood: boolean
+  hasLastGood: boolean,
+  options: { readonly remote?: boolean } = {}
 ): Extract<AlignedReadTrackStatus, { phase: 'blocked' }> {
   const retryable = classifyAlignedReadTileFailure(reason) !== 'permanent';
+  const remote = options.remote === true;
   return {
     phase: 'blocked',
     message:
       reason === 'http-409'
         ? 'The aligned-read source changed on disk.'
         : retryable
-          ? 'Aligned reads could not reconnect.'
+          ? remote
+            ? 'Aligned reads could not reconnect.'
+            : 'Could not read local alignment.'
           : 'The aligned-read source needs attention.',
     action: retryable ? 'retry' : 'repair',
     hasLastGood,
@@ -246,22 +255,28 @@ export function alignedReadTrackStatusView(
         actionLabel: null,
       };
     case 'refreshing':
-      return {
-        tone: 'loading',
-        gutterLabel: remote ? `Streaming from ${remoteEndpointLabel}…` : 'Loading new region…',
-        actionLabel: null,
-      };
+      return remote
+        ? {
+            tone: 'loading',
+            gutterLabel: `Streaming from ${remoteEndpointLabel}…`,
+            actionLabel: null,
+          }
+        : {
+            tone: 'neutral',
+            gutterLabel: status.lastKind === 'coverage' ? 'Coverage' : 'Reads',
+            actionLabel: null,
+          };
     case 'stalled':
       return {
-        tone: 'recovering',
-        gutterLabel: remote ? `${remoteEndpointLabel} slow — still waiting` : 'Still waiting',
+        tone: remote ? 'recovering' : 'loading',
+        gutterLabel: remote ? `${remoteEndpointLabel} slow — still waiting` : 'Loading…',
         actionLabel: 'Retry',
       };
     case 'recovering':
       return {
         tone: 'recovering',
-        gutterLabel: remote ? `Reconnecting ${remoteEndpointLabel}…` : 'Reconnecting…',
-        actionLabel: remote ? 'Retry' : null,
+        gutterLabel: remote ? `Reconnecting ${remoteEndpointLabel}…` : 'Reloading…',
+        actionLabel: 'Retry',
       };
     case 'waiting-for-authentication':
       return {
@@ -307,7 +322,7 @@ function alignedReadTrackStatusesEqual(
   if (left.phase !== right.phase) return false;
   if (left.phase === 'loading' && right.phase === 'loading') return true;
   if (left.phase === 'refreshing' && right.phase === 'refreshing') {
-    return left.hasLastGood === right.hasLastGood;
+    return left.hasLastGood === right.hasLastGood && left.lastKind === right.lastKind;
   }
   if (left.phase === 'stalled' && right.phase === 'stalled') {
     return left.hasLastGood === right.hasLastGood && left.elapsedMs === right.elapsedMs;
