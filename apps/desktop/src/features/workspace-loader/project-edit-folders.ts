@@ -1,3 +1,4 @@
+import { readWorkspaceDirectory } from '../../db/workspace-directory-read';
 import { type ProjectSharedEditAccess } from './project-shared-edit-access';
 import { platform } from '../../platform';
 import { isDesktopRuntime, isHostedBrowserRuntime } from '../../utils/environment';
@@ -19,40 +20,23 @@ export type ProjectEditFolder = Pick<WorkspaceFolder, 'path' | 'pinned'> &
   };
 
 export async function listProjectEditFolders(
-  options: { includeSharedAccess?: boolean } = {}
+  options: { includeSharedAccess?: boolean } = {},
+  read = readWorkspaceDirectory()
 ): Promise<ProjectEditFolder[]> {
-  const [rows, restores, bindings, rootStatus] = await Promise.all([
-    platform().db.select<
-      {
-        id: number;
-        name: string;
-        path: string;
-        access_mode?: string;
-        archived_at: number | null;
-        trashed_at: number | null;
-        repo_uuid: string | null;
-        origin_path: string | null;
-      }[]
-    >('SELECT * FROM workspaces'),
-    platform().db.select<{ workspace_id: number; status: string }[]>(
-      'SELECT workspace_id, status FROM workspace_sync_restore_locks'
-    ),
+  const [rows, incomplete, bindings, rootStatus] = await Promise.all([
+    read.rows,
+    read.restoring,
     options.includeSharedAccess === false
       ? []
       : platform().db.select<
           { workspace_id: number; workspace_uuid: string; access_role: string | null }[]
         >('SELECT workspace_id, workspace_uuid, access_role FROM workspace_sync_bindings'),
-    isDesktopRuntime() && !isHostedBrowserRuntime() ? platform().workspace.rootStatus() : [],
+    read.rootStatus(isDesktopRuntime() && !isHostedBrowserRuntime()),
   ]);
   const unavailableRoots = new Map(
     rootStatus
       .filter((root) => root.state !== 'available')
       .map((root) => [root.repoPath, root.state as 'missing' | 'unavailable'])
-  );
-  const incomplete = new Set(
-    restores
-      .filter((restore) => restore.status !== 'completed')
-      .map((restore) => restore.workspace_id)
   );
   const accessByWorkspace = new Map(bindings.map((binding) => [binding.workspace_id, binding]));
   const folders: ProjectEditFolder[] = rows.map((row) => ({
