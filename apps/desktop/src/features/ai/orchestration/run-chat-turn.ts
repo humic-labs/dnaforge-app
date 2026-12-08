@@ -77,8 +77,9 @@ import type { ChatMessage } from './chat-types';
 import { recoverInterruptedChatTurns } from './chat-turn-repository';
 import { createChatTurnLifecycle, type ChatTurnLifecycle } from './chat-turn-lifecycle';
 import { assembleTurnModelMessages } from './assemble-turn-context';
-import { defaultAgentTurnEngine, type AgentTurnCommonContext } from './agent-turn-engine';
-import { HostedStopTerminalError } from './execute-hosted-turn';
+import { executeCliTurn } from './execute-cli-turn';
+import { executeHostedCodexTurn } from './execute-hosted-codex-turn';
+import { executeHostedTurn, HostedStopTerminalError } from './execute-hosted-turn';
 import { CHAT_TURN_MATERIALIZED_EVENT } from '../../../shared/conversation-ledger-ipc';
 import { createCliTranscriptAccumulator, materializeCliToolBlocks } from '../transports/cli';
 import { hostedTurnEventType } from '../transports/hosted';
@@ -908,14 +909,11 @@ export async function runChatTurn(
       ? null
       : await readAgentPresentationPreferences();
 
-    const commonTurnContext: AgentTurnCommonContext = {
+    const turnContext = {
       set,
-      get,
       conversationId: convId,
       turnId,
       folders: turnExecutionFolders,
-      content,
-      expandedMessages,
       allowedExistingReferenceIds: exposedReferenceIds,
       workspaceScope: inlineReferenceWorkspaceScope,
       isWorkspaceScopeCurrent: isInlineReferenceWorkspaceScopeCurrent,
@@ -940,9 +938,10 @@ export async function runChatTurn(
           : null;
       const binaryPathOverride =
         customHarness?.executablePath ?? settings.cliExecutablePathOverrides?.[agentTransport];
-      const execution = await defaultAgentTurnEngine.executeTurn({
-        kind: 'cli',
-        common: commonTurnContext,
+      const disposition = await executeCliTurn({
+        ...turnContext,
+        content,
+        expandedMessages,
         transport: agentTransport,
         ...(fallback ? { requireCodexChatGptDefault: true } : {}),
         ...(binaryPathOverride ? { binaryPathOverride } : {}),
@@ -962,7 +961,7 @@ export async function runChatTurn(
         capabilitySelection: options?.capabilitySelection,
         attachments: userMsg.attachments,
       });
-      if (fallback && execution.disposition === 'completed') {
+      if (fallback && disposition === 'completed') {
         (options?.onFallbackSent ?? announceAssistantRouteFallback)(fallback);
       }
       controller = null;
@@ -973,9 +972,10 @@ export async function runChatTurn(
       const fixedBridge = hostedCodexBridge();
       if (!fixedBridge) throw new Error('DNAForge AI is unavailable in this environment.');
       hostedTurnPrepared = false;
-      await defaultAgentTurnEngine.executeTurn({
-        kind: 'hosted-codex',
-        common: commonTurnContext,
+      await executeHostedCodexTurn({
+        ...turnContext,
+        get,
+        expandedMessages,
         bridge: fixedBridge,
         tier: hostedTier,
         permissions: turnPermissions,
@@ -998,9 +998,10 @@ export async function runChatTurn(
       return 'started';
     }
 
-    await defaultAgentTurnEngine.executeTurn({
-      kind: 'byok',
-      common: commonTurnContext,
+    await executeHostedTurn({
+      ...turnContext,
+      get,
+      content,
       provider,
       modelName,
       apiKey,
