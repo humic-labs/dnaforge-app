@@ -26,19 +26,8 @@ const notebookPort = vi.hoisted(() => ({ execute: vi.fn() }));
 vi.mock('../platform', () => ({
   platform: () => ({ notebook: { execute: notebookPort.execute } }),
 }));
-vi.mock('../features/workspace/file-document-client', () => ({
-  registerNativeDocumentClientFlush() {},
-  waitForNativeFileDocumentReadiness: async () => {},
-}));
 vi.mock('../features/page/store', () => ({
   usePageStore: { getState: () => ({ pages: {} }) },
-}));
-vi.mock('../stores/toast-store', () => ({
-  useToastStore: { getState: () => ({ addRichToast() {} }) },
-}));
-vi.mock('../lib/unsaved-draft-recovery', () => ({
-  readAllUnsavedDrafts: async () => [],
-  deleteUnsavedDraft: async () => {},
 }));
 
 const directories: string[] = [];
