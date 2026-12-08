@@ -1,124 +1,13 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { beforeEach, afterEach, expect, it, vi } from 'vitest';
-const transport = vi.hoisted(() => ({
-  handlers: new Map<string, Function>(),
-  owners: new Map<unknown, unknown>(),
-  path: vi.fn(async (path: string) => path),
-  dialog: vi.fn(),
-}));
-vi.mock('electron', () => ({
-  BrowserWindow: { fromWebContents: (sender: unknown) => transport.owners.get(sender) },
-  dialog: { showOpenDialog: transport.dialog },
-  Notification: class {
-    static isSupported() {
-      return false;
-    }
-  },
-  shell: { openExternal: vi.fn() },
-  ipcMain: { handle: vi.fn() },
-  app: { getPath: () => '/tmp', getVersion: () => 'test', exit: vi.fn() },
-}));
-vi.mock('../../shared/ipc-contract', () => ({
-  handleGroup: (contract: { name: string }, handlers: Record<string, Function>) => {
-    for (const [name, handler] of Object.entries(handlers))
-      transport.handlers.set(contract.name + ':' + name, handler);
-    return () => {};
-  },
-  mainIpc: { on: vi.fn(), handle: vi.fn() },
-  sendRendererIpc: vi.fn(),
-}));
-vi.mock('../boot-log', () => ({ appendBootLog: vi.fn() }));
-vi.mock('../diagnostics-upload', () => ({ notifyBootSucceeded: vi.fn() }));
-vi.mock('./path-allowlist', () => ({ assertSafePath: transport.path }));
-vi.mock('@sentry/electron/main', () => ({
-  captureException: vi.fn(),
-  captureMessage: vi.fn(),
-  getCurrentScope: () => ({ setTag: vi.fn(), setContext: vi.fn() }),
-}));
+import { expect, it, vi } from 'vitest';
+import {
+  createMigrationIpcFixture,
+  observe,
+} from '../benchling-migration/__fixtures__/migration-ipc';
 import * as lease from '../workspace-sync-mutation-lease';
-import { registerBenchlingMigrationHandlers } from './benchling-migration';
-import * as nativeOwner from './shell-readiness';
-import { createAppendFixture } from '../benchling-migration/__fixtures__/existing-workspace-append';
 
-const cleanup: Array<() => void> = [];
-afterEach(() => {
-  for (const close of cleanup.splice(0).reverse()) close();
-});
-beforeEach(() => {
-  transport.handlers.clear();
-  transport.owners.clear();
-  transport.path.mockReset().mockImplementation(async (path: string) => path);
-  transport.dialog.mockReset();
-});
-async function subject() {
-  const f = createAppendFixture(cleanup);
-  let destroyed = false;
-  const url = 'file:///app/renderer/index.html';
-  const frame = { url };
-  const contents = Object.assign(new EventEmitter(), {
-    id: 42,
-    mainFrame: frame,
-    isDestroyed: () => destroyed,
-    send: vi.fn(),
-    getURL: () => frame.url,
-  });
-  const window = Object.assign(new EventEmitter(), {
-    webContents: contents,
-    isDestroyed: () => destroyed,
-  });
-  transport.owners.set(contents, window);
-  Reflect.apply(nativeOwner.installShellReadiness, undefined, [window, url]);
-  contents.emit(
-    'did-start-navigation',
-    { isMainFrame: true, isSameDocument: false },
-    url,
-    false,
-    true
-  );
-  let expected: unknown = window;
-  const getMainWindow = () => expected;
-  const prepare = vi.fn(async (path: string) => ({
-    archivePath: path,
-    sourceDisplayName: 'source.zip',
-    managed: false,
-  }));
-  Reflect.apply(registerBenchlingMigrationHandlers, undefined, [
-    { coordinator: f.coordinator, getMainWindow, prepareLocalExportSource: prepare },
-  ]);
-  const handler = transport.handlers.get('benchlingMigration:importLocalBundle');
-  assert(handler);
-  const event = { sender: contents, senderFrame: frame };
-  const call = (ev: unknown = event, request: unknown = { sourcePath: f.zip, workspaceDbId: 7 }) =>
-    Reflect.apply(handler, undefined, [ev, request]);
-  const invoke = vi.spyOn(f.coordinator, 'importLocalBundleToWorkspace');
-  return {
-    ...f,
-    contents,
-    frame,
-    window,
-    event,
-    call,
-    prepare,
-    invoke,
-    setExpected(value: unknown) {
-      expected = value;
-    },
-    destroy() {
-      destroyed = true;
-      contents.emit('destroyed');
-    },
-  };
-}
-function observe(promise: Promise<unknown>) {
-  const box: { kind: string; value?: unknown; error?: unknown } = { kind: 'pending' };
-  void promise.then(
-    (value) => Object.assign(box, { kind: 'resolved', value }),
-    (error) => Object.assign(box, { kind: 'rejected', error })
-  );
-  return box;
-}
-function navigate(f: Awaited<ReturnType<typeof subject>>, kind: string) {
+function navigate(f: Awaited<ReturnType<typeof createMigrationIpcFixture>>, kind: string) {
   if (kind === 'destroy') f.destroy();
   else if (kind === 'gone') f.contents.emit('render-process-gone', {}, { reason: 'crashed' });
   else
@@ -133,7 +22,7 @@ function navigate(f: Awaited<ReturnType<typeof subject>>, kind: string) {
 it.each(['foreign', 'copied-frame', 'subframe', 'untrusted-url', 'destroyed'] as const)(
   'actual IPC refuses %s before any source preparation or coordinator admission',
   async (kind) => {
-    const f = await subject();
+    const f = await createMigrationIpcFixture();
     let event: unknown = f.event;
     if (kind === 'foreign') {
       const foreign = Object.assign(new EventEmitter(), {
@@ -141,7 +30,7 @@ it.each(['foreign', 'copied-frame', 'subframe', 'untrusted-url', 'destroyed'] as
         isDestroyed: () => false,
         mainFrame: { url: f.frame.url },
       });
-      transport.owners.set(foreign, { webContents: foreign });
+      f.transport.owners.set(foreign, { webContents: foreign });
       event = { sender: foreign, senderFrame: foreign.mainFrame };
     }
     if (kind === 'copied-frame' || kind === 'subframe')
@@ -150,7 +39,7 @@ it.each(['foreign', 'copied-frame', 'subframe', 'untrusted-url', 'destroyed'] as
     if (kind === 'destroyed') f.destroy();
     await expect(f.call(event)).rejects.toThrow();
     expect(f.prepare).not.toHaveBeenCalled();
-    expect(transport.path).not.toHaveBeenCalled();
+    expect(f.transport.path).not.toHaveBeenCalled();
     expect(f.invoke).not.toHaveBeenCalled();
     expect(f.openStore).not.toHaveBeenCalled();
   }
@@ -158,7 +47,7 @@ it.each(['foreign', 'copied-frame', 'subframe', 'untrusted-url', 'destroyed'] as
 it.each(['navigation', 'gone', 'destroy'] as const)(
   'document %s during source preparation aborts before coordinator/source intake',
   async (kind) => {
-    const f = await subject();
+    const f = await createMigrationIpcFixture();
     let finish:
       | ((value: { archivePath: string; sourceDisplayName: string; managed: boolean }) => void)
       | undefined;
@@ -183,7 +72,7 @@ it.each(['navigation', 'gone', 'destroy'] as const)(
 it.each(['navigation', 'gone', 'destroy'] as const)(
   'native %s cancels actual queued coordinator acceptance and removes the waiter',
   async (kind) => {
-    const f = await subject();
+    const f = await createMigrationIpcFixture();
     const release = await lease.acquireWorkspaceMutationShared(f.workspace);
     const promise = f.call();
     const state = observe(promise);
@@ -204,7 +93,7 @@ it.each(['navigation', 'gone', 'destroy'] as const)(
   }
 );
 it('expected native main-window replacement while queued is revalidated before adoption', async () => {
-  const f = await subject();
+  const f = await createMigrationIpcFixture();
   const release = await lease.acquireWorkspaceMutationShared(f.workspace);
   const promise = f.call();
   observe(promise);
@@ -221,7 +110,7 @@ it('expected native main-window replacement while queued is revalidated before a
   }
 });
 it('pre-admission signal is native-owned and unchanged subframe/same-document activity does not cancel import', async () => {
-  const f = await subject();
+  const f = await createMigrationIpcFixture();
   const release = await lease.acquireWorkspaceMutationShared(f.workspace);
   const promise = f.call();
   observe(promise);
@@ -257,7 +146,7 @@ it('pre-admission signal is native-owned and unchanged subframe/same-document ac
   }
 });
 it('after adoption native document shutdown does not revoke the persisted background import', async () => {
-  const f = await subject();
+  const f = await createMigrationIpcFixture();
   let finish: ((value: unknown) => void) | undefined;
   f.append.mockImplementation(
     (run) =>
@@ -281,7 +170,7 @@ it('after adoption native document shutdown does not revoke the persisted backgr
   }
 });
 it('repeat completed requests install one native lifecycle set rather than per-request listener leaks', async () => {
-  const f = await subject();
+  const f = await createMigrationIpcFixture();
   await f.call();
   const events = [
     'did-start-navigation',
@@ -298,12 +187,12 @@ it('repeat completed requests install one native lifecycle set rather than per-r
 it.each([false, true])(
   'native picker acceptance preserves native admission options with reviewed choices %s',
   async (reviewed) => {
-    const f = await subject();
-    transport.dialog.mockResolvedValue({ canceled: false, filePaths: [f.zip] });
+    const f = await createMigrationIpcFixture();
+    f.transport.dialog.mockResolvedValue({ canceled: false, filePaths: [f.zip] });
     const request = { workspaceDbId: 7, ...(reviewed ? { reviewedTables: [] } : {}) };
     const result = await f.call(undefined, request);
     expect(result).toHaveProperty('run');
-    expect(transport.dialog).toHaveBeenCalledOnce();
+    expect(f.transport.dialog).toHaveBeenCalledOnce();
     expect(f.prepare).toHaveBeenCalledOnce();
     const call = f.invoke.mock.calls[0];
     assert(call);
@@ -316,9 +205,9 @@ it.each([false, true])(
   }
 );
 it('native picker navigation revocation prevents source preparation after user selection resolves', async () => {
-  const f = await subject();
+  const f = await createMigrationIpcFixture();
   let finish: ((value: { canceled: boolean; filePaths: string[] }) => void) | undefined;
-  transport.dialog.mockImplementation(
+  f.transport.dialog.mockImplementation(
     () =>
       new Promise((resolve) => {
         finish = resolve;
@@ -326,7 +215,7 @@ it('native picker navigation revocation prevents source preparation after user s
   );
   const promise = f.call(undefined, { workspaceDbId: 7 });
   observe(promise);
-  await vi.waitFor(() => expect(transport.dialog).toHaveBeenCalledOnce());
+  await vi.waitFor(() => expect(f.transport.dialog).toHaveBeenCalledOnce());
   navigate(f, 'navigation');
   assert(finish);
   finish({ canceled: false, filePaths: [f.zip] });
@@ -335,9 +224,9 @@ it('native picker navigation revocation prevents source preparation after user s
   expect(f.invoke).not.toHaveBeenCalled();
 });
 it('navigation during dropped-path authorization refuses before source preparation', async () => {
-  const f = await subject();
+  const f = await createMigrationIpcFixture();
   let finish: ((path: string) => void) | undefined;
-  transport.path.mockImplementation(
+  f.transport.path.mockImplementation(
     () =>
       new Promise((resolve) => {
         finish = resolve;
@@ -345,7 +234,7 @@ it('navigation during dropped-path authorization refuses before source preparati
   );
   const promise = f.call();
   observe(promise);
-  await vi.waitFor(() => expect(transport.path).toHaveBeenCalledOnce());
+  await vi.waitFor(() => expect(f.transport.path).toHaveBeenCalledOnce());
   navigate(f, 'navigation');
   assert(finish);
   finish(f.zip);
