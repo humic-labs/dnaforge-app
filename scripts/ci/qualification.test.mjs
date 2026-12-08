@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { policy } from './merge-policy.mjs';
+import { policy, selectRequiredWork } from './merge-policy.mjs';
 import {
   expectedFilesFromInventory,
   inspectDesktopReports,
   inspectNativeReports,
+  selectQualificationCoverage,
+  selectStyleBase,
 } from './qualification.mjs';
 
 const journeys = ['workspace', 'track', 'genome', 'canvas', 'chat', 'palettes'];
@@ -513,3 +515,217 @@ for (const [name, mutate] of invalidInventoryShardCases) {
     assert.throws(() => expectedFilesFromInventory(input));
   });
 }
+
+test('push to dev selects Linux-only qualification without macOS native journeys or run-from-source', () => {
+  const codeCoverage = selectQualificationCoverage({
+    eventName: 'push',
+    ref: `refs/heads/${policy.repository.defaultBranch}`,
+    changed: ['apps/desktop/src/App.tsx'],
+    policy,
+    selectRequiredWork,
+  });
+  assert.equal(codeCoverage.kind, 'code');
+  assert.equal(codeCoverage.nativeRequired, false);
+  assert.equal(codeCoverage.runFromSourceRequired, false);
+  assert.deepEqual(codeCoverage.journeys, []);
+  assert.equal(codeCoverage.nativeReason, 'dev-push-linux-only');
+
+  const docsCoverage = selectQualificationCoverage({
+    eventName: 'push',
+    ref: `refs/heads/${policy.repository.defaultBranch}`,
+    changed: ['docs/ci/merge-policy.md'],
+    policy,
+    selectRequiredWork,
+  });
+  assert.equal(docsCoverage.kind, 'documentation');
+  assert.equal(docsCoverage.nativeRequired, false);
+  assert.equal(docsCoverage.runFromSourceRequired, false);
+  assert.deepEqual(docsCoverage.journeys, []);
+  assert.equal(docsCoverage.nativeReason, 'dev-push-linux-only');
+
+  const emptyCoverage = selectQualificationCoverage({
+    eventName: 'push',
+    ref: `refs/heads/${policy.repository.defaultBranch}`,
+    changed: [],
+    policy,
+    selectRequiredWork,
+  });
+  assert.equal(emptyCoverage.nativeRequired, false);
+  assert.equal(emptyCoverage.runFromSourceRequired, false);
+  assert.deepEqual(emptyCoverage.journeys, []);
+  assert.equal(emptyCoverage.nativeReason, 'dev-push-linux-only');
+});
+
+for (const eventName of ['schedule', 'workflow_dispatch']) {
+  test(`${eventName} forces native journeys and run-from-source even on documentation-only commits`, () => {
+    for (const changed of [['README.md'], ['docs/ci/merge-policy.md'], []]) {
+      const coverage = selectQualificationCoverage({
+        eventName,
+        ref: `refs/heads/${policy.repository.defaultBranch}`,
+        changed,
+        policy,
+        selectRequiredWork,
+      });
+      assert.equal(coverage.nativeRequired, true);
+      assert.equal(coverage.runFromSourceRequired, true);
+      assert.deepEqual(coverage.journeys, policy.native.journeys);
+    }
+  });
+}
+
+for (const [eventName, ref] of [
+  ['pull_request', 'refs/pull/267/merge'],
+  ['push', 'refs/heads/staging'],
+  ['push', 'refs/heads/prod'],
+  ['push', 'refs/heads/main'],
+  ['push', 'refs/heads/release/0.11'],
+]) {
+  test(`${eventName} on ${ref} preserves changed-path native selection and always requires run-from-source`, () => {
+    const codeCoverage = selectQualificationCoverage({
+      eventName,
+      ref,
+      changed: ['apps/desktop/src/App.tsx'],
+      policy,
+      selectRequiredWork,
+    });
+    assert.equal(codeCoverage.kind, 'code');
+    assert.equal(codeCoverage.nativeRequired, true);
+    assert.equal(codeCoverage.runFromSourceRequired, true);
+    assert.deepEqual(codeCoverage.journeys, policy.native.journeys);
+
+    const docsCoverage = selectQualificationCoverage({
+      eventName,
+      ref,
+      changed: ['README.md', 'docs/ci/merge-policy.md'],
+      policy,
+      selectRequiredWork,
+    });
+    assert.equal(docsCoverage.kind, 'documentation');
+    assert.equal(docsCoverage.nativeRequired, false);
+    assert.equal(docsCoverage.runFromSourceRequired, true);
+    assert.deepEqual(docsCoverage.journeys, []);
+  });
+}
+
+test('style base on push to dev selects the last completed non-cancelled ancestor run', () => {
+  const shaA = 'a'.repeat(40);
+  const shaB = 'b'.repeat(40);
+  const shaC = 'c'.repeat(40);
+  const shaD = 'd'.repeat(40);
+  const shaForce = 'e'.repeat(40);
+  const ancestors = new Set([shaA, shaB, shaC]);
+
+  assert.equal(
+    selectStyleBase({
+      eventName: 'push',
+      ref: 'refs/heads/dev',
+      defaultBranch: 'dev',
+      sourceSha: shaD,
+      baseSha: shaC,
+      eventBefore: shaC,
+      runId: '105',
+      runs: [
+        { id: 106, status: 'completed', conclusion: 'success', event: 'push', head_branch: 'dev', head_sha: shaB },
+        { id: 105, status: 'in_progress', conclusion: null, event: 'push', head_branch: 'dev', head_sha: shaD },
+        { id: 104, status: 'completed', conclusion: 'cancelled', event: 'push', head_branch: 'dev', head_sha: shaC },
+        { id: 103, status: 'completed', conclusion: 'skipped', event: 'push', head_branch: 'dev', head_sha: shaC },
+        { id: 102, status: 'in_progress', conclusion: null, event: 'push', head_branch: 'dev', head_sha: shaB },
+        { id: 101, status: 'completed', conclusion: 'failure', event: 'push', head_branch: 'dev', head_sha: shaForce },
+        { id: 100, status: 'completed', conclusion: 'success', event: 'push', head_branch: 'dev', head_sha: shaD },
+        { id: 99, status: 'completed', conclusion: 'failure', event: 'push', head_branch: 'dev', head_sha: shaA },
+      ],
+      isAncestor: (candidate) => ancestors.has(candidate),
+    }),
+    shaA
+  );
+
+  assert.equal(
+    selectStyleBase({
+      eventName: 'push',
+      ref: 'refs/heads/dev',
+      defaultBranch: 'dev',
+      sourceSha: shaD,
+      baseSha: shaC,
+      eventBefore: shaB,
+      runId: '105',
+      runs: [],
+      isAncestor: (candidate) => ancestors.has(candidate),
+    }),
+    shaB
+  );
+
+  assert.equal(
+    selectStyleBase({
+      eventName: 'push',
+      ref: 'refs/heads/dev',
+      defaultBranch: 'dev',
+      sourceSha: shaD,
+      baseSha: shaC,
+      eventBefore: shaForce,
+      runId: '105',
+      runs: [{ id: 101, status: 'completed', conclusion: 'success', event: 'push', head_branch: 'dev', head_sha: shaForce }],
+      isAncestor: (candidate) => ancestors.has(candidate),
+    }),
+    shaC
+  );
+
+  assert.equal(
+    selectStyleBase({
+      eventName: 'push',
+      ref: 'refs/heads/dev',
+      defaultBranch: 'dev',
+      sourceSha: shaD,
+      baseSha: shaC,
+      eventBefore: '0'.repeat(40),
+      runId: '105',
+      runs: [],
+      isAncestor: (candidate) => ancestors.has(candidate),
+    }),
+    shaC
+  );
+});
+
+test('style base preserves existing event.before and base behavior for non-dev events', () => {
+  const shaA = 'a'.repeat(40);
+  const shaB = 'b'.repeat(40);
+  const shaC = 'c'.repeat(40);
+  assert.equal(
+    selectStyleBase({
+      eventName: 'push',
+      ref: 'refs/heads/staging',
+      defaultBranch: 'dev',
+      sourceSha: shaC,
+      baseSha: shaB,
+      eventBefore: shaA,
+      runId: '200',
+      runs: [{ id: 199, status: 'completed', conclusion: 'success', head_sha: shaB }],
+    }),
+    shaA
+  );
+  assert.equal(
+    selectStyleBase({
+      eventName: 'push',
+      ref: 'refs/heads/prod',
+      defaultBranch: 'dev',
+      sourceSha: shaC,
+      baseSha: shaB,
+      eventBefore: '0'.repeat(40),
+      runId: '200',
+    }),
+    shaB
+  );
+  for (const eventName of ['pull_request', 'merge_group', 'schedule', 'workflow_dispatch']) {
+    assert.equal(
+      selectStyleBase({
+        eventName,
+        ref: 'refs/heads/dev',
+        defaultBranch: 'dev',
+        sourceSha: shaC,
+        baseSha: shaB,
+        eventBefore: shaA,
+        runId: '200',
+      }),
+      shaB
+    );
+  }
+});

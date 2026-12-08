@@ -14,11 +14,13 @@ on:
       - prod
       - release/*
       - '!release/0.10.1'
+  schedule:
+    - cron: '17 8 * * *'
   workflow_dispatch: {}
 permissions:
   contents: read
 concurrency:
-  group: ci-${{ github.workflow_ref }}-${{ github.event_name }}-${{ github.event_name == 'push' && github.sha || github.ref }}
+  group: ci-${{ github.workflow_ref }}-${{ github.event_name }}-${{ github.event_name == 'push' && github.ref != 'refs/heads/dev' && github.sha || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   plan:
@@ -27,11 +29,16 @@ jobs:
       CI_OWN_CONTROL: ${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/') || github.event.pull_request.base.ref == 'main' || github.event.merge_group.base_ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
     outputs:
       shards: ${{ steps.plan.outputs.shards }}
       native: ${{ steps.plan.outputs.native }}
+      run_from_source: ${{ steps.plan.outputs.run_from_source }}
       journeys: ${{ steps.plan.outputs.journeys }}
       base: ${{ steps.plan.outputs.base }}
+      style_base: ${{ steps.plan.outputs.style_base }}
       control: ${{ steps.plan.outputs.control }}
     steps:
       - &a1
@@ -52,6 +59,7 @@ jobs:
         name: Bind selection to source and trusted control
         env:
           BASE_SHA: ${{ github.event.merge_group.base_sha || github.event.pull_request.base.sha }}
+          GH_TOKEN: ${{ github.token }}
         run: node .ci-control/scripts/ci/qualification.mjs plan --root "$GITHUB_WORKSPACE" --base "${BASE_SHA:-$(git rev-parse HEAD^1)}" --out "$RUNNER_TEMP/candidate/manifest.json"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
@@ -75,6 +83,9 @@ jobs:
       runner: ubuntu-latest
   helpers-macos:
     name: Rust helpers on macOS
+    needs:
+      - plan
+    if: needs.plan.outputs.native == 'true' || needs.plan.outputs.run_from_source == 'true'
     uses: ./.github/workflows/rust-helpers.yml
     with:
       runner: macos-latest
@@ -100,7 +111,7 @@ jobs:
 
       - name: Check shared UI appearance
         env:
-          STYLING_BASE_SHA: ${{ github.event_name == 'push' && github.event.before != '0000000000000000000000000000000000000000' && github.event.before || needs.plan.outputs.base }}
+          STYLING_BASE_SHA: ${{ needs.plan.outputs.style_base || (github.event_name == 'push' && github.event.before != '0000000000000000000000000000000000000000' && github.event.before) || needs.plan.outputs.base }}
         run: |
           [[ "$STYLING_BASE_SHA" =~ ^[0-9a-f]{40}$ ]]
           git fetch --no-tags origin "$STYLING_BASE_SHA"
@@ -290,7 +301,9 @@ jobs:
       DNAFORGE_TEMPORARY_HELPER_BUILD: '1'
       DNAFORGE_PILEUP_TIMING_WAIVED_TREE: ${{ ((github.event_name == 'pull_request' && (github.base_ref == 'staging' || github.base_ref == 'prod')) || (github.event_name == 'push' && (github.ref == 'refs/heads/staging' || github.ref == 'refs/heads/prod'))) && vars.DNAFORGE_PILEUP_TIMING_WAIVED_TREE || '' }}
     needs:
+      - plan
       - helpers-macos
+    if: needs.plan.outputs.run_from_source == 'true'
     runs-on: macos-latest
     timeout-minutes: 40
     steps:
