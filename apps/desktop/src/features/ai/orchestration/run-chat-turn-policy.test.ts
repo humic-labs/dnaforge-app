@@ -1,75 +1,25 @@
 // @vitest-environment jsdom
-import { getChatTransportMocks, resetUUID, resetChatTransportMocks } from './chat-store-test-mocks';
+import {
+  cliConversationMessages,
+  configuredAnthropicSettings,
+  db,
+  getEntityReferencesByIds,
+  getUseChatConversationHarness,
+  mockTextStream,
+  resetUseChatConversationHarness,
+  selectionFenceRecords,
+  streamText,
+  useAISettingsStore,
+  useChatStore,
+} from '../../../test/ai/useChat-harness';
 import { userMessage } from '@waypoint/user-messages';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, waitFor } from '@testing-library/react';
-
-const { mockAgentSessionStart } = getChatTransportMocks();
-
-vi.mock('../../../db', async () => {
-  const { createChatDatabaseMock } = await import('./chat-store-test-mocks');
-  return {
-    ...createChatDatabaseMock(),
-    updateConversationWithResult: vi
-      .fn<typeof import('../../../db').updateConversationWithResult>()
-      .mockResolvedValue({ status: 'updated' }),
-    updateConversationTitleIfUnchanged: vi.fn().mockResolvedValue(true),
-  };
-});
-
-vi.mock('../../../platform', async () => {
-  const { createChatPlatformMock } = await import('./chat-store-test-mocks');
-  return createChatPlatformMock({ projectPaths: ['/workspace', '/ws'], appDataDir: '/app-data' });
-});
-
-import { streamText } from 'ai';
-import * as db from '../../../db';
-import { getEntityReferencesByIds } from '../../../db/entity-references';
-import { useAISettingsStore } from '../settings';
-import { useChatStore } from '../hooks/useChat';
-import {
-  configuredAnthropicSettings,
-  mockTextStream,
-  resetChatStoreFixtures,
-} from './chat-store-test-fixtures';
+import * as conversationTitle from './conversation-title';
+import { createRegisteredProjectPlatformFixture } from '../../../test/ai/registered-project-platform-fixture';
 import { createdReferenceMetadata } from '../../../test/entity-reference-fixture';
 
-function decodePromptXml(value: string): string {
-  return value
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&amp;/g, '&');
-}
-
-function promptDataFenceRecords(text: string, prefix: string): Array<Record<string, unknown>> {
-  const pattern = new RegExp(
-    `<${prefix}-([A-Za-z0-9]+) trust="untrusted-data">([\\s\\S]*?)<\\/${prefix}-\\1>`,
-    'g'
-  );
-  return Array.from(
-    text.matchAll(pattern),
-    (match) => JSON.parse(decodePromptXml(match[2])) as Record<string, unknown>
-  );
-}
-
-function selectionFenceRecords(text: string): Array<Record<string, unknown>> {
-  return promptDataFenceRecords(text, 'wp-sel');
-}
-
-function cliConversationMessages(prompt: string): Array<{ role: string; content: string }> {
-  const record = promptDataFenceRecords(prompt, 'wp-conversation')[0];
-  expect(record).toBeDefined();
-  const current = prompt.match(
-    /<wp-current-user-request-([A-Za-z0-9]+) role="user">([\s\S]*?)<\/wp-current-user-request-\1>/
-  );
-  const activeRequest = current ? JSON.parse(decodePromptXml(current[2])) : null;
-  return [
-    ...(record.messages as Array<{ role: string; content: string }>),
-    ...(activeRequest ? [activeRequest] : []),
-  ];
-}
+const { mockAgentSessionStart } = getUseChatConversationHarness();
 
 function mainProviderStreamCall(): any {
   const call = vi
@@ -121,12 +71,24 @@ function mockFullStream(parts: Array<Record<string, unknown>>, text = '') {
   };
 }
 
-beforeEach(() => {
-  vi.clearAllMocks();
-  resetUUID();
+const realTitles = await vi.importActual<typeof conversationTitle>('./conversation-title');
 
-  resetChatStoreFixtures();
-  resetChatTransportMocks();
+beforeEach(() => {
+  resetUseChatConversationHarness();
+  vi.mocked(conversationTitle.generateCliConversationTitle).mockImplementation(
+    realTitles.generateCliConversationTitle
+  );
+  vi.mocked(conversationTitle.generateProviderConversationTitle).mockImplementation(
+    realTitles.generateProviderConversationTitle
+  );
+  vi.mocked(conversationTitle.generateHostedConversationTitle).mockImplementation(
+    realTitles.generateHostedConversationTitle
+  );
+  const projects = createRegisteredProjectPlatformFixture(['/workspace', '/ws']);
+  const { mockResolveRegisteredProject, mockListRegisteredProjects } =
+    getUseChatConversationHarness();
+  mockResolveRegisteredProject.mockImplementation(projects.resolveRegisteredProject);
+  mockListRegisteredProjects.mockImplementation(projects.listRegisteredProjects);
 });
 
 describe('useChatStore', () => {

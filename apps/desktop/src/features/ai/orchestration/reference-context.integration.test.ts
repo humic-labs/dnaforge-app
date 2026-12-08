@@ -1,82 +1,24 @@
 // @vitest-environment jsdom
-import { getChatTransportMocks, resetUUID, resetChatTransportMocks } from './chat-store-test-mocks';
+import {
+  cliConversationMessages,
+  configuredAnthropicSettings,
+  db,
+  getEntityReferencesByIds,
+  getUseChatConversationHarness,
+  mockTextStream,
+  resetUseChatConversationHarness,
+  selectionFenceRecords,
+  streamText,
+  useAISettingsStore,
+  useChatStore,
+} from '../../../test/ai/useChat-harness';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act } from '@testing-library/react';
-
-const { mockAgentSessionStart } = getChatTransportMocks();
-
-vi.mock('./conversation-title', () => ({
-  generateCliConversationTitle: vi.fn().mockResolvedValue(null),
-  generateHostedConversationTitle: vi.fn().mockResolvedValue(null),
-  generateProviderConversationTitle: vi.fn().mockResolvedValue(null),
-}));
-
-vi.mock('../../../db', async () => {
-  const { createChatDatabaseMock } = await import('./chat-store-test-mocks');
-  return createChatDatabaseMock();
-});
-
-vi.mock('../../../platform', async () => {
-  const { createChatPlatformMock } = await import('./chat-store-test-mocks');
-  return createChatPlatformMock({ appDataDir: '/app-data' });
-});
-
-import { streamText } from 'ai';
-import * as db from '../../../db';
-import { getEntityReferencesByIds } from '../../../db/entity-references';
-import { useAISettingsStore } from '../settings';
-import { useChatStore } from '../hooks/useChat';
 import type { DBEntityReference } from '../../../db/entity-references';
-import {
-  configuredAnthropicSettings,
-  mockTextStream,
-  resetChatStoreFixtures,
-} from './chat-store-test-fixtures';
 
-function decodePromptXml(value: string): string {
-  return value
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&amp;/g, '&');
-}
+const { mockAgentSessionStart } = getUseChatConversationHarness();
 
-function promptDataFenceRecords(text: string, prefix: string): Array<Record<string, unknown>> {
-  const pattern = new RegExp(
-    `<${prefix}-([A-Za-z0-9]+) trust="untrusted-data">([\\s\\S]*?)<\\/${prefix}-\\1>`,
-    'g'
-  );
-  return Array.from(
-    text.matchAll(pattern),
-    (match) => JSON.parse(decodePromptXml(match[2])) as Record<string, unknown>
-  );
-}
-
-function selectionFenceRecords(text: string): Array<Record<string, unknown>> {
-  return promptDataFenceRecords(text, 'wp-sel');
-}
-
-function cliConversationMessages(prompt: string): Array<{ role: string; content: string }> {
-  const record = promptDataFenceRecords(prompt, 'wp-conversation')[0];
-  expect(record).toBeDefined();
-  const current = prompt.match(
-    /<wp-current-user-request-([A-Za-z0-9]+) role="user">([\s\S]*?)<\/wp-current-user-request-\1>/
-  );
-  const activeRequest = current ? JSON.parse(decodePromptXml(current[2])) : null;
-  return [
-    ...(record.messages as Array<{ role: string; content: string }>),
-    ...(activeRequest ? [activeRequest] : []),
-  ];
-}
-
-beforeEach(() => {
-  vi.clearAllMocks();
-  resetUUID();
-
-  resetChatStoreFixtures();
-  resetChatTransportMocks();
-});
+beforeEach(resetUseChatConversationHarness);
 
 describe('sendMessage — structured references ', () => {
   const STRUCT_REF_ID = 'a0000000-0000-0000-0000-000000000050';
