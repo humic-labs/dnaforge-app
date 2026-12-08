@@ -1,4 +1,4 @@
-import { savedSetting, seedSetting, settingsDatabase } from './settings-panel-database';
+import * as settings from '../../main/__tests__/settings-panel-database';
 import { useAISettingsStore } from '../../features/ai/settings';
 import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
@@ -63,7 +63,7 @@ vi.mock('../../stores/workspaceStore', () => ({
 
 vi.mock('../../platform', () => ({
   platform: vi.fn(() => ({
-    db: settingsDatabase,
+    db: settings.db,
     window: {
       setZoomLevel: vi.fn(async (factor: number) => ({ status: 'applied' as const, factor })),
     },
@@ -170,7 +170,7 @@ describe('SettingsPanel — Privacy section', () => {
     );
     expect(screen.getByTestId('settings-scope')).toHaveTextContent('This device');
     expect(search).toHaveValue('');
-    expect(settingsDatabase.execute).not.toHaveBeenCalled();
+    expect(settings.db.execute).not.toHaveBeenCalled();
   });
 
   it('handles no matches, keyboard selection and existing disabled controls', async () => {
@@ -190,7 +190,7 @@ describe('SettingsPanel — Privacy section', () => {
       expect(document.activeElement).toHaveAttribute('data-settings-target', 'word-wrap')
     );
     expect(screen.getByRole('switch', { name: 'Word Wrap' })).toBeDisabled();
-    expect(settingsDatabase.execute).not.toHaveBeenCalled();
+    expect(settings.db.execute).not.toHaveBeenCalled();
   });
 
   it('can search after opening Settings through an existing focus entry point', async () => {
@@ -657,7 +657,8 @@ describe('SettingsPanel — Privacy section', () => {
   });
 
   it('moves the WebGL performance override into Appearance settings', async () => {
-    seedSetting('sequence_webgl_performance_preference', 'stability');
+    const key = 'sequence_webgl_performance_preference';
+    settings.seedSetting(key, 'stability');
     const { SettingsPanel } = await import('../SettingsPanel');
     render(<SettingsPanel />);
 
@@ -668,7 +669,7 @@ describe('SettingsPanel — Privacy section', () => {
     fireEvent.click(screen.getByRole('option', { name: 'Auto' }));
 
     await waitFor(() => {
-      expect(savedSetting('sequence_webgl_performance_preference')).toEqual({ value: 'auto' });
+      expect(settings.savedSetting(key)).toEqual({ value: 'auto' });
     });
   });
 

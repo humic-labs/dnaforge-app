@@ -1,5 +1,5 @@
 import { useAISettingsStore } from '../../features/ai/settings';
-import { settingsDatabase } from './settings-panel-database';
+import { db } from '../../main/__tests__/settings-panel-database';
 import { SettingsPanel } from '../SettingsPanel';
 import { subscribeRegistryOpen } from '../../shared/registry-events';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -67,7 +67,7 @@ vi.mock('../../stores/workspaceStore', () => ({
 }));
 vi.mock('../../platform', () => ({
   platform: () => ({
-    db: settingsDatabase,
+    db,
     lims: { listSchemas: vi.fn().mockResolvedValue([]) },
     window: {
       setZoomLevel: vi.fn(async (factor: number) => ({ status: 'applied' as const, factor })),
