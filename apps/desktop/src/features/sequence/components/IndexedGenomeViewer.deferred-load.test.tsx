@@ -10,7 +10,6 @@ import {
 } from '@waypoint/genome-renderer/pure';
 import {
   assemblyAnnotationSceneInteractionOwnerKeyV3,
-  type AssemblyAnnotationRasterReadResultV2,
 } from '../../../shared/indexed-genome';
 import { createAlignedReadTrackLifecycleSignal } from '../aligned-read-track-lifecycle';
 import type { AnnotationIndex } from '../genome-annotation-index';
@@ -24,7 +23,6 @@ import {
   SEQUENCE_WINDOW_PAD_BP,
   SEQUENCE_WINDOW_TARGET_BP,
 } from './indexed-sequence-window-policy';
-import { useAssemblyAnnotationRasterHandoff } from './useAssemblyAnnotationRaster';
 import * as indexedPileupStreamingModule from './useIndexedPileupStreaming';
 
 type IndexedGenomeViewerComponent = typeof import('./IndexedGenomeViewer').IndexedGenomeViewer;
@@ -4332,14 +4330,6 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     mockEmptySequenceWindow();
 
     const genomeLength = 270_000_000;
-    const sourceRequest = {
-      assemblyId: 'grch38',
-      workspaceRoot: '/workspace',
-      chromosomes: [
-        { chrom: 'chr11', sourcePath: '/workspace/chr11.gff3.gz', length: 135_000_000 },
-        { chrom: 'chr12', sourcePath: '/workspace/chr12.gff3.gz', length: 135_000_000 },
-      ],
-    };
     const datasetContract = {
       datasetId: 'waypoint:assembly-annotation:grch38',
       datasetVersion: 'resolved-transcript-v2',
@@ -4364,72 +4354,6 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
       result: fixturePrepackedSceneHitResult(descriptor),
       error: null,
     };
-    const rasterResult = (
-      label: string,
-      maxAnnotationLane: number
-    ): AssemblyAnnotationRasterReadResultV2 =>
-      ({
-        pngBase64: label,
-        manifest: {
-          version: 2,
-          assemblyId: 'grch38',
-          fingerprint: label,
-          cacheContractToken: 'end-to-end-raster-retry-contract',
-          sourceBuildFingerprint: `build-${label}`,
-          placementSignature: `placement-${label}`,
-          rasterVariantKey: `variant-${label}`,
-          rasterVariant: {},
-          textureFile: `${label}.png`,
-          annotationTrackBaseOffsetPx: 0,
-          sourceFingerprint: datasetContract.sourceSha256,
-          placementFingerprint: descriptor.placementFingerprint,
-          semanticReceipt: {},
-          laneProjection: {},
-          widthPx: 16,
-          heightPx: 8,
-          resolution: 1,
-          spineOffsetPx: 4,
-          genomeLength,
-          maxAnnotationLane,
-          maxCdsLane: -1,
-          layerTypes: ['mRNA'],
-        },
-      }) as AssemblyAnnotationRasterReadResultV2;
-    const canonicalResult = rasterResult('canonical-12', 11);
-    const expandedResult = rasterResult('expanded-12-retry', 11);
-    let resolveReentrantRequest!: (result: AssemblyAnnotationRasterReadResultV2 | null) => void;
-    const reentrantRequest = new Promise<AssemblyAnnotationRasterReadResultV2 | null>((resolve) => {
-      resolveReentrantRequest = resolve;
-    });
-    mockReadAssemblyAnnotationRasterV2
-      .mockResolvedValueOnce(canonicalResult)
-      .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce(expandedResult)
-      .mockReturnValueOnce(reentrantRequest);
-
-    const canonicalImage = {
-      width: 16,
-      height: 8,
-      close: vi.fn(),
-    } as unknown as ImageBitmap;
-    const expandedImage = {
-      width: 16,
-      height: 8,
-      close: vi.fn(),
-    } as unknown as ImageBitmap;
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (url: string) => ({
-        blob: async () => ({ source: url }),
-      }))
-    );
-    vi.stubGlobal(
-      'createImageBitmap',
-      vi.fn(async (blob: { source?: string }) =>
-        blob.source?.includes('expanded-12-retry') ? expandedImage : canonicalImage
-      )
-    );
-
     type Policy = {
       isoformMode: 'canonical' | 'expanded';
       laneLimit: number | null;
@@ -4441,7 +4365,6 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
       };
     };
     testBridge.__test = {};
-    let reentrantLaneCommand: ((laneLimit: number | null) => Policy) | undefined;
     const preparedRequests: Request[] = [];
     const clearedRequestIds: number[] = [];
     const committedPolicies: Policy[] = [];
@@ -4457,20 +4380,12 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
         };
       }
     );
-    let startReentrantRequestOnAtomicCommit = false;
     const commitPrebuiltGenomeWideTexturePolicy = vi.fn(
       (_image: ImageBitmap, manifest: { fingerprint: string }, policy: Policy) => {
         activeRendererPair = {
           rasterFingerprint: manifest.fingerprint,
           policy: { ...policy },
         };
-        if (startReentrantRequestOnAtomicCommit) {
-          startReentrantRequestOnAtomicCommit = false;
-          expect(reentrantLaneCommand?.(24)).toEqual({
-            isoformMode: 'expanded',
-            laneLimit: 24,
-          });
-        }
         return true;
       }
     );
@@ -4493,7 +4408,6 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
         isoformMode: 'canonical',
         laneLimit: 12,
       });
-      const [pendingRequest, setPendingRequest] = useState<Request | null>(null);
       const handlePreparationPublication = useCallback(
         (
           publication:
@@ -4502,13 +4416,9 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
         ) => {
           if (publication.status === 'prepare') {
             preparedRequests.push(publication.request);
-            setPendingRequest(publication.request);
             return;
           }
           clearedRequestIds.push(publication.requestId);
-          setPendingRequest((current) =>
-            current?.requestId === publication.requestId ? null : current
-          );
         },
         []
       );
@@ -4516,13 +4426,6 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
         committedPolicies.push(next);
         setPolicy(next);
       }, []);
-      const handoff = useAssemblyAnnotationRasterHandoff({
-        sourceRequest,
-        descriptor,
-        committedPolicy: policy,
-        pendingRequest,
-        themeMode: 'light',
-      });
       return (
         <IndexedGenomeViewer
           manifest={freshManifest()}
@@ -4535,11 +4438,8 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
               ['chr12', []],
             ])
           }
-          overviewTexture={handoff.renderer.texture}
-          overviewTextureStatus={handoff.renderer.status}
           prepackedAnnotationSceneCache={cache as never}
           annotationMapperPolicy={policy}
-          annotationMapperPolicyRasterPreparation={handoff.pendingPreparation}
           onAnnotationMapperPolicyPreparationRequest={handlePreparationPublication}
           onAnnotationMapperPolicyChange={handlePolicyChange}
           requireFullAssemblyReadiness
@@ -4591,7 +4491,6 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     await waitFor(() =>
       expect(testBridge.__test?.setAssemblyAnnotationLaneLimit).toBeTypeOf('function')
     );
-    reentrantLaneCommand = testBridge.__test?.setAssemblyAnnotationLaneLimit;
 
     fireEvent.click(toggle);
     await waitFor(() =>
@@ -4666,6 +4565,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     expect(committedPolicies).toEqual([{ isoformMode: 'expanded', laneLimit: 12 }]);
     expect(screen.getByRole('button', { name: '✓ All isoforms' })).toBeEnabled();
     expect(screen.getByLabelText('Max lanes')).toHaveValue('12');
+    expect(mockReadAssemblyAnnotationRasterV2).not.toHaveBeenCalled();
     expect(loadPrebuiltGenomeWideTexture).not.toHaveBeenCalled();
     expect(activeRendererPair).toEqual({
       rasterFingerprint: 'none',
