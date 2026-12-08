@@ -16,6 +16,7 @@ import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import { useTableStore } from '../store/tableStore';
 import { useCanvasStore } from '../../../../canvas/store';
 import { TableGrid } from './TableGrid';
+import { notebookTableGridProps, tableToolbarProps } from './table-view-props';
 import { TableToolbar } from './TableToolbar';
 import { useTableData } from '../hooks/useTableData';
 import { useTableEditorControl } from '../table-editor-control';
@@ -296,47 +297,7 @@ export function TablePanel({
     commands: tableCommands,
     data: table?.data || { cells: [] },
   });
-  const {
-    name,
-    setName,
-    displayCells,
-    cells,
-    visibleRowIndices,
-    rows,
-    cols,
-    sort,
-    filters,
-    updateCell,
-    expandAndSetCell,
-    fillRange,
-    deleteRange,
-    copyCells,
-    cutCells,
-    pasteCells,
-    cutRange,
-    clearCut,
-    addRow,
-    removeRow,
-    addColumn,
-    removeColumn,
-    setSort,
-    setFilter,
-    clearFilters,
-    pasteCSV,
-    pasteHTMLTable,
-    replaceTableFromClipboard,
-    exportCSV,
-    copyToClipboard,
-    undo,
-    redo,
-    columnWidths,
-    rowHeights,
-    columnLabels,
-    setColumnWidth,
-    setRowHeight,
-    setColumnLabel,
-    setCellFormat,
-  } = tableCommands;
+  const { name, setName, visibleRowIndices, rows, cols, filters, clearFilters } = tableCommands;
   const displayName = rich.active ? (rich.data?.name ?? rich.title ?? name) : name;
 
   const handleNameClick = useCallback(() => {
@@ -566,57 +527,21 @@ export function TablePanel({
       <div className="flex-1 overflow-auto">
         <TableGrid
           key={table.sourceGeneration ?? 0}
-          readOnly={!hasWriter}
-          displayCells={displayCells}
-          cells={cells}
-          visibleRowIndices={visibleRowIndices}
-          sort={sort}
-          filters={filters}
-          onCellChange={updateCell}
-          onExpandAndSetCell={expandAndSetCell}
-          onFillRange={fillRange}
-          onDeleteRange={deleteRange}
-          onCopyCells={copyCells}
-          onCutCells={cutCells}
-          onPasteCells={pasteCells}
-          cutRange={cutRange}
-          onClearCut={clearCut}
-          onSort={setSort}
-          onFilter={setFilter}
-          onPaste={pasteCSV}
-          onPasteHTML={pasteHTMLTable}
-          onUndo={undo}
-          onRedo={redo}
-          columnWidths={columnWidths}
-          rowHeights={rowHeights}
-          columnLabels={columnLabels}
-          showColumnLabels={columnLabels.length > 0}
+          {...notebookTableGridProps(tableCommands, hasWriter)}
           referenceWorkspaceRoot={table.referenceWorkspaceRoot}
           referenceNotebookPageId={table.sourcePageId}
-          onColumnResize={hasWriter ? setColumnWidth : undefined}
-          onRowResize={hasWriter ? setRowHeight : undefined}
-          onColumnLabelChange={hasWriter ? setColumnLabel : undefined}
           showGhostRows={true}
           showGhostCols={true}
-          onCellFormat={hasWriter ? setCellFormat : undefined}
         />
       </div>
 
       {}
       <div className="border-t border-border">
         <TableToolbar
-          rows={rows}
-          cols={cols}
+          {...tableToolbarProps(tableCommands)}
           hasFilters={hasFilters}
           readOnly={!hasWriter}
-          onAddRow={addRow}
-          onRemoveRow={() => removeRow(rows - 1)}
-          onAddColumn={addColumn}
-          onRemoveColumn={() => removeColumn(cols - 1)}
           onClearFilters={clearFilters}
-          onExportCSV={exportCSV}
-          onCopyToClipboard={copyToClipboard}
-          onReplaceTable={replaceTableFromClipboard}
         />
       </div>
     </div>

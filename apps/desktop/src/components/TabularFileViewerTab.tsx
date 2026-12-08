@@ -9,6 +9,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { platform } from '../platform';
 import { useCanvasStore } from '../features/canvas/store';
 import { TableGrid } from '../features/page/embeds/table/components/TableGrid';
+import { tableGridProps } from '../features/page/embeds/table/components/table-view-props';
 import { useTableData } from '../features/page/embeds/table/hooks/useTableData';
 import type { Cell, TableData } from '../shared/table-document-types';
 import type { FileDocumentSnapshot } from '../shared/file-document';
@@ -834,31 +835,11 @@ export function TabularFileViewerTab({
 
       <div data-testid="tabular-file-grid" className="flex-1 min-h-0 overflow-auto bg-bg">
         <TableGrid
-          displayCells={tableModel.displayCells}
-          cells={tableModel.cells}
-          visibleRowIndices={tableModel.visibleRowIndices}
-          sort={tableModel.sort}
-          filters={tableModel.filters}
-          onCellChange={tableModel.updateCell}
-          onExpandAndSetCell={tableModel.expandAndSetCell}
-          onFillRange={tableModel.fillRange}
-          onDeleteRange={tableModel.deleteRange}
-          onCopyCells={tableModel.copyCells}
-          onCutCells={tableModel.cutCells}
-          onPasteCells={tableModel.pasteCells}
-          cutRange={tableModel.cutRange}
-          onClearCut={tableModel.clearCut}
-          onSort={tableModel.setSort}
-          onFilter={tableModel.setFilter}
+          {...tableGridProps(tableModel, isEditable)}
           onPaste={tableModel.importCSV}
-          onUndo={tableModel.undo}
-          onRedo={tableModel.redo}
-          columnWidths={tableModel.columnWidths}
           columnLabels={columnLabels}
           showColumnLabels={firstRowAsHeader}
           onColumnLabelChange={isEditable ? updateColumnLabel : undefined}
-          onColumnResize={isEditable ? tableModel.setColumnWidth : undefined}
-          readOnly={!isEditable}
           showFormulaBar={false}
           showGhostRows={isEditable}
           showGhostCols={isEditable}

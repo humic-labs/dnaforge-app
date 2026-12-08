@@ -12,6 +12,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { EmbedRendererProps } from '../types';
 import { EmbedWrapper } from '../components/EmbedWrapper';
 import { TableGrid } from './components/TableGrid';
+import { notebookTableGridProps, tableToolbarProps } from './components/table-view-props';
 import { TableToolbar } from './components/TableToolbar';
 import { InlineConfig } from './components/InlineConfig';
 import { useTableData } from './hooks/useTableData';
@@ -145,47 +146,7 @@ function ConfiguredTable({
     commands: tableCommands,
     data,
   });
-  const {
-    displayCells,
-    cells,
-    visibleRowIndices,
-    rows,
-    cols,
-    sort,
-    filters,
-    updateCell,
-    expandAndSetCell,
-    fillRange,
-    deleteRange,
-    copyCells,
-    cutCells,
-    pasteCells,
-    cutRange,
-    clearCut,
-    addRow,
-    removeRow,
-    addColumn,
-    removeColumn,
-    setSort,
-    setFilter,
-    clearFilters: _clearFilters,
-    pasteCSV,
-    pasteHTMLTable,
-    replaceTableFromClipboard,
-    exportCSV,
-    copyToClipboard,
-    undo,
-    redo,
-    columnWidths,
-    rowHeights,
-    columnLabels,
-    setColumnWidth,
-    setRowHeight,
-    setColumnLabel,
-    name,
-    setName,
-    setCellFormat,
-  } = tableCommands;
+  const { rows, cols, name, setName } = tableCommands;
 
   const [isEditingName, setIsEditingName] = useState(false);
   const [editedName, setEditedName] = useState(name);
@@ -369,55 +330,19 @@ function ConfiguredTable({
         )}
         <div className={isOpenInPanel ? 'opacity-50 pointer-events-none' : ''}>
           <TableGrid
+            {...notebookTableGridProps(tableCommands, hasWriter)}
             autoFocus={autoFocus}
-            readOnly={!hasWriter}
-            displayCells={displayCells}
-            cells={cells}
-            visibleRowIndices={visibleRowIndices}
-            sort={sort}
-            filters={filters}
-            onCellChange={updateCell}
-            onExpandAndSetCell={expandAndSetCell}
-            onFillRange={fillRange}
-            onDeleteRange={deleteRange}
-            onCopyCells={copyCells}
-            onCutCells={cutCells}
-            onPasteCells={pasteCells}
-            cutRange={cutRange}
-            onClearCut={clearCut}
-            onSort={setSort}
-            onFilter={setFilter}
-            onPaste={pasteCSV}
-            onPasteHTML={pasteHTMLTable}
-            onUndo={undo}
-            onRedo={redo}
-            columnWidths={columnWidths}
-            rowHeights={rowHeights}
-            columnLabels={columnLabels}
-            showColumnLabels={columnLabels.length > 0}
             showCoordinateHeaders={!isDocumentPresentation || hasWriter}
             showFormulaBar={!isDocumentPresentation}
             referenceWorkspaceRoot={referenceWorkspaceRoot}
             referenceNotebookPageId={sourcePageId}
-            onColumnResize={hasWriter ? setColumnWidth : undefined}
-            onRowResize={hasWriter ? setRowHeight : undefined}
-            onColumnLabelChange={hasWriter ? setColumnLabel : undefined}
-            onCellFormat={hasWriter ? setCellFormat : undefined}
             showGhostCols={!isDocumentPresentation}
           />
         </div>
         {(!isDocumentPresentation || selected) && (
           <TableToolbar
+            {...tableToolbarProps(tableCommands)}
             readOnly={!hasWriter}
-            rows={rows}
-            cols={cols}
-            onAddRow={addRow}
-            onRemoveRow={() => removeRow(rows - 1)}
-            onAddColumn={addColumn}
-            onRemoveColumn={() => removeColumn(cols - 1)}
-            onExportCSV={exportCSV}
-            onCopyToClipboard={copyToClipboard}
-            onReplaceTable={replaceTableFromClipboard}
           />
         )}
       </div>
