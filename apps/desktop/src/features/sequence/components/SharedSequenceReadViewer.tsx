@@ -162,22 +162,14 @@ interface SharedSequenceReadViewerProps {
 const EMPTY_READS: never[] = [];
 const DEFAULT_COMPARISON_COLORS: ComparisonColorOverrides = {};
 
-const PALETTE_PREVIEWS = ['Classic orange', 'Soft amber', 'Violet'] as const;
-type PalettePreview = typeof PALETTE_PREVIEWS[number];
+const FRAMESHIFT_STYLES = ['Copper', 'Blue', 'Classic orange'] as const;
+type FrameshiftStyle = typeof FRAMESHIFT_STYLES[number];
 
-function previewCdsPalette(style: PalettePreview, dark: boolean): ReferenceCdsPalette {
+function previewCdsPalette(style: FrameshiftStyle, dark: boolean): ReferenceCdsPalette {
   const palette = REFERENCE_CDS_PALETTES[dark ? 'dark' : 'light'];
-  if (style === 'Violet') return palette;
-  const classic = style === 'Classic orange';
-  return {
-    ...palette,
-    substitution: dark ? 0x826813 : 0xffc800,
-    synonymous: dark ? 0x586e7e : 0x879aa9,
-    junction: dark ? (classic ? 0xa34d00 : 0xffb65c) : (classic ? 0xff9800 : 0xa3490b),
-    shifted: dark ? (classic ? 0xa34d00 : 0x674625) : (classic ? 0xff9800 : 0xffdbac),
-    prematureStop: dark ? (classic ? 0xa13536 : 0xf68fa6) : (classic ? 0xf44336 : 0xb5354d),
-    inverseLetter: classic ? (dark ? 0xffffff : 0x24201c) : palette.inverseLetter,
-  };
+  if (style === 'Classic orange') return palette;
+  if (style === 'Blue') return { ...palette, junction: dark ? 0x3b6481 : 0x84afcf, shifted: dark ? 0x334856 : 0xdce9f2 };
+  return { ...palette, junction: dark ? 0x94563b : 0xe39b71, shifted: dark ? 0x504039 : 0xf1dfd4 };
 }
 
 const FINAL_CDS_KEY = [
@@ -421,7 +413,7 @@ export function SharedSequenceReadViewer({
       : undefined,
     [biologicalGenome, sourceScene, evidenceLane]
   );
-  const [palettePreview, setPalettePreview] = useState<PalettePreview>('Classic orange');
+  const [palettePreview, setPalettePreview] = useState<FrameshiftStyle>('Copper');
   const palette = useMemo(() => import.meta.env.DEV
     ? previewCdsPalette(palettePreview, darkMode)
     : REFERENCE_CDS_PALETTES[darkMode ? 'dark' : 'light'], [darkMode, palettePreview]);
@@ -1561,16 +1553,16 @@ export function SharedSequenceReadViewer({
           <span className="font-medium">{savedAlignment ? 'Reference CDS' : 'Final CDS'}</span>
           {import.meta.env.DEV && savedAlignment && referenceEvidence?.size ? (
             <label className="inline-flex items-center gap-1 text-fg">
-              Palette
+              Frameshift color
               <select
                 value={palettePreview}
                 onChange={event => {
-                  const choice = PALETTE_PREVIEWS.find(name => name === event.target.value);
+                  const choice = FRAMESHIFT_STYLES.find(name => name === event.target.value);
                   if (choice) setPalettePreview(choice);
                 }}
                 className="rounded border border-border bg-bg px-1 py-0.5 text-fg"
               >
-                {PALETTE_PREVIEWS.map(name => <option key={name}>{name}</option>)}
+                {FRAMESHIFT_STYLES.map(name => <option key={name}>{name}</option>)}
               </select>
             </label>
           ) : null}
