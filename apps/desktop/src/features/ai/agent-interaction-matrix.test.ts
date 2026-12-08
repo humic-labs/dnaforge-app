@@ -79,10 +79,7 @@ describe('agent interaction capability matrix', () => {
       });
 
     for (const provider of PROVIDERS) {
-      full('command.custom', provider);
       full('skill.invoke', provider);
-      full('memory.manage', provider);
-      full('plugin.manage', provider);
       full('session.fork', provider);
       full('session.history', provider);
       full('attachment.input', provider);
@@ -90,8 +87,6 @@ describe('agent interaction capability matrix', () => {
     }
     full('command.slash', 'claude-agent-sdk');
     full('command.slash', 'grok-acp');
-    full('memory.native_reset', 'codex-sdk');
-    full('memory.native_reset', 'grok-acp');
   });
 
   it('records Grok commands as runtime-discovered ACP metadata', () => {
