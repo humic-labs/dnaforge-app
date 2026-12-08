@@ -31,11 +31,16 @@ Unknown dependency impact selects conservatively. Empty, missing, cancelled or
 unexpectedly skipped required results cannot pass. The development merge queue
 combines changes and validates the combined candidate before landing it.
 
-Broad desktop, package, Python, Rust and native-journey work runs after each
-`dev` merge and on promotion candidates. Post-merge runs remain attached to
-their own commits; newer pushes do not cancel them. The owner repairs a
-regression or reverts its identified cause when it blocks other work. Broad CI
-is promotion evidence, not an extra development admission gate.
+Broad Linux desktop, package, Python and Rust qualification runs on `dev`
+pushes, while macOS `run-from-source` and native journeys run on `staging` and
+`prod` promotions, nightly `schedule` runs on `dev`, and manual
+`workflow_dispatch` runs. In-progress `dev` push runs are never cancelled;
+superseded queued `dev` pushes coalesce onto the latest commit while checking
+shared UI styling against the last completed non-cancelled `dev` push.
+`staging` and `prod` pushes remain per-commit. Post-merge runs remain attached
+to their own commits. The owner repairs a regression or reverts its identified
+cause when it blocks other work. Broad CI is promotion evidence, not an extra
+development admission gate.
 
 ## Promotion
 

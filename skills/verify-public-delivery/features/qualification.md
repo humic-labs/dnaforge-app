@@ -15,13 +15,20 @@
 - Native qualification requires the complete selected journey roster. Missing,
   duplicate, failed, skipped, cancelled or stale journeys cannot qualify the
   candidate.
+- `push` runs on `dev` execute Linux full-suite qualification and omit macOS
+  `helpers-macos`, `run-from-source` and `native-journeys`. Promotions to
+  `staging` and `prod` keep changed-path native selection and always require
+  `run-from-source`. Nightly `schedule` and manual `workflow_dispatch` runs
+  always require both `run-from-source` and every native journey, even when the
+  tip commit changed only documentation.
 
 ## How to get to it (user POV)
 
-Open a staging or production promotion's CI run, or the retained run after a
-development push. Inspect the desktop, native and `Promotion qualification` jobs
-and download their original reports. Qualification belongs to the displayed
-candidate and workflow attempt, not a previous green run or a local result.
+Open a staging or production promotion's CI run, a nightly scheduled run on
+`dev`, or the retained run after a development push. Inspect the desktop,
+native and `Promotion qualification` jobs and download their original reports.
+Qualification belongs to the displayed candidate and workflow attempt, not a
+previous green run or a local result.
 
 ## Driving it with Node and GitHub Actions
 

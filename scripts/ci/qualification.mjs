@@ -13,6 +13,8 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const controlRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const SHA = /^[a-f0-9]{40}$/u;
+const ZERO_SHA = '0'.repeat(40);
 const read = (file) => JSON.parse(readFileSync(file, 'utf8'));
 const git = (root, ...args) =>
   execFileSync('git', ['-C', root, ...args], { encoding: 'utf8' }).trim();
@@ -280,6 +282,125 @@ async function discover(root, { shard, desktopShards } = {}) {
   }
 }
 
+export function selectQualificationCoverage({
+  eventName,
+  ref,
+  changed,
+  policy,
+  selectRequiredWork,
+}) {
+  if (eventName === 'schedule' || eventName === 'workflow_dispatch') {
+    const base = changed.length > 0 ? selectRequiredWork(changed) : { kind: 'code' };
+    return {
+      ...base,
+      nativeRequired: true,
+      runFromSourceRequired: true,
+      journeys: [...policy.native.journeys],
+      reason:
+        eventName === 'schedule'
+          ? 'Scheduled qualification always runs native journeys and macOS source checks.'
+          : 'Manual workflow dispatch always runs native journeys and macOS source checks.',
+    };
+  }
+  if (eventName === 'push' && ref === `refs/heads/${policy.repository.defaultBranch}`) {
+    const base = changed.length > 0 ? selectRequiredWork(changed) : { kind: 'code' };
+    return {
+      ...base,
+      nativeRequired: false,
+      runFromSourceRequired: false,
+      journeys: [],
+      nativeReason: 'dev-push-linux-only',
+      reason:
+        'Development pushes run Linux qualification; macOS native journeys and source checks run on promotions and nightly schedules.',
+    };
+  }
+  return {
+    ...selectRequiredWork(changed),
+    runFromSourceRequired: true,
+  };
+}
+
+export function selectStyleBase({
+  eventName,
+  ref,
+  defaultBranch,
+  sourceSha,
+  baseSha,
+  eventBefore,
+  runId,
+  runs = [],
+  isAncestor = () => true,
+}) {
+  assert.match(sourceSha, SHA, 'Invalid sourceSha');
+  assert.match(baseSha, SHA, 'Invalid baseSha');
+  const validAncestor = (sha) =>
+    typeof sha === 'string' &&
+    SHA.test(sha) &&
+    sha !== ZERO_SHA &&
+    sha !== sourceSha &&
+    isAncestor(sha, sourceSha);
+  if (eventName === 'push' && ref === `refs/heads/${defaultBranch}`) {
+    const currentId = Number(runId);
+    const candidates = (Array.isArray(runs) ? runs : [])
+      .filter(
+        (run) =>
+          Number.isFinite(Number(run?.id)) &&
+          Number(run.id) < currentId &&
+          run.status === 'completed' &&
+          typeof run.conclusion === 'string' &&
+          !['cancelled', 'skipped', 'startup_failure'].includes(run.conclusion) &&
+          (!run.event || run.event === 'push') &&
+          (!run.head_branch || run.head_branch === defaultBranch)
+      )
+      .sort((a, b) => Number(b.id) - Number(a.id));
+    for (const run of candidates) {
+      if (validAncestor(run.head_sha)) return run.head_sha;
+    }
+    if (validAncestor(eventBefore)) return eventBefore;
+    return baseSha;
+  }
+  if (
+    eventName === 'push' &&
+    typeof eventBefore === 'string' &&
+    SHA.test(eventBefore) &&
+    eventBefore !== ZERO_SHA
+  ) {
+    return eventBefore;
+  }
+  return baseSha;
+}
+
+function isGitAncestor(root, ancestor, descendant) {
+  return (
+    spawnSync('git', ['-C', root, 'merge-base', '--is-ancestor', ancestor, descendant], {
+      stdio: 'ignore',
+    }).status === 0
+  );
+}
+
+function fetchDevPushRuns(repository, defaultBranch) {
+  if (
+    !/^[\w.-]+\/[\w.-]+$/u.test(repository ?? '') ||
+    (!process.env.GH_TOKEN && !process.env.GITHUB_TOKEN)
+  )
+    return [];
+  const result = spawnSync(
+    'gh',
+    [
+      'api',
+      `repos/${repository}/actions/workflows/ci.yml/runs?branch=${encodeURIComponent(defaultBranch)}&event=push&per_page=50`,
+    ],
+    { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 }
+  );
+  if (result.status !== 0) return [];
+  try {
+    const payload = JSON.parse(result.stdout);
+    return Array.isArray(payload?.workflow_runs) ? payload.workflow_runs : [];
+  } catch {
+    return [];
+  }
+}
+
 function options(args) {
   const values = {};
   for (let index = 0; index < args.length; index += 2) {
@@ -310,11 +431,36 @@ async function main(args) {
     const changed = git(root, 'diff', '--name-only', '--no-renames', baseSha, sourceSha)
       .split('\n')
       .filter(Boolean);
+    const eventName = process.env.GITHUB_EVENT_NAME;
+    const ref = process.env.GITHUB_REF;
+    const defaultBranch = policy.repository.defaultBranch;
+    const coverage = selectQualificationCoverage({
+      eventName,
+      ref,
+      changed,
+      policy,
+      selectRequiredWork,
+    });
+    const styleBaseSha = selectStyleBase({
+      eventName,
+      ref,
+      defaultBranch,
+      sourceSha,
+      baseSha,
+      eventBefore: event?.before,
+      runId: process.env.GITHUB_RUN_ID,
+      runs:
+        eventName === 'push' && ref === `refs/heads/${defaultBranch}`
+          ? fetchDevPushRuns(process.env.GITHUB_REPOSITORY, defaultBranch)
+          : [],
+      isAncestor: (ancestor, descendant) => isGitAncestor(root, ancestor, descendant),
+    });
     const manifest = {
       version: 1,
       sourceSha,
       sourceTree: git(root, 'rev-parse', 'HEAD^{tree}'),
       baseSha,
+      styleBaseSha,
       controlSha: git(controlRoot, 'rev-parse', 'HEAD'),
       controlRef: ownControl
         ? process.env.GITHUB_WORKFLOW_REF
@@ -325,7 +471,7 @@ async function main(args) {
       runId: process.env.GITHUB_RUN_ID,
       attempt: Number(process.env.GITHUB_RUN_ATTEMPT),
       desktopShards: Array.from({ length: policy.desktop.shards }, (_, i) => i + 1),
-      coverage: selectRequiredWork(changed),
+      coverage,
       changed,
     };
     assert.match(manifest.controlSha, /^[a-f0-9]{40}$/u);
@@ -351,7 +497,7 @@ async function main(args) {
     if (process.env.GITHUB_OUTPUT)
       appendFileSync(
         process.env.GITHUB_OUTPUT,
-        `shards=${JSON.stringify(manifest.desktopShards)}\nnative=${manifest.coverage.nativeRequired}\njourneys=${JSON.stringify(policy.native.journeys)}\nbase=${baseSha}\ncontrol=${manifest.controlSha}\n`
+        `shards=${JSON.stringify(manifest.desktopShards)}\nnative=${manifest.coverage.nativeRequired}\nrun_from_source=${manifest.coverage.runFromSourceRequired}\njourneys=${JSON.stringify(policy.native.journeys)}\nbase=${baseSha}\nstyle_base=${styleBaseSha}\ncontrol=${manifest.controlSha}\n`
       );
     return;
   }
@@ -464,9 +610,19 @@ async function main(args) {
       expectedNeeds.sort(),
       'Unexpected dependency roster'
     );
+    const runFromSourceRequired =
+      manifest.coverage?.runFromSourceRequired === undefined
+        ? true
+        : manifest.coverage.runFromSourceRequired;
+    assert.equal(
+      typeof runFromSourceRequired,
+      'boolean',
+      'Invalid runFromSourceRequired coverage flag'
+    );
     for (const [name, value] of Object.entries(needs)) {
       const allowed =
-        opt.kind === 'native' && name === 'native-journeys' && !manifest.coverage.nativeRequired
+        (opt.kind === 'native' && name === 'native-journeys' && !manifest.coverage.nativeRequired) ||
+        (opt.kind === 'all' && name === 'run-from-source' && !runFromSourceRequired)
           ? 'skipped'
           : 'success';
       assert.equal(value.result, allowed, `${name} did not conclude ${allowed}`);

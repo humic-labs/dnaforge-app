@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import test from 'node:test';
@@ -744,3 +745,86 @@ for (const [name, mutate] of [
     assert.throws(() => assessPreflight(f));
   });
 }
+
+test('promotion qualification accepts coverage receipts with runFromSourceRequired enabled', () => {
+  for (const target of ['staging', 'prod']) {
+    const f = promotionFixture(target);
+    f.observation.qualification.coverage.runFromSourceRequired = true;
+    assert.equal(assess(f).state, 'qualified');
+  }
+});
+
+test('ci.yml coalesces queued dev pushes without cancelling in-progress runs and keeps per-SHA staging/prod concurrency', () => {
+  const workflow = readFileSync(resolve(root, '.github/workflows/ci.yml'), 'utf8');
+  const concurrency = workflow.match(/^concurrency:\s*\n((?:^ {2}.*(?:\n|$))+)/mu)?.[1];
+  assert.ok(concurrency, 'Missing top-level concurrency configuration');
+  const group = concurrency.match(/^ {2}group:\s*(.+)$/mu)?.[1]?.trim();
+  const cancel = concurrency.match(/^ {2}cancel-in-progress:\s*(.+)$/mu)?.[1]?.trim();
+  assert.equal(
+    group,
+    "ci-${{ github.workflow_ref }}-${{ github.event_name }}-${{ github.event_name == 'push' && github.ref != 'refs/heads/dev' && github.sha || github.ref }}"
+  );
+  assert.equal(cancel, "${{ github.event_name == 'pull_request' }}");
+
+  const evaluateGroup = (eventName, ref, sha) =>
+    `ci-wf-${eventName}-${eventName === 'push' && ref !== 'refs/heads/dev' ? sha : ref}`;
+  assert.equal(
+    evaluateGroup('push', 'refs/heads/dev', 'a'.repeat(40)),
+    evaluateGroup('push', 'refs/heads/dev', 'b'.repeat(40))
+  );
+  assert.notEqual(
+    evaluateGroup('push', 'refs/heads/staging', 'a'.repeat(40)),
+    evaluateGroup('push', 'refs/heads/staging', 'b'.repeat(40))
+  );
+  assert.notEqual(
+    evaluateGroup('push', 'refs/heads/prod', 'a'.repeat(40)),
+    evaluateGroup('push', 'refs/heads/prod', 'b'.repeat(40))
+  );
+});
+
+test('ci.yml schedules nightly qualification, gates macOS runners on plan outputs, wires style_base and retains main-result', () => {
+  const workflow = readFileSync(resolve(root, '.github/workflows/ci.yml'), 'utf8');
+  const jobBlock = (name) => {
+    const match = workflow.match(
+      new RegExp(`^ {2}${name}:\\s*\\n((?:(?:^ {4}.*|^\\s*$)(?:\\n|$))+)`, 'mu')
+    );
+    assert.ok(match, `Missing ${name} job`);
+    return match[1];
+  };
+
+  assert.match(workflow, /^ {2}schedule:\s*\n {4}- cron: '17 8 \* \* \*'/mu);
+  assert.match(workflow, /^ {2}workflow_dispatch: \{\}/mu);
+  assert.match(workflow, /^permissions:\s*\n {2}contents: read\n/mu);
+
+  const plan = jobBlock('plan');
+  const planPerms = plan.match(/^ {4}permissions:\s*\n((?:^ {6}.*(?:\n|$))+)/mu)?.[1];
+  assert.ok(planPerms, 'plan job must declare least-privilege permissions');
+  assert.deepEqual(
+    planPerms
+      .trim()
+      .split('\n')
+      .map((line) => line.trim())
+      .sort(),
+    ['actions: read', 'contents: read']
+  );
+  assert.match(plan, /^ {6}run_from_source: \$\{\{ steps\.plan\.outputs\.run_from_source \}\}/mu);
+  assert.match(plan, /^ {6}style_base: \$\{\{ steps\.plan\.outputs\.style_base \}\}/mu);
+  assert.match(plan, /^ {10}GH_TOKEN: \$\{\{ github\.token \}\}/mu);
+
+  const helpersMacos = jobBlock('helpers-macos');
+  assert.match(helpersMacos, /^ {4}needs:\s*\n {6}- plan$/mu);
+  assert.match(
+    helpersMacos,
+    /^ {4}if: needs\.plan\.outputs\.native == 'true' \|\| needs\.plan\.outputs\.run_from_source == 'true'$/mu
+  );
+
+  const runFromSource = jobBlock('run-from-source');
+  assert.match(runFromSource, /^ {4}needs:\s*\n {6}- plan\s*\n {6}- helpers-macos$/mu);
+  assert.match(runFromSource, /^ {4}if: needs\.plan\.outputs\.run_from_source == 'true'$/mu);
+
+  const desktopBuild = jobBlock('desktop-build');
+  assert.match(desktopBuild, /STYLING_BASE_SHA: \$\{\{ needs\.plan\.outputs\.style_base \|\|/u);
+
+  const mainResult = jobBlock('main-result');
+  assert.match(mainResult, /name: Retain integration failure ownership/u);
+});

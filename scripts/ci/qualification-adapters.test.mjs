@@ -326,3 +326,424 @@ test('a passing baseline never substitutes for a failed candidate journey', (t) 
   assert.notEqual(result.status, 0);
   assert.equal(existsSync(result.output), false);
 });
+
+function planFixture(t, commits) {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'dnaforge-qualification-plan-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const env = {
+    ...process.env,
+    GIT_AUTHOR_NAME: 'Qualification fixture',
+    GIT_AUTHOR_EMAIL: 'qualification@example.invalid',
+    GIT_COMMITTER_NAME: 'Qualification fixture',
+    GIT_COMMITTER_EMAIL: 'qualification@example.invalid',
+  };
+  const git = (...args) => {
+    const result = spawnSync('git', args, { cwd: root, encoding: 'utf8', env });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout.trim();
+  };
+  git('init', '--quiet');
+  const shas = [];
+  for (const files of commits) {
+    for (const [file, content] of Object.entries(files)) {
+      const target = path.join(root, file);
+      mkdirSync(path.dirname(target), { recursive: true });
+      writeFileSync(target, content);
+      git('add', file);
+    }
+    const tree = git('write-tree');
+    const parentArgs = shas.length ? ['-p', shas.at(-1)] : [];
+    shas.push(git('commit-tree', tree, ...parentArgs, '-m', `Commit ${shas.length + 1}`));
+  }
+  git('update-ref', 'HEAD', shas.at(-1));
+  return { root, shas, git };
+}
+
+function runPlan(f, { eventName, ref, eventPayload = {}, baseSha, runId = '200', extraEnv = {} }) {
+  const eventPath = path.join(f.root, `event-${runId}-${eventName}.json`);
+  const outPath = path.join(f.root, `manifest-${runId}-${eventName}.json`);
+  const outputPath = path.join(f.root, `github-output-${runId}-${eventName}.txt`);
+  writeFileSync(eventPath, JSON.stringify(eventPayload));
+  writeFileSync(outputPath, '');
+  const controlSha = spawnSync('git', ['rev-parse', 'HEAD'], {
+    cwd: path.dirname(script),
+    encoding: 'utf8',
+  }).stdout.trim();
+  const args = [script, 'plan', '--root', f.root, '--out', outPath];
+  if (baseSha) args.push('--base', baseSha);
+  const result = spawnSync(process.execPath, args, {
+    encoding: 'utf8',
+    env: {
+      ...process.env,
+      CI_OWN_CONTROL: 'false',
+      GITHUB_EVENT_NAME: eventName,
+      GITHUB_EVENT_PATH: eventPath,
+      GITHUB_REF: ref,
+      GITHUB_REPOSITORY: policy.repository.name,
+      GITHUB_SHA: f.shas.at(-1),
+      GITHUB_WORKFLOW_SHA: controlSha,
+      GITHUB_WORKFLOW_REF: `${policy.repository.name}/.github/workflows/ci.yml@${ref}`,
+      GITHUB_RUN_ID: runId,
+      GITHUB_RUN_ATTEMPT: '1',
+      GITHUB_OUTPUT: outputPath,
+      GH_TOKEN: '',
+      GITHUB_TOKEN: '',
+      ...extraEnv,
+    },
+  });
+  const outputs = existsSync(outputPath)
+    ? Object.fromEntries(
+        readFileSync(outputPath, 'utf8')
+          .trim()
+          .split('\n')
+          .filter(Boolean)
+          .map((line) => {
+            const idx = line.indexOf('=');
+            return [line.slice(0, idx), line.slice(idx + 1)];
+          })
+      )
+    : {};
+  const manifest = existsSync(outPath) ? JSON.parse(readFileSync(outPath, 'utf8')) : null;
+  return { result, manifest, outputs, outPath };
+}
+
+test('plan on push to dev selects Linux-only coverage and resolves coalesced style_base via gh', (t) => {
+  const f = planFixture(t, [
+    { 'apps/desktop/src/App.tsx': 'v1\n' },
+    { 'apps/desktop/src/App.tsx': 'v2\n' },
+    { 'apps/desktop/src/App.tsx': 'v3\n' },
+  ]);
+  const [shaA, shaB, shaC] = f.shas;
+  const binDir = path.join(f.root, 'fake-bin');
+  mkdirSync(binDir);
+  const callsLog = path.join(f.root, 'gh-calls.jsonl');
+  const runsPayload = {
+    workflow_runs: [
+      { id: 200, status: 'in_progress', conclusion: null, event: 'push', head_branch: 'dev', head_sha: shaC },
+      { id: 199, status: 'completed', conclusion: 'cancelled', event: 'push', head_branch: 'dev', head_sha: shaB },
+      { id: 198, status: 'completed', conclusion: 'success', event: 'push', head_branch: 'dev', head_sha: shaA },
+    ],
+  };
+  writeFileSync(
+    path.join(binDir, 'gh'),
+    `#!${process.execPath}
+const fs = require('node:fs');
+fs.appendFileSync(${JSON.stringify(callsLog)}, JSON.stringify(process.argv.slice(2)) + '\\n');
+console.log(${JSON.stringify(JSON.stringify(runsPayload))});
+`,
+    { mode: 0o755 }
+  );
+
+  const planned = runPlan(f, {
+    eventName: 'push',
+    ref: `refs/heads/${policy.repository.defaultBranch}`,
+    eventPayload: { before: shaB },
+    runId: '200',
+    extraEnv: {
+      PATH: `${binDir}:${process.env.PATH}`,
+      GH_TOKEN: 'test-token',
+    },
+  });
+  assert.equal(planned.result.status, 0, planned.result.stderr);
+  assert.equal(planned.manifest.desktopShards.length, policy.desktop.shards);
+  assert.equal(planned.manifest.coverage.nativeRequired, false);
+  assert.equal(planned.manifest.coverage.runFromSourceRequired, false);
+  assert.deepEqual(planned.manifest.coverage.journeys, []);
+  assert.equal(planned.manifest.coverage.nativeReason, 'dev-push-linux-only');
+  assert.equal(planned.manifest.baseSha, shaB);
+  assert.equal(planned.manifest.styleBaseSha, shaA);
+  assert.equal(planned.outputs.native, 'false');
+  assert.equal(planned.outputs.run_from_source, 'false');
+  assert.equal(planned.outputs.base, shaB);
+  assert.equal(planned.outputs.style_base, shaA);
+  assert.deepEqual(JSON.parse(planned.outputs.journeys), policy.native.journeys);
+  const calls = readFileSync(callsLog, 'utf8')
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line));
+  assert.deepEqual(calls, [
+    [
+      'api',
+      `repos/${policy.repository.name}/actions/workflows/ci.yml/runs?branch=${policy.repository.defaultBranch}&event=push&per_page=50`,
+    ],
+  ]);
+
+  writeFileSync(path.join(binDir, 'gh'), `#!/bin/sh\nexit 1\n`, { mode: 0o755 });
+  const fallbackBefore = runPlan(f, {
+    eventName: 'push',
+    ref: `refs/heads/${policy.repository.defaultBranch}`,
+    eventPayload: { before: shaA },
+    runId: '201',
+    extraEnv: {
+      PATH: `${binDir}:${process.env.PATH}`,
+      GH_TOKEN: 'test-token',
+    },
+  });
+  assert.equal(fallbackBefore.result.status, 0, fallbackBefore.result.stderr);
+  assert.equal(fallbackBefore.manifest.styleBaseSha, shaA);
+  assert.equal(fallbackBefore.outputs.style_base, shaA);
+
+  const fallbackHeadParent = runPlan(f, {
+    eventName: 'push',
+    ref: `refs/heads/${policy.repository.defaultBranch}`,
+    eventPayload: { before: 'f'.repeat(40) },
+    runId: '202',
+    extraEnv: {
+      PATH: `${binDir}:${process.env.PATH}`,
+      GH_TOKEN: 'test-token',
+    },
+  });
+  assert.equal(fallbackHeadParent.result.status, 0, fallbackHeadParent.result.stderr);
+  assert.equal(fallbackHeadParent.manifest.styleBaseSha, shaB);
+  assert.equal(fallbackHeadParent.outputs.style_base, shaB);
+});
+
+for (const eventName of ['schedule', 'workflow_dispatch']) {
+  test(`plan on ${eventName} forces native journeys and run-from-source even for docs-only commits`, (t) => {
+    const f = planFixture(t, [{ 'README.md': 'v1\n' }, { 'README.md': 'v2\n' }]);
+    const planned = runPlan(f, {
+      eventName,
+      ref: `refs/heads/${policy.repository.defaultBranch}`,
+      runId: '300',
+    });
+    assert.equal(planned.result.status, 0, planned.result.stderr);
+    assert.equal(planned.manifest.coverage.nativeRequired, true);
+    assert.equal(planned.manifest.coverage.runFromSourceRequired, true);
+    assert.deepEqual(planned.manifest.coverage.journeys, policy.native.journeys);
+    assert.equal(planned.outputs.native, 'true');
+    assert.equal(planned.outputs.run_from_source, 'true');
+  });
+}
+
+for (const target of ['staging', 'prod']) {
+  test(`plan preserves promotion pull_request and push behavior on ${target} without invoking gh`, (t) => {
+    const f = planFixture(t, [
+      { 'apps/desktop/src/App.tsx': 'v1\n', 'README.md': 'v1\n' },
+      { 'apps/desktop/src/App.tsx': 'v2\n' },
+    ]);
+    const binDir = path.join(f.root, 'fail-gh');
+    mkdirSync(binDir);
+    writeFileSync(path.join(binDir, 'gh'), `#!/bin/sh\necho unexpected-gh >&2\nexit 9\n`, {
+      mode: 0o755,
+    });
+    const extraEnv = { PATH: `${binDir}:${process.env.PATH}`, GH_TOKEN: 'test-token' };
+
+    const prCode = runPlan(f, {
+      eventName: 'pull_request',
+      ref: 'refs/pull/267/merge',
+      eventPayload: { pull_request: { base: { ref: target }, draft: false } },
+      baseSha: f.shas[0],
+      runId: '401',
+      extraEnv,
+    });
+    assert.equal(prCode.result.status, 0, prCode.result.stderr);
+    assert.equal(prCode.manifest.coverage.kind, 'code');
+    assert.equal(prCode.manifest.coverage.nativeRequired, true);
+    assert.equal(prCode.manifest.coverage.runFromSourceRequired, true);
+    assert.deepEqual(prCode.manifest.coverage.journeys, policy.native.journeys);
+    assert.equal(prCode.outputs.native, 'true');
+    assert.equal(prCode.outputs.run_from_source, 'true');
+
+    const pushCode = runPlan(f, {
+      eventName: 'push',
+      ref: `refs/heads/${target}`,
+      eventPayload: { before: f.shas[0] },
+      runId: '402',
+      extraEnv,
+    });
+    assert.equal(pushCode.result.status, 0, pushCode.result.stderr);
+    assert.equal(pushCode.manifest.coverage.nativeRequired, true);
+    assert.equal(pushCode.manifest.coverage.runFromSourceRequired, true);
+    assert.equal(pushCode.outputs.style_base, f.shas[0]);
+
+    const docs = planFixture(t, [{ 'README.md': 'v1\n' }, { 'README.md': 'v2\n' }]);
+    const prDocs = runPlan(docs, {
+      eventName: 'pull_request',
+      ref: 'refs/pull/268/merge',
+      eventPayload: { pull_request: { base: { ref: target }, draft: false } },
+      baseSha: docs.shas[0],
+      runId: '403',
+      extraEnv,
+    });
+    assert.equal(prDocs.result.status, 0, prDocs.result.stderr);
+    assert.equal(prDocs.manifest.coverage.kind, 'documentation');
+    assert.equal(prDocs.manifest.coverage.nativeRequired, false);
+    assert.equal(prDocs.manifest.coverage.runFromSourceRequired, true);
+    assert.deepEqual(prDocs.manifest.coverage.journeys, []);
+    assert.equal(prDocs.outputs.native, 'false');
+    assert.equal(prDocs.outputs.run_from_source, 'true');
+  });
+}
+
+function assessAll(f, manifestOverride, needsOverride) {
+  const manifestData = { ...f.manifest, ...manifestOverride };
+  const manifestPath = path.join(f.root, 'assess-manifest.json');
+  writeFileSync(manifestPath, JSON.stringify(manifestData));
+  const reportsDir = path.join(f.root, 'all-reports');
+  mkdirSync(reportsDir, { recursive: true });
+  writeFileSync(
+    path.join(reportsDir, 'desktop.json'),
+    JSON.stringify({
+      ...manifestData,
+      kind: 'desktop-summary',
+      status: 'passed',
+      desktop: { files: 1, passed: 1, skipped: 0, pending: {}, shards: manifestData.desktopShards.length },
+    })
+  );
+  writeFileSync(
+    path.join(reportsDir, 'native.json'),
+    JSON.stringify({
+      ...manifestData,
+      kind: 'native-summary',
+      status: 'passed',
+      native: manifestData.coverage?.nativeRequired
+        ? { journeys: [...policy.native.journeys] }
+        : { journeys: [], reason: manifestData.coverage?.reason ?? 'omitted' },
+    })
+  );
+  const outPath = path.join(f.root, 'qualification.json');
+  rmSync(outPath, { force: true });
+  const result = spawnSync(
+    process.execPath,
+    [
+      script,
+      'assess',
+      '--kind',
+      'all',
+      '--root',
+      f.root,
+      '--manifest',
+      manifestPath,
+      '--reports',
+      reportsDir,
+      '--out',
+      outPath,
+    ],
+    {
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        QUALIFICATION_NEEDS: JSON.stringify({
+          plan: { result: 'success' },
+          desktop: { result: 'success' },
+          sidecar: { result: 'success' },
+          'run-from-source': { result: 'success' },
+          native: { result: 'success' },
+          controls: { result: 'success' },
+          ...needsOverride,
+        }),
+      },
+    }
+  );
+  return { result, outPath };
+}
+
+test('assess --kind all accepts skipped run-from-source on push to dev and enforces it on promotions, schedules and legacy manifests', (t) => {
+  const f = fixture(t);
+  const devCoverage = {
+    kind: 'code',
+    nativeRequired: false,
+    runFromSourceRequired: false,
+    journeys: [],
+    nativeReason: 'dev-push-linux-only',
+    reason: 'Development pushes run Linux qualification.',
+  };
+  const nativeReportsDir = path.join(f.root, 'empty-native-reports');
+  mkdirSync(nativeReportsDir);
+  const devManifestPath = path.join(f.root, 'dev-manifest.json');
+  writeFileSync(devManifestPath, JSON.stringify({ ...f.manifest, coverage: devCoverage }));
+  const nativeOut = path.join(f.root, 'dev-native-summary.json');
+  const devNative = spawnSync(
+    process.execPath,
+    [
+      script,
+      'assess',
+      '--kind',
+      'native',
+      '--root',
+      f.root,
+      '--manifest',
+      devManifestPath,
+      '--reports',
+      nativeReportsDir,
+      '--out',
+      nativeOut,
+    ],
+    {
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        QUALIFICATION_NEEDS: JSON.stringify({
+          plan: { result: 'success' },
+          'native-journeys': { result: 'skipped' },
+        }),
+      },
+    }
+  );
+  assert.equal(devNative.status, 0, devNative.stderr);
+
+  const devAllPass = assessAll(
+    f,
+    { coverage: devCoverage },
+    { 'run-from-source': { result: 'skipped' } }
+  );
+  assert.equal(devAllPass.result.status, 0, devAllPass.result.stderr);
+  assert.equal(JSON.parse(readFileSync(devAllPass.outPath, 'utf8')).status, 'passed');
+
+  const devAllUnexpectedRun = assessAll(
+    f,
+    { coverage: devCoverage },
+    { 'run-from-source': { result: 'success' } }
+  );
+  assert.notEqual(devAllUnexpectedRun.result.status, 0);
+  assert.equal(existsSync(devAllUnexpectedRun.outPath), false);
+
+  const requiredCoverage = {
+    kind: 'code',
+    nativeRequired: true,
+    runFromSourceRequired: true,
+    journeys: [...policy.native.journeys],
+  };
+  const requiredSkipped = assessAll(
+    f,
+    { coverage: requiredCoverage },
+    { 'run-from-source': { result: 'skipped' } }
+  );
+  assert.notEqual(requiredSkipped.result.status, 0);
+  assert.equal(existsSync(requiredSkipped.outPath), false);
+
+  const requiredPass = assessAll(
+    f,
+    { coverage: requiredCoverage },
+    { 'run-from-source': { result: 'success' } }
+  );
+  assert.equal(requiredPass.result.status, 0, requiredPass.result.stderr);
+
+  const legacyCoverage = {
+    kind: 'code',
+    nativeRequired: true,
+    journeys: [...policy.native.journeys],
+  };
+  const legacySkipped = assessAll(
+    f,
+    { coverage: legacyCoverage },
+    { 'run-from-source': { result: 'skipped' } }
+  );
+  assert.notEqual(legacySkipped.result.status, 0);
+  assert.equal(existsSync(legacySkipped.outPath), false);
+
+  const legacyPass = assessAll(
+    f,
+    { coverage: legacyCoverage },
+    { 'run-from-source': { result: 'success' } }
+  );
+  assert.equal(legacyPass.result.status, 0, legacyPass.result.stderr);
+
+  const malformedFlag = assessAll(
+    f,
+    { coverage: { ...requiredCoverage, runFromSourceRequired: 'false' } },
+    { 'run-from-source': { result: 'skipped' } }
+  );
+  assert.notEqual(malformedFlag.result.status, 0);
+  assert.equal(existsSync(malformedFlag.outPath), false);
+});
