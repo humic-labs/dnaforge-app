@@ -223,37 +223,12 @@ export function collectValidExactSlicesByResolution(
   return exactSlicesByResolution;
 }
 
-export function groupResidentLayersByResolution(
-  chosenResidentLevel: Iterable<readonly [string, ResidentCoverageLayerLike]> | null | undefined
-): Map<number, Map<string, ResidentCoverageLayerLike>> {
-  const residentLayersByResolution = new Map<number, Map<string, ResidentCoverageLayerLike>>();
-  for (const [chromosome, layer] of chosenResidentLevel ?? []) {
-    if (!(layer.binSize > 0)) continue;
-    const atResolution = residentLayersByResolution.get(layer.binSize) ?? new Map();
-    atResolution.set(chromosome, layer);
-    residentLayersByResolution.set(layer.binSize, atResolution);
-  }
-  return residentLayersByResolution;
-}
-
-export function rankCoverageContributors(
-  exactSlicesByResolution: Map<number, ReadyCoverageSlice[]>,
-  residentLayersByResolution: Map<number, Map<string, ResidentCoverageLayerLike>>
+export function rankExactCoverageContributors(
+  exactSlicesByResolution: Map<number, ReadyCoverageSlice[]>
 ): CoverageContributor[] {
-  return [
-    ...[...exactSlicesByResolution.entries()].map(([resolution, slices]) => ({
-      kind: 'exact' as const,
-      resolution,
-      slices,
-    })),
-    ...[...residentLayersByResolution.entries()].map(([resolution, layers]) => ({
-      kind: 'resident' as const,
-      resolution,
-      layers,
-    })),
-  ].sort(
-    (a, b) => a.resolution - b.resolution || (a.kind === b.kind ? 0 : a.kind === 'exact' ? -1 : 1)
-  );
+  return [...exactSlicesByResolution.entries()]
+    .sort(([left], [right]) => left - right)
+    .map(([resolution, slices]) => ({ kind: 'exact', resolution, slices }));
 }
 
 export function applyReadsDerivedCoverage(args: {

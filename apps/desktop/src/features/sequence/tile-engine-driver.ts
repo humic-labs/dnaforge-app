@@ -46,9 +46,7 @@ import {
   coverageSlicesForEntry,
   coverageSlicesViewportStatus,
   coverageSpan,
-  maxCoverageValue,
   overlayCoverageSlices,
-  overwriteCoverageSlices,
   rangeContains,
   rangesViewportStatus,
   withViewportMaxDepth,
@@ -64,7 +62,7 @@ import {
   collectValidExactSlicesByResolution,
   coverageOutputBinTooWideForPresentation,
   hasAnyCoverageComposeSource,
-  rankCoverageContributors,
+  rankExactCoverageContributors,
   rangesCoverViewport,
   resolveForcedCoverageLevel,
   selectCompleteSupportOutputLevel,
@@ -2118,29 +2116,6 @@ export class TileEngineDriver {
     return revision;
   }
 
-  private composeFinestCoveringCoverage(
-    view: Viewport,
-    coordinatorLevel: number
-  ): { signal: CoverageSignal; level: number } | undefined {
-    const px = this.lastPresentationViewportPx ?? view.viewportPx;
-    const span = Math.max(1, view.globalEnd - view.globalStart);
-    const bpPerPx = span / Math.max(1, px);
-    const maxLevel = maxLevelForAssembly(this.assembly);
-    const displayFloor = Math.floor(Math.log2(Math.max(1, bpPerPx)));
-    let floorLevel = Math.max(0, Math.min(maxLevel, Math.min(displayFloor, coordinatorLevel - 1)));
-    const forcedCoverageLevel = readForcedCoverageLevelForTestBridge(import.meta.env);
-    if (forcedCoverageLevel !== null) {
-      floorLevel = Math.max(0, Math.min(maxLevel, forcedCoverageLevel));
-    }
-    for (let level = floorLevel; level <= maxLevel; level++) {
-      const signal = this.composeCoverageSignal(view, level);
-      if (signal && coverageSignalCoversViewport(signal, view)) {
-        return { signal, level };
-      }
-    }
-    return undefined;
-  }
-
   private shouldUseReadsDerivedCoverage(
     forcedLevel: number | undefined,
     records: ReadonlyArray<PileupRecord> | undefined
@@ -2211,11 +2186,8 @@ export class TileEngineDriver {
 
     const bins = new Array<number>(totalBins).fill(0);
     const covered = new Uint8Array(totalBins);
-    const useMeanPool = true;
-    const usedCoarserThanOutput = false;
-    const contributors = rankCoverageContributors(
-      collectValidExactSlicesByResolution(perLevel),
-      new Map()
+    const contributors = rankExactCoverageContributors(
+      collectValidExactSlicesByResolution(perLevel)
     );
 
     if (useReads && records) {
@@ -2240,7 +2212,7 @@ export class TileEngineDriver {
       view,
       bins,
       covered,
-      useMeanPool,
+      useMeanPool: true,
     });
 
     if (covered.some((value) => value !== 1)) return undefined;
@@ -2253,7 +2225,7 @@ export class TileEngineDriver {
         maxDepth: maxBinValue(bins),
         depthPercentiles: this.depthPercentiles ?? undefined,
         provenance: {
-          exact: !usedCoarserThanOutput,
+          exact: true,
           method: useReads ? 'resampled-reads-plus-coverage' : 'resolution-ranked-source-merge',
           source: 'tile-engine',
         },
@@ -2312,74 +2284,12 @@ export class TileEngineDriver {
     return false;
   }
 
-  private composeCurrentCoverageFromFinerResident(
-    view: Viewport,
-    level: number,
-    residentCoverages: ReadonlyArray<{ level: number; coverage: CoverageSignal }>
-  ): CoverageSignal | undefined {
-    const targetBin = binBp(level);
-    const finerResident = this.selectFinerResidentCoverage(residentCoverages, level);
-    if (!finerResident) return undefined;
-    const drawBandView = this.coverageDrawBandView(view);
-    const coverageView = coverageSignalCoversViewport(finerResident.coverage, drawBandView)
-      ? drawBandView
-      : view;
-    const readyTiles = this.readyCoverageSlicesForLevel(coverageView, level).filter(
-      (tile) => tile.binSize === targetBin
-    );
-    return this.composeDerivedFromFinerCoverage(
-      coverageView,
-      targetBin,
-      finerResident.coverage,
-      readyTiles,
-      {
-        exact: true,
-        method: 'target-grid-derived-from-finer',
-        source: 'tile-engine',
-        sourceLevel: finerResident.level,
-        sourceBinSize: finerResident.coverage.binSize,
-      }
-    );
-  }
-
-  private selectFinerResidentCoverage(
-    residentCoverages: ReadonlyArray<{ level: number; coverage: CoverageSignal }>,
-    targetLevel: number
-  ): { level: number; coverage: CoverageSignal } | undefined {
-    const targetBin = binBp(targetLevel);
-    return [...residentCoverages]
-      .filter(
-        (candidate) =>
-          candidate.level < targetLevel &&
-          candidate.coverage.binSize > 0 &&
-          candidate.coverage.binSize < targetBin
-      )
-      .sort(
-        (a, b) =>
-          residentBinDistance(a.coverage.binSize, targetBin) -
-            residentBinDistance(b.coverage.binSize, targetBin) ||
-          b.coverage.binSize - a.coverage.binSize ||
-          coverageSpan(b.coverage) - coverageSpan(a.coverage)
-      )[0];
-  }
-
-  private readyCoverageSlicesForLevel(view: Viewport, level: number): ReadyCoverageSlice[] {
-    return this.exactCoverageSlicesForLevel(view, level);
-  }
-
-  private readyContinuousCoverageBandForLevel(
-    requiredView: Viewport,
-    level: number
-  ): ReadyCoverageSlice[] | undefined {
-    return this.readyContinuousCoverageComponentForLevel(requiredView, requiredView, level);
-  }
-
   private readyContinuousCoverageComponentForLevel(
     searchView: Viewport,
     requiredView: Viewport,
     level: number
   ): ReadyCoverageSlice[] | undefined {
-    const slices = this.readyCoverageSlicesForLevel(searchView, level);
+    const slices = this.exactCoverageSlicesForLevel(searchView, level);
     if (slices.length === 0) return undefined;
     const candidates = coverageSliceComponents(slices)
       .filter(
@@ -2441,66 +2351,6 @@ export class TileEngineDriver {
         source: 'tile-engine',
       },
     };
-  }
-
-  private composeDerivedFromFinerCoverage(
-    view: Viewport,
-    signalBin: number,
-    finerResident: CoverageSignal,
-    readyTiles: ReadyCoverageSlice[],
-    provenance: NonNullable<CoverageSignal['provenance']>
-  ): CoverageSignal | undefined {
-    if (!(finerResident.binSize > 0) || finerResident.binSize >= signalBin) return undefined;
-
-    const signalStart = Math.floor(view.globalStart / signalBin) * signalBin;
-    const signalEnd = Math.ceil(view.globalEnd / signalBin) * signalBin;
-    const totalBins = Math.max(1, Math.ceil((signalEnd - signalStart) / signalBin));
-    const bins = new Array<number>(totalBins).fill(0);
-    let maxDepth = 0;
-
-    for (let i = 0; i < bins.length; i++) {
-      const binStart = signalStart + i * signalBin;
-      const binEnd = binStart + signalBin;
-      const value = maxCoverageValue(finerResident, binStart, binEnd);
-      bins[i] = value;
-      if (value > maxDepth) maxDepth = value;
-    }
-    if (readyTiles.length > 0) {
-      overwriteCoverageSlices(readyTiles, signalStart, signalBin, bins);
-      maxDepth = maxBinValue(bins);
-    }
-
-    return {
-      startBp: signalStart,
-      bins,
-      binSize: signalBin,
-      maxDepth,
-      provenance,
-    };
-  }
-
-  private collectResidentCoverageCandidates(
-    view: Viewport,
-    targetLevel: number
-  ): Array<{ level: number; coverage: CoverageSignal }> {
-    const candidates: Array<{ level: number; coverage: CoverageSignal }> = [];
-
-    for (const [level, surfaces] of this.residentCoverageByLevel.entries()) {
-      for (const surface of surfaces) {
-        if (!coverageSignalCoversViewport(surface.coverage, view)) continue;
-        candidates.push({ level, coverage: surface.coverage });
-      }
-    }
-
-    for (const level of this.exactCoverageLevels()) {
-      if (level === targetLevel) continue;
-      const coverage = this.composeCoverageSignal(view, level);
-      if (!coverage || !coverageSignalCoversViewport(coverage, view)) continue;
-      this.rememberResidentCoverage(level, coverage);
-      candidates.push({ level, coverage });
-    }
-
-    return candidates;
   }
 
   private rememberResidentCoverage(level: number, coverage: CoverageSignal): void {
@@ -3617,11 +3467,6 @@ function contiguousReadTilesCoveringViewport(
     componentEnd = tile.tileEndBp;
   }
   return finishComponent() ?? [];
-}
-
-function residentBinDistance(residentBinSize: number, targetBinSize: number): number {
-  if (!(residentBinSize > 0) || !(targetBinSize > 0)) return Number.POSITIVE_INFINITY;
-  return Math.abs(Math.log2(residentBinSize / targetBinSize));
 }
 
 function chromFromSourceId(sourceId: string): string | null {
