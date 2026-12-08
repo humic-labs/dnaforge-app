@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { COMMAND_IDS, useCommandRegistry } from '../commands';
 import { useCommandHandler } from '../commands/useCommandHandler';
+import { requestTabsClose, tabsForGroupClose } from '../features/canvas/artifact-document-lifecycle';
 import { useCanvasStore } from '../features/canvas/store';
 import type { Tab } from '../features/canvas/types';
 import { matchesAppShortcut } from './shortcutRegistry';
@@ -39,7 +40,11 @@ export function useAppShortcutActions(onGoToFile: () => void): void {
       const panelId = canvas.focusedPanelId;
       const panel = panelId ? canvas.panels[panelId] : undefined;
       if (!panelId || !panel?.activeTabId) return false;
-      canvas.closeOtherTabs(panelId, panel.activeTabId);
+      const anchor = panel.tabs.findIndex((tab) => tab.id === panel.activeTabId);
+      if (anchor >= 0) {
+        const others = tabsForGroupClose(panel.tabs, 'others', anchor, (tab) => Boolean(tab.isDirty));
+        requestTabsClose(panelId, others.map((tab) => tab.id));
+      }
       return true;
     },
     { surfaceId: 'workspace' }
