@@ -1,3 +1,4 @@
+import { getFilename } from './file-path-parts';
 import { isComputeRecoveryBackingPath } from './compute-result-path';
 import { isForgePackageMetaPath } from './forge-package-path';
 import {
@@ -22,13 +23,8 @@ const MMCIF_EXTENSIONS = new Set(['cif', 'mmcif', 'mcif']);
 const NOTEBOOK_PACKAGE_META_NAME = 'notebook.json';
 const PLASMID_PACKAGE_META_NAME = 'plasmid.json';
 
-function basename(filePath: string): string {
-  const separator = Math.max(filePath.lastIndexOf('/'), filePath.lastIndexOf('\\'));
-  return separator >= 0 ? filePath.slice(separator + 1) : filePath;
-}
-
 export function isPrimerArtifactPath(filePath: string): boolean {
-  return basename(filePath).toLowerCase().endsWith('.primer.json');
+  return getFilename(filePath).toLowerCase().endsWith('.primer.json');
 }
 
 const MANAGED_DISCOVERY_EXCLUDED_DIRECTORIES = new Set([
@@ -59,7 +55,7 @@ export function isManagedPrimerArtifactPath(relPath: string): boolean {
 }
 
 export function inferCatalogFileKind(filePath: string): string {
-  const lowerName = basename(filePath).toLowerCase();
+  const lowerName = getFilename(filePath).toLowerCase();
   if (lowerName.endsWith(MOLECULAR_DOCUMENT_FILE_SUFFIX)) return 'dnaforge-molecular-document';
   if (lowerName.endsWith(ENTITY_RECORD_ARTIFACT_SUFFIX)) return 'waypoint-entity';
   if (lowerName.endsWith('.wpnote.json')) return 'waypoint-notebook';

@@ -1,3 +1,4 @@
+import { getExtension, getFilename } from '../shared/file-path-parts';
 import { TABULAR_DATA_EXTENSIONS } from '../shared/tabular-file-types';
 import {
   ENTITY_RECORD_ARTIFACT_SUFFIX,
@@ -15,6 +16,7 @@ import { isForgePackageMetaPath } from '../shared/forge-package-path';
 import { SEQUENCE_PACKAGE_META_ALIASES } from '../shared/sequence-package-contract';
 import type { TypedDocumentKind } from '../shared/document-availability';
 
+export { getExtension, getFilename };
 export { getStructureFileFormat, type StructureFileFormat } from '../shared/scientific-file-types';
 
 const IMAGE_EXTENSIONS = new Set([
@@ -30,24 +32,16 @@ const IMAGE_EXTENSIONS = new Set([
   'tif',
 ]);
 
+const DESIGN_FILE_SUFFIX = '.wpdesign.json';
+
 const HTML_EXTENSIONS = new Set(['html', 'htm']);
 
-const TEXT_EXTENSIONS = new Set([
-  'txt',
-  'text',
-  'log',
-  'md',
-  'markdown',
-  'json',
-  'yaml',
-  'yml',
-  'toml',
-  'xml',
-  'py',
+const TEXT_CODE_EXTENSIONS = [
   'js',
+  'jsx',
   'ts',
   'tsx',
-  'jsx',
+  'py',
   'rs',
   'go',
   'java',
@@ -61,7 +55,6 @@ const TEXT_EXTENSIONS = new Set([
   'kt',
   'scala',
   'r',
-  'R',
   'sh',
   'bash',
   'zsh',
@@ -70,6 +63,21 @@ const TEXT_EXTENSIONS = new Set([
   'scss',
   'sass',
   'less',
+  'json',
+  'yaml',
+  'yml',
+  'toml',
+  'xml',
+];
+
+const TEXT_EXTENSIONS = new Set([
+  ...TEXT_CODE_EXTENSIONS,
+  'txt',
+  'text',
+  'log',
+  'md',
+  'markdown',
+  'R',
   'ini',
   'cfg',
   'conf',
@@ -85,43 +93,7 @@ const ARCHIVE_EXTENSIONS = new Set(['zip', 'tar', 'gz', 'tgz', 'bz2', 'xz', 'zst
 
 const SPREADSHEET_EXTENSIONS = new Set(['csv', 'tsv', 'xls', 'xlsx', 'ods', 'numbers']);
 
-const CODE_EXTENSIONS = new Set([
-  'js',
-  'jsx',
-  'ts',
-  'tsx',
-  'mjs',
-  'cjs',
-  'py',
-  'rs',
-  'go',
-  'java',
-  'c',
-  'cc',
-  'cpp',
-  'h',
-  'hpp',
-  'rb',
-  'php',
-  'swift',
-  'kt',
-  'scala',
-  'r',
-  'sh',
-  'bash',
-  'zsh',
-  'fish',
-  'css',
-  'scss',
-  'sass',
-  'less',
-  'json',
-  'yaml',
-  'yml',
-  'toml',
-  'xml',
-  'sql',
-]);
+const CODE_EXTENSIONS = new Set([...TEXT_CODE_EXTENSIONS, 'mjs', 'cjs', 'cc', 'sql']);
 
 const DOC_TEXT_EXTENSIONS = new Set(['txt', 'text', 'log', 'md', 'markdown', 'rst', 'rtf']);
 
@@ -139,24 +111,10 @@ const TEXT_FILENAMES = new Set([
   '.env',
 ]);
 
-export function getExtension(path: string): string | null {
-  const filename = getFilename(path);
-  const lastDot = filename.lastIndexOf('.');
-  if (lastDot === -1 || lastDot === 0 || lastDot === filename.length - 1) {
-    return null;
-  }
-  return filename.slice(lastDot + 1).toLowerCase();
-}
-
-export function getFilename(path: string): string {
-  return path.split(/[\\/]/u).pop() ?? path;
-}
-
 export function getTabTypeForFile(path: string) {
   if (isForgePackageMetaPath(path, 'table.json')) return 'table';
   const ext = getExtension(path);
-  const filename = getFilename(path);
-  const lowerFilename = filename.toLowerCase();
+  const lowerFilename = getFilename(path).toLowerCase();
 
   if (lowerFilename.endsWith(MOLECULAR_DOCUMENT_FILE_SUFFIX)) return 'structure';
 
@@ -164,7 +122,7 @@ export function getTabTypeForFile(path: string) {
     return 'page';
   }
 
-  if (lowerFilename.endsWith('.wpdesign.json')) {
+  if (lowerFilename.endsWith(DESIGN_FILE_SUFFIX)) {
     return 'design';
   }
 
@@ -191,7 +149,7 @@ export function getTabTypeForFile(path: string) {
     return 'structure';
   }
 
-  if (isSequenceFile(path)) {
+  if (isBiologyFile(path)) {
     return 'sequence';
   }
 
@@ -209,14 +167,6 @@ export function getTabTypeForFile(path: string) {
 
   if (ext && TABULAR_DATA_EXTENSIONS.has(ext)) {
     return 'table';
-  }
-
-  if (ext && TEXT_EXTENSIONS.has(ext)) {
-    return 'text';
-  }
-
-  if (TEXT_FILENAMES.has(filename)) {
-    return 'text';
   }
 
   return 'text';
@@ -263,10 +213,6 @@ export function isTypedDocumentCandidate(path: string): boolean {
 }
 
 export function isBiologyFile(path: string): boolean {
-  return isSequenceFile(path);
-}
-
-function isSequenceFile(path: string): boolean {
   return isSupportedSequencePath(path);
 }
 
@@ -319,11 +265,11 @@ export type FileIconCategory =
 
 export function getFileIconCategory(path: string): FileIconCategory {
   if (isForgePackageMetaPath(path, 'table.json')) return 'spreadsheet';
-  if (getTabTypeForFile(path) === 'design') return 'design';
   const ext = getExtension(path);
   const filename = getFilename(path);
 
   const lowerFilename = filename.toLowerCase();
+  if (lowerFilename.endsWith(DESIGN_FILE_SUFFIX)) return 'design';
   if (lowerFilename.endsWith(TRACK_VIEW_FILE_SUFFIX)) return 'genome';
   if (lowerFilename.endsWith(MOLECULAR_DOCUMENT_FILE_SUFFIX)) return 'molecular-document';
   if (lowerFilename.endsWith('.wpnote.json')) {
@@ -332,7 +278,7 @@ export function getFileIconCategory(path: string): FileIconCategory {
 
   if (isStructureFile(path)) return 'structure';
 
-  if (isSequenceFile(path)) return 'biology';
+  if (isBiologyFile(path)) return 'biology';
 
   if (ext) {
     if (HTML_EXTENSIONS.has(ext)) return 'web';
@@ -490,7 +436,6 @@ export function getLanguageForFile(path: string): string {
 
   if (filename === 'Dockerfile') return 'docker';
   if (filename === 'Makefile') return 'makefile';
-  if (filename.startsWith('.')) return 'plaintext';
 
   return 'plaintext';
 }
