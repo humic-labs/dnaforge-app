@@ -12,11 +12,8 @@ import {
   prepareWorkspaceRendererMutation,
   abortWorkspaceRendererMutation,
   handleWorkspaceRendererMutationWithStores,
+  handleWorkspaceSyncReplicaLifecycleWithStores,
 } from './workspace-renderer-mutation';
-import {
-  prepareWorkspaceSyncReplicaInRenderer,
-  abortWorkspaceSyncReplicaInRenderer,
-} from './workspace-sync-renderer-refresh';
 import {
   beginWorkspaceEditorWrite,
   registerWorkspaceEditorBlocker,
@@ -41,9 +38,9 @@ beforeAll(async () => {
 });
 afterEach(() => {
   abortWorkspaceRendererMutation(PREPARING);
-  abortWorkspaceSyncReplicaInRenderer({
+  abortWorkspaceRendererMutation({
     deliveryId: 'cloud-delivery',
-    workspaceUuid: 'cloud-uuid',
+    workspaceRoot: PREPARING.workspaceRoot,
   });
   usePageStore.setState({ dirtyIds: new Set() });
   useSequenceStore.getState().clearAll();
@@ -196,10 +193,10 @@ describe('shared workspace renderer mutation protection', () => {
     const finish = beginWorkspaceEditorWrite({ entityId: 'note-1' });
     finish();
   });
-  it('does not let Undo and sync hold separate freezes for the same workspace root', () => {
+  it('does not let Undo and sync hold separate freezes for the same workspace root', async () => {
     prepareWorkspaceRendererMutation(PREPARING);
-    expect(() =>
-      prepareWorkspaceSyncReplicaInRenderer({
+    await expect(
+      handleWorkspaceSyncReplicaLifecycleWithStores({
         phase: 'preparing',
         deliveryId: 'cloud-delivery',
         workspaceUuid: 'cloud-uuid',
@@ -208,7 +205,7 @@ describe('shared workspace renderer mutation protection', () => {
         affectedNotebookIds: [],
         affectedDesignIds: [],
       })
-    ).toThrow(/already/);
+    ).rejects.toThrow(/already/);
   });
   it('refuses dirty notebooks without leaving a generation or input freeze behind', () => {
     usePageStore.setState({ dirtyIds: new Set(['note-1']) });

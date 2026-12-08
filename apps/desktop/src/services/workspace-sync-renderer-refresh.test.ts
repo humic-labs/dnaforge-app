@@ -1,3 +1,4 @@
+import { cloudWorkspaceApplied } from '../shared/cloud-workspace-mutation';
 // @vitest-environment jsdom
 import { userMessage } from '@waypoint/user-messages';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -19,11 +20,10 @@ import {
 import { setMockFileContent } from '../test/platform-mocks';
 import { initPlatform } from '../platform';
 import {
-  abortWorkspaceSyncReplicaInRenderer,
+  abortWorkspaceRendererMutation,
   handleWorkspaceSyncReplicaLifecycleWithStores,
-  prepareWorkspaceSyncReplicaInRenderer,
-  refreshWorkspaceSyncReplicaInRenderer,
-} from './workspace-sync-renderer-refresh';
+  refreshWorkspaceRendererMutation,
+} from './workspace-renderer-mutation';
 
 const EVENT: WorkspaceSyncReplicaAppliedEvent = {
   deliveryId: 'delivery-a',
@@ -37,6 +37,13 @@ const EVENT: WorkspaceSyncReplicaAppliedEvent = {
   affectedNotebookIds: ['notebook-updated', 'notebook-deleted'],
   affectedDesignIds: [],
   deletedDesignIds: [],
+};
+
+const applied = {
+  ...cloudWorkspaceApplied(EVENT),
+  phase: EVENT.phase,
+  deliveryId: EVENT.deliveryId,
+  mutationToken: EVENT.mutationToken,
 };
 
 const PREPARING: WorkspaceSyncReplicaPreparingEvent = {
@@ -54,7 +61,7 @@ beforeAll(async () => {
 });
 
 afterEach(() => {
-  abortWorkspaceSyncReplicaInRenderer(PREPARING);
+  abortWorkspaceRendererMutation(PREPARING);
   stopDesignArtifactMirroring();
   usePageStore.setState({ dirtyIds: new Set() });
   useSequenceStore.setState({ dirtyPaths: {} });
@@ -89,7 +96,7 @@ describe('refreshWorkspaceSyncReplicaInRenderer', () => {
     const closeTab = vi.fn();
     const reconcileWorkspace = vi.fn();
 
-    await refreshWorkspaceSyncReplicaInRenderer(EVENT, {
+    await refreshWorkspaceRendererMutation(applied, {
       reloadPages,
       sequenceDocumentIdForPath: (path) =>
         path.endsWith('changed.gb')
@@ -136,7 +143,7 @@ describe('refreshWorkspaceSyncReplicaInRenderer', () => {
     const closeTab = vi.fn();
     const reconcileWorkspace = vi.fn();
     await expect(
-      refreshWorkspaceSyncReplicaInRenderer(EVENT, {
+      refreshWorkspaceRendererMutation(applied, {
         reloadPages: async () => {
           throw new Error('database unavailable');
         },
@@ -187,7 +194,7 @@ describe('refreshWorkspaceSyncReplicaInRenderer', () => {
       deletedDesignIds: ['design-deleted'],
     };
 
-    prepareWorkspaceSyncReplicaInRenderer(preparing);
+    await handleWorkspaceSyncReplicaLifecycleWithStores(preparing);
     await handleWorkspaceSyncReplicaLifecycleWithStores(applied);
 
     expect(useDesignStore.getState().designs['design-updated']?.name).toBe('Remote');
@@ -207,7 +214,7 @@ describe('refreshWorkspaceSyncReplicaInRenderer', () => {
       affectedDesignIds: ['design-local'],
     };
 
-    prepareWorkspaceSyncReplicaInRenderer(preparing);
+    await handleWorkspaceSyncReplicaLifecycleWithStores(preparing);
     await handleWorkspaceSyncReplicaLifecycleWithStores({
       deliveryId: preparing.deliveryId,
       phase: 'aborted',
@@ -236,7 +243,7 @@ describe('refreshWorkspaceSyncReplicaInRenderer', () => {
         })
       );
       const preparing = { ...PREPARING, affectedNotebookIds: [], affectedDesignIds: [id] };
-      prepareWorkspaceSyncReplicaInRenderer(preparing);
+      await handleWorkspaceSyncReplicaLifecycleWithStores(preparing);
       await handleWorkspaceSyncReplicaLifecycleWithStores({
         ...EVENT,
         affectedNotebookIds: [],
@@ -258,7 +265,7 @@ describe('refreshWorkspaceSyncReplicaInRenderer', () => {
       affectedNotebookIds: [],
       affectedDesignIds: [],
     };
-    prepareWorkspaceSyncReplicaInRenderer(preparing);
+    await handleWorkspaceSyncReplicaLifecycleWithStores(preparing);
 
     await handleWorkspaceSyncReplicaLifecycleWithStores({
       ...EVENT,
@@ -279,7 +286,7 @@ describe('refreshWorkspaceSyncReplicaInRenderer', () => {
     ]);
   });
 
-  it('freezes input before acknowledging preparation and releases only on abort', () => {
+  it('freezes input before acknowledging preparation and releases only on abort', async () => {
     const pageRoot = document.createElement('div');
     pageRoot.dataset.pageId = 'notebook-updated';
     const focused = document.createElement('input');
@@ -288,13 +295,13 @@ describe('refreshWorkspaceSyncReplicaInRenderer', () => {
     focused.focus();
     expect(document.activeElement).toBe(focused);
 
-    prepareWorkspaceSyncReplicaInRenderer(PREPARING);
+    await handleWorkspaceSyncReplicaLifecycleWithStores(PREPARING);
     expect(document.activeElement).not.toBe(focused);
     const blocked = new Event('beforeinput', { bubbles: true, cancelable: true });
     focused.dispatchEvent(blocked);
     expect(blocked.defaultPrevented).toBe(true);
 
-    abortWorkspaceSyncReplicaInRenderer(PREPARING);
+    abortWorkspaceRendererMutation(PREPARING);
     const released = new Event('beforeinput', { bubbles: true, cancelable: true });
     focused.dispatchEvent(released);
     expect(released.defaultPrevented).toBe(false);
@@ -302,7 +309,7 @@ describe('refreshWorkspaceSyncReplicaInRenderer', () => {
   });
 
   it('releases the input freeze when an applied lifecycle refresh fails', async () => {
-    prepareWorkspaceSyncReplicaInRenderer(PREPARING);
+    await handleWorkspaceSyncReplicaLifecycleWithStores(PREPARING);
     usePageStore.setState({ dirtyIds: new Set(['notebook-updated']) });
 
     await expect(handleWorkspaceSyncReplicaLifecycleWithStores(EVENT)).rejects.toThrow(
@@ -314,7 +321,7 @@ describe('refreshWorkspaceSyncReplicaInRenderer', () => {
     expect(released.defaultPrevented).toBe(false);
   });
 
-  it('does not blur or block a dirty notebook from another workspace', () => {
+  it('does not blur or block a dirty notebook from another workspace', async () => {
     const otherPage = document.createElement('div');
     otherPage.dataset.pageId = 'notebook-other-workspace';
     const input = document.createElement('input');
@@ -323,7 +330,7 @@ describe('refreshWorkspaceSyncReplicaInRenderer', () => {
     input.focus();
     usePageStore.setState({ dirtyIds: new Set(['notebook-other-workspace']) });
 
-    expect(() => prepareWorkspaceSyncReplicaInRenderer(PREPARING)).not.toThrow();
+    await expect(handleWorkspaceSyncReplicaLifecycleWithStores(PREPARING)).resolves.toBeUndefined();
     expect(document.activeElement).toBe(input);
     const usable = new Event('beforeinput', { bubbles: true, cancelable: true });
     input.dispatchEvent(usable);
@@ -332,14 +339,14 @@ describe('refreshWorkspaceSyncReplicaInRenderer', () => {
     otherPage.remove();
   });
 
-  it('blocks pointer-driven formatting inside an affected notebook', () => {
+  it('blocks pointer-driven formatting inside an affected notebook', async () => {
     const pageRoot = document.createElement('div');
     pageRoot.dataset.pageId = 'notebook-updated';
     const formattingButton = document.createElement('button');
     pageRoot.append(formattingButton);
     document.body.append(pageRoot);
 
-    prepareWorkspaceSyncReplicaInRenderer(PREPARING);
+    await handleWorkspaceSyncReplicaLifecycleWithStores(PREPARING);
     const click = new MouseEvent('click', { bubbles: true, cancelable: true });
     formattingButton.dispatchEvent(click);
 
@@ -347,27 +354,29 @@ describe('refreshWorkspaceSyncReplicaInRenderer', () => {
     pageRoot.remove();
   });
 
-  it('rejects preparation when an editor is already dirty and leaves input usable', () => {
+  it('rejects preparation when an editor is already dirty and leaves input usable', async () => {
     usePageStore.setState({ dirtyIds: new Set(['notebook-updated']) });
-    expect(() => prepareWorkspaceSyncReplicaInRenderer(PREPARING)).toThrow('unsaved changes');
+    await expect(handleWorkspaceSyncReplicaLifecycleWithStores(PREPARING)).rejects.toThrow(
+      'unsaved changes'
+    );
     const input = new Event('beforeinput', { bubbles: true, cancelable: true });
     document.dispatchEvent(input);
     expect(input.defaultPrevented).toBe(false);
   });
 
-  it('rejects preparation while an affected design mirror is still pending', () => {
+  it('rejects preparation while an affected design mirror is still pending', async () => {
     startDesignArtifactMirroring();
     useDesignStore.setState({
       designs: { 'design-updated': design('design-updated', 'Local pending') },
       activeDesignId: 'design-updated',
     });
 
-    expect(() =>
-      prepareWorkspaceSyncReplicaInRenderer({
+    await expect(
+      handleWorkspaceSyncReplicaLifecycleWithStores({
         ...PREPARING,
         affectedNotebookIds: [],
         affectedDesignIds: ['design-updated'],
       })
-    ).toThrow('unsaved changes');
+    ).rejects.toThrow('unsaved changes');
   });
 });
