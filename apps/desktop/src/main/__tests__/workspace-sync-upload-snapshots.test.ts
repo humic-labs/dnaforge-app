@@ -1,4 +1,5 @@
 import '../../test/fixtures/database-electron';
+import { testSnapshot } from './workspace-sync-bundle-fixture';
 import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -14,10 +15,8 @@ import {
 import { createRevisionGraph, parseRefName, parseWorkspaceId } from '@waypoint/workspace-revisions';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
-  resolveWorkspaceSyncBundleLimits,
   workspaceSyncBundleHashInput,
   workspaceSyncManifestHashInput,
-  type WorkspaceSyncBundleV1,
   type WorkspaceSyncBundleV3,
   type WorkspaceSyncManifestV1,
 } from '@waypoint/share-bundle';
@@ -823,60 +822,6 @@ describe('durable workspace sync upload snapshots', () => {
     });
   }
 });
-
-function testSnapshot(content: string): WorkspaceSyncSnapshot {
-  const sizeBytes = Buffer.byteLength(content, 'utf8');
-  const bundle: WorkspaceSyncBundleV1 = {
-    schemaVersion: 1,
-    capturedAt: '2026-08-25T00:00:00.000Z',
-    workspace: { id: 'workspace-a', name: 'Project A' },
-    files: [
-      {
-        id: 'file-a',
-        relativePath: 'design.gb',
-        name: 'design.gb',
-        kind: 'genbank',
-        contentType: 'text/plain',
-        sizeBytes,
-        sha256: sha256(content),
-        content,
-      },
-    ],
-    excludedSummary: {
-      unsupported: { count: 0, bytesApprox: 0 },
-      'private-raw-data': { count: 0, bytesApprox: 0 },
-      'reference-pointer': { count: 0, bytesApprox: 0 },
-      'file-too-large': { count: 0, bytesApprox: 0 },
-      'bundle-too-large': { count: 0, bytesApprox: 0 },
-    },
-    limits: resolveWorkspaceSyncBundleLimits(),
-    provenance: {
-      source: 'dnaforge-desktop',
-      appVersion: '0.8.1',
-      contentSha256: '0'.repeat(64),
-    },
-  };
-  const contentSha256 = sha256(workspaceSyncBundleHashInput(bundle));
-  bundle.provenance.contentSha256 = contentSha256;
-  return {
-    workspaceId: 1,
-    workspaceUuid: 'workspace-a',
-    repoPath: '/managed/workspace-a/repo',
-    bundle,
-    contentSha256,
-    bundleSizeBytes: Buffer.byteLength(JSON.stringify(bundle), 'utf8'),
-    includedFileCount: 1,
-    includedBytes: sizeBytes,
-    excludedSummary: bundle.excludedSummary,
-    statusExcludedSummary: {
-      unsupportedCount: 0,
-      privateRawDataCount: 0,
-      referencePointerCount: 0,
-      fileTooLargeCount: 0,
-      bundleTooLargeCount: 0,
-    },
-  };
-}
 
 function sha256(value: string): string {
   return createHash('sha256').update(value, 'utf8').digest('hex');

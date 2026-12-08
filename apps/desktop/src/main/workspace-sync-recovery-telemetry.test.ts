@@ -1,12 +1,7 @@
 import '../test/fixtures/database-electron';
-import { createHash } from 'node:crypto';
+import { testSnapshot } from './__tests__/workspace-sync-bundle-fixture';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type Database from 'better-sqlite3';
-import {
-  resolveWorkspaceSyncBundleLimits,
-  workspaceSyncBundleHashInput,
-  type WorkspaceSyncBundleV1,
-} from '@waypoint/share-bundle';
 import type { OptionalTelemetryOrigin } from '../shared/analytics-types';
 import { createTestDb, insertWorkspaceRow } from './__tests__/test-db';
 import { ensureSchema } from './schema';
@@ -389,61 +384,3 @@ describe('committed native recovery telemetry receipts', () => {
     ).toEqual({ value: 'preserve upload' });
   });
 });
-
-function testSnapshot(content: string): WorkspaceSyncSnapshot {
-  const sizeBytes = Buffer.byteLength(content, 'utf8');
-  const bundle: WorkspaceSyncBundleV1 = {
-    schemaVersion: 1,
-    capturedAt: '2026-08-25T00:00:00.000Z',
-    workspace: { id: 'workspace-a', name: 'Project A' },
-    files: [
-      {
-        id: 'file-a',
-        relativePath: 'design.gb',
-        name: 'design.gb',
-        kind: 'genbank',
-        contentType: 'text/plain',
-        sizeBytes,
-        sha256: sha256(content),
-        content,
-      },
-    ],
-    excludedSummary: {
-      unsupported: { count: 0, bytesApprox: 0 },
-      'private-raw-data': { count: 0, bytesApprox: 0 },
-      'reference-pointer': { count: 0, bytesApprox: 0 },
-      'file-too-large': { count: 0, bytesApprox: 0 },
-      'bundle-too-large': { count: 0, bytesApprox: 0 },
-    },
-    limits: resolveWorkspaceSyncBundleLimits(),
-    provenance: {
-      source: 'dnaforge-desktop',
-      appVersion: '0.8.1',
-      contentSha256: '0'.repeat(64),
-    },
-  };
-  const contentSha256 = sha256(workspaceSyncBundleHashInput(bundle));
-  bundle.provenance.contentSha256 = contentSha256;
-  return {
-    workspaceId: 1,
-    workspaceUuid: 'workspace-a',
-    repoPath: '/managed/workspace-a/repo',
-    bundle,
-    contentSha256,
-    bundleSizeBytes: Buffer.byteLength(JSON.stringify(bundle), 'utf8'),
-    includedFileCount: 1,
-    includedBytes: sizeBytes,
-    excludedSummary: bundle.excludedSummary,
-    statusExcludedSummary: {
-      unsupportedCount: 0,
-      privateRawDataCount: 0,
-      referencePointerCount: 0,
-      fileTooLargeCount: 0,
-      bundleTooLargeCount: 0,
-    },
-  };
-}
-
-function sha256(value: string): string {
-  return createHash('sha256').update(value, 'utf8').digest('hex');
-}

@@ -1,3 +1,4 @@
+import { bundleVersion, syncBundle, syncTextFile } from './workspace-sync-bundle-fixture';
 import { createSchemaTestDb } from './schema-test-db';
 import './workspace-sync-test-environment';
 import { userMessage } from '@waypoint/user-messages';
@@ -3259,14 +3260,7 @@ function orgRemoteSummary() {
 function latestResponse(bundle: WorkspaceSyncBundle) {
   return {
     workspaceId: REMOTE_WORKSPACE_ID,
-    version: {
-      id: REMOTE_VERSION_ID,
-      versionNumber: 3,
-      contentSha256: bundle.provenance.contentSha256,
-      sizeBytes: Buffer.byteLength(JSON.stringify(bundle), 'utf8'),
-      fileCount: bundle.files.length,
-      createdAt: '2026-07-08T00:00:00.000Z',
-    },
+    version: bundleVersion(bundle, REMOTE_VERSION_ID, 3),
     bundle,
   };
 }
@@ -3483,47 +3477,24 @@ function validBundleV1(): WorkspaceSyncBundleV1 {
       updatedAt: '2026-07-08T00:00:00.000Z',
     })
   );
-  const bundle: WorkspaceSyncBundleV1 = {
-    schemaVersion: 1,
-    capturedAt: '2026-07-08T00:00:00.000Z',
-    workspace: { id: 'workspace-a', name: 'Project A' },
-    files: [
-      {
-        id: 'legacy-notebook',
-        relativePath: 'Lab notes.wpnote.json',
-        name: 'Lab notes.wpnote.json',
-        kind: 'notebook',
-        contentType: 'application/json',
-        sizeBytes: Buffer.byteLength(legacyNotebook, 'utf8'),
-        sha256: sha256Hex(legacyNotebook),
-        content: legacyNotebook,
-      },
+  const bundle: WorkspaceSyncBundleV1 = syncBundle(
+    [
+      syncTextFile(
+        'legacy-notebook',
+        'Lab notes.wpnote.json',
+        'notebook',
+        legacyNotebook,
+        'application/json'
+      ),
     ],
-    excludedSummary: {
-      unsupported: { count: 0, bytesApprox: 0 },
-      'private-raw-data': { count: 0, bytesApprox: 0 },
-      'reference-pointer': { count: 0, bytesApprox: 0 },
-      'file-too-large': { count: 0, bytesApprox: 0 },
-      'bundle-too-large': { count: 0, bytesApprox: 0 },
-    },
-    limits: {
-      maxFileBytes: 2 * 1024 * 1024,
-      maxBundleBytes: 10 * 1024 * 1024,
-      maxFiles: 500,
-    },
-    provenance: {
-      source: 'dnaforge-desktop',
-      appVersion: '0.3.0',
-      contentSha256: '0'.repeat(64),
-    },
-  };
+    { appVersion: '0.3.0' }
+  );
   bundle.provenance.contentSha256 = sha256Hex(workspaceSyncBundleHashInput(bundle));
   return bundle;
 }
 
 function validBundle(): WorkspaceSyncBundleV2 {
   const content = 'LOCUS       pUC19              2686 bp    DNA     circular\nORIGIN\n//\n';
-  const fileSha = sha256Hex(content);
   const canonical = serializeNotebookMarkdown({
     identity: { id: 'page-1', title: 'Lab notes', formatVersion: 2 },
     content: { type: 'doc', content: [] },
@@ -3537,40 +3508,22 @@ function validBundle(): WorkspaceSyncBundleV2 {
     })
   );
   const bundle: WorkspaceSyncBundleV2 = {
-    schemaVersion: 2,
-    capturedAt: '2026-07-08T00:00:00.000Z',
-    workspace: { id: 'workspace-a', name: 'Project A' },
-    files: [
-      {
-        id: 'file-a',
-        relativePath: 'designs/pUC19.gb',
-        name: 'pUC19.gb',
-        kind: 'genbank',
-        contentType: 'text/plain',
-        sizeBytes: Buffer.byteLength(content, 'utf8'),
-        sha256: fileSha,
-        content,
-      },
-      {
-        id: 'notebook-metadata',
-        relativePath: 'Lab notes/.forge/notebook.json',
-        name: 'notebook.json',
-        kind: 'notebook',
-        contentType: 'application/json',
-        sizeBytes: Buffer.byteLength(metadata, 'utf8'),
-        sha256: sha256Hex(metadata),
-        content: metadata,
-      },
-      {
-        id: 'notebook-markdown',
-        relativePath: 'Lab notes/Lab notes.md',
-        name: 'Lab notes.md',
-        kind: 'notebook',
-        contentType: 'text/markdown',
-        sizeBytes: Buffer.byteLength(canonical.markdown, 'utf8'),
-        sha256: sha256Hex(canonical.markdown),
-        content: canonical.markdown,
-      },
+    ...syncBundle([
+      syncTextFile('file-a', 'designs/pUC19.gb', 'genbank', content),
+      syncTextFile(
+        'notebook-metadata',
+        'Lab notes/.forge/notebook.json',
+        'notebook',
+        metadata,
+        'application/json'
+      ),
+      syncTextFile(
+        'notebook-markdown',
+        'Lab notes/Lab notes.md',
+        'notebook',
+        canonical.markdown,
+        'text/markdown'
+      ),
       {
         id: 'binary-asset',
         relativePath: 'Lab notes/assets/model.bin',
@@ -3582,24 +3535,8 @@ function validBundle(): WorkspaceSyncBundleV2 {
         content: '/wCA',
         encoding: 'base64',
       },
-    ],
-    excludedSummary: {
-      unsupported: { count: 0, bytesApprox: 0 },
-      'private-raw-data': { count: 0, bytesApprox: 0 },
-      'reference-pointer': { count: 0, bytesApprox: 0 },
-      'file-too-large': { count: 0, bytesApprox: 0 },
-      'bundle-too-large': { count: 0, bytesApprox: 0 },
-    },
-    limits: {
-      maxFileBytes: 2 * 1024 * 1024,
-      maxBundleBytes: 10 * 1024 * 1024,
-      maxFiles: 500,
-    },
-    provenance: {
-      source: 'dnaforge-desktop',
-      appVersion: '0.4.0',
-      contentSha256: '0'.repeat(64),
-    },
+    ]),
+    schemaVersion: 2,
   };
   bundle.provenance.contentSha256 = sha256Hex(workspaceSyncBundleHashInput(bundle));
   return bundle;
@@ -3634,18 +3571,7 @@ function withOnlyReplacementGenBank<T extends WorkspaceSyncBundle>(bundle: T): T
   const replacement: T = {
     ...bundle,
     capturedAt: '2026-07-10T00:00:00.000Z',
-    files: [
-      {
-        id: 'replacement-file',
-        relativePath: 'designs/replacement.gb',
-        name: 'replacement.gb',
-        kind: 'genbank',
-        contentType: 'text/plain',
-        sizeBytes: Buffer.byteLength(content, 'utf8'),
-        sha256: sha256Hex(content),
-        content,
-      },
-    ],
+    files: [syncTextFile('replacement-file', 'designs/replacement.gb', 'genbank', content)],
     provenance: {
       ...bundle.provenance,
       contentSha256: '0'.repeat(64),
@@ -3662,16 +3588,13 @@ function withLegacyLimsExport<T extends WorkspaceSyncBundle>(bundle: T): T {
     capturedAt: '2026-07-10T00:00:00.000Z',
     files: [
       ...bundle.files.map((file) => ({ ...file })),
-      {
-        id: 'legacy-lims-manifest',
-        relativePath: '.waypoint/lims/manifest.json',
-        name: 'manifest.json',
-        kind: 'lims-manifest',
-        contentType: 'application/json',
-        sizeBytes: Buffer.byteLength(content, 'utf8'),
-        sha256: sha256Hex(content),
+      syncTextFile(
+        'legacy-lims-manifest',
+        '.waypoint/lims/manifest.json',
+        'lims-manifest',
         content,
-      },
+        'application/json'
+      ),
     ],
     provenance: {
       ...bundle.provenance,
@@ -3725,16 +3648,13 @@ function withAddedFile<T extends WorkspaceSyncBundle>(
     capturedAt: '2026-07-12T00:00:00.000Z',
     files: [
       ...bundle.files.map((file) => ({ ...file })),
-      {
-        id: input.id,
-        relativePath: input.relativePath,
-        name: input.relativePath.split('/').at(-1) ?? input.id,
-        kind: input.kind,
-        contentType: input.contentType ?? 'application/jsonl',
-        sizeBytes: Buffer.byteLength(input.content, 'utf8'),
-        sha256: sha256Hex(input.content),
-        content: input.content,
-      },
+      syncTextFile(
+        input.id,
+        input.relativePath,
+        input.kind,
+        input.content,
+        input.contentType ?? 'application/jsonl'
+      ),
     ],
     provenance: { ...bundle.provenance, contentSha256: '0'.repeat(64) },
   };
@@ -3769,26 +3689,20 @@ function addNotebookWithMissingPayload(bundle: WorkspaceSyncBundleV2): void {
     })
   );
   bundle.files.push(
-    {
-      id: 'corrupt-notebook-metadata',
-      relativePath: 'Z corrupt/.forge/notebook.json',
-      name: 'notebook.json',
-      kind: 'notebook',
-      contentType: 'application/json',
-      sizeBytes: Buffer.byteLength(metadata, 'utf8'),
-      sha256: sha256Hex(metadata),
-      content: metadata,
-    },
-    {
-      id: 'corrupt-notebook-markdown',
-      relativePath: 'Z corrupt/Z corrupt.md',
-      name: 'Z corrupt.md',
-      kind: 'notebook',
-      contentType: 'text/markdown',
-      sizeBytes: Buffer.byteLength(canonical.markdown, 'utf8'),
-      sha256: sha256Hex(canonical.markdown),
-      content: canonical.markdown,
-    }
+    syncTextFile(
+      'corrupt-notebook-metadata',
+      'Z corrupt/.forge/notebook.json',
+      'notebook',
+      metadata,
+      'application/json'
+    ),
+    syncTextFile(
+      'corrupt-notebook-markdown',
+      'Z corrupt/Z corrupt.md',
+      'notebook',
+      canonical.markdown,
+      'text/markdown'
+    )
   );
   bundle.provenance.contentSha256 = sha256Hex(workspaceSyncBundleHashInput(bundle));
 }

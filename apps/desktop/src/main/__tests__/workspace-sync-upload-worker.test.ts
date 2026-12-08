@@ -1,4 +1,5 @@
 import './workspace-sync-test-environment';
+import { syncBundle, syncTextFile } from './workspace-sync-bundle-fixture';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import {
@@ -3863,37 +3864,14 @@ function readyVersion(remoteVersionId: string, versionNumber: number, contentSha
 
 function bundleFor(workspaceUuid: string): WorkspaceSyncBundleV1 {
   const content = 'LOCUS       TEST                       1 bp    DNA\nORIGIN\n        1 a\n//\n';
-  const excludedSummary = {
-    unsupported: { count: 0, bytesApprox: 0 },
-    'private-raw-data': { count: 0, bytesApprox: 0 },
-    'reference-pointer': { count: 0, bytesApprox: 0 },
-    'file-too-large': { count: 0, bytesApprox: 0 },
-    'bundle-too-large': { count: 0, bytesApprox: 0 },
-  };
-  const bundle: WorkspaceSyncBundleV1 = {
-    schemaVersion: 1,
-    capturedAt: '2026-07-08T00:00:00.000Z',
-    workspace: { id: workspaceUuid, name: workspaceUuid },
-    files: [
-      {
-        id: 'file-test',
-        relativePath: 'design.gb',
-        name: 'design.gb',
-        kind: 'genbank',
-        contentType: 'text/plain',
-        sizeBytes: Buffer.byteLength(content, 'utf8'),
-        sha256: createHash('sha256').update(content, 'utf8').digest('hex'),
-        content,
-      },
-    ],
-    excludedSummary,
-    limits: resolveWorkspaceSyncBundleLimits(),
-    provenance: {
-      source: 'dnaforge-desktop',
+  const bundle: WorkspaceSyncBundleV1 = syncBundle(
+    [syncTextFile('file-test', 'design.gb', 'genbank', content)],
+    {
+      workspace: { id: workspaceUuid, name: workspaceUuid },
+      limits: resolveWorkspaceSyncBundleLimits(),
       appVersion: '1.0.0',
-      contentSha256: '0'.repeat(64),
-    },
-  };
+    }
+  );
   bundle.provenance.contentSha256 = createHash('sha256')
     .update(workspaceSyncBundleHashInput(bundle), 'utf8')
     .digest('hex');
