@@ -1,3 +1,4 @@
+import { decodeSortedIds, hasExactKeys, invalidBody } from './codec-validation';
 import type { CanonicalImportError, DecodedCanonicalRecord } from './codec-types';
 import type { RevisionGraphData, WorkspaceVersionRecord } from './graph';
 import {
@@ -6,9 +7,8 @@ import {
   parseWorkspaceResourceRootId,
   parseWorkspaceVersionId,
   type Result,
-  type WorkspaceVersionId,
 } from './identity';
-import type { ImmutableRecordKind, WorkspaceVersionView } from './types';
+import type { WorkspaceVersionView } from './types';
 import type { RadixNodeWrite } from './radix-map';
 import {
   decodeWorkspaceIndexNode,
@@ -52,7 +52,7 @@ export function decodeWorkspaceVersion(
     return invalidBody('workspace-version');
   }
   const parsedWorkspaceId = parseWorkspaceId(body.workspaceId);
-  const parentIds = decodeWorkspaceVersionIds(body.parentIds);
+  const parentIds = decodeSortedIds(body.parentIds, parseWorkspaceVersionId);
   const id = parseWorkspaceVersionId(decoded.id);
   const resourceRoot =
     body.resourceRoot === null
@@ -95,21 +95,6 @@ export function decodeWorkspaceVersion(
   };
 }
 
-function decodeWorkspaceVersionIds(values: readonly unknown[]): WorkspaceVersionId[] | null {
-  const result: WorkspaceVersionId[] = [];
-  let prior: string | null = null;
-  for (const value of values) {
-    if (typeof value !== 'string') return null;
-    const parsed = parseWorkspaceVersionId(value);
-    if (!parsed.ok || (prior !== null && deterministicCompare(prior, parsed.value) >= 0)) {
-      return null;
-    }
-    prior = parsed.value;
-    result.push(parsed.value);
-  }
-  return result;
-}
-
 export function collectRadixRecords(
   records: readonly DecodedCanonicalRecord[],
   kind: 'workspace-resource-map-node' | 'workspace-path-map-node'
@@ -146,24 +131,4 @@ export function rebuildWorkspaceIndexes(
     indexes = updated.value.indexes;
   }
   return { ok: true, value: indexes };
-}
-
-function invalidBody(recordKind: ImmutableRecordKind): Result<never, CanonicalImportError> {
-  return { ok: false, error: { kind: 'invalid-record-body', recordKind } };
-}
-
-function hasExactKeys(
-  value: Readonly<Record<string, unknown>>,
-  expected: readonly string[]
-): boolean {
-  const actual = Object.keys(value).sort(deterministicCompare);
-  const sortedExpected = [...expected].sort(deterministicCompare);
-  return (
-    actual.length === sortedExpected.length &&
-    actual.every((key, index) => key === sortedExpected[index])
-  );
-}
-
-function deterministicCompare(left: string, right: string): number {
-  return left < right ? -1 : left > right ? 1 : 0;
 }
