@@ -9,7 +9,6 @@ import {
   setMockFileContent,
 } from '../test/platform-mocks';
 import { legacyNotebookJson } from '../test/fixtures/legacy-notebook';
-import { initializeTestSchema } from '../test/initializeTestSchema';
 import {
   bindCatalogEntityToFile,
   getCatalogEventsForEntity,
@@ -38,7 +37,7 @@ import {
   writeNotebookArtifactSnapshot,
 } from './workspace-artifacts';
 import { readProjectMemory } from './project-memory';
-import { platform } from '../platform';
+import { initPlatform, platform } from '../platform';
 import { trackRendererEvent } from '../lib/analytics';
 import { contentFingerprint } from './entity-substrate/adapter';
 import { serializeNotebookMarkdown } from './notebook-markdown-codec';
@@ -66,7 +65,7 @@ describe('workspace artifacts', () => {
   beforeEach(async () => {
     vi.clearAllMocks();
     clearMockData();
-    await initializeTestSchema();
+    await initPlatform();
     vi.spyOn(platform().workspace, 'relocateEntityFile').mockImplementation(
       async ({ oldPath, newPath, workspaceRoot, mutationToken }) => {
         await platform().fs.rename(oldPath, newPath, mutationToken);
@@ -1877,7 +1876,7 @@ describe('workspace artifacts', () => {
 describe('assembly publication reconciliation', () => {
   beforeEach(async () => {
     clearMockData();
-    await initializeTestSchema();
+    await initPlatform();
   });
   afterEach(() => vi.restoreAllMocks());
 

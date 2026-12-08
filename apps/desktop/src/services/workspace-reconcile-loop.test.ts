@@ -1,7 +1,6 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { clearMockData, setFileTree, setMockFileContent } from '../test/platform-mocks';
-import { initializeTestSchema } from '../test/initializeTestSchema';
-import { platform } from '../platform';
+import { initPlatform, platform } from '../platform';
 import { resolveWorkspaceScope } from '../db/workspace-catalog';
 import { scopedProjectionId } from '../shared/workspace-scoped-identity';
 import {
@@ -15,7 +14,7 @@ import { reconcileWorkspaceRoot } from './workspace-reconcile';
 describe('Registry projection replay', () => {
   beforeEach(async () => {
     clearMockData();
-    await initializeTestSchema();
+    await initPlatform();
   });
   afterEach(() => vi.restoreAllMocks());
   it('replays the actual Registry projection tick 100 times without duplicate creation or a changed home', async () => {

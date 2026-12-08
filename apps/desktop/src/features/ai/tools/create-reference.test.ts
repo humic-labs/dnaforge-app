@@ -49,7 +49,7 @@ vi.mock('../../molecular-documents/public/references', () => ({
 
 import { createCreateReferenceTool, createReferenceSchemaForFolders } from './create-reference';
 import { execTool as executeTool, resetCanvasStore, setCanvasTabs } from './test-helpers';
-import { initializeTestSchema } from '../../../test/initializeTestSchema';
+import { initPlatform } from '../../../platform';
 import { createEntityReference, getEntityReference } from '../../../db/entity-references';
 import * as referenceDb from '../../../db/entity-references';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
@@ -138,7 +138,7 @@ function setupGenBankMocks() {
 
 describe('create_reference tool', () => {
   it('pins a named molecular selection to its saved view and exact story step', async () => {
-    await initializeTestSchema();
+    await initPlatform();
     const text = 'HEADER    PINNED GROUP\nEND\n';
     const scene = JSON.stringify({
       root: {
@@ -289,7 +289,7 @@ describe('create_reference tool', () => {
   beforeEach(async () => {
     mockLegacyDocument.mockReset();
     mockDocument.mockReset();
-    await initializeTestSchema();
+    await initPlatform();
     resetCanvasStore();
     mockPlatform.fs.exists.mockReset();
     mockPlatform.fs.readTextFile.mockReset();
@@ -1175,7 +1175,7 @@ describe('create_reference non-sequence files (multi-folder)', () => {
   ];
 
   beforeEach(async () => {
-    await initializeTestSchema();
+    await initPlatform();
     mockPlatform.fs.exists.mockReset();
     resetCanvasStore();
   });
@@ -1278,7 +1278,7 @@ describe('create_reference non-sequence files (multi-folder)', () => {
 
 describe('create_reference featureName resolution', () => {
   beforeEach(async () => {
-    await initializeTestSchema();
+    await initPlatform();
     mockPlatform.fs.exists.mockReset();
     mockPlatform.fs.readTextFile.mockReset();
     mockPlatform.fs.stat.mockReset();

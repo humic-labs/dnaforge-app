@@ -6,7 +6,6 @@ import { useStructure3dStore } from '../../page/embeds/structure3d/store';
 import { useWorkspaceStore } from '../../../stores/workspaceStore';
 import { presentResolvedReference as navigateToReference } from './navigate';
 import { coordinateDigest } from '../../page/embeds/structure3d/utils/molecularView';
-import { initializeTestSchema } from '../../../test/initializeTestSchema';
 import { createEntityReference } from '../../../db/entity-references';
 import {
   molecularDocumentRevisionDigest,
@@ -454,7 +453,7 @@ describe('resolved reference presentation', () => {
   });
 
   it('opens a stable-ID-only view target at its exact saved position after reordering', async () => {
-    await initializeTestSchema();
+    await initPlatform();
     const text = 'HEADER STABLE VIEW\nEND\n';
     const parent = await createEntityReference({
       entityType: 'structure',
@@ -526,7 +525,7 @@ describe('resolved reference presentation', () => {
   });
 
   it('opens a thin whole-view chat attachment from the durable saved snapshot', async () => {
-    await initializeTestSchema();
+    await initPlatform();
     const text = 'HEADER CHAT CONTEXT\nEND\n';
     const locator = 'entity://structure/saved-view:chat-context';
     const params = {

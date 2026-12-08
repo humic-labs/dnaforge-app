@@ -19,7 +19,6 @@ import {
   setMockFileContent,
 } from '../test/platform-mocks';
 import { legacyNotebookJson } from '../test/fixtures/legacy-notebook';
-import { initializeTestSchema } from '../test/initializeTestSchema';
 import { expectNoProjectMemoryFilesWritten } from '../test/project-memory-guards';
 import {
   bindCatalogEntityToFile,
@@ -37,7 +36,7 @@ import { scopedProjectionId } from '../shared/workspace-scoped-identity';
 import { reconcileWorkspaceRoot } from './workspace-reconcile';
 import { reconcileNativeWorkspaceManifest } from './native-workspace-manifest-reconcile';
 import { HARD_CAP_BYTES } from '../shared/oversized-guard';
-import { platform } from '../platform';
+import { initPlatform, platform } from '../platform';
 import { createFileTestDb } from '../main/__tests__/test-db';
 import { ensureSchema } from '../main/schema';
 import {
@@ -80,7 +79,7 @@ const scopedNb = (embeddedId: string) =>
 describe('workspace reconcile', () => {
   beforeEach(async () => {
     clearMockData();
-    await initializeTestSchema();
+    await initPlatform();
   });
 
   afterEach(() => {
@@ -1986,7 +1985,7 @@ describe('workspace reconcile', () => {
 describe('reconcileWorkspaceRoot — plasmid packages ', () => {
   beforeEach(async () => {
     clearMockData();
-    await initializeTestSchema();
+    await initPlatform();
   });
 
   function seedPackage(withPrimers: boolean) {
@@ -2442,7 +2441,7 @@ describe('reconcileWorkspaceRoot — plasmid packages ', () => {
 describe('workspace reconcile — provider identities ', () => {
   beforeEach(async () => {
     clearMockData();
-    await initializeTestSchema();
+    await initPlatform();
   });
 
   const INTENDED = 'seq_DEMOSQ0005';

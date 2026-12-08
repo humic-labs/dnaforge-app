@@ -4,10 +4,9 @@ import {
 } from '../main/entity-reference-commands';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type Database from 'better-sqlite3';
-import { initializeTestSchema } from '../test/initializeTestSchema';
 import { createTestDb } from '../main/__tests__/test-db';
 import { ensureSchema } from '../main/schema';
-import { platform } from '../platform';
+import { initPlatform, platform } from '../platform';
 import { createEntityReference } from './entity-references';
 import { molecularViewFixture } from '../test/fixtures/molecular-documents';
 import type { MolecularView } from '../shared/molecular-view';
@@ -40,7 +39,7 @@ describe('fixed-input protein prompt trial records', () => {
   let realDb: Database.Database | null = null;
   let snapshot: MolecularView;
   beforeEach(async () => {
-    await initializeTestSchema();
+    await initPlatform();
     snapshot = await molecularViewFixture();
   });
   afterEach(() => {

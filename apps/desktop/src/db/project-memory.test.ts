@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { clearMockData, getMockFileContent } from '../test/platform-mocks';
-import { initializeTestSchema } from '../test/initializeTestSchema';
+import { initPlatform } from '../platform';
 import {
   appendProjectMemoryEvent,
   createArtifactCreatedProjectMemoryEvent,
@@ -13,7 +13,7 @@ import {
 describe('project memory', () => {
   beforeEach(async () => {
     clearMockData();
-    await initializeTestSchema();
+    await initPlatform();
   });
 
   it('appends artifact-created events and materializes readable project state', async () => {

@@ -1,10 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../../lib/analytics', () => ({ trackRendererEvent: vi.fn() }));
 import { clearMockData, setMockFileContent } from '../../test/platform-mocks';
-import { initializeTestSchema } from '../../test/initializeTestSchema';
 import { molecularDocumentFixture } from '../../test/fixtures/molecular-documents';
 import legacyMolecularDocument from '../../test/fixtures/molecular-document-v1.json';
-import { platform } from '../../platform';
+import { initPlatform, platform } from '../../platform';
 import { serializeMolecularDocument } from '../../shared/molecular-document';
 import { coordinateDigest } from '../../shared/molecular-view';
 import {
@@ -24,7 +23,7 @@ import { __resetEntityAdapterRegistryForTests, reconcileEntityFile } from './ada
 describe('molecular document file projections', () => {
   beforeEach(async () => {
     clearMockData();
-    await initializeTestSchema();
+    await initPlatform();
     await platform().lims.resetRegistry();
     __resetEntityAdapterRegistryForTests();
     registerMolecularDocumentAdapter();

@@ -2,7 +2,7 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearMockData, getMockFileContent, MockFsModule } from '../test/platform-mocks';
-import { initializeTestSchema } from '../test/initializeTestSchema';
+import { initPlatform } from '../platform';
 import { getCatalogEntity, getCatalogFilesForEntity } from './workspace-catalog';
 import { readProjectMemory } from './project-memory';
 import { materializeStructureCoordinateArtifact } from './structure-coordinate-artifact';
@@ -10,7 +10,7 @@ import { materializeStructureCoordinateArtifact } from './structure-coordinate-a
 describe('structure coordinate artifacts', () => {
   beforeEach(async () => {
     clearMockData();
-    await initializeTestSchema();
+    await initPlatform();
   });
 
   it('materializes exact provider bytes as a versionable workspace structure revision', async () => {

@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearMockData, setFileTree, setMockFileContent } from '../test/platform-mocks';
-import { initializeTestSchema } from '../test/initializeTestSchema';
-import { platform } from '../platform';
+import { initPlatform, platform } from '../platform';
 import {
   buildSequencePackageDocument,
   serializeSequencePackageDocument,
@@ -14,7 +13,7 @@ const metaPath = `${packageRoot}/.forge/plasmid.json`;
 
 beforeEach(async () => {
   clearMockData();
-  await initializeTestSchema();
+  await initPlatform();
   setFileTree(root, [{ name: 'Existing sequence', isDirectory: true }]);
   setFileTree(packageRoot, [{ name: 'Existing sequence.gb', isDirectory: false }]);
   setMockFileContent(

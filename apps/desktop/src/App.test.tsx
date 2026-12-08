@@ -239,10 +239,6 @@ vi.mock('./lib/applyZoomLevel', () => ({
   applyZoomLevel: vi.fn().mockResolvedValue(undefined),
 }));
 
-vi.mock('./test/initializeTestSchema', () => ({
-  initializeTestSchema: vi.fn().mockResolvedValue(undefined),
-}));
-
 vi.mock('./lib/analytics', async () => {
   const { resolveConsentPolicy } = await import('@waypoint/analytics-policy');
   const { getSetting: readSetting } = await import('./db');

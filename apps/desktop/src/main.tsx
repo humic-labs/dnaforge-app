@@ -196,10 +196,6 @@ if (new URLSearchParams(window.location.search).has('proteinExperimentWorker')) 
       const { loadId } = await platform().startup.getState();
       stage = 'listeners';
       root.render(<StartupSurface stage={stage} />);
-      if (isBrowserOnly() && import.meta.env.DEV) {
-        const { initializeTestSchema } = await import('./test/initializeTestSchema');
-        await initializeTestSchema();
-      }
       const { observeEntityViews } = await import('./services/observe-entity-views');
       const { initDirtyReporter, initSaveAllHandler, saveAllUnsavedWork } =
         await import('./lib/dirty-reporter');

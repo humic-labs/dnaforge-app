@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { clearMockData } from '../../test/platform-mocks';
-import { initializeTestSchema } from '../../test/initializeTestSchema';
-import { platform } from '../../platform';
+import { initPlatform, platform } from '../../platform';
 import { getCatalogEntity, getCatalogEntityForFilePath } from '../workspace-catalog';
 import { reconcileEntityFile } from './adapter';
 import { trackViewAdapter } from './track-view-adapter';
@@ -11,7 +10,7 @@ import { trackViewFixture } from '../../shared/track-view-fixture';
 describe('Track view catalog projection', () => {
   beforeEach(async () => {
     clearMockData();
-    await initializeTestSchema();
+    await initPlatform();
     await platform().lims.resetRegistry();
   });
   it('rebuilds the catalog and Registry projections from the authoritative view file', async () => {

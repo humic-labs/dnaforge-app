@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { beforeEach, expect, it } from 'vitest';
 import { MVSData } from 'molstar/lib/extensions/mvs/mvs-data';
-import { initializeTestSchema } from '../../../../test/initializeTestSchema';
+import { initPlatform } from '../../../../platform';
 import {
   createEntityReference,
   getEntityReferenceByLocator,
@@ -22,7 +22,7 @@ function scene() {
 }
 
 beforeEach(async () => {
-  await initializeTestSchema();
+  await initPlatform();
   useCanvasStore.getState().reset();
 });
 

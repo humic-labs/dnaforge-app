@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearMockData, setMockFileContent } from '../test/platform-mocks';
 import { legacyNotebookJson } from '../test/fixtures/legacy-notebook';
-import { initializeTestSchema } from '../test/initializeTestSchema';
 import {
   createNotebookArtifactFile,
   resolveArtifactFile,
@@ -13,7 +12,7 @@ import {
   registerCatalogEntity,
 } from './workspace-catalog';
 import { scopedProjectionId, workspaceScopeKey } from '../shared/workspace-scoped-identity';
-import { platform } from '../platform';
+import { initPlatform, platform } from '../platform';
 
 async function upsertPagesRow(id: string, title: string): Promise<void> {
   const now = Date.now();
@@ -37,7 +36,7 @@ async function upsertPagesRow(id: string, title: string): Promise<void> {
 describe('workspace-scoped catalog identity', () => {
   beforeEach(async () => {
     clearMockData();
-    await initializeTestSchema();
+    await initPlatform();
   });
   afterEach(() => vi.restoreAllMocks());
 

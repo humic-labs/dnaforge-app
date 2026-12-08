@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { platform } from '../../platform';
+import { initPlatform, platform } from '../../platform';
 import { clearMockData } from '../../test/platform-mocks';
-import { initializeTestSchema } from '../../test/initializeTestSchema';
 
 const dbMocks = vi.hoisted(() => ({
   requestStarted: vi.fn(),
@@ -10,7 +9,7 @@ const dbMocks = vi.hoisted(() => ({
 
 beforeEach(async () => {
   clearMockData();
-  await initializeTestSchema();
+  await initPlatform();
   vi.spyOn(platform().db, 'ensureWorkspaceOwner').mockImplementation(
     async (root, access, discovery) => {
       dbMocks.requestStarted(root, access, discovery);
