@@ -46,7 +46,6 @@ export function RegistryCompactDrawer({
 }) {
   return (
     <div data-testid="lims-registry-compact" className="flex min-h-0 flex-1 flex-col">
-      {}
       <div className="grid grid-cols-[auto_1fr_auto] items-center justify-items-end gap-2 border-b border-border px-4 py-3">
         <button
           type="button"
@@ -75,8 +74,6 @@ export function RegistryCompactDrawer({
       {messageBar}
       {alternateBody ?? (
         <>
-          {}
-          {}
           <div
             data-testid="lims-registry-compact-header"
             className="flex items-center gap-x-2 border-b-2 border-border bg-bg-muted px-4 py-2 text-[11px] font-bold uppercase tracking-wider text-fg-muted"

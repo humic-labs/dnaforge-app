@@ -192,7 +192,6 @@ function WorkspaceTree({
   };
   return (
     <div>
-      {}
       <div
         ref={rootRowRef}
         role="button"

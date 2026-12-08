@@ -66,13 +66,11 @@ export function geneticCodeOverrideFor(
 function row(id: number | null, name: string, emphasis: boolean): ReactNode {
   return (
     <span className="flex min-w-0 items-baseline gap-2">
-      {}
       <span
         className={`w-5 shrink-0 text-right tabular-nums ${emphasis ? 'text-accent' : 'text-fg-muted'}`}
       >
         {id ?? ''}
       </span>
-      {}
       <span className="min-w-0 max-w-[18rem] truncate" title={name}>
         {name}
       </span>

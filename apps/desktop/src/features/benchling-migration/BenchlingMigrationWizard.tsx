@@ -284,7 +284,6 @@ export function BenchlingMigrationWizard({
                   <h2 id="benchling-migration-title" className="text-base font-semibold text-fg">
                     Migrate from Benchling
                   </h2>
-                  {}
                 </div>
               </div>
               <div className="flex items-center gap-2">{closeButton}</div>

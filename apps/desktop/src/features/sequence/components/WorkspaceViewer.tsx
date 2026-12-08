@@ -2558,7 +2558,6 @@ function WorkspaceViewerInternal({
               data-empty-sequence-entry={String(emptySequenceEntryVisible)}
               style={surfaceLayoutStyle}
             >
-              {}
               <div
                 data-testid="sequence-viewer-container"
                 data-sequence-wheel-zoom-scope=""
@@ -2847,7 +2846,6 @@ function WorkspaceViewerInternal({
                   buildAskAiOverlaysSnapshot={buildAskAiOverlaysSnapshot}
                 />
 
-                {}
                 {children}
               </div>
 
@@ -2978,7 +2976,6 @@ function WorkspaceViewerInternal({
                 }
               />
 
-              {}
               <WorkspaceViewerFindOverlay
                 isOpen={search.isOpen}
                 isGapped={isGapped}
@@ -2999,7 +2996,6 @@ function WorkspaceViewerInternal({
               />
             </div>
 
-            {}
             {belowMinimap}
           </>
         }

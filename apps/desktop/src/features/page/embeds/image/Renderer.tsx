@@ -273,7 +273,6 @@ export function ImageRenderer({
     return (
       <EmbedWrapper type="image" label="Add Image" selected={selected} onRemove={onRemove}>
         <div className="p-2">
-          {}
           <div className="flex gap-1 mb-2">
             <button
               onClick={() => {
@@ -303,14 +302,12 @@ export function ImageRenderer({
             </button>
           </div>
 
-          {}
           {error && (
             <div className="mb-2 p-2 bg-error/10 border border-error/20 rounded text-sm text-error">
               {toUserMessage(error, 'operation.failed')}
             </div>
           )}
 
-          {}
           {inputMode === 'url' && (
             <div className="flex gap-2">
               <input
@@ -336,7 +333,6 @@ export function ImageRenderer({
             </div>
           )}
 
-          {}
           {inputMode === 'upload' && (
             <div
               onDrop={handleDrop}
@@ -399,7 +395,6 @@ export function ImageRenderer({
         onMouseLeave={() => setHovered(false)}
       >
         <div className="relative mx-auto" style={{ width: `${imageWidth}%` }}>
-          {}
           {(selected || hovered) && (
             <>
               <div
@@ -457,7 +452,6 @@ export function ImageRenderer({
           </div>
         )}
 
-        {}
         {(data.caption || selected) && (
           <div className="mt-2 text-center">
             {selected ? (
@@ -474,7 +468,6 @@ export function ImageRenderer({
           </div>
         )}
 
-        {}
         {selected && (
           <div className="mt-3 pt-3 border-t border-border">
             <label className="block text-xs text-fg-muted mb-1">Alt text (accessibility)</label>
@@ -488,7 +481,6 @@ export function ImageRenderer({
           </div>
         )}
 
-        {}
         {isResizing && (
           <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-bg/90 px-2 py-1 rounded text-sm font-medium">
             {imageWidth}%

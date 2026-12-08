@@ -76,10 +76,8 @@ export function GitHistoryDrawer({
 
   return (
     <div className="flex flex-col h-full text-sm">
-      {}
       <div className="px-3 py-2 border-b border-border font-medium text-fg">Git History</div>
 
-      {}
       {diffResult && (
         <SequenceChangeList
           diffResult={diffResult}
@@ -94,7 +92,6 @@ export function GitHistoryDrawer({
         </div>
       )}
 
-      {}
       <div className="px-3 py-3 border-b border-border space-y-2">
         <div>
           <label className="text-xs text-fg-muted block mb-1">Commit message:</label>
@@ -124,7 +121,6 @@ export function GitHistoryDrawer({
         </button>
       </div>
 
-      {}
       <div className="flex-1 overflow-y-auto">
         <div className="px-3 py-2 text-xs text-fg-muted font-medium">History</div>
         {isLoading && <div className="px-3 py-2 text-xs text-fg-muted">Loading...</div>}

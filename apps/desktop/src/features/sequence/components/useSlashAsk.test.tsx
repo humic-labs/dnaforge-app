@@ -52,7 +52,6 @@ function Harness({
     <div data-testid="container">
       <div tabIndex={0} data-testid="canvas" />
       {withInput && <input data-testid="text-input" />}
-      {}
       {withDialog && <div role="dialog" aria-modal="true" data-testid="modal" />}
       {withNonModalPopup && <div role="dialog" data-testid="popup" />}
     </div>

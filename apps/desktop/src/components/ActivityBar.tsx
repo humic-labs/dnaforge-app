@@ -151,7 +151,6 @@ export function ActivityBar({
       data-testid="activity-bar"
       className="w-12 bg-bg-subtle border-r border-border flex flex-col"
     >
-      {}
       <div className="flex flex-col">
         <ActivityButton
           icon={<HomeIcon className="w-full h-full" />}
@@ -201,7 +200,6 @@ export function ActivityBar({
           onClick={() => handleClick('jobs')}
           testId="jobs-button"
         />
-        {}
         <ActivityButton
           icon={<SourceControlIcon className="w-full h-full" />}
           label="Source Control"
@@ -269,7 +267,6 @@ export function ActivityBar({
             ariaLabel="New Terminal Tab"
           />
         )}
-        {}
         <DevOnly>
           <div className="relative">
             <ActivityButton
@@ -289,10 +286,8 @@ export function ActivityBar({
         </DevOnly>
       </div>
 
-      {}
       <div className="flex-1" />
 
-      {}
       <div className="flex flex-col">
         {devActions}
         <ActivityButton
@@ -302,7 +297,6 @@ export function ActivityBar({
           onClick={() => handleClick('settings')}
           testId="settings-button"
         />
-        {}
         {accountSlot}
       </div>
     </div>

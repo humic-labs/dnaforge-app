@@ -321,7 +321,6 @@ export function TabPortalProvider({
           tab.id
         );
       })}
-      {}
       {children}
     </TabPortalContext.Provider>
   );

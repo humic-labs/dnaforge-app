@@ -684,7 +684,6 @@ export function TextViewerTab({
 
   return (
     <div data-testid="text-viewer-tab" className="h-full flex flex-col bg-bg">
-      {}
       <div className="tab-chrome-surface flex items-center justify-between px-3 py-2 border-b border-border">
         <div className="flex items-center gap-2 min-w-0">
           <span data-testid="text-editor-filename" className="font-medium text-sm text-fg truncate">
@@ -698,7 +697,6 @@ export function TextViewerTab({
         </div>
 
         <div className="flex items-center gap-2">
-          {}
           {isDirty && (
             <>
               <button
@@ -720,7 +718,6 @@ export function TextViewerTab({
             </>
           )}
 
-          {}
           {terminalAvailable && (
             <>
               {terminalFileAvailable && (
@@ -787,7 +784,6 @@ export function TextViewerTab({
             </button>
           )}
 
-          {}
           <button
             onClick={() => setShowLineNumbers(!showLineNumbers)}
             data-selected={showLineNumbers}
@@ -799,7 +795,6 @@ export function TextViewerTab({
             #
           </button>
 
-          {}
           <button
             onClick={() => setWordWrap(!wordWrap)}
             data-selected={wordWrap}
@@ -813,7 +808,6 @@ export function TextViewerTab({
         </div>
       </div>
 
-      {}
       <div className="flex-1 overflow-hidden">
         <Suspense fallback={<EditorLoading />}>
           <CodeEditor
@@ -847,7 +841,6 @@ export function TextViewerTab({
         </Suspense>
       </div>
 
-      {}
       <div
         data-testid="text-editor-status"
         className="flex items-center justify-between px-3 py-1 border-t border-border bg-bg-subtle text-xs text-fg-muted"

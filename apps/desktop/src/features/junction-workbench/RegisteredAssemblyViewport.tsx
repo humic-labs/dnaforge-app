@@ -1556,7 +1556,6 @@ function RegisteredAssemblySurface({
               onPrimerLayoutChange={(segments) => onPrimerLayoutChange(row.id, segments)}
               style={{ height }}
             />
-            {}
             {sourceRow && assemblyHighlight && (
               <div
                 className="absolute inset-0 pointer-events-none"
@@ -1599,7 +1598,6 @@ function RegisteredAssemblySurface({
               />
             </>
           )}
-          {}
           <WorkbenchPrimerOverlay
             ref={overlayRefCallback}
             sequence={row.sequence}
@@ -2019,7 +2017,6 @@ function RegisteredProductOwnerPreviewLayer({
       className="pointer-events-none absolute inset-0 overflow-hidden bg-bg opacity-0"
       style={{ height }}
     >
-      {}
       <SourceLaneBackgroundOverlay
         testId={`registered-assembly-source-register-product-owner-lane-background-${owner}`}
         segments={laneBackgroundSegments}

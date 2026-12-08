@@ -220,7 +220,6 @@ export function FeedbackWidget({ appVersion, titleBarInset = false }: FeedbackWi
         </div>
       )}
 
-      {}
       {toast && (
         <div
           className={`fixed bottom-4 right-4 z-[60] px-4 py-2 rounded-lg text-sm shadow-lg transition-opacity ${

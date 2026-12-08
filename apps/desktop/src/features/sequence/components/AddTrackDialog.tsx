@@ -720,7 +720,6 @@ export function AddTrackDialog({
               <CloseIcon size={16} />
             </button>
           </div>
-          {}
           <div className="flex shrink-0 gap-1 border-b border-border px-5" role="tablist">
             <AddDataTabButton
               id="catalog"
@@ -1115,7 +1114,6 @@ export function AddTrackDialog({
                     </p>
                   ) : null}
                 </form>
-                {}
               </div>
             ) : sourceTab === 'files' ? (
               <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
@@ -1275,10 +1273,8 @@ export function AddTrackDialog({
                   }
                   onClear={() => setFacetSelection({})}
                 />
-                {}
                 {activeCatalog ? (
                   <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-                    {}
                     <form onSubmit={(event) => void search(event)} className="flex gap-2">
                       <label className="sr-only" htmlFor="public-track-query">
                         Search public genomic data
@@ -1301,7 +1297,6 @@ export function AddTrackDialog({
                     </form>
                     <div className="mt-3 flex min-h-0 flex-1 flex-col">
                       <div className="flex min-h-0 flex-1 flex-col">
-                        {}
                         {selectedFacetCount > 0 ? (
                           <div
                             data-testid="ucsc-catalog-active-facets"

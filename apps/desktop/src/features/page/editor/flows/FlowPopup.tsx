@@ -121,10 +121,8 @@ export function FlowPopup({ returnFocusTarget }: { returnFocusTarget?: HTMLEleme
       ref={presentationOverlay.bindRef(undefined, '0')}
       className="fixed inset-0 z-[10040] flex items-start justify-center p-4 pt-[min(20vh,96px)]"
     >
-      {}
       <div className="absolute inset-0 bg-black/20" onClick={cancelFlow} aria-hidden="true" />
 
-      {}
       <PresentationScopeContext.Provider value={presentationOverlay.scope}>
         <div
           ref={dialogRef}
@@ -134,7 +132,6 @@ export function FlowPopup({ returnFocusTarget }: { returnFocusTarget?: HTMLEleme
           aria-modal="true"
           aria-labelledby={titleId}
         >
-          {}
           <div className="flex shrink-0 items-center justify-between px-4 py-3 border-b border-border bg-bg-subtle">
             <div className="flex items-center gap-2">
               {activeFlow.stageIndex > 0 && (
@@ -161,7 +158,6 @@ export function FlowPopup({ returnFocusTarget }: { returnFocusTarget?: HTMLEleme
             </button>
           </div>
 
-          {}
           <div className="min-h-0 overflow-y-auto p-4">
             <StageComponent
               data={activeFlow.data}
@@ -171,7 +167,6 @@ export function FlowPopup({ returnFocusTarget }: { returnFocusTarget?: HTMLEleme
             />
           </div>
 
-          {}
           {isMultiStage && (
             <div className="flex shrink-0 justify-center gap-1.5 pb-3">
               {picker.stages.map((_, i) => (

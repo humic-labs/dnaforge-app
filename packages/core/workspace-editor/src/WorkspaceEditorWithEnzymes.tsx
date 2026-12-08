@@ -62,7 +62,6 @@ export const WorkspaceEditorWithEnzymes: React.FC<WorkspaceEditorWithEnzymesProp
 
   return (
     <div style={{ position: 'relative', height: '100%', ...style }}>
-      {}
       {renderToolbar?.({
         isDropdownOpen,
         toggleDropdown,
@@ -70,7 +69,6 @@ export const WorkspaceEditorWithEnzymes: React.FC<WorkspaceEditorWithEnzymesProp
         cutSitesActions,
       })}
 
-      {}
       <SequenceViewer
         sequence={sequence}
         keyboardActive={keyboardActive}
@@ -82,9 +80,6 @@ export const WorkspaceEditorWithEnzymes: React.FC<WorkspaceEditorWithEnzymesProp
         className={className}
       />
 
-      {}
-      {}
-      {}
     </div>
   );
 };

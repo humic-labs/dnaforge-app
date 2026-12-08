@@ -421,7 +421,6 @@ export function AnnotationsDrawerContent({
 
   return (
     <div className="h-full flex flex-col">
-      {}
       <div className="flex border-b border-border flex-shrink-0">
         <button
           role="tab"
@@ -458,10 +457,8 @@ export function AnnotationsDrawerContent({
         </button>
       </div>
 
-      {}
       {tab === 'annotations' && (
         <div className="flex-1 flex flex-col min-h-0">
-          {}
           <div className="px-2 py-2 border-b border-border flex-shrink-0 flex items-center gap-2">
             <input
               type="text"
@@ -496,7 +493,6 @@ export function AnnotationsDrawerContent({
             )}
           </div>
 
-          {}
           <div
             className="grid items-center py-1 px-1 bg-bg-subtle border-b border-border text-xs text-fg-muted select-none flex-shrink-0"
             style={{ gridTemplateColumns: ANNOTATION_GRID }}
@@ -634,7 +630,6 @@ export function AnnotationsDrawerContent({
             </span>
           </div>
 
-          {}
           {isAddingNew && onAnnotationAdd && (
             <AnnotationAddForm
               key={`session-${draftSessionId ?? 0}`}
@@ -654,7 +649,6 @@ export function AnnotationsDrawerContent({
             />
           )}
 
-          {}
           <VirtualAnnotationList
             items={filteredSorted}
             emptyMessage={annotations.length === 0 ? 'No annotations' : 'No matching annotations'}
@@ -682,7 +676,6 @@ export function AnnotationsDrawerContent({
         </div>
       )}
 
-      {}
       {tab === 'plannotate' && (
         <div className="flex-1 flex flex-col min-h-0">
           {importedOutputName && (
@@ -697,7 +690,6 @@ export function AnnotationsDrawerContent({
           <div
             className={`flex-shrink-0 ${showRunForm || isStale || plannotateStatus === 'loading' ? 'px-3 py-2' : ''}`}
           >
-            {}
             {isStale && plannotateStatus === 'success' && (
               <div className="mb-2 px-2 py-1.5 bg-yellow-500/10 border border-yellow-500/30 rounded text-xs text-yellow-600 dark:text-yellow-400">
                 {importedOutputName ? (
@@ -711,7 +703,6 @@ export function AnnotationsDrawerContent({
               </div>
             )}
 
-            {}
             {plannotateStatus === 'error' && (
               <div className="text-sm text-red-500 mb-2">
                 {plannotateError ?? userMessage('failure.annotation-failed')}
@@ -751,7 +742,6 @@ export function AnnotationsDrawerContent({
               </div>
             )}
 
-            {}
           </div>
 
           {plannotateUnavailableReason && !importedOutputName && (
@@ -760,7 +750,6 @@ export function AnnotationsDrawerContent({
             </p>
           )}
 
-          {}
           {plannotateStatus === 'success' && reviewPanel && (
             <div className="flex-1 min-h-0 overflow-y-auto">{reviewPanel}</div>
           )}

@@ -3616,7 +3616,6 @@ function WorkspaceEditorInner(
           activeSearchIndex={activeSearchIndex}
         />
       )}
-      {}
       <div
         data-testid="sequence-scroll-container"
         data-sequence-wheel-zoom-viewport={browserWheelGestureOwnership ? '' : undefined}

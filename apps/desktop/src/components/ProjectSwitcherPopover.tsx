@@ -307,7 +307,6 @@ export function ProjectSwitcherPopover({
       className="fixed z-50 w-[340px] overflow-hidden rounded-md border border-border bg-bg-subtle shadow-lg"
       style={{ left: x, top: y }}
     >
-      {}
       <div className="flex items-center gap-2 border-b border-border p-1 pr-3">
         <button
           type="button"

@@ -198,7 +198,6 @@ export function FindBar({
         fontFamily: 'system-ui, -apple-system, sans-serif',
       }}
     >
-      {}
       <div
         role="search"
         aria-label="Find in sequence"
@@ -220,7 +219,6 @@ export function FindBar({
           columnGap: 6,
         }}
       >
-        {}
         <span
           style={{ position: 'relative', display: 'inline-block', width: FIND_BAR_INPUT_WIDTH }}
         >
@@ -275,7 +273,6 @@ export function FindBar({
           )}
         </span>
 
-        {}
         <button
           onClick={toggleMode}
           disabled={modeToggleDisabled}
@@ -300,7 +297,6 @@ export function FindBar({
           {modeLabel}
         </button>
 
-        {}
         <span
           style={{
             display: 'inline-flex',
@@ -347,7 +343,6 @@ export function FindBar({
           </button>
         </span>
 
-        {}
         <span
           aria-live="polite"
           aria-label={shortcutCue ? `${shortcutCue} search` : undefined}
@@ -370,7 +365,6 @@ export function FindBar({
           {shortcutCue || counterText}
         </span>
 
-        {}
         <button
           onClick={onClose}
           aria-label="Close find bar"
@@ -391,7 +385,6 @@ export function FindBar({
         </button>
       </div>
 
-      {}
       {showDropdown && (
         <div
           ref={dropdownRef}
@@ -478,7 +471,6 @@ export function FindBar({
                     fontSize: 'inherit',
                   }}
                 >
-                  {}
                   <span
                     title={typeLabel}
                     style={{
@@ -504,7 +496,6 @@ export function FindBar({
                     {typeLabel}
                   </span>
 
-                  {}
                   <span
                     style={{
                       flex: 1,
@@ -556,7 +547,6 @@ export function FindBar({
                     </span>
                   ) : null}
 
-                  {}
                   <span
                     style={{
                       color: 'hsl(var(--color-fg-subtle))',

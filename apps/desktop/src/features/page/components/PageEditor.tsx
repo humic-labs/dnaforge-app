@@ -144,7 +144,6 @@ export function PageEditor({ pageId, canvasTabId }: PageEditorProps) {
   }
   return (
     <ErrorBoundary>
-      {}
       <PageReferenceScope pageId={pageId}>
         <FlowManagerProvider>
           <PageEditorMode pageId={pageId} canvasTabId={canvasTabId} />
@@ -607,10 +606,8 @@ function PageEditorInner({
 
   return (
     <div className="h-full flex flex-col" data-page-id={pageId}>
-      {}
       <FormattingToolbar editor={editor} />
 
-      {}
       <div className="px-4 py-1 text-xs text-fg-subtle border-b border-border flex items-center gap-2">
         {isSaving ? (
           <span className="text-fg-muted">Saving...</span>
@@ -656,7 +653,6 @@ function PageEditorInner({
         />
       </div>
 
-      {}
       <div
         ref={scrollPaneRef}
         data-testid="notebook-editor-body"

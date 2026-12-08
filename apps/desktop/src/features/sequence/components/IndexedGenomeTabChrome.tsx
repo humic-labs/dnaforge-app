@@ -170,7 +170,6 @@ export function IndexedGenomeTabChrome({
           data-testid="indexed-genome-toolbar"
           className="relative flex min-w-0 flex-1 items-center gap-2 px-4 py-2"
         >
-          {}
           <span
             aria-hidden
             data-testid="indexed-genome-toolbar-rule"

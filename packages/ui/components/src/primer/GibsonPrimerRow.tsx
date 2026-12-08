@@ -100,7 +100,6 @@ export function GibsonPrimerRow({
 
   return (
     <div className="flex items-center gap-2 py-0.5">
-      {}
       <div className="flex items-center gap-2 text-xs shrink-0 sticky left-0 bg-bg-subtle z-10 pr-1">
         <span className={`font-medium ${nameWidthClass} ${colors.pbs.text}`}>{name}</span>
         {onUpdateOverhang && (
@@ -126,11 +125,9 @@ export function GibsonPrimerRow({
           />
         )}
         <span className={`text-fg-muted ${tmWidthClass} text-center`}>{tm?.toFixed(1) ?? '—'}</span>
-        {}
         <span className="text-xs text-fg-muted font-mono">{isForward ? "5'" : "3'"}</span>
       </div>
 
-      {}
       <div className="flex items-center">
         {isForward ? (
           <svg
@@ -139,7 +136,6 @@ export function GibsonPrimerRow({
             className="flex-shrink-0"
             style={{ overflow: 'visible' }}
           >
-            {}
             {segments.homology && (
               <g>
                 <rect
@@ -159,7 +155,6 @@ export function GibsonPrimerRow({
                 />
               </g>
             )}
-            {}
             {segments.spacer && (
               <g>
                 <rect
@@ -184,7 +179,6 @@ export function GibsonPrimerRow({
                 />
               </g>
             )}
-            {}
             {(() => {
               const pbsX =
                 alignOffset + (segments.homology?.width ?? 0) + (segments.spacer?.width ?? 0);
@@ -210,7 +204,6 @@ export function GibsonPrimerRow({
                 </g>
               );
             })()}
-            {}
             <text
               x={alignOffset + padding}
               y={boxHeight / 2}
@@ -240,7 +233,6 @@ export function GibsonPrimerRow({
             className="block"
             style={{ overflow: 'visible' }}
           >
-            {}
             {(() => {
               const hasAdjacent = overhangLength > 0;
               return (
@@ -276,7 +268,6 @@ export function GibsonPrimerRow({
                 </g>
               );
             })()}
-            {}
             {segments.spacer && (
               <g>
                 <rect
@@ -301,7 +292,6 @@ export function GibsonPrimerRow({
                 />
               </g>
             )}
-            {}
             {segments.homology && (
               <g>
                 <rect
@@ -325,7 +315,6 @@ export function GibsonPrimerRow({
                 />
               </g>
             )}
-            {}
             <text
               x={alignOffset + padding}
               y={boxHeight / 2}
@@ -349,7 +338,6 @@ export function GibsonPrimerRow({
             </text>
           </svg>
         )}
-        {}
         <span className="text-xs text-fg-muted font-mono ml-1">{isForward ? "3'" : "5'"}</span>
       </div>
     </div>

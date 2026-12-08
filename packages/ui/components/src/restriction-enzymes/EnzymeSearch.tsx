@@ -30,7 +30,6 @@ export function EnzymeSearch({
 
   return (
     <div style={styles.container}>
-      {}
       <div style={styles.inputWrapper}>
         <input
           ref={nameInputRef}
@@ -48,7 +47,6 @@ export function EnzymeSearch({
         )}
       </div>
 
-      {}
       <div style={styles.inputWrapper}>
         <input
           type="text"

@@ -556,7 +556,6 @@ function PanelBody({ panel, isFocused }: PanelProps) {
         onReorderTab={handleReorderTab}
       />
 
-      {}
       <div
         className="flex-1 overflow-hidden min-h-0 relative"
         data-panel-content={panel.id}
@@ -565,7 +564,6 @@ function PanelBody({ panel, isFocused }: PanelProps) {
         {activeTab ? <TabPortalTarget tab={activeTab} /> : <EmptyPanel />}
       </div>
 
-      {}
       {pendingCloseTab && !waitingForSave && (
         <CloseConfirmationDialog
           fileName={pendingCloseTab.label}

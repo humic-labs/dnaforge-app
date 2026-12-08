@@ -104,7 +104,6 @@ export const ViewerControls = memo(function ViewerControls({
           />
         )}
 
-        {}
         <div className="flex flex-col gap-1">
           <span className="text-[10px] text-fg-muted uppercase tracking-wide">Color</span>
           <StructureColorSelect
@@ -121,7 +120,6 @@ export const ViewerControls = memo(function ViewerControls({
           </StructureColorSelect>
         </div>
 
-        {}
         <div className="flex flex-col gap-1.5 mt-2">
           <label className="flex items-center gap-1.5 text-xs text-fg-muted cursor-pointer">
             <input
@@ -155,7 +153,6 @@ export const ViewerControls = memo(function ViewerControls({
           )}
         </div>
 
-        {}
         {onActivateHighlight && onRenameHighlight && onDeleteHighlight && (
           <div ref={selectionsContainerRef} className="mt-auto pt-2 border-t border-border">
             <button
@@ -209,7 +206,6 @@ export const ViewerControls = memo(function ViewerControls({
         </>
       )}
 
-      {}
       <div className="flex items-center gap-2">
         <span className="text-xs text-fg-muted">Color:</span>
         <StructureColorSelect
@@ -228,7 +224,6 @@ export const ViewerControls = memo(function ViewerControls({
 
       <div className="w-px h-4 bg-border" />
 
-      {}
       <label className="flex items-center gap-1.5 text-xs text-fg-muted cursor-pointer">
         <input
           type="checkbox"
@@ -262,10 +257,8 @@ export const ViewerControls = memo(function ViewerControls({
         </label>
       )}
 
-      {}
       <div className="flex-1" />
 
-      {}
       {onActivateHighlight && onRenameHighlight && onDeleteHighlight && (
         <div ref={selectionsContainerRef}>
           <button
@@ -281,7 +274,6 @@ export const ViewerControls = memo(function ViewerControls({
         </div>
       )}
 
-      {}
       {onActivateHighlight && onRenameHighlight && onDeleteHighlight && (
         <SelectionsDrawer
           isOpen={isSelectionsOpen}

@@ -320,7 +320,6 @@ export function InlineSearch({
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
     >
-      {}
       <div className="flex items-center gap-2">
         {stage === 'input' && selectedSource && (
           <button
@@ -338,7 +337,6 @@ export function InlineSearch({
           </button>
         )}
 
-        {}
         {stage === 'input' && currentIdBadge && (
           <button
             onClick={() => setCurrentIdBadge(null)}
@@ -350,7 +348,6 @@ export function InlineSearch({
           </button>
         )}
 
-        {}
         <div className="relative flex-1">
           <input
             ref={inputRef}
@@ -366,7 +363,6 @@ export function InlineSearch({
             autoComplete="off"
             spellCheck={false}
           />
-          {}
           {stage === 'source' && suggestion && inputValue && (
             <div className="absolute inset-0 flex items-center pointer-events-none text-sm">
               <span className="invisible">{inputValue}</span>
@@ -375,7 +371,6 @@ export function InlineSearch({
           )}
         </div>
 
-        {}
         {stage === 'input' && inputValue && !currentIdBadge && (
           <button
             onClick={handleLoad}
@@ -385,7 +380,6 @@ export function InlineSearch({
           </button>
         )}
 
-        {}
         {isEditing && onCancelEdit && (
           <button
             onClick={onCancelEdit}
@@ -396,15 +390,12 @@ export function InlineSearch({
         )}
       </div>
 
-      {}
       {isLoading && <div className="text-xs text-fg-muted mt-1">Validating ID...</div>}
 
-      {}
       {error && (
         <div className="text-xs text-error mt-1">{toUserMessage(error, 'structure.failed')}</div>
       )}
 
-      {}
       {isDragOver && (
         <div className="absolute inset-0 bg-accent/10 rounded flex items-center justify-center">
           <span className="text-sm text-accent font-medium">Drop structure file</span>

@@ -527,7 +527,6 @@ function IndexedGenomeTabViewerSurface({
 }) {
   return (
     <>
-      {}
       {canShowViewer && manifest ? (
         <MemoizedIndexedGenomeViewer
           laneOwnerId={tabId}

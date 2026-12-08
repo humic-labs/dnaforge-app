@@ -112,7 +112,6 @@ export function RegistryOverlayTable({
   const escapePressedRef = useRef(false);
   return (
     <div className={`flex min-h-0 min-w-0 flex-col ${hasPreview ? 'border-r border-border' : ''}`}>
-      {}
       <div
         ref={registryScrollRef}
         data-testid="lims-registry-scroll"
@@ -150,7 +149,6 @@ export function RegistryOverlayTable({
                       : 'overflow-hidden'
                   } ${column.align === 'right' ? 'justify-end' : 'justify-between'}`}
                 >
-                  {}
                   {textBoxVisible ? (
                     <input
                       autoFocus={openFilterKey === column.key}
@@ -198,7 +196,6 @@ export function RegistryOverlayTable({
                           : setRegistrySort(registrySortForColumn(column.sort!, registrySort))
                       }
                     >
-                      {}
                       <span
                         className={`truncate ${
                           filterValueLabel ? 'normal-case tracking-normal text-accent' : ''
@@ -206,7 +203,6 @@ export function RegistryOverlayTable({
                       >
                         {filterValueLabel || column.label}
                       </span>
-                      {}
                       <span className="flex flex-shrink-0 flex-col items-center leading-none">
                         <span
                           className={`text-[8px] leading-[7px] ${
@@ -227,7 +223,6 @@ export function RegistryOverlayTable({
                   ) : (
                     <span className="truncate">{column.label}</span>
                   )}
-                  {}
                   {column.filter && !textBoxVisible && (
                     <span className="relative flex-shrink-0">
                       <button

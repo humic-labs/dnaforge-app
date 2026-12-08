@@ -134,7 +134,6 @@ function ReleaseNotesDialog({ onClose, onDisplayed, initialVersion }: ReleaseNot
           data-testid="release-notes-modal"
           className="bg-bg border border-border rounded-xl shadow-xl w-full max-w-2xl max-h-[80vh] flex flex-col"
         >
-          {}
           <div className="flex items-center justify-between px-5 py-3 border-b border-border flex-shrink-0">
             <div className="flex items-baseline gap-3">
               <h2
@@ -176,7 +175,6 @@ function ReleaseNotesDialog({ onClose, onDisplayed, initialVersion }: ReleaseNot
             </button>
           </div>
 
-          {}
           <div className="overflow-y-auto px-5 py-4 flex-1 min-h-0">
             {note ? (
               <ModalReleaseNoteBody note={note} />

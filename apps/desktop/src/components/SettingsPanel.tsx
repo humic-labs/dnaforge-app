@@ -564,7 +564,6 @@ function DirectApiProviderEditor({
       className="min-h-full min-w-0 py-6 pl-6"
       data-testid={`direct-api-provider-${meta.name}`}
     >
-      {}
       <div className="flex min-w-0 flex-col gap-4">
         <div className="min-w-0">
           <h3 className="text-lg font-semibold tracking-tight text-fg">{meta.label}</h3>
@@ -637,7 +636,6 @@ function DirectApiProviderEditor({
         <p className="mt-3 text-xs text-error">{toUserMessage(keyringError, 'operation.failed')}</p>
       ) : null}
 
-      {}
       {onRemoveCustom ? (
         <div className="mt-6">
           <button type="button" onClick={onRemoveCustom} className={SETTINGS_DANGER_BUTTON_CLASS}>

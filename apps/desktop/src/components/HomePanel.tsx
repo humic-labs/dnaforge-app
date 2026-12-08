@@ -333,7 +333,6 @@ export function HomePanel({
         </div>
       </div>
 
-      {}
       <div data-testid="home-ask-ai-footer" className="flex-shrink-0">
         <div className="w-full max-w-3xl mx-auto px-6 py-6 lg:px-10">
           <EmptyStateChatComposer

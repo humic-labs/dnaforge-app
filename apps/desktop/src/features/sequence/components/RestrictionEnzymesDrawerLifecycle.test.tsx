@@ -51,7 +51,6 @@ function Harness({ filePath = FILE_PATH }: { filePath?: string }) {
 
   return (
     <div>
-      {}
       <button data-testid="toggle-annotations" onClick={() => toggleDrawer('annotations')}>
         annotations
       </button>
@@ -70,14 +69,12 @@ function Harness({ filePath = FILE_PATH }: { filePath?: string }) {
 
       <div data-testid="active-drawer-label">{activeDrawer ?? 'none'}</div>
 
-      {}
       {shouldRenderDrawerSlot ? (
         <SequenceDrawer width={drawerWidth} onWidthChange={setDrawerWidth}>
           <div data-testid={`generic-drawer-${activeDrawer}`}>{activeDrawer} drawer content</div>
         </SequenceDrawer>
       ) : null}
 
-      {}
       {activeDrawer === 'restriction-enzymes' ? (
         <SequenceDrawer
           width={getDrawerWidth('restriction-enzymes')}

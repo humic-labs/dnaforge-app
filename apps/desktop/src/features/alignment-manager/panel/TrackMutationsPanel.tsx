@@ -499,7 +499,6 @@ export function TrackMutationsPanel({
           )}
         </div>
       )}
-      {}
       <div
         className="grid items-center px-3 py-1.5 border-b border-border/50 text-[11px] font-medium text-fg-muted flex-shrink-0 bg-bg-subtle"
         style={{
@@ -514,7 +513,6 @@ export function TrackMutationsPanel({
         <span>Effect</span>
       </div>
 
-      {}
       <div
         ref={containerRef}
         className="flex-1 overflow-y-auto relative"
@@ -522,9 +520,7 @@ export function TrackMutationsPanel({
         role="listbox"
         aria-label="Mutations"
       >
-        {}
         <div style={{ height: unifiedRows.length * ROW_HEIGHT }} />
-        {}
         <div
           className="absolute top-0 left-0 right-0"
           style={{ transform: `translateY(${startIndex * ROW_HEIGHT}px)` }}
@@ -559,7 +555,6 @@ export function TrackMutationsPanel({
                   gap: '0 6px',
                 }}
               >
-                {}
                 {curationMode && row.kind === 'point' && (
                   <span
                     className="flex items-center justify-center cursor-pointer"
@@ -577,10 +572,8 @@ export function TrackMutationsPanel({
                     )}
                   </span>
                 )}
-                {}
                 {curationMode && row.kind !== 'point' && <span />}
 
-                {}
                 <span className="font-mono text-[11px] text-fg-muted flex items-center gap-0.5 overflow-hidden">
                   {row.insertionLength != null ? (
                     <>
@@ -644,7 +637,6 @@ export function TrackMutationsPanel({
                   )}
                 </span>
 
-                {}
                 <span
                   className="px-1 py-px rounded text-[10px] font-medium text-center w-fit"
                   style={getTypeBadgeStyle(
@@ -655,7 +647,6 @@ export function TrackMutationsPanel({
                   {row.displayType}
                 </span>
 
-                {}
                 <span className="font-mono text-[11px] overflow-hidden leading-none">
                   {row.change.includes(' / ') ? (
                     <span className="flex flex-col gap-0 -my-px">
@@ -673,7 +664,6 @@ export function TrackMutationsPanel({
                   )}
                 </span>
 
-                {}
                 <span className="text-[11px] truncate min-w-0">
                   {row.kind === 'point' && row.effect ? (
                     <span className="flex items-center gap-1">

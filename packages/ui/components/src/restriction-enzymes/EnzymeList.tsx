@@ -64,7 +64,6 @@ const RecognitionWithCuts = memo(function RecognitionWithCuts({
 
   return (
     <div style={cutStyles.container}>
-      {}
       <div style={cutStyles.caretRow}>
         {displayChars.map((_, i) => (
           <span key={`top-${i}`} style={cutStyles.caretCell}>
@@ -74,7 +73,6 @@ const RecognitionWithCuts = memo(function RecognitionWithCuts({
           </span>
         ))}
       </div>
-      {}
       <div style={cutStyles.seqRow}>
         {displayChars.map((item, i) => (
           <span
@@ -88,7 +86,6 @@ const RecognitionWithCuts = memo(function RecognitionWithCuts({
           </span>
         ))}
       </div>
-      {}
       <div style={cutStyles.caretRow}>
         {displayChars.map((_, i) => (
           <span key={`bot-${i}`} style={cutStyles.caretCell}>
@@ -353,7 +350,6 @@ export const EnzymeList = forwardRef<EnzymeListHandle, EnzymeListProps>(function
       onMouseLeave={() => onEnzymeHover?.(null)}
       style={{ ...styles.container, maxHeight, position: 'relative' }}
     >
-      {}
       <div style={{ height: totalHeight, position: 'relative' }}>
         {enzymes.slice(startIndex, endIndex).map((enzyme, i) => {
           const index = startIndex + i;

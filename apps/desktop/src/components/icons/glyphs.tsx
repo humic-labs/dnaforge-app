@@ -1045,7 +1045,6 @@ export function OligoIcon({ colorFamily, size, className = 'w-4 h-4 flex-shrink-
       data-entity-color-family={colorFamily ?? 'dna'}
     >
       <line {...OLIGO_ICON_BACKBONE} strokeWidth={3.4} strokeLinecap="round" />
-      {}
       <polygon points={OLIGO_ICON_ARROW_POINTS} fill="currentColor" stroke="none" />
     </svg>
   );
@@ -1085,9 +1084,7 @@ export function StrainIcon({ colorFamily, size, className = 'w-4 h-4 flex-shrink
       data-entity-color-family={colorFamily ?? 'neutral'}
     >
       <ellipse cx="10" cy="12" rx="7.7" ry="6" />
-      {}
       <path d="M17.5 12 q1.5 -1.8 3 0 q1.5 1.8 3 0" fill="none" />
-      {}
       <circle cx="7.6" cy="10.8" r="1.15" fill="currentColor" stroke="none" />
       <circle cx="11.4" cy="13.6" r="1.15" fill="currentColor" stroke="none" />
     </svg>

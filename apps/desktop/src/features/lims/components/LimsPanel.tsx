@@ -1772,8 +1772,6 @@ export function LimsPanel({
           Drop a file to import into the registry
         </div>
       )}
-      {}
-      {}
       {!registryExpanded && !registryOverlayMounted && (
         <RegistryCompactDrawer
           registrySearch={visibleRegistrySearch}
@@ -1857,7 +1855,6 @@ export function LimsPanel({
               : { top: 58, left: 48, right: 0, bottom: 0 }
           }
         >
-          {}
           <div className="flex flex-nowrap items-center gap-2 overflow-hidden border-b border-border px-4 py-3">
             <button
               type="button"
@@ -2069,7 +2066,6 @@ export function LimsPanel({
         </div>
       )}
 
-      {}
       {wizardStep && (
         <LimsImportWizard
           step={wizardStep}

@@ -492,7 +492,6 @@ export const SequenceViewer = memo(function SequenceViewer({
           );
         })}
 
-        {}
         {ligands && ligands.length > 0 && (
           <div className="py-1 first:pt-0.5 last:pb-0.5">
             <div className="flex items-center gap-2 px-2 mb-0.5">

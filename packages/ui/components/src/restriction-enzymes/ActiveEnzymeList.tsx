@@ -80,7 +80,6 @@ function RecognitionWithCuts({ enzyme }: { enzyme: RestrictionEnzyme }): React.R
 
   return (
     <div style={cutStyles.container}>
-      {}
       <div style={cutStyles.caretRow}>
         {displayChars.map((_, i) => (
           <div key={`top-${i}`} style={cutStyles.caretCell}>
@@ -88,7 +87,6 @@ function RecognitionWithCuts({ enzyme }: { enzyme: RestrictionEnzyme }): React.R
           </div>
         ))}
       </div>
-      {}
       <div style={cutStyles.seqRow}>
         {displayChars.map((c, i) => (
           <span
@@ -102,7 +100,6 @@ function RecognitionWithCuts({ enzyme }: { enzyme: RestrictionEnzyme }): React.R
           </span>
         ))}
       </div>
-      {}
       <div style={cutStyles.caretRow}>
         {displayChars.map((_, i) => (
           <div key={`bot-${i}`} style={cutStyles.caretCell}>
@@ -269,7 +266,6 @@ export function ActiveEnzymeList({
           <span style={styles.title}>Active Enzymes ({enzymes.length})</span>
         </button>
         <div style={styles.headerRight}>
-          {}
           {digestibleEnzymes.length > 0 && onVirtualDigest && (
             <div style={styles.virtualDigestDropdown}>
               <button
@@ -365,7 +361,6 @@ export function ActiveEnzymeList({
                       </button>
                     </div>
                   </div>
-                  {}
                   {cutPositions.length > 0 && (
                     <div style={styles.positionsContainer}>
                       <span style={styles.positionsLabel}>cuts at</span>

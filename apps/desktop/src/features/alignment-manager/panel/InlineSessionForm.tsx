@@ -66,7 +66,6 @@ export function InlineSessionForm({
         </button>
       </div>
 
-      {}
       <div className="mb-3">
         <label htmlFor={sessionNameId} className="block text-xs text-fg-muted mb-1">
           Session name <span className="text-fg-muted/50">(Tab for default)</span>
@@ -87,7 +86,6 @@ export function InlineSessionForm({
         )}
       </div>
 
-      {}
       <div className="mb-3">
         <div className="flex items-center justify-between mb-1">
           <label className="text-xs text-fg-muted">Files to align ({files.length})</label>
@@ -108,7 +106,6 @@ export function InlineSessionForm({
         </div>
       </div>
 
-      {}
       <div className="mb-4">
         <label className="block text-xs text-fg-muted mb-2">Session mode</label>
         <div className="space-y-2">
@@ -141,7 +138,6 @@ export function InlineSessionForm({
         </div>
       </div>
 
-      {}
       <div className="flex justify-end gap-2">
         <button
           onClick={onCancel}

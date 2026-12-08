@@ -113,7 +113,6 @@ const ZoomControl: React.FC<{
             {preset}%
           </option>
         ))}
-        {}
         {!ZOOM_PRESETS.includes(value) && <option value={value}>{value}%</option>}
       </select>
       <button
@@ -297,7 +296,6 @@ export const ViewerPalette: React.FC<ViewerPaletteProps> = ({
         ...style,
       }}
     >
-      {}
       <button
         ref={buttonRef}
         onClick={() => setIsOpen(!isOpen)}
@@ -324,7 +322,6 @@ export const ViewerPalette: React.FC<ViewerPaletteProps> = ({
         />
       </button>
 
-      {}
       {isOpen && (
         <div
           ref={dropdownRef}
@@ -342,7 +339,6 @@ export const ViewerPalette: React.FC<ViewerPaletteProps> = ({
             overflow: 'hidden',
           }}
         >
-          {}
           <div
             style={{
               padding: '10px 14px',
@@ -361,7 +357,6 @@ export const ViewerPalette: React.FC<ViewerPaletteProps> = ({
             </span>
           </div>
 
-          {}
           <div
             style={{
               display: 'flex',
@@ -400,7 +395,6 @@ export const ViewerPalette: React.FC<ViewerPaletteProps> = ({
               />
             )}
 
-            {}
             {options.showTranslation && options.showResidueNumbers !== undefined && (
               <div style={{ paddingLeft: '12px' }}>
                 <Toggle
@@ -411,7 +405,6 @@ export const ViewerPalette: React.FC<ViewerPaletteProps> = ({
               </div>
             )}
 
-            {}
             {options.showTranslation && options.translationMode !== undefined && (
               <>
                 <div

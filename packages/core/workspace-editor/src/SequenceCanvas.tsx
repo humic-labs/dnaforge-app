@@ -777,7 +777,6 @@ export const SequenceCanvas: React.FC<SequenceCanvasProps> = ({
           {toUserMessage(renderError, 'tracks.loadFailed')}
         </div>
       )}
-      {}
       <div
         ref={zoomPreviewTargetRef}
         style={{
@@ -790,7 +789,6 @@ export const SequenceCanvas: React.FC<SequenceCanvasProps> = ({
           transform: 'translate3d(0, 0, 0)',
         }}
       >
-        {}
         <canvas
           key={mainCanvasGeneration}
           ref={canvasRef}
@@ -803,7 +801,6 @@ export const SequenceCanvas: React.FC<SequenceCanvasProps> = ({
             left: 0,
           }}
         />
-        {}
         <canvas
           ref={selectionCanvasRef}
           data-testid="sequence-canvas-interactive"
@@ -835,7 +832,6 @@ export const SequenceCanvas: React.FC<SequenceCanvasProps> = ({
         onSelect={onAssemblyScaffoldSelect}
       />
 
-      {}
       {hoveredPrimer && primerTooltipPos ? (
         <FeatureHoverTooltip
           testId="primer-hover-tooltip"

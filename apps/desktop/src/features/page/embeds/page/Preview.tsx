@@ -115,7 +115,6 @@ export function PagePreview({ pageId }: PagePreviewProps) {
 
   return (
     <div className="w-80 max-w-[calc(100vw-16px)] bg-bg text-fg border border-border rounded-lg shadow-lg overflow-hidden">
-      {}
       <header className="tab-chrome-surface px-3 py-2 border-b border-border">
         <div className="flex items-center gap-2">
           <span className="text-base shrink-0">📄</span>
@@ -124,12 +123,10 @@ export function PagePreview({ pageId }: PagePreviewProps) {
         <div className="text-xs text-fg-muted mt-0.5">Updated {formatDate(page.updatedAt)}</div>
       </header>
 
-      {}
       <div className="p-3">
         <p className="text-sm text-fg-muted line-clamp-4">{excerpt}</p>
       </div>
 
-      {}
       <footer className="px-3 py-2 border-t border-border bg-bg-subtle">
         <div className="text-xs text-fg-muted">Click to open</div>
       </footer>

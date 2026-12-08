@@ -55,7 +55,6 @@ export function AssemblyRecipeStrip({
               onClick={() => clearDraftAssembly(design.id)}
               title="Remove drafted primers, junctions, and highlights; keep the parts"
             >
-              {}
               Clear draft
             </Button>
           )}

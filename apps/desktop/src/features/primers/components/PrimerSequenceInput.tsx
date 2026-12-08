@@ -508,7 +508,6 @@ export function PrimerSequenceInput({
           5′
         </span>
       ) : null}
-      {}
       <div
         ref={backdropRef}
         aria-hidden="true"
@@ -630,7 +629,6 @@ export function PrimerSequenceInput({
             3′
           </span>
         ) : null}
-        {}
         {'\n'}
       </div>
       <textarea

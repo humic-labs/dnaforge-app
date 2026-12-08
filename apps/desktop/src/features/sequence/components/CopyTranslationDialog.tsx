@@ -232,7 +232,6 @@ export function CopyTranslationDialog({
                 {label ? `${label} · ` : ''}
                 {`Genetic code ${geneticCodeLabel(geneticCode)}`}
               </p>
-              {}
               {nonStandardResidueLegend(geneticCode) ? (
                 <p
                   className="mt-0.5 text-xs text-fg-subtle"

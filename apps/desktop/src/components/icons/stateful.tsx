@@ -54,7 +54,6 @@ export function PlannotateIcon({ size = 16, className, hovered }: PlannotateIcon
           strokeDashoffset={grayD.offset}
         />
       </g>
-      {}
       <circle
         cx="12"
         cy="12"
@@ -69,7 +68,6 @@ export function PlannotateIcon({ size = 16, className, hovered }: PlannotateIcon
           transition: 'transform 0.15s ease-out, opacity 0.15s ease-out, stroke 0.15s ease-out',
         }}
       />
-      {}
       <circle
         cx="12"
         cy="12"
@@ -113,7 +111,6 @@ export function PlannotateSpinner({ size = 16, className }: IconProps) {
         {...outlineAttributes}
         strokeLinecap="round"
       >
-        {}
         <g opacity="0.35">
           <circle cx="12" cy="12" r="9" strokeWidth="1.5" />
           <circle
@@ -125,7 +122,6 @@ export function PlannotateSpinner({ size = 16, className }: IconProps) {
             strokeDashoffset={grayOffset}
           />
         </g>
-        {}
         {arcs.slice(1).map(([startDeg, spanDeg, color], i) => {
           const arcLen = (spanDeg / 360) * C;
           const gapLen = C - arcLen;
@@ -169,7 +165,6 @@ export function AnnotationsIcon({
       className={className}
       data-entity-color-family={colorFamily}
     >
-      {}
       <g
         style={{
           opacity: hovered ? 1 : 0.55,
@@ -177,7 +172,6 @@ export function AnnotationsIcon({
         }}
       >
         <circle cx="12" cy="12" r="9" strokeWidth="1.5" />
-        {}
         <circle
           cx="12"
           cy="12"
@@ -188,7 +182,6 @@ export function AnnotationsIcon({
           strokeDashoffset={arc1Offset}
           style={{ transition: 'stroke 0.15s ease-out' }}
         />
-        {}
         <circle
           cx="12"
           cy="12"
@@ -225,10 +218,8 @@ export function AlignmentIcon({ colorFamily, size = 16, className, hovered }: Al
       className={className}
       data-entity-color-family={colorFamily}
     >
-      {}
       <line x1="2" y1="3.5" x2="22" y2="3.5" strokeWidth="2.2" opacity="0.7" strokeLinecap="butt" />
       <line x1="2" y1="6.5" x2="22" y2="6.5" strokeWidth="2.2" opacity="0.7" strokeLinecap="butt" />
-      {}
       {reads.map((read, i) => (
         <line
           key={i}
@@ -266,7 +257,6 @@ export function ComplementIcon({ size = 16, className, hovered, active }: Comple
       className={className}
     >
       <g opacity="0.7">
-        {}
         <line
           x1="3"
           y1="7"
@@ -276,7 +266,6 @@ export function ComplementIcon({ size = 16, className, hovered, active }: Comple
           strokeLinecap="round"
           style={{ stroke: fwdStroke }}
         />
-        {}
         {ticks.map((x) => (
           <line
             key={`a${x}`}
@@ -289,7 +278,6 @@ export function ComplementIcon({ size = 16, className, hovered, active }: Comple
             style={{ stroke: fwdStroke }}
           />
         ))}
-        {}
         {ticks.map((x) => (
           <line
             key={`b${x}`}
@@ -302,7 +290,6 @@ export function ComplementIcon({ size = 16, className, hovered, active }: Comple
             style={{ stroke: midStroke }}
           />
         ))}
-        {}
         {ticks.map((x) => (
           <line
             key={`c${x}`}
@@ -315,7 +302,6 @@ export function ComplementIcon({ size = 16, className, hovered, active }: Comple
             style={{ opacity: extOpacity, stroke: extStroke, transition: 'opacity 0.15s ease-out' }}
           />
         ))}
-        {}
         <line
           x1="3"
           y1="14"
@@ -399,7 +385,6 @@ export function PrimerIcon({ size = 16, className, hovered, active }: PrimerIcon
       {...outlineAttributes}
       className={className}
     >
-      {}
       <line
         x1="2"
         y1="10.5"
@@ -420,7 +405,6 @@ export function PrimerIcon({ size = 16, className, hovered, active }: PrimerIcon
         strokeLinecap="butt"
         style={{ stroke: templateStroke }}
       />
-      {}
       <g
         opacity={primerOpacity}
         style={{
@@ -432,7 +416,6 @@ export function PrimerIcon({ size = 16, className, hovered, active }: PrimerIcon
         <line x1="4" y1="6" x2="14" y2="6" strokeWidth="2.2" strokeLinecap="butt" />
         <polygon points="10.5,3 14,4.9 10.5,4.9" fill={primerStroke} stroke="none" />
       </g>
-      {}
       <g
         opacity={primerOpacity}
         style={{
@@ -461,7 +444,6 @@ export function CutSitesIcon({ size = 16, className, hovered, active }: CutSites
       {...outlineAttributes}
       className={className}
     >
-      {}
       <line
         x1="2"
         y1="10.5"
@@ -480,7 +462,6 @@ export function CutSitesIcon({ size = 16, className, hovered, active }: CutSites
         strokeLinecap="butt"
         style={{ stroke: templateStroke, opacity: templateOpacity }}
       />
-      {}
       <g
         style={{
           stroke: cutStroke,
@@ -521,14 +502,12 @@ export function SmartTranslationIcon({ size = 16, className, hovered }: SmartTra
       {...outlineAttributes}
       className={className}
     >
-      {}
       <g style={{ transform: `translateY(${shiftTop}px)`, transition: 'transform 0.15s ease-out' }}>
         <polygon points={chevron(xs[0], topY)} fill="currentColor" stroke="none" opacity="0.5" />
         <polygon points={chevron(xs[1], topY)} fill="currentColor" stroke="none" opacity="0.5" />
         <polygon points={chevron(xs[2], topY)} fill="currentColor" stroke="none" opacity="0.5" />
         <polygon points={chevron(xs[3], topY)} fill="currentColor" stroke="none" opacity="0.5" />
       </g>
-      {}
       <g style={{ transform: `translateY(${shiftBot}px)`, transition: 'transform 0.15s ease-out' }}>
         <polygon points={chevron(xs[2], botY)} fill="currentColor" stroke="none" opacity="0.5" />
         <polygon points={chevron(xs[3], botY)} fill="currentColor" stroke="none" opacity="0.5" />
@@ -547,7 +526,6 @@ export function REToolIcon({ size = 16, className, hovered }: REToolIconProps) {
       {...outlineAttributes}
       className={className}
     >
-      {}
       <line
         x1="2"
         y1="10.5"
@@ -568,7 +546,6 @@ export function REToolIcon({ size = 16, className, hovered }: REToolIconProps) {
         strokeLinecap="butt"
         style={{ transform: `translateX(${shift}px)`, transition: 'transform 0.15s ease-out' }}
       />
-      {}
       <line
         x1="2"
         y1="13.5"

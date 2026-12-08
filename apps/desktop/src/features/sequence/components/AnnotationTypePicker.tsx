@@ -414,7 +414,6 @@ export function AnnotationTypePicker({
 
   return (
     <div ref={anchorRef} className="relative w-full min-w-0">
-      {}
       <button
         type="button"
         data-testid="annotation-type-picker-summary"

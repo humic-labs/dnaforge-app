@@ -476,7 +476,6 @@ const SequenceScrollbarInner = forwardRef<SequenceScrollbarHandle, SequenceScrol
             zIndex: 0,
           }}
         >
-          {}
           {selectionMarkers?.map((marker, idx) => (
             <rect
               key={idx}
@@ -514,14 +513,12 @@ const SequenceScrollbarInner = forwardRef<SequenceScrollbarHandle, SequenceScrol
         >
           {hoveredAnnotationName ? <title>{hoveredAnnotationName}</title> : null}
 
-          {}
           <defs>
             <clipPath id={`minimap-clip-${clipId}`}>
               <rect x="0" y="0" width={width} height={minimapHeight} />
             </clipPath>
           </defs>
 
-          {}
           <rect
             x="0"
             y="0"
@@ -531,7 +528,6 @@ const SequenceScrollbarInner = forwardRef<SequenceScrollbarHandle, SequenceScrol
             pointerEvents="all"
           />
 
-          {}
           {scannedCutSiteMarkers.map((marker, idx) => (
             <line
               key={`scanned-${idx}`}
@@ -549,7 +545,6 @@ const SequenceScrollbarInner = forwardRef<SequenceScrollbarHandle, SequenceScrol
             </line>
           ))}
 
-          {}
           {cutSiteMarkers.map((marker, idx) => (
             <line
               key={`cut-${idx}`}
@@ -567,7 +562,6 @@ const SequenceScrollbarInner = forwardRef<SequenceScrollbarHandle, SequenceScrol
             </line>
           ))}
 
-          {}
           {searchMatchMarkers.map((marker, idx) => (
             <rect
               key={`search-${idx}`}
@@ -582,10 +576,7 @@ const SequenceScrollbarInner = forwardRef<SequenceScrollbarHandle, SequenceScrol
             />
           ))}
 
-          {}
-          {}
           <g clipPath={`url(#minimap-clip-${clipId})`}>
-            {}
             <rect
               ref={viewportRectRef}
               x="1"
@@ -599,7 +590,6 @@ const SequenceScrollbarInner = forwardRef<SequenceScrollbarHandle, SequenceScrol
               onMouseDown={handleViewportMouseDown}
             />
 
-            {}
             <rect
               ref={viewportRectWrapRef}
               x="1"

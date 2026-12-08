@@ -26,7 +26,6 @@ export function EmbedWrapper({
         selected ? 'ring-2 ring-accent border-accent' : 'border-border'
       }`}
     >
-      {}
       <div className="tab-chrome-surface flex items-center justify-between px-3 py-2 border-b border-border select-none">
         <div className="flex items-center gap-2 min-w-0">
           <span className="text-xs font-medium text-fg-muted uppercase tracking-wide shrink-0">
@@ -64,7 +63,6 @@ export function EmbedWrapper({
         </div>
       </div>
 
-      {}
       {children}
     </div>
   );

@@ -403,7 +403,6 @@ export function AnnotationReviewPanel({
       tabIndex={0}
       className="h-full flex flex-col overflow-hidden outline-none select-none"
     >
-      {}
       <div className="px-1 py-1 text-[10px] uppercase tracking-wider text-fg-subtle bg-bg-subtle border-b border-border">
         Review annotations
       </div>
@@ -427,7 +426,6 @@ export function AnnotationReviewPanel({
         </div>
       )}
 
-      {}
       <div
         className="grid items-center py-1 pr-1 bg-bg-subtle border-b border-border text-xs text-fg-muted select-none flex-shrink-0"
         style={{
@@ -503,7 +501,6 @@ export function AnnotationReviewPanel({
         </button>
       </div>
 
-      {}
       <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-none">
         {visibleDrafts.map((draft) => {
           const isSelected = draft.id === selectedId;
@@ -598,7 +595,6 @@ export function AnnotationReviewPanel({
           );
         })}
 
-        {}
         {existingAnnotations && existingAnnotations.length > 0 && (
           <>
             <div className="grid items-center px-1 py-1 text-[10px] uppercase tracking-wider text-fg-subtle bg-bg-subtle border-t border-b border-border">
@@ -657,7 +653,6 @@ export function AnnotationReviewPanel({
         )}
       </div>
 
-      {}
       <div
         data-testid="plannotate-review-footer"
         className="flex flex-nowrap items-center justify-between gap-2 p-3 border-t border-border bg-bg-secondary"

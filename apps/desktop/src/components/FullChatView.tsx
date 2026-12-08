@@ -2280,9 +2280,7 @@ function InitializedChatView({
           />
         </div>
       )}
-      {}
       <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden" data-testid="chat-main-column">
-        {}
         {displayMessages.length === 0 && visibleQueuedMessages.length === 0 ? (
           <div
             className="flex min-w-0 flex-1 flex-col justify-center py-4"
@@ -2504,7 +2502,6 @@ function InitializedChatView({
                       </div>
                     );
                   })}
-                  {}
                   <StreamingSection
                     messagesScrollRef={messagesScrollRef}
                     referenceMap={referenceMap}
@@ -2517,7 +2514,6 @@ function InitializedChatView({
                     conversationId={viewConversationId}
                     useIsolatedFallback={needsIsolatedFallback}
                   />
-                  {}
                   {isThinking && (
                     <div className="flex items-center gap-2" data-testid="ai-loading">
                       <ThinkingLabel />
@@ -2540,7 +2536,6 @@ function InitializedChatView({
               </div>
             </div>
 
-            {}
             {!hideInput && (
               <div
                 className="flex-shrink-0"
@@ -2550,7 +2545,6 @@ function InitializedChatView({
               >
                 <div className="pb-4 pt-2">
                   <div className="chat-content-rail">
-                    {}
                     {error && (
                       <div
                         data-testid="ai-error"

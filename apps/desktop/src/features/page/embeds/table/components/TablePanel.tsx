@@ -390,7 +390,6 @@ export function TablePanel({
       data-ph-mask="true"
       className={`${TELEMETRY_BLOCKED_CLASS} h-full flex flex-col bg-bg`}
     >
-      {}
       <div className="flex items-center justify-between px-4 py-3 border-b border-border bg-bg-subtle">
         <div className="flex items-center gap-2">
           <span className="text-xs font-medium text-fg-muted uppercase tracking-wide">Table</span>
@@ -523,7 +522,6 @@ export function TablePanel({
         </p>
       )}
 
-      {}
       <div className="flex-1 overflow-auto">
         <TableGrid
           key={table.sourceGeneration ?? 0}
@@ -535,7 +533,6 @@ export function TablePanel({
         />
       </div>
 
-      {}
       <div className="border-t border-border">
         <TableToolbar
           {...tableToolbarProps(tableCommands)}

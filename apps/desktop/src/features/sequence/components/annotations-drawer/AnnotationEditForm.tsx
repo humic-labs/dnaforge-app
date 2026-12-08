@@ -71,7 +71,6 @@ export function AnnotationEditForm({
       data-testid="annotation-edit-form"
       className="px-2 pb-2 space-y-2 border-b border-border"
     >
-      {}
       <div className="flex gap-2">
         <label className="flex-1 min-w-0">
           <span className="text-xs text-fg-muted">Name</span>
@@ -95,7 +94,6 @@ export function AnnotationEditForm({
         </label>
       </div>
 
-      {}
       <div className="flex gap-3 items-start">
         <div className="shrink-0">
           <span className="text-xs text-fg-muted block">Strand</span>
@@ -115,7 +113,6 @@ export function AnnotationEditForm({
         </div>
       </div>
 
-      {}
       <RangeFields
         idPrefix="edit"
         start={edit.start}
@@ -124,7 +121,6 @@ export function AnnotationEditForm({
         onEndChange={(v) => setEdit((s) => ({ ...s, end: v }))}
       />
 
-      {}
       <div className="flex items-center gap-1.5 pt-0.5">
         <button
           type="button"

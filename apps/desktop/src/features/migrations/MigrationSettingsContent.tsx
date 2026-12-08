@@ -156,7 +156,6 @@ export function MigrationSettingsContent({ view }: { view: MigrationSettingsView
                         <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-xs text-fg-muted">
                           <span>{entry.stateLabel}</span>
                           <span>{entry.createdObjectCount} entities</span>
-                          {}
                         </div>
                       </div>
                       <time
