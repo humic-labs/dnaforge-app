@@ -1,3 +1,4 @@
+import { singlePanelCanvas } from '../../test/fixtures/single-panel-canvas';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useCanvasStore } from '../canvas/store';
 import { useSequenceStore } from './store';
@@ -21,24 +22,19 @@ describe('file-open telemetry parse/visible commit join', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     __resetFileOpenTelemetryForTests();
-    useCanvasStore.setState({
-      panels: {
-        main: {
-          id: 'main',
-          tabs: [
-            {
-              id: 'tab-1',
-              type: 'sequence',
-              entityId: '/workspace/pUC19.gb',
-              label: 'pUC19.gb',
-            },
-          ],
-          activeTabId: 'tab-1',
-        },
-      },
-      layout: { type: 'panel', panelId: 'main' },
-      focusedPanelId: 'main',
-    });
+    useCanvasStore.setState(
+      singlePanelCanvas(
+        [
+          {
+            id: 'tab-1',
+            type: 'sequence',
+            entityId: '/workspace/pUC19.gb',
+            label: 'pUC19.gb',
+          },
+        ],
+        'tab-1'
+      )
+    );
     useSequenceStore.setState({
       sequences: {
         '/workspace/pUC19.gb': {

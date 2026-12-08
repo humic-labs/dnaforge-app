@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { singlePanelCanvas } from '../test/fixtures/single-panel-canvas';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createHash } from 'node:crypto';
@@ -82,9 +83,7 @@ beforeEach(() => {
   mkdirSync(join(root, '.dnaforge/migration'), { recursive: true });
   ensureWorkspaceOwnerInDb(state.db, root);
   useCanvasStore.setState({
-    panels: { main: { id: 'main', tabs: [], activeTabId: null } },
-    layout: { type: 'panel', panelId: 'main' },
-    focusedPanelId: 'main',
+    ...singlePanelCanvas(),
     oversizeScanComplete: true,
   });
 });

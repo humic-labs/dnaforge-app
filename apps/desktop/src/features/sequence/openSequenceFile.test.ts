@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { singlePanelCanvas } from '../../test/fixtures/single-panel-canvas';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { useCanvasStore } from '../canvas/store';
 import { useOversizedDialogStore } from './oversized-dialog-store';
@@ -133,9 +134,7 @@ function setMockMissing() {
 
 function resetCanvasStore() {
   useCanvasStore.setState({
-    panels: { main: { id: 'main', tabs: [], activeTabId: null } },
-    layout: { type: 'panel', panelId: 'main' },
-    focusedPanelId: 'main',
+    ...singlePanelCanvas(),
     oversizeScanComplete: true,
   });
 }

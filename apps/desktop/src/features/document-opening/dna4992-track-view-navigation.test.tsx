@@ -1,3 +1,4 @@
+import { singlePanelCanvas } from '../../test/fixtures/single-panel-canvas';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, render, waitFor } from '@testing-library/react';
 import { useCanvasStore } from '../canvas/store';
@@ -73,11 +74,7 @@ beforeEach(() => {
     mtimeNs: '0',
     ctimeNs: '0',
   }));
-  useCanvasStore.setState({
-    panels: { main: { id: 'main', tabs: [], activeTabId: null } },
-    layout: { type: 'panel', panelId: 'main' },
-    focusedPanelId: 'main',
-  });
+  useCanvasStore.setState(singlePanelCanvas());
 });
 
 afterEach(() => {

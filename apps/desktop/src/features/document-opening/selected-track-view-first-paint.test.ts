@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { singlePanelCanvas } from '../../test/fixtures/single-panel-canvas';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openSelectedDocument } from './open-selected-document';
 import { openFileBrowserFile } from '../../components/open-file-browser-file';
@@ -34,11 +35,7 @@ const sessionPath = '/lab/.native-session/Instant genes';
 
 beforeEach(() => {
   vi.clearAllMocks();
-  useCanvasStore.setState({
-    panels: { main: { id: 'main', tabs: [], activeTabId: null } },
-    layout: { type: 'panel', panelId: 'main' },
-    focusedPanelId: 'main',
-  });
+  useCanvasStore.setState(singlePanelCanvas());
 });
 afterEach(() => finishGenomeViewFileOpen(null));
 

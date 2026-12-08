@@ -1,3 +1,4 @@
+import { singlePanelCanvas } from '../test/fixtures/single-panel-canvas';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useCanvasStore } from '../features/canvas/store';
 import type { observeWorkflowAction } from './workflow-telemetry';
@@ -23,17 +24,12 @@ describe('readable content telemetry', () => {
     vi.clearAllMocks();
     workflowMocks.observeWorkflowAction.mockReset().mockReturnValue(true);
     __resetReadableContentTelemetryForTests();
-    useCanvasStore.setState({
-      panels: {
-        main: {
-          id: 'main',
-          tabs: [{ id: 'tab-1', type: 'text', entityId: '/workspace/a.txt', label: 'a.txt' }],
-          activeTabId: 'tab-1',
-        },
-      },
-      layout: { type: 'panel', panelId: 'main' },
-      focusedPanelId: 'main',
-    });
+    useCanvasStore.setState(
+      singlePanelCanvas(
+        [{ id: 'tab-1', type: 'text', entityId: '/workspace/a.txt', label: 'a.txt' }],
+        'tab-1'
+      )
+    );
   });
 
   describe('CV1 current viewer generation joined to canvas placement', () => {

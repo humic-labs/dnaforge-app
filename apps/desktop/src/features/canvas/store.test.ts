@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { singlePanelCanvas } from '../../test/fixtures/single-panel-canvas';
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import { migratePersistedCanvasState, partializeCanvasState, useCanvasStore } from './store';
 import type { LayoutNode, Tab, TabType, RecentlyClosedTab } from './types';
@@ -23,15 +24,7 @@ vi.spyOn(crypto, 'randomUUID').mockImplementation(() => {
 function resetStore() {
   uuidCounter = 0;
   useCanvasStore.setState({
-    panels: {
-      main: {
-        id: 'main',
-        tabs: [],
-        activeTabId: null,
-      },
-    },
-    layout: { type: 'panel', panelId: 'main' },
-    focusedPanelId: 'main',
+    ...singlePanelCanvas(),
     recentlyClosed: [],
   });
 }

@@ -1,3 +1,4 @@
+import { singlePanelCanvas } from '../test/fixtures/single-panel-canvas';
 import { act, render, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useCanvasStore } from '../features/canvas/store';
@@ -27,17 +28,12 @@ describe('ScreenViewTelemetryObserver', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     __resetScreenTelemetryForTests();
-    useCanvasStore.setState({
-      panels: {
-        main: {
-          id: 'main',
-          tabs: [{ id: 'sequence-1', type: 'sequence', entityId: '/x.gb', label: 'x.gb' }],
-          activeTabId: 'sequence-1',
-        },
-      },
-      layout: { type: 'panel', panelId: 'main' },
-      focusedPanelId: 'main',
-    });
+    useCanvasStore.setState(
+      singlePanelCanvas(
+        [{ id: 'sequence-1', type: 'sequence', entityId: '/x.gb', label: 'x.gb' }],
+        'sequence-1'
+      )
+    );
   });
 
   it('emits the restored active target once and survives remount duplication', () => {

@@ -1,3 +1,4 @@
+import { singlePanelCanvas } from '../../test/fixtures/single-panel-canvas';
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useCanvasStore } from '../canvas/store';
@@ -36,11 +37,7 @@ const result: ReopenAcceptedAssemblyResult = {
 beforeEach(() => {
   calls.observe.mockClear();
   discardAssemblyReopen(DESIGN);
-  useCanvasStore.setState({
-    panels: { main: { id: 'main', tabs: [], activeTabId: null } },
-    layout: { type: 'panel', panelId: 'main' },
-    focusedPanelId: 'main',
-  });
+  useCanvasStore.setState(singlePanelCanvas());
 });
 describe('assembly structural journey receipts', () => {
   it('ignores placeholder and empty templates and honors physical digest ends', () => {

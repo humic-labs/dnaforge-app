@@ -1,3 +1,4 @@
+import { singlePanelCanvas } from '../../../../test/fixtures/single-panel-canvas';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { CommandScopeProvider } from '../../../../commands/CommandScopeProvider';
@@ -31,11 +32,7 @@ function openTab(type: 'sequence' | 'design', entityId: string) {
 }
 
 beforeEach(() => {
-  useCanvasStore.setState({
-    panels: { main: { id: 'main', tabs: [], activeTabId: null } },
-    layout: { type: 'panel', panelId: 'main' },
-    focusedPanelId: 'main',
-  });
+  useCanvasStore.setState(singlePanelCanvas());
 });
 
 afterEach(cleanup);

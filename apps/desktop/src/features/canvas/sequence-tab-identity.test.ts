@@ -1,12 +1,11 @@
+import { singlePanelCanvas } from '../../test/fixtures/single-panel-canvas';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { migratePersistedCanvasState, useCanvasStore } from './store';
 import { useSequenceStore } from '../sequence/store';
 
 function resetCanvas(): void {
   useCanvasStore.setState({
-    panels: { main: { id: 'main', tabs: [], activeTabId: null } },
-    layout: { type: 'panel', panelId: 'main' },
-    focusedPanelId: 'main',
+    ...singlePanelCanvas(),
     oversizeScanComplete: true,
     recentlyClosed: [],
   });

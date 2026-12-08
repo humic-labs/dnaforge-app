@@ -2,6 +2,7 @@
  * @vitest-environment jsdom
  */
 
+import { singlePanelCanvas } from '../../../test/fixtures/single-panel-canvas';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useCanvasStore } from '../../canvas/store';
@@ -60,11 +61,7 @@ describe('useReopenAcceptedAssembly', () => {
     });
     useSequenceStore.setState({ dirtyPaths: {} });
     useCanvasStore.setState({
-      panels: {
-        main: { id: 'main', tabs: [], activeTabId: null },
-      },
-      layout: { type: 'panel', panelId: 'main' },
-      focusedPanelId: 'main',
+      ...singlePanelCanvas(),
       oversizeScanComplete: true,
     });
     clearFinalizedPlasmidIdentitiesForTests();

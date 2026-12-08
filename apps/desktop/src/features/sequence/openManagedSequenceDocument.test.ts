@@ -1,3 +1,4 @@
+import { singlePanelCanvas } from '../../test/fixtures/single-panel-canvas';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useCanvasStore } from '../canvas/store';
 
@@ -46,9 +47,7 @@ const ref = {
 describe('openManagedSequenceDocument', () => {
   beforeEach(() => {
     useCanvasStore.setState({
-      panels: { main: { id: 'main', tabs: [], activeTabId: null } },
-      layout: { type: 'panel', panelId: 'main' },
-      focusedPanelId: 'main',
+      ...singlePanelCanvas(),
       oversizeScanComplete: true,
     });
     mocks.stat.mockReset();

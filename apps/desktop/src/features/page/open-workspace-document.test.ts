@@ -1,3 +1,4 @@
+import { singlePanelCanvas } from '../../test/fixtures/single-panel-canvas';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { documentReadReason } from '../../shared/document-read-failure';
 import { useCanvasStore } from '../canvas/store';
@@ -36,11 +37,7 @@ describe('workspace document opening', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.dirtyIds.clear();
-    useCanvasStore.setState({
-      panels: { main: { id: 'main', tabs: [], activeTabId: null } },
-      layout: { type: 'panel', panelId: 'main' },
-      focusedPanelId: 'main',
-    });
+    useCanvasStore.setState(singlePanelCanvas());
   });
   const request = {
     target: { kind: 'file', path: '/workspace/Notes/.forge/notebook.json', tabType: 'page' },

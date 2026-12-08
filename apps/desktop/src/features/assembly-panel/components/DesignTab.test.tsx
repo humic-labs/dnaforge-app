@@ -1,3 +1,4 @@
+import { singlePanelCanvas } from '../../../test/fixtures/single-panel-canvas';
 import { documentLifecycle } from '../../../shared/document-lifecycle';
 import type { SaveDocumentTarget } from '../../../shared/save-document-events';
 import { DocumentSaveCommands } from '../../../test/document-save-commands';
@@ -102,15 +103,7 @@ beforeEach(() => {
   useDesignRecoveryStore.setState({ records: {} });
   useRichSequenceClipboardStore.getState().clear();
   useCanvasStore.setState({
-    panels: {
-      main: {
-        id: 'main',
-        tabs: [],
-        activeTabId: null,
-      },
-    },
-    layout: { type: 'panel', panelId: 'main' },
-    focusedPanelId: 'main',
+    ...singlePanelCanvas(),
     oversizeScanComplete: true,
   });
 });
@@ -678,15 +671,10 @@ describe('DesignTab rename and artifact actions', () => {
   it('renames the backing design artifact when the assembly viewer title is renamed', async () => {
     const designId = useDesignStore.getState().createDesign('Old Assembly');
     useCanvasStore.setState({
-      panels: {
-        main: {
-          id: 'main',
-          tabs: [{ id: 'tab-1', type: 'design', entityId: designId, label: 'Old Assembly' }],
-          activeTabId: 'tab-1',
-        },
-      },
-      layout: { type: 'panel', panelId: 'main' },
-      focusedPanelId: 'main',
+      ...singlePanelCanvas(
+        [{ id: 'tab-1', type: 'design', entityId: designId, label: 'Old Assembly' }],
+        'tab-1'
+      ),
       oversizeScanComplete: true,
     });
 
@@ -730,15 +718,10 @@ describe('DesignTab rename and artifact actions', () => {
 
     const designId = useDesignStore.getState().createDesign('Old Assembly');
     useCanvasStore.setState({
-      panels: {
-        main: {
-          id: 'main',
-          tabs: [{ id: 'tab-1', type: 'design', entityId: designId, label: 'Old Assembly' }],
-          activeTabId: 'tab-1',
-        },
-      },
-      layout: { type: 'panel', panelId: 'main' },
-      focusedPanelId: 'main',
+      ...singlePanelCanvas(
+        [{ id: 'tab-1', type: 'design', entityId: designId, label: 'Old Assembly' }],
+        'tab-1'
+      ),
       oversizeScanComplete: true,
     });
 
@@ -763,15 +746,10 @@ describe('DesignTab rename and artifact actions', () => {
 
     const designId = useDesignStore.getState().createDesign('Old Assembly');
     useCanvasStore.setState({
-      panels: {
-        main: {
-          id: 'main',
-          tabs: [{ id: 'tab-1', type: 'design', entityId: designId, label: 'Old Assembly' }],
-          activeTabId: 'tab-1',
-        },
-      },
-      layout: { type: 'panel', panelId: 'main' },
-      focusedPanelId: 'main',
+      ...singlePanelCanvas(
+        [{ id: 'tab-1', type: 'design', entityId: designId, label: 'Old Assembly' }],
+        'tab-1'
+      ),
       oversizeScanComplete: true,
     });
 

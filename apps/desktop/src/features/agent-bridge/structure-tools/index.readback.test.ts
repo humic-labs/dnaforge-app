@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { singlePanelCanvas } from '../../../test/fixtures/single-panel-canvas';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useCanvasStore } from '../../canvas/store';
 import * as viewerHosts from '../../page/embeds/structure3d/molstar/cache';
@@ -313,11 +314,7 @@ describe('molecular MCP readback integration', () => {
     readback.inspectionReady = false;
     readback.groups = [];
     readback.groupResidues = [];
-    useCanvasStore.setState({
-      panels: { main: { id: 'main', tabs: [], activeTabId: null } },
-      layout: { type: 'panel', panelId: 'main' },
-      focusedPanelId: 'main',
-    });
+    useCanvasStore.setState(singlePanelCanvas());
     useStructure3dStore.setState({
       expandedStructures: {},
       interactionState: {},

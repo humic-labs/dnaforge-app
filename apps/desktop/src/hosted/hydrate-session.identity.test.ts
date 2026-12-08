@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { singlePanelCanvas } from '../test/fixtures/single-panel-canvas';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WorkspaceSessionSnapshot } from '@waypoint/domain-services';
 import { createHostedMemoryDb } from './memory-db';
@@ -116,9 +117,7 @@ beforeEach(() => {
     },
   });
   useCanvasStore.setState({
-    panels: { main: { id: 'main', tabs: [], activeTabId: null } },
-    layout: { type: 'panel', panelId: 'main' },
-    focusedPanelId: 'main',
+    ...singlePanelCanvas(),
     oversizeScanComplete: true,
     recentlyClosed: [],
   });

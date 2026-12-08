@@ -1,3 +1,4 @@
+import { singlePanelCanvas } from '../../test/fixtures/single-panel-canvas';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { useCanvasStore } from '../canvas/store';
 import {
@@ -25,9 +26,7 @@ const request: StructureDrawerRequest = {
 };
 beforeEach(() => {
   useCanvasStore.setState({
-    panels: { main: { id: 'main', tabs: [], activeTabId: null } },
-    layout: { type: 'panel', panelId: 'main' },
-    focusedPanelId: 'main',
+    ...singlePanelCanvas(),
     recentlyClosed: [],
   });
   useCanvasStore.getState().openTab('main', {

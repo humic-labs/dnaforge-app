@@ -1,3 +1,4 @@
+import { singlePanelCanvas } from '../../test/fixtures/single-panel-canvas';
 import { useEffect } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -59,11 +60,7 @@ const digest = 'a'.repeat(64);
 beforeEach(() => {
   vi.resetAllMocks();
   useWorkspaceStore.setState({ folders: [] });
-  useCanvasStore.setState({
-    panels: { main: { id: 'main', tabs: [], activeTabId: null } },
-    layout: { type: 'panel', panelId: 'main' },
-    focusedPanelId: 'main',
-  });
+  useCanvasStore.setState(singlePanelCanvas());
   api.registered.mockResolvedValue([{ path: '/project' }]);
   api.open.mockResolvedValue({ status: 'presented' });
 });

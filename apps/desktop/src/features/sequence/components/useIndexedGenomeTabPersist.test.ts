@@ -1,6 +1,7 @@
 /**
  * @vitest-environment jsdom
  */
+import { singlePanelCanvas } from '../../../test/fixtures/single-panel-canvas';
 import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -335,15 +336,7 @@ describe('useIndexedGenomeTabPersist', () => {
       userAnnotations,
     });
     useCanvasStore.setState({
-      panels: {
-        main: {
-          id: 'main',
-          tabs: [sequenceTab(initial)],
-          activeTabId: 'tab-chr11',
-        },
-      },
-      layout: { type: 'panel', panelId: 'main' },
-      focusedPanelId: 'main',
+      ...singlePanelCanvas([sequenceTab(initial)], 'tab-chr11'),
       oversizeScanComplete: true,
     });
 
@@ -382,15 +375,10 @@ describe('useIndexedGenomeTabPersist', () => {
   it('replaces BAM tracks without rewriting loadStatus', () => {
     const initial = tabState({ bamTracks: [] });
     useCanvasStore.setState({
-      panels: {
-        main: {
-          id: 'main',
-          tabs: [{ ...sequenceTab(initial), loadStatus: 'indexed', fileSizeBytes: 77 }],
-          activeTabId: 'tab-chr11',
-        },
-      },
-      layout: { type: 'panel', panelId: 'main' },
-      focusedPanelId: 'main',
+      ...singlePanelCanvas(
+        [{ ...sequenceTab(initial), loadStatus: 'indexed', fileSizeBytes: 77 }],
+        'tab-chr11'
+      ),
       oversizeScanComplete: true,
     });
 
@@ -418,15 +406,10 @@ describe('useIndexedGenomeTabPersist', () => {
   it('persists signal-to-reads views and user annotations without rewriting load status', () => {
     const initial = tabState({ signalReadPileupViews: [], userAnnotations: [] });
     useCanvasStore.setState({
-      panels: {
-        main: {
-          id: 'main',
-          tabs: [{ ...sequenceTab(initial), loadStatus: 'indexed', fileSizeBytes: 77 }],
-          activeTabId: 'tab-chr11',
-        },
-      },
-      layout: { type: 'panel', panelId: 'main' },
-      focusedPanelId: 'main',
+      ...singlePanelCanvas(
+        [{ ...sequenceTab(initial), loadStatus: 'indexed', fileSizeBytes: 77 }],
+        'tab-chr11'
+      ),
       oversizeScanComplete: true,
     });
 
@@ -458,15 +441,10 @@ describe('useIndexedGenomeTabPersist', () => {
   it('removes a variant source without rewriting load status', () => {
     const initial = tabState({ variantSource });
     useCanvasStore.setState({
-      panels: {
-        main: {
-          id: 'main',
-          tabs: [{ ...sequenceTab(initial), loadStatus: 'indexed', fileSizeBytes: 77 }],
-          activeTabId: 'tab-chr11',
-        },
-      },
-      layout: { type: 'panel', panelId: 'main' },
-      focusedPanelId: 'main',
+      ...singlePanelCanvas(
+        [{ ...sequenceTab(initial), loadStatus: 'indexed', fileSizeBytes: 77 }],
+        'tab-chr11'
+      ),
       oversizeScanComplete: true,
     });
 

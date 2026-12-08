@@ -1,3 +1,4 @@
+import { singlePanelCanvas } from '../../../test/fixtures/single-panel-canvas';
 import { assertMcpOutput } from '../../../test-utils/mcp-output-test-helper';
 import {
   molListStructuresOutputSchema,
@@ -66,11 +67,7 @@ const PDB_VIEWER_ID = 'provider:RCSB:1TUP:ENTRY';
 const AF_VIEWER_ID = 'provider:AF:P0AD86:F1:V6:MODEL:AF-P0AD86-F1-model_v6';
 
 function resetStores() {
-  useCanvasStore.setState({
-    panels: { main: { id: 'main', tabs: [], activeTabId: null } },
-    layout: { type: 'panel', panelId: 'main' },
-    focusedPanelId: 'main',
-  });
+  useCanvasStore.setState(singlePanelCanvas());
   useStructure3dStore.setState({
     expandedStructures: {},
     interactionState: {},
@@ -639,11 +636,7 @@ describe('structure renderer tools', () => {
   it('does not expose or control a historical registration after its last structure tab closes', async () => {
     await handleMolOpenTab({ structure: { kind: 'pdb', pdbId: '1tup' } });
 
-    useCanvasStore.setState({
-      panels: { main: { id: 'main', tabs: [], activeTabId: null } },
-      layout: { type: 'panel', panelId: 'main' },
-      focusedPanelId: 'main',
-    });
+    useCanvasStore.setState(singlePanelCanvas());
 
     expect(useStructure3dStore.getState().expandedStructures[PDB_VIEWER_ID]).toBeDefined();
     await expect(handleMolListStructures()).resolves.toEqual({ ok: true, structures: [] });

@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { singlePanelCanvas } from '../../../test/fixtures/single-panel-canvas';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MVSData } from 'molstar/lib/extensions/mvs/mvs-data';
 import { useCanvasStore } from '../../canvas/store';
@@ -113,11 +114,7 @@ function atoms(document: ReturnType<typeof authoredScene>) {
 describe('scene-tool render-profile persistence boundary', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    useCanvasStore.setState({
-      panels: { main: { id: 'main', tabs: [], activeTabId: null } },
-      layout: { type: 'panel', panelId: 'main' },
-      focusedPanelId: 'main',
-    });
+    useCanvasStore.setState(singlePanelCanvas());
     useStructure3dStore.setState({
       expandedStructures: {},
       interactionState: {},
