@@ -5,6 +5,7 @@ import {
   expectedFilesFromInventory,
   inspectDesktopReports,
   inspectNativeReports,
+  partitionAffectedInventory,
   selectQualificationCoverage,
   selectStyleBase,
 } from './qualification.mjs';
@@ -728,4 +729,48 @@ test('style base preserves existing event.before and base behavior for non-dev e
       shaB
     );
   }
+});
+
+test('affected inventory partition validates discovered membership and distributes deterministically across shards', () => {
+  const discoveredFiles = [
+    'src/a.test.ts',
+    'src/b.test.ts',
+    'src/c.test.ts',
+    'src/d.test.ts',
+    'src/e.test.ts',
+  ];
+  const partitioned = partitionAffectedInventory({
+    discoveredFiles,
+    requestedFiles: ['src/d.test.ts', 'src/a.test.ts', 'src/c.test.ts'],
+    desktopShards: [1, 2],
+  });
+  assert.deepEqual(partitioned, {
+    selection: 'affected',
+    files: ['src/a.test.ts', 'src/c.test.ts', 'src/d.test.ts'],
+    shards: {
+      1: ['src/a.test.ts', 'src/d.test.ts'],
+      2: ['src/c.test.ts'],
+    },
+  });
+  assert.throws(() =>
+    partitionAffectedInventory({
+      discoveredFiles,
+      requestedFiles: ['src/missing.test.ts'],
+      desktopShards: [1],
+    })
+  );
+  assert.throws(() =>
+    partitionAffectedInventory({
+      discoveredFiles,
+      requestedFiles: [],
+      desktopShards: [1],
+    })
+  );
+  assert.throws(() =>
+    partitionAffectedInventory({
+      discoveredFiles,
+      requestedFiles: ['src/a.test.ts'],
+      desktopShards: [1, 2],
+    })
+  );
 });

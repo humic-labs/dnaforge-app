@@ -11,10 +11,43 @@ import {
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { selectAffectedDesktopTests } from './affected-desktop-tests.mjs';
 import { inspectDesktopReports } from './qualification.mjs';
 
 const controlRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const SHA = /^[a-f0-9]{40}$/u;
+const DOC_PATH_RE =
+  /^(?:(?:AGENTS|README|CONTRIBUTING|MAINTAINING|CHANGELOG|CODE_OF_CONDUCT|SECURITY|NOTICE|CLA)\.md|(?:docs|skills)\/.+\.md|LICENSE)$/u;
+const RUST_CLASSIFY_RE =
+  /^(?:Cargo\.(?:toml|lock)$|tools\/(?:broad-raster|dna-[^/]+)\/|apps\/desktop\/scripts\/build-helpers\.cjs$|\.github\/workflows\/rust-helpers\.yml$)/u;
+const RUST_REQUIRED_RE =
+  /^(?:Cargo\.(?:toml|lock)$|tools\/(?:broad-raster|dna-[^/]+)\/|apps\/desktop\/scripts\/build-helpers\.cjs$|\.github\/workflows\/(?:pr-preflight|rust-helpers)\.yml$)/u;
+const PYTHON_PATH_RE =
+  /^(?:apps\/api\/|packages\/annotation\/|\.python-version$|scripts\/ci-setup-secure-python\.mjs$|\.ci\/python-runtime-security\.json$)/u;
+const PYTHON_REQUIRED_RE =
+  /^(?:apps\/api\/|packages\/annotation\/|\.python-version$|scripts\/ci-setup-secure-python\.mjs$|\.ci\/python-runtime-security\.json$|\.github\/workflows\/pr-preflight\.yml$)/u;
+const CONTROLS_REQUIRED_RE =
+  /^(?:\.github\/|\.ci\/|scripts\/|apps\/desktop\/scripts\/|apps\/desktop\/src\/main\/automation-profile\.cjs$)/u;
+const GLOBAL_PATH_RE =
+  /^(?:\.github\/|\.ci\/|scripts\/|test-fixtures\/|e2e\/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|nx\.json$|\.nvmrc$|\.npmrc$|tsconfig[^/]*\.json$)/u;
+const LEGACY_NEEDS_ROSTER = [
+  'controls',
+  'desktop-discovery',
+  'desktop-tests',
+  'plan',
+  'syntax',
+  'typecheck',
+];
+const EXTENDED_NEEDS_ROSTER = [
+  'controls',
+  'desktop-discovery',
+  'desktop-tests',
+  'plan',
+  'python-tests',
+  'rust-tests',
+  'syntax',
+  'typecheck',
+];
 const MAX_SYNTAX_INPUT_BYTES = 2 * 1024 * 1024;
 // The generated renderer tool manifest already exceeds the general input limit.
 const MAX_RENDERER_MANIFEST_BYTES = 4 * 1024 * 1024;
@@ -83,7 +116,39 @@ export function ciBranches(policy) {
   return { development, staging, production };
 }
 
-export function selectPreflightWork(changedPaths, projects) {
+export function classifyPath(file, projects = []) {
+  if (DOC_PATH_RE.test(file)) return 'doc';
+  if (RUST_CLASSIFY_RE.test(file)) return 'rust';
+  if (PYTHON_PATH_RE.test(file)) return 'python';
+  if (file.startsWith('apps/desktop/')) return 'desktop';
+  if (
+    projects.some(
+      (project) =>
+        project.path.startsWith('packages/') &&
+        (file === project.path || file.startsWith(project.path + '/'))
+    )
+  ) {
+    return 'package';
+  }
+  if (
+    projects.some(
+      (project) =>
+        project.path.startsWith('tools/') &&
+        (file === project.path || file.startsWith(project.path + '/'))
+    )
+  ) {
+    return 'tool-workspace';
+  }
+  if (GLOBAL_PATH_RE.test(file)) return 'global';
+  return 'unknown';
+}
+
+function defaultDesktopShards() {
+  const policyFile = path.join(controlRoot, '.ci/merge-policy.json');
+  return existsSync(policyFile) ? read(policyFile).desktop.shards : 4;
+}
+
+export function selectPreflightWork(changedPaths, projects, { root, policy } = {}) {
   assert.ok(Array.isArray(changedPaths) && changedPaths.length > 0, 'Changed paths are missing');
   assert.ok(
     changedPaths.every(
@@ -97,26 +162,15 @@ export function selectPreflightWork(changedPaths, projects) {
     'Changed paths must be repository relative'
   );
   assert.ok(Array.isArray(projects), 'Project inventory is missing');
-  const relevant = changedPaths.filter(
-    (file) =>
-      !(
-        /^(?:AGENTS|README|CONTRIBUTING|MAINTAINING|CHANGELOG|CODE_OF_CONDUCT|SECURITY|NOTICE|CLA)\.md$/u.test(
-          file
-        ) ||
-        /^(?:docs|skills)\/.+\.md$/u.test(file) ||
-        file === 'LICENSE'
-      )
+  const classified = changedPaths.map((file) => ({ file, kind: classifyPath(file, projects) }));
+  const relevant = classified.filter(({ kind }) => kind !== 'doc').map(({ file }) => file);
+  const global = classified.some(
+    ({ file, kind }) => kind === 'global' || file === '.github/workflows/rust-helpers.yml'
   );
-  const global = relevant.some(
-    (file) =>
-      !file.startsWith('apps/') && !file.startsWith('packages/') && !file.startsWith('tools/')
-  );
-  const unknown = relevant.some(
-    (file) =>
-      !file.startsWith('apps/api/') &&
-      !/^tools\/dna-[^/]+\//u.test(file) &&
-      !projects.some((project) => file === project.path || file.startsWith(project.path + '/'))
-  );
+  const unknown = classified.some(({ kind }) => kind === 'unknown');
+  const rustRequired = relevant.some((file) => RUST_REQUIRED_RE.test(file));
+  const pythonRequired = relevant.some((file) => PYTHON_REQUIRED_RE.test(file));
+  const controlsRequired = relevant.some((file) => CONTROLS_REQUIRED_RE.test(file));
   const selected = new Set(
     projects
       .filter((project) =>
@@ -135,18 +189,71 @@ export function selectPreflightWork(changedPaths, projects) {
       }
     }
   }
-  const desktopRequired =
+  const packageFilesChanged = classified.some(({ kind }) => kind === 'package');
+  const packagesRequired = packageFilesChanged
+    ? projects
+        .filter(
+          (project) =>
+            project.path.startsWith('packages/') && project.test && selected.has(project.name)
+        )
+        .map((project) => project.path)
+        .sort()
+    : [];
+  const baseDesktopRequired =
     global ||
     unknown ||
     relevant.some(
       (file) =>
         file.startsWith('apps/desktop/') ||
-        file.startsWith('packages/') ||
+        (file.startsWith('packages/') && !file.startsWith('packages/annotation/')) ||
         file.startsWith('test-fixtures/') ||
         file.startsWith('e2e/')
     );
+  const maxShards = policy?.desktop?.shards ?? defaultDesktopShards();
+  const fullShards = Array.from({ length: maxShards }, (_, index) => index + 1);
+  let desktopRequired = baseDesktopRequired;
+  let desktopSelection = { mode: 'none', reason: 'not-required', files: [] };
+  let desktopShards = [];
+  if (baseDesktopRequired) {
+    if (root) {
+      const affected = selectAffectedDesktopTests({ root, changedPaths, maxShards });
+      if (affected.mode === 'none') {
+        if (global || unknown || controlsRequired) {
+          desktopRequired = true;
+          desktopSelection = { mode: 'full', reason: 'controls-or-global-input', files: null };
+          desktopShards = fullShards;
+        } else {
+          desktopRequired = false;
+          desktopSelection = { mode: 'none', reason: affected.reason, files: [] };
+          desktopShards = [];
+        }
+      } else if (affected.mode === 'affected') {
+        desktopRequired = true;
+        desktopSelection = {
+          mode: 'affected',
+          reason: affected.reason,
+          files: affected.files,
+        };
+        desktopShards = affected.shards;
+      } else {
+        desktopRequired = true;
+        desktopSelection = { mode: 'full', reason: affected.reason, files: null };
+        desktopShards = affected.shards;
+      }
+    } else {
+      desktopRequired = true;
+      desktopSelection = { mode: 'full', reason: 'no-root-provided', files: null };
+      desktopShards = fullShards;
+    }
+  }
   return {
     desktopRequired,
+    desktopSelection,
+    desktopShards,
+    rustRequired,
+    pythonRequired,
+    packagesRequired,
+    controlsRequired,
     typecheckProjects: projects
       .filter((project) => project.typecheck && selected.has(project.name))
       .map((project) => project.name)
@@ -189,11 +296,14 @@ export function assessPreflight({ manifest, needs, reports, expectedFiles, skipB
       typeof selection.desktopRequired === 'boolean'
   );
   assert.ok(Array.isArray(selection.typecheckProjects));
-  assert.deepEqual(
-    Object.keys(needs).sort(),
-    ['plan', 'syntax', 'typecheck', 'desktop-discovery', 'desktop-tests', 'controls'].sort(),
-    'Unexpected preflight dependency roster'
-  );
+  const needKeys = Object.keys(needs).sort();
+  const isLegacyRoster =
+    needKeys.length === LEGACY_NEEDS_ROSTER.length &&
+    needKeys.every((key, index) => key === LEGACY_NEEDS_ROSTER[index]);
+  const isExtendedRoster =
+    needKeys.length === EXTENDED_NEEDS_ROSTER.length &&
+    needKeys.every((key, index) => key === EXTENDED_NEEDS_ROSTER[index]);
+  assert.ok(isLegacyRoster || isExtendedRoster, 'Unexpected preflight dependency roster');
   for (const name of ['plan', 'syntax', 'controls'])
     assert.equal(needs[name]?.result, 'success', `${name} did not succeed`);
   assert.equal(
@@ -208,6 +318,20 @@ export function assessPreflight({ manifest, needs, reports, expectedFiles, skipB
       desktopRequired ? 'success' : 'skipped',
       `${name} did not conclude as selected`
     );
+  if (isExtendedRoster) {
+    const rustRequired = !selection.draft && Boolean(selection.rustRequired);
+    const pythonRequired = !selection.draft && Boolean(selection.pythonRequired);
+    assert.equal(
+      needs['rust-tests']?.result,
+      rustRequired ? 'success' : 'skipped',
+      'rust-tests did not conclude as selected'
+    );
+    assert.equal(
+      needs['python-tests']?.result,
+      pythonRequired ? 'success' : 'skipped',
+      'python-tests did not conclude as selected'
+    );
+  }
   const one = (kind) => {
     const matches = reports.filter((report) => report.kind === kind);
     assert.equal(matches.length, 1, `Missing or duplicate ${kind} report`);
@@ -225,6 +349,13 @@ export function assessPreflight({ manifest, needs, reports, expectedFiles, skipB
       selection.typecheckProjects,
       'Typecheck omitted selected projects'
     );
+    if (Array.isArray(selection.packagesRequired)) {
+      assert.deepEqual(
+        typecheck.packages,
+        selection.packagesRequired,
+        'Typecheck omitted selected package tests'
+      );
+    }
   } else
     assert.equal(
       reports.filter((report) => report.kind === 'typecheck').length,
@@ -234,6 +365,20 @@ export function assessPreflight({ manifest, needs, reports, expectedFiles, skipB
   let desktop = { required: false };
   if (desktopRequired) {
     const inventory = one('inventory');
+    if (selection.desktopSelection?.mode === 'affected') {
+      assert.equal(
+        inventory.selection,
+        'affected',
+        'Desktop inventory selection differs from plan'
+      );
+      assert.deepEqual(
+        [...inventory.files].sort(),
+        [...selection.desktopSelection.files].sort(),
+        'Desktop inventory differs from affected selection'
+      );
+    } else if (selection.desktopSelection?.mode === 'full' && inventory.selection !== undefined) {
+      assert.equal(inventory.selection, 'full', 'Desktop inventory selection differs from plan');
+    }
     for (const report of reports.filter((item) => item.kind === 'desktop'))
       sameIdentity(manifest, report);
     if (expectedFiles)
@@ -255,7 +400,10 @@ export function assessPreflight({ manifest, needs, reports, expectedFiles, skipB
     kind: 'preflight',
     status: 'passed',
     desktop,
-    typecheck: { projects: typecheck.projects },
+    typecheck: {
+      projects: typecheck.projects,
+      ...(Array.isArray(typecheck.packages) ? { packages: typecheck.packages } : {}),
+    },
     needs,
   };
 }
@@ -285,6 +433,7 @@ function projects(root) {
           ...manifest.peerDependencies,
         }),
         typecheck: typeof manifest.scripts?.typecheck === 'string',
+        test: typeof manifest.scripts?.test === 'string' && manifest.scripts.test.trim().length > 0,
       };
     });
 }
@@ -326,6 +475,7 @@ async function main(args) {
       ['draft', 'development'].includes(lane),
       'Preflight is only the development admission lane'
     );
+    const work = selectPreflightWork(changed, projects(root), { root, policy });
     const manifest = {
       version: 1,
       sourceSha,
@@ -338,9 +488,9 @@ async function main(args) {
       runId: process.env.GITHUB_RUN_ID,
       attempt: Number(process.env.GITHUB_RUN_ATTEMPT),
       lane,
-      desktopShards: Array.from({ length: policy.desktop.shards }, (_, index) => index + 1),
+      desktopShards: work.desktopShards,
       changed,
-      preflight: { draft: lane === 'draft', ...selectPreflightWork(changed, projects(root)) },
+      preflight: { draft: lane === 'draft', ...work },
     };
     assert.equal(
       git(controlRoot, 'rev-parse', 'HEAD'),
@@ -350,11 +500,23 @@ async function main(args) {
     assert.match(manifest.workflowSha, SHA);
     sameIdentity(manifest, manifest);
     write(opt.out, manifest);
-    if (process.env.GITHUB_OUTPUT)
+    if (process.env.GITHUB_OUTPUT) {
+      const outputShards = manifest.desktopShards.length > 0 ? manifest.desktopShards : [1];
       appendFileSync(
         process.env.GITHUB_OUTPUT,
-        `draft=${manifest.preflight.draft}\ndesktop=${manifest.preflight.desktopRequired}\nshards=${JSON.stringify(manifest.desktopShards)}\ncontrol=${manifest.controlSha}\n`
+        [
+          `draft=${manifest.preflight.draft}`,
+          `desktop=${manifest.preflight.desktopRequired}`,
+          `desktop_mode=${manifest.preflight.desktopSelection.mode}`,
+          `shards=${JSON.stringify(outputShards)}`,
+          `rust=${manifest.preflight.rustRequired}`,
+          `python=${manifest.preflight.pythonRequired}`,
+          `packages=${JSON.stringify(manifest.preflight.packagesRequired)}`,
+          `controls=${manifest.preflight.controlsRequired}`,
+          `control=${manifest.controlSha}`,
+        ].join('\n') + '\n'
       );
+    }
     return;
   }
   const manifest = read(opt.manifest);
@@ -421,6 +583,14 @@ async function main(args) {
     const selected = manifest.preflight.typecheckProjects;
     const current = selectPreflightWork(manifest.changed, projects(root));
     assert.deepEqual(current.typecheckProjects, selected, 'Affected project selection changed');
+    const selectedPackages = manifest.preflight.packagesRequired;
+    if (Array.isArray(selectedPackages)) {
+      assert.deepEqual(
+        current.packagesRequired,
+        selectedPackages,
+        'Affected package test selection changed'
+      );
+    }
     if (selected.length) {
       const result = spawnSync(
         'pnpm',
@@ -433,7 +603,25 @@ async function main(args) {
       );
       assert.equal(result.status, 0, 'Affected type checks failed');
     }
-    return write(opt.out, { ...manifest, kind: 'typecheck', status: 'passed', projects: selected });
+    if (Array.isArray(selectedPackages) && selectedPackages.length) {
+      const result = spawnSync(
+        'pnpm',
+        ['-r', ...selectedPackages.flatMap((dir) => ['--filter', `./${dir}`]), 'run', 'test'],
+        {
+          cwd: root,
+          stdio: 'inherit',
+          env: { ...process.env, NODE_OPTIONS: '--max-old-space-size=4096' },
+        }
+      );
+      assert.equal(result.status, 0, 'Affected package tests failed');
+    }
+    return write(opt.out, {
+      ...manifest,
+      kind: 'typecheck',
+      status: 'passed',
+      projects: selected,
+      ...(Array.isArray(selectedPackages) ? { packages: selectedPackages } : {}),
+    });
   }
   assert.equal(command, 'assess', 'Unknown preflight command');
   write(

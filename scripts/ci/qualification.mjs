@@ -167,6 +167,32 @@ function normalizeFile(root, filename) {
   return relative;
 }
 
+export function partitionAffectedInventory({ discoveredFiles, requestedFiles, desktopShards }) {
+  const discovered = unique(discoveredFiles, 'Discovered files');
+  const requested = unique(requestedFiles, 'Affected desktop selection');
+  for (const file of requested) {
+    assert.ok(discovered.has(file), `Affected test file not discovered by Vitest: ${file}`);
+  }
+  const files = [...requested].sort();
+  const shardIndices = [...unique(desktopShards, 'Expected shards')];
+  assert.ok(files.length >= shardIndices.length, 'Affected selection has fewer files than shards');
+  const shards = Object.fromEntries(shardIndices.map((index) => [String(index), []]));
+  for (let index = 0; index < files.length; index += 1) {
+    const shardIndex = shardIndices[index % shardIndices.length];
+    shards[String(shardIndex)].push(files[index]);
+  }
+  for (const index of shardIndices) {
+    shards[String(index)].sort();
+    unique(shards[String(index)], `Affected shard ${index}`);
+  }
+  assert.deepEqual(
+    Object.values(shards).flat().sort(),
+    files,
+    'Affected shard partition differs from inventory'
+  );
+  return { selection: 'affected', files, shards };
+}
+
 export function expectedFilesFromInventory({ manifest, inventory, shard }) {
   assert.equal(inventory?.kind, 'inventory', 'Expected desktop inventory report');
   sameIdentity(manifest, inventory);
@@ -401,6 +427,42 @@ function fetchDevPushRuns(repository, defaultBranch) {
   }
 }
 
+async function runSelectedDesktopFiles(root, expectedFiles, resultFile) {
+  const requested = unique(expectedFiles, 'Selected desktop files');
+  const desktop = path.join(root, 'apps/desktop');
+  const require = createRequire(path.join(desktop, 'package.json'));
+  const cwd = process.cwd();
+  let ctx;
+  try {
+    process.chdir(desktop);
+    const { createVitest } = await import(pathToFileURL(require.resolve('vitest/node')).href);
+    ctx = await createVitest('test', {
+      root: desktop,
+      run: true,
+      watch: false,
+      reporters: ['default', 'json'],
+      outputFile: { json: path.resolve(resultFile) },
+    });
+    await ctx.init();
+    const specifications = await ctx.globTestSpecifications();
+    const selected = specifications.filter((spec) =>
+      requested.has(normalizeFile(root, spec.moduleId))
+    );
+    assert.deepEqual(
+      selected.map((spec) => normalizeFile(root, spec.moduleId)).sort(),
+      [...requested].sort(),
+      'Selected desktop files differ from Vitest discovery'
+    );
+    await ctx.runTestSpecifications(selected);
+  } finally {
+    try {
+      await ctx?.close();
+    } finally {
+      process.chdir(cwd);
+    }
+  }
+}
+
 function options(args) {
   const values = {};
   for (let index = 0; index < args.length; index += 2) {
@@ -502,48 +564,127 @@ async function main(args) {
     return;
   }
   const manifest = read(opt.manifest);
-  if (['inventory', 'desktop', 'bind-native'].includes(command)) {
+  if (['inventory', 'desktop', 'desktop-selected', 'bind-native'].includes(command)) {
     assert.equal(git(root, 'rev-parse', 'HEAD'), manifest.sourceSha, 'Source changed');
     assert.equal(git(root, 'rev-parse', 'HEAD^{tree}'), manifest.sourceTree, 'Tree changed');
   }
   if (command === 'inventory') {
+    if (manifest.preflight?.desktopSelection?.mode === 'affected') {
+      const discovered = await discover(root);
+      const partitioned = partitionAffectedInventory({
+        discoveredFiles: discovered.files,
+        requestedFiles: manifest.preflight.desktopSelection.files,
+        desktopShards: manifest.desktopShards,
+      });
+      return write(opt.out, { ...manifest, kind: 'inventory', ...partitioned });
+    }
     const desktopShards =
       Array.isArray(manifest.desktopShards) && manifest.desktopShards.length > 0
         ? manifest.desktopShards
         : null;
     const discovered = await discover(root, { desktopShards });
-    return write(opt.out, { ...manifest, kind: 'inventory', ...discovered });
+    return write(opt.out, { ...manifest, kind: 'inventory', selection: 'full', ...discovered });
+  }
+  if (command === 'desktop-selected') {
+    assert.equal(
+      manifest.preflight?.desktopSelection?.mode,
+      'affected',
+      'Selected desktop run requires an affected manifest'
+    );
+    const shard = Number(opt.shard);
+    assert.ok(manifest.desktopShards.includes(shard), 'Unknown shard');
+    const inventory = read(opt.inventory);
+    assert.equal(
+      inventory.selection,
+      'affected',
+      'Selected desktop run requires an affected inventory'
+    );
+    const expectedFiles = expectedFilesFromInventory({ manifest, inventory, shard });
+    assert.ok(
+      Array.isArray(expectedFiles) && expectedFiles.length > 0,
+      'Affected inventory is missing shard files'
+    );
+    await runSelectedDesktopFiles(root, expectedFiles, opt.out);
+    return;
   }
   if (command === 'desktop') {
     const shard = Number(opt.shard);
     assert.ok(manifest.desktopShards.includes(shard), 'Unknown shard');
     const shards = manifest.desktopShards.length;
-    const expectedFiles =
-      (opt.inventory
-        ? expectedFilesFromInventory({ manifest, inventory: read(opt.inventory), shard })
-        : null) ?? (await discover(root, { shard: `${shard}/${shards}` })).files;
+    const inventory = opt.inventory ? read(opt.inventory) : null;
+    const manifestAffected = manifest.preflight?.desktopSelection?.mode === 'affected';
+    if (manifestAffected) {
+      assert.equal(
+        inventory?.selection,
+        'affected',
+        'Affected desktop selection requires an affected inventory'
+      );
+    } else {
+      assert.notEqual(
+        inventory?.selection,
+        'affected',
+        'Unexpected affected inventory for full desktop selection'
+      );
+    }
+    const expectedFiles = manifestAffected
+      ? expectedFilesFromInventory({ manifest, inventory, shard })
+      : ((inventory ? expectedFilesFromInventory({ manifest, inventory, shard }) : null) ??
+        (await discover(root, { shard: `${shard}/${shards}` })).files);
+    assert.ok(
+      Array.isArray(expectedFiles) && expectedFiles.length > 0,
+      'Desktop shard has no expected files'
+    );
     const resultFile = path.resolve(opt.out + '.vitest.json');
     mkdirSync(path.dirname(resultFile), { recursive: true });
     let failure;
     try {
-      run(
-        'pnpm',
-        [
-          'exec',
-          'vitest',
-          'run',
-          `--shard=${shard}/${shards}`,
-          '--reporter=default',
-          '--reporter=json',
-          `--outputFile.json=${resultFile}`,
-        ],
-        path.join(root, 'apps/desktop'),
-        {
-          DNAFORGE_FULL_ASSEMBLY_CATALOG_TESTS: '1',
-          DNAFORGE_REQUIRE_MAIN_BUNDLE: '1',
-          NODE_OPTIONS: '--max-old-space-size=4096',
-        }
-      );
+      if (manifestAffected) {
+        run(
+          process.execPath,
+          [
+            fileURLToPath(import.meta.url),
+            'desktop-selected',
+            '--root',
+            root,
+            '--manifest',
+            path.resolve(opt.manifest),
+            '--inventory',
+            path.resolve(opt.inventory),
+            '--shard',
+            String(shard),
+            '--out',
+            resultFile,
+          ],
+          path.join(root, 'apps/desktop'),
+          {
+            TEST: 'true',
+            VITEST: 'true',
+            NODE_ENV: process.env.NODE_ENV ?? 'test',
+            DNAFORGE_FULL_ASSEMBLY_CATALOG_TESTS: '1',
+            DNAFORGE_REQUIRE_MAIN_BUNDLE: '1',
+            NODE_OPTIONS: '--max-old-space-size=4096',
+          }
+        );
+      } else {
+        run(
+          'pnpm',
+          [
+            'exec',
+            'vitest',
+            'run',
+            `--shard=${shard}/${shards}`,
+            '--reporter=default',
+            '--reporter=json',
+            `--outputFile.json=${resultFile}`,
+          ],
+          path.join(root, 'apps/desktop'),
+          {
+            DNAFORGE_FULL_ASSEMBLY_CATALOG_TESTS: '1',
+            DNAFORGE_REQUIRE_MAIN_BUNDLE: '1',
+            NODE_OPTIONS: '--max-old-space-size=4096',
+          }
+        );
+      }
     } catch (error) {
       failure = error;
     }
