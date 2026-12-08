@@ -6,28 +6,20 @@ import type { WorkspaceSyncQueueJob } from './workspace-sync-queue';
 import type { WorkspaceSyncRecoveryCandidateIntent } from './workspace-sync-recovery-candidate';
 import {
   receiptClock,
-  receiptOriginSchema,
   workspaceSyncReceiptLedger,
-  type WorkspaceSyncReceiptTelemetry,
+  type WorkspaceSyncReceiptTimes,
 } from './workspace-sync-receipt-ledger';
 
 export const WORKSPACE_SYNC_RECOVERY_RECEIPT_PREFIX =
   '_cloud_backup_recovery_telemetry_receipt_v1:';
 
-export type WorkspaceSyncRecoveryStageProperties = {
+export type WorkspaceSyncRecoveryStageProperties = WorkspaceSyncReceiptTimes & {
   feature_area: 'workspace';
   recovery_stage: 'accepted' | 'retained';
-  operation_id: string;
-  parent_action_id?: string;
-  origin_started_at_ms: number;
-  occurred_at_ms: number;
 };
 
 export type WorkspaceSyncRecoveryTelemetryEvent =
   CommittedOptionalAnalyticsReceipt<WorkspaceSyncRecoveryStageProperties>;
-
-type WorkspaceSyncRecoveryTelemetry =
-  WorkspaceSyncReceiptTelemetry<WorkspaceSyncRecoveryTelemetryEvent>;
 
 const terminalSchema = z
   .object({
@@ -36,20 +28,30 @@ const terminalSchema = z
     occurredAtMs: receiptClock,
   })
   .strict();
-const { ledgerSchema, readLedger, writeLedger, publishReceipts } = workspaceSyncReceiptLedger(
-  WORKSPACE_SYNC_RECOVERY_RECEIPT_PREFIX,
-  'workspace-sync-recovery',
-  1,
-  terminalSchema
-);
-type Ledger = z.infer<typeof ledgerSchema>;
-let telemetry: WorkspaceSyncRecoveryTelemetry | null = null;
-
-export function configureWorkspaceSyncRecoveryTelemetry(
-  next: WorkspaceSyncRecoveryTelemetry | null
-): void {
-  telemetry = next;
-}
+const {
+  configure: configureWorkspaceSyncRecoveryTelemetry,
+  acceptAttempt,
+  settleAttempt,
+  publishReceipts: publishWorkspaceSyncRecoveryTelemetry,
+  purgeReceipts: purgeWorkspaceSyncRecoveryTelemetry,
+} = workspaceSyncReceiptLedger({
+  prefix: WORKSPACE_SYNC_RECOVERY_RECEIPT_PREFIX,
+  format: 'workspace-sync-recovery',
+  schemaVersion: 1,
+  terminalSchema,
+  eventName: 'workspace_recovery_stage',
+  referenceKind: 'workspace_sync_recovery',
+  properties: (terminal, times): WorkspaceSyncRecoveryStageProperties => ({
+    feature_area: 'workspace',
+    recovery_stage: terminal?.outcome ?? 'accepted',
+    ...times,
+  }),
+});
+export {
+  configureWorkspaceSyncRecoveryTelemetry,
+  publishWorkspaceSyncRecoveryTelemetry,
+  purgeWorkspaceSyncRecoveryTelemetry,
+};
 
 export function acceptWorkspaceSyncRecoveryTelemetry(
   db: Database.Database,
@@ -61,51 +63,18 @@ export function acceptWorkspaceSyncRecoveryTelemetry(
   }
 ): void {
   try {
-    if (!db.inTransaction || input.job.operation !== 'upload') return;
-    const identity = z.object({ id: z.string().uuid(), startedAt: receiptClock }).safeParse({
-      id: input.intent.acceptedOperationId,
-      startedAt: input.intent.createdAtMs,
-    });
     if (
-      !identity.success ||
-      identity.data.startedAt !== input.nowMs ||
-      identity.data.id === input.previousOperationId ||
+      input.intent.acceptedOperationId === input.previousOperationId ||
       input.intent.parentAcceptedOperationId !== input.previousOperationId
     )
       return;
-    db.transaction(() => {
-      const key = WORKSPACE_SYNC_RECOVERY_RECEIPT_PREFIX + input.job.id;
-      const stored = readLedger(db, key);
-      if (
-        stored &&
-        (stored.value.jobCreatedAtMs !== input.job.createdAt ||
-          stored.value.ownerAccountId !== input.intent.ownerAccountId ||
-          stored.value.attempts.some((attempt) => attempt.operationId === identity.data.id))
-      )
-        return;
-      if (telemetry?.currentAccountId() !== input.intent.ownerAccountId) return;
-      const origin = receiptOriginSchema.safeParse(telemetry?.captureOrigin());
-      if (!origin.success) return;
-      const value: Ledger = {
-        format: 'workspace-sync-recovery',
-        schemaVersion: 1,
-        jobId: input.job.id,
-        jobCreatedAtMs: input.job.createdAt,
-        ownerAccountId: input.intent.ownerAccountId,
-        attempts: [
-          ...(stored?.value.attempts ?? []),
-          {
-            operationId: identity.data.id,
-            parentOperationId: input.intent.parentAcceptedOperationId,
-            acceptedEventId: randomUUID(),
-            origin: origin.data,
-            startedAtMs: identity.data.startedAt,
-            terminal: null,
-          },
-        ],
-      };
-      writeLedger(db, key, value, stored?.encoded ?? null, input.nowMs);
-    })();
+    acceptAttempt(db, input.job, input.nowMs, {
+      ownerAccountId: input.intent.ownerAccountId,
+      operationId: input.intent.acceptedOperationId,
+      parentOperationId: input.intent.parentAcceptedOperationId,
+      startedAtMs: input.intent.createdAtMs,
+      allowRetry: true,
+    });
   } catch {}
 }
 
@@ -115,80 +84,22 @@ export function settleWorkspaceSyncRecoveryTelemetry(
 ): void {
   try {
     if (!db.inTransaction || !input.intent.receipt) return;
-    const identity = z
-      .object({
-        id: z.string().uuid(),
-        startedAt: receiptClock,
-        retainedAt: receiptClock,
-      })
-      .safeParse({
-        id: input.intent.acceptedOperationId,
-        startedAt: input.intent.createdAtMs,
-        retainedAt: input.intent.retainedAtMs,
-      });
-    if (!identity.success) return;
-    db.transaction(() => {
-      const key = WORKSPACE_SYNC_RECOVERY_RECEIPT_PREFIX + input.job.id;
-      const stored = readLedger(db, key);
+    const { acceptedOperationId, createdAtMs, retainedAtMs } = input.intent;
+    const retainedAt = receiptClock.safeParse(retainedAtMs);
+    if (!retainedAt.success) return;
+    settleAttempt(db, input.job, (attempt, ownerAccountId) => {
       if (
-        !stored ||
-        stored.value.jobCreatedAtMs !== input.job.createdAt ||
-        stored.value.ownerAccountId !== input.intent.ownerAccountId
-      )
-        return;
-      const attempt = stored.value.attempts.at(-1);
-      if (
-        !attempt ||
-        attempt.terminal ||
-        attempt.operationId !== identity.data.id ||
+        ownerAccountId !== input.intent.ownerAccountId ||
+        attempt.operationId !== acceptedOperationId ||
         attempt.parentOperationId !== input.intent.parentAcceptedOperationId ||
-        attempt.startedAtMs !== identity.data.startedAt
+        attempt.startedAtMs !== createdAtMs
       )
-        return;
-      attempt.terminal = {
+        return null;
+      return {
         eventId: randomUUID(),
         outcome: 'retained',
-        occurredAtMs: identity.data.retainedAt,
+        occurredAtMs: retainedAt.data,
       };
-      writeLedger(db, key, stored.value, stored.encoded, identity.data.retainedAt);
-    })();
+    });
   } catch {}
-}
-
-export function publishWorkspaceSyncRecoveryTelemetry(db: Database.Database, jobId?: string): void {
-  publishReceipts<WorkspaceSyncRecoveryTelemetryEvent>(
-    db,
-    jobId,
-    () => telemetry,
-    (attempt, terminal) => {
-      const eventId = terminal?.eventId ?? attempt.acceptedEventId;
-      const occurredAtMs = terminal?.occurredAtMs ?? attempt.startedAtMs;
-      return {
-        origin: attempt.origin,
-        event: {
-          eventId,
-          eventName: 'workspace_recovery_stage',
-          payloadSchemaVersion: 1,
-          referenceKind: 'workspace_sync_recovery',
-          referenceId: attempt.operationId,
-          createdAtMs: occurredAtMs,
-          properties: {
-            feature_area: 'workspace',
-            recovery_stage: terminal?.outcome ?? 'accepted',
-            operation_id: attempt.operationId,
-            ...(attempt.parentOperationId ? { parent_action_id: attempt.parentOperationId } : {}),
-            origin_started_at_ms: attempt.startedAtMs,
-            occurred_at_ms: occurredAtMs,
-          },
-        },
-      };
-    }
-  );
-}
-
-export function purgeWorkspaceSyncRecoveryTelemetry(db: Database.Database): void {
-  db.prepare('DELETE FROM settings WHERE substr(key,1,?) = ?').run(
-    WORKSPACE_SYNC_RECOVERY_RECEIPT_PREFIX.length,
-    WORKSPACE_SYNC_RECOVERY_RECEIPT_PREFIX
-  );
 }

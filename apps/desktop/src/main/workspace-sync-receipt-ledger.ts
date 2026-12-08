@@ -1,6 +1,9 @@
+import { randomUUID } from 'node:crypto';
 import type Database from 'better-sqlite3';
 import { z } from 'zod';
 import type { OptionalTelemetryOrigin } from '../shared/analytics-types';
+import type { WorkspaceSyncQueueJob } from './workspace-sync-queue';
+import type { AnalyticsOutboxEvent, CommittedOptionalAnalyticsReceipt } from './analytics-outbox';
 import { openSqliteConnection } from './sqlite-connection';
 import { assertCommittedDatabaseReadAllowed } from './workspace-sync-database-fence';
 
@@ -21,11 +24,33 @@ export const receiptOriginSchema = z
   })
   .strict();
 
+export type WorkspaceSyncReceiptTimes = {
+  operation_id: string;
+  parent_action_id?: string;
+  origin_started_at_ms: number;
+  occurred_at_ms: number;
+};
+
 export function workspaceSyncReceiptLedger<
-  Format extends string,
-  Version extends number,
   Terminal extends z.ZodType<{ eventId: string; occurredAtMs: number }>,
->(prefix: string, format: Format, schemaVersion: Version, terminalSchema: Terminal) {
+  Properties extends WorkspaceSyncReceiptTimes,
+>(options: {
+  prefix: string;
+  format: string;
+  schemaVersion: number;
+  terminalSchema: Terminal;
+  eventName: AnalyticsOutboxEvent['eventName'];
+  referenceKind: AnalyticsOutboxEvent['referenceKind'];
+  properties: (terminal: z.output<Terminal> | null, times: WorkspaceSyncReceiptTimes) => Properties;
+}) {
+  const { prefix, format, schemaVersion, terminalSchema } = options;
+  type Adapter = WorkspaceSyncReceiptTelemetry<CommittedOptionalAnalyticsReceipt<Properties>>;
+  let telemetry: Adapter | null = null;
+
+  function configure(adapter: Adapter | null): void {
+    telemetry = adapter;
+  }
+
   const attemptSchema = z
     .object({
       operationId: z.string().uuid(),
@@ -70,6 +95,7 @@ export function workspaceSyncReceiptLedger<
       }
     });
   type Ledger = z.infer<typeof ledgerSchema>;
+  type Attempt = Ledger['attempts'][number];
 
   function readLedger(
     db: Database.Database,
@@ -111,15 +137,108 @@ export function workspaceSyncReceiptLedger<
     }
   }
 
-  function publishReceipts<Event>(
+  function acceptAttempt(
     db: Database.Database,
-    jobId: string | undefined,
-    currentAdapter: () => WorkspaceSyncReceiptTelemetry<Event> | null,
-    buildEvent: (attempt: Ledger['attempts'][number], terminal: z.output<Terminal> | null) => Event
+    job: WorkspaceSyncQueueJob,
+    nowMs: number,
+    input: {
+      ownerAccountId: string;
+      operationId: string | null;
+      parentOperationId: string | null;
+      startedAtMs: number | null;
+      allowRetry: boolean;
+    }
   ): void {
+    if (!db.inTransaction || job.operation !== 'upload' || input.startedAtMs !== nowMs) return;
+    const operation = z.string().uuid().safeParse(input.operationId);
+    if (!operation.success || !receiptClock.safeParse(nowMs).success) return;
+    db.transaction(() => {
+      const key = prefix + job.id;
+      const stored = readLedger(db, key);
+      if (
+        stored &&
+        (stored.value.jobCreatedAtMs !== job.createdAt ||
+          stored.value.ownerAccountId !== input.ownerAccountId ||
+          !input.allowRetry ||
+          stored.value.attempts.some((attempt) => attempt.operationId === input.operationId))
+      )
+        return;
+      if (telemetry?.currentAccountId() !== input.ownerAccountId) return;
+      const origin = receiptOriginSchema.safeParse(telemetry?.captureOrigin());
+      if (!origin.success) return;
+      const value: Ledger = {
+        format,
+        schemaVersion,
+        jobId: job.id,
+        jobCreatedAtMs: job.createdAt,
+        ownerAccountId: input.ownerAccountId,
+        attempts: [
+          ...(stored?.value.attempts ?? []),
+          {
+            operationId: operation.data,
+            parentOperationId: input.parentOperationId,
+            acceptedEventId: randomUUID(),
+            origin: origin.data,
+            startedAtMs: nowMs,
+            terminal: null,
+          },
+        ],
+      };
+      writeLedger(db, key, value, stored?.encoded ?? null, nowMs);
+    })();
+  }
+
+  function settleAttempt(
+    db: Database.Database,
+    job: WorkspaceSyncQueueJob,
+    finish: (attempt: Attempt, ownerAccountId: string) => z.output<Terminal> | null
+  ): void {
+    if (!db.inTransaction) return;
+    db.transaction(() => {
+      const key = prefix + job.id;
+      const stored = readLedger(db, key);
+      if (!stored || stored.value.jobCreatedAtMs !== job.createdAt) return;
+      const attempt = stored.value.attempts.at(-1);
+      if (!attempt || attempt.terminal) return;
+      const terminal = finish(attempt, stored.value.ownerAccountId);
+      if (!terminal) return;
+      attempt.terminal = terminal;
+      writeLedger(db, key, stored.value, stored.encoded, terminal.occurredAtMs);
+    })();
+  }
+
+  function purgeReceipts(db: Database.Database): void {
+    db.prepare('DELETE FROM settings WHERE substr(key,1,?) = ?').run(prefix.length, prefix);
+  }
+
+  function buildEvent(
+    attempt: Attempt,
+    terminal: z.output<Terminal> | null
+  ): CommittedOptionalAnalyticsReceipt<Properties> {
+    const occurredAtMs = terminal?.occurredAtMs ?? attempt.startedAtMs;
+    return {
+      origin: attempt.origin,
+      event: {
+        eventId: terminal?.eventId ?? attempt.acceptedEventId,
+        eventName: options.eventName,
+        payloadSchemaVersion: 1,
+        referenceKind: options.referenceKind,
+        referenceId: attempt.operationId,
+        createdAtMs: occurredAtMs,
+        properties: options.properties(terminal, {
+          operation_id: attempt.operationId,
+          ...(attempt.parentOperationId ? { parent_action_id: attempt.parentOperationId } : {}),
+          origin_started_at_ms: attempt.startedAtMs,
+          occurred_at_ms: occurredAtMs,
+        }),
+      },
+    };
+  }
+
+  function publishReceipts(db: Database.Database, jobId?: string): void {
     try {
       assertCommittedDatabaseReadAllowed(db);
-      const adapter = currentAdapter();
+      const adapter = telemetry;
       if (!adapter) return;
 
       const readStage = (key: string, operationId: string, stage: 'accepted' | 'terminal') => {
@@ -130,7 +249,7 @@ export function workspaceSyncReceiptLedger<
           : db;
         try {
           assertCommittedDatabaseReadAllowed(reader);
-          if (currentAdapter() !== adapter) return null;
+          if (telemetry !== adapter) return null;
           const stored = readLedger(reader, key);
           if (!stored || adapter.currentAccountId() !== stored.value.ownerAccountId) return null;
           const attempt = stored.value.attempts.find((value) => value.operationId === operationId);
@@ -165,5 +284,5 @@ export function workspaceSyncReceiptLedger<
     } catch {}
   }
 
-  return { ledgerSchema, readLedger, writeLedger, publishReceipts };
+  return { configure, acceptAttempt, settleAttempt, readLedger, publishReceipts, purgeReceipts };
 }
