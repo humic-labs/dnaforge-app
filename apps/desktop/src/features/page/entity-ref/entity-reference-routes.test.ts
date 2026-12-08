@@ -7,7 +7,7 @@ import {
   UNKNOWN_ENTITY_REFERENCE_ROUTE,
   entityReferenceRoute,
 } from './entity-reference-routes';
-import { PROJECT_REFERENCE_ENTITY_TYPES } from '../../../db/project-reference-search';
+import { LINKABLE_CATALOG_ENTITY_TYPES } from '@waypoint/scientific-artifacts/shared/entity-types';
 
 const srcRoot = new URL('../../../', import.meta.url);
 const embedDefinitions = readdirSync(new URL('features/page/embeds/', srcRoot), {
@@ -143,7 +143,9 @@ describe('entity reference routing table', () => {
       registry: { ...located, beforeLocation: true, byId: false, revealsPackageRoot: false },
       sequence: { ...located, beforeLocation: false, byId: true, revealsPackageRoot: true },
       ...Object.fromEntries(
-        PROJECT_REFERENCE_ENTITY_TYPES.map((type) => [
+        LINKABLE_CATALOG_ENTITY_TYPES.filter(
+          (type) => !['sequence', 'primer', 'notebook'].includes(type)
+        ).map((type) => [
           type,
           {
             ...located,
