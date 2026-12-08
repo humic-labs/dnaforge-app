@@ -27,3 +27,20 @@ export {
   type CodeExecutionWaitOptions,
   type RunCodeArtifactOptions,
 } from './code-execution-operation-client';
+
+export {
+  ARTIFACT_BRIDGE_MESSAGE_TYPE,
+  ARTIFACT_BRIDGE_RESULT_TYPE,
+  artifactBridgeStatusLabel,
+  buildMolResidueSelection,
+  dispatchArtifactBridgeAction,
+  parseArtifactBridgeMessage,
+  type ArtifactBridgeAction,
+  type ArtifactBridgeContext,
+  type ArtifactBridgeDependencies,
+  type ArtifactBridgeResult,
+  type ArtifactBridgeStructureSummary,
+  type FocusResidueArtifactAction,
+  type NavigateGenomeArtifactAction,
+  type OpenFileArtifactAction,
+} from './artifact-bridge';

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { StrictMode } from 'react';
 import { stageLiteralOpenSnapshot } from '../features/document-opening/literal-open-snapshot';
 
@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   readTextFile: vi.fn(),
   exists: vi.fn(),
   runCodeArtifact: vi.fn(),
+  dispatchArtifactBridgeAction: vi.fn(),
   openInFocusedPanel: vi.fn(),
   htmlViewerDocuments: undefined as
     | {
@@ -34,6 +35,7 @@ vi.mock('../features/code-execution', async (importOriginal) => {
   return {
     ...actual,
     runCodeArtifact: mocks.runCodeArtifact,
+    dispatchArtifactBridgeAction: mocks.dispatchArtifactBridgeAction,
   };
 });
 
@@ -42,6 +44,11 @@ vi.mock('../hooks/resolveFilePath', () => ({
 }));
 
 import { HtmlViewerTab } from './HtmlViewerTab';
+import {
+  ARTIFACT_BRIDGE_MESSAGE_TYPE,
+  ARTIFACT_BRIDGE_RESULT_TYPE,
+} from '../features/code-execution';
+import { useWorkspaceStore } from '../stores/workspaceStore';
 
 const SAMPLE_HTML = '<html><body><h1>QC Report</h1><p>passed</p></body></html>';
 
@@ -51,6 +58,7 @@ describe('HtmlViewerTab ', () => {
     mocks.readTextFile.mockResolvedValue(SAMPLE_HTML);
     mocks.exists.mockResolvedValue(false);
     mocks.htmlViewerDocuments = undefined;
+    useWorkspaceStore.setState({ folders: [] });
   });
 
   it('frames the document served by the platform so its scripts are not bound by the app policy', async () => {
@@ -403,6 +411,184 @@ describe('HtmlViewerTab ', () => {
       expect(screen.getByTestId('html-viewer-enable-scripts')).not.toBeChecked();
       expect(screen.queryByTestId('html-viewer-offline-interactive-badge')).toBeNull();
       expect(screen.getByTestId('interactive-artifact-provenance')).toBeInTheDocument();
+    });
+
+    it('dispatches allowlisted postMessage actions only from the matching offline-interactive iframe and posts results back', async () => {
+      const open = vi.fn(
+        async (html: string, _options?: { offlineInteractive?: boolean }) =>
+          `waypoint-html-viewer://document/bridge-${html.length}`
+      );
+      mocks.htmlViewerDocuments = { open, close: vi.fn(async () => undefined) };
+      const receipt = makeReceipt();
+      mocks.exists.mockImplementation(async (path: string) => path === RECEIPT_PATH);
+      mocks.readTextFile.mockImplementation(async (path: string) =>
+        path === RECEIPT_PATH ? JSON.stringify(receipt) : INTERACTIVE_HTML
+      );
+      mocks.dispatchArtifactBridgeAction
+        .mockResolvedValueOnce({
+          ok: true,
+          action: 'focus-residue',
+          summary: 'Focused chain A residue 42',
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          action: 'navigate-genome',
+          summary: 'Navigated to chr1:100-500',
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          action: 'open-file',
+          summary: 'Opened dms.csv',
+        });
+
+      render(<HtmlViewerTab filePath={ARTIFACT_PATH} />);
+
+      const iframe = (await screen.findByTestId('html-viewer-iframe')) as HTMLIFrameElement;
+      const postMessage = vi.fn();
+      const frameWindow = { postMessage } as unknown as Window;
+      Object.defineProperty(iframe, 'contentWindow', {
+        value: frameWindow,
+        configurable: true,
+      });
+
+      const foreignWindow = { postMessage: vi.fn() } as unknown as Window;
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          source: foreignWindow,
+          data: {
+            type: ARTIFACT_BRIDGE_MESSAGE_TYPE,
+            action: 'focus-residue',
+            residueNumber: 42,
+            chain: 'A',
+            requestId: 'foreign-req',
+          },
+        })
+      );
+      expect(mocks.dispatchArtifactBridgeAction).not.toHaveBeenCalled();
+
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          source: frameWindow,
+          data: {
+            type: ARTIFACT_BRIDGE_MESSAGE_TYPE,
+            action: 'focus-residue',
+            residueNumber: 42,
+            chain: 'A',
+            requestId: 'req-1',
+          },
+        })
+      );
+
+      await waitFor(() =>
+        expect(mocks.dispatchArtifactBridgeAction).toHaveBeenCalledWith(
+          {
+            action: 'focus-residue',
+            residueNumber: 42,
+            chain: 'A',
+            requestId: 'req-1',
+          },
+          { workspaceRoot: null }
+        )
+      );
+      await waitFor(() =>
+        expect(postMessage).toHaveBeenCalledWith(
+          {
+            type: ARTIFACT_BRIDGE_RESULT_TYPE,
+            requestId: 'req-1',
+            ok: true,
+            action: 'focus-residue',
+            code: undefined,
+          },
+          '*'
+        )
+      );
+      expect(screen.getByTestId('html-viewer-bridge-status')).toHaveTextContent(
+        'Focused structure residue'
+      );
+
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          source: frameWindow,
+          data: {
+            type: ARTIFACT_BRIDGE_MESSAGE_TYPE,
+            action: 'navigate-genome',
+            chrom: 'chr1',
+            start0: 100,
+            end0: 500,
+            requestId: 'req-2',
+          },
+        })
+      );
+      await waitFor(() =>
+        expect(mocks.dispatchArtifactBridgeAction).toHaveBeenCalledWith(
+          {
+            action: 'navigate-genome',
+            chrom: 'chr1',
+            start0: 100,
+            end0: 500,
+            requestId: 'req-2',
+          },
+          { workspaceRoot: null }
+        )
+      );
+
+      act(() => {
+        useWorkspaceStore.setState({
+          folders: [{ path: '/ws/scripts', name: 'scripts', addedAt: 1 }],
+        });
+      });
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          source: frameWindow,
+          data: {
+            type: ARTIFACT_BRIDGE_MESSAGE_TYPE,
+            action: 'open-file',
+            relativePath: 'data/dms.csv',
+            requestId: 'req-3',
+          },
+        })
+      );
+      await waitFor(() =>
+        expect(mocks.dispatchArtifactBridgeAction).toHaveBeenCalledWith(
+          {
+            action: 'open-file',
+            relativePath: 'data/dms.csv',
+            requestId: 'req-3',
+          },
+          { workspaceRoot: '/ws/scripts' }
+        )
+      );
+    });
+
+    it('ignores bridge messages for plain non-interactive HTML even when scripts are enabled', async () => {
+      mocks.readTextFile.mockResolvedValue(SAMPLE_HTML);
+      render(<HtmlViewerTab filePath="/ws/plain.html" />);
+
+      await screen.findByTestId('html-viewer-iframe');
+      fireEvent.click(screen.getByTestId('html-viewer-enable-scripts'));
+
+      const iframe = screen.getByTestId('html-viewer-iframe') as HTMLIFrameElement;
+      const postMessage = vi.fn();
+      const frameWindow = { postMessage } as unknown as Window;
+      Object.defineProperty(iframe, 'contentWindow', {
+        value: frameWindow,
+        configurable: true,
+      });
+
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          source: frameWindow,
+          data: {
+            type: ARTIFACT_BRIDGE_MESSAGE_TYPE,
+            action: 'focus-residue',
+            residueNumber: 10,
+            requestId: 'plain-req',
+          },
+        })
+      );
+
+      expect(mocks.dispatchArtifactBridgeAction).not.toHaveBeenCalled();
+      expect(postMessage).not.toHaveBeenCalled();
     });
   });
 });
