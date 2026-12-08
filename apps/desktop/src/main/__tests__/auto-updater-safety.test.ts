@@ -182,6 +182,15 @@ function makeMockWindow() {
   };
 }
 
+function startTestUpdater(
+  updater: typeof import('../auto-updater'),
+  options?: Parameters<typeof updater.initAutoUpdater>[1]
+) {
+  const win = makeMockWindow();
+  updater.initAutoUpdater(win as never, options);
+  return win;
+}
+
 function quitDependencies(overrides: Partial<BeforeQuitDeps> = {}): BeforeQuitDeps {
   return {
     mainWindow: makeMockWindow() as never,
@@ -444,8 +453,7 @@ describe('download episode ownership  / ', () => {
 
   it('does not replay a consent-denied completion when the same cached callback returns', async () => {
     vi.stubGlobal('process', { ...process, platform: 'win32' });
-    const { initAutoUpdater } = await import('../auto-updater');
-    initAutoUpdater(makeMockWindow() as never);
+    startTestUpdater(await import('../auto-updater'));
     trackEvent.mockReturnValue(false);
     autoUpdaterEvents.get('update-downloaded')!(candidate());
     trackEvent.mockClear().mockReturnValue(true);
@@ -690,8 +698,7 @@ describe('accepted updater operation provenance ', () => {
       ],
     }));
     try {
-      const { initAutoUpdater } = await import('../auto-updater');
-      initAutoUpdater(makeMockWindow() as never);
+      startTestUpdater(await import('../auto-updater'));
       mockAutoUpdater.checkForUpdates
         .mockRejectedValueOnce(new Error('net::ERR_CONNECTION_RESET'))
         .mockRejectedValueOnce(new Error('net::ERR_CONNECTION_RESET'))
@@ -1161,9 +1168,7 @@ describe('macOS restart preparation', () => {
   });
 
   it('shows current download progress when a manual check joins an automatic download without restarting it', async () => {
-    const { initAutoUpdater } = await import('../auto-updater');
-    const win = makeMockWindow();
-    initAutoUpdater(win as never);
+    const win = startTestUpdater(await import('../auto-updater'));
     autoUpdaterEvents.get('update-available')!({ version: '2.1.0' });
     autoUpdaterEvents.get('download-progress')!({ percent: 42, bytesPerSecond: 1234 });
     win.webContents.send.mockClear();
@@ -1283,9 +1288,7 @@ describe('macOS restart preparation', () => {
 
   it('preserves asynchronous native preparation errors without retaining secret URLs', async () => {
     mockNativeUpdater.checkForUpdates.mockImplementation(() => undefined);
-    const { initAutoUpdater } = await import('../auto-updater');
-    const win = makeMockWindow();
-    initAutoUpdater(win as never);
+    const win = startTestUpdater(await import('../auto-updater'));
     autoUpdaterEvents.get('update-downloaded')!({ version: '2.1.0' });
     const failure = new Error(
       'ECONNRESET https://updates.example.test/file?signature=private-value token=secret-value'
@@ -1309,8 +1312,7 @@ describe('macOS restart preparation', () => {
   it('preserves the native preparation target and durable failure diagnosis', async () => {
     vi.useFakeTimers();
     mockNativeUpdater.checkForUpdates.mockImplementation(() => undefined);
-    const { initAutoUpdater } = await import('../auto-updater');
-    initAutoUpdater(makeMockWindow() as never);
+    startTestUpdater(await import('../auto-updater'));
     autoUpdaterEvents.get('update-downloaded')!({ version: '2.1.0' });
     await vi.advanceTimersByTimeAsync(120_000);
     expect(trackEvent).toHaveBeenCalledWith(
@@ -1414,28 +1416,24 @@ describe('macOS restart preparation', () => {
 
 describe('Beta channel (allowPrerelease)', () => {
   it('stable by default — allowPrerelease stays false without opts', async () => {
-    const { initAutoUpdater } = await import('../auto-updater');
-    initAutoUpdater(makeMockWindow() as never);
+    startTestUpdater(await import('../auto-updater'));
     expect(mockAutoUpdater.allowPrerelease).toBe(false);
   });
 
   it('opts.allowPrerelease=true opts the installation into prereleases', async () => {
-    const { initAutoUpdater } = await import('../auto-updater');
-    initAutoUpdater(makeMockWindow() as never, { allowPrerelease: true });
+    startTestUpdater(await import('../auto-updater'), { allowPrerelease: true });
     expect(mockAutoUpdater.allowPrerelease).toBe(true);
   });
 
   it('opts.allowPrerelease=false keeps the stable channel', async () => {
-    const { initAutoUpdater } = await import('../auto-updater');
-    initAutoUpdater(makeMockWindow() as never, { allowPrerelease: false });
+    startTestUpdater(await import('../auto-updater'), { allowPrerelease: false });
     expect(mockAutoUpdater.allowPrerelease).toBe(false);
   });
 });
 
 describe('Task 2: Unsaved-work guard', () => {
   it('2.1 autoInstallOnAppQuit is set to false', async () => {
-    const { initAutoUpdater } = await import('../auto-updater');
-    initAutoUpdater(makeMockWindow() as never);
+    startTestUpdater(await import('../auto-updater'));
     expect(mockAutoUpdater.autoInstallOnAppQuit).toBe(false);
     expect(mockAutoUpdater.disableWebInstaller).toBe(true);
   });
@@ -1888,9 +1886,7 @@ describe('Task 2: Unsaved-work guard', () => {
 
 describe('Task 3: Error state + UI fixes', () => {
   it('3.1 error handler classifies stage from updater lifecycle state', async () => {
-    const { initAutoUpdater } = await import('../auto-updater');
-    const win = makeMockWindow();
-    initAutoUpdater(win as never);
+    const win = startTestUpdater(await import('../auto-updater'));
 
     const errorHandler = autoUpdaterEvents.get('error')!;
     const updateAvailableHandler = autoUpdaterEvents.get('update-available')!;
@@ -1921,8 +1917,7 @@ describe('Task 3: Error state + UI fixes', () => {
   });
 
   it('3.2 update:retry IPC triggers checkForUpdates()', async () => {
-    const { initAutoUpdater } = await import('../auto-updater');
-    initAutoUpdater(makeMockWindow() as never);
+    startTestUpdater(await import('../auto-updater'));
 
     const retryHandler = ipcInvokers.get('update:retry');
     expect(retryHandler).toBeDefined();
@@ -1931,9 +1926,7 @@ describe('Task 3: Error state + UI fixes', () => {
   });
 
   it('3.3 error during active download fires update:error with stage="download"', async () => {
-    const { initAutoUpdater } = await import('../auto-updater');
-    const win = makeMockWindow();
-    initAutoUpdater(win as never);
+    const win = startTestUpdater(await import('../auto-updater'));
 
     autoUpdaterEvents.get('update-available')!({ version: '2.0.0' });
     win.webContents.send.mockClear();
@@ -2026,9 +2019,7 @@ describe('Task 3: Error state + UI fixes', () => {
   });
 
   it("3.4  check-stage error classifies missing app-update.yml as 'no-manifest'", async () => {
-    const { initAutoUpdater } = await import('../auto-updater');
-    const win = makeMockWindow();
-    initAutoUpdater(win as never);
+    const win = startTestUpdater(await import('../auto-updater'));
 
     await ipcInvokers.get('update:check-manual')!();
     win.webContents.send.mockClear();
@@ -2048,9 +2039,7 @@ describe('Task 3: Error state + UI fixes', () => {
   });
 
   it("3.5  check-stage error classifies network failures as 'network'", async () => {
-    const { initAutoUpdater } = await import('../auto-updater');
-    const win = makeMockWindow();
-    initAutoUpdater(win as never);
+    const win = startTestUpdater(await import('../auto-updater'));
 
     await ipcInvokers.get('update:check-manual')!();
     win.webContents.send.mockClear();
@@ -2066,9 +2055,7 @@ describe('Task 3: Error state + UI fixes', () => {
   });
 
   it("3.6  check-stage error falls back to 'unknown' when nothing matches", async () => {
-    const { initAutoUpdater } = await import('../auto-updater');
-    const win = makeMockWindow();
-    initAutoUpdater(win as never);
+    const win = startTestUpdater(await import('../auto-updater'));
 
     await ipcInvokers.get('update:check-manual')!();
     win.webContents.send.mockClear();
@@ -2084,9 +2071,7 @@ describe('Task 3: Error state + UI fixes', () => {
   });
 
   it('3.7  download-stage error payload omits reason (only check-stage is classified)', async () => {
-    const { initAutoUpdater } = await import('../auto-updater');
-    const win = makeMockWindow();
-    initAutoUpdater(win as never);
+    const win = startTestUpdater(await import('../auto-updater'));
 
     autoUpdaterEvents.get('update-available')!({ version: '2.0.0' });
     win.webContents.send.mockClear();
@@ -2111,9 +2096,7 @@ describe('Task 3: Error state + UI fixes', () => {
       isUpdateAvailable: true,
       updateInfo: candidate,
     });
-    const { initAutoUpdater } = await import('../auto-updater');
-    const win = makeMockWindow();
-    initAutoUpdater(win as never);
+    const win = startTestUpdater(await import('../auto-updater'));
 
     autoUpdaterEvents.get('update-available')!(candidate);
     autoUpdaterEvents.get('error')!(new Error('ECONNRESET during download'));
@@ -2143,9 +2126,7 @@ describe('Task 3: Error state + UI fixes', () => {
         files: [{ url: 'DNAForge-2.0.0-arm64.zip', sha512: 'different-sha512' }],
       },
     });
-    const { initAutoUpdater } = await import('../auto-updater');
-    const win = makeMockWindow();
-    initAutoUpdater(win as never);
+    const win = startTestUpdater(await import('../auto-updater'));
 
     autoUpdaterEvents.get('update-available')!(primary);
     autoUpdaterEvents.get('error')!(new Error('ECONNRESET during download'));
@@ -2164,9 +2145,7 @@ describe('Task 3: Error state + UI fixes', () => {
       version: '2.0.0',
       files: [{ url: 'DNAForge-2.0.0-arm64.zip', sha512: 'same-sha512' }],
     };
-    const { initAutoUpdater } = await import('../auto-updater');
-    const win = makeMockWindow();
-    initAutoUpdater(win as never);
+    const win = startTestUpdater(await import('../auto-updater'));
 
     autoUpdaterEvents.get('update-available')!(candidate);
     mockAutoUpdater.setFeedURL.mockClear();
@@ -2200,9 +2179,7 @@ describe('Task 3: Error state + UI fixes', () => {
         resolveFallbackCheck = resolve;
       })
     );
-    const { initAutoUpdater } = await import('../auto-updater');
-    const win = makeMockWindow();
-    initAutoUpdater(win as never);
+    const win = startTestUpdater(await import('../auto-updater'));
 
     autoUpdaterEvents.get('update-available')!(candidate);
     autoUpdaterEvents.get('error')!(new Error('ECONNRESET during download'));
@@ -2239,8 +2216,7 @@ describe('Task 3: Error state + UI fixes', () => {
   ])(
     '3.8  trackEvent carries reason="$expectedReason" for $label-class failures',
     async ({ message, expectedReason }) => {
-      const { initAutoUpdater } = await import('../auto-updater');
-      initAutoUpdater(makeMockWindow() as never);
+      startTestUpdater(await import('../auto-updater'));
 
       await ipcInvokers.get('update:check-manual')!();
       autoUpdaterEvents.get('error')!(new Error(message));
@@ -2259,8 +2235,7 @@ describe('Task 3: Error state + UI fixes', () => {
 
 describe('Task 4: PostHog events (auto-updater)', () => {
   it('4.1 app_update_available event captured with version', async () => {
-    const { initAutoUpdater } = await import('../auto-updater');
-    initAutoUpdater(makeMockWindow() as never);
+    startTestUpdater(await import('../auto-updater'));
 
     autoUpdaterEvents.get('update-available')!({ version: '2.0.0' });
     expect(trackEvent).toHaveBeenCalledWith('app_update_available', { version: '2.0.0' });
@@ -2274,8 +2249,7 @@ describe('Task 4: PostHog events (auto-updater)', () => {
   it('4.2 app_update_downloaded event captured with duration', async () => {
     vi.useFakeTimers();
     const db = await telemetryDatabase();
-    const { initAutoUpdater } = await import('../auto-updater');
-    initAutoUpdater(makeMockWindow() as never, { database: db });
+    startTestUpdater(await import('../auto-updater'), { database: db });
 
     const info = {
       version: '2.0.0',
@@ -2330,9 +2304,7 @@ describe('Task 4: PostHog events (auto-updater)', () => {
     mockAutoUpdater.checkForUpdates.mockResolvedValueOnce({
       downloadPromise: { catch: nestedCatch },
     });
-    const { initAutoUpdater } = await import('../auto-updater');
-    const win = makeMockWindow();
-    initAutoUpdater(win as never);
+    const win = startTestUpdater(await import('../auto-updater'));
 
     await ipcInvokers.get('update:check-manual')!();
 
@@ -2344,8 +2316,7 @@ describe('Task 4: PostHog events (auto-updater)', () => {
   });
 
   it('4.3 app_update_error emits classifiers without the raw provider message', async () => {
-    const { initAutoUpdater } = await import('../auto-updater');
-    initAutoUpdater(makeMockWindow() as never);
+    startTestUpdater(await import('../auto-updater'));
 
     const rawSecret = 'HTTP 403 cookie=session-secret authorization=Bearer-private';
     autoUpdaterEvents.get('error')!(new Error(rawSecret));
@@ -2364,8 +2335,7 @@ describe('Task 4: PostHog events (auto-updater)', () => {
   });
 
   it('4.3b download errors carry the target version', async () => {
-    const { initAutoUpdater } = await import('../auto-updater');
-    initAutoUpdater(makeMockWindow() as never);
+    startTestUpdater(await import('../auto-updater'));
 
     autoUpdaterEvents.get('update-available')!({ version: '2.0.0' });
     autoUpdaterEvents.get('error')!(new Error('publisherName verification failed'));
@@ -2667,9 +2637,7 @@ describe('Task 5: Manual-check + Retry lifecycle ', () => {
         throw error;
       })
       .mockResolvedValueOnce(null);
-    const { initAutoUpdater } = await import('../auto-updater');
-    const win = makeMockWindow();
-    initAutoUpdater(win as never);
+    const win = startTestUpdater(await import('../auto-updater'));
 
     await ipcInvokers.get('update:check-manual')!();
 
@@ -2694,9 +2662,7 @@ describe('Task 5: Manual-check + Retry lifecycle ', () => {
     mockAutoUpdater.checkForUpdates.mockRejectedValueOnce(
       new Error('code signature at URL did not pass validation')
     );
-    const { initAutoUpdater } = await import('../auto-updater');
-    const win = makeMockWindow();
-    initAutoUpdater(win as never);
+    const win = startTestUpdater(await import('../auto-updater'));
 
     await ipcInvokers.get('update:check-manual')!();
 
@@ -2709,9 +2675,7 @@ describe('Task 5: Manual-check + Retry lifecycle ', () => {
   });
 
   it('5.1 update:check-manual sets the manual flag, so update-not-available forwards to renderer', async () => {
-    const { initAutoUpdater } = await import('../auto-updater');
-    const win = makeMockWindow();
-    initAutoUpdater(win as never);
+    const win = startTestUpdater(await import('../auto-updater'));
 
     await ipcInvokers.get('update:check-manual')!();
     expect(mockAutoUpdater.checkForUpdates).toHaveBeenCalledTimes(1);
@@ -2744,9 +2708,7 @@ describe('Task 5: Manual-check + Retry lifecycle ', () => {
   });
 
   it('5.2 background update-not-available stays silent (no manual flag set)', async () => {
-    const { initAutoUpdater } = await import('../auto-updater');
-    const win = makeMockWindow();
-    initAutoUpdater(win as never);
+    const win = startTestUpdater(await import('../auto-updater'));
 
     const updateNotAvailable = autoUpdaterEvents.get('update-not-available')!;
     updateNotAvailable({ version: '1.0.0' });
@@ -2764,9 +2726,7 @@ describe('Task 5: Manual-check + Retry lifecycle ', () => {
   });
 
   it('5.3 manual-check error event forwards to renderer with isManual=true', async () => {
-    const { initAutoUpdater } = await import('../auto-updater');
-    const win = makeMockWindow();
-    initAutoUpdater(win as never);
+    const win = startTestUpdater(await import('../auto-updater'));
 
     await ipcInvokers.get('update:check-manual')!();
     win.webContents.send.mockClear();
@@ -2783,9 +2743,7 @@ describe('Task 5: Manual-check + Retry lifecycle ', () => {
   });
 
   it('5.4 manual-flag clears after consumption — next background event is silent again', async () => {
-    const { initAutoUpdater } = await import('../auto-updater');
-    const win = makeMockWindow();
-    initAutoUpdater(win as never);
+    const win = startTestUpdater(await import('../auto-updater'));
 
     await ipcInvokers.get('update:check-manual')!();
     autoUpdaterEvents.get('update-not-available')!({ version: '1.0.0' });
@@ -2800,9 +2758,7 @@ describe('Task 5: Manual-check + Retry lifecycle ', () => {
 
   it('5.5 manual-flag safety timer clears the flag if no event fires within the timeout', async () => {
     vi.useFakeTimers();
-    const { initAutoUpdater } = await import('../auto-updater');
-    const win = makeMockWindow();
-    initAutoUpdater(win as never);
+    const win = startTestUpdater(await import('../auto-updater'));
 
     await ipcInvokers.get('update:check-manual')!();
     await vi.advanceTimersByTimeAsync(61_000);
@@ -2817,9 +2773,7 @@ describe('Task 5: Manual-check + Retry lifecycle ', () => {
 
   it('5.6 update:check-manual surfaces a check-stage error if checkForUpdates rejects synchronously', async () => {
     mockAutoUpdater.checkForUpdates.mockRejectedValueOnce(new Error('boom'));
-    const { initAutoUpdater } = await import('../auto-updater');
-    const win = makeMockWindow();
-    initAutoUpdater(win as never);
+    const win = startTestUpdater(await import('../auto-updater'));
 
     await ipcInvokers.get('update:check-manual')!();
     const errorCalls = win.webContents.send.mock.calls.filter(
@@ -2850,9 +2804,7 @@ describe('Task 5: Manual-check + Retry lifecycle ', () => {
       autoUpdaterEvents.get('error')!(new Error('boom'));
       throw new Error('boom');
     });
-    const { initAutoUpdater } = await import('../auto-updater');
-    const win = makeMockWindow();
-    initAutoUpdater(win as never);
+    const win = startTestUpdater(await import('../auto-updater'));
 
     await ipcInvokers.get('update:check-manual')!();
     const errorCalls = win.webContents.send.mock.calls.filter(
@@ -2868,8 +2820,7 @@ describe('Task 5: Manual-check + Retry lifecycle ', () => {
   it('5.7b scheduled rejection without an error event records one failed terminal outcome', async () => {
     vi.useFakeTimers();
     mockAutoUpdater.checkForUpdates.mockRejectedValueOnce(new Error('background boom'));
-    const { initAutoUpdater } = await import('../auto-updater');
-    initAutoUpdater(makeMockWindow() as never);
+    startTestUpdater(await import('../auto-updater'));
 
     await vi.advanceTimersByTimeAsync(30_001);
 
@@ -2895,9 +2846,7 @@ describe('Task 5: Manual-check + Retry lifecycle ', () => {
           rejectCheck = reject;
         })
     );
-    const { initAutoUpdater } = await import('../auto-updater');
-    const win = makeMockWindow();
-    initAutoUpdater(win as never);
+    const win = startTestUpdater(await import('../auto-updater'));
 
     await vi.advanceTimersByTimeAsync(30_001);
     const manualCheck = ipcInvokers.get('update:check-manual')!();
@@ -2926,8 +2875,7 @@ describe('Task 5: Manual-check + Retry lifecycle ', () => {
           resolveCheck = () => resolve(null);
         })
     );
-    const { initAutoUpdater } = await import('../auto-updater');
-    initAutoUpdater(makeMockWindow() as never);
+    startTestUpdater(await import('../auto-updater'));
 
     await vi.advanceTimersByTimeAsync(30_001);
     await vi.advanceTimersByTimeAsync(10 * 60 * 1_000);
@@ -2939,8 +2887,7 @@ describe('Task 5: Manual-check + Retry lifecycle ', () => {
 
   it('5.7e manual and periodic checks are skipped while an update download is active', async () => {
     vi.useFakeTimers();
-    const { initAutoUpdater } = await import('../auto-updater');
-    initAutoUpdater(makeMockWindow() as never);
+    startTestUpdater(await import('../auto-updater'));
     autoUpdaterEvents.get('update-available')!({ version: '2.0.0' });
     mockAutoUpdater.checkForUpdates.mockClear();
     trackEvent.mockClear();
@@ -2956,9 +2903,7 @@ describe('Task 5: Manual-check + Retry lifecycle ', () => {
   });
 
   it('5.8 update:retry triggers a manual-flagged check (retry success surfaces a toast)', async () => {
-    const { initAutoUpdater } = await import('../auto-updater');
-    const win = makeMockWindow();
-    initAutoUpdater(win as never);
+    const win = startTestUpdater(await import('../auto-updater'));
 
     await ipcInvokers.get('update:retry')!();
     expect(mockAutoUpdater.checkForUpdates).toHaveBeenCalledTimes(1);
@@ -2997,9 +2942,7 @@ describe('Task 5: Manual-check + Retry lifecycle ', () => {
       },
     }));
 
-    const { initAutoUpdater } = await import('../auto-updater');
-    const win = makeMockWindow();
-    initAutoUpdater(win as never);
+    const win = startTestUpdater(await import('../auto-updater'));
 
     await ipcInvokers.get('update:check-manual')!();
     expect(mockAutoUpdater.checkForUpdates).not.toHaveBeenCalled();
@@ -3039,9 +2982,7 @@ describe('Task 5: Manual-check + Retry lifecycle ', () => {
     const previous = process.env.WAYPOINT_FORCE_UPDATER;
     process.env.WAYPOINT_FORCE_UPDATER = '1';
     try {
-      const { initAutoUpdater } = await import('../auto-updater');
-      const win = makeMockWindow();
-      initAutoUpdater(win as never);
+      const win = startTestUpdater(await import('../auto-updater'));
 
       await ipcInvokers.get('update:check-manual')!();
       expect(mockAutoUpdater.checkForUpdates).toHaveBeenCalledTimes(1);
