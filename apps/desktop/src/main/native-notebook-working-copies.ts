@@ -10,7 +10,7 @@ import type { RegisteredProjectAuthority } from './registered-project-authority'
 import { prepareNotebookReferenceInsertion } from './notebook-reference-insertion';
 import { resolvePortablePrimerReferencePath } from '../shared/primer-reference-path';
 import { createHash, randomUUID } from 'node:crypto';
-import { access, lstat, mkdir, readFile, readdir, rename, rm, stat } from 'node:fs/promises';
+import { access, lstat, mkdir, readFile, readdir, rename, stat } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
 import type Database from 'better-sqlite3';
 import {
