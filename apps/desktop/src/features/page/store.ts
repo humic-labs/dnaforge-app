@@ -10,7 +10,6 @@ import {
   renameNotebookArtifactFile,
   resolveNotebookArtifactWorkspaceOwner,
   writeNotebookArtifactSnapshot,
-  trashNotebookArtifactForPage,
   type WorkspaceArtifactResult,
 } from '../../db/workspace-artifacts';
 import { withRevision } from '../../shared/store-revision';
@@ -95,12 +94,9 @@ interface PageActions {
     mutationToken?: string;
   }) => Promise<boolean>;
   createPage: (title?: string, explicitId?: string, mutationToken?: string) => Promise<string>;
-  deletePage: (pageId: string) => Promise<void>;
 
   ensureReferencesRepaired: (pageId: string) => Promise<string | undefined>;
   setDirty: (pageId: string, isDirty: boolean) => void;
-  getPageIds: () => string[];
-  isPageLoading: (pageId: string) => boolean;
 }
 
 type PageStore = PageState & PageActions;
@@ -894,38 +890,6 @@ export const usePageStore = create<PageStore>()(
       }
     },
 
-    deletePage: async (pageId) => {
-      await waitForNotebookStartup();
-      try {
-        const workspaceRoot = await mutationRootForExistingPage(pageId);
-        await withRendererWorkspaceMutation(workspaceRoot, async (mutationToken) => {
-          const deletedFile = await trashNotebookArtifactForPage(pageId, mutationToken);
-          if (!deletedFile)
-            await platform().db.mutateLegacyNotebookPage(
-              { operation: 'delete', id: pageId },
-              mutationToken
-            );
-
-          set((state) => {
-            const { [pageId]: _, ...rest } = state.pages;
-            return {
-              pages: rest,
-              pageList: state.pageList.filter((p) => p.id !== pageId),
-              loadingIds: new Set([...state.loadingIds].filter((id) => id !== pageId)),
-              dirtyIds: new Set([...state.dirtyIds].filter((id) => id !== pageId)),
-            };
-          });
-          repairCheckedPages.delete(pageId);
-          notifyNotebookDocumentEviction([pageId]);
-        });
-
-        console.log('[PageStore] Deleted page:', pageId);
-      } catch (error) {
-        console.error('[PageStore] Failed to delete page:', error);
-        throw error;
-      }
-    },
-
     ensureReferencesRepaired: async (pageId) => {
       if (!get().initialized) await get().initialize();
       const page = get().pages[pageId] ?? (await get().fetchPage(pageId));
@@ -941,14 +905,6 @@ export const usePageStore = create<PageStore>()(
         else newDirtyIds.delete(pageId);
         return { dirtyIds: newDirtyIds };
       });
-    },
-
-    getPageIds: () => {
-      return get().pageList.map((p) => p.id);
-    },
-
-    isPageLoading: (pageId) => {
-      return get().loadingIds.has(pageId);
     },
   }))
 );
