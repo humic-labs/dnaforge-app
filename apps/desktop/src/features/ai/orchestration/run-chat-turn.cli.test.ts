@@ -12,6 +12,7 @@ import {
 } from '../molecular-prompt-trials';
 
 import {
+  captureSessionTrace,
   cliConversationMessages,
   createModel,
   db,
@@ -32,7 +33,6 @@ import {
 
 const {
   mockDatabaseExecute,
-  mockAgentSessionOnEvent,
   mockAgentSessionStart,
   mockAgentCapabilitiesResolve,
   mockConversationLedgerAppendEvent,
@@ -836,86 +836,47 @@ describe('runChatTurn CLI execution and trace lifecycle', () => {
       getApiKey: vi.fn().mockResolvedValue(null),
     } as any);
 
-    let traceHandler: ((payload: any) => void) | null = null;
     const unsubscribe = vi.fn();
-    mockAgentSessionOnEvent.mockImplementationOnce((handler) => {
-      traceHandler = handler;
-      return unsubscribe;
-    });
+    const emitTrace = captureSessionTrace('codex-sdk', unsubscribe);
     let resolveCliQuery: ((value: unknown) => void) | null = null;
     mockAgentSessionStart.mockImplementationOnce((request) => {
-      traceHandler?.({
-        sessionId: 'other-turn',
-        provider: 'codex-sdk',
-        type: 'trace',
-        event: {
-          transport: 'codex-sdk',
-          sequence: 0,
-          receivedAt: '2026-06-02T00:00:00.000Z',
-          providerEventType: 'item.completed',
-          raw: {},
-          display: { kind: 'assistant_text', title: 'Ignored', text: 'wrong turn' },
-          versions: { sdkVersion: null, cliVersion: null },
-        },
+      emitTrace('other-turn', {
+        sequence: 0,
+        receivedAt: '2026-06-02T00:00:00.000Z',
+        providerEventType: 'item.completed',
+        raw: {},
+        display: { kind: 'assistant_text', title: 'Ignored', text: 'wrong turn' },
       });
-      traceHandler?.({
-        sessionId: request.sessionId,
-        provider: 'codex-sdk',
-        type: 'trace',
-        event: {
-          transport: 'codex-sdk',
-          sequence: 1,
-          receivedAt: '2026-06-02T00:00:00.000Z',
-          providerEventType: 'thread.started',
-          raw: {},
-          display: { kind: 'lifecycle', title: 'thread.started' },
-          versions: { sdkVersion: null, cliVersion: null },
-        },
+      emitTrace(request.sessionId, {
+        sequence: 1,
+        receivedAt: '2026-06-02T00:00:00.000Z',
+        providerEventType: 'thread.started',
+        raw: {},
+        display: { kind: 'lifecycle', title: 'thread.started' },
       });
-      traceHandler?.({
-        sessionId: request.sessionId,
-        provider: 'codex-sdk',
-        type: 'trace',
-        event: {
-          transport: 'codex-sdk',
-          sequence: 2,
-          receivedAt: '2026-06-02T00:00:00.000Z',
-          providerEventType: 'item.completed',
-          providerItemType: 'agent_message',
-          raw: {},
-          display: { kind: 'assistant_text', title: 'Assistant', text: 'I’ll inspect first.' },
-          versions: { sdkVersion: null, cliVersion: null },
-        },
+      emitTrace(request.sessionId, {
+        sequence: 2,
+        receivedAt: '2026-06-02T00:00:00.000Z',
+        providerEventType: 'item.completed',
+        providerItemType: 'agent_message',
+        raw: {},
+        display: { kind: 'assistant_text', title: 'Assistant', text: 'I’ll inspect first.' },
       });
-      traceHandler?.({
-        sessionId: request.sessionId,
-        provider: 'codex-sdk',
-        type: 'trace',
-        event: {
-          transport: 'codex-sdk',
-          sequence: 3,
-          receivedAt: '2026-06-02T00:00:00.000Z',
-          providerEventType: 'item.completed',
-          providerItemType: 'reasoning',
-          raw: {},
-          display: { kind: 'reasoning', title: 'Thinking', text: 'trace text' },
-          versions: { sdkVersion: null, cliVersion: null },
-        },
+      emitTrace(request.sessionId, {
+        sequence: 3,
+        receivedAt: '2026-06-02T00:00:00.000Z',
+        providerEventType: 'item.completed',
+        providerItemType: 'reasoning',
+        raw: {},
+        display: { kind: 'reasoning', title: 'Thinking', text: 'trace text' },
       });
-      traceHandler?.({
-        sessionId: request.sessionId,
-        provider: 'codex-sdk',
-        type: 'trace',
-        event: {
-          transport: 'codex-sdk',
-          sequence: 4,
-          receivedAt: '2026-06-02T00:00:00.000Z',
-          providerEventType: 'item.completed',
-          providerItemType: 'agent_message',
-          raw: {},
-          display: { kind: 'assistant_text', title: 'Assistant', text: 'Now I can answer.' },
-          versions: { sdkVersion: null, cliVersion: null },
-        },
+      emitTrace(request.sessionId, {
+        sequence: 4,
+        receivedAt: '2026-06-02T00:00:00.000Z',
+        providerEventType: 'item.completed',
+        providerItemType: 'agent_message',
+        raw: {},
+        display: { kind: 'assistant_text', title: 'Assistant', text: 'Now I can answer.' },
       });
       return new Promise((resolve) => {
         resolveCliQuery = resolve;
@@ -1049,34 +1010,23 @@ describe('runChatTurn CLI execution and trace lifecycle', () => {
       getApiKey: vi.fn().mockResolvedValue(null),
     } as any);
 
-    let traceHandler: ((payload: any) => void) | null = null;
-    mockAgentSessionOnEvent.mockImplementationOnce((handler) => {
-      traceHandler = handler;
-      return vi.fn();
-    });
+    const emitTrace = captureSessionTrace('codex-sdk');
     let sessionId = '';
     let resolveCliQuery: ((value: unknown) => void) | null = null;
     mockAgentSessionStart.mockImplementationOnce((request) => {
       sessionId = request.sessionId ?? '';
-      traceHandler?.({
-        sessionId,
-        provider: 'codex-sdk',
-        type: 'trace',
-        event: {
-          transport: 'codex-sdk',
-          sequence: 0,
-          receivedAt: '2026-06-02T00:00:00.000Z',
-          providerEventType: 'item.started',
-          providerItemType: 'command_execution',
-          providerItemId: 'cmd-slow',
-          raw: {},
-          display: {
-            kind: 'command',
-            title: 'Running command',
-            status: 'in_progress',
-            text: 'sleep 20',
-          },
-          versions: { sdkVersion: null, cliVersion: null },
+      emitTrace(sessionId, {
+        sequence: 0,
+        receivedAt: '2026-06-02T00:00:00.000Z',
+        providerEventType: 'item.started',
+        providerItemType: 'command_execution',
+        providerItemId: 'cmd-slow',
+        raw: {},
+        display: {
+          kind: 'command',
+          title: 'Running command',
+          status: 'in_progress',
+          text: 'sleep 20',
         },
       });
       return new Promise((resolve) => {
@@ -1098,25 +1048,18 @@ describe('runChatTurn CLI execution and trace lifecycle', () => {
       useChatStore.getState().stopGeneration();
     });
 
-    traceHandler?.({
-      sessionId,
-      provider: 'codex-sdk',
-      type: 'trace',
-      event: {
-        transport: 'codex-sdk',
-        sequence: 1,
-        receivedAt: '2026-06-02T00:00:00.000Z',
-        providerEventType: 'item.completed',
-        providerItemType: 'command_execution',
-        providerItemId: 'cmd-slow',
-        raw: {},
-        display: {
-          kind: 'command',
-          title: 'Ran command',
-          status: 'completed',
-          text: 'late-event-marker',
-        },
-        versions: { sdkVersion: null, cliVersion: null },
+    emitTrace(sessionId, {
+      sequence: 1,
+      receivedAt: '2026-06-02T00:00:00.000Z',
+      providerEventType: 'item.completed',
+      providerItemType: 'command_execution',
+      providerItemId: 'cmd-slow',
+      raw: {},
+      display: {
+        kind: 'command',
+        title: 'Ran command',
+        status: 'completed',
+        text: 'late-event-marker',
       },
     });
 
