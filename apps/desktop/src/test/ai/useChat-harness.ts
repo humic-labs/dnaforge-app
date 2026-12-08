@@ -283,61 +283,7 @@ export function cliConversationMessages(prompt: string): Array<{ role: string; c
   ];
 }
 
-export function mockTextStream(text: string) {
-  const chunks = text.split(' ').filter(Boolean);
-  const fullStreamParts = chunks.map((chunk, index) => ({
-    type: 'text-delta',
-    id: 'text-1',
-    text: index === chunks.length - 1 ? chunk : `${chunk} `,
-  }));
-  return {
-    fullStream: {
-      [Symbol.asyncIterator]: () => {
-        let index = 0;
-        return {
-          async next() {
-            if (index < fullStreamParts.length) {
-              return { value: fullStreamParts[index++], done: false };
-            }
-            return { value: undefined, done: true };
-          },
-        };
-      },
-    },
-    textStream: {
-      [Symbol.asyncIterator]: () => {
-        let index = 0;
-        return {
-          async next() {
-            if (index < chunks.length) {
-              const value = index === chunks.length - 1 ? chunks[index] : `${chunks[index]} `;
-              index++;
-              return { value, done: false };
-            }
-            return { value: undefined, done: true };
-          },
-        };
-      },
-    },
-    text: Promise.resolve(text),
-    toolCalls: Promise.resolve([]),
-    toolResults: Promise.resolve([]),
-    steps: Promise.resolve([
-      {
-        text,
-        toolCalls: [],
-        toolResults: [],
-        finishReason: 'stop',
-        response: { messages: [{ role: 'assistant', content: text }] },
-      },
-    ]),
-    finishReason: Promise.resolve('stop' as const),
-    usage: Promise.resolve({ promptTokens: 10, completionTokens: 5, totalTokens: 15 }),
-    response: Promise.resolve({
-      messages: [{ role: 'assistant' as const, content: text }],
-    }),
-  };
-}
+export { mockTextStream } from './mock-text-stream';
 
 export function mockErrorStream(error: unknown) {
   return {
