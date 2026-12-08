@@ -2,7 +2,7 @@
 import { cliRouteFixture, providerRouteFixture } from '../../../test/fixtures/assistant-routes';
 import { userMessage } from '@waypoint/user-messages';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { useChatStore } from '../hooks/useChat';
+import { chatStoreForTest } from '../../../test/fixtures/chat-state';
 import {
   claimChatSend,
   markChatConversationDeleted,
@@ -10,7 +10,6 @@ import {
   releaseChatAbortController,
   resetDeletedChatConversationsForTests,
   setConversationState,
-  type ChatStore,
   type ChatStoreGet,
   type ChatStoreSet,
 } from './chat-runtime';
@@ -47,22 +46,8 @@ vi.mock('../settings', async (importOriginal) => ({
   useAISettingsStore: { getState: vi.fn(() => mockAISettingsState) },
 }));
 
-function createHarness(conversationId: string | null = 'conv-1'): {
-  get: ChatStoreGet;
-  set: ChatStoreSet;
-} {
-  let state: ChatStore = {
-    ...useChatStore.getInitialState(),
-    currentConversationId: conversationId,
-    _convStates: conversationId
-      ? new Map([[conversationId, createEmptyConversationState()]])
-      : new Map(),
-  };
-  const get = () => state;
-  const set: ChatStoreSet = (patch) => {
-    state = { ...state, ...(typeof patch === 'function' ? patch(state) : patch) };
-  };
-  return { get, set };
+function createHarness(conversationId: string | null = 'conv-1') {
+  return chatStoreForTest(conversationId, createEmptyConversationState());
 }
 
 function acceptQueuedTurn(

@@ -1,11 +1,7 @@
+import { chatStoreForTest } from '../../../test/fixtures/chat-state';
 import { describe, expect, it, vi } from 'vitest';
 import { EMPTY_CONV_STATE, type ChatTurnSummary } from './chat-store-types';
-import {
-  markChatConversationDeleted,
-  unmarkChatConversationDeleted,
-  type ChatStore,
-  type ChatStoreSet,
-} from './chat-runtime';
+import { markChatConversationDeleted, unmarkChatConversationDeleted } from './chat-runtime';
 import { createChatTurnLifecycle } from './chat-turn-lifecycle';
 import type { ArtifactDeliveryDependencies } from './artifact-delivery';
 
@@ -33,25 +29,12 @@ function runningTurn(): ChatTurnSummary {
   };
 }
 
-function storeHarness(): { set: ChatStoreSet; read: () => ChatStore } {
-  const conversationState = {
+function storeHarness() {
+  return chatStoreForTest(CONVERSATION_ID, {
     ...EMPTY_CONV_STATE,
     turns: { [TURN_ID]: runningTurn() },
     activeTurnId: TURN_ID,
-  };
-  let state = {
-    currentConversationId: CONVERSATION_ID,
-    _convStates: new Map([[CONVERSATION_ID, conversationState]]),
-    turns: conversationState.turns,
-    activeTurnId: TURN_ID,
-  } as unknown as ChatStore;
-  const set: ChatStoreSet = (patch) => {
-    state = {
-      ...state,
-      ...(typeof patch === 'function' ? patch(state) : patch),
-    };
-  };
-  return { set, read: () => state };
+  });
 }
 
 describe('createChatTurnLifecycle', () => {
@@ -83,7 +66,7 @@ describe('createChatTurnLifecycle', () => {
   ])(
     'atomically commits %s messages/references and terminalizes exactly once',
     async (toolName) => {
-      const { set, read } = storeHarness();
+      const { set, get } = storeHarness();
       const commit = vi.fn().mockResolvedValue({ committed: true });
       const appendTerminalLedger = vi.fn();
       const appendMaterializedLedger = vi.fn();
@@ -160,12 +143,12 @@ describe('createChatTurnLifecycle', () => {
         }),
         42
       );
-      expect(read()._convStates.get(CONVERSATION_ID)?.turns[TURN_ID]).toMatchObject({
+      expect(get()._convStates.get(CONVERSATION_ID)?.turns[TURN_ID]).toMatchObject({
         status: 'completed',
         terminalReason: 'completed',
         completedAt: 42,
       });
-      expect(read()._convStates.get(CONVERSATION_ID)?.activeTurnId).toBeNull();
+      expect(get()._convStates.get(CONVERSATION_ID)?.activeTurnId).toBeNull();
     }
   );
 
@@ -250,7 +233,7 @@ describe('createChatTurnLifecycle', () => {
 
   it('attaches verified saved artifacts to the final answer and removes raw IDs', async () => {
     const designId = 'e8dd4c82-1d86-4149-9946-487c41d00ad7';
-    const { set, read } = storeHarness();
+    const { set, get } = storeHarness();
     const commit = vi.fn().mockResolvedValue({ committed: true });
     const artifactDelivery: ArtifactDeliveryDependencies = {
       resolveSavedArtifact: async () => ({
@@ -303,7 +286,7 @@ describe('createChatTurnLifecycle', () => {
     ]);
     expect(request.messages[1].reference_ids).toEqual([request.proposed_entity_references[0].id]);
     expect(request.messages[1].message.content).toBe('I saved the draft.');
-    expect(read()._convStates.get(CONVERSATION_ID)?.messages[0]).toMatchObject({
+    expect(get()._convStates.get(CONVERSATION_ID)?.messages[0]).toMatchObject({
       content: 'I saved the draft.',
       referenceIds: [request.proposed_entity_references[0].id],
     });

@@ -140,6 +140,21 @@ export interface ChatState {
   _convStates: Map<string, ConversationState>;
 }
 
+export function createEmptyChatState(): ChatState {
+  return {
+    ...createEmptyConversationState(),
+    conversations: [],
+    conversationHistoryRead: { status: 'idle', hasLoaded: false },
+    currentConversationId: null,
+    pendingMessage: null,
+    pendingDraft: null,
+    composerDrafts: new Map(),
+    pendingAskAiPicker: null,
+    askAiInlineChat: null,
+    _convStates: new Map(),
+  };
+}
+
 export interface ChatActions {
   sendMessage: (
     content: string,
