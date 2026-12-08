@@ -62,6 +62,22 @@ scope.onmessage = (event) => {
   void handleRequest(event.data);
 };
 
+const MAX_TRACK_KEY_HEADER_LENGTH = 128;
+const MAX_RANGE_ERROR_HEADER_LENGTH = 512;
+
+function sanitizeTrackKeyHeader(value: string | undefined): string | undefined {
+  if (!value) return undefined;
+  const cleaned = value
+    .replace(/[^!-~]+/gu, '|')
+    .replace(/^\|+|\|+$/gu, '')
+    .slice(0, MAX_TRACK_KEY_HEADER_LENGTH);
+  return cleaned.length > 0 ? cleaned : undefined;
+}
+
+function sanitizeHeaderMessage(value: string): string {
+  return value.replace(/[^ -~]+/gu, ' ').trim().slice(0, MAX_RANGE_ERROR_HEADER_LENGTH);
+}
+
 function updateSourcePriority(
   sourceKey: string,
   requestId: number,
@@ -70,7 +86,8 @@ function updateSourcePriority(
 ): () => void {
   const entry = sources.get(sourceKey);
   if (!entry) return () => undefined;
-  if (trackKey) entry.hints.trackKey = trackKey;
+  const sanitizedTrackKey = sanitizeTrackKeyHeader(trackKey);
+  if (sanitizedTrackKey) entry.hints.trackKey = sanitizedTrackKey;
   let active = sourceRequestPriorities.get(sourceKey);
   if (!active) {
     active = new Map();
@@ -116,7 +133,7 @@ async function handleRequest(request: BbiReaderWorkerRequest): Promise<void> {
       previous?.filehandle.dispose();
       const hints: ActiveSourceHints = {
         priority: request.priority ?? 'core',
-        trackKey: request.trackKey ?? request.grant.provenanceId,
+        trackKey: sanitizeTrackKeyHeader(request.trackKey ?? request.grant.provenanceId),
       };
       const filehandle = new RefCountedRangeFile(remoteFileForGrant(request.grant, hints));
       const reader =
@@ -304,7 +321,8 @@ function remoteFileForGrant(grant: BbiRangeGrant, hints: ActiveSourceHints): Bbi
     fetch: async (input, init) => {
       const headers = new Headers(init?.headers);
       headers.set('X-DNAForge-Request-Priority', hints.priority);
-      if (hints.trackKey) headers.set('X-DNAForge-Track-Key', hints.trackKey);
+      const trackKeyHeader = sanitizeTrackKeyHeader(hints.trackKey);
+      if (trackKeyHeader) headers.set('X-DNAForge-Track-Key', trackKeyHeader);
       const response = await fetchBbiRangeWithRetry(input, { ...init, headers });
       if (response.ok) return response;
       await throwIfBbiRangeGrantExpiredResponse(response);
@@ -323,7 +341,7 @@ function remoteFileForGrant(grant: BbiRangeGrant, hints: ActiveSourceHints): Bbi
           parsed
         );
       }
-      const message = parsed?.message ?? '';
+      const message = sanitizeHeaderMessage(parsed?.message ?? '');
       if (!message) return response;
       return new Response(response.body, {
         status: response.status,
