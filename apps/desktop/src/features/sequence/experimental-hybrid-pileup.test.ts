@@ -8,6 +8,7 @@ import {
   type QuantitativeBin,
 } from '@waypoint/genome-data';
 
+import { PublishedPileupTracks } from './published-pileup-tracks';
 import type { ActiveStressDataset, Lane } from './lane-contract-store';
 import {
   buildExperimentalHybridPileupDataset,
@@ -332,7 +333,9 @@ describe('experimental BigWig to BAM hybrid pileup', () => {
 
   it('keeps histogram loading independent from read loading and clears it after an empty BigWig response', () => {
     const setTrackData = vi.fn<(trackId: string, data: PileupTrackData) => void>();
+    const alignments = new PublishedPileupTracks();
     const publisher = new ExperimentalHybridPileupPublisher({
+      readAlignment: alignments.lastPresented,
       definitions: [
         {
           trackId: 'hybrid-a',
@@ -359,18 +362,21 @@ describe('experimental BigWig to BAM hybrid pileup', () => {
       readsLoading: true,
       histogramPendingIntervals: [],
     });
-    publisher.publishAlignment('bam-a', {
+    alignments.present({ setTrackData: vi.fn() }, 'bam-a', {
       dataAuthority: 'tile-engine',
       records: [],
       referenceIntervals: [],
     });
+    publisher.publishAlignment('bam-a');
     expect(setTrackData.mock.calls.at(-1)?.[1].experimentalReadHandoff?.readsLoading).toBe(false);
   });
 
   it('publishes BigWig immediately, then replaces it with exact BAM reads without losing the height map', () => {
     const setTrackData = vi.fn<(trackId: string, data: PileupTrackData) => void>();
     const requestRender = vi.fn();
+    const alignments = new PublishedPileupTracks();
     const publisher = new ExperimentalHybridPileupPublisher({
+      readAlignment: alignments.lastPresented,
       definitions: [
         {
           trackId: 'hybrid-a',
@@ -400,7 +406,7 @@ describe('experimental BigWig to BAM hybrid pileup', () => {
     });
     expect(provisional?.coverage?.bins).toEqual([3, 7]);
 
-    publisher.publishAlignment('bam-a', {
+    alignments.present({ setTrackData: vi.fn() }, 'bam-a', {
       dataAuthority: 'tile-engine',
       records: READS,
       readSource: { windowStartBp: 80, windowEndBp: 140, truncated: false },
@@ -409,6 +415,7 @@ describe('experimental BigWig to BAM hybrid pileup', () => {
         { startBp: 104, endBp: 120, state: 'empty' },
       ],
     });
+    publisher.publishAlignment('bam-a');
     const replaced = setTrackData.mock.calls.at(-1)?.[1];
     expect(replaced?.coverage).toBe(provisional?.coverage);
     expect(replaced).toMatchObject({
@@ -425,13 +432,18 @@ describe('experimental BigWig to BAM hybrid pileup', () => {
       },
     });
 
-    publisher.publishAlignment('bam-a', {
+    alignments.present({ setTrackData: vi.fn() }, 'bam-a', {
       dataAuthority: 'tile-engine',
       records: READS,
       readSource: { windowStartBp: 80, windowEndBp: 140, truncated: false },
       referenceIntervals: [],
     });
+    publisher.publishAlignment('bam-a');
     expect(setTrackData.mock.calls.at(-1)?.[1].experimentalReadHandoff?.readsLoading).toBe(false);
     expect(requestRender).toHaveBeenCalledTimes(3);
+    alignments.retire('bam-a');
+    publisher.replay();
+    expect(alignments.get('bam-a')).toBeUndefined();
+    expect(setTrackData.mock.calls.at(-1)?.[1].records).toBe(READS);
   });
 });

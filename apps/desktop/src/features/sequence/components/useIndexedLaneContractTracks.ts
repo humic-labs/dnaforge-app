@@ -22,7 +22,6 @@ import type { ActiveStressDataset } from '../lane-contract-store';
 import { chromosomeForChrom } from '../tracks/cytobands';
 import type { IndexedPileupStreamingController } from './useIndexedPileupStreaming';
 import type { IndexedUcscStreamingController } from './useIndexedUcscTrackStreaming';
-import type { IndexedExperimentalHybridPileupController } from './useExperimentalHybridPileupStreaming';
 import type { IndexedGenomeTileNativeMapHandle } from './IndexedGenomeTileNativeMap';
 import { useTrackGutterLayoutStore } from './track-gutter-layout-store';
 
@@ -37,12 +36,13 @@ interface UseIndexedLaneContractTracksOptions {
   manifestChromLength?: number;
   activeStressDatasets: ReadonlyArray<ActiveStressDataset>;
   pileupStreaming: Pick<IndexedPileupStreamingController, 'streamPileupViaTileEngine'> &
-    Partial<Pick<IndexedPileupStreamingController, 'noteLaneContractWired'>>;
+    Partial<
+      Pick<
+        IndexedPileupStreamingController,
+        'noteLaneContractWired' | 'experimentalHybridStreaming'
+      >
+    >;
   ucscStreaming?: Pick<IndexedUcscStreamingController, 'noteLaneContractWired'>;
-  experimentalHybridStreaming?: Pick<
-    IndexedExperimentalHybridPileupController,
-    'noteLaneContractWired'
-  >;
   recordEvent: (event: string, detail?: Record<string, unknown>) => void;
 }
 
@@ -83,7 +83,6 @@ export function useIndexedLaneContractTracks({
   activeStressDatasets,
   pileupStreaming,
   ucscStreaming,
-  experimentalHybridStreaming,
   recordEvent,
 }: UseIndexedLaneContractTracksOptions): void {
   const trackSelectionRef = useRef(onTrackSelection);
@@ -92,8 +91,6 @@ export function useIndexedLaneContractTracks({
   pileupStreamingRef.current = pileupStreaming;
   const ucscStreamingRef = useRef(ucscStreaming);
   ucscStreamingRef.current = ucscStreaming;
-  const experimentalHybridStreamingRef = useRef(experimentalHybridStreaming);
-  experimentalHybridStreamingRef.current = experimentalHybridStreaming;
   const liveDatasetsRef = useRef(activeStressDatasets);
   liveDatasetsRef.current = activeStressDatasets;
   const lastWiredDatasetsRef = useRef<{
@@ -331,7 +328,7 @@ export function useIndexedLaneContractTracks({
           expectedTrackIds
         );
       }
-      experimentalHybridStreamingRef.current?.noteLaneContractWired();
+      pileupStreamingRef.current.experimentalHybridStreaming?.replay();
       if (rendererAssembly) {
         pileupStreamingRef.current.streamPileupViaTileEngine(initialRange);
       }

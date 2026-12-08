@@ -7,7 +7,6 @@ import type { ActiveStressDataset } from '../lane-contract-store';
 import type { PileupSource } from '../pileup-source';
 import { alignedReadSourceGenerationKey } from '../aligned-read-source-generation';
 import type { TileEngineFeed } from '../tile-engine-driver';
-import { ExperimentalHybridPileupPublisher } from '../experimental-hybrid-pileup';
 import {
   REMOTE_ALIGNED_READ_TILE_TIMEOUT_MS,
   useIndexedPileupStreaming,
@@ -2005,25 +2004,9 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
   });
 
   it('keeps completed right-hand reads in the hybrid lane while the left tile is pending', async () => {
-    const renderer = fakeRenderer();
-    const hybridSetTrackData = vi.fn();
+    const renderer = { ...fakeRenderer(), hasTrackInstance: () => true };
     let currentRange = { start: 100_000, end: 101_000 };
     const dataset = hg002Dataset();
-    const publisher = new ExperimentalHybridPileupPublisher({
-      definitions: [
-        {
-          trackId: 'hybrid-right-left',
-          alignmentTrackId: dataset.trackId,
-          quantitativeTrackId: 'signal',
-          coverageCutoffDepth: 80,
-          loadingAnimation: 'diagonal-scan',
-        },
-      ],
-      target: {
-        getRenderer: () => ({ hasTrackInstance: () => true, setTrackData: hybridSetTrackData }),
-        requestRender: vi.fn(),
-      },
-    });
     const webglRef = {
       current: {
         getLinearRenderer: () => renderer,
@@ -2036,8 +2019,15 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
         webglRef,
         rendererAssembly: rendererAssembly(),
         containerWidth: 1_000,
-        activeStressDatasets: [dataset],
-        onTrackDataPublished: (trackId, data) => publisher.publishAlignment(trackId, data),
+        activeStressDatasets: [
+          dataset,
+          {
+            ...dataset,
+            source: undefined,
+            trackId: 'hybrid-right-left',
+            experimentalHybrid: { alignmentTrackId: dataset.trackId, quantitativeTrackId: 'signal' },
+          },
+        ],
       })
     );
 
@@ -2082,7 +2072,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
       });
     });
 
-    expect(hybridSetTrackData).toHaveBeenLastCalledWith(
+    expect(renderer.setTrackData).toHaveBeenLastCalledWith(
       'hybrid-right-left',
       expect.objectContaining({
         records,

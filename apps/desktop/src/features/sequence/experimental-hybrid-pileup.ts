@@ -1,3 +1,4 @@
+import type { UcscRenderableRecord } from './ucsc-tile-types';
 import {
   createIndexedBbiTrackId,
   requireGenomicViewBinding,
@@ -399,12 +400,13 @@ export function deriveExperimentalHybridPileupLanes(
 }
 
 export function buildHybridPileupCoverage(
-  sourceRecords: ReadonlyArray<QuantitativeBin>,
+  sourceRecords: ReadonlyArray<UcscRenderableRecord>,
   sourceRevision: string
 ): CoverageSignal | undefined {
   const records = sourceRecords
     .filter(
-      (record) =>
+      (record): record is QuantitativeBin =>
+        'value' in record &&
         Number.isFinite(record.start) &&
         Number.isFinite(record.end) &&
         Number.isFinite(record.value) &&
@@ -475,14 +477,16 @@ export class ExperimentalHybridPileupPublisher {
     string,
     ReadonlyArray<PileupReferenceInterval>
   >();
-  private readonly alignmentByTrackId = new Map<string, PileupTrackData>();
+  private readonly readAlignment: (trackId: string) => PileupTrackData | undefined;
 
   constructor(input: {
     readonly definitions: ReadonlyArray<ExperimentalHybridPileupDefinition>;
     readonly target: ExperimentalHybridPileupTarget;
+    readonly readAlignment: (trackId: string) => PileupTrackData | undefined;
   }) {
     this.definitions = input.definitions;
     this.target = input.target;
+    this.readAlignment = input.readAlignment;
   }
 
   updateDefinitions(definitions: ReadonlyArray<ExperimentalHybridPileupDefinition>): void {
@@ -490,23 +494,23 @@ export class ExperimentalHybridPileupPublisher {
     this.replay();
   }
 
-  publishQuantitative(
+  publishQuantitative = (
     trackId: string,
-    records: ReadonlyArray<QuantitativeBin>,
+    records: ReadonlyArray<UcscRenderableRecord>,
     revision: string
-  ): void {
+  ): void => {
     this.histogramPendingByTrackId.set(trackId, []);
     this.quantitativeByTrackId.set(
       trackId,
       buildHybridPileupCoverage(records, `${trackId}:${revision}`)
     );
-    this.publishForQuantitativeTrack(trackId);
-  }
+    this.publishForSource('quantitativeTrackId', trackId);
+  };
 
-  publishHistogramPendingIntervals(
+  publishHistogramPendingIntervals = (
     trackId: string,
     intervals: ReadonlyArray<PileupReferenceInterval>
-  ): void {
+  ): void => {
     const previous = this.histogramPendingByTrackId.get(trackId);
     if (
       previous &&
@@ -519,34 +523,30 @@ export class ExperimentalHybridPileupPublisher {
     )
       return;
     this.histogramPendingByTrackId.set(trackId, intervals);
-    this.publishForQuantitativeTrack(trackId);
-  }
+    this.publishForSource('quantitativeTrackId', trackId);
+  };
 
-  publishAlignment(trackId: string, data: PileupTrackData): void {
-    this.alignmentByTrackId.set(trackId, data);
-    this.publishForAlignmentTrack(trackId);
+  publishAlignment(trackId: string): void {
+    this.publishForSource('alignmentTrackId', trackId);
   }
 
   replay(): void {
     for (const definition of this.definitions) this.publish(definition);
   }
 
-  private publishForQuantitativeTrack(trackId: string): void {
+  private publishForSource(
+    kind: 'quantitativeTrackId' | 'alignmentTrackId',
+    trackId: string
+  ): void {
     for (const definition of this.definitions) {
-      if (definition.quantitativeTrackId === trackId) this.publish(definition);
-    }
-  }
-
-  private publishForAlignmentTrack(trackId: string): void {
-    for (const definition of this.definitions) {
-      if (definition.alignmentTrackId === trackId) this.publish(definition);
+      if (definition[kind] === trackId) this.publish(definition);
     }
   }
 
   private publish(definition: ExperimentalHybridPileupDefinition): void {
     const renderer = this.target.getRenderer();
     if (!renderer?.hasTrackInstance(definition.trackId)) return;
-    const alignment = this.alignmentByTrackId.get(definition.alignmentTrackId);
+    const alignment = this.readAlignment(definition.alignmentTrackId);
     const coverage = this.quantitativeByTrackId.get(definition.quantitativeTrackId);
     const readsLoading =
       alignment == null ||
