@@ -1,44 +1,19 @@
-import { mkdtempSync, rmSync } from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
-import { createTestDb } from '../__tests__/test-db';
-import { createAgentStateCapsuleTable, AgentStateCapsuleStore } from './agent-state-capsule';
-import { resolveCodexAppServerBinary } from './app-server-binary';
-import { HOSTED_CODEX_MODEL_SLUG } from './app-server-config';
-import { startHostedSession, type HostedSession } from './hosted-session';
+import { liveSessionFixture } from './__tests__/live-session-fixture';
 import { canRunLive, liveApiKey, LIVE_MODELS } from './live-model-fixture';
 import { createSupervisorDriver } from './supervisor-driver';
 import { recoverTurn } from './turn-recovery';
 import { createUpstreamStep } from './upstream-responses';
 
 describe.skipIf(!canRunLive())('after the child dies mid-turn', () => {
-  let session: HostedSession | null = null;
-  let root = '';
-
-  afterEach(async () => {
-    await session?.close();
-    session = null;
-    if (root) rmSync(root, { recursive: true, force: true });
-    root = '';
-  });
+  const startSession = liveSessionFixture('hosted-crash-');
 
   it('leaves a record a later process can act on', async () => {
     let stepStarted = false;
-    root = mkdtempSync(path.join(os.tmpdir(), 'hosted-crash-'));
-    const db = createTestDb();
-    createAgentStateCapsuleTable(db);
-    const store = new AgentStateCapsuleStore(db);
 
-    session = await startHostedSession({
-      binary: resolveCodexAppServerBinary(),
-      rootDir: root,
+    const { session, store } = await startSession({
       runId: 'crash-run',
-      model: HOSTED_CODEX_MODEL_SLUG,
-      store,
-      handshakeTimeoutMs: 30_000,
-      requestTimeoutMs: 120_000,
       step: ((accepted: never) => {
         stepStarted = true;
         return createUpstreamStep({
