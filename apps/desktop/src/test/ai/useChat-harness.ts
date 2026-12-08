@@ -1,5 +1,8 @@
 import { vi } from 'vitest';
-import type { AgentSessionEventEnvelopeShape, AgentTraceEventShape } from '../../shared/agent-runtime-ipc';
+import type {
+  AgentSessionEventEnvelopeShape,
+  AgentTraceEventShape,
+} from '../../shared/agent-runtime-ipc';
 
 const {
   mockDatabaseExecute,
@@ -270,6 +273,10 @@ export function promptDataFenceRecords(
   );
 }
 
+export function selectionFenceRecords(text: string): Array<Record<string, unknown>> {
+  return promptDataFenceRecords(text, 'wp-sel');
+}
+
 export function cliConversationMessages(prompt: string): Array<{ role: string; content: string }> {
   const record = promptDataFenceRecords(prompt, 'wp-conversation')[0];
   if (!record) throw new Error('Expected a wp-conversation prompt fence');
@@ -281,6 +288,24 @@ export function cliConversationMessages(prompt: string): Array<{ role: string; c
     ...(record.messages as Array<{ role: string; content: string }>),
     ...(activeRequest ? [activeRequest] : []),
   ];
+}
+
+type SettingsState = ReturnType<typeof useAISettingsStore.getState>;
+
+export function configuredAnthropicSettings(
+  assistantRoute: SettingsState['assistantRoute'],
+  getApiKey: SettingsState['getApiKey'],
+  agentTransport: SettingsState['agentTransport'] = null
+) {
+  return {
+    assistantRoute,
+    provider: 'anthropic',
+    model: 'claude-sonnet-4-6',
+    agentTransport,
+    isConfigured: true,
+    providerStatuses: { anthropic: { isConfigured: true }, openai: { isConfigured: true } },
+    getApiKey,
+  };
 }
 
 export { mockTextStream } from './mock-text-stream';

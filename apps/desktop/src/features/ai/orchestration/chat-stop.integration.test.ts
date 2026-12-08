@@ -1,45 +1,22 @@
 // @vitest-environment jsdom
-import { getChatTransportMocks, resetUUID, resetChatTransportMocks } from './chat-store-test-mocks';
+import {
+  configuredAnthropicSettings,
+  db,
+  getEntityReferencesByIds,
+  getUseChatConversationHarness,
+  mockTextStream,
+  resetUseChatConversationHarness,
+  streamText,
+  useAISettingsStore,
+  useChatStore,
+} from '../../../test/ai/useChat-harness';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act } from '@testing-library/react';
 
 const { mockAgentSessionStart, mockAgentSessionCancel, mockConversationLedgerAppendEvent } =
-  getChatTransportMocks();
+  getUseChatConversationHarness();
 
-vi.mock('./conversation-title', () => ({
-  generateCliConversationTitle: vi.fn().mockResolvedValue(null),
-  generateHostedConversationTitle: vi.fn().mockResolvedValue(null),
-  generateProviderConversationTitle: vi.fn().mockResolvedValue(null),
-}));
-
-vi.mock('../../../db', async () => {
-  const { createChatDatabaseMock } = await import('./chat-store-test-mocks');
-  return createChatDatabaseMock();
-});
-
-vi.mock('../../../platform', async () => {
-  const { createChatPlatformMock } = await import('./chat-store-test-mocks');
-  return createChatPlatformMock({ appDataDir: '/app-data' });
-});
-
-import { streamText } from 'ai';
-import * as db from '../../../db';
-import { getEntityReferencesByIds } from '../../../db/entity-references';
-import { useAISettingsStore } from '../settings';
-import { useChatStore } from '../hooks/useChat';
-import {
-  configuredAnthropicSettings,
-  mockTextStream,
-  resetChatStoreFixtures,
-} from './chat-store-test-fixtures';
-
-beforeEach(() => {
-  vi.clearAllMocks();
-  resetUUID();
-
-  resetChatStoreFixtures();
-  resetChatTransportMocks();
-});
+beforeEach(resetUseChatConversationHarness);
 
 describe('useChatStore', () => {
   describe('stopGeneration', () => {

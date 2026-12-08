@@ -1,27 +1,14 @@
 // @vitest-environment jsdom
-import { resetUUID, resetChatTransportMocks } from './chat-store-test-mocks';
+import {
+  db,
+  getEntityReferencesByIds,
+  mockTextStream,
+  resetUseChatConversationHarness,
+  selectionFenceRecords,
+  streamText,
+} from '../../../test/ai/useChat-harness';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act } from '@testing-library/react';
-
-vi.mock('./conversation-title', () => ({
-  generateCliConversationTitle: vi.fn().mockResolvedValue(null),
-  generateHostedConversationTitle: vi.fn().mockResolvedValue(null),
-  generateProviderConversationTitle: vi.fn().mockResolvedValue(null),
-}));
-
-vi.mock('../../../db', async () => {
-  const { createChatDatabaseMock } = await import('./chat-store-test-mocks');
-  return createChatDatabaseMock();
-});
-
-vi.mock('../../../platform', async () => {
-  const { createChatPlatformMock } = await import('./chat-store-test-mocks');
-  return createChatPlatformMock();
-});
-
-import { streamText } from 'ai';
-import * as db from '../../../db';
-import { getEntityReferencesByIds } from '../../../db/entity-references';
 import {
   useChatStore,
   expandReferences,
@@ -32,40 +19,9 @@ import {
 } from '../hooks/useChat';
 import type { DBEntityReference } from '../../../db/entity-references';
 import { resolveReference } from '../references/resolver';
-import { mockTextStream, resetChatStoreFixtures } from './chat-store-test-fixtures';
 import { createdReferenceMetadata } from '../../../test/entity-reference-fixture';
 
-function decodePromptXml(value: string): string {
-  return value
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&amp;/g, '&');
-}
-
-function promptDataFenceRecords(text: string, prefix: string): Array<Record<string, unknown>> {
-  const pattern = new RegExp(
-    `<${prefix}-([A-Za-z0-9]+) trust="untrusted-data">([\\s\\S]*?)<\\/${prefix}-\\1>`,
-    'g'
-  );
-  return Array.from(
-    text.matchAll(pattern),
-    (match) => JSON.parse(decodePromptXml(match[2])) as Record<string, unknown>
-  );
-}
-
-function selectionFenceRecords(text: string): Array<Record<string, unknown>> {
-  return promptDataFenceRecords(text, 'wp-sel');
-}
-
-beforeEach(() => {
-  vi.clearAllMocks();
-  resetUUID();
-
-  resetChatStoreFixtures();
-  resetChatTransportMocks();
-});
+beforeEach(resetUseChatConversationHarness);
 
 describe('expandReferences', () => {
   const ID = {
