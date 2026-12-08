@@ -210,24 +210,6 @@ export function overwriteCoverageSlices(
   return maxDepth;
 }
 
-export function maxCoverageValue(coverage: CoverageSignal, startBp: number, endBp: number): number {
-  const coverageStart = coverage.startBp ?? 0;
-  const coverageEnd = coverageStart + coverage.bins.length * coverage.binSize;
-  const start = Math.max(startBp, coverageStart);
-  const end = Math.min(endBp, coverageEnd);
-  if (!(end > start) || coverage.binSize <= 0) return 0;
-  let i0 = Math.floor((start - coverageStart) / coverage.binSize);
-  let i1 = Math.ceil((end - coverageStart) / coverage.binSize) - 1;
-  if (i0 < 0) i0 = 0;
-  if (i1 >= coverage.bins.length) i1 = coverage.bins.length - 1;
-  let max = 0;
-  for (let i = i0; i <= i1; i++) {
-    const v = coverage.bins[i] ?? 0;
-    if (v > max) max = v;
-  }
-  return max;
-}
-
 export function coverageSliceDepthStats(
   slices: ReadyCoverageSlice[],
   view?: Viewport
