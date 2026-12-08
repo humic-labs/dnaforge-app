@@ -173,22 +173,18 @@ type PublishedTileEngineFeed = TileEngineFeed &
 
 type TileEngineOwnerPresentationKind = NonNullable<TileEngineFeed['ownerPresentation']>['kind'];
 
+type ReusedTilePresentation = { viewRange: { start: number; end: number } } & (
+  | { coverageGpuAtlas: CoverageGpuAtlas; fullAssemblyInteractionCorridorReady: boolean }
+  | { feed: TileEngineFeed; requiredReadBandReady: boolean }
+);
+
 export interface TileEngineDriverOptions {
   assembly: Assembly;
   source: PileupSource;
   referencePathsByChrom?: ReadonlyMap<string, string>;
   baseUrl: string;
   onFeed: (feed: TileEngineFeed) => void;
-  onCoverageAtlasReuse?: (presentation: {
-    coverageGpuAtlas: CoverageGpuAtlas;
-    viewRange: { start: number; end: number };
-    fullAssemblyInteractionCorridorReady: boolean;
-  }) => void;
-  onReadPresentationReuse?: (presentation: {
-    feed: TileEngineFeed;
-    viewRange: { start: number; end: number };
-    requiredReadBandReady: boolean;
-  }) => void;
+  onPresentationReuse?: (presentation: ReusedTilePresentation) => void;
   onTileError?: (failure: { key: TileKey; reason: string }) => void;
   fetchImpl?: typeof fetch;
   transport?: TileTransport;
@@ -1490,7 +1486,7 @@ export class TileEngineDriver {
         published.readSource.windowStartBp <= view.globalStart &&
         published.readSource.windowEndBp >= view.globalEnd
       ) {
-        this.opts.onReadPresentationReuse?.({
+        this.opts.onPresentationReuse?.({
           feed: published,
           viewRange: { start: view.globalStart, end: view.globalEnd },
           requiredReadBandReady: stableBandReady,
@@ -1796,7 +1792,7 @@ export class TileEngineDriver {
       !args.corridorReadinessChanged &&
       !ownerPresentationChanged
     ) {
-      this.opts.onCoverageAtlasReuse?.({
+      this.opts.onPresentationReuse?.({
         coverageGpuAtlas: args.corridorAtlas,
         viewRange: { start: args.view.globalStart, end: args.view.globalEnd },
         fullAssemblyInteractionCorridorReady: args.fullAssemblyInteractionCorridorReady,
