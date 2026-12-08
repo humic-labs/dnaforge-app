@@ -1,3 +1,4 @@
+import { createPublicationQueue } from '../../shared/publication-queue';
 import {
   annotationRoleSidecarDescriptorMatchesSceneV1,
   encodeAnnotationRoleSidecarV1,
@@ -1957,27 +1958,7 @@ async function annotationSceneRevisionMatches(
   return current === expectedFingerprint;
 }
 
-const annotationScenePublicationQueues = new Map<string, Promise<void>>();
-
-async function withAnnotationScenePublicationLock<T>(
-  path: string,
-  publish: () => Promise<T>
-): Promise<T> {
-  const previous = annotationScenePublicationQueues.get(path) ?? Promise.resolve();
-  let release!: () => void;
-  const gate = new Promise<void>((resolve) => (release = resolve));
-  const tail = previous.catch(() => undefined).then(() => gate);
-  annotationScenePublicationQueues.set(path, tail);
-  await previous.catch(() => undefined);
-  try {
-    return await publish();
-  } finally {
-    release();
-    if (annotationScenePublicationQueues.get(path) === tail) {
-      annotationScenePublicationQueues.delete(path);
-    }
-  }
-}
+const withAnnotationScenePublicationLock = createPublicationQueue();
 
 export async function writeAssemblyAnnotationSceneCache(
   input: AssemblyAnnotationSceneWriteRequest,
