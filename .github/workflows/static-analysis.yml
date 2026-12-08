@@ -10,22 +10,53 @@ on:
       - dev
     types:
       - checks_requested
-  push:
-    branches:
-      - dev
+  workflow_dispatch: {}
 permissions:
   contents: read
 concurrency:
-  group: static-analysis-${{ github.workflow_ref }}-${{ github.event_name }}-${{ github.event_name == 'push' && github.sha || github.ref }}
+  group: static-analysis-${{ github.workflow_ref }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
-  eslint:
-    name: ESLint
+  plan:
+    name: Static analysis plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      js: ${{ steps.plan.outputs.js }}
+      eslint_full: ${{ steps.plan.outputs.eslint_full }}
+      ruff: ${{ steps.plan.outputs.ruff }}
+      clippy: ${{ steps.plan.outputs.clippy }}
+      base: ${{ steps.plan.outputs.base }}
+      reason: ${{ steps.plan.outputs.reason }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: .nvmrc
+      - id: plan
+        name: Plan static analysis jobs
+        env:
+          BASE_SHA: ${{ github.event.merge_group.base_sha || github.event.pull_request.base.sha }}
+        run: |
+          if [ -n "$BASE_SHA" ]; then
+            node scripts/ci/static-analysis.mjs plan --base "$BASE_SHA"
+          else
+            node scripts/ci/static-analysis.mjs plan
+          fi
+  js:
+    name: JavaScript & TypeScript
+    needs:
+      - plan
+    if: needs.plan.outputs.js == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
+          fetch-depth: 0
           persist-credentials: false
       - name: Setup pnpm
         uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda
@@ -35,67 +66,28 @@ jobs:
           cache: pnpm
       - name: Install dependencies
         run: pnpm install --frozen-lockfile --ignore-scripts
-      - name: Run ESLint static analysis
-        run: node scripts/ci/static-analysis.mjs check --only eslint --out "$RUNNER_TEMP/static/eslint.json"
+      - name: Run JavaScript and TypeScript static analysis
+        env:
+          BASE_SHA: ${{ needs.plan.outputs.base }}
+          ESLINT_FULL: ${{ needs.plan.outputs.eslint_full }}
+        run: |
+          if [ "$ESLINT_FULL" != "true" ] && [ -n "$BASE_SHA" ]; then
+            node scripts/ci/static-analysis.mjs check --only eslint,dependencies,knip --parallel --base "$BASE_SHA" --out "$RUNNER_TEMP/static/js.json"
+          else
+            node scripts/ci/static-analysis.mjs check --only eslint,dependencies,knip --parallel --out "$RUNNER_TEMP/static/js.json"
+          fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: static-analysis-eslint
-          path: ${{ runner.temp }}/static/eslint.json
-          if-no-files-found: warn
-          retention-days: 30
-  dependencies:
-    name: Architecture dependencies
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          persist-credentials: false
-      - name: Setup pnpm
-        uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile --ignore-scripts
-      - name: Run dependency-cruiser static analysis
-        run: node scripts/ci/static-analysis.mjs check --only dependencies --out "$RUNNER_TEMP/static/dependencies.json"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always()
-        with:
-          name: static-analysis-dependencies
-          path: ${{ runner.temp }}/static/dependencies.json
-          if-no-files-found: warn
-          retention-days: 30
-  knip:
-    name: Unused code (Knip)
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          persist-credentials: false
-      - name: Setup pnpm
-        uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile --ignore-scripts
-      - name: Run Knip static analysis
-        run: node scripts/ci/static-analysis.mjs check --only knip --out "$RUNNER_TEMP/static/knip.json"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always()
-        with:
-          name: static-analysis-knip
-          path: ${{ runner.temp }}/static/knip.json
+          name: static-analysis-js
+          path: ${{ runner.temp }}/static/js.json
           if-no-files-found: warn
           retention-days: 30
   ruff:
     name: Python (Ruff)
+    needs:
+      - plan
+    if: needs.plan.outputs.ruff == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -122,6 +114,9 @@ jobs:
           retention-days: 30
   clippy:
     name: Rust (Clippy)
+    needs:
+      - plan
+    if: needs.plan.outputs.clippy == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -150,32 +145,51 @@ jobs:
   static-analysis:
     name: Static analysis
     needs:
-      - eslint
-      - dependencies
-      - knip
+      - plan
+      - js
       - ruff
       - clippy
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Require all static-analysis jobs to succeed
+      - name: Require selected static-analysis jobs to succeed
         env:
           STATIC_NEEDS: ${{ toJSON(needs) }}
+          SELECTED_JS: ${{ needs.plan.outputs.js }}
+          SELECTED_RUFF: ${{ needs.plan.outputs.ruff }}
+          SELECTED_CLIPPY: ${{ needs.plan.outputs.clippy }}
         run: |
           node -e '
-            const expected = ["eslint", "dependencies", "knip", "ruff", "clippy"];
             const needs = JSON.parse(process.env.STATIC_NEEDS || "{}");
             const failures = [];
-            for (const name of expected) {
-              const result = needs[name]?.result;
-              if (result !== "success") {
-                failures.push(`${name}: ${result ?? "missing"}`);
+            if (needs.plan?.result !== "success") {
+              failures.push(`plan: ${needs.plan?.result ?? "missing"} (expected success)`);
+            }
+            const jobs = [
+              ["js", process.env.SELECTED_JS],
+              ["ruff", process.env.SELECTED_RUFF],
+              ["clippy", process.env.SELECTED_CLIPPY],
+            ];
+            for (const [name, selected] of jobs) {
+              if (selected !== "true" && selected !== "false") {
+                failures.push(`${name}: invalid plan selection "${selected ?? ""}"`);
+                continue;
+              }
+              const expected = selected === "true" ? "success" : "skipped";
+              const actual = needs[name]?.result;
+              if (actual !== expected) {
+                failures.push(`${name}: ${actual ?? "missing"} (expected ${expected})`);
               }
             }
             if (failures.length > 0) {
               console.error(`Static analysis failed:\n- ${failures.join("\n- ")}`);
               process.exit(1);
             }
-            console.log(`All ${expected.length} static-analysis jobs succeeded.`);
+            const ran = jobs.filter(([, selected]) => selected === "true").map(([name]) => name);
+            console.log(
+              ran.length > 0
+                ? `Static analysis succeeded (${ran.join(", ")}).`
+                : "Static analysis succeeded (no static-analysis inputs changed)."
+            );
           '
