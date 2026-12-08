@@ -9,6 +9,7 @@ import {
   BASELINE_VERSION,
   CHECK_SPECS,
   STRICT_DEPENDENCY_RULES,
+  assessStaticAnalysisJobs,
   compareCountRatchet,
   compareIdentityRatchet,
   extractClippyFindings,
@@ -19,6 +20,7 @@ import {
   isEslintTargetFile,
   main,
   readPinnedRuffVersion,
+  selectStaticAnalysisChecks,
   validateBaseline,
 } from './static-analysis.mjs';
 
@@ -814,6 +816,577 @@ test('main refuses update-baseline on strict dependency violations and writes re
     assert.equal(baseReceipt.checks.eslint.baselineTotal, 2);
     assert.equal(baseReceipt.checks.eslint.retiredCount, 1);
     assert.equal(baseReceipt.checks.eslint.retiredKeys, 0);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('selectStaticAnalysisChecks routes paths, control files, eslint configs, and validates inputs', () => {
+  assert.deepEqual(selectStaticAnalysisChecks([]), {
+    js: true,
+    eslintFull: true,
+    ruff: true,
+    clippy: true,
+    reason: 'full-run',
+  });
+
+  for (const controlPath of [
+    '.ci/static-analysis-baseline.json',
+    '.github/workflows/static-analysis.yml',
+    'scripts/ci/static-analysis.mjs',
+  ]) {
+    assert.deepEqual(selectStaticAnalysisChecks(['README.md', controlPath]), {
+      js: true,
+      eslintFull: true,
+      ruff: true,
+      clippy: true,
+      reason: 'static-analysis-control',
+    });
+  }
+
+  for (const configPath of [
+    '.eslintrc.js',
+    '.eslintignore',
+    'apps/desktop/.eslintrc.cjs',
+    'tools/eslint-plugin-user-messages/index.js',
+    'scripts/lib/user-message-rule.cjs',
+    'package.json',
+    'pnpm-lock.yaml',
+  ]) {
+    assert.deepEqual(selectStaticAnalysisChecks([configPath]), {
+      js: true,
+      eslintFull: true,
+      ruff: false,
+      clippy: false,
+      reason: 'path-scoped',
+    });
+  }
+
+  for (const jsPath of [
+    'apps/desktop/src/App.tsx',
+    'packages/core/dna/src/index.ts',
+    'scripts/ci/preflight.mjs',
+    'patches/electron.patch',
+    'pnpm-workspace.yaml',
+    '.dependency-cruiser.cjs',
+    'tsconfig.architecture.json',
+    'knip.json',
+    'start.mjs',
+    'orval.config.ts',
+    '.nvmrc',
+  ]) {
+    assert.deepEqual(selectStaticAnalysisChecks([jsPath]), {
+      js: true,
+      eslintFull: false,
+      ruff: false,
+      clippy: false,
+      reason: 'path-scoped',
+    });
+  }
+
+  for (const pyPath of [
+    'apps/api/routers/sequence.py',
+    'packages/annotation/src/parser.py',
+    '.python-version',
+  ]) {
+    assert.deepEqual(selectStaticAnalysisChecks([pyPath]), {
+      js: false,
+      eslintFull: false,
+      ruff: true,
+      clippy: false,
+      reason: 'path-scoped',
+    });
+  }
+
+  for (const rustPath of [
+    'Cargo.toml',
+    'Cargo.lock',
+    'tools/broad-raster/src/lib.rs',
+    'tools/dna-indexer/src/main.rs',
+  ]) {
+    assert.deepEqual(selectStaticAnalysisChecks([rustPath]), {
+      js: false,
+      eslintFull: false,
+      ruff: false,
+      clippy: true,
+      reason: 'path-scoped',
+    });
+  }
+
+  assert.deepEqual(
+    selectStaticAnalysisChecks([
+      'apps/desktop/src/App.tsx',
+      'apps/api/main.py',
+      'tools/dna-coverage/src/lib.rs',
+    ]),
+    {
+      js: true,
+      eslintFull: false,
+      ruff: true,
+      clippy: true,
+      reason: 'path-scoped',
+    }
+  );
+
+  assert.deepEqual(
+    selectStaticAnalysisChecks([
+      'README.md',
+      'docs/architecture.md',
+      'docs/v1..v2-notes.md',
+      'tools/devops/release.sh',
+    ]),
+    {
+      js: false,
+      eslintFull: false,
+      ruff: false,
+      clippy: false,
+      reason: 'no-static-inputs',
+    }
+  );
+
+  assert.throws(() => selectStaticAnalysisChecks(null), /must be an array/u);
+  assert.throws(() => selectStaticAnalysisChecks('apps/desktop/src/a.ts'), /must be an array/u);
+  assert.throws(() => selectStaticAnalysisChecks(['']), /non-empty string/u);
+  assert.throws(() => selectStaticAnalysisChecks([123]), /non-empty string/u);
+  assert.throws(
+    () => selectStaticAnalysisChecks(['/apps/desktop/src/a.ts']),
+    /repository-relative/u
+  );
+  assert.throws(
+    () => selectStaticAnalysisChecks(['\\apps\\desktop\\src\\a.ts']),
+    /repository-relative/u
+  );
+  assert.throws(() => selectStaticAnalysisChecks(['apps/desktop/src/a.ts\0']), /null bytes/u);
+  assert.throws(() => selectStaticAnalysisChecks(['../outside.ts']), /"\.\."/u);
+  assert.throws(() => selectStaticAnalysisChecks(['apps/../secret.ts']), /"\.\."/u);
+  assert.throws(() => selectStaticAnalysisChecks(['..']), /"\.\."/u);
+  assert.throws(
+    () => selectStaticAnalysisChecks(['scripts/ci/static-analysis.mjs', '../outside.ts']),
+    /"\.\."/u
+  );
+});
+
+test('assessStaticAnalysisJobs enforces plan success and exact selected vs skipped job results', () => {
+  const jsOnly = { js: true, eslintFull: false, ruff: false, clippy: false, reason: 'path-scoped' };
+  assert.deepEqual(
+    assessStaticAnalysisJobs({
+      selection: jsOnly,
+      needs: {
+        plan: { result: 'success' },
+        js: { result: 'success' },
+        ruff: { result: 'skipped' },
+        clippy: { result: 'skipped' },
+      },
+    }),
+    { ok: true, selection: jsOnly }
+  );
+
+  const noneSelected = {
+    js: false,
+    eslintFull: false,
+    ruff: false,
+    clippy: false,
+    reason: 'no-static-inputs',
+  };
+  assert.deepEqual(
+    assessStaticAnalysisJobs({
+      selection: noneSelected,
+      needs: {
+        plan: { result: 'success' },
+        js: { result: 'skipped' },
+        ruff: { result: 'skipped' },
+        clippy: { result: 'skipped' },
+      },
+    }),
+    { ok: true, selection: noneSelected }
+  );
+
+  assert.throws(
+    () =>
+      assessStaticAnalysisJobs({
+        selection: jsOnly,
+        needs: {
+          plan: { result: 'failure' },
+          js: { result: 'skipped' },
+          ruff: { result: 'skipped' },
+          clippy: { result: 'skipped' },
+        },
+      }),
+    /plan: failure \(expected success\)/u
+  );
+
+  assert.throws(
+    () =>
+      assessStaticAnalysisJobs({
+        selection: { js: true, ruff: true, clippy: false },
+        needs: {
+          plan: { result: 'success' },
+          js: { result: 'failure' },
+          ruff: { result: 'cancelled' },
+          clippy: { result: 'success' },
+        },
+      }),
+    /js: failure \(expected success\)[\s\S]*ruff: cancelled \(expected success\)[\s\S]*clippy: success \(expected skipped\)/u
+  );
+
+  assert.throws(
+    () =>
+      assessStaticAnalysisJobs({
+        selection: { js: true, ruff: false, clippy: false },
+        needs: {
+          plan: { result: 'success' },
+          js: { result: 'skipped' },
+          ruff: { result: 'skipped' },
+        },
+      }),
+    /js: skipped \(expected success\)[\s\S]*clippy: missing \(expected skipped\)/u
+  );
+
+  assert.throws(
+    () =>
+      assessStaticAnalysisJobs({
+        selection: { js: 'true', ruff: false, clippy: false },
+        needs: {
+          plan: { result: 'success' },
+          js: { result: 'success' },
+          ruff: { result: 'skipped' },
+          clippy: { result: 'skipped' },
+        },
+      }),
+    /must be a boolean/u
+  );
+});
+
+test('plan CLI subcommand handles --base, empty diff, omitted base, GITHUB_OUTPUT, and git diffs', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'static-analysis-plan-'));
+  try {
+    const outPath = path.join(dir, 'plan-scoped.json');
+    const ghOutputScoped = path.join(dir, 'github-output-scoped.txt');
+    const scopedStdout = createBufferStream();
+    const scopedCode = await main(['plan', '--base', 'deadbeef', '--out', outPath], {
+      repoRoot: dir,
+      env: { GITHUB_OUTPUT: ghOutputScoped },
+      stdout: scopedStdout,
+      stderr: createBufferStream(),
+      changedPaths: ['apps/desktop/src/App.tsx', 'apps/api/main.py'],
+    });
+
+    assert.equal(scopedCode, 0);
+    const scopedPlan = JSON.parse(scopedStdout.read());
+    assert.deepEqual(scopedPlan, JSON.parse(readFileSync(outPath, 'utf8')));
+    assert.equal(scopedPlan.command, 'plan');
+    assert.equal(scopedPlan.base, 'deadbeef');
+    assert.equal(scopedPlan.changedPathCount, 2);
+    assert.equal(scopedPlan.js, true);
+    assert.equal(scopedPlan.eslintFull, false);
+    assert.equal(scopedPlan.ruff, true);
+    assert.equal(scopedPlan.clippy, false);
+    assert.equal(scopedPlan.reason, 'path-scoped');
+    assert.equal(
+      readFileSync(ghOutputScoped, 'utf8'),
+      [
+        'js=true',
+        'eslint_full=false',
+        'ruff=true',
+        'clippy=false',
+        'base=deadbeef',
+        'reason=path-scoped',
+        '',
+      ].join('\n')
+    );
+
+    const ghOutputEmpty = path.join(dir, 'github-output-empty.txt');
+    const emptyStdout = createBufferStream();
+    const emptyCode = await main(['plan', '--base', 'deadbeef'], {
+      repoRoot: dir,
+      env: { GITHUB_OUTPUT: ghOutputEmpty },
+      stdout: emptyStdout,
+      stderr: createBufferStream(),
+      changedPaths: [],
+    });
+    assert.equal(emptyCode, 0);
+    const emptyPlan = JSON.parse(emptyStdout.read());
+    assert.equal(emptyPlan.js, false);
+    assert.equal(emptyPlan.eslintFull, false);
+    assert.equal(emptyPlan.ruff, false);
+    assert.equal(emptyPlan.clippy, false);
+    assert.equal(emptyPlan.base, 'deadbeef');
+    assert.equal(emptyPlan.reason, 'no-static-inputs');
+    assert.equal(
+      readFileSync(ghOutputEmpty, 'utf8'),
+      [
+        'js=false',
+        'eslint_full=false',
+        'ruff=false',
+        'clippy=false',
+        'base=deadbeef',
+        'reason=no-static-inputs',
+        '',
+      ].join('\n')
+    );
+
+    const ghOutputFull = path.join(dir, 'github-output-full.txt');
+    const fullStdout = createBufferStream();
+    const fullCode = await main(['plan'], {
+      repoRoot: dir,
+      env: { GITHUB_OUTPUT: ghOutputFull },
+      stdout: fullStdout,
+      stderr: createBufferStream(),
+    });
+    assert.equal(fullCode, 0);
+    const fullPlan = JSON.parse(fullStdout.read());
+    assert.equal(fullPlan.js, true);
+    assert.equal(fullPlan.eslintFull, true);
+    assert.equal(fullPlan.ruff, true);
+    assert.equal(fullPlan.clippy, true);
+    assert.equal(fullPlan.base, null);
+    assert.equal(fullPlan.reason, 'full-run');
+    assert.equal(
+      readFileSync(ghOutputFull, 'utf8'),
+      [
+        'js=true',
+        'eslint_full=true',
+        'ruff=true',
+        'clippy=true',
+        'base=',
+        'reason=full-run',
+        '',
+      ].join('\n')
+    );
+
+    await assert.rejects(
+      () => main(['plan', '--base', '--evil'], { repoRoot: dir, env: {} }),
+      /Invalid --base reference/u
+    );
+    await assert.rejects(
+      () => main(['plan', '--only', 'eslint'], { repoRoot: dir, env: {} }),
+      /--only is not valid/u
+    );
+    await assert.rejects(
+      () => main(['plan', '--parallel'], { repoRoot: dir, env: {} }),
+      /--parallel is only valid/u
+    );
+
+    const gitDir = path.join(dir, 'git-repo');
+    const git = (args) => {
+      const res = spawnSync('git', args, {
+        cwd: gitDir,
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          GIT_AUTHOR_NAME: 'Test',
+          GIT_AUTHOR_EMAIL: 'test@example.com',
+          GIT_COMMITTER_NAME: 'Test',
+          GIT_COMMITTER_EMAIL: 'test@example.com',
+        },
+      });
+      assert.equal(res.status, 0, res.stderr);
+      return res.stdout.trim();
+    };
+    const initRes = spawnSync('git', ['init', gitDir], { encoding: 'utf8' });
+    assert.equal(initRes.status, 0, initRes.stderr);
+    writeFileSync(path.join(gitDir, 'README.md'), 'initial\n', 'utf8');
+    git(['add', 'README.md']);
+    git(['commit', '-m', 'init']);
+    const baseSha = git(['rev-parse', 'HEAD']);
+
+    writeFileSync(path.join(gitDir, 'Cargo.toml'), '[workspace]\n', 'utf8');
+    git(['add', 'Cargo.toml']);
+    git(['commit', '-m', 'add cargo']);
+
+    const gitPlanStdout = createBufferStream();
+    const gitPlanCode = await main(['plan', '--base', baseSha], {
+      repoRoot: gitDir,
+      env: {},
+      stdout: gitPlanStdout,
+      stderr: createBufferStream(),
+    });
+    assert.equal(gitPlanCode, 0);
+    const gitPlan = JSON.parse(gitPlanStdout.read());
+    assert.equal(gitPlan.js, false);
+    assert.equal(gitPlan.ruff, false);
+    assert.equal(gitPlan.clippy, true);
+    assert.equal(gitPlan.reason, 'path-scoped');
+    assert.equal(gitPlan.changedPathCount, 1);
+
+    const headSha = git(['rev-parse', 'HEAD']);
+    const sameHeadStdout = createBufferStream();
+    const sameHeadCode = await main(['plan', '--base', headSha], {
+      repoRoot: gitDir,
+      env: {},
+      stdout: sameHeadStdout,
+      stderr: createBufferStream(),
+    });
+    assert.equal(sameHeadCode, 0);
+    const sameHeadPlan = JSON.parse(sameHeadStdout.read());
+    assert.equal(sameHeadPlan.js, false);
+    assert.equal(sameHeadPlan.ruff, false);
+    assert.equal(sameHeadPlan.clippy, false);
+    assert.equal(sameHeadPlan.reason, 'no-static-inputs');
+    assert.equal(sameHeadPlan.changedPathCount, 0);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('check --parallel runs eslint first, runs remaining checks concurrently, and preserves order', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'static-analysis-parallel-'));
+  const baselinePath = path.join(dir, 'baseline.json');
+  const receiptPath = path.join(dir, 'receipt.json');
+
+  try {
+    writeFileSync(baselinePath, `${JSON.stringify(createValidBaseline(), null, 2)}\n`, 'utf8');
+
+    const events = [];
+    const seenArgs = {};
+    let eslintDone = false;
+    let dependenciesStarted = false;
+    let knipStarted = false;
+    let releaseDependencies;
+    let releaseKnip;
+    const dependenciesGate = new Promise((resolve) => {
+      releaseDependencies = resolve;
+    });
+    const knipGate = new Promise((resolve) => {
+      releaseKnip = resolve;
+    });
+
+    const releaseWhenBothConcurrent = () => {
+      if (dependenciesStarted && knipStarted) {
+        releaseKnip();
+      }
+    };
+
+    const stdout = createBufferStream();
+    const stderr = createBufferStream();
+    const exitCode = await main(
+      [
+        'check',
+        '--only',
+        'eslint,dependencies,knip',
+        '--parallel',
+        '--base',
+        'deadbeef',
+        '--baseline',
+        baselinePath,
+        '--out',
+        receiptPath,
+      ],
+      {
+        repoRoot: dir,
+        env: {},
+        stdout,
+        stderr,
+        runners: {
+          eslint: async (root, opts) => {
+            seenArgs.eslint = { root, opts };
+            events.push('eslint:start');
+            await new Promise((resolve) => setTimeout(resolve, 15));
+            eslintDone = true;
+            events.push('eslint:end');
+            return {
+              counts: { '@typescript-eslint/no-explicit-any|apps/desktop/src/a.ts': 2 },
+              totalErrors: 2,
+              filesLinted: 1,
+              lintedFiles: ['apps/desktop/src/a.ts'],
+            };
+          },
+          dependencies: async (...args) => {
+            assert.equal(eslintDone, true, 'dependencies must start after eslint completes');
+            seenArgs.dependencies = args;
+            dependenciesStarted = true;
+            events.push('dependencies:start');
+            releaseWhenBothConcurrent();
+            await dependenciesGate;
+            events.push('dependencies:end');
+            return {
+              moduleCount: 5,
+              strictViolations: [],
+              unresolvedFirstParty: [],
+              ratchetedIdentities: [
+                'no-circular-dependencies|apps/desktop/src/a.ts|apps/desktop/src/b.ts|import,local',
+                'no-cross-feature-import|apps/desktop/src/features/a/x.ts|apps/desktop/src/features/b/y.ts|local',
+              ],
+            };
+          },
+          knip: async (...args) => {
+            assert.equal(eslintDone, true, 'knip must start after eslint completes');
+            seenArgs.knip = args;
+            knipStarted = true;
+            events.push('knip:start');
+            releaseWhenBothConcurrent();
+            await knipGate;
+            events.push('knip:end');
+            releaseDependencies();
+            return [
+              'exports|apps/desktop/src/a.ts|unusedHelper',
+              'files|apps/desktop/src/orphan.ts',
+            ];
+          },
+        },
+      }
+    );
+
+    assert.equal(exitCode, 0);
+    assert.deepEqual(seenArgs.eslint, { root: dir, opts: { base: 'deadbeef' } });
+    assert.deepEqual(seenArgs.dependencies, [dir]);
+    assert.deepEqual(seenArgs.knip, [dir]);
+    assert.deepEqual(events.slice(0, 2), ['eslint:start', 'eslint:end']);
+    assert.deepEqual(events.slice(2, 4).sort(), ['dependencies:start', 'knip:start']);
+    assert.deepEqual(events.slice(4), ['knip:end', 'dependencies:end']);
+
+    const receipt = JSON.parse(readFileSync(receiptPath, 'utf8'));
+    assert.equal(receipt.ok, true);
+    assert.deepEqual(Object.keys(receipt.checks), ['eslint', 'dependencies', 'knip']);
+
+    const summaryLines = stdout
+      .read()
+      .split('\n')
+      .filter((line) => /^\| (?:eslint|dependencies|knip) \|/u.test(line));
+    assert.deepEqual(
+      summaryLines.map((line) => line.split('|')[1].trim()),
+      ['eslint', 'dependencies', 'knip']
+    );
+
+    const failStdout = createBufferStream();
+    const failStderr = createBufferStream();
+    const failCode = await main(
+      ['check', '--only', 'eslint,dependencies,knip', '--parallel', '--baseline', baselinePath],
+      {
+        repoRoot: dir,
+        env: {},
+        stdout: failStdout,
+        stderr: failStderr,
+        runners: {
+          eslint: async () => ({
+            counts: { 'no-empty|apps/desktop/src/new.ts': 1 },
+            totalErrors: 1,
+            filesLinted: 1,
+            lintedFiles: ['apps/desktop/src/new.ts'],
+          }),
+          dependencies: async () => {
+            await new Promise((resolve) => setTimeout(resolve, 20));
+            return {
+              moduleCount: 5,
+              strictViolations: [
+                'no-renderer-to-main|apps/desktop/src/r.ts|apps/desktop/src/m.ts|local',
+              ],
+              unresolvedFirstParty: [],
+              ratchetedIdentities: [],
+            };
+          },
+          knip: async () => ['files|apps/desktop/src/extra-orphan.ts'],
+        },
+      }
+    );
+
+    assert.equal(failCode, 1);
+    const diagHeaders = failStderr
+      .read()
+      .split('\n')
+      .filter((line) => /^\[(?:eslint|dependencies|knip)\]/u.test(line))
+      .map((line) => line.slice(1, line.indexOf(']')));
+    assert.deepEqual(diagHeaders, ['eslint', 'dependencies', 'knip']);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

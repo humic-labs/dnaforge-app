@@ -63,6 +63,15 @@ export const RATCHETED_DEPENDENCY_RULES = new Set([
   'no-circular-dependencies',
   'no-cross-feature-import',
 ]);
+const STATIC_JOB_NAMES = Object.freeze(['js', 'ruff', 'clippy']);
+const STATIC_CONTROL_RE =
+  /^(?:\.ci\/static-analysis-baseline\.json$|\.github\/workflows\/static-analysis\.yml$|scripts\/ci\/static-analysis\.mjs$)/u;
+const ESLINT_CONFIG_RE =
+  /^(?:\.eslintrc\.js$|\.eslintignore$|apps\/desktop\/\.eslintrc\.cjs$|tools\/eslint-plugin-user-messages\/|scripts\/lib\/user-message-rule\.cjs$|package\.json$|pnpm-lock\.yaml$)/u;
+const JS_PATH_RE =
+  /^(?:apps\/desktop\/|packages\/(?!annotation\/)|scripts\/|tools\/eslint-plugin-user-messages\/|patches\/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.eslintrc\.js$|\.eslintignore$|\.dependency-cruiser\.cjs$|tsconfig[^/]*\.json$|knip\.json$|start\.mjs$|orval\.config\.ts$|\.nvmrc$)/u;
+const PYTHON_PATH_RE = /^(?:apps\/api\/|packages\/annotation\/|\.python-version$)/u;
+const RUST_PATH_RE = /^(?:Cargo\.(?:toml|lock)$|tools\/(?:broad-raster|dna-[^/]+)\/)/u;
 
 function compareStrings(a, b) {
   return a < b ? -1 : a > b ? 1 : 0;
@@ -225,6 +234,77 @@ export function isEslintTargetFile(relFile) {
   if (path.posix.basename(relFile) === 'vite.config.ts') return false;
   if (/^apps\/desktop\/.+\.test\.tsx?$/u.test(relFile)) return false;
   return true;
+}
+
+function validateRepoRelativeChangedPath(filePath, index) {
+  assert.ok(
+    typeof filePath === 'string' && filePath.length > 0,
+    `Changed path at index ${index} must be a non-empty string`
+  );
+  assert.ok(!filePath.includes('\0'), `Changed path at index ${index} must not contain null bytes`);
+  const normalized = normalizePosix(filePath);
+  assert.ok(
+    !filePath.startsWith('/') && !normalized.startsWith('/'),
+    `Changed path "${filePath}" must be repository-relative`
+  );
+  assert.ok(
+    !normalized.split('/').includes('..'),
+    `Changed path "${filePath}" must not contain ".." path segments`
+  );
+  return normalized;
+}
+
+export function selectStaticAnalysisChecks(changedPaths) {
+  assert.ok(Array.isArray(changedPaths), 'changedPaths must be an array');
+  const normalizedPaths = changedPaths.map(validateRepoRelativeChangedPath);
+
+  if (normalizedPaths.length === 0) {
+    return { js: true, eslintFull: true, ruff: true, clippy: true, reason: 'full-run' };
+  }
+
+  if (normalizedPaths.some((file) => STATIC_CONTROL_RE.test(file))) {
+    return {
+      js: true,
+      eslintFull: true,
+      ruff: true,
+      clippy: true,
+      reason: 'static-analysis-control',
+    };
+  }
+
+  const eslintFull = normalizedPaths.some((file) => ESLINT_CONFIG_RE.test(file));
+  const js = eslintFull || normalizedPaths.some((file) => JS_PATH_RE.test(file));
+  const ruff = normalizedPaths.some((file) => PYTHON_PATH_RE.test(file));
+  const clippy = normalizedPaths.some((file) => RUST_PATH_RE.test(file));
+  const reason = js || ruff || clippy ? 'path-scoped' : 'no-static-inputs';
+  return { js, eslintFull, ruff, clippy, reason };
+}
+
+export function assessStaticAnalysisJobs({ selection, needs } = {}) {
+  assert.ok(isPlainObject(needs), 'Static analysis job needs must be an object');
+  const planResult = needs.plan?.result;
+  if (planResult !== 'success') {
+    throw new Error(
+      `Static analysis failed:\n- plan: ${planResult ?? 'missing'} (expected success)`
+    );
+  }
+  assert.ok(isPlainObject(selection), 'Static analysis job selection must be an object');
+  const failures = [];
+  for (const name of STATIC_JOB_NAMES) {
+    assert.ok(
+      typeof selection[name] === 'boolean',
+      `Static analysis selection "${name}" must be a boolean`
+    );
+    const expected = selection[name] ? 'success' : 'skipped';
+    const actual = needs[name]?.result;
+    if (actual !== expected) {
+      failures.push(`${name}: ${actual ?? 'missing'} (expected ${expected})`);
+    }
+  }
+  if (failures.length > 0) {
+    throw new Error(`Static analysis failed:\n- ${failures.join('\n- ')}`);
+  }
+  return { ok: true, selection };
 }
 
 export function validateBaseline(value) {
@@ -860,11 +940,28 @@ function parseOnlyFlag(rawValue) {
   return allChecks.filter((name) => requestedSet.has(name));
 }
 
+function readChangedPathsFromGit(repoRoot, base) {
+  assert.ok(
+    typeof base === 'string' && base.length > 0 && !base.startsWith('-') && !/[\s\0]/u.test(base),
+    `Invalid --base reference: ${base}`
+  );
+  const changedRaw = execFileSync(
+    'git',
+    ['-C', repoRoot, 'diff', '--name-only', '--no-renames', '-z', base, 'HEAD'],
+    { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }
+  );
+  return changedRaw
+    .split('\0')
+    .filter((file) => file.length > 0)
+    .map(normalizePosix)
+    .sort(compareStrings);
+}
+
 function parseCliArgs(argv) {
   const [command, ...rest] = argv;
-  if (command !== 'check' && command !== 'update-baseline') {
+  if (command !== 'check' && command !== 'update-baseline' && command !== 'plan') {
     throw new Error(
-      `Expected subcommand "check" or "update-baseline", received "${command ?? ''}"`
+      `Expected subcommand "check", "update-baseline", or "plan", received "${command ?? ''}"`
     );
   }
 
@@ -874,6 +971,7 @@ function parseCliArgs(argv) {
     baseline: null,
     out: null,
     base: null,
+    parallel: false,
     reason: null,
   };
 
@@ -888,15 +986,24 @@ function parseCliArgs(argv) {
     };
 
     if (token === '--only') {
+      if (command === 'plan') throw new Error('--only is not valid for "plan"');
       options.only = readNextValue('--only');
     } else if (token === '--baseline') {
+      if (command === 'plan') throw new Error('--baseline is not valid for "plan"');
       options.baseline = readNextValue('--baseline');
     } else if (token === '--out') {
-      if (command !== 'check') throw new Error('--out is only valid for "check"');
+      if (command !== 'check' && command !== 'plan') {
+        throw new Error('--out is only valid for "check" or "plan"');
+      }
       options.out = readNextValue('--out');
     } else if (token === '--base') {
-      if (command !== 'check') throw new Error('--base is only valid for "check"');
+      if (command !== 'check' && command !== 'plan') {
+        throw new Error('--base is only valid for "check" or "plan"');
+      }
       options.base = readNextValue('--base');
+    } else if (token === '--parallel') {
+      if (command !== 'check') throw new Error('--parallel is only valid for "check"');
+      options.parallel = true;
     } else if (token === '--reason') {
       if (command !== 'update-baseline') {
         throw new Error('--reason is only valid for "update-baseline"');
@@ -909,7 +1016,7 @@ function parseCliArgs(argv) {
 
   return {
     ...options,
-    checks: parseOnlyFlag(options.only),
+    checks: command === 'plan' ? [] : parseOnlyFlag(options.only),
   };
 }
 
@@ -1042,6 +1149,96 @@ function readAndValidateBaseline(baselinePath) {
   return validateBaseline(parsed);
 }
 
+async function executeCheck(checkName, { repoRoot, baseline, base, runners }) {
+  const kind = CHECK_SPECS[checkName];
+  try {
+    if (checkName === 'eslint') {
+      const actual = await runners.eslint(repoRoot, { base: base ?? undefined });
+      const baselineCounts =
+        base && Array.isArray(actual.lintedFiles)
+          ? filterBaselineCountsByFiles(baseline.checks.eslint.entries, actual.lintedFiles)
+          : baseline.checks.eslint.entries;
+      const diff = compareCountRatchet(actual.counts, baselineCounts);
+      return {
+        kind,
+        ok: diff.ok,
+        filesLinted: actual.filesLinted,
+        currentTotal: actual.totalErrors,
+        baselineTotal: sumCounts(baselineCounts),
+        added: diff.added,
+        retiredCount: diff.retiredCount,
+        retiredKeys: diff.retiredKeys,
+      };
+    }
+    if (checkName === 'dependencies') {
+      const actual = await runners.dependencies(repoRoot);
+      const baselineEntries = baseline.checks.dependencies.entries;
+      const diff = compareIdentityRatchet(actual.ratchetedIdentities, baselineEntries);
+      const ok =
+        actual.strictViolations.length === 0 && actual.unresolvedFirstParty.length === 0 && diff.ok;
+      return {
+        kind,
+        ok,
+        moduleCount: actual.moduleCount,
+        strictViolations: actual.strictViolations,
+        unresolvedFirstParty: actual.unresolvedFirstParty,
+        currentCount: actual.ratchetedIdentities.length,
+        baselineCount: baselineEntries.length,
+        added: diff.added,
+        retired: diff.retired,
+      };
+    }
+    if (checkName === 'knip') {
+      const actual = await runners.knip(repoRoot);
+      const baselineEntries = baseline.checks.knip.entries;
+      const diff = compareIdentityRatchet(actual, baselineEntries);
+      return {
+        kind,
+        ok: diff.ok,
+        currentCount: actual.length,
+        baselineCount: baselineEntries.length,
+        added: diff.added,
+        retired: diff.retired,
+      };
+    }
+    if (checkName === 'ruff') {
+      const actual = await runners.ruff(repoRoot);
+      const baselineCounts = baseline.checks.ruff.entries;
+      const diff = compareCountRatchet(actual.counts, baselineCounts);
+      return {
+        kind,
+        ok: diff.ok,
+        currentTotal: actual.totalFindings,
+        baselineTotal: sumCounts(baselineCounts),
+        added: diff.added,
+        retiredCount: diff.retiredCount,
+        retiredKeys: diff.retiredKeys,
+      };
+    }
+    if (checkName === 'clippy') {
+      const actual = await runners.clippy(repoRoot);
+      const baselineCounts = baseline.checks.clippy.entries;
+      const diff = compareCountRatchet(actual.counts, baselineCounts);
+      return {
+        kind,
+        ok: diff.ok,
+        currentTotal: actual.totalFindings,
+        baselineTotal: sumCounts(baselineCounts),
+        added: diff.added,
+        retiredCount: diff.retiredCount,
+        retiredKeys: diff.retiredKeys,
+      };
+    }
+    throw new Error(`Unknown check "${checkName}"`);
+  } catch (error) {
+    return {
+      kind,
+      ok: false,
+      error: error instanceof Error ? error.message : String(error),
+    };
+  }
+}
+
 export async function main(argv, runtime = {}) {
   const repoRoot = path.resolve(runtime.repoRoot ?? DEFAULT_REPO_ROOT);
   const env = runtime.env ?? process.env;
@@ -1057,6 +1254,66 @@ export async function main(argv, runtime = {}) {
   };
 
   const parsed = parseCliArgs(argv);
+
+  if (parsed.command === 'plan') {
+    const base = typeof parsed.base === 'string' && parsed.base.length > 0 ? parsed.base : null;
+    if (base !== null) {
+      assert.ok(
+        !base.startsWith('-') && !/[\s\0]/u.test(base),
+        `Invalid --base reference: ${base}`
+      );
+    }
+
+    let changedPaths;
+    let selection;
+    if (base !== null) {
+      changedPaths =
+        runtime.changedPaths !== undefined
+          ? runtime.changedPaths
+          : readChangedPathsFromGit(repoRoot, base);
+      assert.ok(Array.isArray(changedPaths), 'changedPaths must be an array');
+      selection =
+        changedPaths.length === 0
+          ? {
+              js: false,
+              eslintFull: false,
+              ruff: false,
+              clippy: false,
+              reason: 'no-static-inputs',
+            }
+          : selectStaticAnalysisChecks(changedPaths);
+    } else {
+      changedPaths = [];
+      selection = selectStaticAnalysisChecks([]);
+    }
+
+    const plan = {
+      version: BASELINE_VERSION,
+      command: 'plan',
+      base,
+      changedPathCount: changedPaths.length,
+      ...selection,
+    };
+
+    const outPath = parsed.out ? path.resolve(parsed.out) : null;
+    writeReceipt(outPath, plan);
+    stdout.write(`${JSON.stringify(plan, null, 2)}\n`);
+
+    if (env.GITHUB_OUTPUT) {
+      const outputLines = [
+        `js=${selection.js}`,
+        `eslint_full=${selection.eslintFull}`,
+        `ruff=${selection.ruff}`,
+        `clippy=${selection.clippy}`,
+        `base=${base ?? ''}`,
+        `reason=${selection.reason}`,
+      ];
+      appendFileSync(env.GITHUB_OUTPUT, `${outputLines.join('\n')}\n`, 'utf8');
+    }
+
+    return 0;
+  }
+
   const baselinePath = parsed.baseline
     ? path.resolve(parsed.baseline)
     : path.join(repoRoot, DEFAULT_BASELINE_PATH);
@@ -1143,96 +1400,41 @@ export async function main(argv, runtime = {}) {
     throw error;
   }
 
+  const resultsByCheck = new Map();
+  const checkContext = { repoRoot, baseline, base: parsed.base, runners };
+
+  if (parsed.parallel && parsed.checks.length > 1) {
+    const remainingChecks = [];
+    for (const checkName of parsed.checks) {
+      if (checkName === 'eslint') {
+        resultsByCheck.set(checkName, await executeCheck(checkName, checkContext));
+      } else {
+        remainingChecks.push(checkName);
+      }
+    }
+    if (remainingChecks.length > 0) {
+      const parallelResults = await Promise.all(
+        remainingChecks.map(async (checkName) => [
+          checkName,
+          await executeCheck(checkName, checkContext),
+        ])
+      );
+      for (const [checkName, report] of parallelResults) {
+        resultsByCheck.set(checkName, report);
+      }
+    }
+  } else {
+    for (const checkName of parsed.checks) {
+      resultsByCheck.set(checkName, await executeCheck(checkName, checkContext));
+    }
+  }
+
   const checkReports = {};
   let overallOk = true;
-
   for (const checkName of parsed.checks) {
-    const kind = CHECK_SPECS[checkName];
-    try {
-      if (checkName === 'eslint') {
-        const actual = await runners.eslint(repoRoot, { base: parsed.base ?? undefined });
-        const baselineCounts =
-          parsed.base && Array.isArray(actual.lintedFiles)
-            ? filterBaselineCountsByFiles(baseline.checks.eslint.entries, actual.lintedFiles)
-            : baseline.checks.eslint.entries;
-        const diff = compareCountRatchet(actual.counts, baselineCounts);
-        checkReports.eslint = {
-          kind,
-          ok: diff.ok,
-          filesLinted: actual.filesLinted,
-          currentTotal: actual.totalErrors,
-          baselineTotal: sumCounts(baselineCounts),
-          added: diff.added,
-          retiredCount: diff.retiredCount,
-          retiredKeys: diff.retiredKeys,
-        };
-      } else if (checkName === 'dependencies') {
-        const actual = await runners.dependencies(repoRoot);
-        const baselineEntries = baseline.checks.dependencies.entries;
-        const diff = compareIdentityRatchet(actual.ratchetedIdentities, baselineEntries);
-        const ok =
-          actual.strictViolations.length === 0 &&
-          actual.unresolvedFirstParty.length === 0 &&
-          diff.ok;
-        checkReports.dependencies = {
-          kind,
-          ok,
-          moduleCount: actual.moduleCount,
-          strictViolations: actual.strictViolations,
-          unresolvedFirstParty: actual.unresolvedFirstParty,
-          currentCount: actual.ratchetedIdentities.length,
-          baselineCount: baselineEntries.length,
-          added: diff.added,
-          retired: diff.retired,
-        };
-      } else if (checkName === 'knip') {
-        const actual = await runners.knip(repoRoot);
-        const baselineEntries = baseline.checks.knip.entries;
-        const diff = compareIdentityRatchet(actual, baselineEntries);
-        checkReports.knip = {
-          kind,
-          ok: diff.ok,
-          currentCount: actual.length,
-          baselineCount: baselineEntries.length,
-          added: diff.added,
-          retired: diff.retired,
-        };
-      } else if (checkName === 'ruff') {
-        const actual = await runners.ruff(repoRoot);
-        const baselineCounts = baseline.checks.ruff.entries;
-        const diff = compareCountRatchet(actual.counts, baselineCounts);
-        checkReports.ruff = {
-          kind,
-          ok: diff.ok,
-          currentTotal: actual.totalFindings,
-          baselineTotal: sumCounts(baselineCounts),
-          added: diff.added,
-          retiredCount: diff.retiredCount,
-          retiredKeys: diff.retiredKeys,
-        };
-      } else if (checkName === 'clippy') {
-        const actual = await runners.clippy(repoRoot);
-        const baselineCounts = baseline.checks.clippy.entries;
-        const diff = compareCountRatchet(actual.counts, baselineCounts);
-        checkReports.clippy = {
-          kind,
-          ok: diff.ok,
-          currentTotal: actual.totalFindings,
-          baselineTotal: sumCounts(baselineCounts),
-          added: diff.added,
-          retiredCount: diff.retiredCount,
-          retiredKeys: diff.retiredKeys,
-        };
-      }
-    } catch (error) {
-      checkReports[checkName] = {
-        kind,
-        ok: false,
-        error: error instanceof Error ? error.message : String(error),
-      };
-    }
-
-    if (!checkReports[checkName].ok) {
+    const report = resultsByCheck.get(checkName);
+    checkReports[checkName] = report;
+    if (!report.ok) {
       overallOk = false;
     }
   }
