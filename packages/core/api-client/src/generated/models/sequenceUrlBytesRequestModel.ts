@@ -7,9 +7,6 @@
  */
 import type { SequenceUrlBytesRequestModelWorkspaceId } from './sequenceUrlBytesRequestModelWorkspaceId';
 
-/**
- * Credential-free public GenBank/FASTA source for ``import_sequence``.
- */
 export interface SequenceUrlBytesRequestModel {
   granted_capabilities?: string[];
   /**

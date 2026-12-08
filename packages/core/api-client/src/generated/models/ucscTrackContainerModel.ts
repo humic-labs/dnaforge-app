@@ -8,9 +8,6 @@
 import type { UcscTrackContainerModelKind } from './ucscTrackContainerModelKind';
 import type { UcscTrackContainerModelLongLabel } from './ucscTrackContainerModelLongLabel';
 
-/**
- * One grouping a hub declares above a track, outermost first.
- */
 export interface UcscTrackContainerModel {
   kind: UcscTrackContainerModelKind;
   long_label?: UcscTrackContainerModelLongLabel;

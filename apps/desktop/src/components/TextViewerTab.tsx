@@ -1,9 +1,24 @@
 import { INTERACTION_CLASS } from '@waypoint/ui-components';
 import { useFileEditorSession } from './use-file-editor-session';
 import { useDocumentLifecycle } from '../hooks/use-document-lifecycle';
-import { toUserMessage } from '@waypoint/user-messages';
+import { toUserMessage, type UserMessage } from '@waypoint/user-messages';
 import { useState, useEffect, useMemo, useCallback, useRef, lazy, Suspense } from 'react';
 import { getLanguageForFile, isBinaryContent, getFilename } from '../utils/fileTypes';
+import { getTabTypeForFile } from '../shared/file-tab-type';
+import { resolveFilePathWithFallback } from '../hooks/resolveFilePath';
+import type { HashedFileRecord } from '@waypoint/api-client';
+import {
+  cancelCodeExecutionOperation,
+  defaultReceiptPathForScript,
+  formatExecutionDuration,
+  isRunnableCodeArtifactFile,
+  parseCodeExecutionReceipt,
+  runCodeArtifact,
+  runtimeBadgeLabel,
+  sortOutputArtifacts,
+  verificationBadgeMeta,
+  type CodeExecutionReceipt,
+} from '../features/code-execution';
 import { useCanvasStore } from '../features/canvas/store';
 import { useDarkMode } from '../context/DarkModeContext';
 import { findPreservedMigrationRawSource } from '@waypoint/scientific-artifacts/shared/benchling-migration-raw-source';
@@ -37,6 +52,7 @@ import {
 } from '../shared/text-file-limits';
 import { SequenceSourceText } from './SequenceSourceText';
 import { Button } from './ui/controls';
+import { navigationStatusClass, UI_SEQUENCE_INFO_ROW_CLASS } from './ui/styles';
 
 const CodeEditor = lazy(() => import('./CodeEditor'));
 
@@ -73,6 +89,28 @@ type PreservedRawSourceVerification =
   | { status: 'checking' }
   | { status: 'ready' }
   | { status: 'invalid'; message: string };
+
+interface CodeArtifactRunState {
+  readonly filePath: string;
+  readonly running: boolean;
+  readonly activeOperationId: string | null;
+  readonly canceling: boolean;
+  readonly lastRun: CodeExecutionReceipt | null;
+  readonly error: UserMessage | null;
+  readonly logsOpen: boolean;
+}
+
+function emptyCodeRunState(filePath: string): CodeArtifactRunState {
+  return {
+    filePath,
+    running: false,
+    activeOperationId: null,
+    canceling: false,
+    lastRun: null,
+    error: null,
+    logsOpen: false,
+  };
+}
 
 function EditorLoading() {
   return (
@@ -609,6 +647,179 @@ export function TextViewerTab({
     return lines;
   }, [editedContent]);
 
+  const resolvedPath = useMemo(() => resolveFilePathWithFallback(filePath), [filePath]);
+  const canRunCodeArtifact =
+    Boolean(workspaceRoot) &&
+    isRunnableCodeArtifactFile(filePath) &&
+    !readOnly &&
+    !isBinary &&
+    !streamingSource;
+  const [codeRunState, setCodeRunState] = useState<CodeArtifactRunState>(() =>
+    emptyCodeRunState(filePath)
+  );
+  const currentCodeRun =
+    codeRunState.filePath === filePath ? codeRunState : emptyCodeRunState(filePath);
+  const runAbortRef = useRef<AbortController | null>(null);
+  const runGenerationRef = useRef(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    runAbortRef.current?.abort();
+    runAbortRef.current = null;
+    runGenerationRef.current += 1;
+    setCodeRunState(emptyCodeRunState(filePath));
+
+    if (!canRunCodeArtifact) {
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    void (async () => {
+      try {
+        const fs = platform().fs;
+        const receiptPath = defaultReceiptPathForScript(resolvedPath);
+        if (typeof fs.exists === 'function') {
+          const present = await fs.exists(receiptPath).catch(() => false);
+          if (!present || cancelled) return;
+        }
+        const raw = await fs.readTextFile(receiptPath);
+        if (cancelled) return;
+        const parsed = parseCodeExecutionReceipt(raw);
+        if (!parsed) return;
+        setCodeRunState((prev) =>
+          prev.filePath === filePath && !prev.running && prev.lastRun === null
+            ? { ...prev, lastRun: parsed }
+            : prev
+        );
+      } catch {}
+    })();
+
+    return () => {
+      cancelled = true;
+      runAbortRef.current?.abort();
+      runAbortRef.current = null;
+      runGenerationRef.current += 1;
+    };
+  }, [canRunCodeArtifact, filePath, resolvedPath]);
+
+  const handleExecuteCodeArtifact = useCallback(
+    async (lockMode: 'lock_if_missing' | 'require_lock') => {
+      if (!workspaceRoot || !canRunCodeArtifact) return;
+      if (isDirty) {
+        const saved = await handleSave();
+        if (!saved) return;
+      }
+      const generation = ++runGenerationRef.current;
+      runAbortRef.current?.abort();
+      const controller = new AbortController();
+      runAbortRef.current = controller;
+      setCodeRunState((prev) => ({
+        filePath,
+        running: true,
+        activeOperationId: null,
+        canceling: false,
+        lastRun: prev.filePath === filePath ? prev.lastRun : null,
+        error: null,
+        logsOpen: prev.filePath === filePath ? prev.logsOpen : false,
+      }));
+      try {
+        const result = await runCodeArtifact(
+          {
+            workspaceRoot,
+            scriptPath: resolvedPath,
+            runtime: 'auto',
+            lockMode,
+          },
+          {
+            signal: controller.signal,
+            onStarted: (snapshot) => {
+              if (runGenerationRef.current !== generation) return;
+              setCodeRunState((prev) =>
+                prev.filePath === filePath ? { ...prev, activeOperationId: snapshot.id } : prev
+              );
+            },
+          }
+        );
+        if (runGenerationRef.current !== generation) return;
+        setCodeRunState((prev) => ({
+          filePath,
+          running: false,
+          activeOperationId: null,
+          canceling: false,
+          lastRun: result,
+          error: null,
+          logsOpen: prev.filePath === filePath ? prev.logsOpen : false,
+        }));
+      } catch (runError) {
+        if (runGenerationRef.current !== generation || controller.signal.aborted) return;
+        setCodeRunState((prev) => ({
+          filePath,
+          running: false,
+          activeOperationId: null,
+          canceling: false,
+          lastRun: prev.filePath === filePath ? prev.lastRun : null,
+          error: toUserMessage(runError, 'operation.failed'),
+          logsOpen: prev.filePath === filePath ? prev.logsOpen : false,
+        }));
+      }
+    },
+    [canRunCodeArtifact, filePath, handleSave, isDirty, resolvedPath, workspaceRoot]
+  );
+
+  const handleCancelCodeArtifact = useCallback(async () => {
+    const operationId = currentCodeRun.activeOperationId;
+    if (!operationId) return;
+    setCodeRunState((prev) => (prev.filePath === filePath ? { ...prev, canceling: true } : prev));
+    try {
+      await cancelCodeExecutionOperation(operationId);
+    } catch (cancelError) {
+      setCodeRunState((prev) =>
+        prev.filePath === filePath
+          ? {
+              ...prev,
+              canceling: false,
+              error: toUserMessage(cancelError, 'operation.failed'),
+            }
+          : prev
+      );
+    }
+  }, [currentCodeRun.activeOperationId, filePath]);
+
+  const handleOpenOutputArtifact = useCallback((output: HashedFileRecord) => {
+    useCanvasStore
+      .getState()
+      .openInFocusedPanel(
+        getTabTypeForFile(output.absolutePath),
+        output.absolutePath,
+        getFilename(output.absolutePath)
+      );
+  }, []);
+
+  const handleToggleCodeRunLogs = useCallback(() => {
+    setCodeRunState((prev) =>
+      prev.filePath === filePath ? { ...prev, logsOpen: !prev.logsOpen } : prev
+    );
+  }, [filePath]);
+
+  const sortedCodeRunOutputs = useMemo(
+    () => (currentCodeRun.lastRun ? sortOutputArtifacts(currentCodeRun.lastRun.outputs) : []),
+    [currentCodeRun.lastRun]
+  );
+  const codeRunVerificationMeta = currentCodeRun.lastRun
+    ? verificationBadgeMeta(currentCodeRun.lastRun.verificationStatus)
+    : null;
+  const codeRunLogText = useMemo(() => {
+    if (!currentCodeRun.lastRun) return '';
+    const stdout = currentCodeRun.lastRun.stdoutTail.trim();
+    const stderr = currentCodeRun.lastRun.stderrTail.trim();
+    return [stdout || null, stderr ? `[stderr]\n${stderr}` : null].filter(Boolean).join('\n\n');
+  }, [currentCodeRun.lastRun]);
+  const hasCodeRunLogs = codeRunLogText.length > 0;
+  const showCodeRunStrip =
+    canRunCodeArtifact &&
+    (currentCodeRun.running || currentCodeRun.error !== null || currentCodeRun.lastRun !== null);
+
   if (loading) {
     return <EditorLoading />;
   }
@@ -720,6 +931,45 @@ export function TextViewerTab({
             </>
           )}
 
+          {canRunCodeArtifact && (
+            <>
+              {currentCodeRun.running ? (
+                <Button
+                  variant="danger"
+                  data-testid="code-artifact-cancel"
+                  disabled={!currentCodeRun.activeOperationId || currentCodeRun.canceling}
+                  onClick={() => void handleCancelCodeArtifact()}
+                >
+                  {currentCodeRun.canceling ? 'Canceling…' : 'Cancel'}
+                </Button>
+              ) : (
+                <>
+                  <Button
+                    variant="primary"
+                    data-testid="code-artifact-run"
+                    disabled={saving}
+                    onClick={() => void handleExecuteCodeArtifact('lock_if_missing')}
+                    title="Run script reproducibly and record verified outputs"
+                  >
+                    Run
+                  </Button>
+                  {currentCodeRun.lastRun?.runtime.lockStatus === 'locked' && (
+                    <Button
+                      variant="compact-secondary"
+                      data-testid="code-artifact-verify-rerun"
+                      disabled={saving}
+                      onClick={() => void handleExecuteCodeArtifact('require_lock')}
+                      title="Rerun with existing lockfile and verify byte-identical outputs"
+                    >
+                      Verify rerun
+                    </Button>
+                  )}
+                </>
+              )}
+              <div className="w-px h-4 bg-border" />
+            </>
+          )}
+
           {}
           {terminalAvailable && (
             <>
@@ -812,6 +1062,94 @@ export function TextViewerTab({
           </button>
         </div>
       </div>
+
+      {showCodeRunStrip && (
+        <div data-testid="code-artifact-run-strip" className="shrink-0">
+          <div className={`${UI_SEQUENCE_INFO_ROW_CLASS} flex-wrap justify-between gap-y-1 py-1`}>
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+              {currentCodeRun.running ? (
+                <span
+                  data-testid="code-artifact-running-status"
+                  className={navigationStatusClass('neutral')}
+                >
+                  {currentCodeRun.canceling ? 'Canceling run…' : 'Running reproducible script…'}
+                </span>
+              ) : currentCodeRun.error ? (
+                <span
+                  data-testid="code-artifact-run-error"
+                  className={navigationStatusClass('error')}
+                  title={toUserMessage(currentCodeRun.error, 'operation.failed')}
+                >
+                  {toUserMessage(currentCodeRun.error, 'operation.failed')}
+                </span>
+              ) : (
+                currentCodeRun.lastRun &&
+                codeRunVerificationMeta && (
+                  <>
+                    <span
+                      data-testid="code-artifact-verification-status"
+                      className={navigationStatusClass(codeRunVerificationMeta.tone)}
+                    >
+                      {codeRunVerificationMeta.label}
+                    </span>
+                    <span
+                      data-testid="code-artifact-runtime"
+                      className="rounded bg-bg-muted px-1.5 py-0.5 font-mono text-xs text-fg"
+                    >
+                      {runtimeBadgeLabel(currentCodeRun.lastRun.runtime)}
+                    </span>
+                    <span
+                      data-testid="code-artifact-duration"
+                      className="shrink-0 text-xs text-fg-subtle"
+                    >
+                      {formatExecutionDuration(currentCodeRun.lastRun.durationMs)}
+                    </span>
+                  </>
+                )
+              )}
+            </div>
+
+            {currentCodeRun.lastRun && (
+              <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                {sortedCodeRunOutputs.map((output) => (
+                  <Button
+                    key={output.relativePath}
+                    variant="compact-secondary"
+                    data-testid="code-artifact-output-chip"
+                    data-output-kind={output.kind}
+                    title={
+                      output.kind === 'interactive_view'
+                        ? `Open interactive view: ${output.absolutePath}`
+                        : `Open output: ${output.absolutePath}`
+                    }
+                    onClick={() => handleOpenOutputArtifact(output)}
+                  >
+                    {output.relativePath}
+                  </Button>
+                ))}
+                {hasCodeRunLogs && (
+                  <Button
+                    variant="compact-secondary"
+                    data-testid="code-artifact-logs-toggle"
+                    aria-expanded={currentCodeRun.logsOpen}
+                    onClick={handleToggleCodeRunLogs}
+                  >
+                    {currentCodeRun.logsOpen ? 'Hide logs' : 'Logs'}
+                  </Button>
+                )}
+              </div>
+            )}
+          </div>
+          {hasCodeRunLogs && currentCodeRun.logsOpen && currentCodeRun.lastRun && (
+            <pre
+              data-testid="code-artifact-logs"
+              className="max-h-40 overflow-auto border-b border-border bg-bg-inset px-3 py-2 font-mono text-xs text-fg whitespace-pre-wrap break-words"
+            >
+              {codeRunLogText}
+            </pre>
+          )}
+        </div>
+      )}
 
       {}
       <div className="flex-1 overflow-hidden">

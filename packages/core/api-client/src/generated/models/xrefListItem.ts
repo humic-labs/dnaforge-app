@@ -14,9 +14,6 @@ import type { XrefListItemMetadata } from './xrefListItemMetadata';
 import type { XrefListItemSourceProvider } from './xrefListItemSourceProvider';
 import type { XrefListItemVersion } from './xrefListItemVersion';
 
-/**
- * One row from external_resource_xref, surfaced for the agent xref tool.
- */
 export interface XrefListItem {
   alignment_coords?: XrefListItemAlignmentCoords;
   confidence?: XrefListItemConfidence;

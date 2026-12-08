@@ -7,9 +7,6 @@
  */
 import type { NebTmBatchRequestModelWorkspaceId } from './nebTmBatchRequestModelWorkspaceId';
 
-/**
- * Many primers, one NEB /tm/batch submission.
- */
 export interface NebTmBatchRequestModel {
   /**
    * Primer concentration (nM)

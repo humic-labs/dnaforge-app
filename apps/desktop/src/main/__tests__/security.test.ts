@@ -4,6 +4,7 @@ import { describe, it, expect } from 'vitest';
 import { HTML_VIEWER_DOCUMENT_ORIGIN } from '../html-viewer-document-scheme';
 import {
   buildHtmlViewerDocumentCsp,
+  buildHtmlViewerOfflineInteractiveCsp,
   buildRendererCspHeader,
   isLocalUrl,
   isSafeExternalProtocol,
@@ -259,5 +260,36 @@ describe('HTML viewer document Content-Security-Policy', () => {
     const sources = [...directives.values()].flat();
     expect(sources.filter((source) => /127\.0\.0\.1|localhost|\[::1\]/i.test(source))).toEqual([]);
     expect(sources.filter((source) => ['http:', 'ws:', '*'].includes(source))).toEqual([]);
+  });
+});
+
+describe('HTML viewer offline interactive Content-Security-Policy', () => {
+  const directives = new Map(
+    buildHtmlViewerOfflineInteractiveCsp()
+      .split(';')
+      .map((directive) => directive.trim().split(/\s+/))
+      .map(([name, ...sources]) => [name, sources])
+  );
+
+  it('blocks all network connections and prohibits every remote scheme across directives', () => {
+    expect(directives.get('connect-src')).toEqual(["'none'"]);
+    const sources = [...directives.values()].flat();
+    expect(sources.filter((source) => /https?:|wss?:|\*/i.test(source))).toEqual([]);
+    expect(sources.filter((source) => /127\.0\.0\.1|localhost|\[::1\]/i.test(source))).toEqual([]);
+  });
+
+  it('allows self-contained inline scripts and blob/data resources inside an opaque sandbox', () => {
+    expect(directives.get('default-src')).toEqual(["'none'"]);
+    expect(directives.get('script-src')).toEqual(["'unsafe-inline'", "'unsafe-eval'", 'blob:', 'data:']);
+    expect(directives.get('style-src')).toEqual(["'unsafe-inline'", 'blob:', 'data:']);
+    expect(directives.get('img-src')).toEqual(['data:', 'blob:']);
+    expect(directives.get('font-src')).toEqual(['data:']);
+    expect(directives.get('media-src')).toEqual(['data:', 'blob:']);
+    expect(directives.get('worker-src')).toEqual(['blob:']);
+    expect(directives.get('frame-src')).toEqual(["'none'"]);
+    expect(directives.get('object-src')).toEqual(["'none'"]);
+    expect(directives.get('base-uri')).toEqual(["'none'"]);
+    expect(directives.get('form-action')).toEqual(["'none'"]);
+    expect(directives.get('sandbox')).toEqual(['allow-scripts']);
   });
 });

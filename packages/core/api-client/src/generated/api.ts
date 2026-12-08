@@ -39,6 +39,7 @@ import type {
   CacheDeleteRequest,
   CallMcpToolMcpCallPostBody,
   ClearAllCacheApiToolsAlignmentCacheAllDelete200,
+  CodeExecutionSubmission,
   ComputeRequestBase,
   CoverageAssemblyTileBody,
   CoverageCorridorFloorBody,
@@ -61,6 +62,7 @@ import type {
   GenomeIndexSubmission,
   GetAlgorithms200,
   GetOperationResultOperationsOperationIdResultGet200,
+  GetOriginHealthExternalOriginsHealthGetParams,
   GetPrimerApplicationPreset200,
   GetPrimerApplications200,
   GetResourceByExternalIdExternalResourceByExternalIdGetParams,
@@ -105,6 +107,10 @@ import type {
   OperationReleaseResponse,
   OperationSnapshot,
   OperationValidationErrorResponse,
+  OriginHealthResponseModel,
+  OriginLifecycleRequestModel,
+  OriginLifecycleResponseModel,
+  OriginResetRequestModel,
   PairwiseAlignmentRequest,
   PairwiseSessionAlignmentSubmission,
   PaperGraphQueryRequestModel,
@@ -1838,11 +1844,7 @@ export const getPostAfdbValidateExternalAlphafoldValidatePostUrl = () => {
 };
 
 /**
- * Existence check against AFDB's `/api/prediction/{accession}`.
- *
- * Returns `exists=False` on miss; raises 502 only on real upstream
- * failures. Logs to external_fetch_log.
- * @summary : AlphaFold DB existence check for the resolver chain
+ * @summary AlphaFold DB existence check for the resolver chain
  */
 export const postAfdbValidateExternalAlphafoldValidatePost = async (
   afdbValidateRequestModel: AfdbValidateRequestModel,
@@ -2020,7 +2022,6 @@ export const getPostFetchExternalFetchPostUrl = () => {
 };
 
 /**
- * Fetch + persist an external resource. Idempotent on (provider, external_id).
  * @summary Fetch and register an external biology resource
  */
 export const postFetchExternalFetchPost = async (
@@ -2421,9 +2422,7 @@ export const getPostNebTmExternalNebTmPostUrl = () => {
 };
 
 /**
- * Wrap NEB's Tm API with the substrate's rate-limit + breaker + backoff.
- * Requires the `external-compute:tm` capability (submits sequence content).
- * @summary : NEB Tm calculator (tmapi.neb.com) wrapper
+ * @summary NEB Tm calculator (tmapi.neb.com) wrapper
  */
 export const postNebTmExternalNebTmPost = async (
   nebTmRequestModel: NebTmRequestModel,
@@ -2465,8 +2464,7 @@ export const getPostNebTmBatchExternalNebTmBatchPostUrl = () => {
 };
 
 /**
- * One NEB /tm/batch call for every submitted primer.
- * @summary : NEB Tm calculator batch wrapper
+ * @summary NEB Tm calculator batch wrapper
  */
 export const postNebTmBatchExternalNebTmBatchPost = async (
   nebTmBatchRequestModel: NebTmBatchRequestModel,
@@ -2479,6 +2477,153 @@ export const postNebTmBatchExternalNebTmBatchPost = async (
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...options?.headers },
       body: JSON.stringify(nebTmBatchRequestModel),
+    }
+  );
+};
+
+export type getOriginHealthExternalOriginsHealthGetResponse200 = {
+  data: OriginHealthResponseModel;
+  status: 200;
+};
+
+export type getOriginHealthExternalOriginsHealthGetResponse422 = {
+  data: HTTPValidationError;
+  status: 422;
+};
+
+export type getOriginHealthExternalOriginsHealthGetResponseSuccess =
+  getOriginHealthExternalOriginsHealthGetResponse200 & {
+    headers: Headers;
+  };
+export type getOriginHealthExternalOriginsHealthGetResponseError =
+  getOriginHealthExternalOriginsHealthGetResponse422 & {
+    headers: Headers;
+  };
+
+export type getOriginHealthExternalOriginsHealthGetResponse =
+  | getOriginHealthExternalOriginsHealthGetResponseSuccess
+  | getOriginHealthExternalOriginsHealthGetResponseError;
+
+export const getGetOriginHealthExternalOriginsHealthGetUrl = (
+  params?: GetOriginHealthExternalOriginsHealthGetParams
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/external/origins/health?${stringifiedParams}`
+    : `/external/origins/health`;
+};
+
+/**
+ * @summary Return remote origin transport health and paged block cache statistics
+ */
+export const getOriginHealthExternalOriginsHealthGet = async (
+  params?: GetOriginHealthExternalOriginsHealthGetParams,
+  options?: RequestInit
+): Promise<getOriginHealthExternalOriginsHealthGetResponse> => {
+  return customFetch<getOriginHealthExternalOriginsHealthGetResponse>(
+    getGetOriginHealthExternalOriginsHealthGetUrl(params),
+    {
+      ...options,
+      method: 'GET',
+    }
+  );
+};
+
+export type notifyOriginLifecycleExternalOriginsLifecyclePostResponse200 = {
+  data: OriginLifecycleResponseModel;
+  status: 200;
+};
+
+export type notifyOriginLifecycleExternalOriginsLifecyclePostResponse422 = {
+  data: HTTPValidationError;
+  status: 422;
+};
+
+export type notifyOriginLifecycleExternalOriginsLifecyclePostResponseSuccess =
+  notifyOriginLifecycleExternalOriginsLifecyclePostResponse200 & {
+    headers: Headers;
+  };
+export type notifyOriginLifecycleExternalOriginsLifecyclePostResponseError =
+  notifyOriginLifecycleExternalOriginsLifecyclePostResponse422 & {
+    headers: Headers;
+  };
+
+export type notifyOriginLifecycleExternalOriginsLifecyclePostResponse =
+  | notifyOriginLifecycleExternalOriginsLifecyclePostResponseSuccess
+  | notifyOriginLifecycleExternalOriginsLifecyclePostResponseError;
+
+export const getNotifyOriginLifecycleExternalOriginsLifecyclePostUrl = () => {
+  return `/external/origins/lifecycle`;
+};
+
+/**
+ * @summary Notify remote origin transport of host power or network transitions
+ */
+export const notifyOriginLifecycleExternalOriginsLifecyclePost = async (
+  originLifecycleRequestModel: OriginLifecycleRequestModel,
+  options?: RequestInit
+): Promise<notifyOriginLifecycleExternalOriginsLifecyclePostResponse> => {
+  return customFetch<notifyOriginLifecycleExternalOriginsLifecyclePostResponse>(
+    getNotifyOriginLifecycleExternalOriginsLifecyclePostUrl(),
+    {
+      ...options,
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...options?.headers },
+      body: JSON.stringify(originLifecycleRequestModel),
+    }
+  );
+};
+
+export type resetRemoteOriginsExternalOriginsResetPostResponse200 = {
+  data: OriginHealthResponseModel;
+  status: 200;
+};
+
+export type resetRemoteOriginsExternalOriginsResetPostResponse422 = {
+  data: HTTPValidationError;
+  status: 422;
+};
+
+export type resetRemoteOriginsExternalOriginsResetPostResponseSuccess =
+  resetRemoteOriginsExternalOriginsResetPostResponse200 & {
+    headers: Headers;
+  };
+export type resetRemoteOriginsExternalOriginsResetPostResponseError =
+  resetRemoteOriginsExternalOriginsResetPostResponse422 & {
+    headers: Headers;
+  };
+
+export type resetRemoteOriginsExternalOriginsResetPostResponse =
+  | resetRemoteOriginsExternalOriginsResetPostResponseSuccess
+  | resetRemoteOriginsExternalOriginsResetPostResponseError;
+
+export const getResetRemoteOriginsExternalOriginsResetPostUrl = () => {
+  return `/external/origins/reset`;
+};
+
+/**
+ * @summary Flush pooled connections and reset circuit cooldowns for one or all origins
+ */
+export const resetRemoteOriginsExternalOriginsResetPost = async (
+  originResetRequestModel: OriginResetRequestModel,
+  options?: RequestInit
+): Promise<resetRemoteOriginsExternalOriginsResetPostResponse> => {
+  return customFetch<resetRemoteOriginsExternalOriginsResetPostResponse>(
+    getResetRemoteOriginsExternalOriginsResetPostUrl(),
+    {
+      ...options,
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...options?.headers },
+      body: JSON.stringify(originResetRequestModel),
     }
   );
 };
@@ -2690,14 +2835,6 @@ export const getProxyRemoteIndexedSourceExternalRangeProxyResourceNameGetUrl = (
 };
 
 /**
- * Translate a native request into the bounded remote-range service.
- *
- * htslib cannot attach Electron's private sidecar session header. The opaque,
- * process-local source token is therefore supplied as an HTTP Basic password
- * in the loopback URL. Uvicorn logs only the path, so the grant is not copied
- * into normal access logs. It is never serialized into a Track View and still
- * inherits expiry, DNS-rebinding protection, validator checks, read limits,
- * and byte bounds from ``RemoteRangeService``.
  * @summary Expose one admitted indexed source to native htslib on loopback
  */
 export const proxyRemoteIndexedSourceExternalRangeProxyResourceNameGet = async (
@@ -2931,11 +3068,7 @@ export const getPostSequenceBytesExternalSequenceBytesPostUrl = () => {
 };
 
 /**
- * Fetch a GenBank record from a registered sequence provider through the
- * substrate's rate-limit + circuit-breaker + backoff pipeline, returning the
- * record text inline. The import path's NCBI fetch  — outbound
- * third-party HTTP belongs in the sidecar, not the renderer.
- * @summary : fetch a sequence record's bytes + provenance from a sequence provider
+ * @summary Fetch a sequence record's bytes + provenance from a sequence provider
  */
 export const postSequenceBytesExternalSequenceBytesPost = async (
   sequenceBytesRequestModel: SequenceBytesRequestModel,
@@ -3803,13 +3936,6 @@ export const getPostUcscCatalogExternalUcscTracksCatalogPostUrl = () => {
 };
 
 /**
- * Hand over the entire catalog so the caller can count it honestly.
- *
- * A truncated search cannot report how many tracks a folder holds or how
- * many results a query really had, because it has already thrown both away.
- * The largest catalog UCSC publishes is a couple of megabytes of JSON and
- * the sidecar keeps it parsed in memory, so returning all of it costs less
- * than the round trips a paged version would need.
  * @summary Read an assembly's whole renderable UCSC track catalog
  */
 export const postUcscCatalogExternalUcscTracksCatalogPost = async (
@@ -3945,15 +4071,6 @@ export const getPostUniprotBySequenceExternalUniprotBySequencePostUrl = () => {
 };
 
 /**
- * The structure drawer's primary resolution mechanism.
- *
- * Computes MD5 of the supplied protein (uppercase, trailing stop
- * stripped — matching UniProt's stored `md5` convention) and queries
- * UniProt's `checksum:<hex>` field. Returns sorted hits (reviewed
- * Swiss-Prot first) so callers don't need to re-sort.
- *
- * Empty `hits` list = no UniProt entry has this exact sequence.
- * Caller should fall through to homology search (deferred to v2).
  * @summary Look up UniProt entries by exact protein-sequence MD5 match
  */
 export const postUniprotBySequenceExternalUniprotBySequencePost = async (
@@ -3999,9 +4116,7 @@ export const getPostUniprotSearchExternalUniprotSearchPostUrl = () => {
 };
 
 /**
- * Wrap UniProt /search with rate-limit + breaker + backoff. Logs to
- * external_fetch_log for substrate provenance.
- * @summary : UniProt /uniprotkb/search wrapper for the resolver chain
+ * @summary UniProt /uniprotkb/search wrapper for the resolver chain
  */
 export const postUniprotSearchExternalUniprotSearchPost = async (
   uniProtSearchRequestModel: UniProtSearchRequestModel,
@@ -4099,9 +4214,6 @@ export const getGetXrefsExternalXrefsGetUrl = (params: GetXrefsExternalXrefsGetP
 };
 
 /**
- * Read-only — never triggers a network fetch. Returns 404 (matching
- * /external/resource/by-external-id) when the (provider, external_id)
- * tuple isn't cached; agents can call /external/fetch first to populate.
  * @summary List cross-references for a cached resource (read-only).
  */
 export const getXrefsExternalXrefsGet = async (
@@ -5058,6 +5170,49 @@ export const getMcpJobMcpJobsJobIdGet = async (
   });
 };
 
+export type getMcpJobEventsMcpJobsJobIdEventsGetResponse200 = {
+  data: unknown;
+  status: 200;
+};
+
+export type getMcpJobEventsMcpJobsJobIdEventsGetResponse422 = {
+  data: HTTPValidationError;
+  status: 422;
+};
+
+export type getMcpJobEventsMcpJobsJobIdEventsGetResponseSuccess =
+  getMcpJobEventsMcpJobsJobIdEventsGetResponse200 & {
+    headers: Headers;
+  };
+export type getMcpJobEventsMcpJobsJobIdEventsGetResponseError =
+  getMcpJobEventsMcpJobsJobIdEventsGetResponse422 & {
+    headers: Headers;
+  };
+
+export type getMcpJobEventsMcpJobsJobIdEventsGetResponse =
+  | getMcpJobEventsMcpJobsJobIdEventsGetResponseSuccess
+  | getMcpJobEventsMcpJobsJobIdEventsGetResponseError;
+
+export const getGetMcpJobEventsMcpJobsJobIdEventsGetUrl = (jobId: string) => {
+  return `/mcp/jobs/${jobId}/events`;
+};
+
+/**
+ * @summary Get Mcp Job Events
+ */
+export const getMcpJobEventsMcpJobsJobIdEventsGet = async (
+  jobId: string,
+  options?: RequestInit
+): Promise<getMcpJobEventsMcpJobsJobIdEventsGetResponse> => {
+  return customFetch<getMcpJobEventsMcpJobsJobIdEventsGetResponse>(
+    getGetMcpJobEventsMcpJobsJobIdEventsGetUrl(jobId),
+    {
+      ...options,
+      method: 'GET',
+    }
+  );
+};
+
 export type recordRendererAuditMcpRendererAuditPostResponse200 = {
   data: unknown;
   status: 200;
@@ -5927,6 +6082,51 @@ export const discoverOperationsOperationsCatalogGet = async (
     {
       ...options,
       method: 'GET',
+    }
+  );
+};
+
+export type startCodeExecutionOperationOperationsCodeExecutionPostResponse202 = {
+  data: OperationSnapshot;
+  status: 202;
+};
+
+export type startCodeExecutionOperationOperationsCodeExecutionPostResponse422 = {
+  data: OperationValidationErrorResponse;
+  status: 422;
+};
+
+export type startCodeExecutionOperationOperationsCodeExecutionPostResponseSuccess =
+  startCodeExecutionOperationOperationsCodeExecutionPostResponse202 & {
+    headers: Headers;
+  };
+export type startCodeExecutionOperationOperationsCodeExecutionPostResponseError =
+  startCodeExecutionOperationOperationsCodeExecutionPostResponse422 & {
+    headers: Headers;
+  };
+
+export type startCodeExecutionOperationOperationsCodeExecutionPostResponse =
+  | startCodeExecutionOperationOperationsCodeExecutionPostResponseSuccess
+  | startCodeExecutionOperationOperationsCodeExecutionPostResponseError;
+
+export const getStartCodeExecutionOperationOperationsCodeExecutionPostUrl = () => {
+  return `/operations/code-execution`;
+};
+
+/**
+ * @summary Start Code Execution Operation
+ */
+export const startCodeExecutionOperationOperationsCodeExecutionPost = async (
+  codeExecutionSubmission: CodeExecutionSubmission,
+  options?: RequestInit
+): Promise<startCodeExecutionOperationOperationsCodeExecutionPostResponse> => {
+  return customFetch<startCodeExecutionOperationOperationsCodeExecutionPostResponse>(
+    getStartCodeExecutionOperationOperationsCodeExecutionPostUrl(),
+    {
+      ...options,
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...options?.headers },
+      body: JSON.stringify(codeExecutionSubmission),
     }
   );
 };
