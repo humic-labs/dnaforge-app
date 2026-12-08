@@ -5,7 +5,7 @@ import { createTestDb } from './test-db';
 
 export function historicalMigrationTest(version: number, schema: string) {
   return it.extend<{ db: Database.Database }>({
-    db: async ({}, use) => {
+    db: async ({ task: _task }, use) => {
       const db = createTestDb();
       try {
         db.exec(schema);
