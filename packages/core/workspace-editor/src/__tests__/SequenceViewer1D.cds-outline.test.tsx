@@ -9,52 +9,13 @@ import {
   uninstallRecordingCanvas,
   type CanvasOp,
 } from '../testing/recording-canvas-context';
+import { installFixedViewport } from '../testing/fixed-viewport';
 
 const VIEWPORT_WIDTH = 800;
 const VIEWPORT_HEIGHT = 600;
 
-class ImmediateResizeObserver {
-  constructor(private cb: ResizeObserverCallback) {}
-  observe(target: Element) {
-    this.cb(
-      [
-        {
-          target,
-          contentRect: {
-            x: 0,
-            y: 0,
-            width: VIEWPORT_WIDTH,
-            height: VIEWPORT_HEIGHT,
-            top: 0,
-            left: 0,
-            bottom: VIEWPORT_HEIGHT,
-            right: VIEWPORT_WIDTH,
-            toJSON: () => ({}),
-          },
-          borderBoxSize: [],
-          contentBoxSize: [],
-          devicePixelContentBoxSize: [],
-        } as ResizeObserverEntry,
-      ],
-      this as unknown as ResizeObserver
-    );
-  }
-  unobserve() {}
-  disconnect() {}
-}
-
 beforeAll(() => {
-  (globalThis as unknown as { ResizeObserver: typeof ResizeObserver }).ResizeObserver =
-    ImmediateResizeObserver as unknown as typeof ResizeObserver;
-  Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
-    configurable: true,
-    get: () => VIEWPORT_WIDTH,
-  });
-  Object.defineProperty(HTMLElement.prototype, 'clientHeight', {
-    configurable: true,
-    get: () => VIEWPORT_HEIGHT,
-  });
-  Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value: 1 });
+  installFixedViewport(VIEWPORT_WIDTH, VIEWPORT_HEIGHT);
 });
 
 beforeEach(() => {

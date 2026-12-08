@@ -21,6 +21,7 @@ import {
   installRecordingCanvas,
   uninstallRecordingCanvas,
 } from '../../../../../packages/core/workspace-editor/src/testing/recording-canvas-context';
+import { installFixedResizeObserver } from '../../../../../packages/core/workspace-editor/src/testing/fixed-viewport';
 import { JunctionWorkbench } from './JunctionWorkbench';
 import { SOURCE_ROW_BUFFER_BP } from './registered-window';
 import { JUNCTION_WORKBENCH_HORIZONTAL_PADDING } from './coord-mapping';
@@ -45,44 +46,8 @@ const VIEWPORT_WIDTH = 720;
 const VIEWPORT_HEIGHT = 420;
 const SOURCE_ROW_BUFFER_WIDTH = SOURCE_ROW_BUFFER_BP * DEFAULT_EDITOR_CONFIG.charWidth * 2;
 
-class ImmediateResizeObserver {
-  private cb: ResizeObserverCallback;
-  constructor(cb: ResizeObserverCallback) {
-    this.cb = cb;
-  }
-  observe(target: Element) {
-    this.cb(
-      [
-        {
-          target,
-          contentRect: {
-            x: 0,
-            y: 0,
-            width: VIEWPORT_WIDTH,
-            height: VIEWPORT_HEIGHT,
-            top: 0,
-            left: 0,
-            bottom: VIEWPORT_HEIGHT,
-            right: VIEWPORT_WIDTH,
-            toJSON() {
-              return {};
-            },
-          },
-          borderBoxSize: [],
-          contentBoxSize: [],
-          devicePixelContentBoxSize: [],
-        } as ResizeObserverEntry,
-      ],
-      this as unknown as ResizeObserver
-    );
-  }
-  unobserve() {}
-  disconnect() {}
-}
-
 beforeAll(() => {
-  (globalThis as unknown as { ResizeObserver: typeof ResizeObserver }).ResizeObserver =
-    ImmediateResizeObserver as unknown as typeof ResizeObserver;
+  installFixedResizeObserver(VIEWPORT_WIDTH, VIEWPORT_HEIGHT);
   Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
     configurable: true,
     get() {
