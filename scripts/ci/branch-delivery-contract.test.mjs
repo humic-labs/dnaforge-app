@@ -828,3 +828,125 @@ test('ci.yml schedules nightly qualification, gates macOS runners on plan output
   const mainResult = jobBlock('main-result');
   assert.match(mainResult, /name: Retain integration failure ownership/u);
 });
+
+function workflowJob(workflow, name) {
+  const jobsStart = workflow.search(/^jobs:\s*$/mu);
+  assert.ok(jobsStart >= 0, 'Missing jobs section');
+  const jobsSection = workflow.slice(jobsStart);
+  const match = new RegExp(`^  ${name}:\\s*\\n((?:(?:^ {4}.*|^)\\n?)+)`, 'mu').exec(jobsSection);
+  assert.ok(match, `Missing workflow job ${name}`);
+  return match[1];
+}
+
+function yamlBlockList(job, key) {
+  const match = new RegExp(`^    ${key}:\\s*\\n((?:^      - .*\\n?)+)`, 'mu').exec(job);
+  assert.ok(match, `Missing ${key} list`);
+  return match[1]
+    .trim()
+    .split('\n')
+    .map((line) => line.replace(/^\s*-\s*/u, '').trim());
+}
+
+function yamlBlockMap(job, key) {
+  const match = new RegExp(`^    ${key}:\\s*\\n((?:^      [^\\s:]+:.*\\n?)+)`, 'mu').exec(job);
+  assert.ok(match, `Missing ${key} map`);
+  return Object.fromEntries(
+    match[1]
+      .trim()
+      .split('\n')
+      .map((line) => {
+        const index = line.indexOf(':');
+        return [line.slice(0, index).trim(), line.slice(index + 1).trim()];
+      })
+  );
+}
+
+test('pr-preflight workflow exposes all plan outputs and wires path-scoped jobs and styling guard', () => {
+  const workflow = readFileSync(resolve(root, preflightPath), 'utf8');
+
+  const plan = workflowJob(workflow, 'plan');
+  const outputs = yamlBlockMap(plan, 'outputs');
+  const expectedOutputs = [
+    'control',
+    'controls',
+    'desktop',
+    'desktop_mode',
+    'draft',
+    'packages',
+    'python',
+    'rust',
+    'shards',
+  ];
+  assert.deepEqual(Object.keys(outputs).sort(), expectedOutputs);
+  for (const key of expectedOutputs) {
+    assert.equal(outputs[key], `\${{ steps.plan.outputs.${key} }}`);
+  }
+
+  const helpers = workflowJob(workflow, 'helpers');
+  assert.deepEqual(yamlBlockList(helpers, 'needs'), ['plan']);
+  assert.match(
+    helpers,
+    /^ {4}if: needs\.plan\.outputs\.draft == 'false' && \(needs\.plan\.outputs\.desktop == 'true' \|\| needs\.plan\.outputs\.python == 'true'\)$/mu
+  );
+  assert.match(helpers, /^ {4}uses: \.\/\.github\/workflows\/rust-helpers\.yml$/mu);
+
+  const typecheck = workflowJob(workflow, 'typecheck');
+  assert.match(typecheck, /^ {4}if: needs\.plan\.outputs\.draft == 'false'$/mu);
+  assert.match(
+    typecheck,
+    /STYLING_BASE_SHA: \$\{\{ github\.event\.merge_group\.base_sha \|\| github\.event\.pull_request\.base\.sha \}\}/u
+  );
+  assert.match(typecheck, /\[\[ "\$STYLING_BASE_SHA" =~ \^\[0-9a-f\]\{40\}\$ \]\]/u);
+  assert.match(typecheck, /git fetch --no-tags origin "\$STYLING_BASE_SHA"/u);
+  assert.match(typecheck, /node --test scripts\/guard-ui-styling\.test\.mjs/u);
+  assert.match(typecheck, /node scripts\/guard-ui-styling\.mjs --base "\$STYLING_BASE_SHA"/u);
+
+  const rustTests = workflowJob(workflow, 'rust-tests');
+  assert.match(rustTests, /^ {4}name: Rust workspace tests$/mu);
+  assert.deepEqual(yamlBlockList(rustTests, 'needs'), ['plan']);
+  assert.match(
+    rustTests,
+    /^ {4}if: needs\.plan\.outputs\.draft == 'false' && needs\.plan\.outputs\.rust == 'true'$/mu
+  );
+  assert.match(rustTests, /Swatinem\/rust-cache@[a-f0-9]{40}/u);
+  assert.match(
+    rustTests,
+    /shared-key: rust-workspace-test-\$\{\{ runner\.os \}\}-\$\{\{ runner\.arch \}\}/u
+  );
+  assert.match(rustTests, /cargo test --workspace --locked/u);
+
+  const pythonTests = workflowJob(workflow, 'python-tests');
+  assert.match(pythonTests, /^ {4}name: Python sidecar tests$/mu);
+  assert.deepEqual(yamlBlockList(pythonTests, 'needs'), ['plan', 'helpers']);
+  assert.match(
+    pythonTests,
+    /^ {4}if: needs\.plan\.outputs\.draft == 'false' && needs\.plan\.outputs\.python == 'true'$/mu
+  );
+  assert.match(pythonTests, /astral-sh\/setup-uv@[a-f0-9]{40}/u);
+  assert.match(pythonTests, /enable-cache: true/u);
+  assert.match(pythonTests, /cache-dependency-glob: apps\/api\/uv\.lock/u);
+  assert.match(pythonTests, /cache-suffix: dev/u);
+  assert.match(
+    pythonTests,
+    /node scripts\/ci-setup-secure-python\.mjs --version "\$\(cat apps\/api\/\.python-version\)" --arch "\$RUNNER_ARCH"/u
+  );
+  assert.match(pythonTests, /name: rust-helpers-\$\{\{ runner\.os \}\}/u);
+  assert.match(pythonTests, /path: apps\/desktop\/resources\/helpers/u);
+  assert.match(pythonTests, /DNA_INDEXER_PATH=/u);
+  assert.match(pythonTests, /DNA_COVERAGE_PATH=/u);
+  assert.match(pythonTests, /uv sync --frozen --extra dev --python "\$VIRTUAL_ENV\/bin\/python"/u);
+  assert.match(pythonTests, /uv run --frozen pytest -n auto --dist loadscope -q/u);
+
+  const preflightJob = workflowJob(workflow, 'preflight');
+  assert.match(preflightJob, /^ {4}name: PR Preflight$/mu);
+  assert.deepEqual(yamlBlockList(preflightJob, 'needs').sort(), [
+    'controls',
+    'desktop-discovery',
+    'desktop-tests',
+    'plan',
+    'python-tests',
+    'rust-tests',
+    'syntax',
+    'typecheck',
+  ]);
+});

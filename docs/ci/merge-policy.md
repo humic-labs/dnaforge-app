@@ -26,10 +26,13 @@ are not prerequisites.
 
 Development admission requires the CLA and PR Preflight checks named in the
 policy. Draft preflight checks changed-source syntax. Ready pull requests and
-queue candidates also run affected type checks and affected desktop unit tests.
-Unknown dependency impact selects conservatively. Empty, missing, cancelled or
-unexpectedly skipped required results cannot pass. The development merge queue
-combines changes and validates the combined candidate before landing it.
+queue candidates also run the UI styling guard, affected type checks and
+package unit tests, affected desktop unit test selection (falling back to the
+full desktop suite when dependency impact is broad or unknown), and path-scoped
+Rust workspace and Python sidecar tests. Unknown dependency impact selects
+conservatively. Empty, missing, cancelled or unexpectedly skipped required
+results cannot pass. The development merge queue combines changes and validates
+the combined candidate before landing it.
 
 Broad Linux desktop, package, Python and Rust qualification runs on `dev`
 pushes, while macOS `run-from-source` and native journeys run on `staging` and

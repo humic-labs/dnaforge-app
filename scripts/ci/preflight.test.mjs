@@ -283,6 +283,21 @@ function preflightFixture({
 
 test('assessPreflight accepts both legacy 6-key and extended 8-key rosters and verifies rust/python/affected bounds', () => {
   assert.equal(assessPreflight(preflightFixture({ roster: 'legacy' })).status, 'passed');
+  assert.equal(
+    assessPreflight(preflightFixture({ roster: 'legacy', desktopRequired: false })).status,
+    'passed'
+  );
+  assert.equal(
+    assessPreflight(
+      preflightFixture({
+        roster: 'legacy',
+        rustRequired: true,
+        pythonRequired: true,
+        draft: true,
+      })
+    ).status,
+    'passed'
+  );
   assert.equal(assessPreflight(preflightFixture({ roster: 'extended' })).status, 'passed');
   assert.equal(
     assessPreflight(
@@ -369,6 +384,36 @@ for (const [name, setup] of [
       f.needs['python-tests'].result = 'success';
       return f;
     },
+  ],
+  [
+    'legacy 6-key roster when non-draft rust-tests is required',
+    () =>
+      preflightFixture({
+        roster: 'legacy',
+        rustRequired: true,
+        pythonRequired: false,
+        desktopRequired: false,
+      }),
+  ],
+  [
+    'legacy 6-key roster when non-draft python-tests is required',
+    () =>
+      preflightFixture({
+        roster: 'legacy',
+        rustRequired: false,
+        pythonRequired: true,
+        desktopRequired: false,
+      }),
+  ],
+  [
+    'legacy 6-key roster when non-draft rust-tests and python-tests are required',
+    () =>
+      preflightFixture({
+        roster: 'legacy',
+        rustRequired: true,
+        pythonRequired: true,
+        desktopRequired: false,
+      }),
   ],
   [
     'partial 7-key roster missing python-tests',

@@ -3,17 +3,27 @@
 ## Sub-features
 
 - Development pull requests and queue candidates use `PR Preflight`.
-- Drafts parse changed source. Ready candidates also check the changed
-  workspaces and their dependents, and run desktop tests when desktop or shared
-  inputs change.
-- Unknown inputs select every typecheck project and the desktop suite. The first
-  implementation conservatively retains every desktop shard for affected desktop
-  changes; actual CI timing is required before calling this fast.
+- Drafts parse changed source and run the delivery control regression tests.
+  Ready candidates also run the desktop UI styling guard, typecheck changed
+  workspaces and their dependents, and run affected package unit tests when
+  shared packages change.
+- Desktop unit tests use static reverse-import-graph affected selection for
+  scoped desktop and shared-package changes, sharding only the selected test
+  files, and fall back conservatively to the full desktop suite when global,
+  control, configuration, or unknown inputs change. Package test-only changes
+  run affected package tests and omit desktop tests.
+- Path-scoped `rust-tests` (`cargo test --workspace --locked`) and `python-tests`
+  (`pytest` with the cached `rust-helpers-Linux` artifact) run automatically on
+  non-draft candidates when Rust, helper, Python sidecar, or preflight workflow
+  inputs change, and are skipped otherwise. The final verdict rejects an omitted
+  or skipped required Rust or Python job.
 - Selected desktop jobs build the candidate once and share that run's output
   with every shard. Bundle tests require it and cannot silently skip a missing
-  build. Documentation and sidecar-only selections do not build the desktop.
-- A documentation or sidecar-only change records its explicit desktop exclusion.
-  An empty inventory, absent selected report or stale source cannot pass.
+  build. Documentation, Rust-only, Python-only, and package test-only selections
+  do not build the desktop.
+- A documentation, Rust-only, Python-only, or package test-only change records
+  its explicit desktop exclusion. An empty inventory, absent selected report or
+  stale source cannot pass.
 - Selection and the verdict run from the exact protected development base.
   Candidate source, control revision and workflow revision remain distinct.
 

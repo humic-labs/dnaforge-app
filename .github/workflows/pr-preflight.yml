@@ -27,7 +27,12 @@ jobs:
     outputs:
       draft: ${{ steps.plan.outputs.draft }}
       desktop: ${{ steps.plan.outputs.desktop }}
+      desktop_mode: ${{ steps.plan.outputs.desktop_mode }}
       shards: ${{ steps.plan.outputs.shards }}
+      rust: ${{ steps.plan.outputs.rust }}
+      python: ${{ steps.plan.outputs.python }}
+      packages: ${{ steps.plan.outputs.packages }}
+      controls: ${{ steps.plan.outputs.controls }}
       control: ${{ steps.plan.outputs.control }}
     steps:
       - &a1
@@ -122,6 +127,14 @@ jobs:
         name: Install locked dependencies
         run: pnpm install --frozen-lockfile
       - *a5
+      - name: Check shared UI appearance
+        env:
+          STYLING_BASE_SHA: ${{ github.event.merge_group.base_sha || github.event.pull_request.base.sha }}
+        run: |
+          [[ "$STYLING_BASE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          git fetch --no-tags origin "$STYLING_BASE_SHA"
+          node --test scripts/guard-ui-styling.test.mjs
+          node scripts/guard-ui-styling.mjs --base "$STYLING_BASE_SHA"
       - run: node .ci-control/scripts/ci/preflight.mjs typecheck --root "$GITHUB_WORKSPACE" --manifest "$RUNNER_TEMP/candidate/manifest.json" --out "$RUNNER_TEMP/typecheck/report.json"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
@@ -166,7 +179,7 @@ jobs:
     name: Rust helpers
     needs:
       - plan
-    if: needs.plan.outputs.draft == 'false' && needs.plan.outputs.desktop == 'true'
+    if: needs.plan.outputs.draft == 'false' && (needs.plan.outputs.desktop == 'true' || needs.plan.outputs.python == 'true')
     uses: ./.github/workflows/rust-helpers.yml
     with:
       runner: ubuntu-latest
@@ -211,6 +224,62 @@ jobs:
           path: ${{ runner.temp }}/shard
           if-no-files-found: error
           retention-days: 30
+  rust-tests:
+    name: Rust workspace tests
+    needs:
+      - plan
+    if: needs.plan.outputs.draft == 'false' && needs.plan.outputs.rust == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          shared-key: rust-workspace-test-${{ runner.os }}-${{ runner.arch }}
+      - name: Run Rust workspace tests
+        run: cargo test --workspace --locked
+  python-tests:
+    name: Python sidecar tests
+    needs:
+      - plan
+      - helpers
+    if: needs.plan.outputs.draft == 'false' && needs.plan.outputs.python == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - *a3
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version-file: .python-version
+      - uses: astral-sh/setup-uv@caf0cab7a618c569241d31dcd442f54681755d39
+        with:
+          version: 0.13.5
+          enable-cache: true
+          cache-dependency-glob: apps/api/uv.lock
+          cache-suffix: dev
+      - *a2
+      - name: Install the security-patched Python the sidecar pins
+        run: node scripts/ci-setup-secure-python.mjs --version "$(cat apps/api/.python-version)" --arch "$RUNNER_ARCH"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: rust-helpers-${{ runner.os }}
+          path: apps/desktop/resources/helpers
+      - name: Use the built Rust helpers
+        run: |
+          chmod +x apps/desktop/resources/helpers/dna-*
+          echo "DNA_INDEXER_PATH=$PWD/apps/desktop/resources/helpers/dna-indexer-x86_64-unknown-linux-musl" >> "$GITHUB_ENV"
+          echo "DNA_COVERAGE_PATH=$PWD/apps/desktop/resources/helpers/dna-coverage-x86_64-unknown-linux-musl" >> "$GITHUB_ENV"
+      - name: Install the sidecar's dependencies
+        working-directory: apps/api
+        run: uv sync --frozen --extra dev --python "$VIRTUAL_ENV/bin/python"
+      - name: Run the sidecar tests
+        working-directory: apps/api
+        run: uv run --frozen pytest -n auto --dist loadscope -q
   preflight:
     name: PR Preflight
     needs:
@@ -219,6 +288,8 @@ jobs:
       - typecheck
       - desktop-discovery
       - desktop-tests
+      - rust-tests
+      - python-tests
       - controls
     if: always()
     runs-on: ubuntu-latest
