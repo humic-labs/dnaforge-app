@@ -3,7 +3,7 @@ import type { SharedSangerLane } from './shared-sequence-read-model';
 import { buildSharedSequenceAxis } from './shared-sequence-read-model';
 import {
   readSelectionForColumns,
-  referenceCameraAnchor,
+  sampleColumnForSharedColumn,
   readGapAt,
   primaryBiologicalSelectionForColumns,
 } from './shared-sequence-read-selection';
@@ -101,9 +101,9 @@ it('anchors the same reference base when another sample adds alignment columns',
     alignedQuery: 'AGGCT',
   });
   const local = buildSharedSequenceAxis('ACT');
-  const anchor = referenceCameraAnchor(shared, 3.25)!;
-  expect(local.bioToColumn(anchor.referenceBase)! + anchor.fraction).toBe(1.25);
-  expect(referenceCameraAnchor(local, 1.25)).toEqual(anchor);
+  expect(sampleColumnForSharedColumn(shared, local, 3.25)).toBe(1);
+  expect(sampleColumnForSharedColumn(shared, shared, 2)).toBe(2);
+  expect(sampleColumnForSharedColumn(shared, local, 2)).toBe(1);
 });
 
 it('distinguishes a covered shared gap from a deletion and the uncovered end of a row', () => {

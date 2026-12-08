@@ -213,7 +213,7 @@ describe('Sanger call geometry', () => {
     }
   });
 
-  it('leaves shared insertion padding blank in consensus and Sanger geometry', () => {
+  it('keeps the short padding dash distinct from seven measured deletion hyphens in consensus and Sanger geometry', () => {
     const renderer = new PixiSequenceReadTrackRenderer();
     const ref = 'AACCTCAC-C';
     const query = 'A--------C';
@@ -239,14 +239,26 @@ describe('Sanger call geometry', () => {
         const geometry = (container.getChildByLabel('sanger-call-quads', true) as Mesh).geometry;
         const values = geometry.getBuffer('aCall').data;
         const hyphens: number[] = [];
+        const padding: number[] = [];
+        const highlights: number[] = [];
         for (let i = 0; i < geometry.instanceCount; i++) {
           const [, column, kind, length] = values.slice(i * 13, i * 13 + 4);
+          if (kind === 1) {
+            for (let offset = 0; offset < length; offset++) highlights.push(column + offset);
+          }
           if (kind === 6 || (kind === 5 && values[13 * i + 8] === 0.5)) {
-            for (let offset = 0; offset < length; offset++) hyphens.push(column + offset);
+            const tint = values[13 * i + 12];
+            const width = values[13 * i + 6] - values[13 * i + 4];
+            expect(width).toBeCloseTo(tint === 3 ? 5.6 : 8);
+            expect([2, 3]).toContain(tint);
+            const columns = tint === 3 ? padding : hyphens;
+            for (let offset = 0; offset < length; offset++) columns.push(column + offset);
           }
         }
         expect(hyphens).toEqual(deletionColumns);
-        expect(renderer.getDiagnostics(container)?.baseGlyphs).toBe(9);
+        expect(padding).toEqual([8]);
+        expect(highlights).toEqual(deletionColumns);
+        expect(renderer.getDiagnostics(container)?.baseGlyphs).toBe(10);
       } finally {
         renderer.unmount(container);
       }

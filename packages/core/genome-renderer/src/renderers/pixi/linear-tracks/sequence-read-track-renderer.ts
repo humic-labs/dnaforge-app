@@ -1,6 +1,6 @@
 import { Container, Graphics, RendererType, Text, type Renderer } from 'pixi.js';
 import { readTrackDetailProgress } from '@waypoint/sequence-utils/rendering';
-import { firstVariantRunAfter, readCallInk, readVariantMark, readVariantRuns, sangerVariants, type ReadVariantRun } from './read-variant-mark';
+import { alignmentPaddingDash, firstVariantRunAfter, readCallInk, readVariantMark, readVariantRuns, sangerVariants, type ReadVariantRun } from './read-variant-mark';
 import { updateReadCamera } from './sequence-read-camera';
 import { SangerWaveformMesh, sangerStroke } from './sanger-waveform-mesh';
 import { firstBaseAtOrAfter, SangerCallLayer } from './sanger-call-layer';
@@ -244,7 +244,8 @@ function drawBase(
   x: number,
   y: number,
   tint: number,
-  opacity: number
+  opacity: number,
+  padding = false
 ): Text {
   let pool = state.glyphs.get(value);
   if (!pool) {
@@ -259,13 +260,14 @@ function drawBase(
   configureLinearSequenceGlyph(glyph, {
     text: value,
     style: state.glyphStyle,
-    tint,
+    tint: padding ? readCallInk[args.theme.mode].padding : tint,
     displayFontSize: args.pathMapper.sequenceFontSize ?? 12,
     preserveCase: true,
     x,
     y,
   });
-  glyph.alpha = opacity;
+  if (padding) glyph.scale.x *= alignmentPaddingDash.widthScale;
+  glyph.alpha = padding ? opacity * alignmentPaddingDash.opacity : opacity;
   return glyph;
 }
 
@@ -596,7 +598,6 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
       let run = firstVariantRunAfter(runs, start);
       for (let column = start; column < end; column += 1) {
         const query = data.alignedQuery[column] ?? '-';
-        if (isAlignmentPadding(data.alignedReference[column], query)) continue;
         while (run < runs.length && runs[run].end <= column) run++;
         const changed = run < runs.length && runs[run].start <= column;
         const x = args.pathMapper.bpLeftX(column);
@@ -608,7 +609,8 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
           x + pixelsPerBase / 2,
           baseY,
           changed ? readCallInk[args.theme.mode].mutation : ink,
-          letterOpacity
+          letterOpacity,
+          isAlignmentPadding(data.alignedReference[column], query)
         );
         counts.baseGlyphs += 1;
       }
@@ -654,11 +656,7 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
       if (x > args.viewportWidthPx || x + pixelsPerBase < 0) continue;
       if (mutationSet.has(column)) counts.mutationColumns++;
       if (deletionSet.has(column)) counts.deletionColumns++;
-      if (virtual === null) continue;
-      if (
-        peak < 0 &&
-        (!data.gapped || (data.paddingColumns && calledBaseIndex(data.paddingColumns, virtual) >= 0))
-      ) continue;
+      if (virtual === null || (peak < 0 && !data.gapped)) continue;
       const quality = peak < 0 ? 0 : Math.max(0, Math.min(1, (data.quality?.[peak] ?? 0) / 40));
       if (qualityOpacity > 0 && quality > 0) {
         const barHeight = Math.max(1, qualityHeight * quality);
@@ -696,7 +694,8 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
           : mixed
             ? readCallInk[args.theme.mode].mixed
             : ink,
-        letterOpacity
+        letterOpacity,
+        peak < 0 && !!data.paddingColumns && calledBaseIndex(data.paddingColumns, virtual) >= 0
       );
       counts.baseGlyphs += 1;
       visibility.basesVisible ||= primitiveIntersectsViewport(

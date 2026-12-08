@@ -165,7 +165,7 @@ it('marks covered consensus differences at subpixel zoom while leaving ambiguous
 });
 
 it.each(['alignment', 'sanger'] as const)(
-  'leaves shared insertion padding blank while drawing deleted bases on the %s row',
+  'draws shared insertion padding as a short neutral dash beside deleted bases on the %s row',
   (kind) => {
     const renderer = new rendererModule.PixiSequenceReadTrackRenderer();
     const container = renderer.mount(mountArgs);
@@ -174,10 +174,21 @@ it.each(['alignment', 'sanger'] as const)(
       : { ...readData(), sequence: 'ATC', baseToColumn: [0, 4, 5], gapped: true, paddingColumns: [3], deletionColumns: [1, 2] };
     try {
       const args = paintArgs(container, data);
-      renderer.paint({ ...args, pathMapper: { ...args.pathMapper, sequenceOpacity: 1 } });
-      const hyphens = container.children.filter((child) => 'text' in child && child.text === '-');
-      expect(hyphens.map((glyph) => glyph.x)).toEqual([15, 25]);
-      expect(renderer.getDiagnostics(container)?.baseGlyphs).toBe(5);
+      for (const mode of ['light', 'dark'] as const) {
+        renderer.paint({
+          ...args,
+          theme: webglThemeForMode(mode),
+          pathMapper: { ...args.pathMapper, sequenceOpacity: 1 },
+        });
+        const hyphens = container.children.filter((child) => 'text' in child && child.text === '-');
+        expect(hyphens.map((glyph) => glyph.x)).toEqual([15, 25, 35]);
+        const [deletion, , padding] = hyphens;
+        expect(padding.alpha).toBeCloseTo(deletion.alpha * 0.55);
+        expect(padding.scale.x).toBeCloseTo(deletion.scale.x * 0.7);
+        expect(padding.tint).toBe(mode === 'light' ? 0x666666 : 0xb0b0b0);
+        expect(deletion.tint).toBe(mode === 'light' ? 0x991b28 : 0xffb4ac);
+        expect(renderer.getDiagnostics(container)?.baseGlyphs).toBe(6);
+      }
     } finally {
       renderer.unmount(container);
     }

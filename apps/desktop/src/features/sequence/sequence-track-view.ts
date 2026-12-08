@@ -1,3 +1,4 @@
+import type { SampleComparison } from './sample-comparison';
 import type { SequenceDisplayName } from '@waypoint/sequence-utils/sequence-file-types';
 import { getSequenceDocumentMetadata } from '@waypoint/sequence-utils';
 import { legacyTrackViewInputIds } from './legacy-track-view-inputs';
@@ -361,10 +362,7 @@ function publishTrackEdit(saved: SavedTrackView, committed: SavedTrackView) {
 }
 
 export interface SequenceReadView {
-  sampleComparison?: {
-    readonly groupId?: string;
-    readonly setGroup: (groupId: string | null) => void;
-  };
+  readonly sampleComparison?: SampleComparison;
   attachments?: AttachedRead[];
   warning?: string;
   axisRevision?: string;

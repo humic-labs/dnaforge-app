@@ -18,17 +18,23 @@ function lowerBoundBase(axis: SharedSequenceAxis, column: number): number {
   return low;
 }
 
-export function referenceCameraAnchor(axis: SharedSequenceAxis, center: number) {
-  if (!axis.biologicalLength) return null;
-  const next = Math.min(axis.biologicalLength - 1, lowerBoundBase(axis, Math.floor(center)));
-  const previous = Math.max(0, next - 1);
-  const right = axis.bioToColumn(next)!;
-  const left = axis.bioToColumn(previous)!;
-  const column = Math.abs(left - center) < Math.abs(right - center) ? left : right;
-  return {
-    referenceBase: column === right ? next : previous,
-    fraction: center < 0 || center >= axis.length ? center - column : center - Math.floor(center),
-  };
+export function sampleColumnForSharedColumn(
+  shared: SharedSequenceAxis,
+  sample: SharedSequenceAxis,
+  center: number
+): number {
+  const column = Math.max(0, Math.min(shared.length - 1, Math.floor(center)));
+  const base = shared.columnToBio(column);
+  if (base !== null) return sample.bioToColumn(base) ?? 0;
+  const next = lowerBoundBase(shared, column);
+  const before = sample.bioToColumn(next - 1) ?? -1;
+  const after = sample.bioToColumn(next) ?? sample.length;
+  if (next === 0) {
+    const sharedFirst = shared.bioToColumn(0) ?? 0;
+    return Math.max(0, after - (sharedFirst - column));
+  }
+  const sharedBefore = shared.bioToColumn(next - 1) ?? -1;
+  return Math.min(sample.length - 1, after, before + column - sharedBefore);
 }
 
 export function readGapAt(

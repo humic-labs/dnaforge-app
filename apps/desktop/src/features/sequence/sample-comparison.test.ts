@@ -3,20 +3,14 @@ import { sequenceDisplayName } from '@waypoint/sequence-utils/sequence-file-type
 import {
   alignmentFrame,
   bindTrackSource,
-  parseTrackStack,
   referenceFrame,
   type TrackStack,
 } from '@waypoint/genome-data';
 import observations from '../../../../../test-fixtures/alignments/sanger-frameshifts/observations.json';
 import manifest from '../../../../../test-fixtures/alignments/sanger-frameshifts/manifest.json';
 import type { VerificationSession } from '../alignment-manager/types';
-import { buildSharedAlignmentProjection } from './components/shared-alignment-projection';
 import { sequenceAlignmentRevision } from './sequence-track-membership';
-import {
-  comparisonSamples,
-  sampleComparisonStack,
-  sessionForComparison,
-} from './sample-comparison';
+import { createSampleComparison } from './sample-comparison';
 
 describe('sample comparison against original pairwise alignments', () => {
   it('removes the insertion exclusive to the other sample and preserves saved membership', () => {
@@ -79,18 +73,16 @@ describe('sample comparison against original pairwise alignments', () => {
             visible: true,
             binding: bindTrackSource('sample-consensus', original),
           },
-          ...group.reads
-            .slice(0, 1)
-            .map((r) => ({
-              kind: 'sanger' as const,
-              projection: 'alignment-columns' as const,
-              sourceId: r.file,
-              id: r.file,
-              groupId: group.id,
-              label: r.file,
-              visible: false,
-              binding: bindTrackSource('sanger-trace', original),
-            })),
+          ...group.reads.slice(0, 1).map((r) => ({
+            kind: 'sanger' as const,
+            projection: 'alignment-columns' as const,
+            sourceId: r.file,
+            id: r.file,
+            groupId: group.id,
+            label: r.file,
+            visible: false,
+            binding: bindTrackSource('sanger-trace', original),
+          })),
         ]
       ),
       {
@@ -104,28 +96,32 @@ describe('sample comparison against original pairwise alignments', () => {
       },
     ];
     const before = structuredClone(stack);
-    const groups = comparisonSamples(stack, original);
-    const focused = sessionForComparison(session, groups.get('deletion'));
-    expect(focused.tracks.map((r) => r.id)).toEqual(['AB1041.ab1', 'AB1046.ab1']);
-    const projection = (s: VerificationSession) =>
-      buildSharedAlignmentProjection(
-        reference,
-        s.tracks.map((r) => ({ ...r, ...r.alignment }))
-      )!;
-    expect(projection(session).coordinateSpace.gappedSequence).toContain('-');
-    expect(projection(focused).coordinateSpace.gappedSequence).toBe(reference);
-    const frame = alignmentFrame('ref', sequenceAlignmentRevision('ref', focused));
-    expect(frame).not.toEqual(original);
-    const visibleStack = sampleComparisonStack(stack, 'deletion', original, frame, focused.tracks);
-    expect(parseTrackStack(visibleStack).map((r) => r.id)).toEqual([
-      'ref',
-      'deletion',
-      'deletion-consensus',
-      'AB1041.ab1',
-    ]);
-    expect(visibleStack[2]).toMatchObject({ binding: { frame } });
-    expect(visibleStack[3]).toMatchObject({ visible: false, binding: { frame } });
+    const inputs = session.tracks.map((track) => ({ ...track, ...track.alignment }));
+    const comparison = createSampleComparison(reference, stack, original, inputs)!;
+    const motif = 'TGACGATGGACCCCTCATTGCACCA';
+    const deletion = comparison.getPreview('deletion')!;
+    const insertion = comparison.getPreview('insertion')!;
+    function afterMotif(sample: typeof deletion, length: number) {
+      const start = sample.reference.indexOf(motif);
+      expect(start).toBeGreaterThanOrEqual(0);
+      const end = start + motif.length;
+      return [sample.reference.slice(end, end + length), sample.consensus.slice(end, end + length)];
+    }
+    expect(afterMotif(deletion, 8)).toEqual(['ACCTCACA', '-------A']);
+    expect(afterMotif(insertion, 9)).toEqual(['ACCTCAC-A', 'ACCTCACAA']);
+    const firstDeletedColumn = deletion.reference.indexOf(motif) + motif.length;
+    expect(
+      deletion.coveredColumns.some(
+        ({ start, end }) => start <= firstDeletedColumn && end >= firstDeletedColumn + 7
+      )
+    ).toBe(true);
+    expect(deletion.label).toBe('deletion');
+    expect(comparison.getPreview('deletion')).toBe(deletion);
+    expect(comparison.getPreview('external')).toBeUndefined();
+    expect(comparison.getPreview('AB1041.ab1')).toBeUndefined();
+    expect(
+      createSampleComparison(reference, stack, alignmentFrame('ref', 'obsolete'), inputs)
+    ).toBeUndefined();
     expect(stack).toEqual(before);
-    expect(sessionForComparison(session)).toBe(session);
   });
 });

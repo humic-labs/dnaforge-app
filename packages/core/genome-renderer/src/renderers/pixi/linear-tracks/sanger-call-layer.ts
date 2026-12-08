@@ -17,6 +17,7 @@ import {
   bpCoordinateDelta,
 } from '../overview/bp-coordinate-packing';
 import {
+  alignmentPaddingDash,
   firstVariantRunAfter,
   readCallInk,
   readVariantMark,
@@ -61,6 +62,7 @@ const MUTATION = 0,
   DIVIDER = 4,
   LETTER = 5,
   GAPS = 6;
+const PADDING_TINT = 3;
 const STRIDE = 13;
 const corners = new Float32Array([0, 0, 0, 1, 1, 1, 0, 0, 1, 1, 1, 0]);
 const atlases = new WeakMap<Renderer, { atlas: LinearNucleotideGlyphAtlas; refs: number }>();
@@ -126,7 +128,8 @@ void main() {
       vRepeat = vec4(aCorner.x*value, scale, aGlyph.x*fontScale, (aGlyph.z-aGlyph.x)*fontScale);
     }
     vec3 tint = aTint > 1.5 ? ${themedInk('mutation')} : (aTint > 0.5 ? ${themedInk('mixed')} : ink);
-    vColor = vec4(tint/255.0, opacity);
+    bool padding = aTint == ${PADDING_TINT}.0;
+    vColor = vec4((padding ? ${themedInk('padding')} : tint)/255.0, padding ? ${alignmentPaddingDash.opacity}*opacity : opacity);
   }
   gl_Position = vec4((uProjectionMatrix*uWorldTransformMatrix*uTransformMatrix*vec3(pos,1.0)).xy,0.0,1.0);
 }
@@ -181,12 +184,17 @@ function buildMarks(data: Read, atlas: LinearNucleotideGlyphAtlas) {
     let bp = start;
     while (bp < end) {
       while (nextPadding < padding.length && padding[nextPadding] < bp) nextPadding++;
+      const column = normalize(bp);
       if (padding[nextPadding] === bp) {
-        bp++;
-        nextPadding++;
+        const boundary = Math.min(end, bp + BP_COORDINATE_CHUNK_SIZE, cycle ? bp + cycle - column : Infinity);
+        const first = bp;
+        do {
+          bp++;
+          nextPadding++;
+        } while (bp < boundary && padding[nextPadding] === bp);
+        push(column, GAPS, bp - first, hyphen, PADDING_TINT);
         continue;
       }
-      const column = normalize(bp);
       const run = runs[firstVariantRunAfter(runs, column)];
       const highlighted = run !== undefined && run.start <= column;
       const nextBoundary = highlighted ? run.end : (run?.start ?? Infinity);
@@ -364,11 +372,14 @@ export class SangerCallLayer {
           column++
         ) {
           const base = data.alignedQuery[column];
-          if (isAlignmentPadding(data.alignedReference[column], base)) continue;
+          const padding = isAlignmentPadding(data.alignedReference[column], base);
           const glyph = this.atlas.glyphs.get(base) ?? this.atlas.glyphs.get('n');
           while (run < runs.length && runs[run].end <= column) run++;
           const changed = run < runs.length && runs[run].start <= column;
-          if (glyph) marks.push({ column, kind: LETTER, value: 1, glyph, tint: changed ? 2 : 0 });
+          if (glyph) {
+            const tint = padding ? PADDING_TINT : changed ? 2 : 0;
+            marks.push({ column, kind: LETTER, value: 1, glyph, tint });
+          }
         }
       }
       marks.sort((a, b) => a.kind - b.kind || a.column - b.column);
@@ -408,12 +419,13 @@ export class SangerCallLayer {
     this.marks.forEach(({ column, kind, value, glyph, tint }, i) => {
       const at = i * STRIDE;
       packed.set([bpCoordinateChunk(column), bpCoordinateDelta(column), kind, value], at);
-      if (glyph)
+      if (glyph) {
+        const widthScale = tint === PADDING_TINT ? k * alignmentPaddingDash.widthScale : k;
         packed.set(
           [
-            glyph.localLeft * k,
+            glyph.localLeft * widthScale,
             glyph.localTop * k,
-            glyph.localRight * k,
+            glyph.localRight * widthScale,
             glyph.localBottom * k,
             glyph.uvLeft,
             glyph.uvTop,
@@ -423,6 +435,7 @@ export class SangerCallLayer {
           ],
           at + 4
         );
+      }
     });
     this.buffer.data = packed;
     this.builds++;

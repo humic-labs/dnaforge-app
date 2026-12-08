@@ -79,6 +79,7 @@ export interface TrackGutterProps {
     onKeepAdditionalLane?: () => void;
   } | null;
   referenceControls?: ReactNode;
+  renderGroupAction?: (row: GutterRow) => ReactNode;
   renderDataControls?: (row: GutterRow, settingsExpanded: boolean) => ReactNode;
   hasDataSettings?: (row: GutterRow) => boolean;
   dataRowTone?: (row: GutterRow) => TrackGutterDataTone;
@@ -441,6 +442,7 @@ function RowBody({
   temporaryAnnotationReveal,
   visibleAnnotationSearchFocus,
   referenceControls,
+  renderGroupAction,
   renderDataControls,
   dataRowTone,
   dragActions,
@@ -464,6 +466,7 @@ function RowBody({
     onKeepAdditionalLane?: () => void;
   } | null;
   referenceControls?: ReactNode;
+  renderGroupAction?: (row: GutterRow) => ReactNode;
   renderDataControls?: (row: GutterRow, settingsExpanded: boolean) => ReactNode;
   dataRowTone?: (row: GutterRow) => TrackGutterDataTone;
   dragActions?: TrackDragActions | null;
@@ -581,6 +584,7 @@ function RowBody({
           data-testid={`track-gutter-action-cluster-${row.id}`}
           className="flex shrink-0 items-center"
         >
+          {row.kind === 'group' && renderGroupAction?.(row)}
           {settingsControl}
           {removeControl}
         </span>
@@ -903,6 +907,7 @@ export function TrackGutter({
   temporaryAnnotationReveal,
   visibleAnnotationSearchFocus,
   referenceControls,
+  renderGroupAction,
   renderDataControls,
   hasDataSettings,
   dataRowTone,
@@ -1265,6 +1270,7 @@ export function TrackGutter({
     temporaryAnnotationReveal,
     visibleAnnotationSearchFocus,
     referenceControls,
+    renderGroupAction,
     renderDataControls,
     dataRowTone,
   };

@@ -1499,6 +1499,7 @@ a[data-benchling-link-destination='external']::after {
   pointer-events: none;
 }
 
+.track-gutter-compare[aria-pressed="true"],
 [data-track-gutter-row]:is(:hover, :has(:focus-visible)) :is(.track-gutter-affordance, .track-gutter-action) {
   opacity: 1;
   pointer-events: auto;
