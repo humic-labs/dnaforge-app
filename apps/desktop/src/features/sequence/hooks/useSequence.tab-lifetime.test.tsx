@@ -23,13 +23,7 @@ const io = vi.hoisted(() => ({
 }));
 
 vi.mock('../../../hooks/useMockedFileSystem', () => ({
-  getFileSystem: async () =>
-    ({
-      readFile: io.readFile,
-      readTextFile: io.readTextFile,
-      readDir: async () => [],
-      exists: async () => true,
-    }) satisfies Awaited<ReturnType<typeof getFileSystem>>,
+  getFileSystem: async (): ReturnType<typeof getFileSystem> => io,
 }));
 
 const READ_PATH = '/owned-tab-lifetime/read.ab1';
