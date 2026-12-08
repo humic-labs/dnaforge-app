@@ -1,7 +1,6 @@
 import { act, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { create } from 'zustand';
-import { useChatStore } from '../features/ai/hooks/useChat';
 import { setConversationState } from '../features/ai/orchestration/chat-runtime';
 import {
   createEmptyChatState,
@@ -9,6 +8,8 @@ import {
 } from '../features/ai/orchestration/chat-store-types';
 import { FullChatView, getFullChatViewHarness } from './FullChatView.test-harness';
 import * as chat from './chat';
+
+const { useChatStore } = await import('../features/ai/hooks/useChat');
 
 describe('FullChatView selector isolation', () => {
   it('does not re-render persisted transcript messages on streaming token chunks or background conversation updates', () => {
