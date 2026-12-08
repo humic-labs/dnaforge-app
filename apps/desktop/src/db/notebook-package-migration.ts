@@ -1,3 +1,4 @@
+import { createPublicationQueue } from '../shared/publication-queue';
 import type { JSONContent } from '@tiptap/core';
 import type {
   WorkspaceTextFileAtomicWriteInput,
@@ -196,31 +197,11 @@ async function writeAtomic(
   return true;
 }
 
-const packagePublishTails = new Map<string, Promise<void>>();
-
-export async function withNotebookPackageAuthorityLock<T>(
-  packageRoot: string,
-  operation: () => Promise<T>
-): Promise<T> {
-  const lockKey =
-    typeof process !== 'undefined' && process.platform === 'win32'
-      ? (notebookPackageWindowsDrivePathKey(packageRoot) ?? packageRoot)
-      : packageRoot;
-  const previous = packagePublishTails.get(lockKey) ?? Promise.resolve();
-  let release = (): void => {};
-  const turn = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  const tail = previous.catch(() => {}).then(() => turn);
-  packagePublishTails.set(lockKey, tail);
-  await previous.catch(() => {});
-  try {
-    return await operation();
-  } finally {
-    release();
-    if (packagePublishTails.get(lockKey) === tail) packagePublishTails.delete(lockKey);
-  }
-}
+export const withNotebookPackageAuthorityLock = createPublicationQueue((packageRoot) =>
+  typeof process !== 'undefined' && process.platform === 'win32'
+    ? (notebookPackageWindowsDrivePathKey(packageRoot) ?? packageRoot)
+    : packageRoot
+);
 
 function parseRecord(raw: string | null | undefined): Record<string, unknown> {
   if (!raw) return {};

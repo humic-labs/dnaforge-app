@@ -1,3 +1,4 @@
+import { createPublicationQueue } from '../../shared/publication-queue';
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises';
 
@@ -111,7 +112,7 @@ interface AssemblyProteinSearchDiskManifestV1 {
 const SOURCE_FINGERPRINT = /^[0-9a-f]{24}$/;
 const SHA256_HEX = /^[0-9a-f]{64}$/;
 const CACHE_READ_ATTEMPTS = 3;
-const publicationQueues = new Map<string, Promise<void>>();
+const withPublicationLock = createPublicationQueue();
 const defaultStatPayload: NonNullable<AssemblyProteinSearchCacheDeps['statPayload']> = (path) =>
   stat(path, { bigint: true });
 
@@ -522,19 +523,4 @@ async function sourceRevision(
     ...(deps.statSource ? { statImpl: deps.statSource } : {}),
   };
   return resolveAssemblyProteinSearchSourceRevisionV1(request, sourceDeps);
-}
-
-async function withPublicationLock<T>(manifestPath: string, publish: () => Promise<T>): Promise<T> {
-  const previous = publicationQueues.get(manifestPath) ?? Promise.resolve();
-  let release!: () => void;
-  const gate = new Promise<void>((resolve) => (release = resolve));
-  const tail = previous.catch(() => undefined).then(() => gate);
-  publicationQueues.set(manifestPath, tail);
-  await previous.catch(() => undefined);
-  try {
-    return await publish();
-  } finally {
-    release();
-    if (publicationQueues.get(manifestPath) === tail) publicationQueues.delete(manifestPath);
-  }
 }

@@ -1,3 +1,4 @@
+import { createPublicationQueue } from '../../shared/publication-queue';
 import { createHash } from 'crypto';
 import { mkdir, open, readFile, rename, stat, unlink, writeFile } from 'fs/promises';
 
@@ -893,27 +894,7 @@ export async function readAssemblyAnnotationSearchCacheResource(
   return null;
 }
 
-const searchPublicationQueues = new Map<string, Promise<void>>();
-
-async function withSearchPublicationLock<T>(
-  manifestPath: string,
-  publish: () => Promise<T>
-): Promise<T> {
-  const previous = searchPublicationQueues.get(manifestPath) ?? Promise.resolve();
-  let release!: () => void;
-  const gate = new Promise<void>((resolve) => (release = resolve));
-  const tail = previous.catch(() => undefined).then(() => gate);
-  searchPublicationQueues.set(manifestPath, tail);
-  await previous.catch(() => undefined);
-  try {
-    return await publish();
-  } finally {
-    release();
-    if (searchPublicationQueues.get(manifestPath) === tail) {
-      searchPublicationQueues.delete(manifestPath);
-    }
-  }
-}
+const withSearchPublicationLock = createPublicationQueue();
 
 export async function writeAssemblyAnnotationSearchCache(
   input: AssemblyAnnotationSearchCacheWriteInput,
