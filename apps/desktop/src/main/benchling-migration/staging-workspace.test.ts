@@ -34,8 +34,7 @@ import {
   buildSyntheticNativeExportZip,
 } from './__fixtures__/native-export-zip-fixture';
 import { transitionMigrationRun } from './state-machine';
-import { buildBenchlingRegistryProjection } from './registry-projection';
-import { persistBenchlingRegistryProjectionDocument } from './registry-projection-store';
+import { writeRegistryProjectionFixture } from './registry-projection.test-helper';
 import { buildProjectionPlan } from './projection';
 import { writeProjectionPlan } from './projection-writer';
 import { ContentArchive } from './content-archive';
@@ -205,53 +204,11 @@ async function createReadyRegistryUnlockFixture(input: {
   store.saveRun(run);
   store.saveValidationReport(passingReport(run));
   await seedUnlockSourceEvidence(run, store);
-  const persisted = await persistBenchlingRegistryProjectionDocument({
-    workspacePath: run.workspacePath,
-    document: buildBenchlingRegistryProjection({
-      destinationWorkspaceId: input.workspaceId,
-      organizationId: 'wrk_example',
-      converterVersion: 'atomic-test-v1',
-      capturedAt: '2026-07-17T00:09:00.000Z',
-      schemas: [
-        {
-          sourceSchemaId: 'schema-atomic',
-          sourceRevisionId: 'schema-atomic:r1',
-          sourceRevisionNumber: 1,
-          name: 'Atomic sample',
-          displayName: 'Atomic sample',
-          fields: [
-            {
-              sourceFieldId: 'field-atomic-description',
-              definition: { key: 'description', label: 'Description', type: 'text' },
-            },
-          ],
-        },
-      ],
-      records: [
-        {
-          sourceSchemaRevisionId: 'schema-atomic:r1',
-          fieldValues: { description: 'Atomic unlock fixture' },
-          sourceObject: {
-            id: 'registry-record-atomic',
-            stableId: 'registry-record-atomic',
-            sourceType: 'registry_record',
-            schemaId: 'schema-atomic',
-            name: 'Atomic record',
-            registryId: 'REG-ATOMIC',
-            aliases: [],
-            sourceUrl: 'https://example.benchling.com/registry/REG-ATOMIC',
-            attachmentHashes: [],
-            memberships: [],
-            createdAt: '2025-01-02T03:04:05.000Z',
-            modifiedAt: '2026-07-17T09:08:07.000Z',
-            metadata: {},
-            content: {},
-            relationships: [],
-          },
-        },
-      ],
-    }),
-  });
+  const persisted = await writeRegistryProjectionFixture(
+    run.workspacePath,
+    input.workspaceId,
+    'atomic'
+  );
   store.appendProjectionReceipt({
     id: 'receipt-registry-record-atomic',
     runId: run.id,
@@ -1682,50 +1639,12 @@ describe('migration staging workspace', () => {
       state: 'ready_to_unlock',
       updatedAt: '2026-07-17T00:10:00.000Z',
     };
-    const document = buildBenchlingRegistryProjection({
-      destinationWorkspaceId: 'workspace-registry-native',
-      organizationId: 'wrk_example',
-      converterVersion: 'test-v1',
-      capturedAt: '2026-07-17T00:09:00.000Z',
-      schemas: [
-        {
-          sourceSchemaId: 'schema-sample',
-          sourceRevisionId: 'schema-sample:r1',
-          sourceRevisionNumber: 1,
-          name: 'Sample',
-          displayName: 'Sample',
-          fields: [
-            {
-              sourceFieldId: 'field-description',
-              definition: { key: 'description', label: 'Description', type: 'text' },
-            },
-          ],
-        },
-      ],
-      records: [
-        {
-          sourceSchemaRevisionId: 'schema-sample:r1',
-          fieldValues: { description: 'Captured from Benchling' },
-          sourceObject: {
-            id: 'registry-record-1',
-            stableId: 'registry-record-1',
-            sourceType: 'registry_record',
-            schemaId: 'schema-sample',
-            name: 'Native record',
-            registryId: 'REG-42',
-            aliases: [],
-            sourceUrl: 'https://example.benchling.com/registry/REG-42',
-            attachmentHashes: [],
-            memberships: [],
-            createdAt: '2025-01-02T03:04:05.000Z',
-            modifiedAt: '2026-07-17T09:08:07.000Z',
-            metadata: {},
-            content: {},
-            relationships: [],
-          },
-        },
-      ],
-    });
+    const persisted = await writeRegistryProjectionFixture(
+      run.workspacePath,
+      'workspace-registry-native',
+      'native'
+    );
+    const { document } = persisted;
     expect(document.schemas[0].destinationSchemaId).toMatch(/^schema-[a-f0-9]{24}$/u);
     expect(document.schemas[0].destinationSchemaName).toMatch(/^imported_/u);
     expect(document.records[0].destinationEntityId).toMatch(/^entity-[a-f0-9]{24}$/u);
@@ -1736,10 +1655,6 @@ describe('migration staging workspace', () => {
         entityId: document.records[0].destinationEntityId,
       })
     ).not.toContain('benchling');
-    const persisted = await persistBenchlingRegistryProjectionDocument({
-      workspacePath: run.workspacePath,
-      document,
-    });
 
     const readyDb = createTestDb();
     const readyStore = new MigrationStore(readyDb);
