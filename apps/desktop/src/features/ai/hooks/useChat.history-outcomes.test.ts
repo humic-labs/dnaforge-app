@@ -1,3 +1,7 @@
+import {
+  conversationRowFixture,
+  conversationSummaryFixture,
+} from '../../../test/fixtures/chat-conversation';
 // @vitest-environment jsdom
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 const { track } = vi.hoisted(() => ({
@@ -23,26 +27,22 @@ import {
   markChatConversationDeleted,
 } from '../../../test/ai/useChat-harness';
 import { beginHistoryObservation } from '../../../lib/chat-history-telemetry';
-const summary = (id: string, path = '/controlled-a') => ({
-  id,
-  title: `PRIVATE-TITLE-${id}`,
-  workspacePath: path,
-  pinned: false,
-  provider: null,
-  model: null,
-  createdAt: 1,
-  updatedAt: 1,
-});
-const row = (id: string) => ({
-  id,
-  title: `PRIVATE-TITLE-${id}`,
-  workspace_path: '/controlled-b',
-  pinned: 0,
-  provider: null,
-  model: null,
-  created_at: 1,
-  updated_at: 1,
-});
+const summary = (id: string, path = '/controlled-a') =>
+  conversationSummaryFixture({
+    id,
+    title: `PRIVATE-TITLE-${id}`,
+    workspacePath: path,
+    createdAt: 1,
+    updatedAt: 1,
+  });
+const row = (id: string) =>
+  conversationRowFixture({
+    id,
+    title: `PRIVATE-TITLE-${id}`,
+    workspace_path: '/controlled-b',
+    created_at: 1,
+    updated_at: 1,
+  });
 function events(action: string, stage = 'store') {
   return track.mock.calls
     .filter(
@@ -414,7 +414,8 @@ describe('H1 actual history store outcomes on H2/H3 ownership', () => {
   });
   it('does not revive a row after a late rename acknowledgement', async () => {
     seed();
-    const held = Promise.withResolvers<Awaited<ReturnType<typeof db.updateConversationWithResult>>>();
+    const held =
+      Promise.withResolvers<Awaited<ReturnType<typeof db.updateConversationWithResult>>>();
     vi.mocked(db.updateConversationWithResult).mockImplementationOnce(() => held.promise);
     const rename = useChatStore.getState().renameConversation('a', 'PRIVATE-late');
     markChatConversationDeleted('a');

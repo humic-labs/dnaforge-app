@@ -1,3 +1,4 @@
+import { conversationSummaryFixture } from '../../../test/fixtures/chat-conversation';
 import { setImmediate as yieldTurn } from 'node:timers/promises';
 import { setFlagsFromString } from 'node:v8';
 import { runInNewContext } from 'node:vm';
@@ -15,16 +16,9 @@ const collect: () => void = runInNewContext('gc');
 function installConversations(...ids: string[]) {
   useChatStore.setState({
     currentConversationId: ids[0],
-    conversations: ids.map((id) => ({
-      id,
-      title: id,
-      workspacePath: '/workspace',
-      pinned: false,
-      provider: null,
-      model: null,
-      createdAt: 0,
-      updatedAt: 0,
-    })),
+    conversations: ids.map((id) =>
+      conversationSummaryFixture({ id, title: id, workspacePath: '/workspace' })
+    ),
     _convStates: new Map(
       ids.map((id) => [id, { ...createEmptyConversationState(), isLoading: true }])
     ),
