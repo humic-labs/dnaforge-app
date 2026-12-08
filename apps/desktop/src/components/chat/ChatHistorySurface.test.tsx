@@ -427,14 +427,47 @@ describe('ChatHistorySurface', () => {
     expect(within(row).queryByTestId('ai-rename-button')).not.toBeInTheDocument();
   });
 
+  function openRename(row: HTMLElement) {
+    fireEvent.click(within(row).getByTestId('ai-rename-button'));
+    return within(row).getByRole('textbox', { name: 'Conversation name' });
+  }
+
+  function typeName(input: HTMLElement, value: string) {
+    fireEvent.change(input, { target: { value } });
+  }
+
+  function submitName(input: HTMLElement) {
+    fireEvent.keyDown(input, { key: 'Enter' });
+  }
+
+  function deferRename() {
+    const write = Promise.withResolvers<void>();
+    mockActions.renameConversation.mockReturnValueOnce(write.promise);
+    return (result: 'accepted' | 'refused') =>
+      act(async () => {
+        if (result === 'accepted') write.resolve();
+        else write.reject(new Error('synthetic refusal'));
+        await write.promise.catch(() => undefined);
+      });
+  }
+
+  async function submitPendingRename(title: string) {
+    const finish = deferRename();
+    const view = renderSurface({ pinned: true });
+    const [first, second] = await screen.findAllByTestId('conversation-item');
+    const input = openRename(first);
+    typeName(input, title);
+    submitName(input);
+    return { first, second, input, finish, view };
+  }
+
   it('keeps a rejected rename draft and offers an explicit retry without exposing the native error', async () => {
     mockActions.renameConversation.mockRejectedValueOnce(new Error('private native diagnostic'));
     const { props } = renderSurface({ pinned: true });
     const row = (await screen.findAllByTestId('conversation-item'))[0];
-    fireEvent.click(within(row).getByTestId('ai-rename-button'));
-    const input = within(row).getByTestId('ai-rename-input');
-    fireEvent.change(input, { target: { value: 'Intended manual name' } });
-    fireEvent.keyDown(input, { key: 'Enter' });
+    const input = openRename(row);
+    typeName(input, 'Intended manual name');
+    submitName(input);
     await waitFor(() =>
       expect(within(row).getByRole('alert')).toHaveTextContent("Couldn't rename this chat")
     );
@@ -454,167 +487,98 @@ describe('ChatHistorySurface', () => {
   });
 
   it('admits Enter followed by blur once for a pending rename generation', async () => {
-    const write = Promise.withResolvers<void>();
-    mockActions.renameConversation.mockReturnValueOnce(write.promise);
-    renderSurface({ pinned: true });
-    const row = (await screen.findAllByTestId('conversation-item'))[0];
-    fireEvent.click(within(row).getByTestId('ai-rename-button'));
-    const input = within(row).getByTestId('ai-rename-input');
-    fireEvent.change(input, { target: { value: 'One accepted rename' } });
-    fireEvent.keyDown(input, { key: 'Enter' });
+    const { first, input, finish } = await submitPendingRename('One accepted rename');
     fireEvent.blur(input);
-    expect(mockActions.renameConversation).toHaveBeenCalledOnce();
-    await act(async () => {
-      write.resolve();
-      await write.promise;
-    });
-    expect(within(row).queryByTestId('ai-rename-input')).not.toBeInTheDocument();
-  });
-
-  it('does not let rename A completion clear editing B', async () => {
-    const write = Promise.withResolvers<void>();
-    mockActions.renameConversation.mockReturnValueOnce(write.promise);
-    renderSurface({ pinned: true });
-    const [a, b] = await screen.findAllByTestId('conversation-item');
-    fireEvent.click(within(a).getByTestId('ai-rename-button'));
-    fireEvent.change(within(a).getByTestId('ai-rename-input'), { target: { value: 'Saved A' } });
-    fireEvent.keyDown(within(a).getByTestId('ai-rename-input'), { key: 'Enter' });
-    fireEvent.click(within(b).getByTestId('ai-rename-button'));
-    fireEvent.change(within(b).getByTestId('ai-rename-input'), { target: { value: 'Unsaved B' } });
-    await act(async () => {
-      write.resolve();
-      await write.promise;
-    });
-    expect(within(b).getByTestId('ai-rename-input')).toHaveValue('Unsaved B');
-    expect(mockActions.renameConversation).toHaveBeenCalledOnce();
-  });
-
-  it('keeps a newer edit of the same row when an earlier rename settles', async () => {
-    const write = Promise.withResolvers<void>();
-    mockActions.renameConversation.mockReturnValueOnce(write.promise);
-    renderSurface({ pinned: true });
-    const row = (await screen.findAllByTestId('conversation-item'))[0];
-    fireEvent.click(within(row).getByTestId('ai-rename-button'));
-    const input = within(row).getByTestId('ai-rename-input');
-    fireEvent.change(input, { target: { value: 'Earlier submitted name' } });
-    fireEvent.keyDown(input, { key: 'Enter' });
-    fireEvent.change(input, { target: { value: 'New independent draft' } });
-    await act(async () => {
-      write.resolve();
-      await write.promise;
-    });
-    expect(input).toHaveValue('New independent draft');
-    fireEvent.keyDown(input, { key: 'Enter' });
-    await waitFor(() =>
-      expect(within(row).queryByTestId('ai-rename-input')).not.toBeInTheDocument()
+    expect(mockActions.renameConversation).toHaveBeenCalledExactlyOnceWith(
+      'conv-1',
+      'One accepted rename'
     );
-    expect(mockActions.renameConversation.mock.calls).toEqual([
-      ['conv-1', 'Earlier submitted name'],
-      ['conv-1', 'New independent draft'],
-    ]);
+    await finish('accepted');
+    expect(within(first).queryByTestId('ai-rename-input')).not.toBeInTheDocument();
   });
 
-  it('retains failed A for row-local retry while B keeps its independent edit', async () => {
-    const write = Promise.withResolvers<void>();
-    mockActions.renameConversation.mockReturnValueOnce(write.promise);
-    renderSurface({ pinned: true });
-    const [a, b] = await screen.findAllByTestId('conversation-item');
-    fireEvent.click(within(a).getByTestId('ai-rename-button'));
-    fireEvent.change(within(a).getByTestId('ai-rename-input'), {
-      target: { value: 'Retry this A' },
-    });
-    fireEvent.keyDown(within(a).getByTestId('ai-rename-input'), { key: 'Enter' });
-    fireEvent.click(within(b).getByTestId('ai-rename-button'));
-    fireEvent.change(within(b).getByTestId('ai-rename-input'), {
-      target: { value: 'Keep editing B' },
-    });
-    await act(async () => {
-      write.reject(new Error('synthetic refusal'));
-      await write.promise.catch(() => undefined);
-    });
-    expect(within(a).getByRole('alert')).toHaveTextContent('Your edit is kept');
-    expect(within(b).getByTestId('ai-rename-input')).toHaveValue('Keep editing B');
-    fireEvent.click(within(a).getByRole('button', { name: 'Retry rename' }));
-    await waitFor(() => expect(within(a).queryByRole('alert')).not.toBeInTheDocument());
-    expect(within(b).getByTestId('ai-rename-input')).toHaveValue('Keep editing B');
-    expect(mockActions.renameConversation).toHaveBeenLastCalledWith('conv-1', 'Retry this A');
-  });
+  it.each(['accepted', 'refused'] as const)(
+    'keeps the second editor when the first rename is %s',
+    async (result) => {
+      const { first, second, finish } = await submitPendingRename('Saved A');
+      const input = openRename(second);
+      typeName(input, 'Unsaved B');
+      await finish(result);
+      expect(mockActions.renameConversation).toHaveBeenCalledExactlyOnceWith('conv-1', 'Saved A');
+      expect(input).toHaveValue('Unsaved B');
+      expect(input).toHaveFocus();
+      if (result === 'refused') {
+        expect(within(first).getByRole('alert')).toHaveTextContent('Your edit is kept');
+        fireEvent.click(within(first).getByRole('button', { name: 'Retry rename' }));
+        await waitFor(() => expect(within(first).queryByRole('alert')).not.toBeInTheDocument());
+        expect(mockActions.renameConversation.mock.calls).toEqual([
+          ['conv-1', 'Saved A'],
+          ['conv-1', 'Saved A'],
+        ]);
+        expect(input).toHaveValue('Unsaved B');
+      }
+    }
+  );
 
-  it('does not replace a newer same-row draft with an earlier rejected edit', async () => {
-    const write = Promise.withResolvers<void>();
-    mockActions.renameConversation.mockReturnValueOnce(write.promise);
-    renderSurface({ pinned: true });
-    const row = (await screen.findAllByTestId('conversation-item'))[0];
-    fireEvent.click(within(row).getByTestId('ai-rename-button'));
-    const input = within(row).getByTestId('ai-rename-input');
-    fireEvent.change(input, { target: { value: 'Earlier rejected name' } });
-    fireEvent.keyDown(input, { key: 'Enter' });
-    fireEvent.change(input, { target: { value: 'Latest intended edit' } });
-    await act(async () => {
-      write.reject(new Error('synthetic refusal'));
-      await write.promise.catch(() => undefined);
-    });
-    expect(input).toHaveValue('Latest intended edit');
-    expect(within(row).queryByRole('alert')).not.toBeInTheDocument();
-  });
+  it.each(['accepted', 'refused'] as const)(
+    'keeps the newer same-row edit when its earlier rename is %s',
+    async (result) => {
+      const { first, input, finish } = await submitPendingRename('Earlier submitted name');
+      typeName(input, 'New independent draft');
+      await finish(result);
+      expect(input).toHaveValue('New independent draft');
+      expect(input).toHaveFocus();
+      expect(within(first).queryByRole('alert')).not.toBeInTheDocument();
+      submitName(input);
+      await waitFor(() =>
+        expect(within(first).queryByTestId('ai-rename-input')).not.toBeInTheDocument()
+      );
+      expect(mockActions.renameConversation.mock.calls).toEqual([
+        ['conv-1', 'Earlier submitted name'],
+        ['conv-1', 'New independent draft'],
+      ]);
+    }
+  );
 
-  it('does not restore an older failed draft after a newer same-row submission and a move to B', async () => {
-    const oldWrite = Promise.withResolvers<void>();
-    const newWrite = Promise.withResolvers<void>();
-    mockActions.renameConversation
-      .mockReturnValueOnce(oldWrite.promise)
-      .mockReturnValueOnce(newWrite.promise);
-    renderSurface({ pinned: true });
-    const [a, b] = await screen.findAllByTestId('conversation-item');
-    fireEvent.click(within(a).getByTestId('ai-rename-button'));
-    const input = within(a).getByTestId('ai-rename-input');
-    fireEvent.change(input, { target: { value: 'Superseded A' } });
-    fireEvent.keyDown(input, { key: 'Enter' });
-    fireEvent.change(input, { target: { value: 'Latest submitted A' } });
-    fireEvent.keyDown(input, { key: 'Enter' });
-    fireEvent.click(within(b).getByTestId('ai-rename-button'));
-    fireEvent.change(within(b).getByTestId('ai-rename-input'), {
-      target: { value: 'Independent B' },
-    });
-    await act(async () => {
-      oldWrite.reject(new Error('old refusal'));
-      await oldWrite.promise.catch(() => undefined);
-    });
-    await act(async () => {
-      newWrite.resolve();
-      await newWrite.promise;
-    });
-    expect(within(a).queryByRole('alert')).not.toBeInTheDocument();
-    expect(within(b).getByTestId('ai-rename-input')).toHaveValue('Independent B');
-    expect(mockActions.renameConversation.mock.calls).toEqual([
-      ['conv-1', 'Superseded A'],
-      ['conv-1', 'Latest submitted A'],
-    ]);
-  });
+  it.each(['older first', 'newer first'] as const)(
+    'ignores a superseded refusal after moving to another row (%s)',
+    async (order) => {
+      const { first, second, input, finish: oldWrite } = await submitPendingRename('Superseded A');
+      const newWrite = deferRename();
+      typeName(input, 'Latest submitted A');
+      submitName(input);
+      const otherInput = openRename(second);
+      typeName(otherInput, 'Independent B');
+
+      if (order === 'older first') {
+        await oldWrite('refused');
+        expect(within(first).queryByRole('alert')).not.toBeInTheDocument();
+        await newWrite('accepted');
+      } else {
+        await newWrite('accepted');
+        await oldWrite('refused');
+      }
+      expect(within(first).queryByRole('alert')).not.toBeInTheDocument();
+      expect(otherInput).toHaveValue('Independent B');
+      expect(otherInput).toHaveFocus();
+      expect(mockActions.renameConversation.mock.calls).toEqual([
+        ['conv-1', 'Superseded A'],
+        ['conv-1', 'Latest submitted A'],
+      ]);
+    }
+  );
 
   it('retires an Escape-dismissed generation so its late rejection cannot return or clear editing B', async () => {
-    const write = Promise.withResolvers<void>();
-    mockActions.renameConversation.mockReturnValueOnce(write.promise);
-    renderSurface({ pinned: true });
-    const [a, b] = await screen.findAllByTestId('conversation-item');
-    fireEvent.click(within(a).getByTestId('ai-rename-button'));
-    const input = within(a).getByTestId('ai-rename-input');
-    fireEvent.change(input, { target: { value: 'Dismissed pending A' } });
-    fireEvent.keyDown(input, { key: 'Enter' });
+    const { first, second, input, finish } = await submitPendingRename('Dismissed pending A');
     fireEvent.keyDown(input, { key: 'Escape' });
-    fireEvent.click(within(b).getByTestId('ai-rename-button'));
-    fireEvent.change(within(b).getByTestId('ai-rename-input'), {
-      target: { value: 'Keep editing B' },
-    });
-    await act(async () => {
-      write.reject(new Error('late refusal'));
-      await write.promise.catch(() => undefined);
-    });
-    expect(within(a).queryByRole('alert')).not.toBeInTheDocument();
-    expect(within(b).getByTestId('ai-rename-input')).toHaveValue('Keep editing B');
-    fireEvent.keyDown(within(b).getByTestId('ai-rename-input'), { key: 'Escape' });
-    fireEvent.click(within(a).getByTestId('ai-rename-button'));
-    expect(within(a).getByTestId('ai-rename-input')).toHaveValue('First conversation');
+    const otherInput = openRename(second);
+    typeName(otherInput, 'Keep editing B');
+    await finish('refused');
+    expect(within(first).queryByRole('alert')).not.toBeInTheDocument();
+    expect(otherInput).toHaveValue('Keep editing B');
+    expect(otherInput).toHaveFocus();
+    fireEvent.keyDown(otherInput, { key: 'Escape' });
+    expect(openRename(first)).toHaveValue('First conversation');
     expect(mockActions.renameConversation).toHaveBeenCalledOnce();
   });
 
@@ -655,20 +619,9 @@ describe('ChatHistorySurface', () => {
   });
 
   it('does not revive an editor removed by a deletion in another surface', async () => {
-    const write = Promise.withResolvers<void>();
-    mockActions.renameConversation.mockReturnValueOnce(write.promise);
-    const view = renderSurface({ pinned: true });
-    const row = (await screen.findAllByTestId('conversation-item'))[0];
-    fireEvent.click(within(row).getByTestId('ai-rename-button'));
-    fireEvent.change(within(row).getByTestId('ai-rename-input'), {
-      target: { value: 'Deleted draft' },
-    });
-    fireEvent.keyDown(within(row).getByTestId('ai-rename-input'), { key: 'Enter' });
+    const { view, finish } = await submitPendingRename('Deleted draft');
     view.rerender(<ChatHistorySurface {...view.props} conversations={[conversations[1]]} />);
-    await act(async () => {
-      write.resolve();
-      await write.promise;
-    });
+    await finish('accepted');
     expect(screen.queryByTestId('ai-rename-input')).not.toBeInTheDocument();
     expect(screen.getAllByTestId('conversation-item')).toHaveLength(1);
     expect(screen.getByText('Second conversation')).toBeInTheDocument();
