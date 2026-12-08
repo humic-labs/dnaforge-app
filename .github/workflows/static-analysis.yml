@@ -1,0 +1,181 @@
+name: Static analysis
+on:
+  pull_request:
+    branches:
+      - dev
+      - staging
+      - prod
+  merge_group:
+    branches:
+      - dev
+    types:
+      - checks_requested
+  push:
+    branches:
+      - dev
+permissions:
+  contents: read
+concurrency:
+  group: static-analysis-${{ github.workflow_ref }}-${{ github.event_name }}-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  eslint:
+    name: ESLint
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Setup pnpm
+        uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Run ESLint static analysis
+        run: node scripts/ci/static-analysis.mjs check --only eslint --out "$RUNNER_TEMP/static/eslint.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: static-analysis-eslint
+          path: ${{ runner.temp }}/static/eslint.json
+          if-no-files-found: warn
+          retention-days: 30
+  dependencies:
+    name: Architecture dependencies
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Setup pnpm
+        uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Run dependency-cruiser static analysis
+        run: node scripts/ci/static-analysis.mjs check --only dependencies --out "$RUNNER_TEMP/static/dependencies.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: static-analysis-dependencies
+          path: ${{ runner.temp }}/static/dependencies.json
+          if-no-files-found: warn
+          retention-days: 30
+  knip:
+    name: Unused code (Knip)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Setup pnpm
+        uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Run Knip static analysis
+        run: node scripts/ci/static-analysis.mjs check --only knip --out "$RUNNER_TEMP/static/knip.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: static-analysis-knip
+          path: ${{ runner.temp }}/static/knip.json
+          if-no-files-found: warn
+          retention-days: 30
+  ruff:
+    name: Python (Ruff)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: .nvmrc
+      - uses: astral-sh/setup-uv@caf0cab7a618c569241d31dcd442f54681755d39
+        with:
+          version: 0.13.5
+          enable-cache: true
+          cache-dependency-glob: apps/api/uv.lock
+          cache-suffix: ruff
+      - name: Run Ruff static analysis
+        run: node scripts/ci/static-analysis.mjs check --only ruff --out "$RUNNER_TEMP/static/ruff.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: static-analysis-ruff
+          path: ${{ runner.temp }}/static/ruff.json
+          if-no-files-found: warn
+          retention-days: 30
+  clippy:
+    name: Rust (Clippy)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      RUSTUP_TOOLCHAIN: '1.92.0'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: .nvmrc
+      - name: Install pinned Rust Clippy toolchain
+        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component clippy
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          shared-key: rust-clippy-1.92.0-${{ runner.os }}-${{ runner.arch }}
+      - name: Run Clippy static analysis
+        run: node scripts/ci/static-analysis.mjs check --only clippy --out "$RUNNER_TEMP/static/clippy.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: static-analysis-clippy
+          path: ${{ runner.temp }}/static/clippy.json
+          if-no-files-found: warn
+          retention-days: 30
+  static-analysis:
+    name: Static analysis
+    needs:
+      - eslint
+      - dependencies
+      - knip
+      - ruff
+      - clippy
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require all static-analysis jobs to succeed
+        env:
+          STATIC_NEEDS: ${{ toJSON(needs) }}
+        run: |
+          node -e '
+            const expected = ["eslint", "dependencies", "knip", "ruff", "clippy"];
+            const needs = JSON.parse(process.env.STATIC_NEEDS || "{}");
+            const failures = [];
+            for (const name of expected) {
+              const result = needs[name]?.result;
+              if (result !== "success") {
+                failures.push(`${name}: ${result ?? "missing"}`);
+              }
+            }
+            if (failures.length > 0) {
+              console.error(`Static analysis failed:\n- ${failures.join("\n- ")}`);
+              process.exit(1);
+            }
+            console.log(`All ${expected.length} static-analysis jobs succeeded.`);
+          '

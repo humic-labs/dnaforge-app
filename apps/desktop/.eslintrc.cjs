@@ -1,10 +1,6 @@
 module.exports = {
   root: true,
   extends: ['../../.eslintrc.js'],
-  parserOptions: {
-    project: './tsconfig.json',
-    tsconfigRootDir: __dirname,
-  },
   ignorePatterns: [
     'out/**/*',
     'dist/**/*',
@@ -18,10 +14,6 @@ module.exports = {
   overrides: [
     {
       files: ['src/main/**/*.ts', 'src/preload/**/*.ts'],
-      parserOptions: {
-        project: './tsconfig.node.json',
-        tsconfigRootDir: __dirname,
-      },
       rules: {
         '@typescript-eslint/no-require-imports': 'error',
         'no-console': 'off',
