@@ -1,3 +1,4 @@
+import { createWorkingCopyMigration, writeWorkingCopyRecord } from './working-copy-records';
 import { isForgePackageMetaPath } from '../shared/forge-package-path';
 import { parseTablePackageHead } from '../shared/table-package';
 import { publishTablePackageInMain, readTablePackageInMain } from './table-package';
@@ -9,7 +10,7 @@ import { assertCommittedDatabaseReadAllowed } from './workspace-sync-database-fe
 import { registerWorkspaceFileInDb } from './catalog-entity-registration';
 import { createHash, randomUUID } from 'node:crypto';
 import { lstatSync } from 'node:fs';
-import { access, mkdir, open, readFile, readdir, rename, rm } from 'node:fs/promises';
+import { open, readFile, readdir, rm } from 'node:fs/promises';
 import { basename, dirname, join, relative, isAbsolute } from 'node:path';
 import type Database from 'better-sqlite3';
 import { NativeFileDocumentOwner, type NativeFileDocumentRecord } from './file-document-owner';
@@ -102,91 +103,28 @@ export function createNativeFileDocuments(options: {
     }
     return result;
   };
-  const publishIdentity = async (
-    record: Pick<NativeFileDocumentRecord, 'documentId' | 'path' | 'dirty'>
-  ) => {
-    const directory = join(options.profileDirectory(), 'file-document-identities');
-    await mkdir(directory, { recursive: true, mode: 0o700 });
-    const path = identityPath(record.documentId),
-      temporary = `${path}.${randomUUID()}.tmp`;
-    const file = await open(temporary, 'wx', 0o600);
-    try {
-      await file.writeFile(
-        JSON.stringify({ documentId: record.documentId, path: record.path, dirty: record.dirty }),
-        'utf8'
-      );
-      await file.sync();
-    } finally {
-      await file.close();
-    }
-    try {
-      await rename(temporary, path);
-      await syncDirectory(directory);
-    } catch (error) {
-      await rm(temporary, { force: true });
-      throw error;
-    }
-  };
+  const publishIdentity = ({
+    documentId,
+    path,
+    dirty,
+  }: Pick<NativeFileDocumentRecord, 'documentId' | 'path' | 'dirty'>) =>
+    writeWorkingCopyRecord(identityPath(documentId), { documentId, path, dirty });
   const storeRecord = (record: NativeFileDocumentRecord) =>
     records(record.documentId, async () => {
       if (record.dirty) await publishIdentity(record);
-      const directory = join(options.profileDirectory(), 'file-document-drafts');
-      await mkdir(directory, { recursive: true, mode: 0o700 });
-      const path = recordPath(record.path),
-        temporary = `${path}.${randomUUID()}.tmp`;
-      const file = await open(temporary, 'wx', 0o600);
-      try {
-        await file.writeFile(JSON.stringify(record), 'utf8');
-        await file.sync();
-      } finally {
-        await file.close();
-      }
-      try {
-        await rename(temporary, path);
-        await syncDirectory(directory);
-        if (!record.dirty) await publishIdentity(record);
-      } catch (error) {
-        await rm(temporary, { force: true });
-        throw error;
-      }
+      await writeWorkingCopyRecord(recordPath(record.path), record);
+      if (!record.dirty) await publishIdentity(record);
     });
-  let migrationState: { pendingPaths: readonly string[] } | undefined;
+  const migration = createWorkingCopyMigration(
+    () => options.profileDirectory(),
+    'file-document-drafts',
+    'pendingPaths',
+    'The legacy file recovery migration record is invalid.'
+  );
   let finishMigration: (() => void) | undefined;
-  let migrationRunning = false;
   let migrationFinished = new Promise<void>((resolve) => {
     finishMigration = resolve;
   });
-  const migrationPath = () =>
-    join(options.profileDirectory(), 'file-document-drafts', 'legacy-migration-v1.json');
-  const currentMigration = async () => {
-    if (migrationRunning) return undefined;
-    if (migrationState) return migrationState;
-    try {
-      const input: unknown = JSON.parse(await readFile(migrationPath(), 'utf8'));
-      if (
-        !input ||
-        typeof input !== 'object' ||
-        !('complete' in input) ||
-        input.complete !== true ||
-        !('pendingPaths' in input) ||
-        !Array.isArray(input.pendingPaths) ||
-        input.pendingPaths.some((path) => typeof path !== 'string')
-      )
-        throw new Error('The legacy file recovery migration record is invalid.');
-      migrationState = { pendingPaths: input.pendingPaths as string[] };
-      return migrationState;
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-    }
-    try {
-      await access(join(options.profileDirectory(), 'IndexedDB'));
-      return undefined;
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-      migrationState = { pendingPaths: [] };
-      return migrationState;
-    }
-  };
   const waitForMigration = async () => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
@@ -211,24 +149,24 @@ export function createNativeFileDocuments(options: {
   return new NativeFileDocumentOwner({
     normalizePath: workspaceMutationRootIdentity,
     beginLegacyMigration() {
-      if (migrationRunning) return;
-      migrationRunning = true;
+      if (migration.running) return;
+      migration.begin();
       migrationFinished = new Promise<void>((resolve) => {
         finishMigration = resolve;
       });
     },
     async beforeExecute(path, client) {
-      let state = await currentMigration();
+      let state = await migration.pending();
       if (!state && client === 'renderer') {
         await waitForMigration();
-        state = await currentMigration();
+        state = await migration.pending();
       }
       if (!state)
         throw new Error(
           'LEGACY_FILE_DRAFT_MIGRATION_REQUIRED: Start the desktop once to transfer its earlier file recovery records.'
         );
       if (
-        state.pendingPaths.some(
+        state.some(
           (candidate) =>
             workspaceMutationRootIdentity(candidate) === workspaceMutationRootIdentity(path)
         )
@@ -243,21 +181,7 @@ export function createNativeFileDocuments(options: {
         pendingPaths.some((path) => typeof path !== 'string' || !isAbsolute(path))
       )
         throw new Error('Invalid legacy file migration results.');
-      const directory = join(options.profileDirectory(), 'file-document-drafts');
-      await mkdir(directory, { recursive: true, mode: 0o700 });
-      const path = migrationPath(),
-        temporary = `${path}.${randomUUID()}.tmp`;
-      const file = await open(temporary, 'wx', 0o600);
-      try {
-        await file.writeFile(JSON.stringify({ version: 1, complete: true, pendingPaths }), 'utf8');
-        await file.sync();
-      } finally {
-        await file.close();
-      }
-      await rename(temporary, path);
-      await syncDirectory(directory);
-      migrationState = { pendingPaths: [...pendingPaths] };
-      migrationRunning = false;
+      await migration.complete(pendingPaths, 'retain-temporary');
       finishMigration?.();
     },
     resolveIdentity,
@@ -402,15 +326,15 @@ export function createNativeFileDocuments(options: {
       return moved;
     },
     async assertRecoveryClean(path) {
-      let legacy = await currentMigration();
-      if (!legacy && migrationRunning) {
+      let legacy = await migration.pending();
+      if (!legacy && migration.running) {
         await waitForMigration();
-        legacy = await currentMigration();
+        legacy = await migration.pending();
       }
       const canonical = workspaceMutationRootIdentity(path);
       if (
         !legacy ||
-        legacy.pendingPaths.some((candidate) => {
+        legacy.some((candidate) => {
           const pending = workspaceMutationRootIdentity(candidate);
           return (
             pending === canonical || pending.startsWith(canonical.replace(/[\\/]+$/, '') + '/')
