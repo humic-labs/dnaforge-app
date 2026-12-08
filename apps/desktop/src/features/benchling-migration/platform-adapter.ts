@@ -1,6 +1,7 @@
 import type { PlatformBridge } from '../../platform';
 import { isActiveLinkedItemRecoveryState } from '../../shared/benchling-migration';
 import type {
+  BenchlingMigrationExportAction,
   BenchlingMigrationReportView,
   BenchlingMigrationRunView,
 } from '../../shared/benchling-migration-ipc';
@@ -101,6 +102,29 @@ export function createBenchlingMigrationWizardBridge(
     runId: string,
     action: (runId: string) => Promise<BenchlingMigrationRunView>
   ) => observeCompletedUserMigration(await viewForRun(await action(runId)));
+
+  const importExports = async (
+    action: BenchlingMigrationExportAction,
+    runId: string,
+    sourcePaths?: string[]
+  ) => {
+    const { run } = await platform[action]({
+      runId,
+      ...(sourcePaths ? { sourcePaths } : {}),
+    });
+    if (!run) {
+      const detail = await platform.getHistoryDetail(runId);
+      if (detail.report) reports.set(runId, detail.report);
+      return detail;
+    }
+    reports.delete(runId);
+    if (run.state === 'unlocked') {
+      const detail = await platform.getHistoryDetail(runId);
+      if (detail.report) reports.set(runId, detail.report);
+      return observeCompletedUserMigration(detail);
+    }
+    return observeCompletedUserMigration(await viewForRun(run));
+  };
 
   const clear = (runId: string) => {
     reports.delete(runId);
@@ -206,48 +230,16 @@ export function createBenchlingMigrationWizardBridge(
       return run ? observeCompletedUserMigration(await viewForRun(run)) : emptyView();
     },
 
-    async appendWorkspaceExports(runId, sourcePaths) {
-      const { run } = await platform.appendWorkspaceExports({
-        runId,
-        ...(sourcePaths ? { sourcePaths } : {}),
-      });
-      if (!run) {
-        const detail = await platform.getHistoryDetail(runId);
-        if (detail.report) reports.set(runId, detail.report);
-        return detail;
-      }
-      reports.delete(runId);
-      if (run.state === 'unlocked') {
-        const detail = await platform.getHistoryDetail(runId);
-        if (detail.report) reports.set(runId, detail.report);
-        return observeCompletedUserMigration(detail);
-      }
-      return observeCompletedUserMigration(await viewForRun(run));
-    },
+    appendWorkspaceExports: (runId, sourcePaths) =>
+      importExports('appendWorkspaceExports', runId, sourcePaths),
 
     async resolveImportDecision(runId, attemptId, decision) {
       const { run } = await platform.resolveImportDecision({ runId, attemptId, decision });
       return observeCompletedUserMigration(await viewForRun(run));
     },
 
-    async addLinkedItemExports(runId, sourcePaths) {
-      const { run } = await platform.addLinkedItemExports({
-        runId,
-        ...(sourcePaths ? { sourcePaths } : {}),
-      });
-      if (!run) {
-        const detail = await platform.getHistoryDetail(runId);
-        if (detail.report) reports.set(runId, detail.report);
-        return detail;
-      }
-      reports.delete(runId);
-      if (run.state === 'unlocked') {
-        const detail = await platform.getHistoryDetail(runId);
-        if (detail.report) reports.set(runId, detail.report);
-        return observeCompletedUserMigration(detail);
-      }
-      return observeCompletedUserMigration(await viewForRun(run));
-    },
+    addLinkedItemExports: (runId, sourcePaths) =>
+      importExports('addLinkedItemExports', runId, sourcePaths),
 
     async openLinkedItemRecoveryLocation(runId, kind, sourceId) {
       await platform.openLinkedItemRecoveryLocation({ runId, kind, sourceId });

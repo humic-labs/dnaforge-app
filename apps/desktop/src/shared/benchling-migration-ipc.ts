@@ -380,10 +380,13 @@ function reviewedTablesFromRequest(record: Record<string, unknown>): {
   return { reviewedTables };
 }
 
-export function parseBenchlingMigrationAddLinkedItemExportsRequest(
+export type BenchlingMigrationExportAction = 'addLinkedItemExports' | 'appendWorkspaceExports';
+
+export function parseBenchlingMigrationExportRequest(
+  action: BenchlingMigrationExportAction,
   value: unknown
 ): BenchlingMigrationAddLinkedItemExportsRequest {
-  const record = requireRecord(value, 'addLinkedItemExports request must be an object.');
+  const record = requireRecord(value, `${action} request must be an object.`);
   const keys = Object.keys(record)
     .filter((key) => key !== 'reviewedTables')
     .sort();
@@ -393,7 +396,7 @@ export function parseBenchlingMigrationAddLinkedItemExportsRequest(
       (keys.length === 2 && keys[0] === 'runId' && keys[1] === 'sourcePaths')
     )
   ) {
-    throw new Error('addLinkedItemExports request must contain runId and optional sourcePaths.');
+    throw new Error(`${action} request must contain runId and optional sourcePaths.`);
   }
   const runId = parseBenchlingMigrationRunId(record.runId);
   const reviewedTables = reviewedTablesFromRequest(record);
@@ -415,39 +418,16 @@ export function parseBenchlingMigrationAddLinkedItemExportsRequest(
   };
 }
 
+export function parseBenchlingMigrationAddLinkedItemExportsRequest(
+  value: unknown
+): BenchlingMigrationAddLinkedItemExportsRequest {
+  return parseBenchlingMigrationExportRequest('addLinkedItemExports', value);
+}
+
 export function parseBenchlingMigrationAppendWorkspaceExportsRequest(
   value: unknown
 ): BenchlingMigrationAppendWorkspaceExportsRequest {
-  const record = requireRecord(value, 'appendWorkspaceExports request must be an object.');
-  const keys = Object.keys(record)
-    .filter((key) => key !== 'reviewedTables')
-    .sort();
-  if (
-    !(
-      (keys.length === 1 && keys[0] === 'runId') ||
-      (keys.length === 2 && keys[0] === 'runId' && keys[1] === 'sourcePaths')
-    )
-  ) {
-    throw new Error('appendWorkspaceExports request must contain runId and optional sourcePaths.');
-  }
-  const runId = parseBenchlingMigrationRunId(record.runId);
-  const reviewedTables = reviewedTablesFromRequest(record);
-  if (!Object.prototype.hasOwnProperty.call(record, 'sourcePaths'))
-    return { runId, ...reviewedTables };
-  if (
-    !Array.isArray(record.sourcePaths) ||
-    record.sourcePaths.length === 0 ||
-    record.sourcePaths.length > BENCHLING_MIGRATION_MAX_LINKED_ITEM_EXPORT_FILES
-  ) {
-    throw new Error(
-      `sourcePaths must contain 1 to ${BENCHLING_MIGRATION_MAX_LINKED_ITEM_EXPORT_FILES} Benchling ZIP paths.`
-    );
-  }
-  return {
-    runId,
-    ...reviewedTables,
-    sourcePaths: record.sourcePaths.map(parseBenchlingMigrationDroppedLinkedItemExportPath),
-  };
+  return parseBenchlingMigrationExportRequest('appendWorkspaceExports', value);
 }
 
 export function parseBenchlingMigrationResolveImportDecisionRequest(
