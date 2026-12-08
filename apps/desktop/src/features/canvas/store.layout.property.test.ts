@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as fc from 'fast-check';
-import {
-  migratePersistedCanvasState,
-  partializeCanvasState,
-  useCanvasStore,
-} from './store';
+import { migratePersistedCanvasState, partializeCanvasState, useCanvasStore } from './store';
 import type { CanvasState, LayoutNode, TabType } from './types';
 
 function collectLeafPanelIds(node: LayoutNode): string[] {
@@ -29,7 +25,9 @@ function assertLayoutNodeValid(node: LayoutNode): void {
   }
 }
 
-function assertCanvasInvariants(state: Pick<CanvasState, 'panels' | 'layout' | 'focusedPanelId'>): void {
+function assertCanvasInvariants(
+  state: Pick<CanvasState, 'panels' | 'layout' | 'focusedPanelId'>
+): void {
   assertLayoutNodeValid(state.layout);
   const treePanelIds = collectLeafPanelIds(state.layout);
   const panelKeys = Object.keys(state.panels);
@@ -61,413 +59,286 @@ interface CanvasModel {
   nextEntitySeq: number;
 }
 
-interface CanvasReal {
-  store: typeof useCanvasStore;
+type ReadCanvas = typeof useCanvasStore.getState;
+
+function layoutCommand(
+  description: string,
+  apply: (getState: ReadCanvas, model: CanvasModel) => void,
+  eligible: (state: ReturnType<ReadCanvas>) => boolean = () => true
+): fc.Command<CanvasModel, ReadCanvas> {
+  return {
+    check: () => eligible(useCanvasStore.getState()),
+    run(model, getState) {
+      apply(getState, model);
+      assertCanvasInvariants(getState());
+    },
+    toString: () => description,
+  };
+}
+
+function totalTabs(state: CanvasState): number {
+  return Object.values(state.panels).reduce((count, panel) => count + panel.tabs.length, 0);
 }
 
 function pickFrom<T>(items: readonly T[], indexSeed: number): T {
   return items[Math.abs(indexSeed) % items.length];
 }
 
-class OpenInFocusedPanelCmd implements fc.Command<CanvasModel, CanvasReal> {
-  constructor(
-    private readonly kind: 'file' | 'page' | 'design' | 'chat' | 'sequence',
-    private readonly reuseSlot: number | null
-  ) {}
-
-  check(): boolean {
-    return true;
-  }
-
-  run(model: CanvasModel, real: CanvasReal): void {
-    const seqNum = this.reuseSlot ?? model.nextEntitySeq++;
-    const api = real.store.getState();
-    if (this.kind === 'sequence') {
+function openInFocusedPanel(
+  kind: 'file' | 'page' | 'design' | 'chat' | 'sequence',
+  reuseSlot: number | null
+) {
+  return layoutCommand(`OpenInFocusedPanel(${kind}, reuse=${reuseSlot})`, (getState, model) => {
+    const seqNum = reuseSlot ?? model.nextEntitySeq++;
+    const api = getState();
+    if (kind === 'sequence') {
       const docId = `seq-doc-${seqNum}`;
       api.openInFocusedPanel('sequence', docId, `Seq ${seqNum}`, {
         sequenceDocument: { kind: 'indexed-sequence', documentId: docId },
       });
-    } else if (this.kind === 'file') {
+    } else if (kind === 'file') {
       api.openInFocusedPanel('file', `/ws/dir/file-${seqNum}.txt`, `file-${seqNum}.txt`);
     } else {
-      api.openInFocusedPanel(this.kind, `${this.kind}-${seqNum}`, `${this.kind} ${seqNum}`);
+      api.openInFocusedPanel(kind, `${kind}-${seqNum}`, `${kind} ${seqNum}`);
     }
-    assertCanvasInvariants(real.store.getState());
-  }
-
-  toString(): string {
-    return `OpenInFocusedPanel(${this.kind}, reuse=${this.reuseSlot})`;
-  }
+  });
 }
 
-class SplitPanelCmd implements fc.Command<CanvasModel, CanvasReal> {
-  constructor(
-    private readonly panelSeed: number,
-    private readonly direction: 'horizontal' | 'vertical'
-  ) {}
-
-  check(_model: CanvasModel): boolean {
-    return Object.keys(useCanvasStore.getState().panels).length < 6;
-  }
-
-  run(_model: CanvasModel, real: CanvasReal): void {
-    const state = real.store.getState();
-    const panelIds = Object.keys(state.panels);
-    if (panelIds.length >= 6) return;
-    const target = pickFrom(panelIds, this.panelSeed);
-    const created = state.splitPanel(target, this.direction);
-    expect(created.length).toBeGreaterThan(0);
-    assertCanvasInvariants(real.store.getState());
-  }
-
-  toString(): string {
-    return `SplitPanel(${this.panelSeed}, ${this.direction})`;
-  }
+function splitPanel(panelSeed: number, direction: 'horizontal' | 'vertical') {
+  return layoutCommand(
+    `SplitPanel(${panelSeed}, ${direction})`,
+    (getState) => {
+      const state = getState();
+      const panelIds = Object.keys(state.panels);
+      const target = pickFrom(panelIds, panelSeed);
+      const created = state.splitPanel(target, direction);
+      expect(created.length).toBeGreaterThan(0);
+      expect(getState().focusedPanelId).toBe(created);
+      expect(collectLeafPanelIds(getState().layout)).toEqual(
+        collectLeafPanelIds(state.layout).flatMap((id) =>
+          id === target ? [target, created] : [id]
+        )
+      );
+    },
+    (state) => Object.keys(state.panels).length < 6
+  );
 }
 
-class ClosePanelCmd implements fc.Command<CanvasModel, CanvasReal> {
-  constructor(private readonly panelSeed: number) {}
-
-  check(): boolean {
-    return true;
-  }
-
-  run(_model: CanvasModel, real: CanvasReal): void {
-    const state = real.store.getState();
+function closePanel(panelSeed: number) {
+  return layoutCommand(`ClosePanel(${panelSeed})`, (getState) => {
+    const state = getState();
     const panelIds = Object.keys(state.panels);
-    const target = pickFrom(panelIds, this.panelSeed);
-    const countBefore = panelIds.length;
+    const target = pickFrom(panelIds, panelSeed);
     state.closePanel(target);
-    const after = real.store.getState();
-    if (countBefore === 1) {
+    const after = getState();
+    expect(Object.keys(after.panels)).toHaveLength(Math.max(1, panelIds.length - 1));
+  });
+}
+
+function mergePanels(srcSeed: number, dstSeed: number) {
+  return layoutCommand(
+    `MergePanels(${srcSeed} -> ${dstSeed})`,
+    (getState) => {
+      const state = getState();
+      const panelIds = Object.keys(state.panels);
+      const src = pickFrom(panelIds, srcSeed);
+      const others = panelIds.filter((id) => id !== src);
+      const dst = pickFrom(others, dstSeed);
+      const totalTabsBefore = totalTabs(state);
+      state.mergePanels(src, dst);
+      const after = getState();
+      expect(totalTabs(after)).toBe(totalTabsBefore);
+      expect(after.panels[src]).toBeUndefined();
+    },
+    (state) => Object.keys(state.panels).length >= 2
+  );
+}
+
+function joinAllPanels() {
+  return layoutCommand(
+    'JoinAllPanels()',
+    (getState) => {
+      const before = getState();
+      const totalTabsBefore = totalTabs(before);
+      before.joinAllPanels();
+      const after = getState();
       expect(Object.keys(after.panels).length).toBe(1);
-    } else {
-      expect(Object.keys(after.panels).length).toBe(countBefore - 1);
+      expect(totalTabs(after)).toBe(totalTabsBefore);
+    },
+    (state) => Object.keys(state.panels).length >= 2
+  );
+}
+
+function moveTab(
+  fromSeed: number,
+  toSeed: number,
+  tabSeed: number,
+  useIndex: boolean,
+  indexSeed: number
+) {
+  return layoutCommand(
+    `MoveTab(useIndex=${useIndex})`,
+    (getState) => {
+      const state = getState();
+      const panelIds = Object.keys(state.panels);
+      const withTabs = panelIds.filter((id) => state.panels[id].tabs.length > 0);
+
+      const fromId = pickFrom(withTabs, fromSeed);
+      const toId = pickFrom(panelIds, toSeed);
+      const tab = pickFrom(state.panels[fromId].tabs, tabSeed);
+      const totalTabsBefore = totalTabs(state);
+
+      if (useIndex) {
+        const insertIdx = indexSeed < 0 ? null : indexSeed % (state.panels[toId].tabs.length + 1);
+        state.moveTabAtIndex(fromId, toId, tab.id, insertIdx);
+      } else {
+        state.moveTab(fromId, toId, tab.id);
+      }
+
+      const after = getState();
+      expect(totalTabs(after)).toBe(totalTabsBefore);
+    },
+    (state) => {
+      const panels = Object.values(state.panels);
+      return panels.length >= 2 && panels.some((p) => p.tabs.length > 0);
     }
-    assertCanvasInvariants(after);
-  }
-
-  toString(): string {
-    return `ClosePanel(${this.panelSeed})`;
-  }
+  );
 }
 
-class MergePanelsCmd implements fc.Command<CanvasModel, CanvasReal> {
-  constructor(
-    private readonly srcSeed: number,
-    private readonly dstSeed: number
-  ) {}
+function reorderTab(panelSeed: number, tabSeed: number, newIndexSeed: number) {
+  return layoutCommand(
+    'ReorderTab()',
+    (getState) => {
+      const state = getState();
+      const candidates = Object.values(state.panels).filter((p) => p.tabs.length >= 2);
+      const panel = pickFrom(candidates, panelSeed);
+      const tab = pickFrom(panel.tabs, tabSeed);
+      const newIndex = Math.abs(newIndexSeed) % panel.tabs.length;
+      const expected = panel.tabs.filter((t) => t.id !== tab.id).map((t) => t.id);
+      expected.splice(newIndex, 0, tab.id);
 
-  check(): boolean {
-    return Object.keys(useCanvasStore.getState().panels).length >= 2;
-  }
-
-  run(_model: CanvasModel, real: CanvasReal): void {
-    const state = real.store.getState();
-    const panelIds = Object.keys(state.panels);
-    if (panelIds.length < 2) return;
-    const src = pickFrom(panelIds, this.srcSeed);
-    const others = panelIds.filter((id) => id !== src);
-    const dst = pickFrom(others, this.dstSeed);
-    const totalTabsBefore = Object.values(state.panels).reduce((s, p) => s + p.tabs.length, 0);
-    state.mergePanels(src, dst);
-    const after = real.store.getState();
-    const totalTabsAfter = Object.values(after.panels).reduce((s, p) => s + p.tabs.length, 0);
-    expect(totalTabsAfter).toBe(totalTabsBefore);
-    expect(after.panels[src]).toBeUndefined();
-    assertCanvasInvariants(after);
-  }
-
-  toString(): string {
-    return `MergePanels(${this.srcSeed} -> ${this.dstSeed})`;
-  }
+      state.reorderTab(panel.id, tab.id, newIndex);
+      const after = getState();
+      expect(after.panels[panel.id].tabs.map((t) => t.id)).toEqual(expected);
+    },
+    (state) => Object.values(state.panels).some((p) => p.tabs.length >= 2)
+  );
 }
 
-class JoinAllPanelsCmd implements fc.Command<CanvasModel, CanvasReal> {
-  check(): boolean {
-    return Object.keys(useCanvasStore.getState().panels).length >= 2;
-  }
-
-  run(_model: CanvasModel, real: CanvasReal): void {
-    const before = real.store.getState();
-    const totalTabsBefore = Object.values(before.panels).reduce((s, p) => s + p.tabs.length, 0);
-    before.joinAllPanels();
-    const after = real.store.getState();
-    expect(Object.keys(after.panels).length).toBe(1);
-    const totalTabsAfter = Object.values(after.panels).reduce((s, p) => s + p.tabs.length, 0);
-    expect(totalTabsAfter).toBe(totalTabsBefore);
-    assertCanvasInvariants(after);
-  }
-
-  toString(): string {
-    return 'JoinAllPanels()';
-  }
+function closeActiveTab() {
+  return layoutCommand('CloseActiveTab()', (getState) => {
+    getState().closeActiveTab();
+  });
 }
 
-class MoveTabCmd implements fc.Command<CanvasModel, CanvasReal> {
-  constructor(
-    private readonly fromSeed: number,
-    private readonly toSeed: number,
-    private readonly tabSeed: number,
-    private readonly useIndex: boolean,
-    private readonly indexSeed: number
-  ) {}
+function reopenLastClosedTab() {
+  return layoutCommand('ReopenLastClosedTab()', (getState) => {
+    getState().reopenLastClosedTab();
+  });
+}
 
-  check(): boolean {
-    const panels = Object.values(useCanvasStore.getState().panels);
-    return panels.length >= 2 && panels.some((p) => p.tabs.length > 0);
-  }
+function closeBulkTabs(mode: 'other' | 'right' | 'all', panelSeed: number, tabSeed: number) {
+  return layoutCommand(
+    `CloseBulkTabs(${mode})`,
+    (getState) => {
+      const state = getState();
+      const withTabs = Object.values(state.panels).filter((p) => p.tabs.length > 0);
+      const panel = pickFrom(withTabs, panelSeed);
+      const tab = pickFrom(panel.tabs, tabSeed);
 
-  run(_model: CanvasModel, real: CanvasReal): void {
-    const state = real.store.getState();
-    const panelIds = Object.keys(state.panels);
-    const withTabs = panelIds.filter((id) => state.panels[id].tabs.length > 0);
-    if (panelIds.length < 2 || withTabs.length === 0) return;
+      let expected: string[];
+      if (mode === 'other') {
+        expected = [tab.id];
+        state.closeOtherTabs(panel.id, tab.id);
+      } else if (mode === 'right') {
+        expected = panel.tabs.slice(0, panel.tabs.indexOf(tab) + 1).map((t) => t.id);
+        state.closeTabsToRight(panel.id, tab.id);
+      } else {
+        expected = [];
+        state.closeAllTabs(panel.id);
+      }
+      expect((getState().panels[panel.id]?.tabs ?? []).map((t) => t.id)).toEqual(expected);
+    },
+    (state) => Object.values(state.panels).some((p) => p.tabs.length > 0)
+  );
+}
 
-    const fromId = pickFrom(withTabs, this.fromSeed);
-    const toId = pickFrom(panelIds, this.toSeed);
-    const tab = pickFrom(state.panels[fromId].tabs, this.tabSeed);
-    const totalTabsBefore = Object.values(state.panels).reduce((s, p) => s + p.tabs.length, 0);
+function splitAndMoveTab(
+  targetSeed: number,
+  fromSeed: number,
+  tabSeed: number,
+  direction: 'up' | 'down' | 'left' | 'right'
+) {
+  return layoutCommand(
+    `SplitAndMoveTab(${direction})`,
+    (getState) => {
+      const state = getState();
+      const panelIds = Object.keys(state.panels);
+      const withTabs = panelIds.filter((id) => state.panels[id].tabs.length > 0);
 
-    if (this.useIndex) {
-      const insertIdx =
-        this.indexSeed < 0 ? null : this.indexSeed % (state.panels[toId].tabs.length + 1);
-      state.moveTabAtIndex(fromId, toId, tab.id, insertIdx);
-    } else {
-      state.moveTab(fromId, toId, tab.id);
+      const fromId = pickFrom(withTabs, fromSeed);
+      const targetId = pickFrom(panelIds, targetSeed);
+      const tab = pickFrom(state.panels[fromId].tabs, tabSeed);
+      const totalTabsBefore = totalTabs(state);
+
+      state.splitAndMoveTab(targetId, direction, fromId, tab.id);
+
+      const after = getState();
+      expect(totalTabs(after)).toBe(totalTabsBefore);
+    },
+    (state) => {
+      const panels = Object.values(state.panels);
+      return panels.length < 6 && panels.some((p) => p.tabs.length > 0);
     }
-
-    const after = real.store.getState();
-    const totalTabsAfter = Object.values(after.panels).reduce((s, p) => s + p.tabs.length, 0);
-    expect(totalTabsAfter).toBe(totalTabsBefore);
-    assertCanvasInvariants(after);
-  }
-
-  toString(): string {
-    return `MoveTab(useIndex=${this.useIndex})`;
-  }
+  );
 }
 
-class ReorderTabCmd implements fc.Command<CanvasModel, CanvasReal> {
-  constructor(
-    private readonly panelSeed: number,
-    private readonly tabSeed: number,
-    private readonly newIndexSeed: number
-  ) {}
+function retargetTab(panelSeed: number, tabSeed: number, newKind: 'file' | 'page') {
+  return layoutCommand(
+    `RetargetTab(${newKind})`,
+    (getState, model) => {
+      const state = getState();
+      const withTabs = Object.values(state.panels).filter((p) => p.tabs.length > 0);
+      const panel = pickFrom(withTabs, panelSeed);
+      const tab = pickFrom(panel.tabs, tabSeed);
+      const idNum = model.nextEntitySeq++;
+      const entityId =
+        newKind === 'file' ? `/ws/dir/retargeted-${idNum}.txt` : `page-retargeted-${idNum}`;
 
-  check(): boolean {
-    return Object.values(useCanvasStore.getState().panels).some((p) => p.tabs.length >= 2);
-  }
-
-  run(_model: CanvasModel, real: CanvasReal): void {
-    const state = real.store.getState();
-    const candidates = Object.values(state.panels).filter((p) => p.tabs.length >= 2);
-    if (candidates.length === 0) return;
-    const panel = pickFrom(candidates, this.panelSeed);
-    const tab = pickFrom(panel.tabs, this.tabSeed);
-    const newIndex = Math.abs(this.newIndexSeed) % panel.tabs.length;
-    const beforeIds = panel.tabs.map((t) => t.id).sort();
-
-    state.reorderTab(panel.id, tab.id, newIndex);
-    const after = real.store.getState();
-    const afterIds = after.panels[panel.id].tabs.map((t) => t.id).sort();
-    expect(afterIds).toEqual(beforeIds);
-    assertCanvasInvariants(after);
-  }
-
-  toString(): string {
-    return 'ReorderTab()';
-  }
+      state.retargetTab(panel.id, tab.id, { type: newKind, entityId }, { label: `Tab ${idNum}` });
+      const after = getState();
+      const updated = after.panels[panel.id].tabs.find((t) => t.id === tab.id);
+      expect(updated?.entityId).toBe(entityId);
+    },
+    (state) => Object.values(state.panels).some((p) => p.tabs.length > 0)
+  );
 }
 
-class CloseActiveTabCmd implements fc.Command<CanvasModel, CanvasReal> {
-  check(): boolean {
-    return true;
-  }
-
-  run(_model: CanvasModel, real: CanvasReal): void {
-    real.store.getState().closeActiveTab();
-    assertCanvasInvariants(real.store.getState());
-  }
-
-  toString(): string {
-    return 'CloseActiveTab()';
-  }
+function retargetUnderPath(swap: boolean) {
+  return layoutCommand(`RetargetUnderPath(swap=${swap})`, (getState) => {
+    const fromPath = swap ? '/ws/moved' : '/ws/dir';
+    const toPath = swap ? '/ws/dir' : '/ws/moved';
+    getState().retargetTabsUnderPath(fromPath, toPath);
+  });
 }
 
-class ReopenLastClosedTabCmd implements fc.Command<CanvasModel, CanvasReal> {
-  check(): boolean {
-    return true;
-  }
-
-  run(_model: CanvasModel, real: CanvasReal): void {
-    real.store.getState().reopenLastClosedTab();
-    assertCanvasInvariants(real.store.getState());
-  }
-
-  toString(): string {
-    return 'ReopenLastClosedTab()';
-  }
-}
-
-class CloseBulkTabsCmd implements fc.Command<CanvasModel, CanvasReal> {
-  constructor(
-    private readonly mode: 'other' | 'right' | 'all',
-    private readonly panelSeed: number,
-    private readonly tabSeed: number
-  ) {}
-
-  check(): boolean {
-    return Object.values(useCanvasStore.getState().panels).some((p) => p.tabs.length > 0);
-  }
-
-  run(_model: CanvasModel, real: CanvasReal): void {
-    const state = real.store.getState();
-    const withTabs = Object.values(state.panels).filter((p) => p.tabs.length > 0);
-    if (withTabs.length === 0) return;
-    const panel = pickFrom(withTabs, this.panelSeed);
-    const tab = pickFrom(panel.tabs, this.tabSeed);
-
-    if (this.mode === 'other') {
-      state.closeOtherTabs(panel.id, tab.id);
-    } else if (this.mode === 'right') {
-      state.closeTabsToRight(panel.id, tab.id);
-    } else {
-      state.closeAllTabs(panel.id);
-    }
-    assertCanvasInvariants(real.store.getState());
-  }
-
-  toString(): string {
-    return `CloseBulkTabs(${this.mode})`;
-  }
-}
-
-class SplitAndMoveTabCmd implements fc.Command<CanvasModel, CanvasReal> {
-  constructor(
-    private readonly targetSeed: number,
-    private readonly fromSeed: number,
-    private readonly tabSeed: number,
-    private readonly direction: 'up' | 'down' | 'left' | 'right'
-  ) {}
-
-  check(): boolean {
-    const panels = Object.values(useCanvasStore.getState().panels);
-    return panels.length < 6 && panels.some((p) => p.tabs.length > 0);
-  }
-
-  run(_model: CanvasModel, real: CanvasReal): void {
-    const state = real.store.getState();
+function focusPanel(panelSeed: number) {
+  return layoutCommand('FocusPanel()', (getState) => {
+    const state = getState();
     const panelIds = Object.keys(state.panels);
-    const withTabs = panelIds.filter((id) => state.panels[id].tabs.length > 0);
-    if (panelIds.length >= 6 || withTabs.length === 0) return;
-
-    const fromId = pickFrom(withTabs, this.fromSeed);
-    const targetId = pickFrom(panelIds, this.targetSeed);
-    const tab = pickFrom(state.panels[fromId].tabs, this.tabSeed);
-    const totalTabsBefore = Object.values(state.panels).reduce((s, p) => s + p.tabs.length, 0);
-
-    state.splitAndMoveTab(targetId, this.direction, fromId, tab.id);
-
-    const after = real.store.getState();
-    const totalTabsAfter = Object.values(after.panels).reduce((s, p) => s + p.tabs.length, 0);
-    expect(totalTabsAfter).toBe(totalTabsBefore);
-    assertCanvasInvariants(after);
-  }
-
-  toString(): string {
-    return `SplitAndMoveTab(${this.direction})`;
-  }
-}
-
-class RetargetTabCmd implements fc.Command<CanvasModel, CanvasReal> {
-  constructor(
-    private readonly panelSeed: number,
-    private readonly tabSeed: number,
-    private readonly newKind: 'file' | 'page'
-  ) {}
-
-  check(): boolean {
-    return Object.values(useCanvasStore.getState().panels).some((p) => p.tabs.length > 0);
-  }
-
-  run(model: CanvasModel, real: CanvasReal): void {
-    const state = real.store.getState();
-    const withTabs = Object.values(state.panels).filter((p) => p.tabs.length > 0);
-    if (withTabs.length === 0) return;
-    const panel = pickFrom(withTabs, this.panelSeed);
-    const tab = pickFrom(panel.tabs, this.tabSeed);
-    const idNum = model.nextEntitySeq++;
-    const entityId =
-      this.newKind === 'file' ? `/ws/dir/retargeted-${idNum}.txt` : `page-retargeted-${idNum}`;
-
-    state.retargetTab(panel.id, tab.id, { type: this.newKind, entityId }, { label: `Tab ${idNum}` });
-    const after = real.store.getState();
-    const updated = after.panels[panel.id].tabs.find((t) => t.id === tab.id);
-    expect(updated?.entityId).toBe(entityId);
-    assertCanvasInvariants(after);
-  }
-
-  toString(): string {
-    return `RetargetTab(${this.newKind})`;
-  }
-}
-
-class RetargetUnderPathCmd implements fc.Command<CanvasModel, CanvasReal> {
-  constructor(private readonly swap: boolean) {}
-
-  check(): boolean {
-    return true;
-  }
-
-  run(_model: CanvasModel, real: CanvasReal): void {
-    const fromPath = this.swap ? '/ws/moved' : '/ws/dir';
-    const toPath = this.swap ? '/ws/dir' : '/ws/moved';
-    real.store.getState().retargetTabsUnderPath(fromPath, toPath);
-    assertCanvasInvariants(real.store.getState());
-  }
-
-  toString(): string {
-    return `RetargetUnderPath(swap=${this.swap})`;
-  }
-}
-
-class FocusPanelCmd implements fc.Command<CanvasModel, CanvasReal> {
-  constructor(private readonly panelSeed: number) {}
-
-  check(): boolean {
-    return true;
-  }
-
-  run(_model: CanvasModel, real: CanvasReal): void {
-    const state = real.store.getState();
-    const panelIds = Object.keys(state.panels);
-    const target = pickFrom(panelIds, this.panelSeed);
+    const target = pickFrom(panelIds, panelSeed);
     state.focusPanel(target);
-    expect(real.store.getState().focusedPanelId).toBe(target);
-    assertCanvasInvariants(real.store.getState());
-  }
-
-  toString(): string {
-    return 'FocusPanel()';
-  }
+    expect(getState().focusedPanelId).toBe(target);
+  });
 }
 
-class PartializeMigrateCheckCmd implements fc.Command<CanvasModel, CanvasReal> {
-  check(): boolean {
-    return true;
-  }
-
-  run(_model: CanvasModel, real: CanvasReal): void {
-    const state = real.store.getState();
+function partializeMigrateCheck() {
+  return layoutCommand('PartializeMigrateCheck()', (getState) => {
+    const state = getState();
     const persisted = JSON.parse(JSON.stringify(partializeCanvasState(state)));
     const migrated = migratePersistedCanvasState(persisted, 8);
     assertCanvasInvariants(migrated);
-  }
-
-  toString(): string {
-    return 'PartializeMigrateCheck()';
-  }
+  });
 }
 
 describe('useCanvasStore layout and persistence properties', () => {
@@ -483,18 +354,18 @@ describe('useCanvasStore layout and persistence properties', () => {
         ),
         reuseSlot: fc.option(fc.integer({ min: 0, max: 3 }), { nil: null }),
       })
-      .map((s) => new OpenInFocusedPanelCmd(s.kind, s.reuseSlot)),
+      .map((s) => openInFocusedPanel(s.kind, s.reuseSlot)),
     fc
       .record({
         panelSeed: fc.integer({ min: 0, max: 20 }),
         direction: fc.constantFrom<'horizontal' | 'vertical'>('horizontal', 'vertical'),
       })
-      .map((s) => new SplitPanelCmd(s.panelSeed, s.direction)),
-    fc.integer({ min: 0, max: 20 }).map((seed) => new ClosePanelCmd(seed)),
+      .map((s) => splitPanel(s.panelSeed, s.direction)),
+    fc.integer({ min: 0, max: 20 }).map((seed) => closePanel(seed)),
     fc
       .tuple(fc.integer({ min: 0, max: 20 }), fc.integer({ min: 0, max: 20 }))
-      .map(([a, b]) => new MergePanelsCmd(a, b)),
-    fc.constant(new JoinAllPanelsCmd()),
+      .map(([a, b]) => mergePanels(a, b)),
+    fc.constant(joinAllPanels()),
     fc
       .record({
         fromSeed: fc.integer({ min: 0, max: 20 }),
@@ -503,23 +374,23 @@ describe('useCanvasStore layout and persistence properties', () => {
         useIndex: fc.boolean(),
         indexSeed: fc.integer({ min: -1, max: 10 }),
       })
-      .map((s) => new MoveTabCmd(s.fromSeed, s.toSeed, s.tabSeed, s.useIndex, s.indexSeed)),
+      .map((s) => moveTab(s.fromSeed, s.toSeed, s.tabSeed, s.useIndex, s.indexSeed)),
     fc
       .tuple(
         fc.integer({ min: 0, max: 20 }),
         fc.integer({ min: 0, max: 20 }),
         fc.integer({ min: 0, max: 20 })
       )
-      .map(([p, t, idx]) => new ReorderTabCmd(p, t, idx)),
-    fc.constant(new CloseActiveTabCmd()),
-    fc.constant(new ReopenLastClosedTabCmd()),
+      .map(([p, t, idx]) => reorderTab(p, t, idx)),
+    fc.constant(closeActiveTab()),
+    fc.constant(reopenLastClosedTab()),
     fc
       .record({
         mode: fc.constantFrom<'other' | 'right' | 'all'>('other', 'right', 'all'),
         panelSeed: fc.integer({ min: 0, max: 20 }),
         tabSeed: fc.integer({ min: 0, max: 20 }),
       })
-      .map((s) => new CloseBulkTabsCmd(s.mode, s.panelSeed, s.tabSeed)),
+      .map((s) => closeBulkTabs(s.mode, s.panelSeed, s.tabSeed)),
     fc
       .record({
         targetSeed: fc.integer({ min: 0, max: 20 }),
@@ -527,29 +398,40 @@ describe('useCanvasStore layout and persistence properties', () => {
         tabSeed: fc.integer({ min: 0, max: 20 }),
         direction: fc.constantFrom<'up' | 'down' | 'left' | 'right'>('up', 'down', 'left', 'right'),
       })
-      .map((s) => new SplitAndMoveTabCmd(s.targetSeed, s.fromSeed, s.tabSeed, s.direction)),
+      .map((s) => splitAndMoveTab(s.targetSeed, s.fromSeed, s.tabSeed, s.direction)),
     fc
       .record({
         panelSeed: fc.integer({ min: 0, max: 20 }),
         tabSeed: fc.integer({ min: 0, max: 20 }),
         newKind: fc.constantFrom<'file' | 'page'>('file', 'page'),
       })
-      .map((s) => new RetargetTabCmd(s.panelSeed, s.tabSeed, s.newKind)),
-    fc.boolean().map((swap) => new RetargetUnderPathCmd(swap)),
-    fc.integer({ min: 0, max: 20 }).map((seed) => new FocusPanelCmd(seed)),
-    fc.constant(new PartializeMigrateCheckCmd()),
+      .map((s) => retargetTab(s.panelSeed, s.tabSeed, s.newKind)),
+    fc.boolean().map((swap) => retargetUnderPath(swap)),
+    fc.integer({ min: 0, max: 20 }).map((seed) => focusPanel(seed)),
+    fc.constant(partializeMigrateCheck()),
   ];
+
+  function setup() {
+    useCanvasStore.getState().reset();
+    return { model: { nextEntitySeq: 1 }, real: useCanvasStore.getState };
+  }
+
+  it('preserves the requested tab order and split focus across consecutive layout changes', () => {
+    fc.modelRun(setup, [
+      openInFocusedPanel('file', null),
+      openInFocusedPanel('chat', null),
+      openInFocusedPanel('page', null),
+      reorderTab(0, 0, 2),
+      closeBulkTabs('right', 0, 1),
+      closeBulkTabs('other', 0, 1),
+      closeBulkTabs('all', 0, 0),
+      splitPanel(0, 'horizontal'),
+    ]);
+  });
 
   it('maintains all panel tree, focus, activeTabId, and tab uniqueness invariants under fc.commands', () => {
     fc.assert(
       fc.property(fc.commands(commandArbs, { maxCommands: 35 }), (cmds) => {
-        const setup = () => {
-          useCanvasStore.getState().reset();
-          return {
-            model: { nextEntitySeq: 1 },
-            real: { store: useCanvasStore },
-          };
-        };
         fc.modelRun(setup, cmds);
       }),
       { numRuns: 80 }
@@ -681,7 +563,12 @@ describe('useCanvasStore layout and persistence properties', () => {
             null,
             undefined,
             42,
-            { id: `good-${panelId}`, type: 'file', entityId: `/ws/${panelId}.txt`, label: `${panelId}.txt` },
+            {
+              id: `good-${panelId}`,
+              type: 'file',
+              entityId: `/ws/${panelId}.txt`,
+              label: `${panelId}.txt`,
+            },
           ],
           activeTabId: 'stale',
         })
