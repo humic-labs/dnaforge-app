@@ -109,6 +109,12 @@ export const TextField = forwardRef<
   );
 });
 
+export function Checkbox(
+  props: Omit<ComponentPropsWithoutRef<'input'>, 'type' | 'className' | 'style'>
+) {
+  return <input {...withoutAppearance(props)} type="checkbox" />;
+}
+
 export function RangeInput(
   props: Omit<ComponentPropsWithoutRef<'input'>, 'type' | 'className' | 'style'>
 ) {

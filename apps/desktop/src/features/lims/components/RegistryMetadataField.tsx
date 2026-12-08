@@ -2,7 +2,7 @@ import type { LimsFieldDefinition } from '@waypoint/scientific-artifacts/shared/
 import { MenuNativeSelect } from '@waypoint/ui-components';
 import { temporalFieldValue } from '../../../shared/registry-temporal-input';
 import { RegistryTemporalInput } from '../../../shared/components/RegistryTemporalInput';
-import { TextField, TextArea } from '../../../components/ui';
+import { Checkbox, TextField, TextArea } from '../../../components/ui';
 
 const LABEL_CLASS = 'block text-sm font-medium text-fg';
 
@@ -37,10 +37,9 @@ export function RegistryMetadataField({
   if (field.type === 'boolean') {
     return (
       <label className="flex items-center gap-2 text-sm text-fg" htmlFor={id}>
-        <input
+        <Checkbox
           id={id}
           data-testid={testId}
-          type="checkbox"
           checked={value === true}
           onChange={(event) => onChange(event.target.checked)}
         />
