@@ -1,3 +1,4 @@
+import { createEmptyConversationState } from '../features/ai/orchestration/chat-store-types';
 import { heldPromise } from '../test/fixtures/held-promise';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -59,7 +60,7 @@ describe('FullChatView — reference navigation ownership', () => {
     ];
 
     render(<FullChatView workspacePath="/workspace" conversationId="visible-conv" />);
-    fireEvent.click(screen.getByTestId('mock-reference-ref-structure'));
+    fireEvent.click(screen.getByTestId('ref-chip-ref-structure'));
 
     expect(navigateToReference).toHaveBeenCalledWith(reference, {
       sourceChatConversationId: 'visible-conv',
@@ -88,7 +89,7 @@ describe('FullChatView — reference navigation ownership', () => {
     ];
 
     render(<FullChatView workspacePath="/workspace" conversationId="visible-conv" />);
-    fireEvent.click(screen.getByTestId('mock-reference-ref-alignment'));
+    fireEvent.click(screen.getByTestId('ref-chip-ref-alignment'));
 
     expect(navigateToReference).not.toHaveBeenCalled();
     expect(useToastStore.getState().toasts.at(-1)).toMatchObject({ type: 'info' });
@@ -116,7 +117,7 @@ describe('FullChatView — reference navigation ownership', () => {
     ];
 
     render(<FullChatView workspacePath="/workspace" conversationId="visible-conv" />);
-    fireEvent.click(screen.getByTestId('mock-reference-ref-file-alignment'));
+    fireEvent.click(screen.getByTestId('ref-chip-ref-file-alignment'));
 
     expect(navigateToReference).toHaveBeenCalledWith(reference, {
       sourceChatConversationId: 'visible-conv',
@@ -134,7 +135,8 @@ describe('FullChatView — reference navigation ownership', () => {
       data: null,
       ...createdReferenceMetadata('ai', 1),
     };
-    (mockChatState._convStates as Map<string, unknown>).set('scoped-B', {
+    mockChatState._convStates.set('scoped-B', {
+      ...createEmptyConversationState(),
       messages: [
         {
           id: 'tool-scoped-ref',
@@ -144,16 +146,10 @@ describe('FullChatView — reference navigation ownership', () => {
           createdAt: 1,
         },
       ],
-      turns: {},
-      activeTurnId: null,
-      streamingBlocks: [],
-      isLoading: false,
-      isStreaming: false,
-      error: null,
     });
 
     render(<FullChatView workspacePath="/workspace" conversationId="scoped-B" scoped />);
-    fireEvent.click(screen.getByTestId('mock-reference-ref-scoped'));
+    fireEvent.click(screen.getByTestId('ref-chip-ref-scoped'));
 
     expect(navigateToReference).toHaveBeenCalledWith(reference, {
       sourceChatConversationId: null,
@@ -221,7 +217,7 @@ describe('FullChatView — reference navigation ownership', () => {
     mockResolveInlineReferenceTarget.mockReturnValue(resolution);
 
     render(<FullChatView workspacePath="/replacement/Samples" />);
-    const chip = await screen.findByTestId(`mock-reference-${reference.id}`);
+    const chip = await screen.findByTestId(`ref-chip-${reference.id}`);
     fireEvent.click(chip);
     fireEvent.click(chip);
 
@@ -295,7 +291,7 @@ describe('FullChatView — reference navigation ownership', () => {
     });
 
     render(<FullChatView workspacePath="/replacement/repo" />);
-    const chip = await screen.findByTestId(`mock-reference-${reference.id}`);
+    const chip = await screen.findByTestId(`ref-chip-${reference.id}`);
     fireEvent.click(chip);
     await waitFor(() => expect(mockOpenSequenceFile).toHaveBeenCalledTimes(1));
     fireEvent.click(chip);
@@ -368,7 +364,7 @@ describe('FullChatView — reference navigation ownership', () => {
     });
 
     const view = render(<FullChatView workspacePath="/replacement/repo" />);
-    const chip = await screen.findByTestId(`mock-reference-${reference.id}`);
+    const chip = await screen.findByTestId(`ref-chip-${reference.id}`);
     holdNextFullChatViewReferenceTargetResolutionForTest();
     fireEvent.click(chip);
     await waitFor(() =>
@@ -486,7 +482,7 @@ describe('FullChatView — reference navigation ownership', () => {
       );
 
       const view = render(<FullChatView workspacePath="/managed/held/repo" />);
-      fireEvent.click(await screen.findByTestId(`mock-reference-${reference.id}`));
+      fireEvent.click(await screen.findByTestId(`ref-chip-${reference.id}`));
       await waitFor(() =>
         expect(getFullChatViewReferenceRootCacheDiagnostics()).toMatchObject({
           activeOwners: 1,
@@ -580,7 +576,7 @@ describe('FullChatView — reference navigation ownership', () => {
     mockSetEntityReferenceWorkspaceRootPathIfMissing.mockResolvedValue(null);
 
     render(<FullChatView workspacePath="/replacement/repo" />);
-    fireEvent.click(await screen.findByTestId(`mock-reference-${reference.id}`));
+    fireEvent.click(await screen.findByTestId(`ref-chip-${reference.id}`));
 
     await waitFor(() =>
       expect(useToastStore.getState().toasts.at(-1)?.message).toBe(
@@ -728,8 +724,8 @@ describe('FullChatView — reference chip durability across conversation switche
 
     render(<FullChatView workspacePath="/workspace" />);
 
-    const chip = await screen.findByTestId(`mock-reference-${REF_ID}`);
-    expect(screen.queryByTestId(`ref-chip-${REF_ID}`)).not.toBeInTheDocument();
+    const chip = await screen.findByTestId(`ref-chip-${REF_ID}`);
+    expect(screen.queryByTestId('message-attachments')).not.toBeInTheDocument();
     fireEvent.click(chip);
 
     expect(navigateToReference).toHaveBeenCalledWith(reference, {
@@ -787,7 +783,7 @@ describe('FullChatView — reference chip durability across conversation switche
 
     await waitFor(
       () => {
-        expect(screen.getByTestId('message-references-unavailable')).toBeInTheDocument();
+        expect(screen.getByText('Reference unavailable')).toBeInTheDocument();
       },
       { timeout: 3000 }
     );
@@ -887,7 +883,7 @@ describe('FullChatView — reference chip durability across conversation switche
 
     render(<FullChatView workspacePath="/workspace" />);
 
-    expect(screen.getByText('create_reference')).toBeInTheDocument();
+    expect(screen.getByTestId('tool-result-summary')).toHaveTextContent('Created reference');
   });
 });
 

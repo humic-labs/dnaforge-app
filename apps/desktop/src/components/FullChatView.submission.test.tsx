@@ -1,3 +1,4 @@
+import { createdReferenceMetadata } from '../test/entity-reference-fixture';
 import { cliRouteFixture } from '../test/fixtures/assistant-routes';
 import {
   userMessage,
@@ -260,8 +261,20 @@ describe('FullChatView submission recovery', () => {
     mockChatState.pendingDraft = {
       conversationId: 'visible-conv',
       text: '',
-      references: [{ id: 'ref-1', display_label: 'BRCA1 exon 3' }],
-    } as typeof mockChatState.pendingDraft;
+      references: [
+        {
+          id: 'ref-1',
+          entity_type: 'feature',
+          display_label: 'BRCA1 exon 3',
+          locator: 'entity://feature/ref-1',
+          deep_link_params: null,
+          data: null,
+          workspace_root_path: '/workspace',
+          workspace_scope: null,
+          ...createdReferenceMetadata('user', 1),
+        },
+      ],
+    };
     mockChatState.currentConversationId = 'another-open-conversation';
     mockChatState.conversations = [
       { id: 'visible-conv', title: 'Visible conversation', workspacePath: '/workspace' },
@@ -279,7 +292,7 @@ describe('FullChatView submission recovery', () => {
 
     render(<FullChatView workspacePath="/workspace" conversationId="visible-conv" />);
 
-    await waitFor(() => expect(screen.getByTestId('mock-reference-ref-1')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByTestId('ref-chip-ref-1')).toBeInTheDocument());
     fireEvent.click(screen.getByTestId('chat-attach-button'));
     await waitFor(() => expect(screen.getByText('plasmid.gb')).toBeInTheDocument());
     fireEvent.change(screen.getByTestId('ai-input'), {
@@ -309,7 +322,7 @@ describe('FullChatView submission recovery', () => {
       expect(screen.getByTestId('ai-input')).toHaveValue('Which primers flank this exon?')
     );
     expect(screen.getByText('plasmid.gb')).toBeInTheDocument();
-    expect(screen.getByTestId('mock-reference-ref-1')).toBeInTheDocument();
+    expect(screen.getByTestId('ref-chip-ref-1')).toBeInTheDocument();
     expect(screen.getByTestId('ai-error')).toHaveTextContent('contribution choice');
     expect(mockChatState.error).toBeNull();
   });
