@@ -13,9 +13,7 @@ const { mockSetProvider, mockSetApiKey, mockAddCustomProvider } = vi.hoisted(() 
 vi.mock('../../db', () => import('../../db/settings'));
 vi.mock('../../features/agent-integrations', () => ({
   ExternalMcpRegistrationIssues: () => null,
-  AgentExtensionsPanel: ({ view = 'overview' }: { view?: 'overview' | 'skills' }) => (
-    <div data-testid={`mock-agent-extensions-${view}`}>Mock agent extensions</div>
-  ),
+  AgentExtensionsPanel: () => <div data-testid="mock-agent-extensions">Mock agent extensions</div>,
   AssistantHostSettingsContent: ({
     focusHostId,
     directApiSettings,
@@ -402,7 +400,7 @@ describe('SettingsPanel — Privacy section', () => {
     render(<SettingsPanel />);
 
     expect(screen.getByTestId('settings-scroll-container')).toHaveClass('overflow-y-auto');
-    expect(screen.getByTestId('mock-agent-extensions-overview')).toBeInTheDocument();
+    expect(screen.getByTestId('mock-agent-extensions')).toBeInTheDocument();
     expect(screen.getByTestId('settings-section-ai')).toBeInTheDocument();
     expect(screen.queryByTestId('settings-skills-drawer')).not.toBeInTheDocument();
     expect(screen.queryByRole('dialog', { name: 'Skills' })).not.toBeInTheDocument();
