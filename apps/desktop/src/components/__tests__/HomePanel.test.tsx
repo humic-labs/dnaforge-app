@@ -9,9 +9,14 @@ import {
   type RecentlyEditedItem,
 } from '../../features/home/recently-edited';
 
-function seedRecentlyEdited(items: RecentlyEditedItem[]) {
-  publishRecentlyEditedSnapshot(items);
-}
+const recentNotebook: RecentlyEditedItem = {
+  id: 'page-1',
+  title: 'Lab notes',
+  workspaceRoot: '/ws/lab',
+  workspaceName: 'Lab',
+  updatedAt: 1000,
+  open: { kind: 'entity', tabType: 'page', entityId: 'page-1' },
+};
 
 const mockNewConversation = vi.fn();
 const mockSendMessage = vi.fn();
@@ -104,7 +109,7 @@ describe('HomePanel', () => {
   ] as const)(
     'retains authoritative %s metadata in Recently edited icons',
     (kind, tabType, family) => {
-      seedRecentlyEdited([
+      publishRecentlyEditedSnapshot([
         {
           id: 'native-recent',
           title: 'A display name',
@@ -222,16 +227,7 @@ describe('HomePanel', () => {
       mockCanvasState.panels = {
         p1: { id: 'p1', tabs: [{ id: 't1', type: 'sequence', entityId: '/a.gb', label: 'a.gb' }] },
       };
-      seedRecentlyEdited([
-        {
-          id: 'page-1',
-          title: 'Lab notes',
-          workspaceRoot: '/ws/lab',
-          workspaceName: 'Lab',
-          updatedAt: 1000,
-          open: { kind: 'entity' as const, tabType: 'page' as const, entityId: 'page-1' },
-        },
-      ]);
+      publishRecentlyEditedSnapshot([recentNotebook]);
 
       render(<HomePanel />);
 
@@ -339,17 +335,8 @@ describe('HomePanel', () => {
   });
 
   describe('Recently Edited snapshot ', () => {
-    const item = {
-      id: 'page-1',
-      title: 'Lab notes',
-      workspaceRoot: '/ws/lab',
-      workspaceName: 'Lab',
-      updatedAt: 1000,
-      open: { kind: 'entity' as const, tabType: 'page' as const, entityId: 'page-1' },
-    };
-
     it('shows snapshot items immediately, including after unmount/remount', () => {
-      seedRecentlyEdited([item]);
+      publishRecentlyEditedSnapshot([recentNotebook]);
       const { unmount } = render(<HomePanel />);
       expect(screen.getByText('Lab notes')).toBeInTheDocument();
       unmount();
@@ -368,15 +355,7 @@ describe('HomePanel', () => {
 
   describe('Recently Edited', () => {
     it('renders items returned by getRecentlyEdited, and clicking one calls onOpenRecentlyEdited', async () => {
-      const item = {
-        id: 'page-1',
-        title: 'Lab notes',
-        workspaceRoot: '/ws/lab',
-        workspaceName: 'Lab',
-        updatedAt: 1000,
-        open: { kind: 'entity' as const, tabType: 'page' as const, entityId: 'page-1' },
-      };
-      seedRecentlyEdited([item]);
+      publishRecentlyEditedSnapshot([recentNotebook]);
       const onOpenRecentlyEdited = vi.fn();
 
       render(<HomePanel onOpenRecentlyEdited={onOpenRecentlyEdited} />);
@@ -388,20 +367,11 @@ describe('HomePanel', () => {
       expect(screen.getByText('Lab')).toBeInTheDocument();
 
       await act(async () => fireEvent.click(screen.getByText('Lab notes')));
-      expect(onOpenRecentlyEdited).toHaveBeenCalledWith(item);
+      expect(onOpenRecentlyEdited).toHaveBeenCalledWith(recentNotebook);
     });
 
     it('shows the entity icon supplied by the open target instead of guessing from its title', async () => {
-      seedRecentlyEdited([
-        {
-          id: 'page-1',
-          title: 'Lab notes',
-          workspaceRoot: '/ws/lab',
-          workspaceName: 'Lab',
-          updatedAt: 1000,
-          open: { kind: 'entity', tabType: 'page', entityId: 'page-1' },
-        },
-      ]);
+      publishRecentlyEditedSnapshot([recentNotebook]);
 
       render(<HomePanel />);
 
@@ -409,95 +379,42 @@ describe('HomePanel', () => {
       expect(row.querySelector('svg[data-tab-type-icon="page"]')).not.toBeNull();
     });
 
-    it('immediately marks a pending open and prevents duplicate opens until it settles', async () => {
-      const item = {
-        id: 'page-1',
-        title: 'Lab notes',
-        workspaceRoot: '/ws/lab',
-        workspaceName: 'Lab',
-        updatedAt: 1000,
-        open: { kind: 'entity' as const, tabType: 'page' as const, entityId: 'page-1' },
-      };
-      seedRecentlyEdited([item]);
-      const { promise: pendingOpen, resolve: finishOpen } = Promise.withResolvers<void>();
-      const onOpenRecentlyEdited = vi.fn(() => pendingOpen);
-      const onNavigateToExplorer = vi.fn();
+    it.each([
+      { outcome: 'opened', result: undefined, closeHome: false, navigations: 1 },
+      { outcome: 'refused', result: false, closeHome: false, navigations: 0 },
+      { outcome: 'opened after Home closed', result: undefined, closeHome: true, navigations: 0 },
+    ])(
+      'opens a recent item once and handles $outcome',
+      async ({ result, closeHome, navigations }) => {
+        publishRecentlyEditedSnapshot([recentNotebook]);
+        const opening = Promise.withResolvers<void | boolean>();
+        const onOpenRecentlyEdited = vi.fn(() => opening.promise);
+        const onNavigateToExplorer = vi.fn();
+        const { unmount } = render(
+          <HomePanel
+            onOpenRecentlyEdited={onOpenRecentlyEdited}
+            onNavigateToExplorer={onNavigateToExplorer}
+          />
+        );
 
-      render(
-        <HomePanel
-          onOpenRecentlyEdited={onOpenRecentlyEdited}
-          onNavigateToExplorer={onNavigateToExplorer}
-        />
-      );
+        const row = await screen.findByTestId('home-recently-edited-page-1');
+        fireEvent.click(row);
+        expect(row).toBeDisabled();
+        expect(row).toHaveAttribute('aria-busy', 'true');
+        expect(screen.getByText('Opening…')).toBeInTheDocument();
+        fireEvent.click(row);
+        expect(onOpenRecentlyEdited).toHaveBeenCalledTimes(1);
+        expect(onNavigateToExplorer).not.toHaveBeenCalled();
 
-      const row = await screen.findByTestId('home-recently-edited-page-1');
-      fireEvent.click(row);
-
-      expect(row).toBeDisabled();
-      expect(row).toHaveAttribute('aria-busy', 'true');
-      expect(screen.getByText('Opening…')).toBeInTheDocument();
-      fireEvent.click(row);
-      expect(onOpenRecentlyEdited).toHaveBeenCalledTimes(1);
-
-      await act(async () => finishOpen());
-      await waitFor(() => expect(row).not.toBeDisabled());
-      expect(row).toHaveAttribute('aria-busy', 'false');
-      expect(onNavigateToExplorer).toHaveBeenCalledTimes(1);
-    });
-
-    it('keeps Home visible when opening a recent item reports failure', async () => {
-      seedRecentlyEdited([
-        {
-          id: 'page-1',
-          title: 'Lab notes',
-          workspaceRoot: '/ws/lab',
-          workspaceName: 'Lab',
-          updatedAt: 1000,
-          open: { kind: 'entity', tabType: 'page', entityId: 'page-1' },
-        },
-      ]);
-      const onNavigateToExplorer = vi.fn();
-
-      render(
-        <HomePanel
-          onOpenRecentlyEdited={async () => false}
-          onNavigateToExplorer={onNavigateToExplorer}
-        />
-      );
-
-      const row = await screen.findByTestId('home-recently-edited-page-1');
-      await act(async () => fireEvent.click(row));
-
-      expect(row).not.toBeDisabled();
-      expect(onNavigateToExplorer).not.toHaveBeenCalled();
-    });
-
-    it('does not steal focus after Home unmounts while a recent item is still opening', async () => {
-      seedRecentlyEdited([
-        {
-          id: 'page-1',
-          title: 'Lab notes',
-          workspaceRoot: '/ws/lab',
-          workspaceName: 'Lab',
-          updatedAt: 1000,
-          open: { kind: 'entity', tabType: 'page', entityId: 'page-1' },
-        },
-      ]);
-      const { promise: pendingOpen, resolve: finishOpen } = Promise.withResolvers<void>();
-      const onNavigateToExplorer = vi.fn();
-      const { unmount } = render(
-        <HomePanel
-          onOpenRecentlyEdited={() => pendingOpen}
-          onNavigateToExplorer={onNavigateToExplorer}
-        />
-      );
-
-      fireEvent.click(await screen.findByTestId('home-recently-edited-page-1'));
-      unmount();
-      await act(async () => finishOpen());
-
-      expect(onNavigateToExplorer).not.toHaveBeenCalled();
-    });
+        if (closeHome) unmount();
+        await act(async () => opening.resolve(result));
+        expect(onNavigateToExplorer).toHaveBeenCalledTimes(navigations);
+        if (!closeHome) {
+          expect(row).not.toBeDisabled();
+          expect(row).toHaveAttribute('aria-busy', 'false');
+        }
+      }
+    );
 
     it('makes the Recently Edited list a flexible, internally scrollable region', async () => {
       const items = Array.from({ length: 8 }, (_, i) => ({
@@ -508,7 +425,7 @@ describe('HomePanel', () => {
         updatedAt: 1000 - i,
         open: { kind: 'file' as const, path: `/ws/lab/file-${i}.gb`, tabType: 'sequence' as const },
       }));
-      seedRecentlyEdited(items);
+      publishRecentlyEditedSnapshot(items);
 
       render(<HomePanel />);
 
@@ -519,15 +436,7 @@ describe('HomePanel', () => {
     });
 
     it('does not throw clicking a Recently Edited row when onOpenRecentlyEdited is not provided', async () => {
-      const item = {
-        id: 'page-1',
-        title: 'Lab notes',
-        workspaceRoot: '/ws/lab',
-        workspaceName: 'Lab',
-        updatedAt: 1000,
-        open: { kind: 'entity' as const, tabType: 'page' as const, entityId: 'page-1' },
-      };
-      seedRecentlyEdited([item]);
+      publishRecentlyEditedSnapshot([recentNotebook]);
 
       render(<HomePanel />);
 
@@ -546,7 +455,7 @@ describe('HomePanel', () => {
         updatedAt: 1000,
         open: { kind: 'entity' as const, tabType: 'page' as const, entityId: 'page-2' },
       };
-      seedRecentlyEdited([item]);
+      publishRecentlyEditedSnapshot([item]);
 
       render(<HomePanel />);
 
@@ -565,7 +474,7 @@ describe('HomePanel', () => {
         updatedAt: 1000,
         open: { kind: 'file' as const, path: '/ws/lab/pUC19.gb', tabType: 'sequence' as const },
       };
-      seedRecentlyEdited([item]);
+      publishRecentlyEditedSnapshot([item]);
 
       render(<HomePanel />);
 
@@ -579,15 +488,7 @@ describe('HomePanel', () => {
     });
 
     it('leaves a non-file-shaped title (a notebook/entity name) unchanged', async () => {
-      const item = {
-        id: 'page-1',
-        title: 'Q3 planning notes',
-        workspaceRoot: '/ws/lab',
-        workspaceName: 'Lab',
-        updatedAt: 1000,
-        open: { kind: 'entity' as const, tabType: 'page' as const, entityId: 'page-1' },
-      };
-      seedRecentlyEdited([item]);
+      publishRecentlyEditedSnapshot([{ ...recentNotebook, title: 'Q3 planning notes' }]);
 
       render(<HomePanel />);
 
@@ -599,7 +500,7 @@ describe('HomePanel', () => {
     });
 
     it('omits the Recently Edited section when there is nothing to show', async () => {
-      seedRecentlyEdited([]);
+      publishRecentlyEditedSnapshot([]);
       render(<HomePanel />);
       await waitFor(() => {
         expect(screen.getByText('What can I help with?')).toBeInTheDocument();
@@ -617,45 +518,39 @@ describe('HomePanel', () => {
       );
     });
 
-    it('sends the message directly on the new conversation and hands the exact conversationId to onAskAI', async () => {
-      const onAskAI = vi.fn();
-      render(<HomePanel onAskAI={onAskAI} />);
+    const prompt = 'What changed in this design?';
 
-      fireEvent.change(screen.getByTestId('ai-input'), {
-        target: { value: 'What changed in this design?' },
-      });
-      fireEvent.click(screen.getByTestId('chat-send-button'));
-
-      await waitFor(() => {
-        expect(mockSendMessage).toHaveBeenCalledWith(
-          'What changed in this design?',
-          null,
-          'conv-1',
-          [],
-          expect.objectContaining({ onStarted: expect.any(Function) })
-        );
-      });
-      expect(onAskAI).toHaveBeenCalledWith('conv-1');
-    });
-
-    it('pressing Enter (no Shift) sends, exactly like clicking Send', async () => {
-      const onAskAI = vi.fn();
-      render(<HomePanel onAskAI={onAskAI} />);
-
+    function renderComposer(text: string, workspacePath?: string, onAskAI = vi.fn()) {
+      const { unmount } = render(<HomePanel onAskAI={onAskAI} workspacePath={workspacePath} />);
       const input = screen.getByTestId('ai-input');
-      fireEvent.change(input, { target: { value: 'What changed in this design?' } });
-      fireEvent.keyDown(input, { key: 'Enter' });
+      const send = screen.getByTestId('chat-send-button');
+      fireEvent.change(input, { target: { value: text } });
+      return { input, send, unmount, onAskAI };
+    }
 
-      await waitFor(() => {
-        expect(onAskAI).toHaveBeenCalledWith('conv-1');
-      });
+    function expectSent(text: string, workspacePath: string | null = null) {
       expect(mockSendMessage).toHaveBeenCalledWith(
-        'What changed in this design?',
-        null,
+        text,
+        workspacePath,
         'conv-1',
         [],
-        expect.objectContaining({ onStarted: expect.any(Function) })
+        expect.objectContaining({
+          onStarted: expect.any(Function),
+          onNotStarted: expect.any(Function),
+        })
       );
+    }
+
+    it.each([
+      { action: 'click', workspace: undefined },
+      { action: 'Enter', workspace: undefined },
+      { action: 'click', workspace: '/Users/dev/my-workspace' },
+    ])('sends via $action in workspace $workspace', async ({ action, workspace }) => {
+      const { input, send, onAskAI } = renderComposer(prompt, workspace);
+      if (action === 'Enter') fireEvent.keyDown(input, { key: 'Enter' });
+      else fireEvent.click(send);
+      await waitFor(() => expect(onAskAI).toHaveBeenCalledWith('conv-1'));
+      expectSent(prompt, workspace ?? null);
     });
 
     it('Shift+Enter does not send (allows a newline)', () => {
@@ -668,21 +563,9 @@ describe('HomePanel', () => {
       expect(onAskAI).not.toHaveBeenCalled();
     });
 
-    it('does not submit an empty prompt', () => {
-      const onAskAI = vi.fn();
-      render(<HomePanel onAskAI={onAskAI} />);
-      expect(screen.getByTestId('chat-send-button')).toBeDisabled();
-      expect(mockNewConversation).not.toHaveBeenCalled();
-      expect(onAskAI).not.toHaveBeenCalled();
-    });
-
-    it('does not submit a whitespace-only prompt', () => {
-      const onAskAI = vi.fn();
-      render(<HomePanel onAskAI={onAskAI} />);
-      fireEvent.change(screen.getByTestId('ai-input'), {
-        target: { value: '   ' },
-      });
-      expect(screen.getByTestId('chat-send-button')).toBeDisabled();
+    it.each(['', '   '])('disables sending a blank prompt %j', (value) => {
+      const { send, onAskAI } = renderComposer(value);
+      expect(send).toBeDisabled();
       expect(mockNewConversation).not.toHaveBeenCalled();
       expect(onAskAI).not.toHaveBeenCalled();
     });
@@ -696,330 +579,119 @@ describe('HomePanel', () => {
       expect(mockNewConversation).not.toHaveBeenCalled();
     });
 
-    it('leaves the typed prompt in place, does not hand off, and surfaces an error when start rejects', async () => {
-      const onAskAI = vi.fn();
-      mockSendMessage.mockRejectedValue(new Error('sqlite write failed'));
-      render(<HomePanel onAskAI={onAskAI} />);
-
-      fireEvent.change(screen.getByTestId('ai-input'), {
-        target: { value: 'What changed in this design?' },
-      });
-      fireEvent.click(screen.getByTestId('chat-send-button'));
-
-      await waitFor(() => expect(mockSendMessage).toHaveBeenCalledTimes(1));
+    it.each([
+      { outcome: 'send rejects', text: prompt, tier: null, error: userMessage('assistant.failed') },
+      {
+        outcome: 'Hosted admission declined',
+        text: 'Read this workspace',
+        tier: 'auto',
+        error: null,
+      },
+      {
+        outcome: 'Hosted policy unavailable',
+        text: 'Explain this construct',
+        tier: 'deep',
+        error: 'DNAForge AI could not load the current contribution policy.',
+      },
+    ] as const)('keeps the draft when $outcome', async ({ text, tier, error }) => {
+      if (tier) {
+        mockRouteControls.activeAssistantRoute = { kind: 'hosted', tier };
+        mockSendMessage.mockImplementation(async (_text, _path, _id, _refs, options) => {
+          if (error) options.onNotStarted(error);
+          return 'not_started';
+        });
+      } else {
+        mockSendMessage.mockRejectedValue(new Error('sqlite write failed'));
+      }
+      const { input, send, onAskAI } = renderComposer(text);
+      await act(async () => fireEvent.click(send));
+      expectSent(text);
+      expect(mockSendMessage).toHaveBeenCalledTimes(1);
       expect(mockNewConversation).not.toHaveBeenCalled();
       expect(onAskAI).not.toHaveBeenCalled();
-      expect(screen.getByTestId('ai-input')).toHaveValue('What changed in this design?');
-      await waitFor(() => {
-        expect(screen.getByTestId('ai-error')).toHaveTextContent(userMessage('assistant.failed'));
-      });
+      expect(input).toHaveValue(text);
+      if (error) expect(screen.getByTestId('ai-error')).toHaveTextContent(error);
+      else expect(screen.queryByTestId('ai-error')).not.toBeInTheDocument();
     });
 
-    it('lets runChatTurn own Hosted contribution and keeps the draft on Not now', async () => {
+    it('sends a Hosted turn through the admission callback', async () => {
       mockRouteControls.activeAssistantRoute = { kind: 'hosted', tier: 'auto' };
-      mockSendMessage.mockResolvedValue('not_started');
-      const onAskAI = vi.fn();
-      render(<HomePanel onAskAI={onAskAI} />);
-
-      fireEvent.change(screen.getByTestId('ai-input'), {
-        target: { value: 'Read this workspace' },
-      });
-      fireEvent.click(screen.getByTestId('chat-send-button'));
-
-      await waitFor(() => expect(mockSendMessage).toHaveBeenCalledTimes(1));
-      expect(mockSendMessage).toHaveBeenCalledWith(
-        'Read this workspace',
-        null,
-        'conv-1',
-        [],
-        expect.objectContaining({
-          onStarted: expect.any(Function),
-          onNotStarted: expect.any(Function),
-        })
-      );
-      expect(mockNewConversation).not.toHaveBeenCalled();
-      expect(onAskAI).not.toHaveBeenCalled();
-      expect(screen.getByTestId('ai-input')).toHaveValue('Read this workspace');
-    });
-
-    it('creates no Home conversation and shows the policy error when Hosted admission fails', async () => {
-      mockRouteControls.activeAssistantRoute = { kind: 'hosted', tier: 'deep' };
-      mockSendMessage.mockImplementation(async (...args: unknown[]) => {
-        const options = args[4] as { onNotStarted?: (error: string) => void };
-        options.onNotStarted?.('DNAForge AI could not load the current contribution policy.');
-        return 'not_started';
-      });
-      const onAskAI = vi.fn();
-      render(<HomePanel onAskAI={onAskAI} />);
-
-      fireEvent.change(screen.getByTestId('ai-input'), {
-        target: { value: 'Explain this construct' },
-      });
-      fireEvent.click(screen.getByTestId('chat-send-button'));
-
-      await waitFor(() => {
-        expect(screen.getByTestId('ai-error')).toHaveTextContent(
-          'DNAForge AI could not load the current contribution policy.'
-        );
-      });
-      expect(mockNewConversation).not.toHaveBeenCalled();
-      expect(mockSendMessage).toHaveBeenCalledWith(
-        'Explain this construct',
-        null,
-        'conv-1',
-        [],
-        expect.objectContaining({
-          onStarted: expect.any(Function),
-          onNotStarted: expect.any(Function),
-        })
-      );
-      expect(onAskAI).not.toHaveBeenCalled();
-      expect(screen.getByTestId('ai-input')).toHaveValue('Explain this construct');
-    });
-
-    it('uses one runChatTurn-owned Hosted gate instead of a renderer preflight', async () => {
-      mockRouteControls.activeAssistantRoute = { kind: 'hosted', tier: 'auto' };
-      const onAskAI = vi.fn();
-      render(<HomePanel onAskAI={onAskAI} />);
-
-      fireEvent.change(screen.getByTestId('ai-input'), {
-        target: { value: 'Use the actual hosted model' },
-      });
-      fireEvent.click(screen.getByTestId('chat-send-button'));
-
+      const text = 'Use the actual hosted model';
+      const { send, onAskAI } = renderComposer(text);
+      fireEvent.click(send);
       await waitFor(() => expect(onAskAI).toHaveBeenCalledWith('conv-1'));
-      expect(mockSendMessage).toHaveBeenCalledWith(
-        'Use the actual hosted model',
-        null,
-        'conv-1',
-        [],
-        expect.objectContaining({ onStarted: expect.any(Function) })
-      );
+      expectSent(text);
     });
 
-    it('hands off to onAskAI without waiting for sendMessage to finish the full turn', async () => {
-      const onAskAI = vi.fn();
-      let resolveSend: () => void = () => {};
-      mockSendMessage.mockImplementation(
-        (
-          _content: string,
-          _workspacePath: string | null,
-          conversationId: string,
-          _referenceIds: string[],
-          options?: { onStarted?: (startedConversationId: string) => void }
-        ) => {
-          options?.onStarted?.(conversationId);
-          return new Promise<void>((resolve) => {
-            resolveSend = resolve;
-          });
+    it('hands off from inside sendMessage before its promise completes', async () => {
+      const turn = Promise.withResolvers<void>();
+      mockSendMessage.mockImplementation((_text, _path, id, _refs, options) => {
+        options.onStarted(id);
+        return turn.promise;
+      });
+      const { send, onAskAI } = renderComposer(prompt);
+      fireEvent.click(send);
+      expect(onAskAI).toHaveBeenCalledExactlyOnceWith('conv-1');
+      expectSent(prompt);
+      await act(async () => turn.resolve());
+    });
+
+    it.each(['stays open', 'closes'] as const)(
+      'handles a delayed durable start when Home %s',
+      async (lifetime) => {
+        const turn = Promise.withResolvers<'started'>();
+        mockSendMessage.mockReturnValue(turn.promise);
+        const text = 'Keep this draft until admission succeeds';
+        const { input, send, onAskAI, unmount } = renderComposer(text);
+        fireEvent.click(send);
+        fireEvent.click(send);
+        fireEvent.keyDown(input, { key: 'Enter' });
+        expect(mockSendMessage).toHaveBeenCalledTimes(1);
+        expectSent(text);
+        expect(onAskAI).not.toHaveBeenCalled();
+        expect(input).toHaveValue(text);
+
+        if (lifetime === 'closes') unmount();
+        const options = mockSendMessage.mock.calls[0][4];
+        act(() => options.onStarted('durable-conversation'));
+        if (lifetime === 'stays open') {
+          expect(onAskAI).toHaveBeenCalledExactlyOnceWith('durable-conversation');
+          expect(input).toHaveValue('');
         }
-      );
-      render(<HomePanel onAskAI={onAskAI} />);
+        await act(async () => turn.resolve('started'));
+        expect(onAskAI).toHaveBeenCalledTimes(lifetime === 'closes' ? 0 : 1);
+      }
+    );
 
-      fireEvent.change(screen.getByTestId('ai-input'), {
-        target: { value: 'What changed in this design?' },
-      });
-      fireEvent.click(screen.getByTestId('chat-send-button'));
-
-      await waitFor(() => {
-        expect(onAskAI).toHaveBeenCalledWith('conv-1');
-      });
-      expect(mockSendMessage).toHaveBeenCalledWith(
-        'What changed in this design?',
-        null,
-        'conv-1',
-        [],
-        expect.objectContaining({ onStarted: expect.any(Function) })
-      );
-      resolveSend();
-    });
-
-    it('does not hand off or clear the Home draft until runChatTurn reports a durable start', async () => {
-      const onAskAI = vi.fn();
-      let resolveSend: (value: 'started' | 'not_started') => void = () => {};
-      mockSendMessage.mockReturnValue(
-        new Promise<'started' | 'not_started'>((resolve) => {
-          resolveSend = resolve;
-        })
-      );
-      render(<HomePanel onAskAI={onAskAI} />);
-
-      fireEvent.change(screen.getByTestId('ai-input'), {
-        target: { value: 'Keep this draft until admission succeeds' },
-      });
-      fireEvent.click(screen.getByTestId('chat-send-button'));
-
-      await waitFor(() => expect(mockSendMessage).toHaveBeenCalledTimes(1));
-      expect(onAskAI).not.toHaveBeenCalled();
-      expect(screen.getByTestId('ai-input')).toHaveValue(
-        'Keep this draft until admission succeeds'
-      );
-
-      const sendArgs = mockSendMessage.mock.calls[0];
-      const conversationId = sendArgs[2] as string;
-      const options = sendArgs[4] as
-        | { onStarted?: (startedConversationId: string) => void }
-        | undefined;
-      expect(options?.onStarted).toEqual(expect.any(Function));
-      options?.onStarted?.(conversationId);
-
-      await waitFor(() => expect(onAskAI).toHaveBeenCalledWith(conversationId));
-      expect(screen.getByTestId('ai-input')).toHaveValue('');
-      resolveSend('started');
-    });
-
-    it('catches (does not throw) when sendMessage rejects after the handoff already happened', async () => {
-      const onAskAI = vi.fn();
+    it('catches a rejected turn after the conversation handoff', async () => {
       const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-      mockSendMessage.mockImplementation(
-        (
-          _content: string,
-          _workspacePath: string | null,
-          conversationId: string,
-          _referenceIds: string[],
-          options?: { onStarted?: (startedConversationId: string) => void }
-        ) => {
-          options?.onStarted?.(conversationId);
-          return Promise.reject(new Error('turn failed after handoff'));
-        }
+      mockSendMessage.mockImplementation(async (_text, _path, id, _refs, options) => {
+        options.onStarted(id);
+        throw new Error('turn failed after handoff');
+      });
+      const { send, onAskAI } = renderComposer(prompt);
+      await act(async () => fireEvent.click(send));
+      expect(onAskAI).toHaveBeenCalledWith('conv-1');
+      expect(consoleErrorSpy).toHaveBeenCalledWith(
+        '[HomePanel] Ask AI send failed:',
+        expect.any(Error)
       );
-      render(<HomePanel onAskAI={onAskAI} />);
-
-      fireEvent.change(screen.getByTestId('ai-input'), {
-        target: { value: 'What changed in this design?' },
-      });
-      fireEvent.click(screen.getByTestId('chat-send-button'));
-
-      await waitFor(() => {
-        expect(onAskAI).toHaveBeenCalledWith('conv-1');
-      });
-      await waitFor(() => {
-        expect(consoleErrorSpy).toHaveBeenCalledWith(
-          '[HomePanel] Ask AI send failed:',
-          expect.any(Error)
-        );
-      });
       consoleErrorSpy.mockRestore();
     });
 
-    it('disables sending when the active route needs configuration', () => {
-      mockRouteControls.activeRouteNeedsConfiguration = true;
+    it.each([
+      { route: 'needs configuration', needsKey: true },
+      { route: 'unresolved', needsKey: false },
+    ])('blocks both click and Enter when the route is $route', ({ needsKey }) => {
+      mockRouteControls.activeRouteNeedsConfiguration = needsKey;
+      mockRouteControls.activeDirectApiNeedsKey = needsKey;
       mockRouteControls.activeRouteSendBlocked = true;
-      mockRouteControls.activeDirectApiNeedsKey = true;
-      render(<HomePanel onAskAI={vi.fn()} />);
-      fireEvent.change(screen.getByTestId('ai-input'), { target: { value: 'hello' } });
-      expect(screen.getByTestId('chat-send-button')).toBeDisabled();
-    });
-
-    it('does not send via Enter either when the active route needs configuration', () => {
-      mockRouteControls.activeRouteNeedsConfiguration = true;
-      mockRouteControls.activeRouteSendBlocked = true;
-      mockRouteControls.activeDirectApiNeedsKey = true;
-      const onAskAI = vi.fn();
-      render(<HomePanel onAskAI={onAskAI} />);
-      const input = screen.getByTestId('ai-input');
-      fireEvent.change(input, { target: { value: 'hello' } });
+      const { input, send, onAskAI } = renderComposer('hello');
+      expect(send).toBeDisabled();
+      fireEvent.click(send);
       fireEvent.keyDown(input, { key: 'Enter' });
       expect(mockNewConversation).not.toHaveBeenCalled();
-      expect(onAskAI).not.toHaveBeenCalled();
-    });
-
-    it('blocks click and Enter while a first-run route is unresolved', () => {
-      mockRouteControls.activeRouteNeedsConfiguration = false;
-      mockRouteControls.activeRouteSendBlocked = true;
-      const onAskAI = vi.fn();
-      render(<HomePanel onAskAI={onAskAI} />);
-      const input = screen.getByTestId('ai-input');
-      fireEvent.change(input, { target: { value: 'hello' } });
-
-      expect(screen.getByTestId('chat-send-button')).toBeDisabled();
-      fireEvent.keyDown(input, { key: 'Enter' });
       expect(mockSendMessage).not.toHaveBeenCalled();
-      expect(onAskAI).not.toHaveBeenCalled();
-    });
-
-    it('seeds the new conversation onto the currently open workspace, not hardcoded null', async () => {
-      const onAskAI = vi.fn();
-      render(<HomePanel onAskAI={onAskAI} workspacePath="/Users/dev/my-workspace" />);
-      fireEvent.change(screen.getByTestId('ai-input'), { target: { value: 'hello' } });
-      fireEvent.click(screen.getByTestId('chat-send-button'));
-      await waitFor(() => {
-        expect(mockSendMessage).toHaveBeenCalledWith(
-          'hello',
-          '/Users/dev/my-workspace',
-          'conv-1',
-          [],
-          expect.objectContaining({ onStarted: expect.any(Function) })
-        );
-      });
-    });
-
-    it('seeds null when no workspace is open (workspacePath omitted)', async () => {
-      const onAskAI = vi.fn();
-      render(<HomePanel onAskAI={onAskAI} />);
-      fireEvent.change(screen.getByTestId('ai-input'), { target: { value: 'hello' } });
-      fireEvent.click(screen.getByTestId('chat-send-button'));
-      await waitFor(() => {
-        expect(mockSendMessage).toHaveBeenCalledWith(
-          'hello',
-          null,
-          'conv-1',
-          [],
-          expect.objectContaining({ onStarted: expect.any(Function) })
-        );
-      });
-    });
-
-    it('does not start a second conversation from a rapid double-send while the first is still in flight', async () => {
-      const onAskAI = vi.fn();
-      let resolveFirst: (value: 'started') => void = () => {};
-      mockSendMessage.mockReturnValue(
-        new Promise<'started'>((resolve) => {
-          resolveFirst = resolve;
-        })
-      );
-      render(<HomePanel onAskAI={onAskAI} />);
-      const input = screen.getByTestId('ai-input');
-      fireEvent.change(input, { target: { value: 'hello' } });
-      const sendButton = screen.getByTestId('chat-send-button');
-
-      fireEvent.click(sendButton);
-      fireEvent.click(sendButton);
-      fireEvent.keyDown(input, { key: 'Enter' });
-
-      expect(mockSendMessage).toHaveBeenCalledTimes(1);
-
-      const options = mockSendMessage.mock.calls[0][4] as {
-        onStarted?: (startedConversationId: string) => void;
-      };
-      options.onStarted?.('conv-1');
-      resolveFirst('started');
-      await waitFor(() => {
-        expect(onAskAI).toHaveBeenCalledTimes(1);
-      });
-      expect(onAskAI).toHaveBeenCalledWith('conv-1');
-    });
-
-    it('does not call onAskAI (navigate/focus-steal) if Home unmounts before the send resolves', async () => {
-      const onAskAI = vi.fn();
-      let resolveSend: (value: 'started') => void = () => {};
-      mockSendMessage.mockReturnValue(
-        new Promise<'started'>((resolve) => {
-          resolveSend = resolve;
-        })
-      );
-      const { unmount } = render(<HomePanel onAskAI={onAskAI} />);
-      fireEvent.change(screen.getByTestId('ai-input'), { target: { value: 'hello' } });
-      fireEvent.click(screen.getByTestId('chat-send-button'));
-
-      expect(mockSendMessage).toHaveBeenCalledTimes(1);
-      const options = mockSendMessage.mock.calls[0][4] as {
-        onStarted?: (startedConversationId: string) => void;
-      };
-      unmount();
-      options.onStarted?.('conv-1');
-      resolveSend('started');
-
       expect(onAskAI).not.toHaveBeenCalled();
     });
 
@@ -1027,22 +699,9 @@ describe('HomePanel', () => {
       const onAskAI = vi.fn(() => {
         throw new Error('retargetChatTab exploded');
       });
-      render(<HomePanel onAskAI={onAskAI} />);
-
-      fireEvent.change(screen.getByTestId('ai-input'), {
-        target: { value: 'What changed in this design?' },
-      });
-      fireEvent.click(screen.getByTestId('chat-send-button'));
-
-      await waitFor(() => {
-        expect(mockSendMessage).toHaveBeenCalledWith(
-          'What changed in this design?',
-          null,
-          'conv-1',
-          [],
-          expect.objectContaining({ onStarted: expect.any(Function) })
-        );
-      });
+      const { send } = renderComposer(prompt, undefined, onAskAI);
+      await act(async () => fireEvent.click(send));
+      expectSent(prompt);
       expect(onAskAI).toHaveBeenCalledWith('conv-1');
       expect(screen.queryByTestId('ai-error')).not.toBeInTheDocument();
     });
@@ -1072,6 +731,7 @@ describe('HomePanel', () => {
         expect(screen.queryByTestId('home-whats-new')).not.toBeInTheDocument();
       }
     );
+
     it('shows a quiet release-notes line when a release note exists for the running version', () => {
       mockGetReleaseNote.mockReturnValue({ date: '2026-07-16', highlights: ['Fixed things'] });
       const onViewReleaseNotes = vi.fn();
