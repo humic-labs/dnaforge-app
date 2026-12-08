@@ -1,11 +1,10 @@
 import '../../test/fixtures/database-electron';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import type Database from 'better-sqlite3';
-import { createTestDb } from './test-db';
+import { createSchemaTestDb } from './schema-test-db';
 
 vi.mock('../analytics', () => ({ trackEvent: vi.fn() }));
 
-import { ensureSchema } from '../schema';
 import {
   NOTEBOOK_PROJECTION_ID_COLUMNS,
   NOTEBOOK_PROJECTION_LOCATOR_COLUMNS,
@@ -43,8 +42,7 @@ const key = (r: { table: string; column: string }) => `${r.table}.${r.column}`;
 
 describe('catalog projection-id SSOT ↔ live schema parity', () => {
   it('every FK child of catalog_entities(id) is declared hardRef in the SSOT (and vice-versa)', () => {
-    db = createTestDb();
-    ensureSchema(db, ':memory:');
+    db = createSchemaTestDb();
 
     const liveChildren = fkChildrenOfCatalogEntities(db).map(key).sort();
     const declaredHardRefs = NOTEBOOK_PROJECTION_ID_COLUMNS.filter((c) => c.hardRef)

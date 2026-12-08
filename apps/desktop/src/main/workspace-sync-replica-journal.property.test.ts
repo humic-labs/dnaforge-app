@@ -4,14 +4,13 @@ import { join } from 'node:path';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
-import { ensureSchema } from './schema';
 import { commitAllIfDirty, initManagedRepo } from './workspace-git';
 import {
   createReplicaPullJournal,
   replicaJournalHash,
   replicaPullStagingPrefix,
 } from './workspace-sync-replica-journal';
-import { createTestDb } from './__tests__/test-db';
+import { createSchemaTestDb } from './__tests__/schema-test-db';
 import {
   restartCases,
   runReplicaPull,
@@ -175,8 +174,7 @@ describe('workspace-sync-replica-journal property invariants', () => {
   });
 
   async function runPulls(attempts: { scenario: PullScenario; body: string }[]) {
-    const db = createTestDb();
-    ensureSchema(db, ':memory:');
+    const db = createSchemaTestDb();
     const root = mkdtempSync(join(tmpdir(), 'dnaforge-replica-journal-fsm-'));
     const repoPath = join(root, 'repo');
     try {

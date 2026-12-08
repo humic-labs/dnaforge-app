@@ -5,8 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('./ipc/database', () => ({ getDb: () => db }));
 
 import { serializeSequenceForInPlaceSave } from '@waypoint/sequence-utils';
-import { createTestDb } from './__tests__/test-db';
-import { ensureSchema } from './schema';
+import { createSchemaTestDb } from './__tests__/schema-test-db';
 import { ensureWorkspaceOwnerInDb } from './catalog-projection-commands';
 import { registerCatalogEntityInDb } from './catalog-entity-registration';
 import { saveSequenceDocumentWithLineage } from './sequence-document-save';
@@ -31,7 +30,7 @@ import {
   serializeSequencePackageDocument,
 } from '../db/sequence-package';
 
-let db: ReturnType<typeof createTestDb>;
+let db: ReturnType<typeof createSchemaTestDb>;
 
 describe('native acknowledged sequence history', () => {
   let root: string;
@@ -51,8 +50,7 @@ describe('native acknowledged sequence history', () => {
   beforeEach(async () => {
     root = await mkdtemp(join(tmpdir(), 'sequence-history-'));
     sourcePath = join(root, 'sequence.gb');
-    db = createTestDb();
-    ensureSchema(db, ':memory:');
+    db = createSchemaTestDb();
     ensureWorkspaceOwnerInDb(db, root);
     db.prepare("UPDATE workspaces SET id=7, repo_uuid='history-project' WHERE path=?").run(root);
     registerCatalogEntityInDb(db, {
@@ -97,7 +95,7 @@ describe('native acknowledged sequence history', () => {
   });
 
   afterEach(async () => {
-    db.close();
+    db?.close();
     await rm(root, { recursive: true, force: true });
   });
 

@@ -7,8 +7,8 @@ import { dirname, join } from 'node:path';
 
 import type Database from 'better-sqlite3';
 import { restoreSavedFileSource } from '../saved-file-sources';
-import { createTestDb, insertWorkspaceRow } from '../__tests__/test-db';
-import { ensureSchema } from '../schema';
+import { createSchemaTestDb } from '../__tests__/schema-test-db';
+import { insertWorkspaceRow } from '../__tests__/test-db';
 import {
   importContentIntoWorkspaceRoot,
   importSequenceContentIntoWorkspaceRoot,
@@ -43,8 +43,7 @@ describe('importSequenceContentIntoWorkspaceRoot ', () => {
   }
 
   beforeEach(() => {
-    db = createTestDb();
-    ensureSchema(db, ':memory:');
+    db = createSchemaTestDb();
     scratchRoot = mkdtempSync(join(tmpdir(), 'native-sequence-import-'));
     workspaceRoot = join(scratchRoot, 'workspace');
     managedRoot = join(scratchRoot, 'managed-workspaces');
@@ -53,7 +52,7 @@ describe('importSequenceContentIntoWorkspaceRoot ', () => {
   });
 
   afterEach(() => {
-    db.close();
+    db?.close();
     rmSync(scratchRoot, { recursive: true, force: true });
   });
 

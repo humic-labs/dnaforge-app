@@ -9,8 +9,8 @@ vi.mock('electron', () => ({
   app: { getPath: vi.fn(() => '/tmp'), getVersion: vi.fn(() => '1.0.0'), exit: vi.fn() },
 }));
 
-import { createTestDb, insertWorkspaceRow } from './test-db';
-import { ensureSchema } from '../schema';
+import { createSchemaTestDb } from './schema-test-db';
+import { insertWorkspaceRow } from './test-db';
 import {
   countLimsEntitiesByKindInDb,
   archiveLimsEntityInDb,
@@ -24,8 +24,7 @@ import { LIMS_ENTITY_KINDS } from '@waypoint/scientific-artifacts/shared/lims';
 let db: Database.Database;
 
 beforeEach(() => {
-  db = createTestDb();
-  ensureSchema(db, ':memory:');
+  db = createSchemaTestDb();
   seedOriginalProjectFixture(db);
   defineLimsSchemaInDb(db, {
     id: 'schema-entity-audit_specimen',
@@ -37,7 +36,7 @@ beforeEach(() => {
   });
 });
 
-afterEach(() => db.close());
+afterEach(() => db?.close());
 
 describe('Registry counts under schema-defined kinds', () => {
   it('counts custom kinds across real workspaces, retains built-in zeros, and excludes archived rows', () => {

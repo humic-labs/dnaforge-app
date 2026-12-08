@@ -13,21 +13,19 @@ vi.mock('../shared/developer-import-sources', async (importOriginal) => ({
   configuredDeveloperImportSourceRoots: () => ['/development/test-fixtures'],
 }));
 
-import { createTestDb } from './__tests__/test-db';
-import { ensureSchema } from './schema';
+import { createSchemaTestDb } from './__tests__/schema-test-db';
 import { ensureWorkspaceOwnerInDb } from './catalog-projection-commands';
 
 let db: Database.Database;
 beforeEach(() => {
-  db = createTestDb();
-  ensureSchema(db, ':memory:');
+  db = createSchemaTestDb();
   db.prepare('INSERT INTO settings(key,value,updated_at) VALUES(?,?,?)').run(
     'developer-import-source-roots',
     JSON.stringify(['/development/remembered-source']),
     Date.now()
   );
 });
-afterEach(() => db.close());
+afterEach(() => db?.close());
 
 describe('developer import-source project owners', () => {
   it.each([

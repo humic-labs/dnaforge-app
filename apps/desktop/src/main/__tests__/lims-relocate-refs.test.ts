@@ -5,8 +5,7 @@ vi.mock('../auth/session-store', () => ({
   getActiveStoredSession: vi.fn(async () => null),
 }));
 import type Database from 'better-sqlite3';
-import { createTestDb } from './test-db';
-import { ensureSchema } from '../schema';
+import { createSchemaTestDb } from './schema-test-db';
 import {
   archiveLimsEntityInDb,
   registerLimsEntityInDb,
@@ -31,8 +30,7 @@ const fileSeq = (relPath: string, workspaceId?: number) => ({
 describe('relocateLimsEntityFileRefsInDb', () => {
   let db: Database.Database;
   beforeEach(() => {
-    db = createTestDb();
-    ensureSchema(db, ':memory:');
+    db = createSchemaTestDb();
     seedOriginalProjectFixture(db);
     db.prepare(
       `INSERT INTO workspaces (id,name,path,created_at) VALUES (1,'W','/w',0),(2,'W2','/w2',0)`

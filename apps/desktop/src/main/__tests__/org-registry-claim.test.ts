@@ -13,9 +13,9 @@ vi.mock('../org-registry-sync-worker', () => ({
   syncOrganizationRegistry: vi.fn(),
 }));
 
-import { createTestDb, openFileTestDb, insertWorkspaceRow } from './test-db';
+import { createSchemaTestDb } from './schema-test-db';
+import { openFileTestDb, insertWorkspaceRow } from './test-db';
 import * as nativePublication from '../native-catalog-publication';
-import { ensureSchema } from '../schema';
 import {
   seedLimsBuiltinsInDb,
   registerLimsEntityInsideTx,
@@ -122,8 +122,7 @@ function snapshot(entities: Record<string, unknown>[] = [], cursor = 1): void {
 beforeEach(() => {
   vi.mocked(getActiveStoredSession).mockResolvedValue({ accountId: ACCOUNT } as StoredSession);
   directory = mkdtempSync(join(tmpdir(), 'fixture-home-'));
-  db = createTestDb();
-  ensureSchema(db, ':memory:');
+  db = createSchemaTestDb();
   insertWorkspaceRow(db, 'Renamed original home', directory, 1, { id: 1, repo_uuid: HOME });
   db.prepare(
     `INSERT INTO workspace_sync_bindings

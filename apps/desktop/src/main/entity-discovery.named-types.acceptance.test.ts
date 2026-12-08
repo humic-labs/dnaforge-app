@@ -1,8 +1,7 @@
 import '../test/fixtures/temporary-project-electron';
 import type Database from 'better-sqlite3';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { createTestDb } from './__tests__/test-db';
-import { ensureSchema } from './schema';
+import { createSchemaTestDb } from './__tests__/schema-test-db';
 import {
   entityDiscoveryTypesInDb,
   resolveEntitiesInDb,
@@ -20,14 +19,13 @@ vi.mock('./analytics', () => ({ trackEvent: vi.fn() }));
 let db: Database.Database;
 
 beforeEach(() => {
-  db = createTestDb();
-  ensureSchema(db, ':memory:');
+  db = createSchemaTestDb();
   db.exec(`
     INSERT INTO workspaces(id,name,path,repo_uuid,created_at)
     VALUES(1,'Alpha','/fixtures/alpha','repo-a',1),(2,'Beta','/fixtures/beta','repo-b',1);
   `);
 });
-afterEach(() => db.close());
+afterEach(() => db?.close());
 
 function schema(id: string, name: string, label: string, builtin = false) {
   db.prepare(

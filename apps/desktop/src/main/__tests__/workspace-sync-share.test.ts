@@ -10,13 +10,12 @@ vi.mock('@sentry/electron/main', () => ({
   captureMessage: vi.fn(),
 }));
 
-import { ensureSchema } from '../schema';
 import {
   copyWorkspaceSyncShareLink,
   DesktopSyncShareClientError,
   type WorkspaceSyncShareClient,
 } from '../workspace-sync-share';
-import { createTestDb } from './test-db';
+import { createSchemaTestDb } from './schema-test-db';
 import { seedBoundWorkspace } from './workspace-sync-queue-fixture';
 
 const REMOTE_WORKSPACE_ID = '8a4d99e9-2347-4d04-a447-d3070f7a7f9a';
@@ -31,8 +30,7 @@ describe('workspace sync share links', () => {
   let createPinnedShare: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
-    db = createTestDb();
-    ensureSchema(db, ':memory:');
+    db = createSchemaTestDb();
     createPinnedShare = vi.fn(async () => ({
       workspaceId: REMOTE_WORKSPACE_ID,
       revisionPolicy: 'pinned_version' as const,

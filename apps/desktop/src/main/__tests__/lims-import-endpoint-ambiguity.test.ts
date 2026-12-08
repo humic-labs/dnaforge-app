@@ -9,8 +9,7 @@ vi.mock('electron', () => ({
 }));
 
 import type Database from 'better-sqlite3';
-import { ensureSchema } from '../schema';
-import { createTestDb } from './test-db';
+import { createSchemaTestDb } from './schema-test-db';
 import { registerLimsEntityInDb, seedLimsBuiltinsInDb } from '../lims';
 import { resolveImportLinkEndpoint } from '../lims-import';
 import type { LimsImportLinkPreview } from '@waypoint/scientific-artifacts/shared/lims';
@@ -34,8 +33,7 @@ function linkTo(name: string): LimsImportLinkPreview {
 }
 
 beforeEach(() => {
-  db = createTestDb();
-  ensureSchema(db, ':memory:');
+  db = createSchemaTestDb();
   seedOriginalProjectFixture(db);
   seedLimsBuiltinsInDb(db);
 });

@@ -21,8 +21,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
 import type Database from 'better-sqlite3';
-import { createTestDb, insertWorkspaceRow } from '../__tests__/test-db';
-import { ensureSchema } from '../schema';
+import { createSchemaTestDb } from '../__tests__/schema-test-db';
+import { insertWorkspaceRow } from '../__tests__/test-db';
 import {
   findLargeWorkspaceFiles,
   importContentIntoWorkspaceRoot,
@@ -64,8 +64,7 @@ describe('importIntoManagedWorkspaceRepo (S2)', () => {
   let managedRoot: string;
 
   beforeEach(() => {
-    db = createTestDb();
-    ensureSchema(db, ':memory:');
+    db = createSchemaTestDb();
     tmp = mkdtempSync(join(tmpdir(), 'wpimport-'));
     source = join(tmp, 'my-workspace');
     managedRoot = join(tmp, 'managed-workspaces');
@@ -79,7 +78,7 @@ describe('importIntoManagedWorkspaceRepo (S2)', () => {
   });
 
   afterEach(() => {
-    db.close();
+    db?.close();
     rmSync(tmp, { recursive: true, force: true });
   });
 
@@ -630,8 +629,7 @@ describe('importFileIntoWorkspaceRoot ', () => {
   let sourceFile: string;
 
   beforeEach(async () => {
-    db = createTestDb();
-    ensureSchema(db, ':memory:');
+    db = createSchemaTestDb();
     tmp = mkdtempSync(join(tmpdir(), 'wpimportfile-'));
     managedRoot = join(tmp, 'managed-workspaces');
     mkdirSync(join(tmp, 'src'), { recursive: true });
@@ -640,7 +638,7 @@ describe('importFileIntoWorkspaceRoot ', () => {
   });
 
   afterEach(() => {
-    db.close();
+    db?.close();
     rmSync(tmp, { recursive: true, force: true });
   });
 

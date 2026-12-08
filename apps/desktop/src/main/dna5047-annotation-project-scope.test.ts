@@ -11,8 +11,7 @@ import type { AgentProjectScope } from '../shared/agent-project-scope';
 import type { TrustedManagedAnnotationAuthority } from '../shared/annotation-managed-operation-contract';
 import { annotationInputRevision } from '../shared/annotation-input-revision';
 import { parseSequenceFileAsDocument } from '../shared/parse-sequence-file';
-import { createTestDb } from './__tests__/test-db';
-import { ensureSchema } from './schema';
+import { createSchemaTestDb } from './__tests__/schema-test-db';
 import { NativeDocumentWorkspaces } from './native-document-workspaces';
 import { NativeAnnotationDocumentOwner } from './native-annotation-document-owner';
 import { startNativeDocumentCommandServer } from './native-document-command-server';
@@ -86,8 +85,7 @@ const retainedResultClient: SidecarFetch = async (path, options) => {
 
 beforeEach(async () => {
   directory = await realpath(await mkdtemp(join(tmpdir(), 'dna5047-native-scope-')));
-  db = createTestDb();
-  ensureSchema(db, ':memory:');
+  db = createSchemaTestDb();
   const managedRootDir = join(directory, 'managed-workspaces');
   rootA = (await createEmptyManagedWorkspace('Project A', { db, managedRootDir })).repoPath;
   rootB = (await createEmptyManagedWorkspace('Project B', { db, managedRootDir })).repoPath;

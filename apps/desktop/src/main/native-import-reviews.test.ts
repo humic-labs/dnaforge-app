@@ -15,8 +15,8 @@ vi.mock('electron', () => ({
 import { createNativeImportReviews } from './native-import-reviews';
 import { createRegisteredProjectAuthority } from './registered-project-authority';
 import { NativeDocumentWorkspaces } from './native-document-workspaces';
-import { createTestDb, insertWorkspaceRow } from './__tests__/test-db';
-import { ensureSchema } from './schema';
+import { createSchemaTestDb } from './__tests__/schema-test-db';
+import { insertWorkspaceRow } from './__tests__/test-db';
 import { queryLimsEntitiesInDb, defineLimsSchemaInDb } from './lims';
 import { parseEntityArtifact } from '@waypoint/scientific-artifacts/shared/entity-artifact';
 import { parseImportSetManifest } from '../shared/registry-artifacts/import-set-core';
@@ -64,14 +64,13 @@ beforeEach(async () => {
   profile = join(directory, 'profile');
   const { mkdir } = await import('node:fs/promises');
   await mkdir(root);
-  db = createTestDb();
-  ensureSchema(db, ':memory:');
+  db = createSchemaTestDb();
   insertWorkspaceRow(db, 'Import project', root, 1, { id: 7 });
   admitted = [root];
 });
 afterEach(async () => {
   vi.restoreAllMocks();
-  db.close();
+  db?.close();
   await rm(directory, { recursive: true, force: true });
 });
 

@@ -1,6 +1,5 @@
 import type Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { ensureSchema } from '../schema';
 import {
   applyOrgRegistryEventPage,
   acknowledgeOrgRegistryMutation,
@@ -18,7 +17,7 @@ import {
   resolveOrgRegistryConflict,
   revokeOrgRegistryCache,
 } from '../org-registry-sync-cache';
-import { createTestDb } from './test-db';
+import { createSchemaTestDb } from './schema-test-db';
 
 const ORG = '20000000-0000-4000-8000-000000000001';
 const ACCOUNT = '10000000-0000-4000-8000-000000000001';
@@ -28,8 +27,7 @@ const PLACEMENT = '40000000-0000-4000-8000-000000000001';
 let db: Database.Database;
 
 beforeEach(() => {
-  db = createTestDb();
-  ensureSchema(db, ':memory:');
+  db = createSchemaTestDb();
 });
 
 afterEach(() => db?.close());

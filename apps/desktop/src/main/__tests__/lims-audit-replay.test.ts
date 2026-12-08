@@ -5,6 +5,7 @@ import { join } from 'path';
 import Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ensureSchema } from '../schema';
+import { createSchemaTestDb } from './schema-test-db';
 import { createTestDb, insertWorkspaceRow } from './test-db';
 import {
   archiveLimsEntityInDb,
@@ -43,13 +44,12 @@ const ENTITY_STATE_EVENTS = new Set<string>(LIMS_ENTITY_STATE_EVENT_TYPES);
 let db: Database.Database;
 
 beforeEach(() => {
-  db = createTestDb();
-  ensureSchema(db, ':memory:');
+  db = createSchemaTestDb();
   seedOriginalProjectFixture(db);
 });
 
 afterEach(() => {
-  db.close();
+  db?.close();
 });
 
 function reconstructEntitiesFromAudit(database: Database.Database): Map<string, LimsEntity> {

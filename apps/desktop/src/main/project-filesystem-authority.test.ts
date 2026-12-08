@@ -7,7 +7,8 @@ import {
   BENCHLING_MIGRATION_WORKSPACE_MARKER,
   MANAGED_WORKSPACE_MARKER,
 } from '../shared/workspace-git-types';
-import { createTestDb, insertWorkspaceRow } from './__tests__/test-db';
+import { createSchemaTestDb } from './__tests__/schema-test-db';
+import { insertWorkspaceRow } from './__tests__/test-db';
 import {
   clearDialogGrantedPathsForTest,
   registerDialogWritablePath,
@@ -16,7 +17,6 @@ import {
   assertProjectFilesystemMutationAllowed,
   resolveProjectRootInMain,
 } from './project-filesystem-authority';
-import { ensureSchema } from './schema';
 import { relinkWorkspaceRoot } from './workspace-root-recovery';
 
 const electronPaths = vi.hoisted(() => ({ home: '', userData: '' }));
@@ -36,12 +36,11 @@ describe('managed project root identity', () => {
     managedRootDir = join(electronPaths.userData, 'managed-workspaces');
     await mkdir(electronPaths.home);
     await mkdir(managedRootDir, { recursive: true });
-    db = createTestDb();
-    ensureSchema(db, ':memory:');
+    db = createSchemaTestDb();
   });
 
   afterAll(async () => {
-    db.close();
+    db?.close();
     await rm(root, { recursive: true, force: true });
   });
 

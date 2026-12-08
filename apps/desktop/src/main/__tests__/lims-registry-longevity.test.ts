@@ -2,7 +2,6 @@ import { seedOriginalProjectFixture } from './original-project-fixture';
 import Database from 'better-sqlite3';
 import { setImmediate as yieldToRunner } from 'node:timers/promises';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { ensureSchema } from '../schema';
 import {
   applyLimsImportBatchInDb,
   archiveLimsEntityInDb,
@@ -17,18 +16,17 @@ import {
   assertLimsProjectionReplayParityInDb,
   rebuildLimsProjectionInDb,
 } from '../lims-projection-rebuild';
-import { createTestDb } from './test-db';
+import { createSchemaTestDb } from './schema-test-db';
 
 let db: Database.Database;
 
 beforeEach(() => {
-  db = createTestDb();
-  ensureSchema(db, ':memory:');
+  db = createSchemaTestDb();
   seedOriginalProjectFixture(db);
 });
 
 afterEach(() => {
-  db.close();
+  db?.close();
 });
 
 describe(' registry longevity replay harness', () => {

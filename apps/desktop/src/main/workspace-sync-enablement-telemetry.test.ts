@@ -17,9 +17,9 @@ import {
   WORKSPACE_SYNC_ENABLEMENT_TELEMETRY_PREFIX,
   type WorkspaceSyncEnablementTelemetryEvent,
 } from './workspace-sync-enablement-telemetry';
+import { createSchemaTestDb } from './__tests__/schema-test-db';
 import {
   createFileTestDb,
-  createTestDb,
   openReadonlyFileTestDb,
   insertWorkspaceRow,
 } from './__tests__/test-db';
@@ -66,8 +66,7 @@ describe('committed native cloud backup enablement', () => {
   }
 
   beforeEach(() => {
-    db = createTestDb();
-    ensureSchema(db, ':memory:');
+    db = createSchemaTestDb();
     seed(db);
     account = 'account-a';
     origin = ORIGIN;
@@ -91,7 +90,7 @@ describe('committed native cloud backup enablement', () => {
 
   afterEach(() => {
     configureWorkspaceSyncEnablementTelemetry(null);
-    db.close();
+    db?.close();
     vi.restoreAllMocks();
   });
 

@@ -9,8 +9,8 @@ vi.mock('electron', () => ({
   BrowserWindow: { getAllWindows: () => [] },
 }));
 
-import { createTestDb, insertWorkspaceRow } from './__tests__/test-db';
-import { ensureSchema } from './schema';
+import { createSchemaTestDb } from './__tests__/schema-test-db';
+import { insertWorkspaceRow } from './__tests__/test-db';
 import {
   ensureWorkspaceOwnerInDb,
   normalizeExistingWorkspaceTimestamps,
@@ -20,10 +20,9 @@ import { renameManagedWorkspace } from './workspace-git/lifecycle';
 
 let db: Database.Database;
 beforeEach(() => {
-  db = createTestDb();
-  ensureSchema(db, ':memory:');
+  db = createSchemaTestDb();
 });
-afterEach(() => db.close());
+afterEach(() => db?.close());
 
 describe('stored project timestamp repair', () => {
   it('normalizes an existing project row that has no repository directory', () => {

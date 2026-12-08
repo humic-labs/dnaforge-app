@@ -1,8 +1,7 @@
 import { seedOriginalProjectFixture } from './__tests__/original-project-fixture';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type Database from 'better-sqlite3';
-import { createTestDb } from './__tests__/test-db';
-import { ensureSchema } from './schema';
+import { createSchemaTestDb } from './__tests__/schema-test-db';
 import { limsEntityFromRow } from '@waypoint/scientific-artifacts/shared/lims';
 import {
   classifyLimsSequenceInsideTx,
@@ -45,12 +44,11 @@ describe('explicit sequence classification transaction', () => {
       })
     )();
   beforeEach(() => {
-    db = createTestDb();
-    ensureSchema(db, ':memory:');
+    db = createSchemaTestDb();
     seedOriginalProjectFixture(db);
     seedLimsBuiltinsInDb(db);
   });
-  afterEach(() => db.close());
+  afterEach(() => db?.close());
   it.each([
     ['dna_sequence', 'oligo'],
     ['rna_sequence', 'rna_oligo'],

@@ -3,8 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import type Database from 'better-sqlite3';
 
-import { ensureSchema } from '../schema';
-import { createTestDb } from './test-db';
+import { createSchemaTestDb } from './schema-test-db';
 import {
   listProviderBindingsForEntity,
   listProviderBindingsForIdentity,
@@ -93,8 +92,7 @@ function candidates(overrides: Partial<Parameters<typeof queryProviderBindingCan
 }
 
 beforeEach(() => {
-  db = createTestDb();
-  ensureSchema(db, ':memory:');
+  db = createSchemaTestDb();
   db.pragma('foreign_keys = ON');
   seedWorkspace(DESTINATION, 'destination');
   seedWorkspace(OTHER, 'other');

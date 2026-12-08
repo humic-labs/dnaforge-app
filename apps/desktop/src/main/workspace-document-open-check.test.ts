@@ -2,10 +2,9 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { createTestDb } from './__tests__/test-db';
+import { createSchemaTestDb } from './__tests__/schema-test-db';
 import { ensureWorkspaceOwnerInDb } from './catalog-projection-commands';
 import { rememberDeveloperImportSourceRootsInDb } from './registry-source-eligibility';
-import { ensureSchema } from './schema';
 import { checkWorkspaceDocument } from './workspace-document-open-check';
 
 vi.mock('./sidecar-session-runtime', () => ({
@@ -38,14 +37,13 @@ describe('checkWorkspaceDocument without a mounted project root', () => {
   let project: string;
   let outside: string;
   let developerSource: string;
-  let db: ReturnType<typeof createTestDb>;
+  let db: ReturnType<typeof createSchemaTestDb>;
 
   beforeAll(async () => {
     project = await realpath(await mkdtemp(join(tmpdir(), 'dnaforge-open-check-project-')));
     outside = await realpath(await mkdtemp(join(tmpdir(), 'dnaforge-open-check-outside-')));
     developerSource = await realpath(await mkdtemp(join(tmpdir(), 'dnaforge-open-check-dev-')));
-    db = createTestDb();
-    ensureSchema(db, ':memory:');
+    db = createSchemaTestDb();
     ensureWorkspaceOwnerInDb(db, project);
     rememberDeveloperImportSourceRootsInDb(db, [developerSource]);
     await import('./loose-scientific-open-check');

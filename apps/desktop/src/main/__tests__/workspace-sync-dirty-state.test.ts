@@ -5,12 +5,11 @@ import type Database from 'better-sqlite3';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { setDirtyState } from '../dirty-state-cache';
-import { ensureSchema } from '../schema';
 import {
   getWorkspaceScopedDirtyState,
   hasUnsavedWorkspaceBuffers,
 } from '../workspace-sync-dirty-state';
-import { createTestDb } from './test-db';
+import { createSchemaTestDb } from './schema-test-db';
 
 describe('workspace-scoped dirty state', () => {
   let db: Database.Database;
@@ -18,8 +17,7 @@ describe('workspace-scoped dirty state', () => {
   const rootB = join(tmpdir(), 'dnaforge-sync-dirty-b');
 
   beforeEach(() => {
-    db = createTestDb();
-    ensureSchema(db, ':memory:');
+    db = createSchemaTestDb();
     seedWorkspace(db, 1, 'workspace-a', rootA);
     seedWorkspace(db, 2, 'workspace-b', rootB);
     seedPageBinding(db, 'page-a', 1, join(rootA, 'notes', 'page-a.waypoint-notebook'));

@@ -12,8 +12,8 @@ vi.mock('electron', () => ({
   app: { getPath: () => '/tmp', getVersion: () => 'test' },
 }));
 
-import { createTestDb, insertWorkspaceRow } from './__tests__/test-db';
-import { ensureSchema } from './schema';
+import { createSchemaTestDb } from './__tests__/schema-test-db';
+import { insertWorkspaceRow } from './__tests__/test-db';
 import { createNativeFileDocuments } from './native-file-documents';
 import { relinkWorkspaceRoot } from './workspace-root-recovery';
 import { MANAGED_WORKSPACE_MARKER } from '../shared/workspace-git-types';
@@ -42,13 +42,12 @@ beforeEach(async () => {
   root = join(directory, 'project');
   profile = join(directory, 'profile');
   await mkdir(root);
-  db = createTestDb();
-  ensureSchema(db, ':memory:');
+  db = createSchemaTestDb();
   insertWorkspaceRow(db, 'File project', root, 1, { id: 7 });
   writable = [root];
 });
 afterEach(async () => {
-  db.close();
+  db?.close();
   await rm(directory, { recursive: true, force: true });
 });
 

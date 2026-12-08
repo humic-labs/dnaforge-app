@@ -57,7 +57,6 @@ vi.mock('../org-registry-actions', () => ({
     actionBoundaryMocks.createOrganizationRegistryActionHandlers,
 }));
 
-import { ensureSchema } from '../schema';
 import {
   createWorkspaceSyncActionHandlers,
   createWorkspaceSyncClaimClient,
@@ -66,7 +65,8 @@ import {
   withWorkspaceSyncReplacementSourceQuiesced,
   type WorkspaceSyncActionRuntime,
 } from '../workspace-sync-actions';
-import { createTestDb, insertWorkspaceRow } from './test-db';
+import { createSchemaTestDb } from './schema-test-db';
+import { insertWorkspaceRow } from './test-db';
 import type { StoredSession } from '../auth/session-store';
 import type { DesktopSyncClient } from '../desktop-sync-client';
 
@@ -82,8 +82,7 @@ describe('workspace sync product actions', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    db = createTestDb();
-    ensureSchema(db, ':memory:');
+    db = createSchemaTestDb();
     runtime = {
       ensureWatchingWorkspace: vi.fn(async () => undefined),
       stopWatchingWorkspace: vi.fn(),

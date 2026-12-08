@@ -13,8 +13,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type Database from 'better-sqlite3';
 
-import { createTestDb } from '../__tests__/test-db';
-import { ensureSchema } from '../schema';
+import { createSchemaTestDb } from '../__tests__/schema-test-db';
 import {
   importContentIntoWorkspaceRoot,
   importFileIntoWorkspaceRoot,
@@ -34,8 +33,7 @@ describe('shared viewer content import authority', () => {
   let sourcePath: string;
 
   beforeEach(async () => {
-    db = createTestDb();
-    ensureSchema(db, ':memory:');
+    db = createSchemaTestDb();
     root = mkdtempSync(join(tmpdir(), 'fixture-viewer-import-'));
     managedRootDir = join(root, 'managed');
     const seed = join(root, 'seed');
@@ -55,7 +53,7 @@ describe('shared viewer content import authority', () => {
   });
 
   afterEach(() => {
-    db.close();
+    db?.close();
     rmSync(root, { recursive: true, force: true });
   });
 
