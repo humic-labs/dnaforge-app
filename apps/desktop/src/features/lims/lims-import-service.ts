@@ -461,7 +461,15 @@ export function enqueueLimsImportPlanUpdate(
     const current = useLimsImportSessionStore.getState().preview;
     if (!current) return;
     const next = await updater(current);
-    if (useLimsImportSessionStore.getState().preview !== current) return;
+    const active = useLimsImportSessionStore.getState().preview;
+    if (
+      active !== current &&
+      (!current.review ||
+        active?.review?.id !== current.review.id ||
+        active.review.revision !== current.review.revision)
+    ) {
+      return;
+    }
     setSessionPreview(next);
   });
   importMappingQueue = task.catch((error) => {
