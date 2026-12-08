@@ -17,6 +17,8 @@ export interface SharedAlignmentLane {
   readonly sample?: AlignmentSample;
   readonly isConsensus?: true;
   readonly sourceForConsensus?: true;
+  readonly firstCallColumn?: number;
+  readonly variantCoveredColumns?: ReadonlyArray<{ readonly start: number; readonly end: number }>;
   readonly uncertainLengthColumns?: ReadonlySet<number>;
   readonly coveredColumns?: ReadonlyArray<{ readonly start: number; readonly end: number }>;
   readonly id: string;
@@ -197,17 +199,62 @@ function remapVirtualColumn(column: number, axis: SharedSequenceAxis): number {
   return cycle * axis.length + mapped;
 }
 
+export function alignedTraceColumns(
+  lane: Pick<SharedAlignmentLane, 'alignedQuery' | 'alignedReference' | 'firstCallColumn'>,
+  calls: string
+) {
+  const { alignedReference: reference, alignedQuery: query } = lane;
+  const first = lane.firstCallColumn ?? query.search(/[^-]/);
+  const start = first === -1 ? 0 : first;
+  if (
+    reference.length !== query.length ||
+    (first !== -1 &&
+      (!Number.isInteger(first) || first < 0 || first >= query.length || query[first] === '-'))
+  )
+    throw new Error('Trace row has an invalid alignment axis or first called column.');
+  const baseToColumn: number[] = [];
+  const mutationColumns: number[] = [];
+  const insertionColumns: number[] = [];
+  const deletionColumns: number[] = [];
+  let firstAnchor = -1;
+  let lastAnchor = -1;
+  for (let offset = 0; offset < query.length; offset++) {
+    const virtual = start + offset;
+    const column = virtual % query.length;
+    const q = query[column].toUpperCase();
+    if (q === '-') continue;
+    if (q !== calls[baseToColumn.length]?.toUpperCase())
+      throw new Error('Trace calls do not match the aligned row in peak order.');
+    baseToColumn.push(virtual);
+    const r = reference[column].toUpperCase();
+    if (r === '-') continue;
+    if (firstAnchor < 0) firstAnchor = virtual;
+    lastAnchor = virtual;
+    if (q !== r && q !== 'N' && r !== 'N') mutationColumns.push(virtual);
+  }
+  if (baseToColumn.length !== calls.length)
+    throw new Error('Trace call count does not match the aligned row.');
+  for (let virtual = firstAnchor + 1; virtual < lastAnchor; virtual++) {
+    const column = virtual % query.length;
+    if (reference[column] === '-' && query[column] !== '-') insertionColumns.push(virtual);
+    if (reference[column] !== '-' && query[column] === '-') deletionColumns.push(virtual);
+  }
+  return { baseToColumn, mutationColumns, insertionColumns, deletionColumns };
+}
+
 function sangerLane(
   id: string,
   label: string,
   options: ChromatogramLaneOptions,
   axis: SharedSequenceAxis,
-  gapped = false
+  aligned?: SharedAlignmentLane
 ): SharedSangerLane {
   const peakCount = options.trace.peakPositions.length;
   const sequence = options.sequence ?? '';
-  const sourceColumns = options.baseToColumn ?? Array.from({ length: peakCount }, (_, i) => i);
-  if (sourceColumns.length !== peakCount || (sequence && sequence.length !== peakCount)) {
+  if (
+    (options.baseToColumn && options.baseToColumn.length !== peakCount) ||
+    (sequence && sequence.length !== peakCount)
+  ) {
     throw new Error(`Sanger read ${label} has inconsistent called-base and peak counts`);
   }
   validateTraceQuality(options.quality, peakCount);
@@ -217,49 +264,36 @@ function sangerLane(
     if (call.iupacCode !== call.dominant) mixedCalls.set(index, call.iupacCode);
     else if (/^[NRYSWKMBDHV]$/i.test(sequence[index] ?? '')) mixedCalls.set(index, sequence[index]);
   });
-  const projectedColumns = sourceColumns.map((column) => remapVirtualColumn(column, axis));
-  const insertions = options.insertionPeaks ?? [];
-  const insertionIndices = new Set(insertions.map(({ peak }) => peak));
-  const firstAlignedPeak = projectedColumns.findIndex((_, peak) => !insertionIndices.has(peak));
-  let lastAlignedPeak = projectedColumns.length - 1;
-  while (lastAlignedPeak >= 0 && insertionIndices.has(lastAlignedPeak)) lastAlignedPeak--;
-  const leadingWidth = insertions.filter(({ boundary }) => boundary === 0).length;
-  for (const { peak, boundary, index } of insertions) {
-    if (boundary === 0) {
-      projectedColumns[peak] = axis.bioToColumn(0)! - leadingWidth + index;
-      continue;
-    }
-    const length = axis.biologicalLength;
-    const turn = options.cycleLength ? Math.floor(boundary / length) : 0;
-    const canonical = boundary - turn * length;
-    const previous = canonical === 0 ? -1 : axis.bioToColumn(canonical - 1);
-    if (previous === null) throw new Error('Inserted peak has no reference boundary.');
-    projectedColumns[peak] = turn * axis.length + previous + 1 + index;
-  }
+  const positions = aligned
+    ? alignedTraceColumns(aligned, sequence)
+    : {
+        baseToColumn: Array.from({ length: peakCount }, (_, i) =>
+          remapVirtualColumn(options.baseToColumn?.[i] ?? i, axis)
+        ),
+        mutationColumns: (options.mutationColumns ?? []).map((column) =>
+          remapVirtualColumn(column, axis)
+        ),
+        insertionColumns: [],
+        deletionColumns: (options.deletionColumns ?? []).map((column) =>
+          remapVirtualColumn(column, axis)
+        ),
+      };
   return {
     id,
     kind: 'sanger',
-    gapped,
+    gapped: !!aligned,
     label,
     trace: options.trace,
     sequence,
     quality: options.quality,
-    baseToColumn: projectedColumns,
+    ...positions,
     mixedCalls,
     sourceBaseIndices: options.sourceBaseIndices,
     sourcePeakPositions: options.sourcePeakPositions ?? options.trace.peakPositions,
-    mutationColumns: (options.mutationColumns ?? []).map((column) =>
-      remapVirtualColumn(column, axis)
-    ),
-    insertionColumns: gapped
-      ? insertions
-          .filter(({ peak }) => peak > firstAlignedPeak && peak < lastAlignedPeak)
-          .map(({ peak }) => projectedColumns[peak])
-      : [],
-    deletionColumns: (options.deletionColumns ?? []).map((column) =>
-      remapVirtualColumn(column, axis)
-    ),
-    cycleLength: options.cycleLength ? axis.length : undefined,
+    cycleLength:
+      options.cycleLength || (aligned && (positions.baseToColumn.at(-1) ?? 0) >= axis.length)
+        ? axis.length
+        : undefined,
   };
 }
 
@@ -325,7 +359,7 @@ export function buildSharedSequenceReadScene(
       }
     }
     for (const lane of visibleAlignmentLanes) {
-      if (lane.sanger) lanes.push(sangerLane(lane.id, lane.label, lane.sanger, axis, true));
+      if (lane.sanger) lanes.push(sangerLane(lane.id, lane.label, lane.sanger, axis, lane));
       else lanes.push(lane);
     }
   }

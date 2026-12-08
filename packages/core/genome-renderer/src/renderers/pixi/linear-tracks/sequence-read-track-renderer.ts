@@ -1,6 +1,6 @@
 import { Container, Graphics, RendererType, Text, type Renderer } from 'pixi.js';
 import { readTrackDetailProgress } from '@waypoint/sequence-utils/rendering';
-import { readCallInk, readVariantMark, readVariantRuns, sangerVariants, type ReadVariantRun } from './read-variant-mark';
+import { firstVariantRunAfter, readCallInk, readVariantMark, readVariantRuns, sangerVariants, type ReadVariantRun } from './read-variant-mark';
 import { updateReadCamera } from './sequence-read-camera';
 import { SangerWaveformMesh, sangerStroke } from './sanger-waveform-mesh';
 import { firstBaseAtOrAfter, SangerCallLayer } from './sanger-call-layer';
@@ -35,6 +35,8 @@ export type SequenceReadTrackData = SampleAnnotationPresentation &
         readonly label: string;
         readonly alignedReference: string;
         readonly alignedQuery: string;
+        readonly uncertainLengthColumns?: ReadonlySet<number>;
+        readonly variantCoveredColumns?: readonly { start: number; end: number }[];
         readonly coveredColumns?: readonly { start: number; end: number }[];
       }
     | {
@@ -172,15 +174,17 @@ function changedAlignmentRuns(data: Alignment) {
   const reference = data.alignedReference.toUpperCase();
   const query = data.alignedQuery.toUpperCase();
   const length = Math.min(reference.length, query.length);
-  for (const span of data.coveredColumns ?? [{ start: 0, end: length }]) {
+  for (const span of data.variantCoveredColumns ?? data.coveredColumns ?? [{ start: 0, end: length }]) {
     let start = Math.max(span.start, 0);
     let end = Math.min(span.end, length);
-    while (start < end && (reference[start] === '-' || query[start] === '-')) start++;
-    while (end > start && (reference[end - 1] === '-' || query[end - 1] === '-')) end--;
+    if (!data.variantCoveredColumns) {
+      while (start < end && (reference[start] === '-' || query[start] === '-')) start++;
+      while (end > start && (reference[end - 1] === '-' || query[end - 1] === '-')) end--;
+    }
     for (let col = start; col < end; col++) {
       const base = query[col];
       const ref = reference[col];
-      if (base === ref || base === 'N' || ref === 'N') continue;
+      if (base === ref || data.uncertainLengthColumns?.has(col)) continue;
       if (base !== '-' && ref !== '-') {
         const called = IUPAC_EXPANSION[base];
         const expected = IUPAC_EXPANSION[ref];
@@ -205,13 +209,7 @@ function paintVariantRuns(
   bottom: number,
   mark: ReturnType<typeof readVariantMark>
 ) {
-  let low = 0;
-  let high = runs.length;
-  while (low < high) {
-    const mid = (low + high) >>> 1;
-    if (runs[mid].end <= bounds.start) low = mid + 1;
-    else high = mid;
-  }
+  const low = firstVariantRunAfter(runs, bounds.start);
   const scale = args.pathMapper.pixelsPerBp;
   let count = 0;
   for (let i = low; i < runs.length && runs[i].start < bounds.end; i++) {
@@ -571,8 +569,9 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
       return;
     }
     const mark = readVariantMark(pixelsPerBase, letterOpacity, 'alignment');
+    const runs = changedAlignmentRuns(data);
     counts.mutationColumns += paintVariantRuns(
-      state.marks, changedAlignmentRuns(data), args, bounds, baseY - 10, baseY + 9, mark
+      state.marks, runs, args, bounds, baseY - 10, baseY + 9, mark
     );
     const spans = data.coveredColumns ?? [bounds];
     for (const span of spans) {
@@ -593,9 +592,11 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
             });
       }
       if (!letterOpacity) continue;
+      let run = firstVariantRunAfter(runs, start);
       for (let column = start; column < end; column += 1) {
         const query = data.alignedQuery[column] ?? '-';
-        const changed = query.toUpperCase() !== data.alignedReference[column]?.toUpperCase();
+        while (run < runs.length && runs[run].end <= column) run++;
+        const changed = run < runs.length && runs[run].start <= column;
         const x = args.pathMapper.bpLeftX(column);
         if (x > args.viewportWidthPx || x + pixelsPerBase < 0) continue;
         drawBase(

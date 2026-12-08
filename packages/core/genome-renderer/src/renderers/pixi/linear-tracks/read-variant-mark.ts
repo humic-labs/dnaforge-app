@@ -36,6 +36,17 @@ export function readVariantRuns(
   return runs;
 }
 
+export function firstVariantRunAfter(runs: readonly ReadVariantRun[], column: number): number {
+  let low = 0;
+  let high = runs.length;
+  while (low < high) {
+    const mid = (low + high) >>> 1;
+    if (runs[mid].end <= column) low = mid + 1;
+    else high = mid;
+  }
+  return low;
+}
+
 type SangerData = Extract<SequenceReadTrackData, { kind: 'sanger' }>;
 interface SangerVariants {
   mutations: Set<number>;
@@ -49,13 +60,13 @@ export function sangerVariants(data: SangerData): SangerVariants {
   if (cached) return cached;
   const cycle = data.cycleLength;
   const normalize = (column: number) => (cycle ? ((column % cycle) + cycle) % cycle : column);
-  const mutations = new Set(data.mutationColumns.map(normalize));
+  const substitutions = data.mutationColumns.map(normalize);
   const deletions = new Set(data.deletionColumns.map(normalize));
   const insertions = (data.insertionColumns ?? []).map(normalize);
   const result = {
-    mutations,
+    mutations: new Set([...substitutions, ...deletions, ...insertions]),
     deletions,
-    runs: readVariantRuns(mutations, [...deletions, ...insertions]),
+    runs: readVariantRuns(substitutions, [...deletions, ...insertions]),
   };
   variantsByRead.set(data, result);
   return result;

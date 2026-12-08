@@ -35,6 +35,28 @@ const ambiguityCodes = new Map(
     .map(([code, bases]) => [bases, code])
 );
 
+type ColumnSpan = { start: number; end: number };
+
+function coveredArc(first: number, last: number, length: number): ColumnSpan[] {
+  if (first < 0) return [];
+  return first <= last
+    ? [{ start: first, end: last + 1 }]
+    : [
+        { start: 0, end: last + 1 },
+        { start: first, end: length },
+      ];
+}
+
+function unionSpans(spans: ColumnSpan[]): ColumnSpan[] {
+  const result: ColumnSpan[] = [];
+  for (const span of spans.sort((a, b) => a.start - b.start)) {
+    const previous = result[result.length - 1];
+    if (previous && previous.end >= span.start) previous.end = Math.max(previous.end, span.end);
+    else result.push({ ...span });
+  }
+  return result;
+}
+
 function sampleConsensus(reads: readonly ProjectedRead[]) {
   const columns: string[] = [];
   const uncertainLengthColumns = new Set<number>();
@@ -74,7 +96,15 @@ function sampleConsensus(reads: readonly ProjectedRead[]) {
         ambiguityCodes.get(DNA_ALPHABET.filter((base) => votes[base] === best).join('')) ?? 'N'
       );
   }
-  return { alignedQuery: columns.join(''), coveredColumns, uncertainLengthColumns };
+  const variantCoveredColumns = unionSpans(
+    reads.flatMap((read) => read.lane.variantCoveredColumns ?? [])
+  );
+  return {
+    alignedQuery: columns.join(''),
+    coveredColumns,
+    uncertainLengthColumns,
+    variantCoveredColumns,
+  };
 }
 
 export function buildSharedAlignmentProjection(
@@ -112,8 +142,7 @@ export function buildSharedAlignmentProjection(
         doubled.indexOf(ungappedReference, offset + 1) < reference.length)
     )
       return null;
-    const insertions: string[][] = Array.from({ length: reference.length + 1 }, () => []);
-    const bases: string[] = Array(reference.length).fill('-');
+    const insertionCounts = new Int32Array(reference.length + 1);
     const boundaryByColumn = new Int32Array(alignedReference.length);
     const insertionIndexByColumn = new Int32Array(alignedReference.length).fill(-1);
     let virtual = offset;
@@ -126,19 +155,17 @@ export function buildSharedAlignmentProjection(
           : virtual % reference.length;
       boundaryByColumn[column] = boundary;
       if (alignedReference[column] === '-') {
-        insertionIndexByColumn[column] = insertions[boundary].length;
-        insertions[boundary].push(alignedQuery[column]);
+        insertionIndexByColumn[column] = insertionCounts[boundary]++;
       } else {
-        bases[boundary] = alignedQuery[column];
         virtual += 1;
       }
     }
-    return { track, alignedQuery, insertions, bases, boundaryByColumn, insertionIndexByColumn };
+    return { track, alignedQuery, insertionCounts, boundaryByColumn, insertionIndexByColumn };
   });
   if (parsed.some((track) => track === null)) return null;
   const rows = parsed.filter((track): track is NonNullable<typeof track> => track !== null);
   const insertionWidths = Array.from({ length: reference.length + 1 }, (_, boundary) =>
-    Math.max(...rows.map((row) => row.insertions[boundary].length))
+    Math.max(...rows.map((row) => row.insertionCounts[boundary]))
   );
   const boundaryStart = new Int32Array(reference.length + 1);
   const referenceColumns: string[] = [];
@@ -154,42 +181,36 @@ export function buildSharedAlignmentProjection(
     const boundary = row.boundaryByColumn[column];
     const insertionIndex = row.insertionIndexByColumn[column];
     if (insertionIndex < 0) return boundaryStart[boundary] + insertionWidths[boundary];
-    const left = isLeadingOverhang(row, boundary)
-      ? insertionWidths[0] - row.insertions[0].length
-      : 0;
+    const left = isLeadingOverhang(row, boundary) ? insertionWidths[0] - row.insertionCounts[0] : 0;
     return boundaryStart[boundary] + left + insertionIndex;
   };
   const reads: ProjectedRead[] = rows.map((row) => {
-    const queryColumns: string[] = [];
-    for (let boundary = 0; boundary <= reference.length; boundary += 1) {
-      const inserted = row.insertions[boundary].join('');
-      const width = insertionWidths[boundary];
-      queryColumns.push(
-        isLeadingOverhang(row, boundary)
-          ? inserted.padStart(width, '-')
-          : inserted.padEnd(width, '-')
-      );
-      if (boundary < reference.length) queryColumns.push(row.bases[boundary]);
+    const queryColumns = Array<string>(sharedReference.length).fill('-');
+    for (let column = 0; column < row.alignedQuery.length; column++) {
+      queryColumns[displayColumn(row, column)] = row.alignedQuery[column];
     }
     const firstBase = row.alignedQuery.search(/[^-]/);
     const lastBase = row.alignedQuery.search(/[^-]-*$/);
     const start = firstBase < 0 ? -1 : displayColumn(row, firstBase);
     const end = lastBase < 0 ? -1 : displayColumn(row, lastBase);
-    const coveredColumns =
-      start < 0
-        ? []
-        : start <= end
-          ? [{ start, end: end + 1 }]
-          : [
-              { start: 0, end: end + 1 },
-              { start, end: sharedReference.length },
-            ];
+    const coveredColumns = coveredArc(start, end, sharedReference.length);
+    let firstAnchor = -1;
+    let lastAnchor = -1;
+    for (let local = 0; local < row.alignedQuery.length; local++) {
+      if (row.alignedQuery[local] === '-' || row.track.alignedReference[local] === '-') continue;
+      const column = displayColumn(row, local);
+      if (firstAnchor < 0) firstAnchor = column;
+      lastAnchor = column;
+    }
+    const variantCoveredColumns = coveredArc(firstAnchor, lastAnchor, sharedReference.length);
     return {
       start,
       end,
       visible: visibleTrackIds?.has(row.track.id) ?? true,
       lane: {
         coveredColumns,
+        variantCoveredColumns,
+        firstCallColumn: start,
         sample: row.track.sample,
         id: `alignment-query-${row.track.id}`,
         kind: 'alignment',

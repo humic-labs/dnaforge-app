@@ -1,15 +1,9 @@
-import { Graphics } from 'pixi.js';
+import { Container } from 'pixi.js';
 import type { PixiLinearTrackRenderer } from '@waypoint/genome-renderer';
 
-export const groupHeader: PixiLinearTrackRenderer = {
+export const groupHeader = {
   type: 'track-group-header',
-  mount: () => new Graphics(),
-  paint({ container, layoutEntry, viewportWidthPx, theme }) {
-    const graphics = container as Graphics;
-    graphics.clear();
-    graphics
-      .rect(0, 0, viewportWidthPx, layoutEntry.height)
-      .fill({ color: theme.mode === 'dark' ? 0xffffff : 0x17212b, alpha: 0.045 });
-  },
+  mount: () => new Container({ renderable: false, eventMode: 'none' }),
+  paint() {},
   unmount: (container) => container.destroy(),
-};
+} satisfies PixiLinearTrackRenderer;

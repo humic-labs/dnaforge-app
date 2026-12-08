@@ -32,7 +32,6 @@ export interface ChromatogramLaneOptions {
   sourceBaseIndices?: ReadonlyArray<number>;
   quality?: ReadonlyArray<number>;
   baseToColumn?: ReadonlyArray<number>;
-  insertionPeaks?: ReadonlyArray<{ peak: number; boundary: number; index: number }>;
   totalColumns?: number;
   mutationColumns?: ReadonlyArray<number>;
   deletionColumns?: ReadonlyArray<number>;

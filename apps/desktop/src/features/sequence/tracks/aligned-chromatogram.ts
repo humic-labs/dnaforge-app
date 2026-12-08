@@ -86,8 +86,6 @@ export function buildAlignedChromatogramOptions(input: AlignmentInput): Alignmen
   if (!called || readCursor < 0 || normalizedRead.indexOf(called, readCursor + 1) >= 0) {
     throw new Error('The aligned query does not uniquely match the called bases.');
   }
-  const insertionPeaks: Array<{ peak: number; boundary: number; index: number }> = [];
-  let insertionIndex = 0;
   let droppedInsertions = 0;
   for (let alignIdx = 0; alignIdx < alignedQuery.length; alignIdx++) {
     const qChar = alignedQuery[alignIdx].toUpperCase();
@@ -100,17 +98,11 @@ export function buildAlignedChromatogramOptions(input: AlignmentInput): Alignmen
           readCursor++;
           continue;
         }
-        insertionPeaks.push({
-          peak: retainedPeaks.length,
-          boundary: refColumn,
-          index: insertionIndex++,
-        });
         retainedPeaks.push(readCursor++);
         baseToColumn.push(refColumn);
       }
       continue;
     }
-    insertionIndex = 0;
     if (qChar === '-') {
       if (coverageStart >= 0 && alignIdx < lastQueryNonGap) {
         deletionColumns.push(refColumn);
@@ -148,7 +140,6 @@ export function buildAlignedChromatogramOptions(input: AlignmentInput): Alignmen
     ),
     quality: trimmedQuality,
     baseToColumn,
-    insertionPeaks,
     totalColumns: referenceSequence.length,
     mutationColumns,
     deletionColumns,

@@ -1504,11 +1504,6 @@ a[data-benchling-link-destination='external']::after {
   pointer-events: auto;
 }
 
-.track-gutter-group,
-.track-gutter-member {
-  background-color: var(--indexed-viewer-track-background, hsl(var(--color-bg)));
-}
-
 .track-gutter-group {
   padding-inline-start: 8px;
 }

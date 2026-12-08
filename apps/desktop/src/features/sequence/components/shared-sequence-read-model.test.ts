@@ -192,11 +192,30 @@ describe('shared sequence/read scene', () => {
             sequence: 'AAGT',
             baseToColumn: [0, 0, 2, 2],
             totalColumns: 4,
-            insertionPeaks: [
-              { peak: 0, boundary: 0, index: 0 },
-              { peak: 2, boundary: 2, index: 0 },
-            ],
           },
+        },
+      ],
+    });
+    expect(scene.lanes[0]).toMatchObject({ baseToColumn: [0, 1, 3, 4], insertionColumns: [3] });
+  });
+
+  it('keeps an inserted peak on its actual gap cell when an adjacent shared padding cell has no peak', () => {
+    const pair = { alignedReference: 'AC--GT', alignedQuery: 'AC-TG-' };
+    const scene = buildSharedSequenceReadScene({
+      genome: genome(),
+      documentId: 'reference',
+      coordinateSpace: {
+        mode: 'gapped',
+        gappedSequence: pair.alignedReference,
+        alignedQuery: pair.alignedQuery,
+      },
+      alignmentLanes: [
+        {
+          ...pair,
+          id: 'row',
+          kind: 'alignment',
+          label: 'Row',
+          sanger: { trace, sequence: 'ACTG', baseToColumn: [0, 1, 2, 2], totalColumns: 4 },
         },
       ],
     });

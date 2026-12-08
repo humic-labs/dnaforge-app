@@ -1,3 +1,4 @@
+import observations from '../../../../../../../test-fixtures/alignments/sanger-frameshifts/observations.json';
 import { Mesh, RendererType, Texture, type Renderer } from 'pixi.js';
 import { describe, expect, it, vi } from 'vitest';
 import {
@@ -91,6 +92,127 @@ describe('Sanger call geometry', () => {
     });
     renderer.unmount(container);
   });
+  it.each(observations.reads)(
+    'keeps the GPU glyph tint and indel span in the same alignment cell for $file',
+    (read) => {
+      const renderer = new PixiSequenceReadTrackRenderer();
+      const container = renderer.mount({} as never);
+      const { alignedReference, alignedQuery } = read;
+      try {
+        for (const scale of [3.75, 17.125]) {
+          const start = 0.25;
+          renderer.paint({
+            container,
+            renderer: { type: RendererType.WEBGL } as Renderer,
+            data: { kind: 'alignment', label: read.file, alignedReference, alignedQuery },
+            viewportWidthPx: alignedQuery.length * scale,
+            viewportHeightPx: 100,
+            viewportBpRange: { start, end: alignedQuery.length },
+            pathMapper: {
+              pixelsPerBp: scale,
+              bpLeftX: (c: number) => (c - start) * scale,
+              sequenceOpacity: 1,
+              sequenceFontSize: 16,
+            },
+            theme: { mode: 'light' },
+            layoutEntry: { height: 32 },
+            chromosome: { length: alignedQuery.length },
+          } as unknown as Parameters<typeof renderer.paint>[0]);
+          const geometry = (container.getChildByLabel('sanger-call-quads', true) as Mesh).geometry;
+          const buffer = geometry.getBuffer('aCall').data;
+          const changed = new Set<number>(),
+            tinted = new Set<number>(),
+            gaps = new Set<number>();
+          for (let i = 0; i < geometry.instanceCount; i++) {
+            const [, col, kind, span] = buffer.slice(i * 13, i * 13 + 4);
+            if (kind === 0 || kind === 1) {
+              for (let c = col; c < col + span; c++) {
+                changed.add(c);
+                if (kind === 1) gaps.add(c);
+              }
+            }
+            if (kind === 5 && buffer[i * 13 + 12] === 2) tinted.add(col);
+          }
+          expect(tinted).toEqual(changed);
+          const first = alignedQuery.search(/[^-]/),
+            last = alignedQuery.replace(/-+$/, '').length;
+          const expected = new Set<number>();
+          for (let c = first; c < last; c++) {
+            if ((alignedQuery[c] === '-') !== (alignedReference[c] === '-')) expected.add(c);
+          }
+          expect(gaps).toEqual(expected);
+        }
+      } finally {
+        renderer.unmount(container);
+      }
+    }
+  );
+
+  it('keeps a measured deletion when the display origin crosses it, and rebinds a changed length verdict', () => {
+    const read = observations.reads.find((row) => row.file === 'AB1041.ab1')!;
+    const deletion = read.alignedQuery.indexOf('-------', 200);
+    expect(deletion).toBeGreaterThan(200);
+    const origin = deletion + 3;
+    const rotate = (text: string) => text.slice(origin) + text.slice(0, origin);
+    const alignedQuery = rotate(read.alignedQuery);
+    const alignedReference = rotate(read.alignedReference);
+    const length = alignedQuery.length;
+    const renderer = new PixiSequenceReadTrackRenderer();
+    const container = renderer.mount({} as never);
+    const webgl = { type: RendererType.WEBGL } as Renderer;
+    const spans = [
+      { start: 0, end: 10 },
+      { start: length - 9, end: length },
+    ];
+    const lane = {
+      kind: 'alignment' as const,
+      label: read.file,
+      alignedReference,
+      alignedQuery,
+      coveredColumns: spans,
+      variantCoveredColumns: spans,
+    };
+    function paint(data: SequenceReadTrackData) {
+      renderer.paint({
+        container,
+        data,
+        renderer: webgl,
+        viewportWidthPx: length * 16,
+        viewportHeightPx: 100,
+        viewportBpRange: { start: 0, end: length },
+        pathMapper: {
+          pixelsPerBp: 16,
+          bpLeftX: (c: number) => c * 16,
+          sequenceOpacity: 1,
+          sequenceFontSize: 16,
+        },
+        theme: { mode: 'light' },
+        layoutEntry: { height: 32 },
+        chromosome: { length },
+      } as unknown as Parameters<typeof renderer.paint>[0]);
+      const geometry = (container.getChildByLabel('sanger-call-quads', true) as Mesh).geometry;
+      const buffer = geometry.getBuffer('aCall').data;
+      const gaps = new Set<number>();
+      for (let i = 0; i < geometry.instanceCount; i++) {
+        const [, start, kind, span] = buffer.slice(i * 13, i * 13 + 4);
+        if (kind === 1) for (let c = start; c < start + span; c++) gaps.add(c);
+      }
+      return gaps;
+    }
+    try {
+      expect(paint(lane)).toEqual(new Set([length - 3, length - 2, length - 1, 0, 1, 2, 3]));
+      const unresolved = {
+        ...lane,
+        alignedReference: '-' + alignedReference.slice(1),
+        alignedQuery: 'N' + alignedQuery.slice(1),
+      };
+      expect(paint(unresolved).has(0)).toBe(true);
+      expect(paint({ ...unresolved, uncertainLengthColumns: new Set([0]) }).has(0)).toBe(false);
+    } finally {
+      renderer.unmount(container);
+    }
+  });
+
   it('draws the called sequence and only interior gap hyphens across a circular origin', () => {
     const layer = new SangerCallLayer({} as Renderer, new Float32Array(4));
     const data: Extract<SequenceReadTrackData, { kind: 'sanger' }> = {
@@ -144,15 +266,15 @@ describe('Sanger call geometry', () => {
         tint: record[12],
       }));
     expect(glyphs).toEqual([
-      { column: 1, kind: 5, count: 1, uv: 0.25, tint: 1 },
+      { column: 1, kind: 5, count: 1, uv: 0.25, tint: 2 },
       { column: 8, kind: 5, count: 1, uv: 0, tint: 0 },
       { column: 0, kind: 6, count: 1, uv: 0.5, tint: 2 },
-      { column: 9, kind: 6, count: 1, uv: 0.5, tint: 0 },
+      { column: 9, kind: 6, count: 1, uv: 0.5, tint: 2 },
     ]);
     expect(layer.getDiagnostics(args)).toMatchObject({
       baseGlyphs: 4,
       qualityBars: 1,
-      mutationColumns: 1,
+      mutationColumns: 3,
       deletionColumns: 2,
       mixedCalls: 1,
     });
@@ -186,7 +308,7 @@ describe('Sanger call geometry', () => {
     expect(layer.getDiagnostics(zoomedOut)).toMatchObject({
       baseGlyphs: 0,
       qualityBars: 0,
-      mutationColumns: 1,
+      mutationColumns: 3,
       deletionColumns: 2,
       geometryBuildCount: 1,
       bufferUploadCount: 1,

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { alignedTraceColumns } from './shared-sequence-read-model';
 import { buildSharedAlignmentProjection } from './shared-alignment-projection';
 
 describe('shared alignment projection', () => {
@@ -55,6 +56,66 @@ describe('shared alignment projection', () => {
     expect(projection?.lanes.map((lane) => lane.alignedQuery)).toEqual(['TAC--', '-ACGG']);
     expect(projection?.projectTrackColumn('a', 0)).toBe(0);
     expect(projection?.projectTrackColumn('b', 2)).toBe(3);
+  });
+
+  it('keeps unwrapped peak order when a circular insertion crosses an origin shared with leading overhangs', () => {
+    const projection = buildSharedAlignmentProjection('ACGT', [
+      {
+        id: 'w',
+        label: 'Wrap',
+        alignedReference: 'T-AC',
+        alignedQuery: 'TGAC',
+        referenceOffset: 3,
+      },
+      { id: 'l', label: 'Left', alignedReference: '--ACGT', alignedQuery: 'GAACGT' },
+      { id: 'r', label: 'Right', alignedReference: 'ACGT-', alignedQuery: 'ACGTA' },
+    ])!;
+    const lane = projection.lanes[0];
+    expect(lane.alignedReference).toBe('--ACGT-');
+    expect(lane.variantCoveredColumns).toEqual([
+      { start: 0, end: 4 },
+      { start: 5, end: 7 },
+    ]);
+    const { baseToColumn, insertionColumns, deletionColumns } = alignedTraceColumns(lane, 'TGAC');
+    expect(baseToColumn).toEqual([5, 7, 9, 10]);
+    expect(insertionColumns).toEqual([7]);
+    expect(deletionColumns).toEqual([]);
+    for (const [i, virtual] of baseToColumn.entries()) {
+      expect(virtual % lane.alignedQuery.length).toBe(projection.projectTrackColumn('w', i));
+    }
+  });
+
+  it('keeps an origin indel inside consensus evidence only when a sample read spans that seam', () => {
+    const sample = { id: 'sample', label: 'sample' };
+    const leading = {
+      id: 'l',
+      label: 'Left',
+      sample,
+      alignedReference: '-AC',
+      alignedQuery: 'GAC',
+      referenceOffset: 0,
+    };
+    const tail = {
+      id: 't',
+      label: 'Right',
+      sample,
+      alignedReference: 'GT',
+      alignedQuery: 'GT',
+      referenceOffset: 2,
+    };
+    const wrap = {
+      id: 'w',
+      label: 'Wrap',
+      sample,
+      alignedReference: 'T-A',
+      alignedQuery: 'TGA',
+      referenceOffset: 3,
+    };
+    const split = buildSharedAlignmentProjection('ACGT', [leading, tail])!;
+    expect(split.lanes[0].coveredColumns).toEqual([{ start: 0, end: 5 }]);
+    expect(split.lanes[0].variantCoveredColumns).toEqual([{ start: 1, end: 5 }]);
+    const connected = buildSharedAlignmentProjection('ACGT', [leading, tail, wrap])!;
+    expect(connected.lanes[0].variantCoveredColumns).toEqual([{ start: 0, end: 5 }]);
   });
 
   it('rejects rows that do not belong to the open reference', () => {

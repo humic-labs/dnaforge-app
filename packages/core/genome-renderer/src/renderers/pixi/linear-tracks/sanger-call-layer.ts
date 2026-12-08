@@ -17,6 +17,7 @@ import {
   bpCoordinateDelta,
 } from '../overview/bp-coordinate-packing';
 import {
+  firstVariantRunAfter,
   readCallInk,
   readVariantMark,
   sangerVariants,
@@ -178,10 +179,11 @@ function buildMarks(data: Read, atlas: LinearNucleotideGlyphAtlas) {
     let bp = start;
     while (bp < end) {
       const column = normalize(bp);
-      const nextChange = changedColumns[firstBaseAtOrAfter(changedColumns, column)] ?? Infinity;
-      const highlighted = nextChange === column;
+      const run = runs[firstVariantRunAfter(runs, column)];
+      const highlighted = run !== undefined && run.start <= column;
+      const nextBoundary = highlighted ? run.end : (run?.start ?? Infinity);
       const length = Math.min(
-        highlighted ? 1 : nextChange - column,
+        nextBoundary - column,
         end - bp,
         cycle ? cycle - column : Infinity,
         BP_COORDINATE_CHUNK_SIZE
@@ -224,7 +226,7 @@ export class SangerCallLayer {
   private readonly variant = new Float32Array(4);
   private readonly style = new Float32Array(4);
   private last?: Read;
-  private alignment?: { data: Alignment; start: number; end: number };
+  private alignment?: { data: Alignment; runs: readonly ReadVariantRun[]; start: number; end: number };
   private marks: Mark[] = [];
   private mixed: number[] = [];
   private changedColumns: number[] = [];
@@ -332,6 +334,7 @@ export class SangerCallLayer {
       prev.data.alignedQuery !== data.alignedQuery ||
       prev.data.alignedReference !== data.alignedReference ||
       prev.data.coveredColumns !== data.coveredColumns ||
+      prev.runs !== runs ||
       (opacity > 0 && end > start && (start < prev.start || end > prev.end))
     ) {
       const padding = Math.max(64, end - start);
@@ -344,20 +347,23 @@ export class SangerCallLayer {
       }));
       for (const span of data.coveredColumns ?? [{ start: 0, end: length }]) {
         marks.push({ column: span.start, kind: COVERAGE, value: span.end - span.start });
+        const start = Math.max(span.start, first);
+        let run = firstVariantRunAfter(runs, start);
         for (
-          let column = Math.max(span.start, first);
+          let column = start;
           column < Math.min(span.end, last);
           column++
         ) {
           const base = data.alignedQuery[column];
           const glyph = this.atlas.glyphs.get(base) ?? this.atlas.glyphs.get('n');
-          const changed = base.toUpperCase() !== data.alignedReference[column]?.toUpperCase();
+          while (run < runs.length && runs[run].end <= column) run++;
+          const changed = run < runs.length && runs[run].start <= column;
           if (glyph) marks.push({ column, kind: LETTER, value: 1, glyph, tint: changed ? 2 : 0 });
         }
       }
       marks.sort((a, b) => a.kind - b.kind || a.column - b.column);
       this.upload({ marks, mixed: [], changedColumns: [], deletedColumns: [] });
-      this.alignment = { data, start: first, end: last };
+      this.alignment = { data, runs, start: first, end: last };
     }
     this.layout.set([baseY - 10, 0, baseY, 0]);
     this.style.set([

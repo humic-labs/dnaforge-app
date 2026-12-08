@@ -13,7 +13,7 @@ import observations from '../../../../../../test-fixtures/alignments/sanger-fram
 import { annotatedSequenceToParsedPlasmid } from '../adapters';
 import { referenceEvidenceLane, savedAlignmentCds } from './saved-alignment-cds';
 import { buildSharedAlignmentProjection } from './shared-alignment-projection';
-import { buildSharedSequenceAxis } from './shared-sequence-read-model';
+import { alignedTraceColumns, buildSharedSequenceAxis } from './shared-sequence-read-model';
 
 const fixtures = resolve(
   __dirname,
@@ -34,6 +34,45 @@ function observation(file: string) {
 }
 
 describe('published zebrafish amer1 Sanger frameshifts', () => {
+  it('projects every measured peak and indel into the same cell as its aligned base', () => {
+    const reads = observations.reads;
+    const projection = buildSharedAlignmentProjection(
+      sequence,
+      reads.map((read) => ({
+        ...read,
+        id: read.file,
+        label: read.file,
+        referenceOffset: observations.referenceStart1 - 1,
+      }))
+    )!;
+    for (const read of reads) {
+      const lane = projection.lanes.find((l) => l.id === 'alignment-query-' + read.file)!;
+      const positions = alignedTraceColumns(lane, read.alignedQuery.replaceAll('-', ''));
+      const peaks: number[] = [],
+        insertions: number[] = [],
+        deletions: number[] = [];
+      const firstAnchor = Array.from(read.alignedQuery).findIndex(
+        (q, i) => q !== '-' && read.alignedReference[i] !== '-'
+      );
+      let lastAnchor = read.alignedQuery.length - 1;
+      while (read.alignedQuery[lastAnchor] === '-' || read.alignedReference[lastAnchor] === '-')
+        lastAnchor--;
+      for (let local = 0; local < read.alignedQuery.length; local++) {
+        const col = projection.projectTrackColumn(read.file, local)!;
+        const ref = read.alignedReference[local],
+          call = read.alignedQuery[local];
+        expect(lane.alignedQuery[col]).toBe(call);
+        expect(lane.alignedReference[col]).toBe(ref);
+        if (call !== '-') peaks.push(col);
+        if (local <= firstAnchor || local >= lastAnchor) continue;
+        if (ref === '-' && call !== '-') insertions.push(col);
+        if (ref !== '-' && call === '-') deletions.push(col);
+      }
+      expect(positions.baseToColumn).toEqual(peaks);
+      expect(positions.insertionColumns).toEqual(insertions);
+      expect(positions.deletionColumns).toEqual(deletions);
+    }
+  });
   it('uses the original reverse-strand GenBank coding feature and every measured trace', () => {
     expect(createHash('sha256').update(reference).digest('hex')).toBe(manifest.reference.sha256);
     expect(sequence).toHaveLength(manifest.reference.end1 - manifest.reference.start1 + 1);
