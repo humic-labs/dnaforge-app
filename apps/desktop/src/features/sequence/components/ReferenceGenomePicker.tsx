@@ -83,7 +83,6 @@ interface ReferenceGenomePickerProps {
   embedded?: boolean;
   backgroundFileOpen?: boolean;
   backgroundFileOpenRequestId?: number;
-  open: boolean;
   onClose: () => void;
 }
 
@@ -373,7 +372,6 @@ function restoredAnnotationTrackOrder(
 }
 
 export function ReferenceGenomePicker({
-  open,
   onClose,
   embedded = false,
   backgroundFileOpen = false,
@@ -445,9 +443,10 @@ export function ReferenceGenomePicker({
   const portableViewActivationRef = useRef<ReturnType<typeof captureDocumentActivation> | null>(
     null
   );
-  const openLifecycleGenerationRef = useRef(0);
+  const lifecycleRef = useRef<{ closed: boolean } | null>(null);
   const isCurrentPortableViewOperation = useCallback(
     (operationId: string) =>
+      lifecycleRef.current?.closed === false &&
       portableViewOperationIdRef.current === operationId &&
       (!backgroundFileOpen || pendingGenomeViewFileOpen()?.id === backgroundFileOpenRequestId),
     [backgroundFileOpen, backgroundFileOpenRequestId]
@@ -482,18 +481,17 @@ export function ReferenceGenomePicker({
   }, [onClose]);
 
   useEffect(() => {
-    if (!open) return;
-    const generation = ++openLifecycleGenerationRef.current;
-    let cancelled = false;
+    const lifecycle = { closed: false };
+    lifecycleRef.current = lifecycle;
     void platform()
       .referenceAssets.listLocal()
       .then((entries) => {
-        if (!cancelled) {
+        if (!lifecycle.closed) {
           setLocalReferences(entries.filter(isSelectableWholeAssembly));
         }
       })
       .catch(() => {
-        if (!cancelled) setLocalReferences([]);
+        if (!lifecycle.closed) setLocalReferences([]);
       });
     let hostedRefreshRevision = 0;
     const refreshHosted = () => {
@@ -502,7 +500,7 @@ export function ReferenceGenomePicker({
         .referenceAssets.listHosted()
         .then(
           (entries) => {
-            if (!cancelled && revision === hostedRefreshRevision) {
+            if (!lifecycle.closed && revision === hostedRefreshRevision) {
               setHostedReferences(entries.filter((entry) => !RETIRED_REFERENCE_IDS.has(entry.id)));
             }
           },
@@ -511,7 +509,7 @@ export function ReferenceGenomePicker({
     };
     refreshHosted();
     const unsubscribe = platform().referenceAssets.onPreparationProgress((progress) => {
-      if (cancelled) return;
+      if (lifecycle.closed) return;
       if (customReferenceJobIdsRef.current.has(progress.operationId)) {
         setCustomReferenceJobs((current) =>
           current.map((job) =>
@@ -551,7 +549,7 @@ export function ReferenceGenomePicker({
       setImportProgress(progress);
     });
     const unsubscribeHosted = platform().referenceAssets.onHostedInstallProgress((progress) => {
-      if (!cancelled) {
+      if (!lifecycle.closed) {
         setHostedProgressByEntry((current) => ({
           ...current,
           [progress.catalogId]: progress,
@@ -572,11 +570,11 @@ export function ReferenceGenomePicker({
       }
     });
     return () => {
-      cancelled = true;
+      lifecycle.closed = true;
       unsubscribe();
       unsubscribeHosted();
       queueMicrotask(() => {
-        if (openLifecycleGenerationRef.current !== generation) return;
+        if (lifecycleRef.current !== lifecycle) return;
         activeImportOperationIdRef.current = null;
         portableViewOperationIdRef.current = null;
         portableViewActivationRef.current?.dispose();
@@ -585,10 +583,9 @@ export function ReferenceGenomePicker({
         if (backgroundFileOpen) finishBackgroundFileOpen(null);
       });
     };
-  }, [backgroundFileOpen, finishBackgroundFileOpen, open]);
+  }, [backgroundFileOpen, finishBackgroundFileOpen]);
 
   useEffect(() => {
-    if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       if (importModalOpen) {
@@ -605,30 +602,7 @@ export function ReferenceGenomePicker({
     };
     presentationEvents.add(window, 'keydown', onKeyDown);
     return () => presentationEvents.remove(window, 'keydown', onKeyDown);
-  }, [closePicker, importModalOpen, open, embedded, presentationEvents]);
-
-  useEffect(() => {
-    if (open) {
-      setFilter('');
-      return;
-    }
-    activeImportOperationIdRef.current = null;
-    portableViewOperationIdRef.current = null;
-    portableViewActivationRef.current?.dispose();
-    portableViewActivationRef.current = null;
-    portableViewOpenInFlightRef.current = false;
-    portableViewCommitInProgressRef.current = false;
-    setActiveImportOperationId(null);
-    setImportModalOpen(false);
-    setImportState('idle');
-    setImportProgress(null);
-    setImportRecognizedLabel(null);
-    setImportError(null);
-    setImportedReference(null);
-    setPortableViewState('idle');
-    setPortableViewCommitInProgress(false);
-    setPortableViewError(null);
-  }, [open]);
+  }, [closePicker, importModalOpen, embedded, presentationEvents]);
 
   const handleOpenAssembly = useCallback(
     async (entry: ReferenceAssemblyEntry) => {
@@ -1406,7 +1380,7 @@ export function ReferenceGenomePicker({
   );
 
   useEffect(() => {
-    if (!open || !backgroundFileOpen) return;
+    if (!backgroundFileOpen) return;
     const beginRequestedOpen = () => {
       if (pendingGenomeViewFileOpen()?.id !== backgroundFileOpenRequestId) return;
       const path = startPendingGenomeViewFileOpen();
@@ -1415,7 +1389,7 @@ export function ReferenceGenomePicker({
     beginRequestedOpen();
     window.addEventListener(GENOME_VIEW_OPEN_REQUESTED, beginRequestedOpen);
     return () => window.removeEventListener(GENOME_VIEW_OPEN_REQUESTED, beginRequestedOpen);
-  }, [backgroundFileOpen, backgroundFileOpenRequestId, handleOpenPortableView, open]);
+  }, [backgroundFileOpen, backgroundFileOpenRequestId, handleOpenPortableView]);
 
   const adoptPortableReference = useCallback(
     async (session: PortableReferenceRecoverySession, entry: PreparedReferenceAssemblyEntryV1) => {
@@ -1652,8 +1626,6 @@ export function ReferenceGenomePicker({
     portableViewOpenInFlightRef.current = false;
     setPortableViewState('idle');
   }, [finishBackgroundFileOpen]);
-
-  if (!open) return null;
 
   if (
     backgroundFileOpen &&
@@ -2616,5 +2588,5 @@ export function ReferenceGenomePicker({
 const keepReferenceLibraryOpen = () => undefined;
 
 export function ReferenceLibrary({ onClose = keepReferenceLibraryOpen }: { onClose?: () => void }) {
-  return <ReferenceGenomePicker open embedded onClose={onClose} />;
+  return <ReferenceGenomePicker embedded onClose={onClose} />;
 }

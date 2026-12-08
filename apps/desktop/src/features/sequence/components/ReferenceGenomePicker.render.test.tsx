@@ -310,7 +310,6 @@ describe('ReferenceGenomePicker — assemblies section', () => {
     const view = render(
       <StrictMode>
         <ReferenceGenomePicker
-          open
           backgroundFileOpen
           backgroundFileOpenRequestId={requestId}
           onClose={() => {}}
@@ -335,7 +334,7 @@ describe('ReferenceGenomePicker — assemblies section', () => {
     const opened = requestGenomeViewFileOpen('/tmp/pending-view.dnaforge-track-view.json');
     const requestId = pendingGenomeViewFileOpen()!.id;
     const onClose = vi.fn();
-    render(<ReferenceGenomePicker open onClose={onClose} />);
+    render(<ReferenceGenomePicker onClose={onClose} />);
     await act(async () => {
       await Promise.resolve();
       await Promise.resolve();
@@ -356,7 +355,6 @@ describe('ReferenceGenomePicker — assemblies section', () => {
     const onClose = vi.fn();
     render(
       <ReferenceGenomePicker
-        open
         backgroundFileOpen
         backgroundFileOpenRequestId={requestId}
         onClose={onClose}
@@ -393,7 +391,7 @@ describe('ReferenceGenomePicker — assemblies section', () => {
       },
     ]);
 
-    render(<ReferenceGenomePicker open embedded onClose={() => {}} />);
+    render(<ReferenceGenomePicker embedded onClose={() => {}} />);
 
     const workspace = await screen.findByRole('region', { name: 'Reference genome library' });
     const savedViews = screen.getByTestId('saved-track-views');
@@ -472,7 +470,7 @@ describe('ReferenceGenomePicker — assemblies section', () => {
         })
     );
     mockListTrackViews.mockResolvedValue({ views: [saved], errors: [] });
-    render(<ReferenceGenomePicker open embedded onClose={() => {}} />);
+    render(<ReferenceGenomePicker embedded onClose={() => {}} />);
     fireEvent.click(await screen.findByTestId(`saved-track-view-${saved.document.id}`));
     await waitFor(() => expect(mockRecoverScenarioTrackView).toHaveBeenCalledWith(saved));
     expect(mockTrackViewRecoveryDocument).not.toHaveBeenCalled();
@@ -599,7 +597,6 @@ describe('ReferenceGenomePicker — assemblies section', () => {
       const requestId = pendingGenomeViewFileOpen()!.id;
       render(
         <ReferenceGenomePicker
-          open
           backgroundFileOpen
           backgroundFileOpenRequestId={requestId}
           onClose={() => {}}
@@ -640,7 +637,7 @@ describe('ReferenceGenomePicker — assemblies section', () => {
     });
     const onClose = vi.fn();
 
-    render(<ReferenceGenomePicker open embedded onClose={onClose} />);
+    render(<ReferenceGenomePicker embedded onClose={onClose} />);
     fireEvent.click(await screen.findByTestId('saved-track-view-track-view-saved-view-1234'));
 
     await waitFor(() =>
@@ -683,7 +680,7 @@ describe('ReferenceGenomePicker — assemblies section', () => {
     ]);
     mockReadTrackView.mockResolvedValue({ path: savedPath });
     const onClose = vi.fn();
-    render(<ReferenceGenomePicker open onClose={onClose} />);
+    render(<ReferenceGenomePicker onClose={onClose} />);
 
     const row = await screen.findByTestId('reference-assembly-grch38');
     const details = within(row).getByRole('button', {
@@ -740,7 +737,7 @@ describe('ReferenceGenomePicker — assemblies section', () => {
       },
     ]);
 
-    render(<ReferenceGenomePicker open embedded onClose={() => {}} />);
+    render(<ReferenceGenomePicker embedded onClose={() => {}} />);
 
     const cached = await screen.findByTestId('reference-hosted-cached-reference-availability');
     expect(cached).toHaveAttribute('data-availability', 'cached');
@@ -818,7 +815,7 @@ describe('ReferenceGenomePicker — assemblies section', () => {
       },
     ]);
 
-    render(<ReferenceGenomePicker open embedded onClose={() => {}} />);
+    render(<ReferenceGenomePicker embedded onClose={() => {}} />);
     const hostedRows = () =>
       screen
         .getAllByTestId(/^reference-hosted-/)
@@ -985,7 +982,7 @@ describe('ReferenceGenomePicker — assemblies section', () => {
       );
       const onClose = vi.fn();
 
-      const rendered = render(<ReferenceGenomePicker open onClose={onClose} />);
+      const rendered = render(<ReferenceGenomePicker onClose={onClose} />);
       fireEvent.click(await screen.findByTestId('reference-picker-open-saved-view'));
 
       await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
@@ -1023,8 +1020,8 @@ describe('ReferenceGenomePicker — assemblies section', () => {
       const firstRestoreCommandId = committedRestoreView?.command.id;
       expect(firstRestoreCommandId).toEqual(expect.any(String));
 
-      rendered.rerender(<ReferenceGenomePicker open={false} onClose={onClose} />);
-      rendered.rerender(<ReferenceGenomePicker open onClose={onClose} />);
+      rendered.rerender(<></>);
+      rendered.rerender(<ReferenceGenomePicker onClose={onClose} />);
       fireEvent.click(await screen.findByTestId('reference-picker-open-saved-view'));
       await waitFor(() => expect(onClose).toHaveBeenCalledTimes(2));
       expect(committedRestoreView?.command.id).not.toBe(firstRestoreCommandId);
@@ -1058,7 +1055,6 @@ describe('ReferenceGenomePicker — assemblies section', () => {
       const requestId = pendingGenomeViewFileOpen()!.id;
       render(
         <ReferenceGenomePicker
-          open
           backgroundFileOpen
           backgroundFileOpenRequestId={requestId}
           onClose={onClose}
@@ -1125,7 +1121,6 @@ describe('ReferenceGenomePicker — assemblies section', () => {
       const requestId = pendingGenomeViewFileOpen()!.id;
       render(
         <ReferenceGenomePicker
-          open
           backgroundFileOpen
           backgroundFileOpenRequestId={requestId}
           onClose={() => {}}
@@ -1210,7 +1205,7 @@ describe('ReferenceGenomePicker — assemblies section', () => {
       });
       mockOpenAssembly.mockResolvedValue('tab-lab');
 
-      render(<ReferenceGenomePicker open onClose={onClose} />);
+      render(<ReferenceGenomePicker onClose={onClose} />);
       fireEvent.click(await screen.findByTestId('reference-picker-open-saved-view'));
       const recovery = await screen.findByTestId('portable-reference-recovery');
       expect(recovery).toHaveTextContent('Restore Lab chrIV view');
@@ -1251,7 +1246,7 @@ describe('ReferenceGenomePicker — assemblies section', () => {
         },
       });
 
-      render(<ReferenceGenomePicker open onClose={() => {}} />);
+      render(<ReferenceGenomePicker onClose={() => {}} />);
       fireEvent.click(await screen.findByTestId('reference-picker-open-saved-view'));
       const recovery = await screen.findByTestId('portable-reference-recovery');
       fireEvent.click(within(recovery).getByTestId('portable-reference-recovery-add'));
@@ -1279,7 +1274,7 @@ describe('ReferenceGenomePicker — assemblies section', () => {
       mockListLocalReferences.mockResolvedValue([stranger, twin]);
       mockOpenAssembly.mockResolvedValue('tab-lab');
 
-      render(<ReferenceGenomePicker open onClose={onClose} />);
+      render(<ReferenceGenomePicker onClose={onClose} />);
       fireEvent.click(await screen.findByTestId('reference-picker-open-saved-view'));
       const recovery = await screen.findByTestId('portable-reference-recovery');
       const candidates = within(recovery).getByRole('list', {
@@ -1371,11 +1366,11 @@ describe('ReferenceGenomePicker — assemblies section', () => {
     );
 
     const onClose = vi.fn();
-    const rendered = render(<ReferenceGenomePicker open onClose={onClose} />);
+    const rendered = render(<ReferenceGenomePicker onClose={onClose} />);
     fireEvent.click(await screen.findByTestId('reference-picker-open-saved-view'));
     await waitFor(() => expect(mockOpenAssembly).toHaveBeenCalledOnce());
 
-    rendered.rerender(<ReferenceGenomePicker open={false} onClose={onClose} />);
+    rendered.rerender(<></>);
     await act(async () => {
       releaseOpen?.();
       await Promise.resolve();
@@ -1387,7 +1382,7 @@ describe('ReferenceGenomePicker — assemblies section', () => {
   });
 
   it('renders the genome-wide Assemblies section with the GRCh38 entry', async () => {
-    render(<ReferenceGenomePicker open onClose={() => {}} />);
+    render(<ReferenceGenomePicker onClose={() => {}} />);
     await waitFor(() => expect(screen.getByTestId('reference-picker-assemblies')).toBeTruthy());
     const grch38 = screen.getByTestId('reference-assembly-grch38');
     expect(grch38.textContent).toContain('GRCh38 (human)');
@@ -1397,7 +1392,7 @@ describe('ReferenceGenomePicker — assemblies section', () => {
 
   it('opens GRCh38 only from its Open button', async () => {
     const onClose = vi.fn();
-    render(<ReferenceGenomePicker open onClose={onClose} />);
+    render(<ReferenceGenomePicker onClose={onClose} />);
     const grch38 = await screen.findByTestId('reference-assembly-grch38');
     const details = within(grch38).getByRole('button', {
       name: 'Show details for GRCh38 (human)',
@@ -1419,7 +1414,7 @@ describe('ReferenceGenomePicker — assemblies section', () => {
         'Prepared reference files are missing for chr2. Add the reference again from its original folder or package.'
       )
     );
-    render(<ReferenceGenomePicker open onClose={() => {}} />);
+    render(<ReferenceGenomePicker onClose={() => {}} />);
 
     const row = await screen.findByTestId('reference-assembly-grch38');
     fireEvent.click(within(row).getByRole('button', { name: 'Open GRCh38 (human)' }));
@@ -1464,7 +1459,7 @@ describe('ReferenceGenomePicker — assemblies section', () => {
       },
     ]);
 
-    render(<ReferenceGenomePicker open onClose={() => {}} />);
+    render(<ReferenceGenomePicker onClose={() => {}} />);
 
     expect(await screen.findByTestId('reference-local-grcm39')).toBeVisible();
     expect(screen.queryByText('pUC19')).toBeNull();
@@ -1490,7 +1485,7 @@ describe('ReferenceGenomePicker — assemblies section', () => {
       }
     );
     const onClose = vi.fn();
-    render(<ReferenceGenomePicker open onClose={onClose} />);
+    render(<ReferenceGenomePicker onClose={onClose} />);
     const grch38 = await screen.findByTestId('reference-assembly-grch38');
     const open = within(grch38).getByRole('button', { name: 'Open GRCh38 (human)' });
     await waitFor(() => expect(open).toBeEnabled());
@@ -1537,7 +1532,7 @@ describe('ReferenceGenomePicker — assemblies section', () => {
       },
     });
 
-    const { rerender } = render(<ReferenceGenomePicker open onClose={onClose} />);
+    const { rerender } = render(<ReferenceGenomePicker onClose={onClose} />);
     const importButton = await screen.findByTestId('reference-import-custom');
     expect(importButton).toHaveAccessibleName('Add reference');
     expect(screen.queryByText(/manifest/i)).toBeNull();
@@ -1568,14 +1563,14 @@ describe('ReferenceGenomePicker — assemblies section', () => {
     );
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
 
-    rerender(<ReferenceGenomePicker open={false} onClose={onClose} />);
-    rerender(<ReferenceGenomePicker open onClose={onClose} />);
+    rerender(<></>);
+    rerender(<ReferenceGenomePicker onClose={onClose} />);
     await expect(screen.findByTestId('reference-import-custom')).resolves.not.toBeDisabled();
   });
 
   it('keeps Add reference idle while Browse is still choosing a file', async () => {
     mockImportLocalReference.mockReturnValue(new Promise(() => undefined));
-    render(<ReferenceGenomePicker open onClose={vi.fn()} />);
+    render(<ReferenceGenomePicker onClose={vi.fn()} />);
     fireEvent.click(await screen.findByTestId('reference-import-custom'));
     fireEvent.click(screen.getByTestId('reference-import-browse'));
 
@@ -1586,7 +1581,7 @@ describe('ReferenceGenomePicker — assemblies section', () => {
 
   it('sends a bare NCBI assembly accession', async () => {
     mockImportLocalReference.mockResolvedValue({ status: 'cancelled' });
-    render(<ReferenceGenomePicker open onClose={vi.fn()} />);
+    render(<ReferenceGenomePicker onClose={vi.fn()} />);
     fireEvent.click(await screen.findByTestId('reference-import-custom'));
     fireEvent.change(await screen.findByTestId('reference-import-ncbi-link'), {
       target: { value: 'GCF_000008865.2' },
@@ -1628,7 +1623,7 @@ describe('ReferenceGenomePicker — assemblies section', () => {
         ],
       },
     });
-    render(<ReferenceGenomePicker open onClose={onClose} />);
+    render(<ReferenceGenomePicker onClose={onClose} />);
     fireEvent.click(await screen.findByTestId('reference-import-custom'));
     const link = await screen.findByTestId('reference-import-ncbi-link');
     fireEvent.change(link, {
@@ -1654,7 +1649,7 @@ describe('ReferenceGenomePicker — assemblies section', () => {
 
   it('shows a running assembly link under Custom references instead of the dialog', async () => {
     mockImportLocalReference.mockReturnValue(new Promise(() => undefined));
-    render(<ReferenceGenomePicker open onClose={vi.fn()} />);
+    render(<ReferenceGenomePicker onClose={vi.fn()} />);
     fireEvent.click(await screen.findByTestId('reference-import-custom'));
     fireEvent.change(await screen.findByTestId('reference-import-ncbi-link'), {
       target: { value: 'https://www.ebi.ac.uk/ena/browser/view/GCF_000008865.2' },
@@ -1719,7 +1714,7 @@ describe('ReferenceGenomePicker — assemblies section', () => {
     mockImportHubGenomeReference.mockResolvedValue({ status: 'ready', entry });
     mockOpenAssembly.mockResolvedValue('tab-yeast');
 
-    render(<ReferenceGenomePicker open onClose={onClose} />);
+    render(<ReferenceGenomePicker onClose={onClose} />);
     fireEvent.click(await screen.findByTestId('reference-import-custom'));
     const panel = await screen.findByTestId('reference-import-hub');
     fireEvent.change(screen.getByLabelText('Hub address or GenArk search'), {
@@ -1774,7 +1769,7 @@ describe('ReferenceGenomePicker — assemblies section', () => {
       ],
     });
     mockImportHubGenomeReference.mockImplementation(() => new Promise(() => {}));
-    render(<ReferenceGenomePicker open onClose={() => {}} />);
+    render(<ReferenceGenomePicker onClose={() => {}} />);
     fireEvent.click(await screen.findByTestId('reference-import-custom'));
     const panel = await screen.findByTestId('reference-import-hub');
     fireEvent.change(screen.getByLabelText('Hub address or GenArk search'), {
@@ -1816,7 +1811,7 @@ describe('ReferenceGenomePicker — assemblies section', () => {
         'guidance.ucsc-returned-no-assemblies-for-this-track-hub'
       )
     );
-    render(<ReferenceGenomePicker open onClose={() => {}} />);
+    render(<ReferenceGenomePicker onClose={() => {}} />);
     fireEvent.click(await screen.findByTestId('reference-import-custom'));
     fireEvent.change(await screen.findByLabelText('Hub address or GenArk search'), {
       target: { value: 'https://empty.example.org/hub.txt' },
@@ -1834,7 +1829,7 @@ describe('ReferenceGenomePicker — assemblies section', () => {
     mockImportLocalReference.mockResolvedValue({ status: 'cancelled' });
     mockGetPathForFile.mockReturnValue('/source/arabidopsis.zip');
     const onClose = vi.fn();
-    render(<ReferenceGenomePicker open onClose={onClose} />);
+    render(<ReferenceGenomePicker onClose={onClose} />);
 
     fireEvent.click(await screen.findByTestId('reference-import-custom'));
     const source = new File(['zip fixture'], 'arabidopsis.zip', { type: 'application/zip' });
@@ -1855,7 +1850,7 @@ describe('ReferenceGenomePicker — assemblies section', () => {
 
   it('keeps an invalid dropped source recoverable inside the modal', async () => {
     mockGetPathForFile.mockReturnValue('');
-    render(<ReferenceGenomePicker open onClose={() => {}} />);
+    render(<ReferenceGenomePicker onClose={() => {}} />);
 
     fireEvent.click(await screen.findByTestId('reference-import-custom'));
     fireEvent.drop(await screen.findByTestId('reference-import-source'), {
@@ -1871,7 +1866,7 @@ describe('ReferenceGenomePicker — assemblies section', () => {
 
   it('closes an untouched Add reference modal without importing', async () => {
     const onClose = vi.fn();
-    render(<ReferenceGenomePicker open onClose={onClose} />);
+    render(<ReferenceGenomePicker onClose={onClose} />);
 
     fireEvent.click(await screen.findByTestId('reference-import-custom'));
     const modal = await screen.findByRole('dialog', { name: 'Add reference' });
@@ -1884,7 +1879,7 @@ describe('ReferenceGenomePicker — assemblies section', () => {
 
   it('recovers from an import error without leaving the Add reference modal', async () => {
     mockImportLocalReference.mockRejectedValue(new Error('Unsupported reference source.'));
-    render(<ReferenceGenomePicker open onClose={() => {}} />);
+    render(<ReferenceGenomePicker onClose={() => {}} />);
 
     fireEvent.click(await screen.findByTestId('reference-import-custom'));
     fireEvent.click(await screen.findByTestId('reference-import-browse'));
@@ -1927,7 +1922,7 @@ describe('ReferenceGenomePicker — assemblies section', () => {
         })
     );
     const onClose = vi.fn();
-    render(<ReferenceGenomePicker open onClose={onClose} />);
+    render(<ReferenceGenomePicker onClose={onClose} />);
 
     fireEvent.click(await screen.findByTestId('reference-import-custom'));
     fireEvent.click(await screen.findByTestId('reference-import-browse'));
@@ -1958,7 +1953,7 @@ describe('ReferenceGenomePicker — assemblies section', () => {
           finishImport = resolve;
         })
     );
-    render(<ReferenceGenomePicker open onClose={() => {}} />);
+    render(<ReferenceGenomePicker onClose={() => {}} />);
 
     const importButton = await screen.findByTestId('reference-import-custom');
     fireEvent.click(importButton);
@@ -2005,7 +2000,7 @@ describe('ReferenceGenomePicker — assemblies section', () => {
       return () => {};
     });
     mockImportLocalReference.mockImplementation(() => new Promise(() => {}));
-    render(<ReferenceGenomePicker open onClose={() => {}} />);
+    render(<ReferenceGenomePicker onClose={() => {}} />);
 
     fireEvent.click(await screen.findByTestId('reference-import-custom'));
     fireEvent.click(await screen.findByTestId('reference-import-browse'));
@@ -2049,7 +2044,7 @@ describe('ReferenceGenomePicker — assemblies section', () => {
         })
     );
     const onClose = vi.fn();
-    const { rerender } = render(<ReferenceGenomePicker open onClose={onClose} />);
+    const { rerender } = render(<ReferenceGenomePicker onClose={onClose} />);
 
     fireEvent.click(await screen.findByTestId('reference-import-custom'));
     fireEvent.click(await screen.findByTestId('reference-import-browse'));
@@ -2057,8 +2052,8 @@ describe('ReferenceGenomePicker — assemblies section', () => {
     const operationId = mockImportLocalReference.mock.calls[0]?.[0]?.operationId;
     if (typeof operationId !== 'string') throw new Error('Missing renderer import operation id.');
 
-    rerender(<ReferenceGenomePicker open={false} onClose={onClose} />);
-    rerender(<ReferenceGenomePicker open onClose={onClose} />);
+    rerender(<></>);
+    rerender(<ReferenceGenomePicker onClose={onClose} />);
     const importButton = await screen.findByTestId('reference-import-custom');
     await waitFor(() => expect(importButton).not.toBeDisabled());
 
@@ -2132,7 +2127,7 @@ describe('ReferenceGenomePicker — assemblies section', () => {
       },
     });
     mockOpenAssembly.mockResolvedValue(null);
-    render(<ReferenceGenomePicker open onClose={() => {}} />);
+    render(<ReferenceGenomePicker onClose={() => {}} />);
 
     fireEvent.click(await screen.findByTestId('reference-import-custom'));
     fireEvent.click(await screen.findByTestId('reference-import-browse'));
@@ -2157,7 +2152,7 @@ describe('ReferenceGenomePicker — assemblies section', () => {
 
   it('closes the Add reference modal before closing the library on Escape', async () => {
     const onClose = vi.fn();
-    render(<ReferenceGenomePicker open onClose={onClose} />);
+    render(<ReferenceGenomePicker onClose={onClose} />);
     fireEvent.click(await screen.findByTestId('reference-import-custom'));
     expect(await screen.findByRole('dialog', { name: 'Add reference' })).toBeVisible();
 
@@ -2210,7 +2205,7 @@ describe('ReferenceGenomePicker — assemblies section', () => {
     mockListHostedReferences.mockResolvedValue([hosted]);
     mockInstallHostedReference.mockResolvedValue({ status: 'ready', entry: prepared });
 
-    render(<ReferenceGenomePicker open onClose={onClose} />);
+    render(<ReferenceGenomePicker onClose={onClose} />);
 
     const hostedRow = await screen.findByTestId('reference-hosted-grch38');
     expect(screen.queryByTestId('reference-assembly-grch38')).toBeNull();
@@ -2284,7 +2279,7 @@ describe('ReferenceGenomePicker — assemblies section', () => {
       .mockResolvedValue([{ ...hosted, cacheStatus: 'cached' as const }]);
     mockInstallHostedReference.mockResolvedValue({ status: 'ready', entry: prepared });
 
-    render(<ReferenceGenomePicker open onClose={onClose} />);
+    render(<ReferenceGenomePicker onClose={onClose} />);
     const row = await screen.findByTestId(`reference-hosted-${hosted.id}`);
     expect(row).toHaveTextContent('GRCm39 (mouse)');
     expect(row).toHaveTextContent('Genome length: 2.72 Gb');
@@ -2329,7 +2324,7 @@ describe('ReferenceGenomePicker — assemblies section', () => {
       .mockRejectedValueOnce(new Error('Catalog refresh unavailable'));
     mockInstallHostedReference.mockResolvedValue({ status: 'view-ready', entry: prepared });
 
-    render(<ReferenceGenomePicker open onClose={onClose} />);
+    render(<ReferenceGenomePicker onClose={onClose} />);
     const row = await screen.findByTestId(`reference-hosted-${hosted.id}`);
     fireEvent.click(within(row).getByRole('button', { name: `Download ${hosted.name}` }));
 
@@ -2356,7 +2351,7 @@ describe('ReferenceGenomePicker — assemblies section', () => {
       .mockRejectedValueOnce(new Error('Catalog refresh unavailable'))
       .mockResolvedValueOnce([]);
 
-    render(<ReferenceGenomePicker open onClose={() => {}} />);
+    render(<ReferenceGenomePicker onClose={() => {}} />);
     const row = await screen.findByTestId(`reference-hosted-${hosted.id}`);
     const progress = {
       catalogId: hosted.id,
@@ -2411,7 +2406,7 @@ describe('ReferenceGenomePicker — assemblies section', () => {
     mockListLocalReferences.mockResolvedValue([prepared]);
     mockInstallHostedReference.mockResolvedValue({ status: 'ready', entry: prepared });
 
-    render(<ReferenceGenomePicker open onClose={onClose} />);
+    render(<ReferenceGenomePicker onClose={onClose} />);
     const row = await screen.findByTestId(`reference-hosted-${hosted.id}`);
     expect(within(row).getByRole('button', { name: 'Open GRCm39 (mouse)' })).toBeEnabled();
     expect(row).toHaveTextContent('Genome length: 2.72 Gb');
@@ -2439,7 +2434,7 @@ describe('ReferenceGenomePicker — assemblies section', () => {
       else mockOpenAssembly.mockRejectedValueOnce(new Error('Private opening failure detail'));
       mockOpenAssembly.mockResolvedValueOnce('retry-opened-tab');
 
-      render(<ReferenceGenomePicker open onClose={onClose} />);
+      render(<ReferenceGenomePicker onClose={onClose} />);
       const row = await screen.findByTestId(`reference-hosted-${hosted.id}`);
       fireEvent.click(within(row).getByRole('button', { name: `Open ${hosted.name}` }));
       const retry = await within(row).findByRole('button', {
@@ -2493,7 +2488,7 @@ describe('ReferenceGenomePicker — assemblies section', () => {
       .mockResolvedValueOnce({ status: 'view-ready', entry: readmitted });
     mockOpenAssembly.mockResolvedValueOnce(null).mockResolvedValueOnce('retry-opened-tab');
 
-    render(<ReferenceGenomePicker open onClose={onClose} />);
+    render(<ReferenceGenomePicker onClose={onClose} />);
     const row = await screen.findByTestId(`reference-hosted-${hosted.id}`);
     fireEvent.click(within(row).getByRole('button', { name: `Open ${hosted.name}` }));
     fireEvent.click(
@@ -2523,7 +2518,7 @@ describe('ReferenceGenomePicker — assemblies section', () => {
         .mockRejectedValueOnce(new Error('Private acquisition failure detail'))
         .mockResolvedValue({ status: 'view-ready', entry: fixture.prepared });
 
-      render(<ReferenceGenomePicker open onClose={onClose} />);
+      render(<ReferenceGenomePicker onClose={onClose} />);
       const row = await screen.findByTestId(`reference-hosted-${hosted.id}`);
       fireEvent.click(
         within(row).getByRole('button', {
@@ -2564,7 +2559,7 @@ describe('ReferenceGenomePicker — assemblies section', () => {
     mockInstallHostedReference.mockResolvedValue({ status: 'view-ready', entry: fixture.prepared });
     mockOpenAssembly.mockResolvedValueOnce(null);
 
-    render(<ReferenceGenomePicker open onClose={onClose} />);
+    render(<ReferenceGenomePicker onClose={onClose} />);
     const row = await screen.findByTestId(`reference-hosted-${hosted.id}`);
     fireEvent.click(within(row).getByRole('button', { name: `Open ${hosted.name}` }));
     const retry = await within(row).findByRole('button', { name: `Retry opening ${hosted.name}` });
@@ -2591,7 +2586,7 @@ describe('ReferenceGenomePicker — assemblies section', () => {
       .mockRejectedValueOnce(new Error('Controlled admission refusal'));
     mockOpenAssembly.mockResolvedValueOnce(null);
 
-    render(<ReferenceGenomePicker open onClose={onClose} />);
+    render(<ReferenceGenomePicker onClose={onClose} />);
     const row = await screen.findByTestId(`reference-hosted-${hosted.id}`);
     fireEvent.click(within(row).getByRole('button', { name: `Open ${hosted.name}` }));
     fireEvent.click(
@@ -2633,7 +2628,7 @@ describe('ReferenceGenomePicker — assemblies section', () => {
       },
     ]);
 
-    render(<ReferenceGenomePicker open onClose={() => {}} />);
+    render(<ReferenceGenomePicker onClose={() => {}} />);
 
     const row = await screen.findByTestId(`reference-hosted-${hosted.id}`);
     expect(row).toHaveTextContent('Checking readiness');
@@ -2666,7 +2661,7 @@ describe('ReferenceGenomePicker — assemblies section', () => {
       },
     };
     mockListHostedReferences.mockResolvedValue([hosted]);
-    const rendered = render(<ReferenceGenomePicker open onClose={() => {}} />);
+    const rendered = render(<ReferenceGenomePicker onClose={() => {}} />);
     const row = await screen.findByTestId('reference-hosted-sacCer3');
     expect(row).toHaveTextContent('Finishing search');
     expect(row).not.toHaveTextContent('Ready');
@@ -2688,7 +2683,7 @@ describe('ReferenceGenomePicker — assemblies section', () => {
         },
       },
     ]);
-    render(<ReferenceGenomePicker open onClose={() => {}} />);
+    render(<ReferenceGenomePicker onClose={() => {}} />);
     const returned = await screen.findByTestId('reference-hosted-sacCer3');
     expect(returned).toHaveTextContent('Retry setup');
     expect(returned).toHaveTextContent('Search download failed. Open to retry.');
@@ -2744,7 +2739,7 @@ describe('ReferenceGenomePicker — assemblies section', () => {
         },
       });
 
-      render(<ReferenceGenomePicker open onClose={() => {}} />);
+      render(<ReferenceGenomePicker onClose={() => {}} />);
       const row = await screen.findByTestId('reference-hosted-grch38');
       expect(mockInstallHostedReference).not.toHaveBeenCalled();
       expect(within(row).queryByRole('button', { name: 'Open GRCh38 (human)' })).toBeNull();
@@ -2785,7 +2780,7 @@ describe('ReferenceGenomePicker — assemblies section', () => {
           datasetVersion: 'GRCh38.p14',
         },
       ]);
-      render(<ReferenceGenomePicker open onClose={() => {}} />);
+      render(<ReferenceGenomePicker onClose={() => {}} />);
       const row = await screen.findByTestId('reference-hosted-grch38');
       expect(within(row).queryByRole('button', { name: /^(?:Finish|Retry) setup /u })).toBeNull();
       expect(within(row).getByRole('progressbar')).toBeVisible();
