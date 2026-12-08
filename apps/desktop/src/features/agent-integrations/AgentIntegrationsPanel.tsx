@@ -2278,7 +2278,7 @@ export function AgentIntegrationsPanel(_: AgentIntegrationsPanelProps = {}) {
           </section>
           <section>
             <h3 className="mb-2 text-sm font-semibold text-fg">Agent capabilities</h3>
-            <AgentExtensionsPanel view="overview" />
+            <AgentExtensionsPanel />
           </section>
           <section>
             <h3 className="mb-2 text-sm font-semibold text-fg">External Tool Access</h3>

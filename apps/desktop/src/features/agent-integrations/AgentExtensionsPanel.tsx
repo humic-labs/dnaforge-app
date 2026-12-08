@@ -11,7 +11,6 @@ import {
   SETTINGS_SECONDARY_BUTTON_CLASS,
   SettingsSelect,
 } from '../../components/SettingsSubsection';
-import { XIcon } from '../../components/icons/glyphs';
 import type {
   AgentCapabilitySnapshot,
   AgentManagedProvider,
@@ -53,14 +52,10 @@ type CatalogReview = {
 
 export function AgentExtensionsPanel({
   conversationId = null,
-  view = 'overview',
   preferredProvider = null,
-  onBack,
 }: {
   conversationId?: string | null;
-  view?: 'overview' | 'skills';
   preferredProvider?: AgentTransport | null;
-  onBack?: () => void;
 }) {
   const workspacePath = useWorkspaceStore((state) => state.folders[0]?.path ?? null);
   const [skills, setSkills] = useState<AgentManagedSkill[]>([]);
@@ -893,33 +888,7 @@ export function AgentExtensionsPanel({
     return observed;
   };
 
-  if (view === 'overview') {
-    const sharedStatus = error ? (
-      <p role="alert" className="rounded-md bg-error/5 px-3 py-2 text-xs text-error">
-        {toUserMessage(error, 'assistant.failed')}
-      </p>
-    ) : null;
-
-    return (
-      <div
-        data-analytics-block
-        className="ph-no-capture space-y-4"
-        data-testid="agent-extensions-panel"
-      >
-        {sharedStatus}
-        <div data-testid="capability-skills">
-          <p className="mb-4 text-xs leading-5 text-fg-muted">
-            {loading
-              ? 'Loading skills…'
-              : `${installedSkillRows.length.toLocaleString()} installed · ${enabledSkillCount.toLocaleString()} enabled`}
-          </p>
-          {renderSkillsManager(false)}
-        </div>
-      </div>
-    );
-  }
-
-  function renderSkillActions(showClose: boolean) {
+  function renderSkillActions() {
     return (
       <>
         <button
@@ -964,22 +933,11 @@ export function AgentExtensionsPanel({
         >
           Import folder
         </button>
-        {showClose && onBack ? (
-          <button
-            type="button"
-            onClick={onBack}
-            aria-label="Back to AI settings"
-            title="Close skills"
-            className={`${SETTINGS_SECONDARY_BUTTON_CLASS} inline-flex h-9 w-9 items-center justify-center p-0`}
-          >
-            <XIcon size={14} />
-          </button>
-        ) : null}
       </>
     );
   }
 
-  function renderSkillsManager(showHeading = true) {
+  function renderSkillsManager() {
     const selectedRow =
       unifiedSkillRows.find((candidate) => candidate.key === selectedUnifiedSkillKey) ?? null;
     const selectedCatalogReview =
@@ -1455,30 +1413,9 @@ ${selectedManagedSkill.instructions}`
     return (
       <div
         data-analytics-block
-        className={`ph-no-capture flex min-h-0 max-w-none flex-col overflow-hidden ${
-          showHeading ? 'h-full' : 'h-[42rem] max-h-[calc(100vh-8rem)]'
-        }`}
+        className="ph-no-capture flex min-h-0 max-w-none flex-col overflow-hidden h-[42rem] max-h-[calc(100vh-8rem)]"
         data-testid="agent-skill-manager-page"
       >
-        {showHeading ? (
-          <div className="mb-5 flex flex-wrap items-start justify-between gap-4">
-            <div>
-              <h2 className="text-xl font-semibold text-fg">Skills</h2>
-              <p className="mt-1 text-xs text-fg-muted">
-                {loading
-                  ? 'Loading skills…'
-                  : `${installedSkillRows.length.toLocaleString()} installed · ${enabledSkillCount.toLocaleString()} enabled`}
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-2">{renderSkillActions(true)}</div>
-          </div>
-        ) : null}
-
-        {showHeading && error ? (
-          <p role="alert" className="mt-4 rounded-md bg-error/10 px-3 py-2 text-xs text-error">
-            {toUserMessage(error, 'assistant.failed')}
-          </p>
-        ) : null}
         {mutationNotice ? (
           <p role="status" className="mt-3 text-xs text-fg-muted">
             {mutationNotice}
@@ -1510,7 +1447,7 @@ ${selectedManagedSkill.instructions}`
             if (!packsLoaded) void refresh();
             else setCatalogRetry((current) => current + 1);
           }}
-          actions={showHeading ? undefined : renderSkillActions(false)}
+          actions={renderSkillActions()}
           detail={detail}
           onQueryChange={setSkillQuery}
           onSelect={(row) => void selectUnifiedSkill(row)}
@@ -1545,5 +1482,27 @@ ${selectedManagedSkill.instructions}`
     );
   }
 
-  return renderSkillsManager();
+  const sharedStatus = error ? (
+    <p role="alert" className="rounded-md bg-error/5 px-3 py-2 text-xs text-error">
+      {toUserMessage(error, 'assistant.failed')}
+    </p>
+  ) : null;
+
+  return (
+    <div
+      data-analytics-block
+      className="ph-no-capture space-y-4"
+      data-testid="agent-extensions-panel"
+    >
+      {sharedStatus}
+      <div data-testid="capability-skills">
+        <p className="mb-4 text-xs leading-5 text-fg-muted">
+          {loading
+            ? 'Loading skills…'
+            : `${installedSkillRows.length.toLocaleString()} installed · ${enabledSkillCount.toLocaleString()} enabled`}
+        </p>
+        {renderSkillsManager()}
+      </div>
+    </div>
+  );
 }
