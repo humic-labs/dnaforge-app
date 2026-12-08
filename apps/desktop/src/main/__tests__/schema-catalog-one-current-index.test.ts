@@ -1,25 +1,13 @@
 import '../../test/fixtures/database-electron';
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, expect, vi } from 'vitest';
 import type Database from 'better-sqlite3';
-import { createTestDb } from './test-db';
+import { historicalMigrationTest, migrateDatabase } from './schema-migration-fixture';
 
-vi.mock('../analytics', () => ({
-  trackEvent: vi.fn(),
-}));
+vi.mock('../analytics', () => ({ trackEvent: vi.fn() }));
 
-import { ensureSchema, CURRENT_SCHEMA_VERSION } from '../schema';
-
-const V16 = 16;
-
-type FileSeed = {
-  id: string;
-  entity_id: string;
-  path: string;
-  status?: string;
-};
-
-function seedCatalogV16(db: Database.Database, entityIds: string[], files: FileSeed[]): void {
-  db.exec(`
+const it = historicalMigrationTest(
+  16,
+  `
       CREATE TABLE workspaces (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         name TEXT NOT NULL, path TEXT NOT NULL UNIQUE,
@@ -63,210 +51,108 @@ function seedCatalogV16(db: Database.Database, entityIds: string[], files: FileS
       payload TEXT,
       created_at INTEGER NOT NULL
     );
-  `);
-  const insEntity = db.prepare(
-    `INSERT INTO catalog_entities (id, type, name, locator, storage_type, status, created_at, updated_at)
-     VALUES (?, 'notebook', ?, ?, 'file', 'active', 0, 0)`
-  );
-  for (const id of entityIds) insEntity.run(id, id, `locator:${id}`);
-  const insFile = db.prepare(
-    `INSERT INTO catalog_entity_files (id, entity_id, path, file_kind, status, created_at, updated_at)
-     VALUES (?, ?, ?, 'notebook', ?, 0, 0)`
-  );
-  for (const f of files) insFile.run(f.id, f.entity_id, f.path, f.status ?? 'current');
-  db.pragma(`user_version = ${V16}`);
-}
+  `
+);
 
-function currentBindings(db: Database.Database, entityId: string): string[] {
-  return (
-    db
-      .prepare(
-        `SELECT path FROM catalog_entity_files WHERE entity_id = ? AND status = 'current' ORDER BY path`
-      )
-      .all(entityId) as { path: string }[]
-  ).map((r) => r.path);
-}
+type FileSeed = readonly [id: string, path: string, status?: 'current' | 'historical'];
+type CatalogSeed = Record<string, FileSeed[]>;
 
-function statusFor(db: Database.Database, fileId: string): string | undefined {
-  const row = db.prepare(`SELECT status FROM catalog_entity_files WHERE id = ?`).get(fileId) as
-    | { status: string }
-    | undefined;
-  return row?.status;
+function migrateBindings(db: Database.Database, entities: CatalogSeed, currentIds: string[]) {
+  const insertEntity =
+    db.prepare(`INSERT INTO catalog_entities (id, type, name, locator, storage_type, status, created_at, updated_at)
+    VALUES (?, 'notebook', ?, ?, 'file', 'active', 0, 0)`);
+  const insertFile =
+    db.prepare(`INSERT INTO catalog_entity_files (id, entity_id, path, file_kind, status, created_at, updated_at)
+    VALUES (?, ?, ?, 'notebook', ?, 0, 0)`);
+  const expected: string[][] = [];
+  for (const [entityId, files] of Object.entries(entities)) {
+    insertEntity.run(entityId, entityId, `locator:${entityId}`);
+    for (const [id, path, status = 'current'] of files) {
+      insertFile.run(id, entityId, path, status);
+      expected.push([id, entityId, path, currentIds.includes(id) ? 'current' : 'historical']);
+    }
+  }
+  const rows = db.prepare('SELECT id, entity_id, path, status FROM catalog_entity_files').raw();
+  const index = db.prepare("SELECT name FROM sqlite_master WHERE type='index' AND name=?").pluck();
+  const check = () => {
+    migrateDatabase(db);
+    const after = rows.all();
+    expect(after).toHaveLength(expected.length);
+    expect(after).toEqual(expect.arrayContaining(expected));
+    expect(index.get('idx_catalog_entity_files_one_current')).toBe(
+      'idx_catalog_entity_files_one_current'
+    );
+  };
+  check();
+  return check;
 }
-
-function oneCurrentIndexExists(db: Database.Database): boolean {
-  return (
-    (
-      db
-        .prepare(
-          `SELECT name FROM sqlite_master WHERE type='index' AND name = 'idx_catalog_entity_files_one_current'`
-        )
-        .all() as { name: string }[]
-    ).length > 0
-  );
-}
-
-let db: Database.Database | null = null;
-afterEach(() => {
-  db?.close();
-  db = null;
-});
 
 describe('migrateToV17 — one-current-binding dedup + partial unique index', () => {
-  it('collapses multiple current bindings to the canonical one, keeping the notebooks/ path', () => {
-    db = createTestDb();
+  const copiedNotebooks: FileSeed[] = [
+    ['f1', '/ws/Nb 2/.forge/notebook.json'],
+    ['f2', '/ws/notebooks/Nb/.forge/notebook.json'],
+  ];
 
-    seedCatalogV16(
-      db,
-      ['ent-nb'],
-      [
-        { id: 'f1', entity_id: 'ent-nb', path: '/ws/Nb 2/.forge/notebook.json' },
-        { id: 'f2', entity_id: 'ent-nb', path: '/ws/notebooks/Nb/.forge/notebook.json' },
-        { id: 'f3', entity_id: 'ent-nb', path: '/ws/Nb 3/.forge/notebook.json' },
-      ]
-    );
-
-    ensureSchema(db, ':memory:');
-
-    expect(db.pragma('user_version', { simple: true })).toBe(CURRENT_SCHEMA_VERSION);
-    expect(oneCurrentIndexExists(db)).toBe(true);
-
-    expect(currentBindings(db, 'ent-nb')).toEqual(['/ws/notebooks/Nb/.forge/notebook.json']);
-    expect(statusFor(db, 'f2')).toBe('current');
-    expect(statusFor(db, 'f1')).toBe('historical');
-    expect(statusFor(db, 'f3')).toBe('historical');
-
-    const total = db.prepare(`SELECT COUNT(*) c FROM catalog_entity_files`).get() as { c: number };
-    expect(total.c).toBe(3);
+  it('collapses multiple current bindings to the canonical one, keeping the notebooks/ path', ({
+    db,
+  }) => {
+    const files: FileSeed[] = [...copiedNotebooks, ['f3', '/ws/Nb 3/.forge/notebook.json']];
+    migrateBindings(db, { 'ent-nb': files }, ['f2']);
   });
 
-  it('with no notebooks/ path, the lexicographically-first survives', () => {
-    db = createTestDb();
-    seedCatalogV16(
-      db,
-      ['ent-x'],
-      [
-        { id: 'a', entity_id: 'ent-x', path: '/ws/zeta.gb' },
-        { id: 'b', entity_id: 'ent-x', path: '/ws/alpha.gb' },
-        { id: 'c', entity_id: 'ent-x', path: '/ws/mid.gb' },
-      ]
-    );
-
-    ensureSchema(db, ':memory:');
-
-    expect(currentBindings(db, 'ent-x')).toEqual(['/ws/alpha.gb']);
-  });
-
-  it('the partial unique index structurally REJECTS a second current binding', () => {
-    db = createTestDb();
-    seedCatalogV16(db, ['ent-a'], [{ id: 'only', entity_id: 'ent-a', path: '/ws/a.gb' }]);
-
-    ensureSchema(db, ':memory:');
-
-    expect(() =>
-      db!
-        .prepare(
-          `INSERT INTO catalog_entity_files (id, entity_id, path, file_kind, status, created_at, updated_at)
-           VALUES ('dup', 'ent-a', '/ws/a-2.gb', 'sequence', 'current', 0, 0)`
-        )
-        .run()
-    ).toThrow(/UNIQUE constraint failed/i);
-
-    db.prepare(
-      `INSERT INTO catalog_entity_files (id, entity_id, path, file_kind, status, created_at, updated_at)
-       VALUES ('hist', 'ent-a', '/ws/a-3.gb', 'sequence', 'historical', 0, 0)`
-    ).run();
-    expect(() =>
-      db!.prepare(`UPDATE catalog_entity_files SET status = 'current' WHERE id = 'hist'`).run()
-    ).toThrow(/UNIQUE constraint failed/i);
-  });
-
-  it('is idempotent — a second ensureSchema demotes nothing and keeps the index', () => {
-    db = createTestDb();
-    seedCatalogV16(
-      db,
-      ['ent-nb'],
-      [
-        { id: 'f1', entity_id: 'ent-nb', path: '/ws/Nb 2/.forge/notebook.json' },
-        { id: 'f2', entity_id: 'ent-nb', path: '/ws/notebooks/Nb/.forge/notebook.json' },
-      ]
-    );
-
-    ensureSchema(db, ':memory:');
-    const afterFirst = db
-      .prepare(`SELECT id, status FROM catalog_entity_files ORDER BY id`)
-      .all() as { id: string; status: string }[];
-
-    ensureSchema(db, ':memory:');
-    const afterSecond = db
-      .prepare(`SELECT id, status FROM catalog_entity_files ORDER BY id`)
-      .all() as { id: string; status: string }[];
-
-    expect(afterSecond).toEqual(afterFirst);
-    expect(oneCurrentIndexExists(db)).toBe(true);
-  });
-
-  it('leaves adversarial shapes untouched: all-historical, single-current, zero-row entities', () => {
-    db = createTestDb();
-    seedCatalogV16(
-      db,
-      ['ent-allhist', 'ent-single', 'ent-empty'],
-      [
-        { id: 'h1', entity_id: 'ent-allhist', path: '/ws/h1.gb', status: 'historical' },
-        { id: 'h2', entity_id: 'ent-allhist', path: '/ws/h2.gb', status: 'historical' },
-        { id: 's1', entity_id: 'ent-single', path: '/ws/s1.gb', status: 'current' },
-      ]
-    );
-
-    expect(() => ensureSchema(db!, ':memory:')).not.toThrow();
-
-    expect(currentBindings(db, 'ent-allhist')).toEqual([]);
-    expect(currentBindings(db, 'ent-single')).toEqual(['/ws/s1.gb']);
-
-    const total = db.prepare(`SELECT COUNT(*) c FROM catalog_entity_files`).get() as { c: number };
-    expect(total.c).toBe(3);
-  });
-
-  it('does not brick on a large duplicate set (50 current bindings collapse to 1)', () => {
-    db = createTestDb();
-    const files: FileSeed[] = Array.from({ length: 50 }, (_, i) => ({
-      id: `big-${i}`,
-      entity_id: 'ent-big',
-      path: `/ws/copy-${String(i).padStart(3, '0')}.gb`,
-    }));
-    seedCatalogV16(db, ['ent-big'], files);
-
-    ensureSchema(db, ':memory:');
-
-    expect(currentBindings(db, 'ent-big')).toEqual(['/ws/copy-000.gb']);
-    const counts = db
-      .prepare(
-        `SELECT status, COUNT(*) c FROM catalog_entity_files GROUP BY status ORDER BY status`
-      )
-      .all() as { status: string; c: number }[];
-    expect(counts).toEqual([
-      { status: 'current', c: 1 },
-      { status: 'historical', c: 49 },
-    ]);
-  });
-
-  it('preserves every path + entity_id across the migration (only status changes)', () => {
-    db = createTestDb();
-    const seed: FileSeed[] = [
-      { id: 'f1', entity_id: 'ent-nb', path: '/ws/Nb 2/.forge/notebook.json' },
-      { id: 'f2', entity_id: 'ent-nb', path: '/ws/notebooks/Nb/.forge/notebook.json' },
-      { id: 'g1', entity_id: 'ent-seq', path: '/ws/plasmid.gb' },
+  it('with no notebooks/ path, the lexicographically-first survives', ({ db }) => {
+    const files: FileSeed[] = [
+      ['a', '/ws/zeta.gb'],
+      ['b', '/ws/alpha.gb'],
+      ['c', '/ws/mid.gb'],
     ];
-    seedCatalogV16(db, ['ent-nb', 'ent-seq'], seed);
-    const before = db
-      .prepare(`SELECT id, entity_id, path FROM catalog_entity_files ORDER BY id`)
-      .all();
+    migrateBindings(db, { 'ent-x': files }, ['b']);
+  });
 
-    ensureSchema(db, ':memory:');
+  it('the partial unique index structurally REJECTS a second current binding', ({ db }) => {
+    migrateBindings(db, { 'ent-a': [['only', '/ws/a.gb']] }, ['only']);
+    const insert =
+      db.prepare(`INSERT INTO catalog_entity_files (id, entity_id, path, file_kind, status, created_at, updated_at)
+      VALUES (?, 'ent-a', ?, 'sequence', ?, 0, 0)`);
+    expect(() => insert.run('dup', '/ws/a-2.gb', 'current')).toThrow(/UNIQUE constraint failed/i);
+    insert.run('hist', '/ws/a-3.gb', 'historical');
+    expect(() =>
+      db.prepare("UPDATE catalog_entity_files SET status = 'current' WHERE id='hist'").run()
+    ).toThrow(/UNIQUE constraint failed/i);
+  });
 
-    const after = db
-      .prepare(`SELECT id, entity_id, path FROM catalog_entity_files ORDER BY id`)
-      .all();
-    expect(after).toEqual(before);
+  it('is idempotent — a second ensureSchema demotes nothing and keeps the index', ({ db }) => {
+    const checkAgain = migrateBindings(db, { 'ent-nb': copiedNotebooks }, ['f2']);
+    checkAgain();
+  });
+
+  it('leaves adversarial shapes untouched: all-historical, single-current, zero-row entities', ({
+    db,
+  }) => {
+    const entities: CatalogSeed = {
+      'ent-allhist': [
+        ['h1', '/ws/h1.gb', 'historical'],
+        ['h2', '/ws/h2.gb', 'historical'],
+      ],
+      'ent-single': [['s1', '/ws/s1.gb', 'current']],
+      'ent-empty': [],
+    };
+    migrateBindings(db, entities, ['s1']);
+  });
+
+  it('does not brick on a large duplicate set (50 current bindings collapse to 1)', ({ db }) => {
+    const files = Array.from(
+      { length: 50 },
+      (_, i): FileSeed => [`big-${i}`, `/ws/copy-${String(i).padStart(3, '0')}.gb`]
+    );
+    migrateBindings(db, { 'ent-big': files }, ['big-0']);
+  });
+
+  it('preserves every path + entity_id across the migration (only status changes)', ({ db }) => {
+    const entities: CatalogSeed = {
+      'ent-nb': copiedNotebooks,
+      'ent-seq': [['g1', '/ws/plasmid.gb']],
+    };
+    migrateBindings(db, entities, ['f2', 'g1']);
   });
 });
