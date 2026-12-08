@@ -739,6 +739,32 @@ function computeClosePanelState(state: CanvasState, panelId: string): Partial<Ca
   };
 }
 
+function finishClosingTabs(
+  state: CanvasState,
+  panelId: string,
+  tabs: Tab[],
+  activeTabId: string | null,
+  removed: RecentlyClosedTab[],
+  logEmptySplit = false
+): Partial<CanvasState> {
+  const recentlyClosed = pushRecentlyClosed(state.recentlyClosed, removed);
+  let panelChange: Partial<CanvasState> | null = null;
+  if (tabs.length === 0 && Object.keys(state.panels).length > 1) {
+    if (logEmptySplit) debugLog('[CanvasStore] shouldClosePanel=true, computing new layout');
+    panelChange = computeClosePanelState(state, panelId);
+    if (logEmptySplit && panelChange) {
+      debugLog('[CanvasStore] New layout after panel close:', panelChange.layout);
+    }
+  }
+  recordRemovedTabs(removed.map(({ tab }) => tab));
+  return {
+    ...(panelChange ?? {
+      panels: { ...state.panels, [panelId]: { ...state.panels[panelId], tabs, activeTabId } },
+    }),
+    recentlyClosed,
+  };
+}
+
 export interface CanvasActions {
   openTab: (panelId: string, tab: Omit<Tab, 'id'>) => string;
   closeTab: (panelId: string, tabId: string) => void;
@@ -996,36 +1022,14 @@ export const useCanvasStore = create<CanvasState & CanvasActions>()(
             }
           }
 
-          const recentlyClosed = pushRecentlyClosed(state.recentlyClosed, [
-            { tab: closingTab, panelId, index: tabIndex },
-          ]);
-
-          const panelCount = Object.keys(state.panels).length;
-          const shouldClosePanel = newTabs.length === 0 && panelCount > 1;
-
-          if (shouldClosePanel) {
-            debugLog('[CanvasStore] shouldClosePanel=true, computing new layout');
-            const closePanelState = computeClosePanelState(state, panelId);
-            if (closePanelState) {
-              debugLog('[CanvasStore] New layout after panel close:', closePanelState.layout);
-              recordRemovedTabs([closingTab]);
-              return { ...state, ...closePanelState, recentlyClosed };
-            }
-          }
-
-          recordRemovedTabs([closingTab]);
-          return {
-            ...state,
-            panels: {
-              ...state.panels,
-              [panelId]: {
-                ...panel,
-                tabs: newTabs,
-                activeTabId: newActiveTabId,
-              },
-            },
-            recentlyClosed,
-          };
+          return finishClosingTabs(
+            state,
+            panelId,
+            newTabs,
+            newActiveTabId,
+            [{ tab: closingTab, panelId, index: tabIndex }],
+            true
+          );
         });
       },
 
@@ -1522,21 +1526,7 @@ export const useCanvasStore = create<CanvasState & CanvasActions>()(
           const removedEntries = panel.tabs
             .map((tab, index) => ({ tab, panelId, index }))
             .filter((entry) => entry.tab.id !== keepTabId);
-          const removedTabs = removedEntries.map((entry) => entry.tab);
-
-          const recentlyClosed = pushRecentlyClosed(state.recentlyClosed, removedEntries);
-          recordRemovedTabs(removedTabs);
-          return {
-            panels: {
-              ...state.panels,
-              [panelId]: {
-                ...panel,
-                tabs: newTabs,
-                activeTabId: keepTabId,
-              },
-            },
-            recentlyClosed,
-          };
+          return finishClosingTabs(state, panelId, newTabs, keepTabId, removedEntries);
         });
       },
 
@@ -1555,23 +1545,13 @@ export const useCanvasStore = create<CanvasState & CanvasActions>()(
               ? panel.activeTabId
               : tabId;
 
-          const recentlyClosed = pushRecentlyClosed(
-            state.recentlyClosed,
+          return finishClosingTabs(
+            state,
+            panelId,
+            newTabs,
+            newActiveTabId,
             removedTabs.map((tab, i) => ({ tab, panelId, index: tabIndex + 1 + i }))
           );
-
-          recordRemovedTabs(removedTabs);
-          return {
-            panels: {
-              ...state.panels,
-              [panelId]: {
-                ...panel,
-                tabs: newTabs,
-                activeTabId: newActiveTabId,
-              },
-            },
-            recentlyClosed,
-          };
         });
       },
 
@@ -1584,41 +1564,11 @@ export const useCanvasStore = create<CanvasState & CanvasActions>()(
           const removedEntries = panel.tabs
             .map((tab, index) => ({ tab, panelId, index }))
             .filter((entry) => !isTabDirty(entry.tab));
-          const removedTabs = removedEntries.map((entry) => entry.tab);
-          let newActiveTabId: string | null = null;
-
-          if (newTabs.length > 0) {
-            if (panel.activeTabId && newTabs.some((t) => t.id === panel.activeTabId)) {
-              newActiveTabId = panel.activeTabId;
-            } else {
-              newActiveTabId = newTabs[0].id;
-            }
-          }
-
-          const recentlyClosed = pushRecentlyClosed(state.recentlyClosed, removedEntries);
-
-          const panelCount = Object.keys(state.panels).length;
-          const shouldClosePanel = newTabs.length === 0 && panelCount > 1;
-
-          if (shouldClosePanel) {
-            debugLog('[CanvasStore] shouldClosePanel=true, computing new layout');
-            const closePanelState = computeClosePanelState(state, panelId);
-            if (closePanelState) {
-              debugLog('[CanvasStore] New layout after panel close:', closePanelState.layout);
-              recordRemovedTabs(removedTabs);
-              return { ...state, ...closePanelState, recentlyClosed };
-            }
-          }
-
-          recordRemovedTabs(removedTabs);
-          return {
-            ...state,
-            panels: {
-              ...state.panels,
-              [panelId]: { ...panel, tabs: newTabs, activeTabId: newActiveTabId },
-            },
-            recentlyClosed,
-          };
+          const activeTabId =
+            panel.activeTabId && newTabs.some((tab) => tab.id === panel.activeTabId)
+              ? panel.activeTabId
+              : (newTabs[0]?.id ?? null);
+          return finishClosingTabs(state, panelId, newTabs, activeTabId, removedEntries, true);
         });
       },
 
@@ -1627,29 +1577,13 @@ export const useCanvasStore = create<CanvasState & CanvasActions>()(
           const panel = state.panels[panelId];
           if (!panel) return state;
 
-          const recentlyClosed = pushRecentlyClosed(
-            state.recentlyClosed,
+          return finishClosingTabs(
+            state,
+            panelId,
+            [],
+            null,
             panel.tabs.map((tab, index) => ({ tab, panelId, index }))
           );
-
-          const panelCount = Object.keys(state.panels).length;
-          if (panelCount > 1) {
-            const closePanelState = computeClosePanelState(state, panelId);
-            if (closePanelState) {
-              recordRemovedTabs(panel.tabs);
-              return { ...state, ...closePanelState, recentlyClosed };
-            }
-          }
-
-          recordRemovedTabs(panel.tabs);
-          return {
-            ...state,
-            panels: {
-              ...state.panels,
-              [panelId]: { ...panel, tabs: [], activeTabId: null },
-            },
-            recentlyClosed,
-          };
         });
       },
 
