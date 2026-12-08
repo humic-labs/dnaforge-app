@@ -5,6 +5,11 @@ import type {
   UcscCatalogSignalScale,
 } from '@waypoint/genome-data';
 import type { BbiRangeGrant } from './bbi-reader-worker-protocol';
+import {
+  parseSidecarOriginErrorDetail,
+  type OriginFailureClass,
+  type OriginPhase,
+} from '../../shared/genome/remote-origin-errors';
 
 import { resolveExternalLookupBaseUrl } from '../../services/sidecar-session';
 import { sidecarFetch } from '../../services/sidecar-session';
@@ -52,6 +57,10 @@ export class UcscTrackRequestError extends Error {
   readonly code: string;
   readonly retryable: boolean;
   readonly remoteStatusCode: number | null;
+  readonly origin?: string;
+  readonly originPhase?: OriginPhase;
+  readonly failureClass?: OriginFailureClass;
+  readonly retryAfterMs?: number;
 
   constructor(
     message: string,
@@ -59,6 +68,10 @@ export class UcscTrackRequestError extends Error {
       readonly code: string;
       readonly retryable: boolean;
       readonly remoteStatusCode?: number | null;
+      readonly origin?: string;
+      readonly originPhase?: OriginPhase;
+      readonly failureClass?: OriginFailureClass;
+      readonly retryAfterMs?: number;
     }
   ) {
     super(message);
@@ -66,6 +79,10 @@ export class UcscTrackRequestError extends Error {
     this.code = options.code;
     this.retryable = options.retryable;
     this.remoteStatusCode = options.remoteStatusCode ?? null;
+    if (options.origin !== undefined) this.origin = options.origin;
+    if (options.originPhase !== undefined) this.originPhase = options.originPhase;
+    if (options.failureClass !== undefined) this.failureClass = options.failureClass;
+    if (options.retryAfterMs !== undefined) this.retryAfterMs = options.retryAfterMs;
   }
 }
 
@@ -489,6 +506,10 @@ async function postUcsc(
   let code = `http_${response.status}`;
   let retryable = isRetryableHttpStatus(response.status);
   let remoteStatusCode: number | null = null;
+  let origin: string | undefined;
+  let originPhase: OriginPhase | undefined;
+  let failureClass: OriginFailureClass | undefined;
+  let retryAfterMs: number | undefined;
   try {
     const parsed = (await response.json()) as { detail?: unknown };
     const detail = parsed.detail;
@@ -506,6 +527,14 @@ async function postUcsc(
         typeof structured.status_code === 'number' && Number.isFinite(structured.status_code)
           ? structured.status_code
           : null;
+      const originMeta = parseSidecarOriginErrorDetail(detail, {
+        statusCode: response.status,
+        retryAfterHeader: response.headers.get('retry-after'),
+      });
+      origin = originMeta?.origin;
+      originPhase = originMeta?.originPhase;
+      failureClass = originMeta?.failureClass;
+      retryAfterMs = originMeta?.retryAfterMs;
     } else if (typeof detail === 'string') {
       message = detail;
     }
@@ -514,6 +543,10 @@ async function postUcsc(
     code,
     retryable,
     remoteStatusCode,
+    ...(origin !== undefined ? { origin } : {}),
+    ...(originPhase !== undefined ? { originPhase } : {}),
+    ...(failureClass !== undefined ? { failureClass } : {}),
+    ...(retryAfterMs !== undefined ? { retryAfterMs } : {}),
   });
 }
 

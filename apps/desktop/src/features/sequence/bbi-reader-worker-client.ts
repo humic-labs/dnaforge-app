@@ -1,4 +1,8 @@
-import { ReaderWorkerRequests } from './reader-worker-requests';
+import {
+  BbiOriginError,
+  isValidOriginFailureClass,
+  isValidOriginPhase,
+} from '../../shared/genome/remote-origin-errors';
 import type {
   BbiHeaderSummary,
   BbiIntervalFeature,
@@ -8,12 +12,24 @@ import type {
   BbiReaderWorkerLike,
   BbiReaderWorkerRequest,
   BbiReaderWorkerResponse,
+  BbiRequestPriority,
+  BbiWorkerErrorPayload,
 } from './bbi-reader-worker-protocol';
 
-type PendingResult = Extract<BbiReaderWorkerResponse, { type: 'result' }>['result'];
+type PendingResult =
+  | BbiHeaderSummary
+  | ReadonlyArray<BbiQuantitativeRegion>
+  | ReadonlyArray<ReadonlyArray<BbiIntervalFeature>>
+  | true;
 const RANGE_GRANT_REFRESH_SKEW_MS = 30_000;
 
+export interface BbiRequestHints {
+  readonly priority?: BbiRequestPriority;
+  readonly trackKey?: string;
+}
+
 export class BbiReaderWorkerClient {
+  private nextId = 1;
   private lifetime: { phase: 'active' } | { phase: 'failed' | 'disposed'; error: Error } = {
     phase: 'active',
   };
@@ -26,14 +42,17 @@ export class BbiReaderWorkerClient {
       readonly header: BbiHeaderSummary;
     }
   >();
-  private readonly requests = new ReaderWorkerRequests<PendingResult>(
-    'BBI reader request cancelled.',
-    (request) => this.worker.postMessage(request),
-    (error) => this.failWorker(error)
-  );
+  private readonly pending = new Map<
+    number,
+    {
+      readonly resolve: (value: PendingResult) => void;
+      readonly reject: (error: Error) => void;
+      readonly cleanup?: () => void;
+    }
+  >();
 
   constructor(private readonly worker: BbiReaderWorkerLike) {
-    worker.addEventListener('message', this.requests.handleMessage);
+    worker.addEventListener('message', this.handleMessage);
     worker.addEventListener('error', this.handleWorkerError);
     worker.addEventListener('messageerror', this.handleWorkerMessageError);
   }
@@ -42,7 +61,8 @@ export class BbiReaderWorkerClient {
     sourceKey: string,
     format: 'bigwig' | 'bigbed',
     grant: BbiRangeGrant,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    hints?: BbiRequestHints
   ): Promise<BbiHeaderSummary> {
     if (this.lifetime.phase !== 'active') return Promise.reject(this.lifetime.error);
     const cached = this.peekOpen(sourceKey, format);
@@ -51,7 +71,15 @@ export class BbiReaderWorkerClient {
     }
     return (
       this.request(
-        { id: this.requests.allocateId(), type: 'open', sourceKey, format, grant },
+        {
+          id: this.allocId(),
+          type: 'open',
+          sourceKey,
+          format,
+          grant,
+          ...(hints?.priority ? { priority: hints.priority } : {}),
+          ...(hints?.trackKey ? { trackKey: hints.trackKey } : {}),
+        },
         signal
       ) as Promise<BbiHeaderSummary>
     ).then((header) => {
@@ -86,15 +114,18 @@ export class BbiReaderWorkerClient {
     sourceKey: string,
     regions: ReadonlyArray<BbiQueryRegion>,
     basesPerSpan: number,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    hints?: BbiRequestHints
   ): Promise<ReadonlyArray<BbiQuantitativeRegion>> {
     return this.request(
       {
-        id: this.requests.allocateId(),
+        id: this.allocId(),
         type: 'query-quantitative',
         sourceKey,
         regions,
         basesPerSpan,
+        ...(hints?.priority ? { priority: hints.priority } : {}),
+        ...(hints?.trackKey ? { trackKey: hints.trackKey } : {}),
       },
       signal
     ) as Promise<ReadonlyArray<BbiQuantitativeRegion>>;
@@ -103,14 +134,17 @@ export class BbiReaderWorkerClient {
   queryIntervals(
     sourceKey: string,
     regions: ReadonlyArray<BbiQueryRegion>,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    hints?: BbiRequestHints
   ): Promise<ReadonlyArray<ReadonlyArray<BbiIntervalFeature>>> {
     return this.request(
       {
-        id: this.requests.allocateId(),
+        id: this.allocId(),
         type: 'query-intervals',
         sourceKey,
         regions,
+        ...(hints?.priority ? { priority: hints.priority } : {}),
+        ...(hints?.trackKey ? { trackKey: hints.trackKey } : {}),
       },
       signal
     ) as Promise<ReadonlyArray<ReadonlyArray<BbiIntervalFeature>>>;
@@ -118,7 +152,7 @@ export class BbiReaderWorkerClient {
 
   async closeSource(sourceKey: string): Promise<void> {
     this.openedSources.delete(sourceKey);
-    await this.request({ id: this.requests.allocateId(), type: 'close', sourceKey });
+    await this.request({ id: this.allocId(), type: 'close', sourceKey });
   }
 
   hasFailed(): boolean {
@@ -129,8 +163,8 @@ export class BbiReaderWorkerClient {
     if (this.lifetime.phase === 'disposed') return;
     const error = new Error('BBI reader worker was disposed.');
     this.lifetime = { phase: 'disposed', error };
-    this.requests.rejectAll(error);
-    this.worker.removeEventListener('message', this.requests.handleMessage);
+    this.rejectAll(error);
+    this.worker.removeEventListener('message', this.handleMessage);
     this.worker.removeEventListener('error', this.handleWorkerError);
     this.worker.removeEventListener('messageerror', this.handleWorkerMessageError);
     this.worker.terminate?.();
@@ -139,8 +173,50 @@ export class BbiReaderWorkerClient {
 
   private request(request: BbiReaderWorkerRequest, signal?: AbortSignal): Promise<PendingResult> {
     if (this.lifetime.phase !== 'active') return Promise.reject(this.lifetime.error);
-    return this.requests.send(request.id, signal, () => this.worker.postMessage(request));
+    if (signal?.aborted) return Promise.reject(abortError());
+    return new Promise((resolve, reject) => {
+      const abort = () => {
+        const pending = this.pending.get(request.id);
+        if (!pending) return;
+        pending.cleanup?.();
+        this.pending.delete(request.id);
+        pending.reject(abortError());
+        try {
+          this.worker.postMessage({ id: this.allocId(), type: 'cancel', targetId: request.id });
+        } catch (error) {
+          this.failWorker(error instanceof Error ? error : new Error(String(error)));
+        }
+      };
+      const cleanup = signal ? () => signal.removeEventListener('abort', abort) : undefined;
+      this.pending.set(request.id, { resolve, reject, cleanup });
+      signal?.addEventListener('abort', abort, { once: true });
+      try {
+        this.worker.postMessage(request);
+      } catch (error) {
+        this.failWorker(error instanceof Error ? error : new Error(String(error)));
+      }
+      if (signal?.aborted) abort();
+    });
   }
+
+  private allocId(): number {
+    const id = this.nextId;
+    this.nextId += 1;
+    return id;
+  }
+
+  private handleMessage = (event: Readonly<{ data: BbiReaderWorkerResponse }>): void => {
+    const response = event.data;
+    const pending = this.pending.get(response.id);
+    if (!pending) return;
+    this.pending.delete(response.id);
+    pending.cleanup?.();
+    if (response.type === 'result') {
+      pending.resolve(response.result);
+      return;
+    }
+    pending.reject(deserializeWorkerError(response.error));
+  };
 
   private handleWorkerError = (event: Event): void => {
     const workerEvent = event as ErrorEvent;
@@ -159,6 +235,47 @@ export class BbiReaderWorkerClient {
     if (this.lifetime.phase !== 'active') return;
     this.lifetime = { phase: 'failed', error };
     this.openedSources.clear();
-    this.requests.rejectAll(error);
+    this.rejectAll(error);
   }
+
+  private rejectAll(error: Error): void {
+    for (const pending of this.pending.values()) {
+      pending.cleanup?.();
+      pending.reject(error);
+    }
+    this.pending.clear();
+  }
+}
+
+function deserializeWorkerError(payload: BbiWorkerErrorPayload): Error {
+  const hasOriginMeta =
+    payload.origin !== undefined ||
+    payload.originPhase !== undefined ||
+    payload.failureClass !== undefined ||
+    payload.retryAfterMs !== undefined ||
+    payload.failureKind !== undefined;
+  if (hasOriginMeta) {
+    const originError = new BbiOriginError(payload.message, {
+      ...(payload.origin !== undefined ? { origin: payload.origin } : {}),
+      ...(isValidOriginPhase(payload.originPhase) ? { originPhase: payload.originPhase } : {}),
+      ...(isValidOriginFailureClass(payload.failureClass)
+        ? { failureClass: payload.failureClass }
+        : {}),
+      ...(payload.retryAfterMs !== undefined ? { retryAfterMs: payload.retryAfterMs } : {}),
+      ...(payload.failureKind !== undefined ? { failureKind: payload.failureKind } : {}),
+      ...(payload.retryable !== undefined ? { retryable: payload.retryable } : {}),
+      ...(payload.statusCode !== undefined ? { statusCode: payload.statusCode } : {}),
+    });
+    if (payload.name && payload.name !== 'BbiOriginError') originError.name = payload.name;
+    return originError;
+  }
+  const error = new Error(payload.message);
+  error.name = payload.name;
+  return error;
+}
+
+function abortError(): Error {
+  const error = new Error('BBI reader request cancelled.');
+  error.name = 'AbortError';
+  return error;
 }

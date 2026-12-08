@@ -1381,6 +1381,29 @@ export async function killSidecar(): Promise<void> {
   sidecarSessionAuthority.markStopped();
 }
 
+export async function notifySidecarOriginLifecycle(event: 'suspend' | 'wake'): Promise<void> {
+  const snapshot = sidecarSessionAuthority.snapshot();
+  if (!supervisorState.started || snapshot.state !== 'ready' || !snapshot.token) {
+    return;
+  }
+  try {
+    await ensureApiPort();
+    const url = new URL(`http://127.0.0.1:${getApiPort()}/external/origins/lifecycle`);
+    await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-DNAForge-Session': snapshot.token,
+      },
+      body: JSON.stringify({ event }),
+      redirect: 'manual',
+      signal: AbortSignal.timeout(1500),
+    });
+  } catch {
+    return;
+  }
+}
+
 export function verifySidecarLiveness(): Promise<SidecarStatus> {
   if (livenessCheckPromise) return livenessCheckPromise;
   if (

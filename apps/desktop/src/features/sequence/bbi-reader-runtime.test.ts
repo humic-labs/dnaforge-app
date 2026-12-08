@@ -67,4 +67,29 @@ describe('shared BBI reader recovery', () => {
     expect(getBbiReaderWorkerClient()).toBe(client);
     expect(state.workers).toHaveLength(1);
   });
+
+  it('shards distinct sources across worker pool slots and isolates a single-slot crash', async () => {
+    const client = getBbiReaderWorkerClient();
+    const firstQuery = client.queryIntervals('track-a', []);
+    const secondQuery = client.queryIntervals('track-b', []);
+    expect(state.workers.length).toBeGreaterThanOrEqual(2);
+
+    const firstReq = state.workers[0]!.postMessage.mock.calls[0]![0] as BbiReaderWorkerRequest;
+    const secondReq = state.workers[1]!.postMessage.mock.calls[0]![0] as BbiReaderWorkerRequest;
+
+    const firstRejected = expect(firstQuery).rejects.toThrow('reader worker failed');
+    state.workers[0]!.dispatchEvent(new ErrorEvent('error', { message: 'slot 0 crashed' }));
+    await firstRejected;
+
+    respond(state.workers[1]!, { id: secondReq.id, type: 'result', result: [] });
+    await expect(secondQuery).resolves.toEqual([]);
+    expect(client.hasFailed()).toBe(false);
+    expect(firstReq.sourceKey).toBe('track-a');
+
+    const recovered = client.queryIntervals('track-a', []);
+    const replacementWorker = state.workers.at(-1)!;
+    const retryReq = replacementWorker.postMessage.mock.calls[0]![0] as BbiReaderWorkerRequest;
+    respond(replacementWorker, { id: retryReq.id, type: 'result', result: [] });
+    await expect(recovered).resolves.toEqual([]);
+  });
 });

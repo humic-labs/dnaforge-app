@@ -7,6 +7,7 @@ import {
 import type { Assembly } from '@waypoint/genome-renderer';
 
 import type { Lane } from '../lane-contract-store';
+import { notifyRemoteOriginLifecycle, resetRemoteOrigin } from '../remote-origin-client';
 import { UCSC_TRACK_RECOVERING_STATUS } from '../ucsc-streaming-status';
 import {
   UcscTrackStreamingController,
@@ -91,6 +92,9 @@ export function useIndexedUcscTrackStreaming(input: {
     const controller = new UcscTrackStreamingController({
       assembly: input.rendererAssembly,
       lanes: latestActiveLanesRef.current,
+      resetOrigins: async (origins) => {
+        await Promise.allSettled(origins.map((origin) => resetRemoteOrigin(origin)));
+      },
       target: {
         getRenderer: () => input.webglRef.current?.getLinearRenderer?.() ?? null,
         requestRender: () => input.webglRef.current?.requestRender(),
@@ -147,10 +151,27 @@ export function useIndexedUcscTrackStreaming(input: {
       observeViewport();
       map.requestRender();
     };
+    const handleOnline = () => {
+      void notifyRemoteOriginLifecycle('online').catch(() => undefined);
+      controller.notifyLifecycle('online');
+    };
+    const handleOffline = () => {
+      void notifyRemoteOriginLifecycle('offline').catch(() => undefined);
+      controller.notifyLifecycle('offline');
+    };
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('online', handleOnline);
+      window.addEventListener('offline', handleOffline);
+    }
+
     attach();
 
     return () => {
       disposed = true;
+      if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+        window.removeEventListener('online', handleOnline);
+        window.removeEventListener('offline', handleOffline);
+      }
       if (controllerRef.current === controller) controllerRef.current = null;
       controller.dispose();
       unsubscribe?.();

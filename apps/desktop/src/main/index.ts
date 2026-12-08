@@ -112,6 +112,7 @@ import {
 import { repairMissingAuthoritySequenceArchives } from './lims-missing-authority-repair';
 import {
   killSidecar,
+  notifySidecarOriginLifecycle,
   preflightSidecarRuntime,
   startSidecar,
   verifySidecarLiveness,
@@ -239,8 +240,13 @@ process.on('unhandledRejection', (reason) => {
 let mainWindowRef: BrowserWindow | null = null;
 let mainWindowLifecycleInitialized = false;
 let sidecarResumeListenerRegistered = false;
+const onSidecarSystemSuspend = (): void => {
+  void notifySidecarOriginLifecycle('suspend').catch(() => undefined);
+};
 const onSidecarSystemResume = (): void => {
-  void verifySidecarLiveness().catch(() => undefined);
+  void verifySidecarLiveness()
+    .then(() => notifySidecarOriginLifecycle('wake'))
+    .catch(() => undefined);
 };
 const mainFeatureContext = { getMainWindow: (): BrowserWindow | null => mainWindowRef };
 
@@ -1266,6 +1272,7 @@ async function init(): Promise<void> {
 
   startSidecar(mainFeatureContext.getMainWindow, agentToolsBridge.sidecarConnection());
   if (!sidecarResumeListenerRegistered) {
+    powerMonitor.on('suspend', onSidecarSystemSuspend);
     powerMonitor.on('resume', onSidecarSystemResume);
     sidecarResumeListenerRegistered = true;
   }
@@ -1309,6 +1316,7 @@ export const productStartup = settleStartupInterruptedByQuit(
 
 app.once('will-quit', () => {
   if (sidecarResumeListenerRegistered) {
+    powerMonitor.removeListener('suspend', onSidecarSystemSuspend);
     powerMonitor.removeListener('resume', onSidecarSystemResume);
     sidecarResumeListenerRegistered = false;
   }

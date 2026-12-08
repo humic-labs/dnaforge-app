@@ -30,6 +30,16 @@ export interface TileData {
   readonly errorReason?: string;
   readonly errorRetryable?: boolean;
   readonly errorScope?: 'source' | 'request';
+  readonly errorOrigin?: string;
+  readonly errorOriginPhase?:
+    | 'online'
+    | 'degraded'
+    | 'probing'
+    | 'rate_limited'
+    | 'unreachable'
+    | 'offline';
+  readonly errorFailureClass?: string;
+  readonly errorRetryAfterMs?: number;
 }
 
 export interface TileFetchContext {

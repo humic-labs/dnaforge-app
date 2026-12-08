@@ -313,4 +313,359 @@ describe('UCSC visible tiles under cache pressure', () => {
       controller.dispose();
     }
   });
+
+  it('renders clipped coarse fallback during zoom-in without blanking and upgrades atomically on exact ready', async () => {
+    const assembly: Assembly = {
+      id: 'zoom-fallback-ref',
+      displayName: 'Zoom fallback reference',
+      totalLengthBp: 4096,
+      chromosomes: [
+        {
+          chromosome: { id: 'chr1', displayName: 'chr1', length: 4096, cytobands: [] },
+          globalStartBp: 0,
+          globalEndBp: 4096,
+          order: 0,
+        },
+      ],
+    };
+    const source = {
+      fingerprint: 'zoom-signal',
+      scientificKind: 'quantitative',
+      uri: 'https://hgdownload.soe.ucsc.edu/goldenPath/hg38/signal.bw',
+    } as UcscTrackSource;
+    const lane: Lane = {
+      visible: true,
+      dataset: {
+        kind: 'quantitative',
+        trackType: 'quantitative',
+        trackId: 'sig-1',
+        label: 'Signal 1',
+        records: [],
+        quantitativePresentation: {
+          version: 1,
+          graph: 'bar',
+          showRange: true,
+          smoothingSigmaBins: 0,
+          scale: { mode: 'robust-global', transform: 'linear' },
+        },
+      },
+      source,
+    };
+
+    const pendingFine = new Map<
+      string,
+      (value: {
+        key: { sourceId: string; level: number; index: number };
+        state: 'ready';
+        count: number;
+        byteSize: number;
+        payload: { records: Array<{ chrom: string; start: number; end: number; value: number }> };
+      }) => void
+    >();
+    let debug: UcscStreamingDebug | undefined;
+    const setTrackData = vi.fn();
+    const controller = new UcscTrackStreamingController({
+      assembly,
+      lanes: [lane],
+      target: {
+        getRenderer: () => ({ hasTrackInstance: () => true, setTrackData }),
+        requestRender: vi.fn(),
+        publishDebug: (next) => {
+          debug = next;
+        },
+      },
+      createSource: () => ({
+        id: 'zoom-signal',
+        trackId: 'sig-1',
+        source,
+        levelRange: [0, 2],
+        fetchTile: (level, index) => {
+          if (level === 2) {
+            return Promise.resolve({
+              key: { sourceId: 'zoom-signal', level, index },
+              state: 'ready',
+              count: 2,
+              byteSize: 128,
+              payload: {
+                records: [
+                  { chrom: 'chr1', start: 0, end: 1024, value: 10 },
+                  { chrom: 'chr1', start: 2048, end: 3072, value: 20 },
+                ],
+              },
+            });
+          }
+          return new Promise((resolve) => {
+            pendingFine.set(`${level}:${index}`, resolve);
+          });
+        },
+      }),
+    });
+
+    try {
+      controller.setViewport({ globalStart: 0, globalEnd: 4096, viewportPx: 256 });
+      await vi.waitFor(() => expect(debug?.status).toBe('ready'));
+      expect(debug?.coverageByTrackId?.['sig-1']).toBe('exact');
+
+      controller.setViewport({ globalStart: 0, globalEnd: 512, viewportPx: 1024 });
+      expect(debug?.status).toBe('loading');
+      expect(debug?.coverageByTrackId?.['sig-1']).toBe('coarse-fallback');
+      expect(setTrackData).toHaveBeenLastCalledWith('sig-1', {
+        records: [{ chrom: 'chr1', start: 0, end: 1024, value: 10 }],
+      });
+
+      const resolveCore = pendingFine.get('0:0');
+      expect(resolveCore).toBeTypeOf('function');
+      resolveCore!({
+        key: { sourceId: 'zoom-signal', level: 0, index: 0 },
+        state: 'ready',
+        count: 1,
+        byteSize: 64,
+        payload: { records: [{ chrom: 'chr1', start: 100, end: 200, value: 42 }] },
+      });
+      await vi.waitFor(() => expect(debug?.status).toBe('ready'));
+      expect(debug?.coverageByTrackId?.['sig-1']).toBe('exact');
+      expect(setTrackData).toHaveBeenLastCalledWith('sig-1', {
+        records: [{ chrom: 'chr1', start: 100, end: 200, value: 42 }],
+      });
+    } finally {
+      controller.dispose();
+    }
+  });
+
+  it('coordinates shared origin backoff across sibling tracks while keeping independent origins healthy', async () => {
+    vi.useFakeTimers();
+    const assembly: Assembly = {
+      id: 'multi-origin-ref',
+      displayName: 'Multi-origin reference',
+      totalLengthBp: 4096,
+      chromosomes: [
+        {
+          chromosome: { id: 'chr1', displayName: 'chr1', length: 4096, cytobands: [] },
+          globalStartBp: 0,
+          globalEndBp: 4096,
+          order: 0,
+        },
+      ],
+    };
+    const makeLane = (trackId: string, uri: string): Lane => ({
+      visible: true,
+      dataset: {
+        kind: 'quantitative',
+        trackType: 'quantitative',
+        trackId,
+        label: trackId,
+        records: [],
+        quantitativePresentation: {
+          version: 1,
+          graph: 'bar',
+          showRange: true,
+          smoothingSigmaBins: 0,
+          scale: { mode: 'robust-global', transform: 'linear' },
+        },
+      },
+      source: {
+        fingerprint: trackId,
+        scientificKind: 'quantitative',
+        uri,
+      } as UcscTrackSource,
+    });
+
+    const lanes = [
+      makeLane('ucsc-1', 'https://hgdownload.soe.ucsc.edu/goldenPath/hg38/k562.bw'),
+      makeLane('ucsc-2', 'https://hgdownload.soe.ucsc.edu/goldenPath/hg38/a549.bw'),
+      makeLane('ucsc-3', 'https://hgdownload.soe.ucsc.edu/goldenPath/hg38/adipose.bw'),
+      makeLane('s3-atac', 'https://s3.amazonaws.com/bucket/atac.bw'),
+    ];
+    let ucscAvailable = false;
+    const fetchCounts = new Map<string, number>();
+    const resetOrigins = vi.fn().mockResolvedValue(undefined);
+    let debug: UcscStreamingDebug | undefined;
+    const setTrackData = vi.fn();
+
+    const controller = new UcscTrackStreamingController({
+      assembly,
+      lanes,
+      resetOrigins,
+      target: {
+        getRenderer: () => ({ hasTrackInstance: () => true, setTrackData }),
+        requestRender: vi.fn(),
+        publishDebug: (next) => {
+          debug = next;
+        },
+      },
+      createSource: ({ trackId, source }) => ({
+        id: `src:${trackId}`,
+        trackId,
+        source,
+        levelRange: [0, 2],
+        fetchTile: async (level, index) => {
+          fetchCounts.set(trackId, (fetchCounts.get(trackId) ?? 0) + 1);
+          if (trackId === 's3-atac' || ucscAvailable) {
+            return {
+              key: { sourceId: `src:${trackId}`, level, index },
+              state: 'ready',
+              count: 1,
+              byteSize: 64,
+              payload: { records: [{ chrom: 'chr1', start: 0, end: 100, value: 5 }] },
+            };
+          }
+          return {
+            key: { sourceId: `src:${trackId}`, level, index },
+            state: 'error',
+            count: 0,
+            byteSize: 0,
+            errorReason: 'Upstream host temporarily unreachable',
+            errorRetryable: true,
+            errorOrigin: 'https://hgdownload.soe.ucsc.edu',
+            errorOriginPhase: 'unreachable',
+            errorFailureClass: 'transient_network',
+            errorRetryAfterMs: 4000,
+          };
+        },
+      }),
+    });
+
+    try {
+      controller.setViewport({ globalStart: 0, globalEnd: 1024, viewportPx: 1024 });
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(setTrackData).toHaveBeenCalledWith('s3-atac', {
+        records: [{ chrom: 'chr1', start: 0, end: 100, value: 5 }],
+      });
+      expect(debug?.recoveringTrackIds).toEqual(['ucsc-1', 'ucsc-2', 'ucsc-3']);
+      expect(debug?.originHealthByTrackId?.['ucsc-1']?.phase).toBe('unreachable');
+      expect(debug?.originHealthByTrackId?.['s3-atac']?.phase).toBe('online');
+
+      const countsAfterOutage = {
+        ucsc1: fetchCounts.get('ucsc-1') ?? 0,
+        ucsc2: fetchCounts.get('ucsc-2') ?? 0,
+        ucsc3: fetchCounts.get('ucsc-3') ?? 0,
+      };
+      await vi.advanceTimersByTimeAsync(3900);
+      expect(fetchCounts.get('ucsc-1')).toBe(countsAfterOutage.ucsc1);
+      expect(fetchCounts.get('ucsc-2')).toBe(countsAfterOutage.ucsc2);
+      expect(fetchCounts.get('ucsc-3')).toBe(countsAfterOutage.ucsc3);
+
+      ucscAvailable = true;
+      await vi.advanceTimersByTimeAsync(200);
+      expect(debug?.status).toBe('ready');
+      expect(debug?.originHealthByTrackId?.['ucsc-1']?.phase).toBe('online');
+      expect(debug?.originHealthByTrackId?.['ucsc-2']?.phase).toBe('online');
+      expect(debug?.originHealthByTrackId?.['ucsc-3']?.phase).toBe('online');
+
+      controller.notifyLifecycle('offline');
+      expect(debug?.originHealthByTrackId?.['ucsc-1']?.phase).toBe('offline');
+      expect(debug?.coverageByTrackId?.['ucsc-1']).toBe('exact');
+
+      controller.notifyLifecycle('online');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(debug?.status).toBe('ready');
+
+      ucscAvailable = false;
+      controller.setViewport({ globalStart: 1024, globalEnd: 2048, viewportPx: 1024 });
+      await vi.advanceTimersByTimeAsync(0);
+      controller.retryFailedTiles();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(resetOrigins).toHaveBeenCalledWith(['https://hgdownload.soe.ucsc.edu:443']);
+    } finally {
+      controller.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it('debounces rapid zoom flings while rendering fallback and fetches only the final settled level', async () => {
+    vi.useFakeTimers();
+    const assembly: Assembly = {
+      id: 'fling-ref',
+      displayName: 'Fling reference',
+      totalLengthBp: 16384,
+      chromosomes: [
+        {
+          chromosome: { id: 'chr1', displayName: 'chr1', length: 16384, cytobands: [] },
+          globalStartBp: 0,
+          globalEndBp: 16384,
+          order: 0,
+        },
+      ],
+    };
+    const source = {
+      fingerprint: 'fling-source',
+      scientificKind: 'quantitative',
+      uri: 'https://hgdownload.soe.ucsc.edu/fling.bw',
+    } as UcscTrackSource;
+    const lane: Lane = {
+      visible: true,
+      dataset: {
+        kind: 'quantitative',
+        trackType: 'quantitative',
+        trackId: 'fling-track',
+        label: 'Fling Track',
+        records: [],
+        quantitativePresentation: {
+          version: 1,
+          graph: 'bar',
+          showRange: true,
+          smoothingSigmaBins: 0,
+          scale: { mode: 'robust-global', transform: 'linear' },
+        },
+      },
+      source,
+    };
+    const fetchedLevels: number[] = [];
+    let debug: UcscStreamingDebug | undefined;
+    const controller = new UcscTrackStreamingController({
+      assembly,
+      lanes: [lane],
+      target: {
+        getRenderer: () => ({ hasTrackInstance: () => true, setTrackData: vi.fn() }),
+        requestRender: vi.fn(),
+        publishDebug: (next) => {
+          debug = next;
+        },
+      },
+      createSource: () => ({
+        id: 'fling-source',
+        trackId: 'fling-track',
+        source,
+        levelRange: [0, 4],
+        fetchTile: async (level, index) => {
+          fetchedLevels.push(level);
+          return {
+            key: { sourceId: 'fling-source', level, index },
+            state: 'ready',
+            count: 1,
+            byteSize: 64,
+            payload: { records: [{ chrom: 'chr1', start: 0, end: 512, value: level }] },
+          };
+        },
+      }),
+    });
+
+    try {
+      controller.setViewport({ globalStart: 0, globalEnd: 16384, viewportPx: 256 });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(debug?.status).toBe('ready');
+      fetchedLevels.length = 0;
+
+      controller.setViewport({ globalStart: 0, globalEnd: 8192, viewportPx: 512 });
+      await vi.advanceTimersByTimeAsync(16);
+      controller.setViewport({ globalStart: 0, globalEnd: 4096, viewportPx: 1024 });
+      await vi.advanceTimersByTimeAsync(16);
+      controller.setViewport({ globalStart: 0, globalEnd: 512, viewportPx: 1024 });
+
+      expect(fetchedLevels).not.toContain(2);
+      expect(fetchedLevels).not.toContain(1);
+      expect(fetchedLevels).not.toContain(0);
+
+      await vi.advanceTimersByTimeAsync(90);
+      expect(fetchedLevels).not.toContain(2);
+      expect(fetchedLevels).not.toContain(1);
+      expect(fetchedLevels).toContain(0);
+      expect(debug?.status).toBe('ready');
+      expect(debug?.coverageByTrackId?.['fling-track']).toBe('exact');
+    } finally {
+      controller.dispose();
+      vi.useRealTimers();
+    }
+  });
 });

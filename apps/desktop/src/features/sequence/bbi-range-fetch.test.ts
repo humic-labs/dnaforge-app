@@ -41,4 +41,33 @@ describe('BBI range transport recovery', () => {
     await vi.advanceTimersByTimeAsync(1000);
     expect(fetchImpl).toHaveBeenCalledOnce();
   });
+
+  it('skips client retries when sidecar returns Retry-After or an origin backoff phase', async () => {
+    const withRetryAfter = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ detail: { message: 'Circuit open' } }), {
+        status: 503,
+        headers: { 'Content-Type': 'application/json', 'Retry-After': '5' },
+      })
+    );
+    const res1 = await fetchBbiRangeWithRetry('/external/range', {}, withRetryAfter);
+    expect(res1.status).toBe(503);
+    expect(withRetryAfter).toHaveBeenCalledOnce();
+
+    const withOriginPhase = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          detail: {
+            message: 'Host unreachable',
+            origin: 'https://hgdownload.soe.ucsc.edu',
+            origin_phase: 'unreachable',
+            retryable: true,
+          },
+        }),
+        { status: 503, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+    const res2 = await fetchBbiRangeWithRetry('/external/range', {}, withOriginPhase);
+    expect(res2.status).toBe(503);
+    expect(withOriginPhase).toHaveBeenCalledOnce();
+  });
 });

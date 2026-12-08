@@ -9,8 +9,9 @@ import {
   type TileKey,
 } from '@waypoint/genome-renderer';
 
-import { getBbiReaderWorkerClient } from './bbi-reader-runtime';
-import type { BbiReaderWorkerClient } from './bbi-reader-worker-client';
+import { extractOriginErrorMeta } from '../../shared/genome/remote-origin-errors';
+import { getBbiReaderWorkerClient, type BbiReaderRuntimeClient } from './bbi-reader-runtime';
+import type { BbiRequestPriority } from './bbi-reader-worker-protocol';
 import { bbiAbortError, createBbiSourceSession, type BbiSessionReader } from './bbi-source-session';
 import { admitIndexedTrack } from './indexed-track-client';
 import { admitUcscTrack } from './ucsc-track-client';
@@ -20,7 +21,15 @@ import { trackTileErrorRetryable, trackTileErrorScope } from './track-tile-retry
 const ESTIMATED_QUANTITATIVE_RECORD_BYTES = 48;
 
 interface QuantitativeBbiReader extends BbiSessionReader {
-  queryQuantitative: BbiReaderWorkerClient['queryQuantitative'];
+  queryQuantitative: BbiReaderRuntimeClient['queryQuantitative'];
+}
+
+function requestPriorityFromContext(context?: TileFetchContext): BbiRequestPriority {
+  const priority = context?.priority;
+  if (!priority) return 'core';
+  if (priority.core && priority.purpose === 'current') return 'core';
+  if (priority.purpose === 'current') return 'halo';
+  return 'prefetch';
 }
 
 export function createBbiQuantitativeTileSource(input: {
@@ -52,10 +61,11 @@ export function createBbiQuantitativeTileSource(input: {
       index: number,
       segments: AssemblySegment[],
       signal: AbortSignal,
-      _context?: TileFetchContext
+      context?: TileFetchContext
     ): Promise<TileData> {
       const key: TileKey = { sourceId: runtimeSourceId, level, index };
       if (signal.aborted) throw abortError();
+      const priority = requestPriorityFromContext(context);
       try {
         const sourceBasesPerSpan = quantitativeSourceBasesPerSpan(
           level,
@@ -67,7 +77,10 @@ export function createBbiQuantitativeTileSource(input: {
           end: segment.localEnd,
         }));
         const decoded = await session.execute(signal, ({ sourceKey }) =>
-          reader.queryQuantitative(sourceKey, regions, sourceBasesPerSpan, signal)
+          reader.queryQuantitative(sourceKey, regions, sourceBasesPerSpan, signal, {
+            priority,
+            trackKey: input.trackId,
+          })
         );
         if (signal.aborted) throw abortError();
         const records: QuantitativeBin[] = [];
@@ -100,14 +113,28 @@ export function createBbiQuantitativeTileSource(input: {
         if (signal.aborted || (error as { name?: unknown } | null)?.name === 'AbortError') {
           throw abortError();
         }
+        const originMeta = extractOriginErrorMeta(error);
         return {
           key,
           state: 'error',
           count: 0,
           byteSize: 0,
           errorReason: error instanceof Error ? error.message : String(error),
-          errorRetryable: trackTileErrorRetryable(error),
+          errorRetryable:
+            originMeta?.retryable !== undefined
+              ? originMeta.retryable
+              : trackTileErrorRetryable(error),
           errorScope: trackTileErrorScope(error),
+          ...(originMeta?.origin !== undefined ? { errorOrigin: originMeta.origin } : {}),
+          ...(originMeta?.originPhase !== undefined
+            ? { errorOriginPhase: originMeta.originPhase }
+            : {}),
+          ...(originMeta?.failureClass !== undefined
+            ? { errorFailureClass: originMeta.failureClass }
+            : {}),
+          ...(originMeta?.retryAfterMs !== undefined
+            ? { errorRetryAfterMs: originMeta.retryAfterMs }
+            : {}),
         };
       }
     },

@@ -1,3 +1,8 @@
+import {
+  isOriginAdjudicatedBackoff,
+  parseSidecarOriginErrorDetail,
+} from '../../shared/genome/remote-origin-errors';
+
 const RETRY_DELAYS_MS = [200, 600] as const;
 
 export async function fetchBbiRangeWithRetry(
@@ -19,10 +24,30 @@ export async function fetchBbiRangeWithRetry(
     if (!isRetryableStatus(response.status) || attempt >= RETRY_DELAYS_MS.length) {
       return response;
     }
+    if (await shouldSkipSidecarAdjudicatedRetry(response)) {
+      return response;
+    }
     try {
       await response.body?.cancel();
     } catch {}
     await waitForRetry(RETRY_DELAYS_MS[attempt], signal);
+  }
+}
+
+async function shouldSkipSidecarAdjudicatedRetry(response: Response): Promise<boolean> {
+  if (response.headers.get('retry-after')) return true;
+  const contentType = response.headers.get('content-type') ?? '';
+  if (!contentType.toLowerCase().includes('json')) return false;
+  try {
+    const body = (await response.clone().json()) as { detail?: unknown };
+    const meta = parseSidecarOriginErrorDetail(body.detail, {
+      statusCode: response.status,
+      retryAfterHeader: response.headers.get('retry-after'),
+    });
+    if (!meta) return false;
+    return meta.retryable === false || isOriginAdjudicatedBackoff(meta);
+  } catch {
+    return false;
   }
 }
 
