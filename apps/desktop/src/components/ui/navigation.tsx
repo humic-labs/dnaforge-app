@@ -1,3 +1,4 @@
+import { cn } from '../../shared/lib/cn';
 import {
   useId,
   useRef,
@@ -225,4 +226,61 @@ export function NavigationRow({
       ) : null}
     </div>
   );
+}
+
+interface ActivityButtonProps {
+  icon: ReactNode;
+  label: string;
+  active: boolean;
+  onClick: () => void;
+  testId?: string;
+  ariaLabel?: string;
+  captureNavigation?: boolean;
+  badge?: ReactNode;
+}
+
+export function ActivityButton({
+  icon,
+  label,
+  active,
+  onClick,
+  testId,
+  ariaLabel,
+  captureNavigation = true,
+  badge,
+}: ActivityButtonProps) {
+  return (
+    <button
+      onClick={onClick}
+      title={label}
+      aria-label={ariaLabel}
+      data-testid={testId}
+      data-ph-capture-attribute-action={captureNavigation ? 'navigate' : undefined}
+      data-ph-capture-attribute-surface={captureNavigation ? 'header' : undefined}
+      className={cn(
+        'w-12 h-12 flex items-center justify-center transition-colors relative',
+        active ? 'text-accent' : 'text-fg-muted wp-interactive'
+      )}
+    >
+      {active && <div className="absolute left-0 top-0 w-[3px] h-full bg-accent dark:bg-accent" />}
+      <div className="w-6 h-6">{icon}</div>
+      {badge}
+    </button>
+  );
+}
+
+export function createNavigationIcon(strokeWidth: number, glyph: ReactNode) {
+  return function NavigationIcon({ className }: { className?: string }) {
+    return (
+      <svg
+        className={className}
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={strokeWidth}
+      >
+        {glyph}
+      </svg>
+    );
+  };
 }
