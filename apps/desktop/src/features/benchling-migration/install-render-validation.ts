@@ -1,38 +1,19 @@
-import {
-  assertProductRoute,
-  migrationRenderDestinationPath,
-  validateMigrationRenderItems,
-} from '../../shared/benchling-migration-render-checks';
-import {
-  parseMigrationJsonRecord,
-  validateStagedLimsRecord,
-} from '../../shared/benchling-migration-registry-validation';
+import { validateMigrationRenderItems } from '../../shared/benchling-migration-render-checks';
+import { parseMigrationJsonRecord } from '../../shared/benchling-migration-registry-validation';
 import { getSchema } from '@tiptap/core';
 import { parseWorkspaceArtifact } from '../../db/workspace-artifacts';
 import { notebookPackageRootForMetaPath } from '../../db/notebook-package';
 import { readCanonicalNotebookPackage } from '../../db/notebook-package-migration';
-import { parseFastaAminoAcidSequence } from '../../shared/amino-acid-sequence';
-import { resolveLimsEntityOpenTargetFromEntity } from '../lims/open-target';
 import { parseScientificDocument } from '../scientific-document/model';
-import {
-  parseBinarySequenceFileAsAnnotated,
-  parseTextSequenceFileAsAnnotated,
-} from '../../shared/parse-sequence-file';
 import { getBaseExtensions, MentionExtension, EmbedNode } from '../page/editor/extensions/index';
 import { platform, type PlatformBridge } from '../../platform';
 import {
   BENCHLING_MIGRATION_RENDER_VALIDATION_VERSION,
   parseMigrationRenderValidationRequest,
   type MigrationRenderSurface,
-  type MigrationRenderValidationItem,
   type MigrationRenderValidationRequest,
   type MigrationRenderValidationResponse,
 } from '../../shared/benchling-migration-render-validation';
-import {
-  classifyLimsEntityFieldIssues,
-  isLimsFieldType,
-  type LimsFieldDefinition,
-} from '@waypoint/scientific-artifacts/shared/lims';
 
 type RendererValidationDeps = {
   fs: Pick<PlatformBridge['fs'], 'readFile' | 'readTextFile'>;
@@ -73,109 +54,14 @@ export function validateMigrationRenderRequest(
   input: MigrationRenderValidationRequest,
   deps: RendererValidationDeps
 ): Promise<MigrationRenderValidationResponse> {
-  return validateMigrationRenderItems(
-    input,
-    (request) => (item) => validateOne(request, item, deps)
-  );
-}
-
-async function validateOne(
-  request: MigrationRenderValidationRequest,
-  item: MigrationRenderValidationItem,
-  deps: RendererValidationDeps
-): Promise<void> {
-  if (item.catalogRecord) {
-    validateNativeCatalogRecord(item);
-    return;
-  }
-  const path = migrationRenderDestinationPath(request.workspaceRoot, item.destinationPath);
-
-  switch (item.surface) {
-    case 'sequence':
-      assertProductRoute(path, 'sequence');
-      await validateSequence(path, deps);
-      return;
-    case 'notebook':
-      assertProductRoute(path, 'page');
-      await validateNotebook(path, deps);
-      return;
-    case 'protein':
-      assertProductRoute(path, 'protein');
-      await validateProtein(path, deps);
-      return;
-    case 'scientific_document':
-      assertProductRoute(path, 'scientific-document');
-      await validateScientificDocument(path, deps);
-      return;
-    case 'artifact':
-      assertProductRoute(path, 'text');
-      await validateArtifact(path, item, deps);
-      return;
-    case 'html':
-      assertProductRoute(path, 'html');
-      await validateHtml(path, deps);
-      return;
-    case 'text':
-      assertProductRoute(path, 'text');
-      await validateText(path, deps);
-      return;
-    case 'lims_registry':
-      validateStagedLimsRecord(request, item, await deps.fs.readTextFile(path));
-      return;
-  }
-}
-
-function validateNativeCatalogRecord(
-  item: Extract<MigrationRenderValidationItem, { catalogRecord: object }>
-): void {
-  const record = item.catalogRecord;
-  const fields: LimsFieldDefinition[] = (record.schemaSnapshot?.fields ?? []).map((field) => {
-    if (!isLimsFieldType(field.type))
-      throw new Error(`Unsupported catalog field type: ${field.type}`);
-    return {
-      ...field,
-      type: field.type,
-      ...(field.enumOptions ? { enumOptions: [...field.enumOptions] } : {}),
-    };
-  });
-  const errors = classifyLimsEntityFieldIssues(record.kind, record.fields, fields).malformed;
-  if (errors.length) throw new Error(`Native catalog fields are invalid: ${errors.join('; ')}`);
-  const target = resolveLimsEntityOpenTargetFromEntity({
-    id: item.destinationObjectId,
-    ...record,
-    schemaId: null,
-    schemaRevisionId: '',
-    registryId: null,
-    registrationStatus: 'unresolved',
-    domainStatus: null,
-    workspaceId: null,
-    actor: null,
-    eventSeq: null,
-    tombstone: false,
-    createdAt: 0,
-    updatedAt: 0,
-    archivedAt: null,
-  });
-  if (target.kind !== 'record_detail' || target.entityId !== item.destinationObjectId) {
-    throw new Error('The native catalog target does not open in the record-detail surface.');
-  }
-}
-
-async function validateProtein(path: string, deps: RendererValidationDeps): Promise<void> {
-  const sequence = parseFastaAminoAcidSequence(await deps.fs.readTextFile(path));
-  if (!sequence)
-    throw new Error('The protein viewer parser returned an empty amino-acid sequence.');
-}
-
-async function validateSequence(path: string, deps: RendererValidationDeps): Promise<void> {
-  const lower = path.toLowerCase();
-  const parsed =
-    lower.endsWith('.dna') || lower.endsWith('.ab1') || lower.endsWith('.abi')
-      ? parseBinarySequenceFileAsAnnotated(await deps.fs.readFile(path), path)
-      : parseTextSequenceFileAsAnnotated(await deps.fs.readTextFile(path), path);
-  if (parsed.sequence.length <= 0 || parsed.sequence.sequence.length !== parsed.sequence.length) {
-    throw new Error('The sequence editor parser returned empty or inconsistent sequence content.');
-  }
+  return validateMigrationRenderItems(input, () => ({
+    get fs() {
+      return deps.fs;
+    },
+    validateNotebook: (path) => validateNotebook(path, deps),
+    validateScientificDocument: (path) => validateScientificDocument(path, deps),
+    validateHtml: (path) => validateHtml(path, deps),
+  }));
 }
 
 async function validateNotebook(path: string, deps: RendererValidationDeps): Promise<void> {
@@ -217,31 +103,10 @@ async function validateScientificDocument(
   }
 }
 
-async function validateArtifact(
-  path: string,
-  item: MigrationRenderValidationItem,
-  deps: RendererValidationDeps
-): Promise<void> {
-  const text = await deps.fs.readTextFile(path);
-  if (!text.trim()) throw new Error('The artifact text surface parsed empty content.');
-  if (
-    (item.projection !== 'artifact' && item.projection !== 'fallback') ||
-    !text.includes('Native conversion exception')
-  ) {
-    throw new Error('Artifact fallback is missing its Native conversion exception badge.');
-  }
-}
-
 async function validateHtml(path: string, deps: RendererValidationDeps): Promise<void> {
   const html = await deps.fs.readTextFile(path);
   if (!html.trim()) throw new Error('The HTML viewer parsed empty content.');
   await (deps.renderSandboxedHtml ?? renderSandboxedHtml)(html);
-}
-
-async function validateText(path: string, deps: RendererValidationDeps): Promise<void> {
-  if (!(await deps.fs.readTextFile(path)).trim()) {
-    throw new Error('The text editor parsed empty content.');
-  }
 }
 
 async function renderSandboxedHtml(html: string): Promise<void> {
