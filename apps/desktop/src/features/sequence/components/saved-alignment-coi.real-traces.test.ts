@@ -86,7 +86,7 @@ describe('Drosophila COI paired Sanger observations', () => {
     const axis = buildSharedSequenceAxis(dna.sequence, projection.coordinateSpace);
     expect(projection.lanes).toHaveLength(1);
     const result = projectSampleAnnotations(genome, axis, projection.lanes[0]).find(
-      (row) => row.feature.id === feature.id
+      (row) => row.source === feature
     )!;
     expect(result.codons.find((c) => c.residueIndex === 110)).toMatchObject({
       startBp: 327,
@@ -120,7 +120,7 @@ describe('Drosophila COI paired Sanger observations', () => {
     const consensus = projection.lanes.find((lane) => lane.isConsensus)!;
     expect(consensus.uncertainLengthColumns?.has(axis.bioToColumn(9)!)).toBe(true);
     const result = projectSampleAnnotations(genome, axis, consensus).find(
-      (row) => row.feature.id === feature.id
+      (row) => row.source === feature
     )!;
     expect(result.codons.map((c) => c.residueIndex)).toEqual([1, 2, 3]);
   });

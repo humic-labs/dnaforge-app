@@ -18,11 +18,39 @@ export function buildAlignmentCodingProjection(
   const alignedQuery = coordinateSpace.alignedQuery;
   if (!alignedQuery || !coordinateSpace.gappedSequence)
     throw new Error('Query CDS translation requires aligned reference and query DNA');
+  const { sequence, axis, projectFeature } = createAlignmentQueryProjection(
+    reference,
+    referenceAxis,
+    coordinateSpace.gappedSequence,
+    alignedQuery
+  );
+  const features = reference.features?.flatMap((source) => {
+    const projected = projectFeature(source);
+    return projected ? [{ ...source, ...projected }] : [];
+  });
+  return {
+    genome: {
+      ...reference,
+      sequence,
+      length: sequence.length,
+      sequenceWindow: undefined,
+      features,
+    },
+    axis,
+  };
+}
+
+export function createAlignmentQueryProjection(
+  reference: Genome,
+  referenceAxis: SharedSequenceAxis,
+  alignedReference: string,
+  alignedQuery: string
+) {
   const sequence = alignedQuery.replace(/-/g, '');
   const axis = buildSharedSequenceAxis(sequence, {
     mode: 'gapped',
     gappedSequence: alignedQuery,
-    alignedQuery: coordinateSpace.gappedSequence,
+    alignedQuery: alignedReference,
   });
   const mapLinearRange = (start: number, end: number) => {
     const firstColumn = referenceAxis.bioToColumn(start);
@@ -90,9 +118,9 @@ export function buildAlignmentCodingProjection(
       }),
     ];
   };
-  const features = reference.features?.flatMap((feature) => {
+  function projectFeature(feature: Feature) {
     const range = mapRange(feature.start, feature.end);
-    if (!range) return [];
+    if (!range) return null;
     const segments = mapIntervals(feature.segments);
     const exons = mapIntervals(feature.exons);
     const cds = mapIntervals(feature.cds);
@@ -100,7 +128,7 @@ export function buildAlignmentCodingProjection(
       (feature.type === 'CDS' && feature.segments?.length && !segments?.length) ||
       (feature.cds?.length && !cds?.length)
     )
-      return [];
+      return null;
     let qualifiers = feature.qualifiers;
     let qualifierValues = feature.qualifierValues;
     const missing =
@@ -125,16 +153,7 @@ export function buildAlignmentCodingProjection(
       qualifiers = { ...qualifiers, transl_except: mapped[0] };
       qualifierValues = { ...qualifierValues, transl_except: mapped };
     }
-    return [{ ...feature, ...range, segments, exons, cds, qualifiers, qualifierValues }];
-  });
-  return {
-    genome: {
-      ...reference,
-      sequence,
-      length: sequence.length,
-      sequenceWindow: undefined,
-      features,
-    },
-    axis,
-  };
+    return { ...range, segments, exons, cds, qualifiers, qualifierValues };
+  }
+  return { sequence, axis, mapRange, mapIntervals, projectFeature };
 }

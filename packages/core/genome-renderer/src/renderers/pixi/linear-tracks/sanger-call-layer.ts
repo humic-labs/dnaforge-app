@@ -16,7 +16,12 @@ import {
   BP_COORDINATE_CHUNK_SIZE,
   bpCoordinateDelta,
 } from '../overview/bp-coordinate-packing';
-import { readCallInk, readVariantMark, sangerVariants } from './read-variant-mark';
+import {
+  readCallInk,
+  readVariantMark,
+  sangerVariants,
+  type ReadVariantRun,
+} from './read-variant-mark';
 import { readColumnProjection } from './sequence-read-camera';
 import { destroyLayerShader } from '../shared/pixi-shader-lifecycle';
 import {
@@ -38,6 +43,7 @@ export function firstBaseAtOrAfter(columns: ReadonlyArray<number>, column: numbe
 }
 
 type Read = Extract<SequenceReadTrackData, { kind: 'sanger' }>;
+type Alignment = Extract<SequenceReadTrackData, { kind: 'alignment' }>;
 type Glyph = LinearNucleotideGlyphAtlas['glyphs'] extends ReadonlyMap<string, infer G> ? G : never;
 type Metrics = {
   traceTop: number;
@@ -49,6 +55,7 @@ type Metrics = {
 };
 const MUTATION = 0,
   GAP_VARIANT = 1,
+  COVERAGE = 2,
   QUALITY = 3,
   DIVIDER = 4,
   LETTER = 5,
@@ -94,13 +101,16 @@ void main() {
   vUvRange = aUv.xz;
   vUv = mix(aUv.xy,aUv.zw,aCorner);
   vLetter = step(4.5,kind);
-  if (kind < 2.5) {
+  if (kind < 1.5) {
     float span = value * scale;
     float padding = max(0.0, (uVariant.x - span) * 0.5);
     pos.x = x - padding + aCorner.x * (span + 2.0 * padding);
     pos.y = mix(min(uMetrics.x,uMetrics.z),uVariant.w,aCorner.y);
     vec3 color = kind < 0.5 ? vec3(239,68,68) : vec3(249,115,22);
     vColor = vec4(color/255.0,kind < 0.5 ? uVariant.y : uVariant.z);
+  } else if (kind < 2.5) {
+    pos = vec2(x + aCorner.x*value*scale, uMetrics.z + aCorner.y - 0.5);
+    vColor = vec4(ink/255.0, 0.55 * (1.0-opacity));
   } else if (kind < 3.5) {
     pos.y = uMetrics.z - (1.0-aCorner.y)*max(1.0,(uMetrics.z-uMetrics.y)*value);
     vColor = vec4(mix(vec3(15,23,42), vec3(226,232,240), dark)/255.0,(0.05+0.13*value)*opacity);
@@ -214,6 +224,7 @@ export class SangerCallLayer {
   private readonly variant = new Float32Array(4);
   private readonly style = new Float32Array(4);
   private last?: Read;
+  private alignment?: { data: Alignment; start: number; end: number };
   private marks: Mark[] = [];
   private mixed: number[] = [];
   private changedColumns: number[] = [];
@@ -305,8 +316,65 @@ export class SangerCallLayer {
       metrics.letterOpacity === 0 ? this.offsets[QUALITY] : this.marks.length;
     this.mesh.visible = this.geometry.instanceCount > 0;
   }
+  paintAlignment(
+    args: TrackPaintArgs,
+    data: Alignment,
+    runs: readonly ReadVariantRun[],
+    baseY: number,
+    opacity: number
+  ) {
+    const length = data.alignedQuery.length;
+    const start = Math.max(0, Math.floor(args.viewportBpRange.start));
+    const end = Math.min(length, Math.ceil(args.viewportBpRange.end));
+    const prev = this.alignment;
+    if (
+      !prev ||
+      prev.data.alignedQuery !== data.alignedQuery ||
+      prev.data.alignedReference !== data.alignedReference ||
+      prev.data.coveredColumns !== data.coveredColumns ||
+      (opacity > 0 && end > start && (start < prev.start || end > prev.end))
+    ) {
+      const padding = Math.max(64, end - start);
+      const first = opacity > 0 ? Math.max(0, start - padding) : 0;
+      const last = opacity > 0 ? Math.min(length, end + padding) : 0;
+      const marks: Mark[] = runs.map((run) => ({
+        column: run.start,
+        kind: run.gap ? GAP_VARIANT : MUTATION,
+        value: run.end - run.start,
+      }));
+      for (const span of data.coveredColumns ?? [{ start: 0, end: length }]) {
+        marks.push({ column: span.start, kind: COVERAGE, value: span.end - span.start });
+        for (
+          let column = Math.max(span.start, first);
+          column < Math.min(span.end, last);
+          column++
+        ) {
+          const base = data.alignedQuery[column];
+          const glyph = this.atlas.glyphs.get(base) ?? this.atlas.glyphs.get('n');
+          const changed = base.toUpperCase() !== data.alignedReference[column]?.toUpperCase();
+          if (glyph) marks.push({ column, kind: LETTER, value: 1, glyph, tint: changed ? 2 : 0 });
+        }
+      }
+      marks.sort((a, b) => a.kind - b.kind || a.column - b.column);
+      this.upload({ marks, mixed: [], changedColumns: [], deletedColumns: [] });
+      this.alignment = { data, start: first, end: last };
+    }
+    this.layout.set([baseY - 10, 0, baseY, 0]);
+    this.style.set([
+      (args.pathMapper.sequenceFontSize ?? 12) / this.atlas.glyphGeometryFontSizePx,
+      opacity,
+      Number(args.theme.mode === 'dark'),
+      0,
+    ]);
+    const mark = readVariantMark(args.pathMapper.pixelsPerBp, opacity, 'alignment');
+    this.variant.set([mark.width, mark.substitutionAlpha, mark.gapAlpha, baseY + 9]);
+    this.geometry.instanceCount = opacity === 0 ? this.offsets[QUALITY] : this.marks.length;
+    this.mesh.visible = this.geometry.instanceCount > 0;
+  }
   private rebuild(data: Read) {
-    const built = buildMarks(data, this.atlas);
+    this.upload(buildMarks(data, this.atlas));
+  }
+  private upload(built: ReturnType<typeof buildMarks>) {
     this.marks = built.marks;
     this.changedColumns = built.changedColumns;
     this.deletedColumns = built.deletedColumns;
@@ -361,6 +429,16 @@ export class SangerCallLayer {
     if (this.style[1] > 0) counts.qualityBars = count(this.columnsByKind[QUALITY]);
     counts.mutationColumns = count(this.changedColumns);
     counts.deletionColumns = count(this.deletedColumns);
+    if (this.alignment) {
+      for (const kind of [MUTATION, GAP_VARIANT]) {
+        for (const mark of this.visibleMarks(kind, start, end)) {
+          counts.mutationColumns += Math.max(
+            0,
+            Math.min(end, mark.column + mark.value) - Math.max(start, mark.column)
+          );
+        }
+      }
+    }
     if (this.style[1] > 0) {
       counts.baseGlyphs = count(this.columnsByKind[LETTER]);
       for (const { column, value } of this.visibleMarks(GAPS, start, end)) {
@@ -373,7 +451,7 @@ export class SangerCallLayer {
   private *visibleMarks(kind: number, start: number, end: number) {
     const columns = this.columnsByKind[kind];
     let i = firstBaseAtOrAfter(columns, start);
-    if (kind === GAPS && i > 0) i--;
+    if ((kind === GAPS || kind === MUTATION || kind === GAP_VARIANT) && i > 0) i--;
     const offset = this.offsets[kind];
     for (; i < columns.length && columns[i] < end; i++) yield this.marks[offset + i];
   }

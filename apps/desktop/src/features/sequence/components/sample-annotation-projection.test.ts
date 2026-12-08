@@ -98,14 +98,15 @@ describe('sample annotation translation', () => {
       ],
       qualifiers: { codon_start: '2', transl_table: '4' },
     };
-    const [{ feature: projectedFeature, codons }] = projected(
+    const [{ source, geometry, codons }] = projected(
       sequence,
       { uncertainLengthColumns: new Set([5, 6]) },
       [phased]
     );
     expect([...new Set(codons.map((codon) => codon.aa))]).toEqual(['W', 'T', '*']);
-    expect(projectedFeature.qualifiers?.translation).toBe('WT');
-    expect(projectedFeature.segments).toEqual(phased.segments);
+    expect(source).toBe(phased);
+    expect(geometry.segments).toEqual(phased.segments);
+    expect(geometry).not.toHaveProperty('qualifiers');
   });
   it('retains feature spans for partial reads without borrowing a frame from the reference', () => {
     const annotations = projected('---AAACCCTAA', {}, [
@@ -113,18 +114,93 @@ describe('sample annotation translation', () => {
       { ...feature, id: 2, type: 'promoter', start: 3, end: 6 },
     ]);
     expect(
-      annotations.map(({ feature, codons }) => [
-        feature.type,
-        feature.start,
-        feature.end,
-        feature.lane,
+      annotations.map(({ source, geometry, codons }) => [
+        source.type,
+        geometry.start,
+        geometry.end,
+        geometry.lane,
         codons.length,
       ])
     ).toEqual([
       ['CDS', 3, 12, 0, 0],
-      ['promoter', 3, 6, 1, 0],
+      ['promoter', 3, 6, 0, 0],
     ]);
   });
+  it('keeps circular segment order and gives the renderer a bounding box containing both pieces', () => {
+    const source = { ...feature, type: 'promoter', start: 9, end: 3 };
+    const ref: Genome = {
+      name: 'circle',
+      length: 12,
+      sequence,
+      circular: true,
+      features: [source],
+    };
+    const space = { mode: 'gapped' as const, gappedSequence: sequence, alignedQuery: sequence };
+    const [result] = projectSampleAnnotations(ref, buildSharedSequenceAxis(sequence, space), {
+      kind: 'alignment',
+      id: 'read',
+      label: 'Read',
+      alignedReference: sequence,
+      alignedQuery: sequence,
+    });
+    expect(result.source).toBe(source);
+    expect(result.geometry).toMatchObject({
+      start: 0,
+      end: 12,
+      segments: [
+        { start: 10, end: 12 },
+        { start: 1, end: 3 },
+      ],
+    });
+    expect(source.start).toBe(9);
+  });
+  it.each(['forward', 'reverse'] as const)(
+    'projects only spanned %s splice junctions into gapped columns',
+    (direction) => {
+      const source = {
+        ...feature,
+        direction,
+        segments: [
+          { start: 1, end: 3 },
+          { start: 7, end: 12 },
+        ],
+      };
+      const ref: Genome = {
+        name: 'spliced CDS',
+        length: sequence.length,
+        sequence,
+        circular: false,
+        features: [source],
+      };
+      const alignedReference = sequence.slice(0, 4) + '-' + sequence.slice(4);
+      const alignedQuery = sequence.slice(0, 4) + 'C' + sequence.slice(4);
+      const axis = buildSharedSequenceAxis(sequence, {
+        mode: 'gapped',
+        gappedSequence: alignedReference,
+        alignedQuery,
+      });
+      const project = (coveredColumns: { start: number; end: number }[]) =>
+        projectSampleAnnotations(ref, axis, {
+          kind: 'alignment',
+          id: 'sample',
+          label: 'sample',
+          alignedReference,
+          alignedQuery,
+          coveredColumns,
+        })[0].introns;
+      expect(project([{ start: 0, end: 13 }])).toMatchObject([
+        { number: 1, genomicStart: 3, genomicEnd: 6, length: 4, phase: 0 },
+      ]);
+      expect(project([{ start: 0, end: 7 }])).toEqual([]);
+      expect(project([{ start: 7, end: 13 }])).toEqual([]);
+      expect(
+        project([
+          { start: 0, end: 5 },
+          { start: 6, end: 13 },
+        ])
+      ).toEqual([]);
+    }
+  );
   it('stops translation at unknown length and at coverage gaps on a consensus', () => {
     for (const lane of [
       { uncertainLengthColumns: new Set([4]) },

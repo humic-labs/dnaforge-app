@@ -1,3 +1,5 @@
+import type { SampleAnnotationFrame } from './linear-tracks/sample-annotation-band';
+import type { UnifiedLayoutInputs } from './shared/track-layout';
 import {
   comparisonPlot,
   hitTestComparison,
@@ -13,7 +15,7 @@ import {
   type SequenceReadPaintReceipt,
   type SequenceReadTrackData,
 } from './linear-tracks/sequence-read-track-renderer';
-import { cdsZoomBandCenterOffset, dataColor } from '@waypoint/platform';
+import { dataColor } from '@waypoint/platform';
 import {
   contactCellRect,
   contactPlotRect,
@@ -39,7 +41,7 @@ import {
 } from '../../types';
 import { SequenceTrack } from './tracks/sequence-track';
 import { genomeSequenceAvailable } from './shared/genome-sequence-availability';
-import { CodonTrack, isAnnotationSearchFocusTarget } from './tracks/codon-track';
+import { CodonTrack, renderLinearCodonCarrier, isAnnotationSearchFocusTarget } from './tracks/codon-track';
 import { OrfTrack } from './tracks/orf-track';
 import { RestrictionTrack } from './tracks/restriction-track';
 import {
@@ -558,6 +560,8 @@ interface ResidentAnnotationSearchFocusResolution {
 }
 
 interface RegisteredTrackZoneLayout {
+  readonly sampleFrames: ReadonlyMap<string, SampleAnnotationFrame>;
+  readonly sampleLayoutKey: string;
   readonly trackLayoutRevision: number;
   readonly availableHeight: number;
   readonly aboveLayout: TrackLayout;
@@ -1416,7 +1420,11 @@ export class PixiLinearRenderer {
   private invalidateMeasuredTrackLayout(trackId: string): void {
     const track = this.trackInstancesById.get(trackId);
     const trackRenderer = track ? this.trackRenderers.get(track.type) : null;
-    if (track?.sizing?.kind !== 'fitContent' || !trackRenderer?.measureContentHeight) return;
+    if (
+      !trackRenderer?.measureSampleAnnotationLayout &&
+      (track?.sizing?.kind !== 'fitContent' || !trackRenderer?.measureContentHeight)
+    )
+      return;
     this.trackLayoutRevision += 1;
     this.registeredTrackZoneLayout = null;
   }
@@ -1809,7 +1817,20 @@ export class PixiLinearRenderer {
     const annotationLanes = effectiveMaxAnnotationLane + 1;
     const cdsLanes = effectiveMaxCdsLane + 1;
 
-    const registeredTrackZoneLayout = this.getRegisteredTrackZoneLayout(state.height);
+    const registeredTrackZoneLayout = this.getRegisteredTrackZoneLayout(state.height, {
+      overlays: [this.annotationOverlay],
+      genome: this.genome,
+      state,
+      pixelsPerBp: 1 / bpPerPixel,
+      viewportHeight: height,
+      hasSequence: hasAnySequence,
+      sequenceAvailable,
+      reserveSequenceLayoutEnvelope: true,
+      cdsSizing: state.sequencePresentation?.cdsSizing ?? this.defaultCdsSizing,
+      annotationLanes: 0,
+      cdsLanes: 0,
+      translationLanes: 0,
+    });
     const { aboveZoneHeight, belowZoneHeight } = registeredTrackZoneLayout;
     const annotationTopReservePx =
       this.annotationOverlay instanceof SequenceAnnotationOverlay &&
@@ -2505,33 +2526,15 @@ export class PixiLinearRenderer {
       const introns = entry.introns;
       if (codons.length === 0 && introns.length === 0) continue;
 
-      const isV2Carrier = feature.type !== 'CDS' && !!(feature.cds && feature.cds.length > 0);
-      const transcriptOffset = isV2Carrier
-        ? this.annotationOverlay.getFeatureRenderOffset(feature)
-        : null;
-      const pose = path.cdsZoomPresentation;
-      const perTranscriptOffset =
-        transcriptOffset !== null && pose
-          ? transcriptOffset + cdsZoomBandCenterOffset(pose)
-          : transcriptOffset;
-      const cdsLane = feature.cdsLane ?? 0;
-      const chevronOffset =
-        perTranscriptOffset ?? layout.cdsChevronOffset - cdsLane * layout.cdsLaneStep;
-
-      const residueRowOffset =
-        layout.cdsResidueRowOffset !== 0
-          ? layout.cdsResidueRowOffset - cdsLane * layout.cdsLaneStep
-          : 0;
-      this.codonTrack.renderCodons(
+      renderLinearCodonCarrier(
+        this.codonTrack,
         feature,
-        codons,
+        entry,
         path,
-        chevronOffset,
-        this.genome.length,
+        layout,
         state,
-        path.cdsZoomPresentation?.colorAlpha ?? layout.sequenceOpacity,
-        residueRowOffset,
-        Number.POSITIVE_INFINITY,
+        this.genome.length,
+        this.annotationOverlay.getFeatureRenderOffset(feature),
         activeCds
           ? (points) => {
               const contours = cdsInteractionContours.get(feature.id);
@@ -2541,17 +2544,6 @@ export class PixiLinearRenderer {
           : undefined
       );
 
-      if (feature.type === 'CDS') {
-        this.codonTrack.renderIntrons(
-          feature,
-          introns,
-          path,
-          chevronOffset,
-          this.genome.length,
-          state,
-          path.cdsZoomPresentation?.colorAlpha ?? layout.sequenceOpacity
-        );
-      }
     }
     compoundCdsOverlay?.renderCompoundCdsInteractionOutlines(path, state, cdsInteractionContours);
   }
@@ -2692,6 +2684,7 @@ export class PixiLinearRenderer {
           assembly: this.assembly ?? undefined,
           theme,
           renderer: this.app.renderer,
+          sampleAnnotationFrame: zoneLayout.sampleFrames.get(track.id),
           cdsRendering: this.genome
             ? {
                 genome: this.genome,
@@ -2730,12 +2723,30 @@ export class PixiLinearRenderer {
     return pendingPaintWork;
   }
 
-  private getRegisteredTrackZoneLayout(availableHeight: number): RegisteredTrackZoneLayout {
+  private getRegisteredTrackZoneLayout(
+    availableHeight: number,
+    inputs?: UnifiedLayoutInputs
+  ): RegisteredTrackZoneLayout {
     const normalizedHeight = Math.max(0, availableHeight);
     const cached = this.registeredTrackZoneLayout;
     const hasCompanionGutter = this.trackStackEndReservePx !== undefined;
+    const sampleLayoutKey = inputs
+      ? [
+          inputs.state.width,
+          inputs.pixelsPerBp,
+          inputs.state.showResidueNumbers,
+          inputs.cdsSizing,
+          inputs.hasSequence,
+          inputs.sequenceAvailable,
+          inputs.state.sequencePresentation?.compactReferenceTrack,
+          inputs.state.sequencePresentation?.maxSequencePixelsPerBp,
+        ].join('|')
+      : '';
     if (
       cached?.trackLayoutRevision === this.trackLayoutRevision &&
+      (!inputs ||
+        (cached.sampleLayoutKey !== '' &&
+          (!cached.sampleFrames.size || cached.sampleLayoutKey === sampleLayoutKey))) &&
       cached.availableHeight === normalizedHeight &&
       cached.hasCompanionGutter === hasCompanionGutter
     ) {
@@ -2744,7 +2755,20 @@ export class PixiLinearRenderer {
 
     const aboveTracks: Track[] = [];
     const belowTracks: Track[] = [];
-    for (const track of this.trackInstances) {
+    const sampleFrames = new Map<string, SampleAnnotationFrame>();
+    for (let track of this.trackInstances) {
+      if (inputs && track.visible && track.sizing?.kind === 'fixed') {
+        const frame = this.trackRenderers
+          .get(track.type)
+          ?.measureSampleAnnotationLayout?.(this.trackDataStore.get(track.id), inputs);
+        if (frame) {
+          sampleFrames.set(track.id, frame);
+          track = {
+            ...track,
+            sizing: { ...track.sizing, pixels: track.sizing.pixels + frame.height },
+          };
+        }
+      }
       if (track.zone === 'above-legacy') aboveTracks.push(track);
       else belowTracks.push(track);
     }
@@ -2779,6 +2803,8 @@ export class PixiLinearRenderer {
       0
     );
     const next: RegisteredTrackZoneLayout = {
+      sampleFrames,
+      sampleLayoutKey,
       trackLayoutRevision: this.trackLayoutRevision,
       availableHeight: normalizedHeight,
       aboveLayout,

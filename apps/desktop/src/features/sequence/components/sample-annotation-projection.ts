@@ -3,16 +3,19 @@ import {
   codonCarrierRange,
   compareProjectedCodons,
   translateCodonCarrier,
+  projectIntronColumns,
+  type SampleAnnotationBand,
   type CodonInfo,
+  type IntronInfo,
   type Feature,
   type Genome,
 } from '@waypoint/genome-renderer';
-import { buildAlignmentCodingProjection } from './alignment-coding-genome';
+import { createAlignmentQueryProjection } from './alignment-coding-genome';
 import type { SharedAlignmentLane, SharedSequenceAxis } from './shared-sequence-read-model';
 
 type Span = { start: number; end: number };
 type Interval = Readonly<{ start: number; end: number }>;
-type SampleAnnotation = { feature: Feature; codons: readonly CodonInfo[] };
+type FeatureLocation = Pick<Feature, 'start' | 'end' | 'segments' | 'cds' | 'exons'>;
 
 function projectIntervals(parts: readonly Interval[], axis: SharedSequenceAxis): Span[] {
   return parts.flatMap((part) => {
@@ -32,11 +35,11 @@ function projectIntervals(parts: readonly Interval[], axis: SharedSequenceAxis):
   });
 }
 
-function coveredFeature(
-  feature: Feature,
+function coveredGeometry(
+  location: FeatureLocation,
   axis: SharedSequenceAxis,
   coverage: readonly Span[]
-): Feature | null {
+): FeatureLocation | null {
   const clip = (parts: readonly Interval[]) =>
     projectIntervals(parts, axis).flatMap((span) =>
       coverage.flatMap((covered) => {
@@ -46,16 +49,17 @@ function coveredFeature(
       })
     );
   const segments = clip(
-    feature.segments?.length ? feature.segments : [{ start: feature.start + 1, end: feature.end }]
+    location.segments?.length
+      ? location.segments
+      : [{ start: location.start + 1, end: location.end }]
   );
   if (!segments.length) return null;
   return {
-    ...feature,
-    start: segments[0].start - 1,
-    end: segments[segments.length - 1].end,
+    start: segments.reduce((low, part) => Math.min(low, part.start - 1), Infinity),
+    end: segments.reduce((high, part) => Math.max(high, part.end), 0),
     segments,
-    cds: feature.cds && clip(feature.cds),
-    exons: feature.exons && clip(feature.exons),
+    cds: location.cds && clip(location.cds),
+    exons: location.exons && clip(location.exons),
   };
 }
 
@@ -87,33 +91,34 @@ export function projectSampleAnnotations(
   reference: Genome,
   referenceAxis: SharedSequenceAxis,
   lane: SharedAlignmentLane
-): readonly SampleAnnotation[] {
+): SampleAnnotationBand {
   if (!reference.features?.length || !reference.sequence || !lane.alignedQuery) return [];
   const first = lane.alignedQuery.search(/[^-]/);
   if (first === -1) return [];
   const coverage = lane.coveredColumns ?? [
     { start: first, end: lane.alignedQuery.search(/[^-]-*$/) + 1 },
   ];
-  const query = buildAlignmentCodingProjection(
+  const query = createAlignmentQueryProjection(
     reference,
-    {
-      mode: 'gapped',
-      gappedSequence: lane.alignedReference,
-      alignedQuery: lane.alignedQuery,
-    },
-    referenceAxis
+    referenceAxis,
+    lane.alignedReference,
+    lane.alignedQuery
   );
-  const byId = new Map(query.genome.features?.map((feature) => [feature.id, feature]));
-  const annotations: SampleAnnotation[] = [];
+  const annotations: Array<{
+    source: Feature;
+    geometry: FeatureLocation;
+    codons: readonly CodonInfo[];
+    introns: readonly IntronInfo[];
+  }> = [];
   for (const original of reference.features) {
-    const sample = byId.get(original.id);
-    if (!sample) continue;
-    const feature = coveredFeature(sample, query.axis, coverage);
-    if (!feature) continue;
+    const location = query.projectFeature(original);
+    if (!location) continue;
+    const geometry = coveredGeometry(location, query.axis, coverage);
+    if (!geometry) continue;
     let codons: CodonInfo[] = [];
+    let introns: IntronInfo[] = [];
     const refRange = codonCarrierRange(original);
-    const sampleRange = codonCarrierRange(sample);
-    if (refRange && sampleRange) {
+    if (refRange) {
       const reverse = original.direction === 'reverse';
       const parts = refRange.segments?.length
         ? refRange.segments
@@ -124,19 +129,30 @@ export function projectSampleAnnotations(
         lane.uncertainLengthColumns,
         reverse
       );
-      if (supported.length) {
+      const sampleRange = query.mapRange(refRange.start, refRange.end);
+      if (supported.length && sampleRange) {
         const referenceCodons = translateCodonCarrier(
           original,
           refRange,
           (base) => reference.sequence![base],
           reference
         ).codons;
-        const sampleCodons = translateCodonCarrier(
-          sample,
-          sampleRange,
-          (base) => query.genome.sequence![base],
-          query.genome
-        ).codons;
+        const sample = translateCodonCarrier(
+          {
+            direction: original.direction,
+            qualifiers: location.qualifiers,
+            qualifierValues: location.qualifierValues,
+          },
+          { ...refRange, ...sampleRange, segments: query.mapIntervals(refRange.segments) },
+          (base) => query.sequence[base],
+          {
+            length: query.sequence.length,
+            circular: reference.circular,
+            geneticCode: reference.geneticCode,
+            geneticCodeBasis: reference.geneticCodeBasis,
+          }
+        );
+        const sampleCodons = sample.codons;
         const stop = sampleCodons.find((codon) => codon.isStop)?.residueIndex ?? Infinity;
         const projected = compareProjectedCodons({
           reference: referenceCodons,
@@ -155,28 +171,45 @@ export function projectSampleAnnotations(
             .map((codon) => codon.residueIndex)
         );
         codons = projected.filter((codon) => !incomplete.has(codon.residueIndex));
+        const flanked = sample.introns.filter((intron) => {
+          const n = query.axis.biologicalLength;
+          const left = query.axis.bioToColumn((intron.genomicStart - 1 + n) % n);
+          const right = query.axis.bioToColumn((intron.genomicEnd + 1) % n);
+          if (left === null || right === null) return false;
+          const covered = (start: number, end: number) =>
+            coverage.some((span) => span.start <= start && span.end > end);
+          const spansJunction =
+            left <= right
+              ? covered(left, right)
+              : covered(left, query.axis.length - 1) && covered(0, right);
+          const translatedAt = (column: number) =>
+            codons.some((c) => c.startBp <= column && c.endBp > column);
+          return spansJunction && translatedAt(left) && translatedAt(right);
+        });
+        introns = projectIntronColumns(
+          flanked,
+          query.axis.biologicalLength,
+          query.axis.bioToColumn
+        );
       }
-      const residues = new Map(codons.map((codon) => [codon.residueIndex, codon.aa]));
-      const translation =
-        [...residues.entries()]
-          .sort(([a], [b]) => a! - b!)
-          .map(([, aa]) => aa)
-          .join('')
-          .replace(/\*$/, '') || undefined;
-      feature.qualifiers = { ...feature.qualifiers, translation };
-      feature.qualifierValues = {
-        ...feature.qualifierValues,
-        translation: translation ? [translation] : [],
-      };
     }
-    annotations.push({ feature, codons });
+    annotations.push({ source: original, geometry, codons, introns });
   }
-  const { laneAssignments } = assignFeatureLanes(
-    annotations.map(({ feature }) => feature),
-    referenceAxis.length
-  );
-  annotations.forEach(({ feature }, index) => {
-    feature.lane = laneAssignments.get(index)!;
+  const lanes = new Map<number, number>();
+  for (const isCds of [false, true]) {
+    const rows = annotations.filter(({ source }) => (source.type === 'CDS') === isCds);
+    const { laneAssignments } = assignFeatureLanes(
+      rows.map(({ geometry }) => geometry),
+      referenceAxis.length
+    );
+    for (const [index, lane] of laneAssignments) lanes.set(rows[index].source.id, lane);
+  }
+  return annotations.map(({ source, geometry, codons, introns }) => {
+    const lane = lanes.get(source.id)!;
+    return {
+      source,
+      geometry: { ...geometry, lane, cdsLane: source.type === 'CDS' ? lane : undefined },
+      codons, introns,
+    };
   });
-  return annotations;
 }

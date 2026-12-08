@@ -42,6 +42,7 @@ export interface TrackPaintArgs<TData = unknown> {
   assembly?: Assembly;
   renderer: Renderer;
   theme: WebGLRenderTheme;
+  sampleAnnotationFrame?: import('./sample-annotation-band').SampleAnnotationFrame;
   cdsRendering?: {
     readonly genome: Pick<
       Genome,
@@ -111,6 +112,10 @@ export interface TrackReadPresentationSnapshot {
 
 export interface PixiLinearTrackRenderer<TData = unknown> {
   readonly type: TrackType;
+  measureSampleAnnotationLayout?(
+    data: TData | null,
+    inputs: import('../shared/track-layout').UnifiedLayoutInputs
+  ): import('./sample-annotation-band').SampleAnnotationFrame | undefined;
   prepareGpuPrograms?(renderer: Renderer): void;
   mount(args: TrackMountArgs): Container;
   measureContentHeight?(args: TrackMeasureContentArgs<TData>): number;

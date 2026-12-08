@@ -21,7 +21,7 @@ import type {
 
 import {
   SampleAnnotationLayer,
-  sampleAnnotationHeight,
+  measureSampleAnnotationLayout,
   type SampleAnnotationPresentation,
 } from './sample-annotation-band';
 
@@ -91,6 +91,12 @@ interface MountedState {
     calls: SangerCallLayer;
     waveform: SangerWaveformMesh;
     frame?: TrackPaintArgs<SequenceReadTrackData>;
+  };
+  alignmentGpu?: {
+    renderer: Renderer;
+    camera: Float32Array;
+    calls: SangerCallLayer;
+    frame: TrackPaintArgs;
   };
   backgroundKey?: {
     width: number;
@@ -315,6 +321,7 @@ function removeGpuRead(state: MountedState) {
 
 export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<SequenceReadTrackData> {
   readonly selectsNucleotides = true;
+  readonly measureSampleAnnotationLayout = measureSampleAnnotationLayout;
 
   constructor(
     readonly type:
@@ -375,6 +382,10 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
     if (state.annotations) state.annotations.container.visible = false;
     const { background, marks, curves } = state;
     const data = args.data;
+    if (state.alignmentGpu && (data?.kind !== 'alignment' || state.alignmentGpu.renderer !== args.renderer)) {
+      state.alignmentGpu.calls.destroy();
+      state.alignmentGpu = undefined;
+    }
     const useGpu = data?.kind === 'sanger' && args.renderer?.type === RendererType.WEBGL;
     if (!useGpu || state.gpu?.renderer !== args.renderer) removeGpuRead(state);
     if (!useGpu || !state.gpu) {
@@ -397,11 +408,11 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
 
     const width = args.viewportWidthPx;
     const height = args.layoutEntry.height;
-    const annotationHeight = sampleAnnotationHeight(data.sampleAnnotations, data.sampleShowTranslation);
-    if (annotationHeight) {
-      const bodyHeight = Math.max(0, height - annotationHeight);
+    const annotationFrame = args.sampleAnnotationFrame;
+    if (annotationFrame) {
+      const bodyHeight = Math.max(0, height - annotationFrame.height);
       state.annotations ??= new SampleAnnotationLayer(state.container);
-      state.annotations.paint(args, data, bodyHeight);
+      state.annotations.paint(args, data, bodyHeight, annotationFrame);
       args = { ...args, layoutEntry: { ...args.layoutEntry, height: bodyHeight } };
     }
     const dark = args.theme.mode === 'dark';
@@ -546,6 +557,19 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
     const pixelsPerBase = args.pathMapper.pixelsPerBp;
     const baseY = state.label?.visible ? 29 : args.layoutEntry.height / 2;
     const letterOpacity = readLetterOpacity(args);
+    if (args.renderer?.type === RendererType.WEBGL) {
+      if (!state.alignmentGpu) {
+        const camera = new Float32Array(4);
+        const calls = new SangerCallLayer(args.renderer, camera);
+        state.container.addChildAt(calls.container, 1);
+        state.alignmentGpu = { calls, camera, renderer: args.renderer, frame: args };
+      }
+      const gpu = state.alignmentGpu;
+      gpu.frame = args;
+      updateReadCamera(gpu.camera, args);
+      gpu.calls.paintAlignment(args, data, changedAlignmentRuns(data), baseY, letterOpacity);
+      return;
+    }
     const mark = readVariantMark(pixelsPerBase, letterOpacity, 'alignment');
     counts.mutationColumns += paintVariantRuns(
       state.marks, changedAlignmentRuns(data), args, bounds, baseY - 10, baseY + 9, mark
@@ -774,6 +798,11 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
   getDiagnostics(container: Container) {
     const state = this.states.get(container);
     if (!state) return null;
+    if (state.alignmentGpu) {
+      const calls = state.alignmentGpu.calls.getDiagnostics(state.alignmentGpu.frame);
+      return { ...state.diagnostics, baseGlyphs: calls.baseGlyphs, mutationColumns: calls.mutationColumns,
+        callGeometryBuilds: calls.geometryBuildCount, callBufferUploads: calls.bufferUploadCount };
+    }
     const gpu = state.gpu;
     if (!gpu?.frame) return state.diagnostics;
     const waves = gpu.waveform.getDiagnostics();
@@ -816,6 +845,7 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
 
   unmount(container: Container): void {
     const state = this.states.get(container);
+    state?.alignmentGpu?.calls.destroy();
     state?.annotations?.destroy();
     if (state) removeGpuRead(state);
     this.states.delete(container);

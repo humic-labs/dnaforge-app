@@ -67,7 +67,6 @@ import {
   SEQUENCE_READ_TRACK_TYPE,
   publishTrackInstanceData,
   renderTrackInstance,
-  sampleAnnotationHeight,
   type SampleAnnotationBand,
   type AnnotationChangeDecoration,
   type LinearSequencePresentation,
@@ -183,7 +182,7 @@ const FINAL_CDS_KEY = [
 
 function sceneFor(
   sequence: AnnotatedSequence,
-  plasmid: ParsedPlasmid,
+  genome: Genome,
   coordinateSpace: CoordinateSpace | undefined,
   alignmentLanes: ReadonlyArray<SharedAlignmentLane> | undefined,
   attachedReads: ReturnType<typeof useAttachedReadsStore.getState>['attachedBySequenceId'][string]
@@ -192,7 +191,7 @@ function sceneFor(
     const directTrace = getTraceData(sequence);
     return {
       scene: buildSharedSequenceReadScene({
-        genome: convertPlasmid(plasmid),
+        genome,
         documentId: sequence.id,
         coordinateSpace,
         alignmentLanes,
@@ -252,6 +251,10 @@ export function SharedSequenceReadViewer({
   const attachedReads = useAttachedReadsStore((state) =>
     readView?.saved ? readView.attachments ?? EMPTY_READS : state.attachedBySequenceId[sequence.id] ?? EMPTY_READS
   );
+  const biologicalGenome = useMemo(
+    () => comparison?.after ?? convertPlasmid(plasmid),
+    [comparison, plasmid]
+  );
   const {
     scene: loadedScene,
     error,
@@ -259,7 +262,7 @@ export function SharedSequenceReadViewer({
   } = useMemo(() => {
     if (!comparison) {
       return {
-        ...sceneFor(sequence, plasmid, coordinateSpace, alignmentLanes, attachedReads),
+        ...sceneFor(sequence, biologicalGenome, coordinateSpace, alignmentLanes, attachedReads),
         nativeComparison: null,
       };
     }
@@ -287,7 +290,7 @@ export function SharedSequenceReadViewer({
         error: toUserMessage(error, 'sequence.failed'),
       };
     }
-  }, [sequence, plasmid, coordinateSpace, alignmentLanes, attachedReads, comparison]);
+  }, [sequence, biologicalGenome, coordinateSpace, alignmentLanes, attachedReads, comparison]);
   const [preview, setPreview] = useState<TrackInstanceCommand | null>(null);
   const installedStack = useRef<TrackStack | undefined>(undefined);
   const presentedStack = useMemo(() => {
@@ -387,10 +390,6 @@ export function SharedSequenceReadViewer({
         })
       : appearance;
   }, [fileAlignmentData, comparisonColors, comparisonDataColors]);
-  const biologicalGenome = useMemo(
-    () => comparison?.after ?? convertPlasmid(plasmid),
-    [comparison, plasmid]
-  );
   type HighlightRow = NonNullable<RenderState['highlightRow']>;
   type Columns = { start: number; end: number };
   const [pickedRow, setPickedRow] = useState<{
@@ -1054,15 +1053,12 @@ export function SharedSequenceReadViewer({
             sampleAminoAcidColorScheme: aaColorScheme ?? 'rasmol',
           }
         : lane;
-      const annotationHeight = sampleAnnotations
-        ? sampleAnnotationHeight(sampleAnnotations, showTranslation)
-        : 0;
       const track = renderTrackInstance(instance, {
         assemblyId: sequence.id,
         referenceId: currentReferenceId,
         order: orderById.get(lane.id) ?? order,
         zone: 'below-legacy',
-        sizing: { kind: 'fixed', pixels: (saved?.heightPx ?? defaultHeight) + annotationHeight },
+        sizing: { kind: 'fixed', pixels: saved?.heightPx ?? defaultHeight },
       });
       return [{ track, instance, lane: payload, frame }];
     });

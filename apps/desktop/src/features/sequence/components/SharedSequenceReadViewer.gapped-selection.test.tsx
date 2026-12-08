@@ -339,6 +339,10 @@ it('puts each sample translation on its singleton or consensus track and leaves 
   const ui = render(<SharedSequenceReadViewer {...props} readView={view} />);
   const solo = native.data.get('alignment-query-solo')?.sampleAnnotations;
   const pair = native.data.get('alignment-consensus-pair')?.sampleAnnotations;
+  const sourceFeature = native.presentation!.referenceCoding!.genome.features![0];
+  expect(solo?.[0].source).toBe(sourceFeature);
+  expect(pair?.[0].source).toBe(sourceFeature);
+  expect(solo?.[0].geometry).not.toBe(pair?.[0].geometry);
   expect(solo?.[0].codons[1].aa).toBe('E');
   expect(pair?.[0].codons[1]).toMatchObject({ aa: '*', mutation: { prematureStop: true } });
   expect(native.data.get('alignment-query-forward')?.sampleAnnotations).toBeUndefined();

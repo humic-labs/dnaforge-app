@@ -1,3 +1,5 @@
+import { cdsZoomBandCenterOffset } from '@waypoint/platform';
+import type { UnifiedLayout } from '../shared/track-layout';
 import { SEQUENCE_FONT_FAMILY, CODON_FONT_WEIGHT, CODON_OUTLINE_WIDTH, CODON_CHEVRON_DEPTH_RATIO, codonFontSize, canvasCdsMetrics, intronTickPitch, intronTickAlpha, TRANSCRIPT_INTRON_STYLE, indexedCodonLettersVisible } from '@waypoint/sequence-utils/rendering';
 import { Container, Graphics, Text, TextStyle } from 'pixi.js';
 import {
@@ -581,7 +583,15 @@ export class CodonTrack {
 
       if (opacity <= 0) continue;
       const mutation = focusDimmed ? undefined : codon.mutation;
-      const mutationColor = focusDimmed ? null : codonMutationColor(codon, referenceEvidence, evidenceTheme, palette);
+      const samplePalette = state.sequencePresentation?.sampleMutationPalette;
+      const mutationColor = focusDimmed
+        ? null
+        : codonMutationColor(
+            codon,
+            referenceEvidence || !!samplePalette,
+            evidenceTheme,
+            samplePalette ?? palette
+          );
       const mutationPaint = mutationColor === null ? null : { color: mutationColor };
       const diffColor = mutationPaint?.color ?? fillColor;
       if (!outlineOnly) {
@@ -606,6 +616,10 @@ export class CodonTrack {
         if (inlineDiff && !focusDimmed) {
           paintedColor = mutationPaint ? diffColor : (palette?.unchanged ?? 0x9e9e9e);
           paintedAlpha = mutationPaint || palette ? 1 : 0.3;
+        }
+        if (samplePalette && mutationPaint) {
+          paintedColor = mutationPaint.color;
+          paintedAlpha = 1;
         }
         filledCells.push({ cell, fillColor: paintedColor, fillAlpha: paintedAlpha });
         if (mutation && mutation.kind !== 'match' && mutation.kind !== 'unknown') {
@@ -943,7 +957,7 @@ export class CodonTrack {
 
   renderIntrons(
     feature: Feature,
-    introns: IntronInfo[],
+    introns: readonly IntronInfo[],
     path: PathMapper,
     chevronOffsetPx: number,
     genomeLength: number,
@@ -1639,4 +1653,40 @@ export class CodonTrack {
     for (const t of this.letterPool) destroyPixiText(t);
     for (const t of this.residueLabelPool) destroyPixiText(t);
   }
+}
+
+export function renderLinearCodonCarrier(
+  track: CodonTrack,
+  feature: Feature,
+  coding: { readonly codons: readonly CodonInfo[]; readonly introns: readonly IntronInfo[] },
+  path: PathMapper,
+  layout: UnifiedLayout,
+  state: RenderState,
+  genomeLength: number,
+  featureOffset: number | null,
+  compoundOutline?: (points: number[]) => void
+): void {
+  const transcriptOffset = feature.type !== 'CDS' && feature.cds?.length ? featureOffset : null;
+  const pose = path.cdsZoomPresentation;
+  const laneOffset = (feature.cdsLane ?? 0) * layout.cdsLaneStep;
+  const chevronOffset =
+    transcriptOffset !== null
+      ? transcriptOffset + (pose ? cdsZoomBandCenterOffset(pose) : 0)
+      : layout.cdsChevronOffset - laneOffset;
+  const residueOffset = layout.cdsResidueRowOffset ? layout.cdsResidueRowOffset - laneOffset : 0;
+  const opacity = pose?.colorAlpha ?? layout.sequenceOpacity;
+  track.renderCodons(
+    feature,
+    coding.codons,
+    path,
+    chevronOffset,
+    genomeLength,
+    state,
+    opacity,
+    residueOffset,
+    Number.POSITIVE_INFINITY,
+    compoundOutline
+  );
+  if (feature.type === 'CDS')
+    track.renderIntrons(feature, coding.introns, path, chevronOffset, genomeLength, state, opacity);
 }

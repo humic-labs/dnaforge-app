@@ -14,6 +14,7 @@ export interface AnnotationChangeDecoration {
 }
 
 export interface LinearSequencePresentation {
+  readonly sampleMutationPalette?: import('@waypoint/sequence-utils/sequence-edit-markup').ReferenceCdsPalette;
   readonly compactReferenceTrack?: boolean;
   readonly minSequencePixelsPerBp?: number;
   readonly maxSequencePixelsPerBp?: number;

@@ -45,7 +45,7 @@ export function codonCarrierIntersectsViewport(
 }
 
 export function translateCodonCarrier(
-  feature: Feature,
+  feature: Pick<Feature, 'direction' | 'qualifiers' | 'qualifierValues'>,
   range: CodonCarrierRange,
   reader: BaseReader,
   genome: Pick<Genome, 'length' | 'circular' | 'geneticCode' | 'geneticCodeBasis'>

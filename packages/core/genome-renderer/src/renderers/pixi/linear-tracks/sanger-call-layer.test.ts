@@ -1,6 +1,9 @@
-import { Mesh, Texture, type Renderer } from 'pixi.js';
+import { Mesh, RendererType, Texture, type Renderer } from 'pixi.js';
 import { describe, expect, it, vi } from 'vitest';
-import type { SequenceReadTrackData } from './sequence-read-track-renderer';
+import {
+  PixiSequenceReadTrackRenderer,
+  type SequenceReadTrackData,
+} from './sequence-read-track-renderer';
 import { SangerCallLayer } from './sanger-call-layer';
 import type { TrackPaintArgs } from './types';
 
@@ -29,6 +32,65 @@ vi.mock('../tracks/retained-linear-nucleotide-layer', () => ({
 }));
 
 describe('Sanger call geometry', () => {
+  it('retains consensus calls, mutation marks and coverage on WebGL pans and zooms, then rebuilds for new data or distant bases', () => {
+    const renderer = new PixiSequenceReadTrackRenderer();
+    const container = renderer.mount({} as never);
+    const sequence = 'C'.repeat(4000);
+    const data: SequenceReadTrackData = {
+      kind: 'alignment',
+      label: 'Paired consensus',
+      isConsensus: true,
+      alignedReference: sequence,
+      alignedQuery: sequence.slice(0, 125) + 'a-' + sequence.slice(127),
+      coveredColumns: [{ start: 50, end: 3000 }],
+    };
+    const webgl = { type: RendererType.WEBGL } as Renderer;
+    const paint = (start: number, pixelsPerBp = 10, opacity = 1, lane = data) => {
+      renderer.paint({
+        container,
+        data: lane,
+        renderer: webgl,
+        viewportWidthPx: 640,
+        viewportHeightPx: 100,
+        viewportBpRange: { start, end: start + 640 / pixelsPerBp },
+        pathMapper: {
+          pixelsPerBp,
+          bpLeftX: (column: number) => (column - start) * pixelsPerBp,
+          sequenceOpacity: opacity,
+          sequenceFontSize: 16,
+        },
+        layoutEntry: { height: 24 },
+        containerTopPx: 0,
+        chromosome: { length: 4000 },
+        theme: { mode: 'light' },
+      } as unknown as TrackPaintArgs<SequenceReadTrackData>);
+      return renderer.getDiagnostics(container);
+    };
+    expect(paint(120)).toMatchObject({ baseGlyphs: 64, mutationColumns: 2, callBufferUploads: 1 });
+    const mesh = container.getChildByLabel('sanger-call-quads', true) as Mesh;
+    const buffer = mesh.geometry.getBuffer('aCall').data;
+    const values = Array.from({ length: mesh.geometry.instanceCount }, (_, i) =>
+      buffer.slice(13 * i, 13 * (i + 1))
+    );
+    expect(values.filter((v) => v[2] === 5 && v[12] === 2).map((v) => v[1])).toEqual([125, 126]);
+    expect(values.find((v) => v[2] === 2)?.slice(1, 4)).toEqual(new Float32Array([50, 2, 2950]));
+    for (let tick = 1; tick <= 120; tick++) {
+      expect(paint(120 + tick / 4)).toMatchObject({ callBufferUploads: 1 });
+    }
+    expect(paint(150, 0.1, 0)).toMatchObject({ baseGlyphs: 0, callBufferUploads: 1 });
+    expect(paint(150, 16)).toMatchObject({ baseGlyphs: 40, callBufferUploads: 1 });
+    expect(mesh.geometry.getBuffer('aCall').data).toBe(buffer);
+    expect(paint(1000)).toMatchObject({ baseGlyphs: 64, callBufferUploads: 2 });
+    expect(paint(1000, 10, 1, { ...data, alignedQuery: sequence })).toMatchObject({
+      callBufferUploads: 3,
+      mutationColumns: 0,
+    });
+    expect(paint(1000, 10, 1, { ...data, coveredColumns: [{ start: 0, end: 60 }] })).toMatchObject({
+      callBufferUploads: 4,
+      baseGlyphs: 0,
+    });
+    renderer.unmount(container);
+  });
   it('draws the called sequence and only interior gap hyphens across a circular origin', () => {
     const layer = new SangerCallLayer({} as Renderer, new Float32Array(4));
     const data: Extract<SequenceReadTrackData, { kind: 'sanger' }> = {

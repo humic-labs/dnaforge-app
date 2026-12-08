@@ -707,7 +707,6 @@ export {
   type VariantTrackData,
   type VariantTrackDiagnostics,
   type SequenceReadTrackData,
-  sampleAnnotationHeight,
   type SampleAnnotationBand,
   type TranscriptTrackData,
 } from './renderers/pixi/linear-tracks';

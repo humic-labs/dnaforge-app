@@ -125,6 +125,7 @@ export interface UnifiedLayout {
   trackContentHeight: number;
   annotationTop: number;
   annotationHeight: number;
+  annotationBandHeight: number;
   translationTop: number;
   translationLaneHeight: number;
   translationHeight: number;
@@ -1175,6 +1176,7 @@ export function computeUnifiedLayout(inputs: UnifiedLayoutInputs): UnifiedLayout
     maxTrackScrollTop,
     trackContentHeight,
     annotationTop: annotationTop + offset,
+    annotationBandHeight: cdsRegionTop + cdsRegionHeight - annotationTop,
     annotationHeight,
     translationTop: translationTop + offset,
     translationLaneHeight,

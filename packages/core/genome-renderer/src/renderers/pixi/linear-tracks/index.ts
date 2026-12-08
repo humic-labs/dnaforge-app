@@ -58,4 +58,4 @@ export {
 
 export type { AnnotationRecord, VariantRecord } from '@waypoint/genome-data';
 
-export { sampleAnnotationHeight, type SampleAnnotationBand } from './sample-annotation-band';
+export { type SampleAnnotationBand } from './sample-annotation-band';

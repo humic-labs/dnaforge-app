@@ -27,6 +27,7 @@ export function annotationMutationBodyColor(
 
 function isMutationLayout(presentation: LinearSequencePresentation) {
   return (
+    presentation.sampleMutationPalette !== undefined ||
     presentation.cdsComparisonLayout === 'diff' ||
     presentation.cdsComparisonLayout === 'reference-evidence'
   );
@@ -106,15 +107,21 @@ export function buildAnnotationMutationPaint(
       const sectors = coding.codons.flatMap((codon) => {
         const color = codonMutationColor(
           codon,
-          presentation.cdsComparisonLayout === 'reference-evidence',
+          presentation.cdsComparisonLayout === 'reference-evidence' || !!presentation.sampleMutationPalette,
           presentation.referenceEvidenceTheme,
-          presentation.referenceEvidencePalette
+          presentation.sampleMutationPalette ?? presentation.referenceEvidencePalette
         );
         return color === null || codon.endBp <= codon.startBp
           ? []
           : [{ start: codon.startBp, end: codon.endBp, color }];
       });
-      paints.set(feature.id, { baseColor: annotationMutationBodyColor(feature, presentation) ?? 0x9e9e9e, coding: true, sectors: mergeSectors(sectors) });
+      paints.set(feature.id, {
+        baseColor:
+          annotationMutationBodyColor(feature, presentation) ??
+          (presentation.sampleMutationPalette ? feature.color : 0x9e9e9e),
+        coding: true,
+        sectors: mergeSectors(sectors),
+      });
     } else if (presentation.nucleotideChanges && feature.type !== 'CDS' && !feature.cds?.length) {
       const parts = feature.exons?.length ? feature.exons : feature.segments;
       const ranges = parts?.length
