@@ -28,7 +28,7 @@ function option(kind: string, over: Partial<Record<string, unknown>> = {}) {
 
 describe('hosted assistant-route availability', () => {
   it('reports UNAVAILABLE for the route set that ships on dev today', () => {
-    const devRoutes = [option('provider'), option('cli'), option('orchestrator'), option('team')];
+    const devRoutes = [option('provider'), option('cli')];
 
     expect(isHostedAssistantRouteAvailable(devRoutes)).toBe(false);
     expect(selectHostedAssistantRouteOptions(devRoutes)).toEqual([]);

@@ -95,16 +95,15 @@ describe('AssistantRoutePicker reachability', () => {
     if (!existing) throw new Error('expected at least one built-in route option');
     const unavailable = {
       ...existing,
-      id: 'future-router',
-      hostId: 'future-router',
-      selection: { kind: 'orchestrator' as const, id: 'future-router' },
+      id: 'unavailable-host',
+      hostId: 'unavailable-host',
       configured: false,
       active: false,
       readiness: 'unavailable' as const,
       readinessLabel: 'Unavailable',
     };
     const { onSelect } = renderPicker([unavailable]);
-    const option = screen.getByTestId('route-option-future-router');
+    const option = screen.getByTestId('route-option-unavailable-host');
 
     expect(option).toBeDisabled();
     fireEvent.click(option);

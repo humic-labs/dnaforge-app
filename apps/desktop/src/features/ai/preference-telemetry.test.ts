@@ -23,8 +23,9 @@ it('joins preference write stages without including the provider or model alias'
   expect(JSON.stringify(capture.mock.calls)).not.toContain('openai');
 });
 
-it('uses the approved extension category for team routes', () => {
-  observeModelPreference({ kind: 'team', id: 'PRIVATE_TEAM' }, 'restore', 'succeeded');
-  expect(capture.mock.calls[0][1].preference_route_kind).toBe('extension');
-  expect(JSON.stringify(capture.mock.calls)).not.toContain('PRIVATE_TEAM');
+it('reports cli and hosted route kinds directly', () => {
+  observeModelPreference({ kind: 'cli', transport: 'codex-sdk' }, 'restore', 'succeeded');
+  observeModelPreference({ kind: 'hosted', tier: 'auto' }, 'select', 'succeeded');
+  expect(capture.mock.calls[0][1].preference_route_kind).toBe('cli');
+  expect(capture.mock.calls[1][1].preference_route_kind).toBe('hosted');
 });
