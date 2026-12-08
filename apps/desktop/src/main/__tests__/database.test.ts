@@ -511,6 +511,151 @@ describe('database IPC helpers', () => {
     });
   });
 
+  it('enqueues ai_turn_finished in the analytics outbox when committing a direct API turn', () => {
+    db.prepare('UPDATE conversations SET workspace_path = ? WHERE id = ?').run(
+      '/workspace/lab',
+      'conv-1'
+    );
+    const firstTurnId = '44444444-4444-4444-8444-444444444444';
+    const secondTurnId = '55555555-5555-4555-8555-555555555555';
+    createChatTurnWithUserMessageInDb(
+      db,
+      {
+        ...request(),
+        turn: {
+          ...request().turn,
+          id: firstTurnId,
+          route_kind: 'provider',
+          host_id: 'direct-api',
+          provider: 'openai',
+          model: 'gpt-4o-mini',
+          transport: null,
+          started_at: 1000,
+        },
+        message: { ...request().message, id: 'msg-direct-1', turn_id: firstTurnId },
+      },
+      () => 1000
+    );
+    expect(
+      commitChatTurnTerminalStateInDb(
+        db,
+        {
+          turn_id: firstTurnId,
+          conversation_id: 'conv-1',
+          status: 'completed',
+          terminal_reason: 'completed',
+          error: null,
+          completed_at: 4500,
+          messages: [
+            {
+              message: {
+                id: 'msg-direct-tool-1',
+                conversation_id: 'conv-1',
+                turn_id: firstTurnId,
+                role: 'tool',
+                content: '{"ok":true}',
+                tool_name: 'search_sequences',
+                tool_call_id: 'call-1',
+                created_at: 2000,
+              },
+              reference_ids: [],
+            },
+            {
+              message: {
+                id: 'msg-direct-assistant-1',
+                conversation_id: 'conv-1',
+                turn_id: firstTurnId,
+                role: 'assistant',
+                content: 'Found one matching plasmid.',
+                tool_name: null,
+                tool_call_id: null,
+                created_at: 4500,
+              },
+              reference_ids: [],
+            },
+          ],
+        },
+        () => 4500
+      )
+    ).toEqual({ committed: true });
+
+    const firstRow = db
+      .prepare(
+        `SELECT event_name, reference_kind, reference_id, properties_json, created_at_ms
+         FROM analytics_event_outbox WHERE reference_id = ?`
+      )
+      .get(firstTurnId) as {
+      event_name: string;
+      reference_kind: string;
+      reference_id: string;
+      properties_json: string;
+      created_at_ms: number;
+    };
+    expect(firstRow).toMatchObject({
+      event_name: 'ai_turn_finished',
+      reference_kind: 'ai_turn_terminal',
+      reference_id: firstTurnId,
+      created_at_ms: 4500,
+    });
+    expect(JSON.parse(firstRow.properties_json)).toMatchObject({
+      action_id: firstTurnId,
+      route: 'direct_api',
+      outcome: 'completed',
+      value_delivered: true,
+      qualification_basis: 'completed_response',
+      duration_bucket: '1_5s',
+      tool_call_count_bucket: 'one',
+      workspace_tool_count_bucket: 'not_applicable',
+      effect_state: 'unknown',
+      had_workspace_context: true,
+      continuation: false,
+    });
+
+    createChatTurnWithUserMessageInDb(
+      db,
+      {
+        ...request(),
+        turn: {
+          ...request().turn,
+          id: secondTurnId,
+          route_kind: 'provider',
+          host_id: 'direct-api',
+          provider: 'openai',
+          model: 'gpt-4o-mini',
+          transport: null,
+          started_at: 5000,
+        },
+        message: { ...request().message, id: 'msg-direct-2', turn_id: secondTurnId },
+      },
+      () => 5000
+    );
+    commitChatTurnTerminalStateInDb(
+      db,
+      {
+        turn_id: secondTurnId,
+        conversation_id: 'conv-1',
+        status: 'failed',
+        terminal_reason: 'missing_api_key',
+        error: 'Add an API key.',
+        completed_at: 5050,
+        messages: [],
+      },
+      () => 5050
+    );
+    const secondRow = db
+      .prepare('SELECT properties_json FROM analytics_event_outbox WHERE reference_id = ?')
+      .get(secondTurnId) as { properties_json: string };
+    expect(JSON.parse(secondRow.properties_json)).toMatchObject({
+      route: 'direct_api',
+      outcome: 'failed',
+      reason_code: 'authentication_required',
+      failure_class: 'authentication',
+      stage: 'admission',
+      continuation: true,
+      value_delivered: false,
+    });
+  });
+
   it('blocks SQL variations attempting to update or delete an organization-enrolled primer', async () => {
     insertWorkspaceRow(db, 'Lab', '/tmp/lab-primers', 1, { id: 11, access_mode: 'writable' });
     db.prepare(

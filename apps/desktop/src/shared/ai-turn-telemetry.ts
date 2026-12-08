@@ -1,6 +1,12 @@
 import { STOPPED_ASSISTANT_NOTICE } from './hosted-codex-stopped-answer';
 
-export const AI_TURN_ROUTES = ['hosted_ai', 'local_codex', 'local_claude', 'local_grok'] as const;
+export const AI_TURN_ROUTES = [
+  'hosted_ai',
+  'local_codex',
+  'local_claude',
+  'local_grok',
+  'direct_api',
+] as const;
 export type AiTurnRoute = (typeof AI_TURN_ROUTES)[number];
 
 export const AI_TURN_OUTCOMES = [

@@ -5,7 +5,9 @@ import {
   putAnalyticsOutboxEvent,
 } from '../analytics-outbox';
 import {
+  buildDirectApiAiTurnFinished,
   buildLocalAiTurnFinished,
+  directApiAiTurnFinishedEventId,
   localAiTurnFinishedEventId,
   type LocalAiTurnTerminalInput,
 } from './terminal-telemetry';
@@ -111,4 +113,53 @@ export function settleNativeChatMetrics(
       createdAtMs: row.completed_at,
     });
   }
+  settleDirectApiChatMetrics(db, request);
+}
+
+function settleDirectApiChatMetrics(
+  db: Database.Database,
+  request: CommitChatTurnTerminalStateRequest
+): void {
+  const turn = db
+    .prepare(
+      `SELECT t.started_at, c.workspace_path,
+        EXISTS (
+          SELECT 1 FROM chat_turns prev
+          WHERE prev.conversation_id = t.conversation_id AND prev.id <> t.id
+        ) AS continuation
+       FROM chat_turns t
+       JOIN conversations c ON c.id = t.conversation_id
+       WHERE t.id = ? AND t.conversation_id = ? AND t.route_kind = 'provider'`
+    )
+    .get(request.turn_id, request.conversation_id) as
+    | {
+        started_at: number;
+        workspace_path: string | null;
+        continuation: number;
+      }
+    | undefined;
+  if (!turn) return;
+  const reply = request.messages.findLast((entry) => entry.message.role === 'assistant')?.message
+    .content;
+  const toolCallCount = request.messages.filter((entry) => entry.message.role === 'tool').length;
+  const properties = buildDirectApiAiTurnFinished({
+    turnId: request.turn_id,
+    status: request.status,
+    terminalReason: request.terminal_reason,
+    durationMs: Math.max(0, request.completed_at - turn.started_at),
+    visibleAssistantText: reply?.trim() === '(no text)' ? '' : (reply ?? ''),
+    toolCallCount,
+    hadWorkspaceContext:
+      typeof turn.workspace_path === 'string' && turn.workspace_path.trim().length > 0,
+    continuation: turn.continuation === 1,
+  });
+  putAnalyticsOutboxEvent(db, {
+    eventId: directApiAiTurnFinishedEventId(request.turn_id),
+    eventName: 'ai_turn_finished',
+    payloadSchemaVersion: ANALYTICS_OUTBOX_PAYLOAD_SCHEMA_VERSION,
+    referenceKind: 'ai_turn_terminal',
+    referenceId: request.turn_id,
+    properties,
+    createdAtMs: request.completed_at,
+  });
 }

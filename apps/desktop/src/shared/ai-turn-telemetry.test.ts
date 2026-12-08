@@ -97,4 +97,34 @@ describe('AI turn terminal telemetry contract', () => {
       $insert_id: '11111111-1111-4111-8111-111111111111',
     });
   });
+
+  it('accepts direct_api as a bounded route in the closed-beta sanitizer', () => {
+    expect(
+      sanitizeClosedBetaProperties({
+        route: 'direct_api',
+        outcome: 'completed',
+        value_delivered: true,
+        qualification_basis: 'completed_response',
+        initiated_by: 'provider',
+        stage: 'finalization',
+        reason_code: 'completed',
+        failure_class: 'none',
+        effect_state: 'none',
+        trace_state: 'not_applicable',
+        settlement_state: 'not_applicable',
+        duration_bucket: '1_5s',
+        provider_attempt_count_bucket: 'not_applicable',
+        tool_call_count_bucket: 'zero',
+        workspace_tool_count_bucket: 'not_applicable',
+        had_workspace_context: false,
+        continuation: false,
+        $insert_id: '22222222-2222-4222-8222-222222222222',
+      })
+    ).toMatchObject({
+      route: 'direct_api',
+      outcome: 'completed',
+      value_delivered: true,
+      qualification_basis: 'completed_response',
+    });
+  });
 });
