@@ -27,13 +27,6 @@ const PRE_RESTORE_PATTERN = /^dnaforge-preRestore-v(\d+)-(\d+)(?:-\d+)?\.db$/;
 const RESTORE_INTENT_SUFFIX = '.restore-intent.json';
 const RESTORE_INTENT_VERSION = 1;
 
-export interface CompatibleDatabaseBackup {
-  path: string;
-  schemaVersion: number;
-  createdAtMs: number;
-  createdAtLabel: string;
-}
-
 export interface DatabaseRestoreResult {
   restoredBackupPath: string;
   preRestorePath: string;
@@ -131,55 +124,6 @@ export function inspectCompatibleDatabaseFile(
   } finally {
     db?.close();
   }
-}
-
-export function findNewestCompatibleBackup(
-  dbPath: string,
-  maximumSchemaVersion: number,
-  deps: DatabaseRecoveryDependencies = {}
-): CompatibleDatabaseBackup | null {
-  let entries: string[];
-  try {
-    entries = readdirSync(dirname(dbPath));
-  } catch {
-    return null;
-  }
-
-  const candidates = entries
-    .map((name): CompatibleDatabaseBackup | null => {
-      const parsed = parseDatabaseBackupFilename(name);
-      if (!parsed) return null;
-      const filenameSchemaVersion = parsed.schemaVersion;
-      if (
-        !Number.isInteger(filenameSchemaVersion) ||
-        filenameSchemaVersion > maximumSchemaVersion
-      ) {
-        return null;
-      }
-      const path = join(dirname(dbPath), name);
-      try {
-        const schemaVersion = inspectCompatibleDatabaseFile(
-          path,
-          maximumSchemaVersion,
-          filenameSchemaVersion,
-          deps
-        );
-        if (schemaVersion === null) return null;
-        const createdAtMs = databaseBackupCreatedAtMs(path);
-        return {
-          path,
-          schemaVersion,
-          createdAtMs,
-          createdAtLabel: new Date(createdAtMs).toLocaleString(),
-        };
-      } catch {
-        return null;
-      }
-    })
-    .filter((candidate): candidate is CompatibleDatabaseBackup => candidate !== null)
-    .sort((a, b) => b.createdAtMs - a.createdAtMs);
-
-  return candidates[0] ?? null;
 }
 
 export function restoreDatabaseBackupNonDestructively(

@@ -1,12 +1,12 @@
 // @vitest-environment node
 
 import { execFileSync } from 'node:child_process';
-import { readdirSync } from 'node:fs';
+import { existsSync, readdirSync, utimesSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createFileTestDb, openReadonlyFileTestDb } from './__tests__/test-db';
+import { createFileTestDb, openFileTestDb, openReadonlyFileTestDb } from './__tests__/test-db';
 
 vi.mock('electron', () => ({
   ipcMain: { handle: vi.fn() },
@@ -15,7 +15,7 @@ vi.mock('electron', () => ({
 }));
 vi.mock('./analytics', () => ({ trackEvent: vi.fn() }));
 
-import { ensureSchema } from './schema';
+import { cleanupOldBackups, ensureSchema } from './schema';
 
 const nativeBinding = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -79,5 +79,28 @@ describe('upgrade backup of the open desktop database', () => {
       backup.close();
     }
     expect(anotherProcessCanTakeDatabase(ctx.dbPath)).toBe(false);
+  });
+
+  it('retains the oldest schema recovery point and newest compatible backup by filename timestamp', () => {
+    const ctx = createFileTestDb('backup-retention');
+    cleanup = ctx.cleanup;
+    const backups = [
+      ['dnaforge-backup-v16-100.db', 16, 300],
+      ['dnaforge-backup-v19-200.db', 19, 200],
+      ['dnaforge-backup-v19-300.db', 19, 100],
+    ] as const;
+    for (const [name, version, mtime] of backups) {
+      const file = path.join(ctx.tmpDir, name);
+      const db = openFileTestDb(file);
+      try {
+        db.pragma(`user_version = ${version}`);
+      } finally {
+        db.close();
+      }
+      utimesSync(file, mtime, mtime);
+    }
+    cleanupOldBackups(ctx.tmpDir, 2, { openDatabase: openReadonlyFileTestDb });
+    const retained = backups.filter(([name]) => existsSync(path.join(ctx.tmpDir, name)));
+    expect(retained).toEqual([backups[0], backups[2]]);
   });
 });
