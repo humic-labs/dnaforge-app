@@ -1,35 +1,15 @@
-import { mkdtempSync, rmSync } from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
-import { createTestDb } from '../__tests__/test-db';
 import { recoverTurn } from './turn-recovery';
-import { createAgentStateCapsuleTable, AgentStateCapsuleStore } from './agent-state-capsule';
-import { resolveCodexAppServerBinary } from './app-server-binary';
-import { HOSTED_CODEX_MODEL_SLUG } from './app-server-config';
-import { startHostedSession, type HostedSession } from './hosted-session';
+import { liveSessionFixture } from './__tests__/live-session-fixture';
 import { canRunLive, liveApiKey, LIVE_MODELS } from './live-model-fixture';
 import { createSupervisorDriver } from './supervisor-driver';
 import { createUpstreamStep } from './upstream-responses';
 
 describe.skipIf(!canRunLive())('a real model through the local Hosted adapter', () => {
-  let session: HostedSession | null = null;
-  let root = '';
-
-  afterEach(async () => {
-    await session?.close();
-    session = null;
-    if (root) rmSync(root, { recursive: true, force: true });
-    root = '';
-  });
+  const startSession = liveSessionFixture('hosted-live-model-');
 
   it('completes a turn and reports what it cost', async () => {
-    root = mkdtempSync(path.join(os.tmpdir(), 'hosted-live-model-'));
-    const db = createTestDb();
-    createAgentStateCapsuleTable(db);
-    const store = new AgentStateCapsuleStore(db);
-
     const upstream = createUpstreamStep({
       apiKey: liveApiKey(),
       runId: 'live-model-run',
@@ -40,14 +20,8 @@ describe.skipIf(!canRunLive())('a real model through the local Hosted adapter', 
     let reportedOutputTokens: number | null = null;
     let instructionBytes = 0;
 
-    session = await startHostedSession({
-      binary: resolveCodexAppServerBinary(),
-      rootDir: root,
+    const { session, store } = await startSession({
       runId: 'live-model-run',
-      model: HOSTED_CODEX_MODEL_SLUG,
-      store,
-      handshakeTimeoutMs: 30_000,
-      requestTimeoutMs: 120_000,
       step: ((accepted: Parameters<ReturnType<typeof createUpstreamStep>>[0]) => {
         steps += 1;
         instructionBytes = Buffer.byteLength(accepted.instructions ?? '', 'utf8');

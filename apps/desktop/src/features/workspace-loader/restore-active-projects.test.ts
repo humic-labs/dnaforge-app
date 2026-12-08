@@ -1,25 +1,22 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
-import type { WorkspaceLibraryEntry } from './workspace-library';
-import { restoreActiveProjects, restoreRegisteredActiveProjects } from './restore-active-projects';
+import type { ProjectEditFolder } from './project-edit-folders';
+import { restoreRegisteredActiveProjects } from './restore-active-projects';
 
 function project(
   id: string,
-  overrides: Partial<WorkspaceLibraryEntry> = {}
-): WorkspaceLibraryEntry {
+  overrides: Partial<ProjectEditFolder> = {}
+): ProjectEditFolder {
   return {
     repoUuid: id,
-    repoPath: `/managed/${id}/repo`,
+    path: `/managed/${id}/repo`,
     name: `Project ${id}`,
-    originPath: null,
-    lastOpenedAt: 1,
-    archivedAt: null,
-    trashedAt: null,
+    lifecycle: 'active',
     ...overrides,
   };
 }
 
-describe('restoreActiveProjects', () => {
+describe('restoreRegisteredActiveProjects', () => {
   beforeEach(() => {
     useWorkspaceStore.setState({
       folders: [],
@@ -30,27 +27,27 @@ describe('restoreActiveProjects', () => {
 
   it('restores all six active projects without consulting tabs or a current-project preference', () => {
     const projects = Array.from({ length: 6 }, (_, index) => project(String(index)));
-    restoreActiveProjects(projects);
+    restoreRegisteredActiveProjects(projects);
     expect(useWorkspaceStore.getState().folders.map((folder) => folder.path)).toEqual(
-      projects.map((entry) => entry.repoPath)
+      projects.map((entry) => entry.path)
     );
   });
 
   it('preserves distinct projects with duplicate names and does not duplicate existing roots', () => {
     const projects = [project('a', { name: 'Same name' }), project('b', { name: 'Same name' })];
-    useWorkspaceStore.getState().addFolder(projects[0].repoPath, projects[0].name);
-    restoreActiveProjects(projects);
-    restoreActiveProjects(projects);
+    useWorkspaceStore.getState().addFolder(projects[0].path, projects[0].name);
+    restoreRegisteredActiveProjects(projects);
+    restoreRegisteredActiveProjects(projects);
     expect(useWorkspaceStore.getState().folders.map(({ path, name }) => ({ path, name }))).toEqual(
-      projects.map(({ repoPath, name }) => ({ path: repoPath, name }))
+      projects.map(({ path, name }) => ({ path, name }))
     );
   });
 
   it('never restores archived or trashed projects and leaves sample provisioning to its owner', () => {
-    restoreActiveProjects([
+    restoreRegisteredActiveProjects([
       project('active'),
-      project('archived', { archivedAt: 1 }),
-      project('trashed', { trashedAt: 1 }),
+      project('archived', { lifecycle: 'archived' }),
+      project('trashed', { lifecycle: 'trashed' }),
       project('sample', { originPath: '/profile/Sample Workspaces/standard-samples/v5/workspace' }),
     ]);
     expect(useWorkspaceStore.getState().folders.map((folder) => folder.path)).toEqual([
@@ -59,10 +56,6 @@ describe('restoreActiveProjects', () => {
   });
 
   it('keeps missing and inaccessible projects out of automatic native mounts', () => {
-    restoreActiveProjects([
-      project('missing', { rootState: 'missing' }),
-      project('unavailable', { rootState: 'unavailable' }),
-    ]);
     restoreRegisteredActiveProjects([
       { path: '/missing', lifecycle: 'active', rootState: 'missing' },
       { path: '/unavailable', lifecycle: 'active', rootState: 'unavailable' },
@@ -72,14 +65,14 @@ describe('restoreActiveProjects', () => {
 
   it('preserves reference access rather than turning a reference project into a writable project', () => {
     useWorkspaceStore.getState().addFolder('/managed/reference/repo', 'Legacy preference');
-    restoreActiveProjects([project('reference', { access: 'reference' })]);
+    restoreRegisteredActiveProjects([project('reference', { pinned: true })]);
     expect(useWorkspaceStore.getState().folders[0]).toMatchObject({
       path: '/managed/reference/repo',
       name: 'Project reference',
       pinned: true,
     });
     const restoredFolders = useWorkspaceStore.getState().folders;
-    restoreActiveProjects([project('reference', { access: 'reference' })]);
+    restoreRegisteredActiveProjects([project('reference', { pinned: true })]);
     expect(useWorkspaceStore.getState().folders).toBe(restoredFolders);
   });
 

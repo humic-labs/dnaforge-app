@@ -1,40 +1,16 @@
-import { mkdtempSync, rmSync } from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
-import { createTestDb } from '../__tests__/test-db';
-import { createAgentStateCapsuleTable, AgentStateCapsuleStore } from './agent-state-capsule';
-import { resolveCodexAppServerBinary } from './app-server-binary';
-import { HOSTED_CODEX_MODEL_SLUG } from './app-server-config';
-import { startHostedSession, type HostedSession } from './hosted-session';
+import { liveSessionFixture } from './__tests__/live-session-fixture';
 import { canRunLive, LIVE_MODELS } from './live-model-fixture';
 import { createSupervisorDriver } from './supervisor-driver';
 import { assertNoInternalIdentifiers } from './user-visible-projection';
 
 describe.skipIf(!canRunLive())('what a failing turn carries', () => {
-  let session: HostedSession | null = null;
-  let root = '';
-
-  afterEach(async () => {
-    await session?.close();
-    session = null;
-    if (root) rmSync(root, { recursive: true, force: true });
-    root = '';
-  });
+  const startSession = liveSessionFixture('hosted-leak-');
 
   it('does not put provider internals in front of the user', async () => {
-    root = mkdtempSync(path.join(os.tmpdir(), 'hosted-leak-'));
-    const db = createTestDb();
-    createAgentStateCapsuleTable(db);
-
-    session = await startHostedSession({
-      binary: resolveCodexAppServerBinary(),
-      rootDir: root,
+    const { session } = await startSession({
       runId: 'leak-run',
-      model: HOSTED_CODEX_MODEL_SLUG,
-      store: new AgentStateCapsuleStore(db),
-      handshakeTimeoutMs: 30_000,
       requestTimeoutMs: 60_000,
       step: (() =>
         (async function* () {

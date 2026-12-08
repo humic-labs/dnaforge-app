@@ -70,6 +70,7 @@ vi.mock('../import-wizard/import-telemetry', () => ({
 import { useWorkspaceStore } from '../../stores/workspaceStore';
 import {
   applyActiveLimsImport,
+  enqueueLimsImportPlanUpdate,
   importAllLimsWorkbookReviewTabs,
   resetLimsImportServiceForTests,
 } from './lims-import-service';
@@ -98,6 +99,29 @@ describe('lims-import-service', () => {
   afterEach(() => {
     resetLimsImportServiceForTests();
     useWorkspaceStore.setState({ folders: [] });
+  });
+
+  it.each([
+    { id: 'review-1', revision: 'base', accepts: true },
+    { id: 'review-1', revision: 'newer', accepts: false },
+    { id: 'replacement', revision: 'base', accepts: false },
+  ])('settles a queued update against $id at $revision', async ({ id, revision, accepts }) => {
+    const initial = { ...minimalPlan('records.csv'), review: { id: 'review-1', revision: 'base' } };
+    const updated = { ...initial, review: { id: 'review-1', revision: 'updated' } };
+    const refreshed = { ...initial, review: { id, revision } };
+    useLimsImportSessionStore.setState({ preview: initial });
+
+    enqueueLimsImportPlanUpdate(async () => {
+      useLimsImportSessionStore.setState({ preview: refreshed });
+      return updated;
+    });
+    const observed = Promise.withResolvers<LimsImportPlan>();
+    enqueueLimsImportPlanUpdate(async (plan) => {
+      observed.resolve(plan);
+      return plan;
+    });
+
+    expect(await observed.promise).toBe(accepts ? updated : refreshed);
   });
 
   it('persists protein workbook provenance for saved sheets even when another sheet fails', async () => {

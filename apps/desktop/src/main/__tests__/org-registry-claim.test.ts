@@ -63,8 +63,8 @@ import {
   failOrgRegistryMutation,
   invalidateOrgRegistryAccess,
   readPendingOrgRegistryMutations,
-  replaceOrgRegistrySnapshot,
 } from '../org-registry-sync-cache';
+import { seedOrgRegistrySnapshot } from './org-registry-snapshot-fixture';
 import {
   acquireWorkspaceSyncMutationLease,
   workspaceMutationWaiterCountForTest,
@@ -102,19 +102,14 @@ let db: Database.Database;
 let directory: string;
 
 function snapshot(entities: Record<string, unknown>[] = [], cursor = 1): void {
-  replaceOrgRegistrySnapshot(db, {
+  seedOrgRegistrySnapshot(db, {
     ...context,
     cursor,
     accessGeneration: GENERATION,
     now: 1,
     snapshot: {
-      idSchemes: [],
       schemas: [schema],
-      schemaRevisions: [],
       entities,
-      entityRevisions: [],
-      relationships: [],
-      placements: [],
     },
   });
 }
@@ -587,13 +582,12 @@ describe('organization Registry Details and verified local availability', () => 
       revision: 2,
       archivedAt: null,
     };
-    replaceOrgRegistrySnapshot(db, {
+    seedOrgRegistrySnapshot(db, {
       ...context,
       cursor: 5,
       accessGeneration: GENERATION,
       now: 1,
       snapshot: {
-        idSchemes: [],
         schemas: [
           {
             id: SCHEMA,
@@ -613,9 +607,6 @@ describe('organization Registry Details and verified local availability', () => 
           },
         ],
         entities: [remoteEntity],
-        entityRevisions: [],
-        relationships: [],
-        placements: [],
       },
     });
     return { doc, bytes, path, remoteEntity };
@@ -1029,19 +1020,14 @@ async function savedSpecializedRecord(type: 'primer' | 'sequence') {
     baseKind: entity.kind,
   };
   const installSnapshot = (entities: Record<string, unknown>[] = [], generation = GENERATION) =>
-    replaceOrgRegistrySnapshot(db, {
+    seedOrgRegistrySnapshot(db, {
       ...context,
       cursor: 1,
       accessGeneration: generation,
       now: 1,
       snapshot: {
-        idSchemes: [],
         schemas: [schema],
-        schemaRevisions: [],
         entities,
-        entityRevisions: [],
-        relationships: [],
-        placements: [],
       },
     });
   installSnapshot();

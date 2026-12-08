@@ -6,6 +6,7 @@ import os
 import socket
 import threading
 from collections.abc import Awaitable, Callable
+from contextlib import AsyncExitStack
 from pathlib import Path
 
 import httpx
@@ -90,7 +91,7 @@ def test_unknown_snapshot_capacity_is_not_a_disk_full_claim_or_cached(monkeypatc
     ],
 )
 @pytest.mark.asyncio
-async def test_admission_accepts_indexed_alignment_source_formats(format_id, probe):
+async def test_admission_accepts_indexed_alignment_source_formats(range_service, format_id, probe):
     async def handler(request: httpx.Request) -> httpx.Response:
         assert request.headers["range"] == "bytes=0-63"
         return httpx.Response(
@@ -104,8 +105,7 @@ async def test_admission_accepts_indexed_alignment_source_formats(format_id, pro
             },
         )
 
-    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-    service = RemoteRangeService(client, resolver=_public_resolver)
+    service = range_service(handler)
 
     grant = await service.admit(
         f"https://data.example.org/sample.{format_id}",
@@ -116,12 +116,10 @@ async def test_admission_accepts_indexed_alignment_source_formats(format_id, pro
 
     assert grant.format == format_id
     assert grant.byte_length == 1024
-    await service.aclose()
-    await client.aclose()
 
 
 @pytest.mark.asyncio
-async def test_admission_accepts_a_probe_truncated_exactly_at_eof():
+async def test_admission_accepts_a_probe_truncated_exactly_at_eof(range_service):
     probe = bytes.fromhex("1f8b08") + bytes(39)
 
     async def handler(request: httpx.Request) -> httpx.Response:
@@ -137,8 +135,7 @@ async def test_admission_accepts_a_probe_truncated_exactly_at_eof():
             },
         )
 
-    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-    service = RemoteRangeService(client, resolver=_public_resolver)
+    service = range_service(handler)
 
     grant = await service.admit(
         "https://data.example.org/sample.cram.crai",
@@ -149,7 +146,6 @@ async def test_admission_accepts_a_probe_truncated_exactly_at_eof():
 
     assert grant.byte_length == 42
     assert grant.format == "crai"
-    await service.aclose()
 
 
 class _BlockingPersistentCache:
@@ -185,6 +181,20 @@ async def _public_resolver(
 ) -> list[tuple]:
     assert type == socket.SOCK_STREAM
     return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("1.1.1.1", 443))]
+
+
+@pytest.fixture
+async def range_service():
+    async with AsyncExitStack() as resources:
+
+        def open_service(handler, *, resolver=_public_resolver, **options):
+            client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+            resources.push_async_callback(client.aclose)
+            service = RemoteRangeService(client, resolver=resolver, **options)
+            resources.push_async_callback(service.aclose)
+            return service
+
+        yield open_service
 
 
 def _weak_snapshot_handler(
@@ -224,7 +234,7 @@ def _weak_snapshot_handler(
 
 
 @pytest.mark.asyncio
-async def test_admission_proves_range_magic_and_validator_then_reads_by_opaque_token():
+async def test_admission_proves_range_magic_and_validator_then_reads_by_opaque_token(range_service):
     requests: list[str] = []
     page_body = BIGWIG_MAGIC + bytes(1020) + b"abcdefgh" + bytes(65_536 - 1032)
 
@@ -247,8 +257,7 @@ async def test_admission_proves_range_magic_and_validator_then_reads_by_opaque_t
             },
         )
 
-    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-    service = RemoteRangeService(client, resolver=_public_resolver)
+    service = range_service(handler)
 
     grant = await service.admit(
         "https://hgdownload.soe.ucsc.edu/gbdb/hg38/bbi/gc5Base.bw",
@@ -266,8 +275,6 @@ async def test_admission_proves_range_magic_and_validator_then_reads_by_opaque_t
     assert cached_neighbor == b"\x00\x00\x00\x00abcdefgh"
     assert requests == ["bytes=0-63", "bytes=0-65535"]
     assert "gc5Base" not in grant.source_token
-    await service.aclose()
-    await client.aclose()
 
 
 @pytest.mark.asyncio
@@ -370,13 +377,10 @@ async def test_materialize_pins_a_remote_native_index_to_owned_temporary_storage
 
 
 @pytest.mark.asyncio
-async def test_materialize_refuses_a_remote_alignment_body_before_full_download():
+async def test_materialize_refuses_a_remote_alignment_body_before_full_download(range_service):
     payload = bytes.fromhex("1f8b08040000000000ff0600424302007f00") + bytes(110)
     requested_ranges: list[str | None] = []
-    client = httpx.AsyncClient(
-        transport=httpx.MockTransport(_weak_snapshot_handler(payload, requested_ranges))
-    )
-    service = RemoteRangeService(client, resolver=_public_resolver)
+    service = range_service(_weak_snapshot_handler(payload, requested_ranges))
     grant = await service.admit(
         "https://hgdownload.soe.ucsc.edu/public/reads.bam",
         expected_format="bam",
@@ -387,12 +391,11 @@ async def test_materialize_refuses_a_remote_alignment_body_before_full_download(
         await service.materialize(grant.source_token)
 
     assert requested_ranges == ["bytes=0-63"]
-    await service.aclose()
-    await client.aclose()
 
 
 @pytest.mark.asyncio
 async def test_content_sha256_rejects_a_snapshot_above_the_managed_byte_quota(
+    range_service,
     monkeypatch,
 ):
     payload = BIGWIG_MAGIC + bytes(range(4, 96))
@@ -402,10 +405,7 @@ async def test_content_sha256_rejects_a_snapshot_above_the_managed_byte_quota(
         "_MANAGED_SNAPSHOT_QUOTA_BYTES",
         len(payload) - 1,
     )
-    client = httpx.AsyncClient(
-        transport=httpx.MockTransport(_weak_snapshot_handler(payload, requested_ranges))
-    )
-    service = RemoteRangeService(client, resolver=_public_resolver)
+    service = range_service(_weak_snapshot_handler(payload, requested_ranges))
     grant = await service.admit(
         "https://hgdownload.soe.ucsc.edu/public/oversized-signal.bw",
         expected_format="bigwig",
@@ -419,8 +419,6 @@ async def test_content_sha256_rejects_a_snapshot_above_the_managed_byte_quota(
     assert caught.value.retryable is False
     assert requested_ranges == ["bytes=0-63"]
     assert service._managed_snapshot_bytes == 0
-    await service.aclose()
-    await client.aclose()
 
 
 @pytest.mark.asyncio
@@ -476,6 +474,7 @@ async def test_concurrent_content_snapshots_share_one_process_byte_quota(monkeyp
 
 @pytest.mark.asyncio
 async def test_content_sha256_checks_free_space_before_starting_the_full_download(
+    range_service,
     monkeypatch,
 ):
     payload = BIGWIG_MAGIC + bytes(range(4, 96))
@@ -487,10 +486,7 @@ async def test_content_sha256_checks_free_space_before_starting_the_full_downloa
             len(payload) + remote_range_module._MIN_MANAGED_SNAPSHOT_FREE_BYTES - 1
         ),
     )
-    client = httpx.AsyncClient(
-        transport=httpx.MockTransport(_weak_snapshot_handler(payload, requested_ranges))
-    )
-    service = RemoteRangeService(client, resolver=_public_resolver)
+    service = range_service(_weak_snapshot_handler(payload, requested_ranges))
     grant = await service.admit(
         "https://hgdownload.soe.ucsc.edu/public/low-disk-signal.bw",
         expected_format="bigwig",
@@ -504,12 +500,11 @@ async def test_content_sha256_checks_free_space_before_starting_the_full_downloa
     assert caught.value.retryable is True
     assert requested_ranges == ["bytes=0-63"]
     assert service._managed_snapshot_bytes == 0
-    await service.aclose()
-    await client.aclose()
 
 
 @pytest.mark.asyncio
 async def test_content_sha256_rechecks_free_space_during_spooling_and_cleans_up(
+    range_service,
     tmp_path,
     monkeypatch,
 ):
@@ -527,10 +522,7 @@ async def test_content_sha256_rechecks_free_space_during_spooling_and_cleans_up(
         remote_range_module, "_managed_snapshot_directory", lambda: str(tmp_path)
     )
     monkeypatch.setattr(remote_range_module, "_snapshot_free_bytes", staged_free_space)
-    client = httpx.AsyncClient(
-        transport=httpx.MockTransport(_weak_snapshot_handler(payload, requested_ranges))
-    )
-    service = RemoteRangeService(client, resolver=_public_resolver)
+    service = range_service(_weak_snapshot_handler(payload, requested_ranges))
     grant = await service.admit(
         "https://hgdownload.soe.ucsc.edu/public/vanishing-disk-signal.bw",
         expected_format="bigwig",
@@ -544,8 +536,6 @@ async def test_content_sha256_rechecks_free_space_during_spooling_and_cleans_up(
     assert free_space_checks >= 3
     assert list(tmp_path.iterdir()) == []
     assert service._managed_snapshot_bytes == 0
-    await service.aclose()
-    await client.aclose()
 
 
 @pytest.mark.asyncio
@@ -600,6 +590,7 @@ async def test_content_sha256_runs_snapshot_file_operations_off_the_event_loop(
 
 @pytest.mark.asyncio
 async def test_cancelled_snapshot_write_settles_before_abort_and_releases_storage(
+    range_service,
     tmp_path,
     monkeypatch,
 ):
@@ -632,10 +623,7 @@ async def test_cancelled_snapshot_write_settles_before_abort_and_releases_storag
         remote_range_module, "_write_managed_snapshot_batch", blocked_write
     )
     monkeypatch.setattr(remote_range_module, "_abort_managed_snapshot", observed_abort)
-    client = httpx.AsyncClient(
-        transport=httpx.MockTransport(_weak_snapshot_handler(payload, requested_ranges))
-    )
-    service = RemoteRangeService(client, resolver=_public_resolver)
+    service = range_service(_weak_snapshot_handler(payload, requested_ranges))
     grant = await service.admit(
         "https://hgdownload.soe.ucsc.edu/public/cancelled-signal.bw",
         expected_format="bigwig",
@@ -658,12 +646,11 @@ async def test_cancelled_snapshot_write_settles_before_abort_and_releases_storag
     assert abort_started.is_set()
     assert list(tmp_path.iterdir()) == []
     assert service._managed_snapshot_bytes == 0
-    await service.aclose()
-    await client.aclose()
 
 
 @pytest.mark.asyncio
 async def test_cancelled_snapshot_creation_captures_and_aborts_the_created_file(
+    range_service,
     tmp_path,
     monkeypatch,
 ):
@@ -685,10 +672,7 @@ async def test_cancelled_snapshot_creation_captures_and_aborts_the_created_file(
         remote_range_module, "_managed_snapshot_directory", lambda: str(tmp_path)
     )
     monkeypatch.setattr(remote_range_module, "_create_managed_snapshot", blocked_create)
-    client = httpx.AsyncClient(
-        transport=httpx.MockTransport(_weak_snapshot_handler(payload, requested_ranges))
-    )
-    service = RemoteRangeService(client, resolver=_public_resolver)
+    service = range_service(_weak_snapshot_handler(payload, requested_ranges))
     grant = await service.admit(
         "https://hgdownload.soe.ucsc.edu/public/cancelled-create-signal.bw",
         expected_format="bigwig",
@@ -710,12 +694,10 @@ async def test_cancelled_snapshot_creation_captures_and_aborts_the_created_file(
 
     assert list(tmp_path.iterdir()) == []
     assert service._managed_snapshot_bytes == 0
-    await service.aclose()
-    await client.aclose()
 
 
 @pytest.mark.asyncio
-async def test_content_sha256_fails_closed_when_full_response_validator_changed():
+async def test_content_sha256_fails_closed_when_full_response_validator_changed(range_service):
     payload = BIGWIG_MAGIC + bytes(range(4, 96))
 
     async def handler(request: httpx.Request) -> httpx.Response:
@@ -742,8 +724,7 @@ async def test_content_sha256_fails_closed_when_full_response_validator_changed(
             },
         )
 
-    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-    service = RemoteRangeService(client, resolver=_public_resolver)
+    service = range_service(handler)
     grant = await service.admit(
         "https://hgdownload.soe.ucsc.edu/public/signal.bw",
         expected_format="bigwig",
@@ -753,12 +734,9 @@ async def test_content_sha256_fails_closed_when_full_response_validator_changed(
     with pytest.raises(RemoteRangeSourceError, match="validator changed"):
         await service.content_sha256(grant.source_token)
 
-    await service.aclose()
-    await client.aclose()
-
 
 @pytest.mark.asyncio
-async def test_concurrent_content_sha256_calls_share_one_full_scan():
+async def test_concurrent_content_sha256_calls_share_one_full_scan(range_service):
     payload = BIGWIG_MAGIC + bytes(range(4, 96))
     first_full_response_started = asyncio.Event()
     allow_hash_to_continue = asyncio.Event()
@@ -791,8 +769,7 @@ async def test_concurrent_content_sha256_calls_share_one_full_scan():
             },
         )
 
-    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-    service = RemoteRangeService(client, resolver=_public_resolver)
+    service = range_service(handler)
     grant = await service.admit(
         "https://hgdownload.soe.ucsc.edu/public/signal.bw",
         expected_format="bigwig",
@@ -811,12 +788,10 @@ async def test_concurrent_content_sha256_calls_share_one_full_scan():
         "bytes=0-63",
         None,
     ]
-    await service.aclose()
-    await client.aclose()
 
 
 @pytest.mark.asyncio
-async def test_slow_content_sha256_refreshes_expiry_and_survives_concurrent_pruning():
+async def test_slow_content_sha256_refreshes_expiry_and_survives_concurrent_pruning(range_service):
     payload = BIGWIG_MAGIC + bytes(range(4, 96))
     now = [0.0]
     full_response_started = asyncio.Event()
@@ -850,12 +825,7 @@ async def test_slow_content_sha256_refreshes_expiry_and_survives_concurrent_prun
             },
         )
 
-    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-    service = RemoteRangeService(
-        client,
-        resolver=_public_resolver,
-        clock=lambda: now[0],
-    )
+    service = range_service(handler, clock=lambda: now[0])
     grant = await service.admit(
         "https://hgdownload.soe.ucsc.edu/public/signal.bw",
         expected_format="bigwig",
@@ -876,9 +846,6 @@ async def test_slow_content_sha256_refreshes_expiry_and_survives_concurrent_prun
     assert refreshed_grant.expires_in_seconds == 30 * 60
     assert await service.read(grant.source_token, 0, 4) == BIGWIG_MAGIC
     assert requested_ranges == ["bytes=0-63", None]
-
-    await service.aclose()
-    await client.aclose()
 
 
 @pytest.mark.asyncio
@@ -940,7 +907,7 @@ async def test_persistent_range_survives_service_restart_without_redownloading(
 
 
 @pytest.mark.asyncio
-async def test_token_expiry_does_not_evict_generation_valid_memory_blocks():
+async def test_token_expiry_does_not_evict_generation_valid_memory_blocks(range_service):
     now = 100.0
     requests: list[str] = []
     file_bytes = BIGWIG_MAGIC + bytes(1020) + b"abcdefgh" + bytes(2048 - 1032)
@@ -963,12 +930,7 @@ async def test_token_expiry_does_not_evict_generation_valid_memory_blocks():
             },
         )
 
-    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-    service = RemoteRangeService(
-        client,
-        resolver=_public_resolver,
-        clock=lambda: now,
-    )
+    service = range_service(handler, clock=lambda: now)
     first = await service.admit(
         "https://hgdownload.soe.ucsc.edu/public/signal.bw",
         expected_format="bigwig",
@@ -985,8 +947,6 @@ async def test_token_expiry_does_not_evict_generation_valid_memory_blocks():
     assert await service.read(renewed.source_token, 1024, 8) == b"abcdefgh"
 
     assert requests == ["bytes=0-63", "bytes=0-2047", "bytes=0-63"]
-    await service.aclose()
-    await client.aclose()
 
 
 @pytest.mark.asyncio
@@ -1049,6 +1009,7 @@ async def test_slow_persistent_writer_has_one_worker_and_a_bounded_payload_queue
 
 @pytest.mark.asyncio
 async def test_changed_validator_uses_a_fresh_memory_and_persistent_generation(
+    range_service,
     tmp_path,
 ):
     validator = '"generation-1"'
@@ -1075,11 +1036,8 @@ async def test_changed_validator_uses_a_fresh_memory_and_persistent_generation(
             },
         )
 
-    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-    service = RemoteRangeService(
-        client,
-        resolver=_public_resolver,
-        persistent_cache=PersistentTrackCache(tmp_path / "range-cache", max_bytes=8192),
+    service = range_service(
+        handler, persistent_cache=PersistentTrackCache(tmp_path / "range-cache", max_bytes=8192)
     )
     first = await service.admit(
         "https://hgdownload.soe.ucsc.edu/public/signal.bw",
@@ -1102,12 +1060,10 @@ async def test_changed_validator_uses_a_fresh_memory_and_persistent_generation(
         ('"generation-2"', "bytes=0-63"),
         ('"generation-2"', "bytes=0-2047"),
     ]
-    await service.aclose()
-    await client.aclose()
 
 
 @pytest.mark.asyncio
-async def test_admission_rejects_a_non_public_destination_before_network_io():
+async def test_admission_rejects_a_non_public_destination_before_network_io(range_service):
     called = False
 
     async def handler(_request: httpx.Request) -> httpx.Response:
@@ -1121,8 +1077,7 @@ async def test_admission_rejects_a_non_public_destination_before_network_io():
         assert type == socket.SOCK_STREAM
         return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", 443))]
 
-    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-    service = RemoteRangeService(client, resolver=private_resolver)
+    service = range_service(handler, resolver=private_resolver)
 
     with pytest.raises(RemoteRangeSourceError, match="public host"):
         await service.admit(
@@ -1132,7 +1087,6 @@ async def test_admission_rejects_a_non_public_destination_before_network_io():
         )
 
     assert called is False
-    await client.aclose()
 
 
 @pytest.mark.asyncio
@@ -1144,7 +1098,7 @@ async def test_admission_rejects_a_non_public_destination_before_network_io():
     ],
 )
 async def test_dns_failures_distinguish_terminal_names_from_temporary_resolution(
-    dns_error, expected_retryable
+    range_service, dns_error, expected_retryable
 ):
     async def resolver(
         _host: str, _port: int, *, type: socket.SocketKind
@@ -1152,10 +1106,7 @@ async def test_dns_failures_distinguish_terminal_names_from_temporary_resolution
         assert type == socket.SOCK_STREAM
         raise dns_error
 
-    client = httpx.AsyncClient(
-        transport=httpx.MockTransport(lambda _: httpx.Response(500))
-    )
-    service = RemoteRangeService(client, resolver=resolver)
+    service = range_service(lambda _: httpx.Response(500), resolver=resolver)
 
     with pytest.raises(RemoteRangeSourceError) as raised:
         await service.admit(
@@ -1166,16 +1117,14 @@ async def test_dns_failures_distinguish_terminal_names_from_temporary_resolution
 
     assert raised.value.failure_kind == "remote_unreachable"
     assert raised.value.retryable is expected_retryable
-    await client.aclose()
 
 
 @pytest.mark.asyncio
-async def test_certificate_failure_is_terminal():
+async def test_certificate_failure_is_terminal(range_service):
     async def handler(request: httpx.Request) -> httpx.Response:
         raise httpx.ConnectError("certificate verify failed", request=request)
 
-    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-    service = RemoteRangeService(client, resolver=_public_resolver)
+    service = range_service(handler)
 
     with pytest.raises(RemoteRangeSourceError) as raised:
         await service.admit(
@@ -1186,11 +1135,10 @@ async def test_certificate_failure_is_terminal():
 
     assert raised.value.failure_kind == "remote_unreachable"
     assert raised.value.retryable is False
-    await client.aclose()
 
 
 @pytest.mark.asyncio
-async def test_admission_rejects_a_public_host_outside_the_release_allowlist():
+async def test_admission_rejects_a_public_host_outside_the_release_allowlist(range_service):
     called = False
 
     async def handler(_request: httpx.Request) -> httpx.Response:
@@ -1198,12 +1146,7 @@ async def test_admission_rejects_a_public_host_outside_the_release_allowlist():
         called = True
         return httpx.Response(500)
 
-    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-    service = RemoteRangeService(
-        client,
-        resolver=_public_resolver,
-        allowed_hosts=frozenset({"hgdownload.soe.ucsc.edu"}),
-    )
+    service = range_service(handler, allowed_hosts=frozenset({"hgdownload.soe.ucsc.edu"}))
 
     with pytest.raises(RemoteRangeSourceError, match="not approved"):
         await service.admit(
@@ -1213,11 +1156,10 @@ async def test_admission_rejects_a_public_host_outside_the_release_allowlist():
         )
 
     assert called is False
-    await client.aclose()
 
 
 @pytest.mark.asyncio
-async def test_explicit_url_rejects_cloud_signature_parameters_before_network_io():
+async def test_explicit_url_rejects_cloud_signature_parameters_before_network_io(range_service):
     called = False
 
     async def handler(_request: httpx.Request) -> httpx.Response:
@@ -1225,8 +1167,7 @@ async def test_explicit_url_rejects_cloud_signature_parameters_before_network_io
         called = True
         return httpx.Response(500)
 
-    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-    service = RemoteRangeService(client, resolver=_public_resolver)
+    service = range_service(handler)
 
     with pytest.raises(RemoteRangeSourceError, match="credential parameters"):
         await service.admit(
@@ -1237,11 +1178,10 @@ async def test_explicit_url_rejects_cloud_signature_parameters_before_network_io
         )
 
     assert called is False
-    await client.aclose()
 
 
 @pytest.mark.asyncio
-async def test_release_ucsc_policy_admits_an_encode_bigwig_delegated_by_the_catalog():
+async def test_release_ucsc_policy_admits_an_encode_bigwig_delegated_by_the_catalog(range_service):
     requests: list[tuple[str, str, str | None]] = []
 
     async def handler(request: httpx.Request) -> httpx.Response:
@@ -1261,12 +1201,7 @@ async def test_release_ucsc_policy_admits_an_encode_bigwig_delegated_by_the_cata
             },
         )
 
-    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-    service = RemoteRangeService(
-        client,
-        resolver=_public_resolver,
-        allowed_hosts=UCSC_REMOTE_RANGE_HOSTS,
-    )
+    service = range_service(handler, allowed_hosts=UCSC_REMOTE_RANGE_HOSTS)
 
     grant = await service.admit(
         "https://encode-public.s3.amazonaws.com/2021/11/30/"
@@ -1284,11 +1219,12 @@ async def test_release_ucsc_policy_admits_an_encode_bigwig_delegated_by_the_cata
             None,
         )
     ]
-    await client.aclose()
 
 
 @pytest.mark.asyncio
-async def test_explicit_user_url_may_use_another_public_host_without_weakening_dns_checks():
+async def test_explicit_user_url_may_use_another_public_host_without_weakening_dns_checks(
+    range_service,
+):
     async def handler(_request: httpx.Request) -> httpx.Response:
         return httpx.Response(
             206,
@@ -1299,12 +1235,7 @@ async def test_explicit_user_url_may_use_another_public_host_without_weakening_d
             },
         )
 
-    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-    service = RemoteRangeService(
-        client,
-        resolver=_public_resolver,
-        allowed_hosts=UCSC_REMOTE_RANGE_HOSTS,
-    )
+    service = range_service(handler, allowed_hosts=UCSC_REMOTE_RANGE_HOSTS)
 
     grant = await service.admit(
         "https://workflow.example.org/results/sample.bigWig",
@@ -1315,7 +1246,6 @@ async def test_explicit_user_url_may_use_another_public_host_without_weakening_d
 
     assert grant.byte_length == 100_000
     assert grant.format == "bigwig"
-    await client.aclose()
 
 
 @pytest.mark.parametrize(
@@ -1337,6 +1267,7 @@ async def test_explicit_user_url_may_use_another_public_host_without_weakening_d
 )
 @pytest.mark.asyncio
 async def test_explicit_nondefault_allowed_port_is_preserved_for_the_pinned_ip(
+    range_service,
     source_url: str,
     expected_connect_url: str,
     expected_host: str,
@@ -1368,8 +1299,7 @@ async def test_explicit_nondefault_allowed_port_is_preserved_for_the_pinned_ip(
             },
         )
 
-    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-    service = RemoteRangeService(client, resolver=resolver)
+    service = range_service(handler, resolver=resolver)
 
     grant = await service.admit(
         source_url,
@@ -1381,11 +1311,12 @@ async def test_explicit_nondefault_allowed_port_is_preserved_for_the_pinned_ip(
     assert resolved_ports == [expected_port]
     assert requests == [(expected_connect_url, expected_host)]
     assert grant.source_uri == source_url
-    await client.aclose()
 
 
 @pytest.mark.asyncio
-async def test_range_ignoring_server_is_rejected_without_consuming_the_full_response_body():
+async def test_range_ignoring_server_is_rejected_without_consuming_the_full_response_body(
+    range_service,
+):
     body = _CountingBody()
 
     async def handler(_request: httpx.Request) -> httpx.Response:
@@ -1395,8 +1326,7 @@ async def test_range_ignoring_server_is_rejected_without_consuming_the_full_resp
             headers={"Content-Length": str(50 * 1024 * 1024 * 1024)},
         )
 
-    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-    service = RemoteRangeService(client, resolver=_public_resolver)
+    service = range_service(handler)
 
     with pytest.raises(
         RemoteRangeSourceError, match="does not support byte ranges"
@@ -1412,17 +1342,13 @@ async def test_range_ignoring_server_is_rejected_without_consuming_the_full_resp
     assert caught.value.retryable is False
     assert caught.value.status_code == 200
     assert body.chunks_read == 0
-    await client.aclose()
 
 
 @pytest.mark.asyncio
-async def test_local_admission_and_reads_are_bounded_by_an_opaque_grant(tmp_path):
+async def test_local_admission_and_reads_are_bounded_by_an_opaque_grant(range_service, tmp_path):
     source = tmp_path / "sample.bigWig"
     source.write_bytes(BIGWIG_MAGIC + bytes(124) + b"abcdefgh" + bytes(64))
-    client = httpx.AsyncClient(
-        transport=httpx.MockTransport(lambda _: httpx.Response(500))
-    )
-    service = RemoteRangeService(client, resolver=_public_resolver)
+    service = range_service(lambda _: httpx.Response(500))
 
     grant = await service.admit_local(
         str(source),
@@ -1435,17 +1361,13 @@ async def test_local_admission_and_reads_are_bounded_by_an_opaque_grant(tmp_path
     assert grant.byte_length == source.stat().st_size
     assert grant.format == "bigwig"
     assert str(source) not in grant.source_token
-    await client.aclose()
 
 
 @pytest.mark.asyncio
-async def test_local_read_fails_closed_after_same_path_replacement(tmp_path):
+async def test_local_read_fails_closed_after_same_path_replacement(range_service, tmp_path):
     source = tmp_path / "sample.bigWig"
     source.write_bytes(BIGWIG_MAGIC + bytes(252))
-    client = httpx.AsyncClient(
-        transport=httpx.MockTransport(lambda _: httpx.Response(500))
-    )
-    service = RemoteRangeService(client, resolver=_public_resolver)
+    service = range_service(lambda _: httpx.Response(500))
     grant = await service.admit_local(
         str(source),
         expected_format="bigwig",
@@ -1456,17 +1378,13 @@ async def test_local_read_fails_closed_after_same_path_replacement(tmp_path):
 
     with pytest.raises(RemoteRangeSourceError, match="changed after admission"):
         await service.read(grant.source_token, 128, 8)
-    await client.aclose()
 
 
 @pytest.mark.asyncio
-async def test_warm_local_read_fails_closed_after_same_path_replacement(tmp_path):
+async def test_warm_local_read_fails_closed_after_same_path_replacement(range_service, tmp_path):
     source = tmp_path / "sample.bigWig"
     source.write_bytes(BIGWIG_MAGIC + bytes(124) + b"abcdefgh")
-    client = httpx.AsyncClient(
-        transport=httpx.MockTransport(lambda _: httpx.Response(500))
-    )
-    service = RemoteRangeService(client, resolver=_public_resolver)
+    service = range_service(lambda _: httpx.Response(500))
     grant = await service.admit_local(
         str(source),
         expected_format="bigwig",
@@ -1478,11 +1396,10 @@ async def test_warm_local_read_fails_closed_after_same_path_replacement(tmp_path
 
     with pytest.raises(RemoteRangeSourceError, match="changed after admission"):
         await service.read(grant.source_token, 128, 8)
-    await client.aclose()
 
 
 @pytest.mark.asyncio
-async def test_admission_rejects_a_source_without_a_stable_validator():
+async def test_admission_rejects_a_source_without_a_stable_validator(range_service):
     async def handler(_request: httpx.Request) -> httpx.Response:
         return httpx.Response(
             206,
@@ -1494,8 +1411,7 @@ async def test_admission_rejects_a_source_without_a_stable_validator():
             },
         )
 
-    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-    service = RemoteRangeService(client, resolver=_public_resolver)
+    service = range_service(handler)
 
     with pytest.raises(RemoteRangeSourceError, match="no ETag or Last-Modified"):
         await service.admit(
@@ -1504,11 +1420,9 @@ async def test_admission_rejects_a_source_without_a_stable_validator():
             provenance_id="ucsc:hg38:gc5BaseBw",
         )
 
-    await client.aclose()
-
 
 @pytest.mark.asyncio
-async def test_read_fails_closed_when_the_source_validator_changes():
+async def test_read_fails_closed_when_the_source_validator_changes(range_service):
     request_count = 0
 
     async def handler(request: httpx.Request) -> httpx.Response:
@@ -1531,8 +1445,7 @@ async def test_read_fails_closed_when_the_source_validator_changes():
             },
         )
 
-    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-    service = RemoteRangeService(client, resolver=_public_resolver)
+    service = range_service(handler)
     grant = await service.admit(
         "https://example.org/signal.bw",
         expected_format="bigwig",
@@ -1542,12 +1455,10 @@ async def test_read_fails_closed_when_the_source_validator_changes():
     with pytest.raises(RemoteRangeSourceError, match="changed") as exc_info:
         await service.read(grant.source_token, 128, 8)
     assert exc_info.value.failure_class == "source_mutated"
-    await service.aclose()
-    await client.aclose()
 
 
 @pytest.mark.asyncio
-async def test_read_checks_last_modified_even_when_the_source_also_has_an_etag():
+async def test_read_checks_last_modified_even_when_the_source_also_has_an_etag(range_service):
     request_count = 0
 
     async def handler(request: httpx.Request) -> httpx.Response:
@@ -1575,8 +1486,7 @@ async def test_read_checks_last_modified_even_when_the_source_also_has_an_etag()
             },
         )
 
-    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-    service = RemoteRangeService(client, resolver=_public_resolver)
+    service = range_service(handler)
     grant = await service.admit(
         "https://example.org/signal.bw",
         expected_format="bigwig",
@@ -1586,12 +1496,10 @@ async def test_read_checks_last_modified_even_when_the_source_also_has_an_etag()
     with pytest.raises(RemoteRangeSourceError, match="changed") as exc_info:
         await service.read(grant.source_token, 128, 8)
     assert exc_info.value.failure_class == "source_mutated"
-    await service.aclose()
-    await client.aclose()
 
 
 @pytest.mark.asyncio
-async def test_distinct_ranges_across_grants_share_four_upstream_reads_per_source():
+async def test_distinct_ranges_across_grants_share_four_upstream_reads_per_source(range_service):
     active_reads = 0
     first_wave_ready = asyncio.Event()
     release_first_wave = asyncio.Event()
@@ -1629,8 +1537,7 @@ async def test_distinct_ranges_across_grants_share_four_upstream_reads_per_sourc
             },
         )
 
-    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-    service = RemoteRangeService(client, resolver=_public_resolver)
+    service = range_service(handler)
     first_grant = await service.admit(
         "https://example.org/signal.bw",
         expected_format="bigwig",
@@ -1664,12 +1571,10 @@ async def test_distinct_ranges_across_grants_share_four_upstream_reads_per_sourc
     await asyncio.gather(*tasks)
 
     assert service.origin_control.snapshot("https://example.org").active_requests == 0
-    await service.aclose()
-    await client.aclose()
 
 
 @pytest.mark.asyncio
-async def test_cancelled_waiter_does_not_cancel_or_leak_the_shared_range_fetch():
+async def test_cancelled_waiter_does_not_cancel_or_leak_the_shared_range_fetch(range_service):
     page_body = BIGWIG_MAGIC + bytes(124) + b"abcdefgh" + bytes(65_536 - 136)
     first_started = asyncio.Event()
     release_shared = asyncio.Event()
@@ -1706,8 +1611,7 @@ async def test_cancelled_waiter_does_not_cancel_or_leak_the_shared_range_fetch()
             solo_cancelled.set()
             raise
 
-    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-    service = RemoteRangeService(client, resolver=_public_resolver)
+    service = range_service(handler)
     grant = await service.admit(
         "https://example.org/signal.bw",
         expected_format="bigwig",
@@ -1733,8 +1637,6 @@ async def test_cancelled_waiter_does_not_cancel_or_leak_the_shared_range_fetch()
         await solo_waiter
     await asyncio.wait_for(solo_cancelled.wait(), timeout=1.0)
     assert service.origin_control.snapshot("https://example.org").active_requests == 0
-    await service.aclose()
-    await client.aclose()
 
 
 @pytest.mark.asyncio
@@ -1822,6 +1724,7 @@ async def test_cancelled_waiter_keeps_pinned_snapshot_alive_until_producer_finis
 )
 @pytest.mark.asyncio
 async def test_admit_rejects_aws_and_gcs_credential_query_keys_before_network(
+    range_service,
     query: str,
 ) -> None:
     called = False
@@ -1831,8 +1734,7 @@ async def test_admit_rejects_aws_and_gcs_credential_query_keys_before_network(
         called = True
         return httpx.Response(206, content=BIGWIG_MAGIC + bytes(60))
 
-    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-    service = RemoteRangeService(client, resolver=_public_resolver)
+    service = range_service(handler)
 
     with pytest.raises(RemoteRangeSourceError, match="credential"):
         await service.admit(
@@ -1843,13 +1745,12 @@ async def test_admit_rejects_aws_and_gcs_credential_query_keys_before_network(
         )
 
     assert called is False
-    await client.aclose()
 
 
 @pytest.mark.asyncio
-async def test_admit_canonicalizes_idna_hosts_for_allowlist_and_rejects_invalid_idna() -> (
-    None
-):
+async def test_admit_canonicalizes_idna_hosts_for_allowlist_and_rejects_invalid_idna(
+    range_service,
+) -> None:
     resolved_hosts: list[str] = []
 
     async def resolver(
@@ -1868,11 +1769,8 @@ async def test_admit_canonicalizes_idna_hosts_for_allowlist_and_rejects_invalid_
             },
         )
 
-    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-    service = RemoteRangeService(
-        client,
-        resolver=resolver,
-        allowed_hosts=frozenset({"xn--bcher-kva.example.org"}),
+    service = range_service(
+        handler, resolver=resolver, allowed_hosts=frozenset({"xn--bcher-kva.example.org"})
     )
 
     grant = await service.admit(
@@ -1891,4 +1789,3 @@ async def test_admit_canonicalizes_idna_hosts_for_allowlist_and_rejects_invalid_
             allow_any_public_host=True,
         )
     assert resolved_hosts == ["xn--bcher-kva.example.org"]
-    await client.aclose()

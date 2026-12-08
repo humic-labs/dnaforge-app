@@ -296,7 +296,7 @@ describe('renderer migration validation request builder', () => {
       ];
 
       const progress: Array<{ completed: number; total: number }> = [];
-      const validator = createRendererMigrationRenderValidator(() => null);
+      const validator = createRendererMigrationRenderValidator();
       const checks = await validator({
         run: {
           id: 'migration-run-1',
@@ -340,7 +340,7 @@ describe('renderer migration validation request builder', () => {
         fake.terminate = terminate;
         return fake;
       };
-      const validator = createRendererMigrationRenderValidator(() => null, {
+      const validator = createRendererMigrationRenderValidator({
         timeoutMs: 25,
         createWorker,
       });

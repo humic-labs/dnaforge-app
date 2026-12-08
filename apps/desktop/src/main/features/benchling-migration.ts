@@ -34,7 +34,7 @@ async function prepareBenchlingMigration(context: MainFeatureContext): Promise<v
       captureOrigin: captureOptionalTelemetryOrigin,
       publish: enqueueOptionalAnalyticsEventFromReceipt,
     },
-    renderValidator: createRendererMigrationRenderValidator(context.getMainWindow),
+    renderValidator: createRendererMigrationRenderValidator(),
     discardWorkspace: (workspaceContainerPath) => shell.trashItem(workspaceContainerPath),
   });
   prepared = Object.freeze({ coordinator, getMainWindow: context.getMainWindow });

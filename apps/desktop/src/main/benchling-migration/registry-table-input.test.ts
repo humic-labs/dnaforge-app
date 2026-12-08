@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { parseRegistryTable, readLocalRegistryTableRows } from './registry-table-input';
 import { buildSyntheticNativeExportZip } from './__fixtures__/native-export-zip-fixture';
 import { inspectNativeExportArchive } from './native-export-archive';
-import { scientificSourceObjectSha256 } from './linked-item-recovery-decoder';
+import { scientificSourceObjectSha256 } from './recovered-source-object';
 import type { LimsFieldType } from '@waypoint/scientific-artifacts/shared/lims';
 
 describe('normalized registry table data', () => {

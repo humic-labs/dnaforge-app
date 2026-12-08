@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import type { SourceBinding } from '../../shared/benchling-migration';
 import {
   isLocalExportFolderSourceRef,
@@ -76,15 +75,6 @@ export type ParsedBenchlingObjectUrl = {
   route: 'file' | 'folder';
 };
 
-export type DetectedBenchlingIdentity = {
-  origin: string;
-  organizationBaseUrl?: string;
-  stableWorkspaceId: string;
-  stableUserId: string;
-  workspaceName: string;
-  accountEmail: string;
-};
-
 export class BenchlingSourceIdentityError extends Error {
   constructor(
     readonly code:
@@ -95,9 +85,7 @@ export class BenchlingSourceIdentityError extends Error {
       | 'object_id_not_found'
       | 'ambiguous_object_id'
       | 'generic_organization_identity'
-      | 'missing_stable_identity'
-      | 'protected_account'
-      | 'identity_mismatch',
+      | 'missing_stable_identity',
     message: string,
     readonly details: Record<string, unknown> = {}
   ) {
@@ -201,94 +189,6 @@ export function parseExactlyOneBenchlingObjectUrl(
     objectType,
     route,
   });
-}
-
-export function canonicalBenchlingAccountIdentity(input: DetectedBenchlingIdentity): {
-  origin: string;
-  organizationBaseUrl: string;
-  stableWorkspaceId: string;
-  stableUserId: string;
-} {
-  const origin = normalizeTenantOrigin(input.origin);
-  const organizationBaseUrl = normalizeBenchlingOrganizationBaseUrl(
-    origin,
-    input.organizationBaseUrl
-  );
-  const stableWorkspaceId = requireStableIdentifier(input.stableWorkspaceId, 'stableWorkspaceId');
-  const stableUserId = requireStableIdentifier(input.stableUserId, 'stableUserId');
-  return { origin, organizationBaseUrl, stableWorkspaceId, stableUserId };
-}
-
-export function hashBenchlingAccountIdentity(input: DetectedBenchlingIdentity): string {
-  const canonical = canonicalBenchlingAccountIdentity(input);
-  const encoded = JSON.stringify({
-    origin: canonical.origin,
-    stableUserId: canonical.stableUserId,
-    stableWorkspaceId: canonical.stableWorkspaceId,
-    ...(canonical.organizationBaseUrl !== canonical.origin
-      ? { organizationBaseUrl: canonical.organizationBaseUrl }
-      : {}),
-  });
-  return `sha256:${createHash('sha256').update(encoded).digest('hex')}`;
-}
-
-export function confirmSourceBinding(input: {
-  detected: DetectedBenchlingIdentity;
-  chromePairingId: string;
-  gmailMailbox?: string;
-  gmailMismatchConfirmedAt?: string;
-  confirmedAt: string;
-}): SourceBinding {
-  const accountEmail = normalizeEmail(input.detected.accountEmail);
-  const canonical = canonicalBenchlingAccountIdentity(input.detected);
-  const gmailMailbox = input.gmailMailbox ? normalizeEmail(input.gmailMailbox) : undefined;
-  if (gmailMailbox && gmailMailbox !== accountEmail && !input.gmailMismatchConfirmedAt) {
-    throw new BenchlingSourceIdentityError(
-      'identity_mismatch',
-      'A different Gmail mailbox requires explicit confirmation.'
-    );
-  }
-  return Object.freeze({
-    version: 1,
-    benchlingOrigin: canonical.origin,
-    ...(canonical.organizationBaseUrl !== canonical.origin
-      ? { benchlingOrganizationBaseUrl: canonical.organizationBaseUrl }
-      : {}),
-    benchlingAccountId: canonical.stableUserId,
-    benchlingAccountEmail: accountEmail,
-    benchlingOrganizationId: canonical.stableWorkspaceId,
-    benchlingOrganizationName: requireStableIdentifier(
-      input.detected.workspaceName,
-      'workspaceName'
-    ),
-    chromePairingId: requireStableIdentifier(input.chromePairingId, 'chromePairingId'),
-    gmailMailbox,
-    accountHash: hashBenchlingAccountIdentity(input.detected),
-    confirmedAt: input.confirmedAt,
-    gmailMismatchConfirmedAt: input.gmailMismatchConfirmedAt,
-  });
-}
-
-export function assertSourceBindingMatches(
-  binding: SourceBinding,
-  detected: DetectedBenchlingIdentity
-): void {
-  const canonical = canonicalBenchlingAccountIdentity(detected);
-  const accountHash = hashBenchlingAccountIdentity(detected);
-  if (
-    binding.accountHash !== accountHash ||
-    binding.benchlingAccountEmail !== normalizeEmail(detected.accountEmail) ||
-    binding.benchlingOrigin !== canonical.origin ||
-    sourceBindingOrganizationBaseUrl(binding) !== canonical.organizationBaseUrl ||
-    binding.benchlingAccountId !== canonical.stableUserId ||
-    binding.benchlingOrganizationId !== canonical.stableWorkspaceId
-  ) {
-    throw new BenchlingSourceIdentityError(
-      'identity_mismatch',
-      'The active Benchling account or organization no longer matches this project binding.',
-      { expectedAccountHash: binding.accountHash, detectedAccountHash: accountHash }
-    );
-  }
 }
 
 export function sourceBindingOrganizationBaseUrl(
@@ -653,10 +553,6 @@ function requireStableIdentifier(value: string, label: string): string {
     );
   }
   return value.trim();
-}
-
-function normalizeEmail(value: string): string {
-  return requireStableIdentifier(value, 'accountEmail').toLowerCase();
 }
 
 function decodeLoose(value: string): string {

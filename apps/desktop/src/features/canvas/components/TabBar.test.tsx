@@ -183,3 +183,32 @@ it.each([
     expect(container.querySelectorAll('[role="tab"] > .bg-accent')).toHaveLength(count);
   }
 );
+
+it('selects an inactive document and closes it without selecting it again', () => {
+  const onSelectTab = vi.fn();
+  const onCloseTab = vi.fn();
+  render(
+    <TabBar
+      panelId="main"
+      activeTabId="second"
+      tabs={[
+        { id: 'first', type: 'text', entityId: '/work/first.txt', label: 'first.txt' },
+        { id: 'second', type: 'text', entityId: '/work/second.txt', label: 'second.txt' },
+      ]}
+      onSelectTab={onSelectTab}
+      onCloseTab={onCloseTab}
+    />
+  );
+  const [first, second] = screen.getAllByRole('tab');
+  expect(first).toHaveAttribute('aria-selected', 'false');
+  expect(second).toHaveAttribute('aria-selected', 'true');
+  fireEvent.mouseDown(first, { button: 0 });
+  fireEvent.mouseUp(first);
+  expect(onSelectTab).toHaveBeenCalledWith('first');
+  const close = screen.getByTestId('tab-close-first');
+  fireEvent.mouseDown(close, { button: 0 });
+  fireEvent.mouseUp(close);
+  fireEvent.click(close);
+  expect(onCloseTab).toHaveBeenCalledWith('first');
+  expect(onSelectTab).toHaveBeenCalledTimes(1);
+});

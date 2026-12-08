@@ -39,7 +39,7 @@ import {
 } from './linked-item-recovery-executor';
 import { executeLocalBundleMigration, type LocalBundleExecutorDeps } from './local-bundle-executor';
 import { intakeLocalBenchlingExportBundle } from './local-export-bundle';
-import { scientificSourceObjectSha256 } from './linked-item-recovery-decoder';
+import { scientificSourceObjectSha256 } from './recovered-source-object';
 import {
   acquireEligibleMigrationWorkspace,
   adoptWorkspaceHistory,
