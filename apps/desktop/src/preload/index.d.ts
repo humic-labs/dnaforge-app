@@ -12,7 +12,11 @@ import type { HostedAllowancePort } from '../shared/ipc/hosted-allowance.contrac
 import type { ClientOf } from '../shared/ipc/contract';
 import type { RemoteHostsPort } from '../shared/remote-hosts';
 import type { RemoteGenomicsRuntimeStatusEventV1 } from '../shared/remote-genomics-ipc';
-import type { GenericMainSendChannel, MainSendArguments } from '../shared/ipc-contract';
+import type {
+  GenericMainSendChannel,
+  IndexedGenomePort,
+  MainSendArguments,
+} from '../shared/ipc-contract';
 import type { WorkspaceRendererMutationEvents } from '../shared/workspace-renderer-mutation';
 import type { ThirdPartyNoticesPort } from '../shared/ipc/third-party-notices.contract';
 import type { HtmlViewerDocumentsPort } from '../shared/ipc/html-viewer-documents.contract';
@@ -179,7 +183,7 @@ export interface ElectronAPI {
   clipboard: ClientOf<typeof ipc.clipboardContract>;
   googleSheets: ClientOf<typeof ipc.googleSheetsContract>;
 
-  genome: ReturnType<typeof import('./indexed-genome-ipc').createIndexedGenomeIpc>;
+  genome: IndexedGenomePort;
 
   window: ClientOf<typeof ipc.windowContract>;
 

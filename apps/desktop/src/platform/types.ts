@@ -1,4 +1,3 @@
-import type { ElectronAPI } from '../preload/index.d';
 import type { workspaceContract } from '../shared/ipc/workspace.contract';
 import type { shellContract } from '../shared/ipc/shell.contract';
 import type { agentSdkContract } from '../shared/ipc/agent-sdk.contract';
@@ -72,7 +71,11 @@ import type {
 } from '../shared/remote-genomics-ipc';
 import type { NativeDocumentWorkspaceRootsRequest } from '../shared/native-document-workspaces';
 import type { WorkspaceRendererMutationEvents } from '../shared/workspace-renderer-mutation';
-import type { GenericMainSendChannel, MainSendArguments } from '../shared/ipc-contract';
+import type {
+  GenericMainSendChannel,
+  IndexedGenomePort,
+  MainSendArguments,
+} from '../shared/ipc-contract';
 import type { DirtyWorkState } from '../shared/dirty-work-state';
 import type { UpdateInstallResult, UpdateSimulationArguments } from '../shared/update-ipc';
 import type { PrepackedAnnotationSceneLoadInput } from '@waypoint/genome-renderer';
@@ -395,7 +398,7 @@ export interface PlatformBridge {
   googleSheets: import('../shared/ipc/google-sheets.contract').GoogleSheetsPort;
   clipboard: PlatformPort<typeof clipboardContract>;
   genome: Pick<
-    ElectronAPI['genome'],
+    IndexedGenomePort,
     | 'open'
     | 'closeSession'
     | 'upgradeSessionCapabilities'

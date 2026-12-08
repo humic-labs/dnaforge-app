@@ -1,4 +1,4 @@
-import { rendererIpc } from '../shared/ipc-contract';
+import { rendererIpc, type IndexedGenomePort } from '../shared/ipc-contract';
 import type {
   AssemblyAnnotationAppearancePrepareRequestV1,
   AssemblyAnnotationAppearancePrepareResultV1,
@@ -54,7 +54,7 @@ import type {
   IndexedGenomeManifest,
 } from '../shared/indexed-genome';
 
-export function createIndexedGenomeIpc() {
+export function createIndexedGenomeIpc(): IndexedGenomePort {
   const api = {
     genome: {
       open: (source: GenomeOpenSource): Promise<GenomeSessionShell> =>
