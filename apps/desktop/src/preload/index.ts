@@ -1,3 +1,4 @@
+import type { ElectronAPI } from './index.d';
 import { entityDiscoveryContract } from '../shared/ipc/entity-discovery.contract';
 import { trackViewCommandsContract } from '../shared/ipc/track-view-commands.contract';
 import { sequenceDataLayersContract } from '../shared/ipc/sequence-data-layers.contract';
@@ -607,7 +608,7 @@ const api = {
   ...createClient(convertFileSrcContract),
 
   getPathForFile: getPathForNativeFile,
-};
+} satisfies Record<keyof ElectronAPI, unknown>;
 
 export type PreloadElectronApi = typeof api;
 
