@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, cleanup, waitFor, within, act } from '@testing-library/react';
+import { editFileName } from '../test/file-name-input';
 import { FileBrowser } from './FileBrowser';
 import { fileRelocationOwner } from '../features/workspace/file-relocation';
 import * as sequencePackageProduct from '../features/sequence/sequence-package-product';
@@ -17,6 +18,24 @@ import { CommandScopeProviderForTest } from '../commands';
 import type { TrackViewsBridge } from '../shared/track-view';
 import * as documentAvailability from '../features/document-opening/useDocumentAvailability';
 import type { DocumentAvailability } from '../shared/document-availability';
+
+function chooseFileCommand(row: HTMLElement, name: string) {
+  fireEvent.contextMenu(row);
+  fireEvent.click(screen.getByRole('menuitem', { name }));
+}
+
+function moveFile(sourcePath: string, destDir: string) {
+  window.dispatchEvent(new CustomEvent('waypoint-file-move', { detail: { sourcePath, destDir } }));
+}
+
+async function relocateFile(action: 'move' | 'rename', destDir: string) {
+  if (action === 'move') {
+    moveFile('/mock/test/workspace/plasmid.gb', destDir);
+  } else {
+    chooseFileCommand(await screen.findByText('plasmid'), 'Rename');
+    editFileName(screen.getByDisplayValue('plasmid'), 'renamed.gb', 'Enter');
+  }
+}
 
 function openExplorerAddPicker(rootPath = '/mock/test/workspace'): HTMLElement {
   fireEvent.contextMenu(rootTreeItemByPath(rootPath));
@@ -1058,13 +1077,7 @@ describe('FileBrowser', () => {
       });
       renderWorkspaceBrowser({ onCreateEntity });
 
-      const openProjectScopedPicker = (): HTMLElement => {
-        fireEvent.contextMenu(rootTreeItemByPath('/mock/test/workspace'));
-        fireEvent.pointerEnter(screen.getByRole('menuitem', { name: 'New…' }));
-        return screen.getByTestId('explorer-add-picker');
-      };
-
-      const picker = openProjectScopedPicker();
+      const picker = openExplorerAddPicker();
       fireEvent.click(within(picker).getByRole('menuitem', { name: 'DNA sequences' }));
       const dnaActions = screen.getByRole('menu', { name: 'DNA sequences actions' });
       const create = within(dnaActions).getByRole('menuitem', { name: 'Create' });
@@ -1075,8 +1088,7 @@ describe('FileBrowser', () => {
       expect(screen.queryByTestId('explorer-add-picker')).not.toBeInTheDocument();
 
       const nameInput = await screen.findByDisplayValue('Untitled DNA sequence');
-      fireEvent.change(nameInput, { target: { value: 'Named sequence' } });
-      fireEvent.keyDown(nameInput, { key: 'Enter' });
+      editFileName(nameInput, 'Named sequence', 'Enter');
 
       await waitFor(() => {
         expect(onCreateEntity).toHaveBeenCalledWith({
@@ -1095,7 +1107,7 @@ describe('FileBrowser', () => {
         { label: 'More Registry types…', entityType: 'registry-types' },
       ] as const;
       for (const type of remainingTypes) {
-        const reopenedPicker = openProjectScopedPicker();
+        const reopenedPicker = openExplorerAddPicker();
         fireEvent.click(within(reopenedPicker).getByRole('menuitem', { name: type.label }));
         const createAction = within(
           screen.getByRole('menu', { name: `${type.label} actions` })
@@ -1602,12 +1614,7 @@ describe('FileBrowser', () => {
 
       renderWorkspaceBrowser();
 
-      await waitFor(() => {
-        expect(screen.getByText('plasmid')).toBeInTheDocument();
-      });
-
-      fireEvent.contextMenu(screen.getByText('plasmid'));
-      fireEvent.click(screen.getByRole('menuitem', { name: 'Copy Relative Path' }));
+      chooseFileCommand(await screen.findByText('plasmid'), 'Copy Relative Path');
 
       expect(writeText).toHaveBeenCalledWith('plasmid.gb');
     });
@@ -1632,12 +1639,7 @@ describe('FileBrowser', () => {
 
       renderWorkspaceBrowser();
 
-      await waitFor(() => {
-        expect(screen.getByText('pUC19')).toBeInTheDocument();
-      });
-
-      fireEvent.contextMenu(screen.getByText('pUC19'));
-      fireEvent.click(screen.getByRole('menuitem', { name: 'Copy Relative Path' }));
+      chooseFileCommand(await screen.findByText('pUC19'), 'Copy Relative Path');
 
       expect(writeText).toHaveBeenCalledWith('pUC19.gb');
       expect(writeText).not.toHaveBeenCalledWith('Dev Assets/pUC19.gb');
@@ -1668,12 +1670,7 @@ describe('FileBrowser', () => {
       const onFindInFolder = vi.fn();
       renderWorkspaceBrowser({ onFindInFolder });
 
-      await waitFor(() => {
-        expect(screen.getByText('notes')).toBeInTheDocument();
-      });
-
-      fireEvent.contextMenu(screen.getByText('notes'));
-      fireEvent.click(screen.getByRole('menuitem', { name: 'Find in Folder...' }));
+      chooseFileCommand(await screen.findByText('notes'), 'Find in Folder...');
 
       expect(onFindInFolder).toHaveBeenCalledWith('/mock/test/workspace/notes');
     });
@@ -1689,8 +1686,7 @@ describe('FileBrowser', () => {
 
         const label = await screen.findByText('Sequence');
         if (gesture === 'context-menu') {
-          fireEvent.contextMenu(label);
-          fireEvent.click(screen.getByRole('menuitem', { name: 'Rename' }));
+          chooseFileCommand(label, 'Rename');
         } else {
           const row = label.closest('[data-testid="file-tree-item"]') as HTMLElement;
           fireEvent.click(row);
@@ -1757,8 +1753,7 @@ describe('FileBrowser', () => {
         })
       );
       const sequenceInput = await screen.findByDisplayValue('Untitled DNA sequence');
-      fireEvent.change(sequenceInput, { target: { value: 'renamed' } });
-      fireEvent.keyDown(sequenceInput, { key: 'Enter' });
+      editFileName(sequenceInput, 'renamed', 'Enter');
 
       await waitFor(() => {
         expect(onCreateEntity).toHaveBeenCalledWith({
@@ -1793,12 +1788,9 @@ describe('FileBrowser', () => {
       async (name) => {
         const changed = vi.fn();
         renderWorkspaceBrowser({ onWorkspaceChanged: changed });
-        await screen.findByText('plasmid');
-        fireEvent.contextMenu(screen.getByText('plasmid'));
-        fireEvent.click(screen.getByRole('menuitem', { name: 'Text File', exact: true }));
+        chooseFileCommand(await screen.findByText('plasmid'), 'Text File');
         const input = await screen.findByTestId('file-tree-rename-input');
-        fireEvent.change(input, { target: { value: name } });
-        fireEvent.keyDown(input, { key: 'Enter' });
+        editFileName(input, name, 'Enter');
         await waitFor(() =>
           expect(telemetryMocks.operations.at(-1)?.complete).toHaveBeenCalledWith({
             status: 'created',
@@ -1834,12 +1826,9 @@ describe('FileBrowser', () => {
         catalogMocks.registerWorkspaceFile.mockRejectedValueOnce(new Error('catalog unavailable'));
       try {
         renderWorkspaceBrowser({ onWorkspaceChanged: changed });
-        await screen.findByText('plasmid');
-        fireEvent.contextMenu(screen.getByText('plasmid'));
-        fireEvent.click(screen.getByRole('menuitem', { name: 'Text File', exact: true }));
+        chooseFileCommand(await screen.findByText('plasmid'), 'Text File');
         const input = await screen.findByTestId('file-tree-rename-input');
-        fireEvent.change(input, { target: { value: name } });
-        fireEvent.keyDown(input, { key: 'Enter' });
+        editFileName(input, name, 'Enter');
         await waitFor(() => expect(changed).toHaveBeenCalledWith('/mock/test/workspace'));
         expect(platformMocks.writeTextFile).toHaveBeenCalledWith(
           `/mock/test/workspace/${name}`,
@@ -1853,17 +1842,11 @@ describe('FileBrowser', () => {
     it('creates folders beside a right-clicked file', async () => {
       renderWorkspaceBrowser();
 
-      await waitFor(() => {
-        expect(screen.getByText('plasmid')).toBeInTheDocument();
-      });
-
-      fireEvent.contextMenu(screen.getByText('plasmid'));
-      fireEvent.click(screen.getByRole('menuitem', { name: 'New Folder' }));
+      chooseFileCommand(await screen.findByText('plasmid'), 'New Folder');
 
       const folderInput = await screen.findByDisplayValue('New Folder');
       expect(platformMocks.mkdir).not.toHaveBeenCalled();
-      fireEvent.change(folderInput, { target: { value: 'Folder Beside' } });
-      fireEvent.keyDown(folderInput, { key: 'Enter' });
+      editFileName(folderInput, 'Folder Beside', 'Enter');
 
       await waitFor(() => {
         expect(platformMocks.mkdir).toHaveBeenCalledWith(
@@ -1888,12 +1871,9 @@ describe('FileBrowser', () => {
       try {
         renderWorkspaceBrowser();
 
-        await screen.findByText('plasmid');
-        fireEvent.contextMenu(screen.getByText('plasmid'));
-        fireEvent.click(screen.getByRole('menuitem', { name: 'New Folder' }));
+        chooseFileCommand(await screen.findByText('plasmid'), 'New Folder');
         const folderInput = await screen.findByDisplayValue('New Folder');
-        fireEvent.change(folderInput, { target: { value: 'Failed Folder' } });
-        fireEvent.keyDown(folderInput, { key: 'Enter' });
+        editFileName(folderInput, 'Failed Folder', 'Enter');
 
         await waitFor(() =>
           expect(telemetryMocks.operations.at(-1)?.fail).toHaveBeenCalledWith('create_failed')
@@ -1907,17 +1887,11 @@ describe('FileBrowser', () => {
     it('creates folders inside a right-clicked folder', async () => {
       renderWorkspaceBrowser();
 
-      await waitFor(() => {
-        expect(screen.getByText('notes')).toBeInTheDocument();
-      });
-
-      fireEvent.contextMenu(screen.getByText('notes'));
-      fireEvent.click(screen.getByRole('menuitem', { name: 'New Folder' }));
+      chooseFileCommand(await screen.findByText('notes'), 'New Folder');
 
       const folderInput = await screen.findByDisplayValue('New Folder');
       expect(platformMocks.mkdir).not.toHaveBeenCalled();
-      fireEvent.change(folderInput, { target: { value: 'Folder Inside' } });
-      fireEvent.keyDown(folderInput, { key: 'Enter' });
+      editFileName(folderInput, 'Folder Inside', 'Enter');
 
       await waitFor(() => {
         expect(platformMocks.mkdir).toHaveBeenCalledWith(
@@ -1931,12 +1905,7 @@ describe('FileBrowser', () => {
     it('cancels pending folder creation without touching the filesystem', async () => {
       renderWorkspaceBrowser();
 
-      await waitFor(() => {
-        expect(screen.getByText('plasmid')).toBeInTheDocument();
-      });
-
-      fireEvent.contextMenu(screen.getByText('plasmid'));
-      fireEvent.click(screen.getByRole('menuitem', { name: 'New Folder' }));
+      chooseFileCommand(await screen.findByText('plasmid'), 'New Folder');
 
       const folderInput = await screen.findByDisplayValue('New Folder');
       fireEvent.keyDown(folderInput, { key: 'Escape' });
@@ -1973,11 +1942,9 @@ describe('FileBrowser', () => {
       });
       renderWorkspaceBrowser();
 
-      fireEvent.contextMenu(await screen.findByText('Review notebook'));
-      fireEvent.click(screen.getByRole('menuitem', { name: 'Rename' }));
+      chooseFileCommand(await screen.findByText('Review notebook'), 'Rename');
       const input = screen.getByDisplayValue('Review notebook');
-      fireEvent.change(input, { target: { value: 'Renamed notebook' } });
-      fireEvent.keyDown(input, { key: 'Enter' });
+      editFileName(input, 'Renamed notebook', 'Enter');
 
       await waitFor(() => {
         expect(notebookRenameMocks.renamePageArtifact).toHaveBeenCalledExactlyOnceWith(
@@ -1995,15 +1962,9 @@ describe('FileBrowser', () => {
       const onWorkspaceChanged = vi.fn();
       renderWorkspaceBrowser({ onWorkspaceChanged });
 
-      await waitFor(() => {
-        expect(screen.getByText('plasmid')).toBeInTheDocument();
-      });
-
-      fireEvent.contextMenu(screen.getByText('plasmid'));
-      fireEvent.click(screen.getByRole('menuitem', { name: 'Rename' }));
+      chooseFileCommand(await screen.findByText('plasmid'), 'Rename');
       const input = screen.getByDisplayValue('plasmid');
-      fireEvent.change(input, { target: { value: 'renamed.gb' } });
-      fireEvent.keyDown(input, { key: 'Enter' });
+      editFileName(input, 'renamed.gb', 'Enter');
 
       await waitFor(() => {
         expect(platformMocks.relocateEntityFile).toHaveBeenCalledWith({
@@ -2044,9 +2005,7 @@ describe('FileBrowser', () => {
       });
       renderWorkspaceBrowser({ onWorkspaceChanged });
 
-      await screen.findByText('plasmid');
-      fireEvent.contextMenu(screen.getByText('plasmid'));
-      fireEvent.click(screen.getByRole('menuitem', { name: 'Duplicate' }));
+      chooseFileCommand(await screen.findByText('plasmid'), 'Duplicate');
 
       await waitFor(() => {
         expect(platformMocks.writeWorkspaceBinaryFileAtomic).toHaveBeenCalledWith({
@@ -2085,9 +2044,7 @@ describe('FileBrowser', () => {
       const changed = vi.fn().mockResolvedValue(undefined);
       try {
         renderWorkspaceBrowser({ onWorkspaceChanged: changed });
-        await screen.findByText('Sequence');
-        fireEvent.contextMenu(screen.getByText('Sequence'));
-        fireEvent.click(screen.getByRole('menuitem', { name: 'Duplicate' }));
+        chooseFileCommand(await screen.findByText('Sequence'), 'Duplicate');
         await waitFor(() =>
           expect(packageCopyMocks.duplicateHostedSequencePackage).toHaveBeenCalledWith(source)
         );
@@ -2109,9 +2066,7 @@ describe('FileBrowser', () => {
       try {
         renderWorkspaceBrowser();
 
-        await screen.findByText('plasmid');
-        fireEvent.contextMenu(screen.getByText('plasmid'));
-        fireEvent.click(screen.getByRole('menuitem', { name: 'Duplicate' }));
+        chooseFileCommand(await screen.findByText('plasmid'), 'Duplicate');
 
         await waitFor(() =>
           expect(telemetryMocks.operations.at(-1)?.fail).toHaveBeenCalledWith('duplicate_failed')
@@ -2129,12 +2084,9 @@ describe('FileBrowser', () => {
       try {
         renderWorkspaceBrowser();
 
-        await screen.findByText('plasmid');
-        fireEvent.contextMenu(screen.getByText('plasmid'));
-        fireEvent.click(screen.getByRole('menuitem', { name: 'Rename' }));
+        chooseFileCommand(await screen.findByText('plasmid'), 'Rename');
         const input = screen.getByDisplayValue('plasmid');
-        fireEvent.change(input, { target: { value: 'blocked.gb' } });
-        fireEvent.keyDown(input, { key: 'Enter' });
+        editFileName(input, 'blocked.gb', 'Enter');
 
         await waitFor(() =>
           expect(telemetryMocks.operations.at(-1)?.fail).toHaveBeenCalledWith('rename_failed')
@@ -2145,12 +2097,14 @@ describe('FileBrowser', () => {
       }
     });
 
+    function expectFileRelocatedOnce() {
+      expect(platformMocks.relocateEntityFile).toHaveBeenCalledOnce();
+      expect(artifactMocks.recordWorkspaceArtifactFileRenameInProjectMemory).toHaveBeenCalledOnce();
+    }
+
     for (const action of ['move', 'rename'] as const) {
       it(`waits for every project refresh before completing ${action}`, async () => {
-        const releaseRefresh = vi.fn<() => void>();
-        const refresh = new Promise<void>((resolve) => {
-          releaseRefresh.mockImplementation(() => resolve());
-        });
+        const { promise: refresh, resolve: releaseRefresh } = Promise.withResolvers<void>();
         const refreshRoot = action === 'move' ? '/mock/destination' : '/mock/test/workspace';
         const onWorkspaceChanged = vi.fn(async (root: string) => {
           if (root === refreshRoot) await refresh;
@@ -2165,28 +2119,9 @@ describe('FileBrowser', () => {
         });
         renderWorkspaceBrowser({ onWorkspaceChanged });
         try {
-          if (action === 'move') {
-            window.dispatchEvent(
-              new CustomEvent('waypoint-file-move', {
-                detail: {
-                  sourcePath: '/mock/test/workspace/plasmid.gb',
-                  destDir: '/mock/destination/notes',
-                },
-              })
-            );
-          } else {
-            await screen.findByText('plasmid');
-            fireEvent.contextMenu(screen.getByText('plasmid'));
-            fireEvent.click(screen.getByRole('menuitem', { name: 'Rename' }));
-            const input = screen.getByDisplayValue('plasmid');
-            fireEvent.change(input, { target: { value: 'renamed.gb' } });
-            fireEvent.keyDown(input, { key: 'Enter' });
-          }
+          await relocateFile(action, '/mock/destination/notes');
           await waitFor(() => expect(onWorkspaceChanged).toHaveBeenCalledWith(refreshRoot));
-          expect(platformMocks.relocateEntityFile).toHaveBeenCalledTimes(1);
-          expect(
-            artifactMocks.recordWorkspaceArtifactFileRenameInProjectMemory
-          ).toHaveBeenCalledTimes(1);
+          expectFileRelocatedOnce();
           expect(telemetryMocks.operations.at(-1)?.complete).not.toHaveBeenCalled();
           expect(telemetryMocks.operations.at(-1)?.fail).not.toHaveBeenCalled();
         } finally {
@@ -2204,43 +2139,21 @@ describe('FileBrowser', () => {
       });
 
       it(`reports committed ${action} when project refresh fails without qualifying completion`, async () => {
-        const rejectRefresh = vi.fn<() => void>();
-        const refresh = new Promise<void>((_resolve, reject) => {
-          rejectRefresh.mockImplementation(() => reject(new Error('project refresh unavailable')));
-        });
+        const { promise: refresh, reject: rejectRefresh } = Promise.withResolvers<void>();
         void refresh.catch(() => {});
         const onWorkspaceChanged = vi.fn(() => refresh);
         const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
         renderWorkspaceBrowser({ onWorkspaceChanged });
         try {
-          if (action === 'move') {
-            window.dispatchEvent(
-              new CustomEvent('waypoint-file-move', {
-                detail: {
-                  sourcePath: '/mock/test/workspace/plasmid.gb',
-                  destDir: '/mock/test/workspace/notes',
-                },
-              })
-            );
-          } else {
-            await screen.findByText('plasmid');
-            fireEvent.contextMenu(screen.getByText('plasmid'));
-            fireEvent.click(screen.getByRole('menuitem', { name: 'Rename' }));
-            const input = screen.getByDisplayValue('plasmid');
-            fireEvent.change(input, { target: { value: 'renamed.gb' } });
-            fireEvent.keyDown(input, { key: 'Enter' });
-          }
+          await relocateFile(action, '/mock/test/workspace/notes');
           await waitFor(() =>
             expect(onWorkspaceChanged).toHaveBeenCalledWith('/mock/test/workspace')
           );
           await act(async () => {
-            rejectRefresh();
+            rejectRefresh(new Error('project refresh unavailable'));
             await refresh.catch(() => {});
           });
-          expect(platformMocks.relocateEntityFile).toHaveBeenCalledTimes(1);
-          expect(
-            artifactMocks.recordWorkspaceArtifactFileRenameInProjectMemory
-          ).toHaveBeenCalledTimes(1);
+          expectFileRelocatedOnce();
           expect(telemetryMocks.operations.at(-1)?.complete).not.toHaveBeenCalled();
           expect(telemetryMocks.operations.at(-1)?.fail).toHaveBeenCalledWith(`${action}_failed`);
           expect(useToastStore.getState().toasts).toContainEqual(
@@ -2265,14 +2178,7 @@ describe('FileBrowser', () => {
       });
       renderWorkspaceBrowser();
 
-      window.dispatchEvent(
-        new CustomEvent('waypoint-file-move', {
-          detail: {
-            sourcePath: '/mock/test/workspace/lease-plasmid.gb',
-            destDir: '/mock/test/workspace/notes',
-          },
-        })
-      );
+      moveFile('/mock/test/workspace/lease-plasmid.gb', '/mock/test/workspace/notes');
 
       await waitFor(() => {
         expect(platformMocks.relocateEntityFile).toHaveBeenCalledWith({
@@ -2311,14 +2217,7 @@ describe('FileBrowser', () => {
       );
       renderWorkspaceBrowser();
 
-      window.dispatchEvent(
-        new CustomEvent('waypoint-file-move', {
-          detail: {
-            sourcePath: '/mock/test/workspace/plasmid.gb',
-            destDir: '/mock/destination/notes',
-          },
-        })
-      );
+      moveFile('/mock/test/workspace/plasmid.gb', '/mock/destination/notes');
 
       await waitFor(() =>
         expect(useToastStore.getState().toasts).toContainEqual(
@@ -2345,14 +2244,7 @@ describe('FileBrowser', () => {
       try {
         renderWorkspaceBrowser();
 
-        window.dispatchEvent(
-          new CustomEvent('waypoint-file-move', {
-            detail: {
-              sourcePath: '/mock/test/workspace/plasmid.gb',
-              destDir: '/mock/test/workspace/notes',
-            },
-          })
-        );
+        moveFile('/mock/test/workspace/plasmid.gb', '/mock/test/workspace/notes');
 
         await waitFor(() =>
           expect(telemetryMocks.operations.at(-1)?.fail).toHaveBeenCalledWith('move_failed')
@@ -2372,8 +2264,7 @@ describe('FileBrowser', () => {
         renderWorkspaceBrowser({ onWorkspaceChanged });
         await screen.findByText('plasmid');
         expect(screen.queryByTestId('file-trash-open')).toBeNull();
-        fireEvent.contextMenu(screen.getByText('plasmid'));
-        fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
+        chooseFileCommand(screen.getByText('plasmid'), 'Delete');
         await waitFor(() =>
           expect(platformMocks.trashItem).toHaveBeenCalledWith('/mock/test/workspace/plasmid.gb')
         );
@@ -2405,9 +2296,7 @@ describe('FileBrowser', () => {
       platformMocks.trashItem.mockRejectedValue(new Error('Finish the pending project mutation.'));
       try {
         renderWorkspaceBrowser({ onWorkspaceChanged });
-        await screen.findByText('plasmid');
-        fireEvent.contextMenu(screen.getByText('plasmid'));
-        fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
+        chooseFileCommand(await screen.findByText('plasmid'), 'Delete');
         await waitFor(() =>
           expect(telemetryMocks.operations.at(-1)?.fail).toHaveBeenCalledWith('delete_failed')
         );
@@ -2435,12 +2324,7 @@ describe('FileBrowser', () => {
         selectedPath: '/mock/test/workspace/plasmid.gb',
       });
 
-      await waitFor(() => {
-        expect(screen.getByText('plasmid')).toBeInTheDocument();
-      });
-
-      fireEvent.contextMenu(screen.getByText('plasmid'));
-      fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
+      chooseFileCommand(await screen.findByText('plasmid'), 'Delete');
 
       await waitFor(() => {
         expect(telemetryMocks.operations.at(-1)?.complete).toHaveBeenCalledWith({
@@ -2515,12 +2399,7 @@ describe('FileBrowser', () => {
         try {
           renderWorkspaceBrowser({ onWorkspaceChanged });
 
-          await waitFor(() => {
-            expect(screen.getByText('plasmid')).toBeInTheDocument();
-          });
-
-          fireEvent.contextMenu(screen.getByText('plasmid'));
-          fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
+          chooseFileCommand(await screen.findByText('plasmid'), 'Delete');
 
           await waitFor(() => {
             expect(telemetryMocks.operations.at(-1)?.fail).toHaveBeenCalledWith('delete_failed');
@@ -2579,12 +2458,7 @@ describe('FileBrowser', () => {
     it('moves folders into recoverable Trash without deleting the mounted root folder', async () => {
       renderWorkspaceBrowser();
 
-      await waitFor(() => {
-        expect(screen.getByText('notes')).toBeInTheDocument();
-      });
-
-      fireEvent.contextMenu(screen.getByText('notes'));
-      fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
+      chooseFileCommand(await screen.findByText('notes'), 'Delete');
 
       await waitFor(() => {
         expect(platformMocks.fileTrash).toHaveBeenCalledWith(

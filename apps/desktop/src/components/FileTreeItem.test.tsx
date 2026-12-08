@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, fireEvent, act } from '@testing-library/react';
+import { editFileName } from '../test/file-name-input';
 import { FileTreeItem } from './FileTreeItem';
 import { OligoIcon } from './icons';
 import { startFileDrag } from '../hooks/useFileDrag';
@@ -192,7 +193,9 @@ describe('file opening feedback', () => {
       const row = getByRole('treeitem');
       expect(icon).toBeTruthy();
       expect(row.querySelector('svg')?.innerHTML).toBe(icon);
-      expect(row).toHaveAccessibleDescription('This file needs a newer or compatible version of DNAForge.');
+      expect(row).toHaveAccessibleDescription(
+        'This file needs a newer or compatible version of DNAForge.'
+      );
       expect(row).toHaveTextContent('Future');
     } finally {
       availability.mockRestore();
@@ -443,8 +446,7 @@ describe('FileTreeItem drag-to-move gate ', () => {
       const { input, onRenameComplete } = renderRenaming(
         makeEntry('Untitled.wpdesign.json', 'json')
       );
-      fireEvent.change(input, { target: { value: 'pMyConstruct' } });
-      fireEvent.blur(input);
+      editFileName(input, 'pMyConstruct', 'blur');
       expect(onRenameComplete).toHaveBeenCalledWith(
         '/ws/Untitled.wpdesign.json',
         'pMyConstruct.wpdesign.json'
@@ -458,8 +460,7 @@ describe('FileTreeItem drag-to-move gate ', () => {
       };
       const { input, onRenameComplete } = renderRenaming(pendingNotebook);
 
-      fireEvent.change(input, { target: { value: 'Experiment notes' } });
-      fireEvent.keyDown(input, { key: 'Enter' });
+      editFileName(input, 'Experiment notes', 'Enter');
       fireEvent.blur(input);
 
       expect(onRenameComplete).toHaveBeenCalledOnce();
@@ -527,8 +528,7 @@ describe('FileTreeItem drag-to-move gate ', () => {
       const { input, onRenameComplete } = renderRenaming(
         makeEntry('Untitled.wpdesign.json', 'json')
       );
-      fireEvent.change(input, { target: { value: 'pMyConstruct.wpdesign.json' } });
-      fireEvent.blur(input);
+      editFileName(input, 'pMyConstruct.wpdesign.json', 'blur');
       expect(onRenameComplete).toHaveBeenCalledWith(
         '/ws/Untitled.wpdesign.json',
         'pMyConstruct.wpdesign.json'
@@ -539,8 +539,7 @@ describe('FileTreeItem drag-to-move gate ', () => {
       const { input, onRenameComplete, onRenameCancel } = renderRenaming(
         makeEntry('Untitled.wpdesign.json', 'json')
       );
-      fireEvent.change(input, { target: { value: 'Untitled.wpdesign.json' } });
-      fireEvent.blur(input);
+      editFileName(input, 'Untitled.wpdesign.json', 'blur');
       expect(onRenameComplete).not.toHaveBeenCalled();
       expect(onRenameCancel).toHaveBeenCalledOnce();
     });
@@ -555,8 +554,7 @@ describe('FileTreeItem drag-to-move gate ', () => {
       const { input, onRenameComplete } = renderRenaming(makeEntry('data.txt', 'txt'));
       expect(input.value).toBe('data.txt');
 
-      fireEvent.change(input, { target: { value: 'data.csv' } });
-      fireEvent.blur(input);
+      editFileName(input, 'data.csv', 'blur');
       expect(onRenameComplete).toHaveBeenCalledWith('/ws/data.txt', 'data.csv');
     });
 
@@ -565,15 +563,13 @@ describe('FileTreeItem drag-to-move gate ', () => {
         makeSequenceEntry('pUC19.v2', 'raw-import.fasta.gz', 'gz')
       );
       expect(input.value).toBe('pUC19.v2');
-      fireEvent.change(input, { target: { value: 'pUC19.v3' } });
-      fireEvent.keyDown(input, { key: 'Enter' });
+      editFileName(input, 'pUC19.v3', 'Enter');
       expect(onRenameComplete).toHaveBeenCalledWith('/ws/raw-import.fasta.gz', 'pUC19.v3.fasta.gz');
     });
 
     it('accepts an explicitly entered sequence filename without duplicating its suffix', () => {
       const { input, onRenameComplete } = renderRenaming(makeSequenceEntry('pUC19', 'pUC19.gb'));
-      fireEvent.change(input, { target: { value: 'pUC19.fasta' } });
-      fireEvent.blur(input);
+      editFileName(input, 'pUC19.fasta', 'blur');
       expect(onRenameComplete).toHaveBeenCalledWith('/ws/pUC19.gb', 'pUC19.fasta');
     });
 
@@ -677,8 +673,7 @@ describe('FileTreeItem — plasmid package rows ', () => {
     );
     const input = container.querySelector('input') as HTMLInputElement;
     expect(input.value).toBe('pMyConstruct');
-    fireEvent.change(input, { target: { value: 'pRenamed' } });
-    fireEvent.blur(input);
+    editFileName(input, 'pRenamed', 'blur');
     expect(onRenameComplete).toHaveBeenCalledWith('/ws/pMyConstruct', 'pRenamed');
   });
 
