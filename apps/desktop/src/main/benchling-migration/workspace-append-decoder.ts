@@ -12,7 +12,7 @@ import type {
 import {
   scientificSourceObjectSha256,
   type LinkedItemRecoveryDecodedObject,
-} from './linked-item-recovery-decoder';
+} from './recovered-source-object';
 import { migrationEvidenceId } from './evidence-id';
 import {
   LocalBenchlingExportHierarchyError,

@@ -37,7 +37,7 @@ import {
 } from '../../shared/benchling-migration';
 import { isSafeWorkspaceRelativePath } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { isNeedsSequenceCompletion } from './benchling-source-version';
-import { scientificSourceObjectSha256 } from './linked-item-recovery-decoder';
+import { scientificSourceObjectSha256 } from './recovered-source-object';
 import { localBenchlingExportDescendantFolderId } from './local-export-hierarchy';
 import {
   canTransitionMigrationRun,

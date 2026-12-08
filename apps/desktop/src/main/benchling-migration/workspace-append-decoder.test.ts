@@ -12,6 +12,7 @@ import {
 import { ContentArchive } from './content-archive';
 import { selectExternalZipSource } from './external-zip-source';
 import type { VerifiedLocalBenchlingZipExport } from './local-export-bundle';
+import { decodeBenchlingNativeExport } from './native-export-decoder';
 import { decodeWorkspaceAppendExport } from './workspace-append-decoder';
 import { sourceObjectMaterializationView } from './source-object-materialization-view';
 import { inspectNativeExportArchive } from './native-export-archive';
@@ -38,6 +39,63 @@ const SEQUENCE_B =
   'LOCUS       seq_APPEND2       8 bp    DNA     linear\nDEFINITION  Second appended DNA.\nORIGIN\n        1 ttttaaaa\n//\n';
 
 describe('decodeWorkspaceAppendExport', () => {
+  it('removes query credentials and fragments from durable notebook relationship URLs', async () => {
+    const fixture = buildSyntheticNativeExportZip([
+      {
+        path: 'Notebook (etr_QUERY1).html',
+        bytes:
+          '<html><body><h1>Notebook</h1><a href="https://benchling.com/org/f/lib_FOLDER-folder/seq_TARGET1-dna/edit?token=private#session">DNA</a></body></html>',
+      },
+    ]);
+    const { artifact } = await artifactFor(fixture);
+
+    const decoded = await decodeBenchlingNativeExport({
+      source: artifact.nativeExportDecoderSource,
+      controlMetadata: { source: 'none' },
+      context: {
+        snapshotId: 'relationship-url-sanitization',
+        capturedAt: '2026-08-14T13:00:00.000Z',
+        archivePartId: 'local-export:relationship-url-sanitization',
+        sourceUrlPrefix: null,
+        localBundleAuthority: {
+          schema: 'dnaforge.benchling.local-native-export-authority.v1',
+          logicalFilename: artifact.logicalFilename,
+          sha256: artifact.sha256,
+        },
+        selectedEntryPaths: ['Notebook (etr_QUERY1).html'],
+      },
+    });
+
+    expect(decoded.sourceObjects[0]?.relationships).toContainEqual(
+      expect.objectContaining({
+        targetUrl: 'https://benchling.com/org/f/lib_FOLDER-folder/seq_TARGET1-dna/edit',
+        targetSourceId: 'seq_TARGET1',
+      })
+    );
+    expect(JSON.stringify(decoded.sourceObjects[0]?.relationships)).not.toMatch(/token|session/iu);
+  });
+
+  it('deduplicates strain companion files instead of failing with conflicting representations', async () => {
+    const strainTxt = ['Name: Strain Alpha', 'Genotype: deltaX', 'Host: E. coli'].join('\n');
+    const strainHtml =
+      '<html><body><h1>Strain Alpha</h1><div><span>Genotype</span><span>deltaX</span></div></body></html>';
+    const fixture = buildSyntheticNativeExportZip([
+      { path: 'Strains/Strain Alpha (bfi_STRAIN1).txt', bytes: strainTxt },
+      { path: 'Strains/Strain Alpha (bfi_STRAIN1).html', bytes: strainHtml },
+    ]);
+    const { artifact, archive } = await artifactFor(fixture);
+    const result = await decodeWorkspaceAppendExport({
+      ...APPEND_CONTEXT,
+      artifact,
+      archive,
+      destinationFolderId: null,
+      capturedAt: '2026-08-30T00:00:00.000Z',
+    });
+
+    expect(result.matched).toHaveLength(1);
+    expect(result.matched[0]?.sourceObject.stableId).toBe('bfi_STRAIN1');
+  });
+
   it('keeps an invalid UTF-8 source as a file without dropping a valid sibling', async () => {
     const badPath = 'Lab/Unreadable sequence (seq_UNREAD1).gb';
     const fixture = buildSyntheticNativeExportZip([

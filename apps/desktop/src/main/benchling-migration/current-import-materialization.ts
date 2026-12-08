@@ -4,7 +4,7 @@ import { z } from 'zod';
 import type { MigrationRun, SourceObject } from '../../shared/benchling-migration';
 import { inspectBenchlingMigrationActionJournal } from './action-journal';
 import type { MigrationStore } from './store';
-import { scientificSourceObjectSha256 } from './linked-item-recovery-decoder';
+import { scientificSourceObjectSha256 } from './recovered-source-object';
 import { collectionDestinationId } from './collection-projection';
 import { scopedProjectionId } from '../../shared/workspace-scoped-identity';
 import { readNativeSourceFolderMemberships } from './native-source-memberships';
