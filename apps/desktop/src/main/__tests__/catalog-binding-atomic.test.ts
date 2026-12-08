@@ -109,7 +109,7 @@ import { rebuildWorkspaceCatalogProjection } from '../../db/project-memory-proje
 import * as environment from '../../utils/environment';
 import { ensureSchema } from '../schema';
 import { seedLimsBuiltinsInDb } from '../lims-engine-core';
-import { createTestDb } from './test-db';
+import { createTestDb, insertWorkspaceRow } from './test-db';
 import { registerDatabaseHandlers } from '../ipc/database';
 import { getAdmittedProjectRoots } from '../admitted-project-roots';
 import {
@@ -142,12 +142,8 @@ beforeEach(() => {
   state.sender = Object.assign(new EventEmitter(), { id: 71639 });
   state.handlers.clear();
   registerDatabaseHandlers(() => state.db!);
-  state.db
-    .prepare('INSERT INTO workspaces(id,name,path,created_at) VALUES(7,?,?,1)')
-    .run('One', '/ws');
-  state.db
-    .prepare('INSERT INTO workspaces(id,name,path,created_at) VALUES(8,?,?,1)')
-    .run('Two', '/other');
+  insertWorkspaceRow(state.db, 'One', '/ws', 1, { id: 7 });
+  insertWorkspaceRow(state.db, 'Two', '/other', 1, { id: 8 });
   for (const id of ['target', 'historical-owner']) {
     state.db
       .prepare(

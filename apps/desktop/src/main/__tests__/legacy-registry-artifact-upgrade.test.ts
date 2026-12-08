@@ -32,7 +32,7 @@ vi.mock('../ipc/database', async (importOriginal) => ({
   getDb: () => ipc.db,
 }));
 
-import { createFileTestDb } from './test-db';
+import { createFileTestDb, insertWorkspaceRow } from './test-db';
 import { ensureSchema } from '../schema';
 import { registerDatabaseHandlers } from '../ipc/database';
 import { createLimsBridgeForDb } from './lims-bridge-for-db';
@@ -72,11 +72,11 @@ beforeEach(async () => {
   ipc.db = fileDb.db;
   ensureSchema(fileDb.db, fileDb.dbPath);
   root = await mkdtemp(join(tmpdir(), 'registry-format-source-'));
-  fileDb.db
-    .prepare(
-      `INSERT INTO workspaces(id,name,path,repo_uuid,created_at,last_opened_at) VALUES(7,'Registry source',?,'source-owner',1,1)`
-    )
-    .run(root);
+  insertWorkspaceRow(fileDb.db, 'Registry source', root, 1, {
+    id: 7,
+    repo_uuid: 'source-owner',
+    last_opened_at: 1,
+  });
   bridge = createLimsBridgeForDb(fileDb.db);
   const schema = (await bridge.listSchemas()).find((schema) => schema.entityKind === 'strain');
   if (!schema) throw new Error('Strain schema is missing.');

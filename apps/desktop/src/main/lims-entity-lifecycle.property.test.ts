@@ -11,7 +11,7 @@ vi.mock('electron', () => ({
 }));
 
 import type { LimsEntity } from '@waypoint/scientific-artifacts/shared/lims';
-import { createTestDb } from './__tests__/test-db';
+import { createTestDb, insertWorkspaceRow } from './__tests__/test-db';
 import { ensureSchema } from './schema';
 import {
   allocateRegistryIdInsideTx,
@@ -465,10 +465,10 @@ describe('LIMS entity lifecycle and registry ID allocation properties', () => {
     try {
       ensureSchema(db, ':memory:');
       seedLimsBuiltinsInDb(db);
-      db.prepare(
-        `INSERT INTO workspaces (id, name, path, created_at, access_mode)
-         VALUES (1, 'LIMS PBT Project', '/tmp/lims-pbt-ws', 1, 'writable')`
-      ).run();
+      insertWorkspaceRow(db, 'LIMS PBT Project', '/tmp/lims-pbt-ws', 1, {
+        id: 1,
+        access_mode: 'writable',
+      });
 
       fc.assert(
         fc.property(fc.commands(commandArbs, { maxCommands: 25 }), (cmds) => {
@@ -498,10 +498,10 @@ describe('LIMS entity lifecycle and registry ID allocation properties', () => {
     try {
       ensureSchema(db, ':memory:');
       seedLimsBuiltinsInDb(db);
-      db.prepare(
-        `INSERT INTO workspaces (id, name, path, created_at, access_mode)
-         VALUES (1, 'LIMS PBT Project', '/tmp/lims-pbt-ws', 1, 'writable')`
-      ).run();
+      insertWorkspaceRow(db, 'LIMS PBT Project', '/tmp/lims-pbt-ws', 1, {
+        id: 1,
+        access_mode: 'writable',
+      });
 
       fc.assert(
         fc.property(

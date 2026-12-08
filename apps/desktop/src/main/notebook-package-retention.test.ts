@@ -1,7 +1,7 @@
 import { it, expect } from 'vitest';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { createFileTestDb } from './__tests__/test-db';
+import { createFileTestDb, insertWorkspaceRow } from './__tests__/test-db';
 import { ensureSchema } from './schema';
 import { notebookPackagePaths } from '../db/notebook-package';
 import { publishNotebookPackageV2InMain } from './notebook-package-authority';
@@ -19,9 +19,7 @@ it('can reopen the first and edited notebook packages after loss of the working 
   try {
     ensureSchema(db, dbPath);
     await mkdir(packageRoot, { recursive: true });
-    db.prepare(
-      "INSERT INTO workspaces(id,repo_uuid,name,path,created_at) VALUES(1,'test-project','Project',?,1)"
-    ).run(workspaceRoot);
+    insertWorkspaceRow(db, 'Project', workspaceRoot, 1, { id: 1, repo_uuid: 'test-project' });
     const paths = notebookPackagePaths(packageRoot);
     await mkdir(paths.assetsDir, { recursive: true });
     const attachment = new Uint8Array([0, 3, 168, 255]);

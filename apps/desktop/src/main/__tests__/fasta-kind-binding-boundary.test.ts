@@ -29,7 +29,7 @@ vi.mock('electron', () => ({
   dialog: { showErrorBox: vi.fn() },
 }));
 
-import { createFileTestDb } from './test-db';
+import { createFileTestDb, insertWorkspaceRow } from './test-db';
 import { ensureSchema } from '../schema';
 import { registerDatabaseHandlers } from '../ipc/database';
 import { ensureWorkspaceOwnerInDb } from '../catalog-projection-commands';
@@ -132,9 +132,7 @@ describe('native FASTA binding representation and bounded authority lookup', () 
     const current = source();
     const alias = join(fixture.tmpDir, 'Project duplicate');
     symlinkSync(root, alias);
-    fixture.db
-      .prepare('INSERT INTO workspaces(name,path,created_at,access_mode) VALUES(?,?,1,?)')
-      .run('Duplicate', alias, 'writable');
+    insertWorkspaceRow(fixture.db, 'Duplicate', alias, 1, { access_mode: 'writable' });
     await expect(
       call('getFastaKindReadAuthority', { path: current.path, workspaceRoot: root })
     ).rejects.toThrow('FASTA_KIND_OWNER_AMBIGUOUS');

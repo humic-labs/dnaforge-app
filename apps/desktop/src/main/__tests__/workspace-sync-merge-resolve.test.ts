@@ -21,7 +21,7 @@ import { reconcileWorkspaceBundles } from '../workspace-sync-reconcile';
 import { recordWorkspaceSyncReplicaFiles } from '../workspace-sync-replica-files';
 import { buildWorkspaceSyncSnapshot } from '../workspace-sync-snapshotter';
 import { commitAllIfDirty } from '../workspace-git';
-import { createTestDb } from './test-db';
+import { createTestDb, insertWorkspaceRow } from './test-db';
 
 const REMOTE_WORKSPACE_ID = '8a4d99e9-2347-4d04-a447-d3070f7a7f9a';
 const REMOTE_BASE_ID = '54a53fed-2b63-44c8-a26e-b0fb7e1788d2';
@@ -90,10 +90,11 @@ describe('resolving a shared-project merge conflict ', () => {
     git(repo, 'commit', '-q', '-m', 'local state the conflict was recorded against');
     localHead = git(repo, 'rev-parse', 'HEAD');
 
-    db.prepare(
-      `INSERT INTO workspaces (id, name, path, repo_uuid, created_at, last_opened_at)
-       VALUES (1, 'Shared Project', ?, 'workspace-a', 1, 1)`
-    ).run(repo);
+    insertWorkspaceRow(db, 'Shared Project', repo, 1, {
+      id: 1,
+      repo_uuid: 'workspace-a',
+      last_opened_at: 1,
+    });
     db.prepare(
       `INSERT INTO workspace_sync_bindings (
         workspace_id, workspace_uuid, owner_account_id, remote_workspace_id, enabled,

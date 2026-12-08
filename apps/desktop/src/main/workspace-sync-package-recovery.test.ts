@@ -1,7 +1,7 @@
 import type Database from 'better-sqlite3';
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { createTestDb } from './__tests__/test-db';
+import { createTestDb, insertWorkspaceRow } from './__tests__/test-db';
 import { ensureSchema } from './schema';
 import {
   createPackageScratchRecoveryCallbacks,
@@ -14,10 +14,11 @@ describe('package scratch recovery quarantine', () => {
   beforeEach(() => {
     db = createTestDb();
     ensureSchema(db, ':memory:');
-    db.prepare(
-      `INSERT INTO workspaces (id, name, path, repo_uuid, created_at, last_opened_at)
-       VALUES (1, 'Project A', '/managed/workspace-a', 'workspace-a', 1, 1)`
-    ).run();
+    insertWorkspaceRow(db, 'Project A', '/managed/workspace-a', 1, {
+      id: 1,
+      repo_uuid: 'workspace-a',
+      last_opened_at: 1,
+    });
     db.prepare(
       `INSERT INTO workspace_sync_bindings (
          workspace_id, workspace_uuid, owner_account_id, remote_workspace_id,

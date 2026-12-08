@@ -16,7 +16,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import type Database from 'better-sqlite3';
 import { describe, expect, it, vi } from 'vitest';
-import { createTestDb } from '../__tests__/test-db';
+import { createTestDb, insertWorkspaceRow } from '../__tests__/test-db';
 import { ensureSchema } from '../schema';
 import { configureSavedFileBlobRoot } from '../saved-file-sources';
 import { retainSequencePackage } from '../retain-sequence-package';
@@ -256,11 +256,10 @@ describe('import retention publication boundaries', () => {
             alias,
             process.platform === 'win32' ? 'junction' : 'dir'
           );
-          context.db
-            .prepare(
-              'INSERT INTO workspaces(name,path,repo_uuid,created_at,last_opened_at) VALUES(?,?,?,?,?)'
-            )
-            .run('alias', alias, 'alias-owner', 1, 1);
+          insertWorkspaceRow(context.db, 'alias', alias, 1, {
+            repo_uuid: 'alias-owner',
+            last_opened_at: 1,
+          });
         } else {
           context.db.prepare('DELETE FROM workspaces WHERE id=?').run(owner.id);
           context.db
@@ -278,11 +277,10 @@ describe('import retention publication boundaries', () => {
 
   it('preserves singular expected identity and early and final current-state refusals', async () => {
     await fixture(async (context) => {
-      context.db
-        .prepare(
-          'INSERT INTO workspaces(name,path,repo_uuid,created_at,last_opened_at) VALUES(?,?,?,?,?)'
-        )
-        .run('singular', context.source, 'singular-owner', 1, 1);
+      insertWorkspaceRow(context.db, 'singular', context.source, 1, {
+        repo_uuid: 'singular-owner',
+        last_opened_at: 1,
+      });
       const input = { workspaceRoot: context.source, packageRoot: join(context.source, 'pkg-0') };
       let returned = 0;
       seams.setCapture(async (_source, delegate) => {

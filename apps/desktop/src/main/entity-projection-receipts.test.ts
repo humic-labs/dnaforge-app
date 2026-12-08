@@ -11,7 +11,7 @@ vi.mock('electron', () => ({
 }));
 vi.mock('./analytics', () => ({ trackEvent: vi.fn() }));
 
-import { createFileTestDb } from './__tests__/test-db';
+import { createFileTestDb, insertWorkspaceRow } from './__tests__/test-db';
 import { ensureSchema } from './schema';
 import { listLimsEntitySchemasInDb, registerLimsEntityInDb } from './lims';
 import {
@@ -63,11 +63,7 @@ beforeEach(async () => {
   db = fixture.db;
   ensureSchema(db, fixture.dbPath);
   workspaceRoot = await mkdtemp(join(tmpdir(), 'fixture-native-receipts-'));
-  db.prepare('INSERT INTO workspaces(id,name,path,repo_uuid,created_at) VALUES(7,?,?,?,1)').run(
-    'Project',
-    workspaceRoot,
-    'receipt-project'
-  );
+  insertWorkspaceRow(db, 'Project', workspaceRoot, 1, { id: 7, repo_uuid: 'receipt-project' });
 });
 
 afterEach(async () => {

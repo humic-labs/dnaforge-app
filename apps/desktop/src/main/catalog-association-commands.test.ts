@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createTestDb } from './__tests__/test-db';
+import { createTestDb, insertWorkspaceRow } from './__tests__/test-db';
 import { ensureSchema } from './schema';
 import { createNativeCatalogDatabase } from './native-catalog-repository';
 import { createPrimerBindingOwnershipStore } from '../shared/primer-artifacts/primer-binding-ownership';
@@ -39,11 +39,8 @@ beforeEach(() => {
   root = realpathSync(mkdtempSync(join(tmpdir(), 'catalog-association-authority-')));
   mkdirSync(join(root, '.forge'));
   mkdirSync(join(root, 'Records'));
-  db.prepare('INSERT INTO workspaces(id,name,path,created_at) VALUES(7,?,?,1)').run('Owner', root);
-  db.prepare('INSERT INTO workspaces(id,name,path,created_at) VALUES(8,?,?,1)').run(
-    'Copy',
-    join(root, 'copy')
-  );
+  insertWorkspaceRow(db, 'Owner', root, 1, { id: 7 });
+  insertWorkspaceRow(db, 'Copy', join(root, 'copy'), 1, { id: 8 });
   manifest = { schema: 'dnaforge.native-workspace-manifest.v2', entities: [], links: [] };
   for (const id of ['a', 'b']) addEntity(id, 7);
   addEntity('global', null);

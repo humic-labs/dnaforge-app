@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type Database from 'better-sqlite3';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { createTestDb } from '../__tests__/test-db';
+import { createTestDb, insertWorkspaceRow } from '../__tests__/test-db';
 import { resolveProjectRootInMain } from '../project-filesystem-authority';
 import { ensureSchema } from '../schema';
 import { assertSafePath, getAllowedRoots } from './path-allowlist';
@@ -63,10 +63,7 @@ describe('opened project path admission', () => {
   it('does not admit a project when opening its archived owner is refused', async () => {
     const project = join(root, 'Archived');
     await mkdir(project);
-    db.prepare('INSERT INTO workspaces(name,path,created_at,archived_at) VALUES(?,?,1,1)').run(
-      'Archived',
-      project
-    );
+    insertWorkspaceRow(db, 'Archived', project, 1, { archived_at: 1 });
 
     await expect(
       resolveProjectRootInMain(

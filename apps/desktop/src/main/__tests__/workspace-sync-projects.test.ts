@@ -129,7 +129,7 @@ import {
   HOSTED_RESOURCE_BINDINGS_PATH,
   parseHostedResourceBindings,
 } from '../../shared/hosted-resource-bindings';
-import { createTestDb } from './test-db';
+import { createTestDb, insertWorkspaceRow } from './test-db';
 import { seedBoundWorkspace } from './workspace-sync-queue-fixture';
 import { getDirtyState, setDirtyState } from '../dirty-state-cache';
 import {
@@ -3193,11 +3193,12 @@ describe('workspace sync list/open projects', () => {
   });
 
   it('retries the persisted restore intent when a crash happened before path reservation', async () => {
-    db.prepare(
-      `INSERT INTO workspaces (
-         id, name, path, repo_uuid, created_at, last_opened_at, archived_at
-       ) VALUES (1, 'Project A', ?, 'workspace-a', 5000, 5000, 5000)`
-    ).run(join(managedRoot, 'workspace-a', 'repo'));
+    insertWorkspaceRow(db, 'Project A', join(managedRoot, 'workspace-a', 'repo'), 5000, {
+      id: 1,
+      repo_uuid: 'workspace-a',
+      last_opened_at: 5000,
+      archived_at: 5000,
+    });
     db.prepare(
       `INSERT INTO workspace_sync_restore_locks (
         workspace_id, lock_id, source_remote_version_id,
@@ -3226,11 +3227,12 @@ describe('workspace sync list/open projects', () => {
 
   it('lets another organization member resume the same failed restore intent', async () => {
     listWorkspaces.mockResolvedValueOnce([orgRemoteSummary()]);
-    db.prepare(
-      `INSERT INTO workspaces (
-         id, name, path, repo_uuid, created_at, last_opened_at, archived_at
-       ) VALUES (1, 'Organization Project', ?, 'workspace-a', 5000, 5000, 5000)`
-    ).run(join(managedRoot, 'workspace-a', 'repo'));
+    insertWorkspaceRow(db, 'Organization Project', join(managedRoot, 'workspace-a', 'repo'), 5000, {
+      id: 1,
+      repo_uuid: 'workspace-a',
+      last_opened_at: 5000,
+      archived_at: 5000,
+    });
     db.prepare(
       `INSERT INTO workspace_sync_restore_locks (
         workspace_id, lock_id, source_remote_version_id,
@@ -3264,10 +3266,11 @@ describe('workspace sync list/open projects', () => {
   });
 
   it('marks interrupted restore intents reusable before renderer work can start', () => {
-    db.prepare(
-      `INSERT INTO workspaces (id, name, path, repo_uuid, created_at, last_opened_at)
-       VALUES (1, 'Project A', ?, 'workspace-a', 1, 1)`
-    ).run(join(managedRoot, 'workspace-a', 'repo'));
+    insertWorkspaceRow(db, 'Project A', join(managedRoot, 'workspace-a', 'repo'), 1, {
+      id: 1,
+      repo_uuid: 'workspace-a',
+      last_opened_at: 1,
+    });
     db.prepare(
       `INSERT INTO workspace_sync_restore_locks (
         workspace_id, lock_id, source_remote_version_id, status,
@@ -3286,11 +3289,12 @@ describe('workspace sync list/open projects', () => {
   });
 
   it('archives a legacy failed restore shell so active-workspace consumers cannot surface it', () => {
-    db.prepare(
-      `INSERT INTO workspaces (
-         id, name, path, repo_uuid, created_at, last_opened_at, archived_at
-       ) VALUES (1, 'Legacy failed shell', ?, 'workspace-a', 4000, 4000, NULL)`
-    ).run(join(managedRoot, 'workspace-a', 'repo'));
+    insertWorkspaceRow(db, 'Legacy failed shell', join(managedRoot, 'workspace-a', 'repo'), 4000, {
+      id: 1,
+      repo_uuid: 'workspace-a',
+      last_opened_at: 4000,
+      archived_at: null,
+    });
     db.prepare(
       `INSERT INTO workspace_sync_restore_locks (
         workspace_id, lock_id, source_remote_version_id, status,
@@ -3911,17 +3915,19 @@ function seedExistingSyncedWorkspace(db: Database.Database, path: string): void 
 }
 
 function seedExistingLocalWorkspace(db: Database.Database, path: string): void {
-  db.prepare(
-    `INSERT INTO workspaces (id, name, path, repo_uuid, created_at, last_opened_at)
-     VALUES (1, 'Local Project', ?, 'workspace-a', 1, 1)`
-  ).run(path);
+  insertWorkspaceRow(db, 'Local Project', path, 1, {
+    id: 1,
+    repo_uuid: 'workspace-a',
+    last_opened_at: 1,
+  });
 }
 
 function seedExistingRemoteVersion(db: Database.Database, remoteVersionId: string): void {
-  db.prepare(
-    `INSERT INTO workspaces (id, name, path, repo_uuid, created_at, last_opened_at)
-     VALUES (2, 'Other Project', '/managed/other/repo', 'workspace-z', 1, 1)`
-  ).run();
+  insertWorkspaceRow(db, 'Other Project', '/managed/other/repo', 1, {
+    id: 2,
+    repo_uuid: 'workspace-z',
+    last_opened_at: 1,
+  });
   db.prepare(
     `INSERT INTO workspace_sync_versions (
       id, workspace_id, remote_version_id, version_number, content_sha256,
@@ -3934,10 +3940,11 @@ function seedRemoteVersionPrimaryKeyCollision(
   db: Database.Database,
   remoteVersionId: string
 ): void {
-  db.prepare(
-    `INSERT INTO workspaces (id, name, path, repo_uuid, created_at, last_opened_at)
-     VALUES (2, 'Other Project', '/managed/other/repo', 'workspace-z', 1, 1)`
-  ).run();
+  insertWorkspaceRow(db, 'Other Project', '/managed/other/repo', 1, {
+    id: 2,
+    repo_uuid: 'workspace-z',
+    last_opened_at: 1,
+  });
   db.prepare(
     `INSERT INTO workspace_sync_versions (
       id, workspace_id, remote_version_id, version_number, content_sha256,

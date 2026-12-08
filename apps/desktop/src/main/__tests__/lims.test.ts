@@ -22,7 +22,7 @@ vi.mock('electron', async () => {
 import type Database from 'better-sqlite3';
 import { BrowserWindow, ipcMain, type IpcMainInvokeEvent } from 'electron';
 import { ensureSchema } from '../schema';
-import { createFileTestDb, createTestDb, openFileTestDb } from './test-db';
+import { createFileTestDb, createTestDb, openFileTestDb, insertWorkspaceRow } from './test-db';
 import {
   seedOriginalProjectFixture,
   type OriginalProjectFixture,
@@ -1488,12 +1488,7 @@ describe('LIMS main-process operations', () => {
 
   it('bridges LIMS primer oligos with legacy primers without touching bindings', () => {
     const now = Date.now();
-    db.prepare(`INSERT INTO workspaces (id, name, path, created_at) VALUES (?, ?, ?, ?)`).run(
-      1,
-      'Test',
-      '/tmp/workspace',
-      now
-    );
+    insertWorkspaceRow(db, 'Test', '/tmp/workspace', now, { id: 1 });
     db.prepare(
       `INSERT INTO indexed_files (id, workspace_id, path, name, extension, indexed_at)
        VALUES (?, ?, ?, ?, ?, ?)`

@@ -13,7 +13,7 @@ import {
   buildWorkspaceSyncUploadCapture,
   previewWorkspaceSyncUpload,
 } from '../workspace-sync-snapshotter';
-import { createTestDb } from './test-db';
+import { createTestDb, insertWorkspaceRow } from './test-db';
 
 const workspaceUuid = 'selection-actions-project';
 const storagePolicy = {
@@ -34,10 +34,11 @@ describe('shared project file selection commands', () => {
     root = await mkdtemp(join(tmpdir(), 'dnaforge-selection-actions-'));
     db = createTestDb();
     ensureSchema(db, ':memory:');
-    db.prepare(
-      `INSERT INTO workspaces (id, name, path, repo_uuid, created_at, last_opened_at)
-       VALUES (1, 'Selection project', ?, ?, 1, 1)`
-    ).run(root, workspaceUuid);
+    insertWorkspaceRow(db, 'Selection project', root, 1, {
+      id: 1,
+      repo_uuid: workspaceUuid,
+      last_opened_at: 1,
+    });
     await initManagedRepo(root);
     await writeFile(join(root, MANAGED_WORKSPACE_MARKER), '{}');
     await writeFile(join(root, 'shared.txt'), 'Accepted project note.\n');

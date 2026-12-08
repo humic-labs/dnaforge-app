@@ -28,7 +28,7 @@ vi.mock('./operations', () => ({
 }));
 
 import { registerAcceptedAssemblyAsLimsEntity } from './assembly-bridge';
-import { createFileTestDb } from '../../main/__tests__/test-db';
+import { createFileTestDb, insertWorkspaceRow } from '../../main/__tests__/test-db';
 import { ensureSchema } from '../../main/schema';
 import {
   archiveLimsEntityInDb,
@@ -64,11 +64,7 @@ beforeEach(async () => {
   workspaceRoot = join(fixture.tmpDir, 'Project');
   packageRoot = join(workspaceRoot, 'Product');
   await mkdir(sequencePackagePaths(packageRoot).metaDir, { recursive: true });
-  db.prepare('INSERT INTO workspaces(id,name,path,repo_uuid,created_at) VALUES(7,?,?,?,1)').run(
-    'Project',
-    workspaceRoot,
-    'accepted-project'
-  );
+  insertWorkspaceRow(db, 'Project', workspaceRoot, 1, { id: 7, repo_uuid: 'accepted-project' });
   actions.length = 0;
   state.bridge = createBridgeFixture();
 });

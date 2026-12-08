@@ -29,7 +29,7 @@ vi.mock('electron', () => ({
 vi.mock('../../main/ipc/database', () => ({ getDb: () => state.db }));
 vi.mock('../../platform', () => ({ platform: () => ({ lims: state.lims }) }));
 
-import { createTestDb } from '../../main/__tests__/test-db';
+import { createTestDb, insertWorkspaceRow } from '../../main/__tests__/test-db';
 import { ensureSchema } from '../../main/schema';
 import { createLimsBridgeForDb } from '../../main/__tests__/lims-bridge-for-db';
 import { registerLimsIpcHandlers } from '../../main/lims';
@@ -50,9 +50,10 @@ beforeEach(() => {
   workspaceRoot = mkdtempSync(join(tmpdir(), 'waypoint-notebook-registry-'));
   state.db = createTestDb();
   ensureSchema(state.db, ':memory:');
-  state.db
-    .prepare('INSERT INTO workspaces(id,name,path,repo_uuid,created_at) VALUES(7,?,?,?,1)')
-    .run('Notebook regression fixture', workspaceRoot, 'notebook-regression-workspace');
+  insertWorkspaceRow(state.db, 'Notebook regression fixture', workspaceRoot, 1, {
+    id: 7,
+    repo_uuid: 'notebook-regression-workspace',
+  });
   state.handlers.clear();
   registerLimsIpcHandlers();
   const base = createLimsBridgeForDb(state.db);

@@ -28,7 +28,7 @@ import { ensureSchema } from '../schema';
 import { prepareWorkspaceSyncProjection } from '../workspace-sync-projection';
 import { rehydrateWorkspaceSyncState, upsertNotebookCatalog } from '../workspace-sync-restore';
 import { bindCatalogEntityFileInDb } from '../catalog-file-binding';
-import { createTestDb } from './test-db';
+import { createTestDb, insertWorkspaceRow } from './test-db';
 import { notebookProjectionFingerprint } from '../../shared/notebook-projection';
 import { scopedProjectionId } from '../../shared/workspace-scoped-identity';
 
@@ -99,10 +99,7 @@ describe('workspace sync restore rehydrate (A2)', () => {
     db = createTestDb();
     ensureSchema(db, ':memory:');
     workspaceRoot = mkdtempSync(join(tmpdir(), 'dnaforge-sync-rehydrate-'));
-    db.prepare(
-      `INSERT INTO workspaces (id, name, path, created_at, last_opened_at)
-       VALUES (1, 'Restored', ?, 1, 1)`
-    ).run(workspaceRoot);
+    insertWorkspaceRow(db, 'Restored', workspaceRoot, 1, { id: 1, last_opened_at: 1 });
   });
 
   afterEach(() => {
@@ -529,10 +526,11 @@ describe('workspace sync restore rehydrate (A2)', () => {
   it('keeps a Windows replica pull converging after the project scan respells the notebook folder', () => {
     const repoUuid = '012810a4-2179-4892-946f-8673c42478b3';
     const windowsRoot = `C:\\Users\\user\\managed-workspaces\\${repoUuid}\\repo`;
-    db.prepare(
-      `INSERT INTO workspaces (id, name, path, repo_uuid, created_at, last_opened_at)
-       VALUES (2, 'Shared', ?, ?, 1, 1)`
-    ).run(windowsRoot, repoUuid);
+    insertWorkspaceRow(db, 'Shared', windowsRoot, 1, {
+      id: 2,
+      repo_uuid: repoUuid,
+      last_opened_at: 1,
+    });
     const document = buildNotebookPackageDocument({
       id: 'page-large-attachments',
       title: 'Large attachments',

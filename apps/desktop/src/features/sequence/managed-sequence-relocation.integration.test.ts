@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createTestDb } from '../../main/__tests__/test-db';
+import { createTestDb, insertWorkspaceRow } from '../../main/__tests__/test-db';
 import { ensureSchema } from '../../main/schema';
 import { relocateWorkspaceFileRefsInDb } from '../../main/workspace-relocate';
 import {
@@ -62,11 +62,7 @@ beforeEach(async () => {
   beforeReadDir = undefined;
   db = createTestDb();
   ensureSchema(db, ':memory:');
-  db.prepare('INSERT INTO workspaces (id,name,path,access_mode,created_at) VALUES (1,?,?,?,0)').run(
-    'Primer development',
-    root,
-    'writable'
-  );
+  insertWorkspaceRow(db, 'Primer development', root, 0, { id: 1, access_mode: 'writable' });
   db.prepare(
     `INSERT INTO catalog_entities (id,type,name,locator,storage_type,workspace_id,status,created_at,updated_at)
     VALUES (?,'sequence','pUC19',?,'file',1,'active',0,0)`

@@ -1,7 +1,7 @@
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
-import { createFileTestDb } from './__tests__/test-db';
+import { createFileTestDb, insertWorkspaceRow } from './__tests__/test-db';
 import { ensureSchema } from './schema';
 import { submitScientificWorkspace } from './scientific-workspace-service';
 import { ScientificObjectStore } from './scientific-object-store';
@@ -29,11 +29,7 @@ it('publishes inside the native owner and refuses a revoked owner before accepta
   ensureSchema(db, fixture.dbPath);
   const root = join(fixture.tmpDir, 'project');
   await mkdir(root);
-  const workspaceId = Number(
-    db
-      .prepare('INSERT INTO workspaces (name,path,created_at) VALUES (?,?,1)')
-      .run('Native owner', root).lastInsertRowid
-  );
+  const workspaceId = Number(insertWorkspaceRow(db, 'Native owner', root, 1).lastInsertRowid);
   const mutationLease = await acquireWorkspaceMutationShared(root);
   const databaseFence = await acquireWorkspaceSyncDatabaseFence(db);
   try {
@@ -97,11 +93,7 @@ it('refuses accepted strain relationships through the file reconstruction owner'
   ensureSchema(db, fixture.dbPath);
   const root = join(fixture.tmpDir, 'project');
   await mkdir(root);
-  const workspaceId = Number(
-    db
-      .prepare('INSERT INTO workspaces (name,path,created_at) VALUES (?,?,1)')
-      .run('Accepted strain', root).lastInsertRowid
-  );
+  const workspaceId = Number(insertWorkspaceRow(db, 'Accepted strain', root, 1).lastInsertRowid);
   registerLimsEntityInDb(db, {
     id: 'accepted-strain',
     kind: 'strain',

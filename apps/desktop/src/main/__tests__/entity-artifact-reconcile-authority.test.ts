@@ -71,7 +71,7 @@ import {
   workspaceMutationRootIdentity,
   workspaceMutationWaiterCountForTest,
 } from '../workspace-sync-mutation-lease';
-import { createTestDb } from './test-db';
+import { createTestDb, insertWorkspaceRow } from './test-db';
 import { settleEntityProjectionSourceInMain } from '../entity-projection-receipts';
 
 const sender = Object.assign(new EventEmitter(), { id: 8427, isDestroyed: () => false });
@@ -90,9 +90,7 @@ beforeEach(async () => {
   path = join(root, 'owned.entity.json');
   host.db = createTestDb();
   ensureSchema(host.db, ':memory:');
-  host.db
-    .prepare('INSERT INTO workspaces(id,name,path,created_at) VALUES(7,?,?,1)')
-    .run('Owned project', root);
+  insertWorkspaceRow(host.db, 'Owned project', root, 1, { id: 7 });
   const schemaSnapshot = entityArtifactSchemaSnapshot(
     listLimsEntitySchemasInDb(host.db).find((schema) => schema.entityKind === 'strain')!
   );
@@ -401,9 +399,7 @@ describe('generic artifact reconciliation proves file state rather than trusting
     let retry: Promise<{ error?: unknown; result?: unknown }> | undefined;
     try {
       await writeFile(join(movedRoot, 'owned.entity.json'), await readFile(path));
-      host
-        .db!.prepare('INSERT INTO workspaces(id,name,path,created_at) VALUES(8,?,?,1)')
-        .run('Current owning project', movedRoot);
+      insertWorkspaceRow(host.db!, 'Current owning project', movedRoot, 1, { id: 8 });
       host.db!.transaction(() => {
         updateLimsEntityInsideTx(host.db!, {
           id: doc.id,

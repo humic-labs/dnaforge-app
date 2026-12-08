@@ -16,7 +16,7 @@ import {
 import { HostedNativeToolBroker, hostedNativeScratchSegment } from './hosted-native-tool-broker';
 import { withHostedNativeWritablePaths } from './hosted-native-write-admission';
 import { assertSafePath, assertSafeWritablePath } from './ipc/path-allowlist';
-import { createTestDb } from './__tests__/test-db';
+import { createTestDb, insertWorkspaceRow } from './__tests__/test-db';
 import { ensureSchema } from './schema';
 import type { HostedAiNativeToolRequest } from '../shared/hosted-ai-gateway-ipc';
 
@@ -79,13 +79,8 @@ beforeEach(async () => {
   await mkdir(scratch);
   db = createTestDb();
   ensureSchema(db, ':memory:');
-  db.prepare('INSERT INTO workspaces(id,name,path,created_at) VALUES(7,?,?,1)').run(
-    'Writable',
-    workspace
-  );
-  db.prepare(
-    "INSERT INTO workspaces(id,name,path,access_mode,created_at) VALUES(8,'Reference',?,'reference',1)"
-  ).run(other);
+  insertWorkspaceRow(db, 'Writable', workspace, 1, { id: 7 });
+  insertWorkspaceRow(db, 'Reference', other, 1, { id: 8, access_mode: 'reference' });
   broker = new HostedNativeToolBroker({
     prepareShellProcess: (request) =>
       prepareHostedNativeShellLaunch({
@@ -155,9 +150,7 @@ describe.skipIf(process.platform !== 'darwin')('Hosted native shell filesystem c
   it('uses the bundled sandbox for permitted workspace/scratch writes while denying nested and subprocess escapes', async () => {
     const nested = join(workspace, 'nested-reference');
     await mkdir(nested);
-    db.prepare(
-      "INSERT INTO workspaces(id,name,path,access_mode,created_at) VALUES(9,'Nested',?,'reference',1)"
-    ).run(nested);
+    insertWorkspaceRow(db, 'Nested', nested, 1, { id: 9, access_mode: 'reference' });
     const protectedFile = join(nested, 'retained.txt');
     const outside = join(other, 'retained.txt');
     await writeFile(protectedFile, 'nested original');

@@ -86,7 +86,7 @@ vi.mock('../scientific-migration-recovery', () => ({
 vi.mock('../analytics', () => ({ trackEvent: vi.fn() }));
 vi.mock('../auth/session-store', () => ({ getActiveStoredSession: async () => null }));
 
-import { createFileTestDb } from '../__tests__/test-db';
+import { createFileTestDb, insertWorkspaceRow } from '../__tests__/test-db';
 import { ensureSchema } from '../schema';
 import { createNativeFileDocuments } from '../native-file-documents';
 import { rememberOriginalDefaultProject } from '../original-default-project';
@@ -137,14 +137,12 @@ async function setupWorkspaceFixture(label: string) {
   mkdirSync(repoPath, { recursive: true });
   ensureSchema(f.db, f.dbPath);
 
-  const originalRow = f.db
-    .prepare('INSERT INTO workspaces (name, path, repo_uuid, created_at) VALUES (?, ?, ?, ?)')
-    .run('My Project', originalRoot, 'original-uuid', 1);
+  const originalRow = insertWorkspaceRow(f.db, 'My Project', originalRoot, 1, {
+    repo_uuid: 'original-uuid',
+  });
   rememberOriginalDefaultProject(f.db, Number(originalRow.lastInsertRowid));
 
-  f.db
-    .prepare('INSERT INTO workspaces (name, path, repo_uuid, created_at) VALUES (?, ?, ?, ?)')
-    .run('Test Project', repoPath, 'project-uuid', 2);
+  insertWorkspaceRow(f.db, 'Test Project', repoPath, 2, { repo_uuid: 'project-uuid' });
 
   await initManagedRepo(repoPath);
   writeFileSync(join(repoPath, 'notes.txt'), 'original notes\n');

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { chmod, mkdir, readFile, writeFile, symlink, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { createFileTestDb, openFileTestDb } from './__tests__/test-db';
+import { createFileTestDb, openFileTestDb, insertWorkspaceRow } from './__tests__/test-db';
 import { defineScientificDocument } from '@waypoint/scientific-objects';
 import {
   parseOperationId,
@@ -43,9 +43,8 @@ async function fixture() {
   const root = join(file.tmpDir, 'project');
   await mkdir(root);
   const workspaceId = Number(
-    file.db
-      .prepare('INSERT INTO workspaces (name, path, repo_uuid, created_at) VALUES (?, ?, ?, ?)')
-      .run('Science', root, 'scientific-materialization', 1).lastInsertRowid
+    insertWorkspaceRow(file.db, 'Science', root, 1, { repo_uuid: 'scientific-materialization' })
+      .lastInsertRowid
   );
   const store = new ScientificObjectStore(file.db, workspaceId);
   const first = defineScientificDocument(doc),

@@ -11,7 +11,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import type Database from 'better-sqlite3';
-import { createTestDb } from '../__tests__/test-db';
+import { createTestDb, insertWorkspaceRow } from '../__tests__/test-db';
 import { ensureSchema } from '../schema';
 import { shell } from 'electron';
 
@@ -655,9 +655,7 @@ describe('registered primer raw shell refusal', () => {
     db = createTestDb();
     ensureSchema(db, ':memory:');
     databaseHost.db = db;
-    db.prepare("INSERT INTO workspaces(id,name,path,created_at) VALUES(7,'Primer home',?,1)").run(
-      root
-    );
+    insertWorkspaceRow(db, 'Primer home', root, 1, { id: 7 });
     await openTestProject(root, db);
     db.prepare(
       `INSERT INTO catalog_entities
@@ -1038,9 +1036,7 @@ describe('finalized design working copy retirement', () => {
     db = createTestDb();
     ensureSchema(db, ':memory:');
     databaseHost.db = db;
-    db.prepare("INSERT INTO workspaces(id,name,path,created_at) VALUES(7,'Design home',?,1)").run(
-      root
-    );
+    insertWorkspaceRow(db, 'Design home', root, 1, { id: 7 });
     await openTestProject(root, db);
     db.prepare(
       `INSERT INTO catalog_entities

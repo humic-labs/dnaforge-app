@@ -31,7 +31,7 @@ vi.mock('./ipc/database', async (original) => ({
   getDb: () => state.db!,
 }));
 
-import { createTestDb } from './__tests__/test-db';
+import { createTestDb, insertWorkspaceRow } from './__tests__/test-db';
 import { ensureSchema } from './schema';
 import { registerFilesystemHandlers } from './ipc/filesystem';
 import { assertWorkspaceWriteAllowed } from './workspace-write-admission';
@@ -57,9 +57,7 @@ beforeEach(async () => {
   await writeFile(target, 'retained contents');
   state.db = createTestDb();
   ensureSchema(state.db, ':memory:');
-  state.db
-    .prepare('INSERT INTO workspaces(id,name,path,created_at,access_mode) VALUES(1,?,?,1,?)')
-    .run('Project', project, 'writable');
+  insertWorkspaceRow(state.db, 'Project', project, 1, { id: 1, access_mode: 'writable' });
   state.handlers.clear();
   registerFilesystemHandlers();
 });
@@ -110,9 +108,10 @@ describe('native workspace write admission', () => {
     const alias = join(state.root, 'alias');
     await symlink(project, alias);
     state.db!.prepare("UPDATE workspaces SET access_mode='reference'").run();
-    state
-      .db!.prepare('INSERT INTO workspaces(id,name,path,created_at,access_mode) VALUES(2,?,?,1,?)')
-      .run('Nested', join(project, 'nested'), 'writable');
+    insertWorkspaceRow(state.db!, 'Nested', join(project, 'nested'), 1, {
+      id: 2,
+      access_mode: 'writable',
+    });
     expect(() => assertWorkspaceWriteAllowed(state.db!, [join(alias, 'document.txt')])).toThrow(
       /WORKSPACE_READ_ONLY/
     );

@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, lstatSync } from 'nod
 import { mkdir, readFile, writeFile, rename, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createFileTestDb } from './__tests__/test-db';
+import { createFileTestDb, insertWorkspaceRow } from './__tests__/test-db';
 import { ensureSchema } from './schema';
 import { createNativeCatalogDatabase } from './native-catalog-repository';
 import { MolecularDocumentLibrary } from './molecular-document-library';
@@ -36,9 +36,7 @@ beforeEach(async () => {
   root = join(profile.tmpDir, 'project');
   await mkdir(root);
   ensureSchema(profile.db, profile.dbPath);
-  profile.db
-    .prepare("INSERT INTO workspaces(id,path,name,created_at) VALUES(1,?,'Test project',1)")
-    .run(root);
+  insertWorkspaceRow(profile.db, 'Test project', root, 1, { id: 1 });
   registerAdmittedProjectRoot(root);
 });
 afterEach(() => {

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import type Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { createTestDb } from '../__tests__/test-db';
+import { createTestDb, insertWorkspaceRow } from '../__tests__/test-db';
 import { ensureSchema } from '../schema';
 import { acquireWorkspaceMutationShared } from '../workspace-sync-mutation-lease';
 import { MAX_MANAGED_WORKSPACE_NAME_LENGTH } from '../../shared/workspace-git-types';
@@ -22,10 +22,11 @@ describe('managed workspace lifecycle transitions', () => {
     root = mkdtempSync(join(tmpdir(), 'workspace-lifecycle-'));
     repoPath = join(root, 'workspace-a');
     mkdirSync(repoPath);
-    db.prepare(
-      `INSERT INTO workspaces (id, name, path, repo_uuid, created_at, last_opened_at)
-       VALUES (1, 'Workspace A', ?, 'workspace-a', 1, 1)`
-    ).run(repoPath);
+    insertWorkspaceRow(db, 'Workspace A', repoPath, 1, {
+      id: 1,
+      repo_uuid: 'workspace-a',
+      last_opened_at: 1,
+    });
   });
 
   afterEach(() => {
@@ -103,10 +104,7 @@ describe('managed workspace lifecycle transitions', () => {
   });
 
   it('archives registered local roots and refuses unknown and archive-while-trashed requests', async () => {
-    db.prepare(
-      `INSERT INTO workspaces (id, name, path, created_at, last_opened_at)
-       VALUES (2, 'External', '/external/workspace', 1, 1)`
-    ).run();
+    insertWorkspaceRow(db, 'External', '/external/workspace', 1, { id: 2, last_opened_at: 1 });
 
     await expect(
       transitionManagedWorkspaceLifecycle(db, {
@@ -147,10 +145,7 @@ describe('managed workspace lifecycle transitions', () => {
       })
     ).rejects.toThrow(/longer/);
 
-    db.prepare(
-      `INSERT INTO workspaces (id, name, path, created_at, last_opened_at)
-       VALUES (2, 'External', '/external/workspace', 1, 1)`
-    ).run();
+    insertWorkspaceRow(db, 'External', '/external/workspace', 1, { id: 2, last_opened_at: 1 });
     await expect(
       renameManagedWorkspace(db, { repoPath: '/external/workspace', name: 'Renamed' })
     ).resolves.toEqual({ changed: 0 });

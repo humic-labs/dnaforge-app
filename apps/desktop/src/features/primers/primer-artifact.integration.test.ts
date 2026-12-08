@@ -51,7 +51,7 @@ import type Database from 'better-sqlite3';
 import { removeOwnedLegacyPrimerBindingInDb } from '../../main/native-rich-paste-primer-bindings';
 import { primerBindingOwnershipEventId } from '../../shared/primer-artifacts/primer-binding-ownership';
 import { withRendererEntitySql } from '../../main/renderer-entity-sql';
-import { openFileTestDb } from '../../main/__tests__/test-db';
+import { openFileTestDb, insertWorkspaceRow } from '../../main/__tests__/test-db';
 import { createLimsBridgeForDb } from '../../main/__tests__/lims-bridge-for-db';
 import { saveSequenceDocumentWithLineage } from '../../main/sequence-document-save';
 import type { SequenceDocumentSaveInput } from '../../shared/sequence-edit-lineage';
@@ -270,11 +270,7 @@ beforeEach(async () => {
   );
   const bridge = createLimsTestBridge({ withOriginalProject: false });
   db = bridge.db;
-  db.prepare(`INSERT INTO workspaces (id, name, path, created_at) VALUES (1, ?, ?, ?)`).run(
-    'Primer test',
-    workspaceRoot,
-    Date.now()
-  );
+  insertWorkspaceRow(db, 'Primer test', workspaceRoot, Date.now(), { id: 1 });
   db.prepare(
     `INSERT INTO indexed_files
       (id, workspace_id, path, name, extension, size_bytes, modified_at, indexed_at)
@@ -495,9 +491,10 @@ it('recovers an interrupted primer folder move only from its recorded files and 
 
 async function recoverRelationshipFixture(foreignOwner = false) {
   db.prepare('UPDATE workspaces SET repo_uuid = ? WHERE id = 1').run('primer-owner-uuid');
-  db.prepare(
-    'INSERT INTO workspaces (id, name, path, repo_uuid, created_at) VALUES (2, ?, ?, ?, ?)'
-  ).run('Foreign owner', join(workspaceRoot, 'foreign'), 'foreign-owner-uuid', Date.now());
+  insertWorkspaceRow(db, 'Foreign owner', join(workspaceRoot, 'foreign'), Date.now(), {
+    id: 2,
+    repo_uuid: 'foreign-owner-uuid',
+  });
   const primer = await mocks.platformBridge.lims.registerEntity({
     id: 'relationship-control-primer',
     kind: 'oligo',
@@ -1677,9 +1674,7 @@ describe('primer artifact reconciliation against the real LIMS engine', () => {
     const fresh = createLimsTestBridge();
     const originalBridge = mocks.platformBridge;
     try {
-      fresh.db
-        .prepare('INSERT INTO workspaces (id, name, path, created_at) VALUES (1, ?, ?, ?)')
-        .run('Fresh restore', workspaceRoot, Date.now());
+      insertWorkspaceRow(fresh.db, 'Fresh restore', workspaceRoot, Date.now(), { id: 1 });
       mocks.platformBridge = { ...originalBridge, db: dbBridge(fresh.db), lims: fresh.lims };
       const restored = await reconcilePrimerArtifact(
         join(workspaceRoot, recovered.fields.artifact.relativePath),
@@ -3210,9 +3205,10 @@ describe('cross-project primer binding ownership', () => {
       const sourcePath = join(sourceRoot, 'pUC19.gb');
       copyFileSync(join(workspaceRoot, 'pUC19.gb'), sourcePath);
       const sourceBefore = readFileSync(sourcePath);
-      db.prepare(
-        'INSERT INTO workspaces (id, name, path, repo_uuid, created_at) VALUES (2, ?, ?, ?, ?)'
-      ).run('Separate source', sourceRoot, '3bf0edfd-5da9-42c5-bf01-e33dc3661002', Date.now());
+      insertWorkspaceRow(db, 'Separate source', sourceRoot, Date.now(), {
+        id: 2,
+        repo_uuid: '3bf0edfd-5da9-42c5-bf01-e33dc3661002',
+      });
       db.prepare(
         'INSERT INTO indexed_files (id, workspace_id, path, name, extension, size_bytes, modified_at, indexed_at) VALUES (2, 2, ?, ?, ?, ?, ?, ?)'
       ).run(sourcePath, 'pUC19.gb', 'gb', sourceBefore.length, Date.now(), Date.now());

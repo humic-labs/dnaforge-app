@@ -50,7 +50,7 @@ vi.mock('./path-allowlist', () => ({
 }));
 
 import { ipcMain, BrowserWindow } from 'electron';
-import { createTestDb } from '../__tests__/test-db';
+import { createTestDb, insertWorkspaceRow } from '../__tests__/test-db';
 import { ensureSchema } from '../schema';
 import {
   acquireWorkspaceSyncMutationLease,
@@ -71,11 +71,7 @@ beforeEach(async () => {
   await writeFile(marker, 'original');
   host.db = createTestDb();
   ensureSchema(host.db, ':memory:');
-  host.db
-    .prepare(
-      "INSERT INTO workspaces(id,name,path,repo_uuid,created_at) VALUES (7,'Owner',?,'project',1)"
-    )
-    .run(root);
+  insertWorkspaceRow(host.db, 'Owner', root, 1, { id: 7, repo_uuid: 'project' });
   host.db
     .prepare(
       `INSERT INTO workspace_sync_bindings(workspace_id,workspace_uuid,owner_account_id,

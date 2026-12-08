@@ -21,7 +21,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
 import type Database from 'better-sqlite3';
-import { createTestDb } from '../__tests__/test-db';
+import { createTestDb, insertWorkspaceRow } from '../__tests__/test-db';
 import { ensureSchema } from '../schema';
 import {
   findLargeWorkspaceFiles,
@@ -138,9 +138,12 @@ describe('importIntoManagedWorkspaceRepo (S2)', () => {
   it('gives a copied package a new identity when the source package is already cataloged in this profile', async () => {
     const sourceMetaPath = writeSourcePackage('in-place-package');
     const sourceBytes = readFileSync(sourceMetaPath, 'utf8');
-    const inPlace = db
-      .prepare('INSERT INTO workspaces (name, path, created_at) VALUES (?, ?, ?)')
-      .run('my-workspace', await realpath(source), 1).lastInsertRowid;
+    const inPlace = insertWorkspaceRow(
+      db,
+      'my-workspace',
+      await realpath(source),
+      1
+    ).lastInsertRowid;
     db.prepare(
       `INSERT INTO catalog_entities (id, type, name, locator, storage_type, status, workspace_id, created_at, updated_at)
        VALUES ('in-place-package', 'sequence', 'pUC19', 'entity://sequence/in-place-package', 'file', 'active', ?, 1, 1)`
@@ -910,11 +913,7 @@ describe('importFileIntoWorkspaceRoot ', () => {
     const recordKey = 'e'.repeat(64);
     mkdirSync(reservedRoot, { recursive: true });
     mkdirSync(journalRoot, { recursive: true });
-    db.prepare('INSERT INTO workspaces (name, path, created_at) VALUES (?, ?, ?)').run(
-      'plain-root',
-      root,
-      Date.now()
-    );
+    insertWorkspaceRow(db, 'plain-root', root, Date.now());
     const canonicalRoot = await realpath(root);
     const canonicalReservedRoot = await realpath(reservedRoot);
     const identity = await lstat(canonicalReservedRoot, { bigint: true });
@@ -951,11 +950,7 @@ describe('importFileIntoWorkspaceRoot ', () => {
     const recordKey = 'd'.repeat(64);
     mkdirSync(stagingRoot, { recursive: true });
     mkdirSync(journalRoot, { recursive: true });
-    db.prepare('INSERT INTO workspaces (name, path, created_at) VALUES (?, ?, ?)').run(
-      'plain-root',
-      root,
-      Date.now()
-    );
+    insertWorkspaceRow(db, 'plain-root', root, Date.now());
     writeFileSync(
       join(stagingRoot, '.dnaforge-quick-look-promotion.json'),
       `${JSON.stringify({ token })}\n`
@@ -993,11 +988,7 @@ describe('importFileIntoWorkspaceRoot ', () => {
     const root = join(tmp, 'plain-root');
     const journalRoot = join(tmp, 'quick-look-promotions');
     mkdirSync(root, { recursive: true });
-    db.prepare('INSERT INTO workspaces (name, path, created_at) VALUES (?, ?, ?)').run(
-      'plain-root',
-      root,
-      Date.now()
-    );
+    insertWorkspaceRow(db, 'plain-root', root, Date.now());
     const first = makeQuickLookSnapshot('first-record');
     const second = makeQuickLookSnapshot('second-record');
     await importQuickLookGenerationIntoWorkspaceRoot(
@@ -1023,11 +1014,7 @@ describe('importFileIntoWorkspaceRoot ', () => {
     const root = join(tmp, 'plain-root');
     const journalRoot = join(tmp, 'quick-look-promotions');
     mkdirSync(root, { recursive: true });
-    db.prepare('INSERT INTO workspaces (name, path, created_at) VALUES (?, ?, ?)').run(
-      'plain-root',
-      root,
-      Date.now()
-    );
+    insertWorkspaceRow(db, 'plain-root', root, Date.now());
     const first = makeQuickLookSnapshot('published-first');
     const second = makeQuickLookSnapshot('published-second');
     const promoted = await importQuickLookGenerationIntoWorkspaceRoot(
@@ -1086,11 +1073,7 @@ describe('importFileIntoWorkspaceRoot ', () => {
   it('rejects changed post-preview bytes without leaving a loose file or package', async () => {
     const root = join(tmp, 'preview-bound-root');
     mkdirSync(root, { recursive: true });
-    db.prepare('INSERT INTO workspaces (name, path, created_at) VALUES (?, ?, ?)').run(
-      'preview-bound-root',
-      root,
-      Date.now()
-    );
+    insertWorkspaceRow(db, 'preview-bound-root', root, Date.now());
     const confirmed = 'LOCUS       confirmed       8 bp    DNA\nORIGIN\n        1 acgtacgt\n//\n';
     writeFileSync(sourceFile, confirmed);
     const expectedSourceSha256 = createHash('sha256').update(confirmed).digest('hex');
@@ -1112,11 +1095,7 @@ describe('importFileIntoWorkspaceRoot ', () => {
   it('rejects changed post-preview bytes during loose-file replace without touching the target', async () => {
     const root = join(tmp, 'preview-replace-root');
     mkdirSync(root, { recursive: true });
-    db.prepare('INSERT INTO workspaces (name, path, created_at) VALUES (?, ?, ?)').run(
-      'preview-replace-root',
-      root,
-      Date.now()
-    );
+    insertWorkspaceRow(db, 'preview-replace-root', root, Date.now());
     const existing = 'LOCUS       existing        8 bp    DNA\nORIGIN\n        1 acgtacgt\n//\n';
     const confirmed = 'LOCUS       confirmed       8 bp    DNA\nORIGIN\n        1 ggggaaaa\n//\n';
     const changed = 'LOCUS       changed         8 bp    DNA\nORIGIN\n        1 ttttcccc\n//\n';
@@ -1142,11 +1121,7 @@ describe('importFileIntoWorkspaceRoot ', () => {
   it('rejects changed post-preview bytes during package replace without leaving staging files', async () => {
     const root = join(tmp, 'preview-package-replace-root');
     mkdirSync(root, { recursive: true });
-    db.prepare('INSERT INTO workspaces (name, path, created_at) VALUES (?, ?, ?)').run(
-      'preview-package-replace-root',
-      root,
-      Date.now()
-    );
+    insertWorkspaceRow(db, 'preview-package-replace-root', root, Date.now());
     const existing = 'LOCUS       existing        8 bp    DNA\nORIGIN\n        1 acgtacgt\n//\n';
     writeFileSync(sourceFile, existing);
     const first = await importFileIntoWorkspaceRoot(
@@ -1194,11 +1169,7 @@ describe('importFileIntoWorkspaceRoot ', () => {
   it('replaces an existing package through the package transaction, not direct file overwrite', async () => {
     const root = join(tmp, 'plain-root');
     mkdirSync(root, { recursive: true });
-    db.prepare('INSERT INTO workspaces (name, path, created_at) VALUES (?, ?, ?)').run(
-      'plain-root',
-      root,
-      Date.now()
-    );
+    insertWorkspaceRow(db, 'plain-root', root, Date.now());
 
     const packageRoot = join(root, 'Curated');
     const productPath = join(packageRoot, 'Curated.gb');
@@ -1293,11 +1264,7 @@ describe('importFileIntoWorkspaceRoot ', () => {
   it('copies into a non-managed known root WITHOUT committing', async () => {
     const root = join(tmp, 'plain-root');
     mkdirSync(root, { recursive: true });
-    db.prepare('INSERT INTO workspaces (name, path, created_at) VALUES (?, ?, ?)').run(
-      'plain-root',
-      root,
-      Date.now()
-    );
+    insertWorkspaceRow(db, 'plain-root', root, Date.now());
 
     const result = await importFileIntoWorkspaceRoot(
       { targetRoot: root, sourcePath: sourceFile },
@@ -1313,11 +1280,7 @@ describe('importFileIntoWorkspaceRoot ', () => {
     const root = join(tmp, 'plain-root');
     const selectedFolder = join(root, 'sequences');
     mkdirSync(selectedFolder, { recursive: true });
-    db.prepare('INSERT INTO workspaces (name, path, created_at) VALUES (?, ?, ?)').run(
-      'plain-root',
-      root,
-      Date.now()
-    );
+    insertWorkspaceRow(db, 'plain-root', root, Date.now());
 
     const result = await importFileIntoWorkspaceRoot(
       { targetRoot: selectedFolder, sourcePath: sourceFile },
@@ -1333,11 +1296,7 @@ describe('importFileIntoWorkspaceRoot ', () => {
     const root = join(tmp, 'plain-content-root');
     const sequences = join(root, 'sequences');
     mkdirSync(sequences, { recursive: true });
-    db.prepare('INSERT INTO workspaces (name, path, created_at) VALUES (?, ?, ?)').run(
-      'plain-content-root',
-      root,
-      Date.now()
-    );
+    insertWorkspaceRow(db, 'plain-content-root', root, Date.now());
 
     const result = await importContentIntoWorkspaceRoot(
       {
@@ -1384,11 +1343,7 @@ describe('importFileIntoWorkspaceRoot ', () => {
   it('publishes the complete verified Quick Look package, including original members', async () => {
     const root = join(tmp, 'plain-root');
     mkdirSync(root, { recursive: true });
-    db.prepare('INSERT INTO workspaces (name, path, created_at) VALUES (?, ?, ?)').run(
-      'plain-root',
-      root,
-      Date.now()
-    );
+    insertWorkspaceRow(db, 'plain-root', root, Date.now());
     const packageRoot = join(tmp, 'quick-look', 'package');
     const product = 'sample-f.gb';
     const original = 'contents/sample-f.dna';
@@ -1451,11 +1406,7 @@ describe('importFileIntoWorkspaceRoot ', () => {
     const symlinkTarget = join(tmp, 'symlink-target');
     mkdirSync(root, { recursive: true });
     mkdirSync(symlinkTarget, { recursive: true });
-    db.prepare('INSERT INTO workspaces (name, path, created_at) VALUES (?, ?, ?)').run(
-      'plain-root',
-      root,
-      Date.now()
-    );
+    insertWorkspaceRow(db, 'plain-root', root, Date.now());
     mkdirSync(join(root, 'reserved'));
     writeFileSync(join(root, 'reserved (1)'), 'keep this file');
     symlinkSync(
@@ -1483,11 +1434,7 @@ describe('importFileIntoWorkspaceRoot ', () => {
   it('reuses the same verified destination after a completed promotion retry', async () => {
     const root = join(tmp, 'plain-root');
     mkdirSync(root, { recursive: true });
-    db.prepare('INSERT INTO workspaces (name, path, created_at) VALUES (?, ?, ?)').run(
-      'plain-root',
-      root,
-      Date.now()
-    );
+    insertWorkspaceRow(db, 'plain-root', root, Date.now());
     const snapshot = makeQuickLookSnapshot('retry-safe');
     const deps = {
       db,
@@ -1508,11 +1455,7 @@ describe('importFileIntoWorkspaceRoot ', () => {
     const root = join(tmp, 'plain-root');
     const journalRoot = join(tmp, 'quick-look-promotions');
     mkdirSync(root, { recursive: true });
-    db.prepare('INSERT INTO workspaces (name, path, created_at) VALUES (?, ?, ?)').run(
-      'plain-root',
-      root,
-      Date.now()
-    );
+    insertWorkspaceRow(db, 'plain-root', root, Date.now());
     const snapshot = makeQuickLookSnapshot('editable');
     const deps = { db, managedRootDir: managedRoot, promotionJournalRoot: journalRoot };
     const result = await importQuickLookPackageIntoWorkspaceRoot(snapshot, root, deps);
@@ -1533,11 +1476,7 @@ describe('importFileIntoWorkspaceRoot ', () => {
     const token = 'synthetic-quick-look-recovery-token';
     mkdirSync(candidateRoot, { recursive: true });
     mkdirSync(journalRoot, { recursive: true });
-    db.prepare('INSERT INTO workspaces (name, path, created_at) VALUES (?, ?, ?)').run(
-      'plain-root',
-      root,
-      Date.now()
-    );
+    insertWorkspaceRow(db, 'plain-root', root, Date.now());
     writeFileSync(
       join(candidateRoot, '.dnaforge-quick-look-promotion.json'),
       `${JSON.stringify({ token })}\n`
@@ -1581,16 +1520,8 @@ describe('importFileIntoWorkspaceRoot ', () => {
     mkdirSync(firstRoot, { recursive: true });
     mkdirSync(candidateRoot, { recursive: true });
     mkdirSync(journalRoot, { recursive: true });
-    db.prepare('INSERT INTO workspaces (name, path, created_at) VALUES (?, ?, ?)').run(
-      'workspace-a',
-      firstRoot,
-      Date.now()
-    );
-    db.prepare('INSERT INTO workspaces (name, path, created_at) VALUES (?, ?, ?)').run(
-      'workspace-b',
-      secondRoot,
-      Date.now()
-    );
+    insertWorkspaceRow(db, 'workspace-a', firstRoot, Date.now());
+    insertWorkspaceRow(db, 'workspace-b', secondRoot, Date.now());
     writeFileSync(
       join(candidateRoot, '.dnaforge-quick-look-promotion.json'),
       `${JSON.stringify({ token })}\n`
@@ -1635,11 +1566,7 @@ describe('importFileIntoWorkspaceRoot ', () => {
     const recordKey = 'c'.repeat(64);
     mkdirSync(candidateRoot, { recursive: true });
     mkdirSync(journalRoot, { recursive: true });
-    db.prepare('INSERT INTO workspaces (name, path, created_at) VALUES (?, ?, ?)').run(
-      'plain-root',
-      root,
-      Date.now()
-    );
+    insertWorkspaceRow(db, 'plain-root', root, Date.now());
     writeFileSync(join(candidateRoot, 'user-data.txt'), 'must survive');
     const canonicalRoot = await realpath(root);
     const canonicalCandidateRoot = await realpath(candidateRoot);
@@ -1705,11 +1632,7 @@ describe('importFileIntoWorkspaceRoot ', () => {
     const recordKey = 'b'.repeat(64);
     mkdirSync(candidateRoot, { recursive: true });
     mkdirSync(journalRoot, { recursive: true });
-    db.prepare('INSERT INTO workspaces (name, path, created_at) VALUES (?, ?, ?)').run(
-      'plain-root',
-      root,
-      Date.now()
-    );
+    insertWorkspaceRow(db, 'plain-root', root, Date.now());
     writeFileSync(
       join(candidateRoot, '.dnaforge-quick-look-promotion.json'),
       `${JSON.stringify({ token })}\n`
@@ -1772,11 +1695,7 @@ describe('importFileIntoWorkspaceRoot ', () => {
   it('removes its reserved destination and publishes nothing when a package hash is wrong', async () => {
     const root = join(tmp, 'plain-root');
     mkdirSync(root, { recursive: true });
-    db.prepare('INSERT INTO workspaces (name, path, created_at) VALUES (?, ?, ?)').run(
-      'plain-root',
-      root,
-      Date.now()
-    );
+    insertWorkspaceRow(db, 'plain-root', root, Date.now());
     const packageRoot = join(tmp, 'quick-look', 'package');
     const product = 'tampered.gb';
     const marker = serializeSequencePackageDocument(

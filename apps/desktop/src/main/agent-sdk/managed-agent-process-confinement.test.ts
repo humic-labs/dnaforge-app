@@ -24,7 +24,7 @@ vi.mock('electron', () => ({
 }));
 vi.mock('../ipc/database', () => ({ getDb: () => state.db! }));
 
-import { openFileTestDb } from '../__tests__/test-db';
+import { openFileTestDb, insertWorkspaceRow } from '../__tests__/test-db';
 import { ensureSchema } from '../schema';
 import { prepareManagedAgentProcessConfinement } from './agent-process-confinement';
 
@@ -189,11 +189,11 @@ it.skipIf(process.platform !== 'darwin')(
       [project, uuid],
       [sibling, siblingUuid],
     ])
-      state.db
-        .prepare(
-          'INSERT INTO workspaces(name,path,repo_uuid,created_at,last_opened_at,access_mode) VALUES(?,?,?,1,1,?)'
-        )
-        .run('Managed project', root, repoUuid, 'writable');
+      insertWorkspaceRow(state.db, 'Managed project', root, 1, {
+        repo_uuid: repoUuid,
+        last_opened_at: 1,
+        access_mode: 'writable',
+      });
     const env = { ...process.env, HOME: state.home, CODEX_HOME: join(state.home, '.codex') };
     const packagesDirectory = join(env.CODEX_HOME, 'packages');
     const installation = join(packagesDirectory, 'provider');

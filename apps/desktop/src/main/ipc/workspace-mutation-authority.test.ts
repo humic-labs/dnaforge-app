@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { createTestDb } from '../__tests__/test-db';
+import { createTestDb, insertWorkspaceRow } from '../__tests__/test-db';
 import { ensureSchema } from '../schema';
 import {
   acquireWorkspaceMutationShared,
@@ -29,9 +29,7 @@ afterEach(() => {
 function workspaceDatabase(root: string): Database.Database {
   const db = createTestDb();
   ensureSchema(db, join(root, 'dnaforge.db'));
-  db.prepare(
-    `INSERT INTO workspaces (id, name, path, created_at, last_opened_at) VALUES (1, 'Test', ?, 1, 1)`
-  ).run(root);
+  insertWorkspaceRow(db, 'Test', root, 1, { id: 1, last_opened_at: 1 });
   database = db;
   return db;
 }

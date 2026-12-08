@@ -9,7 +9,7 @@ import {
   verifyLimsAuditHashChainInDb,
 } from '../lims-projection-rebuild';
 import { ensureSchema } from '../schema';
-import { createTestDb } from './test-db';
+import { createTestDb, insertWorkspaceRow } from './test-db';
 import type { LimsAuditRow } from '@waypoint/scientific-artifacts/shared/lims';
 
 let db: Database.Database;
@@ -21,11 +21,7 @@ beforeEach(() => {
   db = createTestDb();
   ensureSchema(db, ':memory:');
   seedOriginalProjectFixture(db);
-  db.prepare('INSERT INTO workspaces (id,name,path,repo_uuid,created_at) VALUES (7,?,?,?,1)').run(
-    'Relocated fixture',
-    currentRoot,
-    uuid
-  );
+  insertWorkspaceRow(db, 'Relocated fixture', currentRoot, 1, { id: 7, repo_uuid: uuid });
 });
 afterEach(() => db.close());
 

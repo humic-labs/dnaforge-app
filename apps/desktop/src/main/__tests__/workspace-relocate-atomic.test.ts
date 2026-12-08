@@ -4,7 +4,7 @@ vi.mock('../auth/session-store', () => ({
   getActiveStoredSession: vi.fn(async () => null),
 }));
 import type Database from 'better-sqlite3';
-import { createTestDb } from './test-db';
+import { createTestDb, insertWorkspaceRow } from './test-db';
 import { ensureSchema } from '../schema';
 import { registerLimsEntityInDb } from '../lims';
 import { assertLimsProjectionReplayParityInDb } from '../lims-projection-rebuild';
@@ -79,7 +79,7 @@ describe('relocateWorkspaceFileRefsInDb — one atomic transaction', () => {
     db = createTestDb();
     db.pragma('foreign_keys = ON');
     ensureSchema(db, ':memory:');
-    db.prepare(`INSERT INTO workspaces (id,name,path,created_at) VALUES (1,'W','/w',0)`).run();
+    insertWorkspaceRow(db, 'W', '/w', 0, { id: 1 });
   });
 
   it('(a) a single-file move rebases catalog + indexed + LIMS together; the primer binding follows the sequence id', () => {

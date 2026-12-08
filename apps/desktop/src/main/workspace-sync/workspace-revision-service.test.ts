@@ -2,7 +2,7 @@
 import type Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WorkspaceSyncBundle } from '@waypoint/share-bundle';
-import { createTestDb } from '../__tests__/test-db';
+import { createTestDb, insertWorkspaceRow } from '../__tests__/test-db';
 import { ensureSchema } from '../schema';
 import {
   selectBundleDesignIds,
@@ -17,9 +17,10 @@ let db: Database.Database;
 beforeEach(() => {
   db = createTestDb();
   ensureSchema(db, ':memory:');
-  db.prepare(
-    'INSERT INTO workspaces (id, name, path, repo_uuid, created_at) VALUES (1, ?, ?, ?, 1)'
-  ).run('Revision Workspace', '/tmp/revision-workspace', 'ws-rev-uuid');
+  insertWorkspaceRow(db, 'Revision Workspace', '/tmp/revision-workspace', 1, {
+    id: 1,
+    repo_uuid: 'ws-rev-uuid',
+  });
 });
 
 afterEach(() => {

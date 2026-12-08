@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import type Database from 'better-sqlite3';
 import type { JSONContent } from '@tiptap/core';
-import { createFileTestDb } from './__tests__/test-db';
+import { createFileTestDb, insertWorkspaceRow } from './__tests__/test-db';
 
 vi.mock('electron', () => ({
   dialog: { showErrorBox: vi.fn() },
@@ -78,11 +78,7 @@ beforeEach(async () => {
     content: document,
     sourceShape: 'new-package',
   });
-  db.prepare('INSERT INTO workspaces(id,name,path,repo_uuid,created_at) VALUES(7,?,?,?,1)').run(
-    'Project',
-    workspaceRoot,
-    'project-uuid'
-  );
+  insertWorkspaceRow(db, 'Project', workspaceRoot, 1, { id: 7, repo_uuid: 'project-uuid' });
   db.prepare(
     `INSERT INTO catalog_entities(id,type,name,locator,storage_type,workspace_id,created_at,updated_at)
      VALUES(?,'notebook','Lab notes',?,'file',7,1,1)`

@@ -26,7 +26,7 @@ vi.mock('../auth/session-store', () => ({
 }));
 
 import { ipcMain } from 'electron';
-import { createTestDb, openFileTestDb } from './test-db';
+import { createTestDb, openFileTestDb, insertWorkspaceRow } from './test-db';
 import { ensureSchema } from '../schema';
 import type { WorkspaceSyncAccessListing } from '../../shared/workspace-sync-ipc';
 import {
@@ -100,9 +100,7 @@ beforeEach(async () => {
   await mkdir(join(root, 'records'));
   host.db = createTestDb();
   ensureSchema(host.db, ':memory:');
-  host.db
-    .prepare('INSERT INTO workspaces (id,name,path,created_at) VALUES (7,?,?,1)')
-    .run('Owned project', root);
+  insertWorkspaceRow(host.db, 'Owned project', root, 1, { id: 7 });
   const schemaSnapshot = entityArtifactSchemaSnapshot(
     listLimsEntitySchemasInDb(host.db).find((schema) => schema.entityKind === 'strain')!
   );

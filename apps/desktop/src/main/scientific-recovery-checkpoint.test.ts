@@ -28,7 +28,7 @@ vi.mock('electron', () => ({
 }));
 vi.mock('./analytics', () => ({ trackEvent: vi.fn() }));
 
-import { createFileTestDb, openFileTestDb } from './__tests__/test-db';
+import { createFileTestDb, openFileTestDb, insertWorkspaceRow } from './__tests__/test-db';
 import { CURRENT_SCHEMA_VERSION, ensureSchema } from './schema';
 import { ScientificObjectStore } from './scientific-object-store';
 import { acquireWorkspaceSyncDatabaseFence } from './workspace-sync-database-fence';
@@ -92,9 +92,9 @@ async function fixture() {
   await writeFile(join(root, 'untracked.bin'), Buffer.from([0, 255, 1, 128]));
   await mkdir(join(root, 'empty'));
   const workspaceId = Number(
-    file.db
-      .prepare('INSERT INTO workspaces(name,path,repo_uuid,created_at) VALUES (?,?,?,1)')
-      .run('Checkpoint pressure', root, 'checkpoint-pressure-owner').lastInsertRowid
+    insertWorkspaceRow(file.db, 'Checkpoint pressure', root, 1, {
+      repo_uuid: 'checkpoint-pressure-owner',
+    }).lastInsertRowid
   );
   const capture = async (
     faults: ScientificRecoveryDependencies = {},
@@ -404,9 +404,7 @@ describe('complete scientific recovery checkpoint on real SQLite and native file
 
   it('rejects recovery storage located inside any registered project', async () => {
     const f = await fixture();
-    f.db
-      .prepare('INSERT INTO workspaces(name,path,repo_uuid,created_at) VALUES (?,?,?,1)')
-      .run('Profile ancestor', f.tmpDir, 'other-owner');
+    insertWorkspaceRow(f.db, 'Profile ancestor', f.tmpDir, 1, { repo_uuid: 'other-owner' });
     await expect(f.capture()).rejects.toThrow('outside every project source');
   });
 

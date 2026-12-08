@@ -5,7 +5,7 @@ import { mkdtemp, mkdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createFileTestDb } from './__tests__/test-db';
+import { createFileTestDb, insertWorkspaceRow } from './__tests__/test-db';
 import { CURRENT_SCHEMA_VERSION, ensureSchema } from './schema';
 import { publishNotebookPackageV2InMain } from './__tests__/publish-notebook-fixture';
 import { replaceNotebookProjectionFromFileInMain } from './notebook-projection-authority';
@@ -65,11 +65,7 @@ beforeEach(async () => {
     content: initial,
     sourceShape: 'new-package',
   });
-  db.prepare('INSERT INTO workspaces(id,name,path,repo_uuid,created_at) VALUES(1,?,?,?,1)').run(
-    'Project',
-    root,
-    'project-uuid'
-  );
+  insertWorkspaceRow(db, 'Project', root, 1, { id: 1, repo_uuid: 'project-uuid' });
   db.prepare(
     "INSERT INTO catalog_entities(id,type,name,locator,storage_type,workspace_id,created_at,updated_at) VALUES(?,'notebook',?,?,'file',1,1,1)"
   ).run(documentId, title, `entity://page/${documentId}`);

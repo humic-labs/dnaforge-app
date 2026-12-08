@@ -40,7 +40,7 @@ vi.mock('../ipc/database', async (importOriginal) => ({
   },
 }));
 
-import { createFileTestDb } from './test-db';
+import { createFileTestDb, insertWorkspaceRow } from './test-db';
 import { ensureSchema } from '../schema';
 import { createLimsBridgeForDb } from './lims-bridge-for-db';
 import { registerLimsIpcHandlers } from '../lims';
@@ -97,11 +97,7 @@ beforeEach(async () => {
   metadataPath = sequencePackagePaths(packageRoot).metaPath;
   productPath = join(packageRoot, 'accepted.gb');
   await mkdir(sequencePackagePaths(packageRoot).metaDir, { recursive: true });
-  fixture.db
-    .prepare(
-      "INSERT INTO workspaces(id,name,path,repo_uuid,created_at) VALUES(7,'Legacy source',?,'legacy-scope',1)"
-    )
-    .run(root);
+  insertWorkspaceRow(fixture.db, 'Legacy source', root, 1, { id: 7, repo_uuid: 'legacy-scope' });
   const bridge = createLimsBridgeForDb(fixture.db);
   const entity = await bridge.registerEntity({
     id: packageId,
@@ -206,9 +202,7 @@ it.each(['reference', 'archived', 'wrong-owner', 'wrong-file', 'developer-source
     if (condition === 'archived')
       fixture.db.prepare('UPDATE workspaces SET archived_at=2 WHERE id=7').run();
     if (condition === 'wrong-owner') {
-      fixture.db
-        .prepare("INSERT INTO workspaces(id,name,path,created_at) VALUES(8,'Other',?,1)")
-        .run(join(root, 'other'));
+      insertWorkspaceRow(fixture.db, 'Other', join(root, 'other'), 1, { id: 8 });
       fixture.db.prepare('UPDATE catalog_entities SET workspace_id=8 WHERE id=?').run(packageId);
     }
     if (condition === 'wrong-file')

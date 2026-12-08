@@ -12,7 +12,7 @@ import {
   type NativeNotebookSource,
 } from './notebook-document-owner';
 import type { NativeNotebookTableTransitionSource } from './table-document-commands';
-import { createFileTestDb } from './__tests__/test-db';
+import { createFileTestDb, insertWorkspaceRow } from './__tests__/test-db';
 import { ensureSchema } from './schema';
 import { publishNotebookPackageV2InMain } from './notebook-package-authority';
 import { readCanonicalNotebookPackage } from '../db/notebook-package-migration';
@@ -84,7 +84,7 @@ async function fixture(blocks: JSONContent[] = [inlineTable()]) {
   ensureSchema(db, dbPath);
   const root = join(await realpath(tmpDir), 'Project');
   await mkdir(root);
-  db.prepare("INSERT INTO workspaces(id,name,path,created_at) VALUES(7,'Project',?,1)").run(root);
+  insertWorkspaceRow(db, 'Project', root, 1, { id: 7 });
   const path = join(root, 'Book');
   const recordPath = join(root, 'recovery.json');
   const content: JSONContent = {

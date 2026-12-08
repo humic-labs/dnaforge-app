@@ -17,7 +17,7 @@ vi.mock('electron', () => ({
   dialog: { showErrorBox: vi.fn() },
 }));
 
-import { createTestDb } from './test-db';
+import { createTestDb, insertWorkspaceRow } from './test-db';
 import { ensureSchema } from '../schema';
 import { registerDatabaseHandlers } from '../ipc/database';
 import { registerCatalogEntityInDb } from '../catalog-entity-registration';
@@ -112,10 +112,7 @@ describe(' catalog presentation binding', () => {
     );
     db = createTestDb();
     ensureSchema(db, ':memory:');
-    db.prepare('INSERT INTO workspaces(id,name,path,created_at) VALUES(7,?,?,1)').run(
-      'Owner',
-      root
-    );
+    insertWorkspaceRow(db, 'Owner', root, 1, { id: 7 });
     state.handlers.clear();
     registerDatabaseHandlers(() => db);
   });

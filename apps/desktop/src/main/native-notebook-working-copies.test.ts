@@ -22,7 +22,7 @@ vi.mock('electron', () => ({
   dialog: { showErrorBox: vi.fn() },
 }));
 
-import { createTestDb } from './__tests__/test-db';
+import { createTestDb, insertWorkspaceRow } from './__tests__/test-db';
 import { ensureSchema } from './schema';
 import { createNativeNotebookWorkingCopies } from './native-notebook-working-copies';
 import { bindCatalogEntityFileInDb } from './catalog-file-binding';
@@ -46,10 +46,7 @@ beforeEach(async () => {
   await mkdir(root);
   db = createTestDb();
   ensureSchema(db, ':memory:');
-  db.prepare('INSERT INTO workspaces(id,name,path,created_at)VALUES(7,?,?,1)').run(
-    'Notebook project',
-    root
-  );
+  insertWorkspaceRow(db, 'Notebook project', root, 1, { id: 7 });
 });
 afterEach(async () => {
   db.close();

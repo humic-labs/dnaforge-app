@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { AjvJsonSchemaValidator } from '@modelcontextprotocol/sdk/validation/ajv-provider.js';
 import type Database from 'better-sqlite3';
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { createTestDb } from './__tests__/test-db';
+import { createTestDb, insertWorkspaceRow } from './__tests__/test-db';
 import { ensureSchema } from './schema';
 import { createNativeWorkspaceCommands } from './native-workspace-commands';
 import { createMountedCatalogSearch } from '../shared/workspace-search-catalog';
@@ -21,7 +21,7 @@ beforeEach(() => {
   root = realpathSync(mkdtempSync(join(tmpdir(), 'native-workspace-search-')));
   db = createTestDb();
   ensureSchema(db, ':memory:');
-  db.prepare("INSERT INTO workspaces(id,name,path,created_at) VALUES(1,'Admitted',?,1)").run(root);
+  insertWorkspaceRow(db, 'Admitted', root, 1, { id: 1 });
   db.prepare(
     "INSERT INTO catalog_entities(id,type,name,locator,storage_type,workspace_id,created_at,updated_at) VALUES('sequence-one','sequence','Sample plasmid','entity://fixture/sequence-one','file',1,1,1)"
   ).run();

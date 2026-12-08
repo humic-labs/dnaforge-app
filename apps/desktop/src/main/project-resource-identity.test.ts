@@ -15,7 +15,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type Database from 'better-sqlite3';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { createTestDb } from './__tests__/test-db';
+import { createTestDb, insertWorkspaceRow } from './__tests__/test-db';
 import { ensureSchema } from './schema';
 import {
   ensureProjectResourceIdentityInMain,
@@ -54,9 +54,7 @@ describe('portable project identity for table references', () => {
     const path = join(electronPaths.home, `project-${++index}`);
     await mkdir(path);
     await writeFile(join(path, 'Original.txt'), 'Exact original bytes\r\n');
-    const row = db
-      .prepare('INSERT INTO workspaces(name,path,created_at,access_mode) VALUES(?,?,1,?)')
-      .run(`Project ${index}`, path, 'writable');
+    const row = insertWorkspaceRow(db, `Project ${index}`, path, 1, { access_mode: 'writable' });
     return { path, id: Number(row.lastInsertRowid), marker: join(path, '.forge', 'project.json') };
   }
   const deps = () => ({ db, managedRootDir, protectedAppDataRoot: electronPaths.userData });
@@ -130,9 +128,7 @@ describe('portable project identity for table references', () => {
       join(path, MANAGED_WORKSPACE_MARKER),
       JSON.stringify({ schema: 1, workspaceUuid: id })
     );
-    db.prepare(
-      'INSERT INTO workspaces(name,path,repo_uuid,created_at,access_mode) VALUES(?,?,?,1,?)'
-    ).run('Managed identity', path, id, 'writable');
+    insertWorkspaceRow(db, 'Managed identity', path, 1, { repo_uuid: id, access_mode: 'writable' });
     expect(
       await ensureProjectResourceIdentityInMain({ workspaceRoot: path }, deps())
     ).toMatchObject({ projectId: id, source: 'managed' });

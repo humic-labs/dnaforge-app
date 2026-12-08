@@ -15,7 +15,7 @@ import type Database from 'better-sqlite3';
 import { HostedNativeToolBroker, hostedNativeScratchSegment } from './hosted-native-tool-broker';
 import { withHostedNativeWritablePaths } from './hosted-native-write-admission';
 import { assertSafePath, assertSafeWritablePath } from './ipc/path-allowlist';
-import { createTestDb } from './__tests__/test-db';
+import { createTestDb, insertWorkspaceRow } from './__tests__/test-db';
 import { ensureSchema } from './schema';
 import {
   acquireWorkspaceSyncMutationLease,
@@ -70,10 +70,7 @@ beforeEach(async () => {
   await mkdir(scratch);
   db = createTestDb();
   ensureSchema(db, ':memory:');
-  db.prepare('INSERT INTO workspaces(id,name,path,created_at) VALUES(7,?,?,1)').run(
-    'Project',
-    workspace
-  );
+  insertWorkspaceRow(db, 'Project', workspace, 1, { id: 7 });
   broker = new HostedNativeToolBroker({
     authorizeTurn: async () => ({ workspacePath: workspace }),
     confirmDestructiveFile: async () => 'once',
@@ -157,9 +154,7 @@ describe('Hosted native workspace write admission', () => {
   it('refuses writable-cwd moves into a protected nested project and follows canonical aliases', async () => {
     const nested = join(workspace, 'reference');
     await mkdir(nested);
-    db.prepare(
-      "INSERT INTO workspaces(id,name,path,access_mode,created_at) VALUES(8,'Reference',?,'reference',1)"
-    ).run(nested);
+    insertWorkspaceRow(db, 'Reference', nested, 1, { id: 8, access_mode: 'reference' });
     const source = join(workspace, 'source.txt');
     await writeFile(source, 'retained');
     await expect(

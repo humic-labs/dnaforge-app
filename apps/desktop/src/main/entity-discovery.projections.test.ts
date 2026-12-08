@@ -9,7 +9,7 @@ import {
   resolveNotebookEntityTargets,
   searchNotebookEntityTargets,
 } from './resolve-notebook-entity-targets';
-import { createTestDb } from './__tests__/test-db';
+import { createTestDb, insertWorkspaceRow } from './__tests__/test-db';
 import {
   entityDiscoveryTypesInDb,
   resolveEntitiesInDb,
@@ -140,9 +140,7 @@ async function withPrimerInventory(
   const db = createTestDb();
   try {
     ensureSchema(db, ':memory:');
-    db.prepare(
-      "INSERT INTO workspaces(id,name,path,repo_uuid,created_at) VALUES(1,'Project',?,'project',1)"
-    ).run(root);
+    insertWorkspaceRow(db, 'Project', root, 1, { id: 1, repo_uuid: 'project' });
     const file = join(root, 'one.primer.json');
     const artifact = await buildPrimerArtifact({
       id: 'original',

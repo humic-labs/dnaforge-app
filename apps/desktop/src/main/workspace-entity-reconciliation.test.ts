@@ -24,7 +24,7 @@ import {
   entityArtifactSchemaSnapshot,
   parseEntityArtifact,
 } from '../shared/entity-artifact';
-import { createTestDb } from './__tests__/test-db';
+import { createTestDb, insertWorkspaceRow } from './__tests__/test-db';
 import { ensureSchema } from './schema';
 import { seedLimsBuiltinsInDb } from './lims-engine-core';
 import { readLimsAuditExportRowsFromWorkspace } from './lims-git-export';
@@ -47,9 +47,10 @@ beforeEach(() => {
   db = createTestDb();
   ensureSchema(db, ':memory:');
   seedLimsBuiltinsInDb(db);
-  db.prepare(
-    'INSERT INTO workspaces (id, name, path, repo_uuid, created_at) VALUES (1, ?, ?, ?, 1)'
-  ).run('Test Workspace', workspaceRoot, 'ws-reconcile-uuid');
+  insertWorkspaceRow(db, 'Test Workspace', workspaceRoot, 1, {
+    id: 1,
+    repo_uuid: 'ws-reconcile-uuid',
+  });
 });
 
 afterEach(() => {

@@ -5,7 +5,7 @@ vi.mock('electron', () => ({
   dialog: { showErrorBox: vi.fn() },
 }));
 
-import { createFileTestDb } from './test-db';
+import { createFileTestDb, insertWorkspaceRow } from './test-db';
 import { ensureSchema } from '../schema';
 import {
   acknowledgeWorkspaceSyncUpload,
@@ -27,11 +27,7 @@ describe('workspace sync transition authority', () => {
         `INSERT INTO workspace_sync_device (id, device_id, created_at, updated_at) VALUES (1, 'device', 1, 1)`
       )
       .run();
-    file.db
-      .prepare(
-        `INSERT INTO workspaces (id, name, path, created_at) VALUES (1, 'Fixture', '/tmp/sync-authority', 1)`
-      )
-      .run();
+    insertWorkspaceRow(file.db, 'Fixture', '/tmp/sync-authority', 1, { id: 1 });
     file.db
       .prepare(
         `INSERT INTO workspace_sync_bindings (workspace_id, workspace_uuid, owner_account_id, enabled, created_at, updated_at) VALUES (1, 'workspace', 'account', 1, 1, 1)`

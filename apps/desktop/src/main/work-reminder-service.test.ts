@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { it, expect, vi } from 'vitest';
 import { workTimeFromInput } from '@waypoint/domain-services';
-import { createFileTestDb, openFileTestDb } from './__tests__/test-db';
+import { createFileTestDb, openFileTestDb, insertWorkspaceRow } from './__tests__/test-db';
 import { ensureSchema } from './schema';
 import { mutateWorkTask } from './work-task-store';
 import { visibleWorkProjects } from './work-task-projects';
@@ -37,9 +37,7 @@ it('retains inbox and OS intent independently and never resumes after an unknown
     ensureSchema(f.db, f.dbPath);
     const root = join(await realpath(f.tmpDir), 'project');
     await mkdir(root);
-    f.db
-      .prepare('INSERT INTO workspaces(name,path,repo_uuid,created_at) VALUES(?,?,?,1)')
-      .run('Recorded', root, randomUUID());
+    insertWorkspaceRow(f.db, 'Recorded', root, 1, { repo_uuid: randomUUID() });
     const project = visibleWorkProjects(f.db, root)[0]!;
     const start = Date.UTC(2028, 0, 7, 12),
       fire = start + 60000;
@@ -193,9 +191,7 @@ it('confirms the exact stored refusal after restart and keeps a previously inter
     ensureSchema(f.db, f.dbPath);
     const root = join(await realpath(f.tmpDir), 'project');
     await mkdir(root);
-    f.db
-      .prepare('INSERT INTO workspaces(name,path,repo_uuid,created_at) VALUES(?,?,?,1)')
-      .run('Dates', root, randomUUID());
+    insertWorkspaceRow(f.db, 'Dates', root, 1, { repo_uuid: randomUUID() });
     const project = visibleWorkProjects(f.db, root)[0]!;
     const input = {
       workspaceRoot: root,
@@ -275,9 +271,7 @@ it('keeps restored reminders suspended and retires queued deliveries before expl
     ensureSchema(f.db, f.dbPath);
     const root = join(await realpath(f.tmpDir), 'project');
     await mkdir(root);
-    f.db
-      .prepare('INSERT INTO workspaces(name,path,repo_uuid,created_at) VALUES(?,?,?,1)')
-      .run('Archive test', root, randomUUID());
+    insertWorkspaceRow(f.db, 'Archive test', root, 1, { repo_uuid: randomUUID() });
     const project = visibleWorkProjects(f.db, root)[0]!;
     const start = Date.UTC(2028, 0, 7, 12),
       fire = start + 120000;

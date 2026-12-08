@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, mkdir, readFile, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative } from 'node:path';
-import { createTestDb } from './test-db';
+import { createTestDb, insertWorkspaceRow } from './test-db';
 import { ensureSchema } from '../schema';
 import { NativeFileDocumentOwner, type NativeFileDocumentRecord } from '../file-document-owner';
 import {
@@ -30,9 +30,7 @@ export async function tableCommandFixture(fixtureOptions: { nativeIdentityPrefix
   identityTestPaths.userData = userData;
   const db = createTestDb();
   ensureSchema(db, ':memory:');
-  db.prepare(
-    "INSERT INTO workspaces(name,path,created_at,access_mode) VALUES(?,?,1,'writable')"
-  ).run('Project', workspaceRoot);
+  insertWorkspaceRow(db, 'Project', workspaceRoot, 1, { access_mode: 'writable' });
   const roots = [workspaceRoot];
   const records = new Map<string, NativeFileDocumentRecord>();
   let failReconcile = false;

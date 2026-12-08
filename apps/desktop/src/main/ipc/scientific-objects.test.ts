@@ -11,7 +11,7 @@ import { defineScientificAssemblyDraft } from '@waypoint/scientific-objects';
 import { serializeGenBank } from '@waypoint/sequence-utils';
 import { parseResourceId } from '@waypoint/workspace-revisions';
 import { workspaceScopeKey } from '../../shared/workspace-scoped-identity';
-import { createFileTestDb } from '../__tests__/test-db';
+import { createFileTestDb, insertWorkspaceRow } from '../__tests__/test-db';
 import { ensureSchema } from '../schema';
 import { ScientificObjectStore } from '../scientific-object-store';
 import { submitScientificWorkspace } from '../scientific-workspace-service';
@@ -75,9 +75,7 @@ async function fixture() {
   const root = join(f.tmpDir, 'project');
   await mkdir(root);
   const workspaceId = Number(
-    f.db
-      .prepare('INSERT INTO workspaces (name, path, repo_uuid, created_at) VALUES (?, ?, ?, ?)')
-      .run('Science', root, 'scientific-ipc', 1).lastInsertRowid
+    insertWorkspaceRow(f.db, 'Science', root, 1, { repo_uuid: 'scientific-ipc' }).lastInsertRowid
   );
   registerScientificObjectHandlers(() => f.db);
   const handler = handlers.get('scientificObjects:submit');

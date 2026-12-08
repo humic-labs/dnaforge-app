@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import type Database from 'better-sqlite3';
-import { createTestDb } from '../__tests__/test-db';
+import { createTestDb, insertWorkspaceRow } from '../__tests__/test-db';
 import { ensureSchema } from '../schema';
 import { purgeExpiredTrashedWorkspaces, purgeTrashedWorkspaceByUuid } from './trash';
 import { transitionManagedWorkspaceLifecycle } from './lifecycle';
@@ -40,12 +40,9 @@ describe('trash purge', () => {
     const originalPath = join(managedRoot, 'uuid-original', 'repo');
     mkdirSync(originalPath, { recursive: true });
     writeFileSync(join(originalPath, 'keep.txt'), 'Original project bytes');
-    const original = db
-      .prepare(
-        `INSERT INTO workspaces (name,path,repo_uuid,created_at)
-       VALUES ('My Project',?,'uuid-original',1)`
-      )
-      .run(originalPath);
+    const original = insertWorkspaceRow(db, 'My Project', originalPath, 1, {
+      repo_uuid: 'uuid-original',
+    });
     rememberOriginalDefaultProject(db, Number(original.lastInsertRowid));
   });
 
@@ -58,10 +55,12 @@ describe('trash purge', () => {
     const repoPath = join(root, uuid, 'repo');
     mkdirSync(repoPath, { recursive: true });
     writeFileSync(join(repoPath, 'ordinary.txt'), 'ordinary bytes\n');
-    db.prepare(
-      `INSERT INTO workspaces (name, path, repo_uuid, origin_path, created_at, last_opened_at, trashed_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`
-    ).run(uuid, repoPath, uuid, `/origin/${uuid}`, 1, 1, trashedAt);
+    insertWorkspaceRow(db, uuid, repoPath, 1, {
+      repo_uuid: uuid,
+      origin_path: `/origin/${uuid}`,
+      last_opened_at: 1,
+      trashed_at: trashedAt,
+    });
     return repoPath;
   }
 
@@ -285,15 +284,17 @@ describe('trash purge', () => {
     const now = 100 * RETENTION;
 
     mkdirSync(join(managedRoot, 'uuid-active', 'repo'), { recursive: true });
-    db.prepare(
-      `INSERT INTO workspaces (name, path, repo_uuid, origin_path, created_at, archived_at)
-       VALUES (?, ?, ?, ?, ?, ?)`
-    ).run('active', join(managedRoot, 'uuid-active', 'repo'), 'uuid-active', '/o/a', 1, null);
+    insertWorkspaceRow(db, 'active', join(managedRoot, 'uuid-active', 'repo'), 1, {
+      repo_uuid: 'uuid-active',
+      origin_path: '/o/a',
+      archived_at: null,
+    });
     mkdirSync(join(managedRoot, 'uuid-arch', 'repo'), { recursive: true });
-    db.prepare(
-      `INSERT INTO workspaces (name, path, repo_uuid, origin_path, created_at, archived_at)
-       VALUES (?, ?, ?, ?, ?, ?)`
-    ).run('arch', join(managedRoot, 'uuid-arch', 'repo'), 'uuid-arch', '/o/b', 1, 1);
+    insertWorkspaceRow(db, 'arch', join(managedRoot, 'uuid-arch', 'repo'), 1, {
+      repo_uuid: 'uuid-arch',
+      origin_path: '/o/b',
+      archived_at: 1,
+    });
 
     const result = await purgeExpiredTrashedWorkspaces(db, managedRoot, now);
     expect(result.purged).toEqual([]);
@@ -316,10 +317,11 @@ describe('trash purge', () => {
     const outsideRepo = join(tmp, 'not-managed', 'repo');
     mkdirSync(outsideRepo, { recursive: true });
     writeFileSync(join(outsideRepo, 'x.gb'), 'x');
-    db.prepare(
-      `INSERT INTO workspaces (name, path, repo_uuid, origin_path, created_at, trashed_at)
-       VALUES (?, ?, ?, ?, ?, ?)`
-    ).run('evil', outsideRepo, 'uuid-evil', '/o', 1, now - RETENTION - DAY);
+    insertWorkspaceRow(db, 'evil', outsideRepo, 1, {
+      repo_uuid: 'uuid-evil',
+      origin_path: '/o',
+      trashed_at: now - RETENTION - DAY,
+    });
 
     await expect(purgeExpiredTrashedWorkspaces(db, managedRoot, now)).rejects.toThrow(
       /not under the managed container/
@@ -337,10 +339,11 @@ describe('trash purge', () => {
     mkdirSync(managedRoot, { recursive: true });
     writeFileSync(join(outside, 'repo', 'keep.gb'), 'KEEP');
     symlinkSync(outside, linkedWorkspace);
-    db.prepare(
-      `INSERT INTO workspaces (name, path, repo_uuid, origin_path, created_at, trashed_at)
-       VALUES (?, ?, ?, ?, ?, ?)`
-    ).run('linked', join(linkedWorkspace, 'repo'), 'uuid-link', '/o', 1, now - RETENTION - DAY);
+    insertWorkspaceRow(db, 'linked', join(linkedWorkspace, 'repo'), 1, {
+      repo_uuid: 'uuid-link',
+      origin_path: '/o',
+      trashed_at: now - RETENTION - DAY,
+    });
 
     await expect(purgeExpiredTrashedWorkspaces(db, managedRoot, now)).rejects.toThrow(
       /resolved path escapes/

@@ -5,7 +5,13 @@ import type { WorkspaceSyncRecoveryTelemetryEvent } from '../workspace-sync-reco
 import type { WorkspaceSyncEnablementTelemetryEvent } from '../workspace-sync-enablement-telemetry';
 import type { WorkspaceSyncRecoveryCandidateIntent } from '../workspace-sync-recovery-candidate';
 import type { PostHogOptions } from 'posthog-node';
-import { createFileTestDb, createTestDb, openFileTestDb, openReadonlyFileTestDb } from './test-db';
+import {
+  createFileTestDb,
+  createTestDb,
+  openFileTestDb,
+  openReadonlyFileTestDb,
+  insertWorkspaceRow,
+} from './test-db';
 import type { CommittedOptionalAnalyticsReceipt } from '../analytics-outbox';
 import type { FeedbackReceipt } from '../../shared/feedback';
 import { CLOSED_BETA_EVENT_VERSIONS } from '../../shared/analytics-registry.generated';
@@ -2046,9 +2052,11 @@ describe('analytics main process', () => {
       );
       put.run('analytics_consent', 'true', 0);
       put.run('analytics_consent_version', '3', 0);
-      db.prepare(
-        `INSERT INTO workspaces (id,name,path,repo_uuid,created_at,last_opened_at) VALUES (1,'PRIVATE_RESTORE','/private/restore','private-workspace',1,1)`
-      ).run();
+      insertWorkspaceRow(db, 'PRIVATE_RESTORE', '/private/restore', 1, {
+        id: 1,
+        repo_uuid: 'private-workspace',
+        last_opened_at: 1,
+      });
       mockGetDb.mockReturnValue(db);
       const analytics = await initialize();
       const metrics = await import('../workspace-sync-restore-telemetry');
@@ -2359,9 +2367,13 @@ describe('analytics main process', () => {
         '3',
         0
       );
-      db.prepare(
-        `INSERT INTO workspaces (id,name,path,repo_uuid,created_at,last_opened_at) VALUES (1,'PRIVATE_CLASSIFICATION_PROJECT','/private/classification/project','workspace-a',1,1)`
-      ).run();
+      insertWorkspaceRow(
+        db,
+        'PRIVATE_CLASSIFICATION_PROJECT',
+        '/private/classification/project',
+        1,
+        { id: 1, repo_uuid: 'workspace-a', last_opened_at: 1 }
+      );
       mockGetDb.mockReturnValue(db);
       const analytics = await import('../analytics');
       const metrics = await import('../workspace-sync-enablement-telemetry');
@@ -2444,10 +2456,11 @@ describe('analytics main process', () => {
         '3',
         0
       );
-      db.prepare(
-        `INSERT INTO workspaces (id,name,path,repo_uuid,created_at,last_opened_at)
-         VALUES (1,'PRIVATE_ENABLE_PROJECT','/private/enable/project','workspace-a',1,1)`
-      ).run();
+      insertWorkspaceRow(db, 'PRIVATE_ENABLE_PROJECT', '/private/enable/project', 1, {
+        id: 1,
+        repo_uuid: 'workspace-a',
+        last_opened_at: 1,
+      });
       mockGetDb.mockReturnValue(db);
       const analytics = await initialize();
       const metrics = await import('../workspace-sync-enablement-telemetry');

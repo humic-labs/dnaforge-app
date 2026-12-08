@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, writeFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createFileTestDb } from './__tests__/test-db';
+import { createFileTestDb, insertWorkspaceRow } from './__tests__/test-db';
 import { ensureSchema } from './schema';
 import { registerAdmittedProjectRoot } from './admitted-project-roots';
 import {
@@ -25,9 +25,7 @@ beforeEach(async () => {
   root = join(profile.tmpDir, 'project');
   await mkdir(root);
   ensureSchema(profile.db, profile.dbPath);
-  profile.db
-    .prepare("INSERT INTO workspaces(id,path,name,created_at) VALUES(1,?,'Test project',1)")
-    .run(root);
+  insertWorkspaceRow(profile.db, 'Test project', root, 1, { id: 1 });
   registerAdmittedProjectRoot(root);
 });
 afterEach(() => profile.cleanup());
@@ -122,9 +120,7 @@ describe('prepared catalog discovery', () => {
     await mkdir(nested);
     const path = join(nested, 'reads.fastq');
     await writeFile(path, '@local\nAAAA\n+\nIIII\n');
-    profile.db
-      .prepare("INSERT INTO workspaces(id,path,name,created_at) VALUES(2,?,'Child',1)")
-      .run(nested);
+    insertWorkspaceRow(profile.db, 'Child', nested, 1, { id: 2 });
     registerAdmittedProjectRoot(nested);
     const batch = await prepareLooseCatalogFiles(
       profile.db,

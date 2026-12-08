@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type Database from 'better-sqlite3';
 import type { OptionalTelemetryOrigin } from '../shared/analytics-types';
 import { ensureSchema } from './schema';
-import { createFileTestDb, openReadonlyFileTestDb } from './__tests__/test-db';
+import { createFileTestDb, openReadonlyFileTestDb, insertWorkspaceRow } from './__tests__/test-db';
 import {
   acceptWorkspaceSyncRestoreTelemetry as accept,
   configureWorkspaceSyncRestoreTelemetry as configure,
@@ -62,9 +62,11 @@ describe('committed native restore telemetry', () => {
     file = createFileTestDb('restore-committed');
     db = file.db;
     ensureSchema(db, file.dbPath);
-    db.prepare(
-      `INSERT INTO workspaces (id,name,path,repo_uuid,created_at,last_opened_at) VALUES (1,'PRIVATE_PROJECT','/private/project','private-workspace',1,1)`
-    ).run();
+    insertWorkspaceRow(db, 'PRIVATE_PROJECT', '/private/project', 1, {
+      id: 1,
+      repo_uuid: 'private-workspace',
+      last_opened_at: 1,
+    });
     account = 'account-a';
     origin = ORIGIN;
     events = new Map();

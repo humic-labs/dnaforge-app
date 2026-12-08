@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { serializeSequenceForInPlaceSave } from '@waypoint/sequence-utils';
 import type { ManagedDocumentSelection } from '@waypoint/domain-services';
-import { createFileTestDb } from './__tests__/test-db';
+import { createFileTestDb, insertWorkspaceRow } from './__tests__/test-db';
 import { ensureSchema } from './schema';
 import { registerDatabaseHandlers } from './ipc/database';
 import { NativeAnnotationDocumentOwner } from './native-annotation-document-owner';
@@ -137,11 +137,11 @@ beforeEach(async () => {
     ],
   ])
     execFileSync('git', ['-C', root, ...args]);
-  database.db
-    .prepare(
-      "INSERT INTO workspaces(id,name,path,repo_uuid,created_at,last_opened_at) VALUES(7,'Annotation owner',?,'project-7',1,1)"
-    )
-    .run(root);
+  insertWorkspaceRow(database.db, 'Annotation owner', root, 1, {
+    id: 7,
+    repo_uuid: 'project-7',
+    last_opened_at: 1,
+  });
   database.db
     .prepare(
       "INSERT INTO catalog_entities(id,type,name,locator,storage_type,workspace_id,created_at,updated_at) VALUES(?,'sequence','Sequence',?,'file',7,1,1)"

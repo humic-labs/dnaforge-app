@@ -7,7 +7,7 @@ vi.mock('../auth/session-store', () => ({
   getActiveStoredSession: vi.fn(async () => null),
 }));
 import type Database from 'better-sqlite3';
-import { createTestDb } from './test-db';
+import { createTestDb, insertWorkspaceRow } from './test-db';
 import { ensureSchema } from '../schema';
 import { registerLimsEntityInDb } from '../lims';
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }));
@@ -98,7 +98,7 @@ describe('relinkMovedEntityFile — external (Finder / git mv / agent) move conv
     testDb.pragma('foreign_keys = ON');
     ensureSchema(testDb, ':memory:');
     ws = mkdtempSync(join(tmpdir(), 'reloc-ext-'));
-    testDb.prepare(`INSERT INTO workspaces (id,name,path,created_at) VALUES (1,'W',?,0)`).run(ws);
+    insertWorkspaceRow(testDb, 'W', ws, 0, { id: 1 });
     ({ relinkMovedEntityFile } = createWorkspaceRelocationTestOwner(testDb, ws));
     oldPath = join(ws, 'old.gb');
     newPath = join(ws, 'sub-moved.gb');

@@ -10,7 +10,7 @@ vi.mock('electron', () => ({
 
 import type Database from 'better-sqlite3';
 import { ensureSchema } from '../schema';
-import { createTestDb } from './test-db';
+import { createTestDb, insertWorkspaceRow } from './test-db';
 import {
   queryLimsRegistrySummariesInDb,
   registerLimsEntityInDb,
@@ -22,9 +22,7 @@ let db: Database.Database;
 let originalProjectId: number;
 
 function createWorkspace(name: string, path: string): number {
-  const info = db
-    .prepare(`INSERT INTO workspaces (name, path, created_at) VALUES (?, ?, ?)`)
-    .run(name, path, Date.now());
+  const info = insertWorkspaceRow(db, name, path, Date.now());
   return Number(info.lastInsertRowid);
 }
 

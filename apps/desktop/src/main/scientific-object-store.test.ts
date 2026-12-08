@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createFileTestDb, openFileTestDb } from './__tests__/test-db';
+import { createFileTestDb, openFileTestDb, insertWorkspaceRow } from './__tests__/test-db';
 import {
   parseOperationId,
   parseResourceId,
@@ -56,9 +56,9 @@ function fixture() {
   cleanups.push(file.cleanup);
   ensureSchema(file.db, file.dbPath);
   const workspaceId = Number(
-    file.db
-      .prepare('INSERT INTO workspaces (name, path, repo_uuid, created_at) VALUES (?, ?, ?, ?)')
-      .run('Science', `${file.tmpDir}/project`, 'scientific-project', 1).lastInsertRowid
+    insertWorkspaceRow(file.db, 'Science', `${file.tmpDir}/project`, 1, {
+      repo_uuid: 'scientific-project',
+    }).lastInsertRowid
   );
   const store = new ScientificObjectStore(file.db, workspaceId);
   return { ...file, store, workspaceId };
@@ -401,9 +401,8 @@ describe('scientific SQLite acceptance', () => {
   it('scopes identical object and operation IDs to their owning workspace', () => {
     const f = initial();
     const workspaceId = Number(
-      f.db
-        .prepare('INSERT INTO workspaces (name, path, repo_uuid, created_at) VALUES (?, ?, ?, ?)')
-        .run('Other', `${f.tmpDir}/other`, 'other-project', 1).lastInsertRowid
+      insertWorkspaceRow(f.db, 'Other', `${f.tmpDir}/other`, 1, { repo_uuid: 'other-project' })
+        .lastInsertRowid
     );
     const other = new ScientificObjectStore(f.db, workspaceId),
       entry = create('primer', { ...primer, bases: 'TTTT' });
