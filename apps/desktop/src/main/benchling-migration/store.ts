@@ -970,12 +970,6 @@ export class MigrationStore {
       .run(runId, object.id, JSON.stringify(object));
   }
 
-  putSourceObjects(runId: string, objects: readonly SourceObject[]): void {
-    this.db.transaction(() => {
-      this.putSourceObjectsInCurrentTransaction(runId, objects);
-    })();
-  }
-
   private putSourceObjectsInCurrentTransaction(
     runId: string,
     objects: readonly SourceObject[]
@@ -1169,18 +1163,6 @@ export class MigrationStore {
       )
       .run(runId, sourceObject.id, JSON.stringify(sourceObject));
     return 'inserted';
-  }
-
-  getPersistedScientificContentSha256(
-    runId: string,
-    sourceObjectId: string
-  ): `sha256:${string}` | null {
-    const existing = this.db
-      .prepare('SELECT body_json FROM source_object WHERE run_id = ? AND source_object_id = ?')
-      .get(runId, sourceObjectId) as { body_json: string } | undefined;
-    if (!existing) return null;
-    const sourceObject = JSON.parse(existing.body_json) as SourceObject;
-    return scientificSourceObjectSha256(sourceObject);
   }
 
   putImportDecision(runId: string, actionId: string, decision: ImportDecision): void {
@@ -1565,17 +1547,6 @@ export class MigrationStore {
     })();
   }
 
-  getLinkedItemRecoveryCapture(runId: string, captureId: string): LinkedItemRecoveryCapture | null {
-    const row = this.db
-      .prepare(
-        `SELECT id, run_id, attempt_id, artifact_id, source_object_id, snapshot_part_id, body_json
-         FROM linked_item_recovery_capture
-         WHERE run_id = ? AND id = ?`
-      )
-      .get(runId, captureId) as LinkedItemRecoveryCaptureSqliteRow | undefined;
-    return row ? parseLinkedItemRecoveryCaptureRow(row) : null;
-  }
-
   listLinkedItemRecoveryCaptures(runId: string, attemptId?: string): LinkedItemRecoveryCapture[] {
     const rows = (
       attemptId === undefined
@@ -1905,12 +1876,6 @@ export class MigrationStore {
     )
       throw new Error('Projection source snapshot integrity mismatch.');
     return source as SourceObject;
-  }
-
-  appendProjectionReceipts(receipts: readonly ProjectionReceipt[]): void {
-    this.db.transaction(() => {
-      for (const receipt of receipts) this.appendProjectionReceipt(receipt);
-    })();
   }
 
   commitLocalProjection(input: {

@@ -433,37 +433,6 @@ export class ContentArchive {
     return { sha256, size, path: destinationPath };
   }
 
-  async putBuffer(content: Uint8Array): Promise<ContentBlobReceipt> {
-    const buffer = Buffer.from(content);
-    const sha256 = createHash('sha256').update(buffer).digest('hex');
-    const size = buffer.byteLength;
-    const destinationPath = this.blobPath(sha256);
-
-    try {
-      await stat(destinationPath);
-      await this.assertExistingBlob(destinationPath, sha256, size);
-      return { sha256, size, path: destinationPath };
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-    }
-
-    const temporaryDirectory = resolve(this.rootDirectory, 'incoming');
-    await mkdir(temporaryDirectory, { recursive: true });
-    const temporaryPath = resolve(temporaryDirectory, `${randomUUID()}.blob`);
-    const handle = await open(temporaryPath, 'wx', 0o600);
-    try {
-      await handle.writeFile(buffer);
-      await handle.sync();
-    } catch (error) {
-      await handle.close().catch(() => undefined);
-      await unlink(temporaryPath).catch(() => undefined);
-      throw error;
-    }
-    await handle.close();
-
-    return this.persistTemporaryBlob(temporaryPath, sha256, size);
-  }
-
   async putStream(
     content: AsyncIterable<Uint8Array>,
     options: Readonly<ContentBlobIngestionOptions> = {}

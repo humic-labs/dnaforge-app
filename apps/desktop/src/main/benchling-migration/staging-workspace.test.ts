@@ -11,6 +11,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { Readable } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('electron', () => ({
@@ -96,11 +97,11 @@ function passingReport(run: MigrationRun): ValidationReport {
 async function seedUnlockSourceEvidence(run: MigrationRun, store: MigrationStore): Promise<void> {
   if (!run.binding) throw new Error('Unlock source evidence requires a confirmed binding.');
   const archive = new ContentArchive(join(run.workspacePath, '.dnaforge', 'migration', 'archive'));
-  const manifestBlob = await archive.putBuffer(
-    Buffer.from(`immutable normalized source evidence for ${run.id}`)
+  const manifestBlob = await archive.putStream(
+    Readable.from([Buffer.from(`immutable normalized source evidence for ${run.id}`)])
   );
-  const partBlob = await archive.putBuffer(
-    Buffer.from(`immutable raw snapshot part for ${run.id}`)
+  const partBlob = await archive.putStream(
+    Readable.from([Buffer.from(`immutable raw snapshot part for ${run.id}`)])
   );
   const partId = `unlock-part-${run.workspaceId}`;
   const sourceObjectId = run.scope.kind === 'file' ? run.scope.source.id : 'source-evidence';
