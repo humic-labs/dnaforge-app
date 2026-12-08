@@ -641,36 +641,7 @@ describe('AlignmentDrawerContent', () => {
   });
 
   describe('+ New full add-flow', () => {
-    it('renders pending files in the inline form when the picker returns selections', () => {
-      mockVerificationState = undefined;
-      const pendingFiles = [
-        { path: '/runs/clone-1.ab1', name: 'clone-1.ab1' },
-        { path: '/runs/clone-2.ab1', name: 'clone-2.ab1' },
-      ];
-
-      render(
-        <AlignmentDrawerContent
-          documentId={documentId}
-          sourcePath={referencePath}
-          referenceName={referenceName}
-          pendingFiles={pendingFiles}
-          onAddFiles={vi.fn()}
-          onClearPendingFiles={vi.fn()}
-        />
-      );
-
-      expect(screen.getByText(/New Alignment Session/i)).toBeInTheDocument();
-
-      expect(screen.getByText(/Files to align \(2\)/i)).toBeInTheDocument();
-
-      expect(screen.getByText(/clone-1\.ab1/)).toBeInTheDocument();
-      expect(screen.getByText(/clone-2\.ab1/)).toBeInTheDocument();
-
-      expect(screen.queryByRole('button', { name: /^new alignment$/i })).not.toBeInTheDocument();
-    });
-
-    it('submits the inline form and creates an alignment session from the pending files', async () => {
-      mockVerificationState = undefined;
+    function openPendingForm() {
       const onClearPendingFiles = vi.fn();
       const pendingFiles = [
         { path: '/runs/clone-1.ab1', name: 'clone-1.ab1' },
@@ -687,6 +658,30 @@ describe('AlignmentDrawerContent', () => {
           onClearPendingFiles={onClearPendingFiles}
         />
       );
+
+      return onClearPendingFiles;
+    }
+
+    it('renders pending files in the inline form when the picker returns selections', () => {
+      const cancel = openPendingForm();
+
+      expect(screen.getByText(/New Alignment Session/i)).toBeInTheDocument();
+
+      expect(screen.getByText(/Files to align \(2\)/i)).toBeInTheDocument();
+
+      expect(screen.getByText(/clone-1\.ab1/)).toBeInTheDocument();
+      expect(screen.getByText(/clone-2\.ab1/)).toBeInTheDocument();
+
+      expect(screen.queryByRole('button', { name: /^new alignment$/i })).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole('textbox', { name: /session name/i }));
+      expect(cancel).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByText('Cancel', { selector: 'button' }));
+      expect(cancel).toHaveBeenCalledTimes(1);
+      expect(mockCreateSession).not.toHaveBeenCalled();
+    });
+
+    it('submits the inline form and creates an alignment session from the pending files', async () => {
+      const onClearPendingFiles = openPendingForm();
 
       const nameInput = screen.getByPlaceholderText(/\d{4}-\d{2}-\d{2}.*reference\.gb/i);
       fireEvent.change(nameInput, { target: { value: 'Cloning Run 1' } });
@@ -712,6 +707,25 @@ describe('AlignmentDrawerContent', () => {
       ]);
 
       expect(onClearPendingFiles).toHaveBeenCalledTimes(1);
+    });
+
+    it('accepts the suggested name and submits the selected grouping', async () => {
+      openPendingForm();
+      const name = screen.getByRole('textbox', { name: /session name/i });
+      const suggestedName = name.getAttribute('placeholder');
+      expect(suggestedName).toContain(referenceName);
+      fireEvent.change(name, { target: { value: '  ' } });
+      fireEvent.keyDown(name, { key: 'Tab' });
+      expect(name).toHaveValue(suggestedName);
+      fireEvent.click(screen.getByRole('radio', { name: /multiple sequences per clone/i }));
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /create & align/i }));
+      });
+      expect(mockCreateSession).toHaveBeenCalledWith(documentId, {
+        name: suggestedName,
+        mode: 'multi-per-clone',
+        queryPaths: ['/runs/clone-1.ab1', '/runs/clone-2.ab1'],
+      });
     });
 
     it('forwards dropped files to the parent instead of opening the picker', () => {
