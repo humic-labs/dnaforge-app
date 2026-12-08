@@ -1,3 +1,4 @@
+import { bundleVersion, syncBundle } from './workspace-sync-bundle-fixture';
 import { createHash } from 'node:crypto';
 
 import { workspaceSyncBundleHashInput, type WorkspaceSyncBundleV1 } from '@waypoint/share-bundle';
@@ -47,38 +48,18 @@ function validLatest() {
   const bundle = validBundle();
   return {
     workspaceId: REMOTE_WORKSPACE_ID,
-    version: {
-      id: REMOTE_VERSION_ID,
-      versionNumber: 1,
-      contentSha256: bundle.provenance.contentSha256,
-      sizeBytes: Buffer.byteLength(JSON.stringify(bundle), 'utf8'),
-      fileCount: bundle.files.length,
-      createdAt: '2026-08-24T00:00:00.000Z',
-    },
+    version: bundleVersion(bundle, REMOTE_VERSION_ID, 1, '2026-08-24T00:00:00.000Z'),
     bundle,
   };
 }
 
 function validBundle(): WorkspaceSyncBundleV1 {
-  const bundle: WorkspaceSyncBundleV1 = {
-    schemaVersion: 1,
+  const bundle: WorkspaceSyncBundleV1 = syncBundle([], {
     capturedAt: '2026-08-24T00:00:00.000Z',
-    workspace: { id: 'workspace-a', name: 'Project A' },
-    files: [],
-    excludedSummary: {
-      unsupported: { count: 0, bytesApprox: 0 },
-      'private-raw-data': { count: 0, bytesApprox: 0 },
-      'reference-pointer': { count: 0, bytesApprox: 0 },
-      'file-too-large': { count: 0, bytesApprox: 0 },
-      'bundle-too-large': { count: 0, bytesApprox: 0 },
-    },
     limits: { maxFileBytes: 1, maxBundleBytes: 1, maxFiles: 1 },
-    provenance: {
-      source: 'dnaforge-desktop',
-      appVersion: '0.8.1',
-      contentSha256: '',
-    },
-  };
+    appVersion: '0.8.1',
+    contentSha256: '',
+  });
   bundle.provenance.contentSha256 = createHash('sha256')
     .update(workspaceSyncBundleHashInput(bundle))
     .digest('hex');

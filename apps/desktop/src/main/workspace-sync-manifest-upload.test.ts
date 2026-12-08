@@ -1,4 +1,5 @@
 import './__tests__/workspace-sync-test-environment';
+import { syncBundle, syncTextFile } from './__tests__/workspace-sync-bundle-fixture';
 import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
@@ -67,17 +68,7 @@ function readHttpBody(request: IncomingMessage): Promise<Buffer> {
 }
 
 function file(path: string, content: string) {
-  const bytes = Buffer.from(content, 'utf8');
-  return {
-    id: path,
-    relativePath: path,
-    name: path.split('/').at(-1) ?? path,
-    kind: 'notebook' as const,
-    contentType: 'text/plain',
-    sizeBytes: bytes.byteLength,
-    sha256: createHash('sha256').update(bytes).digest('hex'),
-    content,
-  };
+  return syncTextFile(path, path, 'notebook', content);
 }
 
 function bundle(): WorkspaceSyncBundleV1 {
@@ -86,25 +77,12 @@ function bundle(): WorkspaceSyncBundleV1 {
     file('alpha.txt', 'alpha\n'),
     file('copy.txt', 'alpha\n'),
   ];
-  const value: WorkspaceSyncBundleV1 = {
-    schemaVersion: 1,
+  const value: WorkspaceSyncBundleV1 = syncBundle(files, {
     capturedAt: '2026-09-29T00:00:00.000Z',
     workspace: { id: 'local-workspace', name: 'Manifest upload test' },
-    files,
-    excludedSummary: {
-      unsupported: { count: 0, bytesApprox: 0 },
-      'private-raw-data': { count: 0, bytesApprox: 0 },
-      'reference-pointer': { count: 0, bytesApprox: 0 },
-      'file-too-large': { count: 0, bytesApprox: 0 },
-      'bundle-too-large': { count: 0, bytesApprox: 0 },
-    },
     limits: DEFAULT_WORKSPACE_SYNC_BUNDLE_LIMITS,
-    provenance: {
-      source: 'dnaforge-desktop',
-      appVersion: 'test',
-      contentSha256: '0'.repeat(64),
-    },
-  };
+    appVersion: 'test',
+  });
   return value;
 }
 

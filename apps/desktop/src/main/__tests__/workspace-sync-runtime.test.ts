@@ -1,4 +1,5 @@
 import './workspace-sync-test-environment';
+import { syncBundle } from './workspace-sync-bundle-fixture';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { execFile, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -644,18 +645,7 @@ describe('workspace sync runtime', () => {
     const runtime = makeRuntime({
       replicaClient: {
         listWorkspaces: async () => [newerRemoteSummary()],
-        downloadLatest: async () => ({
-          workspaceId: 'remote-workspace-a',
-          version: {
-            id: 'remote-version-b',
-            versionNumber: 3,
-            contentSha256: CONTENT_A,
-            sizeBytes: 12,
-            fileCount: 1,
-            createdAt: '2026-07-08T00:00:00.000Z',
-          },
-          bundle: snapshot('workspace-a', CONTENT_A, 'head-a').bundle,
-        }),
+        downloadLatest: async () => downloadedReplica({ fileCount: 1 }),
       },
       applyRemoteLatest,
     });
@@ -674,18 +664,7 @@ describe('workspace sync runtime', () => {
   });
 
   it('pulls a newer remote version onto a clean open workspace', async () => {
-    const downloadLatest = vi.fn(async () => ({
-      workspaceId: 'remote-workspace-a',
-      version: {
-        id: 'remote-version-b',
-        versionNumber: 3,
-        contentSha256: CONTENT_A,
-        sizeBytes: 12,
-        fileCount: 1,
-        createdAt: '2026-07-08T00:00:00.000Z',
-      },
-      bundle: snapshot('workspace-a', CONTENT_A, 'head-a').bundle,
-    }));
+    const downloadLatest = vi.fn(async () => downloadedReplica({ fileCount: 1 }));
     const publishReplicaApplied = vi.fn(async () => undefined);
     const applyRemoteLatest = vi.fn(async (input) => {
       await input.onReplicaApplied?.(null, {
@@ -704,24 +683,7 @@ describe('workspace sync runtime', () => {
     ).run();
     const runtime = makeRuntime({
       replicaClient: {
-        listWorkspaces: async () => [
-          {
-            workspaceId: 'remote-workspace-a',
-            clientWorkspaceId: 'workspace-a',
-            displayName: 'Project A',
-            owner: { kind: 'personal', accountId: 'account-a' },
-            latest: {
-              versionId: 'remote-version-b',
-              versionNumber: 3,
-              contentSha256: CONTENT_A,
-            },
-            storageBytesUsed: 12,
-            versionCount: 2,
-            updatedAt: '2026-07-08T00:00:00.000Z',
-            lastSeenAt: '2026-07-08T00:00:00.000Z',
-            deviceId: 'device-b',
-          },
-        ],
+        listWorkspaces: async () => [newerRemoteSummary()],
         downloadLatest,
       },
       applyRemoteLatest,
@@ -1114,18 +1076,7 @@ describe('workspace sync runtime', () => {
   );
 
   it('does not inspect or pull a binding owned by another account', async () => {
-    const downloadLatest = vi.fn(async () => ({
-      workspaceId: 'remote-workspace-a',
-      version: {
-        id: 'remote-version-b',
-        versionNumber: 3,
-        contentSha256: CONTENT_A,
-        sizeBytes: 12,
-        fileCount: 0,
-        createdAt: '2026-07-08T00:00:00.000Z',
-      },
-      bundle: snapshot('workspace-a', CONTENT_A, 'head-a').bundle,
-    }));
+    const downloadLatest = vi.fn(async () => downloadedReplica());
     const applyRemoteLatest = vi.fn();
     db.prepare(
       `UPDATE workspace_sync_bindings
@@ -1187,18 +1138,7 @@ describe('workspace sync runtime', () => {
   it('does not apply a downloaded remote after the active account changes', async () => {
     const downloadLatest = vi.fn(async () => {
       activeAccountId = 'account-b';
-      return {
-        workspaceId: 'remote-workspace-a',
-        version: {
-          id: 'remote-version-b',
-          versionNumber: 3,
-          contentSha256: CONTENT_A,
-          sizeBytes: 12,
-          fileCount: 0,
-          createdAt: '2026-07-08T00:00:00.000Z',
-        },
-        bundle: snapshot('workspace-a', CONTENT_A, 'head-a').bundle,
-      };
+      return downloadedReplica();
     });
     const applyRemoteLatest = vi.fn();
     db.prepare(
@@ -1446,18 +1386,9 @@ describe('workspace sync runtime', () => {
   });
 
   it('rejects a download older than the remote summary before applying it', async () => {
-    const downloadLatest = vi.fn(async () => ({
-      workspaceId: 'remote-workspace-a',
-      version: {
-        id: 'remote-version-stale',
-        versionNumber: 2,
-        contentSha256: CONTENT_A,
-        sizeBytes: 12,
-        fileCount: 0,
-        createdAt: '2026-07-08T00:00:00.000Z',
-      },
-      bundle: snapshot('workspace-a', CONTENT_A, 'head-a').bundle,
-    }));
+    const downloadLatest = vi.fn(async () =>
+      downloadedReplica({ id: 'remote-version-stale', versionNumber: 2 })
+    );
     const applyRemoteLatest = vi.fn();
     db.prepare(
       `UPDATE workspace_sync_bindings SET last_acked_local_head_sha = 'head-a' WHERE workspace_id = 1`
@@ -1483,18 +1414,7 @@ describe('workspace sync runtime', () => {
       remote_latest_version_number: 1,
     });
 
-    downloadLatest.mockResolvedValueOnce({
-      workspaceId: 'remote-workspace-a',
-      version: {
-        id: 'remote-version-b',
-        versionNumber: 3,
-        contentSha256: CONTENT_A,
-        sizeBytes: 12,
-        fileCount: 0,
-        createdAt: '2026-07-08T00:00:00.000Z',
-      },
-      bundle: snapshot('workspace-a', CONTENT_A, 'head-a').bundle,
-    });
+    downloadLatest.mockResolvedValueOnce(downloadedReplica());
 
     await expect(runtime.pullNewerRemotes()).resolves.toMatchObject({ failed: 0, pulled: 1 });
     expect(queueRow(db, 'queue-a')).toMatchObject({ status: 'succeeded', error_code: null });
@@ -1555,18 +1475,7 @@ describe('workspace sync runtime', () => {
     const runtime = makeRuntime({
       replicaClient: {
         listWorkspaces: async () => [newerRemoteSummary()],
-        downloadLatest: async () => ({
-          workspaceId: 'remote-workspace-a',
-          version: {
-            id: 'remote-version-b',
-            versionNumber: 3,
-            contentSha256: CONTENT_A,
-            sizeBytes: 12,
-            fileCount: 0,
-            createdAt: '2026-07-08T00:00:00.000Z',
-          },
-          bundle: snapshot('workspace-a', CONTENT_A, 'head-a').bundle,
-        }),
+        downloadLatest: async () => downloadedReplica(),
       },
       applyRemoteLatest,
     });
@@ -2004,24 +1913,7 @@ describe('workspace sync runtime', () => {
     const runtime = makeRuntime({
       getCurrentLocalHeadSha: () => 'head-dirty',
       replicaClient: {
-        listWorkspaces: async () => [
-          {
-            workspaceId: 'remote-workspace-a',
-            clientWorkspaceId: 'workspace-a',
-            displayName: 'Project A',
-            owner: { kind: 'personal', accountId: 'account-a' },
-            latest: {
-              versionId: 'remote-version-b',
-              versionNumber: 3,
-              contentSha256: CONTENT_A,
-            },
-            storageBytesUsed: 12,
-            versionCount: 2,
-            updatedAt: '2026-07-08T00:00:00.000Z',
-            lastSeenAt: '2026-07-08T00:00:00.000Z',
-            deviceId: 'device-b',
-          },
-        ],
+        listWorkspaces: async () => [newerRemoteSummary()],
         downloadLatest,
       },
       applyRemoteLatest,
@@ -2127,18 +2019,7 @@ describe('workspace sync runtime', () => {
         details: 'Unsaved notebook',
         dirtyPageIds: ['page-a'],
       });
-      return {
-        workspaceId: 'remote-workspace-a',
-        version: {
-          id: 'remote-version-b',
-          versionNumber: 3,
-          contentSha256: CONTENT_A,
-          sizeBytes: 12,
-          fileCount: 0,
-          createdAt: '2026-07-08T00:00:00.000Z',
-        },
-        bundle: snapshot('workspace-a', CONTENT_A, 'head-a').bundle,
-      };
+      return downloadedReplica();
     });
     const applyRemoteLatest = vi.fn();
     const runtime = makeRuntime({
@@ -2166,18 +2047,7 @@ describe('workspace sync runtime', () => {
         details: '1 text file',
         dirtyFilePaths: [join(workspacePath, 'analyses', 'align', 'run.py')],
       });
-      return {
-        workspaceId: 'remote-workspace-a',
-        version: {
-          id: 'remote-version-b',
-          versionNumber: 3,
-          contentSha256: CONTENT_A,
-          sizeBytes: 12,
-          fileCount: 0,
-          createdAt: '2026-07-08T00:00:00.000Z',
-        },
-        bundle: snapshot('workspace-a', CONTENT_A, 'head-a').bundle,
-      };
+      return downloadedReplica();
     });
     const applyRemoteLatest = vi.fn();
     const runtime = makeRuntime({
@@ -2315,25 +2185,11 @@ function snapshot(
     contentSha256,
     bundleSizeBytes: 123,
     includedFileCount: 1,
-    bundle: {
-      schemaVersion: 1,
-      capturedAt: '2026-07-08T00:00:00.000Z',
+    bundle: syncBundle([], {
       workspace: { id: workspaceUuid, name: 'Project A' },
-      files: [],
-      excludedSummary: {
-        unsupported: { count: 0, bytesApprox: 0 },
-        'private-raw-data': { count: 0, bytesApprox: 0 },
-        'reference-pointer': { count: 0, bytesApprox: 0 },
-        'file-too-large': { count: 0, bytesApprox: 0 },
-        'bundle-too-large': { count: 0, bytesApprox: 0 },
-      },
       limits: { maxFileBytes: 10, maxBundleBytes: 10, maxFiles: 10 },
-      provenance: {
-        source: 'dnaforge-desktop',
-        appVersion: '0.4.0',
-        contentSha256,
-      },
-    },
+      contentSha256,
+    }),
     statusExcludedSummary: {
       unsupportedCount: 0,
       privateRawDataCount: 0,
@@ -2378,6 +2234,11 @@ function readyVersion(
       createdAt: '2026-07-08T00:00:00.000Z',
     },
   };
+}
+
+function downloadedReplica({ id = 'remote-version-b', versionNumber = 3, fileCount = 0 } = {}) {
+  const { workspaceId, version } = readyVersion(id, versionNumber, CONTENT_A, 12, fileCount);
+  return { workspaceId, version, bundle: snapshot('workspace-a', CONTENT_A, 'head-a').bundle };
 }
 
 function newerRemoteSummary(): DesktopSyncWorkspaceSummaryResponse {

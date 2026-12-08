@@ -1,4 +1,5 @@
 import './workspace-sync-test-environment';
+import { bundleVersion, syncBundle, syncTextFile } from './workspace-sync-bundle-fixture';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -522,55 +523,17 @@ function remoteSummary() {
 function latestResponse(bundle: WorkspaceSyncBundleV1) {
   return {
     workspaceId: REMOTE_WORKSPACE_ID,
-    version: {
-      id: REMOTE_LATEST_ID,
-      versionNumber: 5,
-      contentSha256: bundle.provenance.contentSha256,
-      sizeBytes: Buffer.byteLength(JSON.stringify(bundle), 'utf8'),
-      fileCount: bundle.files.length,
-      createdAt: '2026-07-08T00:00:00.000Z',
-    },
+    version: bundleVersion(bundle, REMOTE_LATEST_ID, 5),
     bundle,
   };
 }
 
 function validBundle(): WorkspaceSyncBundleV1 {
   const content = 'LOCUS       cloud              2686 bp    DNA     circular\nORIGIN\n//\n';
-  const fileSha = sha256Hex(content);
-  const bundle: WorkspaceSyncBundleV1 = {
-    schemaVersion: 1,
-    capturedAt: '2026-07-08T00:00:00.000Z',
-    workspace: { id: 'workspace-a', name: 'Cloud Project' },
-    files: [
-      {
-        id: 'file-cloud',
-        relativePath: 'designs/cloud.gb',
-        name: 'cloud.gb',
-        kind: 'genbank',
-        contentType: 'text/plain',
-        sizeBytes: Buffer.byteLength(content, 'utf8'),
-        sha256: fileSha,
-        content,
-      },
-    ],
-    excludedSummary: {
-      unsupported: { count: 0, bytesApprox: 0 },
-      'private-raw-data': { count: 0, bytesApprox: 0 },
-      'reference-pointer': { count: 0, bytesApprox: 0 },
-      'file-too-large': { count: 0, bytesApprox: 0 },
-      'bundle-too-large': { count: 0, bytesApprox: 0 },
-    },
-    limits: {
-      maxFileBytes: 2 * 1024 * 1024,
-      maxBundleBytes: 10 * 1024 * 1024,
-      maxFiles: 500,
-    },
-    provenance: {
-      source: 'dnaforge-desktop',
-      appVersion: '0.4.0',
-      contentSha256: '0'.repeat(64),
-    },
-  };
+  const bundle: WorkspaceSyncBundleV1 = syncBundle(
+    [syncTextFile('file-cloud', 'designs/cloud.gb', 'genbank', content)],
+    { workspace: { id: 'workspace-a', name: 'Cloud Project' } }
+  );
   bundle.provenance.contentSha256 = sha256Hex(workspaceSyncBundleHashInput(bundle));
   return bundle;
 }

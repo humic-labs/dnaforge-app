@@ -1,3 +1,4 @@
+import { syncBundle, syncTextFile } from './workspace-sync-bundle-fixture';
 // @vitest-environment node
 import './workspace-sync-test-environment';
 import { execFileSync } from 'node:child_process';
@@ -36,30 +37,12 @@ function sha256Hex(value: string): string {
 }
 
 function bundle(files: Record<string, string>): WorkspaceSyncBundleV1 {
-  const value: WorkspaceSyncBundleV1 = {
-    schemaVersion: 1,
-    capturedAt: '2026-07-08T00:00:00.000Z',
-    workspace: { id: 'workspace-a', name: 'Shared Project' },
-    files: Object.entries(files).map(([relativePath, content]) => ({
-      id: `file:${relativePath}`,
-      relativePath,
-      name: relativePath.split('/').pop()!,
-      kind: 'genbank',
-      contentType: 'text/plain',
-      sizeBytes: Buffer.byteLength(content, 'utf8'),
-      sha256: sha256Hex(content),
-      content,
-    })),
-    excludedSummary: {
-      unsupported: { count: 0, bytesApprox: 0 },
-      'private-raw-data': { count: 0, bytesApprox: 0 },
-      'reference-pointer': { count: 0, bytesApprox: 0 },
-      'file-too-large': { count: 0, bytesApprox: 0 },
-      'bundle-too-large': { count: 0, bytesApprox: 0 },
-    },
-    limits: { maxFileBytes: 2 * 1024 * 1024, maxBundleBytes: 10 * 1024 * 1024, maxFiles: 500 },
-    provenance: { source: 'dnaforge-desktop', appVersion: '0.9.7', contentSha256: '0'.repeat(64) },
-  };
+  const value: WorkspaceSyncBundleV1 = syncBundle(
+    Object.entries(files).map(([relativePath, content]) =>
+      syncTextFile(`file:${relativePath}`, relativePath, 'genbank', content)
+    ),
+    { workspace: { id: 'workspace-a', name: 'Shared Project' }, appVersion: '0.9.7' }
+  );
   value.provenance.contentSha256 = sha256Hex(workspaceSyncBundleHashInput(value));
   return value;
 }
