@@ -99,19 +99,17 @@ export function buildIndexedGenomeScene(input: {
   const tracks = input.shell.tracks.map((track) => ({ ...track }));
 
   return {
-    mode: 'tile-native-session-shell',
+    ...indexedGenomeSessionStatus(input.shell, input.laneEpoch),
     sessionId: input.shell.sessionId,
     sourceId: input.shell.sourcePath,
     sourceFingerprint: input.shell.sourceFingerprint,
     chrom: input.shell.chrom,
-    lengthState: input.shell.coordinateReady ? 'coordinate_ready' : 'length_unknown',
     length:
       typeof input.shell.length === 'number' && Number.isFinite(input.shell.length)
         ? Math.max(0, Math.trunc(input.shell.length))
         : null,
     coordinateReady: input.shell.coordinateReady,
     validationState: input.shell.validationState,
-    laneEpoch: input.laneEpoch ?? defaultLaneEpoch(input.shell),
     viewport,
     tracks,
     tileSlots: (input.tiles ?? [])
@@ -316,8 +314,15 @@ function kindForTrackId(
   return tracks.find((track) => track.id === trackId)?.kind ?? 'annotation';
 }
 
-function defaultLaneEpoch(shell: GenomeSessionShell): string {
-  return `${shell.sourceFingerprint}:${shell.chrom}:lane-v0`;
+export function indexedGenomeSessionStatus(
+  shell: GenomeSessionShell,
+  laneEpoch?: string
+): Pick<IndexedGenomeScene, 'mode' | 'lengthState' | 'laneEpoch'> {
+  return {
+    mode: 'tile-native-session-shell',
+    lengthState: shell.coordinateReady ? 'coordinate_ready' : 'length_unknown',
+    laneEpoch: laneEpoch ?? `${shell.sourceFingerprint}:${shell.chrom}:lane-v0`,
+  };
 }
 
 function positiveInteger(value: number | undefined): number | null {

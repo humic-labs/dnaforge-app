@@ -4,7 +4,7 @@ import type { GenomeAssembly } from '@waypoint/genome-data';
 import { TargetIcon } from '../../../components/icons';
 import type { GenomeSessionShell } from '../../../shared/indexed-genome';
 import type { SearchMode } from '../hooks/useGenomeSearch';
-import type { IndexedGenomeScene, IndexedGenomeSceneTrack } from './indexed-genome-scene';
+import { indexedGenomeSessionStatus } from './indexed-genome-scene';
 import type { HostedBackgroundPreparationState } from './indexed-genome-tab-status';
 import type { DataTrackRestoreIssue } from './usePersistedUcscTracks';
 import { FeatureDetailsInspector } from './FeatureDetailsInspector';
@@ -20,10 +20,8 @@ function formatNumber(value: number): string {
 }
 
 export function IndexedGenomeTabShell({
-  sessionScene,
   sessionShell,
-  sessionSequenceTrack,
-  sessionAnnotationTrack,
+  viewportGeneration,
   assembly,
   assemblySourceReady,
   assemblyAnnotationsNotApplicable,
@@ -35,10 +33,8 @@ export function IndexedGenomeTabShell({
   children,
   foreground,
 }: {
-  sessionScene: IndexedGenomeScene | null;
   sessionShell: GenomeSessionShell | null;
-  sessionSequenceTrack: IndexedGenomeSceneTrack | undefined;
-  sessionAnnotationTrack: IndexedGenomeSceneTrack | undefined;
+  viewportGeneration: number | null;
   assembly: GenomeAssembly | undefined;
   assemblySourceReady: boolean;
   assemblyAnnotationsNotApplicable: boolean;
@@ -55,6 +51,9 @@ export function IndexedGenomeTabShell({
 }) {
   const content = useRef<HTMLDivElement>(null);
   const covered = Boolean(foreground);
+  const status = sessionShell && indexedGenomeSessionStatus(sessionShell);
+  const sessionSequenceTrack = sessionShell?.tracks.find((track) => track.kind === 'sequence');
+  const sessionAnnotationTrack = sessionShell?.tracks.find((track) => track.kind === 'annotation');
   useLayoutEffect(() => {
     if (content.current) content.current.inert = covered;
   }, [covered]);
@@ -63,18 +62,18 @@ export function IndexedGenomeTabShell({
     <div
       className="relative h-full min-h-0 flex flex-col bg-bg text-fg"
       data-testid="indexed-genome-tab"
-      data-session-id={sessionScene?.sessionId ?? ''}
+      data-session-id={sessionShell?.sessionId ?? ''}
       data-session-open-ready={String(sessionShell?.openReady ?? false)}
       data-session-assembly-annotation-products-readiness={
         sessionShell?.assemblyAnnotationProductsReadiness ?? ''
       }
       data-session-assembly-search-readiness={sessionShell?.assemblySearchReadiness ?? ''}
-      data-scene-mode={sessionScene?.mode ?? ''}
-      data-coordinate-ready={String(sessionScene?.coordinateReady ?? false)}
-      data-length-state={sessionScene?.lengthState ?? 'length_unknown'}
-      data-validation-state={sessionScene?.validationState ?? ''}
-      data-lane-epoch={sessionScene?.laneEpoch ?? ''}
-      data-viewport-generation={sessionScene?.viewport?.generation ?? ''}
+      data-scene-mode={status?.mode ?? ''}
+      data-coordinate-ready={String(sessionShell?.coordinateReady ?? false)}
+      data-length-state={status?.lengthState ?? 'length_unknown'}
+      data-validation-state={sessionShell?.validationState ?? ''}
+      data-lane-epoch={status?.laneEpoch ?? ''}
+      data-viewport-generation={sessionShell ? (viewportGeneration ?? '') : ''}
       data-sequence-track-state={sessionSequenceTrack?.state ?? ''}
       data-sequence-user-state={sessionSequenceTrack?.userState ?? ''}
       data-annotation-track-state={sessionAnnotationTrack?.state ?? ''}
