@@ -1,3 +1,5 @@
+import type { WorkspaceSyncReplicaLifecycleEvent } from '../shared/workspace-sync-ipc';
+import { cloudWorkspaceMutation } from '../shared/cloud-workspace-mutation';
 import { toUserMessage } from '@waypoint/user-messages';
 import type {
   WorkspaceRendererMutationAppliedEvent,
@@ -513,4 +515,8 @@ function evictFailedMutationRefreshState(
       }
     }
   }
+}
+
+export function handleWorkspaceSyncReplicaLifecycleWithStores(event: WorkspaceSyncReplicaLifecycleEvent): Promise<void> {
+  return handleWorkspaceRendererMutationWithStores(cloudWorkspaceMutation(event));
 }

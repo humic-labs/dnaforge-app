@@ -1,13 +1,15 @@
+import {
+  cloudWorkspacePreparation,
+  cloudWorkspaceApplied,
+  cloudWorkspaceIdentity,
+} from '../shared/cloud-workspace-mutation';
 import type {
   WorkspaceSyncReplicaAppliedEvent,
   WorkspaceSyncReplicaAbortedEvent,
   WorkspaceSyncReplicaLifecycleEvent,
   WorkspaceSyncReplicaPreparingEvent,
 } from '../shared/workspace-sync-ipc';
-import type {
-  WorkspaceRendererMutationEvent,
-  WorkspaceRendererMutationPreparingNotice,
-} from '../shared/workspace-renderer-mutation';
+import type { WorkspaceRendererMutationEvent } from '../shared/workspace-renderer-mutation';
 import {
   WorkspaceRendererMutationPublisher,
   type WorkspaceRendererMutationPublisherDeps,
@@ -32,22 +34,6 @@ export interface WorkspaceSyncReplicaPublisherDeps extends Omit<
   'send'
 > {
   send(target: WorkspaceSyncReplicaRendererTarget, event: WorkspaceSyncReplicaLifecycleEvent): void;
-}
-
-function preparing(
-  notice: WorkspaceSyncReplicaPreparingNotice
-): WorkspaceRendererMutationPreparingNotice {
-  return {
-    workspaceRoot: notice.workspaceRoot,
-    source: {
-      kind: 'cloud-sync',
-      workspaceUuid: notice.workspaceUuid,
-      remoteVersionId: notice.remoteVersionId,
-    },
-    affectedNotebookIds: notice.affectedNotebookIds,
-    affectedDesignIds: notice.affectedDesignIds,
-    affectedEntityIds: [...new Set([...notice.affectedNotebookIds, ...notice.affectedDesignIds])],
-  };
 }
 
 function cloudEvent(event: WorkspaceRendererMutationEvent): WorkspaceSyncReplicaLifecycleEvent {
@@ -97,29 +83,15 @@ export class WorkspaceSyncReplicaPublisher {
     this.publisher.stop();
   }
   prepare(notice: WorkspaceSyncReplicaPreparingNotice): Promise<string | null> {
-    return this.publisher.prepare(preparing(notice));
+    return this.publisher.prepare(cloudWorkspacePreparation(notice));
   }
   publish(id: string | null, notice: WorkspaceSyncReplicaAppliedNotice): Promise<void> {
-    return this.publisher.publish(id, {
-      ...preparing(notice),
-      changedPaths: notice.changedPaths,
-      deletedPaths: notice.deletedPaths,
-      deletedDesignIds: notice.deletedDesignIds,
-      deletedEntityIds: notice.deletedDesignIds,
-      ...(notice.warnings ? { warnings: notice.warnings } : {}),
-    });
+    return this.publisher.publish(id, cloudWorkspaceApplied(notice));
   }
   abort(id: string | null, notice: WorkspaceSyncReplicaAbortedNotice): void {
     this.publisher.abort(
       id,
-      {
-        workspaceRoot: notice.workspaceRoot,
-        source: {
-          kind: 'cloud-sync',
-          workspaceUuid: notice.workspaceUuid,
-          remoteVersionId: notice.remoteVersionId,
-        },
-      },
+      cloudWorkspaceIdentity(notice),
       notice.committed ? 'needs-recovery' : 'unchanged'
     );
   }

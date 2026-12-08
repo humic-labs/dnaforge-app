@@ -204,7 +204,7 @@ import {
   assertRequiredEntityAdaptersRegistered,
 } from './db/entity-substrate/register';
 import { ENTITY_PROJECTION_UPDATED_EVENT } from './db/entity-substrate/adapter-events';
-import { handleWorkspaceSyncReplicaLifecycleWithStores } from './services/workspace-sync-renderer-refresh';
+import { handleWorkspaceSyncReplicaLifecycleWithStores } from './services/workspace-renderer-mutation';
 import { isDeveloperImportSourcePath } from './shared/developer-import-sources';
 import {
   configureElectronWorkspaceSessionCanvasSource,

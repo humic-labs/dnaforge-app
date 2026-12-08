@@ -39,7 +39,10 @@ import type {
   RemoteGenomicsStatusDeliveryV1,
   RemoteGenomicsStatusSubscriptionV1,
 } from '../shared/remote-genomics-ipc';
-import { createWorkspaceMutationEvents } from './workspace-mutation-events';
+import {
+  createWorkspaceMutationEvents,
+  subscribeCloudReplicaLifecycle,
+} from './workspace-mutation-events';
 import {
   createClient,
   rendererIpc,
@@ -117,8 +120,6 @@ import type {
 } from '../shared/notebook-package-ipc';
 import type {
   WorkspaceSyncHistoryOptions,
-  WorkspaceSyncReplicaDeliveryAck,
-  WorkspaceSyncReplicaLifecycleEvent,
   WorkspaceSyncStatusEvent,
 } from '../shared/workspace-sync-ipc';
 import {
@@ -228,23 +229,6 @@ function initialRemoteStatusEvent(
 
 function unsubscribeRemoteGenomicsStatus(subscriptionId: string): Promise<void> {
   return rendererIpc.invoke('remoteGenomics:unsubscribeStatus', subscriptionId);
-}
-
-function sendReplicaAck(
-  event: WorkspaceSyncReplicaLifecycleEvent,
-  status: WorkspaceSyncReplicaDeliveryAck['status'],
-  error?: unknown
-): void {
-  if (event.phase === 'aborted') return;
-  const message =
-    error instanceof Error ? error.message : error === undefined ? null : String(error);
-  const ack: WorkspaceSyncReplicaDeliveryAck = {
-    deliveryId: event.deliveryId,
-    phase: event.phase,
-    status,
-    ...(message ? { error: message.slice(0, 500) } : {}),
-  };
-  rendererIpc.send('cloudSync:replicaAppliedAck', ack);
 }
 
 function getPathForNativeFile(file: File): string {
@@ -527,26 +511,7 @@ const api = {
         void rendererIpc.invoke('cloudSync:unsubscribeStatus', subscriptionId);
       };
     },
-    onReplicaLifecycle: (
-      callback: (event: WorkspaceSyncReplicaLifecycleEvent) => void | Promise<void>
-    ): (() => void) => {
-      const subscription = (
-        _event: Electron.IpcRendererEvent,
-        payload: WorkspaceSyncReplicaLifecycleEvent
-      ) => {
-        void Promise.resolve()
-          .then(() => callback(payload))
-          .then(
-            () => sendReplicaAck(payload, 'ok'),
-            (error: unknown) => {
-              console.error(`[cloudSync] replica ${payload.phase} failed:`, error);
-              sendReplicaAck(payload, 'failed', error);
-            }
-          );
-      };
-      rendererIpc.on('cloudSync:replicaApplied', subscription);
-      return () => rendererIpc.removeListener('cloudSync:replicaApplied', subscription);
-    },
+    onReplicaLifecycle: subscribeCloudReplicaLifecycle,
   },
 
   benchlingMigration: {
