@@ -629,10 +629,7 @@ describe('native notebook working copy', () => {
     notebookPort.execute.mockImplementation(async (request) =>
       structuredClone(await f.owner.execute(request))
     );
-    let release!: () => void;
-    const beforeLoad = new Promise<void>((resolve) => {
-      release = resolve;
-    });
+    const { promise: beforeLoad, resolve: release } = Promise.withResolvers<void>();
     const client = new NativeNotebookDocumentClient('book');
     const loading = client.initialize(beforeLoad);
     const refresh = client.command({ kind: 'inspect-copy' });
@@ -781,10 +778,7 @@ describe('native notebook working copy', () => {
   });
   it('rechecks enrollment after insertion preparation and freezes edits during actual lifecycle work', async () => {
     const f = await fixture();
-    let release!: () => void;
-    const wait = new Promise<void>((resolve) => {
-      release = resolve;
-    });
+    const { promise: wait, resolve: release } = Promise.withResolvers<void>();
     f.options.prepareInsertion = async () => {
       await wait;
       return { block: { type: 'paragraph' }, verify: async () => {} };

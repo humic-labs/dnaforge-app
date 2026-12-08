@@ -759,10 +759,7 @@ describe('bounded browser blob preparation', () => {
 
   it('prepares the complete future manifest only after its new immutable bytes are verified', async () => {
     let release!: () => void;
-    let entered!: () => void;
-    const reserved = new Promise<void>((resolve) => {
-      entered = resolve;
-    });
+    const { promise: reserved, resolve: entered } = Promise.withResolvers<void>();
     const verified = new Promise<void>((resolve) => {
       release = resolve;
     });
@@ -920,10 +917,7 @@ describe('bounded browser blob preparation', () => {
       files: [files[0]],
     });
     await vi.waitFor(() => expect(reservations).toBe(1));
-    let preparing!: () => void;
-    const prepared = new Promise<void>((resolve) => {
-      preparing = resolve;
-    });
+    const { promise: prepared, resolve: preparing } = Promise.withResolvers<void>();
     const publication = publishHostedWorkspaceFiles({
       workspaceId: 'workspace',
       expectedAccountId: 'alice',

@@ -465,14 +465,8 @@ describe('biology skill catalog', () => {
     let clock = 100;
     let token = 0;
     let held = false;
-    let release!: () => void;
-    const gate = new Promise<void>((yes) => {
-      release = yes;
-    });
-    let entered!: () => void;
-    const started = new Promise<void>((yes) => {
-      entered = yes;
-    });
+    const { promise: gate, resolve: release } = Promise.withResolvers<void>();
+    const { promise: started, resolve: entered } = Promise.withResolvers<void>();
     const fetcher = fixtureFetch();
     const catalog = new AgentSkillCatalogService({
       extensionStore,

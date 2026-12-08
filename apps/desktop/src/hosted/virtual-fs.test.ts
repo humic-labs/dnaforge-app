@@ -308,10 +308,8 @@ describe('hosted virtual filesystem', () => {
     });
     await f.controller.initialize(f.workspaceId);
     const firstSnapshot = f.controller.getState().snapshot!;
-    let releaseOther!: (snapshot: WorkspaceSessionSnapshot) => void;
-    const otherLoaded = new Promise<WorkspaceSessionSnapshot>((resolve) => {
-      releaseOther = resolve;
-    });
+    const { promise: otherLoaded, resolve: releaseOther } =
+      Promise.withResolvers<WorkspaceSessionSnapshot>();
     vi.mocked(f.authority.loadWorkspace).mockImplementation(async (workspace) =>
       workspace.workspaceId === otherId ? otherLoaded : structuredClone(firstSnapshot)
     );

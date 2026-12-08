@@ -1610,10 +1610,7 @@ describe('public checked resolution account and project-lease boundary', () => {
         throw new Error(WORKSPACE_SYNC_DATABASE_BUSY_MESSAGE);
       }
     );
-    let resumed!: () => void;
-    const resumedRefresh = new Promise<void>((resolve) => {
-      resumed = resolve;
-    });
+    const { promise: resumedRefresh, resolve: resumed } = Promise.withResolvers<void>();
     let refreshCount = 0;
     const refresh = vi.fn(async () => {
       if (++refreshCount > 1) resumed();

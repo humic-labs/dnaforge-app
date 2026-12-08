@@ -419,10 +419,7 @@ describe('HomePanel', () => {
         open: { kind: 'entity' as const, tabType: 'page' as const, entityId: 'page-1' },
       };
       seedRecentlyEdited([item]);
-      let finishOpen!: () => void;
-      const pendingOpen = new Promise<void>((resolve) => {
-        finishOpen = resolve;
-      });
+      const { promise: pendingOpen, resolve: finishOpen } = Promise.withResolvers<void>();
       const onOpenRecentlyEdited = vi.fn(() => pendingOpen);
       const onNavigateToExplorer = vi.fn();
 
@@ -486,10 +483,7 @@ describe('HomePanel', () => {
           open: { kind: 'entity', tabType: 'page', entityId: 'page-1' },
         },
       ]);
-      let finishOpen!: () => void;
-      const pendingOpen = new Promise<void>((resolve) => {
-        finishOpen = resolve;
-      });
+      const { promise: pendingOpen, resolve: finishOpen } = Promise.withResolvers<void>();
       const onNavigateToExplorer = vi.fn();
       const { unmount } = render(
         <HomePanel

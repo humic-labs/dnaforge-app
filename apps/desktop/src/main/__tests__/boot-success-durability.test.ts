@@ -84,10 +84,10 @@ describe('boot-success durability while startup reports wait', () => {
   });
 
   it.each(['install-beacon', 'upload'])('retains boot success while %s waits', async (held) => {
-    let release!: (value: { ok: boolean; status: number }) => void;
-    const response = new Promise<{ ok: boolean; status: number }>((resolve) => {
-      release = resolve;
-    });
+    const { promise: response, resolve: release } = Promise.withResolvers<{
+      ok: boolean;
+      status: number;
+    }>();
     let waiting = false;
     const accepted: Record<string, unknown>[] = [];
     state.fetch.mockImplementation((url: string, init: RequestInit) => {
@@ -126,10 +126,10 @@ describe('boot-success durability while startup reports wait', () => {
   it.each([false, true])(
     'withdraws a staged success when consent is denied, restored=%s',
     async (restored) => {
-      let release!: (value: { ok: boolean; status: number }) => void;
-      const response = new Promise<{ ok: boolean; status: number }>((resolve) => {
-        release = resolve;
-      });
+      const { promise: response, resolve: release } = Promise.withResolvers<{
+        ok: boolean;
+        status: number;
+      }>();
       let waiting = false;
       state.fetch.mockImplementation((url: string) => {
         if (String(url).endsWith('/install-beacon')) {

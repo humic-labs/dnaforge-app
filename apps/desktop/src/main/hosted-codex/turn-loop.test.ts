@@ -131,10 +131,7 @@ async function refusal(run: () => Promise<unknown>): Promise<TurnLoopError> {
 describe('runHostedTurn', () => {
   it('publishes the awaited trusted discovery page before responding to the child', async () => {
     const page = { tools: [READ_TOOL], total: 1, nextOffset: null };
-    let release!: (value: typeof page) => void;
-    const held = new Promise<typeof page>((resolve) => {
-      release = resolve;
-    });
+    const { promise: held, resolve: release } = Promise.withResolvers<typeof page>();
     const discover = vi.fn(() => held);
     const factory = vi
       .spyOn(hostedDiscovery, 'createHostedToolDiscovery')
@@ -188,10 +185,7 @@ describe('runHostedTurn', () => {
 
   it('does not retain or respond with a late discovery page after Stop wins the await', async () => {
     const page = { tools: [READ_TOOL], total: 1, nextOffset: null };
-    let release!: (value: typeof page) => void;
-    const held = new Promise<typeof page>((resolve) => {
-      release = resolve;
-    });
+    const { promise: held, resolve: release } = Promise.withResolvers<typeof page>();
     const discover = vi.fn(() => held);
     const factory = vi
       .spyOn(hostedDiscovery, 'createHostedToolDiscovery')
@@ -677,14 +671,8 @@ describe('runHostedTurn', () => {
       vi.useFakeTimers();
       try {
         const driver = scriptedDriver([toolCall('call-1', 'read_thing')]);
-        let finishTool!: () => void;
-        const toolGate = new Promise<void>((resolve) => {
-          finishTool = resolve;
-        });
-        let toolStarted!: () => void;
-        const inTool = new Promise<void>((resolve) => {
-          toolStarted = resolve;
-        });
+        const { promise: toolGate, resolve: finishTool } = Promise.withResolvers<void>();
+        const { promise: inTool, resolve: toolStarted } = Promise.withResolvers<void>();
         const running = runHostedTurn({
           turn: turn(),
           driver,

@@ -858,10 +858,7 @@ describe('workspace artifacts', () => {
       storageType: 'localStorage',
       workspaceRoot: '/lab',
     });
-    let admit!: (token: string) => void;
-    const admission = new Promise<string>((resolve) => {
-      admit = resolve;
-    });
+    const { promise: admission, resolve: admit } = Promise.withResolvers<string>();
     const begin = vi.spyOn(platform().fs, 'beginWorkspaceMutation').mockReturnValue(admission);
     const end = vi.spyOn(platform().fs, 'endWorkspaceMutation');
     const write = vi.spyOn(platform().fs, 'writeTextFile');

@@ -223,10 +223,7 @@ function installPdfTextItems(values: string[]) {
 describe('PDF extraction worker failures', () => {
   it('settles a current extraction when its raw worker fails after the document loads', async () => {
     const primary = new Error('Controlled extraction worker failure');
-    let fail!: (reason: unknown) => void;
-    const workerFailure = new Promise<unknown>((resolve) => {
-      fail = resolve;
-    });
+    const { promise: workerFailure, resolve: fail } = Promise.withResolvers<unknown>();
     const getPage = vi.fn(() => new Promise<never>(() => {}));
     const destroy = vi.fn().mockRejectedValue(primary);
     mockBeginPdfLoad.mockReturnValue({
@@ -249,10 +246,7 @@ describe('PDF extraction primary error ownership', () => {
     async (route) => {
       for (const primary of [new Error('Controlled first read rejection'), undefined]) {
         const later = new Error('Controlled later worker failure');
-        let failWorker!: (reason: unknown) => void;
-        const workerFailure = new Promise<unknown>((resolve) => {
-          failWorker = resolve;
-        });
+        const { promise: workerFailure, resolve: failWorker } = Promise.withResolvers<unknown>();
         const destroy = vi.fn(() => {
           failWorker(later);
           return Promise.reject(later);

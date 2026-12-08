@@ -968,10 +968,8 @@ describe('BenchlingMigrationWizard ZIP-only surface', () => {
       },
     };
     const localBridge = bridge(view(checking));
-    let finishImportedObjectsRefresh!: () => void;
-    const importedObjectsRefresh = new Promise<void>((resolve) => {
-      finishImportedObjectsRefresh = resolve;
-    });
+    const { promise: importedObjectsRefresh, resolve: finishImportedObjectsRefresh } =
+      Promise.withResolvers<void>();
     const onImportedObjectsChanged = vi.fn(() => importedObjectsRefresh);
     const onOpenWorkspace = vi.fn();
     let currentView = view(checking);

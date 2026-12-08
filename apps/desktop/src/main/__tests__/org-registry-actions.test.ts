@@ -166,10 +166,7 @@ describe('organization Registry main actions', () => {
   it.each([false, true])(
     'only notifies the current account after native Registry sync (account changed: %s)',
     async (accountChanged) => {
-      let finish!: () => void;
-      const blocked = new Promise<void>((resolve) => {
-        finish = resolve;
-      });
+      const { promise: blocked, resolve: finish } = Promise.withResolvers<void>();
       const session: StoredSession = {
         accountId: ACCOUNT,
         desktopSessionId: 'session',
@@ -213,10 +210,7 @@ describe('organization Registry main actions', () => {
   );
 
   it('serializes background and explicit sync passes for the same account and organization', async () => {
-    let releaseFirst!: () => void;
-    const firstBlocked = new Promise<void>((resolve) => {
-      releaseFirst = resolve;
-    });
+    const { promise: firstBlocked, resolve: releaseFirst } = Promise.withResolvers<void>();
     let active = 0;
     let maxActive = 0;
     const sync = vi.fn(async () => {

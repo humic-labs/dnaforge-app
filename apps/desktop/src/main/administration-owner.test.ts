@@ -540,10 +540,7 @@ describe('native administration owner', () => {
 
   it('cancels an exact pending native decision without publishing', async () => {
     let signal: AbortSignal | null = null;
-    let reached!: () => void;
-    const waiting = new Promise<void>((resolve) => {
-      reached = resolve;
-    });
+    const { promise: waiting, resolve: reached } = Promise.withResolvers<void>();
     const { owner, deps } = fixture({
       requestApproval: async (_action, abort) => {
         signal = abort;

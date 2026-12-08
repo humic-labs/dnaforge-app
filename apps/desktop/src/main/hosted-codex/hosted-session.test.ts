@@ -574,10 +574,7 @@ describe('startHostedSession', () => {
 
   it('settles a precharged provider step when the Responses consumer disconnects', async () => {
     const capsules = store();
-    let sourceUnwound!: () => void;
-    const unwound = new Promise<void>((resolve) => {
-      sourceUnwound = resolve;
-    });
+    const { promise: unwound, resolve: sourceUnwound } = Promise.withResolvers<void>();
     const { session } = await start({
       store: capsules,
       step: () =>

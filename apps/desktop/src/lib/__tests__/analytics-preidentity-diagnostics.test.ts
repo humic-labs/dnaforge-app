@@ -91,10 +91,8 @@ describe('preidentity diagnostic monotonic deadline', () => {
   it('expires an unobserved waiter but forwards an original still in flight unchanged', async () => {
     const { owner, gate } = fixture();
     const original = nativeResult();
-    let resolveNative!: (value: AnalyticsIdentitySyncResult) => void;
-    const originalNative = new Promise<AnalyticsIdentitySyncResult>((resolve) => {
-      resolveNative = resolve;
-    });
+    const { promise: originalNative, resolve: resolveNative } =
+      Promise.withResolvers<AnalyticsIdentitySyncResult>();
     const published = originalNative.then(gate);
     const rejectedWaiter = expect(owner.waitForNativeResult()).rejects.toThrow('cancelled');
     monotonicMs = 3_001;

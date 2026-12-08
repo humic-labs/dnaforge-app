@@ -92,10 +92,7 @@ describe('useFileBrowser', () => {
     };
     let hold = false;
     let release!: () => void;
-    let started!: () => void;
-    const reading = new Promise<void>((resolve) => {
-      started = resolve;
-    });
+    const { promise: reading, resolve: started } = Promise.withResolvers<void>();
     platformMocks.readDir.mockImplementation(async (path: string) => {
       if (hold && path === '/lab/Selected Root') {
         hold = false;

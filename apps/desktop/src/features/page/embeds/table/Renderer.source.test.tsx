@@ -315,10 +315,7 @@ describe('T2/T-N5 real table source acceptance and recovery', () => {
   });
 
   it('refuses held async acceptance, preserves the draft and does not overwrite a newer authoritative rebind on settlement', async () => {
-    let finish!: () => void;
-    const held = new Promise<void>((resolve) => {
-      finish = resolve;
-    });
+    const { promise: held, resolve: finish } = Promise.withResolvers<void>();
     const before = initial();
     bind(before, () => held);
     render(<TablePanel tableId="synthetic-table" />);
@@ -348,10 +345,7 @@ describe('T2/T-N5 real table source acceptance and recovery', () => {
   });
 
   it('shows notebook unsaved state after attribute acceptance while the owning save is held', async () => {
-    let finish!: () => void;
-    const saved = new Promise<void>((resolve) => {
-      finish = resolve;
-    });
+    const { promise: saved, resolve: finish } = Promise.withResolvers<void>();
     bind(initial(), () => {
       usePageStore.setState({ dirtyIds: new Set(['synthetic-page']) });
       void saved.then(() => usePageStore.setState({ dirtyIds: new Set() }));

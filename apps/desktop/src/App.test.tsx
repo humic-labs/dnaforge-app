@@ -899,10 +899,7 @@ describe('App', () => {
     window.history.replaceState({}, '', '/?e2e=true');
     const root = '/workspace/index-retry';
     mockGetFolders.mockReturnValue([{ path: root, name: 'Retry', addedAt: 1 }]);
-    let finish!: () => void;
-    const pending = new Promise<void>((resolve) => {
-      finish = resolve;
-    });
+    const { promise: pending, resolve: finish } = Promise.withResolvers<void>();
     appTestMocks.reconcileWorkspaceOnMount
       .mockRejectedValueOnce(new Error('controlled index failure'))
       .mockReturnValueOnce(pending);

@@ -132,10 +132,7 @@ it.each([false, true])('requires unambiguous wakeup identity, ambiguous=%s', asy
   expect(f.registry.get(f.selected)?.status).toBe(ambiguous ? 'active' : 'cancelled');
 });
 it('does not submit a second cancellation while the first is pending', async () => {
-  let finish!: () => void;
-  const pending = new Promise<void>((resolve) => {
-    finish = resolve;
-  });
+  const { promise: pending, resolve: finish } = Promise.withResolvers<void>();
   const f = fixture('cron', async (emit) => {
     await pending;
     deleted(emit, 'selected');

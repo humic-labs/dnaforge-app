@@ -9,10 +9,8 @@ interface FakeWindow {
 describe('main-window creation gate', () => {
   it('coalesces the macOS activate race with slow first-start initialization', async () => {
     const gate = new MainWindowCreationGate<FakeWindow>((window) => window.destroyed);
-    let resolveCreation!: (window: FakeWindow) => void;
-    const pendingWindow = new Promise<FakeWindow>((resolve) => {
-      resolveCreation = resolve;
-    });
+    const { promise: pendingWindow, resolve: resolveCreation } =
+      Promise.withResolvers<FakeWindow>();
     const create = vi.fn(() => pendingWindow);
 
     const fromActivate = gate.getOrCreate(null, create);

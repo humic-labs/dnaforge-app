@@ -237,10 +237,7 @@ it('lets a project reconcile that started after enrollment satisfy the enrollmen
         finish = () => resolve(true);
       })
   );
-  let enrolled!: () => void;
-  const enrollment = new Promise<void>((resolve) => {
-    enrolled = resolve;
-  });
+  const { promise: enrollment, resolve: enrolled } = Promise.withResolvers<void>();
   mocks.folders = [{ path: '/mounted', name: 'Mounted' }];
   const stop = installNativeDocumentWorkspacePublisher('load-mounted');
   try {
