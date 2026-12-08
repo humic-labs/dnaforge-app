@@ -1,3 +1,10 @@
+import {
+  MAIN_REF,
+  fileState,
+  must,
+  mutateAtHead,
+  mutateFromEmptyHead,
+} from './revision-fixture.test-support';
 import { expectDurableEqualEdit } from './equal-edit.test-support';
 import { exportCanonicalClosure, importCanonicalRecords } from './codec-public';
 import type { WorkspaceVersionView } from './index';
@@ -12,7 +19,6 @@ import {
   mergeWorkspaceVersions,
   parseMemberId,
   parseOperationId,
-  parseRefName,
   parseResourceId,
   parseResourcePath,
   parseWorkspacePath,
@@ -21,7 +27,6 @@ import {
   type ResourceId,
   type ResourceOrigin,
   type ResourceState,
-  type Result,
   type RevisionGraph,
   type WorkspaceMutation,
   type WorkspaceResourceSlotView,
@@ -36,7 +41,6 @@ import type {
 
 type Changed = Extract<ApplyMutationResult, { readonly kind: 'changed' }>;
 type FixedInputs = MutationMatrixFixture['fixedInputs'];
-const MAIN_REF = must(parseRefName('main'));
 
 export interface MatrixObservation {
   readonly outcome: MatrixOutcome;
@@ -86,18 +90,12 @@ export function executeMutationMatrixCase(
 function executeCreate(row: MutationMatrixCase, fixed: FixedInputs): MatrixObservation {
   requireBase(row, 'empty');
   const graph = emptyGraph(fixed);
-  const result = applyWorkspaceMutation({
-    graph,
-    refName: MAIN_REF,
-    expectedHead: null,
-    operationId: row.operationId,
-    mutation: {
-      kind: 'create-resource',
-      resourceId: fixed.primaryResourceId,
-      path: must(parseWorkspacePath('notes/design.txt')),
-      state: fileState('v1'),
-      origin: { kind: 'created' },
-    },
+  const result = mutateFromEmptyHead(graph, row.operationId, {
+    kind: 'create-resource',
+    resourceId: fixed.primaryResourceId,
+    path: must(parseWorkspacePath('notes/design.txt')),
+    state: fileState('v1'),
+    origin: { kind: 'created' },
   });
   return observeMutation(null, null, fixed.primaryResourceId, result, 'none');
 }
@@ -110,17 +108,11 @@ function executeEdit(
   requireBase(row, 'single-live');
   const base = createFile(row, fixed);
   const before = primarySlot(base, fixed);
-  const result = applyWorkspaceMutation({
-    graph: base.graph,
-    refName: MAIN_REF,
-    expectedHead: base.version.id,
-    operationId: row.operationId,
-    mutation: {
-      kind: 'edit-resource',
-      resourceId: before.resourceId,
-      expectedRevision: before.revisionId,
-      state: fileState('v2'),
-    },
+  const result = mutateAtHead(base, row.operationId, {
+    kind: 'edit-resource',
+    resourceId: before.resourceId,
+    expectedRevision: before.revisionId,
+    state: fileState('v2'),
   });
   return observeMutation(base.version, before, before.resourceId, result, classification);
 }
@@ -150,31 +142,19 @@ function executeRevert(row: MutationMatrixCase, fixed: FixedInputs): MatrixObser
   const created = createFile(row, fixed, fileState('v1'));
   const original = primarySlot(created, fixed);
   const edited = mustChange(
-    applyWorkspaceMutation({
-      graph: created.graph,
-      refName: MAIN_REF,
-      expectedHead: created.version.id,
-      operationId: setupOperation(row, 'edit'),
-      mutation: {
-        kind: 'edit-resource',
-        resourceId: original.resourceId,
-        expectedRevision: original.revisionId,
-        state: fileState('v2'),
-      },
+    mutateAtHead(created, setupOperation(row, 'edit'), {
+      kind: 'edit-resource',
+      resourceId: original.resourceId,
+      expectedRevision: original.revisionId,
+      state: fileState('v2'),
     })
   );
   const before = primarySlot(edited, fixed);
-  const result = applyWorkspaceMutation({
-    graph: edited.graph,
-    refName: MAIN_REF,
-    expectedHead: edited.version.id,
-    operationId: row.operationId,
-    mutation: {
-      kind: 'revert-resource',
-      resourceId: before.resourceId,
-      expectedRevision: before.revisionId,
-      restoreFromRevision: original.revisionId,
-    },
+  const result = mutateAtHead(edited, row.operationId, {
+    kind: 'revert-resource',
+    resourceId: before.resourceId,
+    expectedRevision: before.revisionId,
+    restoreFromRevision: original.revisionId,
   });
   if (result.kind !== 'changed') throw new Error('Expected explicit revert to change.');
   const reverted = primarySlot(result, fixed);
@@ -204,17 +184,11 @@ function executeMove(row: MutationMatrixCase, fixed: FixedInputs): MatrixObserva
   const base = createFile(row, fixed, fileState('v1'), initialPath);
   const before = primarySlot(base, fixed);
   if (before.path === null) throw new Error('Expected live path.');
-  const result = applyWorkspaceMutation({
-    graph: base.graph,
-    refName: MAIN_REF,
-    expectedHead: base.version.id,
-    operationId: row.operationId,
-    mutation: {
-      kind: 'move-resource',
-      resourceId: before.resourceId,
-      expectedPath: before.path,
-      destination: must(parseWorkspacePath(destination)),
-    },
+  const result = mutateAtHead(base, row.operationId, {
+    kind: 'move-resource',
+    resourceId: before.resourceId,
+    expectedPath: before.path,
+    destination: must(parseWorkspacePath(destination)),
   });
   return observeMutation(base.version, before, before.resourceId, result, 'path-only');
 }
@@ -224,19 +198,13 @@ function executeEditAndMove(row: MutationMatrixCase, fixed: FixedInputs): Matrix
   const base = createFile(row, fixed);
   const before = primarySlot(base, fixed);
   if (before.path === null) throw new Error('Expected live path.');
-  const result = applyWorkspaceMutation({
-    graph: base.graph,
-    refName: MAIN_REF,
-    expectedHead: base.version.id,
-    operationId: row.operationId,
-    mutation: {
-      kind: 'edit-and-move-resource',
-      resourceId: before.resourceId,
-      expectedRevision: before.revisionId,
-      expectedPath: before.path,
-      state: fileState('v2'),
-      destination: must(parseWorkspacePath('archive/design.txt')),
-    },
+  const result = mutateAtHead(base, row.operationId, {
+    kind: 'edit-and-move-resource',
+    resourceId: before.resourceId,
+    expectedRevision: before.revisionId,
+    expectedPath: before.path,
+    state: fileState('v2'),
+    destination: must(parseWorkspacePath('archive/design.txt')),
   });
   return observeMutation(base.version, before, before.resourceId, result, 'atomic');
 }
@@ -248,18 +216,12 @@ function executeDerivedCreate(row: MutationMatrixCase, fixed: FixedInputs): Matr
   const source = primarySlot(base, fixed);
   const relation = derivedRelation(row.intent);
   const targetId = must(parseResourceId(`matrix-${row.id}`));
-  const result = applyWorkspaceMutation({
-    graph: base.graph,
-    refName: MAIN_REF,
-    expectedHead: base.version.id,
-    operationId: row.operationId,
-    mutation: {
-      kind: 'create-resource',
-      resourceId: targetId,
-      path: must(parseWorkspacePath(`derived/${row.id}.txt`)),
-      state,
-      origin: { kind: 'derived', relation, sources: [source.revisionId] },
-    },
+  const result = mutateAtHead(base, row.operationId, {
+    kind: 'create-resource',
+    resourceId: targetId,
+    path: must(parseWorkspacePath(`derived/${row.id}.txt`)),
+    state,
+    origin: { kind: 'derived', relation, sources: [source.revisionId] },
   });
   if (result.kind !== 'changed') throw new Error('Expected derived creation to change.');
   const target = slotById(result, targetId);
@@ -274,17 +236,11 @@ function executeMemberMutation(row: MutationMatrixCase, fixed: FixedInputs): Mat
   requireBase(row, 'single-package');
   const base = createPackage(row, fixed, packageState('base'));
   const before = primarySlot(base, fixed);
-  const result = applyWorkspaceMutation({
-    graph: base.graph,
-    refName: MAIN_REF,
-    expectedHead: base.version.id,
-    operationId: row.operationId,
-    mutation: {
-      kind: 'edit-resource',
-      resourceId: before.resourceId,
-      expectedRevision: before.revisionId,
-      state: packageState(row.intent),
-    },
+  const result = mutateAtHead(base, row.operationId, {
+    kind: 'edit-resource',
+    resourceId: before.resourceId,
+    expectedRevision: before.revisionId,
+    state: packageState(row.intent),
   });
   return observeMutation(base.version, before, before.resourceId, result, 'member-state-change');
 }
@@ -294,17 +250,11 @@ function executeDelete(row: MutationMatrixCase, fixed: FixedInputs): MatrixObser
   const base = createFile(row, fixed);
   const before = primarySlot(base, fixed);
   if (before.path === null) throw new Error('Expected live path.');
-  const result = applyWorkspaceMutation({
-    graph: base.graph,
-    refName: MAIN_REF,
-    expectedHead: base.version.id,
-    operationId: row.operationId,
-    mutation: {
-      kind: 'delete-resource',
-      resourceId: before.resourceId,
-      expectedRevision: before.revisionId,
-      expectedPath: before.path,
-    },
+  const result = mutateAtHead(base, row.operationId, {
+    kind: 'delete-resource',
+    resourceId: before.resourceId,
+    expectedRevision: before.revisionId,
+    expectedPath: before.path,
   });
   return observeMutation(base.version, before, before.resourceId, result, 'tombstone');
 }
@@ -315,17 +265,11 @@ function executeAfterDelete(row: MutationMatrixCase, fixed: FixedInputs): Matrix
   const live = primarySlot(created, fixed);
   if (live.path === null) throw new Error('Expected live path.');
   const deleted = mustChange(
-    applyWorkspaceMutation({
-      graph: created.graph,
-      refName: MAIN_REF,
-      expectedHead: created.version.id,
-      operationId: setupOperation(row, 'delete'),
-      mutation: {
-        kind: 'delete-resource',
-        resourceId: live.resourceId,
-        expectedRevision: live.revisionId,
-        expectedPath: live.path,
-      },
+    mutateAtHead(created, setupOperation(row, 'delete'), {
+      kind: 'delete-resource',
+      resourceId: live.resourceId,
+      expectedRevision: live.revisionId,
+      expectedPath: live.path,
     })
   );
   const tombstone = primarySlot(deleted, fixed);
@@ -346,13 +290,7 @@ function executeAfterDelete(row: MutationMatrixCase, fixed: FixedInputs): Matrix
           state: fileState('replacement'),
           origin: { kind: 'created' },
         };
-  const result = applyWorkspaceMutation({
-    graph: deleted.graph,
-    refName: MAIN_REF,
-    expectedHead: deleted.version.id,
-    operationId: row.operationId,
-    mutation,
-  });
+  const result = mutateAtHead(deleted, row.operationId, mutation);
   return observeMutation(
     deleted.version,
     row.intent === 'restore' ? tombstone : null,
@@ -367,17 +305,11 @@ function executeMembershipRemoval(row: MutationMatrixCase, fixed: FixedInputs): 
   const base = createFile(row, fixed);
   const before = primarySlot(base, fixed);
   if (before.path === null) throw new Error('Expected live path.');
-  const result = applyWorkspaceMutation({
-    graph: base.graph,
-    refName: MAIN_REF,
-    expectedHead: base.version.id,
-    operationId: row.operationId,
-    mutation: {
-      kind: 'remove-membership',
-      resourceId: before.resourceId,
-      expectedRevision: before.revisionId,
-      expectedPath: before.path,
-    },
+  const result = mutateAtHead(base, row.operationId, {
+    kind: 'remove-membership',
+    resourceId: before.resourceId,
+    expectedRevision: before.revisionId,
+    expectedPath: before.path,
   });
   return observeMutation(base.version, before, before.resourceId, result, 'membership-only');
 }
@@ -430,18 +362,12 @@ function executeSharedState(row: MutationMatrixCase, fixed: FixedInputs): Matrix
   const blobHash = defineBlob(new TextEncoder().encode('shared-matrix-bytes')).hash;
   if (blobHash !== fixed.sharedBlobHash) throw new Error('Pinned fixture blob hash drifted.');
   const first = createFile(row, fixed, state);
-  const result = applyWorkspaceMutation({
-    graph: first.graph,
-    refName: MAIN_REF,
-    expectedHead: first.version.id,
-    operationId: row.operationId,
-    mutation: {
-      kind: 'create-resource',
-      resourceId: fixed.secondaryResourceId,
-      path: must(parseWorkspacePath('notes/second.txt')),
-      state,
-      origin: { kind: 'created' },
-    },
+  const result = mutateAtHead(first, row.operationId, {
+    kind: 'create-resource',
+    resourceId: fixed.secondaryResourceId,
+    path: must(parseWorkspacePath('notes/second.txt')),
+    state,
+    origin: { kind: 'created' },
   });
   if (result.kind !== 'changed') throw new Error('Expected second resource creation.');
   const firstRevision = must(
@@ -503,17 +429,11 @@ function executeOperationMisuse(row: MutationMatrixCase, fixed: FixedInputs): Ma
   const base = createFile(row, fixed);
   const before = primarySlot(base, fixed);
   const first = mustChange(
-    applyWorkspaceMutation({
-      graph: base.graph,
-      refName: MAIN_REF,
-      expectedHead: base.version.id,
-      operationId: row.operationId,
-      mutation: {
-        kind: 'edit-resource',
-        resourceId: before.resourceId,
-        expectedRevision: before.revisionId,
-        state: fileState('first-intent'),
-      },
+    mutateAtHead(base, row.operationId, {
+      kind: 'edit-resource',
+      resourceId: before.resourceId,
+      expectedRevision: before.revisionId,
+      state: fileState('first-intent'),
     })
   );
   const rejected = applyWorkspaceMutation({
@@ -804,15 +724,7 @@ function branch(
   operationId: ReturnType<typeof mustOperation>,
   mutation: WorkspaceMutation
 ): Changed {
-  return mustChange(
-    applyWorkspaceMutation({
-      graph: base.graph,
-      refName: MAIN_REF,
-      expectedHead: base.version.id,
-      operationId,
-      mutation,
-    })
-  );
+  return mustChange(mutateAtHead(base, operationId, mutation));
 }
 
 function combineBranches(left: Changed, right: Changed): RevisionGraph {
@@ -830,17 +742,6 @@ function combineBranches(left: Changed, right: Changed): RevisionGraph {
 
 function emptyGraph(fixed: FixedInputs): RevisionGraph {
   return createRevisionGraph({ workspaceId: fixed.workspaceId, acceptedRef: MAIN_REF });
-}
-
-function fileState(contents: string): ResourceState {
-  return must(
-    defineResourceState({
-      layout: 'file',
-      resourceKind: 'text.note',
-      mediaType: 'text/plain',
-      blob: defineBlob(new TextEncoder().encode(contents)),
-    })
-  );
 }
 
 function packageState(variant: string): ResourceState {
@@ -914,10 +815,6 @@ function mustOperation(value: string) {
 function mustChange(result: ApplyMutationResult): Changed {
   if (result.kind !== 'changed') throw new Error(`Expected changed, received ${result.kind}.`);
   return result;
-}
-function must<Value, ErrorValue>(result: Result<Value, ErrorValue>): Value {
-  if (!result.ok) throw new Error(`Expected success, received ${JSON.stringify(result.error)}`);
-  return result.value;
 }
 function sameRefs(left: readonly unknown[], right: readonly unknown[]): boolean {
   return JSON.stringify(left) === JSON.stringify(right);

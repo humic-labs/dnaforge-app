@@ -1,3 +1,4 @@
+import { MAIN_REF, fileState, must } from './revision-fixture.test-support';
 import fc, { type Arbitrary, type Command } from 'fast-check';
 
 import { exportCanonicalClosure, importCanonicalRecords } from './codec-public';
@@ -6,12 +7,10 @@ import {
   captureRecoveryCandidate,
   createRevisionGraph,
   defineBlob,
-  defineResourceState,
   inspectResourceRevision,
   inspectWorkspaceVersion,
   listWorkspaceResources,
   parseOperationId,
-  parseRefName,
   parseResourceId,
   parseWorkspaceId,
   parseWorkspacePath,
@@ -19,8 +18,6 @@ import {
   type ApplyMutationResult,
   type OperationId,
   type ResourceRevisionId,
-  type ResourceState,
-  type Result,
   type RevisionGraph,
   type WorkspacePath,
   type WorkspaceVersionId,
@@ -77,7 +74,6 @@ const executedCommandKinds = new Set<RevisionAction['kind']>();
 
 const workspaceId = must(parseWorkspaceId('state-machine-workspace'));
 const resourceId = must(parseResourceId('state-machine-resource'));
-const MAIN_REF = must(parseRefName('main'));
 const misuseResourceId = must(parseResourceId('state-machine-misuse-resource'));
 
 export function stateMachineCommandArbitraries(): readonly Arbitrary<
@@ -577,17 +573,6 @@ function requireSlot(result: Extract<ApplyMutationResult, { readonly kind: 'chan
   return slot;
 }
 
-function fileState(contents: string): ResourceState {
-  return must(
-    defineResourceState({
-      layout: 'file',
-      resourceKind: 'text.note',
-      mediaType: 'text/plain',
-      blob: defineBlob(new TextEncoder().encode(contents)),
-    })
-  );
-}
-
 function nextOperation(real: RevisionRealSystem): OperationId {
   const operationId = must(parseOperationId(`state-machine-${real.nextOperationIndex}`));
   real.nextOperationIndex += 1;
@@ -602,9 +587,4 @@ function assertRefsEqual(
   if (JSON.stringify(left) !== JSON.stringify(right)) {
     throw new Error(`Non-accepted ${action} changed the accepted ref.`);
   }
-}
-
-function must<Value, ErrorValue>(result: Result<Value, ErrorValue>): Value {
-  if (!result.ok) throw new Error(`Expected success, received ${JSON.stringify(result.error)}`);
-  return result.value;
 }

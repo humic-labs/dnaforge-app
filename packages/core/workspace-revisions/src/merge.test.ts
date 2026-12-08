@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { MAIN_REF, createResource, must, mutateAtHead } from './revision-fixture.test-support';
+import {
+  MAIN_REF,
+  fileState,
+  createResource,
+  must,
+  mutateAtHead,
+} from './revision-fixture.test-support';
 
 import { exportCanonicalClosure, importCanonicalRecords } from './codec-public';
 import {
@@ -30,17 +36,6 @@ function mustChange(result: ApplyMutationResult): Changed {
     throw new Error(`Expected changed result, received ${result.kind}`);
   }
   return result;
-}
-
-function fileState(contents: string): ResourceState {
-  return must(
-    defineResourceState({
-      layout: 'file',
-      resourceKind: 'text.note',
-      mediaType: 'text/plain',
-      blob: defineBlob(new TextEncoder().encode(contents)),
-    })
-  );
 }
 
 function packageState(relativePath: string): ResourceState {
