@@ -865,12 +865,10 @@ export function PrimerCreationForm({
       onSubmit={handleSubmit}
       className="relative flex h-full min-h-0 flex-col"
     >
-      {}
       <div
         data-testid="primer-form-content"
         className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto p-3"
       >
-        {}
         <div className="group flex min-w-0 items-center gap-1">
           <h2
             data-testid="primer-form-title"
@@ -895,7 +893,6 @@ export function PrimerCreationForm({
           </button>
         </div>
 
-        {}
         {hasTemplateContext && (
           <div
             data-testid="primer-preview-box"
@@ -929,7 +926,6 @@ export function PrimerCreationForm({
           </div>
         )}
 
-        {}
         {!externalSequenceEditor && (
           <div>
             <div className="mb-1 flex items-baseline justify-between">
@@ -979,7 +975,6 @@ export function PrimerCreationForm({
         />
         <PrimerMismatchSummary mismatchInfo={mismatchInfo} />
 
-        {}
         <div>
           <label htmlFor="primer-name-input" className={LABEL_CLASS}>
             Name <span className="font-normal text-error">*</span>

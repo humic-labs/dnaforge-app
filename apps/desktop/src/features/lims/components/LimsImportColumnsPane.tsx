@@ -139,7 +139,6 @@ export function LimsImportColumnsPane({
         </div>
       )}
 
-      {}
       <div
         data-testid="lims-import-table"
         onClick={clearSelection}
@@ -149,13 +148,11 @@ export function LimsImportColumnsPane({
           <div className="px-4 py-8 text-center text-sm text-fg-muted">No importable records</div>
         ) : (
           <table className="w-full border-collapse text-xs">
-            {}
             <thead
               className="sticky top-0 z-10 bg-bg-muted"
               onClick={(event) => event.stopPropagation()}
             >
               <tr className="border-b-2 border-border">
-                {}
                 <th className="w-8 border-r border-border px-3 pb-2.5 align-bottom">
                   <SelectAllCheckbox
                     allAccepted={allAccepted}
@@ -168,7 +165,6 @@ export function LimsImportColumnsPane({
                     data-testid="lims-import-band-labels"
                     className="px-3 py-2 text-right align-top"
                   >
-                    {}
                     <div className="mb-1.5 flex h-4 items-center justify-end whitespace-nowrap text-[9px] font-semibold uppercase tracking-wider text-fg-subtle">
                       File headers
                     </div>
@@ -251,7 +247,6 @@ function MappingColumnHead({
   const current = column.mappingMode === 'mapped' && column.mappedField ? column.mappedField : '';
   return (
     <th className="min-w-[176px] px-3 py-2 text-left align-top">
-      {}
       <div
         data-testid={`lims-import-srccol-${column.sourceColumn}`}
         title={column.sourceColumn}

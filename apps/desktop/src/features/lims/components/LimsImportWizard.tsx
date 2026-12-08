@@ -268,7 +268,6 @@ export function LimsImportWizard({
           style={{ position: 'fixed', left: box.x, top: box.y, width: box.w, height: box.h }}
           className="flex flex-col overflow-hidden rounded-lg border border-border bg-bg shadow-xl outline-none"
         >
-          {}
           <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
             <div
               data-testid="lims-import-wizard-drag"
@@ -276,7 +275,6 @@ export function LimsImportWizard({
               className="min-w-0 flex-1 cursor-move select-none"
             >
               <div className="truncate text-sm font-semibold text-fg">{titleText}</div>
-              {}
               {plan && view ? (
                 <div
                   data-testid="lims-import-status-line"
@@ -308,7 +306,6 @@ export function LimsImportWizard({
             </button>
           </div>
 
-          {}
           {job?.phase === 'done' ? (
             <DonePane job={job} />
           ) : (
@@ -376,7 +373,6 @@ export function LimsImportWizard({
             </div>
           )}
 
-          {}
           <div className="flex min-h-[3.5rem] items-center justify-between border-t border-border px-4 py-3">
             <div>
               {step === 'type' ? (
@@ -398,7 +394,6 @@ export function LimsImportWizard({
               ) : null}
             </div>
             <div>
-              {}
               {job?.phase === 'done' ? (
                 <Button
                   type="button"
@@ -410,7 +405,6 @@ export function LimsImportWizard({
                 </Button>
               ) : (
                 <>
-                  {}
                   {step === 'file' && !job && canPaste && dataMode === 'paste' && (
                     <Button
                       type="button"
@@ -422,7 +416,6 @@ export function LimsImportWizard({
                       Preview records →
                     </Button>
                   )}
-                  {}
                   {step === 'file' && job && (
                     <Button
                       type="button"
@@ -434,7 +427,6 @@ export function LimsImportWizard({
                       Next → ({selectedCount} sheet{selectedCount === 1 ? '' : 's'})
                     </Button>
                   )}
-                  {}
                   {step === 'review' &&
                     (!job && view?.allAlreadyRegistered ? (
                       <Button
@@ -456,7 +448,6 @@ export function LimsImportWizard({
                         Next → Destination
                       </Button>
                     ))}
-                  {}
                   {step === 'destination' &&
                     (job?.phase === 'importing' ? (
                       <Button type="button" disabled variant="primary">
@@ -483,7 +474,6 @@ export function LimsImportWizard({
             </div>
           </div>
 
-          {}
           <div
             data-testid="lims-import-wizard-resize-w"
             onMouseDown={(event) => beginGesture('resize-w', event)}

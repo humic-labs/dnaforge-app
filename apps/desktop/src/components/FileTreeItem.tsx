@@ -556,7 +556,6 @@ function FilesystemTreeItem({
         }
         trailing={
           <>
-            {}
             {!isRenaming &&
               !entry.isBiologyFile &&
               !isDesign &&

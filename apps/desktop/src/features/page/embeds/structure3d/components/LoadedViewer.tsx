@@ -813,7 +813,6 @@ export function LoadedViewer({ attrs, onUpdateAttrs, onReset, structureId }: Loa
       sequenceKey={viewerSourceKey}
       header={
         <>
-          {}
           <div className="flex items-center justify-between gap-2 text-sm mb-1">
             <div className="flex items-center gap-2 min-w-0 flex-1">
               <span
@@ -844,9 +843,7 @@ export function LoadedViewer({ attrs, onUpdateAttrs, onReset, structureId }: Loa
       data-structure-agent-host={stableStructureId}
       onContextMenuCapture={handleViewerContextMenu}
     >
-      {}
       <MolecularViewWorkspace>
-        {}
         <div
           data-molecular-view-viewport
           className="min-w-0 flex-1 rounded-md overflow-hidden bg-bg-muted relative"
@@ -874,7 +871,6 @@ export function LoadedViewer({ attrs, onUpdateAttrs, onReset, structureId }: Loa
             onLoad={handleLoad}
             onPluginReady={handlePluginReady}
           />
-          {}
           <HoverTooltip
             hovered={scopedInteractionState.hovered}
             residueName3={hoveredResidueName3}
@@ -927,7 +923,6 @@ export function LoadedViewer({ attrs, onUpdateAttrs, onReset, structureId }: Loa
             agentBusy={agentPrompt.busy}
             agentError={agentPrompt.error}
           />
-          {}
           <AdvancedSettingsDrawer
             returnFocusTarget={settingsTriggerRef.current}
             isOpen={isAdvancedOpen}
@@ -997,7 +992,6 @@ export function LoadedViewer({ attrs, onUpdateAttrs, onReset, structureId }: Loa
               )
             }
           />
-          {}
           <ContextMenu
             position={contextMenuPos}
             onClose={handleCloseContextMenu}
@@ -1009,7 +1003,6 @@ export function LoadedViewer({ attrs, onUpdateAttrs, onReset, structureId }: Loa
         </div>
       </MolecularViewWorkspace>
 
-      {}
       <div
         className={`h-2 cursor-ns-resize flex items-center justify-center group ${
           isResizing ? 'bg-accent/20' : 'wp-interactive'

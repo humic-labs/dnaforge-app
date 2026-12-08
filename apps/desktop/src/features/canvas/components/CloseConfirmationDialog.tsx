@@ -106,14 +106,12 @@ export function CloseConfirmationDialog({
           ref={dialogRef}
           className="bg-bg border border-border rounded-lg shadow-xl max-w-md w-full mx-4"
         >
-          {}
           <div className="px-4 py-3 border-b border-border">
             <h2 id="close-dialog-title" className="text-sm font-medium text-fg">
               Do you want to save changes?
             </h2>
           </div>
 
-          {}
           <div className="px-4 py-3">
             <p className="text-sm text-fg-muted">
               {allowDontSave ? (
@@ -130,7 +128,6 @@ export function CloseConfirmationDialog({
             </p>
           </div>
 
-          {}
           <div className="px-4 py-3 border-t border-border flex items-center justify-end gap-2">
             <Button onClick={onCancel}>Cancel</Button>
             {allowDontSave && <Button onClick={onDontSave}>Don{"'"}t Save</Button>}

@@ -3639,7 +3639,6 @@ export const SequenceViewer1D = forwardRef<SequenceViewer1DHandle, SequenceViewe
         data-layout-anchor-annotation-lane-count={anchorLayout?.laneCount ?? ''}
         data-transparent-background={transparentBackground ? 'true' : 'false'}
       >
-        {}
         <div
           ref={scrollContainerRef}
           tabIndex={0}

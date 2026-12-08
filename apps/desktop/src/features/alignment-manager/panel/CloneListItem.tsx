@@ -120,7 +120,6 @@ export const CloneListItem = React.forwardRef<HTMLDivElement, CloneListItemProps
           isSelected ? 'bg-accent/10' : 'wp-interactive'
         } ${isTrackHidden ? 'opacity-50' : ''} ${isStale ? 'opacity-60' : ''}`}
       >
-        {}
         <button
           onClick={(e) => {
             e.stopPropagation();
@@ -133,7 +132,6 @@ export const CloneListItem = React.forwardRef<HTMLDivElement, CloneListItemProps
         >
           {isTrackHidden ? <EyeOffIcon size={12} /> : <EyeIcon size={12} />}
         </button>
-        {}
         {isPending ? (
           <div className="w-4 h-4 border-2 border-accent border-t-transparent rounded-full animate-spin flex-shrink-0" />
         ) : track.failedToRealign ? (

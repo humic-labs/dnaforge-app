@@ -320,7 +320,6 @@ export function RestrictionEnzymeDropdown({
           : styles.container
       }
     >
-      {}
       <div style={styles.header}>
         <span style={styles.title}>Restriction Enzymes</span>
         <button onClick={onClose} style={styles.closeButton}>
@@ -351,13 +350,11 @@ export function RestrictionEnzymeDropdown({
             </div>
           )}
 
-          {}
           <div style={styles.filterRow}>
             <VendorSelector value={vendor} onChange={onVendorChange} compact />
             <CutterFilter value={cutterFilter} onChange={onCutterFilterChange} compact />
           </div>
 
-          {}
           <EnzymeSearch
             nameValue={nameSearch}
             sequenceValue={sequenceSearch}
@@ -366,7 +363,6 @@ export function RestrictionEnzymeDropdown({
             onArrowDown={handleArrowDownFromSearch}
           />
 
-          {}
           {isCutterFilterWaiting ? (
             <div style={styles.filteredLoadingState}>Scanning cut counts...</div>
           ) : (
@@ -387,7 +383,6 @@ export function RestrictionEnzymeDropdown({
             />
           )}
 
-          {}
           <ActiveEnzymeList
             enzymes={activeEnzymesWithCounts}
             onRemove={onRemoveEnzyme}

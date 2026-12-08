@@ -30,13 +30,11 @@ export function PrimerRow({ primer, isSelected, onClick, onDetach }: PrimerRowPr
       }`}
       onClick={onClick}
     >
-      {}
       <div className="flex items-center gap-2">
         <span className="text-xs text-fg-muted font-mono">{primer.catalogNumber}</span>
         <span className="text-sm font-medium text-fg truncate">{primer.name}</span>
       </div>
 
-      {}
       <div className="flex items-center gap-2 mt-0.5">
         <span className="text-xs text-fg-muted">{directionArrow}</span>
         <span className="text-xs text-fg-muted">{primer.length} nt</span>
@@ -45,7 +43,6 @@ export function PrimerRow({ primer, isSelected, onClick, onDetach }: PrimerRowPr
         </span>
       </div>
 
-      {}
       <div
         data-testid={`primer-row-sequence-${primer.binding.id}`}
         className="mt-0.5 break-all font-mono text-xs text-fg-muted"
@@ -53,7 +50,6 @@ export function PrimerRow({ primer, isSelected, onClick, onDetach }: PrimerRowPr
         {primer.sequence}
       </div>
 
-      {}
       <div className="flex items-center gap-2 mt-1">
         <span
           className={`text-[10px] px-1.5 py-0.5 rounded-full ${STATUS_COLORS[primer.status] ?? STATUS_COLORS.designed}`}

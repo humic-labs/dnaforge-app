@@ -663,7 +663,6 @@ export function StructureDrawerContent({
   const viewerPanel =
     (status === 'rendering' || status === 'ready') && panelMount ? (
       <div className="relative h-full min-h-0" data-testid="structure-viewer-panel-frame">
-        {}
         <LazyStructure3dPanel
           key={panelMount.attrs.structureViewIdentity?.structureViewId ?? panelMount.structureId}
           structureId={panelMount.structureId}

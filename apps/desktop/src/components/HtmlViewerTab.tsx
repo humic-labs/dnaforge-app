@@ -109,14 +109,12 @@ export function HtmlViewerTab({ filePath }: HtmlViewerTabProps) {
 
   return (
     <div className="h-full flex flex-col bg-bg-inset" data-testid="html-viewer">
-      {}
       <div className="tab-chrome-surface flex items-center justify-between px-3 py-2 border-b border-border">
         <span className="font-medium text-sm text-fg truncate min-w-0" title={filePath}>
           {filename}
         </span>
 
         <div className="flex items-center gap-2 flex-shrink-0">
-          {}
           <div className="flex items-center rounded overflow-hidden border border-border">
             {(['rendered', 'source'] as const).map((m) => (
               <button
@@ -134,7 +132,6 @@ export function HtmlViewerTab({ filePath }: HtmlViewerTabProps) {
             ))}
           </div>
 
-          {}
           {mode === 'rendered' && (
             <label
               className="flex items-center gap-1 text-xs text-fg-muted cursor-pointer select-none"
@@ -161,7 +158,6 @@ export function HtmlViewerTab({ filePath }: HtmlViewerTabProps) {
         </div>
       </div>
 
-      {}
       {mode === 'rendered' ? (
         <iframe
           key={frameName}
@@ -183,7 +179,6 @@ export function HtmlViewerTab({ filePath }: HtmlViewerTabProps) {
         </pre>
       )}
 
-      {}
       <div className="px-3 py-1.5 border-t border-border bg-bg-subtle text-xs text-fg-muted text-center">
         {mode === 'rendered'
           ? allowScripts

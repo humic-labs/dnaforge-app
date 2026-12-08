@@ -331,7 +331,6 @@ export function ComputeIntegrationsSection() {
 
       <AddComputeEndpointDialog open={addOpen} onClose={() => setAddOpen(false)} />
 
-      {}
       <section className="pt-4">
         <ComputeJobsPanel />
       </section>

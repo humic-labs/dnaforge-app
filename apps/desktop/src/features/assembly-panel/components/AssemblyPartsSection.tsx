@@ -103,10 +103,8 @@ function RDConfirmDialog({ pending, onConfirm, onCancel }: RDConfirmDialogProps)
       ref={presentationOverlay.bindRef(undefined, '0')}
       className="fixed inset-0 z-50 flex items-center justify-center"
     >
-      {}
       <div className="absolute inset-0 bg-black/40" onClick={onCancel} aria-hidden="true" />
 
-      {}
       <PresentationScopeContext.Provider value={presentationOverlay.scope}>
         <div
           className="relative bg-bg border border-border rounded-lg shadow-xl w-[380px] overflow-hidden"
@@ -114,16 +112,13 @@ function RDConfirmDialog({ pending, onConfirm, onCancel }: RDConfirmDialogProps)
           aria-modal="true"
           aria-labelledby="rd-confirm-title"
         >
-          {}
           <div className="px-4 py-3 border-b border-border bg-bg-muted/30">
             <h3 id="rd-confirm-title" className="font-semibold text-sm">
               Add RD Fragment to Assembly?
             </h3>
           </div>
 
-          {}
           <div className="p-4 space-y-4">
-            {}
             <div className="space-y-2">
               <div className="text-sm">
                 <span className="text-fg-muted">Fragment:</span>{' '}
@@ -139,7 +134,6 @@ function RDConfirmDialog({ pending, onConfirm, onCancel }: RDConfirmDialogProps)
               </div>
             </div>
 
-            {}
             <div className="bg-bg-muted/50 rounded-md p-3 space-y-2">
               <div className="text-xs font-medium text-fg-muted uppercase tracking-wide">
                 Fixed Overhangs
@@ -161,7 +155,6 @@ function RDConfirmDialog({ pending, onConfirm, onCancel }: RDConfirmDialogProps)
               </div>
             </div>
 
-            {}
             <div className="text-xs text-fg-muted bg-blue-500/5 border border-blue-500/20 rounded-md p-2">
               <span className="text-blue-700 dark:text-blue-400 font-medium">Note:</span> This
               fragment has fixed overhangs from restriction digest. Adjacent parts must have
@@ -169,7 +162,6 @@ function RDConfirmDialog({ pending, onConfirm, onCancel }: RDConfirmDialogProps)
             </div>
           </div>
 
-          {}
           <div className="px-4 py-3 border-t border-border bg-bg-muted/20 flex justify-end gap-2">
             <button
               onClick={onCancel}
@@ -338,7 +330,6 @@ function PartCard({
         />
       ) : null}
 
-      {}
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2 flex-wrap">
           {schemaSlot ? (
@@ -383,7 +374,6 @@ function PartCard({
               Part {index + 1}: {sourceLabel}
             </span>
           )}
-          {}
           {onLocateInProduct && (
             <button
               type="button"
@@ -484,7 +474,6 @@ function PartCard({
         </button>
       )}
 
-      {}
       {mapsToASequence && (
         <button
           type="button"
@@ -501,7 +490,6 @@ function PartCard({
         </button>
       )}
 
-      {}
       {!schemaSlot ? (
         <button
           type="button"
@@ -1571,7 +1559,6 @@ export function AssemblyPartsSection({
           )}
         </div>
 
-        {}
         {pendingRDFragment && (
           <RDConfirmDialog
             pending={pendingRDFragment}
@@ -1594,7 +1581,6 @@ export function AssemblyPartsSection({
         className="space-y-0"
         onDragLeave={handleDragLeave}
       >
-        {}
         {productLayoutItems.map((item) => {
           if (item.kind === 'boundary') {
             const boundaryActive = activeBoundaryId === item.id;
@@ -1782,7 +1768,6 @@ export function AssemblyPartsSection({
           );
         })}
 
-        {}
         {pendingRDFragment && (
           <RDConfirmDialog
             pending={pendingRDFragment}

@@ -1133,7 +1133,6 @@ export function Structure3dPanel({
       sequenceKey={viewerSourceKey}
       header={
         <>
-          {}
           {!hideStructureHeader && (
             <div
               data-testid="structure-3d-panel-header"

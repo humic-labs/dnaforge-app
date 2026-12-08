@@ -266,7 +266,6 @@ export const LinearMSAView = React.memo(function LinearMSAView({
         ...style,
       }}
     >
-      {}
       <div
         style={{
           flexShrink: 0,
@@ -347,7 +346,6 @@ export const LinearMSAView = React.memo(function LinearMSAView({
         ))}
       </div>
 
-      {}
       <div
         ref={scrollContainerRef}
         style={{
@@ -361,7 +359,6 @@ export const LinearMSAView = React.memo(function LinearMSAView({
         onMouseMove={handleGridMouseMove}
         onMouseLeave={() => setHoveredPos(null)}
       >
-        {}
         {showRuler && (
           <div
             style={{
@@ -377,7 +374,6 @@ export const LinearMSAView = React.memo(function LinearMSAView({
           />
         )}
 
-        {}
         {hoveredPos !== null && (
           <div
             style={{
@@ -393,7 +389,6 @@ export const LinearMSAView = React.memo(function LinearMSAView({
           />
         )}
 
-        {}
         <div
           style={{
             position: 'relative',
@@ -404,7 +399,6 @@ export const LinearMSAView = React.memo(function LinearMSAView({
           dangerouslySetInnerHTML={{ __html: refWindowHtml }}
         />
 
-        {}
         {tracks.map((track, idx) => (
           <div
             key={track.id}

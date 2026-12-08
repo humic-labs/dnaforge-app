@@ -1313,7 +1313,6 @@ export function TableGrid({
       data-testid="table-grid"
       data-read-only={readOnly ? 'true' : undefined}
     >
-      {}
       <input
         ref={focusSinkRef}
         type="text"
@@ -1366,7 +1365,6 @@ export function TableGrid({
         onFormulaBarFocus={handleFormulaBarFocus}
         focusedCell={focusedCell}
       />
-      {}
       <div
         ref={gridScrollRef}
         data-testid="table-grid-scroll"
@@ -1392,14 +1390,12 @@ export function TableGrid({
                 <col key={colIndex} style={{ width: getColWidth(colIndex) }} />
               ))}
             </colgroup>
-            {}
             <thead>
               <tr
                 hidden={!showCoordinateHeaders}
                 data-testid="table-column-letters-row"
                 className="h-5 bg-bg-subtle border-b border-border leading-none"
               >
-                {}
                 <th className="h-5 p-0 w-10 min-w-[40px] bg-bg-subtle border-r border-border sticky left-0 z-10" />
                 {Array.from({ length: totalCols }).map((_, colIndex) => {
                   const isGhost = colIndex >= cols;
@@ -1471,7 +1467,6 @@ export function TableGrid({
                       >
                         {columnLabel}
                       </button>
-                      {}
                       {!isGhost && onColumnResize && (
                         <div
                           data-column-resize-handle="true"
@@ -1644,7 +1639,6 @@ export function TableGrid({
               )}
             </thead>
             <tbody>
-              {}
               {Array.from({ length: renderedRowCount }).map((_, rowDisplayIndex) => {
                 const isGhostRow = !searchActive && rowDisplayIndex >= visibleRowIndices.length;
                 const rowIndex = isGhostRow
@@ -1663,7 +1657,6 @@ export function TableGrid({
                       isGhostRow ? 'border-b border-border/30' : 'border-b border-border'
                     }`}
                   >
-                    {}
                     <td
                       aria-selected={rowSelected ? true : undefined}
                       data-table-row-header={isGhostRow ? undefined : rowIndex}
@@ -1717,7 +1710,6 @@ export function TableGrid({
                       >
                         {displayRowNum}
                       </div>
-                      {}
                       {!isGhostRow && onRowResize && (
                         <div
                           data-row-resize-handle="true"
@@ -1805,7 +1797,6 @@ export function TableGrid({
           </table>
         </div>
 
-        {}
         <TableGridFilterStatus
           visible={tableGridFilterStatusVisible(Object.keys(filters).length, searchActive)}
           shown={searchedVisibleRowIndices.length}

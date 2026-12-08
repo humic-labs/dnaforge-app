@@ -378,7 +378,6 @@ function AskAiPicker({ picker }: { picker: PendingAskAiPicker }) {
           style={cardStyle}
           onMouseDown={(e) => e.stopPropagation()}
         >
-          {}
           <div
             data-testid="ask-ai-picker-chip"
             className={`flex flex-wrap items-center gap-2 border-b border-border px-4 py-3 ${
@@ -405,7 +404,6 @@ function AskAiPicker({ picker }: { picker: PendingAskAiPicker }) {
             <ReferenceChip reference={picker.reference} phase="draft" inline />
           </div>
 
-          {}
           <div className="flex flex-col gap-1.5 border-b border-border px-4 py-3">
             <div
               data-testid="ask-ai-picker-composer"
@@ -437,7 +435,6 @@ function AskAiPicker({ picker }: { picker: PendingAskAiPicker }) {
                 className="h-6 w-full flex-1 border-0 bg-transparent p-0 text-sm text-fg outline-none placeholder:text-fg-subtle"
               />
             </div>
-            {}
             {isNewTarget && conversations.length > 0 ? (
               <button
                 type="button"
@@ -454,7 +451,6 @@ function AskAiPicker({ picker }: { picker: PendingAskAiPicker }) {
             ) : null}
           </div>
 
-          {}
           {!isNewTarget ? (
             <div className="flex min-h-[20rem]">
               <div
@@ -487,7 +483,6 @@ function AskAiPicker({ picker }: { picker: PendingAskAiPicker }) {
                 })}
               </div>
 
-              {}
               <div
                 data-testid="ask-ai-picker-preview"
                 className="flex max-h-72 w-3/5 flex-col overflow-y-auto bg-bg"
@@ -511,7 +506,6 @@ function AskAiPicker({ picker }: { picker: PendingAskAiPicker }) {
             </div>
           ) : null}
 
-          {}
           <div
             data-testid="ask-ai-picker-hint"
             className="flex items-center gap-3 border-t border-border px-4 py-2.5 text-[11px] text-fg-muted"

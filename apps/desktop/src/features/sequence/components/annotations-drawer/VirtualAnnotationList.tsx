@@ -218,7 +218,6 @@ export function VirtualAnnotationList({
                 </span>
                 <span className="px-1 truncate text-fg">{ann.name}</span>
                 <span className="px-1 text-fg-muted truncate">{ann.type}</span>
-                {}
                 <span
                   className="relative px-1 text-fg-muted tabular-nums font-mono text-[10px] truncate"
                   title={`${ann.start}-${ann.end}`}

@@ -59,23 +59,19 @@ export function CreateSessionDialog({
           className="bg-bg border border-border rounded-lg shadow-xl w-full max-w-md mx-4"
           onClick={(e) => e.stopPropagation()}
         >
-          {}
           <div className="px-6 py-4 border-b border-border">
             <h2 id="dialog-title" className="text-lg font-medium text-text-primary">
               Create Verification Session
             </h2>
           </div>
 
-          {}
           <form onSubmit={handleSubmit}>
             <div className="px-6 py-4 space-y-4">
-              {}
               <div>
                 <label className="block text-xs text-text-secondary mb-1">Reference</label>
                 <div className="text-sm text-text-primary font-medium">{referenceName}</div>
               </div>
 
-              {}
               <div>
                 <label htmlFor="session-name" className="block text-xs text-text-secondary mb-1">
                   Session Name <span className="text-red-400">*</span>
@@ -98,7 +94,6 @@ export function CreateSessionDialog({
                 )}
               </div>
 
-              {}
               <div>
                 <label className="block text-xs text-text-secondary mb-1">
                   Files to align ({queryFiles.length})
@@ -112,7 +107,6 @@ export function CreateSessionDialog({
                 </div>
               </div>
 
-              {}
               <div>
                 <label className="block text-xs text-text-secondary mb-2">Mode</label>
                 <div className="space-y-2">
@@ -157,7 +151,6 @@ export function CreateSessionDialog({
               </div>
             </div>
 
-            {}
             <div className="px-6 py-4 border-t border-border flex justify-end gap-3">
               <button
                 type="button"

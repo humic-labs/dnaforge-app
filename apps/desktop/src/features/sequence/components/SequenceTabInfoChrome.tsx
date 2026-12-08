@@ -79,7 +79,6 @@ export function SequenceTabInfoChrome({
 
   return (
     <>
-      {}
       <div data-testid={isHostedDocument ? 'hosted-document-bar' : undefined}>
         <SequenceInfoBar
           documentLabel={presentation.name}
@@ -145,7 +144,6 @@ export function SequenceTabInfoChrome({
           This plasmid file no longer matches the last accepted construction.
         </div>
       ) : null}
-      {}
       {showExternalChangeToast && (
         <div className="flex items-center gap-3 px-3 py-1.5 bg-yellow-900/30 border-b border-yellow-700/50 text-xs text-yellow-200">
           <span>File changed on disk. You have unsaved edits.</span>

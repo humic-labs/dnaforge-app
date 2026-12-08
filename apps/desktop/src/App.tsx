@@ -1734,7 +1734,6 @@ function App({ onShellReady }: { onShellReady?: () => Promise<void> } = {}) {
         ? { 'data-testid': 'hosted-dnaforge-app', 'data-runtime': 'hosted-browser' }
         : {})}
     >
-      {}
       <span
         hidden
         data-analytics-block
@@ -1746,7 +1745,6 @@ function App({ onShellReady }: { onShellReady?: () => Promise<void> } = {}) {
         data-workspace-session-active-file={electronWorkspaceSession.activeFilePath ?? ''}
         data-workspace-session-open-file-count={electronWorkspaceSession.openFiles.length}
       />
-      {}
       {!isHostedBrowserRuntime() ? <DevConsoleCapture /> : null}
       <ScreenViewTelemetryObserver
         activeView={activeView}
@@ -1764,9 +1762,7 @@ function App({ onShellReady }: { onShellReady?: () => Promise<void> } = {}) {
         }
       />
 
-      {}
       <div className="relative flex flex-1 overflow-hidden">
-        {}
         <ActivityBar
           activeView={activeView}
           sidebarVisible={sidebarVisible}
@@ -1885,7 +1881,6 @@ function App({ onShellReady }: { onShellReady?: () => Promise<void> } = {}) {
         </div>
       </div>
 
-      {}
       {DevPanel && DEV_SURFACES.devScenarios ? (
         <Suspense fallback={null}>
           <DevPanel isOpen={isDevPanelOpen} onClose={closeDevPanel} />
@@ -1914,7 +1909,6 @@ function App({ onShellReady }: { onShellReady?: () => Promise<void> } = {}) {
       ) : null}
 
       <>
-        {}
         {goToFileOpen ? (
           <GoToFileDialog
             folders={folders}
@@ -1941,7 +1935,6 @@ function App({ onShellReady }: { onShellReady?: () => Promise<void> } = {}) {
           />
         ) : null}
 
-        {}
         {genomeViewFileOpen !== null ? (
           <ReferenceGenomePicker
             key={genomeViewFileOpen}
@@ -1954,41 +1947,29 @@ function App({ onShellReady }: { onShellReady?: () => Promise<void> } = {}) {
           />
         ) : null}
 
-        {}
         <OversizedDialogHost />
 
-        {}
         <AgentConfirmController />
 
-        {}
         <AskAiPickerHost />
 
-        {}
         <AskAiInlineChatHost />
 
-        {}
         <TranslationDialogHost />
 
-        {}
         <ConfirmDialogHost />
         <WorkTaskDialogHost />
 
-        {}
 
-        {}
-        {}
         <PredictStructureDialog />
         <ConnectComputeProviderDialog />
 
-        {}
         <LargeFileImportDialogHost />
 
-        {}
         <ImportWizardHost />
 
         <QuickLookImportHost onDestinationCommit={handleQuickLookDestinationCommit} />
 
-        {}
         <EntityCreationHost
           onOpenRegistryEntity={(entityId, name) => {
             handleViewChange('lims');
@@ -2012,7 +1993,6 @@ function App({ onShellReady }: { onShellReady?: () => Promise<void> } = {}) {
           />
         ) : null}
 
-        {}
         <TelemetryBlockedSurface className="contents">
           <AuthFlowHost />
         </TelemetryBlockedSurface>

@@ -93,7 +93,6 @@ export function TableToolbar({
 
   return (
     <div className="flex flex-wrap items-center gap-3 px-3 py-2 bg-bg-subtle border-t border-border text-xs">
-      {}
       <div className="flex items-center gap-1">
         <span className="text-fg-muted mr-1">Rows:</span>
         <button
@@ -119,7 +118,6 @@ export function TableToolbar({
 
       <div className="w-px h-4 bg-border" />
 
-      {}
       <div className="flex items-center gap-1">
         <span className="text-fg-muted mr-1">Cols:</span>
         <button
@@ -143,7 +141,6 @@ export function TableToolbar({
         </button>
       </div>
 
-      {}
       {hasFilters && onClearFilters && (
         <>
           <div className="w-px h-4 bg-border" />
@@ -157,10 +154,8 @@ export function TableToolbar({
         </>
       )}
 
-      {}
       <div className="flex-1" />
 
-      {}
       <div className="flex items-center gap-1">
         <button
           onClick={() => {
@@ -201,7 +196,6 @@ export function TableToolbar({
         <span role="alert">Could not copy. Clipboard access may be unavailable. Try again.</span>
       )}
 
-      {}
       <div className="w-px h-4 bg-border" />
       <span className="text-fg-muted/60" title="Type =SUM(A1:A5) for formulas">
         fx

@@ -421,7 +421,6 @@ export function SequenceMinimapShapeControl({
           viewBox={`0 0 ${RAIL_WIDTH} ${RAIL_HEIGHT}`}
           aria-hidden="true"
         >
-          {}
           {railSegments.map((segment) => (
             <line
               key={segment.key}
@@ -439,7 +438,6 @@ export function SequenceMinimapShapeControl({
               {...(segment.dashed ? { strokeDasharray: '4 4' } : {})}
             />
           ))}
-          {}
           <rect
             data-ph-name="sequence-map-topology-thumb"
             data-testid="sequence-map-topology-thumb"

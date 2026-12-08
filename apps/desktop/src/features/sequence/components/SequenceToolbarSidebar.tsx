@@ -179,7 +179,6 @@ export function SequenceToolbarSidebar({
       data-testid="sequence-tool-rail"
       className="w-12 shrink-0 border-l flex flex-col bg-bg-subtle border-border"
     >
-      {}
       {showDisplaySection && (
         <div
           className="p-1.5 border-b border-border space-y-1 overflow-visible relative"
@@ -215,7 +214,6 @@ export function SequenceToolbarSidebar({
             </button>
           </TooltipWrapper>
 
-          {}
           {viewPopoutOpen && (
             <div
               className="absolute right-full top-0 mr-1 bg-bg-subtle border border-border rounded-lg shadow-lg p-1.5 space-y-1 z-50"
@@ -290,7 +288,6 @@ export function SequenceToolbarSidebar({
         </div>
       )}
 
-      {}
       {(showMetadata || showAssembly) && (
         <div
           className="p-1.5 border-b border-border space-y-1 overflow-visible"
@@ -380,7 +377,6 @@ export function SequenceToolbarSidebar({
           data-testid="sequence-toolbar-view-section"
         >
           <SectionLabel>View</SectionLabel>
-          {}
           <div
             data-ph-name="sequence-renderer-visibility-toggle"
             data-testid="sequence-renderer-visibility-toggle"
@@ -420,13 +416,10 @@ export function SequenceToolbarSidebar({
         </div>
       )}
 
-      {}
       <div className="flex-1" />
 
-      {}
       {sequenceLength && (
         <div className="p-1.5 border-t border-border text-[9px] text-fg-muted text-center select-none cursor-default">
-          {}
           {selectionPreview ? (
             <LiveSequenceSelectionReadout {...selectionPreview} sequenceLength={sequenceLength} />
           ) : (
@@ -436,7 +429,6 @@ export function SequenceToolbarSidebar({
               selectionTmReadout={selectionTmReadout}
             />
           )}
-          {}
           <div>{sequenceLength.toLocaleString()}</div>
           <div>bp</div>
         </div>
@@ -660,7 +652,6 @@ function SequenceGlyph() {
       aria-hidden="true"
     >
       <rect x="3" y="4" width="26" height="24" rx="3.5" stroke="currentColor" strokeWidth="1.7" />
-      {}
       <text
         data-glyph-row="1"
         x="16"
@@ -1018,7 +1009,6 @@ function TranslationToggle({
             <div className="absolute -right-1.5 -top-0.5 w-[2px] h-[calc(100%+4px)] bg-accent dark:bg-accent" />
           )}
           <TranslationIcon size={28} hovered={active || hovered} />
-          {}
           {active && onAAColorSchemeChange && (
             <div
               onClick={(e) => {
@@ -1046,10 +1036,8 @@ function TranslationToggle({
           )}
         </button>
       </TooltipWrapper>
-      {}
       {aaOpen && active && (
         <>
-          {}
           <div className="fixed inset-0 z-40" onClick={() => setAAOpen(false)} />
           <div
             className="absolute right-full top-0 mr-1 bg-bg-subtle border border-border rounded-lg shadow-lg p-1 z-50"

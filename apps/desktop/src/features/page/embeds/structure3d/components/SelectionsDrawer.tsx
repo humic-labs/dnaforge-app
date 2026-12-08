@@ -186,13 +186,11 @@ export function SelectionsDrawer({
                   data-testid={`highlight-group-${group.id}`}
                   data-action="restore-selection"
                 >
-                  {}
                   <span
                     className="w-2.5 h-2.5 rounded-full shrink-0"
                     style={{ backgroundColor: groupColor }}
                   />
 
-                  {}
                   <div className="flex-1 min-w-0">
                     {isEditing ? (
                       <>
@@ -273,10 +271,8 @@ export function SelectionsDrawer({
                     )}
                   </div>
 
-                  {}
                   {!isEditing && (
                     <div className="flex items-center shrink-0">
-                      {}
                       <button
                         onClick={(e) => {
                           e.stopPropagation();
@@ -299,7 +295,6 @@ export function SelectionsDrawer({
                           />
                         </svg>
                       </button>
-                      {}
                       <button
                         onClick={(e) => {
                           e.stopPropagation();

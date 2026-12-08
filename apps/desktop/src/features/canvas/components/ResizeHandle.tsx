@@ -20,7 +20,6 @@ export function ResizeHandle({ direction }: ResizeHandleProps) {
         transition-colors duration-150
       `}
     >
-      {}
       <div
         className={`
           absolute inset-0

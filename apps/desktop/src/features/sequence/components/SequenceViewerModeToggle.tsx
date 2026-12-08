@@ -22,12 +22,9 @@ function WrapIcon() {
       aria-hidden="true"
       style={{ display: 'inline-block', verticalAlign: '-1px' }}
     >
-      {}
       <line x1="2" y1="4" x2="14" y2="4" />
-      {}
       <path d="M2 8 H11 a2.2 2.2 0 0 1 0 4.4 H6" />
       <polyline points="7.6 11.4 6 12.6 7.6 13.8" />
-      {}
       <line x1="2" y1="12.6" x2="4" y2="12.6" />
     </svg>
   );
@@ -47,7 +44,6 @@ function TracksIcon() {
       aria-hidden="true"
       style={{ display: 'inline-block', verticalAlign: '-1px' }}
     >
-      {}
       <rect x="2.5" y="3" width="11" height="2.2" rx="0.6" />
       <rect x="2.5" y="6.9" width="11" height="2.2" rx="0.6" />
       <rect x="2.5" y="10.8" width="11" height="2.2" rx="0.6" />

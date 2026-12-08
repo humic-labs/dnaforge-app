@@ -1359,7 +1359,6 @@ export function DesignTab({ designId, tab, panelId, onExitToSequence }: DesignTa
         onFocusCapture={saveCommandScope.onFocusCapture}
         onMouseDownCapture={saveCommandScope.onMouseDownCapture}
       >
-        {}
         <div className="flex min-h-9 items-center justify-between border-b border-border bg-bg px-3 py-1">
           <div className="flex min-w-0 items-center gap-2">
             {isEditingName ? (
@@ -1404,7 +1403,6 @@ export function DesignTab({ designId, tab, panelId, onExitToSequence }: DesignTa
             onExitToSequence={exitToSequence}
           />
         </div>
-        {}
         {wrapMocloWorkspace(
           <div className="flex min-h-0 flex-1">
             <div className="flex flex-1 items-center justify-center">
@@ -1505,10 +1503,8 @@ export function DesignTab({ designId, tab, panelId, onExitToSequence }: DesignTa
       onFocusCapture={saveCommandScope.onFocusCapture}
       onMouseDownCapture={saveCommandScope.onMouseDownCapture}
     >
-      {}
       <div className="flex min-h-9 items-center justify-between px-3 py-1 border-b border-border bg-bg whitespace-nowrap overflow-x-auto">
         <div className="flex items-center gap-2 min-w-0 flex-shrink-0">
-          {}
           {isEditingName ? (
             <div className="min-w-32">
               <TextField
@@ -1553,7 +1549,6 @@ export function DesignTab({ designId, tab, panelId, onExitToSequence }: DesignTa
         />
       </div>
 
-      {}
       <div className="flex-1 min-h-0 relative">{wrapMocloWorkspace(workspaceViewer)}</div>
     </div>
   );

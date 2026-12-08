@@ -123,7 +123,6 @@ export function SessionListItem({
         )}
       </div>
       <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-        {}
         <button
           onClick={(e) => {
             e.stopPropagation();
@@ -139,7 +138,6 @@ export function SessionListItem({
         >
           {isArchived ? <UnarchiveIcon /> : <ArchiveIcon />}
         </button>
-        {}
         {!hasRetainedEvidence && (
           <button
             onClick={(e) => {
