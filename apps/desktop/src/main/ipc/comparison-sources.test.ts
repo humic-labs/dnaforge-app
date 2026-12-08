@@ -1,8 +1,8 @@
-import { copyFile, mkdtemp, realpath, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { temporaryDirectoryFixture } from '../../test/fixtures/temporary-directories';
+import { copyFile, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
   ComparisonSourceReadRequest,
   ComparisonSourceReadResult,
@@ -36,7 +36,6 @@ const publicFixture = fileURLToPath(
     import.meta.url
   )
 );
-const folders: string[] = [];
 beforeEach(() => {
   mocks.rows = [];
   mocks.roots = [];
@@ -44,13 +43,10 @@ beforeEach(() => {
   mocks.assertCurrent.mockReset();
   mocks.captureReadable.mockReset().mockReturnValue(mocks.assertCurrent);
 });
-afterEach(async () => {
-  await Promise.all(folders.splice(0).map((path) => rm(path, { recursive: true, force: true })));
-});
+const makeTemporaryDirectory = temporaryDirectoryFixture();
 
 async function fixture() {
-  const temporary = await mkdtemp(join(tmpdir(), 'dnaforge-comparison-ipc-'));
-  folders.push(temporary);
+  const temporary = await makeTemporaryDirectory('dnaforge-comparison-ipc-');
   const root = await realpath(temporary);
   await copyFile(publicFixture, join(root, 'alignment.paf'));
   mocks.rows = [{ name: 'Comparison project', path: root }];

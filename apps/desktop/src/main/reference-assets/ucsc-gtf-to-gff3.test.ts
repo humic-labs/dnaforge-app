@@ -1,11 +1,11 @@
 // @vitest-environment node
 
+import { temporaryDirectoryFixture } from '../../test/fixtures/temporary-directories';
 import { gzipSync } from 'node:zlib';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import { convertUcscGtfToGff3 } from './ucsc-gtf-to-gff3';
 
@@ -21,13 +21,7 @@ const GTF = [
   '',
 ].join('\n');
 
-const temporaryRoots: string[] = [];
-
-afterEach(async () => {
-  await Promise.all(
-    temporaryRoots.splice(0).map((root) => rm(root, { recursive: true, force: true }))
-  );
-});
+const makeTemporaryDirectory = temporaryDirectoryFixture();
 
 describe('UCSC GTF to admitted GFF3 conversion', () => {
   it('writes deterministic hierarchy and region coverage for the complete UCSC dictionary', async () => {
@@ -227,8 +221,6 @@ describe('UCSC GTF to admitted GFF3 conversion', () => {
   });
 });
 
-async function temporaryRoot(): Promise<string> {
-  const root = await mkdtemp(join(tmpdir(), 'dnaforge-ucsc-gtf-'));
-  temporaryRoots.push(root);
-  return root;
+function temporaryRoot() {
+  return makeTemporaryDirectory('dnaforge-ucsc-gtf-');
 }

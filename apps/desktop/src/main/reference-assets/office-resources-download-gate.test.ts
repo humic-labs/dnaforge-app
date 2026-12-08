@@ -1,22 +1,16 @@
-import { mkdtemp, readFile, rm, unlink, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { temporaryDirectoryFixture } from '../../test/fixtures/temporary-directories';
+import { readFile, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import { OfficeResourcesDownloadGate } from './office-resources-download-gate';
 
-const roots: string[] = [];
-
-async function temporaryRoot(): Promise<string> {
-  const root = await mkdtemp(join(tmpdir(), 'office-resources-gate-'));
-  roots.push(root);
-  return root;
+function temporaryRoot() {
+  return makeTemporaryDirectory('office-resources-gate-');
 }
 
-afterEach(async () => {
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
-});
+const makeTemporaryDirectory = temporaryDirectoryFixture();
 
 describe('OfficeResourcesDownloadGate', () => {
   it('does nothing when this machine has no office-resources policy', async () => {

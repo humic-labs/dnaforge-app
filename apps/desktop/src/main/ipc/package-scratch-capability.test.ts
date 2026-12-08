@@ -1,8 +1,8 @@
+import { temporaryDirectoryFixture } from '../../test/fixtures/temporary-directories';
 import { createHash } from 'node:crypto';
 import {
   link,
   lstat,
-  mkdtemp,
   mkdir,
   readlink,
   readFile,
@@ -13,25 +13,18 @@ import {
   unlink,
   writeFile,
 } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { PackageScratchCapabilityRegistry } from './package-scratch-capability';
 import {
   acquireWorkspaceMutationShared,
   acquireWorkspaceSyncMutationLease,
 } from '../workspace-sync-mutation-lease';
 
-const roots: string[] = [];
+const makeTemporaryDirectory = temporaryDirectoryFixture();
 
-afterEach(async () => {
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
-});
-
-async function tempRoot(): Promise<string> {
-  const root = await mkdtemp(join(tmpdir(), 'fixture-package-scratch-'));
-  roots.push(root);
-  return root;
+function tempRoot() {
+  return makeTemporaryDirectory('fixture-package-scratch-');
 }
 
 describe('PackageScratchCapabilityRegistry', () => {

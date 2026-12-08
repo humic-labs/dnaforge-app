@@ -1,5 +1,5 @@
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { temporaryDirectoryFixture } from '../test/fixtures/temporary-directories';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -12,15 +12,10 @@ import { SEQUENCE_PACKAGE_METADATA_TRANSACTION_NAME } from '../db/sequence-packa
 import { publishSequencePackageRevisionInMain } from './sequence-package-revision-publication';
 import { recoverLegacySequenceMetadataTransactionInMain } from './sequence-package-legacy-metadata-recovery';
 
-const roots: string[] = [];
-
-afterEach(async () => {
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
-});
+const makeTemporaryDirectory = temporaryDirectoryFixture();
 
 async function pendingPackage() {
-  const root = await mkdtemp(join(tmpdir(), 'legacy-sequence-metadata-'));
-  roots.push(root);
+  const root = await makeTemporaryDirectory('legacy-sequence-metadata-');
   const packageRoot = join(root, 'record');
   const paths = sequencePackagePaths(packageRoot);
   await mkdir(paths.metaDir, { recursive: true });

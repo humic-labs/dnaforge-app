@@ -1,19 +1,15 @@
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { temporaryDirectoryFixture } from '../../test/fixtures/temporary-directories';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { afterEach, expect, it, vi } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { readUnlockedNativeDestinations } from './linked-item-recovery-executor';
 import { verifyProjectionReceiptIntegrity } from './projection-writer';
 import { MIGRATION_DESTINATION_LINK_INDEX_RELATIVE_PATH } from '../../shared/benchling-migration-destination-index';
 
-const roots: string[] = [];
-afterEach(async () => {
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
-});
+const makeTemporaryDirectory = temporaryDirectoryFixture();
 
 it('inventories v2 files and package contents without a Git repository', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'native-destination-inventory-'));
-  roots.push(root);
+  const root = await makeTemporaryDirectory('native-destination-inventory-');
   await mkdir(join(root, '.forge'));
   await mkdir(join(root, 'Notebook/.forge'), { recursive: true });
   await writeFile(join(root, 'DNA.gb'), 'DNA bytes');

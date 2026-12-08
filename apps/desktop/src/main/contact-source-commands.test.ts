@@ -1,9 +1,9 @@
+import { temporaryDirectoryFixture } from '../test/fixtures/temporary-directories';
 import '../test/fixtures/temporary-project-electron';
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, open, realpath, rm, symlink, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, open, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   CONTACT_MATRIX_SCHEMA,
   CONTACT_SOURCE_SCHEMA,
@@ -23,14 +23,10 @@ import { listSavedFileVersions, restoreSavedFileSource } from './saved-file-sour
 import { readFile } from 'node:fs/promises';
 vi.mock('./analytics', () => ({ trackEvent: vi.fn() }));
 
-const folders: string[] = [];
-afterEach(async () => {
-  await Promise.all(folders.splice(0).map((path) => rm(path, { recursive: true, force: true })));
-});
+const makeTemporaryDirectory = temporaryDirectoryFixture();
 
 async function fixture() {
-  const temporary = await mkdtemp(join(tmpdir(), 'dnaforge-contact-'));
-  folders.push(temporary);
+  const temporary = await makeTemporaryDirectory('dnaforge-contact-');
   const root = await realpath(temporary);
   const path = join(root, 'measurements', 'contacts.json');
   await mkdir(join(root, 'measurements'));
@@ -171,8 +167,7 @@ describe('native contact sources', () => {
         source: { ...state.request.source, path: '../contacts.json' },
       })
     ).rejects.toThrow('relative');
-    const outside = await mkdtemp(join(tmpdir(), 'dnaforge-contact-outside-'));
-    folders.push(outside);
+    const outside = await makeTemporaryDirectory('dnaforge-contact-outside-');
     await writeFile(join(outside, 'contacts.json'), state.content);
     await symlink(join(outside, 'contacts.json'), join(state.root, 'linked.json'));
     await symlink(outside, join(state.root, 'linked-directory'));

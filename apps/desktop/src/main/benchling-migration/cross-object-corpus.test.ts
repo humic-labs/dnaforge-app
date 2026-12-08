@@ -1,8 +1,8 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { temporaryDirectoryFixture } from '../../test/fixtures/temporary-directories';
+import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import {
   CONTROLLED_CORPUS_GROUND_TRUTH,
@@ -10,11 +10,7 @@ import {
 } from './__fixtures__/cross-object-corpus';
 import { decodeBenchlingNativeExport } from './native-export-decoder';
 
-const roots: string[] = [];
-
-afterEach(async () => {
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
-});
+const makeTemporaryDirectory = temporaryDirectoryFixture();
 
 function basesOf(content: unknown): unknown {
   return content && typeof content === 'object' && 'bases' in content
@@ -70,8 +66,7 @@ describe(' cross-object migration corpus', () => {
 
   it('decodes the complete fixture with stable IDs as the only safe disambiguator', async () => {
     const fixture = buildControlledCrossObjectCorpus().complete;
-    const root = await mkdtemp(join(tmpdir(), 'cross-object-corpus-'));
-    roots.push(root);
+    const root = await makeTemporaryDirectory('cross-object-corpus-');
     const zipPath = join(root, 'controlled-corpus.zip');
     await writeFile(zipPath, fixture.bytes);
 

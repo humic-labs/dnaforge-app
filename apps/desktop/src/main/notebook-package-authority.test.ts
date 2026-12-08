@@ -1,20 +1,15 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import { mkdtemp, mkdir, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
+import { temporaryDirectoryFixture } from '../test/fixtures/temporary-directories';
+import { describe, expect, it } from 'vitest';
+import { mkdir, readFile, readdir, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { tmpdir } from 'node:os';
 
 import { notebookPackagePaths } from '../db/notebook-package';
 import { publishNotebookPackageV2InMain } from './__tests__/publish-notebook-fixture';
 
-const roots: string[] = [];
-
-afterEach(async () => {
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
-});
+const makeTemporaryDirectory = temporaryDirectoryFixture();
 
 async function temporaryRoot(prefix: string): Promise<string> {
-  const root = await mkdtemp(join(tmpdir(), prefix));
-  roots.push(root);
+  const root = await makeTemporaryDirectory(prefix);
   return root;
 }
 

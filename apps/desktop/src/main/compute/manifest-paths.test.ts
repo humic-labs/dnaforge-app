@@ -1,7 +1,7 @@
-import { mkdtemp, mkdir, readdir, rm, symlink, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { temporaryDirectoryFixture } from '../../test/fixtures/temporary-directories';
+import { mkdir, readdir, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   COMPUTE_USER_MANIFESTS_DIRECTORY,
@@ -10,19 +10,11 @@ import {
   finalizeInterruptedComputeManifestRemovals,
 } from './manifest-paths';
 
-const temporaryProfiles: string[] = [];
-
-async function temporaryProfile(): Promise<string> {
-  const profile = await mkdtemp(join(tmpdir(), 'compute-manifest-recovery-'));
-  temporaryProfiles.push(profile);
-  return profile;
+function temporaryProfile() {
+  return makeTemporaryDirectory('compute-manifest-recovery-');
 }
 
-afterEach(async () => {
-  await Promise.all(
-    temporaryProfiles.splice(0).map((profile) => rm(profile, { recursive: true, force: true }))
-  );
-});
+const makeTemporaryDirectory = temporaryDirectoryFixture();
 
 describe('compute manifest paths', () => {
   it('keeps user-installed manifests inside the active Electron profile', () => {

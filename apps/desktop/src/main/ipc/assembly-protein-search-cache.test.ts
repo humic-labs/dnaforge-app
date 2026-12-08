@@ -1,9 +1,9 @@
-import { mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { temporaryDirectoryFixture } from '../../test/fixtures/temporary-directories';
+import { readFile, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { packPrepackedProteinSearchIndexV1 } from '@waypoint/genome-data';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import {
   ASSEMBLY_ANNOTATION_SCENE_IPC_CONTRACT,
@@ -21,7 +21,6 @@ import {
 } from './assembly-protein-search-compiler';
 import { resolveAssemblyProteinSearchSourceRevisionV1 } from './assembly-protein-search-source';
 
-const roots: string[] = [];
 const EMPTY_WORK: ProteinSearchCompilerWorkV1 = {
   transcriptCount: 0,
   sourceTranslationCount: 0,
@@ -50,8 +49,7 @@ async function sourceFixture(): Promise<{
   request: AssemblyAnnotationSceneReadRequest;
   fastaPath: string;
 }> {
-  const root = await mkdtemp(join(tmpdir(), 'waypoint-protein-cache-'));
-  roots.push(root);
+  const root = await makeTemporaryDirectory('waypoint-protein-cache-');
   const gffPath = join(root, 'chr1.gff3.gz');
   const fastaPath = join(root, 'chr1.fa');
   await Promise.all([
@@ -97,9 +95,7 @@ async function sourceFixture(): Promise<{
   };
 }
 
-afterEach(async () => {
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
-});
+const makeTemporaryDirectory = temporaryDirectoryFixture();
 
 describe('assembly protein search cache', () => {
   it('publishes atomically and admits the exact annotation + FASTA revision', async () => {

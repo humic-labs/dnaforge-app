@@ -1,8 +1,8 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { temporaryDirectoryFixture } from '../../test/fixtures/temporary-directories';
+import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   ASSEMBLY_ANNOTATION_SCENE_IPC_CONTRACT,
@@ -13,7 +13,6 @@ import type { ProteinSearchCompilerWorkV1 } from './assembly-protein-search-comp
 import { prepareAssemblyProteinSearchOnMiss } from './assembly-protein-search-orchestrator';
 import { resolveAssemblyProteinSearchSourceRevisionV1 } from './assembly-protein-search-source';
 
-const roots: string[] = [];
 const QUARANTINED_WORK: ProteinSearchCompilerWorkV1 = {
   transcriptCount: 2,
   sourceTranslationCount: 1,
@@ -32,8 +31,7 @@ const QUARANTINED_WORK: ProteinSearchCompilerWorkV1 = {
 };
 
 async function sourceFixture(): Promise<AssemblyAnnotationSceneReadRequest> {
-  const root = await mkdtemp(join(tmpdir(), 'waypoint-protein-orchestrator-'));
-  roots.push(root);
+  const root = await makeTemporaryDirectory('waypoint-protein-orchestrator-');
   const gffPath = join(root, 'chr1.gff3.gz');
   const fastaPath = join(root, 'chr1.fa');
   await Promise.all([
@@ -69,9 +67,7 @@ async function sourceFixture(): Promise<AssemblyAnnotationSceneReadRequest> {
   };
 }
 
-afterEach(async () => {
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
-});
+const makeTemporaryDirectory = temporaryDirectoryFixture();
 
 describe('assembly protein search orchestrator', () => {
   it('keeps the reference ready and explicitly reports committed quarantines', async () => {

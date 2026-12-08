@@ -1,9 +1,9 @@
+import { temporaryDirectoryFixture } from '../test/fixtures/temporary-directories';
 import '../test/fixtures/temporary-project-electron';
 import { createHash } from 'node:crypto';
 import {
   copyFile,
   mkdir,
-  mkdtemp,
   open,
   readFile,
   realpath,
@@ -11,10 +11,9 @@ import {
   symlink,
   writeFile,
 } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   COMPARISON_SOURCE_SCHEMA,
   MAX_COMPARISON_SOURCE_BYTES,
@@ -39,14 +38,10 @@ const publicFixture = fileURLToPath(
   )
 );
 const publicFixtureSha256 = '87a00a4f29828486d242fdc9abc89ffb2309b08654f99b8c75e042500aabc211';
-const folders: string[] = [];
-afterEach(async () => {
-  await Promise.all(folders.splice(0).map((path) => rm(path, { recursive: true, force: true })));
-});
+const makeTemporaryDirectory = temporaryDirectoryFixture();
 
 async function fixture() {
-  const temporary = await mkdtemp(join(tmpdir(), 'dnaforge-comparison-'));
-  folders.push(temporary);
+  const temporary = await makeTemporaryDirectory('dnaforge-comparison-');
   const root = await realpath(temporary);
   const path = join(root, 'measurements', 'alignment.paf');
   await mkdir(join(root, 'measurements'));
@@ -226,8 +221,7 @@ describe('native comparison sources', () => {
         source: { ...state.request.source, path: '../alignment.paf' },
       })
     ).rejects.toThrow('relative');
-    const outside = await mkdtemp(join(tmpdir(), 'dnaforge-comparison-outside-'));
-    folders.push(outside);
+    const outside = await makeTemporaryDirectory('dnaforge-comparison-outside-');
     await copyFile(publicFixture, join(outside, 'alignment.paf'));
     await symlink(join(outside, 'alignment.paf'), join(state.root, 'linked.paf'));
     await symlink(outside, join(state.root, 'linked-directory'));

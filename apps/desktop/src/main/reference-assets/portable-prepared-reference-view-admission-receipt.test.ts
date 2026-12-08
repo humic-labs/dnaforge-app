@@ -1,9 +1,9 @@
+import { temporaryDirectoryFixture } from '../../test/fixtures/temporary-directories';
 import { createHash } from 'node:crypto';
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import {
   PORTABLE_PREPARED_REFERENCE_VIEW_ADMISSION_RECEIPT_FILE_V1,
@@ -11,11 +11,7 @@ import {
   writePortablePreparedReferenceViewAdmissionReceiptV1,
 } from './portable-prepared-reference-view-admission-receipt';
 
-const roots: string[] = [];
-
-afterEach(async () => {
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
-});
+const makeTemporaryDirectory = temporaryDirectoryFixture();
 
 describe('portable prepared-reference durable view admission', () => {
   it('survives a process restart only for the exact bundle, runtime, and payload identities', async () => {
@@ -72,8 +68,7 @@ describe('portable prepared-reference durable view admission', () => {
 });
 
 async function receiptFixture() {
-  const root = await mkdtemp(join(tmpdir(), 'dnaforge-portable-view-admission-'));
-  roots.push(root);
+  const root = await makeTemporaryDirectory('dnaforge-portable-view-admission-');
   const generationRoot = join(root, 'generation');
   await mkdir(generationRoot, { recursive: true });
   const annotationPath = join(generationRoot, 'annotation-search.bin');

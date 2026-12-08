@@ -1,22 +1,18 @@
 // @vitest-environment node
 
-import { afterEach, expect, it } from 'vitest';
-import { mkdir, mkdtemp, readFile, rm, unlink, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { temporaryDirectoryFixture } from '../test/fixtures/temporary-directories';
+import { expect, it } from 'vitest';
+import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { ProjectHistoryOwner } from './project-history-owner';
 import { executeManagedGit } from './workspace-git/native';
 
-const roots: string[] = [];
 const allowed = () => {};
 
-afterEach(async () => {
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
-});
+const makeTemporaryDirectory = temporaryDirectoryFixture();
 
 async function project(tracked = true) {
-  const root = await mkdtemp(join(tmpdir(), 'project-history-publication-'));
-  roots.push(root);
+  const root = await makeTemporaryDirectory('project-history-publication-');
   if (tracked) await executeManagedGit(root, ['init']);
   await writeFile(join(root, 'first.txt'), 'first');
   return root;

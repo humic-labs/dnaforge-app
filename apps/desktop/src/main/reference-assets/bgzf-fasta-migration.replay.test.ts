@@ -1,10 +1,10 @@
+import { temporaryDirectoryFixture } from '../../test/fixtures/temporary-directories';
 import { existsSync } from 'node:fs';
-import { chmod, copyFile, mkdtemp, readFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { chmod, copyFile, readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
 import { LocalIndexedGenomeDataSource } from '@waypoint/genome-data/node';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import {
   bgzfFastaProductPaths,
@@ -40,19 +40,14 @@ const FIXTURES = [
   },
 ] as const;
 
-const roots: string[] = [];
-
-afterEach(async () => {
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
-});
+const makeTemporaryDirectory = temporaryDirectoryFixture();
 
 describe.skipIf(!INDEXER)('BGZF FASTA migration replay', () => {
   for (const fixture of FIXTURES) {
     it(
       `migrates ${fixture.name} through the real indexer and the production reader`,
       async () => {
-        const root = await mkdtemp(join(tmpdir(), `bgzf-replay-${fixture.name}-`));
-        roots.push(root);
+        const root = await makeTemporaryDirectory(`bgzf-replay-${fixture.name}-`);
         const fastaPath = join(root, `${fixture.name}.fa`);
         const faiPath = `${fastaPath}.fai`;
         await copyFile(fixture.fasta, fastaPath);
@@ -111,8 +106,7 @@ describe.skipIf(!INDEXER)('BGZF FASTA migration replay', () => {
   }
 
   it('seals after dna-indexer wrote products and originals still exist', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'bgzf-replay-crash-'));
-    roots.push(root);
+    const root = await makeTemporaryDirectory('bgzf-replay-crash-');
     const fastaPath = join(root, 'pUC19.fa');
     await copyFile(FIXTURES[0].fasta, fastaPath);
     await copyFile(FIXTURES[0].fai, `${fastaPath}.fai`);

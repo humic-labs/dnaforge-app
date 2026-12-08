@@ -1,12 +1,12 @@
 // @vitest-environment node
 
+import { temporaryDirectoryFixture } from '../../test/fixtures/temporary-directories';
 import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
-import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import {
   UCSC_REFERENCE_PACKAGE_ACQUISITION_V1,
@@ -29,13 +29,8 @@ const GTF = [
   'chr1\tncbiRefSeq\tCDS\t2\t7\t.\t+\t0\tgene_id "G1"; transcript_id "T1"; gene_name "Gene one";',
   '',
 ].join('\n');
-const temporaryRoots: string[] = [];
 
-afterEach(async () => {
-  await Promise.all(
-    temporaryRoots.splice(0).map((root) => rm(root, { recursive: true, force: true }))
-  );
-});
+const makeTemporaryDirectory = temporaryDirectoryFixture();
 
 describe('UCSC reference source admission', () => {
   it('binds chromosome sizes, FASTA, and explicit GTF authority into a review-only candidate', async () => {
@@ -309,10 +304,8 @@ async function writeAcquisitionFixture(
   };
 }
 
-async function temporaryRoot(): Promise<string> {
-  const root = await mkdtemp(join(tmpdir(), 'dnaforge-ucsc-admission-'));
-  temporaryRoots.push(root);
-  return root;
+function temporaryRoot() {
+  return makeTemporaryDirectory('dnaforge-ucsc-admission-');
 }
 
 function sha256(value: string | Buffer): string {

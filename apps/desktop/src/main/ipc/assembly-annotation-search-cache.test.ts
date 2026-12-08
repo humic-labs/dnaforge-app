@@ -1,3 +1,4 @@
+import { temporaryDirectoryFixture } from '../../test/fixtures/temporary-directories';
 import { createHash } from 'crypto';
 import { mkdtemp, open, readFile, rename, rm, stat, writeFile } from 'fs/promises';
 import { tmpdir } from 'os';
@@ -16,7 +17,7 @@ import {
   PREPACKED_ANNOTATION_MAPPER_TOKEN,
   PREPACKED_ANNOTATION_PARTITION_SPAN_BP,
 } from '@waypoint/genome-renderer/pure';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import {
   ASSEMBLY_ANNOTATION_SCENE_IPC_CONTRACT,
@@ -41,8 +42,6 @@ import {
 } from './assembly-annotation-search-cache';
 import { sha256BoundedNodeV1 } from './bounded-binary-sha256';
 
-const cleanupRoots: string[] = [];
-
 function searchIdentity(type: string, key: string) {
   return {
     annotationTrackId: type,
@@ -51,11 +50,7 @@ function searchIdentity(type: string, key: string) {
   };
 }
 
-afterEach(async () => {
-  await Promise.all(
-    cleanupRoots.splice(0).map((root) => rm(root, { recursive: true, force: true }))
-  );
-});
+const makeTemporaryDirectory = temporaryDirectoryFixture();
 
 function requestFor(workspaceRoot: string): AssemblyAnnotationSceneReadRequest {
   const chromosomes = [
@@ -180,8 +175,7 @@ function explicitManifestCompanionKey(
 }
 
 async function createLegacyFixture(options?: { explicitManifestSemantics?: boolean }) {
-  const workspaceRoot = await mkdtemp(join(tmpdir(), 'waypoint-annotation-search-v1-migration-'));
-  cleanupRoots.push(workspaceRoot);
+  const workspaceRoot = await makeTemporaryDirectory('waypoint-annotation-search-v1-migration-');
   const request = requestFor(workspaceRoot);
   const revision = { value: 10 };
   const deps: AssemblyAnnotationSearchCacheDeps = {
@@ -295,8 +289,7 @@ async function openInstrumentedPayload(
 
 describe('assembly annotation search cache', () => {
   it('publishes compiler-owned packed bytes without a second wire copy or validation boundary', async () => {
-    const workspaceRoot = await mkdtemp(join(tmpdir(), 'waypoint-annotation-search-packed-'));
-    cleanupRoots.push(workspaceRoot);
+    const workspaceRoot = await makeTemporaryDirectory('waypoint-annotation-search-packed-');
     const request = requestFor(workspaceRoot);
     const deps: AssemblyAnnotationSearchCacheDeps = {
       assertSafePath: async () => {},
@@ -341,8 +334,7 @@ describe('assembly annotation search cache', () => {
   });
 
   it('is independently source-bound across miss, write, validated query, and source change', async () => {
-    const workspaceRoot = await mkdtemp(join(tmpdir(), 'waypoint-annotation-search-cache-'));
-    cleanupRoots.push(workspaceRoot);
+    const workspaceRoot = await makeTemporaryDirectory('waypoint-annotation-search-cache-');
     const request = requestFor(workspaceRoot);
     let sourceRevision = 10;
     const deps: AssemblyTextureCacheDeps = {
@@ -530,10 +522,7 @@ describe('assembly annotation search cache', () => {
   });
 
   it('rejects guessed-sidecar-era artifacts and admits only explicit-manifest compiler semantics', async () => {
-    const workspaceRoot = await mkdtemp(
-      join(tmpdir(), 'waypoint-annotation-search-compiler-provenance-')
-    );
-    cleanupRoots.push(workspaceRoot);
+    const workspaceRoot = await makeTemporaryDirectory('waypoint-annotation-search-compiler-provenance-');
     const request = requestFor(workspaceRoot);
     const deps: AssemblyAnnotationSearchCacheDeps = {
       assertSafePath: async () => {},

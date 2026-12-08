@@ -1,9 +1,9 @@
+import { temporaryDirectoryFixture } from '../../test/fixtures/temporary-directories';
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { MigrationRun, ProjectionReceipt } from '../../shared/benchling-migration';
 import {
@@ -16,11 +16,7 @@ import { rollbackFailedAppendForBestEffort } from './linked-item-recovery-execut
 import { hashProjectionFiles } from './projection';
 import type { LinkedItemRecoveryAttempt, MigrationStore } from './store';
 
-const tempRoots: string[] = [];
-
-afterEach(async () => {
-  await Promise.all(tempRoots.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
-});
+const makeTemporaryDirectory = temporaryDirectoryFixture();
 
 function sha256(content: string): `sha256:${string}` {
   return `sha256:${createHash('sha256').update(content, 'utf8').digest('hex')}`;
@@ -28,8 +24,7 @@ function sha256(content: string): `sha256:${string}` {
 
 describe('rollbackFailedAppendForBestEffort', () => {
   it('forgets receipts before unlinking files and resumes idempotently after a mid-unlink interruption', async () => {
-    const workspacePath = await mkdtemp(join(tmpdir(), 'benchling-rollback-order-'));
-    tempRoots.push(workspacePath);
+    const workspacePath = await makeTemporaryDirectory('benchling-rollback-order-');
 
     const fileA = 'Imported/alpha.gb';
     const fileB = 'Imported/beta.gb';

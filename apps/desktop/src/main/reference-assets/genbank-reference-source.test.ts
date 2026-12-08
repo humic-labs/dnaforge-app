@@ -1,21 +1,15 @@
 // @vitest-environment node
 
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { temporaryDirectoryFixture } from '../../test/fixtures/temporary-directories';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import { materializeGenbankSources, splitGenbankText } from './genbank-reference-source';
 import { resolveLocalReferenceSelection } from './local-reference-source-resolver';
 
-const temporaryRoots: string[] = [];
-
-afterEach(async () => {
-  await Promise.all(
-    temporaryRoots.splice(0).map((root) => rm(root, { recursive: true, force: true }))
-  );
-});
+const makeTemporaryDirectory = temporaryDirectoryFixture();
 
 const SAMPLE = `LOCUS       TESTSEQ                 12 bp    DNA     linear
 DEFINITION  test construct
@@ -70,8 +64,7 @@ describe('GenBank custom reference sources', () => {
   });
 
   it('writes a FASTA and GFF3 pair the existing importer can read', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'genbank-source-'));
-    temporaryRoots.push(root);
+    const root = await makeTemporaryDirectory('genbank-source-');
     const genbankPath = join(root, 'sample.gbff');
     await import('node:fs/promises').then(({ writeFile }) => writeFile(genbankPath, SAMPLE));
     const [fastaPath, gffPath] = await materializeGenbankSources(genbankPath, root);
@@ -128,8 +121,7 @@ ORIGIN
       phase: 0,
     });
 
-    const root = await mkdtemp(join(tmpdir(), 'genbank-rich-'));
-    temporaryRoots.push(root);
+    const root = await makeTemporaryDirectory('genbank-rich-');
     const genbankPath = join(root, 'plasmid.gb');
     await import('node:fs/promises').then(({ writeFile }) => writeFile(genbankPath, rich));
     const [fastaPath, gffPath] = await materializeGenbankSources(genbankPath, root);

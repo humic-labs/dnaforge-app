@@ -1,21 +1,15 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { temporaryDirectoryFixture } from '../../test/fixtures/temporary-directories';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   acquireReferenceAssetWriterLock,
   type ReferenceAssetLockHelper,
 } from './reference-asset-writer-lock';
 
-const temporaryRoots: string[] = [];
-
-afterEach(async () => {
-  await Promise.all(
-    temporaryRoots.splice(0).map((root) => rm(root, { recursive: true, force: true }))
-  );
-});
+const makeTemporaryDirectory = temporaryDirectoryFixture();
 
 describe('reference asset writer lock process boundary', () => {
   it('rejects a helper that never completes its startup handshake', async () => {
@@ -149,10 +143,8 @@ describe('reference asset writer lock process boundary', () => {
   });
 });
 
-async function temporaryRoot(): Promise<string> {
-  const root = await mkdtemp(join(tmpdir(), 'reference-asset-writer-lock-'));
-  temporaryRoots.push(root);
-  return root;
+function temporaryRoot() {
+  return makeTemporaryDirectory('reference-asset-writer-lock-');
 }
 
 async function acquireStartedHelper(root: string, helper: ReferenceAssetLockHelper) {
