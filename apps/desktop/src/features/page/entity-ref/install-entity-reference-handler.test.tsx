@@ -1,3 +1,4 @@
+import { singlePanelCanvas } from '../../../test/fixtures/single-panel-canvas';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { userMessage } from '@waypoint/user-messages';
 import { fireEvent, render, waitFor } from '@testing-library/react';
@@ -230,9 +231,7 @@ beforeEach(() => {
   state.captureThrows = false;
   __resetTelemetryCorrelationForTests();
   useCanvasStore.setState({
-    panels: { main: { id: 'main', tabs: [], activeTabId: null } },
-    layout: { type: 'panel', panelId: 'main' },
-    focusedPanelId: 'main',
+    ...singlePanelCanvas(),
     oversizeScanComplete: true,
   });
   resetRegistryPresentationForTest();

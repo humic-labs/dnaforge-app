@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { singlePanelCanvas } from '../../test/fixtures/single-panel-canvas';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WorkspaceFolder } from '../../stores/workspaceStore';
 
@@ -203,11 +204,7 @@ function resetHarnessState(): void {
   actionCounter = 0;
   clearViewerCache();
   document.body.replaceChildren();
-  useCanvasStore.setState({
-    panels: { main: { id: 'main', tabs: [], activeTabId: null } },
-    layout: { type: 'panel', panelId: 'main' },
-    focusedPanelId: 'main',
-  });
+  useCanvasStore.setState(singlePanelCanvas());
   useStructure3dStore.setState({
     expandedStructures: {},
     interactionState: {},

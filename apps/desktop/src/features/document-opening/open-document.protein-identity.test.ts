@@ -1,3 +1,4 @@
+import { singlePanelCanvas } from '../../test/fixtures/single-panel-canvas';
 import {
   existsSync,
   mkdirSync,
@@ -111,11 +112,7 @@ beforeEach(() => {
   });
   state.sequence.mockResolvedValue({ status: 'blocked', message: 'sequence-handler-reached' });
   state.session.mockResolvedValue('Ambiguous.fasta');
-  useCanvasStore.setState({
-    panels: { main: { id: 'main', tabs: [], activeTabId: null } },
-    layout: { type: 'panel', panelId: 'main' },
-    focusedPanelId: 'main',
-  });
+  useCanvasStore.setState(singlePanelCanvas());
 });
 afterEach(() => fixture.cleanup());
 

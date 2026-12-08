@@ -1,13 +1,10 @@
+import { singlePanelCanvas } from '../../test/fixtures/single-panel-canvas';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { useCanvasStore, migratePersistedCanvasState } from './store';
 import { isKnownTabType, TAB_TYPES } from './types';
 
 function singlePanel() {
-  useCanvasStore.setState({
-    panels: { main: { id: 'main', tabs: [], activeTabId: null } },
-    layout: { type: 'panel', panelId: 'main' },
-    focusedPanelId: 'main',
-  });
+  useCanvasStore.setState(singlePanelCanvas());
 }
 
 describe('unknown tab types are rejected at the boundary', () => {

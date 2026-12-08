@@ -1,3 +1,4 @@
+import { singlePanelCanvas } from '../../test/fixtures/single-panel-canvas';
 import { describe, expect, it } from 'vitest';
 import type { AnnotatedSequence } from '@waypoint/sequence-utils';
 import type { SequenceVariantCall } from '@waypoint/api-client';
@@ -27,9 +28,7 @@ describe('VCF mutation projection', () => {
   it('navigates to the exact DNA evidence even when the call has no protein mapping', () => {
     const documentId = 'variant-navigation-reference';
     useCanvasStore.setState({
-      panels: { main: { id: 'main', tabs: [], activeTabId: null } },
-      layout: { type: 'panel', panelId: 'main' },
-      focusedPanelId: 'main',
+      ...singlePanelCanvas(),
       recentlyClosed: [],
     });
     const tabId = useCanvasStore.getState().openTab('main', {

@@ -1,3 +1,4 @@
+import { singlePanelCanvas } from '../../test/fixtures/single-panel-canvas';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { useCanvasStore } from './store';
 import { presentDocument } from './present-document';
@@ -5,9 +6,7 @@ import { presentDocument } from './present-document';
 describe('document presentation through the real canvas', () => {
   beforeEach(() => {
     useCanvasStore.setState({
-      panels: { main: { id: 'main', tabs: [], activeTabId: null } },
-      layout: { type: 'panel', panelId: 'main' },
-      focusedPanelId: 'main',
+      ...singlePanelCanvas(),
       oversizeScanComplete: true,
     });
   });

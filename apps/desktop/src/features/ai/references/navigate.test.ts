@@ -1,3 +1,4 @@
+import { singlePanelCanvas } from '../../../test/fixtures/single-panel-canvas';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DBEntityReference } from '../../../db/entity-references';
 import type { SequenceDocumentRef } from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
@@ -72,11 +73,7 @@ vi.mock('../../molecular-documents/open', () => ({
 
 function resetCanvasStore() {
   useCanvasStore.setState({
-    panels: {
-      main: { id: 'main', tabs: [], activeTabId: null },
-    },
-    layout: { type: 'panel', panelId: 'main' },
-    focusedPanelId: 'main',
+    ...singlePanelCanvas(),
     oversizeScanComplete: true,
   });
 }

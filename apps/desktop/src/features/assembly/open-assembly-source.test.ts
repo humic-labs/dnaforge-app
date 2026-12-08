@@ -1,3 +1,4 @@
+import { singlePanelCanvas } from '../../test/fixtures/single-panel-canvas';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { computeChecksum, serializeGenBank } from '@waypoint/sequence-utils';
 import {
@@ -35,11 +36,7 @@ const source = {
 };
 
 beforeEach(() => {
-  useCanvasStore.setState({
-    panels: { main: { id: 'main', tabs: [], activeTabId: null } },
-    layout: { type: 'panel', panelId: 'main' },
-    focusedPanelId: 'main',
-  });
+  useCanvasStore.setState(singlePanelCanvas());
   useSequenceStore.getState().clearAll();
   mocks.resolve
     .mockReset()

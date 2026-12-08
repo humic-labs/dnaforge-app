@@ -1,3 +1,4 @@
+import { singlePanelCanvas } from '../../test/fixtures/single-panel-canvas';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { updateEntityReference } from '../../db/entity-references';
 import { saveInspectionContinuation } from './inspection-continuation';
@@ -87,9 +88,7 @@ const selection = [
 const locate = () => useCanvasStore.getState().findTab('structure', structureInspectionId('ref'))!;
 function closeAll() {
   useCanvasStore.setState({
-    panels: { main: { id: 'main', tabs: [], activeTabId: null } },
-    layout: { type: 'panel', panelId: 'main' },
-    focusedPanelId: 'main',
+    ...singlePanelCanvas(),
     recentlyClosed: [],
   });
 }

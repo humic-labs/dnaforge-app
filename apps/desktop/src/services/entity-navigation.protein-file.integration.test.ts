@@ -1,3 +1,4 @@
+import { singlePanelCanvas } from '../test/fixtures/single-panel-canvas';
 import { EventEmitter } from 'node:events';
 import {
   existsSync,
@@ -138,11 +139,7 @@ beforeEach(async () => {
     folders: [{ name: 'Project', path: root, addedAt: 1 }],
     activeWorkspaceFile: null,
   });
-  useCanvasStore.setState({
-    panels: { main: { id: 'main', tabs: [], activeTabId: null } },
-    layout: { type: 'panel', panelId: 'main' },
-    focusedPanelId: 'main',
-  });
+  useCanvasStore.setState(singlePanelCanvas());
   state.open.mockReset().mockImplementation(async (request: OpenDocumentRequest) => {
     const source =
       request.target.kind === 'file'

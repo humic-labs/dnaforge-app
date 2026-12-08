@@ -1,3 +1,4 @@
+import { singlePanelCanvas } from '../../../../test/fixtures/single-panel-canvas';
 import { cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { CommandScopeProvider } from '../../../../commands/CommandScopeProvider';
@@ -5,11 +6,7 @@ import { useCanvasStore } from '../../../canvas/store';
 import { useWorkspaceViewerFindCommands } from '../useWorkspaceViewerFindCommands';
 
 beforeEach(() => {
-  useCanvasStore.setState({
-    panels: { main: { id: 'main', tabs: [], activeTabId: null } },
-    layout: { type: 'panel', panelId: 'main' },
-    focusedPanelId: 'main',
-  });
+  useCanvasStore.setState(singlePanelCanvas());
 });
 
 afterEach(cleanup);

@@ -1,3 +1,4 @@
+import { singlePanelCanvas } from '../../../test/fixtures/single-panel-canvas';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useCanvasStore } from '../../canvas/store';
 import { useStructure3dStore } from '../../page/embeds/structure3d/store';
@@ -18,11 +19,7 @@ describe('structure-tools hardening and lifecycle cleanup', () => {
       mcpSelections: {},
       dataApplyIntents: {},
     });
-    useCanvasStore.setState({
-      panels: { main: { id: 'main', tabs: [], activeTabId: null } },
-      layout: { type: 'panel', panelId: 'main' },
-      focusedPanelId: 'main',
-    });
+    useCanvasStore.setState(singlePanelCanvas());
   });
 
   describe('assertAllowedStructureUrl', () => {

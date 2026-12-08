@@ -1,3 +1,4 @@
+import { singlePanelCanvas } from '../../test/fixtures/single-panel-canvas';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { AnnotatedSequence } from '@waypoint/sequence-utils';
 import { useCanvasStore } from '../canvas/store';
@@ -40,9 +41,7 @@ function reference(position = 5, alternateBase = 'G') {
 }
 beforeEach(() => {
   useCanvasStore.setState({
-    panels: { main: { id: 'main', tabs: [], activeTabId: null } },
-    layout: { type: 'panel', panelId: 'main' },
-    focusedPanelId: 'main',
+    ...singlePanelCanvas(),
     recentlyClosed: [],
   });
   useCanvasStore.getState().openTab('main', {

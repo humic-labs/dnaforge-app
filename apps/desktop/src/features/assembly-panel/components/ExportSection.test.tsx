@@ -1,3 +1,4 @@
+import { singlePanelCanvas } from '../../../test/fixtures/single-panel-canvas';
 import { userMessage } from '@waypoint/user-messages';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { forwardRef, useImperativeHandle } from 'react';
@@ -415,11 +416,7 @@ describe('ExportSection accepted assembly finalization', () => {
       error: null,
     });
     useCanvasStore.setState({
-      panels: {
-        main: { id: 'main', tabs: [], activeTabId: null },
-      },
-      layout: { type: 'panel', panelId: 'main' },
-      focusedPanelId: 'main',
+      ...singlePanelCanvas(),
       oversizeScanComplete: true,
     });
   });

@@ -1,3 +1,4 @@
+import { singlePanelCanvas } from '../test/fixtures/single-panel-canvas';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { parseGenBankFull } from '@waypoint/sequence-utils';
@@ -94,11 +95,7 @@ describe('DevPanel real assembly pipeline presets', () => {
       isLoading: false,
       error: null,
     });
-    useCanvasStore.setState({
-      panels: { main: { id: 'main', tabs: [], activeTabId: null } },
-      layout: { type: 'panel', panelId: 'main' },
-      focusedPanelId: 'main',
-    });
+    useCanvasStore.setState(singlePanelCanvas());
     useSequenceStore.setState({
       sequences: {},
       loadingDocumentIds: new Set(),

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { singlePanelCanvas } from '../../../../test/fixtures/single-panel-canvas';
 import { cachedNotebookPage } from '../../../../test/fixtures/notebook-page';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
@@ -415,11 +416,7 @@ async function nativeNotebook() {
   return { client, panel };
 }
 function closeTabs() {
-  useCanvasStore.setState({
-    panels: { main: { id: 'main', tabs: [], activeTabId: null } },
-    layout: { type: 'panel', panelId: 'main' },
-    focusedPanelId: 'main',
-  });
+  useCanvasStore.setState(singlePanelCanvas());
 }
 const open = () =>
   openWorkspaceDocument({

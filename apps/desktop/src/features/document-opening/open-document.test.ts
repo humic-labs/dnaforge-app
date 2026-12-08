@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { singlePanelCanvas } from '../../test/fixtures/single-panel-canvas';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { openDocument, resolveFileDocumentKind } from './open-document';
 import { cancelledDocumentOpen } from '../canvas/document-presentation';
@@ -38,11 +39,7 @@ describe('common document opening', () => {
     mocks.stat.mockResolvedValue({ isFile: true, isDirectory: false });
     mocks.checkDocument.mockResolvedValue({ state: 'unchecked' });
     useWorkspaceStore.setState({ folders: [] });
-    useCanvasStore.setState({
-      panels: { main: { id: 'main', tabs: [], activeTabId: null } },
-      layout: { type: 'panel', panelId: 'main' },
-      focusedPanelId: 'main',
-    });
+    useCanvasStore.setState(singlePanelCanvas());
   });
 
   it.each([

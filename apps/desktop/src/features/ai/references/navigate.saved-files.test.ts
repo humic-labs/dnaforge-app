@@ -1,3 +1,4 @@
+import { singlePanelCanvas } from '../../../test/fixtures/single-panel-canvas';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DBEntityReference } from '../../../db/entity-references';
 import { useCanvasStore } from '../../canvas/store';
@@ -9,9 +10,7 @@ import * as documentOpening from '../../document-opening/open-document';
 describe('saved file reference navigation', () => {
   beforeEach(() => {
     useCanvasStore.setState({
-      panels: { main: { id: 'main', tabs: [], activeTabId: null } },
-      layout: { type: 'panel', panelId: 'main' },
-      focusedPanelId: 'main',
+      ...singlePanelCanvas(),
       oversizeScanComplete: true,
     });
     useWorkspaceStore.setState({

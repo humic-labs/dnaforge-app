@@ -4,6 +4,7 @@ vi.mock('../structure-drawer/inspection-continuation', () => ({
   loadInspectionContinuation: vi.fn(),
   openContinuationSource: vi.fn(),
 }));
+import { singlePanelCanvas } from '../../test/fixtures/single-panel-canvas';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { useCanvasStore } from '../canvas/store';
 import { openStructureInspection } from '../structure-drawer/structure-inspection';
@@ -18,9 +19,7 @@ END
 const id = 'sequence-document:prediction-import';
 beforeEach(() => {
   useCanvasStore.setState({
-    panels: { main: { id: 'main', tabs: [], activeTabId: null } },
-    layout: { type: 'panel', panelId: 'main' },
-    focusedPanelId: 'main',
+    ...singlePanelCanvas(),
     recentlyClosed: [],
   });
   useCanvasStore.getState().openTab('main', {

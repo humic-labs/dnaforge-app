@@ -1,3 +1,4 @@
+import { singlePanelCanvas } from '../../test/fixtures/single-panel-canvas';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { migratePersistedCanvasState, partializeCanvasState, useCanvasStore } from './store';
 import { resolveTabEditor } from './tab-editor';
@@ -93,9 +94,7 @@ const variants: Array<[string, Omit<Tab, 'id'>, string, string]> = [
 
 function reset() {
   useCanvasStore.setState({
-    panels: { main: { id: 'main', tabs: [], activeTabId: null } },
-    layout: { type: 'panel', panelId: 'main' },
-    focusedPanelId: 'main',
+    ...singlePanelCanvas(),
     recentlyClosed: [],
     oversizeScanComplete: true,
   });
