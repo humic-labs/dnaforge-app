@@ -28,14 +28,9 @@ export type ImmediateDrawHost = {
   drawTranscriptGlyph(
     sink: FeaturePrimitiveSink,
     feature: Feature,
-    endBp: number,
-    featureLen: number,
-    pixelWidth: number,
-    color: number,
     alpha: number,
     path: PathMapper,
     state: RenderState,
-    hitPts: number[],
     labelAlphaScale: number
   ): void;
   drawStandard(
