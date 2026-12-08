@@ -24,9 +24,10 @@ import { defineWorkspaceVersion, immutableRecordWrite } from './records';
 import {
   defineCanonicalRequest,
   defineReceipt,
-  graphWithReceipt,
+  replayExistingMutation,
   type CanonicalRequest,
 } from './receipt';
+import { noOpMutation, recordConflicts, rejectMutation } from './mutation-outcome';
 import { isValidCanonicalText } from './unicode';
 
 export interface MergeInput {
@@ -68,21 +69,11 @@ function reduceMerge(input: MergeInput): MergeResult {
     };
   }
   const request = canonicalMergeRequest(input, data);
-  const priorReceipt = data.operationReceipts.get(input.operationId);
-  if (priorReceipt) {
-    if (priorReceipt.requestCanonicalJson === request.canonicalJson) {
-      return { kind: 'replay', graph: input.graph, original: priorReceipt.replay };
-    }
-    return {
-      kind: 'rejected',
-      graph: input.graph,
-      error: { kind: 'operation-id-reused', operationId: input.operationId },
-      recordWrites: [],
-    };
-  }
+  const replay = replayExistingMutation(input, data, request);
+  if (replay) return replay;
 
   if (!data.refs.has(input.refName)) {
-    return rejectMerge(input, data, request, `unknown ref: ${input.refName}`);
+    return rejectMutation(input, data, request, `unknown ref: ${input.refName}`);
   }
   const acceptedHead = data.refs.get(input.refName) ?? null;
   if (acceptedHead !== input.expectedHead) {
@@ -94,10 +85,10 @@ function reduceMerge(input: MergeInput): MergeResult {
   const left = data.workspaceVersions.get(input.leftVersionId);
   const right = data.workspaceVersions.get(input.rightVersionId);
   if (!left || !right) {
-    return rejectMerge(input, data, request, 'merge references an unknown workspace version');
+    return rejectMutation(input, data, request, 'merge references an unknown workspace version');
   }
   if (acceptedHead !== left.view.id && acceptedHead !== right.view.id) {
-    return rejectMerge(input, data, request, 'accepted head must be one of the merge sources');
+    return rejectMutation(input, data, request, 'accepted head must be one of the merge sources');
   }
   if (left.view.id === right.view.id) return noOpMerge(input, data, request, left.view.id);
   if (isWorkspaceAncestor(data, left.view.id, right.view.id)) {
@@ -113,10 +104,10 @@ function reduceMerge(input: MergeInput): MergeResult {
 
   const mergeBases = maximalCommonAncestors(data, left.view.id, right.view.id);
   if (mergeBases.length === 0) {
-    return rejectMerge(input, data, request, 'merge sources have no common ancestor');
+    return rejectMutation(input, data, request, 'merge sources have no common ancestor');
   }
   if (mergeBases.length > 1) {
-    return rejectMerge(input, data, request, 'merge sources have ambiguous maximal merge bases');
+    return rejectMutation(input, data, request, 'merge sources have ambiguous maximal merge bases');
   }
   const baseId = mergeBases[0];
   if (!baseId) throw new Error('Unique merge-base resolution returned no base.');
@@ -138,7 +129,7 @@ function reduceMerge(input: MergeInput): MergeResult {
       built.error.kind === 'invalid-materialized-path'
         ? `invalid materialized path: ${built.error.error.kind}`
         : built.error.reason;
-    return rejectMerge(input, data, request, reason);
+    return rejectMutation(input, data, request, reason);
   }
 
   const version = defineWorkspaceVersion({
@@ -167,21 +158,7 @@ function noOpMerge(
   request: CanonicalRequest,
   head: WorkspaceVersionId
 ): MergeResult {
-  const receipt = defineReceipt(input.operationId, request, {
-    outcome: 'no-op',
-    head,
-    reason: 'sources-already-converged',
-    recordWrites: [],
-  });
-  const replay = receipt.record.replay;
-  if (replay.outcome !== 'no-op') throw new Error('No-op receipt hydrated the wrong outcome.');
-  return {
-    kind: 'no-op',
-    graph: graphWithReceipt(data, receipt.record),
-    head,
-    reason: 'sources-already-converged',
-    recordWrites: replay.recordWrites,
-  };
+  return noOpMutation(input, data, request, head, 'sources-already-converged');
 }
 
 function fastForwardMerge(
@@ -252,45 +229,7 @@ function conflictMerge(
   const first = sorted[0];
   if (!first) throw new Error('A conflict result requires at least one conflict.');
   const nonEmpty: NonEmpty<Conflict> = [first, ...sorted.slice(1)];
-  const receipt = defineReceipt(input.operationId, request, {
-    outcome: 'conflict',
-    conflicts: nonEmpty,
-    recordWrites: [],
-  });
-  const replay = receipt.record.replay;
-  if (replay.outcome !== 'conflict') {
-    throw new Error('Conflict receipt hydrated the wrong outcome.');
-  }
-  return {
-    kind: 'conflict',
-    graph: graphWithReceipt(data, receipt.record),
-    conflicts: nonEmpty,
-    recordWrites: replay.recordWrites,
-  };
-}
-
-function rejectMerge(
-  input: MergeInput,
-  data: RevisionGraphData,
-  request: CanonicalRequest,
-  reason: string
-): MergeResult {
-  const error = { kind: 'invalid-mutation' as const, reason };
-  const receipt = defineReceipt(input.operationId, request, {
-    outcome: 'rejected',
-    error,
-    recordWrites: [],
-  });
-  const replay = receipt.record.replay;
-  if (replay.outcome !== 'rejected') {
-    throw new Error('Rejected receipt hydrated the wrong outcome.');
-  }
-  return {
-    kind: 'rejected',
-    graph: graphWithReceipt(data, receipt.record),
-    error,
-    recordWrites: replay.recordWrites,
-  };
+  return recordConflicts(input, data, request, nonEmpty);
 }
 
 function isWorkspaceAncestor(

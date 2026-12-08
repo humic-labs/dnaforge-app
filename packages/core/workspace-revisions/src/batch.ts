@@ -1,5 +1,5 @@
 import { canonicalize } from './canonical-json';
-import { makeRevisionGraph, requireGraphData, type RevisionGraphData } from './graph';
+import { makeRevisionGraph, requireGraphData } from './graph';
 import type { OperationId, RefName, WorkspaceVersionId } from './identity';
 import { deepFreeze } from './immutable';
 import { canonicalMutation, mutationState } from './mutation-request';
@@ -7,11 +7,11 @@ import { defineWorkspaceVersion, immutableRecordWrite } from './records';
 import {
   defineCanonicalRequest,
   defineReceipt,
-  graphWithReceipt,
-  type CanonicalRequest,
+  replayExistingMutation,
   type ReceiptReplayInput,
 } from './receipt';
 import { isCanonicalRecordWithinByteLimit } from './record-budgets';
+import { noOpMutation, recordConflicts, rejectMutation } from './mutation-outcome';
 import { applyWorkspaceMutation } from './reduce';
 import { getResourceStateRecord } from './resource-state';
 import type {
@@ -68,44 +68,29 @@ function reduceBatch(input: ApplyBatchInput): ApplyMutationResult {
   const canonical = canonicalize(body);
   if (!canonical.ok) return unadmitted(input, 'batch request exceeds canonical limits');
   const request = defineCanonicalRequest(body);
-  const previous = original.operationReceipts.get(input.operationId);
-  if (previous) {
-    return previous.requestCanonicalJson === request.canonicalJson
-      ? { kind: 'replay', graph: input.graph, original: previous.replay }
-      : {
-          kind: 'rejected',
-          graph: input.graph,
-          error: { kind: 'operation-id-reused', operationId: input.operationId },
-          recordWrites: [],
-        };
-  }
-  if (input.mutations.length === 0) return reject(input, original, request, 'batch is empty');
+  const prior = replayExistingMutation(input, original, request);
+  if (prior) return prior;
+
+  if (input.mutations.length === 0)
+    return rejectMutation(input, original, request, 'batch is empty');
   const seen = new Set<string>();
   for (const mutation of input.mutations) {
     if (seen.has(mutation.resourceId))
-      return reject(input, original, request, 'batch requires one final mutation per resource');
+      return rejectMutation(
+        input,
+        original,
+        request,
+        'batch requires one final mutation per resource'
+      );
     seen.add(mutation.resourceId);
   }
   if (!original.refs.has(input.refName))
-    return reject(input, original, request, `unknown ref: ${input.refName}`);
+    return rejectMutation(input, original, request, `unknown ref: ${input.refName}`);
   const head = original.refs.get(input.refName) ?? null;
   if (head !== input.expectedHead) {
-    const conflicts = [
-      { kind: 'ref-head-mismatch' as const, expected: input.expectedHead, actual: head },
-    ] as const;
-    const receipt = defineReceipt(input.operationId, request, {
-      outcome: 'conflict',
-      conflicts,
-      recordWrites: [],
-    });
-    const replay = receipt.record.replay;
-    if (replay.outcome !== 'conflict') throw new Error('Batch conflict receipt mismatch.');
-    return {
-      kind: 'conflict',
-      graph: graphWithReceipt(original, receipt.record),
-      conflicts,
-      recordWrites: replay.recordWrites,
-    };
+    return recordConflicts(input, original, request, [
+      { kind: 'ref-head-mismatch', expected: input.expectedHead, actual: head },
+    ]);
   }
 
   let candidate = input.graph;
@@ -125,7 +110,7 @@ function reduceBatch(input: ApplyBatchInput): ApplyMutationResult {
       mutation,
     });
     if (result.kind === 'rejected')
-      return reject(
+      return rejectMutation(
         input,
         original,
         request,
@@ -134,19 +119,7 @@ function reduceBatch(input: ApplyBatchInput): ApplyMutationResult {
           : 'unexpected operation receipt'
       );
     if (result.kind === 'conflict') {
-      const receipt = defineReceipt(input.operationId, request, {
-        outcome: 'conflict',
-        conflicts: result.conflicts,
-        recordWrites: [],
-      });
-      const replay = receipt.record.replay;
-      if (replay.outcome !== 'conflict') throw new Error('Batch conflict receipt mismatch.');
-      return {
-        kind: 'conflict',
-        graph: graphWithReceipt(original, receipt.record),
-        conflicts: result.conflicts,
-        recordWrites: replay.recordWrites,
-      };
+      return recordConflicts(input, original, request, result.conflicts);
     }
     if (result.kind === 'replay')
       throw new Error('Temporary batch receipt leaked between mutations.');
@@ -172,25 +145,11 @@ function reduceBatch(input: ApplyBatchInput): ApplyMutationResult {
   if (invalid !== undefined && invalid !== null) {
     if (!isValidCanonicalText(invalid))
       throw new TypeError('Batch validator returned an invalid rejection reason.');
-    return reject(input, original, request, invalid);
+    return rejectMutation(input, original, request, invalid);
   }
 
   if (candidateHead === head) {
-    const receipt = defineReceipt(input.operationId, request, {
-      outcome: 'no-op',
-      head,
-      reason: 'state-unchanged',
-      recordWrites: [],
-    });
-    const replay = receipt.record.replay;
-    if (replay.outcome !== 'no-op') throw new Error('Batch no-op receipt mismatch.');
-    return {
-      kind: 'no-op',
-      graph: graphWithReceipt(original, receipt.record),
-      head,
-      reason: 'state-unchanged',
-      recordWrites: replay.recordWrites,
-    };
+    return noOpMutation(input, original, request, head, 'state-unchanged');
   }
   const candidateData = requireGraphData(candidate);
   const candidateVersion = candidateHead
@@ -225,7 +184,12 @@ function reduceBatch(input: ApplyBatchInput): ApplyMutationResult {
     !receiptBytes.ok ||
     !isCanonicalRecordWithinByteLimit('operation-receipt', receiptBytes.value)
   ) {
-    return reject(input, original, request, 'batch publication exceeds canonical receipt limits');
+    return rejectMutation(
+      input,
+      original,
+      request,
+      'batch publication exceeds canonical receipt limits'
+    );
   }
   const receipt = defineReceipt(input.operationId, request, replayInput);
   const replay = receipt.record.replay;
@@ -246,28 +210,6 @@ function reduceBatch(input: ApplyBatchInput): ApplyMutationResult {
     version: version.view,
     effects,
     publication: replay.publication,
-  };
-}
-
-function reject(
-  input: ApplyBatchInput,
-  data: RevisionGraphData,
-  request: CanonicalRequest,
-  reason: string
-): ApplyMutationResult {
-  const error = { kind: 'invalid-mutation' as const, reason };
-  const receipt = defineReceipt(input.operationId, request, {
-    outcome: 'rejected',
-    error,
-    recordWrites: [],
-  });
-  const replay = receipt.record.replay;
-  if (replay.outcome !== 'rejected') throw new Error('Batch rejected receipt mismatch.');
-  return {
-    kind: 'rejected',
-    graph: graphWithReceipt(data, receipt.record),
-    error,
-    recordWrites: replay.recordWrites,
   };
 }
 
