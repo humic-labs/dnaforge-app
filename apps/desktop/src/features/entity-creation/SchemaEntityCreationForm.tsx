@@ -1,14 +1,18 @@
-import { MenuNativeSelect } from '@waypoint/ui-components';
-import { temporalFieldValue } from '../../shared/registry-temporal-input';
+import {
+  RegistryMetadataField,
+  parseMetadataField,
+} from '../lims/components/RegistryMetadataField';
 import { assertLimsTemporalEdits } from '@waypoint/scientific-artifacts/shared/lims-temporal';
-import { RegistryTemporalInput } from '../../shared/components/RegistryTemporalInput';
 import { schemaEntityTypeLabel } from '@waypoint/scientific-artifacts/shared/entity-types';
 import { toUserMessage, userMessage } from '@waypoint/user-messages';
-import { Button, TextField, TextArea } from '../../components/ui';
+import { Button, TextField } from '../../components/ui';
 import { useMemo, useState } from 'react';
 import { WorkspaceFolderPicker } from '../../components/WorkspaceFolderPicker';
 import { findContainingPathBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
-import type { LimsFieldDefinition, LimsSchemaDefinitionView } from '@waypoint/scientific-artifacts/shared/lims';
+import type {
+  LimsFieldDefinition,
+  LimsSchemaDefinitionView,
+} from '@waypoint/scientific-artifacts/shared/lims';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
 import type { RecordEntityArtifactInput } from '../lims/record-entity-artifact';
 import { RegistryEntityLinkField } from '../lims/public/components/registry/RegistryEntityLinkField';
@@ -45,18 +49,7 @@ export function supportsGenericEntityCreation(schema: LimsSchemaDefinitionView):
 
 function parseFieldValue(field: LimsFieldDefinition, value: unknown): unknown {
   if (field.type === 'record_relationship') return value || undefined;
-  if (field.type === 'datetime') return temporalFieldValue('datetime', String(value)) ?? undefined;
-  if (field.type === 'boolean') return value === true;
-  const text = String(value).trim();
-  if (!text) return undefined;
-  if (field.type === 'number') return Number(text);
-  if (field.type === 'string_array') {
-    return text
-      .split(/[\n,]/)
-      .map((item) => item.trim())
-      .filter(Boolean);
-  }
-  return text;
+  return parseMetadataField(field, value);
 }
 
 function SchemaField({
@@ -68,8 +61,6 @@ function SchemaField({
   value: unknown;
   onChange: (value: unknown) => void;
 }) {
-  const id = `schema-entity-create-${field.key}`;
-  const testId = `schema-entity-field-${field.key}`;
   if (field.type === 'record_relationship')
     return (
       <div className="space-y-2">
@@ -85,95 +76,8 @@ function SchemaField({
         />
       </div>
     );
-  if (field.type === 'boolean') {
-    return (
-      <label className="flex items-center gap-2 text-sm text-fg" htmlFor={id}>
-        <input
-          id={id}
-          data-testid={testId}
-          type="checkbox"
-          checked={value === true}
-          onChange={(event) => onChange(event.target.checked)}
-        />
-        {field.label}
-      </label>
-    );
-  }
-
-  const label = (
-    <label className={LABEL_CLASS} htmlFor={id}>
-      {field.label}
-      {field.required && <span className="ml-1 text-error">*</span>}
-    </label>
-  );
-  if (field.type === 'date' || field.type === 'datetime')
-    return (
-      <>
-        {label}
-        <RegistryTemporalInput
-          type={field.type}
-          label={field.label}
-          id={id}
-          testId={testId}
-          text={String(value)}
-          change={onChange}
-          min={field.minDate}
-          max={field.maxDate}
-          required={field.required}
-        />
-      </>
-    );
-  if (field.type === 'long_text') {
-    return (
-      <div className="space-y-2">
-        {label}
-        <TextArea
-          id={id}
-          data-testid={testId}
-          required={field.required}
-          rows={3}
-          value={String(value)}
-          onChange={(event) => onChange(event.target.value)}
-        />
-      </div>
-    );
-  }
-  if (field.type === 'enum') {
-    return (
-      <div className="space-y-2">
-        {label}
-        <span className="block min-w-0 w-full">
-          <MenuNativeSelect
-            density="form"
-            id={id}
-            data-testid={testId}
-            required={field.required}
-            value={String(value)}
-            onChange={(event) => onChange(event.target.value)}
-          >
-            <option value="">Choose…</option>
-            {field.enumOptions?.map((option) => (
-              <option key={option} value={option}>
-                {option}
-              </option>
-            ))}
-          </MenuNativeSelect>
-        </span>
-      </div>
-    );
-  }
   return (
-    <div className="space-y-2">
-      {label}
-      <TextField
-        id={id}
-        data-testid={testId}
-        type={field.type === 'number' ? 'number' : 'text'}
-        required={field.required}
-        value={String(value)}
-        onChange={(event) => onChange(event.target.value)}
-      />
-    </div>
+    <RegistryMetadataField prefix="schema-entity" field={field} value={value} onChange={onChange} />
   );
 }
 
