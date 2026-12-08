@@ -1936,7 +1936,6 @@ function App({ onShellReady }: { onShellReady?: () => Promise<void> } = {}) {
         {genomeViewFileOpen !== null ? (
           <ReferenceGenomePicker
             key={genomeViewFileOpen}
-            open
             backgroundFileOpen
             backgroundFileOpenRequestId={genomeViewFileOpen}
             onClose={() =>
