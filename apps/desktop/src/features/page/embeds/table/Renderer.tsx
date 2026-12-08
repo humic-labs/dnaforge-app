@@ -146,7 +146,7 @@ function ConfiguredTable({
     commands: tableCommands,
     data,
   });
-  const { rows, cols, name, setName } = tableCommands;
+  const { name, setName } = tableCommands;
 
   const [isEditingName, setIsEditingName] = useState(false);
   const [editedName, setEditedName] = useState(name);
