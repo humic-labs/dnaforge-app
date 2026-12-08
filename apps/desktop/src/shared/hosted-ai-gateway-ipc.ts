@@ -135,44 +135,6 @@ export interface HostedAiNativeToolCancelResult {
   readonly ok: boolean;
 }
 
-export interface HostedAiGenerationRequest {
-  readonly workflowId: string;
-  readonly runId: string;
-  readonly turnId: string;
-  readonly requestId: string;
-  readonly idempotencyKey: string;
-  readonly tier: HostedAiTier;
-  readonly input: string;
-  readonly maxOutputTokens: number;
-  readonly tracePayload: Record<string, unknown>;
-  readonly routePinScope?: 'turn' | 'workflow';
-}
-
-export interface HostedAiAgentModelStepRequest extends HostedAiGenerationRequest {
-  readonly agentWorkflowRunId?: string;
-  readonly agentStepSequence: number;
-}
-
-export interface HostedAiWorkflowTraceStep {
-  readonly workflowRunId: string;
-  readonly workflowStepId: string;
-}
-
-export interface HostedAiAgentToolTicket {
-  readonly token: string;
-  readonly expiresAt: string;
-  readonly providerCallId: string;
-  readonly toolName: string;
-  readonly argumentsPayload: Record<string, unknown>;
-  readonly requiresUserApproval: boolean;
-}
-
-export interface HostedAiAgentToolObservationRequest {
-  readonly ticket: string;
-  readonly argumentsPayload: Record<string, unknown>;
-  readonly observationPayload: Record<string, unknown>;
-}
-
 export interface HostedAiToolObservationRequest extends HostedAiTurnBindingRequest {
   readonly ticket: string;
   readonly claimId?: string;
@@ -186,10 +148,6 @@ export interface HostedAiToolObservationReceipt {
   readonly workflowStepId: string;
   readonly providerCallId: string;
   readonly toolName: string;
-}
-
-export interface HostedAiAgentWorkflowFinalizationRequest extends HostedAiWorkflowTraceStep {
-  readonly terminalOutput: string;
 }
 
 export interface HostedAiWorkflowAuthority {
@@ -208,62 +166,24 @@ export interface HostedAiRawTraceDeletionReceipt {
   readonly idempotent: boolean;
 }
 
-export interface ResearchContributionNotice {
-  readonly showNotice: true;
-  readonly noticeText: 'DNAForge AI is offered in accordance with our Terms of Service and Privacy Policy.';
-  readonly termsUrl: string;
-  readonly privacyUrl: string;
+export interface HostedAiGatewayFailure {
+  readonly ok: false;
+  readonly code:
+    | 'not_configured'
+    | 'signed_out'
+    | 'invalid_request'
+    | 'gateway_paused'
+    | 'allowance_exhausted'
+    | 'rate_limited'
+    | 'allowance_or_policy_rejected'
+    | 'gateway_unavailable';
+  readonly message: string;
+  readonly retryAfterSeconds?: number;
 }
-
-export type HostedAiGenerationResult =
-  | {
-      readonly ok: true;
-      readonly providerResponse: unknown;
-      readonly researchContributionNotice: ResearchContributionNotice | null;
-    }
-  | {
-      readonly ok: false;
-      readonly code:
-        | 'not_configured'
-        | 'signed_out'
-        | 'invalid_request'
-        | 'gateway_paused'
-        | 'allowance_exhausted'
-        | 'rate_limited'
-        | 'allowance_or_policy_rejected'
-        | 'gateway_unavailable';
-      readonly message: string;
-      readonly retryAfterSeconds?: number;
-    };
-
-export type HostedAiAgentModelStepResult =
-  | {
-      readonly ok: true;
-      readonly providerResponse: unknown;
-      readonly workflowTrace: HostedAiWorkflowTraceStep | null;
-      readonly toolTickets: readonly HostedAiAgentToolTicket[];
-      readonly researchContributionNotice: ResearchContributionNotice | null;
-    }
-  | Extract<HostedAiGenerationResult, { ok: false }>;
-
-export type HostedAiAgentWorkflowFinalizationResult =
-  | { readonly ok: true }
-  | Extract<HostedAiGenerationResult, { ok: false }>;
-
-export type HostedAiPendingToolObservationsResult = {
-  readonly ok: true;
-  readonly pendingToolObservations: true;
-  readonly workflowTrace: HostedAiWorkflowTraceStep;
-  readonly pendingTicketCount: number;
-};
-
-export type HostedAiAgentToolObservationResult =
-  | HostedAiAgentModelStepResult
-  | HostedAiPendingToolObservationsResult;
 
 export type HostedAiToolObservationResult =
   | { readonly ok: true; readonly receipt: HostedAiToolObservationReceipt }
-  | Extract<HostedAiGenerationResult, { ok: false }>;
+  | HostedAiGatewayFailure;
 
 export type HostedAiToolClaimStatus = 'claimed' | 'completed' | 'canceled' | 'expired';
 
@@ -297,7 +217,7 @@ export interface HostedAiToolClaimCancelRequest extends HostedAiTurnBindingReque
 
 export type HostedAiToolClaimResult =
   | { readonly ok: true; readonly claim: HostedAiToolClaim }
-  | Extract<HostedAiGenerationResult, { ok: false }>;
+  | HostedAiGatewayFailure;
 
 export interface HostedAiWorkflowTerminalRequest extends HostedAiTurnBindingRequest {
   readonly workflowRunId: string;
@@ -314,7 +234,7 @@ export interface HostedAiWorkflowTerminalReceipt {
 
 export type HostedAiWorkflowTerminalResult =
   | { readonly ok: true; readonly receipt: HostedAiWorkflowTerminalReceipt }
-  | Extract<HostedAiGenerationResult, { ok: false }>;
+  | HostedAiGatewayFailure;
 
 export interface HostedAiWorkflowStopIntentReceipt {
   readonly workflowRunId: string;
@@ -324,11 +244,11 @@ export interface HostedAiWorkflowStopIntentReceipt {
 
 export type HostedAiWorkflowStopIntentResult =
   | { readonly ok: true; readonly receipt: HostedAiWorkflowStopIntentReceipt }
-  | Extract<HostedAiGenerationResult, { ok: false }>;
+  | HostedAiGatewayFailure;
 
 export type HostedAiWorkflowAuthorityResult =
   | { readonly ok: true; readonly authority: HostedAiWorkflowAuthority }
-  | Extract<HostedAiGenerationResult, { ok: false }>;
+  | HostedAiGatewayFailure;
 
 export type HostedAiRouteUnavailableReason =
   | 'gateway_paused'
@@ -370,7 +290,7 @@ export type HostedAiRawTraceDeletionResult =
       readonly httpStatus: 202;
       readonly receipt: HostedAiRawTraceDeletionReceipt;
     }
-  | Extract<HostedAiGenerationResult, { ok: false }>
+  | HostedAiGatewayFailure
   | {
       readonly ok: false;
       readonly code: 'gateway_unavailable';
