@@ -103,6 +103,7 @@ _MAX_PERSISTENCE_QUEUE_BYTES = 16 * 1024 * 1024
 _MAX_PERSISTENCE_QUEUE_ITEMS = 8
 _MANAGED_SNAPSHOT_QUOTA_BYTES = 8 * 1024 * 1024 * 1024
 _MIN_MANAGED_SNAPSHOT_FREE_BYTES = 1024 * 1024 * 1024
+_EDGE_CACHE_UNSET = object()
 _MANAGED_SNAPSHOT_WRITE_BATCH_BYTES = 8 * 1024 * 1024
 _MATERIALIZED_NATIVE_FORMATS = frozenset({"bai", "crai", "csi", "tbi"})
 
@@ -235,6 +236,8 @@ class RemoteRangeService:
         replica_router: ReplicaRouter | None = None,
         mirror_groups: Sequence[Sequence[str]] | None = None,
         primary_recovery_probe_s: float = 60.0,
+        edge_cache_base_url: str | None | object = _EDGE_CACHE_UNSET,
+        edge_cache_public_hosts: frozenset[str] | None = None,
     ) -> None:
         self._client = client
         self._resolver = resolver or resolve_host
@@ -269,16 +272,23 @@ class RemoteRangeService:
             persistence_queue_bytes=_MAX_PERSISTENCE_QUEUE_BYTES,
             persistence_queue_items=_MAX_PERSISTENCE_QUEUE_ITEMS,
         )
-        self._replica_router = replica_router or ReplicaRouter(
-            self._origin_control,
-            mirror_groups=(
-                mirror_groups
-                if mirror_groups is not None
-                else DEFAULT_REPLICA_MIRROR_GROUPS
-            ),
-            clock=self._clock,
-            primary_recovery_probe_s=primary_recovery_probe_s,
-        )
+        if replica_router is not None:
+            self._replica_router = replica_router
+        else:
+            router_kwargs: dict[str, object] = {
+                "mirror_groups": (
+                    mirror_groups
+                    if mirror_groups is not None
+                    else DEFAULT_REPLICA_MIRROR_GROUPS
+                ),
+                "clock": self._clock,
+                "primary_recovery_probe_s": primary_recovery_probe_s,
+            }
+            if edge_cache_base_url is not _EDGE_CACHE_UNSET:
+                router_kwargs["edge_cache_base_url"] = edge_cache_base_url
+            if edge_cache_public_hosts is not None:
+                router_kwargs["edge_cache_public_hosts"] = edge_cache_public_hosts
+            self._replica_router = ReplicaRouter(self._origin_control, **router_kwargs)
         self._mirror_verify_flight = RefCountedFlight[
             tuple[str, str, str], ReplicaBinding | None
         ]()
@@ -380,12 +390,21 @@ class RemoteRangeService:
             or billing_project is not None
             else None
         )
-        candidates = self._replica_router.candidate_urls(
+        edge_url = self._replica_router.edge_cache_url(
             destination.canonical_url,
-            allowed_hosts=allowed_hosts,
             has_authorization=authorization is not None,
         )
+        mirror_candidates = [
+            url
+            for url in self._replica_router.candidate_urls(
+                destination.canonical_url,
+                allowed_hosts=allowed_hosts,
+                has_authorization=authorization is not None,
+            )
+            if url != destination.canonical_url and url != edge_url
+        ]
         admitted_from_mirror = False
+        admitted_from_edge = False
         active_url = destination.canonical_url
         active_canonical_url = destination.canonical_url
         primary_error: RemoteRangeSourceError | None = None
@@ -398,11 +417,12 @@ class RemoteRangeService:
         async def _probe_candidate(
             dest: ValidatedPublicDestination,
             auth: _RemoteAuthorizationContext | None,
+            candidate_allowed_hosts: frozenset[str] | None,
         ) -> tuple[str, bytes, int, RemoteIndexedFormat, str | None, str | None]:
             resp, final_url = await self._fetch_bounded_range(
                 dest,
                 range_header=f"bytes=0-{_PROBE_BYTES - 1}",
-                allowed_hosts=allowed_hosts,
+                allowed_hosts=candidate_allowed_hosts,
                 max_body_bytes=_PROBE_BYTES,
                 authorization=auth,
                 priority=RequestPriority.CORE,
@@ -435,44 +455,66 @@ class RemoteRangeService:
                 resp_last_modified,
             )
 
-        try:
-            (
-                active_canonical_url,
-                probe,
-                total_length,
-                detected,
-                etag,
-                last_modified,
-            ) = await _probe_candidate(destination, authorization)
-        except RemoteRangeSourceError as exc:
-            if not _is_failover_eligible_error(exc) or len(candidates) <= 1:
-                raise
-            primary_error = exc
-            for mirror_url in candidates[1:]:
-                try:
-                    mirror_dest = await self._validate_destination(
-                        mirror_url, allowed_hosts
-                    )
-                    (
-                        active_canonical_url,
-                        probe,
-                        total_length,
-                        detected,
-                        etag,
-                        last_modified,
-                    ) = await _probe_candidate(mirror_dest, None)
-                    active_url = mirror_url
-                    admitted_from_mirror = True
-                    break
-                except RemoteRangeSourceError:
-                    continue
-            if probe is None:
-                raise primary_error from None
+        if edge_url is not None and self._replica_router.is_origin_healthy(edge_url):
+            edge_allowed_hosts = self._allowed_hosts_for_candidate(edge_url, allowed_hosts)
+            try:
+                edge_dest = await self._validate_destination(edge_url, edge_allowed_hosts)
+                (
+                    active_canonical_url,
+                    probe,
+                    total_length,
+                    detected,
+                    etag,
+                    last_modified,
+                ) = await _probe_candidate(edge_dest, None, edge_allowed_hosts)
+                active_url = edge_url
+                admitted_from_edge = True
+            except RemoteRangeSourceError as exc:
+                if exc.failure_class == "cancelled":
+                    raise
+                probe = None
+
+        if probe is None:
+            try:
+                (
+                    active_canonical_url,
+                    probe,
+                    total_length,
+                    detected,
+                    etag,
+                    last_modified,
+                ) = await _probe_candidate(destination, authorization, allowed_hosts)
+            except RemoteRangeSourceError as exc:
+                if not _is_failover_eligible_error(exc) or not mirror_candidates:
+                    raise
+                primary_error = exc
+                for mirror_url in mirror_candidates:
+                    try:
+                        mirror_dest = await self._validate_destination(
+                            mirror_url, allowed_hosts
+                        )
+                        (
+                            active_canonical_url,
+                            probe,
+                            total_length,
+                            detected,
+                            etag,
+                            last_modified,
+                        ) = await _probe_candidate(mirror_dest, None, allowed_hosts)
+                        active_url = mirror_url
+                        admitted_from_mirror = True
+                        break
+                    except RemoteRangeSourceError:
+                        continue
+                if probe is None:
+                    raise primary_error from None
 
         now = self._clock()
         token = secrets.token_urlsafe(32)
         logical_canonical_url = (
-            destination.canonical_url if admitted_from_mirror else active_canonical_url
+            destination.canonical_url
+            if (admitted_from_mirror or admitted_from_edge)
+            else active_canonical_url
         )
         probe_sha256 = hashlib.sha256(probe).hexdigest()
         source_key, generation_key = _remote_cache_identity(
@@ -486,13 +528,17 @@ class RemoteRangeService:
         self._replica_router.record_verified(
             source_identity,
             ReplicaBinding(
-                url=active_url if admitted_from_mirror else logical_canonical_url,
+                url=(
+                    active_url
+                    if (admitted_from_mirror or admitted_from_edge)
+                    else logical_canonical_url
+                ),
                 canonical_url=active_canonical_url,
                 origin=canonical_origin(active_canonical_url),
                 etag=etag,
                 last_modified=last_modified,
                 verified_at=now,
-                is_primary=not admitted_from_mirror,
+                is_primary=not (admitted_from_mirror or admitted_from_edge),
             ),
         )
         if admitted_from_mirror:
@@ -1252,11 +1298,15 @@ class RemoteRangeService:
             if binding.is_primary:
                 if self._replica_router.is_failed_over(source_identity):
                     self._replica_router.record_primary_recovery(source_identity)
-            else:
+            elif not self._replica_router.is_edge_cache_url(binding.url):
                 self._replica_router.record_failover(source_identity)
             return payload
 
         if first_error is not None:
+            if first_error.failure_kind == "source_changed":
+                await self._paged_store.invalidate_generation(
+                    source.source_key, source.generation_key
+                )
             raise first_error
         raise RemoteRangeSourceError(
             "No verified remote replica could serve the requested byte range",
@@ -1281,14 +1331,17 @@ class RemoteRangeService:
                 return existing
             if source.probe_sha256 is None:
                 return None
+            candidate_allowed_hosts = self._allowed_hosts_for_candidate(
+                candidate_url, source.allowed_hosts
+            )
             try:
                 destination = await self._validate_destination(
-                    candidate_url, source.allowed_hosts
+                    candidate_url, candidate_allowed_hosts
                 )
                 response, final_url = await self._fetch_bounded_range(
                     destination,
                     range_header=f"bytes=0-{_PROBE_BYTES - 1}",
-                    allowed_hosts=source.allowed_hosts,
+                    allowed_hosts=candidate_allowed_hosts,
                     max_body_bytes=_PROBE_BYTES,
                     authorization=source.authorization if is_primary else None,
                     priority=RequestPriority.PROBE,
@@ -1370,7 +1423,9 @@ class RemoteRangeService:
         response, final_url = await self._fetch_bounded_range(
             binding.canonical_url,
             range_header=f"bytes={start}-{start + length - 1}",
-            allowed_hosts=source.allowed_hosts,
+            allowed_hosts=self._allowed_hosts_for_candidate(
+                binding.url, source.allowed_hosts
+            ),
             max_body_bytes=length,
             authorization=source.authorization if binding.is_primary else None,
             priority=priority,
@@ -1535,6 +1590,18 @@ class RemoteRangeService:
         identity = source.limiter_identity
         if self._read_limiters.get(identity) is limiter:
             self._read_limiters.pop(identity, None)
+
+    def _allowed_hosts_for_candidate(
+        self,
+        candidate_url: str,
+        allowed_hosts: frozenset[str] | None,
+    ) -> frozenset[str] | None:
+        if allowed_hosts is None:
+            return None
+        edge_host = self._replica_router.edge_cache_host
+        if edge_host and self._replica_router.is_edge_cache_url(candidate_url):
+            return allowed_hosts | frozenset({edge_host})
+        return allowed_hosts
 
     def _http_boundary(
         self, allowed_hosts: frozenset[str] | None
