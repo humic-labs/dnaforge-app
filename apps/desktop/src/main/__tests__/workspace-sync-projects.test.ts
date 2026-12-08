@@ -182,6 +182,29 @@ describe('workspace sync list/open projects', () => {
     });
   }
 
+  async function openReplica(): Promise<string> {
+    await openRemoteProject({ nowMs: () => 1000 });
+    return join(managedRoot, 'workspace-a', 'repo');
+  }
+
+  async function acknowledgeReplicaHead(repoPath: string, message: string) {
+    const head = (await commitAllIfDirty(repoPath, message)) ?? (await resolveHeadCommit(repoPath));
+    db.prepare(
+      'UPDATE workspace_sync_bindings SET last_acked_local_head_sha = ? WHERE workspace_id = 1'
+    ).run(head);
+    return head;
+  }
+
+  async function captureAndAcknowledgeReplica(
+    repoPath: string,
+    message: string,
+    capturedAt?: string
+  ) {
+    const snapshot = await buildWorkspaceSyncSnapshot(db, workspaceSnapshotInput(capturedAt));
+    const previousHead = await acknowledgeReplicaHead(repoPath, message);
+    return { snapshot, previousHead };
+  }
+
   beforeEach(() => {
     syncObservations = [];
     bindWorkspaceSyncObservationSink((observation) => syncObservations.push(observation));
@@ -1063,15 +1086,10 @@ describe('workspace sync list/open projects', () => {
     const excludedLocalPath = join(repoPath, 'sample.fastq');
     const excludedLocalContent = '@read\nACGT\n+\n!!!!\n';
     writeFileSync(excludedLocalPath, excludedLocalContent, 'utf8');
-    const snapshot = await buildWorkspaceSyncSnapshot(db, workspaceSnapshotInput());
-    const previousHead =
-      (await commitAllIfDirty(repoPath, 'Prepare clean replica pull fixture')) ??
-      (await resolveHeadCommit(repoPath));
-    db.prepare(
-      `UPDATE workspace_sync_bindings
-       SET last_acked_local_head_sha = ?
-       WHERE workspace_id = 1`
-    ).run(previousHead);
+    const { snapshot, previousHead } = await captureAndAcknowledgeReplica(
+      repoPath,
+      'Prepare clean replica pull fixture'
+    );
     db.prepare(
       `UPDATE workspace_sync_versions
        SET local_head_sha = ?
@@ -1109,21 +1127,15 @@ describe('workspace sync list/open projects', () => {
   describe('cold cache manifest return', () => {
     async function prepareColdCacheReturnFixture() {
       vi.mocked(app.getPath).mockReturnValue(join(managedRoot, 'user-data'));
-      await openRemoteProject({ nowMs: () => 1000 });
-      const repoPath = join(managedRoot, 'workspace-a', 'repo');
+      const repoPath = await openReplica();
       const assetPath = 'Lab notes/assets/model.bin';
       const originalBytes = Buffer.alloc(2 * 1024 * 1024, 0x81);
       writeFileSync(join(repoPath, assetPath), originalBytes);
-      const snapshot = await buildWorkspaceSyncSnapshot(
-        db,
-        workspaceSnapshotInput('2026-10-06T00:00:00.000Z')
+      const { snapshot, previousHead } = await captureAndAcknowledgeReplica(
+        repoPath,
+        'Prepare cold-cache owner return',
+        '2026-10-06T00:00:00.000Z'
       );
-      const previousHead =
-        (await commitAllIfDirty(repoPath, 'Prepare cold-cache owner return')) ??
-        (await resolveHeadCommit(repoPath));
-      db.prepare(
-        `UPDATE workspace_sync_bindings SET last_acked_local_head_sha = ? WHERE workspace_id = 1`
-      ).run(previousHead);
       const contents = new Map(
         snapshot.bundle.files.map((file) => [
           file.relativePath,
@@ -1291,8 +1303,7 @@ describe('workspace sync list/open projects', () => {
     try {
       const originalBundle = validBundle();
       downloadLatest.mockResolvedValueOnce(latestResponse(originalBundle));
-      await openRemoteProject({ nowMs: () => 1000 });
-      const repoPath = join(managedRoot, 'workspace-a', 'repo');
+      const repoPath = await openReplica();
       const snapshot = await buildWorkspaceSyncSnapshot(
         db,
         workspaceSnapshotInput('2026-10-06T00:00:00.000Z')
@@ -1344,21 +1355,15 @@ describe('workspace sync list/open projects', () => {
   });
 
   it('receives a remote edit over an existing read-only attachment', async () => {
-    await openRemoteProject({ nowMs: () => 1000 });
-    const repoPath = join(managedRoot, 'workspace-a', 'repo');
+    const repoPath = await openReplica();
     const attachmentPath = join(repoPath, 'Lab notes', 'assets', 'model.bin');
     const originalBytes = readFileSync(attachmentPath);
     chmodSync(attachmentPath, 0o400);
-    const snapshot = await buildWorkspaceSyncSnapshot(
-      db,
-      workspaceSnapshotInput('2026-10-06T00:00:00.000Z')
+    const { snapshot, previousHead } = await captureAndAcknowledgeReplica(
+      repoPath,
+      'Prepare read-only attachment return',
+      '2026-10-06T00:00:00.000Z'
     );
-    const previousHead =
-      (await commitAllIfDirty(repoPath, 'Prepare read-only attachment return')) ??
-      (await resolveHeadCommit(repoPath));
-    db.prepare(
-      `UPDATE workspace_sync_bindings SET last_acked_local_head_sha = ? WHERE workspace_id = 1`
-    ).run(previousHead);
     const marker = 'READ_ONLY_ATTACHMENT_RETURN';
     const newerBundle = withUpdatedGenBank(snapshot.bundle, marker);
     const newerVersionId = '244e4bfc-8b54-407a-8547-3f50574e61bb';
@@ -1377,20 +1382,14 @@ describe('workspace sync list/open projects', () => {
   it.each(['file', 'directory'] as const)(
     'restores every moved attachment when its backup %s flush fails',
     async (failedBarrier) => {
-      await openRemoteProject({ nowMs: () => 1000 });
-      const repoPath = join(managedRoot, 'workspace-a', 'repo');
+      const repoPath = await openReplica();
       const attachmentPath = join(repoPath, 'Lab notes', 'assets', 'model.bin');
       const originalBytes = readFileSync(attachmentPath);
-      const snapshot = await buildWorkspaceSyncSnapshot(
-        db,
-        workspaceSnapshotInput('2026-10-06T00:00:00.000Z')
+      const { snapshot, previousHead } = await captureAndAcknowledgeReplica(
+        repoPath,
+        'Prepare failed backup flush',
+        '2026-10-06T00:00:00.000Z'
       );
-      const previousHead =
-        (await commitAllIfDirty(repoPath, 'Prepare failed backup flush')) ??
-        (await resolveHeadCommit(repoPath));
-      db.prepare(
-        `UPDATE workspace_sync_bindings SET last_acked_local_head_sha = ? WHERE workspace_id = 1`
-      ).run(previousHead);
       const newerBundle = withUpdatedGenBank(snapshot.bundle, 'FAILED_RETURN_MUST_NOT_APPLY');
       const newerVersionId = '7e69966d-94d9-45fb-baf1-0b3bb0419be5';
       let failed = false;
@@ -1430,15 +1429,11 @@ describe('workspace sync list/open projects', () => {
   );
 
   it('advances replica journal phases only after file and Git durability barriers', async () => {
-    await openRemoteProject({ nowMs: () => 1000 });
-    const repoPath = join(managedRoot, 'workspace-a', 'repo');
-    const snapshot = await buildWorkspaceSyncSnapshot(db, workspaceSnapshotInput());
-    const previousHead =
-      (await commitAllIfDirty(repoPath, 'Prepare durability barrier fixture')) ??
-      (await resolveHeadCommit(repoPath));
-    db.prepare(
-      `UPDATE workspace_sync_bindings SET last_acked_local_head_sha = ? WHERE workspace_id = 1`
-    ).run(previousHead);
+    const repoPath = await openReplica();
+    const { snapshot, previousHead } = await captureAndAcknowledgeReplica(
+      repoPath,
+      'Prepare durability barrier fixture'
+    );
     const newerBundle = withUpdatedGenBank(snapshot.bundle, 'DURABILITY_BARRIER_APPLIED');
     const newerVersionId = '1ee0b017-242c-41df-a974-7e4f9c4fcf02';
 
@@ -1480,8 +1475,7 @@ describe('workspace sync list/open projects', () => {
   it.each(['archived_at', 'trashed_at'] as const)(
     'refuses to commit a selected pull after the workspace gains %s',
     async (lifecycleColumn) => {
-      await openRemoteProject({ nowMs: () => 1000 });
-      const repoPath = join(managedRoot, 'workspace-a', 'repo');
+      const repoPath = await openReplica();
       const productPath = join(repoPath, 'designs', 'pUC19', 'pUC19.gb');
       const productBefore = readFileSync(productPath, 'utf8');
       const snapshot = await buildWorkspaceSyncSnapshot(db, workspaceSnapshotInput());
@@ -1515,12 +1509,7 @@ describe('workspace sync list/open projects', () => {
     ).resolves.toEqual({ ok: true, workspaceUuid: 'workspace-a' });
     const repoPath = join(managedRoot, 'workspace-a', 'repo');
     const path = 'designs/pUC19/pUC19.gb';
-    const snapshot = await buildWorkspaceSyncSnapshot(db, workspaceSnapshotInput());
-    const previousHead =
-      (await commitAllIfDirty(repoPath, 'Save project')) ?? (await resolveHeadCommit(repoPath));
-    db.prepare(
-      'UPDATE workspace_sync_bindings SET last_acked_local_head_sha = ? WHERE workspace_id = 1'
-    ).run(previousHead);
+    const { snapshot, previousHead } = await captureAndAcknowledgeReplica(repoPath, 'Save project');
     execFileSync('git', ['update-index', '--assume-unchanged', '--', path], { cwd: repoPath });
     const saved = readFileSync(join(repoPath, path), 'utf8') + '\n';
     writeFileSync(join(repoPath, path), saved);
@@ -1546,15 +1535,10 @@ describe('workspace sync list/open projects', () => {
     const excludedLocalPath = join(repoPath, 'sample.fastq');
     const excludedLocalContent = '@read\nACGT\n+\n!!!!\n';
     writeFileSync(excludedLocalPath, excludedLocalContent, 'utf8');
-    const snapshot = await buildWorkspaceSyncSnapshot(db, workspaceSnapshotInput());
-    const previousHead =
-      (await commitAllIfDirty(repoPath, 'Prepare remote deletion fixture')) ??
-      (await resolveHeadCommit(repoPath));
-    db.prepare(
-      `UPDATE workspace_sync_bindings
-       SET last_acked_local_head_sha = ?
-       WHERE workspace_id = 1`
-    ).run(previousHead);
+    const { snapshot, previousHead } = await captureAndAcknowledgeReplica(
+      repoPath,
+      'Prepare remote deletion fixture'
+    );
     const newerBundle = withOnlyReplacementGenBank(snapshot.bundle);
     const newerVersionId = '056b9d91-b7ee-405f-a0ba-a88e9ed15837';
     const onReplicaApplied = vi.fn(async () => {
@@ -1591,15 +1575,11 @@ describe('workspace sync list/open projects', () => {
   });
 
   it('warns after an existing replica pulls a historical bundle with inert LIMS files', async () => {
-    await openRemoteProject({ nowMs: () => 1000 });
-    const repoPath = join(managedRoot, 'workspace-a', 'repo');
-    const snapshot = await buildWorkspaceSyncSnapshot(db, workspaceSnapshotInput());
-    const previousHead =
-      (await commitAllIfDirty(repoPath, 'Prepare legacy LIMS pull fixture')) ??
-      (await resolveHeadCommit(repoPath));
-    db.prepare(
-      `UPDATE workspace_sync_bindings SET last_acked_local_head_sha = ? WHERE workspace_id = 1`
-    ).run(previousHead);
+    const repoPath = await openReplica();
+    const { snapshot, previousHead } = await captureAndAcknowledgeReplica(
+      repoPath,
+      'Prepare legacy LIMS pull fixture'
+    );
     const newerBundle = withLegacyLimsExport(snapshot.bundle);
     const newerVersionId = 'c94f26c4-17aa-4cf4-9fda-bdbcd70c5ae5';
     const onReplicaApplied = vi.fn(async () => undefined);
@@ -1620,8 +1600,7 @@ describe('workspace sync list/open projects', () => {
   });
 
   it('withholds plain synced while incoming replica files are being installed', async () => {
-    await openRemoteProject({ nowMs: () => 1000 });
-    const repoPath = join(managedRoot, 'workspace-a', 'repo');
+    const repoPath = await openReplica();
     const snapshot = await buildWorkspaceSyncSnapshot(db, workspaceSnapshotInput());
     let currentHead =
       (await commitAllIfDirty(repoPath, 'Prepare incoming status fixture')) ??
@@ -1672,15 +1651,11 @@ describe('workspace sync list/open projects', () => {
   });
 
   it('keeps prepared and applied notebook authority in workspace-scoped projection ids', async () => {
-    await openRemoteProject({ nowMs: () => 1000 });
-    const repoPath = join(managedRoot, 'workspace-a', 'repo');
-    const snapshot = await buildWorkspaceSyncSnapshot(db, workspaceSnapshotInput());
-    const previousHead =
-      (await commitAllIfDirty(repoPath, 'Prepare scoped notebook authority fixture')) ??
-      (await resolveHeadCommit(repoPath));
-    db.prepare(
-      `UPDATE workspace_sync_bindings SET last_acked_local_head_sha = ? WHERE workspace_id = 1`
-    ).run(previousHead);
+    const repoPath = await openReplica();
+    const { snapshot, previousHead } = await captureAndAcknowledgeReplica(
+      repoPath,
+      'Prepare scoped notebook authority fixture'
+    );
     const newerBundle = withUpdatedGenBank(snapshot.bundle, 'SCOPED_NOTEBOOK_AUTHORITY');
     const newerVersionId = '24bb047e-f19a-4faf-82aa-c9ab3a97af6a';
     let preparedNotebookIds: readonly string[] | null = null;
@@ -1701,15 +1676,11 @@ describe('workspace sync list/open projects', () => {
 
   it('keeps an exact durable renderer refresh notice when post-commit hydration fails', async () => {
     const onReplicaAborted = vi.fn();
-    await openRemoteProject({ nowMs: () => 1000 });
-    const repoPath = join(managedRoot, 'workspace-a', 'repo');
-    const snapshot = await buildWorkspaceSyncSnapshot(db, workspaceSnapshotInput());
-    const previousHead =
-      (await commitAllIfDirty(repoPath, 'Prepare renderer refresh failure fixture')) ??
-      (await resolveHeadCommit(repoPath));
-    db.prepare(
-      `UPDATE workspace_sync_bindings SET last_acked_local_head_sha = ? WHERE workspace_id = 1`
-    ).run(previousHead);
+    const repoPath = await openReplica();
+    const { snapshot, previousHead } = await captureAndAcknowledgeReplica(
+      repoPath,
+      'Prepare renderer refresh failure fixture'
+    );
     const newerBundle = withAddedFile(
       withUpdatedGenBank(snapshot.bundle, 'REMOTE_COMMIT_SURVIVES_REFRESH_ERROR'),
       {
@@ -1764,15 +1735,11 @@ describe('workspace sync list/open projects', () => {
   });
 
   it('refreshes the prepared renderer before a terminal journal write can fail', async () => {
-    await openRemoteProject({ nowMs: () => 1000 });
-    const repoPath = join(managedRoot, 'workspace-a', 'repo');
-    const snapshot = await buildWorkspaceSyncSnapshot(db, workspaceSnapshotInput());
-    const previousHead =
-      (await commitAllIfDirty(repoPath, 'Prepare terminal journal failure fixture')) ??
-      (await resolveHeadCommit(repoPath));
-    db.prepare(
-      `UPDATE workspace_sync_bindings SET last_acked_local_head_sha = ? WHERE workspace_id = 1`
-    ).run(previousHead);
+    const repoPath = await openReplica();
+    const { snapshot, previousHead } = await captureAndAcknowledgeReplica(
+      repoPath,
+      'Prepare terminal journal failure fixture'
+    );
     const newerBundle = withUpdatedGenBank(snapshot.bundle, 'REMOTE_COMMIT_SURVIVES_JOURNAL_ERROR');
     const newerVersionId = '897dfcac-b5d6-4972-a08f-52e2ec80d77b';
     const onReplicaApplied = vi.fn(async () => {
@@ -1817,14 +1784,7 @@ describe('workspace sync list/open projects', () => {
     const productBefore = readFileSync(productPath, 'utf8');
     const markerBefore = readFileSync(markerPath, 'utf8');
     const currentSnapshot = await buildWorkspaceSyncSnapshot(db, workspaceSnapshotInput());
-    const previousHead =
-      (await commitAllIfDirty(repoPath, 'Prepare replica rollback fixture')) ??
-      (await resolveHeadCommit(repoPath));
-    db.prepare(
-      `UPDATE workspace_sync_bindings
-       SET last_acked_local_head_sha = ?
-       WHERE workspace_id = 1`
-    ).run(previousHead);
+    const previousHead = await acknowledgeReplicaHead(repoPath, 'Prepare replica rollback fixture');
     const newerBundle = withOnlyReplacementGenBank(currentSnapshot.bundle);
     const newerVersionId = 'd1091110-63c7-42f0-a017-9920fa9f97a0';
     let renameFailureInjected = false;
@@ -1869,17 +1829,13 @@ describe('workspace sync list/open projects', () => {
   });
 
   it('detects an external write through an open file while the current replica is moved to recovery', async () => {
-    await openRemoteProject({ nowMs: () => 1000 });
-    const repoPath = join(managedRoot, 'workspace-a', 'repo');
+    const repoPath = await openReplica();
     const markerPath = join(repoPath, '.dnaforge-workspace.json');
     const markerBefore = readFileSync(markerPath, 'utf8');
-    const snapshot = await buildWorkspaceSyncSnapshot(db, workspaceSnapshotInput());
-    const previousHead =
-      (await commitAllIfDirty(repoPath, 'Prepare external-writer conflict fixture')) ??
-      (await resolveHeadCommit(repoPath));
-    db.prepare(
-      `UPDATE workspace_sync_bindings SET last_acked_local_head_sha = ? WHERE workspace_id = 1`
-    ).run(previousHead);
+    const { snapshot, previousHead } = await captureAndAcknowledgeReplica(
+      repoPath,
+      'Prepare external-writer conflict fixture'
+    );
     const newerBundle = withUpdatedGenBank(snapshot.bundle, 'SHOULD_NOT_APPLY');
     const newerVersionId = '6fe5867e-2edb-43a5-aa09-6c8973f623cf';
     const externalEdit = '\nEXTERNAL_WRITE_THROUGH_OPEN_FILE\n';
@@ -1910,8 +1866,7 @@ describe('workspace sync list/open projects', () => {
   });
 
   it('detects a binary backup mutation even when both byte strings decode to the same replacement text', async () => {
-    await openRemoteProject({ nowMs: () => 1000 });
-    const repoPath = join(managedRoot, 'workspace-a', 'repo');
+    const repoPath = await openReplica();
     const binaryPath = join(repoPath, 'Lab notes', 'assets', 'model.bin');
     const originalBytes = Buffer.from([0xff, 0x00, 0x80]);
     const externallyMutatedBytes = Buffer.from([0xfe, 0x00, 0x80]);
@@ -1923,12 +1878,7 @@ describe('workspace sync list/open projects', () => {
       appVersion: '0.4.0',
       capturedAt: new Date('2026-08-27T00:00:00.000Z'),
     });
-    const previousHead =
-      (await commitAllIfDirty(repoPath, 'Prepare binary conflict fixture')) ??
-      (await resolveHeadCommit(repoPath));
-    db.prepare(
-      `UPDATE workspace_sync_bindings SET last_acked_local_head_sha = ? WHERE workspace_id = 1`
-    ).run(previousHead);
+    const previousHead = await acknowledgeReplicaHead(repoPath, 'Prepare binary conflict fixture');
     const newerBundle = withUpdatedGenBank(snapshot.bundle, 'BINARY_CONFLICT_SHOULD_NOT_APPLY');
     const newerVersionId = '2ab7bdc1-99cb-4e80-aafd-82d2cba4c520';
     let mutationInjected = false;
@@ -1957,16 +1907,12 @@ describe('workspace sync list/open projects', () => {
   });
 
   it('refuses to acknowledge installed bytes changed after the managed Git commit', async () => {
-    await openRemoteProject({ nowMs: () => 1000 });
-    const repoPath = join(managedRoot, 'workspace-a', 'repo');
+    const repoPath = await openReplica();
     const productPath = join(repoPath, 'designs', 'pUC19', 'pUC19.gb');
-    const snapshot = await buildWorkspaceSyncSnapshot(db, workspaceSnapshotInput());
-    const previousHead =
-      (await commitAllIfDirty(repoPath, 'Prepare installed-byte conflict fixture')) ??
-      (await resolveHeadCommit(repoPath));
-    db.prepare(
-      `UPDATE workspace_sync_bindings SET last_acked_local_head_sha = ? WHERE workspace_id = 1`
-    ).run(previousHead);
+    const { snapshot, previousHead } = await captureAndAcknowledgeReplica(
+      repoPath,
+      'Prepare installed-byte conflict fixture'
+    );
     const newerBundle = withUpdatedGenBank(snapshot.bundle, 'REMOTE_BYTES_MUST_NOT_BE_ACKED');
     const newerVersionId = '84dfaed6-c22f-4daf-8c84-575e1f86507b';
     const externalEdit = '\nLOCAL_WRITE_AFTER_REMOTE_COMMIT\n';
@@ -1997,18 +1943,15 @@ describe('workspace sync list/open projects', () => {
   });
 
   it('pulls a newer version while retaining untracked local Registry bookkeeping', async () => {
-    await openRemoteProject({ nowMs: () => 1000 });
-    const repoPath = join(managedRoot, 'workspace-a', 'repo');
+    const repoPath = await openReplica();
     const snapshot = await buildWorkspaceSyncSnapshot(db, {
       workspaceUuid: 'workspace-a',
       appVersion: '0.4.0',
     });
-    const previousHead =
-      (await commitAllIfDirty(repoPath, 'Prepare local Registry pull fixture')) ??
-      (await resolveHeadCommit(repoPath));
-    db.prepare(
-      'UPDATE workspace_sync_bindings SET last_acked_local_head_sha = ? WHERE workspace_id = 1'
-    ).run(previousHead);
+    const previousHead = await acknowledgeReplicaHead(
+      repoPath,
+      'Prepare local Registry pull fixture'
+    );
     const localPath = join(repoPath, '.waypoint', 'lims', 'manifest.json');
     mkdirSync(join(repoPath, '.waypoint', 'lims'), { recursive: true });
     const localBytes = '{"localRegistry":"retain these exact bytes"}\n';
@@ -2034,18 +1977,15 @@ describe('workspace sync list/open projects', () => {
   });
 
   it('preserves changed local Registry data when a historical incoming version would overwrite it', async () => {
-    await openRemoteProject({ nowMs: () => 1000 });
-    const repoPath = join(managedRoot, 'workspace-a', 'repo');
+    const repoPath = await openReplica();
     const snapshot = await buildWorkspaceSyncSnapshot(db, {
       workspaceUuid: 'workspace-a',
       appVersion: '0.4.0',
     });
-    const previousHead =
-      (await commitAllIfDirty(repoPath, 'Prepare Registry collision fixture')) ??
-      (await resolveHeadCommit(repoPath));
-    db.prepare(
-      'UPDATE workspace_sync_bindings SET last_acked_local_head_sha = ? WHERE workspace_id = 1'
-    ).run(previousHead);
+    const previousHead = await acknowledgeReplicaHead(
+      repoPath,
+      'Prepare Registry collision fixture'
+    );
     const localPath = join(repoPath, '.waypoint', 'lims', 'manifest.json');
     mkdirSync(join(repoPath, '.waypoint', 'lims'), { recursive: true });
     const localBytes = '{"localRegistry":"unpublished local data"}\n';
@@ -2134,8 +2074,7 @@ describe('workspace sync list/open projects', () => {
   });
 
   it('refuses a newer remote bundle when the existing repo has uncommitted local changes', async () => {
-    await openRemoteProject({ nowMs: () => 1000 });
-    const repoPath = join(managedRoot, 'workspace-a', 'repo');
+    const repoPath = await openReplica();
     const expectedLocalHeadSha = await resolveHeadCommit(repoPath);
     const productPath = join(repoPath, 'designs', 'pUC19', 'pUC19.gb');
     const localMarker = 'LOCAL_UNCOMMITTED_EDIT';
@@ -2165,8 +2104,7 @@ describe('workspace sync list/open projects', () => {
   });
 
   it('rejects a symlinked replacement target before changing any existing repo file', async () => {
-    await openRemoteProject({ nowMs: () => 1000 });
-    const repoPath = join(managedRoot, 'workspace-a', 'repo');
+    const repoPath = await openReplica();
     const outsidePath = join(managedRoot, 'outside.gb');
     const outsideContent = 'OUTSIDE_SENTINEL';
     writeFileSync(outsidePath, outsideContent, 'utf8');
@@ -2202,8 +2140,7 @@ describe('workspace sync list/open projects', () => {
   });
 
   it('does not create outside directories through a preexisting symlink ancestor', async () => {
-    await openRemoteProject({ nowMs: () => 1000 });
-    const repoPath = join(managedRoot, 'workspace-a', 'repo');
+    const repoPath = await openReplica();
     const outsideRoot = mkdtempSync(join(tmpdir(), 'dnaforge-sync-outside-'));
     const displacedDesigns = mkdtempSync(join(tmpdir(), 'dnaforge-sync-displaced-'));
     rmSync(displacedDesigns, { recursive: true, force: true });
@@ -2236,8 +2173,7 @@ describe('workspace sync list/open projects', () => {
   });
 
   it('rejects a remote notebook whose destination crosses a local symlink ancestor', async () => {
-    await openRemoteProject({ nowMs: () => 1000 });
-    const repoPath = join(managedRoot, 'workspace-a', 'repo');
+    const repoPath = await openReplica();
     const outsideRoot = mkdtempSync(join(tmpdir(), 'dnaforge-sync-notebook-outside-'));
     symlinkSync(outsideRoot, join(repoPath, 'notes'), 'dir');
     const expectedLocalHeadSha =
@@ -2281,15 +2217,12 @@ describe('workspace sync list/open projects', () => {
   });
 
   it('revalidates directory ancestors after renderer preparation and before replacement', async () => {
-    await openRemoteProject({ nowMs: () => 1000 });
-    const repoPath = join(managedRoot, 'workspace-a', 'repo');
+    const repoPath = await openReplica();
     const snapshot = await buildWorkspaceSyncSnapshot(db, workspaceSnapshotInput());
-    const expectedLocalHeadSha =
-      (await commitAllIfDirty(repoPath, 'Prepare ancestor revalidation fixture')) ??
-      (await resolveHeadCommit(repoPath));
-    db.prepare(
-      `UPDATE workspace_sync_bindings SET last_acked_local_head_sha = ? WHERE workspace_id = 1`
-    ).run(expectedLocalHeadSha);
+    const expectedLocalHeadSha = await acknowledgeReplicaHead(
+      repoPath,
+      'Prepare ancestor revalidation fixture'
+    );
     const outsideRoot = mkdtempSync(join(tmpdir(), 'dnaforge-sync-outside-'));
     const displacedDesigns = mkdtempSync(join(tmpdir(), 'dnaforge-sync-displaced-'));
     rmSync(displacedDesigns, { recursive: true, force: true });
@@ -2317,16 +2250,12 @@ describe('workspace sync list/open projects', () => {
   });
 
   it('does not recreate an included file deleted during renderer preparation', async () => {
-    await openRemoteProject({ nowMs: () => 1000 });
-    const repoPath = join(managedRoot, 'workspace-a', 'repo');
+    const repoPath = await openReplica();
     const productPath = join(repoPath, 'designs', 'pUC19', 'pUC19.gb');
-    const snapshot = await buildWorkspaceSyncSnapshot(db, workspaceSnapshotInput());
-    const previousHead =
-      (await commitAllIfDirty(repoPath, 'Prepare concurrent deletion fixture')) ??
-      (await resolveHeadCommit(repoPath));
-    db.prepare(
-      `UPDATE workspace_sync_bindings SET last_acked_local_head_sha = ? WHERE workspace_id = 1`
-    ).run(previousHead);
+    const { snapshot, previousHead } = await captureAndAcknowledgeReplica(
+      repoPath,
+      'Prepare concurrent deletion fixture'
+    );
     const newerBundle = withUpdatedGenBank(snapshot.bundle, 'REMOTE_MUST_NOT_RECREATE_DELETION');
     const newerVersionId = 'ad033a02-5117-4498-a44c-6626dbb4f2f4';
 
@@ -2348,8 +2277,7 @@ describe('workspace sync list/open projects', () => {
   it.each([false, true])(
     'refuses to overwrite an excluded local file when the remote includes the same path (allowance increased: %s)',
     async (increaseAllowance) => {
-      await openRemoteProject({ nowMs: () => 1000 });
-      const repoPath = join(managedRoot, 'workspace-a', 'repo');
+      const repoPath = await openReplica();
       const collisionPath = join(repoPath, 'designs', 'collision.gb');
       const localContent = `LOCUS       local-large       5000 bp    DNA     linear\n${'A'.repeat(5000)}\n//\n`;
       writeFileSync(collisionPath, localContent, 'utf8');
@@ -2400,8 +2328,7 @@ describe('workspace sync list/open projects', () => {
         },
       },
     ]);
-    await openRemoteProject({ nowMs: () => 1000 });
-    const repoPath = join(managedRoot, 'workspace-a', 'repo');
+    const repoPath = await openReplica();
     const snapshot = await buildWorkspaceSyncSnapshot(db, workspaceSnapshotInput());
     const policy: WorkspaceSyncStoragePolicy = {
       schemaVersion: 1,
@@ -2449,12 +2376,7 @@ describe('workspace sync list/open projects', () => {
         )
         .get()
     ).toMatchObject({ n: 1 });
-    const expectedLocalHeadSha =
-      (await commitAllIfDirty(repoPath, 'Classify after downgrade')) ??
-      (await resolveHeadCommit(repoPath));
-    db.prepare(
-      'UPDATE workspace_sync_bindings SET last_acked_local_head_sha = ? WHERE workspace_id = 1'
-    ).run(expectedLocalHeadSha);
+    const expectedLocalHeadSha = await acknowledgeReplicaHead(repoPath, 'Classify after downgrade');
     const newerBundle = withUpdatedGenBank(snapshot.bundle, 'HISTORICAL_FILE_STILL_SYNCS');
     const versionId = '2c337b9e-c759-4d4c-a50d-a692560e3db1';
     await applyLatestToExistingManagedRepo(
@@ -2468,19 +2390,13 @@ describe('workspace sync list/open projects', () => {
   });
 
   it('recovers accepted file ownership for an older local profile before applying a remote version', async () => {
-    await openRemoteProject({ nowMs: () => 1000 });
-    const repoPath = join(managedRoot, 'workspace-a', 'repo');
+    const repoPath = await openReplica();
     const snapshot = await buildWorkspaceSyncSnapshot(db, workspaceSnapshotInput());
     db.prepare("DELETE FROM settings WHERE key LIKE 'workspace_sync_replica_files:%'").run();
     const readVersionPaths = vi.fn(async () =>
       snapshot.bundle.files.map((file) => file.relativePath)
     );
-    const expectedLocalHeadSha =
-      (await commitAllIfDirty(repoPath, 'Classify older profile')) ??
-      (await resolveHeadCommit(repoPath));
-    db.prepare(
-      'UPDATE workspace_sync_bindings SET last_acked_local_head_sha = ? WHERE workspace_id = 1'
-    ).run(expectedLocalHeadSha);
+    const expectedLocalHeadSha = await acknowledgeReplicaHead(repoPath, 'Classify older profile');
     const newerBundle = withUpdatedGenBank(snapshot.bundle, 'OLDER_PROFILE_SAFE_PULL');
     const versionId = '2c337b9e-c759-4d4c-a50d-a692560e3db2';
     await applyLatestToExistingManagedRepo(db, {
@@ -2513,8 +2429,7 @@ describe('workspace sync list/open projects', () => {
       seed: () => seedRemoteVersionPrimaryKeyCollision(db, '40000000-0000-4000-8000-000000000004'),
     },
   ])('rejects a cross-workspace $label collision before changing files', async ({ seed }) => {
-    await openRemoteProject({ nowMs: () => 1000 });
-    const repoPath = join(managedRoot, 'workspace-a', 'repo');
+    const repoPath = await openReplica();
     const productPath = join(repoPath, 'designs', 'pUC19', 'pUC19.gb');
     const productBefore = readFileSync(productPath, 'utf8');
     const previousHead = await resolveHeadCommit(repoPath);
@@ -2538,19 +2453,15 @@ describe('workspace sync list/open projects', () => {
   });
 
   it('rolls files, Git, and SQLite back when final acknowledgement fails', async () => {
-    await openRemoteProject({ nowMs: () => 1000 });
-    const repoPath = join(managedRoot, 'workspace-a', 'repo');
+    const repoPath = await openReplica();
     const productPath = join(repoPath, 'designs', 'pUC19', 'pUC19.gb');
     const markerPath = join(repoPath, '.dnaforge-workspace.json');
     const productBefore = readFileSync(productPath, 'utf8');
     const markerBefore = readFileSync(markerPath, 'utf8');
-    const snapshot = await buildWorkspaceSyncSnapshot(db, workspaceSnapshotInput());
-    const previousHead =
-      (await commitAllIfDirty(repoPath, 'Prepare finalization rollback fixture')) ??
-      (await resolveHeadCommit(repoPath));
-    db.prepare(
-      `UPDATE workspace_sync_bindings SET last_acked_local_head_sha = ? WHERE workspace_id = 1`
-    ).run(previousHead);
+    const { snapshot, previousHead } = await captureAndAcknowledgeReplica(
+      repoPath,
+      'Prepare finalization rollback fixture'
+    );
     db.exec(
       `CREATE TRIGGER fail_workspace_sync_ack
        BEFORE UPDATE OF remote_latest_version_id ON workspace_sync_bindings
@@ -2580,15 +2491,11 @@ describe('workspace sync list/open projects', () => {
   });
 
   it('treats staging cleanup failure as an orphan cleanup problem after a successful apply', async () => {
-    await openRemoteProject({ nowMs: () => 1000 });
-    const repoPath = join(managedRoot, 'workspace-a', 'repo');
-    const snapshot = await buildWorkspaceSyncSnapshot(db, workspaceSnapshotInput());
-    const previousHead =
-      (await commitAllIfDirty(repoPath, 'Prepare cleanup-failure success fixture')) ??
-      (await resolveHeadCommit(repoPath));
-    db.prepare(
-      `UPDATE workspace_sync_bindings SET last_acked_local_head_sha = ? WHERE workspace_id = 1`
-    ).run(previousHead);
+    const repoPath = await openReplica();
+    const { snapshot, previousHead } = await captureAndAcknowledgeReplica(
+      repoPath,
+      'Prepare cleanup-failure success fixture'
+    );
     const newerBundle = withUpdatedGenBank(snapshot.bundle, 'CLEANUP_FAILURE_AFTER_COMMIT');
     const newerVersionId = '2bbed34c-5b1a-459d-8d05-50575e5d38c0';
     const cleanupStaging = vi.fn(async () => {
@@ -2612,17 +2519,13 @@ describe('workspace sync list/open projects', () => {
   });
 
   it('restores files and Git even when staging cleanup also fails during rollback', async () => {
-    await openRemoteProject({ nowMs: () => 1000 });
-    const repoPath = join(managedRoot, 'workspace-a', 'repo');
+    const repoPath = await openReplica();
     const productPath = join(repoPath, 'designs', 'pUC19', 'pUC19.gb');
     const productBefore = readFileSync(productPath, 'utf8');
-    const snapshot = await buildWorkspaceSyncSnapshot(db, workspaceSnapshotInput());
-    const previousHead =
-      (await commitAllIfDirty(repoPath, 'Prepare cleanup-failure rollback fixture')) ??
-      (await resolveHeadCommit(repoPath));
-    db.prepare(
-      `UPDATE workspace_sync_bindings SET last_acked_local_head_sha = ? WHERE workspace_id = 1`
-    ).run(previousHead);
+    const { snapshot, previousHead } = await captureAndAcknowledgeReplica(
+      repoPath,
+      'Prepare cleanup-failure rollback fixture'
+    );
     db.exec(
       `CREATE TRIGGER fail_workspace_sync_cleanup_rollback
        BEFORE UPDATE OF remote_latest_version_id ON workspace_sync_bindings
@@ -2649,8 +2552,7 @@ describe('workspace sync list/open projects', () => {
   });
 
   it('preserves a size-excluded pre-existing package product when final acknowledgement rolls back', async () => {
-    await openRemoteProject({ nowMs: () => 1000 });
-    const repoPath = join(managedRoot, 'workspace-a', 'repo');
+    const repoPath = await openReplica();
     const productPath = join(repoPath, 'designs', 'pUC19', 'pUC19.gb');
     writeFileSync(productPath, `${readFileSync(productPath, 'utf8')}${'N'.repeat(8192)}`, 'utf8');
     const productBefore = readFileSync(productPath, 'utf8');
@@ -2675,12 +2577,10 @@ describe('workspace sync list/open projects', () => {
     expect(preview.includedFiles.map((file) => file.relativePath)).not.toContain(
       'designs/pUC19/pUC19.gb'
     );
-    const previousHead =
-      (await commitAllIfDirty(repoPath, 'Acknowledge size-excluded package fixture')) ??
-      (await resolveHeadCommit(repoPath));
-    db.prepare(
-      `UPDATE workspace_sync_bindings SET last_acked_local_head_sha = ? WHERE workspace_id = 1`
-    ).run(previousHead);
+    const previousHead = await acknowledgeReplicaHead(
+      repoPath,
+      'Acknowledge size-excluded package fixture'
+    );
     db.exec(
       `CREATE TRIGGER fail_workspace_sync_excluded_product_ack
        BEFORE UPDATE OF remote_latest_version_id ON workspace_sync_bindings
@@ -2703,17 +2603,13 @@ describe('workspace sync list/open projects', () => {
   });
 
   it('rolls the replica back if sync is disabled during the file replacement', async () => {
-    await openRemoteProject({ nowMs: () => 1000 });
-    const repoPath = join(managedRoot, 'workspace-a', 'repo');
+    const repoPath = await openReplica();
     const productPath = join(repoPath, 'designs', 'pUC19', 'pUC19.gb');
     const productBefore = readFileSync(productPath, 'utf8');
-    const snapshot = await buildWorkspaceSyncSnapshot(db, workspaceSnapshotInput());
-    const previousHead =
-      (await commitAllIfDirty(repoPath, 'Prepare disable-during-pull fixture')) ??
-      (await resolveHeadCommit(repoPath));
-    db.prepare(
-      `UPDATE workspace_sync_bindings SET last_acked_local_head_sha = ? WHERE workspace_id = 1`
-    ).run(previousHead);
+    const { snapshot, previousHead } = await captureAndAcknowledgeReplica(
+      repoPath,
+      'Prepare disable-during-pull fixture'
+    );
     const newerBundle = withUpdatedGenBank(snapshot.bundle, 'DISABLED_DURING_PULL');
     const newerVersionId = '1d23f59e-6f0d-4a74-a5dd-5502d7d827bd';
     let disabled = false;
@@ -2754,19 +2650,16 @@ describe('workspace sync list/open projects', () => {
   });
 
   it('rejects a semantically malformed staged projection before changing live files', async () => {
-    await openRemoteProject({ nowMs: () => 1000 });
-    const repoPath = join(managedRoot, 'workspace-a', 'repo');
+    const repoPath = await openReplica();
     const productPath = join(repoPath, 'designs', 'pUC19', 'pUC19.gb');
     const markerPath = join(repoPath, '.dnaforge-workspace.json');
     const productBefore = readFileSync(productPath, 'utf8');
     const markerBefore = readFileSync(markerPath, 'utf8');
     await buildWorkspaceSyncSnapshot(db, workspaceSnapshotInput());
-    const previousHead =
-      (await commitAllIfDirty(repoPath, 'Prepare malformed-projection fixture')) ??
-      (await resolveHeadCommit(repoPath));
-    db.prepare(
-      `UPDATE workspace_sync_bindings SET last_acked_local_head_sha = ? WHERE workspace_id = 1`
-    ).run(previousHead);
+    const previousHead = await acknowledgeReplicaHead(
+      repoPath,
+      'Prepare malformed-projection fixture'
+    );
     const malformedPath = '.waypoint/lims/log/2026-08.jsonl';
     const newerBundle = withAddedFile(validBundle(), {
       id: 'malformed-lims-log',
@@ -2797,17 +2690,14 @@ describe('workspace sync list/open projects', () => {
   });
 
   it('rejects malformed notebook metadata instead of silently dropping the remote notebook', async () => {
-    await openRemoteProject({ nowMs: () => 1000 });
-    const repoPath = join(managedRoot, 'workspace-a', 'repo');
+    const repoPath = await openReplica();
     const productPath = join(repoPath, 'designs', 'pUC19', 'pUC19.gb');
     const productBefore = readFileSync(productPath, 'utf8');
     await buildWorkspaceSyncSnapshot(db, workspaceSnapshotInput());
-    const previousHead =
-      (await commitAllIfDirty(repoPath, 'Prepare malformed-notebook fixture')) ??
-      (await resolveHeadCommit(repoPath));
-    db.prepare(
-      `UPDATE workspace_sync_bindings SET last_acked_local_head_sha = ? WHERE workspace_id = 1`
-    ).run(previousHead);
+    const previousHead = await acknowledgeReplicaHead(
+      repoPath,
+      'Prepare malformed-notebook fixture'
+    );
     const malformedPath = 'notes/attacker-controlled.wpnote.json';
     const newerBundle = withAddedFile(validBundle(), {
       id: 'malformed-notebook',
