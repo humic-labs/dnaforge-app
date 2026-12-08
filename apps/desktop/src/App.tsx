@@ -340,10 +340,8 @@ function JobsSidebarContainer({ hostedWorkspaceId }: { readonly hostedWorkspaceI
     handleLoadWorkflowActions,
     handleImportRecordedRun,
   } = useJobsSidebar({
-    activeView: 'jobs',
     hostedWorkspaceId,
     managedOperationsSnapshot,
-    attachRuntime: false,
   });
 
   return (
