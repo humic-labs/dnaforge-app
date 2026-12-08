@@ -8,216 +8,112 @@ import {
   downloadCSV,
   clipboardTextToCells,
 } from './csv';
+import {
+  delimitedFields,
+  delimitedTables,
+  tableRows,
+} from '../../../../../test/fixtures/delimited-text';
 import type { Cell } from '../types';
 
+function textCells(rows: string[][]): Cell[][] {
+  return rows.map((row) => row.map((value) => ({ type: 'text', value })));
+}
+
 describe('parseCSV', () => {
-  it('parses simple CSV', () => {
-    const csv = 'a,b,c\n1,2,3';
-    const result = parseCSV(csv);
-    expect(result).toEqual([
-      ['a', 'b', 'c'],
-      ['1', '2', '3'],
-    ]);
+  it.each(delimitedFields.filter(({ csv }) => csv.startsWith('"')))(
+    'decodes $csv without an explicit delimiter',
+    ({ csv, value }) => {
+      expect(parseCSV(csv)).toEqual([[value]]);
+    }
+  );
+
+  it.each(delimitedTables)('decodes the complete $format field examples', ({ text, delimiter }) => {
+    expect(parseCSV(text, { delimiter })).toEqual(tableRows);
   });
 
-  it('handles tab-separated values', () => {
-    const tsv = 'a\tb\tc\n1\t2\t3';
-    const result = parseCSV(tsv);
-    expect(result).toEqual([
-      ['a', 'b', 'c'],
-      ['1', '2', '3'],
-    ]);
-  });
-
-  it('handles quoted fields with commas', () => {
-    const csv = 'name,description\ntest,"hello, world"';
-    const result = parseCSV(csv);
-    expect(result).toEqual([
-      ['name', 'description'],
-      ['test', 'hello, world'],
-    ]);
-  });
-
-  it('handles quoted fields with newlines', () => {
-    const csv = 'name,description\ntest,"line1\nline2"';
-    const result = parseCSV(csv);
-    expect(result).toEqual([
-      ['name', 'description'],
-      ['test', 'line1\nline2'],
-    ]);
-  });
-
-  it('handles escaped quotes in quoted fields', () => {
-    const csv = 'name,description\ntest,"say ""hello"""';
-    const result = parseCSV(csv);
-    expect(result).toEqual([
-      ['name', 'description'],
-      ['test', 'say "hello"'],
-    ]);
-  });
-
-  it('handles CRLF line endings', () => {
-    const csv = 'a,b\r\n1,2';
-    const result = parseCSV(csv);
-    expect(result).toEqual([
-      ['a', 'b'],
-      ['1', '2'],
-    ]);
-  });
-
-  it('skips empty rows', () => {
-    const csv = 'a,b\n\n1,2\n  \n3,4';
-    const result = parseCSV(csv);
-    expect(result).toEqual([
-      ['a', 'b'],
-      ['1', '2'],
-      ['3', '4'],
-    ]);
-  });
-
-  it('handles empty string', () => {
-    const result = parseCSV('');
-    expect(result).toEqual([]);
-  });
-
-  it('handles single value', () => {
-    const result = parseCSV('hello');
-    expect(result).toEqual([['hello']]);
-  });
-
-  it('handles carriage return only (ignored)', () => {
-    const csv = 'a,b\rc,d';
-    const result = parseCSV(csv);
-    expect(result).toEqual([['a', 'bc', 'd']]);
+  it.each([
+    [
+      'a,b,c\n1,2,3',
+      [
+        ['a', 'b', 'c'],
+        ['1', '2', '3'],
+      ],
+    ],
+    [
+      'a\tb\tc\n1\t2\t3',
+      [
+        ['a', 'b', 'c'],
+        ['1', '2', '3'],
+      ],
+    ],
+    [
+      'a,b\r\n1,2',
+      [
+        ['a', 'b'],
+        ['1', '2'],
+      ],
+    ],
+    [
+      'a,b\n\n1,2\n  \n3,4',
+      [
+        ['a', 'b'],
+        ['1', '2'],
+        ['3', '4'],
+      ],
+    ],
+    ['a,b\rc,d', [['a', 'bc', 'd']]],
+    ['', []],
+    ['hello', [['hello']]],
+  ] as const)('recognizes delimiters and line endings in %j', (text, expected) => {
+    expect(parseCSV(text)).toEqual(expected);
   });
 });
 
 describe('cellsToCSV', () => {
-  it('converts cells to CSV', () => {
-    const cells: Cell[][] = [
-      [
-        { value: 'a', type: 'text' },
-        { value: 'b', type: 'text' },
-      ],
-      [
-        { value: '1', type: 'text' },
-        { value: '2', type: 'text' },
-      ],
-    ];
-    const result = cellsToCSV(cells);
-    expect(result).toBe('a,b\n1,2');
+  it.each(delimitedFields)('writes the exact field spelling for $value', ({ value, csv }) => {
+    expect(cellsToCSV(textCells([[value]]))).toBe(csv);
   });
 
-  it('quotes fields with commas', () => {
-    const cells: Cell[][] = [[{ value: 'hello, world', type: 'text' }]];
-    const result = cellsToCSV(cells);
-    expect(result).toBe('"hello, world"');
+  it('writes multiple rows and columns', () => {
+    expect(cellsToCSV(textCells(tableRows))).toBe(delimitedTables[0].text);
   });
 
-  it('quotes fields with newlines', () => {
-    const cells: Cell[][] = [[{ value: 'line1\nline2', type: 'text' }]];
-    const result = cellsToCSV(cells);
-    expect(result).toBe('"line1\nline2"');
-  });
-
-  it('escapes quotes in quoted fields', () => {
-    const cells: Cell[][] = [[{ value: 'say "hello"', type: 'text' }]];
-    const result = cellsToCSV(cells);
-    expect(result).toBe('"say ""hello"""');
-  });
-
-  it('uses computed value for formula cells', () => {
-    const cells: Cell[][] = [[{ value: '=SUM(A1:A2)', type: 'formula', computed: 42 }]];
-    const result = cellsToCSV(cells);
-    expect(result).toBe('42');
-  });
-
-  it('uses value for formula cells without computed', () => {
-    const cells: Cell[][] = [[{ value: '=SUM(A1:A2)', type: 'formula' }]];
-    const result = cellsToCSV(cells);
-    expect(result).toBe('=SUM(A1:A2)');
+  it.each([
+    [{ value: '=SUM(A1:A2)', type: 'formula', computed: 42 }, '42'],
+    [{ value: '=SUM(A1:A2)', type: 'formula' }, '=SUM(A1:A2)'],
+  ] as const)('writes the displayed value of %j', (cell, expected) => {
+    expect(cellsToCSV([[cell]])).toBe(expected);
   });
 });
 
 describe('csvToCells', () => {
-  it('converts string array to cells', () => {
-    const data = [
-      ['a', 'b'],
-      ['1', '2'],
-    ];
-    const result = csvToCells(data);
-    expect(result).toEqual([
-      [
-        { value: 'a', type: 'text' },
-        { value: 'b', type: 'text' },
-      ],
-      [
-        { value: '1', type: 'text' },
-        { value: '2', type: 'text' },
-      ],
-    ]);
+  it('creates text cells without changing values', () => {
+    expect(csvToCells(tableRows)).toEqual(textCells(tableRows));
   });
 
-  it('normalizes column count', () => {
-    const data = [['a', 'b', 'c'], ['1']];
-    const result = csvToCells(data);
-    expect(result).toEqual([
-      [
-        { value: 'a', type: 'text' },
-        { value: 'b', type: 'text' },
-        { value: 'c', type: 'text' },
-      ],
-      [
-        { value: '1', type: 'text' },
-        { value: '', type: 'text' },
-        { value: '', type: 'text' },
-      ],
-    ]);
-  });
-
-  it('handles empty array', () => {
-    const result = csvToCells([]);
-    expect(result).toEqual([]);
+  it('pads short rows without adding a row to empty input', () => {
+    expect(csvToCells([['a', 'b', 'c'], ['1']])).toEqual(
+      textCells([
+        ['a', 'b', 'c'],
+        ['1', '', ''],
+      ])
+    );
+    expect(csvToCells([])).toEqual([]);
   });
 });
 
 describe('isCSVLike', () => {
-  it('returns true for comma-separated values', () => {
-    const csv = 'a,b,c\n1,2,3';
-    expect(isCSVLike(csv)).toBe(true);
-  });
-
-  it('returns true for tab-separated values', () => {
-    const tsv = 'a\tb\tc\n1\t2\t3';
-    expect(isCSVLike(tsv)).toBe(true);
-  });
-
-  it('returns false for plain text', () => {
-    const text = 'hello world\nfoo bar';
-    expect(isCSVLike(text)).toBe(false);
-  });
-
-  it('returns false for empty string', () => {
-    expect(isCSVLike('')).toBe(false);
-  });
-
-  it('returns false for single line without delimiter', () => {
-    expect(isCSVLike('hello world')).toBe(false);
-  });
-
-  it('returns true when 80%+ of rows have consistent column count', () => {
-    const csv = 'a,b,c\n1,2,3\n4,5,6\n7,8,9\n10,11';
-    expect(isCSVLike(csv)).toBe(true);
-  });
-
-  it('returns true when rows have inconsistent column counts but contain delimiters', () => {
-    const csv = 'a,b,c\n1,2\n4\n7\n10,11,12,13';
-    expect(isCSVLike(csv)).toBe(true);
-  });
-
-  it('handles CRLF line endings', () => {
-    const csv = 'a,b,c\r\n1,2,3';
-    expect(isCSVLike(csv)).toBe(true);
+  it.each([
+    ['a,b,c\n1,2,3', true],
+    ['a\tb\tc\n1\t2\t3', true],
+    ['hello world\nfoo bar', false],
+    ['', false],
+    ['hello world', false],
+    ['a,b,c\n1,2,3\n4,5,6\n7,8,9\n10,11', true],
+    ['a,b,c\n1,2\n4\n7\n10,11,12,13', true],
+    ['a,b,c\r\n1,2,3', true],
+  ] as const)('classifies %j as %s', (input, expected) => {
+    expect(isCSVLike(input)).toBe(expected);
   });
 });
 
