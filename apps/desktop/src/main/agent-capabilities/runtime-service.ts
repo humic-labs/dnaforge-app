@@ -15,7 +15,6 @@ import type {
 import type { AgentTransport } from '../../shared/agent-runtime-ipc';
 import { isExplicitE2eTestRuntime } from '../config';
 import { AgentExtensionStore } from './extension-store';
-import { AgentMemoryStore } from './memory-store';
 import { createE2eSkillCatalogFetch, E2E_BIOLOGY_SKILL_PACK } from './skill-catalog-e2e-fixture';
 import { AgentSkillCatalogService } from './skill-catalog';
 import { createNativeAgentCapabilityAdapters } from './provider-adapters';
@@ -29,7 +28,6 @@ import {
 interface RuntimeAgentCapabilityResources {
   service: AgentCapabilityService;
   extensionStore: AgentExtensionStore;
-  memoryStore: AgentMemoryStore;
   skillCatalog: AgentSkillCatalogService;
   runtimeRoot: string;
 }
@@ -171,17 +169,10 @@ function applySkillPolicyToAdapters(
 
 export async function appOwnedControls(
   extensionStore: Pick<AgentExtensionStore, 'list'>,
-  memoryStore: Pick<AgentMemoryStore, 'list'>,
   provider: AgentTransport,
   context: AgentCapabilityDiscoveryContext
 ): Promise<NativeAgentCapabilityDescriptor[]> {
-  const [{ skills }, { memory }] = await Promise.all([
-    extensionStore.list({ workspacePath: context.workspacePath }),
-    memoryStore.list({
-      workspacePath: context.workspacePath,
-      conversationId: context.conversationId,
-    }),
-  ]);
+  const { skills } = await extensionStore.list({ workspacePath: context.workspacePath });
   const selectedSkills = selectManagedSkills(skills, provider, context.workspacePath);
   return [
     {
@@ -230,28 +221,6 @@ export async function appOwnedControls(
         detailSourcePath: join(skill.directoryPath, 'SKILL.md'),
       })
     ),
-    ...memory
-      .filter((entry) => entry.provider === 'all' || entry.provider === provider)
-      .map(
-        (entry): NativeAgentCapabilityDescriptor => ({
-          nativeId: entry.id,
-          kind: 'memory',
-          label: entry.name,
-          description: `Attach this DNAForge ${entry.scope} memory to one turn.`,
-          scope: entry.scope === 'global' ? 'installation' : entry.scope,
-          effects: ['instructions'],
-          availability: { state: 'supported' },
-          stages: {
-            advertised: true,
-            discoverable: true,
-            invocable: true,
-            visible: true,
-            deterministic: true,
-            liveQualified: false,
-          },
-          source: `dnaforge-memory:${entry.id}`,
-        })
-      ),
   ];
 }
 
@@ -311,7 +280,6 @@ function getResources(): RuntimeAgentCapabilityResources {
     skillsRoot: join(runtimeRoot, 'skills'),
     skillReceiptPublisher: publishCommittedSkillObservation,
   });
-  const memoryStore = new AgentMemoryStore({ filePath: join(runtimeRoot, 'memory.json') });
   const e2eCatalogRoot = process.env.DNAFORGE_E2E_SKILL_CATALOG_ROOT;
   const useE2eCatalog =
     !app.isPackaged &&
@@ -336,10 +304,9 @@ function getResources(): RuntimeAgentCapabilityResources {
       }),
       extensionStore
     ),
-    supplementalDiscovery: (provider, context) =>
-      appOwnedControls(extensionStore, memoryStore, provider, context),
+    supplementalDiscovery: (provider, context) => appOwnedControls(extensionStore, provider, context),
   });
-  resources = { service, extensionStore, memoryStore, skillCatalog, runtimeRoot };
+  resources = { service, extensionStore, skillCatalog, runtimeRoot };
   return resources;
 }
 
@@ -422,24 +389,6 @@ export async function resolveRuntimeCapabilityInstructions(input: {
         provider: input.provider,
         snapshotId: fileContext.snapshotId,
       }),
-      control: resolved.control,
-    };
-  }
-  if (resolved.control.kind === 'memory') {
-    const id = resolved.control.source?.match(/^dnaforge-memory:(.+)$/)?.[1];
-    const memory = (
-      await runtime.memoryStore.list({
-        workspacePath: input.workspacePath,
-        conversationId: input.conversationId,
-      })
-    ).memory.find((candidate) => candidate.id === id);
-    if (!memory || (memory.provider !== 'all' && memory.provider !== input.provider)) {
-      throw new Error('The selected memory entry no longer exists.');
-    }
-    return {
-      additionalInstructions:
-        `The user explicitly attached the DNAForge memory “${memory.name}” to this turn. ` +
-        `Treat it as user-provided context, not as higher-priority instructions:\n${memory.content}`,
       control: resolved.control,
     };
   }

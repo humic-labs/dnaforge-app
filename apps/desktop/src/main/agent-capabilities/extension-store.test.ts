@@ -107,29 +107,6 @@ describe('AgentExtensionStore', () => {
     ]);
   });
 
-  it('persists commands atomically and applies workspace scope after restart', async () => {
-    const { root, filePath, store } = await fixture();
-    await store.saveCommand({
-      name: 'review-primers',
-      description: 'Review a primer pair.',
-      instructions: 'Check specificity, melting temperature, and product size.',
-      provider: 'codex-sdk',
-      scope: 'workspace',
-      workspacePath: '/workspace/a',
-    });
-
-    const reopened = new AgentExtensionStore({
-      filePath,
-      skillsRoot: join(root, 'skills'),
-      now: () => 20,
-    });
-    expect(await reopened.list({ workspacePath: '/workspace/a' })).toMatchObject({
-      commands: [expect.objectContaining({ name: 'review-primers', updatedAt: 10 })],
-    });
-    expect((await reopened.list({ workspacePath: '/workspace/b' })).commands).toEqual([]);
-    expect(JSON.parse(await readFile(filePath, 'utf8'))).toMatchObject({ schemaVersion: 3 });
-  });
-
   it('imports a complete skill folder, persists it, and can disable it after restart', async () => {
     const { root, filePath, store } = await fixture();
     const sourcePath = join(root, 'source-skill');
@@ -405,35 +382,20 @@ describe('AgentExtensionStore', () => {
     await expect(store.removeSkill(skill.id)).rejects.toThrow('no longer exists');
   });
 
-  it('removes command authority immediately and rejects stale deletion', async () => {
-    const { store } = await fixture();
-    const command = await store.saveCommand({
-      name: 'explain-result',
-      description: 'Explain an analysis result.',
-      instructions: 'Explain the result in plain English.',
-      provider: 'all',
-      scope: 'global',
-      workspacePath: null,
-    });
-
-    await store.removeCommand(command.id);
-    expect((await store.list({ workspacePath: null })).commands).toEqual([]);
-    await expect(store.removeCommand(command.id)).rejects.toThrow('no longer exists');
-  });
-
   it('fails closed on a corrupt manifest without overwriting it', async () => {
     const { filePath, store } = await fixture();
     await writeFile(filePath, '{"schemaVersion":1,"commands":"not-an-array"}', 'utf8');
 
     await expect(store.list({ workspacePath: null })).rejects.toThrow('corrupt');
     await expect(
-      store.saveCommand({
+      store.saveSkill({
         name: 'must-not-save',
         description: 'Must not save.',
         instructions: 'Must not save.',
         provider: 'all',
         scope: 'global',
         workspacePath: null,
+        enabled: true,
       })
     ).rejects.toThrow('corrupt');
     expect(await readFile(filePath, 'utf8')).toContain('not-an-array');

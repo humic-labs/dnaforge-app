@@ -4,18 +4,13 @@ import {
   skillRequestObservationContext,
 } from './skill-observation';
 import type { SkillMutationObservationContext } from './skill-observation-contract';
-import { BrowserWindow, dialog } from 'electron';
 import { isAbsolute } from 'node:path';
 
 import { handleGroup } from '../../shared/ipc-contract';
 import type {
-  AgentCapabilityMutationResult,
   AgentManagedCommand,
-  AgentManagedCommandSaveRequest,
   AgentManagedExtensionsSnapshot,
   AgentManagedProvider,
-  AgentManagedMemory,
-  AgentManagedMemorySaveRequest,
   AgentManagedSkill,
   AgentManagedSkillEnabledRequest,
   AgentManagedSkillImportRequest,
@@ -24,7 +19,6 @@ import type {
   AgentCapabilitySelectionResult,
   AgentCapabilitySnapshot,
   AgentConversationForkResult,
-  AgentProviderPluginInspection,
   AgentSkillCatalogBrowseResult,
   AgentSkillCatalogInstallRequest,
   AgentSkillCatalogInstallResult,
@@ -43,22 +37,6 @@ import type {
   AgentCapabilityInspectionContextResult,
   AgentCapabilitySelectionContextResult,
 } from './service';
-import {
-  inspectClaudePlugin,
-  inspectCodexPlugin,
-  inspectGrokPlugin,
-  installOrUpdateClaudePlugin,
-  installOrUpdateCodexPlugin,
-  installOrUpdateGrokPlugin,
-  removeClaudePlugin,
-  removeCodexPlugin,
-  removeGrokPlugin,
-  resetCodexProviderMemory,
-  resetGrokProviderMemory,
-  setClaudePluginEnabled,
-  setGrokPluginEnabled,
-  type ConfirmPluginTrustFn,
-} from './provider-operations';
 import { agentCapabilitiesContract } from '../../shared/ipc/agent-capabilities.contract';
 
 interface AgentCapabilityIpcService {
@@ -78,8 +56,6 @@ interface AgentExtensionIpcStore {
   list(input: {
     workspacePath: string | null;
   }): Promise<{ commands: AgentManagedCommand[]; skills: AgentManagedSkill[] }>;
-  saveCommand(input: AgentManagedCommandSaveRequest): Promise<AgentManagedCommand>;
-  removeCommand(id: string): Promise<void>;
   saveSkill(
     input: AgentManagedSkillSaveRequest,
     observation?: SkillMutationObservationContext | null
@@ -127,40 +103,12 @@ interface AgentSkillCatalogIpcService {
   ): Promise<AgentSkillCatalogInstallResult>;
 }
 
-interface AgentMemoryIpcStore {
-  list(input: {
-    workspacePath: string | null;
-    conversationId: string | null;
-  }): Promise<{ memory: AgentManagedMemory[] }>;
-  saveMemory(input: AgentManagedMemorySaveRequest): Promise<AgentManagedMemory>;
-  removeMemory(id: string): Promise<void>;
-}
-
 export interface RegisterAgentCapabilityHandlersOptions {
   service?: AgentCapabilityIpcService;
   assertWorkspacePath?: (workspacePath: string) => Promise<string>;
   forkConversation?: (conversationId: string) => AgentConversationForkResult;
   extensionStore?: AgentExtensionIpcStore;
   skillCatalog?: AgentSkillCatalogIpcService;
-  memoryStore?: AgentMemoryIpcStore;
-  resetProviderMemory?: (provider: AgentTransport, workspacePath: string | null) => Promise<void>;
-  inspectProviderPlugin?: (
-    pluginId: string,
-    workspacePath: string | null,
-    provider: AgentTransport
-  ) => Promise<AgentProviderPluginInspection>;
-  installProviderPlugin?: (
-    pluginId: string,
-    workspacePath: string | null,
-    provider: AgentTransport
-  ) => Promise<void>;
-  confirmPluginTrust?: ConfirmPluginTrustFn;
-  removeProviderPlugin?: (
-    pluginId: string,
-    workspacePath: string | null,
-    provider: AgentTransport,
-    action: 'disable' | 'uninstall'
-  ) => Promise<void>;
 }
 
 const PROVIDERS = new Set<AgentTransport>(['claude-agent-sdk', 'codex-sdk', 'grok-acp']);
@@ -267,10 +215,6 @@ function mutationError(error: unknown): { ok: false; error: string } {
   return { ok: false, error: error instanceof Error ? error.message : String(error) };
 }
 
-function mutationResult(error: unknown): AgentCapabilityMutationResult {
-  return mutationError(error);
-}
-
 function catalogService(
   options: RegisterAgentCapabilityHandlersOptions
 ): AgentSkillCatalogIpcService {
@@ -289,23 +233,6 @@ export function registerAgentCapabilityHandlers(
         errorPrefix: 'agentCapabilities:discover',
       }));
 
-  const pluginManagementRequest = async (value: unknown) => {
-    const request = value as Record<string, unknown> | null;
-    const selection = parseSelection(request?.selection);
-    const parsed = parseDiscoveryRequest({
-      provider: selection.provider,
-      workspacePath: request?.workspacePath ?? null,
-      conversationId: null,
-    });
-    const workspacePath = parsed.workspacePath
-      ? await assertWorkspacePath(parsed.workspacePath)
-      : null;
-    const resolved = service.inspectContext?.(selection);
-    if (!resolved?.ok || resolved.control.kind !== 'plugin') {
-      throw new Error('The selected provider plugin is stale.');
-    }
-    return { control: resolved.control, workspacePath };
-  };
   handleGroup(agentCapabilitiesContract, {
     discover: async (_event, value: unknown) => {
       const observation = captureSkillObservation();
@@ -384,47 +311,14 @@ export function registerAgentCapabilityHandlers(
       const workspacePath = request.workspacePath
         ? await assertWorkspacePath(request.workspacePath)
         : null;
-      const runtime =
-        options.extensionStore && options.memoryStore ? null : getRuntimeAgentCapabilityResources();
-      const extensionStore = options.extensionStore ?? runtime!.extensionStore;
-      const memoryStore = options.memoryStore ?? runtime!.memoryStore;
-      const [commands, memory] = await Promise.all([
-        extensionStore.list({ workspacePath }),
-        memoryStore.list({ workspacePath, conversationId: request.conversationId }),
-      ]);
+      const extensionStore =
+        options.extensionStore ?? getRuntimeAgentCapabilityResources().extensionStore;
+      const commands = await extensionStore.list({ workspacePath });
       return {
         commands: commands.commands,
         skills: commands.skills,
-        memory: memory.memory,
+        memory: [],
       } satisfies AgentManagedExtensionsSnapshot;
-    },
-    saveCommand: async (_event, value: unknown) => {
-      try {
-        if (!value || typeof value !== 'object' || Array.isArray(value)) {
-          throw new Error('Invalid custom command.');
-        }
-        const request = value as AgentManagedCommandSaveRequest;
-        const workspacePath =
-          request.scope === 'workspace' && request.workspacePath
-            ? await assertWorkspacePath(request.workspacePath)
-            : null;
-        const store = options.extensionStore ?? getRuntimeAgentCapabilityResources().extensionStore;
-        await store.saveCommand({ ...request, workspacePath });
-        service.invalidate?.();
-        return { ok: true };
-      } catch (error) {
-        return mutationError(error);
-      }
-    },
-    removeCommand: async (_event, value: unknown) => {
-      try {
-        const store = options.extensionStore ?? getRuntimeAgentCapabilityResources().extensionStore;
-        await store.removeCommand(recordRemovalId(value));
-        service.invalidate?.();
-        return { ok: true };
-      } catch (error) {
-        return mutationResult(error);
-      }
     },
     saveSkill: async (_event, value: unknown) => {
       const observation = captureSkillObservation();
@@ -727,187 +621,6 @@ export function registerAgentCapabilityHandlers(
           skillRequestObservationContext(value, 'unknown')
         );
         return mutationError(error);
-      }
-    },
-    saveMemory: async (_event, value: unknown) => {
-      try {
-        if (!value || typeof value !== 'object' || Array.isArray(value)) {
-          throw new Error('Invalid memory entry.');
-        }
-        const request = value as AgentManagedMemorySaveRequest;
-        const workspacePath =
-          request.scope !== 'global' && request.workspacePath
-            ? await assertWorkspacePath(request.workspacePath)
-            : null;
-        const store = options.memoryStore ?? getRuntimeAgentCapabilityResources().memoryStore;
-        await store.saveMemory({ ...request, workspacePath });
-        service.invalidate?.();
-        return { ok: true };
-      } catch (error) {
-        return mutationResult(error);
-      }
-    },
-    removeMemory: async (_event, value: unknown) => {
-      try {
-        const store = options.memoryStore ?? getRuntimeAgentCapabilityResources().memoryStore;
-        await store.removeMemory(recordRemovalId(value));
-        service.invalidate?.();
-        return { ok: true };
-      } catch (error) {
-        return mutationResult(error);
-      }
-    },
-    resetProviderMemory: async (_event, value: unknown) => {
-      try {
-        const rawRequest =
-          value && typeof value === 'object' && !Array.isArray(value)
-            ? (value as Record<string, unknown>)
-            : null;
-        const requestedProvider = provider(rawRequest?.provider);
-        if (!requestedProvider) throw new Error('Invalid provider memory reset request.');
-        const workspacePath =
-          typeof rawRequest?.workspacePath === 'string' && rawRequest.workspacePath
-            ? await assertWorkspacePath(rawRequest.workspacePath)
-            : null;
-        if (options.resetProviderMemory) {
-          await options.resetProviderMemory(requestedProvider, workspacePath);
-        } else {
-          if (requestedProvider === 'codex-sdk') {
-            const runtime = getRuntimeAgentCapabilityResources();
-            await resetCodexProviderMemory({ runtimeRoot: runtime.runtimeRoot });
-          } else if (requestedProvider === 'grok-acp') {
-            await resetGrokProviderMemory(workspacePath);
-          } else {
-            throw new Error('This provider does not expose native memory reset.');
-          }
-        }
-        service.invalidate?.(requestedProvider);
-        return { ok: true };
-      } catch (error) {
-        return mutationResult(error);
-      }
-    },
-    inspectProviderPlugin: async (_event, value: unknown) => {
-      try {
-        const request = await pluginManagementRequest(value);
-        const plugin = options.inspectProviderPlugin
-          ? await options.inspectProviderPlugin(
-              request.control.nativeId,
-              request.workspacePath,
-              request.control.provider
-            )
-          : request.control.provider === 'claude-agent-sdk'
-            ? await inspectClaudePlugin(request.control.nativeId, request.workspacePath)
-            : request.control.provider === 'grok-acp'
-              ? await inspectGrokPlugin(request.control.nativeId, request.workspacePath)
-              : await inspectCodexPlugin(request.control.nativeId, request.workspacePath, {
-                  runtimeRoot: getRuntimeAgentCapabilityResources().runtimeRoot,
-                });
-        return { ok: true, plugin };
-      } catch (error) {
-        return mutationError(error);
-      }
-    },
-    installProviderPlugin: async (event, value: unknown) => {
-      try {
-        const request = await pluginManagementRequest(value);
-        const confirmPluginTrust: ConfirmPluginTrustFn =
-          options.confirmPluginTrust ??
-          (async (trustRequest) => {
-            const owner =
-              event?.sender && typeof event.sender.isDestroyed === 'function' && !event.sender.isDestroyed()
-                ? BrowserWindow.fromWebContents(event.sender)
-                : null;
-            const sourceDetail = trustRequest.marketplace
-              ? `Marketplace: ${trustRequest.marketplace}`
-              : trustRequest.scope
-                ? `Scope: ${trustRequest.scope}`
-                : '';
-            const actionLabel = trustRequest.action === 'update' ? 'Update' : 'Install';
-            const dialogOptions = {
-              type: 'warning' as const,
-              title: `${actionLabel} CLI Plugin`,
-              message: `${actionLabel} and trust "${trustRequest.pluginId}"?`,
-              detail: [
-                `Provider: ${trustRequest.provider}`,
-                sourceDetail,
-                'Third-party CLI plugins can run local hooks and tools with your CLI permissions.',
-              ]
-                .filter(Boolean)
-                .join('\n'),
-              buttons: ['Cancel', `${actionLabel} and Trust`],
-              defaultId: 0,
-              cancelId: 0,
-            };
-            const response = owner
-              ? await dialog.showMessageBox(owner, dialogOptions)
-              : await dialog.showMessageBox(dialogOptions);
-            return response.response === 1;
-          });
-        if (options.installProviderPlugin) {
-          await options.installProviderPlugin(
-            request.control.nativeId,
-            request.workspacePath,
-            request.control.provider
-          );
-        } else if (request.control.provider === 'claude-agent-sdk') {
-          await installOrUpdateClaudePlugin(request.control.nativeId, request.workspacePath, {
-            confirmPluginTrust,
-          });
-        } else if (request.control.provider === 'grok-acp') {
-          await installOrUpdateGrokPlugin(request.control.nativeId, request.workspacePath, {
-            confirmPluginTrust,
-          });
-        } else {
-          await installOrUpdateCodexPlugin(request.control.nativeId, request.workspacePath, {
-            runtimeRoot: getRuntimeAgentCapabilityResources().runtimeRoot,
-          });
-        }
-        service.invalidate?.(request.control.provider);
-        return { ok: true };
-      } catch (error) {
-        return mutationResult(error);
-      }
-    },
-    removeProviderPlugin: async (_event, value: unknown) => {
-      try {
-        const rawRequest = value as Record<string, unknown> | null;
-        const request = await pluginManagementRequest(value);
-        const action = rawRequest?.action === 'disable' ? 'disable' : 'uninstall';
-        if (
-          action === 'disable' &&
-          request.control.provider !== 'claude-agent-sdk' &&
-          request.control.provider !== 'grok-acp'
-        ) {
-          throw new Error('This provider does not expose plugin enable/disable controls.');
-        }
-        if (options.removeProviderPlugin) {
-          await options.removeProviderPlugin(
-            request.control.nativeId,
-            request.workspacePath,
-            request.control.provider,
-            action
-          );
-        } else if (request.control.provider === 'claude-agent-sdk') {
-          if (action === 'disable') {
-            await setClaudePluginEnabled(request.control.nativeId, request.workspacePath, false);
-          } else {
-            await removeClaudePlugin(request.control.nativeId, request.workspacePath);
-          }
-        } else if (request.control.provider === 'grok-acp') {
-          if (action === 'disable') {
-            await setGrokPluginEnabled(request.control.nativeId, request.workspacePath, false);
-          } else {
-            await removeGrokPlugin(request.control.nativeId, request.workspacePath);
-          }
-        } else {
-          const runtime = getRuntimeAgentCapabilityResources();
-          await removeCodexPlugin(request.control.nativeId, { runtimeRoot: runtime.runtimeRoot });
-        }
-        service.invalidate?.(request.control.provider);
-        return { ok: true };
-      } catch (error) {
-        return mutationResult(error);
       }
     },
   });

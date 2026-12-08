@@ -20,7 +20,6 @@ export function createHostedAgentCapabilities(): PlatformBridge['agentCapabiliti
     inspectSkill: async () => unavailable(userMessage('hosted.agentUnavailable')),
     forkConversation: async () => unavailable(userMessage('hosted.agentUnavailable')),
     listManaged: async () => ({ commands: [], skills: [], memory: [] }),
-    saveCommand: async () => unavailable(userMessage('hosted.agentUnavailable')),
     saveSkill: async () => unavailable(userMessage('hosted.agentUnavailable')),
     importSkill: async () => unavailable(userMessage('hosted.agentUnavailable')),
     setSkillEnabled: async () => unavailable(userMessage('hosted.agentUnavailable')),
@@ -30,13 +29,6 @@ export function createHostedAgentCapabilities(): PlatformBridge['agentCapabiliti
     reviewCatalogSkill: async () => unavailable(userMessage('hosted.agentUnavailable')),
     installCatalogSkill: async () => unavailable(userMessage('hosted.agentUnavailable')),
     removeSkill: async () => unavailable(userMessage('hosted.agentUnavailable')),
-    removeCommand: async () => unavailable(userMessage('hosted.agentUnavailable')),
-    saveMemory: async () => unavailable(userMessage('hosted.agentUnavailable')),
-    removeMemory: async () => unavailable(userMessage('hosted.agentUnavailable')),
-    resetProviderMemory: async () => unavailable(userMessage('hosted.agentUnavailable')),
-    inspectProviderPlugin: async () => unavailable(userMessage('hosted.agentUnavailable')),
-    installProviderPlugin: async () => unavailable(userMessage('hosted.agentUnavailable')),
-    removeProviderPlugin: async () => unavailable(userMessage('hosted.agentUnavailable')),
   };
 }
 

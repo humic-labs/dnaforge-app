@@ -170,12 +170,6 @@ vi.mock('../../platform', () => ({
         capturedAt: 1,
         controls: [],
       }),
-      saveCommand: vi.fn().mockResolvedValue({ ok: true }),
-      removeCommand: vi.fn().mockResolvedValue({ ok: true }),
-      saveMemory: vi.fn().mockResolvedValue({ ok: true }),
-      removeMemory: vi.fn().mockResolvedValue({ ok: true }),
-      resetProviderMemory: vi.fn().mockResolvedValue({ ok: true }),
-      removeProviderPlugin: vi.fn().mockResolvedValue({ ok: true }),
     },
   })),
 }));

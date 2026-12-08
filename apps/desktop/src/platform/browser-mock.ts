@@ -2006,10 +2006,6 @@ ORIGIN
       error: 'Conversation forking is not available in the browser mock.',
     }),
     listManaged: async () => ({ commands: [], skills: [], memory: [] }),
-    saveCommand: async () => ({
-      ok: false,
-      error: 'Custom commands are not available in the browser mock.',
-    }),
     saveSkill: async () => ({
       ok: false,
       error: 'Managed skills are not available in the browser mock.',
@@ -2042,34 +2038,6 @@ ORIGIN
     removeSkill: async () => ({
       ok: false,
       error: 'Managed skills are not available in the browser mock.',
-    }),
-    removeCommand: async () => ({
-      ok: false,
-      error: 'Custom commands are not available in the browser mock.',
-    }),
-    saveMemory: async () => ({
-      ok: false,
-      error: 'Agent memory is not available in the browser mock.',
-    }),
-    removeMemory: async () => ({
-      ok: false,
-      error: 'Agent memory is not available in the browser mock.',
-    }),
-    resetProviderMemory: async () => ({
-      ok: false,
-      error: 'Provider memory is not available in the browser mock.',
-    }),
-    inspectProviderPlugin: async () => ({
-      ok: false,
-      error: 'Provider plugins are not available in the browser mock.',
-    }),
-    installProviderPlugin: async () => ({
-      ok: false,
-      error: 'Provider plugins are not available in the browser mock.',
-    }),
-    removeProviderPlugin: async () => ({
-      ok: false,
-      error: 'Provider plugins are not available in the browser mock.',
     }),
   },
   agentAttachments: {

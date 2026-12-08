@@ -7,17 +7,11 @@ import type {
   AgentCapabilitySnapshot,
   AgentConversationForkRequest,
   AgentConversationForkResult,
-  AgentManagedCommandSaveRequest,
   AgentManagedExtensionsListRequest,
   AgentManagedExtensionsSnapshot,
-  AgentManagedMemorySaveRequest,
   AgentManagedSkillEnabledRequest,
   AgentManagedSkillImportRequest,
   AgentManagedSkillSaveRequest,
-  AgentProviderMemoryResetRequest,
-  AgentProviderPluginInspectionResult,
-  AgentProviderPluginManagementRequest,
-  AgentProviderPluginRemovalRequest,
   AgentProviderSkillEnabledRequest,
   AgentSkillCatalogBrowseRequest,
   AgentSkillCatalogBrowseResult,
@@ -40,7 +34,6 @@ export const agentCapabilitiesContract = defineGroup('agentCapabilities', {
     [request: AgentManagedExtensionsListRequest],
     AgentManagedExtensionsSnapshot
   >(),
-  saveCommand: invoke<[request: AgentManagedCommandSaveRequest], AgentCapabilityMutationResult>(),
   saveSkill: invoke<[request: AgentManagedSkillSaveRequest], AgentCapabilityMutationResult>(),
   importSkill: invoke<[request: AgentManagedSkillImportRequest], AgentCapabilityMutationResult>(),
   setSkillEnabled: invoke<
@@ -66,31 +59,6 @@ export const agentCapabilitiesContract = defineGroup('agentCapabilities', {
   >(),
   removeSkill: invoke<
     [request: AgentCapabilityRecordRemovalRequest],
-    AgentCapabilityMutationResult
-  >(),
-  removeCommand: invoke<
-    [request: AgentCapabilityRecordRemovalRequest],
-    AgentCapabilityMutationResult
-  >(),
-  saveMemory: invoke<[request: AgentManagedMemorySaveRequest], AgentCapabilityMutationResult>(),
-  removeMemory: invoke<
-    [request: AgentCapabilityRecordRemovalRequest],
-    AgentCapabilityMutationResult
-  >(),
-  resetProviderMemory: invoke<
-    [request: AgentProviderMemoryResetRequest],
-    AgentCapabilityMutationResult
-  >(),
-  inspectProviderPlugin: invoke<
-    [request: AgentProviderPluginManagementRequest],
-    AgentProviderPluginInspectionResult
-  >(),
-  installProviderPlugin: invoke<
-    [request: AgentProviderPluginManagementRequest],
-    AgentCapabilityMutationResult
-  >(),
-  removeProviderPlugin: invoke<
-    [request: AgentProviderPluginRemovalRequest],
     AgentCapabilityMutationResult
   >(),
 });

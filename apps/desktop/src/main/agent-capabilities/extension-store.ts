@@ -14,7 +14,6 @@ import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 
 import type {
   AgentManagedCommand as ManagedAgentCommand,
-  AgentManagedCommandSaveRequest as SaveManagedAgentCommand,
   AgentManagedCommandScope as ManagedCommandScope,
   AgentManagedProvider as ManagedAgentProvider,
   AgentManagedSkill as ManagedAgentSkill,
@@ -548,51 +547,6 @@ export class AgentExtensionStore {
           (input.workspacePath !== null && skill.workspacePath === input.workspacePath)
       ),
     };
-  }
-
-  saveCommand(input: SaveManagedAgentCommand): Promise<ManagedAgentCommand> {
-    return this.serialize(async () => {
-      const manifest = await this.read();
-      const existing = input.id
-        ? manifest.commands.find((command) => command.id === input.id)
-        : undefined;
-      if (input.id && !existing) throw new Error('This custom command no longer exists.');
-      const now = this.now();
-      const command = validateCommand({
-        ...input,
-        id: existing?.id ?? this.idGenerator(),
-        name: input.name.toLowerCase(),
-        workspacePath: input.scope === 'global' ? null : input.workspacePath,
-        createdAt: existing?.createdAt ?? now,
-        updatedAt: now,
-      });
-      const collision = manifest.commands.find(
-        (candidate) =>
-          candidate.id !== command.id &&
-          candidate.name === command.name &&
-          candidate.provider === command.provider &&
-          candidate.scope === command.scope &&
-          candidate.workspacePath === command.workspacePath
-      );
-      if (collision) throw new Error('A custom command with this name already exists here.');
-      manifest.commands = [
-        ...manifest.commands.filter((candidate) => candidate.id !== command.id),
-        command,
-      ];
-      await this.write(manifest);
-      return command;
-    });
-  }
-
-  removeCommand(id: string): Promise<void> {
-    return this.serialize(async () => {
-      const manifest = await this.read();
-      const next = manifest.commands.filter((command) => command.id !== id);
-      if (next.length === manifest.commands.length) {
-        throw new Error('This custom command no longer exists.');
-      }
-      await this.write({ ...manifest, commands: next });
-    });
   }
 
   saveSkill(

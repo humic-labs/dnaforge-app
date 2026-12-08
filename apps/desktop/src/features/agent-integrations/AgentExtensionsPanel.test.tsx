@@ -9,7 +9,6 @@ const mocks = vi.hoisted(() => ({
   analyticsReady: true,
   listManaged: vi.fn(),
   discover: vi.fn(),
-  saveCommand: vi.fn(),
   saveSkill: vi.fn(),
   importSkill: vi.fn(),
   setSkillEnabled: vi.fn(),
@@ -20,7 +19,6 @@ const mocks = vi.hoisted(() => ({
   reviewCatalogSkill: vi.fn(),
   installCatalogSkill: vi.fn(),
   removeSkill: vi.fn(),
-  removeCommand: vi.fn(),
   openDialog: vi.fn(),
 }));
 
@@ -671,8 +669,6 @@ describe('AgentExtensionsPanel', () => {
       capturedAt: 1,
       controls: [plugin, memoryReset],
     });
-    mocks.saveCommand.mockResolvedValue({ ok: true });
-    mocks.removeCommand.mockResolvedValue({ ok: true });
     mocks.saveSkill.mockResolvedValue({ ok: true });
     mocks.importSkill.mockResolvedValue({ ok: true });
     mocks.setSkillEnabled.mockResolvedValue({ ok: true });
