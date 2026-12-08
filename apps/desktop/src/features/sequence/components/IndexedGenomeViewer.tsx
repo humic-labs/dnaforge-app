@@ -273,7 +273,7 @@ import {
 import {
   AlignedReadRepairNotice,
   IndexedGenomeAnnotationOwnerPendingNotice,
-  indexedGenomeTrackSurfaceStyle,
+  IndexedGenomeViewerSurface,
 } from './IndexedGenomeViewerSurface';
 import { AnnotationSummaryStatus } from './AnnotationSummaryStatus';
 import { IndexedViewerTrackGutter } from './IndexedViewerTrackGutter';
@@ -3661,7 +3661,7 @@ export function IndexedGenomeViewer({
     return (
       <>
         {compatibilityScene}
-        <div data-testid="indexed-genome-viewer-deferred" className="h-full bg-bg" />
+        <IndexedGenomeViewerSurface mode="deferred" />
       </>
     );
   }
@@ -3670,15 +3670,12 @@ export function IndexedGenomeViewer({
     activeStressDatasets.length > 0 ||
     (dataLayerTracks?.length ?? 0) > 0 ||
     Boolean(contactProjection || comparisonProjection);
-  const trackSurfaceStyle = indexedGenomeTrackSurfaceStyle(themeMode);
   return (
     <>
       {compatibilityScene}
-      <div
-        className="relative flex h-full w-full min-w-0 flex-col overflow-hidden bg-bg"
-        style={trackSurfaceStyle}
-        data-testid="indexed-genome-viewer"
-        data-viewer-mode={
+      <IndexedGenomeViewerSurface
+        themeMode={themeMode}
+        mode={
           comparisonProjection
             ? 'aligned-comparison'
             : contactProjection
@@ -3852,7 +3849,7 @@ export function IndexedGenomeViewer({
             <IndexedGenomeAnnotationOwnerPendingNotice pending={annotationOwnerPending} />
           </div>
         </div>
-      </div>
+      </IndexedGenomeViewerSurface>
     </>
   );
 }

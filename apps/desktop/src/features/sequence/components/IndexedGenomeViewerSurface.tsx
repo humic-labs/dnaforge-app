@@ -1,15 +1,35 @@
-import type { CSSProperties } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { webglThemeColorToCss, webglThemeForMode } from '@waypoint/genome-renderer';
 import type { BamTrackImportController } from './useBamTrackImport';
 
-export function indexedGenomeTrackSurfaceStyle(
-  themeMode: 'light' | 'dark'
-): CSSProperties & { '--indexed-viewer-track-background': string } {
-  const trackBackground = webglThemeColorToCss(webglThemeForMode(themeMode).background);
-  return {
+export function IndexedGenomeViewerSurface(
+  props:
+    | { mode: 'deferred' }
+    | {
+        mode: 'continuous-overview' | 'contact-matrix' | 'aligned-comparison';
+        themeMode: 'light' | 'dark';
+        children: ReactNode;
+      }
+) {
+  if (props.mode === 'deferred') {
+    return <div data-testid="indexed-genome-viewer-deferred" className="h-full bg-bg" />;
+  }
+
+  const trackBackground = webglThemeColorToCss(webglThemeForMode(props.themeMode).background);
+  const trackSurfaceStyle: CSSProperties & { '--indexed-viewer-track-background': string } = {
     backgroundColor: trackBackground,
     '--indexed-viewer-track-background': trackBackground,
   };
+  return (
+    <div
+      className="relative flex h-full w-full min-w-0 flex-col overflow-hidden bg-bg"
+      style={trackSurfaceStyle}
+      data-testid="indexed-genome-viewer"
+      data-viewer-mode={props.mode}
+    >
+      {props.children}
+    </div>
+  );
 }
 
 export function AlignedReadRepairNotice({ bamImport }: { bamImport: BamTrackImportController }) {
