@@ -1,3 +1,5 @@
+import * as settings from '../../main/__tests__/settings-panel-database';
+import { useAISettingsStore } from '../../features/ai/settings';
 import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
@@ -8,89 +10,7 @@ const { mockSetProvider, mockSetApiKey, mockAddCustomProvider } = vi.hoisted(() 
   mockAddCustomProvider: vi.fn().mockResolvedValue('custom:lab-gateway-test'),
 }));
 
-vi.mock('../../db', () => ({
-  getSetting: vi.fn(),
-  setSetting: vi.fn().mockResolvedValue(undefined),
-}));
-
-vi.mock('../../features/ai/settings', () => ({
-  useAISettingsStore: vi.fn((selector?: (state: Record<string, unknown>) => unknown) => {
-    const state = {
-      provider: 'openai',
-      model: 'gpt-4o',
-      agentTransport: 'codex-sdk',
-      providerStatuses: {
-        anthropic: { isConfigured: false, keySource: 'none' },
-        openai: { isConfigured: true, keySource: 'keyring' },
-      },
-      providerModels: {
-        anthropic: { fetchStatus: 'idle', models: [] },
-        openai: { fetchStatus: 'success', models: ['gpt-4o'] },
-      },
-      providerCredentialNames: {
-        anthropic: 'ANTHROPIC_API_KEY',
-        openai: 'LAB_OPENAI_API_KEY',
-      },
-      customProviders: [],
-      keyringError: null,
-      setProvider: mockSetProvider,
-      setModel: vi.fn(),
-      setApiKey: mockSetApiKey,
-      deleteApiKey: vi.fn(),
-      retryFetchModels: vi.fn(),
-      refreshProviderStatuses: vi.fn(),
-      addCustomProvider: mockAddCustomProvider,
-      updateCustomProvider: vi.fn(),
-      removeCustomProvider: vi.fn(),
-    };
-    return selector ? selector(state) : state;
-  }),
-}));
-
-vi.mock('../../features/ai/providers', () => {
-  const PROVIDERS = [
-    {
-      name: 'anthropic',
-      label: 'Anthropic',
-      defaultModel: 'claude-sonnet-4-6',
-      credential: {
-        kind: 'api-key',
-        label: 'API key',
-        keyringAccount: 'anthropic_api_key',
-        envVar: 'ANTHROPIC_API_KEY',
-        placeholder: 'Paste an Anthropic API key',
-        storageLabel: 'OS keychain',
-      },
-      modelFactory: { adapter: 'anthropic' },
-      modelDiscovery: { adapter: 'anthropic' },
-    },
-    {
-      name: 'openai',
-      label: 'OpenAI',
-      defaultModel: 'gpt-4o',
-      credential: {
-        kind: 'api-key',
-        label: 'API key',
-        keyringAccount: 'openai_api_key',
-        envVar: 'OPENAI_API_KEY',
-        placeholder: 'Paste an OpenAI API key',
-        storageLabel: 'OS keychain',
-      },
-      modelFactory: { adapter: 'openai' },
-      modelDiscovery: {
-        adapter: 'openai-compatible',
-        baseUrl: 'https://api.openai.com/v1',
-        providerLabel: 'OpenAI',
-        modelFilter: 'chat',
-      },
-    },
-  ];
-  return {
-    PROVIDERS,
-    getAllProviderMetas: () => PROVIDERS,
-  };
-});
-
+vi.mock('../../db', () => import('../../db/settings'));
 vi.mock('../../features/agent-integrations', () => ({
   ExternalMcpRegistrationIssues: () => null,
   AgentExtensionsPanel: ({ view = 'overview' }: { view?: 'overview' | 'skills' }) => (
@@ -143,6 +63,7 @@ vi.mock('../../stores/workspaceStore', () => ({
 
 vi.mock('../../platform', () => ({
   platform: vi.fn(() => ({
+    db: settings.db,
     window: {
       setZoomLevel: vi.fn(async (factor: number) => ({ status: 'applied' as const, factor })),
     },
@@ -193,9 +114,6 @@ vi.mock('../../features/ai/hooks/useChatRouteControls', () => ({
 }));
 
 describe('SettingsPanel — Privacy section', () => {
-  let getSetting: ReturnType<typeof vi.fn>;
-  let setSetting: ReturnType<typeof vi.fn>;
-
   beforeAll(async () => {
     await import('../HostedContributionSettings');
     await import('../SettingsPanel');
@@ -206,11 +124,27 @@ describe('SettingsPanel — Privacy section', () => {
     const { isHostedBrowserRuntime } = await import('../../utils/environment');
     vi.mocked(isHostedBrowserRuntime).mockReturnValue(false);
     localStorage.clear();
-    const dbMod = await import('../../db');
-    getSetting = vi.mocked(dbMod.getSetting);
-    setSetting = vi.mocked(dbMod.setSetting);
-
-    getSetting.mockResolvedValue(null);
+    const initial = useAISettingsStore.getInitialState();
+    useAISettingsStore.setState({
+      ...initial,
+      initializationStatus: 'ready',
+      provider: 'openai',
+      model: 'gpt-4o',
+      agentTransport: 'codex-sdk',
+      providerStatuses: {
+        ...initial.providerStatuses,
+        openai: { isConfigured: true, keySource: 'keyring' },
+      },
+      providerModels: {
+        ...initial.providerModels,
+        openai: { ...initial.providerModels.openai, fetchStatus: 'success', models: ['gpt-4o'] },
+      },
+      providerCredentialNames: { ...initial.providerCredentialNames, openai: 'LAB_OPENAI_API_KEY' },
+      refreshProviderStatuses: vi.fn(),
+      setProvider: mockSetProvider,
+      setApiKey: mockSetApiKey,
+      addCustomProvider: mockAddCustomProvider,
+    });
 
     const colorSchemeMod = await import('../../features/design/color-scheme-store');
     colorSchemeMod.useAssemblyColorSchemeStore.setState({ assemblyColorScheme: 'tailwind' });
@@ -236,7 +170,7 @@ describe('SettingsPanel — Privacy section', () => {
     );
     expect(screen.getByTestId('settings-scope')).toHaveTextContent('This device');
     expect(search).toHaveValue('');
-    expect(setSetting).not.toHaveBeenCalled();
+    expect(settings.db.execute).not.toHaveBeenCalled();
   });
 
   it('handles no matches, keyboard selection and existing disabled controls', async () => {
@@ -256,7 +190,7 @@ describe('SettingsPanel — Privacy section', () => {
       expect(document.activeElement).toHaveAttribute('data-settings-target', 'word-wrap')
     );
     expect(screen.getByRole('switch', { name: 'Word Wrap' })).toBeDisabled();
-    expect(setSetting).not.toHaveBeenCalled();
+    expect(settings.db.execute).not.toHaveBeenCalled();
   });
 
   it('can search after opening Settings through an existing focus entry point', async () => {
@@ -723,10 +657,8 @@ describe('SettingsPanel — Privacy section', () => {
   });
 
   it('moves the WebGL performance override into Appearance settings', async () => {
-    getSetting.mockImplementation(async (key: string) => {
-      if (key === 'sequence_webgl_performance_preference') return 'stability';
-      return null;
-    });
+    const key = 'sequence_webgl_performance_preference';
+    settings.seedSetting(key, 'stability');
     const { SettingsPanel } = await import('../SettingsPanel');
     render(<SettingsPanel />);
 
@@ -737,7 +669,7 @@ describe('SettingsPanel — Privacy section', () => {
     fireEvent.click(screen.getByRole('option', { name: 'Auto' }));
 
     await waitFor(() => {
-      expect(setSetting).toHaveBeenCalledWith('sequence_webgl_performance_preference', 'auto');
+      expect(settings.savedSetting(key)).toEqual({ value: 'auto' });
     });
   });
 
