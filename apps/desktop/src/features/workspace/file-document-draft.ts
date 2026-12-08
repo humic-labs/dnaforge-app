@@ -76,6 +76,10 @@ export class FileDocumentDraft {
     this.revision += 1;
   }
 
+  discard() {
+    this.change(this.persistedContent);
+  }
+
   async save(
     write: (input: TextFileAtomicWriteInput) => Promise<void>,
     assertCurrent: () => void = () => {},

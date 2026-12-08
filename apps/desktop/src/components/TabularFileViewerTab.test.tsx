@@ -2,7 +2,12 @@ import { documentLifecycle } from '../shared/document-lifecycle';
 /** @vitest-environment jsdom */
 
 import { webcrypto } from 'node:crypto';
-import { describe, it, expect, vi, beforeEach, beforeAll } from 'vitest';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { writeTextFileAtomicInMain } from '../main/text-file-atomic';
+import { waitForFileDocumentSaves } from '../features/workspace/public/file-document-draft';
+import { describe, it, expect, vi, beforeEach, beforeAll, onTestFinished } from 'vitest';
 import { act, render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import { TabularFileViewerTab } from './TabularFileViewerTab';
@@ -65,6 +70,14 @@ function mockFile(content: string, sizeBytes = new TextEncoder().encode(content)
     bytesRead: new TextEncoder().encode(content).byteLength,
   });
   mocks.writeTextFileAtomic.mockResolvedValue(undefined);
+}
+
+async function editCell(from: string, to: string, root = document.body) {
+  const view = within(root);
+  fireEvent.doubleClick(view.getByText(from));
+  const input = await view.findByRole('textbox');
+  fireEvent.change(input, { target: { value: to } });
+  fireEvent.keyDown(input, { key: 'Enter' });
 }
 
 describe('TabularFileViewerTab', () => {
@@ -172,10 +185,7 @@ describe('TabularFileViewerTab', () => {
     render(<TabularFileViewerTab filePath="/ws/quoted-samples.csv" />);
 
     expect(await screen.findByTestId('tabular-file-viewer')).toBeInTheDocument();
-    fireEvent.doubleClick(screen.getByText('control'));
-    const input = await screen.findByRole('textbox');
-    fireEvent.change(input, { target: { value: 'edited' } });
-    fireEvent.keyDown(input, { key: 'Enter' });
+    await editCell('control', 'edited');
 
     await waitFor(() => {
       expect(screen.getByText('unsaved')).toBeInTheDocument();
@@ -212,10 +222,7 @@ describe('TabularFileViewerTab', () => {
     try {
       render(<TabularFileViewerTab filePath={filePath} canvasTabId={tabId} />);
       await screen.findByTestId('tabular-file-viewer');
-      fireEvent.doubleClick(screen.getByText('control'));
-      const input = await screen.findByRole('textbox');
-      fireEvent.change(input, { target: { value: 'edited' } });
-      fireEvent.keyDown(input, { key: 'Enter' });
+      await editCell('control', 'edited');
       await screen.findByText('unsaved');
       fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
       await waitFor(() =>
@@ -243,20 +250,58 @@ describe('TabularFileViewerTab', () => {
     );
     render(<TabularFileViewerTab filePath="/ws/save-race.csv" />);
     await screen.findByTestId('tabular-file-viewer');
-    fireEvent.doubleClick(screen.getByText('control'));
-    let input = await screen.findByRole('textbox');
-    fireEvent.change(input, { target: { value: 'first edit' } });
-    fireEvent.keyDown(input, { key: 'Enter' });
+    await editCell('control', 'first edit');
     fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
     await waitFor(() => expect(mocks.writeTextFileAtomic).toHaveBeenCalled());
-    fireEvent.doubleClick(screen.getByText('first edit'));
-    input = await screen.findByRole('textbox');
-    fireEvent.change(input, { target: { value: 'newer human edit' } });
-    fireEvent.keyDown(input, { key: 'Enter' });
+    await editCell('first edit', 'newer human edit');
     await act(async () => completeWrite());
     expect(screen.getByText('newer human edit')).toBeInTheDocument();
     expect(screen.getByText('unsaved')).toBeInTheDocument();
     expect(documentLifecycle.dirty({ kind: 'file', filePath: '/ws/save-race.csv' })).toBe(true);
+  });
+
+  it('keeps a closed table view from overwriting a save already in flight', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'tabular-save-'));
+    const filePath = join(directory, 'cells.csv');
+    const source = 'sample,condition\nA1,control\n';
+    await writeFile(filePath, source);
+    mockFile(source);
+
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    onTestFinished(async () => {
+      release();
+      await waitForFileDocumentSaves(filePath);
+      await rm(directory, { recursive: true, force: true });
+    });
+    mocks.writeTextFileAtomic.mockImplementation(async (input) => {
+      await held;
+      await writeTextFileAtomicInMain(input);
+    });
+    async function openEdited(value: string) {
+      const tab = render(<TabularFileViewerTab filePath={filePath} canvasTabId={value} />);
+      const view = within(tab.container);
+      await view.findByTestId('tabular-file-viewer');
+      await editCell('control', value, tab.container);
+      return tab;
+    }
+    const first = await openEdited('first');
+    const second = await openEdited('second');
+    for (const tab of [first, second]) {
+      const view = within(tab.container);
+      fireEvent.click(view.getByRole('button', { name: /^save$/i }));
+      await view.findByRole('button', { name: /^saving$/i });
+    }
+    await waitFor(() => expect(mocks.writeTextFileAtomic).toHaveBeenCalledOnce());
+    second.unmount();
+    await act(async () => {
+      release();
+      await waitForFileDocumentSaves(filePath);
+    });
+    expect(await readFile(filePath, 'utf8')).toBe('sample,condition\nA1,first\n');
+    expect(mocks.writeTextFileAtomic).toHaveBeenCalledOnce();
   });
 
   it('responds to a file save target so dirty table tabs can save before close', async () => {
@@ -265,10 +310,7 @@ describe('TabularFileViewerTab', () => {
     render(<TabularFileViewerTab filePath="/ws/quoted-samples.csv" />);
 
     expect(await screen.findByTestId('tabular-file-viewer')).toBeInTheDocument();
-    fireEvent.doubleClick(screen.getByText('control'));
-    const input = await screen.findByRole('textbox');
-    fireEvent.change(input, { target: { value: 'edited' } });
-    fireEvent.keyDown(input, { key: 'Enter' });
+    await editCell('control', 'edited');
     await waitFor(() => expect(screen.getByText('unsaved')).toBeInTheDocument());
 
     await act(async () => {
@@ -361,10 +403,7 @@ describe('TabularFileViewerTab', () => {
     expect(within(body).queryByText('sample')).not.toBeInTheDocument();
     expect(screen.getByText(/2 data rows/)).toBeInTheDocument();
 
-    fireEvent.doubleClick(screen.getByText('control'));
-    const input = await screen.findByRole('textbox');
-    fireEvent.change(input, { target: { value: 'edited' } });
-    fireEvent.keyDown(input, { key: 'Enter' });
+    await editCell('control', 'edited');
     fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
 
     await waitFor(() => {
