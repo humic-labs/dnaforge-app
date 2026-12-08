@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { heldPromise as defer } from '../test/fixtures/held-promise';
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
@@ -39,13 +40,6 @@ const path = '/synthetic/current.csv';
 let tabId: string;
 const receipts = () =>
   ports.observe.mock.calls.filter(([input]) => input.operationId !== undefined);
-function defer<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
-}
 function place(op = operation) {
   registerCanvasReadRequest({ panelId: 'main', tabId, operation: op });
   return commitCanvasReadPlacement(op);

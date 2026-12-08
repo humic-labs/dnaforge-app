@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { heldVoidPromise } from '../test/fixtures/held-promise';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useWorkspace } from './useWorkspace';
@@ -56,11 +57,7 @@ vi.mock('../utils/environment', () => ({
 }));
 
 function deferred() {
-  let resolve!: () => void;
-  const promise = new Promise<void>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
+  return heldVoidPromise();
 }
 
 describe('workspace session authority', () => {

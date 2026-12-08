@@ -1,5 +1,6 @@
 // @vitest-environment node
 
+import { heldVoidPromise } from '../../test/fixtures/held-promise';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 type ControlledDocument = Pick<
@@ -70,11 +71,7 @@ import { getDocument, GlobalWorkerOptions, PDFWorker } from 'pdfjs-dist/legacy/b
 import { beginPdfLoad } from './runtime';
 
 function deferred() {
-  let resolve!: () => void;
-  const promise = new Promise<void>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
+  return heldVoidPromise();
 }
 
 function caught(run: () => unknown): unknown {

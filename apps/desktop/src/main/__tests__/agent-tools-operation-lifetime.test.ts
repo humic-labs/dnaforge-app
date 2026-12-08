@@ -1,3 +1,4 @@
+import { heldVoidPromise } from '../../test/fixtures/held-promise';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EventEmitter } from 'node:events';
 
@@ -68,11 +69,7 @@ import { startAgentToolsBridge, cancelRendererToolCallsForTurn } from '../agent-
 import { installRendererAgentBridge } from '../../features/agent-bridge/install-renderer-agent-bridge';
 
 function deferred() {
-  let resolve!: () => void;
-  const promise = new Promise<void>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
+  return heldVoidPromise();
 }
 const cleanups: Array<() => void | Promise<void>> = [];
 afterEach(async () => {

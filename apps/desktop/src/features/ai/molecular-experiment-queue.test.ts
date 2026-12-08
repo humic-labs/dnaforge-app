@@ -1,12 +1,9 @@
+import { heldVoidPromise } from '../../test/fixtures/held-promise';
 import { describe, expect, it } from 'vitest';
 import { runMolecularExperimentQueue } from './molecular-experiment-queue';
 
 function deferred() {
-  let resolve!: () => void;
-  const promise = new Promise<void>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
+  return heldVoidPromise();
 }
 
 describe('continuous molecular experiment queue', () => {

@@ -1,3 +1,4 @@
+import { heldPromise } from '../../test/fixtures/held-promise';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ExternalMcpRegistrationIssues } from './ExternalMcpRegistrationIssues';
@@ -95,11 +96,7 @@ describe('bounded registration read and explicit retry ownership', () => {
     });
   };
   function heldSnapshot() {
-    let resolve!: (snapshot: ExternalMcpRegistrationSnapshot) => void;
-    const promise = new Promise<ExternalMcpRegistrationSnapshot>((finish) => {
-      resolve = finish;
-    });
-    return { promise, resolve };
+    return heldPromise<ExternalMcpRegistrationSnapshot>();
   }
 
   it('recovers an initial refused read on the settled cadence, then follows pending cadence without spinning', async () => {

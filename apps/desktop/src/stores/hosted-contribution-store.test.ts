@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { heldPromise } from '../test/fixtures/held-promise';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { hostedPolicy } from '../test/hosted-contribution-fixtures';
 import { useHostedContributionStore as store } from './hosted-contribution-store';
@@ -16,11 +17,7 @@ const withdrawn = {
   contribution_choice: 'withdrawn' as const,
 };
 function pending() {
-  let resolve!: (value: HostedContributionSettingsResult) => void;
-  const promise = new Promise<HostedContributionSettingsResult>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
+  return heldPromise<HostedContributionSettingsResult>();
 }
 async function hydrate() {
   store.getState().setSession(session);

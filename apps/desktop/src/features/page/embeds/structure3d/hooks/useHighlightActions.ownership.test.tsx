@@ -1,3 +1,4 @@
+import { heldPromise as deferred } from '../../../../../test/fixtures/held-promise';
 import { useState } from 'react';
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
@@ -33,13 +34,6 @@ const group: HighlightGroup = {
   label: 'New selection',
   selections: [{ chain: 'A', ranges: [[1, 2]] }],
 };
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
-}
 function mount() {
   return renderHook(
     ({ structureId }) => {

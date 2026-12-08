@@ -1,3 +1,4 @@
+import { heldPromise as deferred } from '../../../test/fixtures/held-promise';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -50,13 +51,6 @@ vi.mock('../sign-in-url', () => ({ parseSignInUrl: () => null }));
 import * as controller from '../controller';
 import * as store from '../session-store';
 
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
-}
 const tokens = {
   accountId: 'account-a',
   desktopSessionId: 'session-a',

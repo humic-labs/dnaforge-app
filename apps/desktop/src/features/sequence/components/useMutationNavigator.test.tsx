@@ -1,3 +1,4 @@
+import { heldPromise } from '../../../test/fixtures/held-promise';
 import { userMessage } from '@waypoint/user-messages';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -742,9 +743,5 @@ function promiseWithResolvers<T>(): {
   readonly promise: Promise<T>;
   readonly resolve: (value: T) => void;
 } {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((fulfill) => {
-    resolve = fulfill;
-  });
-  return { promise, resolve };
+  return heldPromise<T>();
 }

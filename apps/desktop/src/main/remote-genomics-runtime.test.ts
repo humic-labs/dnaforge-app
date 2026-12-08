@@ -1,3 +1,4 @@
+import { heldPromise } from '../test/fixtures/held-promise';
 import { spawn } from 'node:child_process';
 import { createServer, type Server } from 'node:http';
 import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
@@ -1762,9 +1763,5 @@ function deferred<T>(): {
   readonly promise: Promise<T>;
   readonly resolve: (value: T) => void;
 } {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((finish) => {
-    resolve = finish;
-  });
-  return { promise, resolve };
+  return heldPromise<T>();
 }

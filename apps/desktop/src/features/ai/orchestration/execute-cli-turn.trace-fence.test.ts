@@ -1,3 +1,4 @@
+import { heldPromise as deferred } from '../../../test/fixtures/held-promise';
 import { setImmediate } from 'node:timers';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BUILT_IN_AGENT_PERMISSIONS } from '../../../shared/agent-permissions';
@@ -56,13 +57,6 @@ vi.mock('../references/inline/session', () => ({
 
 import { executeCliTurn } from './execute-cli-turn';
 
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((complete) => {
-    resolve = complete;
-  });
-  return { promise, resolve };
-}
 
 const nextEventLoop = () => new Promise<void>((resolve) => setImmediate(resolve));
 

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { heldPromise as deferred } from '../../../test/fixtures/held-promise';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useVerificationStore } from './store';
 const { readAlignmentHistory, writeAlignmentHistory, computeReferenceHash } = vi.hoisted(() => ({
@@ -26,13 +27,6 @@ vi.mock('../utils/alignment-api', () => ({
   readSequenceFile: async () => 'AAAA',
   readReferenceForMutations: async () => ({ circular: false }),
 }));
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((yes) => {
-    resolve = yes;
-  });
-  return { promise, resolve };
-}
 describe('alignment save ownership', () => {
   beforeEach(() => {
     vi.clearAllMocks();

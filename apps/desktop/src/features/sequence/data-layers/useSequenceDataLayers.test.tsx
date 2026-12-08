@@ -1,3 +1,4 @@
+import { heldPromise as deferred } from '../../../test/fixtures/held-promise';
 import { webcrypto } from 'node:crypto';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -51,13 +52,6 @@ const sequence: AnnotatedSequence = {
 };
 let layer: PublishedSequenceDataLayer;
 
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
-}
 
 beforeEach(async () => {
   vi.stubGlobal('crypto', webcrypto);

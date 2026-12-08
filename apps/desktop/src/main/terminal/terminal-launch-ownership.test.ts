@@ -1,3 +1,4 @@
+import { heldPromise as deferred } from '../../test/fixtures/held-promise';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TerminalService } from './terminal-service';
 import { prepareTerminalShell } from './shell-launch';
@@ -8,13 +9,6 @@ vi.mock('./shell-launch', () => ({
   detectTerminalProfiles: () => [],
 }));
 
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
-}
 function launch() {
   return {
     args: [],

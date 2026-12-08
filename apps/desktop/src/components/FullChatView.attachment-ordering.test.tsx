@@ -1,3 +1,4 @@
+import { heldPromise as deferred } from '../test/fixtures/held-promise';
 import { cliRouteFixture } from '../test/fixtures/assistant-routes';
 import { createHash } from 'node:crypto';
 import { act, fireEvent, getConfig, render, screen, waitFor } from '@testing-library/react';
@@ -12,13 +13,6 @@ import {
 
 const { mockAISettingsState, mockChatState } = getFullChatViewHarness();
 
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((settle) => {
-    resolve = settle;
-  });
-  return { promise, resolve };
-}
 
 function attachment(index: number, size = 7): AgentAttachmentManifest {
   const sha256 = createHash('sha256').update(`count-${index}`).digest('hex');

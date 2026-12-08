@@ -1,5 +1,6 @@
 // @vitest-environment node
 
+import { heldPromise } from '../../test/fixtures/held-promise';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -11,11 +12,7 @@ function deferredDigest(): {
   readonly promise: Promise<ArrayBuffer>;
   readonly resolve: (value: ArrayBuffer) => void;
 } {
-  let resolve!: (value: ArrayBuffer) => void;
-  const promise = new Promise<ArrayBuffer>((next) => {
-    resolve = next;
-  });
-  return { promise, resolve };
+  return heldPromise<ArrayBuffer>();
 }
 
 describe('authenticateAnnotationViewportDetailPayloadV1', () => {
