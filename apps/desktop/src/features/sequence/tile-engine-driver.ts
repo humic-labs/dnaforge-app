@@ -2443,38 +2443,6 @@ export class TileEngineDriver {
     this.exactCoverageGeneration += 1;
   }
 
-  private hasPendingCoverageForCoverageBand(view: Viewport, level: number): boolean {
-    return this.hasPendingCoverageForViewport(this.coverageDrawBandView(view), level);
-  }
-
-  private hasErrorCoverageForCoverageBand(view: Viewport, level: number): boolean {
-    return this.hasErrorCoverageForViewport(this.coverageDrawBandView(view), level);
-  }
-
-  private hasPendingCoverageForViewport(view: Viewport, level: number): boolean {
-    for (const entry of this.cache.entries()) {
-      if (entry.state !== 'pending') continue;
-      if (entry.key.level !== level) continue;
-      if (!isCoverageSourceId(entry.key.sourceId)) continue;
-      const tileStart = tileGlobalStart(entry.key.index, level);
-      const tileEnd = tileGlobalEnd(entry.key.index, level);
-      if (tileEnd > view.globalStart && tileStart < view.globalEnd) return true;
-    }
-    return false;
-  }
-
-  private hasErrorCoverageForViewport(view: Viewport, level: number): boolean {
-    for (const entry of this.cache.entries()) {
-      if (entry.state !== 'error') continue;
-      if (entry.key.level !== level) continue;
-      if (!isCoverageSourceId(entry.key.sourceId)) continue;
-      const tileStart = tileGlobalStart(entry.key.index, level);
-      const tileEnd = tileGlobalEnd(entry.key.index, level);
-      if (tileEnd > view.globalStart && tileStart < view.globalEnd) return true;
-    }
-    return false;
-  }
-
   private referenceIntervalsForView(
     view: Viewport,
     level: number
