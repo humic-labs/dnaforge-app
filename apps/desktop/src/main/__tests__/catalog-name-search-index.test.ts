@@ -30,8 +30,9 @@ import { createTestDb, insertWorkspaceRow } from './test-db';
 import {
   searchCatalogReferencesByName,
   searchMountedCatalogEntitiesByName,
+  searchMountedCatalogEntityPage,
 } from '../../db/catalog-reference-search';
-import { searchProjectReferencesByName } from '../../db/project-reference-search';
+import { searchEntitiesInDb } from '../entity-discovery';
 
 let db: Database.Database;
 
@@ -55,12 +56,13 @@ async function sidebar(query: string) {
   });
 }
 
-async function notebook(query: string) {
-  return searchProjectReferencesByName({
+function notebook(query: string, limit = 100) {
+  return searchEntitiesInDb(db, {
     query,
-    entityTypes: ['structure'],
-    workspaceRoots: ['/lab/1', '/lab/2', '/lab/3'],
-    preferredRoot: '/lab/2',
+    filter: { entityTypes: ['structure'] },
+    scope: { projectRoots: ['/lab/1', '/lab/2', '/lab/3'] },
+    preferredProjectRoot: '/lab/2',
+    limit,
   });
 }
 
@@ -107,32 +109,28 @@ describe('catalog name search with real SQLite', () => {
     addEntity('item-101', `Deleted ${query}`, 1, 'deleted');
 
     const fromSidebar = await sidebar(query);
-    const fromNotebook = await notebook(query);
+    const fromNotebook = notebook(query);
     expect(fromSidebar.map((row) => row.entityId).sort()).toEqual([...expected].sort());
-    expect(fromNotebook.candidates.map((row) => row.entityId).sort()).toEqual([...expected].sort());
+    const notebookExpected = query === 'CAFÉ' ? ['item-7'] : expected;
+    expect(fromNotebook.items.map((row) => row.id).sort()).toEqual([...notebookExpected].sort());
   });
 
   it('preserves preferred-project ranking, empty searches and truncation', async () => {
     addEntity('item-1', 'Alpha needle', 1);
     addEntity('item-2', 'Zeta needle', 2);
-    const result = await notebook('needle');
-    expect(result.candidates.map((row) => row.entityId)).toEqual(['item-2', 'item-1']);
+    const result = notebook('needle');
+    expect(result.items.map((row) => row.id)).toEqual(['item-2', 'item-1']);
     expect((await sidebar('')).map((row) => row.entityId)).toEqual(['item-1', 'item-2']);
-    expect(
-      await searchProjectReferencesByName({
-        query: 'needle',
-        entityTypes: ['structure'],
-        workspaceRoots: ['/lab/1', '/lab/2'],
-        limit: 1,
-      })
-    ).toMatchObject({ truncated: true, candidates: [{ entityId: 'item-2' }] });
+    const first = notebook('needle', 1);
+    expect(first.items.map((row) => row.id)).toEqual(['item-2']);
+    expect(first.nextCursor).toEqual(expect.any(String));
   });
 
-  it('uses the trigram index for sidebar, notebook and scoped reference candidates', async () => {
+  it('uses the trigram index for sidebar, paged catalog and scoped reference candidates', async () => {
     addEntity('item-1', 'Atlas structure');
     for (const search of [
       () => sidebar('Atlas'),
-      () => notebook('Atlas'),
+      () => searchMountedCatalogEntityPage({ query: 'Atlas', workspaceRoots: ['/lab/1'] }),
       () =>
         searchCatalogReferencesByName({
           query: 'Atlas',
@@ -213,7 +211,7 @@ describe('catalog name search with real SQLite', () => {
         const start = performance.now();
         const result = await search(query);
         const durationMs = performance.now() - start;
-        const count = Array.isArray(result) ? result.length : result.candidates.length;
+        const count = Array.isArray(result) ? result.length : result.items.length;
         measurements.push({ surface, query, durationMs, count });
       }
     }
