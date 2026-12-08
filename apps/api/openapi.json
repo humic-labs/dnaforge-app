@@ -10,7 +10,6 @@
         "type": "string"
       },
       "AfdbValidateRequestModel": {
-        "description": ": thin wrapper around AlphaFold DB existence check.\n\nReturns the prediction's mean pLDDT when AFDB has a structure for the\nrequested UniProt accession, otherwise null. Renderer's resolver chain\nuses this to gate UniProt-resolving steps (2-7) — a UniProt entry without\nan AFDB prediction is a chain-fall-through, not a drawer render.",
         "properties": {
           "accession": {
             "description": "UniProt primary accession",
@@ -61,7 +60,6 @@
                 "type": "null"
               }
             ],
-            "description": "canonical UniProt accession or null on miss",
             "title": "Accession"
           },
           "cif_url": {
@@ -73,11 +71,9 @@
                 "type": "null"
               }
             ],
-            "description": "canonical AlphaFold CIF URL, when AFDB reports it",
             "title": "Cif Url"
           },
           "exists": {
-            "description": "convenience: true iff AFDB has a prediction",
             "title": "Exists",
             "type": "boolean"
           },
@@ -90,7 +86,6 @@
                 "type": "null"
               }
             ],
-            "description": "AlphaFold model fragment, e.g. F1",
             "title": "Fragment"
           },
           "latest_version": {
@@ -102,7 +97,6 @@
                 "type": "null"
               }
             ],
-            "description": "latest AlphaFold model version, when AFDB reports it",
             "title": "Latest Version"
           },
           "mean_plddt": {
@@ -114,7 +108,6 @@
                 "type": "null"
               }
             ],
-            "description": "mean pLDDT confidence 0-100; null if AFDB doesn't report it",
             "title": "Mean Plddt"
           },
           "model_id": {
@@ -126,7 +119,6 @@
                 "type": "null"
               }
             ],
-            "description": "AlphaFold file/model identifier",
             "title": "Model Id"
           },
           "provider_identity_key": {
@@ -138,7 +130,6 @@
                 "type": "null"
               }
             ],
-            "description": "canonical scoped AlphaFold provider identity",
             "title": "Provider Identity Key"
           }
         },
@@ -151,7 +142,7 @@
       "AgentJobCollection": {
         "properties": {
           "active_count": {
-            "minimum": 0,
+            "minimum": 0.0,
             "title": "Active Count",
             "type": "integer"
           },
@@ -160,7 +151,7 @@
             "type": "boolean"
           },
           "job_count": {
-            "minimum": 0,
+            "minimum": 0.0,
             "title": "Job Count",
             "type": "integer"
           },
@@ -172,7 +163,7 @@
             "type": "array"
           },
           "terminal_count": {
-            "minimum": 0,
+            "minimum": 0.0,
             "title": "Terminal Count",
             "type": "integer"
           }
@@ -353,7 +344,7 @@
             "type": "string"
           },
           "size": {
-            "minimum": 0,
+            "minimum": 0.0,
             "title": "Size",
             "type": "integer"
           }
@@ -429,7 +420,7 @@
           "baseBinBp": {
             "anyOf": [
               {
-                "minimum": 1,
+                "minimum": 1.0,
                 "type": "integer"
               },
               {
@@ -451,7 +442,7 @@
           "chromLength": {
             "anyOf": [
               {
-                "minimum": 0,
+                "minimum": 0.0,
                 "type": "integer"
               },
               {
@@ -463,7 +454,7 @@
           "durationMs": {
             "anyOf": [
               {
-                "minimum": 0,
+                "minimum": 0.0,
                 "type": "number"
               },
               {
@@ -475,7 +466,7 @@
           "maxDepth": {
             "anyOf": [
               {
-                "minimum": 0,
+                "minimum": 0.0,
                 "type": "number"
               },
               {
@@ -503,7 +494,7 @@
           "sizeBytes": {
             "anyOf": [
               {
-                "minimum": 0,
+                "minimum": 0.0,
                 "type": "integer"
               },
               {
@@ -1168,7 +1159,7 @@
             "type": "string"
           },
           "index": {
-            "minimum": 0,
+            "minimum": 0.0,
             "title": "Index",
             "type": "integer"
           },
@@ -1234,7 +1225,7 @@
             "type": "string"
           },
           "operationVersion": {
-            "minimum": 1,
+            "minimum": 1.0,
             "title": "Operationversion",
             "type": "integer"
           },
@@ -1253,7 +1244,7 @@
             "type": "string"
           },
           "transitionCount": {
-            "minimum": 0,
+            "minimum": 0.0,
             "title": "Transitioncount",
             "type": "integer"
           }
@@ -1277,7 +1268,7 @@
         "additionalProperties": false,
         "properties": {
           "expectedOperationVersion": {
-            "minimum": 1,
+            "minimum": 1.0,
             "title": "Expectedoperationversion",
             "type": "integer"
           },
@@ -1815,7 +1806,7 @@
             "type": "string"
           },
           "chromLength": {
-            "exclusiveMinimum": 0,
+            "exclusiveMinimum": 0.0,
             "title": "Chromlength",
             "type": "integer"
           },
@@ -2116,29 +2107,29 @@
           },
           "max_edit_distance": {
             "default": 5,
-            "maximum": 10,
-            "minimum": 0,
+            "maximum": 10.0,
+            "minimum": 0.0,
             "title": "Max Edit Distance",
             "type": "integer"
           },
           "max_mismatches": {
             "default": 10,
             "description": "Maximum total mismatches allowed",
-            "minimum": 0,
+            "minimum": 0.0,
             "title": "Max Mismatches",
             "type": "integer"
           },
           "min_effective_tm": {
-            "default": 0,
+            "default": 0.0,
             "description": "Minimum effective Tm of 3' match region",
-            "minimum": 0,
+            "minimum": 0.0,
             "title": "Min Effective Tm",
             "type": "number"
           },
           "min_match_length": {
             "default": 0,
             "description": "Minimum 3' contiguous match length",
-            "minimum": 0,
+            "minimum": 0.0,
             "title": "Min Match Length",
             "type": "integer"
           },
@@ -2242,7 +2233,7 @@
             "type": "integer"
           },
           "effective_tm": {
-            "default": 0,
+            "default": 0.0,
             "description": "SantaLucia Tm of the contiguous 3' match region",
             "title": "Effective Tm",
             "type": "number"
@@ -2406,6 +2397,390 @@
         ],
         "title": "ClientChannel",
         "type": "string"
+      },
+      "CodeExecutionOperationResultEnvelope": {
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OperationErrorPayload"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kind": {
+            "const": "code-execution",
+            "title": "Kind",
+            "type": "string"
+          },
+          "operation_id": {
+            "title": "Operation Id",
+            "type": "string"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CodeExecutionResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "result_schema_version": {
+            "const": 1,
+            "title": "Result Schema Version",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "available",
+              "released",
+              "expired",
+              "unavailable"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation_id",
+          "status",
+          "kind",
+          "result_schema_version"
+        ],
+        "title": "CodeExecutionOperationResultEnvelope",
+        "type": "object"
+      },
+      "CodeExecutionRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "args": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 128,
+            "title": "Args",
+            "type": "array"
+          },
+          "deterministicEnv": {
+            "default": true,
+            "title": "Deterministicenv",
+            "type": "boolean"
+          },
+          "inputPaths": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 256,
+            "title": "Inputpaths",
+            "type": "array"
+          },
+          "lockMode": {
+            "default": "lock_if_missing",
+            "enum": [
+              "require_lock",
+              "lock_if_missing",
+              "allow_unpinned"
+            ],
+            "title": "Lockmode",
+            "type": "string"
+          },
+          "outputDir": {
+            "anyOf": [
+              {
+                "maxLength": 4096,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outputdir"
+          },
+          "pixiEnvironment": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pixienvironment"
+          },
+          "runtime": {
+            "default": "auto",
+            "enum": [
+              "auto",
+              "uv",
+              "pixi",
+              "direct"
+            ],
+            "title": "Runtime",
+            "type": "string"
+          },
+          "scriptPath": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "title": "Scriptpath",
+            "type": "string"
+          },
+          "timeoutSeconds": {
+            "default": 300,
+            "maximum": 3600.0,
+            "minimum": 1.0,
+            "title": "Timeoutseconds",
+            "type": "integer"
+          },
+          "workingDir": {
+            "anyOf": [
+              {
+                "maxLength": 4096,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workingdir"
+          },
+          "workspaceRoot": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "title": "Workspaceroot",
+            "type": "string"
+          },
+          "writeReceipt": {
+            "default": true,
+            "title": "Writereceipt",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "workspaceRoot",
+          "scriptPath"
+        ],
+        "title": "CodeExecutionRequest",
+        "type": "object"
+      },
+      "CodeExecutionResult": {
+        "additionalProperties": false,
+        "properties": {
+          "deterministicEnvApplied": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Deterministicenvapplied",
+            "type": "object"
+          },
+          "durationMs": {
+            "minimum": 0.0,
+            "title": "Durationms",
+            "type": "integer"
+          },
+          "exitCode": {
+            "title": "Exitcode",
+            "type": "integer"
+          },
+          "inputs": {
+            "items": {
+              "$ref": "#/components/schemas/HashedFileRecord"
+            },
+            "title": "Inputs",
+            "type": "array"
+          },
+          "interactiveViews": {
+            "items": {
+              "$ref": "#/components/schemas/HashedFileRecord"
+            },
+            "title": "Interactiveviews",
+            "type": "array"
+          },
+          "outputDir": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "title": "Outputdir",
+            "type": "string"
+          },
+          "outputs": {
+            "items": {
+              "$ref": "#/components/schemas/HashedFileRecord"
+            },
+            "title": "Outputs",
+            "type": "array"
+          },
+          "provenanceFingerprint": {
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Provenancefingerprint",
+            "type": "string"
+          },
+          "receiptPath": {
+            "anyOf": [
+              {
+                "maxLength": 4096,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receiptpath"
+          },
+          "runId": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Runid",
+            "type": "string"
+          },
+          "runtime": {
+            "$ref": "#/components/schemas/RuntimeResolution"
+          },
+          "scriptPath": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "title": "Scriptpath",
+            "type": "string"
+          },
+          "scriptSha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Scriptsha256",
+            "type": "string"
+          },
+          "stderrTail": {
+            "default": "",
+            "title": "Stderrtail",
+            "type": "string"
+          },
+          "stdoutTail": {
+            "default": "",
+            "title": "Stdouttail",
+            "type": "string"
+          },
+          "verificationDiff": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OutputVerificationDiff"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "verificationStatus": {
+            "enum": [
+              "first_run",
+              "verified_identical",
+              "output_changed",
+              "unverified_environment"
+            ],
+            "title": "Verificationstatus",
+            "type": "string"
+          },
+          "workingDir": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "title": "Workingdir",
+            "type": "string"
+          },
+          "workspaceRoot": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "title": "Workspaceroot",
+            "type": "string"
+          }
+        },
+        "required": [
+          "runId",
+          "workspaceRoot",
+          "scriptPath",
+          "scriptSha256",
+          "workingDir",
+          "outputDir",
+          "runtime",
+          "verificationStatus",
+          "exitCode",
+          "durationMs",
+          "provenanceFingerprint"
+        ],
+        "title": "CodeExecutionResult",
+        "type": "object"
+      },
+      "CodeExecutionSubjectInput": {
+        "additionalProperties": false,
+        "properties": {
+          "input_revision": {
+            "anyOf": [
+              {
+                "maxLength": 512,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input Revision"
+          },
+          "scope_id": {
+            "maxLength": 512,
+            "minLength": 1,
+            "title": "Scope Id",
+            "type": "string"
+          },
+          "subject_id": {
+            "anyOf": [
+              {
+                "maxLength": 1024,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject Id"
+          }
+        },
+        "required": [
+          "scope_id"
+        ],
+        "title": "CodeExecutionSubjectInput",
+        "type": "object"
+      },
+      "CodeExecutionSubmission": {
+        "additionalProperties": false,
+        "properties": {
+          "input": {
+            "$ref": "#/components/schemas/CodeExecutionRequest"
+          },
+          "subject": {
+            "$ref": "#/components/schemas/CodeExecutionSubjectInput"
+          },
+          "submission_key": {
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Submission Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "submission_key",
+          "subject",
+          "input"
+        ],
+        "title": "CodeExecutionSubmission",
+        "type": "object"
       },
       "ComponentStatusResponse": {
         "description": "Response model for a single toolbox component.",
@@ -3305,8 +3680,8 @@
             "type": "string"
           },
           "selection_count": {
-            "maximum": 10000,
-            "minimum": 1,
+            "maximum": 10000.0,
+            "minimum": 1.0,
             "title": "Selection Count",
             "type": "integer"
           },
@@ -3526,7 +3901,7 @@
             "type": "array"
           },
           "contract_version": {
-            "minimum": 1,
+            "minimum": 1.0,
             "title": "Contract Version",
             "type": "integer"
           },
@@ -3546,6 +3921,7 @@
               "alignment-index-preparation",
               "annotation",
               "annotation-provisioning",
+              "code-execution",
               "fastq-preprocessing",
               "genome-indexing",
               "multiple-sequence-alignment",
@@ -3588,7 +3964,7 @@
             "type": "object"
           },
           "result_schema_version": {
-            "minimum": 1,
+            "minimum": 1.0,
             "title": "Result Schema Version",
             "type": "integer"
           },
@@ -3810,43 +4186,43 @@
           },
           "maximumNBases": {
             "default": 5,
-            "maximum": 1000,
-            "minimum": 0,
+            "maximum": 1000.0,
+            "minimum": 0.0,
             "title": "Maximumnbases",
             "type": "integer"
           },
           "minimumLength": {
             "default": 15,
-            "maximum": 1000,
-            "minimum": 1,
+            "maximum": 1000.0,
+            "minimum": 1.0,
             "title": "Minimumlength",
             "type": "integer"
           },
           "overlapLength": {
             "default": 30,
-            "maximum": 1000,
-            "minimum": 10,
+            "maximum": 1000.0,
+            "minimum": 10.0,
             "title": "Overlaplength",
             "type": "integer"
           },
           "overlapMismatchPercent": {
             "default": 20,
-            "maximum": 100,
-            "minimum": 0,
+            "maximum": 100.0,
+            "minimum": 0.0,
             "title": "Overlapmismatchpercent",
             "type": "integer"
           },
           "overlapMismatches": {
             "default": 5,
-            "maximum": 50,
-            "minimum": 0,
+            "maximum": 50.0,
+            "minimum": 0.0,
             "title": "Overlapmismatches",
             "type": "integer"
           },
           "qualifiedQuality": {
             "default": 15,
-            "maximum": 60,
-            "minimum": 0,
+            "maximum": 60.0,
+            "minimum": 0.0,
             "title": "Qualifiedquality",
             "type": "integer"
           },
@@ -3864,15 +4240,15 @@
           },
           "threads": {
             "default": 2,
-            "maximum": 4,
-            "minimum": 1,
+            "maximum": 4.0,
+            "minimum": 1.0,
             "title": "Threads",
             "type": "integer"
           },
           "unqualifiedPercent": {
             "default": 40,
-            "maximum": 100,
-            "minimum": 0,
+            "maximum": 100.0,
+            "minimum": 0.0,
             "title": "Unqualifiedpercent",
             "type": "integer"
           }
@@ -3907,7 +4283,7 @@
             "type": "string"
           },
           "inputPairs": {
-            "minimum": 1,
+            "minimum": 1.0,
             "title": "Inputpairs",
             "type": "integer"
           },
@@ -3939,7 +4315,7 @@
             "type": "object"
           },
           "rejectedReads": {
-            "minimum": 0,
+            "minimum": 0.0,
             "title": "Rejectedreads",
             "type": "integer"
           },
@@ -4009,7 +4385,6 @@
         "type": "object"
       },
       "FetchBindingSpec": {
-        "description": "Optional `bind_to` block — when present, the service also writes an\nexternal_resource_binding row tying the fetched resource to a workspace\nsequence/feature/project.\n\n`source_kind` and `evidence` are `Literal`-validated at the API layer so\ninvalid values produce 422 (Pydantic validation) rather than 500 (sqlite\nCHECK constraint violation). Length bounds mirror the renderer-side\nzod schema (apps/desktop/src/features/ai/tools/external-fetch.ts) and\nthe manifest entry (packages/core/agent-tools/renderer-tool-manifest.json).",
         "properties": {
           "evidence": {
             "enum": [
@@ -4332,12 +4707,12 @@
             "type": "boolean"
           },
           "featureCount": {
-            "minimum": 0,
+            "minimum": 0.0,
             "title": "Featurecount",
             "type": "integer"
           },
           "length": {
-            "minimum": 0,
+            "minimum": 0.0,
             "title": "Length",
             "type": "integer"
           }
@@ -4361,6 +4736,66 @@
           }
         },
         "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "HashedFileRecord": {
+        "additionalProperties": false,
+        "properties": {
+          "absolutePath": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "title": "Absolutepath",
+            "type": "string"
+          },
+          "interactiveOfflineSafe": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interactiveofflinesafe"
+          },
+          "kind": {
+            "enum": [
+              "interactive_view",
+              "table",
+              "image",
+              "sequence",
+              "structure",
+              "data",
+              "file"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "relativePath": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "title": "Relativepath",
+            "type": "string"
+          },
+          "sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Sha256",
+            "type": "string"
+          },
+          "sizeBytes": {
+            "minimum": 0.0,
+            "title": "Sizebytes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "relativePath",
+          "absolutePath",
+          "sha256",
+          "sizeBytes",
+          "kind"
+        ],
+        "title": "HashedFileRecord",
         "type": "object"
       },
       "HistoryOnlyOperationKindDescription": {
@@ -4401,7 +4836,7 @@
             "type": "array"
           },
           "contract_version": {
-            "minimum": 1,
+            "minimum": 1.0,
             "title": "Contract Version",
             "type": "integer"
           },
@@ -4440,7 +4875,7 @@
             "type": "object"
           },
           "result_schema_version": {
-            "minimum": 1,
+            "minimum": 1.0,
             "title": "Result Schema Version",
             "type": "integer"
           },
@@ -4556,7 +4991,7 @@
             "type": "string"
           },
           "expires_in_seconds": {
-            "exclusiveMinimum": 0,
+            "exclusiveMinimum": 0.0,
             "title": "Expires In Seconds",
             "type": "integer"
           },
@@ -4637,8 +5072,8 @@
           },
           "limit": {
             "default": 100,
-            "maximum": 200,
-            "minimum": 1,
+            "maximum": 200.0,
+            "minimum": 1.0,
             "title": "Limit",
             "type": "integer"
           },
@@ -4687,14 +5122,14 @@
             "type": "string"
           },
           "end": {
-            "exclusiveMinimum": 0,
+            "exclusiveMinimum": 0.0,
             "title": "End",
             "type": "integer"
           },
           "limit": {
             "default": 10000,
-            "maximum": 10000,
-            "minimum": 1,
+            "maximum": 10000.0,
+            "minimum": 1.0,
             "title": "Limit",
             "type": "integer"
           },
@@ -4718,7 +5153,7 @@
             "type": "string"
           },
           "start": {
-            "minimum": 0,
+            "minimum": 0.0,
             "title": "Start",
             "type": "integer"
           }
@@ -5156,8 +5591,8 @@
           },
           "limit": {
             "default": 100,
-            "maximum": 200,
-            "minimum": 1,
+            "maximum": 200.0,
+            "minimum": 1.0,
             "title": "Limit",
             "type": "integer"
           },
@@ -5195,7 +5630,7 @@
         "additionalProperties": false,
         "properties": {
           "length": {
-            "exclusiveMinimum": 0,
+            "exclusiveMinimum": 0.0,
             "title": "Length",
             "type": "integer"
           },
@@ -5229,7 +5664,7 @@
             "type": "string"
           },
           "end": {
-            "exclusiveMinimum": 0,
+            "exclusiveMinimum": 0.0,
             "title": "End",
             "type": "integer"
           },
@@ -5241,8 +5676,8 @@
           },
           "limit": {
             "default": 10000,
-            "maximum": 10000,
-            "minimum": 1,
+            "maximum": 10000.0,
+            "minimum": 1.0,
             "title": "Limit",
             "type": "integer"
           },
@@ -5266,7 +5701,7 @@
             "type": "string"
           },
           "start": {
-            "minimum": 0,
+            "minimum": 0.0,
             "title": "Start",
             "type": "integer"
           }
@@ -5324,7 +5759,7 @@
             "type": "string"
           },
           "expires_in_seconds": {
-            "exclusiveMinimum": 0,
+            "exclusiveMinimum": 0.0,
             "title": "Expires In Seconds",
             "type": "integer"
           },
@@ -5615,7 +6050,7 @@
             "type": "string"
           },
           "size": {
-            "minimum": 0,
+            "minimum": 0.0,
             "title": "Size",
             "type": "integer"
           }
@@ -5807,8 +6242,8 @@
           "threads": {
             "default": 4,
             "description": "Number of threads for parallel execution",
-            "maximum": 16,
-            "minimum": 1,
+            "maximum": 16.0,
+            "minimum": 1.0,
             "title": "Threads",
             "type": "integer"
           }
@@ -5878,15 +6313,15 @@
           },
           "threads": {
             "default": 4,
-            "maximum": 16,
-            "minimum": 1,
+            "maximum": 16.0,
+            "minimum": 1.0,
             "title": "Threads",
             "type": "integer"
           },
           "timeout_seconds": {
             "default": 600,
-            "maximum": 600,
-            "minimum": 1,
+            "maximum": 600.0,
+            "minimum": 1.0,
             "title": "Timeout Seconds",
             "type": "integer"
           }
@@ -5968,13 +6403,13 @@
             "type": "array"
           },
           "alignment_length": {
-            "minimum": 1,
+            "minimum": 1.0,
             "title": "Alignment Length",
             "type": "integer"
           },
           "num_sequences": {
-            "maximum": 128,
-            "minimum": 2,
+            "maximum": 128.0,
+            "minimum": 2.0,
             "title": "Num Sequences",
             "type": "integer"
           }
@@ -6109,12 +6544,11 @@
         "type": "object"
       },
       "NebTmBatchRequestModel": {
-        "description": "Many primers, one NEB /tm/batch submission.",
         "properties": {
           "conc_nm": {
-            "default": 250,
+            "default": 250.0,
             "description": "Primer concentration (nM)",
-            "exclusiveMinimum": 0,
+            "exclusiveMinimum": 0.0,
             "title": "Conc Nm",
             "type": "number"
           },
@@ -6204,12 +6638,11 @@
         "type": "object"
       },
       "NebTmRequestModel": {
-        "description": ": NEB Tm calculator (tmapi.neb.com) wrapper.\n\nSubmits a primer (or forward/reverse pair) and returns NEB's authoritative\nTm / annealing temperature for the chosen polymerase product (Q5, ...). The\nrenderer uses this as the authoritative displayed/stored Tm when the NEB Tm\nmodel is selected; the local SantaLucia calc stays the offline fallback.",
         "properties": {
           "conc_nm": {
-            "default": 250,
+            "default": 250.0,
             "description": "Primer concentration (nM)",
-            "exclusiveMinimum": 0,
+            "exclusiveMinimum": 0.0,
             "title": "Conc Nm",
             "type": "number"
           },
@@ -6332,7 +6765,7 @@
             "type": "string"
           },
           "originOffset": {
-            "minimum": 0,
+            "minimum": 0.0,
             "title": "Originoffset",
             "type": "integer"
           },
@@ -6435,36 +6868,36 @@
           },
           "minAlleleFraction": {
             "default": 0.01,
-            "maximum": 1,
-            "minimum": 0,
+            "maximum": 1.0,
+            "minimum": 0.0,
             "title": "Minallelefraction",
             "type": "number"
           },
           "minAlternateCount": {
             "default": 3,
-            "maximum": 1000000,
-            "minimum": 1,
+            "maximum": 1000000.0,
+            "minimum": 1.0,
             "title": "Minalternatecount",
             "type": "integer"
           },
           "minBaseQuality": {
             "default": 20,
-            "maximum": 60,
-            "minimum": 0,
+            "maximum": 60.0,
+            "minimum": 0.0,
             "title": "Minbasequality",
             "type": "integer"
           },
           "minDepth": {
             "default": 10,
-            "maximum": 1000000,
-            "minimum": 1,
+            "maximum": 1000000.0,
+            "minimum": 1.0,
             "title": "Mindepth",
             "type": "integer"
           },
           "minMappingQuality": {
             "default": 20,
-            "maximum": 60,
-            "minimum": 0,
+            "maximum": 60.0,
+            "minimum": 0.0,
             "title": "Minmappingquality",
             "type": "integer"
           },
@@ -6492,8 +6925,8 @@
           },
           "threads": {
             "default": 2,
-            "maximum": 4,
-            "minimum": 1,
+            "maximum": 4.0,
+            "minimum": 1.0,
             "title": "Threads",
             "type": "integer"
           }
@@ -6561,7 +6994,7 @@
             "type": "string"
           },
           "excludedAlleles": {
-            "minimum": 0,
+            "minimum": 0.0,
             "title": "Excludedalleles",
             "type": "integer"
           },
@@ -6570,12 +7003,12 @@
             "type": "string"
           },
           "mappedReads": {
-            "minimum": 0,
+            "minimum": 0.0,
             "title": "Mappedreads",
             "type": "integer"
           },
           "mappingQualityReads": {
-            "minimum": 0,
+            "minimum": 0.0,
             "title": "Mappingqualityreads",
             "type": "integer"
           },
@@ -6597,17 +7030,17 @@
             "type": "string"
           },
           "totalBases": {
-            "minimum": 0,
+            "minimum": 0.0,
             "title": "Totalbases",
             "type": "integer"
           },
           "totalReads": {
-            "minimum": 0,
+            "minimum": 0.0,
             "title": "Totalreads",
             "type": "integer"
           },
           "unmappedReads": {
-            "minimum": 0,
+            "minimum": 0.0,
             "title": "Unmappedreads",
             "type": "integer"
           },
@@ -6729,7 +7162,7 @@
             "type": "string"
           },
           "size_bytes": {
-            "minimum": 0,
+            "minimum": 0.0,
             "title": "Size Bytes",
             "type": "integer"
           }
@@ -6798,7 +7231,7 @@
           "next_offset": {
             "anyOf": [
               {
-                "minimum": 0,
+                "minimum": 0.0,
                 "type": "integer"
               },
               {
@@ -6809,13 +7242,13 @@
           },
           "omitted_count": {
             "description": "Lifetime action rows omitted by the 256-row retention bound.",
-            "minimum": 0,
+            "minimum": 0.0,
             "title": "Omitted Count",
             "type": "integer"
           },
           "total": {
             "description": "Number of action rows currently retained for paging.",
-            "minimum": 0,
+            "minimum": 0.0,
             "title": "Total",
             "type": "integer"
           }
@@ -7038,7 +7471,7 @@
           "active_count": {
             "anyOf": [
               {
-                "minimum": 0,
+                "minimum": 0.0,
                 "type": "integer"
               },
               {
@@ -7070,7 +7503,7 @@
           "operation_count": {
             "anyOf": [
               {
-                "minimum": 0,
+                "minimum": 0.0,
                 "type": "integer"
               },
               {
@@ -7092,7 +7525,7 @@
           "terminal_count": {
             "anyOf": [
               {
-                "minimum": 0,
+                "minimum": 0.0,
                 "type": "integer"
               },
               {
@@ -7111,7 +7544,7 @@
       "OperationInitial": {
         "properties": {
           "active_count": {
-            "minimum": 0,
+            "minimum": 0.0,
             "title": "Active Count",
             "type": "integer"
           },
@@ -7120,7 +7553,7 @@
             "type": "boolean"
           },
           "operation_count": {
-            "minimum": 0,
+            "minimum": 0.0,
             "title": "Operation Count",
             "type": "integer"
           },
@@ -7132,7 +7565,7 @@
             "type": "array"
           },
           "terminal_count": {
-            "minimum": 0,
+            "minimum": 0.0,
             "title": "Terminal Count",
             "type": "integer"
           }
@@ -7257,7 +7690,7 @@
             "type": "array"
           },
           "total": {
-            "minimum": 0,
+            "minimum": 0.0,
             "title": "Total",
             "type": "integer"
           }
@@ -7350,7 +7783,7 @@
           "size": {
             "anyOf": [
               {
-                "minimum": 0,
+                "minimum": 0.0,
                 "type": "integer"
               },
               {
@@ -7470,7 +7903,7 @@
             "$ref": "#/components/schemas/OperationRecordedRuntime"
           },
           "schema_version": {
-            "minimum": 1,
+            "minimum": 1.0,
             "title": "Schema Version",
             "type": "integer"
           },
@@ -7555,7 +7988,7 @@
           "threads": {
             "anyOf": [
               {
-                "minimum": 1,
+                "minimum": 1.0,
                 "type": "integer"
               },
               {
@@ -7653,7 +8086,7 @@
             "type": "string"
           },
           "kind_contract_version": {
-            "minimum": 1,
+            "minimum": 1.0,
             "title": "Kind Contract Version",
             "type": "integer"
           },
@@ -7719,7 +8152,7 @@
             "type": "number"
           },
           "version": {
-            "minimum": 1,
+            "minimum": 1.0,
             "title": "Version",
             "type": "integer"
           }
@@ -7828,6 +8261,316 @@
         "title": "OperationValidationErrorResponse",
         "type": "object"
       },
+      "OriginHealthModel": {
+        "additionalProperties": false,
+        "properties": {
+          "active_requests": {
+            "title": "Active Requests",
+            "type": "integer"
+          },
+          "circuit_open_count": {
+            "title": "Circuit Open Count",
+            "type": "integer"
+          },
+          "concurrency_limit": {
+            "title": "Concurrency Limit",
+            "type": "integer"
+          },
+          "consecutive_failures": {
+            "title": "Consecutive Failures",
+            "type": "integer"
+          },
+          "ewma_rtt_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ewma Rtt Ms"
+          },
+          "last_failure_class": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Failure Class"
+          },
+          "last_failure_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Failure Message"
+          },
+          "origin": {
+            "title": "Origin",
+            "type": "string"
+          },
+          "origin_class": {
+            "title": "Origin Class",
+            "type": "string"
+          },
+          "phase": {
+            "title": "Phase",
+            "type": "string"
+          },
+          "protocol": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protocol"
+          },
+          "queued_requests": {
+            "title": "Queued Requests",
+            "type": "integer"
+          },
+          "retry_after_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retry After S"
+          },
+          "stale_socket_retries": {
+            "title": "Stale Socket Retries",
+            "type": "integer"
+          },
+          "total_failures": {
+            "title": "Total Failures",
+            "type": "integer"
+          },
+          "total_requests": {
+            "title": "Total Requests",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "origin",
+          "origin_class",
+          "phase",
+          "concurrency_limit",
+          "active_requests",
+          "queued_requests",
+          "consecutive_failures",
+          "total_requests",
+          "total_failures",
+          "stale_socket_retries",
+          "circuit_open_count"
+        ],
+        "title": "OriginHealthModel",
+        "type": "object"
+      },
+      "OriginHealthResponseModel": {
+        "additionalProperties": false,
+        "properties": {
+          "origins": {
+            "items": {
+              "$ref": "#/components/schemas/OriginHealthModel"
+            },
+            "title": "Origins",
+            "type": "array"
+          },
+          "paged_cache": {
+            "$ref": "#/components/schemas/PagedCacheStatsModel"
+          }
+        },
+        "required": [
+          "origins",
+          "paged_cache"
+        ],
+        "title": "OriginHealthResponseModel",
+        "type": "object"
+      },
+      "OriginLifecycleRequestModel": {
+        "additionalProperties": false,
+        "properties": {
+          "event": {
+            "enum": [
+              "suspend",
+              "wake",
+              "online",
+              "offline",
+              "network_changed"
+            ],
+            "title": "Event",
+            "type": "string"
+          }
+        },
+        "required": [
+          "event"
+        ],
+        "title": "OriginLifecycleRequestModel",
+        "type": "object"
+      },
+      "OriginLifecycleResponseModel": {
+        "additionalProperties": false,
+        "properties": {
+          "event": {
+            "enum": [
+              "suspend",
+              "wake",
+              "online",
+              "offline",
+              "network_changed"
+            ],
+            "title": "Event",
+            "type": "string"
+          },
+          "origins": {
+            "items": {
+              "$ref": "#/components/schemas/OriginHealthModel"
+            },
+            "title": "Origins",
+            "type": "array"
+          }
+        },
+        "required": [
+          "event",
+          "origins"
+        ],
+        "title": "OriginLifecycleResponseModel",
+        "type": "object"
+      },
+      "OriginResetRequestModel": {
+        "additionalProperties": false,
+        "properties": {
+          "origin": {
+            "anyOf": [
+              {
+                "maxLength": 2048,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origin"
+          }
+        },
+        "title": "OriginResetRequestModel",
+        "type": "object"
+      },
+      "OutputVerificationDiff": {
+        "additionalProperties": false,
+        "properties": {
+          "added": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Added",
+            "type": "array"
+          },
+          "changed": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Changed",
+            "type": "array"
+          },
+          "comparedReceiptId": {
+            "anyOf": [
+              {
+                "maxLength": 256,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comparedreceiptid"
+          },
+          "removed": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Removed",
+            "type": "array"
+          },
+          "unchanged": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Unchanged",
+            "type": "array"
+          }
+        },
+        "title": "OutputVerificationDiff",
+        "type": "object"
+      },
+      "PagedCacheStatsModel": {
+        "additionalProperties": false,
+        "properties": {
+          "coalesced_pages": {
+            "title": "Coalesced Pages",
+            "type": "integer"
+          },
+          "data_bytes": {
+            "title": "Data Bytes",
+            "type": "integer"
+          },
+          "data_pages": {
+            "title": "Data Pages",
+            "type": "integer"
+          },
+          "l1_hits": {
+            "title": "L1 Hits",
+            "type": "integer"
+          },
+          "l2_hits": {
+            "title": "L2 Hits",
+            "type": "integer"
+          },
+          "pinned_bytes": {
+            "title": "Pinned Bytes",
+            "type": "integer"
+          },
+          "pinned_pages": {
+            "title": "Pinned Pages",
+            "type": "integer"
+          },
+          "upstream_bytes": {
+            "title": "Upstream Bytes",
+            "type": "integer"
+          },
+          "upstream_fetches": {
+            "title": "Upstream Fetches",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "pinned_bytes",
+          "data_bytes",
+          "pinned_pages",
+          "data_pages",
+          "l1_hits",
+          "l2_hits",
+          "upstream_fetches",
+          "upstream_bytes",
+          "coalesced_pages"
+        ],
+        "title": "PagedCacheStatsModel",
+        "type": "object"
+      },
       "PairwiseAlignmentRequest": {
         "description": "Request model for pairwise sequence alignment.",
         "properties": {
@@ -7857,8 +8600,8 @@
           "threads": {
             "default": 4,
             "description": "Number of threads for parallel execution",
-            "maximum": 16,
-            "minimum": 1,
+            "maximum": 16.0,
+            "minimum": 1.0,
             "title": "Threads",
             "type": "integer"
           },
@@ -7978,15 +8721,15 @@
           },
           "threads": {
             "default": 4,
-            "maximum": 16,
-            "minimum": 1,
+            "maximum": 16.0,
+            "minimum": 1.0,
             "title": "Threads",
             "type": "integer"
           },
           "timeoutSeconds": {
             "default": 300,
-            "maximum": 300,
-            "minimum": 1,
+            "maximum": 300.0,
+            "minimum": 1.0,
             "title": "Timeoutseconds",
             "type": "integer"
           }
@@ -8401,7 +9144,7 @@
             "type": "string"
           },
           "page": {
-            "minimum": 1,
+            "minimum": 1.0,
             "title": "Page",
             "type": "integer"
           },
@@ -8427,26 +9170,26 @@
         "additionalProperties": false,
         "properties": {
           "height": {
-            "exclusiveMinimum": 0,
-            "maximum": 1,
+            "exclusiveMinimum": 0.0,
+            "maximum": 1.0,
             "title": "Height",
             "type": "number"
           },
           "width": {
-            "exclusiveMinimum": 0,
-            "maximum": 1,
+            "exclusiveMinimum": 0.0,
+            "maximum": 1.0,
             "title": "Width",
             "type": "number"
           },
           "x": {
-            "maximum": 1,
-            "minimum": 0,
+            "maximum": 1.0,
+            "minimum": 0.0,
             "title": "X",
             "type": "number"
           },
           "y": {
-            "maximum": 1,
-            "minimum": 0,
+            "maximum": 1.0,
+            "minimum": 0.0,
             "title": "Y",
             "type": "number"
           }
@@ -8465,8 +9208,8 @@
         "properties": {
           "depth": {
             "default": 1,
-            "maximum": 2,
-            "minimum": 1,
+            "maximum": 2.0,
+            "minimum": 1.0,
             "title": "Depth",
             "type": "integer"
           },
@@ -8480,8 +9223,8 @@
           },
           "max_nodes": {
             "default": 100,
-            "maximum": 100,
-            "minimum": 1,
+            "maximum": 100.0,
+            "minimum": 1.0,
             "title": "Max Nodes",
             "type": "integer"
           },
@@ -8681,7 +9424,7 @@
         "additionalProperties": false,
         "properties": {
           "end": {
-            "minimum": 1,
+            "minimum": 1.0,
             "title": "End",
             "type": "integer"
           },
@@ -8691,7 +9434,7 @@
             "type": "string"
           },
           "start": {
-            "minimum": 0,
+            "minimum": 0.0,
             "title": "Start",
             "type": "integer"
           }
@@ -8938,7 +9681,7 @@
         "additionalProperties": false,
         "properties": {
           "bases": {
-            "minimum": 0,
+            "minimum": 0.0,
             "title": "Bases",
             "type": "integer"
           },
@@ -8947,7 +9690,7 @@
             "type": "string"
           },
           "reads": {
-            "minimum": 0,
+            "minimum": 0.0,
             "title": "Reads",
             "type": "integer"
           },
@@ -9013,8 +9756,8 @@
           "max_edit_distance": {
             "default": 3,
             "description": "Maximum edit distance for hits",
-            "maximum": 10,
-            "minimum": 0,
+            "maximum": 10.0,
+            "minimum": 0.0,
             "title": "Max Edit Distance",
             "type": "integer"
           },
@@ -9063,16 +9806,16 @@
           "num_return": {
             "default": 5,
             "description": "Number of primer pairs to return",
-            "maximum": 20,
-            "minimum": 1,
+            "maximum": 20.0,
+            "minimum": 1.0,
             "title": "Num Return",
             "type": "integer"
           },
           "primer_max_gc": {
             "anyOf": [
               {
-                "maximum": 80,
-                "minimum": 20,
+                "maximum": 80.0,
+                "minimum": 20.0,
                 "type": "number"
               },
               {
@@ -9085,8 +9828,8 @@
           "primer_max_size": {
             "anyOf": [
               {
-                "maximum": 50,
-                "minimum": 15,
+                "maximum": 50.0,
+                "minimum": 15.0,
                 "type": "integer"
               },
               {
@@ -9099,8 +9842,8 @@
           "primer_max_tm": {
             "anyOf": [
               {
-                "maximum": 85,
-                "minimum": 40,
+                "maximum": 85.0,
+                "minimum": 40.0,
                 "type": "number"
               },
               {
@@ -9113,8 +9856,8 @@
           "primer_min_gc": {
             "anyOf": [
               {
-                "maximum": 80,
-                "minimum": 20,
+                "maximum": 80.0,
+                "minimum": 20.0,
                 "type": "number"
               },
               {
@@ -9127,8 +9870,8 @@
           "primer_min_size": {
             "anyOf": [
               {
-                "maximum": 50,
-                "minimum": 15,
+                "maximum": 50.0,
+                "minimum": 15.0,
                 "type": "integer"
               },
               {
@@ -9141,8 +9884,8 @@
           "primer_min_tm": {
             "anyOf": [
               {
-                "maximum": 85,
-                "minimum": 40,
+                "maximum": 85.0,
+                "minimum": 40.0,
                 "type": "number"
               },
               {
@@ -9155,8 +9898,8 @@
           "primer_opt_size": {
             "anyOf": [
               {
-                "maximum": 50,
-                "minimum": 15,
+                "maximum": 50.0,
+                "minimum": 15.0,
                 "type": "integer"
               },
               {
@@ -9169,8 +9912,8 @@
           "primer_opt_tm": {
             "anyOf": [
               {
-                "maximum": 85,
-                "minimum": 40,
+                "maximum": 85.0,
+                "minimum": 40.0,
                 "type": "number"
               },
               {
@@ -9183,7 +9926,7 @@
           "product_max_size": {
             "anyOf": [
               {
-                "minimum": 50,
+                "minimum": 50.0,
                 "type": "integer"
               },
               {
@@ -9196,7 +9939,7 @@
           "product_min_size": {
             "anyOf": [
               {
-                "minimum": 50,
+                "minimum": 50.0,
                 "type": "integer"
               },
               {
@@ -9216,7 +9959,7 @@
           "target_length": {
             "anyOf": [
               {
-                "minimum": 20,
+                "minimum": 20.0,
                 "type": "integer"
               },
               {
@@ -9229,7 +9972,7 @@
           "target_start": {
             "anyOf": [
               {
-                "minimum": 0,
+                "minimum": 0.0,
                 "type": "integer"
               },
               {
@@ -9436,27 +10179,27 @@
           },
           "maxEditDistance": {
             "default": 3,
-            "maximum": 10,
-            "minimum": 0,
+            "maximum": 10.0,
+            "minimum": 0.0,
             "title": "Maxeditdistance",
             "type": "integer"
           },
           "maxMismatches": {
             "default": 10,
-            "maximum": 10,
-            "minimum": 0,
+            "maximum": 10.0,
+            "minimum": 0.0,
             "title": "Maxmismatches",
             "type": "integer"
           },
           "minEffectiveTm": {
-            "default": 0,
-            "minimum": 0,
+            "default": 0.0,
+            "minimum": 0.0,
             "title": "Mineffectivetm",
             "type": "number"
           },
           "minMatchLength": {
             "default": 0,
-            "minimum": 0,
+            "minimum": 0.0,
             "title": "Minmatchlength",
             "type": "integer"
           },
@@ -9478,7 +10221,7 @@
           "regionEnd": {
             "anyOf": [
               {
-                "minimum": 1,
+                "minimum": 1.0,
                 "type": "integer"
               },
               {
@@ -9490,7 +10233,7 @@
           "regionStart": {
             "anyOf": [
               {
-                "minimum": 0,
+                "minimum": 0.0,
                 "type": "integer"
               },
               {
@@ -9749,8 +10492,8 @@
           "threads": {
             "default": 4,
             "description": "Number of threads for parallel execution",
-            "maximum": 16,
-            "minimum": 1,
+            "maximum": 16.0,
+            "minimum": 1.0,
             "title": "Threads",
             "type": "integer"
           }
@@ -10029,12 +10772,12 @@
             "type": "string"
           },
           "pool_capacity": {
-            "minimum": 0,
+            "minimum": 0.0,
             "title": "Pool Capacity",
             "type": "integer"
           },
           "queue_depth": {
-            "minimum": 0,
+            "minimum": 0.0,
             "title": "Queue Depth",
             "type": "integer"
           },
@@ -10048,7 +10791,7 @@
             "type": "string"
           },
           "retry_after_seconds": {
-            "minimum": 0,
+            "minimum": 0.0,
             "title": "Retry After Seconds",
             "type": "integer"
           }
@@ -10139,7 +10882,7 @@
         "properties": {
           "evalue_cutoff": {
             "default": 0.1,
-            "minimum": 0,
+            "minimum": 0.0,
             "title": "Evalue Cutoff",
             "type": "number"
           },
@@ -10152,8 +10895,8 @@
           },
           "identity_cutoff": {
             "default": 0.9,
-            "maximum": 1,
-            "minimum": 0,
+            "maximum": 1.0,
+            "minimum": 0.0,
             "title": "Identity Cutoff",
             "type": "number"
           },
@@ -10175,8 +10918,8 @@
           },
           "size": {
             "default": 10,
-            "maximum": 50,
-            "minimum": 1,
+            "maximum": 50.0,
+            "minimum": 1.0,
             "title": "Size",
             "type": "integer"
           },
@@ -10347,7 +11090,7 @@
             "type": "string"
           },
           "sequence_length": {
-            "minimum": 0,
+            "minimum": 0.0,
             "title": "Sequence Length",
             "type": "integer"
           }
@@ -10458,7 +11201,7 @@
             "title": "Temp Dir"
           },
           "threads": {
-            "minimum": 1,
+            "minimum": 1.0,
             "title": "Threads",
             "type": "integer"
           }
@@ -10599,7 +11342,7 @@
           },
           "lengthBp": {
             "description": "Length of that assembly in bases.",
-            "minimum": 1,
+            "minimum": 1.0,
             "title": "Lengthbp",
             "type": "integer"
           },
@@ -10722,7 +11465,7 @@
             "type": "string"
           },
           "rows": {
-            "minimum": 0,
+            "minimum": 0.0,
             "title": "Rows",
             "type": "integer"
           },
@@ -10857,6 +11600,103 @@
         "title": "ResultResponse",
         "type": "object"
       },
+      "RuntimeResolution": {
+        "additionalProperties": false,
+        "properties": {
+          "command": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Command",
+            "type": "array"
+          },
+          "executable": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "title": "Executable",
+            "type": "string"
+          },
+          "lockCreated": {
+            "default": false,
+            "title": "Lockcreated",
+            "type": "boolean"
+          },
+          "lockStatus": {
+            "enum": [
+              "locked",
+              "inline_pinned",
+              "unpinned"
+            ],
+            "title": "Lockstatus",
+            "type": "string"
+          },
+          "lockfilePath": {
+            "anyOf": [
+              {
+                "maxLength": 4096,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lockfilepath"
+          },
+          "lockfileSha256": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lockfilesha256"
+          },
+          "manifestPath": {
+            "anyOf": [
+              {
+                "maxLength": 4096,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Manifestpath"
+          },
+          "manifestSha256": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Manifestsha256"
+          },
+          "runtime": {
+            "enum": [
+              "uv",
+              "pixi",
+              "direct"
+            ],
+            "title": "Runtime",
+            "type": "string"
+          }
+        },
+        "required": [
+          "runtime",
+          "executable",
+          "command",
+          "lockStatus"
+        ],
+        "title": "RuntimeResolution",
+        "type": "object"
+      },
       "SchemaResponse": {
         "additionalProperties": false,
         "properties": {
@@ -10885,7 +11725,6 @@
         "type": "object"
       },
       "SequenceBytesRequestModel": {
-        "description": " — fetch a sequence record's bytes + provenance from a registered\nsequence provider (today: NCBI nuccore).\n\nThe renderer's `import_sequence` tool POSTs this instead of fetching NCBI\nrenderer-side via `@waypoint/bioinfo-client`. `provider` is a closed\n`Literal` so the route can never be steered at an arbitrary provider id;\n`format` is `genbank`-only because the NCBI nuccore provider fetches\n`gbwithparts` (a FASTA selector is a future provider capability).",
         "properties": {
           "external_id": {
             "description": "Provider accession, e.g. 'NC_000913.3'",
@@ -10936,7 +11775,6 @@
         "type": "object"
       },
       "SequenceBytesResponseModel": {
-        "description": "The fetched record as UTF-8 text plus provider/source provenance.\n\n`content` is the GenBank record text (returned inline, not via a header,\nso non-ASCII organism/definition fields can't break header encoding).\n`metadata` is the provider's light header parse (organism, definition,\nlength, topology, taxon_id, accession, locus).",
         "properties": {
           "attribution": {
             "anyOf": [
@@ -11030,7 +11868,6 @@
         "type": "object"
       },
       "SequenceUrlBytesRequestModel": {
-        "description": "Credential-free public GenBank/FASTA source for ``import_sequence``.",
         "properties": {
           "granted_capabilities": {
             "items": {
@@ -11071,8 +11908,8 @@
           "allele_fraction": {
             "anyOf": [
               {
-                "maximum": 1,
-                "minimum": 0,
+                "maximum": 1.0,
+                "minimum": 0.0,
                 "type": "number"
               },
               {
@@ -11082,7 +11919,7 @@
             "title": "Allele Fraction"
           },
           "allele_index": {
-            "minimum": 1,
+            "minimum": 1.0,
             "title": "Allele Index",
             "type": "integer"
           },
@@ -11093,7 +11930,7 @@
           "alternate_count": {
             "anyOf": [
               {
-                "minimum": 0,
+                "minimum": 0.0,
                 "type": "integer"
               },
               {
@@ -11125,7 +11962,7 @@
             "type": "string"
           },
           "position": {
-            "minimum": 1,
+            "minimum": 1.0,
             "title": "Position",
             "type": "integer"
           },
@@ -11147,7 +11984,7 @@
           "reference_count": {
             "anyOf": [
               {
-                "minimum": 0,
+                "minimum": 0.0,
                 "type": "integer"
               },
               {
@@ -11159,7 +11996,7 @@
           "total_allele_count": {
             "anyOf": [
               {
-                "minimum": 0,
+                "minimum": 0.0,
                 "type": "integer"
               },
               {
@@ -11204,8 +12041,8 @@
           },
           "limit": {
             "default": 5000,
-            "maximum": 5000,
-            "minimum": 1,
+            "maximum": 5000.0,
+            "minimum": 1.0,
             "title": "Limit",
             "type": "integer"
           },
@@ -11713,7 +12550,7 @@
         "description": "Per-tool download progress.",
         "properties": {
           "percent": {
-            "default": 0,
+            "default": 0.0,
             "title": "Percent",
             "type": "number"
           },
@@ -12070,7 +12907,6 @@
         "type": "object"
       },
       "UcscCatalogResponseModel": {
-        "description": "Every renderable track in one assembly's catalog.\n\n``total`` is the length of ``tracks``. It is stated anyway so a reader\nof the payload never has to infer whether anything was held back.",
         "properties": {
           "total": {
             "title": "Total",
@@ -12213,8 +13049,8 @@
                 "type": "integer"
               },
               {
-                "maximum": 1000000,
-                "minimum": 1,
+                "maximum": 1000000.0,
+                "minimum": 1.0,
                 "type": "integer"
               },
               {
@@ -12301,8 +13137,8 @@
                 "type": "integer"
               },
               {
-                "maximum": 1000000,
-                "minimum": 1,
+                "maximum": 1000000.0,
+                "minimum": 1.0,
                 "type": "integer"
               },
               {
@@ -12352,8 +13188,8 @@
           "year": {
             "anyOf": [
               {
-                "maximum": 2200,
-                "minimum": 1800,
+                "maximum": 2200.0,
+                "minimum": 1800.0,
                 "type": "integer"
               },
               {
@@ -12399,8 +13235,8 @@
                 "type": "integer"
               },
               {
-                "maximum": 1000000,
-                "minimum": 1,
+                "maximum": 1000000.0,
+                "minimum": 1.0,
                 "type": "integer"
               },
               {
@@ -12585,7 +13421,7 @@
           "end": {
             "anyOf": [
               {
-                "exclusiveMinimum": 0,
+                "exclusiveMinimum": 0.0,
                 "type": "integer"
               },
               {
@@ -12628,7 +13464,7 @@
           "start": {
             "anyOf": [
               {
-                "minimum": 0,
+                "minimum": 0.0,
                 "type": "integer"
               },
               {
@@ -12817,7 +13653,6 @@
         "type": "object"
       },
       "UcscTrackAttributeModel": {
-        "description": "One fact the catalog declares about a track, such as cellType=vagina.",
         "properties": {
           "key": {
             "title": "Key",
@@ -12845,7 +13680,6 @@
         "type": "object"
       },
       "UcscTrackContainerModel": {
-        "description": "One grouping a hub declares above a track, outermost first.",
         "properties": {
           "kind": {
             "enum": [
@@ -12904,7 +13738,7 @@
           "end": {
             "anyOf": [
               {
-                "exclusiveMinimum": 0,
+                "exclusiveMinimum": 0.0,
                 "type": "integer"
               },
               {
@@ -12951,8 +13785,8 @@
                 "type": "integer"
               },
               {
-                "maximum": 1000000,
-                "minimum": 1,
+                "maximum": 1000000.0,
+                "minimum": 1.0,
                 "type": "integer"
               },
               {
@@ -12964,7 +13798,7 @@
           "start": {
             "anyOf": [
               {
-                "minimum": 0,
+                "minimum": 0.0,
                 "type": "integer"
               },
               {
@@ -13204,7 +14038,7 @@
           "end": {
             "anyOf": [
               {
-                "exclusiveMinimum": 0,
+                "exclusiveMinimum": 0.0,
                 "type": "integer"
               },
               {
@@ -13240,15 +14074,15 @@
           },
           "max_items_output": {
             "default": 10000,
-            "maximum": 1000000,
-            "minimum": 1,
+            "maximum": 1000000.0,
+            "minimum": 1.0,
             "title": "Max Items Output",
             "type": "integer"
           },
           "start": {
             "anyOf": [
               {
-                "minimum": 0,
+                "minimum": 0.0,
                 "type": "integer"
               },
               {
@@ -13366,8 +14200,8 @@
           },
           "limit": {
             "default": 50,
-            "maximum": 200,
-            "minimum": 1,
+            "maximum": 200.0,
+            "minimum": 1.0,
             "title": "Limit",
             "type": "integer"
           },
@@ -13413,7 +14247,6 @@
         "type": "object"
       },
       "UcscTrackSignalScaleModel": {
-        "description": "The value range a publisher intends a signal track to be drawn against.",
         "properties": {
           "always_zero": {
             "title": "Always Zero",
@@ -13516,7 +14349,6 @@
             "$ref": "#/components/schemas/MatchEvidenceModel"
           },
           "pdb_ids": {
-            "description": "PDB cross-references for this UniProt entry, preserved in UniProt's REST order. Used by the structure drawer to prefer experimental over predicted structures. Empty when the entry has no PDB xrefs (most bacterial proteins, novel sequences).",
             "items": {
               "type": "string"
             },
@@ -13524,7 +14356,6 @@
             "type": "array"
           },
           "pdb_xrefs": {
-            "description": "Structured PDB cross-references with normalized method, resolution, chain ids, and raw UniProt properties. Kept alongside pdb_ids for backwards compatibility during the candidate-browser migration.",
             "items": {
               "$ref": "#/components/schemas/PdbXrefModel"
             },
@@ -13545,7 +14376,6 @@
         "type": "object"
       },
       "UniProtBySequenceRequestModel": {
-        "description": "Look up UniProt entries by exact protein-sequence MD5 match.\n\nThe structure drawer's primary resolver mechanism: most user CDSes\n(reference-genome proteins, cloned wild-types, codon-optimized\nvariants) have an exact UniProt entry. Hashing locally + querying\nUniProt's `checksum:` field returns the canonical accession with\n1.0 identity, no organism guessing or qualifier hints required.",
         "properties": {
           "canonical_form_hint": {
             "anyOf": [
@@ -13576,9 +14406,8 @@
           },
           "size": {
             "default": 10,
-            "description": "Max hits to return. Default 10 covers the common case (highly-conserved proteins identical across many strains); raise only when the caller wants the full identical-sequence set across UniProt.",
-            "maximum": 50,
-            "minimum": 1,
+            "maximum": 50.0,
+            "minimum": 1.0,
             "title": "Size",
             "type": "integer"
           },
@@ -13605,7 +14434,6 @@
       "UniProtBySequenceResponseModel": {
         "properties": {
           "hits": {
-            "description": "Sorted reviewed-first (Swiss-Prot before TrEMBL). Empty list indicates no UniProt entry has this exact sequence — caller should fall through to homology search.",
             "items": {
               "$ref": "#/components/schemas/UniProtBySequenceHitModel"
             },
@@ -13613,7 +14441,6 @@
             "type": "array"
           },
           "md5": {
-            "description": "Uppercase hex MD5 we queried with. Echoed back so callers can audit / cache / display the hash that resolved their protein.",
             "title": "Md5",
             "type": "string"
           },
@@ -13681,7 +14508,6 @@
         "type": "object"
       },
       "UniProtSearchRequestModel": {
-        "description": ": thin wrapper around UniProt /uniprotkb/search.\n\nThe renderer's resolver chain (`apps/desktop/src/features/structure-drawer/`)\nbuilds opaque queries (`xref:embl-AAC73112.1 AND reviewed:true`,\n`gene_oln:b0001 AND organism_id:83333`, etc.) and POSTs them here. The\nsidecar wraps the call with the provider's rate-limit + circuit-breaker +\nbackoff so the resolver chain doesn't have to duplicate those guarantees\nin TypeScript.",
         "properties": {
           "granted_capabilities": {
             "items": {
@@ -13704,8 +14530,8 @@
           "size": {
             "default": 1,
             "description": "max hits to return",
-            "maximum": 10,
-            "minimum": 1,
+            "maximum": 10.0,
+            "minimum": 1.0,
             "title": "Size",
             "type": "integer"
           },
@@ -13981,7 +14807,7 @@
             "type": "string"
           },
           "size": {
-            "minimum": 0,
+            "minimum": 0.0,
             "title": "Size",
             "type": "integer"
           }
@@ -14025,8 +14851,8 @@
           },
           "limit": {
             "default": 100,
-            "maximum": 200,
-            "minimum": 1,
+            "maximum": 200.0,
+            "minimum": 1.0,
             "title": "Limit",
             "type": "integer"
           },
@@ -14067,7 +14893,7 @@
         "additionalProperties": false,
         "properties": {
           "length": {
-            "exclusiveMinimum": 0,
+            "exclusiveMinimum": 0.0,
             "title": "Length",
             "type": "integer"
           },
@@ -14101,7 +14927,7 @@
             "type": "string"
           },
           "end": {
-            "exclusiveMinimum": 0,
+            "exclusiveMinimum": 0.0,
             "title": "End",
             "type": "integer"
           },
@@ -14116,8 +14942,8 @@
           },
           "limit": {
             "default": 10000,
-            "maximum": 10000,
-            "minimum": 1,
+            "maximum": 10000.0,
+            "minimum": 1.0,
             "title": "Limit",
             "type": "integer"
           },
@@ -14134,7 +14960,7 @@
             "$ref": "#/components/schemas/VariantFileGeneration"
           },
           "start": {
-            "minimum": 0,
+            "minimum": 0.0,
             "title": "Start",
             "type": "integer"
           }
@@ -14311,7 +15137,7 @@
             "type": "string"
           },
           "sourceSizeBytes": {
-            "minimum": 0,
+            "minimum": 0.0,
             "title": "Sourcesizebytes",
             "type": "integer"
           }
@@ -14412,7 +15238,6 @@
         "type": "object"
       },
       "XrefListItem": {
-        "description": "One row from external_resource_xref, surfaced for the agent xref tool.",
         "properties": {
           "alignment_coords": {
             "anyOf": [
@@ -14526,7 +15351,6 @@
         "type": "object"
       },
       "XrefListResponse": {
-        "description": "Listing for a cached resource. /xrefs returns 404 (matching sibling\n/resource/by-external-id semantics) when the (provider, external_id)\ntuple isn't cached — callers must fetch first.",
         "properties": {
           "resource_id": {
             "title": "Resource Id",
@@ -14621,7 +15445,7 @@
             "type": "string"
           },
           "size": {
-            "minimum": 0,
+            "minimum": 0.0,
             "title": "Size",
             "type": "integer"
           }
@@ -14786,7 +15610,7 @@
             "type": "string"
           },
           "flag": {
-            "minimum": 0,
+            "minimum": 0.0,
             "title": "Flag",
             "type": "integer"
           },
@@ -14871,7 +15695,7 @@
             "title": "Referencepath"
           },
           "referenceStart": {
-            "minimum": 0,
+            "minimum": 0.0,
             "title": "Referencestart",
             "type": "integer"
           },
@@ -16371,6 +17195,22 @@
               ],
               "title": "X-Dnaforge-Turn-Id"
             }
+          },
+          {
+            "in": "header",
+            "name": "Prefer",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Prefer"
+            }
           }
         ],
         "requestBody": {
@@ -17336,7 +18176,6 @@
     },
     "/external/alphafold/validate": {
       "post": {
-        "description": "Existence check against AFDB's `/api/prediction/{accession}`.\n\nReturns `exists=False` on miss; raises 502 only on real upstream\nfailures. Logs to external_fetch_log.",
         "operationId": "post_afdb_validate_external_alphafold_validate_post",
         "parameters": [
           {
@@ -17388,7 +18227,7 @@
             "description": "Validation Error"
           }
         },
-        "summary": ": AlphaFold DB existence check for the resolver chain",
+        "summary": "AlphaFold DB existence check for the resolver chain",
         "tags": [
           "External Resources"
         ]
@@ -17573,7 +18412,6 @@
     },
     "/external/fetch": {
       "post": {
-        "description": "Fetch + persist an external resource. Idempotent on (provider, external_id).",
         "operationId": "post_fetch_external_fetch_post",
         "parameters": [
           {
@@ -18113,7 +18951,6 @@
     },
     "/external/neb/tm": {
       "post": {
-        "description": "Wrap NEB's Tm API with the substrate's rate-limit + breaker + backoff.\nRequires the `external-compute:tm` capability (submits sequence content).",
         "operationId": "post_neb_tm_external_neb_tm_post",
         "parameters": [
           {
@@ -18165,7 +19002,7 @@
             "description": "Validation Error"
           }
         },
-        "summary": ": NEB Tm calculator (tmapi.neb.com) wrapper",
+        "summary": "NEB Tm calculator (tmapi.neb.com) wrapper",
         "tags": [
           "External Resources"
         ]
@@ -18173,7 +19010,6 @@
     },
     "/external/neb/tm/batch": {
       "post": {
-        "description": "One NEB /tm/batch call for every submitted primer.",
         "operationId": "post_neb_tm_batch_external_neb_tm_batch_post",
         "parameters": [
           {
@@ -18225,7 +19061,191 @@
             "description": "Validation Error"
           }
         },
-        "summary": ": NEB Tm calculator batch wrapper",
+        "summary": "NEB Tm calculator batch wrapper",
+        "tags": [
+          "External Resources"
+        ]
+      }
+    },
+    "/external/origins/health": {
+      "get": {
+        "operationId": "get_origin_health_external_origins_health_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 2048,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-DNAForge-Session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dnaforge-Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OriginHealthResponseModel"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Return remote origin transport health and paged block cache statistics",
+        "tags": [
+          "External Resources"
+        ]
+      }
+    },
+    "/external/origins/lifecycle": {
+      "post": {
+        "operationId": "notify_origin_lifecycle_external_origins_lifecycle_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-DNAForge-Session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dnaforge-Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OriginLifecycleRequestModel"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OriginLifecycleResponseModel"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Notify remote origin transport of host power or network transitions",
+        "tags": [
+          "External Resources"
+        ]
+      }
+    },
+    "/external/origins/reset": {
+      "post": {
+        "operationId": "reset_remote_origins_external_origins_reset_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-DNAForge-Session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dnaforge-Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OriginResetRequestModel"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OriginHealthResponseModel"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Flush pooled connections and reset circuit cooldowns for one or all origins",
         "tags": [
           "External Resources"
         ]
@@ -18446,6 +19466,38 @@
           },
           {
             "in": "header",
+            "name": "X-DNAForge-Request-Priority",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dnaforge-Request-Priority"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-DNAForge-Track-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dnaforge-Track-Key"
+            }
+          },
+          {
+            "in": "header",
             "name": "X-DNAForge-Session",
             "required": false,
             "schema": {
@@ -18484,7 +19536,6 @@
     },
     "/external/range-proxy/{resource_name}": {
       "get": {
-        "description": "Translate a native request into the bounded remote-range service.\n\nhtslib cannot attach Electron's private sidecar session header. The opaque,\nprocess-local source token is therefore supplied as an HTTP Basic password\nin the loopback URL. Uvicorn logs only the path, so the grant is not copied\ninto normal access logs. It is never serialized into a Track View and still\ninherits expiry, DNS-rebinding protection, validator checks, read limits,\nand byte bounds from ``RemoteRangeService``.",
         "operationId": "proxy_remote_indexed_source_external_range_proxy__resource_name__get",
         "parameters": [
           {
@@ -18779,7 +19830,6 @@
     },
     "/external/sequence/bytes": {
       "post": {
-        "description": "Fetch a GenBank record from a registered sequence provider through the\nsubstrate's rate-limit + circuit-breaker + backoff pipeline, returning the\nrecord text inline. The import path's NCBI fetch  — outbound\nthird-party HTTP belongs in the sidecar, not the renderer.",
         "operationId": "post_sequence_bytes_external_sequence_bytes_post",
         "parameters": [
           {
@@ -18831,7 +19881,7 @@
             "description": "Validation Error"
           }
         },
-        "summary": ": fetch a sequence record's bytes + provenance from a sequence provider",
+        "summary": "Fetch a sequence record's bytes + provenance from a sequence provider",
         "tags": [
           "External Resources"
         ]
@@ -19926,7 +20976,6 @@
     },
     "/external/ucsc/tracks/catalog": {
       "post": {
-        "description": "Hand over the entire catalog so the caller can count it honestly.\n\nA truncated search cannot report how many tracks a folder holds or how\nmany results a query really had, because it has already thrown both away.\nThe largest catalog UCSC publishes is a couple of megabytes of JSON and\nthe sidecar keeps it parsed in memory, so returning all of it costs less\nthan the round trips a paged version would need.",
         "operationId": "post_ucsc_catalog_external_ucsc_tracks_catalog_post",
         "parameters": [
           {
@@ -20097,7 +21146,6 @@
     },
     "/external/uniprot/by-sequence": {
       "post": {
-        "description": "The structure drawer's primary resolution mechanism.\n\nComputes MD5 of the supplied protein (uppercase, trailing stop\nstripped — matching UniProt's stored `md5` convention) and queries\nUniProt's `checksum:<hex>` field. Returns sorted hits (reviewed\nSwiss-Prot first) so callers don't need to re-sort.\n\nEmpty `hits` list = no UniProt entry has this exact sequence.\nCaller should fall through to homology search (deferred to v2).",
         "operationId": "post_uniprot_by_sequence_external_uniprot_by_sequence_post",
         "parameters": [
           {
@@ -20157,7 +21205,6 @@
     },
     "/external/uniprot/search": {
       "post": {
-        "description": "Wrap UniProt /search with rate-limit + breaker + backoff. Logs to\nexternal_fetch_log for substrate provenance.",
         "operationId": "post_uniprot_search_external_uniprot_search_post",
         "parameters": [
           {
@@ -20209,7 +21256,7 @@
             "description": "Validation Error"
           }
         },
-        "summary": ": UniProt /uniprotkb/search wrapper for the resolver chain",
+        "summary": "UniProt /uniprotkb/search wrapper for the resolver chain",
         "tags": [
           "External Resources"
         ]
@@ -20276,7 +21323,6 @@
     },
     "/external/xrefs": {
       "get": {
-        "description": "Read-only — never triggers a network fetch. Returns 404 (matching\n/external/resource/by-external-id) when the (provider, external_id)\ntuple isn't cached; agents can call /external/fetch first to populate.",
         "operationId": "get_xrefs_external_xrefs_get",
         "parameters": [
           {
@@ -22164,6 +23210,104 @@
         ]
       }
     },
+    "/mcp/jobs/{job_id}/events": {
+      "get": {
+        "operationId": "get_mcp_job_events_mcp_jobs__job_id__events_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-DNAForge-Agent-Identity",
+            "required": false,
+            "schema": {
+              "default": "local-agent",
+              "title": "X-Dnaforge-Agent-Identity",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-DNAForge-Agent-Capabilities",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dnaforge-Agent-Capabilities"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-DNAForge-Session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dnaforge-Session"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-DNAForge-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dnaforge-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Mcp Job Events",
+        "tags": [
+          "MCP"
+        ]
+      }
+    },
     "/mcp/renderer-audit": {
       "post": {
         "operationId": "record_renderer_audit_mcp_renderer_audit_post",
@@ -23381,6 +24525,47 @@
         ]
       }
     },
+    "/operations/code-execution": {
+      "post": {
+        "operationId": "start_code_execution_operation_operations_code_execution_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CodeExecutionSubmission"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationSnapshot"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Start Code Execution Operation",
+        "tags": [
+          "Operations"
+        ]
+      }
+    },
     "/operations/events": {
       "get": {
         "description": "Server-sent events. The initial event's JSON data uses OperationInitial; subsequent snapshot and control event data uses OperationEvent. The HTTP response is an event stream, not a single JSON document.",
@@ -23975,6 +25160,7 @@
                       "alignment-index-preparation": "#/components/schemas/AlignmentIndexPreparationOperationResultEnvelope",
                       "annotation": "#/components/schemas/AnnotationOperationResultEnvelope",
                       "annotation-provisioning": "#/components/schemas/AnnotationProvisioningOperationResultEnvelope",
+                      "code-execution": "#/components/schemas/CodeExecutionOperationResultEnvelope",
                       "fastq-preprocessing": "#/components/schemas/FastqPreprocessingOperationResultEnvelope",
                       "genome-indexing": "#/components/schemas/GenomeIndexingOperationResultEnvelope",
                       "multiple-sequence-alignment": "#/components/schemas/MultipleSequenceAlignmentOperationResultEnvelope",
@@ -23998,6 +25184,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/AnnotationProvisioningOperationResultEnvelope"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CodeExecutionOperationResultEnvelope"
                     },
                     {
                       "$ref": "#/components/schemas/FastqPreprocessingOperationResultEnvelope"

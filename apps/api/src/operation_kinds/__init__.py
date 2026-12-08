@@ -10,6 +10,7 @@ _MODULES = {
     "ALIGNMENT_INDEX_PREPARATION_OPERATION_KIND": ".alignment_index_preparation",
     "ANNOTATION_OPERATION_KIND": ".annotation",
     "ANNOTATION_PROVISIONING_OPERATION_KIND": ".annotation_provisioning",
+    "CODE_EXECUTION_OPERATION_KIND": ".code_execution",
     "GENOME_INDEXING_OPERATION_KIND": ".genome_indexing",
     "MULTIPLE_SEQUENCE_ALIGNMENT_OPERATION_KIND": ".multiple_sequence_alignment",
     "PAIRWISE_SESSION_ALIGNMENT_OPERATION_KIND": ".pairwise_session_alignment",
