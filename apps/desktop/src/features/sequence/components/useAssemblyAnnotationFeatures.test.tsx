@@ -1,3 +1,4 @@
+import { heldPromise as deferred } from '../../../test/fixtures/held-promise';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { GenomeAssembly, GenomeFeature, ResolvedTranscript } from '@waypoint/genome-data';
 import type { Feature } from '@waypoint/genome-renderer';
@@ -172,13 +173,6 @@ function rawIsoformRows(): GenomeFeature[] {
   ];
 }
 
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
-}
 
 beforeEach(() => {
   readAssemblyOverviewFeatures.mockReset();

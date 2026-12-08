@@ -1,3 +1,4 @@
+import { heldVoidPromise } from '../../test/fixtures/held-promise';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
@@ -62,11 +63,7 @@ import { ScientificDocumentTab } from './ScientificDocumentTab';
 import { documentLifecycle } from '../../shared/document-lifecycle';
 
 function deferred() {
-  let resolve!: () => void;
-  const promise = new Promise<void>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
+  return heldVoidPromise();
 }
 function protocol(title: string) {
   const rich = (text: string) => ({

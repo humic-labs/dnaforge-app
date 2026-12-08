@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { heldPromise as held } from '../test/fixtures/held-promise';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
@@ -30,13 +31,6 @@ vi.mock('../lib/analytics', () => ({
     impersonated: false,
   }),
 }));
-function held<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((yes) => {
-    resolve = yes;
-  });
-  return { promise, resolve };
-}
 const originalStorageSet = Storage.prototype.setItem;
 function rejectLocalWriteOnce(targetKey: string): void {
   let pending = true;

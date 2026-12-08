@@ -1,3 +1,4 @@
+import { heldPromise as deferred } from '../../../test/fixtures/held-promise';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
@@ -206,13 +207,6 @@ function completed(
   };
 }
 
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((settle) => {
-    resolve = settle;
-  });
-  return { promise, resolve };
-}
 
 function renderTable(current: SequenceDesign, projectRoot: string | null = '/project') {
   return render(

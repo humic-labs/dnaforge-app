@@ -1,5 +1,6 @@
 // @vitest-environment node
 
+import { heldVoidPromise } from '../../../../../test/fixtures/held-promise';
 import { describe, expect, it, vi } from 'vitest';
 import {
   createRendererHostActivationState,
@@ -11,11 +12,7 @@ function deferred(): {
   promise: Promise<void>;
   resolve: () => void;
 } {
-  let resolve!: () => void;
-  const promise = new Promise<void>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
+  return heldVoidPromise();
 }
 
 describe('rendererHostActivation', () => {

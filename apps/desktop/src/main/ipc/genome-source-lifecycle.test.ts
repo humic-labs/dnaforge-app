@@ -1,3 +1,4 @@
+import { heldPromise } from '../../test/fixtures/held-promise';
 import { describe, expect, it, vi } from 'vitest';
 
 import { GenomeSourceLifecycle } from './genome-source-lifecycle';
@@ -11,11 +12,7 @@ function deferred<Value>(): {
   promise: Promise<Value>;
   resolve: (value: Value) => void;
 } {
-  let resolve!: (value: Value) => void;
-  const promise = new Promise<Value>((settle) => {
-    resolve = settle;
-  });
-  return { promise, resolve };
+  return heldPromise<Value>();
 }
 
 function createTestSource(id: string): TestSource & { close: ReturnType<typeof vi.fn> } {

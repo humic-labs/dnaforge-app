@@ -1,3 +1,4 @@
+import { heldPromise as deferred } from '../../test/fixtures/held-promise';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GenomeLiveSession } from './genome-live-session';
 import {
@@ -35,13 +36,6 @@ vi.mock('./indexed-genome-lifecycle-telemetry', () => ({
   }),
 }));
 
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
-}
 function generation(fingerprint: string) {
   return {
     contract: ASSEMBLY_REFERENCE_ASSET_GENERATION_V1,

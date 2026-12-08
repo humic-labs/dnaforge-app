@@ -1,3 +1,4 @@
+import { heldPromise as deferred } from '../../test/fixtures/held-promise';
 import { describe, expect, it, vi } from 'vitest';
 import { buildAssembly, type Assembly, type TileTransport } from '@waypoint/genome-renderer';
 import type { TileEngineFeed } from './tile-engine-driver';
@@ -74,13 +75,6 @@ function verifiedFloor(assembly: Assembly): VerifiedCoverageCorridorFloor {
   };
 }
 
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((accept) => {
-    resolve = accept;
-  });
-  return { promise, resolve };
-}
 
 function manualPostPaintScheduler() {
   const callbacks = new Map<number, () => void>();

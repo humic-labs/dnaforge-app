@@ -1,3 +1,4 @@
+import { heldPromise } from '../test/fixtures/held-promise';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -26,11 +27,7 @@ const {
 } = getFullChatViewHarness();
 
 function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((settle) => {
-    resolve = settle;
-  });
-  return { promise, resolve };
+  return heldPromise<T>();
 }
 
 describe('FullChatView — reference navigation ownership', () => {

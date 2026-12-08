@@ -1,3 +1,4 @@
+import { heldPromise as deferred } from '../../../../test/fixtures/held-promise';
 import { createRef } from 'react';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -23,13 +24,6 @@ const commands: SlashCommand[] = [
   },
   { name: 'table', label: 'Table', icon: 'T', category: 'embed', keywords: [], description: '' },
 ];
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
-}
 function entity(id: string, name: string): EntityDescriptor {
   return {
     id,

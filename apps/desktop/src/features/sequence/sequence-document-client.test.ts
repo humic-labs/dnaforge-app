@@ -1,3 +1,4 @@
+import { heldVoidPromise } from '../../test/fixtures/held-promise';
 import { createRegisteredProjectAuthorityFixture } from '../../main/__tests__/registered-project-authority-fixture';
 // @vitest-environment node
 
@@ -48,11 +49,7 @@ vi.mock('../../platform', () => ({
 const directories: string[] = [];
 const inspect = sequenceDocumentInspectSchema.parse({ kind: 'inspect' });
 function deferred() {
-  let resolve!: () => void;
-  const promise = new Promise<void>((complete) => {
-    resolve = complete;
-  });
-  return { promise, resolve };
+  return heldVoidPromise();
 }
 afterEach(async () => {
   port.execute.mockReset();

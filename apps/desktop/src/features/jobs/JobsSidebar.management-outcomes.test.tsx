@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { heldPromise as held } from '../../test/fixtures/held-promise';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const { track } = vi.hoisted(() => ({
@@ -50,13 +51,6 @@ const events = (action: string, stage = 'request') =>
       ([, properties]) => properties?.jobs_action === action && properties.jobs_stage === stage
     )
     .map(([, properties]) => properties!);
-function held<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((yes) => {
-    resolve = yes;
-  });
-  return { promise, resolve };
-}
 describe('Jobs UI history/scope and existing capability boundaries', () => {
   beforeEach(() => track.mockReset().mockReturnValue(true));
   afterEach(() => {
