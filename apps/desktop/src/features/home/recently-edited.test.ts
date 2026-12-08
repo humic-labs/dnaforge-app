@@ -706,8 +706,7 @@ describe('getRecentlyEdited (merge)', () => {
       .mockResolvedValueOnce([
         { id: 'page-1', title: 'Notes', updated_at: Date.parse('2026-06-21T00:00:00Z') },
       ])
-      .mockResolvedValueOnce([{ id: 'page-1', type: 'notebook', workspace_id: 1 }])
-      .mockResolvedValueOnce([{ id: 1, name: 'Lab', path: '/ws/lab' }]);
+      .mockResolvedValueOnce([{ id: 'page-1', type: 'notebook', workspace_id: 1 }]);
     mockGetRecentlyEditedCatalogEntities.mockResolvedValueOnce([
       {
         id: 'design-1',
@@ -725,6 +724,9 @@ describe('getRecentlyEdited (merge)', () => {
     ]);
 
     const result = await getRecentlyEdited(2);
+    expect(
+      mockSelect.mock.calls.filter(([sql]) => sql === 'SELECT * FROM workspaces')
+    ).toHaveLength(1);
 
     expect(result).toHaveLength(2);
     expect(result[0].id).toBe('page-1');
@@ -736,7 +738,6 @@ describe('getRecentlyEdited (merge)', () => {
     const path = `/ws/lab/${relativePath}`;
     mockSelect
       .mockResolvedValueOnce([{ id: 1, name: 'Lab', path: '/ws/lab', last_opened_at: 900 }])
-      .mockResolvedValueOnce([])
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce([]);
     mockGetRecentlyEditedCatalogEntities.mockResolvedValueOnce([
@@ -779,7 +780,6 @@ describe('getRecentlyEdited (merge)', () => {
     const path = `/ws/lab/${relativePath}`;
     mockSelect
       .mockResolvedValueOnce([{ id: 1, name: 'Lab', path: '/ws/lab', last_opened_at: 900 }])
-      .mockResolvedValueOnce([])
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce([]);
     mockGetRecentlyEditedCatalogEntities.mockResolvedValueOnce([
@@ -827,7 +827,6 @@ describe('getRecentlyEdited (merge)', () => {
           trashed_at: null,
         },
       ])
-      .mockResolvedValueOnce([])
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce([]);
     mockGetRecentlyEditedCatalogEntities.mockResolvedValueOnce([
@@ -882,7 +881,6 @@ describe('getRecentlyEdited (merge)', () => {
         },
       ])
       .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([])
       .mockResolvedValueOnce([]);
     mockGetRecentlyEditedCatalogEntities.mockResolvedValueOnce([]);
     mockGitRecentlyChangedFiles.mockResolvedValue([]);
@@ -915,7 +913,6 @@ describe('getRecentlyEdited (merge)', () => {
           trashed_at: null,
         },
       ])
-      .mockResolvedValueOnce([])
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce([]);
     mockGetRecentlyEditedCatalogEntities.mockResolvedValueOnce([]);
@@ -957,7 +954,6 @@ describe('getRecentlyEdited (merge)', () => {
     mockSelect
       .mockResolvedValueOnce(workspaceRows)
       .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([])
       .mockResolvedValueOnce([]);
     mockGetRecentlyEditedCatalogEntities.mockResolvedValueOnce([]);
     mockGitRecentlyChangedFiles.mockResolvedValue([]);
@@ -991,7 +987,6 @@ describe('getRecentlyEdited (merge)', () => {
     };
     mockSelect
       .mockResolvedValueOnce([...explicit, undated])
-      .mockResolvedValueOnce([])
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce([]);
     mockGetRecentlyEditedCatalogEntities.mockResolvedValueOnce([]);
@@ -1066,8 +1061,6 @@ describe('recently edited snapshot ', () => {
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([])
       .mockResolvedValueOnce([]);
     mockGetRecentlyEditedCatalogEntities.mockResolvedValue([]);
     mockGitRecentlyChangedFiles.mockResolvedValue([]);
@@ -1092,11 +1085,7 @@ describe('recently edited snapshot ', () => {
     await expect(refreshRecentlyEdited(8)).rejects.toThrow('sidecar not ready');
     expect(peekRecentlyEditedSnapshot()).toEqual([item]);
 
-    mockSelect
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([]);
+    mockSelect.mockResolvedValueOnce([]).mockResolvedValueOnce([]).mockResolvedValueOnce([]);
     mockGetRecentlyEditedCatalogEntities.mockResolvedValueOnce([]);
     mockGitRecentlyChangedFiles.mockResolvedValue([]);
     mockGitRepoRootForDir.mockResolvedValue(null);

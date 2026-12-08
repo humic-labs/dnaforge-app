@@ -12,7 +12,8 @@ import type { WorkspaceFolder } from '../stores/workspaceStore';
 import { isDesktopRuntime } from '../utils/environment';
 import { useSheetSyncProjects } from '../features/lims/public/sheet-sync-projects';
 import {
-  listWorkspaceLibrary,
+  listWorkspaceLibraryAndEditFolders,
+  type listWorkspaceLibrary,
   type WorkspaceLibraryEntry,
 } from '../features/workspace-loader/workspace-library';
 import {
@@ -22,10 +23,7 @@ import {
   type WorkspaceProject,
 } from '../features/workspace-loader/workspace-projects';
 
-import {
-  listProjectEditFolders,
-  type ProjectEditFolder,
-} from '../features/workspace-loader/project-edit-folders';
+import type { ProjectEditFolder } from '../features/workspace-loader/project-edit-folders';
 
 export type WorkspaceLibrary = Awaited<ReturnType<typeof listWorkspaceLibrary>>;
 
@@ -89,10 +87,7 @@ export function useWorkspaceLibrary({
     if (!shellPrepared || !isDesktopRuntime()) return;
     const request = ++libraryRequest.current;
     try {
-      const [library, registered] = await Promise.all([
-        listWorkspaceLibrary(),
-        listProjectEditFolders(),
-      ]);
+      const [library, registered] = await listWorkspaceLibraryAndEditFolders();
       if (request !== libraryRequest.current) return;
       setConfirmedLibrary(library);
       setRegisteredProjectFolders(registered);

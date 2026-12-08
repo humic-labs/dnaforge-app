@@ -1,13 +1,10 @@
 /** @vitest-environment jsdom */
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-const mocks = vi.hoisted(() => ({ list: vi.fn(), registered: vi.fn() }));
+const mocks = vi.hoisted(() => ({ list: vi.fn() }));
 vi.mock('../features/workspace-loader/workspace-library', () => ({
-  listWorkspaceLibrary: mocks.list,
+  listWorkspaceLibraryAndEditFolders: async () => [await mocks.list(), []],
   normalizeWorkspaceTimestamp: (x: number) => x,
-}));
-vi.mock('../features/workspace-loader/project-edit-folders', () => ({
-  listProjectEditFolders: mocks.registered,
 }));
 vi.mock('../utils/environment', () => ({ isDesktopRuntime: () => true }));
 import { useWorkspaceLibrary, type WorkspaceLibrary } from './useWorkspaceLibrary';
@@ -37,7 +34,6 @@ const options = {
 describe('project library current read ownership', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.registered.mockResolvedValue([]);
   });
   it('ignores an older read after a newer refresh commits', async () => {
     let finish!: (value: WorkspaceLibrary) => void;
@@ -86,7 +82,6 @@ describe('project library current read ownership', () => {
 describe('project actions library value', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.registered.mockResolvedValue([]);
   });
 
   it('carries the same six fields the hook returns individually', async () => {

@@ -3,6 +3,12 @@ export { normalizeWorkspaceTimestamp } from '../../shared/workspace-access';
 import { platform } from '../../platform';
 import { TRASH_RETENTION_MS } from '../../shared/workspace-git-types';
 import type { WorkspaceAccess } from '../../shared/workspace-access';
+import {
+  readWorkspaceDirectory,
+  readWorkspaceRows,
+  type WorkspaceRow,
+} from '../../db/workspace-directory-read';
+import { listProjectEditFolders } from './project-edit-folders';
 
 export { TRASH_RETENTION_MS };
 
@@ -16,19 +22,6 @@ export interface WorkspaceLibraryEntry {
   trashedAt: number | null;
   access?: WorkspaceAccess;
   rootState?: 'missing' | 'unavailable';
-}
-
-interface WorkspaceRow {
-  id: number;
-  repo_uuid: string | null;
-  name: string;
-  path: string;
-  origin_path: string | null;
-  created_at: number;
-  last_opened_at: number | null;
-  archived_at: number | null;
-  trashed_at: number | null;
-  access_mode?: WorkspaceAccess;
 }
 
 function toEntry(row: WorkspaceRow): WorkspaceLibraryEntry {
@@ -56,7 +49,7 @@ async function repairWorkspaceLifecycleTimestamps(rows: WorkspaceRow[]): Promise
       changed = true;
     }
   }
-  return changed ? platform().db.select<WorkspaceRow[]>('SELECT * FROM workspaces') : rows;
+  return changed ? readWorkspaceRows() : rows;
 }
 
 export function trashDaysRemaining(trashedAt: number | null, now = Date.now()): number {
@@ -64,23 +57,18 @@ export function trashDaysRemaining(trashedAt: number | null, now = Date.now()): 
   return Math.max(0, Math.ceil((trashedAt + TRASH_RETENTION_MS - now) / (24 * 60 * 60 * 1000)));
 }
 
-export async function listWorkspaceLibrary(): Promise<{
+export async function listWorkspaceLibrary(read = readWorkspaceDirectory()): Promise<{
   active: WorkspaceLibraryEntry[];
   archived: WorkspaceLibraryEntry[];
   trashed: WorkspaceLibraryEntry[];
 }> {
-  const [rawRows, incompleteRestores, rootStatus] = await Promise.all([
-    platform().db.select<WorkspaceRow[]>(`SELECT * FROM workspaces`),
-    platform().db.select<Array<{ workspace_id: number; status: string }>>(
-      `SELECT workspace_id, status FROM workspace_sync_restore_locks`
-    ),
-    platform().runtime.getProfile().isElectron ? platform().workspace.rootStatus() : [],
+  const [rawRows, incompleteWorkspaceIds, rootStatus] = await Promise.all([
+    read.rows,
+    read.restoring,
+    read.rootStatus(platform().runtime.getProfile().isElectron),
   ]);
   const rootStates = new Map(rootStatus.map((root) => [root.repoPath, root.state]));
   const rows = await repairWorkspaceLifecycleTimestamps(rawRows);
-  const incompleteWorkspaceIds = new Set(
-    incompleteRestores.filter((row) => row.status !== 'completed').map((row) => row.workspace_id)
-  );
   const managed = rows
     .filter(
       (row) =>
@@ -104,6 +92,11 @@ export async function listWorkspaceLibrary(): Promise<{
     else active.push(entry);
   }
   return { active, archived, trashed };
+}
+
+export function listWorkspaceLibraryAndEditFolders() {
+  const read = readWorkspaceDirectory();
+  return Promise.all([listWorkspaceLibrary(read), listProjectEditFolders({}, read)]);
 }
 
 export async function archiveWorkspace(repoUuid: string): Promise<number> {

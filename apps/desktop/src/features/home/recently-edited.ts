@@ -1,3 +1,4 @@
+import { readWorkspaceRows, type WorkspaceRow } from '../../db/workspace-directory-read';
 import { platform } from '../../platform';
 import type { EntityColorContext } from '../../shared/entity-color-family';
 import { userEntityLabel, type UserEntityLabel } from '@waypoint/user-messages';
@@ -13,10 +14,7 @@ import { isSequencePackageMetaPath } from '../../db/sequence-package';
 import { findEnclosingSequencePackageRoot } from '../../db/sequence-package-io';
 import { pathRelativeToBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import type { TabType } from '../canvas/types';
-import {
-  workspaceCanContributeRecentEdits,
-  type WorkspaceAccess,
-} from '../../shared/workspace-access';
+import { workspaceCanContributeRecentEdits } from '../../shared/workspace-access';
 
 export type RecentlyEditedOpenTarget =
   | { kind: 'entity'; tabType: TabType; entityId: string }
@@ -44,22 +42,19 @@ interface DBCatalogEntityMini {
   workspace_id: number | null;
 }
 
-interface DBWorkspaceRow {
-  id: number;
-  name: string;
-  path: string;
-  last_opened_at?: number;
-  archived_at?: number | null;
-  trashed_at?: number | null;
-  access_mode?: WorkspaceAccess;
+function contributesRecentEdits(row: WorkspaceRow): boolean {
+  return workspaceCanContributeRecentEdits(row.access_mode) && !row.archived_at && !row.trashed_at;
 }
 
-export async function getRecentlyEditedPages(limit: number): Promise<RecentlyEditedItem[]> {
+export async function getRecentlyEditedPages(
+  limit: number,
+  knownWorkspaces?: WorkspaceRow[]
+): Promise<RecentlyEditedItem[]> {
   const db = platform().db;
   const [pageRows, entityRows, workspaceRows] = await Promise.all([
     db.select<DBPageRow[]>('SELECT * FROM pages'),
     db.select<DBCatalogEntityMini[]>('SELECT * FROM catalog_entities'),
-    db.select<DBWorkspaceRow[]>('SELECT * FROM workspaces'),
+    knownWorkspaces ?? readWorkspaceRows(),
   ]);
   const pages = pageRows ?? [];
   const entities = entityRows ?? [];
@@ -69,23 +64,12 @@ export async function getRecentlyEditedPages(limit: number): Promise<RecentlyEdi
   );
   const workspaceById = new Map(workspaces.map((w) => [w.id, w]));
 
-  const isWorkspaceHidden = (workspaceId: number | null | undefined) => {
-    if (workspaceId == null) return false;
-    const workspace = workspaceById.get(workspaceId);
-    return (
-      !!workspace &&
-      (!workspaceCanContributeRecentEdits(workspace.access_mode) ||
-        !!workspace.archived_at ||
-        !!workspace.trashed_at)
-    );
-  };
-
   return pages
     .flatMap((page) => {
       const entity = notebookEntityById.get(page.id);
-      if (isWorkspaceHidden(entity?.workspace_id)) return [];
       const workspace =
         entity?.workspace_id != null ? workspaceById.get(entity.workspace_id) : null;
+      if (workspace && !contributesRecentEdits(workspace)) return [];
       return [
         {
           id: page.id,
@@ -247,18 +231,15 @@ const RECENT_WORKSPACE_SCAN_LIMIT = 5;
 const GIT_COMMIT_SCAN_DEPTH = 30;
 
 export async function getRecentlyEdited(limit: number = 8): Promise<RecentlyEditedItem[]> {
-  const db = platform().db;
-  const workspaceRows = (await db.select<DBWorkspaceRow[]>('SELECT * FROM workspaces')) ?? [];
+  const workspaceRows = (await readWorkspaceRows()) ?? [];
   const recentWorkspaces = workspaceRows
-    .filter(
-      (w) => workspaceCanContributeRecentEdits(w.access_mode) && !w.archived_at && !w.trashed_at
-    )
+    .filter(contributesRecentEdits)
     .sort((a, b) => (b.last_opened_at ?? 0) - (a.last_opened_at ?? 0))
     .slice(0, RECENT_WORKSPACE_SCAN_LIMIT)
     .map((w) => ({ path: w.path, name: w.name }));
 
   const [pages, gitFiles] = await Promise.all([
-    getRecentlyEditedPages(limit),
+    getRecentlyEditedPages(limit, workspaceRows),
     getRecentlyEditedGitFiles(recentWorkspaces, GIT_COMMIT_SCAN_DEPTH),
   ]);
   const catalogRows = await getRecentlyEditedCatalogEntities(
