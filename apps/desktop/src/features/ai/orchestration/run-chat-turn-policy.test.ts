@@ -1,3 +1,4 @@
+import { conversationSummaryFixture } from '../../../test/fixtures/chat-conversation';
 // @vitest-environment jsdom
 import {
   cliConversationMessages,
@@ -394,16 +395,11 @@ describe('useChatStore', () => {
       useChatStore.setState({
         currentConversationId: 'existing-conv',
         conversations: [
-          {
+          conversationSummaryFixture({
             id: 'existing-conv',
             title: 'Existing',
             workspacePath: '/ws',
-            pinned: false,
-            provider: null,
-            model: null,
-            createdAt: 0,
-            updatedAt: 0,
-          },
+          }),
         ],
         messages: existingMessages,
         _convStates: convStates,

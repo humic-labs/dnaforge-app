@@ -1,3 +1,7 @@
+import {
+  conversationRowFixture,
+  conversationSummaryFixture,
+} from '../../../test/fixtures/chat-conversation';
 import { act } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -12,16 +16,9 @@ describe('useChat new-conversation draft lifecycle', () => {
   beforeEach(resetUseChatConversationHarness);
 
   it('creates new conversation', async () => {
-    vi.mocked(db.createConversation).mockResolvedValue({
-      id: 'new-conv',
-      title: 'New conversation',
-      workspace_path: '/ws',
-      pinned: 0,
-      provider: null,
-      model: null,
-      created_at: 0,
-      updated_at: 0,
-    });
+    vi.mocked(db.createConversation).mockResolvedValue(
+      conversationRowFixture({ id: 'new-conv', title: 'New conversation', workspace_path: '/ws' })
+    );
 
     await act(async () => {
       await useChatStore.getState().newConversation('/ws');
@@ -36,16 +33,11 @@ describe('useChat new-conversation draft lifecycle', () => {
     useChatStore.setState({
       currentConversationId: 'empty-conv',
       conversations: [
-        {
+        conversationSummaryFixture({
           id: 'empty-conv',
           title: 'New conversation',
           workspacePath: '/ws',
-          pinned: false,
-          provider: null,
-          model: null,
-          createdAt: 0,
-          updatedAt: 0,
-        },
+        }),
       ],
       messages: [],
       turns: {},
@@ -68,29 +60,17 @@ describe('useChat new-conversation draft lifecycle', () => {
   });
 
   it('creates a new conversation when an empty chat has a visible draft', async () => {
-    vi.mocked(db.createConversation).mockResolvedValue({
-      id: 'draft-conv',
-      title: 'New conversation',
-      workspace_path: '/ws',
-      pinned: 0,
-      provider: null,
-      model: null,
-      created_at: 0,
-      updated_at: 0,
-    });
+    vi.mocked(db.createConversation).mockResolvedValue(
+      conversationRowFixture({ id: 'draft-conv', title: 'New conversation', workspace_path: '/ws' })
+    );
     useChatStore.setState({
       currentConversationId: 'empty-conv',
       conversations: [
-        {
+        conversationSummaryFixture({
           id: 'empty-conv',
           title: 'New conversation',
           workspacePath: '/ws',
-          pinned: false,
-          provider: null,
-          model: null,
-          createdAt: 0,
-          updatedAt: 0,
-        },
+        }),
       ],
       messages: [],
       turns: {},
@@ -112,16 +92,13 @@ describe('useChat new-conversation draft lifecycle', () => {
   });
 
   it('treats an explicit null source as no source instead of materializing the active draft', async () => {
-    vi.mocked(db.createConversation).mockResolvedValue({
-      id: 'blank-after-delete',
-      title: 'New conversation',
-      workspace_path: '/ws',
-      pinned: 0,
-      provider: null,
-      model: null,
-      created_at: 0,
-      updated_at: 0,
-    });
+    vi.mocked(db.createConversation).mockResolvedValue(
+      conversationRowFixture({
+        id: 'blank-after-delete',
+        title: 'New conversation',
+        workspace_path: '/ws',
+      })
+    );
     useChatStore.setState({
       currentConversationId: 'deleted-source',
       conversations: [],
@@ -144,26 +121,22 @@ describe('useChat new-conversation draft lifecycle', () => {
 
   it('materializes a placeholder draft before opening its blank destination', async () => {
     vi.mocked(db.createConversation)
-      .mockResolvedValueOnce({
-        id: 'preserved-draft-conv',
-        title: 'New conversation',
-        workspace_path: '/ws',
-        pinned: 0,
-        provider: null,
-        model: null,
-        created_at: 0,
-        updated_at: 0,
-      })
-      .mockResolvedValueOnce({
-        id: 'blank-destination-conv',
-        title: 'New conversation',
-        workspace_path: '/ws',
-        pinned: 0,
-        provider: null,
-        model: null,
-        created_at: 1,
-        updated_at: 1,
-      });
+      .mockResolvedValueOnce(
+        conversationRowFixture({
+          id: 'preserved-draft-conv',
+          title: 'New conversation',
+          workspace_path: '/ws',
+        })
+      )
+      .mockResolvedValueOnce(
+        conversationRowFixture({
+          id: 'blank-destination-conv',
+          title: 'New conversation',
+          workspace_path: '/ws',
+          created_at: 1,
+          updated_at: 1,
+        })
+      );
     const placeholderDraft = {
       text: 'Keep all of this',
       attachments: [
@@ -209,16 +182,13 @@ describe('useChat new-conversation draft lifecycle', () => {
   });
 
   it('materializes a placeholder draft before switching directly to history', async () => {
-    vi.mocked(db.createConversation).mockResolvedValue({
-      id: 'preserved-draft-conv',
-      title: 'New conversation',
-      workspace_path: '/ws',
-      pinned: 0,
-      provider: null,
-      model: null,
-      created_at: 0,
-      updated_at: 0,
-    });
+    vi.mocked(db.createConversation).mockResolvedValue(
+      conversationRowFixture({
+        id: 'preserved-draft-conv',
+        title: 'New conversation',
+        workspace_path: '/ws',
+      })
+    );
     const placeholderDraft = {
       text: 'Do not orphan this draft',
       attachments: [],
@@ -227,16 +197,11 @@ describe('useChat new-conversation draft lifecycle', () => {
     useChatStore.setState({
       currentConversationId: 'placeholder-conv',
       conversations: [
-        {
+        conversationSummaryFixture({
           id: 'history-conv',
           title: 'Earlier chat',
           workspacePath: '/ws',
-          pinned: false,
-          provider: null,
-          model: null,
-          createdAt: 0,
-          updatedAt: 0,
-        },
+        }),
       ],
       composerDrafts: new Map([['placeholder-conv', placeholderDraft]]),
       _convStates: new Map([['placeholder-conv', createEmptyConversationState()]]),
@@ -266,16 +231,8 @@ describe('useChat new-conversation draft lifecycle', () => {
           resolveMaterialization = resolve;
         })
     );
-    const summary = (id: string) => ({
-      id,
-      title: id,
-      workspacePath: '/ws',
-      pinned: false,
-      provider: null,
-      model: null,
-      createdAt: 0,
-      updatedAt: 0,
-    });
+    const summary = (id: string) =>
+      conversationSummaryFixture({ id, title: id, workspacePath: '/ws' });
     useChatStore.setState({
       currentConversationId: 'placeholder-conv',
       conversations: [summary('history-b'), summary('history-c')],
@@ -294,16 +251,13 @@ describe('useChat new-conversation draft lifecycle', () => {
       workspacePath: '/ws',
     });
     expect(db.createConversation).toHaveBeenCalledTimes(1);
-    resolveMaterialization({
-      id: 'preserved-draft-conv',
-      title: 'New conversation',
-      workspace_path: '/ws',
-      pinned: 0,
-      provider: null,
-      model: null,
-      created_at: 0,
-      updated_at: 0,
-    });
+    resolveMaterialization(
+      conversationRowFixture({
+        id: 'preserved-draft-conv',
+        title: 'New conversation',
+        workspace_path: '/ws',
+      })
+    );
     await Promise.all([first, second]);
 
     const state = useChatStore.getState();
@@ -323,16 +277,8 @@ describe('useChat new-conversation draft lifecycle', () => {
           resolveNew = resolve;
         })
     );
-    const summary = (id: string) => ({
-      id,
-      title: id,
-      workspacePath: '/ws',
-      pinned: false,
-      provider: null,
-      model: null,
-      createdAt: 0,
-      updatedAt: 0,
-    });
+    const summary = (id: string) =>
+      conversationSummaryFixture({ id, title: id, workspacePath: '/ws' });
     useChatStore.setState({
       currentConversationId: 'history-a',
       conversations: [summary('history-a'), summary('history-b')],
@@ -347,16 +293,15 @@ describe('useChat new-conversation draft lifecycle', () => {
       sourceConversationId: 'history-a',
     });
     await useChatStore.getState().switchConversation('history-b');
-    resolveNew({
-      id: 'late-blank',
-      title: 'New conversation',
-      workspace_path: '/ws',
-      pinned: 0,
-      provider: null,
-      model: null,
-      created_at: 1,
-      updated_at: 1,
-    });
+    resolveNew(
+      conversationRowFixture({
+        id: 'late-blank',
+        title: 'New conversation',
+        workspace_path: '/ws',
+        created_at: 1,
+        updated_at: 1,
+      })
+    );
     await slowNew;
 
     const state = useChatStore.getState();
@@ -375,16 +320,7 @@ describe('useChat new-conversation draft lifecycle', () => {
     useChatStore.setState({
       currentConversationId: 'source',
       conversations: [
-        {
-          id: 'source',
-          title: 'Source',
-          workspacePath: '/ws',
-          pinned: false,
-          provider: null,
-          model: null,
-          createdAt: 0,
-          updatedAt: 0,
-        },
+        conversationSummaryFixture({ id: 'source', title: 'Source', workspacePath: '/ws' }),
       ],
       _convStates: new Map([
         [
@@ -404,16 +340,15 @@ describe('useChat new-conversation draft lifecycle', () => {
       sourceConversationId: 'source',
     });
     await vi.waitFor(() => expect(db.createConversation).toHaveBeenCalledTimes(1));
-    resolveNew({
-      id: 'single-blank',
-      title: 'New conversation',
-      workspace_path: '/ws',
-      pinned: 0,
-      provider: null,
-      model: null,
-      created_at: 2,
-      updated_at: 2,
-    });
+    resolveNew(
+      conversationRowFixture({
+        id: 'single-blank',
+        title: 'New conversation',
+        workspace_path: '/ws',
+        created_at: 2,
+        updated_at: 2,
+      })
+    );
 
     await expect(Promise.all([shortcutNew, historyNew])).resolves.toEqual([
       'single-blank',
@@ -428,29 +363,21 @@ describe('useChat new-conversation draft lifecycle', () => {
   });
 
   it('creates a new conversation when the empty chat belongs to another workspace', async () => {
-    vi.mocked(db.createConversation).mockResolvedValue({
-      id: 'other-workspace-conv',
-      title: 'New conversation',
-      workspace_path: '/new-workspace',
-      pinned: 0,
-      provider: null,
-      model: null,
-      created_at: 0,
-      updated_at: 0,
-    });
+    vi.mocked(db.createConversation).mockResolvedValue(
+      conversationRowFixture({
+        id: 'other-workspace-conv',
+        title: 'New conversation',
+        workspace_path: '/new-workspace',
+      })
+    );
     useChatStore.setState({
       currentConversationId: 'empty-conv',
       conversations: [
-        {
+        conversationSummaryFixture({
           id: 'empty-conv',
           title: 'New conversation',
           workspacePath: '/old-workspace',
-          pinned: false,
-          provider: null,
-          model: null,
-          createdAt: 0,
-          updatedAt: 0,
-        },
+        }),
       ],
       messages: [],
       turns: {},

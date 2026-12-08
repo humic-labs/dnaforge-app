@@ -1,3 +1,4 @@
+import { conversationSummaryFixture } from '../../../test/fixtures/chat-conversation';
 // @vitest-environment jsdom
 import {
   configuredAnthropicSettings,
@@ -123,16 +124,11 @@ describe('useChatStore', () => {
       useChatStore.setState({
         currentConversationId: 'existing-conv',
         conversations: [
-          {
+          conversationSummaryFixture({
             id: 'existing-conv',
             title: 'Test',
             workspacePath: '/workspace',
-            pinned: false,
-            provider: null,
-            model: null,
-            createdAt: 0,
-            updatedAt: 0,
-          },
+          }),
         ],
         _convStates: convStates,
       });

@@ -1,3 +1,4 @@
+import { conversationSummaryFixture } from '../../../test/fixtures/chat-conversation';
 import { describe, expect, it } from 'vitest';
 import type { ConversationSummary } from './chat-store-types';
 import {
@@ -5,16 +6,8 @@ import {
   orderConversationSummaries,
 } from './chat-conversation-list';
 
-const summary = (id: string, title = id): ConversationSummary => ({
-  id,
-  title,
-  workspacePath: '/workspace',
-  pinned: false,
-  provider: null,
-  model: null,
-  createdAt: 0,
-  updatedAt: 0,
-});
+const summary = (id: string, title = id): ConversationSummary =>
+  conversationSummaryFixture({ id, title, workspacePath: '/workspace' });
 
 describe('mergeLoadedConversationSummaries', () => {
   it('preserves local add, delete, rename, and pin mutations from a delayed load', () => {

@@ -1,3 +1,4 @@
+import { conversationRowFixture } from '../../test/fixtures/chat-conversation';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, cleanup, waitFor, within } from '@testing-library/react';
 import type { DBEntityReference } from '../../db/entity-references';
@@ -64,16 +65,13 @@ function makePicker(overrides: Partial<PendingAskAiPicker> = {}): PendingAskAiPi
 }
 
 function makeConv(id: string, updatedAt: number, title = id): DBConversation {
-  return {
+  return conversationRowFixture({
     id,
     title,
     workspace_path: '/ws/proj',
-    pinned: 0,
-    provider: null,
-    model: null,
     created_at: updatedAt,
     updated_at: updatedAt,
-  };
+  });
 }
 
 function makeMsg(
