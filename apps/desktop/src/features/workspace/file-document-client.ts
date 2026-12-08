@@ -156,7 +156,7 @@ export class FileDocumentClient {
     this.accept(snapshot, !this.error || this.content === snapshot.content);
   }
 
-  load(fallback?: string): Promise<void> {
+  load(fallback?: string | (() => Promise<string | null>)): Promise<void> {
     if (this.loading) return this.loading;
     const loading = this.loadCurrent(fallback).finally(() => {
       if (this.loading === loading) this.loading = null;
@@ -165,7 +165,7 @@ export class FileDocumentClient {
     return loading;
   }
 
-  private async loadCurrent(fallback?: string): Promise<void> {
+  private async loadCurrent(fallback?: string | (() => Promise<string | null>)): Promise<void> {
     await waitForNativeFileDocumentReadiness();
     subscribeNativeDocuments();
     await this.flush();
@@ -175,29 +175,19 @@ export class FileDocumentClient {
       target: documentId ? { documentId } : { path: this.filePath },
       projection: 'document',
       operation: defaultFileInspectOperation(),
+      refreshClean: true,
     });
     if (documentId && snapshot.documentId !== documentId && !this.isTableActivation(snapshot))
       throw new Error(
         'FILE_DOCUMENT_BINDING_CHANGED: The native document identity no longer matches this view.'
       );
-    const current =
-      !snapshot.dirty &&
-      snapshot.ready &&
-      !snapshot.recoveryId &&
-      snapshot.owner?.runtime !== 'unsupported'
-        ? await platform().fs.fileDocument({
-            target: { documentId: snapshot.documentId },
-            operation: { kind: 'reload' },
-            expectedRevision: snapshot.revision,
-            projection: 'document',
-          })
-        : snapshot;
-    clients.set(current.path, this);
-    this.accept(current, true);
+    this.accept(snapshot, true);
     if (snapshot.content === null && fallback !== undefined) {
-      this.content = fallback;
-      this.persistedContent = fallback;
-      this.diskContent = fallback;
+      const text = typeof fallback === 'function' ? await fallback() : fallback;
+      if (this.snapshot !== snapshot) return;
+      this.content = text;
+      this.persistedContent = text;
+      this.diskContent = text;
     }
   }
 

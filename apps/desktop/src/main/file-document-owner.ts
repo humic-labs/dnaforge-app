@@ -271,6 +271,7 @@ export class NativeFileDocumentOwner {
     admission.assertCurrent();
     this.assertUnprotected(admission.path);
     await this.options.beforeExecute?.(admission.path, client);
+    const alreadyOpen = this.documents.has(admission.path);
     const document = await this.open(admission);
     if ('documentId' in request.target && request.target.documentId !== document.documentId)
       throw new Error(
@@ -308,6 +309,18 @@ export class NativeFileDocumentOwner {
         admission.readOnly ||
         Boolean(document.reason) ||
         document.tablePackage?.status === 'pending-promotion';
+      if (
+        client === 'renderer' &&
+        request.projection === 'document' &&
+        request.refreshClean &&
+        request.operation.kind === 'inspect' &&
+        alreadyOpen &&
+        !this.dirty(document) &&
+        !document.recovery
+      ) {
+        await this.reload(document, admission);
+        return this.publish(document);
+      }
       if (reading)
         return this.snapshot(
           document,
@@ -364,15 +377,7 @@ export class NativeFileDocumentOwner {
         return { ...this.snapshot(document), saveCaptureId };
       }
       if (request.operation.kind === 'reload') {
-        if (this.dirty(document))
-          throw new Error('DIRTY_FILE_DRAFT: Save or discard before reloading.');
-        if (document.saves.size > 0)
-          throw new Error('FILE_DOCUMENT_BUSY: Wait for the captured save before reloading.');
-        const revision = document.revision + 1;
-        const loaded = await this.load(admission, document.documentId);
-        loaded.revision = revision;
-        loaded.persistedRevision = revision;
-        Object.assign(document, loaded, { requests: document.requests, tail: document.tail });
+        await this.reload(document, admission);
       } else {
         await this.commitDraft(document.documentId, async () => {
           const candidate = {
@@ -634,6 +639,21 @@ export class NativeFileDocumentOwner {
       )
     );
     this.listeners.clear();
+  }
+
+  private async reload(
+    document: WorkingCopy,
+    admission: NativeFileDocumentAdmission
+  ): Promise<void> {
+    if (this.dirty(document))
+      throw new Error('DIRTY_FILE_DRAFT: Save or discard before reloading.');
+    if (document.saves.size > 0)
+      throw new Error('FILE_DOCUMENT_BUSY: Wait for the captured save before reloading.');
+    const revision = document.revision + 1;
+    const loaded = await this.load(admission, document.documentId);
+    loaded.revision = revision;
+    loaded.persistedRevision = revision;
+    Object.assign(document, loaded, { requests: document.requests, tail: document.tail });
   }
 
   private async open(admission: NativeFileDocumentAdmission): Promise<WorkingCopy> {
