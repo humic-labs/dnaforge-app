@@ -1,76 +1,17 @@
-import { useState, useCallback, useRef } from 'react';
+import { useTableResize, type CommitSize } from './useTableResize';
 
 export const MIN_ROW_HEIGHT = 20;
+const row = { coordinate: 'clientY', minimum: MIN_ROW_HEIGHT, defaultSize: undefined } as const;
 
-interface UseRowResizeOptions {
+export function useRowResize({
+  rowHeights,
+  onRowResize,
+}: {
   rowHeights: Record<number, number>;
-  onRowResize?: (row: number, height: number) => void;
-}
-
-interface UseRowResizeReturn {
-  getRowHeight: (rowIndex: number) => number | undefined;
-  resizingRow: number | null;
-  handleRowResizeStart: (rowIndex: number, e: React.PointerEvent | React.MouseEvent) => void;
-}
-
-export function useRowResize({ rowHeights, onRowResize }: UseRowResizeOptions): UseRowResizeReturn {
-  const [resizingRow, setResizingRow] = useState<number | null>(null);
-  const [dragPreviewHeight, setDragPreviewHeight] = useState<number | null>(null);
-  const resizeStartY = useRef<number>(0);
-  const resizeStartHeight = useRef<number>(0);
-  const latestHeightRef = useRef<number>(0);
-
-  const getRowHeight = useCallback(
-    (rowIndex: number) => {
-      if (resizingRow === rowIndex && dragPreviewHeight != null) {
-        return dragPreviewHeight;
-      }
-      return rowHeights[rowIndex];
-    },
-    [rowHeights, resizingRow, dragPreviewHeight]
-  );
-
-  const handleRowResizeStart = useCallback(
-    (rowIndex: number, e: React.PointerEvent | React.MouseEvent) => {
-      e.preventDefault();
-      e.stopPropagation();
-
-      const rowEl = (e.currentTarget as HTMLElement)?.closest('tr');
-      const currentRendered = rowEl ? rowEl.getBoundingClientRect().height : MIN_ROW_HEIGHT;
-      const startHeight = rowHeights[rowIndex] ?? currentRendered;
-      setResizingRow(rowIndex);
-      setDragPreviewHeight(startHeight);
-      resizeStartY.current = e.clientY;
-      resizeStartHeight.current = startHeight;
-      latestHeightRef.current = startHeight;
-
-      const handlePointerMove = (moveEvent: PointerEvent) => {
-        const delta = moveEvent.clientY - resizeStartY.current;
-        const newHeight = Math.max(MIN_ROW_HEIGHT, resizeStartHeight.current + delta);
-        latestHeightRef.current = newHeight;
-        setDragPreviewHeight(newHeight);
-      };
-
-      const handlePointerUp = () => {
-        const finalHeight = latestHeightRef.current;
-        setResizingRow(null);
-        setDragPreviewHeight(null);
-        document.removeEventListener('pointermove', handlePointerMove);
-        document.removeEventListener('pointerup', handlePointerUp);
-        document.removeEventListener('mousemove', handlePointerMove as EventListener);
-        document.removeEventListener('mouseup', handlePointerUp);
-        onRowResize?.(rowIndex, finalHeight);
-      };
-
-      document.addEventListener('pointermove', handlePointerMove);
-      document.addEventListener('pointerup', handlePointerUp);
-      document.addEventListener('mousemove', handlePointerMove as EventListener);
-      document.addEventListener('mouseup', handlePointerUp);
-    },
-    [rowHeights, onRowResize]
-  );
-
-  return { getRowHeight, resizingRow, handleRowResizeStart };
+  onRowResize?: CommitSize;
+}) {
+  const { getSize, start, resizingIndex } = useTableResize(row, rowHeights, onRowResize);
+  return { getRowHeight: getSize, resizingRow: resizingIndex, handleRowResizeStart: start };
 }
 
 export interface AutoFitOptions {
