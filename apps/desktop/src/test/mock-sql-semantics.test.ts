@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { getCurrentSequenceFileForDocumentId } from '../db/workspace-catalog';
 import { initPlatform } from '../platform';
-import { clearMockData, MockDatabaseModule, seedMockData } from './platform-mocks';
+import { clearMockData, browserMemoryDatabase as db, seedMockData } from './platform-mocks';
 
 describe('browser SQL fixture unsupported operations', () => {
   beforeEach(async () => {
@@ -13,7 +13,6 @@ describe('browser SQL fixture unsupported operations', () => {
   it.each(['owner', 'insert'] as const)(
     'returns SQLite-null project lifecycle fields after %s creation',
     async (route) => {
-      const db = await MockDatabaseModule.load('sqlite:waypoint-mock.db');
       const path = '/mock/test/reference-owner';
       if (route === 'owner') await db.ensureWorkspaceOwner(path);
       else await db.execute('INSERT INTO workspaces (path) VALUES (?)', [path]);
@@ -27,13 +26,11 @@ describe('browser SQL fixture unsupported operations', () => {
   );
 
   it('refuses BEGIN/ROLLBACK instead of reporting a successful no-op', async () => {
-    const db = await MockDatabaseModule.load('sqlite:waypoint-mock.db');
     await expect(db.execute('BEGIN TRANSACTION')).rejects.toThrow(/refusing transactional SQL/i);
     await expect(db.execute('ROLLBACK')).rejects.toThrow(/refusing transactional SQL/i);
   });
 
   it('refuses INSERT OR IGNORE instead of treating the first column as the key', async () => {
-    const db = await MockDatabaseModule.load('sqlite:waypoint-mock.db');
     seedMockData('message_references', [{ message_id: 'm1', reference_id: 'r1', position: 0 }]);
     await expect(
       db.execute(
