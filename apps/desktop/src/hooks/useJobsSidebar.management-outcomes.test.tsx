@@ -199,7 +199,6 @@ const events = (action: string, stage = 'request') =>
 function renderJobs(value = managed()) {
   live = value;
   const props: Parameters<typeof useJobsSidebar>[0] = {
-    activeView: 'jobs',
     hostedWorkspaceId: null,
     managedOperationsSnapshot: value,
   };
