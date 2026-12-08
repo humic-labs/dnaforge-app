@@ -1,3 +1,4 @@
+import { isImmutableRecordKind, isRecordObject } from './codec-validation';
 import { parseStrictCanonicalJson } from './canonical-json';
 import type {
   CanonicalRecordError,
@@ -26,7 +27,7 @@ export function decodeCanonicalRecord(
   input: unknown
 ): Result<DecodedCanonicalRecord, CanonicalRecordError> {
   if (
-    !isPlainRecord(input) ||
+    !isRecordObject(input) ||
     !isImmutableRecordKind(input.kind) ||
     typeof input.id !== 'string' ||
     typeof input.canonicalJson !== 'string'
@@ -41,7 +42,7 @@ export function decodeCanonicalRecord(
     return { ok: false, error: { kind: 'invalid-canonical-json', recordKind: input.kind } };
   }
   const body: unknown = JSON.parse(canonical.value);
-  if (!isPlainRecord(body) || !Number.isSafeInteger(body.formatVersion)) {
+  if (!isRecordObject(body) || !Number.isSafeInteger(body.formatVersion)) {
     return { ok: false, error: { kind: 'invalid-record-body', recordKind: input.kind } };
   }
   if (typeof body.formatVersion !== 'number') {
@@ -81,24 +82,8 @@ function immutableMismatch(
   return { ok: false, error: { kind: 'immutable-record-mismatch', recordKind, id } };
 }
 
-function isImmutableRecordKind(value: unknown): value is ImmutableRecordKind {
-  return (
-    value === 'resource-state' ||
-    value === 'resource-revision' ||
-    value === 'workspace-resource-map-node' ||
-    value === 'workspace-path-map-node' ||
-    value === 'workspace-version' ||
-    value === 'operation-receipt' ||
-    value === 'recovery-candidate'
-  );
-}
-
 function isWorkspaceIndexRecordKind(
   value: ImmutableRecordKind
 ): value is 'workspace-resource-map-node' | 'workspace-path-map-node' {
   return value === 'workspace-resource-map-node' || value === 'workspace-path-map-node';
-}
-
-function isPlainRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }

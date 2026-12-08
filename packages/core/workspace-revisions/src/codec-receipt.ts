@@ -1,3 +1,9 @@
+import {
+  hasExactKeys,
+  invalidBody,
+  isImmutableRecordKind,
+  isRecordObject,
+} from './codec-validation';
 import { canonicalize } from './canonical-json';
 import { decodeCanonicalRecord } from './codec-record';
 import type { CanonicalImportError, DecodedCanonicalRecord } from './codec-types';
@@ -26,7 +32,6 @@ import {
 import { deepFreeze } from './immutable';
 import type {
   Conflict,
-  ImmutableRecordKind,
   ImmutableRecordWrite,
   MutationEffects,
   MutationError,
@@ -51,8 +56,8 @@ export function decodeOperationReceipt(
     !hasExactKeys(body, ['formatVersion', 'operationId', 'request', 'result']) ||
     body.formatVersion !== 2 ||
     typeof body.operationId !== 'string' ||
-    !isPlainRecord(body.request) ||
-    !isPlainRecord(body.result) ||
+    !isRecordObject(body.request) ||
+    !isRecordObject(body.result) ||
     'operationId' in body.request ||
     body.request.workspaceId !== context.workspaceId
   ) {
@@ -99,9 +104,9 @@ function decodeReplay(
     case 'changed': {
       if (
         !hasExactKeys(body, ['outcome', 'version', 'effects', 'refAdvance', 'recordWrites']) ||
-        !isPlainRecord(body.version) ||
-        !isPlainRecord(body.effects) ||
-        !isPlainRecord(body.refAdvance)
+        !isRecordObject(body.version) ||
+        !isRecordObject(body.effects) ||
+        !isRecordObject(body.refAdvance)
       ) {
         return null;
       }
@@ -148,7 +153,7 @@ function decodeReplay(
       });
     }
     case 'rejected': {
-      if (!hasExactKeys(body, ['outcome', 'error', 'recordWrites']) || !isPlainRecord(body.error)) {
+      if (!hasExactKeys(body, ['outcome', 'error', 'recordWrites']) || !isRecordObject(body.error)) {
         return null;
       }
       const error = decodeReplayError(body.error);
@@ -157,7 +162,7 @@ function decodeReplay(
     case 'recovery-candidate': {
       if (
         !hasExactKeys(body, ['outcome', 'candidate', 'recordWrites']) ||
-        !isPlainRecord(body.candidate)
+        !isRecordObject(body.candidate)
       ) {
         return null;
       }
@@ -192,7 +197,7 @@ function decodeReceiptRecordWrites(
   const seen = new Set<string>();
   for (const candidate of value) {
     if (
-      !isPlainRecord(candidate) ||
+      !isRecordObject(candidate) ||
       !hasExactKeys(candidate, ['kind', 'id', 'canonicalJson']) ||
       !isImmutableRecordKind(candidate.kind) ||
       candidate.kind === 'operation-receipt' ||
@@ -298,7 +303,7 @@ function decodeNullableVersionId(value: unknown): WorkspaceVersionId | null | un
 }
 
 function decodeConflict(value: unknown): Conflict | null {
-  if (!isPlainRecord(value) || typeof value.kind !== 'string') return null;
+  if (!isRecordObject(value) || typeof value.kind !== 'string') return null;
   if (value.kind === 'ref-head-mismatch') {
     if (!hasExactKeys(value, ['kind', 'expected', 'actual'])) return null;
     const expected = decodeNullableVersionId(value.expected);
@@ -391,40 +396,4 @@ function decodeReceiptCandidate(
   const actual = canonicalize(value);
   const expected = canonicalize(record.view);
   return actual.ok && expected.ok && actual.value === expected.value ? record.view : null;
-}
-
-function invalidBody(recordKind: ImmutableRecordKind): Result<never, CanonicalImportError> {
-  return { ok: false, error: { kind: 'invalid-record-body', recordKind } };
-}
-
-function hasExactKeys(
-  value: Readonly<Record<string, unknown>>,
-  expected: readonly string[]
-): boolean {
-  const actual = Object.keys(value).sort(deterministicCompare);
-  const sortedExpected = [...expected].sort(deterministicCompare);
-  return (
-    actual.length === sortedExpected.length &&
-    actual.every((key, index) => key === sortedExpected[index])
-  );
-}
-
-function isImmutableRecordKind(value: unknown): value is ImmutableRecordKind {
-  return (
-    value === 'resource-state' ||
-    value === 'resource-revision' ||
-    value === 'workspace-version' ||
-    value === 'operation-receipt' ||
-    value === 'recovery-candidate' ||
-    value === 'workspace-resource-map-node' ||
-    value === 'workspace-path-map-node'
-  );
-}
-
-function isPlainRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function deterministicCompare(left: string, right: string): number {
-  return left < right ? -1 : left > right ? 1 : 0;
 }

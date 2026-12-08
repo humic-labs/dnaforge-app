@@ -1,19 +1,22 @@
+import {
+  decodeBlob,
+  decodeSortedIds,
+  hasExactKeys,
+  invalidBody,
+  isRecordObject,
+} from './codec-validation';
 import type { CanonicalImportError, DecodedCanonicalRecord } from './codec-types';
 import type { ResourceRevisionRecord } from './graph';
-import type { BlobRef } from './hash';
 import {
-  parseBlobHash,
   parseMemberId,
   parseResourceId,
   parseResourceRevisionId,
   parseResourceStateHash,
-  type ResourceRevisionId,
   type Result,
 } from './identity';
 import type {
   CanonicalMap,
   CanonicalValue,
-  ImmutableRecordKind,
   ResourceMemberInput,
   ResourceOrigin,
 } from './types';
@@ -46,7 +49,7 @@ export function decodeResourceState(
     ) {
       return invalidBody('resource-state');
     }
-    const blob = decodeBlob(body.blob);
+    const blob = decodeBlob(body.blob, isRecordObject);
     if (!blob) return invalidBody('resource-state');
     const state = defineResourceState({
       layout: 'file',
@@ -131,7 +134,7 @@ export function decodeResourceRevision(
     body.stateHash === null
       ? { ok: true as const, value: null }
       : parseResourceStateHash(body.stateHash);
-  const parentIds = decodeResourceRevisionIds(body.parentIds);
+  const parentIds = decodeSortedIds(body.parentIds, parseResourceRevisionId);
   const origin = decodeOrigin(body.origin);
   const id = parseResourceRevisionId(decoded.id);
   if (!resourceId.ok || !stateHash.ok || !parentIds || !origin.ok || !id.ok) {
@@ -158,7 +161,7 @@ export function decodeResourceRevision(
 
 function decodeMember(value: unknown): ResourceMemberInput | null {
   if (
-    !isPlainRecord(value) ||
+    !isRecordObject(value) ||
     !hasExactKeys(value, [
       'memberId',
       'relativePath',
@@ -174,7 +177,7 @@ function decodeMember(value: unknown): ResourceMemberInput | null {
   }
   const memberId = parseMemberId(value.memberId);
   const relativePath = parseResourcePath(value.relativePath);
-  const blob = decodeBlob(value.blob);
+  const blob = decodeBlob(value.blob, isRecordObject);
   const metadata = decodeOptionalMetadata(value.materialMetadata);
   if (!memberId.ok || !relativePath.ok || !blob || !metadata.ok) return null;
   return Object.freeze({
@@ -186,24 +189,9 @@ function decodeMember(value: unknown): ResourceMemberInput | null {
   });
 }
 
-function decodeBlob(value: unknown): BlobRef | null {
-  if (
-    !isPlainRecord(value) ||
-    !hasExactKeys(value, ['hash', 'byteLength']) ||
-    typeof value.hash !== 'string' ||
-    typeof value.byteLength !== 'number' ||
-    !Number.isSafeInteger(value.byteLength) ||
-    value.byteLength < 0
-  ) {
-    return null;
-  }
-  const hash = parseBlobHash(value.hash);
-  return hash.ok ? Object.freeze({ hash: hash.value, byteLength: value.byteLength }) : null;
-}
-
 function decodeOrigin(value: unknown): Result<ResourceOrigin | null, null> {
   if (value === null) return { ok: true, value: null };
-  if (!isPlainRecord(value) || typeof value.kind !== 'string') {
+  if (!isRecordObject(value) || typeof value.kind !== 'string') {
     return { ok: false, error: null };
   }
   if (value.kind === 'created' && hasExactKeys(value, ['kind'])) {
@@ -218,7 +206,7 @@ function decodeOrigin(value: unknown): Result<ResourceOrigin | null, null> {
   ) {
     return { ok: false, error: null };
   }
-  const sources = decodeResourceRevisionIds(value.sources);
+  const sources = decodeSortedIds(value.sources, parseResourceRevisionId);
   const first = sources?.[0];
   if (!sources || !first) return { ok: false, error: null };
   const nonEmptySources: Extract<ResourceOrigin, { kind: 'derived' }>['sources'] = [
@@ -235,51 +223,20 @@ function decodeOrigin(value: unknown): Result<ResourceOrigin | null, null> {
   };
 }
 
-function decodeResourceRevisionIds(values: readonly unknown[]): ResourceRevisionId[] | null {
-  const result: ResourceRevisionId[] = [];
-  let prior: string | null = null;
-  for (const value of values) {
-    if (typeof value !== 'string') return null;
-    const parsed = parseResourceRevisionId(value);
-    if (!parsed.ok || (prior !== null && deterministicCompare(prior, parsed.value) >= 0)) {
-      return null;
-    }
-    prior = parsed.value;
-    result.push(parsed.value);
-  }
-  return result;
-}
-
 function decodeOptionalMetadata(value: unknown): Result<CanonicalMap | undefined, null> {
   if (value === undefined) return { ok: true, value: undefined };
   return isCanonicalMap(value) ? { ok: true, value } : { ok: false, error: null };
 }
 
 function isCanonicalMap(value: unknown): value is CanonicalMap {
-  return isPlainRecord(value) && Object.values(value).every(isCanonicalValue);
+  return isRecordObject(value) && Object.values(value).every(isCanonicalValue);
 }
 
 function isCanonicalValue(value: unknown): value is CanonicalValue {
   if (value === null || typeof value === 'boolean' || typeof value === 'string') return true;
   if (typeof value === 'number') return Number.isSafeInteger(value) && !Object.is(value, -0);
   if (Array.isArray(value)) return value.every(isCanonicalValue);
-  return isPlainRecord(value) && Object.values(value).every(isCanonicalValue);
-}
-
-function invalidBody(recordKind: ImmutableRecordKind): Result<never, CanonicalImportError> {
-  return { ok: false, error: { kind: 'invalid-record-body', recordKind } };
-}
-
-function hasExactKeys(
-  value: Readonly<Record<string, unknown>>,
-  expected: readonly string[]
-): boolean {
-  const actual = Object.keys(value).sort(deterministicCompare);
-  const sortedExpected = [...expected].sort(deterministicCompare);
-  return (
-    actual.length === sortedExpected.length &&
-    actual.every((key, index) => key === sortedExpected[index])
-  );
+  return isRecordObject(value) && Object.values(value).every(isCanonicalValue);
 }
 
 function isOriginRelation(
@@ -293,12 +250,4 @@ function isOriginRelation(
     value === 'merge' ||
     value === 'lossy-conversion'
   );
-}
-
-function isPlainRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function deterministicCompare(left: string, right: string): number {
-  return left < right ? -1 : left > right ? 1 : 0;
 }

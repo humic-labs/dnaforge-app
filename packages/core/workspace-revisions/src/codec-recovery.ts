@@ -1,3 +1,10 @@
+import {
+  decodeBlob,
+  deterministicCompare,
+  hasExactKeys,
+  invalidBody,
+  isPlainRecord,
+} from './codec-validation';
 import type { CanonicalImportError, DecodedCanonicalRecord } from './codec-types';
 import type {
   RecoveryCandidateRecord,
@@ -5,7 +12,6 @@ import type {
   WorkspaceVersionRecord,
 } from './graph';
 import {
-  parseBlobHash,
   parseOperationId,
   parseRecoveryCandidateId,
   parseResourceId,
@@ -15,7 +21,6 @@ import {
   type WorkspaceId,
   type WorkspaceVersionId,
 } from './identity';
-import type { ImmutableRecordKind } from './types';
 import { parseWorkspacePath } from './path';
 import { isValidCanonicalText } from './unicode';
 
@@ -164,8 +169,8 @@ function isRecoveryPayload(value: unknown): boolean {
     hasExactKeys(value, ['role', 'mediaType', 'blob']) &&
     (value.role === 'observed-bytes' || value.role === 'supporting-file') &&
     typeof value.mediaType === 'string' &&
-    isValidText(value.mediaType) &&
-    decodeBlob(value.blob) !== null
+    isValidCanonicalText(value.mediaType) &&
+    decodeBlob(value.blob, isPlainRecord) !== null
   );
 }
 
@@ -177,7 +182,7 @@ function isRecoveryFailure(value: unknown): boolean {
       value.kind === 'identity-conflict' ||
       value.kind === 'materialization-conflict') &&
     typeof value.code === 'string' &&
-    isValidText(value.code)
+    isValidCanonicalText(value.code)
   );
 }
 
@@ -198,51 +203,4 @@ function isWorkspaceAncestor(
     pending.push(...version.view.parentIds);
   }
   return false;
-}
-
-function decodeBlob(
-  value: unknown
-): { readonly hash: import('./identity').BlobHash; readonly byteLength: number } | null {
-  if (
-    !isPlainRecord(value) ||
-    !hasExactKeys(value, ['hash', 'byteLength']) ||
-    typeof value.hash !== 'string' ||
-    typeof value.byteLength !== 'number' ||
-    !Number.isSafeInteger(value.byteLength) ||
-    value.byteLength < 0
-  ) {
-    return null;
-  }
-  const hash = parseBlobHash(value.hash);
-  return hash.ok ? Object.freeze({ hash: hash.value, byteLength: value.byteLength }) : null;
-}
-
-function invalidBody(recordKind: ImmutableRecordKind): Result<never, CanonicalImportError> {
-  return { ok: false, error: { kind: 'invalid-record-body', recordKind } };
-}
-
-function hasExactKeys(
-  value: Readonly<Record<string, unknown>>,
-  expected: readonly string[]
-): boolean {
-  const actual = Object.keys(value).sort(deterministicCompare);
-  const sortedExpected = [...expected].sort(deterministicCompare);
-  return (
-    actual.length === sortedExpected.length &&
-    actual.every((key, index) => key === sortedExpected[index])
-  );
-}
-
-function isValidText(value: string): boolean {
-  return isValidCanonicalText(value);
-}
-
-function isPlainRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
-  const prototype = Object.getPrototypeOf(value);
-  return prototype === Object.prototype || prototype === null;
-}
-
-function deterministicCompare(left: string, right: string): number {
-  return left < right ? -1 : left > right ? 1 : 0;
 }

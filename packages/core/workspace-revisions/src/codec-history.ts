@@ -1,3 +1,4 @@
+import { deterministicCompare } from './codec-validation';
 import type { CanonicalImportError } from './codec-types';
 import type { RevisionGraphData } from './graph';
 import type { ResourceRevisionId, Result, WorkspaceVersionId } from './identity';
@@ -113,8 +114,4 @@ function invalidWorkspaceTransition(
 
 function invalidWorkspaceMerge(versionId: WorkspaceVersionId): Result<never, CanonicalImportError> {
   return { ok: false, error: { kind: 'invalid-workspace-merge', versionId } };
-}
-
-function deterministicCompare(left: string, right: string): number {
-  return left < right ? -1 : left > right ? 1 : 0;
 }

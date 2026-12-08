@@ -1,3 +1,9 @@
+import {
+  deterministicCompare,
+  hasExactKeys,
+  isImmutableRecordKind,
+  isPlainRecord,
+} from './codec-validation';
 import { classifyImmutableReplay, decodeCanonicalRecord } from './codec-record';
 import { decodeOperationReceipt } from './codec-receipt';
 import { decodeResourceRevision, decodeResourceState } from './codec-resource';
@@ -36,7 +42,7 @@ import {
   type Result,
   type WorkspaceVersionId,
 } from './identity';
-import type { ImmutableRecordKind, RevisionGraph } from './types';
+import type { RevisionGraph } from './types';
 import { revisionHistoryIndexesFrom } from './graph-history';
 import type { ResourceStateRecord } from './resource-state';
 import {
@@ -434,38 +440,4 @@ function decodeRefs(values: readonly unknown[]): CanonicalRef[] | null {
     refs.push({ name: value.name, head: value.head });
   }
   return refs;
-}
-
-function hasExactKeys(
-  value: Readonly<Record<string, unknown>>,
-  expected: readonly string[]
-): boolean {
-  const actual = Object.keys(value).sort(deterministicCompare);
-  const sortedExpected = [...expected].sort(deterministicCompare);
-  return (
-    actual.length === sortedExpected.length &&
-    actual.every((key, index) => key === sortedExpected[index])
-  );
-}
-
-function isImmutableRecordKind(value: unknown): value is ImmutableRecordKind {
-  return (
-    value === 'resource-state' ||
-    value === 'resource-revision' ||
-    value === 'workspace-version' ||
-    value === 'operation-receipt' ||
-    value === 'recovery-candidate' ||
-    value === 'workspace-resource-map-node' ||
-    value === 'workspace-path-map-node'
-  );
-}
-
-function isPlainRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
-  const prototype = Object.getPrototypeOf(value);
-  return prototype === Object.prototype || prototype === null;
-}
-
-function deterministicCompare(left: string, right: string): number {
-  return left < right ? -1 : left > right ? 1 : 0;
 }
