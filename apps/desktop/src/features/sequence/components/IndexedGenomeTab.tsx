@@ -65,7 +65,6 @@ import type { Annotation } from '@waypoint/sequence-utils';
 import { SequenceContextMenu } from '@waypoint/ui-components';
 import { matchesShortcut } from '@waypoint/ui-components/keyboard';
 import type { IndexedGenomeAnnotationMapperPolicy } from './IndexedGenomeViewer';
-import { buildIndexedGenomeScene, type IndexedGenomeSceneViewport } from './indexed-genome-scene';
 import { computeLoadPhase } from './indexed-genome-load-phase';
 import { useAssemblyAnnotationFeatures } from './useAssemblyAnnotationFeatures';
 import { assemblyOverviewTextureReadRequestForAssembly } from './useAssemblyOverviewTexture';
@@ -2476,31 +2475,6 @@ export function IndexedGenomeTab({ tab, isActive = true }: IndexedGenomeTabProps
     },
     [assembly, canNavigate, displayedChrom, length, liveSession, selectMutationVariant]
   );
-  const sceneViewport = useMemo<IndexedGenomeSceneViewport | null>(() => {
-    if (length <= 0) return null;
-    return {
-      chrom: displayedChrom,
-      startBp: rangeStart,
-      endBp: rangeEnd,
-      widthPx: 1,
-      heightPx: 1,
-      pixelsPerBp: 1 / Math.max(1, rangeEnd - rangeStart),
-      generation: viewportCommand?.id ?? 0,
-    };
-  }, [displayedChrom, length, rangeEnd, rangeStart, viewportCommand?.id]);
-  const sessionScene = useMemo(
-    () =>
-      sessionShell
-        ? buildIndexedGenomeScene({
-            shell: sessionShell,
-            viewport: sceneViewport,
-          })
-        : null,
-    [sceneViewport, sessionShell]
-  );
-  const sessionSequenceTrack = sessionScene?.tracks.find((track) => track.kind === 'sequence');
-  const sessionAnnotationTrack = sessionScene?.tracks.find((track) => track.kind === 'annotation');
-
   const handleJumpToSearchResult = useCallback(
     (match: IndexedGenomeSearchMatch) => {
       if (!canNavigate || length <= 0) return;
@@ -2853,10 +2827,8 @@ export function IndexedGenomeTab({ tab, isActive = true }: IndexedGenomeTabProps
 
   return (
     <IndexedGenomeTabShell
-      sessionScene={sessionScene}
       sessionShell={sessionShell}
-      sessionSequenceTrack={sessionSequenceTrack}
-      sessionAnnotationTrack={sessionAnnotationTrack}
+      viewportGeneration={length <= 0 ? null : Math.max(0, Math.trunc(viewportCommand?.id ?? 0))}
       assembly={assembly}
       assemblySourceReady={assemblySourceReady}
       assemblyAnnotationsNotApplicable={assemblyAnnotationsNotApplicable}
