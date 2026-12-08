@@ -4295,7 +4295,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
     expect(internals.exactReadDetailEligible).toBe(false);
     expect(internals.sources.some((source) => source.id.startsWith('aln:'))).toBe(false);
 
-    driver.setViewport({ start: 0, end: 200_000 }, 2_308, 1_154);
+    driver.setViewport({ start: 0, end: 160_000 }, 2_308, 1_154);
     expect(internals.exactReadDetailEligible).toBe(true);
     expect(internals.sources.some((source) => source.id.startsWith('aln:'))).toBe(true);
     driver.dispose();
@@ -6787,7 +6787,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
     expect(
       internals.exactReadPreparationIsEligible({
         globalStart: 0,
-        globalEnd: 200_000,
+        globalEnd: 160_000,
         viewportPx: 2_308,
       })
     ).toBe(true);
@@ -7019,6 +7019,67 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
             r.accept?.includes('application/x-dnaforge-alignment-tile-v1')
         )
       ).toBe(true);
+    } finally {
+      driver.dispose();
+    }
+  });
+
+  it('trims off-screen halo tiles before truncating dense read compositions', async () => {
+    const feeds: TileEngineFeed[] = [];
+    const base = fakeTransport();
+    const densePerTile = 80_000;
+    const denseRecordsCache = new Map<number, unknown[]>();
+    const transport: TileTransport = async (req, signal) => {
+      if (req.kind !== 'alignment') return base(req, signal);
+      const span = tileSpanBp(req.level);
+      const start = req.tileIndex * span;
+      let reads = denseRecordsCache.get(req.tileIndex);
+      if (!reads) {
+        reads = new Array(densePerTile);
+        for (let i = 0; i < densePerTile; i += 1) {
+          const offset = i % (span - 150);
+          reads[i] = {
+            readId: `t${req.tileIndex}-r${i}`,
+            start: start + offset,
+            end: start + offset + 150,
+            strand: '+',
+            mapq: 60,
+            cigar: '150M',
+          };
+        }
+        denseRecordsCache.set(req.tileIndex, reads);
+      }
+      return {
+        ok: true,
+        status: 200,
+        body: {
+          version: 1,
+          level: req.level,
+          tileIndex: req.tileIndex,
+          chrom: 'chrA',
+          start,
+          end: start + span,
+          reads,
+          totalReads: densePerTile,
+          returnedReads: densePerTile,
+          truncated: false,
+        },
+      };
+    };
+
+    const driver = createTestDriver({
+      onFeed: (feed) => feeds.push(feed),
+      transport,
+    });
+    try {
+      const view = { start: 32_768, end: 98_304 };
+      const feed = await feedFor(driver, feeds, view, 2676, 1338);
+      expect(feed?.ownerPresentation).toEqual({ kind: 'reads' });
+      expect(feed?.readSource?.truncated).toBe(false);
+      expect(feed?.records.length).toBe(320_000);
+      expect(feed?.readSource?.windowStartBp).toBe(32_768);
+      expect(feed?.readSource?.windowEndBp).toBe(98_304);
+      expect(driver.debugSnapshot().readComposition?.readCoversViewport).toBe(true);
     } finally {
       driver.dispose();
     }

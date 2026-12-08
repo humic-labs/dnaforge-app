@@ -911,7 +911,7 @@ describe('PixiLinearRenderer track diagnostics', () => {
     expect(renderer.getLaneScreenSnapshot().trackScreenBounds[track.id]?.heightPx).toBe(60);
   });
 
-  it('removes whole-height alternate guides when their BAM track is hidden', async () => {
+  it('keeps whole-height global alternate guides hidden so per-track mutation rails own each sample', async () => {
     const state = createState();
     const { renderer, app } = createLinearTestApp({ renderer: {} });
     const track: Track = {
@@ -939,7 +939,8 @@ describe('PixiLinearRenderer track diagnostics', () => {
     renderer.setTrackInstances([track]);
     renderer.setTrackData(track.id, { records: [], alternateColumns: [alternateColumn] });
     renderer.render(state);
-    expect(renderer.getPileupGlobalGuideDiagnostics().columnCount).toBe(1);
+    expect(renderer.getPileupGlobalGuideDiagnostics().columnCount).toBe(0);
+    expect(renderer.getPileupGlobalGuideDiagnostics().visible).toBe(false);
 
     renderer.setTrackInstances([{ ...track, visible: false }]);
     renderer.render(state);
@@ -949,7 +950,7 @@ describe('PixiLinearRenderer track diagnostics', () => {
     renderer.destroy();
   });
 
-  it('clips mutation guides below the chromosome overview', async () => {
+  it('does not paint full-height global mutation bars over the chromosome overview or other tracks', async () => {
     const state = createState();
     const { renderer, app } = createLinearTestApp({ renderer: {} });
     const cytoband: Track = {
@@ -995,9 +996,8 @@ describe('PixiLinearRenderer track diagnostics', () => {
     renderer.render(state);
 
     expect(renderer.getPileupGlobalGuideDiagnostics()).toMatchObject({
-      visible: true,
-      topPx: CYTOBAND_REQUIRED_TRACK_HEIGHT_PX,
-      bottomPx: state.height,
+      columnCount: 0,
+      visible: false,
     });
 
     renderer.destroy();

@@ -18,7 +18,7 @@ import { destroyLayerShader } from '../shared/pixi-shader-lifecycle';
 import { PILEUP_COVERAGE_ALPHA } from './pileup-coverage-resample';
 
 const CORNERS = new Float32Array([0, 0, 0, 1, 1, 1, 0, 0, 1, 1, 1, 0]);
-const INSTANCE_STRIDE_FLOATS = 6;
+const INSTANCE_STRIDE_FLOATS = 8;
 const INSTANCE_STRIDE_BYTES = INSTANCE_STRIDE_FLOATS * Float32Array.BYTES_PER_ELEMENT;
 
 export const COVERAGE_SIGNAL_INSTANCED_RENDER_OWNER = 'coverage-signal-instanced-fill' as const;
@@ -31,6 +31,7 @@ export interface CoverageSignalInstanceUpdate {
   readonly viewStartBp: number;
   readonly viewEndBp: number;
   readonly segmentHeights: Float32Array;
+  readonly expandedSegmentHeights?: Float32Array;
   readonly color: number;
 }
 
@@ -62,6 +63,7 @@ type CoverageSignalUniforms = {
   uViewportSize: Float32Array;
   uCoverageColor: Float32Array;
   uAlpha: number;
+  uMorph: number;
   uHorizontalExcludeActive: number;
   uHorizontalExcludePx: Float32Array;
 };
@@ -71,11 +73,13 @@ precision highp float;
 attribute vec2 aCorner;
 attribute vec4 aBpRange;
 attribute vec2 aHeightRange;
+attribute vec2 aExpandedHeightRange;
 uniform float uXScale;
 uniform float uXOrigin;
 uniform float uBpOriginChunk;
 uniform float uBpOriginDelta;
 uniform float uY0;
+uniform float uMorph;
 uniform vec2 uViewportSize;
 varying float vScreenX;
 const float BP_CHUNK_SIZE = ${BP_COORDINATE_CHUNK_SIZE}.0;
@@ -87,7 +91,9 @@ void main() {
     (aBpRange.z - uBpOriginChunk) * BP_CHUNK_SIZE +
     (aBpRange.w - uBpOriginDelta);
   float x = mix(uXScale * startRel + uXOrigin, uXScale * endRel + uXOrigin, aCorner.x);
-  float top = mix(aHeightRange.x, aHeightRange.y, aCorner.x);
+  float overviewTop = mix(aHeightRange.x, aHeightRange.y, aCorner.x);
+  float expandedTop = mix(aExpandedHeightRange.x, aExpandedHeightRange.y, aCorner.x);
+  float top = mix(overviewTop, expandedTop, uMorph);
   float y = uY0 + (aCorner.y > 0.5 ? top : 0.0);
   vec2 viewport = max(uViewportSize, vec2(1.0));
   vec2 clip = vec2((x / viewport.x) * 2.0 - 1.0, 1.0 - (y / viewport.y) * 2.0);
@@ -125,7 +131,10 @@ function coverageSignalInstancedGlProgram(): GlProgram {
 
 export function packCoverageSignalInstances(
   target: Float32Array,
-  input: Pick<CoverageSignalInstanceUpdate, 'viewStartBp' | 'viewEndBp' | 'segmentHeights'>
+  input: Pick<
+    CoverageSignalInstanceUpdate,
+    'viewStartBp' | 'viewEndBp' | 'segmentHeights' | 'expandedSegmentHeights'
+  >
 ): number {
   const count = input.segmentHeights.length;
   if (!(input.viewEndBp > input.viewStartBp)) {
@@ -134,6 +143,10 @@ export function packCoverageSignalInstances(
   if (target.length < count * INSTANCE_STRIDE_FLOATS) {
     throw new Error('coverage signal instance target is smaller than the requested column count');
   }
+  const expanded =
+    input.expandedSegmentHeights && input.expandedSegmentHeights.length === count
+      ? input.expandedSegmentHeights
+      : input.segmentHeights;
   const columnBp = (input.viewEndBp - input.viewStartBp) / Math.max(1, count);
   for (let column = 0; column < count; column += 1) {
     const startBp = input.viewStartBp + column * columnBp;
@@ -143,6 +156,11 @@ export function packCoverageSignalInstances(
       column > 0 ? ((input.segmentHeights[column - 1] ?? 0) + height) * 0.5 : height;
     const rightHeight =
       column < count - 1 ? ((input.segmentHeights[column + 1] ?? 0) + height) * 0.5 : height;
+    const expHeight = expanded[column] ?? height;
+    const expLeft =
+      column > 0 ? ((expanded[column - 1] ?? expHeight) + expHeight) * 0.5 : expHeight;
+    const expRight =
+      column < count - 1 ? ((expanded[column + 1] ?? expHeight) + expHeight) * 0.5 : expHeight;
     const offset = column * INSTANCE_STRIDE_FLOATS;
     target[offset] = bpCoordinateChunk(startBp);
     target[offset + 1] = bpCoordinateDelta(startBp);
@@ -150,6 +168,8 @@ export function packCoverageSignalInstances(
     target[offset + 3] = bpCoordinateDelta(endBp);
     target[offset + 4] = leftHeight;
     target[offset + 5] = rightHeight;
+    target[offset + 6] = expLeft;
+    target[offset + 7] = expRight;
   }
   return count;
 }
@@ -168,6 +188,7 @@ export class CoverageSignalInstancedLayer {
   private bufferUploadCount = 0;
   private cameraUniformUpdateCount = 0;
   private transitionAlpha = 1;
+  private morphProgress = 0;
   private horizontalExclusion: readonly [number, number] | null = null;
   private lastViewStartBp = Number.NaN;
   private lastViewEndBp = Number.NaN;
@@ -200,15 +221,31 @@ export class CoverageSignalInstancedLayer {
     ) {
       bufferDirty = false;
       const heights = input.segmentHeights;
+      const expanded =
+        input.expandedSegmentHeights && input.expandedSegmentHeights.length === count
+          ? input.expandedSegmentHeights
+          : heights;
       for (let column = 0; column < count; column += 1) {
         const height = heights[column] ?? 0;
         const leftHeight = column > 0 ? ((heights[column - 1] ?? 0) + height) * 0.5 : height;
         const rightHeight =
           column < count - 1 ? ((heights[column + 1] ?? 0) + height) * 0.5 : height;
+        const expHeight = expanded[column] ?? height;
+        const expLeft =
+          column > 0 ? ((expanded[column - 1] ?? expHeight) + expHeight) * 0.5 : expHeight;
+        const expRight =
+          column < count - 1 ? ((expanded[column + 1] ?? expHeight) + expHeight) * 0.5 : expHeight;
         const offset = column * INSTANCE_STRIDE_FLOATS;
-        if (data[offset + 4] !== leftHeight || data[offset + 5] !== rightHeight) {
+        if (
+          data[offset + 4] !== leftHeight ||
+          data[offset + 5] !== rightHeight ||
+          data[offset + 6] !== expLeft ||
+          data[offset + 7] !== expRight
+        ) {
           data[offset + 4] = leftHeight;
           data[offset + 5] = rightHeight;
+          data[offset + 6] = expLeft;
+          data[offset + 7] = expRight;
           bufferDirty = true;
         }
       }
@@ -248,6 +285,13 @@ export class CoverageSignalInstancedLayer {
     this.transitionAlpha = Number.isFinite(alpha) ? Math.max(0, Math.min(1, alpha)) : 0;
     if (this.shader) {
       this.uniforms().uAlpha = coverageSignalInstancedPresentationAlpha(this.transitionAlpha);
+    }
+  }
+
+  setMorph(morph: number): void {
+    this.morphProgress = Number.isFinite(morph) ? Math.max(0, Math.min(1, morph)) : 0;
+    if (this.shader) {
+      this.uniforms().uMorph = this.morphProgress;
     }
   }
 
@@ -323,6 +367,7 @@ export class CoverageSignalInstancedLayer {
         aCorner: { buffer: cornerBuffer, format: 'float32x2' },
         aBpRange: instanceAttribute(0, 'float32x4'),
         aHeightRange: instanceAttribute(4, 'float32x2'),
+        aExpandedHeightRange: instanceAttribute(6, 'float32x2'),
       },
       topology: 'triangle-list',
       instanceCount: 0,
@@ -342,6 +387,7 @@ export class CoverageSignalInstancedLayer {
           uBpOriginChunk: { value: 0, type: 'f32' },
           uBpOriginDelta: { value: 0, type: 'f32' },
           uY0: { value: 0, type: 'f32' },
+          uMorph: { value: this.morphProgress, type: 'f32' },
           uViewportSize: { value: viewport, type: 'vec2<f32>' },
           uCoverageColor: { value: color, type: 'vec3<f32>' },
           uAlpha: {

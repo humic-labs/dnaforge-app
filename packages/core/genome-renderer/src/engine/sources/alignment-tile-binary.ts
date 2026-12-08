@@ -339,12 +339,14 @@ class BinaryPileupRecord implements PileupRecord {
   readonly strand: '+' | '-';
   readonly mapq: number;
   readonly flag: number;
-  private readonly _payload: BinaryAlignmentTilePayload;
-  private readonly _index: number;
-  private readonly _offset: number;
+  readonly binaryPayload: BinaryAlignmentTilePayload;
+  readonly binaryIndex: number;
+  readonly binaryOffset: number;
+  _layoutId = 0;
+  _layoutRow = -1;
   private _readId: string | undefined = undefined;
   private _pair: PileupReadPair | null | undefined = null;
-  private _mismatches: ReadonlyArray<PileupMismatch> | null | undefined = null;
+  _mismatches: ReadonlyArray<PileupMismatch> | null | undefined = null;
 
   constructor(
     payload: BinaryAlignmentTilePayload,
@@ -356,9 +358,9 @@ class BinaryPileupRecord implements PileupRecord {
     mapq: number,
     offset: number
   ) {
-    this._payload = payload;
-    this._index = index;
-    this._offset = offset;
+    this.binaryPayload = payload;
+    this.binaryIndex = index;
+    this.binaryOffset = offset;
     this.chrom = chrom;
     this.start = start;
     this.end = end;
@@ -370,7 +372,7 @@ class BinaryPileupRecord implements PileupRecord {
   get readId(): string {
     let value = this._readId;
     if (value === undefined) {
-      value = decodeReadId(this._payload, this._index);
+      value = decodeReadId(this.binaryPayload, this.binaryIndex);
       this._readId = value;
     }
     return value;
@@ -380,7 +382,7 @@ class BinaryPileupRecord implements PileupRecord {
     if ((this.flag & 0x1) === 0) return undefined;
     let value = this._pair;
     if (value === null) {
-      value = decodePair(this._payload, this._index, this.flag, this._offset);
+      value = decodePair(this.binaryPayload, this.binaryIndex, this.flag, this.binaryOffset);
       this._pair = value;
     }
     return value;
@@ -389,7 +391,11 @@ class BinaryPileupRecord implements PileupRecord {
   get mismatches(): ReadonlyArray<PileupMismatch> | undefined {
     const cached = this._mismatches;
     if (cached !== null) return cached;
-    const decoded = decodeMismatchesForRange(this._payload, this._index, this._offset);
+    const decoded = decodeMismatchesForRange(
+      this.binaryPayload,
+      this.binaryIndex,
+      this.binaryOffset
+    );
     this._mismatches = decoded;
     return decoded;
   }
@@ -407,14 +413,16 @@ class BinaryMultiBlockPileupRecord implements PileupRecord {
   readonly strand: '+' | '-';
   readonly mapq: number;
   readonly flag: number;
-  private readonly _payload: BinaryAlignmentTilePayload;
-  private readonly _index: number;
-  private readonly _offset: number;
+  readonly binaryPayload: BinaryAlignmentTilePayload;
+  readonly binaryIndex: number;
+  readonly binaryOffset: number;
+  _layoutId = 0;
+  _layoutRow = -1;
   private readonly _localBlockStart: number;
   private readonly _localBlockEnd: number;
   private _readId: string | undefined = undefined;
   private _pair: PileupReadPair | null | undefined = null;
-  private _mismatches: ReadonlyArray<PileupMismatch> | null | undefined = null;
+  _mismatches: ReadonlyArray<PileupMismatch> | null | undefined = null;
 
   constructor(
     payload: BinaryAlignmentTilePayload,
@@ -427,9 +435,9 @@ class BinaryMultiBlockPileupRecord implements PileupRecord {
     mapq: number,
     offset: number
   ) {
-    this._payload = payload;
-    this._index = index;
-    this._offset = offset;
+    this.binaryPayload = payload;
+    this.binaryIndex = index;
+    this.binaryOffset = offset;
     this._localBlockStart = localBlockStart;
     this._localBlockEnd = localBlockEnd;
     this.chrom = chrom;
@@ -446,7 +454,7 @@ class BinaryMultiBlockPileupRecord implements PileupRecord {
   get readId(): string {
     let value = this._readId;
     if (value === undefined) {
-      value = decodeReadId(this._payload, this._index);
+      value = decodeReadId(this.binaryPayload, this.binaryIndex);
       this._readId = value;
     }
     return value;
@@ -456,7 +464,7 @@ class BinaryMultiBlockPileupRecord implements PileupRecord {
     if ((this.flag & 0x1) === 0) return undefined;
     let value = this._pair;
     if (value === null) {
-      value = decodePair(this._payload, this._index, this.flag, this._offset);
+      value = decodePair(this.binaryPayload, this.binaryIndex, this.flag, this.binaryOffset);
       this._pair = value;
     }
     return value;
@@ -466,9 +474,9 @@ class BinaryMultiBlockPileupRecord implements PileupRecord {
     const cached = this._mismatches;
     if (cached !== null) return cached;
     const decoded = decodeMismatchesForRange(
-      this._payload,
-      this._index,
-      this._offset,
+      this.binaryPayload,
+      this.binaryIndex,
+      this.binaryOffset,
       this._localBlockStart,
       this._localBlockEnd
     );
@@ -479,6 +487,57 @@ class BinaryMultiBlockPileupRecord implements PileupRecord {
   set mismatches(value: ReadonlyArray<PileupMismatch> | undefined) {
     this._mismatches = value;
   }
+}
+
+export type BinaryIndexedPileupRecord = BinaryPileupRecord | BinaryMultiBlockPileupRecord;
+
+export function isBinaryPileupRecord(record: PileupRecord): record is BinaryIndexedPileupRecord {
+  return record instanceof BinaryPileupRecord || record instanceof BinaryMultiBlockPileupRecord;
+}
+
+export function hasBinaryPileupMismatches(record: BinaryIndexedPileupRecord): boolean {
+  const cached = record._mismatches;
+  if (cached !== null) {
+    return cached !== undefined && cached.length > 0;
+  }
+  const mmOffsets = record.binaryPayload.mmOffsets;
+  if (!mmOffsets) return false;
+  return mmOffsets[record.binaryIndex + 1]! > mmOffsets[record.binaryIndex]!;
+}
+
+export function sameBinaryPileupRecordIdentity(a: PileupRecord, b: PileupRecord): boolean | null {
+  const ba =
+    a instanceof BinaryPileupRecord || a instanceof BinaryMultiBlockPileupRecord ? a : null;
+  const bb =
+    b instanceof BinaryPileupRecord || b instanceof BinaryMultiBlockPileupRecord ? b : null;
+  if (!ba || !bb) return null;
+  if (ba.strand !== bb.strand || ba.flag !== bb.flag) return false;
+  if ((ba.flag & 0x1) !== 0) {
+    const aMateRaw = ba.binaryPayload.mateStarts[ba.binaryIndex]!;
+    const bMateRaw = bb.binaryPayload.mateStarts[bb.binaryIndex]!;
+    const aMate = aMateRaw >= 0 ? aMateRaw + ba.binaryOffset : -1;
+    const bMate = bMateRaw >= 0 ? bMateRaw + bb.binaryOffset : -1;
+    if (aMate !== bMate) return false;
+  }
+  const pa = ba.binaryPayload;
+  const pb = bb.binaryPayload;
+  const offA = pa.readIdOffsets;
+  const offB = pb.readIdOffsets;
+  const blobA = pa.readIdBlob;
+  const blobB = pb.readIdBlob;
+  if (!offA || !blobA || !offB || !blobB) {
+    return ba.readId === bb.readId;
+  }
+  const sA = offA[ba.binaryIndex]!;
+  const eA = offA[ba.binaryIndex + 1]!;
+  const sB = offB[bb.binaryIndex]!;
+  const eB = offB[bb.binaryIndex + 1]!;
+  const len = eA - sA;
+  if (len !== eB - sB) return false;
+  for (let i = 0; i < len; i += 1) {
+    if (blobA[sA + i] !== blobB[sB + i]) return false;
+  }
+  return true;
 }
 
 export function projectBinaryAlignmentTileRecords(

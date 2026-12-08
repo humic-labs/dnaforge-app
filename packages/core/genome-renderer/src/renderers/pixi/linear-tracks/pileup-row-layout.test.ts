@@ -325,9 +325,9 @@ describe('PersistentRowLayout (JBrowse2-style)', () => {
     const layout = new PersistentRowLayout();
     const initial = layout.assign(retained, depth);
     let intervalReads = 0;
-    const storedRows = Reflect.get(layout, 'rows') as Array<{ iv: unknown[] }>;
+    const storedRows = Reflect.get(layout, 'rows') as Array<{ starts: number[] }>;
     for (const row of storedRows) {
-      row.iv = new Proxy(row.iv, {
+      row.starts = new Proxy(row.starts, {
         get(target, property, receiver) {
           if (typeof property === 'string' && /^\d+$/.test(property)) intervalReads++;
           return Reflect.get(target, property, receiver);
@@ -454,9 +454,9 @@ describe('PersistentRowLayout (JBrowse2-style)', () => {
     const working = resident.forkForAssignment();
     const job = working.beginAssignment(incoming, 80, { coordinateOrdered: true });
     working.advanceAssignment(job, 160);
-    const rows = Reflect.get(working, 'rows') as Array<{ iv: unknown[] }>;
+    const rows = Reflect.get(working, 'rows') as Array<{ starts: number[] }>;
     for (const row of rows) {
-      row.iv.splice = () => {
+      row.starts.splice = () => {
         throw new Error('coordinate-ordered replacement inserted into the middle of a row');
       };
     }

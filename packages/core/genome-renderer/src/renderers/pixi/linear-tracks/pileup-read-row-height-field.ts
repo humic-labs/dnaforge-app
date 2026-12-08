@@ -61,6 +61,7 @@ export function advanceReadRowHeightFieldJob(
   if (workBudgetMs !== undefined && (!Number.isFinite(workBudgetMs) || workBudgetMs <= 0)) {
     throw new TypeError('read row height work budget must be finite and positive');
   }
+  const customClock = options?.now !== undefined;
   const now = options?.now ?? monotonicNow;
   const startedAt = workBudgetMs === undefined ? 0 : now();
   const { records, rows, field } = job;
@@ -71,7 +72,7 @@ export function advanceReadRowHeightFieldJob(
     if (
       consumed > 0 &&
       workBudgetMs !== undefined &&
-      (job.binCursor >= job.binEnd || consumed % 32 === 0) &&
+      (customClock ? job.binCursor >= job.binEnd || consumed % 32 === 0 : (consumed & 7) === 0) &&
       now() - startedAt >= workBudgetMs
     )
       break;

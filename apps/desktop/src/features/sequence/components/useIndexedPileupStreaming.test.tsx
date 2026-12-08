@@ -4873,7 +4873,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
     }
   });
 
-  it('accepts truncated read presentation when the published payload is truncated', async () => {
+  it('accepts truncated read presentation when the renderer falls back to coverage', async () => {
     const range = { start: 100_000, end: 102_000 };
     const renderer = fakeRenderer(() => range);
     renderer.getReadPresentationSnapshot.mockImplementation((trackId: string) => {
@@ -4882,16 +4882,16 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
       if (!data) return null;
       const sourceGenerationKey = data.readSource?.sourceGenerationKey ?? '';
       return {
-        kind: 'reads',
+        kind: 'pending',
         sourceGenerationKey,
         presentationOwnerKey: data.readSource?.presentationOwnerKey ?? sourceGenerationKey,
         viewStartBp: range.start,
         viewEndBp: range.end,
-        sourceCoversViewport: true,
-        meshCoverageFraction: 1,
+        sourceCoversViewport: false,
+        meshCoverageFraction: 0,
         truncated: true,
-        visible: true,
-        recordCount: data.records.length,
+        visible: false,
+        recordCount: 0,
       };
     });
     const frames: Array<() => void> = [];
@@ -4928,7 +4928,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
       act(() => frames.at(-1)?.());
       expect(result.current.trackLifecycle.getSnapshot()[dataset.trackId]).toEqual({
         phase: 'ready',
-        kind: 'reads',
+        kind: 'coverage',
       });
     } finally {
       unmount();

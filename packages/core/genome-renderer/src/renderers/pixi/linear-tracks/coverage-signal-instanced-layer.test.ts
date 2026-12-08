@@ -13,7 +13,7 @@ import {
 describe('packCoverageSignalInstances', () => {
   it('packs one exact bp-anchored instance per coverage column', () => {
     const heights = new Float32Array([2, 6, 10]);
-    const packed = new Float32Array(3 * 6);
+    const packed = new Float32Array(3 * 8);
 
     expect(
       packCoverageSignalInstances(packed, {
@@ -24,7 +24,7 @@ describe('packCoverageSignalInstances', () => {
     ).toBe(3);
 
     const instance = (index: number) => {
-      const offset = index * 6;
+      const offset = index * 8;
       return {
         start: unpackBpCoordinate(packed[offset]!, packed[offset + 1]!),
         end: unpackBpCoordinate(packed[offset + 2]!, packed[offset + 3]!),
@@ -55,7 +55,7 @@ describe('packCoverageSignalInstances', () => {
 
   it('fails closed for an invalid range or undersized target', () => {
     expect(() =>
-      packCoverageSignalInstances(new Float32Array(6), {
+      packCoverageSignalInstances(new Float32Array(8), {
         viewStartBp: 10,
         viewEndBp: 10,
         segmentHeights: new Float32Array([1]),
@@ -63,7 +63,7 @@ describe('packCoverageSignalInstances', () => {
     ).toThrow('positive bp range');
 
     expect(() =>
-      packCoverageSignalInstances(new Float32Array(5), {
+      packCoverageSignalInstances(new Float32Array(7), {
         viewStartBp: 10,
         viewEndBp: 20,
         segmentHeights: new Float32Array([1]),

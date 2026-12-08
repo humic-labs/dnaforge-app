@@ -1,4 +1,8 @@
 import type { PileupMismatch, PileupRecord } from '@waypoint/genome-data';
+import {
+  hasBinaryPileupMismatches,
+  isBinaryPileupRecord,
+} from '../../../engine/sources/alignment-tile-binary';
 
 import type { WebGLThemeMode } from '../shared/theme';
 
@@ -113,6 +117,13 @@ export function advancePileupReadDifferenceMarksJob(
       continue;
     }
     const record = job.records[recordIndex]!;
+    if (isBinaryPileupRecord(record) && !hasBinaryPileupMismatches(record)) {
+      job.recordCursor += 1;
+      job.eventCursor = 0;
+      consumed += 1;
+      job.complete = job.recordCursor >= job.records.length;
+      continue;
+    }
     const events =
       hasViewportClip && (record.end <= job.viewportStartBp || record.start >= job.viewportEndBp)
         ? undefined

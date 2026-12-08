@@ -172,9 +172,11 @@ export class PileupGlobalGuideLayer {
     readonly viewportHeightPx: number;
     readonly guideTopPx?: number;
     readonly guideHeightPx?: number;
+    readonly alphaScale?: number;
+    readonly opacityOverride?: number;
   }): void {
     if (input.columns !== this.columnsRef) this.rebuild(input.columns);
-    const opacity = pileupExactReadZoomAlpha(input.pathMapper.pixelsPerBp);
+    const opacity = input.opacityOverride ?? pileupExactReadZoomAlpha(input.pathMapper.pixelsPerBp);
     const visible = this.geometry.instanceCount > 0 && opacity > 0;
     this.container.visible = visible;
     if (!visible) return;
@@ -194,7 +196,7 @@ export class PileupGlobalGuideLayer {
     const guideHeightPx = input.guideHeightPx ?? input.viewportHeightPx;
     uniforms.uGuideTopPx = guideTopPx;
     uniforms.uGuideHeightPx = guideHeightPx;
-    uniforms.uAlpha = opacity * 0.1;
+    uniforms.uAlpha = opacity * (input.alphaScale ?? 0.1);
     this.lastTopPx = guideTopPx;
     this.lastViewportHeightPx = guideHeightPx;
     this.lastAlpha = uniforms.uAlpha;

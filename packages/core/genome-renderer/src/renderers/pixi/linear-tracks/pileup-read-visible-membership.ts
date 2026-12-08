@@ -1,13 +1,28 @@
 import type { PileupRecord } from '@waypoint/genome-data';
 
+export interface ReadBandTileSignature {
+  readonly level: number;
+  readonly tileSpanBp: number;
+  readonly windowStartBp: number;
+  readonly windowEndBp: number;
+  readonly tileKeys: ReadonlyMap<number, string>;
+}
+
 const READ_BLOCK_SIZE = 256;
 interface ReadBlock {
   minStart: number;
   maxEnd: number;
 }
 const readBlocks = new WeakMap<ReadonlyArray<PileupRecord>, ReadBlock[]>();
+const readBandTileSignatures = new WeakMap<ReadonlyArray<PileupRecord>, ReadBandTileSignature>();
 
-export function indexImmutablePileupReads(records: PileupRecord[]): PileupRecord[] {
+export function indexImmutablePileupReads(
+  records: PileupRecord[],
+  tileSignature?: ReadBandTileSignature
+): PileupRecord[] {
+  if (tileSignature) {
+    readBandTileSignatures.set(records, tileSignature);
+  }
   if (records.length < READ_BLOCK_SIZE) return records;
   const blocks: ReadBlock[] = [];
   for (let first = 0; first < records.length; first += READ_BLOCK_SIZE) {
@@ -22,6 +37,85 @@ export function indexImmutablePileupReads(records: PileupRecord[]): PileupRecord
   }
   readBlocks.set(records, blocks);
   return records;
+}
+
+export function readBandsHaveEqualTileSignature(
+  left: ReadonlyArray<PileupRecord>,
+  right: ReadonlyArray<PileupRecord>
+): boolean | null {
+  const a = readBandTileSignatures.get(left);
+  const b = readBandTileSignatures.get(right);
+  if (!a || !b) return null;
+  if (
+    a.level !== b.level ||
+    a.tileSpanBp !== b.tileSpanBp ||
+    a.windowStartBp !== b.windowStartBp ||
+    a.windowEndBp !== b.windowEndBp ||
+    a.tileKeys.size !== b.tileKeys.size
+  ) {
+    return false;
+  }
+  for (const [idx, keyA] of a.tileKeys) {
+    if (b.tileKeys.get(idx) !== keyA) return false;
+  }
+  return true;
+}
+
+export function readBandsShareVisibleTiles(
+  candidate: ReadonlyArray<PileupRecord>,
+  incoming: ReadonlyArray<PileupRecord>,
+  startBp: number,
+  endBp: number
+): boolean | null {
+  if (!(endBp > startBp)) return null;
+  const a = readBandTileSignatures.get(candidate);
+  const b = readBandTileSignatures.get(incoming);
+  if (!a || !b || a.level !== b.level || a.tileSpanBp !== b.tileSpanBp || !(a.tileSpanBp > 0)) {
+    return null;
+  }
+  if (
+    a.windowStartBp > startBp ||
+    a.windowEndBp < endBp ||
+    b.windowStartBp > startBp ||
+    b.windowEndBp < endBp
+  ) {
+    return false;
+  }
+  const firstTile = Math.max(0, Math.floor(startBp / a.tileSpanBp));
+  const lastTileExclusive = Math.ceil(endBp / a.tileSpanBp);
+  for (let idx = firstTile; idx < lastTileExclusive; idx += 1) {
+    const keyA = a.tileKeys.get(idx);
+    if (keyA === undefined || keyA !== b.tileKeys.get(idx)) return false;
+  }
+  return true;
+}
+
+export function hasAnyVisiblePileupRead(
+  records: ReadonlyArray<PileupRecord>,
+  startBp: number,
+  endBp: number
+): boolean {
+  const len = records.length;
+  if (len === 0 || !(endBp > startBp)) return false;
+  const blocks = readBlocks.get(records);
+  if (!blocks) {
+    for (let i = 0; i < len; i += 1) {
+      const rec = records[i]!;
+      if (rec.end > startBp && rec.start < endBp) return true;
+    }
+    return false;
+  }
+  for (let b = 0; b < blocks.length; b += 1) {
+    const block = blocks[b]!;
+    if (block.maxEnd <= startBp || block.minStart >= endBp) continue;
+    const first = b * READ_BLOCK_SIZE;
+    const limit = Math.min(first + READ_BLOCK_SIZE, len);
+    for (let i = first; i < limit; i += 1) {
+      const rec = records[i]!;
+      if (rec.end > startBp && rec.start < endBp) return true;
+    }
+  }
+  return false;
 }
 
 function readScanRange(records: ReadonlyArray<PileupRecord>, startBp: number, endBp: number) {
@@ -108,7 +202,7 @@ export function advanceReadVisibleMembershipJob(
       ? 0
       : customClock
         ? 4
-        : Math.max(4, Math.min(128, Math.floor(workBudgetMs * 16)));
+        : Math.max(4, Math.min(1024, Math.floor(workBudgetMs * 256)));
   while (!job.complete && consumed < maxItems) {
     if (workBudgetMs !== undefined && consumed >= nextBudgetCheck) {
       const elapsed = now() - startedAt;
@@ -119,8 +213,8 @@ export function advanceReadVisibleMembershipJob(
         const remaining = workBudgetMs - elapsed;
         const step =
           elapsed > 0 && consumed > 0
-            ? Math.max(4, Math.min(128, Math.floor((remaining * 0.5) / (elapsed / consumed))))
-            : 128;
+            ? Math.max(4, Math.min(1024, Math.floor((remaining * 0.5) / (elapsed / consumed))))
+            : 1024;
         nextBudgetCheck = consumed + step;
       }
     }

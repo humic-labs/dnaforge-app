@@ -632,6 +632,7 @@ export {
   pileupExactReadPreparationEligible,
   pileupExactReadRetainEligible,
   pileupExactReadZoomAlpha,
+  pileupHistogramHeightMorph,
 } from './renderers/pixi/linear-tracks/pileup-track-renderer';
 export { PENDING_INTERVAL_BAND_HEIGHT_PX } from './renderers/pixi/linear-tracks/pileup-pending-interval-layer';
 export type {
@@ -654,7 +655,11 @@ export {
   PersistentRowLayout,
   pileupReadPlacementKey,
 } from './renderers/pixi/linear-tracks/pileup-row-layout';
-export { indexImmutablePileupReads } from './renderers/pixi/linear-tracks/pileup-read-visible-membership';
+export {
+  hasAnyVisiblePileupRead,
+  indexImmutablePileupReads,
+  type ReadBandTileSignature,
+} from './renderers/pixi/linear-tracks/pileup-read-visible-membership';
 export type { PileupRowLayout } from './renderers/pixi/linear-tracks/pileup-row-layout';
 
 export { decideTrackLod } from './renderers/pixi/lod/lod-policy';

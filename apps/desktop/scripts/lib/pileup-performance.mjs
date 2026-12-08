@@ -12,6 +12,7 @@ export const PILEUP_PERFORMANCE_LIMITS = Object.freeze({
 const profiles = new Set(['portable-dense', 'full-genome']);
 const phaseKinds = new Set(['cold-open', 'gesture', 'reopen']);
 const commitPattern = /^[a-f0-9]{40}$/u;
+const syntheticFixturePattern = /(?:^|[-_./])(?:synthetic|mock|fake|dense-80x\.bam)(?:$|[-_./])/iu;
 const limits = PILEUP_PERFORMANCE_LIMITS;
 
 const object = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -23,6 +24,35 @@ const fraction = (value) => nonnegative(value) && value <= 1;
 const bounds = (start, end) => nonnegative(start) && nonnegative(end) && end > start;
 const maximum = (values) =>
   values.length > 0 ? values.reduce((max, value) => Math.max(max, value)) : null;
+
+export function isSyntheticPileupFixture(fixtureOrSource) {
+  if (!object(fixtureOrSource)) return false;
+  const candidates = [
+    fixtureOrSource.fixtureId,
+    fixtureOrSource.bamPath,
+    fixtureOrSource.savedViewPath,
+    fixtureOrSource.referencePath,
+  ];
+  return candidates.some((value) => text(value) && syntheticFixturePattern.test(value));
+}
+
+export function assertRealPileupDataset(fixture) {
+  if (!object(fixture)) {
+    throw new Error(
+      'Real alignment dataset fixture is required. Do not use synthetic read fixtures for pileup verification or previews.'
+    );
+  }
+  if (!text(fixture.bamPath) || !text(fixture.savedViewPath)) {
+    throw new Error(
+      'Real alignment dataset fixture must specify bamPath and savedViewPath for an actual indexed alignment dataset.'
+    );
+  }
+  if (isSyntheticPileupFixture(fixture)) {
+    throw new Error(
+      `Synthetic alignment fixture rejected (${fixture.fixtureId ?? fixture.bamPath}): use a real alignment dataset instead of generated synthetic reads.`
+    );
+  }
+}
 
 function equalCoordinate(left, right) {
   if (left === right) return true;
@@ -117,7 +147,9 @@ function classifySource(report) {
   }
   if (!count(source.bamSizeBytes) || source.bamSizeBytes === 0)
     invalidate(check, 'alignment-size-missing');
+  const syntheticSource = isSyntheticPileupFixture(source);
   if (report?.profile === 'full-genome') {
+    if (syntheticSource) invalidate(check, 'synthetic-fixture-forbidden');
     if (source.coldScope !== 'process-cold-durable-cache-warm')
       invalidate(check, 'full-genome-process-cold-evidence-missing');
     if (
@@ -139,6 +171,7 @@ function classifySource(report) {
     sourceModified: typeof source.sourceModified === 'boolean' ? source.sourceModified : null,
     runtimeModified: typeof source.runtimeModified === 'boolean' ? source.runtimeModified : null,
     fixtureId: source.fixtureId ?? null,
+    realDataset: !syntheticSource,
     coldScope: source.coldScope ?? null,
     assemblyLengthBp: source.assemblyLengthBp ?? null,
     chromosomeCount: source.chromosomeCount ?? null,

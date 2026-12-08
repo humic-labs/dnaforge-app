@@ -293,6 +293,7 @@ type PileupPresentationRenderer = {
 };
 
 const TILE_ENGINE_CAMERA_COMMIT_MIN_MS = 96;
+const TILE_ENGINE_READ_CAMERA_COMMIT_MIN_MS = 32;
 const TILE_ENGINE_CRITICAL_FINE_COMMIT_LEVEL = 11;
 export const ALIGNED_READ_STALL_NOTICE_MS = 4_000;
 export const LOCAL_ALIGNED_READ_STALL_NOTICE_MS = 10_000;
@@ -540,9 +541,11 @@ export function useIndexedPileupStreaming({
       const remote = isRemotePileupTrack(trackId);
       const noticeMs = remote ? ALIGNED_READ_STALL_NOTICE_MS : LOCAL_ALIGNED_READ_STALL_NOTICE_MS;
       const settledAtArm =
-        typeof entry.driver.debugSnapshot === 'function'
-          ? (entry.driver.debugSnapshot()?.transportQueue?.settled ?? null)
-          : null;
+        typeof entry.driver.settledTransportCount === 'function'
+          ? entry.driver.settledTransportCount()
+          : typeof entry.driver.debugSnapshot === 'function'
+            ? (entry.driver.debugSnapshot()?.transportQueue?.settled ?? null)
+            : null;
       const identity = {
         sourceKey: entry.sourceKey,
         generation: entry.generation,
@@ -570,9 +573,11 @@ export function useIndexedPileupStreaming({
         }
         if (!remote) {
           const settledNow =
-            typeof current.driver.debugSnapshot === 'function'
-              ? (current.driver.debugSnapshot()?.transportQueue?.settled ?? null)
-              : null;
+            typeof current.driver.settledTransportCount === 'function'
+              ? current.driver.settledTransportCount()
+              : typeof current.driver.debugSnapshot === 'function'
+                ? (current.driver.debugSnapshot()?.transportQueue?.settled ?? null)
+                : null;
           if (
             settledNow !== null &&
             watch.settledAtArm !== null &&
@@ -685,6 +690,7 @@ export function useIndexedPileupStreaming({
       ) {
         continue;
       }
+      let truncatedCoverageFallback = false;
       if (pending.kind === 'reads' || pending.kind === 'empty') {
         const payload = tileEnginePublishedPayloadsRef.current.get(trackId);
         const directPresentation = currentRenderer?.getReadPresentationSnapshot?.(trackId) ?? null;
@@ -740,24 +746,26 @@ export function useIndexedPileupStreaming({
             presentation!.sourceGenerationKey === sourceGenerationKey &&
             presentation!.presentationOwnerKey === presentationOwnerKey &&
             pileupRangesEqual(presentedRange, currentRange) &&
-            presentation!.sourceCoversViewport === true &&
+            (payloadTruncated || presentation!.sourceCoversViewport === true) &&
             (payloadTruncated || presentation!.truncated === false);
           const geometryValid =
             (trackCollapsed && Boolean(payload)) ||
             (baseValid &&
               (payloadTruncated || presentation!.kind === pending.kind) &&
               (pending.kind === 'reads'
-                ? Number.isFinite(presentation!.meshCoverageFraction) &&
-                  presentation!.meshCoverageFraction >= 0.999 &&
-                  presentation!.visible === true &&
-                  Number.isSafeInteger(presentation!.recordCount) &&
-                  presentation!.recordCount > 0
+                ? payloadTruncated ||
+                  (Number.isFinite(presentation!.meshCoverageFraction) &&
+                    presentation!.meshCoverageFraction >= 0.999 &&
+                    presentation!.visible === true &&
+                    Number.isSafeInteger(presentation!.recordCount) &&
+                    presentation!.recordCount > 0)
                 : presentation!.visible === false && presentation!.recordCount === 0));
           if (!geometryValid) {
             if (trackLifecycle.getSnapshot()[trackId]?.phase === 'ready')
               beginTrackStreaming(trackId, entry);
             continue;
           }
+          truncatedCoverageFallback = payloadTruncated && pending.kind === 'reads';
         }
       }
       entry.pendingPresentation = null;
@@ -775,8 +783,11 @@ export function useIndexedPileupStreaming({
       }
       clearTrackRecovery(trackId);
       clearTrackStallWatch(trackId);
-      entry.lastReadyKind = pending.kind;
-      trackLifecycle.set(trackId, { phase: 'ready', kind: pending.kind });
+      const readyKind: AlignedReadTrackReadyKind = truncatedCoverageFallback
+        ? 'coverage'
+        : pending.kind;
+      entry.lastReadyKind = readyKind;
+      trackLifecycle.set(trackId, { phase: 'ready', kind: readyKind });
     }
     detachPresentedFrameSubscriptionIfIdle();
   }, [
@@ -2158,9 +2169,12 @@ export function useIndexedPileupStreaming({
         }
 
         if (tileEngineCommitTimerRef.current == null) {
+          const minMs = tileEnginePlanUsesReadCoalescing(planKey)
+            ? TILE_ENGINE_READ_CAMERA_COMMIT_MIN_MS
+            : TILE_ENGINE_CAMERA_COMMIT_MIN_MS;
           tileEngineCommitTimerRef.current = window.setTimeout(
             () => flushPendingTileEngineCommitRef.current(),
-            Math.max(0, TILE_ENGINE_CAMERA_COMMIT_MIN_MS - elapsed)
+            Math.max(0, minMs - elapsed)
           );
         }
         return true;
@@ -2655,6 +2669,10 @@ function tileEngineCommitPlanKey(
   ].join('|');
 }
 
+function tileEnginePlanUsesReadCoalescing(planKey: string): boolean {
+  return planKey.includes('|reads:') || planKey.includes('|reads-prefetch:');
+}
+
 function shouldCommitTileEnginePlanImmediately(
   previousPlanKey: string | null,
   nextPlanKey: string,
@@ -2674,7 +2692,10 @@ function shouldCommitTileEnginePlanImmediately(
   ) {
     return true;
   }
-  return elapsedMs >= TILE_ENGINE_CAMERA_COMMIT_MIN_MS;
+  const minMs = tileEnginePlanUsesReadCoalescing(nextPlanKey)
+    ? TILE_ENGINE_READ_CAMERA_COMMIT_MIN_MS
+    : TILE_ENGINE_CAMERA_COMMIT_MIN_MS;
+  return elapsedMs >= minMs;
 }
 
 function tileEnginePlanLevel(planKey: string | null): number | null {

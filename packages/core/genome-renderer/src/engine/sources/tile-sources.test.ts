@@ -545,8 +545,8 @@ describe('createAlignmentTileSource', () => {
     expect(src.prefetch?.criticalFinerLevel).toBe(4);
     expect(src.prefetch?.criticalFinerPrefetchLevels).toBe(1);
     expect(src.prefetch?.criticalFinerMaxCurrentLevel).toBe(7);
-    expect(src.prefetch?.finerLookaheadWindowBp).toBe(32_000);
-    expect(src.prefetch?.sameLevelMarginTiles).toBe(3);
+    expect(src.prefetch?.finerLookaheadWindowBp).toBe(256_000);
+    expect(src.prefetch?.sameLevelMarginTiles).toBe(6);
     expect(src.prefetch?.sameLevelMarginMinLevel).toBe(0);
   });
 

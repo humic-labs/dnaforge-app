@@ -66,7 +66,15 @@ assert observed_count == 120000, observed_count
 print(json.dumps({'fixtureId': 'synthetic-two-contig-80x-120000x150-annotations-v2', 'referencePath': str(zip_path), 'bamPath': str(bam_path), 'indexPath': str(bam_path) + '.bai', 'readLengthBp': 150, 'readCount': observed_count, 'nominalDepth': 80, 'locusStart': 60000, 'annotationExpectation': {'trackId': 'mRNA', 'coverageStartBp': 0, 'coverageEndBp': contigs[0][1], 'intervals': annotation_intervals}, 'source': {'assemblyLengthBp': sum(length for _, length in contigs), 'chromosomeCount': len(contigs), 'bamSizeBytes': bam_path.stat().st_size}, 'contigs': [{'name': name, 'length': length} for name, length in contigs]}))
 `;
 
-export async function createDensePileupFixture(directory) {
+export async function createDensePileupFixture(directory, options = {}) {
+  const allowSyntheticCiFixture =
+    options?.allowSyntheticCiFixture === true ||
+    process.env.CI === 'true' ||
+    process.env.DNAFORGE_ALLOW_SYNTHETIC_CI_FIXTURE === '1';
+  assert.ok(
+    allowSyntheticCiFixture,
+    'Synthetic read fixtures are forbidden outside headless CI smoke checks; use a real indexed alignment dataset instead.'
+  );
   assert.ok(path.isAbsolute(directory), 'The fixture directory must be absolute.');
   await mkdir(directory, { recursive: true });
   directory = await realpath(directory);

@@ -12,7 +12,7 @@ import {
 } from '../../../react/webgl-render-loop';
 import type { PixiPresentedFrame } from '../../../react/types';
 import { webglThemeForMode, type WebGLRenderTheme } from '../shared/theme';
-import * as readVertices from './annotation-record-vertices';
+import * as readRowsInstances from './pileup-read-rows-instances';
 import { buildCoverageGpuAtlas } from './coverage-gpu-atlas';
 import { PENDING_INTERVAL_BAND_HEIGHT_PX } from './pileup-pending-interval-layer';
 import { PersistentRowLayout } from './pileup-row-layout';
@@ -43,8 +43,8 @@ describe('resolveCoverageCutoffDepth', () => {
 
 describe('exact-read representation authority', () => {
   it('uses one physical-size boundary for every exact-read preparation owner', () => {
-    expect(pileupExactReadPreparationEligible(0.74 / 150)).toBe(false);
-    expect(pileupExactReadPreparationEligible(0.75 / 150)).toBe(true);
+    expect(pileupExactReadPreparationEligible(0.99 / 150)).toBe(false);
+    expect(pileupExactReadPreparationEligible(1.0 / 150)).toBe(true);
     expect(pileupExactReadPreparationEligible(3.6 / 150)).toBe(true);
     expect(pileupExactReadPreparationEligible(0)).toBe(false);
     expect(pileupExactReadPreparationEligible(Number.NaN)).toBe(false);
@@ -1318,9 +1318,9 @@ describe('PixiPileupTrackRenderer GPU preparation', () => {
 
     pileup.prepareGpuPrograms(renderer as never);
 
-    expect(renderer.shader.bind).toHaveBeenCalledTimes(6);
+    expect(renderer.shader.bind).toHaveBeenCalledTimes(7);
     expect(renderer.shader.bind.mock.calls.every((call) => call[1] === true)).toBe(true);
-    expect(new Set(linkedProgramKeys).size).toBe(6);
+    expect(new Set(linkedProgramKeys).size).toBe(7);
     expect(renderer.shader.resetState).toHaveBeenCalledTimes(1);
   });
 });
@@ -1590,6 +1590,7 @@ function drawnDensityProfile(
           coverageSignalInstancedLayer: {
             data: Float32Array | null;
             instanceCount: number;
+            morphProgress: number;
           };
         }
       >;
@@ -1599,9 +1600,14 @@ function drawnDensityProfile(
   if (instanced?.data && instanced.instanceCount > 0) {
     const columns = Math.min(Math.floor(vertexCount / 6), instanced.instanceCount);
     const fills = new Float32Array(columns);
+    const morph = instanced.morphProgress ?? 0;
     for (let column = 0; column < columns; column += 1) {
-      const offset = column * 6;
-      const height = Math.max(instanced.data[offset + 4] ?? 0, instanced.data[offset + 5] ?? 0);
+      const offset = column * 8;
+      const h0L = instanced.data[offset + 4] ?? 0;
+      const h0R = instanced.data[offset + 5] ?? 0;
+      const h1L = instanced.data[offset + 6] ?? h0L;
+      const h1R = instanced.data[offset + 7] ?? h0R;
+      const height = Math.max(h0L + (h1L - h0L) * morph, h0R + (h1R - h0R) * morph);
       fills[column] = densityHeightPx > 0 ? height / densityHeightPx : 0;
     }
     return fills;
@@ -3012,19 +3018,14 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
 
       try {
         const first = render(24);
-        first.geometry.getAttribute('aBpStartChunk').size = 1;
         render(18);
-        const capacity = first.geometry.getSize();
         const updates = first.geometry.buffers.map((buffer) => vi.spyOn(buffer, 'update'));
         for (const count of [5, 12]) {
-          const activeVertices = count * 6;
           expect(render(count)).toBe(first);
-          expect(first.geometry.getSize()).toBe(activeVertices);
-          for (const [index, buffer] of first.geometry.buffers.entries()) {
-            expect(updates[index]).toHaveBeenLastCalledWith(
-              (buffer.data.byteLength / capacity) * activeVertices
-            );
-          }
+          expect(first.geometry.instanceCount).toBe(count);
+          expect(updates[1]).toHaveBeenLastCalledWith(
+            count * readRowsInstances.PILEUP_READ_ROW_INSTANCE_STRIDE_BYTES
+          );
           render(18);
         }
       } finally {
@@ -3277,7 +3278,7 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
         const renderer = new PixiPileupTrackRenderer({ type: 'pileup-test', maxRows: 3 });
         const container = renderer.mount(mountArgs);
         const assigned = vi.spyOn(PersistentRowLayout.prototype, 'finishAssignment');
-        const vertices = vi.spyOn(readVertices, 'beginAnnotationRecordVerticesJob');
+        const vertices = vi.spyOn(readRowsInstances, 'beginPileupReadRowsInstanceJob');
         const clock = vi.spyOn(performance, 'now').mockReturnValue(1000);
         try {
           let boundsReadsBeforeVertices = 0;
@@ -3545,7 +3546,7 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
       vi.stubGlobal('cancelIdleCallback', vi.fn());
       const clock = vi.spyOn(performance, 'now').mockReturnValue(1_000);
       const advance = vi.spyOn(PileupReadDifferenceLayer.prototype, 'advancePreparation');
-      const records = makeWindowReads(16_400, 100_000);
+      const records = makeWindowReads(65_600, 400_000);
       const final = records[records.length - 1]!;
       records[records.length - 1] = {
         ...final,
@@ -3557,7 +3558,7 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
         readRowsBuildRecordsPerFrame: records.length,
       });
       const container = renderer.mount(mountArgs);
-      const paint = readPaint(container, records);
+      const paint = readPaint(container, records, 400_000);
 
       try {
         renderer.paint(paint);
@@ -3603,7 +3604,7 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
       try {
         metered = true;
         r.paint(readPaint(c, records));
-        expect(assignment.mock.lastCall?.[1]).toBe(16_384);
+        expect(assignment.mock.lastCall?.[1]).toBe(65_536);
         expect(assignment.mock.lastCall?.[2]).toBeGreaterThan(0);
         expect(assignment.mock.lastCall?.[2]).toBeLessThanOrEqual(2);
         let d = r.getDiagnostics(c)!;
@@ -3861,8 +3862,8 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
       'accelerates the next WGS handoff for $label',
       async ({ frontStart, frontEnd, nextStart, nextEnd, viewStart, viewEnd }) => {
         const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
-        const NORMAL_CAP = 2_048;
-        const URGENT_CAP = 16_384;
+        const NORMAL_CAP = 16_384;
+        const URGENT_CAP = 65_536;
         const r = new PixiPileupTrackRenderer({
           type: 'pileup-test',
           rowHeightPx: 4,
@@ -3906,7 +3907,7 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
           1,
           Math.min(120, Math.floor((visibleEnd - visibleStart - 150) / 125))
         );
-        const nextRecords = Array.from({ length: 20_000 }, (_, index) => {
+        const nextRecords = Array.from({ length: 70_000 }, (_, index) => {
           const start = visibleStart + Math.floor(index / 160) * step;
           return read(start, start + 150, `next-${index}`);
         });
@@ -4163,8 +4164,8 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
 
     it('bounds a normal 80× tile-engine read window across frames under the default budget', async () => {
       const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
-      const DEFAULT_URGENT_CHUNK_CAP = 16_384;
-      const DEFAULT_URGENT_MESH_CHUNK_CAP = 16_384;
+      const DEFAULT_URGENT_CHUNK_CAP = 65_536;
+      const DEFAULT_URGENT_MESH_CHUNK_CAP = 65_536;
       const DEFAULT_RETAIN_CHUNK_CAP = 2_048;
       const r = new PixiPileupTrackRenderer({
         type: 'pileup-test',
@@ -4172,7 +4173,7 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
         maxRows: 8000,
       });
       const c = r.mount(mountArgs);
-      const records = makeWindowReads(20_000, 100_000);
+      const records = makeWindowReads(70_000, 100_000);
 
       r.paint(readPaint(c, records));
       let d = r.getDiagnostics(c)!;
@@ -5355,25 +5356,32 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
       r as unknown as {
         containerState: WeakMap<
           object,
-          { rows: { buffers: Array<{ data: Float32Array }> } | null }
+          {
+            rows: {
+              shader: {
+                resources: {
+                  annotationUniforms: {
+                    uniforms: { uTrackColor: Float32Array; uUseTrackColor: number };
+                  };
+                };
+              };
+            } | null;
+          }
         >;
       }
     ).containerState.get(c);
-    const colors = state?.rows?.buffers[8]?.data;
-    expect(colors).toBeInstanceOf(Float32Array);
-    const rgbAtRecord = (recordIndex: number) => {
-      const i = recordIndex * 6 * 4;
-      return [
-        Math.round(colors![i] * 255),
-        Math.round(colors![i + 1] * 255),
-        Math.round(colors![i + 2] * 255),
-      ];
-    };
+    const uniforms = state?.rows?.shader.resources.annotationUniforms.uniforms;
+    expect(uniforms?.uUseTrackColor).toBe(1);
+    const trackRgb = [
+      Math.round((uniforms?.uTrackColor[0] ?? 0) * 255),
+      Math.round((uniforms?.uTrackColor[1] ?? 0) * 255),
+      Math.round((uniforms?.uTrackColor[2] ?? 0) * 255),
+    ];
     const rgb = (color: number) => [(color >> 16) & 0xff, (color >> 8) & 0xff, color & 0xff];
 
-    expect(rgbAtRecord(0)).toEqual(rgb(DEFAULT_PILEUP_FORWARD_READ_COLOR));
-    expect(rgbAtRecord(1)).toEqual(rgb(DEFAULT_PILEUP_REVERSE_READ_COLOR));
-    expect(rgbAtRecord(2)).toEqual(rgb(DEFAULT_PILEUP_PAIRED_READ_COLOR));
+    expect(trackRgb).toEqual(rgb(DEFAULT_PILEUP_FORWARD_READ_COLOR));
+    expect(trackRgb).toEqual(rgb(DEFAULT_PILEUP_REVERSE_READ_COLOR));
+    expect(trackRgb).toEqual(rgb(DEFAULT_PILEUP_PAIRED_READ_COLOR));
   });
 
   it('uses the dark read blue immediately through the exact-row shader after a theme switch', async () => {
@@ -6442,7 +6450,7 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
       };
       const view = { start: 100, end: 350 };
 
-      r.paint(paintArgsZoom(c, data, 1.6 / 150, view, 200, 90));
+      r.paint(paintArgsZoom(c, data, 1.75 / 150, view, 200, 90));
       const stacked = r.getDiagnostics(c)!;
       expect(stacked.readAggregateSource).toBe('collapsed-pileup');
       expect(stacked.readDisplayMode).toBe('blend');
@@ -6453,7 +6461,7 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
       expect(stacked.readDensityAlpha).toBeGreaterThan(0.6);
       expect(stacked.renderedReadDensityAlpha).toBe(stacked.readDensityAlpha);
 
-      r.paint(paintArgsZoom(c, data, 2.1 / 150, view, 200, 90));
+      r.paint(paintArgsZoom(c, data, 2.0 / 150, view, 200, 90));
       const mid = r.getDiagnostics(c)!;
       expect(mid.readAggregateSource).toBe('collapsed-pileup');
       expect(mid.morphRowsVertexCount).toBe(0);
@@ -6884,7 +6892,7 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     const d = r.getDiagnostics(c)!;
     expect(d.aggregateDepthSource).toBe('tile-engine-coverage');
     expect(d.activeCoverageBinSize).toBe(500);
-    expect(d.readDensityMorph).toBe(0);
+    expect(d.readDensityMorph).toBe(1);
     expect(d.readDensityMaxFill).toBeLessThan(0.2);
   });
 
@@ -6989,7 +6997,7 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     };
 
     let partial: NonNullable<ReturnType<typeof r.getDiagnostics>> | null = null;
-    for (const zoom of [1.5, 1.35, 1.2, 1.05, 0.9, 0.75]) {
+    for (const zoom of [2.2, 2.0, 1.85, 1.7, 1.55, 1.45]) {
       r.paint(paintArgsZoom(c, data, zoom / 150, { start: 0, end: 1000 }, 100, 80));
       const d = r.getDiagnostics(c)!;
       if (
@@ -7259,7 +7267,7 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     expect(state.rows).not.toBeNull();
     expect(state.densityRows).not.toBeNull();
     const sharedProgram = state.densityRows!.shader.glProgram;
-    expect(state.rows!.shader.glProgram).toBe(sharedProgram);
+    expect(state.rows!.shader.glProgram).not.toBeNull();
 
     r.paint(
       paintArgsZoom(
@@ -7352,7 +7360,7 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     try {
       const native = paint(tiled);
       expect(native.aggregateDepthSource).toBe('tile-engine-coverage');
-      expect(native.readDensityMorph).toBe(0);
+      expect(native.readDensityMorph).toBe(1);
       const tiledPreparationCount = prepare.mock.calls.length;
       const legacy = paint({ ...tiled, dataAuthority: 'static' });
       expect(legacy.readDensityMorph).toBeGreaterThan(0.95);
@@ -7511,7 +7519,7 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     expect(safelyInside.readDensityAlpha).toBeGreaterThan(0.4);
     expect(safelyInside.readAggregateSource).toBe('collapsed-pileup');
 
-    r.paint(paintArgsZoom(c, data, 1.7 / 150, { start: 5_000, end: 245_000 }, 800, 120));
+    r.paint(paintArgsZoom(c, data, 1.8 / 150, { start: 5_000, end: 245_000 }, 800, 120));
     const nearBoundary = r.getDiagnostics(c)!;
     expect(nearBoundary.rowsVertexCount).toBeGreaterThan(0);
     expect(nearBoundary.readRowsAlpha).toBeGreaterThan(0.25);
@@ -7519,7 +7527,7 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     expect(nearBoundary.readDensityAlpha).toBeGreaterThan(0.5);
     expect(nearBoundary.readAggregateSource).toBe('collapsed-pileup');
 
-    r.paint(paintArgsZoom(c, data, 1.6 / 150, { start: 0, end: 250_000 }, 800, 120));
+    r.paint(paintArgsZoom(c, data, 1.75 / 150, { start: 0, end: 250_000 }, 800, 120));
     const atBoundary = r.getDiagnostics(c)!;
     expect(atBoundary.rowsVertexCount).toBeGreaterThan(0);
     expect(atBoundary.readRowsAlpha).toBeGreaterThan(0.2);
@@ -7528,13 +7536,13 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     expect(atBoundary.rowsMeshVisible).toBe(true);
     expect(atBoundary.readDensityAlpha).toBeGreaterThan(0.6);
 
-    r.paint(paintArgsZoom(c, data, 1.6 / 150, { start: 10_000, end: 260_000 }, 800, 120));
+    r.paint(paintArgsZoom(c, data, 1.75 / 150, { start: 10_000, end: 260_000 }, 800, 120));
     const tinyEdgeMiss = r.getDiagnostics(c)!;
     expect(tinyEdgeMiss.readRowsAlpha).toBeGreaterThan(0.1);
     expect(tinyEdgeMiss.renderedReadRowsAlpha).toBeGreaterThan(0.1);
     expect(tinyEdgeMiss.renderedReadDensityAlpha).toBeGreaterThan(0.6);
 
-    r.paint(paintArgsZoom(c, data, 1.6 / 150, { start: 240_000, end: 490_000 }, 800, 120));
+    r.paint(paintArgsZoom(c, data, 1.75 / 150, { start: 240_000, end: 490_000 }, 800, 120));
     const mostlyOutside = r.getDiagnostics(c)!;
     expect(mostlyOutside.readSourceWindowCoversViewport).toBe(false);
     expect(mostlyOutside.rowsMeshViewportCoverageFraction).toBeCloseTo(0.04, 2);
@@ -7545,7 +7553,7 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     expect(mostlyOutside.readDensityAlpha).toBeGreaterThan(0.95);
     expect(mostlyOutside.readDensityMorph).toBeGreaterThan(0.2);
 
-    r.paint(paintArgsZoom(c, data, 1.6 / 150, { start: 260_000, end: 510_000 }, 800, 120));
+    r.paint(paintArgsZoom(c, data, 1.75 / 150, { start: 260_000, end: 510_000 }, 800, 120));
     const noOverlap = r.getDiagnostics(c)!;
     expect(noOverlap.readRowsAlpha).toBe(0);
     expect(noOverlap.renderedReadRowsAlpha).toBe(0);
@@ -7576,7 +7584,7 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
         maxRows: 8,
       });
       const densityContainer = densityRenderer.mount(mountArgs);
-      densityRenderer.paint(paintArgsZoom(densityContainer, data, 1.6 / 150, view, 800));
+      densityRenderer.paint(paintArgsZoom(densityContainer, data, 1.75 / 150, view, 800));
       const densityHidden = densityRenderer.getDiagnostics(densityContainer)!;
       expect(densityHidden.readAggregateSource).toBe('collapsed-pileup');
       expect(densityHidden.readRowsAlpha).toBeGreaterThan(0.2);
@@ -7947,7 +7955,7 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     r.unmount(c);
   });
 
-  it('reveals reads smoothly over 90 ms after a cold viewport jump while keeping overlapping pans instant', () => {
+  it('keeps read presentation path-independent across cold jumps and zoom directions', () => {
     const now = vi.spyOn(performance, 'now').mockReturnValue(1_000);
     try {
       const r = new PixiPileupTrackRenderer({ type: 'pileup-test', rowHeightPx: 4, maxRows: 40 });
@@ -7971,16 +7979,6 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
       }
       expect(r.getDiagnostics(c)!.renderedReadRowsAlpha).toBe(1);
 
-      const locusBEmpty = {
-        dataAuthority: 'tile-engine' as const,
-        coverage,
-        records: [read(100, 250, 'a1')],
-        readSource: { truncated: false, windowStartBp: 0, windowEndBp: 2_000 },
-      };
-      now.mockReturnValue(1_100);
-      r.paint(paintArgsZoom(c, locusBEmpty, 4.0 / 150, { start: 50_000, end: 51_000 }, 800, 200));
-      expect(r.getDiagnostics(c)!.renderedReadRowsAlpha).toBe(0);
-
       const locusB = {
         dataAuthority: 'tile-engine' as const,
         coverage,
@@ -7989,43 +7987,29 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
       };
       now.mockReturnValue(1_200);
       r.paint(paintArgsZoom(c, locusB, 4.0 / 150, { start: 50_000, end: 51_000 }, 800, 200));
-      while (
-        r.getDiagnostics(c)!.rowsAssignmentBuildInProgress ||
-        r.getDiagnostics(c)!.rowsMeshBuildInProgress
-      ) {
+      while (r.hasPendingPaintWork(c)) {
         r.paint(paintArgsZoom(c, locusB, 4.0 / 150, { start: 50_000, end: 51_000 }, 800, 200));
       }
-      expect(r.getDiagnostics(c)!.renderedReadRowsAlpha).toBe(0);
-      expect(r.hasPendingPaintWork(c)).toBe(true);
-
-      now.mockReturnValue(1_245);
-      r.paint(paintArgsZoom(c, locusB, 4.0 / 150, { start: 50_000, end: 51_000 }, 800, 200));
-      const midReveal = r.getDiagnostics(c)!;
-      expect(midReveal.renderedReadRowsAlpha).toBeGreaterThan(0.5);
-      expect(midReveal.renderedReadRowsAlpha).toBeLessThan(1);
-      expect(r.hasPendingPaintWork(c)).toBe(true);
-
-      now.mockReturnValue(1_290);
-      r.paint(paintArgsZoom(c, locusB, 4.0 / 150, { start: 50_000, end: 51_000 }, 800, 200));
       expect(r.getDiagnostics(c)!.renderedReadRowsAlpha).toBe(1);
       expect(r.hasPendingPaintWork(c)).toBe(false);
 
-      const locusBPan = {
-        dataAuthority: 'tile-engine' as const,
-        coverage,
-        records: [read(50_100, 50_250, 'b1'), read(51_200, 51_350, 'b2')],
-        readSource: { truncated: false, windowStartBp: 50_000, windowEndBp: 53_000 },
-      };
-      now.mockReturnValue(1_320);
-      r.paint(paintArgsZoom(c, locusBPan, 4.0 / 150, { start: 50_500, end: 51_500 }, 800, 200));
-      while (
-        r.getDiagnostics(c)!.rowsAssignmentBuildInProgress ||
-        r.getDiagnostics(c)!.rowsMeshBuildInProgress
-      ) {
-        r.paint(paintArgsZoom(c, locusBPan, 4.0 / 150, { start: 50_500, end: 51_500 }, 800, 200));
+      r.paint(paintArgsZoom(c, locusB, 1.9 / 150, { start: 50_000, end: 51_000 }, 800, 200));
+      const fromZoomedIn = r.getDiagnostics(c)!;
+      r.paint(paintArgsZoom(c, locusB, 0.3 / 150, { start: 50_000, end: 51_000 }, 800, 200));
+      r.paint(paintArgsZoom(c, locusB, 1.9 / 150, { start: 50_000, end: 51_000 }, 800, 200));
+      while (r.hasPendingPaintWork(c)) {
+        r.paint(paintArgsZoom(c, locusB, 1.9 / 150, { start: 50_000, end: 51_000 }, 800, 200));
       }
-      expect(r.getDiagnostics(c)!.renderedReadRowsAlpha).toBe(1);
-      expect(r.hasPendingPaintWork(c)).toBe(false);
+      const fromZoomedOut = r.getDiagnostics(c)!;
+      expect(fromZoomedOut.readDensityMorph).toBeCloseTo(fromZoomedIn.readDensityMorph, 6);
+      expect(fromZoomedOut.renderedReadRowsAlpha).toBeCloseTo(
+        fromZoomedIn.renderedReadRowsAlpha,
+        6
+      );
+      expect(fromZoomedOut.renderedReadDensityAlpha).toBeCloseTo(
+        fromZoomedIn.renderedReadDensityAlpha,
+        6
+      );
       r.unmount(c);
     } finally {
       now.mockRestore();
@@ -8096,36 +8080,67 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     r.unmount(c);
   });
 
-  it('morphs tile-engine coverage heights continuously from overview toward linear row depth across zoom', () => {
-    const r = new PixiPileupTrackRenderer({ type: 'pileup-test', rowHeightPx: 4, maxRows: 50 });
+  it('extends tile-engine coverage heights on GPU before fading in exact reads, including overflow preview', () => {
+    const r = new PixiPileupTrackRenderer({
+      type: 'pileup-test',
+      rowHeightPx: 4,
+      maxRows: 50,
+      overflowBandHeightPx: 40,
+    });
     const c = r.mount(mountArgs);
     const prepare = vi.spyOn(rowHeightField, 'beginReadRowHeightFieldJob');
     const data: PileupTrackData = {
       dataAuthority: 'tile-engine',
       coverage: {
         startBp: 0,
-        bins: Array.from({ length: 40 }, () => 40),
+        bins: Array.from({ length: 40 }, () => 80),
         binSize: 100,
-        maxDepth: 40,
+        maxDepth: 80,
         depthPercentiles: { p50: 40, p90: 80, p95: 100, p99: 120, max: 200 },
         provenance: { exact: true, method: 'native-target', source: 'tile-engine' },
       },
       records: [],
     };
     try {
-      r.paint(paintArgsZoom(c, data, 0.5 / 150, { start: 0, end: 4_000 }, 800, 210));
-      const overviewFill = r.getDiagnostics(c)!.readDensityMaxFill;
+      r.paint(paintArgsZoom(c, data, 0.5 / 150, { start: 0, end: 4_000 }, 800, 240));
+      const d0 = r.getDiagnostics(c)!;
+      const overviewProfile = drawnDensityProfile(
+        r,
+        c,
+        d0.densityRowsVertexCount,
+        d0.readRowsBottomPx - d0.readRowsTopPx
+      );
+      const overviewFill = overviewProfile[0] ?? 0;
 
-      r.paint(paintArgsZoom(c, data, 2.1 / 150, { start: 0, end: 4_000 }, 800, 210));
-      const midFill = r.getDiagnostics(c)!.readDensityMaxFill;
+      r.paint(paintArgsZoom(c, data, 0.95 / 150, { start: 0, end: 4_000 }, 800, 240));
+      const dMid = r.getDiagnostics(c)!;
+      const midProfile = drawnDensityProfile(
+        r,
+        c,
+        dMid.densityRowsVertexCount,
+        dMid.readRowsBottomPx - dMid.readRowsTopPx
+      );
+      const midFill = midProfile[0] ?? 0;
+      expect(dMid.readDensityMorph).toBeGreaterThan(0.3);
+      expect(dMid.readDensityMorph).toBeLessThan(0.8);
+      expect(dMid.renderedReadRowsAlpha).toBe(0);
 
-      r.paint(paintArgsZoom(c, data, 4.0 / 150, { start: 0, end: 4_000 }, 800, 210));
-      const linearFill = r.getDiagnostics(c)!.readDensityMaxFill;
-
-      expect(overviewFill).toBeLessThan(0.25);
-      expect(linearFill).toBeCloseTo(40 / 50, 2);
-      expect(midFill).toBeGreaterThan(overviewFill + 0.1);
-      expect(midFill).toBeLessThan(linearFill - 0.1);
+      r.paint(paintArgsZoom(c, data, 1.35 / 150, { start: 0, end: 4_000 }, 800, 240));
+      const dFull = r.getDiagnostics(c)!;
+      const expandedProfile = drawnDensityProfile(
+        r,
+        c,
+        dFull.densityRowsVertexCount,
+        dFull.readRowsBottomPx - dFull.readRowsTopPx
+      );
+      const expandedFill = expandedProfile[0] ?? 0;
+      expect(dFull.readDensityMorph).toBe(1);
+      expect(dFull.renderedReadRowsAlpha).toBe(0);
+      expect(overviewFill).toBeLessThan(0.35);
+      expect(midFill).toBeGreaterThan(overviewFill + 0.15);
+      expect(midFill).toBeLessThan(expandedFill - 0.15);
+      expect(expandedFill).toBeGreaterThan(1.0);
+      expect(dFull.coverageBufferUploadCount).toBe(d0.coverageBufferUploadCount);
       expect(prepare).not.toHaveBeenCalled();
     } finally {
       prepare.mockRestore();

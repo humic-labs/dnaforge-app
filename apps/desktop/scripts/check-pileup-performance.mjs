@@ -4,7 +4,7 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { chromium } from 'playwright';
 import { runPileupPerformanceJourney } from './lib/pileup-performance-journey.mjs';
-import { classifyPileupPerformance } from './lib/pileup-performance.mjs';
+import { assertRealPileupDataset, classifyPileupPerformance } from './lib/pileup-performance.mjs';
 import { createPileupNativeTrace } from './lib/pileup-native-trace.mjs';
 
 const { values } = parseArgs({
@@ -14,7 +14,8 @@ const { values } = parseArgs({
     'renderer-port': { type: 'string' },
     output: { type: 'string' },
     fixture: { type: 'string' },
-    profile: { type: 'string', default: 'portable-dense' },
+    profile: { type: 'string', default: 'full-genome' },
+    'allow-synthetic-ci-fixture': { type: 'boolean', default: false },
     'native-refresh-hz': { type: 'string' },
   },
 });
@@ -32,7 +33,14 @@ const rendererPort = port('renderer-port');
 assert.ok(values.output, '--output is required.');
 const output = path.resolve(values.output);
 await mkdir(output, { recursive: true });
+const allowSyntheticCiFixture =
+  values['allow-synthetic-ci-fixture'] === true ||
+  process.env.CI === 'true' ||
+  process.env.DNAFORGE_ALLOW_SYNTHETIC_CI_FIXTURE === '1';
 const fixture = values.fixture ? JSON.parse(await readFile(values.fixture, 'utf8')) : undefined;
+if (values.profile === 'full-genome' || !allowSyntheticCiFixture) {
+  assertRealPileupDataset(fixture);
+}
 const nativeTrace = values['native-refresh-hz']
   ? createPileupNativeTrace({
       output: path.join(output, 'native'),
@@ -54,6 +62,7 @@ try {
     apiPort,
     profile: values.profile,
     fixture,
+    allowSyntheticCiFixture,
     nativeTrace,
   });
   const result = classifyPileupPerformance(report);
