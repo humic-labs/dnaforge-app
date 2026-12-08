@@ -9,15 +9,11 @@ const state = vi.hoisted(() => ({
   bridge: null as ReturnType<typeof createBridgeFixture> | null,
   handlers: new Map<string, (...args: unknown[]) => unknown>(),
 }));
-vi.mock('electron', () => ({
-  ipcMain: {
-    handle: (channel: string, handler: (...args: unknown[]) => unknown) =>
-      state.handlers.set(channel, handler),
-  },
-  ipcRenderer: {
-    invoke: (channel: string, ...args: unknown[]) =>
-      state.handlers.get(channel)!({ sender }, ...args),
-  },
+vi.mock('electron', async () => ({
+  ...(await import('../test/fixtures/native-invoke-transport')).createNativeInvokeTransport(
+    state.handlers,
+    () => sender
+  ),
   app: { getPath: () => '/tmp', getVersion: () => 'test', exit: vi.fn() },
   dialog: { showErrorBox: vi.fn() },
 }));
@@ -68,7 +64,7 @@ beforeEach(async () => {
   await mkdir(root);
   state.handlers.clear();
   registerDatabaseHandlers(() => state.db!);
-  state.bridge = createBridgeFixture(state.handlers);
+  state.bridge = createBridgeFixture();
   useWorkspaceStore.setState({ folders: [], selectedPath: null });
   usePageStore.setState({
     initialized: true,
@@ -84,13 +80,9 @@ beforeEach(async () => {
   });
 });
 
-function createBridgeFixture(handlers: Map<string, (...args: unknown[]) => unknown>) {
+function createBridgeFixture() {
   return {
-    db: {
-      ...createClient(dbContract),
-      select: async (sql: string, parameters?: unknown[]) =>
-        handlers.get('db:select')!({ sender }, sql, parameters),
-    },
+    db: { ...createClient(dbContract) },
     fs: {
       exists: async (path: string) =>
         access(path).then(

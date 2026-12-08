@@ -7,39 +7,25 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createClient } from '../shared/ipc-contract';
+import { dbContract } from '../shared/ipc/db.contract';
+
 const state = vi.hoisted(() => ({
   db: null as Database.Database | null,
   sender: null as (EventEmitter & { id: number }) | null,
   handlers: new Map<string, (...args: unknown[]) => unknown>(),
 }));
-vi.mock('electron', () => ({
-  ipcMain: {
-    handle: (name: string, handler: (...args: unknown[]) => unknown) =>
-      state.handlers.set(name, handler),
-  },
+vi.mock('electron', async () => ({
+  ...(await import('../test/fixtures/native-invoke-transport')).createNativeInvokeTransport(
+    state.handlers,
+    () => state.sender
+  ),
   BrowserWindow: { fromWebContents: (sender: unknown) => sender === state.sender ? {} : null },
   dialog: { showErrorBox: vi.fn(), showOpenDialog: vi.fn(async () => ({canceled:true,filePaths:[]})) },
   app: { getPath: () => '/tmp', getVersion: () => '1.0.0', exit: vi.fn() },
 }));
 vi.mock('../db/index', () => ({
-  getConnection: () => ({
-    createEntityReference: (row: unknown) =>
-      state.handlers.get('db:createEntityReference')!({ sender: state.sender }, row),
-    updateEntityReference: (id: string, updates: unknown) =>
-      state.handlers.get('db:updateEntityReference')!({ sender: state.sender }, id, updates),
-    deleteEntityReference: (id: string) =>
-      state.handlers.get('db:deleteEntityReference')!({ sender: state.sender }, id),
-    recordEntityReferenceRevision: (input: unknown) =>
-      state.handlers.get('db:recordEntityReferenceRevision')!({ sender: state.sender }, input),
-    setEntityReferenceWorkspaceRootPathIfMissing: (id: string, root: string) =>
-      state.handlers.get('db:setEntityReferenceWorkspaceRootPathIfMissing')!(
-        { sender: state.sender },
-        id,
-        root
-      ),
-    select: (sql: string, params?: unknown[]) =>
-      state.handlers.get('db:select')!({ sender: state.sender }, sql, params),
-  }),
+  getConnection: () => createClient(dbContract),
 }));
 import { createTestDb } from './__tests__/test-db';
 import { ensureSchema } from './schema';
