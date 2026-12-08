@@ -65,7 +65,8 @@ describe('reading a provider Responses stream', () => {
   });
 
   it('handles CRLF frame boundaries split across chunk boundaries', async () => {
-    const first = 'event: response.output_text.delta\r\ndata: {"type":"response.output_text.delta","delta":"a"}\r\n\r';
+    const first =
+      'event: response.output_text.delta\r\ndata: {"type":"response.output_text.delta","delta":"a"}\r\n\r';
     const second = '\nevent: response.completed\r\ndata: {"type":"response.completed"}\r\n\r\n';
     const encoder = new TextEncoder();
     const stream = new ReadableStream<Uint8Array>({
@@ -104,9 +105,7 @@ describe('reading a provider Responses stream', () => {
     const encoder = new TextEncoder();
     const oversized = new ReadableStream<Uint8Array>({
       start(controller) {
-        controller.enqueue(
-          encoder.encode(`data: {"x":"${'a'.repeat(2 * 1024 * 1024 + 32)}"}\n\n`)
-        );
+        controller.enqueue(encoder.encode(`data: {"x":"${'a'.repeat(2 * 1024 * 1024 + 32)}"}\n\n`));
         controller.close();
       },
     });
@@ -137,6 +136,41 @@ describe('reading reported usage', () => {
   it('says missing when the provider counted nothing', () => {
     expect(readUsage({}).status).toBe('missing');
     expect(readUsage(null).status).toBe('missing');
+  });
+
+  it('rejects negative, fractional, and unsafe integer token counts', () => {
+    expect(
+      readUsage({
+        usage: {
+          input_tokens: 1000,
+          output_tokens: 50,
+          input_tokens_details: { cached_tokens: -1_000_000 },
+          output_tokens_details: { reasoning_tokens: 1.5 },
+        },
+      })
+    ).toEqual({
+      status: 'reported',
+      inputTokens: 1000,
+      outputTokens: 50,
+      cacheReadTokens: null,
+      reasoningTokens: null,
+    });
+    expect(
+      readUsage({
+        usage: {
+          input_tokens: -5,
+          output_tokens: Number.MAX_SAFE_INTEGER + 1,
+          input_tokens_details: { cached_tokens: -0 },
+          output_tokens_details: { reasoning_tokens: 0 },
+        },
+      })
+    ).toEqual({
+      status: 'missing',
+      inputTokens: null,
+      outputTokens: null,
+      cacheReadTokens: 0,
+      reasoningTokens: 0,
+    });
   });
 });
 
