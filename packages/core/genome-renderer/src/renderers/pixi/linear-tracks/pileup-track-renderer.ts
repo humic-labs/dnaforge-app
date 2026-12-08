@@ -2261,8 +2261,24 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
     );
     const currentVisibleReadsCertified =
       this.incomingReadBandCoversViewport(state) && this.committedReadRowsMatchIncoming(state);
+    const clampedView = effectiveGenomicViewportBounds(
+      args.viewportBpRange.start,
+      args.viewportBpRange.end,
+      state.lastAssemblyTotalLengthBp
+    );
+    const handoffNeedsUrgentWork =
+      state.rows !== null &&
+      readRowsHandoffNeedsUrgentWork(
+        state.rowsMeshStartBp,
+        state.rowsMeshEndBp,
+        incomingReadCommit.sourceWindowStartBp,
+        incomingReadCommit.sourceWindowEndBp,
+        clampedView.start,
+        clampedView.end
+      );
     const workInput =
-      incomingReadCommit.shouldBuildExactDerivedRecords && !currentVisibleReadsCertified
+      incomingReadCommit.shouldBuildExactDerivedRecords &&
+      (!currentVisibleReadsCertified || handoffNeedsUrgentWork)
         ? { ...incomingReadCommit, urgentReadRowsWork: true }
         : incomingReadCommit;
     state.incomingReadInput = workInput;

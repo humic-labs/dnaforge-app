@@ -14,7 +14,28 @@ interface ReadBlock {
   maxEnd: number;
 }
 const readBlocks = new WeakMap<ReadonlyArray<PileupRecord>, ReadBlock[]>();
+const indexedReadArrays = new WeakSet<ReadonlyArray<PileupRecord>>();
 const readBandTileSignatures = new WeakMap<ReadonlyArray<PileupRecord>, ReadBandTileSignature>();
+
+function getOrBuildReadBlocks(records: ReadonlyArray<PileupRecord>): ReadBlock[] | undefined {
+  const existing = readBlocks.get(records);
+  if (existing !== undefined) return existing;
+  if (!indexedReadArrays.has(records) || records.length < READ_BLOCK_SIZE) return undefined;
+  const blocks: ReadBlock[] = [];
+  for (let first = 0; first < records.length; first += READ_BLOCK_SIZE) {
+    const limit = Math.min(first + READ_BLOCK_SIZE, records.length);
+    let minStart = Infinity;
+    let maxEnd = -Infinity;
+    for (let index = first; index < limit; index++) {
+      const rec = records[index]!;
+      if (rec.start < minStart) minStart = rec.start;
+      if (rec.end > maxEnd) maxEnd = rec.end;
+    }
+    blocks.push({ minStart, maxEnd });
+  }
+  readBlocks.set(records, blocks);
+  return blocks;
+}
 
 export function indexImmutablePileupReads(
   records: PileupRecord[],
@@ -23,19 +44,9 @@ export function indexImmutablePileupReads(
   if (tileSignature) {
     readBandTileSignatures.set(records, tileSignature);
   }
-  if (records.length < READ_BLOCK_SIZE) return records;
-  const blocks: ReadBlock[] = [];
-  for (let first = 0; first < records.length; first += READ_BLOCK_SIZE) {
-    const limit = Math.min(first + READ_BLOCK_SIZE, records.length);
-    let minStart = Infinity;
-    let maxEnd = -Infinity;
-    for (let index = first; index < limit; index++) {
-      minStart = Math.min(minStart, records[index].start);
-      maxEnd = Math.max(maxEnd, records[index].end);
-    }
-    blocks.push({ minStart, maxEnd });
+  if (records.length >= READ_BLOCK_SIZE) {
+    indexedReadArrays.add(records);
   }
-  readBlocks.set(records, blocks);
   return records;
 }
 
@@ -97,7 +108,26 @@ export function hasAnyVisiblePileupRead(
 ): boolean {
   const len = records.length;
   if (len === 0 || !(endBp > startBp)) return false;
-  const blocks = readBlocks.get(records);
+  if (readBandTileSignatures.has(records)) {
+    let lo = 0;
+    let hi = len;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (records[mid]!.start < startBp) lo = mid + 1;
+      else hi = mid;
+    }
+    if (lo < len) {
+      const atLo = records[lo]!;
+      if (atLo.start < endBp && atLo.end > startBp) return true;
+    }
+    const backFloor = lo > 512 ? lo - 512 : 0;
+    for (let i = lo - 1; i >= backFloor; i -= 1) {
+      const rec = records[i]!;
+      if (rec.end > startBp && rec.start < endBp) return true;
+    }
+    if (backFloor === 0) return false;
+  }
+  const blocks = getOrBuildReadBlocks(records);
   if (!blocks) {
     for (let i = 0; i < len; i += 1) {
       const rec = records[i]!;
@@ -119,7 +149,7 @@ export function hasAnyVisiblePileupRead(
 }
 
 function readScanRange(records: ReadonlyArray<PileupRecord>, startBp: number, endBp: number) {
-  const blocks = readBlocks.get(records);
+  const blocks = getOrBuildReadBlocks(records);
   if (!blocks) return { first: 0, limit: records.length };
   const outside = (block: ReadBlock) => block.maxEnd <= startBp || block.minStart >= endBp;
   let first = 0;

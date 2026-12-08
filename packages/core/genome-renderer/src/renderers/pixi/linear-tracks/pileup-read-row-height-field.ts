@@ -67,45 +67,142 @@ export function advanceReadRowHeightFieldJob(
   const { records, rows, field } = job;
   if (records === null || rows === null || field === null) return 0;
   const { startBp, endBp, binSizeBp, bins } = field;
+  const invBinSizeBp = 1 / binSizeBp;
+  const binCount = bins.length;
+  const recLen = records.length;
   let consumed = 0;
-  while (!job.complete && consumed < maxItems) {
-    if (
-      consumed > 0 &&
-      workBudgetMs !== undefined &&
-      (customClock ? job.binCursor >= job.binEnd || consumed % 32 === 0 : (consumed & 7) === 0) &&
-      now() - startedAt >= workBudgetMs
-    )
-      break;
-    consumed += 1;
-    if (job.binCursor < job.binEnd) {
-      const bin = job.binCursor++;
-      if (job.height > bins[bin]) bins[bin] = job.height;
-      if (job.binCursor === job.binEnd) job.recordCursor += 1;
-    } else {
-      const row = rows[job.recordCursor];
-      if (row < 0) {
-        job.recordCursor += 1;
+  if (customClock) {
+    while (!job.complete && consumed < maxItems) {
+      if (
+        consumed > 0 &&
+        workBudgetMs !== undefined &&
+        (job.binCursor >= job.binEnd || consumed % 32 === 0) &&
+        now() - startedAt >= workBudgetMs
+      )
+        break;
+      consumed += 1;
+      if (job.binCursor < job.binEnd) {
+        const bin = job.binCursor++;
+        if (job.height > bins[bin]!) bins[bin] = job.height;
+        if (job.binCursor === job.binEnd) job.recordCursor += 1;
       } else {
-        const record = records[job.recordCursor];
-        const start = Math.max(record.start, startBp);
-        const end = Math.min(record.end, endBp);
-        if (end <= start) {
+        const row = rows[job.recordCursor]!;
+        if (row < 0) {
           job.recordCursor += 1;
         } else {
-          job.binCursor = Math.max(
-            0,
-            Math.min(bins.length - 1, Math.floor((start - startBp) / binSizeBp))
-          );
-          job.binEnd = Math.max(
-            job.binCursor + 1,
-            Math.min(bins.length, Math.ceil((end - startBp) / binSizeBp))
-          );
-          job.height = Math.min(65535, row + 1);
+          const record = records[job.recordCursor]!;
+          const start = Math.max(record.start, startBp);
+          const end = Math.min(record.end, endBp);
+          if (end <= start) {
+            job.recordCursor += 1;
+          } else {
+            job.binCursor = Math.max(
+              0,
+              Math.min(binCount - 1, Math.floor((start - startBp) * invBinSizeBp))
+            );
+            job.binEnd = Math.max(
+              job.binCursor + 1,
+              Math.min(binCount, Math.ceil((end - startBp) * invBinSizeBp))
+            );
+            job.height = Math.min(65535, row + 1);
+          }
         }
       }
+      job.complete = job.recordCursor >= recLen;
     }
-    job.complete = job.recordCursor >= records.length;
+    return consumed;
   }
+
+  let recCursor = job.recordCursor;
+  if (job.binCursor < job.binEnd) {
+    let b = job.binCursor;
+    const bEnd = job.binEnd;
+    const h = job.height;
+    while (b < bEnd && consumed < maxItems) {
+      if (h > bins[b]!) bins[b] = h;
+      b += 1;
+      consumed += 1;
+    }
+    if (b === bEnd) {
+      job.binCursor = 0;
+      job.binEnd = 0;
+      recCursor += 1;
+    } else {
+      job.binCursor = b;
+      job.recordCursor = recCursor;
+      job.complete = false;
+      return consumed;
+    }
+  }
+  let readsDone = 0;
+  let nextBudgetCheck =
+    workBudgetMs === undefined ? 0 : Math.max(4, Math.min(32, Math.floor(workBudgetMs * 8)));
+  while (recCursor < recLen && consumed < maxItems) {
+    if (workBudgetMs !== undefined && readsDone >= nextBudgetCheck) {
+      const elapsed = now() - startedAt;
+      if (elapsed >= workBudgetMs) break;
+      const remaining = workBudgetMs - elapsed;
+      const step =
+        elapsed > 0 && readsDone > 0
+          ? Math.max(2, Math.min(128, Math.floor((remaining * 0.5) / (elapsed / readsDone))))
+          : 128;
+      nextBudgetCheck = readsDone + step;
+    }
+    const row = rows[recCursor]!;
+    if (row < 0) {
+      recCursor += 1;
+      consumed += 1;
+      readsDone += 1;
+      continue;
+    }
+    const record = records[recCursor]!;
+    const start = record.start > startBp ? record.start : startBp;
+    const end = record.end < endBp ? record.end : endBp;
+    if (end <= start) {
+      recCursor += 1;
+      consumed += 1;
+      readsDone += 1;
+      continue;
+    }
+    let b0 = Math.floor((start - startBp) * invBinSizeBp);
+    if (b0 < 0) b0 = 0;
+    else if (b0 >= binCount) b0 = binCount - 1;
+    let b1 = Math.ceil((end - startBp) * invBinSizeBp);
+    if (b1 <= b0) b1 = b0 + 1;
+    else if (b1 > binCount) b1 = binCount;
+    const h = row + 1 < 65535 ? row + 1 : 65535;
+    const spanBins = b1 - b0;
+    if (consumed + spanBins + 1 > maxItems) {
+      consumed += 1;
+      let b = b0;
+      while (b < b1 && consumed < maxItems) {
+        if (h > bins[b]!) bins[b] = h;
+        b += 1;
+        consumed += 1;
+      }
+      if (b < b1) {
+        job.recordCursor = recCursor;
+        job.binCursor = b;
+        job.binEnd = b1;
+        job.height = h;
+        job.complete = false;
+        return consumed;
+      }
+      recCursor += 1;
+      readsDone += 1;
+      continue;
+    }
+    for (let b = b0; b < b1; b += 1) {
+      if (h > bins[b]!) bins[b] = h;
+    }
+    consumed += spanBins + 1;
+    recCursor += 1;
+    readsDone += 1;
+  }
+  job.recordCursor = recCursor;
+  job.binCursor = 0;
+  job.binEnd = 0;
+  job.complete = recCursor >= recLen;
   return consumed;
 }
 

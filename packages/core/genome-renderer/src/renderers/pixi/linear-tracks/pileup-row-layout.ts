@@ -75,6 +75,9 @@ export interface PileupRowLayout {
 const ROW_ASSIGNMENT_BUDGET_CHECK_RECORDS = 128;
 const ROW_ASSIGNMENT_CUSTOM_CLOCK_BUDGET_CHECK_RECORDS = 4;
 const FLAT_ROW_SCAN_MAX_ROWS = 128;
+const EMPTY_F64 = new Float64Array(0);
+const EMPTY_I32 = new Int32Array(0);
+const EMPTY_U8 = new Uint8Array(0);
 let nextPersistentLayoutId = 1;
 const monotonicNow = (): number => performance.now();
 
@@ -161,25 +164,31 @@ function samePlacementIdentity(a: PileupRecord, b: PileupRecord): boolean {
 }
 
 function findPlacedIdInSortedOrder(
-  starts: ReadonlyArray<number>,
-  ends: ReadonlyArray<number>,
-  records: ReadonlyArray<PileupRecord>,
-  active: ReadonlyArray<number>,
+  starts: Float64Array,
+  ends: Float64Array,
+  len: number,
+  records: ReadonlyArray<PileupRecord> | null,
+  sourceRecords: ReadonlyArray<PileupRecord> | null,
+  sourceIndices: Int32Array,
+  active: Uint8Array,
   record: PileupRecord,
   s: number,
   e: number
 ): number {
   let lo = 0;
-  let hi = starts.length;
+  let hi = len;
   while (lo < hi) {
     const mid = (lo + hi) >>> 1;
     if (starts[mid]! < s) lo = mid + 1;
     else hi = mid;
   }
-  for (let i = lo, len = starts.length; i < len; i++) {
+  for (let i = lo; i < len; i++) {
     if (starts[i]! !== s) break;
-    if (active[i]! !== 0 && ends[i]! === e && samePlacementIdentity(records[i]!, record)) {
-      return i;
+    if (active[i]! !== 0 && ends[i]! === e) {
+      const candidate = records !== null ? records[i]! : sourceRecords![sourceIndices[i]!]!;
+      if (samePlacementIdentity(candidate, record)) {
+        return i;
+      }
     }
   }
   return -1;
@@ -283,9 +292,42 @@ export class PileupReadHitIndex {
 
 interface CompactRow {
   maxEnd: number;
-  starts: number[];
-  ends: number[];
-  ids: number[];
+  len: number;
+  cap: number;
+  starts: Float64Array;
+  ends: Float64Array;
+  ids: Int32Array;
+}
+
+function createCompactRow(capacity: number): CompactRow {
+  return {
+    maxEnd: 0,
+    len: 0,
+    cap: capacity,
+    starts: new Float64Array(capacity),
+    ends: new Float64Array(capacity),
+    ids: new Int32Array(capacity),
+  };
+}
+
+function growCompactRow(row: CompactRow): void {
+  const nextCap = Math.max(16, row.cap * 2);
+  const len = row.len;
+  const oldStarts = row.starts;
+  const oldEnds = row.ends;
+  const oldIds = row.ids;
+  const nextStarts = new Float64Array(nextCap);
+  const nextEnds = new Float64Array(nextCap);
+  const nextIds = new Int32Array(nextCap);
+  for (let i = 0; i < len; i += 1) {
+    nextStarts[i] = oldStarts[i]!;
+    nextEnds[i] = oldEnds[i]!;
+    nextIds[i] = oldIds[i]!;
+  }
+  row.cap = nextCap;
+  row.starts = nextStarts;
+  row.ends = nextEnds;
+  row.ids = nextIds;
 }
 
 export class PersistentRowLayout implements PileupRowLayout {
@@ -294,30 +336,82 @@ export class PersistentRowLayout implements PileupRowLayout {
   private placedKeyMaterialized = false;
   private placedByRecord = new Map<PileupRecord, number>();
   private placedCount = 0;
+  private placedLen = 0;
+  private placedCapacity = 0;
   private binaryStamped = false;
   private binaryPayloads: Set<object> | null = null;
-  private placedStarts: number[] = [];
-  private placedEnds: number[] = [];
-  private placedRecords: PileupRecord[] = [];
-  private placedRows: number[] = [];
-  private placedActive: number[] = [];
+  private placedStarts: Float64Array = EMPTY_F64;
+  private placedEnds: Float64Array = EMPTY_F64;
+  private placedRows: Int32Array = EMPTY_I32;
+  private placedActive: Uint8Array = EMPTY_U8;
+  private placedSourceIndices: Int32Array = EMPTY_I32;
+  private sourceRecords: ReadonlyArray<PileupRecord> | null = null;
+  private placedRecords: PileupRecord[] | null = null;
   private placedInStartOrderSorted = true;
+  private initialRowCapacity = 16;
   private rows: CompactRow[] = [];
   private baseline: PersistentRowLayout | null = null;
   private minPlacedStart = Infinity;
   private maxPlacedStart = -Infinity;
   private globalMaxEnd = -Infinity;
 
+  private placedRecordAt(pid: number): PileupRecord {
+    return this.placedRecords !== null
+      ? this.placedRecords[pid]!
+      : this.sourceRecords![this.placedSourceIndices[pid]!]!;
+  }
+
+  private materializePlacedRecords(): PileupRecord[] {
+    if (this.placedRecords !== null) return this.placedRecords;
+    const len = this.placedLen;
+    const arr = new Array<PileupRecord>(len);
+    const src = this.sourceRecords;
+    const indices = this.placedSourceIndices;
+    if (src !== null) {
+      for (let i = 0; i < len; i += 1) {
+        arr[i] = src[indices[i]!]!;
+      }
+    }
+    this.placedRecords = arr;
+    this.sourceRecords = null;
+    this.placedSourceIndices = EMPTY_I32;
+    return arr;
+  }
+
+  private growPlacedArrays(minCapacity: number): void {
+    const nextCap = Math.max(minCapacity, this.placedCapacity * 2, 16);
+    const nextStarts = new Float64Array(nextCap);
+    nextStarts.set(this.placedStarts.subarray(0, this.placedLen));
+    const nextEnds = new Float64Array(nextCap);
+    nextEnds.set(this.placedEnds.subarray(0, this.placedLen));
+    const nextRows = new Int32Array(nextCap);
+    nextRows.set(this.placedRows.subarray(0, this.placedLen));
+    const nextActive = new Uint8Array(nextCap);
+    nextActive.set(this.placedActive.subarray(0, this.placedLen));
+    if (this.placedRecords === null) {
+      const nextSourceIndices = new Int32Array(nextCap);
+      nextSourceIndices.set(this.placedSourceIndices.subarray(0, this.placedLen));
+      this.placedSourceIndices = nextSourceIndices;
+    }
+    this.placedStarts = nextStarts;
+    this.placedEnds = nextEnds;
+    this.placedRows = nextRows;
+    this.placedActive = nextActive;
+    this.placedCapacity = nextCap;
+  }
+
   private ensurePlacedByKey(): void {
     if (this.placedKeyMaterialized) return;
     this.placed.clear();
     const starts = this.placedStarts;
     const ends = this.placedEnds;
-    const records = this.placedRecords;
     const active = this.placedActive;
-    for (let i = 0, len = starts.length; i < len; i += 1) {
+    for (let i = 0, len = this.placedLen; i < len; i += 1) {
       if (active[i] === 0) continue;
-      this.placed.set(pileupReadPlacementKeyWithCoords(records[i]!, starts[i]!, ends[i]!), i);
+      this.placed.set(
+        pileupReadPlacementKeyWithCoords(this.placedRecordAt(i), starts[i]!, ends[i]!),
+        i
+      );
     }
     this.placedKeyMaterialized = true;
   }
@@ -330,7 +424,10 @@ export class PersistentRowLayout implements PileupRowLayout {
       return findPlacedIdInSortedOrder(
         this.placedStarts,
         this.placedEnds,
+        this.placedLen,
         this.placedRecords,
+        this.sourceRecords,
+        this.placedSourceIndices,
         this.placedActive,
         record,
         s,
@@ -344,13 +441,13 @@ export class PersistentRowLayout implements PileupRowLayout {
 
   private rowClear(r: number, s: number, e: number, cursors: number[]): boolean {
     const row = this.rows[r];
-    if (!row || row.starts.length === 0) return true;
+    if (!row || row.len === 0) return true;
     if (s >= row.maxEnd) return true;
     const starts = row.starts;
     const ends = row.ends;
     const ids = row.ids;
     const active = this.placedActive;
-    const len = starts.length;
+    const len = row.len;
     let cursor = cursors[r] ?? 0;
     while (cursor < len) {
       if (ends[cursor]! > s && active[ids[cursor]!] !== 0) {
@@ -365,6 +462,8 @@ export class PersistentRowLayout implements PileupRowLayout {
 
   private place(
     record: PileupRecord,
+    recordIndex: number,
+    isBinary: boolean,
     s: number,
     e: number,
     maxRows: number,
@@ -373,7 +472,6 @@ export class PersistentRowLayout implements PileupRowLayout {
     occupiedPrefix: OccupiedRowPrefix | null
   ): number {
     if (maxRows <= 0) return -1;
-    const isBinary = isBinaryPileupRecord(record);
     let sameStartAsLast = false;
     if (occupiedPrefix) {
       if (s > occupiedPrefix.highestStart) {
@@ -396,10 +494,9 @@ export class PersistentRowLayout implements PileupRowLayout {
         const overflowLen = overflow.length;
         if (overflowLen > 0) {
           const ends = this.placedEnds;
-          const records = this.placedRecords;
           for (let i = 0; i < overflowLen; i++) {
             const pid = overflow[i]!;
-            if (ends[pid]! === e && samePlacementIdentity(records[pid]!, record)) {
+            if (ends[pid]! === e && samePlacementIdentity(this.placedRecordAt(pid), record)) {
               return this.placedRows[pid]!;
             }
           }
@@ -418,12 +515,17 @@ export class PersistentRowLayout implements PileupRowLayout {
     const baseline = this.baseline;
     if (baseline !== null) {
       if (isBinary && baseline.binaryStamped) {
-        if (record._layoutId === baseline.layoutId) {
-          r = record._layoutRow < maxRows ? record._layoutRow : -1;
+        const binaryRecord = record as unknown as {
+          _layoutId: number;
+          _layoutRow: number;
+          readonly binaryPayload: object;
+        };
+        if (binaryRecord._layoutId === baseline.layoutId) {
+          r = binaryRecord._layoutRow < maxRows ? binaryRecord._layoutRow : -1;
         } else {
           let payloadInBaseline = false;
           if (baseline.binaryPayloads !== null) {
-            const payload = record.binaryPayload;
+            const payload = binaryRecord.binaryPayload;
             if (occupiedPrefix !== null) {
               if (payload === occupiedPrefix.lastBaselinePayload) {
                 payloadInBaseline = occupiedPrefix.lastBaselinePayloadInSet;
@@ -441,10 +543,9 @@ export class PersistentRowLayout implements PileupRowLayout {
             if (occupiedPrefix && baseline.placedInStartOrderSorted) {
               const bStarts = baseline.placedStarts;
               const bEnds = baseline.placedEnds;
-              const bRecords = baseline.placedRecords;
               const bActive = baseline.placedActive;
               let cursor = occupiedPrefix.baselineStartCursor;
-              const len = bStarts.length;
+              const len = baseline.placedLen;
               while (cursor < len && bStarts[cursor]! < s) cursor++;
               occupiedPrefix.baselineStartCursor = cursor;
               for (let j = cursor; j < len; j++) {
@@ -452,7 +553,7 @@ export class PersistentRowLayout implements PileupRowLayout {
                 if (
                   bActive[j]! !== 0 &&
                   bEnds[j]! === e &&
-                  samePlacementIdentity(bRecords[j]!, record)
+                  samePlacementIdentity(baseline.placedRecordAt(j), record)
                 ) {
                   inheritedPid = j;
                   break;
@@ -476,10 +577,9 @@ export class PersistentRowLayout implements PileupRowLayout {
           if (occupiedPrefix && baseline.placedInStartOrderSorted) {
             const bStarts = baseline.placedStarts;
             const bEnds = baseline.placedEnds;
-            const bRecords = baseline.placedRecords;
             const bActive = baseline.placedActive;
             let cursor = occupiedPrefix.baselineStartCursor;
-            const len = bStarts.length;
+            const len = baseline.placedLen;
             while (cursor < len && bStarts[cursor]! < s) cursor++;
             occupiedPrefix.baselineStartCursor = cursor;
             for (let j = cursor; j < len; j++) {
@@ -487,7 +587,7 @@ export class PersistentRowLayout implements PileupRowLayout {
               if (
                 bActive[j]! !== 0 &&
                 bEnds[j]! === e &&
-                samePlacementIdentity(bRecords[j]!, record)
+                samePlacementIdentity(baseline.placedRecordAt(j), record)
               ) {
                 inheritedPid = j;
                 break;
@@ -510,36 +610,41 @@ export class PersistentRowLayout implements PileupRowLayout {
         if (flatEnds !== null) {
           if (s < occupiedPrefix.minFlatRowEnd) return -1;
           if (baseline === null || s >= baseline.globalMaxEnd) {
-            let minSeen = Infinity;
             for (let j = 0; j < maxRows; j++) {
-              const endVal = flatEnds[j]!;
-              if (endVal <= s) {
+              if (flatEnds[j]! <= s) {
                 r = j;
                 break;
               }
-              if (endVal < minSeen) minSeen = endVal;
             }
             if (r < 0) {
+              let minSeen = flatEnds[0]!;
+              for (let j = 1; j < maxRows; j++) {
+                const endVal = flatEnds[j]!;
+                if (endVal < minSeen) minSeen = endVal;
+              }
               occupiedPrefix.minFlatRowEnd = minSeen;
               return -1;
             }
           } else {
-            let minSeen = Infinity;
             let allBlockedByFlat = true;
             for (let j = 0; j < maxRows; j++) {
-              const endVal = flatEnds[j]!;
-              if (endVal <= s) {
+              if (flatEnds[j]! <= s) {
                 if (baseline.rowClear(j, s, e, baselineCursors)) {
                   r = j;
                   break;
                 }
                 allBlockedByFlat = false;
-              } else if (endVal < minSeen) {
-                minSeen = endVal;
               }
             }
             if (r < 0) {
-              if (allBlockedByFlat) occupiedPrefix.minFlatRowEnd = minSeen;
+              if (allBlockedByFlat) {
+                let minSeen = flatEnds[0]!;
+                for (let j = 1; j < maxRows; j++) {
+                  const endVal = flatEnds[j]!;
+                  if (endVal < minSeen) minSeen = endVal;
+                }
+                occupiedPrefix.minFlatRowEnd = minSeen;
+              }
               return -1;
             }
           }
@@ -576,32 +681,43 @@ export class PersistentRowLayout implements PileupRowLayout {
     }
 
     while (r >= this.rows.length) {
-      this.rows.push({ maxEnd: 0, starts: [], ends: [], ids: [] });
+      this.rows.push(createCompactRow(this.initialRowCapacity));
     }
-    const pid = this.placedStarts.length;
+    const pid = this.placedLen;
     const row = this.rows[r]!;
+    const rowLen = row.len;
+    if (rowLen >= row.cap) {
+      growCompactRow(row);
+    }
     const rowStarts = row.starts;
     const rowEnds = row.ends;
     const rowIds = row.ids;
-    if (rowStarts.length === 0 || s >= row.maxEnd) {
-      cursors[r] = rowStarts.length;
-      rowStarts.push(s);
-      rowEnds.push(e);
-      rowIds.push(pid);
+    if (rowLen === 0 || s >= row.maxEnd) {
+      cursors[r] = rowLen;
+      rowStarts[rowLen] = s;
+      rowEnds[rowLen] = e;
+      rowIds[rowLen] = pid;
+      row.len = rowLen + 1;
     } else {
       let lo = 0;
-      let hi = rowStarts.length;
+      let hi = rowLen;
       while (lo < hi) {
         const m = (lo + hi) >> 1;
         if (rowStarts[m]! < s) lo = m + 1;
         else hi = m;
       }
-      rowStarts.splice(lo, 0, s);
-      rowEnds.splice(lo, 0, e);
-      rowIds.splice(lo, 0, pid);
+      for (let k = rowLen; k > lo; k -= 1) {
+        rowStarts[k] = rowStarts[k - 1]!;
+        rowEnds[k] = rowEnds[k - 1]!;
+        rowIds[k] = rowIds[k - 1]!;
+      }
+      rowStarts[lo] = s;
+      rowEnds[lo] = e;
+      rowIds[lo] = pid;
+      row.len = rowLen + 1;
       cursors[r] = lo;
     }
-    if (rowStarts.length === 1 || e > row.maxEnd) row.maxEnd = e;
+    if (row.len === 1 || e > row.maxEnd) row.maxEnd = e;
     if (occupiedPrefix) {
       if (!sameStartAsLast || occupiedPrefix.lastStartRecord === null) {
         occupiedPrefix.lastStartEnd = e;
@@ -625,14 +741,22 @@ export class PersistentRowLayout implements PileupRowLayout {
     if (this.placedInStartOrderSorted && pid > 0 && s < this.placedStarts[pid - 1]!) {
       this.placedInStartOrderSorted = false;
     }
-    this.placedStarts.push(s);
-    this.placedEnds.push(e);
-    this.placedRecords.push(record);
-    this.placedRows.push(r);
-    this.placedActive.push(1);
+    if (pid >= this.placedCapacity) {
+      this.growPlacedArrays(pid + 1);
+    }
+    this.placedStarts[pid] = s;
+    this.placedEnds[pid] = e;
+    this.placedRows[pid] = r;
+    this.placedActive[pid] = 1;
+    if (this.placedRecords !== null) {
+      this.placedRecords[pid] = record;
+    } else {
+      this.placedSourceIndices[pid] = recordIndex;
+    }
+    this.placedLen = pid + 1;
     this.placedCount += 1;
     if (occupiedPrefix && isBinary) {
-      const payload = record.binaryPayload;
+      const payload = (record as unknown as { readonly binaryPayload: object }).binaryPayload;
       if (payload !== occupiedPrefix.lastBinaryPayload) {
         occupiedPrefix.lastBinaryPayload = payload;
         if (this.binaryPayloads === null) this.binaryPayloads = new Set();
@@ -659,6 +783,26 @@ export class PersistentRowLayout implements PileupRowLayout {
     { coordinateOrdered = false }: { coordinateOrdered?: boolean } = {}
   ): PileupRowAssignmentJob {
     const n = records.length;
+    if (n > 0 && maxRows > 0) {
+      this.initialRowCapacity = Math.max(16, Math.min(2048, Math.ceil((n / maxRows) * 1.25)));
+      if (this.placedLen === 0) {
+        this.placedCapacity = n;
+        this.placedStarts = new Float64Array(n);
+        this.placedEnds = new Float64Array(n);
+        this.placedRows = new Int32Array(n);
+        this.placedActive = new Uint8Array(n);
+        this.placedSourceIndices = new Int32Array(n);
+        this.sourceRecords = records;
+        this.placedRecords = null;
+      } else {
+        if (this.sourceRecords !== null && this.sourceRecords !== records) {
+          this.materializePlacedRecords();
+        }
+        if (this.placedLen + n > this.placedCapacity) {
+          this.growPlacedArrays(this.placedLen + n);
+        }
+      }
+    }
     const rows = new Int32Array(n).fill(-1);
     let sorted = coordinateOrdered;
     if (!coordinateOrdered) {
@@ -746,35 +890,73 @@ export class PersistentRowLayout implements PileupRowLayout {
     if (job.complete) return 0;
     const limit = Math.min(job.totalCount, job.processedCount + Math.max(0, maxRecords));
     const startedAt = job.processedCount;
-    for (let ordinal = job.processedCount; ordinal < limit; ordinal++) {
-      const idx = job.order ? job.order[ordinal] : ordinal;
-      const rec = job.records[idx];
+    const records = job.records;
+    const order = job.order;
+    const rows = job.rows;
+    const maxRows = job.maxRows;
+    const rowCursors = job.rowCursors;
+    const baselineRowCursors = job.baselineRowCursors;
+    const occupiedPrefix = job.occupiedPrefix;
+    const stats = job.recordStats;
+    let startBp = stats.startBp;
+    let endBp = stats.endBp;
+    let earliestEndBp = stats.earliestEndBp;
+    let latestStartBp = stats.latestStartBp;
+    let forwardReadCount = stats.forwardReadCount;
+    let reverseReadCount = stats.reverseReadCount;
+    let pairedReadCount = stats.pairedReadCount;
+    let rowCount = job.rowCount;
+    let hiddenReadCount = job.hiddenReadCount;
+
+    for (let ordinal = startedAt; ordinal < limit; ordinal++) {
+      const idx = order !== null ? order[ordinal]! : ordinal;
+      const rec = records[idx]!;
       const recStart = rec.start;
       const recEnd = rec.end;
-      if (recStart < job.recordStats.startBp) job.recordStats.startBp = recStart;
-      if (recEnd > job.recordStats.endBp) job.recordStats.endBp = recEnd;
-      if (recEnd < job.recordStats.earliestEndBp) job.recordStats.earliestEndBp = recEnd;
-      if (recStart > job.recordStats.latestStartBp) job.recordStats.latestStartBp = recStart;
-      if (rec.strand === '-') job.recordStats.reverseReadCount++;
-      else job.recordStats.forwardReadCount++;
-      if ((rec.flag !== undefined && (rec.flag & 0x1) !== 0) || rec.pair?.paired === true) {
-        job.recordStats.pairedReadCount++;
+      if (recStart < startBp) startBp = recStart;
+      if (recEnd > endBp) endBp = recEnd;
+      if (recEnd < earliestEndBp) earliestEndBp = recEnd;
+      if (recStart > latestStartBp) latestStartBp = recStart;
+      const isBinary = isBinaryPileupRecord(rec);
+      if (isBinary) {
+        const flag = rec.flag;
+        if ((flag & 0x10) !== 0) reverseReadCount += 1;
+        else forwardReadCount += 1;
+        if ((flag & 0x1) !== 0) pairedReadCount += 1;
+      } else {
+        if (rec.strand === '-') reverseReadCount += 1;
+        else forwardReadCount += 1;
+        if ((rec.flag !== undefined && (rec.flag & 0x1) !== 0) || rec.pair?.paired === true) {
+          pairedReadCount += 1;
+        }
       }
       const row = this.place(
         rec,
+        idx,
+        isBinary,
         recStart,
         recEnd,
-        job.maxRows,
-        job.rowCursors,
-        job.baselineRowCursors,
-        job.occupiedPrefix
+        maxRows,
+        rowCursors,
+        baselineRowCursors,
+        occupiedPrefix
       );
-      job.rows[idx] = row;
-      if (row < 0) job.hiddenReadCount++;
-      else if (row + 1 > job.rowCount) job.rowCount = row + 1;
+      rows[idx] = row;
+      if (row < 0) hiddenReadCount += 1;
+      else if (row + 1 > rowCount) rowCount = row + 1;
     }
+
+    stats.startBp = startBp;
+    stats.endBp = endBp;
+    stats.earliestEndBp = earliestEndBp;
+    stats.latestStartBp = latestStartBp;
+    stats.forwardReadCount = forwardReadCount;
+    stats.reverseReadCount = reverseReadCount;
+    stats.pairedReadCount = pairedReadCount;
+    job.rowCount = rowCount;
+    job.hiddenReadCount = hiddenReadCount;
     job.processedCount = limit;
-    job.complete = job.processedCount >= job.totalCount;
+    job.complete = limit >= job.totalCount;
     return limit - startedAt;
   }
 
@@ -861,26 +1043,35 @@ export class PersistentRowLayout implements PileupRowLayout {
 
   clone(): PersistentRowLayout {
     const copy = new PersistentRowLayout();
+    const len = this.placedLen;
     copy.minPlacedStart = this.minPlacedStart;
     copy.maxPlacedStart = this.maxPlacedStart;
     copy.globalMaxEnd = this.globalMaxEnd;
     copy.placedCount = this.placedCount;
+    copy.placedLen = len;
+    copy.placedCapacity = len;
     copy.placedInStartOrderSorted = this.placedInStartOrderSorted;
-    copy.placedStarts = this.placedStarts.slice();
-    copy.placedEnds = this.placedEnds.slice();
-    copy.placedRecords = this.placedRecords.slice();
-    copy.placedRows = this.placedRows.slice();
-    copy.placedActive = this.placedActive.slice();
-    for (let i = 0, len = copy.placedActive.length; i < len; i += 1) {
+    copy.initialRowCapacity = this.initialRowCapacity;
+    copy.placedStarts = this.placedStarts.slice(0, len);
+    copy.placedEnds = this.placedEnds.slice(0, len);
+    copy.placedRows = this.placedRows.slice(0, len);
+    copy.placedActive = this.placedActive.slice(0, len);
+    const copiedRecords = new Array<PileupRecord>(len);
+    for (let i = 0; i < len; i += 1) {
+      const rec = this.placedRecordAt(i);
+      copiedRecords[i] = rec;
       if (copy.placedActive[i] !== 0) {
-        copy.placedByRecord.set(copy.placedRecords[i]!, i);
+        copy.placedByRecord.set(rec, i);
       }
     }
+    copy.placedRecords = copiedRecords;
     copy.rows = this.rows.map((row) => ({
       maxEnd: row.maxEnd,
-      starts: row.starts.slice(),
-      ends: row.ends.slice(),
-      ids: row.ids.slice(),
+      len: row.len,
+      cap: row.len,
+      starts: row.starts.slice(0, row.len),
+      ends: row.ends.slice(0, row.len),
+      ids: row.ids.slice(0, row.len),
     }));
     return copy;
   }
@@ -938,7 +1129,7 @@ export class PersistentRowLayout implements PileupRowLayout {
             this.placedActive[pid] = 0;
             this.placedCount -= 1;
             this.placed.delete(id);
-            const rec = this.placedRecords[pid]!;
+            const rec = this.placedRecordAt(pid);
             this.placedByRecord.delete(rec);
             if (isBinaryPileupRecord(rec) && rec._layoutId === this.layoutId) {
               rec._layoutId = 0;
@@ -976,7 +1167,7 @@ export class PersistentRowLayout implements PileupRowLayout {
     const active = this.placedActive;
     let write = 0;
     let maxEnd = 0;
-    for (let i = 0, len = ids.length; i < len; i += 1) {
+    for (let i = 0, len = row.len; i < len; i += 1) {
       const pid = ids[i]!;
       if (active[pid] === 0) continue;
       const e = ends[i]!;
@@ -986,9 +1177,7 @@ export class PersistentRowLayout implements PileupRowLayout {
       if (e > maxEnd) maxEnd = e;
       write += 1;
     }
-    starts.length = write;
-    ends.length = write;
-    ids.length = write;
+    row.len = write;
     row.maxEnd = maxEnd;
   }
 
@@ -998,7 +1187,7 @@ export class PersistentRowLayout implements PileupRowLayout {
 
   retainedIntervalCount(): number {
     let count = 0;
-    for (const row of this.rows) count += row.ids.length;
+    for (const row of this.rows) count += row.len;
     return count;
   }
 
@@ -1007,14 +1196,19 @@ export class PersistentRowLayout implements PileupRowLayout {
     this.placedKeyMaterialized = false;
     this.placedByRecord.clear();
     this.placedCount = 0;
+    this.placedLen = 0;
+    this.placedCapacity = 0;
     this.binaryStamped = false;
     this.binaryPayloads = null;
-    this.placedStarts = [];
-    this.placedEnds = [];
-    this.placedRecords = [];
-    this.placedRows = [];
-    this.placedActive = [];
+    this.placedStarts = EMPTY_F64;
+    this.placedEnds = EMPTY_F64;
+    this.placedRows = EMPTY_I32;
+    this.placedActive = EMPTY_U8;
+    this.placedSourceIndices = EMPTY_I32;
+    this.sourceRecords = null;
+    this.placedRecords = null;
     this.placedInStartOrderSorted = true;
+    this.initialRowCapacity = 16;
     this.rows = [];
     this.baseline = null;
     this.minPlacedStart = Infinity;

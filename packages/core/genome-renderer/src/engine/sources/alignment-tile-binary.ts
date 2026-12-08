@@ -418,8 +418,8 @@ class BinaryMultiBlockPileupRecord implements PileupRecord {
   readonly binaryOffset: number;
   _layoutId = 0;
   _layoutRow = -1;
-  private readonly _localBlockStart: number;
-  private readonly _localBlockEnd: number;
+  readonly _localBlockStart: number;
+  readonly _localBlockEnd: number;
   private _readId: string | undefined = undefined;
   private _pair: PileupReadPair | null | undefined = null;
   _mismatches: ReadonlyArray<PileupMismatch> | null | undefined = null;
@@ -492,7 +492,7 @@ class BinaryMultiBlockPileupRecord implements PileupRecord {
 export type BinaryIndexedPileupRecord = BinaryPileupRecord | BinaryMultiBlockPileupRecord;
 
 export function isBinaryPileupRecord(record: PileupRecord): record is BinaryIndexedPileupRecord {
-  return record instanceof BinaryPileupRecord || record instanceof BinaryMultiBlockPileupRecord;
+  return (record as { readonly binaryPayload?: unknown }).binaryPayload !== undefined;
 }
 
 export function hasBinaryPileupMismatches(record: BinaryIndexedPileupRecord): boolean {
@@ -505,12 +505,23 @@ export function hasBinaryPileupMismatches(record: BinaryIndexedPileupRecord): bo
   return mmOffsets[record.binaryIndex + 1]! > mmOffsets[record.binaryIndex]!;
 }
 
+export function resolveBinaryMismatchLength(
+  payload: BinaryAlignmentTilePayload,
+  mismatchIndex: number,
+  packed: number
+): number {
+  const lenBits = (packed >>> 18) & LENGTH_EXT_MASK;
+  const raw =
+    lenBits === LENGTH_EXT_MASK
+      ? (getMismatchExt(payload)?.[String(mismatchIndex)]?.l ?? 1)
+      : lenBits;
+  return raw > 1 ? raw : 1;
+}
+
 export function sameBinaryPileupRecordIdentity(a: PileupRecord, b: PileupRecord): boolean | null {
-  const ba =
-    a instanceof BinaryPileupRecord || a instanceof BinaryMultiBlockPileupRecord ? a : null;
-  const bb =
-    b instanceof BinaryPileupRecord || b instanceof BinaryMultiBlockPileupRecord ? b : null;
-  if (!ba || !bb) return null;
+  if (!isBinaryPileupRecord(a) || !isBinaryPileupRecord(b)) return null;
+  const ba = a;
+  const bb = b;
   if (ba.strand !== bb.strand || ba.flag !== bb.flag) return false;
   if ((ba.flag & 0x1) !== 0) {
     const aMateRaw = ba.binaryPayload.mateStarts[ba.binaryIndex]!;

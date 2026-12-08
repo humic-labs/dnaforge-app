@@ -11,6 +11,7 @@ export const PILEUP_READ_ROW_CORNERS = new Float32Array([0, -1, 1, -1, 1, 1, 0, 
 
 const CUSTOM_CLOCK_BUDGET_CHECK_INTERVAL = 4;
 const DEFAULT_CLOCK_BUDGET_CHECK_INTERVAL = 128;
+const INV_BP_COORDINATE_CHUNK_SIZE = 1 / BP_COORDINATE_CHUNK_SIZE;
 const monotonicNow = (): number => performance.now();
 
 export const PILEUP_READ_ROWS_INSTANCED_VERTEX_SHADER = `
@@ -193,8 +194,8 @@ export function advancePileupReadRowsInstanceJob(
     if (includeRecord && !includeRecord(rec, recIdx)) continue;
     const startBp = rec.start;
     const endBp = rec.end;
-    const startChunk = Math.floor(startBp / BP_COORDINATE_CHUNK_SIZE);
-    const endChunk = Math.floor(endBp / BP_COORDINATE_CHUNK_SIZE);
+    const startChunk = Math.floor(startBp * INV_BP_COORDINATE_CHUNK_SIZE);
+    const endChunk = Math.floor(endBp * INV_BP_COORDINATE_CHUNK_SIZE);
     data[write++] = startChunk;
     data[write++] = startBp - startChunk * BP_COORDINATE_CHUNK_SIZE;
     data[write++] = endChunk;

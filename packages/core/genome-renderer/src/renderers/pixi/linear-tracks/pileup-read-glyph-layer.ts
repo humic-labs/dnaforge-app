@@ -20,20 +20,26 @@ import {
   bpCoordinateChunk,
   bpCoordinateDelta,
 } from '../overview/bp-coordinate-packing';
+import {
+  isBinaryPileupRecord,
+  resolveBinaryMismatchLength,
+} from '../../../engine/sources/alignment-tile-binary';
 import { destroyLayerShader } from '../shared/pixi-shader-lifecycle';
 import {
   advancePileupReadDifferenceMarksJob,
   beginPileupReadDifferenceMarksJob,
   finishPileupReadDifferenceMarksJob,
-  isPileupReadDifferenceMarksJobComplete,
   pileupDifferenceColor,
   type PileupReadDifferenceMark,
-  type PileupReadDifferenceMarksJob,
 } from './pileup-read-glyphs';
 import type { TrackPaintArgs } from './types';
 
 const CORNERS = new Float32Array([0, 0, 0, 1, 1, 1, 0, 0, 1, 1, 1, 0]);
 const INSTANCE_FLOATS = 12;
+const INV_BP_COORDINATE_CHUNK_SIZE = 1 / BP_COORDINATE_CHUNK_SIZE;
+const CUSTOM_CLOCK_BUDGET_CHECK_ITEMS = 4;
+const DEFAULT_CLOCK_BUDGET_CHECK_ITEMS = 128;
+const monotonicNow = (): number => performance.now();
 
 export const PILEUP_DIFFERENCE_VERTEX_SHADER = `
 precision highp float;
@@ -128,9 +134,13 @@ export interface PileupReadDifferencePreparation {
   readonly records: ReadonlyArray<PileupRecord>;
   readonly rows: Int32Array;
   readonly rowHeightPx: number;
-  readonly marksJob: PileupReadDifferenceMarksJob;
+  readonly marksJob: { complete: boolean };
   readonly pool: DifferenceInstancePool;
   readonly revision: number;
+  recordCursor: number;
+  eventCursor: number;
+  instanceCount: number;
+  complete: boolean;
   committed: boolean;
 }
 
@@ -175,8 +185,9 @@ export class PileupReadDifferenceLayer {
   private readonly mesh: Mesh<Geometry, Shader>;
   private capacity = 0;
   private instanceData: Float32Array = new Float32Array(0);
-  private residentMarks: PileupReadDifferenceMark[] = [];
-  private rowMarkIndices = new Map<number, number[]>();
+  private markCount = 0;
+  private residentMarks: PileupReadDifferenceMark[] | null = null;
+  private rowMarkIndices: Map<number, number[]> | null = null;
   private backPool: DifferenceInstancePool = {
     data: new Float32Array(0),
     capacity: 0,
@@ -265,11 +276,16 @@ export class PileupReadDifferenceLayer {
     if (!(Number.isFinite(input.rowHeightPx) && input.rowHeightPx > 0)) {
       throw new TypeError('pileup read-difference row height must be finite and positive');
     }
+    const empty = input.records.length === 0 || input.rows.length !== input.records.length;
     return {
       ...input,
-      marksJob: beginPileupReadDifferenceMarksJob(input),
+      marksJob: { complete: empty },
       pool: this.backPool,
       revision: ++this.backPool.revision,
+      recordCursor: 0,
+      eventCursor: 0,
+      instanceCount: 0,
+      complete: empty,
       committed: false,
     };
   }
@@ -280,29 +296,181 @@ export class PileupReadDifferenceLayer {
     options?: { workBudgetMs?: number; now?: () => number }
   ): number {
     this.assertCurrentPreparation(preparation);
-    return advancePileupReadDifferenceMarksJob(preparation.marksJob, maxItems, {
-      ...options,
-      onMark: (mark, index) => this.writePreparedInstance(preparation, index, mark),
-    });
+    const workBudgetMs = options?.workBudgetMs;
+    if (workBudgetMs !== undefined && (!Number.isFinite(workBudgetMs) || workBudgetMs <= 0)) {
+      throw new TypeError('pileup read-difference work budget must be finite and positive');
+    }
+    if (preparation.complete || maxItems <= 0) return 0;
+    const limit = Math.max(0, Math.floor(maxItems));
+    const customClock = options?.now !== undefined;
+    const now = options?.now ?? monotonicNow;
+    const startedAt = workBudgetMs === undefined ? 0 : now();
+    const { records, rows, rowHeightPx, pool } = preparation;
+    const totalRecords = records.length;
+    const bodyHeight = Math.max(0, rowHeightPx - 1);
+    const bodyTopOffset = (rowHeightPx - bodyHeight) * 0.5;
+    const delTopOffset = Math.max(0, (rowHeightPx - 1) * 0.5);
+    let recordCursor = preparation.recordCursor;
+    let eventCursor = preparation.eventCursor;
+    let instanceCount = preparation.instanceCount;
+    let consumed = 0;
+    let nextBudgetCheck =
+      workBudgetMs === undefined
+        ? 0
+        : customClock
+          ? CUSTOM_CLOCK_BUDGET_CHECK_ITEMS
+          : Math.max(
+              CUSTOM_CLOCK_BUDGET_CHECK_ITEMS,
+              Math.min(DEFAULT_CLOCK_BUDGET_CHECK_ITEMS, Math.floor(workBudgetMs * 16))
+            );
+
+    while (recordCursor < totalRecords && consumed < limit) {
+      if (workBudgetMs !== undefined && consumed >= nextBudgetCheck) {
+        const elapsed = now() - startedAt;
+        if (elapsed >= workBudgetMs) break;
+        if (customClock) {
+          nextBudgetCheck = consumed + CUSTOM_CLOCK_BUDGET_CHECK_ITEMS;
+        } else {
+          const remaining = workBudgetMs - elapsed;
+          const step =
+            elapsed > 0 && consumed > 0
+              ? Math.max(
+                  CUSTOM_CLOCK_BUDGET_CHECK_ITEMS,
+                  Math.min(
+                    DEFAULT_CLOCK_BUDGET_CHECK_ITEMS,
+                    Math.floor((remaining * 0.5) / (elapsed / consumed))
+                  )
+                )
+              : DEFAULT_CLOCK_BUDGET_CHECK_ITEMS;
+          nextBudgetCheck = consumed + step;
+        }
+      }
+      const row = rows[recordCursor]!;
+      if (row < 0) {
+        recordCursor += 1;
+        eventCursor = 0;
+        consumed += 1;
+        continue;
+      }
+      const record = records[recordCursor]!;
+      if (isBinaryPileupRecord(record) && record._mismatches === null) {
+        const payload = record.binaryPayload;
+        const mmOffsets = payload.mmOffsets;
+        if (!mmOffsets) {
+          recordCursor += 1;
+          eventCursor = 0;
+          consumed += 1;
+          continue;
+        }
+        const bi = record.binaryIndex;
+        const mmStart = mmOffsets[bi]!;
+        const mmEnd = mmOffsets[bi + 1]!;
+        const mmCount = mmEnd - mmStart;
+        if (mmCount <= 0) {
+          recordCursor += 1;
+          eventCursor = 0;
+          consumed += 1;
+          continue;
+        }
+        const mmPos = payload.mmPos!;
+        const mmPacked = payload.mmPacked!;
+        const globalOffset = record.binaryOffset;
+        const hasBlockRange = '_localBlockStart' in record;
+        const blockStart = hasBlockRange ? record._localBlockStart : 0;
+        const blockEnd = hasBlockRange ? record._localBlockEnd : 0;
+        const rowTop = row * rowHeightPx;
+        while (eventCursor < mmCount && consumed < limit) {
+          const m = mmStart + eventCursor;
+          eventCursor += 1;
+          consumed += 1;
+          const localPos = mmPos[m]!;
+          if (hasBlockRange && (localPos < blockStart || localPos >= blockEnd)) {
+            continue;
+          }
+          const packed = mmPacked[m]!;
+          const kindCode = packed & 0x3;
+          const bp = localPos + globalOffset;
+          const length = kindCode === 2 ? resolveBinaryMismatchLength(payload, m, packed) : 1;
+          this.writePreparedInstanceFields(
+            pool,
+            instanceCount,
+            bp,
+            kindCode,
+            length,
+            rowTop,
+            bodyTopOffset,
+            bodyHeight,
+            delTopOffset
+          );
+          instanceCount += 1;
+        }
+        if (eventCursor >= mmCount) {
+          recordCursor += 1;
+          eventCursor = 0;
+        }
+        continue;
+      }
+
+      const events = record.mismatches;
+      if (!events || events.length === 0) {
+        recordCursor += 1;
+        eventCursor = 0;
+        consumed += 1;
+        continue;
+      }
+      const event = events[eventCursor]!;
+      const kindCode = event.kind === 'ins' ? 1 : event.kind === 'del' ? 2 : 0;
+      const length = Math.max(1, event.length ?? 1);
+      this.writePreparedInstanceFields(
+        pool,
+        instanceCount,
+        event.pos,
+        kindCode,
+        length,
+        row * rowHeightPx,
+        bodyTopOffset,
+        bodyHeight,
+        delTopOffset
+      );
+      instanceCount += 1;
+      eventCursor += 1;
+      consumed += 1;
+      if (eventCursor >= events.length) {
+        recordCursor += 1;
+        eventCursor = 0;
+      }
+    }
+
+    preparation.recordCursor = recordCursor;
+    preparation.eventCursor = eventCursor;
+    preparation.instanceCount = instanceCount;
+    const complete = recordCursor >= totalRecords;
+    preparation.complete = complete;
+    preparation.marksJob.complete = complete;
+    return consumed;
   }
 
   isPreparationComplete(preparation: PileupReadDifferencePreparation): boolean {
-    return isPileupReadDifferenceMarksJobComplete(preparation.marksJob);
+    return preparation.complete;
   }
 
   commitPreparation(preparation: PileupReadDifferencePreparation): void {
     this.assertCurrentPreparation(preparation);
-    const marks = finishPileupReadDifferenceMarksJob(preparation.marksJob);
+    if (!preparation.complete) {
+      throw new Error('Cannot finish incomplete pileup read-difference marks');
+    }
+    const markCount = preparation.instanceCount;
     this.backPool = { data: this.instanceData, capacity: this.capacity, revision: 0 };
     this.instanceData = preparation.pool.data;
     this.capacity = preparation.pool.capacity;
-    this.residentMarks = marks;
-    this.rowMarkIndices = preparation.marksJob.rowMarkIndices;
-    this.geometry.instanceCount = marks.length;
+    this.markCount = markCount;
+    this.residentMarks = null;
+    this.rowMarkIndices = null;
+    this.geometry.instanceCount = markCount;
     this.instanceBuffer.setDataWithSize(
       this.instanceData,
-      marks.length * INSTANCE_FLOATS,
-      marks.length > 0
+      markCount * INSTANCE_FLOATS,
+      markCount > 0
     );
     this.recordsRef = preparation.records;
     this.rowsRef = preparation.rows;
@@ -315,11 +483,12 @@ export class PileupReadDifferenceLayer {
   clear(): void {
     this.backPool.revision += 1;
     if (this.recordsRef !== null || this.rowsRef !== null) {
-      this.residentMarks = [];
-      this.rowMarkIndices = new Map();
+      this.residentMarks = null;
+      this.rowMarkIndices = null;
       this.recordsRef = null;
       this.rowsRef = null;
     }
+    this.markCount = 0;
     this.rowHeightPx = 0;
     this.geometry.instanceCount = 0;
     this.mesh.visible = false;
@@ -372,6 +541,22 @@ export class PileupReadDifferenceLayer {
     }
   }
 
+  private ensureHitTestIndex(): void {
+    if (this.residentMarks !== null && this.rowMarkIndices !== null) return;
+    if (!this.recordsRef || !this.rowsRef || this.markCount === 0) {
+      this.residentMarks = [];
+      this.rowMarkIndices = new Map();
+      return;
+    }
+    const job = beginPileupReadDifferenceMarksJob({
+      records: this.recordsRef,
+      rows: this.rowsRef,
+    });
+    advancePileupReadDifferenceMarksJob(job, Number.POSITIVE_INFINITY);
+    this.residentMarks = finishPileupReadDifferenceMarksJob(job);
+    this.rowMarkIndices = job.rowMarkIndices;
+  }
+
   hitTest(input: {
     readonly localX: number;
     readonly localY: number;
@@ -381,14 +566,16 @@ export class PileupReadDifferenceLayer {
     if (!this.mesh.visible || input.pathMapper.pixelsPerBp <= 0) return null;
     const row = Math.floor((input.localY - this.readRowsTopPx) / this.rowHeightPx);
     if (row < 0) return null;
-    const indices = this.rowMarkIndices.get(row);
+    this.ensureHitTestIndex();
+    const indices = this.rowMarkIndices!.get(row);
     if (!indices) return null;
+    const residentMarks = this.residentMarks!;
     this.lastHitTestCandidateCount = indices.length;
     let selected: PileupReadDifferenceMark | null = null;
     let selectedIndex = -1;
     for (let index = indices.length - 1; index >= 0; index -= 1) {
       const markIndex = indices[index]!;
-      const mark = this.residentMarks[markIndex]!;
+      const mark = residentMarks[markIndex]!;
       const x = input.pathMapper.bpLeftX(mark.bp);
       const hit =
         mark.event.kind === 'ins'
@@ -415,7 +602,7 @@ export class PileupReadDifferenceLayer {
       glyphContract: LINEAR_SEQUENCE_GLYPH_CONTRACT,
       glyphRasterSize: LINEAR_SEQUENCE_GLYPH_RASTER_SIZE,
       glyphCount: 0,
-      markCount: this.residentMarks.length,
+      markCount: this.markCount,
       instanceCount: this.geometry.instanceCount,
       bufferCapacity: this.capacity,
       bufferGrowCount: this.bufferGrowCount,
@@ -445,12 +632,17 @@ export class PileupReadDifferenceLayer {
     }
   }
 
-  private writePreparedInstance(
-    preparation: PileupReadDifferencePreparation,
+  private writePreparedInstanceFields(
+    pool: DifferenceInstancePool,
     instanceIndex: number,
-    mark: PileupReadDifferenceMark
+    bp: number,
+    kindCode: number,
+    length: number,
+    rowTop: number,
+    bodyTopOffset: number,
+    bodyHeight: number,
+    delTopOffset: number
   ): void {
-    const pool = preparation.pool;
     if (instanceIndex >= pool.capacity) {
       const capacity = nextCapacity(instanceIndex + 1);
       const data = new Float32Array(capacity * INSTANCE_FLOATS);
@@ -460,28 +652,34 @@ export class PileupReadDifferenceLayer {
       this.bufferGrowCount += 1;
     }
     const offset = instanceIndex * INSTANCE_FLOATS;
-    const rowTop = mark.row * preparation.rowHeightPx;
-    const bodyHeight = Math.max(0, preparation.rowHeightPx - 1);
-    let bpLength = mark.length;
-    let topPx = rowTop + (preparation.rowHeightPx - bodyHeight) * 0.5;
-    let heightPx = bodyHeight;
-    let minWidthPx = 0;
-    let centerAtStart = 0;
-    if (mark.event.kind === 'ins') {
+    let bpLength: number;
+    let topPx: number;
+    let heightPx: number;
+    let minWidthPx: number;
+    let centerAtStart: number;
+    if (kindCode === 1) {
       bpLength = 0;
+      topPx = rowTop + bodyTopOffset;
+      heightPx = bodyHeight;
       minWidthPx = 2;
       centerAtStart = 1;
-    } else if (mark.event.kind === 'del') {
-      topPx = rowTop + Math.max(0, (preparation.rowHeightPx - 1) * 0.5);
+    } else if (kindCode === 2) {
+      bpLength = length;
+      topPx = rowTop + delTopOffset;
       heightPx = 1;
       minWidthPx = 1;
+      centerAtStart = 0;
     } else {
       bpLength = 1;
+      topPx = rowTop + bodyTopOffset;
+      heightPx = bodyHeight;
       minWidthPx = 1;
+      centerAtStart = 0;
     }
+    const chunk = Math.floor(bp * INV_BP_COORDINATE_CHUNK_SIZE);
     const data = pool.data;
-    data[offset] = bpCoordinateChunk(mark.bp);
-    data[offset + 1] = bpCoordinateDelta(mark.bp);
+    data[offset] = chunk;
+    data[offset + 1] = bp - chunk * BP_COORDINATE_CHUNK_SIZE;
     data[offset + 2] = bpLength;
     data[offset + 3] = topPx;
     data[offset + 4] = heightPx;

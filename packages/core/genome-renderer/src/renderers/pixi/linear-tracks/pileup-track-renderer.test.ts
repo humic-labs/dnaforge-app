@@ -4173,9 +4173,9 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
         maxRows: 8000,
       });
       const c = r.mount(mountArgs);
-      const records = makeWindowReads(70_000, 100_000);
+      const records = makeWindowReads(70_000, 500_000);
 
-      r.paint(readPaint(c, records));
+      r.paint(readPaint(c, records, 500_000));
       let d = r.getDiagnostics(c)!;
 
       expect(d.rowsAssignmentBuildInProgress).toBe(true);
@@ -4189,7 +4189,7 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
           d.rowsRetainBuildInProgress) &&
         frames < 100
       ) {
-        r.paint(readPaint(c, records));
+        r.paint(readPaint(c, records, 500_000));
         d = r.getDiagnostics(c)!;
         expect(d.rowsAssignmentBuildRecordsLastFrame).toBeLessThanOrEqual(DEFAULT_URGENT_CHUNK_CAP);
         expect(d.rowsMeshBuildRecordsLastFrame).toBeLessThanOrEqual(DEFAULT_URGENT_MESH_CHUNK_CAP);
