@@ -1,3 +1,4 @@
+import { collectFinalAssistantIndexes, stripAppendedFileContent } from '../../shared/chat-export-messages';
 import type { DBEntityReference } from '../../db/entity-references';
 import { redactSensitive } from '../../shared/redact-sensitive';
 import { decodeAgentActivityMessage } from './agent-activity-message';
@@ -80,8 +81,6 @@ const INLINE_ARGUMENT_KEY_PATTERN = /^[A-Za-z_][A-Za-z0-9_.-]*$/;
 const INLINE_ARGUMENT_TOKEN_PATTERN = /^[A-Za-z0-9._/@:+-]+$/;
 const JSON_LIKE_INLINE_STRING_PATTERN =
   /^(?:null|true|false|-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?)$/;
-const TEXT_ATTACHMENT_SECTION = '\n\nAttached files:\n--- File:';
-const FILE_ONLY_PROMPT_PATTERN = /^Please analyze the following (?:file|files):\n\n--- File:/;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -433,31 +432,22 @@ function renderFirstMentionReferences(
   return `### Entities and files\n\n${firstMentions.map((name) => `- ${name}`).join('\n')}`;
 }
 
-function collectFinalAssistantIndexes(messages: readonly ChatMessage[]): Set<number> {
-  const scopes = new Map<string, number[]>();
-  let legacyScope = 0;
-  messages.forEach((message, index) => {
-    if (message.role === 'user') legacyScope += 1;
-    const key = message.turnId ? `turn:${message.turnId}` : `legacy:${legacyScope}`;
-    const indices = scopes.get(key) ?? [];
-    indices.push(index);
-    scopes.set(key, indices);
-  });
-
-  const finalIndexes = new Set<number>();
-  for (const indices of scopes.values()) {
-    const finalAssistant = [...indices]
-      .reverse()
-      .find((index) => messages[index]?.role === 'assistant');
-    if (finalAssistant !== undefined) finalIndexes.add(finalAssistant);
-  }
-  return finalIndexes;
+function messageSection(
+  message: ChatMessage,
+  prose: string,
+  finalAssistant: boolean,
+  timeZone: string
+): string {
+  const content = redactSensitive(prose) || '_(empty message)_';
+  if (message.role === 'assistant' && !finalAssistant) return `### Thinking\n\n${content}`;
+  const label = message.role === 'user' ? 'Prompt' : 'Response';
+  return `## ${label} — ${formatMessageTime(message.createdAt, timeZone)}\n\n${content}`;
 }
 
-function stripAppendedFileContent(content: string): string {
-  if (FILE_ONLY_PROMPT_PATTERN.test(content)) return '';
-  const attachmentSectionIndex = content.indexOf(TEXT_ATTACHMENT_SECTION);
-  return attachmentSectionIndex === -1 ? content : content.slice(0, attachmentSectionIndex);
+function formatThreadMarkdown(title: string, sections: string[]): string {
+  const normalized = title.trim().replace(/\s+/g, ' ') || 'Untitled conversation';
+  if (sections.length === 0) sections.push('_No retained messages._');
+  return `# ${redactSensitive(normalized)}\n\n${sections.join('\n\n')}\n`;
 }
 
 export function serializeTextThreadMarkdown({
@@ -465,31 +455,18 @@ export function serializeTextThreadMarkdown({
   messages,
   timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
 }: Omit<ThreadMarkdownExportInput, 'referencesByMessageId'>): string {
-  const normalizedTitle = conversation.title.trim().replace(/\s+/g, ' ') || 'Untitled conversation';
-  const title = redactSensitive(normalizedTitle);
   const finalAssistantIndexes = collectFinalAssistantIndexes(messages);
   const sections: string[] = [];
 
   messages.forEach((message, messageIndex) => {
-    if (message.role === 'user') {
-      const visibleProse = extractMessageReferences(message.content).prose;
-      const content = redactSensitive(stripAppendedFileContent(visibleProse));
-      sections.push(
-        `## Prompt — ${formatMessageTime(message.createdAt, timeZone)}\n\n${content || '_(empty message)_'}`
-      );
-      return;
-    }
-
-    if (message.role === 'assistant' && finalAssistantIndexes.has(messageIndex)) {
-      const content = redactSensitive(extractMessageReferences(message.content).prose);
-      sections.push(
-        `## Response — ${formatMessageTime(message.createdAt, timeZone)}\n\n${content || '_(empty message)_'}`
-      );
+    if (message.role === 'user' || finalAssistantIndexes.has(messageIndex)) {
+      const prose = extractMessageReferences(message.content).prose;
+      const content = message.role === 'user' ? stripAppendedFileContent(prose) : prose;
+      sections.push(messageSection(message, content, true, timeZone));
     }
   });
 
-  if (sections.length === 0) sections.push('_No retained messages._');
-  return `# ${title}\n\n${sections.join('\n\n')}\n`;
+  return formatThreadMarkdown(conversation.title, sections);
 }
 
 export function serializeThreadMarkdown({
@@ -498,8 +475,6 @@ export function serializeThreadMarkdown({
   referencesByMessageId = new Map(),
   timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
 }: ThreadMarkdownExportInput): string {
-  const normalizedTitle = conversation.title.trim().replace(/\s+/g, ' ') || 'Untitled conversation';
-  const title = redactSensitive(normalizedTitle);
   const toolCalls = collectRetainedToolCalls(messages);
   const toolsByFirstMessageIndex = new Map<number, RetainedToolCall[]>();
   for (const call of toolCalls.values()) {
@@ -517,26 +492,10 @@ export function serializeThreadMarkdown({
       sections.push(renderToolCall(call));
     }
 
-    if (message.role === 'user') {
-      const content = redactSensitive(message.content);
+    if (message.role === 'user' || message.role === 'assistant') {
       sections.push(
-        `## Prompt — ${formatMessageTime(message.createdAt, timeZone)}\n\n${content || '_(empty message)_'}`
+        messageSection(message, message.content, finalAssistantIndexes.has(messageIndex), timeZone)
       );
-      const references = renderFirstMentionReferences(
-        message,
-        referencesByMessageId,
-        seenReferences
-      );
-      if (references) sections.push(references);
-      return;
-    }
-
-    if (message.role === 'assistant') {
-      const content = redactSensitive(message.content);
-      const heading = finalAssistantIndexes.has(messageIndex)
-        ? `## Response — ${formatMessageTime(message.createdAt, timeZone)}`
-        : '### Thinking';
-      sections.push(`${heading}\n\n${content || '_(empty message)_'}`);
       const references = renderFirstMentionReferences(
         message,
         referencesByMessageId,
@@ -552,6 +511,5 @@ export function serializeThreadMarkdown({
     }
   });
 
-  if (sections.length === 0) sections.push('_No retained messages._');
-  return `# ${title}\n\n${sections.join('\n\n')}\n`;
+  return formatThreadMarkdown(conversation.title, sections);
 }

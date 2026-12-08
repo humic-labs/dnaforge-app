@@ -1,3 +1,4 @@
+import { collectFinalAssistantIndexes, stripAppendedFileContent } from './chat-export-messages';
 import type {
   DeepShareArtifactType,
   PortableChatMessageV1,
@@ -44,8 +45,6 @@ export interface SelectedPortableChatSourceMessage {
   createdAt: number;
 }
 
-const TEXT_ATTACHMENT_SECTION = '\n\nAttached files:\n--- File:';
-const FILE_ONLY_PROMPT_PATTERN = /^Please analyze the following (?:file|files):\n\n--- File:/u;
 const ANY_REFERENCE_TOKEN_PATTERN = /\[\[ref:[^\]]+\]\]/gu;
 const LEGACY_REFERENCE_CAPTION_PATTERN = /\n*[ \t]*Referenced entities:[ \t]*$/iu;
 
@@ -78,16 +77,10 @@ export function selectPortableChatMessages(
   const finalAssistantIndexes = collectFinalAssistantIndexes(messages);
   const selected: SelectedPortableChatSourceMessage[] = [];
   messages.forEach((message, index) => {
-    if (message.role === 'user') {
-      selected.push({
-        id: message.id,
-        role: message.role,
-        content: message.content,
-        createdAt: message.createdAt,
-      });
-      return;
-    }
-    if (message.role === 'assistant' && finalAssistantIndexes.has(index)) {
+    if (
+      message.role === 'user' ||
+      (message.role === 'assistant' && finalAssistantIndexes.has(index))
+    ) {
       selected.push({
         id: message.id,
         role: message.role,
@@ -102,33 +95,8 @@ export function selectPortableChatMessages(
 export function cleanPortableChatContent(content: string): string {
   const withoutTokens = content.replace(ANY_REFERENCE_TOKEN_PATTERN, '');
   const withoutCaption = withoutTokens.replace(LEGACY_REFERENCE_CAPTION_PATTERN, '');
-  if (FILE_ONLY_PROMPT_PATTERN.test(withoutCaption)) return '';
-  const attachmentSectionIndex = withoutCaption.indexOf(TEXT_ATTACHMENT_SECTION);
-  const withoutAttachment =
-    attachmentSectionIndex === -1
-      ? withoutCaption
-      : withoutCaption.slice(0, attachmentSectionIndex);
+  const withoutAttachment = stripAppendedFileContent(withoutCaption);
   return withoutAttachment.replace(/[ \t]+$/gmu, '').replace(/\s+$/u, '');
-}
-
-function collectFinalAssistantIndexes(messages: readonly PortableChatSourceMessage[]): Set<number> {
-  const scopes = new Map<string, number[]>();
-  let legacyScope = 0;
-  messages.forEach((message, index) => {
-    if (message.role === 'user') legacyScope += 1;
-    const key = message.turnId ? `turn:${message.turnId}` : `legacy:${legacyScope}`;
-    const indices = scopes.get(key) ?? [];
-    indices.push(index);
-    scopes.set(key, indices);
-  });
-  const finalIndexes = new Set<number>();
-  for (const indices of scopes.values()) {
-    const finalAssistant = [...indices]
-      .reverse()
-      .find((index) => messages[index]?.role === 'assistant');
-    if (finalAssistant !== undefined) finalIndexes.add(finalAssistant);
-  }
-  return finalIndexes;
 }
 
 function portableReferencesForMessage(input: {
