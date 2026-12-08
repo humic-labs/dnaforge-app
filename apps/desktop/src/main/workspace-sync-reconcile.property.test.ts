@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { WorkspaceSyncBundle, WorkspaceSyncFile } from '@waypoint/share-bundle';
+import { parseWorkspacePath } from '@waypoint/workspace-revisions';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
@@ -78,11 +79,30 @@ function findSequenceRootById(files: Record<string, string>, id: string): string
   return null;
 }
 
-const nameSegArb = fc.stringMatching(/^[a-z][a-z0-9_-]{0,6}$/);
+const nameSegArb = fc.stringMatching(/^[a-z][a-z0-9_-]{0,6}$/).map((name) =>
+  parseWorkspacePath(name).ok ? name : `file-${name}`
+);
 const authorArb = fc.constantFrom('Alice', 'Bob', 'Carol', 'Dana');
 const payloadArb = fc.stringMatching(/^[A-Za-z0-9 _-]{1,16}$/);
 
 describe('workspace-sync-reconcile property invariants', () => {
+  it.each(['con', 'aUx', 'NUL', 'com1', 'LPT9'])('refuses a collision at reserved folder %s', (name) => {
+    const target = `plasmids/${name}`;
+    const base = makeSeqPkg('seq-1', 'plasmids/a', 'LOCUS base');
+    const result = reconcileWithChoices(
+      {
+        workspaceId: 'workspace-a',
+        base: makeBundle(base),
+        local: makeBundle(makeSeqPkg('seq-1', target, 'LOCUS base')),
+        remote: makeBundle({ ...base, [target]: 'LOOSE' }),
+        remoteAuthorLabel: 'Alice',
+        localAuthorLabel: 'Bob',
+      },
+      { 'seq:seq-1': 'mine' }
+    );
+    expect(result).toMatchObject({ kind: 'failed', reason: expect.stringContaining(`Invalid sequence package ${target}:`) });
+  });
+
   it('relocates loose files without ghost keys or byte loss across pure path collisions', () => {
     fc.assert(
       fc.property(
