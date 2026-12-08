@@ -147,66 +147,36 @@ function getCellByRef(ctx: FormulaContext, ref: string): string | number | null 
   return ctx.resolveCell(cellRef.row, cellRef.col);
 }
 
-function indexOfMatchingClose(text: string): number {
-  let depth = 1;
-  let inString = false;
-  let stringChar = '';
-
-  for (let i = 0; i < text.length; i++) {
+function nextFormulaSeparator(text: string, start: number, stop: 'argument' | 'call'): number {
+  let depth = 0;
+  for (let i = start; i < text.length; i++) {
     const char = text[i];
-    if (inString) {
-      if (char === stringChar) inString = false;
-    } else if (char === '"' || char === "'") {
-      inString = true;
-      stringChar = char;
+    if (char === '"' || char === "'") {
+      i = text.indexOf(char, i + 1);
+      if (i === -1) break;
     } else if (char === '(') {
       depth++;
     } else if (char === ')') {
-      depth--;
       if (depth === 0) return i;
+      depth--;
+    } else if (stop === 'argument' && char === ',' && depth === 0) {
+      return i;
     }
   }
-
   return -1;
 }
 
-function parseArguments(argsStr: string): string[] {
+function formulaArguments(text: string): string[] {
+  const close = nextFormulaSeparator(text, 0, 'call');
+  if (close === -1) return [];
   const args: string[] = [];
-  let current = '';
-  let depth = 0;
-  let inString = false;
-  let stringChar = '';
-
-  for (let i = 0; i < argsStr.length; i++) {
-    const char = argsStr[i];
-
-    if (inString) {
-      current += char;
-      if (char === stringChar) {
-        inString = false;
-      }
-    } else if (char === '"' || char === "'") {
-      inString = true;
-      stringChar = char;
-      current += char;
-    } else if (char === '(') {
-      depth++;
-      current += char;
-    } else if (char === ')') {
-      depth--;
-      current += char;
-    } else if (char === ',' && depth === 0) {
-      args.push(current.trim());
-      current = '';
-    } else {
-      current += char;
-    }
+  let start = 0;
+  while (start < close) {
+    const end = nextFormulaSeparator(text, start, 'argument');
+    const argument = text.slice(start, end).trim();
+    if (end < close || argument) args.push(argument);
+    start = end + 1;
   }
-
-  if (current.trim()) {
-    args.push(current.trim());
-  }
-
   return args;
 }
 
@@ -770,12 +740,10 @@ function evaluateFormulaExpression(formula: string, ctx: FormulaContext): Formul
     const funcName = funcMatch[1].toUpperCase();
     const rest = funcMatch[2];
 
-    const argsEnd = indexOfMatchingClose(rest);
-    const argsStr = argsEnd === -1 ? '' : rest.substring(0, argsEnd);
     const fn = isSupportedTableFormula(funcName) ? FORMULA_FUNCTIONS[funcName] : undefined;
 
     if (fn) {
-      const args = parseArguments(argsStr);
+      const args = formulaArguments(rest);
       try {
         const result = fn(args, ctx);
 
@@ -943,28 +911,16 @@ export function filterFormulaOptions(searchTerm: string): FormulaOption[] {
 export function closeUnclosedFormula(value: string): string {
   if (!value.startsWith('=')) return value;
 
-  let open = 0;
-  let close = 0;
-  let inString = false;
-  let stringChar = '';
-
-  for (let i = 0; i < value.length; i++) {
-    const c = value[i];
-    if (inString) {
-      if (c === stringChar) inString = false;
-    } else if (c === '"' || c === "'") {
-      inString = true;
-      stringChar = c;
-    } else if (c === '(') {
-      open++;
-    } else if (c === ')') {
-      close++;
-    }
+  let depth = 0;
+  for (let i = 1; i < value.length; i++) {
+    const char = value[i];
+    if (char === '"' || char === "'") {
+      i = value.indexOf(char, i + 1);
+      if (i === -1) return value;
+    } else if (char === '(') depth++;
+    else if (char === ')') depth--;
   }
-
-  if (inString) return value;
-
-  return open - close === 1 ? value + ')' : value;
+  return depth === 1 ? value + ')' : value;
 }
 
 export function insertCellReferenceAtCursor(
