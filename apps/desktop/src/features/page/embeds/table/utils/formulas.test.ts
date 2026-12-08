@@ -33,6 +33,16 @@ const sampleCells: Cell[][] = [
   [cell('hello'), cell('world'), cell('')],
 ];
 
+function checkSampleFormulas(groups: Record<string, Record<string, string | number | boolean>>) {
+  for (const [name, cases] of Object.entries(groups)) {
+    it(name, () => {
+      for (const [formula, expected] of Object.entries(cases)) {
+        expect(evaluateFormula(formula, sampleCells, 3, 3), formula).toBe(expected);
+      }
+    });
+  }
+}
+
 describe('Formula Engine', () => {
   it('never evaluates a saved source result beginning with an equals sign', () => {
     const saved = {
@@ -87,10 +97,12 @@ describe('Formula Engine', () => {
   });
 
   describe('Aggregate Functions', () => {
-    it('SUM should add numbers in range', () => {
-      expect(evaluateFormula('=SUM(A1:A3)', sampleCells, 3, 3)).toBe(115);
-      expect(evaluateFormula('=SUM(A1:C1)', sampleCells, 3, 3)).toBe(60);
-      expect(evaluateFormula('=SUM(A1:C3)', sampleCells, 3, 3)).toBe(705);
+    checkSampleFormulas({
+      'SUM should add numbers in range': {
+        '=SUM(A1:A3)': 115,
+        '=SUM(A1:C1)': 60,
+        '=SUM(A1:C3)': 705,
+      },
     });
 
     it('AVG should calculate average', () => {
@@ -98,29 +110,12 @@ describe('Formula Engine', () => {
       expect(evaluateFormula('=AVG(A1:C1)', sampleCells, 3, 3)).toBe(20);
     });
 
-    it('COUNT should count numeric cells', () => {
-      expect(evaluateFormula('=COUNT(A1:A3)', sampleCells, 3, 3)).toBe(3);
-      expect(evaluateFormula('=COUNT(A1:C4)', sampleCells, 3, 3)).toBe(9);
-    });
-
-    it('MIN should find minimum', () => {
-      expect(evaluateFormula('=MIN(A1:A3)', sampleCells, 3, 3)).toBe(5);
-      expect(evaluateFormula('=MIN(A1:C3)', sampleCells, 3, 3)).toBe(5);
-    });
-
-    it('MAX should find maximum', () => {
-      expect(evaluateFormula('=MAX(A1:A3)', sampleCells, 3, 3)).toBe(100);
-      expect(evaluateFormula('=MAX(A1:C3)', sampleCells, 3, 3)).toBe(300);
-    });
-
-    it('MEDIAN should find middle value', () => {
-      expect(evaluateFormula('=MEDIAN(A1:A3)', sampleCells, 3, 3)).toBe(10);
-      expect(evaluateFormula('=MEDIAN(A1:B1)', sampleCells, 3, 3)).toBe(15);
-    });
-
-    it('PRODUCT should multiply all values', () => {
-      expect(evaluateFormula('=PRODUCT(A1:A3)', sampleCells, 3, 3)).toBe(5000);
-      expect(evaluateFormula('=PRODUCT(A1:C1)', sampleCells, 3, 3)).toBe(6000);
+    checkSampleFormulas({
+      'COUNT should count numeric cells': { '=COUNT(A1:A3)': 3, '=COUNT(A1:C4)': 9 },
+      'MIN should find minimum': { '=MIN(A1:A3)': 5, '=MIN(A1:C3)': 5 },
+      'MAX should find maximum': { '=MAX(A1:A3)': 100, '=MAX(A1:C3)': 300 },
+      'MEDIAN should find middle value': { '=MEDIAN(A1:A3)': 10, '=MEDIAN(A1:B1)': 15 },
+      'PRODUCT should multiply all values': { '=PRODUCT(A1:A3)': 5000, '=PRODUCT(A1:C1)': 6000 },
     });
   });
 
@@ -149,16 +144,14 @@ describe('Formula Engine', () => {
       expect(evaluateFormula('=SQRT(A1)', cells, 1, 0)).toBe('#NUM!');
     });
 
-    it('POWER should raise to power', () => {
-      expect(evaluateFormula('=POWER(2, 8)', sampleCells, 3, 3)).toBe(256);
-      expect(evaluateFormula('=POWER(A1, 2)', sampleCells, 3, 3)).toBe(100);
+    checkSampleFormulas({
+      'POWER should raise to power': { '=POWER(2, 8)': 256, '=POWER(A1, 2)': 100 },
     });
   });
 
   describe('Text Functions', () => {
-    it('LEN should return string length', () => {
-      expect(evaluateFormula('=LEN(A4)', sampleCells, 3, 3)).toBe(5);
-      expect(evaluateFormula('=LEN("test")', sampleCells, 3, 3)).toBe(4);
+    checkSampleFormulas({
+      'LEN should return string length': { '=LEN(A4)': 5, '=LEN("test")': 4 },
     });
 
     it('TRIM should remove extra spaces', () => {
@@ -166,107 +159,78 @@ describe('Formula Engine', () => {
       expect(evaluateFormula('=TRIM(A1)', cells, 1, 0)).toBe('hello world');
     });
 
-    it('UPPER should convert to uppercase', () => {
-      expect(evaluateFormula('=UPPER(A4)', sampleCells, 3, 3)).toBe('HELLO');
-      expect(evaluateFormula('=UPPER("Test")', sampleCells, 3, 3)).toBe('TEST');
-    });
-
-    it('LOWER should convert to lowercase', () => {
-      expect(evaluateFormula('=LOWER("HELLO")', sampleCells, 3, 3)).toBe('hello');
-    });
-
-    it('LEFT should extract first N characters', () => {
-      expect(evaluateFormula('=LEFT(A4, 3)', sampleCells, 3, 3)).toBe('hel');
-      expect(evaluateFormula('=LEFT("testing", 4)', sampleCells, 3, 3)).toBe('test');
-    });
-
-    it('RIGHT should extract last N characters', () => {
-      expect(evaluateFormula('=RIGHT(A4, 3)', sampleCells, 3, 3)).toBe('llo');
-      expect(evaluateFormula('=RIGHT("testing", 4)', sampleCells, 3, 3)).toBe('ting');
-    });
-
-    it('MID should extract substring', () => {
-      expect(evaluateFormula('=MID(A4, 2, 3)', sampleCells, 3, 3)).toBe('ell');
-      expect(evaluateFormula('=MID("testing", 4, 2)', sampleCells, 3, 3)).toBe('ti');
-    });
-
-    it('CONCAT should join strings', () => {
-      expect(evaluateFormula('=CONCAT(A4, " ", B4)', sampleCells, 3, 3)).toBe('hello world');
-      expect(evaluateFormula('=CONCAT("a", "b", "c")', sampleCells, 3, 3)).toBe('abc');
-    });
-
-    it('SUBSTITUTE should replace text', () => {
-      expect(evaluateFormula('=SUBSTITUTE(A4, "l", "L")', sampleCells, 3, 3)).toBe('heLLo');
-      expect(evaluateFormula('=SUBSTITUTE("aaa", "a", "b", 2)', sampleCells, 3, 3)).toBe('aba');
+    checkSampleFormulas({
+      'UPPER should convert to uppercase': { '=UPPER(A4)': 'HELLO', '=UPPER("Test")': 'TEST' },
+      'LOWER should convert to lowercase': { '=LOWER("HELLO")': 'hello' },
+      'LEFT should extract first N characters': {
+        '=LEFT(A4, 3)': 'hel',
+        '=LEFT("testing", 4)': 'test',
+      },
+      'RIGHT should extract last N characters': {
+        '=RIGHT(A4, 3)': 'llo',
+        '=RIGHT("testing", 4)': 'ting',
+      },
+      'MID should extract substring': { '=MID(A4, 2, 3)': 'ell', '=MID("testing", 4, 2)': 'ti' },
+      'CONCAT should join strings': {
+        '=CONCAT(A4, " ", B4)': 'hello world',
+        '=CONCAT("a", "b", "c")': 'abc',
+      },
+      'SUBSTITUTE should replace text': {
+        '=SUBSTITUTE(A4, "l", "L")': 'heLLo',
+        '=SUBSTITUTE("aaa", "a", "b", 2)': 'aba',
+      },
     });
   });
 
   describe('Logical Functions', () => {
-    it('IF should return value based on condition', () => {
-      expect(evaluateFormula('=IF(A1>5, "big", "small")', sampleCells, 3, 3)).toBe('big');
-      expect(evaluateFormula('=IF(A2>5, "big", "small")', sampleCells, 3, 3)).toBe('small');
-      expect(evaluateFormula('=IF(A1=10, "yes", "no")', sampleCells, 3, 3)).toBe('yes');
-    });
-
-    it('IF with comparison operators', () => {
-      expect(evaluateFormula('=IF(A1>=10, "yes", "no")', sampleCells, 3, 3)).toBe('yes');
-      expect(evaluateFormula('=IF(A1<=10, "yes", "no")', sampleCells, 3, 3)).toBe('yes');
-      expect(evaluateFormula('=IF(A1<>10, "yes", "no")', sampleCells, 3, 3)).toBe('no');
-    });
-
-    it('AND should return true when all conditions true', () => {
-      expect(evaluateFormula('=AND(A1>5, B1>5)', sampleCells, 3, 3)).toBe('TRUE');
-      expect(evaluateFormula('=AND(A1>5, A2>5)', sampleCells, 3, 3)).toBe('FALSE');
-    });
-
-    it('OR should return true when any condition true', () => {
-      expect(evaluateFormula('=OR(A1>100, B1>5)', sampleCells, 3, 3)).toBe('TRUE');
-      expect(evaluateFormula('=OR(A1>100, B1>100)', sampleCells, 3, 3)).toBe('FALSE');
-    });
-
-    it('NOT should negate condition', () => {
-      expect(evaluateFormula('=NOT(A1>100)', sampleCells, 3, 3)).toBe('TRUE');
-      expect(evaluateFormula('=NOT(A1>5)', sampleCells, 3, 3)).toBe('FALSE');
-    });
-
-    it('ISBLANK should check for empty cells', () => {
-      expect(evaluateFormula('=ISBLANK(C4)', sampleCells, 3, 3)).toBe('TRUE');
-      expect(evaluateFormula('=ISBLANK(A4)', sampleCells, 3, 3)).toBe('FALSE');
-    });
-
-    it('ISNUMBER should check for numeric values', () => {
-      expect(evaluateFormula('=ISNUMBER(A1)', sampleCells, 3, 3)).toBe('TRUE');
-      expect(evaluateFormula('=ISNUMBER(A4)', sampleCells, 3, 3)).toBe('FALSE');
-    });
-
-    it('IFERROR should handle errors gracefully', () => {
-      expect(evaluateFormula('=IFERROR(Z99, "fallback")', sampleCells, 3, 3)).toBe('fallback');
-      expect(evaluateFormula('=IFERROR(A1, "fallback")', sampleCells, 3, 3)).toBe('10');
+    checkSampleFormulas({
+      'IF should return value based on condition': {
+        '=IF(A1>5, "big", "small")': 'big',
+        '=IF(A2>5, "big", "small")': 'small',
+        '=IF(A1=10, "yes", "no")': 'yes',
+      },
+      'IF with comparison operators': {
+        '=IF(A1>=10, "yes", "no")': 'yes',
+        '=IF(A1<=10, "yes", "no")': 'yes',
+        '=IF(A1<>10, "yes", "no")': 'no',
+      },
+      'AND should return true when all conditions true': {
+        '=AND(A1>5, B1>5)': 'TRUE',
+        '=AND(A1>5, A2>5)': 'FALSE',
+      },
+      'OR should return true when any condition true': {
+        '=OR(A1>100, B1>5)': 'TRUE',
+        '=OR(A1>100, B1>100)': 'FALSE',
+      },
+      'NOT should negate condition': { '=NOT(A1>100)': 'TRUE', '=NOT(A1>5)': 'FALSE' },
+      'ISBLANK should check for empty cells': { '=ISBLANK(C4)': 'TRUE', '=ISBLANK(A4)': 'FALSE' },
+      'ISNUMBER should check for numeric values': {
+        '=ISNUMBER(A1)': 'TRUE',
+        '=ISNUMBER(A4)': 'FALSE',
+      },
+      'IFERROR should handle errors gracefully': {
+        '=IFERROR(Z99, "fallback")': 'fallback',
+        '=IFERROR(A1, "fallback")': '10',
+      },
     });
   });
 
   describe('String literals containing parentheses ', () => {
-    it('does not end the argument list at a paren inside a literal', () => {
-      expect(evaluateFormula('=LEN("a)b")', sampleCells, 3, 3)).toBe(3);
-      expect(evaluateFormula('=UPPER("x)y")', sampleCells, 3, 3)).toBe('X)Y');
-      expect(evaluateFormula('=CONCAT("a)b","c")', sampleCells, 3, 3)).toBe('a)bc');
-    });
-
-    it('does not count an open paren inside a literal as nesting', () => {
-      expect(evaluateFormula('=CONCAT("a(b","c")', sampleCells, 3, 3)).toBe('a(bc');
-      expect(evaluateFormula('=CONCAT("(",")")', sampleCells, 3, 3)).toBe('()');
-    });
-
-    it('handles single-quoted literals the same way', () => {
-      expect(evaluateFormula("=LEN('a)b')", sampleCells, 3, 3)).toBe(3);
-    });
-
-    it('still resolves a nested call alongside a literal paren', () => {
-      expect(evaluateFormula('=CONCAT("(",UPPER(A4))', sampleCells, 3, 3)).toBe('(HELLO');
-    });
-
-    it('leaves a genuinely unclosed call evaluating on an empty argument list', () => {
-      expect(evaluateFormula('=SUM(A1:A3', sampleCells, 3, 3)).toBe(0);
+    checkSampleFormulas({
+      'does not end the argument list at a paren inside a literal': {
+        '=LEN("a)b")': 3,
+        '=UPPER("x)y")': 'X)Y',
+        '=CONCAT("a)b","c")': 'a)bc',
+      },
+      'does not count an open paren inside a literal as nesting': {
+        '=CONCAT("a(b","c")': 'a(bc',
+        '=CONCAT("(",")")': '()',
+      },
+      'handles single-quoted literals the same way': { "=LEN('a)b')": 3 },
+      'still resolves a nested call alongside a literal paren': {
+        '=CONCAT("(",UPPER(A4))': '(HELLO',
+      },
+      'leaves a genuinely unclosed call evaluating on an empty argument list': { '=SUM(A1:A3': 0 },
     });
   });
 
@@ -277,22 +241,21 @@ describe('Formula Engine', () => {
       expect(evaluateFormula('=UPPER(CONCAT(A4, B4))', sampleCells, 3, 3)).toBe('HELLOWORLD');
     });
 
-    it('should handle complex nested conditions', () => {
-      expect(evaluateFormula('=IF(AND(A1>5, B1>10), SUM(A1:B1), 0)', sampleCells, 3, 3)).toBe(30);
-      expect(evaluateFormula('=IF(OR(A1>100, A3>50), "big", "small")', sampleCells, 3, 3)).toBe(
-        'big'
-      );
+    checkSampleFormulas({
+      'should handle complex nested conditions': {
+        '=IF(AND(A1>5, B1>10), SUM(A1:B1), 0)': 30,
+        '=IF(OR(A1>100, A3>50), "big", "small")': 'big',
+      },
     });
   });
 
   describe('Error Handling', () => {
-    it('should return #NAME? for unknown functions', () => {
-      expect(evaluateFormula('=UNKNOWN(A1)', sampleCells, 3, 3)).toBe('#NAME?');
-    });
-
-    it('should return #VALUE! for wrong argument types', () => {
-      expect(evaluateFormula('=SQRT()', sampleCells, 3, 3)).toBe('#VALUE!');
-      expect(evaluateFormula('=ROUND()', sampleCells, 3, 3)).toBe('#VALUE!');
+    checkSampleFormulas({
+      'should return #NAME? for unknown functions': { '=UNKNOWN(A1)': '#NAME?' },
+      'should return #VALUE! for wrong argument types': {
+        '=SQRT()': '#VALUE!',
+        '=ROUND()': '#VALUE!',
+      },
     });
   });
 
@@ -327,21 +290,14 @@ describe('Formula Engine', () => {
   });
 
   describe('Absolute References ($)', () => {
-    it('should evaluate formulas with absolute column reference ($A1)', () => {
-      expect(evaluateFormula('=$A1', sampleCells, 3, 3)).toBe('10');
-    });
-
-    it('should evaluate formulas with absolute row reference (A$1)', () => {
-      expect(evaluateFormula('=A$1', sampleCells, 3, 3)).toBe('10');
-    });
-
-    it('should evaluate formulas with fully absolute reference ($A$1)', () => {
-      expect(evaluateFormula('=$A$1', sampleCells, 3, 3)).toBe('10');
-    });
-
-    it('should evaluate SUM with absolute references', () => {
-      expect(evaluateFormula('=SUM($A1:$A3)', sampleCells, 3, 3)).toBe(115);
-      expect(evaluateFormula('=SUM(A$1:A$3)', sampleCells, 3, 3)).toBe(115);
+    checkSampleFormulas({
+      'should evaluate formulas with absolute column reference ($A1)': { '=$A1': '10' },
+      'should evaluate formulas with absolute row reference (A$1)': { '=A$1': '10' },
+      'should evaluate formulas with fully absolute reference ($A$1)': { '=$A$1': '10' },
+      'should evaluate SUM with absolute references': {
+        '=SUM($A1:$A3)': 115,
+        '=SUM(A$1:A$3)': 115,
+      },
     });
   });
 
@@ -441,6 +397,14 @@ describe('Formula Engine', () => {
 
   describe('buildFormulaReferenceText', () => {
     const B2 = { row: 1, col: 1 };
+    const B4 = { row: 3, col: 1 };
+    const D2 = { row: 1, col: 3 };
+    const selection = (start: typeof B2, end: typeof B2) => ({
+      startRow: start.row,
+      startCol: start.col,
+      endRow: end.row,
+      endCol: end.col,
+    });
     const D4 = { row: 3, col: 3 };
 
     it('returns single-cell ref when selection is null', () => {
@@ -448,58 +412,23 @@ describe('Formula Engine', () => {
     });
 
     it('returns single-cell ref when selection is a single cell at anchor', () => {
-      expect(
-        buildFormulaReferenceText(B2, {
-          startRow: 1,
-          startCol: 1,
-          endRow: 1,
-          endCol: 1,
-        })
-      ).toBe('B2');
+      expect(buildFormulaReferenceText(B2, selection(B2, B2))).toBe('B2');
     });
 
     it('returns range B2:D4 for a forward drag (anchor=B2, selection=B2:D4)', () => {
-      expect(
-        buildFormulaReferenceText(B2, {
-          startRow: 1,
-          startCol: 1,
-          endRow: 3,
-          endCol: 3,
-        })
-      ).toBe('B2:D4');
+      expect(buildFormulaReferenceText(B2, selection(B2, D4))).toBe('B2:D4');
     });
 
     it('returns range B2:D4 for a backward drag (anchor=D4, normalized selection=B2:D4)', () => {
-      expect(
-        buildFormulaReferenceText(D4, {
-          startRow: 1,
-          startCol: 1,
-          endRow: 3,
-          endCol: 3,
-        })
-      ).toBe('B2:D4');
+      expect(buildFormulaReferenceText(D4, selection(B2, D4))).toBe('B2:D4');
     });
 
     it('returns range for a single-row span (B2:D2)', () => {
-      expect(
-        buildFormulaReferenceText(B2, {
-          startRow: 1,
-          startCol: 1,
-          endRow: 1,
-          endCol: 3,
-        })
-      ).toBe('B2:D2');
+      expect(buildFormulaReferenceText(B2, selection(B2, D2))).toBe('B2:D2');
     });
 
     it('returns range for a single-column span (B2:B4)', () => {
-      expect(
-        buildFormulaReferenceText(B2, {
-          startRow: 1,
-          startCol: 1,
-          endRow: 3,
-          endCol: 1,
-        })
-      ).toBe('B2:B4');
+      expect(buildFormulaReferenceText(B2, selection(B2, B4))).toBe('B2:B4');
     });
   });
 
@@ -550,36 +479,30 @@ describe('Formula Engine', () => {
     const insert = (value: string, ref: string) =>
       insertCellReferenceAtCursor(value, value.length, ref).newValue;
 
-    it('inserts after = without a separator', () => {
-      expect(insert('=', 'A1')).toBe('=A1');
-    });
-
-    it('inserts after ( without a separator', () => {
-      expect(insert('=SUM(', 'A1')).toBe('=SUM(A1');
-    });
-
-    it('inserts after , without an extra separator', () => {
-      expect(insert('=SUM(A1,', 'B1')).toBe('=SUM(A1,B1');
-    });
-
-    it('inserts after : as a range continuation (no separator)', () => {
-      expect(insert('=SUM(A1:', 'B5')).toBe('=SUM(A1:B5');
+    it.each([
+      ['inserts after = without a separator', '=', 'A1', '=A1'],
+      ['inserts after ( without a separator', '=SUM(', 'A1', '=SUM(A1'],
+      ['inserts after , without an extra separator', '=SUM(A1,', 'B1', '=SUM(A1,B1'],
+      ['inserts after : as a range continuation (no separator)', '=SUM(A1:', 'B5', '=SUM(A1:B5'],
+    ])('%s', (_name, formula, reference, expected) => {
+      expect(insert(formula, reference)).toBe(expected);
     });
 
     it.each(['+', '-', '*', '/'])('inserts after arithmetic operator %s without a comma', (op) => {
       expect(insert(`=A1${op}`, 'B1')).toBe(`=A1${op}B1`);
     });
 
-    it('replaces an existing cell ref at the cursor', () => {
-      expect(insert('=SUM(A1', 'B2')).toBe('=SUM(B2');
-    });
-
-    it('replaces a range end at the cursor (keeps colon + start)', () => {
-      expect(insert('=SUM(A1:B2', 'C3')).toBe('=SUM(A1:C3');
-    });
-
-    it('falls through to comma separator after a non-operator character', () => {
-      expect(insert('=42', 'B1')).toBe('=42,B1');
+    it.each([
+      ['replaces an existing cell ref at the cursor', '=SUM(A1', 'B2', '=SUM(B2'],
+      [
+        'replaces a range end at the cursor (keeps colon + start)',
+        '=SUM(A1:B2',
+        'C3',
+        '=SUM(A1:C3',
+      ],
+      ['falls through to comma separator after a non-operator character', '=42', 'B1', '=42,B1'],
+    ])('%s', (_name, formula, reference, expected) => {
+      expect(insert(formula, reference)).toBe(expected);
     });
 
     it('returns updated cursor position pointing past the inserted ref', () => {
