@@ -5,35 +5,26 @@ import { join } from 'node:path';
 import type Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { createClient } from '../../shared/ipc-contract';
+import { dbContract } from '../../shared/ipc/db.contract';
+
 const state = vi.hoisted(() => ({
   handlers: new Map<string, (...args: unknown[]) => unknown>(),
   sender: null as (EventEmitter & { id: number }) | null,
   calls: [] as string[],
 }));
-vi.mock('electron', () => ({
-  ipcMain: {
-    handle: (channel: string, handler: (...args: unknown[]) => unknown) =>
-      state.handlers.set(channel, handler),
-  },
+vi.mock('electron', async () => ({
+  ...(await import('../../test/fixtures/native-invoke-transport')).createNativeInvokeTransport(
+    state.handlers,
+    () => state.sender,
+    (channel) => state.calls.push(channel)
+  ),
   app: { getPath: () => '/tmp', getVersion: () => 'test' },
   dialog: { showErrorBox: vi.fn() },
 }));
 vi.mock('../../platform', () => ({
   platform: () => ({
-    db: new Proxy(
-      {},
-      {
-        get:
-          (_target, key) =>
-          (...args: unknown[]) => {
-            const channel = `db:${String(key)}`;
-            state.calls.push(channel);
-            const handler = state.handlers.get(channel);
-            if (!handler) throw new Error(`Missing native handler: ${channel}`);
-            return handler({ sender: state.sender }, ...args);
-          },
-      }
-    ),
+    db: createClient(dbContract),
   }),
 }));
 

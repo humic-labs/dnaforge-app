@@ -6,6 +6,9 @@ import { join } from 'node:path';
 import type Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { createClient } from '../../shared/ipc-contract';
+import { dbContract } from '../../shared/ipc/db.contract';
+
 const state = vi.hoisted(() => ({
   db: null as Database.Database | null,
   handlers: new Map<string, (...args: unknown[]) => unknown>(),
@@ -13,12 +16,11 @@ const state = vi.hoisted(() => ({
   selectionBytes: '',
 }));
 
-vi.mock('electron', () => ({
-  ipcMain: {
-    handle: vi.fn((channel: string, handler: (...args: unknown[]) => unknown) => {
-      state.handlers.set(channel, handler);
-    }),
-  },
+vi.mock('electron', async () => ({
+  ...(await import('../../test/fixtures/native-invoke-transport')).createNativeInvokeTransport(
+    state.handlers,
+    () => state.sender
+  ),
   dialog: { showErrorBox: vi.fn() },
   app: {
     getPath: vi.fn(() => '/tmp/dnaforge-test-app-data'),
@@ -39,68 +41,7 @@ vi.mock('../../platform', () => ({
       readTextFile: async () => state.selectionBytes,
       stat: async () => ({ size: state.selectionBytes.length, mtime: 1 }),
     },
-    db: {
-      linkCatalogEntities: async (input: unknown) =>
-        state.handlers.get('db:linkCatalogEntities')!({ sender: state.sender }, input),
-      recordCatalogEvent: async (input: unknown) =>
-        state.handlers.get('db:recordCatalogEvent')!({ sender: state.sender }, input),
-      ensureWorkspaceOwner: async (root: string, access?: string) =>
-        state.handlers.get('db:ensureWorkspaceOwner')!({ sender: state.sender }, root, access),
-      setCatalogFileState: async (path: string, status: string, reason: string) =>
-        state.handlers.get('db:setCatalogFileState')!(
-          { sender: state.sender },
-          path,
-          status,
-          reason
-        ),
-      refreshCatalogFileFingerprints: async (files: unknown[]) =>
-        state.handlers.get('db:refreshCatalogFileFingerprints')!({ sender: state.sender }, files),
-      releaseMissingCatalogFilePath: async (file: unknown, replacement: string) =>
-        state.handlers.get('db:releaseMissingCatalogFilePath')!(
-          { sender: state.sender },
-          file,
-          replacement
-        ),
-      registerWorkspaceFile: async (input: unknown, mutationToken?: string) =>
-        state.handlers.get('db:registerWorkspaceFile')!(
-          { sender: state.sender },
-          input,
-          mutationToken
-        ),
-      rebindCatalogFiles: async (input: unknown, mutationToken?: string) =>
-        state.handlers.get('db:rebindCatalogFiles')!(
-          { sender: state.sender },
-          input,
-          mutationToken
-        ),
-      clearCatalogProjection: async (root: string) =>
-        state.handlers.get('db:clearCatalogProjection')!({ sender: state.sender }, root),
-      deleteCatalogEntityIfUnbound: async (id: string) =>
-        state.handlers.get('db:deleteCatalogEntityIfUnbound')!({ sender: state.sender }, id),
-      deleteCatalogEntityWithExactBinding: async (input: unknown) =>
-        state.handlers.get('db:deleteCatalogEntityWithExactBinding')!(
-          { sender: state.sender },
-          input
-        ),
-      execute: async (sql: string, params?: unknown[]) => {
-        const handler = state.handlers.get('db:execute')!;
-        return handler({ sender: state.sender }, sql, params);
-      },
-      select: async (sql: string, params?: unknown[]) => {
-        const handler = state.handlers.get('db:select')!;
-        return handler({ sender: state.sender }, sql, params);
-      },
-      registerCatalogEntity: async (input: unknown) => {
-        const handler = state.handlers.get('db:registerCatalogEntity');
-        if (!handler) throw new Error('Native catalog registration handler is missing');
-        return handler({ sender: state.sender }, input);
-      },
-      bindCatalogEntityFile: async (input: unknown, mutationToken?: string) => {
-        const handler = state.handlers.get('db:bindCatalogEntityFile');
-        if (!handler) throw new Error('Atomic catalog binding handler is missing');
-        return handler({ sender: state.sender }, input, mutationToken);
-      },
-    },
+    db: createClient(dbContract),
   }),
 }));
 
