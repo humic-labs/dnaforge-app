@@ -18,7 +18,10 @@ import {
   type ResidueSelection,
 } from '@waypoint/workspace-editor';
 import { registerWorkspaceResidueSelectionsStore } from '../../../../structure-drawer/state/selected-codon-registry';
-import { useStructureLinkRegistry } from '../../../../structure-drawer/state/use-structure-link-registry';
+import {
+  useStructureLinkRegistry,
+  type StructureLinkResidueTarget,
+} from '../../../../structure-drawer/state/use-structure-link-registry';
 import { useStructureResidueSessionRegistry } from '../../../../structure-drawer/state/structure-residue-session-registry';
 
 import {
@@ -236,6 +239,28 @@ function resetStructureStore() {
     interactionState: {},
     selectionAnchor: {},
     selectionRangeBase: {},
+  });
+}
+
+const thrLAuthorChainTarget: StructureLinkResidueTarget = {
+  chain: 'A',
+  baseChain: 'A',
+  labelAsymId: 'A',
+  authAsymId: 'H',
+  entityId: '1',
+};
+
+function registerThrLSequenceLink(target: StructureLinkResidueTarget) {
+  useStructureLinkRegistry.getState().registerLink({
+    structureId: STRUCTURE_ID,
+    sequenceDocumentId: '/fixtures/mg1655.gb',
+    cdsLabel: 'thrL',
+    translation: 'MKRI',
+    cdsStart: 190,
+    cdsEnd: 255,
+    strand: 1,
+    residueTarget: { ...target },
+    residueTargets: [{ ...target }],
   });
 }
 
@@ -1030,17 +1055,7 @@ describe('Structure3dPanel hover sync regression', () => {
 
   it('Molstar residue click writes residue-native selection and coding-DNA projection', async () => {
     const residueStore = createResidueSelectionsStore();
-    useStructureLinkRegistry.getState().registerLink({
-      structureId: STRUCTURE_ID,
-      sequenceDocumentId: '/fixtures/mg1655.gb',
-      cdsLabel: 'thrL',
-      translation: 'MKRI',
-      cdsStart: 190,
-      cdsEnd: 255,
-      strand: 1,
-      residueTarget: { chain: 'A', residueMappingKind: 'identity' },
-      residueTargets: [{ chain: 'A', residueMappingKind: 'identity' }],
-    });
+    registerThrLSequenceLink({ chain: 'A', residueMappingKind: 'identity' });
     hookMocks.handleResidueSelect.mockImplementation((residue, gesture) => {
       useStructure3dStore.getState().selectResidue(STRUCTURE_ID, residue, gesture);
     });
@@ -1208,17 +1223,7 @@ describe('Structure3dPanel hover sync regression', () => {
 
   it('modified structure selection updates do not erase sequence-origin residue selections on the same CDS', async () => {
     const residueStore = createResidueSelectionsStore();
-    useStructureLinkRegistry.getState().registerLink({
-      structureId: STRUCTURE_ID,
-      sequenceDocumentId: '/fixtures/mg1655.gb',
-      cdsLabel: 'thrL',
-      translation: 'MKRI',
-      cdsStart: 190,
-      cdsEnd: 255,
-      strand: 1,
-      residueTarget: { chain: 'A', residueMappingKind: 'identity' },
-      residueTargets: [{ chain: 'A', residueMappingKind: 'identity' }],
-    });
+    registerThrLSequenceLink({ chain: 'A', residueMappingKind: 'identity' });
     const sequenceOriginSelection: ResidueSelection = {
       selectionId: 'translation-track:/fixtures/mg1655.gb:thrL:4',
       source: {
@@ -1290,31 +1295,7 @@ describe('Structure3dPanel hover sync regression', () => {
 
   it('sequence-origin residue selections drive structure selected residues and Molstar highlighting', async () => {
     const residueStore = createResidueSelectionsStore();
-    useStructureLinkRegistry.getState().registerLink({
-      structureId: STRUCTURE_ID,
-      sequenceDocumentId: '/fixtures/mg1655.gb',
-      cdsLabel: 'thrL',
-      translation: 'MKRI',
-      cdsStart: 190,
-      cdsEnd: 255,
-      strand: 1,
-      residueTarget: {
-        chain: 'A',
-        baseChain: 'A',
-        labelAsymId: 'A',
-        authAsymId: 'H',
-        entityId: '1',
-      },
-      residueTargets: [
-        {
-          chain: 'A',
-          baseChain: 'A',
-          labelAsymId: 'A',
-          authAsymId: 'H',
-          entityId: '1',
-        },
-      ],
-    });
+    registerThrLSequenceLink(thrLAuthorChainTarget);
 
     render(
       <ResidueSelectionsProvider value={residueStore}>
@@ -1422,31 +1403,7 @@ describe('Structure3dPanel hover sync regression', () => {
 
   it('does not move the explicit selection anchor when a sequence residue projects to multiple protomers', async () => {
     const residueStore = createResidueSelectionsStore();
-    useStructureLinkRegistry.getState().registerLink({
-      structureId: STRUCTURE_ID,
-      sequenceDocumentId: '/fixtures/mg1655.gb',
-      cdsLabel: 'thrL',
-      translation: 'MKRI',
-      cdsStart: 190,
-      cdsEnd: 255,
-      strand: 1,
-      residueTarget: {
-        chain: 'A',
-        baseChain: 'A',
-        labelAsymId: 'A',
-        authAsymId: 'H',
-        entityId: '1',
-      },
-      residueTargets: [
-        {
-          chain: 'A',
-          baseChain: 'A',
-          labelAsymId: 'A',
-          authAsymId: 'H',
-          entityId: '1',
-        },
-      ],
-    });
+    registerThrLSequenceLink(thrLAuthorChainTarget);
 
     render(
       <ResidueSelectionsProvider value={residueStore}>
@@ -1656,31 +1613,7 @@ describe('Structure3dPanel hover sync regression', () => {
 
   it('standalone structure tabs use the workspace residue store and clear it without a provider', async () => {
     const residueStore = createResidueSelectionsStore();
-    useStructureLinkRegistry.getState().registerLink({
-      structureId: STRUCTURE_ID,
-      sequenceDocumentId: '/fixtures/mg1655.gb',
-      cdsLabel: 'thrL',
-      translation: 'MKRI',
-      cdsStart: 190,
-      cdsEnd: 255,
-      strand: 1,
-      residueTarget: {
-        chain: 'A',
-        baseChain: 'A',
-        labelAsymId: 'A',
-        authAsymId: 'H',
-        entityId: '1',
-      },
-      residueTargets: [
-        {
-          chain: 'A',
-          baseChain: 'A',
-          labelAsymId: 'A',
-          authAsymId: 'H',
-          entityId: '1',
-        },
-      ],
-    });
+    registerThrLSequenceLink(thrLAuthorChainTarget);
 
     render(<Structure3dPanel structureId={STRUCTURE_ID} />);
 
@@ -1755,31 +1688,7 @@ describe('Structure3dPanel hover sync regression', () => {
 
   it('stops selection sync after the structure link is explicitly unregistered', async () => {
     const residueStore = createResidueSelectionsStore();
-    useStructureLinkRegistry.getState().registerLink({
-      structureId: STRUCTURE_ID,
-      sequenceDocumentId: '/fixtures/mg1655.gb',
-      cdsLabel: 'thrL',
-      translation: 'MKRI',
-      cdsStart: 190,
-      cdsEnd: 255,
-      strand: 1,
-      residueTarget: {
-        chain: 'A',
-        baseChain: 'A',
-        labelAsymId: 'A',
-        authAsymId: 'H',
-        entityId: '1',
-      },
-      residueTargets: [
-        {
-          chain: 'A',
-          baseChain: 'A',
-          labelAsymId: 'A',
-          authAsymId: 'H',
-          entityId: '1',
-        },
-      ],
-    });
+    registerThrLSequenceLink(thrLAuthorChainTarget);
 
     render(<Structure3dPanel structureId={STRUCTURE_ID} />);
 
@@ -1874,17 +1783,7 @@ describe('Structure3dPanel hover sync regression', () => {
         },
       ],
     });
-    useStructureLinkRegistry.getState().registerLink({
-      structureId: STRUCTURE_ID,
-      sequenceDocumentId: '/fixtures/mg1655.gb',
-      cdsLabel: 'thrL',
-      translation: 'MKRI',
-      cdsStart: 190,
-      cdsEnd: 255,
-      strand: 1,
-      residueTarget: { chain: 'A', residueMappingKind: 'identity' },
-      residueTargets: [{ chain: 'A', residueMappingKind: 'identity' }],
-    });
+    registerThrLSequenceLink({ chain: 'A', residueMappingKind: 'identity' });
 
     render(
       <ResidueSelectionsProvider value={residueStore}>
