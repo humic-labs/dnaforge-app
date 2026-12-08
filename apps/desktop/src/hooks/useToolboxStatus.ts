@@ -7,30 +7,10 @@ import {
 } from '@waypoint/api-client';
 import { serviceManager } from '../services/service-manager';
 import { rendererSidecarRequestAuthorityState } from '../services/sidecar-session';
-
-interface ComponentStatus {
-  id: string;
-  label: string;
-  status: string;
-  version?: string;
-  source: string;
-  path?: string;
-  progress?: { phase: string; percent: number; detail: string };
-  size_mb?: number;
-}
-
-interface CapabilityStatus {
-  id: string;
-  label: string;
-  status: string;
-  source: string;
-  tier: string;
-  auto_install: boolean;
-  components: ComponentStatus[];
-}
+import type { ToolboxCapability } from '../shared/toolbox-status';
 
 interface ToolboxData {
-  capabilities: CapabilityStatus[];
+  capabilities: ToolboxCapability[];
 }
 
 type LoadState = 'loading' | 'loaded' | 'error' | 'unavailable';

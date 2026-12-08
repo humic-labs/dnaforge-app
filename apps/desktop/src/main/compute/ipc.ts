@@ -1,3 +1,4 @@
+import type { ProviderPublicModel } from '@waypoint/api-client/models';
 import { handleGroup } from '../../shared/ipc-contract';
 import { computeContract } from '../../shared/ipc/compute.contract';
 import { randomUUID } from 'node:crypto';
@@ -49,30 +50,8 @@ export interface ComputeIpcDeps {
   now?: () => Date;
 }
 
-interface ProviderWire {
-  id: string;
-  display_name: string;
-  summary: string;
-  transport: 'mcp' | 'rest';
-  driver?: string;
-  custom?: boolean;
-  auth_scheme: 'header' | 'bearer' | 'oauth';
-  credential_header: string | null;
-  endpoint_url: string;
-  verify_target: string;
-  catalog: string;
-  job_model: string;
-  cost: string;
-  disclosure: string;
-  retention_note: string;
-  cancellation_mode: 'provider' | 'unavailable';
-  cancellation_note: string;
-  docs_url: string;
-  key_page_url: string | null;
-  terms_url: string;
-  privacy_url: string;
-  has_binding: boolean;
-}
+type ProviderWire = Omit<ProviderPublicModel, 'driver' | 'custom'> &
+  Partial<Pick<ProviderPublicModel, 'driver' | 'custom'>>;
 
 const KNOWN_KINDS: ReadonlySet<string> = new Set<ComputeFailureKind>([
   'bad_credential',
