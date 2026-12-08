@@ -124,6 +124,8 @@ jobs:
     name: Rust (Clippy)
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      RUSTUP_TOOLCHAIN: '1.92.0'
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -131,11 +133,11 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version-file: .nvmrc
+      - name: Install pinned Rust Clippy toolchain
+        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
         with:
-          shared-key: rust-clippy-${{ runner.os }}-${{ runner.arch }}
-      - name: Ensure clippy component is installed
-        run: rustup component list --installed | grep -q '^clippy' || rustup component add clippy
+          shared-key: rust-clippy-1.92.0-${{ runner.os }}-${{ runner.arch }}
       - name: Run Clippy static analysis
         run: node scripts/ci/static-analysis.mjs check --only clippy --out "$RUNNER_TEMP/static/clippy.json"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
