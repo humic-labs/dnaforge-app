@@ -1,3 +1,4 @@
+import { holdFirstStoredPin } from '../../main/__tests__/stored-chat-pins';
 import { conversationSummaryFixture } from '../../test/fixtures/chat-conversation';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -48,15 +49,8 @@ describe('two history surfaces share the actual action owner  H2)', () => {
         }),
       ],
     });
-    const { promise: gate, resolve: release } = Promise.withResolvers<void>();
-    let nativePinned = false;
-    let calls = 0;
-    vi.mocked(db.toggleConversationPinned).mockImplementation(async () => {
-      const readPinned = nativePinned;
-      if (++calls === 1) await gate;
-      nativePinned = !readPinned;
-      return nativePinned;
-    });
+    const stored = holdFirstStoredPin('h2-two-surface-a');
+    vi.mocked(db.toggleConversationPinnedWithResult).mockImplementation(stored.toggle);
     const anchor = document.createElement('div');
     const input = document.createElement('textarea');
     document.body.append(anchor, input);
@@ -81,30 +75,28 @@ describe('two history surfaces share the actual action owner  H2)', () => {
       expect(pins[1]).toBeEnabled();
       fireEvent.click(pins[1]);
       expect(pins[1]).toBeDisabled();
-      expect(db.toggleConversationPinned).toHaveBeenCalledOnce();
+      expect(db.toggleConversationPinnedWithResult).toHaveBeenCalledOnce();
       for (const surface of surfaces) {
         expect(
           within(surface).getByRole('button', { name: 'Open conversation: Two-surface B' })
         ).toBeEnabled();
       }
       await act(async () => {
-        release();
-        await gate;
+        stored.release();
       });
       await waitFor(() => {
-        expect(db.toggleConversationPinned).toHaveBeenCalledTimes(2);
+        expect(db.toggleConversationPinnedWithResult).toHaveBeenCalledTimes(2);
         expect(pins[0]).toBeEnabled();
         expect(pins[1]).toBeEnabled();
       });
-      expect(nativePinned).toBe(false);
+      expect(stored.pinned('h2-two-surface-a')).toBe(0);
       expect(
         useChatStore.getState().conversations.find((c) => c.id === 'h2-two-surface-a')?.pinned
       ).toBe(false);
       for (const item of a) expect(within(item).getByTitle('Pin conversation')).toBeInTheDocument();
     } finally {
       await act(async () => {
-        release();
-        await gate;
+        stored.release();
       });
       anchor.remove();
       input.remove();
