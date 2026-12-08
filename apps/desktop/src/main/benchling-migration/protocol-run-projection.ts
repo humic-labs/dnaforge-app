@@ -223,93 +223,6 @@ export function buildProtocolRunProjection(
   };
 }
 
-export function appendProtocolRunAmendment(
-  document: ProtocolRunDocument,
-  input: {
-    at: string;
-    actor?: string | null;
-    reason: string;
-    path: string;
-    value: unknown;
-  }
-): ProtocolRunDocument {
-  assertProtocolRunDocument(document);
-  if (document.immutable || document.status === 'completed') {
-    throw new Error('Completed protocol runs are immutable.');
-  }
-  const sequence = document.amendments.length + 1;
-  const amendment: ProtocolRunAmendment = {
-    id: `amendment-${sequence}-${sha256(`${document.id}:${sequence}:${input.at}`).slice(0, 16)}`,
-    sequence,
-    at: requiredTimestamp(input.at, 'Amendment timestamp'),
-    actor: input.actor === undefined ? null : optionalText(input.actor),
-    reason: requireText(input.reason, 'Amendment reason'),
-    path: normalizeAmendmentPath(input.path),
-    value: normalizeValue(input.value, 'amendment value'),
-  };
-  return {
-    ...document,
-    amendments: [...document.amendments, amendment],
-  };
-}
-
-export function parseProtocolRunDocument(text: string): ProtocolRunDocument {
-  let value: unknown;
-  try {
-    value = JSON.parse(text);
-  } catch {
-    throw new Error('Protocol run document is not valid JSON.');
-  }
-  assertProtocolRunDocument(value);
-  return value;
-}
-
-export function assertProtocolRunDocument(value: unknown): asserts value is ProtocolRunDocument {
-  const document = requireRecord(value, 'Protocol run document must be an object.');
-  if (document.schema !== PROTOCOL_RUN_DOCUMENT_SCHEMA || document.kind !== 'protocol_run') {
-    throw new Error('Unsupported protocol run document schema.');
-  }
-  requireText(document.id, 'Protocol run ID');
-  requireText(document.title, 'Protocol run title');
-  if (document.status !== 'completed' && document.status !== 'in_progress') {
-    throw new Error('Durable protocol run status must be completed or in_progress.');
-  }
-  const status = document.status;
-  if (document.immutable !== (status === 'completed')) {
-    throw new Error('Protocol run immutable flag must match completion status.');
-  }
-  assertDurableProtocolPin(document.protocol);
-  requireArray(document.inputs, 'Protocol run inputs must be an array.');
-  requireArray(document.outputs, 'Protocol run outputs must be an array.');
-  requireArray(document.measurements, 'Protocol run measurements must be an array.');
-  requireArray(document.tables, 'Protocol run tables must be an array.');
-  requireArray(document.links, 'Protocol run links must be an array.');
-  normalizeSlots(document.inputs, 'inputs');
-  normalizeSlots(document.outputs, 'outputs');
-  normalizeMeasurements(document.measurements);
-  normalizeTables(document.tables);
-  normalizeLinks(document.links);
-  if (document.startedAt !== null && typeof document.startedAt !== 'string') {
-    throw new Error('Protocol run startedAt must be a timestamp or null.');
-  }
-  if (document.completedAt !== null && typeof document.completedAt !== 'string') {
-    throw new Error('Protocol run completedAt must be a timestamp or null.');
-  }
-  optionalTimestamp(document.startedAt, 'startedAt');
-  const completedAt = optionalTimestamp(document.completedAt, 'completedAt');
-  if (status === 'completed' && !completedAt) {
-    throw new Error('A completed protocol run requires completedAt.');
-  }
-  if (!Array.isArray(document.amendments)) {
-    throw new Error('Protocol run amendments must be an array.');
-  }
-  if (status === 'completed' && document.amendments.length > 0) {
-    throw new Error('Completed imported protocol runs cannot contain local amendments.');
-  }
-  document.amendments.forEach((entry, index) => normalizeAmendment(entry, index));
-  normalizeProvenance(document.provenance);
-}
-
 function normalizeProtocol(value: unknown): ProtocolRunDocument['protocol'] {
   const protocol = requireRecord(value, 'Protocol run requires a pinned protocol.');
   const versionHash = requireText(
@@ -329,23 +242,6 @@ function normalizeProtocol(value: unknown): ProtocolRunDocument['protocol'] {
     ),
     pinnedVersionHash: versionHash,
   };
-}
-
-function assertDurableProtocolPin(value: unknown): void {
-  const protocol = requireRecord(value, 'Protocol run requires a pinned protocol.');
-  requireText(protocol.sourceId, 'Protocol source ID');
-  if (protocol.destinationId !== null && typeof protocol.destinationId !== 'string') {
-    throw new Error('Protocol destination ID must be text or null.');
-  }
-  if (typeof protocol.destinationId === 'string') {
-    requireText(protocol.destinationId, 'Protocol destination ID');
-  }
-  requireText(protocol.name, 'Protocol name');
-  requireText(protocol.pinnedVersionId, 'Pinned protocol version ID');
-  const versionHash = requireText(protocol.pinnedVersionHash, 'Protocol version hash');
-  if (!SHA256.test(versionHash)) {
-    throw new Error('Protocol version hash must be a sha256 digest.');
-  }
 }
 
 function normalizeSlots(value: unknown, label: string): ProtocolRunSlot[] {
@@ -562,39 +458,6 @@ function normalizeLinks(value: unknown): ProtocolRunLink[] {
   });
 }
 
-function normalizeAmendment(value: unknown, index: number): ProtocolRunAmendment {
-  const amendment = requireRecord(value, `Amendment ${index + 1} must be an object.`);
-  if (amendment.sequence !== index + 1) {
-    throw new Error('Protocol run amendment sequence must be contiguous.');
-  }
-  return {
-    id: requireText(amendment.id, `Amendment ${index + 1} ID`),
-    sequence: index + 1,
-    at: requiredTimestamp(amendment.at, `Amendment ${index + 1} timestamp`),
-    actor: optionalText(amendment.actor),
-    reason: requireText(amendment.reason, `Amendment ${index + 1} reason`),
-    path: normalizeAmendmentPath(amendment.path),
-    value: normalizeValue(amendment.value, `Amendment ${index + 1} value`),
-  };
-}
-
-function normalizeProvenance(value: unknown): void {
-  const provenance = requireRecord(value, 'Protocol run provenance must be an object.');
-  if (provenance.immutableSource !== true || provenance.provider !== 'benchling') {
-    throw new Error('Protocol run provenance must identify an immutable Benchling source.');
-  }
-  requireText(provenance.sourceObjectId, 'Protocol run source object ID');
-  requireText(provenance.stableSourceId, 'Protocol run stable source ID');
-  const sourceUrl = requireText(provenance.sourceUrl, 'Protocol run source URL');
-  if (sanitizeHttpUrl(sourceUrl, 'Protocol run source URL') !== sourceUrl) {
-    throw new Error('Protocol run source URL must not retain query parameters or fragments.');
-  }
-  assertNullableText(provenance.sourceSchemaId, 'Protocol run source schema ID');
-  assertNullableTimestamp(provenance.sourceCreatedAt, 'Protocol run source createdAt');
-  assertNullableTimestamp(provenance.sourceModifiedAt, 'Protocol run source modifiedAt');
-  requiredTimestamp(provenance.capturedAt, 'Protocol run capturedAt');
-}
-
 function isProtocolRunSourceType(value: string): boolean {
   return ['protocol_execution', 'protocol_run', 'execution'].includes(
     value.trim().toLowerCase().replace(/[ -]+/g, '_')
@@ -607,14 +470,6 @@ function normalizeStatus(value: unknown): ProtocolRunStatus {
   if (['completed', 'complete'].includes(normalized)) return 'completed';
   if (['in_progress', 'running', 'active'].includes(normalized)) return 'in_progress';
   throw new Error(`Unsupported protocol run status "${value}".`);
-}
-
-function normalizeAmendmentPath(value: unknown): string {
-  const path = requireText(value, 'Amendment path');
-  if (!/^\/(inputs|outputs|measurements|tables)\/[A-Za-z0-9_/-]+$/.test(path)) {
-    throw new Error('Amendment path must target run inputs, outputs, measurements, or tables.');
-  }
-  return path;
 }
 
 function sanitizeHttpUrl(value: unknown, label: string): string {
@@ -707,20 +562,6 @@ function requireFiniteNumber(value: unknown, label: string): number {
 function requireRecord(value: unknown, message: string): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error(message);
   return value as Record<string, unknown>;
-}
-
-function requireArray(value: unknown, message: string): asserts value is unknown[] {
-  if (!Array.isArray(value)) throw new Error(message);
-}
-
-function assertNullableText(value: unknown, label: string): void {
-  if (value === null) return;
-  requireText(value, label);
-}
-
-function assertNullableTimestamp(value: unknown, label: string): void {
-  if (value === null) return;
-  requiredTimestamp(value, label);
 }
 
 function sha256(value: string): string {
