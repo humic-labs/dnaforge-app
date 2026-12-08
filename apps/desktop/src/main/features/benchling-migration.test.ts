@@ -1,11 +1,10 @@
 // @vitest-environment node
-import type { BrowserWindow } from 'electron';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({
   calls: [] as string[],
   coordinatorOptions: [] as Array<Record<string, unknown>>,
-  validatorWindowGetter: null as null | (() => unknown),
+  createValidator: vi.fn(() => 'validator'),
   registeredDeps: [] as Array<Record<string, unknown>>,
   activeRun: { reject: false },
   captureOrigin: vi.fn(() => null),
@@ -42,10 +41,7 @@ vi.mock('../benchling-migration/coordinator', () => ({
   },
 }));
 vi.mock('../benchling-migration/renderer-validation', () => ({
-  createRendererMigrationRenderValidator: (getMainWindow: () => unknown) => {
-    state.validatorWindowGetter = getMainWindow;
-    return 'validator';
-  },
+  createRendererMigrationRenderValidator: state.createValidator,
 }));
 vi.mock('../benchling-migration/import-destination-survey', () => ({
   surveyImportDestinations: vi.fn(),
@@ -73,7 +69,7 @@ describe('Benchling migration feature', () => {
     state.calls.length = 0;
     state.coordinatorOptions.length = 0;
     state.registeredDeps.length = 0;
-    state.validatorWindowGetter = null;
+    state.createValidator.mockClear();
     state.activeRun.reject = false;
     state.captureOrigin.mockClear();
     state.publishReceipt.mockClear();
@@ -105,21 +101,16 @@ describe('Benchling migration feature', () => {
     expect(state.calls).toEqual(['construct', 'admission']);
   });
 
-  it('builds the coordinator with a render validator that reads the live main window', async () => {
+  it('builds the coordinator with a window-independent render validator', async () => {
     const { benchlingMigrationFeature } = await loadFeature();
-    let current: BrowserWindow | null = { id: 1 } as BrowserWindow;
-    await benchlingMigrationFeature.prepare?.({ getMainWindow: () => current });
+    await benchlingMigrationFeature.prepare?.({ getMainWindow: () => null });
+    expect(state.createValidator).toHaveBeenCalledExactlyOnceWith();
     expect(state.coordinatorOptions[0]).toMatchObject({
       globalDb: 'db',
       managedRootDir: '/managed',
       appVersion: '9.9.9',
       renderValidator: 'validator',
     });
-    const recreated = { id: 2 } as BrowserWindow;
-    current = recreated;
-    expect(state.validatorWindowGetter?.()).toBe(recreated);
-    current = null;
-    expect(state.validatorWindowGetter?.()).toBeNull();
   });
 
   it('admits interrupted imports during prepare, before any IPC is registered', async () => {
