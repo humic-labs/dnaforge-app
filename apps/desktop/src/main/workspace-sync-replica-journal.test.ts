@@ -17,11 +17,13 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { ensureSchema } from './schema';
 import {
-  commitAllIfDirty,
-  hasWorkingChanges,
-  initManagedRepo,
-  resolveHeadCommit,
-} from './workspace-git';
+  acknowledged,
+  acknowledgedBeforeGitMarker,
+  installed,
+  runReplicaPull,
+  seedBinding,
+} from './__tests__/replica-journal-scenarios';
+import { commitAllIfDirty, initManagedRepo, resolveHeadCommit } from './workspace-git';
 import {
   createReplicaPullJournal,
   createReplicaPullStagingJournal,
@@ -116,34 +118,35 @@ describe('workspace sync replica recovery journal', () => {
     expect(existsSync(stagingRoot)).toBe(false);
   });
 
-  it('restores the acknowledged files and Git state after restart during installation', async () => {
-    const stagingRoot = join(root, '.dnaforge-sync-pull-interrupted');
-    const backupPath = join(stagingRoot, '.backup', 'design.txt');
-    mkdirSync(join(stagingRoot, '.backup'), { recursive: true });
-    const journal = createReplicaPullJournal(stagingRoot, {
+  it.each([
+    [
+      'restores the acknowledged files and Git state after restart during installation',
+      'interrupted',
+      installed,
+      'restore previous',
+    ],
+    [
+      'keeps the committed replica when SQLite and Git both acknowledge the target',
+      'committed',
+      acknowledged,
+      'accept new',
+    ],
+    [
+      'infers the managed commit when the process exits before the Git phase reaches the journal',
+      'before-journal-update',
+      acknowledgedBeforeGitMarker,
+      'accept new',
+    ],
+  ] as const)('%s', async (_name, suffix, writes, expected) => {
+    await runReplicaPull(
+      db,
       repoPath,
-      workspaceUuid: 'workspace-a',
-      oldHead,
-      targetRemoteVersionId: 'version-new',
-      targetRemoteVersionNumber: 4,
-      operationPaths: ['design.txt'],
-      backups: [{ relativePath: 'design.txt', sha256: replicaJournalHash('OLD\n') }],
-      installs: [{ relativePath: 'design.txt', sha256: replicaJournalHash('NEW\n') }],
-    });
-    renameSync(join(repoPath, 'design.txt'), backupPath);
-    writeFileSync(join(repoPath, 'design.txt'), 'NEW\n', 'utf8');
-    journal.markFilesInstalled();
-
-    await expect(reconcileInterruptedReplicaPulls(db)).resolves.toEqual({
-      recovered: 1,
-      completed: 0,
-      quarantined: [],
-    });
-
-    expect(readFileSync(join(repoPath, 'design.txt'), 'utf8')).toBe('OLD\n');
-    expect(await resolveHeadCommit(repoPath)).toBe(oldHead);
-    expect(await hasWorkingChanges(repoPath)).toBe(false);
-    expect(existsSync(stagingRoot)).toBe(false);
+      join(root, `.dnaforge-sync-pull-${suffix}`),
+      { head: oldHead, content: 'OLD\n', version: 3 },
+      'NEW\n',
+      { writes, finish: 'restart', expected },
+      'version-new'
+    );
   });
 
   it('removes an owned staging tree after exit before replica bytes reach the live repo', async () => {
@@ -170,45 +173,6 @@ describe('workspace sync replica recovery journal', () => {
     expect(existsSync(stagingRoot)).toBe(false);
     expect(await resolveHeadCommit(repoPath)).toBe(laterHead);
     expect(readFileSync(join(repoPath, 'later-user-work.txt'), 'utf8')).toBe('LOCAL\n');
-  });
-
-  it('keeps the committed replica when SQLite and Git both acknowledge the target', async () => {
-    const stagingRoot = join(root, '.dnaforge-sync-pull-committed');
-    const backupPath = join(stagingRoot, '.backup', 'design.txt');
-    mkdirSync(join(stagingRoot, '.backup'), { recursive: true });
-    const journal = createReplicaPullJournal(stagingRoot, {
-      repoPath,
-      workspaceUuid: 'workspace-a',
-      oldHead,
-      targetRemoteVersionId: 'version-new',
-      targetRemoteVersionNumber: 4,
-      operationPaths: ['design.txt'],
-      backups: [{ relativePath: 'design.txt', sha256: replicaJournalHash('OLD\n') }],
-      installs: [{ relativePath: 'design.txt', sha256: replicaJournalHash('NEW\n') }],
-    });
-    renameSync(join(repoPath, 'design.txt'), backupPath);
-    writeFileSync(join(repoPath, 'design.txt'), 'NEW\n', 'utf8');
-    journal.markFilesInstalled();
-    const newHead = (await commitAllIfDirty(repoPath, 'new replica'))!;
-    journal.markGitCommitted(newHead);
-    db.prepare(
-      `UPDATE workspace_sync_bindings
-       SET remote_latest_version_id = 'version-new',
-           remote_latest_version_number = 4,
-           last_acked_local_head_sha = ?
-       WHERE workspace_id = 1`
-    ).run(newHead);
-
-    await expect(reconcileInterruptedReplicaPulls(db)).resolves.toEqual({
-      recovered: 0,
-      completed: 1,
-      quarantined: [],
-    });
-
-    expect(readFileSync(join(repoPath, 'design.txt'), 'utf8')).toBe('NEW\n');
-    expect(await resolveHeadCommit(repoPath)).toBe(newHead);
-    expect(await hasWorkingChanges(repoPath)).toBe(false);
-    expect(existsSync(stagingRoot)).toBe(false);
   });
 
   it('treats a terminal SQLite journal as cleanup-only after later workspace progress', async () => {
@@ -276,43 +240,6 @@ describe('workspace sync replica recovery journal', () => {
     });
     expect(await resolveHeadCommit(repoPath)).toBe(laterHead);
     expect(readFileSync(join(repoPath, 'later.txt'), 'utf8')).toBe('LOCAL\n');
-    expect(existsSync(stagingRoot)).toBe(false);
-  });
-
-  it('infers the managed commit when the process exits before the Git phase reaches the journal', async () => {
-    const stagingRoot = join(root, '.dnaforge-sync-pull-before-journal-update');
-    const backupPath = join(stagingRoot, '.backup', 'design.txt');
-    mkdirSync(join(stagingRoot, '.backup'), { recursive: true });
-    const journal = createReplicaPullJournal(stagingRoot, {
-      repoPath,
-      workspaceUuid: 'workspace-a',
-      oldHead,
-      targetRemoteVersionId: 'version-new',
-      targetRemoteVersionNumber: 4,
-      operationPaths: ['design.txt'],
-      backups: [{ relativePath: 'design.txt', sha256: replicaJournalHash('OLD\n') }],
-      installs: [{ relativePath: 'design.txt', sha256: replicaJournalHash('NEW\n') }],
-    });
-    renameSync(join(repoPath, 'design.txt'), backupPath);
-    writeFileSync(join(repoPath, 'design.txt'), 'NEW\n', 'utf8');
-    journal.markFilesInstalled();
-    const newHead = (await commitAllIfDirty(repoPath, 'new replica before journal update'))!;
-    db.prepare(
-      `UPDATE workspace_sync_bindings
-       SET remote_latest_version_id = 'version-new',
-           remote_latest_version_number = 4,
-           last_acked_local_head_sha = ?
-       WHERE workspace_id = 1`
-    ).run(newHead);
-
-    await expect(reconcileInterruptedReplicaPulls(db)).resolves.toEqual({
-      recovered: 0,
-      completed: 1,
-      quarantined: [],
-    });
-
-    expect(readFileSync(join(repoPath, 'design.txt'), 'utf8')).toBe('NEW\n');
-    expect(await resolveHeadCommit(repoPath)).toBe(newHead);
     expect(existsSync(stagingRoot)).toBe(false);
   });
 
@@ -474,24 +401,3 @@ describe('workspace sync replica recovery journal', () => {
     expect(readFileSync(join(outsideRoot, 'victim.txt'), 'utf8')).toBe('REMOTE\n');
   });
 });
-
-function seedBinding(
-  db: Database.Database,
-  repoPath: string,
-  head: string,
-  remoteVersionId: string,
-  remoteVersionNumber: number
-): void {
-  insertWorkspaceRow(db, 'Journal test', repoPath, 1, {
-    id: 1,
-    repo_uuid: 'workspace-a',
-    last_opened_at: 1,
-  });
-  db.prepare(
-    `INSERT INTO workspace_sync_bindings (
-       workspace_id, workspace_uuid, owner_account_id, remote_workspace_id, enabled,
-       remote_latest_version_id, remote_latest_version_number, remote_latest_content_sha256,
-       last_acked_local_head_sha, created_at, updated_at
-     ) VALUES (1, 'workspace-a', 'account-a', 'remote-a', 1, ?, ?, ?, ?, 1, 1)`
-  ).run(remoteVersionId, remoteVersionNumber, 'a'.repeat(64), head);
-}
