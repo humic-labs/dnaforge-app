@@ -11,6 +11,7 @@ import type { IndexedGenomeTileNativeMapHandle } from './IndexedGenomeTileNative
 import { useTrackGutterScroll } from './useTrackGutterScroll';
 import { useTrackGutterLayoutStore } from './track-gutter-layout-store';
 import { usePresentedLaneLayout } from './useLaneScreenBands';
+import type { TrackGroupPaint } from './track-group-appearance';
 import type { LaneScreenBands } from './lane-screen-bands';
 import { type GutterRow, unionReferenceBand } from './track-gutter-rows';
 
@@ -146,6 +147,7 @@ const EMPTY_STACK: TrackStack = [];
 export function SequenceReadTrackGutter({
   installedStack,
   originalStack,
+  groupPaints,
   mapRef,
   rendererEpoch,
   onCommand,
@@ -153,6 +155,7 @@ export function SequenceReadTrackGutter({
 }: {
   installedStack: RefObject<TrackStack | undefined>;
   originalStack: TrackStack;
+  groupPaints?: ReadonlyMap<string, TrackGroupPaint>;
   mapRef: RefObject<IndexedGenomeTileNativeMapHandle | null>;
   rendererEpoch: number;
   onCommand: (command: TrackInstanceCommand) => void;
@@ -191,6 +194,7 @@ export function SequenceReadTrackGutter({
       width={width}
       onResize={resize}
       rows={rows}
+      groupPaints={groupPaints}
       scrollLayerRef={scrollLayerRef}
       onVerticalScroll={(delta) => mapRef.current?.scrollTracksBy(delta)}
       onMoveDataRow={(id, target, placement) => {

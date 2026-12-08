@@ -26,7 +26,7 @@ import {
   type ContactCamera,
   type ContactHit,
 } from '../../contact-projection';
-import { Application, Graphics, Container, Rectangle, Text, TextStyle } from 'pixi.js';
+import { Application, Graphics, Container, Rectangle, Sprite, Text, TextStyle, Texture } from 'pixi.js';
 import { compareProjectedCodons } from '../../biology/codon-mutations';
 import { TRACK_STACK_ABOVE_ZONE_PAD_PX } from '../../track-stack-layout-contract';
 import { assemblyScaffoldRulerTicks } from '@waypoint/sequence-utils';
@@ -806,6 +806,7 @@ export class PixiLinearRenderer {
   private trackInstances: ReadonlyArray<Track> = [];
 
   private trackInstancesById = new Map<string, Track>();
+  private trackBackgrounds = new WeakMap<Container, Sprite>();
   private trackContainers = new Map<string, Container>();
   private trackMasks = new Map<string, { mask: Graphics; width: number; height: number }>();
   private animateTrackSlides = true;
@@ -2624,6 +2625,7 @@ export class PixiLinearRenderer {
           if (interactionIndex >= 0) parent.addChildAt(container, interactionIndex);
           else parent.addChild(container);
         }
+        this.updateTrackBackground(track, container, state.width, entry.height);
         this.updateTrackMask(track, container, state.width, entry.height);
         let containerTopPx = baseY + entry.top;
         if (drag && track.zone !== 'above-legacy') {
@@ -2827,6 +2829,30 @@ export class PixiLinearRenderer {
     bounds.width = width;
     bounds.height = clipHeight;
     this.scrollingMask.clear().rect(0, y, width, clipHeight).fill(0xffffff);
+  }
+
+  private updateTrackBackground(
+    track: Track,
+    container: Container,
+    width: number,
+    height: number
+  ): void {
+    const tint = track.backgroundTint;
+    let fill = this.trackBackgrounds.get(container);
+    if (!tint || tint.alpha <= 0) {
+      if (fill) fill.visible = false;
+      return;
+    }
+    if (!fill) {
+      fill = new Sprite(Texture.WHITE);
+      fill.eventMode = 'none';
+      container.addChildAt(fill, 0);
+      this.trackBackgrounds.set(container, fill);
+    }
+    fill.visible = true;
+    fill.tint = tint.color;
+    fill.alpha = tint.alpha;
+    if (fill.width !== width || fill.height !== height) fill.setSize(width, height);
   }
 
   private updateTrackMask(track: Track, container: Container, width: number, height: number): void {
@@ -3822,6 +3848,7 @@ export class PixiLinearRenderer {
     const track = this.trackInstancesById.get(id);
     const renderer = track ? this.trackRenderers.get(track.type) : null;
     container.parent?.removeChild(container);
+    this.trackBackgrounds.get(container)?.destroy();
     try {
       renderer?.unmount(container);
     } finally {

@@ -102,7 +102,7 @@ interface MountedState {
     width: number;
     height: number;
     dark: boolean;
-    alignment: boolean;
+    defaultAlignmentFill: boolean;
     baseline: number;
   };
   diagnostics: ReadTrackDiagnostics;
@@ -424,7 +424,8 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
     );
     const metrics = useGpu ? sangerLayout(args, Boolean(state.label)) : undefined;
     const baseline = metrics && metrics.traceHeight > 0 ? metrics.baseline : -1;
-    const alignment = data.kind === 'alignment';
+    const defaultAlignmentFill =
+      data.kind === 'alignment' && (args.presentation?.backgroundTint?.alpha ?? 0) <= 0;
     const key = state.backgroundKey;
     if (
       args.selectionSegments?.length ||
@@ -432,11 +433,11 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
       key.dark !== dark ||
       key.width !== width ||
       key.height !== height ||
-      key.alignment !== alignment ||
+      key.defaultAlignmentFill !== defaultAlignmentFill ||
       key.baseline !== baseline
     ) {
       background.clear();
-      if (data.kind === 'alignment') {
+      if (defaultAlignmentFill) {
         background.rect(0, 0, width, height).fill({ color: dark ? 0x17212f : 0xf8fafc });
       }
       for (const [start, end] of args.selectionSegments ?? []) {
@@ -457,7 +458,7 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
         background.rect(0, baseline, width, 1).fill({ color: 0x64748b, alpha: 0.25 });
       state.backgroundKey = args.selectionSegments?.length
         ? undefined
-        : { width, height, dark, alignment, baseline };
+        : { width, height, dark, defaultAlignmentFill, baseline };
     }
     if (state.label) {
       state.label.text = data.label;
@@ -469,8 +470,9 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
         const camera = new Float32Array(4);
         const calls = new SangerCallLayer(args.renderer, camera);
         const waveform = new SangerWaveformMesh(camera);
-        state.container.addChildAt(calls.container, 1);
-        state.container.addChildAt(waveform.container, 2);
+        const aboveBackground = state.container.getChildIndex(state.background) + 1;
+        state.container.addChildAt(calls.container, aboveBackground);
+        state.container.addChildAt(waveform.container, aboveBackground + 1);
         state.gpu = { calls, waveform, camera, renderer: args.renderer };
       }
       const gpu = state.gpu;
@@ -561,7 +563,8 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
       if (!state.alignmentGpu) {
         const camera = new Float32Array(4);
         const calls = new SangerCallLayer(args.renderer, camera);
-        state.container.addChildAt(calls.container, 1);
+        const aboveBackground = state.container.getChildIndex(state.background) + 1;
+        state.container.addChildAt(calls.container, aboveBackground);
         state.alignmentGpu = { calls, camera, renderer: args.renderer, frame: args };
       }
       const gpu = state.alignmentGpu;

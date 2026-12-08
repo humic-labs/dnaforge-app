@@ -22,6 +22,7 @@ import { Tooltip } from '../../../shared/components/Tooltip';
 import { safeFocus } from '../../../shared/utils/safeFocus';
 import { SettingsIcon, TrashIcon } from '../../../components/icons';
 import type { AnnotationTrackDefinition } from '../annotation-track-registry';
+import type { TrackGroupPaint } from './track-group-appearance';
 import type { GutterRow } from './track-gutter-rows';
 import { AnnotationTypePicker } from './AnnotationTypePicker';
 import type { PresentedTrackScrollReceipt } from './lane-screen-bands';
@@ -44,6 +45,7 @@ export const GUTTER_ADD_ROW_HEIGHT_PX = TRACK_STACK_END_CONTROL_HEIGHT_PX;
 
 export interface TrackGutterProps {
   rows: ReadonlyArray<GutterRow>;
+  groupPaints?: ReadonlyMap<string, TrackGroupPaint>;
   onToggleVisible: (row: GutterRow) => void;
   onRemove: (row: GutterRow) => void;
   onMoveDataRow?: (trackId: string, targetTrackId: string, placement: TrackMovePlacement) => void;
@@ -812,6 +814,15 @@ export function TrackGutterHeader({
 
 const GUTTER_EDGE_PX = 3;
 
+function groupRowStyle(paint: TrackGroupPaint | undefined): CSSProperties | undefined {
+  if (!paint) return;
+  const color = '#' + paint.color.toString(16).padStart(6, '0');
+  return {
+    backgroundColor: `color-mix(in srgb, ${color} ${paint.alpha * 100}%, var(--indexed-viewer-track-background, hsl(var(--color-bg))))`,
+    borderInlineStart: `3px solid color-mix(in srgb, ${color} ${paint.railAlpha * 100}%, transparent)`,
+  };
+}
+
 function RowHoverBar({ row }: { row: GutterRow }) {
   return (
     <span
@@ -881,6 +892,7 @@ function AddTrackRow({
 
 export function TrackGutter({
   rows,
+  groupPaints,
   onToggleVisible,
   onRemove,
   onMoveDataRow,
@@ -1344,7 +1356,7 @@ export function TrackGutter({
               data-testid={`track-gutter-row-${row.id}`}
               data-renderer-band={row.band ? 'true' : 'false'}
               title={row.label}
-              style={{ position: 'absolute', top, height, left: 0, right: 0 }}
+              style={{ position: 'absolute', top, height, left: 0, right: 0, ...groupRowStyle(groupPaints?.get(row.id)) }}
               className="flex items-start justify-center pt-1"
             >
               <span
@@ -1380,6 +1392,7 @@ export function TrackGutter({
         className={aligned ? 'relative h-full' : 'flex h-full min-h-0 flex-col overflow-y-auto'}
       >
         {scrollingRows.map(({ row, top, height }) => {
+          const paintStyle = groupRowStyle(groupPaints?.get(row.id));
           const settingsExpanded = expandedDataRowId === row.id;
           const heightResizeHandle = heightResizeHandleFor(row);
           return (
@@ -1401,8 +1414,9 @@ export function TrackGutter({
                       right: 0,
                       paddingTop: Math.min(6, Math.max(0, (height - 24) / 2)),
                       paddingBottom: heightResizeHandle ? 7 : undefined,
+                      ...paintStyle,
                     }
-                  : undefined
+                  : paintStyle
               }
               data-drag-state={draggingTrackId === row.trackId ? 'dragging' : undefined}
               className={cn(
