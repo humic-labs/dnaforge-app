@@ -19,6 +19,7 @@ import { analyticsContract } from '../shared/ipc/analytics.contract';
 import { failLoudlyOnTelemetryContractViolation } from '../shared/telemetry-contract-violation';
 import { PostHog, type PostHogOptions } from 'posthog-node';
 import type Database from 'better-sqlite3';
+import { SELECT_SETTING_SQL, UPSERT_SETTING_SQL } from '../shared/settings-sql';
 import { app } from 'electron';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -143,11 +144,13 @@ function defaultProperties(): Record<string, unknown> {
   };
 }
 
+function readSettingRow(db: Database.Database, key: string): { value: string } | undefined {
+  return db.prepare<[string], { value: string }>(SELECT_SETTING_SQL).get(key);
+}
+
 function readBetaAttributionProperties(): Record<string, unknown> {
   try {
-    const row = getDb()
-      .prepare('SELECT value FROM settings WHERE key = ?')
-      .get(BETA_ATTRIBUTION_SETTING_KEY) as { value: string } | undefined;
+    const row = readSettingRow(getDb(), BETA_ATTRIBUTION_SETTING_KEY);
     return betaAttributionAnalyticsProperties(parseBetaAttributionSetting(row?.value));
   } catch {
     return {};
@@ -378,15 +381,13 @@ export function persistAnalyticsConsent(
           storedBasis === 'explicit' || basis === 'explicit' ? 'explicit' : 'default';
         if (storedBasis !== committedBasis) {
           database
-            .prepare('INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, ?)')
+            .prepare(UPSERT_SETTING_SQL)
             .run('analytics_consent_basis', committedBasis, Date.now());
         }
         return;
       }
     }
-    const statement = database.prepare(
-      'INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, ?)'
-    );
+    const statement = database.prepare(UPSERT_SETTING_SQL);
     const updatedAt = Date.now();
     statement.run('analytics_consent', String(enabled), updatedAt);
     statement.run('analytics_consent_version', ANALYTICS_CONSENT_VERSION, updatedAt);
@@ -496,12 +497,7 @@ function bindAcceptedOptionalContext(identity: AnalyticsIdentityContext): void {
   try {
     const db = getDb();
     acceptedOptionalContext = db.transaction(() => {
-      const get = (key: string) =>
-        (
-          db.prepare('SELECT value FROM settings WHERE key = ?').get(key) as
-            | { value: string }
-            | undefined
-        )?.value;
+      const get = (key: string) => readSettingRow(db, key)?.value;
       if (
         get('analytics_consent') !== 'true' ||
         get('analytics_consent_version') !== ANALYTICS_CONSENT_VERSION
@@ -559,12 +555,7 @@ function currentOptionalContext(): AcceptedOptionalContext | null {
   if (!analyticsEnabled || !client || !runtimeConfig || !acceptedOptionalContext) return null;
   try {
     const current = contextQueue.currentContext();
-    const get = (key: string) =>
-      (
-        getDb().prepare('SELECT value FROM settings WHERE key = ?').get(key) as
-          | { value: string }
-          | undefined
-      )?.value;
+    const get = (key: string) => readSettingRow(getDb(), key)?.value;
     if (
       !current ||
       !sameIdentity(current, acceptedOptionalContext.liveIdentity) ||
@@ -614,12 +605,7 @@ export function mutateTableNotebookReceipt(request: TableNotebookReceiptMutation
       return false;
     const db = getDb();
     return db.transaction(() => {
-      const previous =
-        (
-          db.prepare('SELECT value FROM settings WHERE key = ?').get(request.key) as
-            | { value: string }
-            | undefined
-        )?.value ?? null;
+      const previous = readSettingRow(db, request.key)?.value ?? null;
       if (previous !== request.expectedValue) return false;
       if (request.kind === 'retire') {
         if (previous === null) return false;
@@ -743,11 +729,7 @@ export function mutateTableNotebookReceipt(request: TableNotebookReceiptMutation
         )
           return false;
       }
-      db.prepare('INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, ?)').run(
-        request.key,
-        request.value,
-        request.updatedAtMs
-      );
+      db.prepare(UPSERT_SETTING_SQL).run(request.key, request.value, request.updatedAtMs);
       db.prepare('DELETE FROM settings WHERE substr(key, 1, ?) = ? AND updated_at < ?').run(
         TABLE_NOTEBOOK_RECEIPT_PREFIX.length,
         TABLE_NOTEBOOK_RECEIPT_PREFIX,
@@ -756,12 +738,7 @@ export function mutateTableNotebookReceipt(request: TableNotebookReceiptMutation
       db.prepare(
         'DELETE FROM settings WHERE key IN (SELECT key FROM settings WHERE substr(key, 1, ?) = ? ORDER BY updated_at DESC, key DESC LIMIT -1 OFFSET 256)'
       ).run(TABLE_NOTEBOOK_RECEIPT_PREFIX.length, TABLE_NOTEBOOK_RECEIPT_PREFIX);
-      const present =
-        (
-          db.prepare('SELECT value FROM settings WHERE key = ?').get(request.key) as
-            | { value: string }
-            | undefined
-        )?.value === request.value;
+      const present = readSettingRow(db, request.key)?.value === request.value;
       if (present && next.phase !== 'accepted') publishTableNotebookReceipt(request.key);
       return present;
     })();
@@ -773,9 +750,7 @@ export function mutateTableNotebookReceipt(request: TableNotebookReceiptMutation
 function publishTableNotebookReceipt(key: string): void {
   for (const stage of ['committed', 'reopened'] as const) {
     enqueueOptionalAnalyticsEventFromReceipt(() => {
-      const row = getDb().prepare('SELECT value FROM settings WHERE key = ?').get(key) as
-        | { value: string }
-        | undefined;
+      const row = readSettingRow(getDb(), key);
       if (!row) return null;
       const receipt = JSON.parse(row.value) as Record<string, unknown>;
       if (
