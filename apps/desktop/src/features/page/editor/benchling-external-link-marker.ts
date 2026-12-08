@@ -79,10 +79,6 @@ export const BenchlingExternalLinkMarkerExtension = Extension.create({
 
 export type BenchlingLinkDisplayDestination = 'checking' | 'native' | 'benchling' | 'none';
 
-type DestinationResolver = (
-  input: ImportedProviderReferenceInput
-) => Promise<ImportedProviderReferenceDestination>;
-
 type LinkIdentity = {
   stableObjectId: string;
   objectClass: ProviderObjectClass;
@@ -126,104 +122,6 @@ function resolveCachedDestination(
   const pending = resolveImportedProviderReferenceDestination(input);
   destinationCache.set(key, pending);
   return pending;
-}
-
-function displayDestination(
-  destination: ImportedProviderReferenceDestination
-): Exclude<BenchlingLinkDisplayDestination, 'checking'> {
-  switch (destination.kind) {
-    case 'native':
-      return 'native';
-    case 'benchling':
-      return 'benchling';
-    case 'none':
-      return 'none';
-  }
-}
-
-function applyExternalMarker(link: HTMLAnchorElement): void {
-  link.setAttribute('data-benchling-link-destination', 'external');
-  link.setAttribute('data-benchling-link-marker', BENCHLING_EXTERNAL_LINK_MARKER);
-  if (!link.hasAttribute('aria-label')) {
-    link.setAttribute('aria-label', `${link.textContent?.trim() || 'Link'}, opens in Benchling`);
-    link.setAttribute('data-benchling-link-generated-aria-label', 'true');
-  }
-  if (!link.hasAttribute('title')) {
-    link.setAttribute('title', 'Opens in Benchling');
-    link.setAttribute('data-benchling-link-generated-title', 'true');
-  }
-}
-
-function removeExternalMarker(link: HTMLAnchorElement): void {
-  link.removeAttribute('data-benchling-link-destination');
-  link.removeAttribute('data-benchling-link-marker');
-  if (link.getAttribute('data-benchling-link-generated-aria-label') === 'true') {
-    link.removeAttribute('aria-label');
-    link.removeAttribute('data-benchling-link-generated-aria-label');
-  }
-  if (link.getAttribute('data-benchling-link-generated-title') === 'true') {
-    link.removeAttribute('title');
-    link.removeAttribute('data-benchling-link-generated-title');
-  }
-}
-
-export async function refreshBenchlingExternalLinkMarkers({
-  root,
-  owningRoot,
-  generation,
-  resolveDestination,
-  isCurrent = () => true,
-}: {
-  root: ParentNode;
-  owningRoot: string | null;
-  generation: number;
-  resolveDestination?: DestinationResolver;
-  isCurrent?: () => boolean;
-}): Promise<void> {
-  const links = [...root.querySelectorAll<HTMLAnchorElement>('a[href]')];
-  await Promise.all(
-    links.map(async (link) => {
-      const href = link.getAttribute('href');
-      if (!isSafeProviderCanonicalUrl(href)) {
-        removeExternalMarker(link);
-        return;
-      }
-
-      removeExternalMarker(link);
-      const identity = identityFromLink({
-        href,
-        stableObjectId: link.getAttribute('data-provider-stable-id'),
-        objectClass: link.getAttribute('data-provider-object-class'),
-      });
-      const destination = identity
-        ? await (resolveDestination ?? ((input) => resolveCachedDestination(input, generation)))({
-            ...identity,
-            href,
-            label: link.textContent?.trim() || identity.stableObjectId,
-            owningRoot,
-          })
-        : ({ kind: 'benchling', url: href } satisfies ImportedProviderReferenceDestination);
-
-      if (!isCurrent() || (!link.isConnected && !root.contains(link))) return;
-      const currentIdentity = identityFromLink({
-        href: link.getAttribute('href'),
-        stableObjectId: link.getAttribute('data-provider-stable-id'),
-        objectClass: link.getAttribute('data-provider-object-class'),
-      });
-      if (
-        link.getAttribute('href') !== href ||
-        currentIdentity?.stableObjectId !== identity?.stableObjectId ||
-        currentIdentity?.objectClass !== identity?.objectClass
-      ) {
-        return;
-      }
-      if (destination.kind === 'benchling') {
-        applyExternalMarker(link);
-      } else if (destination.kind === 'native') {
-        link.setAttribute('data-benchling-link-destination', 'native');
-      }
-    })
-  );
 }
 
 type BenchlingLinkRange = LinkIdentity & {
@@ -348,7 +246,7 @@ export function useBenchlingLinkDisplayDestination(input: {
       },
       generation
     ).then((result) => {
-      if (!cancelled) setDestination(displayDestination(result));
+      if (!cancelled) setDestination(result.kind);
     });
     return () => {
       cancelled = true;
