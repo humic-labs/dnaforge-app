@@ -2625,7 +2625,6 @@ export class PixiLinearRenderer {
           if (interactionIndex >= 0) parent.addChildAt(container, interactionIndex);
           else parent.addChild(container);
         }
-        this.updateTrackBackground(track, container, state.width, entry.height);
         this.updateTrackMask(track, container, state.width, entry.height);
         let containerTopPx = baseY + entry.top;
         if (drag && track.zone !== 'above-legacy') {
@@ -2694,6 +2693,7 @@ export class PixiLinearRenderer {
               }
             : undefined,
         });
+        this.updateTrackBackground(track, container, state.width, entry.height);
         if (renderer.hasPendingPaintWork?.(container) === true) pendingPaintWork = true;
       }
     };
@@ -2848,6 +2848,8 @@ export class PixiLinearRenderer {
       fill.eventMode = 'none';
       container.addChildAt(fill, 0);
       this.trackBackgrounds.set(container, fill);
+    } else if (container.children[0] !== fill) {
+      container.setChildIndex(fill, 0);
     }
     fill.visible = true;
     fill.tint = tint.color;
