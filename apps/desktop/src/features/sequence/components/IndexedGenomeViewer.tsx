@@ -4,7 +4,7 @@ import type { ComparisonProjectionProps } from './comparison-projection-props';
 import type { ContactProjectionProps } from './contact-projection-props';
 import { toUserMessage } from '@waypoint/user-messages';
 import { assemblyContigNaming } from '../contig-name-map';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 
 import type {
   GenomeFeature,
@@ -92,7 +92,10 @@ import {
   ANNOTATION_LANE_STACKING_BY_TYPE,
   annotationGlyphPayloadCount,
 } from './indexed-genome-compatibility-scene';
-import { type IndexedGenomeCompatibilityProjection } from './IndexedGenomeCompatibilityScene';
+import {
+  IndexedGenomeCompatibilityScene,
+  type IndexedGenomeCompatibilityProjection,
+} from './IndexedGenomeCompatibilityScene';
 import { isQuantitativeDataset } from './IndexedQuantitativeTrackAxes';
 import {
   evaluateIndexedGenomeSceneInvariants,
@@ -110,6 +113,7 @@ import {
 } from './indexed-genome-camera-tile-dispatcher';
 import { sourceFingerprintForManifest } from './indexed-genome-viewer-scene-state';
 import {
+  IndexedGenomeTileNativeMap,
   type IndexedGenomeContextMenuHandler,
   type IndexedGenomeSelectionChangeHandler,
   type IndexedGenomeSelectedAnnotation,
@@ -135,6 +139,8 @@ import {
   COMPILED_BROAD_SURFACE_MAX_FINITE_LANE_LIMIT_V2,
   PREPACKED_TRANSCRIPT_FINE_PREWARM_MAX_SPAN_BP,
   resolveAnnotationTrackIdentity,
+  webglThemeForMode,
+  webglThemeColorToCss,
   type Assembly,
   type Feature,
   type Genome,
@@ -158,6 +164,7 @@ import type {
   AssemblyOverviewTextureStatus,
 } from './useAssemblyOverviewTexture';
 import {
+  AssemblyCompiledAnnotationTrack,
   type CompiledBroadTrackReadinessReceipt,
   type IndexedGenomeAnnotationMapperPolicy,
 } from './AssemblyCompiledAnnotationTrack';
@@ -221,6 +228,7 @@ import {
   annotationPresentationSourceIdentity as resolveAnnotationPresentationSourceIdentity,
   annotationResidentPagePublicationForMap as resolveAnnotationResidentPagePublicationForMap,
   assemblyShellAnnotationSourcePlacementProvenance as resolveAssemblyShellAnnotationSourcePlacementProvenance,
+  annotationSummarySourceRecordCount,
   atomicAnnotationRasterRequest as resolveAtomicAnnotationRasterRequest,
   compiledBroadBootstrapTrackType as resolveCompiledBroadBootstrapTrackType,
   compiledBroadOverviewTexture,
@@ -233,6 +241,8 @@ import {
   compatibilityProjectionFields,
   createIndexedGenomeViewerInstanceId,
   descriptorAnnotationSourceIdentity,
+  indexedGenomeMapSequenceWindow,
+  indexedGenomeViewerIsDeferred,
   isActivePrepackedMrnaPresentation,
   isExactMrnaLayerContract,
   isIndexedGenomeAnnotationOwnerPending,
@@ -242,6 +252,7 @@ import {
   pendingAnnotationMapperPolicyRequestId,
   pendingAnnotationMapperPolicyValue,
   pendingAnnotationRasterCommitted as resolvePendingAnnotationRasterCommitted,
+  prepackedAnnotationLayoutOwnerKey,
   prepackedSceneEffectiveLayerTypes,
   presentationAnnotationMapperPolicy as resolvePresentationAnnotationMapperPolicy,
   presentationCacheForCompiledBroad as resolvePresentationCache,
@@ -257,9 +268,16 @@ import {
   sceneAnnotationViewportTileForAssembly,
   sceneAnnotationViewportTilesForAssembly,
   shouldClearCompatibilityProjection,
+  temporaryAnnotationRevealProps,
+  visibleAnnotationSearchFocusProps,
   type RetainedAssemblyAnnotationSourceIdentity,
 } from './indexed-genome-viewer-presentation';
-import { IndexedGenomeViewerSurface } from './IndexedGenomeViewerSurface';
+import {
+  AlignedReadRepairNotice,
+  IndexedGenomeAnnotationOwnerPendingNotice,
+} from './IndexedGenomeViewerSurface';
+import { AnnotationSummaryStatus } from './AnnotationSummaryStatus';
+import { IndexedViewerTrackGutter } from './IndexedViewerTrackGutter';
 
 export type { IndexedGenomeAnnotationMapperPolicy };
 
@@ -3593,44 +3611,13 @@ export function IndexedGenomeViewer({
     compiledAnnotationResidentReadiness,
   ]);
 
-  return (
-    <IndexedGenomeViewerSurface
-      dataLayerControls={dataLayerControls}
-      annotationColorsByIdentity={annotationColorsByIdentity}
-      annotationSourceBindings={annotationSourceBindings}
-      missingAnnotationColor={missingAnnotationColor}
-      compiledBroadOwnsAssembly={compiledBroadOwnsAssembly}
+  const compatibilityScene = compiledBroadOwnsAssembly ? null : (
+    <IndexedGenomeCompatibilityScene
       state={state}
-      comparisonProjection={comparisonProjection}
-      comparisonCamera={comparisonCamera}
-      onComparisonCameraChange={(camera, reason) => {
-        onComparisonCameraChange?.(camera, reason);
-        if (!comparisonProjection) return;
-        const range = comparisonTargetViewport(comparisonProjection, camera);
-        if (range) handleCameraChange((range.start + range.end) / 2, reason, undefined, range);
-      }}
-      contactProjection={contactProjection}
-      contactCamera={contactCamera}
-      contactUnit={contactUnit}
-      onContactCameraChange={(camera, reason) => {
-        onContactCameraChange?.(camera, reason);
-        const range = { start: camera.xStart, end: camera.xEnd };
-        const zoom = contactProjection
-          ? contactProjection.xReference.length / (camera.xEnd - camera.xStart)
-          : undefined;
-        handleCameraChange((camera.xStart + camera.xEnd) / 2, reason, zoom, range);
-      }}
       manifest={manifest}
       sessionId={sessionId}
       length={length}
       height={height}
-      hasDataTracks={
-        activeStressDatasets.length > 0 ||
-        (dataLayerTracks?.length ?? 0) > 0 ||
-        Boolean(contactProjection || comparisonProjection)
-      }
-      hasQuantitativeTracks={allTrackLanes.some((lane) => isQuantitativeDataset(lane.dataset))}
-      hasPileupTracks={allTrackLanes.some((lane) => lane.visible && lane.dataset.kind === 'pileup')}
       containerWidth={containerWidth}
       glyphV2Enabled={glyphV2Enabled}
       rendererAssembly={rendererAssembly}
@@ -3642,7 +3629,7 @@ export function IndexedGenomeViewer({
       transcriptDisplayMode={transcriptDisplayMode}
       expandedGeneIds={expandedGeneIds}
       annotationViewportTiles={annotationViewportTiles}
-      annotationViewportTile={annotationViewportTile}
+      annotationViewportTile={annotationViewportTile ?? null}
       pendingAnnotationViewportTile={pendingAnnotationViewportTile}
       sceneViewportRange={sceneViewportRange}
       sequenceWindow={sequenceWindow}
@@ -3651,94 +3638,226 @@ export function IndexedGenomeViewer({
       overviewTextureStatus={overviewTextureStatus}
       stableAnnotationSourceIdentity={stableAnnotationSourceIdentity}
       assemblyExactAnnotationCoverage={assemblyExactAnnotationCoverage}
-      activePrepackedMrnaPresentation={activePrepackedMrnaPresentation}
-      presentedPrepackedAnnotationOwner={presentedPrepackedAnnotationOwner}
+      prepackedAnnotationLayoutOwnerKey={prepackedAnnotationLayoutOwnerKey(
+        activePrepackedMrnaPresentation,
+        presentedPrepackedAnnotationOwner
+      )}
       recordEvent={recordDebugEvent}
       onProjectionChange={handleCompatibilityProjectionChange}
-      assemblyRendererGenomeShell={assemblyRendererGenomeShell}
-      tileNativeRendererGenome={tileNativeRendererGenome}
-      activeFilteredRendererFeatures={activeFilteredRendererFeatures}
-      activeTileNativeScene={activeTileNativeScene}
-      mountedCompiledBroadTrackTypes={mountedCompiledBroadTrackTypes}
-      compiledBroadTrackMountScopeKey={compiledBroadTrackMountScopeKey}
-      prepackedAnnotationSceneCache={prepackedAnnotationSceneCache}
-      annotationAssetGeneration={annotationAssetGeneration}
-      annotationProductPublicationReady={annotationProductPublicationReady}
-      compiledBroadRasterSourceRequest={compiledBroadRasterSourceRequest}
-      annotationInteractionPayloadEnabled={annotationInteractionPayloadEnabled}
-      annotationInteractionPreparationGeneration={annotationInteractionPreparationGeneration}
-      compiledBroadRasterThemeMode={compiledBroadRasterThemeMode}
-      compiledBroadSurfaceRequirement={compiledBroadSurfaceRequirement}
-      pendingAnnotationMapperPolicy={pendingAnnotationMapperPolicy}
-      annotationMapperPolicy={annotationMapperPolicy}
-      rendererReadyEpoch={rendererReadyEpoch}
-      rendererGenomeCommitEpoch={rendererGenomeCommitEpoch}
-      annotationDetailRosterAdmissionEpoch={annotationDetailRosterAdmissionEpoch}
-      webglRef={webglRef}
-      registerCompiledBroadRasterTrackCameraNotifier={
-        registerCompiledBroadRasterTrackCameraNotifier
-      }
-      registerCompiledBroadRasterTrackPolicyRefresher={
-        registerCompiledBroadRasterTrackPolicyRefresher
-      }
-      registerCompiledBroadRasterTrackDiagnostics={registerCompiledBroadRasterTrackDiagnostics}
-      overviewFeaturesComplete={overviewFeaturesComplete}
-      handleCompiledBroadRasterPolicyCommitted={handleCompiledBroadRasterPolicyCommitted}
-      handleCompiledBroadRasterTrackUnavailable={handleCompiledBroadRasterTrackUnavailable}
-      handleCompiledBroadRasterTrackReadinessChanged={
-        handleCompiledBroadRasterTrackReadinessChanged
-      }
-      handleAnnotationDetailRosterAdmission={handleAnnotationDetailRosterAdmission}
-      debugInstanceId={debugInstanceIdRef.current}
-      compiledResidentOwnerReadinessScopeKey={compiledResidentOwnerReadinessScopeKey}
-      laneOwnerId={laneOwnerId}
-      laneAssemblyId={laneAssemblyId}
-      assemblyDefinition={assemblyDefinition}
-      trackAssemblyReferences={trackAssemblyReferences}
-      visibleTypes={visibleTypes}
-      toggleAnnotationLane={toggleAnnotationLane}
-      annotationTrackRegistry={annotationTrackRegistry}
-      toggleVisibleType={toggleVisibleType}
-      setVisibleTypesFromPicker={setVisibleTypesFromPicker}
-      annotationSearchReveal={annotationSearchReveal}
-      showTemporarilyRevealedTrack={showTemporarilyRevealedTrack}
-      raiseSearchLaneLimitByOne={raiseSearchLaneLimitByOne}
-      maxSupportedFiniteLaneLimit={maxSupportedFiniteLaneLimit}
-      changeLaneLimit={changeLaneLimit}
-      toggleTranscriptDisplayMode={toggleTranscriptDisplayMode}
-      annotationPreparationState={annotationPreparationState}
-      ucscTrackErrors={ucscStreaming.trackErrors}
-      onRetryUcscTracks={ucscStreaming.retryFailedTiles}
-      pileupTrackLifecycle={pileupStreaming.trackLifecycle}
-      onRetryPileupTrack={pileupStreaming.retryTrack}
-      bamImport={bamImport}
-      onAddVariantTrackRequest={onAddVariantTrackRequest}
-      onOpenMutationNavigator={onOpenMutationNavigator}
-      laneScreenBands={laneScreenBands}
-      canvasHostRef={canvasHostRef}
-      rendererGenomeForMap={rendererGenomeForMap}
-      themeMode={themeMode}
-      annotationPresentationSnapshotForMap={annotationPresentationSnapshotForMap}
-      annotationResidentPagePublicationForMap={annotationResidentPagePublicationForMap}
-      rendererAnnotationSearchFocusForMap={rendererAnnotationSearchFocusForMap}
-      rendererAnnotationSearchFocusFeature={rendererAnnotationSearchFocusFeature}
-      annotationsVisible={annotationsVisible}
-      readSourcesByTrackId={readSourcesByTrackId}
-      referencePathsByChrom={pileupReferencePathsByChrom}
-      assemblyRoutingEnabled={assemblyRoutingEnabled}
-      assemblySequenceWindow={assemblySequenceWindow}
-      measuredCanvasHeight={measuredCanvasHeight}
-      handleCameraChange={handleCameraChange}
-      handleRendererReady={handleRendererReady}
-      handleRendererGenomeCommit={handleRendererGenomeCommit}
-      fullAssemblyInteractionReady={fullAssemblyInteractionReady}
-      selectedAnnotation={selectedAnnotation}
-      handleSelectedAnnotationChange={handleSelectedAnnotationChange}
-      onContextMenu={onContextMenu}
-      onSelectionChange={onSelectionChange}
-      onSelectionClear={onSelectionClear}
-      sequenceOverlays={sequenceOverlays}
-      annotationOwnerPending={annotationOwnerPending}
     />
+  );
+
+  if (
+    indexedGenomeViewerIsDeferred({
+      stateKind: state.kind,
+      rendererAssembly,
+      assemblyRendererGenomeShell,
+      tileNativeRendererGenome,
+      activeFilteredRendererFeatures,
+      activeTileNativeScene,
+    }) ||
+    !rendererGenomeForMap ||
+    state.kind !== 'ready'
+  ) {
+    return (
+      <>
+        {compatibilityScene}
+        <div data-testid="indexed-genome-viewer-deferred" className="h-full bg-bg" />
+      </>
+    );
+  }
+
+  const hasDataTracks =
+    activeStressDatasets.length > 0 ||
+    (dataLayerTracks?.length ?? 0) > 0 ||
+    Boolean(contactProjection || comparisonProjection);
+  const trackBackground = webglThemeColorToCss(webglThemeForMode(themeMode).background);
+  const trackSurfaceStyle: CSSProperties & { '--indexed-viewer-track-background': string } = {
+    backgroundColor: trackBackground,
+    '--indexed-viewer-track-background': trackBackground,
+  };
+  return (
+    <>
+      {compatibilityScene}
+      <div
+        className="relative flex h-full w-full min-w-0 flex-col overflow-hidden bg-bg"
+        style={trackSurfaceStyle}
+        data-testid="indexed-genome-viewer"
+        data-viewer-mode={
+          comparisonProjection
+            ? 'aligned-comparison'
+            : contactProjection
+              ? 'contact-matrix'
+              : 'continuous-overview'
+        }
+      >
+        {mountedCompiledBroadTrackTypes.map((trackType) => (
+          <AssemblyCompiledAnnotationTrack
+            key={`${compiledBroadTrackMountScopeKey}:${trackType}`}
+            trackType={trackType}
+            annotationColorsByIdentity={annotationColorsByIdentity}
+            prepareAnnotationAliases={dataLayerControls?.annotationSourceAliasesRequired}
+            missingAnnotationColor={missingAnnotationColor}
+            selected={
+              resolveAnnotationTrackIdentity(
+                trackType,
+                rendererEffectiveVisibleLayerTypes,
+                (selectedTrackType) => selectedTrackType
+              ).status === 'matched'
+            }
+            seedCache={prepackedAnnotationSceneCache}
+            assetGeneration={annotationAssetGeneration}
+            productPublicationReady={annotationProductPublicationReady}
+            sourceRequest={compiledBroadRasterSourceRequest}
+            interactionPayloadEnabled={annotationInteractionPayloadEnabled}
+            interactionPreparationGeneration={annotationInteractionPreparationGeneration}
+            themeMode={compiledBroadRasterThemeMode}
+            assemblyRequirement={compiledBroadSurfaceRequirement}
+            surfacePolicy={pendingAnnotationMapperPolicy?.policy ?? annotationMapperPolicy}
+            interactionPolicy={annotationMapperPolicy}
+            policyRequestId={pendingAnnotationMapperPolicy?.requestId ?? null}
+            rendererReadyEpoch={rendererReadyEpoch}
+            rendererGenomeCommitEpoch={rendererGenomeCommitEpoch}
+            rendererAdmissionEpoch={annotationDetailRosterAdmissionEpoch}
+            webglRef={webglRef}
+            recordEvent={recordDebugEvent}
+            registerCameraNotifier={registerCompiledBroadRasterTrackCameraNotifier}
+            registerPolicyRefresher={registerCompiledBroadRasterTrackPolicyRefresher}
+            registerDiagnostics={registerCompiledBroadRasterTrackDiagnostics}
+            overviewFeaturesComplete={overviewFeaturesComplete}
+            onPolicyCommitted={handleCompiledBroadRasterPolicyCommitted}
+            onPolicyUnavailable={handleCompiledBroadRasterTrackUnavailable}
+            onReadinessChanged={handleCompiledBroadRasterTrackReadinessChanged}
+            onDetailRendererAdmission={handleAnnotationDetailRosterAdmission}
+            readinessGeneration={debugInstanceIdRef.current}
+            ownerReadinessScopeKey={compiledResidentOwnerReadinessScopeKey}
+            viewportCssWidthPx={containerWidth}
+          />
+        ))}
+        <div className="flex min-h-0 flex-1" data-testid="indexed-genome-visible-viewer">
+          <IndexedViewerTrackGutter
+            dataLayerControls={dataLayerControls}
+            laneOwnerId={laneOwnerId}
+            assemblyId={laneAssemblyId}
+            assemblyDisplayName={
+              assemblyDefinition?.displayName ?? rendererAssembly?.displayName ?? laneAssemblyId
+            }
+            assemblyReferences={trackAssemblyReferences}
+            assemblyUcscTrackTarget={assemblyDefinition?.ucscTrackTarget ?? null}
+            visibleTypes={visibleTypes}
+            onToggleAnnotationLane={toggleAnnotationLane}
+            annotationTrackRegistry={annotationTrackRegistry}
+            onToggleVisibleType={toggleVisibleType}
+            onSetVisibleTypes={setVisibleTypesFromPicker}
+            temporaryAnnotationReveal={temporaryAnnotationRevealProps(
+              annotationSearchReveal,
+              showTemporarilyRevealedTrack
+            )}
+            visibleAnnotationSearchFocus={visibleAnnotationSearchFocusProps(
+              annotationSearchReveal,
+              laneLimit,
+              maxSupportedFiniteLaneLimit,
+              raiseSearchLaneLimitByOne
+            )}
+            laneLimit={laneLimit}
+            onChangeLaneLimit={changeLaneLimit}
+            maxSupportedFiniteLaneLimit={maxSupportedFiniteLaneLimit ?? undefined}
+            transcriptDisplayMode={transcriptDisplayMode}
+            onToggleTranscriptDisplayMode={toggleTranscriptDisplayMode}
+            expandedGeneCount={expandedGeneIds.size}
+            annotationPreparationState={annotationPreparationState}
+            rendererReadyEpoch={rendererReadyEpoch}
+            ucscTrackErrors={ucscStreaming.trackErrors}
+            onRetryUcscTracks={ucscStreaming.retryFailedTiles}
+            pileupTrackLifecycle={pileupStreaming.trackLifecycle}
+            onRetryPileupTrack={pileupStreaming.retryTrack}
+            bamImport={bamImport}
+            onAddVariantTrackRequest={onAddVariantTrackRequest}
+            onOpenMutationNavigator={onOpenMutationNavigator}
+            bands={laneScreenBands}
+            webglRef={webglRef}
+          />
+          <div
+            ref={canvasHostRef}
+            className="relative min-h-0 min-w-0 flex-1 overflow-hidden"
+            data-testid="indexed-genome-canvas-host"
+          >
+            <AlignedReadRepairNotice bamImport={bamImport} />
+            <IndexedGenomeTileNativeMap
+              comparisonProjection={comparisonProjection}
+              comparisonCamera={comparisonCamera}
+              onComparisonCameraChange={(camera, reason) => {
+                onComparisonCameraChange?.(camera, reason);
+                if (!comparisonProjection) return;
+                const range = comparisonTargetViewport(comparisonProjection, camera);
+                if (range)
+                  handleCameraChange((range.start + range.end) / 2, reason, undefined, range);
+              }}
+              contactProjection={contactProjection}
+              contactCamera={contactCamera}
+              contactUnit={contactUnit}
+              onContactCameraChange={(camera, reason) => {
+                onContactCameraChange?.(camera, reason);
+                const range = { start: camera.xStart, end: camera.xEnd };
+                const zoom = contactProjection
+                  ? contactProjection.xReference.length / (camera.xEnd - camera.xStart)
+                  : undefined;
+                handleCameraChange((camera.xStart + camera.xEnd) / 2, reason, zoom, range);
+              }}
+              annotationColorsByIdentity={annotationColorsByIdentity}
+              annotationSourceBindings={annotationSourceBindings}
+              missingAnnotationColor={missingAnnotationColor}
+              ref={webglRef}
+              genome={rendererGenomeForMap}
+              themeMode={themeMode}
+              compiledBroadSurfaceRequirement={compiledBroadSurfaceRequirement ?? undefined}
+              annotationPresentationSnapshot={annotationPresentationSnapshotForMap}
+              annotationResidentPagePublication={annotationResidentPagePublicationForMap}
+              annotationSearchFocus={rendererAnnotationSearchFocusForMap}
+              annotationSearchFocusFeature={rendererAnnotationSearchFocusFeature}
+              annotationsVisible={annotationsVisible}
+              readSourcesByTrackId={readSourcesByTrackId}
+              allowSparseCanvasCrop={!hasDataTracks && !contactProjection && !comparisonProjection}
+              hasQuantitativeTracks={
+                allTrackLanes.some((lane) => isQuantitativeDataset(lane.dataset)) ||
+                Boolean(contactProjection || comparisonProjection)
+              }
+              hasPileupTracks={allTrackLanes.some(
+                (lane) => lane.visible && lane.dataset.kind === 'pileup'
+              )}
+              canvasLayoutKey={`${rendererEffectiveVisibleLayerTypes.join(',')}:${laneLimit}:${transcriptDisplayMode}`}
+              referencePathsByChrom={pileupReferencePathsByChrom}
+              sequenceWindow={indexedGenomeMapSequenceWindow(
+                assemblyRoutingEnabled,
+                assemblySequenceWindow,
+                sequenceWindow
+              )}
+              height={measuredCanvasHeight}
+              geometryHeight={measuredCanvasHeight}
+              width={containerWidth || 800}
+              onCameraChange={handleCameraChange}
+              onRendererReady={handleRendererReady}
+              onRendererGenomeCommit={handleRendererGenomeCommit}
+              interactionEnabled={fullAssemblyInteractionReady}
+              selectedAnnotation={selectedAnnotation}
+              onSelectedAnnotationChange={handleSelectedAnnotationChange}
+              onContextMenu={onContextMenu}
+              onSelectionChange={onSelectionChange}
+              onSelectionClear={onSelectionClear}
+              sequenceOverlays={sequenceOverlays}
+              syncViewportRangeOnCameraScroll
+            />
+            <AnnotationSummaryStatus
+              state={state.summaryTileState}
+              fidelity={state.summaryTileFidelity}
+              message={state.summaryTileMessage}
+              recordCount={state.tileFeatures.length}
+              sourceRecordCount={annotationSummarySourceRecordCount(state)}
+            />
+            <IndexedGenomeAnnotationOwnerPendingNotice pending={annotationOwnerPending} />
+          </div>
+        </div>
+      </div>
+    </>
   );
 }
