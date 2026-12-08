@@ -1379,13 +1379,6 @@ export async function applyAcceptedWorkspaceArtifactRepair(
   return { entity, artifact: plan.artifact, repaired: true };
 }
 
-export async function trashNotebookArtifactForPage(
-  pageId: string,
-  mutationToken?: string
-): Promise<boolean> {
-  return platform().db.deleteNotebookPage(pageId, mutationToken);
-}
-
 type NotebookSnapshotInput = {
   pageId: string;
   title: string;
