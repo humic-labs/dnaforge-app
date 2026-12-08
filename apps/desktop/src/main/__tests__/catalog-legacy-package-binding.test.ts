@@ -25,7 +25,7 @@ vi.mock('electron', () => ({
   dialog: { showErrorBox: vi.fn() },
 }));
 
-import { createTestDb } from './test-db';
+import { createTestDb, insertWorkspaceRow } from './test-db';
 import { ensureSchema } from '../schema';
 import { registerDatabaseHandlers } from '../ipc/database';
 import { registerCatalogEntityInDb } from '../catalog-entity-registration';
@@ -127,10 +127,7 @@ describe('native legacy sequence package binding adoption', () => {
     );
     db = createTestDb();
     ensureSchema(db, ':memory:');
-    db.prepare('INSERT INTO workspaces(id,name,path,created_at) VALUES(7,?,?,1)').run(
-      'Owner',
-      root
-    );
+    insertWorkspaceRow(db, 'Owner', root, 1, { id: 7 });
     state.handlers.clear();
     registerDatabaseHandlers(() => db);
   });
@@ -265,10 +262,7 @@ describe('native legacy sequence package binding adoption', () => {
       symlinkSync(outside, product);
     }
     if (problem === 'other-owner') {
-      db.prepare('INSERT INTO workspaces(id,name,path,created_at) VALUES(8,?,?,1)').run(
-        'Other',
-        join(root, 'Other')
-      );
+      insertWorkspaceRow(db, 'Other', join(root, 'Other'), 1, { id: 8 });
       db.prepare('UPDATE catalog_entities SET workspace_id=8 WHERE id=?').run(priorId);
     }
     if (problem === 'inactive-owner')
@@ -333,10 +327,7 @@ describe('native legacy sequence package binding adoption', () => {
       entity_id: targetId,
       path: packageRoot,
     });
-    db.prepare('INSERT INTO workspaces(id,name,path,created_at) VALUES(8,?,?,1)').run(
-      'Different registered owner',
-      aliasRoot
-    );
+    insertWorkspaceRow(db, 'Different registered owner', aliasRoot, 1, { id: 8 });
     const current = snapshot();
     await expect(
       invoke('bindCatalogEntityFile', {

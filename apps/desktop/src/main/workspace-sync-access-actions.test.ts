@@ -19,7 +19,7 @@ vi.mock('./auth/auth-config', () => ({
   getRedirectScheme: () => 'dnaforge-dev',
 }));
 
-import { createTestDb } from './__tests__/test-db';
+import { createTestDb, insertWorkspaceRow } from './__tests__/test-db';
 import { createDesktopSyncClient } from './desktop-sync-client';
 import { ensureSchema } from './schema';
 import {
@@ -49,10 +49,11 @@ describe('shared-project access action refusals', () => {
   beforeEach(() => {
     db = createTestDb();
     ensureSchema(db, ':memory:');
-    db.prepare(
-      `INSERT INTO workspaces (id, name, path, repo_uuid, created_at, last_opened_at)
-      VALUES (1, 'Shared A', '/managed/workspace-a/repo', 'workspace-a', 1, 1)`
-    ).run();
+    insertWorkspaceRow(db, 'Shared A', '/managed/workspace-a/repo', 1, {
+      id: 1,
+      repo_uuid: 'workspace-a',
+      last_opened_at: 1,
+    });
     db.prepare(
       `INSERT INTO workspace_sync_bindings (
       workspace_id, workspace_uuid, owner_account_id, remote_owner_account_id, remote_workspace_id,

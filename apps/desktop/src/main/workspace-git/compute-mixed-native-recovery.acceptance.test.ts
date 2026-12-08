@@ -15,7 +15,7 @@ vi.mock('electron', () => ({
 }));
 vi.mock('../analytics', () => ({ trackEvent: vi.fn() }));
 
-import { createFileTestDb, openFileTestDb } from '../__tests__/test-db';
+import { createFileTestDb, openFileTestDb, insertWorkspaceRow } from '../__tests__/test-db';
 import { ensureSchema } from '../schema';
 import { recoverComputeResult } from './compute-result-recovery';
 import { inventoryComputeSource } from './compute-result-retention';
@@ -95,9 +95,7 @@ it('recovers mixed old compute outputs with existing native IDs, bindings, links
   });
   const repoUuid = randomUUID();
   const workspaceId = Number(
-    f.db
-      .prepare('INSERT INTO workspaces(name,path,created_at,repo_uuid) VALUES(?,?,?,?)')
-      .run('Project', root, 1, repoUuid).lastInsertRowid
+    insertWorkspaceRow(f.db, 'Project', root, 1, { repo_uuid: repoUuid }).lastInsertRowid
   );
   for (const entry of [
     {
@@ -277,9 +275,7 @@ it.each(['current', 'tombstoned'] as const)(
     mkdirSync(root);
     const repoUuid = randomUUID();
     const workspaceId = Number(
-      f.db
-        .prepare('INSERT INTO workspaces(name,path,created_at,repo_uuid) VALUES(?,?,?,?)')
-        .run('Accepted compute', root, 1, repoUuid).lastInsertRowid
+      insertWorkspaceRow(f.db, 'Accepted compute', root, 1, { repo_uuid: repoUuid }).lastInsertRowid
     );
     const store = new ScientificObjectStore(f.db, workspaceId);
     const submit = (request: Parameters<typeof submitScientificWorkspace>[0]['request']) =>

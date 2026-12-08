@@ -4,7 +4,7 @@ import type Database from 'better-sqlite3';
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createFileTestDb, openFileTestDb } from '../main/__tests__/test-db';
+import { createFileTestDb, openFileTestDb, insertWorkspaceRow } from '../main/__tests__/test-db';
 
 vi.mock('../main/analytics', () => ({ trackEvent: vi.fn() }));
 let db: Database.Database;
@@ -94,10 +94,7 @@ describe('notebook opening keeps competing content across SQLite reload', () => 
     root = join(fixture.tmpDir, 'project');
     await mkdir(root);
     path = join(root, 'Content convergence', '.forge', 'notebook.json');
-    db.prepare('INSERT INTO workspaces(id,name,path,created_at) VALUES(7,?,?,1)').run(
-      'Project',
-      root
-    );
+    insertWorkspaceRow(db, 'Project', root, 1, { id: 7 });
     db.prepare(
       `INSERT INTO catalog_entities(id,type,name,locator,storage_type,workspace_id,created_at,updated_at)
       VALUES(?,'notebook','Content convergence',?,'file',7,1,1)`

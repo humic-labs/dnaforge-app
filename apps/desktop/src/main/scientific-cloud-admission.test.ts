@@ -27,7 +27,7 @@ vi.mock('./auth/auth-config', () => ({
   getRedirectScheme: () => 'dnaforge-dev',
 }));
 
-import { createFileTestDb, openFileTestDb } from './__tests__/test-db';
+import { createFileTestDb, openFileTestDb, insertWorkspaceRow } from './__tests__/test-db';
 import { ensureSchema } from './schema';
 import { ScientificObjectStore } from './scientific-object-store';
 import { materializeScientificWorkspace } from './scientific-object-materializer';
@@ -83,9 +83,8 @@ async function fixture() {
   const head = await commitAllIfDirty(root, 'Original file-based project');
   if (!head) throw new Error('Fixture Git head');
   const workspaceId = Number(
-    file.db
-      .prepare('INSERT INTO workspaces (name, path, repo_uuid, created_at) VALUES (?, ?, ?, 1)')
-      .run('Cloud pressure', root, workspaceUuid).lastInsertRowid
+    insertWorkspaceRow(file.db, 'Cloud pressure', root, 1, { repo_uuid: workspaceUuid })
+      .lastInsertRowid
   );
   const store = new ScientificObjectStore(file.db, workspaceId);
   return { ...file, root, head, workspaceId, store };

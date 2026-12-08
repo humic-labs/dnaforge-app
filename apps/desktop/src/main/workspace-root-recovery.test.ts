@@ -12,7 +12,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createTestDb } from './__tests__/test-db';
+import { createTestDb, insertWorkspaceRow } from './__tests__/test-db';
 import { ensureSchema } from './schema';
 import { MANAGED_WORKSPACE_MARKER } from '../shared/workspace-git-types';
 import { listWorkspaceRootStatus, relinkWorkspaceRoot } from './workspace-root-recovery';
@@ -45,9 +45,7 @@ beforeEach(() => {
   movedRoot = join(root, 'moved');
   managedRootDir = join(root, 'user-data', 'managed-workspaces');
   makeProject(oldRoot);
-  db.prepare(
-    'INSERT INTO workspaces(id,name,path,repo_uuid,created_at,last_opened_at) VALUES(1,?,?,?,?,?)'
-  ).run('Experiment', oldRoot, uuid, 1, 1);
+  insertWorkspaceRow(db, 'Experiment', oldRoot, 1, { id: 1, repo_uuid: uuid, last_opened_at: 1 });
 });
 afterEach(() => {
   db.close();
@@ -134,10 +132,7 @@ describe('missing workspace root recovery', () => {
   });
   it('rejects an already registered target without merging either project', () => {
     renameSync(oldRoot, movedRoot);
-    db.prepare('INSERT INTO workspaces(id,name,path,created_at) VALUES(2,?,?,1)').run(
-      'Other',
-      movedRoot
-    );
+    insertWorkspaceRow(db, 'Other', movedRoot, 1, { id: 2 });
     const before = db.prepare('SELECT * FROM workspaces ORDER BY id').all();
     expect(relink()).toEqual({ status: 'rejected', reason: 'path-conflict' });
     expect(db.prepare('SELECT * FROM workspaces ORDER BY id').all()).toEqual(before);

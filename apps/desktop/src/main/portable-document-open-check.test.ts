@@ -36,7 +36,7 @@ import {
   writeSequenceDocumentFixture,
   writeTableDocumentFixture,
 } from './__tests__/portable-document-fixtures';
-import { createTestDb } from './__tests__/test-db';
+import { createTestDb, insertWorkspaceRow } from './__tests__/test-db';
 import { createDocumentOpenSource } from './document-open-source';
 import { listTrackViewReferences } from './features/reference-assets';
 import { registerLimsEntityInDb, repairLimsEntityProjectionFromAuditInDb } from './lims';
@@ -59,9 +59,7 @@ beforeEach(async () => {
   db = createTestDb();
   ensureSchema(db, ':memory:');
   workspaceId = Number(
-    db
-      .prepare('INSERT INTO workspaces (name,path,created_at,last_opened_at) VALUES (?, ?, 1, 1)')
-      .run('Fixture', root).lastInsertRowid
+    insertWorkspaceRow(db, 'Fixture', root, 1, { last_opened_at: 1 }).lastInsertRowid
   );
   vi.mocked(listTrackViewReferences).mockResolvedValue([
     {

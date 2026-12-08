@@ -12,7 +12,7 @@ vi.mock('electron', () => ({
   app: { getPath: () => '/tmp', getVersion: () => 'test' },
 }));
 
-import { createTestDb } from './__tests__/test-db';
+import { createTestDb, insertWorkspaceRow } from './__tests__/test-db';
 import { ensureSchema } from './schema';
 import { createNativeFileDocuments } from './native-file-documents';
 import { relinkWorkspaceRoot } from './workspace-root-recovery';
@@ -44,10 +44,7 @@ beforeEach(async () => {
   await mkdir(root);
   db = createTestDb();
   ensureSchema(db, ':memory:');
-  db.prepare('INSERT INTO workspaces(id,name,path,created_at) VALUES(7,?,?,1)').run(
-    'File project',
-    root
-  );
+  insertWorkspaceRow(db, 'File project', root, 1, { id: 7 });
   writable = [root];
 });
 afterEach(async () => {

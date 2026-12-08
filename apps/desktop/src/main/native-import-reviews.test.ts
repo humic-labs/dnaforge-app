@@ -15,7 +15,7 @@ vi.mock('electron', () => ({
 import { createNativeImportReviews } from './native-import-reviews';
 import { createRegisteredProjectAuthority } from './registered-project-authority';
 import { NativeDocumentWorkspaces } from './native-document-workspaces';
-import { createTestDb } from './__tests__/test-db';
+import { createTestDb, insertWorkspaceRow } from './__tests__/test-db';
 import { ensureSchema } from './schema';
 import { queryLimsEntitiesInDb, defineLimsSchemaInDb } from './lims';
 import { parseEntityArtifact } from '@waypoint/scientific-artifacts/shared/entity-artifact';
@@ -66,10 +66,7 @@ beforeEach(async () => {
   await mkdir(root);
   db = createTestDb();
   ensureSchema(db, ':memory:');
-  db.prepare('INSERT INTO workspaces(id,name,path,created_at) VALUES(7,?,?,1)').run(
-    'Import project',
-    root
-  );
+  insertWorkspaceRow(db, 'Import project', root, 1, { id: 7 });
   admitted = [root];
 });
 afterEach(async () => {

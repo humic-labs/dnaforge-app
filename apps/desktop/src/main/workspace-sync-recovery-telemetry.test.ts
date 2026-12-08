@@ -8,7 +8,7 @@ import {
   type WorkspaceSyncBundleV1,
 } from '@waypoint/share-bundle';
 import type { OptionalTelemetryOrigin } from '../shared/analytics-types';
-import { createTestDb } from './__tests__/test-db';
+import { createTestDb, insertWorkspaceRow } from './__tests__/test-db';
 import { ensureSchema } from './schema';
 import { enqueueWorkspaceSyncJob, type WorkspaceSyncQueueJob } from './workspace-sync-queue';
 import type { WorkspaceSyncSnapshot } from './workspace-sync-snapshotter';
@@ -51,10 +51,11 @@ describe('committed native recovery telemetry receipts', () => {
   beforeEach(() => {
     db = createTestDb();
     ensureSchema(db, ':memory:');
-    db.prepare(
-      `INSERT INTO workspaces (id,name,path,repo_uuid,created_at,last_opened_at)
-      VALUES (1,'Project A','/managed/workspace-a/repo','workspace-a',1,1)`
-    ).run();
+    insertWorkspaceRow(db, 'Project A', '/managed/workspace-a/repo', 1, {
+      id: 1,
+      repo_uuid: 'workspace-a',
+      last_opened_at: 1,
+    });
     job = enqueueWorkspaceSyncJob(db, {
       id: 'native-recovery-job',
       workspaceId: 1,

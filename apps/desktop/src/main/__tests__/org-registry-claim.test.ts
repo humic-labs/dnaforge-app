@@ -13,7 +13,7 @@ vi.mock('../org-registry-sync-worker', () => ({
   syncOrganizationRegistry: vi.fn(),
 }));
 
-import { createTestDb, openFileTestDb } from './test-db';
+import { createTestDb, openFileTestDb, insertWorkspaceRow } from './test-db';
 import * as nativePublication from '../native-catalog-publication';
 import { ensureSchema } from '../schema';
 import {
@@ -124,11 +124,7 @@ beforeEach(() => {
   directory = mkdtempSync(join(tmpdir(), 'fixture-home-'));
   db = createTestDb();
   ensureSchema(db, ':memory:');
-  db.prepare('INSERT INTO workspaces(id,name,path,repo_uuid,created_at) VALUES(1,?,?,?,1)').run(
-    'Renamed original home',
-    directory,
-    HOME
-  );
+  insertWorkspaceRow(db, 'Renamed original home', directory, 1, { id: 1, repo_uuid: HOME });
   db.prepare(
     `INSERT INTO workspace_sync_bindings
     (workspace_id,workspace_uuid,owner_account_id,owner_org_id,remote_workspace_id,enabled,access_role,created_at,updated_at)

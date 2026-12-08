@@ -26,7 +26,7 @@ import {
   createChatTurnWithUserMessageInDb,
   registerDatabaseHandlers,
 } from '../ipc/database';
-import { createTestDb } from './test-db';
+import { createTestDb, insertWorkspaceRow } from './test-db';
 import type {
   CommitChatTurnTerminalStateRequest,
   CreateChatTurnWithUserMessageRequest,
@@ -70,9 +70,7 @@ describe('database IPC helpers', () => {
     const id = randomUUID();
     const workspaceRoot = realpathSync(mkdtempSync(join(tmpdir(), 'retained-primer-home-')));
     const path = join(workspaceRoot, 'retained.primer.json');
-    db.prepare("INSERT INTO workspaces(id,name,path,created_at) VALUES(7,'Primer home',?,1)").run(
-      workspaceRoot
-    );
+    insertWorkspaceRow(db, 'Primer home', workspaceRoot, 1, { id: 7 });
     const artifact = await buildPrimerArtifact({
       id,
       catalogNumber: 'P001',
@@ -290,10 +288,10 @@ describe('database IPC helpers', () => {
   });
 
   it('blocks generic renderer SQL from bypassing unresolved LIMS safety quarantine', async () => {
-    db.prepare(
-      `INSERT INTO workspaces (name, path, repo_uuid, created_at, last_opened_at)
-       VALUES ('Legacy workspace', '/tmp/legacy-workspace', 'legacy-workspace', 1, 1)`
-    ).run();
+    insertWorkspaceRow(db, 'Legacy workspace', '/tmp/legacy-workspace', 1, {
+      repo_uuid: 'legacy-workspace',
+      last_opened_at: 1,
+    });
     db.prepare(
       `INSERT INTO lims_safety_legacy_scan_candidates (workspace_id)
        SELECT id FROM workspaces WHERE repo_uuid = 'legacy-workspace'`
@@ -514,10 +512,7 @@ describe('database IPC helpers', () => {
   });
 
   it('blocks SQL variations attempting to update or delete an organization-enrolled primer', async () => {
-    db.prepare(
-      `INSERT INTO workspaces (id, name, path, access_mode, created_at)
-       VALUES (11, 'Lab', '/tmp/lab-primers', 'writable', 1)`
-    ).run();
+    insertWorkspaceRow(db, 'Lab', '/tmp/lab-primers', 1, { id: 11, access_mode: 'writable' });
     db.prepare(
       `INSERT INTO primers (id, name, sequence, length, workspace_id, created_at, updated_at)
        VALUES ('enrolled-primer-1', 'P1', 'ATGCGTACGT', 10, 11, 1, 1)`

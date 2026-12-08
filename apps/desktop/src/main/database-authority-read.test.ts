@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events';
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { createFileTestDb } from './__tests__/test-db';
+import { createFileTestDb, insertWorkspaceRow } from './__tests__/test-db';
 import { ensureSchema } from './schema';
 import { assertSharedProjectContentWritable } from './shared-project-write-access';
 import {
@@ -46,11 +46,7 @@ const root = '/owned/authority-read';
 beforeEach(() => {
   fixture = createFileTestDb('database-authority-read');
   ensureSchema(fixture.db, fixture.dbPath);
-  fixture.db
-    .prepare(
-      "INSERT INTO workspaces(id,name,path,repo_uuid,created_at) VALUES(7,'Authority',?,'scope-7',1)"
-    )
-    .run(root);
+  insertWorkspaceRow(fixture.db, 'Authority', root, 1, { id: 7, repo_uuid: 'scope-7' });
   fixture.db
     .prepare(
       "INSERT INTO workspace_sync_bindings(workspace_id,workspace_uuid,owner_account_id,remote_workspace_id,enabled,access_role,created_at,updated_at) VALUES(7,'scope-7','account-a','remote-a',0,'viewer',1,1)"

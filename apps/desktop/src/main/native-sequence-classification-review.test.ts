@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type Database from 'better-sqlite3';
-import { openFileTestDb } from './__tests__/test-db';
+import { openFileTestDb, insertWorkspaceRow } from './__tests__/test-db';
 import { ensureSchema } from './schema';
 import {
   materializeNativeWorkspaceInsideTx,
@@ -1064,11 +1064,7 @@ describe('file-bound native sequence classification review', () => {
   );
   it('rejects duplicate physical owners of a symlink-spelled workspace before moving', async () => {
     await apply();
-    db.prepare('INSERT INTO workspaces (name,path,created_at) VALUES (?,?,?)').run(
-      'Duplicate alias',
-      workspaceMutationRootIdentity(workspacePath),
-      0
-    );
+    insertWorkspaceRow(db, 'Duplicate alias', workspaceMutationRootIdentity(workspacePath), 0);
     const oldPath = join(workspacePath, 'Candidate.gb');
     const before = await readFile(oldPath);
     await expect(

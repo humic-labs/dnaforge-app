@@ -17,7 +17,12 @@ import {
   WORKSPACE_SYNC_ENABLEMENT_TELEMETRY_PREFIX,
   type WorkspaceSyncEnablementTelemetryEvent,
 } from './workspace-sync-enablement-telemetry';
-import { createFileTestDb, createTestDb, openReadonlyFileTestDb } from './__tests__/test-db';
+import {
+  createFileTestDb,
+  createTestDb,
+  openReadonlyFileTestDb,
+  insertWorkspaceRow,
+} from './__tests__/test-db';
 
 const REMOTE = '44444444-4444-4444-8444-444444444444';
 const ORIGIN: OptionalTelemetryOrigin = {
@@ -36,12 +41,11 @@ describe('committed native cloud backup enablement', () => {
   let events: Map<string, WorkspaceSyncEnablementTelemetryEvent>;
 
   function seed(target: Database.Database): void {
-    target
-      .prepare(
-        `INSERT INTO workspaces (id,name,path,repo_uuid,created_at,last_opened_at)
-       VALUES (1,'PRIVATE_PROJECT_NAME','/private/managed/project','workspace-a',1,1)`
-      )
-      .run();
+    insertWorkspaceRow(target, 'PRIVATE_PROJECT_NAME', '/private/managed/project', 1, {
+      id: 1,
+      repo_uuid: 'workspace-a',
+      last_opened_at: 1,
+    });
   }
 
   function enable(target = db, remoteWorkspaceId = REMOTE) {

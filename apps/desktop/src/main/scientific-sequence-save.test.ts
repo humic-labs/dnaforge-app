@@ -8,7 +8,7 @@ vi.mock('./scientific-migration-recovery', () => ({
 }));
 import { serializeSequenceForInPlaceSave, type AnnotatedSequence } from '@waypoint/sequence-utils';
 import type { SequenceDocumentSaveInput } from '../shared/sequence-edit-lineage';
-import { createFileTestDb } from './__tests__/test-db';
+import { createFileTestDb, insertWorkspaceRow } from './__tests__/test-db';
 import { ScientificObjectStore } from './scientific-object-store';
 import { submitScientificWorkspace } from './scientific-workspace-service';
 import { actOnAcceptedScientificEntity } from './scientific-resource-lifecycle';
@@ -218,9 +218,8 @@ beforeEach(async () => {
   root = await realpath(root);
   path = join(root, 'sequence.gb');
   workspaceId = Number(
-    f.db
-      .prepare('INSERT INTO workspaces (name, path, repo_uuid, created_at) VALUES (?, ?, ?, ?)')
-      .run('Science', root, 'scientific-sequence-save', 1).lastInsertRowid
+    insertWorkspaceRow(f.db, 'Science', root, 1, { repo_uuid: 'scientific-sequence-save' })
+      .lastInsertRowid
   );
   f.db
     .prepare(

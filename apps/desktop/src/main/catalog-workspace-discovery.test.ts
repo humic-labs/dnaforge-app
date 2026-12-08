@@ -9,7 +9,7 @@ vi.mock('electron', () => ({
   BrowserWindow: { getAllWindows: () => [] },
 }));
 
-import { createTestDb } from './__tests__/test-db';
+import { createTestDb, insertWorkspaceRow } from './__tests__/test-db';
 import { ensureSchema } from './schema';
 import {
   ensureWorkspaceOwnerInDb,
@@ -29,12 +29,10 @@ describe('stored project timestamp repair', () => {
   it('normalizes an existing project row that has no repository directory', () => {
     const seconds = 1_785_000_000;
     const id = Number(
-      db
-        .prepare(
-          'INSERT INTO workspaces(name,path,repo_uuid,created_at,last_opened_at) VALUES(?,?,?,?,?)'
-        )
-        .run('DNAForge Samples', '/managed/old-sample/repo', 'old-sample', seconds, seconds)
-        .lastInsertRowid
+      insertWorkspaceRow(db, 'DNAForge Samples', '/managed/old-sample/repo', seconds, {
+        repo_uuid: 'old-sample',
+        last_opened_at: seconds,
+      }).lastInsertRowid
     );
 
     expect(normalizeExistingWorkspaceTimestamps(db, '/managed/old-sample/repo')).toBe(id);

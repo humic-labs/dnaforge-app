@@ -37,7 +37,7 @@ vi.mock('../../platform', () => ({
   }),
 }));
 
-import { createTestDb } from './test-db';
+import { createTestDb, insertWorkspaceRow } from './test-db';
 import { ensureSchema } from '../schema';
 import { registerDatabaseHandlers } from '../ipc/database';
 import { ensureSequenceIdentity } from '../../db/sequence-identity';
@@ -57,7 +57,7 @@ beforeEach(() => {
   ensureSchema(db, ':memory:');
   root = realpathSync(mkdtempSync(join(tmpdir(), 'catalog-ipc-authority-')));
   mkdirSync(join(root, '.forge'));
-  db.prepare('INSERT INTO workspaces(id,name,path,created_at) VALUES(7,?,?,1)').run('Owner', root);
+  insertWorkspaceRow(db, 'Owner', root, 1, { id: 7 });
   state.handlers.clear();
   state.calls.length = 0;
   state.sender = Object.assign(new EventEmitter(), { id: 43619 });

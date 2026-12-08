@@ -29,7 +29,7 @@ import {
   replicaPullStagingPrefix,
   type ReplicaPullJournalHandle,
 } from './workspace-sync-replica-journal';
-import { createTestDb } from './__tests__/test-db';
+import { createTestDb, insertWorkspaceRow } from './__tests__/test-db';
 
 const segArb = fc.stringMatching(/^[a-zA-Z0-9_-]{1,8}$/);
 const safeDottedSegArb = fc.oneof(
@@ -71,10 +71,11 @@ function seedBinding(
   remoteVersionId: string,
   remoteVersionNumber: number
 ): void {
-  db.prepare(
-    `INSERT INTO workspaces (id, name, path, repo_uuid, created_at, last_opened_at)
-     VALUES (1, 'Journal PBT', ?, 'workspace-a', 1, 1)`
-  ).run(repoPath);
+  insertWorkspaceRow(db, 'Journal PBT', repoPath, 1, {
+    id: 1,
+    repo_uuid: 'workspace-a',
+    last_opened_at: 1,
+  });
   db.prepare(
     `INSERT INTO workspace_sync_bindings (
        workspace_id, workspace_uuid, owner_account_id, remote_workspace_id, enabled,

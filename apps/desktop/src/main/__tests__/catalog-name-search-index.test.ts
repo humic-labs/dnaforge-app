@@ -26,7 +26,7 @@ vi.mock('../../platform', () => ({
 }));
 
 import { ensureSchema } from '../schema';
-import { createTestDb } from './test-db';
+import { createTestDb, insertWorkspaceRow } from './test-db';
 import {
   searchCatalogReferencesByName,
   searchMountedCatalogEntitiesByName,
@@ -68,19 +68,9 @@ beforeEach(() => {
   db = createTestDb();
   state.db = db;
   ensureSchema(db, ':memory:');
-  db.prepare('INSERT INTO workspaces (id, name, path, created_at) VALUES (?, ?, ?, 1)').run(
-    1,
-    'Alpha',
-    '/lab/1'
-  );
-  db.prepare('INSERT INTO workspaces (id, name, path, created_at) VALUES (?, ?, ?, 1)').run(
-    2,
-    'Beta',
-    '/lab/2'
-  );
-  db.prepare(
-    'INSERT INTO workspaces (id, name, path, created_at, archived_at) VALUES (3, ?, ?, 1, 2)'
-  ).run('Archived', '/lab/3');
+  insertWorkspaceRow(db, 'Alpha', '/lab/1', 1, { id: 1 });
+  insertWorkspaceRow(db, 'Beta', '/lab/2', 1, { id: 2 });
+  insertWorkspaceRow(db, 'Archived', '/lab/3', 1, { id: 3, archived_at: 2 });
 });
 
 afterEach(() => db.close());

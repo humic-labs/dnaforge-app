@@ -16,7 +16,7 @@ import type Database from 'better-sqlite3';
 
 import { MAX_FULL_TEXT_FILE_SIZE } from '../../shared/text-file-limits';
 import { ensureSchema } from '../schema';
-import { createTestDb } from './test-db';
+import { createTestDb, insertWorkspaceRow } from './test-db';
 
 vi.mock('electron', () => ({
   ipcMain: { handle: vi.fn() },
@@ -40,10 +40,7 @@ describe('workspace:listChildren', () => {
     root = mkdtempSync(join(tmpdir(), 'workspace-browser-'));
     mkdirSync(join(root, 'Strains'));
     writeFileSync(join(root, 'Strains', 'notes.txt'), 'notes');
-    db.prepare(
-      `INSERT INTO workspaces (id, name, path, created_at, last_opened_at)
-       VALUES (1, 'Lab', ?, 0, 0)`
-    ).run(root);
+    insertWorkspaceRow(db, 'Lab', root, 0, { id: 1, last_opened_at: 0 });
     db.prepare(
       `INSERT INTO catalog_entities
          (id, type, name, locator, storage_type, status, workspace_id, created_at, updated_at)
@@ -233,10 +230,7 @@ describe('workspace:listChildren', () => {
   });
 
   it('projects native artifact kinds from current bindings in the requested workspace', async () => {
-    db.prepare(
-      `INSERT INTO workspaces (id, name, path, created_at, last_opened_at)
-       VALUES (2, 'Other', ?, 0, 0)`
-    ).run(join(root, 'Other'));
+    insertWorkspaceRow(db, 'Other', join(root, 'Other'), 0, { id: 2, last_opened_at: 0 });
     db.prepare(
       `INSERT INTO lims_schema
          (id, kind, name, display_name, fields, created_at, updated_at)

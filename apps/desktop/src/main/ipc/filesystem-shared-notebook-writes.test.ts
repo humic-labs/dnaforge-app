@@ -52,7 +52,7 @@ vi.mock('@sentry/electron/main', () => ({ captureMessage: vi.fn(), captureExcept
 vi.mock('./database', () => ({ getDb: () => host.db }));
 
 import { ipcMain, BrowserWindow } from 'electron';
-import { createTestDb } from '../__tests__/test-db';
+import { createTestDb, insertWorkspaceRow } from '../__tests__/test-db';
 import { ensureSchema } from '../schema';
 import { registerFilesystemHandlers } from './filesystem';
 import {
@@ -127,11 +127,7 @@ beforeEach(async () => {
   packageRoot = join(root, 'Notebook');
   host.db = createTestDb();
   ensureSchema(host.db, ':memory:');
-  host.db
-    .prepare(
-      "INSERT INTO workspaces(id,name,path,repo_uuid,created_at) VALUES(7,'Notebook owner',?,'notebook-project',1)"
-    )
-    .run(root);
+  insertWorkspaceRow(host.db, 'Notebook owner', root, 1, { id: 7, repo_uuid: 'notebook-project' });
   const seeded = await publishNotebookPackageV2InMain({
     workspaceRoot: root,
     packageRoot,

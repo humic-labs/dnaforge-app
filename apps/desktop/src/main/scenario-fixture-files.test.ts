@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createTestDb } from './__tests__/test-db';
+import { createTestDb, insertWorkspaceRow } from './__tests__/test-db';
 import { registerScenarioFixtureFiles } from './scenario-fixture-files';
 import { ensureSchema } from './schema';
 
@@ -20,9 +20,7 @@ describe('registering scenario fixture files', () => {
     await writeFile(join(project, 'input', 'insert.fa'), '>insert\nGGCC\n');
     db = createTestDb();
     ensureSchema(db, ':memory:');
-    db.prepare(
-      "INSERT INTO workspaces (name, path, created_at, last_opened_at, access_mode) VALUES ('Scenario', ?, 1, 1, 'writable')"
-    ).run(project);
+    insertWorkspaceRow(db, 'Scenario', project, 1, { last_opened_at: 1, access_mode: 'writable' });
   });
 
   afterEach(async () => {

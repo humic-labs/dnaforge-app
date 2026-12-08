@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createFileTestDb, openFileTestDb } from './__tests__/test-db';
+import { createFileTestDb, openFileTestDb, insertWorkspaceRow } from './__tests__/test-db';
 import { ensureSchema } from './schema';
 import { withRendererEntitySql } from './renderer-entity-sql';
 import { linkCatalogEntitiesInDb } from './catalog-association-commands';
@@ -72,12 +72,8 @@ beforeEach(async () => {
   mkdirSync(root);
   const other = join(fixture.tmpDir, 'other');
   mkdirSync(other);
-  transport.db
-    .prepare('INSERT INTO workspaces(id,name,path,repo_uuid,created_at) VALUES(?,?,?,?,1)')
-    .run(7, 'Owner', root, 'project-one');
-  transport.db
-    .prepare('INSERT INTO workspaces(id,name,path,repo_uuid,created_at) VALUES(?,?,?,?,1)')
-    .run(8, 'Other', other, 'project-two');
+  insertWorkspaceRow(transport.db, 'Owner', root, 1, { id: 7, repo_uuid: 'project-one' });
+  insertWorkspaceRow(transport.db, 'Other', other, 1, { id: 8, repo_uuid: 'project-two' });
   document = await molecularDocumentFixture();
   document.history[0].snapshot.source.artifactEntityId = 'source';
   document.history[0].snapshot.source.artifactRevisionId = 'sha256:source-revision';

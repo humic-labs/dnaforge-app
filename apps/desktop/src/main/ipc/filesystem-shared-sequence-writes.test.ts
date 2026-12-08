@@ -126,7 +126,7 @@ vi.mock('../sequence-package-revision-publication', async (original) => {
 });
 
 import { ipcMain, BrowserWindow } from 'electron';
-import { createTestDb } from '../__tests__/test-db';
+import { createTestDb, insertWorkspaceRow } from '../__tests__/test-db';
 import { ensureSchema } from '../schema';
 import { configureSavedFileBlobRoot } from '../saved-file-sources';
 import { nativeDocuments } from '../features/native-documents';
@@ -173,11 +173,7 @@ beforeEach(async () => {
   await writeFile(source, 'sequence bytes');
   host.db = createTestDb();
   ensureSchema(host.db, ':memory:');
-  host.db
-    .prepare(
-      "INSERT INTO workspaces(id,name,path,repo_uuid,created_at) VALUES (7,'Owner',?,'project',1)"
-    )
-    .run(root);
+  insertWorkspaceRow(host.db, 'Owner', root, 1, { id: 7, repo_uuid: 'project' });
   host.db
     .prepare(
       "INSERT INTO catalog_entities(id,type,name,locator,storage_type,workspace_id,created_at,updated_at) VALUES ('document','sequence','Sequence',?,'file',7,1,1)"
@@ -287,9 +283,7 @@ describe('shared role admission at actual sequence publication IPC owners', () =
   it('refuses ambiguous active ownership of the same physical workspace', async () => {
     const alias = join(root, 'second-owner');
     await symlink(root, alias);
-    host
-      .db!.prepare("INSERT INTO workspaces(name,path,created_at) VALUES ('Other',?,1)")
-      .run(alias);
+    insertWorkspaceRow(host.db!, 'Other', alias, 1);
     await expect(invoke('restore')).rejects.toThrow(/one active writable owning project/i);
     expect(host.publications).not.toHaveBeenCalled();
   });

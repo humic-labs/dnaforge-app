@@ -14,7 +14,7 @@ import { MANAGED_SEQUENCE_DOCUMENT_FIELD } from '@waypoint/scientific-artifacts/
 import { archiveLimsEntityInDb, registerLimsEntityInDb, restoreLimsEntityInDb } from '../lims';
 import { repairMissingAuthoritySequenceArchives } from '../lims-missing-authority-repair';
 import { ensureSchema } from '../schema';
-import { createTestDb } from './test-db';
+import { createTestDb, insertWorkspaceRow } from './test-db';
 
 const DEFECT_ACTOR = 'workspace-reconcile-missing-authority';
 
@@ -27,12 +27,10 @@ beforeEach(() => {
   ensureSchema(db, ':memory:');
   root = mkdtempSync(join(tmpdir(), 'lims-missing-authority-repair-'));
   workspaceId = Number(
-    db
-      .prepare(
-        `INSERT INTO workspaces (name, path, repo_uuid, created_at, last_opened_at)
-         VALUES ('Repair project', ?, ?, 1, 1)`
-      )
-      .run(root, `repair-project:${root}`).lastInsertRowid
+    insertWorkspaceRow(db, 'Repair project', root, 1, {
+      repo_uuid: `repair-project:${root}`,
+      last_opened_at: 1,
+    }).lastInsertRowid
   );
 });
 

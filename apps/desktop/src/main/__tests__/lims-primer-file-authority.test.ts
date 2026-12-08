@@ -26,7 +26,7 @@ vi.mock('electron', () => ({
 }));
 vi.mock('../ipc/database', () => ({ getDb: () => state.db! }));
 
-import { createTestDb } from './test-db';
+import { createTestDb, insertWorkspaceRow } from './test-db';
 import { ensureSchema } from '../schema';
 import { registerLimsIpcHandlers, registerLimsEntityInDb } from '../lims';
 import {
@@ -48,9 +48,7 @@ describe('generic Registry IPC respects primer file authority', () => {
     state.root = mkdtempSync(join(tmpdir(), 'dnaforge-lims-primer-authority-'));
     state.db = createTestDb();
     ensureSchema(state.db, ':memory:');
-    state.db
-      .prepare('INSERT INTO workspaces(id,name,path,created_at) VALUES(7,?,?,1)')
-      .run('Primer fixture', state.root);
+    insertWorkspaceRow(state.db, 'Primer fixture', state.root, 1, { id: 7 });
     state.handlers.clear();
     registerLimsIpcHandlers();
     path = join(state.root, 'Canonical.primer.json');
@@ -210,9 +208,7 @@ describe('generic Registry IPC respects primer file authority', () => {
       fields: { sequence: { mode: 'inline', bases: 'ATCG', length: 4, topology: 'linear' } },
       workspaceId: 7,
     });
-    state
-      .db!.prepare('INSERT INTO workspaces(id,name,path,created_at) VALUES(8,?,?,1)')
-      .run('Other', join(state.root, 'Other'));
+    insertWorkspaceRow(state.db!, 'Other', join(state.root, 'Other'), 1, { id: 8 });
     const release = await acquireWorkspaceSyncMutationLease(state.root);
     const pending = invoke('lims:updateEntity', { id: 'moving-oligo', name: 'Bypass' });
     await Promise.resolve();
@@ -232,9 +228,7 @@ describe('generic Registry IPC respects primer file authority', () => {
       fields: { sequence: { mode: 'inline', bases: 'ATCG', length: 4, topology: 'linear' } },
       workspaceId: 7,
     });
-    state
-      .db!.prepare('INSERT INTO workspaces(id,name,path,created_at) VALUES(8,?,?,1)')
-      .run('Other', join(state.root, 'Other'));
+    insertWorkspaceRow(state.db!, 'Other', join(state.root, 'Other'), 1, { id: 8 });
     await expect(
       invoke('lims:updateEntity', { id: 'owned-oligo', workspaceId: 8 })
     ).rejects.toThrow('REGISTRY_OWNER_REQUIRES_NATIVE_LIFECYCLE');

@@ -23,7 +23,7 @@ import {
   MANAGED_WORKSPACE_MARKER,
   BENCHLING_MIGRATION_WORKSPACE_MARKER,
 } from '../shared/workspace-git-types';
-import { createFileTestDb } from './__tests__/test-db';
+import { createFileTestDb, insertWorkspaceRow } from './__tests__/test-db';
 import { ensureSchema } from './schema';
 import { createNativeSequenceWorkingCopies } from './native-sequence-working-copies';
 import { NativeDocumentWorkspaces } from './native-document-workspaces';
@@ -90,9 +90,8 @@ async function publicationFixture(kind: 'legacy' | 'accepted', fileLocator = fal
     annotations: [],
   });
   const workspaceId = Number(
-    f.db
-      .prepare('INSERT INTO workspaces(name,path,repo_uuid,created_at) VALUES(?,?,?,1)')
-      .run('History proof', root, 'history-current-proof').lastInsertRowid
+    insertWorkspaceRow(f.db, 'History proof', root, 1, { repo_uuid: 'history-current-proof' })
+      .lastInsertRowid
   );
   f.db
     .prepare(

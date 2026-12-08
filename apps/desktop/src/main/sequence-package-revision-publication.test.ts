@@ -9,7 +9,7 @@ import type { PairwiseSessionAlignmentResult } from '@waypoint/api-client';
 import { EventEmitter } from 'node:events';
 import { ipcMain } from 'electron';
 import { getLimsRegistryPreviewInDb, queryLimsEntitiesInDb, registerLimsIpcHandlers } from './lims';
-import { createTestDb, openFileTestDb } from './__tests__/test-db';
+import { createTestDb, openFileTestDb, insertWorkspaceRow } from './__tests__/test-db';
 import { ensureSchema } from './schema';
 import { registerLimsEntityInsideTx, seedLimsBuiltinsInDb } from './lims-engine-core';
 import {
@@ -843,11 +843,7 @@ async function registeredPackage(
   const beforeMarker = serializeSequencePackageDocument(initial.document);
   await writeFile(paths.metaPath, beforeMarker);
   await writeFile(paths.productPath, beforeProduct);
-  db.prepare('INSERT INTO workspaces(id,name,path,repo_uuid,created_at) VALUES(1,?,?,?,1)').run(
-    'Existing home',
-    root,
-    REGISTERED_HOME
-  );
+  insertWorkspaceRow(db, 'Existing home', root, 1, { id: 1, repo_uuid: REGISTERED_HOME });
   db.prepare(
     `INSERT INTO workspace_sync_bindings(workspace_id,workspace_uuid,owner_account_id,owner_org_id,remote_workspace_id,enabled,access_role,created_at,updated_at) VALUES(1,?,?,?,?,0,'editor',1,1)`
   ).run(REGISTERED_HOME, REGISTERED_ACCOUNT, REGISTERED_ORG, REGISTERED_REMOTE);

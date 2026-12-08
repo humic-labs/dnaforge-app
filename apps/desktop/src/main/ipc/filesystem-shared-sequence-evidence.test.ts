@@ -124,7 +124,7 @@ vi.mock('@sentry/electron/main', () => ({ captureMessage: vi.fn(), captureExcept
 vi.mock('./database', () => ({ getDb: () => host.db }));
 
 import { ipcMain, BrowserWindow } from 'electron';
-import { createTestDb } from '../__tests__/test-db';
+import { createTestDb, insertWorkspaceRow } from '../__tests__/test-db';
 import { ensureSchema } from '../schema';
 import { updateWorkspaceSyncAccessRecord } from '../workspace-sync-access-record';
 import { registerFilesystemHandlers } from './filesystem';
@@ -234,11 +234,7 @@ beforeEach(async () => {
   );
   host.db = createTestDb();
   ensureSchema(host.db, ':memory:');
-  host.db
-    .prepare(
-      "INSERT INTO workspaces(id,name,path,repo_uuid,created_at) VALUES(7,'Evidence owner',?,'evidence-project',1)"
-    )
-    .run(root);
+  insertWorkspaceRow(host.db, 'Evidence owner', root, 1, { id: 7, repo_uuid: 'evidence-project' });
   host.db
     .prepare(
       `INSERT INTO workspace_sync_bindings(workspace_id,workspace_uuid,owner_account_id,remote_workspace_id,enabled,access_role,access_source,shared_with_others,created_at,updated_at)
@@ -843,9 +839,10 @@ describe('native alignment query attachments', () => {
     const foreignPath = join(foreignRoot, 'clone-1.fasta');
     await mkdir(foreignRoot);
     await writeFile(foreignPath, '>foreign\nAACC\n');
-    host
-      .db!.prepare('INSERT INTO workspaces(id,name,path,repo_uuid,created_at) VALUES(8,?,?,?,1)')
-      .run('Foreign owner', foreignRoot, 'foreign-evidence-owner');
+    insertWorkspaceRow(host.db!, 'Foreign owner', foreignRoot, 1, {
+      id: 8,
+      repo_uuid: 'foreign-evidence-owner',
+    });
     role('editor');
     const before = await snapshot();
     await expect(

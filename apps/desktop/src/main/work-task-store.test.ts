@@ -6,7 +6,7 @@ import { cp, mkdir, readFile, readdir, realpath } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
-import { createFileTestDb, openFileTestDb } from './__tests__/test-db';
+import { createFileTestDb, openFileTestDb, insertWorkspaceRow } from './__tests__/test-db';
 import { ensureSchema } from './schema';
 import {
   finishWorkPlacement,
@@ -31,9 +31,7 @@ it('publishes a task once, retains completion after restart and refuses unscoped
     ensureSchema(f.db, f.dbPath);
     const root = join(await realpath(f.tmpDir), 'project');
     await mkdir(root);
-    f.db
-      .prepare('INSERT INTO workspaces (name,path,repo_uuid,created_at) VALUES (?,?,?,?)')
-      .run('Bench', root, 'work-project', 1);
+    insertWorkspaceRow(f.db, 'Bench', root, 1, { repo_uuid: 'work-project' });
     const input = { workspaceRoot: root, taskId: '0daa5320-ed9d-4fbd-acbc-e669d60d5c6a' };
     const create = {
       ...input,
@@ -130,9 +128,7 @@ it('recovers accepted notebook creation and finishes only after its independent 
   try {
     ensureSchema(f.db, f.dbPath);
     await mkdir(root);
-    f.db
-      .prepare('INSERT INTO workspaces(name,path,repo_uuid,created_at) VALUES (?,?,?,1)')
-      .run('Records', root, 'records');
+    insertWorkspaceRow(f.db, 'Records', root, 1, { repo_uuid: 'records' });
     const notebook = await native.create({
       title: 'Certificate log',
       workspaceRoot: root,
@@ -202,9 +198,7 @@ it('cuts a series and creates its successor in one accepted version, including e
     ensureSchema(f.db, f.dbPath);
     const root = join(await realpath(f.tmpDir), 'project');
     await mkdir(root);
-    f.db
-      .prepare('INSERT INTO workspaces(name,path,repo_uuid,created_at) VALUES(?,?,?,1)')
-      .run('Runs', root, 'runs');
+    insertWorkspaceRow(f.db, 'Runs', root, 1, { repo_uuid: 'runs' });
     const date = (day: string) => ({ kind: 'day' as const, date: day, zone: 'America/New_York' });
     const rule = {
       frequency: 'daily' as const,

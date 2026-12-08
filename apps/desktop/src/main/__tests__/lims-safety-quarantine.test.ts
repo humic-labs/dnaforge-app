@@ -15,7 +15,7 @@ import {
   reconcileLegacyLimsSafetyQuarantine,
 } from '../lims-safety-quarantine';
 import { ensureSchema } from '../schema';
-import { createTestDb } from './test-db';
+import { createTestDb, insertWorkspaceRow } from './test-db';
 
 const testRoots: string[] = [];
 const LEGACY_EVENT_CREATED_AT_MS = Date.parse('2026-07-08T00:00:00.000Z');
@@ -576,12 +576,10 @@ function tempRoot(prefix: string): string {
 
 function insertWorkspace(db: Database.Database, root: string): number {
   const workspaceId = Number(
-    db
-      .prepare(
-        `INSERT INTO workspaces (name, path, repo_uuid, created_at, last_opened_at)
-         VALUES ('Historical workspace', ?, ?, 1, 1)`
-      )
-      .run(root, `historical-repo:${root}`).lastInsertRowid
+    insertWorkspaceRow(db, 'Historical workspace', root, 1, {
+      repo_uuid: `historical-repo:${root}`,
+      last_opened_at: 1,
+    }).lastInsertRowid
   );
   return workspaceId;
 }

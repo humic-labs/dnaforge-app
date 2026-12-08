@@ -25,7 +25,7 @@ import {
 } from '../workspace-sync-reconcile-runtime';
 import { buildWorkspaceSyncSnapshot } from '../workspace-sync-snapshotter';
 import { recordWorkspaceSyncReplicaFiles } from '../workspace-sync-replica-files';
-import { createTestDb } from './test-db';
+import { createTestDb, insertWorkspaceRow } from './test-db';
 
 const WORKSPACE = '8a4d99e9-2347-4d04-a447-d3070f7a7f9a';
 const BASE_ID = '54a53fed-2b63-44c8-a26e-b0fb7e1788d2';
@@ -91,10 +91,11 @@ describe('a conflict choice authorizes only the exact package contents reviewed'
       )
     );
     writeFileSync(join(repo, PRODUCT), genbank('acgtacgt'));
-    db.prepare(
-      `INSERT INTO workspaces (id, name, path, repo_uuid, created_at, last_opened_at)
-                VALUES (1, 'Shared', ?, 'workspace-a', 1, 1)`
-    ).run(repo);
+    insertWorkspaceRow(db, 'Shared', repo, 1, {
+      id: 1,
+      repo_uuid: 'workspace-a',
+      last_opened_at: 1,
+    });
     const snapshot = async () =>
       (
         await buildWorkspaceSyncSnapshot(db, {

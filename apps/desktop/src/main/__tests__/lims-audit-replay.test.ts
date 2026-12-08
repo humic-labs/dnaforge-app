@@ -5,7 +5,7 @@ import { join } from 'path';
 import Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ensureSchema } from '../schema';
-import { createTestDb } from './test-db';
+import { createTestDb, insertWorkspaceRow } from './test-db';
 import {
   archiveLimsEntityInDb,
   backfillLimsRegistryIdsInDb,
@@ -199,11 +199,7 @@ function projectionSnapshot(database: Database.Database): Record<string, unknown
 }
 
 function insertWorkspace(database: Database.Database, name: string, workspaceRoot: string): number {
-  return Number(
-    database
-      .prepare(`INSERT INTO workspaces (name, path, created_at) VALUES (?, ?, ?)`)
-      .run(name, workspaceRoot, Date.now()).lastInsertRowid
-  );
+  return Number(insertWorkspaceRow(database, name, workspaceRoot, Date.now()).lastInsertRowid);
 }
 
 describe(' rebuildLimsProjection byte-parity gate', () => {

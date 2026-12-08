@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import type Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createTestDb } from './__tests__/test-db';
+import { createTestDb, insertWorkspaceRow } from './__tests__/test-db';
 import { ensureSchema } from './schema';
 import { ensureSequenceIndexInDb } from './sequence-index-command';
 import {
@@ -33,8 +33,8 @@ beforeEach(() => {
   root = realpathSync(mkdtempSync(join(tmpdir(), 'sequence-index-authority-')));
   other = join(root, 'other-project');
   mkdirSync(other);
-  db.prepare('INSERT INTO workspaces(id,name,path,created_at) VALUES(7,?,?,1)').run('Owner', root);
-  db.prepare('INSERT INTO workspaces(id,name,path,created_at) VALUES(8,?,?,1)').run('Other', other);
+  insertWorkspaceRow(db, 'Owner', root, 1, { id: 7 });
+  insertWorkspaceRow(db, 'Other', other, 1, { id: 8 });
   file = join(root, 'sample.fa');
   writeFileSync(file, '>Disk name\nACGTACGT\n');
   addCatalog('document-a', file, 7);

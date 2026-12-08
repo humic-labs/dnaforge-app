@@ -4,7 +4,7 @@ import type { ToolExecutionOptions } from 'ai';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createTestDb } from './test-db';
+import { createTestDb, insertWorkspaceRow } from './test-db';
 import { rememberOriginalDefaultProject } from '../original-default-project';
 import { ensureSchema } from '../schema';
 import {
@@ -58,9 +58,11 @@ beforeEach(() => {
   db = createTestDb();
   ensureSchema(db, ':memory:');
   projectRoot = mkdtempSync(join(tmpdir(), 'lims-agent-contracts-'));
-  db.prepare(
-    "INSERT INTO workspaces (id, name, path, repo_uuid, created_at, access_mode) VALUES (1, 'My Project', ?, 'original-project', 1, 'writable')"
-  ).run(projectRoot);
+  insertWorkspaceRow(db, 'My Project', projectRoot, 1, {
+    id: 1,
+    repo_uuid: 'original-project',
+    access_mode: 'writable',
+  });
   rememberOriginalDefaultProject(db, 1);
   operations.queryLimsEntities.mockImplementation(async (input) =>
     queryLimsEntitiesInDb(db, input)

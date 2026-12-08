@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type Database from 'better-sqlite3';
-import { createTestDb } from './__tests__/test-db';
+import { createTestDb, insertWorkspaceRow } from './__tests__/test-db';
 import { seedOriginalProjectFixture } from './__tests__/original-project-fixture';
 import { ensureSchema } from './schema';
 import {
@@ -65,10 +65,7 @@ describe('Registry projection create idempotency', () => {
 
   it('refuses a reused identity in another home without writing', () => {
     const first = register();
-    db.prepare('INSERT INTO workspaces (id, name, path, created_at) VALUES (99, ?, ?, 1)').run(
-      'Another home',
-      '/another-home'
-    );
+    insertWorkspaceRow(db, 'Another home', '/another-home', 1, { id: 99 });
     expect(() => register({ ...input, workspaceId: 99 })).toThrow(/identity.*project/i);
     expect(limsEntityFromRow(getEntityRowById(db, first.id))).toEqual(first);
   });

@@ -35,7 +35,7 @@ vi.mock('../../lib/analytics', async (importActual) => ({
   trackRendererEvent: vi.fn(),
 }));
 
-import { createTestDb } from '../../main/__tests__/test-db';
+import { createTestDb, insertWorkspaceRow } from '../../main/__tests__/test-db';
 import { ensureSchema } from '../../main/schema';
 import { registerDatabaseHandlers } from '../../main/ipc/database';
 import { createClient } from '../../shared/ipc-contract';
@@ -83,9 +83,10 @@ beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), 'waypoint-notebook-relocation-'));
   state.db = createTestDb();
   ensureSchema(state.db, ':memory:');
-  state.db
-    .prepare('INSERT INTO workspaces(id,name,path,repo_uuid,created_at) VALUES(7,?,?,?,1)')
-    .run('Relocation regression fixture', root, 'relocation-workspace');
+  insertWorkspaceRow(state.db, 'Relocation regression fixture', root, 1, {
+    id: 7,
+    repo_uuid: 'relocation-workspace',
+  });
   state.handlers.clear();
   registerDatabaseHandlers(() => state.db!);
   registerLimsIpcHandlers();

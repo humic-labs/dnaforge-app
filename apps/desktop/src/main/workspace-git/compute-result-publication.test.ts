@@ -9,7 +9,7 @@ vi.mock('electron', () => ({
 }));
 vi.mock('../analytics', () => ({ trackEvent: vi.fn() }));
 
-import { createFileTestDb, openFileTestDb } from '../__tests__/test-db';
+import { createFileTestDb, openFileTestDb, insertWorkspaceRow } from '../__tests__/test-db';
 import { ensureSchema } from '../schema';
 import {
   captureComputeResultJob,
@@ -25,9 +25,7 @@ beforeEach(() => {
   ensureSchema(file.db, file.dbPath);
   root = join(realpathSync(file.tmpDir), 'project');
   mkdirSync(root);
-  file.db
-    .prepare('INSERT INTO workspaces(name,path,created_at,repo_uuid) VALUES (?,?,?,?)')
-    .run('Owned project', root, 1, randomUUID());
+  insertWorkspaceRow(file.db, 'Owned project', root, 1, { repo_uuid: randomUUID() });
 });
 
 afterEach(() => file.cleanup());

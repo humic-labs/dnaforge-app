@@ -51,7 +51,7 @@ import {
   setWorkspaceSyncEnabled,
   type WorkspaceSyncActionRuntime,
 } from '../workspace-sync-actions';
-import { createTestDb } from './test-db';
+import { createTestDb, insertWorkspaceRow } from './test-db';
 
 const ACCOUNT_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const ACCOUNT_B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
@@ -128,10 +128,11 @@ describe('workspace sync account binding across credential renewal ', () => {
   beforeEach(() => {
     db = createTestDb();
     ensureSchema(db, ':memory:');
-    db.prepare(
-      `INSERT INTO workspaces (id, name, path, repo_uuid, created_at, last_opened_at)
-       VALUES (1, 'Project A', '/managed/workspace-a/repo', 'workspace-a', 100, 100)`
-    ).run();
+    insertWorkspaceRow(db, 'Project A', '/managed/workspace-a/repo', 100, {
+      id: 1,
+      repo_uuid: 'workspace-a',
+      last_opened_at: 100,
+    });
     server = new FakeClaimServer();
     server.tokens.set('token-a-1', ACCOUNT_A);
     server.tokens.set('token-a-2', ACCOUNT_A);

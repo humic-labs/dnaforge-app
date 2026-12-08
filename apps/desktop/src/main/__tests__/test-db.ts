@@ -66,3 +66,26 @@ export function createFileTestDb(
     },
   };
 }
+
+export function insertWorkspaceRow(
+  db: Database.Database,
+  name: string,
+  path: string,
+  createdAt: number,
+  fields: {
+    id?: number;
+    repo_uuid?: string | null;
+    origin_path?: string | null;
+    last_opened_at?: number | null;
+    archived_at?: number | null;
+    trashed_at?: number | null;
+    access_mode?: string;
+  } = {}
+): Database.RunResult {
+  const row = { name, path, created_at: createdAt, ...fields };
+  const columns = Object.keys(row).map((column) => `"${column.replaceAll('"', '""')}"`);
+  const placeholders = columns.map(() => '?').join(', ');
+  return db
+    .prepare(`INSERT INTO workspaces (${columns.join(', ')}) VALUES (${placeholders})`)
+    .run(...Object.values(row));
+}

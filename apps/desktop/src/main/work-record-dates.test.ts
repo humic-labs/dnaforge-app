@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
 import { queryWorkTasks } from './work-task-store';
-import { createFileTestDb, openFileTestDb } from './__tests__/test-db';
+import { createFileTestDb, openFileTestDb, insertWorkspaceRow } from './__tests__/test-db';
 import { ensureSchema } from './schema';
 import { defineLimsSchemaInsideTx, registerLimsEntityInsideTx } from './lims-engine-core';
 import { withAgentProjectScope } from './registered-project-authority';
@@ -22,9 +22,7 @@ it('projects only opted-in dates from readable records and preserves an ambiguou
     const root = join(await realpath(f.tmpDir), 'project');
     await mkdir(root);
     const workspace = Number(
-      f.db
-        .prepare('INSERT INTO workspaces(name,path,repo_uuid,created_at) VALUES (?,?,?,1)')
-        .run('Dates', root, 'owner').lastInsertRowid
+      insertWorkspaceRow(f.db, 'Dates', root, 1, { repo_uuid: 'owner' }).lastInsertRowid
     );
     const entity = f.db.transaction(() => {
       const schema = defineLimsSchemaInsideTx(f.db, {

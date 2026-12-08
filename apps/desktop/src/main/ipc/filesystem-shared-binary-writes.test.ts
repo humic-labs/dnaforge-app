@@ -60,7 +60,7 @@ vi.mock('@sentry/electron/main', () => ({ captureMessage: vi.fn(), captureExcept
 vi.mock('./database', () => ({ getDb: () => host.db }));
 
 import { ipcMain, BrowserWindow } from 'electron';
-import { createTestDb } from '../__tests__/test-db';
+import { createTestDb, insertWorkspaceRow } from '../__tests__/test-db';
 import { ensureSchema } from '../schema';
 import { registerFilesystemHandlers } from './filesystem';
 import { updateWorkspaceSyncAccessRecord } from '../workspace-sync-access-record';
@@ -87,11 +87,7 @@ beforeEach(async () => {
   root = await realpath(await mkdtemp(join(tmpdir(), 'shared-binary-publication-')));
   host.db = createTestDb();
   ensureSchema(host.db, ':memory:');
-  host.db
-    .prepare(
-      "INSERT INTO workspaces(id,name,path,repo_uuid,created_at) VALUES(7,'Binary owner',?,'binary-project',1)"
-    )
-    .run(root);
+  insertWorkspaceRow(host.db, 'Binary owner', root, 1, { id: 7, repo_uuid: 'binary-project' });
   host.db
     .prepare(
       `INSERT INTO workspace_sync_bindings(workspace_id,workspace_uuid,owner_account_id,remote_workspace_id,enabled,access_role,access_source,shared_with_others,created_at,updated_at)

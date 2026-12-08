@@ -28,7 +28,7 @@ import {
 import type { GenomicLayerOperationState } from '@waypoint/genome-data';
 import { canonicalJson } from '../shared/canonical-json';
 
-import { createFileTestDb } from './__tests__/test-db';
+import { createFileTestDb, insertWorkspaceRow } from './__tests__/test-db';
 import { ensureSchema } from './schema';
 import { listSavedFileVersions, restoreSavedFileSource } from './saved-file-sources';
 import { savedFileWorkspace } from './saved-file-publication';
@@ -160,11 +160,7 @@ it.each(['current', 'legacy'])(
     const f = await fixture(),
       db = f.dependencies.database(),
       repo = randomUUID();
-    db.prepare('INSERT INTO workspaces(name,path,repo_uuid,created_at) VALUES(?,?,?,1)').run(
-      'Project',
-      f.root,
-      repo
-    );
+    insertWorkspaceRow(db, 'Project', f.root, 1, { repo_uuid: repo });
     await mkdir(join(f.root, '.git'));
     await writeFile(
       join(f.root, MANAGED_WORKSPACE_MARKER),

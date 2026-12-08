@@ -18,7 +18,7 @@ vi.mock('../auth/session-store', () => ({
   getActiveStoredSession: vi.fn(async () => null),
 }));
 import type Database from 'better-sqlite3';
-import { createTestDb, openFileTestDb } from './test-db';
+import { createTestDb, openFileTestDb, insertWorkspaceRow } from './test-db';
 import { ensureSchema } from '../schema';
 import { registerLimsEntityInDb } from '../lims';
 import { bindCatalogEntityFileInDb } from '../catalog-file-binding';
@@ -214,7 +214,7 @@ describe('relocateEntityFile IPC orchestration', () => {
     testDb.pragma('foreign_keys = ON');
     ensureSchema(testDb, ':memory:');
     ws = mkdtempSync(join(tmpdir(), 'reloc-ipc-'));
-    testDb.prepare(`INSERT INTO workspaces (id,name,path,created_at) VALUES (1,'W',?,0)`).run(ws);
+    insertWorkspaceRow(testDb, 'W', ws, 0, { id: 1 });
     oldPath = join(ws, 'old.gb');
     newPath = join(ws, 'moved.gb');
     writeFileSync(oldPath, 'LOCUS old\n//\n');
@@ -576,9 +576,7 @@ describe('relocateEntityFile IPC orchestration', () => {
     const result = await relocateEntityFile({ workspaceRoot: ws, oldPath, newPath });
     if (result.delivery?.status !== 'pending') throw new Error('Delivery receipt missing');
     testDb.prepare('UPDATE workspaces SET path=? WHERE id=1').run(join(ws, 'old-registration'));
-    testDb
-      .prepare("INSERT INTO workspaces (id,name,path,created_at) VALUES (2,'Replacement',?,0)")
-      .run(ws);
+    insertWorkspaceRow(testDb, 'Replacement', ws, 0, { id: 2 });
     materializeSpy.mockClear();
     await expect(retryRelocationDelivery({ receiptId: result.delivery.receiptId })).rejects.toThrow(
       'RELOCATE_DELIVERY_BINDING_CHANGED'

@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { createTestDb } from './__tests__/test-db';
+import { createTestDb, insertWorkspaceRow } from './__tests__/test-db';
 import { ensureSchema } from './schema';
 import { registerLimsEntityInsideTx, updateLimsEntityInsideTx } from './lims-engine-core';
 import { queryLimsRegistrySummariesInDb } from './lims-registry-projection';
@@ -14,9 +14,7 @@ it('uses each accepted schema for native date queries and keeps an untouched imp
   try {
     ensureSchema(db, ':memory:');
     const workspaceId = Number(
-      db
-        .prepare('INSERT INTO workspaces(name,path,created_at) VALUES(?,?,?)')
-        .run('Dates', '/projects/dates', 1).lastInsertRowid
+      insertWorkspaceRow(db, 'Dates', '/projects/dates', 1).lastInsertRowid
     );
     const schema = {
       schemaId: 'date-schema',

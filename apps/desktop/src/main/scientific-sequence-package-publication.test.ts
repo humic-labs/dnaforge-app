@@ -44,7 +44,7 @@ import {
   serializeSequencePackageDocument,
 } from '../db/sequence-package';
 import { prepareSequenceUserAttachmentMutation } from '../db/sequence-package-user-attachment-mutation';
-import { createFileTestDb } from './__tests__/test-db';
+import { createFileTestDb, insertWorkspaceRow } from './__tests__/test-db';
 import { ScientificObjectStore } from './scientific-object-store';
 import { submitScientificWorkspace } from './scientific-workspace-service';
 import { withEnrolledSequencePackagePublication } from './scientific-sequence-package-publication';
@@ -105,9 +105,8 @@ it('accepts native binary attachments, item Restore and retained evidence togeth
   });
   const marker = serializeSequencePackageDocument(document);
   const workspaceId = Number(
-    f.db
-      .prepare('INSERT INTO workspaces(name,path,repo_uuid,created_at) VALUES(?,?,?,1)')
-      .run('Project', root, 'native-package-proof').lastInsertRowid
+    insertWorkspaceRow(f.db, 'Project', root, 1, { repo_uuid: 'native-package-proof' })
+      .lastInsertRowid
   );
   f.db
     .prepare(
@@ -323,9 +322,8 @@ async function acceptedQueryFixture(sourceKind: 'accepted' | 'unversioned') {
     })
   );
   const workspaceId = Number(
-    f.db
-      .prepare('INSERT INTO workspaces(name,path,repo_uuid,created_at) VALUES(?,?,?,1)')
-      .run('Query proof', root, 'accepted-query-proof').lastInsertRowid
+    insertWorkspaceRow(f.db, 'Query proof', root, 1, { repo_uuid: 'accepted-query-proof' })
+      .lastInsertRowid
   );
   f.db
     .prepare(
@@ -566,9 +564,9 @@ it.each(['accepted', 'unversioned'] as const)(
       cold = createFileTestDb('cold-query-materialization');
       ensureSchema(cold.db, cold.dbPath);
       const coldWorkspace = Number(
-        cold.db
-          .prepare('INSERT INTO workspaces(name,path,repo_uuid,created_at) VALUES(?,?,?,1)')
-          .run('Cold query proof', f.root, 'accepted-query-proof').lastInsertRowid
+        insertWorkspaceRow(cold.db, 'Cold query proof', f.root, 1, {
+          repo_uuid: 'accepted-query-proof',
+        }).lastInsertRowid
       );
       const restored = new ScientificObjectStore(cold.db, coldWorkspace);
       expect(

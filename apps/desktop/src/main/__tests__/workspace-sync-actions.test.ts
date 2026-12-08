@@ -66,7 +66,7 @@ import {
   withWorkspaceSyncReplacementSourceQuiesced,
   type WorkspaceSyncActionRuntime,
 } from '../workspace-sync-actions';
-import { createTestDb } from './test-db';
+import { createTestDb, insertWorkspaceRow } from './test-db';
 import type { StoredSession } from '../auth/session-store';
 import type { DesktopSyncClient } from '../desktop-sync-client';
 
@@ -611,10 +611,11 @@ function serverClaim(input: {
 }
 
 function seedWorkspace(db: Database.Database): void {
-  db.prepare(
-    `INSERT INTO workspaces (id, name, path, repo_uuid, created_at, last_opened_at)
-     VALUES (1, 'Project A', '/managed/workspace-a/repo', 'workspace-a', 100, 100)`
-  ).run();
+  insertWorkspaceRow(db, 'Project A', '/managed/workspace-a/repo', 100, {
+    id: 1,
+    repo_uuid: 'workspace-a',
+    last_opened_at: 100,
+  });
 }
 
 function seedBinding(

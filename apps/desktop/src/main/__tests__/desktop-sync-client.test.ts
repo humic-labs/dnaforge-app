@@ -7,7 +7,7 @@ vi.mock('@sentry/electron/main', () => ({
   captureMessage: vi.fn(),
 }));
 
-import { createTestDb } from './test-db';
+import { createTestDb, insertWorkspaceRow } from './test-db';
 import { ensureSchema } from '../schema';
 import { readWorkspaceSyncStatus } from '../workspace-sync-status';
 import {
@@ -450,10 +450,11 @@ describe('desktop sync client', () => {
         db.prepare(
           `INSERT INTO workspace_sync_device (id, device_id, created_at, updated_at) VALUES (1, 'device-a', 1, 1)`
         ).run();
-        db.prepare(
-          `INSERT INTO workspaces (id, name, path, repo_uuid, created_at, last_opened_at)
-        VALUES (1, 'Project', '/managed/workspace-a/repo', 'workspace-a', 1, 1)`
-        ).run();
+        insertWorkspaceRow(db, 'Project', '/managed/workspace-a/repo', 1, {
+          id: 1,
+          repo_uuid: 'workspace-a',
+          last_opened_at: 1,
+        });
         db.prepare(
           `INSERT INTO workspace_sync_bindings (
         workspace_id, workspace_uuid, owner_account_id, remote_workspace_id,

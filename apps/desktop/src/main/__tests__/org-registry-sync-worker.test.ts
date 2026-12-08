@@ -22,7 +22,7 @@ vi.mock('../auth/auth-config', () => ({
   getRedirectScheme: vi.fn(() => 'dnaforge-dev'),
 }));
 import { ensureSchema } from '../schema';
-import { createTestDb } from './test-db';
+import { createTestDb, insertWorkspaceRow } from './test-db';
 import { DesktopSyncClientError } from '../desktop-sync-client';
 import { enqueueOrgRegistryMutation, readOrgRegistryCache } from '../org-registry-sync-cache';
 import {
@@ -787,9 +787,10 @@ describe('saved registered records retain one canonical identity', () => {
     const engine = await import('../lims-engine-core');
     const lifecycle = await import('../lims-entity-lifecycle');
     const crypto = await import('node:crypto');
-    dbA
-      .prepare('INSERT INTO workspaces(id,name,path,repo_uuid,created_at) VALUES(1,?,?,?,1)')
-      .run('Existing home', '/tmp/fixture-registered-record-unit-home', HOME);
+    insertWorkspaceRow(dbA, 'Existing home', '/tmp/fixture-registered-record-unit-home', 1, {
+      id: 1,
+      repo_uuid: HOME,
+    });
     dbA
       .prepare(
         `INSERT INTO workspace_sync_bindings

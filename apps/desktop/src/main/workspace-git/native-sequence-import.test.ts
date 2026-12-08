@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 
 import type Database from 'better-sqlite3';
 import { restoreSavedFileSource } from '../saved-file-sources';
-import { createTestDb } from '../__tests__/test-db';
+import { createTestDb, insertWorkspaceRow } from '../__tests__/test-db';
 import { ensureSchema } from '../schema';
 import {
   importContentIntoWorkspaceRoot,
@@ -49,11 +49,7 @@ describe('importSequenceContentIntoWorkspaceRoot ', () => {
     workspaceRoot = join(scratchRoot, 'workspace');
     managedRoot = join(scratchRoot, 'managed-workspaces');
     mkdirSync(workspaceRoot, { recursive: true });
-    db.prepare('INSERT INTO workspaces (name, path, created_at) VALUES (?, ?, ?)').run(
-      'workspace',
-      workspaceRoot,
-      Date.now()
-    );
+    insertWorkspaceRow(db, 'workspace', workspaceRoot, Date.now());
   });
 
   afterEach(() => {

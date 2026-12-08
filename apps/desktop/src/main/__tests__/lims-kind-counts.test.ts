@@ -9,7 +9,7 @@ vi.mock('electron', () => ({
   app: { getPath: vi.fn(() => '/tmp'), getVersion: vi.fn(() => '1.0.0'), exit: vi.fn() },
 }));
 
-import { createTestDb } from './test-db';
+import { createTestDb, insertWorkspaceRow } from './test-db';
 import { ensureSchema } from '../schema';
 import {
   countLimsEntitiesByKindInDb,
@@ -41,18 +41,8 @@ afterEach(() => db.close());
 
 describe('Registry counts under schema-defined kinds', () => {
   it('counts custom kinds across real workspaces, retains built-in zeros, and excludes archived rows', () => {
-    db.prepare('INSERT INTO workspaces(id,name,path,created_at) VALUES(?,?,?,?)').run(
-      7,
-      'One',
-      '/projects/count-test-one',
-      1
-    );
-    db.prepare('INSERT INTO workspaces(id,name,path,created_at) VALUES(?,?,?,?)').run(
-      8,
-      'Two',
-      '/projects/count-test-two',
-      1
-    );
+    insertWorkspaceRow(db, 'One', '/projects/count-test-one', 1, { id: 7 });
+    insertWorkspaceRow(db, 'Two', '/projects/count-test-two', 1, { id: 8 });
     db.transaction(() => {
       for (const [id, workspaceId] of [
         ['custom-one', 7],
@@ -84,12 +74,7 @@ describe('Registry counts under schema-defined kinds', () => {
   it('applies developer-source exclusions while retaining application-owned custom records', () => {
     const sourceRoot = '/development/count-test-assets';
     rememberDeveloperImportSourceRootsInDb(db, [sourceRoot]);
-    db.prepare('INSERT INTO workspaces(id,name,path,created_at) VALUES(?,?,?,?)').run(
-      7,
-      'Developer import source',
-      sourceRoot,
-      1
-    );
+    insertWorkspaceRow(db, 'Developer import source', sourceRoot, 1, { id: 7 });
     db.transaction(() => {
       registerLimsEntityInsideTx(db, {
         id: 'source-custom',

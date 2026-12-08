@@ -11,7 +11,7 @@ vi.mock('electron', () => ({
   },
 }));
 
-import { createTestDb } from './__tests__/test-db';
+import { createTestDb, insertWorkspaceRow } from './__tests__/test-db';
 import { ensureSchema } from './schema';
 import {
   acquireWorkspaceMutationShared,
@@ -472,10 +472,12 @@ describe('workspace-sync mutation leases, database fence, and write admission pr
     try {
       ensureSchema(db, ':memory:');
       const wsRoot = '/tmp/dnaforge-admission-ws';
-      db.prepare(
-        `INSERT INTO workspaces (id, name, path, created_at, access_mode, archived_at, trashed_at)
-         VALUES (1, 'WS', ?, 1, 'writable', NULL, NULL)`
-      ).run(wsRoot);
+      insertWorkspaceRow(db, 'WS', wsRoot, 1, {
+        id: 1,
+        access_mode: 'writable',
+        archived_at: null,
+        trashed_at: null,
+      });
 
       fc.assert(
         fc.property(

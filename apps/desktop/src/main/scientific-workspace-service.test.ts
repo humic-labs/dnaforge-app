@@ -23,7 +23,7 @@ import {
   scientificIdentityPath,
   serializeScientificHistory,
 } from '@waypoint/scientific-objects';
-import { createFileTestDb, openFileTestDb } from './__tests__/test-db';
+import { createFileTestDb, openFileTestDb, insertWorkspaceRow } from './__tests__/test-db';
 import { ScientificObjectStore } from './scientific-object-store';
 import {
   buildPrimerArtifact,
@@ -121,9 +121,8 @@ async function fixture() {
   const root = join(f.tmpDir, 'project');
   await mkdir(root);
   const workspaceId = Number(
-    f.db
-      .prepare('INSERT INTO workspaces (name, path, repo_uuid, created_at) VALUES (?, ?, ?, ?)')
-      .run('Science', root, 'scientific-project', 1).lastInsertRowid
+    insertWorkspaceRow(f.db, 'Science', root, 1, { repo_uuid: 'scientific-project' })
+      .lastInsertRowid
   );
   const store = new ScientificObjectStore(f.db, workspaceId);
   const submit = (request: Parameters<typeof submitScientificWorkspace>[0]['request']) =>
@@ -1528,9 +1527,8 @@ describe('scientific workspace operation owner', () => {
     expect(await readFile(join(f.root, path), 'utf8')).toBe(later);
     const protectedBefore = f.store.exportHistory();
     const nested = Number(
-      f.db
-        .prepare('INSERT INTO workspaces(name,path,created_at) VALUES (?,?,1)')
-        .run('Independent nested owner', join(f.root, 'primers')).lastInsertRowid
+      insertWorkspaceRow(f.db, 'Independent nested owner', join(f.root, 'primers'), 1)
+        .lastInsertRowid
     );
     const pendingName = serializePrimerArtifact(
       await revisePrimerArtifactContent(JSON.parse(later), {
@@ -2873,9 +2871,7 @@ describe('scientific workspace operation owner', () => {
       f.submit({ operationId: 'escape', expectedHead: head, source: { kind: 'working-files' } })
     ).rejects.toThrow(/workspace|symbolic/i);
     expect(f.store.read().head).toBe(head);
-    f.db
-      .prepare('INSERT INTO workspaces (name, path, repo_uuid, created_at) VALUES (?, ?, ?, ?)')
-      .run('Nested', join(f.root, 'nested'), 'nested', 1);
+    insertWorkspaceRow(f.db, 'Nested', join(f.root, 'nested'), 1, { repo_uuid: 'nested' });
     await expect(
       f.submit({
         operationId: 'nested',

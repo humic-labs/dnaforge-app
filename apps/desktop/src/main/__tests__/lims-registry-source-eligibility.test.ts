@@ -9,7 +9,7 @@ vi.mock('electron', () => ({
   app: { getPath: vi.fn(() => '/tmp'), getVersion: vi.fn(() => '1.0.0'), exit: vi.fn() },
 }));
 
-import { createTestDb } from './test-db';
+import { createTestDb, insertWorkspaceRow } from './test-db';
 import { ensureSchema } from '../schema';
 import { registerLimsEntityInsideTx, seedLimsBuiltinsInDb } from '../lims-engine-core';
 import {
@@ -39,9 +39,7 @@ afterEach(() => db.close());
 
 function workspace(path: string, access: 'writable' | 'reference' = 'writable'): number {
   return Number(
-    db
-      .prepare('INSERT INTO workspaces(name,path,created_at,access_mode) VALUES(?,?,?,?)')
-      .run(path, path, Date.now(), access).lastInsertRowid
+    insertWorkspaceRow(db, path, path, Date.now(), { access_mode: access }).lastInsertRowid
   );
 }
 

@@ -7,7 +7,7 @@ import {
   BENCHLING_MIGRATION_WORKSPACE_MARKER,
   MANAGED_WORKSPACE_MARKER,
 } from '../shared/workspace-git-types';
-import { createTestDb } from './__tests__/test-db';
+import { createTestDb, insertWorkspaceRow } from './__tests__/test-db';
 import {
   clearDialogGrantedPathsForTest,
   registerDialogWritablePath,
@@ -50,11 +50,7 @@ describe('managed project root identity', () => {
     await mkdir(join(repo, '.git'), { recursive: true });
     await mkdir(join(repo, marker.path, '..'), { recursive: true });
     await writeFile(join(repo, marker.path), `${JSON.stringify(marker.body)}\n`);
-    db.prepare('INSERT INTO workspaces(name,path,repo_uuid,created_at) VALUES(?,?,?,1)').run(
-      uuid,
-      repo,
-      uuid
-    );
+    insertWorkspaceRow(db, uuid, repo, 1, { repo_uuid: uuid });
     return repo;
   }
 
@@ -116,11 +112,7 @@ describe('managed project root identity', () => {
       `${JSON.stringify(benchlingMarker(uuid).body)}\n`
     );
     await symlink(elsewhere, join(repo, '.dnaforge', 'migration'), 'dir');
-    db.prepare('INSERT INTO workspaces(name,path,repo_uuid,created_at) VALUES(?,?,?,1)').run(
-      uuid,
-      repo,
-      uuid
-    );
+    insertWorkspaceRow(db, uuid, repo, 1, { repo_uuid: uuid });
 
     await expect(resolveProjectRootInMain({ path: repo }, { db, managedRootDir })).rejects.toThrow(
       'PROJECT_ROOT_INVALID: The project identity or repository structure is missing.'
@@ -131,11 +123,7 @@ describe('managed project root identity', () => {
     const uuid = '6b0f2c47-5f0e-4d1e-9a3b-0d3c1a2b5005';
     const repo = join(managedRootDir, uuid, 'repo');
     await mkdir(join(repo, '.git'), { recursive: true });
-    db.prepare('INSERT INTO workspaces(name,path,repo_uuid,created_at) VALUES(?,?,?,1)').run(
-      uuid,
-      repo,
-      uuid
-    );
+    insertWorkspaceRow(db, uuid, repo, 1, { repo_uuid: uuid });
 
     await expect(resolveProjectRootInMain({ path: repo }, { db, managedRootDir })).rejects.toThrow(
       'PROJECT_ROOT_INVALID: The project identity or repository structure is missing.'
@@ -167,11 +155,7 @@ describe('managed project root identity', () => {
       join(repo, MANAGED_WORKSPACE_MARKER),
       `${JSON.stringify({ schema: 1, workspaceUuid: uuid })}\n`
     );
-    db.prepare('INSERT INTO workspaces(name,path,repo_uuid,created_at) VALUES(?,?,?,1)').run(
-      uuid,
-      repo,
-      uuid
-    );
+    insertWorkspaceRow(db, uuid, repo, 1, { repo_uuid: uuid });
 
     await expect(resolveProjectRootInMain({ path: repo }, { db, managedRootDir })).rejects.toThrow(
       'PROJECT_ROOT_INVALID: The content directory does not match its project identity.'
@@ -181,11 +165,7 @@ describe('managed project root identity', () => {
   it('allows spreadsheet and import-set records only when asked and still refuses project identity', async () => {
     const repo = join(root, 'sheet-project');
     await mkdir(join(repo, '.git'), { recursive: true });
-    db.prepare('INSERT INTO workspaces(name,path,repo_uuid,created_at) VALUES(?,?,?,1)').run(
-      'sheet',
-      repo,
-      '6b0f2c47-5f0e-4d1e-9a3b-0d3c1a2b5010'
-    );
+    insertWorkspaceRow(db, 'sheet', repo, 1, { repo_uuid: '6b0f2c47-5f0e-4d1e-9a3b-0d3c1a2b5010' });
     const records = [
       join(repo, '.waypoint/sheet-sync/d788e456-ebdf-4672-818c-d5e6a1ff99b4.json'),
       join(repo, '.waypoint/sheet-sync/snapshots/abc123.json'),

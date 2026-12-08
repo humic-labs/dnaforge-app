@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import type Database from 'better-sqlite3';
-import { createTestDb } from '../__tests__/test-db';
+import { createTestDb, insertWorkspaceRow } from '../__tests__/test-db';
 import { ensureSchema } from '../schema';
 import {
   activatePreparedQuickLookDestinationWorkspace,
@@ -178,10 +178,7 @@ describe('createEmptyManagedWorkspace  onboarding)', () => {
   });
 
   it('does not mistake a developer source folder for an existing original project', async () => {
-    db.prepare('INSERT INTO workspaces (name, path, created_at) VALUES (?, ?, 1)').run(
-      'Test fixtures',
-      join(tmp, 'test-fixtures')
-    );
+    insertWorkspaceRow(db, 'Test fixtures', join(tmp, 'test-fixtures'), 1);
     const original = await createEmptyManagedWorkspace(
       'My Project',
       { db, managedRootDir: managedRoot },

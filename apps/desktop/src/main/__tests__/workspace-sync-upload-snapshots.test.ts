@@ -38,7 +38,7 @@ import type {
   WorkspaceSyncSnapshot,
   WorkspaceSyncUploadCapture,
 } from '../workspace-sync-snapshotter';
-import { createTestDb } from './test-db';
+import { createTestDb, insertWorkspaceRow } from './test-db';
 import {
   WORKSPACE_SYNC_RECOVERY_RETENTION_MS,
   type WorkspaceSyncRecoveryCandidateReceipt,
@@ -53,10 +53,11 @@ describe('durable workspace sync upload snapshots', () => {
     stagingRoot = mkdtempSync(join(tmpdir(), 'dnaforge-workspace-sync-snapshot-'));
     db = createTestDb();
     ensureSchema(db, ':memory:');
-    db.prepare(
-      `INSERT INTO workspaces (id, name, path, repo_uuid, created_at, last_opened_at)
-       VALUES (1, 'Project A', '/managed/workspace-a/repo', 'workspace-a', 1, 1)`
-    ).run();
+    insertWorkspaceRow(db, 'Project A', '/managed/workspace-a/repo', 1, {
+      id: 1,
+      repo_uuid: 'workspace-a',
+      last_opened_at: 1,
+    });
     db.prepare(
       `INSERT INTO workspace_sync_queue (
          id, workspace_id, operation, status, attempt_count, created_at, updated_at

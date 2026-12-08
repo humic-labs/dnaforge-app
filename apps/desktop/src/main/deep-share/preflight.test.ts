@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import type Database from 'better-sqlite3';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ensureSchema } from '../schema';
-import { createTestDb } from '../__tests__/test-db';
+import { createTestDb, insertWorkspaceRow } from '../__tests__/test-db';
 import { buildDeepSharePreflight, DeepSharePreflightError } from './preflight';
 
 describe('buildDeepSharePreflight', () => {
@@ -157,11 +157,13 @@ describe('buildDeepSharePreflight', () => {
 });
 
 function seedWorkspace(db: Database.Database, path: string): void {
-  db.prepare(
-    `INSERT INTO workspaces
-     (id, name, path, repo_uuid, archived_at, trashed_at, created_at, last_opened_at)
-     VALUES (1, 'Project', ?, 'workspace-1', NULL, NULL, 1, 1)`
-  ).run(path);
+  insertWorkspaceRow(db, 'Project', path, 1, {
+    id: 1,
+    repo_uuid: 'workspace-1',
+    archived_at: null,
+    trashed_at: null,
+    last_opened_at: 1,
+  });
   db.prepare(
     `INSERT INTO workspace_sync_bindings
      (workspace_id, workspace_uuid, owner_account_id, owner_org_id, remote_workspace_id,

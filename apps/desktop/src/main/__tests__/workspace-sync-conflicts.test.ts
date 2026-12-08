@@ -31,7 +31,7 @@ import {
   bindWorkspaceSyncObservationSink,
   type WorkspaceSyncObservation,
 } from '../workspace-sync-observation';
-import { createTestDb } from './test-db';
+import { createTestDb, insertWorkspaceRow } from './test-db';
 
 const REMOTE_WORKSPACE_ID = '8a4d99e9-2347-4d04-a447-d3070f7a7f9a';
 const REMOTE_BASE_ID = '54a53fed-2b63-44c8-a26e-b0fb7e1788d2';
@@ -470,10 +470,11 @@ function seedMergeConflict(db: Database.Database, id: string): void {
 }
 
 function seedConflictedWorkspace(db: Database.Database): void {
-  db.prepare(
-    `INSERT INTO workspaces (id, name, path, repo_uuid, created_at, last_opened_at)
-     VALUES (1, 'Local Project', '/managed/local/repo', 'workspace-a', 1, 1)`
-  ).run();
+  insertWorkspaceRow(db, 'Local Project', '/managed/local/repo', 1, {
+    id: 1,
+    repo_uuid: 'workspace-a',
+    last_opened_at: 1,
+  });
   db.prepare(
     `INSERT INTO workspace_sync_bindings (
       workspace_id, workspace_uuid, owner_account_id, remote_workspace_id, enabled,

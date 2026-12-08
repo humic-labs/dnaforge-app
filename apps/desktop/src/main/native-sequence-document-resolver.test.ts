@@ -12,7 +12,7 @@ import {
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import type Database from 'better-sqlite3';
-import { createTestDb } from './__tests__/test-db';
+import { createTestDb, insertWorkspaceRow } from './__tests__/test-db';
 import { ensureSchema } from './schema';
 import { registerLimsEntityInDb } from './lims';
 import {
@@ -42,9 +42,7 @@ beforeEach(async () => {
   ensureSchema(db, ':memory:');
   root = await realpath(await mkdtemp(join(tmpdir(), 'native-document-resolver-')));
   workspaceId = Number(
-    db
-      .prepare(`INSERT INTO workspaces (name,path,created_at,last_opened_at) VALUES ('Test',?,1,1)`)
-      .run(root).lastInsertRowid
+    insertWorkspaceRow(db, 'Test', root, 1, { last_opened_at: 1 }).lastInsertRowid
   );
   roots = [root];
   resolve = createNativeSequenceDocumentResolver({ db: () => db, workspaceRoots: () => roots });
@@ -297,11 +295,7 @@ describe('native managed-package working-copy binding', () => {
       if (change === 'workspace identity') {
         db.prepare('UPDATE workspaces SET path=? WHERE id=?').run(root + '-previous', workspaceId);
         const replacementId = Number(
-          db
-            .prepare(
-              "INSERT INTO workspaces(name,path,created_at,last_opened_at) VALUES ('Replacement',?,1,1)"
-            )
-            .run(root).lastInsertRowid
+          insertWorkspaceRow(db, 'Replacement', root, 1, { last_opened_at: 1 }).lastInsertRowid
         );
         db.prepare('UPDATE catalog_entity_files SET workspace_id=? WHERE entity_id=?').run(
           replacementId,

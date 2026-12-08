@@ -17,7 +17,7 @@ vi.mock('electron', () => ({
   app: { getPath: () => '/tmp', getVersion: () => 'test' },
   dialog: { showErrorBox: vi.fn() },
 }));
-import { createFileTestDb } from './__tests__/test-db';
+import { createFileTestDb, insertWorkspaceRow } from './__tests__/test-db';
 import { ensureSchema } from './schema';
 import { MarkdownNotebookImporter } from './markdown-notebook-import';
 import { notebookPackagePaths } from '../db/notebook-package';
@@ -37,9 +37,10 @@ beforeEach(async () => {
   fixture = createFileTestDb('markdown-lifecycle');
   ensureSchema(fixture.db, fixture.dbPath);
   root = await realpath(fixture.tmpDir);
-  fixture.db
-    .prepare('INSERT INTO workspaces(id,name,path,repo_uuid,created_at) VALUES(7,?,?,?,1)')
-    .run('Markdown lifecycle', root, 'markdown-lifecycle');
+  insertWorkspaceRow(fixture.db, 'Markdown lifecycle', root, 1, {
+    id: 7,
+    repo_uuid: 'markdown-lifecycle',
+  });
   importer = createImporter();
 });
 afterEach(async () => {

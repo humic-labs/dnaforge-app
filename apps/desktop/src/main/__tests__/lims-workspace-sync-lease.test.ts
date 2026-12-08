@@ -41,7 +41,7 @@ import {
   notifyRendererDatabaseStatementSettled,
 } from '../workspace-sync-database-fence';
 import { readLimsAuditExportRowsFromWorkspace } from '../lims-git-export';
-import { createTestDb } from './test-db';
+import { createTestDb, insertWorkspaceRow } from './test-db';
 
 describe('LIMS IPC workspace-sync mutation lease', () => {
   let db: Database.Database;
@@ -54,10 +54,11 @@ describe('LIMS IPC workspace-sync mutation lease', () => {
     ensureSchema(db, ':memory:');
     workspaceRoot = join(mkdtempSync(join(tmpdir(), 'lims-sync-lease-')), 'repo');
     mkdirSync(workspaceRoot);
-    db.prepare(
-      `INSERT INTO workspaces (id, name, path, repo_uuid, created_at, last_opened_at)
-       VALUES (1, 'Lease fixture', ?, 'workspace-a', 1, 1)`
-    ).run(workspaceRoot);
+    insertWorkspaceRow(db, 'Lease fixture', workspaceRoot, 1, {
+      id: 1,
+      repo_uuid: 'workspace-a',
+      last_opened_at: 1,
+    });
     registerLimsIpcHandlers();
   });
 
@@ -85,10 +86,11 @@ describe('LIMS IPC workspace-sync mutation lease', () => {
     if (!logTelemetry) throw new Error('lims:logTelemetry handler was not registered');
     const otherRoot = join(workspaceRoot, '..', 'z-other');
     mkdirSync(otherRoot);
-    db.prepare(
-      `INSERT INTO workspaces (id, name, path, repo_uuid, created_at, last_opened_at)
-       VALUES (2, 'Other workspace', ?, 'workspace-b', 1, 1)`
-    ).run(otherRoot);
+    insertWorkspaceRow(db, 'Other workspace', otherRoot, 1, {
+      id: 2,
+      repo_uuid: 'workspace-b',
+      last_opened_at: 1,
+    });
     const releaseOther = await acquireWorkspaceSyncMutationLease(otherRoot);
     const sender = Object.assign(new EventEmitter(), { id: 80 });
     let settled = false;
@@ -243,10 +245,11 @@ describe('LIMS IPC workspace-sync mutation lease', () => {
     const releasePull = await acquireWorkspaceSyncMutationLease(workspaceRoot);
     const secondWorkspaceRoot = join(mkdtempSync(join(tmpdir(), 'lims-sync-lease-b-')), 'repo');
     mkdirSync(secondWorkspaceRoot);
-    db.prepare(
-      `INSERT INTO workspaces (id, name, path, repo_uuid, created_at, last_opened_at)
-       VALUES (2, 'Second active workspace', ?, 'workspace-b', 1, 1)`
-    ).run(secondWorkspaceRoot);
+    insertWorkspaceRow(db, 'Second active workspace', secondWorkspaceRoot, 1, {
+      id: 2,
+      repo_uuid: 'workspace-b',
+      last_opened_at: 1,
+    });
     const ownerId = 77;
     const token = workspaceMutationCapabilities.issue(
       ownerId,
@@ -290,10 +293,11 @@ describe('LIMS IPC workspace-sync mutation lease', () => {
   it('admits source-scoped links to reference targets and rejects a different source owner', async () => {
     const workspaceRootB = join(mkdtempSync(join(tmpdir(), 'lims-sync-lease-b-')), 'repo');
     mkdirSync(workspaceRootB);
-    db.prepare(
-      `INSERT INTO workspaces (id, name, path, repo_uuid, created_at, last_opened_at)
-       VALUES (2, 'Lease fixture B', ?, 'workspace-b', 1, 1)`
-    ).run(workspaceRootB);
+    insertWorkspaceRow(db, 'Lease fixture B', workspaceRootB, 1, {
+      id: 2,
+      repo_uuid: 'workspace-b',
+      last_opened_at: 1,
+    });
     seedLimsBuiltinsInDb(db);
     const from = registerLimsEntityInDb(db, {
       kind: 'genome',

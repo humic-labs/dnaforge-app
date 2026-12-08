@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { claimNextWorkspaceSyncJob, enqueueWorkspaceSyncJob } from './workspace-sync-queue';
 import { readWorkspaceSyncStatus } from './workspace-sync-status';
 import { describeWorkspaceSyncDisplay } from '../features/auth/workspace-sync-display';
-import { createFileTestDb, openFileTestDb } from './__tests__/test-db';
+import { createFileTestDb, openFileTestDb, insertWorkspaceRow } from './__tests__/test-db';
 import { createTestDb } from './__tests__/test-db';
 import { ensureSchema } from './schema';
 import {
@@ -33,10 +33,11 @@ describe('durable renderer refresh pending state', () => {
   beforeEach(() => {
     db = createTestDb();
     ensureSchema(db, ':memory:');
-    db.prepare(
-      `INSERT INTO workspaces (id, name, path, repo_uuid, created_at, last_opened_at)
-       VALUES (1, 'Project A', '/managed/workspace-a/repo', 'workspace-a', 1, 1)`
-    ).run();
+    insertWorkspaceRow(db, 'Project A', '/managed/workspace-a/repo', 1, {
+      id: 1,
+      repo_uuid: 'workspace-a',
+      last_opened_at: 1,
+    });
     db.exec(
       `INSERT INTO workspace_sync_bindings (workspace_id, workspace_uuid, owner_account_id, remote_workspace_id, enabled, remote_latest_version_id, last_acked_local_head_sha, created_at, updated_at) VALUES (1, 'workspace-a', 'account-a', 'remote-a', 1, 'remote-version-b', 'head-b', 1, 1)`
     );
