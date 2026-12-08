@@ -61,10 +61,10 @@ import {
   readReadyOrgRegistryRecordMutations,
 } from './org-registry-record-sync';
 import {
-  replaceOrgRegistrySnapshot,
   enqueueOrgRegistryMutation,
   acknowledgeOrgRegistryMutation,
 } from './org-registry-sync-cache';
+import { seedOrgRegistrySnapshot } from './__tests__/org-registry-snapshot-fixture';
 
 vi.mock('electron', () => ({
   app: { getPath: () => '/tmp', getVersion: () => 'test' },
@@ -546,19 +546,13 @@ describe('main primer publication through real SQLite and saved files', () => {
       homeWorkspaceId: REMOTE,
     };
     const canonical = { ...payload, orgId: scope.orgId, revision: 1, archivedAt: null };
-    replaceOrgRegistrySnapshot(db, {
+    seedOrgRegistrySnapshot(db, {
       ...scope,
       cursor: 1,
       accessGeneration,
       now: 1,
       snapshot: {
-        idSchemes: [],
-        schemas: [],
-        schemaRevisions: [],
         entities: [canonical],
-        entityRevisions: [],
-        relationships: [],
-        placements: [],
       },
     });
     const sourceRevision = sha(await readFile(path));
@@ -1247,19 +1241,13 @@ describe('main primer publication through real SQLite and saved files', () => {
       name: 'Organization changed name',
       revision: 2,
     };
-    replaceOrgRegistrySnapshot(db, {
+    seedOrgRegistrySnapshot(db, {
       ...scope,
       cursor: 2,
       accessGeneration,
       now: 3,
       snapshot: {
-        idSchemes: [],
-        schemas: [],
-        schemaRevisions: [],
         entities: [canonical],
-        entityRevisions: [],
-        relationships: [],
-        placements: [],
       },
     });
     const checked = await readCheckedOrganizationRecordReview(
@@ -1370,19 +1358,13 @@ describe('main primer publication through real SQLite and saved files', () => {
     expect(await readFile(path)).toEqual(before);
     expect(entity().eventSeq).toBe(savedEvent);
     const regrant = `home-v1:${'9'.repeat(64)}`;
-    replaceOrgRegistrySnapshot(db, {
+    seedOrgRegistrySnapshot(db, {
       ...scope,
       cursor: 3,
       accessGeneration: regrant,
       now: 6,
       snapshot: {
-        idSchemes: [],
-        schemas: [],
-        schemaRevisions: [],
         entities: [{ ...request.review.canonical, name: 'Newer remote version', revision: 3 }],
-        entityRevisions: [],
-        relationships: [],
-        placements: [],
       },
     });
     db.prepare(

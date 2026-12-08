@@ -28,10 +28,10 @@ import { archiveLimsEntityInsideTx, revertLimsEntityInsideTx } from './lims-enti
 import type { PreparedOrganizationRegistryClaim } from '../shared/org-registry-sync';
 import { readCheckedOrganizationRecordReview } from './org-registry-record-review';
 import {
-  replaceOrgRegistrySnapshot,
   enqueueOrgRegistryMutation,
   acknowledgeOrgRegistryMutation,
 } from './org-registry-sync-cache';
+import { seedOrgRegistrySnapshot } from './__tests__/org-registry-snapshot-fixture';
 import {
   publishReviewedSequencePackageResolution,
   resumeReviewedSequencePackageResolution,
@@ -1768,15 +1768,9 @@ async function preparePackageResolution(f: Awaited<ReturnType<typeof registeredP
     archivedAt: null,
   };
   const snapshot = (entity: Record<string, unknown>) => ({
-    idSchemes: [],
-    schemas: [],
-    schemaRevisions: [],
     entities: [entity],
-    entityRevisions: [],
-    relationships: [],
-    placements: [],
   });
-  replaceOrgRegistrySnapshot(f.db, {
+  seedOrgRegistrySnapshot(f.db, {
     ...resolutionScope,
     cursor: 1,
     accessGeneration: resolutionGeneration,
@@ -1804,7 +1798,7 @@ async function preparePackageResolution(f: Awaited<ReturnType<typeof registeredP
       entity: canonical,
     },
   });
-  replaceOrgRegistrySnapshot(f.db, {
+  seedOrgRegistrySnapshot(f.db, {
     ...resolutionScope,
     cursor: 2,
     accessGeneration: resolutionGeneration,
@@ -1886,19 +1880,13 @@ describe('managed Keep saved retains approval before journal and settles exact o
       /access/
     );
     const generation = `home-v1:${'9'.repeat(64)}`;
-    replaceOrgRegistrySnapshot(publicationDb, {
+    seedOrgRegistrySnapshot(publicationDb, {
       ...resolutionScope,
       cursor: 3,
       accessGeneration: generation,
       now: 5,
       snapshot: {
-        idSchemes: [],
-        schemas: [],
-        schemaRevisions: [],
         entities: [{ ...request.review.canonical, revision: 3, name: 'Newer organization name' }],
-        entityRevisions: [],
-        relationships: [],
-        placements: [],
       },
     });
     publicationDb.prepare("UPDATE workspace_sync_bindings SET access_role='viewer'").run();
@@ -2048,19 +2036,13 @@ async function completeSequenceOrganizationChoice(
     revision: 2,
     archivedAt: archived ? 2200 : null,
   };
-  replaceOrgRegistrySnapshot(f.db, {
+  seedOrgRegistrySnapshot(f.db, {
     ...resolutionScope,
     cursor: 2,
     accessGeneration: resolutionGeneration,
     now: 4,
     snapshot: {
-      idSchemes: [],
-      schemas: [],
-      schemaRevisions: [],
       entities: [canonical],
-      entityRevisions: [],
-      relationships: [],
-      placements: [],
     },
   });
   const checked = await readCheckedOrganizationRecordReview(
@@ -2131,18 +2113,12 @@ describe('managed Use organization restores the complete approved saved package'
       choice.organizationSnapshot.markerContent
     );
     expect(f.publications()).toEqual([]);
-    replaceOrgRegistrySnapshot(f.db, {
+    seedOrgRegistrySnapshot(f.db, {
       ...resolutionScope,
       cursor: 3,
       accessGeneration: resolutionGeneration,
       now: 5,
       snapshot: {
-        idSchemes: [],
-        schemas: [],
-        schemaRevisions: [],
-        entityRevisions: [],
-        relationships: [],
-        placements: [],
         entities: [{ ...choice.request.review.canonical, revision: 3, archivedAt: null }],
       },
     });

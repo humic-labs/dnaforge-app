@@ -14,10 +14,10 @@ import {
   readOrgRegistryRecordDetails,
   readOrgRegistrySyncDetails,
   readPendingOrgRegistryMutations,
-  replaceOrgRegistrySnapshot,
   resolveOrgRegistryConflict,
   revokeOrgRegistryCache,
 } from '../org-registry-sync-cache';
+import { seedOrgRegistrySnapshot } from './org-registry-snapshot-fixture';
 import { createTestDb } from './test-db';
 
 const ORG = '20000000-0000-4000-8000-000000000001';
@@ -52,7 +52,7 @@ describe('organization Registry SQLite cache and outbox', () => {
   });
 
   it('replaces a bootstrap snapshot atomically and preserves multi-project placements', () => {
-    replaceOrgRegistrySnapshot(db, {
+    seedOrgRegistrySnapshot(db, {
       accessGeneration: 'scope-1',
       orgId: ORG,
       accountId: ACCOUNT,
@@ -60,10 +60,7 @@ describe('organization Registry SQLite cache and outbox', () => {
       snapshot: {
         idSchemes: [{ entityKind: '*', prefix: 'REG', padWidth: 6, nextValue: 2 }],
         schemas: [{ id: 'schema-1', name: 'strain' }],
-        schemaRevisions: [],
         entities: [{ id: ENTITY, registryId: 'REG-000001', name: 'MG1655', revision: 1 }],
-        entityRevisions: [],
-        relationships: [],
         placements: [
           { id: PLACEMENT, entityId: ENTITY, workspaceId: 'workspace-1', path: 'samples/a' },
           { id: 'placement-2', entityId: ENTITY, workspaceId: 'workspace-2', path: 'samples/a' },
@@ -103,18 +100,13 @@ describe('organization Registry SQLite cache and outbox', () => {
   });
 
   it('applies ordered events and removes a placement tombstone', () => {
-    replaceOrgRegistrySnapshot(db, {
+    seedOrgRegistrySnapshot(db, {
       accessGeneration: 'scope-1',
       orgId: ORG,
       accountId: ACCOUNT,
       cursor: 7,
       snapshot: {
-        idSchemes: [],
-        schemas: [],
-        schemaRevisions: [],
         entities: [{ id: ENTITY, registryId: 'REG-000001', name: 'Before', revision: 1 }],
-        entityRevisions: [],
-        relationships: [],
         placements: [{ id: PLACEMENT, entityId: ENTITY, workspaceId: 'workspace-1' }],
       },
       now: 100,
@@ -158,20 +150,12 @@ describe('organization Registry SQLite cache and outbox', () => {
   });
 
   it('replays schema definitions and their immutable revision history together', () => {
-    replaceOrgRegistrySnapshot(db, {
+    seedOrgRegistrySnapshot(db, {
       accessGeneration: 'scope-1',
       orgId: ORG,
       accountId: ACCOUNT,
       cursor: 2,
-      snapshot: {
-        idSchemes: [],
-        schemas: [],
-        schemaRevisions: [],
-        entities: [],
-        entityRevisions: [],
-        relationships: [],
-        placements: [],
-      },
+      snapshot: {},
       now: 100,
     });
 
@@ -211,20 +195,12 @@ describe('organization Registry SQLite cache and outbox', () => {
   });
 
   it('rejects an unknown event without advancing the durable cursor', () => {
-    replaceOrgRegistrySnapshot(db, {
+    seedOrgRegistrySnapshot(db, {
       accessGeneration: 'scope-1',
       orgId: ORG,
       accountId: ACCOUNT,
       cursor: 4,
-      snapshot: {
-        idSchemes: [],
-        schemas: [],
-        schemaRevisions: [],
-        entities: [],
-        entityRevisions: [],
-        relationships: [],
-        placements: [],
-      },
+      snapshot: {},
       now: 100,
     });
 
@@ -359,17 +335,11 @@ describe('organization Registry SQLite cache and outbox', () => {
 describe('scoped Registry access and durable mutation receipts', () => {
   const context = { orgId: ORG, accountId: ACCOUNT, clientId: 'desktop:scope' };
   const snapshot = {
-    idSchemes: [],
-    schemas: [],
-    schemaRevisions: [],
-    entityRevisions: [],
-    relationships: [],
-    placements: [],
     entities: [{ id: ENTITY, name: 'Existing' }],
   };
 
   it('advances identity-free scoped checkpoints and preserves queued work across access reset', () => {
-    replaceOrgRegistrySnapshot(db, {
+    seedOrgRegistrySnapshot(db, {
       ...context,
       accessGeneration: 'home-v1:first',
       cursor: 1,
@@ -422,7 +392,7 @@ describe('scoped Registry access and durable mutation receipts', () => {
     expect(readPendingOrgRegistryMutations(db, context)).toMatchObject([
       { mutationId: mutation.mutationId, payload: mutation.payload },
     ]);
-    replaceOrgRegistrySnapshot(db, {
+    seedOrgRegistrySnapshot(db, {
       ...context,
       accessGeneration: 'home-v1:second',
       cursor: 2,
@@ -435,7 +405,7 @@ describe('scoped Registry access and durable mutation receipts', () => {
   });
 
   it('keeps an exact durable mutation receipt after outbox removal and fences changed retries', () => {
-    replaceOrgRegistrySnapshot(db, {
+    seedOrgRegistrySnapshot(db, {
       ...context,
       accessGeneration: 'home-v1:first',
       cursor: 1,
@@ -520,7 +490,7 @@ describe('scoped Registry access and durable mutation receipts', () => {
     ).toThrow(/mutation id/i);
   });
   it('correlates relationship receipts to entityId rather than a nonexistent record id', () => {
-    replaceOrgRegistrySnapshot(db, {
+    seedOrgRegistrySnapshot(db, {
       ...context,
       accessGeneration: 'home-v1:first',
       cursor: 1,
@@ -585,14 +555,13 @@ describe('organization Registry scoped record details', () => {
       archivedAt: null,
       fields: { genotype: 'canonical' },
     };
-    replaceOrgRegistrySnapshot(db, {
+    seedOrgRegistrySnapshot(db, {
       orgId: ORG,
       accountId: ACCOUNT,
       cursor: 9,
       accessGeneration: 'scope-details',
       now: 100,
       snapshot: {
-        idSchemes: [],
         schemas: [
           {
             id: schemaId,

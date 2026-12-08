@@ -24,16 +24,6 @@ export type {
   OrgRegistryRemoteMutationReceipt,
 } from './org-registry-sync-types';
 
-export interface OrgRegistrySnapshotPayload {
-  idSchemes: unknown[];
-  schemas: unknown[];
-  schemaRevisions: unknown[];
-  entities: unknown[];
-  entityRevisions: unknown[];
-  relationships: unknown[];
-  placements: unknown[];
-}
-
 export interface OrgRegistryEventPayload {
   eventSeq: number;
   eventType: string;
@@ -91,7 +81,7 @@ export type CacheRecordType =
   | 'placement';
 
 const SNAPSHOT_RECORDS: ReadonlyArray<{
-  key: keyof OrgRegistrySnapshotPayload;
+  key: Exclude<keyof OrgRegistryCacheView, 'state'>;
   type: CacheRecordType;
 }> = [
   { key: 'idSchemes', type: 'id_scheme' },
@@ -102,44 +92,6 @@ const SNAPSHOT_RECORDS: ReadonlyArray<{
   { key: 'relationships', type: 'relationship' },
   { key: 'placements', type: 'placement' },
 ];
-
-export function replaceOrgRegistrySnapshot(
-  db: Database.Database,
-  input: {
-    orgId: string;
-    accountId: string;
-    clientId?: string;
-    cursor: number;
-    accessGeneration: string;
-    snapshot: OrgRegistrySnapshotPayload;
-    now: number;
-  }
-): void {
-  requireCursor(input.cursor);
-  requireOrgRegistryAccessGeneration(input.accessGeneration);
-  db.transaction(() => {
-    ensureState(db, input.orgId, input.accountId, input.clientId ?? 'desktop:local', input.now);
-    db.prepare(`DELETE FROM org_registry_cache WHERE org_id = ? AND account_id = ?`).run(
-      input.orgId,
-      input.accountId
-    );
-    for (const descriptor of SNAPSHOT_RECORDS) {
-      for (const raw of input.snapshot[descriptor.key]) {
-        const payload = requireRecord(raw, `Invalid ${descriptor.type} snapshot record.`);
-        upsertCacheRecord(db, {
-          orgId: input.orgId,
-          accountId: input.accountId,
-          type: descriptor.type,
-          id: recordId(descriptor.type, payload),
-          payload,
-          eventSeq: input.cursor,
-          now: input.now,
-        });
-      }
-    }
-    finishOrgRegistrySnapshotCache(db, input);
-  })();
-}
 
 export function applyOrgRegistryEventPage(
   db: Database.Database,

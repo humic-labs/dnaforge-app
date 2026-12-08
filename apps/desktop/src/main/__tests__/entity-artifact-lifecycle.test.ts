@@ -77,9 +77,9 @@ import {
   enqueueOrgRegistryMutation,
   markOrgRegistryMutationConflict,
   readPendingOrgRegistryMutations,
-  replaceOrgRegistrySnapshot,
   revokeOrgRegistryCache,
 } from '../org-registry-sync-cache';
+import { seedOrgRegistrySnapshot } from './org-registry-snapshot-fixture';
 
 let root: string;
 let path: string;
@@ -542,19 +542,13 @@ async function enrollSavedRecord(): Promise<Record<string, unknown> & { revision
     homeWorkspaceId: registeredRemoteHome,
   };
   const canonical = { ...payload, orgId: organizationScope.orgId, revision: 1, archivedAt: null };
-  replaceOrgRegistrySnapshot(db, {
+  seedOrgRegistrySnapshot(db, {
     ...organizationScope,
     cursor: 1,
     accessGeneration,
     now: 1,
     snapshot: {
-      idSchemes: [],
-      schemas: [],
-      schemaRevisions: [],
       entities: [canonical],
-      entityRevisions: [],
-      relationships: [],
-      placements: [],
     },
   });
   const sourceRevision = bytesSha256(await readFile(path, 'utf8'));
@@ -925,19 +919,13 @@ describe('checked registered-file review through the actual main action', () => 
       fields: { ...doc.fields, genotypeCanonical: 'recA1 remote' },
       revision: 2,
     };
-    replaceOrgRegistrySnapshot(host.db!, {
+    seedOrgRegistrySnapshot(host.db!, {
       ...organizationScope,
       cursor: 2,
       accessGeneration,
       now: 6,
       snapshot: {
-        idSchemes: [],
-        schemas: [],
-        schemaRevisions: [],
         entities: [remoteVersion],
-        entityRevisions: [],
-        relationships: [],
-        placements: [],
       },
     });
     markOrgRegistryMutationConflict(host.db!, {
@@ -1073,19 +1061,13 @@ function installResolutionCanonical(
   canonical: Record<string, unknown> & { revision: number },
   generation = accessGeneration
 ) {
-  replaceOrgRegistrySnapshot(host.db!, {
+  seedOrgRegistrySnapshot(host.db!, {
     ...organizationScope,
     cursor: canonical.revision,
     accessGeneration: generation,
     now: canonical.revision + 10,
     snapshot: {
-      idSchemes: [],
-      schemas: [],
-      schemaRevisions: [],
       entities: [canonical],
-      entityRevisions: [],
-      relationships: [],
-      placements: [],
     },
   });
 }
