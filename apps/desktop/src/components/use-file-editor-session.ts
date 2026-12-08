@@ -89,7 +89,7 @@ export function useFileEditorSession(document: EditorDocument, view: 'text' | 't
         readOnly: boolean,
         save: () => Promise<boolean>,
         snapshotOnly = false
-      ): DocumentLifecycleOwner {
+      ) {
         return {
           target: { kind: 'file', filePath },
           tabId,
@@ -100,7 +100,7 @@ export function useFileEditorSession(document: EditorDocument, view: 'text' | 't
           discard: () => {
             if (!snapshotOnly) document.discard();
           },
-        };
+        } satisfies DocumentLifecycleOwner;
       },
     };
   }, [document, view]);
