@@ -340,12 +340,14 @@ describe('LoadedViewer scoped RCSB regression', () => {
     expect(screen.queryByTestId('residue-A-1')).toBeNull();
   });
 
-  it.each([undefined, false])(
-    'always presents inline sequence with legacy visibility %s',
-    async (showSequenceViewer) => {
+  it.each([
+    [0, undefined], [0, false], [1, undefined], [1, false],
+  ] as const)(
+    'shows the inline sequence with persisted preference v%s and embed visibility %s',
+    async (version, showSequenceViewer) => {
       localStorage.setItem(
         'dnaforge:structure-viewer-preferences',
-        JSON.stringify({ state: { showSequenceByDefault: false }, version: 0 })
+        JSON.stringify({ state: { showSequenceByDefault: false }, version })
       );
       render(
         <LoadedViewer
