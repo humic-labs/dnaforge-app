@@ -6,13 +6,7 @@ export {
   SequenceSkeleton,
 } from './components';
 
-export {
-  useSequence,
-  useHighlight,
-  requestHighlight,
-  onHighlightRequest,
-  createHighlight,
-} from './hooks';
+export { useSequence } from './hooks';
 
 export { useSequenceStore } from './store';
 
