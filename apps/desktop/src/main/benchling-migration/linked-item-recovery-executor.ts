@@ -55,7 +55,7 @@ import {
 import {
   scientificSourceObjectSha256,
   type LinkedItemRecoveryDecodedObject,
-} from './linked-item-recovery-decoder';
+} from './recovered-source-object';
 import {
   buildLinkedItemRecoveryEvidence,
   resolveLinkedItemRecoveryLocation,

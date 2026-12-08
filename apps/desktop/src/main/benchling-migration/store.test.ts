@@ -13,7 +13,7 @@ import {
   type ValidationReport,
 } from '../../shared/benchling-migration';
 import { transitionMigrationRun } from './state-machine';
-import { scientificSourceObjectSha256 } from './linked-item-recovery-decoder';
+import { scientificSourceObjectSha256 } from './recovered-source-object';
 import { projectionSourceHash } from './projection';
 import {
   MigrationStore,
@@ -352,6 +352,48 @@ function makeReport(): ValidationReport {
 }
 
 describe('MigrationStore', () => {
+  it('uses a scientific fingerprint that ignores acquisition-only provenance', () => {
+    const base: SourceObject = {
+      id: 'seq_REQ123',
+      stableId: 'seq_REQ123',
+      sourceType: 'dna_sequence',
+      name: 'DNA',
+      aliases: [],
+      sourceUrl: 'https://benchling.com/org/f/lib_A/folder/seq_REQ123-dna',
+      sourcePath: 'A (seq_REQ123).gb',
+      attachmentHashes: [],
+      memberships: [],
+      metadata: {
+        nativeExport: { archiveSha256: 'first' },
+        linkedItemRecovery: { supplementaryExportSha256: 'first' },
+        nativeRecordClassification: {
+          classifierVersion: 'v1',
+          rawSha256: 'same',
+          rawAccess: { archivePartId: 'initial', entryPath: 'A (seq_REQ123).gb' },
+        },
+      },
+      content: { moleculeType: 'DNA', bases: 'ACGT', topology: 'linear', annotations: [] },
+      relationships: [],
+    };
+    const second = {
+      ...base,
+      sourcePath: 'renamed/A (seq_REQ123).gb',
+      metadata: {
+        nativeExport: { archiveSha256: 'second' },
+        linkedItemRecovery: { supplementaryExportSha256: 'second' },
+        nativeRecordClassification: {
+          classifierVersion: 'v1',
+          rawSha256: 'same',
+          rawAccess: {
+            archivePartId: 'supplemental',
+            entryPath: 'renamed/A (seq_REQ123).gb',
+          },
+        },
+      },
+    };
+    expect(scientificSourceObjectSha256(base)).toBe(scientificSourceObjectSha256(second));
+  });
+
   it('uses stable indexed keys between bounded batches while preserving durable order', async () => {
     const db = createTestDb();
     const store = new MigrationStore(db);
