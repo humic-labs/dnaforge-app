@@ -567,10 +567,10 @@ describe('desktop dev single-instance guard', () => {
   });
 
   it('reports stale-renderer only when CDP points at a renderer that cannot be reached', async () => {
-    const closedRenderer = rendererServer();
-    const rendererPort = await listen(closedRenderer, '127.0.0.1');
-    servers.pop();
-    await new Promise<void>((resolveClose) => closedRenderer.close(() => resolveClose()));
+    const unreachableRenderer = createServer((request) => request.socket.destroy());
+    const rendererPort =
+      (await listenIfAvailable(unreachableRenderer, '::')) ??
+      (await listen(unreachableRenderer, '127.0.0.1'));
 
     const debugPort = await listen(cdpServer(`http://localhost:${rendererPort}/`), '127.0.0.1');
 
