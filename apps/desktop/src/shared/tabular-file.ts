@@ -1,3 +1,4 @@
+import { columnIndexToLetter } from './spreadsheet-column';
 import { parseDelimitedRows } from './delimited-rows';
 export { parseDelimitedRows } from './delimited-rows';
 
@@ -52,8 +53,8 @@ export function parseTabularPreview(text: string, options: ParseOptions): Tabula
   const paddedRows = normalizedRows.map((row) => padRow(row, totalColumns));
   const hasHeader = inferHeaderRow(paddedRows);
   const headers = hasHeader
-    ? paddedRows[0].map((cell, index) => cell.trim() || columnLabel(index))
-    : Array.from({ length: totalColumns }, (_, index) => columnLabel(index));
+    ? paddedRows[0].map((cell, index) => cell.trim() || columnIndexToLetter(index))
+    : Array.from({ length: totalColumns }, (_, index) => columnIndexToLetter(index));
   const dataRows = hasHeader ? paddedRows.slice(1) : paddedRows;
   const previewRows = dataRows.slice(0, Math.max(0, options.maxRows));
   const sourcePreviewRows = paddedRows.slice(
@@ -112,14 +113,4 @@ function inferHeaderRow(rows: string[][]): boolean {
     const trimmed = cell.trim();
     return trimmed.length > 0 && Number.isNaN(Number(trimmed));
   });
-}
-
-function columnLabel(index: number): string {
-  let label = '';
-  let n = index;
-  do {
-    label = String.fromCharCode(65 + (n % 26)) + label;
-    n = Math.floor(n / 26) - 1;
-  } while (n >= 0);
-  return label;
 }

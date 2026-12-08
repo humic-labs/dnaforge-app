@@ -1,3 +1,4 @@
+import { columnIndexToLetter } from '../../shared/spreadsheet-column';
 import { createHash } from 'node:crypto';
 import { Buffer } from 'node:buffer';
 import { staticSvgImage } from './static-svg-image';
@@ -3014,11 +3015,7 @@ function balancedParentheses(value: string): boolean {
 }
 
 function cellAddress(row: number, column: number): string {
-  let label = '';
-  for (let value = column + 1; value > 0; value = Math.floor((value - 1) / 26)) {
-    label = String.fromCharCode(65 + ((value - 1) % 26)) + label;
-  }
-  return `${label}${row + 1}`;
+  return `${columnIndexToLetter(column)}${row + 1}`;
 }
 
 function positiveInteger(value: string | undefined): number | null {

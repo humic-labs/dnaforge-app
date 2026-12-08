@@ -1,3 +1,4 @@
+import { columnIndexToLetter } from '../../shared/spreadsheet-column';
 import { createHash } from 'node:crypto';
 import type { SourceObject } from '../../shared/benchling-migration';
 
@@ -205,7 +206,7 @@ export function buildProtocolRunProjection(
       row.flatMap((cell, columnIndex) =>
         cell.type === 'formula' && cell.formulaCompatibility === 'unsupported'
           ? [
-              `Table ${table.name} cell ${columnLabel(columnIndex)}${rowIndex + 1} preserves an unsupported formula${cell.stale ? ' and is stale' : ''}.`,
+              `Table ${table.name} cell ${columnIndexToLetter(columnIndex)}${rowIndex + 1} preserves an unsupported formula${cell.stale ? ' and is stale' : ''}.`,
             ]
           : []
       )
@@ -371,7 +372,7 @@ function normalizeTableCell(
   rowIndex: number,
   columnIndex: number
 ): ProtocolRunTableCell {
-  const label = `Table ${tableIndex + 1} cell ${columnLabel(columnIndex)}${rowIndex + 1}`;
+  const label = `Table ${tableIndex + 1} cell ${columnIndexToLetter(columnIndex)}${rowIndex + 1}`;
   const cell = requireRecord(value, `${label} must be an object.`);
   if (cell.type !== 'text' && cell.type !== 'number' && cell.type !== 'formula') {
     throw new Error(`${label} has unsupported cell type.`);
@@ -510,14 +511,6 @@ function safeFileStem(value: string): string {
     .replace(/_+/g, '_')
     .slice(0, 120);
   return normalized || `protocol_run_${sha256(value).slice(0, 12)}`;
-}
-
-function columnLabel(index: number): string {
-  let label = '';
-  for (let value = index + 1; value > 0; value = Math.floor((value - 1) / 26)) {
-    label = String.fromCharCode(65 + ((value - 1) % 26)) + label;
-  }
-  return label;
 }
 
 function requiredTimestamp(value: unknown, label: string): string {
