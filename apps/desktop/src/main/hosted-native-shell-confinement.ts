@@ -7,7 +7,6 @@ import { app } from 'electron';
 import { isPathInsideBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { QUICK_LOOK_PACKAGE_STORE_DIRECTORY } from '../shared/file-associations';
 import type { HostedNativeProcessLaunch } from './hosted-native-process-supervisor';
-import type { ResolvedCodexAppServerBinary } from './hosted-codex/app-server-binary';
 import {
   prepareAgentProcessConfinement,
   type AgentProcessConfinement,
@@ -42,7 +41,7 @@ export class HostedNativeShellConfinementError extends Error {
 const execFileAsync = promisify(execFile);
 let developerRuntimeRoot: Promise<string | null> | null = null;
 
-async function runtimeReadRoots(binary: ResolvedCodexAppServerBinary): Promise<string[]> {
+async function runtimeReadRoots(): Promise<string[]> {
   developerRuntimeRoot ??= execFileAsync('/usr/bin/xcode-select', ['-p'], {
     encoding: 'utf8',
     timeout: 5000,
@@ -54,12 +53,9 @@ async function runtimeReadRoots(binary: ResolvedCodexAppServerBinary): Promise<s
     .catch(() => null);
   const developer = await developerRuntimeRoot;
   return Promise.all(
-    [
-      '/opt/homebrew',
-      '/usr/local',
-      resolve(dirname(binary.path), '..'),
-      ...(developer ? [developer] : []),
-    ].map((path) => resolveCanonicalPath(path))
+    ['/opt/homebrew', '/usr/local', ...(developer ? [developer] : [])].map((path) =>
+      resolveCanonicalPath(path)
+    )
   );
 }
 
@@ -99,7 +95,6 @@ export async function prepareHostedNativeShellLaunch(input: {
   readonly db: Database.Database;
   readonly request: HostedNativeShellRequest;
   readonly privateRoot: string;
-  readonly resolveBinary: () => Promise<ResolvedCodexAppServerBinary>;
   readonly platform?: NodeJS.Platform;
 }): Promise<HostedNativeProcessLaunch> {
   if ((input.platform ?? process.platform) !== 'darwin')
@@ -108,14 +103,6 @@ export async function prepareHostedNativeShellLaunch(input: {
     );
   if (input.request.signal.aborted)
     throw new HostedNativeShellConfinementError('the operation was stopped');
-  let binary: ResolvedCodexAppServerBinary;
-  try {
-    binary = await input.resolveBinary();
-  } catch (error) {
-    throw new HostedNativeShellConfinementError(
-      `the bundled sandbox launcher could not be verified (${error instanceof Error ? error.message : 'verification failed'})`
-    );
-  }
   const scratchRoot = await assertSafeWritablePath(input.request.scratchRoot, {
     requireAbsolute: true,
   });
@@ -203,7 +190,7 @@ export async function prepareHostedNativeShellLaunch(input: {
         ),
       ]),
     ];
-    const runtimeRoots = await runtimeReadRoots(binary);
+    const runtimeRoots = await runtimeReadRoots();
     const executablePath = await runtimeExecutablePath(runtimeRoots);
     confinement = await prepareAgentProcessConfinement({
       cwd,

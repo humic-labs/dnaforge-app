@@ -243,16 +243,6 @@ export interface AgentManagedExtensionsSnapshot {
   memory: AgentManagedMemory[];
 }
 
-export type AgentManagedCommandSaveRequest = Omit<
-  AgentManagedCommand,
-  'id' | 'createdAt' | 'updatedAt'
-> & { id?: string };
-
-export type AgentManagedMemorySaveRequest = Omit<
-  AgentManagedMemory,
-  'id' | 'createdAt' | 'updatedAt'
-> & { id?: string };
-
 export type AgentManagedSkillSaveRequest = Omit<
   AgentManagedSkill,
   | 'id'
@@ -409,46 +399,6 @@ export type AgentCapabilityMutationResult = { ok: true } | { ok: false; error: s
 export interface AgentCapabilityRecordRemovalRequest {
   id: string;
 }
-
-export interface AgentProviderMemoryResetRequest {
-  provider: AgentTransport;
-  workspacePath?: string | null;
-}
-
-export interface AgentProviderPluginRemovalRequest {
-  selection: AgentCapabilitySelection;
-  workspacePath?: string | null;
-  action?: 'disable' | 'uninstall';
-}
-
-export interface AgentProviderPluginManagementRequest {
-  selection: AgentCapabilitySelection;
-  workspacePath: string | null;
-}
-
-export interface AgentProviderPluginInspection {
-  id: string;
-  name: string;
-  description: string;
-  installed: boolean;
-  currentVersion: string | null;
-  availableVersion: string | null;
-  updateAvailable: boolean;
-  installable: boolean;
-  authPolicy: 'ON_INSTALL' | 'ON_USE' | null;
-  skills: string[];
-  commands?: string[];
-  agents?: string[];
-  apps: string[];
-  mcpServers: string[];
-  hooks: string[];
-  scheduledTasks: string[];
-  errors?: string[];
-}
-
-export type AgentProviderPluginInspectionResult =
-  | { ok: true; plugin: AgentProviderPluginInspection }
-  | { ok: false; error: string };
 
 export type AgentCapabilitySelectionResult =
   | { ok: true; control: AgentCapabilityControl }

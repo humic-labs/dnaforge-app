@@ -12,16 +12,9 @@ import { isValidCustomCliHarnessId } from './custom-cli-harnesses';
 
 export type AssistantHostId = string;
 
-export type AssistantHostKind =
-  | 'cli-agent'
-  | 'api-host'
-  | 'hosted-gateway'
-  | 'router'
-  | 'editor-agent'
-  | 'orchestrator'
-  | 'team';
+export type AssistantHostKind = 'cli-agent' | 'api-host' | 'hosted-gateway';
 
-export type AssistantHostOptionCategory = 'cli' | 'api' | 'hosted' | 'future';
+export type AssistantHostOptionCategory = 'cli' | 'api' | 'hosted';
 
 export type AssistantHostModelControl = 'none' | 'dynamic' | 'static';
 
@@ -36,9 +29,7 @@ export interface AssistantHostCapabilities {
 export type AssistantHostRouteTarget =
   | { kind: 'cli'; transport: AgentTransport }
   | { kind: 'direct-api' }
-  | { kind: 'hosted'; tier: 'auto' | 'deep' }
-  | { kind: 'orchestrator'; id: string }
-  | { kind: 'team'; id: string };
+  | { kind: 'hosted'; tier: 'auto' | 'deep' };
 
 export type AssistantHostRouteSelection =
   | { kind: 'provider'; provider: ProviderName; model: string }
@@ -48,9 +39,7 @@ export type AssistantHostRouteSelection =
       permissionMode?: CliPermissionMode;
       customHarnessId?: string;
     }
-  | { kind: 'hosted'; tier: 'auto' | 'deep' }
-  | { kind: 'orchestrator'; id: string }
-  | { kind: 'team'; id: string };
+  | { kind: 'hosted'; tier: 'auto' | 'deep' };
 
 export interface AssistantRouteState {
   assistantRoute?: AssistantHostRouteSelection | null;

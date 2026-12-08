@@ -477,52 +477,6 @@ describe('assistant routes', () => {
     ).toBe('codex-sdk:native-workspace-write-dev');
   });
 
-  it('can add a future host through descriptors without picker-specific code', () => {
-    const cursorHost = {
-      id: 'cursor-composer',
-      kind: 'editor-agent',
-      label: 'Cursor Composer',
-      detail: 'Editor agent host',
-      description: 'Uses a configured editor assistant host.',
-      optionCategory: 'future',
-      target: { kind: 'orchestrator', id: 'cursor-composer' },
-      createSelection: () => ({ kind: 'orchestrator', id: 'cursor-composer' }),
-      restoreSelection: (candidate: unknown) => {
-        if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) return null;
-        const value = candidate as Record<string, unknown>;
-        return value.kind === 'orchestrator' && value.id === 'cursor-composer'
-          ? { kind: 'orchestrator', id: 'cursor-composer' }
-          : null;
-      },
-      capabilities: {
-        modelSelection: 'dynamic',
-        supportsEffort: false,
-        supportsPermissionMode: false,
-        supportsToolCalls: true,
-        supportsFileWrites: true,
-      },
-    } satisfies AssistantHostDescriptor;
-
-    const options = buildAssistantRouteOptions(baseState, [cursorHost]);
-
-    expect(options).toEqual([
-      {
-        id: 'cursor-composer',
-        hostId: 'cursor-composer',
-        category: 'future',
-        label: 'Cursor Composer',
-        detail: 'Editor agent host',
-        sourceLabel: 'Editor agent host',
-        settingLabel: 'Uses a configured editor assistant host.',
-        configured: false,
-        active: false,
-        readiness: 'unavailable',
-        readinessLabel: 'Unavailable',
-        selection: { kind: 'orchestrator', id: 'cursor-composer' },
-      },
-    ]);
-  });
-
   it('marks installed but logged-out CLI hosts as needing login', () => {
     const options = buildAssistantRouteOptions({
       ...baseState,
@@ -668,13 +622,3 @@ describe('assistant routes', () => {
     ).toBe('claude-code');
   });
 });
-
-it.each(['orchestrator', 'team'] as const)(
-  'does not use the internal %s identity as connection wording',
-  (kind) => {
-    const id = 'b9a0e661-e33a-44c6-9cf2-8169ef026f3b';
-    const detail = getAssistantRouteDetail({ kind, id });
-    expect(detail).toBe('Assistant connection options.');
-    expect(detail).not.toContain(id);
-  }
-);

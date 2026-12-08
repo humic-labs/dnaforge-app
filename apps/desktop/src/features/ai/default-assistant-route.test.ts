@@ -68,18 +68,6 @@ function stateWith(detection: AgentSdkDetectionShape | null): AssistantRouteStat
   };
 }
 
-function restoreExtensionRoute(
-  kind: 'orchestrator' | 'team',
-  id: string
-): (candidate: unknown) => AssistantRouteSelection | null {
-  return (candidate: unknown) => {
-    if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) return null;
-    const value = candidate as Record<string, unknown>;
-    if (value.kind !== kind || value.id !== id) return null;
-    return kind === 'orchestrator' ? { kind: 'orchestrator', id } : { kind: 'team', id };
-  };
-}
-
 describe('pickDefaultAssistantRoute — tiered first-run default', () => {
   it('prefers the native agent after sign-in even when other hosts are ready', () => {
     const state = {
@@ -212,23 +200,13 @@ describe('pickDefaultAssistantRoute — tiered first-run default', () => {
   });
 
   it('does not select a registered route until the registry supplies an executor', () => {
+    const builtIn = createDefaultAssistantHostDescriptors(true).find(
+      (candidate) => candidate.id === 'codex-cli'
+    );
+    if (!builtIn) throw new Error('expected codex-cli descriptor');
     const descriptor: AssistantHostDescriptor = {
-      id: 'future-router',
-      kind: 'router',
-      label: 'Future router',
-      detail: 'Synthetic registry route',
-      description: 'Proves first-run selection does not require a named built-in host.',
-      optionCategory: 'future',
-      target: { kind: 'orchestrator', id: 'future-router' },
-      createSelection: () => ({ kind: 'orchestrator', id: 'future-router' }),
-      restoreSelection: restoreExtensionRoute('orchestrator', 'future-router'),
-      capabilities: {
-        modelSelection: 'none',
-        supportsEffort: false,
-        supportsPermissionMode: false,
-        supportsToolCalls: true,
-        supportsFileWrites: true,
-      },
+      ...builtIn,
+      executor: undefined,
     };
 
     expect(pickDefaultAssistantRoute(stateWith(null), [descriptor])).toBeNull();
@@ -237,55 +215,15 @@ describe('pickDefaultAssistantRoute — tiered first-run default', () => {
 
 describe('restoreRegisteredAssistantRoute — registry-owned validation', () => {
   const builtInDescriptors = createDefaultAssistantHostDescriptors(true);
-  const descriptors: AssistantHostDescriptor[] = [
-    {
-      id: 'future-router',
-      kind: 'router',
-      label: 'Future router',
-      detail: 'Synthetic registry route',
-      description: 'Synthetic route for memory restoration.',
-      optionCategory: 'future',
-      target: { kind: 'orchestrator', id: 'future-router' },
-      createSelection: () => ({ kind: 'orchestrator', id: 'future-router' }),
-      restoreSelection: restoreExtensionRoute('orchestrator', 'future-router'),
-      capabilities: {
-        modelSelection: 'none',
-        supportsEffort: false,
-        supportsPermissionMode: false,
-        supportsToolCalls: true,
-        supportsFileWrites: true,
-      },
-    },
-    {
-      id: 'future-team',
-      kind: 'team',
-      label: 'Future team',
-      detail: 'Synthetic registered team',
-      description: 'Synthetic route for memory restoration.',
-      optionCategory: 'future',
-      target: { kind: 'team', id: 'future-team' },
-      createSelection: () => ({ kind: 'team', id: 'future-team' }),
-      restoreSelection: restoreExtensionRoute('team', 'future-team'),
-      capabilities: {
-        modelSelection: 'none',
-        supportsEffort: false,
-        supportsPermissionMode: false,
-        supportsToolCalls: true,
-        supportsFileWrites: true,
-      },
-    },
-  ];
-
-  it.each([
-    { kind: 'orchestrator' as const, id: 'future-router' },
-    { kind: 'team' as const, id: 'future-team' },
-  ])('restores registered $kind selections without a product-host branch', (route) => {
-    expect(restoreRegisteredAssistantRoute(route, descriptors)).toEqual(route);
-  });
+  const codexDescriptor = builtInDescriptors.find((candidate) => candidate.id === 'codex-cli');
+  if (!codexDescriptor) throw new Error('expected codex-cli descriptor');
 
   it('rejects a well-formed route that is not present in the registry', () => {
     expect(
-      restoreRegisteredAssistantRoute({ kind: 'orchestrator', id: 'retired-router' }, descriptors)
+      restoreRegisteredAssistantRoute(
+        { kind: 'cli', transport: 'claude-agent-sdk' },
+        [codexDescriptor]
+      )
     ).toBeNull();
   });
 
@@ -317,19 +255,28 @@ describe('restoreRegisteredAssistantRoute — registry-owned validation', () => 
   });
 
   it('fails closed when a registered route has no executor yet', () => {
+    const withoutExecutor: AssistantHostDescriptor = {
+      ...codexDescriptor,
+      executor: undefined,
+    };
     expect(() =>
-      buildAssistantTurnRouteSnapshot({ kind: 'orchestrator', id: 'future-router' }, descriptors)
+      buildAssistantTurnRouteSnapshot(
+        { kind: 'cli', transport: 'codex-sdk', permissionMode: 'native-cli' },
+        [withoutExecutor]
+      )
     ).toThrow('does not have an executor');
   });
 
   it('treats a mismatched executor as unavailable at readiness and snapshot boundaries', () => {
-    const baseDescriptor = descriptors[0];
-    if (!baseDescriptor) throw new Error('expected a synthetic router descriptor');
     const mismatchedDescriptor: AssistantHostDescriptor = {
-      ...baseDescriptor,
+      ...codexDescriptor,
       executor: 'direct-api',
     };
-    const route = { kind: 'orchestrator' as const, id: 'future-router' };
+    const route = {
+      kind: 'cli' as const,
+      transport: 'codex-sdk' as const,
+      permissionMode: 'native-cli' as const,
+    };
     const state = stateWith(null);
 
     expect(getAssistantRouteReadiness(route, state, [mismatchedDescriptor])).toBe('unavailable');

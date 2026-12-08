@@ -25,8 +25,7 @@ export function observeModelPreference(
     preference_outcome: outcome,
     ...(route
       ? {
-          preference_route_kind:
-            route.kind === 'orchestrator' || route.kind === 'team' ? 'extension' : route.kind,
+          preference_route_kind: route.kind,
         }
       : {}),
     preference_selection_source: route ? 'explicit' : 'computed',

@@ -31,7 +31,7 @@ import {
 } from './assistant-route-policy';
 import { isHostedBrowserRuntime } from '../../utils/environment';
 
-export type AssistantRouteKind = 'provider' | 'cli' | 'hosted' | 'orchestrator' | 'team';
+export type AssistantRouteKind = 'provider' | 'cli' | 'hosted';
 export type { CliPermissionMode };
 export type { AssistantRouteState } from './assistant-hosts';
 
@@ -55,7 +55,7 @@ export const CLI_PERMISSION_MODE_LABELS: Record<CliPermissionMode, UserMessage> 
 
 export type AssistantRouteSelection = AssistantHostRouteSelection;
 
-export type AssistantRouteOptionCategory = 'cli' | 'api' | 'hosted' | 'future';
+export type AssistantRouteOptionCategory = 'cli' | 'api' | 'hosted';
 export type AssistantRouteReadiness =
   | 'ready'
   | 'checking'
@@ -305,8 +305,7 @@ export function getAssistantRouteId(route: AssistantRouteSelection): string {
     const base = `cli:${route.transport}:${getCliPermissionMode(route)}`;
     return route.customHarnessId ? `${base}:${route.customHarnessId}` : base;
   }
-  if (route.kind === 'hosted') return `hosted:${route.tier}`;
-  return `${route.kind}:${route.id}`;
+  return `hosted:${route.tier}`;
 }
 
 export function getAssistantRouteLabel(route: AssistantRouteSelection): string {
@@ -323,17 +322,13 @@ export function getAssistantRouteLabel(route: AssistantRouteSelection): string {
       AGENT_TRANSPORT_LABELS[route.transport]
     );
   }
-  if (route.kind === 'hosted') return 'DNAForge AI';
-  if (route.kind === 'orchestrator') return 'Orchestrator';
-  return 'Assistant team';
+  return 'DNAForge AI';
 }
 
 export function getAssistantRouteDetail(route: AssistantRouteSelection): UserVisibleText {
   if (route.kind === 'provider') return userMessageValue(shortenModelName(route.model));
   if (route.kind === 'cli') return CLI_PERMISSION_MODE_LABELS[getCliPermissionMode(route)];
-  if (route.kind === 'hosted')
-    return userMessage(route.tier === 'deep' ? 'assistant.route.deep' : 'assistant.route.auto');
-  return userMessage('copy.assistant-connection-options');
+  return userMessage(route.tier === 'deep' ? 'assistant.route.deep' : 'assistant.route.auto');
 }
 
 export function buildAssistantRouteOptions(
@@ -354,9 +349,7 @@ export function buildAssistantRouteOptions(
     const selection = descriptor.createSelection(state, activeRoute ?? baselineRoute);
     if (!selection) continue;
     const readiness = getAssistantRouteReadiness(selection, state, hostDescriptors);
-    const configured =
-      descriptor.optionCategory !== 'future' &&
-      isAssistantRouteConfigured(selection, state, hostDescriptors);
+    const configured = isAssistantRouteConfigured(selection, state, hostDescriptors);
     options.push({
       id: descriptor.id,
       hostId: descriptor.id,
@@ -419,10 +412,7 @@ export function isAssistantRouteConfigured(
   if (normalizedRoute.kind === 'provider') {
     return !!state.providerStatuses?.[normalizedRoute.provider]?.isConfigured;
   }
-  if (normalizedRoute.kind === 'hosted') {
-    return (state.hostedRouteReadiness ?? 'checking') === 'ready';
-  }
-  return true;
+  return (state.hostedRouteReadiness ?? 'checking') === 'ready';
 }
 
 export function isAssistantRouteSendBlocked(
@@ -443,8 +433,7 @@ export function isAssistantRouteSendBlocked(
       ? false
       : !isAssistantRouteConfigured(route, state, hostDescriptors);
   }
-  if (route.kind === 'hosted') return readiness !== 'ready';
-  return !isAssistantRouteConfigured(route, state, hostDescriptors);
+  return readiness !== 'ready';
 }
 
 export function getAssistantRouteReadiness(
@@ -467,10 +456,7 @@ export function getAssistantRouteReadiness(
   if (normalizedRoute.kind === 'provider') {
     return getProviderRouteReadiness(normalizedRoute.provider, state);
   }
-  if (normalizedRoute.kind === 'hosted') {
-    return state.hostedRouteReadiness ?? 'checking';
-  }
-  return 'ready';
+  return state.hostedRouteReadiness ?? 'checking';
 }
 
 export function getAssistantRouteReadinessLabel(

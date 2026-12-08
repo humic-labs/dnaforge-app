@@ -33,8 +33,6 @@ function handler(channel: string) {
 function fixture() {
   const extensionStore = {
     list: vi.fn(),
-    saveCommand: vi.fn(),
-    removeCommand: vi.fn(),
     saveSkill: vi.fn(),
     importSkill: vi.fn(),
     setSkillEnabled: vi.fn(),

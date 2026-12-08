@@ -5,11 +5,6 @@ import { join } from 'node:path';
 import type Database from 'better-sqlite3';
 import { prepareHostedNativeShellLaunch } from './hosted-native-shell-confinement';
 import {
-  resolveCodexAppServerBinaryAsync,
-  verifyCodexAppServerVersion,
-  type ResolvedCodexAppServerBinary,
-} from './hosted-codex/app-server-binary';
-import {
   acquireWorkspaceSyncMutationLease,
   workspaceMutationWaiterCountForTest,
 } from './workspace-sync-mutation-lease';
@@ -36,7 +31,6 @@ let other: string;
 let scratch: string;
 let broker: HostedNativeToolBroker;
 let sequence = 0;
-let verifiedBinary: Promise<ResolvedCodexAppServerBinary>;
 const binding = {
   turnBindingToken: 'shell-boundary-turn',
   workflowId: 'workflow',
@@ -60,11 +54,6 @@ beforeAll(async () => {
   base = await realpath(await mkdtemp(join(tmpdir(), 'hosted-native-shell-')));
   appPaths.root = base;
   await mkdir(join(base, 'app-data'));
-  verifiedBinary = resolveCodexAppServerBinaryAsync({ isPackaged: false }).then(async (binary) => {
-    await verifyCodexAppServerVersion(binary);
-    return binary;
-  });
-  await verifiedBinary;
 });
 afterAll(async () => {
   await rm(base, { recursive: true, force: true });
@@ -87,7 +76,6 @@ beforeEach(async () => {
         db,
         request,
         privateRoot: join(root, 'private-process-policy'),
-        resolveBinary: () => verifiedBinary,
       }),
     authorizeTurn: async () => ({ workspacePath: workspace }),
     confirmDestructiveFile: async () => 'once' as const,
@@ -276,7 +264,7 @@ describe.skipIf(process.platform !== 'darwin')('Hosted native shell filesystem c
     expect(await readFile(file, 'utf8')).toBe('original');
   });
 
-  it('explicitly refuses an unsupported or unverified launcher before any shell process starts', async () => {
+  it('explicitly refuses an unsupported platform or aborted turn before any shell process starts', async () => {
     const scratchRoot = join(scratch, hostedNativeScratchSegment(binding.turnBindingToken));
     await mkdir(scratchRoot);
     const input = {
@@ -289,7 +277,6 @@ describe.skipIf(process.platform !== 'darwin')('Hosted native shell filesystem c
         signal: new AbortController().signal,
       },
       privateRoot: join(root, 'private-process-policy'),
-      resolveBinary: () => verifiedBinary,
     };
     await expect(prepareHostedNativeShellLaunch({ ...input, platform: 'win32' })).rejects.toThrow(
       /not qualified.*No command was started/
@@ -297,10 +284,8 @@ describe.skipIf(process.platform !== 'darwin')('Hosted native shell filesystem c
     await expect(
       prepareHostedNativeShellLaunch({
         ...input,
-        resolveBinary: async () => {
-          throw new Error('digest mismatch');
-        },
+        request: { ...input.request, signal: AbortSignal.abort() },
       })
-    ).rejects.toThrow(/could not be verified.*No command was started/);
+    ).rejects.toThrow(/operation was stopped.*No command was started/);
   });
 });

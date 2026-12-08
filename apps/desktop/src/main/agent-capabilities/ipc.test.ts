@@ -145,81 +145,10 @@ describe('agent capability IPC', () => {
     expect(forkConversation).toHaveBeenCalledWith('conversation-parent');
   });
 
-  it('persists managed commands and memory, then invalidates stale catalogs', async () => {
-    const invalidate = vi.fn();
-    const extensionStore = {
-      list: vi.fn(async () => ({ commands: [], skills: [] })),
-      saveCommand: vi.fn(async (request) => ({
-        ...request,
-        id: 'command-1',
-        createdAt: 1,
-        updatedAt: 1,
-      })),
-      removeCommand: vi.fn(async () => undefined),
-      saveSkill: vi.fn(),
-      importSkill: vi.fn(),
-      setSkillEnabled: vi.fn(),
-      setProviderSkillPolicy: vi.fn(),
-      removeProviderSkillPolicy: vi.fn(),
-      removeSkill: vi.fn(),
-    };
-    const memoryStore = {
-      list: vi.fn(async () => ({ memory: [] })),
-      saveMemory: vi.fn(async (request) => ({
-        ...request,
-        id: 'memory-1',
-        createdAt: 1,
-        updatedAt: 1,
-      })),
-      removeMemory: vi.fn(async () => undefined),
-    };
-    registerAgentCapabilityHandlers({
-      service: { discover: vi.fn(), resolve: vi.fn(), invalidate },
-      assertWorkspacePath: vi.fn(async () => '/canonical/workspace'),
-      extensionStore,
-      memoryStore,
-    });
-
-    await expect(
-      registeredHandler('agentCapabilities:saveCommand')(
-        {},
-        {
-          name: 'review',
-          description: 'Review work.',
-          instructions: 'Review carefully.',
-          provider: 'all',
-          scope: 'workspace',
-          workspacePath: '/workspace',
-        }
-      )
-    ).resolves.toEqual({ ok: true });
-    expect(extensionStore.saveCommand).toHaveBeenCalledWith(
-      expect.objectContaining({ workspacePath: '/canonical/workspace' })
-    );
-
-    await expect(
-      registeredHandler('agentCapabilities:saveMemory')(
-        {},
-        {
-          name: 'Organism',
-          content: 'E. coli K-12',
-          provider: 'codex-sdk',
-          scope: 'global',
-          workspacePath: null,
-          conversationId: null,
-        }
-      )
-    ).resolves.toEqual({ ok: true });
-    expect(memoryStore.saveMemory).toHaveBeenCalledOnce();
-    expect(invalidate).toHaveBeenCalledTimes(2);
-  });
-
   it('imports, creates, and toggles managed skills through validated IPC', async () => {
     const invalidate = vi.fn();
     const extensionStore = {
       list: vi.fn(async () => ({ commands: [], skills: [] })),
-      saveCommand: vi.fn(),
-      removeCommand: vi.fn(),
       importSkill: vi.fn(async (request) => ({ ...request, id: 'skill-1' })),
       saveSkill: vi.fn(async (request) => ({ ...request, id: 'skill-2' })),
       setSkillEnabled: vi.fn(async (request) => request),
@@ -231,11 +160,6 @@ describe('agent capability IPC', () => {
     registerAgentCapabilityHandlers({
       service: { discover: vi.fn(), resolve: vi.fn(), invalidate },
       extensionStore,
-      memoryStore: {
-        list: vi.fn(async () => ({ memory: [] })),
-        saveMemory: vi.fn(),
-        removeMemory: vi.fn(),
-      },
       assertWorkspacePath,
     });
 
@@ -366,8 +290,6 @@ describe('agent capability IPC', () => {
       },
       extensionStore: {
         list: vi.fn(),
-        saveCommand: vi.fn(),
-        removeCommand: vi.fn(),
         saveSkill: vi.fn(),
         importSkill: vi.fn(),
         setSkillEnabled: vi.fn(),
@@ -423,177 +345,5 @@ describe('agent capability IPC', () => {
       scope: 'workspace',
       workspacePath: '/canonical/workspace',
     });
-  });
-
-  it('removes only a plugin from the inspected Codex snapshot', async () => {
-    const removeProviderPlugin = vi.fn(async () => undefined);
-    const invalidate = vi.fn();
-    registerAgentCapabilityHandlers({
-      service: {
-        discover: vi.fn(),
-        resolve: vi.fn(),
-        invalidate,
-        inspectContext: vi.fn(() => ({
-          ok: true,
-          snapshot: {},
-          control: {
-            kind: 'plugin',
-            nativeId: 'plugin-123',
-            provider: 'codex-sdk',
-          },
-        })) as never,
-      },
-      removeProviderPlugin,
-    });
-
-    await expect(
-      registeredHandler('agentCapabilities:removeProviderPlugin')(
-        {},
-        {
-          selection: {
-            snapshotId: 'snapshot-1',
-            provider: 'codex-sdk',
-            capabilityId: 'codex-sdk:plugin:plugin-123',
-          },
-        }
-      )
-    ).resolves.toEqual({ ok: true });
-    expect(removeProviderPlugin).toHaveBeenCalledWith('plugin-123', null, 'codex-sdk', 'uninstall');
-    expect(invalidate).toHaveBeenCalledWith('codex-sdk');
-  });
-
-  it('inspects and installs only a revalidated Codex plugin in the canonical workspace', async () => {
-    const inspectProviderPlugin = vi.fn(async () => ({ id: 'plugin-123', name: 'Lab tools' }));
-    const installProviderPlugin = vi.fn(async () => undefined);
-    const invalidate = vi.fn();
-    const inspectContext = vi.fn(() => ({
-      ok: true,
-      snapshot: {},
-      control: { kind: 'plugin', nativeId: 'plugin-123', provider: 'codex-sdk' },
-    })) as never;
-    registerAgentCapabilityHandlers({
-      service: { discover: vi.fn(), resolve: vi.fn(), invalidate, inspectContext },
-      assertWorkspacePath: vi.fn(async () => '/canonical/workspace'),
-      inspectProviderPlugin: inspectProviderPlugin as never,
-      installProviderPlugin,
-    });
-    const request = {
-      selection: {
-        snapshotId: 'snapshot-1',
-        provider: 'codex-sdk',
-        capabilityId: 'codex-sdk:plugin:plugin-123',
-      },
-      workspacePath: '/workspace',
-    };
-
-    await expect(
-      registeredHandler('agentCapabilities:inspectProviderPlugin')({}, request)
-    ).resolves.toEqual({ ok: true, plugin: { id: 'plugin-123', name: 'Lab tools' } });
-    await expect(
-      registeredHandler('agentCapabilities:installProviderPlugin')({}, request)
-    ).resolves.toEqual({ ok: true });
-
-    expect(inspectContext).toHaveBeenCalledTimes(2);
-    expect(inspectProviderPlugin).toHaveBeenCalledWith(
-      'plugin-123',
-      '/canonical/workspace',
-      'codex-sdk'
-    );
-    expect(installProviderPlugin).toHaveBeenCalledWith(
-      'plugin-123',
-      '/canonical/workspace',
-      'codex-sdk'
-    );
-    expect(invalidate).toHaveBeenCalledWith('codex-sdk');
-  });
-
-  it('routes an explicit Claude disable through the same typed plugin boundary', async () => {
-    const removeProviderPlugin = vi.fn(async () => undefined);
-    const invalidate = vi.fn();
-    registerAgentCapabilityHandlers({
-      service: {
-        discover: vi.fn(),
-        resolve: vi.fn(),
-        invalidate,
-        inspectContext: vi.fn(() => ({
-          ok: true,
-          snapshot: {},
-          control: {
-            kind: 'plugin',
-            nativeId: 'feature-dev@official',
-            provider: 'claude-agent-sdk',
-          },
-        })) as never,
-      },
-      assertWorkspacePath: vi.fn(async () => '/canonical/workspace'),
-      removeProviderPlugin,
-    });
-
-    await expect(
-      registeredHandler('agentCapabilities:removeProviderPlugin')(
-        {},
-        {
-          selection: {
-            snapshotId: 'snapshot-claude',
-            provider: 'claude-agent-sdk',
-            capabilityId: 'claude-agent-sdk:plugin:feature-dev@official',
-          },
-          workspacePath: '/workspace',
-          action: 'disable',
-        }
-      )
-    ).resolves.toEqual({ ok: true });
-    expect(removeProviderPlugin).toHaveBeenCalledWith(
-      'feature-dev@official',
-      '/canonical/workspace',
-      'claude-agent-sdk',
-      'disable'
-    );
-    expect(invalidate).toHaveBeenCalledWith('claude-agent-sdk');
-  });
-
-  it('routes Grok plugin disable through the typed main-process boundary', async () => {
-    const removeProviderPlugin = vi.fn(async () => undefined);
-    const invalidate = vi.fn();
-    registerAgentCapabilityHandlers({
-      service: {
-        discover: vi.fn(),
-        resolve: vi.fn(),
-        invalidate,
-        inspectContext: vi.fn(() => ({
-          ok: true,
-          snapshot: {},
-          control: {
-            kind: 'plugin',
-            nativeId: 'laboratory@abc123',
-            provider: 'grok-acp',
-          },
-        })) as never,
-      },
-      assertWorkspacePath: vi.fn(async () => '/canonical/workspace'),
-      removeProviderPlugin,
-    });
-
-    await expect(
-      registeredHandler('agentCapabilities:removeProviderPlugin')(
-        {},
-        {
-          selection: {
-            snapshotId: 'snapshot-grok',
-            provider: 'grok-acp',
-            capabilityId: 'grok-acp:plugin:laboratory@abc123',
-          },
-          workspacePath: '/workspace',
-          action: 'disable',
-        }
-      )
-    ).resolves.toEqual({ ok: true });
-    expect(removeProviderPlugin).toHaveBeenCalledWith(
-      'laboratory@abc123',
-      '/canonical/workspace',
-      'grok-acp',
-      'disable'
-    );
-    expect(invalidate).toHaveBeenCalledWith('grok-acp');
   });
 });

@@ -295,15 +295,6 @@ export const AGENT_INTERACTION_MODES = [
     evidence: evidence(claudeTool('Skill'), codexMethod('skills/list'), grokHelp('plugin')),
   },
   {
-    id: 'memory.manage',
-    label: 'DNAForge scoped memory',
-    evidence: evidence(
-      dnaforgeRuntime('dnaforge-memory'),
-      dnaforgeRuntime('dnaforge-memory'),
-      dnaforgeRuntime('dnaforge-memory')
-    ),
-  },
-  {
     id: 'memory.native_reset',
     label: 'Provider-native memory reset',
     evidence: evidence(
@@ -510,14 +501,12 @@ const MODE_CAPABILITIES: Readonly<Record<AgentInteractionId, ModeCapabilities>> 
   'command.slash': fullySupportedBy(claudeAndGrok),
   'command.custom': {
     native: claudeAndGrok,
-    dnaforge: true,
-    fullBridge: allProviders,
-    fullUi: allProviders,
+    fullBridge: none,
+    fullUi: none,
   },
   'skill.invoke': fullySupportedBy(allProviders),
-  'memory.manage': { ...fullySupportedBy(allProviders), dnaforge: true },
-  'memory.native_reset': fullySupportedBy(codexAndGrok),
-  'plugin.manage': fullySupportedBy(allProviders),
+  'memory.native_reset': { native: codexAndGrok, fullBridge: none, fullUi: none },
+  'plugin.manage': { native: allProviders, fullBridge: none, fullUi: none },
   'session.resume': fullySupportedBy(allProviders),
   'session.fork': fullySupportedBy(allProviders),
   'session.history': fullySupportedBy(allProviders),

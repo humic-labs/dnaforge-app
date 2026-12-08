@@ -48,12 +48,11 @@ describe('managed skill runtime projection', () => {
     };
     const disabled = { ...skill, enabled: false };
     const store = { list: vi.fn(async () => ({ commands: [], skills: [global, disabled] })) };
-    const controls = await appOwnedControls(
-      store,
-      { list: vi.fn(async () => ({ memory: [] })) },
-      'codex-sdk',
-      { workspacePath: '/workspace', conversationId: null, forceRefresh: false }
-    );
+    const controls = await appOwnedControls(store, 'codex-sdk', {
+      workspacePath: '/workspace',
+      conversationId: null,
+      forceRefresh: false,
+    });
     expect(controls.filter((control) => control.kind === 'skill')).toEqual([
       expect.objectContaining({
         source: 'dnaforge-skill:skill-1',
@@ -86,7 +85,6 @@ describe('managed skill runtime projection', () => {
           skills: [],
         })),
       },
-      { list: vi.fn(async () => ({ memory: [] })) },
       'codex-sdk',
       { workspacePath: '/workspace', conversationId: null, forceRefresh: false }
     );
@@ -98,7 +96,6 @@ describe('managed skill runtime projection', () => {
   it('discovers a saved skill as an invocable action with its supporting-file effect', async () => {
     const controls = await appOwnedControls(
       { list: vi.fn(async () => ({ commands: [], skills: [skill] })) },
-      { list: vi.fn(async () => ({ memory: [] })) },
       'claude-agent-sdk',
       { workspacePath: '/workspace', conversationId: null, forceRefresh: false }
     );
@@ -254,7 +251,6 @@ describe('managed skill runtime projection', () => {
   it('keeps a disabled skill visible but not invocable', async () => {
     const controls = await appOwnedControls(
       { list: vi.fn(async () => ({ commands: [], skills: [{ ...skill, enabled: false }] })) },
-      { list: vi.fn(async () => ({ memory: [] })) },
       'codex-sdk',
       { workspacePath: '/workspace', conversationId: null, forceRefresh: false }
     );

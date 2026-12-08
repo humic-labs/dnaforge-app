@@ -125,7 +125,7 @@ describe('assistant route persistence ', () => {
     await expect(
       useAISettingsStore
         .getState()
-        .setAssistantRoute({ kind: 'orchestrator', id: 'retired-router' })
+        .setAssistantRoute({ kind: 'cli', transport: 'retired-cli' as never })
     ).rejects.toThrow('not registered');
 
     expect(useAISettingsStore.getState().assistantRoute).toBeNull();

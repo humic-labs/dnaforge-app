@@ -127,7 +127,7 @@ export function AssistantRoutePicker({
           disabled: option.readiness === 'unavailable',
           closeOnActivate: false,
         },
-        ...(option.category !== 'future' && onConfigureHost
+        ...(onConfigureHost
           ? [
               {
                 id: configurationId(option.id),
@@ -262,7 +262,7 @@ export function AssistantRoutePicker({
                       )}
                     </span>
                   </MenuRow>
-                  {option.category !== 'future' && onConfigureHost && (
+                  {onConfigureHost && (
                     <MenuRowAction
                       ref={bindRow(configureId)}
                       role="menuitem"
