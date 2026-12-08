@@ -22,6 +22,7 @@ const native = vi.hoisted(() => ({
   genome: undefined as Genome | undefined,
   data: new Map<string, TrackInstanceData<'alignment-row'>>(),
   presentation: undefined as LinearSequencePresentation | undefined,
+  presented: new Set<() => void>(),
   ready: () => {},
   drag: (_start: number, _end: number) => {},
 }));
@@ -43,7 +44,10 @@ vi.mock('./IndexedGenomeTileNativeMap', async (importOriginal) => {
   };
   const handle = {
     setViewport: native.setViewport,
-    subscribeToPresentedFrames: () => () => {},
+    subscribeToPresentedFrames: (listener: () => void) => {
+      native.presented.add(listener);
+      return () => native.presented.delete(listener);
+    },
     getLinearRenderer: () => renderer,
     requestRender() {},
     setSelectionRow() {},
@@ -290,8 +294,9 @@ it('shows the annotated reference CDS for a saved view and a final CDS for a sta
     saved: { document: trackViewFixture('saved'), path: '/project/saved', revision: 'one' },
   };
   const ui = render(<SharedSequenceReadViewer {...props} readView={readView} />);
-  expect(ui.getByTestId('cds-comparison-controls').textContent).toContain('Reference CDS');
-  expect(ui.getByRole('option', { name: 'Reference protein' })).toBeTruthy();
+  expect(ui.queryByTestId('cds-comparison-controls')).toBeNull();
+  expect(ui.queryByRole('combobox', { name: 'Jump to feature' })).toBeNull();
+  expect(native.genome?.features?.some(feature => feature.displayName === 'Reference protein')).toBe(true);
   ui.rerender(<SharedSequenceReadViewer {...props} />);
   expect(ui.getByTestId('cds-comparison-controls').textContent).toContain('Final CDS');
 });
@@ -353,6 +358,17 @@ it('puts each sample translation on its singleton or consensus track and leaves 
   expect(native.data.get('alignment-query-reverse')?.sampleAnnotations).toBeUndefined();
   expect(native.presentation?.biologicalGenome?.sequence).toBe(bases);
   expect(native.presentation?.codingFeatures).toBeUndefined();
+
+  act(() => native.ready());
+  act(() => native.presented.forEach(listener => listener()));
+  expect(ui.queryByText('Sample annotations')).toBeNull();
+  fireEvent.click(ui.getByTestId('track-gutter-settings-alignment-consensus-pair'));
+  expect(ui.getByRole('group', { name: 'Sample annotations' })).toBeTruthy();
+  expect(ui.getByText('New stop')).toBeTruthy();
+  expect(ui.getByRole('option', { name: 'Protein · CDS' })).toBeTruthy();
+  fireEvent.keyDown(document, { key: 'Escape' });
+  fireEvent.click(ui.getByTestId('track-gutter-settings-alignment-query-forward'));
+  expect(ui.queryByRole('group', { name: 'Sample annotations' })).toBeNull();
 
   const visible = stack.filter(
     (track) => track.kind !== 'consensus' && track.id !== 'alignment-query-reverse'

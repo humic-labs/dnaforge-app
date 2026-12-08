@@ -178,7 +178,7 @@ function SequenceDocumentTabContent({ tab }: { tab: Tab }) {
             ref,
             documentId: sequenceDocumentKey(ref),
             sourcePath: pinned.sourcePath,
-            name: tab.label,
+            name: tab.trackView.document.reference.name,
           })
         : Promise.reject(
             new Error(tab.trackView.referenceProblem ?? 'The reference revision is unavailable.')
@@ -282,7 +282,7 @@ function SequenceDocumentTabContent({ tab }: { tab: Tab }) {
           ? tab.trackView.resolvedReference.binding
           : undefined
       }
-      presentation={sequencePresentation(tab.label)}
+      presentation={sequencePresentation(tab.trackView?.document.reference.name ?? tab.label)}
       readOnly={readOnly}
       quickLookSource={tab.quickLookSource}
     />

@@ -2,6 +2,7 @@ import { useAlignmentSignals } from '../use-alignment-signals';
 import { editUnsavedSequenceTrack } from '../unsaved-sequence-tracks';
 import { sha256Hex } from '../../../shared/sha256-sync';
 import { SequenceReadTrackGutter } from './SequenceReadTrackGutter';
+import { FeatureJump, MutationLegend, SampleAnnotationSettings, type FrameshiftStyle } from './SampleAnnotationSettings';
 import { groupHeader } from './sequence-group-header';
 import {
   applyTrackInstanceCommand,
@@ -17,7 +18,7 @@ import {
   type TrackStack,
 } from '@waypoint/genome-data';
 import { editSequenceTrackView, type SequenceReadView } from '../sequence-track-view';
-import { MenuNativeSelect, SequenceContextMenu } from '@waypoint/ui-components';
+import { SequenceContextMenu } from '@waypoint/ui-components';
 import { formatShortcut } from '@waypoint/ui-components/keyboard';
 import { matchesAppShortcut, shortcutChord } from '../../../keyboard/shortcutRegistry';
 import { usePresentationOverlay } from '../../../presentation/PresentationSurface';
@@ -57,8 +58,6 @@ import {
   CDS_MUTATION_MARKUP,
   REFERENCE_CDS_PALETTES,
   type ReferenceCdsPalette,
-  REFERENCE_CDS_EFFECT_LABELS,
-  referenceCdsEffect,
   sequenceEditMarkupStyle,
 } from '@waypoint/sequence-utils/sequence-edit-markup';
 import type { ParsedPlasmid } from '@waypoint/plasmid-viewer';
@@ -165,9 +164,6 @@ interface SharedSequenceReadViewerProps {
 
 const EMPTY_READS: never[] = [];
 const DEFAULT_COMPARISON_COLORS: ComparisonColorOverrides = {};
-
-const FRAMESHIFT_STYLES = ['Copper', 'Blue', 'Classic orange'] as const;
-type FrameshiftStyle = typeof FRAMESHIFT_STYLES[number];
 
 function previewCdsPalette(style: FrameshiftStyle, dark: boolean): ReferenceCdsPalette {
   const palette = REFERENCE_CDS_PALETTES[dark ? 'dark' : 'light'];
@@ -399,10 +395,6 @@ export function SharedSequenceReadViewer({
     }
     return bands;
   }, [sourceScene, sourceBands]);
-  const visibleSampleBands = useMemo(() =>
-    Array.from(sampleBands).filter(([id]) => !visibleIds || visibleIds.has(id)).map(([, band]) => band),
-    [sampleBands, visibleIds]
-  );
   const sampleLabelsByTrackId = useMemo(() => {
     const labels = new Map(alignmentLanes?.map(lane => [lane.id, lane.sample?.label ?? lane.label]));
     return new Map(sourceScene?.lanes.map(lane => [lane.id, labels.get(lane.sourceLaneId ?? lane.id) ?? lane.label]));
@@ -411,20 +403,6 @@ export function SharedSequenceReadViewer({
   const palette = useMemo(() => import.meta.env.DEV
     ? previewCdsPalette(palettePreview, darkMode)
     : REFERENCE_CDS_PALETTES[darkMode ? 'dark' : 'light'], [darkMode, palettePreview]);
-  const sampleLegend = useMemo(() => {
-    const effects = new Set<keyof typeof REFERENCE_CDS_EFFECT_LABELS>();
-    for (const band of visibleSampleBands) {
-      for (const annotation of band) {
-        for (const codon of annotation.codons) {
-          const effect = referenceCdsEffect(codon.mutation);
-          if (effect) effects.add(effect);
-        }
-      }
-    }
-    return (Object.keys(REFERENCE_CDS_EFFECT_LABELS) as (keyof typeof REFERENCE_CDS_EFFECT_LABELS)[])
-      .filter(effect => effects.has(effect))
-      .map(effect => [REFERENCE_CDS_EFFECT_LABELS[effect], palette[effect]] as const);
-  }, [visibleSampleBands, palette]);
   const readPayloads = useMemo(() => new Map(sourceScene?.lanes.map(lane => {
     const sampleAnnotations = sampleBands.get(lane.id);
     const payload = sampleAnnotations ? {
@@ -1516,6 +1494,15 @@ export function SharedSequenceReadViewer({
     );
   }, [readView]);
   const bindRows = useCallback((stack: TrackStack) => bindTrackControlRows(stack, edit), [edit]);
+  const jumpToFeature = (feature: { start: number; end: number }) => {
+    if (!scene) return;
+    dismissColumnSelection();
+    clearNativeSelection();
+    mapRef.current?.setSelection(null, null);
+    const length = scene.axis.length;
+    const span = (feature.end - feature.start + length) % length || length;
+    setObservedViewCenter((feature.start + span / 2) % length);
+  };
   return (
     <div
       data-testid="shared-sequence-read-viewer"
@@ -1572,74 +1559,15 @@ export function SharedSequenceReadViewer({
       }}
       className="flex h-full w-full flex-col overflow-hidden"
     >
-      {(cdsPresentation || (savedAlignment && biologicalGenome.features?.some(f => f.type === 'CDS' || f.cds?.length))) && (
+      {cdsPresentation && (
         <div
           data-testid="cds-comparison-controls"
           className="flex shrink-0 flex-wrap items-center gap-3 border-b border-border bg-bg py-1 pl-3 pr-72 text-[11px]"
         >
-          <span className="font-medium">{savedAlignment ? (visibleSampleBands.length ? 'Sample annotations' : 'Reference CDS') : 'Final CDS'}</span>
-          {import.meta.env.DEV && savedAlignment && visibleSampleBands.length > 0 ? (
-            <label className="inline-flex items-center gap-1 text-fg">
-              Frameshift color
-              <select
-                value={palettePreview}
-                onChange={event => {
-                  const choice = FRAMESHIFT_STYLES.find(name => name === event.target.value);
-                  if (choice) setPalettePreview(choice);
-                }}
-                className="rounded border border-border bg-bg px-1 py-0.5 text-fg"
-              >
-                {FRAMESHIFT_STYLES.map(name => <option key={name}>{name}</option>)}
-              </select>
-            </label>
-          ) : null}
-          <div
-            className="flex items-center gap-3 text-fg-muted"
-            aria-label="Protein mutation markup"
-          >
-            {(savedAlignment ? sampleLegend : FINAL_CDS_KEY).map(([label, color]) => (
-              <span key={String(label)} className="flex items-center gap-1">
-                <span
-                  className="h-2 w-2 rounded-sm"
-                  style={{
-                    backgroundColor:
-                      '#' + color.toString(16).padStart(6, '0'),
-                  }}
-                />
-                {String(label)}
-              </span>
-            ))}
-          </div>
+          <span className="font-medium">Final CDS</span>
+          <MutationLegend entries={FINAL_CDS_KEY} />
           <span className="inline-block min-w-0 max-w-72">
-            <MenuNativeSelect
-              density="compact"
-              aria-label="Jump to feature"
-              data-ui-control="select"
-              defaultValue=""
-              onChange={(event) => {
-                const feature = (cdsPresentation?.navigationFeatures ?? scene?.genome.features ?? []).find(
-                  (feature) => String(feature.id) === event.currentTarget.value
-                );
-                if (feature) {
-                  dismissColumnSelection();
-                  clearNativeSelection();
-                  mapRef.current?.setSelection(null, null);
-                  const length = scene!.axis.length;
-                  const span = (feature.end - feature.start + length) % length || length;
-                  setObservedViewCenter((feature.start + span / 2) % length);
-                }
-                event.currentTarget.value = '';
-              }}
-            >
-              <option value="" disabled>
-                Jump to feature…
-              </option>
-              {(cdsPresentation?.navigationFeatures ?? scene?.genome.features ?? []).map((feature) => (
-                <option key={feature.id} value={feature.id}>
-                  {feature.displayName}
-                </option>
-              ))}
-            </MenuNativeSelect>
+            <FeatureJump features={cdsPresentation.navigationFeatures} onJump={jumpToFeature} />
           </span>
         </div>
       )}
@@ -1648,6 +1576,7 @@ export function SharedSequenceReadViewer({
           {editError || signals.error || readView?.warning}
         </div>
       )}
+      {readView && <div aria-hidden data-testid="sequence-track-toolbar-rule" className="track-divider-horizontal shrink-0" />}
       <div
         className="flex min-h-0 flex-1"
         onClick={(event) => {
@@ -1666,7 +1595,25 @@ export function SharedSequenceReadViewer({
         }}
       >
         {readView && presentedStack && (
-          <SequenceReadTrackGutter bindRows={bindRows} installedStack={installedStack} originalStack={readView.stack} mapRef={mapRef} rendererEpoch={rendererEpoch} onCommand={edit} onPreview={setPreview}/>
+          <SequenceReadTrackGutter
+            bindRows={bindRows}
+            installedStack={installedStack}
+            originalStack={readView.stack}
+            mapRef={mapRef}
+            rendererEpoch={rendererEpoch}
+            onCommand={edit}
+            onPreview={setPreview}
+            renderAnnotationSettings={track => {
+              const band = sampleBands.get(track.id);
+              return band && <SampleAnnotationSettings
+                band={band}
+                palette={palette}
+                style={palettePreview}
+                onStyleChange={setPalettePreview}
+                onJump={jumpToFeature}
+              />;
+            }}
+          />
         )}
         <div
           ref={wrapperRef}

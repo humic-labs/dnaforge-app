@@ -1475,6 +1475,21 @@ a[data-benchling-link-destination='external']::after {
   color: var(--entity-icon-neutral) !important;
 }
 
+.track-divider-vertical,
+.track-divider-horizontal {
+  --track-divider-size: 3px;
+  background-color: hsl(var(--color-border) / 0.4);
+}
+
+.track-divider-vertical {
+  width: var(--track-divider-size);
+  z-index: 20;
+}
+
+.track-divider-horizontal {
+  height: var(--track-divider-size);
+}
+
 .track-gutter-affordance {
   opacity: 0.5;
 }

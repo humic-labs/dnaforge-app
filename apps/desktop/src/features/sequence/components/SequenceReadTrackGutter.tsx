@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type RefObject } from 'react';
+import { useEffect, useMemo, useState, type ReactNode, type RefObject } from 'react';
 import {
   trackInstanceActions,
   type TrackControlRow,
@@ -145,6 +145,7 @@ export function SequenceReadTrackGutter({
   installedStack,
   originalStack,
   bindRows,
+  renderAnnotationSettings,
   mapRef,
   rendererEpoch,
   onCommand,
@@ -152,6 +153,7 @@ export function SequenceReadTrackGutter({
 }: {
   installedStack: RefObject<TrackStack | undefined>;
   originalStack: TrackStack;
+  renderAnnotationSettings?: (owner: TrackInstance) => ReactNode;
   bindRows: (stack: TrackStack) => readonly TrackControlRow[];
   mapRef: RefObject<IndexedGenomeTileNativeMapHandle | null>;
   rendererEpoch: number;
@@ -313,6 +315,7 @@ export function SequenceReadTrackGutter({
                 />
               </label>
             )}
+            {renderAnnotationSettings?.(target)}
             {canEditGroup(instance) && (
               <TrackGroupSettings
                 key={row.id}
