@@ -852,39 +852,6 @@ export const IndexedGenomeTileNativeMap = memo(
 
       useEffect(() => () => readRequestRef.current?.abort(), []);
 
-      useEffect(() => {
-        const container = containerRef.current;
-        if (!container) return;
-        const handleOverlayWheel = (event: WheelEvent) => {
-          const cameraScrollIntent = event.deltaX !== 0 || event.deltaY !== 0;
-          if (!cameraScrollIntent || event.ctrlKey || event.metaKey) return;
-          const canvas = container.querySelector('canvas');
-          if (!canvas || event.target === canvas) return;
-          event.preventDefault();
-          canvas.dispatchEvent(
-            new WheelEvent('wheel', {
-              bubbles: true,
-              cancelable: true,
-              composed: true,
-              clientX: event.clientX,
-              clientY: event.clientY,
-              screenX: event.screenX,
-              screenY: event.screenY,
-              deltaX: event.deltaX,
-              deltaY: event.deltaY,
-              deltaZ: event.deltaZ,
-              deltaMode: event.deltaMode,
-              altKey: event.altKey,
-              ctrlKey: event.ctrlKey,
-              metaKey: event.metaKey,
-              shiftKey: event.shiftKey,
-            })
-          );
-        };
-        container.addEventListener('wheel', handleOverlayWheel, { capture: true, passive: false });
-        return () => container.removeEventListener('wheel', handleOverlayWheel, { capture: true });
-      }, [containerRef]);
-
       const hoveredFeature = useMemo(() => {
         if (!hover) return null;
         const resident = featureById.get(hover.id);
@@ -1082,6 +1049,7 @@ export const IndexedGenomeTileNativeMap = memo(
             .filter(Boolean)
             .join(' ')}
           data-testid="indexed-genome-webgl-map"
+          data-sequence-wheel-zoom-viewport=""
           data-renderer-mode="tile-native-pixi"
           data-projection={
             comparisonProjection

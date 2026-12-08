@@ -2,7 +2,7 @@ import { userMessage } from '@waypoint/user-messages';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { Genome, ReadHitPayload } from '@waypoint/genome-renderer';
+import { setupInteraction, type Genome, type RenderState, type ReadHitPayload } from '@waypoint/genome-renderer';
 import { IndexedGenomeTileNativeMap } from './IndexedGenomeTileNativeMap';
 
 const pixi = vi.hoisted(() => ({
@@ -505,6 +505,60 @@ describe('IndexedGenomeTileNativeMap exact-read interaction', () => {
     await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1));
   });
 
+  function mountCamera(host: HTMLElement) {
+    const canvas = document.createElement('canvas');
+    canvas.height = 120;
+    host.appendChild(canvas);
+    const state: RenderState = {
+      morph: 0,
+      viewOffset: 0.5,
+      zoom: 4,
+      width: 800,
+      height: canvas.height,
+      selectedIds: new Set(),
+      hoveredId: null,
+      highlightRange: null,
+      cursorPosition: null,
+      hoveredCutSiteId: null,
+      perfPanelVisible: false,
+    };
+    const camera = setupInteraction(canvas, state);
+    camera.genomeLength = genome.length;
+    return { camera, state };
+  }
+
+  it.each(['ctrlKey', 'metaKey'] as const)(
+    'zooms both ways below the cropped track canvas with %s',
+    (modifier) => {
+      renderMap();
+      const host = screen.getByTestId('indexed-genome-webgl-map');
+      const { camera, state } = mountCamera(host);
+      try {
+        const wheelBelowTracks = (deltaY: number) => {
+          const event = new WheelEvent('wheel', {
+            bubbles: true,
+            cancelable: true,
+            clientX: 400,
+            clientY: 300,
+            deltaY,
+            [modifier]: true,
+          });
+          host.dispatchEvent(event);
+          camera.flushInteraction();
+          expect(event.defaultPrevented).toBe(true);
+        };
+        const initial = state.zoom;
+        wheelBelowTracks(-80);
+        const zoomed = state.zoom;
+        expect(zoomed).toBeGreaterThan(initial);
+        wheelBelowTracks(80);
+        expect(state.zoom).toBeLessThan(zoomed);
+      } finally {
+        camera.cleanup();
+      }
+    }
+  );
+
   it('keeps horizontal camera scrolling active over the pinned details card', () => {
     vi.stubGlobal(
       'fetch',
@@ -512,10 +566,8 @@ describe('IndexedGenomeTileNativeMap exact-read interaction', () => {
     );
     renderMap();
     const host = screen.getByTestId('indexed-genome-webgl-map');
-    const canvas = document.createElement('canvas');
-    host.appendChild(canvas);
-    const forwarded: WheelEvent[] = [];
-    canvas.addEventListener('wheel', (event) => forwarded.push(event));
+    const { camera, state } = mountCamera(host);
+    const initial = state.viewOffset;
 
     act(() => {
       (pixi.options?.onReadClick as (value: ReadHitPayload | null) => void)(hit);
@@ -531,10 +583,10 @@ describe('IndexedGenomeTileNativeMap exact-read interaction', () => {
     });
     details.dispatchEvent(ordinaryWheel);
 
-    expect(forwarded).toHaveLength(1);
+    camera.flushInteraction();
+    const scrolled = state.viewOffset;
+    expect(scrolled).toBeGreaterThan(initial);
     expect(ordinaryWheel.defaultPrevented).toBe(true);
-    expect(forwarded[0]?.deltaY).toBe(120);
-    expect(forwarded[0]?.clientX).toBe(400);
 
     const horizontalTrackpad = new WheelEvent('wheel', {
       bubbles: true,
@@ -544,8 +596,9 @@ describe('IndexedGenomeTileNativeMap exact-read interaction', () => {
     });
     details.dispatchEvent(horizontalTrackpad);
 
-    expect(forwarded).toHaveLength(2);
-    expect(forwarded[1]?.deltaX).toBe(-80);
+    camera.flushInteraction();
+    expect(state.viewOffset).toBeLessThan(scrolled);
+    camera.cleanup();
   });
 
   it('keeps the dark-mode hover intensity at its existing level', () => {

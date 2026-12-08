@@ -526,6 +526,9 @@ export function setupInteraction(canvas: HTMLCanvasElement, state: RenderState):
   const zoomMotion = new WheelMotion(1e-6);
   const clampScrollOffset = (value: number) =>
     handle.genomeCircular ? value : clampLinearViewOffset(value, state.zoom);
+  const wheelViewport = canvas.parentElement?.hasAttribute('data-sequence-wheel-zoom-viewport')
+    ? canvas.parentElement
+    : canvas;
   canvas.dataset.sequenceWheelZoomViewport = '';
   let pendingWheelDelta = 0;
   let pendingZoomDelta = 0;
@@ -1611,7 +1614,7 @@ export function setupInteraction(canvas: HTMLCanvasElement, state: RenderState):
     resetGesture();
   };
   const disposeOwnership = subscribeInputRevocation(canvas, cancelGesture);
-  canvas.addEventListener('wheel', onWheel, { passive: false });
+  wheelViewport.addEventListener('wheel', onWheel, { capture: true, passive: false });
   const disposeZoomTarget = registerWheelZoomTarget(canvas, onWheel);
   canvas.addEventListener('pointermove', onMouseMove);
   canvas.addEventListener('pointerdown', onPointerDown);
@@ -1646,7 +1649,7 @@ export function setupInteraction(canvas: HTMLCanvasElement, state: RenderState):
       disposeZoomTarget();
       cancelGesture();
       delete canvas.dataset.sequenceWheelZoomViewport;
-      canvas.removeEventListener('wheel', onWheel);
+      wheelViewport.removeEventListener('wheel', onWheel, true);
       canvas.removeEventListener('pointermove', onMouseMove);
       canvas.removeEventListener('pointerdown', onPointerDown);
       canvas.removeEventListener('pointermove', onPointerMove);
