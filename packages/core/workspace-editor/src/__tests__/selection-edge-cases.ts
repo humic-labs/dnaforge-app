@@ -31,13 +31,21 @@ export interface SelectionTestCase {
 
 export const SEQUENCE_LENGTH = 10000;
 
+export function scroll(cumulativeDelta: number, crossed?: 'forward' | 'backward'): ScrollState {
+  return {
+    cumulativeDelta,
+    crossedOriginForward: crossed === 'forward',
+    crossedOriginBackward: crossed === 'backward',
+  };
+}
+
 export const SELECTION_TEST_CASES: SelectionTestCase[] = [
   {
     id: 'simple-extend-right',
     description: 'Simple extension to the right (no scroll)',
     category: 'simple',
     initialSelection: { start: 5000, end: 5500 },
-    scrollState: { cumulativeDelta: 0, crossedOriginForward: false, crossedOriginBackward: false },
+    scrollState: scroll(0),
     action: { type: 'shift-click', position: 6000 },
     expected: { start: 5000, end: 6000 },
   },
@@ -46,7 +54,7 @@ export const SELECTION_TEST_CASES: SelectionTestCase[] = [
     description: 'Simple extension to the left (no scroll)',
     category: 'simple',
     initialSelection: { start: 5000, end: 5500 },
-    scrollState: { cumulativeDelta: 0, crossedOriginForward: false, crossedOriginBackward: false },
+    scrollState: scroll(0),
     action: { type: 'shift-click', position: 4500 },
     expected: { start: 4500, end: 5500 },
   },
@@ -56,11 +64,7 @@ export const SELECTION_TEST_CASES: SelectionTestCase[] = [
     description: 'Long arc (>50%) forward WITHOUT crossing origin',
     category: 'long-arc',
     initialSelection: { start: 1000, end: 2000 },
-    scrollState: {
-      cumulativeDelta: 5000,
-      crossedOriginForward: false,
-      crossedOriginBackward: false,
-    },
+    scrollState: scroll(5000),
     action: { type: 'shift-click', position: 8000 },
     expected: { start: 1000, end: 8000 },
     notes: 'Scrolled forward a lot but never crossed origin - use direct path',
@@ -70,11 +74,7 @@ export const SELECTION_TEST_CASES: SelectionTestCase[] = [
     description: 'Long arc (>50%) backward WITHOUT crossing origin',
     category: 'long-arc',
     initialSelection: { start: 8000, end: 9000 },
-    scrollState: {
-      cumulativeDelta: -6000,
-      crossedOriginForward: false,
-      crossedOriginBackward: false,
-    },
+    scrollState: scroll(-6000),
     action: { type: 'shift-click', position: 2000 },
     expected: { start: 2000, end: 9000 },
     notes: 'Scrolled backward a lot but never crossed origin - use direct path',
@@ -85,11 +85,7 @@ export const SELECTION_TEST_CASES: SelectionTestCase[] = [
     description: 'Extend forward through origin (short arc)',
     category: 'origin-crossing',
     initialSelection: { start: 9500, end: 9800 },
-    scrollState: {
-      cumulativeDelta: 1000,
-      crossedOriginForward: true,
-      crossedOriginBackward: false,
-    },
+    scrollState: scroll(1000, 'forward'),
     action: { type: 'shift-click', position: 200 },
     expected: { start: 9500, end: 200, wraps: true },
     notes: 'Selection goes 9500 -> end -> 0 -> 200',
@@ -99,11 +95,7 @@ export const SELECTION_TEST_CASES: SelectionTestCase[] = [
     description: 'Extend backward through origin (short arc)',
     category: 'origin-crossing',
     initialSelection: { start: 100, end: 200 },
-    scrollState: {
-      cumulativeDelta: -2000,
-      crossedOriginForward: false,
-      crossedOriginBackward: true,
-    },
+    scrollState: scroll(-2000, 'backward'),
     action: { type: 'shift-click', position: 9500 },
     expected: { start: 9500, end: 200, wraps: true },
     notes: 'Selection goes 9500 -> end -> 0 -> 200',
@@ -114,11 +106,7 @@ export const SELECTION_TEST_CASES: SelectionTestCase[] = [
     description: 'Continue extending a wrapping selection forward',
     category: 'extend-wrapping',
     initialSelection: { start: 9000, end: 500, wraps: true },
-    scrollState: {
-      cumulativeDelta: 2000,
-      crossedOriginForward: true,
-      crossedOriginBackward: false,
-    },
+    scrollState: scroll(2000, 'forward'),
     action: { type: 'shift-click', position: 1000 },
     expected: { start: 9000, end: 1000, wraps: true },
     notes: 'Selection was 9000->end->0->500, now extends to 9000->end->0->1000',
@@ -128,11 +116,7 @@ export const SELECTION_TEST_CASES: SelectionTestCase[] = [
     description: 'Extend wrapping selection backward (expand start)',
     category: 'extend-wrapping',
     initialSelection: { start: 9000, end: 500, wraps: true },
-    scrollState: {
-      cumulativeDelta: -1500,
-      crossedOriginForward: false,
-      crossedOriginBackward: false,
-    },
+    scrollState: scroll(-1500),
     action: { type: 'shift-click', position: 8000 },
     expected: { start: 8000, end: 500, wraps: true },
     notes: 'Selection was 9000->end->0->500, now extends to 8000->end->0->500',
@@ -143,11 +127,7 @@ export const SELECTION_TEST_CASES: SelectionTestCase[] = [
     description: 'Scrolled forward but click is behind selection',
     category: 'contradictory',
     initialSelection: { start: 5000, end: 5500 },
-    scrollState: {
-      cumulativeDelta: 3000,
-      crossedOriginForward: false,
-      crossedOriginBackward: false,
-    },
+    scrollState: scroll(3000),
     action: { type: 'shift-click', position: 3000 },
     expected: { start: 3000, end: 5500 },
     notes: 'No origin crossing, so fall back to shorter arc (backward extension)',
@@ -157,11 +137,7 @@ export const SELECTION_TEST_CASES: SelectionTestCase[] = [
     description: 'Scrolled backward but click is ahead of selection',
     category: 'contradictory',
     initialSelection: { start: 5000, end: 5500 },
-    scrollState: {
-      cumulativeDelta: -2000,
-      crossedOriginForward: false,
-      crossedOriginBackward: false,
-    },
+    scrollState: scroll(-2000),
     action: { type: 'shift-click', position: 7000 },
     expected: { start: 5000, end: 7000 },
     notes: 'No origin crossing, so fall back to shorter arc (forward extension)',
@@ -172,7 +148,7 @@ export const SELECTION_TEST_CASES: SelectionTestCase[] = [
     description: 'Shift-click annotation to the right',
     category: 'annotation',
     initialSelection: { start: 1000, end: 2000 },
-    scrollState: { cumulativeDelta: 0, crossedOriginForward: false, crossedOriginBackward: false },
+    scrollState: scroll(0),
     action: { type: 'shift-click-annotation', annStart: 3000, annEnd: 3500 },
     expected: { start: 1000, end: 3500 },
     notes: 'Should include original selection AND full annotation',
@@ -182,7 +158,7 @@ export const SELECTION_TEST_CASES: SelectionTestCase[] = [
     description: 'Shift-click annotation to the left',
     category: 'annotation',
     initialSelection: { start: 5000, end: 6000 },
-    scrollState: { cumulativeDelta: 0, crossedOriginForward: false, crossedOriginBackward: false },
+    scrollState: scroll(0),
     action: { type: 'shift-click-annotation', annStart: 3000, annEnd: 3500 },
     expected: { start: 3000, end: 6000 },
     notes: 'Should include full annotation AND original selection',
@@ -192,11 +168,7 @@ export const SELECTION_TEST_CASES: SelectionTestCase[] = [
     description: 'Shift-click annotation after scrolling forward through origin',
     category: 'annotation',
     initialSelection: { start: 9500, end: 9800 },
-    scrollState: {
-      cumulativeDelta: 1500,
-      crossedOriginForward: true,
-      crossedOriginBackward: false,
-    },
+    scrollState: scroll(1500, 'forward'),
     action: { type: 'shift-click-annotation', annStart: 200, annEnd: 400 },
     expected: { start: 9500, end: 400, wraps: true },
     notes: 'Wrapping selection that includes annotation at far end',
@@ -206,11 +178,7 @@ export const SELECTION_TEST_CASES: SelectionTestCase[] = [
     description: 'Shift-click annotation after scrolling backward through origin',
     category: 'annotation',
     initialSelection: { start: 200, end: 500 },
-    scrollState: {
-      cumulativeDelta: -2000,
-      crossedOriginForward: false,
-      crossedOriginBackward: true,
-    },
+    scrollState: scroll(-2000, 'backward'),
     action: { type: 'shift-click-annotation', annStart: 9500, annEnd: 9700 },
     expected: { start: 9500, end: 500, wraps: true },
     notes: 'Wrapping selection that includes annotation at start',
@@ -220,11 +188,7 @@ export const SELECTION_TEST_CASES: SelectionTestCase[] = [
     description: 'Annotation shift-click should NOT create >100% selection',
     category: 'annotation',
     initialSelection: { start: 500, end: 1000 },
-    scrollState: {
-      cumulativeDelta: -2000,
-      crossedOriginForward: false,
-      crossedOriginBackward: true,
-    },
+    scrollState: scroll(-2000, 'backward'),
     action: { type: 'shift-click-annotation', annStart: 9500, annEnd: 9700 },
     expected: { start: 9500, end: 1000, wraps: true },
     notes: 'CRITICAL: Must NOT expand both ends and create overlapping selection',
@@ -235,7 +199,7 @@ export const SELECTION_TEST_CASES: SelectionTestCase[] = [
     description: 'Drag end handle to extend selection',
     category: 'handle-drag',
     initialSelection: { start: 1000, end: 2000 },
-    scrollState: { cumulativeDelta: 0, crossedOriginForward: false, crossedOriginBackward: false },
+    scrollState: scroll(0),
     action: { type: 'handle-drag', edge: 'end', newPosition: 3000 },
     expected: { start: 1000, end: 3000 },
   },
@@ -244,7 +208,7 @@ export const SELECTION_TEST_CASES: SelectionTestCase[] = [
     description: 'Drag start handle to extend selection',
     category: 'handle-drag',
     initialSelection: { start: 2000, end: 3000 },
-    scrollState: { cumulativeDelta: 0, crossedOriginForward: false, crossedOriginBackward: false },
+    scrollState: scroll(0),
     action: { type: 'handle-drag', edge: 'start', newPosition: 1000 },
     expected: { start: 1000, end: 3000 },
   },
@@ -253,7 +217,7 @@ export const SELECTION_TEST_CASES: SelectionTestCase[] = [
     description: 'Drag handle to create wrapping selection',
     category: 'handle-drag',
     initialSelection: { start: 9000, end: 9500 },
-    scrollState: { cumulativeDelta: 0, crossedOriginForward: false, crossedOriginBackward: false },
+    scrollState: scroll(0),
     action: { type: 'handle-drag', edge: 'end', newPosition: 500 },
     expected: { start: 9000, end: 500, wraps: true },
     notes: 'Dragging end past origin creates wrapping selection',
@@ -263,7 +227,7 @@ export const SELECTION_TEST_CASES: SelectionTestCase[] = [
     description: 'Drag handle on wrapping selection should preserve wrap',
     category: 'handle-drag',
     initialSelection: { start: 9000, end: 500, wraps: true },
-    scrollState: { cumulativeDelta: 0, crossedOriginForward: false, crossedOriginBackward: false },
+    scrollState: scroll(0),
     action: { type: 'handle-drag', edge: 'end', newPosition: 1000 },
     expected: { start: 9000, end: 1000, wraps: true },
     notes: 'Wrapping selection stays wrapping when extending end',
@@ -273,7 +237,7 @@ export const SELECTION_TEST_CASES: SelectionTestCase[] = [
     description: 'Shrink wrapping selection by dragging start',
     category: 'handle-drag',
     initialSelection: { start: 8000, end: 500, wraps: true },
-    scrollState: { cumulativeDelta: 0, crossedOriginForward: false, crossedOriginBackward: false },
+    scrollState: scroll(0),
     action: { type: 'handle-drag', edge: 'start', newPosition: 9500 },
     expected: { start: 9500, end: 500, wraps: true },
     notes: 'Moving start forward shrinks the wrapping selection',
@@ -283,7 +247,7 @@ export const SELECTION_TEST_CASES: SelectionTestCase[] = [
     description: 'Drag handle to unwrap selection',
     category: 'handle-drag',
     initialSelection: { start: 9500, end: 500, wraps: true },
-    scrollState: { cumulativeDelta: 0, crossedOriginForward: false, crossedOriginBackward: false },
+    scrollState: scroll(0),
     action: { type: 'handle-drag', edge: 'start', newPosition: 200 },
     expected: { start: 200, end: 500 },
     notes: 'Moving start past end unwraps to non-wrapping selection',
@@ -295,7 +259,7 @@ export const SELECTION_TEST_CASES: SelectionTestCase[] = [
     category: 'from-cursor',
     initialSelection: null,
     viewCursor: 5000,
-    scrollState: { cumulativeDelta: 0, crossedOriginForward: false, crossedOriginBackward: false },
+    scrollState: scroll(0),
     action: { type: 'shift-click', position: 6000 },
     expected: { start: 5000, end: 6000 },
   },
@@ -305,7 +269,7 @@ export const SELECTION_TEST_CASES: SelectionTestCase[] = [
     category: 'from-cursor',
     initialSelection: null,
     viewCursor: 5000,
-    scrollState: { cumulativeDelta: 0, crossedOriginForward: false, crossedOriginBackward: false },
+    scrollState: scroll(0),
     action: { type: 'shift-click-annotation', annStart: 6000, annEnd: 6500 },
     expected: { start: 5000, end: 6500 },
     notes: 'Should extend from cursor to include full annotation',
@@ -316,11 +280,7 @@ export const SELECTION_TEST_CASES: SelectionTestCase[] = [
     description: 'First of sequential shift-clicks',
     category: 'sequential',
     initialSelection: { start: 5000, end: 5500 },
-    scrollState: {
-      cumulativeDelta: 500,
-      crossedOriginForward: false,
-      crossedOriginBackward: false,
-    },
+    scrollState: scroll(500),
     action: { type: 'shift-click', position: 6000 },
     expected: { start: 5000, end: 6000 },
   },
@@ -329,11 +289,7 @@ export const SELECTION_TEST_CASES: SelectionTestCase[] = [
     description: 'Second of sequential shift-clicks (continuing)',
     category: 'sequential',
     initialSelection: { start: 5000, end: 6000 },
-    scrollState: {
-      cumulativeDelta: 1500,
-      crossedOriginForward: false,
-      crossedOriginBackward: false,
-    },
+    scrollState: scroll(1500),
     action: { type: 'shift-click', position: 7000 },
     expected: { start: 5000, end: 7000 },
   },
@@ -343,7 +299,7 @@ export const SELECTION_TEST_CASES: SelectionTestCase[] = [
     description: 'Annotation that spans the end of current selection',
     category: 'annotation-boundary',
     initialSelection: { start: 4000, end: 5000 },
-    scrollState: { cumulativeDelta: 0, crossedOriginForward: false, crossedOriginBackward: false },
+    scrollState: scroll(0),
     action: { type: 'shift-click-annotation', annStart: 4800, annEnd: 5200 },
     expected: { start: 4000, end: 5200 },
     notes: 'Should extend to include full annotation even though it overlaps',
@@ -353,47 +309,12 @@ export const SELECTION_TEST_CASES: SelectionTestCase[] = [
     description: 'Annotation entirely inside current selection',
     category: 'annotation-boundary',
     initialSelection: { start: 4000, end: 6000 },
-    scrollState: { cumulativeDelta: 0, crossedOriginForward: false, crossedOriginBackward: false },
+    scrollState: scroll(0),
     action: { type: 'shift-click-annotation', annStart: 4500, annEnd: 5500 },
     expected: { start: 4000, end: 6000 },
     notes: 'Selection should remain unchanged (annotation already included)',
   },
 ];
-
-export function validateSelection(
-  actual: SelectionState | null,
-  expected: SelectionState,
-  testId: string
-): { pass: boolean; message: string } {
-  if (!actual) {
-    return { pass: false, message: `${testId}: Expected selection but got null` };
-  }
-
-  if (actual.start !== expected.start) {
-    return {
-      pass: false,
-      message: `${testId}: start mismatch - expected ${expected.start}, got ${actual.start}`,
-    };
-  }
-
-  if (actual.end !== expected.end) {
-    return {
-      pass: false,
-      message: `${testId}: end mismatch - expected ${expected.end}, got ${actual.end}`,
-    };
-  }
-
-  const actualWraps = actual.wraps ?? false;
-  const expectedWraps = expected.wraps ?? false;
-  if (actualWraps !== expectedWraps) {
-    return {
-      pass: false,
-      message: `${testId}: wraps mismatch - expected ${expectedWraps}, got ${actualWraps}`,
-    };
-  }
-
-  return { pass: true, message: `${testId}: PASS` };
-}
 
 export function getSelectionLength(sel: SelectionState, seqLen: number): number {
   if (sel.wraps) {
@@ -401,19 +322,4 @@ export function getSelectionLength(sel: SelectionState, seqLen: number): number 
   } else {
     return sel.end - sel.start + 1;
   }
-}
-
-export function validateNotOver100Percent(
-  sel: SelectionState,
-  seqLen: number,
-  testId: string
-): { pass: boolean; message: string } {
-  const length = getSelectionLength(sel, seqLen);
-  if (length > seqLen) {
-    return {
-      pass: false,
-      message: `${testId}: Selection exceeds 100% - length ${length} > seqLen ${seqLen}`,
-    };
-  }
-  return { pass: true, message: `${testId}: Selection length OK (${length}/${seqLen})` };
 }

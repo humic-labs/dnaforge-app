@@ -2,84 +2,17 @@ import { describe, it, expect } from 'vitest';
 import {
   SELECTION_TEST_CASES,
   SEQUENCE_LENGTH,
-  validateSelection,
-  validateNotOver100Percent,
+  scroll,
   getSelectionLength,
   type SelectionState,
   type ScrollState,
 } from './selection-edge-cases';
 
-const SCROLL_THRESHOLD = 300;
-
-function getShiftSelectionDirection(
-  clickPos: number,
-  currentSel: SelectionState | null,
-  seqLen: number,
-  scrollState: ScrollState
-): { useForward: boolean; anchor: number } | null {
-  if (!currentSel || seqLen === 0) return null;
-
-  const selStart = currentSel.start;
-  const selEnd = currentSel.end;
-
-  const forwardDist = clickPos >= selStart ? clickPos - selStart : seqLen - selStart + clickPos;
-  const backwardDist = selEnd >= clickPos ? selEnd - clickPos : seqLen - clickPos + selEnd;
-  const shorterArcIsForward = forwardDist <= backwardDist;
-
-  const { crossedOriginForward, crossedOriginBackward, cumulativeDelta } = scrollState;
-  const scrolledForward = cumulativeDelta > SCROLL_THRESHOLD;
-  const scrolledBackward = cumulativeDelta < -SCROLL_THRESHOLD;
-
-  let useForward: boolean;
-
-  if (scrolledForward) {
-    const directForwardPath = clickPos >= selEnd;
-    if (directForwardPath) {
-      useForward = true;
-    } else if (crossedOriginForward) {
-      useForward = true;
-    } else {
-      useForward = shorterArcIsForward;
-    }
-  } else if (scrolledBackward) {
-    const directBackwardPath = clickPos <= selStart;
-    if (directBackwardPath) {
-      useForward = false;
-    } else if (crossedOriginBackward) {
-      useForward = false;
-    } else {
-      useForward = shorterArcIsForward;
-    }
-  } else {
-    useForward = shorterArcIsForward;
-  }
-
-  const anchor = useForward ? selStart : selEnd;
-  return { useForward, anchor };
-}
-
-function calculateShiftSelection(
-  anchor: number,
-  clickPos: number,
-  seqLen: number,
-  scrollState: ScrollState,
-  currentSel: SelectionState | null
-): SelectionState {
-  if (seqLen === 0) {
-    return { start: Math.min(anchor, clickPos), end: Math.max(anchor, clickPos) };
-  }
-
-  const directionInfo = getShiftSelectionDirection(clickPos, currentSel, seqLen, scrollState);
-  const useForward = directionInfo?.useForward ?? true;
-
-  if (useForward) {
-    const shouldWrap = clickPos < anchor;
-    return { start: anchor, end: clickPos, wraps: shouldWrap || undefined };
-  } else {
-    const shouldWrap = clickPos > anchor;
-    return { start: clickPos, end: anchor, wraps: shouldWrap || undefined };
-  }
-}
+import {
+  calculateShiftClickSelection,
+  createDirectionalSelection,
+  getShiftClickDirection,
+} from '../selection-model';
 
 function calculateAnnotationShiftSelection(
   currentSel: SelectionState | null,
@@ -116,13 +49,11 @@ function calculateAnnotationShiftSelection(
   }
 
   const annMid = Math.floor((annStart + annEnd) / 2);
-  const directionInfo = getShiftSelectionDirection(annMid, currentSel, seqLen, scrollState);
-  const useForward = directionInfo?.useForward ?? true;
-
+  const { direction, anchor } = getShiftClickDirection(annMid, currentSel, seqLen, scrollState);
+  const useForward = direction === 'forward';
   const clickPos = useForward ? annEnd : annStart;
-  const anchor = directionInfo?.anchor ?? (useForward ? currentSel.start : currentSel.end);
-
-  const baseRange = calculateShiftSelection(anchor, clickPos, seqLen, scrollState, currentSel);
+  const edgeDirection = getShiftClickDirection(clickPos, currentSel, seqLen, scrollState).direction;
+  const baseRange = createDirectionalSelection(anchor, clickPos, edgeDirection, seqLen);
 
   if (!baseRange.wraps) {
     return {
@@ -171,79 +102,86 @@ function calculateHandleDrag(
 describe('Selection Direction Logic', () => {
   describe('Simple Extensions (no scroll)', () => {
     it('should extend right with shorter arc', () => {
-      const result = getShiftSelectionDirection(6000, { start: 5000, end: 5500 }, SEQUENCE_LENGTH, {
-        cumulativeDelta: 0,
-        crossedOriginForward: false,
-        crossedOriginBackward: false,
-      });
-      expect(result?.useForward).toBe(true);
-      expect(result?.anchor).toBe(5000);
+      const result = getShiftClickDirection(
+        6000,
+        { start: 5000, end: 5500 },
+        SEQUENCE_LENGTH,
+        scroll(0)
+      );
+      expect(result.direction).toBe('forward');
+      expect(result.anchor).toBe(5000);
     });
 
     it('should extend left with shorter arc', () => {
-      const result = getShiftSelectionDirection(4500, { start: 5000, end: 5500 }, SEQUENCE_LENGTH, {
-        cumulativeDelta: 0,
-        crossedOriginForward: false,
-        crossedOriginBackward: false,
-      });
-      expect(result?.useForward).toBe(false);
-      expect(result?.anchor).toBe(5500);
+      const result = getShiftClickDirection(
+        4500,
+        { start: 5000, end: 5500 },
+        SEQUENCE_LENGTH,
+        scroll(0)
+      );
+      expect(result.direction).toBe('backward');
+      expect(result.anchor).toBe(5500);
     });
   });
 
   describe('Long Arc WITHOUT Origin Crossing', () => {
     it('should use direct forward path when scrolled forward', () => {
-      const result = getShiftSelectionDirection(8000, { start: 1000, end: 2000 }, SEQUENCE_LENGTH, {
-        cumulativeDelta: 5000,
-        crossedOriginForward: false,
-        crossedOriginBackward: false,
-      });
-      expect(result?.useForward).toBe(true);
-      expect(result?.anchor).toBe(1000);
+      const result = getShiftClickDirection(
+        8000,
+        { start: 1000, end: 2000 },
+        SEQUENCE_LENGTH,
+        scroll(5000)
+      );
+      expect(result.direction).toBe('forward');
+      expect(result.anchor).toBe(1000);
     });
 
     it('should use direct backward path when scrolled backward', () => {
-      const result = getShiftSelectionDirection(2000, { start: 8000, end: 9000 }, SEQUENCE_LENGTH, {
-        cumulativeDelta: -6000,
-        crossedOriginForward: false,
-        crossedOriginBackward: false,
-      });
-      expect(result?.useForward).toBe(false);
-      expect(result?.anchor).toBe(9000);
+      const result = getShiftClickDirection(
+        2000,
+        { start: 8000, end: 9000 },
+        SEQUENCE_LENGTH,
+        scroll(-6000)
+      );
+      expect(result.direction).toBe('backward');
+      expect(result.anchor).toBe(9000);
     });
   });
 
   describe('Origin Crossing', () => {
     it('should extend forward through origin when crossed', () => {
-      const result = getShiftSelectionDirection(200, { start: 9500, end: 9800 }, SEQUENCE_LENGTH, {
-        cumulativeDelta: 1000,
-        crossedOriginForward: true,
-        crossedOriginBackward: false,
-      });
-      expect(result?.useForward).toBe(true);
-      expect(result?.anchor).toBe(9500);
+      const result = getShiftClickDirection(
+        200,
+        { start: 9500, end: 9800 },
+        SEQUENCE_LENGTH,
+        scroll(1000, 'forward')
+      );
+      expect(result.direction).toBe('forward');
+      expect(result.anchor).toBe(9500);
     });
 
     it('should extend backward through origin when crossed', () => {
-      const result = getShiftSelectionDirection(9500, { start: 100, end: 200 }, SEQUENCE_LENGTH, {
-        cumulativeDelta: -2000,
-        crossedOriginForward: false,
-        crossedOriginBackward: true,
-      });
-      expect(result?.useForward).toBe(false);
-      expect(result?.anchor).toBe(200);
+      const result = getShiftClickDirection(
+        9500,
+        { start: 100, end: 200 },
+        SEQUENCE_LENGTH,
+        scroll(-2000, 'backward')
+      );
+      expect(result.direction).toBe('backward');
+      expect(result.anchor).toBe(200);
     });
   });
 
   describe('Contradictory Scroll', () => {
     it('should fallback to shorter arc when scroll contradicts position', () => {
-      const result = getShiftSelectionDirection(3000, { start: 5000, end: 5500 }, SEQUENCE_LENGTH, {
-        cumulativeDelta: 3000,
-        crossedOriginForward: false,
-        crossedOriginBackward: false,
-      });
-      expect(result?.useForward).toBe(false);
-      expect(result?.anchor).toBe(5500);
+      const result = getShiftClickDirection(
+        3000,
+        { start: 5000, end: 5500 },
+        SEQUENCE_LENGTH,
+        scroll(3000)
+      );
+      expect(result.direction).toBe('backward');
+      expect(result.anchor).toBe(5500);
     });
   });
 });
@@ -288,7 +226,7 @@ describe('Annotation Shift-Click', () => {
       3000,
       3500,
       SEQUENCE_LENGTH,
-      { cumulativeDelta: 0, crossedOriginForward: false, crossedOriginBackward: false },
+      scroll(0),
       null
     );
     expect(result.start).toBe(1000);
@@ -301,7 +239,7 @@ describe('Annotation Shift-Click', () => {
       9500,
       9700,
       SEQUENCE_LENGTH,
-      { cumulativeDelta: -2000, crossedOriginForward: false, crossedOriginBackward: true },
+      scroll(-2000, 'backward'),
       null
     );
 
@@ -327,18 +265,11 @@ describe('All Edge Cases', () => {
               end: Math.max(cursor, testCase.action.position),
             };
           } else {
-            const dirInfo = getShiftSelectionDirection(
+            result = calculateShiftClickSelection(
               testCase.action.position,
               testCase.initialSelection,
               SEQUENCE_LENGTH,
               testCase.scrollState
-            );
-            result = calculateShiftSelection(
-              dirInfo?.anchor ?? testCase.initialSelection.start,
-              testCase.action.position,
-              SEQUENCE_LENGTH,
-              testCase.scrollState,
-              testCase.initialSelection
             );
           }
           break;
@@ -365,11 +296,10 @@ describe('All Edge Cases', () => {
         }
       }
 
-      const validation = validateSelection(result, testCase.expected, testCase.id);
-      expect(validation.pass).toBe(true);
-
-      const lengthCheck = validateNotOver100Percent(result, SEQUENCE_LENGTH, testCase.id);
-      expect(lengthCheck.pass).toBe(true);
+      expect(result.start).toBe(testCase.expected.start);
+      expect(result.end).toBe(testCase.expected.end);
+      expect(result.wraps ?? false).toBe(testCase.expected.wraps ?? false);
+      expect(getSelectionLength(result, SEQUENCE_LENGTH)).toBeLessThanOrEqual(SEQUENCE_LENGTH);
     });
   }
 });
