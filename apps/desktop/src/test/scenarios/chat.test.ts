@@ -6,6 +6,7 @@ import {
   AGENT_TRACE_CLI_WORKSPACE_ROOT,
 } from './presets';
 import type { AppScenario } from './types';
+import { createdReferenceMetadata } from '../entity-reference-fixture';
 
 const empty: AppScenario = {};
 
@@ -59,10 +60,7 @@ describe('chat scenario builders', () => {
         locator: 'git://workspace/pUC19.gb',
         deep_link_params: null,
         data: null,
-        source: 'ai',
-        status: 'created',
-        created_at: 1000,
-        updated_at: 1000,
+        ...createdReferenceMetadata('ai', 1000),
       },
     ];
     const scenario = withPreseededReferences(empty, refs);
@@ -90,10 +88,7 @@ describe('chat scenario builders', () => {
             locator: 'git://workspace/test.gb',
             deep_link_params: null,
             data: null,
-            source: 'ai',
-            status: 'created',
-            created_at: 1000,
-            updated_at: 1000,
+            ...createdReferenceMetadata('ai', 1000),
           },
         ]
       )

@@ -32,6 +32,7 @@ import {
   mockTextStream,
   resetChatStoreFixtures,
 } from './chat-store-test-fixtures';
+import { createdReferenceMetadata } from '../../../test/entity-reference-fixture';
 
 function decodePromptXml(value: string): string {
   return value
@@ -541,10 +542,7 @@ describe('useChatStore', () => {
         locator: 'git://workspace/plasmids/pUC19.gb',
         deep_link_params: null,
         data: null,
-        source: 'ai',
-        status: 'created',
-        created_at: Date.now(),
-        updated_at: Date.now(),
+        ...createdReferenceMetadata('ai'),
       };
 
       vi.mocked(getEntityReferencesByIds).mockResolvedValue([mockRef]);
@@ -610,10 +608,7 @@ describe('useChatStore', () => {
           locator: 'git://workspace/plasmids/pUC19.gb',
           deep_link_params: null,
           data: null,
-          source: 'ai',
-          status: 'created',
-          created_at: Date.now(),
-          updated_at: Date.now(),
+          ...createdReferenceMetadata('ai'),
         },
       ]);
       vi.mocked(streamText).mockReturnValue(
@@ -672,10 +667,7 @@ describe('useChatStore', () => {
           locator: 'git://workspace/plasmids/pUC19.gb',
           deep_link_params: JSON.stringify({ start: 100, end: 500 }),
           data: JSON.stringify(descriptor),
-          source: 'user',
-          status: 'created',
-          created_at: 0,
-          updated_at: 0,
+          ...createdReferenceMetadata('user', 0),
         },
       ]);
       vi.mocked(useAISettingsStore.getState).mockReturnValue(
@@ -726,10 +718,7 @@ describe('useChatStore', () => {
           locator: 'git://workspace/plasmids/pUC19.gb',
           deep_link_params: null,
           data: null,
-          source: 'user',
-          status: 'created',
-          created_at: 0,
-          updated_at: 0,
+          ...createdReferenceMetadata('user', 0),
         },
       ]);
       vi.mocked(useAISettingsStore.getState).mockReturnValue(

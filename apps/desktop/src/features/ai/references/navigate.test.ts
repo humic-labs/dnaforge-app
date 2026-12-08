@@ -17,6 +17,7 @@ import { initPlatform, platform } from '../../../platform';
 import * as documentOpening from '../../document-opening/open-document';
 import { openDesignDocument } from '../../design/open-design-document';
 import { useDesignStore } from '../../design/public/store';
+import { createdReferenceMetadata } from '../../../test/entity-reference-fixture';
 
 type NavigationDocumentFixture = {
   documentReference: MolecularDocumentReference;
@@ -86,10 +87,7 @@ function sequenceRegionReference(overrides: Partial<DBEntityReference> = {}): DB
     locator: `entity://sequence/${TEST_SEQUENCE_DOCUMENT_ID}`,
     deep_link_params: JSON.stringify({ start: 1179, end: 1283 }),
     data: JSON.stringify({ documentId: TEST_SEQUENCE_DOCUMENT_ID }),
-    source: 'ai',
-    status: 'created',
-    created_at: 1,
-    updated_at: 1,
+    ...createdReferenceMetadata('ai', 1),
     ...overrides,
   };
 }
@@ -120,10 +118,7 @@ function structureReference(overrides: Partial<DBEntityReference> = {}): DBEntit
     locator: 'structure:1FS0',
     deep_link_params: JSON.stringify({ highlightGroups: STRUCTURE_HIGHLIGHT_GROUPS }),
     data: null,
-    source: 'user',
-    status: 'created',
-    created_at: 1,
-    updated_at: 1,
+    ...createdReferenceMetadata('user', 1),
     ...overrides,
   };
 }

@@ -33,6 +33,7 @@ import {
 import type { DBEntityReference } from '../../../db/entity-references';
 import { resolveReference } from '../references/resolver';
 import { mockTextStream, resetChatStoreFixtures } from './chat-store-test-fixtures';
+import { createdReferenceMetadata } from '../../../test/entity-reference-fixture';
 
 function decodePromptXml(value: string): string {
   return value
@@ -95,10 +96,7 @@ describe('expandReferences', () => {
         locator: 'git://workspace/plasmids/pUC19.gb',
         deep_link_params: null,
         data: null,
-        source: 'user',
-        status: 'created',
-        created_at: 0,
-        updated_at: 0,
+        ...createdReferenceMetadata('user', 0),
       },
     ]);
 
@@ -143,10 +141,7 @@ describe('expandReferences', () => {
         locator: 'git://workspace/plasmids/pUC19.gb',
         deep_link_params: null,
         data: null,
-        source: 'user',
-        status: 'created',
-        created_at: 0,
-        updated_at: 0,
+        ...createdReferenceMetadata('user', 0),
       },
       {
         id: ID.refB,
@@ -155,10 +150,7 @@ describe('expandReferences', () => {
         locator: 'entity://primer/fwd-1',
         deep_link_params: null,
         data: null,
-        source: 'ai',
-        status: 'created',
-        created_at: 0,
-        updated_at: 0,
+        ...createdReferenceMetadata('ai', 0),
       },
     ]);
 
@@ -187,10 +179,7 @@ describe('expandReferences', () => {
         locator: 'git://workspace/vectors/backbone.gb',
         deep_link_params: null,
         data: null,
-        source: 'user',
-        status: 'created',
-        created_at: 0,
-        updated_at: 0,
+        ...createdReferenceMetadata('user', 0),
       },
     ]);
 
@@ -210,10 +199,7 @@ describe('expandReferences', () => {
         locator: 'git://my-project/data/test.fa',
         deep_link_params: null,
         data: null,
-        source: 'user',
-        status: 'created',
-        created_at: 0,
-        updated_at: 0,
+        ...createdReferenceMetadata('user', 0),
       },
     ]);
 
@@ -233,10 +219,7 @@ describe('expandReferences', () => {
         locator: 'git://workspace/some/path/seq.gb',
         deep_link_params: null,
         data: null,
-        source: 'user',
-        status: 'created',
-        created_at: 0,
-        updated_at: 0,
+        ...createdReferenceMetadata('user', 0),
       },
     ]);
 
@@ -256,10 +239,7 @@ describe('expandReferences', () => {
         locator: 'git://workspace/pBR322.gb',
         deep_link_params: null,
         data: null,
-        source: 'user',
-        status: 'created',
-        created_at: 0,
-        updated_at: 0,
+        ...createdReferenceMetadata('user', 0),
       },
     ]);
 
@@ -294,10 +274,7 @@ describe('expandReferences', () => {
         locator: 'git://workspace/pUC19.gb',
         deep_link_params: null,
         data: null,
-        source: 'ai',
-        status: 'created',
-        created_at: 0,
-        updated_at: 0,
+        ...createdReferenceMetadata('ai', 0),
       },
     ]);
 
@@ -318,10 +295,7 @@ describe('expandReferences', () => {
         locator: 'git://workspace/a.gb',
         deep_link_params: null,
         data: null,
-        source: 'ai',
-        status: 'created',
-        created_at: 0,
-        updated_at: 0,
+        ...createdReferenceMetadata('ai', 0),
       },
       {
         id: ID.batch2,
@@ -330,10 +304,7 @@ describe('expandReferences', () => {
         locator: 'entity://primer/b',
         deep_link_params: null,
         data: null,
-        source: 'ai',
-        status: 'created',
-        created_at: 0,
-        updated_at: 0,
+        ...createdReferenceMetadata('ai', 0),
       },
       {
         id: ID.batch3,
@@ -342,10 +313,7 @@ describe('expandReferences', () => {
         locator: 'entity://page/c',
         deep_link_params: null,
         data: null,
-        source: 'ai',
-        status: 'created',
-        created_at: 0,
-        updated_at: 0,
+        ...createdReferenceMetadata('ai', 0),
       },
     ]);
 
@@ -367,10 +335,7 @@ describe('expandReferences', () => {
         locator: 'git://workspace/plasmids/pUC19.gb',
         deep_link_params: JSON.stringify({ start: 123, end: 456 }),
         data: null,
-        source: 'user',
-        status: 'created',
-        created_at: 0,
-        updated_at: 0,
+        ...createdReferenceMetadata('user', 0),
       },
     ]);
 
@@ -392,10 +357,7 @@ describe('expandReferences', () => {
         locator: 'entity://primer/fwd-1',
         deep_link_params: JSON.stringify({ bindingStart: 10, bindingEnd: 33 }),
         data: null,
-        source: 'ai',
-        status: 'created',
-        created_at: 0,
-        updated_at: 0,
+        ...createdReferenceMetadata('ai', 0),
       },
     ]);
 
@@ -417,10 +379,7 @@ describe('expandReferences', () => {
         locator: 'git://workspace/broken.gb',
         deep_link_params: '{not valid json',
         data: null,
-        source: 'user',
-        status: 'created',
-        created_at: 0,
-        updated_at: 0,
+        ...createdReferenceMetadata('user', 0),
       },
     ]);
 
@@ -443,10 +402,7 @@ describe('expandReferences', () => {
         locator: 'entity://sequence_region/parity',
         deep_link_params: JSON.stringify(deepLinkParams),
         data: null,
-        source: 'user',
-        status: 'created',
-        created_at: 0,
-        updated_at: 0,
+        ...createdReferenceMetadata('user', 0),
       },
     ]);
 
@@ -464,10 +420,7 @@ describe('expandReferences', () => {
       locator: 'entity://sequence_region/parity',
       deep_link_params: JSON.stringify(deepLinkParams),
       data: null,
-      source: 'user',
-      status: 'created',
-      created_at: 0,
-      updated_at: 0,
+      ...createdReferenceMetadata('user', 0),
     });
 
     expect(resolved.viewState?.highlightRange).toEqual({ start: 122, end: 455 });
@@ -499,10 +452,7 @@ describe('expandReferences', () => {
         locator: 'git://workspace/plasmids/pUC19.gb',
         deep_link_params: JSON.stringify({ start: 100, end: 500 }),
         data: JSON.stringify(descriptor),
-        source: 'user',
-        status: 'created',
-        created_at: 0,
-        updated_at: 0,
+        ...createdReferenceMetadata('user', 0),
       },
     ]);
 
@@ -555,10 +505,7 @@ describe('expandReferences', () => {
         locator: 'git://workspace/plasmids/pUC19.gb',
         deep_link_params: null,
         data: JSON.stringify(descriptor),
-        source: 'user',
-        status: 'created',
-        created_at: 0,
-        updated_at: 0,
+        ...createdReferenceMetadata('user', 0),
       },
     ]);
 
@@ -589,10 +536,7 @@ describe('expandReferences', () => {
         locator: 'git://workspace/plasmids/pUC19.gb',
         deep_link_params: JSON.stringify({ start: 123, end: 456 }),
         data: null,
-        source: 'user',
-        status: 'created',
-        created_at: 0,
-        updated_at: 0,
+        ...createdReferenceMetadata('user', 0),
       },
     ]);
 
@@ -635,10 +579,7 @@ describe('expandReferencesFromIds', () => {
         rawFallback: { tool: 'get_selection_bases', start: 100, end: 500 },
       },
     }),
-    source: 'user',
-    status: 'created',
-    created_at: 0,
-    updated_at: 0,
+    ...createdReferenceMetadata('user', 0),
   };
 
   const plainRef: DBEntityReference = {
@@ -648,10 +589,7 @@ describe('expandReferencesFromIds', () => {
     locator: 'git://workspace/plasmids/pUC19.gb',
     deep_link_params: null,
     data: null,
-    source: 'user',
-    status: 'created',
-    created_at: 0,
-    updated_at: 0,
+    ...createdReferenceMetadata('user', 0),
   };
 
   beforeEach(() => {
@@ -712,10 +650,7 @@ describe('serializeReferenceDescriptorFence', () => {
     locator: 'git://workspace/x.gb',
     deep_link_params: null,
     data: null,
-    source: 'user',
-    status: 'created',
-    created_at: 0,
-    updated_at: 0,
+    ...createdReferenceMetadata('user', 0),
   };
 
   it('returns null for a ref without a data descriptor (falls back to coord suffix)', () => {
@@ -793,10 +728,7 @@ describe('serializeSelectionHandle', () => {
     locator: 'git://workspace/plasmids/pUC19.gb',
     deep_link_params: null,
     data: null,
-    source: 'user',
-    status: 'created',
-    created_at: 0,
-    updated_at: 0,
+    ...createdReferenceMetadata('user', 0),
   };
 
   it('returns null for a reference without a descriptor (handle omitted)', () => {

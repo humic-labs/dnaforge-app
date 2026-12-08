@@ -8,6 +8,7 @@ import {
   molecularDocumentReferenceLocator,
   molecularDocumentReferenceRecord,
 } from '../../shared/molecular-document-reference';
+import { createdReferenceMetadata } from '../../test/entity-reference-fixture';
 
 vi.mock('../../features/primers/primer-references', () => ({
   getCanonicalOligoEntity: async () => ({ id: 'oligo-rna', kind: 'rna_oligo' }),
@@ -41,10 +42,7 @@ function structureReference(
     locator: 'entity://structure/PDB:3OAA',
     deep_link_params: null,
     data: data ? JSON.stringify(data) : null,
-    source: 'ai',
-    status: 'created',
-    created_at: 1,
-    updated_at: 1,
+    ...createdReferenceMetadata('ai', 1),
     ...overrides,
   };
 }
@@ -487,10 +485,7 @@ describe('ReferenceChip — protein entity type  slice 2.4)', () => {
       locator: 'entity://protein/aa-uuid-1',
       deep_link_params: null,
       data: null,
-      source: 'ai',
-      status: 'created',
-      created_at: Date.now(),
-      updated_at: Date.now(),
+      ...createdReferenceMetadata('ai'),
     };
 
     render(<ReferenceChip reference={reference} onClick={onClick} />);
