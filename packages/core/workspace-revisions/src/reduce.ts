@@ -16,6 +16,7 @@ import { defineMutationRequest, mutationState } from './mutation-request';
 import type { ApplyMutationInput } from './mutation-types';
 import { MAX_DERIVED_ORIGIN_SOURCES } from './records';
 import { getResourceStateRecord } from './resource-state';
+import { replayExistingMutation } from './receipt';
 import { isValidCanonicalText } from './unicode';
 
 export type { ApplyMutationInput } from './mutation-types';
@@ -59,18 +60,8 @@ function reduceWorkspaceMutation(input: ApplyMutationInput): ApplyMutationResult
     };
   }
   const request = defineMutationRequest(input, data);
-  const priorReceipt = data.operationReceipts.get(input.operationId);
-  if (priorReceipt) {
-    if (priorReceipt.requestCanonicalJson === request.canonicalJson) {
-      return { kind: 'replay', graph: input.graph, original: priorReceipt.replay };
-    }
-    return {
-      kind: 'rejected',
-      graph: input.graph,
-      error: { kind: 'operation-id-reused', operationId: input.operationId },
-      recordWrites: [],
-    };
-  }
+  const replay = replayExistingMutation(input, data, request);
+  if (replay) return replay;
 
   if (!data.refs.has(input.refName)) {
     return rejectMutation(input, data, request, `unknown ref: ${input.refName}`);

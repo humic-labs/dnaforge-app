@@ -3,6 +3,7 @@ import { makeRevisionGraph, type OperationReceiptRecord, type RevisionGraphData 
 import { hashCanonicalRecord } from './hash';
 import type { CanonicalJson, OperationId, OperationReceiptId } from './identity';
 import type {
+  ApplyMutationResult,
   Conflict,
   ImmutableRecordWrite,
   MutationEffects,
@@ -180,6 +181,24 @@ export function hydrateReceiptReplay(
         recordWrites,
       });
   }
+}
+
+export function replayExistingMutation(
+  input: { readonly graph: RevisionGraph; readonly operationId: OperationId },
+  data: RevisionGraphData,
+  request: CanonicalRequest
+): Extract<ApplyMutationResult, { kind: 'replay' | 'rejected' }> | undefined {
+  const previous = data.operationReceipts.get(input.operationId);
+  if (!previous) return undefined;
+  if (previous.requestCanonicalJson === request.canonicalJson) {
+    return { kind: 'replay', graph: input.graph, original: previous.replay };
+  }
+  return {
+    kind: 'rejected',
+    graph: input.graph,
+    error: { kind: 'operation-id-reused', operationId: input.operationId },
+    recordWrites: [],
+  };
 }
 
 export function graphWithReceipt(

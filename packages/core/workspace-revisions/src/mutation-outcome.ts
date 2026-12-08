@@ -5,6 +5,8 @@ import type {
   Conflict,
   ImmutableRecordWrite,
   MutationEffects,
+  NonEmpty,
+  ReplayNoOpReason,
   WorkspaceResourceSlotView,
 } from './types';
 import type { ApplyMutationInput } from './mutation-types';
@@ -106,13 +108,16 @@ export function acceptVersion(
   };
 }
 
-export function noOpMutation(
-  input: ApplyMutationInput,
+export function noOpMutation<
+  Head extends WorkspaceVersionId | null,
+  Reason extends ReplayNoOpReason,
+>(
+  input: Pick<ApplyMutationInput, 'operationId'>,
   data: RevisionGraphData,
   request: CanonicalRequest,
-  head: WorkspaceVersionId | null,
-  reason: Extract<ApplyMutationResult, { readonly kind: 'no-op' }>['reason']
-): ApplyMutationResult {
+  head: Head,
+  reason: Reason
+) {
   const receipt = defineReceipt(input.operationId, request, {
     outcome: 'no-op',
     head,
@@ -122,7 +127,7 @@ export function noOpMutation(
   const replay = receipt.record.replay;
   if (replay.outcome !== 'no-op') throw new Error('No-op receipt hydrated the wrong outcome.');
   return {
-    kind: 'no-op',
+    kind: 'no-op' as const,
     graph: graphWithReceipt(data, receipt.record),
     head,
     reason,
@@ -136,9 +141,19 @@ export function conflictMutation(
   request: CanonicalRequest,
   conflict: Conflict
 ): ApplyMutationResult {
+  const outcome = recordConflicts(input, data, request, [conflict]);
+  return { ...outcome, conflicts: [conflict] };
+}
+
+export function recordConflicts(
+  input: Pick<ApplyMutationInput, 'operationId'>,
+  data: RevisionGraphData,
+  request: CanonicalRequest,
+  conflicts: NonEmpty<Conflict>
+): Extract<ApplyMutationResult, { kind: 'conflict' }> {
   const receipt = defineReceipt(input.operationId, request, {
     outcome: 'conflict',
-    conflicts: [conflict],
+    conflicts,
     recordWrites: [],
   });
   const replay = receipt.record.replay;
@@ -147,17 +162,17 @@ export function conflictMutation(
   return {
     kind: 'conflict',
     graph: graphWithReceipt(data, receipt.record),
-    conflicts: [conflict],
+    conflicts,
     recordWrites: replay.recordWrites,
   };
 }
 
 export function rejectMutation(
-  input: ApplyMutationInput,
+  input: Pick<ApplyMutationInput, 'operationId'>,
   data: RevisionGraphData,
   request: CanonicalRequest,
   reason: string
-): ApplyMutationResult {
+): Extract<ApplyMutationResult, { kind: 'rejected' }> {
   const error = { kind: 'invalid-mutation' as const, reason };
   const receipt = defineReceipt(input.operationId, request, {
     outcome: 'rejected',
