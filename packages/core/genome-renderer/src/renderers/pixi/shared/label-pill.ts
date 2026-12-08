@@ -1,3 +1,4 @@
+import { LruCache } from '@waypoint/genome-data/lru';
 import { Text, TextStyle } from 'pixi.js';
 import type { PathMapper } from './path-mapper';
 import type { RenderState } from '../../../types';
@@ -9,8 +10,8 @@ export const PILL_LABEL_FONT_SIZE = LABEL_FONT_SIZE;
 export const PILL_LABEL_PADDING = 6;
 export const PILL_LABEL_ALPHA = 0.85;
 
-const styleCache = new Map<string, TextStyle>();
 const STYLE_CACHE_MAX_ENTRIES = 64;
+const styleCache = new LruCache<string, TextStyle>(STYLE_CACHE_MAX_ENTRIES);
 
 export const PILL_LABEL_TEXT_DARK_THEME = 0xd1d5db;
 let darkThemePillText = false;
@@ -41,11 +42,7 @@ export function pillLabelTextStyle(
   const textColor = textColorOverride ?? pillLabelTextColor(bgColor);
   const key = `${roundedSize}:${textColor}:${emphasized ? 'emphasis' : 'plain'}`;
   let style = styleCache.get(key);
-  if (style) {
-    styleCache.delete(key);
-    styleCache.set(key, style);
-    return style;
-  }
+  if (style) return style;
   style = new TextStyle({
     fontSize: roundedSize,
     fill: textColor,
@@ -54,11 +51,6 @@ export function pillLabelTextStyle(
     ...(emphasized ? { stroke: { color: textColor, width: PILL_LABEL_EMPHASIS_STROKE_PX } } : {}),
   });
   styleCache.set(key, style);
-  while (styleCache.size > STYLE_CACHE_MAX_ENTRIES) {
-    const oldestKey = styleCache.keys().next().value;
-    if (oldestKey === undefined) break;
-    styleCache.delete(oldestKey);
-  }
   return style;
 }
 

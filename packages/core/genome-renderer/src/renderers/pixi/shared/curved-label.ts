@@ -1,3 +1,4 @@
+import { LruCache } from '@waypoint/genome-data/lru';
 import { Container, Text, TextStyle } from 'pixi.js';
 import { LABEL_FONT_FAMILY, LABEL_FONT_WEIGHT } from './theme';
 import type { PathMapper } from './path-mapper';
@@ -21,7 +22,7 @@ interface KeyedLabel {
 }
 
 const ADVANCE_CACHE_MAX_ENTRIES = 4096;
-const advanceCache = new Map<string, readonly number[]>();
+const advanceCache = new LruCache<string, readonly number[]>(ADVANCE_CACHE_MAX_ENTRIES);
 let advanceCacheFontListenerInstalled = false;
 
 function prefixAdvances(
@@ -35,22 +36,13 @@ function prefixAdvances(
   }
   const key = `${fontStr}\u0000${text}`;
   const cached = advanceCache.get(key);
-  if (cached) {
-    advanceCache.delete(key);
-    advanceCache.set(key, cached);
-    return cached;
-  }
+  if (cached) return cached;
   ctx.font = fontStr;
   const advances: number[] = [0];
   for (let i = 1; i <= text.length; i++) {
     advances.push(ctx.measureText(text.slice(0, i)).width);
   }
   advanceCache.set(key, advances);
-  while (advanceCache.size > ADVANCE_CACHE_MAX_ENTRIES) {
-    const oldestKey = advanceCache.keys().next().value;
-    if (oldestKey === undefined) break;
-    advanceCache.delete(oldestKey);
-  }
   return advances;
 }
 
@@ -65,8 +57,8 @@ export function getMeasureCtx(): CanvasRenderingContext2D {
   return measureCtx;
 }
 
-const textStyleCache = new Map<string, TextStyle>();
 const TEXT_STYLE_CACHE_MAX_ENTRIES = 128;
+const textStyleCache = new LruCache<string, TextStyle>(TEXT_STYLE_CACHE_MAX_ENTRIES);
 
 function targetTextResolution(): number {
   const dpr = typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1;
@@ -82,11 +74,7 @@ function getTextStyle(
   const roundedSize = Math.round(fontSize * 2) / 2;
   const key = `${roundedSize}:${color}:${fontFamily}:${fontWeight}`;
   let style = textStyleCache.get(key);
-  if (style) {
-    textStyleCache.delete(key);
-    textStyleCache.set(key, style);
-    return style;
-  }
+  if (style) return style;
   style = new TextStyle({
     fontSize: roundedSize,
     fill: color,
@@ -94,11 +82,6 @@ function getTextStyle(
     fontWeight,
   });
   textStyleCache.set(key, style);
-  while (textStyleCache.size > TEXT_STYLE_CACHE_MAX_ENTRIES) {
-    const oldestKey = textStyleCache.keys().next().value;
-    if (oldestKey === undefined) break;
-    textStyleCache.delete(oldestKey);
-  }
   return style;
 }
 

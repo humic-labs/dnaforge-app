@@ -1,3 +1,4 @@
+import { LruCache } from '@waypoint/genome-data/lru';
 import { SEQUENCE_FONT_FAMILY, CODON_FONT_WEIGHT, CODON_OUTLINE_WIDTH, CODON_CHEVRON_DEPTH_RATIO, codonFontSize, canvasCdsMetrics, intronTickPitch, intronTickAlpha, TRANSCRIPT_INTRON_STYLE, indexedCodonLettersVisible } from '@waypoint/sequence-utils/rendering';
 import { Container, Graphics, Text, TextStyle } from 'pixi.js';
 import {
@@ -350,7 +351,7 @@ export class CodonTrack {
   private annotationSearchFocusTargetCodonCellCount = 0;
   private annotationSearchFocusDimmedCodonCellCount = 0;
   private annotationSearchFocusDimmedIntronCount = 0;
-  private draftLetterStyles = new Map<number, TextStyle>();
+  private draftLetterStyles = new LruCache<number, TextStyle>(DRAFT_LETTER_STYLE_CACHE_MAX_ENTRIES);
   private exactLetterStyles = new Map<string, TextStyle>();
   private letterStyleLight = new TextStyle({
     fontSize: 10,
@@ -1368,11 +1369,7 @@ export class CodonTrack {
 
   private getDraftLetterStyle(color: number): TextStyle {
     let style = this.draftLetterStyles.get(color);
-    if (style) {
-      this.draftLetterStyles.delete(color);
-      this.draftLetterStyles.set(color, style);
-      return style;
-    }
+    if (style) return style;
     style = new TextStyle({
       fontSize: 10,
       fill: color,
@@ -1380,11 +1377,6 @@ export class CodonTrack {
       fontWeight: CODON_FONT_WEIGHT,
     });
     this.draftLetterStyles.set(color, style);
-    while (this.draftLetterStyles.size > DRAFT_LETTER_STYLE_CACHE_MAX_ENTRIES) {
-      const oldestColor = this.draftLetterStyles.keys().next().value;
-      if (oldestColor === undefined) break;
-      this.draftLetterStyles.delete(oldestColor);
-    }
     return style;
   }
 
