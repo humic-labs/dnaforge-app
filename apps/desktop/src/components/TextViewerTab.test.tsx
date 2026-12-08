@@ -97,6 +97,35 @@ vi.mock('../utils/fileTypes', () => ({
   },
 }));
 
+function openTextFile() {
+  render(<TextViewerTab filePath="/path/to/file.ts" />);
+  return waitFor(() => expect(screen.queryByText('Loading file...')).not.toBeInTheDocument(), {
+    timeout: 1000,
+  });
+}
+
+function advanceEditorTimer() {
+  return act(async () => {
+    vi.advanceTimersByTime(400);
+  });
+}
+
+async function openTextFileWithFakeTimers() {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  render(<TextViewerTab filePath="/path/to/file.ts" />);
+  await advanceEditorTimer();
+  await waitFor(() => expect(screen.queryByText('Loading file...')).not.toBeInTheDocument());
+}
+
+function openEditorAt(filePath: string) {
+  render(<TextViewerTab filePath={filePath} />);
+  return screen.findByTestId('text-editor-textarea', undefined, { timeout: 1000 });
+}
+
+function modifyEditorText() {
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'modified content' } });
+}
+
 describe('TextViewerTab', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -330,11 +359,7 @@ describe('TextViewerTab', () => {
     });
 
     it('passes the line-number toggle state down to the editor', async () => {
-      render(<TextViewerTab filePath="/path/to/file.js" />);
-
-      const editor = await screen.findByTestId('text-editor-textarea', undefined, {
-        timeout: 1000,
-      });
+      const editor = await openEditorAt('/path/to/file.js');
       expect(editor).toHaveAttribute('data-line-numbers', 'true');
 
       fireEvent.click(screen.getByTitle('Toggle line numbers'));
@@ -344,38 +369,22 @@ describe('TextViewerTab', () => {
 
   describe('language-aware editor surface', () => {
     it('passes the detected language id down to the code editor', async () => {
-      render(<TextViewerTab filePath="/path/to/script.py" />);
-
-      const editor = await screen.findByTestId('text-editor-textarea', undefined, {
-        timeout: 1000,
-      });
+      const editor = await openEditorAt('/path/to/script.py');
       expect(editor).toHaveAttribute('data-language', 'python');
     });
 
     it('uses the JS/TS language id for TypeScript files', async () => {
-      render(<TextViewerTab filePath="/path/to/module.ts" />);
-
-      const editor = await screen.findByTestId('text-editor-textarea', undefined, {
-        timeout: 1000,
-      });
+      const editor = await openEditorAt('/path/to/module.ts');
       expect(editor).toHaveAttribute('data-language', 'typescript');
     });
 
     it('falls back to plaintext for unknown extensions', async () => {
-      render(<TextViewerTab filePath="/path/to/notes.txt" />);
-
-      const editor = await screen.findByTestId('text-editor-textarea', undefined, {
-        timeout: 1000,
-      });
+      const editor = await openEditorAt('/path/to/notes.txt');
       expect(editor).toHaveAttribute('data-language', 'plaintext');
     });
 
     it('passes the word-wrap toggle state down to the editor', async () => {
-      render(<TextViewerTab filePath="/path/to/file.js" />);
-
-      const editor = await screen.findByTestId('text-editor-textarea', undefined, {
-        timeout: 1000,
-      });
+      const editor = await openEditorAt('/path/to/file.js');
       expect(editor).toHaveAttribute('data-word-wrap', 'true');
 
       fireEvent.click(screen.getByTitle('Toggle word wrap'));
@@ -385,14 +394,7 @@ describe('TextViewerTab', () => {
 
   describe('editing functionality', () => {
     it('allows editing text content', async () => {
-      render(<TextViewerTab filePath="/path/to/file.ts" />);
-
-      await waitFor(
-        () => {
-          expect(screen.queryByText('Loading file...')).not.toBeInTheDocument();
-        },
-        { timeout: 1000 }
-      );
+      await openTextFile();
 
       const textarea = screen.getByRole('textbox');
       expect(textarea).toBeInTheDocument();
@@ -402,17 +404,9 @@ describe('TextViewerTab', () => {
     });
 
     it('shows Modified indicator when content changes', async () => {
-      render(<TextViewerTab filePath="/path/to/file.ts" />);
+      await openTextFile();
 
-      await waitFor(
-        () => {
-          expect(screen.queryByText('Loading file...')).not.toBeInTheDocument();
-        },
-        { timeout: 1000 }
-      );
-
-      const textarea = screen.getByRole('textbox');
-      fireEvent.change(textarea, { target: { value: 'modified content' } });
+      modifyEditorText();
 
       await waitFor(() => {
         expect(screen.getByText('Modified')).toBeInTheDocument();
@@ -420,17 +414,9 @@ describe('TextViewerTab', () => {
     });
 
     it('updates tab dirty state via store', async () => {
-      render(<TextViewerTab filePath="/path/to/file.ts" />);
+      await openTextFile();
 
-      await waitFor(
-        () => {
-          expect(screen.queryByText('Loading file...')).not.toBeInTheDocument();
-        },
-        { timeout: 1000 }
-      );
-
-      const textarea = screen.getByRole('textbox');
-      fireEvent.change(textarea, { target: { value: 'modified content' } });
+      modifyEditorText();
 
       await waitFor(() => {
         expect(documentLifecycle.dirty({ kind: 'file', filePath: '/path/to/file.ts' })).toBe(true);
@@ -438,19 +424,11 @@ describe('TextViewerTab', () => {
     });
 
     it('shows Save button when content is modified', async () => {
-      render(<TextViewerTab filePath="/path/to/file.ts" />);
-
-      await waitFor(
-        () => {
-          expect(screen.queryByText('Loading file...')).not.toBeInTheDocument();
-        },
-        { timeout: 1000 }
-      );
+      await openTextFile();
 
       expect(screen.queryByRole('button', { name: /^save$/i })).not.toBeInTheDocument();
 
-      const textarea = screen.getByRole('textbox');
-      fireEvent.change(textarea, { target: { value: 'modified content' } });
+      modifyEditorText();
 
       await waitFor(() => {
         expect(screen.getByRole('button', { name: /^save$/i })).toBeInTheDocument();
@@ -458,17 +436,9 @@ describe('TextViewerTab', () => {
     });
 
     it('shows Discard button when content is modified', async () => {
-      render(<TextViewerTab filePath="/path/to/file.ts" />);
+      await openTextFile();
 
-      await waitFor(
-        () => {
-          expect(screen.queryByText('Loading file...')).not.toBeInTheDocument();
-        },
-        { timeout: 1000 }
-      );
-
-      const textarea = screen.getByRole('textbox');
-      fireEvent.change(textarea, { target: { value: 'modified content' } });
+      modifyEditorText();
 
       await waitFor(() => {
         expect(screen.getByRole('button', { name: /discard/i })).toBeInTheDocument();
@@ -478,20 +448,9 @@ describe('TextViewerTab', () => {
 
   describe('save functionality', () => {
     it('saves file when Save button is clicked', async () => {
-      vi.useFakeTimers({ shouldAdvanceTime: true });
+      await openTextFileWithFakeTimers();
 
-      render(<TextViewerTab filePath="/path/to/file.ts" />);
-
-      await act(async () => {
-        vi.advanceTimersByTime(400);
-      });
-
-      await waitFor(() => {
-        expect(screen.queryByText('Loading file...')).not.toBeInTheDocument();
-      });
-
-      const textarea = screen.getByRole('textbox');
-      fireEvent.change(textarea, { target: { value: 'modified content' } });
+      modifyEditorText();
 
       await waitFor(() => {
         expect(screen.getByRole('button', { name: /^save$/i })).toBeInTheDocument();
@@ -499,9 +458,7 @@ describe('TextViewerTab', () => {
 
       fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
 
-      await act(async () => {
-        vi.advanceTimersByTime(400);
-      });
+      await advanceEditorTimer();
 
       await waitFor(() => {
         expect(screen.getByText('Saved!')).toBeInTheDocument();
@@ -511,20 +468,9 @@ describe('TextViewerTab', () => {
     });
 
     it('clears dirty state after save', async () => {
-      vi.useFakeTimers({ shouldAdvanceTime: true });
+      await openTextFileWithFakeTimers();
 
-      render(<TextViewerTab filePath="/path/to/file.ts" />);
-
-      await act(async () => {
-        vi.advanceTimersByTime(400);
-      });
-
-      await waitFor(() => {
-        expect(screen.queryByText('Loading file...')).not.toBeInTheDocument();
-      });
-
-      const textarea = screen.getByRole('textbox');
-      fireEvent.change(textarea, { target: { value: 'modified content' } });
+      modifyEditorText();
 
       await waitFor(() => {
         expect(screen.getByText('Modified')).toBeInTheDocument();
@@ -532,9 +478,7 @@ describe('TextViewerTab', () => {
 
       fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
 
-      await act(async () => {
-        vi.advanceTimersByTime(400);
-      });
+      await advanceEditorTimer();
 
       await waitFor(() => {
         expect(screen.queryByText('Modified')).not.toBeInTheDocument();
@@ -546,14 +490,7 @@ describe('TextViewerTab', () => {
 
   describe('discard functionality', () => {
     it('reverts content when Discard is clicked', async () => {
-      render(<TextViewerTab filePath="/path/to/file.ts" />);
-
-      await waitFor(
-        () => {
-          expect(screen.queryByText('Loading file...')).not.toBeInTheDocument();
-        },
-        { timeout: 1000 }
-      );
+      await openTextFile();
 
       const textarea = screen.getByRole('textbox');
       const originalValue = (textarea as HTMLTextAreaElement).value;
@@ -571,17 +508,9 @@ describe('TextViewerTab', () => {
     });
 
     it('clears dirty state after discard', async () => {
-      render(<TextViewerTab filePath="/path/to/file.ts" />);
+      await openTextFile();
 
-      await waitFor(
-        () => {
-          expect(screen.queryByText('Loading file...')).not.toBeInTheDocument();
-        },
-        { timeout: 1000 }
-      );
-
-      const textarea = screen.getByRole('textbox');
-      fireEvent.change(textarea, { target: { value: 'modified content' } });
+      modifyEditorText();
 
       await waitFor(() => {
         expect(screen.getByText('Modified')).toBeInTheDocument();
@@ -597,20 +526,9 @@ describe('TextViewerTab', () => {
 
   describe('registered save command', () => {
     it('saves the current file through its registered owner', async () => {
-      vi.useFakeTimers({ shouldAdvanceTime: true });
+      await openTextFileWithFakeTimers();
 
-      render(<TextViewerTab filePath="/path/to/file.ts" />);
-
-      await act(async () => {
-        vi.advanceTimersByTime(400);
-      });
-
-      await waitFor(() => {
-        expect(screen.queryByText('Loading file...')).not.toBeInTheDocument();
-      });
-
-      const textarea = screen.getByRole('textbox');
-      fireEvent.change(textarea, { target: { value: 'modified content' } });
+      modifyEditorText();
 
       await waitFor(() => {
         expect(screen.getByText('Modified')).toBeInTheDocument();
@@ -618,9 +536,7 @@ describe('TextViewerTab', () => {
 
       void documentLifecycle.save({ kind: 'file', filePath: '/path/to/file.ts' });
 
-      await act(async () => {
-        vi.advanceTimersByTime(400);
-      });
+      await advanceEditorTimer();
 
       await waitFor(() => {
         expect(screen.getByText('Saved!')).toBeInTheDocument();
@@ -630,20 +546,9 @@ describe('TextViewerTab', () => {
     });
 
     it('uses the same owner for another save caller', async () => {
-      vi.useFakeTimers({ shouldAdvanceTime: true });
+      await openTextFileWithFakeTimers();
 
-      render(<TextViewerTab filePath="/path/to/file.ts" />);
-
-      await act(async () => {
-        vi.advanceTimersByTime(400);
-      });
-
-      await waitFor(() => {
-        expect(screen.queryByText('Loading file...')).not.toBeInTheDocument();
-      });
-
-      const textarea = screen.getByRole('textbox');
-      fireEvent.change(textarea, { target: { value: 'modified content' } });
+      modifyEditorText();
 
       await waitFor(() => {
         expect(screen.getByText('Modified')).toBeInTheDocument();
@@ -651,9 +556,7 @@ describe('TextViewerTab', () => {
 
       void documentLifecycle.save({ kind: 'file', filePath: '/path/to/file.ts' });
 
-      await act(async () => {
-        vi.advanceTimersByTime(400);
-      });
+      await advanceEditorTimer();
 
       await waitFor(() => {
         expect(screen.getByText('Saved!')).toBeInTheDocument();
@@ -665,45 +568,22 @@ describe('TextViewerTab', () => {
 
   describe('registered save target selection', () => {
     it('responds to a matching file save target', async () => {
-      vi.useFakeTimers({ shouldAdvanceTime: true });
+      await openTextFileWithFakeTimers();
 
-      render(<TextViewerTab filePath="/path/to/file.ts" />);
-
-      await act(async () => {
-        vi.advanceTimersByTime(400);
-      });
-
-      await waitFor(() => {
-        expect(screen.queryByText('Loading file...')).not.toBeInTheDocument();
-      });
-
-      const textarea = screen.getByRole('textbox');
-      fireEvent.change(textarea, { target: { value: 'modified content' } });
+      modifyEditorText();
 
       await waitFor(() => {
         expect(screen.getByText('Modified')).toBeInTheDocument();
       });
 
       const saved = documentLifecycle.save({ kind: 'file', filePath: '/path/to/file.ts' });
-      await act(async () => {
-        vi.advanceTimersByTime(400);
-      });
+      await advanceEditorTimer();
       expect(await saved).toBe(true);
       vi.useRealTimers();
     });
 
     it('ignores a save target for a different file', async () => {
-      vi.useFakeTimers({ shouldAdvanceTime: true });
-
-      render(<TextViewerTab filePath="/path/to/file.ts" />);
-
-      await act(async () => {
-        vi.advanceTimersByTime(400);
-      });
-
-      await waitFor(() => {
-        expect(screen.queryByText('Loading file...')).not.toBeInTheDocument();
-      });
+      await openTextFileWithFakeTimers();
 
       expect(
         await documentLifecycle.save({ kind: 'file', filePath: '/different/path/other.ts' })
@@ -714,32 +594,17 @@ describe('TextViewerTab', () => {
 
   describe('status bar', () => {
     it('shows UTF-8 encoding', async () => {
-      render(<TextViewerTab filePath="/path/to/file.ts" />);
-
-      await waitFor(
-        () => {
-          expect(screen.queryByText('Loading file...')).not.toBeInTheDocument();
-        },
-        { timeout: 1000 }
-      );
+      await openTextFile();
 
       expect(screen.getByText('UTF-8')).toBeInTheDocument();
     });
 
     it('shows Unsaved indicator when dirty', async () => {
-      render(<TextViewerTab filePath="/path/to/file.ts" />);
-
-      await waitFor(
-        () => {
-          expect(screen.queryByText('Loading file...')).not.toBeInTheDocument();
-        },
-        { timeout: 1000 }
-      );
+      await openTextFile();
 
       expect(screen.queryByText('Unsaved')).not.toBeInTheDocument();
 
-      const textarea = screen.getByRole('textbox');
-      fireEvent.change(textarea, { target: { value: 'modified content' } });
+      modifyEditorText();
 
       await waitFor(() => {
         expect(screen.getByText('Unsaved')).toBeInTheDocument();
