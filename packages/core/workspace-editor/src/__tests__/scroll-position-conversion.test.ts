@@ -1,36 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { bioToGapped, gappedToBio, countNonGaps } from '../coordinate-space';
-
-function convertScrollPosition(
-  capturedPosition: number,
-  wasCapturedInGapped: boolean,
-  capturedGappedSequence: string | undefined,
-  currentlyGapped: boolean,
-  currentGappedSequence: string | undefined
-): number {
-  let position = capturedPosition;
-
-  if (wasCapturedInGapped && !currentlyGapped && capturedGappedSequence) {
-    let col = position;
-    let bioPos = gappedToBio(col, capturedGappedSequence);
-    if (bioPos < 0) {
-      while (col > 0 && bioPos < 0) {
-        col--;
-        bioPos = gappedToBio(col, capturedGappedSequence);
-      }
-    }
-    if (bioPos > 0) {
-      position = bioPos - 1;
-    }
-  } else if (!wasCapturedInGapped && currentlyGapped && currentGappedSequence) {
-    const col = bioToGapped(position + 1, currentGappedSequence);
-    if (col >= 0) {
-      position = col;
-    }
-  }
-
-  return position;
-}
+import { countNonGaps } from '../coordinate-space';
+import { convertScrollPosition } from '../layout-utils';
 
 function charAtGappedCol(col: number, gappedSeq: string): string {
   return col >= 0 && col < gappedSeq.length ? gappedSeq[col] : '?';
@@ -52,7 +22,7 @@ describe('gapped → ungapped conversion (closing alignment)', () => {
     const gappedCol = 6;
     expect(charAtGappedCol(gappedCol, gappedSeq)).toBe('A');
 
-    const bioPos = convertScrollPosition(gappedCol, true, gappedSeq, false, undefined);
+    const bioPos = convertScrollPosition(gappedCol, true, false, gappedSeq);
 
     expect(charAtBioPos(bioPos, bioSeq)).toBe('A');
   });
@@ -61,7 +31,7 @@ describe('gapped → ungapped conversion (closing alignment)', () => {
     const gappedCol = 0;
     expect(charAtGappedCol(gappedCol, gappedSeq)).toBe('A');
 
-    const bioPos = convertScrollPosition(gappedCol, true, gappedSeq, false, undefined);
+    const bioPos = convertScrollPosition(gappedCol, true, false, gappedSeq);
     expect(bioPos).toBe(0);
     expect(charAtBioPos(bioPos, bioSeq)).toBe('A');
   });
@@ -70,7 +40,7 @@ describe('gapped → ungapped conversion (closing alignment)', () => {
     const gappedCol = 9;
     expect(charAtGappedCol(gappedCol, gappedSeq)).toBe('C');
 
-    const bioPos = convertScrollPosition(gappedCol, true, gappedSeq, false, undefined);
+    const bioPos = convertScrollPosition(gappedCol, true, false, gappedSeq);
     expect(bioPos).toBe(7);
     expect(charAtBioPos(bioPos, bioSeq)).toBe('C');
   });
@@ -79,7 +49,7 @@ describe('gapped → ungapped conversion (closing alignment)', () => {
     const gappedCol = 5;
     expect(charAtGappedCol(gappedCol, gappedSeq)).toBe('C');
 
-    const bioPos = convertScrollPosition(gappedCol, true, gappedSeq, false, undefined);
+    const bioPos = convertScrollPosition(gappedCol, true, false, gappedSeq);
     expect(bioPos).toBe(3);
     expect(charAtBioPos(bioPos, bioSeq)).toBe('C');
   });
@@ -88,7 +58,7 @@ describe('gapped → ungapped conversion (closing alignment)', () => {
     const gappedCol = 3;
     expect(charAtGappedCol(gappedCol, gappedSeq)).toBe('-');
 
-    const result = convertScrollPosition(gappedCol, true, gappedSeq, false, undefined);
+    const result = convertScrollPosition(gappedCol, true, false, gappedSeq);
     expect(result).toBe(2);
     expect(charAtBioPos(result, bioSeq)).toBe('G');
   });
@@ -97,17 +67,16 @@ describe('gapped → ungapped conversion (closing alignment)', () => {
     const gappedCol = 4;
     expect(charAtGappedCol(gappedCol, gappedSeq)).toBe('-');
 
-    const result = convertScrollPosition(gappedCol, true, gappedSeq, false, undefined);
+    const result = convertScrollPosition(gappedCol, true, false, gappedSeq);
     expect(result).toBe(2);
     expect(charAtBioPos(result, bioSeq)).toBe('G');
   });
 
   it('handles leading gaps (no non-gap before position)', () => {
     const leadingGaps = '--ATGCATGC';
-    const _leadingBio = stripGaps(leadingGaps);
 
-    const result = convertScrollPosition(0, true, leadingGaps, false, undefined);
-    expect(result).toBe(0);
+    expect(convertScrollPosition(0, true, false, leadingGaps)).toBe(0);
+    expect(convertScrollPosition(1, true, false, leadingGaps)).toBe(0);
   });
 });
 
@@ -119,7 +88,7 @@ describe('ungapped → gapped conversion (opening alignment)', () => {
     const bioPos = 3;
     expect(charAtBioPos(bioPos, bioSeq)).toBe('C');
 
-    const gappedCol = convertScrollPosition(bioPos, false, undefined, true, gappedSeq);
+    const gappedCol = convertScrollPosition(bioPos, false, true, undefined, gappedSeq);
 
     expect(gappedCol).toBe(5);
     expect(charAtGappedCol(gappedCol, gappedSeq)).toBe('C');
@@ -127,14 +96,14 @@ describe('ungapped → gapped conversion (opening alignment)', () => {
 
   it('converts first position correctly', () => {
     const bioPos = 0;
-    const gappedCol = convertScrollPosition(bioPos, false, undefined, true, gappedSeq);
+    const gappedCol = convertScrollPosition(bioPos, false, true, undefined, gappedSeq);
     expect(gappedCol).toBe(0);
     expect(charAtGappedCol(gappedCol, gappedSeq)).toBe(charAtBioPos(bioPos, bioSeq));
   });
 
   it('converts last position correctly', () => {
     const bioPos = 7;
-    const gappedCol = convertScrollPosition(bioPos, false, undefined, true, gappedSeq);
+    const gappedCol = convertScrollPosition(bioPos, false, true, undefined, gappedSeq);
     expect(gappedCol).toBe(9);
     expect(charAtGappedCol(gappedCol, gappedSeq)).toBe(charAtBioPos(bioPos, bioSeq));
   });
@@ -146,8 +115,8 @@ describe('round-trip invariant: convert back and forth preserves position', () =
 
   it('bio → gapped → bio round-trips for all valid bio positions', () => {
     for (let bioPos = 0; bioPos < bioSeq.length; bioPos++) {
-      const gappedCol = convertScrollPosition(bioPos, false, undefined, true, gappedSeq);
-      const backToBio = convertScrollPosition(gappedCol, true, gappedSeq, false, undefined);
+      const gappedCol = convertScrollPosition(bioPos, false, true, undefined, gappedSeq);
+      const backToBio = convertScrollPosition(gappedCol, true, false, gappedSeq);
 
       expect(backToBio).toBe(bioPos);
       expect(charAtBioPos(backToBio, bioSeq)).toBe(charAtBioPos(bioPos, bioSeq));
@@ -158,8 +127,8 @@ describe('round-trip invariant: convert back and forth preserves position', () =
     for (let col = 0; col < gappedSeq.length; col++) {
       if (gappedSeq[col] === '-') continue;
 
-      const bioPos = convertScrollPosition(col, true, gappedSeq, false, undefined);
-      const backToGapped = convertScrollPosition(bioPos, false, undefined, true, gappedSeq);
+      const bioPos = convertScrollPosition(col, true, false, gappedSeq);
+      const backToGapped = convertScrollPosition(bioPos, false, true, undefined, gappedSeq);
 
       expect(backToGapped).toBe(col);
     }
@@ -195,7 +164,7 @@ describe('realistic alignment: many gaps distributed throughout', () => {
     for (let col = 0; col < gappedSeq.length; col++) {
       if (gappedSeq[col] === '-') continue;
 
-      const bioPos = convertScrollPosition(col, true, gappedSeq, false, undefined);
+      const bioPos = convertScrollPosition(col, true, false, gappedSeq);
       const gappedChar = gappedSeq[col];
       const bioChar = bioSeq[bioPos];
 
@@ -205,7 +174,7 @@ describe('realistic alignment: many gaps distributed throughout', () => {
 
   it('bio → gapped: every bio position converts to the same character', () => {
     for (let pos = 0; pos < bioSeq.length; pos++) {
-      const gappedCol = convertScrollPosition(pos, false, undefined, true, gappedSeq);
+      const gappedCol = convertScrollPosition(pos, false, true, undefined, gappedSeq);
       const bioChar = bioSeq[pos];
       const gappedChar = gappedSeq[gappedCol];
 
@@ -217,7 +186,7 @@ describe('realistic alignment: many gaps distributed throughout', () => {
     const col = 94;
     expect(gappedSeq[col]).toBe('A');
 
-    const bioPos = convertScrollPosition(col, true, gappedSeq, false, undefined);
+    const bioPos = convertScrollPosition(col, true, false, gappedSeq);
     expect(bioPos).toBe(80);
     expect(bioSeq[bioPos]).toBe('A');
   });
@@ -228,8 +197,8 @@ describe('realistic alignment: many gaps distributed throughout', () => {
     for (const col of testPositions) {
       if (gappedSeq[col] === '-') continue;
 
-      const bioPos = convertScrollPosition(col, true, gappedSeq, false, undefined);
-      const backToGapped = convertScrollPosition(bioPos, false, undefined, true, gappedSeq);
+      const bioPos = convertScrollPosition(col, true, false, gappedSeq);
+      const backToGapped = convertScrollPosition(bioPos, false, true, undefined, gappedSeq);
 
       expect(backToGapped).toBe(col);
     }
@@ -239,12 +208,12 @@ describe('realistic alignment: many gaps distributed throughout', () => {
 describe('same mode: no conversion needed', () => {
   it('gapped → gapped: position unchanged', () => {
     const gappedSeq = 'ATG--CATGC';
-    const result = convertScrollPosition(5, true, gappedSeq, true, gappedSeq);
+    const result = convertScrollPosition(5, true, true, gappedSeq, gappedSeq);
     expect(result).toBe(5);
   });
 
   it('ungapped → ungapped: position unchanged', () => {
-    const result = convertScrollPosition(5, false, undefined, false, undefined);
+    const result = convertScrollPosition(5, false, false);
     expect(result).toBe(5);
   });
 });
@@ -303,7 +272,7 @@ describe('layout line finding after conversion', () => {
     expect(gappedLine).not.toBeNull();
     expect(gappedLine!.startPos).toBe(5);
 
-    const bioPos = convertScrollPosition(gappedCol, true, gappedSeq, false, undefined);
+    const bioPos = convertScrollPosition(gappedCol, true, false, gappedSeq);
 
     const bioLine = findLineForPos(bioPos, bioLines);
     expect(bioLine).not.toBeNull();
@@ -315,7 +284,7 @@ describe('layout line finding after conversion', () => {
     const gappedCol = 12;
     expect(charAtGappedCol(gappedCol, gappedSeq)).toBe('A');
 
-    const bioPos = convertScrollPosition(gappedCol, true, gappedSeq, false, undefined);
+    const bioPos = convertScrollPosition(gappedCol, true, false, gappedSeq);
     expect(charAtBioPos(bioPos, bioSeq)).toBe('A');
   });
 
@@ -323,7 +292,7 @@ describe('layout line finding after conversion', () => {
     const bioPos = 8;
     expect(charAtBioPos(bioPos, bioSeq)).toBe('A');
 
-    const gappedCol = convertScrollPosition(bioPos, false, undefined, true, gappedSeq);
+    const gappedCol = convertScrollPosition(bioPos, false, true, undefined, gappedSeq);
 
     expect(charAtGappedCol(gappedCol, gappedSeq)).toBe('A');
 
