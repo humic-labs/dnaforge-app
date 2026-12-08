@@ -16,32 +16,6 @@ async def _await_value(awaitable: Awaitable[ValueT]) -> ValueT:
     return await awaitable
 
 
-async def _wait_for_task(task: asyncio.Task[ValueT]) -> ValueT:
-    if task.done():
-        return task.result()
-    waiter: asyncio.Future[ValueT] = asyncio.get_running_loop().create_future()
-
-    def _on_done(completed: asyncio.Task[ValueT]) -> None:
-        if waiter.done():
-            return
-        if completed.cancelled():
-            waiter.cancel()
-            return
-        exc = completed.exception()
-        if exc is not None:
-            waiter.set_exception(exc)
-        else:
-            waiter.set_result(completed.result())
-
-    task.add_done_callback(_on_done)
-    try:
-        return await waiter
-    finally:
-        task.remove_done_callback(_on_done)
-        if waiter.done() and not waiter.cancelled():
-            waiter.exception()
-
-
 @dataclass(slots=True)
 class _FlightEntry(Generic[ValueT]):
     task: asyncio.Task[ValueT]
@@ -95,7 +69,7 @@ class RefCountedFlight(Generic[KeyT, ValueT]):
         entry.waiters += 1
         cancelled = False
         try:
-            return await _wait_for_task(entry.task)
+            return await asyncio.shield(entry.task)
         except asyncio.CancelledError:
             cancelled = True
             raise
@@ -118,23 +92,12 @@ class RefCountedFlight(Generic[KeyT, ValueT]):
 
     async def aclose(self) -> None:
         """Cancel all active and detached flights and await their settlement."""
-        entries = list(self._entries.values())
+        active = [entry.task for entry in self._entries.values()]
         self._entries.clear()
-        tasks_to_await: list[asyncio.Task[ValueT]] = []
-        seen: set[asyncio.Task[ValueT]] = set()
-        for entry in entries:
-            task = entry.task
-            if task not in seen:
-                seen.add(task)
-                if not task.done():
-                    task.cancel()
-                tasks_to_await.append(task)
-        for task in list(self._cancelling_tasks):
-            if task not in seen:
-                seen.add(task)
-                tasks_to_await.append(task)
-        if tasks_to_await:
-            await asyncio.gather(*tasks_to_await, return_exceptions=True)
+        for task in active:
+            if not task.done():
+                task.cancel()
+        await asyncio.gather(*active, *self._cancelling_tasks, return_exceptions=True)
 
     def _handle_zero_waiters(self, key: KeyT, entry: _FlightEntry[ValueT]) -> None:
         task = entry.task
