@@ -1,17 +1,19 @@
 from __future__ import annotations
 
+import asyncio
 import base64
 import hashlib
 import hmac
 import ipaddress
 import os
-from collections.abc import AsyncIterator
-from typing import Any
+from collections.abc import AsyncIterator, Coroutine
+from typing import Any, TypeVar
 
 from fastapi import Header, HTTPException, Request, Response, status
 from fastapi.responses import StreamingResponse
 
 from ...external.contract import Capability
+from ...external.origin_control import RequestPriority
 from ...external.remote_range import RemoteRangeGrant, RemoteRangeSourceError
 from ...external.service import ExternalResourcesService
 from .common import (
@@ -220,6 +222,67 @@ def _parse_single_byte_range(value: str | None) -> tuple[int, int]:
     return start, length
 
 
+_PRIORITY_MAP: dict[str, RequestPriority] = {
+    "core": RequestPriority.CORE,
+    "halo": RequestPriority.HALO,
+    "prefetch": RequestPriority.PREFETCH,
+}
+_T = TypeVar("_T")
+
+
+class _ClientDisconnectedError(Exception):
+    pass
+
+
+def _parse_request_priority(value: str | None) -> RequestPriority:
+    if value is None:
+        return RequestPriority.CORE
+    normalized = value.strip().casefold()
+    return _PRIORITY_MAP.get(normalized, RequestPriority.CORE)
+
+
+def _parse_track_key(value: str | None) -> str | None:
+    if value is None:
+        return None
+    clean = value.strip()
+    if not clean or len(clean) > 256:
+        return None
+    return clean
+
+
+async def _watch_client_disconnect(request: Request) -> None:
+    while True:
+        message = await request.receive()
+        if message.get("type") == "http.disconnect":
+            return
+
+
+async def _run_until_client_disconnect(
+    request: Request,
+    coro: Coroutine[Any, Any, _T],
+) -> _T:
+    work_task = asyncio.create_task(coro)
+    disconnect_task = asyncio.create_task(_watch_client_disconnect(request))
+    try:
+        done, _ = await asyncio.wait(
+            {work_task, disconnect_task},
+            return_when=asyncio.FIRST_COMPLETED,
+        )
+        if work_task in done:
+            return work_task.result()
+        work_task.cancel()
+        await asyncio.gather(work_task, return_exceptions=True)
+        raise _ClientDisconnectedError()
+    except asyncio.CancelledError:
+        work_task.cancel()
+        await asyncio.gather(work_task, return_exceptions=True)
+        raise
+    finally:
+        if not disconnect_task.done():
+            disconnect_task.cancel()
+        await asyncio.gather(disconnect_task, return_exceptions=True)
+
+
 @router.get(
     "/range",
     response_class=Response,
@@ -227,8 +290,13 @@ def _parse_single_byte_range(value: str | None) -> tuple[int, int]:
     summary="Read a standard HTTP byte range from an admitted genomic source",
 )
 async def get_remote_range(
+    request: Request,
     range_header: str | None = Header(default=None, alias="Range"),
     source_token: str | None = Header(default=None, alias="X-DNAForge-Source-Token"),
+    request_priority: str | None = Header(
+        default=None, alias="X-DNAForge-Request-Priority"
+    ),
+    track_key_header: str | None = Header(default=None, alias="X-DNAForge-Track-Key"),
     x_dnaforge_session: str | None = Header(default=None, alias="X-DNAForge-Session"),
 ) -> Response:
     _enforce_session(x_dnaforge_session)
@@ -242,9 +310,22 @@ async def get_remote_range(
             },
         )
     start, length = _parse_single_byte_range(range_header)
+    priority = _parse_request_priority(request_priority)
+    track_key = _parse_track_key(track_key_header)
     service = _service_or_raise()
     try:
-        result = await service.read_remote_track_range(source_token, start, length)
+        result = await _run_until_client_disconnect(
+            request,
+            service.read_remote_track_range(
+                source_token,
+                start,
+                length,
+                priority=priority,
+                track_key=track_key,
+            ),
+        )
+    except _ClientDisconnectedError:
+        return Response(status_code=499)
     except RemoteRangeSourceError as exc:
         raise _remote_range_read_error_http(exc) from exc
     headers = {

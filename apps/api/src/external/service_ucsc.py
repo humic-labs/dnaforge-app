@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from typing import Any, TypeVar
 
 from .contract import Capability, FetchOptions, ProviderContractError, ProviderError
+from .origin_control import RequestPriority
 from .persistent_track_cache import PersistentTrackCache
 from .providers.ucsc import (
     UcscApiEndpoint,
@@ -575,10 +576,20 @@ class UcscDomainService:
         )
 
     async def read_remote_track_range(
-        self, source_token: str, start: int, length: int
+        self,
+        source_token: str,
+        start: int,
+        length: int,
+        *,
+        priority: RequestPriority = RequestPriority.CORE,
+        track_key: str | None = None,
     ) -> RemoteRangeRead:
         return await self._runtime.remote_range.read_response(
-            source_token, start, length
+            source_token,
+            start,
+            length,
+            priority=priority,
+            track_key=track_key,
         )
 
     async def get_remote_track_grant(self, source_token: str) -> RemoteRangeGrant:

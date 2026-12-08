@@ -226,26 +226,23 @@ def _weak_snapshot_handler(
 @pytest.mark.asyncio
 async def test_admission_proves_range_magic_and_validator_then_reads_by_opaque_token():
     requests: list[str] = []
+    page_body = BIGWIG_MAGIC + bytes(1020) + b"abcdefgh" + bytes(65_536 - 1032)
 
     async def handler(request: httpx.Request) -> httpx.Response:
-        requests.append(request.headers["range"])
-        if request.headers["range"] == "bytes=0-63":
-            return httpx.Response(
-                206,
-                content=BIGWIG_MAGIC + bytes(60),
-                headers={
-                    "Content-Range": "bytes 0-63/1764507851",
-                    "Content-Length": "64",
-                    "Accept-Ranges": "bytes",
-                    "ETag": '"gc-v1"',
-                },
-            )
+        byte_range = request.headers["range"]
+        requests.append(byte_range)
+        start, end = (
+            int(value)
+            for value in byte_range.removeprefix("bytes=").split("-", maxsplit=1)
+        )
+        body = page_body[start : end + 1]
         return httpx.Response(
             206,
-            content=b"abcdefgh",
+            content=body,
             headers={
-                "Content-Range": "bytes 1024-1031/1764507851",
-                "Content-Length": "8",
+                "Content-Range": f"bytes {start}-{end}/1764507851",
+                "Content-Length": str(len(body)),
+                "Accept-Ranges": "bytes",
                 "ETag": '"gc-v1"',
             },
         )
@@ -259,14 +256,17 @@ async def test_admission_proves_range_magic_and_validator_then_reads_by_opaque_t
         provenance_id="ucsc:hg38:gc5BaseBw",
     )
     payload = await service.read(grant.source_token, 1024, 8)
+    cached_neighbor = await service.read(grant.source_token, 1020, 12)
 
     assert grant.accepts_ranges is True
     assert grant.byte_length == 1_764_507_851
     assert grant.etag == '"gc-v1"'
     assert grant.format == "bigwig"
     assert payload == b"abcdefgh"
-    assert requests == ["bytes=0-63", "bytes=1024-1031"]
+    assert cached_neighbor == b"\x00\x00\x00\x00abcdefgh"
+    assert requests == ["bytes=0-63", "bytes=0-65535"]
     assert "gc5Base" not in grant.source_token
+    await service.aclose()
     await client.aclose()
 
 
@@ -329,7 +329,7 @@ async def test_content_sha256_reads_current_bytes_without_trusting_range_caches(
     assert await service.read(grant.source_token, 0, 32) == replacement[:32]
     assert requested_ranges == [
         "bytes=0-63",
-        "bytes=0-31",
+        "bytes=0-127",
         None,
     ]
     await service.aclose()
@@ -886,26 +886,22 @@ async def test_persistent_range_survives_service_restart_without_redownloading(
     tmp_path,
 ):
     requests: list[str] = []
+    file_bytes = BIGWIG_MAGIC + bytes(1020) + b"abcdefgh" + bytes(2048 - 1032)
 
     async def handler(request: httpx.Request) -> httpx.Response:
         requested_range = request.headers["range"]
         requests.append(requested_range)
-        if requested_range == "bytes=0-63":
-            return httpx.Response(
-                206,
-                content=BIGWIG_MAGIC + bytes(60),
-                headers={
-                    "Content-Range": "bytes 0-63/2048",
-                    "Content-Length": "64",
-                    "ETag": '"generation-1"',
-                },
-            )
+        start, end = (
+            int(value)
+            for value in requested_range.removeprefix("bytes=").split("-", maxsplit=1)
+        )
+        body = file_bytes[start : end + 1]
         return httpx.Response(
             206,
-            content=b"abcdefgh",
+            content=body,
             headers={
-                "Content-Range": "bytes 1024-1031/2048",
-                "Content-Length": "8",
+                "Content-Range": f"bytes {start}-{end}/{len(file_bytes)}",
+                "Content-Length": str(len(body)),
                 "ETag": '"generation-1"',
             },
         )
@@ -915,7 +911,7 @@ async def test_persistent_range_survives_service_restart_without_redownloading(
     first = RemoteRangeService(
         client,
         resolver=_public_resolver,
-        persistent_cache=PersistentTrackCache(root, max_bytes=1024),
+        persistent_cache=PersistentTrackCache(root, max_bytes=8192),
     )
     first_grant = await first.admit(
         "https://hgdownload.soe.ucsc.edu/public/signal.bw",
@@ -928,7 +924,7 @@ async def test_persistent_range_survives_service_restart_without_redownloading(
     reopened = RemoteRangeService(
         client,
         resolver=_public_resolver,
-        persistent_cache=PersistentTrackCache(root, max_bytes=1024),
+        persistent_cache=PersistentTrackCache(root, max_bytes=8192),
     )
     reopened_grant = await reopened.admit(
         "https://hgdownload.soe.ucsc.edu/public/signal.bw",
@@ -936,9 +932,10 @@ async def test_persistent_range_survives_service_restart_without_redownloading(
         provenance_id="ucsc:hg38:signal",
     )
     assert await reopened.read(reopened_grant.source_token, 1024, 8) == b"abcdefgh"
+    assert await reopened.read(reopened_grant.source_token, 1020, 12) == b"\x00\x00\x00\x00abcdefgh"
     await reopened.aclose()
 
-    assert requests == ["bytes=0-63", "bytes=1024-1031", "bytes=0-63"]
+    assert requests == ["bytes=0-63", "bytes=0-2047", "bytes=0-63"]
     await client.aclose()
 
 
@@ -946,26 +943,22 @@ async def test_persistent_range_survives_service_restart_without_redownloading(
 async def test_token_expiry_does_not_evict_generation_valid_memory_blocks():
     now = 100.0
     requests: list[str] = []
+    file_bytes = BIGWIG_MAGIC + bytes(1020) + b"abcdefgh" + bytes(2048 - 1032)
 
     async def handler(request: httpx.Request) -> httpx.Response:
         requested_range = request.headers["range"]
         requests.append(requested_range)
-        if requested_range == "bytes=0-63":
-            return httpx.Response(
-                206,
-                content=BIGWIG_MAGIC + bytes(60),
-                headers={
-                    "Content-Range": "bytes 0-63/2048",
-                    "Content-Length": "64",
-                    "ETag": '"generation-1"',
-                },
-            )
+        start, end = (
+            int(value)
+            for value in requested_range.removeprefix("bytes=").split("-", maxsplit=1)
+        )
+        body = file_bytes[start : end + 1]
         return httpx.Response(
             206,
-            content=b"abcdefgh",
+            content=body,
             headers={
-                "Content-Range": "bytes 1024-1031/2048",
-                "Content-Length": "8",
+                "Content-Range": f"bytes {start}-{end}/{len(file_bytes)}",
+                "Content-Length": str(len(body)),
                 "ETag": '"generation-1"',
             },
         )
@@ -991,7 +984,8 @@ async def test_token_expiry_does_not_evict_generation_valid_memory_blocks():
     )
     assert await service.read(renewed.source_token, 1024, 8) == b"abcdefgh"
 
-    assert requests == ["bytes=0-63", "bytes=1024-1031", "bytes=0-63"]
+    assert requests == ["bytes=0-63", "bytes=0-2047", "bytes=0-63"]
+    await service.aclose()
     await client.aclose()
 
 
@@ -1029,6 +1023,7 @@ async def test_slow_persistent_writer_has_one_worker_and_a_bounded_payload_queue
         client,
         resolver=_public_resolver,
         persistent_cache=persistent_cache,
+        page_size=8,
     )
     grant = await service.admit(
         "https://example.org/signal.bw",
@@ -1058,27 +1053,24 @@ async def test_changed_validator_uses_a_fresh_memory_and_persistent_generation(
 ):
     validator = '"generation-1"'
     requests: list[tuple[str, str]] = []
+    v1_bytes = BIGWIG_MAGIC + bytes(1020) + b"abcdefgh" + bytes(2048 - 1032)
+    v2_bytes = BIGWIG_MAGIC + bytes(1020) + b"ABCDEFGH" + bytes(2048 - 1032)
 
     async def handler(request: httpx.Request) -> httpx.Response:
         requested_range = request.headers["range"]
         requests.append((validator, requested_range))
-        if requested_range == "bytes=0-63":
-            return httpx.Response(
-                206,
-                content=BIGWIG_MAGIC + bytes(60),
-                headers={
-                    "Content-Range": "bytes 0-63/2048",
-                    "Content-Length": "64",
-                    "ETag": validator,
-                },
-            )
-        payload = b"abcdefgh" if validator == '"generation-1"' else b"ABCDEFGH"
+        start, end = (
+            int(value)
+            for value in requested_range.removeprefix("bytes=").split("-", maxsplit=1)
+        )
+        backing = v1_bytes if validator == '"generation-1"' else v2_bytes
+        body = backing[start : end + 1]
         return httpx.Response(
             206,
-            content=payload,
+            content=body,
             headers={
-                "Content-Range": "bytes 1024-1031/2048",
-                "Content-Length": "8",
+                "Content-Range": f"bytes {start}-{end}/{len(backing)}",
+                "Content-Length": str(len(body)),
                 "ETag": validator,
             },
         )
@@ -1087,7 +1079,7 @@ async def test_changed_validator_uses_a_fresh_memory_and_persistent_generation(
     service = RemoteRangeService(
         client,
         resolver=_public_resolver,
-        persistent_cache=PersistentTrackCache(tmp_path / "range-cache", max_bytes=1024),
+        persistent_cache=PersistentTrackCache(tmp_path / "range-cache", max_bytes=8192),
     )
     first = await service.admit(
         "https://hgdownload.soe.ucsc.edu/public/signal.bw",
@@ -1106,9 +1098,9 @@ async def test_changed_validator_uses_a_fresh_memory_and_persistent_generation(
 
     assert requests == [
         ('"generation-1"', "bytes=0-63"),
-        ('"generation-1"', "bytes=1024-1031"),
+        ('"generation-1"', "bytes=0-2047"),
         ('"generation-2"', "bytes=0-63"),
-        ('"generation-2"', "bytes=1024-1031"),
+        ('"generation-2"', "bytes=0-2047"),
     ]
     await service.aclose()
     await client.aclose()
@@ -1522,15 +1514,19 @@ async def test_read_fails_closed_when_the_source_validator_changes():
     async def handler(request: httpx.Request) -> httpx.Response:
         nonlocal request_count
         request_count += 1
+        start, end = (
+            int(value)
+            for value in request.headers["range"]
+            .removeprefix("bytes=")
+            .split("-", maxsplit=1)
+        )
+        length = end - start + 1
+        content = BIGWIG_MAGIC + bytes(length - 4) if start == 0 else bytes(length)
         return httpx.Response(
             206,
-            content=BIGWIG_MAGIC + bytes(60) if request_count == 1 else b"abcdefgh",
+            content=content,
             headers={
-                "Content-Range": (
-                    "bytes 0-63/100000"
-                    if request_count == 1
-                    else "bytes 128-135/100000"
-                ),
+                "Content-Range": f"bytes {start}-{end}/100000",
                 "ETag": '"v1"' if request_count == 1 else '"v2"',
             },
         )
@@ -1543,8 +1539,10 @@ async def test_read_fails_closed_when_the_source_validator_changes():
         provenance_id="direct-url",
     )
 
-    with pytest.raises(RemoteRangeSourceError, match="changed"):
+    with pytest.raises(RemoteRangeSourceError, match="changed") as exc_info:
         await service.read(grant.source_token, 128, 8)
+    assert exc_info.value.failure_class == "source_mutated"
+    await service.aclose()
     await client.aclose()
 
 
@@ -1555,15 +1553,19 @@ async def test_read_checks_last_modified_even_when_the_source_also_has_an_etag()
     async def handler(request: httpx.Request) -> httpx.Response:
         nonlocal request_count
         request_count += 1
+        start, end = (
+            int(value)
+            for value in request.headers["range"]
+            .removeprefix("bytes=")
+            .split("-", maxsplit=1)
+        )
+        length = end - start + 1
+        content = BIGWIG_MAGIC + bytes(length - 4) if start == 0 else bytes(length)
         return httpx.Response(
             206,
-            content=BIGWIG_MAGIC + bytes(60) if request_count == 1 else b"abcdefgh",
+            content=content,
             headers={
-                "Content-Range": (
-                    "bytes 0-63/100000"
-                    if request_count == 1
-                    else "bytes 128-135/100000"
-                ),
+                "Content-Range": f"bytes {start}-{end}/100000",
                 "ETag": '"v1"',
                 "Last-Modified": (
                     "Mon, 17 Aug 2026 00:00:00 GMT"
@@ -1581,25 +1583,29 @@ async def test_read_checks_last_modified_even_when_the_source_also_has_an_etag()
         provenance_id="direct-url",
     )
 
-    with pytest.raises(RemoteRangeSourceError, match="changed"):
+    with pytest.raises(RemoteRangeSourceError, match="changed") as exc_info:
         await service.read(grant.source_token, 128, 8)
+    assert exc_info.value.failure_class == "source_mutated"
+    await service.aclose()
     await client.aclose()
 
 
 @pytest.mark.asyncio
 async def test_distinct_ranges_across_grants_share_four_upstream_reads_per_source():
     active_reads = 0
-    maximum_active_reads = 0
+    first_wave_ready = asyncio.Event()
+    release_first_wave = asyncio.Event()
+    total_size = 12 * 65_536
 
     async def handler(request: httpx.Request) -> httpx.Response:
-        nonlocal active_reads, maximum_active_reads
+        nonlocal active_reads
         byte_range = request.headers["range"]
         if byte_range == "bytes=0-63":
             return httpx.Response(
                 206,
                 content=BIGWIG_MAGIC + bytes(60),
                 headers={
-                    "Content-Range": "bytes 0-63/100000",
+                    "Content-Range": f"bytes 0-63/{total_size}",
                     "ETag": '"v1"',
                 },
             )
@@ -1608,16 +1614,17 @@ async def test_distinct_ranges_across_grants_share_four_upstream_reads_per_sourc
             for value in byte_range.removeprefix("bytes=").split("-", maxsplit=1)
         )
         active_reads += 1
-        maximum_active_reads = max(maximum_active_reads, active_reads)
+        if active_reads == 4:
+            first_wave_ready.set()
         try:
-            await asyncio.sleep(0.01)
+            await release_first_wave.wait()
         finally:
             active_reads -= 1
         return httpx.Response(
             206,
             content=bytes(end - start + 1),
             headers={
-                "Content-Range": f"bytes {start}-{end}/100000",
+                "Content-Range": f"bytes {start}-{end}/{total_size}",
                 "ETag": '"v1"',
             },
         )
@@ -1635,45 +1642,69 @@ async def test_distinct_ranges_across_grants_share_four_upstream_reads_per_sourc
         provenance_id="ucsc:hg38:signal",
     )
 
-    await asyncio.gather(
-        *[
+    tasks = [
+        asyncio.create_task(
             service.read(
                 (
                     first_grant.source_token
                     if index % 2 == 0
                     else second_grant.source_token
                 ),
-                128 + index * 8,
+                index * 65_536 + 128,
                 8,
             )
-            for index in range(12)
-        ]
-    )
+        )
+        for index in range(12)
+    ]
+    await asyncio.wait_for(first_wave_ready.wait(), timeout=2.0)
+    await asyncio.sleep(0.01)
+    assert active_reads == 4
+    assert service.origin_control.snapshot("https://example.org").queued_requests == 8
+    release_first_wave.set()
+    await asyncio.gather(*tasks)
 
-    assert maximum_active_reads == 4
+    assert service.origin_control.snapshot("https://example.org").active_requests == 0
+    await service.aclose()
     await client.aclose()
 
 
 @pytest.mark.asyncio
 async def test_cancelled_waiter_does_not_cancel_or_leak_the_shared_range_fetch():
-    release = asyncio.Event()
+    page_body = BIGWIG_MAGIC + bytes(124) + b"abcdefgh" + bytes(65_536 - 136)
+    first_started = asyncio.Event()
+    release_shared = asyncio.Event()
+    solo_started = asyncio.Event()
+    solo_cancelled = asyncio.Event()
     range_requests = 0
 
     async def handler(request: httpx.Request) -> httpx.Response:
         nonlocal range_requests
-        if request.headers["range"] == "bytes=0-63":
+        byte_range = request.headers["range"]
+        if byte_range == "bytes=0-63":
             return httpx.Response(
                 206,
-                content=BIGWIG_MAGIC + bytes(60),
-                headers={"Content-Range": "bytes 0-63/100000", "ETag": '"v1"'},
+                content=page_body[:64],
+                headers={"Content-Range": "bytes 0-63/131072", "ETag": '"v1"'},
             )
         range_requests += 1
-        await release.wait()
-        return httpx.Response(
-            206,
-            content=b"abcdefgh",
-            headers={"Content-Range": "bytes 128-135/100000", "ETag": '"v1"'},
+        start, end = (
+            int(value)
+            for value in byte_range.removeprefix("bytes=").split("-", maxsplit=1)
         )
+        if start == 0:
+            first_started.set()
+            await release_shared.wait()
+            return httpx.Response(
+                206,
+                content=page_body[start : end + 1],
+                headers={"Content-Range": f"bytes {start}-{end}/131072", "ETag": '"v1"'},
+            )
+        solo_started.set()
+        try:
+            await asyncio.Future()
+        except asyncio.CancelledError:
+            solo_cancelled.set()
+            raise
 
     client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
     service = RemoteRangeService(client, resolver=_public_resolver)
@@ -1684,15 +1715,25 @@ async def test_cancelled_waiter_does_not_cancel_or_leak_the_shared_range_fetch()
     )
 
     cancelled_waiter = asyncio.create_task(service.read(grant.source_token, 128, 8))
+    await first_started.wait()
+    surviving_waiter = asyncio.create_task(service.read(grant.source_token, 128, 8))
     await asyncio.sleep(0)
+
     cancelled_waiter.cancel()
     with pytest.raises(asyncio.CancelledError):
         await cancelled_waiter
-    release.set()
-    await asyncio.sleep(0.01)
-
-    assert await service.read(grant.source_token, 128, 8) == b"abcdefgh"
+    release_shared.set()
+    assert await surviving_waiter == b"abcdefgh"
     assert range_requests == 1
+
+    solo_waiter = asyncio.create_task(service.read(grant.source_token, 65_536 + 16, 8))
+    await solo_started.wait()
+    solo_waiter.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await solo_waiter
+    await asyncio.wait_for(solo_cancelled.wait(), timeout=1.0)
+    assert service.origin_control.snapshot("https://example.org").active_requests == 0
+    await service.aclose()
     await client.aclose()
 
 
