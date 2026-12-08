@@ -7,6 +7,7 @@ import { LinearPathMapper, StadiumPathMapper } from '../shared/path-mapper';
 import * as geometry from './annotation-feature-geometry';
 import { drawCDSLabelStrip } from './indexed-annotation-draw-cds';
 import { IndexedAnnotationOverlay } from './annotation-overlay';
+import { SequenceAnnotationOverlay } from './sequence-annotation-overlay';
 
 vi.mock('../shared/label-pill', async (original) => ({
   ...(await original<typeof import('../shared/label-pill')>()),
@@ -73,13 +74,28 @@ function path(kind: 'linear' | 'stadium') {
       });
 }
 
-describe('indexed CDS connector parity', () => {
+describe.each([
+  [
+    'indexed',
+    () => {
+      const overlay = new IndexedAnnotationOverlay();
+      overlay.loadGenome(genome);
+      return { overlay, draw: overlay.getImmediateDrawControllerForTest() };
+    },
+  ],
+  [
+    'sequence',
+    () => {
+      const overlay = new SequenceAnnotationOverlay();
+      overlay.loadGenome(genome);
+      return { overlay, draw: overlay.getImmediateDrawPresenterForTest() };
+    },
+  ],
+] as const)('%s CDS connector parity', (_source, createDrawHost) => {
   it.each(['linear', 'stadium'] as const)(
     'joins the actual filled connector to the chevron edge in %s view',
     (kind) => {
-      const overlay = new IndexedAnnotationOverlay();
-      overlay.loadGenome(genome);
-      const draw = overlay.getImmediateDrawControllerForTest();
+      const { overlay, draw } = createDrawHost();
       const filled = vi.spyOn(draw, 'drawLaneBandWithGaps').mockImplementation(() => undefined);
       vi.spyOn(draw, 'drawLabelTextInPill').mockImplementation(() => undefined);
       try {
@@ -111,9 +127,7 @@ describe('indexed CDS connector parity', () => {
   it.each(['linear', 'stadium'] as const)(
     'gives the %s outline the same connector placement as the filled body',
     (kind) => {
-      const overlay = new IndexedAnnotationOverlay();
-      overlay.loadGenome(genome);
-      const draw = overlay.getImmediateDrawControllerForTest();
+      const { overlay, draw } = createDrawHost();
       const outline = vi.spyOn(geometry, 'cdsLabelStripOutlineCommand');
       try {
         draw.cdsLabelStripOutlineCommand(path(kind), 10, 32, 100, -14, 7, 2.25);
