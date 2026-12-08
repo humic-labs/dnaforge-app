@@ -262,6 +262,7 @@ app.add_middleware(
     allow_methods=ALLOWED_CORS_METHODS,
     allow_headers=ALLOWED_CORS_HEADERS,
     expose_headers=EXPOSED_CORS_HEADERS,
+    max_age=86400,
 )
 
 app.include_router(health.router, tags=["Health"])

@@ -2178,7 +2178,7 @@ export function IndexedGenomeViewer({
     ) => {
       const handle = webglRef.current;
       const handleCenter = handle?.getViewCenter?.();
-      const viewportRange = publishedViewportRange ?? handle?.getViewportRange?.();
+      const viewportRange = handle?.getViewportRange?.() ?? publishedViewportRange;
       if (rendererAssembly) {
         processIndexedGenomeAssemblyCameraChange({
           reportedCenterBp,
@@ -2523,9 +2523,7 @@ export function IndexedGenomeViewer({
   ]);
   const mountedCompiledBroadTrackTypes = useMemo(
     () =>
-      [...compiledBroadTrackMountState.trackTypes].sort((left, right) =>
-        left.localeCompare(right)
-      ),
+      [...compiledBroadTrackMountState.trackTypes].sort((left, right) => left.localeCompare(right)),
     [compiledBroadTrackMountState.trackTypes]
   );
   const annotationPyramidAvailableTypes = useAnnotationPyramidInventory({

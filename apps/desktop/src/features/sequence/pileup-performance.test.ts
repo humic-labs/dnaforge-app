@@ -2,9 +2,12 @@ import { describe, expect, it } from 'vitest';
 
 import {
   PILEUP_PERFORMANCE_LIMITS,
+  assertRealPileupDataset,
   classifyPileupPerformance,
+  isSyntheticPileupFixture,
   pileupCoverageCoversViewport,
 } from '../../../scripts/lib/pileup-performance.mjs';
+import { createDensePileupFixture } from '../../../scripts/lib/pileup-performance-fixture.mjs';
 
 function report(profile = 'portable-dense') {
   const generationKey = 'alignment-source-generation-1';
@@ -944,5 +947,58 @@ describe('saved pileup performance qualification', () => {
     Object.assign(input.resourceSamples[0], { cycle: invalidValue });
     expect(() => classifyPileupPerformance(input)).not.toThrow();
     expect(classifyPileupPerformance(input).status).toBe('unqualified');
+  });
+
+  it('rejects synthetic alignment fixtures on full-genome and real-dataset assertions', async () => {
+    expect(
+      isSyntheticPileupFixture({
+        fixtureId: 'synthetic-two-contig-80x-120000x150-annotations-v2',
+        bamPath: '/tmp/dense-80x.bam',
+      })
+    ).toBe(true);
+    expect(
+      isSyntheticPileupFixture({
+        fixtureId: 'hg002-element-80x-grch38',
+        bamPath: '/data/HG002_Element_80x_GRCh38.bam',
+        savedViewPath: '/views/hg002.dnaforge-track-view.json',
+      })
+    ).toBe(false);
+
+    expect(() => assertRealPileupDataset(undefined)).toThrow(/Real alignment dataset/i);
+    expect(() =>
+      assertRealPileupDataset({
+        fixtureId: 'synthetic-two-contig-80x-120000x150-annotations-v2',
+        bamPath: '/tmp/dense-80x.bam',
+        savedViewPath: '/tmp/view.dnaforge-track-view.json',
+      })
+    ).toThrow(/Synthetic alignment fixture rejected/i);
+    expect(() =>
+      assertRealPileupDataset({
+        fixtureId: 'hg002-element-80x-grch38',
+        bamPath: '/data/HG002_Element_80x_GRCh38.bam',
+        savedViewPath: '/views/hg002.dnaforge-track-view.json',
+      })
+    ).not.toThrow();
+
+    const input = report('full-genome');
+    input.source.fixtureId = 'synthetic-full-genome-fake';
+    const { result, found } = check(input, 'source');
+    expect(found.status).toBe('unqualified');
+    expect(found.failures).toContain('synthetic-fixture-forbidden');
+    expect(found.metrics.realDataset).toBe(false);
+    expect(result.qualifiedForFullGenome).toBe(false);
+
+    const prevCi = process.env.CI;
+    const prevAllow = process.env.DNAFORGE_ALLOW_SYNTHETIC_CI_FIXTURE;
+    delete process.env.CI;
+    delete process.env.DNAFORGE_ALLOW_SYNTHETIC_CI_FIXTURE;
+    try {
+      await expect(createDensePileupFixture('/tmp/should-not-generate')).rejects.toThrow(
+        /Synthetic read fixtures are forbidden/i
+      );
+    } finally {
+      if (prevCi !== undefined) process.env.CI = prevCi;
+      if (prevAllow !== undefined) process.env.DNAFORGE_ALLOW_SYNTHETIC_CI_FIXTURE = prevAllow;
+    }
   });
 });

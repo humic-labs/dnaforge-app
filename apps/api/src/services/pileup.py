@@ -265,6 +265,9 @@ def _open_alignment(
     return pysam.AlignmentFile(resolved_bam, "rb", **kwargs)
 
 
+_DEFAULT_OPEN_ALIGNMENT = _open_alignment
+
+
 def _infer_index_state(resolved_bam: str) -> str:
     """Best-effort co-located BAM/CRAM index detection for import validation."""
     if _is_remote_bam(resolved_bam):

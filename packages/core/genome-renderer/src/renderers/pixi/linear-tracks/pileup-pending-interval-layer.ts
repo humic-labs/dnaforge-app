@@ -180,6 +180,7 @@ export class PileupPendingIntervalLayer {
   private readonly shader: Shader;
   private readonly mesh: Mesh<Geometry, Shader>;
   private intervalSignature = '';
+  private lastIntervalsRef: ReadonlyArray<PileupReferenceInterval> | null = null;
   private instanceData = new Float32Array(0);
   private capacity = 0;
   private pendingIntervals: PackedPendingReferenceIntervals['intervals'] = [];
@@ -187,6 +188,9 @@ export class PileupPendingIntervalLayer {
   private bufferUploadCount = 0;
   private cameraUniformUpdateCount = 0;
   private projectedIntervalsPx: Array<{ left: number; right: number }> = [];
+  private lastProjectedViewStartBp = Number.NaN;
+  private lastProjectedPixelsPerBp = Number.NaN;
+  private lastProjectedXOrigin = Number.NaN;
   private bandTopPx = 0;
   private bandHeightPx = PENDING_INTERVAL_BAND_HEIGHT_PX;
   private appearance: PendingIntervalAppearance = 'read-pending';
@@ -271,12 +275,22 @@ export class PileupPendingIntervalLayer {
     readonly nowMs?: number;
     readonly visible?: boolean;
   }): void {
-    const signature = input.intervals
-      .filter((interval) => interval.state === 'pending')
-      .map((interval) => `${interval.startBp}:${interval.endBp}`)
-      .join('|');
-    if (signature !== this.intervalSignature) {
-      this.rebuild(input.intervals, signature);
+    let rebuilt = false;
+    if (input.intervals !== this.lastIntervalsRef) {
+      let signature = '';
+      for (let i = 0; i < input.intervals.length; i += 1) {
+        const interval = input.intervals[i]!;
+        if (interval.state !== 'pending') continue;
+        signature =
+          signature.length === 0
+            ? `${interval.startBp}:${interval.endBp}`
+            : `${signature}|${interval.startBp}:${interval.endBp}`;
+      }
+      if (signature !== this.intervalSignature) {
+        this.rebuild(input.intervals, signature);
+        rebuilt = true;
+      }
+      this.lastIntervalsRef = input.intervals;
     }
     this.bandTopPx = input.bandTopPx;
     this.appearance = input.appearance ?? 'read-pending';
@@ -285,19 +299,34 @@ export class PileupPendingIntervalLayer {
       input.theme.mode === 'dark'
         ? { base: 0x24445e, pulse: 0x63b8ed }
         : { base: 0xc9e6f8, pulse: 0x2b91d1 };
-    this.projectedIntervalsPx = this.pendingIntervals.map((interval) => ({
-      left: input.pathMapper.bpLeftX(interval.startBp),
-      right: input.pathMapper.bpLeftX(interval.endBp),
-    }));
+    const viewportStartBp = input.pathMapper.viewStartBp;
+    const pixelsPerBp = input.pathMapper.pixelsPerBp;
+    const xOrigin = input.pathMapper.bpLeftX(viewportStartBp);
+    if (this.pendingIntervals.length === 0) {
+      if (this.projectedIntervalsPx.length > 0) this.projectedIntervalsPx = [];
+      this.lastProjectedViewStartBp = Number.NaN;
+    } else if (
+      rebuilt ||
+      viewportStartBp !== this.lastProjectedViewStartBp ||
+      pixelsPerBp !== this.lastProjectedPixelsPerBp ||
+      xOrigin !== this.lastProjectedXOrigin
+    ) {
+      this.projectedIntervalsPx = this.pendingIntervals.map((interval) => ({
+        left: input.pathMapper.bpLeftX(interval.startBp),
+        right: input.pathMapper.bpLeftX(interval.endBp),
+      }));
+      this.lastProjectedViewStartBp = viewportStartBp;
+      this.lastProjectedPixelsPerBp = pixelsPerBp;
+      this.lastProjectedXOrigin = xOrigin;
+    }
     const visible =
       input.visible !== false && this.geometry.instanceCount > 0 && this.bandHeightPx > 0;
     this.mesh.visible = visible;
     if (!visible) return;
 
     const uniforms = this.uniforms();
-    const viewportStartBp = input.pathMapper.viewStartBp;
-    uniforms.uXScale = input.pathMapper.pixelsPerBp;
-    uniforms.uXOrigin = input.pathMapper.bpLeftX(viewportStartBp);
+    uniforms.uXScale = pixelsPerBp;
+    uniforms.uXOrigin = xOrigin;
     uniforms.uBpOriginChunk = bpCoordinateChunk(viewportStartBp);
     uniforms.uBpOriginDelta = bpCoordinateDelta(viewportStartBp);
     uniforms.uViewportSize[0] = input.viewportWidthPx;
@@ -365,11 +394,12 @@ export class PileupPendingIntervalLayer {
   private rebuild(intervals: ReadonlyArray<PileupReferenceInterval>, signature: string): void {
     const packed = packPendingReferenceIntervals(intervals);
     this.ensureCapacity(packed.intervals.length);
-    this.instanceData.fill(0);
     this.instanceData.set(packed.instanceData);
     this.geometry.instanceCount = packed.intervals.length;
     if (packed.intervals.length > 0) {
-      this.instanceBuffer.update();
+      this.instanceBuffer.update(
+        packed.intervals.length * INSTANCE_FLOATS * Float32Array.BYTES_PER_ELEMENT
+      );
       this.bufferUploadCount += 1;
       this.geometryBuildCount += 1;
     }

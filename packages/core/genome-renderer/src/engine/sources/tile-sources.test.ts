@@ -508,10 +508,10 @@ describe('createAlignmentTileSource', () => {
       transport: recordingTransport(ok({ reads: [], count: 0, fine: true }), []),
     });
     expect(maxFineLevel()).toBe(8);
-    expect(maxReadAlignmentLevel()).toBe(2);
-    expect(maxAlternateGuideLevel()).toBe(3);
+    expect(maxReadAlignmentLevel()).toBe(4);
+    expect(maxAlternateGuideLevel()).toBe(5);
     expect(src.levelRange[0]).toBe(0);
-    expect(src.levelRange[1]).toBe(3);
+    expect(src.levelRange[1]).toBe(5);
   });
 
   it('requests mutation columns without read rows at the first histogram level only', async () => {
@@ -528,8 +528,8 @@ describe('createAlignmentTileSource', () => {
       ),
     });
 
-    const exact = await src.fetchTile(2, 7, [seg('chr1')], new AbortController().signal);
-    const firstHistogram = await src.fetchTile(3, 7, [seg('chr1')], new AbortController().signal);
+    const exact = await src.fetchTile(4, 7, [seg('chr1')], new AbortController().signal);
+    const firstHistogram = await src.fetchTile(5, 7, [seg('chr1')], new AbortController().signal);
 
     expect(exact.state).toBe('ready');
     expect(log[0].body).not.toHaveProperty('guidesOnly');
@@ -542,11 +542,11 @@ describe('createAlignmentTileSource', () => {
     const src = createAlignmentTileSource(file, {
       transport: recordingTransport(ok({ reads: [], count: 0, fine: true }), []),
     });
-    expect(src.prefetch?.criticalFinerLevel).toBe(2);
-    expect(src.prefetch?.criticalFinerPrefetchLevels).toBe(2);
+    expect(src.prefetch?.criticalFinerLevel).toBe(4);
+    expect(src.prefetch?.criticalFinerPrefetchLevels).toBe(1);
     expect(src.prefetch?.criticalFinerMaxCurrentLevel).toBe(7);
-    expect(src.prefetch?.finerLookaheadWindowBp).toBe(32_000);
-    expect(src.prefetch?.sameLevelMarginTiles).toBe(16);
+    expect(src.prefetch?.finerLookaheadWindowBp).toBe(256_000);
+    expect(src.prefetch?.sameLevelMarginTiles).toBe(6);
     expect(src.prefetch?.sameLevelMarginMinLevel).toBe(0);
   });
 
@@ -560,7 +560,7 @@ describe('createAlignmentTileSource', () => {
     );
 
     expect(src.prefetch?.sameLevelMarginTiles).toBe(1);
-    expect(src.prefetch?.criticalFinerLevel).toBe(2);
+    expect(src.prefetch?.criticalFinerLevel).toBe(4);
   });
 
   it('inherits the 404→error contract (CRAM missing reference — bug #3)', async () => {

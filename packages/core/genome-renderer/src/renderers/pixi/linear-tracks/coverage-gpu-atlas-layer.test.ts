@@ -693,4 +693,88 @@ describe('CoverageGpuAtlasLayer retained lifecycle', () => {
       'gl_FragColor = vec4(uCoverageColor * edgeAlpha, edgeAlpha)'
     );
   });
+
+  it('updates shader uAlpha and preserves transition alpha across paint and atlas replacement', async () => {
+    const { Container } = await import('pixi.js');
+    const { CoverageGpuAtlasLayer } = await import('./coverage-gpu-atlas-layer');
+    const layer = new CoverageGpuAtlasLayer(new Container());
+    const first = atlas();
+    layer.syncAtlas(first);
+
+    const readUniforms = () =>
+      layer as unknown as {
+        mesh: { alpha: number };
+        shader: {
+          resources: {
+            coverageAtlasUniforms: { uniforms: { uAlpha: number } };
+          };
+        };
+      };
+
+    layer.setAlpha(0.35);
+    expect(readUniforms().mesh.alpha).toBeCloseTo(0.35, 6);
+    expect(readUniforms().shader.resources.coverageAtlasUniforms.uniforms.uAlpha).toBeCloseTo(
+      PILEUP_COVERAGE_ALPHA * 0.35,
+      6
+    );
+
+    layer.paint({
+      viewportStartBp: 0,
+      viewportEndBp: 800,
+      viewportWidthPx: 4,
+      viewportHeightPx: 300,
+      bandTopPx: 50,
+      bandHeightPx: 180,
+      maxFill: 0.98,
+      cutoffDepth: 15,
+      color: 0x4a90d9,
+    });
+    expect(readUniforms().shader.resources.coverageAtlasUniforms.uniforms.uAlpha).toBeCloseTo(
+      PILEUP_COVERAGE_ALPHA * 0.35,
+      6
+    );
+
+    layer.setAlpha(-0.5);
+    expect(readUniforms().shader.resources.coverageAtlasUniforms.uniforms.uAlpha).toBe(0);
+    layer.setAlpha(2.5);
+    expect(readUniforms().shader.resources.coverageAtlasUniforms.uniforms.uAlpha).toBe(
+      PILEUP_COVERAGE_ALPHA
+    );
+    layer.setAlpha(Number.NaN);
+    expect(readUniforms().shader.resources.coverageAtlasUniforms.uniforms.uAlpha).toBe(0);
+
+    layer.setAlpha(0.6);
+    const second = buildCoverageGpuAtlas({
+      sourceIdentity: 'source-a',
+      assemblyFingerprint: 'assembly-a',
+      statistic: 'fixed-base-peak-mean-v1',
+      payloadRevision: 'revision-alpha',
+      assemblyEndBp: 800,
+      baseBinSizeBp: 100,
+      depthPercentiles: { p50: 5, p90: 10, p95: 12, p99: 15, max: 20 },
+      layers: [
+        {
+          chrom: 'chrA',
+          globalStartBp: 0,
+          globalEndBp: 400,
+          binSizeBp: 100,
+          bins: new Float32Array([2, 4, 6, 8]),
+        },
+        {
+          chrom: 'chrB',
+          globalStartBp: 400,
+          globalEndBp: 800,
+          binSizeBp: 100,
+          bins: new Float32Array([10, 12, 14, 16]),
+        },
+      ],
+    });
+    layer.syncAtlas(second);
+    expect(readUniforms().mesh.alpha).toBeCloseTo(0.6, 6);
+    expect(readUniforms().shader.resources.coverageAtlasUniforms.uniforms.uAlpha).toBeCloseTo(
+      PILEUP_COVERAGE_ALPHA * 0.6,
+      6
+    );
+    layer.destroy();
+  });
 });

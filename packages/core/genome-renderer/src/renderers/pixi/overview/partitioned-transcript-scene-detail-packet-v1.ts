@@ -1,5 +1,5 @@
 import {
-  assertSourceAnnotationAliasesV1,
+  assertAndFreezeSourceAnnotationAliasesV1Async,
   type SourceAnnotationAliasesV1,
 } from '../../../annotation-data-appearance';
 import {
@@ -470,25 +470,18 @@ export async function unpackPartitionedTranscriptSceneDetailPacketV1(
   }
   const expanded = unpackMode(manifest, payload, 'expanded');
   const canonical = unpackMode(manifest, payload, 'canonical');
-  if (manifest.sourceAnnotationAliases)
-    assertSourceAnnotationAliasesV1(manifest.sourceAnnotationAliases, manifest.featureCount);
+  const sourceAnnotationAliases = manifest.sourceAnnotationAliases
+    ? await assertAndFreezeSourceAnnotationAliasesV1Async(
+        manifest.sourceAnnotationAliases,
+        manifest.featureCount
+      )
+    : undefined;
   const scene: GpuReadyPartitionedTranscriptScene = {
     sourceAnnotationIdentity: Object.freeze({
       payloadSha256: manifest.sourceScene.payloadSha256,
       contractSha256: manifest.sourceScene.contractSha256,
     }),
-    ...(manifest.sourceAnnotationAliases
-      ? {
-          sourceAnnotationAliases: Object.freeze(
-            manifest.sourceAnnotationAliases.map((entry) =>
-              Object.freeze({
-                featureIndex: entry.featureIndex,
-                aliases: Object.freeze([...entry.aliases]),
-              })
-            )
-          ),
-        }
-      : {}),
+    ...(sourceAnnotationAliases ? { sourceAnnotationAliases } : {}),
     partitionSpanBp: manifest.partitionSpanBp,
     maxPrimitiveSpanBp: manifest.maxPrimitiveSpanBp,
     packedInstanceData: expanded.packedInstanceData,

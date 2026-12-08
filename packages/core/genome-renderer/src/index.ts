@@ -377,10 +377,7 @@ export { computeCodonEdges } from './biology/codon-edges';
 export { getCodonFillColor, getAATextColor } from './biology/aa-colors';
 
 export { getStadiumDimensions } from './geometry/stadium';
-export {
-  assignFeatureLanes,
-  assignFeatureLanesByType,
-} from './geometry/lane-assignment';
+export { assignFeatureLanes, assignFeatureLanesByType } from './geometry/lane-assignment';
 export {
   AnnotationTrackLayoutInputError,
   computeAnnotationTrackLayoutPlan,
@@ -491,7 +488,6 @@ export {
 } from './tracks';
 export type { CytobandVerticalLayout } from './tracks';
 
-
 export {
   buildAssembly,
   globalBpToChrom,
@@ -538,6 +534,13 @@ export {
   httpTileTransport,
   TileTransportDeadlineError,
   SIDECAR_SESSION_HEADER,
+  ALIGNMENT_TILE_BINARY_MIME,
+  ALIGNMENT_TILE_BINARY_MAGIC,
+  ALIGNMENT_TILE_BINARY_VERSION,
+  decodeBinaryAlignmentTile,
+  isBinaryAlignmentTilePayload,
+  projectBinaryAlignmentTileRecords,
+  type BinaryAlignmentTilePayload,
   type TileTransport,
   type TileRouteKind,
   type TileFetchPurpose,
@@ -625,8 +628,11 @@ export type { AnnotationRecord, VariantRecord } from './renderers/pixi/linear-tr
 
 export {
   PixiPileupTrackRenderer,
+  pileupExactReadPrefetchEligible,
   pileupExactReadPreparationEligible,
+  pileupExactReadRetainEligible,
   pileupExactReadZoomAlpha,
+  pileupHistogramHeightMorph,
 } from './renderers/pixi/linear-tracks/pileup-track-renderer';
 export { PENDING_INTERVAL_BAND_HEIGHT_PX } from './renderers/pixi/linear-tracks/pileup-pending-interval-layer';
 export type {
@@ -649,7 +655,11 @@ export {
   PersistentRowLayout,
   pileupReadPlacementKey,
 } from './renderers/pixi/linear-tracks/pileup-row-layout';
-export { indexImmutablePileupReads } from './renderers/pixi/linear-tracks/pileup-read-visible-membership';
+export {
+  hasAnyVisiblePileupRead,
+  indexImmutablePileupReads,
+  type ReadBandTileSignature,
+} from './renderers/pixi/linear-tracks/pileup-read-visible-membership';
 export type { PileupRowLayout } from './renderers/pixi/linear-tracks/pileup-row-layout';
 
 export { decideTrackLod } from './renderers/pixi/lod/lod-policy';

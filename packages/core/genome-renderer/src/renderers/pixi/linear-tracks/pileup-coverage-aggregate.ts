@@ -1,3 +1,7 @@
+import {
+  overflowFillForHiddenCount,
+  type PileupVerticalScaleContract,
+} from './pileup-collapsed-field';
 import { sampleBinnedDepthColumn } from './pileup-coverage-resample';
 
 const COVERAGE_CONTRAST_MIN_VISIBLE_DEPTHS = 8;
@@ -76,7 +80,7 @@ export function isResidentCoverageGeometry(args: {
     args.exact === true &&
     args.cameraStart >= args.coverageStart - 1 &&
     args.cameraEnd <= args.coverageEnd + 1 &&
-    (args.binSize * Math.max(1, args.viewportWidthPx)) / args.cameraSpan <= 1.001 &&
+    (args.binSize * Math.max(1, args.viewportWidthPx)) / args.cameraSpan <= 4.001 &&
     args.binCount <= args.maxResidentColumns
   );
 }
@@ -296,6 +300,8 @@ export function fillCoverageSegmentHeights(args: {
   let rowStackVisible = 0;
   let rowStackFillSum = 0;
   let rowStackMaxFill = 0;
+  const morph = clamp01(args.morph);
+  const morphFromDepth = args.rowStackHeights === null && morph > 0 && args.visibleRowCapacity > 0;
   for (let c = 0; c < args.columnCount; c++) {
     const d = args.sampledDepths[c] ?? 0;
     let coverageFill = 0;
@@ -322,17 +328,60 @@ export function fillCoverageSegmentHeights(args: {
         rowStackFillSum += rowStackFill;
         if (rowStackFill > rowStackMaxFill) rowStackMaxFill = rowStackFill;
       }
+    } else if (morphFromDepth && d > 0) {
+      rowStackFill = Math.max(
+        0,
+        Math.min(args.maxRowStackFillFraction, d / args.visibleRowCapacity)
+      );
+      if (rowStackFill > 0) {
+        rowStackVisible++;
+        rowStackFillSum += rowStackFill;
+        if (rowStackFill > rowStackMaxFill) rowStackMaxFill = rowStackFill;
+      }
     }
-    const exactCappedCoverageFill =
-      args.rowStackHeights && rowStackFill > 0
-        ? Math.min(coverageFill, rowStackFill)
-        : coverageFill;
-    const fill = args.rowStackHeights
-      ? exactCappedCoverageFill + (rowStackFill - exactCappedCoverageFill) * args.morph
-      : coverageFill;
+    let fill: number;
+    if (args.rowStackHeights) {
+      const exactCappedCoverageFill =
+        rowStackFill > 0 ? Math.min(coverageFill, rowStackFill) : coverageFill;
+      fill = exactCappedCoverageFill + (rowStackFill - exactCappedCoverageFill) * morph;
+    } else if (morphFromDepth) {
+      fill = coverageFill + (rowStackFill - coverageFill) * morph;
+    } else {
+      fill = coverageFill;
+    }
     args.segmentHeights[c] = fill * args.densityHeightPx;
   }
   return { rowStackVisible, rowStackFillSum, rowStackMaxFill };
+}
+
+export function fillCoverageExpandedSegmentHeights(args: {
+  columnCount: number;
+  sampledDepths: ArrayLike<number>;
+  effectiveMaxRows: number;
+  rowHeightPx: number;
+  densityHeightPx: number;
+  overflowHeightPx: number;
+  contract: PileupVerticalScaleContract;
+  expandedSegmentHeights: Float32Array;
+}): void {
+  const maxRows = Math.max(1, args.effectiveMaxRows);
+  const rowHeightPx = Math.max(0, args.rowHeightPx);
+  const densityHeightPx = Math.max(0, args.densityHeightPx);
+  const overflowHeightPx = Math.max(0, args.overflowHeightPx);
+  for (let c = 0; c < args.columnCount; c++) {
+    const d = args.sampledDepths[c] ?? 0;
+    if (!(d > 0)) {
+      args.expandedSegmentHeights[c] = 0;
+      continue;
+    }
+    const visibleHeight = Math.min(densityHeightPx, Math.min(d, maxRows) * rowHeightPx);
+    const hiddenDepth = d - maxRows;
+    const overflowHeight =
+      hiddenDepth > 0 && overflowHeightPx > 0
+        ? overflowFillForHiddenCount(args.contract, hiddenDepth) * overflowHeightPx
+        : 0;
+    args.expandedSegmentHeights[c] = visibleHeight + overflowHeight;
+  }
 }
 
 export function fillExperimentalHybridPileupSegmentHeights(args: {

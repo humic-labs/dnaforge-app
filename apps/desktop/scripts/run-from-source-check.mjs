@@ -308,10 +308,20 @@ try {
           diagnosticErrors.push({ method: 'setup', error: String(error) });
         }
       }
+      const suppliedFixturePath = process.env.PILEUP_PERFORMANCE_FIXTURE?.trim();
+      const fixture = suppliedFixturePath
+        ? JSON.parse(readFileSync(path.resolve(suppliedFixturePath), 'utf8'))
+        : undefined;
+      const profile =
+        process.env.PILEUP_PERFORMANCE_PROFILE?.trim() ||
+        (fixture ? 'full-genome' : 'portable-dense');
       const report = await runPileupPerformanceJourney({
         page,
         output: evidenceDirectory,
         apiPort: ports.apiPort,
+        profile,
+        fixture,
+        allowSyntheticCiFixture: !fixture,
         nativeTrace,
         wheelReplyTrace,
         stockWheelConnection,

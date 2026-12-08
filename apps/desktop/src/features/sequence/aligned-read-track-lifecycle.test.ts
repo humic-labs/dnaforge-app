@@ -85,6 +85,7 @@ describe('aligned-read track lifecycle', () => {
     ['http-0', 'transient'],
     ['http-408', 'transient'],
     ['http-429', 'transient'],
+    ['http-499', 'transient'],
     ['http-500', 'transient'],
     ['http-503', 'transient'],
     ['stalled', 'transient'],
@@ -115,9 +116,44 @@ describe('aligned-read track lifecycle', () => {
     });
     expect(alignedReadBlockedStatus('queue-full', true)).toEqual({
       phase: 'blocked',
+      message: 'Could not read local alignment.',
+      action: 'retry',
+      hasLastGood: true,
+    });
+    expect(alignedReadBlockedStatus('queue-full', true, { remote: true })).toEqual({
+      phase: 'blocked',
       message: 'Aligned reads could not reconnect.',
       action: 'retry',
       hasLastGood: true,
+    });
+  });
+
+  it('keeps local gutter status calm without Reconnecting or Loading new region copy', () => {
+    expect(alignedReadTrackStatusView({ phase: 'refreshing', hasLastGood: true })).toEqual({
+      tone: 'neutral',
+      gutterLabel: 'Reads',
+      actionLabel: null,
+    });
+    expect(
+      alignedReadTrackStatusView({ phase: 'refreshing', hasLastGood: true, lastKind: 'coverage' })
+    ).toEqual({
+      tone: 'neutral',
+      gutterLabel: 'Coverage',
+      actionLabel: null,
+    });
+    expect(
+      alignedReadTrackStatusView({ phase: 'recovering', attempt: 1, hasLastGood: true })
+    ).toEqual({
+      tone: 'recovering',
+      gutterLabel: 'Reloading…',
+      actionLabel: 'Retry',
+    });
+    expect(
+      alignedReadTrackStatusView({ phase: 'stalled', hasLastGood: true, elapsedMs: 10_000 })
+    ).toEqual({
+      tone: 'loading',
+      gutterLabel: 'Loading…',
+      actionLabel: 'Retry',
     });
   });
 

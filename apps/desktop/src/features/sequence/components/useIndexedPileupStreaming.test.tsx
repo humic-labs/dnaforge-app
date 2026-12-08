@@ -9,6 +9,7 @@ import { alignedReadSourceGenerationKey } from '../aligned-read-source-generatio
 import type { TileEngineFeed } from '../tile-engine-driver';
 import { ExperimentalHybridPileupPublisher } from '../experimental-hybrid-pileup';
 import {
+  LOCAL_ALIGNED_READ_STALL_NOTICE_MS,
   REMOTE_ALIGNED_READ_TILE_TIMEOUT_MS,
   useIndexedPileupStreaming,
 } from './useIndexedPileupStreaming';
@@ -16,6 +17,12 @@ import {
 type CoverageAtlasReuse = {
   coverageGpuAtlas: NonNullable<TileEngineFeed['coverageGpuAtlas']>;
   viewRange: { start: number; end: number };
+};
+
+type CoverageBandReuse = {
+  coverage: NonNullable<TileEngineFeed['coverage']>;
+  viewRange: { start: number; end: number };
+  fullAssemblyInteractionCorridorReady: boolean;
 };
 
 type ReadPresentationReuse = {
@@ -33,6 +40,7 @@ const driverMock = vi.hoisted(() => {
       timeoutMs: number;
       onFeed: (feed: TileEngineFeed) => void;
       onCoverageAtlasReuse?: (presentation: CoverageAtlasReuse) => void;
+      onCoverageBandReuse?: (presentation: CoverageBandReuse) => void;
       onReadPresentationReuse?: (presentation: ReadPresentationReuse) => void;
       onTileError?: (failure: {
         key: { sourceId: string; level: number; index: number };
@@ -55,6 +63,7 @@ const driverMock = vi.hoisted(() => {
       timeoutMs: number;
       onFeed: (feed: TileEngineFeed) => void;
       onCoverageAtlasReuse?: (presentation: CoverageAtlasReuse) => void;
+      onCoverageBandReuse?: (presentation: CoverageBandReuse) => void;
       onReadPresentationReuse?: (presentation: ReadPresentationReuse) => void;
       onTileError?: (failure: {
         key: { sourceId: string; level: number; index: number };
@@ -89,6 +98,7 @@ const driverMock = vi.hoisted(() => {
       source: PileupSource;
       onFeed: (feed: TileEngineFeed) => void;
       onCoverageAtlasReuse?: (presentation: CoverageAtlasReuse) => void;
+      onCoverageBandReuse?: (presentation: CoverageBandReuse) => void;
       onReadPresentationReuse?: (presentation: ReadPresentationReuse) => void;
       onTileError?: (failure: {
         key: { sourceId: string; level: number; index: number };
@@ -3445,7 +3455,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
     unmount();
   });
 
-  it('restarts stalled local tile work because no gateway owns its timeout', async () => {
+  it('does not abort healthy local tile work at 4s and only retries after the local stall threshold with no progress', async () => {
     vi.useFakeTimers();
     const renderer = fakeRenderer();
     const range = { start: 100_000, end: 101_000 };
@@ -3476,12 +3486,23 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
       vi.advanceTimersByTime(4_000);
       await Promise.resolve();
     });
+    expect(driver.retryCurrentViewport).not.toHaveBeenCalled();
+    expect(result.current.trackLifecycle.getSnapshot()[dataset.trackId]?.phase).toBe('loading');
 
-    expect(driver.retryCurrentViewport).toHaveBeenCalledWith({ restartPending: true });
-    expect(result.current.trackLifecycle.getSnapshot()[dataset.trackId]).toMatchObject({
-      phase: 'recovering',
-      attempt: 1,
+    await act(async () => {
+      vi.advanceTimersByTime(LOCAL_ALIGNED_READ_STALL_NOTICE_MS - 4_000);
+      await Promise.resolve();
     });
+    expect(result.current.trackLifecycle.getSnapshot()[dataset.trackId]).toMatchObject({
+      phase: 'stalled',
+    });
+    expect(driver.retryCurrentViewport).not.toHaveBeenCalled();
+
+    await act(async () => {
+      vi.advanceTimersByTime(500);
+      await Promise.resolve();
+    });
+    expect(driver.retryCurrentViewport).toHaveBeenCalledWith({ restartPending: true });
     unmount();
   });
 
@@ -3757,7 +3778,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
     const { result, unmount } = renderHook(() =>
       useIndexedPileupStreaming({
         webglRef: { current: map },
-        rendererAssembly: rendererAssembly(),
+        rendererAssembly: humanScaleRendererAssembly(),
         containerWidth: 1_000,
         activeStressDatasets: [dataset],
       })
@@ -3893,7 +3914,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
     const { result, unmount } = renderHook(() =>
       useIndexedPileupStreaming({
         webglRef: { current: map },
-        rendererAssembly: rendererAssembly(),
+        rendererAssembly: humanScaleRendererAssembly(),
         containerWidth: 1_000,
         activeStressDatasets: [dataset],
       })
@@ -4061,7 +4082,10 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
     expect(driver.options.onReadPresentationReuse).toBeTypeOf('function');
     const reused = { feed, viewRange: range, requiredReadBandReady: true };
     act(() => driver.options.onReadPresentationReuse?.(reused));
-    expect(result.current.trackLifecycle.getSnapshot()[dataset.trackId]?.phase).not.toBe('ready');
+    expect(result.current.trackLifecycle.getSnapshot()[dataset.trackId]).toEqual({
+      phase: 'ready',
+      kind: 'reads',
+    });
     expect(renderer.setTrackData).toHaveBeenCalledTimes(publications);
     expect(driver.setViewport).toHaveBeenCalledTimes(fetches);
     act(() => frames.at(-1)?.());
@@ -4085,7 +4109,10 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
     const pendingRange = range;
     range = { start: pendingRange.start, end: pendingRange.end + 5 * 2 ** -22 };
     act(() => frames.at(-1)?.());
-    expect(result.current.trackLifecycle.getSnapshot()[dataset.trackId]?.phase).not.toBe('ready');
+    expect(result.current.trackLifecycle.getSnapshot()[dataset.trackId]).toEqual({
+      phase: 'ready',
+      kind: 'reads',
+    });
     range = { start: pendingRange.start, end: pendingRange.end + 2 ** -22 };
     act(() => frames.at(-1)?.());
     expect(result.current.trackLifecycle.getSnapshot()[dataset.trackId]).toEqual({
@@ -4549,5 +4576,408 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
 
     unmount();
     expect(w.__tileEngineDebug).toBeUndefined();
+  });
+
+  it('cancels stale coalesced commit timer on P1 -> P2 -> P1 pan return', async () => {
+    vi.useFakeTimers();
+    let now = 0;
+    const perfSpy = vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const p1 = { start: 100_000, end: 102_000 };
+    const p2 = { start: 160_000, end: 162_000 };
+    let range = p1;
+    const renderer = fakeRenderer(() => range);
+    const webglRef = presentedFrameMapRef(renderer, () => range);
+    const dataset = pileupDataset({ bamPath: '/fixtures/stale-timer.bam' });
+    const { result, unmount } = renderHook(() =>
+      useIndexedPileupStreaming({
+        webglRef,
+        rendererAssembly: rendererAssembly(),
+        containerWidth: 1_000,
+        activeStressDatasets: [dataset],
+      })
+    );
+    try {
+      act(() => {
+        result.current.streamPileupViaTileEngine(p1);
+      });
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      const driver = driverMock.instances[0]!;
+      expect(driver.setViewport).toHaveBeenCalledTimes(1);
+      expect(driver.setViewport).toHaveBeenLastCalledWith(p1, 2_000, 1_000);
+
+      now = 20;
+      range = p2;
+      act(() => {
+        result.current.streamPileupViaTileEngine(p2);
+      });
+      expect(driver.setViewport).toHaveBeenCalledTimes(1);
+
+      now = 40;
+      range = p1;
+      act(() => {
+        result.current.streamPileupViaTileEngine(p1);
+      });
+
+      now = 500;
+      act(() => {
+        vi.advanceTimersByTime(500);
+      });
+      expect(driver.setViewport).toHaveBeenCalledTimes(1);
+    } finally {
+      perfSpy.mockRestore();
+      unmount();
+    }
+  });
+
+  it('clears refreshing on coverage-mode pan reuse without hitting stall watch', async () => {
+    vi.useFakeTimers();
+    let range = { start: 10_000_000, end: 12_000_000 };
+    const renderer = fakeRenderer(() => range);
+    const frames: Array<() => void> = [];
+    const map = {
+      getLinearRenderer: () => renderer,
+      getViewportRange: () => range,
+      requestRender: vi.fn(),
+      subscribeToPresentedFrames: vi.fn((listener: () => void) => {
+        frames.push(listener);
+        return vi.fn();
+      }),
+    };
+    const dataset = pileupDataset({ bamPath: '/fixtures/cov-reuse.bam' });
+    const { result, unmount } = renderHook(() =>
+      useIndexedPileupStreaming({
+        webglRef: { current: map },
+        rendererAssembly: humanScaleRendererAssembly(),
+        containerWidth: 1_000,
+        activeStressDatasets: [dataset],
+      })
+    );
+    try {
+      act(() => {
+        result.current.streamPileupViaTileEngine(range);
+      });
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      const driver = driverMock.instances[0]!;
+      const coverage = {
+        coverageRevision: 'cov-rev-1',
+        startBp: 8_000_000,
+        bins: [10, 20, 30, 40],
+        binSize: 2_000_000,
+        maxDepth: 40,
+      };
+      act(() =>
+        driver.options.onFeed({
+          coverage,
+          viewRange: range,
+          ownerPresentation: { kind: 'coverage' },
+          records: [],
+        })
+      );
+      act(() => frames.at(-1)?.());
+      expect(result.current.trackLifecycle.getSnapshot()[dataset.trackId]).toEqual({
+        phase: 'ready',
+        kind: 'coverage',
+      });
+
+      range = { start: 11_000_000, end: 13_000_000 };
+      driver.presentViewport.mockImplementation(() => {
+        driver.options.onCoverageBandReuse?.({
+          coverage,
+          viewRange: range,
+          fullAssemblyInteractionCorridorReady: true,
+        });
+        return true;
+      });
+      act(() => {
+        result.current.streamPileupViaTileEngine(range);
+      });
+      act(() => frames.at(-1)?.());
+      expect(result.current.trackLifecycle.getSnapshot()[dataset.trackId]).toEqual({
+        phase: 'ready',
+        kind: 'coverage',
+      });
+      act(() => vi.advanceTimersByTime(LOCAL_ALIGNED_READ_STALL_NOTICE_MS + 1_000));
+      expect(result.current.trackLifecycle.getSnapshot()[dataset.trackId]).toEqual({
+        phase: 'ready',
+        kind: 'coverage',
+      });
+    } finally {
+      unmount();
+    }
+  });
+
+  it('accepts empty-region pan reuse without getting stuck in refreshing', async () => {
+    let range = { start: 100_000, end: 102_000 };
+    const renderer = fakeRenderer(() => range);
+    const frames: Array<() => void> = [];
+    const map = {
+      getLinearRenderer: () => renderer,
+      getViewportRange: () => range,
+      requestRender: vi.fn(),
+      subscribeToPresentedFrames: vi.fn((listener: () => void) => {
+        frames.push(listener);
+        return vi.fn();
+      }),
+    };
+    const dataset = pileupDataset({ bamPath: '/fixtures/empty-reuse.bam' });
+    const { result, unmount } = renderHook(() =>
+      useIndexedPileupStreaming({
+        webglRef: { current: map },
+        rendererAssembly: humanScaleRendererAssembly(),
+        containerWidth: 1_000,
+        activeStressDatasets: [dataset],
+      })
+    );
+    try {
+      await waitFor(() => expect(driverMock.instances).toHaveLength(1));
+      const driver = driverMock.instances[0]!;
+      const emptyFeed: TileEngineFeed = {
+        records: [],
+        viewRange: range,
+        ownerPresentation: { kind: 'empty' },
+        readSource: { truncated: false, windowStartBp: 80_000, windowEndBp: 140_000 },
+        requiredReadBandReady: true,
+      };
+      act(() => driver.options.onFeed(emptyFeed));
+      act(() => frames.at(-1)?.());
+      expect(result.current.trackLifecycle.getSnapshot()[dataset.trackId]).toEqual({
+        phase: 'ready',
+        kind: 'empty',
+      });
+
+      range = { start: 104_000, end: 106_000 };
+      driver.presentViewport.mockImplementation(() => {
+        driver.options.onReadPresentationReuse?.({
+          feed: { ...emptyFeed, records: [] },
+          viewRange: range,
+          requiredReadBandReady: true,
+        });
+        return true;
+      });
+      act(() => {
+        result.current.streamPileupViaTileEngine(range);
+      });
+      act(() => frames.at(-1)?.());
+      expect(result.current.trackLifecycle.getSnapshot()[dataset.trackId]).toEqual({
+        phase: 'ready',
+        kind: 'empty',
+      });
+    } finally {
+      unmount();
+    }
+  });
+
+  it('accepts read presentation when camera overscrolls past chromosome 0', async () => {
+    const overscrolled = { start: -500, end: 2_000 };
+    const clamped = { start: 0, end: 2_000 };
+    const renderer = fakeRenderer(() => overscrolled);
+    const frames: Array<() => void> = [];
+    const map = {
+      getLinearRenderer: () => renderer,
+      getViewportRange: () => overscrolled,
+      requestRender: vi.fn(),
+      subscribeToPresentedFrames: vi.fn((listener: () => void) => {
+        frames.push(listener);
+        return vi.fn();
+      }),
+    };
+    const dataset = pileupDataset({ bamPath: '/fixtures/overscroll.bam' });
+    const { result, unmount } = renderHook(() =>
+      useIndexedPileupStreaming({
+        webglRef: { current: map },
+        rendererAssembly: humanScaleRendererAssembly(),
+        containerWidth: 1_000,
+        activeStressDatasets: [dataset],
+      })
+    );
+    try {
+      await waitFor(() => expect(driverMock.instances).toHaveLength(1));
+      const driver = driverMock.instances[0]!;
+      act(() =>
+        driver.options.onFeed({
+          records: [{ chrom: 'chr11', start: 10, end: 160, readId: 'edge', strand: '+', mapq: 60 }],
+          viewRange: clamped,
+          ownerPresentation: { kind: 'reads' },
+          readSource: { truncated: false, windowStartBp: 0, windowEndBp: 16_384 },
+        })
+      );
+      act(() => frames.at(-1)?.());
+      expect(result.current.trackLifecycle.getSnapshot()[dataset.trackId]).toEqual({
+        phase: 'ready',
+        kind: 'reads',
+      });
+    } finally {
+      unmount();
+    }
+  });
+
+  it('does not reset already-ready tracks to loading when a second BAM track is added', async () => {
+    const range = { start: 100_000, end: 102_000 };
+    const renderer = fakeRenderer(() => range);
+    const frames: Array<() => void> = [];
+    const map = {
+      getLinearRenderer: () => renderer,
+      getViewportRange: () => range,
+      requestRender: vi.fn(),
+      subscribeToPresentedFrames: vi.fn((listener: () => void) => {
+        frames.push(listener);
+        return vi.fn();
+      }),
+    };
+    const trackA = { ...pileupDataset({ bamPath: '/fixtures/a.bam' }), trackId: 'bam-a' };
+    const trackB = { ...pileupDataset({ bamPath: '/fixtures/b.bam' }), trackId: 'bam-b' };
+    const { result, rerender, unmount } = renderHook(
+      ({ datasets }) =>
+        useIndexedPileupStreaming({
+          webglRef: { current: map },
+          rendererAssembly: rendererAssembly(),
+          containerWidth: 1_000,
+          activeStressDatasets: datasets,
+        }),
+      { initialProps: { datasets: [trackA] } }
+    );
+    try {
+      await waitFor(() => expect(driverMock.instances).toHaveLength(1));
+      act(() =>
+        driverMock.instances[0]!.options.onFeed({
+          records: [
+            { chrom: 'chr11', start: 100_100, end: 100_250, readId: 'a', strand: '+', mapq: 60 },
+          ],
+          viewRange: range,
+          ownerPresentation: { kind: 'reads' },
+          readSource: { truncated: false, windowStartBp: 90_000, windowEndBp: 120_000 },
+        })
+      );
+      act(() => frames.at(-1)?.());
+      expect(result.current.trackLifecycle.getSnapshot()['bam-a']).toEqual({
+        phase: 'ready',
+        kind: 'reads',
+      });
+
+      rerender({ datasets: [trackA, trackB] });
+      expect(result.current.trackLifecycle.getSnapshot()['bam-a']).toEqual({
+        phase: 'ready',
+        kind: 'reads',
+      });
+      expect(result.current.trackLifecycle.getSnapshot()['bam-b']).toEqual({
+        phase: 'loading',
+      });
+    } finally {
+      unmount();
+    }
+  });
+
+  it('accepts truncated read presentation when the renderer falls back to coverage', async () => {
+    const range = { start: 100_000, end: 102_000 };
+    const renderer = fakeRenderer(() => range);
+    renderer.getReadPresentationSnapshot.mockImplementation((trackId: string) => {
+      const call = renderer.setTrackData.mock.calls.findLast((c) => c[0] === trackId);
+      const data = call?.[1] as PileupTrackData | undefined;
+      if (!data) return null;
+      const sourceGenerationKey = data.readSource?.sourceGenerationKey ?? '';
+      return {
+        kind: 'pending',
+        sourceGenerationKey,
+        presentationOwnerKey: data.readSource?.presentationOwnerKey ?? sourceGenerationKey,
+        viewStartBp: range.start,
+        viewEndBp: range.end,
+        sourceCoversViewport: false,
+        meshCoverageFraction: 0,
+        truncated: true,
+        visible: false,
+        recordCount: 0,
+      };
+    });
+    const frames: Array<() => void> = [];
+    const map = {
+      getLinearRenderer: () => renderer,
+      getViewportRange: () => range,
+      requestRender: vi.fn(),
+      subscribeToPresentedFrames: vi.fn((listener: () => void) => {
+        frames.push(listener);
+        return vi.fn();
+      }),
+    };
+    const dataset = pileupDataset({ bamPath: '/fixtures/truncated.bam' });
+    const { result, unmount } = renderHook(() =>
+      useIndexedPileupStreaming({
+        webglRef: { current: map },
+        rendererAssembly: rendererAssembly(),
+        containerWidth: 1_000,
+        activeStressDatasets: [dataset],
+      })
+    );
+    try {
+      await waitFor(() => expect(driverMock.instances).toHaveLength(1));
+      act(() =>
+        driverMock.instances[0]!.options.onFeed({
+          records: [
+            { chrom: 'chr11', start: 100_100, end: 100_250, readId: 't1', strand: '+', mapq: 60 },
+          ],
+          viewRange: range,
+          ownerPresentation: { kind: 'reads' },
+          readSource: { truncated: true, windowStartBp: 90_000, windowEndBp: 120_000 },
+        })
+      );
+      act(() => frames.at(-1)?.());
+      expect(result.current.trackLifecycle.getSnapshot()[dataset.trackId]).toEqual({
+        phase: 'ready',
+        kind: 'coverage',
+      });
+    } finally {
+      unmount();
+    }
+  });
+
+  it('accepts read presentation without getting stuck when a track is collapsed', async () => {
+    const range = { start: 100_000, end: 102_000 };
+    const renderer = fakeRenderer(() => range);
+    renderer.getReadPresentationSnapshot.mockReturnValue(null);
+    renderer.getTrackDiagnostics.mockReturnValue({ collapsed: true } as never);
+    const frames: Array<() => void> = [];
+    const map = {
+      getLinearRenderer: () => renderer,
+      getViewportRange: () => range,
+      requestRender: vi.fn(),
+      subscribeToPresentedFrames: vi.fn((listener: () => void) => {
+        frames.push(listener);
+        return vi.fn();
+      }),
+    };
+    const dataset = pileupDataset({ bamPath: '/fixtures/collapsed.bam' });
+    const { result, unmount } = renderHook(() =>
+      useIndexedPileupStreaming({
+        webglRef: { current: map },
+        rendererAssembly: rendererAssembly(),
+        containerWidth: 1_000,
+        activeStressDatasets: [dataset],
+      })
+    );
+    try {
+      await waitFor(() => expect(driverMock.instances).toHaveLength(1));
+      act(() =>
+        driverMock.instances[0]!.options.onFeed({
+          records: [
+            { chrom: 'chr11', start: 100_100, end: 100_250, readId: 'c1', strand: '+', mapq: 60 },
+          ],
+          viewRange: range,
+          ownerPresentation: { kind: 'reads' },
+          readSource: { truncated: false, windowStartBp: 90_000, windowEndBp: 120_000 },
+        })
+      );
+      act(() => frames.at(-1)?.());
+      expect(result.current.trackLifecycle.getSnapshot()[dataset.trackId]).toEqual({
+        phase: 'ready',
+        kind: 'reads',
+      });
+    } finally {
+      unmount();
+    }
   });
 });

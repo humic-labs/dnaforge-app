@@ -6,6 +6,7 @@ import { performance } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
 import { createDensePileupFixture } from './pileup-performance-fixture.mjs';
 import {
+  assertRealPileupDataset,
   classifyPileupAnnotation,
   pileupCoverageCoversViewport,
   pileupRangeMatchesViewport,
@@ -1341,6 +1342,7 @@ export async function runPileupPerformanceJourney({
   apiPort,
   profile = 'portable-dense',
   fixture,
+  allowSyntheticCiFixture = false,
   nativeTrace,
   wheelReplyTrace,
   stockWheelConnection,
@@ -1351,10 +1353,9 @@ export async function runPileupPerformanceJourney({
     'Unknown pileup performance profile.'
   );
   assert.ok(Number.isInteger(apiPort) && apiPort > 0, 'The running sidecar API port is required.');
-  assert.ok(
-    profile !== 'full-genome' || fixture?.savedViewPath,
-    'Full-genome qualification requires a saved view fixture.'
-  );
+  if (profile === 'full-genome') {
+    assertRealPileupDataset(fixture);
+  }
   await mkdir(output, { recursive: true });
   const report = {
     schema: 'dnaforge.pileup-performance.v1',
@@ -1463,7 +1464,9 @@ export async function runPileupPerformanceJourney({
     if (!fixture) {
       const workspaceRoot = await createFixtureWorkspace(page);
       fixture = {
-        ...(await createDensePileupFixture(path.join(workspaceRoot, 'pileup-performance-fixture'))),
+        ...(await createDensePileupFixture(path.join(workspaceRoot, 'pileup-performance-fixture'), {
+          allowSyntheticCiFixture,
+        })),
         workspaceRoot,
       };
     }

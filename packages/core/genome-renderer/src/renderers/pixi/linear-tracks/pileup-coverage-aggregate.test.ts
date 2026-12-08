@@ -115,6 +115,52 @@ describe('resolveCoverageContrastPolicy / fillCoverageSegmentHeights', () => {
     expect(segmentHeights[0]).toBeCloseTo(20);
     expect(segmentHeights[1]).toBe(0);
   });
+
+  it('morphs smoothly from overview curve to linear read-stack height without rowStackHeights', () => {
+    const sampledDepths = new Float32Array([0, 10, 40, 120]);
+    const heightsAt = (morph: number) => {
+      const segmentHeights = new Float32Array(4);
+      const stats = fillCoverageSegmentHeights({
+        columnCount: 4,
+        sampledDepths,
+        cutoffDepth: 0,
+        globalPct: { max: 120 },
+        fillCutoff: () => 0,
+        fillFromGlobalPercentiles: (d) => Math.min(0.98, 0.55 * (d / 120)),
+        fillFromContrast: () => 0,
+        rowStackHeights: null,
+        visibleRowCapacity: 50,
+        morph,
+        maxRowStackFillFraction: 0.98,
+        densityHeightPx: 150,
+        segmentHeights,
+      });
+      return { segmentHeights: Array.from(segmentHeights), stats };
+    };
+
+    const overview = heightsAt(0);
+    const midpoint = heightsAt(0.5);
+    const linear = heightsAt(1);
+
+    expect(overview.stats.rowStackVisible).toBe(0);
+    expect(overview.segmentHeights[0]).toBe(0);
+    expect(overview.segmentHeights[1]).toBeCloseTo(0.55 * (10 / 120) * 150, 4);
+    expect(overview.segmentHeights[2]).toBeCloseTo(0.55 * (40 / 120) * 150, 4);
+    expect(overview.segmentHeights[3]).toBeCloseTo(0.55 * 150, 4);
+
+    expect(linear.stats.rowStackVisible).toBe(3);
+    expect(linear.segmentHeights[0]).toBe(0);
+    expect(linear.segmentHeights[1]).toBeCloseTo((10 / 50) * 150, 4);
+    expect(linear.segmentHeights[2]).toBeCloseTo((40 / 50) * 150, 4);
+    expect(linear.segmentHeights[3]).toBeCloseTo(0.98 * 150, 4);
+
+    for (let i = 0; i < 4; i++) {
+      expect(midpoint.segmentHeights[i]).toBeCloseTo(
+        (overview.segmentHeights[i]! + linear.segmentHeights[i]!) * 0.5,
+        4
+      );
+    }
+  });
 });
 
 describe('experimental BigWig to packed-read height morph', () => {

@@ -263,6 +263,8 @@ export class CoverageGpuAtlasLayer {
     readonly programKey: number;
   } | null = null;
   private uploadObservationSource: BufferImageSource | null = null;
+  private transitionAlpha = 1;
+  private horizontalExclusion: readonly [number, number] | null = null;
   private readonly observedGpuBackings = new WeakSet<object>();
   private readonly observedUploadedGpuBackings = new WeakSet<object>();
 
@@ -335,7 +337,10 @@ export class CoverageGpuAtlasLayer {
     const pct = atlas.depthPercentiles;
     const depthScale = new Float32Array([pct.p50, pct.p95, pct.p99, pct.max]);
     const color = new Float32Array(3);
-    const horizontalExclude = new Float32Array(2);
+    const horizontalExclude = new Float32Array([
+      this.horizontalExclusion?.[0] ?? 0,
+      this.horizontalExclusion?.[1] ?? 0,
+    ]);
     const shader = new Shader({
       glProgram: coverageGpuAtlasGlProgram(),
       resources: {
@@ -352,8 +357,8 @@ export class CoverageGpuAtlasLayer {
           uMaxFill: { value: 1, type: 'f32' },
           uCoverageResolution: { value: 1, type: 'f32' },
           uCoverageColor: { value: color, type: 'vec3<f32>' },
-          uAlpha: { value: PILEUP_COVERAGE_ALPHA, type: 'f32' },
-          uHorizontalExcludeActive: { value: 0, type: 'f32' },
+          uAlpha: { value: PILEUP_COVERAGE_ALPHA * this.transitionAlpha, type: 'f32' },
+          uHorizontalExcludeActive: { value: this.horizontalExclusion ? 1 : 0, type: 'f32' },
           uHorizontalExcludePx: { value: horizontalExclude, type: 'vec2<f32>' },
         },
       },
@@ -361,6 +366,7 @@ export class CoverageGpuAtlasLayer {
     const mesh = new Mesh<Geometry, Shader>({ geometry, shader, state: State.for2d() });
     mesh.label = COVERAGE_GPU_ATLAS_RENDER_OWNER;
     mesh.eventMode = 'none';
+    mesh.alpha = this.transitionAlpha;
     mesh.visible = false;
     this.container.addChildAt(mesh, 0);
     this.atlas = atlas;
@@ -407,16 +413,26 @@ export class CoverageGpuAtlasLayer {
     u.uCoverageColor[0] = ((input.color >> 16) & 0xff) / 255;
     u.uCoverageColor[1] = ((input.color >> 8) & 0xff) / 255;
     u.uCoverageColor[2] = (input.color & 0xff) / 255;
+    u.uAlpha = PILEUP_COVERAGE_ALPHA * this.transitionAlpha;
+    mesh.alpha = this.transitionAlpha;
     mesh.visible = true;
     this.cameraUniformUpdateCount += 1;
     return true;
   }
 
   setAlpha(alpha: number): void {
-    if (this.mesh) this.mesh.alpha = alpha;
+    const clamped = Number.isFinite(alpha) ? Math.max(0, Math.min(1, alpha)) : 0;
+    this.transitionAlpha = clamped;
+    if (this.mesh) this.mesh.alpha = clamped;
+    if (this.shader) {
+      const uniforms = (this.shader.resources.coverageAtlasUniforms as { uniforms: AtlasUniforms })
+        .uniforms;
+      uniforms.uAlpha = PILEUP_COVERAGE_ALPHA * clamped;
+    }
   }
 
   setHorizontalExclusion(rangePx: readonly [number, number] | null): void {
+    this.horizontalExclusion = rangePx ? [rangePx[0], rangePx[1]] : null;
     if (!this.shader) return;
     const uniforms = (this.shader.resources.coverageAtlasUniforms as { uniforms: AtlasUniforms })
       .uniforms;

@@ -203,7 +203,7 @@ describe('PersistentRowLayout (JBrowse2-style)', () => {
   it('accumulates record extents and read counts within resumable assignment work', () => {
     const records = makeReads(2_000, 20, 50).map((record, index) => ({
       ...record,
-      strand: index % 3 === 0 ? '-' as const : '+' as const,
+      strand: index % 3 === 0 ? ('-' as const) : ('+' as const),
       ...(index % 2 === 0 ? { pair: { paired: true as const } } : {}),
     }));
     const layout = new PersistentRowLayout();
@@ -257,7 +257,10 @@ describe('PersistentRowLayout (JBrowse2-style)', () => {
       };
     }).sort((a, b) => a.start - b.start || a.end - b.end);
     const baseline = new PersistentRowLayout();
-    baseline.assign(reads.filter((_, i) => i % 6 === 1), 31);
+    baseline.assign(
+      reads.filter((_, i) => i % 6 === 1),
+      31
+    );
     const expected = baseline.forkForAssignment().assign(reads, 23);
     const working = baseline.forkForAssignment();
     const job = working.beginAssignment(reads, 23, { coordinateOrdered: true });
@@ -286,10 +289,12 @@ describe('PersistentRowLayout (JBrowse2-style)', () => {
     const actual = layout.finishAssignment(job);
 
     expect(actual.rows).toEqual(expected.rows);
+    expect(actual.rows[1]).toBe(actual.rows[0]);
+    expect(actual.rows[2]).not.toBe(actual.rows[0]);
     expect(actual.recordStats).toEqual(expected.recordStats);
     expect(actual.hiddenReadCount).toBe(expected.hiddenReadCount);
     expect(actual.readHitIndex.recordIndexFor(reads[1])).toBe(1);
-    expect(lookups).toHaveBeenCalledTimes(2);
+    expect(lookups).toHaveBeenCalledTimes(0);
   });
 
   it('bounds interval searches while filling a dense retained window in coordinate order', () => {
@@ -320,9 +325,9 @@ describe('PersistentRowLayout (JBrowse2-style)', () => {
     const layout = new PersistentRowLayout();
     const initial = layout.assign(retained, depth);
     let intervalReads = 0;
-    const storedRows = Reflect.get(layout, 'rows') as Array<{ iv: unknown[] }>;
+    const storedRows = Reflect.get(layout, 'rows') as Array<{ starts: number[] }>;
     for (const row of storedRows) {
-      row.iv = new Proxy(row.iv, {
+      row.starts = new Proxy(row.starts, {
         get(target, property, receiver) {
           if (typeof property === 'string' && /^\d+$/.test(property)) intervalReads++;
           return Reflect.get(target, property, receiver);
@@ -440,16 +445,18 @@ describe('PersistentRowLayout (JBrowse2-style)', () => {
     }
     const resident = new PersistentRowLayout();
     const initial = resident.assign(retained, 80);
-    const initialRows = new Map(retained.map((record, index) => [record.readId, initial.rows[index]]));
+    const initialRows = new Map(
+      retained.map((record, index) => [record.readId, initial.rows[index]])
+    );
     const incoming = [...retained, ...added]
       .filter((record) => record.start >= 10_000)
       .sort((left, right) => left.start - right.start || left.end - right.end);
     const working = resident.forkForAssignment();
     const job = working.beginAssignment(incoming, 80, { coordinateOrdered: true });
     working.advanceAssignment(job, 160);
-    const rows = Reflect.get(working, 'rows') as Array<{ iv: unknown[] }>;
+    const rows = Reflect.get(working, 'rows') as Array<{ starts: number[] }>;
     for (const row of rows) {
-      row.iv.splice = () => {
+      row.starts.splice = () => {
         throw new Error('coordinate-ordered replacement inserted into the middle of a row');
       };
     }
@@ -463,7 +470,10 @@ describe('PersistentRowLayout (JBrowse2-style)', () => {
       }
     });
     expect(
-      collisions(incoming, new Map(incoming.map((record, index) => [record.readId, result.rows[index]])))
+      collisions(
+        incoming,
+        new Map(incoming.map((record, index) => [record.readId, result.rows[index]]))
+      )
     ).toBe(0);
     expect(working.retainedPlacementCount()).toBe(incoming.length);
     expect(working.retainedIntervalCount()).toBe(incoming.length);
@@ -473,7 +483,12 @@ describe('PersistentRowLayout (JBrowse2-style)', () => {
   it('reserves future baseline rows, reuses duplicate keys and respects a reduced row limit', () => {
     const resident = new PersistentRowLayout();
     const first: PileupRecord = {
-      chrom: 'chr1', start: 100, end: 200, readId: 'first', strand: '+', mapq: 60,
+      chrom: 'chr1',
+      start: 100,
+      end: 200,
+      readId: 'first',
+      strand: '+',
+      mapq: 60,
     };
     const second = { ...first, readId: 'second' };
     resident.assign([first, second], 3);
@@ -573,5 +588,159 @@ describe('PersistentRowLayout (JBrowse2-style)', () => {
     expect(pileupReadPlacementKey(first)).not.toBe(
       pileupReadPlacementKey({ ...first, flag: 2048 })
     );
+  });
+
+  it('matches linear greedy row packing bit-for-bit on dense unequal-length fresh and forked windows', () => {
+    const referenceGreedy = (
+      records: ReadonlyArray<PileupRecord>,
+      maxRows: number,
+      baselineRows: ReadonlyArray<ReadonlyArray<[number, number]>> | null = null,
+      baselinePlaced: ReadonlyMap<string, number> | null = null
+    ): Int32Array => {
+      const out = new Int32Array(records.length).fill(-1);
+      const placed = new Map<string, number>();
+      const rowEnds: number[] = [];
+      const baselineClear = (r: number, s: number, e: number): boolean => {
+        const ivs = baselineRows?.[r];
+        if (!ivs) return true;
+        for (const [bs, be] of ivs) {
+          if (be > s && bs < e) return false;
+        }
+        return true;
+      };
+      for (let i = 0; i < records.length; i++) {
+        const rec = records[i]!;
+        const key = pileupReadPlacementKey(rec);
+        const existing = placed.get(key);
+        if (existing !== undefined) {
+          out[i] = existing;
+          continue;
+        }
+        const inherited = baselinePlaced?.get(key);
+        let row = inherited !== undefined && inherited < maxRows ? inherited : -1;
+        if (row < 0) {
+          for (let r = 0; r < maxRows; r++) {
+            const end = rowEnds[r] ?? -Infinity;
+            if (end <= rec.start && baselineClear(r, rec.start, rec.end)) {
+              row = r;
+              break;
+            }
+          }
+        }
+        if (row >= 0) {
+          rowEnds[row] = Math.max(rowEnds[row] ?? -Infinity, rec.end);
+          placed.set(key, row);
+        }
+        out[i] = row;
+      }
+      return out;
+    };
+
+    const dense: PileupRecord[] = [];
+    for (let i = 0; i < 2_500; i++) {
+      const start = Math.floor(i / 3) * 2;
+      const len = 40 + ((i * 37) % 180);
+      dense.push({
+        chrom: 'chr1',
+        start,
+        end: start + len,
+        readId: `dense-${i}`,
+        strand: i % 2 === 0 ? '+' : '-',
+        mapq: 60,
+      });
+    }
+    dense.sort((a, b) => a.start - b.start || a.end - b.end);
+
+    const maxRows = 30;
+    const expectedFresh = referenceGreedy(dense, maxRows);
+    const freshLayout = new PersistentRowLayout();
+    const freshJob = freshLayout.beginAssignment(dense, maxRows, { coordinateOrdered: true });
+    while (!freshJob.complete) freshLayout.advanceAssignment(freshJob, 137);
+    const actualFresh = freshLayout.finishAssignment(freshJob);
+
+    expect(Array.from(actualFresh.rows)).toEqual(Array.from(expectedFresh));
+    expect(actualFresh.hiddenReadCount).toBeGreaterThan(500);
+
+    const baseWindow = dense.slice(0, 1_400);
+    const panWindow = dense.slice(600, 2_500);
+    const baselineLayout = new PersistentRowLayout();
+    const baseAssigned = baselineLayout.assign(baseWindow, maxRows);
+    const baseRowIntervals: Array<Array<[number, number]>> = Array.from(
+      { length: maxRows },
+      () => []
+    );
+    const basePlaced = new Map<string, number>();
+    for (let i = 0; i < baseWindow.length; i++) {
+      const r = baseAssigned.rows[i]!;
+      if (r >= 0) {
+        baseRowIntervals[r]!.push([baseWindow[i]!.start, baseWindow[i]!.end]);
+        basePlaced.set(pileupReadPlacementKey(baseWindow[i]!), r);
+      }
+    }
+
+    const expectedPan = referenceGreedy(panWindow, maxRows, baseRowIntervals, basePlaced);
+    const forked = baselineLayout.forkForAssignment();
+    const panJob = forked.beginAssignment(panWindow, maxRows, { coordinateOrdered: true });
+    while (!panJob.complete) forked.advanceAssignment(panJob, 99);
+    const actualPan = forked.finishAssignment(panJob);
+
+    expect(Array.from(actualPan.rows)).toEqual(Array.from(expectedPan));
+    expect(actualPan.hiddenReadCount).toBeGreaterThan(0);
+  });
+
+  it('skips placement key lookups for hidden reads and reuses shared baseline record references', () => {
+    const reads: PileupRecord[] = [];
+    for (let i = 0; i < 40; i++) {
+      reads.push({
+        chrom: 'chr1',
+        start: i < 10 ? 100 + i : 110 + i,
+        end: 300 + i,
+        readId: `shared-${i}`,
+        strand: '+',
+        mapq: 60,
+      });
+    }
+    const maxRows = 4;
+    const baseline = new PersistentRowLayout();
+    const first = baseline.assign(reads.slice(0, 20), maxRows);
+    expect(first.hiddenReadCount).toBe(16);
+    expect(baseline.retainedPlacementCount()).toBe(4);
+
+    const baselinePlaced = Reflect.get(baseline, 'placed') as Map<string, unknown>;
+    const baselineGetSpy = vi.spyOn(baselinePlaced, 'get');
+    const forked = baseline.forkForAssignment();
+    const job = forked.beginAssignment(reads, maxRows, { coordinateOrdered: true });
+    while (!job.complete) forked.advanceAssignment(job, 64);
+    const result = forked.finishAssignment(job);
+
+    for (let i = 0; i < 4; i++) {
+      expect(result.rows[i]).toBe(first.rows[i]);
+    }
+    expect(result.hiddenReadCount).toBe(36);
+    expect(baselineGetSpy).toHaveBeenCalledTimes(0);
+
+    const clonedOverlap = reads.slice(0, 20).map((record) => ({ ...record }));
+    const clonedAtSameStart: PileupRecord[] = [
+      { chrom: 'chr1', start: 500, end: 650, readId: 'dup-a', strand: '+', mapq: 60 },
+      { chrom: 'chr1', start: 500, end: 650, readId: 'dup-b', strand: '+', mapq: 60 },
+      { chrom: 'chr1', start: 500, end: 650, readId: 'dup-c', strand: '-', mapq: 60 },
+    ];
+    const tieBase = new PersistentRowLayout();
+    const tieFirst = tieBase.assign(clonedAtSameStart, 4);
+    const reversedClones = [
+      { ...clonedAtSameStart[2]! },
+      { ...clonedAtSameStart[1]! },
+      { ...clonedAtSameStart[0]! },
+    ];
+    const tieForked = tieBase.forkForAssignment().assign(reversedClones, 4);
+    expect(Array.from(tieForked.rows)).toEqual([
+      tieFirst.rows[2],
+      tieFirst.rows[1],
+      tieFirst.rows[0],
+    ]);
+
+    const clonedForked = baseline.forkForAssignment().assign(clonedOverlap, maxRows);
+    expect(Array.from(clonedForked.rows)).toEqual(Array.from(first.rows));
+    expect(baselineGetSpy).toHaveBeenCalledTimes(0);
   });
 });

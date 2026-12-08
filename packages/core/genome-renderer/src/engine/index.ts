@@ -66,6 +66,16 @@ export {
 } from './sources/tile-transport';
 
 export {
+  ALIGNMENT_TILE_BINARY_MIME,
+  ALIGNMENT_TILE_BINARY_MAGIC,
+  ALIGNMENT_TILE_BINARY_VERSION,
+  decodeBinaryAlignmentTile,
+  isBinaryAlignmentTilePayload,
+  projectBinaryAlignmentTileRecords,
+  type BinaryAlignmentTilePayload,
+} from './sources/alignment-tile-binary';
+
+export {
   BaseTileSource,
   errorReasonForStatus,
   type TileSourceShape,

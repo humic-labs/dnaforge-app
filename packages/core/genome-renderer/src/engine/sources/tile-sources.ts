@@ -7,10 +7,11 @@ import {
   type BaseTileSourceOptions,
   type TileSourceShape,
 } from './base-tile-source';
+import { isBinaryAlignmentTilePayload } from './alignment-tile-binary';
 
 export const FINE_BIN_BP_MAX = 256;
-export const READ_ALIGNMENT_BIN_BP_MAX = 4;
-export const ALTERNATE_GUIDE_BIN_BP_MAX = 8;
+export const READ_ALIGNMENT_BIN_BP_MAX = 16;
+export const ALTERNATE_GUIDE_BIN_BP_MAX = 32;
 export const BOUNDED_FOREGROUND_COVERAGE_MAX_BP = 1_100_000;
 const COVERAGE_CRITICAL_HANDOFF_LEVEL = 17;
 const COVERAGE_CRITICAL_HANDOFF_PREFETCH_LEVELS = 3;
@@ -25,10 +26,10 @@ const COVERAGE_READ_HANDOFF_WINDOW_BP = 32_000;
 const COVERAGE_SAME_LEVEL_MARGIN_TILES = 64;
 const COVERAGE_SAME_LEVEL_MARGIN_MIN_LEVEL = 0;
 const ALIGNMENT_CRITICAL_HANDOFF_LEVEL = maxReadAlignmentLevel();
-const ALIGNMENT_CRITICAL_HANDOFF_PREFETCH_LEVELS = 2;
+const ALIGNMENT_CRITICAL_HANDOFF_PREFETCH_LEVELS = 1;
 const ALIGNMENT_CRITICAL_HANDOFF_MAX_CURRENT_LEVEL = 7;
-const ALIGNMENT_FINE_PREFETCH_WINDOW_BP = 32_000;
-const ALIGNMENT_SAME_LEVEL_MARGIN_TILES = 16;
+const ALIGNMENT_FINE_PREFETCH_WINDOW_BP = 256_000;
+const ALIGNMENT_SAME_LEVEL_MARGIN_TILES = 6;
 
 export function maxFineLevel(): number {
   let level = 0;
@@ -281,6 +282,12 @@ function alignmentShape(file: AlignmentFileSource): TileSourceShape {
       return body;
     },
     countOf: (payload) => {
+      if (isBinaryAlignmentTilePayload(payload)) {
+        if (payload.readCount > 0 || payload.altColCount > 0) {
+          return Math.max(payload.readCount, payload.altColCount);
+        }
+        return payload.count;
+      }
       const typed = payload as {
         reads?: unknown[];
         alternateColumns?: unknown[];
@@ -293,7 +300,10 @@ function alignmentShape(file: AlignmentFileSource): TileSourceShape {
       if (readCount > 0 || columnCount > 0) return Math.max(readCount, columnCount);
       return Number(typed?.count ?? 0);
     },
-    byteSizeOf: jsonByteSize,
+    byteSizeOf: (payload, bodyByteSize) => {
+      if (isBinaryAlignmentTilePayload(payload)) return payload.byteLength;
+      return jsonByteSize(payload, bodyByteSize);
+    },
   };
 }
 

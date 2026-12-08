@@ -47,28 +47,115 @@ export function annotationAliasesForSceneV1(
   );
 }
 
+function isInvalidAliasString(alias: unknown): boolean {
+  if (typeof alias !== 'string' || alias.length === 0) return true;
+  for (let i = 0; i < alias.length; i += 1) {
+    const code = alias.charCodeAt(i);
+    if (code === 0 || code === 10 || code === 13) return true;
+  }
+  return false;
+}
+
+function aliasesHaveDuplicates(aliases: readonly string[], scratch: Set<string>): boolean {
+  const len = aliases.length;
+  if (len <= 1) return false;
+  if (len <= 8) {
+    for (let i = 0; i < len - 1; i += 1) {
+      const target = aliases[i];
+      for (let j = i + 1; j < len; j += 1) {
+        if (aliases[j] === target) return true;
+      }
+    }
+    return false;
+  }
+  scratch.clear();
+  for (let i = 0; i < len; i += 1) {
+    const value = aliases[i]!;
+    if (scratch.has(value)) return true;
+    scratch.add(value);
+  }
+  return false;
+}
+
+function validateAliasEntry(
+  entry: SourceAnnotationAliasesV1 | undefined,
+  featureCount: number,
+  denseSeen: Uint8Array | null,
+  sparseSeen: Set<number> | null,
+  scratch: Set<string>
+): void {
+  if (!entry) throw new Error('Source annotation aliases do not fit the compiled scene.');
+  const featureIndex = entry.featureIndex;
+  if (!Number.isSafeInteger(featureIndex) || featureIndex < 0 || featureIndex >= featureCount) {
+    throw new Error('Source annotation aliases do not fit the compiled scene.');
+  }
+  if (denseSeen) {
+    if (denseSeen[featureIndex] !== 0) {
+      throw new Error('Source annotation aliases do not fit the compiled scene.');
+    }
+    denseSeen[featureIndex] = 1;
+  } else {
+    if (sparseSeen!.has(featureIndex)) {
+      throw new Error('Source annotation aliases do not fit the compiled scene.');
+    }
+    sparseSeen!.add(featureIndex);
+  }
+  const aliases = entry.aliases;
+  if (!Array.isArray(aliases)) {
+    throw new Error('Source annotation aliases do not fit the compiled scene.');
+  }
+  for (let j = 0; j < aliases.length; j += 1) {
+    if (isInvalidAliasString(aliases[j])) {
+      throw new Error('Source annotation aliases do not fit the compiled scene.');
+    }
+  }
+  if (aliasesHaveDuplicates(aliases, scratch)) {
+    throw new Error('Source annotation aliases do not fit the compiled scene.');
+  }
+}
+
 export function assertSourceAnnotationAliasesV1(
   table: readonly SourceAnnotationAliasesV1[],
   featureCount: number
 ): void {
   if (!Array.isArray(table)) throw new Error('Source annotation aliases are unavailable.');
-  const indices = new Set<number>();
-  for (const entry of table) {
-    if (
-      !entry ||
-      !Number.isSafeInteger(entry.featureIndex) ||
-      entry.featureIndex < 0 ||
-      entry.featureIndex >= featureCount ||
-      indices.has(entry.featureIndex) ||
-      !Array.isArray(entry.aliases) ||
-      entry.aliases.some(
-        (alias: unknown) => typeof alias !== 'string' || !alias || /[\r\n\0]/.test(alias)
-      ) ||
-      new Set(entry.aliases).size !== entry.aliases.length
-    )
-      throw new Error('Source annotation aliases do not fit the compiled scene.');
-    indices.add(entry.featureIndex);
+  const maxDense =
+    Number.isSafeInteger(featureCount) && featureCount >= 0 && featureCount <= 16_000_000;
+  const denseSeen = maxDense ? new Uint8Array(featureCount) : null;
+  const sparseSeen = denseSeen ? null : new Set<number>();
+  const scratch = new Set<string>();
+  for (let i = 0; i < table.length; i += 1) {
+    validateAliasEntry(table[i], featureCount, denseSeen, sparseSeen, scratch);
   }
+}
+
+export async function assertAndFreezeSourceAnnotationAliasesV1Async(
+  table: readonly SourceAnnotationAliasesV1[],
+  featureCount: number
+): Promise<readonly SourceAnnotationAliasesV1[]> {
+  if (!Array.isArray(table)) throw new Error('Source annotation aliases are unavailable.');
+  const maxDense =
+    Number.isSafeInteger(featureCount) && featureCount >= 0 && featureCount <= 16_000_000;
+  const denseSeen = maxDense ? new Uint8Array(featureCount) : null;
+  const sparseSeen = denseSeen ? null : new Set<number>();
+  const scratch = new Set<string>();
+  const len = table.length;
+  const frozen = new Array<SourceAnnotationAliasesV1>(len);
+  const shouldSlice = len > 128;
+  let sliceStart = shouldSlice ? performance.now() : 0;
+  for (let i = 0; i < len; i += 1) {
+    if (shouldSlice && (i & 63) === 0 && i > 0 && performance.now() - sliceStart >= 1.5) {
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      sliceStart = performance.now();
+    }
+    const entry = table[i];
+    validateAliasEntry(entry, featureCount, denseSeen, sparseSeen, scratch);
+    frozen[i] = Object.freeze({
+      featureIndex: entry!.featureIndex,
+      aliases: Object.freeze([...entry!.aliases]),
+    });
+  }
+  return Object.freeze(frozen);
 }
 
 export function sourceAnnotationAliasesV1(

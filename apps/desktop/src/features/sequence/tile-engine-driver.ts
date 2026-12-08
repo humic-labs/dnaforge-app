@@ -7,20 +7,27 @@ import {
   createAlignmentTileSource,
   createAssemblyCoverageTileSource,
   globalRangeToSegments,
+  hasAnyVisiblePileupRead,
   httpTileTransport,
   indexImmutablePileupReads,
+  isBinaryAlignmentTilePayload,
   maxAlternateGuideLevel,
   maxReadAlignmentLevel,
   maxLevelForAssembly,
+  pileupExactReadPrefetchEligible,
   pileupExactReadPreparationEligible,
+  pileupExactReadRetainEligible,
   pileupExactReadZoomAlpha,
   pickLevel,
+  projectBinaryAlignmentTileRecords,
   tileGlobalEnd,
   tileGlobalStart,
   tileKeyString,
   tileSpanBp,
   visibleTiles,
   type Assembly,
+  type BinaryAlignmentTilePayload,
+  type ReadBandTileSignature,
   type TileData,
   type TileEntry,
   type TileFetchContext,
@@ -182,6 +189,11 @@ export interface TileEngineDriverOptions {
     viewRange: { start: number; end: number };
     fullAssemblyInteractionCorridorReady: boolean;
   }) => void;
+  onCoverageBandReuse?: (presentation: {
+    coverage: CoverageSignal;
+    viewRange: { start: number; end: number };
+    fullAssemblyInteractionCorridorReady: boolean;
+  }) => void;
   onReadPresentationReuse?: (presentation: {
     feed: TileEngineFeed;
     viewRange: { start: number; end: number };
@@ -213,8 +225,9 @@ const EXACT_COVERAGE_TILE_STORE_MAX = 4096;
 const MAX_COVERAGE_OUT_BINS = 8192;
 const READS_DERIVED_MAX_OUT_BINS = 32768;
 const READS_DERIVED_MAX_RECORDS = 80_000;
-const READS_DISPLAY_MAX_RECORDS = 100_000;
-const READ_TILE_MAX_RECORDS = 100_000;
+const READS_HALO_TARGET_MAX_RECORDS = 260_000;
+const READS_DISPLAY_MAX_RECORDS = 340_000;
+const READ_TILE_MAX_RECORDS = 160_000;
 
 function subsampleUniform<T>(arr: ReadonlyArray<T>, max: number): T[] {
   if (arr.length <= max) return arr.slice();
@@ -224,9 +237,9 @@ function subsampleUniform<T>(arr: ReadonlyArray<T>, max: number): T[] {
   return out;
 }
 const READ_COMPOSITION_CACHE_ENTRIES = 16;
-const READ_COMPOSITION_BAND_MIN_TILES = 16;
-const READ_COMPOSITION_BAND_STRIDE_TILES = 4;
-const READ_COMPOSITION_MIN_HALO_TILES = 4;
+const READ_COMPOSITION_BAND_MIN_TILES = 6;
+const READ_COMPOSITION_BAND_STRIDE_TILES = 2;
+const READ_COMPOSITION_MIN_HALO_TILES = 1;
 const COVERAGE_DRAW_BAND_VIEWPORTS = 2;
 const MAX_COVERAGE_SIGNAL_BINS = 262_144;
 const BROAD_COVERAGE_RETAIN_LEVELS = 8;
@@ -404,9 +417,11 @@ type ReadTileRecordsCacheEntry = {
 };
 type ReadCompositionCacheEntry = {
   level: number;
+  guidesOnly: boolean;
   records: PileupRecord[];
   alternateColumns: PileupAlternateColumn[];
   supportRanges: Array<{ globalStart: number; globalEnd: number }>;
+  tileKeySet: Set<string>;
   windowStartBp?: number;
   windowEndBp?: number;
   truncated: boolean;
@@ -446,6 +461,19 @@ export class TileEngineDriver {
   private readonly residentCoverageByLevel = new Map<number, ResidentCoverageSurface[]>();
   private residentCoverageOrder = 0;
   private readonly exactCoverageTiles = new Map<string, ExactCoverageTileRecord>();
+  private readonly exactCoverageTilesByLevel = new Map<
+    number,
+    Map<string, ExactCoverageTileRecord>
+  >();
+  private exactCoverageIndexedCount = 0;
+  private exactCoverageIndexedGeneration = 0;
+  private lastExactCoverageAuthority: {
+    generation: number;
+    tileCount: number;
+    start: number;
+    end: number;
+    result: { resolution: number | null; key: string };
+  } | null = null;
   private exactCoverageOrder = 0;
   private depthPercentiles: NonNullable<CoverageSignal['depthPercentiles']> | null = null;
   private readonly readTileProjectionByPayload = new WeakMap<object, ReadTileRecordsCacheEntry>();
@@ -453,7 +481,9 @@ export class TileEngineDriver {
   private readTileProjectionReuseCount = 0;
   private readonly readCompositionCache = new Map<string, ReadCompositionCacheEntry>();
   private readCompositionOrder = 0;
+  private lastPublishedReadComposition: ReadCompositionCacheEntry | null = null;
   private exactReadDetailEligible = false;
+  private exactReadPrefetchEligible = false;
   private lastPublishedReadRevisionKey: string | null = null;
   private lastPublishedFeed: TileEngineFeed | null = null;
   private alignmentPresentationGeneration = 0;
@@ -474,6 +504,7 @@ export class TileEngineDriver {
   private lastCoverageMemo: CoverageMemoEntry | null = null;
   private coverageBandMemo: CoverageBandMemoEntry | null = null;
   private lastViewport: Viewport | null = null;
+  private lastPanDirection: -1 | 0 | 1 = 0;
   private lastMotionCenterBp: number | null = null;
   private lastViewportMotionAtMs = 0;
   private lastReferenceIntervalSignature = '';
@@ -520,12 +551,13 @@ export class TileEngineDriver {
   constructor(options: TileEngineDriverOptions) {
     this.assembly = options.assembly;
     this.opts = options;
-    this.boundedReadBand = options.source.remote != null || options.transport == null;
+    this.boundedReadBand = options.source.remote != null || options.source.htsget != null;
     let rawTransport =
       options.transport ??
       httpTileTransport({
         baseUrl: options.source.remote?.tileBaseUrl ?? options.baseUrl,
         fetchImpl: options.fetchImpl,
+        preferStaticRoutes: options.source.remote == null && options.source.htsget == null,
       });
     const remoteSessionId = options.source.remote?.sessionId;
     if (remoteSessionId && options.transport == null) {
@@ -544,9 +576,10 @@ export class TileEngineDriver {
         const view = this.lastViewport;
         if (!view) return false;
         const viewportPx = this.lastPresentationViewportPx ?? view.viewportPx;
-        return (
-          pileupExactReadZoomAlpha(viewportPx / Math.max(1, view.globalEnd - view.globalStart)) < 1
+        const alpha = pileupExactReadZoomAlpha(
+          viewportPx / Math.max(1, view.globalEnd - view.globalStart)
         );
+        return !this.boundedReadBand && options.transport == null ? alpha <= 0 : alpha < 1;
       },
       currentReadAlignmentLevel:
         options.transport == null
@@ -574,10 +607,23 @@ export class TileEngineDriver {
         ? 'prepared-pyramid'
         : 'bounded-foreground'
     );
+    const clampReadForegroundCoverage =
+      maxLevelForAssembly(this.assembly) > this.maxReadAlignment + 2;
+    const readForegroundCoverageMinLevel = clampReadForegroundCoverage
+      ? Math.max(this.maxReadAlignment + 1, this.assemblyCoverageSource.levelRange[0])
+      : this.assemblyCoverageSource.levelRange[0];
     this.readForegroundCoverageSource = {
       id: this.assemblyCoverageSource.id,
-      levelRange: this.assemblyCoverageSource.levelRange,
-      prefetch: { ...this.assemblyCoverageSource.prefetch, wholeGenomeResident: false },
+      levelRange: [readForegroundCoverageMinLevel, this.assemblyCoverageSource.levelRange[1]],
+      prefetch: clampReadForegroundCoverage
+        ? {
+            ...this.assemblyCoverageSource.prefetch,
+            wholeGenomeResident: false,
+            coverageWorkingSetMarginTiles: 0,
+            criticalFinerLevel: undefined,
+            additionalCriticalFinerHandoffs: undefined,
+          }
+        : { ...this.assemblyCoverageSource.prefetch, wholeGenomeResident: false },
       fetchTile: (...args) => this.assemblyCoverageSource.fetchTile(...args),
     };
     this.coordinator = this.buildCoordinator();
@@ -733,14 +779,20 @@ export class TileEngineDriver {
       sources: this.sources,
       cache: this.cache,
       levelForSource: (source, view, level) =>
-        source.id.startsWith('aln:') ? this.readLevelForView(view, level) : level,
+        source.id.startsWith('aln:')
+          ? this.readLevelForView(view, level)
+          : source === this.readForegroundCoverageSource
+            ? Math.max(level, this.readForegroundCoverageSource.levelRange[0])
+            : level,
       onTileReady: (key) => {
         this.rememberExactCoverageTile(key);
         if (key.sourceId.startsWith('aln:')) {
-          const payload = this.cache.peek(key)?.data?.payload as AlignmentTilePayload | undefined;
+          const rawPayload = this.cache.peek(key)?.data?.payload;
           const isGuideOnlyLevel = key.level > this.maxReadAlignment;
-          const hasGuideColumns =
-            Array.isArray(payload?.alternateColumns) && payload.alternateColumns.length > 0;
+          const hasGuideColumns = isBinaryAlignmentTilePayload(rawPayload)
+            ? rawPayload.altColCount > 0
+            : Array.isArray((rawPayload as AlignmentTilePayload | undefined)?.alternateColumns) &&
+              ((rawPayload as AlignmentTilePayload).alternateColumns?.length ?? 0) > 0;
           if (!isGuideOnlyLevel || hasGuideColumns) {
             this.alignmentPresentationGeneration += 1;
           }
@@ -777,11 +829,15 @@ export class TileEngineDriver {
     if (key.level !== (key.sourceId.startsWith('aln:') ? readLevel : level)) return false;
     const exactReadsOwnViewport = this.exactReadPreparationIsEligible(view);
     if (exactReadsOwnViewport) {
-      return (
-        key.sourceId.startsWith('aln:') &&
-        this.computeReadCompositionBand(view, readLevel).expectedBandTileKeys.has(
+      if (!key.sourceId.startsWith('aln:')) return false;
+      if (this.boundedReadBand) {
+        return this.computeReadCompositionBand(view, readLevel).expectedBandTileKeys.has(
           tileKeyString(key)
-        )
+        );
+      }
+      return (
+        tileGlobalEnd(key.index, key.level) > view.globalStart &&
+        tileGlobalStart(key.index, key.level) < view.globalEnd
       );
     }
     return (
@@ -803,12 +859,16 @@ export class TileEngineDriver {
     const readSpanBp = tileSpanBp(readLevel);
     const firstReadCore = Math.floor(view.globalStart / readSpanBp);
     const lastReadCore = Math.floor(Math.max(view.globalStart, view.globalEnd - 1) / readSpanBp);
+    const readDetail = this.exactReadPreparationIsEligible(view, presentationViewportPx);
+    const readPrefetch = this.exactReadPrefetchIsEligible(view, presentationViewportPx);
     return [
       `L${level}`,
       `core:${firstCore}-${lastCore}`,
-      this.exactReadPreparationIsEligible(view, presentationViewportPx)
+      readDetail
         ? `reads:L${readLevel}:${firstReadCore}-${lastReadCore}`
-        : 'reads:0',
+        : readPrefetch
+          ? `reads-prefetch:L${readLevel}:${firstReadCore}-${lastReadCore}`
+          : 'reads:0',
     ].join('|');
   }
 
@@ -855,7 +915,7 @@ export class TileEngineDriver {
       globalRangeToSegments(this.assembly, globalStart, globalEnd).map((s) => s.chrom)
     );
     const activeAlignmentSources: TileSource[] = [];
-    if (this.exactReadDetailEligible) {
+    if (this.exactReadDetailEligible || this.exactReadPrefetchEligible) {
       for (const chrom of activeChroms) {
         const chromSource = this.chromSources.get(chrom);
         if (!chromSource) continue;
@@ -899,11 +959,7 @@ export class TileEngineDriver {
     );
     if (!gate.allowCommit) return;
     this.loaderState = gate.nextState;
-    const view = this.updatePresentationViewport(
-      range,
-      viewportPx,
-      resolvedPresentationViewportPx
-    );
+    const view = this.updatePresentationViewport(range, viewportPx, resolvedPresentationViewportPx);
     if (!view) return;
 
     this.activateSourcesForRange(
@@ -940,10 +996,9 @@ export class TileEngineDriver {
     if (this.disposed) return false;
     const view = this.updatePresentationViewport(range, viewportPx, presentationViewportPx);
     if (!view) return false;
-    const presented = this.recomputeFeed();
+    const { presented, readsCoverViewport, readLevel } = this.recomputeFeedInternal(true);
     if (!this.exactReadDetailEligible) return presented;
-    const readLevel = this.readLevelForView(view, this.coordinator.level ?? 0);
-    const coversViewport = presented && this.composeReads(view, readLevel).coversViewport;
+    const coversViewport = presented && readsCoverViewport;
     if (!coversViewport && this.opts.transport == null && this.coordinator.inFlight > 0) {
       this.promoteVisiblePanLeadReads(view, readLevel);
     }
@@ -962,6 +1017,7 @@ export class TileEngineDriver {
         const entry = this.cache.peek({ sourceId, level, index });
         if (entry?.state !== 'pending' || entry.priority?.purpose !== 'pan-lead') continue;
         entry.priority.purpose = 'current';
+        entry.priority.epoch = Math.max(entry.priority.epoch, this.coordinator.epoch);
         entry.priority.core = true;
         entry.priority.marginDistanceTiles = 0;
         promoted = true;
@@ -1005,15 +1061,35 @@ export class TileEngineDriver {
       viewportPx,
       presentationViewportPx
     );
-    const exactReadDetailEligible = pileupExactReadPreparationEligible(
-      resolvedPresentationViewportPx / Math.max(1, view.globalEnd - view.globalStart)
-    );
-    if (this.exactReadDetailEligible && !exactReadDetailEligible) {
+    const pxPerBp = resolvedPresentationViewportPx / Math.max(1, view.globalEnd - view.globalStart);
+    const exactReadDetailEligible = pileupExactReadPreparationEligible(pxPerBp);
+    const exactReadPrefetchEligible = pileupExactReadPrefetchEligible(pxPerBp);
+    const exactReadRetainEligible = pileupExactReadRetainEligible(pxPerBp);
+    if (
+      (this.exactReadDetailEligible || this.exactReadPrefetchEligible) &&
+      !exactReadRetainEligible
+    ) {
       this.readCompositionCache.clear();
+      this.lastPublishedReadComposition = null;
       this.lastPublishedReadRevisionKey = null;
       this.coordinator.cancelPendingWhere((entry) => entry.key.sourceId.startsWith('aln:'));
     }
+    const prevView = this.lastViewport;
+    if (prevView !== null) {
+      const prevSpan = Math.max(1, prevView.globalEnd - prevView.globalStart);
+      const nextSpan = Math.max(1, view.globalEnd - view.globalStart);
+      const isPurePan = Math.abs(nextSpan - prevSpan) / prevSpan < 0.02;
+      const centerDelta =
+        (view.globalStart + view.globalEnd) * 0.5 -
+        (prevView.globalStart + prevView.globalEnd) * 0.5;
+      if (isPurePan && Math.abs(centerDelta) >= 1) {
+        this.lastPanDirection = centerDelta > 0 ? 1 : -1;
+      } else if (!isPurePan) {
+        this.lastPanDirection = 0;
+      }
+    }
     this.exactReadDetailEligible = exactReadDetailEligible;
+    this.exactReadPrefetchEligible = exactReadPrefetchEligible;
     this.lastViewport = view;
     this.lastPresentationViewportPx = resolvedPresentationViewportPx;
     this.ensureSourcesForRange(view.globalStart, view.globalEnd);
@@ -1030,21 +1106,79 @@ export class TileEngineDriver {
     return { globalStart, globalEnd, viewportPx };
   }
 
+  private effectivePresentationPx(view: Viewport, presentationViewportPx?: number | null): number {
+    return presentationViewportPx != null
+      ? this.resolvePresentationViewportPx(view.viewportPx, presentationViewportPx)
+      : this.lastViewport &&
+          this.lastPresentationViewportPx != null &&
+          view.viewportPx === this.lastViewport.viewportPx
+        ? this.lastPresentationViewportPx
+        : view.viewportPx;
+  }
+
   private exactReadPreparationIsEligible(
     view: Viewport,
     presentationViewportPx?: number | null
   ): boolean {
-    const effectivePx =
-      presentationViewportPx != null
-        ? this.resolvePresentationViewportPx(view.viewportPx, presentationViewportPx)
-        : this.lastViewport &&
-            this.lastPresentationViewportPx != null &&
-            view.viewportPx === this.lastViewport.viewportPx
-          ? this.lastPresentationViewportPx
-          : view.viewportPx;
     return pileupExactReadPreparationEligible(
-      effectivePx / Math.max(1, view.globalEnd - view.globalStart)
+      this.effectivePresentationPx(view, presentationViewportPx) /
+        Math.max(1, view.globalEnd - view.globalStart)
     );
+  }
+
+  private exactReadPrefetchIsEligible(
+    view: Viewport,
+    presentationViewportPx?: number | null
+  ): boolean {
+    return pileupExactReadPrefetchEligible(
+      this.effectivePresentationPx(view, presentationViewportPx) /
+        Math.max(1, view.globalEnd - view.globalStart)
+    );
+  }
+
+  private exactReadRetainIsEligible(
+    view: Viewport,
+    presentationViewportPx?: number | null
+  ): boolean {
+    return pileupExactReadRetainEligible(
+      this.effectivePresentationPx(view, presentationViewportPx) /
+        Math.max(1, view.globalEnd - view.globalStart)
+    );
+  }
+
+  private cachedUntruncatedReadTilesCoverViewport(view: Viewport, level: number): boolean {
+    const readyRanges: Array<{ globalStart: number; globalEnd: number }> = [];
+    for (const entry of this.cache.entries()) {
+      if (entry.state !== 'ready' || !entry.data) continue;
+      if (entry.key.level !== level) continue;
+      const sourceId = entry.key.sourceId;
+      if (!sourceId.startsWith('aln:')) continue;
+      const payload = entry.data.payload as
+        | AlignmentTilePayload
+        | BinaryAlignmentTilePayload
+        | undefined;
+      if (!payload || payload.truncated === true) continue;
+      const chrom = chromFromSourceId(sourceId);
+      if (!chrom) continue;
+      const chromSrc = this.chromSources.get(chrom);
+      const chromBounds =
+        chromSrc ??
+        this.assembly.chromosomes.find((placement) => placement.chromosome.id === chrom);
+      if (!chromBounds) continue;
+      const gStart = Math.max(tileGlobalStart(entry.key.index, level), chromBounds.globalStartBp);
+      const gEnd = Math.min(tileGlobalEnd(entry.key.index, level), chromBounds.globalEndBp);
+      if (gEnd <= gStart || gEnd <= view.globalStart || gStart >= view.globalEnd) continue;
+      readyRanges.push({ globalStart: gStart, globalEnd: gEnd });
+    }
+    if (readyRanges.length === 0) return false;
+    return rangesCoverViewport(readyRanges, view);
+  }
+
+  private findCoveringCachedCoarserReadLevel(view: Viewport, desiredLevel: number): number | null {
+    for (let coarser = this.maxReadAlignment; coarser > desiredLevel; coarser -= 1) {
+      if (this.cachedUntruncatedReadTilesCoverViewport(view, coarser)) return coarser;
+    }
+    return null;
   }
 
   private readLevelForView(
@@ -1052,9 +1186,13 @@ export class TileEngineDriver {
     coverageLevel: number,
     presentationViewportPx?: number | null
   ): number {
-    return this.exactReadPreparationIsEligible(view, presentationViewportPx)
-      ? Math.min(coverageLevel, this.maxReadAlignment)
-      : coverageLevel;
+    if (!this.exactReadPrefetchIsEligible(view, presentationViewportPx)) {
+      return coverageLevel;
+    }
+    const desiredLevel = Math.min(coverageLevel, this.maxReadAlignment);
+    const coveringCoarser = this.findCoveringCachedCoarserReadLevel(view, desiredLevel);
+    if (coveringCoarser !== null) return coveringCoarser;
+    return desiredLevel;
   }
 
   private commitViewportFetch(view: Viewport): void {
@@ -1155,18 +1293,17 @@ export class TileEngineDriver {
   }
 
   private fineAlignmentRetentionPins(view: Viewport): TileKey[] {
-    if (!this.exactReadPreparationIsEligible(view)) {
+    if (!this.exactReadRetainIsEligible(view)) {
       return [];
     }
     const coverageLevel = this.coordinator.level;
     if (coverageLevel == null) return [];
-    const currentLevel = this.readLevelForView(view, coverageLevel);
     const span = Math.max(1, view.globalEnd - view.globalStart);
     const haloBp = Math.max(FINE_ALIGNMENT_RETAIN_MIN_BP, span * FINE_ALIGNMENT_RETAIN_VIEWPORTS);
     const retainStart = Math.max(0, view.globalStart - haloBp);
     const retainEnd = Math.min(this.assembly.totalLengthBp, view.globalEnd + haloBp);
-    const minLevel = Math.max(0, currentLevel - 2);
-    const maxLevel = Math.min(this.maxReadAlignment, currentLevel + 2);
+    const minLevel = 0;
+    const maxLevel = this.maxReadAlignment;
     const pins: TileKey[] = [];
 
     for (const entry of this.cache.entries()) {
@@ -1183,7 +1320,7 @@ export class TileEngineDriver {
   }
 
   private plannedFineAlignmentPins(view: Viewport): TileKey[] {
-    if (!this.exactReadPreparationIsEligible(view)) {
+    if (!this.exactReadRetainIsEligible(view)) {
       return [];
     }
     const targetLevel = this.readLevelForView(view, this.convergedLevelForView(view));
@@ -1246,13 +1383,9 @@ export class TileEngineDriver {
     const requestFrame = globalThis.requestAnimationFrame;
     const cancelFrame = globalThis.cancelAnimationFrame;
     if (typeof requestFrame === 'function' && typeof cancelFrame === 'function') {
-      let frameHandle: number | null = requestFrame.call(globalThis, () => {
-        frameHandle = null;
-        const timerHandle = globalThis.setTimeout(flush, 0);
-        this.cancelScheduledFeed = () => globalThis.clearTimeout(timerHandle);
-      });
+      const frameHandle = requestFrame.call(globalThis, flush);
       this.cancelScheduledFeed = () => {
-        if (frameHandle != null) cancelFrame.call(globalThis, frameHandle);
+        cancelFrame.call(globalThis, frameHandle);
       };
       return;
     }
@@ -1265,8 +1398,10 @@ export class TileEngineDriver {
     readsCoverViewport: boolean;
     stableBandReady: boolean;
     cameraSettled: boolean;
+    readsTruncated?: boolean;
   }): TileEngineOwnerPresentationKind {
     if (args.hasVisibleReads && args.readsCoverViewport) return 'reads';
+    if (args.readsTruncated && args.readsCoverViewport) return 'empty';
     if (!args.stableBandReady) return 'pending';
     if (!args.cameraSettled) return 'reads';
     return 'empty';
@@ -1341,10 +1476,50 @@ export class TileEngineDriver {
     this.opts.onFeed(feed);
   }
 
+  private tryReusePublishedReadPresentation(args: {
+    exactReadOwner: boolean;
+    readsCoverViewport: boolean;
+    readsTruncated: boolean;
+    exactReadOwnerPresentationKind: TileEngineOwnerPresentationKind;
+    view: Viewport;
+    stableBandReady: boolean;
+  }): boolean {
+    const published = this.lastPublishedFeed;
+    if (
+      args.exactReadOwner &&
+      args.readsCoverViewport &&
+      (args.exactReadOwnerPresentationKind === 'reads' ||
+        args.exactReadOwnerPresentationKind === 'empty') &&
+      published?.ownerPresentation?.kind === args.exactReadOwnerPresentationKind &&
+      published.readSource &&
+      Boolean(published.readSource.truncated) === args.readsTruncated &&
+      typeof published.readSource.windowStartBp === 'number' &&
+      typeof published.readSource.windowEndBp === 'number' &&
+      published.readSource.windowStartBp <= args.view.globalStart &&
+      published.readSource.windowEndBp >= args.view.globalEnd
+    ) {
+      this.opts.onReadPresentationReuse?.({
+        feed: published,
+        viewRange: { start: args.view.globalStart, end: args.view.globalEnd },
+        requiredReadBandReady: args.stableBandReady,
+      });
+      return true;
+    }
+    return false;
+  }
+
   private recomputeFeed(publishMemoHit = true): boolean {
+    return this.recomputeFeedInternal(publishMemoHit).presented;
+  }
+
+  private recomputeFeedInternal(publishMemoHit = true): {
+    presented: boolean;
+    readsCoverViewport: boolean;
+    readLevel: number;
+  } {
     const view = this.lastViewport;
-    if (!view) return false;
-    const level = this.coordinator.level ?? 0;
+    if (!view) return { presented: false, readsCoverViewport: false, readLevel: 0 };
+    const level = this.coordinator.level ?? this.convergedLevelForView(view);
     const readLevel = this.readLevelForView(view, level);
     const histogramCoverageBandEligible = this.histogramCoverageBandEligible(view);
     const fullAssemblyInteractionCorridorReady = this.fullAssemblyInteractionCorridorReady(
@@ -1373,8 +1548,11 @@ export class TileEngineDriver {
           corridorReadinessChanged,
           corridorAtlasChanged,
           alignmentPresentationChanged,
+          fullAssemblyInteractionCorridorReady,
         });
-    if (coverageMemo.kind === 'return') return coverageMemo.value;
+    if (coverageMemo.kind === 'return') {
+      return { presented: coverageMemo.value, readsCoverViewport: false, readLevel };
+    }
     forceViewportAuthority = coverageMemo.forceViewportAuthority;
 
     const totalStartedAt = driverNowMs();
@@ -1391,9 +1569,13 @@ export class TileEngineDriver {
       stableBandReady,
     } = this.composeReads(view, readLevel);
     const exactReadOwner = this.exactReadPreparationIsEligible(view);
-    const hasVisibleReads = records.some(
-      (record) => record.end > view.globalStart && record.start < view.globalEnd
-    );
+    const exactReadVisible =
+      exactReadOwner &&
+      pileupExactReadZoomAlpha(
+        (this.lastPresentationViewportPx ?? view.viewportPx) /
+          Math.max(1, view.globalEnd - view.globalStart)
+      ) > 0;
+    const hasVisibleReads = hasAnyVisiblePileupRead(records, view.globalStart, view.globalEnd);
     const cameraSettled = this.cameraSettledForEmptyRegion(view);
     if (exactReadOwner && stableBandReady && !hasVisibleReads && !cameraSettled) {
       this.scheduleEmptyRegionSettlement();
@@ -1414,16 +1596,17 @@ export class TileEngineDriver {
       readsCoverViewport,
       stableBandReady,
       cameraSettled,
+      readsTruncated,
     });
     const exactReadOwnerPresentationChanged =
-      exactReadOwner &&
+      exactReadVisible &&
       exactReadOwnerPresentationKind !== this.loaderState.presentation.ownerPresentationKind;
     this.processedAlignmentPresentationGeneration = this.alignmentPresentationGeneration;
     const readsComposeMs = driverNowMs() - readsStartedAt;
     const readChanged = readRevisionKey !== this.lastPublishedReadRevisionKey;
 
     if (corridorAtlas && this.corridorAtlasPhysicallyEligible(view)) {
-      return this.tryPublishPhysicallyEligibleCorridorAtlas({
+      const presented = this.tryPublishPhysicallyEligibleCorridorAtlas({
         view,
         corridorAtlas,
         corridorAtlasChanged,
@@ -1441,6 +1624,7 @@ export class TileEngineDriver {
         totalStartedAt,
         level,
       });
+      return { presented, readsCoverViewport, readLevel };
     }
 
     const viewSpanBp = Math.max(1, view.globalEnd - view.globalStart);
@@ -1472,28 +1656,27 @@ export class TileEngineDriver {
       })
     ) {
       this.coverageMemoHitCount += 1;
-      const published = this.lastPublishedFeed;
+      const reusedRead = this.tryReusePublishedReadPresentation({
+        exactReadOwner,
+        readsCoverViewport,
+        readsTruncated,
+        exactReadOwnerPresentationKind,
+        view,
+        stableBandReady,
+      });
       if (
-        exactReadOwner &&
-        readsCoverViewport &&
-        !readsTruncated &&
-        (exactReadOwnerPresentationKind === 'reads' ||
-          exactReadOwnerPresentationKind === 'empty') &&
-        published?.ownerPresentation?.kind === exactReadOwnerPresentationKind &&
-        published.readSource &&
-        !published.readSource.truncated &&
-        typeof published.readSource.windowStartBp === 'number' &&
-        typeof published.readSource.windowEndBp === 'number' &&
-        published.readSource.windowStartBp <= view.globalStart &&
-        published.readSource.windowEndBp >= view.globalEnd
+        !reusedRead &&
+        !exactReadOwner &&
+        this.lastCoverageMemo?.signal &&
+        coverageSignalCoversViewport(this.lastCoverageMemo.signal, view)
       ) {
-        this.opts.onReadPresentationReuse?.({
-          feed: published,
+        this.opts.onCoverageBandReuse?.({
+          coverage: this.lastCoverageMemo.signal,
           viewRange: { start: view.globalStart, end: view.globalEnd },
-          requiredReadBandReady: stableBandReady,
+          fullAssemblyInteractionCorridorReady,
         });
       }
-      return publishMemoHit;
+      return { presented: publishMemoHit, readsCoverViewport, readLevel };
     }
     const { finest, coverageMaxDepthMs } = this.materializeCoverageForViewport({
       memoHit,
@@ -1508,14 +1691,9 @@ export class TileEngineDriver {
     const coverageComposeMs = driverNowMs() - coverageStartedAt - readsComposeMs;
     const readRevisionChanged =
       readRevisionKey !== this.lastPublishedReadRevisionKey || exactReadOwnerPresentationChanged;
-    const hasNewCompleteReadOwner =
-      hasVisibleReads && readsCoverViewport && readRevisionChanged;
+    const hasNewCompleteReadOwner = hasVisibleReads && readsCoverViewport && readRevisionChanged;
     const hasNewAuthoritativeEmptyOwner =
-      exactReadOwner &&
-      stableBandReady &&
-      cameraSettled &&
-      !hasVisibleReads &&
-      readRevisionChanged;
+      exactReadOwner && stableBandReady && cameraSettled && !hasVisibleReads && readRevisionChanged;
     const corridorAtlasPresentation = this.corridorAtlasPresentationForFeed(corridorAtlas, finest);
     const corridorAtlasPresentationChanged =
       corridorAtlasPresentation !== this.loaderState.presentation.corridorAtlasPresentation;
@@ -1529,7 +1707,19 @@ export class TileEngineDriver {
       !corridorAtlasPresentationChanged &&
       !referenceIntervalsChanged
     ) {
-      return false;
+      if (
+        this.tryReusePublishedReadPresentation({
+          exactReadOwner,
+          readsCoverViewport,
+          readsTruncated,
+          exactReadOwnerPresentationKind,
+          view,
+          stableBandReady,
+        })
+      ) {
+        return { presented: publishMemoHit, readsCoverViewport, readLevel };
+      }
+      return { presented: false, readsCoverViewport, readLevel };
     }
     let composedCoverage: CoverageSignal | undefined;
     let coverageLod: TileEngineFeed['coverageLod'];
@@ -1544,7 +1734,7 @@ export class TileEngineDriver {
       corridorAtlas
     );
     const ownerPresentation = this.ownerPresentationForFeed(
-      exactReadOwner,
+      exactReadVisible,
       exactReadOwnerPresentationKind,
       composedCoverage,
       corridorAtlas
@@ -1603,7 +1793,7 @@ export class TileEngineDriver {
       fullAssemblyInteractionCorridorReady,
     });
     this.lastReferenceIntervalSignature = referenceIntervalSignature;
-    return true;
+    return { presented: true, readsCoverViewport, readLevel };
   }
 
   fullAssemblyInteractionCorridorReady(viewportPx: number): boolean {
@@ -1950,6 +2140,7 @@ export class TileEngineDriver {
     corridorReadinessChanged: boolean;
     corridorAtlasChanged: boolean;
     alignmentPresentationChanged: boolean;
+    fullAssemblyInteractionCorridorReady: boolean;
   }): { kind: 'return'; value: boolean } | { kind: 'continue'; forceViewportAuthority: boolean } {
     if (
       this.shouldReusePublishedCoverageBand(
@@ -1961,6 +2152,13 @@ export class TileEngineDriver {
       )
     ) {
       this.coverageMemoHitCount += 1;
+      if (this.coverageBandMemo?.signal) {
+        this.opts.onCoverageBandReuse?.({
+          coverage: this.coverageBandMemo.signal,
+          viewRange: { start: args.view.globalStart, end: args.view.globalEnd },
+          fullAssemblyInteractionCorridorReady: args.fullAssemblyInteractionCorridorReady,
+        });
+      }
       return { kind: 'return', value: true };
     }
     if (
@@ -2061,34 +2259,44 @@ export class TileEngineDriver {
     return this.exactCoverageAuthority(view).key;
   }
 
+  private syncExactCoverageLevelIndex(): void {
+    if (
+      this.exactCoverageTiles.size === this.exactCoverageIndexedCount &&
+      this.exactCoverageGeneration === this.exactCoverageIndexedGeneration
+    ) {
+      return;
+    }
+    this.exactCoverageTilesByLevel.clear();
+    for (const [tileKey, record] of this.exactCoverageTiles) {
+      let levelMap = this.exactCoverageTilesByLevel.get(record.key.level);
+      if (!levelMap) {
+        levelMap = new Map();
+        this.exactCoverageTilesByLevel.set(record.key.level, levelMap);
+      }
+      levelMap.set(tileKey, record);
+    }
+    this.exactCoverageIndexedCount = this.exactCoverageTiles.size;
+    this.exactCoverageIndexedGeneration = this.exactCoverageGeneration;
+    this.lastExactCoverageAuthority = null;
+  }
+
   private exactCoverageAuthority(view: Viewport): {
     resolution: number | null;
     key: string;
   } {
-    const completeRangesByResolution = new Map<
-      number,
-      Array<{ globalStart: number; globalEnd: number }>
-    >();
-    for (const record of this.exactCoverageTiles.values()) {
-      this.exactCoverageRecordScanCount += 1;
-      for (const slice of record.slices) {
-        const bins = slice.payload.bins;
-        if (!(slice.binSize > 0) || !Array.isArray(bins) || bins.length === 0) continue;
-        const supportedEnd = Math.min(
-          slice.globalEnd,
-          slice.globalStart + bins.length * slice.binSize
-        );
-        if (supportedEnd <= view.globalStart || slice.globalStart >= view.globalEnd) continue;
-        const ranges = completeRangesByResolution.get(slice.binSize) ?? [];
-        ranges.push({ globalStart: slice.globalStart, globalEnd: supportedEnd });
-        completeRangesByResolution.set(slice.binSize, ranges);
-      }
+    this.syncExactCoverageLevelIndex();
+    const cached = this.lastExactCoverageAuthority;
+    if (
+      cached &&
+      cached.generation === this.exactCoverageGeneration &&
+      cached.tileCount === this.exactCoverageTiles.size &&
+      cached.start === view.globalStart &&
+      cached.end === view.globalEnd
+    ) {
+      return cached.result;
     }
-    const authorityResolution = [...completeRangesByResolution.entries()]
-      .sort(([a], [b]) => a - b)
-      .find(([, ranges]) => rangesCoverViewport(ranges, view))?.[0];
-    if (authorityResolution == null) return { resolution: null, key: '[]' };
-
+    const levels = [...this.exactCoverageTilesByLevel.keys()].sort((a, b) => a - b);
+    let authorityResolution: number | null = null;
     const contributors: Array<
       [
         tileKey: string,
@@ -2099,22 +2307,73 @@ export class TileEngineDriver {
         revision: number,
       ]
     > = [];
-    for (const [tileKey, record] of this.exactCoverageTiles) {
-      for (let sliceIndex = 0; sliceIndex < record.slices.length; sliceIndex += 1) {
-        const slice = record.slices[sliceIndex]!;
-        if (slice.binSize !== authorityResolution) continue;
-        if (slice.globalEnd <= view.globalStart || slice.globalStart >= view.globalEnd) continue;
-        contributors.push([
-          tileKey,
-          sliceIndex,
-          slice.globalStart,
-          slice.globalEnd,
-          slice.binSize,
-          this.coveragePayloadRevision(slice.payload),
-        ]);
+    for (let li = 0; li < levels.length; li += 1) {
+      const levelMap = this.exactCoverageTilesByLevel.get(levels[li]!);
+      if (!levelMap || levelMap.size === 0) continue;
+      const completeRangesByResolution = new Map<
+        number,
+        Array<{ globalStart: number; globalEnd: number }>
+      >();
+      for (const record of levelMap.values()) {
+        this.exactCoverageRecordScanCount += 1;
+        for (let si = 0; si < record.slices.length; si += 1) {
+          const slice = record.slices[si]!;
+          const bins = slice.payload.bins;
+          if (!(slice.binSize > 0) || !Array.isArray(bins) || bins.length === 0) continue;
+          const supportedEnd = Math.min(
+            slice.globalEnd,
+            slice.globalStart + bins.length * slice.binSize
+          );
+          if (supportedEnd <= view.globalStart || slice.globalStart >= view.globalEnd) continue;
+          let ranges = completeRangesByResolution.get(slice.binSize);
+          if (!ranges) {
+            ranges = [];
+            completeRangesByResolution.set(slice.binSize, ranges);
+          }
+          ranges.push({ globalStart: slice.globalStart, globalEnd: supportedEnd });
+        }
+      }
+      if (completeRangesByResolution.size === 0) continue;
+      const sortedResolutions = [...completeRangesByResolution.entries()].sort(([a], [b]) => a - b);
+      for (let ri = 0; ri < sortedResolutions.length; ri += 1) {
+        const [res, ranges] = sortedResolutions[ri]!;
+        if (rangesCoverViewport(ranges, view)) {
+          authorityResolution = res;
+          break;
+        }
+      }
+      if (authorityResolution != null) {
+        for (const [tileKey, record] of levelMap) {
+          for (let sliceIndex = 0; sliceIndex < record.slices.length; sliceIndex += 1) {
+            const slice = record.slices[sliceIndex]!;
+            if (slice.binSize !== authorityResolution) continue;
+            if (slice.globalEnd <= view.globalStart || slice.globalStart >= view.globalEnd)
+              continue;
+            contributors.push([
+              tileKey,
+              sliceIndex,
+              slice.globalStart,
+              slice.globalEnd,
+              slice.binSize,
+              this.coveragePayloadRevision(slice.payload),
+            ]);
+          }
+        }
+        break;
       }
     }
-    return { resolution: authorityResolution, key: JSON.stringify(contributors) };
+    const result =
+      authorityResolution == null
+        ? { resolution: null, key: '[]' }
+        : { resolution: authorityResolution, key: JSON.stringify(contributors) };
+    this.lastExactCoverageAuthority = {
+      generation: this.exactCoverageGeneration,
+      tileCount: this.exactCoverageTiles.size,
+      start: view.globalStart,
+      end: view.globalEnd,
+      result,
+    };
+    return result;
   }
 
   private coveragePayloadRevision(payload: ReadyCoverageSlice['payload']): number {
@@ -2563,21 +2822,34 @@ export class TileEngineDriver {
     }
     const slices = coverageSlicesForEntry(entry, this.chromSources);
     if (slices.length === 0) return;
-    this.exactCoverageTiles.set(tileKeyString(key), {
+    const tileKey = tileKeyString(key);
+    const record: ExactCoverageTileRecord = {
       key: { ...key },
       slices,
       order: ++this.exactCoverageOrder,
-    });
+    };
+    this.exactCoverageTiles.set(tileKey, record);
+    let levelMap = this.exactCoverageTilesByLevel.get(key.level);
+    if (!levelMap) {
+      levelMap = new Map();
+      this.exactCoverageTilesByLevel.set(key.level, levelMap);
+    }
+    levelMap.set(tileKey, record);
     this.exactCoverageGeneration += 1;
+    this.exactCoverageIndexedCount = this.exactCoverageTiles.size;
+    this.exactCoverageIndexedGeneration = this.exactCoverageGeneration;
     this.pruneExactCoverageTiles();
   }
 
   private exactCoverageSlicesForLevel(view: Viewport, level: number): ReadyCoverageSlice[] {
+    this.syncExactCoverageLevelIndex();
     const slices: ReadyCoverageSlice[] = [];
-    for (const record of this.exactCoverageTiles.values()) {
-      if (record.key.level !== level) continue;
+    const levelMap = this.exactCoverageTilesByLevel.get(level);
+    if (!levelMap) return slices;
+    for (const record of levelMap.values()) {
       let touched = false;
-      for (const slice of record.slices) {
+      for (let i = 0; i < record.slices.length; i += 1) {
+        const slice = record.slices[i]!;
         if (slice.globalEnd <= view.globalStart || slice.globalStart >= view.globalEnd) continue;
         slices.push(slice);
         touched = true;
@@ -2588,17 +2860,25 @@ export class TileEngineDriver {
   }
 
   private exactCoverageLevels(): number[] {
-    return [
-      ...new Set([...this.exactCoverageTiles.values()].map((record) => record.key.level)),
-    ].sort((a, b) => a - b);
+    this.syncExactCoverageLevelIndex();
+    return [...this.exactCoverageTilesByLevel.keys()].sort((a, b) => a - b);
   }
 
   private pruneExactCoverageTiles(): void {
     const removeCount = this.exactCoverageTiles.size - EXACT_COVERAGE_TILE_STORE_MAX;
     if (removeCount <= 0) return;
     const entries = [...this.exactCoverageTiles.entries()].sort((a, b) => a[1].order - b[1].order);
-    for (const [key] of entries.slice(0, removeCount)) this.exactCoverageTiles.delete(key);
+    for (const [key, record] of entries.slice(0, removeCount)) {
+      this.exactCoverageTiles.delete(key);
+      const levelMap = this.exactCoverageTilesByLevel.get(record.key.level);
+      if (levelMap) {
+        levelMap.delete(key);
+        if (levelMap.size === 0) this.exactCoverageTilesByLevel.delete(record.key.level);
+      }
+    }
     this.exactCoverageGeneration += 1;
+    this.exactCoverageIndexedCount = this.exactCoverageTiles.size;
+    this.exactCoverageIndexedGeneration = this.exactCoverageGeneration;
   }
 
   private hasPendingCoverageForCoverageBand(view: Viewport, level: number): boolean {
@@ -2720,17 +3000,36 @@ export class TileEngineDriver {
     const lastVisibleTileExclusive = Math.ceil(view.globalEnd / alignmentTileSpanBp);
     const visibleTileCount = Math.max(1, lastVisibleTileExclusive - firstVisibleTile);
     const boundedNetwork = this.boundedReadBand;
-    const boundedNetworkMarginTiles = Math.max(
+    const activeAlignmentSource =
+      this.sources.find((source) => source.id.startsWith('aln:')) ??
+      this.chromSources.values().next().value?.alignment;
+    const configuredMarginTiles = Math.max(
       0,
-      Math.floor(
-        this.sources.find((source) => source.id.startsWith('aln:'))?.prefetch
-          ?.sameLevelMarginTiles ?? 0
-      )
+      Math.floor(activeAlignmentSource?.prefetch?.sameLevelMarginTiles ?? 0)
     );
-    const haloTiles = boundedNetwork ? boundedNetworkMarginTiles : READ_COMPOSITION_MIN_HALO_TILES;
+    const haloTiles = boundedNetwork ? configuredMarginTiles : READ_COMPOSITION_MIN_HALO_TILES;
+    const fetchMarginTiles = Math.max(
+      haloTiles,
+      configuredMarginTiles > 0 ? configuredMarginTiles : PREFETCH_MARGIN_TILES
+    );
+    const forwardPanHaloTiles = Math.max(fetchMarginTiles, 8);
+    const leftHaloTiles = boundedNetwork
+      ? haloTiles
+      : this.lastPanDirection < 0
+        ? forwardPanHaloTiles
+        : this.lastPanDirection > 0
+          ? 1
+          : haloTiles;
+    const rightHaloTiles = boundedNetwork
+      ? haloTiles
+      : this.lastPanDirection > 0
+        ? forwardPanHaloTiles
+        : this.lastPanDirection < 0
+          ? 1
+          : haloTiles;
     const bandTileCount = Math.max(
       boundedNetwork ? 1 : READ_COMPOSITION_BAND_MIN_TILES,
-      visibleTileCount + haloTiles * 2
+      visibleTileCount + leftHaloTiles + rightHaloTiles
     );
     const centerTile = Math.floor(
       ((view.globalStart + view.globalEnd) * 0.5) / alignmentTileSpanBp
@@ -2738,14 +3037,29 @@ export class TileEngineDriver {
     const totalTileCount = Math.ceil(this.assembly.totalLengthBp / alignmentTileSpanBp);
     let firstBandTile: number;
     let lastBandTileExclusive: number;
+    let firstExpectedTile: number;
+    let lastExpectedTileExclusive: number;
     if (boundedNetwork) {
       firstBandTile = Math.max(0, firstVisibleTile - haloTiles);
       lastBandTileExclusive = Math.min(totalTileCount, lastVisibleTileExclusive + haloTiles);
+      firstExpectedTile = firstBandTile;
+      lastExpectedTileExclusive = lastBandTileExclusive;
+    } else if (this.lastPanDirection !== 0) {
+      firstBandTile = Math.max(0, firstVisibleTile - leftHaloTiles);
+      lastBandTileExclusive = Math.min(totalTileCount, lastVisibleTileExclusive + rightHaloTiles);
+      firstExpectedTile = Math.max(0, firstVisibleTile - haloTiles);
+      lastExpectedTileExclusive = Math.min(totalTileCount, lastVisibleTileExclusive + haloTiles);
     } else {
       firstBandTile =
         Math.floor(centerTile / READ_COMPOSITION_BAND_STRIDE_TILES) *
           READ_COMPOSITION_BAND_STRIDE_TILES -
         Math.floor((bandTileCount - READ_COMPOSITION_BAND_STRIDE_TILES) / 2);
+      if (firstVisibleTile - leftHaloTiles < firstBandTile) {
+        firstBandTile = Math.max(0, firstVisibleTile - leftHaloTiles);
+      }
+      if (lastVisibleTileExclusive + rightHaloTiles > firstBandTile + bandTileCount) {
+        firstBandTile = Math.max(0, lastVisibleTileExclusive + rightHaloTiles - bandTileCount);
+      }
       firstBandTile = Math.max(
         0,
         Math.min(firstBandTile, Math.max(0, totalTileCount - bandTileCount))
@@ -2754,20 +3068,32 @@ export class TileEngineDriver {
       if (lastVisibleTileExclusive > firstBandTile + bandTileCount) {
         firstBandTile = lastVisibleTileExclusive - bandTileCount;
       }
-      lastBandTileExclusive = Math.min(totalTileCount, firstBandTile + bandTileCount);
+      firstBandTile = Math.max(firstBandTile, Math.max(0, firstVisibleTile - fetchMarginTiles));
+      lastBandTileExclusive = Math.min(
+        totalTileCount,
+        firstBandTile + bandTileCount,
+        lastVisibleTileExclusive + fetchMarginTiles
+      );
+      firstExpectedTile = firstBandTile;
+      lastExpectedTileExclusive = lastBandTileExclusive;
     }
     const compositionStartBp = firstBandTile * alignmentTileSpanBp;
     const compositionEndBp = Math.min(
       this.assembly.totalLengthBp,
       lastBandTileExclusive * alignmentTileSpanBp
     );
+    const expectedStartBp = firstExpectedTile * alignmentTileSpanBp;
+    const expectedEndBp = Math.min(
+      this.assembly.totalLengthBp,
+      lastExpectedTileExclusive * alignmentTileSpanBp
+    );
     const expectedBandTileKeys = new Set<string>();
     for (const placement of this.assembly.chromosomes) {
       if (placement.globalEndBp <= view.globalStart || placement.globalStartBp >= view.globalEnd) {
         continue;
       }
-      const placementStart = Math.max(compositionStartBp, placement.globalStartBp);
-      const placementEnd = Math.min(compositionEndBp, placement.globalEndBp);
+      const placementStart = Math.max(expectedStartBp, placement.globalStartBp);
+      const placementEnd = Math.min(expectedEndBp, placement.globalEndBp);
       const firstTile = Math.floor(placementStart / alignmentTileSpanBp);
       const lastTileExclusive = Math.ceil(placementEnd / alignmentTileSpanBp);
       const sourceId =
@@ -2802,59 +3128,77 @@ export class TileEngineDriver {
     const readyBandTileKeys = new Set<string>();
     let windowStartBp: number | undefined;
     let windowEndBp: number | undefined;
-    for (const entry of this.cache.entries()) {
-      if (entry.state !== 'ready' || !entry.data) continue;
-      if (entry.key.level !== args.viewLevel) continue;
-      const sourceId = entry.key.sourceId;
-      if (!sourceId.startsWith('aln:')) continue;
-      const payload = entry.data.payload as AlignmentTilePayload | undefined;
-      if (!payload) continue;
-      const reads = Array.isArray(payload.reads) ? payload.reads : [];
-      const alternateRows = Array.isArray(payload.alternateColumns) ? payload.alternateColumns : [];
-      const chrom = chromFromSourceId(sourceId);
-      const chromSrc = chrom ? this.chromSources.get(chrom) : undefined;
-      if (!chromSrc) continue;
-      const gStart = Math.max(
-        tileGlobalStart(entry.key.index, args.viewLevel),
-        chromSrc.globalStartBp
-      );
-      const gEnd = Math.min(tileGlobalEnd(entry.key.index, args.viewLevel), chromSrc.globalEndBp);
-      if (gEnd <= gStart || gEnd <= args.compositionStartBp || gStart >= args.compositionEndBp)
+    const span = tileSpanBp(args.viewLevel);
+    if (!(span > 0) || !(args.compositionEndBp > args.compositionStartBp)) {
+      return { tiles, readyBandTileKeys, windowStartBp, windowEndBp };
+    }
+    for (let pi = 0; pi < this.assembly.chromosomes.length; pi += 1) {
+      const placement = this.assembly.chromosomes[pi]!;
+      if (
+        placement.globalEndBp <= args.compositionStartBp ||
+        placement.globalStartBp >= args.compositionEndBp
+      ) {
         continue;
-      const tileIdentity = tileKeyString(entry.key);
-      if (args.expectedBandTileKeys.has(tileIdentity)) readyBandTileKeys.add(tileIdentity);
-      const payloadRevision = this.alignmentPayloadRevision(payload);
-      const tileRecordsKey = `${sourceId}:${entry.key.level}:${entry.key.index}:g${payloadRevision}`;
-      windowStartBp = windowStartBp == null ? gStart : Math.min(windowStartBp, gStart);
-      windowEndBp = windowEndBp == null ? gEnd : Math.max(windowEndBp, gEnd);
-      const projection = this.projectReadTile(
-        payload,
-        reads,
-        alternateRows,
-        chromSrc,
-        !args.guidesOnly
-      );
-      tiles.push({
-        cacheKey: tileRecordsKey,
-        sourceId,
-        tileStartBp: gStart,
-        tileEndBp: gEnd,
-        truncated: payload.truncated === true,
-        records: args.guidesOnly ? [] : projection.records,
-        alternateColumns: projection.alternateColumns,
-      });
+      }
+      const chromSrc = this.chromSources.get(placement.chromosome.id);
+      if (!chromSrc) continue;
+      const sourceId = chromSrc.alignment.id;
+      const placementStart = Math.max(args.compositionStartBp, placement.globalStartBp);
+      const placementEnd = Math.min(args.compositionEndBp, placement.globalEndBp);
+      const firstTile = Math.max(0, Math.floor(placementStart / span));
+      const lastTileExclusive = Math.ceil(placementEnd / span);
+      for (let index = firstTile; index < lastTileExclusive; index += 1) {
+        const key: TileKey = { sourceId, level: args.viewLevel, index };
+        const entry = this.cache.peek(key);
+        if (!entry || entry.state !== 'ready' || !entry.data) continue;
+        const rawPayload = entry.data.payload;
+        if (!rawPayload || typeof rawPayload !== 'object') continue;
+        const binaryPayload = isBinaryAlignmentTilePayload(rawPayload) ? rawPayload : null;
+        const jsonPayload = binaryPayload ? null : (rawPayload as AlignmentTilePayload);
+        const reads = jsonPayload && Array.isArray(jsonPayload.reads) ? jsonPayload.reads : [];
+        const alternateRows: ReadonlyArray<AlignmentAlternateColumnRow> = binaryPayload
+          ? (binaryPayload.alternateColumns as ReadonlyArray<AlignmentAlternateColumnRow>)
+          : jsonPayload && Array.isArray(jsonPayload.alternateColumns)
+            ? jsonPayload.alternateColumns
+            : [];
+        const gStart = Math.max(tileGlobalStart(index, args.viewLevel), chromSrc.globalStartBp);
+        const gEnd = Math.min(tileGlobalEnd(index, args.viewLevel), chromSrc.globalEndBp);
+        if (gEnd <= gStart || gEnd <= args.compositionStartBp || gStart >= args.compositionEndBp)
+          continue;
+        const tileIdentity = tileKeyString(key);
+        if (args.expectedBandTileKeys.has(tileIdentity)) readyBandTileKeys.add(tileIdentity);
+        const payloadRevision = this.alignmentPayloadRevision(rawPayload);
+        const tileRecordsKey = `${sourceId}:${args.viewLevel}:${index}:g${payloadRevision}`;
+        windowStartBp = windowStartBp == null ? gStart : Math.min(windowStartBp, gStart);
+        windowEndBp = windowEndBp == null ? gEnd : Math.max(windowEndBp, gEnd);
+        const projection = this.projectReadTile(
+          rawPayload,
+          reads,
+          alternateRows,
+          chromSrc,
+          !args.guidesOnly
+        );
+        tiles.push({
+          cacheKey: tileRecordsKey,
+          sourceId,
+          tileStartBp: gStart,
+          tileEndBp: gEnd,
+          truncated: binaryPayload ? binaryPayload.truncated : jsonPayload?.truncated === true,
+          records: args.guidesOnly ? [] : projection.records,
+          alternateColumns: projection.alternateColumns,
+        });
+      }
     }
     return { tiles, readyBandTileKeys, windowStartBp, windowEndBp };
   }
 
   private selectCoveringResidentReadComposition(
     view: Viewport,
-    level: number,
-    targetBandSpanBp: number
+    level: number
   ): ReadCompositionCacheEntry | null {
     let coveringResident: ReadCompositionCacheEntry | null = null;
     for (const resident of this.readCompositionCache.values()) {
-      if (resident.level !== level) continue;
+      if (resident.level !== level || resident.guidesOnly) continue;
       if (
         resident.windowStartBp == null ||
         resident.windowEndBp == null ||
@@ -2865,10 +3209,12 @@ export class TileEngineDriver {
         continue;
       }
       const residentSpanBp = resident.windowEndBp - resident.windowStartBp;
-      if (residentSpanBp > targetBandSpanBp) continue;
       if (
         coveringResident === null ||
-        residentSpanBp > (coveringResident.windowEndBp ?? 0) - (coveringResident.windowStartBp ?? 0)
+        (!resident.truncated && coveringResident.truncated) ||
+        (resident.truncated === coveringResident.truncated &&
+          residentSpanBp >
+            (coveringResident.windowEndBp ?? 0) - (coveringResident.windowStartBp ?? 0))
       ) {
         coveringResident = resident;
       }
@@ -2929,11 +3275,7 @@ export class TileEngineDriver {
       readyBandTileKeys.has(tileIdentity)
     );
     if (!guidesOnly && !fullBandReady) {
-      const coveringResident = this.selectCoveringResidentReadComposition(
-        view,
-        level,
-        compositionEndBp - compositionStartBp
-      );
+      const coveringResident = this.selectCoveringResidentReadComposition(view, level);
       if (coveringResident) {
         coveringResident.order = ++this.readCompositionOrder;
         return {
@@ -2950,68 +3292,250 @@ export class TileEngineDriver {
       globalEnd: tile.tileEndBp,
     }));
     const coversViewport = rangesCoverViewport(supportRanges, view);
-    const cacheKey = tiles.map((tile) => tile.cacheKey).join('|');
-    const cached = this.readCompositionCache.get(cacheKey);
+    if (!guidesOnly && !this.boundedReadBand) {
+      const last = this.lastPublishedReadComposition;
+      if (
+        last &&
+        last.level === level &&
+        !last.guidesOnly &&
+        !last.truncated &&
+        last.windowStartBp != null &&
+        last.windowEndBp != null &&
+        rangesCoverViewport(last.supportRanges, view)
+      ) {
+        const viewSpan = Math.max(1, view.globalEnd - view.globalStart);
+        const leadRunwayBp = Math.max(tileSpanBp(level), Math.floor(viewSpan * 0.65));
+        const trailRunwayBp = this.lastPanDirection === 0 ? tileSpanBp(level) : 0;
+        const leftRunway = this.lastPanDirection < 0 ? leadRunwayBp : trailRunwayBp;
+        const rightRunway = this.lastPanDirection > 0 ? leadRunwayBp : trailRunwayBp;
+        const canExtendLeft = windowStartBp != null && windowStartBp < last.windowStartBp;
+        const canExtendRight = windowEndBp != null && windowEndBp > last.windowEndBp;
+        const leftOk =
+          !canExtendLeft ||
+          last.windowStartBp <= 0 ||
+          view.globalStart - last.windowStartBp >= leftRunway;
+        const rightOk =
+          !canExtendRight ||
+          last.windowEndBp >= this.assembly.totalLengthBp ||
+          last.windowEndBp - view.globalEnd >= rightRunway;
+        if (leftOk && rightOk) {
+          let visibleUpToDate = true;
+          for (const tile of tiles) {
+            if (tile.tileEndBp > view.globalStart && tile.tileStartBp < view.globalEnd) {
+              if (!last.tileKeySet.has(tile.cacheKey)) {
+                visibleUpToDate = false;
+                break;
+              }
+            }
+          }
+          if (visibleUpToDate) {
+            last.order = ++this.readCompositionOrder;
+            return {
+              ...last,
+              coversViewport: true,
+              stableBandReady: fullBandReady,
+              readyBandTileCount: readyBandTileKeys.size,
+              expectedBandTileCount,
+            };
+          }
+        }
+      }
+    }
+
+    let activeTiles = tiles;
+    if (!guidesOnly && tiles.length > 1) {
+      let estimatedRecords = 0;
+      for (let i = 0; i < tiles.length; i += 1) {
+        estimatedRecords += tiles[i]!.records.length;
+      }
+      if (estimatedRecords > READS_HALO_TARGET_MAX_RECORDS) {
+        let firstCoreIndex = -1;
+        let lastCoreIndex = -1;
+        for (let i = 0; i < tiles.length; i += 1) {
+          const tile = tiles[i]!;
+          if (tile.tileEndBp > view.globalStart && tile.tileStartBp < view.globalEnd) {
+            if (firstCoreIndex < 0) firstCoreIndex = i;
+            lastCoreIndex = i;
+          }
+        }
+        if (firstCoreIndex >= 0) {
+          let trimLeft = 0;
+          let trimRight = tiles.length - 1;
+          if (this.lastPanDirection > 0) {
+            while (estimatedRecords > READS_HALO_TARGET_MAX_RECORDS && trimLeft < firstCoreIndex) {
+              estimatedRecords -= tiles[trimLeft]!.records.length;
+              trimLeft += 1;
+            }
+          } else if (this.lastPanDirection < 0) {
+            while (estimatedRecords > READS_HALO_TARGET_MAX_RECORDS && trimRight > lastCoreIndex) {
+              estimatedRecords -= tiles[trimRight]!.records.length;
+              trimRight -= 1;
+            }
+          }
+          const minLeftHalo = Math.max(0, firstCoreIndex - 1);
+          const minRightHalo = Math.min(tiles.length - 1, lastCoreIndex + 1);
+          while (
+            estimatedRecords > READS_HALO_TARGET_MAX_RECORDS &&
+            (trimLeft < minLeftHalo || trimRight > minRightHalo)
+          ) {
+            if (trimLeft < minLeftHalo) {
+              estimatedRecords -= tiles[trimLeft]!.records.length;
+              trimLeft += 1;
+            }
+            if (estimatedRecords > READS_HALO_TARGET_MAX_RECORDS && trimRight > minRightHalo) {
+              estimatedRecords -= tiles[trimRight]!.records.length;
+              trimRight -= 1;
+            }
+          }
+          while (
+            estimatedRecords > READS_DISPLAY_MAX_RECORDS &&
+            (trimLeft < firstCoreIndex || trimRight > lastCoreIndex)
+          ) {
+            if (trimLeft < firstCoreIndex) {
+              estimatedRecords -= tiles[trimLeft]!.records.length;
+              trimLeft += 1;
+            }
+            if (estimatedRecords > READS_DISPLAY_MAX_RECORDS && trimRight > lastCoreIndex) {
+              estimatedRecords -= tiles[trimRight]!.records.length;
+              trimRight -= 1;
+            }
+          }
+          if (trimLeft > 0 || trimRight < tiles.length - 1) {
+            activeTiles = tiles.slice(trimLeft, trimRight + 1);
+            const firstActive = activeTiles[0];
+            if (firstActive) {
+              windowStartBp = firstActive.tileStartBp;
+              windowEndBp = activeTiles.reduce(
+                (end, tile) => Math.max(end, tile.tileEndBp),
+                firstActive.tileEndBp
+              );
+            }
+          }
+        }
+      }
+    }
+
+    const activeSupportRanges =
+      activeTiles === tiles
+        ? supportRanges
+        : activeTiles.map((tile) => ({
+            globalStart: tile.tileStartBp,
+            globalEnd: tile.tileEndBp,
+          }));
+    const activeCoversViewport =
+      activeTiles === tiles ? coversViewport : rangesCoverViewport(activeSupportRanges, view);
+    const activeCacheKey = `${guidesOnly ? 'g:' : 'r:'}${activeTiles.map((tile) => tile.cacheKey).join('|')}`;
+    const cached = this.readCompositionCache.get(activeCacheKey);
     if (cached) {
       cached.order = ++this.readCompositionOrder;
+      if (!guidesOnly && activeCoversViewport) {
+        this.lastPublishedReadComposition = cached;
+      }
       return {
         ...cached,
-        coversViewport,
+        coversViewport: activeCoversViewport,
         stableBandReady: fullBandReady,
         readyBandTileCount: readyBandTileKeys.size,
         expectedBandTileCount,
       };
     }
 
-    const records: PileupRecord[] = [];
-    const alternateColumns: PileupAlternateColumn[] = [];
-    let truncated = false;
-    let previous: SelectedReadTile | null = null;
-    for (const tile of tiles) {
-      appendOwnedReadRecords(records, tile, previous);
-      alternateColumns.push(...tile.alternateColumns);
-      truncated ||= tile.truncated;
-      previous = tile;
+    let estimatedOutCount = 0;
+    for (let i = 0; i < activeTiles.length; i += 1) {
+      estimatedOutCount += activeTiles[i]!.records.length;
     }
-    const composed = {
+    const outRecords = new Array<PileupRecord>(estimatedOutCount);
+    let outLen = 0;
+    const outAlternateColumns: PileupAlternateColumn[] = [];
+    let truncated = false;
+    let prev: SelectedReadTile | null = null;
+    for (let i = 0; i < activeTiles.length; i += 1) {
+      const tile = activeTiles[i]!;
+      outLen = appendOwnedReadRecords(outRecords, outLen, tile, prev);
+      for (let j = 0; j < tile.alternateColumns.length; j += 1) {
+        outAlternateColumns.push(tile.alternateColumns[j]!);
+      }
+      truncated ||= tile.truncated;
+      prev = tile;
+    }
+    outRecords.length = outLen;
+    const records = outRecords;
+    const alternateColumns = outAlternateColumns;
+    const isTruncated = truncated || records.length > READS_DISPLAY_MAX_RECORDS;
+    let tileSignature: ReadBandTileSignature | undefined;
+    if (
+      !guidesOnly &&
+      !isTruncated &&
+      windowStartBp != null &&
+      windowEndBp != null &&
+      activeTiles.length > 0
+    ) {
+      const singleSourceId = activeTiles[0]!.sourceId;
+      let sameSource = true;
+      const span = tileSpanBp(level);
+      const tileKeys = new Map<number, string>();
+      for (let i = 0; i < activeTiles.length; i += 1) {
+        const tile = activeTiles[i]!;
+        if (tile.sourceId !== singleSourceId) {
+          sameSource = false;
+          break;
+        }
+        tileKeys.set(Math.floor(tile.tileStartBp / span), tile.cacheKey);
+      }
+      if (sameSource && span > 0) {
+        tileSignature = {
+          level,
+          tileSpanBp: span,
+          windowStartBp,
+          windowEndBp,
+          tileKeys,
+        };
+      }
+    }
+    const composed: ReadCompositionCacheEntry = {
       level,
+      guidesOnly,
       records: indexImmutablePileupReads(
         records.length > READS_DISPLAY_MAX_RECORDS
           ? subsampleUniform(records, READS_DISPLAY_MAX_RECORDS)
-          : records
+          : records,
+        tileSignature
       ),
       alternateColumns,
-      supportRanges,
+      supportRanges: activeSupportRanges,
+      tileKeySet: new Set(activeTiles.map((tile) => tile.cacheKey)),
       windowStartBp,
       windowEndBp,
-      truncated: truncated || records.length > READS_DISPLAY_MAX_RECORDS,
-      revisionKey: cacheKey,
+      truncated: isTruncated,
+      revisionKey: activeCacheKey,
       order: ++this.readCompositionOrder,
     };
-    this.readCompositionCache.set(cacheKey, composed);
+    this.readCompositionCache.set(activeCacheKey, composed);
+    if (!guidesOnly && activeCoversViewport) {
+      this.lastPublishedReadComposition = composed;
+    }
     this.pruneReadCompositionCache();
     return {
       ...composed,
-      coversViewport,
+      coversViewport: activeCoversViewport,
       stableBandReady: fullBandReady,
       readyBandTileCount: readyBandTileKeys.size,
       expectedBandTileCount,
     };
   }
 
-  private alignmentPayloadRevision(payload: AlignmentTilePayload): number {
-    const objectPayload = payload as object;
-    const existing = this.alignmentPayloadRevisions.get(objectPayload);
+  private alignmentPayloadRevision(payload: object): number {
+    const existing = this.alignmentPayloadRevisions.get(payload);
     if (existing !== undefined) return existing;
     const revision = ++this.alignmentPayloadRevisionSequence;
-    this.alignmentPayloadRevisions.set(objectPayload, revision);
+    this.alignmentPayloadRevisions.set(payload, revision);
     return revision;
   }
 
   private projectReadTile(
-    payload: AlignmentTilePayload,
-    reads: NonNullable<AlignmentTilePayload['reads']>,
-    alternateRows: NonNullable<AlignmentTilePayload['alternateColumns']>,
+    payload: object,
+    reads: ReadonlyArray<AlignmentReadRow>,
+    alternateRows: ReadonlyArray<AlignmentAlternateColumnRow>,
     chromSrc: ChromSources,
     includeExactReads = true
   ): ReadTileRecordsCacheEntry {
@@ -3021,11 +3545,18 @@ export class TileEngineDriver {
       return cached;
     }
 
-    const records = includeExactReads
-      ? subsampleUniform(reads, READ_TILE_MAX_RECORDS).flatMap((row) =>
-          projectAlignmentReadRows(row, chromSrc)
-        )
-      : [];
+    let records: PileupRecord[] = [];
+    if (includeExactReads) {
+      if (isBinaryAlignmentTilePayload(payload)) {
+        records = projectBinaryAlignmentTileRecords(payload, chromSrc, READ_TILE_MAX_RECORDS);
+      } else {
+        const sourceReads =
+          reads.length <= READ_TILE_MAX_RECORDS
+            ? reads
+            : subsampleUniform(reads, READ_TILE_MAX_RECORDS);
+        records = sourceReads.flatMap((row) => projectAlignmentReadRows(row, chromSrc));
+      }
+    }
     const entry = {
       records,
       alternateColumns:
@@ -3045,6 +3576,10 @@ export class TileEngineDriver {
       (a, b) => a[1].order - b[1].order
     );
     for (const [key] of entries.slice(0, removeCount)) this.readCompositionCache.delete(key);
+  }
+
+  settledTransportCount(): number {
+    return this.transport.debugSnapshot().settled;
   }
 
   debugSnapshot(viewOverride?: DebugViewportRange): {
@@ -3172,8 +3707,13 @@ export class TileEngineDriver {
         }
         if (isAln) {
           aln.readyLevels.push(e.key.level);
-          const reads = (e.data?.payload as { reads?: unknown[] })?.reads;
-          if (Array.isArray(reads)) aln.reads += reads.length;
+          const rawPayload = e.data?.payload;
+          if (isBinaryAlignmentTilePayload(rawPayload)) {
+            aln.reads += rawPayload.readCount;
+          } else {
+            const reads = (rawPayload as { reads?: unknown[] } | undefined)?.reads;
+            if (Array.isArray(reads)) aln.reads += reads.length;
+          }
         }
       } else if (e.state === 'pending') {
         if (isAln) {
@@ -3320,13 +3860,35 @@ export class TileEngineDriver {
       const globalEnd = Math.min(tileGlobalEnd(entry.key.index, level), chromSource.globalEndBp);
       if (globalEnd <= globalStart) continue;
       if (globalEnd <= view.globalStart || globalStart >= view.globalEnd) continue;
-      const payload = entry.data?.payload as AlignmentTilePayload | undefined;
+      const rawPayload = entry.data?.payload;
+      const binaryPayload = isBinaryAlignmentTilePayload(rawPayload) ? rawPayload : null;
+      const payload = binaryPayload ? undefined : (rawPayload as AlignmentTilePayload | undefined);
       const reads = payload?.reads;
-      const readCount = Array.isArray(reads) ? reads.length : null;
-      const alternateColumnCount = Array.isArray(payload?.alternateColumns)
-        ? payload.alternateColumns.length
-        : null;
-      const payloadCount = typeof payload?.count === 'number' ? payload.count : null;
+      const readCount = binaryPayload
+        ? binaryPayload.readCount
+        : Array.isArray(reads)
+          ? reads.length
+          : null;
+      const alternateColumnCount = binaryPayload
+        ? binaryPayload.altColCount
+        : Array.isArray(payload?.alternateColumns)
+          ? payload.alternateColumns.length
+          : null;
+      const payloadCount = binaryPayload
+        ? binaryPayload.count
+        : typeof payload?.count === 'number'
+          ? payload.count
+          : null;
+      const payloadStartBp = binaryPayload
+        ? binaryPayload.start
+        : typeof payload?.start === 'number'
+          ? payload.start
+          : null;
+      const payloadEndBp = binaryPayload
+        ? binaryPayload.end
+        : typeof payload?.end === 'number'
+          ? payload.end
+          : null;
       visibleTiles.push({
         level: entry.key.level,
         index: entry.key.index,
@@ -3335,8 +3897,8 @@ export class TileEngineDriver {
         state: entry.state,
         globalStartBp: globalStart,
         globalEndBp: globalEnd,
-        payloadStartBp: typeof payload?.start === 'number' ? payload.start : null,
-        payloadEndBp: typeof payload?.end === 'number' ? payload.end : null,
+        payloadStartBp,
+        payloadEndBp,
         payloadCount,
         readCount,
         alternateColumnCount,
@@ -3519,13 +4081,17 @@ export class TileEngineDriver {
     this.chromSources.clear();
     this.residentCoverageByLevel.clear();
     this.exactCoverageTiles.clear();
+    this.exactCoverageTilesByLevel.clear();
+    this.lastExactCoverageAuthority = null;
     this.readCompositionCache.clear();
+    this.lastPublishedReadComposition = null;
     this.corridorReadinessCache = null;
     this.lastCoverageMemo = null;
     this.coverageBandMemo = null;
     this.depthPercentiles = null;
     this.lastPublishedFeed = null;
     this.lastViewport = null;
+    this.lastPanDirection = 0;
     this.sources.length = 0;
   }
 }
@@ -3575,18 +4141,30 @@ function driverNowMs(): number {
 
 function appendOwnedReadRecords(
   out: PileupRecord[],
+  writeIndex: number,
   tile: SelectedReadTile,
   previous: SelectedReadTile | null
-): void {
+): number {
   const contiguousPrevious =
     previous !== null &&
     previous.sourceId === tile.sourceId &&
     previous.tileEndBp >= tile.tileStartBp - 1;
-  for (const record of tile.records) {
-    if (record.end <= tile.tileStartBp || record.start >= tile.tileEndBp) continue;
-    if (contiguousPrevious && record.start < tile.tileStartBp) continue;
-    out.push(record);
+  const records = tile.records;
+  const tileStart = tile.tileStartBp;
+  const tileEnd = tile.tileEndBp;
+  let w = writeIndex;
+  for (let i = 0, len = records.length; i < len; i += 1) {
+    const record = records[i]!;
+    const start = record.start;
+    if (start >= tileStart) {
+      if (start < tileEnd && record.end > tileStart) {
+        out[w++] = record;
+      }
+    } else if (!contiguousPrevious && record.end > tileStart) {
+      out[w++] = record;
+    }
   }
+  return w;
 }
 
 function contiguousReadTilesCoveringViewport(

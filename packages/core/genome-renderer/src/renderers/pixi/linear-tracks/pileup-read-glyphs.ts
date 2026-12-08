@@ -1,4 +1,8 @@
 import type { PileupMismatch, PileupRecord } from '@waypoint/genome-data';
+import {
+  hasBinaryPileupMismatches,
+  isBinaryPileupRecord,
+} from '../../../engine/sources/alignment-tile-binary';
 
 import type { WebGLThemeMode } from '../shared/theme';
 
@@ -35,7 +39,8 @@ export interface PileupReadDifferenceMarksJobOptions {
   readonly onMark?: (mark: PileupReadDifferenceMark, index: number) => void;
 }
 
-const WORK_BUDGET_CHECK_ITEMS = 4;
+const CUSTOM_CLOCK_BUDGET_CHECK_ITEMS = 4;
+const DEFAULT_CLOCK_BUDGET_CHECK_ITEMS = 128;
 const monotonicNow = (): number => performance.now();
 
 export function beginPileupReadDifferenceMarksJob(
@@ -65,24 +70,64 @@ export function advancePileupReadDifferenceMarksJob(
   }
   if (job.complete || maxItems <= 0) return 0;
   const limit = Math.max(0, Math.floor(maxItems));
+  const customClock = options?.now !== undefined;
   const now = options?.now ?? monotonicNow;
   const startedAt = workBudgetMs === undefined ? 0 : now();
+  const hasViewportClip =
+    Number.isFinite(job.viewportStartBp) || Number.isFinite(job.viewportEndBp);
   let consumed = 0;
+  let nextBudgetCheck =
+    workBudgetMs === undefined
+      ? 0
+      : customClock
+        ? CUSTOM_CLOCK_BUDGET_CHECK_ITEMS
+        : Math.max(
+            CUSTOM_CLOCK_BUDGET_CHECK_ITEMS,
+            Math.min(DEFAULT_CLOCK_BUDGET_CHECK_ITEMS, Math.floor(workBudgetMs * 16))
+          );
 
   while (!job.complete && consumed < limit) {
-    if (
-      workBudgetMs !== undefined &&
-      consumed > 0 &&
-      consumed % WORK_BUDGET_CHECK_ITEMS === 0 &&
-      now() - startedAt >= workBudgetMs
-    ) {
-      break;
+    if (workBudgetMs !== undefined && consumed >= nextBudgetCheck) {
+      const elapsed = now() - startedAt;
+      if (elapsed >= workBudgetMs) break;
+      if (customClock) {
+        nextBudgetCheck = consumed + CUSTOM_CLOCK_BUDGET_CHECK_ITEMS;
+      } else {
+        const remaining = workBudgetMs - elapsed;
+        const step =
+          elapsed > 0 && consumed > 0
+            ? Math.max(
+                CUSTOM_CLOCK_BUDGET_CHECK_ITEMS,
+                Math.min(
+                  DEFAULT_CLOCK_BUDGET_CHECK_ITEMS,
+                  Math.floor((remaining * 0.5) / (elapsed / consumed))
+                )
+              )
+            : DEFAULT_CLOCK_BUDGET_CHECK_ITEMS;
+        nextBudgetCheck = consumed + step;
+      }
     }
     const recordIndex = job.recordCursor;
-    const record = job.records[recordIndex]!;
     const row = job.rows[recordIndex]!;
-    const outside = record.end <= job.viewportStartBp || record.start >= job.viewportEndBp;
-    const events = row < 0 || outside ? undefined : record.mismatches;
+    if (row < 0) {
+      job.recordCursor += 1;
+      job.eventCursor = 0;
+      consumed += 1;
+      job.complete = job.recordCursor >= job.records.length;
+      continue;
+    }
+    const record = job.records[recordIndex]!;
+    if (isBinaryPileupRecord(record) && !hasBinaryPileupMismatches(record)) {
+      job.recordCursor += 1;
+      job.eventCursor = 0;
+      consumed += 1;
+      job.complete = job.recordCursor >= job.records.length;
+      continue;
+    }
+    const events =
+      hasViewportClip && (record.end <= job.viewportStartBp || record.start >= job.viewportEndBp)
+        ? undefined
+        : record.mismatches;
 
     if (!events || events.length === 0) {
       job.recordCursor += 1;
@@ -91,7 +136,10 @@ export function advancePileupReadDifferenceMarksJob(
       const event = events[job.eventCursor]!;
       const length = Math.max(1, event.length ?? 1);
       const eventEnd = event.kind === 'del' ? event.pos + length : event.pos + 1;
-      if (!(eventEnd <= job.viewportStartBp || event.pos >= job.viewportEndBp)) {
+      if (
+        !hasViewportClip ||
+        !(eventEnd <= job.viewportStartBp || event.pos >= job.viewportEndBp)
+      ) {
         const mark: PileupReadDifferenceMark = {
           bp: event.pos,
           length,

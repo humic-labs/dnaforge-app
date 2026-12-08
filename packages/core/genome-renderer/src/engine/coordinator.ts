@@ -84,6 +84,15 @@ export class TileCoordinator {
     this.lastViewCenterBp = viewCenterBp;
 
     const visibleKeys = new Set<string>();
+    const planned: Array<{
+      source: TileSource;
+      level: number;
+      tile: ReturnType<typeof visibleTiles>[number];
+      key: TileKey;
+      ks: string;
+      priority: TileTransportPriority;
+      preserveCurrentReadCollar: boolean;
+    }> = [];
 
     for (const source of this.sources) {
       if (this.canFetchSource?.(source.id) === false) continue;
@@ -98,6 +107,11 @@ export class TileCoordinator {
       )) {
         const { level, view: fetchView, marginTiles, purpose } = plan;
         if (!levelInRange(source, level)) continue;
+        const preserveCurrentReadCollar =
+          source.id.startsWith('aln:') &&
+          source.prefetch?.sameLevelMarginTiles === 1 &&
+          level === sourceLevel &&
+          sourceLevel <= maxReadAlignmentLevel();
         for (const t of visibleTiles(fetchView, level, this.assembly, marginTiles)) {
           const key: TileKey = { sourceId: source.id, level, index: t.index };
           const ks = tileKeyString(key);
@@ -113,41 +127,15 @@ export class TileCoordinator {
             core: t.core && (purpose === 'current' || plan.promoteCore),
             marginDistanceTiles: t.marginDistanceTiles,
           };
-          const existing = this.cache.peek(key);
-          if (existing) {
-            if (existing.state === 'ready') {
-              this.cache.get(key);
-              continue;
-            }
-            if (existing.state === 'pending') {
-              updatePendingTilePriority(
-                existing.priority,
-                priority,
-                source.id.startsWith('aln:') &&
-                  source.prefetch?.sameLevelMarginTiles === 1 &&
-                  level === sourceLevel &&
-                  sourceLevel <= maxReadAlignmentLevel()
-              );
-              continue;
-            }
-          }
-          const ac = new AbortController();
-          this.controllers.set(ks, ac);
-          this.cache.set({
+          planned.push({
+            source,
+            level,
+            tile: t,
             key,
-            state: 'pending',
-            epoch: this.currentEpoch,
-            byteSize: 0,
-            abort: ac,
+            ks,
             priority,
+            preserveCurrentReadCollar,
           });
-          const stampedEpoch = this.currentEpoch;
-          source
-            .fetchTile(level, t.index, t.segments, ac.signal, {
-              priority,
-            })
-            .then((data) => this.onResolve(key, stampedEpoch, ac, data))
-            .catch((err) => this.onReject(key, stampedEpoch, ac, err));
         }
       }
     }
@@ -159,6 +147,39 @@ export class TileCoordinator {
       if (this.cache.isRetained(entry.key)) continue;
       this.controllers.delete(ks);
       this.cache.evict(entry.key);
+    }
+
+    for (const item of planned) {
+      const { source, level, tile: t, key, ks, priority, preserveCurrentReadCollar } = item;
+      const existing = this.cache.peek(key);
+      if (existing) {
+        if (existing.state === 'ready') {
+          this.cache.get(key);
+          continue;
+        }
+        if (existing.state === 'pending') {
+          this.cache.get(key);
+          updatePendingTilePriority(existing.priority, priority, preserveCurrentReadCollar);
+          continue;
+        }
+      }
+      const ac = new AbortController();
+      this.controllers.set(ks, ac);
+      this.cache.set({
+        key,
+        state: 'pending',
+        epoch: this.currentEpoch,
+        byteSize: 0,
+        abort: ac,
+        priority,
+      });
+      const stampedEpoch = this.currentEpoch;
+      source
+        .fetchTile(level, t.index, t.segments, ac.signal, {
+          priority,
+        })
+        .then((data) => this.onResolve(key, stampedEpoch, ac, data))
+        .catch((err) => this.onReject(key, stampedEpoch, ac, err));
     }
   }
 
@@ -262,11 +283,13 @@ type CriticalFinerHandoff = {
 
 const CRITICAL_HANDOFF_ADJACENT_DESCENT_LEVELS = 3;
 const COVERAGE_WORKING_SET_MARGIN = 6;
+const COVERAGE_READ_LEVEL_WORKING_SET_MARGIN = PREFETCH_MARGIN_TILES;
 const COVERAGE_FLOOR_FETCH_DEPTH = 2;
 const COVERAGE_PAN_LEAD_COMMITS = 8;
 const COVERAGE_MAX_LEAD_TILES = 16;
+const COVERAGE_READ_LEVEL_MAX_LEAD_TILES = 2;
 const ALIGNMENT_PAN_LEAD_COMMITS = 16;
-const ALIGNMENT_MAX_LEAD_TILES = 8;
+const ALIGNMENT_MAX_LEAD_TILES = 10;
 
 function fetchPlansForSource(
   source: TileSource,
@@ -314,12 +337,20 @@ function fetchPlansForSource(
   );
   if (isCoverageSource && currentLevel >= 1) {
     const coarsestFloorLevel = currentLevel - 1;
+    const atReadAlignmentLevel = currentLevel <= maxReadAlignmentLevel();
     const readDensityHandoffActive = activeCriticalHandoffs.some((handoff) => handoff.level <= 3);
-    const floorFetchDepth = readDensityHandoffActive ? 1 : COVERAGE_FLOOR_FETCH_DEPTH;
+    const floorFetchDepth =
+      atReadAlignmentLevel || readDensityHandoffActive ? 1 : COVERAGE_FLOOR_FETCH_DEPTH;
     const lowestFloorLevel = Math.max(0, currentLevel - floorFetchDepth);
+    const effectiveWorkingSetMargin = atReadAlignmentLevel
+      ? Math.min(coverageWorkingSetMargin, COVERAGE_READ_LEVEL_WORKING_SET_MARGIN)
+      : coverageWorkingSetMargin;
+    const maxLeadTiles = atReadAlignmentLevel
+      ? COVERAGE_READ_LEVEL_MAX_LEAD_TILES
+      : COVERAGE_MAX_LEAD_TILES;
     const leadBp = Math.min(
       Math.abs(panDeltaBp) * COVERAGE_PAN_LEAD_COMMITS,
-      tileSpanBp(coarsestFloorLevel) * COVERAGE_MAX_LEAD_TILES
+      tileSpanBp(coarsestFloorLevel) * maxLeadTiles
     );
     const workingView: Viewport =
       leadBp > 0 && panDeltaBp !== 0
@@ -333,7 +364,7 @@ function fetchPlansForSource(
       add(
         floorLevel,
         workingView,
-        coverageWorkingSetMargin,
+        effectiveWorkingSetMargin,
         'current',
         `coverage-working-set:${floorLevel}`
       );
@@ -399,8 +430,12 @@ function fetchPlansForSource(
     }
   }
 
+  const isReadAlignmentLevel =
+    source.id.startsWith('aln:') && currentLevel <= maxReadAlignmentLevel();
+
   const hasCriticalFinerLevel = primaryCriticalFinerLevel != null;
   const mayUseAdjacentFinerPrefetch =
+    !isReadAlignmentLevel &&
     source.prefetch != null &&
     (!hasCriticalFinerLevel || currentLevel <= primaryCriticalFinerLevel);
   const adjacentFinerPrefetch =
@@ -418,7 +453,11 @@ function fetchPlansForSource(
   }
 
   const coarserLevel = currentLevel + 1;
-  if (coarserLevel >= viewportLevel && shouldPrefetchCoarser(view, currentLevel)) {
+  if (
+    !isReadAlignmentLevel &&
+    coarserLevel >= viewportLevel &&
+    shouldPrefetchCoarser(view, currentLevel)
+  ) {
     add(coarserLevel, view, PREFETCH_MARGIN_TILES, 'coarser');
   }
   return out;

@@ -409,6 +409,7 @@ class LocalAccessMiddleware:
 ALLOWED_CORS_ORIGIN_REGEX = None
 ALLOWED_CORS_METHODS = ["GET", "POST", "DELETE", "OPTIONS"]
 ALLOWED_CORS_HEADERS = [
+    "Accept",
     "Content-Type",
     "Idempotency-Key",
     "Range",
@@ -425,6 +426,8 @@ ALLOWED_CORS_HEADERS = [
 ]
 EXPOSED_CORS_HEADERS = [
     "Content-Encoding",
+    "Content-Length",
+    "Content-Type",
     "Accept-Ranges",
     "Content-Range",
     "ETag",

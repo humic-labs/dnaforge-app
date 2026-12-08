@@ -114,6 +114,34 @@ describe('engine/tile-cache — byte+count LRU, sync onEvict, pin protection', (
     expect(cache.has(key(0, 0))).toBe(false);
   });
 
+  it('evicts unretained ready entries before retained or pending visible entries', () => {
+    const cache = makeCache(3, 100);
+    const pendingKey = key(0, 0);
+    const retainedKey = key(0, 1);
+    const staleKey = key(0, 2);
+    const arrivingKey = key(0, 3);
+    const pendingAbort = new AbortController();
+
+    cache.set({
+      key: pendingKey,
+      state: 'pending',
+      epoch: 1,
+      byteSize: 0,
+      abort: pendingAbort,
+    });
+    cache.set(readyEntry(retainedKey, 40));
+    cache.set(readyEntry(staleKey, 40));
+    cache.setRetained([retainedKey]);
+
+    cache.set(readyEntry(arrivingKey, 50));
+
+    expect(cache.has(staleKey)).toBe(false);
+    expect(cache.has(pendingKey)).toBe(true);
+    expect(pendingAbort.signal.aborted).toBe(false);
+    expect(cache.has(retainedKey)).toBe(true);
+    expect(cache.has(arrivingKey)).toBe(true);
+  });
+
   it('clear() disposes/aborts everything and zeroes bytes', () => {
     const disposed: unknown[] = [];
     const cache = makeCache(100, 1e9, disposed);

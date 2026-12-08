@@ -106,7 +106,8 @@ export interface AnnotationRecordVerticesJob {
 
 const X_CORNERS = [0, 1, 1, 0, 1, 0];
 const Y_CORNERS = [-1, -1, 1, -1, 1, 1];
-const RECORD_BUDGET_CHECK_INTERVAL = 4;
+const CUSTOM_CLOCK_BUDGET_CHECK_INTERVAL = 4;
+const DEFAULT_CLOCK_BUDGET_CHECK_INTERVAL = 128;
 const monotonicNow = (): number => performance.now();
 
 export function beginAnnotationRecordVerticesJob(
@@ -217,38 +218,99 @@ export function advanceAnnotationRecordVerticesJob(
   if (workBudgetMs !== undefined && (!Number.isFinite(workBudgetMs) || workBudgetMs <= 0)) {
     throw new TypeError('annotation vertex work budget must be finite and positive');
   }
+  const customClock = options?.now !== undefined;
   const now = options?.now ?? monotonicNow;
   const startedAt = workBudgetMs === undefined ? 0 : now();
+  const defaultR = ((defaultColor >> 16) & 0xff) / 255;
+  const defaultG = ((defaultColor >> 8) & 0xff) / 255;
+  const defaultB = (defaultColor & 0xff) / 255;
   let vertex = job.vertexCursor;
   let dropped = job.droppedCursor;
   let consumed = 0;
+  let nextBudgetCheck =
+    workBudgetMs === undefined
+      ? 0
+      : customClock
+        ? CUSTOM_CLOCK_BUDGET_CHECK_INTERVAL
+        : Math.max(
+            CUSTOM_CLOCK_BUDGET_CHECK_INTERVAL,
+            Math.min(DEFAULT_CLOCK_BUDGET_CHECK_INTERVAL, Math.floor(workBudgetMs * 16))
+          );
   for (let recIdx = job.recordCursor; recIdx < end; recIdx++) {
-    if (
-      workBudgetMs !== undefined &&
-      consumed > 0 &&
-      consumed % RECORD_BUDGET_CHECK_INTERVAL === 0 &&
-      now() - startedAt >= workBudgetMs
-    ) {
-      break;
+    if (workBudgetMs !== undefined && consumed >= nextBudgetCheck) {
+      const elapsed = now() - startedAt;
+      if (elapsed >= workBudgetMs) break;
+      if (customClock) {
+        nextBudgetCheck = consumed + CUSTOM_CLOCK_BUDGET_CHECK_INTERVAL;
+      } else {
+        const remaining = workBudgetMs - elapsed;
+        const step =
+          elapsed > 0 && consumed > 0
+            ? Math.max(
+                CUSTOM_CLOCK_BUDGET_CHECK_INTERVAL,
+                Math.min(
+                  DEFAULT_CLOCK_BUDGET_CHECK_INTERVAL,
+                  Math.floor((remaining * 0.5) / (elapsed / consumed))
+                )
+              )
+            : DEFAULT_CLOCK_BUDGET_CHECK_INTERVAL;
+        nextBudgetCheck = consumed + step;
+      }
     }
     consumed++;
+    if (!includeRecord) {
+      const lane = laneAssignment[recIdx];
+      if (lane < 0) {
+        dropped++;
+        continue;
+      }
+      const r = records[recIdx];
+      const recColor = colorForRecord?.(r, recIdx) ?? r.color;
+      const startBp = r.start;
+      const endBp = r.end;
+      const startChunk = bpCoordinateChunk(startBp);
+      const startDelta = bpCoordinateDelta(startBp);
+      const endChunk = bpCoordinateChunk(endBp);
+      const endDelta = bpCoordinateDelta(endBp);
+      const recR = recColor === undefined ? defaultR : ((recColor >> 16) & 0xff) / 255;
+      const recG = recColor === undefined ? defaultG : ((recColor >> 8) & 0xff) / 255;
+      const recB = recColor === undefined ? defaultB : (recColor & 0xff) / 255;
+      const center = lane * laneHeightPx + laneHeightPx / 2;
+      for (let i = 0; i < 6; i++) {
+        bpStartChunk[vertex] = startChunk;
+        bpStartDelta[vertex] = startDelta;
+        bpEndChunk[vertex] = endChunk;
+        bpEndDelta[vertex] = endDelta;
+        offsetCenter[vertex] = center;
+        halfH[vertex] = halfHeightPx;
+        xSide[vertex] = X_CORNERS[i];
+        ySide[vertex] = Y_CORNERS[i];
+        const ci = vertex * 4;
+        color[ci] = recR;
+        color[ci + 1] = recG;
+        color[ci + 2] = recB;
+        color[ci + 3] = defaultAlpha;
+        vertex++;
+      }
+      continue;
+    }
     const r = records[recIdx];
-    if (includeRecord && !includeRecord(r, recIdx)) continue;
+    if (!includeRecord(r, recIdx)) continue;
     const lane = laneAssignment[recIdx];
     if (lane < 0) {
       dropped++;
       continue;
     }
-    const recColor = colorForRecord?.(r, recIdx) ?? r.color ?? defaultColor;
+    const recColor = colorForRecord?.(r, recIdx) ?? r.color;
     const startBp = r.start;
     const endBp = r.end;
     const startChunk = bpCoordinateChunk(startBp);
     const startDelta = bpCoordinateDelta(startBp);
     const endChunk = bpCoordinateChunk(endBp);
     const endDelta = bpCoordinateDelta(endBp);
-    const recR = ((recColor >> 16) & 0xff) / 255;
-    const recG = ((recColor >> 8) & 0xff) / 255;
-    const recB = (recColor & 0xff) / 255;
+    const recR = recColor === undefined ? defaultR : ((recColor >> 16) & 0xff) / 255;
+    const recG = recColor === undefined ? defaultG : ((recColor >> 8) & 0xff) / 255;
+    const recB = recColor === undefined ? defaultB : (recColor & 0xff) / 255;
     const center = lane * laneHeightPx + laneHeightPx / 2;
     for (let i = 0; i < 6; i++) {
       bpStartChunk[vertex] = startChunk;

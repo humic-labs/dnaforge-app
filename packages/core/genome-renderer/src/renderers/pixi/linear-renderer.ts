@@ -1990,13 +1990,13 @@ export class PixiLinearRenderer {
       registeredTrackZoneLayout
     );
     this.pileupGlobalGuideLayer.paint({
-      columns: this.pileupGlobalGuideColumns,
+      columns: [],
       pathMapper: path,
       viewportStartBp: viewStartBp,
       viewportWidthPx: state.width,
       viewportHeightPx: state.height,
       guideTopPx: aboveZoneHeight,
-      guideHeightPx: Math.max(0, state.height - aboveZoneHeight),
+      guideHeightPx: 0,
     });
     this.recordRendererCompletedFrame();
     return registeredTrackPaintPending || sequenceRender.preparationPending;
