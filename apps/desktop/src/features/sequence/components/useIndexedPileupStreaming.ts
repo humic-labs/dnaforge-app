@@ -1205,7 +1205,7 @@ export function useIndexedPileupStreaming({
               scheduleTrackRecovery(trackId, driver, reason, {
                 requiredReadBand: key.sourceId.startsWith('aln:'),
               }),
-            onReadPresentationReuse: (presentation) => {
+            onPresentationReuse: (presentation) => {
               if (!enabledRef.current) return;
               const currentAssembly = rendererAssemblyRef.current;
               const currentDataset = activeStressDatasetsRef.current.find(
@@ -1235,7 +1235,6 @@ export function useIndexedPileupStreaming({
                       containerWidthRef.current
                     )
                   : null;
-              const kind = alignedReadReadyKindForFeed(presentation.feed);
               if (
                 !isCurrentTileEngineFeedSource({
                   currentAssembly,
@@ -1245,37 +1244,68 @@ export function useIndexedPileupStreaming({
                   referencePathsKey: referencePathsKeyRef.current,
                 }) ||
                 currentEntry?.driver !== driver ||
-                currentEntry.sourceKey !== sourceKey ||
                 !currentMap ||
                 !renderer ||
                 currentEntry.publishedRenderer !== renderer ||
                 renderer !== presentationRendererRef.current ||
-                payload?.records !== presentation.feed.records ||
                 !currentRange ||
                 !pileupRangesEqual(currentRange, reusedRange) ||
-                !pileupRangesEqual(currentEntry.currentRange, currentRange) ||
-                currentEntry.planKey !== currentPlanKey ||
-                (kind !== 'reads' && kind !== 'empty')
+                currentEntry.planKey !== currentPlanKey
               )
                 return;
+
+              let feed: TileEngineFeed;
+              let kind: AlignedReadTrackReadyKind;
+              let requiredReadBandReady: boolean | undefined;
+              if ('feed' in presentation) {
+                const readKind = alignedReadReadyKindForFeed(presentation.feed);
+                if (
+                  (readKind !== 'reads' && readKind !== 'empty') ||
+                  currentEntry.sourceKey !== sourceKey ||
+                  !pileupRangesEqual(currentEntry.currentRange, currentRange) ||
+                  payload?.records !== presentation.feed.records
+                )
+                  return;
+                kind = readKind;
+                requiredReadBandReady = presentation.requiredReadBandReady;
+                feed = { ...presentation.feed, viewRange: currentRange };
+              } else {
+                if (
+                  payload?.coverageGpuAtlas !== presentation.coverageGpuAtlas ||
+                  payload.coverageGpuAtlasPresentation !== 'active'
+                )
+                  return;
+                kind = 'coverage';
+                feed = {
+                  records: [],
+                  viewRange: currentRange,
+                  coverageGpuAtlas: presentation.coverageGpuAtlas,
+                  coverageGpuAtlasPresentation: 'active',
+                  ownerPresentation: { kind },
+                  fullAssemblyInteractionCorridorReady:
+                    presentation.fullAssemblyInteractionCorridorReady,
+                };
+              }
               firstInteractionReadinessRef.current.noteCoverageFeed(
                 renderer,
                 trackId,
                 currentRange,
-                { ...presentation.feed, viewRange: currentRange }
+                feed
               );
+              const pending = currentEntry.pendingPresentation;
               const status = trackLifecycle.getSnapshot()[trackId];
               if (
-                (pileupRangesEqual(currentEntry.pendingPresentation?.range ?? null, currentRange) &&
-                  currentEntry.pendingPresentation?.kind === kind &&
-                  currentEntry.pendingPresentation.requiredReadBandReady ===
-                    presentation.requiredReadBandReady) ||
+                (pileupRangesEqual(pending?.range ?? null, currentRange) &&
+                  (kind === 'coverage' ||
+                    (pending?.kind === kind &&
+                      pending.requiredReadBandReady === requiredReadBandReady))) ||
                 (pileupRangesEqual(currentEntry.lastPresentedRange, currentRange) &&
                   status?.phase === 'ready' &&
-                  status.kind === kind)
+                  (kind === 'coverage' || status.kind === kind))
               )
                 return;
-              if (status?.phase === 'ready') beginTrackStreaming(trackId, currentEntry);
+              if (kind !== 'coverage' && status?.phase === 'ready')
+                beginTrackStreaming(trackId, currentEntry);
               tileEnginePublicationSequenceRef.current += 1;
               currentEntry.pendingPresentation = {
                 sourceKey: currentEntry.sourceKey,
@@ -1286,94 +1316,10 @@ export function useIndexedPileupStreaming({
                 planKey: currentEntry.planKey,
                 range: currentRange,
                 kind,
-                requiredReadBandReady: presentation.requiredReadBandReady,
+                ...(kind === 'coverage' ? {} : { requiredReadBandReady }),
               };
               ensurePresentedFrameSubscription(currentMap);
               currentMap.requestRender?.();
-            },
-            onCoverageAtlasReuse: (presentation) => {
-              if (!enabledRef.current) return;
-              const currentAssembly = rendererAssemblyRef.current;
-              const currentDataset = activeStressDatasetsRef.current.find(
-                (dataset) => dataset.trackId === trackId && isTileEngineOwnedPileupDataset(dataset)
-              );
-              const currentMap = webglRef.current;
-              const renderer = currentMap?.getLinearRenderer?.();
-              const currentEntry = tileEngineDriversRef.current.get(trackId);
-              const payload = tileEnginePublishedPayloadsRef.current.get(trackId);
-              const currentRange = currentAssembly
-                ? normalizeTileEngineDataRange(
-                    currentMap?.getViewportRange?.(),
-                    currentAssembly.totalLengthBp
-                  )
-                : null;
-              const reusedRange = currentAssembly
-                ? normalizeTileEngineDataRange(
-                    presentation.viewRange,
-                    currentAssembly.totalLengthBp
-                  )
-                : null;
-              const currentPlanKey =
-                currentRange && currentAssembly
-                  ? tileEngineCommitPlanKey(
-                      currentRange,
-                      currentAssembly,
-                      containerWidthRef.current
-                    )
-                  : null;
-              if (
-                !isCurrentTileEngineFeedSource({
-                  currentAssembly,
-                  currentBaseUrl: tileEngineBaseUrlRef.current,
-                  currentDataset,
-                  sourceKey,
-                  referencePathsKey: referencePathsKeyRef.current,
-                }) ||
-                currentEntry?.driver !== driver ||
-                !currentMap ||
-                !renderer ||
-                currentEntry.publishedRenderer !== renderer ||
-                renderer !== presentationRendererRef.current ||
-                payload?.coverageGpuAtlas !== presentation.coverageGpuAtlas ||
-                payload.coverageGpuAtlasPresentation !== 'active' ||
-                !currentRange ||
-                !pileupRangesEqual(currentRange, reusedRange) ||
-                currentEntry.planKey !== currentPlanKey
-              )
-                return;
-              firstInteractionReadinessRef.current.noteCoverageFeed(
-                renderer,
-                trackId,
-                currentRange,
-                {
-                  records: [],
-                  viewRange: currentRange,
-                  coverageGpuAtlas: presentation.coverageGpuAtlas,
-                  coverageGpuAtlasPresentation: 'active',
-                  ownerPresentation: { kind: 'coverage' },
-                  fullAssemblyInteractionCorridorReady:
-                    presentation.fullAssemblyInteractionCorridorReady,
-                }
-              );
-              if (
-                pileupRangesEqual(currentEntry.pendingPresentation?.range ?? null, currentRange) ||
-                (pileupRangesEqual(currentEntry.lastPresentedRange, currentRange) &&
-                  trackLifecycle.getSnapshot()[trackId]?.phase === 'ready')
-              )
-                return;
-              tileEnginePublicationSequenceRef.current += 1;
-              currentEntry.pendingPresentation = {
-                sourceKey: currentEntry.sourceKey,
-                generation: currentEntry.generation,
-                rendererGeneration: presentationRendererGenerationRef.current,
-                requestSequence: currentEntry.requestSequence,
-                publicationSequence: tileEnginePublicationSequenceRef.current,
-                planKey: currentEntry.planKey,
-                range: currentRange,
-                kind: 'coverage',
-              };
-              ensurePresentedFrameSubscription(currentMap);
-              currentMap?.requestRender?.();
             },
             onFeed: (feed) => {
               if (!enabledRef.current) return;

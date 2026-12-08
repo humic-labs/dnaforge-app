@@ -13,54 +13,10 @@ import {
   useIndexedPileupStreaming,
 } from './useIndexedPileupStreaming';
 
-type CoverageAtlasReuse = {
-  coverageGpuAtlas: NonNullable<TileEngineFeed['coverageGpuAtlas']>;
-  viewRange: { start: number; end: number };
-};
-
-type ReadPresentationReuse = {
-  feed: TileEngineFeed;
-  viewRange: { start: number; end: number };
-  requiredReadBandReady: boolean;
-};
-
 const driverMock = vi.hoisted(() => {
-  const instances: Array<{
-    options: {
-      baseUrl: string;
-      assembly: Assembly;
-      source: PileupSource;
-      timeoutMs: number;
-      onFeed: (feed: TileEngineFeed) => void;
-      onCoverageAtlasReuse?: (presentation: CoverageAtlasReuse) => void;
-      onReadPresentationReuse?: (presentation: ReadPresentationReuse) => void;
-      onTileError?: (failure: {
-        key: { sourceId: string; level: number; index: number };
-        reason: string;
-      }) => void;
-    };
-    setViewport: ReturnType<typeof vi.fn>;
-    retryCurrentViewport: ReturnType<typeof vi.fn>;
-    presentViewport: ReturnType<typeof vi.fn>;
-    canPresentViewportFromTargetGrid: ReturnType<typeof vi.fn>;
-    dispose: ReturnType<typeof vi.fn>;
-    debugSnapshot: ReturnType<typeof vi.fn>;
-  }> = [];
+  const instances: MockTileEngineDriver[] = [];
 
   class MockTileEngineDriver {
-    options: {
-      baseUrl: string;
-      assembly: Assembly;
-      source: PileupSource;
-      timeoutMs: number;
-      onFeed: (feed: TileEngineFeed) => void;
-      onCoverageAtlasReuse?: (presentation: CoverageAtlasReuse) => void;
-      onReadPresentationReuse?: (presentation: ReadPresentationReuse) => void;
-      onTileError?: (failure: {
-        key: { sourceId: string; level: number; index: number };
-        reason: string;
-      }) => void;
-    };
     setViewport = vi.fn();
     retryCurrentViewport = vi.fn(() => true);
     presentViewport = vi.fn(() => true);
@@ -83,19 +39,7 @@ const driverMock = vi.hoisted(() => {
       residentCoverage: [],
     }));
 
-    constructor(options: {
-      baseUrl: string;
-      assembly: Assembly;
-      source: PileupSource;
-      onFeed: (feed: TileEngineFeed) => void;
-      onCoverageAtlasReuse?: (presentation: CoverageAtlasReuse) => void;
-      onReadPresentationReuse?: (presentation: ReadPresentationReuse) => void;
-      onTileError?: (failure: {
-        key: { sourceId: string; level: number; index: number };
-        reason: string;
-      }) => void;
-    }) {
-      this.options = options;
+    constructor(readonly options: import('../tile-engine-driver').TileEngineDriverOptions) {
       instances.push(this);
     }
   }
@@ -2484,7 +2428,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
       });
       const publications = renderer.setTrackData.mock.calls.length;
       const reuse = (viewRange: { start: number; end: number }) => {
-        driver.options.onReadPresentationReuse?.({
+        driver.options.onPresentationReuse?.({
           feed: { ...feed, viewRange },
           viewRange,
           requiredReadBandReady: true,
@@ -3710,14 +3654,19 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
       act(() => {
         result.current.streamPileupViaTileEngine(range);
       });
-      expect(driver.options.onCoverageAtlasReuse).toBeTypeOf('function');
+      const presentation = {
+        coverageGpuAtlas: atlas,
+        viewRange: range,
+        fullAssemblyInteractionCorridorReady: false,
+      };
+      expect(driver.options.onPresentationReuse).toBeTypeOf('function');
       act(() => {
-        driver.options.onCoverageAtlasReuse?.({ coverageGpuAtlas: { ...atlas }, viewRange: range });
-        driver.options.onCoverageAtlasReuse?.({ coverageGpuAtlas: atlas, viewRange: initialRange });
+        driver.options.onPresentationReuse?.({ ...presentation, coverageGpuAtlas: { ...atlas } });
+        driver.options.onPresentationReuse?.({ ...presentation, viewRange: initialRange });
       });
       expect(frames).toHaveLength(originalFrameCount);
       act(() => {
-        driver.options.onCoverageAtlasReuse?.({ coverageGpuAtlas: atlas, viewRange: range });
+        driver.options.onPresentationReuse?.(presentation);
       });
       expect(frames).toHaveLength(originalFrameCount + 1);
       if (scenario !== 'same-plan') {
@@ -3782,7 +3731,13 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
     });
     expect(result.current.trackLifecycle.getSnapshot()[dataset.trackId]?.phase).not.toBe('ready');
     const publications = replacementRenderer.setTrackData.mock.calls.length;
-    act(() => driver.options.onCoverageAtlasReuse?.({ coverageGpuAtlas: atlas, viewRange: range }));
+    act(() =>
+      driver.options.onPresentationReuse?.({
+        coverageGpuAtlas: atlas,
+        viewRange: range,
+        fullAssemblyInteractionCorridorReady: false,
+      })
+    );
     expect(frames).toHaveLength(2);
     act(() => frames[0]?.());
     expect(result.current.trackLifecycle.getSnapshot()[dataset.trackId]?.phase).not.toBe('ready');
@@ -4058,9 +4013,9 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
     range = { start: range.start + 10, end: range.end + 10 };
     act(() => result.current.streamPileupViaTileEngine(range));
 
-    expect(driver.options.onReadPresentationReuse).toBeTypeOf('function');
+    expect(driver.options.onPresentationReuse).toBeTypeOf('function');
     const reused = { feed, viewRange: range, requiredReadBandReady: true };
-    act(() => driver.options.onReadPresentationReuse?.(reused));
+    act(() => driver.options.onPresentationReuse?.(reused));
     expect(result.current.trackLifecycle.getSnapshot()[dataset.trackId]?.phase).not.toBe('ready');
     expect(renderer.setTrackData).toHaveBeenCalledTimes(publications);
     expect(driver.setViewport).toHaveBeenCalledTimes(fetches);
@@ -4074,14 +4029,14 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
     range = { start: range.start + 10, end: range.end + 10 };
     act(() => result.current.streamPileupViaTileEngine(range));
     act(() =>
-      driver.options.onReadPresentationReuse?.({
+      driver.options.onPresentationReuse?.({
         ...reused,
         viewRange: range,
         feed: { ...feed, records: [...feed.records] },
       })
     );
     expect(frames).toHaveLength(subscriptions);
-    act(() => driver.options.onReadPresentationReuse?.({ ...reused, viewRange: range }));
+    act(() => driver.options.onPresentationReuse?.({ ...reused, viewRange: range }));
     const pendingRange = range;
     range = { start: pendingRange.start, end: pendingRange.end + 5 * 2 ** -22 };
     act(() => frames.at(-1)?.());

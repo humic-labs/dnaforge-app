@@ -155,7 +155,7 @@ describe('TileEngineDriver verified corridor floor', () => {
       source: { bamPath: '/data/HG002.bam', indexPath: '/data/HG002.bam.bai' },
       baseUrl: 'http://sidecar',
       onFeed: feeds,
-      onCoverageAtlasReuse: reused,
+      onPresentationReuse: reused,
       transport,
       corridorFloorLoader: async () => verifiedFloor(assembly),
     });

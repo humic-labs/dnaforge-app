@@ -3077,7 +3077,7 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
     const driver = createTestDriver({
       assembly: humanScaleAssembly(),
       onFeed: (feed) => feeds.push(feed),
-      onReadPresentationReuse: reused,
+      onPresentationReuse: reused,
       transport: recordingTransport(requests),
     } as never);
     const firstRange = { start: 100_000, end: 126_612 };
