@@ -188,7 +188,6 @@ import { syncAnnotationTilePyramidRendererFlag } from '../annotation-tile-pyrami
 import { useIndexedPileupStreaming } from './useIndexedPileupStreaming';
 import { useIndexedLaneContractTracks } from './useIndexedLaneContractTracks';
 import { useIndexedUcscTrackStreaming } from './useIndexedUcscTrackStreaming';
-import { useExperimentalHybridPileupStreaming } from './useExperimentalHybridPileupStreaming';
 import {
   buildExperimentalHybridStreamingLanes,
   buildPileupReadSourcesByTrackId,
@@ -1781,10 +1780,6 @@ export function IndexedGenomeViewer({
     }
     return paths;
   }, [assemblySessionConfigs, manifest.chrom, manifest.fastaPath]);
-  const experimentalHybridStreaming = useExperimentalHybridPileupStreaming({
-    webglRef,
-    activeStressDatasets: streamingStressDatasets,
-  });
   const pileupStreaming = useIndexedPileupStreaming({
     webglRef,
     rendererAssembly,
@@ -1792,10 +1787,9 @@ export function IndexedGenomeViewer({
     activeStressDatasets: streamingStressDatasets,
     referencePathsByChrom: pileupReferencePathsByChrom,
     enabled: isActive,
-    onTrackDataPublished: experimentalHybridStreaming.publishAlignment,
     reconnectRemoteTrack: bamImport.reconnectRemoteTrack,
   });
-  const { streamPileupViaTileEngine } = pileupStreaming;
+  const { experimentalHybridStreaming, streamPileupViaTileEngine } = pileupStreaming;
   const ucscStreaming = useIndexedUcscTrackStreaming({
     webglRef,
     rendererAssembly,
@@ -1817,7 +1811,6 @@ export function IndexedGenomeViewer({
     activeStressDatasets,
     pileupStreaming,
     ucscStreaming,
-    experimentalHybridStreaming,
     recordEvent: recordDebugEvent,
   });
 

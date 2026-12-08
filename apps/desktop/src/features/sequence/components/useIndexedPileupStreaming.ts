@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import type { CoverageSignal, PileupRecord, PileupTrackData } from '@waypoint/genome-data';
 import {
@@ -10,6 +10,11 @@ import {
   type Assembly,
 } from '@waypoint/genome-renderer';
 
+import { PublishedPileupTracks } from '../published-pileup-tracks';
+import {
+  experimentalHybridDefinition,
+  ExperimentalHybridPileupPublisher,
+} from '../experimental-hybrid-pileup';
 import { TileEngineDriver, type TileEngineFeed } from '../tile-engine-driver';
 import { resolveSidecarBaseUrl } from '../../../services/sidecar-session';
 import type { IndexedGenomeTileNativeMapHandle } from './IndexedGenomeTileNativeMap';
@@ -335,12 +340,12 @@ interface UseIndexedPileupStreamingOptions {
   activeStressDatasets: ReadonlyArray<ActiveStressDataset>;
   referencePathsByChrom?: ReadonlyMap<string, string>;
   enabled?: boolean;
-  onTrackDataPublished?: (trackId: string, data: PileupTrackData) => void;
   reconnectRemoteTrack?: (trackId: string) => Promise<boolean>;
   remoteSourceProbe?: (source: PileupSource) => Promise<boolean>;
 }
 
 export interface IndexedPileupStreamingController {
+  experimentalHybridStreaming: ExperimentalHybridPileupPublisher;
   streamPileupViaTileEngine: (range: PileupRange | null | undefined) => boolean;
   firstInteractionReadiness: IndexedFirstInteractionReadinessSignal;
   trackLifecycle: AlignedReadTrackLifecycleSignal;
@@ -359,12 +364,29 @@ export function useIndexedPileupStreaming({
   activeStressDatasets,
   referencePathsByChrom,
   enabled = true,
-  onTrackDataPublished,
   reconnectRemoteTrack,
   remoteSourceProbe = probeRemoteAlignmentSource,
 }: UseIndexedPileupStreamingOptions): IndexedPileupStreamingController {
-  const onTrackDataPublishedRef = useRef(onTrackDataPublished);
-  onTrackDataPublishedRef.current = onTrackDataPublished;
+  const tileEnginePublishedPayloadsRef = useRef(new PublishedPileupTracks());
+  const [experimentalHybridStreaming] = useState(
+    () =>
+      new ExperimentalHybridPileupPublisher({
+        definitions: [],
+        readAlignment: tileEnginePublishedPayloadsRef.current.lastPresented,
+        target: {
+          getRenderer: () => webglRef.current?.getLinearRenderer?.() ?? null,
+          requestRender: () => webglRef.current?.requestRender?.(),
+        },
+      })
+  );
+  useEffect(() => {
+    experimentalHybridStreaming.updateDefinitions(
+      activeStressDatasets.flatMap((dataset) => {
+        const definition = experimentalHybridDefinition(dataset);
+        return definition ? [definition] : [];
+      })
+    );
+  }, [activeStressDatasets, experimentalHybridStreaming]);
   const enabledRef = useRef(enabled);
   enabledRef.current = enabled;
   const previouslyEnabledRef = useRef(enabled);
@@ -387,7 +409,6 @@ export function useIndexedPileupStreaming({
   const referencePathsKeyRef = useRef(referencePathsKey);
   referencePathsKeyRef.current = referencePathsKey;
   const tileEngineDriversRef = useRef<Map<string, TileEngineDriverEntry>>(new Map());
-  const tileEnginePublishedPayloadsRef = useRef<Map<string, PileupTrackData>>(new Map());
   const tileEngineRecoveryRef = useRef<Map<string, AlignedReadRecoveryEpisode>>(new Map());
   const alignedReadStallWatchesRef = useRef<Map<string, AlignedReadStallWatch>>(new Map());
   const scheduleTrackRecoveryRef = useRef<ScheduleTrackRecovery>(() => undefined);
@@ -772,9 +793,9 @@ export function useIndexedPileupStreaming({
           range: normalizedRange,
           kind: status.kind,
         };
-        rendererTarget.setTrackData(trackId, payload);
+        tileEnginePublishedPayloadsRef.current.present(rendererTarget, trackId, payload);
         entry.publishedRenderer = rendererTarget;
-        onTrackDataPublishedRef.current?.(trackId, payload);
+        experimentalHybridStreaming.publishAlignment(trackId);
         replayed = true;
       }
 
@@ -788,6 +809,7 @@ export function useIndexedPileupStreaming({
       containerWidth,
       detachPresentedFrameSubscription,
       ensurePresentedFrameSubscription,
+      experimentalHybridStreaming,
       firstInteractionReadiness,
       trackLifecycle,
       webglRef,
@@ -846,7 +868,7 @@ export function useIndexedPileupStreaming({
         if (reason === 'http-409') {
           retireTileDriver(trackId, entry, 'source-generation-conflict');
           tileEngineDriversRef.current.delete(trackId);
-          tileEnginePublishedPayloadsRef.current.delete(trackId);
+          tileEnginePublishedPayloadsRef.current.retire(trackId);
           clearTileEnginePublishedFeedReceipt(trackId, tileEnginePublisherEpoch);
           const renderer = webglRef.current?.getLinearRenderer?.();
           renderer?.setTrackData(trackId, {
@@ -1173,7 +1195,7 @@ export function useIndexedPileupStreaming({
           clearTrackStallWatch(trackId);
           retireTileDriver(trackId, entry, 'source-identity-changed');
           tileEngineDriversRef.current.delete(trackId);
-          tileEnginePublishedPayloadsRef.current.delete(trackId);
+          tileEnginePublishedPayloadsRef.current.retire(trackId);
           clearTileEnginePublishedFeedReceipt(trackId, tileEnginePublisherEpoch);
           trackLifecycle.set(trackId, { phase: 'loading' });
           renderer.setTrackData(trackId, {
@@ -1543,9 +1565,8 @@ export function useIndexedPileupStreaming({
                 referenceIntervals: feed.referenceIntervals ?? [],
                 ...(publishedReadSource ? { readSource: publishedReadSource } : {}),
               };
-              tileEnginePublishedPayloadsRef.current.set(trackId, publishedPayload);
-              r.setTrackData(trackId, publishedPayload);
-              onTrackDataPublishedRef.current?.(trackId, publishedPayload);
+              tileEnginePublishedPayloadsRef.current.present(r, trackId, publishedPayload);
+              experimentalHybridStreaming.publishAlignment(trackId);
               const currentEntry = tileEngineDriversRef.current.get(trackId);
               if (currentEntry?.driver === driver && currentEntry.publishedRenderer !== r) {
                 currentEntry.pendingPresentation = null;
@@ -1733,6 +1754,7 @@ export function useIndexedPileupStreaming({
     [
       activeStressDatasets,
       armTrackStallWatch,
+      experimentalHybridStreaming,
       beginTrackStreaming,
       clearTrackRecovery,
       clearTrackStallWatch,
@@ -2139,7 +2161,7 @@ export function useIndexedPileupStreaming({
           admissionError ? 'track-admission-blocked' : 'track-not-streaming'
         );
         tileEngineDriversRef.current.delete(trackId);
-        tileEnginePublishedPayloadsRef.current.delete(trackId);
+        tileEnginePublishedPayloadsRef.current.retire(trackId);
         clearTileEnginePublishedFeedReceipt(trackId, tileEnginePublisherEpoch);
         if (admissionError) {
           trackLifecycle.set(trackId, {
@@ -2181,7 +2203,7 @@ export function useIndexedPileupStreaming({
       clearTrackRecovery(trackId);
       clearTrackStallWatch(trackId);
       retireTileDriver(trackId, entry, 'assembly-unavailable');
-      tileEnginePublishedPayloadsRef.current.delete(trackId);
+      tileEnginePublishedPayloadsRef.current.retire(trackId);
       clearTileEnginePublishedFeedReceipt(trackId, tileEnginePublisherEpoch);
       trackLifecycle.remove(trackId);
       renderer?.setTrackData(
@@ -2217,7 +2239,7 @@ export function useIndexedPileupStreaming({
       tileEnginePendingCommitRef.current = null;
       for (const [trackId, entry] of drivers) {
         retireTileDriver(trackId, entry, 'viewer-unmounted');
-        publishedPayloads.delete(trackId);
+        publishedPayloads.retire(trackId);
         clearTileEnginePublishedFeedReceipt(trackId, tileEnginePublisherEpoch);
       }
       drivers.clear();
@@ -2243,6 +2265,7 @@ export function useIndexedPileupStreaming({
 
   return useMemo(
     () => ({
+      experimentalHybridStreaming,
       streamPileupViaTileEngine,
       firstInteractionReadiness,
       trackLifecycle,
@@ -2250,6 +2273,7 @@ export function useIndexedPileupStreaming({
       noteLaneContractWired,
     }),
     [
+      experimentalHybridStreaming,
       firstInteractionReadiness,
       noteLaneContractWired,
       retryTrack,
