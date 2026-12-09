@@ -1259,22 +1259,39 @@ const ListIcon = createNavigationIcon(
 );
 const PlusIcon = createNavigationIcon(1.75, <path d="M12 5v14M5 12h14" />);
 
-const APP_NAV_ITEMS = [
-  { id: 'ai', label: SETTINGS_SECTIONS['ai'].label, icon: SparkIcon },
-  { id: 'integrations', label: SETTINGS_SECTIONS['integrations'].label, icon: PlugIcon },
-  { id: 'workspace', label: SETTINGS_SECTIONS['workspace'].label, icon: FolderIcon },
-  { id: 'file-handling', label: SETTINGS_SECTIONS['file-handling'].label, icon: FolderIcon },
-  { id: 'migrations', label: SETTINGS_SECTIONS['migrations'].label, icon: ArrowIcon },
-  { id: 'appearance', label: SETTINGS_SECTIONS['appearance'].label, icon: PaletteIcon },
-  { id: 'terminal', label: SETTINGS_SECTIONS['terminal'].label, icon: TerminalNavIcon },
-  { id: 'editor', label: SETTINGS_SECTIONS['editor'].label, icon: EditNavIcon },
-  { id: 'shortcuts', label: SETTINGS_SECTIONS['shortcuts'].label, icon: KeyboardIcon },
-  { id: 'about', label: SETTINGS_SECTIONS['about'].label, icon: InfoIcon },
-] as const;
+function navigationItem<Id extends SettingsNavId>(id: Id, icon: typeof SparkIcon) {
+  return { id, label: SETTINGS_SECTIONS[id].label, icon };
+}
 
-const SCIENCE_NAV_ITEMS = [
-  { id: 'primer-tm', label: SETTINGS_SECTIONS['primer-tm'].label, icon: ThermometerIcon },
-] as const;
+function organizationNavigationItem(
+  section: Exclude<OrganizationSettingsSection, 'registry'>,
+  icon: typeof SparkIcon
+) {
+  return { ...navigationItem(`organization-${section}`, icon), section };
+}
+
+const APP_NAV_ITEMS = [
+  navigationItem('ai', SparkIcon),
+  navigationItem('integrations', PlugIcon),
+  navigationItem('workspace', FolderIcon),
+  navigationItem('file-handling', FolderIcon),
+  navigationItem('migrations', ArrowIcon),
+  navigationItem('appearance', PaletteIcon),
+  navigationItem('terminal', TerminalNavIcon),
+  navigationItem('editor', EditNavIcon),
+  navigationItem('shortcuts', KeyboardIcon),
+  navigationItem('about', InfoIcon),
+];
+
+const ORGANIZATION_NAV_ITEMS = [
+  organizationNavigationItem('general', BuildingIcon),
+  organizationNavigationItem('sync-health', ArrowIcon),
+  organizationNavigationItem('members', UsersIcon),
+  organizationNavigationItem('provisioning', ShieldIcon),
+  organizationNavigationItem('audit', ListIcon),
+  organizationNavigationItem('create', PlusIcon),
+];
+
 function isAccountOrOrganizationSection(section: SettingsNavId): boolean {
   return section === 'account' || section === 'privacy' || section.startsWith('organization-');
 }
@@ -1488,115 +1505,30 @@ export function SettingsPanel({
     signedIn,
   ]);
 
-  const orgSection: OrganizationSettingsSection | null =
-    activeSection === 'organization-create'
-      ? 'create'
-      : activeSection === 'organization-sync-health'
-        ? 'sync-health'
-        : activeSection === 'organization-provisioning'
-          ? 'provisioning'
-          : activeSection === 'organization-members'
-            ? 'members'
-            : activeSection === 'organization-invitations'
-              ? 'invitations'
-              : activeSection === 'organization-audit'
-                ? 'audit'
-                : activeSection === 'organization-general'
-                  ? 'general'
-                  : null;
-
+  const orgSection = ORGANIZATION_NAV_ITEMS.find((item) => item.id === activeSection)?.section;
   const organizationPermissionsReady =
     org.loaded && !org.loading && org.directory?.orgId === org.selectedOrgId;
-
-  const navigationGroups: Array<{
-    id: string;
-    label: string;
-    items: Array<{
-      id: SettingsNavId;
-      label: string;
-      icon: (props: { className?: string }) => ReactNode;
-    }>;
-  }> = [
-    ...(signedIn
-      ? [
-          {
-            id: 'account',
-            label: 'Account',
-            items: [
-              { id: 'account' as const, label: SETTINGS_SECTIONS['account'].label, icon: UserIcon },
-              {
-                id: 'privacy' as const,
-                label: SETTINGS_SECTIONS['privacy'].label,
-                icon: ShieldIcon,
-              },
-            ],
-          },
-        ]
-      : []),
-    { id: 'app', label: 'App', items: settingsNavItems },
+  const organizationNavItems = ORGANIZATION_NAV_ITEMS.filter(({ section }) => {
+    if (section === 'create') return true;
+    if (org.organizations.length === 0) return false;
+    if (section === 'sync-health' || section === 'provisioning')
+      return organizationPermissionsReady && org.selected?.isAdministrator;
+    if (section === 'audit') return organizationPermissionsReady && org.canViewAudit;
+    return true;
+  });
+  const navigationGroups = [
     {
-      id: 'features',
-      label: 'Features',
-      items: [{ id: 'registry', label: SETTINGS_SECTIONS.registry.label, icon: ListIcon }],
+      id: 'account',
+      label: 'Account',
+      items: signedIn
+        ? [navigationItem('account', UserIcon), navigationItem('privacy', ShieldIcon)]
+        : [],
     },
-    { id: 'science', label: 'Science', items: [...SCIENCE_NAV_ITEMS] },
-    ...(signedIn
-      ? [
-          {
-            id: 'organization',
-            label: 'Organization',
-            items: [
-              ...(org.organizations.length > 0
-                ? [
-                    {
-                      id: 'organization-general' as const,
-                      label: SETTINGS_SECTIONS['organization-general'].label,
-                      icon: BuildingIcon,
-                    },
-                    ...(organizationPermissionsReady && org.selected?.isAdministrator
-                      ? [
-                          {
-                            id: 'organization-sync-health' as const,
-                            label: SETTINGS_SECTIONS['organization-sync-health'].label,
-                            icon: ArrowIcon,
-                          },
-                        ]
-                      : []),
-                    {
-                      id: 'organization-members' as const,
-                      label: SETTINGS_SECTIONS['organization-members'].label,
-                      icon: UsersIcon,
-                    },
-                    ...(organizationPermissionsReady && org.selected?.isAdministrator
-                      ? [
-                          {
-                            id: 'organization-provisioning' as const,
-                            label: SETTINGS_SECTIONS['organization-provisioning'].label,
-                            icon: ShieldIcon,
-                          },
-                        ]
-                      : []),
-                    ...(organizationPermissionsReady && org.canViewAudit
-                      ? [
-                          {
-                            id: 'organization-audit' as const,
-                            label: SETTINGS_SECTIONS['organization-audit'].label,
-                            icon: ListIcon,
-                          },
-                        ]
-                      : []),
-                  ]
-                : []),
-              {
-                id: 'organization-create' as const,
-                label: SETTINGS_SECTIONS['organization-create'].label,
-                icon: PlusIcon,
-              },
-            ],
-          },
-        ]
-      : []),
-  ];
+    { id: 'app', label: 'App', items: settingsNavItems },
+    { id: 'features', label: 'Features', items: [navigationItem('registry', ListIcon)] },
+    { id: 'science', label: 'Science', items: [navigationItem('primer-tm', ThermometerIcon)] },
+    { id: 'organization', label: 'Organization', items: signedIn ? organizationNavItems : [] },
+  ].filter((group) => group.items.length > 0);
   const navigationItems = navigationGroups.flatMap((group) =>
     group.items.map((item) => ({
       ...item,
