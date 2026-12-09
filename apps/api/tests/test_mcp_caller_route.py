@@ -3,10 +3,6 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 
 import pytest
-from fastapi.testclient import TestClient
-
-from src.control_plane import initialize_control_plane
-from src.main import app
 
 MCP_TOKEN = "test-mcp-caller-token"
 CALLER_ID = "local-in-app-chat"
@@ -30,9 +26,8 @@ def _seed_unrelated_identities(store, count: int) -> None:
 
 @pytest.mark.parametrize("unrelated_count", [199, 200])
 def test_current_caller_resolves_exact_identity_across_display_page_boundary(
-    tmp_path, monkeypatch, unrelated_count
+    monkeypatch, unrelated_count, store, client
 ):
-    store = initialize_control_plane(tmp_path / "control.sqlite3")
     monkeypatch.setenv("DNAFORGE_MCP_SESSION_TOKEN", MCP_TOKEN)
     monkeypatch.setenv("DNAFORGE_MCP_AGENT_IDENTITY", CALLER_ID)
     store.ensure_agent_identity(
@@ -45,7 +40,7 @@ def test_current_caller_resolves_exact_identity_across_display_page_boundary(
     )
     _seed_unrelated_identities(store, unrelated_count)
 
-    response = TestClient(app).get(
+    response = client.get(
         "/mcp/caller",
         headers={"X-DNAForge-Session": MCP_TOKEN},
     )
@@ -62,9 +57,8 @@ def test_current_caller_resolves_exact_identity_across_display_page_boundary(
 
 
 def test_current_caller_uses_bound_identity_and_attenuates_spoofed_scope(
-    tmp_path, monkeypatch
+    monkeypatch, store, client
 ):
-    store = initialize_control_plane(tmp_path / "control.sqlite3")
     monkeypatch.setenv("DNAFORGE_MCP_SESSION_TOKEN", MCP_TOKEN)
     monkeypatch.setenv("DNAFORGE_MCP_AGENT_IDENTITY", CALLER_ID)
     store.ensure_agent_identity(
@@ -80,7 +74,7 @@ def test_current_caller_uses_bound_identity_and_attenuates_spoofed_scope(
         origin="local-mcp",
     )
 
-    response = TestClient(app).get(
+    response = client.get(
         "/mcp/caller",
         headers={
             "X-DNAForge-Session": MCP_TOKEN,
@@ -107,9 +101,8 @@ def test_current_caller_uses_bound_identity_and_attenuates_spoofed_scope(
     ],
 )
 def test_current_caller_preserves_persistent_grant_failures(
-    tmp_path, monkeypatch, grant_state, expected_code
+    monkeypatch, grant_state, expected_code, store, client
 ):
-    store = initialize_control_plane(tmp_path / "control.sqlite3")
     monkeypatch.setenv("DNAFORGE_MCP_SESSION_TOKEN", MCP_TOKEN)
     monkeypatch.setenv("DNAFORGE_MCP_AGENT_IDENTITY", CALLER_ID)
     if grant_state != "missing":
@@ -129,7 +122,7 @@ def test_current_caller_preserves_persistent_grant_failures(
             origin="app",
         )
 
-    response = TestClient(app).get(
+    response = client.get(
         "/mcp/caller",
         headers={"X-DNAForge-Session": MCP_TOKEN},
     )
@@ -139,8 +132,7 @@ def test_current_caller_preserves_persistent_grant_failures(
     assert response.json()["error"]["code"] == expected_code
 
 
-def test_current_caller_has_no_header_identity_fallback(tmp_path, monkeypatch):
-    store = initialize_control_plane(tmp_path / "control.sqlite3")
+def test_current_caller_has_no_header_identity_fallback(monkeypatch, store, client):
     monkeypatch.setenv("DNAFORGE_MCP_SESSION_TOKEN", MCP_TOKEN)
     monkeypatch.delenv("DNAFORGE_MCP_AGENT_IDENTITY", raising=False)
     store.ensure_agent_identity(
@@ -150,7 +142,7 @@ def test_current_caller_has_no_header_identity_fallback(tmp_path, monkeypatch):
         origin="local-mcp",
     )
 
-    response = TestClient(app).get(
+    response = client.get(
         "/mcp/caller",
         headers={
             "X-DNAForge-Session": MCP_TOKEN,
@@ -162,11 +154,10 @@ def test_current_caller_has_no_header_identity_fallback(tmp_path, monkeypatch):
     assert response.json()["error"]["code"] == "GRANT_MISSING"
 
 
-def test_current_caller_session_rejection_is_not_cacheable(tmp_path, monkeypatch):
-    initialize_control_plane(tmp_path / "control.sqlite3")
+def test_current_caller_session_rejection_is_not_cacheable(monkeypatch, store, client):
     monkeypatch.setenv("DNAFORGE_MCP_SESSION_TOKEN", MCP_TOKEN)
 
-    response = TestClient(app).get("/mcp/caller")
+    response = client.get("/mcp/caller")
 
     assert response.status_code == 401
     assert response.headers["Cache-Control"] == "no-store"
