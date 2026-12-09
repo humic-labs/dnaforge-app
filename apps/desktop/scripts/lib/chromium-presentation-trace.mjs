@@ -125,41 +125,35 @@ function pipelineId(event) {
   return candidates.length === 1 ? candidates[0] : null;
 }
 
-function normalizeSurfaceId(value) {
-  if (typeof value === 'string' && value.length > 0) return value;
-  if (typeof value === 'number' && Number.isSafeInteger(value)) return String(value);
-  return null;
+function argumentFieldPaths(fields) {
+  return [
+    ...fields.map((field) => ['args', field]),
+    ...fields.map((field) => ['args', 'data', field]),
+  ];
 }
 
-const SURFACE_ID_PATHS = [
-  ['args', 'layer_tree_host_id'],
-  ['args', 'layerTreeHostId'],
-  ['args', 'surface_id'],
-  ['args', 'surfaceId'],
-  ['args', 'data', 'layer_tree_host_id'],
-  ['args', 'data', 'layerTreeHostId'],
-  ['args', 'data', 'surface_id'],
-  ['args', 'data', 'surfaceId'],
-  ['args', 'chrome_frame_reporter', 'layer_tree_host_id'],
-  ['args', 'chrome_frame_reporter2', 'layer_tree_host_id'],
-  ['args', 'frame_reporter', 'layer_tree_host_id'],
-];
+function reporterFieldPaths(fields, nestedFields = fields) {
+  const reporters = ['chrome_frame_reporter', 'chrome_frame_reporter2', 'frame_reporter'];
+  return [
+    ...argumentFieldPaths(fields),
+    ...reporters.flatMap((reporter) => nestedFields.map((field) => ['args', reporter, field])),
+  ];
+}
+
+const SURFACE_ID_PATHS = reporterFieldPaths(
+  ['layer_tree_host_id', 'layerTreeHostId', 'surface_id', 'surfaceId'],
+  ['layer_tree_host_id']
+);
 
 function surfaceIds(event) {
   return unique(
     valuesAt(event, SURFACE_ID_PATHS)
-      .map(normalizeSurfaceId)
+      .map(normalizeIdValue)
       .filter((value) => value !== null)
   );
 }
 
-const PIPELINE_STATE_PATHS = [
-  ['args', 'state'],
-  ['args', 'data', 'state'],
-  ['args', 'chrome_frame_reporter', 'state'],
-  ['args', 'chrome_frame_reporter2', 'state'],
-  ['args', 'frame_reporter', 'state'],
-];
+const PIPELINE_STATE_PATHS = reporterFieldPaths(['state']);
 
 function normalizePipelineState(value) {
   if (typeof value === 'number') return NUMERIC_PIPELINE_STATES.get(value) ?? null;
@@ -175,74 +169,30 @@ function pipelineStates(event) {
   );
 }
 
-const MISSING_CONTENT_PATHS = [
-  ['args', 'has_missing_content'],
-  ['args', 'hasMissingContent'],
-  ['args', 'data', 'has_missing_content'],
-  ['args', 'data', 'hasMissingContent'],
-  ['args', 'chrome_frame_reporter', 'has_missing_content'],
-  ['args', 'chrome_frame_reporter2', 'has_missing_content'],
-  ['args', 'frame_reporter', 'has_missing_content'],
-];
+const MISSING_CONTENT_PATHS = reporterFieldPaths(
+  ['has_missing_content', 'hasMissingContent'],
+  ['has_missing_content']
+);
 
 function hasMissingContent(event) {
   return valuesAt(event, MISSING_CONTENT_PATHS).some((value) => value === true || value === 1);
 }
 
-const FRAME_SOURCE_PATHS = [
-  ['args', 'frame_source'],
-  ['args', 'frameSource'],
-  ['args', 'data', 'frame_source'],
-  ['args', 'data', 'frameSource'],
-  ['args', 'chrome_frame_reporter', 'frame_source'],
-  ['args', 'chrome_frame_reporter2', 'frame_source'],
-  ['args', 'frame_reporter', 'frame_source'],
-];
+const FRAME_SOURCE_PATHS = reporterFieldPaths(['frame_source', 'frameSource'], ['frame_source']);
 
-const FRAME_SEQUENCE_PATHS = [
-  ['args', 'frame_sequence'],
-  ['args', 'frameSequence'],
-  ['args', 'data', 'frame_sequence'],
-  ['args', 'data', 'frameSequence'],
-  ['args', 'chrome_frame_reporter', 'frame_sequence'],
-  ['args', 'chrome_frame_reporter2', 'frame_sequence'],
-  ['args', 'frame_reporter', 'frame_sequence'],
-];
+const FRAME_SEQUENCE_PATHS = reporterFieldPaths(
+  ['frame_sequence', 'frameSequence'],
+  ['frame_sequence']
+);
 
-const AFFECTS_SMOOTHNESS_PATHS = [
-  ['args', 'affects_smoothness'],
-  ['args', 'affectsSmoothness'],
-  ['args', 'data', 'affects_smoothness'],
-  ['args', 'data', 'affectsSmoothness'],
-  ['args', 'chrome_frame_reporter', 'affects_smoothness'],
-  ['args', 'chrome_frame_reporter2', 'affects_smoothness'],
-  ['args', 'frame_reporter', 'affects_smoothness'],
-];
+const AFFECTS_SMOOTHNESS_PATHS = reporterFieldPaths(
+  ['affects_smoothness', 'affectsSmoothness'],
+  ['affects_smoothness']
+);
 
-const FRAME_TYPE_PATHS = [
-  ['args', 'frame_type'],
-  ['args', 'frameType'],
-  ['args', 'data', 'frame_type'],
-  ['args', 'data', 'frameType'],
-  ['args', 'chrome_frame_reporter', 'frame_type'],
-  ['args', 'chrome_frame_reporter2', 'frame_type'],
-  ['args', 'frame_reporter', 'frame_type'],
-];
+const FRAME_TYPE_PATHS = reporterFieldPaths(['frame_type', 'frameType'], ['frame_type']);
 
-function reporterFieldPaths(...fields) {
-  const containers = [
-    ['args'],
-    ['args', 'data'],
-    ['args', 'chrome_frame_reporter'],
-    ['args', 'chrome_frame_reporter2'],
-    ['args', 'frame_reporter'],
-  ];
-  return containers.flatMap((container) =>
-    fields.map((field) => [...container, field])
-  );
-}
-
-const PIPELINE_REASON_PATHS = reporterFieldPaths(
+const PIPELINE_REASON_PATHS = reporterFieldPaths([
   'reason',
   'frame_skipped_reason',
   'frameSkippedReason',
@@ -251,33 +201,27 @@ const PIPELINE_REASON_PATHS = reporterFieldPaths(
   'frame_skipped_reason_v3',
   'frameSkippedReasonV3',
   'frame_skipped_reason_v4',
-  'frameSkippedReasonV4'
-);
-const SCROLL_STATE_PATHS = reporterFieldPaths('scroll_state', 'scrollState');
-const HAS_HIGH_LATENCY_PATHS = reporterFieldPaths(
-  'has_high_latency',
-  'hasHighLatency'
-);
-const HIGH_LATENCY_STAGE_PATHS = reporterFieldPaths(
+  'frameSkippedReasonV4',
+]);
+const SCROLL_STATE_PATHS = reporterFieldPaths(['scroll_state', 'scrollState']);
+const HAS_HIGH_LATENCY_PATHS = reporterFieldPaths(['has_high_latency', 'hasHighLatency']);
+const HIGH_LATENCY_STAGE_PATHS = reporterFieldPaths([
   'high_latency_contribution_stage',
-  'highLatencyContributionStage'
-);
-const CHECKERBOARDED_NEEDS_RASTER_PATHS = reporterFieldPaths(
+  'highLatencyContributionStage',
+]);
+const CHECKERBOARDED_NEEDS_RASTER_PATHS = reporterFieldPaths([
   'checkerboarded_needs_raster',
-  'checkerboardedNeedsRaster'
-);
-const CHECKERBOARDED_NEEDS_RECORD_PATHS = reporterFieldPaths(
+  'checkerboardedNeedsRaster',
+]);
+const CHECKERBOARDED_NEEDS_RECORD_PATHS = reporterFieldPaths([
   'checkerboarded_needs_record',
-  'checkerboardedNeedsRecord'
-);
-const SURFACE_FRAME_TRACE_ID_PATHS = reporterFieldPaths(
+  'checkerboardedNeedsRecord',
+]);
+const SURFACE_FRAME_TRACE_ID_PATHS = reporterFieldPaths([
   'surface_frame_trace_id',
-  'surfaceFrameTraceId'
-);
-const DISPLAY_TRACE_ID_PATHS = reporterFieldPaths(
-  'display_trace_id',
-  'displayTraceId'
-);
+  'surfaceFrameTraceId',
+]);
+const DISPLAY_TRACE_ID_PATHS = reporterFieldPaths(['display_trace_id', 'displayTraceId']);
 
 function firstScalar(event, paths) {
   return valuesAt(event, paths).find(
@@ -311,15 +255,12 @@ function stringList(event, paths) {
   );
 }
 
+const SYNC_ID_PATHS = argumentFieldPaths(['sync_id', 'syncId']);
+
 function syncId(event) {
   if (event?.name !== 'clock_sync' || event?.ph !== 'c') return null;
   const ids = unique(
-    valuesAt(event, [
-      ['args', 'sync_id'],
-      ['args', 'syncId'],
-      ['args', 'data', 'sync_id'],
-      ['args', 'data', 'syncId'],
-    ]).filter((value) => typeof value === 'string' && value.length > 0)
+    valuesAt(event, SYNC_ID_PATHS).filter((value) => typeof value === 'string' && value.length > 0)
   );
   return ids.length === 1 ? ids[0] : null;
 }
@@ -488,18 +429,14 @@ function pairPipelineReporters(events, measurementStartUs, measurementEndUs, fai
 }
 
 const EXPLICIT_PRESENTATION_TIMESTAMP_PATHS = [
-  ['args', 'presentation_timestamp_us'],
-  ['args', 'presentationTimestampUs'],
-  ['args', 'presentation_time_us'],
-  ['args', 'presentationTimeUs'],
-  ['args', 'timestamp_us'],
-  ['args', 'timestampUs'],
-  ['args', 'data', 'presentation_timestamp_us'],
-  ['args', 'data', 'presentationTimestampUs'],
-  ['args', 'data', 'presentation_time_us'],
-  ['args', 'data', 'presentationTimeUs'],
-  ['args', 'data', 'timestamp_us'],
-  ['args', 'data', 'timestampUs'],
+  ...argumentFieldPaths([
+    'presentation_timestamp_us',
+    'presentationTimestampUs',
+    'presentation_time_us',
+    'presentationTimeUs',
+    'timestamp_us',
+    'timestampUs',
+  ]),
   ['args', 'feedback', 'presentation_timestamp_us'],
   ['args', 'feedback', 'presentationTimestampUs'],
 ];
@@ -873,7 +810,7 @@ export function parseChromiumPresentationTrace(
   if (selectedPid !== undefined && pidPairs.length === 0) failures.push('target-process-missing');
   if (pidPairs.some((pair) => pair.surfaceId === null)) failures.push('target-surface-missing');
   const candidateSurfaces = unique(pidPairs.map((pair) => pair.surfaceId));
-  let selectedSurface = normalizeSurfaceId(targetSurfaceId);
+  let selectedSurface = normalizeIdValue(targetSurfaceId);
   if (targetSurfaceId !== undefined && selectedSurface === null) {
     failures.push('target-surface-invalid');
   } else if (targetSurfaceId === undefined) {
