@@ -1,4 +1,5 @@
 import './workspace-sync-test-environment';
+import { testSequenceRecord } from '@waypoint/sequence-utils/test-support';
 import { parseScientificCloudHistory } from '@waypoint/scientific-objects';
 import { defineBlob } from '@waypoint/workspace-revisions';
 import { workspaceSyncScientificContentSha256 } from '../workspace-sync-scientific-history';
@@ -31,14 +32,7 @@ async function fixture(
   options: { acceptedExports?: 'current' | 'history_only'; scientific?: boolean } = {}
 ) {
   const product = serializeSequenceForInPlaceSave(
-    {
-      id: ENTITY,
-      name: 'Saved sequence',
-      sequence: 'ACGT',
-      length: 4,
-      circular: false,
-      annotations: [],
-    },
+    testSequenceRecord({ id: ENTITY, name: 'Saved sequence', sequence: 'ACGT' }),
     '/fixture/product.gb'
   );
   const attachment = Buffer.from([0, 255, 1, 7]);

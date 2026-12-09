@@ -9,6 +9,7 @@ import {
   stat,
   writeFile,
 } from 'node:fs/promises';
+import { testSequenceRecord } from '@waypoint/sequence-utils/test-support';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type Database from 'better-sqlite3';
@@ -168,14 +169,15 @@ describe('native managed source relocation and existing selection opening', () =
       expect(opened.status).toBe('presented');
       const tab = useCanvasStore.getState().panels.main.tabs[0];
       useCanvasStore.getState().updateTab('main', tab.id, { isDirty: true });
-      useSequenceStore.getState().setSequence(DOCUMENT_ID, {
-        id: DOCUMENT_ID,
-        name: 'pUC19',
-        sequence: 'ACGT',
-        length: 4,
-        circular: true,
-        annotations: [],
-      });
+      useSequenceStore.getState().setSequence(
+        DOCUMENT_ID,
+        testSequenceRecord({
+          id: DOCUMENT_ID,
+          name: 'pUC19',
+          sequence: 'ACGT',
+          circular: true,
+        })
+      );
       useSequenceStore.getState().replaceBases(DOCUMENT_ID, 1, 2, 'TT');
       const capture = useSequenceStore.getState().captureForSave(DOCUMENT_ID);
       await moveSource();

@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 import { renderHook } from '@testing-library/react';
+import { testSequenceRecord } from '@waypoint/sequence-utils/test-support';
 import type { ORF } from '@waypoint/sequence-utils';
 import { expect, it } from 'vitest';
 import { useCoordinateSpaceRemap } from '../hooks/useCoordinateSpaceRemap';
@@ -18,14 +19,11 @@ it.each(spaces)(
     const { result, rerender } = renderHook(
       ({ orfs }: typeof initialProps) =>
         useCoordinateSpaceRemap({
-          sequence: {
+          sequence: testSequenceRecord({
             id: 'empty-orf-model',
             name: 'empty-orf-model',
             sequence: 'ATGAAATAA',
-            length: 9,
-            circular: false,
-            annotations: [],
-          },
+          }),
           coordinateSpace,
           orfs,
         }),

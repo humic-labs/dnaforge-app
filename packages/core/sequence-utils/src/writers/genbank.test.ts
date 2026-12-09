@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { testSequenceRecord } from '../test-support';
 import { formatOrigin, formatFeature, formatFeatures, serializeGenBank } from './genbank';
 import { parseGenBankFull } from '../parsers/genbank';
 import type { Annotation, AnnotatedSequence } from '../types';
@@ -121,12 +122,10 @@ describe('formatFeature', () => {
   );
 
   it('updates a stale explicit direction while preserving unrelated qualifiers', () => {
-    const sequence: AnnotatedSequence = {
+    const sequence: AnnotatedSequence = testSequenceRecord({
       id: 'direction-edit',
       name: 'Direction edit',
       sequence: 'aaccgg',
-      length: 6,
-      circular: false,
       annotations: [
         {
           name: 'Edited feature',
@@ -137,7 +136,7 @@ describe('formatFeature', () => {
           qualifiers: { direction: ['LEFT'], note: ['Keep this note'], db_xref: ['source:123'] },
         },
       ],
-    };
+    });
     const reopened = parseGenBankFull(serializeGenBank(sequence));
     expect(reopened.annotations[0]).toMatchObject({
       direction: 1,
@@ -378,14 +377,11 @@ describe('serializeGenBank', () => {
   });
 
   it('handles linear topology', () => {
-    const seq: AnnotatedSequence = {
+    const seq: AnnotatedSequence = testSequenceRecord({
       id: 'linear',
       name: 'linear',
       sequence: 'ATCG',
-      length: 4,
-      circular: false,
-      annotations: [],
-    };
+    });
     const result = serializeGenBank(seq);
     expect(result).toMatch(/linear/);
   });
@@ -405,14 +401,12 @@ describe('serializeGenBank', () => {
   });
 
   it('handles sequence with no annotations', () => {
-    const seq: AnnotatedSequence = {
+    const seq: AnnotatedSequence = testSequenceRecord({
       id: 'empty',
       name: 'empty',
       sequence: 'ATCGATCG',
-      length: 8,
       circular: true,
-      annotations: [],
-    };
+    });
     const result = serializeGenBank(seq);
     expect(result).not.toContain('FEATURES');
     expect(result).toContain('ORIGIN');
@@ -492,14 +486,11 @@ describe('round-trip: parse → serialize → re-parse', () => {
   });
 
   it('round-trips linear topology', () => {
-    const original: AnnotatedSequence = {
+    const original: AnnotatedSequence = testSequenceRecord({
       id: 'linear',
       name: 'LinearSeq',
       sequence: 'atcg',
-      length: 4,
-      circular: false,
-      annotations: [],
-    };
+    });
 
     const serialized = serializeGenBank(original);
     const reparsed = parseGenBankFull(serialized);

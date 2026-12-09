@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { testSequenceRecord } from '@waypoint/sequence-utils/test-support';
 import { execFileSync } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { mkdtemp, readFile, realpath, rm, writeFile, readdir, symlink } from 'node:fs/promises';
@@ -109,14 +110,7 @@ beforeEach(async () => {
   root = await realpath(await mkdtemp(join(tmpdir(), 'annotation-owner-access-')));
   sourcePath = join(root, 'notes.gb');
   original = serializeSequenceForInPlaceSave(
-    {
-      id: target.targetDocumentId,
-      name: 'ordinary-file',
-      sequence: 'ATGC',
-      length: 4,
-      circular: false,
-      annotations: [],
-    },
+    testSequenceRecord({ id: target.targetDocumentId, name: 'ordinary-file', sequence: 'ATGC' }),
     sourcePath
   );
   await writeFile(sourcePath, original);

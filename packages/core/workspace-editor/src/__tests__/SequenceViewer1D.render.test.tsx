@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { testSequenceRecord } from '@waypoint/sequence-utils/test-support';
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -128,12 +129,10 @@ describe('SequenceViewer1D — L1 render test (rubisco linear fixture)', () => {
 
   it('anchors transient preview layout geometry to the settled sequence while painting preview CDSs', async () => {
     const baseSequence = 'ATG'.repeat(48);
-    const settled: AnnotatedSequence = {
+    const settled: AnnotatedSequence = testSequenceRecord({
       id: 'settled',
       name: 'settled',
       sequence: baseSequence,
-      length: baseSequence.length,
-      circular: false,
       annotations: [
         {
           name: 'settled-cds',
@@ -144,7 +143,7 @@ describe('SequenceViewer1D — L1 render test (rubisco linear fixture)', () => {
           color: '#16a34a',
         },
       ],
-    };
+    });
     const preview: AnnotatedSequence = {
       ...settled,
       id: 'preview',

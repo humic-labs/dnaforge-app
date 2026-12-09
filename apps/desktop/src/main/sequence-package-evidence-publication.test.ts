@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { testSequenceRecord } from '@waypoint/sequence-utils/test-support';
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -43,14 +44,7 @@ beforeEach(async () => {
   await writeFile(
     productPath,
     serializeSequenceForInPlaceSave(
-      {
-        id: 'entity-id',
-        name: 'entity',
-        sequence: 'AACC',
-        length: 4,
-        circular: false,
-        annotations: [],
-      },
+      testSequenceRecord({ id: 'entity-id', name: 'entity', sequence: 'AACC' }),
       productPath
     )
   );

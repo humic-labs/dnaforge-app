@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { testSequenceRecord } from '@waypoint/sequence-utils/test-support';
 import { captureScreenTracks, morphScreenTracks } from './screen-track-morph';
 import { computeSequenceLayoutImpl } from './useSequenceLayout';
 import { computeLineTrackPositions, lineTrackBoundaries } from './line-track-layout';
@@ -162,14 +163,12 @@ it('retargets vertical accommodation from the presented bands without restarting
 });
 
 it('starts after idle and catches up a delayed vertical frame without extending the deadline', () => {
-  const sequence = {
+  const sequence = testSequenceRecord({
     id: 'idle',
     name: 'idle',
     sequence: 'N'.repeat(300),
-    length: 300,
-    circular: false,
     annotations: [{ name: 'gene', type: 'gene', start: 90, end: 180, direction: 1 as const }],
-  };
+  });
   const config = { ...DEFAULT_EDITOR_CONFIG, charsPerLine: 100 };
   const before = computeSequenceLayoutImpl(sequence, config);
   const target = computeSequenceLayoutImpl({ ...sequence, annotations: [] }, config);
@@ -748,14 +747,12 @@ it('keeps every circular row offset exact when two distant visible lanes morph',
 });
 
 it('preserves fractional offsets and the exact tail when separated gap changes cancel', () => {
-  const sequence = {
+  const sequence = testSequenceRecord({
     id: 'cancelled-gap-shifts',
     name: 'cancelled-gap-shifts',
     sequence: 'N'.repeat(5000),
-    length: 5000,
     circular: true,
-    annotations: [],
-  };
+  });
   const config = { ...DEFAULT_EDITOR_CONFIG, charsPerLine: 100, rowHeight: 17.25 };
   const target = computeSequenceLayoutImpl(sequence, config, 0, 5, [], false, [], 0, {
     firstRowIndex: 5,
@@ -792,14 +789,12 @@ it('preserves fractional offsets and the exact tail when separated gap changes c
 it.each([false, true])(
   'bounds row pitch when complementary strand visibility changes to %s',
   (visible) => {
-    const sequence = {
+    const sequence = testSequenceRecord({
       id: 'visibility',
       name: 'visibility',
       sequence: 'N'.repeat(3000),
-      length: 3000,
       circular: true,
-      annotations: [],
-    };
+    });
     const beforeConfig = {
       ...DEFAULT_EDITOR_CONFIG,
       charsPerLine: 100,
@@ -833,14 +828,12 @@ it.each([false, true])(
 it.each([false, true])(
   'smoothly changes row gaps and hidden ruler space when density becomes %s',
   (density) => {
-    const sequence = {
+    const sequence = testSequenceRecord({
       id: 'density',
       name: 'density',
       sequence: 'N'.repeat(3000),
-      length: 3000,
       circular: true,
-      annotations: [],
-    };
+    });
     const beforeConfig = {
       ...DEFAULT_EDITOR_CONFIG,
       charsPerLine: 100,

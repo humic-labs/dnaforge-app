@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { testSequenceRecord } from '@waypoint/sequence-utils/test-support';
 import { useSequenceStore } from './store';
 import { useAnnotationReviewStore } from './annotation-review-store';
 import {
@@ -37,14 +38,15 @@ describe('human annotation output review', () => {
     vi.clearAllMocks();
     useAnnotationReviewStore.getState().reset();
     useSequenceStore.getState().clearAll();
-    useSequenceStore.getState().setSequence(documentId, {
-      id: documentId,
-      name: 'sample',
-      sequence: 'ACGT',
-      length: 4,
-      circular: true,
-      annotations: [],
-    });
+    useSequenceStore.getState().setSequence(
+      documentId,
+      testSequenceRecord({
+        id: documentId,
+        name: 'sample',
+        sequence: 'ACGT',
+        circular: true,
+      })
+    );
     mocks.inspect.mockResolvedValue({
       targetDocumentId: documentId,
       targetDocumentRevision: 'before',

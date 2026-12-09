@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { testSequenceRecord } from '@waypoint/sequence-utils/test-support';
 
 import { useSequenceStore } from './store';
 import { persistSequenceDocument } from './persist-sequence-document';
@@ -31,14 +32,14 @@ describe('sequence save telemetry', () => {
     writeTextFile.mockResolvedValue(undefined);
     saveSequenceDocument.mockResolvedValue({ status: 'unbound' });
     exists.mockResolvedValue(false);
-    useSequenceStore.getState().setSequence(DOCUMENT_ID, {
-      id: DOCUMENT_ID,
-      name: 'private-construct',
-      sequence: 'ATGCATGC',
-      length: 8,
-      circular: false,
-      annotations: [],
-    });
+    useSequenceStore.getState().setSequence(
+      DOCUMENT_ID,
+      testSequenceRecord({
+        id: DOCUMENT_ID,
+        name: 'private-construct',
+        sequence: 'ATGCATGC',
+      })
+    );
   });
 
   it('records a saved edit with bucketed base counts and no sequence content', async () => {

@@ -1,4 +1,5 @@
 import { restoreSavedFileSource } from './saved-file-sources';
+import { testSequenceRecord } from '@waypoint/sequence-utils/test-support';
 import { mkdtemp, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
@@ -232,14 +233,7 @@ describe('sequence package publication authority', () => {
     const { root, packageRoot } = await packageDirectory();
     const productPath = join(packageRoot, 'record.gb');
     const firstContent = serializeSequenceForInPlaceSave(
-      {
-        id: 'record',
-        name: 'record',
-        sequence: 'AACC',
-        length: 4,
-        circular: false,
-        annotations: [],
-      },
+      testSequenceRecord({ id: 'record', name: 'record', sequence: 'AACC' }),
       productPath
     );
     const secondContent = serializeSequenceForInPlaceSave(

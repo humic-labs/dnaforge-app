@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { testSequenceRecord } from '@waypoint/sequence-utils/test-support';
 import {
   continuousWrapRowOffset,
   paintedWrapRowXOffset,
@@ -203,17 +204,15 @@ describe('ahead-of-wrap row geometry', () => {
   }
 
   it('never reserves less space than the annotations painted on the current wrap', () => {
-    const sequence = {
+    const sequence = testSequenceRecord({
       id: 'current-annotations',
       name: 'current-annotations',
       sequence: 'N'.repeat(300),
-      length: 300,
-      circular: false,
       annotations: [
         { name: 'a', type: 'gene', start: 1, end: 101, direction: 1 as const },
         { name: 'b', type: 'gene', start: 101, end: 200, direction: 1 as const },
       ],
-    };
+    });
     const config = {
       ...DEFAULT_EDITOR_CONFIG,
       charsPerLine: 100,
@@ -229,17 +228,15 @@ describe('ahead-of-wrap row geometry', () => {
   });
 
   it('reserves the requested zoom destination lanes before the current bases rewrap', () => {
-    const sequence = {
+    const sequence = testSequenceRecord({
       id: 'destination-annotations',
       name: 'destination-annotations',
       sequence: 'N'.repeat(300),
-      length: 300,
-      circular: false,
       annotations: [
         { name: 'a', type: 'gene', start: 1, end: 101, direction: 1 as const },
         { name: 'b', type: 'gene', start: 101, end: 200, direction: 1 as const },
       ],
-    };
+    });
     const config = {
       ...DEFAULT_EDITOR_CONFIG,
       charsPerLine: 100,
@@ -427,17 +424,15 @@ describe('ahead-of-wrap row geometry', () => {
   });
 
   it('predicts actual overlapping feature lanes and exact whole-document offsets', () => {
-    const sequence = {
+    const sequence = testSequenceRecord({
       id: 'predict',
       name: 'predict',
       sequence: 'N'.repeat(300),
-      length: 300,
-      circular: false,
       annotations: [
         { name: 'a', type: 'gene', start: 1, end: 101, direction: 1 as const },
         { name: 'b', type: 'gene', start: 101, end: 200, direction: 1 as const },
       ],
-    };
+    });
     const config = {
       ...DEFAULT_EDITOR_CONFIG,
       charsPerLine: 100,

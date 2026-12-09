@@ -1,4 +1,5 @@
 import { heldPromise as deferred } from '../../../test/fixtures/held-promise';
+import { testSequenceRecord } from '@waypoint/sequence-utils/test-support';
 import { webcrypto } from 'node:crypto';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -32,12 +33,10 @@ vi.mock('@waypoint/genome-renderer', () => ({
 const DOCUMENT = 'project:sequence:old-plasmid';
 const ID = `layer-${'a'.repeat(64)}`;
 const SECOND = `layer-${'d'.repeat(64)}`;
-const sequence: AnnotatedSequence = {
+const sequence: AnnotatedSequence = testSequenceRecord({
   id: 'old-plasmid',
   name: 'Old plasmid',
   sequence: 'ACGTACGT',
-  length: 8,
-  circular: false,
   annotations: [
     {
       name: 'geneA',
@@ -49,7 +48,7 @@ const sequence: AnnotatedSequence = {
       qualifiers: { locus_tag: ['locusA'] },
     },
   ],
-};
+});
 let layer: PublishedSequenceDataLayer;
 
 

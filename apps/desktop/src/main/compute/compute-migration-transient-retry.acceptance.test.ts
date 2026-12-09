@@ -1,4 +1,5 @@
 import * as fs from 'node:fs';
+import { testSequenceRecord } from '@waypoint/sequence-utils/test-support';
 import * as git from 'isomorphic-git';
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
@@ -464,14 +465,13 @@ it('preserves a foreign accepted scientific package at the intended recovery des
     .digest('hex');
   const targetRelativePath = `Recovered compute ${operationId.slice(0, 12)}`;
   const sequenceId = 'foreign-accepted-destination';
-  const product = serializeGenBank({
-    id: sequenceId,
-    name: 'Foreign accepted',
-    sequence: 'ACGTACGTACGT',
-    length: 12,
-    circular: false,
-    annotations: [],
-  });
+  const product = serializeGenBank(
+    testSequenceRecord({
+      id: sequenceId,
+      name: 'Foreign accepted',
+      sequence: 'ACGTACGTACGT',
+    })
+  );
   await submit({
     operationId: 'create-foreign-destination',
     expectedHead: store.read().head,

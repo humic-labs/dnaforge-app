@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { testSequenceRecord } from '@waypoint/sequence-utils/test-support';
 import { createFilesystemIpcEventFactory } from '../../test/fixtures/filesystem-ipc-window';
 import { mkdtemp, mkdir, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -210,14 +211,7 @@ beforeEach(async () => {
   await writeFile(
     sourcePath,
     serializeSequenceForInPlaceSave(
-      {
-        id: 'evidence-document',
-        name: 'Sequence',
-        sequence: 'AACC',
-        length: 4,
-        circular: false,
-        annotations: [],
-      },
+      testSequenceRecord({ id: 'evidence-document', name: 'Sequence', sequence: 'AACC' }),
       sourcePath
     )
   );

@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 import { act, cleanup, render } from '@testing-library/react';
+import { testSequenceRecord } from '@waypoint/sequence-utils/test-support';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { AnnotatedSequence } from '@waypoint/sequence-utils';
 import { SequenceViewer1D } from '../SequenceViewer1D';
@@ -55,14 +56,12 @@ describe('SequenceViewer1D CDS interaction outline', () => {
       direction: 1 as const,
       color: '#4F7FE8',
     };
-    const sequence: AnnotatedSequence = {
+    const sequence: AnnotatedSequence = testSequenceRecord({
       id: 'one-cds',
       name: 'one-cds',
       sequence: sequenceText,
-      length: sequenceText.length,
-      circular: false,
       annotations: [cds],
-    };
+    });
     const { container } = render(<SequenceViewer1D sequence={sequence} selectedAnnotation={cds} />);
     await act(async () => {
       await new Promise((r) => setTimeout(r, 0));
