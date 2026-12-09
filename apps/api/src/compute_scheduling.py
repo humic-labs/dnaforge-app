@@ -101,22 +101,6 @@ def read_current_thread_scheduling() -> SchedulingObservation:
     return observation
 
 
-def background_current_thread() -> None:
-    """Lower the priority of a dedicated background worker, never a shared pool."""
-    if sys.platform == "darwin":
-        _qos_controls().set(0x09, 0)  # QOS_CLASS_BACKGROUND
-    elif sys.platform.startswith("linux"):
-        os.setpriority(os.PRIO_PROCESS, threading.get_native_id(), 19)
-    elif sys.platform == "win32":
-        from ctypes import wintypes
-
-        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
-        kernel.GetCurrentThread.restype = wintypes.HANDLE
-        kernel.SetThreadPriority.argtypes = [wintypes.HANDLE, ctypes.c_int]
-        if not kernel.SetThreadPriority(kernel.GetCurrentThread(), -2):  # THREAD_PRIORITY_LOWEST
-            raise ctypes.WinError(ctypes.get_last_error())
-
-
 def prefer_current_thread() -> SchedulingObservation:
     observation = read_current_thread_scheduling()
     qos = observation["requestedQos"]

@@ -87,7 +87,6 @@ export * from './alignmentCoveragePreparationOperationResultEnvelopeStatus';
 export type * from './alignmentCoverageResult';
 export type * from './alignmentCoverageSubjectInput';
 export type * from './alignmentCoverageSubjectInputInputRevision';
-export type * from './alignmentCoverageSubjectInputViewInstanceId';
 export type * from './alignmentCoverageSubmission';
 export type * from './alignmentHealth200';
 export type * from './alignmentIndexPreparationOperationResultEnvelope';

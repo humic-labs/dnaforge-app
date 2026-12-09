@@ -33,7 +33,6 @@ from src.operations import (
     ClientChannel,
     InputRevisionMismatch,
     ManagedOperationService,
-    OperationCanceled,
     OperationPrincipal,
     OperationState,
 )
@@ -191,23 +190,6 @@ def test_audit_projection_hashes_paths_and_agent_input_is_identifier_only():
         "assembly_id": "assembly-grch38",
         "track_id": "track-42",
     }
-
-
-def test_view_owns_separate_operation_for_same_coverage():
-    explicit = _submission("explicit")
-
-    def view(view_id):
-        subject = explicit.subject.model_copy(update={"view_instance_id": view_id})
-        return prepare_alignment_coverage_submission(
-            explicit.model_copy(update={"subject": subject})
-        ).subject
-
-    original = prepare_alignment_coverage_submission(explicit).subject
-    first = view("one")
-    second = view("two")
-    assert len({item.subject_id for item in [original, first, second]}) == 3
-    assert first == view("one")
-    assert first.input_revision == second.input_revision == original.input_revision
 
 
 @pytest.mark.asyncio
@@ -413,11 +395,9 @@ async def test_changed_input_does_not_join_and_terminal_work_requires_a_new_atte
     async def unused(_value, _cancel):
         raise AssertionError("an unrelated managed executor must not run")
 
-    async def coverage_executor(value, cancel):
+    async def coverage_executor(value, _cancel):
         entered.set()
         await release.wait()
-        if cancel.is_set():
-            raise OperationCanceled("view closed")
         return AlignmentCoverageResult(
             chroms=[
                 {"chrom": chrom, "present": True, "built": True}
@@ -455,7 +435,7 @@ async def test_changed_input_does_not_join_and_terminal_work_requires_a_new_atte
         assert changed.state == OperationState.QUEUED
 
         running_cancel = await service.request_cancel(human, first.id)
-        assert running_cancel.disposition == "accepted"
+        assert running_cancel.disposition == "unavailable"
         queued_cancel = await service.request_cancel(human, changed.id)
         assert queued_cancel.disposition == "accepted"
         assert queued_cancel.snapshot.state == OperationState.CANCELED
@@ -464,7 +444,7 @@ async def test_changed_input_does_not_join_and_terminal_work_requires_a_new_atte
         settled = await asyncio.wait_for(
             service.wait_for_terminal(human, first.id), timeout=1
         )
-        assert settled.state == OperationState.CANCELED
+        assert settled.state == OperationState.SUCCEEDED
 
         retry = await service.start(
             human,
@@ -530,9 +510,7 @@ async def test_executor_keeps_the_existing_pool_source_checks_and_readiness_orac
             index_path,
             reference_fasta,
             force,
-            check_cancelled,
         ):
-            check_cancelled()
             assert chroms == ["chr1", "chr2"]
             assert index_path == "/fixtures/sample.bam.bai"
             assert reference_fasta is None

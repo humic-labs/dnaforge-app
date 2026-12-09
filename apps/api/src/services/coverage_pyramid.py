@@ -36,7 +36,7 @@ import tempfile
 import threading
 import time
 from collections import OrderedDict
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Callable, Iterator, Literal, Optional, TypedDict
@@ -48,11 +48,10 @@ except ImportError:  # pragma: no cover - dna-coverage is not packaged on Window
 
 import numpy as np
 
-from ..compute_scheduling import background_current_thread
+from ..compute_scheduling import prefer_current_thread
 from .dna_coverage_shellout import (
     DnaCoverageError,
     DnaCoverageNotFoundError,
-    coverage_base_layer_contract,
     coverage_engine_identity,
     run_build_base_layer,
     run_coverage_tile,
@@ -82,22 +81,7 @@ _DEFAULT_CACHE_SUBDIR = "waypoint-coverage-pyramid"
 _LEGACY_CACHE_CONTRACT_TOKEN = (
     "coverage-pyramid-v5-fine8bp-bam-index-reference-contract"
 )
-_V7_CONTRACT = "coverage-pyramid-v7-aligned-query-bases"
-_CACHE_CONTRACT_TOKEN = _V7_CONTRACT
-# Before semantic cache keys, these released schema-2 binaries formed part of
-# the filename. Compute the full historical key (including source generation)
-# to read an existing layer in place. A matching chromosome/size is insufficient.
-_V7_RELEASE_HELPER_ENGINES = tuple(
-    f"dna-coverage:schema-2:sha256-{digest}"
-    for digest in (
-        # 0.10.0 macOS arm64 and x86_64
-        "e571c3e198034285689e92b150a8e374ea7aeeced4e436880ebfe0698b18e269",
-        "d6e4b9d9af704d42cf70ba3cc1bc516debbc319027367fde725b0216944d77b6",
-        # 0.10.1 macOS arm64 and x86_64
-        "1c8cc8d69a84a628e753a1faf564605d714d651efa3cc40d4c27ecaebe77a419",
-        "2abb2ba3dc3b559b158c8d7161fbdfe563b2f72f7b7f96f1fe7bedce06ee44c2",
-    )
-)
+_CACHE_CONTRACT_TOKEN = "coverage-pyramid-v7-aligned-query-bases"
 _MANIFEST_VERSION = 1
 _BASE_LAYER_LOCKS_GUARD = threading.Lock()
 
@@ -109,6 +93,8 @@ class _BaseLayerLockOwner:
 
 
 _BASE_LAYER_LOCKS: dict[str, _BaseLayerLockOwner] = {}
+_PRECOMPUTE_WORKERS_ENV = "WAYPOINT_COVERAGE_PRECOMPUTE_WORKERS"
+_HTSLIB_THREADS_ENV = "WAYPOINT_COVERAGE_HTSLIB_THREADS"
 _BASE_LAYER_MEMORY_CACHE_BYTES_ENV = "WAYPOINT_COVERAGE_BASE_LAYER_MEMORY_CACHE_BYTES"
 _BASE_LAYER_MEMORY_CACHE_DEFAULT_BYTES = 128 * 1024 * 1024
 _BASE_LAYER_MEMORY_CACHE_GUARD = threading.Lock()
@@ -207,9 +193,7 @@ def _cache_dir() -> Path:
 
 
 @contextmanager
-def _base_layer_lock(
-    cache_path: Path, check_cancelled: Callable[[], None] | None = None
-) -> Iterator[None]:
+def _base_layer_lock(cache_path: Path) -> Iterator[None]:
     """One cold-build lock per immutable artifact path, across app processes."""
     key = str(cache_path)
     with _BASE_LAYER_LOCKS_GUARD:
@@ -219,36 +203,49 @@ def _base_layer_lock(
             _BASE_LAYER_LOCKS[key] = owner
         owner.users += 1
     try:
-        while not owner.lock.acquire(timeout=0.1):
-            if check_cancelled is not None:
-                check_cancelled()
-        try:
+        with owner.lock:
             lock_path = cache_path.with_suffix(cache_path.suffix + ".lock")
             lock_path.parent.mkdir(parents=True, exist_ok=True)
             with lock_path.open("a+b") as handle:
                 if fcntl is not None:
-                    while True:
-                        try:
-                            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-                            break
-                        except BlockingIOError:
-                            if check_cancelled is not None:
-                                check_cancelled()
-                            time.sleep(0.1)
+                    fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
                 try:
-                    if check_cancelled is not None:
-                        check_cancelled()
                     yield
                 finally:
                     if fcntl is not None:
                         fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
-        finally:
-            owner.lock.release()
     finally:
         with _BASE_LAYER_LOCKS_GUARD:
             owner.users -= 1
             if owner.users == 0 and _BASE_LAYER_LOCKS.get(key) is owner:
                 _BASE_LAYER_LOCKS.pop(key, None)
+
+
+def _coverage_precompute_workers(chrom_count: int) -> int:
+    if chrom_count <= 1:
+        return 1
+    raw = os.environ.get(_PRECOMPUTE_WORKERS_ENV)
+    if raw is not None:
+        try:
+            return max(1, min(chrom_count, int(raw)))
+        except ValueError:
+            return 1
+    if not use_rust_coverage():
+        return 1
+    cpu_count = os.cpu_count() or 2
+    return max(1, min(chrom_count, 4, cpu_count))
+
+
+def _coverage_htslib_threads() -> int:
+    raw = os.environ.get(_HTSLIB_THREADS_ENV)
+    if raw is not None:
+        try:
+            return max(1, int(raw))
+        except ValueError:
+            return 1
+    cpu_count = os.cpu_count() or 2
+    chromosome_workers = _coverage_precompute_workers(24)
+    return max(1, min(4, cpu_count // chromosome_workers))
 
 
 def _base_layer_memory_cache_max_bytes() -> int:
@@ -316,13 +313,20 @@ def _base_layer_key(
     bam_signature: str,
     reference_signature: str,
     chrom: str,
-    engine_identity: str,
 ) -> str:
     """Stable sha1 over semantic data, engine, contract, and chromosome.
 
     The BAI/CSI is validated access metadata, not scientific output identity.
     Swapping an equivalent index must not force a 122 GiB BAM rebuild.
     """
+    if use_rust_coverage():
+        try:
+            engine_identity = coverage_engine_identity()
+        except (DnaCoverageError, OSError, RuntimeError):
+
+            engine_identity = "dna-coverage:unavailable"
+    else:
+        engine_identity = "python-window-base-layer"
     parts = "\x00".join(
         [
             _CACHE_CONTRACT_TOKEN,
@@ -368,41 +372,10 @@ def _base_layer_cache_path(
     try:
         bam_signature = _local_path_signature(resolved, "bam")
         reference_signature = _local_path_signature(resolved_reference, "reference")
-        directory = _cache_dir()
-    except (OSError, RuntimeError):
+        key = _base_layer_key(bam_signature, reference_signature, chrom)
+    except (OSError, RuntimeError, DnaCoverageError):
         return None
-
-    def path_for(engine: str) -> Path:
-        key = _base_layer_key(bam_signature, reference_signature, chrom, engine)
-        return directory / f"{key}.npy"
-
-    if not use_rust_coverage():
-        return path_for("python-window-base-layer")
-    try:
-        exact_engine = coverage_engine_identity()
-    except (DnaCoverageError, OSError, RuntimeError):
-        return path_for("dna-coverage:unavailable")
-    if exact_engine in _V7_RELEASE_HELPER_ENGINES:
-        helper_contract = _V7_CONTRACT
-    elif ":sha256-" in exact_engine:
-        helper_contract = coverage_base_layer_contract(exact_engine)
-    else:
-        helper_contract = None
-    if helper_contract != _CACHE_CONTRACT_TOKEN:
-        # An unknown or custom helper can still reuse its own exact output.
-        return path_for(exact_engine)
-    schema = exact_engine.partition(":sha256-")[0]
-    canonical = path_for(schema)
-    if canonical.is_file():
-        return canonical
-    historical_engines = [exact_engine]
-    if helper_contract == _V7_CONTRACT:
-        historical_engines.extend(_V7_RELEASE_HELPER_ENGINES)
-    for engine in dict.fromkeys(historical_engines):
-        historical = path_for(engine)
-        if historical.is_file():
-            return historical
-    return canonical
+    return _cache_dir() / f"{key}.npy"
 
 
 def _legacy_cache_dirs() -> list[Path]:
@@ -915,7 +888,6 @@ def _build_base_layer(
     resolved_reference: Optional[str],
     chrom: str,
     chrom_len: int,
-    check_cancelled: Callable[[], None] | None = None,
 ) -> tuple[np.ndarray, Optional[int]]:
     if (
         use_rust_coverage()
@@ -929,7 +901,6 @@ def _build_base_layer(
                 bam_path=Path(resolved),
                 chrom=chrom,
                 out_path=Path(tmp_name),
-                check_cancelled=check_cancelled,
                 base_bins=BASE_BINS,
                 window_bp=WINDOW_BP,
                 index_path=Path(resolved_index) if resolved_index is not None else None,
@@ -949,28 +920,6 @@ def _build_base_layer(
             except OSError:
                 pass
 
-    # The sidecar's general executor serves interactive work. Lower the QoS on
-    # a dedicated thread so later tasks never inherit this build's priority.
-    with ThreadPoolExecutor(max_workers=1, initializer=background_current_thread) as background:
-        return background.submit(
-            _build_python_base_layer,
-            resolved,
-            resolved_index,
-            resolved_reference,
-            chrom,
-            chrom_len,
-            check_cancelled,
-        ).result()
-
-
-def _build_python_base_layer(
-    resolved: str,
-    resolved_index: Optional[str],
-    resolved_reference: Optional[str],
-    chrom: str,
-    chrom_len: int,
-    check_cancelled: Callable[[], None] | None,
-) -> tuple[np.ndarray, int]:
     base = np.zeros(BASE_BINS, dtype=np.float32)
     aligned_base_count = 0
 
@@ -981,15 +930,11 @@ def _build_python_base_layer(
     with _open_alignment(resolved, resolved_index, resolved_reference) as bam:
         win_start = 0
         while win_start < chrom_len:
-            if check_cancelled is not None:
-                check_cancelled()
             win_end = min(win_start + window, chrom_len)
             wlen = win_end - win_start
 
             delta = np.zeros(wlen + 1, dtype=np.int32)
-            for idx, r in enumerate(bam.fetch(chrom, win_start, win_end)):
-                if idx % 1024 == 0 and check_cancelled is not None:
-                    check_cancelled()
+            for r in bam.fetch(chrom, win_start, win_end):
                 if (
                     r.is_unmapped
                     or r.is_secondary
@@ -1028,7 +973,6 @@ def _build_base_layer_to_path(
     chrom: str,
     chrom_len: int,
     out_path: Path,
-    check_cancelled: Callable[[], None] | None = None,
 ) -> tuple[CoverageProvenance, float, Optional[int]]:
     """Build a resident base layer directly at its cache path.
 
@@ -1049,8 +993,7 @@ def _build_base_layer_to_path(
                 out_path=out_path,
                 base_bins=BASE_BINS,
                 window_bp=WINDOW_BP,
-                threads=1,
-                check_cancelled=check_cancelled,
+                threads=_coverage_htslib_threads(),
                 index_path=Path(resolved_index) if resolved_index is not None else None,
                 reference_fasta=(
                     Path(resolved_reference) if resolved_reference is not None else None
@@ -1071,7 +1014,6 @@ def _build_base_layer_to_path(
         resolved_reference,
         chrom,
         chrom_len,
-        **({"check_cancelled": check_cancelled} if check_cancelled is not None else {}),
     )
     _atomic_write_npy(out_path, base)
     _load_cached_base_layer(out_path)
@@ -1329,7 +1271,6 @@ def _load_or_build_base_layer(
     index_path: Optional[str],
     reference_fasta: Optional[str],
     no_cache: bool,
-    check_cancelled: Callable[[], None] | None = None,
 ) -> tuple[np.ndarray, int]:
     """Return (base_layer, chrom_len). Persisted per (file, chrom); computed once."""
     resolved = _resolve_bam_path(bam_path)
@@ -1359,7 +1300,7 @@ def _load_or_build_base_layer(
 
     if cache_path is not None:
 
-        with _base_layer_lock(cache_path, check_cancelled):
+        with _base_layer_lock(cache_path):
             _adopt_legacy_base_layer(
                 cache_path,
                 resolved=resolved,
@@ -1374,16 +1315,14 @@ def _load_or_build_base_layer(
                 except (OSError, ValueError):
                     pass
             try:
-                with _base_layer_lock(_cache_dir() / ".build-base", check_cancelled):
-                    provenance, max_depth, aligned_base_count = _build_base_layer_to_path(
-                        resolved,
-                        resolved_index,
-                        resolved_reference,
-                        chrom,
-                        chrom_len,
-                        cache_path,
-                        check_cancelled,
-                    )
+                provenance, max_depth, aligned_base_count = _build_base_layer_to_path(
+                    resolved,
+                    resolved_index,
+                    resolved_reference,
+                    chrom,
+                    chrom_len,
+                    cache_path,
+                )
                 _write_base_layer_manifest(
                     cache_path,
                     chrom=chrom,
@@ -1394,17 +1333,19 @@ def _load_or_build_base_layer(
                 )
                 return _load_cached_base_layer(cache_path), chrom_len
             except OSError:
-                pass  # Preserve the in-memory fallback on cache write failure.
+                base, _aligned_base_count = _build_base_layer(
+                    resolved, resolved_index, resolved_reference, chrom, chrom_len
+                )
+                return base, chrom_len
 
-    with _base_layer_lock(_cache_dir() / ".build-base", check_cancelled):
-        base, _aligned_base_count = _build_base_layer(
-            resolved,
-            resolved_index,
-            resolved_reference,
-            chrom,
-            chrom_len,
-            **({"check_cancelled": check_cancelled} if check_cancelled is not None else {}),
-        )
+    base, _aligned_base_count = _build_base_layer(
+        resolved, resolved_index, resolved_reference, chrom, chrom_len
+    )
+    if cache_path is not None:
+        try:
+            _atomic_write_npy(cache_path, base)
+        except OSError:
+            pass
     return base, chrom_len
 
 
@@ -1516,7 +1457,6 @@ def coverage_pyramid_precompute(
     index_path: Optional[str] = None,
     reference_fasta: Optional[str] = None,
     force: bool = False,
-    check_cancelled: Callable[[], None] | None = None,
 ) -> list[CoveragePyramidPrecomputeResult]:
     """Build exact resident coverage pyramids for the requested chromosomes.
 
@@ -1540,8 +1480,6 @@ def coverage_pyramid_precompute(
         }
 
     def precompute_one(chrom: str) -> CoveragePyramidPrecomputeResult:
-        if check_cancelled is not None:
-            check_cancelled()
         if chrom not in refs:
             return {
                 "chrom": chrom,
@@ -1566,7 +1504,7 @@ def coverage_pyramid_precompute(
                 "reason": "cache unavailable",
             }
 
-        with _base_layer_lock(cache_path, check_cancelled):
+        with _base_layer_lock(cache_path):
             stale_reason: str | None = None
             adopted_from: str | None = None
             if not force and not cache_path.is_file():
@@ -1631,16 +1569,14 @@ def coverage_pyramid_precompute(
                     stale_reason = str(exc)
 
             started = time.perf_counter()
-            with _base_layer_lock(_cache_dir() / ".build-base", check_cancelled):
-                provenance, max_depth, aligned_base_count = _build_base_layer_to_path(
-                    resolved,
-                    resolved_index,
-                    resolved_reference,
-                    chrom,
-                    chrom_len,
-                    cache_path,
-                    check_cancelled,
-                )
+            provenance, max_depth, aligned_base_count = _build_base_layer_to_path(
+                resolved,
+                resolved_index,
+                resolved_reference,
+                chrom,
+                chrom_len,
+                cache_path,
+            )
             _write_base_layer_manifest(
                 cache_path,
                 chrom=chrom,
@@ -1674,7 +1610,25 @@ def coverage_pyramid_precompute(
                 result["reason"] = f"rebuilt invalid cache: {stale_reason}"
             return result
 
-    return [precompute_one(chrom) for chrom in chroms]
+    out: list[CoveragePyramidPrecomputeResult | None] = [None] * len(chroms)
+    workers = _coverage_precompute_workers(len(chroms))
+    if workers <= 1:
+        for index, chrom in enumerate(chroms):
+            out[index] = precompute_one(chrom)
+    else:
+        with ThreadPoolExecutor(
+            max_workers=workers,
+            thread_name_prefix="coverage-precompute",
+            initializer=prefer_current_thread,
+        ) as executor:
+            futures = {
+                executor.submit(precompute_one, chrom): index
+                for index, chrom in enumerate(chroms)
+            }
+            for future in as_completed(futures):
+                out[futures[future]] = future.result()
+
+    return [row for row in out if row is not None]
 
 
 def coverage_tile(
@@ -1760,7 +1714,6 @@ def coverage_tile(
         index_path=index_path,
         reference_fasta=reference_fasta,
         no_cache=no_cache,
-        **({"check_cancelled": check_cancelled} if check_cancelled is not None else {}),
     )
     return _coverage_tile_from_base_layer(
         chrom=chrom,

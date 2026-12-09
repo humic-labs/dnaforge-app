@@ -22,6 +22,7 @@ import {
   requireReadableAlignmentIndex,
   type AlignmentReferenceIdentity,
 } from '../alignment-header-client';
+import { startAlignmentCoverageOperation } from '../alignment-coverage-operation-client';
 import { remoteAlignmentHeaderSource } from '../pileup-source';
 import {
   attachAlignedReadRequest,
@@ -642,6 +643,7 @@ export function useBamTrackImport(genome: BamTrackGenome): BamTrackImportControl
       if (requests.length === 0) return;
       let added = 0;
       let indexed = 0;
+      let coverageQueued = 0;
       const duplicates: string[] = [];
       const errors: string[] = [];
 
@@ -685,7 +687,27 @@ export function useBamTrackImport(genome: BamTrackGenome): BamTrackImportControl
           });
           if (attached.indexCreated) indexed += 1;
           if (attached.status === 'duplicate') duplicates.push(name);
-          else added += 1;
+          else {
+            added += 1;
+            if (attached.coverage) {
+              coverageQueued += 1;
+              void attached.coverage
+                .then(() => {
+                  setNotice({
+                    kind: 'success',
+                    text: `Coverage preparation started for ${name}. Follow it in Jobs.`,
+                  });
+                })
+                .catch((error) => {
+                  setNotice({
+                    kind: 'error',
+                    text: `${name} was added, but overview coverage could not be started: ${
+                      error instanceof Error ? error.message : String(error)
+                    }`,
+                  });
+                });
+            }
+          }
         } catch (error) {
           errors.push(`${name}: ${error instanceof Error ? error.message : String(error)}`);
         } finally {
@@ -698,6 +720,7 @@ export function useBamTrackImport(genome: BamTrackGenome): BamTrackImportControl
       const messages: string[] = [];
       if (indexed > 0) messages.push(`Indexed ${indexed} BAM file${indexed === 1 ? '' : 's'}.`);
       if (added > 0) messages.push(`Added ${added} aligned-read track${added === 1 ? '' : 's'}.`);
+      if (coverageQueued > 0) messages.push('Preparing overview coverage in the background.');
       if (duplicates.length > 0) messages.push(`Already added: ${duplicates.join(', ')}.`);
       if (errors.length > 0) messages.push(errors.join(' '));
       setNotice({
@@ -1285,8 +1308,31 @@ export function useBamTrackImport(genome: BamTrackGenome): BamTrackImportControl
         setProgress(null);
         setNotice({
           kind: 'success',
-          text: `Repaired ${lane.dataset.label}.`,
+          text: `Repaired ${lane.dataset.label}. Preparing overview coverage in the background.`,
         });
+        if (prepared.generation && prepared.indexPath)
+          void startAlignmentCoverageOperation({
+            assemblyId: genome.assemblyId,
+            bamPath: prepared.bamPath,
+            indexPath: prepared.indexPath,
+            referencePath: prepared.referencePath,
+            sourceGeneration: prepared.generation,
+            chroms: genome.references.map((reference) => reference.name),
+          })
+            .then(() => {
+              setNotice({
+                kind: 'success',
+                text: `Coverage preparation started for ${lane.dataset.label}. Follow it in Jobs.`,
+              });
+            })
+            .catch((error) => {
+              setNotice({
+                kind: 'error',
+                text: `${lane.dataset.label} was repaired, but overview coverage could not be started: ${
+                  error instanceof Error ? error.message : String(error)
+                }`,
+              });
+            });
       } catch (error) {
         setBusy(null);
         setProgress(null);

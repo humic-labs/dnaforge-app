@@ -364,7 +364,7 @@ def test_coverage_pyramid_precompute_preserves_unverified_legacy_artifact_and_re
     legacy_bytes = legacy_path.read_bytes()
     builds = []
 
-    def rebuild(_resolved, _index, _reference, _chrom, _length, out_path, check_cancelled=None):
+    def rebuild(_resolved, _index, _reference, _chrom, _length, out_path):
         builds.append(out_path)
         np.save(
             out_path, np.full(cp.BASE_BINS, 5, dtype=np.float32), allow_pickle=False
@@ -387,7 +387,7 @@ def test_coverage_pyramid_precompute_preserves_unverified_legacy_artifact_and_re
     assert np.load(current_path, allow_pickle=False)[0] == 5
 
 
-def test_coverage_pyramid_precompute_builds_serially_in_request_order(
+def test_coverage_pyramid_precompute_parallelizes_rust_builds_in_request_order(
     monkeypatch, tmp_path
 ):
     from src.services import coverage_pyramid as cp
@@ -409,10 +409,8 @@ def test_coverage_pyramid_precompute_builds_serially_in_request_order(
     fake_bam = tmp_path / "reads.bam"
     fake_bam.write_bytes(b"fake-bam")
     calls = []
-    monkeypatch.setattr(cp, "BASE_BINS", 64)
 
     def rust_build(**kwargs):
-        assert kwargs.get("threads", 1) == 1
         calls.append(kwargs["chrom"])
         np.save(
             kwargs["out_path"],
@@ -444,7 +442,7 @@ def test_coverage_pyramid_precompute_builds_serially_in_request_order(
     built = cp.coverage_pyramid_precompute(str(fake_bam), ["chrC", "chrA", "chrB"])
 
     assert [row["chrom"] for row in built] == ["chrC", "chrA", "chrB"]
-    assert calls == ["chrC", "chrA", "chrB"]
+    assert set(calls) == {"chrA", "chrB", "chrC"}
     assert all(row["present"] is True for row in built)
     assert all(row["provenance"]["method"] == "rust-htslib-base-layer" for row in built)
 

@@ -92,9 +92,7 @@ def test_coverage_precompute_route_builds_resident_cache(monkeypatch, tmp_path):
         index_path: str | None,
         reference_fasta: str | None,
         force: bool,
-        check_cancelled: Callable[[], None],
     ):
-        check_cancelled()
         assert bam_path == str(tmp_path / "HG002.bam")
         assert chroms == ["chr1", "chr11"]
         assert index_path == str(tmp_path / "HG002.bam.bai")

@@ -542,7 +542,7 @@ describe('useBamTrackImport', () => {
     ]);
     expect(result.current.notice).toEqual({
       kind: 'success',
-      text: 'Added 2 aligned-read tracks.',
+      text: 'Coverage preparation started for normal.bam. Follow it in Jobs.',
     });
   });
 
@@ -1018,7 +1018,7 @@ describe('useBamTrackImport', () => {
     expect(new Set(lanes.map((lane) => lane.dataset.trackId)).size).toBe(2);
     expect(result.current.notice).toEqual({
       kind: 'success',
-      text: 'Added 1 aligned-read track.',
+      text: 'Coverage preparation started for normal.bam. Follow it in Jobs.',
     });
   });
 
@@ -1059,7 +1059,15 @@ describe('useBamTrackImport', () => {
       bamPath: '/data/unindexed.bam',
       indexPath: '/data/unindexed.bam.bai',
     });
-    expect(startAlignmentCoverageOperation).not.toHaveBeenCalled();
+    expect(startAlignmentCoverageOperation).toHaveBeenCalledWith({
+      assemblyId: 'grch38',
+      bamPath: '/canonical/data/unindexed.bam',
+      indexPath: '/canonical/data/unindexed.bam.bai',
+      sourceGeneration: expect.objectContaining({
+        contract: 'aligned-read-source-generation.v1',
+      }),
+      chroms: GENOME.references.map((reference) => reference.name),
+    });
     expect(useLaneContractStore.getState().lanesForOwner('tab')[0]?.dataset.source).toMatchObject({
       bamPath: '/canonical/data/unindexed.bam',
       indexPath: '/canonical/data/unindexed.bam.bai',
@@ -1084,7 +1092,7 @@ describe('useBamTrackImport', () => {
     });
     expect(result.current.notice).toEqual({
       kind: 'success',
-      text: 'Indexed 1 BAM file. Added 1 aligned-read track.',
+      text: 'Coverage preparation started for unindexed.bam. Follow it in Jobs.',
     });
   });
 
@@ -1137,6 +1145,23 @@ describe('useBamTrackImport', () => {
     expect(useLaneContractStore.getState().lanesForOwner('tab')).toHaveLength(0);
   });
 
+  it('keeps the validated lane mounted and reports a background preparation failure', async () => {
+    mockDialogOpen.mockResolvedValue('/data/no-coverage.bam');
+    vi.mocked(readAlignmentHeader).mockResolvedValue(readableHeader());
+    vi.mocked(startAlignmentCoverageOperation).mockRejectedValue(
+      new Error('Coverage could not be prepared for chr2 (chrom not in BAM).')
+    );
+    const { result } = renderHook(() => useBamTrackImport(GENOME));
+
+    await act(async () => result.current.addFiles(['/data/no-coverage.bam']));
+
+    expect(useLaneContractStore.getState().lanesForOwner('tab')).toHaveLength(1);
+    expect(result.current.notice).toEqual({
+      kind: 'error',
+      text: 'no-coverage.bam was added, but overview coverage could not be started: Coverage could not be prepared for chr2 (chrom not in BAM).',
+    });
+  });
+
   it('rejects a same-name chromosome from the wrong assembly before coverage preparation', async () => {
     mockDialogOpen.mockResolvedValue('/data/grch37.bam');
     vi.mocked(readAlignmentHeader).mockResolvedValue({
@@ -1156,6 +1181,43 @@ describe('useBamTrackImport', () => {
       kind: 'error',
       text: 'grch37.bam: BAM is incompatible with GRCh38: reference "chr1" is 999 bp in the BAM, expected 1000 bp.',
     });
+  });
+
+  it('mounts the validated lane before background coverage preparation has completed', async () => {
+    mockDialogOpen.mockResolvedValue('/data/cold.bam');
+    vi.mocked(readAlignmentHeader).mockResolvedValue(readableHeader());
+    let finishCoverage!: () => void;
+    vi.mocked(startAlignmentCoverageOperation).mockReturnValue(
+      new Promise((resolve) => {
+        finishCoverage = () => resolve(undefined as never);
+      })
+    );
+    const { result } = renderHook(() => useBamTrackImport(GENOME));
+
+    let importPromise!: Promise<void>;
+    act(() => {
+      importPromise = result.current.addFiles(['/data/cold.bam']);
+    });
+    await act(async () => {
+      await vi.waitFor(() =>
+        expect(useLaneContractStore.getState().lanesForOwner('tab')).toHaveLength(1)
+      );
+    });
+
+    expect(useLaneContractStore.getState().lanesForOwner('tab')).toHaveLength(1);
+    expect(result.current.busy).toBeNull();
+    expect(result.current.progress).toBeNull();
+    expect(result.current.notice).toEqual({
+      kind: 'success',
+      text: 'Added 1 aligned-read track. Preparing overview coverage in the background.',
+    });
+
+    finishCoverage();
+    await act(async () => importPromise);
+
+    expect(useLaneContractStore.getState().lanesForOwner('tab')).toHaveLength(1);
+    expect(result.current.busy).toBeNull();
+    expect(result.current.progress).toBeNull();
   });
 
   it('attaches a CRAM with its readable index and explicitly selected reference FASTA', async () => {
@@ -1186,7 +1248,16 @@ describe('useBamTrackImport', () => {
         contract: 'aligned-read-source-generation.v1',
       }),
     });
-    expect(startAlignmentCoverageOperation).not.toHaveBeenCalled();
+    expect(startAlignmentCoverageOperation).toHaveBeenCalledWith({
+      assemblyId: 'grch38',
+      bamPath: '/canonical/data/NA12718.final.cram',
+      indexPath: '/canonical/data/NA12718.final.cram.crai',
+      referencePath: '/canonical/references/GRCh38.fa',
+      sourceGeneration: expect.objectContaining({
+        contract: 'aligned-read-source-generation.v1',
+      }),
+      chroms: GENOME.references.map((reference) => reference.name),
+    });
     expect(useLaneContractStore.getState().lanesForOwner('tab')[0]?.dataset.source).toMatchObject({
       bamPath: '/canonical/data/NA12718.final.cram',
       indexPath: '/canonical/data/NA12718.final.cram.crai',
@@ -1268,7 +1339,7 @@ describe('useBamTrackImport', () => {
     expect(result.current.lastOperation).toBe('repair');
     expect(result.current.notice).toEqual({
       kind: 'success',
-      text: 'Repaired Tumor reads.',
+      text: 'Coverage preparation started for Tumor reads. Follow it in Jobs.',
     });
   });
 

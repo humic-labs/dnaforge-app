@@ -679,19 +679,6 @@
             "minLength": 1,
             "title": "Scope Id",
             "type": "string"
-          },
-          "view_instance_id": {
-            "anyOf": [
-              {
-                "maxLength": 128,
-                "minLength": 1,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "View Instance Id"
           }
         },
         "required": [

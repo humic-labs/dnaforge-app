@@ -6,7 +6,6 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { AlignmentCoverageSubjectInputInputRevision } from './alignmentCoverageSubjectInputInputRevision';
-import type { AlignmentCoverageSubjectInputViewInstanceId } from './alignmentCoverageSubjectInputViewInstanceId';
 
 export interface AlignmentCoverageSubjectInput {
   input_revision?: AlignmentCoverageSubjectInputInputRevision;
@@ -15,5 +14,4 @@ export interface AlignmentCoverageSubjectInput {
    * @maxLength 512
    */
   scope_id: string;
-  view_instance_id?: AlignmentCoverageSubjectInputViewInstanceId;
 }

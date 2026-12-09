@@ -436,7 +436,7 @@ def test_load_or_build_base_layer_writes_directly_and_records_rust_provenance(
     expected_out = cache_dir / "direct.npy"
     build_calls: list[tuple[str, object]] = []
 
-    def fake_build_to_path(resolved, resolved_index, resolved_reference, chrom, chrom_len, out_path, check_cancelled=None):
+    def fake_build_to_path(resolved, resolved_index, resolved_reference, chrom, chrom_len, out_path):
         del resolved, resolved_index, resolved_reference, chrom, chrom_len
         build_calls.append(("to_path", out_path))
         cp._atomic_write_npy(out_path, np.array([1.0, 2.0, 3.0, 4.0], dtype=np.float32))
