@@ -5,7 +5,7 @@ import {
 import { MenuRow, useMenu } from '@waypoint/ui-components';
 import { isReferenceCreationTool } from '../../features/ai/references/constants';
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type {
   CSSProperties,
   KeyboardEvent as ReactKeyboardEvent,
@@ -621,7 +621,11 @@ function AskAiPickerDraft({
   );
 }
 
-function AskAiPickerPreviewMessage({ message }: { message: DBMessage }) {
+const AskAiPickerPreviewMessage = memo(function AskAiPickerPreviewMessage({
+  message,
+}: {
+  message: DBMessage;
+}) {
   if (message.role === 'user') {
     return (
       <div
@@ -687,7 +691,7 @@ function AskAiPickerPreviewMessage({ message }: { message: DBMessage }) {
     );
   }
   return null;
-}
+});
 
 function TargetRow({
   testId,
