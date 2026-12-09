@@ -1,4 +1,11 @@
+import { join as joinPath, resolve as resolvePath } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+interface CommandResult {
+  stdout: string;
+  stderr?: string;
+  error?: string;
+}
 
 interface ExecFileScript {
   which?: Record<string, string | string[] | null>;
@@ -13,7 +20,7 @@ interface ExecFileScript {
     }
   >;
   securityFound?: boolean;
-  commands?: Record<string, { stdout: string; stderr?: string; error?: string }>;
+  commands?: Record<string, CommandResult | ((opts: unknown) => CommandResult)>;
   calls?: Array<{ cmd: string; args: readonly string[]; opts: unknown }>;
 }
 interface FsScript {
@@ -69,7 +76,8 @@ const execFileMock = (
     return;
   }
   const key = [cmd, ...args].join(' ');
-  const result = script.exec.commands?.[key];
+  const entry = script.exec.commands?.[key];
+  const result = typeof entry === 'function' ? entry(opts) : entry;
   if (result) {
     if (result.error)
       cb(new Error(result.error), { stdout: result.stdout, stderr: result.stderr ?? '' });
@@ -570,6 +578,38 @@ describe('detectAgentSdk', () => {
     expect(result.claudeCode.keychainEntryPresent).toBe(true);
     expect(result.claudeCode.auth).toBe('authenticated');
   });
+
+  it.each([
+    { fileStoreLogin: true, auth: 'authenticated', usesFileStore: true },
+    { fileStoreLogin: false, auth: 'unauthenticated', usesFileStore: false },
+  ])(
+    'darwin: resolves a Claude login the Keychain shadows (file store login: $fileStoreLogin)',
+    async ({ fileStoreLogin, auth, usesFileStore }) => {
+      script.osPlatform = 'darwin';
+      vi.stubEnv('PATH', '/usr/bin:/bin');
+      const fileStore = resolvePath(__dirname, '../../../../resources/claude-credential-store');
+      script.fs = { files: { [joinPath(fileStore, 'security')]: '' } };
+      script.exec = {
+        calls: [],
+        which: { claude: '/opt/homebrew/bin/claude' },
+        securityFound: true,
+        commands: {
+          '/opt/homebrew/bin/claude auth status --json': (opts) => {
+            const path = (opts as { env?: { PATH?: string } }).env?.PATH ?? '';
+            const loggedIn = fileStoreLogin && path.split(':')[0] === fileStore;
+            return { stdout: JSON.stringify({ loggedIn }) };
+          },
+        },
+      };
+
+      const { detectAgentSdk } = await import('../detect');
+      const { claudeCliEnv } = await import('../subprocess-env');
+      const result = await detectAgentSdk();
+
+      expect(result.claudeCode.auth).toBe(auth);
+      expect((claudeCliEnv().PATH ?? '').split(':')[0] === fileStore).toBe(usesFileStore);
+    }
+  );
 
   it('win32: prefers a native claude.exe over a .cmd shim (never returns .cmd)', async () => {
     script.osPlatform = 'win32';

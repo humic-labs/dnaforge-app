@@ -5,7 +5,8 @@ import {
   readCodexConfiguredMcpServerNames,
 } from './detect';
 import { CLAUDE_NATIVE_CHAT_ALLOWED_TOOLS } from './native-tool-capabilities';
-import { codexCliEnv, subprocessEnv } from './subprocess-env';
+import { claudeSystemStoreEnv, codexCliEnv, subprocessEnv } from './subprocess-env';
+import { ensureClaudeCredentialStore } from './claude-credential-store';
 import {
   prepareManagedAgentProcessConfinement,
   type AgentProcessConfinement,
@@ -434,6 +435,7 @@ export async function queryClaudeCode(
   let contextExceeded = false;
   let confinement: AgentProcessConfinement | null = null;
   try {
+    await ensureClaudeCredentialStore(binaryPath, claudeSystemStoreEnv());
     confinement = await prepareManagedAgentProcessConfinement({
       provider: 'claude',
       runtimeExecutable: binaryPath,

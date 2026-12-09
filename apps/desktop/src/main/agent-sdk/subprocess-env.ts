@@ -1,6 +1,10 @@
 // @vendor-credential-boundary: scrub
 import { existsSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
+import {
+  activeClaudeCredentialStoreDirectory,
+  withClaudeCredentialStore,
+} from './claude-credential-store';
 
 export type SubprocessTarget = 'claude' | 'codex' | 'sidecar';
 
@@ -116,10 +120,7 @@ export function withBundledToolsOnPath(
   };
 }
 
-export function subprocessEnv(
-  target: SubprocessTarget,
-  base: NodeJS.ProcessEnv = process.env
-): ConstructedEnv {
+function scrubbedEnv(target: SubprocessTarget, base: NodeJS.ProcessEnv): ConstructedEnv {
   const env: ConstructedEnv = {};
   for (const [name, value] of Object.entries(base)) {
     if (typeof value !== 'string') continue;
@@ -129,8 +130,22 @@ export function subprocessEnv(
   return target === 'sidecar' ? env : withBundledToolsOnPath(env);
 }
 
+export function subprocessEnv(
+  target: SubprocessTarget,
+  base: NodeJS.ProcessEnv = process.env
+): ConstructedEnv {
+  const env = scrubbedEnv(target, base);
+  return target === 'claude'
+    ? withClaudeCredentialStore(env, activeClaudeCredentialStoreDirectory())
+    : env;
+}
+
 export function claudeCliEnv(base: NodeJS.ProcessEnv = process.env): ConstructedEnv {
   return subprocessEnv('claude', base);
+}
+
+export function claudeSystemStoreEnv(base: NodeJS.ProcessEnv = process.env): ConstructedEnv {
+  return scrubbedEnv('claude', base);
 }
 
 export function codexCliEnv(base: NodeJS.ProcessEnv = process.env): ConstructedEnv {
