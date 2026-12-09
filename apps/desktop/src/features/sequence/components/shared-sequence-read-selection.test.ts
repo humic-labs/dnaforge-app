@@ -4,6 +4,7 @@ import { buildSharedSequenceAxis } from './shared-sequence-read-model';
 import {
   readSelectionForColumns,
   sampleColumnForSharedColumn,
+  projectSelectedColumns,
   readGapAt,
   primaryBiologicalSelectionForColumns,
 } from './shared-sequence-read-selection';
@@ -104,6 +105,9 @@ it('anchors the same reference base when another sample adds alignment columns',
   expect(sampleColumnForSharedColumn(shared, local, 3.25)).toBe(1);
   expect(sampleColumnForSharedColumn(shared, shared, 2)).toBe(2);
   expect(sampleColumnForSharedColumn(shared, local, 2)).toBe(1);
+  expect(projectSelectedColumns(shared, local, { start: 2, end: 2 })).toBeNull();
+  expect(projectSelectedColumns(shared, local, { start: 0, end: 3 })).toEqual({ start: 0, end: 1 });
+  expect(projectSelectedColumns(shared, shared, { start: 1, end: 2 })).toEqual({ start: 1, end: 2 });
 });
 
 it('distinguishes a covered shared gap from a deletion and the uncovered end of a row', () => {

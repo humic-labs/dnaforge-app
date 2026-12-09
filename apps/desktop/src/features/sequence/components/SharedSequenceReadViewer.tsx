@@ -1,7 +1,7 @@
 import { useAlignmentSignals } from '../use-alignment-signals';
 import { editUnsavedSequenceTrack } from '../unsaved-sequence-tracks';
 import { sha256Hex } from '../../../shared/sha256-sync';
-import { SampleComparisonPreview } from './SampleComparisonPreview';
+import { CloneFocusControls } from './CloneFocusControls';
 import { SequenceReadTrackGutter } from './SequenceReadTrackGutter';
 import { FeatureJump, MutationLegend, SampleAnnotationSettings, type FrameshiftStyle } from './SampleAnnotationSettings';
 import { groupHeader } from './sequence-group-header';
@@ -84,6 +84,7 @@ import {
   type SharedAlignmentLane,
   type SharedSequenceReadScene,
   type SharedSequenceReadLane,
+  type SharedSequenceAxis,
 } from './shared-sequence-read-model';
 import {
   IndexedGenomeTileNativeMap,
@@ -106,6 +107,8 @@ import { SequenceComparisonKey } from './SequenceComparisonKey';
 import type { SequenceComparisonInput } from './sequence-comparison-input';
 import {
   readGapAt,
+  sampleColumnForSharedColumn,
+  projectSelectedColumns,
   primaryBiologicalSelectionForColumns,
   primaryColumnSelectionForBiological,
   readSelectionForColumns,
@@ -379,16 +382,24 @@ export function SharedSequenceReadViewer({
     reference: Columns | null;
   } | null>(null);
   const savedAlignment = !!readView?.saved && !comparison && coordinateSpace?.mode === 'gapped';
+  const sampleComparison = readView?.sampleComparison;
+  const comparisonGroup = sampleComparison?.groupId;
+  const contextConsensusIds = sampleComparison?.contextConsensusIds;
   const sourceBands = useMemo(() => {
     const bands = new Map<string, SampleAnnotationBand>();
     if (!savedAlignment || !alignmentLanes || !loadedScene) return bands;
+    const contextSources = new Set(
+      sourceScene?.lanes
+        .filter(lane => contextConsensusIds?.has(lane.id))
+        .map(lane => lane.sourceLaneId ?? lane.id)
+    );
     for (const lane of alignmentLanes) {
-      if (lane.sourceForConsensus) continue;
+      if (lane.sourceForConsensus || contextSources.has(lane.id)) continue;
       const band = projectSampleAnnotations(biologicalGenome, loadedScene.axis, lane);
       if (band.length) bands.set(lane.id, band);
     }
     return bands;
-  }, [biologicalGenome, loadedScene, alignmentLanes, savedAlignment]);
+  }, [biologicalGenome, loadedScene, alignmentLanes, savedAlignment, contextConsensusIds, sourceScene]);
   const sampleBands = useMemo(() => {
     const bands = new Map<string, SampleAnnotationBand>();
     for (const lane of sourceScene?.lanes ?? []) {
@@ -894,32 +905,42 @@ export function SharedSequenceReadViewer({
   const [size, setSize] = useState({ width: 1, height: 1 });
   const [rendererEpoch, setRendererEpoch] = useState(0);
   const [genomeEpoch, setGenomeEpoch] = useState(0);
-  const sampleComparison = readView?.sampleComparison;
-  const [inspection, setInspection] = useState<{
-    groupId: string;
+  const focusCamera = useRef<{
     documentId: string;
-    anchor: HTMLButtonElement;
+    axis: SharedSequenceAxis;
+    center: number;
+    span: number;
+    picked: typeof pickedRow;
   } | null>(null);
-  const comparisonDocumentId = readView?.saved?.document.id;
-  const activeInspection = inspection?.documentId === comparisonDocumentId ? inspection : null;
-  const samplePreview = activeInspection && sampleComparison?.getPreview(activeInspection.groupId);
-  const closeInspection = useCallback(() => setInspection(null), []);
-  useLayoutEffect(closeInspection, [comparisonDocumentId, closeInspection]);
-  const compareGroup = (groupId: string, anchor: HTMLButtonElement) => {
-    if (!comparisonDocumentId) return;
-    if (!sampleComparison?.getPreview(groupId)) {
-      setEditError('The aligned reads for this sample are unavailable.');
-      closeInspection();
-      return;
+  function retainFocusCamera() {
+    const map = mapRef.current;
+    const center = map?.getViewCenter();
+    const mapper = map?.getLinearRenderer()?.getCurrentPathMapper();
+    if (scene && readView?.saved && mapper && center != null) {
+      focusCamera.current = {
+        documentId: readView.saved.document.id,
+        axis: scene.axis,
+        center,
+        span: mapper.viewEndBp - mapper.viewStartBp,
+        picked: activePick ? pickedRow : null,
+      };
     }
+  }
+  function focusClone(groupId: string | null) {
+    if (!sampleComparison) return;
+    retainFocusCamera();
+    setPreview(null);
     setEditError('');
-    setInspection(current =>
-      current?.groupId === groupId && current.documentId === comparisonDocumentId
-        ? null
-        : { groupId, documentId: comparisonDocumentId, anchor }
-    );
-  };
+    sampleComparison.setGroup(groupId === comparisonGroup ? null : groupId);
+    wrapperRef.current?.focus({ preventScroll: true });
+  }
+  function changeFocusVariant(variant: NonNullable<typeof sampleComparison>['variant']) {
+    if (!sampleComparison || variant === sampleComparison.variant) return;
+    retainFocusCamera();
+    sampleComparison.setVariant(variant);
+  }
   const viewportKey = JSON.stringify([
+    comparisonGroup, comparisonGroup && sampleComparison?.variant,
     sequence.id,
     readView?.saved?.workspaceRoot,
     readView?.saved?.document.id,
@@ -1093,6 +1114,7 @@ export function SharedSequenceReadViewer({
     renderer.setTrackInstances(tracks.map(track => ({
       ...track,
       visible: track.type === groupHeader.type || (visibleIds?.has(track.id) ?? track.visible),
+      consensusEmphasis: contextConsensusIds?.has(track.id) ? 'muted' : undefined,
       spacingBeforePx: groupStarts.has(track.id) ? 10 : undefined,
     })));
     installedStack.current = presentedStack;
@@ -1145,7 +1167,7 @@ export function SharedSequenceReadViewer({
     currentReferenceId,
     projectedFrame,
     signals.binding, signals.data,
-    readPayloads, sourceScene,
+    readPayloads, sourceScene, contextConsensusIds,
   ]);
 
   const applySavedViewport = useCallback((epoch: number) => {
@@ -1159,9 +1181,27 @@ export function SharedSequenceReadViewer({
     );
     applyingZoomRef.current = true;
     try {
-      const savedCenter = readView?.saved?.document.sequenceView?.presentation?.sequenceViewportCenterBp;
-      const start = savedCenter == null ? (readView?.saved?.document.viewport.start0 ?? 0) : Math.max(0, savedCenter - end / 2);
-      map.setViewport({ start, end: start + end });
+      const previous = focusCamera.current;
+      focusCamera.current = null;
+      if (previous && previous.documentId === readView?.saved?.document.id) {
+        const column = sampleColumnForSharedColumn(previous.axis, scene.axis, previous.center);
+        const center = column + (previous.center - Math.floor(previous.center));
+        map.setViewport({ start: center - previous.span / 2, end: center + previous.span / 2 });
+        const pick = previous.picked;
+        if (pick && (!pick.laneId || visibleIds?.has(pick.laneId))) {
+          const columns = projectSelectedColumns(previous.axis, scene.axis, pick.columns);
+          setPickedRow(columns && {
+            ...pick,
+            axisSequence: scene.genome.sequence,
+            navigationId: columnNavigation?.requestId,
+            columns,
+          });
+        }
+      } else {
+        const savedCenter = readView?.saved?.document.sequenceView?.presentation?.sequenceViewportCenterBp;
+        const start = savedCenter == null ? (readView?.saved?.document.viewport.start0 ?? 0) : Math.max(0, savedCenter - end / 2);
+        map.setViewport({ start, end: start + end });
+      }
     } finally {
       applyingZoomRef.current = false;
     }
@@ -1172,7 +1212,7 @@ export function SharedSequenceReadViewer({
       width: size.width,
       genomeEpoch: epoch,
     };
-  }, [scene, sequence.id, size.width, size.height, zoomPercent, readView?.saved, viewportKey]);
+  }, [scene, sequence.id, size.width, size.height, zoomPercent, readView?.saved, viewportKey, visibleIds, columnNavigation?.requestId]);
 
   const commitGenome = useCallback((epoch: number, genome: Genome) => {
     committedGenomeRef.current = genome;
@@ -1504,7 +1544,7 @@ export function SharedSequenceReadViewer({
 
   const [editError, setEditError] = useState('');
   const edit = useCallback((command: TrackInstanceCommand) => {
-    if (!readView) return;
+    if (!readView || comparisonGroup) return;
     setPreview(null);
     setEditError('');
     if (!readView.saved) {
@@ -1518,7 +1558,7 @@ export function SharedSequenceReadViewer({
     void editSequenceTrackView(readView.tabId, readView.saved, readView.stack, command).catch((e) =>
       setEditError(e instanceof Error ? e.message : String(e))
     );
-  }, [readView]);
+  }, [readView, comparisonGroup]);
   const bindRows = useCallback((stack: TrackStack) => bindTrackControlRows(stack, edit), [edit]);
   const jumpToFeature = (feature: { start: number; end: number }) => {
     if (!scene) return;
@@ -1544,6 +1584,12 @@ export function SharedSequenceReadViewer({
       data-comparison-source={selectionSource}
       data-native-annotation-change-count={annotationChangeDecorations.size}
       onKeyDownCapture={(event) => {
+        if (event.key === 'Escape' && comparisonGroup && !readMenu) {
+          event.preventDefault();
+          event.stopPropagation();
+          focusClone(null);
+          return;
+        }
         if (event.key === 'Shift' || event.key === 'Escape') clearSelectionPreview();
         if (
           event.key === 'Escape' &&
@@ -1622,8 +1668,8 @@ export function SharedSequenceReadViewer({
       >
         {readView && presentedStack && (
           <SequenceReadTrackGutter
-            comparisonGroupId={samplePreview ? activeInspection?.groupId : undefined}
-            onCompareGroup={sampleComparison ? compareGroup : undefined}
+            focusedGroupId={comparisonGroup}
+            onFocusGroup={sampleComparison ? focusClone : undefined}
             bindRows={bindRows}
             installedStack={installedStack}
             originalStack={readView.stack}
@@ -1720,11 +1766,8 @@ export function SharedSequenceReadViewer({
           {sampleComparison && (
             <span ref={gapHintRef} role="tooltip" hidden className="pointer-events-none absolute z-10 rounded border border-border bg-bg px-2 py-1 text-xs text-fg shadow-sm" />
           )}
-          {activeInspection && samplePreview && scene && mapRef.current && readView?.saved && (
-            <SampleComparisonPreview key={activeInspection.groupId} anchor={activeInspection.anchor}
-              sample={samplePreview} sharedAxis={scene.axis} sequence={sequence.sequence}
-              referenceName={readView.saved.document.reference.name}
-              map={mapRef.current} onDismiss={closeInspection} />
+          {comparisonGroup && sampleComparison && (
+            <CloneFocusControls variant={sampleComparison.variant} setVariant={changeFocusVariant} onExit={() => focusClone(null)} />
           )}
           {scene ? (
             <IndexedGenomeTileNativeMap

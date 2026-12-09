@@ -111,7 +111,8 @@ export function buildSharedAlignmentProjection(
   reference: string,
   tracks: ReadonlyArray<AlignmentProjectionTrack>,
   selectedTrackId?: string | null,
-  visibleTrackIds?: ReadonlySet<string>
+  visibleTrackIds?: ReadonlySet<string>,
+  axisSampleId?: string
 ): SharedAlignmentProjection | null {
   if (!reference || tracks.length === 0) return null;
   const normalizedReference = reference.toUpperCase();
@@ -164,8 +165,12 @@ export function buildSharedAlignmentProjection(
   });
   if (parsed.some((track) => track === null)) return null;
   const rows = parsed.filter((track): track is NonNullable<typeof track> => track !== null);
+  const axisRows = axisSampleId
+    ? rows.filter((row) => row.track.sample?.id === axisSampleId)
+    : rows;
+  if (!axisRows.length) return null;
   const insertionWidths = Array.from({ length: reference.length + 1 }, (_, boundary) =>
-    Math.max(...rows.map((row) => row.insertionCounts[boundary]))
+    Math.max(...axisRows.map((row) => row.insertionCounts[boundary]))
   );
   const boundaryStart = new Int32Array(reference.length + 1);
   const referenceColumns: string[] = [];
@@ -182,31 +187,37 @@ export function buildSharedAlignmentProjection(
     const insertionIndex = row.insertionIndexByColumn[column];
     if (insertionIndex < 0) return boundaryStart[boundary] + insertionWidths[boundary];
     const left = isLeadingOverhang(row, boundary) ? insertionWidths[0] - row.insertionCounts[0] : 0;
-    return boundaryStart[boundary] + left + insertionIndex;
+    const slot = left + insertionIndex;
+    return slot < 0 || slot >= insertionWidths[boundary] ? -1 : boundaryStart[boundary] + slot;
   };
   const reads: ProjectedRead[] = rows.map((row) => {
     const queryColumns = Array<string>(sharedReference.length).fill('-');
-    for (let column = 0; column < row.alignedQuery.length; column++) {
-      queryColumns[displayColumn(row, column)] = row.alignedQuery[column];
-    }
     const firstBase = row.alignedQuery.search(/[^-]/);
     const lastBase = row.alignedQuery.search(/[^-]-*$/);
-    const start = firstBase < 0 ? -1 : displayColumn(row, firstBase);
-    const end = lastBase < 0 ? -1 : displayColumn(row, lastBase);
-    const coveredColumns = coveredArc(start, end, sharedReference.length);
+    let start = -1;
+    let end = -1;
     let firstAnchor = -1;
     let lastAnchor = -1;
     for (let local = 0; local < row.alignedQuery.length; local++) {
-      if (row.alignedQuery[local] === '-' || row.track.alignedReference[local] === '-') continue;
       const column = displayColumn(row, local);
+      if (column < 0) continue;
+      queryColumns[column] = row.alignedQuery[local];
+      if (local >= firstBase && local <= lastBase) {
+        if (start < 0) start = column;
+        end = column;
+      }
+      if (row.alignedQuery[local] === '-' || row.track.alignedReference[local] === '-') continue;
       if (firstAnchor < 0) firstAnchor = column;
       lastAnchor = column;
     }
+    const coveredColumns = coveredArc(start, end, sharedReference.length);
     const variantCoveredColumns = coveredArc(firstAnchor, lastAnchor, sharedReference.length);
     return {
       start,
       end,
-      visible: visibleTrackIds?.has(row.track.id) ?? true,
+      visible:
+        (!axisSampleId || row.track.sample?.id === axisSampleId) &&
+        (visibleTrackIds?.has(row.track.id) ?? true),
       lane: {
         coveredColumns,
         variantCoveredColumns,
@@ -231,8 +242,8 @@ export function buildSharedAlignmentProjection(
   const lanes: SharedAlignmentLane[] = [];
   for (const members of groups.values()) {
     const visible = members.filter((read) => read.visible);
-    if (!visible.length) continue;
     const { sample } = members[0].lane;
+    if (!visible.length && (!axisSampleId || !sample || sample.id === axisSampleId)) continue;
     if (sample && members.length > 1) {
       lanes.push({
         id: `alignment-consensus-${sample.id}`,
@@ -265,6 +276,7 @@ export function buildSharedAlignmentProjection(
       const row = rows.find((candidate) => candidate.track.id === trackId);
       if (
         !row ||
+        (axisSampleId && row.track.sample?.id !== axisSampleId) ||
         !Number.isInteger(column) ||
         column < 0 ||
         column >= row.boundaryByColumn.length

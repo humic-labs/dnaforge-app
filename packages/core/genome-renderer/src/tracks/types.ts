@@ -62,6 +62,7 @@ export type TrackSizingProfile =
     };
 
 export interface TrackPresentationMetadata {
+  consensusEmphasis?: 'muted';
   spacingBeforePx?: number;
   sizing?: TrackSizingProfile;
   color?: string;

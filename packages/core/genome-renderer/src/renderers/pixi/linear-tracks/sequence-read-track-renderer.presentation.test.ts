@@ -694,6 +694,7 @@ describe('sample annotation translation', () => {
           ...args,
           chromosome,
           data: { ...data, sampleShowTranslation: showTranslation },
+          presentation: { consensusEmphasis: 'muted' },
           theme,
           viewportWidthPx: width,
           viewportHeightPx: height,
@@ -717,6 +718,13 @@ describe('sample annotation translation', () => {
       const heights: number[] = [];
       for (const pixelsPerBp of [6, 15, 30]) {
         const { layout, frame } = paint(pixelsPerBp);
+        const wash = container.getChildByLabel('muted-consensus');
+        if (kind === 'consensus') {
+          expect(container.children.at(-1)).toBe(wash);
+          expect(wash).toMatchObject({ width, height: bodyHeight + frame.height, visible: true, eventMode: 'none' });
+        } else {
+          expect(wash).toBeNull();
+        }
         const sampleCarrier = nativeIntrons.mock.contexts.find(
           (track): track is InstanceType<typeof CodonTrack> =>
             track instanceof CodonTrack && track !== nativeCodons

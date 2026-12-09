@@ -56,11 +56,19 @@ vi.mock('./useLaneScreenBands', () => ({
 
 afterEach(cleanup);
 
-function harness(onCompare?: (groupId: string, anchor: HTMLButtonElement) => void) {
+function harness(onFocus?: (groupId: string) => void) {
   const onCommand = vi.fn();
   function Host() {
-    const [stack, setStack] = useState<TrackStack>(onCompare
-      ? [...initial, { kind: 'group', groupType: 'user', id: 'user', label: 'My group', visible: true }]
+    const [stack, setStack] = useState<TrackStack>(onFocus
+      ? [
+          ...initial,
+          { kind: 'group', groupType: 'sample', id: 'other', consensusTrackId: 'cons-2', label: 'Clone 11', visible: true },
+          {
+            kind: 'consensus', id: 'cons-2', groupId: 'other', sourceId: 'cons-2',
+            binding: bindTrackSource('sample-consensus', frame), label: 'Consensus', visible: true,
+          },
+          { kind: 'group', groupType: 'user', id: 'user', label: 'My group', visible: true },
+        ]
       : initial);
     const [comparison, setComparison] = useState<string>();
     const edit = (command: TrackInstanceCommand) => {
@@ -69,9 +77,9 @@ function harness(onCompare?: (groupId: string, anchor: HTMLButtonElement) => voi
     };
     return (
       <SequenceReadTrackGutter
-        comparisonGroupId={comparison}
-        onCompareGroup={onCompare && ((id, anchor) => {
-          onCompare(id, anchor);
+        focusedGroupId={comparison}
+        onFocusGroup={onFocus && ((id) => {
+          onFocus(id);
           setComparison(current => current === id ? undefined : id);
         })}
         originalStack={stack}
@@ -135,26 +143,32 @@ it('edits a grouped trace name and height, bounds keyboard reorders, and confirm
   }
 });
 
-it('opens and closes a comparison directly on the sample while retaining its track controls', () => {
-  const onCompare = vi.fn();
-  const commands = harness(onCompare);
-  const compare = screen.getByRole('button', { name: 'Compare Clone 10 with reference', pressed: false });
-  expect(compare).toHaveAttribute('title', 'Compare Clone 10 with reference');
-  expect(screen.getByTestId('track-gutter-action-cluster-sample')).toContainElement(compare);
-  expect(screen.queryByTestId('track-gutter-compare-user')).toBeNull();
-  expect(screen.queryByTestId('track-gutter-compare-A')).toBeNull();
-  fireEvent.click(compare);
-  expect(onCompare).toHaveBeenCalledWith('sample', compare);
-  const close = screen.getByRole('button', { name: 'Close comparison for Clone 10', pressed: true });
-  expect(close).toHaveAttribute('title', 'Close comparison for Clone 10');
-  expect(screen.getByTestId('track-gutter-height-resize-A')).toBeInTheDocument();
-  expect(screen.getByTestId('track-gutter-drag-A')).toBeInTheDocument();
-  expect(screen.getByTestId('track-gutter-remove-A')).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('checkbox', { name: 'Show B' }));
-  expect(commands).toHaveBeenLastCalledWith({ type: 'visibility', id: 'B', visible: false });
+it('focuses a clone, switches directly to another clone, and restores editing on exit', () => {
+  const onFocus = vi.fn();
+  const commands = harness(onFocus);
+  const focus = (clone: string) => screen.getByRole('button', { name: 'Focus ' + clone, pressed: false });
+  const exit = (clone: string) => screen.getByRole('button', { name: 'Exit focus for ' + clone, pressed: true });
+  const first = focus('Clone 10');
+  expect(first).toHaveAttribute('title', 'Focus Clone 10');
+  expect(screen.getByTestId('track-gutter-action-cluster-sample')).toContainElement(first);
+  expect(screen.queryByTestId('track-gutter-focus-user')).toBeNull();
+  expect(screen.queryByTestId('track-gutter-focus-A')).toBeNull();
   fireEvent.click(screen.getByTestId('track-gutter-settings-sample'));
   expect(screen.getByRole('checkbox', { name: 'Show consensus for Clone 10' })).toBeVisible();
-  expect(screen.queryByRole('button', { name: /^Compare with reference$/ })).toBeNull();
-  fireEvent.click(close);
-  expect(compare).toHaveAttribute('aria-pressed', 'false');
+  fireEvent.click(first);
+  expect(onFocus).toHaveBeenLastCalledWith('sample');
+  expect(exit('Clone 10')).toHaveAttribute('title', 'Exit focus for Clone 10');
+  expect(screen.queryByRole('checkbox')).toBeNull();
+  for (const control of ['settings', 'drag', 'remove', 'height-resize'])
+    expect(screen.queryByTestId('track-gutter-' + control + '-A')).toBeNull();
+  const second = focus('Clone 11');
+  fireEvent.click(second);
+  expect(onFocus).toHaveBeenLastCalledWith('other');
+  expect(focus('Clone 10')).toHaveAttribute('aria-pressed', 'false');
+  fireEvent.click(exit('Clone 11'));
+  expect(focus('Clone 11')).toBe(second);
+  expect(screen.queryByTestId('track-gutter-settings-panel-sample')).toBeNull();
+  expect(commands).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Show B' }));
+  expect(commands).toHaveBeenLastCalledWith({ type: 'visibility', id: 'B', visible: false });
 });

@@ -46,10 +46,11 @@ describe('Sanger call geometry', () => {
       coveredColumns: [{ start: 50, end: 3000 }],
     };
     const webgl = { type: RendererType.WEBGL } as Renderer;
-    const paint = (start: number, pixelsPerBp = 10, opacity = 1, lane = data) => {
+    const paint = (start: number, pixelsPerBp = 10, opacity = 1, lane = data, muted = false) => {
       renderer.paint({
         container,
         data: lane,
+        presentation: muted ? { consensusEmphasis: 'muted' } : {},
         renderer: webgl,
         viewportWidthPx: 640,
         viewportHeightPx: 100,
@@ -70,6 +71,14 @@ describe('Sanger call geometry', () => {
     expect(paint(120)).toMatchObject({ baseGlyphs: 64, mutationColumns: 2, callBufferUploads: 1 });
     const mesh = container.getChildByLabel('sanger-call-quads', true) as Mesh;
     const buffer = mesh.geometry.getBuffer('aCall').data;
+    expect(paint(120, 10, 1, data, true)).toMatchObject({ baseGlyphs: 64, mutationColumns: 2, callBufferUploads: 1 });
+    const wash = container.getChildByLabel('muted-consensus');
+    expect(wash).toMatchObject({ width: 640, height: 24, visible: true, eventMode: 'none' });
+    expect(wash!.alpha).toBeCloseTo(0.55);
+    expect(container.children.at(-1)).toBe(wash);
+    expect(mesh.geometry.getBuffer('aCall').data).toBe(buffer);
+    expect(paint(120)).toMatchObject({ baseGlyphs: 64, mutationColumns: 2, callBufferUploads: 1 });
+    expect(wash?.visible).toBe(false);
     const values = Array.from({ length: mesh.geometry.instanceCount }, (_, i) =>
       buffer.slice(13 * i, 13 * (i + 1))
     );

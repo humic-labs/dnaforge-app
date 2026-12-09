@@ -950,10 +950,13 @@ export function TrackGutter({
     return () => gutter.removeEventListener('wheel', handleWheel);
   }, [onVerticalScroll]);
   useEffect(() => {
-    if (expandedDataRowId && !rows.some((row) => row.id === expandedDataRowId)) {
+    if (
+      expandedDataRowId &&
+      (!renderDataControls || !rows.some((row) => row.id === expandedDataRowId))
+    ) {
       setExpandedDataRowId(null);
     }
-  }, [expandedDataRowId, rows]);
+  }, [expandedDataRowId, renderDataControls, rows]);
   const dismissDataSettings = useCallback(() => setExpandedDataRowId(null), []);
 
   const maxBottom = rows.reduce(

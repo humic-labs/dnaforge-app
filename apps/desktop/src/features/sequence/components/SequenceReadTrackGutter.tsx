@@ -7,7 +7,7 @@ import {
   type TrackInstanceCommand,
   type TrackStack,
 } from '@waypoint/genome-data';
-import { EyeIcon } from '../../../components/icons';
+import { TargetIcon } from '../../../components/icons';
 import { Button, Select, TextField } from '../../../components/ui';
 import { confirmTrackRemoval } from './confirm-track-removal';
 import { NumberSetting, TrackLabelControl } from './track-presentation-inputs';
@@ -93,7 +93,8 @@ function TrackGroupSettings({
 function readGutterRows(
   controls: readonly TrackControlRow[],
   stack: TrackStack,
-  bands: LaneScreenBands
+  bands: LaneScreenBands,
+  editable: boolean
 ): GutterRow[] {
   return controls.map<GutterRow>(({ track, visibility, consensus }) => {
     const group = track.kind === 'group';
@@ -109,11 +110,11 @@ function readGutterRows(
       groupId: track.groupId,
       reorderScope: track.groupId,
       visible: group || track.visible,
-      visibility,
-      removable: allowed.remove,
-      reorderable: allowed.move,
+      visibility: editable ? visibility : null,
+      removable: editable && allowed.remove,
+      reorderable: editable && allowed.move,
       visibilityLabel: group ? 'Show group ' + track.label : undefined,
-      requestedHeightPx: canResize ? (target.heightPx ?? band?.heightPx) : undefined,
+      requestedHeightPx: editable && canResize ? (target.heightPx ?? band?.heightPx) : undefined,
       band,
     };
     return reference
@@ -148,8 +149,8 @@ export function SequenceReadTrackGutter({
   originalStack,
   bindRows,
   renderAnnotationSettings,
-  comparisonGroupId,
-  onCompareGroup,
+  focusedGroupId,
+  onFocusGroup,
   mapRef,
   rendererEpoch,
   onCommand,
@@ -157,8 +158,8 @@ export function SequenceReadTrackGutter({
 }: {
   installedStack: RefObject<TrackStack | undefined>;
   originalStack: TrackStack;
-  comparisonGroupId?: string;
-  onCompareGroup?: (groupId: string, anchor: HTMLButtonElement) => void;
+  focusedGroupId?: string;
+  onFocusGroup?: (groupId: string) => void;
   renderAnnotationSettings?: (owner: TrackInstance) => ReactNode;
   bindRows: (stack: TrackStack) => readonly TrackControlRow[];
   mapRef: RefObject<IndexedGenomeTileNativeMapHandle | null>;
@@ -175,9 +176,10 @@ export function SequenceReadTrackGutter({
   const width = useTrackGutterLayoutStore((s) => s.width);
   const resize = useTrackGutterLayoutStore((s) => s.setWidth);
   const controls = useMemo(() => bindRows(stack), [bindRows, stack]);
+  const editable = focusedGroupId === undefined;
   const rows = useMemo(
-    () => readGutterRows(controls, stack, bands),
-    [controls, stack, bands]
+    () => readGutterRows(controls, stack, bands, editable),
+    [controls, stack, bands, editable]
   );
   const rowById = useMemo(() => new Map(controls.map((row) => [row.track.id, row])), [controls]);
   const byId = useMemo(() => new Map(stack.map((t) => [t.id, t])), [stack]);
@@ -260,27 +262,27 @@ export function SequenceReadTrackGutter({
       }}
       renderGroupAction={(row) => {
         const group = byId.get(row.id);
-        if (!onCompareGroup || group?.kind !== 'group' || group.groupType !== 'sample') return null;
-        const pressed = group.id === comparisonGroupId;
+        if (!onFocusGroup || group?.kind !== 'group' || group.groupType !== 'sample') return null;
+        const pressed = group.id === focusedGroupId;
         const label = pressed
-          ? `Close comparison for ${group.label}`
-          : `Compare ${group.label} with reference`;
+          ? `Exit focus for ${group.label}`
+          : `Focus ${group.label}`;
         return (
           <button
             type="button"
-            data-testid={`track-gutter-compare-${group.id}`}
+            data-testid={`track-gutter-focus-${group.id}`}
             aria-label={label}
             title={label}
             aria-pressed={pressed}
-            onClick={(event) => onCompareGroup(group.id, event.currentTarget)}
-            className="track-gutter-action track-gutter-compare wp-interactive flex h-6 w-6 shrink-0 items-center justify-center rounded text-fg-subtle outline-none aria-pressed:bg-fg/10 aria-pressed:text-fg focus-visible:ring-1 focus-visible:ring-accent"
+            onClick={() => onFocusGroup(group.id)}
+            className="track-gutter-action track-gutter-focus wp-interactive flex h-6 w-6 shrink-0 items-center justify-center rounded text-fg-subtle outline-none aria-pressed:bg-fg/10 aria-pressed:text-fg focus-visible:ring-1 focus-visible:ring-accent"
           >
-            <EyeIcon size={15} />
+            <TargetIcon size={15} />
           </button>
         );
       }}
       hasDataSettings={(row) => row.kind === 'data' || row.kind === 'group'}
-      renderDataControls={(row, expanded) => {
+      renderDataControls={editable ? (row, expanded) => {
         const controlRow = rowById.get(row.id);
         const instance = controlRow?.track;
         const consensus = controlRow?.consensus;
@@ -359,7 +361,7 @@ export function SequenceReadTrackGutter({
             )}
           </div>
         );
-      }}
+      } : undefined}
     />
   );
 }

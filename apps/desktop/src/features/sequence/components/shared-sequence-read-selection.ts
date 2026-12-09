@@ -37,6 +37,20 @@ export function sampleColumnForSharedColumn(
   return Math.min(sample.length - 1, after, before + column - sharedBefore);
 }
 
+export function projectSelectedColumns(
+  from: SharedSequenceAxis,
+  to: SharedSequenceAxis,
+  columns: PrimarySequenceSelection
+): PrimarySequenceSelection | null {
+  const start = sampleColumnForSharedColumn(from, to, columns.start);
+  const end = sampleColumnForSharedColumn(from, to, columns.end);
+  if (
+    sampleColumnForSharedColumn(to, from, start) !== columns.start ||
+    sampleColumnForSharedColumn(to, from, end) !== columns.end
+  ) return null;
+  return { start, end };
+}
+
 export function readGapAt(
   lane: SharedSequenceReadLane,
   column: number

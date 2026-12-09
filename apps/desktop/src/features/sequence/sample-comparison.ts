@@ -1,64 +1,88 @@
-import { equalTrackFrames, type AlignmentFrame, type TrackStack } from '@waypoint/genome-data';
 import {
-  buildSharedAlignmentProjection,
-  type AlignmentProjectionTrack,
-} from './components/shared-alignment-projection';
+  bindTrackSource,
+  equalTrackFrames,
+  type AlignmentFrame,
+  type TrackInstance,
+  type TrackStack,
+} from '@waypoint/genome-data';
 
-export interface SampleAlignmentPreview {
-  readonly reference: string;
-  readonly consensus: string;
-  readonly coveredColumns: ReadonlyArray<{ readonly start: number; readonly end: number }>;
-  readonly label: string;
-}
+export type SampleComparisonVariant = 'solo' | 'names' | 'consensus';
 
 export interface SampleComparison {
-  getPreview(groupId: string): SampleAlignmentPreview | undefined;
+  readonly groupId?: string;
+  readonly variant: SampleComparisonVariant;
+  readonly setGroup: (id: string | null) => void;
+  readonly setVariant: (variant: SampleComparisonVariant) => void;
+  readonly contextConsensusIds?: ReadonlySet<string>;
 }
 
-export function createSampleComparison(
-  reference: string,
+type SampleGroup = { sampleId: string; consensusId: string };
+
+export function comparisonSamples(
   stack: TrackStack,
-  frame: AlignmentFrame,
-  tracks: readonly AlignmentProjectionTrack[]
-): SampleComparison | undefined {
+  original: AlignmentFrame,
+  inputs: readonly { readonly sample?: { readonly id: string } }[]
+) {
+  const sampleIds = new Set(inputs.flatMap((input) => (input.sample ? [input.sample.id] : [])));
   const owners = new Map(
     stack.flatMap((row) =>
-      row.kind === 'consensus' && equalTrackFrames(row.binding.frame, frame)
+      row.kind === 'consensus' && equalTrackFrames(row.binding.frame, original)
         ? [[row.id, row] as const]
         : []
     )
   );
-  const groups = new Map<string, { sampleId: string; label: string }>();
+  const groups = new Map<string, SampleGroup>();
   for (const row of stack) {
     if (row.kind !== 'group' || row.groupType !== 'sample') continue;
     const owner = owners.get(row.consensusTrackId);
-    if (owner?.groupId === row.id)
-      groups.set(row.id, { sampleId: owner.sourceId, label: row.label });
+    if (owner?.groupId === row.id && sampleIds.has(owner.sourceId))
+      groups.set(row.id, { sampleId: owner.sourceId, consensusId: owner.id });
   }
-  if (groups.size < 2) return undefined;
+  return groups;
+}
 
-  const previews = new Map<string, SampleAlignmentPreview | undefined>();
-  return {
-    getPreview(groupId) {
-      const group = groups.get(groupId);
-      if (!group) return undefined;
-      if (!previews.has(groupId)) {
-        const members = tracks.filter((track) => track.sample?.id === group.sampleId);
-        const projection = buildSharedAlignmentProjection(reference, members);
-        const lane = projection?.lanes.find(
-          (row) => row.isConsensus && row.sample?.id === group.sampleId
-        );
-        previews.set(
-          groupId,
-          lane && {
-            reference: lane.alignedReference,
-            consensus: lane.alignedQuery,
-            coveredColumns: lane.coveredColumns ?? [],
-            label: group.label,
-          }
-        );
-      }
-      return previews.get(groupId);
-    },
-  };
+export function comparisonStack(
+  stack: TrackStack,
+  groups: ReadonlyMap<string, SampleGroup>,
+  original: AlignmentFrame,
+  focus: AlignmentFrame,
+  groupId: string,
+  sourceIds: ReadonlySet<string>,
+  variant: SampleComparisonVariant
+) {
+  const rows: TrackInstance[] = [];
+  const contextConsensusIds = new Set<string>();
+  for (const row of stack) {
+    if (row.kind === 'reference') {
+      rows.push({ ...row, visible: true });
+      continue;
+    }
+    if (row.kind === 'group') {
+      if (groups.has(row.id) && (row.id === groupId || variant !== 'solo'))
+        rows.push({ ...row, visible: true });
+      continue;
+    }
+    if (!row.groupId || !equalTrackFrames(row.binding.frame, original)) continue;
+    const group = groups.get(row.groupId);
+    if (!group) continue;
+    const focused = row.groupId === groupId;
+    if (
+      row.kind === 'consensus' &&
+      row.id === group.consensusId &&
+      (focused || variant !== 'solo')
+    ) {
+      rows.push({
+        ...row,
+        visible: focused ? row.visible : variant === 'consensus',
+        binding: bindTrackSource('sample-consensus', focus),
+      });
+      if (!focused && variant === 'consensus') contextConsensusIds.add(row.id);
+    } else if (focused && 'sourceId' in row && sourceIds.has(row.sourceId)) {
+      if (row.kind === 'sanger' && row.projection === 'alignment-columns')
+        rows.push({ ...row, binding: bindTrackSource('sanger-trace', focus) });
+      else if (row.kind === 'alignment-row')
+        rows.push({ ...row, binding: bindTrackSource('aligned-read', focus) });
+    }
+  }
+  return { stack: rows, contextConsensusIds };
 }

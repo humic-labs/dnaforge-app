@@ -1,4 +1,4 @@
-import { Container, Graphics, RendererType, Text, type Renderer } from 'pixi.js';
+import { Container, Graphics, RendererType, Sprite, Text, Texture, type Renderer } from 'pixi.js';
 import { readTrackDetailProgress } from '@waypoint/sequence-utils/rendering';
 import { alignmentPaddingDash, firstVariantRunAfter, readCallInk, readVariantMark, readVariantRuns, sangerVariants, type ReadVariantRun } from './read-variant-mark';
 import { updateReadCamera } from './sequence-read-camera';
@@ -85,6 +85,7 @@ interface MountedState {
   readonly marks: Graphics;
   readonly curves: Graphics;
   annotations?: SampleAnnotationLayer;
+  consensusWash?: Sprite;
   readonly label: Text | null;
   readonly glyphStyle: Text['style'];
   readonly glyphs: Map<string, { texts: Text[]; used: number }>;
@@ -383,6 +384,9 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
     if (state.annotations) state.annotations.container.visible = false;
     const { background, marks, curves } = state;
     const data = args.data;
+    const mutedConsensus =
+      data?.kind === 'alignment' && data.isConsensus && args.presentation?.consensusEmphasis === 'muted';
+    if (!mutedConsensus && state.consensusWash) state.consensusWash.visible = false;
     if (state.alignmentGpu && (data?.kind !== 'alignment' || state.alignmentGpu.renderer !== args.renderer)) {
       state.alignmentGpu.calls.destroy();
       state.alignmentGpu = undefined;
@@ -417,6 +421,7 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
       args = { ...args, layoutEntry: { ...args.layoutEntry, height: bodyHeight } };
     }
     const dark = args.theme.mode === 'dark';
+    const alignmentBackground = dark ? 0x17212f : 0xf8fafc;
     const ink = dark ? 0xe2e8f0 : 0x334155;
     const muted = dark ? 0x94a3b8 : 0x64748b;
     const bounds = visibleColumns(
@@ -438,7 +443,7 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
     ) {
       background.clear();
       if (data.kind === 'alignment') {
-        background.rect(0, 0, width, height).fill({ color: dark ? 0x17212f : 0xf8fafc });
+        background.rect(0, 0, width, height).fill({ color: alignmentBackground });
       }
       for (const [start, end] of args.selectionSegments ?? []) {
         const left = Math.max(0, args.pathMapper.bpLeftX(start));
@@ -515,6 +520,22 @@ export class PixiSequenceReadTrackRenderer implements PixiLinearTrackRenderer<Se
     };
     if (data.kind === 'alignment') {
       this.paintAlignment(args, state, data, bounds, ink, counts);
+      if (mutedConsensus) {
+        if (!state.consensusWash) {
+          state.consensusWash = new Sprite({
+            texture: Texture.WHITE,
+            label: 'muted-consensus',
+            eventMode: 'none',
+            alpha: 0.55,
+          });
+        }
+        const wash = state.consensusWash;
+        wash.tint = alignmentBackground;
+        wash.width = width;
+        wash.height = height;
+        wash.visible = true;
+        if (state.container.children.at(-1) !== wash) state.container.addChild(wash);
+      }
     } else {
       this.paintSanger(args, state, data, bounds, ink, counts, visibility);
     }
