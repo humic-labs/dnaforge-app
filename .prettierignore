@@ -13,8 +13,6 @@ apps/web/.next/
 apps/web/.next-auth-smoke/
 apps/web/.next-typecheck/
 
-packages/core/codex-app-server-contract/src/generated/
-packages/core/codex-app-server-contract/THIRD_PARTY_NOTICES.md
 package-lock.json
 pnpm-lock.yaml
 apps/desktop/resources/binaries/

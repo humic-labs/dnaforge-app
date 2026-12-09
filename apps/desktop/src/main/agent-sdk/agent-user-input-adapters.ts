@@ -2,7 +2,20 @@ import type {
   AgentUserInputRequest,
   AgentUserInputResponse,
 } from '../../shared/agent-confirm-types';
-import type { CodexAppServerProtocol } from '@waypoint/codex-app-server-contract';
+import type {
+  LocalCodexCommandExecutionApprovalDecision,
+  LocalCodexCommandExecutionRequestApprovalParams,
+  LocalCodexCommandExecutionRequestApprovalResponse,
+  LocalCodexFileChangeApprovalDecision,
+  LocalCodexFileChangeRequestApprovalParams,
+  LocalCodexFileChangeRequestApprovalResponse,
+  LocalCodexMcpServerElicitationRequestParams,
+  LocalCodexMcpServerElicitationRequestResponse,
+  LocalCodexPermissionsRequestApprovalParams,
+  LocalCodexPermissionsRequestApprovalResponse,
+  LocalCodexToolRequestUserInputParams,
+  LocalCodexToolRequestUserInputResponse,
+} from './local-codex-protocol';
 import {
   AGENT_APPROVAL_CHOICE_DESCRIPTIONS,
   AGENT_APPROVAL_CHOICE_LABELS,
@@ -277,12 +290,12 @@ function codexOptionId(index: number): string {
 }
 
 export async function answerCodexRequestUserInput(input: {
-  params: CodexAppServerProtocol.v2.ToolRequestUserInputParams;
+  params: LocalCodexToolRequestUserInputParams;
   conversationId: string | null;
   signal: AbortSignal;
   requestUserInput: RequestAgentUserInput;
   provider?: 'codex-sdk' | 'hosted-codex';
-}): Promise<CodexAppServerProtocol.v2.ToolRequestUserInputResponse> {
+}): Promise<LocalCodexToolRequestUserInputResponse> {
   const response = await input.requestUserInput(
     {
       provider: input.provider ?? 'codex-sdk',
@@ -304,7 +317,7 @@ export async function answerCodexRequestUserInput(input: {
     input.signal
   );
 
-  const answers: CodexAppServerProtocol.v2.ToolRequestUserInputResponse['answers'] = {};
+  const answers: LocalCodexToolRequestUserInputResponse['answers'] = {};
   for (const question of input.params.questions) {
     const answer = response.outcome === 'submitted' ? response.answers[question.id] : undefined;
     if (answer?.text?.trim()) {
@@ -323,12 +336,12 @@ export async function answerCodexRequestUserInput(input: {
 }
 
 export async function answerCodexMcpElicitation(input: {
-  params: CodexAppServerProtocol.v2.McpServerElicitationRequestParams;
+  params: LocalCodexMcpServerElicitationRequestParams;
   conversationId: string | null;
   signal: AbortSignal;
   requestUserInput: RequestAgentUserInput;
   provider?: 'codex-sdk' | 'hosted-codex';
-}): Promise<CodexAppServerProtocol.v2.McpServerElicitationRequestResponse> {
+}): Promise<LocalCodexMcpServerElicitationRequestResponse> {
   if (input.params.mode !== 'form') {
     return { action: 'decline', content: null, _meta: null };
   }
@@ -374,14 +387,14 @@ type CodexApprovalMethod =
   | 'item/permissions/requestApproval';
 
 type CodexApprovalParams =
-  | CodexAppServerProtocol.v2.CommandExecutionRequestApprovalParams
-  | CodexAppServerProtocol.v2.FileChangeRequestApprovalParams
-  | CodexAppServerProtocol.v2.PermissionsRequestApprovalParams;
+  | LocalCodexCommandExecutionRequestApprovalParams
+  | LocalCodexFileChangeRequestApprovalParams
+  | LocalCodexPermissionsRequestApprovalParams;
 
 type CodexApprovalResponse =
-  | CodexAppServerProtocol.v2.CommandExecutionRequestApprovalResponse
-  | CodexAppServerProtocol.v2.FileChangeRequestApprovalResponse
-  | CodexAppServerProtocol.v2.PermissionsRequestApprovalResponse
+  | LocalCodexCommandExecutionRequestApprovalResponse
+  | LocalCodexFileChangeRequestApprovalResponse
+  | LocalCodexPermissionsRequestApprovalResponse
   | null;
 
 interface ApprovalContext {
@@ -459,9 +472,9 @@ export async function answerCodexServerApproval(
   const roots = input.approvalRoots ?? [];
 
   if (input.method === 'item/commandExecution/requestApproval') {
-    const params = input.params as CodexAppServerProtocol.v2.CommandExecutionRequestApprovalParams;
-    const decisions: CodexAppServerProtocol.v2.CommandExecutionApprovalDecision[] = params
-      .availableDecisions?.length
+    const params = input.params as LocalCodexCommandExecutionRequestApprovalParams;
+    const decisions: LocalCodexCommandExecutionApprovalDecision[] = params.availableDecisions
+      ?.length
       ? params.availableDecisions
       : ['accept', 'acceptForSession', 'decline', 'cancel'];
     const command = typeof params.command === 'string' ? params.command : '';
@@ -476,15 +489,12 @@ export async function answerCodexServerApproval(
         : { key: 'codex-command', label: 'Codex commands' },
     });
     return {
-      decision: codexDecision(
-        choice,
-        decisions
-      ) as CodexAppServerProtocol.v2.CommandExecutionApprovalDecision,
+      decision: codexDecision(choice, decisions) as LocalCodexCommandExecutionApprovalDecision,
     };
   }
 
   if (input.method === 'item/fileChange/requestApproval') {
-    const params = input.params as CodexAppServerProtocol.v2.FileChangeRequestApprovalParams;
+    const params = input.params as LocalCodexFileChangeRequestApprovalParams;
     const choice = await askAgentApproval(context, {
       kind: 'file',
       title: 'Codex wants to change files',
@@ -501,11 +511,11 @@ export async function answerCodexServerApproval(
         'acceptForSession',
         'decline',
         'cancel',
-      ]) as CodexAppServerProtocol.v2.FileChangeApprovalDecision,
+      ]) as LocalCodexFileChangeApprovalDecision,
     };
   }
 
-  const params = input.params as CodexAppServerProtocol.v2.PermissionsRequestApprovalParams;
+  const params = input.params as LocalCodexPermissionsRequestApprovalParams;
   const kinds = [
     params.permissions.network ? 'network' : null,
     params.permissions.fileSystem ? 'file system' : null,

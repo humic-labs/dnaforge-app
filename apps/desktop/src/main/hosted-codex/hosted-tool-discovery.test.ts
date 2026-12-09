@@ -1,8 +1,10 @@
 import type { DiscoveryCandidate } from '../../shared/discovery-ranking';
 import { describe, expect, it, vi } from 'vitest';
-import { HOSTED_NATIVE_TOOL_DEFINITIONS } from '@waypoint/hosted-ai-contract';
+import {
+  HOSTED_CODEX_RESERVED_TOOLS,
+  HOSTED_NATIVE_TOOL_DEFINITIONS,
+} from '@waypoint/hosted-ai-contract';
 import { buildHostedCodexToolCatalog } from './dynamic-tool-catalog';
-import { HOSTED_CODEX_RESERVED_TOOLS } from './hosted-session';
 import {
   buildHostedProviderToolCatalog,
   createHostedToolDiscovery,

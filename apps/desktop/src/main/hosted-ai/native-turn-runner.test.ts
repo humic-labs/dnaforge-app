@@ -33,7 +33,7 @@ import {
   HostedCodexStreamFailure,
   type ResponsesRequestSizeTrace,
   type ResponsesTransportTrace,
-} from '../hosted-codex/responses-server';
+} from '../hosted-codex/hosted-transport-types';
 import { appendHostedCodexTurnJournal } from '../hosted-codex/turn-journal';
 import { checkOriginalAssembly } from '../../../../../e2e/electron/helpers/original-assembly-acceptance';
 import { mkdtempSync, rmSync } from 'node:fs';

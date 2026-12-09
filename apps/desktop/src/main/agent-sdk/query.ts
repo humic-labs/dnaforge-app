@@ -74,7 +74,7 @@ import {
   runLocalCodexAppServerTurn,
 } from './local-codex-app-server';
 import { collectCodexModelCatalog, validateModelSelection } from './model-catalog';
-import { AppServerSupervisorError } from '../hosted-codex/app-server-supervisor';
+import { AppServerSupervisorError } from './local-codex-supervisor';
 import { isProviderContextError } from './provider-input-limit';
 
 export { DNAFORGE_CLI_SYSTEM_PROMPT } from '../../shared/ai-reference-system-prompt';

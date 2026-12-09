@@ -59,7 +59,6 @@ files:
   - '!**/node_modules/@openai/codex-linux-x64/**'
   - '!**/node_modules/@openai/codex-win32-arm64/**'
   - '!**/node_modules/@openai/codex-win32-x64/**'
-  - '!**/node_modules/@openai/codex-app-server-*/**'
 extraResources:
   - from: resources/helpers/
     to: tool-licenses/
@@ -123,8 +122,6 @@ mac:
   hardenedRuntime: true
   entitlements: resources/entitlements.mac.plist
   entitlementsInherit: resources/entitlements.mac.plist
-  signIgnore:
-    - '^.*/Contents/Resources/binaries/codex-app-server(?:/|$)'
   notarize: false
 dmg:
   sign: true
@@ -150,12 +147,6 @@ win:
     - nsis
   icon: resources/icon.ico
   artifactName: DNAForge-Setup-${version}.${ext}
-  signExts:
-    - '!codex.exe'
-    - '!codex-code-mode-host.exe'
-    - '!rg.exe'
-    - '!codex-command-runner.exe'
-    - '!codex-windows-sandbox-setup.exe'
   azureSignOptions:
     publisherName: C=US, S=California, L=San Francisco, O=Humic Labs Inc., CN=Humic Labs Inc.
     endpoint: https://eus.codesigning.azure.net/

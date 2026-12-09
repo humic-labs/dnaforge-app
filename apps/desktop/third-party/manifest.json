@@ -68,9 +68,7 @@
     "heimdal-libs": {
       "license": "BSD-3-Clause",
       "source": "https://github.com/git-for-windows/MSYS2-packages/tree/5a1b9b863e26/heimdal",
-      "licenseFiles": [
-        "apps/desktop/third-party/licenses/heimdal-LICENSE.txt"
-      ]
+      "licenseFiles": ["apps/desktop/third-party/licenses/heimdal-LICENSE.txt"]
     },
     "libbz2": {
       "license": "bzip2-1.0.6",
@@ -227,9 +225,7 @@
     "mingw-w64-x86_64-libwinpthread": {
       "license": "MIT AND BSD-3-Clause",
       "source": "https://repo.msys2.org/mingw/sources/mingw-w64-winpthreads-{version}.src.tar.zst",
-      "licenseFiles": [
-        "apps/desktop/third-party/licenses/mingw-w64-winpthreads-COPYING.txt"
-      ]
+      "licenseFiles": ["apps/desktop/third-party/licenses/mingw-w64-winpthreads-COPYING.txt"]
     },
     "mingw-w64-x86_64-nghttp2": {
       "license": "MIT",
@@ -412,9 +408,7 @@
     "mingw-w64-ucrt-x86_64-libwinpthread": {
       "license": "MIT AND BSD-3-Clause",
       "source": "https://repo.msys2.org/mingw/sources/mingw-w64-winpthreads-{version}.src.tar.zst",
-      "licenseFiles": [
-        "apps/desktop/third-party/licenses/mingw-w64-winpthreads-COPYING.txt"
-      ]
+      "licenseFiles": ["apps/desktop/third-party/licenses/mingw-w64-winpthreads-COPYING.txt"]
     },
     "mingw-w64-ucrt-x86_64-nghttp2": {
       "license": "MIT",
@@ -444,15 +438,11 @@
       "name": "DNAForge sidecar (waypoint-api)",
       "version": "app",
       "license": "GPL-3.0-only",
-      "licenseFiles": [
-        "apps/api/LICENSE"
-      ],
+      "licenseFiles": ["apps/api/LICENSE"],
       "homepage": "https://dnaforge.com",
       "copyleft": true,
       "notes": "Combines DNAForge code with pLannotate v1.2.2 (GPL-3.0) and primer3 (GPL-2.0-or-later). The Python packages compiled into it are listed under \"Python packages in the DNAForge sidecar\".",
-      "ships": [
-        "binaries/waypoint-api-*"
-      ],
+      "ships": ["binaries/waypoint-api-*"],
       "source": "https://github.com/humic-labs/dnaforge-app/tree/v{appVersion}/apps/api"
     },
     {
@@ -461,9 +451,7 @@
       "name": "pLannotate (annotation engine, modified)",
       "version": "1.2.2",
       "license": "GPL-3.0-only",
-      "licenseFiles": [
-        "packages/annotation/LICENSE"
-      ],
+      "licenseFiles": ["packages/annotation/LICENSE"],
       "homepage": "https://github.com/barricklab/pLannotate",
       "copyleft": true,
       "notes": "Modified by DNAForge in 2026 and compiled into the DNAForge sidecar; its corresponding source is part of the sidecar source.",
@@ -534,16 +522,10 @@
       "name": "NCBI BLAST+ (blastn, makeblastdb)",
       "version": "2.16.0",
       "license": "LicenseRef-NCBI-Public-Domain",
-      "licenseFiles": [
-        "apps/desktop/third-party/licenses/ncbi-blast-plus-LICENSE.txt"
-      ],
+      "licenseFiles": ["apps/desktop/third-party/licenses/ncbi-blast-plus-LICENSE.txt"],
       "homepage": "https://blast.ncbi.nlm.nih.gov/",
       "source": "https://ftp.ncbi.nlm.nih.gov/blast/executables/blast+/2.16.0/ncbi-blast-2.16.0+-src.tar.gz",
-      "ships": [
-        "binaries/blastn*",
-        "binaries/makeblastdb*",
-        "binaries/blast-dll-versions.json"
-      ]
+      "ships": ["binaries/blastn*", "binaries/makeblastdb*", "binaries/blast-dll-versions.json"]
     },
     {
       "id": "ncbi-vdb",
@@ -562,9 +544,7 @@
       "source": "https://github.com/ncbi/ncbi-vdb",
       "copyleft": true,
       "notes": "Windows builds only: NCBI ships this library with the Windows BLAST+ 2.16.0 package, and blastn and makeblastdb load it. The DLL carries no version information. NCBI's own code is a United States Government work. The library also includes bzip2, zlib, zstd (used under BSD-3-Clause) and an LGPL-2.1-or-later qsort from the GNU C Library.",
-      "ships": [
-        "binaries/ncbi-vdb-md.dll"
-      ]
+      "ships": ["binaries/ncbi-vdb-md.dll"]
     },
     {
       "id": "nghttp2",
@@ -572,14 +552,10 @@
       "name": "nghttp2 (nghttp2.dll)",
       "version": "windows-runtime:nghttp2.dll",
       "license": "MIT",
-      "licenseFiles": [
-        "apps/desktop/third-party/licenses/nghttp2-COPYING.txt"
-      ],
+      "licenseFiles": ["apps/desktop/third-party/licenses/nghttp2-COPYING.txt"],
       "homepage": "https://nghttp2.org/",
       "notes": "Windows builds only: NCBI ships this library with the Windows BLAST+ 2.16.0 package.",
-      "ships": [
-        "binaries/nghttp2.dll"
-      ]
+      "ships": ["binaries/nghttp2.dll"]
     },
     {
       "id": "diamond",
@@ -587,16 +563,12 @@
       "name": "DIAMOND",
       "version": "2.1.19",
       "license": "GPL-3.0-only",
-      "licenseFiles": [
-        "apps/desktop/third-party/licenses/diamond-LICENSE.txt"
-      ],
+      "licenseFiles": ["apps/desktop/third-party/licenses/diamond-LICENSE.txt"],
       "homepage": "https://github.com/bbuchfink/diamond",
       "source": "https://github.com/bbuchfink/diamond/archive/refs/tags/v2.1.19.tar.gz",
       "copyleft": true,
       "notes": "Upstream ships the GPLv3 text without an \"or later\" grant.",
-      "ships": [
-        "binaries/diamond*"
-      ]
+      "ships": ["binaries/diamond*"]
     },
     {
       "id": "infernal",
@@ -630,9 +602,7 @@
       "homepage": "https://gcc.gnu.org/",
       "source": "https://repo.msys2.org/mingw/sources/{base}-{version}.src.tar.zst",
       "notes": "Windows builds only: cmscan and cmpress use it. It is MSYS2's MinGW-w64 build. The GCC Runtime Library Exception lets programs compiled with GCC use it under their own licenses.",
-      "ships": [
-        "binaries/libgcc_s_seh-1.dll"
-      ]
+      "ships": ["binaries/libgcc_s_seh-1.dll"]
     },
     {
       "id": "mingw-winpthreads",
@@ -640,15 +610,11 @@
       "name": "MinGW-w64 winpthreads (libwinpthread-1.dll)",
       "version": "windows-runtime:libwinpthread-1.dll",
       "license": "MIT AND BSD-3-Clause",
-      "licenseFiles": [
-        "apps/desktop/third-party/licenses/mingw-w64-winpthreads-COPYING.txt"
-      ],
+      "licenseFiles": ["apps/desktop/third-party/licenses/mingw-w64-winpthreads-COPYING.txt"],
       "homepage": "https://www.mingw-w64.org/",
       "source": "https://repo.msys2.org/mingw/sources/{base}-{version}.src.tar.zst",
       "notes": "Windows builds only: cmscan and cmpress use it. It is MSYS2's MinGW-w64 build.",
-      "ships": [
-        "binaries/libwinpthread-1.dll"
-      ]
+      "ships": ["binaries/libwinpthread-1.dll"]
     },
     {
       "id": "mafft",
@@ -656,32 +622,20 @@
       "name": "MAFFT",
       "version": "7.526",
       "license": "BSD-3-Clause",
-      "licenseFiles": [
-        "apps/desktop/third-party/licenses/mafft-LICENSE.txt"
-      ],
+      "licenseFiles": ["apps/desktop/third-party/licenses/mafft-LICENSE.txt"],
       "homepage": "https://mafft.cbrc.jp/alignment/software/",
-      "ships": [
-        "binaries/mafft",
-        "binaries/mafft.bat",
-        "binaries/mafft-mac",
-        "binaries/mafft-win"
-      ]
+      "ships": ["binaries/mafft", "binaries/mafft.bat", "binaries/mafft-mac", "binaries/mafft-win"]
     },
     {
-      "id": "codex-app-server",
-      "kind": "program",
-      "name": "OpenAI Codex app server",
+      "id": "openai-codex-sandboxing",
+      "kind": "code",
+      "name": "OpenAI Codex macOS Seatbelt sandbox policy (derived)",
       "version": "0.148.0",
       "license": "Apache-2.0",
-      "licenseFiles": [
-        "packages/core/codex-app-server-contract/LICENSE",
-        "packages/core/codex-app-server-contract/THIRD_PARTY_NOTICES.md"
-      ],
+      "licenseFiles": ["apps/desktop/third-party/licenses/openai-codex-sandboxing-LICENSE.txt"],
       "homepage": "https://github.com/openai/codex",
-      "source": "https://github.com/openai/codex/tree/rust-v0.148.0",
-      "ships": [
-        "binaries/codex-app-server"
-      ]
+      "source": "https://github.com/openai/codex/tree/3ba0f711642a888aec92a611a3f3b2211157ff89/codex-rs/sandboxing",
+      "ships": []
     },
     {
       "id": "opendataloader-pdf",
@@ -696,9 +650,7 @@
         "node_modules/@opendataloader/pdf/THIRD_PARTY/THIRD_PARTY_LICENSES.md"
       ],
       "homepage": "https://github.com/opendataloader-project/opendataloader-pdf",
-      "ships": [
-        "binaries/opendataloader-pdf"
-      ]
+      "ships": ["binaries/opendataloader-pdf"]
     },
     {
       "id": "temurin",
@@ -723,9 +675,7 @@
       "name": "Git (bundled by dugite)",
       "version": "2.53.0",
       "license": "GPL-2.0-only",
-      "licenseFiles": [
-        "apps/desktop/third-party/licenses/git-COPYING.txt"
-      ],
+      "licenseFiles": ["apps/desktop/third-party/licenses/git-COPYING.txt"],
       "homepage": "https://git-scm.com/",
       "source": "https://github.com/git/git/archive/refs/tags/v2.53.0.tar.gz",
       "copyleft": true,
@@ -738,9 +688,7 @@
       "name": "Git LFS (bundled by dugite)",
       "version": "3.7.1",
       "license": "MIT",
-      "licenseFiles": [
-        "apps/desktop/third-party/licenses/git-lfs-LICENSE.txt"
-      ],
+      "licenseFiles": ["apps/desktop/third-party/licenses/git-lfs-LICENSE.txt"],
       "homepage": "https://git-lfs.com/",
       "source": "https://github.com/git-lfs/git-lfs/tree/v3.7.1",
       "ships": []
@@ -765,9 +713,7 @@
       "name": "Electron and Chromium",
       "version": "npm:electron",
       "license": "MIT",
-      "licenseFiles": [
-        "node_modules/electron/dist/LICENSE"
-      ],
+      "licenseFiles": ["node_modules/electron/dist/LICENSE"],
       "homepage": "https://www.electronjs.org/",
       "notes": "Chromium and its third-party components are licensed as listed in LICENSES.chromium.html, shipped in the application's Resources folder.",
       "ships": []
@@ -787,9 +733,7 @@
       "homepage": "https://github.com/OpenGene/fastp",
       "source": "https://github.com/OpenGene/fastp/archive/refs/tags/v1.4.0.tar.gz",
       "notes": "Statically linked dependency sources: Intel ISA-L 2.32.1 (https://github.com/intel/isa-l/archive/refs/tags/v2.32.1.tar.gz); libdeflate 1.26 (https://github.com/ebiggers/libdeflate/archive/refs/tags/v1.26.tar.gz); Highway 1.4.0 (https://github.com/google/highway/archive/refs/tags/1.4.0.tar.gz).",
-      "ships": [
-        "Helpers/fastp-*"
-      ]
+      "ships": ["Helpers/fastp-*"]
     },
     {
       "id": "minimap2",
@@ -803,9 +747,7 @@
       ],
       "homepage": "https://github.com/lh3/minimap2",
       "source": "https://github.com/lh3/minimap2/releases/download/v2.31/minimap2-2.31.tar.bz2",
-      "ships": [
-        "Helpers/minimap2-*"
-      ]
+      "ships": ["Helpers/minimap2-*"]
     },
     {
       "id": "samtools",
@@ -822,9 +764,7 @@
       "homepage": "https://github.com/samtools/samtools",
       "source": "https://github.com/samtools/samtools/releases/download/1.24/samtools-1.24.tar.bz2",
       "notes": "Linked with HTSlib 1.25 from https://github.com/samtools/htslib/releases/download/1.25/htslib-1.25.tar.bz2. HTSCodecs is included in that HTSlib archive; LZ4 is included in the SAMtools archive.",
-      "ships": [
-        "Helpers/samtools-*"
-      ]
+      "ships": ["Helpers/samtools-*"]
     },
     {
       "id": "dnaforge-native",

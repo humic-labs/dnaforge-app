@@ -1274,7 +1274,7 @@ describe('agent-sdk query transports', () => {
   });
 
   it('retains the native Codex request size refusal through the query result', async () => {
-    const { AppServerSupervisorError } = await import('../../hosted-codex/app-server-supervisor');
+    const { AppServerSupervisorError } = await import('../local-codex-supervisor');
     mockRunLocalCodexAppServerTurn.mockRejectedValueOnce(
       new AppServerSupervisorError('child_error', 'Input rejected.', true)
     );
