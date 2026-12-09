@@ -1,4 +1,8 @@
-import { SEQUENCE_FONT_FAMILY as NATIVE_SEQUENCE_FONT_FAMILY, SEQUENCE_LABEL_FONT_FAMILY, SEQUENCE_SELECTION_FILL } from '@waypoint/sequence-utils/rendering';
+import {
+  SEQUENCE_FONT_FAMILY as NATIVE_SEQUENCE_FONT_FAMILY,
+  SEQUENCE_LABEL_FONT_FAMILY,
+  SEQUENCE_SELECTION_FILL,
+} from '@waypoint/sequence-utils/rendering';
 
 export const ANNOTATION_BAR_HEIGHT = 14;
 export const ANNOTATION_LANE_SPACING = 2;
@@ -130,7 +134,10 @@ function hslToColor(h: number, s: number, l: number): number {
   return (channel(0) << 16) | (channel(8) << 8) | channel(4);
 }
 
-export const DARK_ANNOTATION_LIGHTNESS_SCALE = 0.72;
+export const DARK_ANNOTATION_LIGHTNESS_BASE = 40;
+export const DARK_ANNOTATION_LIGHTNESS_SPAN = 18;
+export const DARK_ANNOTATION_LIGHTNESS_SCALE = 1;
+export const DARK_ANNOTATION_SATURATION_SCALE = 0.92;
 
 export function webglAnnotationColorForMode(
   color: number,
@@ -140,8 +147,11 @@ export function webglAnnotationColorForMode(
 
   const [r, g, b] = colorToRgb(color);
   const [hue, saturation, lightness] = rgbToHsl(r, g, b);
-  const adjustedLightness = (24 + (lightness / 100) * 18) * DARK_ANNOTATION_LIGHTNESS_SCALE;
-  const adjustedSaturation = saturation < 5 ? saturation : saturation * 0.58;
+  const adjustedLightness =
+    (DARK_ANNOTATION_LIGHTNESS_BASE + (lightness / 100) * DARK_ANNOTATION_LIGHTNESS_SPAN) *
+    DARK_ANNOTATION_LIGHTNESS_SCALE;
+  const adjustedSaturation =
+    saturation < 5 ? saturation : Math.min(95, saturation * DARK_ANNOTATION_SATURATION_SCALE);
   return hslToColor(hue, adjustedSaturation, adjustedLightness);
 }
 

@@ -212,8 +212,8 @@ function adaptAAColorForDark(hex: string): string {
     else if (max === g) h = ((b - r) / d + 2) / 6;
     else h = ((r - g) / d + 4) / 6;
   }
-  const lAdj = 30 + l * 18;
-  const sAdj = s * 100 * 0.7;
+  const lAdj = 40 + l * 18;
+  const sAdj = Math.min(95, s * 100 * 0.92);
   const hDeg = Math.round(h * 360);
   return `hsl(${hDeg}, ${Math.round(sAdj)}%, ${Math.round(lAdj)}%)`;
 }

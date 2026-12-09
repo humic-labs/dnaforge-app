@@ -21,9 +21,9 @@ export function adaptColorForDark(hex: string, isDark: boolean): string {
   const [r, g, b] = hexToRgb(hex);
   const [h, s, l] = rgbToHsl(r, g, b);
 
-  const lAdj = 22 + (l / 100) * 16;
+  const lAdj = 40 + (l / 100) * 18;
 
-  const sAdj = s * 0.5;
+  const sAdj = s < 5 ? s : Math.min(95, s * 0.92);
 
   return hslToHex(h, sAdj, lAdj);
 }

@@ -9,7 +9,10 @@ import {
   type TranscriptColorRole,
 } from '../../../feature-colors';
 import {
+  DARK_ANNOTATION_LIGHTNESS_BASE,
   DARK_ANNOTATION_LIGHTNESS_SCALE,
+  DARK_ANNOTATION_LIGHTNESS_SPAN,
+  DARK_ANNOTATION_SATURATION_SCALE,
   webglAnnotationColorForMode,
   type WebGLThemeMode,
 } from './theme';
@@ -239,8 +242,8 @@ vec3 indexedAnnotationRuntimeThemeColor(
     return transcriptPaletteColor / max(0.000001, transcriptPaletteTotalWeight);
   }
   vec3 hsl = indexedAnnotationRgbToHsl(canonicalRgb);
-  float adjustedLightness = (0.24 + hsl.z * 0.18) * ${DARK_ANNOTATION_LIGHTNESS_SCALE.toFixed(9)};
-  float adjustedSaturation = hsl.y < 0.05 ? hsl.y : hsl.y * 0.58;
+  float adjustedLightness = (${(DARK_ANNOTATION_LIGHTNESS_BASE / 100).toFixed(9)} + hsl.z * ${(DARK_ANNOTATION_LIGHTNESS_SPAN / 100).toFixed(9)}) * ${DARK_ANNOTATION_LIGHTNESS_SCALE.toFixed(9)};
+  float adjustedSaturation = hsl.y < 0.05 ? hsl.y : min(0.95, hsl.y * ${DARK_ANNOTATION_SATURATION_SCALE.toFixed(9)});
   return indexedAnnotationHslToRgb(vec3(hsl.x, adjustedSaturation, adjustedLightness));
 }
 `;

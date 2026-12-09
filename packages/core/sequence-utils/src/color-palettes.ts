@@ -4,13 +4,25 @@ export interface ColorSwatchPalette {
 }
 
 export const SCIENTIFIC_COLOR_PALETTES = {
-  ocean: { name: 'Ocean', colors: ['#163b65', '#20a7a0', '#e2e8a3'] },
-  viridis: { name: 'Viridis', colors: ['#440154', '#21918c', '#fde725'] },
-  cividis: { name: 'Cividis', colors: ['#00224e', '#7d7c78', '#fee838'] },
-  blueGrayRed: { name: 'Blue–gray–red', colors: ['#2166ac', '#737373', '#c92a2a'] },
-  blueCharcoalRed: { name: 'Blue–charcoal–red', colors: ['#1d4ed8', '#525866', '#dc2626'] },
-  tealGrayCoral: { name: 'Teal–gray–coral', colors: ['#0f766e', '#737373', '#d95f02'] },
-  purpleGrayGreen: { name: 'Purple–gray–green', colors: ['#762a83', '#737373', '#1b7837'] },
+  ocean: { name: 'Ocean', colors: ['#0369a1', '#06b6d4', '#34d399', '#fde047'] },
+  viridis: { name: 'Viridis', colors: ['#440154', '#3b528b', '#21918c', '#5ec962', '#fde725'] },
+  cividis: { name: 'Cividis', colors: ['#1d4ed8', '#38bdf8', '#fde047'] },
+  blueGrayRed: {
+    name: 'Blue–gray–red',
+    colors: ['#1d4ed8', '#3b82f6', '#7c8491', '#ef4444', '#b91c1c'],
+  },
+  blueCharcoalRed: {
+    name: 'Blue–charcoal–red',
+    colors: ['#1d4ed8', '#38bdf8', '#5b6270', '#fb7185', '#e11d48'],
+  },
+  tealGrayCoral: {
+    name: 'Teal–gray–coral',
+    colors: ['#0d9488', '#2dd4bf', '#7c8491', '#fb923c', '#ea580c'],
+  },
+  purpleGrayGreen: {
+    name: 'Purple–gray–green',
+    colors: ['#7c3aed', '#a855f7', '#7c8491', '#22c55e', '#15803d'],
+  },
   balance: { name: 'Blue–white–red', colors: ['#2166ac', '#f7f7f7', '#b2182b'] },
 } as const;
 
@@ -30,7 +42,7 @@ export interface DivergingColorSchemeOption {
   readonly id: DivergingColorSchemeId;
   readonly label: string;
   readonly description: string;
-  readonly colors: readonly [string, string, string];
+  readonly colors: readonly string[];
 }
 
 export const DIVERGING_COLOR_SCHEME_OPTIONS: readonly DivergingColorSchemeOption[] = [

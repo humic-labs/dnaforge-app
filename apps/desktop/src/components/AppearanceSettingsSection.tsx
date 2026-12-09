@@ -28,6 +28,7 @@ import {
 import { parseWindowZoomFactor } from '../shared/window-zoom';
 import { isDesktopRuntime } from '../utils/environment';
 import { SETTINGS_SECTIONS, settingsRowProps } from './settings-catalog';
+import { Button } from './ui/controls';
 import {
   SettingsRow,
   SettingsSection,
@@ -100,48 +101,51 @@ function DataColorSchemePicker({
         const selected = value === scheme.id;
         const gradientId = `${gradientPrefix}-${scheme.id}`;
         return (
-          <button
+          <Button
             key={scheme.id}
-            type="button"
+            variant="toolbar-color"
             data-testid={`data-color-scheme-${scheme.id}`}
             aria-pressed={selected}
             data-selected={selected}
             onClick={() => onChange(scheme.id)}
-            className={`${INTERACTION_CLASS} rounded-md border p-2 text-left transition-colors ${
-              selected ? 'border-accent bg-accent/10' : 'border-border-subtle bg-bg-subtle'
-            }`}
           >
-            <div className="flex min-w-0 items-center justify-between gap-2">
+            <span className="flex w-full min-w-0 flex-col py-1 text-left">
               <span className="truncate text-xs font-semibold text-fg">{scheme.label}</span>
-            </div>
-            <div className="mt-0.5 truncate text-xs text-fg-muted">{scheme.description}</div>
-            <svg
-              width="100%"
-              height="12"
-              viewBox="0 0 120 12"
-              preserveAspectRatio="none"
-              aria-hidden="true"
-              className="mt-2 block w-full overflow-hidden rounded-sm"
-            >
-              <defs>
-                <linearGradient id={gradientId} x1="0%" y1="0%" x2="100%" y2="0%">
-                  <stop offset="0%" stopColor={scheme.colors[0]} />
-                  <stop offset="50%" stopColor={scheme.colors[1]} />
-                  <stop offset="100%" stopColor={scheme.colors[2]} />
-                </linearGradient>
-              </defs>
-              <rect x="0" y="1" width="120" height="10" rx="2" fill={`url(#${gradientId})`} />
-              <line
-                x1="60"
-                y1="0"
-                x2="60"
-                y2="12"
-                stroke="currentColor"
-                strokeOpacity="0.65"
-                strokeWidth="1.25"
-              />
-            </svg>
-          </button>
+              <span className="mt-0.5 truncate text-xs font-normal text-fg-muted">
+                {scheme.description}
+              </span>
+              <svg
+                width="100%"
+                height="12"
+                viewBox="0 0 120 12"
+                preserveAspectRatio="none"
+                aria-hidden="true"
+                className="mt-2 block w-full overflow-hidden rounded-sm"
+              >
+                <defs>
+                  <linearGradient id={gradientId} x1="0%" y1="0%" x2="100%" y2="0%">
+                    {scheme.colors.map((stopColor, index) => (
+                      <stop
+                        key={`${index}-${stopColor}`}
+                        offset={`${(index / Math.max(1, scheme.colors.length - 1)) * 100}%`}
+                        stopColor={stopColor}
+                      />
+                    ))}
+                  </linearGradient>
+                </defs>
+                <rect x="0" y="1" width="120" height="10" rx="2" fill={`url(#${gradientId})`} />
+                <line
+                  x1="60"
+                  y1="0"
+                  x2="60"
+                  y2="12"
+                  stroke="currentColor"
+                  strokeOpacity="0.65"
+                  strokeWidth="1.25"
+                />
+              </svg>
+            </span>
+          </Button>
         );
       })}
     </div>

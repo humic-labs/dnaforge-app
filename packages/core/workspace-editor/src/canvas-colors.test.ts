@@ -29,15 +29,15 @@ describe('adaptColorForDark', () => {
     expect(adaptColorForDark('#3b82f6', false)).toBe('#3b82f6');
   });
 
-  it('maps lightness into muted 22-38 range', () => {
+  it('maps lightness into legible 40-58 dark-mode range without crushing brightness', () => {
     const light = adaptColorForDark('#FFF3B0', true);
     const dark = adaptColorForDark('#1a1a2e', true);
     const [, , lLight] = hexToHsl(light);
     const [, , lDark] = hexToHsl(dark);
-    expect(lLight).toBeLessThanOrEqual(38);
-    expect(lLight).toBeGreaterThanOrEqual(22);
-    expect(lDark).toBeLessThanOrEqual(38);
-    expect(lDark).toBeGreaterThanOrEqual(22);
+    expect(lLight).toBeLessThanOrEqual(58.5);
+    expect(lLight).toBeGreaterThanOrEqual(40);
+    expect(lDark).toBeLessThanOrEqual(58.5);
+    expect(lDark).toBeGreaterThanOrEqual(40);
   });
 
   it('preserves relative lightness ordering between colors', () => {

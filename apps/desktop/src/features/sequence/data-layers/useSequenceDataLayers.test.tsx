@@ -937,14 +937,14 @@ describe('saved layers with native target pins', () => {
       })
     );
     await waitFor(() =>
-      expect(result.current.annotationColorsByIdentity?.get('locusA')).toBe('#737373')
+      expect(result.current.annotationColorsByIdentity?.get('locusA')).toBe('#7c8491')
     );
 
     act(() => {
       useDataColorSchemeStore.setState({ dataColorScheme: 'blueCharcoalRed' });
     });
     await waitFor(() =>
-      expect(result.current.annotationColorsByIdentity?.get('locusA')).toBe('#525866')
+      expect(result.current.annotationColorsByIdentity?.get('locusA')).toBe('#5b6270')
     );
   });
 });

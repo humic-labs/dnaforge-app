@@ -1,4 +1,8 @@
-import { SCIENTIFIC_COLOR_PALETTES, TRACK_DEFAULT_COLORS } from '@waypoint/sequence-utils';
+import {
+  SCIENTIFIC_COLOR_PALETTES,
+  TRACK_DEFAULT_COLORS,
+  isDivergingColorSchemeId,
+} from '@waypoint/sequence-utils';
 import {
   Buffer as PixiBuffer,
   BufferUsage,
@@ -501,16 +505,23 @@ export class PixiQuantitativeTrackRenderer implements PixiLinearTrackRenderer<Qu
     uniforms.uGraphMode = state.graph === 'bar' ? 0 : state.graph === 'band' ? 1 : 2;
     uniforms.uColorByValue = state.colorByValue ? 1 : 0;
     uniforms.uDivergingZero =
-      state.palette === 'balance' && resolvedRange.displayMin < 0 && resolvedRange.displayMax > 0
+      isDivergingColorSchemeId(state.palette) &&
+      resolvedRange.displayMin < 0 &&
+      resolvedRange.displayMax > 0
         ? 1
         : 0;
     const colors = SCIENTIFIC_COLOR_PALETTES[state.palette].colors;
+    const sampledColors = [
+      colors[0],
+      colors[Math.floor(colors.length / 2)],
+      colors[colors.length - 1],
+    ];
     for (const [index, target] of [
       uniforms.uPaletteLow,
       uniforms.uPaletteMid,
       uniforms.uPaletteHigh,
     ].entries()) {
-      const rgb = Number.parseInt(colors[index].slice(1), 16);
+      const rgb = Number.parseInt(sampledColors[index].slice(1), 16);
       target[0] = ((rgb >> 16) & 255) / 255;
       target[1] = ((rgb >> 8) & 255) / 255;
       target[2] = (rgb & 255) / 255;
