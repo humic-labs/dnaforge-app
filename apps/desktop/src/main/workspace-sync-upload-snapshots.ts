@@ -441,25 +441,26 @@ export function readWorkspaceSyncUploadSnapshot(
     throw new Error(`Workspace sync job ${input.jobId} snapshot belongs to another workspace.`);
   }
   const selectionMetadata = parseWorkspaceSyncSelectionMetadata(isRecord(parsed) ? parsed : {});
+  const includedBytes = bundle.files.reduce((total, file) => total + file.sizeBytes, 0);
   return {
-    ...snapshotFromBundle(
-      input,
-      bundle,
-      JSON.stringify(bundle),
-      row.content_sha256,
-      stored.fileSources
+    workspaceId: input.workspaceId,
+    workspaceUuid: input.workspaceUuid,
+    repoPath: input.repoPath,
+    bundle,
+    fileSources: stored.fileSources,
+    contentSha256: row.content_sha256,
+    bundleSizeBytes:
+      bundle.schemaVersion === 3
+        ? includedBytes
+        : Buffer.byteLength(JSON.stringify(bundle), 'utf8'),
+    includedFileCount: bundle.files.length,
+    includedBytes,
+    excludedSummary: bundle.excludedSummary,
+    statusExcludedSummary: toWorkspaceSyncStatusExcludedSummary(
+      bundle.excludedSummary,
+      selectionMetadata.excludedFiles
     ),
     ...selectionMetadata,
-    statusExcludedSummary: {
-      ...toWorkspaceSyncStatusExcludedSummary(bundle.excludedSummary),
-      ...(selectionMetadata.excludedFiles
-        ? {
-            ignoredCount: selectionMetadata.excludedFiles.filter(
-              (file) => file.reason === 'project-ignore'
-            ).length,
-          }
-        : {}),
-    },
   };
 }
 
@@ -843,40 +844,10 @@ function snapshotWithStoredSources(
     ...base,
     ...metadata,
     fileSources: stored.fileSources,
-    statusExcludedSummary: {
-      ...toWorkspaceSyncStatusExcludedSummary(snapshot.excludedSummary),
-      ...(metadata.excludedFiles
-        ? {
-            ignoredCount: metadata.excludedFiles.filter((file) => file.reason === 'project-ignore')
-              .length,
-          }
-        : {}),
-    },
-  };
-}
-
-function snapshotFromBundle(
-  input: { workspaceId: number; workspaceUuid: string; repoPath: string },
-  bundle: WorkspaceSyncBundle,
-  bundleJson: string,
-  contentSha256: string,
-  fileSources?: ReadonlyMap<string, string>
-): WorkspaceSyncSnapshot {
-  return {
-    workspaceId: input.workspaceId,
-    workspaceUuid: input.workspaceUuid,
-    repoPath: input.repoPath,
-    bundle,
-    fileSources,
-    contentSha256,
-    bundleSizeBytes:
-      bundle.schemaVersion === 3
-        ? bundle.files.reduce((total, file) => total + file.sizeBytes, 0)
-        : Buffer.byteLength(bundleJson, 'utf8'),
-    includedFileCount: bundle.files.length,
-    includedBytes: bundle.files.reduce((total, file) => total + file.sizeBytes, 0),
-    excludedSummary: bundle.excludedSummary,
-    statusExcludedSummary: toWorkspaceSyncStatusExcludedSummary(bundle.excludedSummary),
+    statusExcludedSummary: toWorkspaceSyncStatusExcludedSummary(
+      snapshot.excludedSummary,
+      metadata.excludedFiles
+    ),
   };
 }
 
@@ -1057,16 +1028,10 @@ function hydrateManifestCapture(
     includedBytes: manifest.files.reduce((total, file) => total + file.sizeBytes, 0),
     excludedSummary,
     ...selectionMetadata,
-    statusExcludedSummary: {
-      ...toWorkspaceSyncStatusExcludedSummary(excludedSummary),
-      ...(selectionMetadata.excludedFiles
-        ? {
-            ignoredCount: selectionMetadata.excludedFiles.filter(
-              (file) => file.reason === 'project-ignore'
-            ).length,
-          }
-        : {}),
-    },
+    statusExcludedSummary: toWorkspaceSyncStatusExcludedSummary(
+      excludedSummary,
+      selectionMetadata.excludedFiles
+    ),
     ...(scientific ? { ...scientific, scientificBlobSources } : {}),
     ...(recoveryOnly ? { recoveryOnly } : {}),
   };
