@@ -1,3 +1,4 @@
+import { sharedTableSql } from '../shared/database-table-sql';
 import {
   type PrepareChatStatement,
   finishStoredChatTurn,
@@ -110,6 +111,15 @@ export interface HostedLimsDatabasePort {
 
 const PRIMER_CATALOG_RESERVATION_PREFIX = 'primer_catalog_reservation:';
 
+const sharedTableShapes = new Map(
+  Object.entries(sharedTableSql).map(([name, sql]) => {
+    const shape = parseSqlStatement(sql);
+    if (shape.kind !== 'create' || shape.target !== 'table' || shape.tableName !== name)
+      throw new Error(`Invalid shared table definition for ${name}`);
+    return [name, { columns: shape.columns, constraints: shape.constraints }] as const;
+  })
+);
+
 const AUTOINCREMENT_ID_TABLES = new Set([
   'workspaces',
   'sequences',
@@ -120,17 +130,6 @@ const AUTOINCREMENT_ID_TABLES = new Set([
 ]);
 
 const DEFAULT_TABLE_CONSTRAINTS: Readonly<Record<string, readonly TableConstraintSpec[]>> = {
-  settings: [{ columns: ['key'], kind: 'primary' }],
-  workspaces: [
-    { columns: ['id'], kind: 'primary' },
-    { columns: ['path'], kind: 'unique' },
-  ],
-  pages: [{ columns: ['id'], kind: 'primary' }],
-  conversations: [{ columns: ['id'], kind: 'primary' }],
-  messages: [{ columns: ['id'], kind: 'primary' }],
-  chat_turns: [{ columns: ['id'], kind: 'primary' }],
-  chat_composer_drafts: [{ columns: ['conversation_id'], kind: 'primary' }],
-  chat_message_queue: [{ columns: ['id'], kind: 'primary' }],
   entity_references: [{ columns: ['id'], kind: 'primary' }],
   entity_reference_revisions: [{ columns: ['id'], kind: 'primary' }],
   message_references: [{ columns: ['message_id', 'reference_id'], kind: 'primary' }],
@@ -142,10 +141,6 @@ const DEFAULT_TABLE_CONSTRAINTS: Readonly<Record<string, readonly TableConstrain
   agent_sessions: [{ columns: ['id'], kind: 'primary' }],
   agent_trace_events: [{ columns: ['id'], kind: 'primary' }],
   agent_output_artifacts: [{ columns: ['id'], kind: 'primary' }],
-  catalog_entities: [
-    { columns: ['id'], kind: 'primary' },
-    { columns: ['locator'], kind: 'unique' },
-  ],
   catalog_entity_files: [
     { columns: ['id'], kind: 'primary' },
     { columns: ['path'], kind: 'unique' },
@@ -154,18 +149,6 @@ const DEFAULT_TABLE_CONSTRAINTS: Readonly<Record<string, readonly TableConstrain
   catalog_entity_events: [{ columns: ['id'], kind: 'primary' }],
   catalog_provider_bindings: [{ columns: ['id'], kind: 'primary' }],
   catalog_workspace_placements: [{ columns: ['entity_id'], kind: 'primary' }],
-  entity_projection_sources: [
-    {
-      columns: [
-        'adapter_kind',
-        'entity_id',
-        'workspace_key',
-        'relative_path',
-        'projection_version',
-      ],
-      kind: 'primary',
-    },
-  ],
   primers: [
     { columns: ['id'], kind: 'primary' },
     { columns: ['catalog_number'], kind: 'unique' },
@@ -189,59 +172,9 @@ const DEFAULT_TABLE_CONSTRAINTS: Readonly<Record<string, readonly TableConstrain
 };
 
 const KNOWN_TABLE_COLUMNS: Readonly<Record<string, readonly string[]>> = {
-  workspaces: [
-    'id',
-    'name',
-    'path',
-    'repo_uuid',
-    'access_mode',
-    'created_at',
-    'last_opened_at',
-    'archived_at',
-    'trashed_at',
-  ],
-  settings: ['key', 'value', 'updated_at'],
-  conversations: [
-    'id',
-    'title',
-    'title_locked',
-    'workspace_path',
-    'pinned',
-    'provider',
-    'model',
-    'created_at',
-    'updated_at',
-  ],
-  messages: [
-    'id',
-    'conversation_id',
-    'turn_id',
-    'role',
-    'content',
-    'tool_name',
-    'tool_call_id',
-    'created_at',
-  ],
-  chat_turns: [
-    'id',
-    'conversation_id',
-    'route_kind',
-    'host_id',
-    'provider',
-    'model',
-    'transport',
-    'authority_profile_id',
-    'permission_mode',
-    'route_snapshot_json',
-    'status',
-    'terminal_reason',
-    'error',
-    'started_at',
-    'completed_at',
-  ],
-  chat_composer_drafts: ['conversation_id', 'draft_json'],
-  chat_message_queue: ['id', 'conversation_id', 'payload'],
-  pages: ['id', 'title', 'content', 'date', 'created_at', 'updated_at'],
+  workspaces: ['repo_uuid', 'access_mode', 'archived_at', 'trashed_at'],
+  conversations: ['title_locked', 'provider', 'model'],
+  messages: ['turn_id'],
   primers: [
     'id',
     'catalog_number',
@@ -277,18 +210,6 @@ const KNOWN_TABLE_COLUMNS: Readonly<Record<string, readonly string[]>> = {
     'created_at',
     'updated_at',
   ],
-  catalog_entities: [
-    'id',
-    'type',
-    'name',
-    'locator',
-    'storage_type',
-    'status',
-    'workspace_id',
-    'metadata',
-    'created_at',
-    'updated_at',
-  ],
   catalog_entity_files: [
     'id',
     'entity_id',
@@ -303,15 +224,6 @@ const KNOWN_TABLE_COLUMNS: Readonly<Record<string, readonly string[]>> = {
     'modified_at',
     'created_at',
     'updated_at',
-  ],
-  entity_projection_sources: [
-    'adapter_kind',
-    'entity_id',
-    'workspace_key',
-    'relative_path',
-    'projection_version',
-    'synchronized_fingerprint',
-    'synchronized_at',
   ],
   sequence_identity: ['document_id', 'path', 'updated_at'],
 };
@@ -409,7 +321,7 @@ export function createHostedMemoryDb(
 
   function constraintsFor(name: string): readonly TableConstraintSpec[] {
     const key = tableKey(name);
-    const base = DEFAULT_TABLE_CONSTRAINTS[key] ?? [];
+    const base = sharedTableShapes.get(key)?.constraints ?? DEFAULT_TABLE_CONSTRAINTS[key] ?? [];
     const extra = dynamicConstraints.get(key) ?? [];
     if (extra.length === 0) return base;
     const merged: TableConstraintSpec[] = [...base];
@@ -556,6 +468,7 @@ export function createHostedMemoryDb(
   ): Set<string> {
     const key = tableKey(tableName);
     const allowed = new Set<string>();
+    for (const col of sharedTableShapes.get(key)?.columns ?? []) allowed.add(col);
     for (const col of KNOWN_TABLE_COLUMNS[key] ?? []) allowed.add(col.toLowerCase());
     for (const col of extraColumns) allowed.add(col.toLowerCase());
     for (const constraint of constraintsFor(key)) {

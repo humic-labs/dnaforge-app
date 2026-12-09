@@ -145,10 +145,13 @@ export interface CreateStmt {
   readonly kind: 'create';
   readonly target: 'table' | 'index';
   readonly tableName?: string;
+  readonly columns: readonly string[];
   readonly constraints: readonly TableConstraintSpec[];
 }
 
 export type SqlStatement = SelectStmt | InsertStmt | UpdateStmt | DeleteStmt | CreateStmt;
+
+const TABLE_CONSTRAINT_KEYWORDS = new Set(['PRIMARY', 'UNIQUE', 'FOREIGN', 'CHECK', 'CONSTRAINT']);
 
 const CLAUSE_KEYWORDS = new Set([
   'WHERE',
@@ -789,6 +792,7 @@ class SqlParser {
       }
       const { name: tableName } = this.parseTableIdentifier();
       const constraints: TableConstraintSpec[] = [];
+      const columns: string[] = [];
       if (this.matchPunct('(')) {
         let depth = 1;
         const clauseTokens: Token[][] = [[]];
@@ -808,6 +812,11 @@ class SqlParser {
         }
         if (depth !== 0) throw new HostedCapabilityError('db.sql-unclosed-create-table');
         for (const clause of clauseTokens) {
+          const first = clause[0];
+          if (
+            first?.kind === 'ident' &&
+            (first.quoted || !TABLE_CONSTRAINT_KEYWORDS.has(first.value.toUpperCase()))
+          ) columns.push(first.value.toLowerCase());
           const extracted = extractTableClauseConstraint(clause);
           if (extracted) constraints.push(extracted);
         }
@@ -815,7 +824,7 @@ class SqlParser {
       while (!this.isEndOrSemicolon()) {
         this.next();
       }
-      return { kind: 'create', target: 'table', tableName, constraints };
+      return { kind: 'create', target: 'table', tableName, columns, constraints };
     }
     if (this.matchKeyword('INDEX')) {
       if (this.matchKeyword('IF')) {
@@ -838,7 +847,7 @@ class SqlParser {
       while (!this.isEndOrSemicolon()) {
         this.next();
       }
-      return { kind: 'create', target: 'index', tableName, constraints };
+      return { kind: 'create', target: 'index', tableName, columns, constraints };
     }
     throw new HostedCapabilityError('db.sql-unsupported-create');
   }
