@@ -336,17 +336,24 @@ export type RecoveredSourceObjectVersionPolicy =
       expectedExistingScientificContentSha256: `sha256:${string}`;
     }>;
 
-function isNeedsSequenceReceiptCompletion(
+function hasSameProjectionTarget(
   predecessor: ProjectionReceipt,
   candidate: ProjectionReceipt
 ): boolean {
+  if (
+    predecessor.runId !== candidate.runId ||
+    predecessor.sourceObjectId !== candidate.sourceObjectId ||
+    predecessor.destinationObjectId !== candidate.destinationObjectId
+  )
+    return false;
   return (
-    predecessor.projection === 'native' &&
-    candidate.projection === 'native' &&
-    predecessor.nativeRepresentation === 'dna_sequence_needs_sequence' &&
-    candidate.nativeRepresentation === 'dna_sequence' &&
-    projectionPackageDirectory(predecessor.destinationPath) ===
-      projectionPackageDirectory(candidate.destinationPath)
+    predecessor.destinationPath === candidate.destinationPath ||
+    (predecessor.projection === 'native' &&
+      candidate.projection === 'native' &&
+      predecessor.nativeRepresentation === 'dna_sequence_needs_sequence' &&
+      candidate.nativeRepresentation === 'dna_sequence' &&
+      projectionPackageDirectory(predecessor.destinationPath) ===
+        projectionPackageDirectory(candidate.destinationPath))
   );
 }
 
@@ -1871,13 +1878,8 @@ export class MigrationStore {
 
   listProjectionReceipts(runId: string): ProjectionReceipt[] {
     const history = this.listProjectionReceiptHistory(runId);
-    const superseded = new Set(
-      history.flatMap((entry) =>
-        entry.supersedesReceiptId === null ? [] : [entry.supersedesReceiptId]
-      )
-    );
     return history
-      .filter((entry) => !superseded.has(entry.receipt.id))
+      .filter((entry, index) => history[index + 1]?.supersedesReceiptId !== entry.receipt.id)
       .map((entry) => entry.receipt);
   }
 
@@ -1984,21 +1986,15 @@ export class MigrationStore {
       const predecessor = history.find(
         (entry) => entry.receipt.id === supersedesReceiptId
       )?.receipt;
-      const active = this.listProjectionReceipts(receipt.runId).find(
-        (candidate) => candidate.id === supersedesReceiptId
-      );
-      if (!predecessor || !active) {
+      if (
+        !predecessor ||
+        history.some((entry) => entry.supersedesReceiptId === supersedesReceiptId)
+      ) {
         throw new Error(
           `Projection receipt revision ${receipt.id} must supersede the active receipt ${supersedesReceiptId}.`
         );
       }
-      if (
-        receipt.runId !== predecessor.runId ||
-        receipt.sourceObjectId !== predecessor.sourceObjectId ||
-        receipt.destinationObjectId !== predecessor.destinationObjectId ||
-        (receipt.destinationPath !== predecessor.destinationPath &&
-          !isNeedsSequenceReceiptCompletion(predecessor, receipt))
-      ) {
+      if (!hasSameProjectionTarget(predecessor, receipt)) {
         throw new Error(
           `Projection receipt revision ${receipt.id} must preserve its run, source, destination ID, and destination path.`
         );
@@ -2068,11 +2064,7 @@ export class MigrationStore {
       const predecessor = byId.get(revision.supersedesReceiptId!);
       if (
         !predecessor ||
-        predecessor.receipt.runId !== revision.receipt.runId ||
-        predecessor.receipt.sourceObjectId !== revision.receipt.sourceObjectId ||
-        predecessor.receipt.destinationObjectId !== revision.receipt.destinationObjectId ||
-        (predecessor.receipt.destinationPath !== revision.receipt.destinationPath &&
-          !isNeedsSequenceReceiptCompletion(predecessor.receipt, revision.receipt)) ||
+        !hasSameProjectionTarget(predecessor.receipt, revision.receipt) ||
         successorById.has(predecessor.receipt.id)
       ) {
         throw new Error(
