@@ -744,4 +744,196 @@ describe('runChatTurn direct-provider execution', () => {
 
     expect(useChatStore.getState().error).toBe(userMessage('assistant.failed'));
   });
+
+  it('forwards attachments on desktop Hosted AI turns without rejecting them', async () => {
+    const attachment = {
+      id: `attachment-${'f'.repeat(64)}`,
+      sha256: 'f'.repeat(64),
+      name: 'plasmid.gb',
+      kind: 'text' as const,
+      mediaType: 'text/plain',
+      size: 128,
+    };
+    const listeners = new Set<(event: any) => void>();
+    hostedCodexTestBridge.onTurnEvent.mockImplementation((listener: (event: any) => void) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    });
+    hostedCodexTestBridge.startTurn.mockImplementationOnce(async (request: any) => {
+      for (const listener of listeners) {
+        listener({
+          workflowId: request.workflowId,
+          runId: request.runId,
+          turnId: request.turnId,
+          kind: 'text_delta',
+          delta: 'Hosted answer with attachment.',
+        });
+      }
+      return {
+        ok: true,
+        outcome: 'completed',
+        text: 'Hosted answer with attachment.',
+      };
+    });
+    vi.mocked(useAISettingsStore.getState).mockReturnValue({
+      assistantRoute: { kind: 'hosted', tier: 'auto' },
+      hostedRouteReadiness: 'ready',
+      provider: 'anthropic',
+      model: 'claude-sonnet-4-6',
+      agentTransport: null,
+      isConfigured: true,
+      providerStatuses: {
+        anthropic: { isConfigured: true },
+        openai: { isConfigured: true },
+      },
+      getApiKey: vi.fn().mockResolvedValue(null),
+    } as any);
+    const onNotStarted = vi.fn();
+
+    await act(async () => {
+      await useChatStore
+        .getState()
+        .sendMessage('Analyze plasmid', '/workspace', 'hosted-attachments', [], {
+          attachments: [attachment],
+          onNotStarted,
+        });
+    });
+
+    expect(onNotStarted).not.toHaveBeenCalled();
+    expect(hostedCodexTestBridge.startTurn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        attachments: [attachment],
+      })
+    );
+  });
+
+  it('forwards attachments on desktop Direct API turns via directApiTurn bridge', async () => {
+    const attachment = {
+      id: `attachment-${'1'.repeat(64)}`,
+      sha256: '1'.repeat(64),
+      name: 'direct.gb',
+      kind: 'text' as const,
+      mediaType: 'text/plain',
+      size: 64,
+    };
+    const listeners = new Set<(event: any) => void>();
+    const startTurn = vi.fn(async (request: any) => {
+      for (const listener of listeners) {
+        listener({
+          workflowId: request.workflowId,
+          runId: request.runId,
+          turnId: request.turnId,
+          kind: 'text_delta',
+          delta: 'Direct API reply with attachment.',
+        });
+      }
+      return {
+        ok: true as const,
+        outcome: 'completed' as const,
+        text: 'Direct API reply with attachment.',
+      };
+    });
+    const previousElectronApi = (window as any).electronAPI;
+    (window as any).electronAPI = {
+      ...previousElectronApi,
+      directApiTurn: {
+        startTurn,
+        stopTurn: vi.fn().mockResolvedValue({ ok: true }),
+        onTurnEvent: (listener: (event: any) => void) => {
+          listeners.add(listener);
+          return () => listeners.delete(listener);
+        },
+      },
+    };
+    const onNotStarted = vi.fn();
+    try {
+      await act(async () => {
+        await useChatStore
+          .getState()
+          .sendMessage('Analyze direct plasmid', '/workspace', 'direct-attachments', [], {
+            attachments: [attachment],
+            onNotStarted,
+          });
+      });
+
+      expect(onNotStarted).not.toHaveBeenCalled();
+      expect(startTurn).toHaveBeenCalledWith(
+        expect.objectContaining({
+          attachments: [attachment],
+        })
+      );
+      expect(streamText).not.toHaveBeenCalled();
+    } finally {
+      if (previousElectronApi === undefined) delete (window as any).electronAPI;
+      else (window as any).electronAPI = previousElectronApi;
+    }
+  });
+
+  it('rejects attachments on legacy provider fallback without directApiTurn bridge', async () => {
+    const attachment = {
+      id: `attachment-${'2'.repeat(64)}`,
+      sha256: '2'.repeat(64),
+      name: 'fallback.gb',
+      kind: 'text' as const,
+      mediaType: 'text/plain',
+      size: 64,
+    };
+    const previousElectronApi = (window as any).electronAPI;
+    delete (window as any).electronAPI;
+    const onNotStarted = vi.fn();
+    try {
+      const disposition = await useChatStore
+        .getState()
+        .sendMessage('Analyze without bridge', '/workspace', 'fallback-attachments', [], {
+          attachments: [attachment],
+          onNotStarted,
+        });
+
+      expect(disposition).toBe('rejected');
+      expect(onNotStarted).toHaveBeenCalledWith(userMessage('hosted.agentUnavailable'));
+      expect(streamText).not.toHaveBeenCalled();
+    } finally {
+      if (previousElectronApi !== undefined) (window as any).electronAPI = previousElectronApi;
+    }
+  });
+
+  it('rejects attachments on hosted browser runtime even when hostedCodexBridge exists', async () => {
+    const attachment = {
+      id: `attachment-${'3'.repeat(64)}`,
+      sha256: '3'.repeat(64),
+      name: 'web.gb',
+      kind: 'text' as const,
+      mediaType: 'text/plain',
+      size: 64,
+    };
+    vi.mocked(useAISettingsStore.getState).mockReturnValue({
+      assistantRoute: { kind: 'hosted', tier: 'auto' },
+      hostedRouteReadiness: 'ready',
+      provider: 'anthropic',
+      model: 'claude-sonnet-4-6',
+      agentTransport: null,
+      isConfigured: true,
+      providerStatuses: {
+        anthropic: { isConfigured: true },
+        openai: { isConfigured: true },
+      },
+      getApiKey: vi.fn().mockResolvedValue(null),
+    } as any);
+    const onNotStarted = vi.fn();
+    document.documentElement.dataset.dnaforgeRuntime = 'hosted-browser';
+    try {
+      const disposition = await useChatStore
+        .getState()
+        .sendMessage('Analyze in browser', '/workspace', 'hosted-web-attachments', [], {
+          attachments: [attachment],
+          onNotStarted,
+        });
+
+      expect(disposition).toBe('rejected');
+      expect(onNotStarted).toHaveBeenCalledWith(userMessage('hosted.agentUnavailable'));
+      expect(hostedCodexTestBridge.startTurn).not.toHaveBeenCalled();
+    } finally {
+      delete document.documentElement.dataset.dnaforgeRuntime;
+    }
+  });
 });

@@ -376,4 +376,98 @@ describe('FullChatView submission recovery', () => {
     });
     expect(screen.getByTestId('ai-input')).toHaveValue('');
   });
+
+  it.each([
+    ['Direct API', { kind: 'provider' as const, provider: 'openai' as const, model: 'gpt-4o' }],
+    ['Hosted AI', { kind: 'hosted' as const, tier: 'auto' as const }],
+  ])(
+    'sends file attachments cleanly on %s without a CLI-only refusal banner',
+    async (_label, route) => {
+      const manifest = {
+        id: `attachment-${'c'.repeat(64)}`,
+        sha256: 'c'.repeat(64),
+        name: 'pUC19.gb',
+        kind: 'text' as const,
+        mediaType: 'text/plain',
+        size: 128,
+      };
+      mockAISettingsState.assistantRoute = route as typeof mockAISettingsState.assistantRoute;
+      mockAISettingsState.agentTransport = null;
+      if (route.kind === 'hosted') {
+        (mockAISettingsState as Record<string, unknown>).hostedRouteReadiness = 'ready';
+      }
+      vi.mocked(platform).mockReturnValue({
+        dialog: { open: vi.fn().mockResolvedValue('/workspace/pUC19.gb') },
+        agentAttachments: {
+          capture: vi.fn().mockResolvedValue({ ok: true, attachment: manifest }),
+        },
+        agentSdk: {
+          authenticate: mockAgentSdkAuthenticate,
+          onAuthEvent: vi.fn(() => vi.fn()),
+        },
+      } as unknown as ReturnType<typeof platform>);
+
+      render(<FullChatView workspacePath="/workspace" />);
+
+      fireEvent.click(screen.getByTestId('chat-attach-button'));
+      await waitFor(() => expect(screen.getByText('pUC19.gb')).toBeInTheDocument());
+      fireEvent.change(screen.getByTestId('ai-input'), {
+        target: { value: 'Inspect this plasmid' },
+      });
+      fireEvent.click(screen.getByTestId('chat-send-button'));
+
+      await waitFor(() => expect(mockChatState.sendMessage).toHaveBeenCalledTimes(1));
+      expect(mockChatState.sendMessage).toHaveBeenCalledWith(
+        'Inspect this plasmid',
+        '/workspace',
+        undefined,
+        [],
+        expect.objectContaining({ attachments: [manifest] })
+      );
+      expect(screen.queryByTestId('ai-error')).not.toBeInTheDocument();
+    }
+  );
+
+  it('refuses composer attachments in the hosted browser runtime', async () => {
+    const manifest = {
+      id: `attachment-${'d'.repeat(64)}`,
+      sha256: 'd'.repeat(64),
+      name: 'browser.gb',
+      kind: 'text' as const,
+      mediaType: 'text/plain',
+      size: 64,
+    };
+    mockAISettingsState.assistantRoute = {
+      kind: 'hosted',
+      tier: 'auto',
+    } as unknown as typeof mockAISettingsState.assistantRoute;
+    mockAISettingsState.agentTransport = null;
+    (mockAISettingsState as Record<string, unknown>).hostedRouteReadiness = 'ready';
+    vi.mocked(platform).mockReturnValue({
+      dialog: { open: vi.fn().mockResolvedValue('/workspace/browser.gb') },
+      agentAttachments: {
+        capture: vi.fn().mockResolvedValue({ ok: true, attachment: manifest }),
+      },
+      agentSdk: {
+        authenticate: mockAgentSdkAuthenticate,
+        onAuthEvent: vi.fn(() => vi.fn()),
+      },
+    } as unknown as ReturnType<typeof platform>);
+
+    document.documentElement.dataset.dnaforgeRuntime = 'hosted-browser';
+    try {
+      render(<FullChatView workspacePath="/workspace" />);
+
+      fireEvent.click(screen.getByTestId('chat-attach-button'));
+      await waitFor(() => expect(screen.getByText('browser.gb')).toBeInTheDocument());
+      fireEvent.click(screen.getByTestId('chat-send-button'));
+
+      expect(mockChatState.sendMessage).not.toHaveBeenCalled();
+      expect(screen.getByTestId('ai-error')).toHaveTextContent(
+        userMessage('hosted.agentUnavailable')
+      );
+    } finally {
+      delete document.documentElement.dataset.dnaforgeRuntime;
+    }
+  });
 });

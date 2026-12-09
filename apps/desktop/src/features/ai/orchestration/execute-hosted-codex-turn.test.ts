@@ -456,4 +456,105 @@ describe('executeHostedCodexTurn', () => {
       errSpy.mockRestore();
     }
   });
+
+  it('forwards attachments in HostedCodexTurnStartRequest when provided', async () => {
+    const conversationId = 'conv-hosted-attachments';
+    const turnId = 'turn-hosted-attachments';
+    const attachment = {
+      id: `attachment-${'e'.repeat(64)}`,
+      sha256: 'e'.repeat(64),
+      name: 'pUC19.gb',
+      kind: 'text' as const,
+      mediaType: 'text/plain',
+      size: 256,
+    };
+    const { set, get } = chatStoreForTest(conversationId, createEmptyConversationState());
+    const listeners = new Set<Parameters<HostedCodexBridge['onTurnEvent']>[0]>();
+    const startTurn = vi.fn(async (request) => {
+      for (const listener of listeners) {
+        listener({
+          workflowId: request.workflowId,
+          runId: request.runId,
+          turnId: request.turnId,
+          kind: 'text_delta',
+          delta: 'Attachment hydrated.',
+        });
+      }
+      return {
+        ok: true as const,
+        outcome: 'completed' as const,
+        text: 'Attachment hydrated.',
+        gateway: {
+          gatewayOrigin: 'https://gateway.test',
+          catalogVersion: 'catalog-v1',
+          rateCardVersion: 'rate-v1',
+          reservationIds: [],
+          usageEventIds: [],
+          workflowRunId: null,
+          workflowStepId: null,
+          completedToolCallIds: [],
+          terminalError: null,
+        },
+        artifact: {
+          desktopSourceCommit: 'source-commit',
+          appServerVersion: '0.148.0',
+          appServerSha256: 'app-server-sha',
+          appServerTarget: 'aarch64-apple-darwin',
+        },
+      };
+    });
+    const bridge: HostedCodexBridge = {
+      prepareContribution: vi.fn(),
+      cancelPreparedTurn: vi.fn(async () => ({ ok: true })),
+      stopTurn: vi.fn(async () => ({ ok: true })),
+      onTurnEvent: (listener) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+      startTurn,
+    };
+
+    await expect(
+      executeHostedCodexTurn({
+        bridge,
+        set,
+        get,
+        conversationId,
+        turnId,
+        tier: 'auto',
+        permissions: BUILT_IN_AGENT_PERMISSIONS,
+        folders: [],
+        expandedMessages: [
+          {
+            id: 'u-att',
+            turnId,
+            role: 'user',
+            content: 'Summarize pUC19.gb',
+            attachments: [attachment],
+            createdAt: 1,
+          },
+        ],
+        currentUserMessageId: 'u-att',
+        stagedReferenceIds: [],
+        allowedExistingReferenceIds: [],
+        workspaceScope: null,
+        isWorkspaceScopeCurrent: () => true,
+        workspacePath: '/workspace',
+        attachments: [attachment],
+        controller: new AbortController(),
+        queueTerminalMessage: vi.fn(),
+        queueProposedEntityReference: vi.fn(),
+        queueMaterializedEntityReference: vi.fn(),
+        finishTurn: vi.fn(),
+      })
+    ).resolves.toBe('completed');
+
+    expect(startTurn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        workflowId: conversationId,
+        turnId,
+        attachments: [attachment],
+      })
+    );
+  });
 });
