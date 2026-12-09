@@ -37,44 +37,31 @@ import { stageLiteralOpenSnapshot, type LiteralOpenSnapshot } from './literal-op
 
 type FileHandler = (request: OpenFileDocumentRequest) => Promise<DocumentOpenResult>;
 type TrackViewOpenRequest = Pick<OpenDocumentRequest, 'signal' | 'placement' | 'label'>;
-type FileDocumentKind =
-  | 'fasta-collection'
-  | 'legacy-fasta'
-  | 'track-view'
-  | 'molecular-document'
-  | 'entity'
-  | 'sequence'
-  | 'structure'
-  | 'page'
-  | 'design'
-  | 'primer'
-  | 'protein'
-  | 'text'
-  | 'file'
-  | 'pdf'
-  | 'scientific-document'
-  | 'image'
-  | 'html'
-  | 'table';
+const directFileTabs = [
+  'protein',
+  'text',
+  'file',
+  'pdf',
+  'scientific-document',
+  'image',
+  'html',
+  'table',
+] as const satisfies readonly TabType[];
+type DirectFileTab = (typeof directFileTabs)[number];
+type FileDocumentKind = DirectFileTab | keyof typeof specializedFileHandlers;
+
+function isDirectFileTab(kind: string): kind is DirectFileTab {
+  return directFileTabs.some((tab) => tab === kind);
+}
 
 const openWorkspace: FileHandler = async (request) =>
   (await import('../page/open-workspace-document')).openWorkspaceDocument(request);
 
 async function openLiteral(
   request: OpenFileDocumentRequest,
-  admittedKind?: 'protein'
+  type: DirectFileTab
 ): Promise<DocumentOpenResult> {
   if (request.signal?.aborted) return cancelledDocumentOpen();
-  const type = admittedKind ?? resolveFileDocumentKind(request.target);
-  if (
-    type === null ||
-    type === 'entity' ||
-    type === 'track-view' ||
-    type === 'molecular-document' ||
-    type === 'fasta-collection' ||
-    type === 'legacy-fasta'
-  )
-    return { status: 'unsupported', message: 'Unsupported document view.' };
   const rollback =
     request.initialLiteral?.kind === type
       ? stageLiteralOpenSnapshot(request.target.path, request.initialLiteral)
@@ -90,7 +77,7 @@ async function openLiteral(
     throw error;
   }
   if (result.status !== 'presented') rollback?.();
-  if (result.status === 'presented' && admittedKind === 'protein') {
+  if (result.status === 'presented' && type === 'protein') {
     const tab = useCanvasStore
       .getState()
       .panels[result.panelId]?.tabs.find((candidate) => candidate.id === result.tabId);
@@ -155,7 +142,7 @@ const openSequence: FileHandler = async (request) =>
     sourceSurface: request.source,
   });
 
-const fileHandlers = {
+const specializedFileHandlers = {
   'fasta-collection': async (request) => {
     const { openProjectFastaCollection } = await import('../../lib/open-external-preview');
     if (request.signal?.aborted) return cancelledDocumentOpen();
@@ -216,15 +203,7 @@ const fileHandlers = {
   design: openWorkspace,
   primer: async (request) =>
     (await import('../primers/open-primer-document')).openPrimerDocument(request),
-  protein: (request) => openLiteral(request, 'protein'),
-  text: openLiteral,
-  file: openLiteral,
-  pdf: openLiteral,
-  'scientific-document': openLiteral,
-  image: openLiteral,
-  html: openLiteral,
-  table: openLiteral,
-} satisfies Record<FileDocumentKind, FileHandler>;
+} satisfies Record<string, FileHandler>;
 
 export function resolveFileDocumentKind(
   target: OpenFileDocumentRequest['target']
@@ -237,7 +216,7 @@ export function resolveFileDocumentKind(
   const recognized = getTabTypeForFile(target.path);
 
   const type = recognized === 'text' ? (target.tabType ?? recognized) : recognized;
-  return Object.prototype.hasOwnProperty.call(fileHandlers, type)
+  return isDirectFileTab(type) || Object.hasOwn(specializedFileHandlers, type)
     ? (type as FileDocumentKind)
     : null;
 }
@@ -459,18 +438,20 @@ async function dispatchDocument(
         }
       }
     }
-    const inferredKind = resolveFileDocumentKind(target);
     const kind = isFastaSource(target.path)
       ? await resolveFileDocumentKindFromSource(target)
-      : inferredKind;
+      : resolveFileDocumentKind(target);
     if (!kind)
       return { status: 'unsupported', message: `Unsupported document view: ${target.tabType}` };
-    return fileHandlers[kind]({
+    const fileRequest = {
       ...request,
       target,
       initialLiteral,
       label: request.label?.trim() || target.path.split(/[\\/]/).pop() || 'Untitled',
-    });
+    };
+    return isDirectFileTab(kind)
+      ? openLiteral(fileRequest, kind)
+      : specializedFileHandlers[kind](fileRequest);
   }
   if (target.kind === 'sequence-document' || target.kind === 'sequence-package') {
     const opener = await import('../sequence/openSequenceFile');
@@ -520,16 +501,4 @@ async function dispatchDocument(
   return { status: 'unsupported', message: 'Unsupported document target.' };
 }
 
-const recordKinds = new Set<TabType>([
-  'page',
-  'design',
-  'protein',
-  'structure',
-  'file',
-  'text',
-  'pdf',
-  'scientific-document',
-  'image',
-  'html',
-  'table',
-]);
+const recordKinds = new Set<TabType>([...directFileTabs, 'page', 'design', 'structure']);
