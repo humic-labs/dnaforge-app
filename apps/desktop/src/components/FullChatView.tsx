@@ -204,8 +204,12 @@ function TurnAttribution({
   );
 }
 
+function isAtTranscriptBottom(area: HTMLDivElement): boolean {
+  return area.scrollHeight - area.clientHeight - area.scrollTop <= 1;
+}
+
 interface StreamingSectionProps {
-  messagesScrollRef: React.RefObject<HTMLDivElement>;
+  followTranscript: () => void;
   referenceMap: Map<string, DBEntityReference>;
   onReferenceClick: (ref: DBEntityReference, options?: { snapshotIndex: number }) => void;
   onReferenceReveal: (ref: DBEntityReference) => void;
@@ -227,7 +231,7 @@ function completedReferenceToolInput(message: ChatMessage): unknown {
 }
 
 const StreamingSection = memo(function StreamingSection({
-  messagesScrollRef,
+  followTranscript,
   referenceMap,
   onReferenceClick,
   onReferenceReveal,
@@ -262,12 +266,9 @@ const StreamingSection = memo(function StreamingSection({
     [streamingBlocks]
   );
 
-  useEffect(() => {
-    if (isStreaming && streamingBlocks.length > 0) {
-      const scrollArea = messagesScrollRef.current;
-      if (scrollArea) scrollArea.scrollTop = scrollArea.scrollHeight;
-    }
-  }, [streamingBlocks, isStreaming, messagesScrollRef]);
+  useLayoutEffect(() => {
+    if (isStreaming && streamingBlocks.length > 0) followTranscript();
+  }, [streamingBlocks, isStreaming, followTranscript]);
 
   if (!isStreaming || streamingBlocks.length === 0) return null;
 
@@ -420,6 +421,7 @@ function InitializedChatView({
   const presentation = usePresentationScope();
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const messagesScrollRef = useRef<HTMLDivElement>(null);
+  const lastFollowedTop = useRef<number | null>(0);
   const workspaceFolders = useWorkspaceStore((state) => state.folders);
   const { dispatchCommand } = useCommandRegistry();
   const previousQueuedIdsRef = useRef<Set<string>>(new Set());
@@ -583,10 +585,20 @@ function InitializedChatView({
     hydrateConversation: historyObservation.hydrateForOwnership,
   });
 
+  const followTranscript = useCallback(() => {
+    const area = messagesScrollRef.current;
+    const previousTop = lastFollowedTop.current;
+    if (!area || previousTop === null) return;
+    if (area.scrollTop < previousTop - 1 && !isAtTranscriptBottom(area)) return;
+    area.scrollTop = area.scrollHeight;
+    lastFollowedTop.current = area.scrollTop;
+  }, []);
+
   useLayoutEffect(() => {
-    const scrollArea = messagesScrollRef.current;
-    if (scrollArea) scrollArea.scrollTop = scrollArea.scrollHeight;
-  }, [messages, queuedMessages]);
+    lastFollowedTop.current = 0;
+  }, [viewConversationId]);
+
+  useLayoutEffect(followTranscript, [followTranscript, viewConversationId, messages, queuedMessages]);
 
   useEffect(() => {
     if (isOpen) {
@@ -2330,6 +2342,11 @@ function InitializedChatView({
           <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
             <div
               ref={messagesScrollRef}
+              onScroll={({ currentTarget }) => {
+                lastFollowedTop.current = isAtTranscriptBottom(currentTarget)
+                  ? currentTarget.scrollTop
+                  : null;
+              }}
               className="flex-1 overflow-y-auto"
               data-testid="chat-messages-scroll"
               data-chat-scroll="transcript"
@@ -2504,7 +2521,7 @@ function InitializedChatView({
                     );
                   })}
                   <StreamingSection
-                    messagesScrollRef={messagesScrollRef}
+                    followTranscript={followTranscript}
                     referenceMap={referenceMap}
                     onReferenceClick={handleReferenceClick}
                     onReferenceReveal={handleReferenceReveal}
