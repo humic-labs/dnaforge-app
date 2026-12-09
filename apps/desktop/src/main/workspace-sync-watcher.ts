@@ -4,15 +4,15 @@ import { readdir, stat } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
 
 import type Database from 'better-sqlite3';
+import {
+  selectEligibleSyncWorkspace,
+  type WorkspaceSyncEligibilityErrorCode,
+} from './workspace-sync/eligibility';
 
 import type { WorkspaceSyncStatusPublisher } from './workspace-sync-status';
 import { isWorkspaceSyncOperationalPath } from './workspace-sync-paths';
 
-export type ManagedWorkspaceSyncWatcherErrorCode =
-  | 'WORKSPACE_NOT_FOUND'
-  | 'WORKSPACE_NOT_MANAGED'
-  | 'WORKSPACE_ARCHIVED'
-  | 'WORKSPACE_TRASHED';
+export type ManagedWorkspaceSyncWatcherErrorCode = WorkspaceSyncEligibilityErrorCode;
 
 export class ManagedWorkspaceSyncWatcherError extends Error {
   constructor(
@@ -64,14 +64,6 @@ export interface ManagedWorkspaceSyncWatcherDeps {
   nowMs?: () => number;
 }
 
-interface WorkspaceRow {
-  id: number;
-  path: string;
-  repo_uuid: string | null;
-  archived_at: number | null;
-  trashed_at: number | null;
-}
-
 interface ActiveWatcher {
   workspaceUuid: string;
   workspaceId: number;
@@ -103,7 +95,13 @@ export class ManagedWorkspaceSyncWatcher {
       return toWatchState(existing, true);
     }
 
-    const workspace = selectManagedWorkspace(this.db, workspaceUuid);
+    const workspace = selectEligibleSyncWorkspace(
+      this.db,
+      workspaceUuid,
+      ['path'],
+      'be watched for sync',
+      ManagedWorkspaceSyncWatcherError
+    );
     const roots = new Set(this.fingerprintRoots.get(workspaceUuid));
     roots.add(workspace.path);
     this.fingerprintRoots.set(workspaceUuid, roots);
@@ -415,43 +413,6 @@ async function computeRawWorkspaceTreeFingerprint(repoPath: string): Promise<str
     hash.update('\0');
   }
   return hash.digest('hex');
-}
-
-function selectManagedWorkspace(db: Database.Database, workspaceUuid: string): WorkspaceRow {
-  const workspace = db
-    .prepare(
-      `SELECT id, path, repo_uuid, archived_at, trashed_at
-       FROM workspaces
-       WHERE repo_uuid = ?
-       LIMIT 1`
-    )
-    .get(workspaceUuid) as WorkspaceRow | undefined;
-
-  if (!workspace) {
-    throw new ManagedWorkspaceSyncWatcherError(
-      'WORKSPACE_NOT_FOUND',
-      `Managed workspace not found for repo_uuid ${workspaceUuid}`
-    );
-  }
-  if (!workspace.repo_uuid) {
-    throw new ManagedWorkspaceSyncWatcherError(
-      'WORKSPACE_NOT_MANAGED',
-      `Workspace ${workspaceUuid} is not managed`
-    );
-  }
-  if (workspace.archived_at !== null) {
-    throw new ManagedWorkspaceSyncWatcherError(
-      'WORKSPACE_ARCHIVED',
-      `Workspace ${workspaceUuid} is archived and cannot be watched for sync`
-    );
-  }
-  if (workspace.trashed_at !== null) {
-    throw new ManagedWorkspaceSyncWatcherError(
-      'WORKSPACE_TRASHED',
-      `Workspace ${workspaceUuid} is trashed and cannot be watched for sync`
-    );
-  }
-  return workspace;
 }
 
 async function collectTreeFingerprintEntries(
