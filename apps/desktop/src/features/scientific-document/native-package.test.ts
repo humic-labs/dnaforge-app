@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import {
   getCatalogEntityForFilePath,
@@ -22,6 +22,9 @@ import {
 
 describe('native protocol packages', () => {
   beforeEach(async () => {
+    let timestamp = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => ++timestamp);
+    onTestFinished(() => clock.mockRestore());
     clearMockData();
     await initPlatform();
   });
@@ -69,8 +72,8 @@ describe('native protocol packages', () => {
       file_kind: 'waypoint-protocol',
     });
     await expect(getCatalogEventsForEntity(created.entityId)).resolves.toEqual([
-      expect.objectContaining({ event_type: 'created' }),
       expect.objectContaining({ event_type: 'edited' }),
+      expect.objectContaining({ event_type: 'created' }),
     ]);
     await expect(MockFsModule.readTextFile(created.metaPath)).resolves.toContain(
       'Updated native overview'
@@ -127,8 +130,8 @@ describe('native protocol packages', () => {
       file_kind: 'waypoint-protocol-run',
     });
     await expect(getCatalogEventsForEntity(created.entityId)).resolves.toEqual([
-      expect.objectContaining({ event_type: 'created' }),
       expect.objectContaining({ event_type: 'edited' }),
+      expect.objectContaining({ event_type: 'created' }),
     ]);
   });
 

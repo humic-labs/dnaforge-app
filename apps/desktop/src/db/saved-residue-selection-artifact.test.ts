@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import {
   createSavedResidueSelectionDocument,
   appendSavedResidueSelectionRevision,
@@ -60,6 +60,9 @@ function selectionDocument(): SavedResidueSelectionDocument {
 
 describe('saved residue selection artifacts', () => {
   beforeEach(async () => {
+    let timestamp = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => ++timestamp);
+    onTestFinished(() => clock.mockRestore());
     clearMockData();
     await initPlatform();
   });
@@ -174,11 +177,11 @@ describe('saved residue selection artifacts', () => {
     expect(persisted.revisions).toHaveLength(2);
     expect(persisted.revisions[0]).toEqual(original.revisions[0]);
     expect(await getCatalogEventsForEntity(original.id)).toEqual([
-      expect.objectContaining({ event_type: 'artifact_created' }),
       expect.objectContaining({
         event_type: 'artifact_updated',
         payload: expect.stringContaining('selection-revision-2'),
       }),
+      expect.objectContaining({ event_type: 'artifact_created' }),
     ]);
   });
 
