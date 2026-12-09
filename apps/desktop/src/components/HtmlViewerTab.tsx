@@ -92,7 +92,7 @@ export function HtmlViewerTab({ filePath }: HtmlViewerTabProps) {
     summary?: string;
   } | null>(null);
   const activeBridgeStatus =
-    bridgeStatus?.filePath === filePath
+    bridgeStatus !== null && bridgeStatus.filePath === filePath
       ? bridgeStatus.summary || artifactBridgeStatusLabel(bridgeStatus.action)
       : null;
   const iframeRef = useRef<HTMLIFrameElement | null>(null);

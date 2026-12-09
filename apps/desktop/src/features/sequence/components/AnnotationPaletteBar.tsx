@@ -190,9 +190,9 @@ export function AnnotationPaletteBar({
     <div
       ref={rootRef}
       data-testid="annotation-palette-bar"
-      className="relative z-30 flex min-h-8 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-border bg-bg-subtle px-3 py-1 text-xs text-fg-muted"
+      className="relative z-30 flex min-h-8 shrink-0 flex-wrap items-center gap-x-2.5 gap-y-1 border-b border-border bg-bg-subtle px-3 py-1 text-xs text-fg-muted"
     >
-      <div className="relative flex shrink-0 items-center">
+      <div className="relative flex min-w-0 shrink-0 items-center">
         <Button
           variant="appbar"
           data-testid="annotation-palette-trigger"
@@ -202,7 +202,7 @@ export function AnnotationPaletteBar({
           onClick={() => setOpen((current) => !current)}
         >
           <TriggerSwatchIcon row={activeRow} />
-          <span className="max-w-60 truncate">
+          <span className="max-w-44 truncate">
             {activeRow ? (
               <>
                 Colored by: <span className="font-medium text-fg">{activeRow.label}</span>

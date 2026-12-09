@@ -1147,14 +1147,18 @@ async function resolveStructureTargetViewId(
     return { ok: false, code: opened.code || 'STRUCTURE_OPEN_FAILED' };
   }
   let fallbackId: string | null = null;
-  for (let attempt = 0; attempt < 20; attempt++) {
+  for (let attempt = 0; attempt < 60; attempt++) {
     const refreshed = await deps.listStructures();
     if (refreshed.ok) {
       const nextStructures = Array.isArray(refreshed.structures) ? refreshed.structures : [];
       const candidate = pickStructureTarget(nextStructures, input.structureViewId);
       if (candidate?.structureViewId) {
         fallbackId = candidate.structureViewId;
-        if (candidate.viewerStatus !== 'loading') {
+        if (
+          candidate.viewerStatus === 'active' ||
+          candidate.viewerStatus === 'error' ||
+          candidate.viewerStatus === undefined
+        ) {
           return { ok: true, structureViewId: candidate.structureViewId };
         }
       }

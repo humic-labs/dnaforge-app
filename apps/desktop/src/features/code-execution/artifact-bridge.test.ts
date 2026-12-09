@@ -832,6 +832,10 @@ describe('dispatchArtifactBridgeAction', () => {
       .mockResolvedValueOnce({ ok: true, structures: [] })
       .mockResolvedValueOnce({
         ok: true,
+        structures: [{ structureViewId: 'view-opened', viewerStatus: 'inactive' }],
+      })
+      .mockResolvedValueOnce({
+        ok: true,
         structures: [{ structureViewId: 'view-opened', viewerStatus: 'loading' }],
       })
       .mockResolvedValueOnce({
