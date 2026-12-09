@@ -61,37 +61,6 @@ async function getStatus(url) {
   }
 }
 
-function evaluateInPage(webSocketUrl, expression) {
-  return new Promise((resolve) => {
-    const socket = new WebSocket(webSocketUrl);
-    const finish = (value) => {
-      clearTimeout(timer);
-      try {
-        socket.close();
-      } catch {
-        resolve(value);
-        return;
-      }
-      resolve(value);
-    };
-    const timer = setTimeout(() => finish(null), 5000);
-    socket.addEventListener('open', () => {
-      socket.send(
-        JSON.stringify({
-          id: 1,
-          method: 'Runtime.evaluate',
-          params: { expression, awaitPromise: true, returnByValue: true },
-        })
-      );
-    });
-    socket.addEventListener('message', (event) => {
-      const message = JSON.parse(String(event.data));
-      if (message.id === 1) finish(message.result?.result?.value ?? null);
-    });
-    socket.addEventListener('error', () => finish(null));
-  });
-}
-
 async function connectStockWheel(page, debugPort) {
   const session = await page.context().newCDPSession(page);
   let targetId;
@@ -116,16 +85,7 @@ async function readStartup({ devPort, debugPort }) {
       typeof target.webSocketDebuggerUrl === 'string' &&
       new RegExp(`^http://(localhost|127\\.0\\.0\\.1):${devPort}/`, 'u').test(target.url ?? '')
   );
-  if (!page) return null;
-  const raw = await evaluateInPage(
-    page.webSocketDebuggerUrl,
-    'Promise.resolve(window.electronAPI?.startup?.getState?.()).then((state) => JSON.stringify({ state: state ?? null, title: document.title }))'
-  );
-  try {
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
+  return developmentGuard.readStartupAcknowledgement(page, debugPort, 5000, { includeTitle: true });
 }
 
 function stopStack() {
