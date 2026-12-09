@@ -1,9 +1,9 @@
+import { trackRendererEvent } from './analytics';
 import {
-  trackRendererEvent,
-  isAnalyticsCaptureReady,
-  getAnalyticsIdentifiedAccountId,
-} from './analytics';
-import { getTelemetryCorrelationContext } from './telemetry-correlation';
+  captureObservationContext,
+  createObservationId,
+  isObservationContextCurrent,
+} from './analytics-observation-context';
 import { CHAT_HISTORY_OBSERVED, type ChatHistoryObservedProps } from './analytics-events';
 import type {
   HistoryAction,
@@ -16,15 +16,7 @@ import type {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 
 export function createHistoryCorrelationId(): string | null {
-  try {
-    const bytes = crypto.getRandomValues(new Uint8Array(16));
-    bytes[6] = (bytes[6]! & 15) | 64;
-    bytes[8] = (bytes[8]! & 63) | 128;
-    const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
-    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
-  } catch {
-    return null;
-  }
+  return createObservationId();
 }
 function safeId(value: string | null | undefined) {
   return value && UUID.test(value) ? value : null;
@@ -39,19 +31,7 @@ export function beginHistoryObservation(
   const id = createHistoryCorrelationId();
   const paneId = safeId(paneGenerationId);
   const parentId = safeId(parentOperationId);
-  let originalContext: { account: string | null; session: string; episode: string } | null = null;
-  try {
-    if (isAnalyticsCaptureReady()) {
-      const current = getTelemetryCorrelationContext();
-      originalContext = {
-        account: getAnalyticsIdentifiedAccountId(),
-        session: current.appSessionId,
-        episode: current.episodeCorrelationId,
-      };
-    }
-  } catch (ignoredError) {
-    void ignoredError;
-  }
+  const originalContext = captureObservationContext();
   let storeSettled = false;
   let paneSettled = false;
   let available: NonNullable<HistoryDetails['availability']> = 'unknown';
@@ -63,17 +43,7 @@ export function beginHistoryObservation(
   ) => {
     if (!id || !originalContext) return;
     try {
-      if (
-        !isAnalyticsCaptureReady() ||
-        getAnalyticsIdentifiedAccountId() !== originalContext.account
-      )
-        return;
-      const currentContext = getTelemetryCorrelationContext();
-      if (
-        currentContext.appSessionId !== originalContext.session ||
-        currentContext.episodeCorrelationId !== originalContext.episode
-      )
-        return;
+      if (!isObservationContextCurrent(originalContext)) return;
       const presentedId = safeId(details.presentedGenerationId);
       trackRendererEvent(CHAT_HISTORY_OBSERVED, {
         feature_area: 'navigation',

@@ -1,9 +1,9 @@
+import { trackRendererEvent } from './analytics';
 import {
-  trackRendererEvent,
-  isAnalyticsCaptureReady,
-  getAnalyticsIdentifiedAccountId,
-} from './analytics';
-import { getTelemetryCorrelationContext } from './telemetry-correlation';
+  captureObservationContext,
+  createObservationId,
+  isObservationContextCurrent,
+} from './analytics-observation-context';
 import { JOB_MANAGEMENT_OBSERVED, type JobManagementObservedProps } from './analytics-events';
 import {
   JOB_MANAGEMENT_OWNERS,
@@ -72,41 +72,18 @@ export function jobManagementContext(
   }
 }
 
-function actionId(): string | null {
-  try {
-    const bytes = crypto.getRandomValues(new Uint8Array(16));
-    bytes[6] = (bytes[6]! & 15) | 64;
-    bytes[8] = (bytes[8]! & 63) | 128;
-    const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
-    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
-  } catch {
-    return null;
-  }
-}
 export function beginJobManagement(
   action: JobManagementAction,
   input: Partial<JobManagementContext> = {}
 ): JobManagementObservation {
-  const id = actionId();
+  const id = createObservationId();
   let initial: JobManagementContext;
   try {
     initial = context(input);
   } catch {
     initial = { ...UNKNOWN };
   }
-  let originalContext: { account: string | null; session: string; episode: string } | null = null;
-  try {
-    if (isAnalyticsCaptureReady()) {
-      const current = getTelemetryCorrelationContext();
-      originalContext = {
-        account: getAnalyticsIdentifiedAccountId(),
-        session: current.appSessionId,
-        episode: current.episodeCorrelationId,
-      };
-    }
-  } catch (ignoredError) {
-    void ignoredError;
-  }
+  const originalContext = captureObservationContext();
   let confirmed = false;
   let settled = false;
   let recorded = false;
@@ -118,17 +95,7 @@ export function beginJobManagement(
   ) => {
     if (!id || !originalContext) return;
     try {
-      if (
-        !isAnalyticsCaptureReady() ||
-        getAnalyticsIdentifiedAccountId() !== originalContext.account
-      )
-        return;
-      const currentContext = getTelemetryCorrelationContext();
-      if (
-        currentContext.appSessionId !== originalContext.session ||
-        currentContext.episodeCorrelationId !== originalContext.episode
-      )
-        return;
+      if (!isObservationContextCurrent(originalContext)) return;
       const ownerRecord = stage === 'record' && details.authority === 'owner_record';
       const input = { ...initial, ...details };
       if (stage === 'record' && !ownerRecord) {
