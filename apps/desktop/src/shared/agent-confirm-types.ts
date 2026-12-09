@@ -26,7 +26,6 @@ export type AgentInteractionProvider =
   | 'application'
   | 'claude-agent-sdk'
   | 'codex-sdk'
-  | 'grok-acp'
   | 'hosted-codex';
 
 export interface AgentUserInputOption {

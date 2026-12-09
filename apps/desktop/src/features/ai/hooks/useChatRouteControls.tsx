@@ -203,9 +203,7 @@ export function useChatRouteControls({
     if (activeAssistantRoute.kind === 'cli') {
       runAgentAuth(
         activeAssistantRoute.transport,
-        activeAssistantRoute.customHarnessId
-          ? undefined
-          : cliExecutablePathOverrides?.[activeAssistantRoute.transport]
+        cliExecutablePathOverrides?.[activeAssistantRoute.transport]
       ).catch((error) => {
         console.error('[useChatRouteControls] Failed to authenticate CLI host:', error);
       });
@@ -466,9 +464,7 @@ export function useChatRouteControls({
     const modelCatalog =
       transport === 'codex-sdk'
         ? agentDetection?.codex?.modelCatalog
-        : transport === 'grok-acp'
-          ? agentDetection?.grok?.modelCatalog
-          : agentDetection?.claudeCode?.modelCatalog;
+        : agentDetection?.claudeCode?.modelCatalog;
     const modelCatalogFailed =
       modelCatalog?.status !== 'complete' ||
       modelCatalog.observedModelCount < 1 ||

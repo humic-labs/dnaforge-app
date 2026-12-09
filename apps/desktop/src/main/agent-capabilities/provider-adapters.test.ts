@@ -1,12 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  mapClaudeCommands,
-  mapClaudePlugins,
-  mapCodexCatalog,
-  mapGrokInitializeCapabilities,
-  mapGrokInspectionCapabilities,
-} from './provider-adapters';
+import { mapClaudeCommands, mapClaudePlugins, mapCodexCatalog } from './provider-adapters';
 
 describe('agent capability provider adapters', () => {
   it('maps Claude supported commands without treating their argument hint as instructions', () => {
@@ -209,110 +203,5 @@ describe('agent capability provider adapters', () => {
       source: 'codex-memory-reset',
       stages: { invocable: false },
     });
-  });
-
-  it('maps Grok ACP command metadata without session controls', () => {
-    const controls = mapGrokInitializeCapabilities({
-      agentCapabilities: {
-        loadSession: true,
-        sessionCapabilities: { fork: null, list: {} },
-      },
-      _meta: {
-        availableCommands: [
-          { name: 'review', description: 'Review changes.', input: '<focus>' },
-          { command: '/model', description: 'Choose a model.' },
-        ],
-      },
-    });
-
-    expect(controls).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ kind: 'command', nativeId: 'review', label: '/review' }),
-        expect.objectContaining({ kind: 'command', nativeId: 'model', label: '/model' }),
-      ])
-    );
-    expect(controls.map((control) => control.kind)).not.toContain('session');
-  });
-
-  it('maps Grok native skills, marketplace plugins, compatibility plugins, and memory controls', () => {
-    const controls = mapGrokInspectionCapabilities(
-      {
-        installed: [
-          {
-            status: 'installed',
-            name: 'laboratory',
-            marketplace: 'xAI Official',
-            path: '/plugins/repo',
-            version: '1.0.0',
-          },
-        ],
-        available: [
-          {
-            status: 'available',
-            name: 'sequence-search',
-            marketplace: 'Internal Tools',
-            description: 'Search sequence records.',
-            components: { skills: [{ name: 'search-sequences' }] },
-          },
-        ],
-        inspection: {
-          skills: [
-            {
-              name: 'review-sequence',
-              description: 'Review a sequence.',
-              source: { type: 'project', path: '/workspace/skills/review-sequence/SKILL.md' },
-              userInvocable: true,
-            },
-          ],
-          plugins: [
-            {
-              name: 'laboratory',
-              scope: 'user',
-              path: '/plugins/repo/plugins/laboratory',
-              enabled: true,
-            },
-            {
-              name: 'compatibility-tools',
-              scope: 'project',
-              path: '/workspace/.claude/plugins/compatibility-tools',
-              enabled: true,
-            },
-          ],
-        },
-      },
-      { workspaceMemoryResetSupported: true }
-    );
-
-    expect(controls).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          kind: 'skill',
-          nativeId: 'review-sequence',
-          source: 'grok-inspect-skills',
-        }),
-        expect.objectContaining({
-          kind: 'plugin',
-          label: 'laboratory',
-          availability: { state: 'supported' },
-          providerPlugin: expect.objectContaining({ installed: true, enabled: true }),
-        }),
-        expect.objectContaining({
-          kind: 'plugin',
-          label: 'sequence-search',
-          providerPlugin: expect.objectContaining({ installed: false, installable: true }),
-        }),
-        expect.objectContaining({
-          kind: 'plugin',
-          label: 'compatibility-tools',
-          source: 'grok-inspect-plugin',
-          providerPlugin: expect.objectContaining({ removable: false }),
-        }),
-        expect.objectContaining({
-          kind: 'memory',
-          nativeId: 'clear-workspace',
-          source: 'grok-memory-clear-workspace',
-        }),
-      ])
-    );
   });
 });

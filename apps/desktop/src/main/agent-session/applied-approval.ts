@@ -41,9 +41,6 @@ export function describeAppliedApproval(input: AppliedApprovalInput): Record<str
       dnaforgeConfirmations,
     };
   }
-  if (family === 'grok') {
-    return { ...base, grok: { mode: input.permissions.grok }, dnaforgeConfirmations };
-  }
   return {
     ...base,
     claude: {

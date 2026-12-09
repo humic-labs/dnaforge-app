@@ -6,7 +6,6 @@ export const NODE_ENTRYPOINT_EXTS = ['.js', '.mjs', '.cjs'] as const;
 
 export const CLAUDE_VENDOR_SEGMENT = '@anthropic-ai/claude-code';
 export const CODEX_VENDOR_SEGMENT = '@openai/codex';
-export const GROK_VENDOR_SEGMENT = '@xai-official/grok';
 
 export const WIN32_CODEX_TARGETS: ReadonlyArray<{
   pkg: string;
@@ -23,12 +22,7 @@ export function win32LowerExt(candidate: string): string {
 }
 
 export function isNodeEntrypoint(candidate: string): boolean {
-  if ((NODE_ENTRYPOINT_EXTS as readonly string[]).includes(win32LowerExt(candidate))) return true;
-  const normalized = candidate.replace(/\//gu, '\\').toLowerCase();
-  return (
-    normalized.includes(`\\${GROK_VENDOR_SEGMENT.replace('/', '\\')}\\`) &&
-    normalized.endsWith('\\bin\\grok')
-  );
+  return (NODE_ENTRYPOINT_EXTS as readonly string[]).includes(win32LowerExt(candidate));
 }
 
 export function isDirectlySpawnableWin32(candidate: string): boolean {
@@ -80,9 +74,7 @@ export function parseCmdShimTargets(content: string, shimDir: string): string[] 
       lowered.includes('@anthropic-ai\\claude-code\\') ||
       lowered.includes('@anthropic-ai/claude-code/') ||
       lowered.includes('@openai\\codex\\') ||
-      lowered.includes('@openai/codex/') ||
-      lowered.includes('@xai-official\\grok\\') ||
-      lowered.includes('@xai-official/grok/');
+      lowered.includes('@openai/codex/');
     const ext = win32LowerExt(resolved);
     const spawnableExt =
       (NODE_ENTRYPOINT_EXTS as readonly string[]).includes(ext) ||
@@ -121,8 +113,7 @@ export function isTrustedVendorNodePath(candidate: string): boolean {
   const normalized = candidate.replace(/\\/gu, '/').toLowerCase();
   return (
     normalized.includes(`/${CLAUDE_VENDOR_SEGMENT}/`) ||
-    normalized.includes(`/${CODEX_VENDOR_SEGMENT}/`) ||
-    normalized.includes(`/${GROK_VENDOR_SEGMENT}/`)
+    normalized.includes(`/${CODEX_VENDOR_SEGMENT}/`)
   );
 }
 

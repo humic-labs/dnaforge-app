@@ -13,12 +13,6 @@ const CLAUDE_HELP = `  --permission-mode <mode>              Permission mode to 
   --plugin-dir <path>                   Load plugins from a directory (choices: "x")
 `;
 
-const GROK_HELP = `      --permission-mode <MODE>
-          Permission mode [possible values: default, acceptEdits, auto, dontAsk, bypassPermissions, plan]
-      --prompt-file <PATH>
-          Single-turn prompt from a file [possible values: other]
-`;
-
 const PROFILES = codexAllowedProfiles([
   { id: ':read-only', description: null, allowed: true },
   { id: ':workspace', description: null, allowed: true },
@@ -35,17 +29,6 @@ describe('permission words read from the installed CLIs', () => {
       'bypassPermissions',
       'manual',
       'dontAsk',
-      'plan',
-    ]);
-  });
-
-  it("reads Grok Build's possible values", () => {
-    expect(permissionModesFromHelp(GROK_HELP)).toEqual([
-      'default',
-      'acceptEdits',
-      'auto',
-      'dontAsk',
-      'bypassPermissions',
       'plan',
     ]);
   });

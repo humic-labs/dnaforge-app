@@ -317,81 +317,9 @@ describe('detectAgentSdk', () => {
     expect(result.codex.path).toBeNull();
     expect(result.codex.defaultModel).toBeNull();
     expect(result.codex.authFilePresent).toBe(false);
-    expect(result.grok).toMatchObject({
-      cli: 'missing',
-      auth: 'unauthenticated',
-      path: null,
-      defaultModel: null,
-    });
-    expect(after.started - before.started).toBe(3);
-    expect(after.settled - before.settled).toBe(3);
+    expect(after.started - before.started).toBe(2);
+    expect(after.settled - before.settled).toBe(2);
     expect(after.active).toBe(0);
-  });
-
-  it('detects Grok through the installed CLI without reading ~/.grok files', async () => {
-    script.exec = {
-      calls: [],
-      which: { grok: '/home/test/.grok/bin/grok' },
-      commands: {
-        '/home/test/.grok/bin/grok models': {
-          stdout:
-            'Default model: grok-4.6\n\nAvailable models:\n  * grok-4.6 (default)\n  - grok-4.5\n',
-        },
-      },
-    };
-    const { detectGrok } = await import('../detect');
-    await expect(detectGrok()).resolves.toEqual({
-      cli: 'installed',
-      path: '/home/test/.grok/bin/grok',
-      auth: 'authenticated',
-      defaultModel: 'grok-4.6',
-      availableModels: ['grok-4.6', 'grok-4.5'],
-      searchedDirs: ['/repaired/bin', '/usr/bin'],
-    });
-    expect(script.exec.calls?.some((call) => String(call.cmd).includes('.grok/bin/grok'))).toBe(
-      true
-    );
-    expect(script.exec.calls?.find((call) => call.args.join(' ') === 'models')?.opts).toMatchObject(
-      { timeout: 15_000 }
-    );
-    expect(Object.keys(script.fs.files ?? {}).some((path) => path.includes('/.grok/'))).toBe(false);
-  });
-
-  it('resolves the official Grok npm Windows shim to its Node trampoline', async () => {
-    script.osPlatform = 'win32';
-    const shim = 'C:\\npm\\grok.cmd';
-    const launcher = 'C:\\npm\\node_modules\\@xai-official\\grok\\bin\\grok';
-    script.exec = {
-      calls: [],
-      which: { grok: shim },
-      commands: {
-        [`${process.execPath} ${launcher} models`]: {
-          stdout: 'Default model: grok-4.6\n  * grok-4.6 (default)\n',
-        },
-      },
-    };
-    script.fs.files = {
-      [shim]: [
-        '@ECHO off',
-        'SET "_prog=node"',
-        `"%_prog%" "%dp0%\\node_modules\\@xai-official\\grok\\bin\\grok" %*`,
-      ].join('\r\n'),
-      [launcher]: '#!/usr/bin/env node',
-    };
-
-    const { detectGrok } = await import('../detect');
-    await expect(detectGrok()).resolves.toMatchObject({
-      cli: 'installed',
-      path: launcher,
-      auth: 'authenticated',
-      defaultModel: 'grok-4.6',
-    });
-    expect(script.exec.calls).toContainEqual(
-      expect.objectContaining({
-        cmd: process.execPath,
-        args: [launcher, 'models'],
-      })
-    );
   });
 
   it(': finds codex via the known-location fallback when `which` misses (stripped PATH)', async () => {

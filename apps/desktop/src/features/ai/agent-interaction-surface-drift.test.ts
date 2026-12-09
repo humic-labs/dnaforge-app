@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 
 import contractManifest from '../../../../../packages/core/codex-app-server-contract/src/manifest.json';
 import { CLAUDE_RUNTIME_TOOL_POLICY } from '../../main/agent-sdk/native-tool-capabilities';
-import { detectClaudeCode, detectGrok } from '../../main/agent-sdk/detect';
+import { detectClaudeCode } from '../../main/agent-sdk/detect';
 import { AGENT_INTERACTION_MATRIX } from './agent-interaction-matrix';
 
 const repositoryRoot = resolve(process.cwd(), '../..');
@@ -17,10 +17,6 @@ const claudeSdkTypes = readFileSync(
 );
 const codexSdkTypes = readFileSync(
   resolve(repositoryRoot, 'node_modules/@openai/codex-sdk/dist/index.d.ts'),
-  'utf8'
-);
-const grokAcpSchema = readFileSync(
-  resolve(repositoryRoot, 'node_modules/@agentclientprotocol/sdk/schema/schema.json'),
   'utf8'
 );
 const codexMethods = new Set([
@@ -50,10 +46,6 @@ describe('agent interaction surface drift', () => {
           expect(codexSdkTypes, message).toContain(token);
         } else if (source === 'dnaforge-runtime') {
           expect(dnaforgeCapabilityRuntime, message).toContain(token);
-        } else if (source === 'grok-acp-schema') {
-          expect(grokAcpSchema, message).toContain(token);
-        } else if (source === 'grok-acp-runtime-meta') {
-          expect(token, message).toBe('availableCommands');
         }
       }
     }
@@ -74,25 +66,6 @@ describe('agent interaction surface drift', () => {
       if (cell.agentSupport !== 'native' || cell.evidence.source !== 'claude-cli-help') continue;
       for (const part of cell.evidence.token.split(/\s+/u)) {
         expect(output, `claude-agent-sdk/${row.id}: help must contain ${part}`).toContain(part);
-      }
-    }
-  }, 20_000);
-
-  it('matches every positive Grok CLI claim against the installed official binary when present', async () => {
-    const detection = await detectGrok();
-    if (detection.cli !== 'installed' || !detection.path) return;
-
-    const help = spawnSync(detection.path, ['--no-auto-update', '--help'], {
-      encoding: 'utf8',
-      timeout: 10_000,
-    });
-    expect(help.status).toBe(0);
-    const output = `${help.stdout}\n${help.stderr}`;
-    for (const row of Object.values(AGENT_INTERACTION_MATRIX)) {
-      const cell = row.providers['grok-acp'];
-      if (cell.agentSupport !== 'native' || cell.evidence.source !== 'grok-cli-help') continue;
-      for (const part of cell.evidence.token.split(/\s+/u)) {
-        expect(output, `grok-acp/${row.id}: help must contain ${part}`).toContain(part);
       }
     }
   }, 20_000);

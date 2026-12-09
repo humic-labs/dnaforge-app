@@ -8,8 +8,6 @@ import logging
 import secrets
 from collections import OrderedDict
 from collections.abc import Callable, Mapping
-from contextlib import suppress
-from pathlib import Path
 from typing import Any
 
 import httpx
@@ -35,8 +33,6 @@ logger = logging.getLogger(__name__)
 MCP_PROTOCOL_VERSION = "2026-07-28"
 MCP_SERVER_NAME = "dnaforge-mcp"
 MCP_SERVER_VERSION = "0.2.0"
-GROK_USER_INPUT_HANDOFF_SCHEMA = "dnaforge.grok-user-input-handoff/v1"
-MAX_USER_INPUT_HANDOFF_BYTES = 128 * 1024
 PRIVATE_ZERO_TTL_METHODS = (
     "server/discover",
     "tools/list",
@@ -82,9 +78,7 @@ def _agent_user_input_tool() -> types.Tool:
         description=(
             "Present one to three structured questions in DNAForge, wait for the "
             "user's selection, and then continue this same turn. Use this instead "
-            "of guessing when the user asks to choose between options. In Grok, "
-            "this is the only working structured user-choice primitive; do not "
-            "call the built-in ask_user_question tool."
+            "of guessing when the user asks to choose between options."
         ),
         inputSchema={
             "type": "object",
@@ -484,9 +478,6 @@ class CompanionHandlers:
         requested_schema = _agent_user_input_schema(arguments)
         if requested_schema is None:
             return _tool_error("request_user_input received malformed questions.")
-        handoff_result = self._consume_agent_user_input_handoff(arguments)
-        if handoff_result is not None:
-            return handoff_result
         questions = arguments["questions"]
         message = (
             questions[0]["question"]
@@ -508,87 +499,6 @@ class CompanionHandlers:
         return types.CallToolResult(
             content=[types.TextContent(text=_compact_json(answers))],
             structuredContent=answers,
-        )
-
-    def _consume_agent_user_input_handoff(
-        self, arguments: dict[str, Any]
-    ) -> types.CallToolResult | None:
-        path_value = self.options.agent_user_input_handoff_path
-        token = self.options.agent_user_input_handoff_token
-        if not path_value and not token:
-            return None
-        if not path_value or not token:
-            return _tool_error(
-                "The Grok user-input handoff is incompletely configured."
-            )
-        path = Path(path_value)
-        try:
-            payload_text = path.read_text(encoding="utf-8")
-        except OSError:
-            return _tool_error("The Grok user-input response was not available.")
-        finally:
-            with suppress(OSError):
-                path.unlink(missing_ok=True)
-        if len(payload_text.encode("utf-8")) > MAX_USER_INPUT_HANDOFF_BYTES:
-            return _tool_error("The Grok user-input response exceeded its size limit.")
-        try:
-            payload = json.loads(payload_text)
-        except json.JSONDecodeError:
-            return _tool_error("The Grok user-input response was malformed.")
-        if not isinstance(payload, dict):
-            return _tool_error("The Grok user-input response was malformed.")
-        payload_token = payload.get("token")
-        if (
-            payload.get("schema") != GROK_USER_INPUT_HANDOFF_SCHEMA
-            or not isinstance(payload_token, str)
-            or not secrets.compare_digest(payload_token, token)
-            or payload.get("arguments") != arguments
-        ):
-            return _tool_error(
-                "The Grok user-input response did not match this request."
-            )
-        response = payload.get("response")
-        if not isinstance(response, dict) or response.get("outcome") != "submitted":
-            outcome = {"outcome": "cancelled"}
-            return types.CallToolResult(
-                content=[types.TextContent(text=_compact_json(outcome))],
-                structuredContent=outcome,
-            )
-        answers = response.get("answers")
-        if not isinstance(answers, dict):
-            return _tool_error(
-                "The Grok user-input response contained invalid answers."
-            )
-        normalized: dict[str, str | list[str]] = {}
-        for question in arguments["questions"]:
-            answer = answers.get(question["id"])
-            if not isinstance(answer, dict):
-                return _tool_error("The Grok user-input response omitted an answer.")
-            selected = answer.get("selectedOptionIds")
-            labels = {option["label"] for option in question["options"]}
-            if (
-                not isinstance(selected, list)
-                or not selected
-                or any(
-                    not isinstance(value, str) or value not in labels
-                    for value in selected
-                )
-            ):
-                return _tool_error(
-                    "The Grok user-input response contained an invalid selection."
-                )
-            if question.get("multiSelect", False):
-                normalized[question["id"]] = selected
-            elif len(selected) == 1:
-                normalized[question["id"]] = selected[0]
-            else:
-                return _tool_error(
-                    "The Grok user-input response selected too many options."
-                )
-        result = {"answers": normalized}
-        return types.CallToolResult(
-            content=[types.TextContent(text=_compact_json(result))],
-            structuredContent=result,
         )
 
     async def read_resource(

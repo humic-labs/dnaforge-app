@@ -13,24 +13,21 @@ describe('native MCP config preservation', () => {
   beforeEach(async () => {
     home = await mkdtemp(join(tmpdir(), 'dnaforge-native-config-'));
     environment = { WAYPOINT_TEST: '1', DNAFORGE_EXTERNAL_MCP_CONFIG_HOME: home };
-    for (const name of ['.claude', '.codex', '.grok']) await mkdir(join(home, name));
+    for (const name of ['.claude', '.codex']) await mkdir(join(home, name));
   });
   afterEach(async () => {
     await rm(home, { recursive: true, force: true });
   });
 
-  it.each(['codex', 'grok'] as const)(
-    'repairs only %s command and preserves comments, choices and other servers',
-    async (client) => {
-      const path = join(home, `.${client}`, 'config.toml');
-      const original = `# Personal config\n[mcp_servers.dnaforge]\ncommand = ${JSON.stringify(oldPath)} # installed copy\nargs = ["mcp", "--workspace", "/my/project"]\nenabled = false\nstartup_timeout_sec = 90\n[mcp_servers.dnaforge.env]\nEXAMPLE = "preserved"\n[mcp_servers.other]\ncommand = ${JSON.stringify(oldPath)}\n`;
-      await writeFile(path, original);
-      expect(await repairNativeMcpConfig(client, oldPath, newPath, environment)).toBe(true);
-      expect(await readFile(path, 'utf8')).toBe(
-        original.replace(JSON.stringify(oldPath), JSON.stringify(newPath))
-      );
-    }
-  );
+  it('repairs only codex command and preserves comments, choices and other servers', async () => {
+    const path = join(home, '.codex', 'config.toml');
+    const original = `# Personal config\n[mcp_servers.dnaforge]\ncommand = ${JSON.stringify(oldPath)} # installed copy\nargs = ["mcp", "--workspace", "/my/project"]\nenabled = false\nstartup_timeout_sec = 90\n[mcp_servers.dnaforge.env]\nEXAMPLE = "preserved"\n[mcp_servers.other]\ncommand = ${JSON.stringify(oldPath)}\n`;
+    await writeFile(path, original);
+    expect(await repairNativeMcpConfig('codex', oldPath, newPath, environment)).toBe(true);
+    expect(await readFile(path, 'utf8')).toBe(
+      original.replace(JSON.stringify(oldPath), JSON.stringify(newPath))
+    );
+  });
 
   it('repairs Windows command-shell arguments without removing workspace or environment choices', async () => {
     const old = 'C:\\Old\\DNAForge\\resources\\cli\\dnaforge.cmd';
@@ -86,8 +83,9 @@ describe('native MCP config preservation', () => {
     const target = join(home, 'user-owned.toml');
     const original = '[mcp_servers.dnaforge]\ncommand = "/bin/other"\n';
     await writeFile(target, original);
-    await symlink(target, join(home, '.grok', 'config.toml'));
-    expect(await repairNativeMcpConfig('grok', oldPath, newPath, environment)).toBe(false);
+    await symlink(target, join(home, '.codex', 'config.toml'));
+    expect(await repairNativeMcpConfig('codex', oldPath, newPath, environment)).toBe(false);
+    await rm(join(home, '.codex', 'config.toml'));
     await writeFile(join(home, '.codex', 'config.toml'), original);
     expect(await repairNativeMcpConfig('codex', oldPath, newPath, environment)).toBe(false);
     expect(await readFile(target, 'utf8')).toBe(original);

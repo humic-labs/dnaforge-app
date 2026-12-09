@@ -73,7 +73,6 @@ function detectionWithCodex(codexAuth: 'authenticated' | null) {
       ? { cli: 'installed', path: '/usr/local/bin/codex', auth: codexAuth, defaultModel: null }
       : missing,
     claudeCode: missing,
-    grok: missing,
   };
 }
 

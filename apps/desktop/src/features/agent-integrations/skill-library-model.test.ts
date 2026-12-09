@@ -106,7 +106,7 @@ describe('buildInstalledSkillRows', () => {
     expect(rows).toHaveLength(2);
     expect(rows.find((row) => row.managedSkill?.id === disabled.id)).toMatchObject({
       enabled: false,
-      runtimes: ['claude-agent-sdk', 'grok-acp'],
+      runtimes: ['claude-agent-sdk'],
     });
     expect(rows.find((row) => row.managedSkill?.id === codex.id)).toMatchObject({
       enabled: true,
@@ -123,7 +123,6 @@ describe('buildInstalledSkillRows', () => {
       [
         snapshot('codex-sdk', [nativeSkill('codex-sdk')]),
         snapshot('claude-agent-sdk', [nativeSkill('claude-agent-sdk')]),
-        snapshot('grok-acp', []),
       ]
     );
 
@@ -133,7 +132,7 @@ describe('buildInstalledSkillRows', () => {
       enabled: true,
       managedSkill,
       nativeSkill: null,
-      runtimes: ['codex-sdk', 'claude-agent-sdk', 'grok-acp'],
+      runtimes: ['codex-sdk', 'claude-agent-sdk'],
       sourceKey: 'dnaforge',
       sourceLabel: 'DNAForge',
     });
@@ -156,7 +155,7 @@ describe('buildInstalledSkillRows', () => {
       [],
       [
         snapshot('codex-sdk', [nativeSkill('codex-sdk', false)]),
-        snapshot('grok-acp', [nativeSkill('grok-acp', false)]),
+        snapshot('claude-agent-sdk', [nativeSkill('claude-agent-sdk', false)]),
       ]
     );
 
@@ -167,16 +166,16 @@ describe('buildInstalledSkillRows', () => {
         enabled: false,
         toggleable: true,
         managedSkill: null,
-        runtimes: ['codex-sdk'],
-        sourceLabel: 'Codex',
+        runtimes: ['claude-agent-sdk'],
+        sourceLabel: 'Claude Code',
       },
       {
         name: 'sequence-audit',
         enabled: false,
         toggleable: true,
         managedSkill: null,
-        runtimes: ['grok-acp'],
-        sourceLabel: 'Grok Build',
+        runtimes: ['codex-sdk'],
+        sourceLabel: 'Codex',
       },
     ]);
   });
@@ -298,7 +297,7 @@ describe('buildDiscoveredBiologyPlugins', () => {
       'A newly advertised provider plugin.'
     );
     const proteinWorkbench = plugin(
-      'grok-acp',
+      'codex-sdk',
       'research-workbench',
       'Research Workbench',
       'Protein structure analysis for laboratory teams.'
@@ -316,7 +315,7 @@ describe('buildDiscoveredBiologyPlugins', () => {
       'Manage model deployment and experiment tracking for data science teams.'
     );
     const projectArtifact = plugin(
-      'grok-acp',
+      'claude-agent-sdk',
       'project-artifact',
       'Project Artifact',
       'Publish the workstream sequence and next steps as a status page.'
@@ -329,14 +328,13 @@ describe('buildDiscoveredBiologyPlugins', () => {
     );
 
     const discovered = buildDiscoveredBiologyPlugins([
-      snapshot('codex-sdk', [calendar, biography]),
-      snapshot('claude-agent-sdk', [futureGenomics, dataLab]),
-      snapshot('grok-acp', [proteinWorkbench, projectArtifact]),
+      snapshot('claude-agent-sdk', [futureGenomics, dataLab, projectArtifact]),
+      snapshot('codex-sdk', [calendar, biography, proteinWorkbench]),
     ]);
 
     expect(discovered.map(({ control }) => control.nativeId)).toEqual([
-      'future-genomics-suite',
       'research-workbench',
+      'future-genomics-suite',
     ]);
   });
 

@@ -23,7 +23,6 @@ export const TURN_PROVIDER_LABELS: Record<string, string> = {
 export const TURN_TRANSPORT_LABELS: Record<string, string> = {
   'codex-sdk': 'Codex CLI',
   'claude-agent-sdk': 'Claude Code',
-  'grok-acp': 'Grok Build',
 };
 
 export const CHAT_COMPOSER_SURFACE_CLASS =

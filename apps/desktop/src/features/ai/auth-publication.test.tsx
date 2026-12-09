@@ -50,12 +50,6 @@ function detection(auth: 'authenticated' | 'unauthenticated'): AgentSdkDetection
       authMode: null,
       authFilePresent: false,
     },
-    grok: {
-      cli: 'missing',
-      path: null,
-      auth: 'unauthenticated',
-      defaultModel: null,
-    },
   };
 }
 

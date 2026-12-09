@@ -21,7 +21,7 @@ import {
 describe.runIf(process.env.DNAFORGE_NATIVE_MCP_PROOF === '1')(
   'installed vendor CLI configuration',
   () => {
-    it.each(['claude', 'codex', 'grok'] as const)(
+    it.each(['claude', 'codex'] as const)(
       '%s reads the automatic registration from its own user config',
       async (provider) => {
         const executable = execFileSync('/usr/bin/which', ['-a', provider], { encoding: 'utf8' })
@@ -37,22 +37,14 @@ describe.runIf(process.env.DNAFORGE_NATIVE_MCP_PROOF === '1')(
             observations.push(observation);
             return true;
           });
-          for (const name of ['.claude', '.codex', '.grok']) await mkdir(join(home, name));
-          await writeFile(
-            join(home, '.grok', 'config.toml'),
-            '[compat.claude]\nmcps = false\n[compat.cursor]\nmcps = false\n'
-          );
+          for (const name of ['.claude', '.codex']) await mkdir(join(home, name));
           const environment = {
             ...process.env,
             WAYPOINT_TEST: '1',
             DNAFORGE_EXTERNAL_MCP_CONFIG_HOME: home,
           };
           const commands: { args: readonly string[]; ok: boolean; stdout: string }[] = [];
-          const run = async (
-            client: 'claude' | 'codex' | 'grok',
-            path: string,
-            args: readonly string[]
-          ) => {
+          const run = async (client: 'claude' | 'codex', path: string, args: readonly string[]) => {
             const result = await runExternalMcpClientCommand(client, path, args, environment, home);
             commands.push({ args, ...result });
             return result;
@@ -70,7 +62,6 @@ describe.runIf(process.env.DNAFORGE_NATIVE_MCP_PROOF === '1')(
               repairNativeMcpConfig(client, oldPath, newPath, environment),
             detectClaudeCode: provider === 'claude' ? installed : missing,
             detectCodex: provider === 'codex' ? installed : missing,
-            detectGrok: provider === 'grok' ? installed : missing,
           } satisfies Parameters<typeof registerExternalMcpClients>[0];
           const unrelated = await run(provider, executable!, [
             'mcp',
@@ -83,7 +74,7 @@ describe.runIf(process.env.DNAFORGE_NATIVE_MCP_PROOF === '1')(
           ]);
           expect(unrelated.ok, unrelated.stdout).toBe(true);
           const results = await registerExternalMcpClients(options);
-          const label = { claude: 'Claude Code', codex: 'Codex', grok: 'Grok Build' }[provider];
+          const label = { claude: 'Claude Code', codex: 'Codex' }[provider];
           expect(
             results.find(({ client }) => client === label),
             JSON.stringify(commands)
@@ -93,9 +84,7 @@ describe.runIf(process.env.DNAFORGE_NATIVE_MCP_PROOF === '1')(
           });
           const inspection = execFileSync(
             executable!,
-            provider === 'grok'
-              ? ['mcp', 'list', '--json']
-              : ['mcp', 'get', 'dnaforge', ...(provider === 'codex' ? ['--json'] : [])],
+            ['mcp', 'get', 'dnaforge', ...(provider === 'codex' ? ['--json'] : [])],
             {
               env: externalMcpClientEnvironment(environment),
               cwd: home,
@@ -119,11 +108,7 @@ describe.runIf(process.env.DNAFORGE_NATIVE_MCP_PROOF === '1')(
                 'args = ["mcp", "--workspace", "/tmp/project"]\nstartup_timeout_sec = 90\nenabled = false\nenv = { EXAMPLE = "preserved" }'
               );
             await writeFile(path, customized);
-            const readable = await run(
-              provider,
-              executable!,
-              provider === 'grok' ? ['mcp', 'list', '--json'] : ['mcp', 'get', 'dnaforge', '--json']
-            );
+            const readable = await run(provider, executable!, ['mcp', 'get', 'dnaforge', '--json']);
             expect(readable.ok, readable.stdout).toBe(true);
             const repaired = await registerExternalMcpClients(options);
             expect(repaired.find(({ client }) => client === label)?.status).toBe('repaired');
@@ -161,19 +146,17 @@ describe.runIf(process.env.DNAFORGE_NATIVE_MCP_PROOF === '1')(
               },
             });
           }
-          const other = await run(
-            provider,
-            executable!,
-            provider === 'grok'
-              ? ['mcp', 'list', '--json']
-              : ['mcp', 'get', 'unrelated', ...(provider === 'codex' ? ['--json'] : [])]
-          );
+          const other = await run(provider, executable!, [
+            'mcp',
+            'get',
+            'unrelated',
+            ...(provider === 'codex' ? ['--json'] : []),
+          ]);
           expect(other.ok, other.stdout).toBe(true);
           expect(other.stdout).toContain('/bin/echo');
           const observedClient = {
             claude: 'claude_code',
             codex: 'codex',
-            grok: 'grok_build',
           }[provider];
           expect(
             observations
@@ -208,7 +191,7 @@ describe.runIf(process.env.DNAFORGE_NATIVE_MCP_PROOF === '1')(
       60_000
     );
 
-    it.each(['claude', 'codex', 'grok'] as const)(
+    it.each(['claude', 'codex'] as const)(
       '%s preserves unknown configuration and settles one explicit recovery after a missing CLI',
       async (provider) => {
         const executable = execFileSync('/usr/bin/which', ['-a', provider], { encoding: 'utf8' })
@@ -236,7 +219,7 @@ describe.runIf(process.env.DNAFORGE_NATIVE_MCP_PROOF === '1')(
             observations.push(observation);
             return true;
           });
-          for (const name of ['.claude', '.codex', '.grok']) await mkdir(join(home, name));
+          for (const name of ['.claude', '.codex']) await mkdir(join(home, name));
           const environment = {
             ...process.env,
             WAYPOINT_TEST: '1',
@@ -248,19 +231,11 @@ describe.runIf(process.env.DNAFORGE_NATIVE_MCP_PROOF === '1')(
             provider === 'claude' ? '.claude.json' : 'config.toml'
           );
           const emptyConfig =
-            provider === 'claude'
-              ? '{"mcpServers":{}}\n'
-              : provider === 'grok'
-                ? '[compat.claude]\nmcps = false\n[compat.cursor]\nmcps = false\n'
-                : '# F27_NONFUNCTIONAL_EMPTY_CONFIG\n';
+            provider === 'claude' ? '{"mcpServers":{}}\n' : '# F27_NONFUNCTIONAL_EMPTY_CONFIG\n';
           await writeFile(config, emptyConfig);
           const resourcesPath = join(home, 'DNAForge.app', 'Contents', 'Resources');
           const launcher = join(resourcesPath, 'cli', 'dnaforge');
-          const run = async (
-            client: 'claude' | 'codex' | 'grok',
-            path: string,
-            args: readonly string[]
-          ) => {
+          const run = async (client: 'claude' | 'codex', path: string, args: readonly string[]) => {
             commands.push([...args]);
             if (holdInspection) {
               holdInspection = false;
@@ -283,12 +258,9 @@ describe.runIf(process.env.DNAFORGE_NATIVE_MCP_PROOF === '1')(
               repairNativeMcpConfig(client, oldPath, newPath, environment),
             detectClaudeCode: provider === 'claude' ? detected : missing,
             detectCodex: provider === 'codex' ? detected : missing,
-            detectGrok: provider === 'grok' ? detected : missing,
           } satisfies Parameters<typeof registerExternalMcpClients>[0];
-          const label = { claude: 'Claude Code', codex: 'Codex', grok: 'Grok Build' }[provider];
-          const accessClient = { claude: 'claude_code', codex: 'codex', grok: 'grok_build' }[
-            provider
-          ];
+          const label = { claude: 'Claude Code', codex: 'Codex' }[provider];
+          const accessClient = { claude: 'claude_code', codex: 'codex' }[provider];
           const outcomes = () =>
             observations
               .filter((observation) => observation.access_client === accessClient)
@@ -392,13 +364,12 @@ describe.runIf(process.env.DNAFORGE_NATIVE_MCP_PROOF === '1')(
           expect(commands.slice(beforeMissing).filter((args) => args.includes('add'))).toHaveLength(
             1
           );
-          const readback = await run(
-            provider,
-            executable!,
-            provider === 'grok'
-              ? ['mcp', 'list', '--json']
-              : ['mcp', 'get', 'dnaforge', ...(provider === 'codex' ? ['--json'] : [])]
-          );
+          const readback = await run(provider, executable!, [
+            'mcp',
+            'get',
+            'dnaforge',
+            ...(provider === 'codex' ? ['--json'] : []),
+          ]);
           expect(readback.ok, readback.stdout).toBe(true);
           expect(readback.stdout).toContain(launcher);
           expect(outcomes()).toEqual([
@@ -408,7 +379,7 @@ describe.runIf(process.env.DNAFORGE_NATIVE_MCP_PROOF === '1')(
             'not_installed',
             'registered',
           ]);
-          expect(observations).toHaveLength(15);
+          expect(observations).toHaveLength(10);
           expect(new Set(observations.map((row) => row.operation_id)).size).toBe(
             observations.length
           );

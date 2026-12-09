@@ -32,7 +32,7 @@ export interface InstalledSkillRow {
   sourceLabel: string;
 }
 
-const RUNTIME_ORDER: AgentTransport[] = ['codex-sdk', 'claude-agent-sdk', 'grok-acp'];
+const RUNTIME_ORDER: AgentTransport[] = ['codex-sdk', 'claude-agent-sdk'];
 
 const BIOLOGY_PLUGIN_PHRASES = [
   'drug discovery',
@@ -73,8 +73,7 @@ const BIOLOGY_PLUGIN_TOKENS = new Set([
 
 export function agentRuntimeLabel(provider: AgentTransport): string {
   if (provider === 'codex-sdk') return 'Codex';
-  if (provider === 'claude-agent-sdk') return 'Claude Code';
-  return 'Grok Build';
+  return 'Claude Code';
 }
 
 function canonicalSkillName(value: string): string {

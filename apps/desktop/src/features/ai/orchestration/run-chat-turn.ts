@@ -47,7 +47,6 @@ import {
 import { announceAssistantRouteFallback } from './assistant-route-fallback-notice';
 import { useAISettingsStore, type CliModelSettings } from '../settings';
 import { readPermissionCatalog } from '../permission-catalog';
-import { getCustomCliHarnessDefinition } from '../custom-cli-harnesses';
 import {
   blocksToMessages,
   createdAtAfter,
@@ -321,11 +320,7 @@ export async function runChatTurn(
   const cliModelSettings =
     options?.cliModelSettings ?? captureCliModelSettings(routeForTurn, settings.cliModelSettings);
   const turnModel = cliModelSettings?.model ?? turnRouteSnapshot.model;
-  if (
-    routeForTurn.kind === 'cli' &&
-    routeForTurn.transport === 'codex-sdk' &&
-    !routeForTurn.customHarnessId
-  ) {
+  if (routeForTurn.kind === 'cli' && routeForTurn.transport === 'codex-sdk') {
     const detected = settings.agentDetection?.codex;
     if (detected?.modelCatalog) {
       const models = detected.models ?? [];
@@ -634,20 +629,14 @@ export async function runChatTurn(
       turnRouteSnapshot.authorityProfileId &&
       !fallback
     ) {
-      const customHarness =
-        routeForTurn.kind === 'cli' && routeForTurn.customHarnessId
-          ? getCustomCliHarnessDefinition(routeForTurn.customHarnessId)
-          : null;
       generateTitle = () =>
         generateCliConversationTitle({
           session: {
             provider: agentTransport,
             authorityProfileId: turnRouteSnapshot.authorityProfileId as string,
-            ...(customHarness?.executablePath
-              ? { binaryPathOverride: customHarness.executablePath }
-              : settings.cliExecutablePathOverrides?.[agentTransport]
-                ? { binaryPathOverride: settings.cliExecutablePathOverrides[agentTransport] }
-                : {}),
+            ...(settings.cliExecutablePathOverrides?.[agentTransport]
+              ? { binaryPathOverride: settings.cliExecutablePathOverrides[agentTransport] }
+              : {}),
             model: cliModelSettings?.model ?? null,
             modelReasoningEffort: cliModelSettings?.reasoningEffort ?? null,
             modelServiceTier: cliModelSettings?.serviceTier ?? null,
@@ -932,12 +921,7 @@ export async function runChatTurn(
     if (agentTransport) {
       const permissionMode: AgentCliPermissionMode =
         turnRouteSnapshot.permissionMode ?? DEFAULT_CLI_PERMISSION_MODE;
-      const customHarness =
-        routeForTurn.kind === 'cli' && routeForTurn.customHarnessId
-          ? getCustomCliHarnessDefinition(routeForTurn.customHarnessId)
-          : null;
-      const binaryPathOverride =
-        customHarness?.executablePath ?? settings.cliExecutablePathOverrides?.[agentTransport];
+      const binaryPathOverride = settings.cliExecutablePathOverrides?.[agentTransport];
       const disposition = await executeCliTurn({
         ...turnContext,
         content,

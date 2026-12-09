@@ -181,24 +181,24 @@ describe('CliModelPicker in Settings', () => {
     const onModelChange = vi.fn();
     render(
       <CliModelPicker
-        transport="grok-acp"
+        transport="claude-agent-sdk"
         model={null}
         onModelChange={onModelChange}
-        selectTestId="settings-grok-model"
-        customInputTestId="settings-grok-custom-model"
+        selectTestId="settings-claude-model"
+        customInputTestId="settings-claude-custom-model"
         customInputPlacement="replace-select"
         appearance="settings"
       />
     );
-    const trigger = screen.getByRole('combobox', { name: 'Grok Build model' });
+    const trigger = screen.getByRole('combobox', { name: 'Claude Code model' });
     fireEvent.click(trigger);
     fireEvent.click(screen.getByRole('option', { name: 'Custom model...' }));
-    const input = screen.getByTestId('settings-grok-custom-model');
-    fireEvent.change(input, { target: { value: 'custom-grok' } });
+    const input = screen.getByTestId('settings-claude-custom-model');
+    fireEvent.change(input, { target: { value: 'custom-claude' } });
     fireEvent.keyDown(input, { key: 'Enter' });
-    expect(onModelChange).toHaveBeenCalledWith('grok-acp', 'custom-grok');
-    fireEvent.click(screen.getByRole('button', { name: 'Show Grok Build model choices' }));
-    expect(screen.getByRole('combobox', { name: 'Grok Build model' })).toHaveAttribute(
+    expect(onModelChange).toHaveBeenCalledWith('claude-agent-sdk', 'custom-claude');
+    fireEvent.click(screen.getByRole('button', { name: 'Show Claude Code model choices' }));
+    expect(screen.getByRole('combobox', { name: 'Claude Code model' })).toHaveAttribute(
       'data-settings-control',
       'select'
     );

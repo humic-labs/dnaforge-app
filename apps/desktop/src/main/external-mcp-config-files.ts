@@ -4,7 +4,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { writeTextFileAtomicInMain } from './text-file-atomic';
 
-type Client = 'claude' | 'codex' | 'grok';
+type Client = 'claude' | 'codex';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -16,9 +16,6 @@ export function externalMcpClientEnvironment(environment: NodeJS.ProcessEnv): No
     const home = result.DNAFORGE_EXTERNAL_MCP_CONFIG_HOME;
     result.CLAUDE_CONFIG_DIR = join(home, '.claude');
     result.CODEX_HOME = join(home, '.codex');
-    result.GROK_HOME = join(home, '.grok');
-    result.GROK_CLAUDE_MCPS_ENABLED = 'false';
-    result.GROK_CURSOR_MCPS_ENABLED = 'false';
   }
   return result;
 }
@@ -26,12 +23,7 @@ export function externalMcpClientEnvironment(environment: NodeJS.ProcessEnv): No
 function configPath(client: Client, environment: NodeJS.ProcessEnv): string {
   const env = externalMcpClientEnvironment(environment);
   if (client === 'claude') return join(env.CLAUDE_CONFIG_DIR ?? homedir(), '.claude.json');
-  return join(
-    client === 'codex'
-      ? (env.CODEX_HOME ?? join(homedir(), '.codex'))
-      : (env.GROK_HOME ?? join(homedir(), '.grok')),
-    'config.toml'
-  );
+  return join(env.CODEX_HOME ?? join(homedir(), '.codex'), 'config.toml');
 }
 
 async function readRegularFile(path: string): Promise<string> {

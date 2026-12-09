@@ -54,20 +54,6 @@ import {
 } from './cli-host-capabilities';
 import { getDetectedCliDefaultModel, getDetectedCliModels } from './cli-model-catalog';
 import { KEYRING_SERVICE } from '../../shared/keyring-service';
-import {
-  createCustomCliHarnessId,
-  normalizeCustomCliHarnessDefinition,
-  replaceCustomCliHarnessDefinitions,
-  type CustomCliHarnessDefinition,
-  type CustomCliHarnessInput,
-  type CustomCliHarnessUpdate,
-} from './custom-cli-harnesses';
-
-export type {
-  CustomCliHarnessDefinition,
-  CustomCliHarnessInput,
-  CustomCliHarnessUpdate,
-} from './custom-cli-harnesses';
 
 export { KEYRING_SERVICE };
 
@@ -172,24 +158,21 @@ if (import.meta.env.DEV && DEV_AI_ENV_KEYS_ENABLED) {
   }
 }
 
-const VALID_AGENT_TRANSPORTS = new Set<string>(['claude-agent-sdk', 'codex-sdk', 'grok-acp']);
+const VALID_AGENT_TRANSPORTS = new Set<string>(['claude-agent-sdk', 'codex-sdk']);
 const VALID_CLI_REASONING_EFFORTS = new Set<string>([
   ...getCliSupportedReasoningEfforts('codex-sdk'),
   ...getCliSupportedReasoningEfforts('claude-agent-sdk'),
-  ...getCliSupportedReasoningEfforts('grok-acp'),
 ]);
 const VALID_CLI_REASONING_EFFORTS_BY_TRANSPORT: Record<AgentTransport, Set<string>> = {
   'codex-sdk': new Set(getCliSupportedReasoningEfforts('codex-sdk')),
   'claude-agent-sdk': new Set(getCliSupportedReasoningEfforts('claude-agent-sdk')),
-  'grok-acp': new Set(getCliSupportedReasoningEfforts('grok-acp')),
 };
 const ASSISTANT_ROUTE_SETTING_KEY = 'ai_assistant_route';
 const CUSTOM_PROVIDERS_SETTING_KEY = 'ai_custom_providers_v1';
-const CUSTOM_CLI_HARNESSES_SETTING_KEY = 'ai_custom_cli_harnesses_v1';
 const AGENT_PERMISSIONS_SETTING_KEY = 'ai_agent_permissions';
 const ADDITIONAL_AGENT_INSTRUCTIONS_SETTING_KEY = 'ai_additional_agent_instructions';
 export const MAX_ADDITIONAL_AGENT_INSTRUCTIONS_LENGTH = 16_000;
-const AGENT_TRANSPORTS: readonly AgentTransport[] = ['codex-sdk', 'claude-agent-sdk', 'grok-acp'];
+const AGENT_TRANSPORTS: readonly AgentTransport[] = ['codex-sdk', 'claude-agent-sdk'];
 
 export interface CliModelSettings {
   model: string | null;
@@ -203,7 +186,6 @@ export type CliModelSettingsByTransport = Record<AgentTransport, CliModelSetting
 export const DEFAULT_CLI_REASONING_EFFORTS: Record<AgentTransport, AgentCliModelReasoningEffort> = {
   'codex-sdk': 'high',
   'claude-agent-sdk': 'high',
-  'grok-acp': 'high',
 };
 
 export const DEFAULT_CLI_MODEL_SETTINGS: CliModelSettingsByTransport = {
@@ -216,12 +198,6 @@ export const DEFAULT_CLI_MODEL_SETTINGS: CliModelSettingsByTransport = {
   'claude-agent-sdk': {
     model: null,
     reasoningEffort: DEFAULT_CLI_REASONING_EFFORTS['claude-agent-sdk'],
-    serviceTier: null,
-    personality: null,
-  },
-  'grok-acp': {
-    model: null,
-    reasoningEffort: DEFAULT_CLI_REASONING_EFFORTS['grok-acp'],
     serviceTier: null,
     personality: null,
   },
@@ -344,40 +320,13 @@ async function loadCliModelSettings(): Promise<CliModelSettingsByTransport> {
       const serviceTier = normalizeCliServiceTier(
         await getSetting(cliServiceTierSettingKey(transport))
       );
-      const personality =
-        transport === 'grok-acp'
-          ? null
-          : normalizeCliPersonality(await getSetting(cliPersonalitySettingKey(transport)));
+      const personality = normalizeCliPersonality(
+        await getSetting(cliPersonalitySettingKey(transport))
+      );
       return [transport, { model, reasoningEffort, serviceTier, personality }] as const;
     })
   );
   return Object.fromEntries(entries) as CliModelSettingsByTransport;
-}
-
-async function loadCustomCliHarnesses(): Promise<CustomCliHarnessDefinition[]> {
-  try {
-    const stored = await getSetting(CUSTOM_CLI_HARNESSES_SETTING_KEY);
-    if (!stored) {
-      replaceCustomCliHarnessDefinitions([]);
-      return [];
-    }
-    const parsed: unknown = JSON.parse(stored);
-    if (!Array.isArray(parsed)) throw new Error('Custom CLI harness settings must be an array.');
-    const harnesses = parsed
-      .map(normalizeCustomCliHarnessDefinition)
-      .filter((entry): entry is CustomCliHarnessDefinition => entry !== null);
-    replaceCustomCliHarnessDefinitions(harnesses);
-    return harnesses;
-  } catch {
-    replaceCustomCliHarnessDefinitions([]);
-    return [];
-  }
-}
-
-async function persistCustomCliHarnesses(
-  harnesses: readonly CustomCliHarnessDefinition[]
-): Promise<void> {
-  await setSetting(CUSTOM_CLI_HARNESSES_SETTING_KEY, JSON.stringify(harnesses));
 }
 
 function parseAssistantRoute(value: string | null): AssistantRouteSelection | null {
@@ -584,9 +533,7 @@ export function deriveIsRouteConfigured(state: {
     const detection =
       route.transport === 'claude-agent-sdk'
         ? state.agentDetection.claudeCode
-        : route.transport === 'codex-sdk'
-          ? state.agentDetection.codex
-          : state.agentDetection.grok;
+        : state.agentDetection.codex;
     if (!detection) return false;
     return detection.cli === 'installed' && detection.auth !== 'unauthenticated';
   }
@@ -654,7 +601,6 @@ interface AISettingsState {
   providerModels: Record<ProviderName, ProviderModelState>;
   providerCredentialNames: Record<ProviderName, string>;
   customProviders: CustomProviderDefinition[];
-  customCliHarnesses: CustomCliHarnessDefinition[];
   cliExecutablePathOverrides: AgentCliPathOverridesShape;
   cliModelSettings: CliModelSettingsByTransport;
   agentPermissions: AgentPermissions;
@@ -709,9 +655,6 @@ interface AISettingsState {
     apiKey?: string
   ) => Promise<void>;
   removeCustomProvider: (provider: CustomProviderName) => Promise<void>;
-  addCustomCliHarness: (input: CustomCliHarnessInput) => Promise<string>;
-  updateCustomCliHarness: (id: string, update: CustomCliHarnessUpdate) => Promise<void>;
-  removeCustomCliHarness: (id: string) => Promise<void>;
 }
 
 function pickBestModel(provider: ProviderName, models: string[], currentModel?: string): string {
@@ -820,7 +763,6 @@ export const useAISettingsStore = create<AISettingsState>((set, get) => ({
   providerModels: defaultProviderModels(),
   providerCredentialNames: defaultProviderCredentialNames(),
   customProviders: [],
-  customCliHarnesses: [],
   cliExecutablePathOverrides: {},
   cliModelSettings: { ...DEFAULT_CLI_MODEL_SETTINGS },
   agentPermissions: {},
@@ -843,7 +785,6 @@ export const useAISettingsStore = create<AISettingsState>((set, get) => ({
         const storedAgentTransport = await getSetting('ai_agent_transport');
         const storedAssistantRouteValue = await getSetting(ASSISTANT_ROUTE_SETTING_KEY);
         const customProviders = await loadCustomProviderDefinitions();
-        const customCliHarnesses = await loadCustomCliHarnesses();
         const cliExecutablePathOverrides = await loadCliExecutablePathOverrides();
         const storedProviderIsValid = !!storedProvider && isValidProvider(storedProvider);
         const provider: ProviderName = storedProviderIsValid ? storedProvider : 'anthropic';
@@ -904,7 +845,6 @@ export const useAISettingsStore = create<AISettingsState>((set, get) => ({
           providerCredentialNames,
           providerModels: defaultProviderModels(),
           customProviders,
-          customCliHarnesses,
           cliExecutablePathOverrides,
           cliModelSettings,
           agentPermissions,
@@ -1032,7 +972,6 @@ export const useAISettingsStore = create<AISettingsState>((set, get) => ({
       const mergedDetection: AgentSdkDetectionShape = {
         claudeCode: { ...previous?.claudeCode, ...confirmed.claudeCode },
         codex: { ...previous?.codex, ...confirmed.codex },
-        grok: { ...previous?.grok, ...confirmed.grok },
       };
       set((state) => ({
         agentDetection: mergedDetection,
@@ -1055,8 +994,6 @@ export const useAISettingsStore = create<AISettingsState>((set, get) => ({
             detection.claudeCode = { ...detection.claudeCode, ...confirmed.claudeCode };
           else if (authentication.transport === 'codex-sdk')
             detection.codex = { ...detection.codex, ...confirmed.codex };
-          else if (authentication.transport === 'grok-acp')
-            detection.grok = { ...detection.grok, ...confirmed.grok };
         }
         _lastAgentDetectionAt = Date.now();
         _lastAgentDetectionOverridesKey = overridesKey;
@@ -1369,9 +1306,6 @@ export const useAISettingsStore = create<AISettingsState>((set, get) => ({
     transport: AgentTransport,
     personality: AgentCliModelPersonality | null
   ) => {
-    if (personality !== null && transport === 'grok-acp') {
-      throw new Error(`CLI response style is not supported for ${transport}`);
-    }
     const normalizedPersonality = normalizeCliPersonality(personality);
     const nextSettings: CliModelSettingsByTransport = {
       ...get().cliModelSettings,
@@ -1425,80 +1359,6 @@ export const useAISettingsStore = create<AISettingsState>((set, get) => ({
       throw error;
     }
     await get().refreshAgentDetection();
-  },
-
-  addCustomCliHarness: async (input: CustomCliHarnessInput) => {
-    const definition = normalizeCustomCliHarnessDefinition({
-      id: createCustomCliHarnessId(input.label),
-      ...input,
-      model: null,
-      reasoningEffort: DEFAULT_CLI_REASONING_EFFORTS[input.transport],
-      serviceTier: null,
-      personality: null,
-    });
-    if (!definition) {
-      throw new Error('Enter a name, supported compatibility, and executable path.');
-    }
-    const previous = get().customCliHarnesses;
-    const next = [...previous, definition];
-    replaceCustomCliHarnessDefinitions(next);
-    try {
-      await persistCustomCliHarnesses(next);
-      set({ customCliHarnesses: next });
-    } catch (error) {
-      replaceCustomCliHarnessDefinitions(previous);
-      throw error;
-    }
-    return definition.id;
-  },
-
-  updateCustomCliHarness: async (id: string, update: CustomCliHarnessUpdate) => {
-    const previous = get().customCliHarnesses;
-    const index = previous.findIndex((harness) => harness.id === id);
-    if (index < 0) throw new Error('Custom CLI harness not found.');
-    const definition = normalizeCustomCliHarnessDefinition({ ...previous[index], ...update, id });
-    if (!definition) throw new Error('The custom CLI harness settings are invalid.');
-    const next = previous.map((harness, candidateIndex) =>
-      candidateIndex === index ? definition : harness
-    );
-    replaceCustomCliHarnessDefinitions(next);
-    try {
-      await persistCustomCliHarnesses(next);
-      set({ customCliHarnesses: next });
-    } catch (error) {
-      replaceCustomCliHarnessDefinitions(previous);
-      throw error;
-    }
-  },
-
-  removeCustomCliHarness: async (id: string) => {
-    const previous = get().customCliHarnesses;
-    const next = previous.filter((harness) => harness.id !== id);
-    if (next.length === previous.length) return;
-    replaceCustomCliHarnessDefinitions(next);
-    try {
-      await persistCustomCliHarnesses(next);
-      const route = get().assistantRoute;
-      const removedActiveRoute = route?.kind === 'cli' && route.customHarnessId === id;
-      set((state) => ({
-        customCliHarnesses: next,
-        ...(removedActiveRoute
-          ? projectRouteState(null, {
-              provider: state.provider,
-              model: state.model,
-              providerStatuses: state.providerStatuses,
-              agentDetection: state.agentDetection,
-              hostedRouteReadiness: state.hostedRouteReadiness,
-            })
-          : {}),
-      }));
-      if (removedActiveRoute) {
-        await setSetting(ASSISTANT_ROUTE_SETTING_KEY, '');
-      }
-    } catch (error) {
-      replaceCustomCliHarnessDefinitions(previous);
-      throw error;
-    }
   },
 
   getApiKey: async (provider: ProviderName) => {

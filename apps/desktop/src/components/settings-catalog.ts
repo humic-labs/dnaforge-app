@@ -274,7 +274,7 @@ export const SETTINGS_TARGETS = {
   'ai-host': {
     section: 'ai',
     title: 'Host',
-    aliases: 'assistant provider model direct api key codex claude grok execution new messages',
+    aliases: 'assistant provider model direct api key codex claude execution new messages',
     desktopOnly: true,
   },
   'ai-skills': {

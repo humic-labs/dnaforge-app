@@ -35,17 +35,13 @@ async function executablePathExists(path: string): Promise<boolean> {
 }
 
 export async function resolveWin32SpawnablePath(
-  cmd: 'claude' | 'codex' | 'grok',
+  cmd: 'claude' | 'codex',
   candidates: string[]
 ): Promise<string | null> {
   for (const cand of candidates) {
     if (!cand) continue;
     if (isDirectlySpawnableWin32(cand)) return cand;
-    if (
-      (cmd === 'claude' || cmd === 'grok') &&
-      isNodeEntrypoint(cand) &&
-      isTrustedVendorNodeEntrypoint(cmd, cand)
-    ) {
+    if (cmd === 'claude' && isNodeEntrypoint(cand) && isTrustedVendorNodeEntrypoint(cmd, cand)) {
       return cand;
     }
     const resolved = await resolveWin32ShimEntrypoint(cmd, cand);
@@ -55,7 +51,7 @@ export async function resolveWin32SpawnablePath(
 }
 
 async function resolveWin32ShimEntrypoint(
-  cmd: 'claude' | 'codex' | 'grok',
+  cmd: 'claude' | 'codex',
   cand: string
 ): Promise<string | null> {
   const dir = pathWin32.dirname(cand);
@@ -76,9 +72,7 @@ async function resolveWin32ShimEntrypoint(
       launchers =
         cmd === 'claude'
           ? [pathWin32.join(dir, 'node_modules', '@anthropic-ai', 'claude-code', 'cli.js')]
-          : cmd === 'grok'
-            ? [pathWin32.join(dir, 'node_modules', '@xai-official', 'grok', 'bin', 'grok')]
-            : [pathWin32.join(dir, 'node_modules', '@openai', 'codex', 'bin', 'codex.js')];
+          : [pathWin32.join(dir, 'node_modules', '@openai', 'codex', 'bin', 'codex.js')];
     }
   }
 
@@ -86,17 +80,16 @@ async function resolveWin32ShimEntrypoint(
     if (cmd === 'codex') {
       const exe = await resolveCodexNativeExe(launcher);
       if (exe) return exe;
-    } else if ((cmd === 'claude' || cmd === 'grok') && (await pathExists(launcher))) {
+    } else if (cmd === 'claude' && (await pathExists(launcher))) {
       return launcher;
     }
   }
   return null;
 }
 
-const CLI_OVERRIDE_VAR: Record<'claude' | 'codex' | 'grok', string> = {
+const CLI_OVERRIDE_VAR: Record<'claude' | 'codex', string> = {
   claude: 'DNAFORGE_CLAUDE_CODE_PATH',
   codex: 'DNAFORGE_CODEX_PATH',
-  grok: 'DNAFORGE_GROK_PATH',
 };
 
 async function resolveExplicitCliPath(
@@ -105,7 +98,7 @@ async function resolveExplicitCliPath(
   isWin: boolean,
   sourceLabel: string
 ): Promise<string | null> {
-  if (cmd !== 'claude' && cmd !== 'codex' && cmd !== 'grok') return null;
+  if (cmd !== 'claude' && cmd !== 'codex') return null;
   const raw = rawValue.trim();
   if (!raw) return null;
   const validated = validateAgentCliOverridePath(cmd, raw);
@@ -124,7 +117,7 @@ async function resolveExplicitCliPath(
 }
 
 async function resolveCliOverride(cmd: string, isWin: boolean): Promise<string | null> {
-  if (cmd !== 'claude' && cmd !== 'codex' && cmd !== 'grok') return null;
+  if (cmd !== 'claude' && cmd !== 'codex') return null;
   const varName = CLI_OVERRIDE_VAR[cmd];
   const raw = process.env[varName]?.trim();
   return raw ? resolveExplicitCliPath(cmd, raw, isWin, varName) : null;
@@ -173,7 +166,7 @@ function isKnownCliNoMatch(error: unknown): boolean {
 }
 
 export async function resolveAgentCliPresence(
-  cmd: 'claude' | 'codex' | 'grok',
+  cmd: 'claude' | 'codex',
   binaryPathOverride?: string
 ): Promise<AgentCliPresence> {
   const repair = await ensureShellPathRepaired();

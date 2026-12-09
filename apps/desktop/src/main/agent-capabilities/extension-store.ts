@@ -54,12 +54,7 @@ export interface InstallCatalogSkillInput {
   contentDigest: string;
 }
 
-const PROVIDERS = new Set<ManagedAgentProvider>([
-  'all',
-  'claude-agent-sdk',
-  'codex-sdk',
-  'grok-acp',
-]);
+const PROVIDERS = new Set<ManagedAgentProvider>(['all', 'claude-agent-sdk', 'codex-sdk']);
 const COMMAND_NAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const SAFE_ID = /^[A-Za-z0-9_-]{1,128}$/;
 const SAFE_NATIVE_ID = /^[A-Za-z0-9][A-Za-z0-9._@:/-]{0,159}$/;

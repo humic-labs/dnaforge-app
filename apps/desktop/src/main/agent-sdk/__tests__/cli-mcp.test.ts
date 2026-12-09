@@ -6,7 +6,6 @@ import {
   buildCliMcpServerLaunch,
   buildClaudeMcpServers,
   buildCodexMcpConfig,
-  buildGrokMcpServer,
   listDnaForgeMcpToolNames,
   listClaudeAllowedDnaForgeMcpTools,
 } from '../cli-mcp';
@@ -122,7 +121,7 @@ describe('buildCliMcpServerLaunch', () => {
         if (!current) throw new Error('Revoked generation');
       },
     });
-    const builders = [buildClaudeMcpServers, buildCodexMcpConfig, buildGrokMcpServer];
+    const builders = [buildClaudeMcpServers, buildCodexMcpConfig];
     for (const build of builders) {
       expect(JSON.stringify(build(launch))).not.toContain('assertCurrent');
     }
@@ -146,35 +145,6 @@ describe('buildCliMcpServerLaunch', () => {
     });
     expect(config).not.toHaveProperty('mcp_servers."dnaforge".enabled');
     expect(inherited).toEqual(original);
-  });
-
-  it('exposes the app-owned user-input bridge only to Grok ACP', () => {
-    const launch = buildCliMcpServerLaunch(bridge);
-    const grok = buildGrokMcpServer(launch, {
-      path: '/private/app/grok-input.json',
-      token: 'one-time-token',
-    });
-
-    expect(grok.env).toContainEqual({
-      name: 'DNAFORGE_MCP_EXPOSE_AGENT_USER_INPUT',
-      value: '1',
-    });
-    expect(grok.env).toContainEqual({
-      name: 'DNAFORGE_MCP_AGENT_USER_INPUT_HANDOFF_PATH',
-      value: '/private/app/grok-input.json',
-    });
-    expect(grok.env).toContainEqual({
-      name: 'DNAFORGE_MCP_AGENT_USER_INPUT_HANDOFF_TOKEN',
-      value: 'one-time-token',
-    });
-    expect(launch.env).not.toHaveProperty('DNAFORGE_MCP_EXPOSE_AGENT_USER_INPUT');
-    expect(buildCodexMcpConfig(launch)).not.toMatchObject({
-      mcp_servers: {
-        dnaforge: {
-          env: { DNAFORGE_MCP_EXPOSE_AGENT_USER_INPUT: '1' },
-        },
-      },
-    });
   });
 });
 

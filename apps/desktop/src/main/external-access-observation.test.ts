@@ -12,12 +12,12 @@ describe('native external configuration observations', () => {
     const sink = vi.fn<(observation: ExternalAccessObservation) => boolean>(() => true);
     bindExternalAccessObservationSink(sink);
     const before = Date.now();
-    observeExternalRegistration('Grok Build', 'repaired');
+    observeExternalRegistration('Claude Code', 'repaired');
     observeExternalRegistration('private client label', 'failed');
     expect(sink).toHaveBeenCalledTimes(2);
     const [first, second] = sink.mock.calls.map((args) => args[0]);
     expect(first).toMatchObject({
-      access_client: 'grok_build',
+      access_client: 'claude_code',
       access_result: 'repaired',
       access_authority: 'native_configuration',
       access_scope_class: 'not_observed',

@@ -406,15 +406,13 @@ export const browserMockBridge: PlatformBridge = {
     },
     createChatTurnWithUserMessage: async (input) => {
       await db.execute(INSERT_CHAT_TURN_SQL, chatTurnInsertValues(input.turn));
-      await db.execute(
-        INSERT_MESSAGE_SQL,
-        messageInsertValues(input.message, input.turn.id)
-      );
+      await db.execute(INSERT_MESSAGE_SQL, messageInsertValues(input.message, input.turn.id));
       for (let position = 0; position < (input.reference_ids ?? []).length; position++) {
-        await db.execute(
-          INSERT_MESSAGE_REFERENCE_SQL,
-          [input.message.id, input.reference_ids?.[position], position]
-        );
+        await db.execute(INSERT_MESSAGE_REFERENCE_SQL, [
+          input.message.id,
+          input.reference_ids?.[position],
+          position,
+        ]);
       }
       for (let position = 0; position < (input.attachment_manifests ?? []).length; position++) {
         const attachment = input.attachment_manifests?.[position];
@@ -463,15 +461,13 @@ export const browserMockBridge: PlatformBridge = {
         );
       }
       for (const entry of input.messages) {
-        await db.execute(
-          INSERT_MESSAGE_SQL,
-          messageInsertValues(entry.message, input.turn_id)
-        );
+        await db.execute(INSERT_MESSAGE_SQL, messageInsertValues(entry.message, input.turn_id));
         for (let position = 0; position < entry.reference_ids.length; position++) {
-          await db.execute(
-            INSERT_MESSAGE_REFERENCE_SQL,
-            [entry.message.id, entry.reference_ids[position], position]
-          );
+          await db.execute(INSERT_MESSAGE_REFERENCE_SQL, [
+            entry.message.id,
+            entry.reference_ids[position],
+            position,
+          ]);
         }
       }
       await db.execute(
@@ -1572,12 +1568,6 @@ ORIGIN
         authMode: null,
         authFilePresent: false,
       },
-      grok: {
-        cli: 'missing' as const,
-        path: null,
-        auth: 'unauthenticated' as const,
-        defaultModel: null,
-      },
     }),
     getHelperLifecycleSnapshot: async () => ({
       active: 0,
@@ -1632,28 +1622,6 @@ ORIGIN
       },
       {
         transport: 'claude-agent-sdk' as const,
-        cliInstalled: false,
-        authenticated: false,
-        sdkVersion: null,
-        cliVersion: null,
-        toolAccess: 'none' as const,
-        permission: {
-          mode: 'unsupported' as const,
-          promptSurface: 'not_supported' as const,
-          nonInteractiveDenial: 'not_supported' as const,
-        },
-        releaseMode: 'unsupported' as const,
-        stop: {
-          modelStream: 'not_supported' as const,
-          providerTool: 'not_supported' as const,
-          childProcessReaping: 'not_supported' as const,
-          mechanisms: [],
-          userVisibleStopState: 'unsupported' as const,
-        },
-        warnings: ['Agent SDK probes are not available in the browser mock.'],
-      },
-      {
-        transport: 'grok-acp' as const,
         cliInstalled: false,
         authenticated: false,
         sdkVersion: null,

@@ -21,10 +21,6 @@ import { getProviderMeta, type ProviderName } from './providers';
 import { getDetectedCliDefaultModel, getCliDefaultModelDisplayLabel } from './cli-model-catalog';
 import type { HostedRouteReadiness } from './hosted-gateway';
 import {
-  getCustomCliHarnessDefinition,
-  getCustomCliHarnessDefinitions,
-} from './custom-cli-harnesses';
-import {
   pickPreferredRegisteredRoute,
   type RegisteredRouteAvailability,
   type RegisteredRouteCandidate,
@@ -89,7 +85,6 @@ export interface AssistantTurnRouteSnapshot {
   transport: AgentTransport | null;
   authorityProfileId: string | null;
   permissionMode: CliPermissionMode | null;
-  customHarnessId?: string | null;
   routeSnapshotJson: string;
 }
 
@@ -258,27 +253,19 @@ export function buildAssistantTurnRouteSnapshot(
   }
 
   if (descriptor.executor === 'cli' && route.kind === 'cli') {
-    const customHarness = route.customHarnessId
-      ? getCustomCliHarnessDefinition(route.customHarnessId)
-      : null;
-    if (route.customHarnessId && !customHarness) {
-      throw new Error('The selected custom CLI harness no longer exists.');
-    }
     const permissionMode = getCliPermissionMode(route);
     return {
       routeKind: route.kind,
-      hostId: customHarness?.id ?? hostId,
+      hostId,
       provider: null,
       model: null,
       transport: route.transport,
       authorityProfileId: getCliAuthorityProfileId(route),
       permissionMode,
-      ...(customHarness ? { customHarnessId: customHarness.id } : {}),
       routeSnapshotJson: JSON.stringify({
         kind: route.kind,
         transport: route.transport,
         permissionMode,
-        ...(customHarness ? { customHarnessId: customHarness.id } : {}),
       }),
     };
   }
@@ -302,8 +289,7 @@ export function buildAssistantTurnRouteSnapshot(
 export function getAssistantRouteId(route: AssistantRouteSelection): string {
   if (route.kind === 'provider') return `provider:${route.provider}:${route.model}`;
   if (route.kind === 'cli') {
-    const base = `cli:${route.transport}:${getCliPermissionMode(route)}`;
-    return route.customHarnessId ? `${base}:${route.customHarnessId}` : base;
+    return `cli:${route.transport}:${getCliPermissionMode(route)}`;
   }
   return `hosted:${route.tier}`;
 }
@@ -317,10 +303,7 @@ export function getAssistantRouteLabel(route: AssistantRouteSelection): string {
     }
   }
   if (route.kind === 'cli') {
-    return (
-      getCustomCliHarnessDefinition(route.customHarnessId)?.label ??
-      AGENT_TRANSPORT_LABELS[route.transport]
-    );
+    return AGENT_TRANSPORT_LABELS[route.transport];
   }
   return 'DNAForge AI';
 }
@@ -366,33 +349,6 @@ export function buildAssistantRouteOptions(
     });
   }
 
-  if (hostDescriptors.some((descriptor) => descriptor.target.kind === 'cli')) {
-    for (const harness of getCustomCliHarnessDefinitions()) {
-      const selection: AssistantRouteSelection = {
-        kind: 'cli',
-        transport: harness.transport,
-        permissionMode: DEFAULT_CLI_PERMISSION_MODE,
-        customHarnessId: harness.id,
-      };
-      options.push({
-        id: harness.id,
-        hostId: harness.id,
-        selection,
-        category: 'cli',
-        label: harness.label,
-        detail: userMessageWithValues('copy.value-compatible', {
-          value0: userMessageValue(AGENT_TRANSPORT_LABELS[harness.transport]),
-        }),
-        sourceLabel: userMessage('assistant.source.custom'),
-        settingLabel: 'Configured',
-        configured: true,
-        active: !!activeRoute && isSameAssistantRoute(selection, activeRoute),
-        readiness: 'ready',
-        readinessLabel: null,
-      });
-    }
-  }
-
   return options;
 }
 
@@ -404,9 +360,6 @@ export function isAssistantRouteConfigured(
   const normalizedRoute = normalizeAssistantRoute(route);
   if (!getExecutableAssistantHostDescriptor(normalizedRoute, hostDescriptors)) return false;
   if (normalizedRoute.kind === 'cli') {
-    if (normalizedRoute.customHarnessId) {
-      return getCustomCliHarnessDefinition(normalizedRoute.customHarnessId) !== null;
-    }
     return getCliRouteReadiness(normalizedRoute.transport, state) === 'ready';
   }
   if (normalizedRoute.kind === 'provider') {
@@ -446,11 +399,6 @@ export function getAssistantRouteReadiness(
     return 'unavailable';
   }
   if (normalizedRoute.kind === 'cli') {
-    if (normalizedRoute.customHarnessId) {
-      return getCustomCliHarnessDefinition(normalizedRoute.customHarnessId)
-        ? 'ready'
-        : 'unavailable';
-    }
     return getCliRouteReadiness(normalizedRoute.transport, state);
   }
   if (normalizedRoute.kind === 'provider') {
@@ -515,11 +463,7 @@ function getCliRouteReadiness(
   state: AssistantRouteState
 ): AssistantRouteReadiness {
   const detection =
-    transport === 'codex-sdk'
-      ? state.agentDetection?.codex
-      : transport === 'grok-acp'
-        ? state.agentDetection?.grok
-        : state.agentDetection?.claudeCode;
+    transport === 'codex-sdk' ? state.agentDetection?.codex : state.agentDetection?.claudeCode;
   if (!detection) return state.agentDetectError ? 'missing' : 'checking';
   if (detection.cli === 'missing') return 'missing';
   if (detection.auth !== 'authenticated') return 'needs-login';
@@ -587,7 +531,6 @@ export function normalizeAssistantRoute(route: AssistantRouteSelection): Assista
       kind: 'cli',
       transport: route.transport,
       permissionMode: getCliPermissionMode(route),
-      ...(route.customHarnessId ? { customHarnessId: route.customHarnessId } : {}),
     };
   }
   return route;

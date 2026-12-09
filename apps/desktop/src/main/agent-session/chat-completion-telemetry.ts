@@ -19,8 +19,7 @@ export function deferNativeChatMetrics(
   input: LocalAiTurnTerminalInput,
   now: number
 ): boolean {
-  if (input.status !== 'completed' || input.provider === 'grok-acp' || !input.actionId)
-    return false;
+  if (input.status !== 'completed' || !input.actionId) return false;
   const result = db
     .prepare(
       `INSERT INTO settings (key, value, updated_at)

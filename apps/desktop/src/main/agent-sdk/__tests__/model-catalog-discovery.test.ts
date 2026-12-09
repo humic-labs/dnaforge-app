@@ -47,23 +47,23 @@ describe('model catalog discovery integrity', () => {
 
   it('does not misreport thrown discovery or duplicate model ids as a complete catalog', async () => {
     const failed = await captureModelCatalogDiscovery({
-      source: 'grok-acp-initialization',
-      executablePath: '/usr/local/bin/grok',
+      source: 'codex-app-server',
+      executablePath: '/usr/local/bin/codex',
       eligible: true,
       probe: async () => {
-        throw new Error('ACP initialization timed out');
+        throw new Error('App server initialization timed out');
       },
     });
     expect(failed.modelCatalog).toMatchObject({
       status: 'failed',
-      error: 'ACP initialization timed out',
+      error: 'App server initialization timed out',
     });
 
     const duplicate = await captureModelCatalogDiscovery({
-      source: 'grok-acp-initialization',
-      executablePath: '/usr/local/bin/grok',
+      source: 'codex-app-server',
+      executablePath: '/usr/local/bin/codex',
       eligible: true,
-      probe: async () => [model('grok-4.6'), model('grok-4.6')],
+      probe: async () => [model('gpt-6-astra'), model('gpt-6-astra')],
     });
     expect(duplicate.modelCatalog).toMatchObject({
       status: 'failed',

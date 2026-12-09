@@ -115,11 +115,9 @@ ${selectionHandles.map((handle) => `- ${handle}`).join('\n')}`
     always:
       'Every shell command requires confirmation before it runs, including read-only commands.',
   };
-  if (transport === 'codex-sdk' || transport === 'grok-acp') {
+  if (transport === 'codex-sdk') {
     const nativeGuidance =
-      transport === 'codex-sdk'
-        ? 'Codex CLI uses its on-request approval policy for commands and file changes.'
-        : 'Grok Build handles permission requests through its CLI.';
+      'Codex CLI uses its on-request approval policy for commands and file changes.';
     for (const mode of ['auto', 'destructive-only', 'always'] as const) {
       shellSupervisionGuidance[mode] = nativeGuidance;
     }

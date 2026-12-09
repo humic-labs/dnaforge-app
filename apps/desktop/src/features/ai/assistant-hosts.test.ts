@@ -17,7 +17,6 @@ describe('assistant host descriptors', () => {
       'dnaforge-hosted-deep',
       'codex-cli',
       'claude-code',
-      'grok-cli',
       'direct-api',
     ]);
     expect(DEFAULT_ASSISTANT_HOST_DESCRIPTORS.map((host) => host.label)).toEqual([
@@ -25,13 +24,11 @@ describe('assistant host descriptors', () => {
       'Deep',
       'Codex CLI',
       'Claude Code',
-      'Grok Build',
       'Direct API',
     ]);
     expect(DEFAULT_ASSISTANT_HOST_DESCRIPTORS.map((host) => host.kind)).toEqual([
       'hosted-gateway',
       'hosted-gateway',
-      'cli-agent',
       'cli-agent',
       'cli-agent',
       'api-host',
@@ -42,7 +39,6 @@ describe('assistant host descriptors', () => {
     expect(getCliAssistantHostDescriptors().map((host) => host.target.transport)).toEqual([
       'codex-sdk',
       'claude-agent-sdk',
-      'grok-acp',
     ]);
     expect(getAssistantHostDescriptorForTransport('codex-sdk')).toMatchObject({
       id: 'codex-cli',
@@ -64,19 +60,9 @@ describe('assistant host descriptors', () => {
         supportsFileWrites: true,
       },
     });
-    expect(getAssistantHostDescriptorForTransport('grok-acp')).toMatchObject({
-      id: 'grok-cli',
-      kind: 'cli-agent',
-      capabilities: {
-        modelSelection: 'dynamic',
-        supportsEffort: true,
-        supportsPermissionMode: false,
-        supportsFileWrites: true,
-      },
-    });
   });
 
-  it('preserves a validated custom harness identity when restoring a CLI route', () => {
+  it('drops legacy custom harness selections when restoring a CLI route', () => {
     expect(
       getAssistantHostDescriptorForTransport('codex-sdk')?.restoreSelection?.({
         kind: 'cli',
@@ -84,12 +70,7 @@ describe('assistant host descriptors', () => {
         permissionMode: 'native-cli',
         customHarnessId: 'local-codex',
       })
-    ).toEqual({
-      kind: 'cli',
-      transport: 'codex-sdk',
-      permissionMode: 'native-cli',
-      customHarnessId: 'local-codex',
-    });
+    ).toBeNull();
   });
 
   it('treats configured model providers as one Direct API host', () => {
@@ -131,7 +112,6 @@ describe('assistant host descriptors', () => {
     expect(createDefaultAssistantHostDescriptors(false).map((host) => host.id)).toEqual([
       'codex-cli',
       'claude-code',
-      'grok-cli',
       'direct-api',
     ]);
   });
