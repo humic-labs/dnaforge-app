@@ -1,3 +1,4 @@
+import { createElement, type ReactNode } from 'react';
 import type { IconProps, PinIconProps } from './types';
 import { entityColorFamily } from '../../shared/entity-color-family';
 
@@ -474,13 +475,11 @@ function createIconSvg(sizePx: number, colorFamily: string): SVGSVGElement {
 }
 
 export function createBiologyFileIconElement(sizePx = 14): SVGSVGElement {
-  const svg = createIconSvg(sizePx, 'dna');
-  for (const d of BIOLOGY_FILE_ICON_PATHS) {
-    const path = document.createElementNS(SVG_NAMESPACE, 'path');
-    path.setAttribute('d', d);
-    svg.appendChild(path);
-  }
-  return svg;
+  return createShapeIcon(
+    sizePx,
+    'dna',
+    BIOLOGY_FILE_ICON_PATHS.map((d) => ({ tag: 'path', d }))
+  );
 }
 
 export function FolderIcon({
@@ -574,21 +573,6 @@ const FILE_ICON_BASE = 'w-4 h-4 flex-shrink-0 text-fg-subtle';
 const STRUCTURE_GLYPH_PATH =
   'M2.8 4.375Q4 4.375 4 5.575V18.5A2 1.5 0 0 0 8 18.5V5.5A2 1.5 0 0 1 12 5.5V18.5A2 1.5 0 0 0 16 18.5V5.5A2 1.5 0 0 1 20 5.5V17.92Q20 19.12 21.2 19.12';
 
-export function StructureFileIcon({ colorFamily, className = FILE_ICON_BASE }: IconProps) {
-  return (
-    <svg
-      data-file-type-icon="structure"
-      className={className}
-      data-entity-color-family={colorFamily ?? 'protein'}
-      {...fileIconOutline}
-    >
-      <path d={STRUCTURE_GLYPH_PATH} />
-    </svg>
-  );
-}
-
-export const ProteinIcon = StructureFileIcon;
-
 export function MolecularDocumentIcon({ colorFamily, className = FILE_ICON_BASE }: IconProps) {
   return (
     <svg
@@ -610,153 +594,9 @@ export function MolecularDocumentIcon({ colorFamily, className = FILE_ICON_BASE 
   );
 }
 
-export function ImageFileIcon({ colorFamily, className = FILE_ICON_BASE }: IconProps) {
-  return (
-    <svg
-      data-file-type-icon="image"
-      className={className}
-      data-entity-color-family={colorFamily ?? 'neutral'}
-      {...fileIconOutline}
-    >
-      <rect x="3" y="3" width="18" height="18" rx="2" />
-      <circle cx="8.5" cy="8.5" r="1.5" />
-      <path d="M21 15l-5-5L5 21" />
-    </svg>
-  );
-}
-
-export function WebFileIcon({ colorFamily, className = FILE_ICON_BASE }: IconProps) {
-  return (
-    <svg
-      data-file-type-icon="web"
-      className={className}
-      data-entity-color-family={colorFamily ?? 'code'}
-      {...fileIconOutline}
-    >
-      <circle cx="12" cy="12" r="9" />
-      <path d="M3 12h18" />
-      <path d="M12 3a14 14 0 0 1 3.6 9 14 14 0 0 1-3.6 9 14 14 0 0 1-3.6-9A14 14 0 0 1 12 3z" />
-    </svg>
-  );
-}
-
-export function PdfFileIcon({ colorFamily, className = FILE_ICON_BASE }: IconProps) {
-  return (
-    <svg
-      data-file-type-icon="pdf"
-      className={className}
-      data-entity-color-family={colorFamily ?? 'neutral'}
-      {...fileIconOutline}
-    >
-      <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
-      <path d="M14 3v5h5" />
-      <rect x="8" y="13" width="8" height="5" rx="1" fill="currentColor" stroke="none" />
-    </svg>
-  );
-}
-
-export function ArchiveFileIcon({ colorFamily, className = FILE_ICON_BASE }: IconProps) {
-  return (
-    <svg
-      data-file-type-icon="archive"
-      className={className}
-      data-entity-color-family={colorFamily ?? 'neutral'}
-      {...fileIconOutline}
-    >
-      <rect x="3" y="4" width="18" height="4" rx="1" />
-      <path d="M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8" />
-      <path d="M10 12h4" />
-      <path d="M10 16h4" />
-    </svg>
-  );
-}
-
-export function SpreadsheetFileIcon({ colorFamily, className = FILE_ICON_BASE }: IconProps) {
-  return (
-    <svg
-      data-file-type-icon="spreadsheet"
-      className={className}
-      data-entity-color-family={colorFamily ?? 'data'}
-      {...fileIconOutline}
-    >
-      <rect x="3" y="4" width="18" height="16" rx="2" />
-      <path d="M3 10h18" />
-      <path d="M3 15h18" />
-      <path d="M9 4v16" />
-      <path d="M15 4v16" />
-    </svg>
-  );
-}
-
-export function createSpreadsheetFileIconElement(sizePx = 14): SVGSVGElement {
-  const svg = createIconSvg(sizePx, 'data');
-
-  const rect = document.createElementNS(SVG_NAMESPACE, 'rect');
-  rect.setAttribute('x', '3');
-  rect.setAttribute('y', '4');
-  rect.setAttribute('width', '18');
-  rect.setAttribute('height', '16');
-  rect.setAttribute('rx', '2');
-  svg.appendChild(rect);
-
-  for (const d of ['M3 10h18', 'M3 15h18', 'M9 4v16', 'M15 4v16']) {
-    const path = document.createElementNS(SVG_NAMESPACE, 'path');
-    path.setAttribute('d', d);
-    svg.appendChild(path);
-  }
-
-  return svg;
-}
-
-export function CodeFileIcon({ colorFamily, className = FILE_ICON_BASE }: IconProps) {
-  return (
-    <svg
-      data-file-type-icon="code"
-      className={className}
-      data-entity-color-family={colorFamily ?? 'code'}
-      {...fileIconOutline}
-    >
-      <path d="M8 7l-5 5 5 5" />
-      <path d="M16 7l5 5-5 5" />
-      <path d="M13.5 5l-3 14" />
-    </svg>
-  );
-}
-
-export function TextFileIcon({ colorFamily, className = FILE_ICON_BASE }: IconProps) {
-  return (
-    <svg
-      data-file-type-icon="text"
-      className={className}
-      data-entity-color-family={colorFamily ?? 'neutral'}
-      {...fileIconOutline}
-    >
-      <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
-      <path d="M14 3v5h5" />
-      <path d="M9 13h6" />
-      <path d="M9 17h6" />
-    </svg>
-  );
-}
-
 const CHAT_TAB_ICON_PATHS = [
   'M4 4h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H9l-4 4v-4H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z',
 ] as const;
-
-export function ChatTabIcon({ colorFamily, className = FILE_ICON_BASE }: IconProps) {
-  return (
-    <svg
-      data-tab-type-icon="chat"
-      className={className}
-      data-entity-color-family={colorFamily ?? 'neutral'}
-      {...fileIconOutline}
-    >
-      {CHAT_TAB_ICON_PATHS.map((d) => (
-        <path key={d} d={d} />
-      ))}
-    </svg>
-  );
-}
 
 const NOTEBOOK_TAB_ICON_PATHS = [
   'M7 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z',
@@ -767,42 +607,12 @@ const NOTEBOOK_TAB_ICON_PATHS = [
   'M3 17h4',
 ] as const;
 
-export function NotebookTabIcon({ colorFamily, className = FILE_ICON_BASE }: IconProps) {
-  return (
-    <svg
-      data-tab-type-icon="page"
-      className={className}
-      data-entity-color-family={colorFamily ?? 'neutral'}
-      {...fileIconOutline}
-    >
-      {NOTEBOOK_TAB_ICON_PATHS.map((d) => (
-        <path key={d} d={d} />
-      ))}
-    </svg>
-  );
-}
-
 const ASSEMBLY_TAB_ICON_PATHS = [
   'M12 3a9 9 0 0 1 7.8 4.5',
   'M21 12a9 9 0 0 1-4.5 7.8',
   'M12 21a9 9 0 0 1-7.8-4.5',
   'M3 12a9 9 0 0 1 4.5-7.8',
 ] as const;
-
-export function AssemblyTabIcon({ colorFamily, className = FILE_ICON_BASE }: IconProps) {
-  return (
-    <svg
-      data-tab-type-icon="design"
-      className={className}
-      data-entity-color-family={colorFamily ?? 'dna'}
-      {...fileIconOutline}
-    >
-      {ASSEMBLY_TAB_ICON_PATHS.map((d) => (
-        <path key={d} d={d} />
-      ))}
-    </svg>
-  );
-}
 
 type SvgShapeSpec =
   | { tag: 'path'; d: string }
@@ -858,14 +668,123 @@ const TAB_TYPE_ICON_SHAPES: Record<
   ],
 };
 
+const SPREADSHEET_SHAPES: readonly SvgShapeSpec[] = [
+  { tag: 'rect', x: 3, y: 4, width: 18, height: 16, rx: 2 },
+  { tag: 'path', d: 'M3 10h18' },
+  { tag: 'path', d: 'M3 15h18' },
+  { tag: 'path', d: 'M9 4v16' },
+  { tag: 'path', d: 'M15 4v16' },
+];
+
+function renderShapes(shapes: readonly SvgShapeSpec[]) {
+  return shapes.map(({ tag, ...attributes }, key) => createElement(tag, { key, ...attributes }));
+}
+
+function outlinedIcon(
+  marker: { file?: string; tab?: string },
+  defaultColor: NonNullable<IconProps['colorFamily']>,
+  children: ReactNode
+) {
+  return function OutlinedIcon({ colorFamily, className = FILE_ICON_BASE }: IconProps) {
+    return (
+      <svg
+        data-file-type-icon={marker.file}
+        data-tab-type-icon={marker.tab}
+        className={className}
+        data-entity-color-family={colorFamily ?? defaultColor}
+        {...fileIconOutline}
+      >
+        {children}
+      </svg>
+    );
+  };
+}
+
+export const StructureFileIcon = outlinedIcon(
+  { file: 'structure' },
+  'protein',
+  renderShapes(TAB_TYPE_ICON_SHAPES.structure)
+);
+export const ImageFileIcon = outlinedIcon(
+  { file: 'image' },
+  'neutral',
+  renderShapes(TAB_TYPE_ICON_SHAPES.image)
+);
+export const WebFileIcon = outlinedIcon(
+  { file: 'web' },
+  'code',
+  renderShapes(TAB_TYPE_ICON_SHAPES.html)
+);
+export const PdfFileIcon = outlinedIcon(
+  { file: 'pdf' },
+  'neutral',
+  <>
+    <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+    <path d="M14 3v5h5" />
+    <rect x="8" y="13" width="8" height="5" rx="1" fill="currentColor" stroke="none" />
+  </>
+);
+export const ArchiveFileIcon = outlinedIcon(
+  { file: 'archive' },
+  'neutral',
+  <>
+    <rect x="3" y="4" width="18" height="4" rx="1" />
+    <path d="M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8" />
+    <path d="M10 12h4" />
+    <path d="M10 16h4" />
+  </>
+);
+export const SpreadsheetFileIcon = outlinedIcon(
+  { file: 'spreadsheet' },
+  'data',
+  renderShapes(SPREADSHEET_SHAPES)
+);
+export const CodeFileIcon = outlinedIcon(
+  { file: 'code' },
+  'code',
+  <>
+    <path d="M8 7l-5 5 5 5" />
+    <path d="M16 7l5 5-5 5" />
+    <path d="M13.5 5l-3 14" />
+  </>
+);
+export const TextFileIcon = outlinedIcon(
+  { file: 'text' },
+  'neutral',
+  renderShapes(TAB_TYPE_ICON_SHAPES.text)
+);
+export const ChatTabIcon = outlinedIcon(
+  { tab: 'chat' },
+  'neutral',
+  renderShapes(TAB_TYPE_ICON_SHAPES.chat)
+);
+export const NotebookTabIcon = outlinedIcon(
+  { tab: 'page' },
+  'neutral',
+  renderShapes(TAB_TYPE_ICON_SHAPES.page)
+);
+export const AssemblyTabIcon = outlinedIcon(
+  { tab: 'design' },
+  'dna',
+  renderShapes(TAB_TYPE_ICON_SHAPES.design)
+);
+export const ProteinIcon = StructureFileIcon;
+
+export function createSpreadsheetFileIconElement(sizePx = 14): SVGSVGElement {
+  return createShapeIcon(sizePx, 'data', SPREADSHEET_SHAPES);
+}
+
 export function createTabTypeIconElement(tabType: string, sizePx = 14): SVGSVGElement | null {
   const shapes = (TAB_TYPE_ICON_SHAPES as Record<string, readonly SvgShapeSpec[] | undefined>)[
     tabType
   ];
   if (!shapes) return null;
 
-  const svg = createIconSvg(sizePx, entityColorFamily({ kind: tabType }));
+  return createShapeIcon(sizePx, entityColorFamily({ kind: tabType }), shapes);
+}
 
+function createShapeIcon(sizePx: number, color: string, shapes: readonly SvgShapeSpec[]) {
+  const svg = createIconSvg(sizePx, color);
   for (const { tag, ...attributes } of shapes) {
     const el = document.createElementNS(SVG_NAMESPACE, tag);
     for (const [name, value] of Object.entries(attributes)) {
