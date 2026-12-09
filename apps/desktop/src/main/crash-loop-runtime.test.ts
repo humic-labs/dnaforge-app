@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 const telemetry = vi.hoisted(() => vi.fn());
+const bootLog = vi.hoisted(() => vi.fn());
 const loadURL = vi.hoisted(() => vi.fn(async (_url: string) => undefined));
 const metrics = vi.hoisted(() =>
   vi.fn(() => [
@@ -12,6 +13,7 @@ vi.mock('electron', () => ({
   BrowserWindow: { getAllWindows: () => [{ isDestroyed: () => false, loadURL }] },
 }));
 vi.mock('./analytics', () => ({ trackAllowedEvent: telemetry }));
+vi.mock('./boot-log', () => ({ appendBootLog: bootLog }));
 
 import {
   crashLoopBreaker,
@@ -44,6 +46,9 @@ describe('crash loop runtime', () => {
       feature_area: 'reliability',
       ...exitTelemetry(exit),
     });
+    expect(bootLog).toHaveBeenCalledExactlyOnceWith(
+      'crash_loop_detected process_type=renderer reason=killed exit_code=137'
+    );
     expect(stop).toHaveBeenCalledOnce();
     expect(loadURL).toHaveBeenCalledOnce();
     expect(decodeURIComponent(loadURL.mock.calls[0]?.[0] ?? '')).toContain(

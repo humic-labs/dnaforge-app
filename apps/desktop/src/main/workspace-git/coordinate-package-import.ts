@@ -23,6 +23,13 @@ import {
   type MolecularMigrationResult,
 } from './molecular-migration-journal';
 import { hasDocumentPackageMarker } from './migration-paths';
+import {
+  flushMigrationRefusalMemory,
+  forgetMigrationRefusal,
+  lookupRememberedRefusal,
+  readRefusalFileIdentity,
+  rememberMigrationRefusal,
+} from './migration-refusal-memory';
 
 export type CoordinatePackageResult =
   | { converted: true; productPath: string }
@@ -102,8 +109,9 @@ async function molecularMigrationCandidates(
   kind: MolecularMigrationKind,
   options: MolecularMigrationOptions,
   result: MolecularTreeMigrationResult
-): Promise<string[]> {
+): Promise<{ candidates: string[]; pendingSources: Set<string> }> {
   const candidates = new Set<string>();
+  const pendingSources = new Set<string>();
   let visited = 0;
   const walk = async (directory: string, depth: number): Promise<void> => {
     const protectedDirectory = options.protectedPaths?.some((path) => {
@@ -115,8 +123,10 @@ async function molecularMigrationCandidates(
     if (depth > MAX_TREE_DEPTH || protectedDirectory || (await hasDocumentPackageMarker(directory)))
       return;
     try {
-      for (const source of await pendingMolecularMigrationSources(directory, kind))
+      for (const source of await pendingMolecularMigrationSources(directory, kind)) {
         candidates.add(source);
+        pendingSources.add(source);
+      }
       const completed = await collectMolecularMigrationGitContent(directory, kind, options);
       recordMutation(repoPath, result, completed.expectedContentSha256);
       result.skipped.push(...completed.skipped);
@@ -156,11 +166,18 @@ async function molecularMigrationCandidates(
     }
   };
   await walk(repoPath, 0);
-  return [...candidates];
+  return { candidates: [...candidates], pendingSources };
+}
+
+const TRANSIENT_MOLECULAR_REFUSAL_RE =
+  /MOLECULAR_MIGRATION_(IDENTITY_OWNED|PROTECTED_PATH|SOURCE_CHANGED|FILE_CHANGED|DIRECTORY_CHANGED|RECEIPT_CHANGED|RESTORATION_CHANGED|ORIGINAL_CHANGED|COMPLETION_CHANGED|SOURCE_REAPPEARED|RETIREMENT_INCOMPLETE|PENDING_AMBIGUOUS)|DIRTY_|ELOCKED|EBUSY/u;
+
+function isTransientMolecularRefusal(reason: string): boolean {
+  return TRANSIENT_MOLECULAR_REFUSAL_RE.test(reason);
 }
 
 interface MolecularTreeMigrationResult {
-  skipped: Array<{ path: string; reason: string }>;
+  skipped: Array<{ path: string; reason: string; repeated?: true }>;
   mutatedGitFiles: string[];
   expectedContentSha256: Record<string, string | null>;
 }
@@ -179,7 +196,10 @@ function recordMutation(
 
 export async function convertTreeToMolecularPackages(
   repoPath: string,
-  options: MolecularMigrationOptions & { removeSource: (path: string) => Promise<unknown> }
+  options: MolecularMigrationOptions & {
+    removeSource: (path: string) => Promise<unknown>;
+    refusalStorePath?: string;
+  }
 ): Promise<MolecularTreeMigrationResult & { converted: number }> {
   const result = {
     converted: 0,
@@ -187,17 +207,56 @@ export async function convertTreeToMolecularPackages(
     mutatedGitFiles: [],
     expectedContentSha256: {},
   } as MolecularTreeMigrationResult & { converted: number };
-  const candidates = await molecularMigrationCandidates(repoPath, 'coordinate', options, result);
-  for (const path of candidates) {
-    try {
-      const migration = await materializeCoordinatePackageWithJournal(path, options);
-      if (migration) {
-        result.converted += 1;
-        recordMutation(repoPath, result, migration.expectedContentSha256);
+  const { candidates, pendingSources } = await molecularMigrationCandidates(
+    repoPath,
+    'coordinate',
+    options,
+    result
+  );
+  try {
+    for (const path of candidates) {
+      const identity = await readRefusalFileIdentity(path);
+      const remembered = pendingSources.has(path)
+        ? ({ status: 'changed' } as const)
+        : await lookupRememberedRefusal('coordinate', path, identity, options.refusalStorePath);
+      if (remembered.status === 'unchanged') {
+        result.skipped.push({ path, reason: remembered.reason, repeated: true });
+        continue;
       }
-    } catch (error) {
-      result.skipped.push({ path, reason: error instanceof Error ? error.message : String(error) });
+      try {
+        const migration = await materializeCoordinatePackageWithJournal(path, options);
+        if (migration) {
+          await forgetMigrationRefusal('coordinate', path, options.refusalStorePath);
+          result.converted += 1;
+          recordMutation(repoPath, result, migration.expectedContentSha256);
+        }
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        const hasPendingAttempt =
+          pendingSources.has(path) ||
+          (
+            await pendingMolecularMigrationSources(dirname(path), 'coordinate').catch(
+              (): string[] => []
+            )
+          ).includes(path);
+        if (hasPendingAttempt || isTransientMolecularRefusal(reason)) {
+          await forgetMigrationRefusal('coordinate', path, options.refusalStorePath);
+          result.skipped.push({ path, reason });
+        } else {
+          const repeated = remembered.status === 'parent-changed' && remembered.reason === reason;
+          result.skipped.push({ path, reason, ...(repeated ? { repeated: true } : {}) });
+          await rememberMigrationRefusal(
+            'coordinate',
+            path,
+            identity,
+            reason,
+            options.refusalStorePath
+          );
+        }
+      }
     }
+  } finally {
+    await flushMigrationRefusalMemory(options.refusalStorePath);
   }
   return result;
 }
@@ -210,7 +269,7 @@ export function extensionFreeMolecularViewPath(path: string): string | null {
 
 export async function renameExtensionNamedMolecularViews(
   repoPath: string,
-  options: MolecularMigrationOptions = {}
+  options: MolecularMigrationOptions & { refusalStorePath?: string } = {}
 ): Promise<MolecularTreeMigrationResult & { renamed: number }> {
   const result = {
     renamed: 0,
@@ -218,41 +277,75 @@ export async function renameExtensionNamedMolecularViews(
     mutatedGitFiles: [],
     expectedContentSha256: {},
   } as MolecularTreeMigrationResult & { renamed: number };
-  const candidates = await molecularMigrationCandidates(
+  const { candidates, pendingSources } = await molecularMigrationCandidates(
     repoPath,
     'extension-name',
     options,
     result
   );
-  for (const path of candidates) {
-    try {
-      const migration = await migrateMolecularFile(
-        path,
-        'extension-name',
-        async (bytes) => {
-          const document = await readMolecularDocumentContent(
-            bytes.toString('utf8'),
-            bytes.byteLength
+  try {
+    for (const path of candidates) {
+      const identity = await readRefusalFileIdentity(path);
+      const remembered = pendingSources.has(path)
+        ? ({ status: 'changed' } as const)
+        : await lookupRememberedRefusal('molecular-view', path, identity, options.refusalStorePath);
+      if (remembered.status === 'unchanged') {
+        result.skipped.push({ path, reason: remembered.reason, repeated: true });
+        continue;
+      }
+      try {
+        const migration = await migrateMolecularFile(
+          path,
+          'extension-name',
+          async (bytes) => {
+            const document = await readMolecularDocumentContent(
+              bytes.toString('utf8'),
+              bytes.byteLength
+            );
+            if (options.protectedEntityIds?.has(document.id))
+              throw new Error('MOLECULAR_MIGRATION_IDENTITY_OWNED');
+            const name = coordinateFileStem(document.name).trim() || document.name;
+            const stem = basename(extensionFreeMolecularViewPath(path)!).slice(
+              0,
+              -MOLECULAR_DOCUMENT_SUFFIX.length
+            );
+            return {
+              content: serializeMolecularDocument({ ...document, name }),
+              productNames: molecularViewNames(stem),
+            };
+          },
+          { ...options, removeSource: unlink }
+        );
+        await forgetMigrationRefusal('molecular-view', path, options.refusalStorePath);
+        result.renamed += 1;
+        recordMutation(repoPath, result, migration.expectedContentSha256);
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        const hasPendingAttempt =
+          pendingSources.has(path) ||
+          (
+            await pendingMolecularMigrationSources(dirname(path), 'extension-name').catch(
+              (): string[] => []
+            )
+          ).includes(path);
+        if (hasPendingAttempt || isTransientMolecularRefusal(reason)) {
+          await forgetMigrationRefusal('molecular-view', path, options.refusalStorePath);
+          result.skipped.push({ path, reason });
+        } else {
+          const repeated = remembered.status === 'parent-changed' && remembered.reason === reason;
+          result.skipped.push({ path, reason, ...(repeated ? { repeated: true } : {}) });
+          await rememberMigrationRefusal(
+            'molecular-view',
+            path,
+            identity,
+            reason,
+            options.refusalStorePath
           );
-          if (options.protectedEntityIds?.has(document.id))
-            throw new Error('MOLECULAR_MIGRATION_IDENTITY_OWNED');
-          const name = coordinateFileStem(document.name).trim() || document.name;
-          const stem = basename(extensionFreeMolecularViewPath(path)!).slice(
-            0,
-            -MOLECULAR_DOCUMENT_SUFFIX.length
-          );
-          return {
-            content: serializeMolecularDocument({ ...document, name }),
-            productNames: molecularViewNames(stem),
-          };
-        },
-        { ...options, removeSource: unlink }
-      );
-      result.renamed += 1;
-      recordMutation(repoPath, result, migration.expectedContentSha256);
-    } catch (error) {
-      result.skipped.push({ path, reason: error instanceof Error ? error.message : String(error) });
+        }
+      }
     }
+  } finally {
+    await flushMigrationRefusalMemory(options.refusalStorePath);
   }
   return result;
 }
