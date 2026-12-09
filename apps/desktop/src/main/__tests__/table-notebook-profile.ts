@@ -9,8 +9,6 @@ import type { tableCommandFixture } from './table-command-fixture';
 export function nativeTableNotebookProfile(
   fixture: Awaited<ReturnType<typeof tableCommandFixture>>
 ) {
-  let tables: NativeTableDocumentCommands;
-  let documents: NativeDocumentDispatcher;
   const relocation = createWorkspaceFileRelocator({
     db: fixture.options.db,
     fileDocuments: () => documents,
@@ -24,13 +22,13 @@ export function nativeTableNotebookProfile(
     tableDocuments: () => tables,
     relocateEntityFile: (input) => relocation.relocateEntityFile(input),
   });
-  documents = new NativeDocumentDispatcher({
+  const documents: NativeDocumentDispatcher = new NativeDocumentDispatcher({
     db: fixture.options.db,
     workspaceRoots: fixture.options.workspaceRoots,
     ordinary: fixture.files,
     adapters: [nativeNotebookDocumentAdapter(notebooks)],
   });
   fixture.options.notebookTables = notebooks.tableTransitions;
-  tables = new NativeTableDocumentCommands(fixture.options);
+  const tables: NativeTableDocumentCommands = new NativeTableDocumentCommands(fixture.options);
   return { notebooks, tables };
 }
