@@ -1197,29 +1197,28 @@ export const MockDialogModule = {
   },
 };
 
-const MOCK_FILE_CONTENT: Record<string, string> = {};
-const MOCK_BINARY_CONTENT: Record<string, Uint8Array> = {};
+const fileContents = new Map<string, string | Uint8Array>();
+const encoder = new TextEncoder();
+const decoder = new TextDecoder('utf-8', { ignoreBOM: true });
+
+function fileBytes(content: string | Uint8Array): Uint8Array {
+  return typeof content === 'string' ? encoder.encode(content) : content;
+}
 
 interface VirtualEntry {
   name: string;
   isDirectory: boolean;
   isFile: boolean;
-  content?: string;
 }
 const VIRTUAL_FILE_TREE: Record<string, VirtualEntry[]> = {};
 
 export function setMockFileContent(path: string, content: string | Uint8Array): void {
-  if (typeof content === 'string') {
-    MOCK_FILE_CONTENT[path] = content;
-    console.log(`[MockFs] Registered text content for: ${path} (${content.length} chars)`);
-  } else {
-    MOCK_BINARY_CONTENT[path] = content;
-    console.log(`[MockFs] Registered binary content for: ${path} (${content.length} bytes)`);
-  }
+  fileContents.set(path, content);
 }
 
 export function getMockFileContent(path: string): string | null {
-  return MOCK_FILE_CONTENT[path] ?? null;
+  const content = fileContents.get(path);
+  return typeof content === 'string' ? content : null;
 }
 
 export async function loadMockFileFromUrl(path: string, url: string): Promise<void> {
@@ -1244,7 +1243,7 @@ export async function loadMockFileFromUrl(path: string, url: string): Promise<vo
 
 export function setFileTree(
   dirPath: string,
-  entries: Array<{ name: string; isDirectory: boolean; content?: string }>
+  entries: Array<{ name: string; isDirectory: boolean; content?: string | Uint8Array }>
 ): void {
   const normalized = dirPath.endsWith('/') ? dirPath.slice(0, -1) : dirPath;
   VIRTUAL_FILE_TREE[normalized] = entries.map((e) => ({
@@ -1255,7 +1254,7 @@ export function setFileTree(
   for (const entry of entries) {
     if (!entry.isDirectory && entry.content !== undefined) {
       const fullPath = `${normalized}/${entry.name}`;
-      MOCK_FILE_CONTENT[fullPath] = entry.content;
+      setMockFileContent(fullPath, entry.content);
     }
   }
   console.log(`[MockFs] setFileTree: ${normalized} → ${entries.length} entries`);
@@ -1267,10 +1266,8 @@ export function seedMockDirectoryFiles(
 ): void {
   setFileTree(
     dirPath,
-    files.map(([name]) => ({ name, isDirectory: false }))
+    files.map(([name, content]) => ({ name, isDirectory: false, content }))
   );
-  const directory = dirPath.endsWith('/') ? dirPath.slice(0, -1) : dirPath;
-  for (const [name, content] of files) setMockFileContent(`${directory}/${name}`, content);
 }
 
 export function clearFileTree(): void {
@@ -1293,9 +1290,9 @@ export const MockFsModule = {
   readTextFile: async (path: string) => {
     console.log('[MockFs] readTextFile():', path);
 
-    if (MOCK_FILE_CONTENT[path]) {
-      console.log('[MockFs] Returning mock content for:', path);
-      return MOCK_FILE_CONTENT[path];
+    const content = fileContents.get(path);
+    if (content !== undefined) {
+      return typeof content === 'string' ? content : decoder.decode(content);
     }
 
     const injected =
@@ -1336,26 +1333,11 @@ ${'ATCGATCGAT'.repeat(5000)}`;
     return '';
   },
   readTextFileSlice: async (path: string, maxBytes: number) => {
-    const text = await MockFsModule.readTextFile(path);
-    return { text: text.slice(0, maxBytes), bytesRead: Math.min(text.length, maxBytes) };
+    const content = fileContents.get(path) ?? (await MockFsModule.readTextFile(path));
+    const bytes = fileBytes(content).subarray(0, maxBytes);
+    return { text: decoder.decode(bytes), bytesRead: bytes.byteLength };
   },
-  readFile: async (path: string) => {
-    console.log('[MockFs] readFile():', path);
-
-    if (MOCK_BINARY_CONTENT[path]) {
-      console.log('[MockFs] Returning mock binary content for:', path);
-      return MOCK_BINARY_CONTENT[path];
-    }
-
-    if (MOCK_FILE_CONTENT[path]) {
-      console.log('[MockFs] Converting text to binary for:', path);
-      const encoder = new TextEncoder();
-      return encoder.encode(MOCK_FILE_CONTENT[path]);
-    }
-
-    console.warn('[MockFs] No mock content for:', path);
-    return new Uint8Array();
-  },
+  readFile: async (path: string) => fileBytes(fileContents.get(path) ?? ''),
   readFileBounded: async (path: string, maxBytes: number) => {
     const bytes = await MockFsModule.readFile(path);
     if (bytes.byteLength > maxBytes) throw new Error(`File exceeds ${maxBytes} bytes`);
@@ -1370,11 +1352,11 @@ ${'ATCGATCGAT'.repeat(5000)}`;
     return `sha256:${hex}`;
   },
   writeTextFile: async (path: string, contents: string) => {
-    MOCK_FILE_CONTENT[path] = contents;
+    setMockFileContent(path, contents);
     console.log('[MockFs] writeTextFile():', path, `(${contents.length} chars)`);
   },
   writeFile: async (path: string, contents: Uint8Array) => {
-    MOCK_BINARY_CONTENT[path] = new Uint8Array(contents);
+    setMockFileContent(path, new Uint8Array(contents));
     console.log('[MockFs] writeFile():', path);
   },
   readDir: async (path: string) => {
@@ -1427,9 +1409,9 @@ ${'ATCGATCGAT'.repeat(5000)}`;
         : (window as Window & { __E2E_INJECTED_FILES?: Record<string, unknown> })
             .__E2E_INJECTED_FILES;
     const prefix = `${normalized}/`;
-    const hasNestedContent =
-      Object.keys(MOCK_FILE_CONTENT).some((key) => key === normalized || key.startsWith(prefix)) ||
-      Object.keys(MOCK_BINARY_CONTENT).some((key) => key === normalized || key.startsWith(prefix));
+    const hasNestedContent = [...fileContents.keys()].some(
+      (key) => key === normalized || key.startsWith(prefix)
+    );
     const exists = !!(
       hasNestedContent ||
       injected?.[path] ||
@@ -1446,23 +1428,13 @@ ${'ATCGATCGAT'.repeat(5000)}`;
   },
   rename: async (oldPath: string, newPath: string) => {
     console.log('[MockFs] rename():', oldPath, '->', newPath);
-    const moveMap = (store: Record<string, unknown>) => {
-      const entries = Object.entries(store);
-      for (const [path, value] of entries) {
-        if (path === oldPath) {
-          store[newPath] = value;
-          delete store[path];
-          continue;
-        }
-        if (path.startsWith(`${oldPath}/`)) {
-          const suffix = path.slice(oldPath.length);
-          store[`${newPath}${suffix}`] = value;
-          delete store[path];
-        }
+    if (oldPath === newPath) return;
+    for (const [path, value] of [...fileContents]) {
+      if (path === oldPath || path.startsWith(`${oldPath}/`)) {
+        fileContents.delete(path);
+        fileContents.set(newPath + path.slice(oldPath.length), value);
       }
-    };
-    moveMap(MOCK_FILE_CONTENT as Record<string, unknown>);
-    moveMap(MOCK_BINARY_CONTENT as Record<string, unknown>);
+    }
   },
   remove: async (path: string) => {
     console.log('[MockFs] remove():', path);
@@ -1471,9 +1443,10 @@ ${'ATCGATCGAT'.repeat(5000)}`;
     console.log('[MockFs] stat():', path);
     const now = Date.now();
 
-    if (MOCK_FILE_CONTENT[path]) {
+    const content = fileContents.get(path);
+    if (content !== undefined) {
       return {
-        size: MOCK_FILE_CONTENT[path].length,
+        size: fileBytes(content).byteLength,
         isFile: true,
         isDirectory: false,
         mtime: now,
@@ -1500,9 +1473,9 @@ ${'ATCGATCGAT'.repeat(5000)}`;
       if (parentEntries) {
         const entry = parentEntries.find((e) => e.name === fileName);
         if (entry) {
-          const content = MOCK_FILE_CONTENT[normalized];
+          const content = fileContents.get(normalized);
           return {
-            size: content ? content.length : 4096,
+            size: content === undefined ? 4096 : fileBytes(content).byteLength,
             isFile: entry.isFile,
             isDirectory: entry.isDirectory,
             mtime: now,
@@ -1532,12 +1505,7 @@ export function clearMockData(): void {
     mockStorage.set(key, []);
   }
   setMockGitStatusPorcelain('');
-  for (const key of Object.keys(MOCK_FILE_CONTENT)) {
-    delete MOCK_FILE_CONTENT[key];
-  }
-  for (const key of Object.keys(MOCK_BINARY_CONTENT)) {
-    delete MOCK_BINARY_CONTENT[key];
-  }
+  fileContents.clear();
   clearFileTree();
   console.log('[MockDB] Cleared all mock data');
 }
