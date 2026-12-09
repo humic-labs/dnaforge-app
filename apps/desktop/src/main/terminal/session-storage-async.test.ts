@@ -15,12 +15,12 @@ afterEach(() =>
   directories.splice(0).forEach((directory) => rmSync(directory, { recursive: true, force: true }))
 );
 const encryption = {
-  isEncryptionAvailable: () => true,
-  encryptString: (text: string) => Buffer.from(text),
-  decryptString: (bytes: Buffer) => bytes.toString(),
+  isEncryptionAvailable: async () => true,
+  encryptString: async (text: string) => Buffer.from(text),
+  decryptString: async (bytes: Buffer) => bytes.toString(),
 };
 
-function fixture() {
+async function fixture() {
   const directory = mkdtempSync(join(tmpdir(), 'terminal-async-storage-'));
   directories.push(directory);
   const path = join(directory, 'sessions.json');
@@ -45,26 +45,26 @@ function fixture() {
       commands: [],
     },
   };
-  writeTerminalSavedState(path, [saved], encryption);
+  await writeTerminalSavedState(path, [saved], encryption);
   return { path, saved };
 }
 
-function pendingAvailability() {
-  let allow!: (available: boolean) => void;
-  const available = new Promise<boolean>((resolve) => {
-    allow = resolve;
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => {
+    resolve = done;
   });
-  return { available, allow };
+  return { promise, resolve };
 }
 
 describe('asynchronous terminal secure storage', () => {
   it('retains the encrypted checkpoint while secure storage is pending, then restores it', async () => {
-    const { path, saved } = fixture();
+    const { path, saved } = await fixture();
     const original = readFileSync(path, 'utf8');
-    const pending = pendingAvailability();
+    const pending = deferred<boolean>();
     const accept = vi.fn(async (_sessions: SavedTerminalSession[]) => {});
     const checkpoint = new TerminalSessionCheckpoint(path, {
-      isEncryptionAvailable: () => pending.available,
+      isEncryptionAvailable: () => pending.promise,
       encryptString: async (text: string) => encryption.encryptString(text),
       decryptString: async (bytes: Buffer) => encryption.decryptString(bytes),
     });
@@ -72,31 +72,31 @@ describe('asynchronous terminal secure storage', () => {
     await Promise.resolve();
     expect(accept).not.toHaveBeenCalled();
     expect(readFileSync(path, 'utf8')).toBe(original);
-    pending.allow(true);
+    pending.resolve(true);
     await restoring;
     expect(accept).toHaveBeenCalledWith([saved]);
   });
 
   it('does not resurrect a checkpoint discarded while secure storage was pending', async () => {
-    const { path } = fixture();
-    const pending = pendingAvailability();
+    const { path } = await fixture();
+    const pending = deferred<boolean>();
     const accept = vi.fn(async (_sessions: SavedTerminalSession[]) => {});
     const checkpoint = new TerminalSessionCheckpoint(path, {
-      isEncryptionAvailable: () => pending.available,
+      isEncryptionAvailable: () => pending.promise,
       encryptString: async (text: string) => encryption.encryptString(text),
       decryptString: async (bytes: Buffer) => encryption.decryptString(bytes),
     });
     const restoring = checkpoint.restore(accept);
     await Promise.resolve();
     checkpoint.discard();
-    pending.allow(true);
+    pending.resolve(true);
     await restoring;
     expect(accept).not.toHaveBeenCalled();
     expect(existsSync(path)).toBe(false);
   });
 
   it('awaits encryption before publishing and retains prior bytes if it fails', async () => {
-    const { path, saved } = fixture();
+    const { path, saved } = await fixture();
     const original = readFileSync(path, 'utf8');
     await expect(
       writeTerminalSavedState(path, [saved], {
@@ -111,8 +111,8 @@ describe('asynchronous terminal secure storage', () => {
   });
 
   it('does not publish an in-flight encrypted save after the checkpoint is discarded', async () => {
-    const { path, saved } = fixture();
-    const { promise: encrypted, resolve: finish } = Promise.withResolvers<Buffer>();
+    const { path, saved } = await fixture();
+    const { promise: encrypted, resolve: finish } = deferred<Buffer>();
     const checkpoint = new TerminalSessionCheckpoint(path, {
       isEncryptionAvailable: async () => true,
       encryptString: () => encrypted,
@@ -122,19 +122,19 @@ describe('asynchronous terminal secure storage', () => {
     const writing = checkpoint.write([saved]);
     await Promise.resolve();
     checkpoint.discard();
-    finish(encryption.encryptString(JSON.stringify({ version: 1, sessions: [saved] })));
+    finish(await encryption.encryptString(JSON.stringify({ version: 1, sessions: [saved] })));
     await writing;
     expect(existsSync(path)).toBe(false);
   });
 
-  it('migrates an empty legacy checkpoint without requesting secure storage', () => {
-    const { path } = fixture();
+  it('migrates an empty legacy checkpoint without requesting secure storage', async () => {
+    const { path } = await fixture();
     writeFileSync(path, JSON.stringify({ version: 1, sessions: [] }));
     const forbidden = () => {
       throw new Error('Secure storage must not be requested');
     };
     expect(
-      readTerminalSavedState(path, {
+      await readTerminalSavedState(path, {
         isEncryptionAvailable: forbidden,
         encryptString: forbidden,
         decryptString: forbidden,

@@ -18,24 +18,9 @@ const MAX_STATE_BYTES = 32_000_000;
 const MAX_ENVELOPE_BYTES = 44_000_000;
 
 export interface TerminalStateEncryption {
-  isEncryptionAvailable(): boolean;
-  encryptString(text: string): Buffer;
-  decryptString(bytes: Buffer): string;
-}
-
-export interface AsyncTerminalStateEncryption {
   isEncryptionAvailable(): Promise<boolean>;
   encryptString(text: string): Promise<Buffer>;
   decryptString(bytes: Buffer): Promise<string>;
-}
-
-type TerminalStateEncryptionPort = TerminalStateEncryption | AsyncTerminalStateEncryption;
-
-function withEncryptionResult<T, R>(
-  result: T | Promise<T>,
-  use: (value: T) => R | Promise<R>
-): R | Promise<R> {
-  return result instanceof Promise ? result.then(use) : use(result);
 }
 
 const envelope = z
@@ -133,94 +118,65 @@ export function parseTerminalSavedState(text: string): SavedTerminalSession[] {
   });
 }
 
-export function readTerminalSavedState(
+export async function readTerminalSavedState(
   path: string,
   encryption: TerminalStateEncryption,
-  shouldPublish?: () => boolean
-): SavedTerminalSession[];
-export function readTerminalSavedState(
-  path: string,
-  encryption: TerminalStateEncryptionPort,
-  shouldPublish?: () => boolean
-): SavedTerminalSession[] | Promise<SavedTerminalSession[]>;
-export function readTerminalSavedState(
-  path: string,
-  encryption: TerminalStateEncryptionPort,
   shouldPublish: () => boolean = () => true
-): SavedTerminalSession[] | Promise<SavedTerminalSession[]> {
+): Promise<SavedTerminalSession[]> {
+  let text: string;
   try {
-    const text = readFileSync(path, 'utf8');
-    if (Buffer.byteLength(text, 'utf8') > MAX_ENVELOPE_BYTES)
-      throw new Error('Terminal saved state is too large.');
-    const parsed: unknown = JSON.parse(text);
-    if (
-      typeof parsed === 'object' &&
-      parsed !== null &&
-      'version' in parsed &&
-      parsed.version === 1
-    ) {
-      const sessions = parseTerminalSavedState(text);
-
-      return withEncryptionResult(
-        writeTerminalSavedState(path, sessions, encryption, shouldPublish),
-        () => sessions
-      );
-    }
-    const state = envelope.parse(parsed);
-    const payload = state.payload;
-    if (payload === null) return [];
-    return withEncryptionResult(encryption.isEncryptionAvailable(), (available) => {
-      if (!available)
-        throw new Error('Secure storage is unavailable; saved terminal sessions remain encrypted.');
-      return withEncryptionResult(
-        encryption.decryptString(Buffer.from(payload, 'base64')),
-        parseTerminalSavedState
-      );
-    });
+    text = readFileSync(path, 'utf8');
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
     throw error;
   }
+  if (Buffer.byteLength(text, 'utf8') > MAX_ENVELOPE_BYTES)
+    throw new Error('Terminal saved state is too large.');
+  const parsed: unknown = JSON.parse(text);
+  if (
+    typeof parsed === 'object' &&
+    parsed !== null &&
+    'version' in parsed &&
+    parsed.version === 1
+  ) {
+    const sessions = parseTerminalSavedState(text);
+    try {
+      await writeTerminalSavedState(path, sessions, encryption, shouldPublish);
+    } catch (error) {
+      if (sessions.length || (error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    }
+    return sessions;
+  }
+  const { payload } = envelope.parse(parsed);
+  if (payload === null) return [];
+  if (!(await encryption.isEncryptionAvailable()))
+    throw new Error('Secure storage is unavailable; saved terminal sessions remain encrypted.');
+  const plaintext = await encryption.decryptString(Buffer.from(payload, 'base64'));
+  return parseTerminalSavedState(plaintext);
 }
 
-export function writeTerminalSavedState(
+export async function writeTerminalSavedState(
   path: string,
   sessions: SavedTerminalSession[],
   encryption: TerminalStateEncryption,
-  shouldPublish?: () => boolean
-): void;
-export function writeTerminalSavedState(
-  path: string,
-  sessions: SavedTerminalSession[],
-  encryption: TerminalStateEncryptionPort,
-  shouldPublish?: () => boolean
-): void | Promise<void>;
-export function writeTerminalSavedState(
-  path: string,
-  sessions: SavedTerminalSession[],
-  encryption: TerminalStateEncryptionPort,
   shouldPublish: () => boolean = () => true
-): void | Promise<void> {
+): Promise<void> {
   const sanitized = parseTerminalSavedState(JSON.stringify({ version: 1, sessions }));
   if (!shouldPublish()) return;
   if (sanitized.length === 0) return publishTerminalSavedState(path, null, shouldPublish);
-  return withEncryptionResult(encryption.isEncryptionAvailable(), (available) => {
-    if (!shouldPublish()) return;
-    if (!available) {
-      try {
-        const previous = envelope.safeParse(JSON.parse(readFileSync(path, 'utf8')));
-
-        if (previous.success && previous.data.payload !== null) return;
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-      }
-      return publishTerminalSavedState(path, null, shouldPublish);
+  const available = await encryption.isEncryptionAvailable();
+  if (!shouldPublish()) return;
+  if (!available) {
+    try {
+      const previous = envelope.safeParse(JSON.parse(readFileSync(path, 'utf8')));
+      if (previous.success && previous.data.payload !== null) return;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
     }
-    return withEncryptionResult(
-      encryption.encryptString(JSON.stringify({ version: 1, sessions: sanitized })),
-      (bytes) => publishTerminalSavedState(path, bytes.toString('base64'), shouldPublish)
-    );
-  });
+    return publishTerminalSavedState(path, null, shouldPublish);
+  }
+  const bytes = await encryption.encryptString(JSON.stringify({ version: 1, sessions: sanitized }));
+  publishTerminalSavedState(path, bytes.toString('base64'), shouldPublish);
 }
 
 function publishTerminalSavedState(
@@ -264,7 +220,7 @@ export class TerminalSessionCheckpoint {
 
   constructor(
     private readonly path: string,
-    private readonly encryption: TerminalStateEncryptionPort
+    private readonly encryption: TerminalStateEncryption
   ) {}
 
   async restore(accept: (sessions: SavedTerminalSession[]) => Promise<void>): Promise<void> {
@@ -290,7 +246,7 @@ export class TerminalSessionCheckpoint {
     this.restored = true;
   }
 
-  write(sessions: SavedTerminalSession[]): void | Promise<void> {
+  async write(sessions: SavedTerminalSession[]): Promise<void> {
     if (!this.restored) return;
     const generation = this.generation;
     return writeTerminalSavedState(
