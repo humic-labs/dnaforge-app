@@ -137,6 +137,43 @@ function makeCreatedComponent(componentId: string): { id: string } {
   return component;
 }
 
+function visibleBcsEChain() {
+  return {
+    targetId: 'e-c-3-asm_1-c',
+    memberId: 'member:bcsE',
+    selection: {
+      pdbId: '6YBU',
+      entityIds: ['3'],
+      labelAsymIds: ['C'],
+      authAsymIds: ['E'],
+      chainIds: ['C'],
+    },
+    operator: 'ASM_1',
+    visible: true,
+    color: 0x8a2be2,
+  };
+}
+
+function bcsEChainTargets() {
+  return [
+    visibleBcsEChain(),
+    {
+      targetId: 'f-d-3-asm_1-d',
+      memberId: 'member:bcsE',
+      selection: {
+        pdbId: '6YBU',
+        entityIds: ['3'],
+        labelAsymIds: ['D'],
+        authAsymIds: ['F'],
+        chainIds: ['D'],
+      },
+      operator: 'ASM_1',
+      visible: false,
+      color: 0x00a6d6,
+    },
+  ];
+}
+
 describe('structureBuilder scoped components', () => {
   it('defers parsing and default styling when MolViewSpec owns the saved scene', async () => {
     const plugin = makePlugin([]);
@@ -725,36 +762,7 @@ describe('structureBuilder scoped components', () => {
       },
       () => true,
       ['member:bcsE'],
-      [
-        {
-          targetId: 'e-c-3-asm_1-c',
-          memberId: 'member:bcsE',
-          selection: {
-            pdbId: '6YBU',
-            entityIds: ['3'],
-            labelAsymIds: ['C'],
-            authAsymIds: ['E'],
-            chainIds: ['C'],
-          },
-          operator: 'ASM_1',
-          visible: true,
-          color: 0x8a2be2,
-        },
-        {
-          targetId: 'f-d-3-asm_1-d',
-          memberId: 'member:bcsE',
-          selection: {
-            pdbId: '6YBU',
-            entityIds: ['3'],
-            labelAsymIds: ['D'],
-            authAsymIds: ['F'],
-            chainIds: ['D'],
-          },
-          operator: 'ASM_1',
-          visible: false,
-          color: 0x00a6d6,
-        },
-      ]
+      bcsEChainTargets()
     );
 
     expect(
@@ -860,22 +868,7 @@ describe('structureBuilder scoped components', () => {
       },
       () => true,
       ['member:bcsE'],
-      [
-        {
-          targetId: 'e-c-3-asm_1-c',
-          memberId: 'member:bcsE',
-          selection: {
-            pdbId: '6YBU',
-            entityIds: ['3'],
-            labelAsymIds: ['C'],
-            authAsymIds: ['E'],
-            chainIds: ['C'],
-          },
-          operator: 'ASM_1',
-          visible: true,
-          color: 0x8a2be2,
-        },
-      ]
+      [visibleBcsEChain()]
     );
 
     expect(plugin.__test.deleteRef).not.toHaveBeenCalledWith('context-ref');
@@ -1082,36 +1075,7 @@ describe('structureBuilder scoped components', () => {
       },
       () => true,
       ['member:bcsE'],
-      [
-        {
-          targetId: 'e-c-3-asm_1-c',
-          memberId: 'member:bcsE',
-          selection: {
-            pdbId: '6YBU',
-            entityIds: ['3'],
-            labelAsymIds: ['C'],
-            authAsymIds: ['E'],
-            chainIds: ['C'],
-          },
-          operator: 'ASM_1',
-          visible: true,
-          color: 0x8a2be2,
-        },
-        {
-          targetId: 'f-d-3-asm_1-d',
-          memberId: 'member:bcsE',
-          selection: {
-            pdbId: '6YBU',
-            entityIds: ['3'],
-            labelAsymIds: ['D'],
-            authAsymIds: ['F'],
-            chainIds: ['D'],
-          },
-          operator: 'ASM_1',
-          visible: false,
-          color: 0x00a6d6,
-        },
-      ]
+      bcsEChainTargets()
     );
 
     expect(
@@ -1207,22 +1171,7 @@ describe('structureBuilder scoped components', () => {
       },
       () => true,
       ['member:bcsE'],
-      [
-        {
-          targetId: 'e-c-3-asm_1-c',
-          memberId: 'member:bcsE',
-          selection: {
-            pdbId: '6YBU',
-            entityIds: ['3'],
-            labelAsymIds: ['C'],
-            authAsymIds: ['E'],
-            chainIds: ['C'],
-          },
-          operator: 'ASM_1',
-          visible: true,
-          color: 0x8a2be2,
-        },
-      ]
+      [visibleBcsEChain()]
     );
 
     expect(
@@ -1257,22 +1206,7 @@ describe('structureBuilder scoped components', () => {
       },
       () => true,
       ['member:bcsE'],
-      [
-        {
-          targetId: 'e-c-3-asm_1-c',
-          memberId: 'member:bcsE',
-          selection: {
-            pdbId: '6YBU',
-            entityIds: ['3'],
-            labelAsymIds: ['C'],
-            authAsymIds: ['E'],
-            chainIds: ['C'],
-          },
-          operator: 'ASM_1',
-          visible: true,
-          color: 0x8a2be2,
-        },
-      ]
+      [visibleBcsEChain()]
     );
 
     expect(plugin.builders.structure.representation.addRepresentation).toHaveBeenCalledWith(
@@ -1307,36 +1241,7 @@ describe('structureBuilder scoped components', () => {
       provenance: { createdBy: 'structure-drawer', provider: 'pdb' },
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } as any;
-    const baseTargets = [
-      {
-        targetId: 'e-c-3-asm_1-c',
-        memberId: 'member:bcsE',
-        selection: {
-          pdbId: '6YBU',
-          entityIds: ['3'],
-          labelAsymIds: ['C'],
-          authAsymIds: ['E'],
-          chainIds: ['C'],
-        },
-        operator: 'ASM_1',
-        visible: true,
-        color: 0x8a2be2,
-      },
-      {
-        targetId: 'f-d-3-asm_1-d',
-        memberId: 'member:bcsE',
-        selection: {
-          pdbId: '6YBU',
-          entityIds: ['3'],
-          labelAsymIds: ['D'],
-          authAsymIds: ['F'],
-          chainIds: ['D'],
-        },
-        operator: 'ASM_1',
-        visible: false,
-        color: 0x00a6d6,
-      },
-    ];
+    const baseTargets = bcsEChainTargets();
 
     await syncActiveFocusPolymerComponents(
       plugin as never,
@@ -1392,36 +1297,7 @@ describe('structureBuilder scoped components', () => {
       provenance: { createdBy: 'structure-drawer', provider: 'pdb' },
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } as any;
-    const baseTargets = [
-      {
-        targetId: 'e-c-3-asm_1-c',
-        memberId: 'member:bcsE',
-        selection: {
-          pdbId: '6YBU',
-          entityIds: ['3'],
-          labelAsymIds: ['C'],
-          authAsymIds: ['E'],
-          chainIds: ['C'],
-        },
-        operator: 'ASM_1',
-        visible: true,
-        color: 0x8a2be2,
-      },
-      {
-        targetId: 'f-d-3-asm_1-d',
-        memberId: 'member:bcsE',
-        selection: {
-          pdbId: '6YBU',
-          entityIds: ['3'],
-          labelAsymIds: ['D'],
-          authAsymIds: ['F'],
-          chainIds: ['D'],
-        },
-        operator: 'ASM_1',
-        visible: false,
-        color: 0x00a6d6,
-      },
-    ];
+    const baseTargets = bcsEChainTargets();
 
     await syncActiveFocusPolymerComponents(
       plugin as never,
