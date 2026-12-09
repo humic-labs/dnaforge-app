@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
-import { createReadStream, constants as fsConstants } from 'node:fs';
+import { constants as fsConstants } from 'node:fs';
 import {
   access,
   chmod,
@@ -12,7 +12,8 @@ import {
   rm,
   stat,
 } from 'node:fs/promises';
-import { basename, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
+import { hashNonemptyFile } from './reference-preparation-file-integrity';
 import type { Readable } from 'node:stream';
 
 import * as yauzl from 'yauzl';
@@ -189,16 +190,16 @@ export async function acquireNcbiReferencePackage(
       : undefined;
 
     const [downloadedPackage, fasta, gff3] = await Promise.all([
-      hashFile(downloadedPackagePath),
-      hashFile(fastaSourcePath),
+      hashNonemptyFile(downloadedPackagePath),
+      hashNonemptyFile(fastaSourcePath),
       downloadedAnnotation
         ? Promise.resolve(downloadedAnnotation.identity)
-        : hashFile(packageGff3Path as string),
+        : hashNonemptyFile(packageGff3Path as string),
     ]);
 
     await copyFile(downloadedPackagePath, packagePath, fsConstants.COPYFILE_EXCL);
     createdFinals.add(packagePath);
-    const persistedPackage = await hashFile(packagePath);
+    const persistedPackage = await hashNonemptyFile(packagePath);
     if (
       persistedPackage.byteLength !== downloadedPackage.byteLength ||
       persistedPackage.sha256 !== downloadedPackage.sha256
@@ -210,7 +211,7 @@ export async function acquireNcbiReferencePackage(
     if (downloadedAnnotation) {
       await copyFile(downloadedAnnotation.path, annotationPath, fsConstants.COPYFILE_EXCL);
       createdFinals.add(annotationPath);
-      persistedAnnotation = await hashFile(annotationPath);
+      persistedAnnotation = await hashNonemptyFile(annotationPath);
       if (
         persistedAnnotation.byteLength !== downloadedAnnotation.identity.byteLength ||
         persistedAnnotation.sha256 !== downloadedAnnotation.identity.sha256
@@ -486,7 +487,7 @@ async function snapshotDatasetsBinary(
     throw new Error('NCBI datasets binary changed while it was being snapshotted.');
   }
   const [identity, versionResult] = await Promise.all([
-    hashFile(snapshotPath),
+    hashNonemptyFile(snapshotPath),
     runDatasetsCommand(snapshotPath, ['--version'], 30_000, 'version'),
   ]);
   const version = versionResult.stdout.trim();
@@ -1007,19 +1008,4 @@ function hashBuffer(bytes: Buffer): ContentReceipt {
     sha256: createHash('sha256').update(bytes).digest('hex'),
     byteLength: bytes.byteLength,
   };
-}
-
-async function hashFile(path: string): Promise<ContentReceipt> {
-  const hash = createHash('sha256');
-  let byteLength = 0;
-  for await (const chunk of createReadStream(path)) {
-    const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-    hash.update(bytes);
-    byteLength += bytes.byteLength;
-    if (!Number.isSafeInteger(byteLength)) {
-      throw new Error(`File exceeds the safe byte-length limit: ${basename(path)}`);
-    }
-  }
-  if (byteLength === 0) throw new Error(`File is empty: ${basename(path)}`);
-  return { sha256: hash.digest('hex'), byteLength };
 }

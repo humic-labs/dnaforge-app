@@ -3,6 +3,7 @@ import { mkdir, open, readFile, rm } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 
 import { requestHostedReferenceAsset } from './hosted-reference-transport';
+import { hashNonemptyFile } from './reference-preparation-file-integrity';
 import {
   assertOutputsAbsent,
   withOutputFiles,
@@ -136,7 +137,7 @@ export async function acquireUcscReferencePackage(
       sources: { fasta, chromSizes, annotations },
     };
     await writeCreateOnlyJson(temporaryPaths.package, sourceSet);
-    const packageIdentity = await hashFile(temporaryPaths.package);
+    const packageIdentity = await hashNonemptyFile(temporaryPaths.package);
     const receipt: UcscReferencePackageAcquisitionReceiptV1 = {
       contract: UCSC_REFERENCE_PACKAGE_ACQUISITION_V1,
       genomeId: input.genomeId,
@@ -357,12 +358,4 @@ export function requireUcscManifestMd5(manifest: string, fileName: string): stri
     if (match?.[2] === fileName && MD5.test(match[1])) return match[1];
   }
   throw new Error(`UCSC checksum manifest has no exact entry for ${fileName}.`);
-}
-
-async function hashFile(
-  path: string
-): Promise<{ readonly sha256: string; readonly byteLength: number }> {
-  const bytes = await readFile(path);
-  if (bytes.byteLength === 0) throw new Error(`File is empty: ${basename(path)}`);
-  return { sha256: createHash('sha256').update(bytes).digest('hex'), byteLength: bytes.byteLength };
 }
