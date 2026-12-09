@@ -85,6 +85,38 @@ class _FetchRun:
         )
 
 
+class _PageTier:
+    def __init__(self, limit: int) -> None:
+        self.limit = limit
+        self.pages: OrderedDict[PageKey, bytes] = OrderedDict()
+        self.size = 0
+
+    def get(self, key: PageKey) -> bytes | None:
+        payload = self.pages.get(key)
+        if payload is not None:
+            self.pages.move_to_end(key)
+        return payload
+
+    def discard(self, key: PageKey) -> None:
+        previous = self.pages.pop(key, None)
+        if previous is not None:
+            self.size -= len(previous)
+
+    def put(self, key: PageKey, payload: bytes) -> None:
+        if len(payload) > self.limit and key not in self.pages:
+            return
+        self.discard(key)
+        self.pages[key] = payload
+        self.size += len(payload)
+        while self.size > self.limit:
+            _, evicted = self.pages.popitem(last=False)
+            self.size -= len(evicted)
+
+    def invalidate(self, generation: tuple[str, str]) -> None:
+        for key in [key for key in self.pages if key[:2] == generation]:
+            self.discard(key)
+
+
 class PagedBlockStore:
     """Fixed-size aligned paged cache with pinned metadata and ref-counted coalescing."""
 
@@ -121,16 +153,12 @@ class PagedBlockStore:
         self._page_size = page_size
         self._max_coalesced_bytes = max_coalesced_bytes
         self._coalesce_gap_bytes = coalesce_gap_bytes
-        self._max_pinned_bytes = max_pinned_bytes
-        self._max_data_bytes = max_data_bytes
         self._pinned_request_threshold = pinned_request_threshold
         self._persistent_cache = persistent_cache
         self._persistence_queue_bytes = persistence_queue_bytes
 
-        self._pinned: OrderedDict[PageKey, bytes] = OrderedDict()
-        self._data: OrderedDict[PageKey, bytes] = OrderedDict()
-        self._pinned_bytes = 0
-        self._data_bytes = 0
+        self._pinned = _PageTier(max_pinned_bytes)
+        self._data = _PageTier(max_data_bytes)
 
         self._l1_hits = 0
         self._l2_hits = 0
@@ -353,21 +381,8 @@ class PagedBlockStore:
             self._generation_epochs.get(generation_id, 0) + 1
         )
 
-        pinned_evicted = [
-            key
-            for key in self._pinned
-            if key[0] == source_key and key[1] == generation_key
-        ]
-        for key in pinned_evicted:
-            self._pinned_bytes -= len(self._pinned.pop(key))
-
-        data_evicted = [
-            key
-            for key in self._data
-            if key[0] == source_key and key[1] == generation_key
-        ]
-        for key in data_evicted:
-            self._data_bytes -= len(self._data.pop(key))
+        self._pinned.invalidate(generation_id)
+        self._data.invalidate(generation_id)
 
         for run in list(self._active_runs):
             if run.source_key == source_key and run.generation_key == generation_key:
@@ -378,10 +393,10 @@ class PagedBlockStore:
         """Return a snapshot of cache occupancy and hit/fetch counters."""
 
         return PagedStoreStats(
-            pinned_bytes=self._pinned_bytes,
-            data_bytes=self._data_bytes,
-            pinned_pages=len(self._pinned),
-            data_pages=len(self._data),
+            pinned_bytes=self._pinned.size,
+            data_bytes=self._data.size,
+            pinned_pages=len(self._pinned.pages),
+            data_pages=len(self._data.pages),
             l1_hits=self._l1_hits,
             l2_hits=self._l2_hits,
             upstream_fetches=self._upstream_fetches,
@@ -555,67 +570,21 @@ class PagedBlockStore:
                 del self._in_flight[key]
 
     def _get_l1(self, key: PageKey, *, pin_if_hit: bool) -> bytes | None:
-        pinned_payload = self._pinned.get(key)
-        if pinned_payload is not None:
-            self._pinned.move_to_end(key)
-            return pinned_payload
-
-        data_payload = self._data.get(key)
-        if data_payload is None:
-            return None
-
-        if pin_if_hit and len(data_payload) <= self._max_pinned_bytes:
-            self._data.pop(key)
-            self._data_bytes -= len(data_payload)
-            self._pinned[key] = data_payload
-            self._pinned_bytes += len(data_payload)
-            self._trim_pinned()
-        else:
-            self._data.move_to_end(key)
-        return data_payload
+        payload = self._pinned.get(key)
+        if payload is not None:
+            return payload
+        payload = self._data.get(key)
+        if payload is not None and pin_if_hit and len(payload) <= self._pinned.limit:
+            self._data.discard(key)
+            self._pinned.put(key, payload)
+        return payload
 
     def _put_l1(self, key: PageKey, payload: bytes, *, pinned: bool) -> None:
-        payload_len = len(payload)
-
-        if key in self._pinned:
-            previous = self._pinned[key]
-            self._pinned[key] = payload
-            self._pinned_bytes += payload_len - len(previous)
-            self._pinned.move_to_end(key)
-            self._trim_pinned()
-            return
-
-        if pinned:
-            if key in self._data:
-                self._data_bytes -= len(self._data.pop(key))
-            if payload_len <= self._max_pinned_bytes:
-                self._pinned[key] = payload
-                self._pinned_bytes += payload_len
-                self._trim_pinned()
-            return
-
-        if key in self._data:
-            previous = self._data[key]
-            self._data[key] = payload
-            self._data_bytes += payload_len - len(previous)
-            self._data.move_to_end(key)
-            self._trim_data()
-            return
-
-        if payload_len <= self._max_data_bytes:
-            self._data[key] = payload
-            self._data_bytes += payload_len
-            self._trim_data()
-
-    def _trim_pinned(self) -> None:
-        while self._pinned_bytes > self._max_pinned_bytes and self._pinned:
-            _, evicted = self._pinned.popitem(last=False)
-            self._pinned_bytes -= len(evicted)
-
-    def _trim_data(self) -> None:
-        while self._data_bytes > self._max_data_bytes and self._data:
-            _, evicted = self._data.popitem(last=False)
-            self._data_bytes -= len(evicted)
+        if pinned or key in self._pinned.pages:
+            self._data.discard(key)
+            self._pinned.put(key, payload)
+        else:
+            self._data.put(key, payload)
 
     def _read_l2_pages(
         self,
