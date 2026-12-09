@@ -1,3 +1,5 @@
+import { createSettingsTestDb } from './__tests__/settings-test-db';
+import { sharedTableSql } from '../shared/database-table-sql';
 import { describe, expect, it, vi } from 'vitest';
 vi.mock('./desktop-sync-client', () => ({
   DesktopSyncClientError: class extends Error {
@@ -10,7 +12,7 @@ vi.mock('./desktop-sync-client', () => ({
     }
   },
 }));
-import { createTestDb, createFileTestDb, openFileTestDb } from './__tests__/test-db';
+import { createFileTestDb, openFileTestDb } from './__tests__/test-db';
 import type { DesktopSyncClient } from './desktop-sync-client';
 import {
   readWorkspaceSyncCapturePolicy,
@@ -26,13 +28,6 @@ const policy = {
   storageQuotaBytes: 240 * 1024 ** 3,
 };
 const error = (code: string) => Object.assign(new Error(code), { code });
-function database() {
-  const db = createTestDb();
-  db.exec(
-    'CREATE TABLE settings(key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at INTEGER NOT NULL)'
-  );
-  return db;
-}
 
 describe('negotiated project file selection', () => {
   it.each([0, 1])(
@@ -78,9 +73,7 @@ describe('durable policy copy for offline capture', () => {
   it('can queue offline after reopening SQLite and keeps the copy scoped to the account and project', async () => {
     const fixture = createFileTestDb('offline-storage-policy');
     let db = fixture.db;
-    db.exec(
-      'CREATE TABLE settings(key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at INTEGER NOT NULL)'
-    );
+    db.exec(sharedTableSql.settings);
     try {
       const online = vi.fn(async () => policy);
       const input = {
@@ -118,7 +111,7 @@ describe('durable policy copy for offline capture', () => {
   });
 
   it('refreshes a changed allowance and never replaces malformed backend data with a cached grant', async () => {
-    const db = database();
+    const db = createSettingsTestDb();
     try {
       const input = {
         remoteWorkspaceId: 'project-a',
@@ -150,7 +143,7 @@ describe('durable policy copy for offline capture', () => {
     'BAD_RESPONSE',
     'UPGRADE_REQUIRED',
   ])('never uses a cached allowance after %s', async (code) => {
-    const db = database();
+    const db = createSettingsTestDb();
     try {
       const input = {
         remoteWorkspaceId: 'project-a',

@@ -1,10 +1,10 @@
+import { createSettingsTestDb } from './__tests__/settings-test-db';
 import { createOutboxAuthority } from './__tests__/analytics-outbox-fixture';
 import { createAnalyticsEventOutboxTable } from './analytics-outbox-schema';
 import { describe, expect, it, vi } from 'vitest';
 import type Database from 'better-sqlite3';
 import type { OptionalTelemetryOrigin } from './analytics-outbox';
 import { ANALYTICS_CONSENT_VERSION } from '@waypoint/analytics-policy';
-import { createTestDb } from './__tests__/test-db';
 import {
   listPendingAnalyticsOutboxEvents,
   purgeAnalyticsOutbox,
@@ -82,8 +82,7 @@ function recordUpdateInstallMeasurement(
 }
 
 function database() {
-  const db = createTestDb();
-  db.exec(`CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at INTEGER NOT NULL);`);
+  const db = createSettingsTestDb();
   createAnalyticsEventOutboxTable(db);
   const put = db.prepare('INSERT INTO settings VALUES (?, ?, ?)');
   put.run('analytics_consent', 'true', 100);
