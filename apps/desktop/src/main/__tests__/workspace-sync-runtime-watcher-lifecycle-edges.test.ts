@@ -1,46 +1,9 @@
-import { afterEach, expect, it, vi } from 'vitest';
-import { createTestDb } from './test-db';
+import { afterEach, expect, it } from 'vitest';
+import { createWatchedRuntime } from './workspace-sync-runtime-watcher-fixture';
 
-vi.mock('electron', () => ({
-  app: { getVersion: () => '1.0.0', isPackaged: false, getPath: () => '/tmp' },
-  dialog: { showErrorBox: vi.fn() },
-  shell: { openExternal: vi.fn() },
-  safeStorage: { isEncryptionAvailable: () => false },
-}));
-vi.mock('@sentry/electron/main', () => ({ captureMessage: vi.fn() }));
-vi.mock('../auth/auth-config', () => ({
-  getWebBaseUrl: () => 'https://web.test',
-  getAuthChannel: () => 'dev',
-  getRedirectScheme: () => 'dnaforge-dev',
-}));
-
-import { WorkspaceSyncRuntime } from '../workspace-sync-runtime';
-
-const fixtures: Array<{
-  db: ReturnType<typeof createTestDb>;
-  runtime: WorkspaceSyncRuntime;
-  gates: Array<{ resolve: () => void; reject: (error: Error) => void }>;
-}> = [];
+const fixtures: ReturnType<typeof createWatchedRuntime>[] = [];
 function fixture() {
-  const db = createTestDb();
-  const gates: Array<{ resolve: () => void; reject: (error: Error) => void }> = [];
-  const watcher = {
-    ensureWatching: vi.fn(
-      () =>
-        new Promise<undefined>((resolve, reject) => {
-          gates.push({ resolve: () => resolve(undefined), reject });
-        })
-    ),
-    stopWatching: vi.fn(),
-    stopAll: vi.fn(),
-  };
-  const runtime = new WorkspaceSyncRuntime(db, {
-    deviceId: 'edge-device',
-    appVersion: '1.0.0',
-    watcher,
-    getActiveAccountId: () => null,
-  });
-  const result = { db, runtime, watcher, gates };
+  const result = createWatchedRuntime('edge-device');
   fixtures.push(result);
   return result;
 }
