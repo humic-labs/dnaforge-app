@@ -1,6 +1,6 @@
+import { sha256File } from './content-hash';
 import type { NativeFileDocumentOwner } from './file-document-owner';
 import { createHash, randomUUID } from 'node:crypto';
-import { createReadStream } from 'node:fs';
 import {
   lstat,
   link,
@@ -111,9 +111,7 @@ async function snapshot(
     } else {
       size += Number(before.size);
       if (hashContent) {
-        const hash = createHash('sha256');
-        for await (const chunk of createReadStream(candidate)) hash.update(chunk);
-        const hashed = hash.digest('hex');
+        const hashed = await sha256File(candidate);
         content.push([name, type, before.mode.toString(), normalizeHash?.(name, hashed) ?? hashed]);
         if (!name) contentHash = `sha256:${hashed}`;
       }

@@ -1,5 +1,6 @@
-import { constants, createReadStream, promises as fs } from 'node:fs';
-import { createHash, randomUUID } from 'node:crypto';
+import { sha256File } from '../content-hash';
+import { constants, promises as fs } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { z } from 'zod';
 import {
@@ -64,12 +65,6 @@ const completionSchema = z
     expectedContentSha256: z.record(pathSchema, hashSchema.nullable()),
   })
   .strict();
-
-async function hashFile(path: string): Promise<string> {
-  const hash = createHash('sha256');
-  for await (const chunk of createReadStream(path)) hash.update(chunk);
-  return hash.digest('hex');
-}
 
 async function durable(path: string, content: string): Promise<void> {
   await publishFileContentNoClobber(path, content);
@@ -161,7 +156,7 @@ export async function prepareSequenceMigration(
     } finally {
       await handle.close();
     }
-    const sha256 = await hashFile(snapshot);
+    const sha256 = await sha256File(snapshot);
     const after = await fs.stat(path, { bigint: true });
     if (
       before.dev !== after.dev ||
@@ -169,7 +164,7 @@ export async function prepareSequenceMigration(
       before.size !== after.size ||
       before.mtimeNs !== after.mtimeNs ||
       before.ctimeNs !== after.ctimeNs ||
-      sha256 !== (await hashFile(path))
+      sha256 !== (await sha256File(path))
     )
       throw new Error('The sequence changed while its recovery copy was being saved.');
     snapshots.push({ source: relative(root, path).split(sep).join('/'), file, sha256 });
@@ -212,7 +207,7 @@ export async function prepareSequenceMigration(
       );
       if (
         (await exists(source)) &&
-        (await hashFile(source)) === sourceSha256 &&
+        (await sha256File(source)) === sourceSha256 &&
         !(await Promise.all(plans.map((plan) => exists(join(root, plan.packageRoot))))).some(
           Boolean
         )
@@ -274,7 +269,7 @@ export async function collectSequenceMigrationGitContent(
         if (
           plans.length === 0 &&
           (await exists(source)) &&
-          (await hashFile(source)) === manifest.sourceSha256
+          (await sha256File(source)) === manifest.sourceSha256
         ) {
           await durable(join(attempt, 'cancelled'), 'cancelled');
           continue;
@@ -298,7 +293,7 @@ export async function collectSequenceMigrationGitContent(
             'An interrupted sequence conversion retained its recovery copy. Its output is incomplete or the original path is occupied.'
           );
         for (const snapshot of manifest.snapshots)
-          if ((await hashFile(join(attempt, snapshot.file))) !== snapshot.sha256)
+          if ((await sha256File(join(attempt, snapshot.file))) !== snapshot.sha256)
             throw new Error('The retained sequence recovery copy changed.');
         const recover = async () => {
           options.assertCurrent?.();
@@ -310,7 +305,7 @@ export async function collectSequenceMigrationGitContent(
             if (
               document.id !== plan.packageId ||
               document.product.file !== plan.productFile ||
-              (await hashFile(join(packageRoot, plan.productFile))) !== plan.productSha256
+              (await sha256File(join(packageRoot, plan.productFile))) !== plan.productSha256
             )
               throw new Error(
                 'An interrupted sequence output no longer matches its recorded identity and content.'
@@ -318,7 +313,7 @@ export async function collectSequenceMigrationGitContent(
           }
           for (const snapshot of manifest.snapshots) {
             const original = join(root, snapshot.source);
-            if ((await exists(original)) && (await hashFile(original)) !== snapshot.sha256)
+            if ((await exists(original)) && (await sha256File(original)) !== snapshot.sha256)
               throw new Error('An attachment changed after sequence conversion and was preserved.');
           }
           if (plans.length === 1)

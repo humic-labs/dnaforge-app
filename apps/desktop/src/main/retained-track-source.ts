@@ -1,5 +1,6 @@
-import { createHash, randomUUID } from 'node:crypto';
-import { constants, createReadStream } from 'node:fs';
+import { sha256File } from './content-hash';
+import { randomUUID } from 'node:crypto';
+import { constants } from 'node:fs';
 import { copyFile, lstat, mkdir, rm } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { flushFile, syncDirectory } from './fs-durability';
@@ -24,9 +25,7 @@ export async function retainTrackSource(
     const stat = await lstat(path);
     if (!stat.isFile() || stat.size !== input.sizeBytes)
       throw new Error('The retained track does not match its expected complete file.');
-    const hash = createHash('sha256');
-    for await (const chunk of createReadStream(path)) hash.update(chunk);
-    if (hash.digest('hex') !== input.sha256)
+    if ((await sha256File(path)) !== input.sha256)
       throw new Error('The retained track content does not match its expected SHA-256.');
   };
   try {

@@ -1,6 +1,6 @@
+import { sha256File } from '../content-hash';
 import { withUserMessage } from '@waypoint/user-messages';
-import { createHash } from 'node:crypto';
-import { constants, createReadStream } from 'node:fs';
+import { constants } from 'node:fs';
 import { access, stat } from 'node:fs/promises';
 import { basename } from 'node:path';
 
@@ -180,17 +180,6 @@ export async function eligibleImportDestinations(
   });
 }
 
-async function sha256OfFile(path: string): Promise<string> {
-  const hash = createHash('sha256');
-  await new Promise<void>((resolve, reject) => {
-    createReadStream(path)
-      .on('error', reject)
-      .on('data', (chunk) => hash.update(chunk))
-      .on('end', () => resolve());
-  });
-  return hash.digest('hex');
-}
-
 export async function surveyImportDestinations(input: {
   archivePath: string;
   globalDb: Database.Database;
@@ -199,7 +188,7 @@ export async function surveyImportDestinations(input: {
 }): Promise<ImportDestinationSurvey> {
   const [{ size }, sha256] = await Promise.all([
     stat(input.archivePath),
-    sha256OfFile(input.archivePath),
+    sha256File(input.archivePath),
   ]);
   const inspect = input.inspect ?? inspectNativeExportArchive;
   const archive = await inspect({
