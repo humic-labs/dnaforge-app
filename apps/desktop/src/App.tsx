@@ -340,10 +340,8 @@ function JobsSidebarContainer({ hostedWorkspaceId }: { readonly hostedWorkspaceI
     handleLoadWorkflowActions,
     handleImportRecordedRun,
   } = useJobsSidebar({
-    activeView: 'jobs',
     hostedWorkspaceId,
     managedOperationsSnapshot,
-    attachRuntime: false,
   });
 
   return (
@@ -1938,7 +1936,6 @@ function App({ onShellReady }: { onShellReady?: () => Promise<void> } = {}) {
         {genomeViewFileOpen !== null ? (
           <ReferenceGenomePicker
             key={genomeViewFileOpen}
-            open
             backgroundFileOpen
             backgroundFileOpenRequestId={genomeViewFileOpen}
             onClose={() =>

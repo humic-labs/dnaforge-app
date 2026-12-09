@@ -1,5 +1,7 @@
+import { holdFirstStoredPin } from '../../../main/__tests__/stored-chat-pins';
 import {
   conversationRowFixture,
+  persistedHistoryRow,
   conversationSummaryFixture,
 } from '../../../test/fixtures/chat-conversation';
 import { userMessage } from '@waypoint/user-messages';
@@ -17,40 +19,18 @@ import {
   replaceConversationState,
 } from '../orchestration/chat-runtime';
 
-function actionDeferred<T>() {
-  let resolve!: (value: T | PromiseLike<T>) => void;
-  let reject!: (reason: unknown) => void;
-  const promise = new Promise<T>((yes, no) => {
-    resolve = yes;
-    reject = no;
-  });
-  return { promise, resolve, reject };
-}
-
-function persistedHistoryRow(id: string, title = id, pinned = 0, updatedAt = 1) {
-  return {
-    id,
-    title,
-    pinned,
-    workspace_path: `/${id}`,
-    provider: null,
-    model: null,
-    created_at: 1,
-    updated_at: updatedAt,
-  };
-}
+type RenameReceipt = Awaited<ReturnType<typeof db.updateConversationWithResult>>;
+type PinReceipt = Awaited<ReturnType<typeof db.toggleConversationPinnedWithResult>>;
 
 describe('useChat history read ownership  H3)', () => {
   beforeEach(() => {
     resetUseChatConversationHarness();
     vi.mocked(db.getConversationHistory).mockReset().mockResolvedValue([]);
-    vi.mocked(db.updateConversation).mockReset().mockResolvedValue(undefined);
-    vi.mocked(db.toggleConversationPinned).mockReset().mockResolvedValue(true);
     vi.mocked(db.deleteConversation).mockReset().mockResolvedValue(undefined);
   });
 
   it('owns history idle/loading/ready separately from streaming and retains the active pane and draft', async () => {
-    const read = actionDeferred<Awaited<ReturnType<typeof db.getConversationHistory>>>();
+    const read = Promise.withResolvers<Awaited<ReturnType<typeof db.getConversationHistory>>>();
     vi.mocked(db.getConversationHistory).mockReturnValueOnce(read.promise);
     const draft = { text: 'Private unsent draft', attachments: [], references: [] };
     useChatStore.setState({
@@ -125,7 +105,7 @@ describe('useChat history read ownership  H3)', () => {
   });
 
   it('does not let an older success replace a newer success or its read status', async () => {
-    const old = actionDeferred<Awaited<ReturnType<typeof db.getConversationHistory>>>();
+    const old = Promise.withResolvers<Awaited<ReturnType<typeof db.getConversationHistory>>>();
     vi.mocked(db.getConversationHistory)
       .mockReturnValueOnce(old.promise)
       .mockResolvedValueOnce([persistedHistoryRow('new')]);
@@ -139,7 +119,7 @@ describe('useChat history read ownership  H3)', () => {
   });
 
   it('propagates an older failure only to its caller after a newer success', async () => {
-    const old = actionDeferred<Awaited<ReturnType<typeof db.getConversationHistory>>>();
+    const old = Promise.withResolvers<Awaited<ReturnType<typeof db.getConversationHistory>>>();
     vi.mocked(db.getConversationHistory)
       .mockReturnValueOnce(old.promise)
       .mockResolvedValueOnce([persistedHistoryRow('new')]);
@@ -155,7 +135,7 @@ describe('useChat history read ownership  H3)', () => {
   });
 
   it('cannot clear a newer error or claim successful empty from an older success', async () => {
-    const old = actionDeferred<Awaited<ReturnType<typeof db.getConversationHistory>>>();
+    const old = Promise.withResolvers<Awaited<ReturnType<typeof db.getConversationHistory>>>();
     vi.mocked(db.getConversationHistory)
       .mockReturnValueOnce(old.promise)
       .mockRejectedValueOnce(new Error('current refused'));
@@ -170,7 +150,7 @@ describe('useChat history read ownership  H3)', () => {
   });
 
   it('does not resettle the latest error when an older error arrives', async () => {
-    const old = actionDeferred<Awaited<ReturnType<typeof db.getConversationHistory>>>();
+    const old = Promise.withResolvers<Awaited<ReturnType<typeof db.getConversationHistory>>>();
     vi.mocked(db.getConversationHistory)
       .mockReturnValueOnce(old.promise)
       .mockRejectedValueOnce(new Error('latest refusal'));
@@ -184,8 +164,8 @@ describe('useChat history read ownership  H3)', () => {
   });
 
   it('keeps the current read loading when an obsolete success returns first', async () => {
-    const a = actionDeferred<Awaited<ReturnType<typeof db.getConversationHistory>>>();
-    const b = actionDeferred<Awaited<ReturnType<typeof db.getConversationHistory>>>();
+    const a = Promise.withResolvers<Awaited<ReturnType<typeof db.getConversationHistory>>>();
+    const b = Promise.withResolvers<Awaited<ReturnType<typeof db.getConversationHistory>>>();
     vi.mocked(db.getConversationHistory)
       .mockReturnValueOnce(a.promise)
       .mockReturnValueOnce(b.promise);
@@ -217,7 +197,7 @@ describe('useChat history read ownership  H3)', () => {
         ['b', { text: 'Retained B draft', attachments: [], references: [] }],
       ]),
     });
-    const read = actionDeferred<Awaited<ReturnType<typeof db.getConversationHistory>>>();
+    const read = Promise.withResolvers<Awaited<ReturnType<typeof db.getConversationHistory>>>();
     vi.mocked(db.getConversationHistory).mockReturnValueOnce(read.promise);
     const pending = useChatStore.getState().loadConversations();
     await useChatStore.getState().renameConversation('b', 'Manual B');
@@ -241,7 +221,7 @@ describe('useChat history read ownership  H3)', () => {
   });
 
   it('excludes a tombstoned loaded row that was first created after this read started', async () => {
-    const read = actionDeferred<Awaited<ReturnType<typeof db.getConversationHistory>>>();
+    const read = Promise.withResolvers<Awaited<ReturnType<typeof db.getConversationHistory>>>();
     vi.mocked(db.getConversationHistory).mockReturnValueOnce(read.promise);
     const pending = useChatStore.getState().loadConversations();
     const created = await useChatStore
@@ -272,7 +252,7 @@ describe('useChat history read ownership  H3)', () => {
     const saved = persistedHistoryRow('delete-read-a', 'Confirmed A');
     vi.mocked(db.getConversationHistory).mockResolvedValue([saved]);
     await useChatStore.getState().loadConversations();
-    const deletion = actionDeferred<void>();
+    const deletion = Promise.withResolvers<void>();
     vi.mocked(db.deleteConversation).mockReturnValueOnce(deletion.promise);
     const pending = useChatStore.getState().deleteConversation('delete-read-a');
     const rejected = expect(pending).rejects.toThrow('delete refused');
@@ -317,15 +297,13 @@ function seedActionHistory() {
 describe('useChat ordered history actions  H2)', () => {
   beforeEach(() => {
     resetUseChatConversationHarness();
-    vi.mocked(db.updateConversation).mockReset().mockResolvedValue(undefined);
-    vi.mocked(db.toggleConversationPinned).mockReset().mockResolvedValue(true);
     vi.mocked(db.deleteConversation).mockReset().mockResolvedValue(undefined);
     seedActionHistory();
   });
 
   it('propagates the actual rename rejection, preserves confirmed state, and permits explicit retry', async () => {
     const failure = new Error('synthetic native rename failure');
-    vi.mocked(db.updateConversation).mockRejectedValueOnce(failure);
+    vi.mocked(db.updateConversationWithResult).mockRejectedValueOnce(failure);
     await expect(useChatStore.getState().renameConversation('action-a', 'Intended A')).rejects.toBe(
       failure
     );
@@ -336,19 +314,20 @@ describe('useChat ordered history actions  H2)', () => {
     expect(useChatStore.getState().conversations.find((c) => c.id === 'action-a')?.title).toBe(
       'Intended A'
     );
-    expect(db.updateConversation).toHaveBeenCalledTimes(2);
+    expect(db.updateConversationWithResult).toHaveBeenCalledTimes(2);
     expect(useChatStore.getState().currentConversationId).toBe('action-b');
   });
 
   it('orders accepted same-row rename writes while another row remains independent', async () => {
-    const first = actionDeferred<void>();
-    vi.mocked(db.updateConversation).mockImplementation((id, title) =>
-      id === 'action-a' && title === 'A first' ? first.promise : Promise.resolve()
-    );
+    const first = Promise.withResolvers<void>();
+    vi.mocked(db.updateConversationWithResult).mockImplementation(async (id, title) => {
+      if (id === 'action-a' && title === 'A first') await first.promise;
+      return { status: 'updated' };
+    });
     const a1 = useChatStore.getState().renameConversation('action-a', 'A first');
     const a2 = useChatStore.getState().renameConversation('action-a', 'A second');
     await useChatStore.getState().renameConversation('action-b', 'B independent');
-    expect(vi.mocked(db.updateConversation).mock.calls).toEqual([
+    expect(vi.mocked(db.updateConversationWithResult).mock.calls).toEqual([
       ['action-a', 'A first'],
       ['action-b', 'B independent'],
     ]);
@@ -357,64 +336,58 @@ describe('useChat ordered history actions  H2)', () => {
     );
     first.resolve();
     await Promise.all([a1, a2]);
-    expect(vi.mocked(db.updateConversation).mock.calls.at(-1)).toEqual(['action-a', 'A second']);
+    expect(vi.mocked(db.updateConversationWithResult).mock.calls.at(-1)).toEqual([
+      'action-a',
+      'A second',
+    ]);
     expect(useChatStore.getState().conversations.find((c) => c.id === 'action-a')?.title).toBe(
       'A second'
     );
   });
 
-  it('serializes two accepted surface callers around the real lower read-before-write shape', async () => {
-    const gate = actionDeferred<void>();
-    const nativePins = new Map([
-      ['action-a', false],
-      ['action-b', false],
-    ]);
-    let first = true;
-    vi.mocked(db.toggleConversationPinned).mockImplementation(async (id) => {
-      const pinnedAtRead = nativePins.get(id) ?? false;
-      if (id === 'action-a' && first) {
-        first = false;
-        await gate.promise;
-      }
-      nativePins.set(id, !pinnedAtRead);
-      return !pinnedAtRead;
-    });
+  it('serializes two pin requests for the same stored row while a different row can commit', async () => {
+    const pins = holdFirstStoredPin('action-a', 'action-b');
+    vi.mocked(db.toggleConversationPinnedWithResult).mockImplementation(pins.toggle);
     const surfaceA = useChatStore.getState().togglePin;
     const surfaceB = useChatStore.getState().togglePin;
     const a1 = surfaceA('action-a');
     const a2 = surfaceB('action-a');
     await surfaceB('action-b');
-    expect(vi.mocked(db.toggleConversationPinned).mock.calls).toEqual([['action-a'], ['action-b']]);
+    expect(vi.mocked(db.toggleConversationPinnedWithResult).mock.calls).toEqual([
+      ['action-a'],
+      ['action-b'],
+    ]);
     expect(useChatStore.getState().conversations.find((c) => c.id === 'action-a')?.pinned).toBe(
       false
     );
     expect(useChatStore.getState().conversations.find((c) => c.id === 'action-b')?.pinned).toBe(
       true
     );
-    gate.resolve();
+    pins.release();
     await Promise.all([a1, a2]);
-    expect(nativePins.get('action-a')).toBe(false);
+    expect(pins.pinned('action-a')).toBe(0);
+    expect(pins.pinned('action-b')).toBe(1);
     expect(useChatStore.getState().conversations.find((c) => c.id === 'action-a')?.pinned).toBe(
       false
     );
-    expect(db.toggleConversationPinned).toHaveBeenCalledTimes(3);
+    expect(db.toggleConversationPinnedWithResult).toHaveBeenCalledTimes(3);
     expect(useChatStore.getState().currentConversationId).toBe('action-b');
   });
 
   it('returns a pin failure to its caller and releases the next accepted action without implicit retry', async () => {
-    const gate = actionDeferred<boolean>();
+    const gate = Promise.withResolvers<PinReceipt>();
     const failure = new Error('synthetic native pin failure');
-    vi.mocked(db.toggleConversationPinned)
+    vi.mocked(db.toggleConversationPinnedWithResult)
       .mockReturnValueOnce(gate.promise)
-      .mockResolvedValueOnce(true);
+      .mockResolvedValueOnce({ status: 'updated', pinned: true });
     const first = useChatStore.getState().togglePin('action-a');
     const rejected = expect(first).rejects.toBe(failure);
     const second = useChatStore.getState().togglePin('action-a');
-    expect(db.toggleConversationPinned).toHaveBeenCalledOnce();
+    expect(db.toggleConversationPinnedWithResult).toHaveBeenCalledOnce();
     gate.reject(failure);
     await rejected;
     await second;
-    expect(db.toggleConversationPinned).toHaveBeenCalledTimes(2);
+    expect(db.toggleConversationPinnedWithResult).toHaveBeenCalledTimes(2);
     expect(useChatStore.getState().conversations.find((c) => c.id === 'action-a')?.pinned).toBe(
       true
     );
@@ -422,7 +395,7 @@ describe('useChat ordered history actions  H2)', () => {
 
   it('preserves confirmed pin state after refusal and permits an explicit retry', async () => {
     const failure = new Error('synthetic native pin refusal');
-    vi.mocked(db.toggleConversationPinned).mockRejectedValueOnce(failure);
+    vi.mocked(db.toggleConversationPinnedWithResult).mockRejectedValueOnce(failure);
     await expect(useChatStore.getState().togglePin('action-a')).rejects.toBe(failure);
     expect(useChatStore.getState().conversations.find((c) => c.id === 'action-a')?.pinned).toBe(
       false
@@ -431,15 +404,15 @@ describe('useChat ordered history actions  H2)', () => {
     expect(useChatStore.getState().conversations.find((c) => c.id === 'action-a')?.pinned).toBe(
       true
     );
-    expect(db.toggleConversationPinned).toHaveBeenCalledTimes(2);
+    expect(db.toggleConversationPinnedWithResult).toHaveBeenCalledTimes(2);
   });
 
   it('publishes a completed pin from fresh state without undoing another row rename', async () => {
-    const gate = actionDeferred<boolean>();
-    vi.mocked(db.toggleConversationPinned).mockReturnValueOnce(gate.promise);
+    const gate = Promise.withResolvers<PinReceipt>();
+    vi.mocked(db.toggleConversationPinnedWithResult).mockReturnValueOnce(gate.promise);
     const pin = useChatStore.getState().togglePin('action-a');
     await useChatStore.getState().renameConversation('action-b', 'Later B');
-    gate.resolve(true);
+    gate.resolve({ status: 'updated', pinned: true });
     await pin;
     expect(
       useChatStore.getState().conversations.map((c) => [c.id, c.title, c.pinned, c.workspacePath])
@@ -450,21 +423,21 @@ describe('useChat ordered history actions  H2)', () => {
   });
 
   it('does not resurrect a deleted row or start its queued pin after delayed native writes return', async () => {
-    const renameGate = actionDeferred<void>();
-    const pinGate = actionDeferred<boolean>();
-    vi.mocked(db.updateConversation).mockReturnValueOnce(renameGate.promise);
-    vi.mocked(db.toggleConversationPinned).mockReturnValueOnce(pinGate.promise);
+    const renameGate = Promise.withResolvers<RenameReceipt>();
+    const pinGate = Promise.withResolvers<PinReceipt>();
+    vi.mocked(db.updateConversationWithResult).mockReturnValueOnce(renameGate.promise);
+    vi.mocked(db.toggleConversationPinnedWithResult).mockReturnValueOnce(pinGate.promise);
     const rename = useChatStore.getState().renameConversation('action-a', 'Deleted A');
     const pin = useChatStore.getState().togglePin('action-a');
     const queuedPin = useChatStore.getState().togglePin('action-a');
     await useChatStore.getState().deleteConversation('action-a');
-    renameGate.resolve();
-    pinGate.resolve(true);
+    renameGate.resolve({ status: 'updated' });
+    pinGate.resolve({ status: 'updated', pinned: true });
     await Promise.all([rename, pin, queuedPin]);
     expect(useChatStore.getState().conversations.map((c) => c.id)).toEqual(['action-b']);
     expect(useChatStore.getState()._convStates.has('action-a')).toBe(false);
     expect(useChatStore.getState().currentConversationId).toBe('action-b');
-    expect(db.toggleConversationPinned).toHaveBeenCalledOnce();
+    expect(db.toggleConversationPinnedWithResult).toHaveBeenCalledOnce();
   });
 });
 

@@ -14,8 +14,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import type Database from 'better-sqlite3';
-import { createTestDb, insertWorkspaceRow } from '../__tests__/test-db';
-import { ensureSchema } from '../schema';
+import { createSchemaTestDb } from '../__tests__/schema-test-db';
+import { insertWorkspaceRow } from '../__tests__/test-db';
 import {
   activatePreparedQuickLookDestinationWorkspace,
   createEmptyManagedWorkspace,
@@ -33,13 +33,12 @@ describe('createEmptyManagedWorkspace  onboarding)', () => {
   let managedRoot: string;
 
   beforeEach(() => {
-    db = createTestDb();
-    ensureSchema(db, ':memory:');
+    db = createSchemaTestDb();
     tmp = mkdtempSync(join(tmpdir(), 'wp-empty-ws-'));
     managedRoot = join(tmp, 'managed');
   });
   afterEach(() => {
-    db.close();
+    db?.close();
     rmSync(tmp, { recursive: true, force: true });
   });
 

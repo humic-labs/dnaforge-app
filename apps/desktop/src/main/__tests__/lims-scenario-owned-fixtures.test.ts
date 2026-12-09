@@ -10,8 +10,7 @@ import { parseScientificDocumentIdentity } from '@waypoint/domain-services';
 const host = vi.hoisted(() => ({ userData: '' }));
 vi.mock('electron', () => ({ app: { getPath: () => host.userData, getVersion: () => '1.0.0' } }));
 
-import { createTestDb } from './test-db';
-import { ensureSchema } from '../schema';
+import { createSchemaTestDb } from './schema-test-db';
 import {
   LIMS_DEMO_IDS,
   findFixturePath,
@@ -36,12 +35,11 @@ beforeEach(() => {
     requested: true,
     explicitUserDataPath: host.userData,
   });
-  db = createTestDb();
-  ensureSchema(db, ':memory:');
+  db = createSchemaTestDb();
   rememberDeveloperImportSourceRootsInDb(db, [findFixturePath('test-fixtures')]);
 });
 afterEach(() => {
-  db.close();
+  db?.close();
   rmSync(host.userData, { recursive: true, force: true });
 });
 

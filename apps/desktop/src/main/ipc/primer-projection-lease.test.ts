@@ -18,8 +18,7 @@ vi.mock('electron', () => ({
   app: { getPath: () => '/tmp', getVersion: () => '1.0.0', exit: vi.fn() },
 }));
 
-import { createTestDb } from '../__tests__/test-db';
-import { ensureSchema } from '../schema';
+import { createSchemaTestDb } from '../__tests__/schema-test-db';
 import { registerDatabaseHandlers } from './database';
 import { ensureWorkspaceOwnerInDb } from '../catalog-projection-commands';
 import { registerCatalogEntityInDb } from '../catalog-entity-registration';
@@ -44,8 +43,7 @@ describe('primer projection IPC owner lease', () => {
   const sender = Object.assign(new EventEmitter(), { id: 366163 });
 
   beforeEach(async () => {
-    db = createTestDb();
-    ensureSchema(db, ':memory:');
+    db = createSchemaTestDb();
     handlers.clear();
     registerDatabaseHandlers(() => db);
     root = mkdtempSync(join(tmpdir(), 'dnaforge-primer-lease-'));
@@ -86,7 +84,7 @@ describe('primer projection IPC owner lease', () => {
     release?.();
     release = undefined;
     workspaceMutationCapabilities.releaseOwner(sender.id);
-    db.close();
+    db?.close();
     rmSync(root, { recursive: true, force: true });
     rmSync(other, { recursive: true, force: true });
   });

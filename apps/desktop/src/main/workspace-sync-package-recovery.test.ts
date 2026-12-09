@@ -1,8 +1,8 @@
 import type Database from 'better-sqlite3';
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { createTestDb, insertWorkspaceRow } from './__tests__/test-db';
-import { ensureSchema } from './schema';
+import { createSchemaTestDb } from './__tests__/schema-test-db';
+import { insertWorkspaceRow } from './__tests__/test-db';
 import {
   createPackageScratchRecoveryCallbacks,
   WORKSPACE_SYNC_PACKAGE_RECOVERY_REQUIRED_CODE,
@@ -12,8 +12,7 @@ describe('package scratch recovery quarantine', () => {
   let db: Database.Database;
 
   beforeEach(() => {
-    db = createTestDb();
-    ensureSchema(db, ':memory:');
+    db = createSchemaTestDb();
     insertWorkspaceRow(db, 'Project A', '/managed/workspace-a', 1, {
       id: 1,
       repo_uuid: 'workspace-a',

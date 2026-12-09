@@ -20,7 +20,6 @@ vi.mock('@sentry/electron/main', () => ({
   captureMessage: vi.fn(),
 }));
 
-import { ensureSchema } from '../schema';
 import type { DesktopSyncWorkspaceSummaryResponse } from '../workspace-sync-projects';
 import { setDirtyState } from '../dirty-state-cache';
 import { enqueueWorkspaceSyncJob } from '../workspace-sync-queue';
@@ -35,7 +34,7 @@ import {
   recordPendingWorkspaceSyncRendererRefresh,
 } from '../workspace-sync-renderer-refresh-pending';
 import { hasWorkspaceSyncMutationLeaseForTest } from '../workspace-sync-mutation-lease';
-import { createTestDb } from './test-db';
+import { createSchemaTestDb } from './schema-test-db';
 import {
   seedBoundWorkspace,
   queueRow,
@@ -96,7 +95,7 @@ describe('workspace sync runtime', () => {
   afterEach(async () => {
     __resetWorkspaceSyncObservationForTests();
     for (const runtime of runtimes.splice(0)) await runtime.stop();
-    db.close();
+    db?.close();
     rmSync(fixtureRoot, { recursive: true, force: true });
   });
 
@@ -104,8 +103,7 @@ describe('workspace sync runtime', () => {
     syncObservations = [];
     bindWorkspaceSyncObservationSink((observation) => syncObservations.push(observation));
     setDirtyState({ hasDirtyWork: false, details: '' });
-    db = createTestDb();
-    ensureSchema(db, ':memory:');
+    db = createSchemaTestDb();
     fixtureRoot = mkdtempSync(join(tmpdir(), 'ws-sync-runtime-'));
     workspacePath = join(fixtureRoot, 'workspace');
 

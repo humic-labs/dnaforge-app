@@ -15,8 +15,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type Database from 'better-sqlite3';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { createTestDb, insertWorkspaceRow } from './__tests__/test-db';
-import { ensureSchema } from './schema';
+import { createSchemaTestDb } from './__tests__/schema-test-db';
+import { insertWorkspaceRow } from './__tests__/test-db';
 import {
   ensureProjectResourceIdentityInMain,
   readProjectResourceIdentityInMain,
@@ -42,11 +42,10 @@ describe('portable project identity for table references', () => {
     managedRootDir = join(electronPaths.userData, 'managed-workspaces');
     await mkdir(electronPaths.home);
     await mkdir(managedRootDir, { recursive: true });
-    db = createTestDb();
-    ensureSchema(db, ':memory:');
+    db = createSchemaTestDb();
   });
   afterAll(async () => {
-    db.close();
+    db?.close();
     await rm(root, { recursive: true, force: true });
   });
 

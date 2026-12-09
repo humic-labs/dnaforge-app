@@ -17,7 +17,6 @@ import type { Tab } from '../features/canvas/types';
 import { finishGenomeViewFileOpen } from '../features/sequence/public/genome-view-open-request';
 import * as navigation from '../services/notebook-resource-navigation';
 import type { ProjectResourceReference } from '../shared/project-resource-reference';
-import * as chatComponents from './chat';
 import { getFullChatViewReferenceRootCacheDiagnostics } from './FullChatView.test-harness';
 import {
   conversationId,
@@ -41,10 +40,6 @@ vi.mock('../features/workspace-session/public/electron-session', () => ({
   closeElectronWorkspaceSessionFile: nativeSession.close,
 }));
 const { mockChatState } = getFullChatViewHarness();
-const realFormatting = await vi.importActual<typeof import('./chat/MessageFormatting')>(
-  './chat/MessageFormatting'
-);
-let formatting: ReturnType<typeof vi.spyOn<typeof chatComponents, 'FormattedMessage'>>;
 const resources = {
   view: { kind: 'entity', projectId, entityId: document.id },
   file: {
@@ -209,9 +204,6 @@ beforeEach(() => {
       disconnect() {}
     }
   );
-  formatting = vi
-    .spyOn(chatComponents, 'FormattedMessage')
-    .mockImplementation((props) => <realFormatting.FormattedMessage {...props} />);
   resetResourceFixture();
   mockChatState._convStates.set(conversationId, {
     messages: mockChatState.messages,
@@ -239,7 +231,6 @@ afterEach(() => {
   removeHandler = undefined;
   finishGenomeViewFileOpen(null);
   open.mockRestore();
-  formatting.mockRestore();
   vi.unstubAllGlobals();
 });
 

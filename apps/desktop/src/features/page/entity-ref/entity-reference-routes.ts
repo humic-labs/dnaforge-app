@@ -42,10 +42,7 @@ import { resolveMigrationSequenceDestinationPath } from '../../../services/legac
 import { isLimsEntityOpened, openLimsEntity } from '../../lims/open-entity';
 import { waitForWorkspaceReconcileIdle } from '../../../services/workspace-reconcile-lifecycle';
 import type { ReferenceFailure, ReferenceIntent } from './reference-workflow';
-import {
-  PROJECT_REFERENCE_ENTITY_TYPES,
-  type ProjectReferenceEntityType,
-} from '../../../db/project-reference-search';
+import { LINKABLE_CATALOG_ENTITY_TYPES } from '@waypoint/scientific-artifacts/shared/entity-types';
 
 export interface ReferenceOpenDetail {
   entityType?: string | null;
@@ -545,6 +542,11 @@ const PROJECT_FILE_ROUTE: EntityReferenceRoute = {
   byId: openWorkspaceFileById('file'),
   containedOpen: 'file',
 };
+
+const PROJECT_REFERENCE_ENTITY_TYPES = LINKABLE_CATALOG_ENTITY_TYPES.filter(
+  (type) => type !== 'sequence' && type !== 'primer' && type !== 'notebook'
+);
+type ProjectReferenceEntityType = (typeof PROJECT_REFERENCE_ENTITY_TYPES)[number];
 
 const PROJECT_FILE_ROUTES = Object.fromEntries(
   PROJECT_REFERENCE_ENTITY_TYPES.map((type) => [type, PROJECT_FILE_ROUTE])

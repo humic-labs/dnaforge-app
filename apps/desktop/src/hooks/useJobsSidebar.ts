@@ -61,10 +61,8 @@ const managedOperationsRuntimeSource: ManagedOperationsRuntimeSource = {
 };
 
 type JobsSidebarHookOptions = {
-  readonly activeView: string;
   readonly hostedWorkspaceId: string | null;
   readonly managedOperationsSnapshot: ManagedOperationsSnapshot;
-  readonly attachRuntime?: boolean;
 };
 
 const EMPTY_STRING_MAP: Record<string, string> = {};
@@ -133,6 +131,14 @@ type BadgeSourceSummary = {
   readonly historyActiveCount: number;
 };
 
+const EMPTY_BADGE_SUMMARY: BadgeSourceSummary = {
+  rowActiveCount: 0,
+  attentionCount: 0,
+  collectionCurrent: true,
+  hasHistorySummary: false,
+  historyActiveCount: 0,
+};
+
 function summarizeBadgeSnapshot(snapshot: JobsSidebarSnapshot): BadgeSourceSummary {
   const projection = projectJobsSnapshot(snapshot);
   const rowActiveCount = snapshot.jobs.filter(
@@ -149,17 +155,7 @@ function summarizeBadgeSnapshot(snapshot: JobsSidebarSnapshot): BadgeSourceSumma
   };
 }
 
-export function useJobsBadgeCounts(): {
-  readonly activeCount: number;
-  readonly attentionCount: number;
-} {
-  const includeNativeJobs = !isHostedBrowserRuntime();
-  const managedOperationsSnapshot = useSyncExternalStore(
-    managedOperations.subscribe,
-    managedOperations.getSnapshot,
-    managedOperations.getSnapshot
-  );
-  const annotationReviewSessions = useAnnotationReviewStore((state) => state.sessions);
+function useOperationReviews(managedOperationsSnapshot: ManagedOperationsSnapshot) {
   const appliedOperationIds = useSequenceStore(
     useShallow((state) => {
       if (managedOperationsSnapshot.records.length === 0) return EMPTY_APPLIED_MAP;
@@ -178,8 +174,8 @@ export function useJobsBadgeCounts(): {
       return applied;
     })
   );
-
-  const managedSummary = useMemo(() => {
+  const annotationReviewSessions = useAnnotationReviewStore((state) => state.sessions);
+  return useMemo(() => {
     const reviews: Record<string, ManagedOperationReviewProjection> = {};
     for (const [operationId, session] of Object.entries(annotationReviewSessions)) {
       if (session.operationId !== operationId) continue;
@@ -190,79 +186,58 @@ export function useJobsBadgeCounts(): {
     for (const operationId of Object.keys(appliedOperationIds)) {
       if (!reviews[operationId]) reviews[operationId] = { state: 'applied' };
     }
-    const presenters = {
-      ...annotationOperationPresenters({
-        reviewByOperationId: reviews,
-        targetLabel: () => undefined,
-      }),
-      ...alignmentOperationPresenters(),
-      ...alignmentCoverageOperationPresenters(),
-      ...alignmentIndexOperationPresenters(),
-      ...genomeIndexOperationPresenters(),
-      ...variantSourceOperationPresenters(),
-    };
+    return reviews;
+  }, [annotationReviewSessions, appliedOperationIds]);
+}
+
+function managedJobPresenters(options: Parameters<typeof annotationOperationPresenters>[0]) {
+  return {
+    ...annotationOperationPresenters(options),
+    ...alignmentOperationPresenters(),
+    ...alignmentCoverageOperationPresenters(),
+    ...alignmentIndexOperationPresenters(),
+    ...genomeIndexOperationPresenters(),
+    ...variantSourceOperationPresenters(),
+  };
+}
+
+export function useJobsBadgeCounts(): {
+  readonly activeCount: number;
+  readonly attentionCount: number;
+} {
+  const includeNativeJobs = !isHostedBrowserRuntime();
+  const managedOperationsSnapshot = useSyncExternalStore(
+    managedOperations.subscribe,
+    managedOperations.getSnapshot,
+    managedOperations.getSnapshot
+  );
+  const operationReviews = useOperationReviews(managedOperationsSnapshot);
+  const managedSummary = useMemo(() => {
+    const presenters = managedJobPresenters({
+      reviewByOperationId: operationReviews,
+      targetLabel: () => undefined,
+    });
     return summarizeBadgeSnapshot(
       projectManagedOperationsSnapshot(managedOperationsSnapshot, {
         nowMs: Date.now(),
         presentersByKind: presenters,
       })
     );
-  }, [annotationReviewSessions, appliedOperationIds, managedOperationsSnapshot]);
+  }, [operationReviews, managedOperationsSnapshot]);
 
   const computeSummary = useComputeJobsStore(
     useShallow((state): BadgeSourceSummary => {
-      if (!includeNativeJobs) {
-        return {
-          rowActiveCount: 0,
-          attentionCount: 0,
-          collectionCurrent: true,
-          hasHistorySummary: false,
-          historyActiveCount: 0,
-        };
-      }
+      if (!includeNativeJobs) return EMPTY_BADGE_SUMMARY;
       return summarizeBadgeSnapshot(
-        projectComputeJobsSnapshot(
-          {
-            jobs: state.jobs,
-            loading: state.loading,
-            error: state.error,
-            observedAtMs: state.observedAtMs,
-            collectionStale: state.collectionStale,
-            coverage: state.coverage,
-          },
-          { nowMs: Date.now(), historyLimit: 200 }
-        )
+        projectComputeJobsSnapshot(state, { nowMs: Date.now(), historyLimit: 200 })
       );
     })
   );
 
   const agentSummary = useAgentJobsStore(
     useShallow((state): BadgeSourceSummary => {
-      if (!includeNativeJobs) {
-        return {
-          rowActiveCount: 0,
-          attentionCount: 0,
-          collectionCurrent: true,
-          hasHistorySummary: false,
-          historyActiveCount: 0,
-        };
-      }
-      return summarizeBadgeSnapshot(
-        projectAgentJobsSnapshot(
-          {
-            jobs: state.jobs,
-            jobCount: state.jobCount,
-            activeCount: state.activeCount,
-            terminalCount: state.terminalCount,
-            historyComplete: state.historyComplete,
-            loading: state.loading,
-            error: state.error,
-            observedAtMs: state.observedAtMs,
-            collectionStale: state.collectionStale,
-          },
-          { nowMs: Date.now() }
-        )
-      );
+      if (!includeNativeJobs) return EMPTY_BADGE_SUMMARY;
+      return summarizeBadgeSnapshot(projectAgentJobsSnapshot(state, { nowMs: Date.now() }));
     })
   );
 
@@ -299,7 +274,7 @@ function managementRow(
   };
   return visit(snapshot.jobs);
 }
-type ObservationBinding = readonly [string | null, string | null, string | null, string];
+type ObservationBinding = readonly [string | null, string | null, string | null];
 function sameObservationBinding(left: ObservationBinding, right: ObservationBinding): boolean {
   return left.every((value, index) => value === right[index]);
 }
@@ -316,10 +291,8 @@ type PendingStopObservation = {
 };
 
 export function useJobsSidebar({
-  activeView,
   hostedWorkspaceId,
   managedOperationsSnapshot,
-  attachRuntime = true,
 }: JobsSidebarHookOptions) {
   const [importingRecordedRun, setImportingRecordedRun] = useState(false);
   const includeNativeJobs = !isHostedBrowserRuntime();
@@ -343,7 +316,9 @@ export function useJobsSidebar({
   );
   const operationSubjectIds = useMemo(
     () => [
-      ...new Set(managedOperationsSnapshot.records.map((record) => record.snapshot.subject.subject_id)),
+      ...new Set(
+        managedOperationsSnapshot.records.map((record) => record.snapshot.subject.subject_id)
+      ),
     ],
     [managedOperationsSnapshot.records]
   );
@@ -358,41 +333,10 @@ export function useJobsSidebar({
       return names;
     })
   );
-  const appliedOperationIds = useSequenceStore(
-    useShallow((state) => {
-      if (managedOperationsSnapshot.records.length === 0) return EMPTY_APPLIED_MAP;
-      const applied: Record<string, true> = {};
-      for (const record of managedOperationsSnapshot.records) {
-        if (
-          hasAppliedOperationAnnotation(
-            state.savedSequences,
-            record.snapshot.subject.subject_id,
-            record.snapshot.id
-          )
-        ) {
-          applied[record.snapshot.id] = true;
-        }
-      }
-      return applied;
-    })
-  );
-  const annotationReviewSessions = useAnnotationReviewStore((state) => state.sessions);
-  const operationReviews = useMemo(() => {
-    const reviews: Record<string, ManagedOperationReviewProjection> = {};
-    for (const [operationId, session] of Object.entries(annotationReviewSessions)) {
-      if (session.operationId !== operationId) continue;
-      reviews[operationId] = session.blockedReason
-        ? { state: 'blocked', reason: session.blockedReason }
-        : { state: session.disposition ?? 'in-review' };
-    }
-    for (const operationId of Object.keys(appliedOperationIds)) {
-      if (!reviews[operationId]) reviews[operationId] = { state: 'applied' };
-    }
-    return reviews;
-  }, [annotationReviewSessions, appliedOperationIds]);
+  const operationReviews = useOperationReviews(managedOperationsSnapshot);
   const operationPresenters = useMemo(
-    () => ({
-      ...annotationOperationPresenters({
+    () =>
+      managedJobPresenters({
         reviewByOperationId: operationReviews,
         targetLabel: (operation) => {
           const subjectId = operation.subject.subject_id;
@@ -401,12 +345,6 @@ export function useJobsSidebar({
           return sequenceNamesBySubjectId[subjectId] || undefined;
         },
       }),
-      ...alignmentOperationPresenters(),
-      ...alignmentCoverageOperationPresenters(),
-      ...alignmentIndexOperationPresenters(),
-      ...genomeIndexOperationPresenters(),
-      ...variantSourceOperationPresenters(),
-    }),
     [tabLabelsByEntityId, sequenceNamesBySubjectId, operationReviews]
   );
   const managedJobsSnapshot = useMemo(
@@ -418,12 +356,16 @@ export function useJobsSidebar({
     [managedOperationsSnapshot, operationPresenters]
   );
 
-  const computeJobs = useComputeJobsStore((state) => state.jobs);
-  const computeJobsLoading = useComputeJobsStore((state) => state.loading);
-  const computeJobsError = useComputeJobsStore((state) => state.error);
-  const computeJobsObservedAtMs = useComputeJobsStore((state) => state.observedAtMs);
-  const computeJobsCollectionStale = useComputeJobsStore((state) => state.collectionStale);
-  const computeJobsCoverage = useComputeJobsStore((state) => state.coverage);
+  const computeSource = useComputeJobsStore(
+    useShallow((state) => ({
+      jobs: state.jobs,
+      loading: state.loading,
+      error: state.error,
+      observedAtMs: state.observedAtMs,
+      collectionStale: state.collectionStale,
+      coverage: state.coverage,
+    }))
+  );
   const refreshComputeJobs = useComputeJobsStore((state) => state.refresh);
   const computeProviders = useComputeStore((state) => state.providers);
   const refreshComputeProviders = useComputeStore((state) => state.refresh);
@@ -442,65 +384,31 @@ export function useJobsSidebar({
   }, [computeProviders]);
   const computeJobsSnapshot = useMemo(
     () =>
-      projectComputeJobsSnapshot(
-        {
-          jobs: computeJobs,
-          loading: computeJobsLoading,
-          error: computeJobsError,
-          observedAtMs: computeJobsObservedAtMs,
-          collectionStale: computeJobsCollectionStale,
-          coverage: computeJobsCoverage,
-        },
-        { nowMs: Date.now(), historyLimit: 200, cancellationByProvider }
-      ),
-    [
-      cancellationByProvider,
-      computeJobs,
-      computeJobsError,
-      computeJobsLoading,
-      computeJobsObservedAtMs,
-      computeJobsCollectionStale,
-      computeJobsCoverage,
-    ]
+      projectComputeJobsSnapshot(computeSource, {
+        nowMs: Date.now(),
+        historyLimit: 200,
+        cancellationByProvider,
+      }),
+    [computeSource, cancellationByProvider]
   );
 
-  const agentJobs = useAgentJobsStore((state) => state.jobs);
-  const agentJobCount = useAgentJobsStore((state) => state.jobCount);
-  const activeAgentJobCount = useAgentJobsStore((state) => state.activeCount);
-  const terminalAgentJobCount = useAgentJobsStore((state) => state.terminalCount);
-  const agentJobsHistoryComplete = useAgentJobsStore((state) => state.historyComplete);
-  const agentJobsLoading = useAgentJobsStore((state) => state.loading);
-  const agentJobsError = useAgentJobsStore((state) => state.error);
-  const agentJobsObservedAtMs = useAgentJobsStore((state) => state.observedAtMs);
-  const agentJobsCollectionStale = useAgentJobsStore((state) => state.collectionStale);
+  const agentSource = useAgentJobsStore(
+    useShallow((state) => ({
+      jobs: state.jobs,
+      jobCount: state.jobCount,
+      activeCount: state.activeCount,
+      terminalCount: state.terminalCount,
+      historyComplete: state.historyComplete,
+      loading: state.loading,
+      error: state.error,
+      observedAtMs: state.observedAtMs,
+      collectionStale: state.collectionStale,
+    }))
+  );
   const refreshAgentJobs = useAgentJobsStore((state) => state.refresh);
   const agentJobsSnapshot = useMemo(
-    () =>
-      projectAgentJobsSnapshot(
-        {
-          jobs: agentJobs,
-          jobCount: agentJobCount,
-          activeCount: activeAgentJobCount,
-          terminalCount: terminalAgentJobCount,
-          historyComplete: agentJobsHistoryComplete,
-          loading: agentJobsLoading,
-          error: agentJobsError,
-          observedAtMs: agentJobsObservedAtMs,
-          collectionStale: agentJobsCollectionStale,
-        },
-        { nowMs: Date.now() }
-      ),
-    [
-      activeAgentJobCount,
-      agentJobCount,
-      agentJobs,
-      agentJobsError,
-      agentJobsHistoryComplete,
-      agentJobsLoading,
-      agentJobsObservedAtMs,
-      agentJobsCollectionStale,
-      terminalAgentJobCount,
-    ]
+    () => projectAgentJobsSnapshot(agentSource, { nowMs: Date.now() }),
+    [agentSource]
   );
   const jobsSnapshot = useMemo(
     () =>
@@ -523,18 +431,13 @@ export function useJobsSidebar({
   const latestJobs = useRef(jobsSnapshot);
   latestJobs.current = jobsSnapshot;
   const observationEpoch = useRef(0);
-  const latestBinding = useRef<ObservationBinding>([
+  const currentBinding: ObservationBinding = [
     hostedWorkspaceId,
     managedOperationsSnapshot.scopeId,
     managedOperationsSnapshot.ownerInstanceId,
-    activeView,
-  ]);
-  latestBinding.current = [
-    hostedWorkspaceId,
-    managedOperationsSnapshot.scopeId,
-    managedOperationsSnapshot.ownerInstanceId,
-    activeView,
   ];
+  const latestBinding = useRef(currentBinding);
+  latestBinding.current = currentBinding;
 
   const pendingStopObservations = useRef<PendingStopObservation[]>([]);
   const retireObservations = useCallback((reason: 'surface_closed' | 'runtime_changed') => {
@@ -739,9 +642,6 @@ export function useJobsSidebar({
       };
     }
   }, [includeNativeJobs]);
-  useEffect(() => {
-    if (activeView !== 'jobs') retireObservations('surface_closed');
-  }, [activeView, retireObservations]);
   useEffect(() => {
     retireObservations('runtime_changed');
   }, [
@@ -1169,47 +1069,22 @@ export function useJobsSidebar({
   }, [importingRecordedRun]);
 
   useEffect(() => {
-    if (!attachRuntime || !isDesktopRuntime()) return;
-    return managedOperations.attach(managedOperationsRuntimeSource);
-  }, [attachRuntime]);
-  useEffect(() => {
-    if (!attachRuntime || !isHostedBrowserRuntime() || !hostedWorkspaceId) return;
-    return managedOperations.attach(createHostedManagedOperationsRuntimeSource(hostedWorkspaceId));
-  }, [attachRuntime, hostedWorkspaceId]);
-  useEffect(() => {
     if (!isDesktopRuntime()) return;
-    const retire = () => {
-      retireObservations('runtime_changed');
-      if (attachRuntime) {
-        useComputeJobsStore.getState().invalidateRuntime();
-        useAgentJobsStore.getState().invalidateRuntime();
-      }
-    };
-    const refresh = () =>
-      void Promise.all([
-        refreshComputeJobs({ limit: 200 }),
-        refreshComputeProviders(),
-        refreshAgentJobs(),
-      ]);
-
-    const unsubscribe = platform().on('sidecar:status', (status) => {
-      retire();
-      if (attachRuntime && status === 'ready') refresh();
-    });
-    if (attachRuntime) refresh();
+    const retire = () => retireObservations('runtime_changed');
+    const unsubscribe = platform().on('sidecar:status', retire);
     return () => {
       unsubscribe();
       retire();
     };
-  }, [attachRuntime, refreshAgentJobs, refreshComputeJobs, refreshComputeProviders, retireObservations]);
+  }, [retireObservations]);
   useEffect(() => {
-    if (!isDesktopRuntime() || activeView !== 'jobs') return;
+    if (!isDesktopRuntime()) return;
     const refresh = () =>
       void Promise.all([refreshComputeJobs({ limit: 200 }), refreshAgentJobs()]);
     refresh();
     const timer = window.setInterval(refresh, 5_000);
     return () => window.clearInterval(timer);
-  }, [activeView, refreshAgentJobs, refreshComputeJobs]);
+  }, [refreshAgentJobs, refreshComputeJobs]);
 
   return {
     jobsSnapshot,

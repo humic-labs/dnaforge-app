@@ -84,7 +84,7 @@ const grch38Shell: PreparedReferenceAssemblyEntryV1 = {
 
 function PickerHarness() {
   const [open, setOpen] = useState(true);
-  return <ReferenceGenomePicker open={open} onClose={() => setOpen(false)} />;
+  return open ? <ReferenceGenomePicker onClose={() => setOpen(false)} /> : null;
 }
 
 describe('ReferenceGenomePicker cold hosted open', () => {

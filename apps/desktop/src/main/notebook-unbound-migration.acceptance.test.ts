@@ -1,6 +1,6 @@
 /** @vitest-environment node */
 import { EventEmitter } from 'node:events';
-import { mkdtemp, mkdir, readFile, readdir, realpath, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type Database from 'better-sqlite3';
@@ -12,16 +12,11 @@ const state = vi.hoisted(() => ({
   bridge: null as PlatformBridge | null,
   handlers: new Map<string, (...args: unknown[]) => unknown>(),
 }));
-vi.mock('electron', () => ({
-  ipcRenderer: {
-    invoke: (channel: string, ...args: unknown[]) =>
-      state.handlers.get(channel)!({ sender }, ...args),
-  },
-  ipcMain: {
-    handle: vi.fn((channel: string, handler: (...args: unknown[]) => unknown) => {
-      state.handlers.set(channel, handler);
-    }),
-  },
+vi.mock('electron', async () => ({
+  ...(await import('../test/fixtures/native-invoke-transport')).createNativeInvokeTransport(
+    state.handlers,
+    () => sender
+  ),
   app: { getPath: vi.fn(() => '/tmp'), getVersion: vi.fn(() => '1.0.0'), exit: vi.fn() },
   dialog: { showErrorBox: vi.fn() },
 }));
@@ -39,15 +34,9 @@ import { createTestDb } from './__tests__/test-db';
 import { ensureSchema } from './schema';
 import { registerDatabaseHandlers } from './ipc/database';
 import { createClient } from '../shared/ipc-contract';
-import { dbContract } from '../shared/ipc/db.contract';
-import { createLimsBridgeForDb } from './__tests__/lims-bridge-for-db';
+import { createNativeNotebookReconciliationBridge } from './__tests__/native-notebook-reconciliation-bridge';
 import { registerLimsIpcHandlers } from './lims';
 import { workspaceMutationCapabilities } from './ipc/workspace-mutation-capability';
-import {
-  acquireWorkspaceMutationShared,
-  workspaceMutationRootIdentity,
-} from './workspace-sync-mutation-lease';
-import { discoverWorkspaceArtifacts } from './workspace-artifact-discovery';
 import { reconcileMountedWorkspaceRoot } from '../services/mounted-workspace-reconcile';
 import { registerNotebookEntityAdapter } from '../db/entity-substrate/notebook-adapter';
 import { notebookPackagePaths } from '../db/notebook-package';
@@ -79,11 +68,6 @@ beforeEach(async () => {
   state.handlers.clear();
   registerDatabaseHandlers(() => state.db!);
   registerLimsIpcHandlers();
-  const invoke = async (channel: string, ...args: unknown[]) => {
-    const handler = state.handlers.get(channel);
-    if (!handler) throw new Error(`Missing production handler ${channel}`);
-    return handler({ sender }, ...args);
-  };
   const registeredProjects = createRegisteredProjectAuthority({ db: () => state.db! });
   native = createNativeNotebookWorkingCopies({
     db: () => state.db!,
@@ -102,61 +86,11 @@ beforeEach(async () => {
     {} as MarkdownNotebookImporter,
     async () => {}
   );
-  const lims = createLimsBridgeForDb(state.db);
+  const bridge = createNativeNotebookReconciliationBridge(state.db, sender.id);
   state.bridge = {
-    runtime: 'electron',
-    db: {
-      ...createClient(dbContract),
-      select: (sql: string, params?: unknown[]) => invoke('db:select', sql, params),
-      execute: (sql: string, params?: unknown[]) => invoke('db:execute', sql, params),
-      bindCatalogEntityFile: (request: unknown, token?: string) =>
-        invoke('db:bindCatalogEntityFile', request, token),
-    },
-    fs: {
-      recoverNotebookPackageRenameIfNeededInMain: async () => null,
-      exists: async (path: string) =>
-        stat(path).then(
-          () => true,
-          () => false
-        ),
-      readTextFile: (path: string) => readFile(path, 'utf8'),
-      stat: async (path: string) => {
-        const result = await stat(path);
-        return { size: result.size, mtime: result.mtimeMs };
-      },
-      readDir: async (path: string) =>
-        (await readdir(path, { withFileTypes: true })).map((entry) => ({
-          name: entry.name,
-          isDirectory: entry.isDirectory(),
-          isFile: entry.isFile(),
-          isSymbolicLink: entry.isSymbolicLink(),
-        })),
-      beginWorkspaceMutation: async (workspaceRoot: string, parentToken?: string) => {
-        const rootIdentity = workspaceMutationRootIdentity(workspaceRoot);
-        if (parentToken) {
-          const token = workspaceMutationCapabilities.issueReentry(
-            parentToken,
-            sender.id,
-            rootIdentity
-          );
-          if (!token) throw new Error('Invalid fixture mutation reentry');
-          return token;
-        }
-        const release = await acquireWorkspaceMutationShared(workspaceRoot);
-        return workspaceMutationCapabilities.issue(sender.id, rootIdentity, release);
-      },
-      endWorkspaceMutation: async (token: string) => {
-        workspaceMutationCapabilities.release(token, sender.id);
-      },
-    },
-    workspace: { discoverArtifacts: discoverWorkspaceArtifacts },
+    ...bridge,
+    fs: { ...bridge.fs, recoverNotebookPackageRenameIfNeededInMain: async () => null },
     notebook: createClient(notebookContract),
-    lims: {
-      ...lims,
-      registerEntity: (...args: unknown[]) => invoke('lims:registerEntity', ...args),
-      updateEntity: (...args: unknown[]) => invoke('lims:updateEntity', ...args),
-      archiveEntity: (...args: unknown[]) => invoke('lims:archiveEntity', ...args),
-    },
   } as unknown as PlatformBridge;
   registerNotebookEntityAdapter();
   legacyPath = join(root, title + '.wpnote.json');

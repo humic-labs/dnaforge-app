@@ -1,3 +1,4 @@
+import { persistedHistoryRow } from '../../test/fixtures/chat-conversation';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -30,19 +31,6 @@ function ConnectedHistory({ anchor, input }: { anchor: HTMLElement; input: HTMLT
   );
 }
 
-function storedRow(id: string, title: string, pinned = 0, updatedAt = 1) {
-  return {
-    id,
-    title,
-    pinned,
-    workspace_path: `/${id}`,
-    provider: null,
-    model: null,
-    created_at: 1,
-    updated_at: updatedAt,
-  };
-}
-
 function renderHistory() {
   const anchor = document.createElement('div');
   const input = document.createElement('textarea');
@@ -62,15 +50,16 @@ describe('history readiness uses the actual shared read owner  H3)', () => {
   beforeEach(() => {
     resetUseChatConversationHarness();
     vi.mocked(db.getConversationHistory).mockReset().mockResolvedValue([]);
-    vi.mocked(db.updateConversation).mockReset().mockResolvedValue(undefined);
-    vi.mocked(db.toggleConversationPinned).mockReset().mockResolvedValue(true);
   });
   afterEach(cleanup);
 
   it('renders an actual first-read rejection and recovers from visible Retry without claiming empty or changing the pane/draft', async () => {
     vi.mocked(db.getConversationHistory)
       .mockRejectedValueOnce(new Error('private history read detail'))
-      .mockResolvedValueOnce([storedRow('a', 'Persisted A'), storedRow('b', 'Persisted B')]);
+      .mockResolvedValueOnce([
+        persistedHistoryRow('a', 'Persisted A'),
+        persistedHistoryRow('b', 'Persisted B'),
+      ]);
     const draft = { text: 'Keep this unsent draft', attachments: [], references: [] };
     useChatStore.setState({
       currentConversationId: 'b',
@@ -109,7 +98,10 @@ describe('history readiness uses the actual shared read owner  H3)', () => {
   });
 
   it('keeps cached rows and real action mutations through refresh rejection, then Retry cannot seize a newer selection', async () => {
-    const saved = [storedRow('a', 'Confirmed A', 0, 1), storedRow('b', 'Confirmed B', 0, 2)];
+    const saved = [
+      persistedHistoryRow('a', 'Confirmed A', 0, 1),
+      persistedHistoryRow('b', 'Confirmed B', 0, 2),
+    ];
     vi.mocked(db.getConversationHistory).mockResolvedValueOnce(saved);
     await useChatStore.getState().loadConversations();
     useChatStore.setState({

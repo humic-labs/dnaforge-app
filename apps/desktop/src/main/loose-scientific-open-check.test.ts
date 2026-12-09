@@ -21,7 +21,7 @@ import {
   extensionForPath,
 } from '../features/sequence/indexed-genome-paths';
 import { HARD_CAP_BYTES } from '../shared/oversized-guard';
-import { createTestDb } from './__tests__/test-db';
+import { createSchemaTestDb } from './__tests__/schema-test-db';
 import { registerWorkspaceFileInDb } from './catalog-entity-registration';
 import { ensureWorkspaceOwnerInDb } from './catalog-projection-commands';
 import { createDocumentOpenSource } from './document-open-source';
@@ -32,7 +32,6 @@ import {
 } from './loose-scientific-open-check';
 import * as nativeIndexerProcess from './reference-assets/dna-indexer-process';
 import { resolveDnaIndexerHelperPath } from './reference-assets/local-reference-asset-authority';
-import { ensureSchema } from './schema';
 
 const runtime = vi.hoisted(() => ({ state: 'ready', generation: 1 }));
 vi.mock('./sidecar-session-runtime', () => ({
@@ -67,11 +66,10 @@ const gff = '##gff-version 3\ntoy\tsynthetic\tgene\t1\t4\t.\t+\t.\tID=test\n';
 const badGff = '##gff-version 3\ntoy\tsynthetic\tgene\t4\t1\t.\t+\t.\tID=test\n';
 
 let root: string;
-let db: ReturnType<typeof createTestDb>;
+let db: ReturnType<typeof createSchemaTestDb>;
 beforeAll(async () => {
   root = await realpath(await mkdtemp(join(tmpdir(), 'dnaforge-loose-open-test-')));
-  db = createTestDb();
-  ensureSchema(db, ':memory:');
+  db = createSchemaTestDb();
   ensureWorkspaceOwnerInDb(db, root);
 });
 afterEach(() => {

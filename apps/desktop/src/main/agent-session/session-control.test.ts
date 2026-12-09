@@ -1,15 +1,13 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { createTestDb } from '../__tests__/test-db';
-import { ensureSchema } from '../schema';
+import { createSchemaTestDb } from '../__tests__/schema-test-db';
 import { forkConversation } from './session-control';
 
 describe('conversation fork controls', () => {
-  let db: ReturnType<typeof createTestDb>;
+  let db: ReturnType<typeof createSchemaTestDb>;
 
   beforeEach(() => {
-    db = createTestDb();
-    ensureSchema(db, ':memory:');
+    db = createSchemaTestDb();
   });
 
   it('forks the canonical transcript and references without changing its parent', () => {

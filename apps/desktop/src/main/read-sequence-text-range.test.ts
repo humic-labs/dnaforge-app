@@ -13,11 +13,10 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MAX_SEQUENCE_TEXT_RANGE_BYTES } from '../shared/sequence-text-range';
-import { createTestDb } from './__tests__/test-db';
+import { createSchemaTestDb } from './__tests__/schema-test-db';
 import { ensureWorkspaceOwnerInDb } from './catalog-projection-commands';
 import { createDocumentOpenSource } from './document-open-source';
 import { readSequenceTextRange, readSequenceTextSourceRevision } from './read-sequence-text-range';
-import { ensureSchema } from './schema';
 
 vi.mock('electron', () => ({
   app: { getPath: (name: string) => (name === 'home' ? homedir() : tmpdir()) },
@@ -33,7 +32,7 @@ describe('sequence text range reader', () => {
   let root: string;
   let workspaceRoot: string;
   let path: string;
-  let db: ReturnType<typeof createTestDb>;
+  let db: ReturnType<typeof createSchemaTestDb>;
 
   beforeEach(async () => {
     root = await realpath(await mkdtemp(join(tmpdir(), 'dnaforge-sequence-range-')));
@@ -47,8 +46,7 @@ describe('sequence text range reader', () => {
     } finally {
       await handle.close();
     }
-    db = createTestDb();
-    ensureSchema(db, ':memory:');
+    db = createSchemaTestDb();
     ensureWorkspaceOwnerInDb(db, workspaceRoot);
   });
 

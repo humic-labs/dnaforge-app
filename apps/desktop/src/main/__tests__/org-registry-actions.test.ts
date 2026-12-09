@@ -8,7 +8,6 @@ vi.mock('../org-registry-sync-client', () => ({
 vi.mock('../auth/session-store', () => ({ getActiveStoredSession: vi.fn() }));
 vi.mock('../org-registry-sync-worker', () => ({ syncOrganizationRegistry: vi.fn() }));
 
-import { ensureSchema } from '../schema';
 import { createOrganizationRegistryActionHandlers } from '../org-registry-actions';
 import {
   readOrgRegistrySyncDetails,
@@ -16,7 +15,7 @@ import {
 } from '../org-registry-sync-cache';
 import { seedOrgRegistrySnapshot } from './org-registry-snapshot-fixture';
 import type { OrganizationRegistryClient } from '../org-registry-sync-client';
-import { createTestDb } from './test-db';
+import { createSchemaTestDb } from './schema-test-db';
 
 const ORG = '20000000-0000-4000-8000-000000000001';
 const ACCOUNT = '10000000-0000-4000-8000-000000000001';
@@ -54,8 +53,7 @@ function remoteClient(): OrganizationRegistryClient {
 }
 
 beforeEach(() => {
-  db = createTestDb();
-  ensureSchema(db, ':memory:');
+  db = createSchemaTestDb();
 });
 
 afterEach(() => db?.close());

@@ -7,7 +7,6 @@ import { dirname, join } from 'node:path';
 import type Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MANAGED_WORKSPACE_MARKER } from '../../shared/workspace-git-types';
-import { ensureSchema } from '../schema';
 import { initManagedRepo } from '../workspace-git';
 import { recordWorkspaceSyncReplicaFiles } from '../workspace-sync-replica-files';
 import {
@@ -15,7 +14,8 @@ import {
   buildWorkspaceSyncUploadCapture,
   previewWorkspaceSyncUpload,
 } from '../workspace-sync-snapshotter';
-import { createTestDb, insertWorkspaceRow } from './test-db';
+import { createSchemaTestDb } from './schema-test-db';
+import { insertWorkspaceRow } from './test-db';
 
 const workspaceUuid = 'membership-project';
 const storagePolicy = {
@@ -37,8 +37,7 @@ describe('workspace sync membership acceptance', () => {
     fixtureRoot = await mkdtemp(join(tmpdir(), 'dnaforge-sync-membership-'));
     root = join(fixtureRoot, 'project');
     await mkdir(root);
-    db = createTestDb();
-    ensureSchema(db, ':memory:');
+    db = createSchemaTestDb();
     insertWorkspaceRow(db, 'Membership project', root, 1, {
       id: 1,
       repo_uuid: workspaceUuid,

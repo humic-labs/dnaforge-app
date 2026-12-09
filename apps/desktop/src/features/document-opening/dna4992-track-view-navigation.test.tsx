@@ -159,7 +159,6 @@ describe(' saved view completion preserves later navigation', () => {
       const onClose = vi.fn();
       render(
         <ReferenceGenomePicker
-          open
           backgroundFileOpen
           backgroundFileOpenRequestId={requestId}
           onClose={onClose}
@@ -192,7 +191,6 @@ describe(' saved view completion preserves later navigation', () => {
     const requestId = pendingGenomeViewFileOpen()!.id;
     render(
       <ReferenceGenomePicker
-        open
         backgroundFileOpen
         backgroundFileOpenRequestId={requestId}
         onClose={() => {}}

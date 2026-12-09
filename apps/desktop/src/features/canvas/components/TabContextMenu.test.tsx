@@ -84,14 +84,7 @@ describe('TabContextMenu workspace reveal', () => {
   }
 
   beforeEach(() => {
-    useWorkspaceStore.setState({
-      folders: [],
-      activeWorkspaceFile: null,
-      expandedPaths: new Set(),
-      selectedPath: null,
-      isLoading: false,
-      error: null,
-    });
+    useWorkspaceStore.setState(useWorkspaceStore.getInitialState(), true);
     setPanelTabs([{ id: 'tab-1', type: 'page', entityId: 'page-1', label: 'Notebook' }]);
   });
 

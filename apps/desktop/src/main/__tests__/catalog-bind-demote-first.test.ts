@@ -1,11 +1,10 @@
 import '../../test/fixtures/database-electron';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import type Database from 'better-sqlite3';
-import { createTestDb } from './test-db';
+import { createSchemaTestDb } from './schema-test-db';
 
 vi.mock('../analytics', () => ({ trackEvent: vi.fn() }));
 
-import { ensureSchema } from '../schema';
 
 let db: Database.Database | null = null;
 afterEach(() => {
@@ -27,8 +26,7 @@ function seedEntityWithCurrent(d: Database.Database, entityId: string, path: str
 
 describe(' S4 — demote-first under v17 one-current index', () => {
   it('upserting a second current BEFORE demoting violates the unique index (B2 RED)', () => {
-    db = createTestDb();
-    ensureSchema(db, ':memory:');
+    db = createSchemaTestDb();
     seedEntityWithCurrent(db, 'e1', '/ws/notebooks/A');
 
     expect(() => {
@@ -43,8 +41,7 @@ describe(' S4 — demote-first under v17 one-current index', () => {
   });
 
   it('demoting the prior current THEN upserting the new current succeeds (S4 GREEN)', () => {
-    db = createTestDb();
-    ensureSchema(db, ':memory:');
+    db = createSchemaTestDb();
     seedEntityWithCurrent(db, 'e1', '/ws/notebooks/A');
 
     db.prepare(`UPDATE catalog_entity_files SET status = 'historical' WHERE path = ?`).run(

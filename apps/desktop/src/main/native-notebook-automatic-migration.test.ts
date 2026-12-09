@@ -21,8 +21,7 @@ vi.mock('electron', () => ({
   dialog: { showErrorBox: vi.fn() },
 }));
 
-import { createTestDb } from './__tests__/test-db';
-import { ensureSchema } from './schema';
+import { createSchemaTestDb } from './__tests__/schema-test-db';
 import { createNativeNotebookWorkingCopies } from './native-notebook-working-copies';
 import { bindCatalogEntityFileInDb } from './catalog-file-binding';
 import { notebookPackagePaths, parseNotebookPackageDocument } from '../db/notebook-package';
@@ -38,8 +37,7 @@ beforeEach(async () => {
   directory = await realpath(await mkdtemp(join(tmpdir(), 'dnaforge-auto-notebook-')));
   root = join(directory, 'project');
   await mkdir(root);
-  db = createTestDb();
-  ensureSchema(db, ':memory:');
+  db = createSchemaTestDb();
   db.prepare('INSERT INTO workspaces(id,name,path,created_at)VALUES(7,?,?,1)').run(
     'Notebook migration',
     root
@@ -47,7 +45,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  db.close();
+  db?.close();
   await rm(directory, { recursive: true, force: true });
 });
 

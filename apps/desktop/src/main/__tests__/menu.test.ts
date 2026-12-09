@@ -152,6 +152,35 @@ describe('buildMenu — app accelerators', () => {
     expect(capturedTemplate).not.toBeNull();
   });
 
+  describe('File > Import menu', () => {
+    it('nests Import entries under a File menu', () => {
+      const file = capturedTemplate!.find((item) => item.label === 'File');
+      expect(file).toBeTruthy();
+      expect(findByLabel(file!.submenu ?? [], 'Import Files...')).toBeTruthy();
+      expect(findByLabel(file!.submenu ?? [], 'Import Folder...')).toBeTruthy();
+      expect(findByLabel(file!.submenu ?? [], 'Bulk Import Registry Records...')).toBeTruthy();
+    });
+
+    it('assigns the Open shortcut to external previews', () => {
+      const item = findByLabel(capturedTemplate!, 'Open Files…');
+      expect(item?.accelerator).toBe('CmdOrCtrl+O');
+      expect(findByLabel(capturedTemplate!, 'Import Files...')?.accelerator).toBeUndefined();
+      item!.click!();
+      expect(send).toHaveBeenCalledWith('menu:open-files');
+    });
+
+    it.each([
+      ['Import Files...', 'menu:import-files'],
+      ['Import Folder...', 'menu:import-folder'],
+      ['Bulk Import Registry Records...', 'menu:import-registry-records'],
+    ])('"%s" fires %s', (label, channel) => {
+      const item = findByLabel(capturedTemplate!, label);
+      expect(item).toBeTruthy();
+      item!.click!();
+      expect(send).toHaveBeenCalledWith(channel);
+    });
+  });
+
   it('binds Cmd/Ctrl-N to "New Chat" → menu:new-chat', () => {
     const item = findByLabel(capturedTemplate!, 'New Chat');
     expect(item).toBeTruthy();

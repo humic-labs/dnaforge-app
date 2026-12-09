@@ -22,8 +22,7 @@ vi.mock('electron', () => ({
   dialog: { showErrorBox: vi.fn() },
 }));
 
-import { createTestDb } from './__tests__/test-db';
-import { ensureSchema } from './schema';
+import { createSchemaTestDb } from './__tests__/schema-test-db';
 import { createNativeNotebookWorkingCopies } from './native-notebook-working-copies';
 import { bindCatalogEntityFileInDb } from './catalog-file-binding';
 import { notebookPackagePaths } from '../db/notebook-package';
@@ -63,8 +62,7 @@ vi.mock('./ipc/database', () => ({ getDb: () => db }));
 beforeEach(async () => {
   directory = await realpath(await mkdtemp(join(tmpdir(), 'dna4992-notebook-resources-')));
   profile = join(directory, 'profile');
-  db = createTestDb();
-  ensureSchema(db, ':memory:');
+  db = createSchemaTestDb();
   const project = await createEmptyManagedWorkspace(projectName, {
     db,
     managedRootDir: join(directory, 'managed-workspaces'),

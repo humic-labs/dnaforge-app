@@ -8,8 +8,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createTestDb, insertWorkspaceRow } from './__tests__/test-db';
-import { ensureSchema } from './schema';
+import { createSchemaTestDb } from './__tests__/schema-test-db';
+import { insertWorkspaceRow } from './__tests__/test-db';
 import { createNativeCatalogDatabase } from './native-catalog-repository';
 import { createPrimerBindingOwnershipStore } from '../shared/primer-artifacts/primer-binding-ownership';
 import {
@@ -34,8 +34,7 @@ let root: string;
 let manifest: NativeWorkspaceManifest;
 
 beforeEach(() => {
-  db = createTestDb();
-  ensureSchema(db, ':memory:');
+  db = createSchemaTestDb();
   root = realpathSync(mkdtempSync(join(tmpdir(), 'catalog-association-authority-')));
   mkdirSync(join(root, '.forge'));
   mkdirSync(join(root, 'Records'));
@@ -48,7 +47,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  db.close();
+  db?.close();
   rmSync(root, { recursive: true, force: true });
 });
 

@@ -16,14 +16,7 @@ mockUUID();
 
 beforeEach(() => {
   resetCanvasStore();
-  useWorkspaceStore.setState({
-    folders: [],
-    activeWorkspaceFile: null,
-    expandedPaths: new Set(),
-    selectedPath: null,
-    isLoading: false,
-    error: null,
-  });
+  useWorkspaceStore.setState(useWorkspaceStore.getInitialState(), true);
 });
 
 describe('get_workspace tool', () => {

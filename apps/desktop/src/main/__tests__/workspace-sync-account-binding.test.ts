@@ -44,14 +44,14 @@ vi.mock('../ipc/workspace-git', () => ({
   managedRootDir: actionBoundaryMocks.managedRootDir,
 }));
 
-import { ensureSchema } from '../schema';
 import { createDesktopSyncClient } from '../desktop-sync-client';
 import {
   createWorkspaceSyncClaimClient,
   setWorkspaceSyncEnabled,
   type WorkspaceSyncActionRuntime,
 } from '../workspace-sync-actions';
-import { createTestDb, insertWorkspaceRow } from './test-db';
+import { createSchemaTestDb } from './schema-test-db';
+import { insertWorkspaceRow } from './test-db';
 
 const ACCOUNT_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const ACCOUNT_B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
@@ -126,8 +126,7 @@ describe('workspace sync account binding across credential renewal ', () => {
   const performRefresh = vi.fn<() => Promise<DesktopAuthRefreshOutcome>>();
 
   beforeEach(() => {
-    db = createTestDb();
-    ensureSchema(db, ':memory:');
+    db = createSchemaTestDb();
     insertWorkspaceRow(db, 'Project A', '/managed/workspace-a/repo', 100, {
       id: 1,
       repo_uuid: 'workspace-a',

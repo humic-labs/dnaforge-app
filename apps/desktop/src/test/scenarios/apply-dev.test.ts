@@ -2577,14 +2577,7 @@ describe('registered DevPanel scenario replay', () => {
 
     _resetToolboxState();
     useCanvasStore.getState().reset();
-    useWorkspaceStore.setState({
-      folders: [],
-      activeWorkspaceFile: null,
-      expandedPaths: new Set(),
-      selectedPath: null,
-      isLoading: false,
-      error: null,
-    });
+    useWorkspaceStore.setState(useWorkspaceStore.getInitialState(), true);
     useChatStore.setState({
       messages: [],
       conversations: [],

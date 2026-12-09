@@ -1,9 +1,4 @@
-import type { ReactNode } from 'react';
 import { vi } from 'vitest';
-import type {
-  InlineReferencePart,
-  InlineTextDocument,
-} from '../features/ai/references/inline/types';
 import type { AgentSdkDetectionShape } from '../shared/agent-runtime-ipc';
 
 function createChatSettings() {
@@ -124,6 +119,16 @@ function createChatSettings() {
   };
 }
 
+const { createEmptyChatState, EMPTY_CONV_STATE } = await vi.hoisted(
+  () => import('../features/ai/orchestration/chat-store-types')
+);
+
+function createViewChatState() {
+  const state = createEmptyChatState();
+  state.conversationHistoryRead = { status: 'ready', hasLoaded: true };
+  return state;
+}
+
 const {
   mockChatState,
   mockAISettingsState,
@@ -167,62 +172,7 @@ const {
   mockOpenStructureFile: vi.fn(),
   mockSetEntityReferenceWorkspaceRootPathIfMissing: vi.fn(),
   mockChatState: {
-    messages: [] as Array<{
-      id: string;
-      turnId?: string | null;
-      role: 'user' | 'assistant' | 'tool' | 'activity';
-      content: string;
-      createdAt: number;
-      toolName?: string | null;
-      toolCallId?: string | null;
-    }>,
-    turns: {} as Record<
-      string,
-      {
-        id: string;
-        conversationId: string;
-        routeKind: string;
-        hostId: string;
-        provider: string | null;
-        model: string | null;
-        transport: string | null;
-        authorityProfileId: string | null;
-        permissionMode: string | null;
-        routeSnapshotJson: string;
-        status: 'running' | 'completed' | 'stopped' | 'failed' | 'cancelled' | 'interrupted';
-        terminalReason: string | null;
-        error: string | null;
-        startedAt: number;
-        completedAt: number | null;
-      }
-    >,
-    activeTurnId: null as string | null,
-    conversations: [],
-    conversationHistoryRead: {
-      status: 'ready' as 'idle' | 'loading' | 'ready' | 'error',
-      hasLoaded: true,
-    },
-    currentConversationId: null as string | null,
-    isLoading: false,
-    isStreaming: false,
-    error: null,
-    queuedMessages: [] as Array<{
-      id: string;
-      content: string;
-      workspacePath: string | null;
-      referenceIds: string[];
-      createdAt: number;
-    }>,
-    pendingMessage: null,
-    pendingDraft: null as {
-      conversationId?: string | null;
-      text?: string;
-      references: Array<{ id: string }>;
-    } | null,
-    composerDrafts: new Map(),
-    streamingBlocks: [],
-
-    _convStates: new Map<string, unknown>(),
+    ...createViewChatState(),
     sendMessage: vi.fn(),
     advanceQueueThrough: vi.fn(),
     newConversation: vi.fn(),
@@ -289,28 +239,9 @@ export function getFullChatViewHarness(): typeof fullChatViewHarness {
   return fullChatViewHarness;
 }
 
-vi.mock('../features/ai/hooks/useChat', () => {
-  type UseChatStoreMock = {
-    (selector?: (state: typeof mockChatState) => unknown): unknown;
-    getState: () => typeof mockChatState;
-  };
-  const useChatStore = vi.fn((selector?: (state: typeof mockChatState) => unknown) =>
-    selector ? selector(mockChatState) : mockChatState
-  ) as unknown as UseChatStoreMock;
-  useChatStore.getState = () => mockChatState;
-  return {
-    useChatStore,
-    EMPTY_CONV_STATE: {
-      messages: [],
-      turns: {},
-      activeTurnId: null,
-      streamingBlocks: [],
-      isLoading: false,
-      isStreaming: false,
-      error: null,
-      queuedMessages: [],
-    },
-  };
+vi.mock('../features/ai/hooks/useChat', async () => {
+  const { create } = await import('zustand');
+  return { useChatStore: create(() => mockChatState), EMPTY_CONV_STATE };
 });
 
 vi.mock('../features/ai/settings', () => ({
@@ -367,90 +298,6 @@ vi.mock('../commands', () => ({
   useCommandRegistry: () => ({ dispatchCommand: mockDispatchCommand }),
 }));
 
-vi.mock('./chat', async () => ({
-  ChatPermissionPickers: (await import('./chat/ChatPermissionPickers')).ChatPermissionPickers,
-  CopyButton: (await import('./chat/CopyButton')).CopyButton,
-  CopyThreadButton: (await import('./chat/CopyThreadButton')).CopyThreadButton,
-  sanitizeAssistantArtifactMetadata: (
-    await import('../features/ai/orchestration/assistant-artifact-prose')
-  ).sanitizeAssistantArtifactMetadata,
-  ThinkingLabel: () => <span>Thinking</span>,
-  StreamingCursor: () => <span data-testid="streaming-cursor" />,
-  FilePill: ({ file }: { file: { name: string } }) => <span>{file.name}</span>,
-  FormattedMessage: ({
-    content,
-    references,
-    referenceIds,
-    referenceResolution,
-    referenceQueryState,
-    document,
-    renderInlineReference,
-  }: {
-    content: string;
-    references?: Map<string, { id: string; display_label: string }>;
-    referenceIds?: string[];
-    referenceResolution?: Map<string, 'loading' | 'resolved' | 'absent' | 'unavailable'>;
-    referenceQueryState?: 'resolved' | 'unavailable';
-    document?: InlineTextDocument;
-    renderInlineReference?: (part: InlineReferencePart) => ReactNode;
-  }) => (
-    <span>
-      {document?.renderSource ?? content}
-      {document?.parts.map((part) => (
-        <span key={part.key}>{renderInlineReference?.(part)}</span>
-      ))}
-      {(referenceIds ?? [])
-        .filter(
-          (id) =>
-            !document?.parts.some(
-              (part) =>
-                part.state.status === 'resolved' &&
-                'referenceId' in part.state &&
-                part.state.referenceId === id
-            )
-        )
-        .map((id) => {
-          const resolved = references?.get(id);
-          if (resolved) {
-            return (
-              <span key={id} data-testid={`ref-chip-${id}`}>
-                {resolved.display_label}
-              </span>
-            );
-          }
-          return referenceResolution?.get(id) === 'unavailable' ? (
-            <span key={id} data-testid={`ref-chip-unavailable-${id}`}>
-              Reference unavailable
-            </span>
-          ) : referenceResolution?.get(id) === 'absent' ? null : (
-            <span key={id} data-testid={`ref-chip-loading-${id}`}>
-              Loading reference
-            </span>
-          );
-        })}
-      {referenceQueryState === 'unavailable' ? (
-        <span data-testid="message-references-unavailable">Reference unavailable</span>
-      ) : null}
-    </span>
-  ),
-  formatTimeAgo: () => 'now',
-  ToolResultDisplay: ({ toolName }: { toolName: string }) => <div>{toolName}</div>,
-}));
-
-vi.mock('./chat/ReferenceChip', () => ({
-  ReferenceChip: ({
-    reference,
-    onClick,
-  }: {
-    reference: { id: string; display_label: string };
-    onClick?: (reference: unknown) => void;
-  }) => (
-    <button data-testid={`mock-reference-${reference.id}`} onClick={() => onClick?.(reference)}>
-      {reference.display_label}
-    </button>
-  ),
-}));
-
 export const { FullChatView } = await import('./FullChatView');
 export const {
   beginResolvedReferenceRootActivation,
@@ -479,21 +326,7 @@ export function resetFullChatViewHarness(): void {
   localStorage.removeItem('waypoint:ai-history-pinned');
   Element.prototype.scrollIntoView = vi.fn();
   mockSetAssistantRoute.mockClear();
-  mockChatState.messages = [];
-  mockChatState.turns = {};
-  mockChatState.activeTurnId = null;
-  mockChatState.conversations = [];
-  mockChatState.conversationHistoryRead = { status: 'ready', hasLoaded: true };
-  mockChatState.currentConversationId = null;
-  mockChatState.isLoading = false;
-  mockChatState.isStreaming = false;
-  mockChatState.error = null;
-  mockChatState.queuedMessages = [];
-  mockChatState.pendingMessage = null;
-  mockChatState.pendingDraft = null;
-  mockChatState.composerDrafts = new Map();
-  mockChatState.streamingBlocks = [];
-  mockChatState._convStates.clear();
+  Object.assign(mockChatState, createViewChatState());
   mockChatState.sendMessage.mockClear();
   mockChatState.sendMessage.mockResolvedValue('accepted');
   mockChatState.advanceQueueThrough.mockClear();

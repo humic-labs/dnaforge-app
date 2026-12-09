@@ -11,8 +11,7 @@ vi.mock('electron', () => ({
   dialog: { showErrorBox: vi.fn() },
 }));
 
-import { createTestDb } from './__tests__/test-db';
-import { ensureSchema } from './schema';
+import { createSchemaTestDb } from './__tests__/schema-test-db';
 import { createNativeNotebookWorkingCopies } from './native-notebook-working-copies';
 import { createWorkspaceFileRelocator } from './workspace-file-relocation';
 import { NativeDocumentDispatcher } from './native-document-dispatcher';
@@ -38,8 +37,7 @@ beforeEach(async () => {
   profile = join(directory, 'profile');
   await mkdir(root);
   await mkdir(otherRoot);
-  db = createTestDb();
-  ensureSchema(db, ':memory:');
+  db = createSchemaTestDb();
   for (const [id, path] of [
     [7, root],
     [8, otherRoot],
@@ -52,7 +50,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  db.close();
+  db?.close();
   await rm(directory, { recursive: true, force: true });
 });
 

@@ -7,8 +7,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { decodeSequenceDocument } from '@waypoint/sequence-utils';
 import { parseSequencePackageDocument } from '../db/sequence-package';
 import { MOLECULAR_VIEW_MAX_COORDINATE_BYTES } from '../shared/molecular-view';
-import { createTestDb } from './__tests__/test-db';
-import { ensureSchema } from './schema';
+import { createSchemaTestDb } from './__tests__/schema-test-db';
 import { readFileBoundedFromHandle } from './ipc/bounded-file-read';
 import { collectManagedCatalogHeadIndex } from './workspace-git/head-index';
 import {
@@ -27,15 +26,14 @@ vi.mock('./molecular-catalog/inventory-worker', async () => ({
 
 let temp: string;
 let store: string;
-let db: ReturnType<typeof createTestDb>;
+let db: ReturnType<typeof createSchemaTestDb>;
 beforeEach(async () => {
   temp = await mkdtemp(join(tmpdir(), 'source-package-test-'));
   store = join(temp, 'cache');
-  db = createTestDb();
-  ensureSchema(db, ':memory:');
+  db = createSchemaTestDb();
 });
 afterEach(async () => {
-  db.close();
+  db?.close();
   await rm(temp, { recursive: true, force: true });
 });
 

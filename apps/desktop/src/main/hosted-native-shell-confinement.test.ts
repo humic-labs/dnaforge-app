@@ -11,8 +11,8 @@ import {
 import { HostedNativeToolBroker, hostedNativeScratchSegment } from './hosted-native-tool-broker';
 import { withHostedNativeWritablePaths } from './hosted-native-write-admission';
 import { assertSafePath, assertSafeWritablePath } from './ipc/path-allowlist';
-import { createTestDb, insertWorkspaceRow } from './__tests__/test-db';
-import { ensureSchema } from './schema';
+import { createSchemaTestDb } from './__tests__/schema-test-db';
+import { insertWorkspaceRow } from './__tests__/test-db';
 import type { HostedAiNativeToolRequest } from '../shared/hosted-ai-gateway-ipc';
 
 const appPaths = vi.hoisted(() => ({ root: '' }));
@@ -66,8 +66,7 @@ beforeEach(async () => {
   await mkdir(workspace);
   await mkdir(other);
   await mkdir(scratch);
-  db = createTestDb();
-  ensureSchema(db, ':memory:');
+  db = createSchemaTestDb();
   insertWorkspaceRow(db, 'Writable', workspace, 1, { id: 7 });
   insertWorkspaceRow(db, 'Reference', other, 1, { id: 8, access_mode: 'reference' });
   broker = new HostedNativeToolBroker({
@@ -92,7 +91,7 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   await broker.cancelOwner(7);
-  db.close();
+  db?.close();
   await rm(root, { recursive: true, force: true });
 });
 

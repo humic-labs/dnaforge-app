@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, cleanup, waitFor, within, act } from '@testing-library/react';
 import { editFileName } from '../test/file-name-input';
 import { FileBrowser } from './FileBrowser';
+import { useWorkspaceStore } from '../stores/workspaceStore';
 import { fileRelocationOwner } from '../features/workspace/file-relocation';
 import * as sequencePackageProduct from '../features/sequence/sequence-package-product';
 import type { FileEntry } from '../hooks/useFileBrowser';
@@ -187,62 +188,17 @@ vi.mock('../hosted/duplicate-sequence-package', () => packageCopyMocks);
 let mockSharedRole: 'viewer' | 'editor' | null = null;
 vi.mock('../features/workspace-loader/public/use-project-edit-folders', () => ({
   useProjectEditFolders: () =>
-    mockWorkspaceState.folders.map((folder) => ({
+    useWorkspaceStore.getState().folders.map((folder) => ({
       ...folder,
       sharedEditAccess: { kind: 'ready', role: mockSharedRole },
     })),
 }));
 
-let mockWorkspaceState = {
-  folders: [] as Array<{ path: string; name: string; addedAt: number; pinned?: boolean }>,
-  pendingImports: [] as Array<Record<string, unknown>>,
-  activeWorkspaceFile: null as string | null,
-  expandedPaths: new Set<string>(),
-  selectedPath: null as string | null,
-  revealRequestId: 0,
-  revealTargetPath: null as string | null,
-  revealTargetPaths: [] as string[],
-  isLoading: false,
-  error: null as string | null,
-};
-
-const mockRemoveFolder = vi.fn((path: string) => {
-  mockWorkspaceState.folders = mockWorkspaceState.folders.filter((f) => f.path !== path);
-});
-const mockClearWorkspace = vi.fn(() => {
-  mockWorkspaceState.folders = [];
-  mockWorkspaceState.activeWorkspaceFile = null;
-  mockWorkspaceState.expandedPaths = new Set();
-  mockWorkspaceState.selectedPath = null;
-});
-const mockExpandPath = vi.fn((path: string) => {
-  mockWorkspaceState.expandedPaths = new Set([...mockWorkspaceState.expandedPaths, path]);
-});
-const mockCollapsePath = vi.fn((path: string) => {
-  const next = new Set(mockWorkspaceState.expandedPaths);
-  next.delete(path);
-  mockWorkspaceState.expandedPaths = next;
-});
-const mockSetSelectedPath = vi.fn((path: string | null) => {
-  mockWorkspaceState.selectedPath = path;
-});
-const mockRevealPath = vi.fn((path: string) => {
-  mockWorkspaceState.revealRequestId += 1;
-  mockWorkspaceState.revealTargetPath = path;
-  mockWorkspaceState.selectedPath = path;
-});
-
-vi.mock('../stores/workspaceStore', () => ({
-  useWorkspaceStore: vi.fn(() => ({
-    ...mockWorkspaceState,
-    removeFolder: mockRemoveFolder,
-    clearWorkspace: mockClearWorkspace,
-    expandPath: mockExpandPath,
-    collapsePath: mockCollapsePath,
-    setSelectedPath: mockSetSelectedPath,
-    revealPath: mockRevealPath,
-  })),
-}));
+const initialWorkspace = useWorkspaceStore.getInitialState();
+const mockExpandPath = vi.fn(initialWorkspace.expandPath);
+const mockCollapsePath = vi.fn(initialWorkspace.collapsePath);
+const mockSetSelectedPath = vi.fn(initialWorkspace.setSelectedPath);
+const mockRevealPath = vi.fn(initialWorkspace.revealPath);
 
 vi.mock('../utils/environment', () => ({
   isElectron: vi.fn(() => true),
@@ -445,8 +401,8 @@ vi.mock('../hooks/useFileBrowser', () => ({
   },
 }));
 
-function setMockWorkspaceState(updates: Partial<typeof mockWorkspaceState>) {
-  mockWorkspaceState = { ...mockWorkspaceState, ...updates };
+function setMockWorkspaceState(updates: Partial<typeof initialWorkspace>) {
+  act(() => useWorkspaceStore.setState(updates));
 }
 
 function rootTreeItemByPath(path: string): HTMLElement {
@@ -461,18 +417,12 @@ function rootTreeItemByPath(path: string): HTMLElement {
 
 beforeEach(() => {
   mockSharedRole = null;
-  mockWorkspaceState = {
-    folders: [],
-    pendingImports: [],
-    activeWorkspaceFile: null,
-    expandedPaths: new Set(),
-    selectedPath: null,
-    revealRequestId: 0,
-    revealTargetPath: null,
-    revealTargetPaths: [],
-    isLoading: false,
-    error: null,
-  };
+  useWorkspaceStore.setState({
+    expandPath: mockExpandPath,
+    collapsePath: mockCollapsePath,
+    setSelectedPath: mockSetSelectedPath,
+    revealPath: mockRevealPath,
+  });
   vi.clearAllMocks();
   platformMocks.assertFileDocumentsClean.mockReset().mockResolvedValue(undefined);
   fileBrowserMockState.createdEntries.clear();
@@ -494,7 +444,7 @@ beforeEach(() => {
     const isDirectory =
       createdEntry?.isDirectory ??
       (path === '/mock/test/workspace/notes' ||
-        mockWorkspaceState.folders.some((folder) => folder.path === path));
+        useWorkspaceStore.getState().folders.some((folder) => folder.path === path));
     return {
       size: 0,
       isFile: !isDirectory,
@@ -595,6 +545,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   cleanup();
+  useWorkspaceStore.setState(initialWorkspace, true);
   const nativeCalls = platformMocks.relocateEntityFile.mock.calls.length;
   const memoryCalls =
     artifactMocks.recordWorkspaceArtifactFileRenameInProjectMemory.mock.calls.length;

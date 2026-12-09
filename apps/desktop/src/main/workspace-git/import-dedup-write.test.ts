@@ -13,8 +13,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import type Database from 'better-sqlite3';
-import { createTestDb } from '../__tests__/test-db';
-import { ensureSchema } from '../schema';
+import { createSchemaTestDb } from '../__tests__/schema-test-db';
 import {
   importContentIntoWorkspaceRoot,
   importFileIntoWorkspaceRoot,
@@ -32,8 +31,7 @@ describe('importFileIntoWorkspaceRoot dedup modes ', () => {
   const ORIGINAL_REL = join('pUC19', 'pUC19.gb');
 
   beforeEach(async () => {
-    db = createTestDb();
-    ensureSchema(db, ':memory:');
+    db = createSchemaTestDb();
     tmp = mkdtempSync(join(tmpdir(), 'wp-dedup-'));
     managedRoot = join(tmp, 'managed');
     const source = join(tmp, 'ws');

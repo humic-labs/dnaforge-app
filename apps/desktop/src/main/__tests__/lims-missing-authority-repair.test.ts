@@ -13,8 +13,8 @@ import {
 import { MANAGED_SEQUENCE_DOCUMENT_FIELD } from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 import { archiveLimsEntityInDb, registerLimsEntityInDb, restoreLimsEntityInDb } from '../lims';
 import { repairMissingAuthoritySequenceArchives } from '../lims-missing-authority-repair';
-import { ensureSchema } from '../schema';
-import { createTestDb, insertWorkspaceRow } from './test-db';
+import { createSchemaTestDb } from './schema-test-db';
+import { insertWorkspaceRow } from './test-db';
 
 const DEFECT_ACTOR = 'workspace-reconcile-missing-authority';
 
@@ -23,8 +23,7 @@ let root: string;
 let workspaceId: number;
 
 beforeEach(() => {
-  db = createTestDb();
-  ensureSchema(db, ':memory:');
+  db = createSchemaTestDb();
   root = mkdtempSync(join(tmpdir(), 'lims-missing-authority-repair-'));
   workspaceId = Number(
     insertWorkspaceRow(db, 'Repair project', root, 1, {
@@ -35,7 +34,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  db.close();
+  db?.close();
   rmSync(root, { recursive: true, force: true });
 });
 

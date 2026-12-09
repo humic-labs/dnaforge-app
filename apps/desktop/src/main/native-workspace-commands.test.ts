@@ -6,8 +6,8 @@ import { join } from 'node:path';
 import { AjvJsonSchemaValidator } from '@modelcontextprotocol/sdk/validation/ajv-provider.js';
 import type Database from 'better-sqlite3';
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { createTestDb, insertWorkspaceRow } from './__tests__/test-db';
-import { ensureSchema } from './schema';
+import { createSchemaTestDb } from './__tests__/schema-test-db';
+import { insertWorkspaceRow } from './__tests__/test-db';
 import { createNativeWorkspaceCommands } from './native-workspace-commands';
 import { createMountedCatalogSearch } from '../shared/workspace-search-catalog';
 import { searchWorkspaceOutputSchema } from '../features/ai/tools/native-workflow-output-schemas';
@@ -19,8 +19,7 @@ let root: string;
 
 beforeEach(() => {
   root = realpathSync(mkdtempSync(join(tmpdir(), 'native-workspace-search-')));
-  db = createTestDb();
-  ensureSchema(db, ':memory:');
+  db = createSchemaTestDb();
   insertWorkspaceRow(db, 'Admitted', root, 1, { id: 1 });
   db.prepare(
     "INSERT INTO catalog_entities(id,type,name,locator,storage_type,workspace_id,created_at,updated_at) VALUES('sequence-one','sequence','Sample plasmid','entity://fixture/sequence-one','file',1,1,1)"
@@ -31,7 +30,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  db.close();
+  db?.close();
   rmSync(root, { recursive: true, force: true });
 });
 

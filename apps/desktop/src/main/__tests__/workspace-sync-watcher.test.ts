@@ -5,14 +5,13 @@ import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { ensureSchema } from '../schema';
 import {
   computeWorkspaceTreeFingerprint,
   ManagedWorkspaceSyncWatcher,
   ManagedWorkspaceSyncWatcherError,
   type WatchDirectoryCallback,
 } from '../workspace-sync-watcher';
-import { createTestDb } from './test-db';
+import { createSchemaTestDb } from './schema-test-db';
 
 describe('managed workspace sync watcher', () => {
   let db: Database.Database;
@@ -26,8 +25,7 @@ describe('managed workspace sync watcher', () => {
   let clearedIntervals: unknown[];
 
   beforeEach(() => {
-    db = createTestDb();
-    ensureSchema(db, ':memory:');
+    db = createSchemaTestDb();
     seedWorkspace(db, {
       id: 1,
       repoUuid: 'workspace-a',

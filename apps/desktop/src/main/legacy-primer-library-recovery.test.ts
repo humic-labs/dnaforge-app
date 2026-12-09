@@ -3,7 +3,7 @@ import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { createTestDb } from './__tests__/test-db';
+import { createSchemaTestDb } from './__tests__/schema-test-db';
 import {
   acquireWorkspaceSyncDatabaseFence,
   assertRendererDatabaseStatementAllowed,
@@ -11,7 +11,6 @@ import {
   withWorkspaceSyncDatabaseFence,
 } from './workspace-sync-database-fence';
 import { withKnownWorkspacePathsMutationAcrossWorkspaces } from './workspace-sync-mutation-lease';
-import { ensureSchema } from './schema';
 import { recoverLegacyPrimerLibraryInMain } from './legacy-primer-library-recovery';
 import { parsePrimerArtifact } from '../shared/primers/primer-artifact';
 import { readPrimerById } from '../shared/primer-artifacts/primer-repository';
@@ -43,7 +42,7 @@ vi.mock('../shared/primer-artifacts/primer-repository', async (importOriginal) =
     await importOriginal<typeof import('../shared/primer-artifacts/primer-repository')>();
   return { ...actual, readPrimerById: vi.fn(actual.readPrimerById) };
 });
-let db: ReturnType<typeof createTestDb>;
+let db: ReturnType<typeof createSchemaTestDb>;
 let directory: string;
 const sequence = 'ACGTTGCAAGTCCTGATCGATAGCTAGC';
 const insertLegacyPrimers = (from: number, to: number) => {
@@ -69,12 +68,11 @@ const insertLegacyPrimers = (from: number, to: number) => {
 };
 beforeEach(async () => {
   directory = await mkdtemp(join(tmpdir(), 'primer-portable-recovery-'));
-  db = createTestDb();
-  ensureSchema(db, ':memory:');
+  db = createSchemaTestDb();
   insertLegacyPrimers(0, 3);
 });
 afterEach(async () => {
-  db.close();
+  db?.close();
   await rm(directory, { recursive: true, force: true });
 });
 const recover = (

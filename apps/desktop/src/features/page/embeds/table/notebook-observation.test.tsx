@@ -106,7 +106,6 @@ vi.mock('../../../../db/workspace-artifacts', () => ({
   }),
   writeNotebookArtifactSnapshot: (...args: unknown[]) => state.publish(...args),
   renameNotebookArtifactFile: vi.fn(),
-  trashNotebookArtifactForPage: vi.fn(),
 }));
 vi.mock('../../../../db/entity-substrate/notebook-adapter', () => ({
   settlePublishedNotebookProjection: async (input: {

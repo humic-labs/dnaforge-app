@@ -13,7 +13,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@sentry/electron/main', () => ({ captureMessage: vi.fn(), captureException: vi.fn() }));
 
-import { ensureSchema } from '../schema';
 import {
   resolveWorkspaceSyncMergeConflict,
   type WorkspaceSyncReconcileDeps,
@@ -22,7 +21,8 @@ import { reconcileWorkspaceBundles } from '../workspace-sync-reconcile';
 import { recordWorkspaceSyncReplicaFiles } from '../workspace-sync-replica-files';
 import { buildWorkspaceSyncSnapshot } from '../workspace-sync-snapshotter';
 import { commitAllIfDirty } from '../workspace-git';
-import { createTestDb, insertWorkspaceRow } from './test-db';
+import { createSchemaTestDb } from './schema-test-db';
+import { insertWorkspaceRow } from './test-db';
 
 const REMOTE_WORKSPACE_ID = '8a4d99e9-2347-4d04-a447-d3070f7a7f9a';
 const REMOTE_BASE_ID = '54a53fed-2b63-44c8-a26e-b0fb7e1788d2';
@@ -58,8 +58,7 @@ describe('resolving a shared-project merge conflict ', () => {
   let localHead: string;
 
   beforeEach(() => {
-    db = createTestDb();
-    ensureSchema(db, ':memory:');
+    db = createSchemaTestDb();
     temporaryRoot = mkdtempSync(join(tmpdir(), 'dnaforge-merge-resolve-'));
     repo = join(temporaryRoot, 'workspace');
     mkdirSync(repo);
@@ -117,7 +116,7 @@ describe('resolving a shared-project merge conflict ', () => {
   });
 
   afterEach(() => {
-    db.close();
+    db?.close();
     rmSync(temporaryRoot, { recursive: true, force: true });
   });
 

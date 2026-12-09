@@ -22,7 +22,7 @@ export { aggregateMutations } from './store/selectors/getAggregatedMutations';
 
 export { useAlignmentDerivedState } from './hooks/useAlignmentDerivedState';
 
-export { AlignmentDrawerContent, CreateSessionDialog } from './panel';
+export { AlignmentDrawerContent } from './panel/AlignmentDrawerContent';
 
 export {
   alignmentOperationPresenters,

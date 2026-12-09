@@ -94,7 +94,6 @@ interface WorkspaceState {
   bumpFileTreeRefresh: () => void;
   setSelectedPath: (path: string | null) => void;
 
-  saveWorkspace: (filePath: string) => Promise<void>;
   loadWorkspace: (filePath: string) => Promise<void>;
   setActiveWorkspaceFile: (filePath: string | null) => void;
 }
@@ -400,47 +399,6 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 
   setSelectedPath: (path: string | null) => {
     set({ selectedPath: path });
-  },
-
-  saveWorkspace: async (filePath: string) => {
-    const { folders } = get();
-
-    if (isBrowserOnly()) {
-      console.log('[WorkspaceStore] Browser mode - workspace save simulated');
-      set({ activeWorkspaceFile: filePath });
-      return;
-    }
-
-    set({ isLoading: true, error: null });
-
-    try {
-      const workspaceData: WorkspaceFile = {
-        folders: folders.map((f) => ({
-          path: f.path,
-          name: f.name,
-          ...(f.pinned ? { pinned: true } : {}),
-        })),
-        settings: {},
-      };
-
-      const finalPath = filePath.endsWith('.waypoint-workspace')
-        ? filePath
-        : `${filePath}.waypoint-workspace`;
-
-      await platform().fs.writeTextFile(finalPath, JSON.stringify(workspaceData, null, 2));
-
-      set({
-        activeWorkspaceFile: finalPath,
-        isLoading: false,
-      });
-    } catch (err) {
-      console.error('[WorkspaceStore] Failed to save workspace:', err);
-      set({
-        error: err instanceof Error ? err.message : 'Failed to save project',
-        isLoading: false,
-      });
-      throw err;
-    }
   },
 
   loadWorkspace: async (filePath: string) => {

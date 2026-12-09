@@ -29,7 +29,6 @@ vi.mock('../../db/workspace-artifacts', () => ({
   renameNotebookArtifactFile: artifactMocks.renameNotebookArtifactFile,
   resolveNotebookArtifactWorkspaceOwner: artifactMocks.resolveNotebookArtifactWorkspaceOwner,
   writeNotebookArtifactSnapshot: artifactMocks.writeNotebookArtifactSnapshot,
-  trashNotebookArtifactForPage: vi.fn(),
 }));
 
 vi.mock('../../platform', () => ({

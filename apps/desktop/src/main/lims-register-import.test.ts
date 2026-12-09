@@ -11,8 +11,7 @@ vi.mock('../features/lims/operations', () => ({
 }));
 
 import type Database from 'better-sqlite3';
-import { createTestDb } from './__tests__/test-db';
-import { ensureSchema } from './schema';
+import { createSchemaTestDb } from './__tests__/schema-test-db';
 import { createEmptyManagedWorkspace } from './workspace-git/import';
 import { undoLimsImportBatchInDb } from './lims-import';
 import { queryLimsEntitiesInDb } from './lims';
@@ -75,8 +74,7 @@ describe('registerImportedSequenceFile — COPY→REGISTER JOIN  Phase 0)', () =
   });
 
   beforeEach(async () => {
-    db = createTestDb();
-    ensureSchema(db, ':memory:');
+    db = createSchemaTestDb();
     tmp = mkdtempSync(join(tmpdir(), 'wp-register-import-'));
     managedRoot = join(tmp, 'managed-workspaces');
     sourceDir = join(tmp, 'src');
@@ -93,7 +91,7 @@ describe('registerImportedSequenceFile — COPY→REGISTER JOIN  Phase 0)', () =
   });
 
   afterEach(() => {
-    db.close();
+    db?.close();
     rmSync(tmp, { recursive: true, force: true });
   });
 

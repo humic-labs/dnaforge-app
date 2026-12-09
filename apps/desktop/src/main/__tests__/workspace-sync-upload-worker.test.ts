@@ -44,7 +44,6 @@ vi.mock('../workspace-sync-projection', () => ({
 }));
 
 import { recordPendingWorkspaceSyncRendererRefresh } from '../workspace-sync-renderer-refresh-pending';
-import { ensureSchema } from '../schema';
 import { createDesktopSyncClient, type DesktopSyncClient } from '../desktop-sync-client';
 import {
   WORKSPACE_SYNC_RECOVERY_RETENTION_MS,
@@ -64,7 +63,7 @@ import {
   type WorkspaceSyncUploadClient,
   type WorkspaceSyncUploadWorkerDeps,
 } from '../workspace-sync-upload-worker';
-import { createTestDb } from './test-db';
+import { createSchemaTestDb } from './schema-test-db';
 import {
   type BoundWorkspaceSeed,
   seedBoundWorkspace,
@@ -641,8 +640,7 @@ describe('workspace sync upload worker', () => {
   let nextJobId: string;
 
   beforeEach(() => {
-    db = createTestDb();
-    ensureSchema(db, ':memory:');
+    db = createSchemaTestDb();
     nowMs = 100;
     timers = [];
     nextJobId = 'queue-a';

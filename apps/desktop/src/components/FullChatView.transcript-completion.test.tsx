@@ -34,12 +34,12 @@ describe('FullChatView transcript completed turns', () => {
 
     render(<FullChatView workspacePath="/workspace" />);
 
-    expect(screen.queryByText('read_file')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('tool-result-summary')).not.toBeInTheDocument();
     expect(screen.getByTestId('assistant-message')).toHaveTextContent('Answer');
 
     fireEvent.click(screen.getByTestId('agent-trace-group-toggle'));
 
-    expect(screen.getByText('read_file')).toBeInTheDocument();
+    expect(screen.getByTestId('tool-result-summary')).toHaveTextContent('Read pUC19.gb');
   });
 
   it('shows one compact route attribution for each persisted assistant turn', () => {

@@ -5,8 +5,8 @@ import { join } from 'node:path';
 import type Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { createTestDb, insertWorkspaceRow } from '../__tests__/test-db';
-import { ensureSchema } from '../schema';
+import { createSchemaTestDb } from '../__tests__/schema-test-db';
+import { insertWorkspaceRow } from '../__tests__/test-db';
 import { acquireWorkspaceMutationShared } from '../workspace-sync-mutation-lease';
 import { MAX_MANAGED_WORKSPACE_NAME_LENGTH } from '../../shared/workspace-git-types';
 import { renameManagedWorkspace, transitionManagedWorkspaceLifecycle } from './lifecycle';
@@ -17,8 +17,7 @@ describe('managed workspace lifecycle transitions', () => {
   let repoPath: string;
 
   beforeEach(() => {
-    db = createTestDb();
-    ensureSchema(db, ':memory:');
+    db = createSchemaTestDb();
     root = mkdtempSync(join(tmpdir(), 'workspace-lifecycle-'));
     repoPath = join(root, 'workspace-a');
     mkdirSync(repoPath);
@@ -30,7 +29,7 @@ describe('managed workspace lifecycle transitions', () => {
   });
 
   afterEach(() => {
-    db.close();
+    db?.close();
     rmSync(root, { recursive: true, force: true });
   });
 

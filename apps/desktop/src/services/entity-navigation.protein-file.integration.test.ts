@@ -20,18 +20,11 @@ const state = vi.hoisted(() => ({
   platform: vi.fn(),
   open: vi.fn(),
 }));
-vi.mock('electron', () => ({
-  ipcMain: {
-    handle: (channel: string, handler: (...args: unknown[]) => unknown) =>
-      state.handlers.set(channel, handler),
-  },
-  ipcRenderer: {
-    invoke: async (channel: string, ...args: unknown[]) => {
-      const handler = state.handlers.get(channel);
-      if (!handler) throw new Error(`Missing native handler: ${channel}`);
-      return handler({ sender: state.sender }, ...args);
-    },
-  },
+vi.mock('electron', async () => ({
+  ...(await import('../test/fixtures/native-invoke-transport')).createNativeInvokeTransport(
+    state.handlers,
+    () => state.sender
+  ),
   app: { getPath: () => '/tmp/dnaforge-test-app-data', getVersion: () => 'test', exit: vi.fn() },
   dialog: { showErrorBox: vi.fn() },
 }));
@@ -99,14 +92,7 @@ beforeEach(async () => {
   state.handlers.clear();
   state.sender = Object.assign(new EventEmitter(), { id: 366181 });
   registerDatabaseHandlers(() => fixture.db);
-  client = {
-    ...createClient(dbContract),
-    select: async <T>(sql: string, params: unknown[] = []): Promise<T> => {
-      const handler = state.handlers.get('db:select');
-      if (!handler) throw new Error('Missing native select handler');
-      return (await handler({ sender: state.sender }, sql, params)) as T;
-    },
-  };
+  client = createClient(dbContract);
   state.platform.mockReturnValue({
     db: client,
     entityNavigation: { getScheme: async () => 'dnaforge-dev' },

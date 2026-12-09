@@ -40,8 +40,7 @@ vi.mock('../ipc/workspace-mutation-authority', async (original) => {
   };
 });
 
-import { createTestDb } from './test-db';
-import { ensureSchema } from '../schema';
+import { createSchemaTestDb } from './schema-test-db';
 import { registerDatabaseHandlers } from '../ipc/database';
 import {
   ensureWorkspaceOwnerInDb,
@@ -103,8 +102,7 @@ async function classify(path: string, kind: FastaKind, revision: string) {
 }
 
 beforeEach(() => {
-  db = createTestDb();
-  ensureSchema(db, ':memory:');
+  db = createSchemaTestDb();
   root = realpathSync(mkdtempSync(join(tmpdir(), 'native-fasta-kind-')));
   workspaceId = ensureWorkspaceOwnerInDb(db, root);
   native.sender = Object.assign(new EventEmitter(), { id: 99217 });
@@ -115,7 +113,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks();
   native.leaseReached = null;
-  db.close();
+  db?.close();
   rmSync(root, { recursive: true, force: true });
 });
 

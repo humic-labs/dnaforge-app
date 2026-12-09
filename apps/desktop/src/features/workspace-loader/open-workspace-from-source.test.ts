@@ -158,14 +158,7 @@ describe('openWorkspaceFromSource local-folder compatibility', () => {
   afterEach(() => {
     vi.clearAllMocks();
     dbMocks.finishRegistration.mockImplementation(() => Promise.resolve());
-    useWorkspaceStore.setState({
-      folders: [],
-      activeWorkspaceFile: null,
-      expandedPaths: new Set(),
-      selectedPath: null,
-      isLoading: false,
-      error: null,
-    });
+    useWorkspaceStore.setState(useWorkspaceStore.getInitialState(), true);
   });
 
   it('delegates opening metadata to the native workspace owner', async () => {
