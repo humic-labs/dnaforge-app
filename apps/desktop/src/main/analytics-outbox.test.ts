@@ -1,50 +1,17 @@
+import { createOutboxAuthority, createOutboxDb } from './__tests__/analytics-outbox-fixture';
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
-import { createTestDb } from './__tests__/test-db';
 import {
   ANALYTICS_OUTBOX_PAYLOAD_SCHEMA_VERSION,
   drainAnalyticsOutbox,
   listPendingAnalyticsOutboxEvents,
   putAnalyticsOutboxEvent,
   putOriginBoundAnalyticsOutboxEvent,
-  type AnalyticsOutboxAuthority,
   type AnalyticsOutboxInput,
   type AnalyticsOutboxDelivery,
 } from './analytics-outbox';
 
-function createOutboxDb() {
-  const db = createTestDb();
-  db.exec(`CREATE TABLE analytics_event_outbox (
-    event_id TEXT PRIMARY KEY NOT NULL,
-    event_name TEXT NOT NULL,
-    payload_schema_version INTEGER NOT NULL,
-    reference_kind TEXT NOT NULL,
-    reference_id TEXT NOT NULL,
-    properties_json TEXT NOT NULL CHECK(json_valid(properties_json)),
-    created_at_ms INTEGER NOT NULL,
-    send_attempts INTEGER NOT NULL DEFAULT 0,
-    last_attempt_at_ms INTEGER,
-    sent_at_ms INTEGER,
-    origin_json TEXT
-  )`);
-  return db;
-}
-
-const authority: AnalyticsOutboxAuthority = {
-  origin: {
-    consentScope: '55700000-0000-4000-8000-000000000001',
-    contextId: '55700000-0000-4000-8000-000000000002',
-    processId: '55700000-0000-4000-8000-000000000003',
-    classification: 'private',
-  },
-  context: {
-    distinctId: '55700000-0000-4000-8000-000000000004',
-    sessionId: '55700000-0000-4000-8000-000000000005',
-    kind: 'anonymous',
-    generation: 1,
-  },
-  runtimeProperties: { telemetry_actor: 'dev' },
-};
+const authority = createOutboxAuthority();
 function bound(db: ReturnType<typeof createOutboxDb>, input: AnalyticsOutboxInput) {
   expect(putOriginBoundAnalyticsOutboxEvent(db, input, authority, () => true)).toBe(true);
 }

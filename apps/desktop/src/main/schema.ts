@@ -1,3 +1,4 @@
+import { createAnalyticsEventOutboxTable } from './analytics-outbox-schema';
 import { sharedTableSql } from '../shared/database-table-sql';
 import type Database from 'better-sqlite3';
 import {
@@ -788,7 +789,7 @@ function repairCurrentSchema(db: Database.Database): void {
   createCatalogWorkspacePlacementsTable(db);
   createNativeCatalogPublicationOutbox(db);
   createMeaningfulActivityPendingTable(db);
-  createAnalyticsEventOutboxTable(db);
+  ensureAnalyticsEventOutboxTable(db);
   createAgentProviderSessionControlTables(db);
   createEntityProjectionSourcesTable(db);
   createNotebookReferenceProjectionTables(db);
@@ -1018,7 +1019,7 @@ function migrateToV29(db: Database.Database): void {
 
 function migrateToV33(db: Database.Database): void {
   createMeaningfulActivityPendingTable(db);
-  createAnalyticsEventOutboxTable(db);
+  ensureAnalyticsEventOutboxTable(db);
   console.log('[Schema] migrateToV33 complete (telemetry receipts and analytics outbox)');
 }
 
@@ -1199,24 +1200,8 @@ function createMeaningfulActivityPendingTable(db: Database.Database): void {
     ON meaningful_activity_pending(upload_state, app_session_id, expires_at_ms);`);
 }
 
-function createAnalyticsEventOutboxTable(db: Database.Database): void {
-  db.exec(`CREATE TABLE IF NOT EXISTS analytics_event_outbox (
-    event_id TEXT PRIMARY KEY NOT NULL,
-    event_name TEXT NOT NULL CHECK(length(event_name) BETWEEN 1 AND 96),
-    payload_schema_version INTEGER NOT NULL CHECK(payload_schema_version >= 1),
-    reference_kind TEXT NOT NULL CHECK(length(reference_kind) BETWEEN 1 AND 64),
-    reference_id TEXT NOT NULL CHECK(length(reference_id) BETWEEN 1 AND 512),
-    properties_json TEXT NOT NULL CHECK(json_valid(properties_json)),
-    created_at_ms INTEGER NOT NULL CHECK(created_at_ms >= 0),
-    send_attempts INTEGER NOT NULL DEFAULT 0 CHECK(send_attempts >= 0),
-    last_attempt_at_ms INTEGER,
-    sent_at_ms INTEGER,
-    origin_json TEXT
-  );
-  CREATE INDEX IF NOT EXISTS idx_analytics_event_outbox_delivery
-    ON analytics_event_outbox(sent_at_ms, created_at_ms, event_id);
-  CREATE INDEX IF NOT EXISTS idx_analytics_event_outbox_reference
-    ON analytics_event_outbox(reference_kind, reference_id);`);
+function ensureAnalyticsEventOutboxTable(db: Database.Database): void {
+  createAnalyticsEventOutboxTable(db);
   safeAddColumn(db, 'analytics_event_outbox', 'origin_json', 'TEXT');
 }
 

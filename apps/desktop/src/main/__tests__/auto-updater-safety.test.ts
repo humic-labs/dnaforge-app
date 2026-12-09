@@ -1,10 +1,12 @@
+import { createOutboxAuthority } from './analytics-outbox-fixture';
+import { createAnalyticsEventOutboxTable } from '../analytics-outbox-schema';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { BeforeQuitDeps } from '../quit-orchestration';
 import type Database from 'better-sqlite3';
-import type { AnalyticsOutboxAuthority, OptionalTelemetryOrigin } from '../analytics-outbox';
+import type { OptionalTelemetryOrigin } from '../analytics-outbox';
 
 const ipcHandlers = new Map<string, (...args: unknown[]) => void>();
 const ipcInvokers = new Map<string, (...args: unknown[]) => unknown>();
@@ -80,21 +82,7 @@ vi.mock('electron', () => ({
 }));
 
 let telemetryDb: Database.Database | undefined;
-const telemetryAuthority: AnalyticsOutboxAuthority = {
-  origin: {
-    consentScope: '55700000-0000-4000-8000-000000000001',
-    contextId: '55700000-0000-4000-8000-000000000002',
-    processId: '55700000-0000-4000-8000-000000000003',
-    classification: 'private',
-  },
-  context: {
-    distinctId: '55700000-0000-4000-8000-000000000004',
-    sessionId: '55700000-0000-4000-8000-000000000005',
-    kind: 'anonymous',
-    generation: 1,
-  },
-  runtimeProperties: { telemetry_actor: 'dev' },
-};
+const telemetryAuthority = createOutboxAuthority();
 vi.mock('../analytics', async () => {
   const { putOriginBoundAnalyticsOutboxEvent } =
     await vi.importActual<typeof import('../analytics-outbox')>('../analytics-outbox');
@@ -210,11 +198,8 @@ async function telemetryDatabase() {
   const { createTestDb } = await import('./test-db');
   const { ANALYTICS_CONSENT_VERSION } = await import('@waypoint/analytics-policy');
   const db = createTestDb();
-  db.exec(`CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at INTEGER NOT NULL);
-    CREATE TABLE analytics_event_outbox (event_id TEXT PRIMARY KEY, event_name TEXT NOT NULL,
-      payload_schema_version INTEGER NOT NULL, reference_kind TEXT NOT NULL, reference_id TEXT NOT NULL,
-      properties_json TEXT NOT NULL, created_at_ms INTEGER NOT NULL, send_attempts INTEGER NOT NULL,
-      last_attempt_at_ms INTEGER, sent_at_ms INTEGER, origin_json TEXT);`);
+  db.exec(`CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at INTEGER NOT NULL);`);
+  createAnalyticsEventOutboxTable(db);
   const insert = db.prepare('INSERT INTO settings VALUES (?, ?, ?)');
   insert.run('analytics_consent', 'true', Date.now());
   insert.run('analytics_consent_version', String(ANALYTICS_CONSENT_VERSION), Date.now());
