@@ -1,4 +1,4 @@
-"""/ L1 — provider + service contract suite via httpx.MockTransport.
+""" / L1 — provider + service contract suite via httpx.MockTransport.
 
 Plan: tools/devops/plans/2026-05-02-bioinformatics-db-substrate.md
        (sub-ticket DNA-XXa2 — test plan)
@@ -87,7 +87,9 @@ def _build_response_handler(
 
     def handler(request: httpx.Request) -> httpx.Response:
         if body is not None:
-            return httpx.Response(status_code=status_code, content=body, headers=headers or {})
+            return httpx.Response(
+                status_code=status_code, content=body, headers=headers or {}
+            )
         return httpx.Response(
             status_code=status_code,
             json=payload if payload is not None else {},
@@ -267,7 +269,9 @@ async def test_malformed_json_raises_provider_http_error(tmp_path):
 async def test_entry_with_no_xrefs_persists_parent_row_only(tmp_path):
     payload = _p00875_payload()
     payload["uniProtKBCrossReferences"] = []
-    service, store = _service_with_handler(tmp_path, _build_response_handler(payload=payload))
+    service, store = _service_with_handler(
+        tmp_path, _build_response_handler(payload=payload)
+    )
     response = await service.fetch(
         FetchRequest(
             provider="uniprot",
@@ -336,7 +340,9 @@ async def test_rate_limiter_throttles_burst_without_dropping(tmp_path):
             opts=FetchOptions(max_retries=0),
         )
     raw = sqlite3.connect(store.db_path)
-    n = raw.execute("SELECT COUNT(*) FROM external_resource WHERE provider='uniprot'").fetchone()[0]
+    n = raw.execute(
+        "SELECT COUNT(*) FROM external_resource WHERE provider='uniprot'"
+    ).fetchone()[0]
     raw.close()
     assert n >= 5
     await service.aclose()
@@ -407,9 +413,9 @@ async def test_cache_hit_skips_network(tmp_path):
     assert network_calls["n"] == 1
 
     raw = sqlite3.connect(store.db_path)
-    n_logs = raw.execute("SELECT COUNT(*) FROM external_fetch_log WHERE cache_hit = 1").fetchone()[
-        0
-    ]
+    n_logs = raw.execute(
+        "SELECT COUNT(*) FROM external_fetch_log WHERE cache_hit = 1"
+    ).fetchone()[0]
     raw.close()
     assert n_logs == 1
     await service.aclose()
@@ -508,9 +514,9 @@ async def test_persist_is_atomic_partial_failure_rolls_back(tmp_path, monkeypatc
         )
     }
     raw.close()
-    assert counts_after == counts_before, (
-        f"transaction did not roll back cleanly: {counts_before} -> {counts_after}"
-    )
+    assert (
+        counts_after == counts_before
+    ), f"transaction did not roll back cleanly: {counts_before} -> {counts_after}"
     await service.aclose()
 
 
@@ -604,9 +610,13 @@ async def test_retry_exhaustion_raises_last_exception(tmp_path):
                 raw_id="P00875",
                 granted_capabilities=_granted_full(),
             ),
-            opts=FetchOptions(initial_backoff_s=0.001, max_backoff_s=0.005, max_retries=2),
+            opts=FetchOptions(
+                initial_backoff_s=0.001, max_backoff_s=0.005, max_retries=2
+            ),
         )
-    assert attempts["n"] == 3, f"expected 3 attempts (max_retries+1), got {attempts['n']}"
+    assert (
+        attempts["n"] == 3
+    ), f"expected 3 attempts (max_retries+1), got {attempts['n']}"
     assert exc.value.status_code == 503
     assert service._breakers["uniprot"].consecutive_failures == 1
     await service.aclose()
@@ -621,7 +631,9 @@ async def test_provider_response_identity_mismatch_rejected(tmp_path):
     accept mismatched provider responses.
     """
     payload = _p00875_payload()
-    service, store = _service_with_handler(tmp_path, _build_response_handler(payload=payload))
+    service, store = _service_with_handler(
+        tmp_path, _build_response_handler(payload=payload)
+    )
     with pytest.raises(ProviderHttpError, match="returned data for"):
         await service.fetch(
             FetchRequest(
@@ -737,7 +749,9 @@ async def test_circuit_breaker_recovers_after_timeout(tmp_path):
 
     from src.external.service import _CircuitBreaker
 
-    service._breakers["uniprot"] = _CircuitBreaker(failure_threshold=2, recovery_timeout_s=0.05)
+    service._breakers["uniprot"] = _CircuitBreaker(
+        failure_threshold=2, recovery_timeout_s=0.05
+    )
 
     for i in range(2):
         with pytest.raises(ProviderError):
@@ -807,7 +821,9 @@ class _SeparateXrefProvider:
         return ParsedId(canonical_id=raw, provider=self.provider_id)
 
     async def fetch(self, parsed_id, opts):
-        return FetchResult(parsed_id=parsed_id, metadata={"kind": "synthetic"}, xrefs=[])
+        return FetchResult(
+            parsed_id=parsed_id, metadata={"kind": "synthetic"}, xrefs=[]
+        )
 
     async def resolve_xrefs(self, parsed_id, target_provider=None):
         self.resolve_calls += 1
@@ -834,7 +850,6 @@ async def test_persist_with_content_bytes_creates_data_file_link(tmp_path):
     structure files) ships providers that DO populate bytes. Without this
     test, the data_file linkage is untested code that  walks
     blind."""
-
     client, store = _client_and_store(tmp_path / "blob.sqlite3")
     service = ExternalResourcesService(store, client=client)
     service.register(_BlobProvider(client=client))
@@ -930,9 +945,9 @@ def test_register_overwrites_silently_documented_v1_contract(tmp_path):
     service.register(first)
     service.register(second)
 
-    assert service._providers["uniprot"] is second, (
-        "register() must replace prior registration (v1 contract)"
-    )
+    assert (
+        service._providers["uniprot"] is second
+    ), "register() must replace prior registration (v1 contract)"
 
 
 @pytest.mark.asyncio
