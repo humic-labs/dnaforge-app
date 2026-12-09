@@ -1,3 +1,4 @@
+import { CODE_WORKFLOW_SYSTEM_PROMPT } from './ai-code-workflow-system-prompt';
 import { MOLECULAR_WORKFLOW_SYSTEM_PROMPT } from './ai-molecular-workflow-system-prompt';
 import { ASSEMBLY_PRIMER_SYSTEM_PROMPT } from './ai-assembly-primer-system-prompt';
 
@@ -135,4 +136,4 @@ const DNAFORGE_CLI_BIOLOGY_SYSTEM_PROMPT =
   'mol_set_representation, mol_set_color, mol_set_side_chains, and mol_focus. The five scene-changing ' +
   'tools are visible ACTIONS: call them only for an explicit user request, and claim a change only from a completed tool result.';
 
-export const DNAFORGE_CLI_SYSTEM_PROMPT = `${DNAFORGE_CLI_BIOLOGY_SYSTEM_PROMPT}\n\n${MOLECULAR_WORKFLOW_SYSTEM_PROMPT}\n\n${REFERENCE_SYSTEM_PROMPT}`;
+export const DNAFORGE_CLI_SYSTEM_PROMPT = `${DNAFORGE_CLI_BIOLOGY_SYSTEM_PROMPT}\n\n${MOLECULAR_WORKFLOW_SYSTEM_PROMPT}\n\n${CODE_WORKFLOW_SYSTEM_PROMPT}\n\n${REFERENCE_SYSTEM_PROMPT}`;

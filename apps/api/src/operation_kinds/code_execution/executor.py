@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import subprocess
 import threading
@@ -31,7 +32,7 @@ from .runtime import (
 )
 
 _MAX_TAIL_BYTES = 16 * 1024
-_MAX_ERROR_TAIL_CHARS = 700
+_MAX_ERROR_TAIL_CHARS = 2000
 _MAX_SCRIPT_METADATA_BYTES = 2 * 1024 * 1024
 
 _DETERMINISTIC_ENV: dict[str, str] = {
@@ -249,6 +250,28 @@ def _collect_outputs(
     return records
 
 
+def _default_dnaforge_cache_dir(env: dict[str, str]) -> Path:
+    explicit = env.get("DNAFORGE_CACHE_DIR", "").strip()
+    if explicit:
+        candidate = Path(explicit)
+        if candidate.is_absolute():
+            return candidate
+    return Path.home() / ".cache" / "dnaforge"
+
+
+def _ensure_pixi_detached_config(cache_dir: Path) -> Path | None:
+    try:
+        pixi_envs_dir = cache_dir / "pixi-envs"
+        pixi_envs_dir.mkdir(parents=True, exist_ok=True)
+        config_path = cache_dir / "pixi-config.toml"
+        desired = f"detached-environments = {json.dumps(str(pixi_envs_dir))}\n"
+        if not config_path.is_file() or config_path.read_text(encoding="utf-8") != desired:
+            config_path.write_text(desired, encoding="utf-8")
+        return config_path
+    except OSError:
+        return None
+
+
 def _build_subprocess_env(
     *,
     runtime: str,
@@ -269,9 +292,23 @@ def _build_subprocess_env(
     if deterministic_env:
         applied = dict(_DETERMINISTIC_ENV)
         env.update(applied)
+    cache_dir = _default_dnaforge_cache_dir(env)
+    aligner_index_dir = cache_dir / "aligner-indexes"
+    temp_dir = cache_dir / "tmp"
+    try:
+        temp_dir.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        pass
+    env["DNAFORGE_CACHE_DIR"] = str(cache_dir)
+    env["DNAFORGE_ALIGNER_INDEX_DIR"] = str(aligner_index_dir)
+    env["DNAFORGE_TEMP_DIR"] = str(temp_dir)
     env["DNAFORGE_OUTPUT_DIR"] = str(output_dir)
     env["DNAFORGE_WORKSPACE_ROOT"] = str(workspace_root)
     env["DNAFORGE_SCRIPT_PATH"] = str(script_path)
+    if runtime == "pixi" and not env.get("PIXI_CONFIG_FILE"):
+        config_path = _ensure_pixi_detached_config(cache_dir)
+        if config_path is not None:
+            env["PIXI_CONFIG_FILE"] = str(config_path)
     return env, applied
 
 

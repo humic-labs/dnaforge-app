@@ -376,6 +376,15 @@
       "exposure": { "kind": "shared" }
     },
     {
+      "name": "run_code_artifact",
+      "shape": "app-action",
+      "effects": ["mutating"],
+      "required_capabilities": ["read-workspace", "write-workspace"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
       "name": "read_pdf",
       "shape": "data-service",
       "effects": ["read-only"],

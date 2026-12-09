@@ -10,6 +10,7 @@ import type { HashedFileRecord } from '@waypoint/api-client';
 import {
   cancelCodeExecutionOperation,
   defaultReceiptPathForScript,
+  extractCodeExecutionErrorDetail,
   formatExecutionDuration,
   isRunnableCodeArtifactFile,
   parseCodeExecutionReceipt,
@@ -94,10 +95,12 @@ type PreservedRawSourceVerification =
 interface CodeArtifactRunState {
   readonly filePath: string;
   readonly running: boolean;
+  readonly startedAtMs: number | null;
   readonly activeOperationId: string | null;
   readonly canceling: boolean;
   readonly lastRun: CodeExecutionReceipt | null;
   readonly error: UserMessage | null;
+  readonly errorDetail: string | null;
   readonly logsOpen: boolean;
 }
 
@@ -105,10 +108,12 @@ function emptyCodeRunState(filePath: string): CodeArtifactRunState {
   return {
     filePath,
     running: false,
+    startedAtMs: null,
     activeOperationId: null,
     canceling: false,
     lastRun: null,
     error: null,
+    errorDetail: null,
     logsOpen: false,
   };
 }
@@ -660,8 +665,22 @@ export function TextViewerTab({
   );
   const currentCodeRun =
     codeRunState.filePath === filePath ? codeRunState : emptyCodeRunState(filePath);
+  const [runElapsedMs, setRunElapsedMs] = useState(0);
   const runAbortRef = useRef<AbortController | null>(null);
   const runGenerationRef = useRef(0);
+
+  useEffect(() => {
+    if (!currentCodeRun.running || currentCodeRun.startedAtMs === null) {
+      setRunElapsedMs(0);
+      return;
+    }
+    const startedAt = currentCodeRun.startedAtMs;
+    setRunElapsedMs(Math.max(0, Date.now() - startedAt));
+    const timer = window.setInterval(() => {
+      setRunElapsedMs(Math.max(0, Date.now() - startedAt));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [currentCodeRun.running, currentCodeRun.startedAtMs]);
 
   useEffect(() => {
     let cancelled = false;
@@ -715,13 +734,16 @@ export function TextViewerTab({
       runAbortRef.current?.abort();
       const controller = new AbortController();
       runAbortRef.current = controller;
+      const startedAtMs = Date.now();
       setCodeRunState((prev) => ({
         filePath,
         running: true,
+        startedAtMs,
         activeOperationId: null,
         canceling: false,
         lastRun: prev.filePath === filePath ? prev.lastRun : null,
         error: null,
+        errorDetail: null,
         logsOpen: prev.filePath === filePath ? prev.logsOpen : false,
       }));
       try {
@@ -746,22 +768,27 @@ export function TextViewerTab({
         setCodeRunState((prev) => ({
           filePath,
           running: false,
+          startedAtMs: null,
           activeOperationId: null,
           canceling: false,
           lastRun: result,
           error: null,
+          errorDetail: null,
           logsOpen: prev.filePath === filePath ? prev.logsOpen : false,
         }));
       } catch (runError) {
         if (runGenerationRef.current !== generation || controller.signal.aborted) return;
+        const errorDetail = extractCodeExecutionErrorDetail(runError);
         setCodeRunState((prev) => ({
           filePath,
           running: false,
+          startedAtMs: null,
           activeOperationId: null,
           canceling: false,
           lastRun: prev.filePath === filePath ? prev.lastRun : null,
           error: toUserMessage(runError, 'operation.failed'),
-          logsOpen: prev.filePath === filePath ? prev.logsOpen : false,
+          errorDetail,
+          logsOpen: Boolean(errorDetail),
         }));
       }
     },
@@ -881,11 +908,14 @@ export function TextViewerTab({
     ? verificationBadgeMeta(currentCodeRun.lastRun.verificationStatus)
     : null;
   const codeRunLogText = useMemo(() => {
+    if (currentCodeRun.error && currentCodeRun.errorDetail) {
+      return currentCodeRun.errorDetail;
+    }
     if (!currentCodeRun.lastRun) return '';
     const stdout = currentCodeRun.lastRun.stdoutTail.trim();
     const stderr = currentCodeRun.lastRun.stderrTail.trim();
     return [stdout || null, stderr ? `[stderr]\n${stderr}` : null].filter(Boolean).join('\n\n');
-  }, [currentCodeRun.lastRun]);
+  }, [currentCodeRun.error, currentCodeRun.errorDetail, currentCodeRun.lastRun]);
   const hasCodeRunLogs = codeRunLogText.length > 0;
   const showCodeRunStrip =
     canRunCodeArtifact &&
@@ -1133,13 +1163,17 @@ export function TextViewerTab({
                   data-testid="code-artifact-running-status"
                   className={navigationStatusClass('neutral')}
                 >
-                  {currentCodeRun.canceling ? 'Canceling run…' : 'Running reproducible script…'}
+                  {currentCodeRun.canceling
+                    ? 'Canceling run…'
+                    : runElapsedMs >= 1000
+                      ? `Running reproducible script… (${formatExecutionDuration(runElapsedMs)})`
+                      : 'Running reproducible script…'}
                 </span>
               ) : currentCodeRun.error ? (
                 <span
                   data-testid="code-artifact-run-error"
                   className={navigationStatusClass('error')}
-                  title={toUserMessage(currentCodeRun.error, 'operation.failed')}
+                  title={currentCodeRun.errorDetail ?? toUserMessage(currentCodeRun.error, 'operation.failed')}
                 >
                   {toUserMessage(currentCodeRun.error, 'operation.failed')}
                 </span>
@@ -1170,7 +1204,7 @@ export function TextViewerTab({
               )}
             </div>
 
-            {currentCodeRun.lastRun && (
+            {(currentCodeRun.lastRun || hasCodeRunLogs) && (
               <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                 {sortedCodeRunOutputs.map((output) => (
                   <Button
@@ -1201,7 +1235,7 @@ export function TextViewerTab({
               </div>
             )}
           </div>
-          {hasCodeRunLogs && currentCodeRun.logsOpen && currentCodeRun.lastRun && (
+          {hasCodeRunLogs && currentCodeRun.logsOpen && (
             <pre
               data-testid="code-artifact-logs"
               className="max-h-40 overflow-auto border-b border-border bg-bg-inset px-3 py-2 font-mono text-xs text-fg whitespace-pre-wrap break-words"

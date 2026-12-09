@@ -48,15 +48,21 @@ export const trackViewCommandSchema = z.discriminatedUnion('operation', [
         .strict()
         .refine((value) => value.start0 < value.end0)
         .optional(),
+      showReferenceAnnotations: z.boolean().optional(),
       tracks: z
         .array(
           z
             .object({
               source,
-              format: z.enum(['bigwig', 'bigbed']),
+              format: z.enum(['bigwig', 'bigbed', 'bam', 'cram']),
+              indexPath: path.optional(),
+              referencePath: path.optional(),
               label: z.string().trim().min(1).max(200).optional(),
               color: z.string().regex(HEX_COLOR_PATTERN).optional(),
               heightPx: z.number().int().min(32).max(2048).optional(),
+              rowHeightPx: z.number().int().min(1).max(128).optional(),
+              maxRows: z.number().int().min(1).max(1000).optional(),
+              coverageCutoffDepth: z.number().int().min(0).max(1_000_000_000).optional(),
               visible: z.boolean().optional(),
               range: z
                 .object({ min: z.number().finite(), max: z.number().finite() })
@@ -65,6 +71,43 @@ export const trackViewCommandSchema = z.discriminatedUnion('operation', [
                 .optional(),
             })
             .strict()
+            .superRefine((track, ctx) => {
+              const isReads = track.format === 'bam' || track.format === 'cram';
+              if (isReads && track.source.kind !== 'path') {
+                ctx.addIssue({
+                  code: z.ZodIssueCode.custom,
+                  path: ['source'],
+                  message: 'BAM and CRAM tracks in Track View creation require a local project path.',
+                });
+              }
+              if (isReads && track.range !== undefined) {
+                ctx.addIssue({
+                  code: z.ZodIssueCode.custom,
+                  path: ['range'],
+                  message: 'Fixed signal ranges are only valid for quantitative tracks.',
+                });
+              }
+              if (!isReads && (track.indexPath || track.referencePath || track.rowHeightPx !== undefined || track.maxRows !== undefined || track.coverageCutoffDepth !== undefined)) {
+                ctx.addIssue({
+                  code: z.ZodIssueCode.custom,
+                  message: 'Alignment index, reference, row, and coverage options apply only to BAM/CRAM tracks.',
+                });
+              }
+              if (track.format === 'bam' && track.referencePath) {
+                ctx.addIssue({
+                  code: z.ZodIssueCode.custom,
+                  path: ['referencePath'],
+                  message: 'BAM tracks do not accept a companion reference FASTA.',
+                });
+              }
+              if (track.format === 'cram' && !track.referencePath) {
+                ctx.addIssue({
+                  code: z.ZodIssueCode.custom,
+                  path: ['referencePath'],
+                  message: 'Local CRAM tracks require a companion indexed referencePath.',
+                });
+              }
+            })
         )
         .max(64),
     })
@@ -96,10 +139,20 @@ const savedTrackViewResultSchema = z.object({
       visible: z.boolean(),
       color: z.string(),
       heightPx: z.number(),
+      family: z.enum(['data', 'reads']).optional(),
     })
   ),
   warning: z.string().optional(),
 });
+
+const referenceChromosomeAliasesSchema = z
+  .object({
+    refseq: text.optional(),
+    genbank: text.optional(),
+    ucsc: text.optional(),
+    ensembl: text.optional(),
+  })
+  .strict();
 
 export const trackViewCommandResultSchema = z.discriminatedUnion('operation', [
   z
@@ -111,7 +164,17 @@ export const trackViewCommandResultSchema = z.discriminatedUnion('operation', [
           id: text,
           name: z.string(),
           organism: z.string(),
-          chromosomes: z.array(z.object({ chrom: text, length: z.number() })),
+          assembly: z.string().optional(),
+          preparedLocally: z.boolean().optional(),
+          hasAnnotations: z.boolean().optional(),
+          contigNaming: z.enum(['ucsc', 'ensembl', 'refseq', 'mixed', 'other']).optional(),
+          chromosomes: z.array(
+            z.object({
+              chrom: text,
+              length: z.number(),
+              aliases: referenceChromosomeAliasesSchema.optional(),
+            })
+          ),
           sequenceDataLayerTargets: z
             .array(
               z

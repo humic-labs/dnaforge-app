@@ -1,1 +1,5 @@
-export { openTrackView } from '../open-track-view';
+export {
+  openTrackView,
+  waitForTrackViewReady,
+  type TrackViewInitialViewport,
+} from '../open-track-view';

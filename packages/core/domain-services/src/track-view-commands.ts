@@ -1,9 +1,23 @@
+export type ReferenceContigNamingStyle = 'ucsc' | 'ensembl' | 'refseq' | 'mixed' | 'other';
+
+export interface ReferenceChromosomeAliases {
+  refseq?: string;
+  genbank?: string;
+  ucsc?: string;
+  ensembl?: string;
+}
+
 export interface TrackViewSourceInput {
   source: { kind: 'path'; path: string } | { kind: 'url'; url: string };
-  format: 'bigwig' | 'bigbed';
+  format: 'bigwig' | 'bigbed' | 'bam' | 'cram';
+  indexPath?: string;
+  referencePath?: string;
   label?: string;
   color?: string;
   heightPx?: number;
+  rowHeightPx?: number;
+  maxRows?: number;
+  coverageCutoffDepth?: number;
   visible?: boolean;
   range?: { min: number; max: number };
 }
@@ -19,6 +33,7 @@ export type TrackViewCommand =
       name: string;
       path: string;
       viewport?: { chrom: string; start0: number; end0: number };
+      showReferenceAnnotations?: boolean;
       tracks: TrackViewSourceInput[];
     };
 
@@ -30,7 +45,15 @@ export type TrackViewCommandResult =
         id: string;
         name: string;
         organism: string;
-        chromosomes: Array<{ chrom: string; length: number }>;
+        assembly?: string;
+        preparedLocally?: boolean;
+        hasAnnotations?: boolean;
+        contigNaming?: ReferenceContigNamingStyle;
+        chromosomes: Array<{
+          chrom: string;
+          length: number;
+          aliases?: ReferenceChromosomeAliases;
+        }>;
         sequenceDataLayerTargets?: Array<{ chrom: string; targetDocumentId: string }>;
       }>;
     }
@@ -49,6 +72,7 @@ export type TrackViewCommandResult =
         visible: boolean;
         color: string;
         heightPx: number;
+        family?: 'data' | 'reads';
       }>;
       warning?: string;
     };

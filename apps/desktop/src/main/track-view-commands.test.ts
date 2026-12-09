@@ -50,8 +50,9 @@ function fixture(references: readonly PreparedReferenceAssemblyEntryV1[] = [refe
     },
     references: async () => references,
     reference: async (id) => {
-      if (id !== reference.id) throw new Error('REFERENCE_NOT_FOUND');
-      return reference;
+      const found = references.find((entry) => entry.id === id);
+      if (!found) throw new Error('REFERENCE_NOT_FOUND');
+      return found;
     },
     admit,
     assertWritable,
@@ -188,5 +189,182 @@ describe('native Track View commands without a reference tab', () => {
       })
     ).rejects.toThrow('Invalid signal source');
     expect(save).not.toHaveBeenCalled();
+  });
+
+  it('reports cataloged local preparation status, contig naming style, and aliases without exposing private paths', async () => {
+    const preparedWithAliases = {
+      ...reference,
+      id: 'grch38',
+      name: 'GRCh38 (human)',
+      organism: 'Homo sapiens',
+      assembly: 'GRCh38',
+      portableView: {
+        generationRoot: '/owned/grch38',
+        bundleFingerprint: 'c'.repeat(64),
+        trackTypes: ['gene', 'mRNA'],
+      },
+      members: [
+        {
+          chrom: 'chr1',
+          lengthBp: 248_956_422,
+          aliases: { ensembl: '1', refseq: 'NC_000001.11' },
+          manifest: {
+            fastaPath: '/owned/chr1.fa',
+            faiPath: '/owned/chr1.fa.fai',
+            gffPath: '/owned/chr1.gff3.gz',
+          },
+        },
+        {
+          chrom: 'chr2',
+          lengthBp: 242_193_529,
+          aliases: { ensembl: '2', refseq: 'NC_000002.12' },
+          manifest: {
+            fastaPath: '/owned/chr2.fa',
+            faiPath: '/owned/chr2.fa.fai',
+          },
+        },
+      ],
+    } as PreparedReferenceAssemblyEntryV1;
+    const hostedOnly = {
+      ...reference,
+      id: 'mm39',
+      name: 'GRCm39 (mouse)',
+      organism: 'Mus musculus',
+    };
+    const { commands } = fixture([preparedWithAliases, hostedOnly]);
+    const result = await commands.run({ operation: 'references' });
+    expect(result.operation).toBe('references');
+    if (result.operation !== 'references') throw new Error('Unexpected result');
+    expect(result.references[0]).toMatchObject({
+      id: 'grch38',
+      assembly: 'GRCh38',
+      preparedLocally: true,
+      hasAnnotations: true,
+      contigNaming: 'ucsc',
+      chromosomes: [
+        { chrom: 'chr1', length: 248_956_422, aliases: { ensembl: '1', refseq: 'NC_000001.11' } },
+        { chrom: 'chr2', length: 242_193_529, aliases: { ensembl: '2', refseq: 'NC_000002.12' } },
+      ],
+    });
+    expect(result.references[1]).toMatchObject({
+      id: 'mm39',
+      preparedLocally: false,
+      hasAnnotations: false,
+      contigNaming: 'ucsc',
+    });
+    expect(trackViewCommandResultSchema.parse(result)).toEqual(result);
+    expect(JSON.stringify(result)).not.toContain('/owned/');
+  });
+
+  it('creates a durable Track View with styled local BAM read pileup tracks and RefSeq gene visibility', async () => {
+    const refWithGenes = {
+      ...reference,
+      portableView: {
+        generationRoot: '/owned/test-assembly',
+        bundleFingerprint: 'd'.repeat(64),
+        trackTypes: ['gene', 'mRNA'],
+      },
+    } as PreparedReferenceAssemblyEntryV1;
+    const { commands, admit, save } = fixture([refWithGenes]);
+    admit.mockImplementation(async (input) => {
+      if (input.source.kind !== 'path') throw new Error('Expected local path');
+      const bamPath = input.source.path;
+      const indexPath = `${bamPath}.bai`;
+      return {
+        admissionVersion: 2,
+        admittedAt: '2026-12-08T00:00:00.000Z',
+        request: {
+          contract: 'dnaforge.track-admission-request.v1',
+          assemblyId: reference.id,
+          source: { kind: 'local-file', path: bamPath },
+          index: { kind: 'local-file', path: indexPath },
+          formatId: 'bam',
+          scientificKind: 'reads',
+          label: input.label,
+          ingress: { kind: 'automation' },
+        },
+        uri: `file://${bamPath}`,
+        formatId: 'bam',
+        input: { kind: 'path', path: bamPath },
+        index: { kind: 'path', path: indexPath },
+        recommendedTypes: ['pileup'],
+        fingerprint: 'sha256:' + 'e'.repeat(64),
+        readerKind: 'bam',
+        scientificKind: 'reads',
+        assemblyId: reference.id,
+        referenceReceipt: {
+          assemblyId: reference.id,
+          referenceSignature: 'sha256:' + '1'.repeat(64),
+          sourceSignature: 'sha256:' + '2'.repeat(64),
+          contigMap: { chr1: 'chr1', chr2: 'chr2' },
+          checkedContigs: 2,
+          status: 'compatible',
+          checkedAt: '2026-12-08T00:00:00.000Z',
+        },
+        provenance: { provider: 'local-file', sourceKind: 'local-file', label: input.label },
+        alignedReadIndexState: 'present',
+      };
+    });
+
+    const created = await commands.run({
+      ...request,
+      requestId: 'bam-pileup-create',
+      tracks: [
+        {
+          source: { kind: 'path', path: 'bams/WT_Rep1.bam' },
+          format: 'bam',
+          label: 'WT_Rep1 (Control)',
+          color: '#3b82f6',
+          heightPx: 112,
+          rowHeightPx: 3,
+          maxRows: 30,
+        },
+        {
+          source: { kind: 'path', path: 'bams/KO_Rep1.bam' },
+          format: 'bam',
+          label: 'KO_Rep1 (TCR-KO)',
+          color: '#ef4444',
+          heightPx: 112,
+          rowHeightPx: 3,
+          maxRows: 30,
+        },
+      ],
+    });
+    expect(created.operation).toBe('create');
+    if (created.operation !== 'create') throw new Error('Unexpected result');
+    expect(created.tracks).toHaveLength(2);
+    expect(created.tracks[0]).toMatchObject({
+      label: 'WT_Rep1 (Control)',
+      color: '#3b82f6',
+      heightPx: 112,
+      family: 'reads',
+    });
+    expect(created.tracks[1]).toMatchObject({
+      label: 'KO_Rep1 (TCR-KO)',
+      color: '#ef4444',
+      heightPx: 112,
+      family: 'reads',
+    });
+    expect(save).toHaveBeenCalledWith(
+      expect.objectContaining({
+        document: expect.objectContaining({
+          bamTracks: expect.arrayContaining([
+            expect.objectContaining({
+              label: 'WT_Rep1 (Control)',
+              color: 0x3b82f6,
+              trackPx: 112,
+              laneHeightPx: 3,
+              maxLanes: 30,
+            }),
+            expect.objectContaining({
+              label: 'KO_Rep1 (TCR-KO)',
+              color: 0xef4444,
+              trackPx: 112,
+            }),
+          ]),
+        }),
+      })
+    );
+    expect(trackViewCommandResultSchema.parse(created)).toEqual(created);
   });
 });

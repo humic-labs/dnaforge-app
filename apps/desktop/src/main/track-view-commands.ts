@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 import { isAbsolute, relative, resolve } from 'node:path';
 import type {
+  ReferenceChromosomeAliases,
+  ReferenceContigNamingStyle,
   TrackViewCommand,
   TrackViewCommandResult,
   TrackViewSourceInput,
@@ -53,11 +55,60 @@ function scopedPath(root: string, path: string): string {
   return target;
 }
 
+function filterAliases(
+  aliases: PreparedReferenceAssemblyEntryV1['members'][number]['aliases']
+): ReferenceChromosomeAliases | undefined {
+  if (!aliases) return undefined;
+  const out: ReferenceChromosomeAliases = {
+    ...(aliases.refseq ? { refseq: aliases.refseq } : {}),
+    ...(aliases.genbank ? { genbank: aliases.genbank } : {}),
+    ...(aliases.ucsc ? { ucsc: aliases.ucsc } : {}),
+    ...(aliases.ensembl ? { ensembl: aliases.ensembl } : {}),
+  };
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+function classifyContigNaming(chroms: readonly string[]): ReferenceContigNamingStyle {
+  if (chroms.length === 0) return 'other';
+  let ucsc = 0;
+  let ensembl = 0;
+  let refseq = 0;
+  for (const chrom of chroms) {
+    if (/^chr(?:[0-9A-Za-z._-]+)$/u.test(chrom)) {
+      ucsc += 1;
+    } else if (/^(?:[1-9][0-9]?|X|Y|MT|M)$/u.test(chrom)) {
+      ensembl += 1;
+    } else if (/^(?:NC|NZ|NW|NT)_[0-9]+/u.test(chrom)) {
+      refseq += 1;
+    }
+  }
+  if (ucsc === chroms.length) return 'ucsc';
+  if (ensembl === chroms.length) return 'ensembl';
+  if (refseq === chroms.length) return 'refseq';
+  if (ucsc > 0 || ensembl > 0 || refseq > 0) return 'mixed';
+  return 'other';
+}
+
+function stablePileupSourceHash(input: string): string {
+  let hash = 0xcbf29ce484222325n;
+  const prime = 0x100000001b3n;
+  for (const byte of new TextEncoder().encode(input)) {
+    hash ^= BigInt(byte);
+    hash = BigInt.asUintN(64, hash * prime);
+  }
+  return hash.toString(36);
+}
+
 function chromosomes(reference: PreparedReferenceAssemblyEntryV1) {
   return reference.members.map((member) => {
     if (!Number.isSafeInteger(member.lengthBp) || member.lengthBp! <= 0)
       throw new Error(`Reference chromosome ${member.chrom} has no verified length.`);
-    return { chrom: member.chrom, length: member.lengthBp! };
+    const aliases = filterAliases(member.aliases);
+    return {
+      chrom: member.chrom,
+      length: member.lengthBp!,
+      ...(aliases ? { aliases } : {}),
+    };
   });
 }
 
@@ -85,6 +136,33 @@ function sequenceDataLayerTargets(reference: PreparedReferenceAssemblyEntryV1) {
 }
 
 function summary(saved: SavedTrackView, operation: 'create' | 'inspect'): TrackViewCommandResult {
+  const combined = [
+    ...saved.document.dataTracks.map((track, idx) => ({
+      order: track.order ?? idx,
+      item: {
+        trackId: track.trackId,
+        label: track.label,
+        visible: track.visible,
+        color: `#${track.color.toString(16).padStart(6, '0')}`,
+        heightPx: track.trackPx,
+        family: 'data' as const,
+      },
+    })),
+    ...saved.document.bamTracks.map((track, idx) => ({
+      order: track.order ?? saved.document.dataTracks.length + idx,
+      item: {
+        trackId: track.trackId,
+        label: track.label,
+        visible: track.visible,
+        color: `#${(track.color ?? 0xa8ceff).toString(16).padStart(6, '0')}`,
+        heightPx: track.trackPx ?? 160,
+        family: 'reads' as const,
+      },
+    })),
+  ]
+    .sort((a, b) => a.order - b.order)
+    .map((entry) => entry.item);
+
   return {
     ok: true,
     operation,
@@ -94,13 +172,7 @@ function summary(saved: SavedTrackView, operation: 'create' | 'inspect'): TrackV
     revision: saved.revision,
     referenceId: saved.document.reference.assemblyId,
     viewport: saved.document.viewport,
-    tracks: saved.document.dataTracks.map((track) => ({
-      trackId: track.trackId,
-      label: track.label,
-      visible: track.visible,
-      color: `#${track.color.toString(16).padStart(6, '0')}`,
-      heightPx: track.trackPx,
-    })),
+    tracks: combined,
     ...(saved.warning ? { warning: saved.warning } : {}),
   };
 }
@@ -118,13 +190,25 @@ export class TrackViewCommands {
       return {
         ok: true,
         operation: request.operation,
-        references: (await this.dependencies.references()).map((entry) => ({
-          id: entry.id,
-          name: entry.name,
-          organism: entry.organism,
-          chromosomes: chromosomes(entry),
-          ...sequenceDataLayerTargets(entry),
-        })),
+        references: (await this.dependencies.references()).map((entry) => {
+          const chromEntries = chromosomes(entry);
+          const preparedLocally =
+            entry.members.some((member) => Boolean(member.manifest)) || Boolean(entry.portableView);
+          const hasAnnotations =
+            entry.members.some((member) => Boolean(member.manifest?.gffPath)) ||
+            (entry.portableView?.trackTypes.length ?? 0) > 0;
+          return {
+            id: entry.id,
+            name: entry.name,
+            organism: entry.organism,
+            ...(entry.assembly ? { assembly: entry.assembly } : {}),
+            preparedLocally,
+            hasAnnotations,
+            contigNaming: classifyContigNaming(chromEntries.map((item) => item.chrom)),
+            chromosomes: chromEntries,
+            ...sequenceDataLayerTargets(entry),
+          };
+        }),
       };
     const root = await this.dependencies.resolveProject(request.project);
     const assertCurrent =
@@ -195,14 +279,67 @@ export class TrackViewCommands {
       }
     }
     const dataTracks = [];
+    const bamTracks = [];
     const ids = new Set<string>();
     for (const [order, track] of request.tracks.entries()) {
       const source =
         track.source.kind === 'path'
           ? { kind: 'path' as const, path: scopedPath(root, track.source.path) }
           : track.source;
-      const admitted = await this.dependencies.admit({ ...track, source }, reference, root);
+      const scopedIndexPath = track.indexPath ? scopedPath(root, track.indexPath) : undefined;
+      const scopedReferencePath = track.referencePath
+        ? scopedPath(root, track.referencePath)
+        : undefined;
+      const admitted = await this.dependencies.admit(
+        {
+          ...track,
+          source,
+          ...(scopedIndexPath ? { indexPath: scopedIndexPath } : {}),
+          ...(scopedReferencePath ? { referencePath: scopedReferencePath } : {}),
+        },
+        reference,
+        root
+      );
       assertCurrent();
+      if (track.format === 'bam' || track.format === 'cram') {
+        if (admitted.readerKind !== 'bam' || admitted.scientificKind !== 'reads') {
+          throw new Error('Aligned-read admission returned an invalid track receipt.');
+        }
+        const bamPath =
+          admitted.input?.kind === 'path'
+            ? admitted.input.path
+            : source.kind === 'path'
+              ? source.path
+              : '';
+        const indexPath = admitted.index?.kind === 'path' ? admitted.index.path : scopedIndexPath;
+        if (!bamPath || !indexPath) {
+          throw new Error('Aligned-read admission did not return canonical alignment and index paths.');
+        }
+        const referencePath =
+          admitted.reference?.kind === 'path' ? admitted.reference.path : scopedReferencePath;
+        const trackId = `pileup-${reference.id}-${stablePileupSourceHash(bamPath)}`;
+        if (ids.has(trackId)) throw new Error('The Track View contains a duplicate source.');
+        ids.add(trackId);
+        bamTracks.push({
+          trackId,
+          label: track.label ?? admitted.provenance.label ?? `Track ${order + 1}`,
+          order,
+          visible: track.visible ?? true,
+          color: track.color ? parseInt(track.color.slice(1), 16) : 0xa8ceff,
+          trackPx: track.heightPx ?? 160,
+          laneHeightPx: track.rowHeightPx ?? 3,
+          maxLanes: track.maxRows ?? 40,
+          coverageCutoffDepth: track.coverageCutoffDepth ?? 0,
+          source: {
+            bamPath,
+            indexPath,
+            ...(referencePath ? { referencePath } : {}),
+            ...(admitted.alignedReadGeneration ? { generation: admitted.alignedReadGeneration } : {}),
+          },
+          admittedSource: admitted,
+        });
+        continue;
+      }
       const trackId = createIndexedBbiTrackId({ assemblyId: reference.id, source });
       if (ids.has(trackId)) throw new Error('The Track View contains a duplicate source.');
       ids.add(trackId);
@@ -237,6 +374,24 @@ export class TrackViewCommands {
         source: admitted,
       });
     }
+    const orderedAnnotationTrackIds = [...(reference.portableView?.trackTypes ?? [])];
+    const visibilityByTrackId: Record<string, boolean> = {};
+    const enableDefaultGenes =
+      request.showReferenceAnnotations === true ||
+      (bamTracks.length > 0 && request.showReferenceAnnotations !== false);
+    if (request.showReferenceAnnotations === false) {
+      for (const trackId of orderedAnnotationTrackIds.length > 0
+        ? orderedAnnotationTrackIds
+        : ['mRNA', 'gene', 'CDS', 'transcript']) {
+        visibilityByTrackId[trackId] = false;
+      }
+    } else if (enableDefaultGenes && orderedAnnotationTrackIds.length > 0) {
+      if (orderedAnnotationTrackIds.includes('mRNA')) {
+        visibilityByTrackId.mRNA = true;
+      } else if (orderedAnnotationTrackIds.includes('gene')) {
+        visibilityByTrackId.gene = true;
+      }
+    }
     const now = new Date().toISOString();
     const document = validateTrackViewDocument({
       schema: TRACK_VIEW_SCHEMA,
@@ -249,7 +404,7 @@ export class TrackViewCommands {
       reference: {
         assemblyId: reference.id,
         name: reference.name,
-        chromosomes: chroms,
+        chromosomes: chroms.map(({ chrom, length }) => ({ chrom, length })),
         sourceFingerprint: null,
         inventoryFingerprint: null,
         bundleFingerprint: reference.portableView?.bundleFingerprint ?? null,
@@ -261,11 +416,11 @@ export class TrackViewCommands {
       scope: selected ? { kind: 'chromosome', chrom: selected.chrom } : { kind: 'all' },
       annotation: {
         policy: { isoformMode: 'canonical', laneLimit: 2 },
-        orderedTrackIds: [...(reference.portableView?.trackTypes ?? [])],
-        visibilityByTrackId: {},
+        orderedTrackIds: orderedAnnotationTrackIds,
+        visibilityByTrackId,
       },
       dataTracks,
-      bamTracks: [],
+      bamTracks,
     });
     await this.dependencies.assertWritable(root, request.path);
     assertCurrent();

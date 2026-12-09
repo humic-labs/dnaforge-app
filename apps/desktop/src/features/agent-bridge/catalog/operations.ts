@@ -46,6 +46,12 @@ import {
   managedVariantSourceStartSchema,
   projectManagedVariantSourcePreparation,
 } from '../../ai/tools/variant-source-operation';
+import {
+  RUN_CODE_ARTIFACT_DESCRIPTION,
+  createRunCodeArtifactTool,
+  runCodeArtifactOutputSchema,
+  runCodeArtifactSchema,
+} from '../../ai/public/tools/run-code-artifact';
 import { resultSdkRendererTool, defineRendererToolCatalog } from './types';
 
 export const operationsTools = defineRendererToolCatalog({
@@ -229,5 +235,21 @@ export const operationsTools = defineRendererToolCatalog({
     execution: resultSdkRendererTool((context) =>
       createPrepareManagedVariantSourceTool(context.folders)
     ),
+  },
+  run_code_artifact: {
+    name: 'run_code_artifact',
+    description: RUN_CODE_ARTIFACT_DESCRIPTION,
+    shape: 'app-action',
+    required_capabilities: ['read-workspace', 'write-workspace'],
+    conditional_required_capabilities: [],
+    audit_required: true,
+    effects: ['mutating'],
+    requiresWorkspace: true,
+    conditionallyRequiresWorkspace: false,
+    sidecarOrchestrated: false,
+    exposure: { kind: 'shared' },
+    inputSchema: runCodeArtifactSchema,
+    outputSchema: runCodeArtifactOutputSchema,
+    execution: resultSdkRendererTool((context) => createRunCodeArtifactTool(context.folders)),
   },
 });

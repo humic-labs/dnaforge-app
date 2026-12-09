@@ -228,6 +228,10 @@ const validRendererArgs: Record<string, unknown> = {
     assemblyId: 'grch38',
     path: 'variants/sample.vcf',
   },
+  run_code_artifact: {
+    scriptPath: 'scripts/analysis.py',
+    lockMode: 'lock_if_missing',
+  },
   'operations.alignment-coverage-preparation.start': {
     assemblyId: 'grch38',
     trackId: 'track-1',

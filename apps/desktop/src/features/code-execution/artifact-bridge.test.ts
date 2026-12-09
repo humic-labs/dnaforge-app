@@ -366,4 +366,84 @@ describe('dispatchArtifactBridgeAction', () => {
       code: 'BRIDGE_EXECUTION_FAILED',
     });
   });
+
+  it('auto-opens a companion Track View and retries navigation when no indexed view is open', async () => {
+    const parsed = parseArtifactBridgeMessage({
+      type: ARTIFACT_BRIDGE_MESSAGE_TYPE,
+      action: 'navigate-genome',
+      chrom: 'chr6',
+      start0: 31_892_993,
+      end0: 31_950_461,
+      trackViewPath: 'rnaseq/Human_Vd1.dnaforge-track-view.json',
+      requestId: 'nav-companion-1',
+    });
+    expect(parsed).toEqual({
+      action: 'navigate-genome',
+      chrom: 'chr6',
+      start0: 31_892_993,
+      end0: 31_950_461,
+      trackViewPath: 'rnaseq/Human_Vd1.dnaforge-track-view.json',
+      requestId: 'nav-companion-1',
+    });
+
+    expect(
+      parseArtifactBridgeMessage({
+        type: ARTIFACT_BRIDGE_MESSAGE_TYPE,
+        action: 'navigate-genome',
+        chrom: 'chr6',
+        start0: 10,
+        end0: 20,
+        trackViewPath: '../outside.dnaforge-track-view.json',
+      })
+    ).toBeNull();
+    expect(
+      parseArtifactBridgeMessage({
+        type: ARTIFACT_BRIDGE_MESSAGE_TYPE,
+        action: 'navigate-genome',
+        chrom: 'chr6',
+        start0: 10,
+        end0: 20,
+        trackViewPath: 'rnaseq/not-a-track-view.json',
+      })
+    ).toBeNull();
+
+    const navigateGenome = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false, code: 'NO_INDEXED_VIEW' })
+      .mockResolvedValueOnce({ ok: false, code: 'NO_INDEXED_VIEW' })
+      .mockResolvedValueOnce({ ok: false, code: 'VIEW_NOT_APPLIED' })
+      .mockResolvedValueOnce({ ok: true });
+    const openTrackView = vi.fn().mockResolvedValue({ ok: true });
+
+    const okResult = await dispatchArtifactBridgeAction(
+      parsed!,
+      { workspaceRoot: '/ws/project' },
+      { navigateGenome, openTrackView, navigateRetryDelayMs: 0 }
+    );
+    expect(okResult).toEqual({
+      ok: true,
+      action: 'navigate-genome',
+      summary: 'Navigated to chr6:31892993-31950461',
+    });
+    expect(openTrackView).toHaveBeenCalledWith(
+      '/ws/project/rnaseq/Human_Vd1.dnaforge-track-view.json',
+      {
+        chrom: 'chr6',
+        start0: 31_892_993,
+        end0: 31_950_461,
+      }
+    );
+    expect(navigateGenome).toHaveBeenCalledTimes(4);
+
+    const noRoot = await dispatchArtifactBridgeAction(
+      parsed!,
+      { workspaceRoot: null },
+      { navigateGenome: vi.fn().mockResolvedValue({ ok: false, code: 'NO_INDEXED_VIEW' }), openTrackView }
+    );
+    expect(noRoot).toEqual({
+      ok: false,
+      action: 'navigate-genome',
+      code: 'NO_WORKSPACE_ROOT',
+    });
+  });
 });

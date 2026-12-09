@@ -183,6 +183,8 @@ def resolve_executable(name: str) -> str | None:
             home / ".local" / "bin",
             home / ".pixi" / "bin",
             home / ".cargo" / "bin",
+            Path("/opt/homebrew/bin"),
+            Path("/usr/local/bin"),
         )
         if directory.is_dir()
     ]

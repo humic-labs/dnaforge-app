@@ -408,4 +408,23 @@ describe('TextViewerTab reproducible code execution', () => {
     fireEvent.click(runFileItem);
     expect(mocks.runInIntegratedTerminal).toHaveBeenCalledWith({ filePath: SCRIPT_PATH });
   });
+
+  it('surfaces script failure exit code and stderr excerpt in the expandable logs panel', async () => {
+    const { CodeExecutionFailureError } = await import('../features/code-execution');
+    mocks.runCodeArtifact.mockRejectedValueOnce(
+      new CodeExecutionFailureError(
+        'Script exited with code 1: ModuleNotFoundError: No module named pydeseq2',
+        { code: 'CODE_EXECUTION_NONZERO_EXIT', state: 'failed', operationId: 'op-fail-1' }
+      )
+    );
+
+    render(<TextViewerTab filePath={SCRIPT_PATH} />);
+
+    fireEvent.click(await screen.findByTestId('code-artifact-run'));
+
+    expect(await screen.findByTestId('code-artifact-run-error')).toBeInTheDocument();
+    const logs = await screen.findByTestId('code-artifact-logs');
+    expect(logs).toHaveTextContent('CODE_EXECUTION_NONZERO_EXIT');
+    expect(logs).toHaveTextContent('ModuleNotFoundError: No module named pydeseq2');
+  });
 });

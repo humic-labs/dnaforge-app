@@ -13,6 +13,44 @@ import {
 const OPERATION_KIND = 'code-execution';
 const DEFAULT_WAIT_TIMEOUT_MS = 60 * 60_000;
 
+export class CodeExecutionFailureError extends Error {
+  readonly code?: string;
+  readonly state?: string;
+  readonly operationId?: string;
+
+  constructor(
+    message: string,
+    options: {
+      readonly code?: string;
+      readonly state?: string;
+      readonly operationId?: string;
+    } = {}
+  ) {
+    super(message);
+    this.name = 'CodeExecutionFailureError';
+    this.code = options.code;
+    this.state = options.state;
+    this.operationId = options.operationId;
+  }
+}
+
+export function extractCodeExecutionErrorDetail(error: unknown): string | null {
+  if (error instanceof CodeExecutionFailureError) {
+    const trimmed = error.message.trim();
+    if (!trimmed) return error.code ? `[${error.code}]` : null;
+    return error.code ? `[${error.code}] ${trimmed}` : trimmed;
+  }
+  if (error instanceof Error) {
+    const trimmed = error.message.trim();
+    return trimmed || null;
+  }
+  if (typeof error === 'string') {
+    const trimmed = error.trim();
+    return trimmed || null;
+  }
+  return null;
+}
+
 export interface CodeExecutionWaitOptions {
   readonly signal?: AbortSignal;
   readonly timeoutMs?: number;
@@ -58,13 +96,18 @@ export async function waitForCodeExecutionResult(
     throw new Error('The operation owner returned an invalid code execution job.');
   }
   if (terminal.state !== 'succeeded') {
-    throw new Error(
+    throw new CodeExecutionFailureError(
       terminal.error?.message ??
         (terminal.state === 'canceled'
           ? 'Code execution was canceled.'
           : terminal.state === 'interrupted'
             ? 'Code execution was interrupted.'
-            : 'Code execution failed.')
+            : 'Code execution failed.'),
+      {
+        ...(terminal.error?.code ? { code: terminal.error.code } : {}),
+        state: terminal.state,
+        operationId,
+      }
     );
   }
 

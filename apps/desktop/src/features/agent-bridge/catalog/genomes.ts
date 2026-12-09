@@ -83,7 +83,7 @@ export const genomesTools = defineRendererToolCatalog({
   track_views: {
     name: 'track_views',
     description:
-      'List reference assemblies, inspect a saved native Track View, or create one from an explicit reference, project, BigWig/BigBed sources, settings and region. Creates a durable document without an open reference tab or UI interaction. Reuse the same requestId and inputs after an uncertain response. Open the returned documentId with app_views using operation kind open and viewId.',
+      'List cataloged reference assemblies (with preparedLocally, contigNaming, chromosome aliases, and annotation status), inspect a saved native Track View, or create one from an explicit reference, project, BigWig/BigBed/BAM/CRAM sources, track styling, and region. Creates a durable document without an open reference tab or UI interaction. Reuse the same requestId and inputs after an uncertain response. Open the returned documentId with app_views using operation kind open and viewId.',
     shape: 'app-action',
     required_capabilities: ['read-sequences'],
     conditional_required_capabilities: [

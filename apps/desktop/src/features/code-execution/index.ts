@@ -20,7 +20,9 @@ export {
 } from './interactive-artifact';
 
 export {
+  CodeExecutionFailureError,
   cancelCodeExecutionOperation,
+  extractCodeExecutionErrorDetail,
   runCodeArtifact,
   startCodeExecutionOperation,
   waitForCodeExecutionResult,

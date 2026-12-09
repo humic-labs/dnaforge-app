@@ -34,6 +34,21 @@ describe('Track View provider input contract', () => {
       { operation: 'references' },
       { operation: 'inspect', project: ' /lab/project ', path: ' view.json ' },
       create,
+      {
+        ...create,
+        showReferenceAnnotations: true,
+        tracks: [
+          {
+            source: { kind: 'path', path: 'bams/WT_Rep1.bam' },
+            format: 'bam',
+            label: 'WT_Rep1',
+            color: '#3b82f6',
+            heightPx: 112,
+            rowHeightPx: 3,
+            maxRows: 30,
+          },
+        ],
+      },
     ]) {
       const result = await projected.validate!(input);
       expect(result.success).toBe(true);
@@ -53,6 +68,14 @@ describe('Track View provider input contract', () => {
       {
         ...create,
         tracks: [{ source: { kind: 'url', url: 'file:///private/signal.bw' }, format: 'bigwig' }],
+      },
+      {
+        ...create,
+        tracks: [{ source: { kind: 'url', url: 'https://data.example.org/sample.bam' }, format: 'bam' }],
+      },
+      {
+        ...create,
+        tracks: [{ source: { kind: 'path', path: 'reads/sample.cram' }, format: 'cram' }],
       },
       { ...create, unexpected: 'value' },
     ]) {

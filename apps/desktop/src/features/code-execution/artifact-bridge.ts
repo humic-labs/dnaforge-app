@@ -3,6 +3,7 @@ import {
   isPathInsideBoundary,
   normalizePathForBoundary,
 } from '@waypoint/scientific-artifacts/shared/path-boundary';
+import { TRACK_VIEW_FILE_SUFFIX } from '@waypoint/scientific-artifacts/shared/registry-file-types';
 import { getFilename } from '../../shared/file-path-parts';
 import { getTabTypeForFile } from '../../shared/file-tab-type';
 
@@ -37,6 +38,7 @@ export interface NavigateGenomeArtifactAction {
   readonly chrom: string;
   readonly start0: number;
   readonly end0: number;
+  readonly trackViewPath?: string;
   readonly requestId?: string;
 }
 
@@ -78,7 +80,12 @@ export interface ArtifactBridgeDependencies {
     readonly start0: number;
     readonly end0: number;
   }) => Promise<{ readonly ok: true } | { readonly ok: false; readonly code?: string }>;
+  readonly openTrackView: (
+    targetPath: string,
+    initialViewport?: { readonly chrom: string; readonly start0: number; readonly end0: number }
+  ) => Promise<{ readonly ok: true } | { readonly ok: false; readonly code?: string }>;
   readonly openFile: (targetPath: string) => void | Promise<void>;
+  readonly navigateRetryDelayMs?: number;
 }
 
 export type ArtifactBridgeResult =
@@ -218,11 +225,22 @@ export function parseArtifactBridgeMessage(raw: unknown): ArtifactBridgeAction |
       const chrom = parseChrom(raw.chrom);
       if (!chrom) return null;
       if (!isValidGenomeInterval(raw.start0, raw.end0)) return null;
+      let trackViewPath: string | undefined;
+      if (raw.trackViewPath !== undefined) {
+        if (
+          !isValidRelativeArtifactPath(raw.trackViewPath) ||
+          !raw.trackViewPath.endsWith(TRACK_VIEW_FILE_SUFFIX)
+        ) {
+          return null;
+        }
+        trackViewPath = raw.trackViewPath;
+      }
       return {
         action: 'navigate-genome',
         chrom,
         start0: raw.start0 as number,
         end0: raw.end0 as number,
+        ...(trackViewPath !== undefined ? { trackViewPath } : {}),
         ...(requestId !== undefined ? { requestId } : {}),
       };
     }
@@ -333,7 +351,37 @@ async function defaultNavigateGenome(input: {
   return { ok: false, code: 'GENOME_NAVIGATION_FAILED' };
 }
 
+async function defaultOpenTrackView(
+  targetPath: string,
+  initialViewport?: { readonly chrom: string; readonly start0: number; readonly end0: number }
+): ReturnType<ArtifactBridgeDependencies['openTrackView']> {
+  try {
+    const [{ useCanvasStore }, { openTrackView, waitForTrackViewReady }] = await Promise.all([
+      import('../canvas/public/canvas-store'),
+      import('../sequence/public/open-track-view'),
+    ]);
+    const store = useCanvasStore.getState();
+    const focusedPanelId = store.focusedPanelId;
+    const otherPanelId =
+      Object.keys(store.panels).find((panelId) => panelId !== focusedPanelId) ??
+      (focusedPanelId ? store.splitPanel(focusedPanelId, 'vertical') : null);
+    const tabId = await openTrackView(targetPath, {
+      placement: otherPanelId ? { kind: 'panel', panelId: otherPanelId } : { kind: 'smart' },
+      ...(initialViewport ? { initialViewport } : {}),
+    });
+    await waitForTrackViewReady(tabId, 6000);
+    return { ok: true };
+  } catch {
+    return { ok: false, code: 'TRACK_VIEW_OPEN_FAILED' };
+  }
+}
+
 async function defaultOpenFile(targetPath: string): Promise<void> {
+  if (targetPath.endsWith(TRACK_VIEW_FILE_SUFFIX)) {
+    const opened = await defaultOpenTrackView(targetPath);
+    if (!opened.ok) throw new Error(opened.code || 'TRACK_VIEW_OPEN_FAILED');
+    return;
+  }
   const { useCanvasStore } = await import('../canvas/public/canvas-store');
   useCanvasStore
     .getState()
@@ -349,7 +397,9 @@ export async function dispatchArtifactBridgeAction(
   const selectResidues = deps?.selectResidues ?? defaultSelectResidues;
   const focusResidues = deps?.focusResidues ?? defaultFocusResidues;
   const navigateGenome = deps?.navigateGenome ?? defaultNavigateGenome;
+  const openTrackView = deps?.openTrackView ?? defaultOpenTrackView;
   const openFile = deps?.openFile ?? defaultOpenFile;
+  const navigateRetryDelayMs = deps?.navigateRetryDelayMs ?? 150;
 
   try {
     switch (action.action) {
@@ -415,11 +465,53 @@ export async function dispatchArtifactBridgeAction(
         if (!chrom || !isValidGenomeInterval(action.start0, action.end0)) {
           return { ok: false, action: 'navigate-genome', code: 'INVALID_ACTION' };
         }
-        const result = await navigateGenome({
+        let result = await navigateGenome({
           chrom,
           start0: action.start0,
           end0: action.end0,
         });
+        if (!result.ok && result.code === 'NO_INDEXED_VIEW' && action.trackViewPath) {
+          if (!context.workspaceRoot || typeof context.workspaceRoot !== 'string') {
+            return { ok: false, action: 'navigate-genome', code: 'NO_WORKSPACE_ROOT' };
+          }
+          if (!action.trackViewPath.endsWith(TRACK_VIEW_FILE_SUFFIX)) {
+            return { ok: false, action: 'navigate-genome', code: 'INVALID_RELATIVE_PATH' };
+          }
+          const targetPath = joinWorkspaceRelativePath(context.workspaceRoot, action.trackViewPath);
+          if (!targetPath) {
+            return { ok: false, action: 'navigate-genome', code: 'INVALID_RELATIVE_PATH' };
+          }
+          const opened = await openTrackView(targetPath, {
+            chrom,
+            start0: action.start0,
+            end0: action.end0,
+          });
+          if (!opened.ok) {
+            return {
+              ok: false,
+              action: 'navigate-genome',
+              code: opened.code || 'TRACK_VIEW_OPEN_FAILED',
+            };
+          }
+          let viewNotAppliedAttempts = 0;
+          for (let attempt = 0; attempt < 20; attempt++) {
+            result = await navigateGenome({
+              chrom,
+              start0: action.start0,
+              end0: action.end0,
+            });
+            if (result.ok) break;
+            if (result.code === 'VIEW_NOT_APPLIED') {
+              viewNotAppliedAttempts += 1;
+              if (viewNotAppliedAttempts >= 3) break;
+            } else if (result.code !== 'NO_INDEXED_VIEW') {
+              break;
+            }
+            if (navigateRetryDelayMs > 0) {
+              await new Promise<void>((resolve) => setTimeout(resolve, navigateRetryDelayMs));
+            }
+          }
+        }
         if (!result.ok) {
           return {
             ok: false,

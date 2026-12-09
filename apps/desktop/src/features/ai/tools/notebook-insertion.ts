@@ -27,8 +27,13 @@ import {
   readNotebookImage,
   structureFileSource,
   IMAGE_CONSTANTS,
+  DEFAULT_INTERACTIVE_ARTIFACT_HEIGHT,
   type PickerResult,
 } from '../../page/public/embed-insertion';
+import {
+  isSelfContainedInteractiveHtml,
+  MAX_INTERACTIVE_HTML_BYTES,
+} from '../../code-execution';
 import {
   createConfiguredTableBlock,
 } from '../../page/public/table-construction';
@@ -132,6 +137,34 @@ export async function prepareNotebookInsertion(
       return { block: { type: 'paragraph', content: [chip] }, verify };
     }
     const extension = fileName.toLowerCase().split('.').pop();
+    if (extension === 'html' || extension === 'htm') {
+      if (stat.size > MAX_INTERACTIVE_HTML_BYTES) {
+        throw new Error('Interactive HTML artifact exceeds maximum supported size (20 MB).');
+      }
+      signal?.throwIfAborted();
+      const bytes = await platform().fs.readFileBounded(target.absolutePath, stat.size);
+      const htmlText = new TextDecoder().decode(bytes);
+      if (!isSelfContainedInteractiveHtml(htmlText)) {
+        throw new Error(
+          'Interactive HTML notebook embeds must be self-contained offline HTML without external URLs or CDN script tags.'
+        );
+      }
+      const definition = embedRegistry.get('interactive-artifact');
+      if (!definition?.picker || definition.importOnly) {
+        throw new Error('The native interactive artifact embed constructor is unavailable.');
+      }
+      const insertion = await definition.picker.onComplete({});
+      if (insertion.nodeType !== 'embed') {
+        throw new Error('This file did not produce a native embed.');
+      }
+      insertion.data = {
+        filePath: target.absolutePath,
+        title: fileName,
+        height: DEFAULT_INTERACTIVE_ARTIFACT_HEIGHT,
+      };
+      await verify();
+      return { block: pickerBlock(insertion, definition.version), verify };
+    }
     const mediaTypes: Record<string, string> = {
       png: 'image/png',
       jpg: 'image/jpeg',
@@ -142,7 +175,7 @@ export async function prepareNotebookInsertion(
     const mediaType = mediaTypes[extension ?? ''];
     if (!mediaType && !['pdb', 'cif', 'mmcif', 'ent'].includes(extension ?? ''))
       throw new Error(
-        'This file has no native image or structure embed. Insert an entity reference or formatted document block instead.'
+        'This file has no native image, interactive HTML, or structure embed. Insert an entity reference or formatted document block instead.'
       );
     if (mediaType && stat.size > IMAGE_CONSTANTS.MAX_FILE_SIZE)
       throw withUserMessage(new Error('Image too large (max 50MB)'), "failure.image-too-large-max-50mb");

@@ -1201,3 +1201,55 @@ async def test_hardened_invariants_inline_unverified_output_boundary_and_remote_
             threading.Event(),
         )
     assert exc_info.value.payload.code == "CODE_EXECUTION_PATH_REFUSED"
+
+
+@pytest.mark.asyncio
+async def test_code_execution_injects_space_free_cache_and_pixi_detached_config(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cache_root = tmp_path / "dnaforge-cache"
+    monkeypatch.setenv("DNAFORGE_CACHE_DIR", str(cache_root))
+    monkeypatch.delenv("PIXI_CONFIG_FILE", raising=False)
+
+    workspace = tmp_path / "Application Support" / "my-project"
+    workspace.mkdir(parents=True)
+    script = workspace / "check_env.py"
+    script.write_text(
+        "import json, os, pathlib\n"
+        "out = pathlib.Path(os.environ['DNAFORGE_OUTPUT_DIR']) / 'env.json'\n"
+        "out.write_text(json.dumps({\n"
+        "    'cache': os.environ.get('DNAFORGE_CACHE_DIR'),\n"
+        "    'aligner': os.environ.get('DNAFORGE_ALIGNER_INDEX_DIR'),\n"
+        "    'temp': os.environ.get('DNAFORGE_TEMP_DIR'),\n"
+        "    'temp_exists': pathlib.Path(os.environ['DNAFORGE_TEMP_DIR']).is_dir(),\n"
+        "}), encoding='utf-8')\n",
+        encoding="utf-8",
+    )
+
+    result = await execute_managed_code_execution(
+        CodeExecutionRequest(
+            workspaceRoot=str(workspace),
+            scriptPath="check_env.py",
+            runtime="direct",
+            lockMode="allow_unpinned",
+        ),
+        threading.Event(),
+    )
+    payload = json.loads((Path(result.output_dir) / "env.json").read_text(encoding="utf-8"))
+    assert payload["cache"] == str(cache_root)
+    assert payload["aligner"] == str(cache_root / "aligner-indexes")
+    assert payload["temp"] == str(cache_root / "tmp")
+    assert payload["temp_exists"] is True
+
+    from src.operation_kinds.code_execution.executor import _build_subprocess_env
+
+    pixi_env, _ = _build_subprocess_env(
+        runtime="pixi",
+        workspace_root=workspace,
+        script_path=script,
+        output_dir=Path(result.output_dir),
+        deterministic_env=True,
+    )
+    pixi_cfg = Path(pixi_env["PIXI_CONFIG_FILE"])
+    assert pixi_cfg.is_file()
+    assert str(cache_root / "pixi-envs") in pixi_cfg.read_text(encoding="utf-8")

@@ -7,6 +7,7 @@ import { openAssembly } from './openAssembly';
 import { projectSavedTrackView } from './track-view-library';
 import { recoverScenarioTrackView } from './recover-scenario-track-view';
 import type { OpenStrategy } from '../canvas/document-presentation';
+import { readIndexedLiveViewport } from './indexed-live-viewport';
 import {
   referenceViewCompatibility,
   savedReferenceContentIdentity,
@@ -14,11 +15,53 @@ import {
   restoredReferenceAnnotationVisibility,
 } from './reference-view-compatibility';
 
+export interface TrackViewInitialViewport {
+  readonly chrom: string;
+  readonly start0: number;
+  readonly end0: number;
+}
+
 interface OpenTrackViewOptions {
   signal?: AbortSignal;
   placement?: OpenStrategy;
   intoTabId?: string;
   commitGuard?: () => boolean;
+  initialViewport?: TrackViewInitialViewport;
+}
+
+function resolveInitialViewportOverride(
+  chromosomes: ReadonlyArray<{ readonly chrom: string; readonly length: number }>,
+  initialViewport: TrackViewInitialViewport | undefined
+): {
+  readonly scope: TrackViewDocument['scope'];
+  readonly viewport: { readonly start0: number; readonly end0: number };
+} | null {
+  if (!initialViewport) return null;
+  let offset = 0;
+  for (const entry of chromosomes) {
+    if (entry.chrom === initialViewport.chrom) {
+      const start0 = Math.max(0, Math.min(initialViewport.start0, entry.length));
+      const end0 = Math.max(start0 + 1, Math.min(initialViewport.end0, entry.length));
+      return {
+        scope: { kind: 'locus', chrom: entry.chrom, start: start0, end: end0 },
+        viewport: { start0: offset + start0, end0: offset + end0 },
+      };
+    }
+    offset += entry.length;
+  }
+  return null;
+}
+
+export async function waitForTrackViewReady(
+  tabId: string,
+  timeoutMs = 6000
+): Promise<boolean> {
+  const deadline = Date.now() + Math.max(0, timeoutMs);
+  while (Date.now() <= deadline) {
+    if (readIndexedLiveViewport(tabId) !== null) return true;
+    await new Promise<void>((resolve) => setTimeout(resolve, 50));
+  }
+  return readIndexedLiveViewport(tabId) !== null;
 }
 
 function assertCurrentRequest(options: OpenTrackViewOptions): void {
@@ -150,13 +193,26 @@ export async function openSavedTrackView(
     savedIdentity &&
     entry.referenceIdentity &&
     referenceViewCompatibility(savedIdentity, entry.referenceIdentity).annotationsUpdated;
-  const annotation =
+  const rawAnnotation =
     annotationsUpdated && entry.portableView
       ? {
           ...document.annotation,
           ...reconcileReferenceAnnotationTracks(document.annotation, entry.portableView.trackTypes),
         }
       : document.annotation;
+  const annotation =
+    rawAnnotation.orderedTrackIds.length === 0 && entry.portableView?.trackTypes?.length
+      ? {
+          ...rawAnnotation,
+          orderedTrackIds: [...entry.portableView.trackTypes],
+        }
+      : rawAnnotation;
+  const viewportOverride = resolveInitialViewportOverride(
+    document.reference.chromosomes,
+    options.initialViewport
+  );
+  const initialScope = viewportOverride?.scope ?? document.scope;
+  const initialViewport = viewportOverride?.viewport ?? document.viewport;
   const tabId = await openAssembly(entry, {
     placement: options.placement,
     intoTabId: options.intoTabId,
@@ -165,7 +221,7 @@ export async function openSavedTrackView(
     initialAnnotationMapperPolicy: document.annotation.policy,
     validateReference: (state) => assertTrackViewReference(document, state),
     restoreView: {
-      scope: document.scope,
+      scope: initialScope,
       sequenceDataLayers: document.sequenceDataLayers,
       contactProjection: document.contactProjection,
       comparisonProjection: document.comparisonProjection,
@@ -176,10 +232,10 @@ export async function openSavedTrackView(
       primerBindings: document.primerBindings,
       userAnnotations: document.userAnnotations,
       annotationTrackTypes: annotation.orderedTrackIds,
-      indexedViewport: document.viewport,
+      indexedViewport: initialViewport,
       command: {
         id: crypto.randomUUID(),
-        viewport: { kind: 'assembly-range', ...document.viewport },
+        viewport: { kind: 'assembly-range', ...initialViewport },
         annotationPolicy: document.annotation.policy,
         orderedAnnotationTrackIds: [...annotation.orderedTrackIds],
         visibleAnnotationTrackIds: restoredReferenceAnnotationVisibility(

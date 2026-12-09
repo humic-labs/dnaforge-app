@@ -5,6 +5,7 @@ import {
   REFERENCE_PROMPT_VERSION,
   REFERENCE_SYSTEM_PROMPT,
 } from '../../../shared/ai-reference-system-prompt';
+import { CODE_WORKFLOW_SYSTEM_PROMPT } from '../../../shared/ai-code-workflow-system-prompt';
 import { MOLECULAR_WORKFLOW_SYSTEM_PROMPT } from '../../../shared/ai-molecular-workflow-system-prompt';
 import { BASE_SYSTEM_PROMPT, CHAT_PROMPT_VERSION, buildSystemPrompt } from './system-prompt';
 import { ASSISTANT_ROUTE_CAPABILITIES } from '../assistant-route-capabilities';
@@ -14,6 +15,9 @@ describe('versioned chat system prompt', () => {
     for (const prompt of [BASE_SYSTEM_PROMPT, DNAFORGE_CLI_SYSTEM_PROMPT]) {
       expect(prompt.split(MOLECULAR_WORKFLOW_SYSTEM_PROMPT)).toHaveLength(2);
       expect(prompt).toContain('color_variant_protein to preserve the source calls');
+      expect(prompt.split(CODE_WORKFLOW_SYSTEM_PROMPT)).toHaveLength(2);
+      expect(prompt).toContain('Call track_views with operation:"references" first');
+      expect(prompt).toContain('run_code_artifact');
     }
   });
   it('treats a saved molecular view as the requested reference without retyping it as a residue selection', () => {
@@ -28,10 +32,10 @@ describe('versioned chat system prompt', () => {
     );
   });
   it('pins the extracted base prompt byte-for-byte', () => {
-    expect(CHAT_PROMPT_VERSION).toBe('2026-10-21.1');
+    expect(CHAT_PROMPT_VERSION).toBe('2026-12-08.1');
     expect(REFERENCE_PROMPT_VERSION).toBe('2026-11-10.1');
     expect(createHash('sha256').update(BASE_SYSTEM_PROMPT).digest('hex')).toBe(
-      '45a169aa7a9eb9f8d9bc771ce2142cbd1ba01caa4799490618cc8490ce2b24d0'
+      'b2b8b86f3ba6e68500daad1749ee84935cc124c7eea07e4f25e36a3dbc3d6171'
     );
   });
 

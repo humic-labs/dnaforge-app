@@ -8697,6 +8697,162 @@
       "exposure": { "kind": "shared" }
     },
     {
+      "name": "run_code_artifact",
+      "description": "Execute a plain-code scientific analysis script (.py, .R, .sh, .js, .mjs, .jl) inside an open DNAForge project through the managed reproducible runtime (uv, pixi, or direct). Injects DNAFORGE_OUTPUT_DIR, DNAFORGE_WORKSPACE_ROOT, DNAFORGE_SCRIPT_PATH, DNAFORGE_CACHE_DIR, DNAFORGE_ALIGNER_INDEX_DIR, and space-free DNAFORGE_TEMP_DIR, writes a hashed .dnaforge-run.json provenance receipt, classifies offline-safe interactive HTML artifacts, and verifies byte-identical repeatability on reruns with lockMode:\"require_lock\". Returns structured outputs, verification status, and stdout/stderr diagnostics.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "scriptPath": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096,
+            "description": "Path to a runnable script (.py, .R, .sh, .js, .mjs, .jl) inside an open DNAForge project. With multiple projects open, prefix relative paths with the project name."
+          },
+          "runtime": {
+            "type": "string",
+            "enum": ["auto", "uv", "pixi", "direct"],
+            "description": "Execution runtime. Defaults to \"auto\" (prefers PEP 723 uv, pixi.toml, or uv project)."
+          },
+          "lockMode": {
+            "type": "string",
+            "enum": ["lock_if_missing", "require_lock", "allow_unpinned"],
+            "description": "Environment locking policy. Defaults to \"lock_if_missing\"; use \"require_lock\" to verify byte-identical repeatability against an existing lockfile."
+          },
+          "args": {
+            "type": "array",
+            "items": { "type": "string", "maxLength": 1024 },
+            "maxItems": 64,
+            "description": "Optional CLI arguments passed to the script."
+          },
+          "inputPaths": {
+            "type": "array",
+            "items": { "type": "string", "minLength": 1, "maxLength": 4096 },
+            "maxItems": 64,
+            "description": "Optional project file paths hashed into the run receipt for input provenance."
+          },
+          "outputDir": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096,
+            "description": "Optional project subdirectory for outputs; defaults to <scriptDir>/.dnaforge-outputs/<scriptStem>."
+          },
+          "workingDir": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096,
+            "description": "Optional working directory inside the same project; defaults to the script parent directory."
+          },
+          "pixiEnvironment": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "Optional named pixi environment when running under pixi."
+          },
+          "deterministicEnv": {
+            "type": "boolean",
+            "description": "Apply deterministic environment variables (PYTHONHASHSEED=0, TZ=UTC, single-threaded BLAS). Defaults to true."
+          },
+          "timeoutSeconds": {
+            "type": "integer",
+            "minimum": 5,
+            "maximum": 3600,
+            "description": "Maximum execution time in seconds (5–3600). Defaults to 600."
+          }
+        },
+        "required": ["scriptPath"],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": { "const": true },
+          "result": {
+            "type": "object",
+            "properties": {
+              "ok": { "type": "boolean", "const": true },
+              "runId": { "type": "string" },
+              "workspaceRoot": { "type": "string" },
+              "scriptPath": { "type": "string" },
+              "outputDir": { "type": "string" },
+              "receiptPath": { "type": ["string", "null"] },
+              "runtime": { "type": "string", "enum": ["uv", "pixi", "direct"] },
+              "lockStatus": { "type": "string", "enum": ["locked", "inline_pinned", "unpinned"] },
+              "lockCreated": { "type": "boolean" },
+              "verificationStatus": {
+                "type": "string",
+                "enum": [
+                  "first_run",
+                  "verified_identical",
+                  "outputs_changed",
+                  "unverified_environment"
+                ]
+              },
+              "verificationDiff": { "type": ["string", "null"] },
+              "exitCode": { "type": "integer" },
+              "durationMs": { "type": "integer", "minimum": 0 },
+              "outputs": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "relativePath": { "type": "string" },
+                    "absolutePath": { "type": "string" },
+                    "sha256": { "type": "string" },
+                    "sizeBytes": { "type": "integer", "minimum": 0 },
+                    "kind": { "type": "string" },
+                    "interactiveOfflineSafe": { "type": ["boolean", "null"] }
+                  },
+                  "required": [
+                    "relativePath",
+                    "absolutePath",
+                    "sha256",
+                    "sizeBytes",
+                    "kind",
+                    "interactiveOfflineSafe"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "interactiveViews": {
+                "type": "array",
+                "items": { "$ref": "#/properties/result/properties/outputs/items" }
+              },
+              "stdoutTail": { "type": "string" },
+              "stderrTail": { "type": "string" }
+            },
+            "required": [
+              "ok",
+              "runId",
+              "workspaceRoot",
+              "scriptPath",
+              "outputDir",
+              "receiptPath",
+              "runtime",
+              "lockStatus",
+              "lockCreated",
+              "verificationStatus",
+              "verificationDiff",
+              "exitCode",
+              "durationMs",
+              "outputs",
+              "interactiveViews",
+              "stdoutTail",
+              "stderrTail"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": ["ok", "result"],
+        "additionalProperties": true
+      },
+      "shape": "app-action",
+      "effects": ["mutating"],
+      "required_capabilities": ["read-workspace", "write-workspace"],
+      "audit_required": true,
+      "requiresWorkspace": true,
+      "exposure": { "kind": "shared" }
+    },
+    {
       "name": "read_pdf",
       "description": "Extract bounded semantic elements and normalized page rectangles from a literal workspace PDF.",
       "inputSchema": {
@@ -24114,7 +24270,7 @@
     },
     {
       "name": "track_views",
-      "description": "List reference assemblies, inspect a saved native Track View, or create one from an explicit reference, project, BigWig/BigBed sources, settings and region. Creates a durable document without an open reference tab or UI interaction. Reuse the same requestId and inputs after an uncertain response. Open the returned documentId with app_views using operation kind open and viewId.",
+      "description": "List cataloged reference assemblies (with preparedLocally, contigNaming, chromosome aliases, and annotation status), inspect a saved native Track View, or create one from an explicit reference, project, BigWig/BigBed/BAM/CRAM sources, track styling, and region. Creates a durable document without an open reference tab or UI interaction. Reuse the same requestId and inputs after an uncertain response. Open the returned documentId with app_views using operation kind open and viewId.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -24134,6 +24290,7 @@
             "required": ["chrom", "start0", "end0"],
             "additionalProperties": false
           },
+          "showReferenceAnnotations": { "type": "boolean" },
           "tracks": {
             "type": "array",
             "items": {
@@ -24161,10 +24318,15 @@
                     }
                   ]
                 },
-                "format": { "type": "string", "enum": ["bigwig", "bigbed"] },
+                "format": { "type": "string", "enum": ["bigwig", "bigbed", "bam", "cram"] },
+                "indexPath": { "type": "string", "minLength": 1, "maxLength": 2000 },
+                "referencePath": { "type": "string", "minLength": 1, "maxLength": 2000 },
                 "label": { "type": "string", "minLength": 1, "maxLength": 200 },
                 "color": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
                 "heightPx": { "type": "integer", "minimum": 32, "maximum": 2048 },
+                "rowHeightPx": { "type": "integer", "minimum": 1, "maximum": 128 },
+                "maxRows": { "type": "integer", "minimum": 1, "maximum": 1000 },
+                "coverageCutoffDepth": { "type": "integer", "minimum": 0, "maximum": 1000000000 },
                 "visible": { "type": "boolean" },
                 "range": {
                   "type": "object",
@@ -24201,6 +24363,13 @@
                         "id": { "type": "string", "minLength": 1, "maxLength": 2000 },
                         "name": { "type": "string" },
                         "organism": { "type": "string" },
+                        "assembly": { "type": "string" },
+                        "preparedLocally": { "type": "boolean" },
+                        "hasAnnotations": { "type": "boolean" },
+                        "contigNaming": {
+                          "type": "string",
+                          "enum": ["ucsc", "ensembl", "refseq", "mixed", "other"]
+                        },
                         "chromosomes": {
                           "type": "array",
                           "items": {
@@ -24209,7 +24378,25 @@
                               "chrom": {
                                 "$ref": "#/properties/result/anyOf/0/properties/references/items/properties/id"
                               },
-                              "length": { "type": "number" }
+                              "length": { "type": "number" },
+                              "aliases": {
+                                "type": "object",
+                                "properties": {
+                                  "refseq": {
+                                    "$ref": "#/properties/result/anyOf/0/properties/references/items/properties/id"
+                                  },
+                                  "genbank": {
+                                    "$ref": "#/properties/result/anyOf/0/properties/references/items/properties/id"
+                                  },
+                                  "ucsc": {
+                                    "$ref": "#/properties/result/anyOf/0/properties/references/items/properties/id"
+                                  },
+                                  "ensembl": {
+                                    "$ref": "#/properties/result/anyOf/0/properties/references/items/properties/id"
+                                  }
+                                },
+                                "additionalProperties": false
+                              }
                             },
                             "required": ["chrom", "length"],
                             "additionalProperties": false
@@ -24274,7 +24461,8 @@
                         "label": { "type": "string" },
                         "visible": { "type": "boolean" },
                         "color": { "type": "string" },
-                        "heightPx": { "type": "number" }
+                        "heightPx": { "type": "number" },
+                        "family": { "type": "string", "enum": ["data", "reads"] }
                       },
                       "required": ["trackId", "label", "visible", "color", "heightPx"],
                       "additionalProperties": false

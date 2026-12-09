@@ -3,15 +3,18 @@ import {
   ASSISTANT_ROUTE_CAPABILITIES,
   type AssistantRouteCapabilities,
 } from '../assistant-route-capabilities';
+import { CODE_WORKFLOW_SYSTEM_PROMPT } from '../../../shared/ai-code-workflow-system-prompt';
 import { MOLECULAR_WORKFLOW_SYSTEM_PROMPT } from '../../../shared/ai-molecular-workflow-system-prompt';
 import { REFERENCE_SYSTEM_PROMPT } from '../../../shared/ai-reference-system-prompt';
 import { readMolecularPromptTrial } from '../molecular-prompt-trials';
 
-export const CHAT_PROMPT_VERSION = '2026-10-21.1';
+export const CHAT_PROMPT_VERSION = '2026-12-08.1';
 
 export const BASE_SYSTEM_PROMPT = `You are a helpful AI assistant for biology researchers using the DNAForge desktop app.
 
 ${MOLECULAR_WORKFLOW_SYSTEM_PROMPT}
+
+${CODE_WORKFLOW_SYSTEM_PROMPT}
 
 1. Use get_workspace to understand what the user is looking at
    IMPORTANT: get_workspace is a TOOL — call it directly by name. Do NOT
