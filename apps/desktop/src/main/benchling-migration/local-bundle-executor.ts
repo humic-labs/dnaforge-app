@@ -50,13 +50,16 @@ import {
   persistMigrationDestinationLinkIndex,
 } from './destination-index-writer';
 import { migrationEvidenceId } from './evidence-id';
-import { externalZipDecoderSource, verifyExternalZipSource } from './external-zip-source';
+import { restoreExternalZipArtifact, verifyExternalZipSource } from './external-zip-source';
 import {
   decodeLocalBenchlingExportBundle,
   type LocalBenchlingExportCapture,
   type PreparedLocalBenchlingExportZip,
 } from './local-export-decoder';
-import type { VerifiedLocalBenchlingExportArtifact } from './local-export-bundle';
+import {
+  restoreLocalExportArtifact,
+  type VerifiedLocalBenchlingExportArtifact,
+} from './local-export-bundle';
 import {
   inspectNativeExportArchive,
   persistNativeExportArchiveEntries,
@@ -846,63 +849,14 @@ function requireCurrentLocalRun(requestedRun: MigrationRun, store: MigrationStor
 
 function verifiedArtifactFromRun(run: MigrationRun): VerifiedLocalBenchlingExportArtifact {
   if (run.externalZipSource) {
-    const source = run.externalZipSource;
-    return {
-      schema: 'dnaforge.benchling.local-export-artifact.v1',
-      logicalFilename: source.displayName,
-      sha256: source.zipSha256,
-      sizeBytes: source.sizeBytes,
-      immutableLocalPath: source.originalPath,
-      format: 'zip',
-      resources: [],
-      nativeExportDecoderSource: externalZipDecoderSource(source),
-      archive: {
-        entryCount: run.externalZipEntries?.length ?? 0,
-        totalCompressedEntryBytes: source.sizeBytes,
-        totalUncompressedEntryBytes: (run.externalZipEntries ?? []).reduce(
-          (total, entry) => total + entry.sizeBytes,
-          0
-        ),
-      },
-    };
+    return restoreExternalZipArtifact(run.externalZipSource, run.externalZipEntries ?? []);
   }
   const artifact = run.localExportArtifact;
   if (!artifact) throw new Error('Local export artifact metadata is missing.');
-  const base = {
-    schema: artifact.schema,
-    logicalFilename: artifact.logicalFilename,
-    sha256: artifact.sha256,
-    sizeBytes: artifact.sizeBytes,
-    immutableLocalPath: artifact.immutableLocalPath,
-  } as const;
-  if (artifact.format === 'html') {
-    if (artifact.archive !== null) throw new Error('Local HTML artifact has ZIP metadata.');
-    return {
-      ...base,
-      format: 'html',
-      mediaType: 'text/html',
-      resources: artifact.resources.map((resource) => ({ ...resource })),
-      nativeExportDecoderSource: null,
-      archive: null,
-    };
+  if (artifact.format === 'html' && artifact.archive !== null) {
+    throw new Error('Local HTML artifact has ZIP metadata.');
   }
-  if (!artifact.archive || artifact.resources.length !== 0) {
-    throw new Error('Local ZIP artifact metadata is incomplete.');
-  }
-  return {
-    ...base,
-    format: 'zip',
-    resources: [],
-    nativeExportDecoderSource: {
-      kind: 'local_path',
-      logicalFilename: artifact.logicalFilename,
-      localPath: artifact.immutableLocalPath,
-      expectedSha256: artifact.sha256,
-      expectedSizeBytes: artifact.sizeBytes,
-      duplicateSupportEntryPolicy: 'identical_root_benchling_css',
-    },
-    archive: { ...artifact.archive },
-  };
+  return restoreLocalExportArtifact(artifact);
 }
 
 function artifactTime(run: MigrationRun): string {

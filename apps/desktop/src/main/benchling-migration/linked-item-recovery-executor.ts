@@ -47,7 +47,7 @@ import { persistMigrationDestinationLinkIndex } from './destination-index-writer
 import { migrationEvidenceId } from './evidence-id';
 import {
   ExternalZipSourceError,
-  externalZipDecoderSource,
+  restoreExternalZipArtifact,
   selectExternalZipSource,
   verifyExternalZipSource,
   type SelectedExternalZipSource,
@@ -73,6 +73,7 @@ import {
   createLocalBenchlingExportIntakeDescriptor,
   intakeLocalBenchlingExportBundle,
   LocalBenchlingExportIntakeError,
+  localExportZipDecoderSource,
   type VerifiedLocalBenchlingZipExport,
 } from './local-export-bundle';
 import { buildProjectionPlan, hashProjectionFiles, type ProjectionPlan } from './projection';
@@ -2996,25 +2997,11 @@ function linkedItemRecoveryArtifactRecord(input: {
 
 function verifiedZipArtifact(record: LinkedItemRecoveryArtifact): VerifiedLocalBenchlingZipExport {
   if (record.schema === 'dnaforge.benchling.linked-item-recovery-source.v2') {
-    const source = record.externalZipSource;
-    return {
-      schema: 'dnaforge.benchling.local-export-artifact.v1',
-      format: 'zip',
-      logicalFilename: source.displayName,
-      sha256: source.zipSha256,
-      sizeBytes: source.sizeBytes,
-      immutableLocalPath: source.originalPath,
-      resources: [],
-      nativeExportDecoderSource: externalZipDecoderSource(source),
-      archive: {
-        entryCount: record.externalZipEntries.length,
-        totalCompressedEntryBytes: source.sizeBytes,
-        totalUncompressedEntryBytes: record.externalZipEntries.reduce(
-          (total, entry) => total + entry.sizeBytes,
-          0
-        ),
-      },
-    };
+    const { schema, format, ...artifact } = restoreExternalZipArtifact(
+      record.externalZipSource,
+      record.externalZipEntries
+    );
+    return { schema, format, ...artifact };
   }
   const artifact = record.artifact;
   if (artifact.format !== 'zip' || !artifact.archive) {
@@ -3024,14 +3011,7 @@ function verifiedZipArtifact(record: LinkedItemRecoveryArtifact): VerifiedLocalB
     ...artifact,
     format: 'zip',
     resources: [],
-    nativeExportDecoderSource: {
-      kind: 'local_path',
-      logicalFilename: artifact.logicalFilename,
-      localPath: artifact.immutableLocalPath,
-      expectedSha256: artifact.sha256,
-      expectedSizeBytes: artifact.sizeBytes,
-      duplicateSupportEntryPolicy: 'identical_root_benchling_css',
-    },
+    nativeExportDecoderSource: localExportZipDecoderSource(artifact),
     archive: { ...artifact.archive },
   };
 }
