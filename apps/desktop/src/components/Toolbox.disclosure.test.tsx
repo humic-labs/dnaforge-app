@@ -1,59 +1,27 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, cleanup, fireEvent, within } from '@testing-library/react';
+import { describe, it, expect } from 'vitest';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import { Toolbox } from './Toolbox';
-import { _resetToolboxState } from '../hooks/useToolboxStatus';
-import { serviceManager } from '../services/service-manager';
+import {
+  setupToolboxRenderer,
+  toolboxResponse,
+  builtinCapability,
+} from '../test/fixtures/toolbox-renderer';
 
-const TEST_SIDECAR_BASE_URL = 'http://toolbox-sidecar.test.invalid';
-
-function stubReadyElectronRenderer(): void {
-  vi.stubGlobal('electronAPI', {
-    config: { getSidecarStatus: vi.fn().mockResolvedValue('ready') },
-  });
-}
-
-function mockToolboxResponse(capabilities: Record<string, unknown>[] = []) {
-  return {
-    ok: true,
-    json: async () => ({ capabilities }),
-  };
-}
+const fetchMock = setupToolboxRenderer();
 
 describe('Toolbox — disclosure button', () => {
-  beforeEach(() => {
-    _resetToolboxState();
-    stubReadyElectronRenderer();
-    serviceManager.setBaseUrl(TEST_SIDECAR_BASE_URL);
-    global.fetch = vi.fn();
-  });
-
-  afterEach(() => {
-    cleanup();
-    _resetToolboxState();
-    vi.unstubAllGlobals();
-    vi.restoreAllMocks();
-  });
-
   it('toggles expanded state and aria-expanded on each click', async () => {
-    (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValue(
-      mockToolboxResponse([
-        {
-          id: 'annotation',
-          label: 'Annotation Engine',
-          status: 'ready',
-          tier: 'base',
-          source: 'builtin',
-          auto_install: true,
-          components: [
-            {
-              id: 'blastn',
-              label: 'BLAST+',
-              status: 'ready',
-              version: '2.16.0',
-              source: 'downloaded',
-            },
-          ],
-        },
+    fetchMock.mockResolvedValue(
+      toolboxResponse([
+        builtinCapability('annotation', 'Annotation Engine', 'ready', [
+          {
+            id: 'blastn',
+            label: 'BLAST+',
+            status: 'ready',
+            version: '2.16.0',
+            source: 'downloaded',
+          },
+        ]),
       ])
     );
     render(<Toolbox />);
@@ -80,18 +48,8 @@ describe('Toolbox — disclosure button', () => {
   });
 
   it('disables the disclosure button for capabilities with no components', async () => {
-    (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValue(
-      mockToolboxResponse([
-        {
-          id: 'no-details',
-          label: 'No Details Capability',
-          status: 'ready',
-          tier: 'base',
-          source: 'builtin',
-          auto_install: true,
-          components: [],
-        },
-      ])
+    fetchMock.mockResolvedValue(
+      toolboxResponse([builtinCapability('no-details', 'No Details Capability', 'ready')])
     );
     render(<Toolbox />);
 
@@ -103,59 +61,13 @@ describe('Toolbox — disclosure button', () => {
 });
 
 describe('ToolboxSummary — badge aggregation', () => {
-  beforeEach(() => {
-    _resetToolboxState();
-    stubReadyElectronRenderer();
-    serviceManager.setBaseUrl(TEST_SIDECAR_BASE_URL);
-    global.fetch = vi.fn();
-  });
-
-  afterEach(() => {
-    cleanup();
-    _resetToolboxState();
-    vi.unstubAllGlobals();
-    vi.restoreAllMocks();
-  });
-
   it('aggregates ready / updating / attention / offline counts across mixed states', async () => {
-    (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValue(
-      mockToolboxResponse([
-        {
-          id: 'ready-1',
-          label: 'Ready One',
-          status: 'ready',
-          tier: 'base',
-          source: 'builtin',
-          auto_install: true,
-          components: [],
-        },
-        {
-          id: 'ready-2',
-          label: 'Ready Two',
-          status: 'ready',
-          tier: 'base',
-          source: 'builtin',
-          auto_install: true,
-          components: [],
-        },
-        {
-          id: 'downloading-1',
-          label: 'Updating One',
-          status: 'downloading',
-          tier: 'base',
-          source: 'builtin',
-          auto_install: true,
-          components: [],
-        },
-        {
-          id: 'error-1',
-          label: 'Error One',
-          status: 'error',
-          tier: 'base',
-          source: 'builtin',
-          auto_install: true,
-          components: [],
-        },
+    fetchMock.mockResolvedValue(
+      toolboxResponse([
+        builtinCapability('ready-1', 'Ready One', 'ready'),
+        builtinCapability('ready-2', 'Ready Two', 'ready'),
+        builtinCapability('downloading-1', 'Updating One', 'downloading'),
+        builtinCapability('error-1', 'Error One', 'error'),
         {
           id: 'unavailable-1',
           label: 'Unavailable One',
@@ -193,18 +105,8 @@ describe('ToolboxSummary — badge aggregation', () => {
   });
 
   it('omits zero-count badges and shows 0/total when no capabilities are ready', async () => {
-    (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValue(
-      mockToolboxResponse([
-        {
-          id: 'downloading-only',
-          label: 'Downloading Only',
-          status: 'downloading',
-          tier: 'base',
-          source: 'builtin',
-          auto_install: true,
-          components: [],
-        },
-      ])
+    fetchMock.mockResolvedValue(
+      toolboxResponse([builtinCapability('downloading-only', 'Downloading Only', 'downloading')])
     );
     render(<Toolbox />);
 
@@ -219,7 +121,7 @@ describe('ToolboxSummary — badge aggregation', () => {
   });
 
   it('shows 0/0 ready badge when there are no capabilities at all', async () => {
-    (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValue(mockToolboxResponse([]));
+    fetchMock.mockResolvedValue(toolboxResponse([]));
     render(<Toolbox />);
 
     const summary = await screen.findByTestId('toolbox-summary');
@@ -232,39 +134,17 @@ describe('ToolboxSummary — badge aggregation', () => {
 });
 
 describe('CapabilityProgress — render states', () => {
-  beforeEach(() => {
-    _resetToolboxState();
-    stubReadyElectronRenderer();
-    serviceManager.setBaseUrl(TEST_SIDECAR_BASE_URL);
-    global.fetch = vi.fn();
-  });
-
-  afterEach(() => {
-    cleanup();
-    _resetToolboxState();
-    vi.unstubAllGlobals();
-    vi.restoreAllMocks();
-  });
-
   it('renders nothing for a capability with no components carrying progress (idle)', async () => {
-    (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValue(
-      mockToolboxResponse([
-        {
-          id: 'idle',
-          label: 'Idle Capability',
-          status: 'ready',
-          tier: 'base',
-          source: 'builtin',
-          auto_install: true,
-          components: [
-            {
-              id: 'idle-comp',
-              label: 'Idle Component',
-              status: 'ready',
-              source: 'downloaded',
-            },
-          ],
-        },
+    fetchMock.mockResolvedValue(
+      toolboxResponse([
+        builtinCapability('idle', 'Idle Capability', 'ready', [
+          {
+            id: 'idle-comp',
+            label: 'Idle Component',
+            status: 'ready',
+            source: 'downloaded',
+          },
+        ]),
       ])
     );
     render(<Toolbox />);
@@ -274,25 +154,17 @@ describe('CapabilityProgress — render states', () => {
   });
 
   it('renders a progress bar with percent + detail for a partially-downloading component', async () => {
-    (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValue(
-      mockToolboxResponse([
-        {
-          id: 'partial',
-          label: 'Partial Capability',
-          status: 'downloading',
-          tier: 'base',
-          source: 'builtin',
-          auto_install: true,
-          components: [
-            {
-              id: 'partial-comp',
-              label: 'Partial Component',
-              status: 'downloading',
-              source: 'downloaded',
-              progress: { phase: 'downloading', percent: 42, detail: 'Downloading NT database' },
-            },
-          ],
-        },
+    fetchMock.mockResolvedValue(
+      toolboxResponse([
+        builtinCapability('partial', 'Partial Capability', 'downloading', [
+          {
+            id: 'partial-comp',
+            label: 'Partial Component',
+            status: 'downloading',
+            source: 'downloaded',
+            progress: { phase: 'downloading', percent: 42, detail: 'Downloading NT database' },
+          },
+        ]),
       ])
     );
     render(<Toolbox />);
@@ -303,32 +175,24 @@ describe('CapabilityProgress — render states', () => {
   });
 
   it('clamps out-of-range percent values into 0-100 for the progress display', async () => {
-    (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValue(
-      mockToolboxResponse([
-        {
-          id: 'overflow',
-          label: 'Overflow Capability',
-          status: 'downloading',
-          tier: 'base',
-          source: 'builtin',
-          auto_install: true,
-          components: [
-            {
-              id: 'too-high',
-              label: 'Too High',
-              status: 'downloading',
-              source: 'downloaded',
-              progress: { phase: 'downloading', percent: 175, detail: 'Way too high' },
-            },
-            {
-              id: 'too-low',
-              label: 'Too Low',
-              status: 'downloading',
-              source: 'downloaded',
-              progress: { phase: 'downloading', percent: -10, detail: 'Way too low' },
-            },
-          ],
-        },
+    fetchMock.mockResolvedValue(
+      toolboxResponse([
+        builtinCapability('overflow', 'Overflow Capability', 'downloading', [
+          {
+            id: 'too-high',
+            label: 'Too High',
+            status: 'downloading',
+            source: 'downloaded',
+            progress: { phase: 'downloading', percent: 175, detail: 'Way too high' },
+          },
+          {
+            id: 'too-low',
+            label: 'Too Low',
+            status: 'downloading',
+            source: 'downloaded',
+            progress: { phase: 'downloading', percent: -10, detail: 'Way too low' },
+          },
+        ]),
       ])
     );
     render(<Toolbox />);
@@ -339,25 +203,17 @@ describe('CapabilityProgress — render states', () => {
   });
 
   it('falls back to "<label> <phase>" when progress.detail is empty', async () => {
-    (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValue(
-      mockToolboxResponse([
-        {
-          id: 'no-detail',
-          label: 'No Detail Capability',
-          status: 'downloading',
-          tier: 'base',
-          source: 'builtin',
-          auto_install: true,
-          components: [
-            {
-              id: 'no-detail-comp',
-              label: 'Database Bundle',
-              status: 'downloading',
-              source: 'downloaded',
-              progress: { phase: 'extracting_archive', percent: 65, detail: '' },
-            },
-          ],
-        },
+    fetchMock.mockResolvedValue(
+      toolboxResponse([
+        builtinCapability('no-detail', 'No Detail Capability', 'downloading', [
+          {
+            id: 'no-detail-comp',
+            label: 'Database Bundle',
+            status: 'downloading',
+            source: 'downloaded',
+            progress: { phase: 'extracting_archive', percent: 65, detail: '' },
+          },
+        ]),
       ])
     );
     render(<Toolbox />);
@@ -368,32 +224,24 @@ describe('CapabilityProgress — render states', () => {
   });
 
   it('renders nothing for a fully-complete capability (all components ready, no progress payloads)', async () => {
-    (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValue(
-      mockToolboxResponse([
-        {
-          id: 'complete',
-          label: 'Complete Capability',
-          status: 'ready',
-          tier: 'base',
-          source: 'builtin',
-          auto_install: true,
-          components: [
-            {
-              id: 'comp-a',
-              label: 'Comp A',
-              status: 'ready',
-              source: 'downloaded',
-              version: '1.0.0',
-            },
-            {
-              id: 'comp-b',
-              label: 'Comp B',
-              status: 'ready',
-              source: 'downloaded',
-              version: '2.0.0',
-            },
-          ],
-        },
+    fetchMock.mockResolvedValue(
+      toolboxResponse([
+        builtinCapability('complete', 'Complete Capability', 'ready', [
+          {
+            id: 'comp-a',
+            label: 'Comp A',
+            status: 'ready',
+            source: 'downloaded',
+            version: '1.0.0',
+          },
+          {
+            id: 'comp-b',
+            label: 'Comp B',
+            status: 'ready',
+            source: 'downloaded',
+            version: '2.0.0',
+          },
+        ]),
       ])
     );
     render(<Toolbox />);

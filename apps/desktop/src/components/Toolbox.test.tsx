@@ -1,49 +1,25 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor, cleanup } from '@testing-library/react';
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen, waitFor } from '@testing-library/react';
 import { Toolbox } from './Toolbox';
-import { _resetToolboxState } from '../hooks/useToolboxStatus';
-import { serviceManager } from '../services/service-manager';
+import {
+  setupToolboxRenderer,
+  toolboxResponse,
+  builtinCapability,
+} from '../test/fixtures/toolbox-renderer';
 
-const TEST_SIDECAR_BASE_URL = 'http://toolbox-sidecar.test.invalid';
-
-function stubReadyElectronRenderer(): void {
-  vi.stubGlobal('electronAPI', {
-    config: { getSidecarStatus: vi.fn().mockResolvedValue('ready') },
-  });
-}
-
-function mockToolboxResponse(capabilities: Record<string, unknown>[] = []) {
-  return {
-    ok: true,
-    json: async () => ({ capabilities }),
-  };
-}
+const fetchMock = setupToolboxRenderer();
 
 describe('Toolbox', () => {
-  beforeEach(() => {
-    _resetToolboxState();
-    stubReadyElectronRenderer();
-    serviceManager.setBaseUrl(TEST_SIDECAR_BASE_URL);
-    global.fetch = vi.fn();
-  });
-
-  afterEach(() => {
-    cleanup();
-    _resetToolboxState();
-    vi.unstubAllGlobals();
-    vi.restoreAllMocks();
-  });
-
   it('shows loading state initially', () => {
-    (global.fetch as ReturnType<typeof vi.fn>).mockReturnValue(new Promise(() => {}));
+    fetchMock.mockReturnValue(new Promise(() => {}));
     render(<Toolbox />);
     expect(screen.getByTestId('toolbox-panel')).toBeInTheDocument();
     expect(screen.getByText(/loading/i)).toBeInTheDocument();
   });
 
   it('renders capability list when loaded', async () => {
-    (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce(
-      mockToolboxResponse([
+    fetchMock.mockResolvedValueOnce(
+      toolboxResponse([
         {
           id: 'annotation',
           label: 'Annotation Engine',
@@ -76,25 +52,17 @@ describe('Toolbox', () => {
   });
 
   it('renders capability rows as passive status readouts with a small details control', async () => {
-    (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce(
-      mockToolboxResponse([
-        {
-          id: 'annotation',
-          label: 'Annotation Engine',
-          status: 'ready',
-          tier: 'base',
-          source: 'builtin',
-          auto_install: true,
-          components: [
-            {
-              id: 'blastn',
-              label: 'BLAST+',
-              status: 'ready',
-              version: '2.16.0',
-              source: 'downloaded',
-            },
-          ],
-        },
+    fetchMock.mockResolvedValueOnce(
+      toolboxResponse([
+        builtinCapability('annotation', 'Annotation Engine', 'ready', [
+          {
+            id: 'blastn',
+            label: 'BLAST+',
+            status: 'ready',
+            version: '2.16.0',
+            source: 'downloaded',
+          },
+        ]),
       ])
     );
     render(<Toolbox />);
@@ -111,10 +79,8 @@ describe('Toolbox', () => {
   });
 
   it('shows green dot for ready capabilities', async () => {
-    (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce(
-      mockToolboxResponse([
-        { id: 'x', label: 'Test', status: 'ready', tier: 'base', components: [] },
-      ])
+    fetchMock.mockResolvedValueOnce(
+      toolboxResponse([{ id: 'x', label: 'Test', status: 'ready', tier: 'base', components: [] }])
     );
     render(<Toolbox />);
     await waitFor(() => {
@@ -123,8 +89,8 @@ describe('Toolbox', () => {
   });
 
   it('shows spinner for downloading capabilities', async () => {
-    (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce(
-      mockToolboxResponse([
+    fetchMock.mockResolvedValueOnce(
+      toolboxResponse([
         {
           id: 'x',
           label: 'Test',
@@ -150,10 +116,8 @@ describe('Toolbox', () => {
   });
 
   it('shows red dot for error capabilities', async () => {
-    (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce(
-      mockToolboxResponse([
-        { id: 'x', label: 'Test', status: 'error', tier: 'base', components: [] },
-      ])
+    fetchMock.mockResolvedValueOnce(
+      toolboxResponse([{ id: 'x', label: 'Test', status: 'error', tier: 'base', components: [] }])
     );
     render(<Toolbox />);
     await waitFor(() => {
@@ -162,8 +126,8 @@ describe('Toolbox', () => {
   });
 
   it('separates base and optional capabilities', async () => {
-    (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce(
-      mockToolboxResponse([
+    fetchMock.mockResolvedValueOnce(
+      toolboxResponse([
         { id: 'a', label: 'Base Tool', status: 'ready', tier: 'base', components: [] },
         {
           id: 'b',
@@ -184,9 +148,8 @@ describe('Toolbox', () => {
   it('polls every 5s while downloading', async () => {
     vi.useFakeTimers();
     try {
-      const fetchMock = global.fetch as ReturnType<typeof vi.fn>;
       fetchMock.mockResolvedValue(
-        mockToolboxResponse([
+        toolboxResponse([
           { id: 'x', label: 'Test', status: 'downloading', tier: 'base', components: [] },
         ])
       );
@@ -201,7 +164,7 @@ describe('Toolbox', () => {
   });
 
   it('shows initializing state when sidecar is starting and fetch fails', async () => {
-    (global.fetch as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error('Network error'));
+    fetchMock.mockRejectedValueOnce(new Error('Network error'));
     render(<Toolbox />);
     await waitFor(() => {
       expect(screen.getByText(/starting analysis engine/i)).toBeInTheDocument();
@@ -209,20 +172,11 @@ describe('Toolbox', () => {
   });
 
   it('recovers from a transient startup fetch failure without requiring manual retry', async () => {
-    const fetchMock = global.fetch as ReturnType<typeof vi.fn>;
-    fetchMock.mockRejectedValueOnce(new Error('sidecar not listening yet')).mockResolvedValueOnce(
-      mockToolboxResponse([
-        {
-          id: 'annotation',
-          label: 'Annotation Engine',
-          status: 'ready',
-          tier: 'base',
-          source: 'builtin',
-          auto_install: true,
-          components: [],
-        },
-      ])
-    );
+    fetchMock
+      .mockRejectedValueOnce(new Error('sidecar not listening yet'))
+      .mockResolvedValueOnce(
+        toolboxResponse([builtinCapability('annotation', 'Annotation Engine', 'ready')])
+      );
 
     render(<Toolbox />);
 
@@ -240,19 +194,11 @@ describe('Toolbox', () => {
   });
 
   it('shows retry button for error capabilities', async () => {
-    (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce(
-      mockToolboxResponse([
-        {
-          id: 'annotation',
-          label: 'Annotation Engine',
-          status: 'error',
-          tier: 'base',
-          auto_install: true,
-          source: 'builtin',
-          components: [
-            { id: 'databases', label: 'Databases', status: 'error', source: 'downloaded' },
-          ],
-        },
+    fetchMock.mockResolvedValueOnce(
+      toolboxResponse([
+        builtinCapability('annotation', 'Annotation Engine', 'error', [
+          { id: 'databases', label: 'Databases', status: 'error', source: 'downloaded' },
+        ]),
       ])
     );
     render(<Toolbox />);
@@ -262,8 +208,8 @@ describe('Toolbox', () => {
   });
 
   it('shows test connection button for plugin capabilities', async () => {
-    (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce(
-      mockToolboxResponse([
+    fetchMock.mockResolvedValueOnce(
+      toolboxResponse([
         {
           id: 'alphafold',
           label: 'AlphaFold',
