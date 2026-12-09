@@ -1,3 +1,4 @@
+import { PendingDocumentOpen } from '../document-opening/pending-document-open';
 import { structureCoordinateScores } from '../page/public/embeds/structure3d/structureScoreState';
 import { useCanvasStore } from '../canvas/store';
 import type { TabLoadStatus } from '../canvas/types';
@@ -42,13 +43,7 @@ export interface OpenStructureFileOptions {
   operationId?: string;
 }
 
-interface InflightStructureOpen {
-  promise: Promise<DocumentOpenResult>;
-  consumers: Map<symbol, OpenStructureFileOptions>;
-  emptyController: AbortController;
-  abandoned: boolean;
-  started: boolean;
-}
+type InflightStructureOpen = PendingDocumentOpen<OpenStructureFileOptions>;
 
 const inflight = new Map<string, InflightStructureOpen>();
 const queuedSuccessors = new Map<string, InflightStructureOpen>();
@@ -241,45 +236,6 @@ function waitForStructureOpenCommitPermission(
   });
 }
 
-function consumeInflightStructureOpen(
-  entry: InflightStructureOpen,
-  options: OpenStructureFileOptions
-): Promise<DocumentOpenResult> {
-  const { signal } = options;
-  if (signal?.aborted) return Promise.resolve(cancelledDocumentOpen());
-  if (entry.abandoned) {
-    if (entry.started) return entry.promise.then(() => cancelledDocumentOpen());
-    entry.abandoned = false;
-    entry.emptyController = new AbortController();
-  }
-  const consumer = Symbol('structure-open-consumer');
-  entry.consumers.set(consumer, options);
-  return new Promise((resolve, reject) => {
-    let settled = false;
-    const finish = (callback: () => void): void => {
-      if (settled) return;
-      settled = true;
-      signal?.removeEventListener('abort', abort);
-      entry.consumers.delete(consumer);
-      if (entry.consumers.size === 0 && !entry.abandoned) {
-        entry.abandoned = true;
-        entry.emptyController.abort();
-      }
-      callback();
-    };
-    const abort = (): void => finish(() => resolve(cancelledDocumentOpen()));
-    signal?.addEventListener('abort', abort, { once: true });
-    if (signal?.aborted) {
-      abort();
-      return;
-    }
-    entry.promise.then(
-      (value) => finish(() => resolve(value)),
-      (error: unknown) => finish(() => reject(error))
-    );
-  });
-}
-
 export function openStructureFileResult(
   options: OpenStructureFileOptions
 ): Promise<DocumentOpenResult> {
@@ -289,7 +245,7 @@ export function openStructureFileResult(
 async function openStructureFileInternal(
   options: OpenStructureFileOptions,
   bypassSuccessor?: InflightStructureOpen,
-  externalConsumers?: Map<symbol, OpenStructureFileOptions>
+  externalConsumers?: InflightStructureOpen
 ): Promise<DocumentOpenResult> {
   if (options.signal?.aborted) return cancelledDocumentOpen();
   const format = getStructureFileFormat(options.filePath);
@@ -301,27 +257,21 @@ async function openStructureFileInternal(
 
   const queuedSuccessor = queuedSuccessors.get(options.filePath);
   if (queuedSuccessor && queuedSuccessor !== bypassSuccessor) {
-    return consumeInflightStructureOpen(queuedSuccessor, options);
+    return queuedSuccessor.consume(options);
   }
   if (queuedSuccessor === bypassSuccessor) queuedSuccessors.delete(options.filePath);
   const existing = inflight.get(options.filePath);
   if (existing) {
     if (existing.abandoned) {
-      return consumeInflightStructureOpen(queueStructureOpenSuccessor(existing, options), options);
+      return queueStructureOpenSuccessor(existing, options).consume(options);
     }
-    return consumeInflightStructureOpen(existing, options);
+    return existing.consume(options);
   }
 
-  const entry: InflightStructureOpen = {
-    promise: Promise.resolve(cancelledDocumentOpen()),
-    consumers: new Map(),
-    emptyController: new AbortController(),
-    abandoned: false,
-    started: true,
-  };
+  const entry = new PendingDocumentOpen<OpenStructureFileOptions>(true);
   inflight.set(options.filePath, entry);
   const getActiveOptions = (): OpenStructureFileOptions | null =>
-    externalConsumers?.values().next().value ?? entry.consumers.values().next().value ?? null;
+    externalConsumers?.firstConsumer() ?? entry.firstConsumer() ?? null;
   entry.promise = Promise.resolve()
     .then(() =>
       openStructureFileOnce(
@@ -334,7 +284,7 @@ async function openStructureFileInternal(
     .finally(() => {
       if (inflight.get(options.filePath) === entry) inflight.delete(options.filePath);
     });
-  return consumeInflightStructureOpen(entry, options);
+  return entry.consume(options);
 }
 
 function queueStructureOpenSuccessor(
@@ -343,19 +293,13 @@ function queueStructureOpenSuccessor(
 ): InflightStructureOpen {
   const existing = queuedSuccessors.get(options.filePath);
   if (existing) return existing;
-  const successor: InflightStructureOpen = {
-    promise: Promise.resolve(cancelledDocumentOpen()),
-    consumers: new Map(),
-    emptyController: new AbortController(),
-    abandoned: false,
-    started: false,
-  };
+  const successor = new PendingDocumentOpen<OpenStructureFileOptions>(false);
   queuedSuccessors.set(options.filePath, successor);
   successor.promise = predecessor.promise
     .catch(() => null)
     .then(async () => {
       await Promise.resolve();
-      const activeOptions = successor.consumers.values().next().value;
+      const activeOptions = successor.firstConsumer();
       if (!activeOptions) {
         successor.started = true;
         return cancelledDocumentOpen();
@@ -364,7 +308,7 @@ function queueStructureOpenSuccessor(
       return openStructureFileInternal(
         { ...activeOptions, signal: successor.emptyController.signal },
         successor,
-        successor.consumers
+        successor
       );
     })
     .finally(() => {

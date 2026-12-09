@@ -1,3 +1,4 @@
+import { PendingDocumentOpen } from '../document-opening/pending-document-open';
 import { useCanvasStore } from '../canvas/store';
 import type { Tab, TabLoadStatus } from '../canvas/types';
 import { presentDocument } from '../canvas/present-document';
@@ -99,13 +100,10 @@ export function decideSequenceOpenRoute(filePath: string, sizeBytes: number): Se
   return 'load';
 }
 
-interface InflightSequenceOpen {
-  promise: Promise<DocumentOpenResult>;
-  telemetry: OpenSequenceTelemetryContext;
-  consumers: Map<symbol, OpenSequenceFileOptions>;
-  emptyController: AbortController;
-  abandoned: boolean;
-  started: boolean;
+class InflightSequenceOpen extends PendingDocumentOpen<OpenSequenceFileOptions> {
+  constructor(started: boolean, readonly telemetry: OpenSequenceTelemetryContext) {
+    super(started);
+  }
 }
 
 interface OpenSequenceTelemetryContext {
@@ -115,45 +113,6 @@ interface OpenSequenceTelemetryContext {
 
 const inflight = new Map<string, InflightSequenceOpen>();
 const queuedSuccessors = new Map<string, InflightSequenceOpen>();
-
-function consumeInflightSequenceOpen(
-  entry: InflightSequenceOpen,
-  options: OpenSequenceFileOptions
-): Promise<DocumentOpenResult> {
-  const { signal } = options;
-  if (signal?.aborted) return Promise.resolve(cancelledDocumentOpen());
-  if (entry.abandoned) {
-    if (entry.started) return entry.promise.then(() => cancelledDocumentOpen());
-    entry.abandoned = false;
-    entry.emptyController = new AbortController();
-  }
-  const consumer = Symbol('sequence-open-consumer');
-  entry.consumers.set(consumer, options);
-  return new Promise((resolve, reject) => {
-    let settled = false;
-    const finish = (callback: () => void): void => {
-      if (settled) return;
-      settled = true;
-      signal?.removeEventListener('abort', abort);
-      entry.consumers.delete(consumer);
-      if (entry.consumers.size === 0 && !entry.abandoned) {
-        entry.abandoned = true;
-        entry.emptyController.abort();
-      }
-      callback();
-    };
-    const abort = (): void => finish(() => resolve(cancelledDocumentOpen()));
-    signal?.addEventListener('abort', abort, { once: true });
-    if (signal?.aborted) {
-      abort();
-      return;
-    }
-    entry.promise.then(
-      (value) => finish(() => resolve(value)),
-      (error: unknown) => finish(() => reject(error))
-    );
-  });
-}
 
 function presentationTabPatch(
   presentation: SequenceOpenPresentation | undefined
@@ -441,7 +400,7 @@ async function openResolvedSequenceFile(
   internal: {
     bypassSuccessor?: InflightSequenceOpen;
     catalogAlreadyChecked?: boolean;
-    externalConsumers?: Map<symbol, OpenSequenceFileOptions>;
+    externalConsumers?: InflightSequenceOpen;
   } = {}
 ): Promise<DocumentOpenResult> {
   let sequenceDocument = suppliedDocument;
@@ -463,7 +422,7 @@ async function openResolvedSequenceFile(
   const queuedSuccessor = queuedSuccessors.get(key);
   if (queuedSuccessor && queuedSuccessor !== internal.bypassSuccessor) {
     mergeSequenceOpenTelemetry(queuedSuccessor, requestedTelemetry, sequenceDocument, key, opts);
-    return consumeInflightSequenceOpen(queuedSuccessor, opts);
+    return queuedSuccessor.consume(opts);
   }
   if (queuedSuccessor === internal.bypassSuccessor) queuedSuccessors.delete(key);
   const existing = inflight.get(key);
@@ -476,26 +435,19 @@ async function openResolvedSequenceFile(
         sequenceDocument,
         requestedTelemetry
       );
-      return consumeInflightSequenceOpen(successor, opts);
+      return successor.consume(opts);
     }
     mergeSequenceOpenTelemetry(existing, requestedTelemetry, sequenceDocument, key, opts);
-    return consumeInflightSequenceOpen(existing, opts);
+    return existing.consume(opts);
   }
 
   const telemetry = requestedTelemetry;
-  const entry: InflightSequenceOpen = {
-    promise: Promise.resolve(cancelledDocumentOpen()),
-    telemetry,
-    consumers: new Map(),
-    emptyController: new AbortController(),
-    abandoned: false,
-    started: true,
-  };
+  const entry = new InflightSequenceOpen(true, telemetry);
   inflight.set(key, entry);
   const hasActiveConsumers = (): boolean => getActiveOptions() !== null;
   const getActiveOptions = (): OpenSequenceFileOptions | null =>
-    internal.externalConsumers?.values().next().value ??
-    entry.consumers.values().next().value ??
+    internal.externalConsumers?.firstConsumer() ??
+    entry.firstConsumer() ??
     null;
 
   entry.promise = Promise.resolve()
@@ -789,7 +741,7 @@ async function openResolvedSequenceFile(
       if (inflight.get(key) === entry) inflight.delete(key);
     });
 
-  return consumeInflightSequenceOpen(entry, opts);
+  return entry.consume(opts);
 }
 
 function mergeSequenceOpenTelemetry(
@@ -823,20 +775,13 @@ function queueSequenceOpenSuccessor(
     mergeSequenceOpenTelemetry(existing, requestedTelemetry, sequenceDocument, key, opts);
     return existing;
   }
-  const successor: InflightSequenceOpen = {
-    promise: Promise.resolve(cancelledDocumentOpen()),
-    telemetry: requestedTelemetry,
-    consumers: new Map(),
-    emptyController: new AbortController(),
-    abandoned: false,
-    started: false,
-  };
+  const successor = new InflightSequenceOpen(false, requestedTelemetry);
   queuedSuccessors.set(key, successor);
   successor.promise = predecessor.promise
     .catch(() => null)
     .then(async () => {
       await Promise.resolve();
-      let activeOptions = successor.consumers.values().next().value;
+      let activeOptions = successor.firstConsumer();
       if (!activeOptions) {
         successor.started = true;
         return cancelledDocumentOpen();
@@ -846,7 +791,7 @@ function queueSequenceOpenSuccessor(
         const catalogEntity = await getCatalogEntityForFilePath(activeOptions.filePath);
         if (catalogEntity) successorDocument = catalogSequenceDocumentRef(catalogEntity.id);
       }
-      activeOptions = successor.consumers.values().next().value;
+      activeOptions = successor.firstConsumer();
       if (!activeOptions) {
         successor.started = true;
         return cancelledDocumentOpen();
@@ -859,7 +804,7 @@ function queueSequenceOpenSuccessor(
         {
           bypassSuccessor: successor,
           catalogAlreadyChecked: true,
-          externalConsumers: successor.consumers,
+          externalConsumers: successor,
         }
       );
     })
