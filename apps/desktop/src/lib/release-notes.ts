@@ -10,6 +10,17 @@ export interface ReleaseNote {
 }
 
 export const RELEASE_NOTES: Record<string, ReleaseNote> = {
+  '0.10.2': {
+    date: '2026-12-09',
+    highlights: [
+      'Agents connected to DNAForge can use its tools again after updating from an earlier version.',
+    ],
+    fixed: [
+      'Primer files saved by earlier versions are added to the primer registry again.',
+      'Restarting to install an update no longer counts as a crash or opens safe mode.',
+      'A project file that DNAForge declines to convert automatically is reported once per launch instead of every time the project is read.',
+    ],
+  },
   '0.10.1': {
     date: '2026-12-02',
     highlights: [
