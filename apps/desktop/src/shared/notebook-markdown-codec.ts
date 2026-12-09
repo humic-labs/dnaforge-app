@@ -250,19 +250,19 @@ function serializeTitleProjection(
 function extractPreamble(
   markdown: string,
   allowHorizontalRule = false
-): { preamble: string; rest: string; offset: number } {
+): { preamble: string; rest: string } {
   if (!markdown.startsWith('---\n') && !markdown.startsWith('---\r\n')) {
-    return { preamble: '', rest: markdown, offset: 0 };
+    return { preamble: '', rest: markdown };
   }
   const match = /^(---\r?\n[\s\S]*?\r?\n(?:---|\.\.\.)[ \t]*\r?\n)/.exec(markdown);
   if (!match) {
-    if (allowHorizontalRule) return { preamble: '', rest: markdown, offset: 0 };
+    if (allowHorizontalRule) return { preamble: '', rest: markdown };
     throw new NotebookMarkdownCodecError(
       'NOTEBOOK_MARKDOWN_INVALID',
       'Notebook frontmatter is not terminated'
     );
   }
-  return { preamble: match[1], rest: markdown.slice(match[1].length), offset: match[1].length };
+  return { preamble: match[1], rest: markdown.slice(match[1].length) };
 }
 
 export function notebookMarkdownPreamble(markdown: string): string {
@@ -533,15 +533,14 @@ function blockNodes(nodes: MdastNode[], source: string): JSONContent[] | null {
   return output;
 }
 
+const identityParser = unified().use(remarkParse);
+const visibleParser = identityParser().use(remarkGfm).use(remarkBreaks);
+
 function parseVisibleMarkdown(source: string): JSONContent[] {
   if (!source.trim()) return [];
 
   if (/^\s*:::[A-Za-z]/.test(source)) return [rawNode(source.trimEnd())];
-  const tree = unified()
-    .use(remarkParse)
-    .use(remarkGfm)
-    .use(remarkBreaks)
-    .parse(source) as MdastNode;
+  const tree = visibleParser.parse(source) as MdastNode;
   const output: JSONContent[] = [];
   for (const child of tree.children ?? []) {
     if (child.type === 'paragraph' && child.children?.some((node) => node.type === 'image')) {
@@ -622,7 +621,10 @@ function parseTitleProjection(source: string): {
 }
 
 function notebookMarkerIndex(markdown: string): number {
-  const tree = unified().use(remarkParse).parse(markdown) as MdastNode;
+  const at = markdown.indexOf(NOTEBOOK_MARKER_PREFIX);
+  if (at === 0 || (at > 0 && /^# [^\r\n]*\r?\n\r?\n$/.test(markdown.slice(0, at)))) return at;
+  if (at < 0 && !markdown.includes('dnaforge:notebook')) return -1;
+  const tree = identityParser.parse(markdown) as MdastNode;
   const marker = tree.children?.find(
     (node) => node.type === 'html' && node.value?.startsWith(NOTEBOOK_MARKER_PREFIX)
   );
@@ -668,25 +670,16 @@ export function parseNotebookMarkdown(input: {
   payloads?: ReadonlyMap<string, string>;
   expected?: Partial<NotebookMarkdownIdentity>;
 }): ParsedNotebookMarkdown {
-  const knownPackage = Boolean(
-    input.expected?.id &&
-    typeof input.expected.title === 'string' &&
-    input.expected.formatVersion === 2
-  );
-  const { preamble, rest } = extractPreamble(input.markdown, knownPackage);
+  const expected = input.expected;
+  const plainIdentity =
+    expected?.id && typeof expected.title === 'string' && expected.formatVersion === 2
+      ? { id: expected.id, title: expected.title }
+      : undefined;
+  const { preamble, rest } = extractPreamble(input.markdown, Boolean(plainIdentity));
   const markerIndex = notebookMarkerIndex(rest);
   if (markerIndex < 0) {
-    if (
-      input.expected?.id &&
-      typeof input.expected.title === 'string' &&
-      input.expected.formatVersion === 2
-    ) {
-      return parsePlainNotebookMarkdown({
-        markdown: input.markdown,
-        id: input.expected.id,
-        title: input.expected.title ?? 'Untitled',
-      });
-    }
+    if (plainIdentity)
+      return parsePlainNotebookMarkdown({ markdown: input.markdown, ...plainIdentity });
     throw new NotebookMarkdownCodecError(
       'NOTEBOOK_MARKDOWN_INVALID',
       'Notebook Markdown is missing its DNAForge identity marker'
@@ -736,17 +729,17 @@ export function parseNotebookMarkdown(input: {
   const body = rest.slice(bodyStart);
   const payloads = input.payloads ?? new Map<string, string>();
   const content: JSONContent[] = [];
+  const blockMarkers = /<!-- dnaforge:(?:block|raw) /g;
   let cursor = 0;
 
   while (cursor < body.length) {
-    const blockStart = body.indexOf(BLOCK_MARKER_PREFIX, cursor);
-    const rawStart = body.indexOf(RAW_MARKER_PREFIX, cursor);
-    const start =
-      blockStart < 0 ? rawStart : rawStart < 0 ? blockStart : Math.min(blockStart, rawStart);
-    if (start < 0) {
+    blockMarkers.lastIndex = cursor;
+    const next = blockMarkers.exec(body);
+    if (!next) {
       content.push(...parseVisibleMarkdown(body.slice(cursor)));
       break;
     }
+    const start = next.index;
     content.push(...parseVisibleMarkdown(body.slice(cursor, start)));
     const startLineEnd = body.indexOf('\n', start);
     if (startLineEnd < 0) {
@@ -755,7 +748,7 @@ export function parseNotebookMarkdown(input: {
         'Notebook block marker is not terminated'
       );
     }
-    if (start === rawStart) {
+    if (next[0] === RAW_MARKER_PREFIX) {
       const rawMarker = parseCommentJson<NotebookRawMarker>(
         body.slice(start, startLineEnd).trimEnd(),
         RAW_MARKER_PREFIX,

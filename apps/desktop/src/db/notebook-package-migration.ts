@@ -240,7 +240,7 @@ async function payloadMapFromDisk(
 }
 
 async function parseCanonical(
-  ops: NotebookPackageFileOps,
+  ops: Pick<NotebookPackageFileOps, 'exists' | 'readTextFile'>,
   packageRoot: string,
   markdown: string,
   expectedId: string,
@@ -291,11 +291,7 @@ export async function readCanonicalNotebookPackage(
     );
   }
   const markdown = await ops.readTextFile(paths.markdownPath);
-  const parsed = parseNotebookMarkdown({
-    markdown,
-    payloads: await payloadMapFromDisk(ops, packageRoot, markdown),
-    expected: { id: metadata.id, title: metadata.title, formatVersion: metadata.formatVersion },
-  });
+  const parsed = await parseCanonical(ops, packageRoot, markdown, metadata.id, metadata.title);
   return { metadata, parsed, markdown };
 }
 
