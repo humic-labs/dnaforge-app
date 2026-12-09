@@ -30,6 +30,8 @@ import {
 import type { TableData } from '../shared/table-document-types';
 import {
   createTableDataMemory,
+  recordTableEdit,
+  tableDataRecoveryRecord,
   tableDataModel,
   type TableDataMemory,
 } from '../shared/notebook-model/table/table-data-model';
@@ -66,7 +68,7 @@ export interface NativeFileDocumentRecord {
   tableData?: TableData;
   firstRowAsHeader?: boolean;
   headerRowValues?: string[];
-  tableHistory?: TableDataMemory;
+  tableHistory?: ReturnType<typeof tableDataRecoveryRecord>;
   richTableHistory?: { undo: TableData[]; redo: TableData[] };
   pendingIdentityRetirement?: { previousDocumentId: string; documentId: string };
 }
@@ -378,9 +380,11 @@ export class NativeFileDocumentOwner {
         await this.commitDraft(document.documentId, async () => {
           const candidate = {
             ...document,
-            tableMemory: document.text
-              ? document.tableMemory
-              : structuredClone(document.tableMemory),
+            tableMemory: {
+              ...document.tableMemory,
+              undo: [...document.tableMemory.undo],
+              redo: [...document.tableMemory.redo],
+            },
             richTableHistory: {
               undo: [...document.richTableHistory.undo],
               redo: [...document.richTableHistory.redo],
@@ -921,6 +925,7 @@ export class NativeFileDocumentOwner {
     return tableDataModel({
       data: document.tableData,
       memory: document.tableMemory,
+      trackHistory: document.type !== 'table',
       changed: () => {},
       onUpdateAttrs: (next) => {
         document.tableData = { ...document.tableData, ...next };
@@ -931,6 +936,11 @@ export class NativeFileDocumentOwner {
   }
 
   private change(document: WorkingCopy, operation: FileDocumentClientOperation): void {
+    if (operation.kind === 'table-view' && !document.text) {
+      document.tableMemory.sort = operation.sort;
+      document.tableMemory.filters = { ...operation.filters };
+      return;
+    }
     const before = this.content(document);
     if (operation.kind === 'restore-recovery') {
       if (!document.recovery || operation.recoveryId !== hash(JSON.stringify(document.recovery)))
@@ -1023,10 +1033,7 @@ export class NativeFileDocumentOwner {
       } else throw new Error('This file uses text edits.');
     } else {
       const model = this.model(document);
-      if (operation.kind === 'table-view') {
-        document.tableMemory.sort = operation.sort;
-        document.tableMemory.filters = { ...operation.filters };
-      } else if (operation.kind === 'replace-table') {
+      if (operation.kind === 'replace-table') {
         const next = operation.data;
         if (
           !Array.isArray(next.cells) ||
@@ -1036,7 +1043,7 @@ export class NativeFileDocumentOwner {
           )
         )
           throw new Error('Invalid table working copy.');
-        document.tableMemory.undoStackRef.current.push({
+        recordTableEdit(document.tableMemory, {
           cells: structuredClone(model.cells),
           layout: {
             columnLabels: [...model.columnLabels],
@@ -1045,9 +1052,6 @@ export class NativeFileDocumentOwner {
           },
           view: { sort: model.sort, filters: { ...model.filters } },
         });
-        if (document.tableMemory.undoStackRef.current.length > 50)
-          document.tableMemory.undoStackRef.current.shift();
-        document.tableMemory.redoStackRef.current = [];
         document.tableData = structuredClone(next);
         document.firstRowAsHeader = operation.firstRowAsHeader;
         document.headerRowValues = document.firstRowAsHeader ? [...(next.columnLabels ?? [])] : [];
@@ -1113,11 +1117,6 @@ export class NativeFileDocumentOwner {
       document.tableMemory.sort = view.sort;
       document.tableMemory.filters = view.filters;
     };
-    if (operation.kind === 'table-view') {
-      document.tableMemory.sort = operation.sort;
-      document.tableMemory.filters = { ...operation.filters };
-      return;
-    }
     const direction =
       operation.kind === 'undo' || operation.kind === 'redo'
         ? operation.kind
@@ -1255,10 +1254,20 @@ export class NativeFileDocumentOwner {
       document.tableData = structuredClone(record.tableData);
       document.firstRowAsHeader = Boolean(record.firstRowAsHeader);
       document.headerRowValues = [...(record.headerRowValues ?? [])];
-      document.tableMemory = record.tableHistory
-        ? structuredClone(record.tableHistory)
-        : createTableDataMemory(document.tableData);
-      document.tableMemory.pendingEvaluation.current = null;
+      document.tableMemory = createTableDataMemory(document.tableData);
+      if (record.tableHistory) {
+        const { sort, filters, cutRange, undoStackRef, redoStackRef } = record.tableHistory;
+        Object.assign(
+          document.tableMemory,
+          structuredClone({
+            sort,
+            filters,
+            cutRange,
+            undo: document.type === 'table' ? [] : undoStackRef.current,
+            redo: document.type === 'table' ? [] : redoStackRef.current,
+          })
+        );
+      }
     }
   }
 
@@ -1291,10 +1300,7 @@ export class NativeFileDocumentOwner {
               : {}),
             firstRowAsHeader: document.firstRowAsHeader,
             headerRowValues: [...document.headerRowValues],
-            tableHistory: {
-              ...structuredClone(document.tableMemory),
-              pendingEvaluation: { current: null },
-            },
+            tableHistory: tableDataRecoveryRecord(document.tableMemory),
           }),
     });
   }
