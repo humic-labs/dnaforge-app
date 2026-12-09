@@ -1,6 +1,7 @@
 // @vitest-environment node
 
 import { describe, expect, it } from 'vitest';
+import { WorkerEventTarget } from '../../test/fixtures/worker-events';
 
 import { TextIntervalReaderWorkerClient } from './text-interval-reader-worker-client';
 import type {
@@ -9,20 +10,10 @@ import type {
   TextIntervalReaderWorkerResponse,
 } from './text-interval-reader-worker-protocol';
 
-class FakeWorker implements TextIntervalReaderWorkerLike {
+class FakeWorker extends WorkerEventTarget<TextIntervalReaderWorkerResponse> implements TextIntervalReaderWorkerLike {
   readonly requests: TextIntervalReaderWorkerRequest[] = [];
   readonly transfers: ReadonlyArray<Transferable>[] = [];
   terminated = 0;
-  private readonly messageListeners = new Set<
-    (event: MessageEvent<TextIntervalReaderWorkerResponse>) => void
-  >();
-  private readonly failureListeners = new Map<
-    'error' | 'messageerror',
-    Set<(event: Event) => void>
-  >([
-    ['error', new Set()],
-    ['messageerror', new Set()],
-  ]);
 
   postMessage(
     message: TextIntervalReaderWorkerRequest,
@@ -32,36 +23,6 @@ class FakeWorker implements TextIntervalReaderWorkerLike {
     this.transfers.push(transfer);
   }
 
-  addEventListener(
-    type: 'message' | 'error' | 'messageerror',
-    listener:
-      | ((event: MessageEvent<TextIntervalReaderWorkerResponse>) => void)
-      | ((event: Event) => void)
-  ): void {
-    if (type === 'message') {
-      this.messageListeners.add(
-        listener as (event: MessageEvent<TextIntervalReaderWorkerResponse>) => void
-      );
-      return;
-    }
-    this.failureListeners.get(type)?.add(listener as (event: Event) => void);
-  }
-
-  removeEventListener(
-    type: 'message' | 'error' | 'messageerror',
-    listener:
-      | ((event: MessageEvent<TextIntervalReaderWorkerResponse>) => void)
-      | ((event: Event) => void)
-  ): void {
-    if (type === 'message') {
-      this.messageListeners.delete(
-        listener as (event: MessageEvent<TextIntervalReaderWorkerResponse>) => void
-      );
-      return;
-    }
-    this.failureListeners.get(type)?.delete(listener as (event: Event) => void);
-  }
-
   respond(
     id: number,
     result: Extract<TextIntervalReaderWorkerResponse, { type: 'result' }>['result']
@@ -69,25 +30,17 @@ class FakeWorker implements TextIntervalReaderWorkerLike {
     const event = new MessageEvent<TextIntervalReaderWorkerResponse>('message', {
       data: { id, type: 'result', result },
     });
-    for (const listener of this.messageListeners) listener(event);
+    this.events.dispatchEvent(event);
   }
 
   emitError(message: string): void {
     const event = new Event('error') as ErrorEvent;
     Object.defineProperty(event, 'message', { value: message });
-    for (const listener of [...(this.failureListeners.get('error') ?? [])]) listener(event);
+    this.events.dispatchEvent(event);
   }
 
   terminate(): void {
     this.terminated += 1;
-  }
-
-  listenerCount(): number {
-    return (
-      this.messageListeners.size +
-      (this.failureListeners.get('error')?.size ?? 0) +
-      (this.failureListeners.get('messageerror')?.size ?? 0)
-    );
   }
 }
 
