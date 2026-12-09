@@ -139,6 +139,7 @@ import { buildOrfDraft } from '../build-orf-draft';
 import { observeSequenceSearch } from '../sequence-search-telemetry';
 import { observeOrfDetection } from '../orf-detection-observation';
 import { ORFDetectionNotice } from './ORFDetectionNotice';
+import { AnnotationPaletteBar } from './AnnotationPaletteBar';
 import { useTabViewState } from '../../canvas/hooks/useTabViewState';
 import { useSequenceEditModeStore } from '../../../stores/sequence-edit-mode-store';
 import { useEmptySequenceEntryStore } from '../empty-sequence-entry-store';
@@ -2546,6 +2547,8 @@ function WorkspaceViewerInternal({
             />
 
             <ORFDetectionNotice detection={orfState} />
+
+            <AnnotationPaletteBar controls={genomicMarkup.trackControls} />
 
             <div
               ref={surfaceLayoutRef}

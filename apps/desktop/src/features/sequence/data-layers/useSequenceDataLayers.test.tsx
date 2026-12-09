@@ -508,6 +508,131 @@ describe('ordinary sequence data layers', () => {
     expect(result.current.tracks).toHaveLength(0);
     expect(result.current.annotationColorsByIdentity).toBeUndefined();
   });
+
+  it('exposes unit, valueKind, numericRange, and sorted categories on track rows', async () => {
+    const categoricalLayer: PublishedSequenceDataLayer = {
+      ...layer,
+      document: {
+        ...layer.document,
+        id: SECOND,
+        label: 'Status',
+        unit: 'class',
+        valueKind: 'categorical',
+        dataset: {
+          ...layer.document.dataset,
+          id: SECOND,
+          unit: 'class',
+          samples: [
+            {
+              id: 'class',
+              label: 'Class',
+              valueKind: 'categorical',
+              observations: [
+                { id: 'obs-1', start: 0, end: 2, value: null, category: 'Up', annotationId: 'locusA' },
+                { id: 'obs-2', start: 2, end: 4, value: null, category: 'Down', annotationId: 'locusA' },
+                { id: 'obs-3', start: 4, end: 6, value: null, category: null },
+                { id: 'obs-4', start: 6, end: 8, value: null, category: 'Up' },
+              ],
+            },
+          ],
+        },
+        presentation: {
+          sampleId: 'class',
+          annotationColors: true,
+          signalVisible: false,
+          style: {
+            geometry: 'band',
+            colorScale: {
+              kind: 'categorical',
+              colors: { Down: '#4e79a7', Up: '#e15759' },
+              missingColor: '#cccccc',
+            },
+          },
+        },
+      },
+    };
+    const numericWithRange: PublishedSequenceDataLayer = {
+      ...layer,
+      document: {
+        ...layer.document,
+        dataset: {
+          ...layer.document.dataset,
+          samples: [
+            {
+              id: 'value',
+              label: 'value',
+              observations: [
+                { id: 'n-1', start: 0, end: 2, value: -1.5, annotationId: 'locusA' },
+                { id: 'n-2', start: 2, end: 4, value: 4.25 },
+                { id: 'n-3', start: 4, end: 6, value: null },
+              ],
+            },
+          ],
+        },
+      },
+    };
+    native.mockResolvedValue({
+      status: 'listed',
+      layers: [numericWithRange, categoricalLayer],
+      errors: [],
+    });
+    const { result } = renderHook(() => useSequenceDataLayers(options()));
+    await waitFor(() => expect(result.current.trackControls.rows).toHaveLength(2));
+    expect(result.current.trackControls.rows[0]).toMatchObject({
+      unit: 'fitness',
+      valueKind: 'numeric',
+      numericRange: [-1.5, 4.25],
+    });
+    expect(result.current.trackControls.rows[0].categories).toBeUndefined();
+    expect(result.current.trackControls.rows[1]).toMatchObject({
+      unit: 'class',
+      valueKind: 'categorical',
+      categories: ['Down', 'Up'],
+    });
+    expect(result.current.trackControls.rows[1].numericRange).toBeUndefined();
+  });
+
+  it('accumulates synchronous back-to-back visibility and presentation updates without clobbering', async () => {
+    const second: PublishedSequenceDataLayer = {
+      ...layer,
+      document: {
+        ...layer.document,
+        id: SECOND,
+        label: 'Expression',
+        dataset: { ...layer.document.dataset, id: SECOND },
+      },
+    };
+    native.mockResolvedValue({ status: 'listed', layers: [layer, second], errors: [] });
+    const onSelectionChange = vi.fn();
+    const { result } = renderHook(() =>
+      useSequenceDataLayers({
+        ...options(),
+        onSelectionChange,
+        selection: { project: '/project', layerId: ID, visibleLayerIds: [ID] },
+      })
+    );
+    await waitFor(() => expect(result.current.trackControls.rows).toHaveLength(2));
+    act(() => {
+      result.current.trackControls.onPresentationChange(ID, {
+        ...layer.document.presentation,
+        annotationColors: false,
+      });
+      result.current.trackControls.onVisibilityChange(SECOND, true);
+      result.current.trackControls.onPresentationChange(SECOND, {
+        ...second.document.presentation,
+        annotationColors: true,
+      });
+    });
+    expect(onSelectionChange).toHaveBeenLastCalledWith({
+      project: '/project',
+      layerId: SECOND,
+      visibleLayerIds: [ID, SECOND],
+      presentationByLayerId: {
+        [ID]: { ...layer.document.presentation, annotationColors: false },
+        [SECOND]: { ...second.document.presentation, annotationColors: true },
+      },
+    });
+  });
 });
 
 describe('data layer identity and project boundaries', () => {

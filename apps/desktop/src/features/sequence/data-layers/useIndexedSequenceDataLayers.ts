@@ -166,7 +166,8 @@ export function useIndexedSequenceDataLayers(tab: Tab, genome: IndexedGenomeTabS
       snapshot.status === 'opening' ? 'The data layer sources are still opening.' : snapshot.message
     );
   };
-  const { rows, errors, onVisibilityChange, onPresentationChange } = layers.trackControls;
+  const { rows, errors, activeAnnotationLayerId, onVisibilityChange, onPresentationChange } =
+    layers.trackControls;
   const layerRows = rows?.length ? rows : EMPTY_LAYER_ROWS;
   const layerErrors = errors.length ? errors : EMPTY_LAYER_ERRORS;
   const targetError = native?.key === key && native.kind === 'error' ? native.message : undefined;
@@ -174,6 +175,7 @@ export function useIndexedSequenceDataLayers(tab: Tab, genome: IndexedGenomeTabS
   const trackControls = useMemo<SequenceDataLayerTrackControls>(
     () => ({
       annotationColorsSupported,
+      activeAnnotationLayerId: annotationColorsSupported ? activeAnnotationLayerId : null,
       annotationSourceAliasesRequired:
         enabled &&
         layerRows.some(
@@ -198,6 +200,7 @@ export function useIndexedSequenceDataLayers(tab: Tab, genome: IndexedGenomeTabS
     }),
     [
       annotationColorsSupported,
+      activeAnnotationLayerId,
       enabled,
       layerRows,
       onAnnotationColorsSupportChange,

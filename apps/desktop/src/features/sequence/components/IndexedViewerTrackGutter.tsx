@@ -105,6 +105,11 @@ import type {
   SequenceDataLayerTrackControls,
   SequenceDataLayerTrackRow,
 } from '../data-layers/useSequenceDataLayers';
+import {
+  CategoricalPaletteEditor,
+  DivergingMidpointField,
+  NumericScaleModeToggle,
+} from '../data-layers/DataLayerPaletteControls';
 import type { LaneLimit } from './indexed-genome-legacy-adapter';
 import type { TranscriptDisplayMode } from './isoform-collapse';
 import { ReferenceTrackControls } from './ReferenceTrackControls';
@@ -1868,23 +1873,45 @@ function DataLayerTrackSettings({
           update({ ...presentation, style: { ...presentation.style, geometry } })
         }
       />
-      <ScientificPaletteControl
-        label={row.label}
-        selected={selectedPalette}
-        onChange={(palette) => {
-          if (presentation.style.colorScale.kind === 'categorical') return;
-          update({
-            ...presentation,
-            style: {
-              ...presentation.style,
-              colorScale: {
-                ...presentation.style.colorScale,
-                colors: [...SCIENTIFIC_COLOR_PALETTES[palette].colors],
-              },
-            },
-          });
-        }}
-      />
+      {presentation.style.colorScale.kind === 'categorical' ? (
+        <div className="flex flex-col gap-1.5">
+          <span className="font-medium">Palette</span>
+          <CategoricalPaletteEditor
+            row={row}
+            labelSuffix={`for ${row.label}`}
+            onPresentationChange={update}
+          />
+        </div>
+      ) : (
+        <>
+          <div className="flex flex-col gap-1">
+            <span className="font-medium">Scale</span>
+            <NumericScaleModeToggle row={row} onPresentationChange={update} />
+          </div>
+          <ScientificPaletteControl
+            label={row.label}
+            selected={selectedPalette}
+            onChange={(palette) => {
+              if (presentation.style.colorScale.kind === 'categorical') return;
+              update({
+                ...presentation,
+                style: {
+                  ...presentation.style,
+                  colorScale: {
+                    ...presentation.style.colorScale,
+                    colors: [...SCIENTIFIC_COLOR_PALETTES[palette].colors],
+                  },
+                },
+              });
+            }}
+          />
+          <DivergingMidpointField
+            presentation={presentation}
+            ariaLabel={`Midpoint for ${row.label}`}
+            onPresentationChange={update}
+          />
+        </>
+      )}
       {presentation.style.geometry !== 'matrix' &&
       controls.annotationColorsSupported !== false &&
       row.annotationColorsSupported !== false ? (

@@ -32,6 +32,7 @@ import type {
 import type { AnnotationSearchReveal } from '../annotation-search-reveal';
 import type { AnnotationTrackDefinition } from '../annotation-track-registry';
 import { AnnotationSummaryStatus } from './AnnotationSummaryStatus';
+import { AnnotationPaletteBar } from './AnnotationPaletteBar';
 import {
   AssemblyCompiledAnnotationTrack,
   type IndexedGenomeAnnotationMapperPolicy,
@@ -500,6 +501,7 @@ export function IndexedGenomeViewerSurface({
             viewportCssWidthPx={containerWidth}
           />
         ))}
+        <AnnotationPaletteBar controls={dataLayerControls} />
         <div className="flex min-h-0 flex-1" data-testid="indexed-genome-visible-viewer">
           <IndexedViewerTrackGutter
             dataLayerControls={dataLayerControls}

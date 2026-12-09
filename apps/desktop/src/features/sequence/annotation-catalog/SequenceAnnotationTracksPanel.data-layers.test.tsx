@@ -1,6 +1,9 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { SCIENTIFIC_COLOR_PALETTES } from '@waypoint/sequence-utils';
+import {
+  SCIENTIFIC_COLOR_PALETTES,
+  buildCategoricalColorMap,
+} from '@waypoint/sequence-utils';
 import { useCanvasStore } from '../../canvas/store';
 import type { SequenceDataLayerTrackControls } from '../data-layers/useSequenceDataLayers';
 import { SequenceAnnotationTracksControl } from './SequenceAnnotationTracksPanel';
@@ -152,6 +155,164 @@ describe('saved layers in the existing Tracks popover', () => {
       sampleId: 'first',
       annotationColors: true,
       style: { ...dataLayers.rows[0].presentation.style, geometry: 'bars' },
+    });
+  });
+
+  it('supports diverging scale mode, scientific ramp swatches, and midpoint editing', () => {
+    const ownerTabId = useCanvasStore.getState().openTab('main', {
+      type: 'sequence',
+      entityId: 'diverging-sequence',
+      label: 'Diverging sequence',
+      sequenceDocument: {
+        kind: 'import-source-sequence',
+        documentId: 'diverging-sequence',
+        sourcePath: '/project/diverging.gb',
+      },
+    });
+    const dataLayers: SequenceDataLayerTrackControls = {
+      rows: [
+        {
+          id: layerId,
+          label: 'LogFC',
+          visible: true,
+          unit: 'log2FC',
+          valueKind: 'numeric',
+          numericRange: [-4, 4],
+          samples: [{ id: 'logfc', label: 'logFC' }],
+          unavailable: null,
+          presentation: {
+            sampleId: 'logfc',
+            signalVisible: true,
+            annotationColors: true,
+            style: {
+              geometry: 'bars',
+              colorScale: {
+                kind: 'diverging',
+                domain: [-4, 4],
+                midpoint: 0,
+                colors: [...SCIENTIFIC_COLOR_PALETTES.balance.colors],
+                missingColor: '#cccccc',
+              },
+            },
+          },
+        },
+      ],
+      errors: [],
+      onVisibilityChange: vi.fn(),
+      onPresentationChange: vi.fn(),
+    };
+    render(
+      <SequenceAnnotationTracksControl
+        ownerTabId={ownerTabId}
+        mapCircular={false}
+        dataLayers={dataLayers}
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Tracks' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Open settings for LogFC' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Ocean palette for LogFC' }));
+    expect(dataLayers.onPresentationChange).toHaveBeenLastCalledWith(layerId, {
+      ...dataLayers.rows[0].presentation,
+      style: {
+        ...dataLayers.rows[0].presentation.style,
+        colorScale: {
+          ...dataLayers.rows[0].presentation.style.colorScale,
+          colors: [...SCIENTIFIC_COLOR_PALETTES.ocean.colors],
+        },
+      },
+    });
+    fireEvent.change(screen.getByLabelText('Midpoint for LogFC'), { target: { value: '1' } });
+    expect(dataLayers.onPresentationChange).toHaveBeenLastCalledWith(layerId, {
+      ...dataLayers.rows[0].presentation,
+      style: {
+        ...dataLayers.rows[0].presentation.style,
+        colorScale: {
+          ...dataLayers.rows[0].presentation.style.colorScale,
+          midpoint: 1,
+        },
+      },
+    });
+  });
+
+  it('supports categorical palette presets and custom per-category color pickers', () => {
+    const ownerTabId = useCanvasStore.getState().openTab('main', {
+      type: 'sequence',
+      entityId: 'categorical-sequence',
+      label: 'Categorical sequence',
+      sequenceDocument: {
+        kind: 'import-source-sequence',
+        documentId: 'categorical-sequence',
+        sourcePath: '/project/categorical.gb',
+      },
+    });
+    const categories = ['Down', 'Unchanged', 'Up'];
+    const dataLayers: SequenceDataLayerTrackControls = {
+      rows: [
+        {
+          id: layerId,
+          label: 'Direction',
+          visible: true,
+          unit: 'class',
+          valueKind: 'categorical',
+          categories,
+          samples: [{ id: 'dir', label: 'Direction' }],
+          unavailable: null,
+          presentation: {
+            sampleId: 'dir',
+            signalVisible: false,
+            annotationColors: true,
+            style: {
+              geometry: 'band',
+              colorScale: {
+                kind: 'categorical',
+                colors: buildCategoricalColorMap(categories, 0),
+                missingColor: '#cccccc',
+              },
+            },
+          },
+        },
+      ],
+      errors: [],
+      onVisibilityChange: vi.fn(),
+      onPresentationChange: vi.fn(),
+    };
+    render(
+      <SequenceAnnotationTracksControl
+        ownerTabId={ownerTabId}
+        mapCircular={false}
+        dataLayers={dataLayers}
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Tracks' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Open settings for Direction' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Vivid palette for Direction' }));
+    expect(dataLayers.onPresentationChange).toHaveBeenLastCalledWith(layerId, {
+      ...dataLayers.rows[0].presentation,
+      style: {
+        ...dataLayers.rows[0].presentation.style,
+        colorScale: {
+          kind: 'categorical',
+          colors: buildCategoricalColorMap(categories, 1),
+          missingColor: '#cccccc',
+        },
+      },
+    });
+    fireEvent.change(screen.getByLabelText('Color for Up for Direction'), {
+      target: { value: '#12ab34' },
+    });
+    expect(dataLayers.onPresentationChange).toHaveBeenLastCalledWith(layerId, {
+      ...dataLayers.rows[0].presentation,
+      style: {
+        ...dataLayers.rows[0].presentation.style,
+        colorScale: {
+          kind: 'categorical',
+          colors: {
+            ...buildCategoricalColorMap(categories, 0),
+            Up: '#12ab34',
+          },
+          missingColor: '#cccccc',
+        },
+      },
     });
   });
 });

@@ -31,6 +31,12 @@ import type {
   SequenceDataLayerTrackRow,
 } from '../data-layers/useSequenceDataLayers';
 import {
+  CategoricalPaletteEditor,
+  DivergingMidpointField,
+  NumericScaleModeToggle,
+  ScientificPaletteSwatches,
+} from '../data-layers/DataLayerPaletteControls';
+import {
   inspectSequenceAnnotationTracks,
   subscribeSequenceAnnotationTracks,
   updateSequenceAnnotationTracks,
@@ -355,31 +361,64 @@ function DataLayerTrackRow({
                 setPresentation({ ...presentation, style: { ...presentation.style, geometry } });
             }}
           />
-          <span>Palette</span>
-          <CompactFilterSelect
-            value={palette}
-            ariaLabel={`Color palette for ${row.label}`}
-            options={[
-              ...Object.entries(SCIENTIFIC_COLOR_PALETTES).map(([value, entry]) => ({
-                value,
-                label: entry.name,
-              })),
-              ...(palette === 'custom' ? [{ value: 'custom', label: 'Custom' }] : []),
-            ]}
-            onChange={(value) => {
-              const colors = Object.entries(SCIENTIFIC_COLOR_PALETTES).find(
-                ([key]) => key === value
-              )?.[1].colors;
-              if (colors && presentation.style.colorScale.kind !== 'categorical')
-                setPresentation({
-                  ...presentation,
-                  style: {
-                    ...presentation.style,
-                    colorScale: { ...presentation.style.colorScale, colors: [...colors] },
-                  },
-                });
-            }}
-          />
+          {presentation.style.colorScale.kind === 'categorical' ? (
+            <div className="col-span-2 flex flex-col gap-1.5">
+              <span>Palette</span>
+              <CategoricalPaletteEditor
+                row={row}
+                labelSuffix={`for ${row.label}`}
+                onPresentationChange={setPresentation}
+              />
+            </div>
+          ) : (
+            <>
+              <span>Scale</span>
+              <NumericScaleModeToggle row={row} onPresentationChange={setPresentation} />
+              {presentation.style.colorScale.kind === 'diverging' ? (
+                <div className="col-span-2 flex flex-col gap-2">
+                  <span>Palette</span>
+                  <ScientificPaletteSwatches
+                    presentation={presentation}
+                    labelSuffix={`for ${row.label}`}
+                    onPresentationChange={setPresentation}
+                  />
+                  <DivergingMidpointField
+                    presentation={presentation}
+                    ariaLabel={`Midpoint for ${row.label}`}
+                    onPresentationChange={setPresentation}
+                  />
+                </div>
+              ) : (
+                <>
+                  <span>Palette</span>
+                  <CompactFilterSelect
+                    value={palette}
+                    ariaLabel={`Color palette for ${row.label}`}
+                    options={[
+                      ...Object.entries(SCIENTIFIC_COLOR_PALETTES).map(([value, entry]) => ({
+                        value,
+                        label: entry.name,
+                      })),
+                      ...(palette === 'custom' ? [{ value: 'custom', label: 'Custom' }] : []),
+                    ]}
+                    onChange={(value) => {
+                      const colors = Object.entries(SCIENTIFIC_COLOR_PALETTES).find(
+                        ([key]) => key === value
+                      )?.[1].colors;
+                      if (colors && presentation.style.colorScale.kind !== 'categorical')
+                        setPresentation({
+                          ...presentation,
+                          style: {
+                            ...presentation.style,
+                            colorScale: { ...presentation.style.colorScale, colors: [...colors] },
+                          },
+                        });
+                    }}
+                  />
+                </>
+              )}
+            </>
+          )}
           {presentation.style.geometry !== 'matrix' &&
           controls.annotationColorsSupported !== false &&
           row.annotationColorsSupported !== false ? (

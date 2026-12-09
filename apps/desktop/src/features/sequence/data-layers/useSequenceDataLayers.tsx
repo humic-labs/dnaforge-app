@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { resolveGenomicMarkup } from '@waypoint/genome-data';
 import {
   PixiGenomicSignalTrackRenderer,
@@ -48,12 +48,17 @@ export interface SequenceDataLayerTrackRow {
   readonly presentation: SequenceDataLayerPresentation;
   readonly unavailable: string | null;
   readonly annotationColorsSupported?: boolean;
+  readonly unit?: string;
+  readonly valueKind?: 'numeric' | 'categorical';
+  readonly categories?: readonly string[];
+  readonly numericRange?: readonly [number, number];
 }
 
 export interface SequenceDataLayerTrackControls {
   readonly annotationSourceAliasesRequired?: boolean;
   readonly onAnnotationColorsSupportChange?: (supported: boolean) => void;
   readonly annotationColorsSupported?: boolean;
+  readonly activeAnnotationLayerId?: string | null;
   readonly rows: readonly SequenceDataLayerTrackRow[];
   readonly errors: readonly string[];
   readonly onVisibilityChange: (layerId: string, visible: boolean) => void;
@@ -66,6 +71,51 @@ export interface SequenceDataLayerTrackControls {
 const EMPTY_TRACKS: readonly SupplementalLinearTrack[] = [];
 const EMPTY_LAYERS: readonly PublishedSequenceDataLayer[] = [];
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+function sequenceDataLayerRowMetadata(
+  layer: PublishedSequenceDataLayer,
+  presentation: SequenceDataLayerPresentation
+): Pick<SequenceDataLayerTrackRow, 'unit' | 'valueKind' | 'categories' | 'numericRange'> {
+  const sample =
+    layer.document.dataset.samples.find((candidate) => candidate.id === presentation.sampleId) ??
+    layer.document.dataset.samples[0];
+  const valueKind: 'numeric' | 'categorical' =
+    layer.document.valueKind ??
+    sample?.valueKind ??
+    (presentation.style.colorScale.kind === 'categorical' ? 'categorical' : 'numeric');
+  if (valueKind === 'categorical') {
+    const categories = [
+      ...new Set(
+        (sample?.observations ?? []).flatMap((observation) => {
+          const category =
+            observation.category ??
+            (observation.value !== null ? String(observation.value) : null);
+          return category !== null && category !== '' ? [category] : [];
+        })
+      ),
+    ].sort();
+    return {
+      unit: layer.document.unit,
+      valueKind,
+      categories,
+    };
+  }
+  let min = Infinity;
+  let max = -Infinity;
+  for (const observation of sample?.observations ?? []) {
+    if (observation.value !== null && Number.isFinite(observation.value)) {
+      if (observation.value < min) min = observation.value;
+      if (observation.value > max) max = observation.value;
+    }
+  }
+  return {
+    unit: layer.document.unit,
+    valueKind,
+    ...(Number.isFinite(min) && Number.isFinite(max)
+      ? { numericRange: [min, max] as const }
+      : {}),
+  };
+}
 
 export function sequenceDataLayerProject(
   folders: readonly WorkspaceFolder[],
@@ -376,29 +426,52 @@ export function useSavedSequenceDataLayers({
   const annotationBindings = useMemo(() => {
     let colors: Map<string, string> | undefined;
     let missingColor: string | undefined;
-    for (const { presentation, resolved } of resolvedLayers) {
+    let activeLayerId: string | null = null;
+    for (const { layer, presentation, resolved } of resolvedLayers) {
       if (!presentation.annotationColors || presentation.style.geometry === 'matrix') continue;
       colors ??= new Map();
       for (const [id, color] of resolved.annotationColors) colors.set(id, color);
       missingColor = presentation.style.colorScale.missingColor;
+      activeLayerId = layer.document.id;
     }
-    return { colors, missingColor };
+    return { colors, missingColor, activeLayerId };
   }, [resolvedLayers]);
+  const selectionStateRef = useRef<{
+    visibleLayerIds: readonly string[];
+    presentations: Readonly<Record<string, SequenceDataLayerPresentation>> | undefined;
+    layerId: string | null;
+  }>({
+    visibleLayerIds,
+    presentations,
+    layerId: currentSelection?.layerId ?? visibleLayerIds.at(-1) ?? null,
+  });
+  selectionStateRef.current = {
+    visibleLayerIds,
+    presentations,
+    layerId: currentSelection?.layerId ?? visibleLayerIds.at(-1) ?? null,
+  };
   const onVisibilityChange = useCallback(
     (layerId: string, visible: boolean) => {
       if (!layers.some((layer) => layer.document.id === layerId)) return;
+      const current = selectionStateRef.current;
       const nextIds = visible
-        ? [...new Set([...visibleLayerIds, layerId])]
-        : visibleLayerIds.filter((id) => id !== layerId);
+        ? [...current.visibleLayerIds.filter((id) => id !== layerId), layerId]
+        : current.visibleLayerIds.filter((id) => id !== layerId);
       if (nextIds.length > 64) return;
+      const nextLayerId = visible ? layerId : (nextIds.at(-1) ?? null);
+      selectionStateRef.current = {
+        ...current,
+        visibleLayerIds: nextIds,
+        layerId: nextLayerId,
+      };
       onSelectionChange({
         project,
-        layerId: visible ? layerId : (nextIds.at(-1) ?? null),
+        layerId: nextLayerId,
         visibleLayerIds: nextIds,
-        ...(presentations ? { presentationByLayerId: presentations } : {}),
+        ...(current.presentations ? { presentationByLayerId: current.presentations } : {}),
       });
     },
-    [layers, onSelectionChange, presentations, project, visibleLayerIds]
+    [layers, onSelectionChange, project]
   );
   const onPresentationChange = useCallback(
     (layerId: string, next: SequenceDataLayerPresentation) => {
@@ -410,32 +483,43 @@ export function useSavedSequenceDataLayers({
         !layer.document.dataset.samples.some((sample) => sample.id === next.sampleId)
       )
         return;
+      const current = selectionStateRef.current;
+      const nextPresentations = { ...current.presentations, [layerId]: parsed.data };
+      selectionStateRef.current = {
+        ...current,
+        presentations: nextPresentations,
+      };
       onSelectionChange({
         project,
-        layerId: currentSelection?.layerId ?? visibleLayerIds.at(-1) ?? null,
-        visibleLayerIds,
-        presentationByLayerId: { ...presentations, [layerId]: parsed.data },
+        layerId: current.layerId,
+        visibleLayerIds: current.visibleLayerIds,
+        presentationByLayerId: nextPresentations,
       });
     },
-    [currentSelection, visibleLayerIds, layers, onSelectionChange, presentations, project]
+    [layers, onSelectionChange, project]
   );
   const trackControls: SequenceDataLayerTrackControls = {
-    rows: layers.map((layer) => ({
-      id: layer.document.id,
-      label: layer.document.label,
-      visible: visibleLayerIds.includes(layer.document.id),
-      samples: layer.document.dataset.samples.map(({ id, label }) => ({ id, label })),
-      presentation: presentationFor(layer),
-      annotationColorsSupported: layer.document.mapping.kind === 'annotation',
-      unavailable: documentId
-        ? sequenceDataLayerRenderAvailability(
-            layer,
-            documentId,
-            fingerprints,
-            pinnedRevisions?.[layer.document.id]
-          )
-        : null,
-    })),
+    activeAnnotationLayerId: annotationBindings.activeLayerId,
+    rows: layers.map((layer) => {
+      const presentation = presentationFor(layer);
+      return {
+        id: layer.document.id,
+        label: layer.document.label,
+        visible: visibleLayerIds.includes(layer.document.id),
+        samples: layer.document.dataset.samples.map(({ id, label }) => ({ id, label })),
+        presentation,
+        annotationColorsSupported: layer.document.mapping.kind === 'annotation',
+        ...sequenceDataLayerRowMetadata(layer, presentation),
+        unavailable: documentId
+          ? sequenceDataLayerRenderAvailability(
+              layer,
+              documentId,
+              fingerprints,
+              pinnedRevisions?.[layer.document.id]
+            )
+          : null,
+      };
+    }),
     errors: [
       ...(enabled && resource.kind === 'error' && resource.key === resourceKey
         ? [resource.message]

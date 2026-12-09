@@ -1,4 +1,4 @@
-import { SCIENTIFIC_COLOR_PALETTES } from '@waypoint/sequence-utils';
+import { SCIENTIFIC_COLOR_PALETTES, buildCategoricalColorMap } from '@waypoint/sequence-utils';
 import type { SequenceDataLayerPresentation } from '../../../shared/sequence-data-layer';
 import type { SequenceDataLayerTrackControls } from '../data-layers/useSequenceDataLayers';
 import { userMessage } from '@waypoint/user-messages';
@@ -618,6 +618,120 @@ describe('IndexedViewerTrackGutter', () => {
     expect(screen.getByRole('status')).toHaveTextContent('The displayed annotations have changed.');
     expect(screen.getByLabelText('Open settings for Expression')).toBeVisible();
     expect(controls.onPresentationChange).not.toHaveBeenCalled();
+  });
+
+  it('supports diverging midpoint editing and categorical presets + per-category colors in saved layer settings', () => {
+    const divergingControls: SequenceDataLayerTrackControls = {
+      rows: [
+        {
+          id: 'expression',
+          label: 'Expression',
+          visible: true,
+          unit: 'log2FC',
+          valueKind: 'numeric',
+          numericRange: [-3, 3],
+          samples: [{ id: 'glucose', label: 'Glucose' }],
+          unavailable: null,
+          presentation: {
+            sampleId: 'glucose',
+            annotationColors: true,
+            signalVisible: true,
+            style: {
+              geometry: 'bars',
+              colorScale: {
+                kind: 'diverging',
+                domain: [-3, 3],
+                midpoint: 0,
+                colors: [...SCIENTIFIC_COLOR_PALETTES.balance.colors],
+                missingColor: '#cbd5e1',
+              },
+            },
+          },
+        },
+      ],
+      errors: [],
+      onVisibilityChange: vi.fn(),
+      onPresentationChange: vi.fn(),
+    };
+    const { unmount } = renderSavedLayers(divergingControls);
+    fireEvent.click(screen.getByLabelText('Open settings for Expression'));
+    fireEvent.change(screen.getByLabelText('Midpoint for Expression'), {
+      target: { value: '0.5' },
+    });
+    expect(divergingControls.onPresentationChange).toHaveBeenLastCalledWith('expression', {
+      ...divergingControls.rows[0].presentation,
+      style: {
+        ...divergingControls.rows[0].presentation.style,
+        colorScale: {
+          ...divergingControls.rows[0].presentation.style.colorScale,
+          midpoint: 0.5,
+        },
+      },
+    });
+    unmount();
+
+    const categories = ['Down', 'Unchanged', 'Up'];
+    const categoricalControls: SequenceDataLayerTrackControls = {
+      rows: [
+        {
+          id: 'expression',
+          label: 'Expression',
+          visible: true,
+          unit: 'class',
+          valueKind: 'categorical',
+          categories,
+          samples: [{ id: 'status', label: 'Status' }],
+          unavailable: null,
+          presentation: {
+            sampleId: 'status',
+            annotationColors: true,
+            signalVisible: false,
+            style: {
+              geometry: 'band',
+              colorScale: {
+                kind: 'categorical',
+                colors: buildCategoricalColorMap(categories, 0),
+                missingColor: '#cbd5e1',
+              },
+            },
+          },
+        },
+      ],
+      errors: [],
+      onVisibilityChange: vi.fn(),
+      onPresentationChange: vi.fn(),
+    };
+    renderSavedLayers(categoricalControls);
+    fireEvent.click(screen.getByLabelText('Open settings for Expression'));
+    fireEvent.click(screen.getByRole('button', { name: 'Bold palette for Expression' }));
+    expect(categoricalControls.onPresentationChange).toHaveBeenLastCalledWith('expression', {
+      ...categoricalControls.rows[0].presentation,
+      style: {
+        ...categoricalControls.rows[0].presentation.style,
+        colorScale: {
+          kind: 'categorical',
+          colors: buildCategoricalColorMap(categories, 3),
+          missingColor: '#cbd5e1',
+        },
+      },
+    });
+    fireEvent.change(screen.getByLabelText('Color for Down for Expression'), {
+      target: { value: '#abcdef' },
+    });
+    expect(categoricalControls.onPresentationChange).toHaveBeenLastCalledWith('expression', {
+      ...categoricalControls.rows[0].presentation,
+      style: {
+        ...categoricalControls.rows[0].presentation.style,
+        colorScale: {
+          kind: 'categorical',
+          colors: {
+            ...buildCategoricalColorMap(categories, 0),
+            Down: '#abcdef',
+          },
+          missingColor: '#cbd5e1',
+        },
+      },
+    });
   });
 
   it('refreshes shared recent connections after renaming from an attached track', async () => {
