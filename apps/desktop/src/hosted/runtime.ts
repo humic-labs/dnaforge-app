@@ -1,4 +1,5 @@
 import type {
+  WorkspaceRuntimeDescriptor,
   WorkspaceSessionAdapter,
   WorkspaceSessionPublicationCondition,
   WorkspaceSessionFile,
@@ -66,6 +67,25 @@ export const DEFAULT_DEPENDENCIES: HostedWorkspaceRuntimeDependencies = {
   retainCandidate: retainHostedRecoveryCandidate,
 };
 
+export function hostedWorkspaceDescriptor(): WorkspaceRuntimeDescriptor {
+  return {
+    kind: 'hosted-browser',
+    authority: 'dnaforge-manifest-revisions',
+    identityFidelity: 'stable-resource-id',
+    capabilities: {
+      createWorkspace: true,
+      multiFile: true,
+      write: true,
+      rename: true,
+      move: true,
+      delete: true,
+      watch: true,
+      history: true,
+      restore: true,
+    },
+  };
+}
+
 export function createHostedWorkspaceRuntime(
   dependencies: HostedWorkspaceRuntimeDependencies = DEFAULT_DEPENDENCIES
 ): WorkspaceSessionAdapter {
@@ -78,22 +98,7 @@ export function createHostedWorkspaceRuntime(
       ? JSON.stringify([accountId, snapshot.workspaceId, snapshot.revisionId, operationId])
       : null;
   return {
-    descriptor: {
-      kind: 'hosted-browser',
-      authority: 'dnaforge-manifest-revisions',
-      identityFidelity: 'stable-resource-id',
-      capabilities: {
-        createWorkspace: true,
-        multiFile: true,
-        write: true,
-        rename: true,
-        move: true,
-        delete: true,
-        watch: true,
-        history: true,
-        restore: true,
-      },
-    },
+    descriptor: hostedWorkspaceDescriptor(),
 
     async listWorkspaces() {
       const index = await dependencies.loadIndex();
