@@ -377,21 +377,9 @@ export function classifyShareFile(
     };
   }
 
-  const notebookPackageClassification = classifyNotebookPackageMemberPath(lower);
-  if (notebookPackageClassification) {
-    if (sizeBytes > limits.maxFileBytes) {
-      return { action: 'exclude', reason: 'file-too-large' };
-    }
-    return notebookPackageClassification;
-  }
-
-  const plasmidPackageClassification = classifySequencePackageMemberPath(lower);
-  if (plasmidPackageClassification) {
-    if (sizeBytes > limits.maxFileBytes) {
-      return { action: 'exclude', reason: 'file-too-large' };
-    }
-    return plasmidPackageClassification;
-  }
+  const packageMember =
+    classifyNotebookPackageMemberPath(lower) ?? classifySequencePackageMemberPath(lower);
+  if (packageMember) return packageMember;
 
   if (lower.endsWith('.wpnote.json')) {
     return { action: 'include', kind: 'notebook', contentType: 'application/json' };
@@ -666,7 +654,13 @@ function classifyBundleFile(
 ): ShareFileClassification {
   const ordinary = classifyShareFile(relativePath, sizeBytes, limits);
   if (ordinary.action === 'include' || ordinary.reason !== 'unsupported') return ordinary;
-  for (const packageRoot of notebookRoots) {
+  for (
+    let offset = relativePath.indexOf('/assets/');
+    offset >= 0;
+    offset = relativePath.indexOf('/assets/', offset + 1)
+  ) {
+    const packageRoot = relativePath.slice(0, offset);
+    if (!notebookRoots.has(packageRoot)) continue;
     const asset = classifyValidatedNotebookAssetPath(relativePath, packageRoot, sizeBytes, limits);
     if (asset.action === 'include' || asset.reason !== 'unsupported') return asset;
   }
