@@ -1,3 +1,4 @@
+import { readNativeDirectoryEntries } from './native-directory-entries';
 import { assertCanonicalSequenceSourceInDb } from './sequence-index-command';
 import { createPrimerRecoveryServices } from '../shared/primer-artifacts/primer-recovery-owner';
 import {
@@ -17,7 +18,7 @@ import { createNativeSequenceDocumentResolver } from './native-sequence-document
 import { nativeFilesystemStat } from './native-catalog-repository';
 import type Database from 'better-sqlite3';
 import { randomUUID } from 'node:crypto';
-import { readdir, realpath } from 'node:fs/promises';
+import { realpath } from 'node:fs/promises';
 import { isDeepStrictEqual } from 'node:util';
 import type { CatalogDatabase } from '../db/catalog-repository';
 import {
@@ -515,12 +516,7 @@ export function createNativePrimerArtifactWriter(
     fs: {
       ...persistence.fs,
       stat: nativeFilesystemStat,
-      readDir: async (path) =>
-        (await readdir(path, { withFileTypes: true })).map((entry) => ({
-          name: entry.name,
-          isDirectory: entry.isDirectory(),
-          isFile: entry.isFile(),
-        })),
+      readDir: readNativeDirectoryEntries,
       validateWorkspacePath: async (input) => {
         try {
           await canonicalNativeArtifactPath(input);

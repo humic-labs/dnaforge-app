@@ -1,6 +1,6 @@
 import { sortJson } from '../shared/sorted-json';
 import { createHash, randomUUID } from 'node:crypto';
-import { access, readdir, readFile, stat } from 'node:fs/promises';
+import { access, readFile, stat } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import type { JSONContent } from '@tiptap/core';
 import type Database from 'better-sqlite3';
@@ -11,12 +11,13 @@ import {
   notebookPackageRootForMetaPath,
   parseNotebookPackageDocument,
 } from '../db/notebook-package';
+import { discoverEntityFiles } from '../db/entity-substrate/discover-entity-files';
+import { readNativeDirectoryEntries } from './native-directory-entries';
 import { readNotebookProjectionSource } from '../db/notebook-projection-source';
 import {
   fromPackageRelative,
   isSequencePackageMetaPath,
   parseSequencePackageDocument,
-  sequencePackageMetaPaths,
   sequencePackageRootForMetaPath,
   type SequencePackageDocument,
 } from '../db/sequence-package';
@@ -97,10 +98,6 @@ import { replaceNotebookReferenceProjectionInDb } from './notebook-reference-pro
 import { assertOrgRegistryRecordMutationAccount } from './org-registry-record-sync';
 import { developerImportSourceRootsInDb } from './registry-source-eligibility';
 
-const EXCLUDED_DIRS = new Set(['.git', 'node_modules']);
-const MAX_DEPTH = 40;
-const MAX_DIRS = 5000;
-const NOTEBOOK_META_REL = '.forge/notebook.json';
 const TRACK_VIEW_REGISTRY_KIND = 'track-view';
 
 interface WorkspaceOwner {
@@ -1143,59 +1140,14 @@ export async function reconcileWorkspaceEntitiesInMain(
     }
   };
 
-  let dirsVisited = 0;
-  let capped = false;
-  const walk = async (dir: string, depth: number): Promise<void> => {
-    if (depth > MAX_DEPTH) return;
-    if (dirsVisited >= MAX_DIRS) {
-      if (!capped) {
-        capped = true;
-        console.warn(
-          `[entity-reconcile] MAX_DIRS (${MAX_DIRS}) reached under ${workspaceRoot}; coverage truncated`
-        );
-      }
-      return;
-    }
-    dirsVisited += 1;
-    let entries: Array<{ name: string; isDirectory: () => boolean; isFile: () => boolean }>;
-    try {
-      entries = await readdir(dir, { withFileTypes: true });
-    } catch (error) {
-      result.errors.push({
-        path: dir,
-        message: error instanceof Error ? error.message : String(error),
-      });
-      return;
-    }
-    for (const entry of entries) {
-      const entryPath = `${dir.replace(/\/+$/, '')}/${entry.name}`;
-      if (entry.isDirectory()) {
-        if (EXCLUDED_DIRS.has(entry.name) || entry.name.startsWith('.')) continue;
-        const notebookMeta = `${entryPath}/${NOTEBOOK_META_REL}`;
-        if (await nodeNotebookFs.exists(notebookMeta)) {
-          await reconcilePath(notebookMeta);
-          continue;
-        }
-        let sequenceMeta: string | null = null;
-        for (const candidate of sequencePackageMetaPaths(entryPath)) {
-          if (await nodeNotebookFs.exists(candidate)) {
-            sequenceMeta = candidate;
-            break;
-          }
-        }
-        if (sequenceMeta) {
-          await reconcilePath(sequenceMeta);
-          continue;
-        }
-        await walk(entryPath, depth + 1);
-      } else if (entry.isFile() && detectAdapterKind(entryPath)) {
-        await reconcilePath(entryPath);
-      }
-    }
-  };
-
   if (request.candidatePaths === undefined) {
-    await walk(workspaceRoot, 0);
+    await discoverEntityFiles(workspaceRoot, {
+      readDir: readNativeDirectoryEntries,
+      exists: nodeNotebookFs.exists,
+      accepts: (path) => Boolean(detectAdapterKind(path)),
+      visit: reconcilePath,
+      errors: result.errors,
+    });
   } else {
     for (const candidatePath of request.candidatePaths) {
       await reconcilePath(candidatePath);

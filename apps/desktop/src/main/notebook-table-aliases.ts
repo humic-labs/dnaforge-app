@@ -1,3 +1,4 @@
+import { readNativeDirectoryEntries } from './native-directory-entries';
 import type { JSONContent } from '@tiptap/core';
 import { createHash } from 'node:crypto';
 import { lstat, readdir } from 'node:fs/promises';
@@ -67,12 +68,7 @@ async function packages(
   let count = 0;
   const io = {
     exists: async (path: string) => Boolean(await existing(path)),
-    readDir: async (path: string) =>
-      (await readdir(path, { withFileTypes: true })).map((entry) => ({
-        name: entry.name,
-        isDirectory: entry.isDirectory(),
-        isFile: entry.isFile(),
-      })),
+    readDir: readNativeDirectoryEntries,
   };
   while (pending.length) {
     if (++count > 20000) refuse('This project exceeds the safe table alias scan size.');

@@ -7,7 +7,7 @@ import {
   ensureNotebookRegisteredInLims,
   notebookPackageRootFromAdapterPath,
 } from '../../features/lims/register-notebook-entity';
-import { sequencePackageMetaPaths } from '../sequence-package';
+import { discoverEntityFiles } from './discover-entity-files';
 import {
   getEntityAdapterForPath,
   reconcileEntitySnapshot,
@@ -15,12 +15,6 @@ import {
   type EntityReconcileConflictReason,
 } from './adapter';
 import { announceProjectionUpdated } from './adapter-events';
-
-const EXCLUDED_DIRS = new Set(['.git', 'node_modules']);
-const MAX_DEPTH = 40;
-
-const MAX_DIRS = 5000;
-const NOTEBOOK_META_REL = '.forge/notebook.json';
 
 export interface EntityReconcileResult {
   scanned: number;
@@ -98,9 +92,6 @@ export async function reconcileWorkspaceEntities(
     id: string;
     path: string;
   }> = [];
-  let dirsVisited = 0;
-  let scanWorkUnits = 0;
-  let capped = false;
 
   const reconcileOne = async (path: string): Promise<void> => {
     signal?.throwIfAborted();
@@ -188,67 +179,16 @@ export async function reconcileWorkspaceEntities(
     }
   };
 
-  const walk = async (dir: string, depth: number): Promise<void> => {
-    signal?.throwIfAborted();
-    if (depth > MAX_DEPTH) return;
-    if (dirsVisited >= MAX_DIRS) {
-      if (!capped) {
-        capped = true;
-        console.warn(
-          `[entity-reconcile] MAX_DIRS (${MAX_DIRS}) reached under ${rootPath}; coverage truncated`
-        );
-      }
-      return;
-    }
-    dirsVisited++;
-    let entries: Array<{ name: string; isDirectory: boolean; isFile: boolean }>;
-    try {
-      entries = await platform().fs.readDir(dir);
-    } catch (err) {
-      result.errors.push({ path: dir, message: err instanceof Error ? err.message : String(err) });
-      return;
-    }
-    if (!Array.isArray(entries)) return;
-    for (const entry of entries) {
-      await cooperateWithRendererInteraction(scanWorkUnits++, { signal });
-      signal?.throwIfAborted();
-      const path = `${dir.replace(/\/+$/, '')}/${entry.name}`;
-      if (entry.isDirectory) {
-        if (EXCLUDED_DIRS.has(entry.name) || entry.name.startsWith('.')) continue;
-
-        const metaPath = `${path}/${NOTEBOOK_META_REL}`;
-        let isPackage = false;
-        try {
-          isPackage = await platform().fs.exists(metaPath);
-        } catch {
-          isPackage = false;
-        }
-        if (isPackage) {
-          await reconcileOne(metaPath);
-          continue;
-        }
-        let sequenceMetaPath: string | null = null;
-        for (const candidate of sequencePackageMetaPaths(path)) {
-          try {
-            if (await platform().fs.exists(candidate)) {
-              sequenceMetaPath = candidate;
-              break;
-            }
-          } catch {}
-        }
-        if (sequenceMetaPath) {
-          await reconcileOne(sequenceMetaPath);
-          continue;
-        }
-        await walk(path, depth + 1);
-      } else if (entry.isFile) {
-        if (getEntityAdapterForPath(path)) await reconcileOne(path);
-      }
-    }
-  };
-
   if (candidatePaths === undefined) {
-    await walk(rootPath, 0);
+    await discoverEntityFiles(rootPath, {
+      readDir: (path) => platform().fs.readDir(path),
+      exists: (path) => platform().fs.exists(path),
+      accepts: (path) => Boolean(getEntityAdapterForPath(path)),
+      visit: reconcileOne,
+      errors: result.errors,
+      signal,
+      beforeEntry: (index) => cooperateWithRendererInteraction(index, { signal }),
+    });
   } else {
     for (let index = 0; index < candidatePaths.length; index++) {
       await cooperateWithRendererInteraction(index, { signal });
