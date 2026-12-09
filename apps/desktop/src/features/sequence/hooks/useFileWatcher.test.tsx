@@ -1,3 +1,4 @@
+import { hostedWorkspaceDescriptor } from '../../../hosted/runtime';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AnnotatedSequence } from '@waypoint/sequence-utils';
@@ -178,22 +179,7 @@ describe('sequence watcher asynchronous reload ownership', () => {
     });
     let restoringReads = 0;
     const adapter: WorkspaceSessionAdapter = {
-      descriptor: {
-        kind: 'hosted-browser',
-        authority: 'dnaforge-manifest-revisions',
-        identityFidelity: 'stable-resource-id',
-        capabilities: {
-          createWorkspace: true,
-          multiFile: true,
-          write: true,
-          rename: true,
-          move: true,
-          delete: true,
-          watch: true,
-          history: true,
-          restore: true,
-        },
-      },
+      descriptor: hostedWorkspaceDescriptor(),
       listWorkspaces: async () => ({
         principal: { id: 'actor-a', label: 'Scientist' },
         workspaces: [
