@@ -1,3 +1,4 @@
+import { readNativeDirectoryEntries } from './native-directory-entries';
 import { retainTablePublication } from './retain-table-package';
 import { tableDataForPersistence } from '../shared/table-document-data';
 import type { TableData } from '../shared/table-document-types';
@@ -326,12 +327,7 @@ export async function projectTablePackages(
   let count = 0;
   const io = {
     exists: async (path: string) => (await existing(path)) !== null,
-    readDir: async (path: string) =>
-      (await readdir(path, { withFileTypes: true })).map((entry) => ({
-        name: entry.name,
-        isFile: entry.isFile(),
-        isDirectory: entry.isDirectory(),
-      })),
+    readDir: readNativeDirectoryEntries,
   };
   while (pending.length) {
     if (++count > 20000) refuse('The project exceeds the supported safe table scan size.');

@@ -1,3 +1,4 @@
+import { readNativeDirectoryEntries } from '../native-directory-entries';
 import { defaultFileInspectOperation } from '../../shared/file-document-inspect';
 import { prepareLooseCatalogFiles, bindPreparedCatalogFiles, releasePreparedCatalogFiles } from '../prepared-loose-catalog-files';
 import { getDb } from './database';
@@ -27,7 +28,7 @@ import { app, BrowserWindow } from 'electron';
 import { assertKnownWorkspaceContentWritable } from '../workspace-content-write-access';
 import { createHash } from 'node:crypto';
 import { assertWorkspaceMigrationActionsSettled } from '../workspace-migration-admission';
-import { open, readFile, writeFile, readdir, mkdir, lstat, stat, access } from 'fs/promises';
+import { open, readFile, writeFile, mkdir, lstat, stat, access } from 'fs/promises';
 import { createReadStream, watch, watchFile, unwatchFile, type FSWatcher } from 'fs';
 import { isAbsolute, join } from 'path';
 import { HARD_CAP_BYTES, OversizedFileError } from '../../shared/oversized-guard';
@@ -1044,12 +1045,7 @@ export function registerFilesystemHandlers(): void {
       if (canonicalDir === canonicalUserData) {
         throw new Error(`Path access denied: ${canonicalDir}`);
       }
-      const entries = await readdir(canonicalDir, { withFileTypes: true });
-      return entries.map((entry) => ({
-        name: entry.name,
-        isDirectory: entry.isDirectory(),
-        isFile: entry.isFile(),
-      }));
+      return readNativeDirectoryEntries(canonicalDir);
     },
     mkdir: async (
       event,

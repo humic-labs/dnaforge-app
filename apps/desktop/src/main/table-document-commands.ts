@@ -1,3 +1,4 @@
+import { readNativeDirectoryEntries } from './native-directory-entries';
 import { defaultFileInspectOperation } from '../shared/file-document-inspect';
 import type Database from 'better-sqlite3';
 import type { JSONContent } from '@tiptap/core';
@@ -192,12 +193,7 @@ function physicalDirectory(root: string, path: string, allowMissing: boolean): v
 
 const packageIo = {
   exists: async (path: string) => (await existing(path)) !== null,
-  readDir: async (path: string) =>
-    (await readdir(path, { withFileTypes: true })).map((entry) => ({
-      name: entry.name,
-      isFile: entry.isFile(),
-      isDirectory: entry.isDirectory(),
-    })),
+  readDir: readNativeDirectoryEntries,
 };
 
 async function readIntent(path: string): Promise<CreationIntent | null> {
