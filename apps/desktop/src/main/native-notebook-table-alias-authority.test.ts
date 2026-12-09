@@ -3,16 +3,12 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { dirname, join, relative } from 'node:path';
+import { nativeTableNotebookProfile } from './__tests__/table-notebook-profile';
 import type Database from 'better-sqlite3';
 import type { JSONContent } from '@tiptap/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { tableCommandFixture, identityTestPaths } from './__tests__/table-command-fixture';
-import { createNativeNotebookWorkingCopies } from './native-notebook-working-copies';
 import type { NativeNotebookWorkingCopyOwner } from './notebook-document-owner';
-import { createWorkspaceFileRelocator } from './workspace-file-relocation';
-import { NativeDocumentDispatcher } from './native-document-dispatcher';
-import { nativeNotebookDocumentAdapter } from './native-notebook-document-adapter';
-import { NativeTableDocumentCommands } from './table-document-commands';
 import { publishNotebookPackageV2InMain } from './notebook-package-authority';
 import { readNotebookFixture } from './__tests__/notebook-file-fixture';
 import { notebookPackagePaths } from '../db/notebook-package';
@@ -122,33 +118,12 @@ async function fixture() {
   const f = await tableCommandFixture();
   fixtures.push(f);
   activeDb = f.db;
-  let commands: NativeTableDocumentCommands;
-  const makeOwner = () => {
-    const relocation = createWorkspaceFileRelocator({
-      db: f.options.db,
-      fileDocuments: () => documents,
-    });
-    const notebook = createNativeNotebookWorkingCopies({
-      db: f.options.db,
-      workspaceRoots: f.options.workspaceRoots,
-      writableWorkspaceRoots: f.options.writableWorkspaceRoots,
-      captureWorkspace: f.options.captureWorkspace,
-      profileDirectory: () => join(f.userData, 'native-notebooks'),
-      tableDocuments: () => commands,
-      relocateEntityFile: (input) => relocation.relocateEntityFile(input),
-    });
-    const documents = new NativeDocumentDispatcher({
-      db: f.options.db,
-      workspaceRoots: f.options.workspaceRoots,
-      ordinary: f.files,
-      adapters: [nativeNotebookDocumentAdapter(notebook)],
-    });
-    owners.push(notebook);
-    f.options.notebookTables = notebook.tableTransitions;
-    return notebook;
+  const makeProfile = () => {
+    const profile = nativeTableNotebookProfile(f);
+    owners.push(profile.notebooks);
+    return profile;
   };
-  let native = makeOwner();
-  commands = new NativeTableDocumentCommands(f.options);
+  let { notebooks: native, tables: commands } = makeProfile();
   let saved = await native.create({
     title: 'Alias authority notebook',
     workspaceRoot: f.workspaceRoot,
@@ -199,8 +174,7 @@ async function fixture() {
     native.execute({ documentId, operation, expectedRevision });
   const restart = async () => {
     await native.close();
-    native = makeOwner();
-    commands = new NativeTableDocumentCommands(f.options);
+    ({ notebooks: native, tables: commands } = makeProfile());
   };
   const restoreOutside = async (block: JSONContent) => {
     await native.close();
