@@ -40,11 +40,13 @@ import {
   parseWorkspaceVersionId,
   type OperationId,
   type RecoveryCandidateId,
+  type ResourceRevisionId,
+  type ResourceStateHash,
   type Result,
   type WorkspaceVersionId,
 } from './identity';
 import type { RevisionGraph } from './types';
-import { revisionHistoryIndexesFrom } from './graph-history';
+import { emptyRevisionHistoryIndexes } from './graph-history';
 import type { ResourceStateRecord } from './resource-state';
 import {
   immutableWorkspaceIndexClosure,
@@ -166,14 +168,14 @@ export function validateDecodedClosure(
   const workspaceId = parseWorkspaceId(input.workspaceId);
   if (!workspaceId.ok) return { ok: false, error: { kind: 'invalid-bundle' } };
 
-  const resourceStates = new Map<string, ResourceStateRecord>();
+  const resourceStates = new Map<ResourceStateHash, ResourceStateRecord>();
   for (const decoded of input.records.filter((record) => record.kind === 'resource-state')) {
     const state = decodeResourceState(decoded);
     if (!state.ok) return state;
     resourceStates.set(state.value.hash, state.value);
   }
 
-  const resourceRevisions = new Map<string, ResourceRevisionRecord>();
+  const resourceRevisions = new Map<ResourceRevisionId, ResourceRevisionRecord>();
   for (const decoded of input.records.filter((record) => record.kind === 'resource-revision')) {
     const revision = decodeResourceRevision(decoded);
     if (!revision.ok) return revision;
@@ -222,7 +224,7 @@ export function validateDecodedClosure(
     resourceRecords: resourceNodeRecords.value,
     materializedPathRecords: pathNodeRecords.value,
   });
-  const workspaceVersions = new Map<string, WorkspaceVersionRecord>();
+  const workspaceVersions = new Map<WorkspaceVersionId, WorkspaceVersionRecord>();
   for (const decoded of input.records.filter((record) => record.kind === 'workspace-version')) {
     const version = decodeWorkspaceVersion(decoded, importIndexes);
     if (!version.ok) return version;
@@ -269,21 +271,12 @@ export function validateDecodedClosure(
     };
   }
 
-  const typedStates = new Map([...resourceStates.values()].map((state) => [state.hash, state]));
-  const typedRevisions = new Map(
-    [...resourceRevisions.values()].map((revision) => [revision.view.id, revision])
-  );
-  const typedVersions = new Map(
-    [...workspaceVersions.values()].map((version) => [version.view.id, version])
-  );
+  const empty = emptyRevisionHistoryIndexes();
   const materializationData: RevisionGraphData = {
-    ...revisionHistoryIndexesFrom({
-      resourceStates: typedStates,
-      resourceRevisions: typedRevisions,
-      workspaceVersions: typedVersions,
-      operationReceipts: [],
-      recoveryCandidates: [],
-    }),
+    ...empty,
+    resourceStates: empty.resourceStates.withEntries(resourceStates),
+    resourceRevisions: empty.resourceRevisions.withEntries(resourceRevisions),
+    workspaceVersions: empty.workspaceVersions.withEntries(workspaceVersions),
     workspaceId: workspaceId.value,
     refs: new Map(),
   };
@@ -307,8 +300,8 @@ export function validateDecodedClosure(
   for (const decoded of input.records.filter((record) => record.kind === 'recovery-candidate')) {
     const candidate = decodeRecoveryCandidate(decoded, {
       workspaceId: workspaceId.value,
-      resourceRevisions: typedRevisions,
-      workspaceVersions: typedVersions,
+      resourceRevisions,
+      workspaceVersions,
     });
     if (!candidate.ok) return candidate;
     recoveryCandidates.set(candidate.value.view.id, candidate.value);
@@ -319,7 +312,7 @@ export function validateDecodedClosure(
   for (const decoded of input.records.filter((record) => record.kind === 'operation-receipt')) {
     const receipt = decodeOperationReceipt(decoded, {
       workspaceId: workspaceId.value,
-      workspaceVersions: typedVersions,
+      workspaceVersions,
       recoveryCandidates,
       availableRecordKeys,
     });
@@ -360,14 +353,9 @@ export function validateDecodedClosure(
     ok: true,
     value: {
       data: {
-        ...revisionHistoryIndexesFrom({
-          resourceStates: typedStates,
-          resourceRevisions: typedRevisions,
-          workspaceVersions: typedVersions,
-          operationReceipts,
-          recoveryCandidates,
-        }),
-        workspaceId: workspaceId.value,
+        ...materializationData,
+        operationReceipts: empty.operationReceipts.withEntries(operationReceipts),
+        recoveryCandidates: empty.recoveryCandidates.withEntries(recoveryCandidates),
         refs,
       },
     },

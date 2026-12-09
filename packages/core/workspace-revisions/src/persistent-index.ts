@@ -84,17 +84,13 @@ export class PersistentIndex<Key extends string, Value> implements ReadonlyMap<K
     });
   }
 
+  withEntries(entries: Iterable<readonly [Key, Value]>): PersistentIndex<Key, Value> {
+    let index: PersistentIndex<Key, Value> = this;
+    for (const [key, value] of entries) index = index.set(key, value).index;
+    return index;
+  }
+
   private snapshotEntries(): Array<[Key, Value]> {
     return listRadixEntries(this.#map).map(([key, value]) => [key as Key, value]);
   }
-}
-
-export function persistentIndexFrom<Key extends string, Value>(input: {
-  readonly domainName: string;
-  readonly valueIdentity: (value: Value) => string;
-  readonly entries: Iterable<readonly [Key, Value]>;
-}): PersistentIndex<Key, Value> {
-  let index = PersistentIndex.empty<Key, Value>(input.domainName, input.valueIdentity);
-  for (const [key, value] of input.entries) index = index.set(key, value).index;
-  return index;
 }
