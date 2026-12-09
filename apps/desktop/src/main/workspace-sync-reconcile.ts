@@ -24,6 +24,7 @@ import {
   parseWorkspacePath,
   type ApplyMutationResult,
   type Conflict,
+  type ImmutableRecordWrite,
   type ResourceId,
   type ResourceRevisionId,
   type ResourceState,
@@ -33,10 +34,7 @@ import {
   type WorkspacePath,
   type WorkspaceVersionId,
 } from '@waypoint/workspace-revisions';
-import {
-  exportCanonicalClosure,
-  importCanonicalRecords,
-} from '@waypoint/workspace-revisions/codec';
+import { importCanonicalRecords } from '@waypoint/workspace-revisions/codec';
 
 export type ReconcileResourceKind = 'file' | 'sequence-package' | 'notebook-package';
 
@@ -426,7 +424,8 @@ interface BranchState {
 interface ModelContext {
   workspaceId: ReturnType<typeof mustWorkspaceId>;
   revisionContent: Map<ResourceRevisionId, ReconcileResource>;
-  operationCounter: { value: number };
+  recordBatches: (readonly ImmutableRecordWrite[])[];
+  operationCounter: number;
 }
 
 function reconcileResources(sets: ResourceSets): ReconcileOutcome {
@@ -434,21 +433,32 @@ function reconcileResources(sets: ResourceSets): ReconcileOutcome {
     const context: ModelContext = {
       workspaceId: mustWorkspaceId(sets.workspaceId),
       revisionContent: new Map(),
-      operationCounter: { value: 0 },
+      recordBatches: [],
+      operationCounter: 0,
     };
     const seededBase = seedBothCreated(sets);
     const baseBranch = buildBase(context, seededBase);
     const left = applyDifference(context, baseBranch, seededBase, sets.local, 'local');
     const right = applyDifference(context, baseBranch, seededBase, sets.remote, 'remote');
 
-    const combined = combineBranches(context, left, right);
+    const combined = importCanonicalRecords({
+      formatVersion: 1,
+      workspaceId: context.workspaceId,
+      refs: [{ name: REF_NAME, head: left }],
+      records: context.recordBatches.flat(),
+    });
+    if (!combined.ok) {
+      throw new Error(
+        `Could not combine local and shared histories: ${JSON.stringify(combined.error)}`
+      );
+    }
     const merged = mergeWorkspaceVersions({
-      graph: combined,
+      graph: combined.value,
       refName: REF_NAME,
-      expectedHead: left.head,
+      expectedHead: left,
       operationId: nextOperationId(context, 'merge'),
-      leftVersionId: left.head,
-      rightVersionId: right.head,
+      leftVersionId: left,
+      rightVersionId: right,
     });
 
     if (merged.kind === 'conflict') {
@@ -565,7 +575,7 @@ function buildBase(context: ModelContext, base: Map<string, ReconcileResource>):
         origin: { kind: 'created' },
       },
     });
-    const changed = expectChanged(result, `base create ${resource.id}`);
+    const changed = recordChange(context, result, `base create ${resource.id}`);
     graph = changed.graph;
     head = changed.version.id;
     rememberRevision(context, graph, head, resource);
@@ -580,7 +590,7 @@ function applyDifference(
   base: Map<string, ReconcileResource>,
   target: Map<string, ReconcileResource>,
   label: string
-): BranchState {
+): WorkspaceVersionId {
   let { graph, head } = from;
   const ids = [...new Set([...base.keys(), ...target.keys()])].sort((a, b) => {
     const rank = (id: string): number => {
@@ -654,37 +664,16 @@ function applyDifference(
       mutation,
     });
     if (result.kind === 'no-op') {
+      context.recordBatches.push(result.recordWrites);
       graph = result.graph;
       continue;
     }
-    const changedResult = expectChanged(result, `${label} ${mutation.kind} ${id}`);
+    const changedResult = recordChange(context, result, `${label} ${mutation.kind} ${id}`);
     graph = changedResult.graph;
     head = changedResult.version.id;
     if (after) rememberRevision(context, graph, head, after);
   }
-  return { graph, head };
-}
-
-function combineBranches(
-  context: ModelContext,
-  left: BranchState,
-  right: BranchState
-): RevisionGraph {
-  const leftClosure = exportCanonicalClosure(left.graph);
-  const rightClosure = exportCanonicalClosure(right.graph);
-  const imported = importCanonicalRecords({
-    formatVersion: 1,
-    workspaceId: leftClosure.workspaceId,
-    refs: [{ name: 'main', head: left.head }],
-    records: [...leftClosure.records, ...rightClosure.records],
-  });
-  if (!imported.ok) {
-    throw new Error(
-      `Could not combine local and shared histories: ${JSON.stringify(imported.error)}`
-    );
-  }
-  void context;
-  return imported.value;
+  return head;
 }
 
 function describeConflicts(
@@ -849,11 +838,15 @@ function currentSlot(graph: RevisionGraph, head: WorkspaceVersionId, resourceId:
   return slot.value;
 }
 
-function expectChanged(
+function recordChange(
+  context: ModelContext,
   result: ApplyMutationResult,
   label: string
 ): Extract<ApplyMutationResult, { kind: 'changed' }> {
-  if (result.kind === 'changed') return result;
+  if (result.kind === 'changed') {
+    context.recordBatches.push(result.publication.recordWrites);
+    return result;
+  }
   if (result.kind === 'conflict') {
     throw new Error(
       `${label} conflicted while building history: ${JSON.stringify(result.conflicts)}`
@@ -872,8 +865,8 @@ function rejectedReason(result: Extract<ApplyMutationResult, { kind: 'rejected' 
 }
 
 function nextOperationId(context: ModelContext, label: string) {
-  context.operationCounter.value += 1;
-  return must(parseOperationId(`reconcile-${label}-${context.operationCounter.value}`));
+  context.operationCounter += 1;
+  return must(parseOperationId(`reconcile-${label}-${context.operationCounter}`));
 }
 
 function replaceRelocatedResource(
