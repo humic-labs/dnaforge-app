@@ -165,11 +165,7 @@ for (const stubbornMain of [false, true]) {
       });
       const pnpm = put(repoRoot, 'bin/pnpm', readFileSync(stackFixture));
       chmodSync(pnpm, 0o755);
-      const successFixture = put(
-        repoRoot,
-        'bin/ready-child.cjs',
-        readFileSync(join(scriptsSource, '__tests__/fixtures/dev-launch-child.cjs'))
-      );
+      const successFixture = join(scriptsSource, '__tests__/fixtures/dev-launch-child.cjs');
       const launcher = spawn(
         process.execPath,
         [join(appDir, 'scripts/dev-single-instance-guard.cjs'), '--restart-stale'],

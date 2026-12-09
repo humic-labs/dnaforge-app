@@ -2,7 +2,7 @@
 
 const fs = require('node:fs');
 const http = require('node:http');
-const { createHash } = require('node:crypto');
+const { serveDebugger } = require('./debugger-socket.cjs');
 const path = require('node:path');
 
 const appDir = process.cwd();
@@ -12,20 +12,6 @@ const rendererPort = Number(process.env.DESKTOP_DEV_PORT);
 const debugPort = Number(process.env.DESKTOP_DEBUG_PORT);
 const control = () => JSON.parse(fs.readFileSync(controlPath, 'utf8'));
 const rendererUrl = `http://127.0.0.1:${rendererPort}/`;
-const sockets = new Set();
-
-function send(socket, value) {
-  const payload = Buffer.from(JSON.stringify(value));
-  const header = Buffer.alloc(payload.length < 126 ? 2 : 4);
-  header[0] = 0x81;
-  if (payload.length < 126) header[1] = payload.length;
-  else {
-    header[1] = 126;
-    header.writeUInt16BE(payload.length, 2);
-  }
-  socket.write(Buffer.concat([header, payload]));
-}
-
 const renderer = http.createServer((_req, res) => {
   res.setHeader('Content-Type', 'text/html');
   res.end('<!doctype html><title>DNAForge</title><div id="root"></div>');
@@ -48,73 +34,34 @@ const debug = http.createServer((req, res) => {
     ])
   );
 });
-debug.on('upgrade', (req, socket) => {
-  sockets.add(socket);
-  socket.once('close', () => sockets.delete(socket));
-  const accept = createHash('sha1')
-    .update(req.headers['sec-websocket-key'] + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11')
-    .digest('base64');
-  socket.write(
-    `HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`
-  );
-  let pending = Buffer.alloc(0);
-  socket.on('data', (bytes) => {
-    pending = Buffer.concat([pending, bytes]);
-    while (pending.length >= 2) {
-      const opcode = pending[0] & 0x0f;
-      const masked = Boolean(pending[1] & 0x80);
-      let length = pending[1] & 0x7f;
-      let offset = 2;
-      if (length === 126) {
-        if (pending.length < 4) return;
-        length = pending.readUInt16BE(2);
-        offset = 4;
-      } else if (length === 127) {
-        socket.destroy();
-        return;
-      }
-      if (pending.length < offset + (masked ? 4 : 0) + length) return;
-      const mask = masked ? pending.subarray(offset, offset + 4) : null;
-      if (masked) offset += 4;
-      const payload = Buffer.from(pending.subarray(offset, offset + length));
-      pending = pending.subarray(offset + length);
-      if (mask)
-        for (let index = 0; index < payload.length; index++) payload[index] ^= mask[index % 4];
-      if (opcode === 8) {
-        socket.end(Buffer.from([0x88, 0]));
-        continue;
-      }
-      if (opcode !== 1) continue;
-      const message = JSON.parse(payload.toString('utf8'));
-      const current = control();
-      fs.appendFileSync(path.join(appDir, 'cdp-requests.jsonl'), JSON.stringify(message) + '\n');
-      if (message.method === 'Runtime.evaluate') {
-        if (
-          !message.params?.expression?.includes('startup') ||
-          !message.params.expression.includes('getState')
-        ) {
-          send(socket, {
-            id: message.id,
-            result: { exceptionDetails: { text: 'Missing startup.getState probe' } },
-          });
-          continue;
-        }
-        send(socket, {
-          id: message.id,
-          result: {
-            result: {
-              type: 'object',
-              value: {
-                loadId: current.loadId ?? 'dev-stack-current-load',
-                pageLoaded: Boolean(current.pageLoaded),
-                shellReady: Boolean(current.shellReady),
-              },
-            },
-          },
-        });
-      } else send(socket, { id: message.id, result: {} });
+const closeDebugger = serveDebugger(debug, (message, reply) => {
+  const current = control();
+  fs.appendFileSync(path.join(appDir, 'cdp-requests.jsonl'), JSON.stringify(message) + '\n');
+  if (message.method === 'Runtime.evaluate') {
+    if (
+      !message.params?.expression?.includes('startup') ||
+      !message.params.expression.includes('getState')
+    ) {
+      reply({
+        id: message.id,
+        result: { exceptionDetails: { text: 'Missing startup.getState probe' } },
+      });
+      return;
     }
-  });
+    reply({
+      id: message.id,
+      result: {
+        result: {
+          type: 'object',
+          value: {
+            loadId: current.loadId ?? 'dev-stack-current-load',
+            pageLoaded: Boolean(current.pageLoaded),
+            shellReady: Boolean(current.shellReady),
+          },
+        },
+      },
+    });
+  } else reply({ id: message.id, result: {} });
 });
 
 Promise.all([
@@ -135,7 +82,7 @@ Promise.all([
 });
 
 process.on('SIGTERM', () => {
-  for (const socket of sockets) socket.destroy();
+  closeDebugger();
   renderer.close();
   debug.close(() => process.exit(0));
 });

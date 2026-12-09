@@ -156,11 +156,8 @@ export async function startRendererRecovery(t, mode, { publicHealth = false } = 
   t.signal.throwIfAborted();
   const root = join(f.appDir, '.cache/recovery');
   mkdirSync(root, { recursive: true });
-  const script = put(
-    root,
-    'process.cjs',
-    readFileSync(new URL('./fixtures/renderer-recovery-process.cjs', import.meta.url), 'utf8')
-  );
+  const script = join(root, 'process.cjs');
+  symlinkSync(fileURLToPath(new URL('./fixtures/renderer-recovery-process.cjs', import.meta.url)), script);
   const configPath = put(root, 'config.json', {});
   const config = {
     mode,
