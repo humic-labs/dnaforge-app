@@ -342,13 +342,17 @@ async function forcedFilesHaveChanges(dir: string, filepaths: readonly string[])
   return false;
 }
 
-async function stageForceIncludedFiles(dir: string, filepaths: readonly string[]): Promise<void> {
-  for (let start = 0; start < filepaths.length; start += GIT_FILEPATH_BATCH_SIZE) {
+async function stageManagedPaths(
+  dir: string,
+  paths: readonly string[],
+  flags: readonly string[]
+): Promise<void> {
+  for (let start = 0; start < paths.length; start += GIT_FILEPATH_BATCH_SIZE) {
     await executeManagedGit(dir, [
       'add',
-      '-f',
+      ...flags,
       '--',
-      ...filepaths.slice(start, start + GIT_FILEPATH_BATCH_SIZE),
+      ...paths.slice(start, start + GIT_FILEPATH_BATCH_SIZE),
     ]);
   }
 }
@@ -375,20 +379,18 @@ async function stageAllChanges(dir: string, forceInclude: readonly string[] = []
         .slice(0, -1)
         .some((_, index, parts) => symlinks.has(parts.slice(0, index + 1).join('/')))
   );
-  for (let start = 0; start < paths.length; start += GIT_FILEPATH_BATCH_SIZE) {
-    await executeManagedGit(dir, [
-      'add',
-      '-A',
-      '--',
-      ...paths.slice(start, start + GIT_FILEPATH_BATCH_SIZE).map((row) => row.path),
-    ]);
-  }
-  await stageForceIncludedFiles(
+  await stageManagedPaths(
+    dir,
+    paths.map((row) => row.path),
+    ['-A']
+  );
+  await stageManagedPaths(
     dir,
     forceInclude.filter(
       (filepath) =>
         existsSync(join(dir, filepath)) && !isInsideActiveQuickLookPromotion(dir, filepath)
-    )
+    ),
+    ['-f']
   );
 }
 
@@ -430,19 +432,17 @@ export async function commitAllIfDirty(
       await quarantineCorruptManagedGitIndex(dir);
       repairedCorruptIndex = true;
     }
-    if (repairedCorruptIndex) {
-      if (hasActiveQuickLookPromotion(dir)) {
-        throw new Error(
-          'Managed Git index repair is blocked while a Quick Look package promotion is active.'
-        );
-      }
-      await rebuildManagedGitIndexFromWorkingTree(dir, forceInclude);
-      if (!(await hasWorkingChanges(dir))) return null;
-      await assertNoPrivateImportSnapshotsStaged(dir);
-      return git.commit({ fs, dir, message, author: { ...(options.author ?? MANAGED_AUTHOR) } });
-    }
+    if (repairedCorruptIndex && hasActiveQuickLookPromotion(dir))
+      throw new Error(
+        'Managed Git index repair is blocked while a Quick Look package promotion is active.'
+      );
     await stageAllChanges(dir, forceInclude);
-    if (!(await hasStagedChanges(dir))) return null;
+    if (repairedCorruptIndex) {
+      console.warn(
+        '[workspace-git] Rebuilt the managed-workspace Git index from the working tree.'
+      );
+      if (!(await hasWorkingChanges(dir))) return null;
+    } else if (!(await hasStagedChanges(dir))) return null;
     await assertNoPrivateImportSnapshotsStaged(dir);
     return git.commit({ fs, dir, message, author: { ...(options.author ?? MANAGED_AUTHOR) } });
   });
@@ -455,14 +455,6 @@ async function managedGitIndexNeedsRebuild(dir: string): Promise<boolean> {
   const stat = await fs.promises.stat(indexPath).catch(() => null);
   if (stat?.size !== 32 || !(await resolveHeadCommit(dir))) return false;
   return (await git.listFiles({ fs, dir, ref: 'HEAD' })).length > 0;
-}
-
-async function rebuildManagedGitIndexFromWorkingTree(
-  dir: string,
-  forceInclude: readonly string[]
-): Promise<void> {
-  await stageAllChanges(dir, forceInclude);
-  console.warn('[workspace-git] Rebuilt the managed-workspace Git index from the working tree.');
 }
 
 function isManagedGitIndexCorruption(error: unknown): boolean {
@@ -523,15 +515,11 @@ export async function commitPathsIfDirty(
         !isPrivateImportSnapshot(row.path) && (!row.ignored || forceInclude.includes(row.path))
     );
     if (changed.length === 0) return null;
-    for (let start = 0; start < changed.length; start += GIT_FILEPATH_BATCH_SIZE) {
-      await executeManagedGit(dir, [
-        'add',
-        '-A',
-        '-f',
-        '--',
-        ...changed.slice(start, start + GIT_FILEPATH_BATCH_SIZE).map((row) => row.path),
-      ]);
-    }
+    await stageManagedPaths(
+      dir,
+      changed.map((row) => row.path),
+      ['-A', '-f']
+    );
     await assertNoPrivateImportSnapshotsStaged(dir);
     return git.commit({ fs, dir, message, author: { ...(options.author ?? MANAGED_AUTHOR) } });
   });
@@ -584,15 +572,11 @@ export async function commitOwnedPathsIfDirty(
       const rows = (await managedGitStatus(dir, paths, true)).filter((row) =>
         selected.has(row.path)
       );
-      for (let start = 0; start < rows.length; start += GIT_FILEPATH_BATCH_SIZE) {
-        await executeManagedGit(dir, [
-          'add',
-          '-A',
-          '-f',
-          '--',
-          ...rows.slice(start, start + GIT_FILEPATH_BATCH_SIZE).map((row) => row.path),
-        ]);
-      }
+      await stageManagedPaths(
+        dir,
+        rows.map((row) => row.path),
+        ['-A', '-f']
+      );
       const tree = await writeOwnedCommitTree(dir, expectedHead, selected);
       for (const [path, expected] of Object.entries(options.expectedContentSha256 ?? {})) {
         if (!selected.has(path) || (expected !== null && !/^[a-f0-9]{64}$/u.test(expected))) {
@@ -648,48 +632,36 @@ async function writeOwnedCommitTree(
   head: string,
   selected: ReadonlySet<string>
 ): Promise<string> {
-  const directories = new Map<string, TreeEntry[]>([['.', []]]);
-  await git.walk({
+  let lastWrite = Promise.resolve('');
+  return git.walk({
     fs,
     dir,
     trees: [git.TREE({ ref: head }), git.STAGE()],
     map: async (path, [committed, staged]) => {
       const entry = selected.has(path) ? staged : committed;
       const type = await entry?.type();
-      if (entry && (type === 'blob' || type === 'commit')) {
-        const parent = dirname(path);
-        const child = {
-          path: basename(path),
-          type,
-          mode: (await entry.mode()).toString(8),
-          oid: await entry.oid(),
-        } satisfies TreeEntry;
-        const children = directories.get(parent) ?? [];
-        children.push(child);
-        directories.set(parent, children);
+      const leaf =
+        entry && (type === 'blob' || type === 'commit')
+          ? ({
+              path: basename(path),
+              type,
+              mode: (await entry.mode()).toString(8),
+              oid: await entry.oid(),
+            } satisfies TreeEntry)
+          : undefined;
+      return { path, leaf };
+    },
+    reduce: async ({ path, leaf }: { path: string; leaf?: TreeEntry }, children: TreeEntry[][]) => {
+      const entries = leaf ? [leaf] : [];
+      const tree = children.flat();
+      if (path === '.') return git.writeTree({ fs, dir, tree });
+      if (tree.length > 0) {
+        lastWrite = lastWrite.then(() => git.writeTree({ fs, dir, tree }));
+        entries.push({ path: basename(path), type: 'tree', mode: '040000', oid: await lastWrite });
       }
-      return path;
+      return entries;
     },
   });
-  for (const path of [...directories.keys()]) {
-    for (let parent = dirname(path); parent !== '.'; parent = dirname(parent)) {
-      if (!directories.has(parent)) directories.set(parent, []);
-    }
-  }
-  const depth = (path: string) => (path === '.' ? 0 : path.split('/').length);
-  const deepestFirst = [...directories.keys()].sort((a, b) => depth(b) - depth(a));
-  let root = '';
-  for (const path of deepestFirst) {
-    const tree = directories.get(path);
-    if (!tree) throw new Error('MANAGED_GIT_TREE_DIRECTORY_MISSING');
-    const oid = await git.writeTree({ fs, dir, tree });
-    if (path === '.') root = oid;
-    else
-      directories
-        .get(dirname(path))
-        ?.push({ path: basename(path), type: 'tree', mode: '040000', oid });
-  }
-  return root;
 }
 
 async function updateManagedHeadCompareAndSet(
