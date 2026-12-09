@@ -1,3 +1,4 @@
+import { mapAtFixedConcurrency } from '../shared/bounded-concurrency';
 import { toUserMessage } from '@waypoint/user-messages';
 import {
   captureProjectLifecycle,
@@ -131,27 +132,6 @@ async function readImportedNotebookTitle(packageRoot: string): Promise<string | 
   } catch {
     return undefined;
   }
-}
-
-async function mapAtFixedConcurrency<T, R>(
-  items: readonly T[],
-  concurrency: number,
-  mapper: (item: T, index: number) => Promise<R>
-): Promise<R[]> {
-  const results = new Array<R>(items.length);
-  let nextIndex = 0;
-
-  async function worker(): Promise<void> {
-    while (nextIndex < items.length) {
-      const index = nextIndex;
-      nextIndex += 1;
-      results[index] = await mapper(items[index], index);
-    }
-  }
-
-  const workerCount = Math.min(concurrency, items.length);
-  await Promise.all(Array.from({ length: workerCount }, () => worker()));
-  return results;
 }
 
 type DirectoryEntries = Readonly<{
