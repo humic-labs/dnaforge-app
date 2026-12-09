@@ -419,16 +419,14 @@ export const TOAST_DEFINITIONS = {
   }),
   'primer-library-file-recovery-running': defineToast({
     group: 'primer-library-file-recovery-state',
-    category: 'workspace reconcile report',
-    source: 'services/primer-library-file-recovery.ts',
+    ...fileRecoveryToast.owner,
     type: 'info',
     timing: 'persistent',
     message: userMessage('primer.libraryFileRecoveryRunning'),
   }),
   'primer-library-file-recovery-pending': defineToast({
     group: 'primer-library-file-recovery-state',
-    category: 'workspace reconcile report',
-    source: 'services/primer-library-file-recovery.ts',
+    ...fileRecoveryToast.owner,
     type: 'error',
     timing: 'persistent',
     message: userMessage('primer.libraryFileRecoveryPending'),
@@ -436,16 +434,14 @@ export const TOAST_DEFINITIONS = {
   }),
   'primer-library-file-recovery-complete': defineToast({
     group: 'primer-library-file-recovery-state',
-    category: 'workspace reconcile report',
-    source: 'services/primer-library-file-recovery.ts',
+    ...fileRecoveryToast.owner,
     type: 'success',
     message: userMessage('primer.libraryFileRecoveryComplete'),
   }),
   'primer-recovery-failed': defineToast({
     actionDismisses: false,
     actionLabels: ['Restore saved copies'],
-    category: 'workspace reconcile report',
-    source: 'services/workspace-reconcile-report.ts',
+    ...workspaceReconcileReportToast.owner,
     type: 'error',
     timing: 'persistent',
     message: userMessage(
@@ -463,8 +459,7 @@ export const TOAST_DEFINITIONS = {
   'entity-reconcile-conflict': defineToast({
     actionDismisses: false,
     actionLabels: ['Compare versions'],
-    category: 'workspace reconcile report',
-    source: 'services/workspace-reconcile-report.ts',
+    ...workspaceReconcileReportToast.owner,
     type: 'warning',
     message: userMessage(
       'notice.a-saved-document-differs-from-the-application-copy-both-versions-are-r'
@@ -527,8 +522,7 @@ export const TOAST_DEFINITIONS = {
   }),
   'file-import-result': defineToast({
     requiresVariant: true,
-    category: 'use Import Wizard',
-    source: 'features/import-wizard/useImportWizard.ts',
+    ...importWizardToast.owner,
     type: 'info',
     message: userMessage('notice.imported-3-files-into-your-project'),
     variants: messageVariants({
@@ -901,8 +895,7 @@ export const TOAST_DEFINITIONS = {
   ),
   'file-handling-settings-the-system-did-not-report-dnaforge-as-the-default-app': defineToast({
     requiresVariant: true,
-    category: 'File Handling Settings',
-    source: 'features/file-associations/FileHandlingSettings.tsx',
+    ...fileHandlingSettingsToast.owner,
     type: 'info',
     message: userMessage('notice.the-system-did-not-report-dnaforge-as-the-default-app'),
     variants: messageVariants({
@@ -1266,8 +1259,7 @@ export const TOAST_DEFINITIONS = {
     indexedGenomeTabToast.error('notice.enter-one-assembly-coordinate-using-numbers-only'),
   'track-view-result': defineToast({
     requiresVariant: true,
-    category: 'Track View Actions',
-    source: 'features/sequence/components/TrackViewActions.tsx',
+    ...trackViewActionsToast.owner,
     type: 'info',
     message: userMessage('notice.view-saved'),
     variants: messageVariants({
