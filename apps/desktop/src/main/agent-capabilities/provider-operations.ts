@@ -2,7 +2,8 @@ import { execFile } from 'node:child_process';
 import { isAbsolute } from 'node:path';
 
 import { detectClaudeCode as defaultDetectClaudeCode } from '../agent-sdk/detect';
-import { claudeCliEnv } from '../agent-sdk/subprocess-env';
+import { claudeCliEnv, claudeSystemStoreEnv } from '../agent-sdk/subprocess-env';
+import { ensureClaudeCredentialStore } from '../agent-sdk/claude-credential-store';
 
 const SAFE_PLUGIN_ID = /^[A-Za-z0-9][A-Za-z0-9._@:/-]{0,159}$/;
 
@@ -47,7 +48,12 @@ export interface ClaudePluginCatalog {
   available: Record<string, unknown>[];
 }
 
-function runClaudeCli(binaryPath: string, args: string[], cwd: string | null): Promise<string> {
+async function runClaudeCli(
+  binaryPath: string,
+  args: string[],
+  cwd: string | null
+): Promise<string> {
+  await ensureClaudeCredentialStore(binaryPath, claudeSystemStoreEnv());
   return new Promise((resolve, reject) => {
     execFile(
       binaryPath,

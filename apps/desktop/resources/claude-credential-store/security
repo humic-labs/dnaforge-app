@@ -1,0 +1,24 @@
+#!/bin/sh
+not_found() {
+  echo 'security: The specified item could not be found in the keychain.' >&2
+  exit 44
+}
+
+interactive=0
+for arg in "$@"; do
+  case "$arg" in
+    'Claude Code-'*) not_found ;;
+    -i) interactive=1 ;;
+  esac
+done
+
+if [ "$interactive" -eq 1 ]; then
+  input=$(cat)
+  case "$input" in
+    *'Claude Code-'*) not_found ;;
+  esac
+  printf '%s\n' "$input" | /usr/bin/security "$@"
+  exit $?
+fi
+
+exec /usr/bin/security "$@"
