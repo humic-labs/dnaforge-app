@@ -6,6 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from ..agent.manifest_paths import agent_tool_manifest_path
+from .audit_schema_repair import needs_audit_schema_repair, repair_audit_schema
 from .base import StoreSession
 from .grant_classification import classify_grant_origin
 from .schema import (
@@ -524,7 +525,12 @@ def _m12_agent_identity_management_and_cleanup(session: StoreSession) -> None:
     conn.execute(
         "CREATE INDEX IF NOT EXISTS agent_identity_environment ON agent_identity(environment_id)"
     )
+    repair_audit_schema(conn, SCHEMA_SQL)
     conn.execute("DROP TABLE IF EXISTS plugin_identity")
+
+
+def _m13_audit_plugin_foreign_key_cleanup(session: StoreSession) -> None:
+    repair_audit_schema(session.conn, SCHEMA_SQL)
 
 
 MIGRATIONS: tuple[SchemaMigration, ...] = (
@@ -613,6 +619,12 @@ MIGRATIONS: tuple[SchemaMigration, ...] = (
         "agent_identity_management_and_cleanup",
         _m12_agent_identity_management_and_cleanup,
         _needs_identity_management_repair,
+    ),
+    SchemaMigration(
+        13,
+        "audit_plugin_foreign_key_cleanup",
+        _m13_audit_plugin_foreign_key_cleanup,
+        needs_audit_schema_repair,
     ),
 )
 
