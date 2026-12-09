@@ -2,7 +2,7 @@ import { workTaskReferenceHref, containsWorkTaskPlacement } from '../shared/work
 // @vitest-environment node
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { mkdtemp, readFile, writeFile, access, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { JSONContent } from '@tiptap/core';
@@ -14,7 +14,7 @@ import {
   type NativeNotebookSource,
 } from './notebook-document-owner';
 import { publishNotebookPackageV2InMain } from './__tests__/publish-notebook-fixture';
-import { readCanonicalNotebookPackage } from '../db/notebook-package-migration';
+import { readNotebookFixture } from './__tests__/notebook-file-fixture';
 import { notebookPackagePaths } from '../db/notebook-package';
 import { contentFingerprint } from '../shared/content-fingerprint';
 import { canonicalNotebookJson } from '../db/notebook-markdown-codec';
@@ -86,19 +86,8 @@ async function fixture(pausePublish?: () => Promise<void>) {
         );
     },
   });
-  const ops = {
-    readTextFile: (path: string) => readFile(path, 'utf8'),
-    exists: async (path: string) => {
-      try {
-        await access(path);
-        return true;
-      } catch {
-        return false;
-      }
-    },
-  };
   const load = async (): Promise<NativeNotebookSource> => {
-    const current = await readCanonicalNotebookPackage(ops, path);
+    const current = await readNotebookFixture(path);
     return {
       content: new NotebookDocumentModel(current.parsed.content, current.parsed.title).content,
       title: current.parsed.title,
@@ -190,7 +179,6 @@ async function fixture(pausePublish?: () => Promise<void>) {
     options,
     load,
     owner,
-    ops,
     get publishes() {
       return publishes;
     },

@@ -1,7 +1,7 @@
 // @vitest-environment node
 
 import { randomUUID } from 'node:crypto';
-import { access, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { dirname, join, relative } from 'node:path';
 import type Database from 'better-sqlite3';
 import type { JSONContent } from '@tiptap/core';
@@ -14,7 +14,7 @@ import { NativeDocumentDispatcher } from './native-document-dispatcher';
 import { nativeNotebookDocumentAdapter } from './native-notebook-document-adapter';
 import { NativeTableDocumentCommands } from './table-document-commands';
 import { publishNotebookPackageV2InMain } from './notebook-package-authority';
-import { readCanonicalNotebookPackage } from '../db/notebook-package-migration';
+import { readNotebookFixture } from './__tests__/notebook-file-fixture';
 import { notebookPackagePaths } from '../db/notebook-package';
 import { NotebookDocumentModel } from '../shared/notebook-model/document';
 import { canonicalNotebookJson } from '../db/notebook-markdown-codec';
@@ -204,19 +204,7 @@ async function fixture() {
   };
   const restoreOutside = async (block: JSONContent) => {
     await native.close();
-    const ops = {
-      readTextFile: (path: string) => readFile(path, 'utf8'),
-      exists: async (path: string) => {
-        try {
-          await access(path);
-          return true;
-        } catch (error) {
-          if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-          return false;
-        }
-      },
-    };
-    const current = await readCanonicalNotebookPackage(ops, saved.path);
+    const current = await readNotebookFixture(saved.path);
     const content = structuredClone(originalContent);
     const index = content.content!.findIndex((item) => item.attrs?.refId === blockId);
     content.content![index] = structuredClone(block);

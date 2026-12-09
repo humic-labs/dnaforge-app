@@ -1,85 +1,17 @@
+import { publishNotebookPackageV2 } from '../../db/notebook-package-migration';
 import assert from 'node:assert/strict';
 import { expect, it } from 'vitest';
 import { createHash } from 'node:crypto';
-import type { WorkspaceTextFileAtomicWriteInput } from '../../shared/workspace-file-atomic';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { temporaryDirectoryFixture } from '../../test/fixtures/temporary-directories';
 import type { SourceObject } from '../../shared/benchling-migration';
 import { buildProjectionPlan } from './projection';
-import {
-  publishNotebookPackageV2,
-  readCanonicalNotebookPackage,
-  type NotebookPackageFileOps,
-} from '../../db/notebook-package-migration';
+import { notebookFixtureFiles, readNotebookFixture } from '../__tests__/notebook-file-fixture';
 import { contentFingerprint } from '../../shared/content-fingerprint';
 import { NotebookDocumentModel } from '../../shared/notebook-model/document';
-class MemoryFileOps implements NotebookPackageFileOps {
-  readonly files = new Map<string, string>();
 
-  async exists(path: string): Promise<boolean> {
-    return (
-      this.files.has(path) ||
-      [...this.files].some(([candidate]) => candidate.startsWith(`${path}/`))
-    );
-  }
-
-  async mkdir(): Promise<void> {}
-
-  async readTextFile(path: string): Promise<string> {
-    const value = this.files.get(path);
-    if (value === undefined) throw new Error(`ENOENT: ${path}`);
-    return value;
-  }
-
-  async writeTextFile(path: string, content: string): Promise<void> {
-    this.files.set(path, content);
-  }
-
-  async rename(oldPath: string, newPath: string): Promise<void> {
-    const value = await this.readTextFile(oldPath);
-    this.files.set(newPath, value);
-    this.files.delete(oldPath);
-  }
-
-  async readDir(path: string) {
-    const prefix = `${path}/`;
-    const names = new Map<string, boolean>();
-    for (const candidate of this.files.keys()) {
-      if (!candidate.startsWith(prefix)) continue;
-      const remainder = candidate.slice(prefix.length);
-      const [name, ...rest] = remainder.split('/');
-      if (name) names.set(name, rest.length === 0);
-    }
-    return [...names.entries()].map(([name, isFile]) => ({
-      name,
-      isFile,
-      isDirectory: !isFile,
-      isSymbolicLink: false,
-    }));
-  }
-
-  async removeFile(path: string): Promise<void> {
-    if (!this.files.delete(path)) throw new Error(`ENOENT: ${path}`);
-  }
-
-  async writeWorkspaceTextFileAtomic(input: WorkspaceTextFileAtomicWriteInput) {
-    const current = this.files.get(input.path);
-    if (input.mode === 'create') {
-      if (current !== undefined) throw new Error('already exists');
-    } else {
-      const currentHash = createHash('sha256')
-        .update(current ?? '', 'utf8')
-        .digest('hex');
-      if (current === undefined || currentHash !== input.expectedContentHash) {
-        throw new Error('changed since it was opened');
-      }
-    }
-    this.files.set(input.path, input.content);
-    return {
-      path: input.path,
-      contentHash: createHash('sha256').update(input.content, 'utf8').digest('hex'),
-    };
-  }
-}
-
+const makeTemporaryDirectory = temporaryDirectoryFixture();
 const marker = ' PUBLIC_FIRST_SAVE_MARKER';
 const syntheticText = 'Synthetic first-save marker paragraph';
 const html =
@@ -120,14 +52,14 @@ async function importThenFirstSave(source: SourceObject, text: string) {
     destinationEntityId: 'raw-first-save-notebook',
   });
   expect(plan.projection).toBe('native');
-  const fs = new MemoryFileOps();
-  for (const file of plan.files)
-    fs.files.set(
-      '/workspace/' + file.relativePath,
-      file.bytes === undefined ? file.text : Buffer.from(file.bytes).toString('utf8')
-    );
-  const root = '/workspace/Notebook';
-  const before = await readCanonicalNotebookPackage(fs, root);
+  const workspaceRoot = await makeTemporaryDirectory('notebook-first-save-');
+  for (const file of plan.files) {
+    const path = join(workspaceRoot, file.relativePath);
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, file.bytes ?? file.text);
+  }
+  const root = join(workspaceRoot, 'Notebook');
+  const before = await readNotebookFixture(root);
   expect(before.parsed.content.content?.length).toBe(155);
   const expected = structuredClone(before.parsed.content);
   const index = expected.content?.findIndex(
@@ -143,17 +75,17 @@ async function importThenFirstSave(source: SourceObject, text: string) {
   const model = new NotebookDocumentModel(before.parsed.content, before.parsed.title);
   model.execute({ kind: 'splice-blocks', index, deleteCount: 1, blocks: [block] });
   model.applySteps([]);
-  await publishNotebookPackageV2(fs, {
+  await publishNotebookPackageV2(notebookFixtureFiles, {
     packageRoot: root,
-    workspaceRoot: '/workspace',
+    workspaceRoot,
     id: before.metadata.id,
     title: before.parsed.title,
     content: model.content,
     sourceShape: 'v2-package',
-    existingMetadataRaw: fs.files.get(root + '/.forge/notebook.json'),
+    existingMetadataRaw: await readFile(join(root, '.forge', 'notebook.json'), 'utf8'),
     expectedCanonicalFingerprint: contentFingerprint(before.markdown),
   });
-  const after = await readCanonicalNotebookPackage(fs, root);
+  const after = await readNotebookFixture(root);
   console.info(
     JSON.stringify({
       event: 'first-save-raw-canonical-comparison',
