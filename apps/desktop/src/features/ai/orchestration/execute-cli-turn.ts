@@ -1,4 +1,5 @@
 import { chatInterruptionReason } from './chat-runtime';
+import { STOPPED_ASSISTANT_NOTICE } from '../../../shared/hosted-codex-stopped-answer';
 import {
   nativeFailureMessage,
   nativeFailureStatus,
@@ -237,9 +238,9 @@ export async function executeCliTurn({
       turnId,
       role: 'assistant',
       content:
-        failure && failure.reason !== 'user_stop_acknowledged'
+        failure?.reason === 'provider_cancelled'
           ? nativeFailureMessage(failure)
-          : '*[Stopped. Send a follow-up to resume.]*',
+          : STOPPED_ASSISTANT_NOTICE,
       createdAt: createdAtAfter(activityMessages),
     };
     chatProviderPhase(set, conversationId, controller, 'settling');

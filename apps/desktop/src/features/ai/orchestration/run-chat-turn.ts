@@ -547,21 +547,23 @@ export async function runChatTurn(
 
       const shouldHydrateHistory = !createdNewConversation && !hasLoadedConversationHistory;
       let messages = existingConvState?.messages ?? [];
+      let turns = existingConvState?.turns ?? {};
       if (shouldHydrateHistory) {
         const persistedMessages = await getMessages(convId);
         const [attachmentMap, structuredOutputs] = await Promise.all([
           getMessageAttachmentsForMessages(persistedMessages.map((message) => message.id)),
           getStructuredOutputsForConversation(convId),
         ]);
+        turns = dbTurnsToSummaryMap(
+          await recoverInterruptedChatTurns(convId, await getChatTurns(convId))
+        );
         messages = attachPersistedChatMetadata(
           persistedMessages.map(dbMessageToChatMessage),
           attachmentMap,
-          structuredOutputs
+          structuredOutputs,
+          turns
         );
       }
-      const turns = shouldHydrateHistory
-        ? dbTurnsToSummaryMap(await recoverInterruptedChatTurns(convId, await getChatTurns(convId)))
-        : (existingConvState?.turns ?? {});
       const convState: ConversationState = {
         ...EMPTY_CONV_STATE,
         ...(existingConvState ?? {}),
