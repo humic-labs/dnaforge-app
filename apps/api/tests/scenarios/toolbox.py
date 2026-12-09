@@ -13,6 +13,10 @@ Real capabilities in production:
 
 from __future__ import annotations
 
+import json
+from collections.abc import Callable
+from pathlib import Path
+
 from src.models.toolbox import (
     CapabilityStatusResponse,
     ComponentStatusResponse,
@@ -20,80 +24,36 @@ from src.models.toolbox import (
 )
 from src.toolbox.registry import derive_capability_status
 
-_ANNOTATION_TOOLS = ["blastn", "diamond", "cmscan"]
+_CATALOG = json.loads(
+    (
+        Path(__file__).resolve().parents[4] / "test-fixtures/contracts/toolbox-status-catalog.json"
+    ).read_text()
+)
 
 
-_TOOL_METADATA: dict[str, dict] = {
-    "blastn": {"version": "2.13.0", "path": "/usr/local/bin/blastn"},
-    "diamond": {"version": "2.1.8", "path": "/usr/local/bin/diamond"},
-    "cmscan": {"version": "1.1.5", "path": "/usr/local/bin/cmscan"},
-    "databases": {"version": "2024.1", "path": "/data/annotation-db"},
-}
-
-_TOOL_SIZES: dict[str, float] = {
-    "blastn": 45.0,
-    "diamond": 32.0,
-    "cmscan": 28.0,
-    "databases": 1200.0,
-}
-
-
-def _annotation_components(
-    tool_status: str = "unavailable",
-    db_status: str = "unavailable",
-    tool_pct: float = 0,
-    db_pct: float = 0,
-) -> list[ComponentStatusResponse]:
-    """Build annotation components with uniform tool/db status."""
-    factory = {
-        "ready": lambda id, **kw: ComponentStatusResponse.ready(
-            id,
-            version=_TOOL_METADATA[id]["version"],
-            path=_TOOL_METADATA[id]["path"],
-            **kw,
-        ),
-        "downloading": lambda id, **kw: ComponentStatusResponse.downloading(
-            id, percent=tool_pct, size_mb=_TOOL_SIZES.get(id), **kw
-        ),
-        "error": ComponentStatusResponse.error,
-        "unavailable": ComponentStatusResponse.unavailable,
-    }
-    db_factory = {
-        "ready": lambda id, **kw: ComponentStatusResponse.ready(
-            id,
-            version=_TOOL_METADATA[id]["version"],
-            path=_TOOL_METADATA[id]["path"],
-            **kw,
-        ),
-        "downloading": lambda id, **kw: ComponentStatusResponse.downloading(
-            id, percent=db_pct, size_mb=_TOOL_SIZES.get(id), **kw
-        ),
-        "error": ComponentStatusResponse.error,
-        "unavailable": ComponentStatusResponse.unavailable,
-    }
-    components = [
-        factory[tool_status](t, source="downloaded") for t in _ANNOTATION_TOOLS
-    ]
-    components.append(
-        db_factory[db_status](
-            "databases", label="Annotation Databases", source="downloaded"
+def _annotation_component(id: str, status: str, percent: float = 0) -> ComponentStatusResponse:
+    entry = _CATALOG["annotation"][id]
+    label = "Annotation Databases" if id == "databases" else id
+    if status == "ready":
+        return ComponentStatusResponse.ready(
+            id, label=label, version=entry["version"], path=entry["path"]
         )
-    )
-    return components
+    if status == "downloading":
+        return ComponentStatusResponse.downloading(
+            id, label=label, percent=percent, size_mb=entry["sizeMb"]
+        )
+    if status == "error":
+        return ComponentStatusResponse.error(id, label=label)
+    return ComponentStatusResponse.unavailable(id, label=label)
 
 
-def _annotation_capability(
-    tool_status: str = "unavailable",
-    db_status: str = "unavailable",
-    tool_pct: float = 0,
-    db_pct: float = 0,
+def _capability(
+    id: str, label: str, components: list[ComponentStatusResponse]
 ) -> CapabilityStatusResponse:
-    components = _annotation_components(tool_status, db_status, tool_pct, db_pct)
-    status = derive_capability_status([c.status for c in components])
     return CapabilityStatusResponse(
-        id="annotation",
-        label="Annotation Engine",
-        status=status,
+        id=id,
+        label=label,
+        status=derive_capability_status([c.status for c in components]),
         source="builtin",
         tier="base",
         auto_install=True,
@@ -101,215 +61,90 @@ def _annotation_capability(
     )
 
 
-def _builtin_capabilities(mafft_ready: bool = True) -> list[CapabilityStatusResponse]:
-    """The three always-present builtin capabilities."""
-    return [
-        CapabilityStatusResponse(
-            id="alignment",
-            label="Sequence Alignment",
-            status="ready" if mafft_ready else "unavailable",
-            source="builtin",
-            tier="base",
-            auto_install=True,
-            components=[
-                (
-                    ComponentStatusResponse.ready(
-                        "mafft", label="MAFFT", source="system"
-                    )
-                    if mafft_ready
-                    else ComponentStatusResponse.unavailable(
-                        "mafft", label="MAFFT", source="system"
-                    )
-                )
-            ],
-        ),
-        CapabilityStatusResponse(
-            id="primer_design",
-            label="Primer Design",
-            status="ready",
-            source="builtin",
-            tier="base",
-            auto_install=True,
-            components=[
-                ComponentStatusResponse.ready(
-                    "primer3", label="Primer3", source="builtin"
-                )
-            ],
-        ),
-        CapabilityStatusResponse(
-            id="restriction_analysis",
-            label="Restriction Analysis",
-            status="ready",
-            source="builtin",
-            tier="base",
-            auto_install=True,
-            components=[
-                ComponentStatusResponse.ready(
-                    "restriction-sites",
-                    label="Built-in restriction engine",
-                    source="builtin",
-                )
-            ],
-        ),
-    ]
+def _scenario(
+    component_for: Callable[[str], ComponentStatusResponse], mafft_ready: bool = True
+) -> ToolboxStatusResponse:
+    components = [component_for(id) for id in _CATALOG["annotation"]]
+    capabilities = [_capability("annotation", "Annotation Engine", components)]
+    for entry in _CATALOG["builtins"]:
+        component = entry["component"]
+        build = (
+            ComponentStatusResponse.unavailable
+            if entry["id"] == "alignment" and not mafft_ready
+            else ComponentStatusResponse.ready
+        )
+        status = build(
+            component["id"],
+            label=component["label"],
+            source="system" if component.get("system") else "builtin",
+        )
+        capabilities.append(_capability(entry["id"], entry["label"], [status]))
+    return ToolboxStatusResponse(capabilities=capabilities)
+
+
+def _uniform_scenario(
+    tools: str, databases: str, tool_pct: float = 0, db_pct: float = 0, mafft_ready: bool = True
+) -> ToolboxStatusResponse:
+    def component_for(id: str) -> ComponentStatusResponse:
+        if id == "databases":
+            return _annotation_component(id, databases, db_pct)
+        return _annotation_component(id, tools, tool_pct)
+
+    return _scenario(component_for, mafft_ready)
 
 
 def fresh_install() -> ToolboxStatusResponse:
     """First launch — nothing downloaded, everything unavailable."""
-    return ToolboxStatusResponse(
-        capabilities=[
-            _annotation_capability(tool_status="unavailable", db_status="unavailable"),
-            *_builtin_capabilities(mafft_ready=False),
-        ]
-    )
+    return _uniform_scenario("unavailable", "unavailable", mafft_ready=False)
 
 
 def downloading_tools(percent: float = 0) -> ToolboxStatusResponse:
     """Tools are being downloaded, databases not started."""
-    return ToolboxStatusResponse(
-        capabilities=[
-            _annotation_capability(
-                tool_status="downloading", db_status="unavailable", tool_pct=percent
-            ),
-            *_builtin_capabilities(),
-        ]
-    )
+    return _uniform_scenario("downloading", "unavailable", tool_pct=percent)
 
 
 def downloading_databases(percent: float = 0) -> ToolboxStatusResponse:
     """Tools ready, databases downloading."""
-    return ToolboxStatusResponse(
-        capabilities=[
-            _annotation_capability(
-                tool_status="ready", db_status="downloading", db_pct=percent
-            ),
-            *_builtin_capabilities(),
-        ]
-    )
+    return _uniform_scenario("ready", "downloading", db_pct=percent)
 
 
 def downloading_all(tool_pct: float = 0, db_pct: float = 0) -> ToolboxStatusResponse:
     """Both tools and databases downloading."""
-    return ToolboxStatusResponse(
-        capabilities=[
-            _annotation_capability(
-                tool_status="downloading",
-                db_status="downloading",
-                tool_pct=tool_pct,
-                db_pct=db_pct,
-            ),
-            *_builtin_capabilities(),
-        ]
-    )
+    return _uniform_scenario("downloading", "downloading", tool_pct, db_pct)
 
 
 def fully_ready() -> ToolboxStatusResponse:
     """Everything installed and operational."""
-    return ToolboxStatusResponse(
-        capabilities=[
-            _annotation_capability(tool_status="ready", db_status="ready"),
-            *_builtin_capabilities(),
-        ]
-    )
+    return _uniform_scenario("ready", "ready")
 
 
 def tools_error() -> ToolboxStatusResponse:
     """Tool download failed."""
-    return ToolboxStatusResponse(
-        capabilities=[
-            _annotation_capability(tool_status="error", db_status="unavailable"),
-            *_builtin_capabilities(),
-        ]
-    )
+    return _uniform_scenario("error", "unavailable")
 
 
 def partial_ready(ready_tools: list[str]) -> ToolboxStatusResponse:
     """Some annotation tools ready, others unavailable."""
-    components = []
-    for t in _ANNOTATION_TOOLS:
-        if t in ready_tools:
-            components.append(
-                ComponentStatusResponse.ready(
-                    t,
-                    source="downloaded",
-                    version=_TOOL_METADATA[t]["version"],
-                    path=_TOOL_METADATA[t]["path"],
-                )
-            )
-        else:
-            components.append(
-                ComponentStatusResponse.unavailable(t, source="downloaded")
-            )
-    db_ready = set(_ANNOTATION_TOOLS).issubset(set(ready_tools))
-    if db_ready and "databases" in ready_tools:
-        components.append(
-            ComponentStatusResponse.ready(
-                "databases",
-                label="Annotation Databases",
-                source="downloaded",
-                version=_TOOL_METADATA["databases"]["version"],
-                path=_TOOL_METADATA["databases"]["path"],
-            )
-        )
-    else:
-        components.append(
-            ComponentStatusResponse.unavailable(
-                "databases", label="Annotation Databases", source="downloaded"
-            )
-        )
+    db_ready = all(id in ready_tools for id in _CATALOG["annotation"])
 
-    status = derive_capability_status([c.status for c in components])
+    def component_for(id: str) -> ComponentStatusResponse:
+        ready = db_ready if id == "databases" else id in ready_tools
+        return _annotation_component(id, "ready" if ready else "unavailable")
 
-    return ToolboxStatusResponse(
-        capabilities=[
-            CapabilityStatusResponse(
-                id="annotation",
-                label="Annotation Engine",
-                status=status,
-                source="builtin",
-                tier="base",
-                auto_install=True,
-                components=components,
-            ),
-            *_builtin_capabilities(),
-        ]
-    )
+    return _scenario(component_for)
 
 
 def mixed_component_status() -> ToolboxStatusResponse:
     """blastn ready, diamond downloading — mixed component states."""
-    components = [
-        ComponentStatusResponse.ready(
-            "blastn",
-            source="downloaded",
-            version=_TOOL_METADATA["blastn"]["version"],
-            path=_TOOL_METADATA["blastn"]["path"],
-        ),
-        ComponentStatusResponse.downloading(
-            "diamond",
-            percent=45,
-            source="downloaded",
-            size_mb=_TOOL_SIZES["diamond"],
-        ),
-        ComponentStatusResponse.unavailable("cmscan", source="downloaded"),
-        ComponentStatusResponse.unavailable(
-            "databases", label="Annotation Databases", source="downloaded"
-        ),
-    ]
-    return ToolboxStatusResponse(
-        capabilities=[
-            CapabilityStatusResponse(
-                id="annotation",
-                label="Annotation Engine",
-                status=derive_capability_status([c.status for c in components]),
-                source="builtin",
-                tier="base",
-                auto_install=True,
-                components=components,
-            ),
-            *_builtin_capabilities(),
-        ]
-    )
+
+    def component_for(id: str) -> ComponentStatusResponse:
+        if id == "blastn":
+            return _annotation_component(id, "ready")
+        if id == "diamond":
+            return _annotation_component(id, "downloading", 45)
+        return _annotation_component(id, "unavailable")
+
+    return _scenario(component_for)
 
 
 def with_mafft(scenario: ToolboxStatusResponse) -> ToolboxStatusResponse:
@@ -322,9 +157,7 @@ def with_mafft(scenario: ToolboxStatusResponse) -> ToolboxStatusResponse:
                     update={
                         "status": "ready",
                         "components": [
-                            ComponentStatusResponse.ready(
-                                "mafft", label="MAFFT", source="system"
-                            )
+                            ComponentStatusResponse.ready("mafft", label="MAFFT", source="system")
                         ],
                     }
                 )
@@ -360,6 +193,4 @@ def with_plugin(
             )
         ],
     )
-    return scenario.model_copy(
-        update={"capabilities": [*scenario.capabilities, plugin_cap]}
-    )
+    return scenario.model_copy(update={"capabilities": [*scenario.capabilities, plugin_cap]})
