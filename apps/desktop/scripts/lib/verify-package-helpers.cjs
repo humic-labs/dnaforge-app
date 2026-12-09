@@ -79,6 +79,52 @@ function packageCompositionCategory(filePath) {
   return filePath.includes('/') ? filePath.split('/')[0] : 'root';
 }
 
+const forbiddenArchiveContent = [
+  [isCompilerOutput, 'forbidden compiler output', 'entries'],
+  [isPreviousLocalBuild, 'a previous local build'],
+  [isBrowserTestBuild, 'forbidden browser-test output'],
+  [isTestModuleGraph, 'the test build module graph'],
+  [isThirdPartySourceMap, 'forbidden third-party source map', 'entries'],
+  [
+    (filePath) => isRendererDependencySource(filePath) && !isThirdPartySourceMap(filePath),
+    'forbidden renderer dependency source tree',
+    'entry',
+  ],
+  [isDependencyDevelopmentPayload, 'forbidden dependency development payload', 'entries'],
+];
+
+function reportForbiddenEntries(problems, entries, description, singular) {
+  if (!entries.length) return;
+  const more = entries.length - 1;
+  const suffix = more && singular ? ` (+${more} more ${more === 1 ? singular : 'entries'})` : '';
+  problems.push(`${description}: ${entries[0]}${suffix}`);
+}
+
+function summarizePackageFiles(files, categorize, extraCounts = {}) {
+  const categories = new Map();
+  let totalBytes = 0;
+  for (const file of files) {
+    const name = categorize(file.path);
+    const current = categories.get(name) ?? { name, bytes: 0, fileCount: 0 };
+    current.bytes += file.bytes;
+    current.fileCount++;
+    categories.set(name, current);
+    totalBytes += file.bytes;
+  }
+  return {
+    schema: 1,
+    totalBytes,
+    fileCount: files.length,
+    ...extraCounts,
+    categories: [...categories.values()].sort(
+      (a, b) => b.bytes - a.bytes || a.name.localeCompare(b.name)
+    ),
+    largestFiles: [...files]
+      .sort((a, b) => b.bytes - a.bytes || a.path.localeCompare(b.path))
+      .slice(0, 20),
+  };
+}
+
 function packageCompositionReceipt(rawHeader) {
   const header = rawHeader?.header ?? rawHeader;
   if (!header || typeof header !== 'object' || !header.files || typeof header.files !== 'object') {
@@ -114,42 +160,16 @@ function packageCompositionReceipt(rawHeader) {
       file.offset === null ? `path:${file.path}` : `${file.offset}:${file.bytes}`;
     if (storedRanges.has(storageIdentity)) continue;
     storedRanges.add(storageIdentity);
-    packedFiles.push(file);
+    packedFiles.push({ path: file.path, bytes: file.bytes, unpacked: file.unpacked });
   }
 
-  const categories = new Map();
-  for (const file of packedFiles) {
-    const name = packageCompositionCategory(file.path);
-    const current = categories.get(name) ?? { name, bytes: 0, fileCount: 0 };
-    current.bytes += file.bytes;
-    current.fileCount += 1;
-    categories.set(name, current);
-  }
-  const compareSizeThenName = (left, right) =>
-    right.bytes - left.bytes || left.name.localeCompare(right.name);
   const forbiddenEntries = files
     .map((file) => file.path)
-    .filter(
-      (filePath) =>
-        isCompilerOutput(filePath) ||
-        isBrowserTestBuild(filePath) ||
-        isTestModuleGraph(filePath) ||
-        isPreviousLocalBuild(filePath) ||
-        isThirdPartySourceMap(filePath) ||
-        isDependencyDevelopmentPayload(filePath) ||
-        isRendererDependencySource(filePath)
-    )
+    .filter((filePath) => forbiddenArchiveContent.some(([matches]) => matches(filePath)))
     .sort();
 
   return {
-    schema: 1,
-    totalBytes: packedFiles.reduce((total, file) => total + file.bytes, 0),
-    fileCount: packedFiles.length,
-    categories: [...categories.values()].sort(compareSizeThenName),
-    largestFiles: [...packedFiles]
-      .sort((left, right) => right.bytes - left.bytes || left.path.localeCompare(right.path))
-      .slice(0, 20)
-      .map(({ path: filePath, bytes, unpacked }) => ({ path: filePath, bytes, unpacked })),
+    ...summarizePackageFiles(packedFiles, packageCompositionCategory),
     forbiddenEntries,
   };
 }
@@ -157,50 +177,12 @@ function packageCompositionReceipt(rawHeader) {
 function packageCompositionProblems(receipt) {
   const problems = [];
   const forbiddenEntries = receipt?.forbiddenEntries ?? [];
-  const compilerEntries = forbiddenEntries.filter(isCompilerOutput);
-  const browserTestEntries = forbiddenEntries.filter(isBrowserTestBuild);
-  const moduleGraphEntries = forbiddenEntries.filter(isTestModuleGraph);
-  const previousBuildEntries = forbiddenEntries.filter(isPreviousLocalBuild);
-  const sourceMapEntries = forbiddenEntries.filter(isThirdPartySourceMap);
-  const dependencyDevelopmentEntries = forbiddenEntries.filter(isDependencyDevelopmentPayload);
-  const rendererDependencyEntries = forbiddenEntries.filter(
-    (filePath) => isRendererDependencySource(filePath) && !isThirdPartySourceMap(filePath)
-  );
-  if (compilerEntries.length > 0) {
-    problems.push(
-      `app.asar contains forbidden compiler output: ${compilerEntries[0]}` +
-        (compilerEntries.length > 1 ? ` (+${compilerEntries.length - 1} more entries)` : '')
-    );
-  }
-  if (previousBuildEntries.length > 0) {
-    problems.push(`app.asar contains a previous local build: ${previousBuildEntries[0]}`);
-  }
-  if (browserTestEntries.length > 0) {
-    problems.push(`app.asar contains forbidden browser-test output: ${browserTestEntries[0]}`);
-  }
-  if (moduleGraphEntries.length > 0) {
-    problems.push(`app.asar contains the test build module graph: ${moduleGraphEntries[0]}`);
-  }
-  if (sourceMapEntries.length > 0) {
-    problems.push(
-      `app.asar contains forbidden third-party source map: ${sourceMapEntries[0]}` +
-        (sourceMapEntries.length > 1 ? ` (+${sourceMapEntries.length - 1} more entries)` : '')
-    );
-  }
-  if (rendererDependencyEntries.length > 0) {
-    const additionalEntryCount = rendererDependencyEntries.length - 1;
-    problems.push(
-      `app.asar contains forbidden renderer dependency source tree: ${rendererDependencyEntries[0]}` +
-        (additionalEntryCount > 0
-          ? ` (+${additionalEntryCount} more ${additionalEntryCount === 1 ? 'entry' : 'entries'})`
-          : '')
-    );
-  }
-  if (dependencyDevelopmentEntries.length > 0) {
-    const additionalEntryCount = dependencyDevelopmentEntries.length - 1;
-    problems.push(
-      `app.asar contains forbidden dependency development payload: ${dependencyDevelopmentEntries[0]}` +
-        (additionalEntryCount > 0 ? ` (+${additionalEntryCount} more entries)` : '')
+  for (const [matches, description, singular] of forbiddenArchiveContent) {
+    reportForbiddenEntries(
+      problems,
+      forbiddenEntries.filter(matches),
+      `app.asar contains ${description}`,
+      singular
     );
   }
   if (!Number.isSafeInteger(receipt?.totalBytes) || receipt.totalBytes < 0) {
@@ -351,26 +333,10 @@ function installedPackageCompositionReceipt(entries) {
     normalizedEntries.push({ path: filePath, bytes, kind });
   }
 
-  const categories = new Map();
-  for (const entry of normalizedEntries) {
-    const name = installedPackageCompositionCategory(entry.path);
-    const current = categories.get(name) ?? { name, bytes: 0, fileCount: 0 };
-    current.bytes += entry.bytes;
-    current.fileCount += 1;
-    categories.set(name, current);
-  }
-  const compareSizeThenName = (left, right) =>
-    right.bytes - left.bytes || left.name.localeCompare(right.name);
-
   return {
-    schema: 1,
-    totalBytes: normalizedEntries.reduce((total, entry) => total + entry.bytes, 0),
-    fileCount: normalizedEntries.length,
-    symlinkCount: normalizedEntries.filter((entry) => entry.kind === 'symlink').length,
-    categories: [...categories.values()].sort(compareSizeThenName),
-    largestFiles: [...normalizedEntries]
-      .sort((left, right) => right.bytes - left.bytes || left.path.localeCompare(right.path))
-      .slice(0, 20),
+    ...summarizePackageFiles(normalizedEntries, installedPackageCompositionCategory, {
+      symlinkCount: normalizedEntries.filter((entry) => entry.kind === 'symlink').length,
+    }),
     forbiddenEntries: normalizedEntries
       .map((entry) => entry.path)
       .filter(isForbiddenPrimer3SidecarPayload)
@@ -391,26 +357,18 @@ function installedPackageCompositionProblems(receipt, platform) {
   if (!Number.isSafeInteger(receipt?.totalBytes) || receipt.totalBytes < 0) {
     return ['installed package composition receipt has an invalid total byte count'];
   }
-  const forbiddenEntries = receipt?.forbiddenEntries ?? [];
-  if (forbiddenEntries.length > 0) {
-    const additionalEntryCount = forbiddenEntries.length - 1;
-    problems.push(
-      `installed sidecar contains forbidden Primer3 build payload: ${forbiddenEntries[0]}` +
-        (additionalEntryCount > 0
-          ? ` (+${additionalEntryCount} more ${additionalEntryCount === 1 ? 'entry' : 'entries'})`
-          : '')
-    );
-  }
-  const forbiddenElectronLocaleEntries = receipt?.forbiddenElectronLocaleEntries ?? [];
-  if (forbiddenElectronLocaleEntries.length > 0) {
-    const additionalEntryCount = forbiddenElectronLocaleEntries.length - 1;
-    problems.push(
-      `installed application contains unsupported Electron locale: ${forbiddenElectronLocaleEntries[0]}` +
-        (additionalEntryCount > 0
-          ? ` (+${additionalEntryCount} more ${additionalEntryCount === 1 ? 'entry' : 'entries'})`
-          : '')
-    );
-  }
+  reportForbiddenEntries(
+    problems,
+    receipt.forbiddenEntries ?? [],
+    'installed sidecar contains forbidden Primer3 build payload',
+    'entry'
+  );
+  reportForbiddenEntries(
+    problems,
+    receipt.forbiddenElectronLocaleEntries ?? [],
+    'installed application contains unsupported Electron locale',
+    'entry'
+  );
   const formatMiB = (bytes) => `${(bytes / 1024 / 1024).toFixed(1)} MiB`;
   const addLimitProblem = (label, bytes, limit) => {
     if (bytes > limit) {
@@ -1601,22 +1559,26 @@ function nativeCoverageContractProblem({
   return null;
 }
 
+function* walkPackageFiles(directory, sortByName = false) {
+  const entries = fs.readdirSync(directory, { withFileTypes: true });
+  if (sortByName) entries.sort((left, right) => left.name.localeCompare(right.name));
+  for (const entry of entries) {
+    const absolute = path.join(directory, entry.name);
+    if (entry.isDirectory()) yield* walkPackageFiles(absolute, sortByName);
+    else yield { entry, absolute };
+  }
+}
+
 function verifyBuiltMainGraph(desktopRoot) {
   const outMain = path.join(desktopRoot, 'out', 'main');
   const files = [];
-  const walk = (dir) => {
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-      const full = path.join(dir, entry.name);
-      if (entry.isDirectory()) walk(full);
-      else if (entry.name.endsWith('.js')) {
-        files.push({
-          path: path.relative(desktopRoot, full).split(path.sep).join('/'),
-          content: fs.readFileSync(full),
-        });
-      }
-    }
-  };
-  walk(outMain);
+  for (const { entry, absolute } of walkPackageFiles(outMain)) {
+    if (entry.name.endsWith('.js'))
+      files.push({
+        path: path.relative(desktopRoot, absolute).split(path.sep).join('/'),
+        content: fs.readFileSync(absolute),
+      });
+  }
   return verifyMainJavaScriptGraph({ packageMain: PACKAGED_MAIN_ENTRY, files });
 }
 
@@ -1635,6 +1597,7 @@ if (require.main === module && process.argv[2] === '--main-graph') {
 }
 
 module.exports = {
+  walkPackageFiles,
   verifyBuiltMainGraph,
   installedPackageCompositionReceipt,
   installedPackageCompositionProblems,
