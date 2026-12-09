@@ -1,4 +1,5 @@
 import { createOutboxAuthority } from './analytics-outbox-fixture';
+import { mockAutoUpdater, updaterEvents as autoUpdaterEvents } from './updater-provider-fixture';
 import { createAnalyticsEventOutboxTable } from '../analytics-outbox-schema';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -10,7 +11,6 @@ import type { OptionalTelemetryOrigin } from '../analytics-outbox';
 
 const ipcHandlers = new Map<string, (...args: unknown[]) => void>();
 const ipcInvokers = new Map<string, (...args: unknown[]) => unknown>();
-const autoUpdaterEvents = new Map<string, (...args: unknown[]) => void>();
 const nativeUpdaterEvents = new Map<string, (...args: unknown[]) => void>();
 const mockNativeUpdater = {
   on: vi.fn((event: string, cb: (...args: unknown[]) => void) => {
@@ -22,32 +22,12 @@ const mockNativeUpdater = {
   checkForUpdates: vi.fn(() => nativeUpdaterEvents.get('update-downloaded')?.()),
 };
 
-const mockAutoUpdater = {
-  checkForUpdates: vi.fn().mockResolvedValue(null),
-  downloadUpdate: vi.fn().mockResolvedValue([]),
-  quitAndInstall: vi.fn(),
-  setFeedURL: vi.fn(),
-  on: vi.fn((event: string, cb: (...args: unknown[]) => void) => {
-    autoUpdaterEvents.set(event, cb);
-  }),
-  isUserWithinRollout: vi.fn().mockResolvedValue(true),
-  autoDownload: true,
-  autoInstallOnAppQuit: true,
-  allowPrerelease: false,
-  disableWebInstaller: false,
-};
-
 const showMessageBox = vi.fn();
 const showErrorBox = vi.fn();
 const trackEvent = vi.fn();
 const quitFn = vi.fn();
 const relaunchFn = vi.fn();
 const userDataRoot = vi.hoisted(() => ({ value: '' }));
-
-vi.mock('electron-updater', () => ({
-  default: { autoUpdater: mockAutoUpdater },
-  autoUpdater: mockAutoUpdater,
-}));
 
 const mockNet = vi.hoisted(() => ({}) as { isOnline?: () => boolean });
 vi.mock('electron', () => ({
