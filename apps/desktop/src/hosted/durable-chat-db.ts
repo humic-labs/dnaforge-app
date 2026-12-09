@@ -3,6 +3,7 @@ import { abortTransaction, HostedStorageConnection } from './storage-connection'
 import {
   appendStoredChatMessage,
   deleteStoredChatMessage,
+  deleteStoredConversation,
   replaceStoredMessageReferences,
   toggleStoredConversationPin,
 } from '../shared/chat-record-sql';
@@ -208,26 +209,7 @@ export function createHostedDurableChatDb(options: {
     deleteConversation: (id) =>
       run(true, async (db) => {
         if (!id.trim()) throw new Error('Conversation id is required.');
-        const messages = await db.select<Array<{ id: string }>>(
-          'SELECT id FROM messages WHERE conversation_id = ?',
-          [id]
-        );
-        for (const message of messages) {
-          await db.execute('DELETE FROM message_references WHERE message_id = ?', [message.id]);
-          await db.execute('DELETE FROM message_attachments WHERE message_id = ?', [message.id]);
-        }
-        const turns = await db.select<Array<{ id: string }>>(
-          'SELECT id FROM chat_turns WHERE conversation_id = ?',
-          [id]
-        );
-        for (const turn of turns) {
-          await db.execute('DELETE FROM agent_structured_outputs WHERE turn_id = ?', [turn.id]);
-        }
-        await db.execute('DELETE FROM chat_composer_drafts WHERE conversation_id = ?', [id]);
-        await db.execute('DELETE FROM chat_message_queue WHERE conversation_id = ?', [id]);
-        await db.execute('DELETE FROM messages WHERE conversation_id = ?', [id]);
-        await db.execute('DELETE FROM chat_turns WHERE conversation_id = ?', [id]);
-        await db.execute('DELETE FROM conversations WHERE id = ?', [id]);
+        await deleteStoredConversation(db, id, 'hosted');
       }),
     toggleConversationPinned: (id: string) =>
       run(true, async (db) => {
