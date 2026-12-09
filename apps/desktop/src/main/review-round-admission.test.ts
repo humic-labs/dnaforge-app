@@ -1,16 +1,14 @@
 // @vitest-environment node
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
+import { temporaryDirectoryFixtureSync } from '../test/fixtures/temporary-directories';
 import { ReviewRoundAdmission } from './review-round-admission';
 import type { ReviewRoundRequest } from '../shared/protein-experiment-workers';
 
-const roots: string[] = [];
-afterEach(() => roots.splice(0).forEach((root) => rmSync(root, { recursive: true, force: true })));
+const makeTemporaryDirectory = temporaryDirectoryFixtureSync();
 function setup() {
-  const root = mkdtempSync(join(tmpdir(), 'review-round-'));
-  roots.push(root);
+  const root = makeTemporaryDirectory('review-round-');
   mkdirSync(join(root, 'approvals'));
   const request: ReviewRoundRequest = {
     runId: 'round-34',

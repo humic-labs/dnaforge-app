@@ -1,7 +1,7 @@
-import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
+import { temporaryDirectoryFixtureSync } from '../../test/fixtures/temporary-directories';
 import { hostedCodexStoppedAnswer } from '../../shared/hosted-codex-stopped-answer';
 
 import {
@@ -28,16 +28,11 @@ const inventoryCounts: HostedToolInventoryCounts = {
   maxAcceptedDiscoveryPageDefinitionCount: 8,
 };
 
-const roots: string[] = [];
-
-afterEach(() => {
-  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
-});
+const makeTemporaryDirectory = temporaryDirectoryFixtureSync();
 
 describe('Hosted Codex turn journal', () => {
   it('persists exact artifact and gateway provenance without transcript contents', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'hosted-codex-journal-'));
-    roots.push(root);
+    const root = makeTemporaryDirectory('hosted-codex-journal-');
     const prompt = 'PRIVATE PROMPT SENTINEL';
     const answer = 'PRIVATE ANSWER SENTINEL';
     const inventoryWithExtra = {
@@ -145,8 +140,7 @@ describe('Hosted Codex turn journal', () => {
   });
 
   it('appends one newline-delimited receipt per terminal turn', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'hosted-codex-journal-'));
-    roots.push(root);
+    const root = makeTemporaryDirectory('hosted-codex-journal-');
     const base = {
       userDataRoot: root,
       identity: { workflowId: 'workflow-1', runId: 'run-1', turnId: 'turn-1' },

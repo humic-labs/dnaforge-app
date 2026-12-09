@@ -1,8 +1,8 @@
 import { syntheticGenBank } from '../../test/fixtures/sequence-data';
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { describe, it, expect } from 'vitest';
+import { withTemporaryDirectory } from '../../test/fixtures/temporary-directories';
+import { mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { unlink } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   acquireQuickLookRendererMutationLease,
@@ -23,11 +23,8 @@ import { serializeMolecularDocument } from '../../shared/molecular-document';
 
 describe('collectManagedHeadIndex (S3 main half)', () => {
   let dir: string;
-  beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), 'wphead-'));
-  });
-  afterEach(() => {
-    rmSync(dir, { recursive: true, force: true });
+  withTemporaryDirectory('wphead-', (temporaryDirectory) => {
+    dir = temporaryDirectory;
   });
 
   it('returns an empty index for a repo with no commits', async () => {
@@ -393,12 +390,8 @@ describe('managed project indexing turns loose coordinate files into packages ',
   let dir: string;
   const PDB = 'HEADER    TEST PROTEIN\nATOM      1  CA  ALA A   1\nEND\n';
 
-  beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), 'wphead-coordinates-'));
-  });
-
-  afterEach(() => {
-    rmSync(dir, { recursive: true, force: true });
+  withTemporaryDirectory('wphead-coordinates-', (temporaryDirectory) => {
+    dir = temporaryDirectory;
   });
 
   it('packages a loose structure file, commits the result and leaves pinned Structures copies alone', async () => {

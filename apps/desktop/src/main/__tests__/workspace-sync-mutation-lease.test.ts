@@ -1,8 +1,9 @@
-import { mkdtempSync, mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type Database from 'better-sqlite3';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
+import { temporaryDirectoryFixtureSync } from '../../test/fixtures/temporary-directories';
 import { WorkspaceMutationCapabilityRegistry } from '../ipc/workspace-mutation-capability';
 
 import {
@@ -30,17 +31,13 @@ import {
   withManagedWorkspaceMutationLock,
 } from '../workspace-git';
 
-const temporaryRoots: string[] = [];
-
 function fakeDb(paths: string[]): Database.Database {
   return {
     prepare: () => ({ all: () => paths.map((path) => ({ path })) }),
   } as unknown as Database.Database;
 }
 
-afterEach(() => {
-  for (const root of temporaryRoots.splice(0)) rmSync(root, { recursive: true, force: true });
-});
+const makeTemporaryDirectory = temporaryDirectoryFixtureSync();
 
 describe('workspace sync mutation lease', () => {
   it('reuses the declared project lease until the outer import finishes', async () => {
@@ -96,8 +93,7 @@ describe('workspace sync mutation lease', () => {
   });
 
   it('reports only an acquired replica lease, scoped to its canonical workspace', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'dnaforge-replica-status-'));
-    temporaryRoots.push(root);
+    const root = makeTemporaryDirectory('dnaforge-replica-status-');
     const project = join(root, 'project');
     const alias = join(root, 'alias');
     mkdirSync(project);
@@ -140,8 +136,7 @@ describe('workspace sync mutation lease', () => {
   });
 
   it('maps aliased database rows to one physical project regardless of row order', () => {
-    const root = mkdtempSync(join(tmpdir(), 'dnaforge-project-owner-'));
-    temporaryRoots.push(root);
+    const root = makeTemporaryDirectory('dnaforge-project-owner-');
     const project = join(root, 'project');
     const aliasA = join(root, 'alias-a');
     const aliasB = join(root, 'alias-b');
@@ -157,8 +152,7 @@ describe('workspace sync mutation lease', () => {
   });
 
   it('keeps aliased project mutations behind the physical project sync lease', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'dnaforge-project-lease-'));
-    temporaryRoots.push(root);
+    const root = makeTemporaryDirectory('dnaforge-project-lease-');
     const project = join(root, 'project');
     const aliasA = join(root, 'alias-a');
     const aliasB = join(root, 'alias-b');
@@ -339,8 +333,7 @@ describe('workspace sync mutation lease', () => {
   });
 
   it('unifies lock keys across Unicode NFC/NFD and platform case variants', async () => {
-    const base = mkdtempSync(join(tmpdir(), 'dnaforge-canon-lock-'));
-    temporaryRoots.push(base);
+    const base = makeTemporaryDirectory('dnaforge-canon-lock-');
     const nfcRoot = join(base, 'Caf\u00e9');
     const nfdRoot = join(base, 'Cafe\u0301');
     mkdirSync(nfcRoot);
@@ -377,8 +370,7 @@ describe('workspace sync mutation lease', () => {
   });
 
   it('orders workspace lease before Quick Look block so tokenized renderer writes finish without inversion', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'dnaforge-lock-order-'));
-    temporaryRoots.push(root);
+    const root = makeTemporaryDirectory('dnaforge-lock-order-');
     const db = fakeDb([root]);
     const file = join(root, 'plasmid.gb');
     const capabilities = new WorkspaceMutationCapabilityRegistry();

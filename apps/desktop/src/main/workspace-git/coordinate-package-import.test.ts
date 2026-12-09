@@ -1,8 +1,8 @@
 import '../../test/fixtures/database-electron';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { withTemporaryDirectory } from '../../test/fixtures/temporary-directories';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { unlink } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 vi.mock('../molecular-catalog/inventory-worker', async () => ({
   inventoryCoordinatesInWorker: (await import('../molecular-catalog/coordinate-inventory'))
@@ -25,11 +25,9 @@ const PDB =
 
 let tmp: string;
 
-beforeEach(() => {
-  tmp = mkdtempSync(join(tmpdir(), 'wp-coordinate-package-'));
+withTemporaryDirectory('wp-coordinate-package-', (temporaryDirectory) => {
+  tmp = temporaryDirectory;
 });
-
-afterEach(() => rmSync(tmp, { recursive: true, force: true }));
 
 describe('coordinate files become molecular view packages ', () => {
   it('writes a default view beside the coordinate file and removes the loose file', async () => {
