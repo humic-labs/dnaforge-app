@@ -1,10 +1,9 @@
-import type { HostedTurnFailureCode } from './turn-loop';
-import type { ResponsesRequestSizeTrace, ResponsesTransportTrace } from './responses-server';
+import type { HostedCodexTurnResult, HostedTurnFailureCode } from '../../shared/hosted-codex-ipc';
+import type { ResponsesRequestSizeTrace, ResponsesTransportTrace } from './hosted-transport-types';
 import type {
   HostedCodexDiagnosticStage,
   HostedCodexVisibleErrorCode,
 } from './user-visible-projection';
-import type { HostedCodexTurnResult } from '../../shared/hosted-codex-ipc';
 
 type HostedCodexFailureResultCode = Extract<HostedCodexTurnResult, { ok: false }>['code'];
 

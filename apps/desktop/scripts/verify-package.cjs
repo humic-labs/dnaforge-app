@@ -40,7 +40,6 @@ const {
   nativeCoverageContractProblem,
   mcpStdioProbeProblem,
   sidecarBundleProblem,
-  codexAppServerIntegrityProblem,
   verifyMainJavaScriptGraph,
   installedPackageCompositionReceipt,
   installedPackageCompositionProblems,
@@ -126,7 +125,6 @@ const skipSidecarCheck = args.includes('--skip-sidecar-check');
 const requireReleaseStamp = args.includes('--require-release-stamp');
 const stampOnly = args.includes('--stamp-only');
 const bundleStampOnlyIdx = args.indexOf('--bundle-stamp-only');
-const codexAppServerOnlyIdx = args.indexOf('--codex-app-server-only');
 const appRootIdx = args.indexOf('--app-root');
 const distDirIdx = args.indexOf('--dist-dir');
 const identityIdx = args.indexOf('--identity');
@@ -186,7 +184,7 @@ if (appRootArg !== null) {
     console.error('[verify-package] FATAL: --app-root requires an explicit --arch');
     process.exit(1);
   }
-  if (bundleStampOnlyIdx !== -1 || codexAppServerOnlyIdx !== -1 || stampOnly) {
+  if (bundleStampOnlyIdx !== -1 || stampOnly) {
     console.error(
       '[verify-package] FATAL: --app-root cannot be combined with another verifier mode'
     );
@@ -536,97 +534,6 @@ function fail(msg) {
 
 function warn(msg) {
   console.warn(`  ⚠️  ${msg}`);
-}
-
-const windowsSignatureResults = new Map();
-const POWERSHELL_DIAGNOSTIC_LIMIT = 2_000;
-
-function boundedPowerShellDiagnostic(value) {
-  const text = String(value || '').trim();
-  if (text.length <= POWERSHELL_DIAGNOSTIC_LIMIT) return text;
-  return (
-    `${text.slice(0, POWERSHELL_DIAGNOSTIC_LIMIT)}\n` +
-    `[PowerShell output truncated: ${text.length - POWERSHELL_DIAGNOSTIC_LIMIT} characters omitted]`
-  );
-}
-
-function windowsExecutableSignatureProblem(filePath) {
-  if (process.platform !== 'win32') {
-    return 'Authenticode verification requires the native Windows package runner';
-  }
-  if (windowsSignatureResults.has(filePath)) return windowsSignatureResults.get(filePath);
-
-  const command = [
-    '$ErrorActionPreference = "Stop";',
-    '$signature = Get-AuthenticodeSignature -LiteralPath $env:DNAFORGE_AUTHENTICODE_PATH;',
-    'if ($null -eq $signature) { throw "Get-AuthenticodeSignature returned no result" };',
-    '$subject = if ($signature.SignerCertificate) { $signature.SignerCertificate.Subject } else { "" };',
-    '[ordered]@{ status = [string]$signature.Status; signerSubject = $subject } | ConvertTo-Json -Compress',
-  ].join(' ');
-  const result = spawnSync('pwsh.exe', ['-NoProfile', '-NonInteractive', '-Command', command], {
-    encoding: 'utf8',
-    env: { ...process.env, DNAFORGE_AUTHENTICODE_PATH: filePath },
-    maxBuffer: 1024 * 1024,
-    timeout: 30_000,
-  });
-
-  const stdout = String(result.stdout || '').trim();
-  const stderr = String(result.stderr || '').trim();
-  const outputDetails =
-    `PowerShell stdout: ${JSON.stringify(boundedPowerShellDiagnostic(stdout))}; ` +
-    `PowerShell stderr: ${JSON.stringify(boundedPowerShellDiagnostic(stderr))}`;
-  let problem = null;
-  if (result.error || result.status !== 0) {
-    problem = `PowerShell signature inspection failed${
-      result.error ? `: ${result.error.message}` : ` with exit ${result.status}`
-    }; ${outputDetails}`;
-  } else {
-    try {
-      const proof = JSON.parse(stdout);
-      if (proof.status !== 'Valid') {
-        problem = `status ${JSON.stringify(proof.status)}; ${outputDetails}`;
-      } else if (
-        typeof proof.signerSubject !== 'string' ||
-        !proof.signerSubject.includes('Humic Labs Inc.')
-      ) {
-        problem = `unexpected signer ${JSON.stringify(proof.signerSubject)}; ${outputDetails}`;
-      }
-    } catch (error) {
-      problem = `unparseable PowerShell result: ${error.message}; ${outputDetails}`;
-    }
-  }
-  windowsSignatureResults.set(filePath, problem);
-  return problem;
-}
-
-if (codexAppServerOnlyIdx !== -1) {
-  const resourcesDirArg = args[codexAppServerOnlyIdx + 1];
-  if (!resourcesDirArg || resourcesDirArg.startsWith('--')) {
-    console.error('[verify-package] FATAL: --codex-app-server-only requires a Resources directory');
-    process.exit(1);
-  }
-  const manifestPath = path.join(
-    MONOREPO_ROOT,
-    'packages',
-    'core',
-    'codex-app-server-contract',
-    'src',
-    'manifest.json'
-  );
-  const codexManifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
-  const problem = codexAppServerIntegrityProblem({
-    platform: targetPlatform,
-    arch: targetArch,
-    resourcesDir: path.resolve(process.cwd(), resourcesDirArg),
-    manifest: codexManifest,
-    windowsExecutableSignatureProblem,
-  });
-  if (problem) {
-    console.error(`  ❌ ${problem}`);
-    process.exit(1);
-  }
-  console.log('  ✅ Codex App Server resource inventory is complete and digest-verified');
-  process.exit(0);
 }
 
 function collectOpenDataLoaderHeadings(value, headings = []) {
@@ -2128,38 +2035,6 @@ function findFileByName(root, name, pathSegment) {
           `dugite git-core deduped — ${copies} full-size \`git\` copies, ${sizeMiB.toFixed(0)} MiB total`
         );
       }
-    }
-  }
-}
-
-{
-  const manifestPath = path.join(
-    MONOREPO_ROOT,
-    'packages',
-    'core',
-    'codex-app-server-contract',
-    'src',
-    'manifest.json'
-  );
-  let codexManifest = null;
-  try {
-    codexManifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
-  } catch (e) {
-    fail(`Could not load Codex App Server manifest: ${e.message}`);
-  }
-
-  if (codexManifest) {
-    const problem = codexAppServerIntegrityProblem({
-      platform: targetPlatform,
-      arch: targetArch,
-      resourcesDir: APP_DIR,
-      manifest: codexManifest,
-      windowsExecutableSignatureProblem,
-    });
-    if (problem) {
-      fail(problem);
-    } else {
-      ok('Codex App Server resource inventory and license files are digest-verified');
     }
   }
 }

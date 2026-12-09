@@ -44,9 +44,9 @@
     "preview": "electron-vite preview",
     "electron:preview": "electron-vite preview",
     "prepare:pdf-parser": "node scripts/prepare-opendataloader-runtime.cjs",
-    "package": "node scripts/verify-local-package-inputs.cjs && node scripts/prepare-opendataloader-runtime.cjs && node scripts/check-release-notes.cjs && node scripts/rebuild-native.cjs && node scripts/with-build-heap.cjs electron-vite build && node scripts/stage-codex-app-server.cjs && node scripts/run-electron-builder.cjs --mac --config electron-builder.yml",
-    "package:dir": "export WAYPOINT_SKIP_NOTARIZE=1 && unset DNAFORGE_RELEASE_BUILD DNAFORGE_RELEASE_CHANNEL DNAFORGE_BUILD_TAG DNAFORGE_QUALIFICATION_EPHEMERAL_AUTH DNAFORGE_TELEMETRY_CANARY_ID DNAFORGE_TELEMETRY_ENVIRONMENT POSTHOG_API_KEY POSTHOG_HOST VITE_POSTHOG_API_KEY VITE_POSTHOG_HOST VITE_SENTRY_DSN SENTRY_DSN VITE_API_URL API_PORT APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID DOPPLER_TOKEN DOPPLER_PROJECT DOPPLER_CONFIG ENV && node scripts/verify-local-package-inputs.cjs --acquire && node scripts/prepare-opendataloader-runtime.cjs && node scripts/check-release-notes.cjs && node scripts/rebuild-native.cjs && node scripts/with-build-heap.cjs electron-vite build && node scripts/stage-codex-app-server.cjs && node scripts/run-electron-builder.cjs --mac --dir --config electron-builder.yml && node scripts/verify-package.cjs",
-    "package:local": "export WAYPOINT_SKIP_NOTARIZE=1 && unset DNAFORGE_RELEASE_BUILD DNAFORGE_RELEASE_CHANNEL DNAFORGE_BUILD_TAG DNAFORGE_QUALIFICATION_EPHEMERAL_AUTH DNAFORGE_TELEMETRY_CANARY_ID DNAFORGE_TELEMETRY_ENVIRONMENT POSTHOG_API_KEY POSTHOG_HOST VITE_POSTHOG_API_KEY VITE_POSTHOG_HOST VITE_SENTRY_DSN SENTRY_DSN VITE_API_URL API_PORT APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID APPLE_API_KEY APPLE_API_KEY_ID APPLE_API_ISSUER APPLE_KEYCHAIN APPLE_KEYCHAIN_PROFILE CSC_LINK CSC_KEY_PASSWORD CSC_NAME DOPPLER_TOKEN DOPPLER_PROJECT DOPPLER_CONFIG ENV && node scripts/verify-local-package-inputs.cjs --acquire && node scripts/prepare-opendataloader-runtime.cjs && node scripts/rebuild-native.cjs && node scripts/with-build-heap.cjs electron-vite build && node scripts/stage-codex-app-server.cjs && node scripts/run-electron-builder.cjs --mac --dir -c.mac.identity=- && node scripts/verify-package.cjs",
+    "package": "node scripts/verify-local-package-inputs.cjs && node scripts/prepare-opendataloader-runtime.cjs && node scripts/check-release-notes.cjs && node scripts/rebuild-native.cjs && node scripts/with-build-heap.cjs electron-vite build && node scripts/run-electron-builder.cjs --mac --config electron-builder.yml",
+    "package:dir": "export WAYPOINT_SKIP_NOTARIZE=1 && unset DNAFORGE_RELEASE_BUILD DNAFORGE_RELEASE_CHANNEL DNAFORGE_BUILD_TAG DNAFORGE_QUALIFICATION_EPHEMERAL_AUTH DNAFORGE_TELEMETRY_CANARY_ID DNAFORGE_TELEMETRY_ENVIRONMENT POSTHOG_API_KEY POSTHOG_HOST VITE_POSTHOG_API_KEY VITE_POSTHOG_HOST VITE_SENTRY_DSN SENTRY_DSN VITE_API_URL API_PORT APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID DOPPLER_TOKEN DOPPLER_PROJECT DOPPLER_CONFIG ENV && node scripts/verify-local-package-inputs.cjs --acquire && node scripts/prepare-opendataloader-runtime.cjs && node scripts/check-release-notes.cjs && node scripts/rebuild-native.cjs && node scripts/with-build-heap.cjs electron-vite build && node scripts/run-electron-builder.cjs --mac --dir --config electron-builder.yml && node scripts/verify-package.cjs",
+    "package:local": "export WAYPOINT_SKIP_NOTARIZE=1 && unset DNAFORGE_RELEASE_BUILD DNAFORGE_RELEASE_CHANNEL DNAFORGE_BUILD_TAG DNAFORGE_QUALIFICATION_EPHEMERAL_AUTH DNAFORGE_TELEMETRY_CANARY_ID DNAFORGE_TELEMETRY_ENVIRONMENT POSTHOG_API_KEY POSTHOG_HOST VITE_POSTHOG_API_KEY VITE_POSTHOG_HOST VITE_SENTRY_DSN SENTRY_DSN VITE_API_URL API_PORT APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID APPLE_API_KEY APPLE_API_KEY_ID APPLE_API_ISSUER APPLE_KEYCHAIN APPLE_KEYCHAIN_PROFILE CSC_LINK CSC_KEY_PASSWORD CSC_NAME DOPPLER_TOKEN DOPPLER_PROJECT DOPPLER_CONFIG ENV && node scripts/verify-local-package-inputs.cjs --acquire && node scripts/prepare-opendataloader-runtime.cjs && node scripts/rebuild-native.cjs && node scripts/with-build-heap.cjs electron-vite build && node scripts/run-electron-builder.cjs --mac --dir -c.mac.identity=- && node scripts/verify-package.cjs",
     "pretest": "node scripts/install-test-sqlite.cjs",
     "test": "node scripts/run-tests.mjs",
     "test:inline-references": "vitest run src/features/ai/references/inline src/features/ai/assistant-route-capabilities.test.ts src/features/ai/prompts/system-prompt.test.ts src/components/chat/MarkdownMessage.inline-reference.test.tsx src/main/ipc/inline-reference-target.test.ts src/main/conversation-ledger/projection.test.ts",
@@ -60,7 +60,7 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:studio": "drizzle-kit studio",
-    "postinstall": "node scripts/rebuild-native.cjs && node scripts/stage-codex-app-server.cjs --best-effort",
+    "postinstall": "node scripts/rebuild-native.cjs",
     "postpackage": "node scripts/verify-package.cjs",
     "helpers:build": "node scripts/build-helpers.cjs"
   },
@@ -110,7 +110,6 @@
     "@waypoint/analytics-policy": "workspace:*",
     "@waypoint/agent-tools": "workspace:*",
     "@waypoint/api-client": "workspace:*",
-    "@waypoint/codex-app-server-contract": "workspace:*",
     "@waypoint/compute-endpoints": "workspace:*",
     "@waypoint/domain-services": "workspace:*",
     "@waypoint/genome-data": "workspace:*",
@@ -175,14 +174,6 @@
     "zustand": "^5.0.9",
     "@modelcontextprotocol/sdk": "^1.32.1",
     "proper-lockfile": "4.1.2"
-  },
-  "optionalDependencies": {
-    "@openai/codex-app-server-darwin-arm64": "npm:@openai/codex@0.148.0-darwin-arm64",
-    "@openai/codex-app-server-darwin-x64": "npm:@openai/codex@0.148.0-darwin-x64",
-    "@openai/codex-app-server-linux-arm64": "npm:@openai/codex@0.148.0-linux-arm64",
-    "@openai/codex-app-server-linux-x64": "npm:@openai/codex@0.148.0-linux-x64",
-    "@openai/codex-app-server-win32-arm64": "npm:@openai/codex@0.148.0-win32-arm64",
-    "@openai/codex-app-server-win32-x64": "npm:@openai/codex@0.148.0-win32-x64"
   },
   "devDependencies": {
     "@electron/rebuild": "^4.2.1",

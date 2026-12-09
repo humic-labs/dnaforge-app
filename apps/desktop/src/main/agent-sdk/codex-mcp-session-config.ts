@@ -1,4 +1,4 @@
-import type { CodexAppServerProtocol } from '@waypoint/codex-app-server-contract';
+import type { LocalCodexThreadConfig } from './local-codex-protocol';
 import type { CliMcpServerLaunch } from './cli-mcp-launch';
 
 export const CODEX_APP_MCP_FEATURES = { plugins: false, apps: false } as const;
@@ -39,5 +39,5 @@ export function buildCodexMcpConfig(
         default_tools_approval_mode: 'approve',
       },
     },
-  } satisfies NonNullable<CodexAppServerProtocol.v2.ThreadStartParams['config']>;
+  } satisfies LocalCodexThreadConfig;
 }

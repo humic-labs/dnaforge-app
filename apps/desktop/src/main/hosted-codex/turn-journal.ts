@@ -5,9 +5,12 @@ import { join } from 'node:path';
 import type { HostedCodexArtifactIdentityShape } from '../../shared/hosted-codex-ipc';
 import { hostedCodexStoppedAnswer } from '../../shared/hosted-codex-stopped-answer';
 import type { HostedCodexGatewayProvenance } from './hosted-gateway-workflow';
-import type { ResponsesRequestSizeTrace, ResponsesTransportTrace } from './responses-server';
+import type {
+  HostedTurnFailure,
+  ResponsesRequestSizeTrace,
+  ResponsesTransportTrace,
+} from './hosted-transport-types';
 import type { TurnOutcome } from './turn-coordinator';
-import type { HostedTurnFailure } from './turn-loop';
 import {
   copyHostedToolInventoryObservation,
   copyHostedToolInventorySummary,
