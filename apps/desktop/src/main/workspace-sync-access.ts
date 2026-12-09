@@ -324,31 +324,42 @@ export interface WorkspaceSyncAccessActionDeps {
   openExternal?: (url: string) => Promise<void>;
 }
 
+async function runOrganizationAction<T extends object>(
+  deps: WorkspaceSyncAccessActionDeps,
+  signInMessage: string,
+  failureMessage: string,
+  operation: (api: WorkspaceSyncAccessClient, actorId: string) => Promise<T>
+): Promise<({ ok: true } & T) | WorkspaceSyncActionError> {
+  const session = await activeSession(deps);
+  if (!session) return actionError(signInMessage);
+  try {
+    return { ok: true, ...(await operation(client(deps), session.accountId)) };
+  } catch (error) {
+    return actionError(messageFromError(error, failureMessage));
+  }
+}
+
 export async function listWorkspaceSyncOrganizations(
   deps: WorkspaceSyncAccessActionDeps = {}
 ): Promise<WorkspaceSyncOrganizationsResult> {
-  const session = await activeSession(deps);
-  if (!session) return actionError('Sign in to see your organizations.');
-  try {
-    const organizations = await client(deps).listOrganizations(session.accountId);
-    return { ok: true, organizations };
-  } catch (error) {
-    return actionError(messageFromError(error, 'Could not load your organizations.'));
-  }
+  return runOrganizationAction(
+    deps,
+    'Sign in to see your organizations.',
+    'Could not load your organizations.',
+    async (api, actorId) => ({ organizations: await api.listOrganizations(actorId) })
+  );
 }
 
 export async function createWorkspaceSyncOrganization(
   request: WorkspaceSyncCreateOrganizationRequest,
   deps: WorkspaceSyncAccessActionDeps = {}
 ): Promise<WorkspaceSyncCreateOrganizationResult> {
-  const session = await activeSession(deps);
-  if (!session) return actionError('Sign in to create an organization.');
-  try {
-    const created = await client(deps).createOrganization(session.accountId, request);
-    return { ok: true, ...created };
-  } catch (error) {
-    return actionError(messageFromError(error, 'Could not create the organization.'));
-  }
+  return runOrganizationAction(
+    deps,
+    'Sign in to create an organization.',
+    'Could not create the organization.',
+    (api, actorId) => api.createOrganization(actorId, request)
+  );
 }
 
 export async function updateWorkspaceSyncOrganization(
@@ -356,28 +367,24 @@ export async function updateWorkspaceSyncOrganization(
   request: WorkspaceSyncUpdateOrganizationRequest,
   deps: WorkspaceSyncAccessActionDeps = {}
 ): Promise<WorkspaceSyncUpdateOrganizationResult> {
-  const session = await activeSession(deps);
-  if (!session) return actionError('Sign in to change organization settings.');
-  try {
-    const updated = await client(deps).updateOrganization(session.accountId, orgId, request);
-    return { ok: true, ...updated };
-  } catch (error) {
-    return actionError(messageFromError(error, 'Could not save changes.'));
-  }
+  return runOrganizationAction(
+    deps,
+    'Sign in to change organization settings.',
+    'Could not save changes.',
+    (api, actorId) => api.updateOrganization(actorId, orgId, request)
+  );
 }
 
 export async function deleteWorkspaceSyncOrganization(
   orgId: string,
   deps: WorkspaceSyncAccessActionDeps = {}
 ): Promise<WorkspaceSyncDeleteOrganizationResult> {
-  const session = await activeSession(deps);
-  if (!session) return actionError('Sign in to delete an organization.');
-  try {
-    const result = await client(deps).deleteOrganization(session.accountId, orgId);
-    return { ok: true, status: result.status };
-  } catch (error) {
-    return actionError(messageFromError(error, 'Could not delete the organization.'));
-  }
+  return runOrganizationAction(
+    deps,
+    'Sign in to delete an organization.',
+    'Could not delete the organization.',
+    async (api, actorId) => ({ status: (await api.deleteOrganization(actorId, orgId)).status })
+  );
 }
 
 export async function listWorkspaceSyncOrganizationAudit(
@@ -385,42 +392,38 @@ export async function listWorkspaceSyncOrganizationAudit(
   type: string | undefined,
   deps: WorkspaceSyncAccessActionDeps = {}
 ): Promise<WorkspaceSyncOrganizationAuditResult> {
-  const session = await activeSession(deps);
-  if (!session) return actionError('Sign in to see the audit log.');
-  try {
-    const result = await client(deps).listOrganizationAudit(session.accountId, orgId, type);
-    return { ok: true, ...result };
-  } catch (error) {
-    return actionError(messageFromError(error, 'Could not load the audit log.'));
-  }
+  return runOrganizationAction(
+    deps,
+    'Sign in to see the audit log.',
+    'Could not load the audit log.',
+    (api, actorId) => api.listOrganizationAudit(actorId, orgId, type)
+  );
 }
 
 export async function listWorkspaceSyncOrganizationDirectory(
   orgId: string,
   deps: WorkspaceSyncAccessActionDeps = {}
 ): Promise<WorkspaceSyncOrgDirectoryResult> {
-  const session = await activeSession(deps);
-  if (!session) return actionError('Sign in to see organization members.');
-  try {
-    const directory = await client(deps).getOrganizationDirectory(session.accountId, orgId);
-    return { ok: true, directory };
-  } catch (error) {
-    return actionError(messageFromError(error, 'Could not load organization members.'));
-  }
+  return runOrganizationAction(
+    deps,
+    'Sign in to see organization members.',
+    'Could not load organization members.',
+    async (api, actorId) => ({ directory: await api.getOrganizationDirectory(actorId, orgId) })
+  );
 }
 
 export async function getWorkspaceSyncOrganizationProvisioningStatus(
   orgId: string,
   deps: WorkspaceSyncAccessActionDeps = {}
 ): Promise<WorkspaceSyncOrganizationProvisioningStatusResult> {
-  const session = await activeSession(deps);
-  if (!session) return actionError('Sign in to see directory provisioning.');
-  try {
-    const status = await client(deps).getOrganizationProvisioningStatus(session.accountId, orgId);
-    return { ok: true, status };
-  } catch (error) {
-    return actionError(messageFromError(error, 'Could not load directory provisioning.'));
-  }
+  return runOrganizationAction(
+    deps,
+    'Sign in to see directory provisioning.',
+    'Could not load directory provisioning.',
+    async (api, actorId) => ({
+      status: await api.getOrganizationProvisioningStatus(actorId, orgId),
+    })
+  );
 }
 
 export async function openWorkspaceSyncOrganizationProvisioningPortal(
@@ -451,18 +454,12 @@ export async function setWorkspaceSyncOrganizationProvisioningGroupRole(
   request: WorkspaceSyncSetOrganizationProvisioningGroupRoleRequest,
   deps: WorkspaceSyncAccessActionDeps = {}
 ): Promise<WorkspaceSyncSetOrganizationProvisioningGroupRoleResult> {
-  const session = await activeSession(deps);
-  if (!session) return actionError('Sign in to map directory groups.');
-  try {
-    const result = await client(deps).setOrganizationProvisioningGroupRole(
-      session.accountId,
-      orgId,
-      request
-    );
-    return { ok: true, ...result };
-  } catch (error) {
-    return actionError(messageFromError(error, 'Could not save the directory group role.'));
-  }
+  return runOrganizationAction(
+    deps,
+    'Sign in to map directory groups.',
+    'Could not save the directory group role.',
+    (api, actorId) => api.setOrganizationProvisioningGroupRole(actorId, orgId, request)
+  );
 }
 
 export async function inviteWorkspaceSyncOrganizationMember(
@@ -470,14 +467,12 @@ export async function inviteWorkspaceSyncOrganizationMember(
   request: WorkspaceSyncOrgInviteRequest,
   deps: WorkspaceSyncAccessActionDeps = {}
 ): Promise<WorkspaceSyncOrgInviteResult> {
-  const session = await activeSession(deps);
-  if (!session) return actionError('Sign in to invite people.');
-  try {
-    const result = await client(deps).inviteOrganizationMember(session.accountId, orgId, request);
-    return { ok: true, ...result };
-  } catch (error) {
-    return actionError(messageFromError(error, 'Could not send the invite.'));
-  }
+  return runOrganizationAction(
+    deps,
+    'Sign in to invite people.',
+    'Could not send the invite.',
+    (api, actorId) => api.inviteOrganizationMember(actorId, orgId, request)
+  );
 }
 
 export async function resendWorkspaceSyncOrganizationInvite(
@@ -485,14 +480,12 @@ export async function resendWorkspaceSyncOrganizationInvite(
   inviteId: string,
   deps: WorkspaceSyncAccessActionDeps = {}
 ): Promise<WorkspaceSyncOrgInviteResult> {
-  const session = await activeSession(deps);
-  if (!session) return actionError('Sign in to resend invites.');
-  try {
-    const result = await client(deps).resendOrganizationInvite(session.accountId, orgId, inviteId);
-    return { ok: true, ...result };
-  } catch (error) {
-    return actionError(messageFromError(error, 'Could not resend the invite.'));
-  }
+  return runOrganizationAction(
+    deps,
+    'Sign in to resend invites.',
+    'Could not resend the invite.',
+    (api, actorId) => api.resendOrganizationInvite(actorId, orgId, inviteId)
+  );
 }
 
 export async function revokeWorkspaceSyncOrganizationInvite(
@@ -500,14 +493,14 @@ export async function revokeWorkspaceSyncOrganizationInvite(
   inviteId: string,
   deps: WorkspaceSyncAccessActionDeps = {}
 ): Promise<WorkspaceSyncRevokeInviteResult> {
-  const session = await activeSession(deps);
-  if (!session) return actionError('Sign in to revoke invites.');
-  try {
-    const result = await client(deps).revokeOrganizationInvite(session.accountId, orgId, inviteId);
-    return { ok: true, status: result.status };
-  } catch (error) {
-    return actionError(messageFromError(error, 'Could not revoke the invite.'));
-  }
+  return runOrganizationAction(
+    deps,
+    'Sign in to revoke invites.',
+    'Could not revoke the invite.',
+    async (api, actorId) => ({
+      status: (await api.revokeOrganizationInvite(actorId, orgId, inviteId)).status,
+    })
+  );
 }
 
 export async function changeWorkspaceSyncOrganizationMemberRole(
@@ -516,19 +509,12 @@ export async function changeWorkspaceSyncOrganizationMemberRole(
   roleId: WorkspaceSyncOrgRole,
   deps: WorkspaceSyncAccessActionDeps = {}
 ): Promise<WorkspaceSyncOrgMemberMutationResult> {
-  const session = await activeSession(deps);
-  if (!session) return actionError('Sign in to change roles.');
-  try {
-    const result = await client(deps).changeOrganizationMemberRole(
-      session.accountId,
-      orgId,
-      accountId,
-      roleId
-    );
-    return { ok: true, ...result };
-  } catch (error) {
-    return actionError(messageFromError(error, 'Could not change the role.'));
-  }
+  return runOrganizationAction(
+    deps,
+    'Sign in to change roles.',
+    'Could not change the role.',
+    (api, actorId) => api.changeOrganizationMemberRole(actorId, orgId, accountId, roleId)
+  );
 }
 
 export async function removeWorkspaceSyncOrganizationMember(
@@ -536,14 +522,12 @@ export async function removeWorkspaceSyncOrganizationMember(
   accountId: string,
   deps: WorkspaceSyncAccessActionDeps = {}
 ): Promise<WorkspaceSyncOrgMemberMutationResult> {
-  const session = await activeSession(deps);
-  if (!session) return actionError('Sign in to remove members.');
-  try {
-    const result = await client(deps).removeOrganizationMember(session.accountId, orgId, accountId);
-    return { ok: true, ...result };
-  } catch (error) {
-    return actionError(messageFromError(error, 'Could not remove the member.'));
-  }
+  return runOrganizationAction(
+    deps,
+    'Sign in to remove members.',
+    'Could not remove the member.',
+    (api, actorId) => api.removeOrganizationMember(actorId, orgId, accountId)
+  );
 }
 
 export async function transferWorkspaceSyncOrganizationOwnership(
@@ -551,18 +535,14 @@ export async function transferWorkspaceSyncOrganizationOwnership(
   accountId: string,
   deps: WorkspaceSyncAccessActionDeps = {}
 ): Promise<WorkspaceSyncTransferOrganizationOwnershipResult> {
-  const session = await activeSession(deps);
-  if (!session) return actionError('Sign in to transfer ownership.');
-  try {
-    const result = await client(deps).transferOrganizationOwnership(
-      session.accountId,
-      orgId,
-      accountId
-    );
-    return { ok: true, status: result.status };
-  } catch (error) {
-    return actionError(messageFromError(error, 'Could not transfer ownership.'));
-  }
+  return runOrganizationAction(
+    deps,
+    'Sign in to transfer ownership.',
+    'Could not transfer ownership.',
+    async (api, actorId) => ({
+      status: (await api.transferOrganizationOwnership(actorId, orgId, accountId)).status,
+    })
+  );
 }
 
 export async function listWorkspaceSyncAccess(
