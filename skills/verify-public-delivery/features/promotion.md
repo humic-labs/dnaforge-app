@@ -3,7 +3,7 @@
 ## Sub-features
 
 - Ordinary task delivery targets `dev` and cannot promote or publish a release.
-- Staging selects an exact development revision; production selects staging.
+- Staging accepts an exact development revision or a production-based release hotfix. Production selects staging.
 - Promotion preserves the destination history and verifies the combined tree.
 - Broad qualification and full Electron evidence belong to the actual candidate.
 - Source acceptance and public installer publication remain separate outcomes.
@@ -20,6 +20,10 @@ commit before any mutation.
 Run
 `node scripts/ci/deliver.mjs inspect --pr NUMBER --out /absolute/evidence/promotion.json`.
 Read the candidate, source tree, upstream relationship and every required check.
+For a production-based staging hotfix, run the CLI from current protected
+development with the clean release checkout as the working directory. Select
+the release branch head with `--source`. Compare the recorded hotfix base SHA
+with the current production commit and verify the head contains it.
 Missing or unavailable full Electron qualification is incomplete even when the
 smaller public native-journey suite passes.
 
