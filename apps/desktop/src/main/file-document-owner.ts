@@ -1,3 +1,4 @@
+import { tabularGrid, tabularGridRows } from '../shared/tabular-grid';
 import { createKeyedMutex } from './workspace-git/keyed-mutex';
 import { tableDataForPersistence } from '../shared/table-document-data';
 import { isForgePackageMetaPath } from '../shared/forge-package-path';
@@ -26,7 +27,7 @@ import {
   redoDepth,
   isolateHistory,
 } from '@codemirror/commands';
-import type { Cell, TableData } from '../shared/table-document-types';
+import type { TableData } from '../shared/table-document-types';
 import {
   createTableDataMemory,
   tableDataModel,
@@ -162,11 +163,6 @@ const nativeArtifacts =
   /\.(?:wpnote|wpdesign|primer|protein|dnaforge-protocol|dnaforge-protocol-run|molview|alignment|trackview)\.json$/i;
 const nativeFormats =
   /\.(?:gb|gbk|genbank|fa|fasta|fna|faa|dna|ipynb|forge|notebook|pdf|png|jpe?g|gif|webp|svg|xlsx?|xlsm|parquet|bam|cram|bai|crai|vcf|bcf|bigwig|bw|bigbed|bb|pdb|cif|mmcif|molview|zip|gz|tar|7z|sqlite|db)$/i;
-const cells = (rows: string[][]): Cell[][] =>
-  rows.map((row) =>
-    row.map((value) => ({ value, type: value.startsWith('=') ? 'formula' : 'text' }))
-  );
-
 export class NativeFileDocumentOwner {
   private readonly commitDraft = createKeyedMutex();
   private readonly generation = randomUUID();
@@ -867,14 +863,10 @@ export class NativeFileDocumentOwner {
         document.reason = parsed.error;
         document.readOnly = true;
       } else {
-        document.firstRowAsHeader = parsed.hasHeader;
-        document.headerRowValues = parsed.hasHeader ? [...parsed.sourceRows[0]] : [];
-        document.tableData = {
-          cells: cells(parsed.rows),
-          rows: parsed.rows.length,
-          cols: parsed.totalColumns,
-          columnLabels: document.firstRowAsHeader ? document.headerRowValues : undefined,
-        };
+        Object.assign(
+          document,
+          tabularGrid(parsed.sourceRows, parsed.totalColumns, parsed.hasHeader, 'native')
+        );
         document.persistedContent = this.content(document);
         if (parsed.truncated) {
           document.reason = 'Sliced or truncated table previews are read-only.';
@@ -914,8 +906,10 @@ export class NativeFileDocumentOwner {
         tablePackageHeadWithData(document.tablePackage, tableDataForPersistence(document.tableData))
       );
     if (document.type !== 'csv' && document.type !== 'tsv') return document.diskContent;
-    const rows = (document.tableData.cells ?? []).map((row) => row.map((cell) => cell.value));
-    if (document.firstRowAsHeader) rows.unshift(document.headerRowValues);
+    const rows = tabularGridRows(
+      document.tableData.cells ?? [],
+      document.firstRowAsHeader ? document.headerRowValues : undefined
+    );
     return serializeDelimitedRows(rows, document.type === 'tsv' ? '\t' : ',', document.diskContent);
   }
 
@@ -964,14 +958,10 @@ export class NativeFileDocumentOwner {
           maxRows: MAX_TABLE_ROWS,
         });
         if (!parsed.ok) throw new Error(parsed.error);
-        document.firstRowAsHeader = parsed.hasHeader;
-        document.headerRowValues = parsed.hasHeader ? [...parsed.sourceRows[0]] : [];
-        document.tableData = {
-          cells: cells(parsed.rows),
-          rows: parsed.rows.length,
-          cols: parsed.totalColumns,
-          columnLabels: parsed.hasHeader ? document.headerRowValues : undefined,
-        };
+        Object.assign(
+          document,
+          tabularGrid(parsed.sourceRows, parsed.totalColumns, parsed.hasHeader, 'native')
+        );
         document.tableMemory = createTableDataMemory(document.tableData);
       }
       document.recovery = undefined;

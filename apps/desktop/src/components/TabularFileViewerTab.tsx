@@ -1,4 +1,4 @@
-import { columnIndexToLetter } from '../shared/spreadsheet-column';
+import { tabularGrid, tabularGridRows, type TabularGrid } from '../shared/tabular-grid';
 import { useFileEditorSession } from './use-file-editor-session';
 import { INTERACTION_CLASS } from '@waypoint/ui-components';
 import { useDocumentLifecycle } from '../hooks/use-document-lifecycle';
@@ -9,7 +9,6 @@ import { useCanvasStore } from '../features/canvas/store';
 import { TableGrid } from '../features/page/embeds/table/components/TableGrid';
 import { tableGridProps } from '../features/page/embeds/table/components/table-view-props';
 import { useTableData } from '../features/page/embeds/table/hooks/useTableData';
-import type { Cell, TableData } from '../shared/table-document-types';
 import type { FileDocumentSnapshot } from '../shared/file-document';
 import { getFilename } from '../utils/fileTypes';
 import { resolveFilePathWithFallback } from '../hooks/resolveFilePath';
@@ -40,7 +39,11 @@ import {
 } from '../features/workspace/file-document-client';
 import { isBrowserOnly } from '../utils/environment';
 
-const EMPTY_TABLE_DATA: TableData = { cells: [] };
+const EMPTY_GRID: TabularGrid = {
+  tableData: { cells: [] },
+  firstRowAsHeader: false,
+  headerRowValues: [],
+};
 const TABULAR_TOOLBAR_BUTTON_CLASS = `${INTERACTION_CLASS} h-6 px-2 rounded-[5px] border border-border/60 bg-bg text-[11px] font-medium text-fg-muted leading-none`;
 
 type LoadState = (
@@ -77,10 +80,9 @@ export function TabularFileViewerTab({
   const viewReadOnly = readOnly || snapshotOnly;
   const ignoreNativeUpdates = useRef(false);
   const [copied, setCopied] = useState(false);
-  const [tableData, setTableData] = useState<TableData>(EMPTY_TABLE_DATA);
+  const [grid, setGrid] = useState(EMPTY_GRID);
+  const { tableData, firstRowAsHeader, headerRowValues } = grid;
   const [baselineText, setBaselineText] = useState('');
-  const [firstRowAsHeader, setFirstRowAsHeader] = useState(false);
-  const [headerRowValues, setHeaderRowValues] = useState<string[]>([]);
   const [dirty, setDirty] = useState(false);
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -97,9 +99,11 @@ export function TabularFileViewerTab({
     return document.subscribe(() => {
       if (ignoreNativeUpdates.current) return;
       if (document.pendingChanges === 0 && document.snapshot?.tableData) {
-        setTableData(document.snapshot.tableData);
-        setFirstRowAsHeader(Boolean(document.snapshot.firstRowAsHeader));
-        setHeaderRowValues(document.snapshot.headerRowValues ?? []);
+        setGrid({
+          tableData: document.snapshot.tableData,
+          firstRowAsHeader: Boolean(document.snapshot.firstRowAsHeader),
+          headerRowValues: document.snapshot.headerRowValues ?? [],
+        });
       }
       setBaselineText(document.diskContent ?? '');
       setDirty(document.dirty);
@@ -126,22 +130,24 @@ export function TabularFileViewerTab({
     (attrs: Record<string, unknown>) => {
       if (viewReadOnly) return;
       const next = { ...tableData, ...attrs };
-      setTableData(next);
+      const labels =
+        firstRowAsHeader && 'columnLabels' in attrs
+          ? Array.isArray(attrs.columnLabels)
+            ? (attrs.columnLabels as string[])
+            : []
+          : headerRowValues;
+      setGrid({ tableData: next, firstRowAsHeader, headerRowValues: labels });
       if (document instanceof FileDocumentClient)
         document.changeTable(
           {
             ...next,
             columnLabels: firstRowAsHeader
               ? Array.isArray(attrs.columnLabels)
-                ? (attrs.columnLabels as string[])
+                ? labels
                 : headerRowValues
               : undefined,
           },
           firstRowAsHeader
-        );
-      if (firstRowAsHeader && 'columnLabels' in attrs)
-        setHeaderRowValues(
-          Array.isArray(attrs.columnLabels) ? (attrs.columnLabels as string[]) : []
         );
       setDirty(true);
       setSaveState('idle');
@@ -171,7 +177,10 @@ export function TabularFileViewerTab({
     onViewChange:
       document instanceof FileDocumentClient && !snapshotOnly
         ? ({ sort, filters }) => {
-            setTableData((previous) => ({ ...previous, sort: sort ?? undefined, filters }));
+            setGrid((previous) => ({
+              ...previous,
+              tableData: { ...previous.tableData, sort: sort ?? undefined, filters },
+            }));
             document.changeTableView(sort, filters);
           }
         : undefined,
@@ -185,13 +194,24 @@ export function TabularFileViewerTab({
       snapshotOnly
     )
       return;
-    document.change(
-      serializeDelimitedRows(
-        getPhysicalRows({ bodyCells: tableModel.cells, firstRowAsHeader, headerRowValues }),
-        delimiterInfo.delimiter,
-        document.diskContent ?? undefined
-      )
-    );
+    const snapshot = document instanceof FileDocumentClient ? document.snapshot : null;
+    if (
+      !snapshot ||
+      snapshot.type !== (delimiterInfo.delimiter === ',' ? 'csv' : 'tsv') ||
+      snapshot.tableData?.cells !== tableModel.cells ||
+      snapshot.firstRowAsHeader !== firstRowAsHeader ||
+      (firstRowAsHeader && snapshot.headerRowValues !== headerRowValues) ||
+      snapshot.content !== document.content ||
+      snapshot.diskContent !== document.diskContent
+    ) {
+      document.change(
+        serializeDelimitedRows(
+          tabularGridRows(tableModel.cells, firstRowAsHeader ? headerRowValues : undefined),
+          delimiterInfo.delimiter,
+          document.diskContent ?? undefined
+        )
+      );
+    }
     setDirty(document.dirty);
   }, [
     document,
@@ -210,10 +230,8 @@ export function TabularFileViewerTab({
     const readableOwner = beginReadableContentOwner({ tabId: canvasTabId, contentKey: filePath });
     ignoreNativeUpdates.current = false;
     setState({ status: 'loading' });
-    setTableData(EMPTY_TABLE_DATA);
+    setGrid(EMPTY_GRID);
     setBaselineText('');
-    setFirstRowAsHeader(false);
-    setHeaderRowValues([]);
     setDirty(false);
     setSaveState('idle');
     setSaveError(null);
@@ -223,49 +241,7 @@ export function TabularFileViewerTab({
       const formatLabel = delimiterInfo.label;
       try {
         const opening = readInitialSnapshot();
-        if (delimiterInfo.isXlsx) {
-          const resolvedXlsx = resolveFilePathWithFallback(filePath);
-          const preview = await (opening?.format === 'workbook'
-            ? opening.preview
-            : readWorkbookPreview(resolvedXlsx, () => !cancelled));
-          if (!preview || cancelled) return;
-          const { parsed: parsedXlsx, size } = preview;
-          if (!parsedXlsx.ok) {
-            setTableData(EMPTY_TABLE_DATA);
-            setState({
-              status: 'fallback',
-              readableOwner,
-              reason: `${formatLabel} could not be read: ${parsedXlsx.error}`,
-              sizeBytes: size,
-              formatLabel,
-            });
-            return;
-          }
-          const projX = tabularPreviewToGridProjection(parsedXlsx, parsedXlsx.hasHeader);
-          setTableData({
-            cells: rowsToGridCells(projX.bodyRows),
-            rows: projX.bodyRows.length,
-            cols: projX.totalColumns,
-            name: filename,
-          });
-          setFirstRowAsHeader(parsedXlsx.hasHeader);
-          setHeaderRowValues(projX.headerRowValues);
-          setBaselineText('');
-          setDirty(false);
-          setState({
-            status: 'ready',
-            readableOwner,
-            table: parsedXlsx,
-            sizeBytes: size,
-            formatLabel,
-            slicedPreview: parsedXlsx.truncated,
-            previewBytesRead: size,
-          });
-          commitReadableContent(filePath);
-          return;
-        }
-
-        if (!delimiterInfo.delimiter) {
+        if (!delimiterInfo.isXlsx && !delimiterInfo.delimiter) {
           setState({
             status: 'fallback',
             readableOwner,
@@ -279,69 +255,80 @@ export function TabularFileViewerTab({
         const resolved = resolveFilePathWithFallback(filePath);
         const admitted =
           opening?.format === 'delimited' && opening.delimiter === delimiterInfo.delimiter;
-        const preview = await (admitted
-          ? opening.preview
-          : readDelimitedTablePreview(resolved, delimiterInfo.delimiter, () => !cancelled));
+        const preview = delimiterInfo.isXlsx
+          ? await (opening?.format === 'workbook'
+              ? opening.preview
+              : readWorkbookPreview(resolved, () => !cancelled))
+          : await (admitted
+              ? opening.preview
+              : readDelimitedTablePreview(resolved, delimiterInfo.delimiter!, () => !cancelled));
         if (!preview || cancelled) return;
-        const { parsed, size, slicedPreview, text, bytesRead } = preview;
-
+        const { parsed, size } = preview;
         if (!parsed.ok) {
-          setTableData(EMPTY_TABLE_DATA);
+          setGrid(EMPTY_GRID);
           setState({
             status: 'fallback',
             readableOwner,
-            reason: `${formatLabel} could not be parsed as a ${formatLabel} table: ${parsed.error}`,
+            reason: delimiterInfo.isXlsx
+              ? `${formatLabel} could not be read: ${parsed.error}`
+              : `${formatLabel} could not be parsed as a ${formatLabel} table: ${parsed.error}`,
             sizeBytes: size,
             formatLabel,
           });
           return;
         }
 
-        const initialProjection = tabularPreviewToGridProjection(parsed, parsed.hasHeader);
-        let nativeSnapshot: FileDocumentSnapshot | null = null;
+        let native: FileDocumentSnapshot | null = null;
         let isolatedPreview = false;
-        if (document instanceof FileDocumentClient) {
-          let nativeLoadSucceeded = false;
-          try {
-            await document.load();
-            nativeLoadSucceeded = true;
-          } catch (error) {
-            if (!admitted) throw error;
+        let baseline = '';
+        if ('text' in preview) {
+          if (document instanceof FileDocumentClient) {
+            let loaded = false;
+            try {
+              await document.load();
+              loaded = true;
+            } catch (error) {
+              if (!admitted) throw error;
+            }
+            if (cancelled || !session.isCurrent()) return;
+            const snapshot = document.snapshot;
+            isolatedPreview =
+              admitted &&
+              !document.dirty &&
+              !snapshot?.dirty &&
+              !snapshot?.recoveryId &&
+              (!loaded || document.diskContent !== preview.text);
+            ignoreNativeUpdates.current = isolatedPreview;
+            if (!isolatedPreview) native = snapshot;
+          } else {
+            document.load(
+              serializeDelimitedRows(parsed.sourceRows, delimiterInfo.delimiter!, preview.text),
+              preview.text
+            );
           }
-          if (cancelled || !session.isCurrent()) return;
-          const native = document.snapshot;
-          const hasDraft = document.dirty || native?.dirty || Boolean(native?.recoveryId);
-          // A native draft still owns its edits. A different clean source cannot own this preview.
-          isolatedPreview =
-            admitted && !hasDraft && (!nativeLoadSucceeded || document.diskContent !== text);
-          ignoreNativeUpdates.current = isolatedPreview;
-          if (!isolatedPreview) nativeSnapshot = native;
-        } else
-          document.load(
-            serializeDelimitedRows(parsed.sourceRows, delimiterInfo.delimiter, text),
-            text
-          );
-        if (cancelled || !session.isCurrent()) return;
-        setTableData(
-          nativeSnapshot?.tableData ?? {
-            cells: rowsToGridCells(initialProjection.bodyRows),
-            rows: initialProjection.bodyRows.length,
-            cols: initialProjection.totalColumns,
+          baseline = isolatedPreview ? preview.text : (document.diskContent ?? preview.text);
+        }
+        if ('text' in preview && (cancelled || !session.isCurrent())) return;
+        let previewGrid: TabularGrid | undefined;
+        const initial = () =>
+          (previewGrid ??= tabularGrid(parsed.sourceRows, parsed.totalColumns, parsed.hasHeader, {
             name: filename,
-          }
-        );
-        setFirstRowAsHeader(nativeSnapshot?.firstRowAsHeader ?? parsed.hasHeader);
-        setHeaderRowValues(nativeSnapshot?.headerRowValues ?? initialProjection.headerRowValues);
-        setBaselineText(isolatedPreview ? text : (document.diskContent ?? text));
-        setDirty(!isolatedPreview && document.dirty);
+          }));
+        setGrid({
+          tableData: native?.tableData ?? initial().tableData,
+          firstRowAsHeader: native?.firstRowAsHeader ?? initial().firstRowAsHeader,
+          headerRowValues: native?.headerRowValues ?? initial().headerRowValues,
+        });
+        setBaselineText(baseline);
+        setDirty('text' in preview && !isolatedPreview && document.dirty);
         setState({
           status: 'ready',
           readableOwner,
           table: parsed,
           sizeBytes: size,
           formatLabel,
-          slicedPreview,
-          previewBytesRead: bytesRead,
+          slicedPreview: 'slicedPreview' in preview ? preview.slicedPreview : parsed.truncated,
+          previewBytesRead: 'bytesRead' in preview ? preview.bytesRead : size,
           snapshotOnly: isolatedPreview,
         });
         commitReadableContent(filePath);
@@ -389,22 +376,16 @@ export function TabularFileViewerTab({
     () => (state.status === 'ready' && baselineText ? fingerprintText(baselineText) : null),
     [baselineText, state.status]
   );
-  const recoveryPayload = useMemo(
-    () => ({ tableData, firstRowAsHeader, headerRowValues }),
-    [firstRowAsHeader, headerRowValues, tableData]
-  );
-  const currentRecoveryPayload = useRef(recoveryPayload);
-  currentRecoveryPayload.current = recoveryPayload;
+  const currentRecoveryPayload = useRef(grid);
+  currentRecoveryPayload.current = grid;
   const { flushDraft } = useUnsavedDraftRecovery({
     key: readOnly || document instanceof FileDocumentClient ? null : `table:${filePath}`,
     name: filename,
     baseline: recoveryBaseline,
     dirty,
-    payload: recoveryPayload,
+    payload: grid,
     onRestore: (recovered) => {
-      setTableData(recovered.tableData);
-      setFirstRowAsHeader(recovered.firstRowAsHeader);
-      setHeaderRowValues(recovered.headerRowValues);
+      setGrid(recovered);
       setDirty(true);
       setSaveState('idle');
     },
@@ -440,47 +421,22 @@ export function TabularFileViewerTab({
     (enabled: boolean) => {
       if (enabled === firstRowAsHeader) return;
 
-      const physicalRows = getPhysicalRows({
-        bodyCells: tableModel.cells,
-        firstRowAsHeader,
-        headerRowValues,
-      });
-      const totalColumns = Math.max(
-        state.status === 'ready' ? state.table.totalColumns : 0,
-        ...physicalRows.map((row) => row.length)
+      const rows = tabularGridRows(
+        tableModel.cells,
+        firstRowAsHeader ? headerRowValues : undefined
       );
-
-      if (enabled) {
-        if (physicalRows.length < 2) return;
-        const nextHeaderRow = padStringRow(physicalRows[0], totalColumns);
-        const nextBodyRows = physicalRows.slice(1).map((row) => padStringRow(row, totalColumns));
-
-        setFirstRowAsHeader(true);
-        setHeaderRowValues(nextHeaderRow);
-        const nextData = {
-          cells: rowsToGridCells(nextBodyRows),
-          rows: nextBodyRows.length,
-          cols: totalColumns,
-          name: filename,
-        };
-        setTableData(nextData);
-        if (document instanceof FileDocumentClient)
-          document.changeTable({ ...nextData, columnLabels: nextHeaderRow }, true);
-        setSaveError(null);
-        return;
-      }
-
-      const nextRows = physicalRows.map((row) => padStringRow(row, totalColumns));
-      setFirstRowAsHeader(false);
-      setHeaderRowValues([]);
-      const nextData = {
-        cells: rowsToGridCells(nextRows),
-        rows: nextRows.length,
-        cols: totalColumns,
-        name: filename,
-      };
-      setTableData(nextData);
-      if (document instanceof FileDocumentClient) document.changeTable(nextData, false);
+      if (enabled && rows.length < 2) return;
+      const columns = Math.max(
+        state.status === 'ready' ? state.table.totalColumns : 0,
+        ...rows.map((row) => row.length)
+      );
+      const next = tabularGrid(rows, columns, enabled, { name: filename });
+      setGrid(next);
+      if (document instanceof FileDocumentClient)
+        document.changeTable(
+          enabled ? { ...next.tableData, columnLabels: next.headerRowValues } : next.tableData,
+          enabled
+        );
       setSaveError(null);
     },
     [document, filename, firstRowAsHeader, headerRowValues, state, tableModel.cells]
@@ -538,14 +494,9 @@ export function TabularFileViewerTab({
     document.discard();
     setHistoryEpoch((epoch) => epoch + 1);
 
-    const revertedProjection = tabularPreviewToGridProjection(reparsed, firstRowAsHeader);
-    setTableData({
-      cells: rowsToGridCells(revertedProjection.bodyRows),
-      rows: revertedProjection.bodyRows.length,
-      cols: revertedProjection.totalColumns,
-      name: filename,
-    });
-    setHeaderRowValues(revertedProjection.headerRowValues);
+    setGrid(
+      tabularGrid(reparsed.sourceRows, reparsed.totalColumns, firstRowAsHeader, { name: filename })
+    );
     setState((prev) =>
       prev.status === 'ready'
         ? {
@@ -771,60 +722,6 @@ export function TabularFileViewerTab({
       </div>
     </div>
   );
-}
-
-function tabularPreviewToGridProjection(
-  table: TabularPreview,
-  firstRowAsHeader: boolean
-): {
-  headerRowValues: string[];
-  bodyRows: string[][];
-  totalColumns: number;
-} {
-  if (!firstRowAsHeader) {
-    return {
-      headerRowValues: [],
-      bodyRows: table.sourceRows,
-      totalColumns: table.totalColumns,
-    };
-  }
-
-  const headerRowValues =
-    table.sourceRows[0] ??
-    Array.from({ length: table.totalColumns }, (_, index) => columnIndexToLetter(index));
-
-  return {
-    headerRowValues: padStringRow(headerRowValues, table.totalColumns),
-    bodyRows: table.sourceRows.slice(1),
-    totalColumns: table.totalColumns,
-  };
-}
-
-function rowsToGridCells(rows: string[][]): Cell[][] {
-  return rows.map((row) =>
-    row.map((value) => ({
-      value,
-      type: 'text' as const,
-    }))
-  );
-}
-
-function getPhysicalRows({
-  bodyCells,
-  firstRowAsHeader,
-  headerRowValues,
-}: {
-  bodyCells: Cell[][];
-  firstRowAsHeader: boolean;
-  headerRowValues: string[];
-}): string[][] {
-  const bodyRows = bodyCells.map((row) => row.map((cell) => cell.value));
-  return firstRowAsHeader ? [headerRowValues, ...bodyRows] : bodyRows;
-}
-
-function padStringRow(row: string[], totalColumns: number): string[] {
-  if (row.length >= totalColumns) return row;
-  return [...row, ...Array.from({ length: totalColumns - row.length }, () => '')];
 }
 
 function formatBytes(bytes: number): string {
