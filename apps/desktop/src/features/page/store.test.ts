@@ -143,7 +143,7 @@ describe('usePageStore', () => {
       await usePageStore.getState().initialize();
       expect(Object.keys(usePageStore.getState().pages)).toEqual(['page_known']);
 
-      mockPlatform.db.select.mockResolvedValueOnce([
+      mockPlatform.db.select.mockResolvedValue([
         row('page_known', 'Known'),
         row('page_imported', 'Controlled Corpus A'),
       ]);

@@ -124,12 +124,8 @@ function rowToPage(row: NotebookPageRow): Page | null {
       return null;
     }
     return {
-      id: row.id,
-      title: row.title,
+      ...rowToListItem(row),
       content: normalizeNotebookReferences(parsed as JSONContent),
-      date: row.date ? new Date(row.date) : null,
-      createdAt: new Date(row.created_at),
-      updatedAt: new Date(row.updated_at),
     };
   } catch (error) {
     console.error(`[PageStore] Skipping malformed page content for ${row.id}:`, error);
@@ -137,7 +133,9 @@ function rowToPage(row: NotebookPageRow): Page | null {
   }
 }
 
-function rowToListItem(row: NotebookPageRow): PageListItem {
+type NotebookListRow = Omit<NotebookPageRow, 'content'>;
+
+function rowToListItem(row: NotebookListRow): Omit<Page, 'content'> {
   return {
     id: row.id,
     title: row.title,
@@ -145,6 +143,43 @@ function rowToListItem(row: NotebookPageRow): PageListItem {
     createdAt: new Date(row.created_at),
     updatedAt: new Date(row.updated_at),
   };
+}
+
+async function loadNotebookList(mode: 'startup' | 'refresh'): Promise<number> {
+  const db = platform().db;
+  if (mode === 'refresh') {
+    const rows = await db.select<NotebookListRow[]>(
+      'SELECT id, title, date, created_at, updated_at FROM pages ORDER BY updated_at DESC'
+    );
+    const cached = usePageStore.getState().pages;
+    if (rows.every((row) => cached[row.id] !== undefined)) {
+      usePageStore.setState({ pageList: rows.map(rowToListItem) });
+      return 0;
+    }
+  }
+
+  const rows = await db.select<NotebookPageRow[]>('SELECT * FROM pages ORDER BY updated_at DESC');
+  const cached = usePageStore.getState().pages;
+  const added: Record<string, Page> = {};
+  const pageList: PageListItem[] = [];
+  for (const row of rows) {
+    if (mode === 'startup' || cached[row.id] === undefined) {
+      const page = rowToPage(row);
+      if (!page) continue;
+      added[row.id] = page;
+    }
+    pageList.push(rowToListItem(row));
+  }
+
+  const count = Object.keys(added).length;
+  if (mode === 'startup') {
+    usePageStore.setState({ pages: added, pageList, initialized: true });
+    console.log(`[PageStore] Loaded ${rows.length} pages from database`);
+  } else {
+    usePageStore.setState({ pages: count ? { ...cached, ...added } : cached, pageList });
+    if (count) console.log(`[PageStore] Learned ${count} page(s) created since startup`);
+  }
+  return count;
 }
 
 let pageInitialization: Promise<void> | null = null;
@@ -209,29 +244,7 @@ export const usePageStore = create<PageStore>()(
       pageInitialization = (async () => {
         try {
           set({ listError: null });
-          const db = platform().db;
-
-          const rows = await db.select<NotebookPageRow[]>(
-            'SELECT * FROM pages ORDER BY updated_at DESC'
-          );
-
-          const pages: Record<string, Page> = {};
-          const pageList: PageListItem[] = [];
-
-          for (const row of rows) {
-            const page = rowToPage(row);
-            if (!page) continue;
-            pages[page.id] = page;
-            pageList.push(rowToListItem(row));
-          }
-
-          set({
-            pages,
-            pageList,
-            initialized: true,
-          });
-
-          console.log(`[PageStore] Loaded ${rows.length} pages from database`);
+          await loadNotebookList('startup');
         } catch (error) {
           console.error('[PageStore] Failed to initialize:', error);
           set({
@@ -250,34 +263,7 @@ export const usePageStore = create<PageStore>()(
         return 0;
       }
       try {
-        const db = platform().db;
-        const rows = await db.select<NotebookPageRow[]>(
-          'SELECT * FROM pages ORDER BY updated_at DESC'
-        );
-
-        const known = get().pages;
-        const added: Record<string, Page> = {};
-        const pageList: PageListItem[] = [];
-        for (const row of rows) {
-          if (known[row.id] !== undefined) {
-            pageList.push(rowToListItem(row));
-            continue;
-          }
-          const page = rowToPage(row);
-          if (!page) continue;
-          added[page.id] = page;
-          pageList.push(rowToListItem(row));
-        }
-
-        const addedCount = Object.keys(added).length;
-        set((state) => ({
-          pages: addedCount > 0 ? { ...state.pages, ...added } : state.pages,
-          pageList,
-        }));
-        if (addedCount > 0) {
-          console.log(`[PageStore] Learned ${addedCount} page(s) created since startup`);
-        }
-        return addedCount;
+        return await loadNotebookList('refresh');
       } catch (error) {
         console.error('[PageStore] Failed to refresh pages:', error);
         return 0;
