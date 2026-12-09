@@ -7,19 +7,17 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { JSONContent } from '@tiptap/core';
 import { tableCommandFixture, identityTestPaths } from './__tests__/table-command-fixture';
 import { NativeTableDocumentCommands } from './table-document-commands';
-import {
-  NativeNotebookWorkingCopyOwner,
-  type NativeNotebookOptions,
-  type NativeNotebookRecord,
-  type NativeNotebookSource,
-} from './notebook-document-owner';
-import { NativeDocumentCommandError } from '../shared/native-document-error';
-import { restoreSavedFileSource, listSavedFileVersions } from './saved-file-sources';
-import { publishNotebookPackageV2InMain } from './notebook-package-authority';
-import { readCanonicalNotebookPackage } from '../db/notebook-package-migration';
-import { notebookPackagePaths } from '../db/notebook-package';
-import { NotebookDocumentModel } from '../shared/notebook-model/document';
+import type { NativeNotebookWorkingCopyOwner } from './notebook-document-owner';
+import { relinkWorkspaceRoot } from './workspace-root-recovery';
+import { MANAGED_WORKSPACE_MARKER } from '../shared/workspace-git-types';
+import { stripWorkspaceScope } from '../shared/workspace-scoped-identity';
 import { contentFingerprint } from '../shared/content-fingerprint';
+import { nativeTableNotebookProfile } from './__tests__/table-notebook-profile';
+import type Database from 'better-sqlite3';
+import { restoreSavedFileSource, listSavedFileVersions } from './saved-file-sources';
+import * as notebookPublication from './notebook-package-authority';
+import { readCanonicalNotebookPackage } from '../db/notebook-package-migration';
+import { NotebookDocumentModel } from '../shared/notebook-model/document';
 import { canonicalNotebookJson } from '../db/notebook-markdown-codec';
 import { notebookTableReference, tableDocumentKey } from '../shared/table-document-reference';
 import type { TableDocumentCommand } from '../shared/table-document-command';
@@ -28,14 +26,14 @@ import { publishTablePackageInMain, readTablePackageInMain } from './table-packa
 import { writeWorkspaceTextFileAtomicInMain } from './primer-artifact-files';
 import { relocateWorkspaceFileRefsInDb } from './workspace-relocate';
 
+let activeDb: Database.Database;
+vi.mock('./ipc/database', () => ({ getDb: () => activeDb }));
+
 vi.mock('electron', () => ({
   app: { getPath: (name: 'home' | 'userData') => identityTestPaths[name] },
 }));
 
-const notebookId = '25f50d05-6aa7-4f9d-b899-5f8d932ca0b0';
-const documentId = `ws1::${notebookId}`;
 const blockId = 'source-table';
-const sourceReference = notebookTableReference(documentId, blockId);
 const originalTable: JSONContent = {
   type: 'embed',
   attrs: {
@@ -63,6 +61,7 @@ const originalTable: JSONContent = {
 const fixtures: Awaited<ReturnType<typeof tableCommandFixture>>[] = [];
 const nativeOwners: NativeNotebookWorkingCopyOwner[] = [];
 afterEach(async () => {
+  vi.restoreAllMocks();
   await Promise.all(nativeOwners.splice(0).map((owner) => owner.close()));
   await Promise.all(fixtures.splice(0).map((f) => f.close()));
 });
@@ -73,37 +72,60 @@ function selected(content: JSONContent): JSONContent {
   return matches[0];
 }
 
-async function fixture(options: { nativeIdentityPrefix?: string } = {}) {
+async function fixture(options: { nativeIdentityPrefix?: string; managed?: boolean } = {}) {
   const f = await tableCommandFixture(options);
   fixtures.push(f);
+  activeDb = f.db;
   const root = () => f.roots[0];
+  if (options.managed) {
+    const workspaceUuid = randomUUID();
+    f.db.prepare('UPDATE workspaces SET repo_uuid=? WHERE path=?').run(workspaceUuid, root());
+    await mkdir(join(root(), '.git'));
+    await writeFile(
+      join(root(), MANAGED_WORKSPACE_MARKER),
+      JSON.stringify({ schema: 1, workspaceUuid })
+    );
+  }
   const notebookPath = () => join(root(), 'Notebook');
   const destination = () => ({
     workspaceRoot: root(),
     packageRoot: join(root(), 'Extracted table'),
   });
-  await publishNotebookPackageV2InMain(
-    {
-      workspaceRoot: root(),
-      packageRoot: notebookPath(),
-      id: notebookId,
-      title: 'Notebook',
-      sourceShape: 'new-package',
-      content: {
-        type: 'doc',
-        content: [
-          {
-            type: 'paragraph',
-            content: [{ type: 'text', text: 'Other notebook content retained.' }],
-          },
-          structuredClone(originalTable),
-        ],
-      },
+  const openNotebook = () => {
+    const { notebooks } = nativeTableNotebookProfile(f);
+    nativeOwners.push(notebooks);
+    return notebooks;
+  };
+  let notebook = openNotebook();
+  const created = await notebook.create({
+    title: 'Notebook',
+    workspaceRoot: root(),
+    requestId: randomUUID(),
+  });
+  const documentId = created.documentId;
+  const sourceReference = notebookTableReference(documentId, blockId);
+  const edited = await notebook.execute({
+    documentId,
+    expectedRevision: created.revision,
+    operation: {
+      kind: 'splice-blocks',
+      index: 0,
+      deleteCount: created.blockCount,
+      blocks: [
+        {
+          type: 'paragraph',
+          content: [{ type: 'text', text: 'Other notebook content retained.' }],
+        },
+        structuredClone(originalTable),
+      ],
     },
-    undefined,
-    f.db
-  );
-  const load = async (): Promise<NativeNotebookSource> => {
+  });
+  await notebook.execute({
+    documentId,
+    expectedRevision: edited.revision,
+    operation: { kind: 'save' },
+  });
+  const load = async () => {
     const bytesRead = new Map<string, Buffer>();
     const current = await readCanonicalNotebookPackage(
       {
@@ -133,78 +155,9 @@ async function fixture(options: { nativeIdentityPrefix?: string } = {}) {
     }
     return {
       content: new NotebookDocumentModel(current.parsed.content, current.parsed.title).content,
-      title: current.parsed.title,
-      fingerprint: contentFingerprint(current.markdown),
-      metadataRaw: await readFile(notebookPackagePaths(notebookPath()).metaPath, 'utf8'),
-      preservedPreamble: current.parsed.preservedPreamble,
-      preservedTitleProjection: current.parsed.preservedTitleProjection,
-      sourceShape: 'v2-package',
       sourceFileHashes,
     };
   };
-  let sourcePublishFailure: Error | undefined;
-  let record: NativeNotebookRecord | undefined;
-  const notebookOptions: NativeNotebookOptions = {
-    async resolve() {
-      const workspaceRoot = root();
-      const row = f.db
-        .prepare('SELECT access_mode FROM workspaces WHERE path=?')
-        .get(workspaceRoot) as { access_mode: string };
-      return {
-        documentId,
-        path: notebookPath(),
-        workspaceRoot,
-        readOnly: row.access_mode !== 'writable',
-        assertCurrent: f.options.captureWorkspace(workspaceRoot, false),
-      };
-    },
-    load,
-    async publish(scope, source, content, title) {
-      scope.assertCurrent();
-      if (sourcePublishFailure) throw sourcePublishFailure;
-      const fresh = await load();
-      if (fresh.fingerprint !== source.fingerprint)
-        throw new NativeDocumentCommandError(
-          'NOTEBOOK_EXTERNAL_CONFLICT',
-          'The source changed on disk.',
-          false
-        );
-      await publishNotebookPackageV2InMain(
-        {
-          workspaceRoot: root(),
-          packageRoot: notebookPath(),
-          id: notebookId,
-          title,
-          content,
-          sourceShape: 'v2-package',
-          existingMetadataRaw: fresh.metadataRaw,
-          expectedCanonicalFingerprint: source.fingerprint,
-          preservedPreamble: fresh.preservedPreamble,
-          preservedTitleProjection: fresh.preservedTitleProjection,
-        },
-        scope.assertCurrent,
-        f.db
-      );
-      return { source: await load() };
-    },
-    loadRecord: async () => record,
-    storeRecord: async (value) => {
-      record = structuredClone(value);
-    },
-    retainedDirty: async () => (record?.dirty ? [{ documentId, path: notebookPath() }] : []),
-    normalizePath: (path) => path,
-    prepareInsertion: async () => {
-      throw new Error('No generic source insertion used.');
-    },
-    search: async () => [],
-    list: async () => [],
-    create: async () => {
-      throw new Error('Fixture source already published.');
-    },
-  };
-  let notebook = new NativeNotebookWorkingCopyOwner(notebookOptions);
-  nativeOwners.push(notebook);
-  f.options.notebookTables = notebook.tableTransitions;
   const inspectSource = () => notebook.execute({ documentId, operation: { kind: 'inspect-copy' } });
   const request = async (requestId = randomUUID()) => ({
     kind: 'promote' as const,
@@ -224,6 +177,8 @@ async function fixture(options: { nativeIdentityPrefix?: string } = {}) {
     f,
     root,
     notebookPath,
+    documentId,
+    sourceReference,
     destination,
     load,
     inspectSource,
@@ -233,13 +188,13 @@ async function fixture(options: { nativeIdentityPrefix?: string } = {}) {
       return notebook;
     },
     failSourcePublication(error?: Error) {
-      sourcePublishFailure = error;
+      vi.restoreAllMocks();
+      if (error)
+        vi.spyOn(notebookPublication, 'publishNotebookPackageV2InMain').mockRejectedValue(error);
     },
     async restartNotebook() {
       await notebook.close();
-      notebook = new NativeNotebookWorkingCopyOwner(notebookOptions);
-      nativeOwners.push(notebook);
-      f.options.notebookTables = notebook.tableTransitions;
+      notebook = openNotebook();
     },
   };
 }
@@ -289,9 +244,9 @@ async function completed(
   expect(actual.head.id).toBe(result.table.tableId);
   expect(actual.head.aliases).toContainEqual(
     expect.objectContaining({
-      notebookId,
+      notebookId: stripWorkspaceScope(f.documentId),
       blockId,
-      legacyReference: sourceReference,
+      legacyReference: f.sourceReference,
     })
   );
   const source = selected((await f.load()).content);
@@ -322,9 +277,9 @@ describe('recoverable native table promotion', () => {
     await rm(destination.packageRoot, { recursive: true });
     await restoreSavedFileSource(f.f.db, { ...owner, destination: destination.packageRoot });
     expect((await readTablePackageInMain(destination)).headText).toBe(original.headText);
-    expect((await f.f.commands.execute({ kind: 'resolve', reference: sourceReference })).kind).toBe(
-      'resolved'
-    );
+    expect(
+      (await f.f.commands.execute({ kind: 'resolve', reference: f.sourceReference })).kind
+    ).toBe('resolved');
   });
 
   it('keeps completed extraction complete after its table moves without recreating the old destination', async () => {
@@ -468,7 +423,7 @@ describe('recoverable native table promotion', () => {
     expect((await t.load()).sourceFileHashes).toEqual(before.sourceFileHashes);
     let source = await t.inspectSource();
     source = await t.notebook.execute({
-      documentId,
+      documentId: t.documentId,
       expectedRevision: source.revision,
       operation: {
         kind: 'table',
@@ -486,7 +441,7 @@ describe('recoverable native table promotion', () => {
       'original remains writable'
     );
     await t.notebook.execute({
-      documentId,
+      documentId: t.documentId,
       expectedRevision: source.revision,
       operation: { kind: 'discard' },
     });
@@ -559,7 +514,7 @@ describe('recoverable native table promotion', () => {
     );
     const alias = await new NativeTableDocumentCommands(t.f.options).execute({
       kind: 'resolve',
-      reference: sourceReference,
+      reference: t.sourceReference,
       context: { workspaceRoot: t.root() },
     });
     expect(alias.kind).toBe('resolved');
@@ -567,7 +522,7 @@ describe('recoverable native table promotion', () => {
   });
 
   it('recovers the same intent and identity after a project folder move rather than following stale absolute paths', async () => {
-    const t = await fixture();
+    const t = await fixture({ managed: true });
     t.failSourcePublication(new Error('source cutover deliberately withheld before move'));
     await incomplete(new NativeTableDocumentCommands(t.f.options), await t.request());
     const staged = await pending(t);
@@ -575,7 +530,13 @@ describe('recoverable native table promotion', () => {
     const movedRoot = join(t.f.home, 'Moved project');
     await t.notebook.close();
     await rename(previousRoot, movedRoot);
-    t.f.db.prepare('UPDATE workspaces SET path=? WHERE path=?').run(movedRoot, previousRoot);
+    expect(
+      relinkWorkspaceRoot(
+        t.f.db,
+        { repoPath: previousRoot, selectedPath: movedRoot },
+        t.f.managedRootDir
+      ).status
+    ).toBe('relinked');
     t.f.roots[0] = movedRoot;
     t.failSourcePublication();
     await t.restartNotebook();
@@ -606,10 +567,10 @@ describe('recoverable native table promotion', () => {
       )
     );
     expect(intent.source).toMatchObject({
-      notebookId,
+      notebookId: stripWorkspaceScope(t.documentId),
       packagePath: 'Notebook',
       blockId,
-      legacyReference: sourceReference,
+      legacyReference: t.sourceReference,
       originalBlock: block,
       sourceFileHashes: original.sourceFileHashes,
     });
@@ -630,7 +591,7 @@ describe('recoverable native table promotion', () => {
     t.failSourcePublication();
     const before = await t.inspectSource();
     const changed = await t.notebook.execute({
-      documentId,
+      documentId: t.documentId,
       expectedRevision: before.revision,
       operation: {
         kind: 'table',
@@ -639,7 +600,7 @@ describe('recoverable native table promotion', () => {
       },
     });
     await t.notebook.execute({
-      documentId,
+      documentId: t.documentId,
       expectedRevision: changed.revision,
       operation: { kind: 'save' },
     });
@@ -732,7 +693,7 @@ describe('recoverable native table promotion', () => {
     expect(list.promotions[0]).toMatchObject({
       promotionId: request.requestId,
       tableId: staged.head.id,
-      sourceReference,
+      sourceReference: t.sourceReference,
       sourcePath: 'Notebook',
       destinationPath: 'Extracted table',
       state: 'pending',
@@ -756,7 +717,7 @@ describe('recoverable native table promotion', () => {
     const t = await fixture();
     const before = await t.inspectSource();
     const changed = await t.notebook.execute({
-      documentId,
+      documentId: t.documentId,
       expectedRevision: before.revision,
       operation: {
         kind: 'table',
@@ -781,7 +742,7 @@ describe('recoverable native table promotion', () => {
       data: { ...node.attrs.data, _fresh: undefined },
     });
     const clearedFresh = await t.notebook.execute({
-      documentId,
+      documentId: t.documentId,
       expectedRevision: changed.revision,
       operation: {
         kind: 'apply-steps',
@@ -791,7 +752,7 @@ describe('recoverable native table promotion', () => {
       },
     });
     const saved = await t.notebook.execute({
-      documentId,
+      documentId: t.documentId,
       expectedRevision: clearedFresh.revision,
       operation: { kind: 'save' },
     });

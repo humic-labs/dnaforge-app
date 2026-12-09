@@ -3,16 +3,12 @@
 import { randomUUID } from 'node:crypto';
 import { cp, readFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
+import { nativeTableNotebookProfile } from './__tests__/table-notebook-profile';
 import type Database from 'better-sqlite3';
 import type { JSONContent } from '@tiptap/core';
 import { afterEach, expect, it, vi } from 'vitest';
 import { tableCommandFixture, identityTestPaths } from './__tests__/table-command-fixture';
-import { createNativeNotebookWorkingCopies } from './native-notebook-working-copies';
 import type { NativeNotebookWorkingCopyOwner } from './notebook-document-owner';
-import { createWorkspaceFileRelocator } from './workspace-file-relocation';
-import { NativeDocumentDispatcher } from './native-document-dispatcher';
-import { nativeNotebookDocumentAdapter } from './native-notebook-document-adapter';
-import { NativeTableDocumentCommands } from './table-document-commands';
 import { publishTablePackageInMain, readTablePackageInMain } from './table-package';
 import { readCanonicalNotebookPackage } from '../db/notebook-package-migration';
 import { registerCatalogEntityInDb } from './catalog-entity-registration';
@@ -48,31 +44,9 @@ afterEach(async () => {
 
 function nativeProfile(fixture: Awaited<ReturnType<typeof tableCommandFixture>>) {
   activeDb = fixture.db;
-  let tables: NativeTableDocumentCommands;
-  let documents: NativeDocumentDispatcher;
-  const relocation = createWorkspaceFileRelocator({
-    db: fixture.options.db,
-    fileDocuments: () => documents,
-  });
-  const notebooks = createNativeNotebookWorkingCopies({
-    db: fixture.options.db,
-    workspaceRoots: fixture.options.workspaceRoots,
-    writableWorkspaceRoots: fixture.options.writableWorkspaceRoots,
-    captureWorkspace: fixture.options.captureWorkspace,
-    profileDirectory: () => join(fixture.userData, 'native-notebooks'),
-    tableDocuments: () => tables,
-    relocateEntityFile: (input) => relocation.relocateEntityFile(input),
-  });
-  documents = new NativeDocumentDispatcher({
-    db: fixture.options.db,
-    workspaceRoots: fixture.options.workspaceRoots,
-    ordinary: fixture.files,
-    adapters: [nativeNotebookDocumentAdapter(notebooks)],
-  });
-  owners.push(notebooks);
-  fixture.options.notebookTables = notebooks.tableTransitions;
-  tables = new NativeTableDocumentCommands(fixture.options);
-  return { notebooks, tables };
+  const profile = nativeTableNotebookProfile(fixture);
+  owners.push(profile.notebooks);
+  return profile;
 }
 
 async function canonicalNotebook(packageRoot: string) {
