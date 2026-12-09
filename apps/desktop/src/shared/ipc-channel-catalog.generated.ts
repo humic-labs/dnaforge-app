@@ -8,8 +8,6 @@
 export const STATIC_IPC_CHANNELS = [
   "app:saveAll",
   "app:saveAllDone",
-  "benchling-migration:render-validation-ready",
-  "benchling-migration:render-validation-request",
   "benchlingMigration:progressChanged",
   "benchlingMigration:subscribeProgress",
   "benchlingMigration:unsubscribeProgress",
@@ -144,7 +142,6 @@ export const STATIC_INVOKE_CHANNELS = [
 
 export const STATIC_RENDERER_SEND_CHANNELS = [
   "app:saveAllDone",
-  "benchling-migration:render-validation-ready",
   "cloudSync:replicaAppliedAck",
   "file-association:native-drop",
   "workspace:mutationAck",
@@ -153,7 +150,6 @@ export const STATIC_RENDERER_SEND_CHANNELS = [
 
 export const STATIC_MAIN_SEND_CHANNELS = [
   "app:saveAll",
-  "benchling-migration:render-validation-request",
   "benchlingMigration:progressChanged",
   "cloudSync:replicaApplied",
   "cloudSync:statusChanged",

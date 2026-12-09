@@ -35,11 +35,6 @@ import type {
   WorkspaceRendererMutationAck,
 } from './workspace-renderer-mutation';
 import type { BenchlingMigrationProgressEvent } from './benchling-migration-ipc';
-import type {
-  BenchlingMigrationRenderValidationResponseChannel,
-  MigrationRenderValidationRequest,
-  MigrationRenderValidationResponse,
-} from './benchling-migration-render-validation';
 import type { InvokeContract } from './ipc-invoke-contract.generated';
 import type { GenericEventWithoutArguments } from './generic-renderer-events';
 import type { RemoteGenomicsStatusDeliveryV1 } from './remote-genomics-ipc';
@@ -72,8 +67,7 @@ export type DynamicIpcChannel =
   | AgentToolResourceResponseChannel
   | AgentConfirmResponseChannel
   | AgentUserInputResponseChannel
-  | LargeFileImportDialogResponseChannel
-  | BenchlingMigrationRenderValidationResponseChannel;
+  | LargeFileImportDialogResponseChannel;
 type ContractEventChannel = keyof ContractEventMap<IpcContracts>;
 type ContractChannel =
   | keyof ContractInvokeMap<IpcContracts>
@@ -98,7 +92,6 @@ interface EventEntry<Args extends unknown[]> {
 
 export interface RendererSendContract {
   'file-association:native-drop': EventEntry<[path: string]>;
-  'benchling-migration:render-validation-ready': EventEntry<[ready: boolean]>;
   'app:saveAllDone': EventEntry<[requestId: string, result?: SaveAllResult]>;
   'cloudSync:replicaAppliedAck': EventEntry<[ack: WorkspaceSyncReplicaDeliveryAck]>;
   'workspace:mutationAck': EventEntry<[ack: WorkspaceRendererMutationAck]>;
@@ -109,9 +102,6 @@ export interface MainSendContract extends Record<GenericEventWithoutArguments, E
   'window:frame-tab-navigation': EventEntry<[request: FrameTabNavigationRequest]>;
   'app:saveAll': EventEntry<[requestId: string]>;
   'remoteGenomics:statusChanged': EventEntry<[delivery: RemoteGenomicsStatusDeliveryV1]>;
-  'benchling-migration:render-validation-request': EventEntry<
-    [request: MigrationRenderValidationRequest]
-  >;
   'benchlingMigration:progressChanged': EventEntry<[payload: BenchlingMigrationProgressEvent]>;
   'cloudSync:statusChanged': EventEntry<[event: WorkspaceSyncStatusEvent]>;
   'cloudSync:replicaApplied': EventEntry<[event: WorkspaceSyncReplicaLifecycleEvent]>;
@@ -159,11 +149,6 @@ export interface DynamicContract {
     direction: 'renderer-to-main';
     args: [response: LargeFileImportDialogResponse];
   };
-  'benchling-migration:render-validation-response': {
-    channel: BenchlingMigrationRenderValidationResponseChannel;
-    direction: 'renderer-to-main';
-    args: [response: MigrationRenderValidationResponse];
-  };
 }
 
 type MaybePromise<T> = T | Promise<T>;
@@ -205,9 +190,7 @@ type DynamicRendererSendEntry<C extends DynamicIpcChannel> =
           ? DynamicContract['agent:user-input:response']
           : C extends DynamicContract['workspace:large-file-import-response']['channel']
             ? DynamicContract['workspace:large-file-import-response']
-            : C extends DynamicContract['benchling-migration:render-validation-response']['channel']
-              ? DynamicContract['benchling-migration:render-validation-response']
-              : never;
+            : never;
 type RendererSendChannel = StaticRendererSendChannel | DynamicIpcChannel;
 type RendererSendEntryFor<C extends RendererSendChannel> = C extends DynamicIpcChannel
   ? DynamicRendererSendEntry<C>

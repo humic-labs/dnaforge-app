@@ -29,10 +29,6 @@ import type {
   BenchlingMigrationProgressEvent,
   BenchlingMigrationProgressSubscriptionStatus,
 } from './benchling-migration-ipc';
-import type {
-  MigrationRenderValidationRequest,
-  MigrationRenderValidationResponse,
-} from './benchling-migration-render-validation';
 import type { SaveAllResult } from './save-all-result';
 
 type RegisteredGroup = (typeof ipc.ipcContracts)[number];
@@ -109,10 +105,6 @@ interface RendererOverrides {
       callback: (event: BenchlingMigrationProgressEvent) => void,
       onStatus?: (status: BenchlingMigrationProgressSubscriptionStatus) => void
     ): () => void;
-    onRenderValidationRequest(
-      callback: (request: MigrationRenderValidationRequest) => void
-    ): () => void;
-    respondRenderValidation(requestId: string, response: MigrationRenderValidationResponse): void;
   };
   update: RegisteredPorts['update'] & {
     simulate?(...args: UpdateSimulationArguments): Promise<void>;
