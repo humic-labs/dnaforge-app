@@ -6,6 +6,10 @@ import {
 import { sha256Hex } from '../shared/sha256';
 import { createDesktopPreviewFallbacks } from './desktop-preview-fallbacks';
 import {
+  appendStoredChatMessage,
+  deleteStoredChatMessage,
+  replaceStoredMessageReferences,
+  toggleStoredConversationPin,
   INSERT_CHAT_TURN_SQL,
   INSERT_MESSAGE_ATTACHMENT_SQL,
   INSERT_MESSAGE_REFERENCE_SQL,
@@ -515,51 +519,11 @@ export const browserMockBridge: PlatformBridge = {
       await db.execute(`DELETE FROM messages WHERE conversation_id = ?`, [id]);
       await db.execute(`DELETE FROM conversations WHERE id = ?`, [id]);
     },
-    deleteMessage: async (id) => {
-      await db.execute(`DELETE FROM message_references WHERE message_id = ?`, [id]);
-      await db.execute(`DELETE FROM message_attachments WHERE message_id = ?`, [id]);
-      await db.execute(`DELETE FROM messages WHERE id = ?`, [id]);
-    },
-    toggleConversationPinned: async (id) => {
-      const rows = await db.select<Array<{ pinned: number }>>(
-        `SELECT pinned FROM conversations WHERE id = ?`,
-        [id]
-      );
-      if (rows.length === 0) return { status: 'missing', pinned: false };
-      const newPinned = rows[0].pinned === 1 ? 0 : 1;
-      const result = await db.execute(`UPDATE conversations SET pinned = ? WHERE id = ?`, [
-        newPinned,
-        id,
-      ]);
-      return {
-        status:
-          result?.changes === 1
-            ? 'updated'
-            : result?.changes === 0
-              ? 'not_applied'
-              : 'not_attested',
-        pinned: newPinned === 1,
-      };
-    },
-    addMessage: async (message) => {
-      await db.execute(
-        INSERT_MESSAGE_SQL,
-        messageInsertValues(message, message.turn_id ?? null)
-      );
-      await db.execute(`UPDATE conversations SET updated_at = ? WHERE id = ?`, [
-        Date.now(),
-        message.conversation_id,
-      ]);
-    },
-    setMessageReferences: async (messageId, referenceIds) => {
-      await db.execute(`DELETE FROM message_references WHERE message_id = ?`, [messageId]);
-      for (let i = 0; i < referenceIds.length; i++) {
-        await db.execute(
-          INSERT_MESSAGE_REFERENCE_SQL,
-          [messageId, referenceIds[i], i]
-        );
-      }
-    },
+    deleteMessage: (id) => deleteStoredChatMessage(db, id),
+    toggleConversationPinned: (id) => toggleStoredConversationPin(db, id),
+    addMessage: (message) => appendStoredChatMessage(db, message),
+    setMessageReferences: (id, refs) =>
+      replaceStoredMessageReferences(db, id, refs),
   }),
   importReview: createUnavailablePort<PlatformBridge['importReview']>(
     'Native import review is unavailable in this runtime.',

@@ -67,3 +67,51 @@ export function attachmentInsertValues(
     attachment.kind,
   ];
 }
+
+interface ChatRecordDatabase {
+  execute(sql: string, params: (string | number | null)[]): Promise<{ changes: number }>;
+  select<T>(sql: string, params: (string | number | null)[]): Promise<T>;
+}
+
+export async function toggleStoredConversationPin(db: ChatRecordDatabase, id: string) {
+  const rows = await db.select<Array<{ pinned: number }>>(
+    'SELECT pinned FROM conversations WHERE id = ?',
+    [id]
+  );
+  if (!rows.length) return { status: 'missing', pinned: false } as const;
+  const pinned = rows[0].pinned !== 1;
+  const result = await db.execute('UPDATE conversations SET pinned = ? WHERE id = ?', [
+    Number(pinned),
+    id,
+  ]);
+  return {
+    status:
+      result?.changes === 1 ? 'updated' : result?.changes === 0 ? 'not_applied' : 'not_attested',
+    pinned,
+  } as const;
+}
+
+export async function appendStoredChatMessage(db: ChatRecordDatabase, message: ChatMessageIpcRow) {
+  await db.execute(INSERT_MESSAGE_SQL, messageInsertValues(message, message.turn_id ?? null));
+  await db.execute('UPDATE conversations SET updated_at = ? WHERE id = ?', [
+    Date.now(),
+    message.conversation_id,
+  ]);
+}
+
+export async function replaceStoredMessageReferences(
+  db: ChatRecordDatabase,
+  messageId: string,
+  referenceIds: string[]
+) {
+  await db.execute('DELETE FROM message_references WHERE message_id = ?', [messageId]);
+  for (const [position, referenceId] of referenceIds.entries()) {
+    await db.execute(INSERT_MESSAGE_REFERENCE_SQL, [messageId, referenceId, position]);
+  }
+}
+
+export async function deleteStoredChatMessage(db: ChatRecordDatabase, id: string) {
+  await db.execute('DELETE FROM message_references WHERE message_id = ?', [id]);
+  await db.execute('DELETE FROM message_attachments WHERE message_id = ?', [id]);
+  await db.execute('DELETE FROM messages WHERE id = ?', [id]);
+}
