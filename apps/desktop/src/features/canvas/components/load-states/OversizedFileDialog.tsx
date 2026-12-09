@@ -15,12 +15,30 @@ interface OversizedFileDialogProps {
   onCancel: () => void;
 }
 
-export function OversizedFileDialog({
-  fileName,
-  sizeBytes,
-  onConfirm,
-  onCancel,
-}: OversizedFileDialogProps) {
+interface OversizedFileBlockProps {
+  fileName: string;
+  sizeBytes: number;
+  onDismiss: () => void;
+}
+
+export function OversizedFileDialog(props: OversizedFileDialogProps) {
+  return <FileSizeDialog kind="warn" {...props} />;
+}
+
+export function OversizedFileBlock(props: OversizedFileBlockProps) {
+  return <FileSizeDialog kind="block" {...props} />;
+}
+
+function FileSizeDialog(
+  props:
+    | ({ kind: 'warn' } & OversizedFileDialogProps)
+    | ({ kind: 'block' } & OversizedFileBlockProps)
+) {
+  const warn = props.kind === 'warn';
+  const onCancel = warn ? props.onCancel : props.onDismiss;
+  const onConfirm = warn ? props.onConfirm : props.onDismiss;
+  const id = warn ? 'oversized-file-dialog' : 'oversized-file-block';
+  const titleId = `${id}-title`;
   const presentationOverlay = usePresentationOverlay('modal');
   const presentationEvents = usePresentationListener(presentationOverlay.scope);
 
@@ -59,7 +77,7 @@ export function OversizedFileDialog({
     <div
       ref={presentationOverlay.bindRef(undefined, '0')}
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
-      data-testid="oversized-file-dialog"
+      data-testid={id}
     >
       <PresentationScopeContext.Provider value={presentationOverlay.scope}>
         <div
@@ -67,32 +85,38 @@ export function OversizedFileDialog({
           className="bg-bg border border-border rounded-lg shadow-xl max-w-md w-full mx-4"
           role="dialog"
           aria-modal="true"
-          aria-labelledby="oversized-file-dialog-title"
+          aria-labelledby={titleId}
         >
           <div className="px-4 py-3 border-b border-border">
-            <h2 id="oversized-file-dialog-title" className="text-sm font-medium text-fg">
-              Open this large file?
+            <h2 id={titleId} className="text-sm font-medium text-fg">
+              {warn ? 'Open this large file?' : 'File too large to open'}
             </h2>
           </div>
           <div className="px-4 py-3 space-y-2">
             <p className="text-sm text-fg-muted">
-              <span className="font-medium text-fg">{fileName}</span> is{' '}
-              <span className="font-medium text-fg">{formatFileSize(sizeBytes)}</span>. Loading it
-              can be slow and may freeze the app while parsing.
+              <span className="font-medium text-fg">{props.fileName}</span> is{' '}
+              <span className="font-medium text-fg">{formatFileSize(props.sizeBytes)}</span>
+              {warn ? (
+                <>. Loading it can be slow and may freeze the app while parsing.</>
+              ) : (
+                <>. Streaming load for files over 256&nbsp;MB isn{"'"}t supported yet.</>
+              )}
             </p>
           </div>
           <div className="px-4 py-3 border-t border-border flex items-center justify-end gap-2">
-            <Button type="button" onClick={onCancel} data-testid="oversized-file-dialog-cancel">
-              Cancel
-            </Button>
+            {warn && (
+              <Button type="button" onClick={onCancel} data-testid="oversized-file-dialog-cancel">
+                Cancel
+              </Button>
+            )}
             <Button
               type="button"
               onClick={onConfirm}
               variant="primary"
-              data-testid="oversized-file-dialog-confirm"
+              data-testid={warn ? 'oversized-file-dialog-confirm' : 'oversized-file-block-dismiss'}
               autoFocus
             >
-              Open anyway
+              {warn ? 'Open anyway' : 'Got it'}
             </Button>
           </div>
         </div>
