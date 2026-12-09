@@ -1,6 +1,7 @@
 // @vitest-environment node
 
 import { describe, expect, it, vi } from 'vitest';
+import { WorkerEventTarget } from '../../test/fixtures/worker-events';
 
 import { BbiReaderWorkerClient } from './bbi-reader-worker-client';
 import type {
@@ -9,51 +10,17 @@ import type {
   BbiReaderWorkerResponse,
 } from './bbi-reader-worker-protocol';
 
-class FakeWorker implements BbiReaderWorkerLike {
+class FakeWorker extends WorkerEventTarget<BbiReaderWorkerResponse> implements BbiReaderWorkerLike {
   readonly requests: BbiReaderWorkerRequest[] = [];
-  private readonly messageListeners = new Set<
-    (event: MessageEvent<BbiReaderWorkerResponse>) => void
-  >();
-  private readonly failureListeners = new Map<
-    'error' | 'messageerror',
-    Set<(event: Event) => void>
-  >([
-    ['error', new Set()],
-    ['messageerror', new Set()],
-  ]);
 
   postMessage(message: BbiReaderWorkerRequest): void {
     this.requests.push(message);
   }
 
-  addEventListener(
-    type: 'message' | 'error' | 'messageerror',
-    listener: ((event: MessageEvent<BbiReaderWorkerResponse>) => void) | ((event: Event) => void)
-  ): void {
-    if (type === 'message') {
-      this.messageListeners.add(listener as (event: MessageEvent<BbiReaderWorkerResponse>) => void);
-      return;
-    }
-    this.failureListeners.get(type)?.add(listener as (event: Event) => void);
-  }
-
-  removeEventListener(
-    type: 'message' | 'error' | 'messageerror',
-    listener: ((event: MessageEvent<BbiReaderWorkerResponse>) => void) | ((event: Event) => void)
-  ): void {
-    if (type === 'message') {
-      this.messageListeners.delete(
-        listener as (event: MessageEvent<BbiReaderWorkerResponse>) => void
-      );
-      return;
-    }
-    this.failureListeners.get(type)?.delete(listener as (event: Event) => void);
-  }
-
   fail(message: string): void {
     const event = new Event('error') as ErrorEvent;
     Object.defineProperty(event, 'message', { value: message });
-    for (const listener of this.failureListeners.get('error') ?? []) listener(event);
+    this.events.dispatchEvent(event);
   }
 
   respond(
@@ -63,7 +30,7 @@ class FakeWorker implements BbiReaderWorkerLike {
     const event = new MessageEvent<BbiReaderWorkerResponse>('message', {
       data: { id, type: 'result', result },
     });
-    for (const listener of this.messageListeners) listener(event);
+    this.events.dispatchEvent(event);
   }
 }
 
