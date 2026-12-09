@@ -33,10 +33,7 @@ const panes = () =>
     .filter(([, props]) => props?.history_stage === 'pane')
     .map(([, props]) => props!);
 function held() {
-  let resolve!: (value?: unknown) => void;
-  const promise = new Promise<unknown>((yes) => {
-    resolve = yes;
-  });
+  const { promise, resolve } = Promise.withResolvers<unknown>();
   return { promise, resolve };
 }
 describe('passive actual pane commitment', () => {

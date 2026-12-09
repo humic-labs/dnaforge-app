@@ -354,10 +354,7 @@ describe('openWorkspaceFromSource local-folder compatibility', () => {
 
 describe('current project collection ownership (F22)', () => {
   function deferredRegistration() {
-    let resolve!: () => void;
-    const promise = new Promise<void>((done) => {
-      resolve = done;
-    });
+    const { promise, resolve } = Promise.withResolvers<void>();
     dbMocks.finishRegistration.mockReturnValueOnce(promise);
     return resolve;
   }
@@ -522,11 +519,8 @@ describe('landing document presentation ownership (F22)', () => {
     useWorkspaceStore.getState().clearWorkspace();
   });
   it('a newer open aborts older document preparation without rolling back either mounted root', async () => {
-    let finish!: () => void;
     let signal: AbortSignal | undefined;
-    const preparing = new Promise<void>((r) => {
-      finish = r;
-    });
+    const { promise: preparing, resolve: finish } = Promise.withResolvers<void>();
     const openFile = vi.fn(async (request: { signal?: AbortSignal }) => {
       signal = request.signal;
       await preparing;

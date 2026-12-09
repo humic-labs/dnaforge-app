@@ -274,10 +274,7 @@ describe('TabularFileViewerTab', () => {
     await writeFile(filePath, source);
     mockFile(source);
 
-    let release!: () => void;
-    const held = new Promise<void>((resolve) => {
-      release = resolve;
-    });
+    const { promise: held, resolve: release } = Promise.withResolvers<void>();
     onTestFinished(async () => {
       release();
       await waitForFileDocumentSaves(filePath);

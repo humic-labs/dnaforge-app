@@ -32,12 +32,7 @@ vi.mock('pdfjs-dist/legacy/build/pdf.mjs', () => ({
   },
 }));
 function deferred<T>() {
-  let release!: (value: T) => void;
-  let reject!: (reason: Error) => void;
-  const promise = new Promise<T>((resolve, fail) => {
-    release = resolve;
-    reject = fail;
-  });
+  const { promise, resolve: release, reject } = Promise.withResolvers<T>();
   return { promise, release, reject };
 }
 type PageDocument = ComponentProps<typeof PdfPage>['document'];

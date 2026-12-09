@@ -130,10 +130,7 @@ describe('useNotebookFileWatcher', () => {
   it.each([true, false])(
     'reports a revoked reload only if the document survives navigation (departed=%s)',
     async (departed) => {
-      let rejectReload!: (error: Error) => void;
-      const pending = new Promise<void>((_, reject) => {
-        rejectReload = reject;
-      });
+      const { promise: pending, reject: rejectReload } = Promise.withResolvers<void>();
       withWorkspaceArtifactOpen.mockReturnValueOnce(pending);
       const { result, unmount } = renderHook(() =>
         useNotebookFileWatcher({
