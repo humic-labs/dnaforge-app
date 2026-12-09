@@ -160,8 +160,9 @@ export const workspaceTools = defineRendererToolCatalog({
   },
   notebook_document: {
     name: 'notebook_document',
+    sidecarOrchestrated: true,
     description:
-      'Inspect, search and edit native notebooks through the human editor and save owner. One insert path handles entities, inspected files and tables. Saved molecular documents produce document-reference chips; coordinate files supply structure geometry. Returned documentReference or referenceId values can also be inserted directly. Internal reference links become native chips automatically. schema discovers nodes and embeds. Inspect first for the current revision.',
+      'Inspect, search, create and edit native notebook working copies without opening an editor. Human views attach to the same draft, history and save owner. One insert path handles entity references, image/structure files and tables. schema discovers native nodes and embeds; splice-blocks edits formatted content and properties. Inspect first for the current revision. Save publishes the existing native package format.',
     shape: 'app-action',
     required_capabilities: ['read-workspace'],
     conditional_required_capabilities: ['write-workspace', 'create-entity'],
@@ -171,6 +172,7 @@ export const workspaceTools = defineRendererToolCatalog({
     conditionallyRequiresWorkspace: false,
     workspaceGrounding: 'always',
     exposure: { kind: 'shared' },
+    outputSchema: notebookDocumentOutputSchema,
     inputSchema: notebookDocumentSchema,
     inputSchemaOptions: notebookInputSchemaOptions,
     resolveInputAuthorization: (args) => {
@@ -190,7 +192,6 @@ export const workspaceTools = defineRendererToolCatalog({
               : ['write-workspace'],
       };
     },
-    outputSchema: notebookDocumentOutputSchema,
     execution: resultSdkRendererTool((context) => createNotebookDocumentTool(context.folders)),
   },
   workspace_projects: {
@@ -250,27 +251,41 @@ export const workspaceTools = defineRendererToolCatalog({
   },
   file_document: {
     name: 'file_document',
+    sidecarOrchestrated: true,
     description: FILE_DOCUMENT_DESCRIPTION,
-    shape: 'app-action',
+    shape: 'data-service',
     required_capabilities: ['read-workspace'],
-    conditional_required_capabilities: ['write-workspace'],
+    conditional_required_capabilities: ['write-workspace', 'read-sequences'],
     audit_required: true,
     effects: ['read-only', 'mutating'],
     requiresWorkspace: true,
     conditionallyRequiresWorkspace: false,
     workspaceGrounding: 'always',
     exposure: { kind: 'shared' },
-    inputSchema: fileDocumentSchema,
     outputSchema: fileDocumentOutputSchema,
+    inputSchema: fileDocumentSchema,
     resolveInputAuthorization: (args) => {
-      const operation = (args as { operation?: { kind?: string; command?: { kind?: string } } })
-        .operation;
+      const operation = (
+        args as {
+          operation?: { kind?: string; command?: { kind?: string; command?: { kind?: string } } };
+        }
+      ).operation;
       return {
-        additionalRequiredCapabilities:
-          operation?.kind === 'inspect' ||
-          (operation?.kind === 'table' && operation.command?.kind === 'inspect')
+        additionalRequiredCapabilities: [
+          ...(operation?.kind === 'sequence' ? (['read-sequences'] as const) : []),
+          ...(operation?.kind === 'inspect' ||
+          operation?.kind === 'list-dirty' ||
+          ((operation?.kind === 'table' ||
+            operation?.kind === 'sequence' ||
+            operation?.kind === 'notebook') &&
+            operation.command?.kind === 'inspect') ||
+          (operation?.kind === 'notebook' &&
+            (operation.command?.kind === 'schema' ||
+              (operation.command?.kind === 'table' &&
+                operation.command.command?.kind === 'inspect')))
             ? []
-            : ['write-workspace'],
+            : (['write-workspace'] as const)),
+        ],
       };
     },
     execution: resultSdkRendererTool((context) => createFileDocumentTool(context.folders)),
