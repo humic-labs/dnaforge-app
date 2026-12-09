@@ -1,8 +1,13 @@
 import { createHash } from 'node:crypto';
-import { link, lstat, mkdir, mkdtemp, open, readFile, rm } from 'node:fs/promises';
+import { mkdir, open, readFile, rm } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 
 import { requestHostedReferenceAsset } from './hosted-reference-transport';
+import {
+  assertOutputsAbsent,
+  withOutputFiles,
+  writeCreateOnlyJson,
+} from './reference-output-files';
 
 export const UCSC_REFERENCE_PACKAGE_ACQUISITION_V1 =
   'dnaforge-ucsc-reference-package-acquisition.v1' as const;
@@ -76,7 +81,6 @@ export async function acquireUcscReferencePackage(
   await mkdir(input.outputDirectory, { recursive: true, mode: 0o700 });
   const names = sourceNames(input.genomeId);
   const operationLockPath = join(input.outputDirectory, `.${input.genomeId}.acquisition.lock`);
-  await acquireOperationLock(operationLockPath);
   const finalPaths = {
     checksumManifest: join(input.outputDirectory, names.checksumManifest),
     fasta: join(input.outputDirectory, names.fasta),
@@ -85,12 +89,12 @@ export async function acquireUcscReferencePackage(
     package: join(input.outputDirectory, names.package),
     receipt: join(input.outputDirectory, names.receipt),
   };
-  let temporaryRoot: string | undefined;
-  const createdFinals = new Set<string>();
-  try {
-    await Promise.all(Object.values(finalPaths).map(assertPathAbsent));
-    const operationRoot = await mkdtemp(join(input.outputDirectory, `.${input.genomeId}.acquire-`));
-    temporaryRoot = operationRoot;
+  const busyMessage = 'UCSC acquisition is already creating this source set';
+  return withOutputFiles(operationLockPath, busyMessage, async (files) => {
+    await assertOutputsAbsent(Object.values(finalPaths), 'UCSC acquisition');
+    const operationRoot = await files.createStagingDirectory(
+      join(input.outputDirectory, `.${input.genomeId}.acquire-`)
+    );
     const temporaryPaths = Object.fromEntries(
       Object.entries(finalPaths).map(([key, path]) => [key, join(operationRoot, basename(path))])
     ) as Record<keyof typeof finalPaths, string>;
@@ -152,8 +156,7 @@ export async function acquireUcscReferencePackage(
       'package',
       'receipt',
     ] as const) {
-      await link(temporaryPaths[key], finalPaths[key]);
-      createdFinals.add(finalPaths[key]);
+      await files.publish(temporaryPaths[key], finalPaths[key]);
     }
     return {
       packagePath: finalPaths.package,
@@ -165,13 +168,7 @@ export async function acquireUcscReferencePackage(
       },
       receipt,
     };
-  } catch (error) {
-    await Promise.all([...createdFinals].map((path) => rm(path, { force: true })));
-    throw error;
-  } finally {
-    if (temporaryRoot) await rm(temporaryRoot, { recursive: true, force: true });
-    await rm(operationLockPath, { force: true });
-  }
+  });
 }
 
 export function parseAcquireUcscReferencePackageCli(
@@ -362,47 +359,10 @@ export function requireUcscManifestMd5(manifest: string, fileName: string): stri
   throw new Error(`UCSC checksum manifest has no exact entry for ${fileName}.`);
 }
 
-async function acquireOperationLock(path: string): Promise<void> {
-  try {
-    const handle = await open(path, 'wx', 0o600);
-    try {
-      await handle.writeFile(`${process.pid}\n`, 'utf8');
-      await handle.sync();
-    } finally {
-      await handle.close();
-    }
-  } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === 'EEXIST') {
-      throw new Error(`UCSC acquisition is already creating this source set: ${path}`);
-    }
-    throw error;
-  }
-}
-
-async function writeCreateOnlyJson(path: string, value: unknown): Promise<void> {
-  const handle = await open(path, 'wx', 0o600);
-  try {
-    await handle.writeFile(`${JSON.stringify(value, null, 2)}\n`, 'utf8');
-    await handle.sync();
-  } finally {
-    await handle.close();
-  }
-}
-
 async function hashFile(
   path: string
 ): Promise<{ readonly sha256: string; readonly byteLength: number }> {
   const bytes = await readFile(path);
   if (bytes.byteLength === 0) throw new Error(`File is empty: ${basename(path)}`);
   return { sha256: createHash('sha256').update(bytes).digest('hex'), byteLength: bytes.byteLength };
-}
-
-async function assertPathAbsent(path: string): Promise<void> {
-  try {
-    await lstat(path);
-  } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return;
-    throw error;
-  }
-  throw new Error(`UCSC acquisition output already exists: ${path}`);
 }

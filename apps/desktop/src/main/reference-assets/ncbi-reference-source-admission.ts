@@ -24,6 +24,7 @@ import {
   writePrimaryFastaSnapshot,
   writePrimaryGff3Snapshot,
 } from './ncbi-reference-primary-snapshot';
+import { assertOutputsAbsent } from './reference-output-files';
 
 export const NCBI_REFERENCE_SOURCE_ADMISSION_V1 =
   'dnaforge-ncbi-reference-source-admission.v1' as const;
@@ -97,7 +98,7 @@ export async function admitNcbiReferenceSource(
   const fastaPath = join(input.outputDirectory, fastaFileName);
   const gff3Path = join(input.outputDirectory, gff3FileName);
   const candidatePath = join(input.outputDirectory, candidateFileName);
-  await Promise.all([fastaPath, gff3Path, candidatePath].map(assertPathAbsent));
+  await assertOutputsAbsent([fastaPath, gff3Path, candidatePath], 'NCBI source admission');
 
   const temporaryRoot = await mkdtemp(join(input.outputDirectory, `.${receipt.accession}.admit-`));
   const createdFinals = new Set<string>();
@@ -591,14 +592,4 @@ async function assertPlainFile(path: string, label: string): Promise<void> {
   if (!info.isFile() || info.isSymbolicLink()) {
     throw new Error(`${label} must be a regular non-symlink file.`);
   }
-}
-
-async function assertPathAbsent(path: string): Promise<void> {
-  try {
-    await lstat(path);
-  } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return;
-    throw error;
-  }
-  throw new Error(`NCBI source admission output already exists: ${path}`);
 }
