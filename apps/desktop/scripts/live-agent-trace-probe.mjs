@@ -1,12 +1,14 @@
 #!/usr/bin/env node
 
 import { randomUUID } from 'node:crypto';
+import { createRequire } from 'node:module';
 import { cwd, exit } from 'node:process';
 import { CdpClient, findPageTarget, getWebSocketImpl } from './lib/local-page-probe.mjs';
 
 const DEFAULT_CDP_URL = 'http://127.0.0.1:9230';
 const VALID_TRANSPORTS = new Set(['codex-sdk', 'claude-agent-sdk']);
-const WebSocketImpl = getWebSocketImpl();
+const require = createRequire(import.meta.url);
+const WebSocketImpl = getWebSocketImpl(() => require('ws'));
 
 function parseArgs(argv) {
   const options = {

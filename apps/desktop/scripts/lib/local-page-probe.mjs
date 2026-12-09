@@ -3,10 +3,10 @@ import { exit } from 'node:process';
 
 const require = createRequire(import.meta.url);
 
-export function getWebSocketImpl() {
+export function getWebSocketImpl(loadFallback = () => require('ws')) {
   if (globalThis.WebSocket) return globalThis.WebSocket;
   try {
-    return require('ws');
+    return loadFallback();
   } catch {
     throw new Error(
       'No WebSocket implementation available. Install ws or run on Node with WebSocket.'
