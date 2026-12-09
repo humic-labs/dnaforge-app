@@ -1,7 +1,8 @@
+import { createPublicationQueue } from '../shared/publication-queue';
 import { stripTrailingSep } from '@waypoint/scientific-artifacts/shared/path-boundary';
 
 const inFlightByRoot = new Map<string, Set<Promise<unknown>>>();
-const tailByRoot = new Map<string, Promise<unknown>>();
+const queueReconcile = createPublicationQueue();
 const migratingReconcileStartByRoot = new Map<string, number>();
 let reconcileMark = 0;
 
@@ -32,19 +33,16 @@ export async function runTrackedWorkspaceReconcile<T>(
   const inFlight = inFlightByRoot.get(workspaceRoot) ?? new Set<Promise<unknown>>();
   inFlightByRoot.set(workspaceRoot, inFlight);
 
-  const ordered = options.ordered ?? true;
-  const predecessor = ordered ? (tailByRoot.get(workspaceRoot) ?? Promise.resolve()) : null;
-  const promise = predecessor
-    ? predecessor.catch(() => undefined).then(operation)
-    : Promise.resolve().then(operation);
-  if (ordered) tailByRoot.set(workspaceRoot, promise);
+  const promise =
+    options.ordered === false
+      ? Promise.resolve().then(operation)
+      : queueReconcile(workspaceRoot, operation);
   inFlight.add(promise);
   try {
     return await promise;
   } finally {
     inFlight.delete(promise);
     if (inFlight.size === 0) inFlightByRoot.delete(workspaceRoot);
-    if (tailByRoot.get(workspaceRoot) === promise) tailByRoot.delete(workspaceRoot);
   }
 }
 

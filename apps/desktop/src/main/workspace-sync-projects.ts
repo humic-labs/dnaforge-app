@@ -1,3 +1,4 @@
+import { createPublicationQueue } from '../shared/publication-queue';
 import { lstat, mkdtemp, readFile, realpath, rename, rm } from 'node:fs/promises';
 import { dirname, join, relative, sep } from 'node:path';
 import type Database from 'better-sqlite3';
@@ -236,7 +237,7 @@ class MissingLocalReplicaError extends Error {
   }
 }
 
-const workspaceProjectOpenTails = new Map<string, Promise<void>>();
+const queueProjectOpen = createPublicationQueue();
 
 async function withWorkspaceSyncDatabaseFence<T>(
   db: Database.Database,
@@ -261,24 +262,13 @@ export async function openWorkspaceSyncProject(
   db: Database.Database,
   input: OpenWorkspaceSyncProjectInput
 ): Promise<WorkspaceSyncOpenProjectResult> {
-  const previous = workspaceProjectOpenTails.get(input.remoteWorkspaceId) ?? Promise.resolve();
-  let releaseCurrent!: () => void;
-  const current = new Promise<void>((resolveCurrent) => {
-    releaseCurrent = resolveCurrent;
-  });
-  const tail = previous.then(() => current);
-  workspaceProjectOpenTails.set(input.remoteWorkspaceId, tail);
-
-  await previous;
-  try {
-    return await openWorkspaceSyncProjectSerialized(db, input);
-  } finally {
-    releaseCurrent();
-    publishWorkspaceSyncRestoreTelemetry(db);
-    if (workspaceProjectOpenTails.get(input.remoteWorkspaceId) === tail) {
-      workspaceProjectOpenTails.delete(input.remoteWorkspaceId);
+  return queueProjectOpen(input.remoteWorkspaceId, async () => {
+    try {
+      return await openWorkspaceSyncProjectSerialized(db, input);
+    } finally {
+      publishWorkspaceSyncRestoreTelemetry(db);
     }
-  }
+  });
 }
 
 async function openWorkspaceSyncProjectSerialized(
