@@ -1,3 +1,4 @@
+import { createPublicationQueue } from './publication-queue';
 import { SEQUENCE_DOCUMENT_ENTITY_TYPES } from './catalog-entity';
 import type { WorkspaceMutationRunner } from './artifact-operation-ports';
 import type { EntityColorContext } from './entity-color-family';
@@ -655,14 +656,14 @@ export function createCatalogRepository(dependencies: CatalogRepositoryDependenc
     return getConnection().registerCatalogEntity(request);
   }
 
-  const workspaceFileRegistrationTails = new Map<string, Promise<void>>();
+  const queueFileRegistration = createPublicationQueue();
 
-  async function registerWorkspaceFileOnce(
-    input: RegisterWorkspaceFileInput
-  ): Promise<DBCatalogEntity> {
-    await resolveWorkspaceId(input.workspaceRoot, input.workspaceAccess);
-    const { workspaceAccess: _workspaceAccess, mutationToken, ...request } = input;
-    return getConnection().registerWorkspaceFile(request, mutationToken);
+  function registerWorkspaceFileSerialized(input: RegisterWorkspaceFileInput) {
+    return queueFileRegistration(input.path, async () => {
+      await resolveWorkspaceId(input.workspaceRoot, input.workspaceAccess);
+      const { workspaceAccess: _workspaceAccess, mutationToken, ...request } = input;
+      return getConnection().registerWorkspaceFile(request, mutationToken);
+    });
   }
 
   async function registerWorkspaceFile(
@@ -678,28 +679,6 @@ export function createCatalogRepository(dependencies: CatalogRepositoryDependenc
       );
     }
     return registerWorkspaceFileSerialized(input);
-  }
-
-  async function registerWorkspaceFileSerialized(
-    input: RegisterWorkspaceFileInput
-  ): Promise<DBCatalogEntity> {
-    const previous = workspaceFileRegistrationTails.get(input.path) ?? Promise.resolve();
-    let unlock!: () => void;
-    const current = new Promise<void>((resolve) => {
-      unlock = resolve;
-    });
-    const tail = previous.catch(() => undefined).then(() => current);
-    workspaceFileRegistrationTails.set(input.path, tail);
-
-    await previous.catch(() => undefined);
-    try {
-      return await registerWorkspaceFileOnce(input);
-    } finally {
-      unlock();
-      if (workspaceFileRegistrationTails.get(input.path) === tail) {
-        workspaceFileRegistrationTails.delete(input.path);
-      }
-    }
   }
 
   async function bindCatalogEntityToFile(
