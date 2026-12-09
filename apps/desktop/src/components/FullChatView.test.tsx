@@ -1,6 +1,7 @@
 import { createEmptyConversationState } from '../features/ai/orchestration/chat-store-types';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { queuedChatMessage } from '../test/fixtures/queued-chat-message';
 import { blocksToMessages } from '../features/ai/orchestration/chat-projections';
 import {
   beginResolvedReferenceRootActivation,
@@ -475,48 +476,69 @@ describe('FullChatView assistant route selector', () => {
     }
   });
 
-  it('scrolls only the bounded transcript synchronously and leaves it still during composer edits', async () => {
-    mockChatState.messages = [
-      {
-        id: 'settled-assistant',
-        turnId: 'settled-turn',
-        role: 'assistant',
-        content: 'A settled answer above a draft.',
-        createdAt: 1,
-      },
-    ];
-    const { rerender } = render(
-      <FullChatView workspacePath="/workspace" conversationId="visible-conv" />
-    );
-    const scrollArea = screen.getByTestId('chat-messages-scroll');
-    const input = screen.getByTestId('ai-input');
-    Object.defineProperty(scrollArea, 'scrollHeight', { configurable: true, value: 640 });
+  it.each(['streamed', 'queued', 'saved'] as const)(
+    'holds the reading position when a %s message arrives and resumes following at the bottom',
+    async (update) => {
+      mockChatState.messages = [
+        { id: 'first', role: 'assistant', content: 'An earlier answer.', createdAt: 1 },
+      ];
+      const view = () => <FullChatView workspacePath="/workspace" conversationId="visible-conv" />;
+      const { rerender } = render(view());
+      const transcript = screen.getByTestId('chat-messages-scroll');
+      const input = screen.getByTestId('ai-input');
+      let height = 1000;
+      let top = 0;
+      Object.defineProperties(transcript, {
+        clientHeight: { value: 400 },
+        scrollHeight: { get: () => height },
+        scrollTop: {
+          get: () => top,
+          set: (value: number) => {
+            top = Math.max(0, Math.min(value, height - transcript.clientHeight));
+          },
+        },
+      });
+      const appendAnswer = (id: string) => {
+        mockChatState.messages = [
+          ...mockChatState.messages,
+          { id, role: 'assistant', content: id, createdAt: mockChatState.messages.length + 1 },
+        ];
+      };
 
-    mockChatState.messages = [
-      ...mockChatState.messages,
-      {
-        id: 'new-settled-assistant',
-        turnId: 'new-settled-turn',
-        role: 'assistant',
-        content: 'A second settled answer.',
-        createdAt: 2,
-      },
-    ];
-    rerender(<FullChatView workspacePath="/workspace" conversationId="visible-conv" />);
+      appendAnswer('Another answer');
+      rerender(view());
+      expect(transcript.scrollTop).toBe(600);
 
-    expect(scrollArea.scrollTop).toBe(640);
-    expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
+      transcript.scrollTop = 596;
+      fireEvent.scroll(transcript);
+      await act(async () => {
+        fireEvent.change(input, { target: { value: 'Line one\nLine two\nLine three' } });
+        fireEvent.change(input, { target: { value: '' } });
+      });
+      expect(transcript.scrollTop).toBe(596);
 
-    scrollArea.scrollTop = 120;
-    await act(async () => {
-      fireEvent.change(input, { target: { value: 'Line one\nLine two\nLine three' } });
-      fireEvent.change(input, { target: { value: '' } });
-      await Promise.resolve();
-    });
+      if (update === 'streamed') {
+        mockChatState.isStreaming = true;
+        mockChatState.streamingBlocks = [{ type: 'text', id: 'reply', content: 'Incoming text' }];
+      } else if (update === 'queued') {
+        mockChatState.queuedMessages = [queuedChatMessage('queued', 'Incoming text')];
+      } else {
+        appendAnswer('Incoming text');
+      }
+      height += 100;
+      rerender(view());
+      expect(screen.getByText('Incoming text')).toBeInTheDocument();
+      expect(transcript.scrollTop).toBe(596);
 
-    expect(scrollArea.scrollTop).toBe(120);
-    expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
-  });
+      transcript.scrollTop = 700;
+      fireEvent.scroll(transcript);
+      height += 100;
+      appendAnswer('Last answer');
+      rerender(view());
+      expect(transcript.scrollTop).toBe(800);
+      expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
+    }
+  );
 
   it('wires the active conversation into the extracted history surface', () => {
     mockChatState.conversations = [
