@@ -268,8 +268,8 @@ describe('main feature lifecycle', () => {
 
   it('binds the root context to the live main window variable', () => {
     const root = readFileSync(new URL('../index.ts', import.meta.url), 'utf8');
-    expect(root).toContain(
-      'const mainFeatureContext = { getMainWindow: (): BrowserWindow | null => mainWindowRef };'
+    expect(root).toMatch(
+      /const mainFeatureContext = \{\s*getMainWindow: \(\): BrowserWindow \| null => mainWindowRef,\s*isQuitting: isAppQuittingOrUpdating,\s*\};/
     );
     expect(root).not.toMatch(/register(Auth|MemoryPressure)Handlers/);
   });
