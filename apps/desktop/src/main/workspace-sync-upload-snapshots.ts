@@ -346,13 +346,9 @@ export function recordWorkspaceSyncUploadSnapshot(
 
   const staged =
     input.root && input.snapshot.bundle.schemaVersion !== 3
-      ? stageSnapshotFiles(
-          input.root,
-          input.jobId,
-          input.snapshot.bundle,
-          input.snapshot.captureFileSources,
-          input.snapshot
-        )
+      ? stageUploadDirectory(input.root, input.jobId, (files) => ({
+          envelope: stageBundleEnvelope(input.snapshot, files),
+        }))
       : {
           bundleJson: JSON.stringify({
             ...input.snapshot.bundle,
@@ -496,7 +492,9 @@ export function recordWorkspaceSyncUploadCapture(
     return restored;
   }
 
-  const staged = stageManifestCapture(input.root, input.jobId, input.snapshot);
+  const staged = stageUploadDirectory(input.root, input.jobId, (files) =>
+    stageManifestEnvelope(input.snapshot, files)
+  );
   persistUploadSnapshotMetadata(db, input, staged.bundleJson);
   return {
     ...input.snapshot,
@@ -555,49 +553,93 @@ function selectRow(db: Database.Database, jobId: string): DurableUploadSnapshotR
   );
 }
 
-function stageSnapshotFiles(
+function copyCapturedFile(source: string, target: string, path: string, size: number): void {
+  const stat = lstatSync(source);
+  if (!stat.isFile() || stat.isSymbolicLink())
+    throw new Error(`Workspace sync capture source is not a regular file: ${path}`);
+  if (stat.size !== size) throw new Error(`Workspace sync capture source size changed: ${path}`);
+  copyIndependentFileSync(source, target);
+}
+
+function createStagedFiles(files: string, directory: string) {
+  const staged = new Set<string>();
+  const descriptors: SnapshotFileDescriptor[] = [];
+  const fileSources = new Map<string, string>();
+  function stageContent(digest: string, write: (path: string) => void): string {
+    if (!staged.has(digest)) {
+      write(join(files, digest));
+      staged.add(digest);
+    }
+    return join(directory, 'files', digest);
+  }
+  function stageFile(
+    relativePath: string,
+    digest: string,
+    sizeBytes: number,
+    write: (path: string) => void,
+    encoding?: 'base64'
+  ) {
+    fileSources.set(relativePath, stageContent(digest, write));
+    descriptors.push({
+      relativePath,
+      sha256: digest,
+      sizeBytes,
+      fileName: digest,
+      ...(encoding ? { encoding } : {}),
+    });
+  }
+  return { stageContent, stageFile, descriptors, fileSources };
+}
+
+type StagedFiles = ReturnType<typeof createStagedFiles>;
+
+function stageUploadDirectory(
   root: string,
   jobId: string,
-  bundle: WorkspaceSyncBundle,
-  captureFileSources?: ReadonlyMap<string, string>,
-  metadata?: Pick<WorkspaceSyncSnapshot, 'selection' | 'excludedFiles'>
-): { bundleJson: string; fileSources: ReadonlyMap<string, string> } {
+  capture: (files: StagedFiles) => {
+    envelope: FileBackedSnapshotEnvelope | FileBackedManifestSnapshotEnvelope;
+    scientificBlobSources?: ReadonlyMap<string, string>;
+  }
+) {
   const directory = workspaceSyncUploadSnapshotDirectory(root, jobId);
   removeSnapshotDirectory(root, jobId);
   mkdirSync(root, { recursive: true, mode: 0o700 });
-  const temporaryDirectory = mkdtempSync(join(root, `.${snapshotDirectoryName(jobId)}-`));
-  const filesDirectory = join(temporaryDirectory, 'files');
-  mkdirSync(filesDirectory, { recursive: true, mode: 0o700 });
-  const descriptors: SnapshotFileDescriptor[] = [];
-  const fileSources = new Map<string, string>();
-  const seenDigests = new Set<string>();
-
+  const temporary = mkdtempSync(join(root, `.${snapshotDirectoryName(jobId)}-`));
+  const files = join(temporary, 'files');
   try {
-    for (const file of bundle.files) {
-      if (file.encoding === 'blob') {
-        throw new Error(
-          'Blob-cache snapshots must retain their immutable metadata representation.'
-        );
-      }
-      const digest = file.sha256.toLowerCase();
-      if (!DIGEST.test(digest)) {
-        throw new Error(`Workspace sync file bytes do not match ${file.relativePath}.`);
-      }
-      const fileName = digest;
-      const stagedPath = join(filesDirectory, fileName);
-      if (!seenDigests.has(fileName)) {
-        const capturedPath = captureFileSources?.get(file.relativePath);
+    mkdirSync(files, { recursive: true, mode: 0o700 });
+    const staging = createStagedFiles(files, directory);
+    const { envelope, ...sources } = capture(staging);
+    const bundleJson = JSON.stringify(envelope);
+    renameSync(temporary, directory);
+    return { bundleJson, fileSources: staging.fileSources, ...sources };
+  } catch (error) {
+    rmSync(temporary, { recursive: true, force: true });
+    throw error;
+  }
+}
+
+function stageBundleEnvelope(
+  snapshot: WorkspaceSyncSnapshot,
+  staging: StagedFiles
+): FileBackedSnapshotEnvelope {
+  const { bundle } = snapshot;
+  for (const file of bundle.files) {
+    if (file.encoding === 'blob') {
+      throw new Error('Blob-cache snapshots must retain their immutable metadata representation.');
+    }
+    const digest = file.sha256.toLowerCase();
+    if (!DIGEST.test(digest)) {
+      throw new Error(`Workspace sync file bytes do not match ${file.relativePath}.`);
+    }
+    staging.stageFile(
+      file.relativePath,
+      digest,
+      file.sizeBytes,
+      (stagedPath) => {
+        const capturedPath = snapshot.captureFileSources?.get(file.relativePath);
         if (capturedPath) {
-          const sourceStat = lstatSync(capturedPath);
-          if (!sourceStat.isFile() || sourceStat.isSymbolicLink()) {
-            throw new Error(
-              `Workspace sync capture source is not a regular file: ${file.relativePath}`
-            );
-          }
-          if (sourceStat.size !== file.sizeBytes) {
-            throw new Error(`Workspace sync capture source size changed: ${file.relativePath}`);
-          }
-          copyIndependentFileSync(capturedPath, stagedPath);
+          copyCapturedFile(capturedPath, stagedPath, file.relativePath, file.sizeBytes);
         } else {
           const bytes = Buffer.from(decodeBundleFileContent(file));
           const actualDigest = sha256Bytes(bytes);
@@ -606,37 +648,80 @@ function stageSnapshotFiles(
           }
           writeFileSync(stagedPath, bytes, { mode: 0o600 });
         }
-        seenDigests.add(fileName);
-      }
-      const sourcePath = join(directory, 'files', fileName);
-      fileSources.set(file.relativePath, sourcePath);
-      descriptors.push({
-        relativePath: file.relativePath,
-        sha256: fileName,
-        sizeBytes: file.sizeBytes,
-        fileName,
-        ...(file.encoding ? { encoding: file.encoding } : {}),
-      });
-    }
-
-    const skeleton: WorkspaceSyncBundle = {
-      ...bundle,
-      files: bundle.files.map((file) => ({ ...file, content: '' })),
-    };
-    const envelope: FileBackedSnapshotEnvelope = {
-      storageVersion: SNAPSHOT_STORAGE_VERSION,
-      selection: metadata?.selection,
-      excludedFiles: metadata?.excludedFiles,
-      bundle: skeleton,
-      files: descriptors,
-    };
-    const bundleJson = JSON.stringify(envelope);
-    renameSync(temporaryDirectory, directory);
-    return { bundleJson, fileSources };
-  } catch (error) {
-    rmSync(temporaryDirectory, { recursive: true, force: true });
-    throw error;
+      },
+      file.encoding
+    );
   }
+
+  const skeleton: WorkspaceSyncBundle = {
+    ...bundle,
+    files: bundle.files.map((file) => ({ ...file, content: '' })),
+  };
+  return {
+    storageVersion: SNAPSHOT_STORAGE_VERSION,
+    selection: snapshot.selection,
+    excludedFiles: snapshot.excludedFiles,
+    bundle: skeleton,
+    files: staging.descriptors,
+  };
+}
+
+function stageManifestEnvelope(snapshot: WorkspaceSyncUploadCapture, staging: StagedFiles) {
+  const scientific = parseWorkspaceSyncScientificHistoryMetadata(
+    snapshot,
+    createHash('sha256')
+      .update(workspaceSyncManifestHashInput(snapshot.manifest), 'utf8')
+      .digest('hex')
+  );
+  const blobSources = new Map<string, string>();
+  const lengths = new Map(
+    snapshot.manifest.files.map((file) => [file.contentSha256, file.sizeBytes])
+  );
+
+  for (const file of snapshot.manifest.files) {
+    const sourcePath = snapshot.fileSources.get(file.path);
+    if (!sourcePath) {
+      throw new Error(`Workspace sync capture source is missing: ${file.path}`);
+    }
+    const fileName = file.contentSha256.toLowerCase();
+    staging.stageFile(file.path, fileName, file.sizeBytes, (target) =>
+      copyCapturedFile(sourcePath, target, file.path, file.sizeBytes)
+    );
+  }
+
+  if (scientific) {
+    for (const blob of [scientific.scientificHistory.archive, ...scientific.scientificBlobRefs]) {
+      const digest = blob.hash.slice('sha256:'.length);
+      const previousLength = lengths.get(digest);
+      if (previousLength !== undefined && previousLength !== blob.byteLength)
+        throw new Error('Scientific upload repeats a digest with inconsistent lengths.');
+      lengths.set(digest, blob.byteLength);
+      const stagedPath = staging.stageContent(digest, (target) => {
+        const sourcePath = snapshot.scientificBlobSources?.get(blob.hash);
+        if (!sourcePath)
+          throw new Error('Scientific upload archive or historical blob is missing.');
+        const stat = lstatSync(sourcePath);
+        if (!stat.isFile() || stat.isSymbolicLink() || stat.size !== blob.byteLength)
+          throw new Error('Scientific upload has an invalid historical blob source.');
+        copyIndependentFileSync(sourcePath, target);
+      });
+      blobSources.set(blob.hash, stagedPath);
+    }
+  }
+  const envelope: FileBackedManifestSnapshotEnvelope = {
+    storageVersion: scientific
+      ? SCIENTIFIC_SNAPSHOT_STORAGE_VERSION
+      : MANIFEST_SNAPSHOT_STORAGE_VERSION,
+    workspaceUuid: snapshot.workspaceUuid,
+    manifest: snapshot.manifest,
+    selection: snapshot.selection,
+    excludedFiles: snapshot.excludedFiles,
+    excludedSummary: snapshot.excludedSummary,
+    files: staging.descriptors,
+    ...(scientific ?? {}),
+    ...(snapshot.recoveryOnly ? { recoveryOnly: snapshot.recoveryOnly } : {}),
+  };
+  return { envelope, ...(scientific ? { scientificBlobSources: blobSources } : {}) };
 }
 
 function hydrateStoredBundle(
@@ -840,105 +925,6 @@ function assertManifestCapture(snapshot: WorkspaceSyncUploadCapture): void {
     throw new Error(
       'Scientific upload has no complete durable authority or is a file-only recovery.'
     );
-}
-
-function stageManifestCapture(
-  root: string,
-  jobId: string,
-  snapshot: WorkspaceSyncUploadCapture
-): {
-  bundleJson: string;
-  fileSources: ReadonlyMap<string, string>;
-  scientificBlobSources?: ReadonlyMap<string, string>;
-} {
-  const directory = workspaceSyncUploadSnapshotDirectory(root, jobId);
-  removeSnapshotDirectory(root, jobId);
-  mkdirSync(root, { recursive: true, mode: 0o700 });
-  const temporaryDirectory = mkdtempSync(join(root, `.${snapshotDirectoryName(jobId)}-`));
-  const filesDirectory = join(temporaryDirectory, 'files');
-  mkdirSync(filesDirectory, { recursive: true, mode: 0o700 });
-  const descriptors: SnapshotFileDescriptor[] = [];
-  const fileSources = new Map<string, string>();
-  const seenDigests = new Set<string>();
-  const scientific = parseWorkspaceSyncScientificHistoryMetadata(
-    snapshot,
-    createHash('sha256')
-      .update(workspaceSyncManifestHashInput(snapshot.manifest), 'utf8')
-      .digest('hex')
-  );
-  const scientificBlobSources = new Map<string, string>();
-  const lengths = new Map(
-    snapshot.manifest.files.map((file) => [file.contentSha256, file.sizeBytes])
-  );
-
-  try {
-    for (const file of snapshot.manifest.files) {
-      const sourcePath = snapshot.fileSources.get(file.path);
-      if (!sourcePath) {
-        throw new Error(`Workspace sync capture source is missing: ${file.path}`);
-      }
-      const fileName = file.contentSha256.toLowerCase();
-      if (!seenDigests.has(fileName)) {
-        const sourceStat = lstatSync(sourcePath);
-        if (!sourceStat.isFile() || sourceStat.isSymbolicLink()) {
-          throw new Error(`Workspace sync capture source is not a regular file: ${file.path}`);
-        }
-        if (sourceStat.size !== file.sizeBytes) {
-          throw new Error(`Workspace sync capture source size changed: ${file.path}`);
-        }
-        copyIndependentFileSync(sourcePath, join(filesDirectory, fileName));
-        seenDigests.add(fileName);
-      }
-      const stagedPath = join(directory, 'files', fileName);
-      fileSources.set(file.path, stagedPath);
-      descriptors.push({
-        relativePath: file.path,
-        sha256: fileName,
-        sizeBytes: file.sizeBytes,
-        fileName,
-      });
-    }
-
-    if (scientific) {
-      for (const blob of [scientific.scientificHistory.archive, ...scientific.scientificBlobRefs]) {
-        const digest = blob.hash.slice('sha256:'.length);
-        const previousLength = lengths.get(digest);
-        if (previousLength !== undefined && previousLength !== blob.byteLength)
-          throw new Error('Scientific upload repeats a digest with inconsistent lengths.');
-        lengths.set(digest, blob.byteLength);
-        if (!seenDigests.has(digest)) {
-          const sourcePath = snapshot.scientificBlobSources?.get(blob.hash);
-          if (!sourcePath)
-            throw new Error('Scientific upload archive or historical blob is missing.');
-          const stat = lstatSync(sourcePath);
-          if (!stat.isFile() || stat.isSymbolicLink() || stat.size !== blob.byteLength)
-            throw new Error('Scientific upload has an invalid historical blob source.');
-          copyIndependentFileSync(sourcePath, join(filesDirectory, digest));
-          seenDigests.add(digest);
-        }
-        scientificBlobSources.set(blob.hash, join(directory, 'files', digest));
-      }
-    }
-    const envelope: FileBackedManifestSnapshotEnvelope = {
-      storageVersion: scientific
-        ? SCIENTIFIC_SNAPSHOT_STORAGE_VERSION
-        : MANIFEST_SNAPSHOT_STORAGE_VERSION,
-      workspaceUuid: snapshot.workspaceUuid,
-      manifest: snapshot.manifest,
-      selection: snapshot.selection,
-      excludedFiles: snapshot.excludedFiles,
-      excludedSummary: snapshot.excludedSummary,
-      files: descriptors,
-      ...(scientific ?? {}),
-      ...(snapshot.recoveryOnly ? { recoveryOnly: snapshot.recoveryOnly } : {}),
-    };
-    const bundleJson = JSON.stringify(envelope);
-    renameSync(temporaryDirectory, directory);
-    return { bundleJson, fileSources, ...(scientific ? { scientificBlobSources } : {}) };
-  } catch (error) {
-    rmSync(temporaryDirectory, { recursive: true, force: true });
-    throw error;
-  }
 }
 
 function parseUploadSnapshotMetadata(bundleJson: string, jobId: string): unknown {
