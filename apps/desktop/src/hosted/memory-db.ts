@@ -35,6 +35,7 @@ import {
 import { FASTA_KIND_DECLARATION_EVENT } from '../shared/fasta-kind';
 import {
   planCatalogEntityRegistration,
+  workspaceFileCatalogRegistration,
   type CatalogEntityRegistrationRequest,
   type CatalogEntityRow,
   type CatalogWorkspaceFileRegistrationRequest,
@@ -1237,18 +1238,7 @@ export function createHostedMemoryDb(
             ? existing
             : planHostedCatalogEntity({
                 id: existing?.id,
-                type: input.entityType ?? (input.fileKind === 'folder' ? 'folder' : 'file'),
-                name: input.name ?? input.path.split('/').pop()!,
-                locator: `file://${input.path}`,
-                storageType: 'file',
-                workspaceRoot: input.workspaceRoot,
-                preserveExistingName: true,
-                metadata: {
-                  ...input.metadata,
-                  path: input.path,
-                  relativePath: pathRelativeToBoundary(input.path, input.workspaceRoot),
-                  fileKind: input.fileKind ?? 'file',
-                },
+                ...workspaceFileCatalogRegistration(input),
               });
         const plan = planCatalogMemoryFileBinding(
           { ...input, entityId: row.id },

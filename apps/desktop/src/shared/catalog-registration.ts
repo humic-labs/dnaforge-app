@@ -1,3 +1,4 @@
+import { pathRelativeToBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { hasWorkspaceScope, scopedProjectionId } from './workspace-scoped-identity';
 import { CATALOG_ENTITY_TYPES, type CatalogEntityType } from './catalog-entity';
 import { REGISTRY_ARTIFACT_SEARCH_PROJECTION_KEY } from '@waypoint/scientific-artifacts/shared/registry-file-types';
@@ -177,6 +178,30 @@ export interface CatalogWorkspaceFileRegistrationRequest {
   modifiedAt?: number | null;
   metadata?: Record<string, unknown> | null;
 }
+
+export function workspaceFileCatalogRegistration(
+  input: CatalogWorkspaceFileRegistrationRequest,
+  basename: (path: string) => string = (path) => path.split('/').pop()!,
+  binding?: { type: CatalogEntityType; file_kind: string }
+): CatalogEntityRegistrationRequest {
+  return {
+    type: binding?.type ?? input.entityType ?? (input.fileKind === 'folder' ? 'folder' : 'file'),
+    name: input.name ?? basename(input.path),
+    locator: `file://${input.path}`,
+    storageType: 'file',
+    workspaceRoot: input.workspaceRoot,
+    preserveExistingName: true,
+    metadata: {
+      ...input.metadata,
+      path: input.path,
+      relativePath: input.workspaceRoot
+        ? pathRelativeToBoundary(input.path, input.workspaceRoot)
+        : null,
+      fileKind: binding?.file_kind ?? input.fileKind ?? 'file',
+    },
+  };
+}
+
 
 export type CatalogFileFingerprint = Pick<
   import('./catalog-binding').CatalogFileBindingRow,

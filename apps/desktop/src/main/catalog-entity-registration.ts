@@ -1,7 +1,6 @@
 import type Database from 'better-sqlite3';
 import { workspaceScopeKey } from '../shared/workspace-scoped-identity';
 import { basename } from 'node:path';
-import { pathRelativeToBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import {
   ADOPT_OBJECT_UUID_SQL,
   parseCatalogFileBindingRequest,
@@ -18,6 +17,7 @@ import { recordInitialFastaKindDeclarationInDb } from './fasta-kind-authority';
 import {
   parseCatalogEntityRegistration,
   planCatalogEntityRegistration,
+  workspaceFileCatalogRegistration,
   type CatalogEntityRegistrationRequest,
   type CatalogEntityRow,
   type CatalogWorkspaceFileRegistrationRequest,
@@ -176,23 +176,7 @@ export function registerWorkspaceFileInDb(
     const fileKind = boundKind?.file_kind ?? input.fileKind ?? 'file';
     const row = persistCatalogEntityInDb(
       db,
-      {
-        type:
-          boundKind?.type ?? input.entityType ?? (input.fileKind === 'folder' ? 'folder' : 'file'),
-        name: input.name ?? basename(input.path),
-        locator: `file://${input.path}`,
-        storageType: 'file',
-        workspaceRoot: input.workspaceRoot,
-        preserveExistingName: true,
-        metadata: {
-          ...input.metadata,
-          path: input.path,
-          relativePath: input.workspaceRoot
-            ? pathRelativeToBoundary(input.path, input.workspaceRoot)
-            : null,
-          fileKind,
-        },
-      },
+      workspaceFileCatalogRegistration(input, basename, boundKind),
       false
     );
     bindCatalogEntityFileInDb(
