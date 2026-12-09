@@ -17,17 +17,7 @@ function stubMenuWidth(width: number) {
       if (this.getAttribute('role') !== 'listbox') return original.call(this);
       const left = Number.parseFloat(this.style.left) || 0;
       const top = Number.parseFloat(this.style.top) || 0;
-      return {
-        x: left,
-        y: top,
-        top,
-        bottom: top + 100,
-        left,
-        right: left + width,
-        width,
-        height: 100,
-        toJSON: () => ({}),
-      };
+      return new DOMRect(left, top, width, 100);
     });
   return () => rect.mockRestore();
 }

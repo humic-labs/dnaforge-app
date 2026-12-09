@@ -4,17 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ActionMenu, type ActionMenuEntry } from './ActionMenu';
 
 beforeEach(() => {
-  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
-    x: 100,
-    y: 100,
-    left: 100,
-    right: 220,
-    top: 100,
-    bottom: 128,
-    width: 120,
-    height: 28,
-    toJSON: () => ({}),
-  });
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(100, 100, 120, 28));
 });
 
 afterEach(() => vi.restoreAllMocks());

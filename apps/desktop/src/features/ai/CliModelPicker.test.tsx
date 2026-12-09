@@ -4,17 +4,7 @@ import { CliModelPicker } from './CliModelPicker';
 
 let rectSpy: ReturnType<typeof vi.spyOn> | undefined;
 beforeEach(() => {
-  rectSpy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
-    top: 400,
-    bottom: 420,
-    left: 100,
-    right: 200,
-    width: 100,
-    height: 20,
-    x: 100,
-    y: 400,
-    toJSON: () => ({}),
-  } as DOMRect);
+  rectSpy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(100, 400, 100, 20));
 });
 afterEach(() => rectSpy?.mockRestore());
 

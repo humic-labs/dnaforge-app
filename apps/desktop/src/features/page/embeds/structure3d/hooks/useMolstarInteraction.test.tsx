@@ -732,17 +732,7 @@ describe('useMolstarInteraction ligand loci boundary', () => {
 
   it('classifies DOM canvas points through MolStar picking instead of DOM target guesses', () => {
     const canvas = document.createElement('canvas');
-    vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue({
-      left: 50,
-      top: 80,
-      width: 200,
-      height: 100,
-      right: 250,
-      bottom: 180,
-      x: 50,
-      y: 80,
-      toJSON: () => ({}),
-    } as DOMRect);
+    vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue(new DOMRect(50, 80, 200, 100));
     const identify = vi.fn(() => ({ id: { objectId: 1, groupId: 2, instanceId: 3 } }));
     const getLoci = vi.fn(() => ({ loci: proteinLoci() }));
     const plugin = {

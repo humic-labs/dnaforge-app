@@ -80,17 +80,7 @@ describe('FileContextMenu', () => {
         .mockImplementation(function (this: HTMLElement) {
           const left = Number.parseFloat(this.style.left) || 0;
           const top = Number.parseFloat(this.style.top) || 0;
-          return {
-            x: left,
-            y: top,
-            left,
-            top,
-            right: left + 200,
-            bottom: top + 300,
-            width: 200,
-            height: 300,
-            toJSON: () => ({}),
-          };
+          return new DOMRect(left, top, 200, 300);
         });
       try {
         render(fileMenu());
