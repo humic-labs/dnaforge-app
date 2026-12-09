@@ -2,55 +2,29 @@
 import { heldVoidPromise } from '../test/fixtures/held-promise';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { useWorkspace } from './useWorkspace';
+import { savedSetting } from '../main/__tests__/settings-panel-database';
+import { WORKSPACE_PATH_KEY, useWorkspace } from './useWorkspace';
 import { useWorkspaceStore } from '../stores/workspaceStore';
 
 const ports = vi.hoisted(() => ({
-  read: vi.fn(),
-  projects: vi.fn(),
   write: vi.fn(),
-  remove: vi.fn(),
   ensure: vi.fn(),
-  persisted: null as string | null,
 }));
-vi.mock('../db', () => {
-  const settings = { key: 'key' };
+vi.mock('../platform', async () => {
+  const { db } = await import('../main/__tests__/settings-panel-database');
   return {
-    settings,
-    workspaces: { path: 'path', archivedAt: 'archivedAt', trashedAt: 'trashedAt' },
-    db: {
-      select: () => ({
-        from: (table: unknown) => ({
-          where: () => (table === settings ? ports.read() : ports.projects()),
-        }),
-      }),
-      insert: () => ({
-        values: ({ value }: { value: string }) => ({
-          onConflictDoUpdate: async () => {
-            await ports.write(value);
-            ports.persisted = value;
-          },
-        }),
-      }),
-      delete: () => ({
-        where: async () => {
-          await ports.remove();
-          ports.persisted = null;
+    platform: () => ({
+      db: {
+        select: db.select,
+        ensureWorkspaceOwner: ports.ensure,
+        execute: async (sql: string, parameters: unknown[]) => {
+          if (sql.startsWith('INSERT')) await ports.write();
+          return db.execute(sql, parameters);
         },
-      }),
-    },
+      },
+    }),
   };
 });
-vi.mock('../db/connection', async () => ({ db: (await import('../db')).db }));
-vi.mock('../db/schema', async () => {
-  const { settings, workspaces } = await import('../db');
-  return { settings, workspaces };
-});
-
-vi.mock('drizzle-orm', () => ({ and: vi.fn(), eq: vi.fn(), isNull: vi.fn() }));
-vi.mock('../platform', () => ({
-  platform: () => ({ db: { ensureWorkspaceOwner: ports.ensure } }),
-}));
 vi.mock('../utils/environment', () => ({
   isBrowserOnly: () => false,
   isHostedBrowserRuntime: () => false,
@@ -63,12 +37,8 @@ function deferred() {
 describe('workspace session authority', () => {
   beforeEach(() => {
     vi.resetAllMocks();
-    ports.persisted = null;
-    ports.read.mockResolvedValue([]);
-    ports.projects.mockResolvedValue([]);
     ports.ensure.mockResolvedValue(1);
     ports.write.mockResolvedValue(undefined);
-    ports.remove.mockResolvedValue(undefined);
     useWorkspaceStore.getState().clearWorkspace();
   });
 
@@ -83,7 +53,7 @@ describe('workspace session authority', () => {
     expect(useWorkspaceStore.getState().folders.map((folder) => folder.path)).toContain(
       '/project/a'
     );
-    expect(ports.persisted).toBe('/project/a');
+    expect(savedSetting(WORKSPACE_PATH_KEY)).toEqual({ value: '/project/a' });
   });
 
   it('settles a delayed activation before the newer clear persistence', async () => {
@@ -105,7 +75,7 @@ describe('workspace session authority', () => {
       await Promise.all([activation, cleared]);
     });
     expect(first.result.current.path).toBeNull();
-    expect(ports.persisted).toBeNull();
+    expect(savedSetting(WORKSPACE_PATH_KEY)).toBeUndefined();
   });
 
   it('removing a root retires its pending activation without resurrecting it', async () => {
@@ -124,7 +94,7 @@ describe('workspace session authority', () => {
       write.resolve();
       await activation;
     });
-    await waitFor(() => expect(ports.persisted).toBeNull());
+    await waitFor(() => expect(savedSetting(WORKSPACE_PATH_KEY)).toBeUndefined());
     expect(first.result.current.path).toBeNull();
     expect(useWorkspaceStore.getState().folders).toEqual([]);
   });

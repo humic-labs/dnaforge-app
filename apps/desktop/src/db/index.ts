@@ -17,7 +17,6 @@ import {
 } from '../shared/agent-attachments';
 import type { AgentStructuredOutputReceipt } from '../shared/agent-structured-output';
 export { getSetting, setSetting } from './settings';
-export { db } from './connection';
 
 export function getConnection(): ReturnType<typeof platform>['db'] {
   return platform().db;
@@ -528,7 +527,7 @@ export async function getPrimers(limit: number = 100): Promise<DBPrimerSummary[]
   );
 }
 
-export * from './schema';
+export type * from './schema';
 export * from './sequence-identity';
 export * from './workspace-catalog';
 export * from './project-memory-projection';

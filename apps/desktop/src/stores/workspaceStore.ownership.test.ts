@@ -7,21 +7,9 @@ vi.mock('../utils/environment', () => ({
   isHostedBrowserRuntime: () => false,
 }));
 vi.mock('../platform', () => ({ platform: () => ({ fs, db: { ensureWorkspaceOwner: ensure } }) }));
-vi.mock('../db', () => ({
-  db: {
-    delete: () => ({ where: async () => {} }),
-    insert: () => ({ values: () => ({ onConflictDoUpdate: async () => {} }) }),
-  },
-  settings: { key: 'key' },
-  workspaces: { path: 'path', archivedAt: 'archivedAt', trashedAt: 'trashedAt' },
+vi.mock('../db/workspace-selection', () => ({
+  persistSelectedWorkspacePath: async () => {},
 }));
-vi.mock('../db/connection', async () => ({ db: (await import('../db')).db }));
-vi.mock('../db/schema', async () => {
-  const { settings, workspaces } = await import('../db');
-  return { settings, workspaces };
-});
-
-vi.mock('drizzle-orm', () => ({ and: vi.fn(), eq: vi.fn(), isNull: vi.fn() }));
 function delayed() {
   let finish!: (value: string) => void;
   const promise = new Promise<string>((resolve) => {

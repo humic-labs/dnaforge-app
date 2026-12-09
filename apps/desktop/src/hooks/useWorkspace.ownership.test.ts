@@ -10,29 +10,12 @@ const ports = vi.hoisted(() => ({
   remove: vi.fn(),
   ensure: vi.fn(),
 }));
-vi.mock('../db', () => {
-  const settings = { key: 'key' };
-  return {
-    settings,
-    workspaces: { path: 'path', archivedAt: 'archivedAt', trashedAt: 'trashedAt' },
-    db: {
-      select: () => ({
-        from: (table: unknown) => ({
-          where: () => (table === settings ? ports.read() : ports.projects()),
-        }),
-      }),
-      insert: () => ({ values: () => ({ onConflictDoUpdate: ports.write }) }),
-      delete: () => ({ where: ports.remove }),
-    },
-  };
-});
-vi.mock('../db/connection', async () => ({ db: (await import('../db')).db }));
-vi.mock('../db/schema', async () => {
-  const { settings, workspaces } = await import('../db');
-  return { settings, workspaces };
-});
-
-vi.mock('drizzle-orm', () => ({ and: vi.fn(), eq: vi.fn(), isNull: vi.fn() }));
+vi.mock('../db/workspace-selection', () => ({
+  readSelectedWorkspacePath: ports.read,
+  findActiveWorkspacePath: ports.projects,
+  persistSelectedWorkspacePath: (path: string | null) =>
+    path === null ? ports.remove() : ports.write(path),
+}));
 vi.mock('../platform', () => ({
   platform: () => ({ db: { ensureWorkspaceOwner: ports.ensure } }),
 }));
@@ -48,7 +31,7 @@ describe('active workspace request ownership', () => {
       folders: [],
       workspaceSelection: { phase: 'uninitialized', path: null, error: null },
     });
-    ports.projects.mockResolvedValue([{ path: '/old-project' }]);
+    ports.projects.mockResolvedValue('/old-project');
     ports.write.mockResolvedValue(undefined);
     ports.remove.mockResolvedValue(undefined);
     ports.ensure.mockResolvedValue(undefined);
@@ -56,7 +39,7 @@ describe('active workspace request ownership', () => {
   it.each(['activate', 'clear', 'failure'] as const)(
     'retires initialization after %s',
     async (action) => {
-      const read = Promise.withResolvers<{ value: string }[]>();
+      const read = Promise.withResolvers<string | null>();
       ports.read.mockReturnValue(read.promise);
       const { result } = renderHook(() => useWorkspace());
       await act(async () => {
@@ -65,7 +48,7 @@ describe('active workspace request ownership', () => {
       });
       await act(async () => {
         if (action === 'failure') read.reject(new Error('old startup failure'));
-        else read.resolve([{ value: '/old-project' }]);
+        else read.resolve('/old-project');
       });
       expect(result.current.path).toBe(action === 'clear' ? null : '/new-project');
       expect(result.current.loading).toBe(false);
@@ -73,8 +56,8 @@ describe('active workspace request ownership', () => {
     }
   );
   it('does not delete the current setting when retired project validation returns missing', async () => {
-    const validation = Promise.withResolvers<{ path: string }[]>();
-    ports.read.mockResolvedValue([{ value: '/old-project' }]);
+    const validation = Promise.withResolvers<string | null>();
+    ports.read.mockResolvedValue('/old-project');
     ports.projects.mockReturnValue(validation.promise);
     const { result } = renderHook(() => useWorkspace());
     await act(async () => {
@@ -85,7 +68,7 @@ describe('active workspace request ownership', () => {
       await result.current.setWorkspacePath('/new-project');
     });
     await act(async () => {
-      validation.resolve([]);
+      validation.resolve(null);
     });
     expect(ports.remove).not.toHaveBeenCalled();
     expect(result.current.path).toBe('/new-project');

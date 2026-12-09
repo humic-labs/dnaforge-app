@@ -11,8 +11,8 @@ type WorkspaceState = ReturnType<WorkspaceStore['getState']>;
 
 const appTestMocks = vi.hoisted(() => ({
   workspaceOwner: null as WorkspaceStore | null,
-  readWorkspaceSelection: vi.fn().mockResolvedValue([]),
-  readWorkspaceOwners: vi.fn().mockResolvedValue([]),
+  readWorkspaceSelection: vi.fn().mockResolvedValue(null),
+  readWorkspaceOwners: vi.fn().mockResolvedValue(null),
   writeWorkspaceSelection: vi.fn(),
   persistedWorkspacePath: null as string | null,
   addFolder: vi.fn(),
@@ -110,43 +110,18 @@ const mockCreateDesign = appTestMocks.createDesign;
 const mockCreateNotebookArtifactFile = appTestMocks.createNotebookArtifactFile;
 const mockCreateDesignArtifactFile = appTestMocks.createDesignArtifactFile;
 
-vi.mock('./db', () => {
-  const settings = { key: 'key' };
-  return {
-    getSetting: vi.fn().mockResolvedValue(null),
-    setSetting: vi.fn().mockResolvedValue(undefined),
-    db: {
-      select: vi.fn(() => ({
-        from: vi.fn((table: unknown) => ({
-          where: () =>
-            table === settings
-              ? appTestMocks.readWorkspaceSelection()
-              : appTestMocks.readWorkspaceOwners(),
-        })),
-      })),
-      insert: vi.fn(() => ({
-        values: ({ value }: { value: string }) => ({
-          onConflictDoUpdate: async () => {
-            appTestMocks.writeWorkspaceSelection(value);
-            appTestMocks.persistedWorkspacePath = value;
-          },
-        }),
-      })),
-      delete: vi.fn().mockReturnValue({
-        where: vi.fn(async () => {
-          appTestMocks.persistedWorkspacePath = null;
-        }),
-      }),
-    },
-    settings,
-    workspaces: { path: 'path', archivedAt: 'archivedAt', trashedAt: 'trashedAt' },
-  };
-});
-vi.mock('./db/connection', async () => ({ db: (await import('./db')).db }));
-vi.mock('./db/schema', async () => {
-  const { settings, workspaces } = await import('./db');
-  return { settings, workspaces };
-});
+vi.mock('./db', () => ({
+  getSetting: vi.fn().mockResolvedValue(null),
+  setSetting: vi.fn().mockResolvedValue(undefined),
+}));
+vi.mock('./db/workspace-selection', () => ({
+  readSelectedWorkspacePath: appTestMocks.readWorkspaceSelection,
+  findActiveWorkspacePath: appTestMocks.readWorkspaceOwners,
+  persistSelectedWorkspacePath: async (path: string | null) => {
+    if (path !== null) appTestMocks.writeWorkspaceSelection(path);
+    appTestMocks.persistedWorkspacePath = path;
+  },
+}));
 
 vi.mock('./platform', () => ({
   platform: vi.fn(() => ({
@@ -263,12 +238,6 @@ vi.mock('./lib/analytics', async () => {
     subscribeAnalyticsCaptureReady: vi.fn(() => () => {}),
   };
 });
-
-vi.mock('drizzle-orm', () => ({
-  eq: vi.fn(),
-  and: vi.fn(),
-  isNull: vi.fn(),
-}));
 
 vi.mock('@waypoint/workspace-editor', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@waypoint/workspace-editor')>()),
@@ -958,8 +927,8 @@ describe('App', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     appTestMocks.workspaceOwner = null;
-    appTestMocks.readWorkspaceSelection.mockResolvedValue([]);
-    appTestMocks.readWorkspaceOwners.mockResolvedValue([]);
+    appTestMocks.readWorkspaceSelection.mockResolvedValue(null);
+    appTestMocks.readWorkspaceOwners.mockResolvedValue(null);
     appTestMocks.persistedWorkspacePath = null;
     vi.mocked(isBrowserOnly).mockReturnValue(true);
     window.sessionStorage.clear();
@@ -1811,8 +1780,8 @@ describe('App', () => {
     const mountedDefaultPath = '/Users/test/default-workspace';
     const { store } = await workspaceOwnerFixture();
     appTestMocks.persistedWorkspacePath = persistedCurrentPath;
-    appTestMocks.readWorkspaceSelection.mockResolvedValue([{ value: persistedCurrentPath }]);
-    appTestMocks.readWorkspaceOwners.mockResolvedValue([{ path: persistedCurrentPath }]);
+    appTestMocks.readWorkspaceSelection.mockResolvedValue(persistedCurrentPath);
+    appTestMocks.readWorkspaceOwners.mockResolvedValue(persistedCurrentPath);
     store.getState().addFolder(mountedDefaultPath, 'My Workspace');
 
     renderApp();
@@ -1904,8 +1873,8 @@ describe('App', () => {
 
     firstRenderer.unmount();
     store.setState(store.getInitialState(), true);
-    appTestMocks.readWorkspaceSelection.mockResolvedValue([{ value: originalPath }]);
-    appTestMocks.readWorkspaceOwners.mockResolvedValue([{ path: originalPath }]);
+    appTestMocks.readWorkspaceSelection.mockResolvedValue(originalPath);
+    appTestMocks.readWorkspaceOwners.mockResolvedValue(originalPath);
     renderApp();
     await waitFor(() =>
       expect(store.getState().workspaceSelection).toEqual({

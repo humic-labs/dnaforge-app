@@ -32,7 +32,8 @@ import {
   getCurrentSequenceFileForDocumentId,
   registerWorkspaceFile,
 } from '../db/workspace-catalog';
-import { db, workspaces } from '../db';
+import { drizzle } from 'drizzle-orm/sqlite-proxy';
+import { workspaces } from '../db/schema';
 import {
   listProjectEditFolders,
   mergeProjectEditFolders,
@@ -176,7 +177,11 @@ describe('hosted catalog sequence identity', () => {
     });
   });
 
-  it('preserves project ownership when the ordinary Drizzle workspace insert precedes a sequence open', async () => {
+  it('preserves project ownership when a Drizzle workspace insert precedes a sequence open', async () => {
+    const db = drizzle(async (sql, params) => {
+      await mocks.db().execute(sql, params);
+      return { rows: [] };
+    });
     const root = '/hosted/11111111-1111-4111-8111-111111111111';
     const insertProject = (lastOpenedAt: number) =>
       db
