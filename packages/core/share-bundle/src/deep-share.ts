@@ -1,4 +1,5 @@
-import { BundleFilePaths, bundleContentSha256 } from './bundle-file-validation';
+import { BundleFilePaths } from './bundle-file-validation';
+import { bundleContentSha256, stringifyBundleHashInput } from './bundle-hash';
 import { DEFAULT_SHARE_BUNDLE_LIMITS, isSafeRelativePath, type ShareBundleLimits } from './shared';
 
 export const DEEP_SHARE_SCHEMA = 'dnaforge.deep-share/v1' as const;
@@ -167,7 +168,7 @@ export function createDeepShareBundleV1(input: DeepShareBundleV1Input): DeepShar
 }
 
 export function deepShareBundleHashInput(bundle: DeepShareBundleV1): string {
-  return stableJsonStringify({
+  const fields = {
     ...bundle,
     createdAt: '',
     contentSha256: '',
@@ -193,7 +194,8 @@ export function deepShareBundleHashInput(bundle: DeepShareBundleV1): string {
         references: [...message.references].sort(compareBy((item) => item.artifactId)),
       })),
     })),
-  });
+  };
+  return stringifyBundleHashInput(fields, 'data-only');
 }
 
 export function validateDeepShareBundleV1(value: unknown): DeepShareBundleValidationResult {
@@ -851,28 +853,4 @@ function isCanonicalBase64(value: string): boolean {
 
 function compareBy<T>(key: (value: T) => string): (left: T, right: T) => number {
   return (left, right) => key(left).localeCompare(key(right), 'en-US');
-}
-
-function stableJsonStringify(value: unknown): string {
-  return JSON.stringify(toStableJsonValue(value));
-}
-
-function toStableJsonValue(value: unknown, seen = new WeakSet<object>()): unknown {
-  if (value === null || typeof value !== 'object') return value;
-  if (seen.has(value)) throw new TypeError('Cannot canonicalize circular JSON value');
-  seen.add(value);
-  if (Array.isArray(value)) {
-    const arrayValue = value.map((item) => toStableJsonValue(item, seen));
-    seen.delete(value);
-    return arrayValue;
-  }
-  const stable: Record<string, unknown> = {};
-  for (const key of Object.keys(value).sort()) {
-    const descriptor = Object.getOwnPropertyDescriptor(value, key);
-    const child: unknown = descriptor?.value;
-    if (child === undefined || typeof child === 'function' || typeof child === 'symbol') continue;
-    stable[key] = toStableJsonValue(child, seen);
-  }
-  seen.delete(value);
-  return stable;
 }

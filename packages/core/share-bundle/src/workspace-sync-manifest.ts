@@ -1,4 +1,5 @@
-import { BundleFilePaths, bundleContentSha256 } from './bundle-file-validation';
+import { BundleFilePaths } from './bundle-file-validation';
+import { bundleContentSha256 } from './bundle-hash';
 import { workspaceSyncManifestHashInput } from './workspace-sync-manifest-canonical';
 export { workspaceSyncManifestHashInput } from './workspace-sync-manifest-canonical';
 import { isSafeRelativePath } from './shared';

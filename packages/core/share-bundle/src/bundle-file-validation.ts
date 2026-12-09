@@ -1,9 +1,3 @@
-import { createHash } from 'node:crypto';
-
-export function bundleContentSha256(content: string | Uint8Array): string {
-  return createHash('sha256').update(content).digest('hex');
-}
-
 export class BundleFilePaths {
   private readonly exact = new Set<string>();
   private readonly folded = new Set<string>();
