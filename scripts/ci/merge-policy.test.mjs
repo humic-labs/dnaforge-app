@@ -41,6 +41,24 @@ for (const target of ['staging', 'prod']) test(`complete exact-source ${target} 
   assert.equal(assessQualification(candidate, observation).state, 'qualified');
 });
 
+for (const [name, change] of [
+  ['ordinary branch', (c) => { c.head.ref = 'work/fix'; }],
+  ['invalid release version', (c) => { c.head.ref = 'release/1.2.3-extra'; }],
+  ['fork', (c) => { c.head.repo.id = 123; }],
+  ['production target', (c) => { c.base.ref = 'prod'; }],
+  ['different selected source', (c, p) => { p.sourceSha = 'a'.repeat(40); p.headAncestry = 'ahead'; }],
+  ['older production source', (c, p) => { p.hotfixAncestry = 'behind'; }],
+  ['divergent production source', (c, p) => { p.hotfixAncestry = 'diverged'; }],
+  ['missing production identity', (c, p) => { delete p.hotfixBaseSha; }],
+]) test(`refuses production-based hotfix with ${name}`, () => {
+  const { candidate, observation } = qualifiedFixture();
+  candidate.head.ref = 'release/1.2.3';
+  Object.assign(observation.promotion, { ancestry: 'diverged', hotfixBaseSha: 'b'.repeat(40), hotfixAncestry: 'ahead' });
+  change(candidate, observation.promotion);
+  const decision = assessQualification(candidate, observation);
+  assert(decision.reasons.includes(`Promotion source is not contained by ${branchPolicy(candidate.base.ref).upstream}`));
+});
+
 test('latest valid ordinary workflow wins and an earlier success cannot mask its failure', () => {
   const { candidate, observation } = qualifiedFixture();
   observation.runs.push({ ...observation.runs[0], id: 100, conclusion: 'failure' });

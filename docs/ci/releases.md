@@ -40,7 +40,8 @@ again on the merge queue's combined candidate. Broad tests run after
 integration and before promotion. Failed, missing or skipped required results
 cannot qualify a promotion. A passing check on another commit is insufficient.
 
-`staging` contains source selected from development for release qualification.
+`staging` accepts selected development commits and production-based release
+hotfixes under the [merge policy](merge-policy.md).
 An ordinary staging promotion must include the exact selected development
 commit, preserve the target's history and identify the resulting source tree.
 Changes made to resolve a promotion conflict require qualification of that new
