@@ -1,3 +1,4 @@
+import type { GenericEventWithoutArguments } from '../shared/generic-renderer-events';
 import { sendRendererIpc } from '../shared/ipc-contract';
 import { Menu, BrowserWindow, app, shell } from 'electron';
 import { is } from '@electron-toolkit/utils';
@@ -57,110 +58,80 @@ export function buildMenu(mainWindow: BrowserWindow): Menu {
     click: () => openPublicProductDocs(),
   };
 
-  const importMenuItems: Electron.MenuItemConstructorOptions[] = [
-    {
-      label: 'Open Files…',
-      accelerator: electronAccelerator('files.open-files'),
-      click: () => sendRendererIpc(mainWindow.webContents, 'menu:open-files'),
-    },
-    {
-      label: 'Import Files...',
-      click: () => sendRendererIpc(mainWindow.webContents, 'menu:import-files'),
-    },
-    {
-      label: 'Import Folder...',
-      accelerator: electronAccelerator('files.import-folder'),
-      click: () => sendRendererIpc(mainWindow.webContents, 'menu:import-folder'),
-    },
-    {
-      label: 'Bulk Import Registry Records...',
-      click: () => sendRendererIpc(mainWindow.webContents, 'menu:import-registry-records'),
-    },
-  ];
-  const newChatMenuItems: Electron.MenuItemConstructorOptions[] = [
-    {
-      label: 'New Chat',
-      accelerator: electronAccelerator('app.new-chat'),
-      click: () => sendRendererIpc(mainWindow.webContents, 'menu:new-chat'),
-    },
+  function command(
+    label: string,
+    channel: Extract<GenericEventWithoutArguments, `menu:${string}`>,
+    shortcut?: string
+  ): Electron.MenuItemConstructorOptions {
+    return {
+      label,
+      ...(shortcut ? { accelerator: electronAccelerator(shortcut) } : {}),
+      click: () => sendRendererIpc(mainWindow.webContents, channel),
+    };
+  }
+
+  const settings = command('Settings...', 'menu:settings', 'app.settings');
+  const updates = command('Check for Updates...', 'menu:check-for-updates');
+  const windowItems: Electron.MenuItemConstructorOptions[] = [
+    command('Close Tab', 'menu:close-tab', 'tabs.close'),
+    command('Reopen Closed Tab', 'menu:reopen-closed-tab', 'tabs.reopen'),
     { type: 'separator' },
-  ];
-  const recoveryMenuItems: Electron.MenuItemConstructorOptions[] = [
+    { role: 'minimize' },
+    { role: 'zoom' },
     { type: 'separator' },
-    {
-      id: 'dnaforge-scientific-storage-recovery',
-      label: 'Scientific Storage Recovery…',
-      click: () => {
-        showScientificStorageRecovery(mainWindow).catch(() => {});
-      },
-    },
+    { label: 'Close Window', click: () => mainWindow.close() },
   ];
 
-  const template: Electron.MenuItemConstructorOptions[] = [
-    ...(isMac
-      ? [
-          {
-            label: app.name,
-            submenu: [
-              { role: 'about' as const },
-              { type: 'separator' as const },
-              {
-                label: 'Check for Updates...',
-                click: () => sendRendererIpc(mainWindow.webContents, 'menu:check-for-updates'),
-              },
-              { type: 'separator' as const },
-              {
-                label: 'Settings...',
-                accelerator: electronAccelerator('app.settings'),
-                click: () => sendRendererIpc(mainWindow.webContents, 'menu:settings'),
-              },
-              commandLineItem,
-              { type: 'separator' as const },
-              { role: 'services' as const },
-              { type: 'separator' as const },
-              { role: 'hide' as const },
-              { role: 'hideOthers' as const },
-              { role: 'unhide' as const },
-              { type: 'separator' as const },
-              { role: 'quit' as const },
-            ],
+  const template: Electron.MenuItemConstructorOptions[] = [];
+  if (isMac) {
+    template.push({
+      label: app.name,
+      submenu: [
+        { role: 'about' },
+        { type: 'separator' },
+        updates,
+        { type: 'separator' },
+        settings,
+        commandLineItem,
+        { type: 'separator' },
+        { role: 'services' },
+        { type: 'separator' },
+        { role: 'hide' },
+        { role: 'hideOthers' },
+        { role: 'unhide' },
+        { type: 'separator' },
+        { role: 'quit' },
+      ],
+    });
+  }
+
+  template.push(
+    {
+      label: 'File',
+      submenu: [
+        command('New Chat', 'menu:new-chat', 'app.new-chat'),
+        { type: 'separator' },
+        command('Open Files…', 'menu:open-files', 'files.open-files'),
+        command('Import Files...', 'menu:import-files'),
+        command('Import Folder...', 'menu:import-folder', 'files.import-folder'),
+        command('Bulk Import Registry Records...', 'menu:import-registry-records'),
+        { type: 'separator' },
+        {
+          id: 'dnaforge-scientific-storage-recovery',
+          label: 'Scientific Storage Recovery…',
+          click: () => {
+            showScientificStorageRecovery(mainWindow).catch(() => {});
           },
-          {
-            label: 'File',
-            submenu: [...newChatMenuItems, ...importMenuItems, ...recoveryMenuItems],
-          },
-        ]
-      : [
-          {
-            label: 'File',
-            submenu: [
-              ...newChatMenuItems,
-              ...importMenuItems,
-              ...recoveryMenuItems,
-              { type: 'separator' as const },
-              {
-                label: 'Settings...',
-                accelerator: electronAccelerator('app.settings'),
-                click: () => sendRendererIpc(mainWindow.webContents, 'menu:settings'),
-              },
-              { type: 'separator' as const },
-              { role: 'quit' as const },
-            ],
-          },
-        ]),
+        },
+        ...(!isMac && !isWindows ? [{ type: 'separator' as const }, settings] : []),
+        ...(!isMac ? [{ type: 'separator' as const }, { role: 'quit' as const }] : []),
+      ],
+    },
     {
       label: 'Edit',
       submenu: [
-        {
-          label: 'Undo',
-          accelerator: electronAccelerator('app.undo'),
-          click: () => sendRendererIpc(mainWindow.webContents, 'menu:undo'),
-        },
-        {
-          label: 'Redo',
-          accelerator: electronAccelerator('app.redo'),
-          click: () => sendRendererIpc(mainWindow.webContents, 'menu:redo'),
-        },
+        command('Undo', 'menu:undo', 'app.undo'),
+        command('Redo', 'menu:redo', 'app.redo'),
         { type: 'separator' },
         { role: 'cut' },
         { role: 'copy' },
@@ -171,16 +142,8 @@ export function buildMenu(mainWindow: BrowserWindow): Menu {
     {
       label: 'View',
       submenu: [
-        {
-          label: 'Explorer',
-          accelerator: electronAccelerator('app.explorer'),
-          click: () => sendRendererIpc(mainWindow.webContents, 'menu:explorer'),
-        },
-        {
-          label: 'Search',
-          accelerator: electronAccelerator('app.search'),
-          click: () => sendRendererIpc(mainWindow.webContents, 'menu:search'),
-        },
+        command('Explorer', 'menu:explorer', 'app.explorer'),
+        command('Search', 'menu:search', 'app.search'),
         { type: 'separator' },
         {
           label: 'Reload',
@@ -200,67 +163,18 @@ export function buildMenu(mainWindow: BrowserWindow): Menu {
         { type: 'separator' },
         { role: 'togglefullscreen' },
         ...(is.dev ? [{ type: 'separator' as const }, { role: 'toggleDevTools' as const }] : []),
+        ...(isWindows ? [{ type: 'separator' as const }, ...windowItems] : []),
       ],
     },
+    ...(!isWindows ? [{ label: 'Window', submenu: windowItems }] : []),
     {
-      label: 'Window',
-      submenu: [
-        {
-          label: 'Close Tab',
-          accelerator: electronAccelerator('tabs.close'),
-          click: () => sendRendererIpc(mainWindow.webContents, 'menu:close-tab'),
-        },
-        {
-          label: 'Reopen Closed Tab',
-          accelerator: electronAccelerator('tabs.reopen'),
-          click: () => sendRendererIpc(mainWindow.webContents, 'menu:reopen-closed-tab'),
-        },
-        { type: 'separator' as const },
-        { role: 'minimize' as const },
-        { role: 'zoom' as const },
-        { type: 'separator' as const },
-
-        { label: 'Close Window', click: () => mainWindow.close() },
-      ],
-    },
-
-    {
-      role: 'help' as const,
-      submenu: isMac
-        ? [productDocsItem]
-        : [
-            productDocsItem,
-            commandLineItem,
-            {
-              label: 'Check for Updates...',
-              click: () => sendRendererIpc(mainWindow.webContents, 'menu:check-for-updates'),
-            },
-          ],
-    },
-  ];
-
-  if (isWindows) {
-    const file = template.find((item) => item.label === 'File');
-    const view = template.find((item) => item.label === 'View');
-    const windowMenu = template.find((item) => item.label === 'Window');
-    if (file && Array.isArray(file.submenu) && view && Array.isArray(view.submenu)) {
-      const settings = file.submenu.find((item) => item.label === 'Settings...');
-
-      file.submenu = file.submenu.filter(
-        (item, index, items) =>
-          item !== settings && !(item.type === 'separator' && items[index + 1] === settings)
-      );
-      if (Array.isArray(windowMenu?.submenu)) {
-        view.submenu.push({ type: 'separator' }, ...windowMenu.submenu);
-      }
-      const windowsTemplate = template.filter((item) => item !== windowMenu);
-      windowsTemplate.push({ label: 'Options', submenu: settings ? [settings] : [] });
-      for (const item of windowsTemplate) {
-        item.id = `titlebar-${item.role === 'help' ? 'Help' : item.label}`;
-      }
-      return Menu.buildFromTemplate(windowsTemplate);
+      role: 'help',
+      submenu: isMac ? [productDocsItem] : [productDocsItem, commandLineItem, updates],
     }
+  );
+  if (isWindows) {
+    template.push({ label: 'Options', submenu: [settings] });
+    for (const item of template) item.id = `titlebar-${item.role === 'help' ? 'Help' : item.label}`;
   }
-
   return Menu.buildFromTemplate(template);
 }
