@@ -132,7 +132,6 @@ export async function importGenomeSources(
             resolveLocalCramReference: input.resolveLocalCramReference,
             admit: input.admit,
           });
-          attached.coverage?.catch(() => undefined);
           outcomes.push({
             request: resolved,
             label: attached.label,

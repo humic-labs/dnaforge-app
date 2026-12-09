@@ -38,6 +38,53 @@ export async function startAlignmentCoverageOperation(
   }
 }
 
+interface ViewPreparation {
+  readonly started: Promise<OperationSnapshot>;
+  users: number;
+}
+
+const viewPreparations = new Map<string, ViewPreparation>();
+
+/** The server joins explicit preparation jobs by source. A separate view instance
+ * lets the last visible borrower cancel only the work it owns. */
+export async function prepareVisibleCoverage(
+  input: AlignmentCoverageInput,
+  signal: AbortSignal
+): Promise<void> {
+  signal.throwIfAborted();
+  const key = JSON.stringify([managedOperations.getSnapshot().scopeId, coverageInputKey(input)]);
+  const entry = viewPreparations.get(key) ?? {
+    started: submitAlignmentCoverageOperation(input, crypto.randomUUID()),
+    users: 0,
+  };
+  viewPreparations.set(key, entry);
+  entry.users += 1;
+  let released = false;
+  const release = () => {
+    if (released) return;
+    released = true;
+    if (--entry.users > 0) return;
+    viewPreparations.delete(key);
+    if (signal.aborted) {
+      void entry.started
+        .then((snapshot) => managedOperations.requestCancel(snapshot.id))
+        .catch(() => undefined);
+    }
+  };
+  signal.addEventListener('abort', release, { once: true });
+  try {
+    const operation = await entry.started;
+    signal.throwIfAborted();
+    const settled = await managedOperations.waitForTerminal(operation.id, { signal });
+    if (settled.state !== 'succeeded' || settled.result_status !== 'available') {
+      throw new Error(settled.error?.message ?? 'Overview coverage preparation failed.');
+    }
+  } finally {
+    signal.removeEventListener('abort', release);
+    release();
+  }
+}
+
 export async function waitForStartedAlignmentCoverageOperation(
   input: AlignmentCoverageInput,
   signal?: AbortSignal
@@ -89,7 +136,8 @@ function stableJson(value: unknown): string {
 }
 
 async function submitAlignmentCoverageOperation(
-  input: AlignmentCoverageInput
+  input: AlignmentCoverageInput,
+  viewInstanceId?: string
 ): Promise<OperationSnapshot> {
   return managedOperations.startRegisteredOperation(
     async ({ apiClient, scopeId, submissionKey }) => {
@@ -97,7 +145,10 @@ async function submitAlignmentCoverageOperation(
         await startAlignmentCoveragePreparationOperationOperationsAlignmentCoveragePreparationPost(
           {
             submission_key: submissionKey,
-            subject: { scope_id: scopeId },
+            subject: {
+              scope_id: scopeId,
+              ...(viewInstanceId ? { view_instance_id: viewInstanceId } : {}),
+            },
             input,
           },
           apiClient.options()

@@ -45,7 +45,7 @@ ALIGNMENT_COVERAGE_PREPARATION_OPERATION_KIND = ExecutableOperationKind(
         required_capabilities=frozenset({"operations.start", "read-workspace"}),
         audit_parameters=alignment_coverage_agent_audit_parameters,
     ),
-    cancellation=CancellationMode.QUEUED_ONLY,
+    cancellation=CancellationMode.COOPERATIVE,
     active_join=ActiveJoinMode.SUBJECT_REVISION,
     limits=OperationLimits(
         max_input_bytes=4 * 1024 * 1024, max_result_bytes=8 * 1024 * 1024

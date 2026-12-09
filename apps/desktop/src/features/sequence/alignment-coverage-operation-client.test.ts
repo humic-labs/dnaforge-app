@@ -4,6 +4,7 @@ import type { OperationSnapshot } from '@waypoint/api-client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  prepareVisibleCoverage,
   startAlignmentCoverageOperation,
   waitForStartedAlignmentCoverageOperation,
 } from './alignment-coverage-operation-client';
@@ -23,6 +24,7 @@ vi.mock('../../services/managed-operations', () => ({
     startRegisteredOperation: vi.fn(),
     getSnapshot: vi.fn(),
     waitForTerminal: vi.fn(),
+    requestCancel: vi.fn(),
   },
 }));
 
@@ -141,6 +143,30 @@ describe('startAlignmentCoverageOperation', () => {
         status: 202,
         headers: new Headers(),
       }));
+  });
+
+  it('cancels an admitted coverage build only when its last visible view closes, including before admission', async () => {
+    const source = inputWithMtime('visible');
+    const first = new AbortController();
+    const second = new AbortController();
+    const waiting = Promise.allSettled([
+      prepareVisibleCoverage(source, first.signal),
+      prepareVisibleCoverage(source, second.signal),
+    ]);
+    first.abort();
+    expect(managedOperations.requestCancel).not.toHaveBeenCalled();
+    second.abort();
+    await waiting;
+    await vi.waitFor(() =>
+      expect(managedOperations.requestCancel).toHaveBeenCalledWith(SNAPSHOT.id)
+    );
+    expect(managedOperations.startRegisteredOperation).toHaveBeenCalledOnce();
+    expect(
+      vi.mocked(
+        startAlignmentCoveragePreparationOperationOperationsAlignmentCoveragePreparationPost
+      ).mock.calls[0][0].subject
+    ).toMatchObject({ scope_id: 'workspace-a', view_instance_id: expect.any(String) });
+    expect(managedOperations.requestCancel).toHaveBeenCalledOnce();
   });
 
   it('waits for the existing source operation without submitting another job', async () => {

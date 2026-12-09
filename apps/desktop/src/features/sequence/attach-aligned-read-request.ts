@@ -6,7 +6,6 @@ import {
 } from '@waypoint/genome-data';
 
 import { platform } from '../../platform';
-import { startAlignmentCoverageOperation } from './alignment-coverage-operation-client';
 import type { AlignmentReferenceIdentity } from './alignment-header-client';
 import { openAlignedReadSource, type OpenedAlignedReadSource } from './aligned-read-source-session';
 import { useLaneContractStore } from './lane-contract-store';
@@ -61,7 +60,6 @@ export interface AttachAlignedReadRequestResult {
   readonly trackId: string;
   readonly label: string;
   readonly indexCreated: boolean;
-  readonly coverage: Promise<void> | null;
 }
 
 export async function chooseLocalCramReferenceThroughPicker(
@@ -172,22 +170,10 @@ export async function attachAlignedReadRequest(
       true,
       prepared.admittedSource
     );
-  const coverage =
-    status === 'added' && generation && indexPath
-      ? startAlignmentCoverageOperation({
-          assemblyId: input.genome.assemblyId,
-          bamPath,
-          indexPath,
-          ...(referencePath ? { referencePath } : {}),
-          sourceGeneration: generation,
-          chroms: input.genome.references.map((reference) => reference.name),
-        }).then(() => undefined)
-      : null;
   return {
     status,
     trackId: dataset.trackId,
     label: dataset.label,
     indexCreated: prepared.indexCreated,
-    coverage,
   };
 }

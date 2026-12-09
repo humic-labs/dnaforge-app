@@ -76,6 +76,7 @@ import {
 } from './coverage-corridor-floor';
 import { loadPreparedCoverageCorridorFloorInWorker } from './coverage-corridor-floor-worker-runtime';
 import type { PileupSource } from './pileup-source';
+import { prepareVisibleCoverage } from './alignment-coverage-operation-client';
 import {
   activeCorridorFloorAbortController,
   beginCorridorFloorLoadTransition,
@@ -477,6 +478,8 @@ export class TileEngineDriver {
   private cancelScheduledFeed: (() => void) | null = null;
   private cancelEmptyRegionSettlement: (() => void) | null = null;
   private disposed = false;
+  private restrictColdCoverageToVisibleChroms = false;
+  private pendingCoverage: { chroms: string[]; controller: AbortController } | null = null;
   private readonly maxReadAlignment = maxReadAlignmentLevel();
   private readonly maxAlternateGuide = maxAlternateGuideLevel();
   private readonly boundedReadBand: boolean;
@@ -523,6 +526,19 @@ export class TileEngineDriver {
         baseUrl: options.source.remote?.tileBaseUrl ?? options.baseUrl,
         fetchImpl: options.fetchImpl,
       });
+    if (
+      !options.source.remote &&
+      !options.source.htsget &&
+      options.source.generation &&
+      options.source.indexPath
+    ) {
+      const readTile = rawTransport;
+      rawTransport = async (request, signal) => {
+        const response = await readTile(request, signal);
+        if (response.status === 425 && !signal.aborted) this.prepareVisibleCoverageOnMiss(request);
+        return response;
+      };
+    }
     const remoteSessionId = options.source.remote?.sessionId;
     if (remoteSessionId && options.transport == null) {
       rawTransport = trackRemoteTileSessionTransport(remoteSessionId, rawTransport);
@@ -602,6 +618,78 @@ export class TileEngineDriver {
                   )
             : null));
     if (corridorFloorLoader) this.beginCorridorFloorLoad(corridorFloorLoader);
+  }
+
+  private prepareVisibleCoverageOnMiss(request: Parameters<TileTransport>[0]): void {
+    const view = this.lastViewport;
+    const source = this.opts.source;
+    if (
+      this.disposed ||
+      this.pendingCoverage ||
+      !view ||
+      !source.generation ||
+      !source.indexPath ||
+      request.kind !== 'coverage-assembly' ||
+      request.priority?.purpose !== 'current' ||
+      !request.priority.core ||
+      this.exactReadDetailEligible ||
+      tileGlobalStart(request.tileIndex, request.level) >= view.globalEnd ||
+      tileGlobalEnd(request.tileIndex, request.level) <= view.globalStart
+    )
+      return;
+    const chroms = globalRangeToSegments(this.assembly, view.globalStart, view.globalEnd).map(
+      (segment) => segment.chrom
+    );
+    if (!chroms.length) return;
+    // A cold tile may straddle the next (off-screen) chromosome. Retry under a
+    // chromosome-scoped cache key before treating it as a visible cache miss.
+    const segments = request.body.segments;
+    if (Array.isArray(segments) && segments.some((segment) => !chroms.includes(segment.chrom))) {
+      if (!this.restrictColdCoverageToVisibleChroms) {
+        this.restrictColdCoverageToVisibleChroms = true;
+        this.activateSourcesForRange(
+          view.globalStart,
+          view.globalEnd,
+          this.convergedLevelForView(view),
+          true
+        );
+        this.coordinator.setViewport(view);
+      }
+      return;
+    }
+    const controller = new AbortController();
+    this.pendingCoverage = { chroms, controller };
+    // The tile source retries its cold-cache response; release the lease after
+    // this attempt so a later miss can recover from a failed admission.
+    void prepareVisibleCoverage(
+      {
+        assemblyId: this.assembly.id,
+        bamPath: source.bamPath,
+        indexPath: source.indexPath,
+        referencePath: source.referencePath,
+        sourceGeneration: source.generation,
+        chroms,
+      },
+      controller.signal
+    )
+      .catch(() => undefined)
+      .finally(() => {
+        if (this.pendingCoverage?.controller === controller) this.pendingCoverage = null;
+      });
+  }
+
+  private releaseCoverageOutsideView(view: Viewport): void {
+    const pending = this.pendingCoverage;
+    if (!pending) return;
+    const chroms = globalRangeToSegments(this.assembly, view.globalStart, view.globalEnd);
+    if (
+      !this.exactReadDetailEligible &&
+      chroms.length === pending.chroms.length &&
+      chroms.every((segment, index) => segment.chrom === pending.chroms[index])
+    )
+      return;
+    pending.controller.abort();
+    this.pendingCoverage = null;
   }
 
   private beginCorridorFloorLoad(
@@ -829,7 +917,7 @@ export class TileEngineDriver {
           baseOpts,
           this.boundedReadBand ? 'bounded-network' : 'local'
         ),
-        chrom,
+        new Set([chrom]),
         `:${chrom}`
       );
       this.chromSources.set(chrom, {
@@ -858,13 +946,17 @@ export class TileEngineDriver {
         activeAlignmentSources.push(chromSource.alignment);
       }
     }
-    const coverageSource =
+    const baseCoverageSource =
       this.opts.transport == null &&
       this.opts.source.remote == null &&
       this.opts.source.htsget == null &&
       this.exactReadDetailEligible
         ? this.readForegroundCoverageSource
         : this.assemblyCoverageSource;
+    const coverageSource =
+      this.restrictColdCoverageToVisibleChroms && activeChroms.size < this.assembly.chromosomes.length
+        ? withChromBoundSource(baseCoverageSource, activeChroms, `:${JSON.stringify([...activeChroms])}`)
+        : baseCoverageSource;
     const activeSources = requestCoverage
       ? targetLevel > this.maxReadAlignment
         ? [coverageSource, ...activeAlignmentSources]
@@ -1010,6 +1102,7 @@ export class TileEngineDriver {
       this.coordinator.cancelPendingWhere((entry) => entry.key.sourceId.startsWith('aln:'));
     }
     this.exactReadDetailEligible = exactReadDetailEligible;
+    this.releaseCoverageOutsideView(view);
     this.lastViewport = view;
     this.lastPresentationViewportPx = resolvedPresentationViewportPx;
     this.ensureSourcesForRange(view.globalStart, view.globalEnd);
@@ -3274,7 +3367,9 @@ export class TileEngineDriver {
       .filter((tile) => tile.core)
       .map((tile) => {
         const key = {
-          sourceId: this.assemblyCoverageSource.id,
+          sourceId:
+            this.sources.find((source) => isCoverageSourceId(source.id))?.id ??
+            this.assemblyCoverageSource.id,
           level,
           index: tile.index,
         };
@@ -3311,6 +3406,8 @@ export class TileEngineDriver {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.pendingCoverage?.controller.abort();
+    this.pendingCoverage = null;
     activeCorridorFloorAbortController(this.loaderState)?.abort();
     this.loaderState = disposeTileLoaderState(this.loaderState);
     this.cancelScheduledFeed?.();
@@ -3346,7 +3443,7 @@ function maxBinValue(bins: ReadonlyArray<number>): number {
 
 function withChromBoundSource(
   source: TileSource,
-  chrom: string,
+  chroms: ReadonlySet<string>,
   suffix: string,
   levelRange?: readonly [number, number]
 ): TileSource {
@@ -3356,7 +3453,7 @@ function withChromBoundSource(
     levelRange: levelRange ?? source.levelRange,
     prefetch: source.prefetch,
     fetchTile: (level, index, segments, signal, context?: TileFetchContext) => {
-      const matchingSegments = segments.filter((segment) => segment.chrom === chrom);
+      const matchingSegments = segments.filter((segment) => chroms.has(segment.chrom));
       if (matchingSegments.length === 0) {
         return Promise.resolve({
           key: { sourceId: id, level, index },

@@ -16,7 +16,6 @@ import {
   requireReadableAlignmentIndex,
   type AlignmentReferenceIdentity,
 } from '../alignment-header-client';
-import { startAlignmentCoverageOperation } from '../alignment-coverage-operation-client';
 import { remoteAlignmentHeaderSource } from '../pileup-source';
 import { openAlignedReadSource } from '../aligned-read-source-session';
 import { captureAlignedReadSourceGeneration } from '../aligned-read-source-generation';
@@ -331,7 +330,6 @@ export function usePersistedBamTracks({
     const changedTrackIds = changedTrackIdsRef.current;
     changedTrackIdsRef.current = new Set();
     const expectedReferences = [...referencesRef.current];
-    const preparationChroms = expectedReferences.map((reference) => reference.name);
     setIssues([]);
     if (snapshot.length === 0) {
       unavailableTrackIdsRef.current = new Set();
@@ -473,7 +471,6 @@ export function usePersistedBamTracks({
               return {
                 track,
                 lane: current,
-                sourceGeneration: null,
                 grantExpiresAtMs: null,
                 issue: null,
                 signal: null,
@@ -533,7 +530,6 @@ export function usePersistedBamTracks({
             return {
               track,
               lane,
-              sourceGeneration: null,
               grantExpiresAtMs: null,
               issue: null,
               signal: materialization.bigWigUrl
@@ -561,7 +557,6 @@ export function usePersistedBamTracks({
             return {
               track,
               lane,
-              sourceGeneration: null,
               grantExpiresAtMs: opened.grantExpiresAtMs ?? null,
               issue: null,
             } as const;
@@ -597,7 +592,6 @@ export function usePersistedBamTracks({
           return {
             track: refreshedTrack,
             lane,
-            sourceGeneration: generation,
             grantExpiresAtMs: null,
             issue: null,
           } as const;
@@ -610,7 +604,6 @@ export function usePersistedBamTracks({
               return {
                 track,
                 lane: null,
-                sourceGeneration: null,
                 grantExpiresAtMs: null,
                 issue: null,
               } as const;
@@ -656,7 +649,6 @@ export function usePersistedBamTracks({
           return {
             track,
             lane: repairLane,
-            sourceGeneration: null,
             grantExpiresAtMs: null,
             issue: {
               trackId,
@@ -898,32 +890,6 @@ export function usePersistedBamTracks({
             completion,
           });
           signalAdmissions.push(completion);
-        }
-        if (
-          preparationChroms.length > 0 &&
-          !result.track.source.remote &&
-          result.sourceGeneration
-        ) {
-          void startAlignmentCoverageOperation({
-            assemblyId,
-            bamPath: result.track.source.bamPath,
-            indexPath: result.track.source.indexPath,
-            referencePath: result.track.source.referencePath,
-            sourceGeneration: result.sourceGeneration,
-            chroms: preparationChroms,
-          }).catch((error) => {
-            if (cancelled) return;
-            setIssues((current) => [
-              ...current.filter((issue) => issue.trackId !== result.track.trackId),
-              {
-                trackId: result.track.trackId,
-                label: result.track.label,
-                message: `Overview coverage could not be started: ${
-                  error instanceof Error ? error.message : String(error)
-                }`,
-              },
-            ]);
-          });
         }
       }
       const signalIssues = (await Promise.all(signalAdmissions)).filter(
