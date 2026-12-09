@@ -400,6 +400,14 @@ function isWorkspaceAdmissionRefusal(error: unknown): boolean {
 }
 
 export function registerDatabaseHandlers(resolveDatabase: () => Database.Database = getDb): void {
+  function runStatement<T>(
+    event: Electron.IpcMainInvokeEvent,
+    operation: (database: Database.Database) => T
+  ): T {
+    const database = resolveDatabase();
+    return withRendererDatabaseStatement(database, event.sender, () => operation(database));
+  }
+
   handleGroup(dbContract, {
     select: (event, sql: string, params?: unknown[]) => {
       const database = resolveDatabase();
@@ -417,30 +425,20 @@ export function registerDatabaseHandlers(resolveDatabase: () => Database.Databas
         })
       );
     },
-    createChatTurnWithUserMessage: (event, input: CreateChatTurnWithUserMessageRequest) => {
-      const database = resolveDatabase();
-      return withRendererDatabaseStatement(database, event.sender, () => {
+    createChatTurnWithUserMessage: (event, input: CreateChatTurnWithUserMessageRequest) =>
+      runStatement(event, (database) => {
         createChatTurnWithUserMessageInDb(database, input);
-      });
-    },
-    commitChatTurnTerminalState: (event, input: CommitChatTurnTerminalStateRequest) => {
-      const database = resolveDatabase();
-      return withRendererDatabaseStatement(database, event.sender, () =>
-        commitChatTurnTerminalStateInDb(database, input)
-      );
-    },
-    deleteConversation: (event, conversationId: string) => {
-      const database = resolveDatabase();
-      return withRendererDatabaseStatement(database, event.sender, () => {
+      }),
+    commitChatTurnTerminalState: (event, input: CommitChatTurnTerminalStateRequest) =>
+      runStatement(event, (database) => commitChatTurnTerminalStateInDb(database, input)),
+    deleteConversation: (event, conversationId: string) =>
+      runStatement(event, (database) => {
         deleteConversationInDb(database, conversationId);
-      });
-    },
-    deleteMessage: (event, messageId: string) => {
-      const database = resolveDatabase();
-      return withRendererDatabaseStatement(database, event.sender, () => {
+      }),
+    deleteMessage: (event, messageId: string) =>
+      runStatement(event, (database) => {
         deleteMessageInDb(database, messageId);
-      });
-    },
+      }),
     savedRowRecoveryGenerations: (event) =>
       withRendererDatabaseRead(resolveDatabase(), event.sender, () =>
         savedRowRecoveryGenerations(resolveDatabase())
@@ -484,48 +482,22 @@ export function registerDatabaseHandlers(resolveDatabase: () => Database.Databas
       withRendererDatabaseStatement(resolveDatabase(), event.sender, () =>
         recordEntityReferenceRevisionInDb(resolveDatabase(), input)
       ),
-    linkCatalogEntities: (event, input) => {
-      const database = resolveDatabase();
-      return withRendererDatabaseStatement(database, event.sender, () =>
-        linkCatalogEntitiesInDb(database, input)
-      );
-    },
-    recordCatalogEvent: (event, input) => {
-      const database = resolveDatabase();
-      return withRendererDatabaseStatement(database, event.sender, () =>
-        recordCatalogEventInDb(database, input)
-      );
-    },
-    updateCatalogEntityPresentation: (event, input) => {
-      const database = resolveDatabase();
-      return withRendererDatabaseStatement(database, event.sender, () =>
-        updateCatalogEntityPresentationInDb(database, input)
-      );
-    },
-    writeCatalogWorkspacePlacement: (event, input) => {
-      const database = resolveDatabase();
-      return withRendererDatabaseStatement(database, event.sender, () =>
-        writeCatalogWorkspacePlacementInDb(database, input)
-      );
-    },
-    restoreCatalogProviderBinding: (event, input) => {
-      const database = resolveDatabase();
-      return withRendererDatabaseStatement(database, event.sender, () =>
-        restoreCatalogProviderBindingInDb(database, input)
-      );
-    },
-    archiveSupersededNotebookCatalog: (event, input) => {
-      const database = resolveDatabase();
-      return withRendererDatabaseStatement(database, event.sender, () =>
-        archiveSupersededNotebookCatalogInDb(database, input)
-      );
-    },
-    removeCatalogWorkspacePlacement: (event, entityId, mode) => {
-      const database = resolveDatabase();
-      return withRendererDatabaseStatement(database, event.sender, () =>
+    linkCatalogEntities: (event, input) =>
+      runStatement(event, (database) => linkCatalogEntitiesInDb(database, input)),
+    recordCatalogEvent: (event, input) =>
+      runStatement(event, (database) => recordCatalogEventInDb(database, input)),
+    updateCatalogEntityPresentation: (event, input) =>
+      runStatement(event, (database) => updateCatalogEntityPresentationInDb(database, input)),
+    writeCatalogWorkspacePlacement: (event, input) =>
+      runStatement(event, (database) => writeCatalogWorkspacePlacementInDb(database, input)),
+    restoreCatalogProviderBinding: (event, input) =>
+      runStatement(event, (database) => restoreCatalogProviderBindingInDb(database, input)),
+    archiveSupersededNotebookCatalog: (event, input) =>
+      runStatement(event, (database) => archiveSupersededNotebookCatalogInDb(database, input)),
+    removeCatalogWorkspacePlacement: (event, entityId, mode) =>
+      runStatement(event, (database) =>
         removeCatalogWorkspacePlacementInDb(database, entityId, mode)
-      );
-    },
+      ),
     ensureSequenceIndex: (event, input) => {
       const database = resolveDatabase();
       return withRendererDatabaseStatement(database, event.sender, () =>
@@ -566,24 +538,14 @@ export function registerDatabaseHandlers(resolveDatabase: () => Database.Databas
         return workspaceId;
       });
     },
-    setCatalogFileState: (event, path, state, reason) => {
-      const database = resolveDatabase();
-      return withRendererDatabaseStatement(database, event.sender, () =>
-        setCatalogFileStateInDb(database, path, state, reason)
-      );
-    },
-    refreshCatalogFileFingerprints: (event, files) => {
-      const database = resolveDatabase();
-      return withRendererDatabaseStatement(database, event.sender, () =>
-        refreshCatalogFileFingerprintsInDb(database, files)
-      );
-    },
-    releaseMissingCatalogFilePath: (event, file, replacement) => {
-      const database = resolveDatabase();
-      return withRendererDatabaseStatement(database, event.sender, () =>
+    setCatalogFileState: (event, path, state, reason) =>
+      runStatement(event, (database) => setCatalogFileStateInDb(database, path, state, reason)),
+    refreshCatalogFileFingerprints: (event, files) =>
+      runStatement(event, (database) => refreshCatalogFileFingerprintsInDb(database, files)),
+    releaseMissingCatalogFilePath: (event, file, replacement) =>
+      runStatement(event, (database) =>
         releaseMissingCatalogFilePathInDb(database, file, replacement)
-      );
-    },
+      ),
     assertCanonicalSequenceSource: (event, input) => {
       const database = resolveDatabase();
       return withRendererDatabaseStatement(database, event.sender, () =>
@@ -683,33 +645,16 @@ export function registerDatabaseHandlers(resolveDatabase: () => Database.Databas
         operation,
       });
     },
-    clearCatalogProjection: (event, workspaceRoot) => {
-      const database = resolveDatabase();
-      return withRendererDatabaseStatement(database, event.sender, () =>
-        clearCatalogProjectionInDb(database, workspaceRoot)
-      );
-    },
-    deleteCatalogEntityIfUnbound: (event, entityId) => {
-      const database = resolveDatabase();
-      return withRendererDatabaseStatement(database, event.sender, () =>
-        deleteCatalogEntityIfUnboundInDb(database, entityId)
-      );
-    },
-    deleteCatalogEntityWithExactBinding: (event, input) => {
-      const database = resolveDatabase();
-      return withRendererDatabaseStatement(database, event.sender, () =>
-        deleteCatalogEntityWithExactBindingInDb(database, input)
-      );
-    },
-    registerCatalogEntity: (event, input) => {
-      const database = resolveDatabase();
-      return withRendererDatabaseStatement(database, event.sender, () =>
-        registerCatalogEntityInDb(database, input)
-      );
-    },
-    execute: (event, sql: string, params?: unknown[]) => {
-      const database = resolveDatabase();
-      return withRendererDatabaseStatement(database, event.sender, () =>
+    clearCatalogProjection: (event, workspaceRoot) =>
+      runStatement(event, (database) => clearCatalogProjectionInDb(database, workspaceRoot)),
+    deleteCatalogEntityIfUnbound: (event, entityId) =>
+      runStatement(event, (database) => deleteCatalogEntityIfUnboundInDb(database, entityId)),
+    deleteCatalogEntityWithExactBinding: (event, input) =>
+      runStatement(event, (database) => deleteCatalogEntityWithExactBindingInDb(database, input)),
+    registerCatalogEntity: (event, input) =>
+      runStatement(event, (database) => registerCatalogEntityInDb(database, input)),
+    execute: (event, sql: string, params?: unknown[]) =>
+      runStatement(event, (database) =>
         withRendererEntitySql(database, sql, () => {
           assertRendererSqlAllowed(database, sql);
           if (
@@ -725,26 +670,17 @@ export function registerDatabaseHandlers(resolveDatabase: () => Database.Databas
           const result = params && params.length > 0 ? stmt.run(...params) : stmt.run();
           return { changes: result.changes, lastInsertRowid: Number(result.lastInsertRowid) };
         })
-      );
-    },
-    toggleConversationPinned: (event, conversationId: string) => {
-      const database = resolveDatabase();
-      return withRendererDatabaseStatement(database, event.sender, () =>
-        toggleConversationPinnedInDb(database, conversationId)
-      );
-    },
-    addMessage: (event, message: ChatMessageIpcRow) => {
-      const database = resolveDatabase();
-      return withRendererDatabaseStatement(database, event.sender, () => {
+      ),
+    toggleConversationPinned: (event, conversationId: string) =>
+      runStatement(event, (database) => toggleConversationPinnedInDb(database, conversationId)),
+    addMessage: (event, message: ChatMessageIpcRow) =>
+      runStatement(event, (database) => {
         addMessageInDb(database, message);
-      });
-    },
-    setMessageReferences: (event, messageId: string, referenceIds: string[]) => {
-      const database = resolveDatabase();
-      return withRendererDatabaseStatement(database, event.sender, () => {
+      }),
+    setMessageReferences: (event, messageId: string, referenceIds: string[]) =>
+      runStatement(event, (database) => {
         setMessageReferencesInDb(database, messageId, referenceIds);
-      });
-    },
+      }),
     bindCatalogEntityFile: async (
       event,
       inputValue: CatalogFileBindingRequest,
