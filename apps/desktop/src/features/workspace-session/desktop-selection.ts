@@ -1,13 +1,15 @@
-import { and, eq, isNull } from 'drizzle-orm';
-import { db } from '../../db/connection';
-import { settings, workspaces } from '../../db/schema';
+import {
+  readSelectedWorkspacePath,
+  findActiveWorkspacePath,
+  persistSelectedWorkspacePath,
+} from '../../db/workspace-selection';
 import { platform } from '../../platform';
 import { isBrowserOnly, isHostedBrowserRuntime } from '../../utils/environment';
 import { MOCK_WORKSPACE_PATH } from '../../utils/browser-mocks';
 import { normalizePathForBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { soleWritableProjectRoot } from '../../shared/project-root-selection';
 
-export const WORKSPACE_PATH_KEY = 'current_workspace_path';
+export { WORKSPACE_PATH_KEY } from '../../db/workspace-selection';
 export interface WorkspaceSelectionState {
   phase: 'uninitialized' | 'restoring' | 'activating' | 'clearing' | 'ready' | 'failed';
   path: string | null;
@@ -63,15 +65,7 @@ export class DesktopWorkspaceSelection {
   private persist(operation: SelectionOperation): Promise<void> {
     const write = this.persistence.then(async () => {
       if (this.operation !== operation) return;
-      if (operation.path === null) {
-        await db.delete(settings).where(eq(settings.key, WORKSPACE_PATH_KEY));
-      } else {
-        const updatedAt = new Date();
-        await db
-          .insert(settings)
-          .values({ key: WORKSPACE_PATH_KEY, value: operation.path, updatedAt })
-          .onConflictDoUpdate({ target: settings.key, set: { value: operation.path, updatedAt } });
-      }
+      await persistSelectedWorkspacePath(operation.path);
     });
     this.persistence = write.catch(() => {});
     return write;
@@ -89,22 +83,11 @@ export class DesktopWorkspaceSelection {
       }
       if (isBrowserOnly()) path = MOCK_WORKSPACE_PATH;
       else {
-        const rows = await db.select().from(settings).where(eq(settings.key, WORKSPACE_PATH_KEY));
+        const persisted = await readSelectedWorkspacePath();
         if (this.operation !== operation) return;
-        const persisted = rows[0]?.value;
         if (persisted) {
-          const owners = await db
-            .select({ path: workspaces.path })
-            .from(workspaces)
-            .where(
-              and(
-                eq(workspaces.path, persisted),
-                isNull(workspaces.archivedAt),
-                isNull(workspaces.trashedAt)
-              )
-            );
+          path = await findActiveWorkspacePath(persisted);
           if (this.operation !== operation) return;
-          path = owners.length === 1 ? owners[0].path : null;
           if (!path) await this.persist(operation);
         }
       }
