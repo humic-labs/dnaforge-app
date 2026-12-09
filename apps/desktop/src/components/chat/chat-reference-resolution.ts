@@ -26,35 +26,41 @@ export interface ResolvedReferenceRootCacheEvent {
   size: number;
 }
 
-export interface ResolvedReferenceRootCacheOwnerDiagnostic {
+const initialReferenceCounters = {
+  insertions: 0,
+  hits: 0,
+  evictions: 0,
+  startedActivations: 0,
+  activeActivations: 0,
+  completedActivations: 0,
+  successfulActivations: 0,
+  failedActivations: 0,
+  activationProtocolErrors: 0,
+  targetResolutionsStarted: 0,
+  activeTargetResolutions: 0,
+  completedTargetResolutions: 0,
+  abortedTargetResolutions: 0,
+  entityOpensStarted: 0,
+  activeEntityOpens: 0,
+  completedEntityOpens: 0,
+  abortedEntityOpens: 0,
+  originPersistencesStarted: 0,
+  activeOriginPersistences: 0,
+  completedOriginPersistences: 0,
+  abortedOriginPersistences: 0,
+};
+
+type ReferenceCounters = typeof initialReferenceCounters;
+const referenceCounterNames = Object.keys(initialReferenceCounters) as (keyof ReferenceCounters)[];
+
+export interface ResolvedReferenceRootCacheOwnerDiagnostic extends ReferenceCounters {
   ownerId: number;
   mounted: boolean;
   size: number;
-  insertions: number;
-  hits: number;
-  evictions: number;
   peakSize: number;
-  startedActivations: number;
-  activeActivations: number;
-  completedActivations: number;
-  successfulActivations: number;
-  failedActivations: number;
-  activationProtocolErrors: number;
-  targetResolutionsStarted: number;
-  activeTargetResolutions: number;
-  completedTargetResolutions: number;
-  abortedTargetResolutions: number;
-  entityOpensStarted: number;
-  activeEntityOpens: number;
-  completedEntityOpens: number;
-  abortedEntityOpens: number;
   activeEntityOpenOperationIds: string[];
   completedEntityOpenOperationIds: string[];
   abortedEntityOpenOperationIds: string[];
-  originPersistencesStarted: number;
-  activeOriginPersistences: number;
-  completedOriginPersistences: number;
-  abortedOriginPersistences: number;
 }
 
 const resolvedReferenceRootCacheOwners = new Map<
@@ -126,6 +132,38 @@ function updateReferenceTargetResolutionDiagnostic(
   owner.abortedTargetResolutions += phase === 'abort' ? 1 : 0;
 }
 
+function waitForReferenceResult<T>(
+  operation: Promise<T>,
+  signal: AbortSignal | undefined,
+  timeoutMs: number,
+  fallback: T,
+  onSettled: (phase: 'complete' | 'abort') => void,
+  holdDelivery = false
+): Promise<T> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const settle = (result: T, phase: 'complete' | 'abort'): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeout);
+      signal?.removeEventListener('abort', abort);
+      onSettled(phase);
+      resolve(result);
+    };
+    const timeout = setTimeout(() => settle(fallback, 'complete'), timeoutMs);
+    const abort = (): void => settle(fallback, 'abort');
+    signal?.addEventListener('abort', abort, { once: true });
+    if (signal?.aborted) {
+      abort();
+      return;
+    }
+    const complete = (result: T): void => {
+      if (!holdDelivery) settle(result, 'complete');
+    };
+    void operation.then(complete, () => complete(fallback));
+  });
+}
+
 export function resolveInlineReferenceTargetBounded(
   request: ResolveInlineReferenceTargetRequest,
   activation: ReferenceActivationOwner | null = null
@@ -138,38 +176,16 @@ export function resolveInlineReferenceTargetBounded(
   const holdDelivery =
     TEST_HOOKS_ENABLED && activation !== null && holdNextReferenceTargetResolution;
   if (holdDelivery) holdNextReferenceTargetResolution = false;
-  return new Promise((resolve) => {
-    let settled = false;
-    const settle = (
-      result: ResolveInlineReferenceTargetResult,
-      phase: 'complete' | 'abort'
-    ): void => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timeout);
-      activation?.signal.removeEventListener('abort', abort);
+  return waitForReferenceResult(
+    rawResolution,
+    activation?.signal,
+    INLINE_REFERENCE_TARGET_TIMEOUT_MS,
+    { ok: false, code: 'target-unavailable' },
+    (phase) => {
       if (activation) updateReferenceTargetResolutionDiagnostic(activation.ownerId, phase);
-      resolve(result);
-    };
-    const timeout = setTimeout(
-      () => settle({ ok: false, code: 'target-unavailable' }, 'complete'),
-      INLINE_REFERENCE_TARGET_TIMEOUT_MS
-    );
-    const abort = (): void => settle({ ok: false, code: 'target-unavailable' }, 'abort');
-    activation?.signal.addEventListener('abort', abort, { once: true });
-    if (activation?.signal.aborted) {
-      abort();
-      return;
-    }
-    void rawResolution.then(
-      (result) => {
-        if (!holdDelivery) settle(result, 'complete');
-      },
-      () => {
-        if (!holdDelivery) settle({ ok: false, code: 'target-unavailable' }, 'complete');
-      }
-    );
-  });
+    },
+    holdDelivery
+  );
 }
 
 function updateReferenceEntityOpenDiagnostic(
@@ -353,59 +369,12 @@ export function openStructureReference(
   });
 }
 
-export function getFullChatViewReferenceRootCacheDiagnostics(): {
-  activeOwners: number;
-  totalSize: number;
-  insertions: number;
-  hits: number;
-  evictions: number;
-  peakSize: number;
-  startedActivations: number;
-  activeActivations: number;
-  completedActivations: number;
-  successfulActivations: number;
-  failedActivations: number;
-  activationProtocolErrors: number;
-  targetResolutionsStarted: number;
-  activeTargetResolutions: number;
-  completedTargetResolutions: number;
-  abortedTargetResolutions: number;
-  entityOpensStarted: number;
-  activeEntityOpens: number;
-  completedEntityOpens: number;
-  abortedEntityOpens: number;
-  originPersistencesStarted: number;
-  activeOriginPersistences: number;
-  completedOriginPersistences: number;
-  abortedOriginPersistences: number;
-  owners: ResolvedReferenceRootCacheOwnerDiagnostic[];
-  lastReleasedOwner: ResolvedReferenceRootCacheOwnerDiagnostic | null;
-} {
+export function getFullChatViewReferenceRootCacheDiagnostics() {
   const diagnostics = {
     activeOwners: resolvedReferenceRootCacheOwners.size,
     totalSize: 0,
-    insertions: 0,
-    hits: 0,
-    evictions: 0,
     peakSize: 0,
-    startedActivations: 0,
-    activeActivations: 0,
-    completedActivations: 0,
-    successfulActivations: 0,
-    failedActivations: 0,
-    activationProtocolErrors: 0,
-    targetResolutionsStarted: 0,
-    activeTargetResolutions: 0,
-    completedTargetResolutions: 0,
-    abortedTargetResolutions: 0,
-    entityOpensStarted: 0,
-    activeEntityOpens: 0,
-    completedEntityOpens: 0,
-    abortedEntityOpens: 0,
-    originPersistencesStarted: 0,
-    activeOriginPersistences: 0,
-    completedOriginPersistences: 0,
-    abortedOriginPersistences: 0,
+    ...initialReferenceCounters,
     owners: [] as ResolvedReferenceRootCacheOwnerDiagnostic[],
     lastReleasedOwner: lastReleasedReferenceRootCacheOwner
       ? cloneReferenceRootCacheOwnerDiagnostic(lastReleasedReferenceRootCacheOwner)
@@ -413,28 +382,8 @@ export function getFullChatViewReferenceRootCacheDiagnostics(): {
   };
   for (const owner of resolvedReferenceRootCacheOwners.values()) {
     diagnostics.totalSize += owner.size;
-    diagnostics.insertions += owner.insertions;
-    diagnostics.hits += owner.hits;
-    diagnostics.evictions += owner.evictions;
     diagnostics.peakSize = Math.max(diagnostics.peakSize, owner.peakSize);
-    diagnostics.startedActivations += owner.startedActivations;
-    diagnostics.activeActivations += owner.activeActivations;
-    diagnostics.completedActivations += owner.completedActivations;
-    diagnostics.successfulActivations += owner.successfulActivations;
-    diagnostics.failedActivations += owner.failedActivations;
-    diagnostics.activationProtocolErrors += owner.activationProtocolErrors;
-    diagnostics.targetResolutionsStarted += owner.targetResolutionsStarted;
-    diagnostics.activeTargetResolutions += owner.activeTargetResolutions;
-    diagnostics.completedTargetResolutions += owner.completedTargetResolutions;
-    diagnostics.abortedTargetResolutions += owner.abortedTargetResolutions;
-    diagnostics.entityOpensStarted += owner.entityOpensStarted;
-    diagnostics.activeEntityOpens += owner.activeEntityOpens;
-    diagnostics.completedEntityOpens += owner.completedEntityOpens;
-    diagnostics.abortedEntityOpens += owner.abortedEntityOpens;
-    diagnostics.originPersistencesStarted += owner.originPersistencesStarted;
-    diagnostics.activeOriginPersistences += owner.activeOriginPersistences;
-    diagnostics.completedOriginPersistences += owner.completedOriginPersistences;
-    diagnostics.abortedOriginPersistences += owner.abortedOriginPersistences;
+    for (const name of referenceCounterNames) diagnostics[name] += owner[name];
     diagnostics.owners.push(cloneReferenceRootCacheOwnerDiagnostic(owner));
   }
   return diagnostics;
@@ -446,31 +395,11 @@ export function registerResolvedReferenceRootCacheOwner(): number {
     ownerId,
     mounted: true,
     size: 0,
-    insertions: 0,
-    hits: 0,
-    evictions: 0,
     peakSize: 0,
-    startedActivations: 0,
-    activeActivations: 0,
-    completedActivations: 0,
-    successfulActivations: 0,
-    failedActivations: 0,
-    activationProtocolErrors: 0,
-    targetResolutionsStarted: 0,
-    activeTargetResolutions: 0,
-    completedTargetResolutions: 0,
-    abortedTargetResolutions: 0,
-    entityOpensStarted: 0,
-    activeEntityOpens: 0,
-    completedEntityOpens: 0,
-    abortedEntityOpens: 0,
+    ...initialReferenceCounters,
     activeEntityOpenOperationIds: [],
     completedEntityOpenOperationIds: [],
     abortedEntityOpenOperationIds: [],
-    originPersistencesStarted: 0,
-    activeOriginPersistences: 0,
-    completedOriginPersistences: 0,
-    abortedOriginPersistences: 0,
   });
   return ownerId;
 }
@@ -522,39 +451,22 @@ export function persistReferenceOriginBounded(
     owner.activeOriginPersistences += 1;
   }
   const rawPersistence = setEntityReferenceWorkspaceRootPathIfMissing(referenceId, rootPath);
-  return new Promise((resolve) => {
-    let settled = false;
-    const settle = (winner: string | null, phase: 'complete' | 'abort'): void => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timeout);
-      activation.signal.removeEventListener('abort', abort);
+  return waitForReferenceResult(
+    rawPersistence,
+    activation.signal,
+    INLINE_REFERENCE_ORIGIN_PERSISTENCE_TIMEOUT_MS,
+    null,
+    (phase) => {
       const currentOwner = resolvedReferenceRootCacheOwners.get(activation.ownerId);
-      if (currentOwner) {
-        currentOwner.activeOriginPersistences = Math.max(
-          0,
-          currentOwner.activeOriginPersistences - 1
-        );
-        currentOwner.completedOriginPersistences += phase === 'complete' ? 1 : 0;
-        currentOwner.abortedOriginPersistences += phase === 'abort' ? 1 : 0;
-      }
-      resolve(winner);
-    };
-    const timeout = setTimeout(
-      () => settle(null, 'complete'),
-      INLINE_REFERENCE_ORIGIN_PERSISTENCE_TIMEOUT_MS
-    );
-    const abort = (): void => settle(null, 'abort');
-    activation.signal.addEventListener('abort', abort, { once: true });
-    if (activation.signal.aborted) {
-      abort();
-      return;
+      if (!currentOwner) return;
+      currentOwner.activeOriginPersistences = Math.max(
+        0,
+        currentOwner.activeOriginPersistences - 1
+      );
+      currentOwner.completedOriginPersistences += phase === 'complete' ? 1 : 0;
+      currentOwner.abortedOriginPersistences += phase === 'abort' ? 1 : 0;
     }
-    void rawPersistence.then(
-      (winner) => settle(winner, 'complete'),
-      () => settle(null, 'complete')
-    );
-  });
+  );
 }
 
 export function rememberResolvedReferenceRoot(
