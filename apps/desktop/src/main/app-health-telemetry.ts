@@ -70,8 +70,12 @@ export function createActivityAccumulator(samplesPerReport = SAMPLES_PER_REPORT)
   };
 }
 
-export function installAppHealthTelemetry(mainContents: () => WebContents | undefined): () => void {
+export function installAppHealthTelemetry(
+  mainContents: () => WebContents | undefined,
+  isQuitting: () => boolean = () => false
+): () => void {
   app.on('child-process-gone', (_event, details) => {
+    if (isQuitting()) return;
     const exit = {
       ...details,
       process_type: details.type,
@@ -86,7 +90,7 @@ export function installAppHealthTelemetry(mainContents: () => WebContents | unde
     });
   });
   app.on('render-process-gone', (_event, contents, details) => {
-    if (contents === mainContents()) return;
+    if (contents === mainContents() || isQuitting()) return;
     const exit = {
       ...details,
       process_type: 'renderer',

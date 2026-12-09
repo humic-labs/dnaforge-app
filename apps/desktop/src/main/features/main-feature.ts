@@ -11,6 +11,7 @@ export interface MainAgentToolsContext {
 
 export interface MainFeatureContext {
   readonly getMainWindow: () => BrowserWindow | null;
+  readonly isQuitting?: () => boolean;
 }
 
 export interface MainFeatureProfileContext {

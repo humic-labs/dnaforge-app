@@ -135,6 +135,7 @@ import {
   isMacTeamIdCutoverBuild,
   isValidationAppIdentity,
   isUpdateDownloaded,
+  isUpdateInstalling,
   readBetaUpdatesSetting,
   requestSaveAll,
   startSchemaUpdateRecovery,
@@ -266,7 +267,12 @@ const onSidecarSystemResume = (): void => {
       sendPowerLifecycleToRenderer('resume');
     });
 };
-const mainFeatureContext = { getMainWindow: (): BrowserWindow | null => mainWindowRef };
+const isAppQuittingOrUpdating = (): boolean =>
+  (productQuit?.isQuitting() ?? false) || isUpdateInstalling();
+const mainFeatureContext = {
+  getMainWindow: (): BrowserWindow | null => mainWindowRef,
+  isQuitting: isAppQuittingOrUpdating,
+};
 
 let terminalPrimaryOwnerRef: number | null = null;
 let productQuit: QuitPromptBinding | null = null;
@@ -716,6 +722,7 @@ async function createWindowOnce(): Promise<BrowserWindow> {
     rendererStartedAt = Date.now();
   });
   mainWindow.webContents.on('render-process-gone', (_event, details) => {
+    if (isAppQuittingOrUpdating()) return;
     const exit = {
       ...details,
       process_type: 'renderer',
@@ -739,7 +746,7 @@ async function createWindowOnce(): Promise<BrowserWindow> {
     });
   });
   installRendererRecovery(mainWindow, {
-    isQuitting: () => productQuit?.isQuitting() ?? false,
+    isQuitting: isAppQuittingOrUpdating,
     isSafeMode: () => crashLoopBreaker.isSafeMode(),
     suppressDialogs: shouldSuppressBlockingDialogs,
     devServerUrl: is.dev ? process.env['ELECTRON_RENDERER_URL'] : undefined,
