@@ -8,11 +8,10 @@ import { platform } from '../../../platform';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
 import type { WorkTaskRecord } from '../../../shared/work-tasks-ipc';
 import { resolveExplicitProjectRoot } from '../../../shared/project-root-selection';
-import { workReminderViewSchema } from '../../../shared/work-reminder-view';
+import { workTaskRecordIdSchema as identity, workReminderViewSchema } from '../../../shared/work-reminder-view';
 import { workReminderCommandSchema } from '../../../shared/work-reminders-ipc';
 import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/tool-result';
 
-const identity = z.string().min(1).max(200);
 const link = z
   .object({
     projectId: identity,

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-const reminderId = z.string().min(1).max(200);
+export const workTaskRecordIdSchema = z.string().min(1).max(200);
 export const workReminderViewSchema = z
   .object({
     authority: z.enum(['local', 'fenced', 'hosted', 'unarmed', 'suspended']),
@@ -10,10 +10,10 @@ export const workReminderViewSchema = z
     canOfferHandoff: z.boolean().optional(),
     canAcceptHandoff: z.boolean().optional(),
     pendingHandoff: z
-      .object({ requestId: reminderId, expectedEpoch: z.number() })
+      .object({ requestId: workTaskRecordIdSchema, expectedEpoch: z.number() })
       .strict()
       .optional(),
-    offers: z.array(z.object({ id: reminderId, epoch: z.number() }).strict()).optional(),
+    offers: z.array(z.object({ id: workTaskRecordIdSchema, epoch: z.number() }).strict()).optional(),
     consent: z
       .object({
         inbox_enabled: z.boolean(),
@@ -24,8 +24,8 @@ export const workReminderViewSchema = z
       .nullable(),
     rules: z.array(
       z.object({
-        id: reminderId,
-        task_id: reminderId,
+        id: workTaskRecordIdSchema,
+        task_id: workTaskRecordIdSchema,
         role: z.enum(['start', 'deadline']),
         offset_ms: z.number(),
         day_time: z.string().nullable(),
@@ -38,9 +38,9 @@ export const workReminderViewSchema = z
     ),
     inbox: z.array(
       z.object({
-        id: reminderId,
+        id: workTaskRecordIdSchema,
         effect_key: z.string(),
-        task_id: reminderId,
+        task_id: workTaskRecordIdSchema,
         state: z.enum(['unread', 'read', 'snoozed', 'dismissed']),
         revision: z.number(),
         wake_at: z.string().nullable(),
@@ -59,7 +59,7 @@ export const workReminderViewSchema = z
     ),
     subscriptions: z.array(
       z.object({
-        id: reminderId,
+        id: workTaskRecordIdSchema,
         generation: z.number(),
         roles: z.array(z.enum(['plan', 'deadline'])),
         state: z.enum(['active', 'revoked']),
