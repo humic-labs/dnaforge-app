@@ -129,12 +129,12 @@ export function describeLinkAssemblyPrimerOligosResult(
       `${counted(result.ambiguous.length, 'primer has', 'primers have')} several identical saved oligos; pick one in the Saved oligo column.`
     );
   }
-  if (result.unresolved.length > 0) {
+  if (result.withdrawn.length > 0) {
     sentences.push(
       `${counted(
-        result.unresolved.length,
-        'primer no longer matches its saved oligo',
-        'primers no longer match their saved oligos'
+        result.withdrawn.length,
+        'primer no longer matched its saved oligo, so its link was removed',
+        'primers no longer matched their saved oligos, so their links were removed'
       )}; use Save to registry to save the current bases.`
     );
   }
@@ -152,7 +152,7 @@ export function describeLinkAssemblyPrimerOligosResult(
   return {
     text: sentences.length > 0 ? sentences.join(' ') : 'No changes.',
     tone:
-      result.ambiguous.length + result.unresolved.length + result.failed.length > 0
+      result.ambiguous.length + result.withdrawn.length + result.failed.length > 0
         ? 'warning'
         : 'neutral',
   };

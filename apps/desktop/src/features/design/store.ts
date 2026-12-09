@@ -60,7 +60,10 @@ import {
   applyAssemblyWorkbenchCommand,
   createAssemblyWorkbenchViewState,
 } from './workbench/AssemblyWorkbenchReducer';
-import { reconcileAssemblyWorkbenchState } from './workbench/AssemblyWorkbenchIdentity';
+import {
+  applyStablePrimerIds,
+  reconcileAssemblyWorkbenchState,
+} from './workbench/AssemblyWorkbenchIdentity';
 import {
   recomputePrimers,
   updatePrimerPbsLength,
@@ -95,7 +98,11 @@ import {
   type ProductLayoutSegment,
 } from './assembly-boundaries';
 import { reverseComplementDesignRegion } from './region-orientation';
-import { sameSavedPrimerLinks, type SavedPrimerLink } from './saved-primer-links';
+import {
+  reconcileSavedPrimerLinks,
+  sameSavedPrimerLinks,
+  type SavedPrimerLink,
+} from './saved-primer-links';
 import {
   isGoldenGateSchemaStructureLocked,
   type GoldenGateAssemblySchema,
@@ -332,7 +339,7 @@ function normalizeAssemblyDesignTopology(): 'circular' {
 }
 
 function normalizePersistedDesign(design: SequenceDesign): SequenceDesign {
-  design = normalizeAssemblySlots(design);
+  design = reconcileSavedPrimerLinks(normalizeAssemblySlots(design));
   const assemblyState = design.assemblyState ?? legacyStatusToAssemblyState(design.status);
   return {
     ...design,
@@ -449,6 +456,10 @@ function createEmptyDesign(name: string, assemblyMethod: AssemblyMethod): Sequen
 }
 
 export function hydrateDesign(design: SequenceDesign): SequenceDesign {
+  return reconcileSavedPrimerLinks(hydrateDesignContent(design));
+}
+
+function hydrateDesignContent(design: SequenceDesign): SequenceDesign {
   const normalizedDesign: SequenceDesign = {
     ...normalizeAssemblySlots(design),
     topology: normalizeAssemblyDesignTopology(),
@@ -1028,8 +1039,53 @@ function withDesignPublicationFence(
   };
 }
 
+function withEnforcedSavedPrimerLinks(
+  initializer: StateCreator<DesignState & DesignActions, [], []>
+): StateCreator<DesignState & DesignActions, [], []> {
+  type State = DesignState & DesignActions;
+  const enforce = (next: Partial<State> | undefined): Partial<State> | undefined => {
+    if (!next?.designs) return next;
+    let changed = false;
+    const designs: Record<string, SequenceDesign> = {};
+    for (const [id, design] of Object.entries(next.designs)) {
+      const reconciled = reconcileSavedPrimerLinks(design);
+      if (reconciled !== design) changed = true;
+      designs[id] = reconciled;
+    }
+    return changed ? { ...next, designs } : next;
+  };
+  return (set, get, api) => {
+    const setUnchecked = set as unknown as (partial: unknown, replace?: boolean) => void;
+    const enforcedSet: typeof set = ((partial, replace) => {
+      if (typeof partial === 'function') {
+        setUnchecked(
+          (state: State) => enforce(partial(state) as Partial<State> | undefined),
+          replace
+        );
+      } else {
+        setUnchecked(enforce(partial as Partial<State>), replace);
+      }
+    }) as typeof set;
+    const priorApiSetState = api.setState as unknown as (
+      partial: unknown,
+      replace?: boolean
+    ) => void;
+    api.setState = ((partial, replace) => {
+      if (typeof partial === 'function') {
+        priorApiSetState(
+          (state: State) => enforce(partial(state) as Partial<State> | undefined),
+          replace
+        );
+      } else {
+        priorApiSetState(enforce(partial as Partial<State>), replace);
+      }
+    }) as typeof api.setState;
+    return initializer(enforcedSet, get, api);
+  };
+}
+
 const withDesignRevision = (initializer: StateCreator<DesignState & DesignActions, [], []>) =>
-  withDesignPublicationFence(withRevision(initializer));
+  withEnforcedSavedPrimerLinks(withDesignPublicationFence(withRevision(initializer)));
 
 export const useDesignStore = create<DesignState & DesignActions>()(
   persist(
@@ -2166,13 +2222,16 @@ export const useDesignStore = create<DesignState & DesignActions>()(
             return recomputeHomologyMetadata(updated, composedSequence, region.encoding);
           });
 
-          const designPrimers = recomputePrimers(
-            assemblyRegions,
-            homologyRegions,
-            design.topology,
-            design.spacers,
-            createAppTmCalculator(design.pcrPolymerase),
-            design.primerDesignConstraints?.targetPcrTm
+          const designPrimers = applyStablePrimerIds(
+            design,
+            recomputePrimers(
+              assemblyRegions,
+              homologyRegions,
+              design.topology,
+              design.spacers,
+              createAppTmCalculator(design.pcrPolymerase),
+              design.primerDesignConstraints?.targetPcrTm
+            )
           );
 
           return {

@@ -5,6 +5,7 @@ import {
   matchSavedOligos,
   mergeSavedPrimerLinks,
   oligoMatchesPrimer,
+  savedPrimerLinkContent,
   savedPrimerLinkFor,
   savedPrimerLinkState,
   sourceAttachmentAgreement,
@@ -12,7 +13,6 @@ import {
   type SavedOligoSnapshot,
   type SavedPrimerLink,
   type SavedPrimerLinkOrigin,
-  type SavedPrimerLinkState,
   type SourceAttachmentAgreement,
 } from '../design/saved-primer-links';
 import type { AssemblyTmContext } from '../junction-workbench/settings';
@@ -84,7 +84,7 @@ export interface LinkAssemblyPrimerOligosResult {
   kept: string[];
   ambiguous: Array<{ primerId: string; oligoIds: string[] }>;
   unsaved: string[];
-  unresolved: Array<{ primerId: string; state: SavedPrimerLinkState; oligoId: string }>;
+  withdrawn: Array<{ primerId: string; oligoId: string }>;
   bindingSplitRestored: Array<{ primerId: string; oligoId: string; artifactRevision: number }>;
   failed: Array<{ primerId: string; message: string }>;
   oligoWrites: OligoWrite[];
@@ -131,7 +131,7 @@ function refusal(
     kept: [],
     ambiguous: [],
     unsaved: [],
-    unresolved: [],
+    withdrawn: [],
     bindingSplitRestored: [],
     failed: [],
     oligoWrites,
@@ -274,7 +274,7 @@ export function createSavedPrimerOligoCommands(dependencies: SavedPrimerOligoDep
       kept: [],
       ambiguous: [],
       unsaved: [],
-      unresolved: [],
+      withdrawn: [],
       bindingSplitRestored: [],
       failed: [],
       oligoWrites: [],
@@ -283,6 +283,7 @@ export function createSavedPrimerOligoCommands(dependencies: SavedPrimerOligoDep
     const additions: SavedPrimerLink[] = [];
     const linkedAt = dependencies.now().toISOString();
     const linkTo = (primerId: string, oligo: SavedOligoSnapshot, via: SavedPrimerLinkOrigin) => {
+      const use = before.primers.find((item) => item.use.primerId === primerId)?.use;
       additions.push({
         primerId,
         oligoId: oligo.oligoId,
@@ -291,6 +292,7 @@ export function createSavedPrimerOligoCommands(dependencies: SavedPrimerOligoDep
         linkedAtDesignVersion: design.version,
         linkedAt,
         via,
+        ...(use ? savedPrimerLinkContent(use) : {}),
       });
       result.linked.push({ primerId, oligoId: oligo.oligoId, via });
     };
@@ -317,13 +319,7 @@ export function createSavedPrimerOligoCommands(dependencies: SavedPrimerOligoDep
           const savedOligo = await dependencies.saveOligo(primer, workspaceRoot);
           result.oligoWrites.push({ primerId, oligoId: savedOligo.oligoId, kind: 'oligo-saved' });
           target = { oligo: savedOligo, via: 'saved-from-assembly' };
-        } else if (entry.link && entry.status !== 'unsaved') {
-          result.unresolved.push({
-            primerId,
-            state: entry.status as SavedPrimerLinkState,
-            oligoId: entry.link.oligoId,
-          });
-        } else {
+        } else if (!entry.link || entry.status === 'unsaved') {
           result.unsaved.push(primerId);
         }
 
@@ -363,6 +359,16 @@ export function createSavedPrimerOligoCommands(dependencies: SavedPrimerOligoDep
       }
     }
 
+    const addedPrimerIds = new Set(additions.map((addition) => addition.primerId));
+    const withdrawnIds = new Set<string>();
+    for (const entry of before.primers) {
+      if (!entry.link || entry.status === 'linked' || addedPrimerIds.has(entry.use.primerId)) {
+        continue;
+      }
+      withdrawnIds.add(entry.use.primerId);
+      result.withdrawn.push({ primerId: entry.use.primerId, oligoId: entry.link.oligoId });
+    }
+
     const latest = dependencies.getDesign(design.id);
     if (!latest || latest.version !== design.version) {
       return refusal(
@@ -372,11 +378,13 @@ export function createSavedPrimerOligoCommands(dependencies: SavedPrimerOligoDep
         result.oligoWrites
       );
     }
-    if (additions.length > 0) {
+    if (additions.length > 0 || withdrawnIds.size > 0) {
       try {
         result.changed = dependencies.setSavedPrimerLinks(
           design.id,
-          mergeSavedPrimerLinks(latest, additions)
+          mergeSavedPrimerLinks(latest, additions).filter(
+            (link) => !withdrawnIds.has(link.primerId)
+          )
         );
       } catch (error) {
         return refusal(

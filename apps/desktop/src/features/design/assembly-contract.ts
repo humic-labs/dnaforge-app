@@ -212,6 +212,8 @@ export interface SavedPrimerLink {
   linkedAtDesignVersion: number;
   linkedAt: string;
   via: SavedPrimerLinkOrigin;
+  linkedSequence?: string;
+  linkedChemistryKey?: string;
 }
 
 export interface DesignPrimerPair {
