@@ -28,7 +28,7 @@ export function TerminalFileSearch({
 }: TerminalFileSearchProps) {
   const openedRequest = useRef<string | null>(null);
   const picker = useTerminalOptionPicker(result.paths.length, query, onClose);
-  const { dialog, index, setSelected } = picker;
+  const { dialog, index, listId, setSelected } = picker;
   const open = useCallback(
     (path?: string) => {
       if (!path || loading || openedRequest.current === result.requestId) return;
@@ -47,16 +47,45 @@ export function TerminalFileSearch({
       open(result.paths[0]);
   }, [autoOpen, loading, result.incomplete, result.paths, open]);
   return (
-    <TerminalPickerDialog picker={picker} title="Find terminal file" label="Find terminal file">
+    <TerminalPickerDialog picker={picker} label="Find terminal file">
+      <div className="dnaforge-terminal-toolbar">
+        <h2>Find terminal file</h2>
+        <button className="wp-interactive" onClick={picker.close}>
+          Close
+        </button>
+      </div>
       <input
-        {...picker.combobox(() => open(result.paths[index]))}
+        ref={picker.input}
+        autoFocus
+        role="combobox"
+        aria-autocomplete="list"
+        aria-expanded="true"
+        aria-controls={listId}
+        aria-activedescendant={result.paths.length ? `${listId}-${index}` : undefined}
+        value={query}
+        onKeyDown={picker.handleInputKey(() => open(result.paths[index]))}
         aria-label="Search project filenames"
         maxLength={1024}
         onChange={(event) => onQueryChange(event.target.value)}
       />
-      <div {...picker.listbox} aria-label="Matching project files" aria-busy={loading}>
+      <div
+        id={listId}
+        role="listbox"
+        className="dnaforge-terminal-history"
+        aria-label="Matching project files"
+        aria-busy={loading}
+      >
         {result.paths.map((path, row) => (
-          <button key={path} {...picker.option(row)} onClick={() => open(path)}>
+          <button
+            key={path}
+            id={`${listId}-${row}`}
+            role="option"
+            aria-selected={row === index}
+            tabIndex={-1}
+            onMouseDown={(event) => event.preventDefault()}
+            onMouseMove={() => setSelected(row)}
+            onClick={() => open(path)}
+          >
             <span className="dnaforge-terminal-history-command">{path}</span>
           </button>
         ))}

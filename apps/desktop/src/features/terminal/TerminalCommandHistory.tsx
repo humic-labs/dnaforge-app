@@ -89,7 +89,7 @@ export function TerminalCommandHistory({
     scrollSelection: true,
     focusInput: true,
   });
-  const { dialog, index, input, setSelected } = picker;
+  const { dialog, index, input, listId, setSelected } = picker;
   const pick = (command: (typeof entries)[number] | undefined, execute: boolean) => {
     if (!command || !running) return;
     dialog.current?.close();
@@ -99,35 +99,48 @@ export function TerminalCommandHistory({
   return (
     <TerminalPickerDialog
       picker={picker}
-      title={directory === undefined ? 'Run recent command' : 'Go to recent directory'}
-      closeLabel={
-        directory === undefined
-          ? 'Close terminal command history'
-          : 'Close terminal directory history'
-      }
-      actions={
-        <>
-          <button className="wp-interactive" onClick={onKindChange}>
-            {directory === undefined ? 'Directories' : 'Commands'}
-          </button>
-          <button
-            className="wp-interactive"
-            aria-label="Fuzzy search"
-            aria-pressed={fuzzy}
-            title="Match characters in order with gaps"
-            onClick={() => {
-              setFuzzy((value) => !value);
-              setSelected(0);
-              safeFocus(input.current);
-            }}
-          >
-            Fuzzy search
-          </button>
-        </>
-      }
+      label={directory === undefined ? 'Run recent command' : 'Go to recent directory'}
     >
+      <div className="dnaforge-terminal-toolbar">
+        <h2>{directory === undefined ? 'Run recent command' : 'Go to recent directory'}</h2>
+        <button className="wp-interactive" onClick={onKindChange}>
+          {directory === undefined ? 'Directories' : 'Commands'}
+        </button>
+        <button
+          className="wp-interactive"
+          aria-label="Fuzzy search"
+          aria-pressed={fuzzy}
+          title="Match characters in order with gaps"
+          onClick={() => {
+            setFuzzy((value) => !value);
+            setSelected(0);
+            safeFocus(input.current);
+          }}
+        >
+          Fuzzy search
+        </button>
+        <button
+          className="wp-interactive"
+          aria-label={
+            directory === undefined
+              ? 'Close terminal command history'
+              : 'Close terminal directory history'
+          }
+          onClick={picker.close}
+        >
+          Close
+        </button>
+      </div>
       <input
-        {...picker.combobox((event) => pick(matches[index], !event.altKey))}
+        ref={picker.input}
+        autoFocus
+        role="combobox"
+        aria-autocomplete="list"
+        aria-expanded="true"
+        aria-controls={listId}
+        aria-activedescendant={matches.length ? `${listId}-${index}` : undefined}
+        value={query}
+        onKeyDown={picker.handleInputKey((event) => pick(matches[index], !event.altKey))}
         aria-label={
           directory === undefined
             ? 'Search terminal command history'
@@ -140,7 +153,9 @@ export function TerminalCommandHistory({
         }}
       />
       <div
-        {...picker.listbox}
+        id={listId}
+        role="listbox"
+        className="dnaforge-terminal-history"
         aria-label={
           directory === undefined ? 'Recent terminal commands' : 'Recent terminal directories'
         }
@@ -148,7 +163,12 @@ export function TerminalCommandHistory({
         {matches.map((command, row) => (
           <button
             key={row}
-            {...picker.option(row)}
+            id={`${listId}-${row}`}
+            role="option"
+            aria-selected={row === index}
+            tabIndex={-1}
+            onMouseDown={(event) => event.preventDefault()}
+            onMouseMove={() => setSelected(row)}
             disabled={!running}
             title={command.cwd}
             onClick={(event) => pick(command, !event.altKey)}

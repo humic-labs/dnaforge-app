@@ -1,12 +1,4 @@
-import {
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type MouseEvent,
-  type ReactNode,
-} from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import {
   PresentationScopeContext,
   usePresentationOverlay,
@@ -42,36 +34,16 @@ export function useTerminalOptionPicker(
       dialog.current?.close();
       onClose();
     },
-    combobox(onEnter: (event: KeyboardEvent<HTMLInputElement>) => void) {
-      return {
-        ref: input,
-        autoFocus: true,
-        role: 'combobox',
-        value: query,
-        'aria-autocomplete': 'list' as const,
-        'aria-expanded': true,
-        'aria-controls': listId,
-        'aria-activedescendant': count ? `${listId}-${index}` : undefined,
-        onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
-          if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-            event.preventDefault();
-            setSelected(count ? (index + (event.key === 'ArrowDown' ? 1 : -1) + count) % count : 0);
-          } else if (event.key === 'Enter') {
-            event.preventDefault();
-            onEnter(event);
-          }
-        },
-      };
-    },
-    listbox: { id: listId, role: 'listbox', className: 'dnaforge-terminal-history' },
-    option(row: number) {
-      return {
-        id: `${listId}-${row}`,
-        role: 'option',
-        'aria-selected': row === index,
-        tabIndex: -1,
-        onMouseDown: (event: MouseEvent<HTMLButtonElement>) => event.preventDefault(),
-        onMouseMove: () => setSelected(row),
+    listId,
+    handleInputKey(onEnter: (event: KeyboardEvent<HTMLInputElement>) => void) {
+      return (event: KeyboardEvent<HTMLInputElement>) => {
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+          event.preventDefault();
+          setSelected(count ? (index + (event.key === 'ArrowDown' ? 1 : -1) + count) % count : 0);
+        } else if (event.key === 'Enter') {
+          event.preventDefault();
+          onEnter(event);
+        }
       };
     },
   };
@@ -79,17 +51,11 @@ export function useTerminalOptionPicker(
 
 export function TerminalPickerDialog({
   picker,
-  title,
-  label = title,
-  closeLabel,
-  actions,
+  label,
   children,
 }: {
   picker: ReturnType<typeof useTerminalOptionPicker>;
-  title: string;
-  label?: string;
-  closeLabel?: string;
-  actions?: ReactNode;
+  label: string;
   children: ReactNode;
 }) {
   const presentation = usePresentationOverlay('modal');
@@ -105,13 +71,6 @@ export function TerminalPickerDialog({
           picker.close();
         }}
       >
-        <div className="dnaforge-terminal-toolbar">
-          <h2>{title}</h2>
-          {actions}
-          <button className="wp-interactive" aria-label={closeLabel} onClick={picker.close}>
-            Close
-          </button>
-        </div>
         {children}
       </dialog>
     </PresentationScopeContext.Provider>
