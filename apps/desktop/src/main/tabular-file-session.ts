@@ -67,20 +67,23 @@ interface ActiveSearchState {
   onCancel: (() => void) | null;
 }
 
-interface TabularFileSessionEntry {
-  readonly sessionId: string;
+interface OpenTableSource {
   readonly ownerId: number;
   readonly path: string;
   readonly format: TabularFileFormat;
-  readonly delimiter: StreamTabularDelimiter;
   readonly sizeBytes: number;
-  readonly index: SparseRowCheckpointIndex;
   readonly handle: FileHandle | null;
   readonly csvBytes: Uint8Array | null;
-  totalSourceRows: number;
-  totalColumns: number;
   bytesIndexed: number;
   indexingComplete: boolean;
+}
+
+interface TabularFileSessionEntry extends OpenTableSource {
+  readonly sessionId: string;
+  readonly delimiter: StreamTabularDelimiter;
+  readonly index: SparseRowCheckpointIndex;
+  totalSourceRows: number;
+  totalColumns: number;
   indexError: string | undefined;
   indexWorker: Worker | null;
   activeSearch: ActiveSearchState | null;
@@ -256,7 +259,7 @@ export class TabularFileSessionRegistry {
     );
 
     if (request.format === 'workbook') {
-      return this.openWorkbook(ownerId, canonicalPath, sizeBytes, initialPageSize);
+      return this.openWorkbook(ownerId, canonicalPath, sizeBytes, initialPageSize, onUpdate);
     }
 
     return this.openDelimited(
@@ -463,10 +466,7 @@ export class TabularFileSessionRegistry {
 
     let keepHandle = false;
     try {
-      const indexer = new TabularByteIndexer(delimiter, {
-        initialStride: INITIAL_CHECKPOINT_STRIDE,
-        maxCheckpoints: DEFAULT_MAX_CHECKPOINTS,
-      });
+      const indexer = new TabularByteIndexer(delimiter);
       const decoder = new TabularRowDecoder({
         delimiter,
         skipRows: 0,
@@ -476,7 +476,6 @@ export class TabularFileSessionRegistry {
 
       let bytesReadTotal = 0;
       let nextChunkSize = INITIAL_PROBE_BYTES;
-      let decodedRows: string[][] = [];
 
       while (bytesReadTotal < sizeBytes && bytesReadTotal < MAX_PROBE_BYTES) {
         const toRead = Math.min(
@@ -503,9 +502,8 @@ export class TabularFileSessionRegistry {
         if (!decodeStep.ok) {
           return { ok: false, error: decodeStep.error, sizeBytes };
         }
-        decodedRows = decodeStep.rows;
         bytesReadTotal += bytesRead;
-        if (decodedRows.length >= 2) break;
+        if (decodeStep.rows.length >= 2) break;
         nextChunkSize = Math.min(nextChunkSize * 2, MAX_PROBE_BYTES - bytesReadTotal);
       }
 
@@ -515,83 +513,27 @@ export class TabularFileSessionRegistry {
         if (!idxDone.ok) {
           return { ok: false, error: idxDone.error, sizeBytes };
         }
-        const decDone = decoder.finish(false);
-        if (!decDone.ok) {
-          return { ok: false, error: decDone.error, sizeBytes };
-        }
-        decodedRows = decDone.rows;
-      } else {
-        const decDone = decoder.finish(true);
-        if (!decDone.ok) {
-          return { ok: false, error: decDone.error, sizeBytes };
-        }
-        decodedRows = decDone.rows;
       }
-
-      if (decodedRows.length === 0) {
-        return { ok: false, error: 'No table rows were found.', sizeBytes };
-      }
-
-      let totalColumns = indexer.columnsFound;
-      for (const row of decodedRows) {
-        if (row.length > totalColumns) totalColumns = row.length;
-      }
-      if (totalColumns < 2) {
-        return { ok: false, error: 'Expected at least two columns.', sizeBytes };
-      }
-
-      const hasHeader = inferStreamHeaderRow(decodedRows);
-      const firstRow = padRowCells(decodedRows[0], totalColumns);
-      const initialRows = decodedRows
-        .slice(0, initialPageSize)
-        .map((row) => padRowCells(row, totalColumns));
-      const totalSourceRows = reachedEof
-        ? indexer.rowsIndexed
-        : Math.max(indexer.rowsIndexed, decodedRows.length);
-
-      await this.evictOldestIfNeeded(ownerId);
-      const sessionId = this.createSessionId();
-      const entry: TabularFileSessionEntry = {
-        sessionId,
-        ownerId,
-        path: canonicalPath,
-        format,
-        delimiter,
-        sizeBytes,
-        index: indexer.index,
-        handle,
-        csvBytes: null,
-        totalSourceRows,
-        totalColumns,
-        bytesIndexed: bytesReadTotal,
-        indexingComplete: reachedEof,
-        indexError: undefined,
-        indexWorker: null,
-        activeSearch: null,
-        activeReads: 0,
-        drainResolvers: [],
-        closed: false,
-      };
-      this.sessions.set(sessionId, entry);
-      keepHandle = true;
-
-      if (!reachedEof) {
-        void this.runBackgroundIndexInWorker(entry, onUpdate);
-      }
-
-      return {
-        ok: true,
-        sessionId,
-        format,
-        sizeBytes,
-        hasHeader,
-        firstRow,
-        totalSourceRows,
-        totalColumns,
-        bytesIndexed: bytesReadTotal,
-        indexingComplete: reachedEof,
-        initialRows,
-      };
+      const decDone = decoder.finish(!reachedEof);
+      if (!decDone.ok) return { ok: false, error: decDone.error, sizeBytes };
+      const opened = await this.registerSession(
+        {
+          ownerId,
+          path: canonicalPath,
+          format,
+          sizeBytes,
+          handle,
+          csvBytes: null,
+          bytesIndexed: bytesReadTotal,
+          indexingComplete: reachedEof,
+        },
+        indexer,
+        decDone.rows,
+        initialPageSize,
+        onUpdate
+      );
+      keepHandle = opened.ok;
+      return opened;
     } catch (err) {
       return { ok: false, error: errorMessageOf(err), sizeBytes };
     } finally {
@@ -605,7 +547,8 @@ export class TabularFileSessionRegistry {
     ownerId: number,
     canonicalPath: string,
     sizeBytes: number,
-    initialPageSize: number
+    initialPageSize: number,
+    onUpdate: TabularFileUpdateListener
   ): Promise<TabularFileOpenResponse> {
     if (sizeBytes > HARD_CAP_BYTES) {
       return {
@@ -626,10 +569,7 @@ export class TabularFileSessionRegistry {
     }
 
     const csvBytes = parsed.csvBytes;
-    const indexer = new TabularByteIndexer(',', {
-      initialStride: INITIAL_CHECKPOINT_STRIDE,
-      maxCheckpoints: DEFAULT_MAX_CHECKPOINTS,
-    });
+    const indexer = new TabularByteIndexer(',');
     for (let offset = 0; offset < csvBytes.byteLength; offset += STREAM_CHUNK_BYTES) {
       const end = Math.min(csvBytes.byteLength, offset + STREAM_CHUNK_BYTES);
       const step = indexer.push(csvBytes.subarray(offset, end));
@@ -657,42 +597,57 @@ export class TabularFileSessionRegistry {
       return { ok: false, error: decDone.error, sizeBytes };
     }
 
-    const decodedRows = decDone.rows;
-    if (decodedRows.length === 0) {
+    return this.registerSession(
+      {
+        ownerId,
+        path: canonicalPath,
+        format: 'workbook',
+        sizeBytes,
+        handle: null,
+        csvBytes,
+        bytesIndexed: sizeBytes,
+        indexingComplete: true,
+      },
+      indexer,
+      decDone.rows,
+      initialPageSize,
+      onUpdate
+    );
+  }
+
+  private async registerSession(
+    source: OpenTableSource,
+    indexer: TabularByteIndexer,
+    decodedRows: string[][],
+    initialPageSize: number,
+    onUpdate: TabularFileUpdateListener
+  ): Promise<TabularFileOpenResponse> {
+    const { sizeBytes, bytesIndexed, indexingComplete, format } = source;
+    if (decodedRows.length === 0)
       return { ok: false, error: 'No table rows were found.', sizeBytes };
-    }
+    const totalColumns = decodedRows.reduce(
+      (count, row) => Math.max(count, row.length),
+      indexer.columnsFound
+    );
+    if (totalColumns < 2) return { ok: false, error: 'Expected at least two columns.', sizeBytes };
 
-    let totalColumns = indexer.columnsFound;
-    for (const row of decodedRows) {
-      if (row.length > totalColumns) totalColumns = row.length;
-    }
-    if (totalColumns < 2) {
-      return { ok: false, error: 'Expected at least two columns.', sizeBytes };
-    }
-
+    const totalSourceRows = indexingComplete
+      ? indexer.rowsIndexed
+      : Math.max(indexer.rowsIndexed, decodedRows.length);
     const hasHeader = inferStreamHeaderRow(decodedRows);
     const firstRow = padRowCells(decodedRows[0], totalColumns);
     const initialRows = decodedRows
       .slice(0, initialPageSize)
       .map((row) => padRowCells(row, totalColumns));
-    const totalSourceRows = indexer.rowsIndexed;
-
-    await this.evictOldestIfNeeded(ownerId);
+    await this.evictOldestIfNeeded(source.ownerId);
     const sessionId = this.createSessionId();
     const entry: TabularFileSessionEntry = {
+      ...source,
       sessionId,
-      ownerId,
-      path: canonicalPath,
-      format: 'workbook',
-      delimiter: ',',
-      sizeBytes,
+      delimiter: format === 'tsv' ? '\t' : ',',
       index: indexer.index,
-      handle: null,
-      csvBytes,
       totalSourceRows,
       totalColumns,
-      bytesIndexed: sizeBytes,
-      indexingComplete: true,
       indexError: undefined,
       indexWorker: null,
       activeSearch: null,
@@ -701,18 +656,18 @@ export class TabularFileSessionRegistry {
       closed: false,
     };
     this.sessions.set(sessionId, entry);
-
+    if (!indexingComplete) void this.runBackgroundIndexInWorker(entry, onUpdate);
     return {
       ok: true,
       sessionId,
-      format: 'workbook',
+      format,
       sizeBytes,
       hasHeader,
       firstRow,
       totalSourceRows,
       totalColumns,
-      bytesIndexed: sizeBytes,
-      indexingComplete: true,
+      bytesIndexed,
+      indexingComplete,
       initialRows,
     };
   }
