@@ -1804,6 +1804,59 @@ export function FileBrowser({
       ? basename(contextMenuDestinationPath)
       : undefined;
 
+  function renderRootFolder(folder: WorkspaceFolder, index?: number) {
+    return (
+      <RootFolder
+        active={active}
+        key={folder.path}
+        folder={folder}
+        indexFailed={failedProjectIndexRoots?.has(folder.path) ?? false}
+        onRetryIndex={onRetryProjectIndex ? () => onRetryProjectIndex(folder.path) : undefined}
+        selectedEntryId={effectiveSelectedEntryId}
+        activeEntryId={activeTreeEntryId}
+        selectedEntryIds={effectiveTreeSelectedEntryIds}
+        selectionAnchorEntryId={selectionAnchorEntryId}
+        revealRequestId={revealRequestId}
+        revealTargetPath={revealTargetPath}
+        revealTargetPaths={revealTargetPaths}
+        renamingPath={renamingPath}
+        onFileSelect={handleFileOpen}
+        onSelectionChange={handleTreeSelectionChange}
+        onRootContextMenu={handleRootContextMenu}
+        onEntryContextMenu={handleEntryContextMenu}
+        onRenameComplete={handleRenameComplete}
+        onRenameCancel={handleRenameCancel}
+        onStartRename={handleRenameFilesystemEntry}
+        onOpenInNewPanel={onOpenInNewPanel}
+        onFindInFolder={(folderPath) => {
+          dispatchCommand(COMMAND_IDS.workspaceFindInFolder, {
+            source: 'keyboard',
+            payload: { folderPath },
+          });
+          onFindInFolder?.(folderPath);
+        }}
+        onDelete={trashWorkspacePaths}
+        pendingArtifacts={pendingArtifacts}
+        refreshToken={refreshKey}
+        {...(index === undefined
+          ? {}
+          : {
+              index,
+              draggable: unpinnedFolders.length > 1,
+              onDragStart: handleFolderDragStart,
+              onDragOver: handleFolderDragOver,
+              onDrop: handleFolderDrop,
+              onDragEnd: handleFolderDragEnd,
+              isDragOver: isDragging && dragOverIndex === index,
+            })}
+        project={mountedProjectByPath.get(folder.path) ?? null}
+        onProjectMenu={handleProjectMenuClick}
+        onProjectCreateMenu={handleProjectCreateMenuClick}
+        readOnly={index === undefined || !projectAllowsWritesForPath(folder.path)}
+      />
+    );
+  }
+
   return (
     <div
       data-analytics-block
@@ -1901,95 +1954,8 @@ export function FileBrowser({
           </div>
         ) : (
           <>
-            {unpinnedFolders.map((folder, i) => (
-              <RootFolder
-                active={active}
-                key={folder.path}
-                folder={folder}
-                indexFailed={failedProjectIndexRoots?.has(folder.path) ?? false}
-                onRetryIndex={
-                  onRetryProjectIndex ? () => onRetryProjectIndex(folder.path) : undefined
-                }
-                selectedEntryId={effectiveSelectedEntryId}
-                activeEntryId={activeTreeEntryId}
-                selectedEntryIds={effectiveTreeSelectedEntryIds}
-                selectionAnchorEntryId={selectionAnchorEntryId}
-                revealRequestId={revealRequestId}
-                revealTargetPath={revealTargetPath}
-                revealTargetPaths={revealTargetPaths}
-                renamingPath={renamingPath}
-                onFileSelect={handleFileOpen}
-                onSelectionChange={handleTreeSelectionChange}
-                onRootContextMenu={handleRootContextMenu}
-                onEntryContextMenu={handleEntryContextMenu}
-                onRenameComplete={handleRenameComplete}
-                onRenameCancel={handleRenameCancel}
-                onStartRename={handleRenameFilesystemEntry}
-                onOpenInNewPanel={onOpenInNewPanel}
-                onFindInFolder={(folderPath) => {
-                  dispatchCommand(COMMAND_IDS.workspaceFindInFolder, {
-                    source: 'keyboard',
-                    payload: { folderPath },
-                  });
-                  onFindInFolder?.(folderPath);
-                }}
-                onDelete={trashWorkspacePaths}
-                pendingArtifacts={pendingArtifacts}
-                refreshToken={refreshKey}
-                index={i}
-                draggable={unpinnedFolders.length > 1}
-                onDragStart={handleFolderDragStart}
-                onDragOver={handleFolderDragOver}
-                onDrop={handleFolderDrop}
-                onDragEnd={handleFolderDragEnd}
-                isDragOver={isDragging && dragOverIndex === i}
-                project={mountedProjectByPath.get(folder.path) ?? null}
-                onProjectMenu={handleProjectMenuClick}
-                onProjectCreateMenu={handleProjectCreateMenuClick}
-                readOnly={!projectAllowsWritesForPath(folder.path)}
-              />
-            ))}
-            {pinnedFolders.map((folder) => (
-              <RootFolder
-                active={active}
-                key={folder.path}
-                folder={folder}
-                indexFailed={failedProjectIndexRoots?.has(folder.path) ?? false}
-                onRetryIndex={
-                  onRetryProjectIndex ? () => onRetryProjectIndex(folder.path) : undefined
-                }
-                selectedEntryId={effectiveSelectedEntryId}
-                activeEntryId={activeTreeEntryId}
-                selectedEntryIds={effectiveTreeSelectedEntryIds}
-                selectionAnchorEntryId={selectionAnchorEntryId}
-                revealRequestId={revealRequestId}
-                revealTargetPath={revealTargetPath}
-                revealTargetPaths={revealTargetPaths}
-                renamingPath={renamingPath}
-                onFileSelect={handleFileOpen}
-                onSelectionChange={handleTreeSelectionChange}
-                onRootContextMenu={handleRootContextMenu}
-                onEntryContextMenu={handleEntryContextMenu}
-                onRenameComplete={handleRenameComplete}
-                onRenameCancel={handleRenameCancel}
-                onStartRename={handleRenameFilesystemEntry}
-                onOpenInNewPanel={onOpenInNewPanel}
-                onFindInFolder={(folderPath) => {
-                  dispatchCommand(COMMAND_IDS.workspaceFindInFolder, {
-                    source: 'keyboard',
-                    payload: { folderPath },
-                  });
-                  onFindInFolder?.(folderPath);
-                }}
-                onDelete={trashWorkspacePaths}
-                pendingArtifacts={pendingArtifacts}
-                refreshToken={refreshKey}
-                project={mountedProjectByPath.get(folder.path) ?? null}
-                onProjectMenu={handleProjectMenuClick}
-                onProjectCreateMenu={handleProjectCreateMenuClick}
-                readOnly
-              />
-            ))}
+            {unpinnedFolders.map(renderRootFolder)}
+            {pinnedFolders.map((folder) => renderRootFolder(folder))}
           </>
         )}
       </div>

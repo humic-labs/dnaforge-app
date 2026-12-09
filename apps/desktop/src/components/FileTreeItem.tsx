@@ -15,7 +15,11 @@ import {
   iconForEntityKind,
 } from './icons/entity-icon-registry';
 import { TreeRow } from '../shared/components/tree/TreeRow';
-import { getFileIconCategory, getTabTypeForFile, isTypedDocumentCandidate } from '../utils/fileTypes';
+import {
+  getFileIconCategory,
+  getTabTypeForFile,
+  isTypedDocumentCandidate,
+} from '../utils/fileTypes';
 import { TREE_HIDDEN_COMPOUND_SUFFIXES } from '@waypoint/scientific-artifacts/shared/registry-file-types';
 import type { FileSelectionIntent } from './fileBrowserTypes';
 import type { FileBrowserTreeEntry } from './fileBrowserTypes';
@@ -232,29 +236,30 @@ function CatalogTreeItem({
   );
 }
 
-function FilesystemTreeItem({
-  entry,
-  depth,
-  expandedPaths,
-  selectedEntryId,
-  selectedEntryIds,
-  focusableEntryId,
-  revealRequestId,
-  revealTargetPath,
-  renamingPath,
-  gitStatusMap,
-  rootPath,
-  catalogEntriesByParent = new Map(),
-  onToggle,
-  onSelect,
-  onOpen,
-  onKeyNavigate,
-  onContextMenu,
-  onRenameComplete,
-  onRenameCancel,
-  onDelete,
-  dragToMoveEnabled = true,
-}: Omit<FileTreeItemProps, 'entry'> & { entry: FileEntry }) {
+function FilesystemTreeItem(props: Omit<FileTreeItemProps, 'entry'> & { entry: FileEntry }) {
+  const {
+    entry,
+    depth,
+    expandedPaths,
+    selectedEntryId,
+    selectedEntryIds,
+    focusableEntryId,
+    revealRequestId,
+    revealTargetPath,
+    renamingPath,
+    gitStatusMap,
+    rootPath,
+    catalogEntriesByParent = new Map(),
+    onToggle,
+    onSelect,
+    onOpen,
+    onKeyNavigate,
+    onContextMenu,
+    onRenameComplete,
+    onRenameCancel,
+    onDelete,
+    dragToMoveEnabled = true,
+  } = props;
   const typedCandidate =
     !entry.isDirectory && (Boolean(entry.packageKind) || isTypedDocumentCandidate(entry.path));
   const availability = useDocumentAvailability(
@@ -529,8 +534,7 @@ function FilesystemTreeItem({
         labelTitle={
           isRenaming
             ? undefined
-            : (blockedReason ??
-              (isDesign ? displayName(entry) : (entry.displayName ?? entry.name)))
+            : (blockedReason ?? (isDesign ? displayName(entry) : (entry.displayName ?? entry.name)))
         }
         label={
           isRenaming ? (
@@ -600,27 +604,10 @@ function FilesystemTreeItem({
             browserChildren.map((child) => (
               <FileTreeItem
                 key={child.entryId}
+                {...props}
                 entry={child}
                 depth={depth + 1}
-                expandedPaths={expandedPaths}
-                selectedEntryId={selectedEntryId}
-                selectedEntryIds={selectedEntryIds}
-                focusableEntryId={focusableEntryId}
-                revealRequestId={revealRequestId}
-                revealTargetPath={revealTargetPath}
-                renamingPath={renamingPath}
-                gitStatusMap={gitStatusMap}
-                rootPath={rootPath}
                 catalogEntriesByParent={catalogEntriesByParent}
-                onToggle={onToggle}
-                onSelect={onSelect}
-                onOpen={onOpen}
-                onKeyNavigate={onKeyNavigate}
-                onContextMenu={onContextMenu}
-                onRenameComplete={onRenameComplete}
-                onRenameCancel={onRenameCancel}
-                onDelete={onDelete}
-                dragToMoveEnabled={dragToMoveEnabled}
               />
             ))
           )}
