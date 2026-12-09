@@ -12,6 +12,8 @@ import json
 import os
 import platform
 import subprocess
+import time
+from collections.abc import Callable
 from functools import lru_cache
 from pathlib import Path
 from typing import NotRequired, Optional, TypedDict
@@ -193,6 +195,24 @@ def coverage_engine_identity(binary: Optional[Path] = None) -> str:
     return _coverage_engine_identity(str(path), stat.st_size, stat.st_mtime_ns)
 
 
+@lru_cache(maxsize=8)
+def coverage_base_layer_contract(exact_identity: str) -> str | None:
+    """Read the writer's coverage semantics once per immutable executable."""
+    del exact_identity  # cache key, including the helper content digest
+    try:
+        probe = subprocess.run(
+            [str(find_dna_coverage_binary()), "schema-version", "--json"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        metadata = json.loads(probe.stdout) if probe.returncode == 0 else None
+    except (ValueError, OSError, subprocess.TimeoutExpired, DnaCoverageError):
+        return None
+    contract = metadata.get("base_layer_contract") if isinstance(metadata, dict) else None
+    return contract if isinstance(contract, str) else None
+
+
 def run_coverage_tile(
     *,
     bam_path: Path,
@@ -272,6 +292,7 @@ def run_build_base_layer(
     reference_fasta: Optional[Path] = None,
     binary: Optional[Path] = None,
     timeout_sec: float = 300.0,
+    check_cancelled: Callable[[], None] | None = None,
 ) -> BaseLayerResult:
     if threads < 1:
         raise ValueError("threads must be positive")
@@ -298,24 +319,55 @@ def run_build_base_layer(
     if reference_fasta is not None:
         cmd.extend(["--reference-fasta", str(reference_fasta)])
 
-    proc = subprocess.run(
+    if check_cancelled is not None:
+        check_cancelled()
+    deadline = time.monotonic() + timeout_sec
+    with subprocess.Popen(
         cmd,
-        capture_output=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
         text=True,
-        timeout=timeout_sec,
-    )
+        creationflags=getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0),
+    ) as proc:
+        try:
+            if os.name == "posix":
+                try:
+                    os.setpriority(os.PRIO_PROCESS, proc.pid, 19)
+                except ProcessLookupError:
+                    pass  # A short build can already have exited.
+            while True:
+                if check_cancelled is not None:
+                    check_cancelled()
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise subprocess.TimeoutExpired(cmd, timeout_sec)
+                try:
+                    stdout, stderr = proc.communicate(
+                        timeout=min(remaining, 0.1) if check_cancelled else remaining
+                    )
+                    break
+                except subprocess.TimeoutExpired:
+                    continue
+        finally:
+            if proc.poll() is None:
+                proc.terminate()
+                try:
+                    proc.communicate(timeout=1)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.communicate()
     if proc.returncode != 0:
         raise DnaCoverageError(
             "COVERAGE_BASE_LAYER_FAILED",
-            f"dna-coverage build-base exited {proc.returncode}: {proc.stderr.strip()[:500]}",
-            {"stderr": proc.stderr.strip(), "stdout": proc.stdout.strip()},
+            f"dna-coverage build-base exited {proc.returncode}: {stderr.strip()[:500]}",
+            {"stderr": stderr.strip(), "stdout": stdout.strip()},
         )
     try:
-        obj = json.loads(proc.stdout)
+        obj = json.loads(stdout)
     except json.JSONDecodeError as exc:
         raise DnaCoverageError(
             "COVERAGE_BASE_LAYER_FAILED",
-            f"dna-coverage produced invalid JSON: {proc.stdout[:500]!r}",
+            f"dna-coverage produced invalid JSON: {stdout[:500]!r}",
         ) from exc
 
     result: BaseLayerResult = {

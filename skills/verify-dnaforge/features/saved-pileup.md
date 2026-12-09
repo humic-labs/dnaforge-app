@@ -91,6 +91,21 @@ returns no alternate columns. The guides-only response omits read rows. In a
 mixed tile both modes count matching reads toward the depth at a substitution. A
 cancelled request must stop before returning a successful result.
 
+## Restoring saved BAM coverage
+
+Use two isolated copies of the same profile with an active saved human BAM view.
+Give each copy its own derived-artifact directory containing the matching prior
+release's pyramids. Launch in background mode and record the restored locus,
+visible read or coverage data, and the number, CPU, thread setting and nice value
+of the app's `dna-coverage build-base` children. Opening a cached view should
+reuse its arrays and launch zero builders.
+
+In a disposable cache, withhold the arrays for two visible chromosomes and open
+their coverage overviews. On macOS expect at most one builder, with one decoding
+thread and nice 19. Close its last requesting view during the build. Verify the
+child exits, the abandoned chromosome stays unbuilt and the remaining view can
+continue. Keep the original cache and the before-and-after process samples.
+
 ## Gotchas
 
 The default portable result covers a fresh saved view of prepared synthetic

@@ -140,12 +140,53 @@ def test_base_layer_cache_key_changes_with_exact_engine_identity(monkeypatch, tm
     fake_bam.write_bytes(b"fake-bam")
     monkeypatch.setenv("WAYPOINT_COVERAGE_PYRAMID_CACHE_DIR", str(cache_dir))
     monkeypatch.setattr(cp, "use_rust_coverage", lambda: True)
-    monkeypatch.setattr(cp, "coverage_engine_identity", lambda: "engine-a")
+    monkeypatch.setattr(
+        cp, "coverage_engine_identity", lambda: "dna-coverage:schema-2:sha256-" + "a" * 64
+    )
+    monkeypatch.setattr(cp, "coverage_base_layer_contract", lambda _: None)
 
     engine_a = cp._base_layer_cache_path(str(fake_bam), "chrT")
-    monkeypatch.setattr(cp, "coverage_engine_identity", lambda: "engine-b")
+    monkeypatch.setattr(cp, "coverage_engine_identity", lambda: "dna-coverage:schema-2:sha256-" + "b" * 64)
     engine_b = cp._base_layer_cache_path(str(fake_bam), "chrT")
 
     assert engine_a is not None
     assert engine_b is not None
     assert engine_a != engine_b
+
+
+def test_release_upgrade_reuses_only_layers_for_the_same_source_and_contract(monkeypatch, tmp_path):
+    import hashlib
+
+    from src.services import coverage_pyramid as cp
+
+    bam = tmp_path / "alignment.bam"
+    bam.touch()
+    other_bam = tmp_path / "different.bam"
+    other_bam.touch()
+    monkeypatch.setenv("WAYPOINT_COVERAGE_PYRAMID_CACHE_DIR", str(tmp_path))
+    monkeypatch.setattr(cp, "use_rust_coverage", lambda: True)
+    monkeypatch.setattr(cp, "BASE_BINS", 64)
+    old = "dna-coverage:schema-2:sha256-e571c3e198034285689e92b150a8e374ea7aeeced4e436880ebfe0698b18e269"
+    monkeypatch.setattr(
+        cp, "coverage_engine_identity", lambda: "dna-coverage:schema-2:sha256-" + "a" * 64
+    )
+    monkeypatch.setattr(
+        cp, "coverage_base_layer_contract", lambda _: "coverage-pyramid-v7-aligned-query-bases"
+    )
+    source = cp._local_path_signature(str(bam), "bam")
+    parts = [
+        cp._CACHE_CONTRACT_TOKEN,
+        old,
+        source,
+        "reference:none",
+        "chrT",
+        "64",
+        str(cp.WINDOW_BP),
+    ]
+    historical = tmp_path / (hashlib.sha1("\0".join(parts).encode()).hexdigest() + ".npy")
+    np.save(historical, np.arange(64, dtype=np.float32))
+    assert cp._base_layer_cache_path(str(bam), "chrT") == historical
+    assert cp._base_layer_cache_path(str(other_bam), "chrT") != historical
+    assert cp._base_layer_cache_path(str(bam), "chrU") != historical
+    monkeypatch.setattr(cp, "_CACHE_CONTRACT_TOKEN", "different-semantics")
+    assert cp._base_layer_cache_path(str(bam), "chrT") != historical

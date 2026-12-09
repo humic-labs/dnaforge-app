@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import * as coverageOperations from './alignment-coverage-operation-client';
 import {
   buildAssembly,
   binBp,
@@ -18,6 +19,7 @@ import {
   limitConcurrency,
   readForcedCoverageLevelForTestBridge,
   type TileEngineFeed,
+  type TileEngineDriverOptions,
 } from './tile-engine-driver';
 
 function twoChromAssembly(): Assembly {
@@ -25,6 +27,27 @@ function twoChromAssembly(): Assembly {
     { id: 'chrA', displayName: 'chrA', length: 5_000_000, cytobands: [] },
     { id: 'chrB', displayName: 'chrB', length: 5_000_000, cytobands: [] },
   ] as never);
+}
+
+const localCoverageSource = {
+  bamPath: '/reads.bam',
+  indexPath: '/reads.bam.bai',
+  generation: {
+    contract: 'aligned-read-source-generation.v1',
+    alignment: { canonicalPath: '/reads.bam', size: 1, mtimeNs: '1', ctimeNs: '1' },
+    index: { canonicalPath: '/reads.bam.bai', size: 1, mtimeNs: '1', ctimeNs: '1' },
+  },
+} satisfies TileEngineDriverOptions['source'];
+
+type DriverFixtureOptions = Omit<TileEngineDriverOptions, 'assembly' | 'source' | 'baseUrl'> &
+  Partial<Pick<TileEngineDriverOptions, 'assembly' | 'source'>>;
+
+function createTestDriver({
+  assembly = twoChromAssembly(),
+  source = { bamPath: '/fake.bam' },
+  ...options
+}: DriverFixtureOptions) {
+  return new TileEngineDriver({ assembly, source, baseUrl: 'http://sidecar', ...options });
 }
 
 function lateChromAssembly(): Assembly {
@@ -5348,6 +5371,83 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
     } finally {
       held.releaseAlignment();
       driver.dispose();
+    }
+  });
+
+  it('prepares missing coverage only for visible chromosomes and releases it on pan or close', async () => {
+    const acquire = vi
+      .spyOn(coverageOperations, 'prepareVisibleCoverage')
+      .mockImplementation(
+        (_input, signal) =>
+          new Promise((_resolve, reject) =>
+            signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+          )
+      );
+    let missVisible = false;
+    const driver = createTestDriver({
+      onFeed: () => {},
+      source: localCoverageSource,
+      transport: async (request, signal) => {
+        if (
+          request.kind === 'coverage-assembly' &&
+          (missVisible || !request.priority?.core || request.priority?.purpose !== 'current')
+        ) {
+          return { ok: false, status: 425, body: null };
+        }
+        return fakeTransport()(request, signal);
+      },
+    });
+    try {
+      driver.setViewport({ start: 0, end: 1_000_000 }, 1024);
+      await flushFeedCycle();
+      expect(acquire).not.toHaveBeenCalled();
+      missVisible = true;
+      driver.setViewport({ start: 2_000_000, end: 3_000_000 }, 1024);
+      await vi.waitFor(() => expect(acquire).toHaveBeenCalledTimes(1));
+      expect(acquire.mock.calls[0][0].chroms).toEqual(['chrA']);
+      driver.setViewport({ start: 7_000_000, end: 8_000_000 }, 1024);
+      expect(acquire.mock.calls[0][1].aborted).toBe(true);
+      await vi.waitFor(() => expect(acquire).toHaveBeenCalledTimes(2));
+      expect(acquire.mock.calls[1][0].chroms).toEqual(['chrB']);
+      driver.dispose();
+      expect(acquire.mock.calls[1][1].aborted).toBe(true);
+    } finally {
+      driver.dispose();
+      acquire.mockRestore();
+    }
+  });
+
+  it('serves the visible chromosome when a cold tile overlaps an offscreen chromosome', async () => {
+    const acquire = vi.spyOn(coverageOperations, 'prepareVisibleCoverage').mockResolvedValue();
+    const range = { start: 4_790_000, end: 4_999_999 };
+    const cold = new Set<string>();
+    let recovered = false;
+    const feeds: TileEngineFeed[] = [];
+    const driver = createTestDriver({
+      source: localCoverageSource,
+      onFeed: (feed) => feeds.push(feed),
+      transport: async (request, signal) => {
+        if (request.kind === 'coverage-assembly' && Array.isArray(request.body.segments)) {
+          const key = `${request.level}:${request.tileIndex}`;
+          if (request.body.segments.some((segment) => segment.chrom === 'chrB')) {
+            cold.add(key);
+            return { ok: false, status: 425, body: null };
+          }
+          if (cold.has(key)) recovered = true;
+        }
+        return fakeTransport()(request, signal);
+      },
+    });
+    try {
+      driver.setViewport(range, 1024);
+      await vi.waitFor(() => {
+        expect(recovered).toBe(true);
+        expect(feeds.some((feed) => feed.coverage && coverageCoversRange(feed.coverage, range))).toBe(true);
+      });
+      expect(acquire).not.toHaveBeenCalled();
+    } finally {
+      driver.dispose();
+      acquire.mockRestore();
     }
   });
 
