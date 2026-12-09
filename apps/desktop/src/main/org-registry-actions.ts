@@ -1,30 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import type Database from 'better-sqlite3';
+import type { cloudSyncContract } from '../shared/ipc/cloud-sync.contract';
+import type { organizationRegistryContract } from '../shared/ipc/organization-registry.contract';
+import type { InvokeActionsOf } from '../shared/ipc/contract';
 import type { WorkspaceSyncAccessListing } from '../shared/workspace-sync-ipc';
 import { waitForWorkspaceSyncDatabase } from '../db/workspace-sync-retry';
 
 import type {
-  OrganizationDeletionImpactResult,
-  OrganizationRegistryClaimPreparationRequest,
-  OrganizationRegistryClaimPreparationResult,
-  OrganizationRegistryClaimRequest,
-  OrganizationRegistryClaimResult,
-  OrganizationRegistryConfigurationRequest,
-  OrganizationRegistryConfigurationResult,
-  OrganizationRegistryConflictResolutionRequest,
-  OrganizationRegistryConflictResolutionResult,
-  OrganizationRegistryMutationRequest,
-  OrganizationRegistryMutationResult,
-  OrganizationRegistryReadResult,
-  OrganizationRegistryCachedOrganizationsResult,
-  OrganizationRegistryRecordSyncStatusResult,
-  OrganizationRegistrySavedRecordReviewResult,
-  OrganizationRegistrySavedRecordResolutionRequest,
-  OrganizationRegistrySavedRecordResolutionResult,
-  OrganizationRegistryRecordDetailsRequest,
-  OrganizationRegistryRecordDetailsResult,
-  OrganizationRegistrySyncHealthResult,
-  OrganizationRegistrySyncResult,
   OrganizationRegistryChangedEvent,
   OrganizationRegistryView,
 } from '../shared/org-registry-sync';
@@ -70,48 +52,19 @@ import {
   workspaceMutationRootIdentity,
 } from './workspace-sync-mutation-lease';
 
-export interface OrganizationRegistryActionHandlers {
-  prepareOrganizationRegistryClaim(
-    orgId: string,
-    request: OrganizationRegistryClaimPreparationRequest
-  ): Promise<OrganizationRegistryClaimPreparationResult>;
-  claimOrganizationRegistryEntity(
-    orgId: string,
-    request: OrganizationRegistryClaimRequest
-  ): Promise<OrganizationRegistryClaimResult>;
-  getOrganizationRegistryRecordSyncStatus(
-    entityId: string
-  ): Promise<OrganizationRegistryRecordSyncStatusResult>;
-  getOrganizationRegistrySavedRecordReview(
-    orgId: string,
-    entityId: string
-  ): Promise<OrganizationRegistrySavedRecordReviewResult>;
-  resolveOrganizationRegistrySavedRecord(
-    orgId: string,
-    request: OrganizationRegistrySavedRecordResolutionRequest
-  ): Promise<OrganizationRegistrySavedRecordResolutionResult>;
-  listCachedOrganizationRegistries(): Promise<OrganizationRegistryCachedOrganizationsResult>;
-  getOrganizationRegistry(orgId: string): Promise<OrganizationRegistryReadResult>;
-  getOrganizationRegistryRecordDetails(
-    orgId: string,
-    request: OrganizationRegistryRecordDetailsRequest
-  ): Promise<OrganizationRegistryRecordDetailsResult>;
-  syncOrganizationRegistry(orgId: string): Promise<OrganizationRegistrySyncResult>;
-  mutateOrganizationRegistry(
-    orgId: string,
-    request: OrganizationRegistryMutationRequest
-  ): Promise<OrganizationRegistryMutationResult>;
-  configureOrganizationRegistry(
-    orgId: string,
-    request: OrganizationRegistryConfigurationRequest
-  ): Promise<OrganizationRegistryConfigurationResult>;
-  getOrganizationRegistrySyncHealth(orgId: string): Promise<OrganizationRegistrySyncHealthResult>;
-  getOrganizationDeletionImpact(orgId: string): Promise<OrganizationDeletionImpactResult>;
-  resolveOrganizationRegistryConflict(
-    orgId: string,
-    request: OrganizationRegistryConflictResolutionRequest
-  ): Promise<OrganizationRegistryConflictResolutionResult>;
-}
+export type OrganizationRegistryActionHandlers = InvokeActionsOf<
+  typeof organizationRegistryContract
+> &
+  Pick<
+    InvokeActionsOf<typeof cloudSyncContract>,
+    | 'getOrganizationRegistry'
+    | 'syncOrganizationRegistry'
+    | 'mutateOrganizationRegistry'
+    | 'configureOrganizationRegistry'
+    | 'getOrganizationRegistrySyncHealth'
+    | 'getOrganizationDeletionImpact'
+    | 'resolveOrganizationRegistryConflict'
+  >;
 
 export interface OrganizationRegistryActionDeps {
   onRegistryChanged?: (event: OrganizationRegistryChangedEvent) => void;
