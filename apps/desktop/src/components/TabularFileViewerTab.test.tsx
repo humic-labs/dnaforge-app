@@ -11,6 +11,10 @@ import { describe, it, expect, vi, beforeEach, beforeAll, onTestFinished } from 
 import { act, render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import { TabularFileViewerTab } from './TabularFileViewerTab';
+import type {
+  TabularFileSessionUpdateEvent,
+  TabularFilesPort,
+} from '../shared/ipc/tabular-files.contract';
 
 const mocks = vi.hoisted(() => ({
   stat: vi.fn(),
@@ -20,6 +24,7 @@ const mocks = vi.hoisted(() => ({
   revealItemInDir: vi.fn(),
   openInFocusedPanel: vi.fn(),
   updateTabByEntityId: vi.fn(),
+  tabularFiles: undefined as TabularFilesPort | undefined,
 }));
 
 vi.mock('../platform', () => ({
@@ -33,6 +38,7 @@ vi.mock('../platform', () => ({
     shell: {
       revealItemInDir: mocks.revealItemInDir,
     },
+    ...(mocks.tabularFiles ? { tabularFiles: mocks.tabularFiles } : {}),
   }),
 }));
 
@@ -87,6 +93,7 @@ describe('TabularFileViewerTab', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.tabularFiles = undefined;
     vi.stubGlobal('crypto', webcrypto);
   });
 
@@ -447,5 +454,269 @@ describe('TabularFileViewerTab', () => {
     });
     expect(screen.queryByText('Failed to open table')).not.toBeInTheDocument();
     expect(screen.queryByText(/ENOENT|no such file/i)).not.toBeInTheDocument();
+  });
+
+  it('streams a 2 MB 12,025-row CSV without truncation, toggles first-row labels, and closes on unmount', async () => {
+    const sizeBytes = 2 * 1024 * 1024;
+    mocks.stat.mockResolvedValue({ size: sizeBytes, isFile: true, isDirectory: false, mtime: 0 });
+    const initialRows = [
+      ['gene_id', 'symbol', 'score'],
+      ...Array.from({ length: 256 }, (_, i) => [`G${i + 1}`, `SYM_${i + 1}`, `${(i + 1) * 0.5}`]),
+    ];
+    const open = vi.fn().mockResolvedValue({
+      ok: true as const,
+      sessionId: 'stream-csv-1',
+      format: 'csv' as const,
+      sizeBytes,
+      hasHeader: true,
+      firstRow: initialRows[0],
+      initialRows,
+      totalSourceRows: 12_025,
+      totalColumns: 3,
+      bytesIndexed: sizeBytes,
+      indexingComplete: true,
+    });
+    const readRows = vi.fn().mockImplementation(async ({ startRow, count, firstRowAsHeader }) => {
+      const totalRows = 12_025 - (firstRowAsHeader ? 1 : 0);
+      const end = Math.min(totalRows, startRow + count);
+      const rows = [];
+      for (let r = startRow; r < end; r++) {
+        const sourceRow = r + (firstRowAsHeader ? 1 : 0);
+        rows.push({
+          sourceRow,
+          dataRow: r,
+          cells:
+            sourceRow === 0
+              ? initialRows[0]
+              : [`G${sourceRow}`, `SYM_${sourceRow}`, `${sourceRow * 0.5}`],
+        });
+      }
+      return {
+        rows,
+        totalRows,
+        totalSourceRows: 12_025,
+        totalColumns: 3,
+        indexingComplete: true,
+      };
+    });
+    const close = vi.fn().mockResolvedValue(undefined);
+    mocks.tabularFiles = {
+      open,
+      readRows,
+      search: vi.fn(),
+      cancelSearch: vi.fn().mockResolvedValue(undefined),
+      close,
+      onSessionUpdated: vi.fn(() => () => {}),
+    };
+
+    const view = render(<TabularFileViewerTab filePath="/ws/variants.csv" />);
+
+    expect(await screen.findByTestId('tabular-file-viewer')).toBeInTheDocument();
+    expect(open).toHaveBeenCalledWith(
+      expect.objectContaining({ path: '/ws/variants.csv', format: 'csv' })
+    );
+    expect(mocks.readTextFile).not.toHaveBeenCalled();
+    expect(mocks.readTextFileSlice).not.toHaveBeenCalled();
+    expect(screen.getByTestId('table-grid')).toHaveAttribute('data-virtualized', 'true');
+    expect(screen.getByText('read-only')).toBeInTheDocument();
+    expect(screen.queryByText('preview only')).not.toBeInTheDocument();
+    expect(screen.queryByText(/showing first 1,000 rows/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/12,024 data rows x 3 cols · 2\.0 MB/)).toBeInTheDocument();
+    expect(
+      within(screen.getByTestId('table-column-labels-row')).getByText('gene_id')
+    ).toBeInTheDocument();
+    expect(screen.getByText('SYM_1')).toBeInTheDocument();
+
+    const toggle = screen.getByRole('switch', { name: /first row/i });
+    expect(toggle).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(toggle);
+
+    expect(toggle).toHaveAttribute('aria-checked', 'false');
+    expect(screen.queryByTestId('table-column-labels-row')).not.toBeInTheDocument();
+    expect(screen.getByText(/12,025 rows x 3 cols · 2\.0 MB/)).toBeInTheDocument();
+    expect(
+      within(screen.getByTestId('virtualized-table-body')).getByText('gene_id')
+    ).toBeInTheDocument();
+
+    view.unmount();
+    expect(close).toHaveBeenCalledWith('stream-csv-1');
+  });
+
+  it('streams a 284 MB 385,740-row TSV with live indexing progress updates and streaming search', async () => {
+    const sizeBytes = 284 * 1024 * 1024;
+    mocks.stat.mockResolvedValue({ size: sizeBytes, isFile: true, isDirectory: false, mtime: 0 });
+    const initialRows = [
+      ['#tax_id', 'GeneID', 'Symbol'],
+      ['9606', '1', 'A1BG'],
+      ['9606', '2', 'A2M'],
+    ];
+    let emitUpdate: ((event: TabularFileSessionUpdateEvent) => void) | null = null;
+    let indexedSourceRows = 10_001;
+    let indexingDone = false;
+    const close = vi.fn().mockResolvedValue(undefined);
+    const search = vi.fn().mockResolvedValue({
+      searchId: 'stream-tsv-1:search:1',
+      matchCount: 1,
+      totalMatchesCapped: false,
+      complete: true,
+    });
+    const cancelSearch = vi.fn().mockResolvedValue(undefined);
+    const readRows = vi.fn().mockImplementation(async ({ searchId }) => {
+      if (searchId) {
+        return {
+          rows: [{ sourceRow: 200_000, dataRow: 199_999, cells: ['9606', '7157', 'TP53'] }],
+          totalRows: 1,
+          totalSourceRows: indexedSourceRows,
+          totalColumns: 16,
+          indexingComplete: indexingDone,
+        };
+      }
+      return {
+        rows: [
+          { sourceRow: 1, dataRow: 0, cells: initialRows[1] },
+          { sourceRow: 2, dataRow: 1, cells: initialRows[2] },
+        ],
+        totalRows: indexedSourceRows - 1,
+        totalSourceRows: indexedSourceRows,
+        totalColumns: 16,
+        indexingComplete: indexingDone,
+      };
+    });
+    mocks.tabularFiles = {
+      open: vi.fn().mockResolvedValue({
+        ok: true as const,
+        sessionId: 'stream-tsv-1',
+        format: 'tsv' as const,
+        sizeBytes,
+        hasHeader: true,
+        firstRow: initialRows[0],
+        initialRows,
+        totalSourceRows: indexedSourceRows,
+        totalColumns: 16,
+        bytesIndexed: Math.round(sizeBytes * 0.35),
+        indexingComplete: indexingDone,
+      }),
+      readRows,
+      search,
+      cancelSearch,
+      close,
+      onSessionUpdated: vi.fn((listener) => {
+        emitUpdate = listener;
+        return () => {
+          emitUpdate = null;
+        };
+      }),
+    };
+
+    const view = render(<TabularFileViewerTab filePath="/ws/gene_info.tsv" />);
+
+    expect(await screen.findByTestId('tabular-file-viewer')).toBeInTheDocument();
+    expect(
+      screen.getByText(/10,000\+ data rows \(indexing 35%\) x 16 cols · 284\.0 MB/)
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/preview only/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/showing first/i)).not.toBeInTheDocument();
+
+    act(() => {
+      indexedSourceRows = 385_740;
+      indexingDone = true;
+      emitUpdate?.({
+        kind: 'index',
+        sessionId: 'stream-tsv-1',
+        totalSourceRows: indexedSourceRows,
+        totalColumns: 16,
+        bytesIndexed: sizeBytes,
+        indexingComplete: indexingDone,
+      });
+    });
+
+    expect(screen.getByText(/385,739 data rows x 16 cols · 284\.0 MB/)).toBeInTheDocument();
+
+    fireEvent.keyDown(screen.getByTestId('table-grid'), { key: 'f', ctrlKey: true });
+    const searchInput = screen.getByTestId('table-search-input');
+    fireEvent.change(searchInput, { target: { value: 'TP53' } });
+
+    await waitFor(() => {
+      expect(search).toHaveBeenCalledWith(
+        expect.objectContaining({
+          sessionId: 'stream-tsv-1',
+          query: 'TP53',
+          firstRowAsHeader: true,
+        })
+      );
+    });
+    expect(await screen.findByText('TP53')).toBeInTheDocument();
+    expect(screen.getByTestId('table-search-count')).toHaveTextContent('1/385,739');
+
+    fireEvent.keyDown(searchInput, { key: 'Escape' });
+    await waitFor(() => {
+      expect(cancelSearch).toHaveBeenCalledWith(
+        expect.objectContaining({ sessionId: 'stream-tsv-1' })
+      );
+    });
+
+    view.unmount();
+    expect(close).toHaveBeenCalledWith('stream-tsv-1');
+  });
+
+  it('captures an index completion event emitted before open() finishes resolving', async () => {
+    const sizeBytes = 2 * 1024 * 1024;
+    mocks.stat.mockResolvedValue({ size: sizeBytes, isFile: true, isDirectory: false, mtime: 0 });
+    const initialRows = [
+      ['gene', 'pvalue'],
+      ['Gnai3', '0.76'],
+    ];
+    let emitUpdate: ((event: TabularFileSessionUpdateEvent) => void) | null = null;
+    const close = vi.fn().mockResolvedValue(undefined);
+    mocks.tabularFiles = {
+      open: vi.fn().mockImplementation(async () => {
+        emitUpdate?.({
+          kind: 'index',
+          sessionId: 'stream-race-1',
+          totalSourceRows: 12_025,
+          totalColumns: 2,
+          bytesIndexed: sizeBytes,
+          indexingComplete: true,
+        });
+        return {
+          ok: true as const,
+          sessionId: 'stream-race-1',
+          format: 'csv' as const,
+          sizeBytes,
+          hasHeader: true,
+          firstRow: initialRows[0],
+          initialRows,
+          totalSourceRows: 1_400,
+          totalColumns: 2,
+          bytesIndexed: 256 * 1024,
+          indexingComplete: false,
+        };
+      }),
+      readRows: vi.fn().mockResolvedValue({
+        rows: [{ sourceRow: 1, dataRow: 0, cells: initialRows[1] }],
+        totalRows: 12_024,
+        totalSourceRows: 12_025,
+        totalColumns: 2,
+        indexingComplete: true,
+      }),
+      search: vi.fn(),
+      cancelSearch: vi.fn().mockResolvedValue(undefined),
+      close,
+      onSessionUpdated: vi.fn((listener) => {
+        emitUpdate = listener;
+        return () => {
+          emitUpdate = null;
+        };
+      }),
+    };
+
+    const view = render(<TabularFileViewerTab filePath="/ws/fast-race.csv" />);
+
+    expect(await screen.findByTestId('tabular-file-viewer')).toBeInTheDocument();
+    expect(screen.getByText(/12,024 data rows x 2 cols · 2\.0 MB/)).toBeInTheDocument();
+    expect(screen.queryByText(/indexing/i)).not.toBeInTheDocument();
+
+    view.unmount();
+    expect(close).toHaveBeenCalledWith('stream-race-1');
   });
 });
