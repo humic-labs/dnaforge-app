@@ -17,6 +17,7 @@ import {
   createRef,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type HTMLAttributes,
@@ -83,6 +84,20 @@ import {
   registerTerminalViewOpener,
   TerminalOpeningError,
 } from './terminal-opening';
+interface TerminalView {
+  groups: TerminalGroup[];
+  sessions: string[];
+}
+
+function selectedTerminal(
+  ids: readonly string[],
+  saved: string | undefined,
+  active: string | null
+) {
+  if (saved && ids.includes(saved)) return saved;
+  return active && ids.includes(active) ? active : (ids[0] ?? null);
+}
+
 const STORAGE_KEY = 'dnaforge.terminal.layout.v1';
 
 export function TerminalDock({
@@ -138,9 +153,9 @@ export function TerminalDock({
       }
     >()
   );
-  const [actionsOpen, setActionsOpen] = useState(false);
+  const [currentActionsOpen, setActionsOpen] = useState(false);
   const presentedEditorGroups = useRef(new Set<string>());
-  const [historyTarget, setHistoryTarget] = useState<{
+  const [currentHistory, setHistoryTarget] = useState<{
     id: string;
     kind: 'command' | 'directory';
   } | null>(null);
@@ -148,7 +163,7 @@ export function TerminalDock({
     id: string;
     data: TerminalHistoryData;
   } | null>(null);
-  const historyId = historyTarget?.id;
+  const historyId = currentHistory?.id;
   useEffect(() => {
     if (!port || !historyId) return;
     let cancelled = false;
@@ -176,17 +191,17 @@ export function TerminalDock({
     closeLifetime.current = lifetime;
     return () => lifetime.abort();
   }, []);
-  const [contextMenu, setContextMenu] = useState<{
+  const [currentContextMenu, setContextMenu] = useState<{
     id: string;
     x: number;
     y: number;
     surface: string;
   } | null>(null);
-  const [outputView, setOutputView] = useState<{ id: string; text: string } | null>(null);
-  const [dimensionsId, setDimensionsId] = useState<string | null>(null);
+  const [currentOutput, setOutputView] = useState<{ id: string; text: string } | null>(null);
+  const [currentDimensions, setDimensionsId] = useState<string | null>(null);
   const appearance = useTerminalPreferences();
   const { bells, ring, clear: clearBell } = useTerminalBells(appearance.bellDuration);
-  const [renaming, setRenaming] = useState<string | null>(null);
+  const [currentRenaming, setRenaming] = useState<string | null>(null);
   const [name, setName] = useState('');
   const handles = useRef(new Map<string, TerminalPaneHandle>());
   const splitHandles = useRef(new Map<string, TerminalSplitGroupHandle>());
@@ -201,31 +216,30 @@ export function TerminalDock({
     >()
   );
   const executionQueue = useRef<Promise<void>>(Promise.resolve());
-  const activeGroup = groups.find((group) => group.sessions.includes(activeId ?? ''))?.id;
-  const editorViews = new Map<string, TerminalGroup[]>();
-  for (const group of groups) {
-    const viewId = terminalGroupViewId(group);
-    editorViews.set(viewId, [...(editorViews.get(viewId) ?? []), group]);
-  }
+  const { editorViews, groupBySession } = useMemo(() => {
+    const editorViews = new Map<string, TerminalView>();
+    const groupBySession = new Map<string, TerminalGroup>();
+    for (const group of groups) {
+      const id = terminalGroupViewId(group);
+      const view = editorViews.get(id) ?? { groups: [], sessions: [] };
+      editorViews.set(id, view);
+      view.groups.push(group);
+      for (const session of group.sessions) {
+        view.sessions.push(session);
+        if (!groupBySession.has(session)) groupBySession.set(session, group);
+      }
+    }
+    return { editorViews, groupBySession };
+  }, [groups]);
+  const activeGroup = groupBySession.get(activeId ?? '')?.id;
   const focusedEditorView =
     [...editorViews.keys()].find((id) => editorTargets[id]?.active) ??
     [...editorViews.keys()].find((id) => editorTargets[id]?.visible);
   const primaryViewId = floatingGroupId ?? focusedEditorView;
   const surfaceOpen =
     Boolean(floatingGroupId) || Object.values(editorTargets).some((target) => target.visible);
-  const selectedFor = (viewId: string, viewGroups: TerminalGroup[]) => {
-    const ids = viewGroups.flatMap((group) => group.sessions);
-    const saved = activeByView[viewId];
-    return (
-      (saved && ids.includes(saved)
-        ? saved
-        : activeId && ids.includes(activeId)
-          ? activeId
-          : ids[0]) ?? null
-    );
-  };
   useEffect(() => {
-    if (!actionsOpen || !surfaceOpen || !uiViewId) return;
+    if (!currentActionsOpen || !surfaceOpen || !uiViewId) return;
     const frame = requestAnimationFrame(() =>
       safeFocus(
         toolbarRefs.current
@@ -234,7 +248,7 @@ export function TerminalDock({
       )
     );
     return () => cancelAnimationFrame(frame);
-  }, [actionsOpen, surfaceOpen, uiViewId]);
+  }, [currentActionsOpen, surfaceOpen, uiViewId]);
   const sessionMap = new Map(sessions.map((session) => [session.id, session]));
   const targetPane = useCallback((id: string, element: HTMLDivElement | null) => {
     setPaneTargets((current) => {
@@ -266,7 +280,7 @@ export function TerminalDock({
   const showContextMenu = useCallback(
     (id: string, event: MouseEvent<HTMLElement>) => {
       setActiveId(id);
-      const group = groups.find((group) => group.sessions.includes(id));
+      const group = groupBySession.get(id);
       if (group) {
         const viewId = terminalGroupViewId(group);
         setUiViewId(viewId);
@@ -279,7 +293,7 @@ export function TerminalDock({
         surface: presentationSurfaceFor(event.currentTarget),
       });
     },
-    [groups]
+    [groupBySession]
   );
   const closeContextMenu = useCallback(() => {
     setContextMenu(null);
@@ -343,7 +357,7 @@ export function TerminalDock({
   }, []);
   const resizeFocusedTerminal = useCallback(
     (id: string, direction: TerminalResizeDirection, pixels: number) => {
-      const group = groups.find((group) => group.sessions.includes(id));
+      const group = groupBySession.get(id);
       if (!group || !Number.isFinite(pixels) || pixels <= 0) return;
       const horizontal = direction === 'left' || direction === 'right';
       try {
@@ -356,13 +370,13 @@ export function TerminalDock({
         report(error);
       }
     },
-    [groups, report]
+    [groupBySession, report]
   );
   const activateSession = useCallback(
     (id: string) => {
       clearBell(id);
       setActiveId(id);
-      const group = groups.find((item) => item.sessions.includes(id));
+      const group = groupBySession.get(id);
       if (!group) return;
       const viewId = terminalGroupViewId(group);
       setUiViewId(viewId);
@@ -387,50 +401,40 @@ export function TerminalDock({
           safeFocus(handles.current.get(id)?.terminal.textarea, { preventScroll: true })
         );
     },
-    [groups, sessions, clearBell, floatingGroupId]
+    [groupBySession, sessions, clearBell, floatingGroupId]
   );
   const navigatePane = useCallback(
     (id: string, direction: number) => {
-      const group = groups.find((item) => item.sessions.includes(id));
+      const group = groupBySession.get(id);
       if (!group) return;
       const index = group.sessions.indexOf(id);
       activateSession(
         group.sessions[(index + direction + group.sessions.length) % group.sessions.length]!
       );
     },
-    [groups, activateSession]
+    [groupBySession, activateSession]
   );
   const navigateGroup = useCallback(
     (id: string, direction: number) => {
-      const source = groups.find((group) => group.sessions.includes(id));
+      const source = groupBySession.get(id);
       if (!source) return;
-      const siblings = groups.filter(
-        (group) => terminalGroupViewId(group) === terminalGroupViewId(source)
-      );
+      const siblings = editorViews.get(terminalGroupViewId(source))!.groups;
       const index = siblings.indexOf(source);
       const next = siblings[(index + direction + siblings.length) % siblings.length];
       if (next?.sessions[0]) activateSession(next.sessions[0]);
     },
-    [groups, activateSession]
+    [editorViews, groupBySession, activateSession]
   );
   const movePane = useCallback(
     (source: string, target: string, side: 'before' | 'after') => {
-      if (
-        !groups.some((group) => group.sessions.includes(source)) ||
-        !groups.some((group) => group.sessions.includes(target))
-      )
-        return;
+      const group = groupBySession.get(target);
+      if (!group || !groupBySession.has(source)) return;
       activateSession(target);
       setGroups((current) => moveTerminalPane(current, source, target, side));
-      const group = groups.find((group) => group.sessions.includes(target));
-      if (group)
-        setActiveByView((current) => ({
-          ...current,
-          [terminalGroupViewId(group)]: source,
-        }));
+      setActiveByView((current) => ({ ...current, [terminalGroupViewId(group)]: source }));
       setActiveId(source);
     },
-    [groups, activateSession]
+    [groupBySession, activateSession]
   );
 
   useEffect(() => {
@@ -606,7 +610,7 @@ export function TerminalDock({
       requestedViewId?: string
     ) => {
       if (!port || pendingCreate.current || !initialized) return;
-      const parent = groups.find((group) => group.sessions.includes(parentId ?? ''));
+      const parent = groupBySession.get(parentId ?? '');
       const viewId =
         floatingGroupId ??
         requestedViewId ??
@@ -646,7 +650,17 @@ export function TerminalDock({
         setBusy(false);
       }
     },
-    [port, initialized, sessions, groups, activeId, defaultCwd, profileId, report, floatingGroupId]
+    [
+      port,
+      initialized,
+      sessions,
+      groupBySession,
+      activeId,
+      defaultCwd,
+      profileId,
+      report,
+      floatingGroupId,
+    ]
   );
 
   const openerStateRef = useRef({
@@ -789,8 +803,8 @@ export function TerminalDock({
     void create(false, undefined, null, true);
   });
 
-  const liveGroups = useRef(groups);
-  liveGroups.current = groups;
+  const liveViews = useRef(editorViews);
+  liveViews.current = editorViews;
   const closeSessions = useCallback(
     async (
       ids: string[],
@@ -841,15 +855,12 @@ export function TerminalDock({
   useEffect(() => {
     if (!port || !initialized || floatingGroupId) return;
     return registerTerminalTabCloser((viewId, stillOwned) => {
-      const sessions = () =>
-        liveGroups.current
-          .filter((group) => terminalGroupViewId(group) === viewId)
-          .flatMap((group) => group.sessions);
+      const sessions = () => liveViews.current.get(viewId)?.sessions.slice() ?? [];
       return closeSessions(sessions(), { stillOwned, sessions });
     });
   }, [port, initialized, floatingGroupId, closeSessions]);
   const unsplit = (id: string) => {
-    const source = groups.find((group) => group.sessions.includes(id));
+    const source = groupBySession.get(id);
     if (!source || source.sessions.length < 2) return;
     setGroups((current) => unsplitTerminalPane(current, id, crypto.randomUUID()));
     activateSession(id);
@@ -914,17 +925,12 @@ export function TerminalDock({
   useEffect(() => {
     if (!initialized || floatingGroupId) return;
     const canvas = useCanvasStore.getState();
-    const views = new Map<string, TerminalGroup>();
-    for (const group of groups) {
-      const id = terminalGroupViewId(group);
-      if (!views.has(id)) views.set(id, group);
-    }
     for (const viewId of presentedEditorGroups.current) {
-      if (!views.has(viewId)) presentedEditorGroups.current.delete(viewId);
+      if (!editorViews.has(viewId)) presentedEditorGroups.current.delete(viewId);
     }
-    for (const [viewId, group] of views) {
+    for (const [viewId, view] of editorViews) {
       const tab = canvas.findTab('terminal', viewId);
-      const first = sessions.find((session) => session.id === group.sessions[0]);
+      const first = sessions.find((session) => session.id === view.groups[0]!.sessions[0]);
       const label = `Terminal: ${first?.title ?? 'Shell'}`;
       if (tab) {
         const current = canvas.panels[tab.panelId]?.tabs.find((item) => item.id === tab.tabId);
@@ -936,51 +942,40 @@ export function TerminalDock({
     }
     for (const panel of Object.values(canvasPanels))
       for (const tab of panel.tabs)
-        if (tab.type === 'terminal' && !views.has(tab.entityId)) canvas.closeTab(panel.id, tab.id);
-  }, [initialized, canvasPanels, groups, floatingGroupId, sessions]);
+        if (tab.type === 'terminal' && !editorViews.has(tab.entityId))
+          canvas.closeTab(panel.id, tab.id);
+  }, [initialized, canvasPanels, editorViews, floatingGroupId, sessions]);
   useEffect(() => {
     const entry = Object.entries(editorTargets).find(([, target]) => target.active);
     if (!entry) return;
     const [viewId] = entry;
-    const viewGroups = groups.filter((group) => terminalGroupViewId(group) === viewId);
-    const ids = viewGroups.flatMap((group) => group.sessions);
-    const saved = activeByView[viewId];
-    const id =
-      saved && ids.includes(saved) ? saved : activeId && ids.includes(activeId) ? activeId : ids[0];
+    const id = selectedTerminal(
+      editorViews.get(viewId)?.sessions ?? [],
+      activeByView[viewId],
+      activeId
+    );
     if (id) {
       setActiveId(id);
       setUiViewId(viewId);
     }
-  }, [editorTargets, groups, activeByView, activeId]);
+  }, [editorTargets, editorViews, activeByView, activeId]);
 
   if (!port) return null;
-  const terminalPort = port;
   const createSession = create;
   const relaunchSession = relaunch;
   const moveGroupToWindow = moveToWindow;
-  const currentContextMenu = contextMenu;
-  const currentRenaming = renaming;
-  const currentHistory = historyTarget;
-  const currentOutput = outputView;
-  const currentDimensions = dimensionsId;
-  const currentActionsOpen = actionsOpen;
   const renderTerminalTab = (
     viewId: string,
-    groups: TerminalGroup[],
-    editorTarget?: (typeof editorTargets)[string]
+    { groups, sessions: viewSessions }: TerminalView,
+    activeId: string | null
   ) => {
-    const ids = new Set(groups.flatMap((group) => group.sessions));
-    const activeId = selectedFor(viewId, groups);
+    const editorTarget = editorTargets[viewId];
+    const ids = new Set(viewSessions);
     const active = sessionMap.get(activeId ?? '');
     const activeGroup = groups.find((group) => group.sessions.includes(activeId ?? ''))?.id;
+    const currentGroup = groups.find((group) => group.id === activeGroup);
     const surfaceOpen = Boolean(floatingGroupId || editorTarget?.visible);
-    const port = terminalPort;
-    const orderedSessions = groups.flatMap((group) =>
-      group.sessions.flatMap((id) => {
-        const session = sessionMap.get(id);
-        return session ? [session] : [];
-      })
-    );
+    const orderedSessions = viewSessions.flatMap((id) => sessionMap.get(id) ?? []);
     let controls = toolbarRefs.current.get(viewId);
     if (!controls) {
       controls = { menu: createRef<HTMLButtonElement>(), surface: createRef<HTMLDivElement>() };
@@ -1167,7 +1162,7 @@ export function TerminalDock({
                             Return to main window
                           </MenuRow>
                         )}
-                        {groups.find((group) => group.id === activeGroup)?.sessions.length && (
+                        {currentGroup?.sessions.length && (
                           <>
                             <MenuRow
                               aria-label="Previous terminal pane"
@@ -1183,10 +1178,7 @@ export function TerminalDock({
                             </MenuRow>
                             <MenuNativeSelect
                               aria-label="Terminal split arrangement"
-                              value={
-                                groups.find((group) => group.id === activeGroup)?.direction ??
-                                'horizontal'
-                              }
+                              value={currentGroup?.direction ?? 'horizontal'}
                               onChange={(event) =>
                                 setGroups((current) =>
                                   current.map((group) =>
@@ -1208,15 +1200,14 @@ export function TerminalDock({
                             </MenuNativeSelect>
                           </>
                         )}
-                        {groups.find((group) => group.id === activeGroup)?.sessions.length !== 1 &&
-                          activeId && (
-                            <MenuRow
-                              aria-label="Unsplit terminal"
-                              onClick={menuAction(() => unsplit(activeId))}
-                            >
-                              Unsplit
-                            </MenuRow>
-                          )}
+                        {currentGroup?.sessions.length !== 1 && activeId && (
+                          <MenuRow
+                            aria-label="Unsplit terminal"
+                            onClick={menuAction(() => unsplit(activeId))}
+                          >
+                            Unsplit
+                          </MenuRow>
+                        )}
                         <MenuRow
                           aria-label="View terminal output"
                           disabled={!activeId}
@@ -1799,12 +1790,16 @@ export function TerminalDock({
   };
   return (
     <>
-      {[...editorViews].map(([viewId, groups]) =>
-        renderTerminalTab(viewId, groups, editorTargets[viewId])
+      {[...editorViews].map(([viewId, view]) =>
+        renderTerminalTab(
+          viewId,
+          view,
+          selectedTerminal(view.sessions, activeByView[viewId], activeId)
+        )
       )}
       <div hidden>
         {sessions.map((session) => {
-          const group = groups.find((item) => item.sessions.includes(session.id));
+          const group = groupBySession.get(session.id);
           return (
             <TerminalGroupHost
               key={session.id}
