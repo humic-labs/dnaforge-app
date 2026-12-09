@@ -1,4 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  designCatalogRecord,
+  notebookCatalogRecord,
+} from '../test/fixtures/workspace-catalog-records';
 
 vi.mock('../lib/analytics', () => ({ trackRendererEvent: vi.fn() }));
 
@@ -44,14 +48,7 @@ import { serializeNotebookMarkdown } from './notebook-markdown-codec';
 
 describe('workspace artifacts', () => {
   async function seedDesignArtifact(id: string, name: string) {
-    await registerCatalogEntity({
-      id,
-      type: 'design',
-      name,
-      locator: `entity://design/${id}`,
-      storageType: 'localStorage',
-      workspaceRoot: '/lab',
-    });
+    await registerCatalogEntity(designCatalogRecord(id, name, '/lab', 'localStorage'));
     await createDesignArtifactFile({
       entityId: id,
       designId: id,
@@ -91,14 +88,7 @@ describe('workspace artifacts', () => {
   });
 
   it('writes notebook artifact files inside the selected folder and records provenance', async () => {
-    const entity = await registerCatalogEntity({
-      id: 'page-1',
-      type: 'notebook',
-      name: 'Untitled',
-      locator: 'entity://page/page-1',
-      storageType: 'database',
-      workspaceRoot: '/lab',
-    });
+    const entity = await registerCatalogEntity(notebookCatalogRecord('page-1', 'Untitled', '/lab'));
 
     const artifact = await createNotebookArtifactFile({
       entityId: entity.id,
@@ -194,14 +184,9 @@ describe('workspace artifacts', () => {
   ])(
     'resolves the catalog owner of $path without changing root bytes',
     async ({ workspaceRoot, path }) => {
-      const entity = await registerCatalogEntity({
-        id: 'page-native-owner',
-        type: 'notebook',
-        name: 'Windows Save proof',
-        locator: 'entity://page/page-native-owner',
-        storageType: 'database',
-        workspaceRoot,
-      });
+      const entity = await registerCatalogEntity(
+        notebookCatalogRecord('page-native-owner', 'Windows Save proof', workspaceRoot)
+      );
       await bindCatalogEntityToFile({
         entityId: entity.id,
         path,
@@ -222,14 +207,9 @@ describe('workspace artifacts', () => {
       status: 'unbound',
     });
 
-    const entity = await registerCatalogEntity({
-      id: 'page-invalid-owner',
-      type: 'notebook',
-      name: 'Invalid owner',
-      locator: 'entity://page/page-invalid-owner',
-      storageType: 'database',
-      workspaceRoot: null,
-    });
+    const entity = await registerCatalogEntity(
+      notebookCatalogRecord('page-invalid-owner', 'Invalid owner', null)
+    );
     await bindCatalogEntityToFile({
       entityId: entity.id,
       path: '/lab/Invalid owner',
@@ -247,14 +227,7 @@ describe('workspace artifacts', () => {
   it('materializes an owned DB-only page with a portable on-disk ID', async () => {
     const scope = await resolveWorkspaceScope('/lab');
     const scopedId = scopedProjectionId(scope, 'db-only-raw');
-    await registerCatalogEntity({
-      id: scopedId,
-      type: 'notebook',
-      name: 'Recovered Notes',
-      locator: `entity://page/${scopedId}`,
-      storageType: 'database',
-      workspaceRoot: '/lab',
-    });
+    await registerCatalogEntity(notebookCatalogRecord(scopedId, 'Recovered Notes', '/lab'));
     const now = Date.now();
     await platform().db.execute(
       'INSERT INTO pages (id, title, content, date, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
@@ -314,14 +287,7 @@ describe('workspace artifacts', () => {
     const rawId = 'db-only-restart-raw';
     const scope = await resolveWorkspaceScope('/lab');
     const scopedId = scopedProjectionId(scope, rawId);
-    await registerCatalogEntity({
-      id: rawId,
-      type: 'notebook',
-      name: 'Restart recovery',
-      locator: `entity://page/${rawId}`,
-      storageType: 'database',
-      workspaceRoot: '/lab',
-    });
+    await registerCatalogEntity(notebookCatalogRecord(rawId, 'Restart recovery', '/lab'));
     const now = Date.now();
     const content = { type: 'doc', content: [{ type: 'paragraph' }] };
     await platform().db.execute(
@@ -418,14 +384,9 @@ describe('workspace artifacts', () => {
   });
 
   it('honors an explicit notebook package name after pending create commit', async () => {
-    const entity = await registerCatalogEntity({
-      id: 'page-named',
-      type: 'notebook',
-      name: 'Experiment 7',
-      locator: 'entity://page/page-named',
-      storageType: 'database',
-      workspaceRoot: '/lab',
-    });
+    const entity = await registerCatalogEntity(
+      notebookCatalogRecord('page-named', 'Experiment 7', '/lab')
+    );
 
     const artifact = await createNotebookArtifactFile({
       entityId: entity.id,
@@ -484,14 +445,9 @@ describe('workspace artifacts', () => {
     setMockFileContent('/lab/experiments/New Design.wpdesign.json', '{}');
     const writeTextFile = vi.spyOn(platform().fs, 'writeTextFile');
     const mkdir = vi.spyOn(platform().fs, 'mkdir');
-    const entity = await registerCatalogEntity({
-      id: 'design-1',
-      type: 'design',
-      name: 'New Design',
-      locator: 'entity://design/design-1',
-      storageType: 'localStorage',
-      workspaceRoot: '/lab',
-    });
+    const entity = await registerCatalogEntity(
+      designCatalogRecord('design-1', 'New Design', '/lab', 'localStorage')
+    );
 
     const artifact = await createDesignArtifactFile({
       entityId: entity.id,
@@ -534,14 +490,9 @@ describe('workspace artifacts', () => {
   });
 
   it('writes Project Memory before catalog projection when creating a native artifact', async () => {
-    await registerCatalogEntity({
-      id: 'design-catalog-fails',
-      type: 'design',
-      name: 'Catalog Fails',
-      locator: 'entity://design/design-catalog-fails',
-      storageType: 'localStorage',
-      workspaceRoot: '/lab',
-    });
+    await registerCatalogEntity(
+      designCatalogRecord('design-catalog-fails', 'Catalog Fails', '/lab', 'localStorage')
+    );
     const originalBind = platform().db.bindCatalogEntityFile.bind(platform().db);
     vi.spyOn(platform().db, 'bindCatalogEntityFile').mockImplementation(async (input, token) => {
       if (input.path === '/lab/Catalog Fails.wpdesign.json') {
@@ -572,14 +523,9 @@ describe('workspace artifacts', () => {
   });
 
   it('does not create catalog projection when Project Memory create write fails', async () => {
-    await registerCatalogEntity({
-      id: 'design-memory-fails',
-      type: 'design',
-      name: 'Memory Fails',
-      locator: 'entity://design/design-memory-fails',
-      storageType: 'localStorage',
-      workspaceRoot: '/lab',
-    });
+    await registerCatalogEntity(
+      designCatalogRecord('design-memory-fails', 'Memory Fails', '/lab', 'localStorage')
+    );
     const originalWriteTextFile = MockFsModule.writeTextFile.bind(MockFsModule);
     vi.spyOn(MockFsModule, 'writeTextFile').mockImplementation(async (path, contents) => {
       if (path === '/lab/.waypoint/project-memory/events.jsonl') {
@@ -850,14 +796,9 @@ describe('workspace artifacts', () => {
   });
 
   it('waits for workspace admission before creating and binding a design artifact', async () => {
-    const entity = await registerCatalogEntity({
-      id: 'design-admission',
-      type: 'design',
-      name: 'Leased Design',
-      locator: 'entity://design/design-admission',
-      storageType: 'localStorage',
-      workspaceRoot: '/lab',
-    });
+    const entity = await registerCatalogEntity(
+      designCatalogRecord('design-admission', 'Leased Design', '/lab', 'localStorage')
+    );
     const { promise: admission, resolve: admit } = Promise.withResolvers<string>();
     const begin = vi.spyOn(platform().fs, 'beginWorkspaceMutation').mockReturnValue(admission);
     const end = vi.spyOn(platform().fs, 'endWorkspaceMutation');
@@ -898,14 +839,9 @@ describe('workspace artifacts', () => {
   });
 
   it('releases design creation access when the file write fails', async () => {
-    const entity = await registerCatalogEntity({
-      id: 'design-write-failure',
-      type: 'design',
-      name: 'Failed Design',
-      locator: 'entity://design/design-write-failure',
-      storageType: 'localStorage',
-      workspaceRoot: '/lab',
-    });
+    const entity = await registerCatalogEntity(
+      designCatalogRecord('design-write-failure', 'Failed Design', '/lab', 'localStorage')
+    );
     vi.spyOn(platform().fs, 'beginWorkspaceMutation').mockResolvedValue('failed-design-token');
     const end = vi.spyOn(platform().fs, 'endWorkspaceMutation');
     vi.spyOn(platform().fs, 'writeTextFile').mockRejectedValueOnce(
@@ -1085,22 +1021,17 @@ describe('workspace artifacts', () => {
 
   it('rejects accepted repairs when a path is bound to a different catalog entity', async () => {
     const path = '/lab/conflict/Conflicting.wpdesign.json';
-    await registerCatalogEntity({
-      id: 'design-conflict-file',
-      type: 'design',
-      name: 'Conflicting',
-      locator: 'entity://design/design-conflict-file',
-      storageType: 'localStorage',
-      workspaceRoot: '/lab',
-    });
-    await registerCatalogEntity({
-      id: 'design-existing-path-owner',
-      type: 'design',
-      name: 'Existing Path Owner',
-      locator: 'entity://design/design-existing-path-owner',
-      storageType: 'localStorage',
-      workspaceRoot: '/lab',
-    });
+    await registerCatalogEntity(
+      designCatalogRecord('design-conflict-file', 'Conflicting', '/lab', 'localStorage')
+    );
+    await registerCatalogEntity(
+      designCatalogRecord(
+        'design-existing-path-owner',
+        'Existing Path Owner',
+        '/lab',
+        'localStorage'
+      )
+    );
     setMockFileContent(
       path,
       JSON.stringify({
@@ -1132,14 +1063,7 @@ describe('workspace artifacts', () => {
   });
 
   it('mirrors notebook and design snapshots to current artifact files', async () => {
-    await registerCatalogEntity({
-      id: 'page-snapshot',
-      type: 'notebook',
-      name: 'Snapshot',
-      locator: 'entity://page/page-snapshot',
-      storageType: 'database',
-      workspaceRoot: '/lab',
-    });
+    await registerCatalogEntity(notebookCatalogRecord('page-snapshot', 'Snapshot', '/lab'));
     await createNotebookArtifactFile({
       entityId: 'page-snapshot',
       pageId: 'page-snapshot',
@@ -1217,14 +1141,9 @@ describe('workspace artifacts', () => {
       legacyPath,
       legacyNotebookJson('page-external-winner', 'External Winner', externalContent)
     );
-    await registerCatalogEntity({
-      id: 'page-external-winner',
-      type: 'notebook',
-      name: 'External Winner',
-      locator: 'entity://page/page-external-winner',
-      storageType: 'database',
-      workspaceRoot: '/lab',
-    });
+    await registerCatalogEntity(
+      notebookCatalogRecord('page-external-winner', 'External Winner', '/lab')
+    );
     await bindCatalogEntityToFile({
       entityId: 'page-external-winner',
       path: legacyPath,
@@ -1254,14 +1173,9 @@ describe('workspace artifacts', () => {
       legacyPath,
       legacyNotebookJson('page-publish-failure', 'Publish Failure', content)
     );
-    await registerCatalogEntity({
-      id: 'page-publish-failure',
-      type: 'notebook',
-      name: 'Publish Failure',
-      locator: 'entity://page/page-publish-failure',
-      storageType: 'database',
-      workspaceRoot: '/lab',
-    });
+    await registerCatalogEntity(
+      notebookCatalogRecord('page-publish-failure', 'Publish Failure', '/lab')
+    );
     await bindCatalogEntityToFile({
       entityId: 'page-publish-failure',
       path: legacyPath,
@@ -1303,14 +1217,7 @@ describe('workspace artifacts', () => {
       content: originalContent,
     };
     setMockFileContent(legacyPath, JSON.stringify(document));
-    await registerCatalogEntity({
-      id: pageId,
-      type: 'notebook',
-      name: 'Cutover Race',
-      locator: `entity://page/${pageId}`,
-      storageType: 'database',
-      workspaceRoot: '/lab',
-    });
+    await registerCatalogEntity(notebookCatalogRecord(pageId, 'Cutover Race', '/lab'));
     await bindCatalogEntityToFile({
       entityId: pageId,
       path: legacyPath,
@@ -1389,14 +1296,9 @@ describe('workspace artifacts', () => {
         ],
       })
     );
-    await registerCatalogEntity({
-      id: 'page-legacy-snapshot',
-      type: 'notebook',
-      name: 'Legacy Snapshot',
-      locator: 'entity://page/page-legacy-snapshot',
-      storageType: 'database',
-      workspaceRoot: '/lab',
-    });
+    await registerCatalogEntity(
+      notebookCatalogRecord('page-legacy-snapshot', 'Legacy Snapshot', '/lab')
+    );
     const originalBinding = await bindCatalogEntityToFile({
       entityId: 'page-legacy-snapshot',
       path: legacyPath,
@@ -1553,14 +1455,7 @@ describe('workspace artifacts', () => {
   });
 
   it('renames a file-backed notebook artifact and preserves page identity', async () => {
-    await registerCatalogEntity({
-      id: 'page-rename',
-      type: 'notebook',
-      name: 'Old Notebook',
-      locator: 'entity://page/page-rename',
-      storageType: 'database',
-      workspaceRoot: '/lab',
-    });
+    await registerCatalogEntity(notebookCatalogRecord('page-rename', 'Old Notebook', '/lab'));
     await createNotebookArtifactFile({
       entityId: 'page-rename',
       pageId: 'page-rename',
@@ -1671,14 +1566,9 @@ describe('workspace artifacts', () => {
       type: 'doc',
       content: [{ type: 'paragraph', content: [{ type: 'text', text: 'external winner' }] }],
     };
-    await registerCatalogEntity({
-      id: 'page-rename-before-prepare',
-      type: 'notebook',
-      name: 'Old Notebook',
-      locator: 'entity://page/page-rename-before-prepare',
-      storageType: 'database',
-      workspaceRoot: '/lab',
-    });
+    await registerCatalogEntity(
+      notebookCatalogRecord('page-rename-before-prepare', 'Old Notebook', '/lab')
+    );
     await createNotebookArtifactFile({
       entityId: 'page-rename-before-prepare',
       pageId: 'page-rename-before-prepare',
@@ -1721,14 +1611,9 @@ describe('workspace artifacts', () => {
       type: 'doc',
       content: [{ type: 'paragraph', content: [{ type: 'text', text: 'external winner' }] }],
     };
-    await registerCatalogEntity({
-      id: 'page-rename-after-prepare',
-      type: 'notebook',
-      name: 'Old Notebook',
-      locator: 'entity://page/page-rename-after-prepare',
-      storageType: 'database',
-      workspaceRoot: '/lab',
-    });
+    await registerCatalogEntity(
+      notebookCatalogRecord('page-rename-after-prepare', 'Old Notebook', '/lab')
+    );
     await createNotebookArtifactFile({
       entityId: 'page-rename-after-prepare',
       pageId: 'page-rename-after-prepare',
@@ -1882,14 +1767,9 @@ describe('assembly publication reconciliation', () => {
       id: 'publication-draft',
       name: 'A',
     } as import('../features/design/types').SequenceDesign;
-    await registerCatalogEntity({
-      id: design.id,
-      type: 'design',
-      name: design.name,
-      locator: `entity://design/${design.id}`,
-      storageType: 'localStorage',
-      workspaceRoot: '/lab',
-    });
+    await registerCatalogEntity(
+      designCatalogRecord(design.id, design.name, '/lab', 'localStorage')
+    );
     const artifact = await createDesignArtifactFile({
       entityId: design.id,
       designId: design.id,
