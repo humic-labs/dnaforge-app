@@ -11,7 +11,6 @@ import asyncio
 import json
 import os
 import socket
-import threading
 import time
 from collections.abc import Iterator
 from contextlib import asynccontextmanager
@@ -19,7 +18,6 @@ from contextlib import asynccontextmanager
 import httpx
 import httpx2
 import pytest
-import uvicorn
 from fastapi import FastAPI
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
@@ -45,6 +43,7 @@ from src.routes.mcp_auth import hash_api_key
 from src.routes.mcp_discovery import router as mcp_discovery_router
 from src.routes.mcp_jobs import router as mcp_jobs_router
 from src.security.local_access import LocalAccessMiddleware
+from tests.loopback_asgi import serve_loopback_app
 
 SESSION = "test-http-mcp-session"
 ECHO_KEY = "dna_key_http-echo-client-test-key"
@@ -158,34 +157,20 @@ def live_sidecar(tmp_path, monkeypatch) -> Iterator[tuple[str, str]]:
         Route(MCP_HTTP_PATH, endpoint=endpoint, methods=["GET", "POST", "DELETE"])
     )
 
-    listener = socket.socket()
-    listener.bind(("127.0.0.1", 0))
-    port = listener.getsockname()[1]
-    server = uvicorn.Server(uvicorn.Config(app, log_level="error", access_log=False))
-    thread = threading.Thread(
-        target=lambda: server.run(sockets=[listener]), daemon=True
-    )
-    thread.start()
-    deadline = time.monotonic() + 10
-    while not server.started and time.monotonic() < deadline:
-        time.sleep(0.01)
-    assert server.started
-    base = f"http://127.0.0.1:{port}"
-    monkeypatch.setenv("DNAFORGE_OPERATION_URL", base)
-    created = httpx.post(
-        f"{base}/agent-grants/api-keys",
-        json={"label": "HTTP MCP client", "scopes": ["read-workspace"]},
-        headers={
-            "X-DNAForge-Session": SESSION,
-            "X-DNAForge-Operation-Authority": "mcp-http-human-token",
-        },
-    )
-    assert created.status_code == 200, created.text
     try:
-        yield base, created.json()["apiKey"]
+        with serve_loopback_app(app) as base:
+            monkeypatch.setenv("DNAFORGE_OPERATION_URL", base)
+            created = httpx.post(
+                f"{base}/agent-grants/api-keys",
+                json={"label": "HTTP MCP client", "scopes": ["read-workspace"]},
+                headers={
+                    "X-DNAForge-Session": SESSION,
+                    "X-DNAForge-Operation-Authority": "mcp-http-human-token",
+                },
+            )
+            assert created.status_code == 200, created.text
+            yield base, created.json()["apiKey"]
     finally:
-        server.should_exit = True
-        thread.join(timeout=10)
         agent_tool_registry.clear()
         reset_job_manager()
         reset_pool_manager()

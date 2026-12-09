@@ -8,13 +8,16 @@ import os
 import sys
 import threading
 from collections.abc import Iterator
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, TextIO
 
 import pytest
+from fastapi import FastAPI, Request, Response
+from fastapi.responses import JSONResponse
 from mcp import Client, StdioServerParameters, types
 from mcp.client.stdio import stdio_client
+
+from tests.loopback_asgi import serve_loopback_app
 
 API_ROOT = Path(__file__).resolve().parents[1]
 SESSION_TOKEN = "subprocess-session"
@@ -32,197 +35,122 @@ class _SidecarState:
 def mock_loopback_sidecar() -> Iterator[tuple[str, _SidecarState]]:
     state = _SidecarState()
 
-    class Handler(BaseHTTPRequestHandler):
-        def do_POST(self) -> None:  # noqa: N802 - stdlib hook
-            body = self._body()
-            state.requests.append(
-                {
-                    "method": "POST",
-                    "path": self.path,
-                    "body": body,
-                    "session": self.headers.get("X-DNAForge-Session"),
-                    "identity": self.headers.get("X-DNAForge-Agent-Identity"),
-                    "capabilities": self.headers.get("X-DNAForge-Agent-Capabilities"),
-                    "idempotency": self.headers.get("Idempotency-Key"),
-                }
-            )
-            if self.path == "/mcp/discover":
-                self._json(
-                    200,
-                    {
-                        "ok": True,
-                        "caller": {
-                            "agentIdentityId": "grant-subprocess",
-                            "requestedCapabilities": ["read-workspace"],
-                            "grantedCapabilities": ["read-workspace"],
-                            "effectiveCapabilities": ["read-workspace"],
-                        },
-                        "tools": [
-                            {
-                                "name": "fixture.echo",
-                                "description": "Echo the deterministic fixture.",
-                                "inputSchema": {"type": "object"},
-                                "outputSchema": {
-                                    "$defs": {
-                                        "EchoResult": {
-                                            "type": "object",
-                                            "properties": {"echo": {"type": "object"}},
-                                            "required": ["echo"],
-                                        }
-                                    },
-                                    "oneOf": [{"$ref": "#/$defs/EchoResult"}],
-                                },
-                                "annotations": {
-                                    "readOnlyHint": True,
-                                    "cancelable": False,
-                                },
-                            },
-                            {
-                                "name": "fixture.slow",
-                                "description": "Cancelable queued fixture.",
-                                "inputSchema": {"type": "object"},
-                                "annotations": {
-                                    "readOnlyHint": True,
-                                    "cancelable": True,
-                                },
-                            },
-                        ],
-                        "resources": [
-                            {
-                                "uri": "waypoint://selection/ref-1",
-                                "name": "Fixture selection",
-                                "mimeType": "application/json",
-                            }
-                        ],
-                        "resourceTemplates": [
-                            {
-                                "uriTemplate": "waypoint://selection/{refId}",
-                                "name": "DNAForge selection",
-                                "mimeType": "application/json",
-                            }
-                        ],
-                    },
-                )
-                return
-            if self.path == "/mcp/call":
-                name = body.get("params", {}).get("name")
-                arguments = body.get("params", {}).get("arguments", {})
-                if name == "fixture.slow":
-                    self._json(
-                        202,
-                        {
-                            "ok": True,
-                            "jobId": "job-slow",
-                            "status": "running",
-                        },
-                    )
-                    return
-                self._json(
-                    200,
-                    {
-                        "ok": True,
-                        "jobId": "job-inline",
-                        "status": "completed",
-                        "result": {"echo": arguments},
-                    },
-                )
-                return
-            if self.path == "/mcp/resources/read":
-                uri = body.get("uri")
-                self._json(
-                    200,
-                    {
-                        "ok": True,
-                        "contents": [
-                            {
-                                "uri": uri,
-                                "mimeType": "application/json",
-                                "text": '{"fixture":true}',
-                            }
-                        ],
-                    },
-                )
-                return
-            self._json(404, {"error": {"message": "unexpected path"}})
+    app = FastAPI(openapi_url=None, redirect_slashes=False)
 
-        def do_GET(self) -> None:  # noqa: N802 - stdlib hook
-            state.requests.append(self._request_record("GET", None))
-            if self.path == "/mcp/jobs/job-slow":
-                state.slow_polled.set()
-                if state.slow_canceled.is_set():
-                    self._json(
-                        200,
-                        {
-                            "ok": True,
-                            "jobId": "job-slow",
-                            "toolName": "fixture.slow",
-                            "status": "completed",
-                            "result": {"late": True},
-                        },
-                    )
-                    return
-                self._json(
-                    200,
-                    {
-                        "ok": True,
-                        "jobId": "job-slow",
-                        "toolName": "fixture.slow",
-                        "status": "running",
-                    },
-                )
-                return
-            self._json(404, {"error": {"message": "unexpected path"}})
-
-        def do_DELETE(self) -> None:  # noqa: N802 - stdlib hook
-            state.requests.append(self._request_record("DELETE", None))
-            if self.path == "/mcp/jobs/job-slow":
-                state.slow_canceled.set()
-                self.send_response(204)
-                self.end_headers()
-                return
-            self._json(404, {"error": {"message": "unexpected path"}})
-
-        def _request_record(
-            self, method: str, body: dict[str, Any] | None
-        ) -> dict[str, Any]:
-            return {
-                "method": method,
-                "path": self.path,
-                "body": body,
-                "session": self.headers.get("X-DNAForge-Session"),
-                "identity": self.headers.get("X-DNAForge-Agent-Identity"),
-                "capabilities": self.headers.get("X-DNAForge-Agent-Capabilities"),
-                "idempotency": self.headers.get("Idempotency-Key"),
+    @app.middleware("http")
+    async def record(request: Request, call_next):
+        raw = await request.body() if request.method == "POST" else None
+        state.requests.append(
+            {
+                "method": request.method,
+                "path": request.url.path + ("?" + request.url.query if request.url.query else ""),
+                "body": json.loads(raw or b"{}") if raw is not None else None,
+                "session": request.headers.get("X-DNAForge-Session"),
+                "identity": request.headers.get("X-DNAForge-Agent-Identity"),
+                "capabilities": request.headers.get("X-DNAForge-Agent-Capabilities"),
+                "idempotency": request.headers.get("Idempotency-Key"),
             }
+        )
+        if not request.url.query:
+            response = await call_next(request)
+            if response.status_code not in {404, 405}:
+                return response
+        return JSONResponse({"error": {"message": "unexpected path"}}, status_code=404)
 
-        def _body(self) -> dict[str, Any]:
-            length = int(self.headers.get("Content-Length", "0"))
-            raw = self.rfile.read(length) if length else b"{}"
-            value = json.loads(raw)
-            assert isinstance(value, dict)
-            return value
+    @app.post("/mcp/discover")
+    async def discover():
+        return {
+            "ok": True,
+            "caller": {
+                "agentIdentityId": "grant-subprocess",
+                "requestedCapabilities": ["read-workspace"],
+                "grantedCapabilities": ["read-workspace"],
+                "effectiveCapabilities": ["read-workspace"],
+            },
+            "tools": [
+                {
+                    "name": "fixture.echo",
+                    "description": "Echo the deterministic fixture.",
+                    "inputSchema": {"type": "object"},
+                    "outputSchema": {
+                        "$defs": {
+                            "EchoResult": {
+                                "type": "object",
+                                "properties": {"echo": {"type": "object"}},
+                                "required": ["echo"],
+                            }
+                        },
+                        "oneOf": [{"$ref": "#/$defs/EchoResult"}],
+                    },
+                    "annotations": {
+                        "readOnlyHint": True,
+                        "cancelable": False,
+                    },
+                },
+                {
+                    "name": "fixture.slow",
+                    "description": "Cancelable queued fixture.",
+                    "inputSchema": {"type": "object"},
+                    "annotations": {
+                        "readOnlyHint": True,
+                        "cancelable": True,
+                    },
+                },
+            ],
+            "resources": [
+                {
+                    "uri": "waypoint://selection/ref-1",
+                    "name": "Fixture selection",
+                    "mimeType": "application/json",
+                }
+            ],
+            "resourceTemplates": [
+                {
+                    "uriTemplate": "waypoint://selection/{refId}",
+                    "name": "DNAForge selection",
+                    "mimeType": "application/json",
+                }
+            ],
+        }
 
-        def _json(self, status: int, body: dict[str, Any]) -> None:
-            payload = json.dumps(body, separators=(",", ":")).encode()
-            self.send_response(status)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(payload)))
-            self.end_headers()
-            self.wfile.write(payload)
+    @app.post("/mcp/call")
+    async def call(body: dict):
+        params = body.get("params", {})
+        if params.get("name") == "fixture.slow":
+            return JSONResponse(
+                {"ok": True, "jobId": "job-slow", "status": "running"}, status_code=202
+            )
+        return {
+            "ok": True,
+            "jobId": "job-inline",
+            "status": "completed",
+            "result": {"echo": params.get("arguments", {})},
+        }
 
-        def log_message(self, _format: str, *_args: object) -> None:
-            return
+    @app.post("/mcp/resources/read")
+    async def read_resource(body: dict):
+        return {
+            "ok": True,
+            "contents": [
+                {"uri": body.get("uri"), "mimeType": "application/json", "text": '{"fixture":true}'}
+            ],
+        }
 
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
-    thread.start()
-    host, port = server.server_address
-    try:
-        yield f"http://{host}:{port}", state
-    finally:
-        server.shutdown()
-        server.server_close()
-        thread.join(timeout=2)
+    @app.get("/mcp/jobs/job-slow")
+    async def poll():
+        state.slow_polled.set()
+        job = {"ok": True, "jobId": "job-slow", "toolName": "fixture.slow"}
+        if state.slow_canceled.is_set():
+            return {**job, "status": "completed", "result": {"late": True}}
+        return {**job, "status": "running"}
+
+    @app.delete("/mcp/jobs/job-slow")
+    async def cancel():
+        state.slow_canceled.set()
+        return Response(status_code=204)
+
+    with serve_loopback_app(app) as base:
+        yield base, state
 
 
 def _transport(
