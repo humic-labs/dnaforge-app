@@ -63,8 +63,7 @@ interface ActiveSearchState {
   bytesScanned: number;
   complete: boolean;
   cancelled: boolean;
-  worker: Worker | null;
-  onCancel: (() => void) | null;
+  stopWorker: (() => void) | null;
 }
 
 interface OpenTableSource {
@@ -85,7 +84,7 @@ interface TabularFileSessionEntry extends OpenTableSource {
   totalSourceRows: number;
   totalColumns: number;
   indexError: string | undefined;
-  indexWorker: Worker | null;
+  stopIndexWorker: (() => void) | null;
   activeSearch: ActiveSearchState | null;
   activeReads: number;
   drainResolvers: Array<() => void>;
@@ -123,44 +122,45 @@ async function createTabularFileWorker(): Promise<Worker> {
   return module.default({});
 }
 
+function observeTabularWorker(
+  worker: Worker,
+  onMessage: (msg: TabularFileWorkerResponse) => void,
+  onError: (err: Error) => void,
+  onExit: (code: number) => void
+): () => void {
+  worker.on('message', onMessage);
+  worker.on('error', onError);
+  worker.on('exit', onExit);
+  return () => {
+    worker.off('message', onMessage);
+    worker.off('error', onError);
+    worker.off('exit', onExit);
+    void worker.terminate().catch(() => undefined);
+  };
+}
+
 async function parseWorkbookInWorker(filePath: string): Promise<WorkbookParseResult> {
   const worker = await createTabularFileWorker();
   return new Promise<WorkbookParseResult>((resolve) => {
-    let settled = false;
-    const finish = (result: WorkbookParseResult): void => {
-      if (settled) return;
-      settled = true;
-      worker.removeListener('message', onMessage);
-      worker.removeListener('error', onError);
-      worker.removeListener('exit', onExit);
-      void worker.terminate().catch(() => undefined);
+    const finish = (result: WorkbookParseResult) => {
+      stop();
       resolve(result);
     };
-    const onMessage = (msg: TabularFileWorkerResponse): void => {
-      if (msg.kind === 'workbook-done') {
-        finish({ ok: true, csvBytes: msg.csvBytes });
-        return;
-      }
-      if (msg.kind === 'workbook-error') {
-        finish({
-          ok: false,
-          error: msg.error,
-          ...(msg.passwordProtected ? { passwordProtected: true as const } : {}),
-        });
-      }
-    };
-    const onError = (err: Error): void => {
-      finish({ ok: false, error: `Could not read the spreadsheet: ${err.message}` });
-    };
-    const onExit = (code: number): void => {
-      finish({
-        ok: false,
-        error: `Spreadsheet worker exited unexpectedly (code ${code}).`,
-      });
-    };
-    worker.on('message', onMessage);
-    worker.on('error', onError);
-    worker.on('exit', onExit);
+    const stop = observeTabularWorker(
+      worker,
+      (msg) => {
+        if (msg.kind === 'workbook-done') finish({ ok: true, csvBytes: msg.csvBytes });
+        else if (msg.kind === 'workbook-error')
+          finish({
+            ok: false,
+            error: msg.error,
+            ...(msg.passwordProtected ? { passwordProtected: true as const } : {}),
+          });
+      },
+      (err) => finish({ ok: false, error: `Could not read the spreadsheet: ${err.message}` }),
+      (code) =>
+        finish({ ok: false, error: `Spreadsheet worker exited unexpectedly (code ${code}).` })
+    );
     worker.postMessage({
       kind: 'parse-workbook',
       path: filePath,
@@ -348,8 +348,7 @@ export class TabularFileSessionRegistry {
       bytesScanned: 0,
       complete: false,
       cancelled: false,
-      worker: null,
-      onCancel: null,
+      stopWorker: null,
     };
     entry.activeSearch = state;
 
@@ -411,16 +410,7 @@ export class TabularFileSessionRegistry {
     if (!active) return;
     entry.activeSearch = null;
     active.cancelled = true;
-    active.onCancel?.();
-    active.onCancel = null;
-    if (active.worker) {
-      const worker = active.worker;
-      active.worker = null;
-      worker.removeAllListeners('message');
-      worker.removeAllListeners('error');
-      worker.removeAllListeners('exit');
-      void worker.terminate().catch(() => undefined);
-    }
+    active.stopWorker?.();
   }
 
   private async closeSessionEntry(entry: TabularFileSessionEntry): Promise<void> {
@@ -429,14 +419,7 @@ export class TabularFileSessionRegistry {
     this.sessions.delete(entry.sessionId);
     this.cancelActiveSearch(entry);
 
-    if (entry.indexWorker) {
-      const worker = entry.indexWorker;
-      entry.indexWorker = null;
-      worker.removeAllListeners('message');
-      worker.removeAllListeners('error');
-      worker.removeAllListeners('exit');
-      void worker.terminate().catch(() => undefined);
-    }
+    entry.stopIndexWorker?.();
 
     if (entry.handle) {
       if (entry.activeReads > 0) {
@@ -649,7 +632,7 @@ export class TabularFileSessionRegistry {
       totalSourceRows,
       totalColumns,
       indexError: undefined,
-      indexWorker: null,
+      stopIndexWorker: null,
       activeSearch: null,
       activeReads: 0,
       drainResolvers: [],
@@ -730,90 +713,44 @@ export class TabularFileSessionRegistry {
       return;
     }
 
-    entry.indexWorker = worker;
-    let settled = false;
-
-    const cleanup = (): void => {
-      if (entry.indexWorker === worker) entry.indexWorker = null;
-      worker.removeListener('message', onMessage);
-      worker.removeListener('error', onError);
-      worker.removeListener('exit', onExit);
-      void worker.terminate().catch(() => undefined);
+    const finish = () => {
+      stop();
+      entry.stopIndexWorker = null;
     };
-
-    const onMessage = (msg: TabularFileWorkerResponse): void => {
-      if (entry.closed) {
-        settled = true;
-        cleanup();
-        return;
-      }
-      if (msg.kind === 'index-progress') {
-        this.applyIndexSnapshot(
-          entry,
-          msg.totalSourceRows,
-          msg.totalColumns,
-          msg.bytesIndexed,
-          msg.checkpointSnapshot,
-          false
-        );
-        this.emitIndexUpdate(entry, onUpdate);
-        return;
-      }
-      if (msg.kind === 'index-done') {
-        settled = true;
-        cleanup();
-        this.applyIndexSnapshot(
-          entry,
-          msg.totalSourceRows,
-          msg.totalColumns,
-          msg.bytesIndexed,
-          msg.checkpointSnapshot,
-          true
-        );
-        entry.indexingComplete = true;
-        this.emitIndexUpdate(entry, onUpdate);
-        return;
-      }
-      if (msg.kind === 'index-error') {
-        settled = true;
-        cleanup();
-        this.applyIndexSnapshot(
-          entry,
-          msg.totalSourceRows,
-          msg.totalColumns,
-          msg.bytesIndexed,
-          msg.checkpointSnapshot,
-          false
-        );
-        entry.indexError = msg.error;
-        entry.indexingComplete = true;
-        this.emitIndexUpdate(entry, onUpdate);
-      }
-    };
-
-    const onError = (err: Error): void => {
-      if (settled) return;
-      settled = true;
-      cleanup();
+    const fail = (message: string) => {
+      finish();
       if (entry.closed) return;
-      entry.indexError = err.message;
+      entry.indexError = message;
       entry.indexingComplete = true;
       this.emitIndexUpdate(entry, onUpdate);
     };
-
-    const onExit = (code: number): void => {
-      if (settled) return;
-      settled = true;
-      cleanup();
-      if (entry.closed) return;
-      entry.indexError = `Tabular indexer worker exited unexpectedly (code ${code}).`;
-      entry.indexingComplete = true;
-      this.emitIndexUpdate(entry, onUpdate);
-    };
-
-    worker.on('message', onMessage);
-    worker.on('error', onError);
-    worker.on('exit', onExit);
+    const stop = observeTabularWorker(
+      worker,
+      (msg) => {
+        if (entry.closed) return finish();
+        if (
+          msg.kind !== 'index-progress' &&
+          msg.kind !== 'index-done' &&
+          msg.kind !== 'index-error'
+        )
+          return;
+        if (msg.kind !== 'index-progress') finish();
+        this.applyIndexSnapshot(
+          entry,
+          msg.totalSourceRows,
+          msg.totalColumns,
+          msg.bytesIndexed,
+          msg.checkpointSnapshot,
+          msg.kind === 'index-done'
+        );
+        if (msg.kind === 'index-error') entry.indexError = msg.error;
+        if (msg.kind !== 'index-progress') entry.indexingComplete = true;
+        this.emitIndexUpdate(entry, onUpdate);
+      },
+      (err) => fail(err.message),
+      (code) => fail(`Tabular indexer worker exited unexpectedly (code ${code}).`)
+    );
+    entry.stopIndexWorker = finish;
     worker.postMessage({
       kind: 'index-delimited',
       path: entry.path,
@@ -1085,75 +1022,45 @@ export class TabularFileSessionRegistry {
       };
     }
 
-    state.worker = worker;
-    let settled = false;
-    let lastEmitAt = 0;
-    let resolveSettled: (() => void) | null = null;
-    const settledPromise = new Promise<void>((resolve) => {
+    let resolveSettled!: () => void;
+    const settled = new Promise<void>((resolve) => {
       resolveSettled = resolve;
     });
-    state.onCancel = () => {
-      settled = true;
-      resolveSettled?.();
+    let lastEmitAt = 0;
+    const finish = () => {
+      stop();
+      state.stopWorker = null;
+      resolveSettled();
     };
-
-    const cleanup = (): void => {
-      if (state.worker === worker) state.worker = null;
-      state.onCancel = null;
-      worker.removeListener('message', onMessage);
-      worker.removeListener('error', onError);
-      worker.removeListener('exit', onExit);
-      void worker.terminate().catch(() => undefined);
-      resolveSettled?.();
+    const complete = () => {
+      state.complete = true;
+      finish();
+      this.emitSearchUpdate(entry, state, onUpdate);
     };
-
-    const onMessage = (msg: TabularFileWorkerResponse): void => {
-      if (state.cancelled || entry.closed || entry.activeSearch !== state) {
-        settled = true;
-        cleanup();
-        return;
-      }
-      if (msg.kind === 'search-progress') {
+    const stop = observeTabularWorker(
+      worker,
+      (msg) => {
+        if (state.cancelled || entry.closed || entry.activeSearch !== state) return finish();
+        if (
+          msg.kind !== 'search-progress' &&
+          msg.kind !== 'search-done' &&
+          msg.kind !== 'search-error'
+        )
+          return;
         appendMatchesBounded(state, msg.matches);
         state.bytesScanned = msg.bytesScanned;
         if (msg.totalMatchesCapped) state.totalMatchesCapped = true;
+        if (msg.kind !== 'search-progress') return complete();
         const now = Date.now();
         if (now - lastEmitAt >= PROGRESS_INTERVAL_MS) {
           lastEmitAt = now;
           this.emitSearchUpdate(entry, state, onUpdate);
         }
-        return;
-      }
-      if (msg.kind === 'search-done' || msg.kind === 'search-error') {
-        settled = true;
-        appendMatchesBounded(state, msg.matches);
-        state.bytesScanned = msg.bytesScanned;
-        if (msg.totalMatchesCapped) state.totalMatchesCapped = true;
-        state.complete = true;
-        cleanup();
-        this.emitSearchUpdate(entry, state, onUpdate);
-      }
-    };
-
-    const onError = (): void => {
-      if (settled) return;
-      settled = true;
-      state.complete = true;
-      cleanup();
-      this.emitSearchUpdate(entry, state, onUpdate);
-    };
-
-    const onExit = (): void => {
-      if (settled) return;
-      settled = true;
-      state.complete = true;
-      cleanup();
-      this.emitSearchUpdate(entry, state, onUpdate);
-    };
-
-    worker.on('message', onMessage);
-    worker.on('error', onError);
-    worker.on('exit', onExit);
+      },
+      complete,
+      complete
+    );
+    state.stopWorker = finish;
     worker.postMessage({
       kind: 'search-delimited',
       path: entry.path,
@@ -1166,7 +1073,7 @@ export class TabularFileSessionRegistry {
     if (entry.sizeBytes <= STREAM_CHUNK_BYTES) {
       let timer: NodeJS.Timeout | undefined;
       await Promise.race([
-        settledPromise,
+        settled,
         new Promise<void>((resolve) => {
           timer = setTimeout(resolve, WORKER_QUICK_SEARCH_WAIT_MS);
         }),
