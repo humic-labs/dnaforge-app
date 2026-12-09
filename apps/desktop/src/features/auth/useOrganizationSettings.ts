@@ -87,11 +87,30 @@ export function revokedInviteNotice(count: number): UserMessage {
     : userMessageWithValues('account.invitesRevoked', { count: userMessageValue(count) });
 }
 
-function actionErrorMessage(
-  result: { ok: true } | { ok: false; message: string },
-  fallback: string
-): string | null {
-  return result.ok ? null : result.message || fallback;
+function observeOrganizationSettings(
+  refresh: (quiet: boolean) => Promise<void>,
+  onInitialError: () => void,
+  refreshOnReconnect = true
+): () => void {
+  let active = true;
+  void refresh(false).catch(() => {
+    if (active) onInitialError();
+  });
+  const refreshQuietly = () => {
+    if (active) void refresh(true);
+  };
+  const refreshWhenVisible = () => {
+    if (document.visibilityState !== 'hidden') refreshQuietly();
+  };
+  if (refreshOnReconnect) window.addEventListener('online', refreshQuietly);
+  window.addEventListener('focus', refreshWhenVisible);
+  document.addEventListener('visibilitychange', refreshWhenVisible);
+  return () => {
+    active = false;
+    if (refreshOnReconnect) window.removeEventListener('online', refreshQuietly);
+    window.removeEventListener('focus', refreshWhenVisible);
+    document.removeEventListener('visibilitychange', refreshWhenVisible);
+  };
 }
 
 async function copyText(value: string): Promise<boolean> {
@@ -331,27 +350,10 @@ export function useOrganizationSettings(options: { enabled: boolean; accountId?:
       return;
     }
     setDirectory(null);
-    let cancelled = false;
-    void refreshDirectory(selectedOrgId).catch(() => {
-      if (!cancelled) setError(userMessage('failure.could-not-load-members'));
-    });
-    const refreshAfterReconnect = () => {
-      if (!cancelled) void refreshDirectory(selectedOrgId, { quiet: true });
-    };
-    const refreshAfterFocus = () => {
-      if (!cancelled && document.visibilityState !== 'hidden') {
-        void refreshDirectory(selectedOrgId, { quiet: true });
-      }
-    };
-    window.addEventListener('online', refreshAfterReconnect);
-    window.addEventListener('focus', refreshAfterFocus);
-    document.addEventListener('visibilitychange', refreshAfterFocus);
-    return () => {
-      cancelled = true;
-      window.removeEventListener('online', refreshAfterReconnect);
-      window.removeEventListener('focus', refreshAfterFocus);
-      document.removeEventListener('visibilitychange', refreshAfterFocus);
-    };
+    return observeOrganizationSettings(
+      (quiet) => refreshDirectory(selectedOrgId, { quiet }),
+      () => setError(userMessage('failure.could-not-load-members'))
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [options.enabled, accountKey, loadedAccount, selectedOrgId, creating]);
 
@@ -387,31 +389,13 @@ export function useOrganizationSettings(options: { enabled: boolean; accountId?:
       }
       return;
     }
-    let cancelled = false;
-    void refreshRegistry(selectedOrgId).catch(() => {
-      if (!cancelled) {
+    return observeOrganizationSettings(
+      (quiet) => refreshRegistry(selectedOrgId, { quiet }),
+      () => {
         setRegistryLoading(false);
         setError(userMessage('failure.could-not-load-the-organization-registry'));
       }
-    });
-    const refreshAfterReconnect = () => {
-      if (!cancelled) void refreshRegistry(selectedOrgId, { quiet: true });
-    };
-    const refreshAfterFocus = () => {
-      if (!cancelled && document.visibilityState !== 'hidden') {
-        void refreshRegistry(selectedOrgId, { quiet: true });
-      }
-    };
-    window.addEventListener('online', refreshAfterReconnect);
-    window.addEventListener('focus', refreshAfterFocus);
-    document.addEventListener('visibilitychange', refreshAfterFocus);
-    return () => {
-      cancelled = true;
-      window.removeEventListener('online', refreshAfterReconnect);
-      window.removeEventListener('focus', refreshAfterFocus);
-      document.removeEventListener('visibilitychange', refreshAfterFocus);
-    };
-
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [options.enabled, accountKey, loadedAccount, selectedOrgId, creating, organizations]);
 
@@ -422,27 +406,15 @@ export function useOrganizationSettings(options: { enabled: boolean; accountId?:
       setProvisioningError(null);
       return;
     }
-    let cancelled = false;
-    void refreshProvisioning(selectedOrgId).catch(() => {
-      if (!cancelled) {
+    return observeOrganizationSettings(
+      (quiet) => refreshProvisioning(selectedOrgId, quiet),
+      () => {
         setProvisioningStatus(null);
         setProvisioningLoading(false);
         setProvisioningError(userMessage('failure.could-not-load-directory-provisioning'));
-      }
-    });
-    const refreshAfterFocus = () => {
-      if (!cancelled && document.visibilityState !== 'hidden') {
-        void refreshProvisioning(selectedOrgId, true);
-      }
-    };
-    window.addEventListener('focus', refreshAfterFocus);
-    document.addEventListener('visibilitychange', refreshAfterFocus);
-    return () => {
-      cancelled = true;
-      window.removeEventListener('focus', refreshAfterFocus);
-      document.removeEventListener('visibilitychange', refreshAfterFocus);
-    };
-
+      },
+      false
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     options.enabled,
@@ -475,6 +447,19 @@ export function useOrganizationSettings(options: { enabled: boolean; accountId?:
     setCreateSlugState(value.toLowerCase());
   }
 
+  function finishAction(
+    result: { ok: true } | { ok: false; message: string },
+    fallback: string,
+    onFailure?: (message: string) => void
+  ): result is { ok: true } {
+    setBusy(false);
+    if (result.ok) return true;
+    const message = result.message || fallback;
+    setError(toUserMessage(message, 'account.failed'));
+    onFailure?.(message);
+    return false;
+  }
+
   async function handleCreate(event: FormEvent): Promise<void> {
     event.preventDefault();
     const cloudSync = platform().cloudSync;
@@ -485,14 +470,12 @@ export function useOrganizationSettings(options: { enabled: boolean; accountId?:
     setCreateSuggestions([]);
     setBusy(true);
     const result = await cloudSync.createOrganization({ displayName, slug });
-    setBusy(false);
-    const message = actionErrorMessage(result, 'Could not create the organization.');
-    if (message) {
-      setError(toUserMessage(message, 'account.failed'));
-      setCreateSuggestions(parseSlugSuggestions(message));
+    if (
+      !finishAction(result, 'Could not create the organization.', (message) =>
+        setCreateSuggestions(parseSlugSuggestions(message))
+      )
+    )
       return;
-    }
-    if (!result.ok) return;
     setNameState('');
     setCreateSlugState('');
     setCreateSlugEdited(false);
@@ -522,13 +505,7 @@ export function useOrganizationSettings(options: { enabled: boolean; accountId?:
       email,
       roleId: inviteRole,
     });
-    setBusy(false);
-    const message = actionErrorMessage(result, 'Could not send the invite.');
-    if (message) {
-      setError(toUserMessage(message, 'account.failed'));
-      return;
-    }
-    if (!result.ok) return;
+    if (!finishAction(result, 'Could not send the invite.')) return;
     setInviteEmail('');
     await applyInviteResult(result);
     await refreshDirectory(selectedOrgId);
@@ -602,13 +579,8 @@ export function useOrganizationSettings(options: { enabled: boolean; accountId?:
     const result = await cloudSync.changeOrganizationMemberRole(selectedOrgId, accountId, {
       roleId,
     });
-    setBusy(false);
-    const message = actionErrorMessage(result, 'Could not change the role.');
-    if (message) {
-      setError(toUserMessage(message, 'account.failed'));
-      return;
-    }
-    if (result.ok && result.revokedInviteCount) {
+    if (!finishAction(result, 'Could not change the role.')) return;
+    if (result.revokedInviteCount) {
       addToast(revokedInviteNotice(result.revokedInviteCount), {
         definition: 'use-organization-settings-handle-role-change',
       });
@@ -624,16 +596,14 @@ export function useOrganizationSettings(options: { enabled: boolean; accountId?:
     setError(null);
     setBusy(true);
     const result = await cloudSync.removeOrganizationMember(selectedOrgId, accountId);
-    setBusy(false);
-    const message = actionErrorMessage(
-      result,
-      leaving ? 'Could not leave the organization.' : 'Could not remove the member.'
-    );
-    if (message) {
-      setError(toUserMessage(message, 'account.failed'));
+    if (
+      !finishAction(
+        result,
+        leaving ? 'Could not leave the organization.' : 'Could not remove the member.'
+      )
+    )
       return;
-    }
-    if (result.ok && result.revokedInviteCount) {
+    if (result.revokedInviteCount) {
       addToast(revokedInviteNotice(result.revokedInviteCount), {
         definition: 'use-organization-settings-handle-remove',
       });
@@ -660,12 +630,7 @@ export function useOrganizationSettings(options: { enabled: boolean; accountId?:
     setError(null);
     setBusy(true);
     const result = await cloudSync.transferOrganizationOwnership(selectedOrgId, accountId);
-    setBusy(false);
-    const message = actionErrorMessage(result, 'Could not transfer ownership.');
-    if (message) {
-      setError(toUserMessage(message, 'account.failed'));
-      return;
-    }
+    if (!finishAction(result, 'Could not transfer ownership.')) return;
     addToast(userMessage('notice.ownership-transferred-you-are-now-an-admin'), {
       definition: 'use-organization-settings-ownership-transferred-you-are-now-an-admin',
     });
@@ -681,13 +646,7 @@ export function useOrganizationSettings(options: { enabled: boolean; accountId?:
     setInviteNotice(null);
     setBusy(true);
     const result = await cloudSync.resendOrganizationInvite(selectedOrgId, invite.id);
-    setBusy(false);
-    const message = actionErrorMessage(result, 'Could not resend the invite.');
-    if (message) {
-      setError(toUserMessage(message, 'account.failed'));
-      return;
-    }
-    if (!result.ok) return;
+    if (!finishAction(result, 'Could not resend the invite.')) return;
     await applyInviteResult(result);
     await refreshDirectory(selectedOrgId);
   }
@@ -721,13 +680,7 @@ export function useOrganizationSettings(options: { enabled: boolean; accountId?:
       displayName: editName.trim(),
       slug: editSlug.trim(),
     });
-    setBusy(false);
-    const message = actionErrorMessage(result, 'Could not save changes.');
-    if (message) {
-      setError(toUserMessage(message, 'account.failed'));
-      return;
-    }
-    if (!result.ok) return;
+    if (!finishAction(result, 'Could not save changes.')) return;
     addToast(userMessage('notice.saved-organization-settings'), {
       definition: 'use-organization-settings-saved-organization-settings',
     });
@@ -770,12 +723,7 @@ export function useOrganizationSettings(options: { enabled: boolean; accountId?:
       return;
     }
     const result = await cloudSync.deleteOrganization(selectedOrgId);
-    setBusy(false);
-    const message = actionErrorMessage(result, 'Could not delete the organization.');
-    if (message) {
-      setError(toUserMessage(message, 'account.failed'));
-      return;
-    }
+    if (!finishAction(result, 'Could not delete the organization.')) return;
     addToast(
       userMessageWithValues('notice.deleted-value', {
         value0: userMessageValue(directory.displayName),
@@ -797,12 +745,7 @@ export function useOrganizationSettings(options: { enabled: boolean; accountId?:
     setError(null);
     setBusy(true);
     const result = await cloudSync.revokeOrganizationInvite(selectedOrgId, inviteId);
-    setBusy(false);
-    const message = actionErrorMessage(result, 'Could not revoke the invite.');
-    if (message) {
-      setError(toUserMessage(message, 'account.failed'));
-      return;
-    }
+    if (!finishAction(result, 'Could not revoke the invite.')) return;
     await refreshDirectory(selectedOrgId);
   }
 
@@ -813,12 +756,7 @@ export function useOrganizationSettings(options: { enabled: boolean; accountId?:
     setError(null);
     setBusy(true);
     const result = await cloudSync.openOrganizationProvisioningPortal(selectedOrgId);
-    setBusy(false);
-    const message = actionErrorMessage(result, 'Could not open directory setup.');
-    if (message) {
-      setError(toUserMessage(message, 'account.failed'));
-      return;
-    }
+    if (!finishAction(result, 'Could not open directory setup.')) return;
     addToast(userMessage('notice.directory-setup-opened-in-your-browser'), {
       definition: 'use-organization-settings-directory-setup-opened-in-your-browser',
     });
@@ -838,12 +776,7 @@ export function useOrganizationSettings(options: { enabled: boolean; accountId?:
       externalGroupId,
       roleId,
     });
-    setBusy(false);
-    const message = actionErrorMessage(result, 'Could not save the directory group role.');
-    if (message) {
-      setError(toUserMessage(message, 'account.failed'));
-      return;
-    }
+    if (!finishAction(result, 'Could not save the directory group role.')) return;
     addToast(userMessage('notice.directory-group-role-saved'), {
       definition: 'use-organization-settings-directory-group-role-saved',
     });
