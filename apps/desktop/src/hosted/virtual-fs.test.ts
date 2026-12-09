@@ -754,6 +754,24 @@ describe('hosted virtual filesystem', () => {
     );
   });
 
+  it('publishes both sides of a rename when the enclosing batch finishes during the read', async () => {
+    const f = await actorBoundFixture();
+    const batch = await f.fs.beginWorkspaceMutation();
+    const read = f.authority.readFile;
+    f.authority.readFile = async (input) => {
+      await f.fs.endWorkspaceMutation(batch);
+      return read(input);
+    };
+    await f.fs.rename(
+      hostedAbsolutePath(f.workspaceId, 'accepted.txt'),
+      hostedAbsolutePath(f.workspaceId, 'Filed.txt')
+    );
+    await f.durable.flush(f.workspaceId);
+    const [project] = (await f.authority.listWorkspaces()).workspaces;
+    const saved = await f.authority.loadWorkspace(project);
+    expect(saved.files.map((file) => file.path)).toEqual(['Filed.txt']);
+  });
+
   it.each(['rename', 'move'] as const)(
     'rejects a %s whose accepted-byte read completes after an account switch',
     async (method) => {
