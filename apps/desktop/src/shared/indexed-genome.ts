@@ -1257,6 +1257,28 @@ export interface IndexedGenomeBamTrackState {
 
 export const SIGNAL_READ_PILEUP_VIEW_V1 = 'dnaforge.signal-read-pileup-view.v1' as const;
 
+export const DIFFERENTIAL_SIGNAL_VIEW_V1 = 'dnaforge.differential-signal-view.v1' as const;
+
+export interface IndexedGenomeDifferentialSignalGroupState {
+  readonly id: string;
+  readonly label: string;
+  readonly color?: number;
+  readonly signalTrackId?: string;
+  readonly sampleTrackIds: string[];
+}
+
+export interface IndexedGenomeDifferentialSignalViewState {
+  readonly contract: typeof DIFFERENTIAL_SIGNAL_VIEW_V1;
+  readonly id: string;
+  readonly label: string;
+  readonly signalTrackId: string;
+  readonly metric?: string;
+  readonly conditionA: IndexedGenomeDifferentialSignalGroupState;
+  readonly conditionB: IndexedGenomeDifferentialSignalGroupState;
+  readonly rawReadsExpanded: boolean;
+  readonly groupSignalsExpanded?: boolean;
+}
+
 export interface IndexedGenomeSignalReadPileupViewState {
   readonly contract: typeof SIGNAL_READ_PILEUP_VIEW_V1;
   readonly trackId: string;
@@ -1383,6 +1405,7 @@ export interface IndexedGenomeTabState {
   bamTracks?: IndexedGenomeBamTrackState[];
   dataTracks?: IndexedGenomeDataTrackState[];
   signalReadPileupViews?: IndexedGenomeSignalReadPileupViewState[];
+  differentialSignalViews?: IndexedGenomeDifferentialSignalViewState[];
   ucscTracks?: IndexedGenomeUcscTrackState[];
   variantSource?: IndexedGenomeVariantSourceState;
   userAnnotations?: IndexedGenomeUserAnnotation[];

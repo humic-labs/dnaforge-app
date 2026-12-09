@@ -67,6 +67,8 @@ uniform float uMinValue;
 uniform float uMaxValue;
 uniform float uTransformMode;
 uniform float uGraphMode;
+uniform float uColorByValue;
+uniform float uDivergingZero;
 uniform vec3 uPaletteLow;
 uniform vec3 uPaletteMid;
 uniform vec3 uPaletteHigh;
@@ -111,10 +113,30 @@ void main() {
   vec2 clip = vec2((screen.x / viewport.x) * 2.0 - 1.0, 1.0 - (screen.y / viewport.y) * 2.0);
   gl_Position = vec4(clip, 0.0, 1.0);
   vColor = mix(aColor, uTrackColor, uUseTrackColor);
-  if (uGraphMode > 0.5 && uGraphMode < 1.5) {
-    float t = clamp((transformedValue - uMinValue) / range, 0.0, 1.0);
-    vec3 mappedColor = t < 0.5 ? mix(uPaletteLow, uPaletteMid, t * 2.0) : mix(uPaletteMid, uPaletteHigh, (t - 0.5) * 2.0);
-    vColor = vec4(mappedColor, 1.0);
+  if (uColorByValue > 0.5) {
+    vec3 mappedColor;
+    if (uDivergingZero > 0.5) {
+      if (uGraphMode > 0.5 && uGraphMode < 1.5) {
+        float t = transformedValue >= 0.0
+          ? 0.5 + 0.5 * clamp(transformedValue / max(0.000001, uMaxValue), 0.0, 1.0)
+          : 0.5 - 0.5 * clamp(-transformedValue / max(0.000001, -uMinValue), 0.0, 1.0);
+        mappedColor = t < 0.5
+          ? mix(uPaletteLow, uPaletteMid, t * 2.0)
+          : mix(uPaletteMid, uPaletteHigh, (t - 0.5) * 2.0);
+      } else {
+        float posFrac = clamp(transformedValue / max(0.000001, uMaxValue), 0.0, 1.0);
+        float negFrac = clamp(-transformedValue / max(0.000001, -uMinValue), 0.0, 1.0);
+        mappedColor = transformedValue >= 0.0
+          ? mix(uPaletteMid, uPaletteHigh, 0.45 + 0.55 * posFrac)
+          : mix(uPaletteMid, uPaletteLow, 0.45 + 0.55 * negFrac);
+      }
+    } else {
+      float t = clamp((transformedValue - uMinValue) / range, 0.0, 1.0);
+      mappedColor = t < 0.5
+        ? mix(uPaletteLow, uPaletteMid, t * 2.0)
+        : mix(uPaletteMid, uPaletteHigh, (t - 0.5) * 2.0);
+    }
+    vColor = vec4(mappedColor, uGraphMode > 0.5 && uGraphMode < 1.5 ? 1.0 : 0.94);
   }
   vSubpixelActualWidth = actualWidth;
   vClipped = transformedValue < uMinValue || transformedValue > uMaxValue ? 1.0 : 0.0;
@@ -180,6 +202,8 @@ interface QuantitativeUniforms {
   uMaxValue: number;
   uTransformMode: number;
   uGraphMode: number;
+  uColorByValue: number;
+  uDivergingZero: number;
   uPaletteLow: Float32Array;
   uPaletteMid: Float32Array;
   uPaletteHigh: Float32Array;
@@ -202,6 +226,7 @@ interface QuantitativeContainerState {
   hoverPointer: { x: number; y: number } | null;
   graph: QuantitativeGraph;
   palette: QuantitativeColorPalette;
+  colorByValue: boolean;
   hovered: { start: number; end: number; rawValue: number; presentedValue: number } | null;
   readonly trackColor: Float32Array;
   recordsRef: QuantitativeTrackData['records'] | null;
@@ -300,6 +325,8 @@ export class PixiQuantitativeTrackRenderer implements PixiLinearTrackRenderer<Qu
           uMaxValue: { value: 1, type: 'f32' },
           uTransformMode: { value: 0, type: 'f32' },
           uGraphMode: { value: 0, type: 'f32' },
+          uColorByValue: { value: 0, type: 'f32' },
+          uDivergingZero: { value: 0, type: 'f32' },
           uPaletteLow: { value: new Float32Array(3), type: 'vec3<f32>' },
           uPaletteMid: { value: new Float32Array(3), type: 'vec3<f32>' },
           uPaletteHigh: { value: new Float32Array(3), type: 'vec3<f32>' },
@@ -331,6 +358,7 @@ export class PixiQuantitativeTrackRenderer implements PixiLinearTrackRenderer<Qu
       hoverPointer: null,
       graph: 'bar',
       palette: 'viridis',
+      colorByValue: false,
       hovered: null,
       recordsRef: null,
       geometryThemeMode: null,
@@ -375,6 +403,7 @@ export class PixiQuantitativeTrackRenderer implements PixiLinearTrackRenderer<Qu
       const presentation = normalizeQuantitativeTrackPresentation(args.presentation.quantitative);
       state.graph = presentation.graph;
       state.palette = presentation.palette ?? 'viridis';
+      state.colorByValue = presentation.colorByValue === true || presentation.graph === 'band';
       smoothingSigmaBins = this.mode === 'signal' ? (presentation.smoothingSigmaBins ?? 0) : 0;
     } catch (error) {
       state.resolvedRange = null;
@@ -470,6 +499,11 @@ export class PixiQuantitativeTrackRenderer implements PixiLinearTrackRenderer<Qu
       state.displayColorThemeMode = args.theme.mode;
     }
     uniforms.uGraphMode = state.graph === 'bar' ? 0 : state.graph === 'band' ? 1 : 2;
+    uniforms.uColorByValue = state.colorByValue ? 1 : 0;
+    uniforms.uDivergingZero =
+      state.palette === 'balance' && resolvedRange.displayMin < 0 && resolvedRange.displayMax > 0
+        ? 1
+        : 0;
     const colors = SCIENTIFIC_COLOR_PALETTES[state.palette].colors;
     for (const [index, target] of [
       uniforms.uPaletteLow,
@@ -608,6 +642,7 @@ export class PixiQuantitativeTrackRenderer implements PixiLinearTrackRenderer<Qu
           mode: this.mode,
           graph: state.graph,
           palette: state.palette,
+          colorByValue: state.colorByValue,
           hovered: state.hovered,
           surfaceKind: state.graph === 'points' ? 'discrete-mark' : this.surfaceKind,
           recordCount: state.recordsRef?.length ?? 0,

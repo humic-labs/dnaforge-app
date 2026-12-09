@@ -322,6 +322,8 @@ function sameQuantitativePresentation(
     a.version === b.version &&
     a.graph === b.graph &&
     a.palette === b.palette &&
+    (a.colorByValue ?? false) === (b.colorByValue ?? false) &&
+    a.zeroBaseline === b.zeroBaseline &&
     a.showRange === b.showRange &&
     (a.smoothingSigmaBins ?? 0) === (b.smoothingSigmaBins ?? 0) &&
     a.scale.mode === b.scale.mode &&

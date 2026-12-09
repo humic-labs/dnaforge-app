@@ -1,5 +1,6 @@
 import { SCIENTIFIC_COLOR_PALETTES } from '@waypoint/sequence-utils';
 import {
+  isSignedQuantitativeRange,
   normalizeQuantitativeTrackPresentation,
   resolveQuantitativeDisplayRange,
   type QuantitativeColorPalette,
@@ -56,7 +57,9 @@ export function quantitativeAxisRangeFromPresentation(
   const presentation = normalizeQuantitativeTrackPresentation(presentationValue);
   if (presentation.scale.mode === 'visible-window') return null;
   if (
-    (presentation.scale.mode === 'robust-global' || presentation.scale.mode === 'full-global') &&
+    (presentation.scale.mode === 'robust-global' ||
+      presentation.scale.mode === 'full-global' ||
+      presentation.scale.mode === 'symmetric-zero') &&
     !summary
   ) {
     return null;
@@ -101,25 +104,39 @@ export function QuantitativeTrackAxis({
   trackId,
   label,
   range,
+  showZeroBaseline = true,
 }: {
   trackId: string;
   label: string;
   range: QuantitativeAxisRange;
+  showZeroBaseline?: boolean;
 }) {
   const ticks = buildQuantitativeAxisTicks(range);
-  if (ticks.length === 0) return null;
+  const signed = isSignedQuantitativeRange(range.min, range.max);
+  if (ticks.length === 0 && !signed) return null;
   const accessibleTransform = range.transform === 'log1p' ? 'Logarithmic' : 'Linear';
+  const zeroPosition =
+    signed && range.max > range.min ? range.max / (range.max - range.min) : null;
 
   return (
     <div
       data-testid={`quantitative-y-axis-${trackId}`}
       data-scale-transform={range.transform}
       data-tick-count={ticks.length}
+      data-signed={signed ? 'true' : undefined}
       role="img"
       aria-label={`${accessibleTransform} y-axis for ${label}: ${formatQuantitativeAxisValue(range.min)} to ${formatQuantitativeAxisValue(range.max)}`}
-      className="pointer-events-none absolute bottom-0 left-0 top-0 z-10 w-2 select-none"
+      className="pointer-events-none absolute bottom-0 left-0 right-0 top-0 z-10 select-none"
     >
-      <div aria-hidden className="absolute inset-0">
+      {signed && showZeroBaseline && zeroPosition !== null ? (
+        <span
+          aria-hidden
+          data-testid={`quantitative-zero-baseline-${trackId}`}
+          style={{ top: `calc(2px + (100% - 4px) * ${zeroPosition})` }}
+          className="absolute inset-x-0 h-px bg-fg-subtle/35"
+        />
+      ) : null}
+      <div aria-hidden className="absolute bottom-0 left-0 top-0 w-2">
         <span
           data-testid="quantitative-y-axis-spine"
           className="absolute inset-y-0 left-0 w-px bg-fg-subtle/60"
@@ -135,6 +152,28 @@ export function QuantitativeTrackAxis({
           />
         ))}
       </div>
+      {signed ? (
+        <div
+          aria-hidden
+          data-testid={`quantitative-signed-labels-${trackId}`}
+          className="absolute bottom-0 left-1.5 top-0 text-xs font-medium leading-none tabular-nums text-fg-muted"
+        >
+          <span className="absolute left-0 top-0.5 rounded bg-bg/85 px-0.5">
+            +{formatQuantitativeAxisValue(range.max)}
+          </span>
+          {zeroPosition !== null ? (
+            <span
+              style={{ top: `calc(2px + (100% - 4px) * ${zeroPosition})` }}
+              className="absolute left-0 -translate-y-1/2 rounded bg-bg/85 px-0.5 text-fg-subtle"
+            >
+              0
+            </span>
+          ) : null}
+          <span className="absolute bottom-0.5 left-0 rounded bg-bg/85 px-0.5">
+            {formatQuantitativeAxisValue(range.min)}
+          </span>
+        </div>
+      ) : null}
     </div>
   );
 }

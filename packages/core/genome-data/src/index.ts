@@ -294,6 +294,7 @@ export {
   assertQuantitativeTransformCompatible,
   buildQuantitativeSourceSummary,
   isQuantitativeSourceSummaryV1,
+  isSignedQuantitativeRange,
   normalizeQuantitativeTrackPresentation,
   resolveQuantitativeDisplayRange,
   transformQuantitativeValue,

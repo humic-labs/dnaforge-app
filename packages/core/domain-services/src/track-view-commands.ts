@@ -20,6 +20,30 @@ export interface TrackViewSourceInput {
   coverageCutoffDepth?: number;
   visible?: boolean;
   range?: { min: number; max: number };
+  scaleMode?: 'robust-global' | 'full-global' | 'visible-window' | 'symmetric-zero' | 'fixed';
+  palette?: 'ocean' | 'viridis' | 'cividis' | 'balance';
+  colorByValue?: boolean;
+  zeroBaseline?: boolean;
+  scaleGroupId?: string;
+}
+
+export interface DifferentialSignalConditionInput {
+  id?: string;
+  label: string;
+  color?: string;
+  signalTrackIndex?: number;
+  sampleTrackIndices: number[];
+}
+
+export interface DifferentialSignalViewInput {
+  id?: string;
+  label: string;
+  signalTrackIndex: number;
+  metric?: string;
+  conditionA: DifferentialSignalConditionInput;
+  conditionB: DifferentialSignalConditionInput;
+  rawReadsExpanded?: boolean;
+  groupSignalsExpanded?: boolean;
 }
 
 export type TrackViewCommand =
@@ -35,6 +59,7 @@ export type TrackViewCommand =
       viewport?: { chrom: string; start0: number; end0: number };
       showReferenceAnnotations?: boolean;
       tracks: TrackViewSourceInput[];
+      differentialViews?: DifferentialSignalViewInput[];
     };
 
 export type TrackViewCommandResult =

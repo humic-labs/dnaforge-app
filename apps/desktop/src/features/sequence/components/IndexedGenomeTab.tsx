@@ -129,6 +129,11 @@ import {
 } from '../mutation-navigation';
 import type { VariantSummary } from '../variant-client';
 import {
+  differentialSignalGroupTrackIds,
+  differentialSignalSampleTrackIds,
+  type DifferentialSignalTrackControls,
+} from '../differential-signal-controls';
+import {
   registerIndexedLiveViewportReader,
   type IndexedViewportCommandReceipt,
 } from '../indexed-live-viewport';
@@ -1552,6 +1557,7 @@ export function IndexedGenomeTab({ tab, isActive = true }: IndexedGenomeTabProps
     persistBamTracks,
     persistDataTracks,
     persistSignalReadPileupViews,
+    persistDifferentialSignalViews,
     persistVariantSource,
     persistUserAnnotations,
     persistPrimerBindings,
@@ -1586,6 +1592,61 @@ export function IndexedGenomeTab({ tab, isActive = true }: IndexedGenomeTabProps
     sourcesReady: bamTrackRestore.status === 'ready' && dataTrackRestore.status === 'ready',
     onChange: persistSignalReadPileupViews,
   });
+
+  const handleToggleDifferentialRawReads = useCallback(
+    (viewId: string) => {
+      const views = indexedStateRef.current?.differentialSignalViews ?? [];
+      const target = views.find((entry) => entry.id === viewId);
+      if (!target) return;
+      const nextExpanded = !target.rawReadsExpanded;
+      persistDifferentialSignalViews((previous) =>
+        previous.map((entry) =>
+          entry.id === viewId ? { ...entry, rawReadsExpanded: nextExpanded } : entry
+        )
+      );
+      const laneStore = useLaneContractStore.getState();
+      for (const sampleTrackId of differentialSignalSampleTrackIds(target)) {
+        laneStore.setLaneVisible(tab.id, sampleTrackId, nextExpanded);
+      }
+    },
+    [persistDifferentialSignalViews, tab.id]
+  );
+
+  const handleToggleDifferentialGroupSignals = useCallback(
+    (viewId: string) => {
+      const views = indexedStateRef.current?.differentialSignalViews ?? [];
+      const target = views.find((entry) => entry.id === viewId);
+      if (!target) return;
+      const nextExpanded = !target.groupSignalsExpanded;
+      persistDifferentialSignalViews((previous) =>
+        previous.map((entry) =>
+          entry.id === viewId ? { ...entry, groupSignalsExpanded: nextExpanded } : entry
+        )
+      );
+      const laneStore = useLaneContractStore.getState();
+      for (const groupTrackId of differentialSignalGroupTrackIds(target)) {
+        laneStore.setLaneVisible(tab.id, groupTrackId, nextExpanded);
+      }
+    },
+    [persistDifferentialSignalViews, tab.id]
+  );
+
+  const differentialSignalViews = indexedState?.differentialSignalViews;
+  const differentialSignalControls = useMemo<DifferentialSignalTrackControls | undefined>(
+    () =>
+      differentialSignalViews?.length
+        ? {
+            views: differentialSignalViews,
+            onToggleRawReads: handleToggleDifferentialRawReads,
+            onToggleGroupSignals: handleToggleDifferentialGroupSignals,
+          }
+        : undefined,
+    [
+      differentialSignalViews,
+      handleToggleDifferentialGroupSignals,
+      handleToggleDifferentialRawReads,
+    ]
+  );
 
   const mutationNavigator = useMutationNavigator({
     assemblyId: laneAssemblyId,
@@ -2845,6 +2906,9 @@ export function IndexedGenomeTab({ tab, isActive = true }: IndexedGenomeTabProps
           const view = indexedGenomeSignalReadPileupViewFromLane(lane);
           return view ? [view] : [];
         }),
+        ...(current.differentialSignalViews?.length
+          ? { differentialSignalViews: current.differentialSignalViews }
+          : {}),
         ...(current.variantSource ? { variantSource: current.variantSource } : {}),
         ...trackViewUserLayers(current),
       };
@@ -2951,6 +3015,7 @@ export function IndexedGenomeTab({ tab, isActive = true }: IndexedGenomeTabProps
       <IndexedGenomeTabRuntime
         dataLayerTracks={indexedLayers.tracks}
         dataLayerControls={indexedLayers.trackControls}
+        differentialSignalControls={differentialSignalControls}
         annotationColorsByIdentity={indexedLayers.annotationColorsByIdentity}
         missingAnnotationColor={indexedLayers.missingColor}
         tabId={tab.id}

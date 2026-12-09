@@ -16,6 +16,7 @@ export type TrackViewConfiguration = Pick<
   | 'annotation'
   | 'variantSource'
   | 'signalReadPileupViews'
+  | 'differentialSignalViews'
   | 'primerBindings'
   | 'userAnnotations'
 > & {
@@ -43,6 +44,7 @@ export function trackViewConfigurationKey(view: TrackViewConfiguration): string 
     dataTracks,
     bamTracks,
     signalReadPileupViews,
+    differentialSignalViews,
     variantSource,
   } = view;
   const primerBindings = view.primerBindings?.length ? view.primerBindings : undefined;
@@ -66,6 +68,7 @@ export function trackViewConfigurationKey(view: TrackViewConfiguration): string 
       })),
       bamTracks,
       signalReadPileupViews: signalReadPileupViews ?? [],
+      ...(differentialSignalViews?.length ? { differentialSignalViews } : {}),
       variantSource,
       primerBindings,
       userAnnotations,

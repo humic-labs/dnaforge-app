@@ -281,6 +281,28 @@ export class TrackViewCommands {
     const dataTracks = [];
     const bamTracks = [];
     const ids = new Set<string>();
+    const differentialViewsInput = request.differentialViews ?? [];
+    const primaryDiffSignalIndices = new Set(
+      differentialViewsInput.map((view) => view.signalTrackIndex)
+    );
+    const collapsedSampleIndices = new Set<number>();
+    const collapsedGroupSignalIndices = new Set<number>();
+    for (const view of differentialViewsInput) {
+      if (view.rawReadsExpanded !== true) {
+        for (const index of [...view.conditionA.sampleTrackIndices, ...view.conditionB.sampleTrackIndices]) {
+          collapsedSampleIndices.add(index);
+        }
+      }
+      if (view.groupSignalsExpanded !== true) {
+        if (view.conditionA.signalTrackIndex !== undefined) {
+          collapsedGroupSignalIndices.add(view.conditionA.signalTrackIndex);
+        }
+        if (view.conditionB.signalTrackIndex !== undefined) {
+          collapsedGroupSignalIndices.add(view.conditionB.signalTrackIndex);
+        }
+      }
+    }
+    const trackIdsByIndex: string[] = [];
     for (const [order, track] of request.tracks.entries()) {
       const source =
         track.source.kind === 'path'
@@ -320,11 +342,12 @@ export class TrackViewCommands {
         const trackId = `pileup-${reference.id}-${stablePileupSourceHash(bamPath)}`;
         if (ids.has(trackId)) throw new Error('The Track View contains a duplicate source.');
         ids.add(trackId);
+        trackIdsByIndex[order] = trackId;
         bamTracks.push({
           trackId,
           label: track.label ?? admitted.provenance.label ?? `Track ${order + 1}`,
           order,
-          visible: track.visible ?? true,
+          visible: track.visible ?? !collapsedSampleIndices.has(order),
           color: track.color ? parseInt(track.color.slice(1), 16) : 0xa8ceff,
           trackPx: track.heightPx ?? 160,
           laneHeightPx: track.rowHeightPx ?? 3,
@@ -343,37 +366,124 @@ export class TrackViewCommands {
       const trackId = createIndexedBbiTrackId({ assemblyId: reference.id, source });
       if (ids.has(trackId)) throw new Error('The Track View contains a duplicate source.');
       ids.add(trackId);
-      if (track.range && admitted.scientificKind !== 'quantitative')
-        throw new Error('Fixed ranges require a quantitative signal.');
+      trackIdsByIndex[order] = trackId;
+      if (
+        (track.range ||
+          track.scaleMode ||
+          track.palette ||
+          track.colorByValue !== undefined ||
+          track.zeroBaseline !== undefined ||
+          track.scaleGroupId) &&
+        admitted.scientificKind !== 'quantitative'
+      ) {
+        throw new Error('Quantitative display options require a quantitative signal.');
+      }
+      const isPrimaryDifferential = primaryDiffSignalIndices.has(order);
+      const effectiveScaleMode = track.range
+        ? 'fixed'
+        : (track.scaleMode ?? (isPrimaryDifferential ? 'symmetric-zero' : 'robust-global'));
+      const effectivePalette =
+        track.palette ?? (isPrimaryDifferential ? ('balance' as const) : undefined);
+      const effectiveColorByValue =
+        track.colorByValue ?? (isPrimaryDifferential ? true : undefined);
+      const effectiveZeroBaseline =
+        track.zeroBaseline ?? (isPrimaryDifferential ? true : undefined);
+      const defaultVisible =
+        !collapsedSampleIndices.has(order) && !collapsedGroupSignalIndices.has(order);
       dataTracks.push({
         trackId,
         trackType: admitted.recommendedTypes?.[0] ?? 'generic-interval',
         label: track.label ?? admitted.provenance.label ?? `Track ${order + 1}`,
         order,
         color: track.color ? parseInt(track.color.slice(1), 16) : 0x3b82f6,
-        trackPx: track.heightPx ?? 96,
+        trackPx: track.heightPx ?? (isPrimaryDifferential ? 120 : 96),
         laneHeightPx: 8,
         maxLanes: 32,
-        visible: track.visible ?? true,
+        visible: track.visible ?? defaultVisible,
         ...(admitted.scientificKind === 'quantitative'
           ? {
               quantitativePresentation: {
                 ...DEFAULT_QUANTITATIVE_TRACK_PRESENTATION,
-                ...(track.range
-                  ? {
-                      scale: {
+                ...(effectivePalette ? { palette: effectivePalette } : {}),
+                ...(effectiveColorByValue !== undefined
+                  ? { colorByValue: effectiveColorByValue }
+                  : {}),
+                ...(effectiveZeroBaseline !== undefined
+                  ? { zeroBaseline: effectiveZeroBaseline }
+                  : {}),
+                scale:
+                  effectiveScaleMode === 'fixed' && track.range
+                    ? {
                         mode: 'fixed' as const,
                         transform: 'linear' as const,
                         ...track.range,
+                        ...(track.scaleGroupId ? { groupId: track.scaleGroupId } : {}),
+                      }
+                    : {
+                        mode: effectiveScaleMode === 'fixed' ? 'robust-global' : effectiveScaleMode,
+                        transform: 'linear' as const,
+                        ...(track.scaleGroupId ? { groupId: track.scaleGroupId } : {}),
                       },
-                    }
-                  : {}),
               },
             }
           : {}),
         source: admitted,
       });
     }
+    const resolveTrackIdAt = (index: number, role: string): string => {
+      const resolved = trackIdsByIndex[index];
+      if (!resolved) {
+        throw new Error(`Differential view ${role} index ${index} is out of bounds.`);
+      }
+      return resolved;
+    };
+    const differentialSignalViews = differentialViewsInput.map((view, index) => ({
+      contract: 'dnaforge.differential-signal-view.v1' as const,
+      id: view.id ?? `diff-signal-${index + 1}`,
+      label: view.label,
+      signalTrackId: resolveTrackIdAt(view.signalTrackIndex, 'signalTrackIndex'),
+      ...(view.metric ? { metric: view.metric } : {}),
+      conditionA: {
+        id: view.conditionA.id ?? 'condition-a',
+        label: view.conditionA.label,
+        ...(view.conditionA.color
+          ? { color: parseInt(view.conditionA.color.slice(1), 16) }
+          : { color: 0x2166ac }),
+        ...(view.conditionA.signalTrackIndex !== undefined
+          ? {
+              signalTrackId: resolveTrackIdAt(
+                view.conditionA.signalTrackIndex,
+                'conditionA.signalTrackIndex'
+              ),
+            }
+          : {}),
+        sampleTrackIds: view.conditionA.sampleTrackIndices.map((idx) =>
+          resolveTrackIdAt(idx, 'conditionA.sampleTrackIndices')
+        ),
+      },
+      conditionB: {
+        id: view.conditionB.id ?? 'condition-b',
+        label: view.conditionB.label,
+        ...(view.conditionB.color
+          ? { color: parseInt(view.conditionB.color.slice(1), 16) }
+          : { color: 0xb2182b }),
+        ...(view.conditionB.signalTrackIndex !== undefined
+          ? {
+              signalTrackId: resolveTrackIdAt(
+                view.conditionB.signalTrackIndex,
+                'conditionB.signalTrackIndex'
+              ),
+            }
+          : {}),
+        sampleTrackIds: view.conditionB.sampleTrackIndices.map((idx) =>
+          resolveTrackIdAt(idx, 'conditionB.sampleTrackIndices')
+        ),
+      },
+      rawReadsExpanded: view.rawReadsExpanded === true,
+      ...(view.groupSignalsExpanded !== undefined
+        ? { groupSignalsExpanded: view.groupSignalsExpanded }
+        : {}),
+    }));
     const orderedAnnotationTrackIds = [...(reference.portableView?.trackTypes ?? [])];
     const visibilityByTrackId: Record<string, boolean> = {};
     const enableDefaultGenes =
@@ -421,6 +531,7 @@ export class TrackViewCommands {
       },
       dataTracks,
       bamTracks,
+      ...(differentialSignalViews.length > 0 ? { differentialSignalViews } : {}),
     });
     await this.dependencies.assertWritable(root, request.path);
     assertCurrent();

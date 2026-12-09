@@ -367,4 +367,137 @@ describe('native Track View commands without a reference tab', () => {
     );
     expect(trackViewCommandResultSchema.parse(created)).toEqual(created);
   });
+
+  it('creates composite differential signal views with zero-centered balance defaults and collapsed raw reads', async () => {
+    const { commands, admit, save } = fixture([reference]);
+    admit.mockImplementation(async (input) => {
+      if (input.format === 'bam') {
+        const bamPath = input.source.kind === 'path' ? input.source.path : '/workspace/project/sample.bam';
+        const indexPath = `${bamPath}.bai`;
+        return {
+          admissionVersion: 2,
+          admittedAt: '2026-12-08T00:00:00.000Z',
+          request: {
+            contract: 'dnaforge.track-admission-request.v1',
+            assemblyId: reference.id,
+            source: { kind: 'local-file', path: bamPath },
+            index: { kind: 'local-file', path: indexPath },
+            formatId: 'bam',
+            scientificKind: 'reads',
+            label: input.label,
+            ingress: { kind: 'automation' },
+          },
+          uri: `file://${bamPath}`,
+          formatId: 'bam',
+          input: { kind: 'path', path: bamPath },
+          index: { kind: 'path', path: indexPath },
+          recommendedTypes: ['pileup'],
+          fingerprint: 'sha256:' + 'e'.repeat(64),
+          readerKind: 'bam',
+          scientificKind: 'reads',
+          assemblyId: reference.id,
+          referenceReceipt: {
+            assemblyId: reference.id,
+            referenceSignature: 'sha256:' + '1'.repeat(64),
+            sourceSignature: 'sha256:' + '2'.repeat(64),
+            contigMap: { chr1: 'chr1', chr2: 'chr2' },
+            checkedContigs: 2,
+            status: 'compatible',
+            checkedAt: '2026-12-08T00:00:00.000Z',
+          },
+          provenance: { provider: 'local-file', sourceKind: 'local-file', label: input.label },
+          alignedReadIndexState: 'present',
+        };
+      }
+      const bwPath = input.source.kind === 'path' ? input.source.path : '/workspace/project/signal.bw';
+      return {
+        admissionVersion: 1,
+        uri: `file://${bwPath}`,
+        formatId: 'bigwig',
+        input: { kind: 'path', path: bwPath },
+        recommendedTypes: ['quantitative'],
+        fingerprint: 'sha256:' + 'c'.repeat(64),
+        readerKind: 'bbi',
+        scientificKind: 'quantitative',
+        assemblyId: reference.id,
+        referenceReceipt: {
+          assemblyId: reference.id,
+          referenceSignature: 'sha256:' + '1'.repeat(64),
+          sourceSignature: 'sha256:' + '2'.repeat(64),
+          contigMap: { chr1: 'chr1', chr2: 'chr2' },
+          checkedContigs: 2,
+          status: 'compatible',
+          checkedAt: '2026-12-08T00:00:00.000Z',
+        },
+        provenance: { provider: 'local-file', sourceKind: 'local-file', label: input.label },
+      };
+    });
+
+    const created = await commands.run({
+      ...request,
+      requestId: 'diff-signal-create',
+      tracks: [
+        {
+          source: { kind: 'path', path: 'signals/KO_vs_WT_DESeq2_log2FC.bw' },
+          format: 'bigwig',
+          label: 'KO vs WT · DESeq2 log2FC',
+        },
+        {
+          source: { kind: 'path', path: 'bams/WT_Rep1.bam' },
+          format: 'bam',
+          label: 'WT_Rep1',
+          color: '#2166ac',
+        },
+        {
+          source: { kind: 'path', path: 'bams/KO_Rep1.bam' },
+          format: 'bam',
+          label: 'KO_Rep1',
+          color: '#b2182b',
+        },
+      ],
+      differentialViews: [
+        {
+          id: 'ko-vs-wt-deseq',
+          label: 'KO vs WT DESeq2',
+          signalTrackIndex: 0,
+          metric: 'log2FoldChange',
+          conditionA: { label: 'WT', color: '#2166ac', sampleTrackIndices: [1] },
+          conditionB: { label: 'KO', color: '#b2182b', sampleTrackIndices: [2] },
+        },
+      ],
+    });
+    expect(created.operation).toBe('create');
+    if (created.operation !== 'create') throw new Error('Unexpected result');
+    expect(created.tracks[0].visible).toBe(true);
+    expect(created.tracks[1].visible).toBe(false);
+    expect(created.tracks[2].visible).toBe(false);
+    expect(save).toHaveBeenCalledWith(
+      expect.objectContaining({
+        document: expect.objectContaining({
+          dataTracks: [
+            expect.objectContaining({
+              visible: true,
+              quantitativePresentation: expect.objectContaining({
+                palette: 'balance',
+                colorByValue: true,
+                zeroBaseline: true,
+                scale: expect.objectContaining({ mode: 'symmetric-zero' }),
+              }),
+            }),
+          ],
+          bamTracks: [
+            expect.objectContaining({ label: 'WT_Rep1', visible: false }),
+            expect.objectContaining({ label: 'KO_Rep1', visible: false }),
+          ],
+          differentialSignalViews: [
+            expect.objectContaining({
+              contract: 'dnaforge.differential-signal-view.v1',
+              id: 'ko-vs-wt-deseq',
+              rawReadsExpanded: false,
+            }),
+          ],
+        }),
+      })
+    );
+  });
 });

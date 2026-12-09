@@ -5,7 +5,12 @@ export const QUANTITATIVE_SOURCE_SUMMARY_V1 = 'dnaforge.quantitative-source-summ
 export const QUANTITATIVE_SOURCE_SUMMARY_ALGORITHM_V1 =
   'equal-genomic-bin-means-r7-quantiles-v1' as const;
 
-export type QuantitativeScaleMode = 'robust-global' | 'full-global' | 'visible-window' | 'fixed';
+export type QuantitativeScaleMode =
+  | 'robust-global'
+  | 'full-global'
+  | 'visible-window'
+  | 'symmetric-zero'
+  | 'fixed';
 
 export type QuantitativeScaleTransform = 'linear' | 'log1p';
 
@@ -46,6 +51,8 @@ export interface QuantitativeTrackPresentationV1 {
   readonly version: 1;
   readonly graph: QuantitativeGraph;
   readonly palette?: QuantitativeColorPalette;
+  readonly colorByValue?: boolean;
+  readonly zeroBaseline?: boolean;
   readonly showRange: boolean;
   readonly smoothingSigmaBins?: number;
   readonly smoothing?: QuantitativeSmoothing;
@@ -56,6 +63,10 @@ export interface QuantitativeTrackPresentationV1 {
     readonly max?: number;
     readonly groupId?: string;
   };
+}
+
+export function isSignedQuantitativeRange(min: number, max: number): boolean {
+  return Number.isFinite(min) && Number.isFinite(max) && min < 0 && max > 0;
 }
 
 export const DEFAULT_QUANTITATIVE_TRACK_PRESENTATION: QuantitativeTrackPresentationV1 =
@@ -198,7 +209,15 @@ export function normalizeQuantitativeTrackPresentation(
       `Quantitative smoothing must be between 0 and ${MAX_QUANTITATIVE_SMOOTHING_SIGMA_BINS} source bins.`
     );
   }
-  if (!['robust-global', 'full-global', 'visible-window', 'fixed'].includes(mode)) {
+  if (value.colorByValue !== undefined && typeof value.colorByValue !== 'boolean') {
+    throw new Error('Quantitative colorByValue must be a boolean.');
+  }
+  if (value.zeroBaseline !== undefined && typeof value.zeroBaseline !== 'boolean') {
+    throw new Error('Quantitative zeroBaseline must be a boolean.');
+  }
+  if (
+    !['robust-global', 'full-global', 'visible-window', 'symmetric-zero', 'fixed'].includes(mode)
+  ) {
     throw new Error(`Unsupported quantitative scale mode: ${String(mode)}.`);
   }
   if (transform !== 'linear' && transform !== 'log1p') {
@@ -219,6 +238,8 @@ export function normalizeQuantitativeTrackPresentation(
     version: 1,
     graph: value.graph,
     ...(value.palette !== undefined ? { palette: value.palette } : {}),
+    ...(value.colorByValue !== undefined ? { colorByValue: value.colorByValue } : {}),
+    ...(value.zeroBaseline !== undefined ? { zeroBaseline: value.zeroBaseline } : {}),
     showRange: value.showRange,
     smoothingSigmaBins,
     scale: {
@@ -280,6 +301,33 @@ export function resolveQuantitativeDisplayRange(input: {
     case 'visible-window':
       ({ min, max } = visible ?? { min: 0, max: 1 });
       source = 'visible';
+      break;
+    case 'symmetric-zero':
+      if (input.sourceSummary) {
+        const robustBound = Math.max(
+          Math.abs(input.sourceSummary.robustMin),
+          Math.abs(input.sourceSummary.robustMax)
+        );
+        const bound =
+          robustBound > 0
+            ? robustBound
+            : Math.max(
+                Math.abs(input.sourceSummary.fullMin),
+                Math.abs(input.sourceSummary.fullMax),
+                1
+              );
+        min = -bound;
+        max = bound;
+        source = 'source-robust';
+      } else {
+        const visibleBound = visible
+          ? Math.max(Math.abs(visible.min), Math.abs(visible.max))
+          : 1;
+        const bound = visibleBound > 0 ? visibleBound : 1;
+        min = -bound;
+        max = bound;
+        source = 'visible-fallback';
+      }
       break;
     case 'fixed':
       min = presentation.scale.min as number;

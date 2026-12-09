@@ -88,6 +88,8 @@ const quantitativePresentation = z
     version: z.literal(1),
     graph: z.enum(['bar', 'band', 'points']),
     palette: z.enum(QUANTITATIVE_COLOR_PALETTE_IDS).optional(),
+    colorByValue: z.boolean().optional(),
+    zeroBaseline: z.boolean().optional(),
     showRange: z.boolean(),
     smoothingSigmaBins: finite.min(0).max(MAX_QUANTITATIVE_SMOOTHING_SIGMA_BINS).optional(),
     smoothing: z.enum(['none', 'gaussian-subtle']).optional(),
@@ -95,7 +97,7 @@ const quantitativePresentation = z
       z
         .object({
           ...quantitativeScaleBase,
-          mode: z.enum(['robust-global', 'full-global', 'visible-window']),
+          mode: z.enum(['robust-global', 'full-global', 'visible-window', 'symmetric-zero']),
         })
         .strict(),
       z
@@ -428,6 +430,40 @@ const documentSchema = z
       )
       .max(256)
       .optional(),
+    differentialSignalViews: z
+      .array(
+        z
+          .object({
+            contract: z.literal('dnaforge.differential-signal-view.v1'),
+            id: text,
+            label: z.string().trim().min(1).max(200),
+            signalTrackId: text,
+            metric: z.string().trim().min(1).max(120).optional(),
+            conditionA: z
+              .object({
+                id: text,
+                label: z.string().trim().min(1).max(120),
+                color: integer.max(0xffffff).optional(),
+                signalTrackId: text.optional(),
+                sampleTrackIds: z.array(text).max(128),
+              })
+              .strict(),
+            conditionB: z
+              .object({
+                id: text,
+                label: z.string().trim().min(1).max(120),
+                color: integer.max(0xffffff).optional(),
+                signalTrackId: text.optional(),
+                sampleTrackIds: z.array(text).max(128),
+              })
+              .strict(),
+            rawReadsExpanded: z.boolean(),
+            groupSignalsExpanded: z.boolean().optional(),
+          })
+          .strict()
+      )
+      .max(64)
+      .optional(),
     variantSource: z
       .object({
         sourcePath: text,
@@ -599,6 +635,42 @@ const documentSchema = z
         view.signalTrackId !== expectedRemoteSignalTrackId
       ) {
         fail(`Signal-to-reads view ${view.label} names a missing quantitative signal track.`);
+      }
+    }
+    const differentialViewIds = new Set<string>();
+    const differentialSignalTrackIds = new Set<string>();
+    for (const view of doc.differentialSignalViews ?? []) {
+      if (differentialViewIds.has(view.id)) {
+        fail(`Duplicate differential signal view id ${view.id}.`);
+      }
+      differentialViewIds.add(view.id);
+      if (differentialSignalTrackIds.has(view.signalTrackId)) {
+        fail(`Duplicate differential signal track binding for ${view.signalTrackId}.`);
+      }
+      differentialSignalTrackIds.add(view.signalTrackId);
+      if (!quantitativeIds.has(view.signalTrackId)) {
+        fail(`Differential signal view ${view.label} names a missing quantitative signal track.`);
+      }
+      const linkedSampleIds = [...view.conditionA.sampleTrackIds, ...view.conditionB.sampleTrackIds];
+      const linkedGroupSignals = [view.conditionA.signalTrackId, view.conditionB.signalTrackId].filter(
+        (trackId): trackId is string => typeof trackId === 'string'
+      );
+      if (linkedSampleIds.length === 0 && linkedGroupSignals.length === 0) {
+        fail(`Differential signal view ${view.label} must reference at least one condition track.`);
+      }
+      for (const signalTrackId of linkedGroupSignals) {
+        if (!quantitativeIds.has(signalTrackId)) {
+          fail(
+            `Differential signal view ${view.label} names a missing condition signal track ${signalTrackId}.`
+          );
+        }
+      }
+      for (const sampleTrackId of linkedSampleIds) {
+        if (!bamIds.has(sampleTrackId) && !quantitativeIds.has(sampleTrackId)) {
+          fail(
+            `Differential signal view ${view.label} names a missing sample track ${sampleTrackId}.`
+          );
+        }
       }
     }
     for (const track of doc.dataTracks) {

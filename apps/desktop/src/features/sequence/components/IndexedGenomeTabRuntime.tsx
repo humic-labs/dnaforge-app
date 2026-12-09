@@ -88,6 +88,7 @@ export function IndexedGenomeTabRuntime({
   allowAutomaticSignalReadPileupViews = true,
   dataLayerTracks,
   dataLayerControls,
+  differentialSignalControls,
   annotationColorsByIdentity,
   missingAnnotationColor,
   comparisonProjection,
@@ -284,6 +285,7 @@ export function IndexedGenomeTabRuntime({
             allowAutomaticSignalReadPileupViews={allowAutomaticSignalReadPileupViews}
             dataLayerTracks={dataLayerTracks}
             dataLayerControls={dataLayerControls}
+            differentialSignalControls={differentialSignalControls}
             annotationColorsByIdentity={annotationColorsByIdentity}
             missingAnnotationColor={missingAnnotationColor}
             comparisonProjection={comparisonProjection}
@@ -401,6 +403,7 @@ function IndexedGenomeTabViewerSurface({
   allowAutomaticSignalReadPileupViews = true,
   dataLayerTracks,
   dataLayerControls,
+  differentialSignalControls,
   annotationColorsByIdentity,
   missingAnnotationColor,
   comparisonProjection,
@@ -534,6 +537,7 @@ function IndexedGenomeTabViewerSurface({
           allowAutomaticSignalReadPileupViews={allowAutomaticSignalReadPileupViews}
           dataLayerTracks={dataLayerTracks}
           dataLayerControls={dataLayerControls}
+          differentialSignalControls={differentialSignalControls}
           annotationColorsByIdentity={annotationColorsByIdentity}
           missingAnnotationColor={missingAnnotationColor}
           comparisonProjection={comparisonProjection}

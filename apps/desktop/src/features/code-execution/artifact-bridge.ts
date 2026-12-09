@@ -39,6 +39,7 @@ export interface NavigateGenomeArtifactAction {
   readonly start0: number;
   readonly end0: number;
   readonly trackViewPath?: string;
+  readonly revealRawReads?: boolean;
   readonly requestId?: string;
 }
 
@@ -84,6 +85,7 @@ export interface ArtifactBridgeDependencies {
     targetPath: string,
     initialViewport?: { readonly chrom: string; readonly start0: number; readonly end0: number }
   ) => Promise<{ readonly ok: true } | { readonly ok: false; readonly code?: string }>;
+  readonly setDifferentialRawReadsExpanded: (expanded: boolean) => void | Promise<void>;
   readonly openFile: (targetPath: string) => void | Promise<void>;
   readonly navigateRetryDelayMs?: number;
 }
@@ -235,12 +237,16 @@ export function parseArtifactBridgeMessage(raw: unknown): ArtifactBridgeAction |
         }
         trackViewPath = raw.trackViewPath;
       }
+      if (raw.revealRawReads !== undefined && typeof raw.revealRawReads !== 'boolean') {
+        return null;
+      }
       return {
         action: 'navigate-genome',
         chrom,
         start0: raw.start0 as number,
         end0: raw.end0 as number,
         ...(trackViewPath !== undefined ? { trackViewPath } : {}),
+        ...(raw.revealRawReads !== undefined ? { revealRawReads: raw.revealRawReads } : {}),
         ...(requestId !== undefined ? { requestId } : {}),
       };
     }
@@ -376,6 +382,13 @@ async function defaultOpenTrackView(
   }
 }
 
+async function defaultSetDifferentialRawReadsExpanded(expanded: boolean): Promise<void> {
+  const { setActiveIndexedDifferentialRawReads } = await import(
+    '../sequence/public/open-track-view'
+  );
+  setActiveIndexedDifferentialRawReads(expanded);
+}
+
 async function defaultOpenFile(targetPath: string): Promise<void> {
   if (targetPath.endsWith(TRACK_VIEW_FILE_SUFFIX)) {
     const opened = await defaultOpenTrackView(targetPath);
@@ -398,6 +411,8 @@ export async function dispatchArtifactBridgeAction(
   const focusResidues = deps?.focusResidues ?? defaultFocusResidues;
   const navigateGenome = deps?.navigateGenome ?? defaultNavigateGenome;
   const openTrackView = deps?.openTrackView ?? defaultOpenTrackView;
+  const setDifferentialRawReadsExpanded =
+    deps?.setDifferentialRawReadsExpanded ?? defaultSetDifferentialRawReadsExpanded;
   const openFile = deps?.openFile ?? defaultOpenFile;
   const navigateRetryDelayMs = deps?.navigateRetryDelayMs ?? 150;
 
@@ -518,6 +533,9 @@ export async function dispatchArtifactBridgeAction(
             action: 'navigate-genome',
             code: result.code || 'GENOME_NAVIGATION_FAILED',
           };
+        }
+        if (action.revealRawReads !== undefined) {
+          await setDifferentialRawReadsExpanded(action.revealRawReads);
         }
         return {
           ok: true,

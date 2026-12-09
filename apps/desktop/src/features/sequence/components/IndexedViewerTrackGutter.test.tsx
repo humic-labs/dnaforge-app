@@ -31,6 +31,7 @@ import {
   coverageDepthToSliderPosition,
   coverageSliderPositionToDepth,
 } from './CoverageCutoffControl';
+import type { DifferentialSignalTrackControls } from '../differential-signal-controls';
 import { IndexedViewerTrackGutter, remoteEndpointDisplayLabel } from './IndexedViewerTrackGutter';
 import { useTrackGutterLayoutStore } from './track-gutter-layout-store';
 
@@ -277,7 +278,8 @@ function renderGutter(
   onRepairPileupTrack = vi.fn(),
   recentRemoteEndpoints: readonly RemoteEndpointProfileV1[] = [],
   refreshRemoteEndpoints = vi.fn(async () => undefined),
-  dataLayerControls?: SequenceDataLayerTrackControls
+  dataLayerControls?: SequenceDataLayerTrackControls,
+  differentialSignalControls?: DifferentialSignalTrackControls
 ) {
   const onOpenMutationNavigator = vi.fn();
   const onAddVariantTrackRequest = vi.fn(async () => undefined);
@@ -316,6 +318,7 @@ function renderGutter(
   const renderAtEpoch = (rendererReadyEpoch: number) => (
     <IndexedViewerTrackGutter
       dataLayerControls={dataLayerControls}
+      differentialSignalControls={differentialSignalControls}
       laneOwnerId={ASSEMBLY_ID}
       assemblyId={ASSEMBLY_ID}
       assemblyDisplayName="GRCh38"
@@ -2050,5 +2053,86 @@ describe('IndexedViewerTrackGutter', () => {
 
     expect(setTrackStackEndReserve).toHaveBeenCalledOnce();
     expect(setTrackStackEndReserve).toHaveBeenCalledWith(32);
+  });
+
+  it('hides collapsed differential sample rows and toggles expansion from the differential signal row', () => {
+    useLaneContractStore.getState().clear();
+    useLaneContractStore.getState().addLane(ASSEMBLY_ID, ASSEMBLY_ID, {
+      trackId: 'diff-deseq',
+      trackType: 'quantitative',
+      label: 'KO vs WT · DESeq2 log2FC',
+      color: 0xb2182b,
+      trackPx: 120,
+      records: [],
+      kind: 'annotation',
+    });
+    useLaneContractStore.getState().addLane(ASSEMBLY_ID, ASSEMBLY_ID, {
+      trackId: 'bam-wt',
+      trackType: 'pileup',
+      label: 'WT_Rep1',
+      color: 0x2166ac,
+      trackPx: 110,
+      records: [],
+      kind: 'pileup',
+    });
+    useLaneContractStore.getState().addLane(ASSEMBLY_ID, ASSEMBLY_ID, {
+      trackId: 'bam-ko',
+      trackType: 'pileup',
+      label: 'KO_Rep1',
+      color: 0xb2182b,
+      trackPx: 110,
+      records: [],
+      kind: 'pileup',
+    });
+    useLaneContractStore.getState().setLaneVisible(ASSEMBLY_ID, 'bam-wt', false);
+    useLaneContractStore.getState().setLaneVisible(ASSEMBLY_ID, 'bam-ko', false);
+    laneBands.current = {
+      reference: { topPx: 14, heightPx: 100 },
+      dataBounds: {
+        'diff-deseq': { topPx: 114, heightPx: 120 },
+      },
+    };
+    const onToggleRawReads = vi.fn();
+    const onToggleGroupSignals = vi.fn();
+    const collapsedControls: DifferentialSignalTrackControls = {
+      views: [
+        {
+          contract: 'dnaforge.differential-signal-view.v1',
+          id: 'ko-vs-wt',
+          label: 'KO vs WT DESeq2',
+          signalTrackId: 'diff-deseq',
+          conditionA: { id: 'wt', label: 'WT', color: 0x2166ac, sampleTrackIds: ['bam-wt'] },
+          conditionB: { id: 'ko', label: 'KO', color: 0xb2182b, sampleTrackIds: ['bam-ko'] },
+          rawReadsExpanded: false,
+        },
+      ],
+      onToggleRawReads,
+      onToggleGroupSignals,
+    };
+
+    renderGutter(
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      collapsedControls
+    );
+
+    expect(screen.getByTestId('differential-signal-controls-ko-vs-wt')).toBeTruthy();
+    expect(screen.queryByText('WT_Rep1')).toBeNull();
+    expect(screen.queryByText('KO_Rep1')).toBeNull();
+
+    const toggleButton = screen.getByTestId('differential-toggle-raw-reads-ko-vs-wt');
+    expect(toggleButton.textContent).toBe('Raw reads (2)');
+    expect(toggleButton).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(toggleButton);
+    expect(onToggleRawReads).toHaveBeenCalledWith('ko-vs-wt');
   });
 });

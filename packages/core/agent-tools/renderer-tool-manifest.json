@@ -24333,12 +24333,75 @@
                   "properties": { "min": { "type": "number" }, "max": { "type": "number" } },
                   "required": ["min", "max"],
                   "additionalProperties": false
-                }
+                },
+                "scaleMode": {
+                  "type": "string",
+                  "enum": [
+                    "robust-global",
+                    "full-global",
+                    "visible-window",
+                    "symmetric-zero",
+                    "fixed"
+                  ]
+                },
+                "palette": { "type": "string", "enum": ["ocean", "viridis", "cividis", "balance"] },
+                "colorByValue": { "type": "boolean" },
+                "zeroBaseline": { "type": "boolean" },
+                "scaleGroupId": { "type": "string", "minLength": 1, "maxLength": 2000 }
               },
               "required": ["source", "format"],
               "additionalProperties": false
             },
             "maxItems": 64
+          },
+          "differentialViews": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string", "minLength": 1, "maxLength": 2000 },
+                "label": { "type": "string", "minLength": 1, "maxLength": 200 },
+                "signalTrackIndex": { "type": "integer", "minimum": 0 },
+                "metric": { "type": "string", "minLength": 1, "maxLength": 120 },
+                "conditionA": {
+                  "type": "object",
+                  "properties": {
+                    "id": { "type": "string", "minLength": 1, "maxLength": 2000 },
+                    "label": { "type": "string", "minLength": 1, "maxLength": 120 },
+                    "color": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+                    "signalTrackIndex": { "type": "integer", "minimum": 0 },
+                    "sampleTrackIndices": {
+                      "type": "array",
+                      "items": { "type": "integer", "minimum": 0 },
+                      "maxItems": 64
+                    }
+                  },
+                  "required": ["label", "sampleTrackIndices"],
+                  "additionalProperties": false
+                },
+                "conditionB": {
+                  "type": "object",
+                  "properties": {
+                    "id": { "type": "string", "minLength": 1, "maxLength": 2000 },
+                    "label": { "type": "string", "minLength": 1, "maxLength": 120 },
+                    "color": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+                    "signalTrackIndex": { "type": "integer", "minimum": 0 },
+                    "sampleTrackIndices": {
+                      "type": "array",
+                      "items": { "type": "integer", "minimum": 0 },
+                      "maxItems": 64
+                    }
+                  },
+                  "required": ["label", "sampleTrackIndices"],
+                  "additionalProperties": false
+                },
+                "rawReadsExpanded": { "type": "boolean" },
+                "groupSignalsExpanded": { "type": "boolean" }
+              },
+              "required": ["label", "signalTrackIndex", "conditionA", "conditionB"],
+              "additionalProperties": false
+            },
+            "maxItems": 32
           }
         },
         "required": ["operation"],

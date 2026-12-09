@@ -27,9 +27,15 @@ import { createPortal } from 'react-dom';
 import { confirmDialog } from '../../../components/confirm-dialog-store';
 import { RefreshIcon } from '../../../components/icons';
 import { PortalMenu } from '../../../components/PortalMenu';
-import { Button, UI_PROSE_WRAP_CLASS } from '../../../components/ui';
+import { Button, Checkbox, UI_PROSE_WRAP_CLASS } from '../../../components/ui';
 import { platform } from '../../../platform';
 import { isIndexedBbiTrackSource } from '@waypoint/genome-data';
+import {
+  collapsedDifferentialChildTrackIds,
+  differentialSignalGroupTrackIds,
+  differentialSignalSampleTrackIds,
+  type DifferentialSignalTrackControls,
+} from '../differential-signal-controls';
 import { relinkIndexedBbiTrack } from '../relink-indexed-bbi-track';
 import { useToastStore } from '../../../stores/toast-store';
 import type { GenomeSourceCredentialInput } from '../../../shared/genome-source-credentials';
@@ -197,6 +203,7 @@ export function remoteEndpointDisplayLabel(
 }
 interface IndexedViewerTrackGutterProps {
   dataLayerControls?: SequenceDataLayerTrackControls;
+  differentialSignalControls?: DifferentialSignalTrackControls;
   laneOwnerId: string;
   assemblyId: string;
   assemblyDisplayName?: string;
@@ -237,6 +244,7 @@ interface IndexedViewerTrackGutterProps {
 
 export function IndexedViewerTrackGutter({
   dataLayerControls,
+  differentialSignalControls,
   laneOwnerId,
   assemblyId,
   assemblyDisplayName = assemblyId,
@@ -491,6 +499,20 @@ export function IndexedViewerTrackGutter({
       webglRef.current?.setTrackPresentationOrder(rendererOrderForOwnerOrder(ownerOrder)) ?? false,
     [rendererOrderForOwnerOrder, webglRef]
   );
+  const collapsedDifferentialIds = useMemo(
+    () => collapsedDifferentialChildTrackIds(differentialSignalControls?.views),
+    [differentialSignalControls?.views]
+  );
+  const differentialViewBySignalTrackId = useMemo(() => {
+    const map = new Map<
+      string,
+      NonNullable<DifferentialSignalTrackControls['views']>[number]
+    >();
+    for (const view of differentialSignalControls?.views ?? []) {
+      map.set(view.signalTrackId, view);
+    }
+    return map;
+  }, [differentialSignalControls?.views]);
   const rows = useMemo(
     () =>
       buildLaneGutterRows({
@@ -499,12 +521,16 @@ export function IndexedViewerTrackGutter({
         cytobandVisible,
         annotationVisibleCount: visibleTypes.size,
         dataLanes: [
-          ...dataLanes.map((lane) => ({
-            dataset: lane.dataset,
-            visible: lane.visible,
-            bucket: lane.bucket,
-            reorderable: lane.bucket === laneOwnerId,
-          })),
+          ...dataLanes
+            .filter(
+              (lane) => lane.visible || !collapsedDifferentialIds.has(lane.dataset.trackId)
+            )
+            .map((lane) => ({
+              dataset: lane.dataset,
+              visible: lane.visible,
+              bucket: lane.bucket,
+              reorderable: lane.bucket === laneOwnerId,
+            })),
           ...(dataLayerControls?.rows.map((layer) => ({
             dataset: { trackId: `sequence-data-${layer.id}`, label: layer.label },
             visible: layer.visible,
@@ -517,6 +543,7 @@ export function IndexedViewerTrackGutter({
     [
       assemblyDisplayName,
       bands,
+      collapsedDifferentialIds,
       cytobandVisible,
       dataLanes,
       dataLayerControls,
@@ -764,10 +791,67 @@ export function IndexedViewerTrackGutter({
       const signalError =
         remoteSignal?.admissionError ?? remoteSignal?.connection?.lastFailure?.message;
       const signalOpening = signalError?.startsWith('Opening') === true;
-      if (!streamError && !streamRecovering && !pileupStatusView && !remoteSignal) return controls;
+      const differentialView = !settingsExpanded
+        ? differentialViewBySignalTrackId.get(trackId)
+        : undefined;
+      const differentialSampleCount = differentialView
+        ? differentialSignalSampleTrackIds(differentialView).length
+        : 0;
+      const differentialGroupCount = differentialView
+        ? differentialSignalGroupTrackIds(differentialView).length
+        : 0;
+      const differentialBar =
+        differentialView && differentialSignalControls ? (
+          <div
+            data-testid={`differential-signal-controls-${differentialView.id}`}
+            className="flex min-w-0 flex-none flex-wrap items-center gap-1.5 pt-0.5 text-xs"
+          >
+            <span className="inline-flex items-center gap-1 text-fg-muted">
+              <span aria-hidden className="inline-block h-1.5 w-1.5 rounded-full bg-danger" />
+              <span className="max-w-[60px] truncate" title={differentialView.conditionB.label}>
+                ↑{differentialView.conditionB.label}
+              </span>
+              <span aria-hidden className="inline-block h-1.5 w-1.5 rounded-full bg-accent" />
+              <span className="max-w-[60px] truncate" title={differentialView.conditionA.label}>
+                ↓{differentialView.conditionA.label}
+              </span>
+            </span>
+            {differentialSampleCount > 0 ? (
+              <Button
+                variant="compact-secondary"
+                data-testid={`differential-toggle-raw-reads-${differentialView.id}`}
+                aria-expanded={differentialView.rawReadsExpanded}
+                onClick={() => differentialSignalControls.onToggleRawReads(differentialView.id)}
+              >
+                {differentialView.rawReadsExpanded
+                  ? `Hide reads (${differentialSampleCount})`
+                  : `Raw reads (${differentialSampleCount})`}
+              </Button>
+            ) : null}
+            {differentialGroupCount > 0 ? (
+              <Button
+                variant="compact-secondary"
+                data-testid={`differential-toggle-group-signals-${differentialView.id}`}
+                aria-expanded={Boolean(differentialView.groupSignalsExpanded)}
+                onClick={() => differentialSignalControls.onToggleGroupSignals(differentialView.id)}
+              >
+                {differentialView.groupSignalsExpanded ? 'Hide group' : 'Group signal'}
+              </Button>
+            ) : null}
+          </div>
+        ) : null;
+      if (
+        !streamError &&
+        !streamRecovering &&
+        !pileupStatusView &&
+        !remoteSignal &&
+        !differentialBar
+      )
+        return controls;
       return (
         <div className="flex min-w-0 flex-col gap-1">
           {controls}
+          {differentialBar}
           {remoteSignal ? (
             <div
               role={signalError && !signalOpening ? 'alert' : 'status'}
@@ -904,6 +988,8 @@ export function IndexedViewerTrackGutter({
       bamImport.recentRemoteEndpoints,
       dataLayerControls,
       dataLanes,
+      differentialSignalControls,
+      differentialViewBySignalTrackId,
       laneOwnerId,
       assemblyReferences,
       locateTrack,
@@ -1354,7 +1440,9 @@ function TrackSettingsPanel({
         value={dataset.label}
         onCommit={(label) => commit({ label })}
       />
-      {canSetColor && dataset.quantitativePresentation?.graph !== 'band' ? (
+      {canSetColor &&
+      dataset.quantitativePresentation?.graph !== 'band' &&
+      dataset.quantitativePresentation?.colorByValue !== true ? (
         <TrackColorControl
           trackId={dataset.trackId}
           label={dataset.label}
@@ -1883,10 +1971,29 @@ function QuantitativeTrackSettings({
           update({ ...presentation, graph: geometry === 'bars' ? 'bar' : geometry })
         }
       />
-      {presentation.graph === 'band' ? (
+      {presentation.graph !== 'band' ? (
+        <label className="flex items-center justify-between gap-2">
+          <span className="font-medium">Color by value</span>
+          <Checkbox
+            data-testid={`quantitative-color-by-value-${dataset.trackId}`}
+            checked={presentation.colorByValue === true}
+            onChange={(event) =>
+              update({
+                ...presentation,
+                colorByValue: event.target.checked,
+                ...(event.target.checked && !presentation.palette
+                  ? { palette: signed ? 'balance' : 'viridis' }
+                  : {}),
+              })
+            }
+            aria-label={`Color ${dataset.label} by value`}
+          />
+        </label>
+      ) : null}
+      {presentation.graph === 'band' || presentation.colorByValue === true ? (
         <ScientificPaletteControl
           label={dataset.label}
-          selected={presentation.palette ?? 'viridis'}
+          selected={presentation.palette ?? (signed ? 'balance' : 'viridis')}
           onChange={(palette) => update({ ...presentation, palette })}
         />
       ) : null}
@@ -1899,6 +2006,7 @@ function QuantitativeTrackSettings({
         options={[
           { value: 'robust-global', label: 'Stable whole track' },
           { value: 'full-global', label: 'Exact whole track' },
+          { value: 'symmetric-zero', label: 'Symmetric around 0' },
           { value: 'visible-window', label: 'Visible window' },
           { value: 'fixed', label: 'Fixed range' },
         ]}

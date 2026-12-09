@@ -2,6 +2,8 @@ import { withUserMessage } from '@waypoint/user-messages';
 import type { IndexedGenomeTabState } from '../../shared/indexed-genome';
 import type { SavedTrackView, TrackViewDocument } from '../../shared/track-view';
 import { useCanvasStore } from '../canvas/store';
+import { useLaneContractStore } from './lane-contract-store';
+import { differentialSignalSampleTrackIds } from './differential-signal-controls';
 import { platform } from '../../platform';
 import { openAssembly } from './openAssembly';
 import { projectSavedTrackView } from './track-view-library';
@@ -62,6 +64,44 @@ export async function waitForTrackViewReady(
     await new Promise<void>((resolve) => setTimeout(resolve, 50));
   }
   return readIndexedLiveViewport(tabId) !== null;
+}
+
+export function setActiveIndexedDifferentialRawReads(expanded: boolean): boolean {
+  const canvas = useCanvasStore.getState();
+  const entries = Object.entries(canvas.panels).flatMap(([panelId, panel]) =>
+    panel.tabs.map((tab) => ({ panelId, tab, active: panel.activeTabId === tab.id }))
+  );
+  const target =
+    entries.find(
+      (entry) =>
+        entry.active && (entry.tab.indexedGenome?.differentialSignalViews?.length ?? 0) > 0
+    ) ??
+    entries.find(
+      (entry) => (entry.tab.indexedGenome?.differentialSignalViews?.length ?? 0) > 0
+    );
+  const views = target?.tab.indexedGenome?.differentialSignalViews;
+  if (!target || !target.tab.indexedGenome || !views?.length) return false;
+  const nextViews = views.map((view) => ({ ...view, rawReadsExpanded: expanded }));
+  const sampleIds = new Set(nextViews.flatMap((view) => differentialSignalSampleTrackIds(view)));
+  const laneStore = useLaneContractStore.getState();
+  for (const sampleId of sampleIds) {
+    laneStore.setLaneVisible(target.tab.id, sampleId, expanded);
+  }
+  const nextBamTracks = target.tab.indexedGenome.bamTracks?.map((track) =>
+    sampleIds.has(track.trackId) ? { ...track, visible: expanded } : track
+  );
+  const nextDataTracks = target.tab.indexedGenome.dataTracks?.map((track) =>
+    sampleIds.has(track.trackId) ? { ...track, visible: expanded } : track
+  );
+  canvas.updateTab(target.panelId, target.tab.id, {
+    indexedGenome: {
+      ...target.tab.indexedGenome,
+      differentialSignalViews: nextViews,
+      ...(nextBamTracks ? { bamTracks: nextBamTracks } : {}),
+      ...(nextDataTracks ? { dataTracks: nextDataTracks } : {}),
+    },
+  });
+  return true;
 }
 
 function assertCurrentRequest(options: OpenTrackViewOptions): void {
@@ -228,6 +268,7 @@ export async function openSavedTrackView(
       dataTracks: document.dataTracks,
       bamTracks: document.bamTracks,
       signalReadPileupViews: document.signalReadPileupViews ?? [],
+      differentialSignalViews: document.differentialSignalViews ?? [],
       variantSource: document.variantSource,
       primerBindings: document.primerBindings,
       userAnnotations: document.userAnnotations,

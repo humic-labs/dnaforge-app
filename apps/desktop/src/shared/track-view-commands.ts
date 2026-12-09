@@ -69,6 +69,13 @@ export const trackViewCommandSchema = z.discriminatedUnion('operation', [
                 .strict()
                 .refine((value) => value.min < value.max)
                 .optional(),
+              scaleMode: z
+                .enum(['robust-global', 'full-global', 'visible-window', 'symmetric-zero', 'fixed'])
+                .optional(),
+              palette: z.enum(['ocean', 'viridis', 'cividis', 'balance']).optional(),
+              colorByValue: z.boolean().optional(),
+              zeroBaseline: z.boolean().optional(),
+              scaleGroupId: text.optional(),
             })
             .strict()
             .superRefine((track, ctx) => {
@@ -80,11 +87,19 @@ export const trackViewCommandSchema = z.discriminatedUnion('operation', [
                   message: 'BAM and CRAM tracks in Track View creation require a local project path.',
                 });
               }
-              if (isReads && track.range !== undefined) {
+              if (
+                isReads &&
+                (track.range !== undefined ||
+                  track.scaleMode !== undefined ||
+                  track.palette !== undefined ||
+                  track.colorByValue !== undefined ||
+                  track.zeroBaseline !== undefined ||
+                  track.scaleGroupId !== undefined)
+              ) {
                 ctx.addIssue({
                   code: z.ZodIssueCode.custom,
                   path: ['range'],
-                  message: 'Fixed signal ranges are only valid for quantitative tracks.',
+                  message: 'Quantitative signal display options are only valid for quantitative tracks.',
                 });
               }
               if (!isReads && (track.indexPath || track.referencePath || track.rowHeightPx !== undefined || track.maxRows !== undefined || track.coverageCutoffDepth !== undefined)) {
@@ -110,6 +125,39 @@ export const trackViewCommandSchema = z.discriminatedUnion('operation', [
             })
         )
         .max(64),
+      differentialViews: z
+        .array(
+          z
+            .object({
+              id: text.optional(),
+              label: z.string().trim().min(1).max(200),
+              signalTrackIndex: z.number().int().nonnegative(),
+              metric: z.string().trim().min(1).max(120).optional(),
+              conditionA: z
+                .object({
+                  id: text.optional(),
+                  label: z.string().trim().min(1).max(120),
+                  color: z.string().regex(HEX_COLOR_PATTERN).optional(),
+                  signalTrackIndex: z.number().int().nonnegative().optional(),
+                  sampleTrackIndices: z.array(z.number().int().nonnegative()).max(64),
+                })
+                .strict(),
+              conditionB: z
+                .object({
+                  id: text.optional(),
+                  label: z.string().trim().min(1).max(120),
+                  color: z.string().regex(HEX_COLOR_PATTERN).optional(),
+                  signalTrackIndex: z.number().int().nonnegative().optional(),
+                  sampleTrackIndices: z.array(z.number().int().nonnegative()).max(64),
+                })
+                .strict(),
+              rawReadsExpanded: z.boolean().optional(),
+              groupSignalsExpanded: z.boolean().optional(),
+            })
+            .strict()
+        )
+        .max(32)
+        .optional(),
     })
     .strict(),
 ]) satisfies z.ZodType<TrackViewCommand>;

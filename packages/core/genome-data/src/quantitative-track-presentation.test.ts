@@ -195,4 +195,48 @@ describe('quantitative track presentation', () => {
       } as never)
     ).toThrow('smoothing');
   });
+
+  it('centers signed differential signals symmetrically around zero and preserves colorByValue and zeroBaseline', () => {
+    const normalized = normalizeQuantitativeTrackPresentation({
+      version: 1,
+      graph: 'bar',
+      palette: 'balance',
+      colorByValue: true,
+      zeroBaseline: true,
+      showRange: true,
+      smoothingSigmaBins: 0,
+      scale: { mode: 'symmetric-zero', transform: 'linear' },
+    });
+    expect(normalized).toMatchObject({
+      palette: 'balance',
+      colorByValue: true,
+      zeroBaseline: true,
+      scale: { mode: 'symmetric-zero', transform: 'linear' },
+    });
+
+    const summary = buildQuantitativeSourceSummary({
+      samples: [-1.5, -0.5, 0, 1.0, 4.2],
+      targetSampleCount: 32,
+      fullMin: -1.5,
+      fullMax: 4.2,
+    });
+    const range = resolveQuantitativeDisplayRange({
+      presentation: normalized,
+      sourceSummary: summary,
+      visibleValues: [-1.2, 2.8],
+    });
+    expect(range.rawMin).toBeCloseTo(-range.rawMax, 6);
+    expect(range.rawMax).toBeGreaterThan(3.5);
+    expect(range.source).toBe('source-robust');
+
+    const fallbackRange = resolveQuantitativeDisplayRange({
+      presentation: normalized,
+      visibleValues: [-0.8, 3.1],
+    });
+    expect(fallbackRange).toMatchObject({
+      rawMin: -3.1,
+      rawMax: 3.1,
+      source: 'visible-fallback',
+    });
+  });
 });

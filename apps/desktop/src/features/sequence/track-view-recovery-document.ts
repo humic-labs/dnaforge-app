@@ -166,6 +166,7 @@ export function managedRestoredTracks(
   Pick<
     TrackViewDocument,
     | 'signalReadPileupViews'
+    | 'differentialSignalViews'
     | 'primerBindings'
     | 'userAnnotations'
     | 'sequenceDataLayers'
@@ -237,6 +238,46 @@ export function managedRestoredTracks(
             assemblyId: referenceContext?.assemblyId ?? document.reference.assemblyId,
             source,
           }),
+        },
+      ];
+    }),
+    differentialSignalViews: document.differentialSignalViews?.flatMap((view) => {
+      if (!signals.has(view.signalTrackId)) return [];
+      const conditionASamples = view.conditionA.sampleTrackIds.filter(
+        (id) => reads.has(id) || signals.has(id)
+      );
+      const conditionBSamples = view.conditionB.sampleTrackIds.filter(
+        (id) => reads.has(id) || signals.has(id)
+      );
+      const conditionASignal =
+        view.conditionA.signalTrackId && signals.has(view.conditionA.signalTrackId)
+          ? view.conditionA.signalTrackId
+          : undefined;
+      const conditionBSignal =
+        view.conditionB.signalTrackId && signals.has(view.conditionB.signalTrackId)
+          ? view.conditionB.signalTrackId
+          : undefined;
+      if (
+        conditionASamples.length === 0 &&
+        conditionBSamples.length === 0 &&
+        !conditionASignal &&
+        !conditionBSignal
+      ) {
+        return [];
+      }
+      return [
+        {
+          ...view,
+          conditionA: {
+            ...view.conditionA,
+            ...(conditionASignal ? { signalTrackId: conditionASignal } : { signalTrackId: undefined }),
+            sampleTrackIds: conditionASamples,
+          },
+          conditionB: {
+            ...view.conditionB,
+            ...(conditionBSignal ? { signalTrackId: conditionBSignal } : { signalTrackId: undefined }),
+            sampleTrackIds: conditionBSamples,
+          },
         },
       ];
     }),

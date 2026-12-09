@@ -88,4 +88,32 @@ describe('quantitative track y-axis', () => {
     expect(screen.queryByText('log')).toBeNull();
     expect(screen.getAllByTestId('quantitative-y-axis-tick')).toHaveLength(6);
   });
+
+  it('renders a zero baseline and symmetric signed labels for signed differential tracks', () => {
+    const { rerender } = render(
+      <QuantitativeTrackAxis
+        trackId="diff-log2fc"
+        label="KO vs WT log2FC"
+        range={{ min: -4, max: 4, transform: 'linear' }}
+      />
+    );
+    const axis = screen.getByTestId('quantitative-y-axis-diff-log2fc');
+    expect(axis).toHaveAttribute('data-signed', 'true');
+    const zeroLine = screen.getByTestId('quantitative-zero-baseline-diff-log2fc');
+    expect(zeroLine.style.top).toContain('0.5');
+    const labels = screen.getByTestId('quantitative-signed-labels-diff-log2fc');
+    expect(labels.textContent).toContain('+4');
+    expect(labels.textContent).toContain('0');
+    expect(labels.textContent).toContain('-4');
+
+    rerender(
+      <QuantitativeTrackAxis
+        trackId="diff-log2fc"
+        label="KO vs WT log2FC"
+        range={{ min: -4, max: 4, transform: 'linear' }}
+        showZeroBaseline={false}
+      />
+    );
+    expect(screen.queryByTestId('quantitative-zero-baseline-diff-log2fc')).toBeNull();
+  });
 });

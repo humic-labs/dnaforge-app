@@ -671,6 +671,7 @@ export function IndexedGenomeViewer({
   allowAutomaticSignalReadPileupViews = true,
   dataLayerTracks,
   dataLayerControls,
+  differentialSignalControls,
   annotationColorsByIdentity,
   missingAnnotationColor,
   comparisonProjection,
@@ -3596,6 +3597,7 @@ export function IndexedGenomeViewer({
   return (
     <IndexedGenomeViewerSurface
       dataLayerControls={dataLayerControls}
+      differentialSignalControls={differentialSignalControls}
       annotationColorsByIdentity={annotationColorsByIdentity}
       annotationSourceBindings={annotationSourceBindings}
       missingAnnotationColor={missingAnnotationColor}

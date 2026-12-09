@@ -10,11 +10,11 @@ export const CODE_WORKFLOW_SYSTEM_PROMPT = `**Reproducible Code & Multi-View Ana
 
 4. **Pair interactive HTML reports with native DNAForge viewers (do not rely on HTML alone):**
    Use offline, self-contained HTML artifacts for high-level statistical and exploratory plots (volcano plots, PCA, clustered heatmaps, QC summary cards, searchable tables, threshold sliders). Render crisp Retina-sharp visuals using pure Vector SVG and devicePixelRatio-scaled canvas (never low-DPI stretched canvas or external CDN URLs).
-   Keep heavy biological evidence — read pileups, gene/exon models, coverage tracks, and 3D structures — in DNAForge's native viewers:
-   - Create a durable native BAM/CRAM/BigWig Track View directly in one call via track_views(operation:"create") with track labels, condition colors, compact heights, and showReferenceAnnotations:true, then open it with app_views.
+   Keep heavy biological evidence — differential signal tracks, read pileups, gene/exon models, coverage tracks, and 3D structures — in DNAForge's native viewers:
+   - For differential expression, ATAC-seq, ChIP-seq, or methylation contrasts, export a signed BigWig signal track (e.g. log2FoldChange or delta signal) alongside the per-sample BAM/CRAM alignments and create one composite Track View via track_views(operation:"create") using differentialViews so users start with a clean zero-centered red/blue differential signal track and can expand straight into the underlying raw read pileups with one click (or pass revealRawReads:true from HTML bridge actions).
    - Link interactive HTML clicks straight to DNAForge's native viewers using window.parent.postMessage:
-     • Genome locus / BAM pileup jump (auto-opens the companion Track View in a split pane if closed):
-       { type: "dnaforge:artifact-action", action: "navigate-genome", chrom, start0, end0, trackViewPath: "<project-relative .dnaforge-track-view.json>" }
+     • Genome locus / differential signal & BAM pileup jump (auto-opens the companion Track View side-by-side if closed; optional revealRawReads:true expands linked sample BAM pileups):
+       { type: "dnaforge:artifact-action", action: "navigate-genome", chrom, start0, end0, trackViewPath: "<project-relative .dnaforge-track-view.json>", revealRawReads?: boolean }
      • 3D structure residue focus:
        { type: "dnaforge:artifact-action", action: "focus-residue", residueNumber, chain }
      • Open CSV/table/Track View file in workspace:

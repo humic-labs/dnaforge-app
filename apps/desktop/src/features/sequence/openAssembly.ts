@@ -57,6 +57,7 @@ export interface OpenAssemblyViewRestore {
   readonly comparisonProjection?: IndexedGenomeTabState['comparisonProjection'];
   readonly bamTracks?: IndexedGenomeTabState['bamTracks'];
   readonly signalReadPileupViews?: IndexedGenomeTabState['signalReadPileupViews'];
+  readonly differentialSignalViews?: IndexedGenomeTabState['differentialSignalViews'];
   readonly variantSource?: IndexedGenomeTabState['variantSource'];
   readonly scope: IndexedGenomeScope;
   readonly dataTracks: ReadonlyArray<IndexedGenomeDataTrackState>;
@@ -232,6 +233,18 @@ function buildOpenAssemblyIndexedGenomeFields(args: {
           bamTracks: args.restoreView.bamTracks?.map((track) => ({ ...track })) ?? [],
           signalReadPileupViews:
             args.restoreView.signalReadPileupViews?.map((view) => ({ ...view })) ?? [],
+          differentialSignalViews:
+            args.restoreView.differentialSignalViews?.map((view) => ({
+              ...view,
+              conditionA: {
+                ...view.conditionA,
+                sampleTrackIds: [...view.conditionA.sampleTrackIds],
+              },
+              conditionB: {
+                ...view.conditionB,
+                sampleTrackIds: [...view.conditionB.sampleTrackIds],
+              },
+            })) ?? [],
           ucscTracks: undefined,
           variantSource: args.restoreView.variantSource,
           primerBindings: args.restoreView.primerBindings?.map((binding) => ({ ...binding })),

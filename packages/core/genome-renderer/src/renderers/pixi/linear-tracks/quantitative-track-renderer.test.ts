@@ -108,6 +108,54 @@ describe('PixiQuantitativeTrackRenderer', () => {
     renderer.unmount(container);
   });
 
+  it('activates zero-centered diverging palette coloring for signed differential bar tracks', async () => {
+    const { PixiQuantitativeTrackRenderer } = await import('./quantitative-track-renderer');
+    const renderer = new PixiQuantitativeTrackRenderer({ type: 'quantitative', mode: 'signal' });
+    const container = renderer.mount({ chromosome: CHROMOSOME, theme: webglThemeForMode('light') });
+    const signedRecords = [
+      { chrom: 'chr1', start: 1000, end: 1050, value: -2.1 },
+      { chrom: 'chr1', start: 1100, end: 1150, value: 3.4 },
+    ];
+    renderer.paint(
+      paintArgs(container, signedRecords, '#3b82f6', {
+        ...NO_SMOOTHING,
+        graph: 'bar',
+        palette: 'balance',
+        colorByValue: true,
+        zeroBaseline: true,
+        scale: { mode: 'symmetric-zero', transform: 'linear' },
+      })
+    );
+    const mesh = container.children[0] as unknown as {
+      shader: {
+        resources: {
+          quantitativeUniforms: {
+            uniforms: {
+              uGraphMode: number;
+              uColorByValue: number;
+              uDivergingZero: number;
+              uMinValue: number;
+              uMaxValue: number;
+            };
+          };
+        };
+      };
+    };
+    const u = mesh.shader.resources.quantitativeUniforms.uniforms;
+    expect(u.uGraphMode).toBe(0);
+    expect(u.uColorByValue).toBe(1);
+    expect(u.uDivergingZero).toBe(1);
+    expect(u.uMinValue).toBeCloseTo(-3.4, 5);
+    expect(u.uMaxValue).toBeCloseTo(3.4, 5);
+    expect(renderer.getDiagnostics(container)).toMatchObject({
+      graph: 'bar',
+      palette: 'balance',
+      colorByValue: true,
+      scaleMode: 'symmetric-zero',
+    });
+    renderer.unmount(container);
+  });
+
   it.each([
     ['signal', 0x2563eb],
     ['peak', 0x7c3aed],
@@ -211,6 +259,7 @@ describe('PixiQuantitativeTrackRenderer', () => {
       mode: 'signal',
       graph: 'bar',
       palette: 'viridis',
+      colorByValue: false,
       hovered: null,
       surfaceKind: 'continuous-fill',
       recordCount: 2,

@@ -1194,6 +1194,7 @@ export function ReferenceGenomePicker({
                     contactProjection: managedTracks.contactProjection,
                     comparisonProjection: managedTracks.comparisonProjection,
                     signalReadPileupViews: managedTracks.signalReadPileupViews,
+                    differentialSignalViews: managedTracks.differentialSignalViews,
                     primerBindings: managedTracks.primerBindings,
                     userAnnotations: managedTracks.userAnnotations,
                   }

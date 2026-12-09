@@ -445,5 +445,26 @@ describe('dispatchArtifactBridgeAction', () => {
       action: 'navigate-genome',
       code: 'NO_WORKSPACE_ROOT',
     });
+
+    const parsedReveal = parseArtifactBridgeMessage({
+      type: ARTIFACT_BRIDGE_MESSAGE_TYPE,
+      action: 'navigate-genome',
+      chrom: 'chr6',
+      start0: 31_892_993,
+      end0: 31_950_461,
+      revealRawReads: true,
+    });
+    expect(parsedReveal).toMatchObject({ revealRawReads: true });
+    const setDifferentialRawReadsExpanded = vi.fn();
+    const revealRes = await dispatchArtifactBridgeAction(
+      parsedReveal!,
+      {},
+      {
+        navigateGenome: vi.fn().mockResolvedValue({ ok: true }),
+        setDifferentialRawReadsExpanded,
+      }
+    );
+    expect(revealRes.ok).toBe(true);
+    expect(setDifferentialRawReadsExpanded).toHaveBeenCalledWith(true);
   });
 });

@@ -217,7 +217,12 @@ function RendererQuantitativeTrackAxis({
     );
   }
   return displayedRange ? (
-    <QuantitativeTrackAxis trackId={dataset.trackId} label={dataset.label} range={displayedRange} />
+    <QuantitativeTrackAxis
+      trackId={dataset.trackId}
+      label={dataset.label}
+      range={displayedRange}
+      showZeroBaseline={presentation.zeroBaseline !== false}
+    />
   ) : null;
 }
 

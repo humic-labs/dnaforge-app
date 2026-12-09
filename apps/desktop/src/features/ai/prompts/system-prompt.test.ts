@@ -18,6 +18,7 @@ describe('versioned chat system prompt', () => {
       expect(prompt.split(CODE_WORKFLOW_SYSTEM_PROMPT)).toHaveLength(2);
       expect(prompt).toContain('Call track_views with operation:"references" first');
       expect(prompt).toContain('run_code_artifact');
+      expect(prompt).toContain('differentialViews');
     }
   });
   it('treats a saved molecular view as the requested reference without retyping it as a residue selection', () => {
@@ -32,10 +33,10 @@ describe('versioned chat system prompt', () => {
     );
   });
   it('pins the extracted base prompt byte-for-byte', () => {
-    expect(CHAT_PROMPT_VERSION).toBe('2026-12-08.1');
+    expect(CHAT_PROMPT_VERSION).toBe('2026-12-08.2');
     expect(REFERENCE_PROMPT_VERSION).toBe('2026-11-10.1');
     expect(createHash('sha256').update(BASE_SYSTEM_PROMPT).digest('hex')).toBe(
-      'b2b8b86f3ba6e68500daad1749ee84935cc124c7eea07e4f25e36a3dbc3d6171'
+      'c270edd6598d3b06edd6362a551d08d2d9db96fa85acc8bf9a2fcdb64267c163'
     );
   });
 

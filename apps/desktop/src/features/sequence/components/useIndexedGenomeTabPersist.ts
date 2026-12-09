@@ -90,6 +90,10 @@ export function mergeIndexedGenomePersistState(
     dataTracks: next.dataTracks ?? persisted?.dataTracks ?? prev?.dataTracks,
     signalReadPileupViews:
       next.signalReadPileupViews ?? persisted?.signalReadPileupViews ?? prev?.signalReadPileupViews,
+    differentialSignalViews:
+      next.differentialSignalViews ??
+      persisted?.differentialSignalViews ??
+      prev?.differentialSignalViews,
     ucscTracks: next.ucscTracks ?? persisted?.ucscTracks ?? prev?.ucscTracks,
     variantSource: next.variantSource ?? persisted?.variantSource ?? prev?.variantSource,
     userAnnotations: next.userAnnotations ?? persisted?.userAnnotations ?? prev?.userAnnotations,
@@ -143,6 +147,11 @@ export function useIndexedGenomeTabPersist({
   persistBamTracks: (updater: PersistedBamTrackUpdater) => void;
   persistDataTracks: (updater: PersistedDataTrackUpdater) => void;
   persistSignalReadPileupViews: (updater: PersistedSignalReadPileupViewUpdater) => void;
+  persistDifferentialSignalViews: (
+    updater: (
+      previous: NonNullable<IndexedGenomeTabState['differentialSignalViews']>
+    ) => NonNullable<IndexedGenomeTabState['differentialSignalViews']>
+  ) => void;
   persistVariantSource: (variantSource: IndexedGenomeTabState['variantSource'] | null) => void;
   persistUserAnnotations: (updater: PersistedUserAnnotationUpdater) => void;
   persistPrimerBindings: (updater: PersistedPrimerBindingUpdater) => void;
@@ -253,6 +262,30 @@ export function useIndexedGenomeTabPersist({
     [findSequenceTab, indexedStateRef, setIndexedState, updateTab]
   );
 
+  const persistDifferentialSignalViews = useCallback(
+    (
+      updater: (
+        previous: NonNullable<IndexedGenomeTabState['differentialSignalViews']>
+      ) => NonNullable<IndexedGenomeTabState['differentialSignalViews']>
+    ) => {
+      const current = indexedStateRef.current;
+      if (!current) return;
+      const previous = current.differentialSignalViews ?? [];
+      const updated = updater(previous);
+      if (updated === previous) return;
+      commitIndexedGenomeTabState(
+        { ...current, differentialSignalViews: [...updated] },
+        {
+          indexedStateRef,
+          setIndexedState,
+          found: findSequenceTab(),
+          updateTab,
+        }
+      );
+    },
+    [findSequenceTab, indexedStateRef, setIndexedState, updateTab]
+  );
+
   const persistUserAnnotations = useCallback(
     (updater: PersistedUserAnnotationUpdater) => {
       const current = indexedStateRef.current;
@@ -299,6 +332,7 @@ export function useIndexedGenomeTabPersist({
     persistPrimerBindings,
     persistDataTracks,
     persistSignalReadPileupViews,
+    persistDifferentialSignalViews,
     persistVariantSource,
     persistUserAnnotations,
   };

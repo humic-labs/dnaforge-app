@@ -44,6 +44,7 @@ import {
   type IndexedGenomeTileNativeMapHandle,
   type IndexedGenomeSelectedAnnotation,
 } from './IndexedGenomeTileNativeMap';
+import type { DifferentialSignalTrackControls } from '../differential-signal-controls';
 import { IndexedViewerTrackGutter } from './IndexedViewerTrackGutter';
 import type { AnnotationTilePending } from './indexed-annotation-tile-policy';
 import type { LaneLimit } from './indexed-genome-legacy-adapter';
@@ -131,6 +132,7 @@ export function IndexedGenomeViewerSurface({
   contactUnit,
   onContactCameraChange,
   dataLayerControls,
+  differentialSignalControls,
   annotationColorsByIdentity,
   annotationSourceBindings,
   missingAnnotationColor,
@@ -247,6 +249,7 @@ export function IndexedGenomeViewerSurface({
   annotationOwnerPending,
 }: {
   dataLayerControls?: SequenceDataLayerTrackControls;
+  differentialSignalControls?: DifferentialSignalTrackControls;
   compiledBroadOwnsAssembly: boolean;
   comparisonProjection?: ComparisonProjectionProps['comparisonProjection'];
   comparisonCamera?: ComparisonProjectionProps['comparisonCamera'];
@@ -500,6 +503,7 @@ export function IndexedGenomeViewerSurface({
         <div className="flex min-h-0 flex-1" data-testid="indexed-genome-visible-viewer">
           <IndexedViewerTrackGutter
             dataLayerControls={dataLayerControls}
+            differentialSignalControls={differentialSignalControls}
             laneOwnerId={laneOwnerId}
             assemblyId={laneAssemblyId}
             assemblyDisplayName={
