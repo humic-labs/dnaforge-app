@@ -1,8 +1,8 @@
-import { PendingDocumentOpen } from '../document-opening/pending-document-open';
 import { useCanvasStore } from '../canvas/store';
 import type { Tab, TabLoadStatus } from '../canvas/types';
 import { presentDocument } from '../canvas/present-document';
 import {
+  PendingDocumentOpen,
   cancelledDocumentOpen,
   presentedTabId,
   type DocumentOpenResult,

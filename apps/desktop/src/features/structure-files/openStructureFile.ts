@@ -1,9 +1,9 @@
-import { PendingDocumentOpen } from '../document-opening/pending-document-open';
 import { structureCoordinateScores } from '../page/public/embeds/structure3d/structureScoreState';
 import { useCanvasStore } from '../canvas/store';
 import type { TabLoadStatus } from '../canvas/types';
 import { presentDocument } from '../canvas/present-document';
 import {
+  PendingDocumentOpen,
   cancelledDocumentOpen,
   presentedTabId,
   type DocumentOpenResult,
