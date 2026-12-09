@@ -1312,11 +1312,13 @@ describe('hosted virtual filesystem', () => {
     const controller = new WorkspaceSessionController(createHostedWorkspaceRuntime(deps));
     const fs = createHostedVirtualFs(controller);
     const workspaceId = '11111111-1111-4111-8111-111111111111';
-    await fs.beginWorkspaceMutation();
+    const parent = await fs.beginWorkspaceMutation();
+    const child = await fs.beginWorkspaceMutation(undefined, parent);
     await fs.writeTextFile(hostedAbsolutePath(workspaceId, 'notes/one.md'), 'a');
     await fs.writeTextFile(hostedAbsolutePath(workspaceId, 'notes/two.md'), 'b');
+    await Promise.all([fs.endWorkspaceMutation(child), fs.endWorkspaceMutation(child)]);
     expect(publish).not.toHaveBeenCalled();
-    await fs.endWorkspaceMutation();
+    await fs.endWorkspaceMutation(parent);
     expect(publish).toHaveBeenCalledTimes(1);
     expect(publish.mock.calls[0][0].files.map((file: { path: string }) => file.path)).toEqual([
       'notes/one.md',
