@@ -24,6 +24,7 @@ export type AgentAuthOptions = AgentAuthOptionsShape;
 export type AgentAuthEvent = AgentAuthEventShape;
 
 export interface AgentAuthResult extends AgentAuthProviderResultShape {
+  status: AgentAuthStatus;
   detection?: AgentSdkDetection;
 }
 

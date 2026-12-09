@@ -246,8 +246,13 @@ export type AgentSessionStatus = AgentSessionActiveStatus | AgentSessionTerminal
 
 export type WorkspaceGroundingPolicy = AgentSessionStartRequestShape['workspaceGrounding'];
 export type AgentSessionWorkspaceProvenance = AgentSessionRunResultShape['workspaceProvenance'];
-export type AgentSessionStartRequest = AgentSessionStartRequestShape;
-export type AgentSessionRunResult = AgentSessionRunResultShape;
+export interface AgentSessionStartRequest extends AgentSessionStartRequestShape {
+  workspaceGrounding: WorkspaceGroundingPolicy;
+  modelPersonality?: AgentModelPersonality | null;
+}
+export interface AgentSessionRunResult extends AgentSessionRunResultShape {
+  workspaceProvenance: AgentSessionWorkspaceProvenance;
+}
 export type AgentSessionTraceEnvelope = AgentSessionEventEnvelopeShape;
 
 export interface AgentSessionRecord extends AgentSessionRecordShape {
