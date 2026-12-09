@@ -210,11 +210,14 @@ describe('HomePanel', () => {
     expect(heading).toHaveClass('uppercase');
   });
 
-  it('does not render a Your Workspaces / import-workspace section', () => {
+  it('omits workspace import and task management from Home', () => {
     render(<HomePanel />);
     expect(screen.queryByTestId('workspace-library')).not.toBeInTheDocument();
     expect(screen.queryByText(/your workspaces/i)).not.toBeInTheDocument();
     expect(screen.queryByTestId('workspace-library-import')).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'My work' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add task' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Reminders')).not.toBeInTheDocument();
   });
 
   describe('Open tabs / Recently edited — side-by-side layout', () => {
