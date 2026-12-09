@@ -2,7 +2,8 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { mkdtemp, mkdir, writeFile, rm, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { hashContentSha256, collectExistingFileHashes } from './import-hashes';
+import { sha256File } from '../content-hash';
+import { collectExistingFileHashes } from './import-dedup-preview';
 
 describe('import-hashes  dedup data layer)', () => {
   let root: string;
@@ -13,9 +14,14 @@ describe('import-hashes  dedup data layer)', () => {
     await rm(root, { recursive: true, force: true });
   });
 
-  it('hashContentSha256 is stable and content-addressed', () => {
-    expect(hashContentSha256('ACGT')).toBe(hashContentSha256(Buffer.from('ACGT')));
-    expect(hashContentSha256('ACGT')).not.toBe(hashContentSha256('ACGG'));
+  it('hashes identical file bytes equally across binary and text writes', async () => {
+    const path = join(root, 'example.txt');
+    await writeFile(path, 'first');
+    const original = await sha256File(path);
+    await writeFile(path, Buffer.from('first'));
+    expect(await sha256File(path)).toBe(original);
+    await writeFile(path, 'second');
+    expect(await sha256File(path)).not.toBe(original);
   });
 
   it('gives byte-identical files the same hash under different names', async () => {
