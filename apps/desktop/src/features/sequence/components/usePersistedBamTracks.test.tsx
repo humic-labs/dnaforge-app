@@ -848,7 +848,7 @@ describe('usePersistedBamTracks', () => {
     }
   });
 
-  it('hydrates persisted tracks without reindexing and submits coverage as managed work', async () => {
+  it('hydrates visible and hidden saved tracks without starting a whole-assembly coverage job', async () => {
     let persisted = TRACKS;
     const onChange = vi.fn(
       (
@@ -894,20 +894,7 @@ describe('usePersistedBamTracks', () => {
     expect(mockStat).toHaveBeenCalledTimes(4);
     expect(mockWatchFile).toHaveBeenCalledTimes(4);
     expect(readAlignmentHeader).toHaveBeenCalledTimes(2);
-    expect(startAlignmentCoverageOperation).toHaveBeenCalledTimes(2);
-    expect(startAlignmentCoverageOperation).toHaveBeenCalledWith(
-      expect.objectContaining({
-        assemblyId: 'grch38',
-        bamPath: '/data/tumor.bam',
-        indexPath: '/data/tumor.bam.bai',
-        chroms: ['chr1', 'chr2'],
-        sourceGeneration: expect.objectContaining({
-          contract: 'aligned-read-source-generation.v1',
-          alignment: expect.objectContaining({ canonicalPath: '/canonical/data/tumor.bam' }),
-          index: expect.objectContaining({ canonicalPath: '/canonical/data/tumor.bam.bai' }),
-        }),
-      })
-    );
+    expect(startAlignmentCoverageOperation).not.toHaveBeenCalled();
     expect(result.current.issues).toEqual([]);
     await waitFor(() =>
       expect(persisted[0]?.source.generation?.contract).toBe('aligned-read-source-generation.v1')
@@ -2424,28 +2411,7 @@ describe('usePersistedBamTracks', () => {
 
     await waitFor(() => expect(result.current.status).toBe('ready'));
     expect(mockStat).toHaveBeenCalledWith('/references/GRCh38.fa.fai');
-    expect(startAlignmentCoverageOperation).toHaveBeenCalledWith(
-      expect.objectContaining({
-        assemblyId: 'grch38',
-        ...cramTrack.source,
-        chroms: ['chr1', 'chr2'],
-        sourceGeneration: expect.objectContaining({
-          contract: 'aligned-read-source-generation.v1',
-          alignment: expect.objectContaining({
-            canonicalPath: '/canonical/data/NA12718.final.cram',
-          }),
-          index: expect.objectContaining({
-            canonicalPath: '/canonical/data/NA12718.final.cram.crai',
-          }),
-          reference: expect.objectContaining({
-            canonicalPath: '/canonical/references/GRCh38.fa',
-          }),
-          referenceIndex: expect.objectContaining({
-            canonicalPath: '/canonical/references/GRCh38.fa.fai',
-          }),
-        }),
-      })
-    );
+    expect(startAlignmentCoverageOperation).not.toHaveBeenCalled();
     expect(useLaneContractStore.getState().lanesForOwner('tab')[0]?.dataset.source).toMatchObject({
       ...cramTrack.source,
       generation: {
@@ -2597,6 +2563,6 @@ describe('usePersistedBamTracks', () => {
     );
     expect(readAlignmentHeader).toHaveBeenCalledTimes(2);
     expect(result.current.issues).toEqual([]);
-    expect(startAlignmentCoverageOperation).toHaveBeenCalledTimes(2);
+    expect(startAlignmentCoverageOperation).not.toHaveBeenCalled();
   });
 });

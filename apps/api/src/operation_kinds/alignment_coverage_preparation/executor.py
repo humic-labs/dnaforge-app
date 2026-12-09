@@ -12,7 +12,7 @@ from pydantic import ValidationError
 from ...concurrency.pools import get_pool_manager
 from ...concurrency.refusals import QueueRefusal
 from ...concurrency.schema import PoolName
-from ...operations import OperationExecutionError
+from ...operations import OperationCanceled, OperationExecutionError
 from .contract import (
     AlignmentCoverageChromResult,
     AlignmentCoverageInput,
@@ -100,8 +100,13 @@ def _require_ready(value: object, *, expected_chroms: list[str]) -> None:
 
 async def execute_managed_alignment_coverage(
     request: AlignmentCoverageInput,
-    _cancel_event: threading.Event,
+    cancel_event: threading.Event,
 ) -> AlignmentCoverageResult:
+    def check_cancelled() -> None:
+        if cancel_event.is_set():
+            raise OperationCanceled("Alignment coverage preparation was canceled.")
+
+    check_cancelled()
     try:
         coverage_pyramid, pileup = _load_coverage_services()
     except ModuleNotFoundError as exc:
@@ -115,6 +120,7 @@ async def execute_managed_alignment_coverage(
     try:
         pool = get_pool_manager().get(PoolName.CPU_SLOW.value)
         async with pool.slot():
+            check_cancelled()
             await asyncio.to_thread(_validate_source, request, pileup)
             raw_result = await asyncio.to_thread(
                 coverage_pyramid.coverage_pyramid_precompute,
@@ -123,6 +129,7 @@ async def execute_managed_alignment_coverage(
                 index_path=request.index_path,
                 reference_fasta=request.reference_path,
                 force=request.force,
+                check_cancelled=check_cancelled,
             )
             await asyncio.to_thread(_validate_source, request, pileup)
             rows = _project_result_rows(
@@ -158,7 +165,7 @@ async def execute_managed_alignment_coverage(
             "ALIGNMENT_COVERAGE_SOURCE_UNAVAILABLE",
             "The aligned-read source or one of its required companion files is unavailable.",
         ) from exc
-    except OperationExecutionError:
+    except (OperationCanceled, OperationExecutionError):
         raise
     except (ValidationError, ValueError, TypeError) as exc:
         raise OperationExecutionError(

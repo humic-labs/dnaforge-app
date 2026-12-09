@@ -163,3 +163,38 @@ def test_run_build_base_layer_writes_numpy_base_layer(tmp_path: Path):
     assert arr.shape == (10,)
     assert arr.dtype == np.float32
     assert arr.tolist() == [0.0, 2.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+
+
+@pytest.mark.skipif(os.name != "posix", reason="observes POSIX process scheduling")
+def test_cancel_reaps_the_low_priority_helper(monkeypatch, tmp_path):
+    probe = tmp_path / "helper"
+    state = tmp_path / "state"
+    probe.write_text(
+        f"#!{sys.executable}\n"
+        "import os, time\n"
+        f"with open({str(state)!r}, 'w') as f:\n"
+        "    print(os.getpid(), os.getpriority(os.PRIO_PROCESS, 0), file=f)\n"
+        "time.sleep(20)\n"
+    )
+    probe.chmod(0o700)
+    monkeypatch.setattr(_mod, "coverage_engine_identity", lambda _path: "test-engine")
+
+    def close_when_started():
+        if state.exists() and state.read_text().strip():
+            raise InterruptedError("view closed")
+
+    with pytest.raises(InterruptedError, match="view closed"):
+        run_build_base_layer(
+            bam_path=tmp_path / "unused",
+            chrom="chr1",
+            out_path=tmp_path / "out.npy",
+            base_bins=4,
+            window_bp=1,
+            binary=probe,
+            timeout_sec=4,
+            check_cancelled=close_when_started,
+        )
+    pid, nice = map(int, state.read_text().split())
+    assert nice == 19
+    with pytest.raises(ProcessLookupError):
+        os.kill(pid, 0)
