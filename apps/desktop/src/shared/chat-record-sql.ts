@@ -110,8 +110,46 @@ export async function replaceStoredMessageReferences(
   }
 }
 
+const messageDependents = ['message_references', 'message_attachments'];
+
+export async function deleteStoredConversation(
+  db: ChatRecordDatabase,
+  id: string,
+  store: 'hosted' | 'preview'
+) {
+  const preview = store === 'preview';
+  const turnDependents = ['agent_structured_outputs'];
+  if (preview) turnDependents.push('agent_capability_invocations');
+  const relations = [
+    ['messages', 'message_id', messageDependents],
+    ['chat_turns', 'turn_id', turnDependents],
+  ] as const;
+  for (const [parent, foreignKey, children] of relations) {
+    const rows = await db.select<{ id: string }[]>(
+      `SELECT id FROM ${parent} WHERE conversation_id = ?`,
+      [id]
+    );
+    const batchSize = 256;
+    for (let start = 0; start < rows.length; start += batchSize) {
+      const ids = rows.slice(start, start + batchSize).map((row) => row.id);
+      const predicate = `${foreignKey} IN (${ids.map(() => '?').join(',')})`;
+      for (const table of children)
+        await db.execute(`DELETE FROM ${table} WHERE ${predicate}`, ids);
+    }
+  }
+  const tables = preview
+    ? ['agent_provider_session_bindings', 'conversation_lineage', 'chat_turns', 'messages']
+    : ['chat_composer_drafts', 'chat_message_queue', 'messages', 'chat_turns'];
+  for (const table of tables) {
+    await db.execute(`DELETE FROM ${table} WHERE conversation_id = ?`, [id]);
+    if (table === 'conversation_lineage')
+      await db.execute('DELETE FROM conversation_lineage WHERE parent_conversation_id = ?', [id]);
+  }
+  await db.execute('DELETE FROM conversations WHERE id = ?', [id]);
+}
+
 export async function deleteStoredChatMessage(db: ChatRecordDatabase, id: string) {
-  await db.execute('DELETE FROM message_references WHERE message_id = ?', [id]);
-  await db.execute('DELETE FROM message_attachments WHERE message_id = ?', [id]);
+  for (const table of messageDependents)
+    await db.execute(`DELETE FROM ${table} WHERE message_id = ?`, [id]);
   await db.execute('DELETE FROM messages WHERE id = ?', [id]);
 }

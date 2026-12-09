@@ -8,6 +8,7 @@ import { createDesktopPreviewFallbacks } from './desktop-preview-fallbacks';
 import {
   appendStoredChatMessage,
   deleteStoredChatMessage,
+  deleteStoredConversation,
   replaceStoredMessageReferences,
   toggleStoredConversationPin,
   INSERT_CHAT_TURN_SQL,
@@ -490,32 +491,7 @@ export const browserMockBridge: PlatformBridge = {
       ]);
       return { committed: true };
     },
-    deleteConversation: async (id) => {
-      const msgs = await db.select<Array<{ id: string }>>(
-        `SELECT id FROM messages WHERE conversation_id = ?`,
-        [id]
-      );
-      for (const msg of msgs) {
-        await db.execute(`DELETE FROM message_references WHERE message_id = ?`, [msg.id]);
-        await db.execute(`DELETE FROM message_attachments WHERE message_id = ?`, [msg.id]);
-      }
-      const turns = await db.select<Array<{ id: string }>>(
-        `SELECT id FROM chat_turns WHERE conversation_id = ?`,
-        [id]
-      );
-      for (const turn of turns) {
-        await db.execute(`DELETE FROM agent_structured_outputs WHERE turn_id = ?`, [turn.id]);
-        await db.execute(`DELETE FROM agent_capability_invocations WHERE turn_id = ?`, [turn.id]);
-      }
-      await db.execute(`DELETE FROM agent_provider_session_bindings WHERE conversation_id = ?`, [
-        id,
-      ]);
-      await db.execute(`DELETE FROM conversation_lineage WHERE conversation_id = ?`, [id]);
-      await db.execute(`DELETE FROM conversation_lineage WHERE parent_conversation_id = ?`, [id]);
-      await db.execute(`DELETE FROM chat_turns WHERE conversation_id = ?`, [id]);
-      await db.execute(`DELETE FROM messages WHERE conversation_id = ?`, [id]);
-      await db.execute(`DELETE FROM conversations WHERE id = ?`, [id]);
-    },
+    deleteConversation: (id) => deleteStoredConversation(db, id, 'preview'),
     deleteMessage: (id) => deleteStoredChatMessage(db, id),
     toggleConversationPinned: (id) => toggleStoredConversationPin(db, id),
     addMessage: (message) => appendStoredChatMessage(db, message),
