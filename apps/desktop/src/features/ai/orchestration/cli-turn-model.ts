@@ -1,5 +1,4 @@
 import type { AssistantRouteSelection } from '../assistant-routes';
-import { getCustomCliHarnessDefinition } from '../custom-cli-harnesses';
 import {
   DEFAULT_CLI_REASONING_EFFORTS,
   type CliModelSettings,
@@ -11,9 +10,7 @@ export function captureCliModelSettings(
   settings: CliModelSettingsByTransport | undefined
 ): CliModelSettings | undefined {
   if (route.kind !== 'cli') return undefined;
-  const selected = route.customHarnessId
-    ? getCustomCliHarnessDefinition(route.customHarnessId)
-    : settings?.[route.transport];
+  const selected = settings?.[route.transport];
   return {
     model: selected?.model ?? null,
     reasoningEffort: selected

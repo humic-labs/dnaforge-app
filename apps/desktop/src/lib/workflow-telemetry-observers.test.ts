@@ -255,7 +255,6 @@ describe('workflow telemetry observers', () => {
   it.each([
     ['codex-sdk', 'local_codex'],
     ['claude-agent-sdk', 'local_claude'],
-    ['grok-acp', 'local_grok'],
   ] as const)('classifies the %s CLI route separately', (transport, workflow) => {
     telemetry.beginWorkflowAction.mockReturnValue(workflowOperation());
     const uninstall = installWorkflowTelemetryObservers();

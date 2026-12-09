@@ -22,11 +22,6 @@ import { codexCliEnv, subprocessEnv, type SubprocessTarget } from './subprocess-
 const PROBE_TIMEOUT_MS = 15_000;
 const BUILT_IN = BUILT_IN_AGENT_PERMISSION_CATALOG;
 
-const GROK_CONFIG_WORDS: Readonly<Record<string, string>> = {
-  'always-approve': 'bypassPermissions',
-  ask: 'default',
-};
-
 interface CodexPermissionState {
   readonly choices: readonly AgentPermissionChoice[];
   readonly current: string | null;
@@ -138,7 +133,7 @@ async function cliOutput(
   }
 }
 
-async function helpModes(provider: Extract<SubprocessTarget, 'claude' | 'grok'>) {
+async function helpModes(provider: Extract<SubprocessTarget, 'claude'>) {
   const { path } = await findInstalledAgentCli(provider);
   if (!path) return null;
   const words = permissionModesFromHelp(await cliOutput(path, ['--help'], subprocessEnv(provider)));
@@ -241,15 +236,13 @@ function withFallback<T>(label: string, probe: Promise<T | null>): Promise<T | n
 }
 
 async function discover(): Promise<Discovered> {
-  const [claude, grok, codex] = await Promise.all([
+  const [claude, codex] = await Promise.all([
     withFallback('Claude Code', helpModes('claude')),
-    withFallback('Grok Build', helpModes('grok')),
     withFallback('Codex', codexPermissions()),
   ]);
   return {
     options: {
       claude: claude ?? BUILT_IN.options.claude,
-      grok: grok ?? BUILT_IN.options.grok,
       codex: codex?.choices ?? BUILT_IN.options.codex,
     },
     codexCurrent: codex?.current ?? null,
@@ -269,25 +262,14 @@ async function claudeConfiguredMode(home: string): Promise<string | null> {
   }
 }
 
-async function grokConfiguredMode(home: string): Promise<string | null> {
-  try {
-    const text = await readFile(join(home, '.grok', 'config.toml'), 'utf8');
-    const word = /^\s*permission_mode\s*=\s*"([^"]+)"/m.exec(text)?.[1];
-    return word ? (GROK_CONFIG_WORDS[word] ?? word) : null;
-  } catch {
-    return null;
-  }
-}
-
 let discovery: Promise<Discovered> | null = null;
 
 export async function readAgentPermissionCatalog(): Promise<AgentPermissionCatalog> {
   const home = homedir();
   discovery ??= discover();
-  const [{ options, codexCurrent }, claudeMode, grokMode] = await Promise.all([
+  const [{ options, codexCurrent }, claudeMode] = await Promise.all([
     discovery,
     claudeConfiguredMode(home),
-    grokConfiguredMode(home),
   ]);
   const pick = (key: AgentPermissionKey, ...candidates: (string | null | undefined)[]) =>
     [...candidates, BUILT_IN.defaults[key]].find((word): word is string =>
@@ -299,7 +281,6 @@ export async function readAgentPermissionCatalog(): Promise<AgentPermissionCatal
     options,
     defaults: {
       claude: pick('claude', claudeMode, 'manual', 'default'),
-      grok: pick('grok', grokMode, claudeMode, 'default'),
       codex: pick('codex', codexCurrent),
     },
   };

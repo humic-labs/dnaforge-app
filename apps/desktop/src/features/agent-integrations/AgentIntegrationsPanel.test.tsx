@@ -44,28 +44,13 @@ const {
         personality: null,
       },
     },
-    customCliHarnesses: [] as Array<{
-      id: string;
-      label: string;
-      transport: 'codex-sdk' | 'claude-agent-sdk' | 'grok-acp';
-      executablePath: string;
-      model: string | null;
-      reasoningEffort: string | null;
-      serviceTier: string | null;
-      personality: string | null;
-    }>,
-    cliExecutablePathOverrides: {} as Partial<
-      Record<'codex-sdk' | 'claude-agent-sdk' | 'grok-acp', string>
-    >,
+    cliExecutablePathOverrides: {} as Partial<Record<'codex-sdk' | 'claude-agent-sdk', string>>,
     hostedRouteReadiness: 'gateway-unavailable' as 'checking' | 'ready' | 'gateway-unavailable',
     agentPermissions: {} as Record<string, string>,
     permissionCatalog: {
-      defaults: { claude: 'bypassPermissions', grok: 'auto', codex: ':danger-full-access' },
+      defaults: { claude: 'bypassPermissions', codex: ':danger-full-access' },
       options: {
         claude: ['acceptEdits', 'auto', 'bypassPermissions', 'manual', 'dontAsk', 'plan'].map(
-          (value) => ({ value, label: value })
-        ),
-        grok: ['default', 'acceptEdits', 'auto', 'dontAsk', 'bypassPermissions', 'plan'].map(
           (value) => ({ value, label: value })
         ),
         codex: [
@@ -94,9 +79,6 @@ const {
     setCliPersonality: vi.fn().mockResolvedValue(undefined),
     setCliExecutablePathOverride: vi.fn().mockResolvedValue(undefined),
     setAgentPermissions: vi.fn().mockResolvedValue(undefined),
-    addCustomCliHarness: vi.fn().mockResolvedValue('custom-cli-lab-codex'),
-    updateCustomCliHarness: vi.fn().mockResolvedValue(undefined),
-    removeCustomCliHarness: vi.fn().mockResolvedValue(undefined),
     setAdditionalAgentInstructions: vi.fn().mockResolvedValue(undefined),
     refreshProviderStatuses: vi.fn(),
   },
@@ -130,7 +112,6 @@ vi.mock('../ai/settings', () => ({
   DEFAULT_CLI_REASONING_EFFORTS: {
     'codex-sdk': 'high',
     'claude-agent-sdk': 'high',
-    'grok-acp': 'high',
   },
   useAISettingsStore: vi.fn(() => ({
     ...mockAISettingsState,
@@ -295,28 +276,6 @@ function allHostsReadyDetection(): AgentSdkDetectionShape {
         error: null,
       },
     },
-    grok: {
-      cli: 'installed',
-      path: '/usr/local/bin/grok',
-      auth: 'authenticated',
-      defaultModel: 'grok-4.7',
-      models: [
-        {
-          id: 'grok-4.7',
-          displayName: 'Grok 4.7',
-          reasoningEfforts: ['low', 'high'],
-          defaultReasoningEffort: 'high',
-          isDefault: true,
-        },
-      ],
-      modelCatalog: {
-        status: 'complete',
-        source: 'grok-acp-initialization',
-        executablePath: '/usr/local/bin/grok',
-        observedModelCount: 1,
-        error: null,
-      },
-    },
   };
 }
 
@@ -392,7 +351,6 @@ describe('AgentIntegrationsPanel', () => {
         personality: null,
       },
     };
-    mockAISettingsState.customCliHarnesses = [];
     mockAISettingsState.cliExecutablePathOverrides = {};
     mockAISettingsState.hostedRouteReadiness = 'gateway-unavailable';
     mockAuthStoreState.state = { status: 'signed-in' };
@@ -550,8 +508,10 @@ describe('AgentIntegrationsPanel', () => {
     const hostChooser = within(assistantSection).getByRole('tablist', {
       name: 'Assistant hosts',
     });
-    expect(within(hostChooser).getAllByRole('tab')).toHaveLength(5);
+    expect(within(hostChooser).getAllByRole('tab')).toHaveLength(4);
     expect(within(hostChooser).getAllByRole('tab')[0]).toHaveTextContent('DNAForge agent');
+    expect(within(hostChooser).queryByRole('tab', { name: /Grok Build/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add harness' })).not.toBeInTheDocument();
     expect(within(grantSection).getByTestId('agent-grants-list-shell')).not.toHaveClass(
       'border-border/30',
       'border-y',
@@ -683,27 +643,6 @@ describe('AgentIntegrationsPanel', () => {
     });
   });
 
-  it('adds a named custom harness with an explicit compatibility contract', async () => {
-    await renderSettings(<AssistantHostSettingsContent />);
-
-    fireEvent.click(screen.getByRole('button', { name: 'Add harness' }));
-    fireEvent.change(screen.getByRole('textbox', { name: 'Harness name' }), {
-      target: { value: 'Lab Codex' },
-    });
-    fireEvent.change(screen.getByRole('textbox', { name: 'Executable path' }), {
-      target: { value: '/opt/lab/bin/codex' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Save harness' }));
-
-    await waitFor(() => {
-      expect(mockAISettingsState.addCustomCliHarness).toHaveBeenCalledWith({
-        label: 'Lab Codex',
-        transport: 'codex-sdk',
-        executablePath: '/opt/lab/bin/codex',
-      });
-    });
-  });
-
   it('keeps host navigation on the left and gives every editor a restrained hierarchy', async () => {
     const detection = allHostsReadyDetection();
     mockAISettingsState.agentDetection = detection;
@@ -732,7 +671,6 @@ describe('AgentIntegrationsPanel', () => {
         transport: 'claude-agent-sdk',
         supported: ['model', 'effort', 'speed', 'style'],
       },
-      { label: 'Grok Build', transport: 'grok-acp', supported: ['model', 'effort'] },
     ] as const;
 
     for (const host of hosts) {

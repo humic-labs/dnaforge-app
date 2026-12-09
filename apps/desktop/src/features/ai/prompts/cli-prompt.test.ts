@@ -41,13 +41,10 @@ describe('buildAgentSdkPrompt shell supervision', () => {
     expect(build('always')).toMatch(/every shell command requires confirmation/i);
   });
 
-  it('describes the actual Codex and Grok policies instead of the unused app shell setting', () => {
+  it('describes the actual Codex policy instead of the unused app shell setting', () => {
     const codex = buildAgentSdkPrompt([], [], 'native-cli', true, [], 'auto', 'codex-sdk');
-    const grok = buildAgentSdkPrompt([], [], 'native-cli', true, [], 'always', 'grok-acp');
     expect(codex).toMatch(/Codex CLI uses its on-request approval policy/i);
     expect(codex).not.toMatch(/shell commands run automatically without asking/i);
-    expect(grok).toMatch(/Grok Build handles permission requests through its CLI/i);
-    expect(grok).not.toMatch(/every shell command requires confirmation/i);
   });
 });
 

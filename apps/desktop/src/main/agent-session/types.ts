@@ -8,7 +8,7 @@ import type {
 } from '../../shared/agent-runtime-ipc';
 import type { AgentCapabilitySelection } from '../../shared/agent-capability-controls';
 
-export type AgentProvider = 'codex-sdk' | 'claude-agent-sdk' | 'grok-acp';
+export type AgentProvider = 'codex-sdk' | 'claude-agent-sdk';
 export type AgentModelReasoningEffort =
   | 'none'
   | 'minimal'

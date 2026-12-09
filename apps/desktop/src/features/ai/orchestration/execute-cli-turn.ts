@@ -114,11 +114,9 @@ export function projectCapabilityInvocation(
       ? null
       : capability.kind === 'skill' && transport === 'codex-sdk'
         ? `$${capability.nativeId}`
-        : capability.kind === 'skill' && transport === 'grok-acp'
+        : capability.kind === 'command' || capability.kind === 'custom-command'
           ? `/${capability.nativeId}`
-          : capability.kind === 'command' || capability.kind === 'custom-command'
-            ? `/${capability.nativeId}`
-            : null;
+          : null;
   if (capability.kind === 'memory' || capability.kind === 'plugin') return content;
   if (capability.kind === 'structured-output') return content;
   if (capability.kind === 'skill' && capability.source?.startsWith('dnaforge-skill:')) {

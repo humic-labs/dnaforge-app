@@ -47,13 +47,6 @@ const CLAUDE_REASONING_EFFORTS: readonly CliReasoningEffortOption[] = [
   { value: 'max', label: 'Max' },
 ];
 
-const GROK_REASONING_EFFORTS: readonly CliReasoningEffortOption[] = [
-  { value: 'low', label: 'Low' },
-  { value: 'medium', label: 'Medium' },
-  { value: 'high', label: 'High' },
-  { value: 'xhigh', label: 'Extra high' },
-];
-
 const descriptor = (
   transport: AgentTransport,
   reasoningEfforts: readonly CliReasoningEffortOption[]
@@ -70,7 +63,6 @@ export const CLI_HOST_CAPABILITY_DESCRIPTORS: Record<AgentTransport, CliHostCapa
   {
     'codex-sdk': descriptor('codex-sdk', CODEX_REASONING_EFFORTS),
     'claude-agent-sdk': descriptor('claude-agent-sdk', CLAUDE_REASONING_EFFORTS),
-    'grok-acp': descriptor('grok-acp', GROK_REASONING_EFFORTS),
   };
 
 export function getCliHostCapabilityDescriptor(

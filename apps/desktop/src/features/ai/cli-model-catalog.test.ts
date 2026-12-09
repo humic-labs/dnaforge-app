@@ -66,20 +66,6 @@ describe('CLI model catalog', () => {
     );
   });
 
-  it('uses Grok models reported by the installed CLI instead of a hard-coded catalog', () => {
-    const runtimeModels = [
-      { id: 'grok-4.6', displayName: 'Grok 4.6', reasoningEfforts: ['low', 'high'] as const },
-      { id: 'grok-4.5', displayName: 'Grok 4.5', reasoningEfforts: ['low', 'high'] as const },
-    ];
-    expect(
-      getCliModelCatalogOptions('grok-acp', undefined, runtimeModels).map((option) => option.value)
-    ).toEqual(['grok-4.6', 'grok-4.5']);
-    expect(getCliModelSelectValue('grok-acp', 'grok-4.6', undefined, runtimeModels)).toBe(
-      'grok-4.6'
-    );
-    expect(getCliModelCatalogOptions('grok-acp')).toEqual([]);
-  });
-
   it('does not substitute a built-in Claude alias list when runtime discovery is empty', () => {
     expect(getCliModelCatalogOptions('claude-agent-sdk')).toEqual([]);
     expect(getCliModelSelectValue('claude-agent-sdk', 'fable')).toBe(CLI_CUSTOM_MODEL_SELECT_VALUE);
@@ -108,12 +94,6 @@ describe('CLI model catalog', () => {
             defaultModel: null,
             keychainEntryPresent: null,
             credentialsFilePresent: null,
-          },
-          grok: {
-            cli: 'missing',
-            path: null,
-            auth: 'unauthenticated',
-            defaultModel: null,
           },
         },
         'codex-sdk'

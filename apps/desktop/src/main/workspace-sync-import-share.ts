@@ -22,7 +22,7 @@ import {
   isImportShareUrl,
   parseImportShareUrl,
   type ParsedImportShareUrl,
-} from './workspace-sync-import-share-url';
+} from './workspace-share-links';
 import {
   DEEP_SHARE_LINEAGE_NOTICE,
   SHARE_LINEAGE_RELATIVE_PATH,

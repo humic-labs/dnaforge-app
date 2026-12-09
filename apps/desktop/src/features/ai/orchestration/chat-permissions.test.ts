@@ -46,7 +46,7 @@ describe('chat permissions', () => {
       chatPermissions({ turns, permissions: { codex: ':danger-full-access' } }, CATALOG).codex
     ).toBe(':danger-full-access');
     expect(chatPermissions({ turns: {} }, CATALOG)).toEqual(BUILT_IN_AGENT_PERMISSIONS);
-    expect(chatPermissions(undefined, CATALOG, { grok: 'auto' }).grok).toBe('auto');
+    expect(chatPermissions(undefined, CATALOG, { claude: 'auto' }).claude).toBe('auto');
   });
 
   it('skips words the installed CLI no longer offers', () => {

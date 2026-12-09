@@ -45,7 +45,6 @@ export function resolveAssistantSendRoute(
     state.assistantRoute?.kind === 'cli' &&
     preferred.kind === 'cli' &&
     preferred.transport === 'claude-agent-sdk' &&
-    !preferred.customHarnessId &&
     (preferred.permissionMode ?? DEFAULT_ASSISTANT_CLI_PERMISSION_MODE) === 'native-cli' &&
     !state.agentDetectError &&
     state.agentDetection?.claudeCode.auth === 'unauthenticated' &&
@@ -56,10 +55,7 @@ export function resolveAssistantSendRoute(
   ) {
     const codex = getDefaultAssistantRouteCandidates(state, hostDescriptors).find(
       ({ selection, availability }) =>
-        selection.kind === 'cli' &&
-        selection.transport === 'codex-sdk' &&
-        !selection.customHarnessId &&
-        availability === 'ready'
+        selection.kind === 'cli' && selection.transport === 'codex-sdk' && availability === 'ready'
     );
     if (codex) {
       return {
@@ -82,7 +78,6 @@ export function isAssistantSendRouteUsable(
 const CLI_VENDOR_LABELS: Record<AgentTransport, string> = {
   'claude-agent-sdk': 'Anthropic',
   'codex-sdk': 'OpenAI',
-  'grok-acp': 'xAI',
 };
 
 function providerLabel(provider: ProviderName): string {

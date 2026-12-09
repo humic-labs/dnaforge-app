@@ -1,5 +1,5 @@
 import { ensureWorkspaceSyncAcceptedPaths } from '../workspace-sync-membership';
-import type { WorkspaceSyncSelectionUpdate } from '../../shared/workspace-sync-selection';
+import type { InvokeActionsOf } from '../../shared/ipc/contract';
 import { handleGroup, mainIpc, sendRendererIpc } from '../../shared/ipc-contract';
 import { organizationRegistryContract } from '../../shared/ipc/organization-registry.contract';
 import { scientificRecoveryContract } from '../../shared/ipc/scientific-recovery.contract';
@@ -36,45 +36,10 @@ import {
   parseWorkspaceSyncSubscriptionId,
   parseWorkspaceUuid,
   workspaceSyncNotImplemented,
-  type WorkspaceSyncAccessListingResult,
-  type WorkspaceSyncCopyShareLinkResult,
-  type WorkspaceSyncDeleteCloudCopyResult,
-  type WorkspaceSyncEnableOptions,
-  type WorkspaceSyncForceSyncResult,
-  type WorkspaceSyncCreateOrganizationRequest,
-  type WorkspaceSyncCreateOrganizationResult,
-  type WorkspaceSyncDeleteOrganizationResult,
-  type WorkspaceSyncUpdateOrganizationRequest,
-  type WorkspaceSyncUpdateOrganizationResult,
-  type WorkspaceSyncInviteRequest,
-  type WorkspaceSyncInviteResult,
-  type WorkspaceSyncMergeConflictResult,
-  type WorkspaceSyncOrgDirectoryResult,
-  type WorkspaceSyncOrganizationAuditResult,
-  type WorkspaceSyncOrganizationProvisioningStatusResult,
-  type WorkspaceSyncOpenOrganizationProvisioningPortalResult,
-  type WorkspaceSyncSetOrganizationProvisioningGroupRoleRequest,
-  type WorkspaceSyncSetOrganizationProvisioningGroupRoleResult,
-  type WorkspaceSyncOrgInviteRequest,
-  type WorkspaceSyncOrgInviteResult,
   type WorkspaceSyncOrgMemberMutationResult,
   type WorkspaceSyncOrgRole,
-  type WorkspaceSyncTransferOrganizationOwnershipResult,
-  type WorkspaceSyncOpenProjectResult,
-  type WorkspaceSyncScientificRecoveryResult,
-  type WorkspaceSyncReconcileResult,
-  type WorkspaceSyncResolveMergeRequest,
-  type WorkspaceSyncOrganizationsResult,
-  type WorkspaceSyncProjectSummary,
-  type WorkspaceSyncHistoryOptions,
-  type WorkspaceSyncVersionHistory,
-  type WorkspaceSyncResolveConflictResult,
-  type WorkspaceSyncRevokeInviteResult,
-  type WorkspaceSyncSetAccessRequest,
-  type WorkspaceSyncSetAccessResult,
-  type WorkspaceSyncSetEnabledResult,
-  type WorkspaceSyncUploadPreviewResult,
 } from '../../shared/workspace-sync-ipc';
+import { unavailableOrganizationActions } from '../../shared/unavailable-organization-actions';
 import {
   createWorkspaceSyncStatusPublisher,
   type WorkspaceSyncStatusPublisher,
@@ -95,103 +60,16 @@ import { managedRootDir } from './workspace-git';
 import { recoverScientificCloudDrafts } from '../scientific-cloud-recovery-actions';
 import { cloudSyncContract } from '../../shared/ipc/cloud-sync.contract';
 
-export interface WorkspaceSyncActionHandlers extends OrganizationRegistryActionHandlers {
-  setEnabled(
-    workspaceUuid: string,
-    enabled: boolean,
-    options?: WorkspaceSyncEnableOptions
-  ): Promise<WorkspaceSyncSetEnabledResult>;
-  forceSync(workspaceUuid: string): Promise<WorkspaceSyncForceSyncResult>;
-
-  listOrganizations(): Promise<WorkspaceSyncOrganizationsResult>;
-  createOrganization(
-    request: WorkspaceSyncCreateOrganizationRequest
-  ): Promise<WorkspaceSyncCreateOrganizationResult>;
-  updateOrganization(
-    orgId: string,
-    request: WorkspaceSyncUpdateOrganizationRequest
-  ): Promise<WorkspaceSyncUpdateOrganizationResult>;
-  deleteOrganization(orgId: string): Promise<WorkspaceSyncDeleteOrganizationResult>;
-  listOrganizationDirectory(orgId: string): Promise<WorkspaceSyncOrgDirectoryResult>;
-  getOrganizationProvisioningStatus(
-    orgId: string
-  ): Promise<WorkspaceSyncOrganizationProvisioningStatusResult>;
-  openOrganizationProvisioningPortal(
-    orgId: string
-  ): Promise<WorkspaceSyncOpenOrganizationProvisioningPortalResult>;
-  setOrganizationProvisioningGroupRole(
-    orgId: string,
-    request: WorkspaceSyncSetOrganizationProvisioningGroupRoleRequest
-  ): Promise<WorkspaceSyncSetOrganizationProvisioningGroupRoleResult>;
-  listOrganizationAudit(
-    orgId: string,
-    type?: string
-  ): Promise<WorkspaceSyncOrganizationAuditResult>;
-  inviteOrganizationMember(
-    orgId: string,
-    request: WorkspaceSyncOrgInviteRequest
-  ): Promise<WorkspaceSyncOrgInviteResult>;
-  resendOrganizationInvite(orgId: string, inviteId: string): Promise<WorkspaceSyncOrgInviteResult>;
-  revokeOrganizationInvite(
-    orgId: string,
-    inviteId: string
-  ): Promise<WorkspaceSyncRevokeInviteResult>;
+export interface WorkspaceSyncActionHandlers
+  extends
+    Omit<InvokeActionsOf<typeof cloudSyncContract>, 'getStatus' | 'changeOrganizationMemberRole'>,
+    InvokeActionsOf<typeof scientificRecoveryContract>,
+    OrganizationRegistryActionHandlers {
   changeOrganizationMemberRole(
     orgId: string,
     accountId: string,
     roleId: WorkspaceSyncOrgRole
   ): Promise<WorkspaceSyncOrgMemberMutationResult>;
-  removeOrganizationMember(
-    orgId: string,
-    accountId: string
-  ): Promise<WorkspaceSyncOrgMemberMutationResult>;
-  transferOrganizationOwnership(
-    orgId: string,
-    accountId: string
-  ): Promise<WorkspaceSyncTransferOrganizationOwnershipResult>;
-  listAccess(workspaceUuid: string): Promise<WorkspaceSyncAccessListingResult>;
-  setAccess(
-    workspaceUuid: string,
-    request: WorkspaceSyncSetAccessRequest
-  ): Promise<WorkspaceSyncSetAccessResult>;
-  inviteCollaborator(
-    workspaceUuid: string,
-    request: WorkspaceSyncInviteRequest
-  ): Promise<WorkspaceSyncInviteResult>;
-  revokeInvite(workspaceUuid: string, inviteId: string): Promise<WorkspaceSyncRevokeInviteResult>;
-  resendInvite(workspaceUuid: string, inviteId: string): Promise<WorkspaceSyncInviteResult>;
-
-  reconcile(workspaceUuid: string): Promise<WorkspaceSyncReconcileResult>;
-  getMergeConflict(workspaceUuid: string): Promise<WorkspaceSyncMergeConflictResult>;
-  resolveMergeConflict(
-    workspaceUuid: string,
-    request: WorkspaceSyncResolveMergeRequest
-  ): Promise<WorkspaceSyncReconcileResult>;
-  copyShareLink(workspaceUuid: string): Promise<WorkspaceSyncCopyShareLinkResult>;
-  listSyncedProjects(): Promise<WorkspaceSyncProjectSummary[]>;
-  listWorkspaceHistory(
-    remoteWorkspaceId: string,
-    options?: WorkspaceSyncHistoryOptions
-  ): Promise<WorkspaceSyncVersionHistory>;
-  openSyncedProject(remoteWorkspaceId: string): Promise<WorkspaceSyncOpenProjectResult>;
-  recoverScientificDrafts(
-    workspaceUuid: string,
-    candidateId: string
-  ): Promise<WorkspaceSyncScientificRecoveryResult>;
-  resolveConflict(
-    workspaceUuid: string,
-    resolution: 'keep_local' | 'use_remote'
-  ): Promise<WorkspaceSyncResolveConflictResult>;
-  deleteCloudCopy(workspaceUuid: string): Promise<WorkspaceSyncDeleteCloudCopyResult>;
-  updateSelection(
-    workspaceUuid: string,
-    request: WorkspaceSyncSelectionUpdate,
-    options?: WorkspaceSyncEnableOptions
-  ): Promise<WorkspaceSyncUploadPreviewResult>;
-  previewUpload(
-    workspaceUuid: string,
-    options?: WorkspaceSyncEnableOptions
-  ): Promise<WorkspaceSyncUploadPreviewResult>;
 }
 
 export interface RegisterWorkspaceSyncHandlersDeps {
@@ -202,51 +80,7 @@ export interface RegisterWorkspaceSyncHandlersDeps {
 const defaultActions: WorkspaceSyncActionHandlers = {
   setEnabled: async () => workspaceSyncNotImplemented('setEnabled'),
   forceSync: async () => workspaceSyncNotImplemented('forceSync'),
-  listOrganizations: async () => workspaceSyncNotImplemented('listOrganizations'),
-  createOrganization: async () => workspaceSyncNotImplemented('createOrganization'),
-  updateOrganization: async () => workspaceSyncNotImplemented('updateOrganization'),
-  deleteOrganization: async () => workspaceSyncNotImplemented('deleteOrganization'),
-  listOrganizationDirectory: async () => workspaceSyncNotImplemented('listOrganizationDirectory'),
-  getOrganizationProvisioningStatus: async () =>
-    workspaceSyncNotImplemented('getOrganizationProvisioningStatus'),
-  openOrganizationProvisioningPortal: async () =>
-    workspaceSyncNotImplemented('openOrganizationProvisioningPortal'),
-  setOrganizationProvisioningGroupRole: async () =>
-    workspaceSyncNotImplemented('setOrganizationProvisioningGroupRole'),
-  listOrganizationAudit: async () => workspaceSyncNotImplemented('listOrganizationAudit'),
-  inviteOrganizationMember: async () => workspaceSyncNotImplemented('inviteOrganizationMember'),
-  resendOrganizationInvite: async () => workspaceSyncNotImplemented('resendOrganizationInvite'),
-  revokeOrganizationInvite: async () => workspaceSyncNotImplemented('revokeOrganizationInvite'),
-  changeOrganizationMemberRole: async () =>
-    workspaceSyncNotImplemented('changeOrganizationMemberRole'),
-  removeOrganizationMember: async () => workspaceSyncNotImplemented('removeOrganizationMember'),
-  transferOrganizationOwnership: async () =>
-    workspaceSyncNotImplemented('transferOrganizationOwnership'),
-  prepareOrganizationRegistryClaim: async () =>
-    workspaceSyncNotImplemented('prepareOrganizationRegistryClaim'),
-  claimOrganizationRegistryEntity: async () =>
-    workspaceSyncNotImplemented('claimOrganizationRegistryEntity'),
-  listCachedOrganizationRegistries: async () =>
-    workspaceSyncNotImplemented('listCachedOrganizationRegistries'),
-  getOrganizationRegistry: async () => workspaceSyncNotImplemented('getOrganizationRegistry'),
-  getOrganizationRegistryRecordSyncStatus: async () =>
-    workspaceSyncNotImplemented('getOrganizationRegistryRecordSyncStatus'),
-  getOrganizationRegistrySavedRecordReview: async () =>
-    workspaceSyncNotImplemented('getOrganizationRegistrySavedRecordReview'),
-  resolveOrganizationRegistrySavedRecord: async () =>
-    workspaceSyncNotImplemented('resolveOrganizationRegistrySavedRecord'),
-  getOrganizationRegistryRecordDetails: async () =>
-    workspaceSyncNotImplemented('getOrganizationRegistryRecordDetails'),
-  syncOrganizationRegistry: async () => workspaceSyncNotImplemented('syncOrganizationRegistry'),
-  mutateOrganizationRegistry: async () => workspaceSyncNotImplemented('mutateOrganizationRegistry'),
-  configureOrganizationRegistry: async () =>
-    workspaceSyncNotImplemented('configureOrganizationRegistry'),
-  getOrganizationRegistrySyncHealth: async () =>
-    workspaceSyncNotImplemented('getOrganizationRegistrySyncHealth'),
-  getOrganizationDeletionImpact: async () =>
-    workspaceSyncNotImplemented('getOrganizationDeletionImpact'),
-  resolveOrganizationRegistryConflict: async () =>
-    workspaceSyncNotImplemented('resolveOrganizationRegistryConflict'),
+  ...unavailableOrganizationActions,
   listAccess: async () => workspaceSyncNotImplemented('listAccess'),
   setAccess: async () => workspaceSyncNotImplemented('setAccess'),
   inviteCollaborator: async () => workspaceSyncNotImplemented('inviteCollaborator'),

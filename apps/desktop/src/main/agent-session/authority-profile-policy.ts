@@ -5,9 +5,6 @@ import {
   CODEX_APP_SUPERVISED_PROFILE_ID,
   CODEX_AUTHORITY_PROFILES,
   CODEX_NATIVE_WORKSPACE_WRITE_PROFILE_ID,
-  GROK_APP_SUPERVISED_PROFILE_ID,
-  GROK_AUTHORITY_PROFILES,
-  GROK_NATIVE_WORKSPACE_WRITE_PROFILE_ID,
 } from './authority-profile';
 import type {
   AgentProvider,
@@ -75,12 +72,11 @@ const START_BLOCKER_CODES: ReadonlySet<ProviderBlockerCode> = new Set([
 
 export function getProviderAuthorityProfiles(provider: AgentProvider): ProviderAuthorityProfile[] {
   if (provider === 'codex-sdk') return [...CODEX_AUTHORITY_PROFILES];
-  if (provider === 'grok-acp') return [...GROK_AUTHORITY_PROFILES];
   return [...CLAUDE_AUTHORITY_PROFILES];
 }
 
 export function getAllProviderAuthorityProfiles(): ProviderAuthorityProfile[] {
-  return [...CODEX_AUTHORITY_PROFILES, ...CLAUDE_AUTHORITY_PROFILES, ...GROK_AUTHORITY_PROFILES];
+  return [...CODEX_AUTHORITY_PROFILES, ...CLAUDE_AUTHORITY_PROFILES];
 }
 
 export function validateAuthorityProfileShape(profile: ProviderAuthorityProfile): string[] {
@@ -157,11 +153,6 @@ export function resolveLegacyAuthorityProfileId(input: {
     return input.permissionMode === 'app-supervised'
       ? CODEX_APP_SUPERVISED_PROFILE_ID
       : CODEX_NATIVE_WORKSPACE_WRITE_PROFILE_ID;
-  }
-  if (input.provider === 'grok-acp') {
-    return input.permissionMode === 'app-supervised'
-      ? GROK_APP_SUPERVISED_PROFILE_ID
-      : GROK_NATIVE_WORKSPACE_WRITE_PROFILE_ID;
   }
   return input.permissionMode === 'app-supervised'
     ? CLAUDE_APP_SUPERVISED_PROFILE_ID

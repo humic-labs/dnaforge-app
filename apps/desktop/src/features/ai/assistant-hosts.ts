@@ -8,7 +8,6 @@ import type { CliPermissionMode } from '../../shared/agent-authority';
 import { AGENT_TRANSPORT_LABELS } from './agent-cli-labels';
 import { getAllProviderMetas, type ProviderName } from './providers';
 import type { HostedRouteReadiness } from './hosted-gateway';
-import { isValidCustomCliHarnessId } from './custom-cli-harnesses';
 
 export type AssistantHostId = string;
 
@@ -37,7 +36,6 @@ export type AssistantHostRouteSelection =
       kind: 'cli';
       transport: AgentTransport;
       permissionMode?: CliPermissionMode;
-      customHarnessId?: string;
     }
   | { kind: 'hosted'; tier: 'auto' | 'deep' };
 
@@ -121,20 +119,13 @@ function createCliSelectionRestorer(transport: AgentTransport): RestoreAssistant
   return (candidate) => {
     const value = asRecord(candidate);
     if (!value || value.kind !== 'cli' || value.transport !== transport) return null;
+    if (value.customHarnessId !== undefined) return null;
     const permissionMode = value.permissionMode ?? DEFAULT_ASSISTANT_CLI_PERMISSION_MODE;
     if (permissionMode !== 'native-cli' && permissionMode !== 'app-supervised') return null;
-    const customHarnessId =
-      value.customHarnessId === undefined
-        ? undefined
-        : isValidCustomCliHarnessId(value.customHarnessId)
-          ? value.customHarnessId
-          : null;
-    if (customHarnessId === null) return null;
     return {
       kind: 'cli',
       transport,
       permissionMode,
-      ...(customHarnessId ? { customHarnessId } : {}),
     };
   };
 }
@@ -239,26 +230,6 @@ const CORE_ASSISTANT_HOST_DESCRIPTORS = [
     target: { kind: 'cli', transport: 'claude-agent-sdk' },
     createSelection: createCliSelection('claude-agent-sdk'),
     restoreSelection: createCliSelectionRestorer('claude-agent-sdk'),
-    executor: 'cli',
-    capabilities: {
-      modelSelection: 'dynamic',
-      supportsEffort: true,
-      supportsPermissionMode: false,
-      supportsToolCalls: true,
-      supportsFileWrites: true,
-    },
-  },
-  {
-    id: 'grok-cli',
-    kind: 'cli-agent',
-    label: AGENT_TRANSPORT_LABELS['grok-acp'],
-    detail: userMessage('assistant.host.cli'),
-    description:
-      'Uses your local Grok login through the official ACP backend with DNAForge app tools.',
-    optionCategory: 'cli',
-    target: { kind: 'cli', transport: 'grok-acp' },
-    createSelection: createCliSelection('grok-acp'),
-    restoreSelection: createCliSelectionRestorer('grok-acp'),
     executor: 'cli',
     capabilities: {
       modelSelection: 'dynamic',

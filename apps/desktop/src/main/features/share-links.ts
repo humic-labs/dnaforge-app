@@ -19,20 +19,14 @@ import {
 } from '../workspace-sync-import-share';
 import { createDesktopSyncClient } from '../desktop-sync-client';
 import { assertCommittedDatabaseReadAllowed } from '../workspace-sync-database-fence';
+import { PendingDesktopLink } from '../desktop-link';
 import {
-  PendingImportShareUrl,
   isImportShareUrl,
   parseImportShareUrl,
-} from '../workspace-sync-import-share-url';
-import {
-  PendingOpenOrganizationsUrl,
   isOpenOrganizationsUrl,
-} from '../workspace-sync-open-organizations-url';
-import {
-  PendingOpenSharedProjectUrl,
   isOpenSharedProjectUrl,
   parseOpenSharedProjectUrl,
-} from '../workspace-sync-open-shared-project-url';
+} from '../workspace-share-links';
 import type { MainFeature, MainFeatureContext } from './main-feature';
 
 function focusMainWindow(context: MainFeatureContext): void {
@@ -40,11 +34,11 @@ function focusMainWindow(context: MainFeatureContext): void {
 }
 
 export function createShareLinksFeature(): MainFeature {
-  const pendingImportShareUrl = new PendingImportShareUrl();
+  const pendingImportShareUrl = new PendingDesktopLink(isImportShareUrl);
   let importShareRunning = false;
-  const pendingOpenSharedProjectUrl = new PendingOpenSharedProjectUrl();
+  const pendingOpenSharedProjectUrl = new PendingDesktopLink(isOpenSharedProjectUrl);
   let openSharedProjectRunning = false;
-  const pendingOpenOrganizationsUrl = new PendingOpenOrganizationsUrl();
+  const pendingOpenOrganizationsUrl = new PendingDesktopLink(isOpenOrganizationsUrl);
 
   function handleOpenOrganizationsUrl(url: string, context: MainFeatureContext): void {
     if (!isOpenOrganizationsUrl(url)) return;

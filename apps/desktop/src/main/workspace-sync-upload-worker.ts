@@ -112,7 +112,6 @@ import {
   deleteWorkspaceSyncUploadSnapshot,
   deleteWorkspaceSyncUploadSnapshotsForWorkspace,
   readWorkspaceSyncUploadSnapshot,
-  readWorkspaceSyncUploadCapture,
   recordWorkspaceSyncUploadSnapshot,
   recordWorkspaceSyncUploadCapture,
   ensureWorkspaceSyncRecoveryCandidateIntent,
@@ -1412,14 +1411,6 @@ export class WorkspaceSyncUploadWorker {
     binding: WorkspaceBindingRow,
     jobId: string
   ): WorkspaceSyncUploadSnapshot | null {
-    const capture = readWorkspaceSyncUploadCapture(this.db, {
-      jobId,
-      workspaceId: binding.workspace_id,
-      workspaceUuid: binding.workspace_uuid,
-      repoPath: binding.workspace_path,
-      root: this.deps.uploadSnapshotRoot,
-    });
-    if (capture) return capture;
     return readWorkspaceSyncUploadSnapshot(this.db, {
       jobId,
       workspaceId: binding.workspace_id,

@@ -6,7 +6,7 @@ import {
   type AgentInteractionCell,
 } from './agent-interaction-matrix';
 
-const PROVIDERS = ['claude-agent-sdk', 'codex-sdk', 'grok-acp'] as const;
+const PROVIDERS = ['claude-agent-sdk', 'codex-sdk'] as const;
 
 function requiresException(cell: AgentInteractionCell): boolean {
   return cell.agentSupport !== 'not-advertised' && (cell.bridge !== 'full' || cell.ui !== 'full');
@@ -86,16 +86,5 @@ describe('agent interaction capability matrix', () => {
       full('output.structured', provider);
     }
     full('command.slash', 'claude-agent-sdk');
-    full('command.slash', 'grok-acp');
-  });
-
-  it('records Grok commands as runtime-discovered ACP metadata', () => {
-    expect(AGENT_INTERACTION_MATRIX['command.slash'].providers['grok-acp']).toMatchObject({
-      agentSupport: 'native',
-      evidence: {
-        source: 'grok-acp-runtime-meta',
-        token: 'availableCommands',
-      },
-    });
   });
 });

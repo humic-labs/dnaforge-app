@@ -55,15 +55,6 @@ function authFromProvider(
       raw: detection,
     };
   }
-  if (provider === 'grok-acp') {
-    return {
-      provider,
-      cliInstalled: detection.grok.cli === 'installed',
-      auth: detection.grok.cli === 'missing' ? 'missing' : detection.grok.auth,
-      binaryPath: detection.grok.path,
-      raw: detection,
-    };
-  }
 
   return {
     provider,
@@ -84,13 +75,6 @@ function versionStamp(
       sdkVersion: versions.codexSdkVersion,
       cliVersion: versions.codexCliVersion ?? null,
       binaryPath: detection.codex.path,
-    };
-  }
-  if (provider === 'grok-acp') {
-    return {
-      sdkVersion: versions.grokAcpSdkVersion,
-      cliVersion: versions.grokCliVersion ?? null,
-      binaryPath: detection.grok.path,
     };
   }
   return {
@@ -243,49 +227,6 @@ export class ClaudeProviderDescriptor extends BaseProviderDescriptor {
   }
 }
 
-export class GrokProviderDescriptor extends BaseProviderDescriptor {
-  constructor(deps: ProviderDescriptorDependencies = defaultDependencies) {
-    super('grok-acp', deps);
-  }
-
-  async describeCapabilities(): Promise<ProviderCapabilityReport> {
-    const base = await this.baseCapabilityReport();
-    return {
-      ...base,
-      activity: {
-        publicReasoningSummary: support('supported', 'declared'),
-        commandEvents: support('supported', 'declared'),
-        fileEvents: support('supported', 'declared'),
-        permissionEvents: support('supported', 'declared', [
-          'ACP permission and elicitation requests use the shared inline host.',
-        ]),
-        unknownEventFallback: 'required',
-      },
-      cancellation: {
-        modelStop: support('supported', 'declared', ['ACP session/cancel is sent on Stop.']),
-        activeToolStop: 'supported',
-        childReaping: support('unknown', 'unverified', [
-          'ACP cancellation is implemented; transitive child reaping needs live proof.',
-        ]),
-      },
-      workspace: {
-        cwd: bool(true, 'declared'),
-        additionalRoots: bool(false, 'declared', [
-          'The ACP session receives one selected workspace cwd and no additional roots.',
-        ]),
-        providerSandboxModes: ['dontAsk', 'default'],
-      },
-      mcp: {
-        stdioServer: bool(true, 'declared'),
-        toolAllowlist: bool(true, 'declared', [
-          'The app supplies only the DNAForge MCP server in session/new and session/load.',
-        ]),
-        perTurnCorrelation: bool(true, 'declared'),
-      },
-    };
-  }
-}
-
 export function createCodexProviderDescriptor(deps?: ProviderDescriptorDependencies) {
   return new CodexProviderDescriptor(deps);
 }
@@ -294,16 +235,8 @@ export function createClaudeProviderDescriptor(deps?: ProviderDescriptorDependen
   return new ClaudeProviderDescriptor(deps);
 }
 
-export function createGrokProviderDescriptor(deps?: ProviderDescriptorDependencies) {
-  return new GrokProviderDescriptor(deps);
-}
-
 export function createProviderDescriptors(deps?: ProviderDescriptorDependencies) {
-  return [
-    createCodexProviderDescriptor(deps),
-    createClaudeProviderDescriptor(deps),
-    createGrokProviderDescriptor(deps),
-  ] as const;
+  return [createCodexProviderDescriptor(deps), createClaudeProviderDescriptor(deps)] as const;
 }
 
 export function getDescriptorAuthorityProfile(

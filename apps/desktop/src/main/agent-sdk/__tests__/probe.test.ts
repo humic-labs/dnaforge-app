@@ -29,13 +29,6 @@ const installedDetection: AgentSdkDetection = {
     authMode: 'chatgpt',
     authFilePresent: true,
   },
-  grok: {
-    cli: 'installed',
-    path: '/usr/local/bin/grok',
-    auth: 'authenticated',
-    defaultModel: 'grok-4.6',
-    availableModels: ['grok-4.6', 'grok-4.5'],
-  },
 };
 
 const baseProbe: ProviderProbeInput = {
@@ -154,14 +147,12 @@ describe('provider permission/stop probe contract', () => {
     const rows = buildStaticProviderProbeMatrix(installedDetection, {
       codexSdkVersion: '0.133.0',
       claudeSdkVersion: '0.3.150',
-      grokAcpSdkVersion: '1.4.0',
       codexCliVersion: 'codex 1.0.0',
       claudeCliVersion: 'claude 2.0.0',
-      grokCliVersion: 'grok 1.0.13',
     });
 
-    expect(rows).toHaveLength(3);
-    expect(rows.map((row) => row.transport)).toEqual(['codex-sdk', 'claude-agent-sdk', 'grok-acp']);
+    expect(rows).toHaveLength(2);
+    expect(rows.map((row) => row.transport)).toEqual(['codex-sdk', 'claude-agent-sdk']);
     expect(rows[0]).toMatchObject({
       transport: 'codex-sdk',
       releaseMode: 'dev_only',
@@ -188,22 +179,6 @@ describe('provider permission/stop probe contract', () => {
         userVisibleStopState: 'stop_requested',
       },
     });
-    expect(rows[2]).toMatchObject({
-      transport: 'grok-acp',
-      releaseMode: 'dev_only',
-      sdkVersion: '1.4.0',
-      cliVersion: 'grok 1.0.13',
-      permission: {
-        mode: 'interactive',
-        promptSurface: 'supported',
-      },
-      stop: {
-        modelStream: 'supported',
-        providerTool: 'supported',
-        childProcessReaping: 'unknown',
-        userVisibleStopState: 'stop_requested',
-      },
-    });
   });
 
   it('resolves provider SDK versions through an injectable package resolver', async () => {
@@ -211,13 +186,11 @@ describe('provider permission/stop probe contract', () => {
       getProviderSdkVersions(async (packageName) => {
         if (packageName === '@openai/codex-sdk') return '0.133.0';
         if (packageName === '@anthropic-ai/claude-agent-sdk') return '0.3.150';
-        if (packageName === '@agentclientprotocol/sdk') return '1.4.0';
         return null;
       })
     ).resolves.toEqual({
       codexSdkVersion: '0.133.0',
       claudeSdkVersion: '0.3.150',
-      grokAcpSdkVersion: '1.4.0',
     });
   });
 
@@ -227,7 +200,6 @@ describe('provider permission/stop probe contract', () => {
     const detectionWithoutCliPaths: AgentSdkDetection = {
       claudeCode: { ...installedDetection.claudeCode, path: null },
       codex: { ...installedDetection.codex, path: null },
-      grok: { ...installedDetection.grok, path: null },
     };
 
     await getProviderProbeVersions(detectionWithoutCliPaths);

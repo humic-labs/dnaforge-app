@@ -82,7 +82,6 @@ import {
   type ValidatedNotebookSyncMember,
   type ValidatedNotebookSyncPackage,
 } from './notebook-sync-package';
-
 import { withActiveFilesystemWork } from './active-filesystem-work';
 import {
   assertScientificCloudTransferSupported,
@@ -213,12 +212,7 @@ interface CollectState {
   packageQuotaError?: WorkspaceSyncSnapshotError;
 }
 
-interface CollectOptions {
-  directStorage?: boolean;
-  previewOnly?: boolean;
-  captureSources?: boolean;
-  manifestOnly?: boolean;
-}
+type CollectionMode = 'embedded-bundle' | 'blob-bundle' | 'upload-manifest' | 'preview';
 
 export interface WorkspaceSyncUploadPreviewFile {
   relativePath: string;
@@ -654,41 +648,7 @@ async function prepareWorkspaceSyncUploadCaptureFiles(
   directory?: string
 ) {
   assertScientificCloudTransferSupported(db, workspace.id, input.scientificHistoryFormat);
-  const { assertNativeCatalogRecordPublicationsSettled } =
-    await import('./native-catalog-record-mutations');
-  assertNativeCatalogRecordPublicationsSettled(db, workspace.path);
-  await assertWorkspaceMigrationActionsSettled(workspace.path);
-  const limits = input.storagePolicy
-    ? workspaceSyncStoragePolicyLimits(input.storagePolicy)
-    : WORKSPACE_SYNC_MANIFEST_READ_LIMITS;
-
-  if (input.prepareProjection !== false) {
-    assertScientificCloudTransferSupported(db, workspace.id, input.scientificHistoryFormat);
-  }
-
-  const state: CollectState = {
-    membership: await readWorkspaceSyncMembership(db, {
-      workspaceUuid: input.workspaceUuid,
-      repoPath: workspace.path,
-    }),
-    excludedFiles: [],
-    files: [],
-    manifestResources: [],
-    sourceFilePaths: new Map(),
-    excludedSummary: emptyExcludedSummary(),
-    unsupportedLeafPaths: input.scientificHistoryFormat === 1 ? new Map() : undefined,
-    includedBytes: 0,
-    handledAbsolutePaths: new Set(),
-    notebookPackageRootsById: new Map(),
-    notebookPackageRoots: new Set(),
-    sequencePackageRootsById: new Map(),
-  };
-
-  await collectWorkspaceFiles(workspace.path, workspace.path, state, limits, {
-    previewOnly: true,
-    captureSources: true,
-    manifestOnly: true,
-  });
+  const { state, limits } = await collectSyncWorkspace(db, workspace, input, 'upload-manifest');
   let scientific: Awaited<ReturnType<typeof captureScientificWorkspaceCloudHistory>> | undefined;
   if (input.scientificHistoryFormat === 1 && hasRetainedScientificAuthority(db, workspace.id)) {
     if (!input.mutationLease)
@@ -827,41 +787,12 @@ async function buildWorkspaceSyncSnapshotLocked(
   workspace: WorkspaceRow
 ): Promise<WorkspaceSyncSnapshot> {
   assertScientificCloudTransferSupported(db, workspace.id);
-  const { assertNativeCatalogRecordPublicationsSettled } =
-    await import('./native-catalog-record-mutations');
-  assertNativeCatalogRecordPublicationsSettled(db, workspace.path);
-  await assertWorkspaceMigrationActionsSettled(workspace.path);
-  const limits = input.directStorage
-    ? input.storagePolicy
-      ? workspaceSyncStoragePolicyLimits(input.storagePolicy)
-      : WORKSPACE_SYNC_MANIFEST_READ_LIMITS
-    : resolveWorkspaceSyncBundleLimits();
-
-  if (input.prepareProjection !== false) {
-    assertScientificCloudTransferSupported(db, workspace.id);
-  }
-
-  const state: CollectState = {
-    membership: await readWorkspaceSyncMembership(db, {
-      workspaceUuid: input.workspaceUuid,
-      repoPath: workspace.path,
-    }),
-    excludedFiles: [],
-    files: [],
-    manifestResources: [],
-    sourceFilePaths: new Map(),
-    excludedSummary: emptyExcludedSummary(),
-    includedBytes: 0,
-    handledAbsolutePaths: new Set(),
-    notebookPackageRootsById: new Map(),
-    notebookPackageRoots: new Set(),
-    sequencePackageRootsById: new Map(),
-  };
-
-  await collectWorkspaceFiles(workspace.path, workspace.path, state, limits, {
-    directStorage: input.directStorage,
-  });
-
+  const { state, limits } = await collectSyncWorkspace(
+    db,
+    workspace,
+    input,
+    input.directStorage ? 'blob-bundle' : 'embedded-bundle'
+  );
   if (input.directStorage && input.storagePolicy) {
     await assertStoragePolicyPreservesAcceptedFiles(
       db,
@@ -1100,36 +1031,7 @@ async function collectWorkspaceSyncUploadPreview(
   },
   workspace: WorkspaceRow
 ): Promise<WorkspaceSyncUploadPreview> {
-  const { assertNativeCatalogRecordPublicationsSettled } =
-    await import('./native-catalog-record-mutations');
-  assertNativeCatalogRecordPublicationsSettled(db, workspace.path);
-  await assertWorkspaceMigrationActionsSettled(workspace.path);
-  const limits = input.storagePolicy
-    ? workspaceSyncStoragePolicyLimits(input.storagePolicy)
-    : WORKSPACE_SYNC_MANIFEST_READ_LIMITS;
-  assertScientificCloudTransferSupported(db, workspace.id, input.scientificHistoryFormat);
-
-  const state: CollectState = {
-    membership: await readWorkspaceSyncMembership(db, {
-      workspaceUuid: input.workspaceUuid,
-      repoPath: workspace.path,
-    }),
-    excludedFiles: [],
-    files: [],
-    manifestResources: [],
-    sourceFilePaths: new Map(),
-    excludedSummary: emptyExcludedSummary(),
-    unsupportedLeafPaths: input.scientificHistoryFormat === 1 ? new Map() : undefined,
-    includedBytes: 0,
-    handledAbsolutePaths: new Set(),
-    notebookPackageRootsById: new Map(),
-    notebookPackageRoots: new Set(),
-    sequencePackageRootsById: new Map(),
-  };
-  await collectWorkspaceFiles(workspace.path, workspace.path, state, limits, {
-    previewOnly: true,
-    manifestOnly: true,
-  });
+  const { state, limits } = await collectSyncWorkspace(db, workspace, input, 'preview');
   if (input.scientificHistoryFormat === 1 && hasRetainedScientificAuthority(db, workspace.id)) {
     const { graph, head } = new ScientificObjectStore(db, workspace.id).read();
     await admitScientificCurrentFiles(
@@ -1204,17 +1106,63 @@ function selectManagedWorkspace(db: Database.Database, workspaceUuid: string): W
   return workspace;
 }
 
+async function collectSyncWorkspace(
+  db: Database.Database,
+  workspace: WorkspaceRow,
+  input: Pick<
+    BuildWorkspaceSyncSnapshotInput,
+    'workspaceUuid' | 'storagePolicy' | 'prepareProjection' | 'scientificHistoryFormat'
+  >,
+  mode: CollectionMode
+) {
+  const { assertNativeCatalogRecordPublicationsSettled } =
+    await import('./native-catalog-record-mutations');
+  assertNativeCatalogRecordPublicationsSettled(db, workspace.path);
+  await assertWorkspaceMigrationActionsSettled(workspace.path);
+  const limits =
+    mode === 'embedded-bundle'
+      ? resolveWorkspaceSyncBundleLimits()
+      : input.storagePolicy
+        ? workspaceSyncStoragePolicyLimits(input.storagePolicy)
+        : WORKSPACE_SYNC_MANIFEST_READ_LIMITS;
+  const scientificHistoryFormat =
+    mode === 'upload-manifest' || mode === 'preview' ? input.scientificHistoryFormat : undefined;
+  if (mode === 'preview' || input.prepareProjection !== false) {
+    assertScientificCloudTransferSupported(db, workspace.id, scientificHistoryFormat);
+  }
+
+  const state: CollectState = {
+    membership: await readWorkspaceSyncMembership(db, {
+      workspaceUuid: input.workspaceUuid,
+      repoPath: workspace.path,
+    }),
+    excludedFiles: [],
+    files: [],
+    manifestResources: [],
+    sourceFilePaths: new Map(),
+    excludedSummary: emptyExcludedSummary(),
+    unsupportedLeafPaths: scientificHistoryFormat === 1 ? new Map() : undefined,
+    includedBytes: 0,
+    handledAbsolutePaths: new Set(),
+    notebookPackageRootsById: new Map(),
+    notebookPackageRoots: new Set(),
+    sequencePackageRootsById: new Map(),
+  };
+  await collectWorkspaceFiles(workspace.path, workspace.path, state, limits, mode);
+  return { state, limits };
+}
+
 async function collectWorkspaceFiles(
   rootPath: string,
   currentPath: string,
   state: CollectState,
   limits: ShareBundleLimits,
-  options: CollectOptions = {}
+  mode: CollectionMode
 ): Promise<void> {
   const entries = await readdir(currentPath, { withFileTypes: true });
   const forgeDirectory = entries.find((entry) => entry.isDirectory() && entry.name === '.forge');
   if (forgeDirectory) {
-    await collectValidatedForgeMarkers(rootPath, currentPath, state, limits, options);
+    await collectValidatedForgeMarkers(rootPath, currentPath, state, limits, mode);
   }
   for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
     if (entry.isDirectory() && SYNC_SKIP_DIRS.has(entry.name)) continue;
@@ -1252,11 +1200,11 @@ async function collectWorkspaceFiles(
       if (entry.name === '.forge') {
         continue;
       }
-      await collectWorkspaceFiles(rootPath, absolutePath, state, limits, options);
+      await collectWorkspaceFiles(rootPath, absolutePath, state, limits, mode);
       continue;
     }
     if (!entry.isFile()) continue;
-    await collectWorkspaceFile(rootPath, absolutePath, entry.name, state, limits, options);
+    await collectWorkspaceFile(rootPath, absolutePath, entry.name, state, limits, mode);
   }
 }
 
@@ -1265,7 +1213,7 @@ async function collectValidatedForgeMarkers(
   packageRoot: string,
   state: CollectState,
   limits: ShareBundleLimits,
-  options: CollectOptions
+  mode: CollectionMode
 ): Promise<void> {
   const forgeRoot = join(packageRoot, '.forge');
   const maxParsedMemberBytes = Math.min(
@@ -1296,7 +1244,7 @@ async function collectValidatedForgeMarkers(
         basename(manifestPath),
         state,
         limits,
-        options
+        mode
       );
       if (!included)
         throw new WorkspaceSyncSnapshotError(
@@ -1335,7 +1283,7 @@ async function collectValidatedForgeMarkers(
         document,
         state,
         limits,
-        options
+        mode
       );
     } else {
       await collectWorkspaceFile(
@@ -1344,7 +1292,7 @@ async function collectValidatedForgeMarkers(
         SEQUENCE_PACKAGE_META_NAME,
         state,
         limits,
-        options
+        mode
       );
     }
   } catch (error) {
@@ -1363,7 +1311,7 @@ async function collectValidatedForgeMarkers(
       maxTotalBytes: limits.maxBundleBytes,
     });
     if (notebookPackage) {
-      await collectNotebookPackage(rootPath, notebookPackage, state, limits, options);
+      await collectNotebookPackage(rootPath, notebookPackage, state, limits, mode);
     }
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
@@ -1392,7 +1340,7 @@ async function collectSequencePackage(
   document: SequencePackageDocument,
   state: CollectState,
   limits: ShareBundleLimits,
-  options: CollectOptions
+  mode: CollectionMode
 ): Promise<void> {
   const packageRootRelative = normalizeRelativePath(relative(rootPath, packageRoot));
   if (!packageRootRelative || !isSafeRelativePath(packageRootRelative)) {
@@ -1465,7 +1413,7 @@ async function collectSequencePackage(
             }
           : classification;
     if (portableClassification.action === 'exclude') {
-      if (!options.previewOnly || options.captureSources)
+      if (mode !== 'preview')
         deferSequencePackageQuotaError(
           state,
           packageRoot,
@@ -1500,7 +1448,7 @@ async function collectSequencePackage(
     state.files.length + state.manifestResources.length + candidates.length > limits.maxFiles ||
     state.includedBytes + packageBytes > limits.maxBundleBytes
   ) {
-    if (!options.previewOnly || options.captureSources)
+    if (mode !== 'preview')
       deferSequencePackageQuotaError(
         state,
         packageRoot,
@@ -1519,7 +1467,7 @@ async function collectSequencePackage(
 
   const staged: WorkspaceSyncFile[] = [];
   for (const candidate of candidates) {
-    if (options.directStorage && !options.previewOnly) {
+    if (mode === 'blob-bundle') {
       staged.push(
         await captureDirectFile(
           candidate.absolutePath,
@@ -1536,9 +1484,10 @@ async function collectSequencePackage(
       );
       continue;
     }
-    const bytes = options.previewOnly
-      ? null
-      : (candidate.knownBytes ?? (await readFile(candidate.absolutePath)));
+    const bytes =
+      mode === 'preview' || mode === 'upload-manifest'
+        ? null
+        : (candidate.knownBytes ?? (await readFile(candidate.absolutePath)));
     const binary = candidate.contentType === 'application/octet-stream';
     if (bytes && !binary) {
       try {
@@ -1561,7 +1510,7 @@ async function collectSequencePackage(
       content: bytes ? (binary ? bytes.toString('base64') : bytes.toString('utf8')) : '',
       ...(binary ? { encoding: 'base64' as const } : {}),
     });
-    if (!options.previewOnly || options.captureSources) {
+    if (mode !== 'preview') {
       state.sourceFilePaths.set(candidate.relativePath, candidate.absolutePath);
     }
   }
@@ -1692,7 +1641,7 @@ async function collectNotebookPackage(
   notebookPackage: ValidatedNotebookSyncPackage,
   state: CollectState,
   limits: ShareBundleLimits,
-  options: CollectOptions
+  mode: CollectionMode
 ): Promise<void> {
   const packageRootRelative = admitNotebookPackageRoot(rootPath, notebookPackage, state);
 
@@ -1759,7 +1708,7 @@ async function collectNotebookPackage(
 
   const staged: WorkspaceSyncFile[] = [];
   for (const candidate of admitted) {
-    if (options.directStorage && !options.previewOnly) {
+    if (mode === 'blob-bundle') {
       staged.push(
         await captureDirectFile(
           candidate.member.readPath,
@@ -1777,9 +1726,10 @@ async function collectNotebookPackage(
       );
       continue;
     }
-    const bytes = options.previewOnly
-      ? null
-      : await readValidatedNotebookSyncMemberBytes(candidate.member, limits.maxFileBytes);
+    const bytes =
+      mode === 'preview' || mode === 'upload-manifest'
+        ? null
+        : await readValidatedNotebookSyncMemberBytes(candidate.member, limits.maxFileBytes);
     const binary = candidate.contentType === 'application/octet-stream';
     staged.push({
       id: deterministicFileId(candidate.relativePath),
@@ -1792,7 +1742,7 @@ async function collectNotebookPackage(
       content: bytes ? (binary ? bytes.toString('base64') : bytes.toString('utf8')) : '',
       ...(binary ? { encoding: 'base64' as const } : {}),
     });
-    if (!options.previewOnly || options.captureSources) {
+    if (mode !== 'preview') {
       state.sourceFilePaths.set(candidate.relativePath, candidate.member.readPath);
     }
   }
@@ -1863,7 +1813,7 @@ async function collectWorkspaceFile(
   entryName: string,
   state: CollectState,
   limits: ShareBundleLimits,
-  options: CollectOptions
+  mode: CollectionMode
 ): Promise<boolean> {
   const relativePath = admitCollectedWorkspaceRelativePath(rootPath, absolutePath, state);
   if (!relativePath) return false;
@@ -1922,7 +1872,7 @@ async function collectWorkspaceFile(
 
   const classification = classifyShareFileForNewBundle(relativePath, fileSize, limits);
   const resourceContentType =
-    (options.directStorage || (options.previewOnly && options.manifestOnly)) &&
+    mode !== 'embedded-bundle' &&
     classification.action === 'exclude' &&
     classification.reason === 'unsupported'
       ? workspaceSyncResourceMediaType(relativePath)
@@ -1941,7 +1891,7 @@ async function collectWorkspaceFile(
       state.excludedFiles.push({ relativePath, sizeBytes: fileSize, reason: 'bundle-too-large' });
       return false;
     }
-    if (options.directStorage && !options.previewOnly) {
+    if (mode === 'blob-bundle') {
       state.files.push(
         await captureDirectFile(
           absolutePath,
@@ -1965,7 +1915,7 @@ async function collectWorkspaceFile(
         sizeBytes: fileSize,
       });
     }
-    if (options.captureSources) state.sourceFilePaths.set(relativePath, absolutePath);
+    if (mode === 'upload-manifest') state.sourceFilePaths.set(relativePath, absolutePath);
     state.includedBytes += fileSize;
     return true;
   }
@@ -1992,7 +1942,7 @@ async function collectWorkspaceFile(
     return false;
   }
 
-  if (options.previewOnly) {
+  if (mode === 'preview' || mode === 'upload-manifest') {
     const sizeBytes = fileSize;
     if (sizeBytes > limits.maxFileBytes) {
       addExcluded(state.excludedSummary, 'file-too-large', sizeBytes);
@@ -2009,7 +1959,7 @@ async function collectWorkspaceFile(
       sha256: '0'.repeat(64),
       content: '',
     });
-    if (options.captureSources) {
+    if (mode === 'upload-manifest') {
       state.sourceFilePaths.set(
         relativePath,
         legacyNotebook?.member.readPath ?? notebookMarkdownCandidate?.readPath ?? absolutePath
@@ -2019,7 +1969,7 @@ async function collectWorkspaceFile(
     return true;
   }
 
-  if (options.directStorage) {
+  if (mode === 'blob-bundle') {
     const member = legacyNotebook?.member ?? notebookMarkdownCandidate ?? undefined;
     const file = await captureDirectFile(
       member?.readPath ?? absolutePath,

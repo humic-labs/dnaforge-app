@@ -64,14 +64,7 @@ describe('describeAppliedApproval', () => {
     });
   });
 
-  it('records the Grok mode and ignores the words for app-only sessions', () => {
-    expect(
-      describeAppliedApproval({
-        ...base,
-        provider: 'grok-acp',
-        permissions: { ...BUILT_IN_AGENT_PERMISSIONS, grok: 'auto' },
-      })
-    ).toMatchObject({ grok: { mode: 'auto' }, dnaforgeConfirmations: true });
+  it('ignores the words for app-only sessions', () => {
     expect(describeAppliedApproval({ ...base, permissionMode: 'app-supervised' })).toEqual({
       cwd: '/data/chats/conv-1',
       writableRoots: ['/data/chats/conv-1', '/data/projects/a'],

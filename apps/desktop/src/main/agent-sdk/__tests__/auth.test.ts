@@ -20,13 +20,6 @@ function detection(overrides: Partial<AgentSdkDetection> = {}): AgentSdkDetectio
       authMode: null,
       authFilePresent: false,
     },
-    grok: {
-      cli: 'installed',
-      path: '/usr/local/bin/grok',
-      auth: 'unauthenticated',
-      defaultModel: null,
-      availableModels: [],
-    },
     ...overrides,
   };
 }

@@ -129,7 +129,7 @@ describe('AgentExtensionStore', () => {
 
     const imported = await store.importSkill({
       sourcePath,
-      provider: 'grok-acp',
+      provider: 'claude-agent-sdk',
       scope: 'global',
       workspacePath: null,
     });
@@ -137,7 +137,7 @@ describe('AgentExtensionStore', () => {
       id: 'skill-1',
       name: 'primer-review',
       description: 'Review a primer pair before ordering.',
-      provider: 'grok-acp',
+      provider: 'claude-agent-sdk',
       enabled: true,
       hasSupportingFiles: true,
       origin: 'local',

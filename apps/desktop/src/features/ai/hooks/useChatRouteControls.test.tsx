@@ -38,7 +38,6 @@ const { mockAISettingsState, mockAuthState, mockDesktopAuthBridge } = vi.hoisted
         serviceTier: null,
         personality: null,
       },
-      'grok-acp': { model: null, reasoningEffort: null, serviceTier: null, personality: null },
     },
     setAssistantRoute: vi.fn().mockResolvedValue(undefined),
     setModel: vi.fn().mockResolvedValue(undefined),
@@ -62,7 +61,6 @@ vi.mock('../settings', () => ({
   DEFAULT_CLI_REASONING_EFFORTS: {
     'codex-sdk': 'high',
     'claude-agent-sdk': 'high',
-    'grok-acp': 'high',
   },
   useAISettingsStore: vi.fn(() => mockAISettingsState),
 }));
@@ -101,7 +99,6 @@ describe("useChatRouteControls — no-conversation usage (Home's call shape)", (
         serviceTier: null,
         personality: null,
       },
-      'grok-acp': { model: null, reasoningEffort: null, serviceTier: null, personality: null },
     };
     mockAISettingsState.setAssistantRoute.mockClear();
     mockAISettingsState.setModel.mockClear();
@@ -341,14 +338,6 @@ describe("useChatRouteControls — no-conversation usage (Home's call shape)", (
         credentialsFilePresent: false,
         models: [],
       },
-      grok: {
-        cli: 'missing',
-        path: null,
-        auth: 'unauthenticated',
-        defaultModel: null,
-        availableModels: [],
-        models: [],
-      },
     };
 
     const { result } = renderHook(() => useChatRouteControls({}));
@@ -420,14 +409,6 @@ describe("useChatRouteControls — no-conversation usage (Home's call shape)", (
         credentialsFilePresent: false,
         models: [],
       },
-      grok: {
-        cli: 'missing',
-        path: null,
-        auth: 'unauthenticated',
-        defaultModel: null,
-        availableModels: [],
-        models: [],
-      },
     };
 
     renderHook(() => useChatRouteControls({}));
@@ -456,14 +437,6 @@ describe("useChatRouteControls — no-conversation usage (Home's call shape)", (
         defaultModel: 'sonnet',
         keychainEntryPresent: true,
         credentialsFilePresent: true,
-        models: [],
-      },
-      grok: {
-        cli: 'missing',
-        path: null,
-        auth: 'unauthenticated',
-        defaultModel: null,
-        availableModels: [],
         models: [],
       },
     };
@@ -524,14 +497,6 @@ describe("useChatRouteControls — no-conversation usage (Home's call shape)", (
           observedModelCount: 1,
           error: null,
         },
-      },
-      grok: {
-        cli: 'missing',
-        path: null,
-        auth: 'unauthenticated',
-        defaultModel: null,
-        availableModels: [],
-        models: [],
       },
     };
 

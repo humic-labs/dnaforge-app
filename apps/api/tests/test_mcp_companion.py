@@ -175,18 +175,6 @@ def test_agent_user_input_bridge_requires_exact_environment_opt_in(monkeypatch):
     assert CompanionOptions.from_env().expose_agent_user_input is True
 
 
-def test_agent_user_input_handoff_stays_in_launch_owned_environment(monkeypatch):
-    monkeypatch.setenv(
-        "DNAFORGE_MCP_AGENT_USER_INPUT_HANDOFF_PATH", "/private/app/response.json"
-    )
-    monkeypatch.setenv("DNAFORGE_MCP_AGENT_USER_INPUT_HANDOFF_TOKEN", "one-time-token")
-
-    options = CompanionOptions.from_env()
-
-    assert options.agent_user_input_handoff_path == "/private/app/response.json"
-    assert options.agent_user_input_handoff_token == "one-time-token"
-
-
 @pytest.mark.asyncio
 async def test_sidecar_omits_unspecified_capability_header_and_audits_client_info():
     captured: list[httpx.Request] = []

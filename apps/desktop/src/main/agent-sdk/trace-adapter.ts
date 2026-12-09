@@ -4,7 +4,7 @@ import {
   type PublicAgentTraceDisplay,
 } from '../../shared/agent-trace-display';
 import type { AgentTraceDisplayShape } from '../../shared/agent-runtime-ipc';
-export type ProviderTraceTransport = 'codex-sdk' | 'claude-agent-sdk' | 'grok-acp';
+export type ProviderTraceTransport = 'codex-sdk' | 'claude-agent-sdk';
 
 export interface ProviderTraceVersionStamp {
   sdkVersion: string | null;

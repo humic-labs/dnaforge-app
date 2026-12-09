@@ -230,17 +230,10 @@ def _transport(
     errlog: TextIO,
     *,
     expose_agent_user_input: bool = False,
-    handoff_path: Path | None = None,
-    handoff_token: str = "",
 ):
     environment: dict[str, str] | None = None
     if expose_agent_user_input:
         environment = {**os.environ, "DNAFORGE_MCP_EXPOSE_AGENT_USER_INPUT": "1"}
-        if handoff_path is not None:
-            environment["DNAFORGE_MCP_AGENT_USER_INPUT_HANDOFF_PATH"] = str(
-                handoff_path
-            )
-            environment["DNAFORGE_MCP_AGENT_USER_INPUT_HANDOFF_TOKEN"] = handoff_token
     parameters = StdioServerParameters(
         command=sys.executable,
         args=[
@@ -452,71 +445,6 @@ async def test_modern_sdk_process_relays_agent_user_input_over_elicitation(
     assert len(requests) == 1
     assert requests[0].message == "Which assembly method?"
     assert called.structured_content == {"answers": {"assembly": "Gibson"}}
-    assert not any(
-        request["path"] == "/mcp/call"
-        and request["body"].get("params", {}).get("name") == "request_user_input"
-        for request in state.requests
-    )
-    assert stderr_text == ""
-
-
-@pytest.mark.asyncio
-async def test_modern_sdk_process_consumes_grok_user_input_handoff(
-    mock_loopback_sidecar: tuple[str, _SidecarState],
-    tmp_path: Path,
-):
-    api_url, state = mock_loopback_sidecar
-    handoff_path = tmp_path / "grok-user-input.json"
-    questions = [
-        {
-            "id": "assembly",
-            "header": "Assembly",
-            "question": "Which assembly method?",
-            "options": [
-                {"label": "Gibson", "description": "Overlap assembly."},
-                {"label": "Golden Gate", "description": "Type IIS assembly."},
-            ],
-        }
-    ]
-    handoff_path.write_text(
-        json.dumps(
-            {
-                "schema": "dnaforge.grok-user-input-handoff/v1",
-                "token": "subprocess-one-time-token",
-                "arguments": {"questions": questions},
-                "response": {
-                    "outcome": "submitted",
-                    "answers": {"assembly": {"selectedOptionIds": ["Gibson"]}},
-                },
-            }
-        ),
-        encoding="utf-8",
-    )
-
-    with (tmp_path / "grok-user-input-stderr.log").open("w+") as errlog:
-        async with Client(
-            _transport(
-                api_url,
-                errlog,
-                expose_agent_user_input=True,
-                handoff_path=handoff_path,
-                handoff_token="subprocess-one-time-token",
-            ),
-            mode="legacy",
-            client_info=types.Implementation(
-                name="grok-user-input-fixture",
-                version="1.0.0",
-            ),
-        ) as client:
-            called = await client.call_tool(
-                "request_user_input",
-                {"questions": questions},
-            )
-        errlog.seek(0)
-        stderr_text = errlog.read()
-
-    assert called.structured_content == {"answers": {"assembly": "Gibson"}}
-    assert not handoff_path.exists()
     assert not any(
         request["path"] == "/mcp/call"
         and request["body"].get("params", {}).get("name") == "request_user_input"

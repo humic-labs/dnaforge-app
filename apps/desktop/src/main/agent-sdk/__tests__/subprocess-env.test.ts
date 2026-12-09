@@ -3,13 +3,12 @@ import {
   COMPUTE_PROVIDER_ENV_PREFIXES,
   claudeCliEnv,
   codexCliEnv,
-  grokCliEnv,
   sidecarEnv,
   subprocessEnv,
   withBundledToolsOnPath,
 } from '../subprocess-env';
 
-it.each(['claude', 'codex', 'grok', 'sidecar'] as const)(
+it.each(['claude', 'codex', 'sidecar'] as const)(
   'keeps the Jev key out of ambient %s environments',
   (target) => {
     const clean = subprocessEnv(target, {
@@ -115,8 +114,6 @@ const CODEX_STRIPPED = [
   'CODEX_NEWTOKEN',
 ] as const;
 
-const GROK_STRIPPED = ['XAI_API_KEY', 'XAI_NEWVAR', 'GROK_API_URL', 'GROK_NEW_TOKEN'] as const;
-
 describe('subprocessEnv', () => {
   it.each(['claude', 'codex', 'sidecar'] as const)(
     'strips human operation authority from the generic %s environment while preserving discovery',
@@ -155,7 +152,7 @@ describe('subprocessEnv', () => {
       BIOHUB_API_KEY: 'placeholder-l',
       NVIDIA_VISIBLE_DEVICES: 'all',
     };
-    for (const target of ['claude', 'codex', 'grok', 'sidecar'] as const) {
+    for (const target of ['claude', 'codex', 'sidecar'] as const) {
       const env = subprocessEnv(target, withComputeKeys);
       for (const key of [
         'TAMARIND_API_KEY',
@@ -192,26 +189,12 @@ describe('subprocessEnv', () => {
   });
 
   it('strips the host-owned sidecar session from every delegated subprocess', () => {
-    for (const target of ['claude', 'codex', 'grok', 'sidecar'] as const) {
+    for (const target of ['claude', 'codex', 'sidecar'] as const) {
       const env = subprocessEnv(target, AMBIENT);
       for (const key of HOST_SIDECAR_SESSION_STRIPPED) {
         expect(env).not.toHaveProperty(key);
       }
     }
-  });
-
-  describe("target 'grok'", () => {
-    const env = subprocessEnv('grok', AMBIENT);
-
-    it('keeps operational environment while stripping xAI and Grok ambient authority', () => {
-      for (const key of OPERATIONAL_KEPT) expect(env[key]).toBe(AMBIENT[key]);
-      for (const key of GROK_STRIPPED) expect(env).not.toHaveProperty(key);
-    });
-
-    it('does not strip unrelated provider channels', () => {
-      expect(env.ANTHROPIC_API_KEY).toBe(AMBIENT.ANTHROPIC_API_KEY);
-      expect(env.OPENAI_API_KEY).toBe(AMBIENT.OPENAI_API_KEY);
-    });
   });
 
   describe("target 'claude'", () => {
@@ -282,7 +265,7 @@ describe('subprocessEnv', () => {
   describe(': repaired PATH passes through verbatim for every target', () => {
     const REPAIRED_PATH =
       '/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/Users/test/.local/bin:/Users/test/.nvm/versions/node/v20.19.4/bin';
-    for (const target of ['claude', 'codex', 'grok', 'sidecar'] as const) {
+    for (const target of ['claude', 'codex', 'sidecar'] as const) {
       it(`carries the full repaired PATH unchanged for '${target}'`, () => {
         const env = subprocessEnv(target, { ...AMBIENT, PATH: REPAIRED_PATH });
         expect(env.PATH).toBe(REPAIRED_PATH);
@@ -324,12 +307,6 @@ describe('subprocessEnv', () => {
       expect(env).toMatchObject({ PATH: AMBIENT.PATH, CODEX_HOME: AMBIENT.CODEX_HOME });
       expect(env).not.toHaveProperty('OPENAI_API_KEY');
       expect(env).toEqual(subprocessEnv('codex', AMBIENT));
-    });
-    it('grokCliEnv === subprocessEnv("grok")', () => {
-      const env = grokCliEnv(AMBIENT);
-      expect(env).toMatchObject({ PATH: AMBIENT.PATH });
-      expect(env).not.toHaveProperty('XAI_API_KEY');
-      expect(env).toEqual(subprocessEnv('grok', AMBIENT));
     });
     it('sidecarEnv === subprocessEnv("sidecar")', () => {
       const env = sidecarEnv(AMBIENT);

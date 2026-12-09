@@ -69,7 +69,7 @@ function getManager(): AgentSessionManager {
 }
 
 function isAgentProvider(value: unknown): value is AgentProvider {
-  return value === 'codex-sdk' || value === 'claude-agent-sdk' || value === 'grok-acp';
+  return value === 'codex-sdk' || value === 'claude-agent-sdk';
 }
 
 function validId(value: string): boolean {

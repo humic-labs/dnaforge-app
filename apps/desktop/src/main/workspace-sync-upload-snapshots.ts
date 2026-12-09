@@ -43,6 +43,7 @@ import {
 import type {
   WorkspaceSyncSnapshot,
   WorkspaceSyncUploadCapture,
+  WorkspaceSyncUploadSnapshot,
 } from './workspace-sync-snapshotter';
 
 const MAX_DURABLE_UPLOAD_SNAPSHOT_BYTES = 16 * 1024 * 1024;
@@ -320,13 +321,17 @@ export function removeAbandonedWorkspaceSyncUploadCaptures(root: string | undefi
   }
 }
 
+interface RecordUploadInput<
+  T extends WorkspaceSyncUploadSnapshot,
+> extends WorkspaceSyncUploadSnapshotStorageOptions {
+  jobId: string;
+  snapshot: T;
+  nowMs: number;
+}
+
 export function recordWorkspaceSyncUploadSnapshot(
   db: Database.Database,
-  input: {
-    jobId: string;
-    snapshot: WorkspaceSyncSnapshot;
-    nowMs: number;
-  } & WorkspaceSyncUploadSnapshotStorageOptions
+  input: RecordUploadInput<WorkspaceSyncSnapshot>
 ): WorkspaceSyncSnapshot {
   assertSnapshotBundle(input.snapshot.bundle);
   assertBundleContentHash(input.snapshot.bundle, input.snapshot.contentSha256);
@@ -356,7 +361,19 @@ export function recordWorkspaceSyncUploadSnapshot(
           }),
           fileSources: undefined,
         };
-  if (Buffer.byteLength(staged.bundleJson, 'utf8') > MAX_DURABLE_UPLOAD_SNAPSHOT_BYTES) {
+  persistUploadSnapshotMetadata(db, input, staged.bundleJson);
+  return {
+    ...input.snapshot,
+    fileSources: staged.fileSources,
+  };
+}
+
+function persistUploadSnapshotMetadata(
+  db: Database.Database,
+  input: RecordUploadInput<WorkspaceSyncUploadSnapshot>,
+  bundleJson: string
+): void {
+  if (Buffer.byteLength(bundleJson, 'utf8') > MAX_DURABLE_UPLOAD_SNAPSHOT_BYTES) {
     removeSnapshotDirectory(input.root, input.jobId);
     throw new Error('Durable workspace sync upload snapshot metadata exceeds its size limit.');
   }
@@ -370,7 +387,7 @@ export function recordWorkspaceSyncUploadSnapshot(
     ).run({
       jobId: input.jobId,
       contentSha256: input.snapshot.contentSha256,
-      bundleJson: staged.bundleJson,
+      bundleJson,
       nowMs: input.nowMs,
     });
   } catch (error) {
@@ -382,14 +399,10 @@ export function recordWorkspaceSyncUploadSnapshot(
   if (
     !stored ||
     stored.content_sha256 !== input.snapshot.contentSha256 ||
-    stored.bundle_json !== staged.bundleJson
+    stored.bundle_json !== bundleJson
   ) {
     throw new Error(`Workspace sync job ${input.jobId} already names different upload bytes.`);
   }
-  return {
-    ...input.snapshot,
-    fileSources: staged.fileSources,
-  };
 }
 
 export function readWorkspaceSyncUploadSnapshot(
@@ -400,19 +413,24 @@ export function readWorkspaceSyncUploadSnapshot(
     workspaceUuid: string;
     repoPath: string;
   } & WorkspaceSyncUploadSnapshotStorageOptions
-): WorkspaceSyncSnapshot | null {
+): WorkspaceSyncUploadSnapshot | null {
   const row = selectRow(db, input.jobId);
   if (!row) return null;
   if (Buffer.byteLength(row.bundle_json, 'utf8') > MAX_DURABLE_UPLOAD_SNAPSHOT_BYTES) {
     throw new Error('Durable workspace sync upload snapshot metadata exceeds its size limit.');
   }
 
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(row.bundle_json);
-  } catch {
-    throw new Error(`Workspace sync job ${input.jobId} has an unreadable upload snapshot.`);
-  }
+  const parsed = parseUploadSnapshotMetadata(row.bundle_json, input.jobId);
+  const capture = hydrateManifestCapture(
+    parsed,
+    input.root,
+    input.jobId,
+    input.workspaceId,
+    input.workspaceUuid,
+    input.repoPath,
+    row.content_sha256
+  );
+  if (capture) return capture;
 
   const stored = hydrateStoredBundle(parsed, input.root, input.jobId);
   const validated = validateWorkspaceSyncBundle(stored.bundle);
@@ -451,11 +469,7 @@ export function readWorkspaceSyncUploadSnapshot(
 
 export function recordWorkspaceSyncUploadCapture(
   db: Database.Database,
-  input: {
-    jobId: string;
-    snapshot: WorkspaceSyncUploadCapture;
-    nowMs: number;
-  } & WorkspaceSyncUploadSnapshotStorageOptions
+  input: RecordUploadInput<WorkspaceSyncUploadCapture>
 ): WorkspaceSyncUploadCapture {
   if (!input.root) {
     throw new Error('Manifest workspace sync captures require a durable staging root.');
@@ -468,7 +482,7 @@ export function recordWorkspaceSyncUploadCapture(
       throw new Error(`Workspace sync job ${input.jobId} already names different upload bytes.`);
     }
     const restored = hydrateManifestCapture(
-      existing.bundle_json,
+      parseUploadSnapshotMetadata(existing.bundle_json, input.jobId),
       input.root,
       input.jobId,
       input.snapshot.workspaceId,
@@ -483,36 +497,7 @@ export function recordWorkspaceSyncUploadCapture(
   }
 
   const staged = stageManifestCapture(input.root, input.jobId, input.snapshot);
-  if (Buffer.byteLength(staged.bundleJson, 'utf8') > MAX_DURABLE_UPLOAD_SNAPSHOT_BYTES) {
-    removeSnapshotDirectory(input.root, input.jobId);
-    throw new Error('Durable workspace sync upload snapshot metadata exceeds its size limit.');
-  }
-
-  try {
-    db.prepare(
-      `INSERT INTO workspace_sync_upload_snapshots (
-         job_id, content_sha256, bundle_json, created_at
-       ) VALUES (@jobId, @contentSha256, @bundleJson, @nowMs)
-       ON CONFLICT(job_id) DO NOTHING`
-    ).run({
-      jobId: input.jobId,
-      contentSha256: input.snapshot.contentSha256,
-      bundleJson: staged.bundleJson,
-      nowMs: input.nowMs,
-    });
-  } catch (error) {
-    removeSnapshotDirectory(input.root, input.jobId);
-    throw error;
-  }
-
-  const stored = selectRow(db, input.jobId);
-  if (
-    !stored ||
-    stored.content_sha256 !== input.snapshot.contentSha256 ||
-    stored.bundle_json !== staged.bundleJson
-  ) {
-    throw new Error(`Workspace sync job ${input.jobId} already names different upload bytes.`);
-  }
+  persistUploadSnapshotMetadata(db, input, staged.bundleJson);
   return {
     ...input.snapshot,
     fileSources: staged.fileSources,
@@ -520,32 +505,6 @@ export function recordWorkspaceSyncUploadCapture(
       ? { scientificBlobSources: staged.scientificBlobSources }
       : {}),
   };
-}
-
-export function readWorkspaceSyncUploadCapture(
-  db: Database.Database,
-  input: {
-    jobId: string;
-    workspaceId: number;
-    workspaceUuid: string;
-    repoPath: string;
-  } & WorkspaceSyncUploadSnapshotStorageOptions
-): WorkspaceSyncUploadCapture | null {
-  const row = selectRow(db, input.jobId);
-  if (!row) return null;
-  if (Buffer.byteLength(row.bundle_json, 'utf8') > MAX_DURABLE_UPLOAD_SNAPSHOT_BYTES) {
-    throw new Error('Durable workspace sync upload snapshot metadata exceeds its size limit.');
-  }
-  const restored = hydrateManifestCapture(
-    row.bundle_json,
-    input.root,
-    input.jobId,
-    input.workspaceId,
-    input.workspaceUuid,
-    input.repoPath,
-    row.content_sha256
-  );
-  return restored;
 }
 
 export function deleteWorkspaceSyncUploadSnapshot(
@@ -982,8 +941,16 @@ function stageManifestCapture(
   }
 }
 
+function parseUploadSnapshotMetadata(bundleJson: string, jobId: string): unknown {
+  try {
+    return JSON.parse(bundleJson);
+  } catch {
+    throw new Error(`Workspace sync job ${jobId} has an unreadable upload snapshot.`);
+  }
+}
+
 function hydrateManifestCapture(
-  bundleJson: string,
+  value: unknown,
   root: string | undefined,
   jobId: string,
   workspaceId: number,
@@ -991,12 +958,6 @@ function hydrateManifestCapture(
   repoPath: string,
   expectedContentSha256: string
 ): WorkspaceSyncUploadCapture | null {
-  let value: unknown;
-  try {
-    value = JSON.parse(bundleJson);
-  } catch {
-    throw new Error(`Workspace sync job ${jobId} has an unreadable upload snapshot.`);
-  }
   if (
     !isRecord(value) ||
     ![MANIFEST_SNAPSHOT_STORAGE_VERSION, SCIENTIFIC_SNAPSHOT_STORAGE_VERSION].includes(
