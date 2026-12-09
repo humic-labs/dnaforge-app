@@ -1,9 +1,20 @@
 {
   "name": "eslint-plugin-user-messages",
   "version": "0.1.0",
-  "private": true,
   "license": "GPL-3.0-only",
   "main": "index.cjs",
+  "exports": {
+    ".": "./index.cjs",
+    "./user-message-rule.cjs": "./user-message-rule.cjs",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.cjs",
+    "user-message-rule.cjs"
+  ],
+  "scripts": {
+    "test": "node --test index.test.cjs"
+  },
   "peerDependencies": {
     "typescript": "~5.8.3"
   }
