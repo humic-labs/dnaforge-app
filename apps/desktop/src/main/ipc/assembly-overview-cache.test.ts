@@ -1,3 +1,4 @@
+import { createOverviewCacheFilesystem } from '../../test/fixtures/overview-cache-filesystem';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { GenomeFeature, IndexedGenomeManifest } from '@waypoint/genome-data';
@@ -57,67 +58,6 @@ function summaryRequest(chrom: string): GenomeTileRequest {
   };
 }
 
-function createMemDeps(
-  man: IndexedGenomeManifest,
-  ctimeRef: { value: number }
-): OverviewTileCacheDeps & { files: Map<string, string> } {
-  const files = new Map<string, string>();
-  const indexPaths = [man.fastaPath, man.faiPath, man.gffPath as string, man.tbiPath as string];
-  return {
-    files,
-    async mkdir() {
-      return undefined;
-    },
-    async realpath(p: string) {
-      return p;
-    },
-    async stat(p: string) {
-      if (!indexPaths.includes(p)) {
-        const err = new Error(`ENOENT: ${p}`) as NodeJS.ErrnoException;
-        err.code = 'ENOENT';
-        throw err;
-      }
-      return {
-        size: p.endsWith('.gff3.gz') ? 500 : 100,
-        mtimeMs: 1234,
-        ctimeMs: ctimeRef.value,
-        dev: 1,
-        ino: indexPaths.indexOf(p) + 10,
-      };
-    },
-    async readFile(p: string) {
-      const v = files.get(p);
-      if (v === undefined) {
-        const err = new Error(`ENOENT: ${p}`) as NodeJS.ErrnoException;
-        err.code = 'ENOENT';
-        throw err;
-      }
-      return v;
-    },
-    async writeFile(p: string, content: string) {
-      files.set(p, content);
-      return undefined;
-    },
-    async rename(fromPath: string, toPath: string) {
-      const content = files.get(fromPath);
-      if (content === undefined) {
-        const err = new Error(`ENOENT: ${fromPath}`) as NodeJS.ErrnoException;
-        err.code = 'ENOENT';
-        throw err;
-      }
-      files.set(toPath, content);
-      files.delete(fromPath);
-    },
-    async unlink(path: string) {
-      if (!files.delete(path)) {
-        const err = new Error(`ENOENT: ${path}`) as NodeJS.ErrnoException;
-        err.code = 'ENOENT';
-        throw err;
-      }
-    },
-  };
-}
-
 const SOURCE_STAT = { size: 4242, mtimeMs: 5000, ctimeMs: 100 };
 
 async function seedChrom(opts: {
@@ -125,10 +65,8 @@ async function seedChrom(opts: {
   sourcePath: string;
   workspaceRoot: string;
   sourceStat?: { size: number; mtimeMs: number; ctimeMs: number };
-  ctimeRef?: { value: number };
 }) {
   const sourceStat = opts.sourceStat ?? SOURCE_STAT;
-  const ctimeRef = opts.ctimeRef ?? { value: 100 };
   const { manifest } = buildIndexedGenomePaths({
     sourcePath: opts.sourcePath,
     workspaceRoot: opts.workspaceRoot,
@@ -137,7 +75,7 @@ async function seedChrom(opts: {
     sourceCtimeMs: sourceStat.ctimeMs,
   });
   const man: IndexedGenomeManifest = { ...manifest, length: LENGTH };
-  const memDeps = createMemDeps(man, ctimeRef);
+  const memDeps = createOverviewCacheFilesystem(man);
   const seeded = await getOrCreateAnnotationOverviewTile({
     manifest: man,
     request: summaryRequest(opts.chrom),
@@ -145,7 +83,7 @@ async function seedChrom(opts: {
     deps: memDeps,
     now: () => 111,
   });
-  return { man, memDeps, ctimeRef, sourceStat, seededFeatures: seeded.features };
+  return { man, memDeps, sourceStat, seededFeatures: seeded.features };
 }
 
 function readDeps(
@@ -256,14 +194,12 @@ describe('readAssemblyOverviewCaches — hash-chain round trip', () => {
   });
 
   it('MISS on fingerprint drift (an index file changed since the cache was written)', async () => {
-    const ctimeRef = { value: 100 };
     const { memDeps } = await seedChrom({
       chrom: 'chrT',
       sourcePath: SRC,
       workspaceRoot: WS,
-      ctimeRef,
     });
-    ctimeRef.value = 999;
+    memDeps.setCtimeMs(999);
     const result = await readAssemblyOverviewCaches(
       { chromosomes: [{ chrom: 'chrT', sourcePath: SRC, length: LENGTH }], workspaceRoot: WS },
       readDeps({ chrT: memDeps }, { [SRC]: SOURCE_STAT })
