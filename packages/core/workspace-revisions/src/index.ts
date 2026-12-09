@@ -1,6 +1,7 @@
 export { defineBlob } from './hash';
 export {
   createRevisionGraph,
+  workspaceIdOf,
   hasOperationReceipt,
   inspectResourceRevision,
   inspectResourceState,

@@ -24,11 +24,11 @@ import {
   type Result,
   type WorkspacePath,
   type WorkspaceMutation,
+  workspaceIdOf,
   type RevisionGraph,
   type ResourceRevisionId,
   type WorkspaceVersionId,
 } from '@waypoint/workspace-revisions';
-import { exportCanonicalClosure } from '@waypoint/workspace-revisions/codec';
 import {
   compileScientificWorkspace,
   createScientificReader,
@@ -159,7 +159,7 @@ export async function submitScientificWorkspace(input: {
       const recovery = await materializeScientificWorkspace(store);
       if (recovery.kind === 'blocked' && !hasOperationReceipt(graph, operationId))
         throw new Error(`Scientific file delivery is pending: ${recovery.error}`);
-      const workspaceIdentity = exportCanonicalClosure(graph).workspaceId;
+      const workspaceIdentity = workspaceIdOf(graph);
       const replay = hasOperationReceipt(graph, operationId);
       const metadata =
         source.kind === 'sequence-metadata'
@@ -961,7 +961,7 @@ function unchangedScientificWorkspacePlan(
   const bytes = new TextEncoder().encode(
     `${canonicalPayload({
       formatVersion: native ? 2 : 1,
-      workspaceId: exportCanonicalClosure(graph).workspaceId,
+      workspaceId: workspaceIdOf(graph),
       entries: entries.map(({ resourceId, path, format }) => ({
         resourceId,
         path,
