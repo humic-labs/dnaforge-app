@@ -7,7 +7,6 @@ import type { WorkspaceSyncAccessListing } from '../shared/workspace-sync-ipc';
 import { waitForWorkspaceSyncDatabase } from '../db/workspace-sync-retry';
 
 import type {
-  OrganizationRegistrySyncResult,
   OrganizationRegistryChangedEvent,
   OrganizationRegistryView,
 } from '../shared/org-registry-sync';
