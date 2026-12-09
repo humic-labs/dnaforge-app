@@ -1,9 +1,11 @@
 import { workTaskReferenceHref, containsWorkTaskPlacement } from '../shared/work-task-reference';
 // @vitest-environment node
 import { createNotebookPackageFixture } from './__tests__/notebook-package-fixture';
-import { publishNotebookPackageV2InMain } from './__tests__/publish-notebook-fixture';
+import { publishNotebookPackageV2InMain } from './notebook-package-authority';
+import { createSchemaTestDb } from './__tests__/schema-test-db';
+import { insertWorkspaceRow } from './__tests__/test-db';
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { JSONContent } from '@tiptap/core';
@@ -52,7 +54,14 @@ function fixture(pausePublish?: () => Promise<void>) {
     'book',
     'Book',
     content,
-    publishNotebookPackageV2InMain,
+    (workspaceRoot) => {
+      const db = createSchemaTestDb();
+      onTestFinished(() => {
+        db.close();
+      });
+      insertWorkspaceRow(db, 'Fixture', workspaceRoot, 1);
+      return (input, assertCurrent) => publishNotebookPackageV2InMain(input, assertCurrent, db);
+    },
     pausePublish
   );
 }

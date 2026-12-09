@@ -19,14 +19,16 @@ import {
 } from '../../db/notebook-package-migration';
 import { notebookFixtureFiles, readNotebookFixture } from './notebook-file-fixture';
 
+type PackagePublisher = (
+  input: SerializablePublishNotebookPackageInput,
+  assertCurrent?: () => void
+) => Promise<unknown>;
+
 export async function createNotebookPackageFixture(
   id: string,
   title: string,
   content: JSONContent,
-  publish: (
-    input: SerializablePublishNotebookPackageInput,
-    assertCurrent?: () => void
-  ) => Promise<unknown> = (input) =>
+  publisherFor: (workspaceRoot: string) => PackagePublisher = () => (input) =>
     publishNotebookPackageV2(
       { ...notebookFixtureFiles, writeWorkspaceTextFileAtomic: undefined },
       input
@@ -35,6 +37,7 @@ export async function createNotebookPackageFixture(
 ) {
   const root = mkdtempSync(join(tmpdir(), 'native-notebook-'));
   onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+  const publish = publisherFor(root);
   const path = join(root, title);
   const recordPath = join(root, 'recovery.json');
   await publish({
