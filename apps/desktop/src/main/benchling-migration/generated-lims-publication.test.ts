@@ -2,8 +2,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createTestDb } from '../__tests__/test-db';
-import { ensureSchema } from '../schema';
+import { createSchemaTestDb } from '../__tests__/schema-test-db';
 import { publishActionLimsExport, verifiedActionLimsPaths } from './generated-lims-publication';
 import { benchlingMigrationActionJournalRelativePath } from './action-journal';
 import { withUnavailableWindowsDirectoryHandles } from './__fixtures__/windows-directory-handles';
@@ -16,17 +15,16 @@ vi.mock('node:fs/promises', async (importOriginal) => {
 
 describe('action-owned generated LIMS exports', () => {
   let root: string;
-  let db: ReturnType<typeof createTestDb>;
+  let db: ReturnType<typeof createSchemaTestDb>;
   beforeEach(async () => {
     root = await mkdtemp(join(tmpdir(), 'migration-lims-publication-'));
-    db = createTestDb();
-    ensureSchema(db, ':memory:');
+    db = createSchemaTestDb();
     db.prepare(
       `INSERT INTO workspaces (id,name,path,repo_uuid,created_at,last_opened_at) VALUES (1,'Test',?,NULL,0,0)`
     ).run(root);
   });
   afterEach(async () => {
-    db.close();
+    db?.close();
     await rm(root, { recursive: true, force: true });
   });
 

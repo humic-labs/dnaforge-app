@@ -13,8 +13,8 @@ vi.mock('electron', () => ({
   app: { getPath: () => '/tmp', getVersion: () => 'test' },
 }));
 
-import { createTestDb, insertWorkspaceRow } from './__tests__/test-db';
-import { ensureSchema } from './schema';
+import { createSchemaTestDb } from './__tests__/schema-test-db';
+import { insertWorkspaceRow } from './__tests__/test-db';
 import { createNativeFileDocuments } from './native-file-documents';
 import { NativeDocumentDispatcher } from './native-document-dispatcher';
 import { registerCatalogEntityInDb } from './catalog-entity-registration';
@@ -36,12 +36,11 @@ beforeEach(async () => {
   root = join(directory, 'project');
   profile = join(directory, 'profile');
   await mkdir(join(root, '.git'), { recursive: true });
-  db = createTestDb();
-  ensureSchema(db, ':memory:');
+  db = createSchemaTestDb();
   insertWorkspaceRow(db, 'Files', root, 1, { id: 7 });
 });
 afterEach(async () => {
-  db.close();
+  db?.close();
   await rm(directory, { recursive: true, force: true });
 });
 

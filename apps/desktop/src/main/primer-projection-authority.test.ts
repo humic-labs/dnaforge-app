@@ -13,9 +13,8 @@ vi.mock('electron', () => ({
   app: { getPath: () => '/tmp', getVersion: () => '1.0.0', exit: vi.fn() },
 }));
 
-import { createTestDb } from './__tests__/test-db';
+import { createSchemaTestDb } from './__tests__/schema-test-db';
 import { createLimsBridgeForDb } from './__tests__/lims-bridge-for-db';
-import { ensureSchema } from './schema';
 import { registerCatalogEntityInDb } from './catalog-entity-registration';
 import { bindCatalogEntityFileInDb } from './catalog-file-binding';
 import { ensureWorkspaceOwnerInDb, setCatalogFileStateInDb } from './catalog-projection-commands';
@@ -39,8 +38,7 @@ describe('canonical primer native projection authority', () => {
   beforeEach(async () => {
     root = mkdtempSync(join(tmpdir(), 'dnaforge-primer-authority-'));
     path = join(root, 'Canonical.primer.json');
-    db = createTestDb();
-    ensureSchema(db, ':memory:');
+    db = createSchemaTestDb();
     const workspaceId = ensureWorkspaceOwnerInDb(db, root);
     artifact = await buildPrimerArtifact({
       id: 'canonical-primer',
@@ -72,7 +70,7 @@ describe('canonical primer native projection authority', () => {
   });
 
   afterEach(() => {
-    db.close();
+    db?.close();
     rmSync(root, { recursive: true, force: true });
   });
 

@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() }, dialog: { showErrorBox: vi.fn() }, app: { getPath: vi.fn(() => '/tmp'), getVersion: vi.fn(() => '1.0.0'), exit: vi.fn() } }));
 import type Database from 'better-sqlite3';
-import { ensureSchema } from '../schema';
-import { createTestDb } from './test-db';
+import { createSchemaTestDb } from './schema-test-db';
 import { seedOriginalProjectFixture } from './original-project-fixture';
 import { queryLimsRegistrySummariesInDb, registerLimsEntityInDb } from '../lims';
 
@@ -10,8 +9,7 @@ let db: Database.Database;
 let alpha: number;
 let beta: number;
 beforeEach(() => {
-  db = createTestDb();
-  ensureSchema(db, ':memory:');
+  db = createSchemaTestDb();
   alpha = seedOriginalProjectFixture(db).workspaceId;
   beta = Number(db.prepare('INSERT INTO workspaces (name,path,created_at) VALUES (?,?,?)').run('Beta', '/beta', 1).lastInsertRowid);
   registerLimsEntityInDb(db, { kind: 'strain', name: 'Alpha strain one', fields: {}, workspaceId: alpha });
@@ -20,7 +18,7 @@ beforeEach(() => {
   const archived = registerLimsEntityInDb(db, { kind: 'protein', name: 'Archived protein', fields: {}, workspaceId: beta });
   db.prepare('UPDATE lims_entity SET tombstone=1 WHERE id=?').run(archived.id);
 });
-afterEach(() => db.close());
+afterEach(() => db?.close());
 
 it('counts every eligible entity type before pagination, ignoring only the selected type filter', () => {
   const page = queryLimsRegistrySummariesInDb(db, { kinds: ['strain'], limit: 1, offset: 1 });

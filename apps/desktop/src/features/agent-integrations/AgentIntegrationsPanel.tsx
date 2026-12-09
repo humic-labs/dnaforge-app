@@ -70,7 +70,6 @@ import {
   PlusIcon,
   TrashIcon,
 } from '../../components/icons/glyphs';
-import { AgentExtensionsPanel } from './AgentExtensionsPanel';
 import { DefaultRouteButton } from './DefaultRouteButton';
 import { DnaforgeAgentHostRow } from './DnaforgeAgentHostRow';
 import {
@@ -99,7 +98,6 @@ import {
 } from '../../shared/agent-permissions';
 import { AlwaysAllowList } from './AlwaysAllowList';
 
-export type AgentIntegrationsPanelProps = Record<string, never>;
 export interface AssistantHostSettingsContentProps {
   focusHostId?: AssistantHostId | null;
   directApiSettings?: (isHostActive: boolean) => ReactNode;
@@ -2259,33 +2257,6 @@ export function ToolAccessSettingsContent() {
           {toUserMessage(error, 'assistant.failed')}
         </div>
       )}
-    </div>
-  );
-}
-
-export function AgentIntegrationsPanel(_: AgentIntegrationsPanelProps = {}) {
-  return (
-    <div className="h-full overflow-y-auto" data-testid="agent-integrations-panel">
-      <div className="p-4">
-        <div className="mb-6">
-          <h2 className="text-lg font-semibold text-fg">Assistant</h2>
-        </div>
-
-        <div className="space-y-4">
-          <section>
-            <h3 className="mb-2 text-sm font-semibold text-fg">Host</h3>
-            <AssistantHostSettingsContent />
-          </section>
-          <section>
-            <h3 className="mb-2 text-sm font-semibold text-fg">Agent capabilities</h3>
-            <AgentExtensionsPanel view="overview" />
-          </section>
-          <section>
-            <h3 className="mb-2 text-sm font-semibold text-fg">External Tool Access</h3>
-            <ToolAccessSettingsContent />
-          </section>
-        </div>
-      </div>
     </div>
   );
 }

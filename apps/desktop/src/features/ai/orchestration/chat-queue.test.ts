@@ -3,6 +3,7 @@ import { cliRouteFixture, providerRouteFixture } from '../../../test/fixtures/as
 import { userMessage } from '@waypoint/user-messages';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { chatStoreForTest } from '../../../test/fixtures/chat-state';
+import { queuedChatMessage } from '../../../test/fixtures/queued-chat-message';
 import {
   claimChatSend,
   markChatConversationDeleted,
@@ -63,31 +64,6 @@ function acceptQueuedTurn(
       ? state.queuedMessages.filter((message) => message.id !== messageId)
       : state.queuedMessages,
   }));
-}
-
-function queued(id: string, content: string): QueuedChatMessage {
-  return {
-    id,
-    content,
-    workspacePath: '/workspace',
-    referenceIds: [],
-    routeSelection: { kind: 'provider', provider: 'anthropic', model: 'claude-sonnet-4-6' },
-    routeSnapshot: {
-      routeKind: 'provider',
-      hostId: 'direct-api',
-      provider: 'anthropic',
-      model: 'claude-sonnet-4-6',
-      transport: null,
-      authorityProfileId: null,
-      permissionMode: null,
-      routeSnapshotJson: JSON.stringify({
-        kind: 'provider',
-        provider: 'anthropic',
-        model: 'claude-sonnet-4-6',
-      }),
-    },
-    createdAt: Date.now(),
-  };
 }
 
 function detectionWithCodex(codexAuth: 'authenticated' | null) {
@@ -624,7 +600,7 @@ describe('provider-neutral chat queue coordination', () => {
 
   it('promotes the next queued message when Escape finds no active turn', async () => {
     const { get, set } = createHarness();
-    setConversationState(set, 'conv-1', () => ({ queuedMessages: [queued('q-1', 'next')] }));
+    setConversationState(set, 'conv-1', () => ({ queuedMessages: [queuedChatMessage('q-1', 'next')] }));
 
     stopChatGeneration(set, get, 'conv-1');
 
@@ -650,7 +626,7 @@ describe('provider-neutral chat queue coordination', () => {
     setConversationState(set, 'conv-1', () => ({
       isLoading: true,
       isStreaming: true,
-      queuedMessages: [queued('q-stale', 'recover me')],
+      queuedMessages: [queuedChatMessage('q-stale', 'recover me')],
     }));
 
     stopChatGeneration(set, get, 'conv-1');
@@ -675,7 +651,7 @@ describe('provider-neutral chat queue coordination', () => {
 
   it('keeps a visible queued row when promotion fails before acceptance', async () => {
     const { get, set } = createHarness();
-    const item = queued('q-1', 'next');
+    const item = queuedChatMessage('q-1', 'next');
     setConversationState(set, 'conv-1', () => ({ queuedMessages: [item] }));
     mockRunChatTurn.mockResolvedValueOnce(undefined);
 
@@ -687,7 +663,7 @@ describe('provider-neutral chat queue coordination', () => {
 
   it('accepts a new FIFO row independently of an older stranded head', async () => {
     const { get, set } = createHarness();
-    const older = queued('q-old', 'older');
+    const older = queuedChatMessage('q-old', 'older');
     setConversationState(set, 'conv-1', () => ({ queuedMessages: [older] }));
     mockRunChatTurn.mockResolvedValueOnce(undefined);
 

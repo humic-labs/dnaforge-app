@@ -260,14 +260,7 @@ describe('hosted agent policy tools', () => {
     vi.mocked(resolveCurrentAgentCaller).mockReset().mockResolvedValue(TEST_AGENT_CALLER);
     resolveRendererToolAuthorizationSpy.mockClear();
     resetCanvasStore();
-    useWorkspaceStore.setState({
-      folders: [],
-      activeWorkspaceFile: null,
-      expandedPaths: new Set(),
-      selectedPath: null,
-      isLoading: false,
-      error: null,
-    });
+    useWorkspaceStore.setState(useWorkspaceStore.getInitialState(), true);
     (globalThis as unknown as { electronAPI?: unknown }).electronAPI = {
       config: { getApiUrl: vi.fn(async () => 'http://127.0.0.1:8123') },
     };

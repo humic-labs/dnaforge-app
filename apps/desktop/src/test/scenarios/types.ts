@@ -13,31 +13,20 @@ import type {
 import type { HostedRouteReadiness } from '../../features/ai/hosted-gateway';
 import type { FileAssociationHandlerStatus } from '../../shared/file-association-ipc';
 import type { AgentJobRecord } from '../../features/jobs/agent-jobs-presentation';
+import type {
+  CapabilityStatusResponse,
+  ProgressInfo as ApiProgress,
+} from '@waypoint/api-client/models';
+import type { ToolboxCapability, ToolboxComponent } from '../../shared/toolbox-status';
 
-export interface ProgressInfo {
-  phase: string;
-  percent: number;
-  detail: string;
-}
-
-export interface ComponentStatus {
-  id: string;
-  label: string;
-  status: 'ready' | 'downloading' | 'error' | 'unavailable';
-  source: string;
-  version?: string;
-  path?: string;
+export type ProgressInfo = Required<ApiProgress>;
+export interface ComponentStatus extends ToolboxComponent<CapabilityStatusResponse['status']> {
   progress?: ProgressInfo;
-  size_mb?: number;
 }
-
-export interface CapabilityStatus {
-  id: string;
-  label: string;
-  status: 'ready' | 'downloading' | 'error' | 'unavailable';
-  source: string;
-  tier: 'base' | 'optional';
-  auto_install: boolean;
+export interface CapabilityStatus extends ToolboxCapability<
+  CapabilityStatusResponse['status'],
+  CapabilityStatusResponse['tier']
+> {
   components: ComponentStatus[];
 }
 

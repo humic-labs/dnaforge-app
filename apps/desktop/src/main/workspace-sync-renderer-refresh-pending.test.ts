@@ -6,7 +6,7 @@ import { claimNextWorkspaceSyncJob, enqueueWorkspaceSyncJob } from './workspace-
 import { readWorkspaceSyncStatus } from './workspace-sync-status';
 import { describeWorkspaceSyncDisplay } from '../features/auth/workspace-sync-display';
 import { createFileTestDb, openFileTestDb, insertWorkspaceRow } from './__tests__/test-db';
-import { createTestDb } from './__tests__/test-db';
+import { createSchemaTestDb } from './__tests__/schema-test-db';
 import { ensureSchema } from './schema';
 import {
   markWorkspaceSyncRendererRefreshSucceeded,
@@ -31,8 +31,7 @@ describe('durable renderer refresh pending state', () => {
   let db: Database.Database;
 
   beforeEach(() => {
-    db = createTestDb();
-    ensureSchema(db, ':memory:');
+    db = createSchemaTestDb();
     insertWorkspaceRow(db, 'Project A', '/managed/workspace-a/repo', 1, {
       id: 1,
       repo_uuid: 'workspace-a',
@@ -43,7 +42,7 @@ describe('durable renderer refresh pending state', () => {
     );
   });
 
-  afterEach(() => db.close());
+  afterEach(() => db?.close());
 
   it('stores pending delivery independently of generic queue error cleanup', () => {
     const id = recordPendingWorkspaceSyncRendererRefresh(db, {

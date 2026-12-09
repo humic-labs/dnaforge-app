@@ -19,14 +19,13 @@ vi.mock('electron', () => ({
   app: { getPath: vi.fn(), exit: vi.fn(), getVersion: vi.fn(() => '1.0.0') },
 }));
 
-import { ensureSchema } from '../schema';
 import {
   armRendererTransactionCrashCleanup,
   commitChatTurnTerminalStateInDb,
   createChatTurnWithUserMessageInDb,
   registerDatabaseHandlers,
 } from '../ipc/database';
-import { createTestDb, insertWorkspaceRow } from './test-db';
+import { insertWorkspaceRow } from './test-db';
 import type {
   CommitChatTurnTerminalStateRequest,
   CreateChatTurnWithUserMessageRequest,
@@ -58,8 +57,7 @@ describe('database IPC helpers', () => {
   let db: Database.Database;
 
   beforeEach(() => {
-    db = createTestDb();
-    ensureSchema(db, ':memory:');
+    db = createSchemaTestDb();
     db.prepare(
       `INSERT INTO conversations (id, title, created_at, updated_at, provider, model)
        VALUES (?, ?, ?, ?, ?, ?)`

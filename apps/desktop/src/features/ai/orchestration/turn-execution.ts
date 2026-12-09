@@ -16,7 +16,7 @@ export type FinishChatTurn = (
 
 export type TrackShadowLedgerAppend = (pending: Promise<unknown>, label: string) => void;
 
-export interface IsolatedTurnEventQueue {
+interface IsolatedTurnEventQueue {
   enqueue(task: () => void | Promise<void>): void;
   drain(): Promise<void>;
 }

@@ -1,44 +1,19 @@
+import {
+  createRegistryImportSession,
+  linksOfType,
+  activeEntityCount,
+} from '../../main/__tests__/registry-import-session';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../main/auth/session-store', () => ({
   getActiveStoredSession: vi.fn(async () => null),
 }));
 import type Database from 'better-sqlite3';
-import { createLimsTestBridge } from '../../main/__tests__/lims-bridge-for-db';
 import { normalizeInlineDnaSequenceRef } from '@waypoint/scientific-artifacts/shared/lims';
 import type { PlatformBridge } from '../../platform/index';
 
-vi.mock('electron', () => ({
-  ipcMain: { handle: vi.fn() },
-  dialog: {},
-  app: { getPath: vi.fn(() => '/tmp'), getVersion: vi.fn(() => '1.0.0'), exit: vi.fn() },
-}));
-
-const mocks = vi.hoisted(() => ({ bridge: null as PlatformBridge['lims'] | null }));
-function ops(): PlatformBridge['lims'] {
-  if (!mocks.bridge) throw new Error('bridge not initialized');
-  return mocks.bridge;
-}
-vi.mock('./operations', () => ({
-  queryLimsEntities: (input: unknown) => ops().queryEntities(input as never),
-  applyLimsImportBatch: (input: unknown) => ops().applyImportBatch(input as never),
-}));
-
 import { createLimsImportPlan, applyAcceptedLimsImportPlan } from './ingress';
 import { reconcileSequenceToRegistry, type ReconcileEntity } from './sequence-reconciliation';
-
-function linksOfType(db: Database.Database, type: string): number {
-  return (
-    db
-      .prepare('SELECT COUNT(*) AS n FROM lims_link WHERE type = ? AND tombstone = 0')
-      .get(type) as { n: number }
-  ).n;
-}
-function activeEntityCount(db: Database.Database): number {
-  return (
-    db.prepare('SELECT COUNT(*) AS n FROM lims_entity WHERE tombstone = 0').get() as { n: number }
-  ).n;
-}
 
 describe(' Phase 4 — scale + reconciliation (real engine)', () => {
   let db: Database.Database;
@@ -46,10 +21,9 @@ describe(' Phase 4 — scale + reconciliation (real engine)', () => {
 
   beforeEach(async () => {
     vi.clearAllMocks();
-    const bridge = createLimsTestBridge();
+    const bridge = createRegistryImportSession();
     db = bridge.db;
     lims = bridge.lims;
-    mocks.bridge = lims;
     await lims.ensureSeeded();
   });
 

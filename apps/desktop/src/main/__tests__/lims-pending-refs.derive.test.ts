@@ -1,23 +1,7 @@
+import { createRegistryImportSession } from './registry-import-session';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type Database from 'better-sqlite3';
-import { createLimsTestBridge } from './lims-bridge-for-db';
 import type { PlatformBridge } from '../../platform/index';
-
-vi.mock('electron', () => ({
-  ipcMain: { handle: vi.fn() },
-  dialog: {},
-  app: { getPath: vi.fn(() => '/tmp'), getVersion: vi.fn(() => '1.0.0'), exit: vi.fn() },
-}));
-
-const mocks = vi.hoisted(() => ({ bridge: null as PlatformBridge['lims'] | null }));
-function ops(): PlatformBridge['lims'] {
-  if (!mocks.bridge) throw new Error('bridge not initialized');
-  return mocks.bridge;
-}
-vi.mock('../../features/lims/operations', () => ({
-  queryLimsEntities: (input: unknown) => ops().queryEntities(input as never),
-  applyLimsImportBatch: (input: unknown) => ops().applyImportBatch(input as never),
-}));
 
 import { createLimsImportPlan, applyAcceptedLimsImportPlan } from '../../features/lims/ingress';
 import { upsertProviderBinding } from '../catalog-provider-bindings';
@@ -30,10 +14,9 @@ describe(' Phase 1 — derivePendingRefsInDb (read-only)', () => {
 
   beforeEach(async () => {
     vi.clearAllMocks();
-    const bridge = createLimsTestBridge();
+    const bridge = createRegistryImportSession();
     db = bridge.db;
     lims = bridge.lims;
-    mocks.bridge = lims;
     await lims.ensureSeeded();
   });
 

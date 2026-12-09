@@ -5,40 +5,31 @@ import { join } from 'node:path';
 import type Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { createClient } from '../../shared/ipc-contract';
+import { dbContract } from '../../shared/ipc/db.contract';
+
 const state = vi.hoisted(() => ({
   handlers: new Map<string, (...args: unknown[]) => unknown>(),
   sender: null as (EventEmitter & { id: number }) | null,
   calls: [] as string[],
 }));
-vi.mock('electron', () => ({
-  ipcMain: {
-    handle: (channel: string, handler: (...args: unknown[]) => unknown) =>
-      state.handlers.set(channel, handler),
-  },
+vi.mock('electron', async () => ({
+  ...(await import('../../test/fixtures/native-invoke-transport')).createNativeInvokeTransport(
+    state.handlers,
+    () => state.sender,
+    (channel) => state.calls.push(channel)
+  ),
   app: { getPath: () => '/tmp', getVersion: () => 'test' },
   dialog: { showErrorBox: vi.fn() },
 }));
 vi.mock('../../platform', () => ({
   platform: () => ({
-    db: new Proxy(
-      {},
-      {
-        get:
-          (_target, key) =>
-          (...args: unknown[]) => {
-            const channel = `db:${String(key)}`;
-            state.calls.push(channel);
-            const handler = state.handlers.get(channel);
-            if (!handler) throw new Error(`Missing native handler: ${channel}`);
-            return handler({ sender: state.sender }, ...args);
-          },
-      }
-    ),
+    db: createClient(dbContract),
   }),
 }));
 
-import { createTestDb, insertWorkspaceRow } from './test-db';
-import { ensureSchema } from '../schema';
+import { createSchemaTestDb } from './schema-test-db';
+import { insertWorkspaceRow } from './test-db';
 import { registerDatabaseHandlers } from '../ipc/database';
 import { ensureSequenceIdentity } from '../../db/sequence-identity';
 import {
@@ -53,8 +44,7 @@ import { restoreProviderBinding } from '../../db/catalog-provider-bindings';
 let db: Database.Database;
 let root: string;
 beforeEach(() => {
-  db = createTestDb();
-  ensureSchema(db, ':memory:');
+  db = createSchemaTestDb();
   root = realpathSync(mkdtempSync(join(tmpdir(), 'catalog-ipc-authority-')));
   mkdirSync(join(root, '.forge'));
   insertWorkspaceRow(db, 'Owner', root, 1, { id: 7 });
@@ -99,7 +89,7 @@ beforeEach(() => {
   );
 });
 afterEach(() => {
-  db.close();
+  db?.close();
   rmSync(root, { recursive: true, force: true });
 });
 

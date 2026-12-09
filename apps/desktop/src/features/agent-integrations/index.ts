@@ -1,8 +1,6 @@
 export {
-  AgentIntegrationsPanel,
   AssistantHostSettingsContent,
   ToolAccessSettingsContent,
-  type AgentIntegrationsPanelProps,
   type AssistantHostSettingsContentProps,
 } from './AgentIntegrationsPanel';
 export { AgentExtensionsPanel } from './AgentExtensionsPanel';

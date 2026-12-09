@@ -14,8 +14,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import type Database from 'better-sqlite3';
-import { createTestDb, insertWorkspaceRow } from '../__tests__/test-db';
-import { ensureSchema } from '../schema';
+import { createSchemaTestDb } from '../__tests__/schema-test-db';
+import { insertWorkspaceRow } from '../__tests__/test-db';
 import { purgeExpiredTrashedWorkspaces, purgeTrashedWorkspaceByUuid } from './trash';
 import { transitionManagedWorkspaceLifecycle } from './lifecycle';
 import { acquireWorkspaceMutationShared } from '../workspace-sync-mutation-lease';
@@ -33,8 +33,7 @@ describe('trash purge', () => {
   let managedRoot: string;
 
   beforeEach(() => {
-    db = createTestDb();
-    ensureSchema(db, ':memory:');
+    db = createSchemaTestDb();
     tmp = mkdtempSync(join(tmpdir(), 'wptrash-'));
     managedRoot = join(tmp, 'managed-workspaces');
     const originalPath = join(managedRoot, 'uuid-original', 'repo');
@@ -47,7 +46,7 @@ describe('trash purge', () => {
   });
 
   afterEach(() => {
-    db.close();
+    db?.close();
     rmSync(tmp, { recursive: true, force: true });
   });
 

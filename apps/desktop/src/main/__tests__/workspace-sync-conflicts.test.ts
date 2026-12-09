@@ -21,7 +21,6 @@ vi.mock('../auth/session-store', async (importOriginal) => {
   };
 });
 
-import { ensureSchema } from '../schema';
 import { readWorkspaceSyncStatus } from '../workspace-sync-status';
 import {
   resolveWorkspaceSyncConflict,
@@ -32,7 +31,8 @@ import {
   bindWorkspaceSyncObservationSink,
   type WorkspaceSyncObservation,
 } from '../workspace-sync-observation';
-import { createTestDb, insertWorkspaceRow } from './test-db';
+import { createSchemaTestDb } from './schema-test-db';
+import { insertWorkspaceRow } from './test-db';
 
 const REMOTE_WORKSPACE_ID = '8a4d99e9-2347-4d04-a447-d3070f7a7f9a';
 const REMOTE_BASE_ID = '54a53fed-2b63-44c8-a26e-b0fb7e1788d2';
@@ -47,8 +47,7 @@ describe('workspace sync conflict resolution', () => {
   let downloadLatest = vi.fn<WorkspaceSyncConflictClient['downloadLatest']>();
 
   beforeEach(() => {
-    db = createTestDb();
-    ensureSchema(db, ':memory:');
+    db = createSchemaTestDb();
     managedRoot = mkdtempSync(join(tmpdir(), 'dnaforge-sync-conflict-'));
     listWorkspaces = vi.fn<WorkspaceSyncConflictClient['listWorkspaces']>(async () => [
       remoteSummary(),

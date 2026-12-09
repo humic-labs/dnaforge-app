@@ -17,22 +17,11 @@ function resetDesignStore() {
   });
 }
 
-function resetWorkspaceStore() {
-  useWorkspaceStore.setState({
-    folders: [],
-    activeWorkspaceFile: null,
-    expandedPaths: new Set(),
-    selectedPath: null,
-    isLoading: false,
-    error: null,
-  });
-}
-
 describe('observe_app_state tool', () => {
   beforeEach(() => {
     resetCanvasStore();
     resetDesignStore();
-    resetWorkspaceStore();
+    useWorkspaceStore.setState(useWorkspaceStore.getInitialState(), true);
     useSequenceStore.getState().clearAll();
     useStructureLinkRegistry.setState({ links: {} });
     usePaperProtocolReviewStore.setState({

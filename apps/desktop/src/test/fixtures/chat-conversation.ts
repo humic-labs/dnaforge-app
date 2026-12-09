@@ -27,3 +27,14 @@ export function conversationRowFixture(
     ...conversation,
   };
 }
+
+export function persistedHistoryRow(id: string, title = id, pinned = 0, updatedAt = 1) {
+  return conversationRowFixture({
+    id,
+    title,
+    pinned,
+    workspace_path: `/${id}`,
+    created_at: 1,
+    updated_at: updatedAt,
+  });
+}

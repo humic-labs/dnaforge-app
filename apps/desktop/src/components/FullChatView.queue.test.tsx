@@ -1,3 +1,4 @@
+import { queuedChatMessage } from '../test/fixtures/queued-chat-message';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -14,14 +15,7 @@ describe('FullChatView queue controls', () => {
   it('shows an idle submission in the thread while the turn is being prepared', () => {
     mockChatState.currentConversationId = 'visible-conv';
     mockChatState.queuedMessages = [
-      {
-        id: 'direct-1',
-        content: 'Start this conversation',
-        workspacePath: '/workspace',
-        referenceIds: [],
-        createdAt: 2,
-        displayInThreadWhilePending: true,
-      },
+      { ...queuedChatMessage('direct-1', 'Start this conversation', 2), displayInThreadWhilePending: true },
     ];
 
     const { rerender } = render(
@@ -100,13 +94,7 @@ describe('FullChatView queue controls', () => {
     expect(mockChatState.sendMessage).not.toHaveBeenCalled();
 
     mockChatState.queuedMessages = [
-      {
-        id: 'queued-1',
-        content: 'Advance me',
-        workspacePath: '/workspace',
-        referenceIds: [],
-        createdAt: 2,
-      },
+      queuedChatMessage('queued-1', 'Advance me', 2),
     ];
     rerender(<FullChatView workspacePath="/workspace" conversationId="visible-conv" />);
 
@@ -128,20 +116,8 @@ describe('FullChatView queue controls', () => {
     mockChatState.messages = [{ id: 'm1', role: 'user', content: 'Active turn', createdAt: 1 }];
     mockChatState.isLoading = true;
     mockChatState.queuedMessages = [
-      {
-        id: 'queued-1',
-        content: 'First queued message',
-        workspacePath: '/workspace',
-        referenceIds: [],
-        createdAt: 2,
-      },
-      {
-        id: 'queued-2',
-        content: 'Second queued message',
-        workspacePath: '/workspace',
-        referenceIds: [],
-        createdAt: 3,
-      },
+      queuedChatMessage('queued-1', 'First queued message', 2),
+      queuedChatMessage('queued-2', 'Second queued message', 3),
     ];
 
     render(<FullChatView workspacePath="/workspace" conversationId="visible-conv" />);
@@ -156,13 +132,7 @@ describe('FullChatView queue controls', () => {
     mockChatState.messages = [{ id: 'm1', role: 'user', content: 'Active turn', createdAt: 1 }];
     mockChatState.isLoading = true;
     mockChatState.queuedMessages = [
-      {
-        id: 'queued-1',
-        content: 'Queued follow-up',
-        workspacePath: '/workspace',
-        referenceIds: [],
-        createdAt: 2,
-      },
+      queuedChatMessage('queued-1', 'Queued follow-up', 2),
     ];
 
     const { rerender } = render(
@@ -228,13 +198,7 @@ describe('FullChatView queue controls', () => {
         { id: 'active', role: 'user', content: 'Active turn', createdAt: 1 },
       ];
       mockChatState.queuedMessages = [
-        {
-          id: 'promoted-id',
-          content: 'Promote this message',
-          workspacePath: '/workspace',
-          referenceIds: [],
-          createdAt: 2,
-        },
+        queuedChatMessage('promoted-id', 'Promote this message', 2),
       ];
 
       const { rerender } = render(
@@ -274,13 +238,7 @@ describe('FullChatView queue controls', () => {
     mockChatState.messages = [{ id: 'm1', role: 'user', content: 'Active turn', createdAt: 1 }];
     mockChatState.isLoading = true;
     mockChatState.queuedMessages = [
-      {
-        id: 'queued-1',
-        content: 'Run after pause',
-        workspacePath: '/workspace',
-        referenceIds: [],
-        createdAt: 2,
-      },
+      queuedChatMessage('queued-1', 'Run after pause', 2),
     ];
 
     render(<FullChatView workspacePath="/workspace" conversationId="visible-conv" />);

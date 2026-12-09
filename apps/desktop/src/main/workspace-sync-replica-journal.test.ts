@@ -15,7 +15,6 @@ import { join } from 'node:path';
 import type Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { ensureSchema } from './schema';
 import {
   acknowledged,
   acknowledgedBeforeGitMarker,
@@ -31,7 +30,8 @@ import {
   replicaPullStagingPrefix,
   replicaJournalHash,
 } from './workspace-sync-replica-journal';
-import { createTestDb, insertWorkspaceRow } from './__tests__/test-db';
+import { createSchemaTestDb } from './__tests__/schema-test-db';
+import { insertWorkspaceRow } from './__tests__/test-db';
 
 describe('workspace sync replica recovery journal', () => {
   let db: Database.Database;
@@ -40,8 +40,7 @@ describe('workspace sync replica recovery journal', () => {
   let oldHead: string;
 
   beforeEach(async () => {
-    db = createTestDb();
-    ensureSchema(db, ':memory:');
+    db = createSchemaTestDb();
     root = mkdtempSync(join(tmpdir(), 'dnaforge-replica-journal-'));
     repoPath = join(root, 'repo');
     mkdirSync(repoPath);
@@ -52,7 +51,7 @@ describe('workspace sync replica recovery journal', () => {
   });
 
   afterEach(() => {
-    db.close();
+    db?.close();
     rmSync(root, { recursive: true, force: true });
   });
 

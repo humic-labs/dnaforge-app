@@ -9,8 +9,7 @@ vi.mock('../molecular-catalog/inventory-worker', async () => ({
     .parseCoordinateInventory,
 }));
 import type Database from 'better-sqlite3';
-import { createTestDb } from '../__tests__/test-db';
-import { ensureSchema } from '../schema';
+import { createSchemaTestDb } from '../__tests__/schema-test-db';
 import { importFileIntoWorkspaceRoot, importIntoManagedWorkspaceRepo } from './import';
 import { materializeCoordinatePackage } from './coordinate-package-import';
 import {
@@ -137,8 +136,7 @@ describe('importing a coordinate file into a project ', () => {
   let db: Database.Database;
 
   beforeEach(() => {
-    db = createTestDb();
-    ensureSchema(db, ':memory:');
+    db = createSchemaTestDb();
   });
 
   it('imports a .pdb as a molecular view package and returns the view path', async () => {

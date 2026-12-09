@@ -3,16 +3,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type Database from 'better-sqlite3';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { ensureSchema } from '../schema';
-import { createTestDb, insertWorkspaceRow } from '../__tests__/test-db';
+import { createSchemaTestDb } from '../__tests__/schema-test-db';
+import { insertWorkspaceRow } from '../__tests__/test-db';
 import { buildDeepSharePreflight, DeepSharePreflightError } from './preflight';
 
 describe('buildDeepSharePreflight', () => {
   let db: Database.Database;
 
   beforeEach(() => {
-    db = createTestDb();
-    ensureSchema(db, ':memory:');
+    db = createSchemaTestDb();
   });
 
   it('builds an exact selected-artifact and portable-chat manifest', async () => {

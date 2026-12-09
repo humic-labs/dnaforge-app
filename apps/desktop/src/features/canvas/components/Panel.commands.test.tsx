@@ -1,3 +1,4 @@
+import { useAppShortcutActions } from '../../../keyboard/useAppShortcutActions';
 import { PresentationBoundary } from '../../../presentation/PresentationSurface';
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
@@ -37,6 +38,11 @@ vi.mock('../../memory-pressure/public', async (original) => ({
   ...(await original<typeof import('../../memory-pressure/public')>()),
   useMemoryPressureMonitoring: vi.fn(),
 }));
+
+function WorkspaceShortcuts() {
+  useAppShortcutActions(() => {});
+  return null;
+}
 
 function Scope({ scope }: { scope: CommandScope }) {
   useCommandScope(scope, { claimOnMount: true });
@@ -114,6 +120,49 @@ afterEach(() => {
 });
 
 describe('CV2 real Panel/store/command authority', () => {
+  it.each(['Cancel', 'Save', "Don't Save"] as const)(
+    'honors %s for an unsaved tab when the keyboard closes other tabs',
+    async (choice) => {
+      const [clean, dirty, keep] = left;
+      const state = useCanvasStore.getState;
+      const tabIds = (pane: string) => state().panels[pane].tabs.map((tab) => tab.id);
+      const target = { kind: 'file' as const, filePath: state().panels.main.tabs[1].entityId };
+      state().updateTab('main', dirty, { isDirty: true });
+      vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel');
+      render(
+        <PresentationBoundary id="workspace">
+          <Scene>
+            <WorkspaceShortcuts />
+          </Scene>
+        </PresentationBoundary>
+      );
+      fireEvent.keyDown(screen.getByTestId(`body-${keep}`), {
+        key: 'w',
+        code: 'KeyW',
+        metaKey: true,
+        altKey: true,
+      });
+      expect(screen.getByRole('dialog')).toBeVisible();
+      expect(tabIds('main')).toEqual([dirty, keep]);
+      expect(active('main')).toBe(dirty);
+      await act(async () => chooseCloseAction(choice));
+      if (choice === 'Save') {
+        expect(documentLifecycle.save).toHaveBeenCalledWith(target, dirty);
+        expect(tabIds('main')).toContain(dirty);
+        await completeSave({ ...target, success: true });
+      }
+      if (choice === "Don't Save")
+        expect(documentLifecycle.discard).toHaveBeenCalledWith(target, dirty);
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(tabIds('main')).toEqual(choice === 'Cancel' ? [dirty, keep] : [keep]);
+      expect(state().recentlyClosed.map(({ tab }) => tab.id)).toEqual(
+        choice === 'Cancel' ? [clean] : [clean, dirty]
+      );
+      expect(active('main')).toBe(keep);
+      expect(tabIds(rightPanel)).toEqual(right);
+    }
+  );
+
   it('wraps both directions only in the pointer-selected pane', async () => {
     render(<Scene />);
     fireEvent.pointerDown(screen.getByTestId(`body-${right[1]}`));

@@ -83,12 +83,8 @@ describe('openStructureFile', () => {
     __resetOpenStructureFileForTests();
     useOversizedDialogStore.setState({ request: null });
     useWorkspaceStore.setState({
+      ...useWorkspaceStore.getInitialState(),
       folders: [{ path: '/lab/project', name: 'project', addedAt: 1 }],
-      activeWorkspaceFile: null,
-      expandedPaths: new Set(),
-      selectedPath: null,
-      isLoading: false,
-      error: null,
     });
     mockStat.mockReset().mockResolvedValue({
       size: PDB_TEXT.length,

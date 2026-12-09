@@ -7,7 +7,11 @@ import { toUserMessage } from '@waypoint/user-messages';
 import { useCanvasStore } from '../store';
 import { useCommandRegistry, COMMAND_IDS } from '../../../commands';
 import { resolveTabWorkspacePath, useTabMenuPanels } from '../tab-menu-presentation';
-import { requestTabsClose } from '../artifact-document-lifecycle';
+import {
+  requestTabsClose,
+  tabsForGroupClose,
+  type TabCloseGroup,
+} from '../artifact-document-lifecycle';
 import { useTabRegistryNavigation } from '../tab-registry-navigation';
 
 interface TabContextMenuProps {
@@ -50,9 +54,19 @@ export function TabContextMenu({
 
   if (!tab) return null;
 
-  const hasOtherTabs = tabs.length > 1;
-  const hasTabsToRight = tabIndex < tabs.length - 1;
-  const hasSavedTabs = tabs.some((t) => !t.isDirty);
+  function closeGroup(group: TabCloseGroup, label: string): ActionMenuEntry {
+    const targets = tabsForGroupClose(tabs, group, tabIndex, (item) => item.isDirty);
+    return {
+      id: `close-${group}`,
+      label,
+      disabled: targets.length === 0,
+      onSelect: () =>
+        requestTabsClose(
+          panelId,
+          targets.map((item) => item.id)
+        ),
+    };
+  }
   const canShowInWorkspace = tab.canRevealInWorkspace;
 
   const getPanelLabel = (p: (typeof panels)[string]): string => {
@@ -131,28 +145,8 @@ export function TabContextMenu({
           },
         ]
       : []),
-    {
-      id: 'close-others',
-      label: 'Close other tabs in this pane',
-      onSelect: () => {
-        requestTabsClose(
-          panelId,
-          tabs.filter((candidate) => candidate.id !== tabId).map((candidate) => candidate.id)
-        );
-      },
-      disabled: !hasOtherTabs,
-    },
-    {
-      id: 'close-right',
-      label: 'Close to the right',
-      onSelect: () => {
-        requestTabsClose(
-          panelId,
-          tabs.slice(tabIndex + 1).map((candidate) => candidate.id)
-        );
-      },
-      disabled: !hasTabsToRight,
-    },
+    closeGroup('others', 'Close other tabs in this pane'),
+    closeGroup('right', 'Close to the right'),
     {
       id: 'divider-1',
       separator: true,
@@ -177,28 +171,8 @@ export function TabContextMenu({
       id: 'divider-2',
       separator: true,
     },
-    {
-      id: 'close-saved',
-      label: 'Close Saved',
-      onSelect: () => {
-        requestTabsClose(
-          panelId,
-          tabs.filter((candidate) => !candidate.isDirty).map((candidate) => candidate.id)
-        );
-      },
-      disabled: !hasSavedTabs,
-    },
-    {
-      id: 'close-all',
-      label: 'Close All',
-      onSelect: () => {
-        requestTabsClose(
-          panelId,
-          tabs.map((candidate) => candidate.id)
-        );
-      },
-      disabled: false,
-    },
+    closeGroup('saved', 'Close Saved'),
+    closeGroup('all', 'Close All'),
     {
       id: 'divider-3',
       separator: true,

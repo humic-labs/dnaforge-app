@@ -24,8 +24,8 @@ import {
   entityArtifactSchemaSnapshot,
   parseEntityArtifact,
 } from '../shared/entity-artifact';
-import { createTestDb, insertWorkspaceRow } from './__tests__/test-db';
-import { ensureSchema } from './schema';
+import { createSchemaTestDb } from './__tests__/schema-test-db';
+import { insertWorkspaceRow } from './__tests__/test-db';
 import { seedLimsBuiltinsInDb } from './lims-engine-core';
 import { readLimsAuditExportRowsFromWorkspace } from './lims-git-export';
 import {
@@ -44,8 +44,7 @@ let workspaceRoot: string;
 
 beforeEach(() => {
   workspaceRoot = mkdtempSync(join(tmpdir(), 'dnaforge-entity-reconcile-'));
-  db = createTestDb();
-  ensureSchema(db, ':memory:');
+  db = createSchemaTestDb();
   seedLimsBuiltinsInDb(db);
   insertWorkspaceRow(db, 'Test Workspace', workspaceRoot, 1, {
     id: 1,
@@ -54,7 +53,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  db.close();
+  db?.close();
   rmSync(workspaceRoot, { recursive: true, force: true });
 });
 

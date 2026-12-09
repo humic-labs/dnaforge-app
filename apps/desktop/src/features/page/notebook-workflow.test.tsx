@@ -75,7 +75,6 @@ vi.mock('../../db/workspace-artifacts', () => ({
     path: '/PRIVATE_ROOT/Book',
   }),
   renameNotebookArtifactFile: vi.fn(),
-  trashNotebookArtifactForPage: vi.fn(),
 }));
 vi.mock('../../db/entity-substrate/notebook-adapter', () => ({
   settlePublishedNotebookProjection: (...args: unknown[]) => state.settle(...args),

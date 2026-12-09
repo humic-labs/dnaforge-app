@@ -15,15 +15,9 @@ import {
   type CatalogFileBindingRow,
 } from '../../../shared/catalog-binding';
 import { BUILTIN_PLASMID_SCHEMA_SNAPSHOT } from '@waypoint/scientific-artifacts/shared/sequence-entity-schema';
-import type { CatalogEntityRegistrationRequest } from '../../../shared/catalog-registration';
-import type {
-  CatalogEntityLinkInput,
-  CatalogEntityPresentationInput,
-  CatalogEventInput,
-} from '../../../shared/catalog-associations';
 import type { SequenceIndexRequest } from '../../../shared/sequence-index-command';
 import type { LimsEntity, LimsRegisterEntityInput } from '@waypoint/scientific-artifacts/shared/lims';
-import { clearMockData, MockDatabaseModule, seedMockData } from '../../../test/platform-mocks';
+import { clearMockData, browserMemoryDatabase, seedMockData } from '../../../test/platform-mocks';
 import { ExportSection } from './ExportSection';
 import { platform } from '../../../platform';
 import * as primerArtifacts from '../../assembly/primer-artifacts';
@@ -164,25 +158,12 @@ vi.mock('../../../platform', () => ({
   platform: () => ({
     scientificObjects: { catalog: async () => ({ head: null, entries: [] }) },
     db: {
-      registerCatalogEntity: vi.fn(async (input: CatalogEntityRegistrationRequest) => {
-        const db = await MockDatabaseModule.load('assembly-export');
-        return db.registerCatalogEntity(input);
-      }),
-      recordCatalogEvent: vi.fn(async (input: CatalogEventInput) => {
-        const db = await MockDatabaseModule.load('assembly-export');
-        return db.recordCatalogEvent(input);
-      }),
-      updateCatalogEntityPresentation: vi.fn(async (input: CatalogEntityPresentationInput) => {
-        const db = await MockDatabaseModule.load('assembly-export');
-        return db.updateCatalogEntityPresentation(input);
-      }),
-      linkCatalogEntities: vi.fn(async (input: CatalogEntityLinkInput) => {
-        const db = await MockDatabaseModule.load('assembly-export');
-        return db.linkCatalogEntities(input);
-      }),
+      registerCatalogEntity: vi.fn(browserMemoryDatabase.registerCatalogEntity),
+      recordCatalogEvent: vi.fn(browserMemoryDatabase.recordCatalogEvent),
+      updateCatalogEntityPresentation: vi.fn(browserMemoryDatabase.updateCatalogEntityPresentation),
+      linkCatalogEntities: vi.fn(browserMemoryDatabase.linkCatalogEntities),
       ensureSequenceIndex: vi.fn(async (input: SequenceIndexRequest) => {
-        const db = await MockDatabaseModule.load('assembly-export');
-        const id = await db.ensureSequenceIndex(input);
+        const id = await browserMemoryDatabase.ensureSequenceIndex(input);
         fsState.sequenceRows.set(input.documentId, { id, file_id: id });
         return id;
       }),
@@ -245,8 +226,7 @@ vi.mock('../../../platform', () => ({
             ? fsState.catalogFiles.filter((file) => file.entity_id === params[0])
             : fsState.catalogFiles;
         if (sql.includes('FROM catalog_entities')) {
-          const db = await MockDatabaseModule.load('assembly-export');
-          return db.select(sql, params);
+          return browserMemoryDatabase.select(sql, params);
         }
         return [];
       }),
@@ -408,12 +388,8 @@ describe('ExportSection accepted assembly finalization', () => {
       dirtyPaths: {},
     });
     useWorkspaceStore.setState({
+      ...useWorkspaceStore.getInitialState(),
       folders: [{ path: '/workspace/project', name: 'Project', addedAt: 1 }],
-      activeWorkspaceFile: null,
-      expandedPaths: new Set(),
-      selectedPath: null,
-      isLoading: false,
-      error: null,
     });
     useCanvasStore.setState({
       ...singlePanelCanvas(),
@@ -941,11 +917,6 @@ describe('ExportSection accepted assembly finalization', () => {
         { path: '/workspace/project', name: 'Project', addedAt: 1 },
         { path: '/workspace/other', name: 'Other', addedAt: 2 },
       ],
-      activeWorkspaceFile: null,
-      expandedPaths: new Set(),
-      selectedPath: null,
-      isLoading: false,
-      error: null,
     });
     useDesignStore.setState({
       designs: { [design.id]: design },
@@ -1114,10 +1085,6 @@ describe('ExportSection accepted assembly finalization', () => {
     useWorkspaceStore.setState({
       folders: [{ path: '/mounted/folder', name: 'Mounted', addedAt: 1 }],
       activeWorkspaceFile: '/saved/workspaces/constructs.waypoint-workspace',
-      expandedPaths: new Set(),
-      selectedPath: null,
-      isLoading: false,
-      error: null,
     });
     useDesignStore.setState({
       designs: { [design.id]: design },

@@ -9,8 +9,8 @@ vi.mock('electron', () => ({
   app: { getPath: vi.fn(() => '/tmp'), getVersion: vi.fn(() => '1.0.0'), exit: vi.fn() },
 }));
 
-import { createTestDb, insertWorkspaceRow } from './test-db';
-import { ensureSchema } from '../schema';
+import { createSchemaTestDb } from './schema-test-db';
+import { insertWorkspaceRow } from './test-db';
 import { registerLimsEntityInsideTx, seedLimsBuiltinsInDb } from '../lims-engine-core';
 import {
   getRegistryCandidateEntities,
@@ -26,8 +26,7 @@ const sourceRoot = '/development/wp-assets';
 let db: Database.Database;
 
 beforeEach(() => {
-  db = createTestDb();
-  ensureSchema(db, ':memory:');
+  db = createSchemaTestDb();
   seedLimsBuiltinsInDb(db);
   db.prepare('INSERT INTO settings(key,value,updated_at) VALUES(?,?,?)').run(
     'developer-import-source-roots',
@@ -35,7 +34,7 @@ beforeEach(() => {
     Date.now()
   );
 });
-afterEach(() => db.close());
+afterEach(() => db?.close());
 
 function workspace(path: string, access: 'writable' | 'reference' = 'writable'): number {
   return Number(

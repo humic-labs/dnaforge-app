@@ -1,3 +1,4 @@
+import type { AgentJobSummary } from '@waypoint/api-client/models';
 import type {
   JobsSidebarExecutionState,
   JobsSidebarJob,
@@ -5,30 +6,12 @@ import type {
   JobsSidebarSnapshot,
 } from './presentation';
 
-export type AgentJobState =
-  | 'queued'
-  | 'running'
-  | 'succeeded'
-  | 'failed'
-  | 'canceled'
-  | 'interrupted';
+export type AgentJobState = AgentJobSummary['state'];
 
-export interface AgentJobRecord {
-  readonly id: string;
-  readonly tool_name: string;
-  readonly duration: 'long-running' | 'streaming';
-  readonly pool: string;
-  readonly state: AgentJobState;
-  readonly cancelable: boolean;
-  readonly can_cancel: boolean;
-  readonly requested_at: string;
-  readonly completed_at: string | null;
-  readonly error_code: string | null;
-  readonly agent_identity: {
-    readonly id: string;
-    readonly label: string | null;
-    readonly kind: string | null;
-  };
+export interface AgentJobRecord extends Readonly<
+  Omit<Required<AgentJobSummary>, 'agent_identity'>
+> {
+  readonly agent_identity: Readonly<Required<AgentJobSummary['agent_identity']>>;
 }
 
 export interface AgentJobsPresentationSource {

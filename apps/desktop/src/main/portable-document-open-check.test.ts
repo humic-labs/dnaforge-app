@@ -36,12 +36,12 @@ import {
   writeSequenceDocumentFixture,
   writeTableDocumentFixture,
 } from './__tests__/portable-document-fixtures';
-import { createTestDb, insertWorkspaceRow } from './__tests__/test-db';
+import { createSchemaTestDb } from './__tests__/schema-test-db';
+import { insertWorkspaceRow } from './__tests__/test-db';
 import { createDocumentOpenSource } from './document-open-source';
 import { listTrackViewReferences } from './features/reference-assets';
 import { registerLimsEntityInDb, repairLimsEntityProjectionFromAuditInDb } from './lims';
 import { inspectPortableDocument, type PortableDocumentKind } from './portable-document-open-check';
-import { ensureSchema } from './schema';
 import { scientificNativeCodecs } from '@waypoint/scientific-artifacts/native-codecs';
 import { ScientificObjectStore } from './scientific-object-store';
 import { newScientificSequencePackagePublication } from './scientific-sequence-package';
@@ -50,14 +50,13 @@ import { legacySequenceMetadataTransactionPath } from './sequence-package-legacy
 vi.mock('electron', () => ({ app: { getPath: () => tmpdir(), getVersion: () => 'test' } }));
 vi.mock('./features/reference-assets', () => ({ listTrackViewReferences: vi.fn() }));
 
-let db: ReturnType<typeof createTestDb>;
+let db: ReturnType<typeof createSchemaTestDb>;
 let root: string;
 let workspaceId: number;
 
 beforeEach(async () => {
   root = await realpath(await mkdtemp(join(tmpdir(), 'portable-document-open-')));
-  db = createTestDb();
-  ensureSchema(db, ':memory:');
+  db = createSchemaTestDb();
   workspaceId = Number(
     insertWorkspaceRow(db, 'Fixture', root, 1, { last_opened_at: 1 }).lastInsertRowid
   );
@@ -75,7 +74,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   vi.resetAllMocks();
-  db.close();
+  db?.close();
   await rm(root, { recursive: true, force: true });
 });
 

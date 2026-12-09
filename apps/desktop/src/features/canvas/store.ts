@@ -30,6 +30,8 @@ import {
   isEphemeralArtifactDraft,
   isTabDirty,
   shouldRememberClosedTab,
+  tabsForGroupClose,
+  type TabCloseGroup,
 } from './artifact-document-lifecycle';
 import { recordSequenceTabCloseGesture } from '../../shared/tab-close-gesture';
 import { cancelPendingPdfRead } from '../pdf/public/pending-read';
@@ -597,9 +599,7 @@ export function migratePersistedCanvasState(persistedState: unknown, version: nu
       repairArtifactDocumentTabs(
         removeLegacyReferenceLibraryTabs(
           repairLegacyChatConversationTabs(
-            repairLegacySequenceTabs(
-              dropUnrenderableTabs(repairLayoutForPanels(normalizedState))
-            )
+            repairLegacySequenceTabs(dropUnrenderableTabs(repairLayoutForPanels(normalizedState)))
           )
         )
       )
@@ -763,6 +763,31 @@ function finishClosingTabs(
     }),
     recentlyClosed,
   };
+}
+
+function closeTabGroup(
+  state: CanvasState,
+  panelId: string,
+  group: TabCloseGroup,
+  anchorId?: string
+) {
+  const panel = state.panels[panelId];
+  if (!panel) return state;
+  const index = anchorId === undefined ? -1 : panel.tabs.findIndex((tab) => tab.id === anchorId);
+  if (anchorId !== undefined && index < 0) return state;
+
+  const closing = new Set(tabsForGroupClose(panel.tabs, group, index, isTabDirty));
+  const remaining: Tab[] = [];
+  const removed: RecentlyClosedTab[] = [];
+  panel.tabs.forEach((tab, index) => {
+    if (closing.has(tab)) removed.push({ tab, panelId, index });
+    else remaining.push(tab);
+  });
+  const fallback = group === 'right' ? anchorId : remaining[0]?.id;
+  const activeId = remaining.some((tab) => tab.id === panel.activeTabId)
+    ? panel.activeTabId
+    : (fallback ?? null);
+  return finishClosingTabs(state, panelId, remaining, activeId, removed, group === 'saved');
 }
 
 export interface CanvasActions {
@@ -1516,76 +1541,12 @@ export const useCanvasStore = create<CanvasState & CanvasActions>()(
         );
       },
 
-      closeOtherTabs: (panelId, keepTabId) => {
-        set((state) => {
-          const panel = state.panels[panelId];
-          if (!panel) return state;
-          if (!panel.tabs.some((t) => t.id === keepTabId)) return state;
-
-          const newTabs = panel.tabs.filter((t) => t.id === keepTabId);
-          const removedEntries = panel.tabs
-            .map((tab, index) => ({ tab, panelId, index }))
-            .filter((entry) => entry.tab.id !== keepTabId);
-          return finishClosingTabs(state, panelId, newTabs, keepTabId, removedEntries);
-        });
-      },
-
-      closeTabsToRight: (panelId, tabId) => {
-        set((state) => {
-          const panel = state.panels[panelId];
-          if (!panel) return state;
-
-          const tabIndex = panel.tabs.findIndex((t) => t.id === tabId);
-          if (tabIndex === -1) return state;
-
-          const newTabs = panel.tabs.slice(0, tabIndex + 1);
-          const removedTabs = panel.tabs.slice(tabIndex + 1);
-          const newActiveTabId =
-            panel.activeTabId && newTabs.some((t) => t.id === panel.activeTabId)
-              ? panel.activeTabId
-              : tabId;
-
-          return finishClosingTabs(
-            state,
-            panelId,
-            newTabs,
-            newActiveTabId,
-            removedTabs.map((tab, i) => ({ tab, panelId, index: tabIndex + 1 + i }))
-          );
-        });
-      },
-
-      closeSavedTabs: (panelId) => {
-        set((state) => {
-          const panel = state.panels[panelId];
-          if (!panel) return state;
-
-          const newTabs = panel.tabs.filter(isTabDirty);
-          const removedEntries = panel.tabs
-            .map((tab, index) => ({ tab, panelId, index }))
-            .filter((entry) => !isTabDirty(entry.tab));
-          const activeTabId =
-            panel.activeTabId && newTabs.some((tab) => tab.id === panel.activeTabId)
-              ? panel.activeTabId
-              : (newTabs[0]?.id ?? null);
-          return finishClosingTabs(state, panelId, newTabs, activeTabId, removedEntries, true);
-        });
-      },
-
-      closeAllTabs: (panelId) => {
-        set((state) => {
-          const panel = state.panels[panelId];
-          if (!panel) return state;
-
-          return finishClosingTabs(
-            state,
-            panelId,
-            [],
-            null,
-            panel.tabs.map((tab, index) => ({ tab, panelId, index }))
-          );
-        });
-      },
+      closeOtherTabs: (panelId, keepTabId) =>
+        set((state) => closeTabGroup(state, panelId, 'others', keepTabId)),
+      closeTabsToRight: (panelId, tabId) =>
+        set((state) => closeTabGroup(state, panelId, 'right', tabId)),
+      closeSavedTabs: (panelId) => set((state) => closeTabGroup(state, panelId, 'saved')),
+      closeAllTabs: (panelId) => set((state) => closeTabGroup(state, panelId, 'all')),
 
       splitAndMoveTab: (targetPanelId, direction, fromPanelId, tabId) => {
         debugLog('[Store] splitAndMoveTab called:', {
@@ -2405,8 +2366,7 @@ export async function runCanvasOversizeScan(): Promise<void> {
         });
 
     const scannedByPanel: Record<string, Tab[]> = {};
-    const { resolveSequenceDocument } =
-      await import('../sequence/sequence-document-repository');
+    const { resolveSequenceDocument } = await import('../sequence/sequence-document-repository');
     const resolveSequenceSource = async (
       ref: NonNullable<Tab['sequenceDocument']>
     ): Promise<string> => (await resolveSequenceDocument(ref)).sourcePath;

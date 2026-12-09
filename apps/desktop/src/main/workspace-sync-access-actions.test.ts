@@ -19,9 +19,9 @@ vi.mock('./auth/auth-config', () => ({
   getRedirectScheme: () => 'dnaforge-dev',
 }));
 
-import { createTestDb, insertWorkspaceRow } from './__tests__/test-db';
+import { createSchemaTestDb } from './__tests__/schema-test-db';
+import { insertWorkspaceRow } from './__tests__/test-db';
 import { createDesktopSyncClient } from './desktop-sync-client';
-import { ensureSchema } from './schema';
 import {
   createWorkspaceSyncAccessClient,
   inviteWorkspaceSyncCollaborator,
@@ -47,8 +47,7 @@ describe('shared-project access action refusals', () => {
   };
 
   beforeEach(() => {
-    db = createTestDb();
-    ensureSchema(db, ':memory:');
+    db = createSchemaTestDb();
     insertWorkspaceRow(db, 'Shared A', '/managed/workspace-a/repo', 1, {
       id: 1,
       repo_uuid: 'workspace-a',
@@ -70,7 +69,7 @@ describe('shared-project access action refusals', () => {
     });
   });
 
-  afterEach(() => db.close());
+  afterEach(() => db?.close());
 
   function dependencies(status: 403 | 404) {
     const fetchResponse = vi.fn<typeof fetch>().mockImplementation(

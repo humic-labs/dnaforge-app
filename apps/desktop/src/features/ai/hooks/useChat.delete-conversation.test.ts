@@ -137,13 +137,11 @@ describe('useChat conversation deletion and metadata', () => {
       await useChatStore.getState().renameConversation('c1', 'New Title');
     });
 
-    expect(db.updateConversation).toHaveBeenCalledWith('c1', 'New Title');
+    expect(db.updateConversationWithResult).toHaveBeenCalledWith('c1', 'New Title');
     expect(useChatStore.getState().conversations[0].title).toBe('New Title');
   });
 
   it('toggles a conversation pin and immediately restores pinned-first recency order', async () => {
-    vi.mocked(db.toggleConversationPinned).mockResolvedValue(true);
-
     useChatStore.setState({
       conversations: [
         conversationSummaryFixture({
@@ -165,7 +163,7 @@ describe('useChat conversation deletion and metadata', () => {
       await useChatStore.getState().togglePin('older');
     });
 
-    expect(db.toggleConversationPinned).toHaveBeenCalledWith('older');
+    expect(db.toggleConversationPinnedWithResult).toHaveBeenCalledWith('older');
     expect(
       useChatStore
         .getState()
@@ -175,7 +173,10 @@ describe('useChat conversation deletion and metadata', () => {
       ['newer', false],
     ]);
 
-    vi.mocked(db.toggleConversationPinned).mockResolvedValueOnce(false);
+    vi.mocked(db.toggleConversationPinnedWithResult).mockResolvedValueOnce({
+      status: 'updated',
+      pinned: false,
+    });
     await act(async () => {
       await useChatStore.getState().togglePin('older');
     });

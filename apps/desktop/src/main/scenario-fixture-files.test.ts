@@ -3,9 +3,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createTestDb, insertWorkspaceRow } from './__tests__/test-db';
+import { createSchemaTestDb } from './__tests__/schema-test-db';
+import { insertWorkspaceRow } from './__tests__/test-db';
 import { registerScenarioFixtureFiles } from './scenario-fixture-files';
-import { ensureSchema } from './schema';
 
 describe('registering scenario fixture files', () => {
   let root: string;
@@ -18,13 +18,12 @@ describe('registering scenario fixture files', () => {
     await mkdir(join(project, 'input'), { recursive: true });
     await writeFile(join(project, 'input', 'vector.fa'), '>vector\nACGT\n');
     await writeFile(join(project, 'input', 'insert.fa'), '>insert\nGGCC\n');
-    db = createTestDb();
-    ensureSchema(db, ':memory:');
+    db = createSchemaTestDb();
     insertWorkspaceRow(db, 'Scenario', project, 1, { last_opened_at: 1, access_mode: 'writable' });
   });
 
   afterEach(async () => {
-    db.close();
+    db?.close();
     await rm(root, { recursive: true, force: true });
   });
 

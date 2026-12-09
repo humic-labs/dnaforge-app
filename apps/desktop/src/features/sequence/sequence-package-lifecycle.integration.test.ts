@@ -21,18 +21,11 @@ const mocks = vi.hoisted(() => ({
   sender: null as (EventEmitter & { id: number }) | null,
 }));
 
-vi.mock('electron', () => ({
-  ipcMain: {
-    handle: (channel: string, handler: (...args: unknown[]) => unknown) =>
-      mocks.handlers.set(channel, handler),
-  },
-  ipcRenderer: {
-    invoke: async (channel: string, ...args: unknown[]) => {
-      const handler = mocks.handlers.get(channel);
-      if (!handler) throw new Error(`Missing native handler: ${channel}`);
-      return handler({ sender: mocks.sender }, ...args);
-    },
-  },
+vi.mock('electron', async () => ({
+  ...(await import('../../test/fixtures/native-invoke-transport')).createNativeInvokeTransport(
+    mocks.handlers,
+    () => mocks.sender
+  ),
   dialog: { showErrorBox: vi.fn() },
   app: { getPath: vi.fn(() => '/tmp'), getVersion: vi.fn(() => '1.0.0'), exit: vi.fn() },
 }));
@@ -62,24 +55,9 @@ let root: string;
 const GENBANK = (name: string, bases: string) =>
   `LOCUS       ${name}  ${bases.length} bp    DNA     circular SYN\nORIGIN\n        1 ${bases.toLowerCase()}\n//\n`;
 
-function dbBridge(database: Database.Database) {
-  mocks.handlers.clear();
-  registerDatabaseHandlers(() => database);
-  const invoke = async (channel: string, ...args: unknown[]) => {
-    const handler = mocks.handlers.get(channel);
-    if (!handler) throw new Error(`Missing native handler: ${channel}`);
-    return handler({ sender: mocks.sender }, ...args);
-  };
-  return {
-    ...createClient(dbContract),
-    execute: (sql: string, params: unknown[] = []) => invoke('db:execute', sql, params),
-    select: async <T>(sql: string, params: unknown[] = []): Promise<T> =>
-      (await invoke('db:select', sql, params)) as T,
-  };
-}
-
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'fixture-lifecycle-'));
+  mocks.handlers.clear();
   mocks.sender = Object.assign(new EventEmitter(), { id: 1704 });
   const bridge = createLimsTestBridge();
   db = bridge.db;
@@ -88,8 +66,9 @@ beforeEach(() => {
     root,
     Date.now()
   );
+  registerDatabaseHandlers(() => db);
   mocks.platformBridge = {
-    db: dbBridge(db),
+    db: createClient(dbContract),
     lims: bridge.lims,
     fs: {
       readTextFile: async (path: string) => readFileSync(path, 'utf8'),

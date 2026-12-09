@@ -6,7 +6,6 @@ const { mockPlatform } = vi.hoisted(() => ({
     db: {
       execute: vi.fn().mockResolvedValue({ changes: 0, lastInsertRowid: 0 }),
       mutateLegacyNotebookPage: vi.fn().mockResolvedValue(null),
-      deleteNotebookPage: vi.fn().mockResolvedValue(false),
       replaceNotebookProjection: vi.fn().mockResolvedValue(undefined),
       select: vi.fn().mockResolvedValue([]),
     },
@@ -42,39 +41,9 @@ beforeEach(() => {
     .mockReset()
     .mockImplementation(async (input) => nativeLegacyCommit(input));
   mockPlatform.db.execute.mockReset();
-  mockPlatform.db.deleteNotebookPage.mockReset().mockResolvedValue(false);
   mockPlatform.db.replaceNotebookProjection.mockReset().mockResolvedValue(undefined);
 
-  const actions = usePageStore.getState();
-  usePageStore.setState(
-    {
-      pages: {},
-      pageList: [],
-      loadingIds: new Set(),
-      dirtyIds: new Set(),
-      listLoaded: false,
-      isListLoading: false,
-      listError: null,
-      initialized: false,
-      revision: 0,
-      initialize: actions.initialize,
-      refreshNewPages: actions.refreshNewPages,
-      fetchPage: actions.fetchPage,
-      reloadPage: actions.reloadPage,
-      reloadPages: actions.reloadPages,
-      fetchPages: actions.fetchPages,
-      savePage: actions.savePage,
-      updatePageTitle: actions.updatePageTitle,
-      renamePageArtifact: actions.renamePageArtifact,
-      upsertPageFromArtifact: actions.upsertPageFromArtifact,
-      createPage: actions.createPage,
-      deletePage: actions.deletePage,
-      setDirty: actions.setDirty,
-      getPageIds: actions.getPageIds,
-      isPageLoading: actions.isPageLoading,
-    },
-    true
-  );
+  usePageStore.setState(usePageStore.getInitialState(), true);
 });
 
 describe('usePageStore', () => {
@@ -98,9 +67,7 @@ describe('usePageStore', () => {
     });
     const rejected = expect(loaded).rejects.toThrow('Refresh cancelled');
     current = false;
-    pending.resolve([
-      storedNotebookPage('page-1', 'Stale', 1, { content: '{"type":"doc"}' }),
-    ]);
+    pending.resolve([storedNotebookPage('page-1', 'Stale', 1, { content: '{"type":"doc"}' })]);
     await rejected;
     expect(usePageStore.getState().pages).toEqual({});
     expect(usePageStore.getState().initialized).toBe(false);
@@ -146,7 +113,10 @@ describe('usePageStore', () => {
 
     it('adds a remotely created page to both the content and search indexes', async () => {
       mockPlatform.db.select.mockResolvedValueOnce([
-        storedNotebookPage('page-new', 'Remote notebook', 10, { content: '{"type":"doc","content":[]}', updatedAt: 20 }),
+        storedNotebookPage('page-new', 'Remote notebook', 10, {
+          content: '{"type":"doc","content":[]}',
+          updatedAt: 20,
+        }),
       ]);
       usePageStore.setState({ initialized: true });
 
@@ -380,7 +350,10 @@ describe('usePageStore', () => {
         content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Unchanged' }] }],
       };
       mockPlatform.db.select.mockResolvedValueOnce([
-        storedNotebookPage('page_1', 'Test', 500, { content: JSON.stringify(content), updatedAt: 1_000 }),
+        storedNotebookPage('page_1', 'Test', 500, {
+          content: JSON.stringify(content),
+          updatedAt: 1_000,
+        }),
       ]);
 
       await usePageStore.getState().upsertPageFromArtifact({
@@ -540,33 +513,26 @@ describe('usePageStore', () => {
     });
   });
 
-  describe('deletePage', () => {
-    it('deletes page from store and database', async () => {
-      const now = Date.now();
-      usePageStore.setState({
-        pages: {
-          page_1: cachedNotebookPage('page_1', 'To Delete', now),
-        },
-        pageList: [
-          {
-            id: 'page_1',
-            title: 'To Delete',
-            date: null,
-            createdAt: new Date(now),
-            updatedAt: new Date(now),
-          },
-        ],
-      });
-
-      await usePageStore.getState().deletePage('page_1');
-
-      expect(mockPlatform.db.mutateLegacyNotebookPage).toHaveBeenCalledWith(
-        { operation: 'delete', id: 'page_1' },
-        undefined
-      );
-      expect(usePageStore.getState().pages['page_1']).toBeUndefined();
-      expect(usePageStore.getState().pageList.find((p) => p.id === 'page_1')).toBeUndefined();
+  it('evicts the affected notebook from every cache and preserves other pages', () => {
+    const removed = cachedNotebookPage('removed', 'Removed', 1);
+    const kept = cachedNotebookPage('kept', 'Kept', 1);
+    usePageStore.setState({
+      pages: { removed, kept },
+      pageList: [removed, kept],
+      loadingIds: new Set([removed.id, kept.id]),
+      dirtyIds: new Set([removed.id, kept.id]),
     });
+    const before = usePageStore.getState().revision;
+    usePageStore.getState().evictPages([removed.id]);
+    expect(usePageStore.getState()).toMatchObject({
+      pages: { kept },
+      pageList: [kept],
+      loadingIds: new Set([kept.id]),
+      dirtyIds: new Set([kept.id]),
+      revision: before + 1,
+    });
+    expect(usePageStore.getState().pages[removed.id]).toBeUndefined();
+    expect(mockPlatform.db.mutateLegacyNotebookPage).not.toHaveBeenCalled();
   });
 
   describe('fetchPages', () => {
@@ -621,27 +587,6 @@ describe('usePageStore', () => {
       expect(usePageStore.getState().revision).toBe(before + 1);
     });
 
-    it('deletePage bumps revision', async () => {
-      const now = Date.now();
-      usePageStore.setState({
-        pages: {
-          page_1: cachedNotebookPage('page_1', 'Doomed', now),
-        },
-        pageList: [
-          {
-            id: 'page_1',
-            title: 'Doomed',
-            date: null,
-            createdAt: new Date(now),
-            updatedAt: new Date(now),
-          },
-        ],
-      });
-      const before = usePageStore.getState().revision;
-      await usePageStore.getState().deletePage('page_1');
-      expect(usePageStore.getState().revision).toBe(before + 1);
-    });
-
     it('setDirty(true) bumps revision on the false→true transition only ', () => {
       const start = usePageStore.getState().revision;
       usePageStore.getState().setDirty('page_1', true);
@@ -652,10 +597,11 @@ describe('usePageStore', () => {
       expect(usePageStore.getState().revision).toBe(start + 2);
     });
 
-    it('pure read actions do NOT bump revision', () => {
+    it('reads a cached page without bumping its revision', async () => {
+      const note = cachedNotebookPage('cached', 'Note', 1);
+      usePageStore.setState({ initialized: true, pages: { cached: note } });
       const before = usePageStore.getState().revision;
-      usePageStore.getState().getPageIds();
-      usePageStore.getState().isPageLoading('page_1');
+      expect(await usePageStore.getState().fetchPage(note.id)).toEqual(note);
       expect(usePageStore.getState().revision).toBe(before);
     });
   });
@@ -725,6 +671,6 @@ describe('notebook startup isolation', () => {
 
     const result = await usePageStore.getState().fetchPage('missing-page');
     expect(result).toBeNull();
-    expect(usePageStore.getState().isPageLoading('missing-page')).toBe(false);
+    expect(usePageStore.getState().loadingIds.has('missing-page')).toBe(false);
   });
 });

@@ -1,0 +1,41 @@
+import type Database from 'better-sqlite3';
+import { vi } from 'vitest';
+import { createLimsTestBridge } from './lims-bridge-for-db';
+
+vi.mock('electron', () => ({
+  ipcMain: { handle: vi.fn() },
+  dialog: {},
+  app: { getPath: vi.fn(() => '/tmp'), getVersion: vi.fn(() => '1.0.0'), exit: vi.fn() },
+}));
+
+let session: ReturnType<typeof createLimsTestBridge>;
+
+vi.mock('../../platform', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../platform')>()),
+  platform: () => ({ lims: session.lims }),
+}));
+
+export function createRegistryImportSession() {
+  session = createLimsTestBridge();
+  return session;
+}
+
+export function activeEntityCount(db: Database.Database): number {
+  return (
+    db.prepare('SELECT COUNT(*) AS n FROM lims_entity WHERE tombstone = 0').get() as { n: number }
+  ).n;
+}
+
+export function linksOfType(db: Database.Database, type: string): number {
+  return (
+    db
+      .prepare('SELECT COUNT(*) AS n FROM lims_link WHERE type = ? AND tombstone = 0')
+      .get(type) as {
+      n: number;
+    }
+  ).n;
+}
+
+export function auditCount(db: Database.Database): number {
+  return (db.prepare('SELECT COUNT(*) AS n FROM lims_audit').get() as { n: number }).n;
+}

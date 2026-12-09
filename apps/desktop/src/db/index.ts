@@ -230,30 +230,6 @@ export async function commitChatTurnTerminalState(
   return commit(input);
 }
 
-export async function updateChatTurnStatus(
-  id: string,
-  status: DBChatTurnStatus,
-  options: {
-    terminalReason?: string | null;
-    error?: string | null;
-    completedAt?: number | null;
-  } = {}
-): Promise<void> {
-  const sqlite = platform().db;
-  const completedAt =
-    options.completedAt !== undefined
-      ? options.completedAt
-      : status === 'running'
-        ? null
-        : Date.now();
-  await sqlite.execute(
-    `UPDATE chat_turns
-     SET status = ?, terminal_reason = ?, error = ?, completed_at = ?
-     WHERE id = ?`,
-    [status, options.terminalReason ?? null, options.error ?? null, completedAt, id]
-  );
-}
-
 export async function getChatTurns(conversationId: string): Promise<DBChatTurn[]> {
   const sqlite = platform().db;
   return sqlite.select<DBChatTurn[]>(

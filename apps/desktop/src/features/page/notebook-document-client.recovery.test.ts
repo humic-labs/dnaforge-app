@@ -2,6 +2,7 @@
 import { Editor, type JSONContent } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { flushFileDocumentClients } from '../workspace/file-document-client';
 import {
   evictNativeNotebookDocumentClient,
   getNativeNotebookDocumentClient,
@@ -16,17 +17,6 @@ const port = vi.hoisted(() => ({
 }));
 vi.mock('../../platform', () => ({
   platform: () => ({ notebook: { execute: port.execute, onChanged: port.onChanged } }),
-}));
-vi.mock('../workspace/file-document-client', () => ({
-  registerNativeDocumentClientFlush() {},
-  waitForNativeFileDocumentReadiness: async () => {},
-}));
-vi.mock('../../lib/unsaved-draft-recovery', () => ({
-  readAllUnsavedDrafts: async () => [],
-  deleteUnsavedDraft: async () => {},
-}));
-vi.mock('../../stores/toast-store', () => ({
-  useToastStore: { getState: () => ({ addRichToast() {} }) },
 }));
 
 function makeSnapshot(
@@ -147,7 +137,7 @@ describe('NativeNotebookDocumentClient recovery and lifecycle', () => {
       port.execute.mockRejectedValueOnce(new Error('transient error'));
       editor.on('update', ({ transaction }) => first.capture(transaction, editor.getJSON()));
       editor.commands.insertContent('!');
-      await expect(first.flush()).rejects.toThrow('transient error');
+      await expect(flushFileDocumentClients()).rejects.toThrow('transient error');
       expect(first.error).toBe('transient error');
     } finally {
       detach();

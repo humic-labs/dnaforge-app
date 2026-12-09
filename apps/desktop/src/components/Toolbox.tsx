@@ -9,27 +9,10 @@ import { useEffect, useState } from 'react';
 import { useToolboxStatus } from '../hooks/useToolboxStatus';
 import { useSidecarStatus } from '../hooks/use-sidecar-status';
 import { CheckIcon, ChevronRightIcon, RefreshIcon } from './icons/glyphs';
-
-interface ComponentStatus {
-  id: string;
-  label: string;
-  status: string;
-  version?: string;
-  source: string;
-  path?: string;
-  progress?: { phase: string; percent: number; detail: string };
-  size_mb?: number;
-}
-
-interface CapabilityStatus {
-  id: string;
-  label: string;
-  status: string;
-  source: string;
-  tier: string;
-  auto_install: boolean;
-  components: ComponentStatus[];
-}
+import type {
+  ToolboxCapability as CapabilityStatus,
+  ToolboxComponent as ComponentStatus,
+} from '../shared/toolbox-status';
 
 function StatusDot({ status, capId }: { status: string; capId: string }) {
   if (status === 'downloading') {

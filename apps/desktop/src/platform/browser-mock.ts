@@ -26,13 +26,12 @@ import { googleSheetsUnavailable } from './google-sheets-unavailable';
 import { DEFAULT_MCP_HTTP_PORT } from '../shared/mcp-http';
 import { unavailableMemoryPressure } from '../shared/memory-pressure-unavailable';
 import { HARD_CAP_BYTES } from '../shared/oversized-guard';
-import type { SqliteIpcValue } from '../shared/sqlite-ipc';
 import { withDurableBrowserSettings } from './durable-browser-settings';
 import { createMemoryNotebookPageCommands } from './memory-notebook-pages';
 import {
   MockFsModule,
   MockDialogModule,
-  MockDatabaseModule,
+  browserMemoryDatabase as db,
   getMockGitStatusPorcelain,
   setFileTree,
 } from '../test/platform-mocks';
@@ -92,21 +91,15 @@ function browserMockSyncStatus(workspaceUuid: string) {
   });
 }
 
-let mockDbInstance: Awaited<ReturnType<typeof MockDatabaseModule.load>> | null = null;
-
 export { resetBrowserMockLimsState };
 
-async function getMockDb() {
-  if (!mockDbInstance) {
-    mockDbInstance = await MockDatabaseModule.load('sqlite:waypoint-mock.db');
-  }
-  return mockDbInstance;
-}
+const { replaceNotebookProjection, mutateLegacyNotebookPage } = createMemoryNotebookPageCommands(
+  db,
+  MockFsModule
+);
 
 async function browserRegisteredProjects(): Promise<AuthorizedProjectFolder[]> {
-  const rows = await (
-    await getMockDb()
-  ).select<
+  const rows = await db.select<
     Array<{
       path: string | null;
       name: string;
@@ -299,61 +292,10 @@ export const browserMockBridge: PlatformBridge = {
     health: async () =>
       desktopUnavailable('Native SQLite connection diagnostics require Electron.'),
     ...createBrowserFastaFallbacks(),
-    createEntityReference: async (row) => (await getMockDb()).createEntityReference(row),
-    updateEntityReference: async (id, updates) =>
-      (await getMockDb()).updateEntityReference(id, updates),
-    deleteEntityReference: async (id) => (await getMockDb()).deleteEntityReference(id),
-    setEntityReferenceWorkspaceRootPathIfMissing: async (id, root) =>
-      (await getMockDb()).setEntityReferenceWorkspaceRootPathIfMissing(id, root),
-    recordEntityReferenceRevision: async (input) =>
-      (await getMockDb()).recordEntityReferenceRevision(input),
-    linkCatalogEntities: async (input) => (await getMockDb()).linkCatalogEntities(input),
-    recordCatalogEvent: async (input) => (await getMockDb()).recordCatalogEvent(input),
-    updateCatalogEntityPresentation: async (input) =>
-      (await getMockDb()).updateCatalogEntityPresentation(input),
-    writeCatalogWorkspacePlacement: async (input) =>
-      (await getMockDb()).writeCatalogWorkspacePlacement(input),
-    removeCatalogWorkspacePlacement: async (entityId, mode) =>
-      (await getMockDb()).removeCatalogWorkspacePlacement(entityId, mode),
-    restoreCatalogProviderBinding: async (input) =>
-      (await getMockDb()).restoreCatalogProviderBinding(input),
-    archiveSupersededNotebookCatalog: async (input) =>
-      (await getMockDb()).archiveSupersededNotebookCatalog(input),
-
-    ensureSequenceIndex: async (input) => (await getMockDb()).ensureSequenceIndex(input),
-    ensureWorkspaceOwner: async (root, access, discovery) =>
-      (await getMockDb()).ensureWorkspaceOwner(root, access, discovery),
-    setCatalogFileState: async (path, state, reason) =>
-      (await getMockDb()).setCatalogFileState(path, state, reason),
-    refreshCatalogFileFingerprints: async (files) =>
-      (await getMockDb()).refreshCatalogFileFingerprints(files),
-    releaseMissingCatalogFilePath: async (file, replacement) =>
-      (await getMockDb()).releaseMissingCatalogFilePath(file, replacement),
-    registerWorkspaceFile: async (input) => (await getMockDb()).registerWorkspaceFile(input),
-    rebindCatalogFiles: async (input) => (await getMockDb()).rebindCatalogFiles(input),
-    clearCatalogProjection: async (root) => (await getMockDb()).clearCatalogProjection(root),
-    deleteCatalogEntityIfUnbound: async (id) =>
-      (await getMockDb()).deleteCatalogEntityIfUnbound(id),
-    deleteCatalogEntityWithExactBinding: async (input) =>
-      (await getMockDb()).deleteCatalogEntityWithExactBinding(input),
-    registerCatalogEntity: async (input) => {
-      const db = await getMockDb();
-      return db.registerCatalogEntity(input);
-    },
-    bindCatalogEntityFile: async (input) => {
-      const db = await getMockDb();
-      return db.bindCatalogEntityFile(input);
-    },
-    replaceNotebookProjection: async (input) =>
-      createMemoryNotebookPageCommands(await getMockDb(), MockFsModule).replaceNotebookProjection(
-        input
-      ),
-    mutateLegacyNotebookPage: async (input) =>
-      createMemoryNotebookPageCommands(await getMockDb(), MockFsModule).mutateLegacyNotebookPage(
-        input
-      ),
+    ...db,
+    replaceNotebookProjection,
+    mutateLegacyNotebookPage,
     deleteNotebookPage: async (pageId) => {
-      const db = await getMockDb();
       const bindings = await db.select<Array<{ path: string; file_kind: string; status: string }>>(
         'SELECT * FROM catalog_entity_files WHERE entity_id = ?',
         [pageId]
@@ -369,9 +311,7 @@ export const browserMockBridge: PlatformBridge = {
       return true;
     },
     settleEntityProjectionSource: async ({ key, fingerprint }) => {
-      await (
-        await getMockDb()
-      ).execute(
+      await db.execute(
         `INSERT INTO entity_projection_sources
          (adapter_kind, entity_id, workspace_key, relative_path, projection_version, synchronized_fingerprint, synchronized_at)
          VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -388,20 +328,7 @@ export const browserMockBridge: PlatformBridge = {
         ]
       );
     },
-    execute: async (sql, params) => {
-      const db = await getMockDb();
-      const result = await db.execute(sql, params);
-      return {
-        changes: result?.changes ?? 0,
-        lastInsertRowid: result?.lastInsertRowid ?? 0,
-      };
-    },
-    select: async <T>(sql: string, params?: SqliteIpcValue[]): Promise<T> => {
-      const db = await getMockDb();
-      return db.select<T>(sql, params);
-    },
     allocatePrimerCatalogNumber: async () => {
-      const db = await getMockDb();
       const rows = await db.select<Array<{ catalog_number: string }>>(
         `SELECT catalog_number FROM primers WHERE catalog_number IS NOT NULL`
       );
@@ -412,7 +339,6 @@ export const browserMockBridge: PlatformBridge = {
       return `P${String(max + 1).padStart(3, '0')}`;
     },
     replacePrimerProjection: async (input) => {
-      const db = await getMockDb();
       if (input.retireArtifact) {
         const files = await db.select<
           Array<{ relative_path: string; status: string; path: string }>
@@ -479,7 +405,6 @@ export const browserMockBridge: PlatformBridge = {
       }
     },
     createChatTurnWithUserMessage: async (input) => {
-      const db = await getMockDb();
       await db.execute(INSERT_CHAT_TURN_SQL, chatTurnInsertValues(input.turn));
       await db.execute(
         INSERT_MESSAGE_SQL,
@@ -505,7 +430,6 @@ export const browserMockBridge: PlatformBridge = {
       ]);
     },
     commitChatTurnTerminalState: async (input) => {
-      const db = await getMockDb();
       const rows = await db.select<Array<{ status: string; conversation_id: string }>>(
         `SELECT status, conversation_id FROM chat_turns WHERE id = ?`,
         [input.turn_id]
@@ -570,7 +494,6 @@ export const browserMockBridge: PlatformBridge = {
       return { committed: true };
     },
     deleteConversation: async (id) => {
-      const db = await getMockDb();
       const msgs = await db.select<Array<{ id: string }>>(
         `SELECT id FROM messages WHERE conversation_id = ?`,
         [id]
@@ -596,11 +519,11 @@ export const browserMockBridge: PlatformBridge = {
       await db.execute(`DELETE FROM messages WHERE conversation_id = ?`, [id]);
       await db.execute(`DELETE FROM conversations WHERE id = ?`, [id]);
     },
-    deleteMessage: async (id) => deleteStoredChatMessage(await getMockDb(), id),
-    toggleConversationPinned: async (id) => toggleStoredConversationPin(await getMockDb(), id),
-    addMessage: async (message) => appendStoredChatMessage(await getMockDb(), message),
-    setMessageReferences: async (id, refs) =>
-      replaceStoredMessageReferences(await getMockDb(), id, refs),
+    deleteMessage: (id) => deleteStoredChatMessage(db, id),
+    toggleConversationPinned: (id) => toggleStoredConversationPin(db, id),
+    addMessage: (message) => appendStoredChatMessage(db, message),
+    setMessageReferences: (id, refs) =>
+      replaceStoredMessageReferences(db, id, refs),
   }),
   importReview: createUnavailablePort<PlatformBridge['importReview']>(
     'Native import review is unavailable in this runtime.',
@@ -615,7 +538,6 @@ export const browserMockBridge: PlatformBridge = {
   ),
   administration: browserFallbacks.administration,
   lims: createBrowserMockLimsBridge(async () => {
-    const db = await getMockDb();
     return db.select<Array<{ id: number; name: string }>>('SELECT id, name FROM workspaces');
   }),
   fs: {
@@ -1060,7 +982,6 @@ ORIGIN
     rootStatus: async () => [],
     relinkRoot: async () => ({ status: 'rejected', reason: 'identity-unavailable' }),
     transitionLifecycle: async (request) => {
-      const db = await getMockDb();
       const now = Date.now();
       switch (request.action) {
         case 'archive-by-uuid':
@@ -1129,7 +1050,6 @@ ORIGIN
       }
     },
     rename: async (request) => {
-      const db = await getMockDb();
       return {
         changed: (
           await db.execute(

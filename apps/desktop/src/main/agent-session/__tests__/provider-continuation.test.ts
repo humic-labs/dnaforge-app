@@ -6,15 +6,13 @@ vi.mock('electron', () => ({
 }));
 vi.mock('../../analytics', () => ({ trackEvent: vi.fn() }));
 
-import { ensureSchema } from '../../schema';
-import { createTestDb } from '../../__tests__/test-db';
+import { createSchemaTestDb } from '../../__tests__/schema-test-db';
 import { findProviderContinuation } from '../provider-continuation';
 
-let db: ReturnType<typeof createTestDb>;
+let db: ReturnType<typeof createSchemaTestDb>;
 
 beforeEach(() => {
-  db = createTestDb();
-  ensureSchema(db, ':memory:');
+  db = createSchemaTestDb();
   db.prepare(
     `INSERT INTO conversations (id, title, created_at, updated_at, provider, model)
      VALUES ('conversation-1', 'Continuation', 1, 1, 'codex-sdk', 'codex-sdk')`

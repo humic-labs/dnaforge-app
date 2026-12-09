@@ -145,7 +145,7 @@ describe('AgentExtensionsPanel', () => {
   }
 
   it('observes real review and editor cancellation without claiming an installation or writing native data', async () => {
-    render(<AgentExtensionsPanel view="skills" />);
+    render(<AgentExtensionsPanel />);
     await openReviewedCatalog();
     expect(skillEvents()).toEqual(
       expect.arrayContaining([
@@ -181,7 +181,7 @@ describe('AgentExtensionsPanel', () => {
   });
 
   it('observes leaving a reviewed catalog intent as surface cancellation with no native install', async () => {
-    render(<AgentExtensionsPanel view="skills" />);
+    render(<AgentExtensionsPanel />);
     await openReviewedCatalog();
     fireEvent.click(screen.getByRole('button', { name: 'Installed skills' }));
     expect(skillEvents()).toEqual(
@@ -200,7 +200,7 @@ describe('AgentExtensionsPanel', () => {
   });
 
   it('keeps native returned acceptance separate from failed inventory and makes refresh read only', async () => {
-    render(<AgentExtensionsPanel view="skills" />);
+    render(<AgentExtensionsPanel />);
     const install = await openReviewedCatalog();
     mocks.listManaged.mockRejectedValueOnce(new Error('Synthetic inventory unavailable'));
     fireEvent.click(install);
@@ -241,7 +241,7 @@ describe('AgentExtensionsPanel', () => {
   });
 
   it('attests installed inventory only after the exact accepted catalog target matches host scope and reviewed revision', async () => {
-    render(<AgentExtensionsPanel view="skills" />);
+    render(<AgentExtensionsPanel />);
     const install = await openReviewedCatalog();
     const review = await mocks.reviewCatalogSkill.mock.results[0].value;
     mocks.installCatalogSkill.mockImplementationOnce(async () => {
@@ -290,7 +290,7 @@ describe('AgentExtensionsPanel', () => {
   it.each(['wrong_host', 'wrong_scope', 'wrong_revision'])(
     'does not attest the accepted target from %s inventory',
     async (mismatch) => {
-      render(<AgentExtensionsPanel view="skills" />);
+      render(<AgentExtensionsPanel />);
       const install = await openReviewedCatalog();
       mocks.installCatalogSkill.mockImplementationOnce(async () => {
         const candidate = {
@@ -336,7 +336,7 @@ describe('AgentExtensionsPanel', () => {
         mocks.capture.mockImplementation(() => {
           throw new Error('Synthetic optional publisher failed');
         });
-      render(<AgentExtensionsPanel view="skills" />);
+      render(<AgentExtensionsPanel />);
       fireEvent.click(await screen.findByRole('button', { name: 'New skill' }));
       fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), {
         target: { value: 'synthetic-audit' },
@@ -365,7 +365,7 @@ describe('AgentExtensionsPanel', () => {
   it('retires a consumed token before double activation and requires explicit fresh review before the retry', async () => {
     const failed = deferred<{ ok: false; error: string; stage: string }>();
     mocks.installCatalogSkill.mockReturnValueOnce(failed.promise);
-    render(<AgentExtensionsPanel view="skills" />);
+    render(<AgentExtensionsPanel />);
     const install = await openReviewedCatalog();
     const first = await mocks.reviewCatalogSkill.mock.results[0].value;
     act(() => {
@@ -395,7 +395,7 @@ describe('AgentExtensionsPanel', () => {
       ok: false,
       error: 'Review this skill again before installing it.',
     });
-    render(<AgentExtensionsPanel view="skills" />);
+    render(<AgentExtensionsPanel />);
     const install = await openReviewedCatalog();
     fireEvent.click(install);
     expect(
@@ -413,7 +413,7 @@ describe('AgentExtensionsPanel', () => {
   });
 
   it('keeps a committed install separate from failed inventory readback and retries only the read', async () => {
-    render(<AgentExtensionsPanel view="skills" />);
+    render(<AgentExtensionsPanel />);
     const install = await openReviewedCatalog();
     mocks.listManaged.mockRejectedValueOnce(new Error('Synthetic inventory readback failed'));
     fireEvent.click(install);
@@ -439,7 +439,7 @@ describe('AgentExtensionsPanel', () => {
 
   it('requires inventory reconciliation after an unknown native mutation outcome', async () => {
     mocks.installCatalogSkill.mockRejectedValueOnce(new Error('Synthetic lost acknowledgment'));
-    render(<AgentExtensionsPanel view="skills" />);
+    render(<AgentExtensionsPanel />);
     const install = await openReviewedCatalog();
     fireEvent.click(install);
     expect(
@@ -465,7 +465,7 @@ describe('AgentExtensionsPanel', () => {
   });
 
   it('retires host/scope intent and obtains a new review before installing for the changed host', async () => {
-    render(<AgentExtensionsPanel view="skills" />);
+    render(<AgentExtensionsPanel />);
     const install = await openReviewedCatalog();
     const first = await mocks.reviewCatalogSkill.mock.results[0].value;
     fireEvent.click(screen.getByRole('combobox', { name: 'Install skill for' }));
@@ -487,7 +487,7 @@ describe('AgentExtensionsPanel', () => {
   });
 
   it('shows a changed reviewed revision and still requires another explicit install confirmation', async () => {
-    render(<AgentExtensionsPanel view="skills" />);
+    render(<AgentExtensionsPanel />);
     const install = await openReviewedCatalog();
     const firstReview = await mocks.reviewCatalogSkill.mock.results[0].value;
     const firstCatalog = await mocks.browseSkillPack.mock.results[0].value;
@@ -517,7 +517,7 @@ describe('AgentExtensionsPanel', () => {
     const pending = deferred<typeof ready>();
     mocks.browseSkillPack.mockReturnValueOnce(pending.promise);
     mocks.listManaged.mockResolvedValue({ skills: [managedSkill] });
-    render(<AgentExtensionsPanel view="skills" />);
+    render(<AgentExtensionsPanel />);
     expect(await screen.findByText('1 installed · 1 enabled')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Available skills' }));
     expect(screen.getAllByText('Loading available skills…').length).toBeGreaterThan(0);
@@ -529,7 +529,7 @@ describe('AgentExtensionsPanel', () => {
   });
 
   it('retains previously successful catalog rows on all-pack refresh failure and recovers with an explicit bounded retry', async () => {
-    render(<AgentExtensionsPanel view="skills" />);
+    render(<AgentExtensionsPanel />);
     fireEvent.click(screen.getByRole('button', { name: 'Available skills' }));
     expect(
       await screen.findByRole('button', { name: 'View crispr-guide-audit' })
@@ -547,7 +547,7 @@ describe('AgentExtensionsPanel', () => {
 
   it('distinguishes all-pack first-read failure from true empty and no matches', async () => {
     mocks.browseSkillPack.mockRejectedValueOnce(new Error('Synthetic first catalog failure'));
-    render(<AgentExtensionsPanel view="skills" />);
+    render(<AgentExtensionsPanel />);
     fireEvent.click(screen.getByRole('button', { name: 'Available skills' }));
     expect(await screen.findByText('Available skills are unavailable.')).toBeInTheDocument();
     expect(screen.queryByText('No available skills.')).not.toBeInTheDocument();
@@ -570,7 +570,7 @@ describe('AgentExtensionsPanel', () => {
       ...ready,
       snapshot: { ...ready.snapshot, skills: [] },
     });
-    render(<AgentExtensionsPanel view="skills" />);
+    render(<AgentExtensionsPanel />);
     fireEvent.click(screen.getByRole('button', { name: 'Available skills' }));
     expect(await screen.findByText('No available skills.')).toBeInTheDocument();
     expect(screen.queryByText('No matching skills.')).not.toBeInTheDocument();
@@ -584,11 +584,11 @@ describe('AgentExtensionsPanel', () => {
     mocks.browseSkillPack
       .mockReturnValueOnce(old.promise)
       .mockRejectedValueOnce(new Error('Current source unavailable'));
-    const view = render(<AgentExtensionsPanel view="skills" />);
+    const view = render(<AgentExtensionsPanel />);
     fireEvent.click(screen.getByRole('button', { name: 'Available skills' }));
     await waitFor(() => expect(mocks.browseSkillPack).toHaveBeenCalledTimes(1));
     mocks.workspacePath = '/other';
-    view.rerender(<AgentExtensionsPanel view="skills" />);
+    view.rerender(<AgentExtensionsPanel />);
     expect(await screen.findByText('Available skills are unavailable.')).toBeInTheDocument();
     await act(async () => old.resolve(ready));
     expect(screen.getByText('Available skills are unavailable.')).toBeInTheDocument();
@@ -603,11 +603,11 @@ describe('AgentExtensionsPanel', () => {
     });
     const old = deferred<typeof ready>();
     mocks.browseSkillPack.mockReturnValueOnce(old.promise).mockResolvedValueOnce(ready);
-    const view = render(<AgentExtensionsPanel view="skills" />);
+    const view = render(<AgentExtensionsPanel />);
     fireEvent.click(screen.getByRole('button', { name: 'Available skills' }));
     await waitFor(() => expect(mocks.browseSkillPack).toHaveBeenCalledTimes(1));
     mocks.workspacePath = '/other';
-    view.rerender(<AgentExtensionsPanel view="skills" />);
+    view.rerender(<AgentExtensionsPanel />);
     expect(
       await screen.findByRole('button', { name: 'View crispr-guide-audit' })
     ).toBeInTheDocument();
@@ -620,7 +620,7 @@ describe('AgentExtensionsPanel', () => {
     mocks.listManaged.mockResolvedValue({ skills: [managedSkill] });
     const pending = deferred<{ ok: false; error: string; stage: string }>();
     mocks.installCatalogSkill.mockReturnValueOnce(pending.promise);
-    render(<AgentExtensionsPanel view="skills" />);
+    render(<AgentExtensionsPanel />);
     const install = await openReviewedCatalog();
     fireEvent.click(install);
     fireEvent.click(screen.getByRole('button', { name: 'Installed skills' }));
@@ -640,12 +640,12 @@ describe('AgentExtensionsPanel', () => {
     });
     const old = deferred<typeof result>();
     mocks.reviewCatalogSkill.mockReturnValueOnce(old.promise);
-    const view = render(<AgentExtensionsPanel view="skills" />);
+    const view = render(<AgentExtensionsPanel />);
     fireEvent.click(screen.getByRole('button', { name: 'Available skills' }));
     fireEvent.click(await screen.findByRole('button', { name: 'View crispr-guide-audit' }));
     await waitFor(() => expect(mocks.reviewCatalogSkill).toHaveBeenCalledTimes(1));
     mocks.workspacePath = '/other';
-    view.rerender(<AgentExtensionsPanel view="skills" />);
+    view.rerender(<AgentExtensionsPanel />);
     await act(async () => old.resolve(result));
     expect(
       screen.queryByRole('button', { name: 'Install crispr-guide-audit' })
@@ -760,7 +760,7 @@ describe('AgentExtensionsPanel', () => {
 
   it('separates installed and available skills with direct actions and no pagination', async () => {
     mocks.listManaged.mockResolvedValue({ commands: [], skills: [managedSkill], memory: [] });
-    render(<AgentExtensionsPanel view="skills" preferredProvider="codex-sdk" />);
+    render(<AgentExtensionsPanel preferredProvider="codex-sdk" />);
 
     const inventory = await screen.findByRole('list', { name: 'Skill inventory' });
     expect(within(inventory).getByText('primer-review')).toBeInTheDocument();
@@ -787,7 +787,7 @@ describe('AgentExtensionsPanel', () => {
     mocks.listManaged.mockResolvedValue({ commands: [], skills: [managedSkill], memory: [] });
     mocks.discover.mockImplementation(() => new Promise(() => {}));
 
-    render(<AgentExtensionsPanel view="skills" />);
+    render(<AgentExtensionsPanel />);
 
     expect(await screen.findByText('primer-review')).toBeInTheDocument();
     expect(mocks.discover).toHaveBeenCalledTimes(3);
@@ -797,7 +797,7 @@ describe('AgentExtensionsPanel', () => {
   });
 
   it('shows the complete selected catalog skill and provenance beside the unified list', async () => {
-    render(<AgentExtensionsPanel view="skills" preferredProvider="codex-sdk" />);
+    render(<AgentExtensionsPanel preferredProvider="codex-sdk" />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Available skills' }));
     const inventory = await screen.findByRole('list', { name: 'Skill inventory' });
@@ -822,7 +822,7 @@ describe('AgentExtensionsPanel', () => {
   });
 
   it('adds a catalog skill directly from its inventory row', async () => {
-    render(<AgentExtensionsPanel view="skills" preferredProvider="codex-sdk" />);
+    render(<AgentExtensionsPanel preferredProvider="codex-sdk" />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Available skills' }));
     const inventory = await screen.findByRole('list', { name: 'Skill inventory' });
@@ -842,7 +842,7 @@ describe('AgentExtensionsPanel', () => {
 
   it('puts the custom skill editor in the detail pane with explicit vertical labels', async () => {
     mocks.listManaged.mockResolvedValue({ commands: [], skills: [managedSkill], memory: [] });
-    render(<AgentExtensionsPanel view="skills" preferredProvider="codex-sdk" />);
+    render(<AgentExtensionsPanel preferredProvider="codex-sdk" />);
 
     fireEvent.click(await screen.findByRole('button', { name: 'New skill' }));
 
@@ -863,7 +863,7 @@ describe('AgentExtensionsPanel', () => {
       memory: [managedMemory],
     });
 
-    render(<AgentExtensionsPanel view="overview" />);
+    render(<AgentExtensionsPanel />);
 
     const skills = await screen.findByTestId('capability-skills');
     expect(within(skills).queryByRole('heading', { name: 'Skills' })).not.toBeInTheDocument();
@@ -905,7 +905,7 @@ describe('AgentExtensionsPanel', () => {
   });
 
   it('creates one reusable skill for every agent runtime', async () => {
-    render(<AgentExtensionsPanel view="overview" />);
+    render(<AgentExtensionsPanel />);
     await screen.findByTestId('capability-skills');
 
     expect(screen.queryByRole('textbox', { name: 'Name' })).not.toBeInTheDocument();
@@ -937,7 +937,7 @@ describe('AgentExtensionsPanel', () => {
 
   it('imports a complete skill folder through the native folder picker', async () => {
     mocks.openDialog.mockResolvedValue('/Users/test/my-skill');
-    render(<AgentExtensionsPanel view="overview" />);
+    render(<AgentExtensionsPanel />);
     await screen.findByTestId('capability-skills');
 
     fireEvent.click(screen.getByRole('button', { name: 'Import skill folder' }));
@@ -959,7 +959,7 @@ describe('AgentExtensionsPanel', () => {
 
   it('searches the installed skill list and can disable a saved skill', async () => {
     mocks.listManaged.mockResolvedValue({ commands: [], skills: [managedSkill], memory: [] });
-    render(<AgentExtensionsPanel view="skills" />);
+    render(<AgentExtensionsPanel />);
 
     const inventory = await screen.findByRole('list', { name: 'Skill inventory' });
     expect(within(inventory).getByText('primer-review')).toBeInTheDocument();
@@ -1030,7 +1030,7 @@ describe('AgentExtensionsPanel', () => {
       };
     });
 
-    render(<AgentExtensionsPanel view="skills" />);
+    render(<AgentExtensionsPanel />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Available skills' }));
     const inventory = await screen.findByRole('list', { name: 'Skill inventory' });
@@ -1049,7 +1049,7 @@ describe('AgentExtensionsPanel', () => {
       skills: [{ ...managedSkill, enabled: false }],
       memory: [],
     });
-    render(<AgentExtensionsPanel view="skills" />);
+    render(<AgentExtensionsPanel />);
 
     const inventory = await screen.findByRole('list', { name: 'Skill inventory' });
     fireEvent.click(within(inventory).getByRole('button', { name: 'View primer-review' }));
@@ -1067,7 +1067,7 @@ describe('AgentExtensionsPanel', () => {
 
   it('requires explicit confirmation before removing a saved skill', async () => {
     mocks.listManaged.mockResolvedValue({ commands: [], skills: [managedSkill], memory: [] });
-    render(<AgentExtensionsPanel view="skills" />);
+    render(<AgentExtensionsPanel />);
 
     const inventory = await screen.findByRole('list', { name: 'Skill inventory' });
     fireEvent.click(within(inventory).getByRole('button', { name: 'View primer-review' }));
@@ -1079,7 +1079,7 @@ describe('AgentExtensionsPanel', () => {
   });
 
   it('keeps the ordinary skill journey to Installed and Available', async () => {
-    render(<AgentExtensionsPanel view="skills" />);
+    render(<AgentExtensionsPanel />);
     await screen.findByRole('button', { name: 'Available skills' });
 
     expect(screen.getByRole('button', { name: 'Installed skills' })).toHaveAttribute(
@@ -1122,7 +1122,7 @@ describe('AgentExtensionsPanel', () => {
       controls: request.provider === 'codex-sdk' ? [nativeSkill] : [],
     }));
 
-    render(<AgentExtensionsPanel view="skills" preferredProvider="codex-sdk" />);
+    render(<AgentExtensionsPanel preferredProvider="codex-sdk" />);
     const inventory = await screen.findByRole('list', { name: 'Skill inventory' });
     expect(within(inventory).getByText('sequence-audit')).toBeInTheDocument();
     fireEvent.click(within(inventory).getByRole('button', { name: 'View sequence-audit' }));
@@ -1181,9 +1181,11 @@ describe('AgentExtensionsPanel', () => {
             : [],
     }));
 
-    render(<AgentExtensionsPanel view="skills" preferredProvider="codex-sdk" />);
+    render(<AgentExtensionsPanel preferredProvider="codex-sdk" />);
 
-    expect(await screen.findByRole('heading', { name: 'Skills' })).toBeInTheDocument();
+    expect(await screen.findByTestId('capability-skills')).toContainElement(
+      screen.getByRole('button', { name: 'Installed skills' })
+    );
     const inventory = await screen.findByRole('list', { name: 'Skill inventory' });
     expect(within(inventory).getAllByRole('button', { name: 'View sequence-audit' })).toHaveLength(
       2
@@ -1261,7 +1263,7 @@ describe('AgentExtensionsPanel', () => {
       ],
     });
 
-    render(<AgentExtensionsPanel view="skills" />);
+    render(<AgentExtensionsPanel />);
     const inventory = await screen.findByRole('list', { name: 'Skill inventory' });
     expect(
       within(inventory).getAllByRole('button', { name: 'View crispr-guide-audit' })
@@ -1305,7 +1307,7 @@ describe('AgentExtensionsPanel', () => {
       controls: request.provider === 'codex-sdk' ? [nativeSkill] : [],
     }));
 
-    render(<AgentExtensionsPanel view="skills" preferredProvider="codex-sdk" />);
+    render(<AgentExtensionsPanel preferredProvider="codex-sdk" />);
     const inventory = await screen.findByRole('list', { name: 'Skill inventory' });
     fireEvent.click(within(inventory).getByRole('button', { name: 'View sequence-audit' }));
     fireEvent.click(
@@ -1327,7 +1329,7 @@ describe('AgentExtensionsPanel', () => {
   });
 
   it('reviews an immutable catalog skill before a separate confirmed install', async () => {
-    render(<AgentExtensionsPanel view="skills" />);
+    render(<AgentExtensionsPanel />);
     fireEvent.click(screen.getByRole('button', { name: 'Available skills' }));
 
     const catalogList = await screen.findByRole('list', { name: 'Skill inventory' });
@@ -1383,7 +1385,7 @@ describe('AgentExtensionsPanel', () => {
       ],
     });
 
-    render(<AgentExtensionsPanel view="skills" />);
+    render(<AgentExtensionsPanel />);
     const inventory = await screen.findByRole('list', { name: 'Skill inventory' });
     fireEvent.click(within(inventory).getByRole('button', { name: 'View crispr-guide-audit' }));
 
@@ -1419,11 +1421,12 @@ describe('AgentExtensionsPanel', () => {
       controls: request.provider === 'codex-sdk' ? skills : [],
     }));
 
-    render(<AgentExtensionsPanel view="skills" preferredProvider="codex-sdk" />);
+    render(<AgentExtensionsPanel preferredProvider="codex-sdk" />);
     const inventory = await screen.findByRole('list', { name: 'Skill inventory' });
     expect(screen.getByTestId('agent-skill-manager-page')).toHaveClass(
       'flex',
-      'h-full',
+      'h-[42rem]',
+      'max-h-[calc(100vh-8rem)]',
       'min-h-0',
       'overflow-hidden'
     );

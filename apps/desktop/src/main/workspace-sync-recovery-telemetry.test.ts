@@ -3,8 +3,8 @@ import { testSnapshot } from './__tests__/workspace-sync-bundle-fixture';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type Database from 'better-sqlite3';
 import type { OptionalTelemetryOrigin } from '../shared/analytics-types';
-import { createTestDb, insertWorkspaceRow } from './__tests__/test-db';
-import { ensureSchema } from './schema';
+import { createSchemaTestDb } from './__tests__/schema-test-db';
+import { insertWorkspaceRow } from './__tests__/test-db';
 import { enqueueWorkspaceSyncJob, type WorkspaceSyncQueueJob } from './workspace-sync-queue';
 import type { WorkspaceSyncSnapshot } from './workspace-sync-snapshotter';
 import type { WorkspaceSyncRecoveryCandidateIntent } from './workspace-sync-recovery-candidate';
@@ -44,8 +44,7 @@ describe('committed native recovery telemetry receipts', () => {
   let capture: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
-    db = createTestDb();
-    ensureSchema(db, ':memory:');
+    db = createSchemaTestDb();
     insertWorkspaceRow(db, 'Project A', '/managed/workspace-a/repo', 1, {
       id: 1,
       repo_uuid: 'workspace-a',
@@ -79,7 +78,7 @@ describe('committed native recovery telemetry receipts', () => {
 
   afterEach(() => {
     configureWorkspaceSyncRecoveryTelemetry(null);
-    db.close();
+    db?.close();
   });
 
   function accept(at = 100): WorkspaceSyncRecoveryCandidateIntent {

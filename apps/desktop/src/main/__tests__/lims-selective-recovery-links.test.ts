@@ -14,17 +14,15 @@ import {
 } from '../lims-engine-core';
 import { repairLimsEntityProjectionFromAuditInDb } from '../lims';
 import { verifyLimsAuditHashChainInDb } from '../lims-projection-rebuild';
-import { ensureSchema } from '../schema';
-import { createTestDb } from './test-db';
+import { createSchemaTestDb } from './schema-test-db';
 
 let db: Database.Database;
 beforeEach(() => {
-  db = createTestDb();
-  ensureSchema(db, ':memory:');
+  db = createSchemaTestDb();
   seedOriginalProjectFixture(db);
   seedLimsBuiltinsInDb(db);
 });
-afterEach(() => db.close());
+afterEach(() => db?.close());
 
 const register = (id: string) =>
   db.transaction(() =>

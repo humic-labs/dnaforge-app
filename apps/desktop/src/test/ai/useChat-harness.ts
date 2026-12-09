@@ -77,57 +77,32 @@ vi.mock('../../features/ai/orchestration/conversation-title', () => ({
   generateProviderConversationTitle: vi.fn().mockResolvedValue(null),
 }));
 
-vi.mock('../../db', () => {
-  const updateConversation = vi.fn().mockResolvedValue(undefined);
-  const toggleConversationPinned = vi.fn().mockResolvedValue(true);
+vi.mock('../../db', async () => {
+  const { conversationRowFixture } = await import('../fixtures/chat-conversation');
   return {
-    createConversation: vi.fn(
-      (
-        id: string,
-        title: string,
-        workspacePath: string | null,
-        provider: string | null,
-        model: string | null
-      ) =>
-        Promise.resolve({
-          id,
-          title,
-          workspace_path: workspacePath,
-          pinned: 0,
-          provider,
-          model,
-          created_at: 0,
-          updated_at: 0,
-        })
+    createConversation: vi.fn<typeof import('../../db').createConversation>(
+      async (id, title, workspace_path, provider = null, model = null) =>
+        conversationRowFixture({ id, title, workspace_path, provider, model })
     ),
-    getConversation: vi.fn().mockResolvedValue(null),
-    getConversations: vi.fn().mockResolvedValue([]),
-    getConversationHistory: vi.fn().mockResolvedValue([]),
-    getMessages: vi.fn().mockResolvedValue([]),
-    getMessageAttachmentsForMessages: vi.fn().mockResolvedValue(new Map()),
-    getStructuredOutputsForConversation: vi.fn().mockResolvedValue(new Map()),
-    getChatTurns: vi.fn().mockResolvedValue([]),
-    createChatTurnWithUserMessage: vi.fn().mockResolvedValue(undefined),
-    commitChatTurnTerminalState: vi.fn().mockResolvedValue({ committed: true }),
-    updateChatTurnStatus: vi.fn().mockResolvedValue(undefined),
-    addMessage: vi.fn().mockResolvedValue(undefined),
-    updateConversationRoute: vi.fn().mockResolvedValue(undefined),
-    deleteConversation: vi.fn().mockResolvedValue(undefined),
-    updateConversation,
-    updateConversationWithResult: vi.fn(async (id: string, title: string) => {
-      await updateConversation(id, title);
-      return { status: 'updated' as const };
-    }),
-    updateConversationTitleIfUnchanged: vi.fn().mockResolvedValue(true),
-    toggleConversationPinned,
-    toggleConversationPinnedWithResult: vi.fn(async (id: string) => ({
-      status: 'updated' as const,
-      pinned: await toggleConversationPinned(id),
-    })),
-    deleteMessage: vi.fn().mockResolvedValue(undefined),
-    getMessageReferences: vi.fn().mockResolvedValue([]),
-    getMessageReferencesForMessages: vi.fn().mockResolvedValue(new Map()),
-    setMessageReferences: vi.fn().mockResolvedValue(undefined),
+    getConversation: vi.fn(async () => null),
+    getConversations: vi.fn(async () => []),
+    getConversationHistory: vi.fn(async () => []),
+    getMessages: vi.fn(async () => []),
+    getMessageAttachmentsForMessages: vi.fn(async () => new Map()),
+    getStructuredOutputsForConversation: vi.fn(async () => new Map()),
+    getChatTurns: vi.fn(async () => []),
+    createChatTurnWithUserMessage: vi.fn(async () => undefined),
+    commitChatTurnTerminalState: vi.fn(async () => ({ committed: true })),
+    addMessage: vi.fn(async () => undefined),
+    updateConversationRoute: vi.fn(async () => undefined),
+    deleteConversation: vi.fn(async () => undefined),
+    updateConversationWithResult: vi.fn(async () => ({ status: 'updated' })),
+    updateConversationTitleIfUnchanged: vi.fn(async () => true),
+    toggleConversationPinnedWithResult: vi.fn(async () => ({ status: 'updated', pinned: true })),
+    deleteMessage: vi.fn(async () => undefined),
+    getMessageReferences: vi.fn(async () => []),
+    getMessageReferencesForMessages: vi.fn(async () => new Map()),
+    setMessageReferences: vi.fn(async () => undefined),
   };
 });
 
@@ -243,8 +218,9 @@ export const { useAISettingsStore } = await import('../../features/ai/settings')
 export const { decodeAgentActivityMessage } =
   await import('../../features/ai/agent-activity-message');
 export const { useChatStore } = await import('../../features/ai/hooks/useChat');
-export const { createEmptyConversationState } =
+const { createEmptyConversationState, createEmptyChatState } =
   await import('../../features/ai/orchestration/chat-store-types');
+export { createEmptyConversationState };
 export const { markChatConversationDeleted, resetDeletedChatConversationsForTests } =
   await import('../../features/ai/orchestration/chat-runtime');
 export const { useStructure3dStore } = await import('../../features/page/embeds/structure3d/store');
@@ -351,21 +327,7 @@ export function resetUseChatConversationHarness(): void {
   );
   vi.stubGlobal('cancelAnimationFrame', vi.fn());
 
-  useChatStore.setState({
-    messages: [],
-    turns: {},
-    activeTurnId: null,
-    conversations: [],
-    conversationHistoryRead: { status: 'idle', hasLoaded: false },
-    currentConversationId: null,
-    isLoading: false,
-    isStreaming: false,
-    streamingBlocks: [],
-    error: null,
-    queuedMessages: [],
-    pendingMessage: null,
-    _convStates: new Map(),
-  });
+  useChatStore.setState(createEmptyChatState());
   useWorkspaceStore.setState({
     folders: [],
     lastRemovedFolderPath: null,
@@ -383,50 +345,9 @@ export function resetUseChatConversationHarness(): void {
     );
 
   vi.mocked(db.getConversation).mockResolvedValue(null);
-  vi.mocked(db.getConversations).mockResolvedValue([]);
-  vi.mocked(db.getConversationHistory).mockResolvedValue([]);
-  vi.mocked(db.getMessages).mockResolvedValue([]);
-  vi.mocked(db.getMessageAttachmentsForMessages).mockResolvedValue(new Map());
-  vi.mocked(db.getStructuredOutputsForConversation).mockResolvedValue(new Map());
-  vi.mocked(db.getChatTurns).mockResolvedValue([]);
-  vi.mocked(db.createChatTurnWithUserMessage).mockResolvedValue(undefined);
-  vi.mocked(db.commitChatTurnTerminalState).mockResolvedValue({ committed: true });
-  vi.mocked(db.updateChatTurnStatus).mockResolvedValue(undefined);
-  vi.mocked(db.createConversation).mockImplementation(
-    async (
-      id: string,
-      title: string,
-      workspacePath: string | null,
-      provider?: string | null,
-      model?: string | null
-    ) => ({
-      id,
-      title,
-      workspace_path: workspacePath,
-      pinned: 0,
-      provider: provider ?? null,
-      model: model ?? null,
-      created_at: 0,
-      updated_at: 0,
-    })
-  );
-  vi.mocked(db.updateConversationWithResult)
-    .mockReset()
-    .mockImplementation(async (id, title) => {
-      await db.updateConversation(id, title);
-      return { status: 'updated' };
-    });
-  vi.mocked(db.toggleConversationPinnedWithResult)
-    .mockReset()
-    .mockImplementation(async (id) => ({
-      status: 'updated',
-      pinned: await db.toggleConversationPinned(id),
-    }));
-  vi.mocked(db.addMessage).mockResolvedValue(undefined);
-  vi.mocked(db.updateConversationTitleIfUnchanged).mockResolvedValue(true);
-  vi.mocked(db.getMessageReferences).mockResolvedValue([]);
-  vi.mocked(db.getMessageReferencesForMessages).mockResolvedValue(new Map());
-  vi.mocked(db.setMessageReferences).mockResolvedValue(undefined);
+  for (const query of Object.values(db)) {
+    if (vi.isMockFunction(query)) query.mockReset();
+  }
   vi.mocked(getEntityReferencesByIds).mockResolvedValue([]);
 
   vi.mocked(useAISettingsStore.getState).mockReturnValue({

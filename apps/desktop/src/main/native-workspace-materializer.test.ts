@@ -3,9 +3,8 @@ import { resolve } from 'node:path';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createTestDb } from './__tests__/test-db';
+import { createSchemaTestDb } from './__tests__/schema-test-db';
 import { derivePendingRefsInDb } from './lims-pending-refs';
-import { ensureSchema } from './schema';
 import {
   NATIVE_WORKSPACE_MATERIALIZATION_SCHEMA,
   NativeSequenceSourceVersionConflictError,
@@ -16,11 +15,10 @@ import {
 } from './native-workspace-materializer';
 
 describe('native workspace materializer', () => {
-  let db: ReturnType<typeof createTestDb>;
+  let db: ReturnType<typeof createSchemaTestDb>;
 
   beforeEach(() => {
-    db = createTestDb();
-    ensureSchema(db, ':memory:');
+    db = createSchemaTestDb();
   });
 
   it('keeps reviewed sequence replacement names consistent across catalog and Registry', () => {

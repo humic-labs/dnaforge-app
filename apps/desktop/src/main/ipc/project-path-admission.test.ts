@@ -3,9 +3,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type Database from 'better-sqlite3';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { createTestDb, insertWorkspaceRow } from '../__tests__/test-db';
+import { createSchemaTestDb } from '../__tests__/schema-test-db';
+import { insertWorkspaceRow } from '../__tests__/test-db';
 import { resolveProjectRootInMain } from '../project-filesystem-authority';
-import { ensureSchema } from '../schema';
 import { assertSafePath, getAllowedRoots } from './path-allowlist';
 
 const electronPaths = vi.hoisted(() => ({ home: '', userData: '' }));
@@ -23,12 +23,11 @@ describe('opened project path admission', () => {
     electronPaths.userData = join(root, 'user-data');
     await mkdir(electronPaths.home);
     await mkdir(electronPaths.userData);
-    db = createTestDb();
-    ensureSchema(db, ':memory:');
+    db = createSchemaTestDb();
   });
 
   afterAll(async () => {
-    db.close();
+    db?.close();
     await rm(root, { recursive: true, force: true });
   });
 

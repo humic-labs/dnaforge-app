@@ -30,7 +30,6 @@ vi.mock('../../platform', () => ({
 
 vi.mock('../../db/workspace-artifacts', () => ({
   writeNotebookArtifactSnapshot: (...args: unknown[]) => writeArtifactMock(...args),
-  trashNotebookArtifactForPage: vi.fn(async () => undefined),
   resolveNotebookArtifactWorkspaceOwner: vi.fn(async () => ({
     status: 'bound',
     workspaceRoot: '/managed/bbbb-owns-the-notebook/repo',

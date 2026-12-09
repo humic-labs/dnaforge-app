@@ -54,17 +54,6 @@ vi.mock('../../lib/analytics', () => ({
 vi.mock('../../platform', () => ({
   platform: () => ({ notebook: { execute: state.execute, onChanged: () => () => {} } }),
 }));
-vi.mock('../workspace/file-document-client', () => ({
-  registerNativeDocumentClientFlush() {},
-  waitForNativeFileDocumentReadiness: async () => {},
-}));
-vi.mock('../../lib/unsaved-draft-recovery', () => ({
-  readAllUnsavedDrafts: async () => [],
-  deleteUnsavedDraft: async () => {},
-}));
-vi.mock('../../stores/toast-store', () => ({
-  useToastStore: { getState: () => ({ addRichToast() {} }) },
-}));
 vi.mock('./store', () => ({ usePageStore: { getState: () => ({ pages: {} }) } }));
 
 const ROOT = '/registered';

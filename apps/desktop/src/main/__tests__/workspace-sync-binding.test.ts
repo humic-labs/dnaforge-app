@@ -2,14 +2,13 @@ import '../../test/fixtures/database-electron';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type Database from 'better-sqlite3';
 
-import { ensureSchema } from '../schema';
 import {
   WorkspaceSyncBindingError,
   ensureWorkspaceSyncBinding,
   readWorkspaceSyncBinding,
   type WorkspaceSyncClaimClient,
 } from '../workspace-sync-binding';
-import { createTestDb } from './test-db';
+import { createSchemaTestDb } from './schema-test-db';
 
 const REMOTE_WORKSPACE_A = '11111111-1111-4111-8111-111111111111';
 const REMOTE_WORKSPACE_B = '22222222-2222-4222-8222-222222222222';
@@ -25,8 +24,7 @@ describe('workspace sync identity binding', () => {
   let db: Database.Database;
 
   beforeEach(() => {
-    db = createTestDb();
-    ensureSchema(db, ':memory:');
+    db = createSchemaTestDb();
   });
 
   it('records native enablement episodes at commit and links only accepted reenables', async () => {

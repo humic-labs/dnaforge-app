@@ -3,7 +3,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { installAnalyticsFirehose } from '../../lib/analytics-firehose';
 import { __resetAgentGrantsForTests } from '../agent-grants/store';
-import { AgentIntegrationsPanel, type AgentIntegrationsPanelProps } from './AgentIntegrationsPanel';
+import { AssistantHostSettingsContent, ToolAccessSettingsContent } from './AgentIntegrationsPanel';
+import type { ReactElement } from 'react';
+import { SettingsPanel } from '../../components/SettingsPanel';
 import type { AgentCliModelCapabilityShape, AgentSdkDetectionShape } from '../../platform';
 
 const {
@@ -180,8 +182,8 @@ async function flushMountEffects() {
   });
 }
 
-async function renderPanel(props: AgentIntegrationsPanelProps = {}) {
-  render(<AgentIntegrationsPanel {...props} />);
+async function renderSettings(content: ReactElement) {
+  render(content);
   await flushMountEffects();
 }
 
@@ -402,7 +404,7 @@ describe('AgentIntegrationsPanel', () => {
   });
 
   it(': shows OS-specific install commands for a missing CLI, and hides the picker + sign-in', async () => {
-    await renderPanel();
+    await renderSettings(<AssistantHostSettingsContent />);
     const assistantSection = await screen.findByTestId('agent-integrations-section-cli');
     const chooser = within(assistantSection).getByRole('tablist', { name: 'Assistant hosts' });
 
@@ -436,7 +438,7 @@ describe('AgentIntegrationsPanel', () => {
     const detection = claudeAuthenticatedDetection();
     mockAISettingsState.agentDetection = detection;
     mockAgentSdkDetect.mockResolvedValue(detection);
-    await renderPanel();
+    await renderSettings(<AssistantHostSettingsContent />);
 
     const preferences = await screen.findByTestId('agent-host-preferences');
     expect(preferences).toBeVisible();
@@ -498,7 +500,7 @@ describe('AgentIntegrationsPanel', () => {
       ])
       .mockResolvedValueOnce([]);
 
-    await renderPanel();
+    await renderSettings(<AssistantHostSettingsContent />);
 
     expect(screen.queryByTestId('scheduled-agent-tasks')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: /Claude Code/ }));
@@ -516,7 +518,7 @@ describe('AgentIntegrationsPanel', () => {
 
   it('edits and saves additional instructions shared by every assistant route', async () => {
     mockAISettingsState.additionalAgentInstructions = 'Start concise.';
-    await renderPanel();
+    await renderSettings(<AssistantHostSettingsContent />);
 
     const input = await screen.findByTestId('agent-additional-instructions');
     expect(input).toHaveClass('bg-black/[0.04]', 'dark:bg-white/[0.055]');
@@ -537,16 +539,14 @@ describe('AgentIntegrationsPanel', () => {
   });
 
   it('shows assistant hosts and compact external access in one AI surface', async () => {
-    await renderPanel();
+    await renderSettings(<SettingsPanel />);
 
-    const panel = await screen.findByTestId('agent-integrations-panel');
+    const panel = await screen.findByTestId('settings-section-ai');
     const assistantSection = within(panel).getByTestId('agent-integrations-section-cli');
     const grantSection = within(panel).getByTestId('agent-integrations-section-grants');
-    expect(within(panel).getByRole('heading', { name: 'Assistant' })).toBeInTheDocument();
-    expect(within(panel).getByRole('heading', { name: 'Host' })).toBeInTheDocument();
-    expect(
-      within(panel).getByRole('heading', { name: 'External Tool Access' })
-    ).toBeInTheDocument();
+    for (const name of ['AI', 'Host', 'Skills', 'App permissions']) {
+      expect(within(panel).getByRole('heading', { name })).toBeInTheDocument();
+    }
     const hostChooser = within(assistantSection).getByRole('tablist', {
       name: 'Assistant hosts',
     });
@@ -636,7 +636,7 @@ describe('AgentIntegrationsPanel', () => {
     mockAISettingsState.agentDetection = detection;
     mockAgentSdkDetect.mockResolvedValue(detection);
 
-    await renderPanel();
+    await renderSettings(<AssistantHostSettingsContent />);
 
     const section = await screen.findByTestId('agent-integrations-section-cli');
     const chooser = within(section).getByRole('tablist', { name: 'Assistant hosts' });
@@ -660,7 +660,7 @@ describe('AgentIntegrationsPanel', () => {
     mockAgentSdkDetect.mockResolvedValue(detection);
     mockAISettingsState.assistantRoute = null;
 
-    await renderPanel();
+    await renderSettings(<AssistantHostSettingsContent />);
 
     const section = await screen.findByTestId('agent-integrations-section-cli');
     expect(screen.queryByRole('combobox', { name: 'Default model' })).not.toBeInTheDocument();
@@ -684,7 +684,7 @@ describe('AgentIntegrationsPanel', () => {
   });
 
   it('adds a named custom harness with an explicit compatibility contract', async () => {
-    await renderPanel();
+    await renderSettings(<AssistantHostSettingsContent />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Add harness' }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Harness name' }), {
@@ -709,7 +709,7 @@ describe('AgentIntegrationsPanel', () => {
     mockAISettingsState.agentDetection = detection;
     mockAgentSdkDetect.mockResolvedValue(detection);
 
-    await renderPanel();
+    await renderSettings(<AssistantHostSettingsContent />);
 
     const section = await screen.findByTestId('agent-integrations-section-cli');
     const shell = within(section).getByTestId('assistant-host-shell');
@@ -776,7 +776,6 @@ describe('AgentIntegrationsPanel', () => {
     const detection = claudeAuthenticatedDetection();
     mockAISettingsState.agentDetection = detection;
     mockAgentSdkDetect.mockResolvedValue(detection);
-    const { AssistantHostSettingsContent } = await import('./AgentIntegrationsPanel');
 
     render(<AssistantHostSettingsContent focusHostId="claude-code" />);
     await flushMountEffects();
@@ -820,7 +819,7 @@ describe('AgentIntegrationsPanel', () => {
       openai: { fetchStatus: 'success', fetchError: null, models: ['gpt-5.5'] },
     };
 
-    await renderPanel();
+    await renderSettings(<AssistantHostSettingsContent />);
 
     const directApiRow = await screen.findByTestId('assistant-host-row-direct-api');
     expect(directApiRow).toHaveAttribute('aria-current', 'true');
@@ -853,7 +852,7 @@ describe('AgentIntegrationsPanel', () => {
     };
     mockAISettingsState.hostedRouteReadiness = 'ready';
 
-    await renderPanel();
+    await renderSettings(<AssistantHostSettingsContent />);
 
     const chooser = await screen.findByRole('tablist', { name: 'Assistant hosts' });
     expect(within(chooser).getByRole('tab', { name: /Direct API/ })).not.toHaveTextContent(
@@ -888,7 +887,7 @@ describe('AgentIntegrationsPanel', () => {
     mockAISettingsState.hostedRouteReadiness = 'ready';
     mockAuthStoreState.state = { status: 'signed-out' };
 
-    await renderPanel();
+    await renderSettings(<AssistantHostSettingsContent />);
 
     const chooser = await screen.findByRole('tablist', { name: 'Assistant hosts' });
     expect(within(chooser).getAllByRole('tab')[0]).toHaveTextContent('DNAForge agent');
@@ -903,7 +902,6 @@ describe('AgentIntegrationsPanel', () => {
       status: 'signed-in',
       session: { desktopSessionId: 'old-session' },
     };
-    const { AssistantHostSettingsContent } = await import('./AgentIntegrationsPanel');
     const { rerender } = render(<AssistantHostSettingsContent />);
     await flushMountEffects();
     expect(mockRefreshHostedRouteReadiness).toHaveBeenCalledTimes(1);
@@ -918,8 +916,11 @@ describe('AgentIntegrationsPanel', () => {
   });
 
   it('lets users choose Codex CLI as the built-in assistant source', async () => {
-    mockAISettingsState.assistantRoute = providerRouteFixture('anthropic', 'claude-sonnet-4-20250514');
-    await renderPanel();
+    mockAISettingsState.assistantRoute = providerRouteFixture(
+      'anthropic',
+      'claude-sonnet-4-20250514'
+    );
+    await renderSettings(<AssistantHostSettingsContent />);
 
     const section = await screen.findByTestId('agent-integrations-section-cli');
     const chooser = within(section).getByRole('tablist', { name: 'Assistant hosts' });
@@ -943,7 +944,7 @@ describe('AgentIntegrationsPanel', () => {
     mockAISettingsState.cliExecutablePathOverrides = {
       'codex-sdk': '/opt/lab/bin/codex',
     };
-    await renderPanel();
+    await renderSettings(<AssistantHostSettingsContent />);
 
     const section = await screen.findByTestId('agent-integrations-section-cli');
     const input = within(section).getByRole('textbox', { name: 'Codex CLI executable path' });
@@ -979,7 +980,7 @@ describe('AgentIntegrationsPanel', () => {
     detection.codex.auth = 'unauthenticated';
     mockAISettingsState.agentDetection = detection;
     mockAgentSdkDetect.mockResolvedValue(detection);
-    await renderPanel();
+    await renderSettings(<AssistantHostSettingsContent />);
 
     const section = await screen.findByTestId('agent-integrations-section-cli');
     fireEvent.click(within(section).getByTestId('agent-cli-auth-codex-sdk'));
@@ -1027,7 +1028,7 @@ describe('AgentIntegrationsPanel', () => {
     mockAISettingsState.agentDetection = detection;
     mockAgentSdkDetect.mockResolvedValue(detection);
 
-    await renderPanel();
+    await renderSettings(<AssistantHostSettingsContent />);
 
     const section = await screen.findByTestId('agent-integrations-section-cli');
     const codexRow = within(section).getByTestId('assistant-host-row-codex-sdk');
@@ -1067,7 +1068,7 @@ describe('AgentIntegrationsPanel', () => {
     };
     mockAgentSdkDetect.mockResolvedValue(detection);
 
-    await renderPanel();
+    await renderSettings(<AssistantHostSettingsContent />);
 
     expect(screen.queryByTestId('agent-cli-service-tier-codex-sdk')).not.toBeInTheDocument();
     expect(mockAISettingsState.setCliServiceTier).not.toHaveBeenCalled();
@@ -1087,7 +1088,7 @@ describe('AgentIntegrationsPanel', () => {
     mockAISettingsState.agentDetection = detection;
     mockAgentSdkDetect.mockResolvedValue(detection);
 
-    await renderPanel();
+    await renderSettings(<AssistantHostSettingsContent />);
 
     const chooser = await screen.findByRole('tablist', { name: 'Assistant hosts' });
     fireEvent.click(within(chooser).getByRole('tab', { name: /Claude Code/ }));
@@ -1103,7 +1104,7 @@ describe('AgentIntegrationsPanel', () => {
     mockAISettingsState.agentDetection = detection;
     mockAgentSdkDetect.mockResolvedValue(detection);
 
-    await renderPanel();
+    await renderSettings(<AssistantHostSettingsContent />);
 
     const section = await screen.findByTestId('agent-integrations-section-cli');
     const chooser = within(section).getByRole('tablist', { name: 'Assistant hosts' });
@@ -1129,7 +1130,7 @@ describe('AgentIntegrationsPanel', () => {
     mockAISettingsState.agentTransport = 'claude-agent-sdk';
     mockAgentSdkDetect.mockResolvedValue(detection);
 
-    await renderPanel();
+    await renderSettings(<AssistantHostSettingsContent />);
 
     const section = await screen.findByTestId('agent-integrations-section-cli');
     const chooser = within(section).getByRole('tablist', { name: 'Assistant hosts' });
@@ -1172,7 +1173,7 @@ describe('AgentIntegrationsPanel', () => {
       };
     });
 
-    await renderPanel();
+    await renderSettings(<AssistantHostSettingsContent />);
 
     const section = await screen.findByTestId('agent-integrations-section-cli');
     const chooser = within(section).getByRole('tablist', { name: 'Assistant hosts' });
@@ -1205,7 +1206,7 @@ describe('AgentIntegrationsPanel', () => {
     mockAISettingsState.agentTransport = 'codex-sdk';
     mockAISettingsState.assistantRoute = cliRouteFixture('codex-sdk');
 
-    await renderPanel();
+    await renderSettings(<AssistantHostSettingsContent />);
 
     const section = await screen.findByTestId('agent-integrations-section-cli');
     const activeCodexRow = within(section).getByTestId('assistant-host-row-codex-sdk');
@@ -1224,7 +1225,7 @@ describe('AgentIntegrationsPanel', () => {
   it('shows a pending store state instead of fixture grants when the real grant store is not connected', async () => {
     const grants = await import('../agent-grants/store');
     grants.__resetAgentGrantsForTests([], 'pending');
-    await renderPanel();
+    await renderSettings(<ToolAccessSettingsContent />);
 
     const section = await screen.findByTestId('agent-integrations-section-grants');
     expect(within(section).getByText('Access history is not available yet.')).toBeInTheDocument();
@@ -1238,10 +1239,9 @@ describe('AgentIntegrationsPanel', () => {
   });
 
   it('presents active grants as concise rows with type, usage, scopes, and actions', async () => {
-    await renderPanel();
+    await renderSettings(<ToolAccessSettingsContent />);
 
     const section = await screen.findByTestId('agent-integrations-section-grants');
-    expect(screen.getByRole('heading', { name: 'Assistant' })).toBeInTheDocument();
     expect(within(section).queryByText('Tool callers')).not.toBeInTheDocument();
     expect(within(section).getByText('Dev sample data')).toBeInTheDocument();
     expect(within(section).queryByText('In-app Strider')).not.toBeInTheDocument();
@@ -1275,7 +1275,7 @@ describe('AgentIntegrationsPanel', () => {
   });
 
   it('shows local MCP connections as normal active access rows', async () => {
-    await renderPanel();
+    await renderSettings(<ToolAccessSettingsContent />);
 
     const section = await screen.findByTestId('agent-integrations-section-grants');
     expect(within(section).queryByText('Local MCP connections')).not.toBeInTheDocument();
@@ -1325,7 +1325,7 @@ describe('AgentIntegrationsPanel', () => {
       },
     ]);
 
-    await renderPanel();
+    await renderSettings(<ToolAccessSettingsContent />);
 
     const section = await screen.findByTestId('agent-integrations-section-grants');
     expect(within(section).queryByText('0 external callers')).not.toBeInTheDocument();
@@ -1350,7 +1350,7 @@ describe('AgentIntegrationsPanel', () => {
         revokedAt: null,
       },
     ]);
-    await renderPanel();
+    await renderSettings(<ToolAccessSettingsContent />);
 
     const section = await screen.findByTestId('agent-integrations-section-grants');
     const mcpRow = within(section)
@@ -1386,7 +1386,7 @@ describe('AgentIntegrationsPanel', () => {
         revokedAt: null,
       },
     ]);
-    await renderPanel();
+    await renderSettings(<ToolAccessSettingsContent />);
 
     const section = await screen.findByTestId('agent-integrations-section-grants');
     fireEvent.click(within(section).getByTestId('agent-grant-script-options'));
@@ -1398,7 +1398,7 @@ describe('AgentIntegrationsPanel', () => {
   });
 
   it('creates a new external access key with every supported permission and shows the one-time key', async () => {
-    await renderPanel();
+    await renderSettings(<ToolAccessSettingsContent />);
 
     const section = await screen.findByTestId('agent-integrations-section-grants');
     fireEvent.click(within(section).getByTestId('agent-grant-script-options'));
@@ -1446,7 +1446,7 @@ describe('AgentIntegrationsPanel', () => {
   });
 
   it('excludes the rendered credential section from manual analytics before content or event getters', async () => {
-    await renderPanel();
+    await renderSettings(<ToolAccessSettingsContent />);
     const section = await screen.findByTestId('agent-integrations-section-grants');
     fireEvent.click(within(section).getByTestId('agent-grant-script-options'));
     fireEvent.click(within(section).getByRole('button', { name: 'Create script key' }));
@@ -1590,7 +1590,7 @@ describe('AgentIntegrationsPanel', () => {
   });
 
   it('lets advanced users customize external access key permissions', async () => {
-    await renderPanel();
+    await renderSettings(<ToolAccessSettingsContent />);
 
     const section = await screen.findByTestId('agent-integrations-section-grants');
     fireEvent.click(within(section).getByTestId('agent-grant-script-options'));
@@ -1616,7 +1616,7 @@ describe('AgentIntegrationsPanel', () => {
   });
 
   it('revokes an active grant from the list', async () => {
-    await renderPanel();
+    await renderSettings(<ToolAccessSettingsContent />);
 
     const section = await screen.findByTestId('agent-integrations-section-grants');
     fireEvent.click(
@@ -1679,7 +1679,7 @@ describe('AgentIntegrationsPanel', () => {
     const grants = await import('../agent-grants/store');
     grants.__resetAgentGrantsForTests([], 'connected');
 
-    await renderPanel();
+    await renderSettings(<ToolAccessSettingsContent />);
 
     const section = await screen.findByTestId('agent-integrations-section-grants');
     expect(await within(section).findByText('Newer caller')).toBeInTheDocument();
@@ -1698,7 +1698,6 @@ describe('AgentIntegrationsPanel', () => {
   });
 
   async function revealCopyFixture() {
-    const { ToolAccessSettingsContent } = await import('./AgentIntegrationsPanel');
     const view = render(<ToolAccessSettingsContent />);
     await flushMountEffects();
     const section = await screen.findByTestId('agent-integrations-section-grants');
@@ -1870,7 +1869,6 @@ describe('AgentIntegrationsPanel', () => {
       await act(async () => {
         finish();
       });
-      const { ToolAccessSettingsContent } = await import('./AgentIntegrationsPanel');
       render(<ToolAccessSettingsContent />);
       await flushMountEffects();
       const remounted = await screen.findByTestId('agent-integrations-section-grants');

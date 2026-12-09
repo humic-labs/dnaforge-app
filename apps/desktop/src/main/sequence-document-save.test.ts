@@ -33,8 +33,7 @@ import {
   publishSequenceMetadataRevisionInMain,
   recoverSequencePackageRevisionPublicationInMain,
 } from './sequence-package-revision-publication';
-import { createTestDb } from './__tests__/test-db';
-import { ensureSchema } from './schema';
+import { createSchemaTestDb } from './__tests__/schema-test-db';
 import { ensureWorkspaceOwnerInDb } from './catalog-projection-commands';
 import { registerCatalogEntityInDb } from './catalog-entity-registration';
 import { assertNativeSequenceContentWritable } from './native-sequence-content-access';
@@ -95,8 +94,7 @@ function dependencies(overrides: Record<string, unknown> = {}) {
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), 'sequence-save-lineage-'));
   sourcePath = join(root, 'sequence.gb');
-  db = createTestDb();
-  ensureSchema(db, ':memory:');
+  db = createSchemaTestDb();
   ensureWorkspaceOwnerInDb(db, root);
   db.prepare("UPDATE workspaces SET id=7, repo_uuid='sequence-project' WHERE path=?").run(root);
   registerCatalogEntityInDb(db, {
@@ -115,7 +113,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  db.close();
+  db?.close();
   await rm(root, { recursive: true, force: true });
 });
 

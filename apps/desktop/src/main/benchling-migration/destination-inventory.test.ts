@@ -6,8 +6,7 @@ import type Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { SourceObject } from '../../shared/benchling-migration';
-import { ensureSchema } from '../schema';
-import { createTestDb } from '../__tests__/test-db';
+import { createSchemaTestDb } from '../__tests__/schema-test-db';
 import { providerBindingRowId, upsertProviderBinding } from '../catalog-provider-bindings';
 import { buildDestinationInventory, linkReviewedExactNativeMatch } from './destination-inventory';
 import { dnaBasesScientificFingerprint } from './native-exact-match';
@@ -36,8 +35,7 @@ describe('destination inventory', () => {
   let workspacePath: string;
 
   beforeEach(async () => {
-    db = createTestDb();
-    ensureSchema(db, ':memory:');
+    db = createSchemaTestDb();
     db.pragma('foreign_keys = ON');
     workspacePath = await mkdtemp(join(tmpdir(), 'dnaforge-destination-inventory-'));
     db.prepare(
@@ -49,7 +47,7 @@ describe('destination inventory', () => {
   });
 
   afterEach(async () => {
-    db.close();
+    db?.close();
     await rm(workspacePath, { recursive: true, force: true });
   });
 

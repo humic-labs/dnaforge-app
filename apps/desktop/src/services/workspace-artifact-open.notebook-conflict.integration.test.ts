@@ -37,7 +37,6 @@ vi.mock('../db/workspace-artifacts', () => ({
     workspaceRoot: root,
   }),
   writeNotebookArtifactSnapshot: artifacts.publish,
-  trashNotebookArtifactForPage: vi.fn(),
 }));
 vi.mock('../db/workspace-catalog', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../db/workspace-catalog')>()),
