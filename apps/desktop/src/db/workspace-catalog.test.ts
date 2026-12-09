@@ -1,4 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import {
+  designCatalogRecord,
+  notebookCatalogRecord,
+} from '../test/fixtures/workspace-catalog-records';
 import { clearMockData, getMockData } from '../test/platform-mocks';
 import { initPlatform, platform } from '../platform';
 import {
@@ -135,14 +139,7 @@ describe('workspace catalog', () => {
   });
 
   it('repairDuplicateCurrentBindings collapses ≥2 current bindings to one canonical, non-destructively', async () => {
-    await registerCatalogEntity({
-      id: 'e1',
-      type: 'notebook',
-      name: 'Nb',
-      locator: 'entity://page/e1',
-      storageType: 'database',
-      workspaceRoot: '/ws',
-    });
+    await registerCatalogEntity(notebookCatalogRecord('e1', 'Nb', '/ws'));
     await bindCatalogEntityToFile({
       entityId: 'e1',
       path: '/ws/Nb 2',
@@ -408,14 +405,9 @@ describe('workspace catalog', () => {
   });
 
   it('binds existing semantic entities to workspace files', async () => {
-    const entity = await registerCatalogEntity({
-      id: 'design-1',
-      type: 'design',
-      name: 'Assembly Draft',
-      locator: 'entity://design/design-1',
-      storageType: 'localStorage',
-      workspaceRoot: '/lab',
-    });
+    const entity = await registerCatalogEntity(
+      designCatalogRecord('design-1', 'Assembly Draft', '/lab', 'localStorage')
+    );
 
     await bindCatalogEntityToFile({
       entityId: entity.id,
@@ -441,14 +433,7 @@ describe('workspace catalog', () => {
   });
 
   it('records provenance events for catalog entities', async () => {
-    const entity = await registerCatalogEntity({
-      id: 'page-1',
-      type: 'notebook',
-      name: 'Notebook',
-      locator: 'entity://page/page-1',
-      storageType: 'database',
-      workspaceRoot: '/lab',
-    });
+    const entity = await registerCatalogEntity(notebookCatalogRecord('page-1', 'Notebook', '/lab'));
 
     await recordCatalogEvent({
       entityId: entity.id,
@@ -537,14 +522,7 @@ describe('workspace catalog', () => {
   });
 
   it('rebinds file paths after rename without changing semantic identity', async () => {
-    const entity = await registerCatalogEntity({
-      id: 'page-1',
-      type: 'notebook',
-      name: 'Notebook',
-      locator: 'entity://page/page-1',
-      storageType: 'database',
-      workspaceRoot: '/lab',
-    });
+    const entity = await registerCatalogEntity(notebookCatalogRecord('page-1', 'Notebook', '/lab'));
     await bindCatalogEntityToFile({
       entityId: entity.id,
       path: '/lab/Old.wpnote.json',
@@ -607,14 +585,9 @@ describe('workspace catalog', () => {
   });
 
   it('can explicitly mature the exact design binding to a plasmid package kind', async () => {
-    const design = await registerCatalogEntity({
-      id: 'design-maturation',
-      type: 'design',
-      name: 'Construct draft',
-      locator: 'entity://design/design-maturation',
-      storageType: 'localStorage',
-      workspaceRoot: '/lab',
-    });
+    const design = await registerCatalogEntity(
+      designCatalogRecord('design-maturation', 'Construct draft', '/lab', 'localStorage')
+    );
     await bindCatalogEntityToFile({
       entityId: design.id,
       path: '/lab/Construct.wpdesign.json',
@@ -638,14 +611,9 @@ describe('workspace catalog', () => {
   });
 
   it('preserves a plasmid package kind on an ordinary package directory rename', async () => {
-    const design = await registerCatalogEntity({
-      id: 'design-package-move',
-      type: 'design',
-      name: 'Construct',
-      locator: 'entity://design/design-package-move',
-      storageType: 'localStorage',
-      workspaceRoot: '/lab',
-    });
+    const design = await registerCatalogEntity(
+      designCatalogRecord('design-package-move', 'Construct', '/lab', 'localStorage')
+    );
     await bindCatalogEntityToFile({
       entityId: design.id,
       path: '/lab/Construct',
@@ -851,14 +819,7 @@ describe('workspace catalog', () => {
         workspaceRoot: '/ws-a',
         status: 'current',
       });
-      await registerCatalogEntity({
-        id: 'home-newer',
-        type: 'design',
-        name: 'Newer design',
-        locator: 'entity://design/home-newer',
-        storageType: 'database',
-        workspaceRoot: '/ws-a',
-      });
+      await registerCatalogEntity(designCatalogRecord('home-newer', 'Newer design', '/ws-a'));
       await platform().db.execute('UPDATE catalog_entities SET updated_at = ? WHERE id = ?', [
         1,
         'home-rna-old',
@@ -903,14 +864,9 @@ describe('workspace catalog', () => {
       expect(await getRecentlyEditedCatalogEntities(10)).toEqual([
         expect.objectContaining({ id: 'primer-readable', current_file_path: null }),
       ]);
-      const foreign = await registerCatalogEntity({
-        id: 'other-project',
-        type: 'design',
-        name: 'Other project',
-        locator: 'entity://design/other-project',
-        storageType: 'database',
-        workspaceRoot: '/ws-b',
-      });
+      const foreign = await registerCatalogEntity(
+        designCatalogRecord('other-project', 'Other project', '/ws-b')
+      );
       await platform().db.execute(
         'UPDATE catalog_entity_files SET status = ?, workspace_id = ? WHERE entity_id = ?',
         ['current', foreign.workspace_id, 'primer-readable']
@@ -921,14 +877,9 @@ describe('workspace catalog', () => {
     });
 
     it('orders active non-notebook entities by updated_at DESC, with workspace name/path joined', async () => {
-      const older = await registerCatalogEntity({
-        id: 'design-1',
-        type: 'design',
-        name: 'Golden Gate assembly',
-        locator: 'entity://design/design-1',
-        storageType: 'database',
-        workspaceRoot: '/ws-a',
-      });
+      const older = await registerCatalogEntity(
+        designCatalogRecord('design-1', 'Golden Gate assembly', '/ws-a')
+      );
       const newer = await registerCatalogEntity({
         id: 'primer-1',
         type: 'primer',
@@ -973,14 +924,9 @@ describe('workspace catalog', () => {
         fileKind: 'genbank',
         workspaceRoot: '/ws-a',
       });
-      await registerCatalogEntity({
-        id: 'design-db',
-        type: 'design',
-        name: 'Golden Gate assembly',
-        locator: 'entity://design/design-db',
-        storageType: 'database',
-        workspaceRoot: '/ws-a',
-      });
+      await registerCatalogEntity(
+        designCatalogRecord('design-db', 'Golden Gate assembly', '/ws-a')
+      );
 
       const results = await getRecentlyEditedCatalogEntities(10);
 
@@ -1001,26 +947,14 @@ describe('workspace catalog', () => {
     });
 
     it('excludes notebook-type entities (pages are queried separately, to avoid double-listing)', async () => {
-      await registerCatalogEntity({
-        id: 'nb-1',
-        type: 'notebook',
-        name: 'Lab notes',
-        locator: 'entity://page/nb-1',
-        storageType: 'database',
-        workspaceRoot: '/ws-a',
-      });
+      await registerCatalogEntity(notebookCatalogRecord('nb-1', 'Lab notes', '/ws-a'));
 
       expect(await getRecentlyEditedCatalogEntities(10)).toEqual([]);
     });
 
     it('excludes archived/missing/conflict entities', async () => {
       await registerCatalogEntity({
-        id: 'design-archived',
-        type: 'design',
-        name: 'Old design',
-        locator: 'entity://design/design-archived',
-        storageType: 'database',
-        workspaceRoot: '/ws-a',
+        ...designCatalogRecord('design-archived', 'Old design', '/ws-a'),
         status: 'archived',
       });
 
@@ -1029,21 +963,11 @@ describe('workspace catalog', () => {
 
     it('excludes missing and conflict status entities independently, not only archived', async () => {
       await registerCatalogEntity({
-        id: 'design-missing',
-        type: 'design',
-        name: 'Missing',
-        locator: 'entity://design/design-missing',
-        storageType: 'database',
-        workspaceRoot: '/ws-a',
+        ...designCatalogRecord('design-missing', 'Missing', '/ws-a'),
         status: 'missing',
       });
       await registerCatalogEntity({
-        id: 'design-conflict',
-        type: 'design',
-        name: 'Conflict',
-        locator: 'entity://design/design-conflict',
-        storageType: 'database',
-        workspaceRoot: '/ws-a',
+        ...designCatalogRecord('design-conflict', 'Conflict', '/ws-a'),
         status: 'conflict',
       });
 
@@ -1051,30 +975,15 @@ describe('workspace catalog', () => {
     });
 
     it('excludes entities whose workspace has been archived or trashed', async () => {
-      await registerCatalogEntity({
-        id: 'design-active-ws',
-        type: 'design',
-        name: 'In an active workspace',
-        locator: 'entity://design/design-active-ws',
-        storageType: 'database',
-        workspaceRoot: '/ws-active',
-      });
-      await registerCatalogEntity({
-        id: 'design-archived-ws',
-        type: 'design',
-        name: 'In an archived workspace',
-        locator: 'entity://design/design-archived-ws',
-        storageType: 'database',
-        workspaceRoot: '/ws-archived',
-      });
-      await registerCatalogEntity({
-        id: 'design-trashed-ws',
-        type: 'design',
-        name: 'In a trashed workspace',
-        locator: 'entity://design/design-trashed-ws',
-        storageType: 'database',
-        workspaceRoot: '/ws-trashed',
-      });
+      await registerCatalogEntity(
+        designCatalogRecord('design-active-ws', 'In an active workspace', '/ws-active')
+      );
+      await registerCatalogEntity(
+        designCatalogRecord('design-archived-ws', 'In an archived workspace', '/ws-archived')
+      );
+      await registerCatalogEntity(
+        designCatalogRecord('design-trashed-ws', 'In a trashed workspace', '/ws-trashed')
+      );
       await platform().db.execute('UPDATE workspaces SET archived_at = ? WHERE path = ?', [
         1700,
         '/ws-archived',
@@ -1099,14 +1008,9 @@ describe('workspace catalog', () => {
         workspaceRoot: '/ws-reference',
         workspaceAccess: 'reference',
       });
-      await registerCatalogEntity({
-        id: 'writable-design',
-        type: 'design',
-        name: 'Writable design',
-        locator: 'entity://design/writable-design',
-        storageType: 'database',
-        workspaceRoot: '/ws-writable',
-      });
+      await registerCatalogEntity(
+        designCatalogRecord('writable-design', 'Writable design', '/ws-writable')
+      );
 
       const results = await getRecentlyEditedCatalogEntities(10);
 
@@ -1114,22 +1018,8 @@ describe('workspace catalog', () => {
     });
 
     it('clamps limit to a floor of 1 when zero or a negative number is passed', async () => {
-      await registerCatalogEntity({
-        id: 'design-1',
-        type: 'design',
-        name: 'A',
-        locator: 'entity://design/design-1',
-        storageType: 'database',
-        workspaceRoot: '/ws-a',
-      });
-      await registerCatalogEntity({
-        id: 'design-2',
-        type: 'design',
-        name: 'B',
-        locator: 'entity://design/design-2',
-        storageType: 'database',
-        workspaceRoot: '/ws-a',
-      });
+      await registerCatalogEntity(designCatalogRecord('design-1', 'A', '/ws-a'));
+      await registerCatalogEntity(designCatalogRecord('design-2', 'B', '/ws-a'));
 
       expect(await getRecentlyEditedCatalogEntities(0)).toHaveLength(1);
       expect(await getRecentlyEditedCatalogEntities(-5)).toHaveLength(1);
@@ -1137,14 +1027,7 @@ describe('workspace catalog', () => {
 
     it('clamps limit to a ceiling of 100 when a value above the max is passed', async () => {
       for (let i = 0; i < 105; i++) {
-        await registerCatalogEntity({
-          id: `design-${i}`,
-          type: 'design',
-          name: `Design ${i}`,
-          locator: `entity://design/design-${i}`,
-          storageType: 'database',
-          workspaceRoot: '/ws-a',
-        });
+        await registerCatalogEntity(designCatalogRecord(`design-${i}`, `Design ${i}`, '/ws-a'));
       }
 
       expect(await getRecentlyEditedCatalogEntities(500)).toHaveLength(100);
@@ -1152,14 +1035,7 @@ describe('workspace catalog', () => {
 
     it('floors a fractional limit down to an integer', async () => {
       for (const id of ['d1', 'd2', 'd3', 'd4', 'd5']) {
-        await registerCatalogEntity({
-          id,
-          type: 'design',
-          name: id,
-          locator: `entity://design/${id}`,
-          storageType: 'database',
-          workspaceRoot: '/ws-a',
-        });
+        await registerCatalogEntity(designCatalogRecord(id, id, '/ws-a'));
       }
 
       expect(await getRecentlyEditedCatalogEntities(2.7)).toHaveLength(2);
@@ -1167,28 +1043,14 @@ describe('workspace catalog', () => {
 
     it('defaults to a limit of 10 when no argument is passed', async () => {
       for (let i = 0; i < 12; i++) {
-        await registerCatalogEntity({
-          id: `design-${i}`,
-          type: 'design',
-          name: `Design ${i}`,
-          locator: `entity://design/design-${i}`,
-          storageType: 'database',
-          workspaceRoot: '/ws-a',
-        });
+        await registerCatalogEntity(designCatalogRecord(`design-${i}`, `Design ${i}`, '/ws-a'));
       }
 
       expect(await getRecentlyEditedCatalogEntities()).toHaveLength(10);
     });
 
     it('treats a NaN limit as invalid and falls back to the default, rather than silently returning nothing', async () => {
-      await registerCatalogEntity({
-        id: 'design-1',
-        type: 'design',
-        name: 'A',
-        locator: 'entity://design/design-1',
-        storageType: 'database',
-        workspaceRoot: '/ws-a',
-      });
+      await registerCatalogEntity(designCatalogRecord('design-1', 'A', '/ws-a'));
 
       expect(await getRecentlyEditedCatalogEntities(Number('not-a-number'))).toHaveLength(1);
     });
@@ -1196,14 +1058,7 @@ describe('workspace catalog', () => {
     it('truncates to the limit, keeping the most recently updated entities when active entities exceed it', async () => {
       const ids = ['d1', 'd2', 'd3', 'd4', 'd5'];
       for (const id of ids) {
-        await registerCatalogEntity({
-          id,
-          type: 'design',
-          name: id,
-          locator: `entity://design/${id}`,
-          storageType: 'database',
-          workspaceRoot: '/ws-a',
-        });
+        await registerCatalogEntity(designCatalogRecord(id, id, '/ws-a'));
       }
       for (let i = 0; i < ids.length; i++) {
         await platform().db.execute('UPDATE catalog_entities SET updated_at = ? WHERE id = ?', [
@@ -1218,14 +1073,9 @@ describe('workspace catalog', () => {
     });
 
     it('resolves a dangling workspace_id (workspace row purged, e.g. after trash retention expiry) to null name/path without throwing', async () => {
-      const entity = await registerCatalogEntity({
-        id: 'design-orphan',
-        type: 'design',
-        name: 'Orphaned',
-        locator: 'entity://design/design-orphan',
-        storageType: 'database',
-        workspaceRoot: '/ws-orphan',
-      });
+      const entity = await registerCatalogEntity(
+        designCatalogRecord('design-orphan', 'Orphaned', '/ws-orphan')
+      );
 
       await platform().db.execute('DELETE FROM workspaces WHERE id = ?', [entity.workspace_id]);
 
@@ -1263,22 +1113,8 @@ describe('workspace catalog', () => {
     });
 
     it('attributes each entity to its OWN workspace when multiple workspaces are present', async () => {
-      await registerCatalogEntity({
-        id: 'design-a',
-        type: 'design',
-        name: 'In A',
-        locator: 'entity://design/design-a',
-        storageType: 'database',
-        workspaceRoot: '/ws-a',
-      });
-      await registerCatalogEntity({
-        id: 'design-b',
-        type: 'design',
-        name: 'In B',
-        locator: 'entity://design/design-b',
-        storageType: 'database',
-        workspaceRoot: '/ws-b',
-      });
+      await registerCatalogEntity(designCatalogRecord('design-a', 'In A', '/ws-a'));
+      await registerCatalogEntity(designCatalogRecord('design-b', 'In B', '/ws-b'));
 
       const results = await getRecentlyEditedCatalogEntities(10);
 
