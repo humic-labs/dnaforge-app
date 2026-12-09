@@ -12,14 +12,14 @@ import type { SavedTerminalSession } from './terminal-service';
 
 const key = randomBytes(32);
 const encryption = {
-  isEncryptionAvailable: () => true,
-  encryptString(value: string): Buffer {
+  isEncryptionAvailable: async () => true,
+  async encryptString(value: string): Promise<Buffer> {
     const nonce = randomBytes(12);
     const cipher = createCipheriv('aes-256-gcm', key, nonce);
     const encrypted = Buffer.concat([cipher.update(value, 'utf8'), cipher.final()]);
     return Buffer.concat([nonce, cipher.getAuthTag(), encrypted]);
   },
-  decryptString(value: Buffer): string {
+  async decryptString(value: Buffer): Promise<string> {
     const cipher = createDecipheriv('aes-256-gcm', key, value.subarray(0, 12));
     cipher.setAuthTag(value.subarray(12, 28));
     return Buffer.concat([cipher.update(value.subarray(28)), cipher.final()]).toString('utf8');
@@ -59,7 +59,7 @@ function fixture() {
 }
 
 describe('terminal checkpoint privacy', () => {
-  it('never writes credential-named environment values to the checkpoint file', () => {
+  it('never writes credential-named environment values to the checkpoint file', async () => {
     const { path, saved, cleanup } = fixture();
     try {
       const legacy = Object.assign({}, saved, {
@@ -70,18 +70,18 @@ describe('terminal checkpoint privacy', () => {
           DNAFORGE_MCP_SESSION_TOKEN: 'session-not-on-disk',
         },
       });
-      writeTerminalSavedState(path, [legacy], encryption);
+      await writeTerminalSavedState(path, [legacy], encryption);
       expect(readFileSync(path, 'utf8')).not.toMatch(/not-on-disk/);
-      expect(readTerminalSavedState(path, encryption)).toEqual([saved]);
-      expect(readTerminalSavedState(path, encryption)[0]).not.toHaveProperty('environment');
+      expect(await readTerminalSavedState(path, encryption)).toEqual([saved]);
+      expect((await readTerminalSavedState(path, encryption))[0]).not.toHaveProperty('environment');
     } finally {
       cleanup();
     }
   });
-  it('encrypts replay and explicit profile values without serializing inherited variables', () => {
+  it('encrypts replay and explicit profile values without serializing inherited variables', async () => {
     const { path, saved, cleanup } = fixture();
     try {
-      writeTerminalSavedState(
+      await writeTerminalSavedState(
         path,
         [Object.assign({}, saved, { environment: { INHERITED: 'inherited-secret' } })],
         encryption
@@ -90,12 +90,12 @@ describe('terminal checkpoint privacy', () => {
       expect(bytes).not.toContain('private-scrollback');
       expect(bytes).not.toContain('profile-secret');
       expect(bytes).not.toContain('inherited-secret');
-      expect(readTerminalSavedState(path, encryption)).toEqual([saved]);
+      expect(await readTerminalSavedState(path, encryption)).toEqual([saved]);
     } finally {
       cleanup();
     }
   });
-  it('migrates a legacy plaintext checkpoint and discards its inherited environment', () => {
+  it('migrates a legacy plaintext checkpoint and discards its inherited environment', async () => {
     const { path, saved, cleanup } = fixture();
     try {
       writeFileSync(
@@ -105,56 +105,59 @@ describe('terminal checkpoint privacy', () => {
           sessions: [{ ...saved, environment: { API_KEY: 'old-secret' } }],
         })
       );
-      expect(readTerminalSavedState(path, encryption)).toEqual([saved]);
+      expect(await readTerminalSavedState(path, encryption)).toEqual([saved]);
       const bytes = readFileSync(path, 'utf8');
       expect(bytes).not.toContain('private-scrollback');
       expect(bytes).not.toContain('old-secret');
-      expect(readTerminalSavedState(path, encryption)).toEqual([saved]);
+      expect(await readTerminalSavedState(path, encryption)).toEqual([saved]);
     } finally {
       cleanup();
     }
   });
-  it('omits session contents when secure encryption is unavailable', () => {
+  it('omits session contents when secure encryption is unavailable', async () => {
     const { path, saved, cleanup } = fixture();
-    const unavailable = { ...encryption, isEncryptionAvailable: () => false };
+    const unavailable = { ...encryption, isEncryptionAvailable: async () => false };
     try {
-      writeTerminalSavedState(path, [saved], unavailable);
+      await writeTerminalSavedState(path, [saved], unavailable);
       expect(readFileSync(path, 'utf8')).not.toContain('private-scrollback');
-      expect(readTerminalSavedState(path, unavailable)).toEqual([]);
+      expect(await readTerminalSavedState(path, unavailable)).toEqual([]);
     } finally {
       cleanup();
     }
   });
-  it('retains encrypted session bytes during a temporary secure-store outage', () => {
+  it('retains encrypted session bytes during a temporary secure-store outage', async () => {
     const { path, saved, cleanup } = fixture();
     try {
-      writeTerminalSavedState(path, [saved], encryption);
+      await writeTerminalSavedState(path, [saved], encryption);
       const original = readFileSync(path, 'utf8');
-      writeTerminalSavedState(path, [saved], { ...encryption, isEncryptionAvailable: () => false });
+      await writeTerminalSavedState(path, [saved], {
+        ...encryption,
+        isEncryptionAvailable: async () => false,
+      });
       expect(readFileSync(path, 'utf8')).toBe(original);
-      expect(readTerminalSavedState(path, encryption)).toEqual([saved]);
+      expect(await readTerminalSavedState(path, encryption)).toEqual([saved]);
     } finally {
       cleanup();
     }
   });
-  it('rejects tampering and preserves the previous checkpoint after encryption fails', () => {
+  it('rejects tampering and preserves the previous checkpoint after encryption fails', async () => {
     const { path, saved, cleanup } = fixture();
     try {
-      writeTerminalSavedState(path, [saved], encryption);
+      await writeTerminalSavedState(path, [saved], encryption);
       const original = readFileSync(path, 'utf8');
-      expect(() =>
+      await expect(
         writeTerminalSavedState(path, [saved], {
           ...encryption,
           encryptString: () => {
             throw new Error('locked');
           },
         })
-      ).toThrow('locked');
+      ).rejects.toThrow('locked');
       expect(readFileSync(path, 'utf8')).toBe(original);
       const state = JSON.parse(original);
       state.payload = Buffer.alloc(64, 1).toString('base64');
       writeFileSync(path, JSON.stringify(state));
-      expect(() => readTerminalSavedState(path, encryption)).toThrow();
+      await expect(readTerminalSavedState(path, encryption)).rejects.toThrow();
     } finally {
       cleanup();
     }
@@ -168,10 +171,10 @@ it.each(['secure-store', 'session-restore'])(
     let available = true;
     const checkpoint = new TerminalSessionCheckpoint(path, {
       ...encryption,
-      isEncryptionAvailable: () => available,
+      isEncryptionAvailable: async () => available,
     });
     try {
-      writeTerminalSavedState(path, [saved], encryption);
+      await writeTerminalSavedState(path, [saved], encryption);
       const original = readFileSync(path, 'utf8');
       available = failure !== 'secure-store';
       await expect(
@@ -180,13 +183,13 @@ it.each(['secure-store', 'session-restore'])(
         })
       ).rejects.toThrow();
       available = true;
-      checkpoint.write([]);
+      await checkpoint.write([]);
       expect(readFileSync(path, 'utf8')).toBe(original);
       await checkpoint.restore(async (entries) => {
         expect(entries).toEqual([saved]);
       });
-      checkpoint.write([]);
-      expect(readTerminalSavedState(path, encryption)).toEqual([]);
+      await checkpoint.write([]);
+      expect(await readTerminalSavedState(path, encryption)).toEqual([]);
     } finally {
       cleanup();
     }
@@ -198,16 +201,16 @@ it('can explicitly discard an unreadable checkpoint and resume fresh protected s
   let available = false;
   const checkpoint = new TerminalSessionCheckpoint(path, {
     ...encryption,
-    isEncryptionAvailable: () => available,
+    isEncryptionAvailable: async () => available,
   });
   try {
-    writeTerminalSavedState(path, [saved], encryption);
+    await writeTerminalSavedState(path, [saved], encryption);
     await expect(checkpoint.restore(async () => undefined)).rejects.toThrow();
     checkpoint.discard();
-    expect(readTerminalSavedState(path, encryption)).toEqual([]);
+    expect(await readTerminalSavedState(path, encryption)).toEqual([]);
     available = true;
-    checkpoint.write([saved]);
-    expect(readTerminalSavedState(path, encryption)).toEqual([saved]);
+    await checkpoint.write([saved]);
+    expect(await readTerminalSavedState(path, encryption)).toEqual([saved]);
   } finally {
     cleanup();
   }
