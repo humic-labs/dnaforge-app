@@ -333,6 +333,47 @@ const StreamingSection = memo(function StreamingSection({
   );
 });
 
+const ToolReferenceMessage = memo(function ToolReferenceMessage({
+  toolName,
+  content,
+  onReferenceClick,
+  onReferenceReveal,
+}: {
+  toolName: string;
+  content: string;
+  onReferenceClick?: (reference: DBEntityReference, options?: { snapshotIndex: number }) => void;
+  onReferenceReveal?: (reference: DBEntityReference) => void;
+}) {
+  const parsed = useMemo(() => {
+    try {
+      const data = JSON.parse(content) as {
+        referenceData?: DBEntityReference;
+        input?: unknown;
+      };
+      if (data.referenceData) {
+        return {
+          reference: data.referenceData,
+          completedToolInput: data.input ?? {},
+        };
+      }
+    } catch {}
+    return null;
+  }, [content]);
+
+  if (parsed) {
+    return (
+      <ReferenceChip
+        reference={parsed.reference}
+        onClick={onReferenceClick}
+        onReveal={onReferenceReveal}
+        completedToolInput={parsed.completedToolInput}
+      />
+    );
+  }
+
+  return <ToolResultDisplay toolName={toolName} content={content} allowReactivation />;
+});
+
 interface FullChatViewProps {
   workspacePath: string | null;
   conversationId?: string;
@@ -2407,21 +2448,15 @@ function InitializedChatView({
                       }
                     } else if (msg.role === 'tool') {
                       if (isReferenceCreationTool(msg.toolName)) {
-                        try {
-                          const data = JSON.parse(msg.content);
-                          if (data.referenceData) {
-                            renderedMessage = (
-                              <ReferenceChip
-                                reference={data.referenceData}
-                                onClick={handleReferenceClick}
-                                onReveal={handleReferenceReveal}
-                                completedToolInput={data.input ?? {}}
-                              />
-                            );
-                          }
-                        } catch {}
-                      }
-                      if (!renderedMessage) {
+                        renderedMessage = (
+                          <ToolReferenceMessage
+                            toolName={msg.toolName || 'tool'}
+                            content={msg.content}
+                            onReferenceClick={handleReferenceClick}
+                            onReferenceReveal={handleReferenceReveal}
+                          />
+                        );
+                      } else {
                         renderedMessage = (
                           <ToolResultDisplay
                             toolName={msg.toolName || 'tool'}

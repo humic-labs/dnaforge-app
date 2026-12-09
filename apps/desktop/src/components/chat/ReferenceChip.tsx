@@ -63,7 +63,9 @@ function parseResidue(value: unknown): DisplayResidue | null {
   };
 }
 
-function structureSelectionDetails(reference: DBEntityReference): StructureSelectionDetails | null {
+function structureSelectionDetails(
+  reference: Pick<DBEntityReference, 'entity_type' | 'data' | 'deep_link_params'>
+): StructureSelectionDetails | null {
   if (!['structure', 'molecular-document'].includes(reference.entity_type) || !reference.data)
     return null;
   try {
@@ -145,11 +147,18 @@ export function ReferenceChip({
   }, [reference]);
   const molecular = useMemo(() => {
     try {
-      return { subject: resolveMolecularReference(reference), invalid: false };
+      return {
+        subject: resolveMolecularReference({
+          entity_type: reference.entity_type,
+          locator: reference.locator,
+          data: reference.data,
+        }),
+        invalid: false,
+      };
     } catch {
       return { subject: null, invalid: true };
     }
-  }, [reference]);
+  }, [reference.entity_type, reference.locator, reference.data]);
   const document = molecular.subject?.kind === 'document' ? molecular.subject.document : null;
   const [documentPreview, setDocumentPreview] = useState<{
     key: string;
@@ -181,7 +190,15 @@ export function ReferenceChip({
   const [expanded, setExpanded] = useState(false);
   const generatedDetailsId = useId();
   const detailsId = `ref-details-${reference.id}-${generatedDetailsId.replace(/:/g, '')}`;
-  const selectionDetails = useMemo(() => structureSelectionDetails(reference), [reference]);
+  const selectionDetails = useMemo(
+    () =>
+      structureSelectionDetails({
+        entity_type: reference.entity_type,
+        data: reference.data,
+        deep_link_params: reference.deep_link_params,
+      }),
+    [reference.entity_type, reference.data, reference.deep_link_params]
+  );
   const savedView = useMemo(
     () =>
       molecular.subject?.kind === 'visualization'
