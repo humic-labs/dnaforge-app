@@ -10,6 +10,16 @@ export interface ReleaseNote {
 }
 
 export const RELEASE_NOTES: Record<string, ReleaseNote> = {
+  '0.10.2': {
+    date: '2026-12-09',
+    highlights: [
+      'Agents connected to DNAForge can use its tools again after updating from an earlier version.',
+    ],
+    fixed: [
+      'Primer files saved by earlier versions are added to the primer registry again.',
+      'Reopening a saved Track View reuses coverage that was already prepared, and any remaining coverage work runs one chromosome at a time at low priority and stops when you close the view.',
+    ],
+  },
   '0.10.1': {
     date: '2026-12-02',
     highlights: [
