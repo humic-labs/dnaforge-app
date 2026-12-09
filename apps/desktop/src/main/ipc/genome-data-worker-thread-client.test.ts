@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events';
 import type { Worker } from 'node:worker_threads';
 
 import { describe, expect, it, vi } from 'vitest';
@@ -167,25 +168,14 @@ describe('GenomeDataWorkerThreadSource', () => {
   });
 });
 
-class FakeNodeWorker {
-  private readonly listeners = new Map<string, Set<(message: unknown) => void>>();
+class FakeNodeWorker extends EventEmitter {
   readonly messages: GenomeDataThreadRequest[] = [];
   readonly terminate = vi.fn(async () => undefined);
 
   constructor(
     private readonly opts: { keepFeaturesOpen?: boolean; keepSearchOpen?: boolean } = {}
-  ) {}
-
-  on(event: string, listener: (message: unknown) => void): this {
-    const listeners = this.listeners.get(event) ?? new Set();
-    listeners.add(listener);
-    this.listeners.set(event, listeners);
-    return this;
-  }
-
-  off(event: string, listener: (message: unknown) => void): this {
-    this.listeners.get(event)?.delete(listener);
-    return this;
+  ) {
+    super();
   }
 
   postMessage(message: GenomeDataThreadRequest): void {
@@ -194,15 +184,11 @@ class FakeNodeWorker {
     if (message.type === 'searchSequence' && this.opts.keepSearchOpen) return;
     if (message.type === 'getFeatures' && this.opts.keepFeaturesOpen) return;
     if (message.type === 'getFeatures') {
-      this.emit('message', { id: message.id, type: 'result', result: [] });
+      this.emitMessage({ id: message.id, type: 'result', result: [] });
     }
   }
 
   emitMessage(message: GenomeDataThreadResponse): void {
     this.emit('message', message);
-  }
-
-  private emit(event: string, message: GenomeDataThreadResponse): void {
-    for (const listener of this.listeners.get(event) ?? []) listener(message);
   }
 }
