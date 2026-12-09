@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { open, readFile, stat, type FileHandle } from 'node:fs/promises';
+import { open, stat, type FileHandle } from 'node:fs/promises';
 import { isAbsolute } from 'node:path';
 import type { Worker } from 'node:worker_threads';
 import type {
@@ -93,10 +93,6 @@ type WorkbookParseResult =
   | { readonly ok: true; readonly csvBytes: Uint8Array }
   | { readonly ok: false; readonly error: string; readonly passwordProtected?: true };
 
-function isElectronMainProcess(): boolean {
-  return process.type === 'browser';
-}
-
 function clampInteger(
   value: number | undefined,
   min: number,
@@ -122,28 +118,6 @@ function errorMessageOf(err: unknown): string {
 async function createTabularFileWorker(): Promise<Worker> {
   const module = await import('./tabular-file-worker-entry?nodeWorker');
   return module.default({});
-}
-
-async function parseWorkbookOnCurrentThread(filePath: string): Promise<WorkbookParseResult> {
-  try {
-    const [bytes, XLSX] = await Promise.all([readFile(filePath), import('xlsx')]);
-    const workbook = XLSX.read(bytes, { type: 'array' });
-    const sheetName = workbook.SheetNames[0];
-    if (!sheetName || !workbook.Sheets[sheetName]) {
-      return { ok: false, error: 'The spreadsheet has no sheets.' };
-    }
-    const csv = XLSX.utils.sheet_to_csv(workbook.Sheets[sheetName]);
-    return { ok: true, csvBytes: new TextEncoder().encode(csv) };
-  } catch (err) {
-    const detail = errorMessageOf(err);
-    const passwordProtected =
-      detail === 'File is password-protected' || detail.startsWith('File is password-protected:');
-    return {
-      ok: false,
-      error: `Could not read the spreadsheet: ${detail}`,
-      ...(passwordProtected ? { passwordProtected: true as const } : {}),
-    };
-  }
 }
 
 async function parseWorkbookInWorker(filePath: string): Promise<WorkbookParseResult> {
@@ -380,11 +354,7 @@ export class TabularFileSessionRegistry {
       return this.startBufferSearch(entry, state, entry.csvBytes, onUpdate);
     }
 
-    if (isElectronMainProcess()) {
-      return this.startWorkerDelimitedSearch(entry, state, onUpdate);
-    }
-
-    return this.startInProcessDelimitedSearch(entry, state, onUpdate);
+    return this.startWorkerDelimitedSearch(entry, state, onUpdate);
   }
 
   cancelSearch(ownerId: number, request: TabularFileCancelSearchRequest): void {
@@ -606,7 +576,7 @@ export class TabularFileSessionRegistry {
       keepHandle = true;
 
       if (!reachedEof) {
-        this.startBackgroundIndexing(entry, onUpdate);
+        void this.runBackgroundIndexInWorker(entry, onUpdate);
       }
 
       return {
@@ -645,9 +615,7 @@ export class TabularFileSessionRegistry {
       };
     }
 
-    const parsed = isElectronMainProcess()
-      ? await parseWorkbookInWorker(canonicalPath)
-      : await parseWorkbookOnCurrentThread(canonicalPath);
+    const parsed = await parseWorkbookInWorker(canonicalPath);
     if (!parsed.ok) {
       return {
         ok: false,
@@ -787,17 +755,6 @@ export class TabularFileSessionRegistry {
     });
   }
 
-  private startBackgroundIndexing(
-    entry: TabularFileSessionEntry,
-    onUpdate: TabularFileUpdateListener
-  ): void {
-    if (isElectronMainProcess()) {
-      void this.runBackgroundIndexInWorker(entry, onUpdate);
-      return;
-    }
-    void this.runBackgroundIndexInProcess(entry, onUpdate);
-  }
-
   private async runBackgroundIndexInWorker(
     entry: TabularFileSessionEntry,
     onUpdate: TabularFileUpdateListener
@@ -909,104 +866,6 @@ export class TabularFileSessionRegistry {
       initialStride: INITIAL_CHECKPOINT_STRIDE,
       maxCheckpoints: DEFAULT_MAX_CHECKPOINTS,
     } satisfies TabularFileWorkerRequest);
-  }
-
-  private async runBackgroundIndexInProcess(
-    entry: TabularFileSessionEntry,
-    onUpdate: TabularFileUpdateListener
-  ): Promise<void> {
-    await yieldImmediate();
-    if (entry.closed) return;
-
-    let indexHandle: FileHandle | null = null;
-    try {
-      indexHandle = await open(entry.path, 'r');
-      const indexer = new TabularByteIndexer(entry.delimiter, {
-        initialStride: INITIAL_CHECKPOINT_STRIDE,
-        maxCheckpoints: DEFAULT_MAX_CHECKPOINTS,
-      });
-      const buffer = Buffer.allocUnsafe(STREAM_CHUNK_BYTES);
-      let bytesIndexed = 0;
-      let lastEmitAt = Date.now();
-
-      for (;;) {
-        if (entry.closed) return;
-        const { bytesRead } = await indexHandle.read(buffer, 0, buffer.byteLength, bytesIndexed);
-        if (entry.closed) return;
-        if (bytesRead === 0) break;
-
-        const step = indexer.push(buffer.subarray(0, bytesRead));
-        bytesIndexed += bytesRead;
-        if (!step.ok) {
-          this.applyIndexSnapshot(
-            entry,
-            indexer.rowsIndexed,
-            indexer.columnsFound,
-            bytesIndexed,
-            indexer.index.snapshot(),
-            false
-          );
-          entry.indexError = step.error;
-          entry.indexingComplete = true;
-          this.emitIndexUpdate(entry, onUpdate);
-          return;
-        }
-
-        const now = Date.now();
-        if (now - lastEmitAt >= PROGRESS_INTERVAL_MS) {
-          lastEmitAt = now;
-          this.applyIndexSnapshot(
-            entry,
-            indexer.rowsIndexed,
-            indexer.columnsFound,
-            bytesIndexed,
-            indexer.index.snapshot(),
-            false
-          );
-          this.emitIndexUpdate(entry, onUpdate);
-        }
-
-        await yieldImmediate();
-      }
-
-      if (entry.closed) return;
-      const finished = indexer.finish();
-      const snapshot = indexer.index.snapshot();
-      if (!finished.ok) {
-        this.applyIndexSnapshot(
-          entry,
-          indexer.rowsIndexed,
-          indexer.columnsFound,
-          bytesIndexed,
-          snapshot,
-          false
-        );
-        entry.indexError = finished.error;
-        entry.indexingComplete = true;
-        this.emitIndexUpdate(entry, onUpdate);
-        return;
-      }
-
-      this.applyIndexSnapshot(
-        entry,
-        indexer.rowsIndexed,
-        indexer.columnsFound,
-        bytesIndexed,
-        snapshot,
-        true
-      );
-      entry.indexingComplete = true;
-      this.emitIndexUpdate(entry, onUpdate);
-    } catch (err) {
-      if (entry.closed) return;
-      entry.indexError = errorMessageOf(err);
-      entry.indexingComplete = true;
-      this.emitIndexUpdate(entry, onUpdate);
-    } finally {
-      if (indexHandle) {
-        await indexHandle.close().catch(() => undefined);
-      }
-    }
   }
 
   private async decodeRowsFromEntry(
@@ -1253,147 +1112,6 @@ export class TabularFileSessionRegistry {
     }
     state.complete = true;
     this.emitSearchUpdate(entry, state, onUpdate);
-  }
-
-  private async startInProcessDelimitedSearch(
-    entry: TabularFileSessionEntry,
-    state: ActiveSearchState,
-    onUpdate: TabularFileUpdateListener
-  ): Promise<TabularFileSearchResponse> {
-    const searchHandle = await open(entry.path, 'r');
-    let keepHandle = false;
-    try {
-      if (state.cancelled || entry.closed || entry.activeSearch !== state) {
-        return {
-          searchId: state.searchId,
-          matchCount: 0,
-          totalMatchesCapped: false,
-          complete: false,
-        };
-      }
-
-      const searcher = new TabularStreamSearcher({
-        delimiter: entry.delimiter,
-        query: state.query,
-        skipFirstRow: state.skipFirstRow,
-        onMatch: (sourceRow) => {
-          if (state.matches.length >= MAX_SEARCH_MATCHES) {
-            state.totalMatchesCapped = true;
-            return false;
-          }
-          state.matches.push(sourceRow);
-          return true;
-        },
-      });
-
-      const buffer = Buffer.allocUnsafe(STREAM_CHUNK_BYTES);
-      const { bytesRead } = await searchHandle.read(buffer, 0, buffer.byteLength, 0);
-      if (state.cancelled || entry.closed || entry.activeSearch !== state) {
-        return {
-          searchId: state.searchId,
-          matchCount: state.matches.length,
-          totalMatchesCapped: state.totalMatchesCapped,
-          complete: false,
-        };
-      }
-
-      state.bytesScanned = bytesRead;
-      const firstStep: { ok: boolean; continueScanning?: boolean } =
-        bytesRead > 0
-          ? searcher.push(buffer.subarray(0, bytesRead))
-          : { ok: true, continueScanning: true };
-      const reachedEnd =
-        bytesRead === 0 || bytesRead < buffer.byteLength || state.bytesScanned >= entry.sizeBytes;
-
-      if (!firstStep.ok || firstStep.continueScanning === false || reachedEnd) {
-        if (firstStep.ok && firstStep.continueScanning !== false) {
-          searcher.finish();
-        }
-        state.complete = true;
-        this.emitSearchUpdate(entry, state, onUpdate);
-        return {
-          searchId: state.searchId,
-          matchCount: state.matches.length,
-          totalMatchesCapped: state.totalMatchesCapped,
-          complete: true,
-        };
-      }
-
-      keepHandle = true;
-      void this.continueInProcessDelimitedSearch(
-        entry,
-        state,
-        searchHandle,
-        searcher,
-        buffer,
-        onUpdate
-      );
-      return {
-        searchId: state.searchId,
-        matchCount: state.matches.length,
-        totalMatchesCapped: state.totalMatchesCapped,
-        complete: false,
-      };
-    } finally {
-      if (!keepHandle) {
-        await searchHandle.close().catch(() => undefined);
-      }
-    }
-  }
-
-  private async continueInProcessDelimitedSearch(
-    entry: TabularFileSessionEntry,
-    state: ActiveSearchState,
-    searchHandle: FileHandle,
-    searcher: TabularStreamSearcher,
-    buffer: Buffer,
-    onUpdate: TabularFileUpdateListener
-  ): Promise<void> {
-    let lastEmitAt = Date.now();
-    let stoppedEarly = false;
-
-    try {
-      for (;;) {
-        await yieldImmediate();
-        if (state.cancelled || entry.closed || entry.activeSearch !== state) return;
-
-        const { bytesRead } = await searchHandle.read(
-          buffer,
-          0,
-          buffer.byteLength,
-          state.bytesScanned
-        );
-        if (state.cancelled || entry.closed || entry.activeSearch !== state) return;
-        if (bytesRead === 0) break;
-
-        const step = searcher.push(buffer.subarray(0, bytesRead));
-        state.bytesScanned += bytesRead;
-
-        if (!step.ok || step.continueScanning === false) {
-          stoppedEarly = true;
-          break;
-        }
-
-        const now = Date.now();
-        if (now - lastEmitAt >= PROGRESS_INTERVAL_MS) {
-          lastEmitAt = now;
-          this.emitSearchUpdate(entry, state, onUpdate);
-        }
-      }
-
-      if (state.cancelled || entry.closed || entry.activeSearch !== state) return;
-      if (!stoppedEarly) {
-        searcher.finish();
-      }
-      state.complete = true;
-      this.emitSearchUpdate(entry, state, onUpdate);
-    } catch {
-      if (state.cancelled || entry.closed || entry.activeSearch !== state) return;
-      state.complete = true;
-      this.emitSearchUpdate(entry, state, onUpdate);
-    } finally {
-      await searchHandle.close().catch(() => undefined);
-    }
   }
 
   private async startWorkerDelimitedSearch(

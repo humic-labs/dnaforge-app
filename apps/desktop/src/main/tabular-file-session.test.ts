@@ -1,9 +1,16 @@
 // @vitest-environment node
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
+import { Worker } from 'node:worker_threads';
+import { build } from 'esbuild';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import * as XLSX from 'xlsx';
+
+let workerPath: string;
+vi.mock('./tabular-file-worker-entry?nodeWorker', () => ({
+  default: () => new Worker(workerPath),
+}));
 
 const ipcMock = vi.hoisted(() => {
   type Handler = (...args: unknown[]) => unknown;
@@ -71,6 +78,14 @@ describe('TabularFileSessionRegistry', () => {
 
   beforeAll(async () => {
     dir = await mkdtemp(join(tmpdir(), 'dnaforge-tabular-session-'));
+    workerPath = join(dir, 'tabular-worker.cjs');
+    await build({
+      entryPoints: [join(import.meta.dirname, 'tabular-file-worker-entry.ts')],
+      outfile: workerPath,
+      platform: 'node',
+      format: 'cjs',
+      bundle: true,
+    });
     largeCsvPath = join(dir, 'large-dataset.csv');
     const lines: string[] = ['gene_id,sample,expression,pathway,notes'];
     const pad = 'x'.repeat(110);
