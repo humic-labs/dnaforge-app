@@ -1,10 +1,43 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AgentTraceEventShape } from '../../../platform';
-import { blocksToMessages, hasMaterializedAssistantText } from './chat-projections';
-import type { ContentBlock } from './chat-types';
+import {
+  attachPersistedChatMetadata,
+  blocksToMessages,
+  hasMaterializedAssistantText,
+} from './chat-projections';
+import type { ChatMessage, ContentBlock } from './chat-types';
 
 afterEach(() => {
   vi.restoreAllMocks();
+});
+
+describe('saved stop notices', () => {
+  it('updates only the final assistant notice of a stopped native turn', () => {
+    const oldNotice = 'Stop was requested. The assistant did not confirm it.';
+    const message = (id: string, role: ChatMessage['role'], turnId: string): ChatMessage => ({
+      id,
+      role,
+      turnId,
+      content: oldNotice,
+      createdAt: 1,
+    });
+    const messages = [
+      message('question', 'user', 'stopped'),
+      message('quoted', 'assistant', 'stopped'),
+      message('notice', 'assistant', 'stopped'),
+      message('other-turn', 'assistant', 'complete'),
+    ];
+    const result = attachPersistedChatMetadata(messages, new Map(), new Map(), {
+      stopped: { status: 'stopped', terminalReason: 'native:provider_stream:stop_unconfirmed' },
+      complete: { status: 'completed', terminalReason: 'completed' },
+    });
+    expect(result.map(({ content }) => content)).toEqual([
+      oldNotice,
+      oldNotice,
+      '*[Stopped. Send a follow-up to resume.]*',
+      oldNotice,
+    ]);
+  });
 });
 
 describe('blocksToMessages', () => {

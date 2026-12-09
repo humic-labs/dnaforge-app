@@ -1,3 +1,6 @@
+import { userMessage } from '@waypoint/user-messages';
+import { STOPPED_ASSISTANT_NOTICE } from '../../../shared/hosted-codex-stopped-answer';
+import { parseNativeTerminalReason } from '../../../shared/native-turn-failure';
 import type { DBChatTurn, DBConversation, DBMessage } from '../../../db';
 import { encodeAgentActivityMessage } from '../agent-activity-message';
 import type { ChatMessage, ContentBlock } from './chat-types';
@@ -19,7 +22,8 @@ export function dbMessageToChatMessage(msg: DBMessage): ChatMessage {
 export function attachPersistedChatMetadata(
   messages: ChatMessage[],
   attachments: ReadonlyMap<string, AgentAttachmentManifest[]>,
-  structuredOutputs: ReadonlyMap<string, AgentStructuredOutputReceipt>
+  structuredOutputs: ReadonlyMap<string, AgentStructuredOutputReceipt>,
+  turns: Readonly<Record<string, Pick<ChatTurnSummary, 'status' | 'terminalReason'>>>
 ): ChatMessage[] {
   const lastAssistantByTurn = new Map<string, number>();
   messages.forEach((message, index) => {
@@ -29,12 +33,17 @@ export function attachPersistedChatMetadata(
   });
   return messages.map((message, index) => {
     const messageAttachments = attachments.get(message.id);
-    const structuredOutput =
-      message.turnId && lastAssistantByTurn.get(message.turnId) === index
-        ? structuredOutputs.get(message.turnId)
-        : undefined;
+    const finalTurnId =
+      message.turnId && lastAssistantByTurn.get(message.turnId) === index ? message.turnId : null;
+    const structuredOutput = finalTurnId ? structuredOutputs.get(finalTurnId) : undefined;
+    const turn = finalTurnId ? turns[finalTurnId] : undefined;
+    const legacyStopNotice =
+      message.content === userMessage('assistant.nativeStopUnconfirmed') &&
+      turn?.status === 'stopped' &&
+      parseNativeTerminalReason(turn.terminalReason)?.reason === 'stop_unconfirmed';
     return {
       ...message,
+      ...(legacyStopNotice ? { content: STOPPED_ASSISTANT_NOTICE } : {}),
       ...(messageAttachments?.length ? { attachments: messageAttachments } : {}),
       ...(structuredOutput ? { structuredOutput } : {}),
     };
