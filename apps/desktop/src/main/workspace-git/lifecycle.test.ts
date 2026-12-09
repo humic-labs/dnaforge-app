@@ -1,11 +1,10 @@
-import { mkdirSync, mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import type Database from 'better-sqlite3';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
-import { createSchemaTestDb } from '../__tests__/schema-test-db';
+import { withSchemaTestWorkspace } from '../__tests__/schema-test-workspace';
 import { insertWorkspaceRow } from '../__tests__/test-db';
 import { acquireWorkspaceMutationShared } from '../workspace-sync-mutation-lease';
 import { MAX_MANAGED_WORKSPACE_NAME_LENGTH } from '../../shared/workspace-git-types';
@@ -16,9 +15,8 @@ describe('managed workspace lifecycle transitions', () => {
   let root: string;
   let repoPath: string;
 
-  beforeEach(() => {
-    db = createSchemaTestDb();
-    root = mkdtempSync(join(tmpdir(), 'workspace-lifecycle-'));
+  withSchemaTestWorkspace('workspace-lifecycle-', (workspace) => {
+    ({ db, root } = workspace);
     repoPath = join(root, 'workspace-a');
     mkdirSync(repoPath);
     insertWorkspaceRow(db, 'Workspace A', repoPath, 1, {
@@ -26,11 +24,6 @@ describe('managed workspace lifecycle transitions', () => {
       repo_uuid: 'workspace-a',
       last_opened_at: 1,
     });
-  });
-
-  afterEach(() => {
-    db?.close();
-    rmSync(root, { recursive: true, force: true });
   });
 
   it.each(['database', 'file', 'nested'] as const)(

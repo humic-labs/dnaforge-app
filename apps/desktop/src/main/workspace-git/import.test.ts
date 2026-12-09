@@ -5,23 +5,14 @@ import {
   prepareQuickLookDestinationWorkspace,
 } from './import';
 import { listSavedFileVersions, restoreSavedFileSource } from '../saved-file-sources';
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { createHash } from 'node:crypto';
-import {
-  readFileSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from 'node:fs';
+import { readFileSync, existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { lstat, readFile, readdir, readlink, realpath, rename } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
 import type Database from 'better-sqlite3';
-import { createSchemaTestDb } from '../__tests__/schema-test-db';
+import { withSchemaTestWorkspace } from '../__tests__/schema-test-workspace';
 import { insertWorkspaceRow } from '../__tests__/test-db';
 import {
   findLargeWorkspaceFiles,
@@ -63,9 +54,8 @@ describe('importIntoManagedWorkspaceRepo (S2)', () => {
   let source: string;
   let managedRoot: string;
 
-  beforeEach(() => {
-    db = createSchemaTestDb();
-    tmp = mkdtempSync(join(tmpdir(), 'wpimport-'));
+  withSchemaTestWorkspace('wpimport-', (workspace) => {
+    ({ db, root: tmp } = workspace);
     source = join(tmp, 'my-workspace');
     managedRoot = join(tmp, 'managed-workspaces');
     mkdirSync(join(source, 'sub'), { recursive: true });
@@ -75,11 +65,6 @@ describe('importIntoManagedWorkspaceRepo (S2)', () => {
     writeFileSync(join(source, 'node_modules', 'pkg', 'index.js'), 'junk\n');
     mkdirSync(join(source, '.git'), { recursive: true });
     writeFileSync(join(source, '.git', 'HEAD'), 'ref: refs/heads/foreign\n');
-  });
-
-  afterEach(() => {
-    db?.close();
-    rmSync(tmp, { recursive: true, force: true });
   });
 
   it('copies the folder into a fresh managed git repo, leaving the original untouched', async () => {
@@ -628,18 +613,12 @@ describe('importFileIntoWorkspaceRoot ', () => {
   let managedRoot: string;
   let sourceFile: string;
 
-  beforeEach(async () => {
-    db = createSchemaTestDb();
-    tmp = mkdtempSync(join(tmpdir(), 'wpimportfile-'));
+  withSchemaTestWorkspace('wpimportfile-', async (workspace) => {
+    ({ db, root: tmp } = workspace);
     managedRoot = join(tmp, 'managed-workspaces');
     mkdirSync(join(tmp, 'src'), { recursive: true });
     sourceFile = join(tmp, 'src', 'pUC19.gb');
     writeFileSync(sourceFile, syntheticGenBank('pUC19'));
-  });
-
-  afterEach(() => {
-    db?.close();
-    rmSync(tmp, { recursive: true, force: true });
   });
 
   async function makeManagedRepo(): Promise<string> {

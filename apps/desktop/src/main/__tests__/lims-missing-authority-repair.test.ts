@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -13,7 +13,7 @@ import {
 import { MANAGED_SEQUENCE_DOCUMENT_FIELD } from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
 import { archiveLimsEntityInDb, registerLimsEntityInDb, restoreLimsEntityInDb } from '../lims';
 import { repairMissingAuthoritySequenceArchives } from '../lims-missing-authority-repair';
-import { createSchemaTestDb } from './schema-test-db';
+import { withSchemaTestWorkspace } from './schema-test-workspace';
 import { insertWorkspaceRow } from './test-db';
 
 const DEFECT_ACTOR = 'workspace-reconcile-missing-authority';
@@ -22,20 +22,14 @@ let db: Database.Database;
 let root: string;
 let workspaceId: number;
 
-beforeEach(() => {
-  db = createSchemaTestDb();
-  root = mkdtempSync(join(tmpdir(), 'lims-missing-authority-repair-'));
+withSchemaTestWorkspace('lims-missing-authority-repair-', (workspace) => {
+  ({ db, root } = workspace);
   workspaceId = Number(
     insertWorkspaceRow(db, 'Repair project', root, 1, {
       repo_uuid: `repair-project:${root}`,
       last_opened_at: 1,
     }).lastInsertRowid
   );
-});
-
-afterEach(() => {
-  db?.close();
-  rmSync(root, { recursive: true, force: true });
 });
 
 function writeSequencePackage(input: {
