@@ -4,6 +4,8 @@ import { lstat, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { parseGenBankFull } from '@waypoint/sequence-utils';
 import type {
+  ExternalZipEntryEvidence,
+  ExternalZipSource,
   ProjectionReceipt,
   ValidationDestinationArtifactEvidence,
   ValidationDestinationIntegrityEvidence,
@@ -558,6 +560,22 @@ export async function writeFreshProjectionBatch(input: {
   }
 }
 
+function indexExternalAttachments(external: ExternalProjectionAssets) {
+  const candidates = new Map<string, { source: ExternalZipSource; entry: ExternalZipEntryEvidence }>();
+  for (const { source, entries } of external.sources) {
+    for (const entry of entries) {
+      if (
+        entry.sourceId === source.sourceId &&
+        entry.sourceObjectId === external.sourceObjectId &&
+        !candidates.has(entry.entrySha256)
+      ) {
+        candidates.set(entry.entrySha256, { source, entry });
+      }
+    }
+  }
+  return candidates;
+}
+
 export async function hydrateProjectionPlanAssets(
   workspacePathInput: string,
   plan: ProjectionPlan,
@@ -565,6 +583,7 @@ export async function hydrateProjectionPlanAssets(
 ): Promise<ProjectionPlan> {
   if (!plan.attachmentAssets?.length) return plan;
   const workspacePath = resolve(workspacePathInput);
+  const candidates = external && indexExternalAttachments(external);
   const files = [...plan.files];
   for (const asset of plan.attachmentAssets) {
     if (!/^[a-f0-9]{64}$/u.test(asset.archiveSha256)) {
@@ -573,18 +592,8 @@ export async function hydrateProjectionPlanAssets(
     if (!isSafeWorkspaceRelativePath(asset.relativePath)) {
       throw new Error('Projection attachment destination is unsafe.');
     }
-    if (external) {
-      const candidates = external.sources.flatMap(({ source, entries }) =>
-        entries
-          .filter(
-            (entry) =>
-              entry.sourceId === source.sourceId &&
-              entry.sourceObjectId === external.sourceObjectId &&
-              entry.entrySha256 === `sha256:${asset.archiveSha256}`
-          )
-          .map((entry) => ({ source, entry }))
-      );
-      const candidate = candidates[0];
+    if (candidates) {
+      const candidate = candidates.get(`sha256:${asset.archiveSha256}`);
       if (!candidate) throw new Error('Projection attachment has no verified external source.');
       await verifyExternalZipSource(candidate.source);
       const archive = await inspectNativeExportArchive(externalZipDecoderSource(candidate.source));
@@ -664,62 +673,6 @@ export async function verifyProjectionReceiptIntegrity(input: {
 
   const regularDirectories = new Set<string>();
   const registryByPath = new Map<string, ProjectionReceipt[]>();
-  const regularChecks: Array<{
-    receipt: ProjectionReceipt;
-    kind: 'file' | 'package' | 'catalog-record';
-    directory: string | null;
-    preflightFailure: ProjectionIntegrityFailure | null;
-  }> = [];
-  for (const receipt of input.receipts) {
-    if (receipt.converterId === BENCHLING_REGISTRY_CONVERTER_ID) {
-      const receipts = registryByPath.get(receipt.destinationPath) ?? [];
-      receipts.push(receipt);
-      registryByPath.set(receipt.destinationPath, receipts);
-      continue;
-    }
-    try {
-      const destination = receipt.destination;
-      if (destination?.kind === 'catalog-record') {
-        regularChecks.push({
-          receipt,
-          kind: 'catalog-record',
-          directory: null,
-          preflightFailure: null,
-        });
-        continue;
-      }
-      const destinationPath = destination
-        ? projectionDestinationPrimaryPath(destination)
-        : receipt.destinationPath;
-      if (!isSafeWorkspaceRelativePath(destinationPath)) {
-        throw new Error(`Unsafe projection destination on receipt ${receipt.id}.`);
-      }
-      if (destination?.kind === 'file') {
-        regularChecks.push({ receipt, kind: 'file', directory: null, preflightFailure: null });
-        continue;
-      }
-      const directory =
-        destination?.kind === 'package'
-          ? destination.rootRelativePath
-          : projectionObjectDirectory(destinationPath);
-      if (regularDirectories.has(directory)) {
-        throw new Error(`Projection directory ${directory} is not uniquely receipted.`);
-      }
-      regularDirectories.add(directory);
-      regularChecks.push({ receipt, kind: 'package', directory, preflightFailure: null });
-    } catch (error) {
-      regularChecks.push({
-        receipt,
-        kind: 'package',
-        directory: null,
-        preflightFailure: {
-          ...receiptContext(receipt),
-          message: projectionIntegrityFailureMessage(error, workspacePath),
-        },
-      });
-    }
-  }
-
   const totalReceiptCount = input.receipts.length;
   let completedReceiptCount = 0;
   input.onProgress?.({ completed: 0, total: totalReceiptCount });
@@ -727,34 +680,35 @@ export async function verifyProjectionReceiptIntegrity(input: {
     completedReceiptCount += count;
     input.onProgress?.({ completed: completedReceiptCount, total: totalReceiptCount });
   };
-  const regularResults = await mapAtFixedConcurrency(
-    regularChecks,
+  const receiptResults = await mapAtFixedConcurrency(
+    input.receipts,
     PROJECTION_INTEGRITY_CONCURRENCY,
-    async ({ receipt, kind, directory, preflightFailure }) => {
+    async (receipt) => {
+      if (receipt.converterId === BENCHLING_REGISTRY_CONVERTER_ID) {
+        const group = registryByPath.get(receipt.destinationPath) ?? [];
+        group.push(receipt);
+        registryByPath.set(receipt.destinationPath, group);
+        return null;
+      }
       try {
-        if (preflightFailure) return { failure: preflightFailure, projectionFiles: [] as string[] };
-        if (kind === 'catalog-record') {
-          return { failure: null, projectionFiles: [] as string[] };
-        }
-        if (kind === 'package' && directory === null) {
-          throw new Error('Package projection receipt has no package root.');
-        }
+        const destination = receipt.destination;
+        if (destination?.kind === 'catalog-record') return null;
+        const primaryPath = checkedProjectionReceiptPath(receipt);
         const projectionFiles =
-          kind === 'file'
+          destination?.kind === 'file'
             ? await assertDirectProjectionMatchesReceipt(workspacePath, receipt)
             : await assertRegularProjectionMatchesReceipt(
                 workspacePath,
-                requireProjectionDirectory(directory),
-                receipt
+                receipt,
+                primaryPath,
+                regularDirectories
               );
         return {
           failure: null,
           projectionFiles,
           artifact: {
             kind: 'projection_bundle' as const,
-            path: receipt.destination
-              ? projectionDestinationPrimaryPath(receipt.destination)
-              : receipt.destinationPath,
+            path: primaryPath,
             sha256: receipt.destinationHash,
           },
         };
@@ -764,14 +718,14 @@ export async function verifyProjectionReceiptIntegrity(input: {
             ...receiptContext(receipt),
             message: projectionIntegrityFailureMessage(error, workspacePath),
           },
-          projectionFiles: [] as string[],
         };
       } finally {
         advanceProgress(1);
       }
     }
   );
-  for (const result of regularResults) {
+  for (const result of receiptResults) {
+    if (!result) continue;
     if (result.failure) {
       failures.push(result.failure);
       continue;
@@ -781,7 +735,7 @@ export async function verifyProjectionReceiptIntegrity(input: {
         addExpectedImportFile(path, expectedImportFiles, expectedImportDirectories);
       }
     }
-    if (result.artifact) artifacts.push(result.artifact);
+    artifacts.push(result.artifact);
   }
 
   if (
@@ -804,9 +758,7 @@ export async function verifyProjectionReceiptIntegrity(input: {
         }
       });
     } finally {
-      advanceProgress(
-        [...registryByPath.values()].reduce((count, receipts) => count + receipts.length, 0)
-      );
+      advanceProgress(totalReceiptCount - completedReceiptCount);
     }
   }
 
@@ -892,11 +844,6 @@ function isLegacyBenchlingImportPath(relativePath: string): boolean {
   return normalized === 'Benchling Imports' || normalized.startsWith('Benchling Imports/');
 }
 
-function requireProjectionDirectory(directory: string | null): string {
-  if (directory === null) throw new Error('Projection receipt has no package root.');
-  return directory;
-}
-
 export async function assertProjectionReceiptIntegrity(input: {
   workspacePath: string;
   receipts: readonly ProjectionReceipt[];
@@ -923,17 +870,11 @@ export async function assertProjectionReceiptDestinationIntegrity(input: {
     await assertDirectProjectionMatchesReceipt(workspacePath, receipt);
     return;
   }
-  const destinationPath = destination
-    ? projectionDestinationPrimaryPath(destination)
-    : receipt.destinationPath;
-  if (!isSafeWorkspaceRelativePath(destinationPath)) {
-    throw new Error(`Unsafe projection destination on receipt ${receipt.id}.`);
-  }
-  const directory =
-    destination?.kind === 'package'
-      ? destination.rootRelativePath
-      : projectionObjectDirectory(destinationPath);
-  await assertRegularProjectionMatchesReceipt(workspacePath, directory, receipt);
+  await assertRegularProjectionMatchesReceipt(
+    workspacePath,
+    receipt,
+    checkedProjectionReceiptPath(receipt)
+  );
 }
 
 export async function assertProjectionIntegrityMatchesEvidence(input: {
@@ -1302,17 +1243,30 @@ async function assertNoSymlinkSegmentsExisting(
   }
 }
 
-async function assertRegularProjectionMatchesReceipt(
-  workspacePath: string,
-  directoryRelative: string,
-  receipt: ProjectionReceipt
-): Promise<string[]> {
+function checkedProjectionReceiptPath(receipt: ProjectionReceipt): string {
   const primaryPath = receipt.destination
     ? projectionDestinationPrimaryPath(receipt.destination)
     : receipt.destinationPath;
   if (!isSafeWorkspaceRelativePath(primaryPath)) {
     throw new Error(`Unsafe projection destination on receipt ${receipt.id}.`);
   }
+  return primaryPath;
+}
+
+async function assertRegularProjectionMatchesReceipt(
+  workspacePath: string,
+  receipt: ProjectionReceipt,
+  primaryPath: string,
+  claimedDirectories?: Set<string>
+): Promise<string[]> {
+  const directoryRelative =
+    receipt.destination?.kind === 'package'
+      ? receipt.destination.rootRelativePath
+      : projectionObjectDirectory(primaryPath);
+  if (claimedDirectories?.has(directoryRelative)) {
+    throw new Error(`Projection directory ${directoryRelative} is not uniquely receipted.`);
+  }
+  claimedDirectories?.add(directoryRelative);
   const directory = resolve(workspacePath, directoryRelative);
   assertContainedPath(workspacePath, directory);
   const tree = await listRegularDestinationTree(workspacePath, directoryRelative);
@@ -1329,7 +1283,7 @@ async function assertRegularProjectionMatchesReceipt(
   if (hashProjectionFiles(files) !== receipt.destinationHash) {
     throw new Error(`Destination bytes no longer match receipt ${receipt.id}.`);
   }
-  return files.map((file) => file.relativePath).sort();
+  return tree.files;
 }
 
 async function assertDirectProjectionMatchesReceipt(
