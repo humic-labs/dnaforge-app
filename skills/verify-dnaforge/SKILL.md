@@ -8,6 +8,10 @@ description:
 
 # Verify DNAForge desktop workflows
 
+To check Home, open Files and select Home from the sidebar. Confirm the
+assistant composer is visible and recently edited files appear when available.
+Check that the personal task list, Add task, and task reminders are absent.
+
 For local annotation setup, range validation and retries, follow the
 [auto-annotation workflow](features/auto-annotation.md).
 
