@@ -1,0 +1,36 @@
+{
+  "schema": "dnaforge.primer",
+  "schemaVersion": 1,
+  "artifactRevision": 1,
+  "id": "6b353869-da3e-411c-9f26-1b473f12eaa9",
+  "name": "F2-fwd",
+  "catalogNumber": "P001",
+  "sequence": {
+    "bases": "GGCCTCTTGCGGGATCGTCTGGCGGCTTGCCTTAGGGCAGGCCGCAAGGC",
+    "topology": "linear",
+    "length": 50,
+    "contentHash": "ba88c3c471cf5802a353f8ed2062e9e3f50f850f47776397621599e1e1d764a7"
+  },
+  "computed": {
+    "tmC": 80.6,
+    "gcPercent": 70
+  },
+  "metadata": {
+    "createdAt": "2026-07-28T03:44:45.752Z",
+    "updatedAt": "2026-07-28T03:44:45.752Z",
+    "actor": "local-user",
+    "source": "assembly",
+    "application": "pcr",
+    "notes": null
+  },
+  "registry": {
+    "required": true,
+    "entityId": "6b353869-da3e-411c-9f26-1b473f12eaa9",
+    "kind": "oligo",
+    "use": "primer"
+  },
+  "file": {
+    "workspaceRelativePath": "primers/F2-fwd-ba88c3c4.primer.json"
+  },
+  "bindings": []
+}
