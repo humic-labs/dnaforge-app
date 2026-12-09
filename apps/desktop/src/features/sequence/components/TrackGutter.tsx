@@ -570,28 +570,20 @@ function RowBody({
   ) : null;
 
   const managedRow = row.kind === 'data' || row.kind === 'group';
-  const alignedControls = managedRow || visibility !== null;
   const groupAction = row.kind === 'group' ? renderGroupAction?.(row) : null;
 
   return (
     <div className="track-gutter-row-body flex h-full min-h-0 min-w-0 flex-1 flex-col gap-1">
       <div
         data-testid={wrappedDataName ? `track-gutter-actions-${row.id}` : undefined}
-        data-control-placement={wrappedDataName ? 'top-toolbar' : 'inline'}
-        className={alignedControls
-          ? 'track-gutter-control-grid'
-          : 'flex h-6 min-w-0 flex-none items-center gap-1.5'}
+        className={cn('track-gutter-control-grid', wrappedDataName && 'track-gutter-multiline')}
       >
         {dragActions && <TrackDragHandle row={row} {...dragActions} />}
         {visibilityControl}
-        {alignedControls ? (
-          (!wrappedDataName || statusDot) && (
-            <span className="track-gutter-name-cell">
-              {statusDot}
-              {!wrappedDataName && nameControl}
-            </span>
-          )
-        ) : nameControl}
+        <span className="track-gutter-name-cell">
+          {statusDot}
+          {nameControl}
+        </span>
         {managedRow && (
           <span
             data-testid={`track-gutter-action-cluster-${row.id}`}
@@ -603,11 +595,6 @@ function RowBody({
           </span>
         )}
       </div>
-      {wrappedDataName && (
-        <div className={cn('flex min-h-0 w-full min-w-0 flex-1 overflow-hidden', row.groupId && 'track-gutter-wrapped-member')}>
-          {nameControl}
-        </div>
-      )}
       {showTypePicker ? (
         <AnnotationTypePicker
           registry={annotationTrackRegistry}

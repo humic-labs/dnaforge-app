@@ -189,7 +189,7 @@ it('uses the same control columns for a sample, its wrapped trace, and its focus
   expect(sample.querySelector(slot)).toBe(focus);
   expect(trace.querySelector(slot)).toBeNull();
   expect(screen.getByTestId('track-gutter-name-A')).toHaveAttribute('data-name-layout', 'wrapped');
-  expect(trace).not.toContainElement(screen.getByTestId('track-gutter-name-A'));
+  expect(trace).toContainElement(screen.getByTestId('track-gutter-name-A'));
   fireEvent.click(focus);
   expect(grid('sample').querySelector(slot)).toBe(focus);
   expect(grid('sample').querySelectorAll('button, input')).toHaveLength(1);

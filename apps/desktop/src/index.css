@@ -1534,8 +1534,23 @@ a[data-benchling-link-destination='external']::after {
 .track-gutter-action-columns button { width: 100%; }
 
 .track-gutter-member-name { padding-inline-start: 8px; }
-.track-gutter-wrapped-member {
-  padding-inline-start: calc(var(--track-drag-width) + var(--track-check-width) + var(--track-name-padding));
+.track-gutter-multiline {
+  flex: 1;
+  min-height: 0;
+  grid-template-areas: "drag check name actions" ". . name .";
+  grid-template-rows: 24px minmax(0, 1fr);
+}
+
+.track-gutter-multiline > .track-gutter-name-cell {
+  align-self: stretch;
+  min-height: 0;
+  overflow: hidden;
+  padding-top: calc((24px - 15px) / 2);
+}
+
+.track-gutter-multiline .track-gutter-name-cell > [role="img"] {
+  align-self: start;
+  margin-top: 3.5px;
 }
 
 .track-gutter-affordance {

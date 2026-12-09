@@ -259,10 +259,10 @@ describe('TrackGutter', () => {
     expect(screen.queryByTestId('track-gutter-action-cluster-lane:reference')).toBeNull();
     rerender(<TrackGutter rows={[{ ...reference, visibility: null }]} onRemove={noop} />);
     expect(screen.getByTestId('track-gutter-row-lane:reference')
-      .querySelector('.track-gutter-control-grid')).toBeNull();
+      .querySelector('.track-gutter-name-cell')).toContainElement(screen.getByTestId('track-gutter-name-lane:reference'));
   });
 
-  it('uses a top management toolbar and gives the name the full row width below it', () => {
+  it('wraps long names in the same column as single-line names', () => {
     const label = 'Pol II pSer5 — alpha-amanitin 4 hpf with a deliberately long suffix';
     render(
       <TrackGutter
@@ -277,14 +277,13 @@ describe('TrackGutter', () => {
       'wrapped'
     );
     const actions = screen.getByTestId('track-gutter-actions-__legacy__:p1');
-    expect(actions).toHaveAttribute('data-control-placement', 'top-toolbar');
+    expect(actions).toHaveClass('track-gutter-multiline');
     expect(actions.querySelector('[aria-hidden].h-2.w-2.rounded-full')).toBeNull();
     expect(actions).toContainElement(screen.getByLabelText(`Open settings for ${label}`));
     expect(actions).toContainElement(screen.getByLabelText(`Remove ${label}`));
-    expect(
-      actions.compareDocumentPosition(screen.getByTestId('track-gutter-name-__legacy__:p1')) &
-        Node.DOCUMENT_POSITION_FOLLOWING
-    ).not.toBe(0);
+    expect(actions.querySelector('.track-gutter-name-cell')).toContainElement(
+      screen.getByTestId('track-gutter-name-__legacy__:p1')
+    );
   });
 
   it('resizes one data track from its bottom divider and commits the gesture once', () => {

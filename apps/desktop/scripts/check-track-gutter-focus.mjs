@@ -36,6 +36,20 @@ try {
     assert.ok(positions.length > await groups.count(), 'Include individual tracks in the view.');
     assert.equal(new Set(positions).size, 1, `All ${prefix} controls must line up.`);
   }
+  const labelOffsets = await viewer.locator('[data-track-gutter-row]').evaluateAll(rows =>
+    rows.flatMap(row => {
+      const label = row.querySelector('[data-testid^="track-gutter-name-"]');
+      const check = row.querySelector('input[type="checkbox"]');
+      if (!check || !label?.firstChild) return [];
+      const range = document.createRange();
+      range.setStart(label.firstChild, 0);
+      range.setEnd(label.firstChild, 1);
+      const glyph = range.getBoundingClientRect();
+      const box = check.getBoundingClientRect();
+      return [Math.abs(glyph.y + glyph.height / 2 - box.y - box.height / 2)];
+    })
+  );
+  assert.ok(labelOffsets.every(offset => offset < 3), 'Each label must begin on its checkbox line.');
   await header.hover();
   const initial = await offset(target);
   const gear = await offset(settings);
