@@ -17,7 +17,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { syncDirectory } from './fs-durability';
 import { defineBlob } from '@waypoint/workspace-revisions';
 import { importCanonicalRecords } from '@waypoint/workspace-revisions/codec';
-import { scientificHistoryWorkspaceIdentity } from './scientific-history-identity';
+import { readScientificHistoryRecords } from './scientific-history-records';
 
 export interface ScientificRecoveryFile {
   path: string;
@@ -272,23 +272,8 @@ function verifyScientificHistory(db: Database.Database): void {
     .prepare(`SELECT workspace_id FROM ${tables.join(' UNION SELECT workspace_id FROM ')}`)
     .all() as { workspace_id: number }[];
   for (const { workspace_id: workspaceId } of owners) {
-    const identity = scientificHistoryWorkspaceIdentity(db, workspaceId);
-    const records = db
-      .prepare(
-        'SELECT record_kind AS kind, record_id AS id, canonical_json AS canonicalJson FROM scientific_revision_records WHERE workspace_id=? ORDER BY record_id'
-      )
-      .all(workspaceId) as { kind: string; id: string; canonicalJson: string }[];
-    const refs = db
-      .prepare(
-        'SELECT ref_name AS name, head FROM scientific_revision_refs WHERE workspace_id=? ORDER BY ref_name'
-      )
-      .all(workspaceId) as { name: string; head: string | null }[];
-    const graph = importCanonicalRecords({
-      formatVersion: 1,
-      workspaceId: identity,
-      records,
-      refs,
-    });
+    const history = readScientificHistoryRecords(db, workspaceId);
+    const graph = importCanonicalRecords(history);
     if (!graph.ok)
       throw new Error(`Recovery scientific accepted history is invalid: ${graph.error.kind}`);
     const blobs = db
@@ -306,7 +291,7 @@ function verifyScientificHistory(db: Database.Database): void {
         return [blob.blob_hash, blob.byte_length];
       })
     );
-    for (const record of records) {
+    for (const record of history.records) {
       if (record.kind !== 'resource-state') continue;
       const state = JSON.parse(record.canonicalJson) as {
         layout: string;

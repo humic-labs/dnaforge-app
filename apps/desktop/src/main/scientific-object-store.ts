@@ -49,12 +49,15 @@ import {
   scientificHistoryWorkspaceIdentity,
 } from './scientific-history-identity';
 
+import {
+  readScientificHistoryRecords,
+  type StoredHistoryRecord,
+} from './scientific-history-records';
+
 const acceptedRef = parseRefName('accepted');
 if (!acceptedRef.ok) throw new Error('Invalid scientific accepted ref.');
 const refName = acceptedRef.value;
 
-type RecordRow = { kind: string; id: string; canonicalJson: string };
-type RefRow = { name: string; head: string | null };
 type LoadedGraph = { graph: RevisionGraph; head: WorkspaceVersionId | null };
 
 const loadedGraphs = new WeakMap<
@@ -62,8 +65,8 @@ const loadedGraphs = new WeakMap<
   {
     workspaceId: number;
     identity: string;
-    records: readonly RecordRow[];
-    refs: readonly RefRow[];
+    records: Map<string, StoredHistoryRecord>;
+    refs: Map<string, string | null>;
     loaded: LoadedGraph;
   }
 >();
@@ -868,43 +871,31 @@ export class ScientificObjectStore {
 
   private load(): LoadedGraph {
     this.workspace();
-    const identity = scientificHistoryWorkspaceIdentity(this.db, this.workspaceId);
-    const records = this.db
-      .prepare(
-        'SELECT record_kind AS kind, record_id AS id, canonical_json AS canonicalJson FROM scientific_revision_records WHERE workspace_id = ? ORDER BY record_id'
-      )
-      .all(this.workspaceId) as RecordRow[];
-    const refs = this.db
-      .prepare(
-        'SELECT ref_name AS name, head FROM scientific_revision_refs WHERE workspace_id = ? ORDER BY ref_name'
-      )
-      .all(this.workspaceId) as RefRow[];
+    const history = readScientificHistoryRecords(this.db, this.workspaceId);
+    const { records, refs, workspaceId: identity } = history;
     const cached = loadedGraphs.get(this.db);
     if (
       cached?.workspaceId === this.workspaceId &&
       cached.identity === identity &&
-      records.length === cached.records.length &&
-      refs.length === cached.refs.length &&
-      records.every((record, index) => {
-        const prior = cached.records[index];
+      records.length === cached.records.size &&
+      refs.length === cached.refs.size &&
+      records.every((record) => {
+        const prior = cached.records.get(record.id);
         return (
-          prior?.id === record.id &&
+          prior !== undefined &&
           prior.kind === record.kind &&
           prior.canonicalJson === record.canonicalJson
         );
       }) &&
-      refs.every((ref, index) => {
-        const prior = cached.refs[index];
-        return prior?.name === ref.name && prior.head === ref.head;
-      })
+      refs.every((ref) => cached.refs.get(ref.name) === ref.head)
     )
       return cached.loaded;
     const remember = (loaded: LoadedGraph): LoadedGraph => {
       loadedGraphs.set(this.db, {
         workspaceId: this.workspaceId,
         identity,
-        records: records.map((record) => Object.freeze({ ...record })),
-        refs: refs.map((ref) => Object.freeze({ ...ref })),
+        records: new Map(records.map((record) => [record.id, record])),
+        refs: new Map(refs.map((ref) => [ref.name, ref.head])),
         loaded,
       });
       return loaded;
@@ -916,12 +907,7 @@ export class ScientificObjectStore {
       });
     if (!refs.some((ref) => ref.name === refName))
       throw new Error('Scientific accepted history is missing its ref.');
-    const graph = importCanonicalRecords({
-      formatVersion: 1,
-      workspaceId: identity,
-      records,
-      refs,
-    });
+    const graph = importCanonicalRecords(history);
     if (!graph.ok) throw new Error(`Scientific accepted history is invalid: ${graph.error.kind}`);
     const rawHead = refs.find((ref) => ref.name === refName)?.head ?? null;
     if (rawHead === null) return remember({ graph: graph.value, head: null });
@@ -956,17 +942,9 @@ export class ScientificObjectStore {
   ): void {
     const cached = loadedGraphs.get(this.db);
     if (cached?.workspaceId !== this.workspaceId || cached.loaded.graph !== before) return;
-    const records = new Map(cached.records.map((record) => [record.id, record]));
-    for (const write of writes) records.set(write.id, Object.freeze({ ...write }));
-
-    loadedGraphs.set(this.db, {
-      ...cached,
-      records: [...records.values()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
-      refs: cached.refs.map((ref) =>
-        ref.name === refName ? Object.freeze({ ...ref, head }) : ref
-      ),
-      loaded: { graph: after, head },
-    });
+    for (const write of writes) cached.records.set(write.id, { ...write });
+    if (cached.refs.has(refName)) cached.refs.set(refName, head);
+    cached.loaded = { graph: after, head };
   }
 
   private persistReferencedBlobs(
