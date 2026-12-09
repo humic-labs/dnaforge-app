@@ -21,7 +21,6 @@ import {
   type RelationshipResolution,
   type SourceObject,
   type SourceSnapshot,
-  type SourceBinding,
   type ValidationReport,
 } from '../../shared/benchling-migration';
 import {
@@ -232,29 +231,6 @@ export async function createMigrationStagingWorkspace(input: {
     store.close();
   }
   return run;
-}
-
-export async function persistConfirmedSourceBinding(input: {
-  run: MigrationRun;
-  binding: SourceBinding;
-  updatedAt: string;
-  openStore?: (workspacePath: string) => MigrationStore;
-}): Promise<MigrationRun> {
-  if (input.run.binding && !samePersistedValue(input.run.binding, input.binding)) {
-    throw new Error('A migration workspace source binding is immutable after confirmation.');
-  }
-  const nextRun: MigrationRun = {
-    ...input.run,
-    binding: input.binding,
-    updatedAt: input.updatedAt,
-  };
-  const store = (input.openStore ?? openWorkspaceMigrationStore)(input.run.workspacePath);
-  try {
-    store.saveRun(nextRun);
-  } finally {
-    store.close();
-  }
-  return nextRun;
 }
 
 function samePersistedValue(left: unknown, right: unknown): boolean {

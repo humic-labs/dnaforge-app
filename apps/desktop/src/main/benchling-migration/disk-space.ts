@@ -20,39 +20,6 @@ export type MigrationStorageGate = {
   issue: MigrationIssue | null;
 };
 
-export type InspectedArchiveStorageEvidence = {
-  compressedArchiveBytes: number;
-  declaredUncompressedBytes: number;
-  largestUncompressedEntryBytes: number;
-};
-
-export function deriveInspectedMigrationAcquisitionEstimate(
-  inspection: InspectedArchiveStorageEvidence
-): MigrationStorageEstimateInput {
-  for (const value of [
-    inspection.compressedArchiveBytes,
-    inspection.declaredUncompressedBytes,
-    inspection.largestUncompressedEntryBytes,
-  ]) {
-    if (!Number.isSafeInteger(value) || value < 0) {
-      throw new Error('Migration ZIP inspection sizes must be non-negative safe integers.');
-    }
-  }
-  if (inspection.largestUncompressedEntryBytes > inspection.declaredUncompressedBytes) {
-    throw new Error('Migration ZIP inspection largest entry exceeds its declared total.');
-  }
-
-  return {
-    compressedArchiveBytes: inspection.compressedArchiveBytes,
-    declaredUncompressedBytes: inspection.declaredUncompressedBytes,
-    projectedObjectBytes: 0,
-    largestTemporaryBytes: Math.max(
-      inspection.compressedArchiveBytes,
-      inspection.largestUncompressedEntryBytes
-    ),
-  };
-}
-
 export function calculateRequiredMigrationBytes(
   input: MigrationStorageEstimateInput
 ): number | null {
