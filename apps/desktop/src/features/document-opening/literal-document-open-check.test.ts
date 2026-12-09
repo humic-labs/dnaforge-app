@@ -350,6 +350,15 @@ describe('tables and HTML', () => {
     });
   });
 
+  it('opens a tall CSV and counts columns first encountered beyond the preview', async () => {
+    const text = 'id,qty\n' + '1,2\n'.repeat(180_000) + '3,4,5\n';
+    fs.stat.mockResolvedValueOnce({ size: text.length });
+    fs.readTextFile.mockResolvedValueOnce(text);
+    await expect(readLiteralDocument('table', '/workspace/receipts.csv')).resolves.toMatchObject({
+      preview: { parsed: { totalSourceRows: 180_002, totalColumns: 3, hasHeader: false } },
+    });
+  });
+
   it('uses the viewer slice for a large delimited table', async () => {
     const path = '/synthetic/large.csv';
     fs.stat.mockResolvedValueOnce({ size: 20 * 1024 * 1024 + 1 });

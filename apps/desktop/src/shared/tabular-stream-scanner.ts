@@ -502,15 +502,14 @@ function containsAsciiLower(haystack: readonly number[], needle: Uint8Array): bo
   return false;
 }
 
-export function inferStreamHeaderRow(rows: readonly (readonly string[])[]): boolean {
-  if (rows.length < 2) return false;
-  const first = rows[0];
+export function inferStreamHeaderRow(
+  rows: readonly (readonly string[])[],
+  totalRows = rows.length
+): boolean {
   return (
-    first.length > 0 &&
-    first.every((cell) => {
-      const trimmed = cell.trim();
-      return trimmed.length > 0 && Number.isNaN(Number(trimmed));
-    })
+    totalRows >= 2 &&
+    rows[0].length > 0 &&
+    rows[0].every((cell) => cell.trim() !== '' && Number.isNaN(Number(cell)))
   );
 }
 
