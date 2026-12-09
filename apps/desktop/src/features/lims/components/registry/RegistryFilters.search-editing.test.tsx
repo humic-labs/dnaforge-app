@@ -1,8 +1,6 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { expect, it, vi } from 'vitest';
 import { RegistryFilters } from './RegistryFilters';
-
-afterEach(cleanup);
 
 it('edits the actual active global search instead of changing the name criterion', () => {
   const onSearchChange = vi.fn();

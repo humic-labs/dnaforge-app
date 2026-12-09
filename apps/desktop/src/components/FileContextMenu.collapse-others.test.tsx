@@ -1,5 +1,5 @@
-import { cleanup, render, screen } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import { beforeEach, expect, it, vi } from 'vitest';
 import { expectMenuAction } from '../test/menu-interactions';
 import { FileContextMenu } from './FileContextMenu';
 import { useWorkspaceStore } from '../stores/workspaceStore';
@@ -16,7 +16,6 @@ beforeEach(() => {
     selectedPath: '/lab/project/alpha/notes.txt',
   });
 });
-afterEach(cleanup);
 
 it.each([
   [true, '/lab/project', 'Collapse Other Projects'],
