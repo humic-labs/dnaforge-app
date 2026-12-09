@@ -5,7 +5,12 @@ import 'posthog-js/dist/exception-autocapture';
 import 'posthog-js/dist/posthog-recorder';
 import 'posthog-js/dist/web-vitals';
 import posthog, { type CapturedNetworkRequest } from 'posthog-js/lib/src/entrypoints/module.es';
-import { failLoudlyOnTelemetryContractViolation } from '../shared/telemetry-contract-violation';
+import {
+  classifyRejectedProperties,
+  failLoudlyOnTelemetryContractViolation,
+  payloadRejectionProperties,
+  type PayloadRejectionReason,
+} from '../shared/telemetry-contract-violation';
 import {
   classifyInternalOperator,
   classifyTelemetryOrigin,
@@ -121,28 +126,6 @@ const PRE_IDENTITY_FLUSH_CHUNK_SIZE = 250;
 let preIdentityFlushScheduled = false;
 let preIdentityFlushHandle: ReturnType<typeof setTimeout> | undefined;
 let pendingPreIdentityHead = 0;
-const COMMON_RENDERER_EVENT_PROPERTY_KEYS = new Set([
-  '$insert_id',
-  'app_version',
-  'platform_family',
-  'environment',
-  'release_channel',
-  'build_tag',
-  'telemetry_mode',
-  'beta_invite_id',
-  'beta_cohort',
-  'invite_batch',
-  'app_session_id',
-  'episode_correlation_id',
-  'pseudonymous_install_id',
-  'is_synthetic',
-  'telemetry_canary_id',
-  'telemetry_actor',
-  'runtime_origin_class',
-  'ci_run_id',
-  'internal_operator',
-  'identity_kind',
-]);
 let restoreRequestQueueUnload: (() => void) | null = null;
 let restoreRetryQueueUnload: (() => void) | null = null;
 let removeOptOutUnloadFence: (() => void) | null = null;
@@ -685,35 +668,8 @@ function recordRejectedRendererProperties(
   input: Record<string, unknown> | undefined,
   sanitized: Record<string, unknown>
 ): void {
-  const rejection = classifyRejectedRendererProperties(event, input, sanitized);
+  const rejection = classifyRejectedProperties('renderer', event, input, sanitized);
   if (rejection) recordRendererPayloadRejection(event, rejection.keys, rejection.reason);
-}
-
-function classifyRejectedRendererProperties(
-  event: ClosedBetaEvent,
-  input: Record<string, unknown> | undefined,
-  sanitized: Record<string, unknown>
-): { keys: string[]; reason: 'unknown_property' | 'invalid_property' | 'mixed_property' } | null {
-  if (event === 'telemetry_payload_rejected' || !input) return null;
-  const eventKeys = new Set<string>(CLOSED_BETA_EVENT_PROPERTIES[event]);
-  const unknownKeys: string[] = [];
-  const invalidKeys: string[] = [];
-  for (const key of Object.keys(input)) {
-    if (!eventKeys.has(key) && !COMMON_RENDERER_EVENT_PROPERTY_KEYS.has(key)) {
-      unknownKeys.push(key);
-    } else if (!(key in sanitized)) {
-      invalidKeys.push(key);
-    }
-  }
-  const keys = [...unknownKeys, ...invalidKeys];
-  if (keys.length === 0) return null;
-  const reason =
-    unknownKeys.length > 0 && invalidKeys.length > 0
-      ? 'mixed_property'
-      : unknownKeys.length > 0
-        ? 'unknown_property'
-        : 'invalid_property';
-  return { keys, reason };
 }
 
 const FAIL_LOUD_ON_TELEMETRY_CONTRACT = import.meta.env.DEV && import.meta.env.MODE !== 'test';
@@ -730,7 +686,8 @@ function assertRendererTelemetryContract(
     );
     return;
   }
-  const rejection = classifyRejectedRendererProperties(
+  const rejection = classifyRejectedProperties(
+    'renderer',
     event,
     properties,
     sanitizeRendererEventProperties(event, properties)
@@ -746,19 +703,9 @@ function assertRendererTelemetryContract(
 function recordRendererPayloadRejection(
   rejectedEvent: string,
   rejectedPropertyKeys: string[],
-  reason: 'unknown_event' | 'unknown_property' | 'invalid_property' | 'mixed_property'
+  reason: PayloadRejectionReason
 ): void {
-  if (rejectedPropertyKeys.length === 0 && reason !== 'unknown_event') {
-    return;
-  }
-  const rejectionProperties = {
-    feature_area: 'telemetry',
-    rejected_event: rejectedEvent,
-    rejected_property_keys: rejectedPropertyKeys.sort().join(','),
-    rejected_property_count: rejectedPropertyKeys.length,
-    rejection_reason: reason,
-    occurred_at_ms: Date.now(),
-  };
+  const rejectionProperties = payloadRejectionProperties(rejectedEvent, rejectedPropertyKeys, reason);
   if (!initialized || analyticsConsentState !== 'on') {
     enqueuePreConsentRejectionEvent(rejectionProperties);
     return;
