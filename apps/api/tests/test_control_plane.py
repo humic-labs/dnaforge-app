@@ -2,6 +2,8 @@
 
 import sqlite3
 
+import pytest
+
 from src.control_plane import (
     CURRENT_SCHEMA_VERSION,
     AgentActionAuditStore,
@@ -482,4 +484,80 @@ def test_control_plane_uses_numbered_user_version_migrations_and_drops_plugin_id
     created_row = store.get_agent_identity("test-created")
     assert created_row is not None
     assert created_row["origin"] == "dev-test"
+    store.close()
+
+
+@pytest.mark.parametrize(
+    ("legacy_version", "plugin_identity_present"), [(11, True), (12, False)]
+)
+def test_upgraded_audit_record_accepts_inserts_after_plugin_identity_removal(
+    tmp_path, legacy_version, plugin_identity_present
+):
+    database = tmp_path / "upgraded-audit.sqlite3"
+    store = ControlPlaneStore(database)
+    store.initialize()
+    store.ensure_agent_identity("legacy-agent", scope=["read-workspace"])
+    legacy_action = store.insert_agent_action(
+        agent_identity_id="legacy-agent", tool_name="debug.echo", parameters={}
+    )
+    legacy_audit = store.insert_audit_record(
+        action_id=legacy_action,
+        actor_kind="agent",
+        actor_identity="legacy-agent",
+        capability_check={"satisfied": True},
+    )
+    store.close()
+
+    connection = sqlite3.connect(database)
+    connection.executescript(f"""
+        CREATE TABLE plugin_identity (id TEXT PRIMARY KEY, name TEXT NOT NULL);
+        CREATE TABLE audit_record_legacy (
+          id                    TEXT PRIMARY KEY,
+          action_id             TEXT NOT NULL REFERENCES agent_action(id),
+          actor_kind            TEXT NOT NULL CHECK (actor_kind IN ('agent','renderer','plugin')),
+          actor_identity        TEXT NOT NULL,
+          actor_scope_json      TEXT NOT NULL,
+          before_state_json     TEXT,
+          after_state_json      TEXT,
+          side_effects_json     TEXT NOT NULL,
+          capability_check_json TEXT NOT NULL,
+          plugin_identity_id    TEXT REFERENCES plugin_identity(id),
+          recorded_at           TEXT NOT NULL
+        );
+        INSERT INTO audit_record_legacy SELECT * FROM audit_record;
+        DROP TABLE audit_record;
+        ALTER TABLE audit_record_legacy RENAME TO audit_record;
+        CREATE INDEX audit_record_action ON audit_record(action_id);
+        CREATE INDEX audit_record_recorded ON audit_record(recorded_at DESC);
+        {"" if plugin_identity_present else "DROP TABLE plugin_identity;"}
+        PRAGMA user_version = {legacy_version};
+        """)
+    connection.close()
+
+    store = ControlPlaneStore(database)
+    store.initialize()
+    assert store.schema_version() == CURRENT_SCHEMA_VERSION
+    references = {
+        row["table"]
+        for row in store._conn.execute(
+            "PRAGMA foreign_key_list(audit_record)"
+        ).fetchall()
+    }
+    assert references == {"agent_action"}
+    assert [
+        record["id"] for record in store.get_audit_records_for_action(legacy_action)
+    ] == [legacy_audit]
+
+    action = store.insert_agent_action(
+        agent_identity_id="legacy-agent", tool_name="debug.echo", parameters={}
+    )
+    audit_id = store.insert_audit_record(
+        action_id=action,
+        actor_kind="renderer",
+        actor_identity="renderer",
+        capability_check={"satisfied": True},
+    )
+    assert [record["id"] for record in store.get_audit_records_for_action(action)] == [
+        audit_id
+    ]
     store.close()
