@@ -1,14 +1,5 @@
+import { sortJson } from './sorted-json';
 import { contentFingerprint } from './content-fingerprint';
-
-export function canonicalEntityArtifactValue(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(canonicalEntityArtifactValue);
-  if (typeof value !== 'object' || value === null) return value;
-  return Object.fromEntries(
-    Object.entries(value as Record<string, unknown>)
-      .sort(([left], [right]) => left.localeCompare(right))
-      .map(([key, child]) => [key, canonicalEntityArtifactValue(child)])
-  );
-}
 
 export function canonicalEntityArtifactProjection(input: {
   kind: string;
@@ -19,7 +10,7 @@ export function canonicalEntityArtifactProjection(input: {
   schemaRevisionId: string | null;
   archived: boolean;
 }): unknown {
-  return canonicalEntityArtifactValue({
+  return sortJson({
     kind: input.kind,
     name: input.name,
     fields: input.fields,
@@ -41,3 +32,5 @@ export function entityArtifactProjectionContent(
 ): string {
   return JSON.stringify(canonicalEntityArtifactProjection(input));
 }
+
+export { sortJson as canonicalEntityArtifactValue };

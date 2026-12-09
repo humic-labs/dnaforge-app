@@ -1,3 +1,4 @@
+import { sortJson } from '../../shared/sorted-json';
 import { platform } from '../../platform';
 import { readSequenceProductSummaryOffThread } from './sequence-product-summary-client';
 import {
@@ -53,16 +54,6 @@ async function sha256Text(value: string): Promise<string> {
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
-function canonicalValue(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(canonicalValue);
-  if (typeof value !== 'object' || value === null) return value;
-  return Object.fromEntries(
-    Object.entries(value as Record<string, unknown>)
-      .sort(([left], [right]) => left.localeCompare(right))
-      .map(([key, child]) => [key, canonicalValue(child)])
-  );
-}
-
 async function packageProjectionFingerprint(doc: SequencePackageDocument): Promise<string> {
   const projection = await projectManagedSequenceRegistry(
     doc,
@@ -72,7 +63,7 @@ async function packageProjectionFingerprint(doc: SequencePackageDocument): Promi
   );
   return contentFingerprint(
     JSON.stringify(
-      canonicalValue({
+      sortJson({
         kind: projection.kind,
         name: projection.name,
         fields: projection.fields,
@@ -135,7 +126,7 @@ function entityProjectionFingerprint(entity: {
 }): string {
   return contentFingerprint(
     JSON.stringify(
-      canonicalValue({
+      sortJson({
         kind: entity.kind,
         name: entity.name,
         fields: semanticManagedSequenceProjectionFields(entity.fields),

@@ -1,3 +1,4 @@
+import { sortJson } from '../shared/sorted-json';
 import { createHash, randomUUID } from 'node:crypto';
 import { access, readdir, readFile, stat } from 'node:fs/promises';
 import { dirname } from 'node:path';
@@ -140,16 +141,6 @@ function sha256Hex(value: string): string {
   return createHash('sha256').update(value, 'utf8').digest('hex');
 }
 
-function canonicalValue(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(canonicalValue);
-  if (typeof value !== 'object' || value === null) return value;
-  return Object.fromEntries(
-    Object.entries(value as Record<string, unknown>)
-      .sort(([left], [right]) => left.localeCompare(right))
-      .map(([key, child]) => [key, canonicalValue(child)])
-  );
-}
-
 function sequenceEntityFingerprint(entity: {
   kind: string;
   name: string;
@@ -159,7 +150,7 @@ function sequenceEntityFingerprint(entity: {
 }): string {
   return contentFingerprint(
     JSON.stringify(
-      canonicalValue({
+      sortJson({
         kind: entity.kind,
         name: entity.name,
         fields: semanticManagedSequenceProjectionFields(entity.fields),
@@ -549,7 +540,7 @@ async function reconcileSequencePackageFile(
   );
   const fileFingerprint = contentFingerprint(
     JSON.stringify(
-      canonicalValue({
+      sortJson({
         kind: projected.kind,
         name: projected.name,
         fields: projected.fields,

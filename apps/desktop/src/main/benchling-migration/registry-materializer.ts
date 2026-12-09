@@ -18,7 +18,7 @@ import type {
   RegistryRecordProjection,
   RegistrySchemaProjection,
 } from './registry-projection';
-import { stableJson } from './sorted-json';
+import { stableJson } from '../../shared/sorted-json';
 
 const MIGRATION_ACTOR = 'benchling-migration';
 

@@ -5,7 +5,7 @@ import type {
   RelationshipEvidenceKind,
 } from '../../shared/benchling-migration';
 import type { ProtocolRunDocument } from './protocol-run-projection';
-import { stableJson } from './sorted-json';
+import { stableJson } from '../../shared/sorted-json';
 
 export const PROTOCOL_DOCUMENT_SCHEMA = 'dnaforge.protocol.v1' as const;
 
