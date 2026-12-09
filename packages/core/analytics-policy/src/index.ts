@@ -112,12 +112,23 @@ export function internalOperatorEmailDigest(normalizedEmail: string): string {
 export function classifyInternalOperatorWithDigests(
   value: unknown,
   emailDigests: ReadonlyMap<string, InternalOperator>
-): InternalOperator | undefined {
+): InternalOperator | undefined;
+export function classifyInternalOperatorWithDigests<T extends string>(
+  value: unknown,
+  emailDigests: ReadonlyMap<string, T>,
+  allowedOperators: ReadonlySet<T>
+): T | undefined;
+export function classifyInternalOperatorWithDigests<T extends string = InternalOperator>(
+  value: unknown,
+  emailDigests: ReadonlyMap<string, T>,
+  allowedOperators: ReadonlySet<string> = INTERNAL_OPERATOR_SET
+): T | undefined {
   if (typeof value !== 'string') return undefined;
   const normalized = value.trim().toLowerCase();
-  if (INTERNAL_OPERATOR_SET.has(normalized)) return normalized as InternalOperator;
+  if (allowedOperators.has(normalized)) return normalized as T;
   if (!normalized.includes('@')) return undefined;
-  return emailDigests.get(internalOperatorEmailDigest(normalized));
+  const matched = emailDigests.get(internalOperatorEmailDigest(normalized));
+  return matched !== undefined && allowedOperators.has(matched) ? matched : undefined;
 }
 
 export function classifyInternalOperator(value: unknown): InternalOperator | undefined {
@@ -490,7 +501,10 @@ const WEB_VITALS_VALUE_KEY_RE = /^\$web_vitals_(LCP|CLS|FCP|INP|TTFB)_value$/;
 
 const PERSON_SET_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-export function sanitizePersonSet(value: unknown): Record<string, string> | undefined {
+export function sanitizePersonSet(
+  value: unknown,
+  allowedOperators: ReadonlySet<string> = INTERNAL_OPERATOR_SET
+): Record<string, string> | undefined {
   if (!isRecord(value)) return undefined;
   const next: Record<string, string> = {};
   if (
@@ -504,7 +518,10 @@ export function sanitizePersonSet(value: unknown): Record<string, string> | unde
     const name = value.name.replace(/\s+/g, ' ').trim().slice(0, 80);
     if (name.length > 0) next.name = name;
   }
-  if (value.internal_operator === 'operator_a' || value.internal_operator === 'operator_b') {
+  if (
+    typeof value.internal_operator === 'string' &&
+    allowedOperators.has(value.internal_operator)
+  ) {
     next.internal_operator = value.internal_operator;
   }
   return Object.keys(next).length > 0 ? next : undefined;
@@ -615,7 +632,8 @@ export function sanitizeSdkEvent(
   screenCategory = 'unknown',
   customPropertyPolicy: CustomEventPropertyPolicy = {},
   allowedProjectToken?: string,
-  customEventVersionPolicy: CustomEventVersionPolicy = {}
+  customEventVersionPolicy: CustomEventVersionPolicy = {},
+  allowedOperators: ReadonlySet<string> = INTERNAL_OPERATOR_SET
 ): SdkCaptureEvent | null {
   if (!input || typeof input.event !== 'string' || !isRecord(input.properties)) return null;
 
@@ -779,7 +797,7 @@ export function sanitizeSdkEvent(
   if (isUuid(input.uuid)) result.uuid = input.uuid;
   if (input.timestamp !== undefined) result.timestamp = input.timestamp;
   if (input.event === '$identify' || input.event === '$set') {
-    const personSet = sanitizePersonSet(input.$set ?? input.properties.$set);
+    const personSet = sanitizePersonSet(input.$set ?? input.properties.$set, allowedOperators);
     if (personSet) result.$set = personSet;
   }
   if (surface === 'web') {
