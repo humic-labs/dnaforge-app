@@ -293,26 +293,31 @@ function isLegacyReferenceLibraryTab(tab: PersistedTab): tab is LegacyReferenceL
   return tab.type === 'reference-library';
 }
 
-function removeLegacyReferenceLibraryTabs(state: CanvasState): CanvasState {
+function projectPanelTabs(state: CanvasState, project: (tab: Tab) => Tab | null): CanvasState {
   const panels = Object.fromEntries(
-    Object.entries(state.panels).map(([panelId, panel]) => {
-      const tabs = (panel.tabs as PersistedTab[]).filter(
-        (tab): tab is Tab => !isLegacyReferenceLibraryTab(tab)
-      );
+    Object.entries(state.panels).map(([id, panel]) => {
+      const tabs: Tab[] = [];
+      let activeSurvives = false;
+      panel.tabs.forEach((tab) => {
+        const kept = project(tab);
+        if (kept) {
+          tabs.push(kept);
+          if (panel.activeTabId && kept.id === panel.activeTabId) activeSurvives = true;
+        }
+      });
       return [
-        panelId,
-        {
-          ...panel,
-          tabs,
-          activeTabId:
-            panel.activeTabId && tabs.some((tab) => tab.id === panel.activeTabId)
-              ? panel.activeTabId
-              : (tabs[0]?.id ?? null),
-        },
+        id,
+        { ...panel, tabs, activeTabId: activeSurvives ? panel.activeTabId : (tabs[0]?.id ?? null) },
       ];
     })
   );
-  return repairLayoutForPanels({ ...state, panels });
+  return { ...state, panels };
+}
+
+function removeLegacyReferenceLibraryTabs(state: CanvasState): CanvasState {
+  return repairLayoutForPanels(
+    projectPanelTabs(state, (tab) => (isLegacyReferenceLibraryTab(tab) ? null : tab))
+  );
 }
 
 function createDesignTabFromAssemblyTab(tab: LegacyAssemblyPanelTab): Tab {
@@ -324,30 +329,6 @@ function createDesignTabFromAssemblyTab(tab: LegacyAssemblyPanelTab): Tab {
     label: rawLabel.replace(/^Assembly:\s*/i, '') || 'Design',
     viewState: tab.viewState,
   };
-}
-
-function repairLegacyChatConversationTabs(state: CanvasState): CanvasState {
-  let changed = false;
-  const panels: Record<string, PanelState> = {};
-
-  for (const [panelId, panel] of Object.entries(state.panels)) {
-    let panelChanged = false;
-    const tabs = panel.tabs.map((tab) => {
-      if (tab.type !== 'chat' || !isLegacyChatConversationId(tab.entityId)) {
-        return tab;
-      }
-      changed = true;
-      panelChanged = true;
-      return {
-        ...tab,
-        entityId: generateId(),
-        label: tab.label || 'New Chat',
-      };
-    });
-    panels[panelId] = panelChanged ? { ...panel, tabs } : panel;
-  }
-
-  return changed ? { ...state, panels } : state;
 }
 
 function repairLayoutForPanels(state: CanvasState): CanvasState {
@@ -391,90 +372,76 @@ type LegacyDraftTab = Tab & {
   proteinDraft?: { workspaceRoot: string; destinationPath: string };
 };
 
-function repairArtifactDocumentTabs(state: CanvasState): CanvasState {
-  const panels = Object.fromEntries(
-    Object.entries(state.panels).map(([panelId, panel]) => {
-      const tabs = panel.tabs.flatMap((candidate): Tab[] => {
-        const tab = candidate as LegacyDraftTab;
-        if (isEphemeralArtifactDraft(tab) || tab.proteinDraft || tab.openingTrackViewPath)
-          return [];
-        if (!tab.primerDraft) return [tab];
-        const { primerDraft, proteinDraft: _proteinDraft, ...current } = tab;
-        if (!primerDraft.artifactPath) return [];
-        return [
-          {
-            ...current,
-            artifactDocument: {
-              kind: 'primer',
-              persistence: 'persisted',
-              workspaceRoot: primerDraft.workspaceRoot,
-              destinationPath: primerDraft.destinationPath,
-              artifactPath: primerDraft.artifactPath,
-              ...(primerDraft.orderType ? { orderType: primerDraft.orderType } : {}),
-            },
-          },
-        ];
-      });
-      return [
-        panelId,
-        {
-          ...panel,
-          tabs,
-          activeTabId:
-            panel.activeTabId && tabs.some((tab) => tab.id === panel.activeTabId)
-              ? panel.activeTabId
-              : (tabs[0]?.id ?? null),
-        },
-      ];
-    })
-  );
-  return repairLayoutForPanels({ ...state, panels });
+function restoreArtifactTab(candidate: Tab): Tab | null {
+  const tab = candidate as LegacyDraftTab;
+  if (isEphemeralArtifactDraft(tab) || tab.proteinDraft || tab.openingTrackViewPath) return null;
+  if (!tab.primerDraft) return tab;
+  const { primerDraft, proteinDraft: _proteinDraft, ...current } = tab;
+  if (!primerDraft.artifactPath) return null;
+  return {
+    ...current,
+    artifactDocument: {
+      kind: 'primer',
+      persistence: 'persisted',
+      workspaceRoot: primerDraft.workspaceRoot,
+      destinationPath: primerDraft.destinationPath,
+      artifactPath: primerDraft.artifactPath,
+      ...(primerDraft.orderType ? { orderType: primerDraft.orderType } : {}),
+    },
+  };
+}
+
+function restoreCanvasTabs(state: CanvasState): CanvasState {
+  const restored = projectPanelTabs(state, (tab) => {
+    if (tab.type === 'chat' && isLegacyChatConversationId(tab.entityId)) {
+      return restoreArtifactTab({ ...tab, entityId: generateId(), label: tab.label || 'New Chat' });
+    }
+    return restoreArtifactTab(tab);
+  });
+  return repairLayoutForPanels(restored);
+}
+
+function persistedTab({ assemblyEditDesignId: _editMode, ...entry }: Tab): Tab {
+  const { structureRenderError: _renderError, ...tab } = entry;
+  if (tab.type !== 'structure') return tab;
+  const attrs = tab.initialStructureAttrs;
+  if (attrs?.molecularDocumentPath)
+    return {
+      ...tab,
+      initialStructureAttrs: {
+        source: 'file' as const,
+        sourceId: '',
+        label: attrs.label,
+        molecularDocumentId: attrs.molecularDocumentId,
+        molecularDocumentPath: attrs.molecularDocumentPath,
+        molecularDocumentRevision: attrs.molecularDocumentRevision,
+        molecularDocumentSavedReferenceId: attrs.molecularDocumentSavedReferenceId,
+      },
+    };
+  if (!tab.entityId.startsWith('saved-view:')) return tab;
+  if (tab.molecularViewReferenceId && attrs) {
+    const { sourceId: _coordinates, ...workingAttrs } = attrs;
+    return { ...tab, initialStructureAttrs: workingAttrs };
+  }
+  const { initialStructureAttrs: _savedViewPayload, ...lightweightTab } = tab;
+  return lightweightTab;
 }
 
 export function partializeCanvasState(
   state: CanvasState & CanvasActions
 ): Pick<CanvasState, 'panels' | 'layout' | 'focusedPanelId'> &
   Partial<Pick<CanvasState, 'recentlyClosed'>> {
-  const durable = repairArtifactDocumentTabs(removeLegacyReferenceLibraryTabs(state));
-
-  const panels = Object.fromEntries(
-    Object.entries(durable.panels).map(([id, panel]) => [
-      id,
-      {
-        ...panel,
-        tabs: panel.tabs.map(({ assemblyEditDesignId: _editMode, ...entry }) => {
-          const { structureRenderError: _renderError, ...tab } = entry;
-          if (tab.type !== 'structure') return tab;
-          const attrs = tab.initialStructureAttrs;
-          if (attrs?.molecularDocumentPath)
-            return {
-              ...tab,
-              initialStructureAttrs: {
-                source: 'file' as const,
-                sourceId: '',
-                label: attrs.label,
-                molecularDocumentId: attrs.molecularDocumentId,
-                molecularDocumentPath: attrs.molecularDocumentPath,
-                molecularDocumentRevision: attrs.molecularDocumentRevision,
-                molecularDocumentSavedReferenceId: attrs.molecularDocumentSavedReferenceId,
-              },
-            };
-          if (!tab.entityId.startsWith('saved-view:')) return tab;
-          if (tab.molecularViewReferenceId && attrs) {
-            const { sourceId: _coordinates, ...workingAttrs } = attrs;
-            return { ...tab, initialStructureAttrs: workingAttrs };
-          }
-          const { initialStructureAttrs: _savedViewPayload, ...lightweightTab } = tab;
-          return lightweightTab;
-        }),
-      },
-    ])
+  const durable = repairLayoutForPanels(
+    projectPanelTabs(removeLegacyReferenceLibraryTabs(state), (tab) => {
+      const restored = restoreArtifactTab(tab);
+      return restored && persistedTab(restored);
+    })
   );
   const recentlyClosed = (durable.recentlyClosed ?? []).filter(
     ({ tab }) => tab.quickLookSource || tab.sourceFileView?.location === 'external'
   );
   return {
-    panels,
+    panels: durable.panels,
     layout: durable.layout,
     focusedPanelId: durable.focusedPanelId,
     ...(recentlyClosed.length ? { recentlyClosed } : {}),
@@ -486,61 +453,38 @@ function withRecentlyClosedDefault(state: CanvasState): CanvasState {
 }
 
 function dropUnrenderableTabs(state: CanvasState): CanvasState {
-  const panels: Record<string, PanelState> = {};
   let dropped = 0;
-  for (const [panelId, panel] of Object.entries(state.panels)) {
-    const tabs = (panel.tabs ?? []).filter((tab) => {
-      if (isKnownTabType(tab?.type)) return true;
-      dropped += 1;
-      return false;
-    });
-    panels[panelId] = {
-      ...panel,
-      tabs,
-      activeTabId:
-        panel.activeTabId && tabs.some((tab) => tab.id === panel.activeTabId)
-          ? panel.activeTabId
-          : (tabs[0]?.id ?? null),
-    };
-  }
+  const projected = projectPanelTabs(state, (tab) => {
+    if (isKnownTabType(tab?.type)) return tab;
+    dropped += 1;
+    return null;
+  });
   if (dropped > 0) debugWarn(`[Canvas] Dropped ${dropped} persisted tab(s) with an unknown type`);
-  return dropped > 0 ? { ...state, panels } : state;
+  return dropped > 0 ? projected : state;
 }
 
 function repairLegacySequenceTabs(state: CanvasState): CanvasState {
-  const panels: Record<string, PanelState> = {};
-  for (const [panelId, panel] of Object.entries(state.panels)) {
-    const tabs = panel.tabs.flatMap((tab): Tab[] => {
-      if (tab.type !== 'sequence') return [tab];
-      if (looksLikeWorkspacePath(tab.entityId)) return [];
+  return repairLayoutForPanels(
+    projectPanelTabs(state, (tab) => {
+      if (tab.type !== 'sequence') return tab;
+      if (looksLikeWorkspacePath(tab.entityId)) return null;
       if (tab.sequenceDocument) {
         return sequenceDocumentKey(tab.sequenceDocument) === tab.entityId
-          ? [normalizeSequenceTab(tab)]
-          : [];
+          ? normalizeSequenceTab(tab)
+          : null;
       }
       if (typeof tab.entityId === 'string' && tab.entityId.startsWith('assembly:')) {
-        return [
-          {
-            ...normalizeSequenceTab(tab),
-            sequenceDocument: {
-              kind: 'indexed-sequence',
-              documentId: tab.entityId,
-            },
+        return {
+          ...normalizeSequenceTab(tab),
+          sequenceDocument: {
+            kind: 'indexed-sequence',
+            documentId: tab.entityId,
           },
-        ];
+        };
       }
-      return [];
-    });
-    panels[panelId] = {
-      ...panel,
-      tabs,
-      activeTabId:
-        panel.activeTabId && tabs.some((tab) => tab.id === panel.activeTabId)
-          ? panel.activeTabId
-          : (tabs[0]?.id ?? null),
-    };
-  }
-  return repairLayoutForPanels({ ...state, panels });
+      return null;
+    })
+  );
 }
 
 function normalizePersistedPanel(panelId: string, rawPanel: unknown): PanelState {
@@ -596,12 +540,8 @@ export function migratePersistedCanvasState(persistedState: unknown, version: nu
 
   if (version >= 2) {
     return withRecentlyClosedDefault(
-      repairArtifactDocumentTabs(
-        removeLegacyReferenceLibraryTabs(
-          repairLegacyChatConversationTabs(
-            repairLegacySequenceTabs(dropUnrenderableTabs(repairLayoutForPanels(normalizedState)))
-          )
-        )
+      restoreCanvasTabs(
+        repairLegacySequenceTabs(dropUnrenderableTabs(repairLayoutForPanels(normalizedState)))
       )
     );
   }
@@ -634,14 +574,7 @@ export function migratePersistedCanvasState(persistedState: unknown, version: nu
   }
 
   return withRecentlyClosedDefault(
-    repairArtifactDocumentTabs(
-      repairLegacyChatConversationTabs(
-        repairLayoutForPanels({
-          ...legacyState,
-          panels,
-        })
-      )
-    )
+    restoreCanvasTabs(repairLayoutForPanels({ ...legacyState, panels }))
   );
 }
 
