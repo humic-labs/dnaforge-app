@@ -1,8 +1,10 @@
-import { describe, expect, it } from 'vitest';
+// @vitest-environment jsdom
+import { describe, expect, it, vi } from 'vitest';
 import {
+  createPortalWidthSampler,
   INITIAL_PORTAL_WIDTH_STABILITY,
   samplePortalReattachWidth,
-} from './portal-reattach-width-stability';
+} from './tab-portal';
 
 describe('samplePortalReattachWidth', () => {
   it('rejects a three-frame intermediate width and settles on the restored width', () => {
@@ -43,4 +45,33 @@ describe('samplePortalReattachWidth', () => {
 
     expect(state).toEqual(INITIAL_PORTAL_WIDTH_STABILITY);
   });
+});
+
+it('keeps a detached portal waiting until a new attachment settles or is cancelled', () => {
+  vi.useFakeTimers();
+  try {
+    const sampler = createPortalWidthSampler();
+    const settled = vi.fn();
+    const start = (width: number | null) => sampler.start(() => width, settled);
+    start(640);
+    vi.advanceTimersToNextFrame();
+    start(null);
+    vi.runAllTimers();
+    expect(sampler.settling).toBe(true);
+    expect(settled).not.toHaveBeenCalled();
+
+    start(640);
+    vi.advanceTimersToNextFrame();
+    sampler.cancel();
+    vi.runAllTimers();
+    expect(sampler.settling).toBe(false);
+    expect(settled).not.toHaveBeenCalled();
+
+    start(640);
+    vi.runAllTimers();
+    expect(sampler.settling).toBe(false);
+    expect(settled).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.useRealTimers();
+  }
 });

@@ -107,10 +107,9 @@ import { getHitTarget } from './hit-detection/resolve';
 import { canvasPointFromClient, getPositionFromX } from './hit-detection/position';
 import { isDraftContentEntry } from './content-report';
 import {
-  INITIAL_PORTAL_WIDTH_STABILITY,
-  samplePortalReattachWidth,
-  type PortalWidthStability,
-} from './portal-reattach-width-stability';
+  createPortalWidthSampler,
+  TAB_PORTAL_HOST_ATTACHED_EVENT,
+} from '@waypoint/platform/tab-portal';
 
 const EMPTY_PRIMERS: PrimerDisplay[] = [];
 const AUTO_WRAP_FALLBACK_WIDTH = 920;
@@ -846,9 +845,8 @@ function WorkspaceEditorInner(
         handleViewportScroll(el.scrollTop, el.clientHeight, el.scrollHeight);
       });
     };
-    window.addEventListener('waypoint:tab-portal-host-attached', onPortalHostAttached);
-    return () =>
-      window.removeEventListener('waypoint:tab-portal-host-attached', onPortalHostAttached);
+    window.addEventListener(TAB_PORTAL_HOST_ATTACHED_EVENT, onPortalHostAttached);
+    return () => window.removeEventListener(TAB_PORTAL_HOST_ATTACHED_EVENT, onPortalHostAttached);
   }, [handleViewportScroll]);
 
   const requestCircularScrollReanchor = useCallback(
@@ -1206,9 +1204,7 @@ function WorkspaceEditorInner(
     let lastWidth = 0;
     let lastHeight = 0;
 
-    let reattachWidthSettling = false;
-    let reattachWidthStability: PortalWidthStability = INITIAL_PORTAL_WIDTH_STABILITY;
-    let settleRafId: number | null = null;
+    const portalWidth = createPortalWidthSampler();
 
     const handleResize = () => {
       if (!container.isConnected || containerRef.current !== container) return;
@@ -1219,9 +1215,7 @@ function WorkspaceEditorInner(
         return;
       }
 
-      // eslint-disable-next-line no-empty
-      if (reattachWidthSettling) {
-      } else if (Math.abs(width - lastWidth) > 1) {
+      if (!portalWidth.settling && Math.abs(width - lastWidth) > 1) {
         if (
           lastWidth > 0 &&
           calculateAutoCharsPerLine(resizeConfigRef.current, lastWidth) !==
@@ -1274,36 +1268,22 @@ function WorkspaceEditorInner(
 
     const onPortalHostAttachedForWidth = () => {
       if (containerRef.current !== container || !container.isConnected) return;
-      reattachWidthSettling = true;
-      reattachWidthStability = INITIAL_PORTAL_WIDTH_STABILITY;
-      if (settleRafId !== null) cancelAnimationFrame(settleRafId);
-      const step = () => {
-        if (containerRef.current !== container || !container.isConnected) {
-          settleRafId = null;
-          return;
-        }
-        const result = samplePortalReattachWidth(reattachWidthStability, container.clientWidth);
-        reattachWidthStability = result.state;
-        handleResize();
-        if (!result.settled) {
-          settleRafId = requestAnimationFrame(step);
-          return;
-        }
-        reattachWidthSettling = false;
-        settleRafId = null;
-        handleResize();
-      };
-      settleRafId = requestAnimationFrame(step);
+      portalWidth.start(
+        () =>
+          containerRef.current === container && container.isConnected
+            ? container.clientWidth
+            : null,
+        handleResize,
+        handleResize
+      );
     };
-    window.addEventListener('waypoint:tab-portal-host-attached', onPortalHostAttachedForWidth);
+    window.addEventListener(TAB_PORTAL_HOST_ATTACHED_EVENT, onPortalHostAttachedForWidth);
 
     return () => {
       measureScrollContainerRef.current = null;
-      if (settleRafId !== null) cancelAnimationFrame(settleRafId);
-      reattachWidthSettling = false;
-      reattachWidthStability = INITIAL_PORTAL_WIDTH_STABILITY;
+      portalWidth.cancel();
       resizeObserver.disconnect();
-      window.removeEventListener('waypoint:tab-portal-host-attached', onPortalHostAttachedForWidth);
+      window.removeEventListener(TAB_PORTAL_HOST_ATTACHED_EVENT, onPortalHostAttachedForWidth);
     };
   }, [scrollContainerElement, getPreviousLayoutForScrollPreservation]);
 

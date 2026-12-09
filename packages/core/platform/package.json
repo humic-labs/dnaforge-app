@@ -26,6 +26,11 @@
       "import": "./src/index.ts",
       "default": "./src/index.ts"
     },
+    "./tab-portal": {
+      "types": "./src/tab-portal.ts",
+      "import": "./src/tab-portal.ts",
+      "default": "./src/tab-portal.ts"
+    },
     "./input-ownership": {
       "types": "./src/input-ownership.ts",
       "import": "./src/input-ownership.ts",

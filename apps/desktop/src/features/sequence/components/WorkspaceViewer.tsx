@@ -37,9 +37,6 @@ import {
   projectSequenceSelectionFromInput,
   annotationIdentityFromSearchMatch,
   annotationIdentityEqual,
-  INITIAL_PORTAL_WIDTH_STABILITY,
-  samplePortalReattachWidth,
-  type PortalWidthStability,
 } from '@waypoint/workspace-editor';
 import type { SequenceViewMode } from './SequenceViewerModeToggle';
 import { matchesAppShortcut } from '../../../keyboard/shortcutRegistry';
@@ -74,7 +71,10 @@ import {
   type ColoredCutSite,
 } from '@waypoint/sequence-utils';
 import type { ParsedPlasmid } from '@waypoint/plasmid-viewer';
-import { TAB_PORTAL_HOST_ATTACHED_EVENT } from '../../../shared/tab-portal-contract';
+import {
+  createPortalWidthSampler,
+  TAB_PORTAL_HOST_ATTACHED_EVENT,
+} from '@waypoint/platform/tab-portal';
 import { SequenceToolbarSidebar } from './SequenceToolbarSidebar';
 import { SequenceSurfaceLayout } from './SequenceSurfaceLayout';
 import { resolveMapRenderShape } from './map-render-shape';
@@ -559,12 +559,10 @@ function WorkspaceViewerInternal({
     if (!el) return;
     let lastWidth = 0;
     let lastHeight = 0;
-    let reattachWidthSettling = false;
-    let reattachWidthStability: PortalWidthStability = INITIAL_PORTAL_WIDTH_STABILITY;
-    let settleRafId: number | null = null;
+    const portalWidth = createPortalWidthSampler();
     const updateSize = (width: number, height: number) => {
       if (mapPaneResizePreviewActiveRef.current) return;
-      if (!reattachWidthSettling && Math.abs(width - lastWidth) > 1) {
+      if (!portalWidth.settling && Math.abs(width - lastWidth) > 1) {
         lastWidth = width;
         setMinimapWidth(width);
       }
@@ -582,35 +580,18 @@ function WorkspaceViewerInternal({
     updateSize(el.clientWidth, el.clientHeight);
 
     const onPortalHostAttached = () => {
-      const node = minimapContainerRef.current;
-      if (node !== el || !el.isConnected) return;
-      reattachWidthSettling = true;
-      reattachWidthStability = INITIAL_PORTAL_WIDTH_STABILITY;
-      if (settleRafId !== null) cancelAnimationFrame(settleRafId);
-      const step = () => {
-        if (minimapContainerRef.current !== el || !el.isConnected) {
-          settleRafId = null;
-          return;
-        }
-        const result = samplePortalReattachWidth(reattachWidthStability, el.clientWidth);
-        reattachWidthStability = result.state;
-        updateSize(el.clientWidth, el.clientHeight);
-        if (!result.settled) {
-          settleRafId = requestAnimationFrame(step);
-          return;
-        }
-        reattachWidthSettling = false;
-        settleRafId = null;
-        updateSize(el.clientWidth, el.clientHeight);
-      };
-      settleRafId = requestAnimationFrame(step);
+      if (minimapContainerRef.current !== el || !el.isConnected) return;
+      const update = () => updateSize(el.clientWidth, el.clientHeight);
+      portalWidth.start(
+        () => (minimapContainerRef.current === el && el.isConnected ? el.clientWidth : null),
+        update,
+        update
+      );
     };
     window.addEventListener(TAB_PORTAL_HOST_ATTACHED_EVENT, onPortalHostAttached);
 
     return () => {
-      if (settleRafId !== null) cancelAnimationFrame(settleRafId);
-      reattachWidthSettling = false;
-      reattachWidthStability = INITIAL_PORTAL_WIDTH_STABILITY;
+      portalWidth.cancel();
       ro.disconnect();
       window.removeEventListener(TAB_PORTAL_HOST_ATTACHED_EVENT, onPortalHostAttached);
     };
