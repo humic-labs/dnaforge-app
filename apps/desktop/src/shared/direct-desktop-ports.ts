@@ -20,6 +20,7 @@ import { remoteHostsContract } from './ipc/remote-hosts.contract';
 import { looseSequenceFilesContract } from './ipc/loose-sequence-files.contract';
 import { thirdPartyNoticesContract } from './ipc/third-party-notices.contract';
 import { htmlViewerDocumentsContract } from './ipc/html-viewer-documents.contract';
+import { tabularFilesContract } from './ipc/tabular-files.contract';
 import { pathContract } from './ipc/path.contract';
 import { trackViewCommandsContract } from './ipc/track-view-commands.contract';
 import { sequenceDataLayersContract } from './ipc/sequence-data-layers.contract';
@@ -66,6 +67,7 @@ export function directDesktopPorts(
     looseSequenceFiles: mount(looseSequenceFilesContract, (api) => api.looseSequenceFiles),
     thirdPartyNotices: mount(thirdPartyNoticesContract, (api) => api.thirdPartyNotices),
     htmlViewerDocuments: mount(htmlViewerDocumentsContract, (api) => api.htmlViewerDocuments),
+    tabularFiles: mount(tabularFilesContract, (api) => api.tabularFiles),
     path: mount(pathContract, (api) => api.path),
     trackViewCommands: mount(trackViewCommandsContract, (api) => api.trackViewCommands),
     sequenceDataLayers: mount(sequenceDataLayersContract, (api) => api.sequenceDataLayers),
