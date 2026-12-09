@@ -39,6 +39,25 @@ export interface RemoteOriginHealthSnapshot {
   readonly circuitOpenCount: number;
 }
 
+export interface RemoteReplicaStats {
+  readonly failovers: number;
+  readonly verifiedMirrors: number;
+  readonly rejectedMirrors: number;
+  readonly primaryRecoveries: number;
+}
+
+export interface RemoteOriginDiagnosticsSnapshot {
+  readonly origins: ReadonlyArray<RemoteOriginHealthSnapshot>;
+  readonly replicas: RemoteReplicaStats | null;
+}
+
+interface ReplicaStatsWire {
+  failovers?: unknown;
+  verified_mirrors?: unknown;
+  rejected_mirrors?: unknown;
+  primary_recoveries?: unknown;
+}
+
 interface OriginHealthWire {
   origin?: unknown;
   origin_class?: unknown;
@@ -115,10 +134,23 @@ function parseOriginSnapshot(raw: unknown): RemoteOriginHealthSnapshot | null {
   };
 }
 
-export async function fetchRemoteOriginHealth(
+function parseReplicaStats(raw: unknown): RemoteReplicaStats | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const wire = raw as ReplicaStatsWire;
+  const asCount = (value: unknown): number =>
+    typeof value === 'number' && Number.isFinite(value) ? Math.max(0, Math.round(value)) : 0;
+  return {
+    failovers: asCount(wire.failovers),
+    verifiedMirrors: asCount(wire.verified_mirrors),
+    rejectedMirrors: asCount(wire.rejected_mirrors),
+    primaryRecoveries: asCount(wire.primary_recoveries),
+  };
+}
+
+export async function fetchRemoteOriginDiagnostics(
   origin?: string,
   options: { readonly signal?: AbortSignal; readonly fetchImpl?: typeof fetch } = {}
-): Promise<ReadonlyArray<RemoteOriginHealthSnapshot>> {
+): Promise<RemoteOriginDiagnosticsSnapshot> {
   const baseUrl = (await resolveSidecarBaseUrl('indexed-ranges')).replace(/\/+$/, '');
   const query = origin ? `?origin=${encodeURIComponent(origin)}` : '';
   const response = await sidecarFetch(
@@ -126,12 +158,25 @@ export async function fetchRemoteOriginHealth(
     { method: 'GET', signal: options.signal },
     options.fetchImpl ?? fetch
   );
-  if (!response.ok) return [];
-  const body = (await response.json()) as { origins?: unknown };
-  if (!Array.isArray(body.origins)) return [];
-  return body.origins
-    .map(parseOriginSnapshot)
-    .filter((item): item is RemoteOriginHealthSnapshot => item !== null);
+  if (!response.ok) return { origins: [], replicas: null };
+  const body = (await response.json()) as { origins?: unknown; replicas?: unknown };
+  const origins = Array.isArray(body.origins)
+    ? body.origins
+        .map(parseOriginSnapshot)
+        .filter((item): item is RemoteOriginHealthSnapshot => item !== null)
+    : [];
+  return {
+    origins,
+    replicas: parseReplicaStats(body.replicas),
+  };
+}
+
+export async function fetchRemoteOriginHealth(
+  origin?: string,
+  options: { readonly signal?: AbortSignal; readonly fetchImpl?: typeof fetch } = {}
+): Promise<ReadonlyArray<RemoteOriginHealthSnapshot>> {
+  const snapshot = await fetchRemoteOriginDiagnostics(origin, options);
+  return snapshot.origins;
 }
 
 export async function resetRemoteOrigin(

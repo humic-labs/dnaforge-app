@@ -567,6 +567,14 @@ describe('UCSC visible tiles under cache pressure', () => {
       controller.retryFailedTiles();
       await vi.advanceTimersByTimeAsync(0);
       expect(resetOrigins).toHaveBeenCalledWith(['https://hgdownload.soe.ucsc.edu:443']);
+
+      resetOrigins.mockClear();
+      ucscAvailable = true;
+      controller.resetOrigin('https://hgdownload.soe.ucsc.edu:443');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(resetOrigins).toHaveBeenCalledWith(['https://hgdownload.soe.ucsc.edu:443']);
+      expect(debug?.status).toBe('ready');
+      expect(debug?.originHealthByTrackId?.['ucsc-1']?.phase).toBe('online');
     } finally {
       controller.dispose();
       vi.useRealTimers();
