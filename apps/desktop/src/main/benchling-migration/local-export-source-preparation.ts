@@ -3,6 +3,7 @@ import { createReadStream, createWriteStream } from 'node:fs';
 import { lstat, mkdir, readdir, unlink } from 'node:fs/promises';
 import { basename, join, relative, resolve, sep } from 'node:path';
 import type { Writable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { Zip, ZipPassThrough } from 'fflate';
 
 import { DEFAULT_NATIVE_EXPORT_ARCHIVE_LIMITS } from './native-export-archive';
@@ -54,7 +55,10 @@ export async function prepareLocalBenchlingExportSource(input: {
   await mkdir(input.stagingRootDir, { recursive: true, mode: 0o700 });
   const archivePath = join(input.stagingRootDir, `${randomUUID()}.zip`);
   try {
-    await writeStoreOnlyZip(files, archivePath, input.createOutputStream);
+    const output = input.createOutputStream
+      ? input.createOutputStream(archivePath)
+      : createWriteStream(archivePath, { flags: 'wx', mode: 0o600 });
+    await pipeline(storeOnlyZipChunks(files), output);
   } catch (error) {
     await unlink(archivePath).catch(() => undefined);
     throw error;
@@ -167,105 +171,31 @@ function hasControlCharacters(value: string): boolean {
   return false;
 }
 
-async function writeStoreOnlyZip(
-  files: readonly ExportFile[],
-  archivePath: string,
-  createOutputStream: (path: string) => Writable = (path) =>
-    createWriteStream(path, { flags: 'wx', mode: 0o600 })
-): Promise<void> {
-  const output = createOutputStream(archivePath);
-  let outputError: Error | null = null;
-  let outputClosed = false;
-  let pendingDrain: Promise<void> | null = null;
-  let resolveDrain: (() => void) | null = null;
-  let rejectDrain: ((error: Error) => void) | null = null;
-
-  const recordOutputError = (error: unknown): Error => {
-    const normalized = error instanceof Error ? error : new Error(String(error));
-    if (!outputError) outputError = normalized;
-    if (rejectDrain) {
-      const reject = rejectDrain;
-      pendingDrain = null;
-      resolveDrain = null;
-      rejectDrain = null;
-      reject(outputError);
-    }
-    return outputError;
-  };
-
-  const onDrain = (): void => {
-    if (!resolveDrain) return;
-    const resolveWait = resolveDrain;
-    pendingDrain = null;
-    resolveDrain = null;
-    rejectDrain = null;
-    resolveWait();
-  };
-
-  output.on('drain', onDrain);
-
-  const finished = new Promise<void>((resolveFinished, rejectFinished) => {
-    output.once('finish', () => {
-      outputClosed = true;
-      resolveFinished();
-    });
-    output.once('close', () => {
-      outputClosed = true;
-      if (outputError) rejectFinished(outputError);
-      else resolveFinished();
-    });
-    output.once('error', (error: unknown) => {
-      outputClosed = true;
-      rejectFinished(recordOutputError(error));
-    });
-  });
-  finished.catch(() => undefined);
-
-  const requestDrain = (): void => {
-    if (outputError || outputClosed || pendingDrain) return;
-    pendingDrain = new Promise<void>((resolveWait, rejectWait) => {
-      resolveDrain = resolveWait;
-      rejectDrain = rejectWait;
-    });
-    pendingDrain.catch(() => undefined);
-  };
-
-  const waitForDrain = async (): Promise<void> => {
-    if (outputError) throw outputError;
-    if (!pendingDrain) return;
-    await pendingDrain;
-    if (outputError) throw outputError;
-  };
-
-  const zip = new Zip((error, chunk, final) => {
-    if (error) {
-      const normalized = recordOutputError(error);
-      output.destroy(normalized);
-      return;
-    }
-    if (outputError || outputClosed) return;
-    if (chunk.length > 0 && !output.write(chunk)) requestDrain();
-    if (final) output.end();
+async function* storeOnlyZipChunks(
+  files: readonly ExportFile[]
+): AsyncGenerator<Uint8Array> {
+  const chunks: Uint8Array[] = [];
+  const zip = new Zip((error, chunk) => {
+    if (error) throw error;
+    if (chunk.length) chunks.push(chunk);
   });
 
   try {
     for (const file of files) {
-      if (outputError) throw outputError;
       const entry = new ZipPassThrough(file.archivePath);
       entry.mtime = DETERMINISTIC_ZIP_MTIME;
       entry.os = 3;
       entry.attrs = 0o100600 << 16;
       zip.add(entry);
+      yield* chunks.splice(0);
       const input = createReadStream(file.absolutePath);
       let bytesRead = 0;
       for await (const chunk of input) {
-        if (outputError) throw outputError;
         const bytes = chunk instanceof Buffer ? chunk : Buffer.from(chunk);
         bytesRead += bytes.length;
         entry.push(bytes, false);
-        await waitForDrain();
+        yield* chunks.splice(0);
       }
-      if (outputError) throw outputError;
       if (bytesRead !== file.size) {
         throw new Error(
           `The selected folder changed while DNAForge was reading ${file.archivePath}.`
@@ -286,24 +216,11 @@ async function writeStoreOnlyZip(
         );
       }
       entry.push(new Uint8Array(0), true);
-      await waitForDrain();
+      yield* chunks.splice(0);
     }
-    if (outputError) throw outputError;
     zip.end();
-    await finished;
-    if (outputError) throw outputError;
-  } catch (error) {
-    zip.terminate();
-    output.destroy();
-    throw outputError ?? error;
+    yield* chunks;
   } finally {
-    output.off('drain', onDrain);
-    if (rejectDrain && !outputClosed) {
-      const reject = rejectDrain;
-      pendingDrain = null;
-      resolveDrain = null;
-      rejectDrain = null;
-      reject(outputError ?? new Error('ZIP export stream aborted.'));
-    }
+    zip.terminate();
   }
 }
