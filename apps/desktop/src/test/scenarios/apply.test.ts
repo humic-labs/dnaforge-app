@@ -46,7 +46,10 @@ describe('applyScenario', () => {
     expect(state.panels.main.activeTabId).toBe(state.panels.main.tabs[0].id);
   });
 
-  it('hydrates canvas with split-vertical layout', () => {
+  it.each([
+    ['split-vertical', 'vertical', 'right'],
+    ['split-horizontal', 'horizontal', 'bottom'],
+  ] as const)('hydrates canvas with %s layout', (layout, direction, focus) => {
     applyScenario({
       canvas: {
         tabs: [
@@ -62,13 +65,13 @@ describe('applyScenario', () => {
           },
         ],
         activeTabIndex: 1,
-        layout: 'split-vertical',
+        layout,
       },
     });
     const state = useCanvasStore.getState();
     expect(Object.keys(state.panels)).toHaveLength(2);
-    expect(state.layout.type).toBe('split');
-    expect(state.focusedPanelId).toBe('right');
+    expect(state.layout).toMatchObject({ type: 'split', direction });
+    expect(state.focusedPanelId).toBe(focus);
   });
 
   it('hydrates chat, paper, and protocol into three visible columns', () => {
