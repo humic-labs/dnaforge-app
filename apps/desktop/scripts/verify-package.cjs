@@ -41,6 +41,7 @@ const {
   mcpStdioProbeProblem,
   sidecarBundleProblem,
   verifyMainJavaScriptGraph,
+  walkPackageFiles,
   installedPackageCompositionReceipt,
   installedPackageCompositionProblems,
   packageCompositionReceipt,
@@ -56,16 +57,11 @@ const OPEN_DATA_LOADER_MANIFEST_FILE = path.join(
 
 function mainJavaScriptPaths(root) {
   const paths = [];
-  const visit = (directory) => {
-    for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
-      const absolute = path.join(directory, entry.name);
-      if (entry.isDirectory()) visit(absolute);
-      else if (entry.isSymbolicLink()) {
-        throw new Error(`main-process graph contains a symbolic link: ${absolute}`);
-      } else if (entry.isFile() && /\.(?:cjs|mjs|js)$/u.test(entry.name)) paths.push(absolute);
-    }
-  };
-  visit(root);
+  for (const { entry, absolute } of walkPackageFiles(root)) {
+    if (entry.isSymbolicLink())
+      throw new Error(`main-process graph contains a symbolic link: ${absolute}`);
+    if (entry.isFile() && /\.(?:cjs|mjs|js)$/u.test(entry.name)) paths.push(absolute);
+  }
   return paths.sort();
 }
 
@@ -345,17 +341,37 @@ function hostedBundleProblems(mainBundle, rendererBundles, mainGraphBundle = mai
   return { hostedResult, problems };
 }
 
-function qualificationEntryResults(mainGraph) {
-  if (qualificationEphemeralAuthMode !== 'required') return [];
-  return [
-    verifyReleaseBuildStamp(mainGraph.entryBuffer, true),
-    verifySourceCommitStamp(mainGraph.entryBuffer, expectedSourceCommit),
-    verifyQualificationEphemeralAuth(
-      mainGraph.entryBuffer,
-      expectedSourceCommit,
-      qualificationEphemeralAuthMode
-    ),
-  ];
+function* mainAuthorityChecks(graph, installed = false) {
+  const stampBundle = installed ? graph.buffer : graph.entryBuffer;
+  yield verifyReleaseBuildStamp(
+    stampBundle,
+    installed ? packagedIdentity === 'stable' : requireReleaseStamp
+  );
+  yield installed && expectedSourceCommit === null
+    ? { ok: false, message: 'expected source commit could not be resolved' }
+    : verifySourceCommitStamp(stampBundle, expectedSourceCommit);
+  if (qualificationEphemeralAuthMode === 'required') {
+    for (const result of [
+      verifyReleaseBuildStamp(graph.entryBuffer, true),
+      verifySourceCommitStamp(graph.entryBuffer, expectedSourceCommit),
+      verifyQualificationEphemeralAuth(
+        graph.entryBuffer,
+        expectedSourceCommit,
+        qualificationEphemeralAuthMode
+      ),
+    ]) {
+      if (!result.ok) yield { ok: false, message: `main entry authority: ${result.message}` };
+    }
+  }
+  yield verifyQualificationEphemeralAuth(
+    graph.buffer,
+    expectedSourceCommit,
+    qualificationEphemeralAuthMode
+  );
+  yield verifyUpdateFeedAuthority(
+    graph.buffer,
+    installed ? canonicalUpdateFeedBases : expectedUpdateFeedAuthority
+  );
 }
 
 if (bundleStampOnlyIdx !== -1) {
@@ -377,40 +393,13 @@ if (bundleStampOnlyIdx !== -1) {
     process.exit(1);
   }
   const mainBundle = mainGraph.entryBuffer;
-  const stampResult = verifyReleaseBuildStamp(mainBundle, requireReleaseStamp);
-  if (!stampResult.ok) {
-    console.error(`  ❌ ${stampResult.message}`);
-    process.exit(1);
-  }
-  console.log(`  ✅ ${stampResult.message}`);
-  const sourceResult = verifySourceCommitStamp(mainBundle, expectedSourceCommit);
-  if (!sourceResult.ok) {
-    console.error(`  ❌ ${sourceResult.message}`);
-    process.exit(1);
-  }
-  console.log(`  ✅ ${sourceResult.message}`);
-  for (const entryResult of qualificationEntryResults(mainGraph)) {
-    if (!entryResult.ok) {
-      console.error(`  ❌ main entry authority: ${entryResult.message}`);
+  for (const result of mainAuthorityChecks(mainGraph)) {
+    if (!result.ok) {
+      console.error(`  ❌ ${result.message}`);
       process.exit(1);
     }
+    console.log(`  ✅ ${result.message}`);
   }
-  const qualificationAuthResult = verifyQualificationEphemeralAuth(
-    mainGraph.buffer,
-    expectedSourceCommit,
-    qualificationEphemeralAuthMode
-  );
-  if (!qualificationAuthResult.ok) {
-    console.error(`  ❌ ${qualificationAuthResult.message}`);
-    process.exit(1);
-  }
-  console.log(`  ✅ ${qualificationAuthResult.message}`);
-  const updaterResult = verifyUpdateFeedAuthority(mainGraph.buffer, expectedUpdateFeedAuthority);
-  if (!updaterResult.ok) {
-    console.error(`  ❌ ${updaterResult.message}`);
-    process.exit(1);
-  }
-  console.log(`  ✅ ${updaterResult.message}`);
   const { hostedResult, problems } = hostedBundleProblems(mainBundle, undefined, mainGraph.buffer);
   if (hostedResult && !hostedResult.ok) {
     console.error(`  ❌ ${hostedResult.message}`);
@@ -530,6 +519,11 @@ function ok(msg) {
 function fail(msg) {
   console.error(`  ❌ ${msg}`);
   failed++;
+}
+
+function recordCheck(result) {
+  if (result.ok) ok(result.message);
+  else fail(result.message);
 }
 
 function warn(msg) {
@@ -703,28 +697,17 @@ function sha256File(filePath) {
 
 function collectInstalledPackageEntries(root) {
   const entries = [];
-  const visit = (directory, relativeDirectory) => {
-    const children = fs
-      .readdirSync(directory, { withFileTypes: true })
-      .sort((left, right) => left.name.localeCompare(right.name));
-    for (const child of children) {
-      const absolute = path.join(directory, child.name);
-      const relative = relativeDirectory ? `${relativeDirectory}/${child.name}` : child.name;
-      if (child.isDirectory()) {
-        visit(absolute, relative);
-        continue;
-      }
-      if (!child.isFile() && !child.isSymbolicLink()) {
-        throw new Error(`installed package contains an unsupported entry type: ${relative}`);
-      }
-      entries.push({
-        path: relative,
-        bytes: fs.lstatSync(absolute).size,
-        kind: child.isSymbolicLink() ? 'symlink' : 'file',
-      });
+  for (const { entry, absolute } of walkPackageFiles(root, true)) {
+    const relative = path.relative(root, absolute).split(path.sep).join('/');
+    if (!entry.isFile() && !entry.isSymbolicLink()) {
+      throw new Error(`installed package contains an unsupported entry type: ${relative}`);
     }
-  };
-  visit(root, '');
+    entries.push({
+      path: relative,
+      bytes: fs.lstatSync(absolute).size,
+      kind: entry.isSymbolicLink() ? 'symlink' : 'file',
+    });
+  }
   return entries;
 }
 
@@ -781,6 +764,14 @@ function verifyPackageComposition({ writeReceipt }) {
   }
 }
 
+function verifyReleaseReceipts(archiveEntries) {
+  const problems = releaseSourceReceiptProblems(archiveEntries, (entry) =>
+    extractFile(ASAR, entry.replace(/^[\\/]+/, '')).toString('utf8')
+  );
+  for (const problem of problems) fail(problem);
+  if (problems.length === 0) ok('release bundle boundary receipts are present and clean');
+}
+
 function verifyInstalledAppRoot() {
   console.log(
     `\n[verify-package] Checking ${packagedIdentity} installed app ` +
@@ -826,7 +817,6 @@ function verifyInstalledAppRoot() {
 
   verifyPackageComposition({ writeReceipt: false });
 
-  let mainBundle = null;
   let mainGraph = null;
   let packageMetadata = null;
   try {
@@ -835,45 +825,14 @@ function verifyInstalledAppRoot() {
       extractFile(ASAR, resolveAsarEntryPath(archiveEntries, 'package.json')).toString('utf8')
     );
     mainGraph = extractPackagedMainGraph(ASAR, archiveEntries, packageMetadata.main);
-    mainBundle = mainGraph.buffer;
-    const receiptProblems = releaseSourceReceiptProblems(archiveEntries, (entry) =>
-      extractFile(ASAR, entry.replace(/^[\\/]+/, '')).toString('utf8')
-    );
-    for (const problem of receiptProblems) fail(problem);
-    if (receiptProblems.length === 0) ok('release bundle boundary receipts are present and clean');
+    verifyReleaseReceipts(archiveEntries);
     ok('exact installed app.asar reachable main-process graph and package metadata were extracted');
   } catch (error) {
     fail(`could not inspect installed app.asar: ${error.message}`);
   }
 
-  if (mainBundle !== null) {
-    const stampResult = verifyReleaseBuildStamp(mainBundle, packagedIdentity === 'stable');
-    if (stampResult.ok) ok(stampResult.message);
-    else fail(stampResult.message);
-
-    if (expectedSourceCommit === null) {
-      fail('expected source commit could not be resolved');
-    } else {
-      const sourceResult = verifySourceCommitStamp(mainBundle, expectedSourceCommit);
-      if (sourceResult.ok) ok(sourceResult.message);
-      else fail(sourceResult.message);
-    }
-
-    for (const entryResult of qualificationEntryResults(mainGraph)) {
-      if (!entryResult.ok) fail(`main entry authority: ${entryResult.message}`);
-    }
-
-    const qualificationAuthResult = verifyQualificationEphemeralAuth(
-      mainBundle,
-      expectedSourceCommit,
-      qualificationEphemeralAuthMode
-    );
-    if (qualificationAuthResult.ok) ok(qualificationAuthResult.message);
-    else fail(qualificationAuthResult.message);
-
-    const updaterResult = verifyUpdateFeedAuthority(mainBundle, canonicalUpdateFeedBases);
-    if (updaterResult.ok) ok(updaterResult.message);
-    else fail(updaterResult.message);
+  if (mainGraph !== null) {
+    for (const result of mainAuthorityChecks(mainGraph, true)) recordCheck(result);
   }
 
   let updateConfig = null;
@@ -1128,45 +1087,8 @@ try {
   );
   packagedMainGraph = extractPackagedMainGraph(ASAR, archiveEntries, packageMetadata.main);
   packagedMainBundle = packagedMainGraph.entryBuffer;
-  const receiptProblems = releaseSourceReceiptProblems(archiveEntries, (entry) =>
-    extractFile(ASAR, entry.replace(/^[\\/]+/, '')).toString('utf8')
-  );
-  for (const problem of receiptProblems) fail(problem);
-  if (receiptProblems.length === 0) ok('release bundle boundary receipts are present and clean');
-  const stampResult = verifyReleaseBuildStamp(packagedMainBundle, requireReleaseStamp);
-  if (stampResult.ok) {
-    ok(stampResult.message);
-  } else {
-    fail(stampResult.message);
-  }
-  const sourceResult = verifySourceCommitStamp(packagedMainBundle, expectedSourceCommit);
-  if (sourceResult.ok) {
-    ok(sourceResult.message);
-  } else {
-    fail(sourceResult.message);
-  }
-  for (const entryResult of qualificationEntryResults(packagedMainGraph)) {
-    if (!entryResult.ok) fail(`main entry authority: ${entryResult.message}`);
-  }
-  const qualificationAuthResult = verifyQualificationEphemeralAuth(
-    packagedMainGraph.buffer,
-    expectedSourceCommit,
-    qualificationEphemeralAuthMode
-  );
-  if (qualificationAuthResult.ok) {
-    ok(qualificationAuthResult.message);
-  } else {
-    fail(qualificationAuthResult.message);
-  }
-  const updaterResult = verifyUpdateFeedAuthority(
-    packagedMainGraph.buffer,
-    expectedUpdateFeedAuthority
-  );
-  if (updaterResult.ok) {
-    ok(updaterResult.message);
-  } else {
-    fail(updaterResult.message);
-  }
+  verifyReleaseReceipts(archiveEntries);
+  for (const result of mainAuthorityChecks(packagedMainGraph)) recordCheck(result);
   const rendererEntries = archiveEntries.filter((entry) => {
     const canonical = entry.replace(/^[\\/]+/, '').replace(/\\/g, '/');
     return canonical.startsWith('out/renderer/assets/') && canonical.endsWith('.js');
