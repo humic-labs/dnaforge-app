@@ -40,7 +40,7 @@ import {
   importShareIntoManagedWorkspace,
   prepareDeepShareImport,
 } from '../workspace-sync-import-share';
-import { parseImportShareUrl } from '../workspace-sync-import-share-url';
+import { parseImportShareUrl } from '../workspace-share-links';
 import { resolve } from 'node:path';
 
 export interface NativeAdministrationDependencies {

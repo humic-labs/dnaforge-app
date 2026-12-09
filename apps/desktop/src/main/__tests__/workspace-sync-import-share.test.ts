@@ -1,10 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  isImportShareUrl,
-  parseImportShareUrl,
-  PendingImportShareUrl,
-} from '../workspace-sync-import-share-url';
+import { PendingDesktopLink } from '../desktop-link';
+import { isImportShareUrl, parseImportShareUrl } from '../workspace-share-links';
 
 const TOKEN = 'capability_token_1234567890';
 
@@ -30,16 +27,16 @@ describe('workspace sync import-share deep link (Phase C)', () => {
   });
 
   it('buffers only the latest valid request and consumes it once', () => {
-    const pending = new PendingImportShareUrl();
+    const pending = new PendingDesktopLink(isImportShareUrl);
     const first = `dnaforge://import-share?shortId=first123&token=${TOKEN}`;
     const second = `dnaforge://import-share?shortId=second12&token=${TOKEN}`;
 
     expect(pending.replace(first)).toBe(true);
     expect(pending.replace('https://example.com')).toBe(false);
     expect(pending.replace(second)).toBe(true);
-    expect(pending.hasValue()).toBe(true);
+    expect(pending.peek()).toBe(second);
     expect(pending.take()).toBe(second);
     expect(pending.take()).toBeNull();
-    expect(pending.hasValue()).toBe(false);
+    expect(pending.peek()).toBeNull();
   });
 });

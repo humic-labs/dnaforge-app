@@ -1,3 +1,4 @@
+import { parseDesktopLink } from './desktop-link';
 import { sendRendererIpc } from '../shared/ipc-contract';
 import type { BrowserWindow } from 'electron';
 import { isCommunityBuild } from './distribution';
@@ -11,30 +12,15 @@ import {
 } from '../shared/beta-attribution';
 
 const ATTRIBUTION_HOST = 'beta-attribution';
-const ALLOWED_SCHEMES = ['dnaforge', 'dnaforge-beta', 'dnaforge-dev'];
 const CODE_RE = /^[A-Za-z0-9_-]{16,4096}\.[A-Za-z0-9_-]{43}$/;
 
 export function isBetaAttributionUrl(url: string): boolean {
-  try {
-    const parsed = new URL(url);
-    const scheme = parsed.protocol.replace(/:$/, '').toLowerCase();
-    return ALLOWED_SCHEMES.includes(scheme) && parsed.hostname.toLowerCase() === ATTRIBUTION_HOST;
-  } catch {
-    return false;
-  }
+  return parseDesktopLink(url, ATTRIBUTION_HOST) !== null;
 }
 
 function parseBetaAttributionCode(url: string): string | null {
-  try {
-    const parsed = new URL(url);
-    const scheme = parsed.protocol.replace(/:$/, '').toLowerCase();
-    if (!ALLOWED_SCHEMES.includes(scheme)) return null;
-    if (parsed.hostname.toLowerCase() !== ATTRIBUTION_HOST) return null;
-    const code = parsed.searchParams.get('code')?.trim();
-    return code && CODE_RE.test(code) ? code : null;
-  } catch {
-    return null;
-  }
+  const code = parseDesktopLink(url, ATTRIBUTION_HOST)?.searchParams.get('code')?.trim();
+  return code && CODE_RE.test(code) ? code : null;
 }
 
 export async function handleBetaAttributionUrl(
