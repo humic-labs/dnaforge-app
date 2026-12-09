@@ -71,7 +71,6 @@ beforeEach(async () => {
     pages: {},
     pageList: [],
     dirtyIds: new Set(),
-    listLoaded: true,
   });
   useCanvasStore.setState({
     panels: { main: { id: 'main', tabs: [], activeTabId: null } },

@@ -24,7 +24,10 @@ import { resolveActiveImportRoot } from '../workspace-loader/resolve-import-root
 import { repairPageReferences } from './entity-ref/repair-page-references';
 import { resolveOwningRootForPage } from './entity-ref/resolve-owning-root-for-page';
 import { getCurrentCatalogFileForEntity, resolveWorkspaceScope } from '../../db/workspace-catalog';
-import { notebookProjectionFingerprint } from '../../shared/notebook-projection';
+import {
+  notebookProjectionFingerprint,
+  type NotebookPageRow,
+} from '../../shared/notebook-projection';
 import { hasWorkspaceScope, scopedProjectionId } from '../../shared/workspace-scoped-identity';
 import { withRendererWorkspaceMutation } from '../../services/workspace-mutation-transaction';
 import { extractTitle, shouldDeriveNotebookTitleFromContent } from './utils';
@@ -46,8 +49,6 @@ interface PageState {
   pageList: PageListItem[];
   loadingIds: Set<string>;
   dirtyIds: Set<string>;
-  listLoaded: boolean;
-  isListLoading: boolean;
   listError: string | null;
   initialized: boolean;
 
@@ -115,14 +116,7 @@ const defaultContent: JSONContent = {
   ],
 };
 
-function rowToPage(row: {
-  id: string;
-  title: string;
-  content: string;
-  date: number | null;
-  created_at: number;
-  updated_at: number;
-}): Page | null {
+function rowToPage(row: NotebookPageRow): Page | null {
   try {
     const parsed: unknown = JSON.parse(row.content);
     if (!parsed || typeof parsed !== 'object') {
@@ -143,13 +137,7 @@ function rowToPage(row: {
   }
 }
 
-function rowToListItem(row: {
-  id: string;
-  title: string;
-  date: number | null;
-  created_at: number;
-  updated_at: number;
-}): PageListItem {
+function rowToListItem(row: NotebookPageRow): PageListItem {
   return {
     id: row.id,
     title: row.title,
@@ -210,8 +198,6 @@ export const usePageStore = create<PageStore>()(
     pageList: [],
     loadingIds: new Set(),
     dirtyIds: new Set(),
-    listLoaded: false,
-    isListLoading: false,
     listError: null,
     initialized: false,
     revision: 0,
@@ -222,19 +208,12 @@ export const usePageStore = create<PageStore>()(
 
       pageInitialization = (async () => {
         try {
-          set({ isListLoading: true, listError: null });
+          set({ listError: null });
           const db = platform().db;
 
-          const rows = await db.select<
-            {
-              id: string;
-              title: string;
-              content: string;
-              date: number | null;
-              created_at: number;
-              updated_at: number;
-            }[]
-          >('SELECT * FROM pages ORDER BY updated_at DESC');
+          const rows = await db.select<NotebookPageRow[]>(
+            'SELECT * FROM pages ORDER BY updated_at DESC'
+          );
 
           const pages: Record<string, Page> = {};
           const pageList: PageListItem[] = [];
@@ -249,8 +228,6 @@ export const usePageStore = create<PageStore>()(
           set({
             pages,
             pageList,
-            listLoaded: true,
-            isListLoading: false,
             initialized: true,
           });
 
@@ -259,7 +236,6 @@ export const usePageStore = create<PageStore>()(
           console.error('[PageStore] Failed to initialize:', error);
           set({
             listError: error instanceof Error ? error.message : 'Failed to load pages',
-            isListLoading: false,
           });
         }
       })().finally(() => {
@@ -275,16 +251,9 @@ export const usePageStore = create<PageStore>()(
       }
       try {
         const db = platform().db;
-        const rows = await db.select<
-          {
-            id: string;
-            title: string;
-            content: string;
-            date: number | null;
-            created_at: number;
-            updated_at: number;
-          }[]
-        >('SELECT * FROM pages ORDER BY updated_at DESC');
+        const rows = await db.select<NotebookPageRow[]>(
+          'SELECT * FROM pages ORDER BY updated_at DESC'
+        );
 
         const known = get().pages;
         const added: Record<string, Page> = {};
@@ -304,7 +273,6 @@ export const usePageStore = create<PageStore>()(
         set((state) => ({
           pages: addedCount > 0 ? { ...state.pages, ...added } : state.pages,
           pageList,
-          listLoaded: true,
         }));
         if (addedCount > 0) {
           console.log(`[PageStore] Learned ${addedCount} page(s) created since startup`);
@@ -321,16 +289,10 @@ export const usePageStore = create<PageStore>()(
       const uniqueIds = [...new Set(pageIds)];
       if (uniqueIds.length === 0) return { loadedIds: [], missingIds: [] };
       const placeholders = uniqueIds.map(() => '?').join(', ');
-      const rows = await platform().db.select<
-        {
-          id: string;
-          title: string;
-          content: string;
-          date: number | null;
-          created_at: number;
-          updated_at: number;
-        }[]
-      >(`SELECT * FROM pages WHERE id IN (${placeholders})`, uniqueIds);
+      const rows = await platform().db.select<NotebookPageRow[]>(
+        `SELECT * FROM pages WHERE id IN (${placeholders})`,
+        uniqueIds
+      );
       const loadedPages = new Map<string, Page>();
       for (const row of rows) {
         const page = rowToPage(row);
@@ -411,16 +373,9 @@ export const usePageStore = create<PageStore>()(
         }));
 
         const db = platform().db;
-        const rows = await db.select<
-          {
-            id: string;
-            title: string;
-            content: string;
-            date: number | null;
-            created_at: number;
-            updated_at: number;
-          }[]
-        >('SELECT * FROM pages WHERE id = ?', [pageId]);
+        const rows = await db.select<NotebookPageRow[]>('SELECT * FROM pages WHERE id = ?', [
+          pageId,
+        ]);
 
         if (rows.length === 0) {
           return null;
@@ -730,16 +685,7 @@ export const usePageStore = create<PageStore>()(
 
           const now = Date.now();
           const db = platform().db;
-          const rows = await db.select<
-            Array<{
-              id: string;
-              title: string;
-              content: string;
-              date: number | null;
-              created_at: number;
-              updated_at: number;
-            }>
-          >('SELECT * FROM pages WHERE id = ?', [id]);
+          const rows = await db.select<NotebookPageRow[]>('SELECT * FROM pages WHERE id = ?', [id]);
 
           if (
             !repair.changed &&
@@ -875,7 +821,6 @@ export const usePageStore = create<PageStore>()(
                 ...state.pageList,
               ],
               initialized: true,
-              listLoaded: true,
               listError: null,
             }));
 

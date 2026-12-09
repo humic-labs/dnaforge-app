@@ -144,7 +144,6 @@ describe('notebook opening keeps competing content across SQLite reload', () => 
     db = openFileTestDb(fixture.dbPath);
     usePageStore.setState({
       initialized: true,
-      listLoaded: true,
       pages: {
         [pageId]: {
           id: pageId,
