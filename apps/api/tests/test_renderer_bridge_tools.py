@@ -783,88 +783,18 @@ def test_renderer_audit_projects_managed_operation_result(
     assert snapshot["resultProjection"] == projection
 
 
-def test_renderer_audit_endpoint_accepts_pre_execution_accepted_status(
-    monkeypatch, store, client
-):
+def create_tab_action(monkeypatch, store):
     monkeypatch.setenv("DNAFORGE_RENDERER_BRIDGE_TOKEN", "renderer-secret")
     store.ensure_agent_identity("agent-1", scope=["modify-tabs"])
-    action_id = store.insert_agent_action(
+    return store.insert_agent_action(
         agent_identity_id="agent-1",
         tool_name="open_tab",
         parameters={"type": "structure", "entityId": "structure:1RBL", "label": "1RBL"},
     )
 
-    response = client.post(
-        "/mcp/renderer-audit",
-        json={
-            "action_id": action_id,
-            "tool_name": "open_tab",
-            "actor_kind": "renderer",
-            "actor_identity": "agent-1",
-            "actor_scope": ["modify-tabs"],
-            "side_effects": ["ui-bound"],
-            "capability_check": {
-                "required": ["modify-tabs"],
-                "satisfied": True,
-                "reason": "granted",
-            },
-            "status": "accepted",
-        },
-        headers=auth_headers(),
-    )
 
-    assert response.status_code == 200
-    audit_records = store.get_audit_records_for_action(action_id)
-    assert audit_records[0]["after_state_json"] == {"status": "accepted"}
-
-
-def test_renderer_audit_endpoint_rejects_side_effect_completion_without_prior_acceptance(
-    monkeypatch, store, client
-):
-    monkeypatch.setenv("DNAFORGE_RENDERER_BRIDGE_TOKEN", "renderer-secret")
-    store.ensure_agent_identity("agent-1", scope=["modify-tabs"])
-    action_id = store.insert_agent_action(
-        agent_identity_id="agent-1",
-        tool_name="open_tab",
-        parameters={"type": "structure", "entityId": "structure:1RBL", "label": "1RBL"},
-    )
-
-    response = client.post(
-        "/mcp/renderer-audit",
-        json={
-            "action_id": action_id,
-            "tool_name": "open_tab",
-            "actor_kind": "renderer",
-            "actor_identity": "agent-1",
-            "actor_scope": ["modify-tabs"],
-            "side_effects": ["ui-bound"],
-            "capability_check": {
-                "required": ["modify-tabs"],
-                "satisfied": True,
-                "reason": "granted",
-            },
-            "status": "completed",
-        },
-        headers=auth_headers(),
-    )
-
-    assert response.status_code == 400
-    assert response.json()["error"]["code"] == "BAD_INPUT"
-    assert store.get_audit_records_for_action(action_id) == []
-
-
-def test_renderer_audit_endpoint_accepts_side_effect_completion_after_prior_acceptance(
-    monkeypatch, store, client
-):
-    monkeypatch.setenv("DNAFORGE_RENDERER_BRIDGE_TOKEN", "renderer-secret")
-    store.ensure_agent_identity("agent-1", scope=["modify-tabs"])
-    action_id = store.insert_agent_action(
-        agent_identity_id="agent-1",
-        tool_name="open_tab",
-        parameters={"type": "structure", "entityId": "structure:1RBL", "label": "1RBL"},
-    )
-
-    base_body = {
+def write_tab_status(client, action_id, status, *, after_state=None):
+    body = {
         "action_id": action_id,
         "tool_name": "open_tab",
         "actor_kind": "renderer",
@@ -876,17 +806,39 @@ def test_renderer_audit_endpoint_accepts_side_effect_completion_after_prior_acce
             "satisfied": True,
             "reason": "granted",
         },
+        "status": status,
     }
-    accepted = client.post(
-        "/mcp/renderer-audit",
-        json={**base_body, "status": "accepted"},
-        headers=auth_headers(),
-    )
-    completed = client.post(
-        "/mcp/renderer-audit",
-        json={**base_body, "status": "completed"},
-        headers=auth_headers(),
-    )
+    if after_state is not None:
+        body["after_state"] = after_state
+    return client.post("/mcp/renderer-audit", json=body, headers=auth_headers())
+
+
+def test_renderer_audit_endpoint_accepts_pre_execution_accepted_status(monkeypatch, store, client):
+    action_id = create_tab_action(monkeypatch, store)
+    response = write_tab_status(client, action_id, "accepted")
+
+    assert response.status_code == 200
+    audit_records = store.get_audit_records_for_action(action_id)
+    assert audit_records[0]["after_state_json"] == {"status": "accepted"}
+
+
+def test_renderer_audit_endpoint_rejects_side_effect_completion_without_prior_acceptance(
+    monkeypatch, store, client
+):
+    action_id = create_tab_action(monkeypatch, store)
+    response = write_tab_status(client, action_id, "completed")
+
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "BAD_INPUT"
+    assert store.get_audit_records_for_action(action_id) == []
+
+
+def test_renderer_audit_endpoint_accepts_side_effect_completion_after_prior_acceptance(
+    monkeypatch, store, client
+):
+    action_id = create_tab_action(monkeypatch, store)
+    accepted = write_tab_status(client, action_id, "accepted")
+    completed = write_tab_status(client, action_id, "completed")
 
     assert accepted.status_code == 200
     assert completed.status_code == 200
@@ -907,43 +859,10 @@ def test_renderer_audit_endpoint_accepts_side_effect_completion_after_prior_acce
 def test_renderer_audit_endpoint_rejects_second_side_effect_terminal_status(
     monkeypatch, first_terminal_status, second_terminal_status, store, client
 ):
-    monkeypatch.setenv("DNAFORGE_RENDERER_BRIDGE_TOKEN", "renderer-secret")
-    store.ensure_agent_identity("agent-1", scope=["modify-tabs"])
-    action_id = store.insert_agent_action(
-        agent_identity_id="agent-1",
-        tool_name="open_tab",
-        parameters={"type": "structure", "entityId": "structure:1RBL", "label": "1RBL"},
-    )
-
-    base_body = {
-        "action_id": action_id,
-        "tool_name": "open_tab",
-        "actor_kind": "renderer",
-        "actor_identity": "agent-1",
-        "actor_scope": ["modify-tabs"],
-        "side_effects": ["ui-bound"],
-        "capability_check": {
-            "required": ["modify-tabs"],
-            "satisfied": True,
-            "reason": "granted",
-        },
-    }
-
-    accepted = client.post(
-        "/mcp/renderer-audit",
-        json={**base_body, "status": "accepted"},
-        headers=auth_headers(),
-    )
-    first_terminal = client.post(
-        "/mcp/renderer-audit",
-        json={**base_body, "status": first_terminal_status},
-        headers=auth_headers(),
-    )
-    second_terminal = client.post(
-        "/mcp/renderer-audit",
-        json={**base_body, "status": second_terminal_status},
-        headers=auth_headers(),
-    )
+    action_id = create_tab_action(monkeypatch, store)
+    accepted = write_tab_status(client, action_id, "accepted")
+    first_terminal = write_tab_status(client, action_id, first_terminal_status)
+    second_terminal = write_tab_status(client, action_id, second_terminal_status)
 
     assert accepted.status_code == 200
     assert first_terminal.status_code == 200
@@ -959,43 +878,10 @@ def test_renderer_audit_endpoint_rejects_second_side_effect_terminal_status(
 def test_renderer_audit_endpoint_rejects_side_effect_acceptance_after_terminal_status(
     monkeypatch, store, client
 ):
-    monkeypatch.setenv("DNAFORGE_RENDERER_BRIDGE_TOKEN", "renderer-secret")
-    store.ensure_agent_identity("agent-1", scope=["modify-tabs"])
-    action_id = store.insert_agent_action(
-        agent_identity_id="agent-1",
-        tool_name="open_tab",
-        parameters={"type": "structure", "entityId": "structure:1RBL", "label": "1RBL"},
-    )
-
-    base_body = {
-        "action_id": action_id,
-        "tool_name": "open_tab",
-        "actor_kind": "renderer",
-        "actor_identity": "agent-1",
-        "actor_scope": ["modify-tabs"],
-        "side_effects": ["ui-bound"],
-        "capability_check": {
-            "required": ["modify-tabs"],
-            "satisfied": True,
-            "reason": "granted",
-        },
-    }
-
-    accepted = client.post(
-        "/mcp/renderer-audit",
-        json={**base_body, "status": "accepted"},
-        headers=auth_headers(),
-    )
-    completed = client.post(
-        "/mcp/renderer-audit",
-        json={**base_body, "status": "completed"},
-        headers=auth_headers(),
-    )
-    late_accepted = client.post(
-        "/mcp/renderer-audit",
-        json={**base_body, "status": "accepted"},
-        headers=auth_headers(),
-    )
+    action_id = create_tab_action(monkeypatch, store)
+    accepted = write_tab_status(client, action_id, "accepted")
+    completed = write_tab_status(client, action_id, "completed")
+    late_accepted = write_tab_status(client, action_id, "accepted")
 
     assert accepted.status_code == 200
     assert completed.status_code == 200
@@ -1044,36 +930,9 @@ def test_renderer_audit_endpoint_uses_action_scope_not_identity_scope(
     assert audit_records[0]["actor_scope_json"] == ["modify-tabs"]
 
 
-def test_renderer_audit_endpoint_accepts_matching_after_state_status(
-    monkeypatch, store, client
-):
-    monkeypatch.setenv("DNAFORGE_RENDERER_BRIDGE_TOKEN", "renderer-secret")
-    store.ensure_agent_identity("agent-1", scope=["modify-tabs"])
-    action_id = store.insert_agent_action(
-        agent_identity_id="agent-1",
-        tool_name="open_tab",
-        parameters={"type": "structure", "entityId": "structure:1RBL", "label": "1RBL"},
-    )
-
-    response = client.post(
-        "/mcp/renderer-audit",
-        json={
-            "action_id": action_id,
-            "tool_name": "open_tab",
-            "actor_kind": "renderer",
-            "actor_identity": "agent-1",
-            "actor_scope": ["modify-tabs"],
-            "side_effects": ["ui-bound"],
-            "capability_check": {
-                "required": ["modify-tabs"],
-                "satisfied": True,
-                "reason": "granted",
-            },
-            "status": "accepted",
-            "after_state": {"status": "accepted"},
-        },
-        headers=auth_headers(),
-    )
+def test_renderer_audit_endpoint_accepts_matching_after_state_status(monkeypatch, store, client):
+    action_id = create_tab_action(monkeypatch, store)
+    response = write_tab_status(client, action_id, "accepted", after_state={"status": "accepted"})
 
     assert response.status_code == 200
     audit_records = store.get_audit_records_for_action(action_id)
@@ -1083,33 +942,8 @@ def test_renderer_audit_endpoint_accepts_matching_after_state_status(
 def test_renderer_audit_endpoint_injects_status_into_supplied_after_state(
     monkeypatch, store, client
 ):
-    monkeypatch.setenv("DNAFORGE_RENDERER_BRIDGE_TOKEN", "renderer-secret")
-    store.ensure_agent_identity("agent-1", scope=["modify-tabs"])
-    action_id = store.insert_agent_action(
-        agent_identity_id="agent-1",
-        tool_name="open_tab",
-        parameters={"type": "structure", "entityId": "structure:1RBL", "label": "1RBL"},
-    )
-
-    response = client.post(
-        "/mcp/renderer-audit",
-        json={
-            "action_id": action_id,
-            "tool_name": "open_tab",
-            "actor_kind": "renderer",
-            "actor_identity": "agent-1",
-            "actor_scope": ["modify-tabs"],
-            "side_effects": ["ui-bound"],
-            "capability_check": {
-                "required": ["modify-tabs"],
-                "satisfied": True,
-                "reason": "granted",
-            },
-            "status": "accepted",
-            "after_state": {"tab_id": "tab-1"},
-        },
-        headers=auth_headers(),
-    )
+    action_id = create_tab_action(monkeypatch, store)
+    response = write_tab_status(client, action_id, "accepted", after_state={"tab_id": "tab-1"})
 
     assert response.status_code == 200
     audit_records = store.get_audit_records_for_action(action_id)
@@ -1119,36 +953,9 @@ def test_renderer_audit_endpoint_injects_status_into_supplied_after_state(
     }
 
 
-def test_renderer_audit_endpoint_rejects_mismatched_after_state_status(
-    monkeypatch, store, client
-):
-    monkeypatch.setenv("DNAFORGE_RENDERER_BRIDGE_TOKEN", "renderer-secret")
-    store.ensure_agent_identity("agent-1", scope=["modify-tabs"])
-    action_id = store.insert_agent_action(
-        agent_identity_id="agent-1",
-        tool_name="open_tab",
-        parameters={"type": "structure", "entityId": "structure:1RBL", "label": "1RBL"},
-    )
-
-    response = client.post(
-        "/mcp/renderer-audit",
-        json={
-            "action_id": action_id,
-            "tool_name": "open_tab",
-            "actor_kind": "renderer",
-            "actor_identity": "agent-1",
-            "actor_scope": ["modify-tabs"],
-            "side_effects": ["ui-bound"],
-            "capability_check": {
-                "required": ["modify-tabs"],
-                "satisfied": True,
-                "reason": "granted",
-            },
-            "status": "accepted",
-            "after_state": {"status": "queued"},
-        },
-        headers=auth_headers(),
-    )
+def test_renderer_audit_endpoint_rejects_mismatched_after_state_status(monkeypatch, store, client):
+    action_id = create_tab_action(monkeypatch, store)
+    response = write_tab_status(client, action_id, "accepted", after_state={"status": "queued"})
 
     assert response.status_code == 400
     assert response.json()["error"]["code"] == "BAD_INPUT"
