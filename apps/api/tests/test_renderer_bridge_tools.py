@@ -4,15 +4,11 @@ from __future__ import annotations
 
 import asyncio
 import json
-import os
 
 import httpx
 import pytest
-from fastapi.testclient import TestClient
 
-from src.concurrency import register_builtin_agent_tools
 from src.concurrency.job_manager import get_job_manager, reset_job_manager
-from src.concurrency.pools import reset_pool_manager
 from src.concurrency.renderer_bridge import (
     RENDERER_PROVIDER_TOOL_NAMES,
     RENDERER_TOOL_MANIFEST_PATH,
@@ -23,14 +19,11 @@ from src.concurrency.renderer_bridge import (
 )
 from src.concurrency.tool_registry import ToolContext, agent_tool_registry
 from src.control_plane import get_control_plane_store, initialize_control_plane
-from src.main import app
 from src.routes.mcp_auth import (
     MCP_GRANT_IDENTITY_ENV,
     hash_api_key,
-    session_grant_capabilities,
 )
-
-MCP_TOKEN = "test-mcp-token"
+from tests.fixtures.agent_routes import MCP_TOKEN, auth_headers, reset_route_tools
 
 
 def test_renderer_audit_manifest_preserves_declared_conditional_capabilities():
@@ -44,7 +37,7 @@ def test_renderer_audit_manifest_preserves_declared_conditional_capabilities():
 
 
 def test_renderer_audit_project_creation_persists_conditional_capability_lifecycle(
-    tmp_path,
+    tmp_path, client
 ):
     tool = next(
         tool
@@ -75,7 +68,6 @@ def test_renderer_audit_project_creation_persists_conditional_capability_lifecyc
             "reason": "granted",
         },
     }
-    client = TestClient(app)
     for status in ("accepted", "completed"):
         response = client.post(
             "/mcp/renderer-audit",
@@ -100,7 +92,7 @@ def test_renderer_audit_project_creation_persists_conditional_capability_lifecyc
     ["undeclared", "missing-base", "write-workspace", "modify-tabs", "create-entity"],
 )
 def test_renderer_audit_project_creation_rejects_invalid_effective_capabilities(
-    tmp_path, invalid_claim
+    tmp_path, invalid_claim, client
 ):
     tool = next(
         tool
@@ -127,7 +119,7 @@ def test_renderer_audit_project_creation_rejects_invalid_effective_capabilities(
         parameters={"operation": {"kind": "create", "name": "Audit regression"}},
         authorized_scope=scope,
     )
-    response = TestClient(app).post(
+    response = client.post(
         "/mcp/renderer-audit",
         json={
             "action_id": action_id,
@@ -158,10 +150,7 @@ def test_renderer_audit_project_creation_rejects_invalid_effective_capabilities(
 
 
 def setup_function():
-    agent_tool_registry.clear()
-    register_builtin_agent_tools()
-    reset_job_manager()
-    reset_pool_manager()
+    reset_route_tools()
 
 
 @pytest.fixture(autouse=True)
@@ -171,24 +160,13 @@ def configured_session_grant(monkeypatch):
     monkeypatch.setenv("DNAFORGE_MCP_SESSION_TOKEN", MCP_TOKEN)
 
 
-def auth_headers(**extra: str) -> dict[str, str]:
-    identity_id = os.environ.get(MCP_GRANT_IDENTITY_ENV)
-    if identity_id:
-        get_control_plane_store().ensure_agent_identity(
-            identity_id,
-            scope=session_grant_capabilities() or [],
-        )
-    return {"X-DNAForge-Session": MCP_TOKEN, **extra}
-
-
 def test_renderer_tools_include_workspace_reads_on_the_shared_policy_surface(
-    tmp_path, monkeypatch
+    tmp_path, monkeypatch, client
 ):
     monkeypatch.setenv("DNAFORGE_MCP_SESSION_TOKEN", MCP_TOKEN)
     monkeypatch.setenv("DNAFORGE_MCP_AGENT_IDENTITY", "renderer-list-agent")
     store = initialize_control_plane(tmp_path / "control.sqlite3")
     store.ensure_agent_identity("renderer-list-agent", scope=["*"])
-    client = TestClient(app)
 
     response = client.get("/api/tools", headers=auth_headers())
 
@@ -342,8 +320,9 @@ def test_renderer_operation_start_requires_a_sidecar_owner(tmp_path):
         load_renderer_tool_specs(path)
 
 
-def test_mcp_call_forwards_renderer_tool_with_session_and_scope(tmp_path, monkeypatch):
-    initialize_control_plane(tmp_path / "control.sqlite3")
+def test_mcp_call_forwards_renderer_tool_with_session_and_scope(
+    monkeypatch, store, client
+):
     monkeypatch.setenv("DNAFORGE_MCP_SESSION_TOKEN", MCP_TOKEN)
     monkeypatch.setenv(MCP_GRANT_IDENTITY_ENV, "agent-1")
     monkeypatch.setenv("DNAFORGE_RENDERER_BRIDGE_URL", "http://127.0.0.1:7777")
@@ -373,7 +352,6 @@ def test_mcp_call_forwards_renderer_tool_with_session_and_scope(tmp_path, monkey
         )
 
     monkeypatch.setattr(httpx.AsyncClient, "post", fake_post)
-    client = TestClient(app)
 
     response = client.post(
         "/mcp/call",
@@ -415,9 +393,8 @@ def test_mcp_call_forwards_renderer_tool_with_session_and_scope(tmp_path, monkey
 
 
 def test_raw_api_key_route_forwards_external_tool_scope_to_renderer(
-    tmp_path, monkeypatch
+    monkeypatch, store, client
 ):
-    store = initialize_control_plane(tmp_path / "control.sqlite3")
     monkeypatch.delenv("DNAFORGE_MCP_SESSION_TOKEN", raising=False)
     monkeypatch.setenv("DNAFORGE_RENDERER_BRIDGE_URL", "http://127.0.0.1:7777")
     monkeypatch.setenv("DNAFORGE_RENDERER_BRIDGE_TOKEN", "renderer-secret")
@@ -456,7 +433,6 @@ def test_raw_api_key_route_forwards_external_tool_scope_to_renderer(
         )
 
     monkeypatch.setattr(httpx.AsyncClient, "post", fake_post)
-    client = TestClient(app)
 
     discovery = client.get(
         "/api/tools/external_fetch",
@@ -493,9 +469,8 @@ def test_raw_api_key_route_forwards_external_tool_scope_to_renderer(
 
 
 def test_mcp_call_forwards_attenuated_scope_for_renderer_authorization(
-    tmp_path, monkeypatch
+    monkeypatch, store, client
 ):
-    initialize_control_plane(tmp_path / "control.sqlite3")
     monkeypatch.setenv("DNAFORGE_MCP_SESSION_TOKEN", MCP_TOKEN)
     monkeypatch.setenv("DNAFORGE_RENDERER_BRIDGE_URL", "http://127.0.0.1:7777")
     monkeypatch.setenv("DNAFORGE_RENDERER_BRIDGE_TOKEN", "renderer-secret")
@@ -519,7 +494,6 @@ def test_mcp_call_forwards_attenuated_scope_for_renderer_authorization(
         )
 
     monkeypatch.setattr(httpx.AsyncClient, "post", fake_post)
-    client = TestClient(app)
 
     response = client.post(
         "/mcp/call",
@@ -538,8 +512,7 @@ def test_mcp_call_forwards_attenuated_scope_for_renderer_authorization(
     assert data["error"]["details"]["renderer_audit_id"] == "audit-1"
 
 
-def test_mcp_call_marks_renderer_tool_error_as_failed(tmp_path, monkeypatch):
-    initialize_control_plane(tmp_path / "control.sqlite3")
+def test_mcp_call_marks_renderer_tool_error_as_failed(monkeypatch, store, client):
     monkeypatch.setenv("DNAFORGE_MCP_SESSION_TOKEN", MCP_TOKEN)
     monkeypatch.setenv("DNAFORGE_RENDERER_BRIDGE_URL", "http://127.0.0.1:7777")
     monkeypatch.setenv("DNAFORGE_RENDERER_BRIDGE_TOKEN", "renderer-secret")
@@ -560,7 +533,6 @@ def test_mcp_call_marks_renderer_tool_error_as_failed(tmp_path, monkeypatch):
         )
 
     monkeypatch.setattr(httpx.AsyncClient, "post", fake_post)
-    client = TestClient(app)
 
     response = client.post(
         "/mcp/call",
@@ -583,9 +555,8 @@ def test_mcp_call_marks_renderer_tool_error_as_failed(tmp_path, monkeypatch):
 
 
 def test_mcp_call_replays_failed_renderer_mutation_for_same_idempotency_key(
-    tmp_path, monkeypatch
+    monkeypatch, store, client
 ):
-    initialize_control_plane(tmp_path / "control.sqlite3")
     monkeypatch.setenv("DNAFORGE_MCP_SESSION_TOKEN", MCP_TOKEN)
     monkeypatch.setenv("DNAFORGE_RENDERER_BRIDGE_URL", "http://127.0.0.1:7777")
     monkeypatch.setenv("DNAFORGE_RENDERER_BRIDGE_TOKEN", "renderer-secret")
@@ -614,7 +585,6 @@ def test_mcp_call_replays_failed_renderer_mutation_for_same_idempotency_key(
         )
 
     monkeypatch.setattr(httpx.AsyncClient, "post", fake_post)
-    client = TestClient(app)
     headers = auth_headers(
         **{
             "X-DNAForge-Agent-Capabilities": "read-workspace",
@@ -644,9 +614,8 @@ def test_mcp_call_replays_failed_renderer_mutation_for_same_idempotency_key(
 
 @pytest.mark.parametrize("action_tool", ["workspace_git_status", "workspace.gitStatus"])
 def test_renderer_audit_accepts_declared_provider_alias(
-    tmp_path, monkeypatch, action_tool
+    monkeypatch, action_tool, store, client
 ):
-    store = initialize_control_plane(tmp_path / "control.sqlite3")
     store.ensure_agent_identity("agent-1", scope=["read-workspace"])
     action_id = store.insert_agent_action(
         completion_owner="renderer",
@@ -655,7 +624,7 @@ def test_renderer_audit_accepts_declared_provider_alias(
         parameters={},
         authorized_scope=["read-workspace"],
     )
-    response = TestClient(app).post(
+    response = client.post(
         "/mcp/renderer-audit",
         json={
             "action_id": action_id,
@@ -689,9 +658,8 @@ def test_renderer_audit_accepts_declared_provider_alias(
     ],
 )
 def test_renderer_audit_preserves_declared_conditional_permissions(
-    tmp_path, effective, scope, expected_status
+    effective, scope, expected_status, store, client
 ):
-    store = initialize_control_plane(tmp_path / "control.sqlite3")
     store.ensure_agent_identity("conditional-agent", scope=scope)
     action_id = store.insert_agent_action(
         agent_identity_id="conditional-agent",
@@ -699,7 +667,7 @@ def test_renderer_audit_preserves_declared_conditional_permissions(
         parameters={"operation": {"kind": "navigate", "target": "new-chat"}},
         authorized_scope=scope,
     )
-    response = TestClient(app).post(
+    response = client.post(
         "/mcp/renderer-audit",
         json={
             "action_id": action_id,
@@ -723,8 +691,7 @@ def test_renderer_audit_preserves_declared_conditional_permissions(
         assert len(store.get_audit_records_for_action(action_id)) == 1
 
 
-def test_renderer_audit_endpoint_persists_renderer_record(tmp_path, monkeypatch):
-    store = initialize_control_plane(tmp_path / "control.sqlite3")
+def test_renderer_audit_endpoint_persists_renderer_record(monkeypatch, store, client):
     monkeypatch.setenv("DNAFORGE_RENDERER_BRIDGE_TOKEN", "renderer-secret")
     store.ensure_agent_identity("agent-1", scope=["read-workspace"])
     action_id = store.insert_agent_action(
@@ -732,7 +699,6 @@ def test_renderer_audit_endpoint_persists_renderer_record(tmp_path, monkeypatch)
         tool_name="get_workspace",
         parameters={},
     )
-    client = TestClient(app)
 
     response = client.post(
         "/mcp/renderer-audit",
@@ -763,7 +729,9 @@ def test_renderer_audit_endpoint_persists_renderer_record(tmp_path, monkeypatch)
     assert audit_records[0]["after_state_json"] == {"status": "completed"}
 
 
-def test_renderer_audit_projects_managed_operation_result(tmp_path, monkeypatch):
+def test_renderer_audit_projects_managed_operation_result(
+    tmp_path, monkeypatch, client
+):
     marker = "SCIENTIFIC-RENDERER-RESULT-MARKER"
     capabilities = ["operations.read", "read-workspace", "read-sequences"]
     store = initialize_control_plane(tmp_path / "control.sqlite3")
@@ -778,7 +746,6 @@ def test_renderer_audit_projects_managed_operation_result(tmp_path, monkeypatch)
         job_pool="cpu-fast",
         job_cancelable=False,
     )
-    client = TestClient(app)
 
     response = client.post(
         "/mcp/renderer-audit",
@@ -817,9 +784,8 @@ def test_renderer_audit_projects_managed_operation_result(tmp_path, monkeypatch)
 
 
 def test_renderer_audit_endpoint_accepts_pre_execution_accepted_status(
-    tmp_path, monkeypatch
+    monkeypatch, store, client
 ):
-    store = initialize_control_plane(tmp_path / "control.sqlite3")
     monkeypatch.setenv("DNAFORGE_RENDERER_BRIDGE_TOKEN", "renderer-secret")
     store.ensure_agent_identity("agent-1", scope=["modify-tabs"])
     action_id = store.insert_agent_action(
@@ -827,7 +793,6 @@ def test_renderer_audit_endpoint_accepts_pre_execution_accepted_status(
         tool_name="open_tab",
         parameters={"type": "structure", "entityId": "structure:1RBL", "label": "1RBL"},
     )
-    client = TestClient(app)
 
     response = client.post(
         "/mcp/renderer-audit",
@@ -854,9 +819,8 @@ def test_renderer_audit_endpoint_accepts_pre_execution_accepted_status(
 
 
 def test_renderer_audit_endpoint_rejects_side_effect_completion_without_prior_acceptance(
-    tmp_path, monkeypatch
+    monkeypatch, store, client
 ):
-    store = initialize_control_plane(tmp_path / "control.sqlite3")
     monkeypatch.setenv("DNAFORGE_RENDERER_BRIDGE_TOKEN", "renderer-secret")
     store.ensure_agent_identity("agent-1", scope=["modify-tabs"])
     action_id = store.insert_agent_action(
@@ -864,7 +828,6 @@ def test_renderer_audit_endpoint_rejects_side_effect_completion_without_prior_ac
         tool_name="open_tab",
         parameters={"type": "structure", "entityId": "structure:1RBL", "label": "1RBL"},
     )
-    client = TestClient(app)
 
     response = client.post(
         "/mcp/renderer-audit",
@@ -891,9 +854,8 @@ def test_renderer_audit_endpoint_rejects_side_effect_completion_without_prior_ac
 
 
 def test_renderer_audit_endpoint_accepts_side_effect_completion_after_prior_acceptance(
-    tmp_path, monkeypatch
+    monkeypatch, store, client
 ):
-    store = initialize_control_plane(tmp_path / "control.sqlite3")
     monkeypatch.setenv("DNAFORGE_RENDERER_BRIDGE_TOKEN", "renderer-secret")
     store.ensure_agent_identity("agent-1", scope=["modify-tabs"])
     action_id = store.insert_agent_action(
@@ -901,7 +863,6 @@ def test_renderer_audit_endpoint_accepts_side_effect_completion_after_prior_acce
         tool_name="open_tab",
         parameters={"type": "structure", "entityId": "structure:1RBL", "label": "1RBL"},
     )
-    client = TestClient(app)
 
     base_body = {
         "action_id": action_id,
@@ -944,9 +905,8 @@ def test_renderer_audit_endpoint_accepts_side_effect_completion_after_prior_acce
     ],
 )
 def test_renderer_audit_endpoint_rejects_second_side_effect_terminal_status(
-    tmp_path, monkeypatch, first_terminal_status, second_terminal_status
+    monkeypatch, first_terminal_status, second_terminal_status, store, client
 ):
-    store = initialize_control_plane(tmp_path / "control.sqlite3")
     monkeypatch.setenv("DNAFORGE_RENDERER_BRIDGE_TOKEN", "renderer-secret")
     store.ensure_agent_identity("agent-1", scope=["modify-tabs"])
     action_id = store.insert_agent_action(
@@ -954,7 +914,6 @@ def test_renderer_audit_endpoint_rejects_second_side_effect_terminal_status(
         tool_name="open_tab",
         parameters={"type": "structure", "entityId": "structure:1RBL", "label": "1RBL"},
     )
-    client = TestClient(app)
 
     base_body = {
         "action_id": action_id,
@@ -998,9 +957,8 @@ def test_renderer_audit_endpoint_rejects_second_side_effect_terminal_status(
 
 
 def test_renderer_audit_endpoint_rejects_side_effect_acceptance_after_terminal_status(
-    tmp_path, monkeypatch
+    monkeypatch, store, client
 ):
-    store = initialize_control_plane(tmp_path / "control.sqlite3")
     monkeypatch.setenv("DNAFORGE_RENDERER_BRIDGE_TOKEN", "renderer-secret")
     store.ensure_agent_identity("agent-1", scope=["modify-tabs"])
     action_id = store.insert_agent_action(
@@ -1008,7 +966,6 @@ def test_renderer_audit_endpoint_rejects_side_effect_acceptance_after_terminal_s
         tool_name="open_tab",
         parameters={"type": "structure", "entityId": "structure:1RBL", "label": "1RBL"},
     )
-    client = TestClient(app)
 
     base_body = {
         "action_id": action_id,
@@ -1052,9 +1009,8 @@ def test_renderer_audit_endpoint_rejects_side_effect_acceptance_after_terminal_s
 
 
 def test_renderer_audit_endpoint_uses_action_scope_not_identity_scope(
-    tmp_path, monkeypatch
+    monkeypatch, store, client
 ):
-    store = initialize_control_plane(tmp_path / "control.sqlite3")
     monkeypatch.setenv("DNAFORGE_RENDERER_BRIDGE_TOKEN", "renderer-secret")
     store.ensure_agent_identity("agent-1", scope=[])
     action_id = store.insert_agent_action(
@@ -1063,7 +1019,6 @@ def test_renderer_audit_endpoint_uses_action_scope_not_identity_scope(
         parameters={"type": "structure", "entityId": "structure:1RBL", "label": "1RBL"},
         authorized_scope=["modify-tabs"],
     )
-    client = TestClient(app)
 
     response = client.post(
         "/mcp/renderer-audit",
@@ -1090,9 +1045,8 @@ def test_renderer_audit_endpoint_uses_action_scope_not_identity_scope(
 
 
 def test_renderer_audit_endpoint_accepts_matching_after_state_status(
-    tmp_path, monkeypatch
+    monkeypatch, store, client
 ):
-    store = initialize_control_plane(tmp_path / "control.sqlite3")
     monkeypatch.setenv("DNAFORGE_RENDERER_BRIDGE_TOKEN", "renderer-secret")
     store.ensure_agent_identity("agent-1", scope=["modify-tabs"])
     action_id = store.insert_agent_action(
@@ -1100,7 +1054,6 @@ def test_renderer_audit_endpoint_accepts_matching_after_state_status(
         tool_name="open_tab",
         parameters={"type": "structure", "entityId": "structure:1RBL", "label": "1RBL"},
     )
-    client = TestClient(app)
 
     response = client.post(
         "/mcp/renderer-audit",
@@ -1128,9 +1081,8 @@ def test_renderer_audit_endpoint_accepts_matching_after_state_status(
 
 
 def test_renderer_audit_endpoint_injects_status_into_supplied_after_state(
-    tmp_path, monkeypatch
+    monkeypatch, store, client
 ):
-    store = initialize_control_plane(tmp_path / "control.sqlite3")
     monkeypatch.setenv("DNAFORGE_RENDERER_BRIDGE_TOKEN", "renderer-secret")
     store.ensure_agent_identity("agent-1", scope=["modify-tabs"])
     action_id = store.insert_agent_action(
@@ -1138,7 +1090,6 @@ def test_renderer_audit_endpoint_injects_status_into_supplied_after_state(
         tool_name="open_tab",
         parameters={"type": "structure", "entityId": "structure:1RBL", "label": "1RBL"},
     )
-    client = TestClient(app)
 
     response = client.post(
         "/mcp/renderer-audit",
@@ -1169,9 +1120,8 @@ def test_renderer_audit_endpoint_injects_status_into_supplied_after_state(
 
 
 def test_renderer_audit_endpoint_rejects_mismatched_after_state_status(
-    tmp_path, monkeypatch
+    monkeypatch, store, client
 ):
-    store = initialize_control_plane(tmp_path / "control.sqlite3")
     monkeypatch.setenv("DNAFORGE_RENDERER_BRIDGE_TOKEN", "renderer-secret")
     store.ensure_agent_identity("agent-1", scope=["modify-tabs"])
     action_id = store.insert_agent_action(
@@ -1179,7 +1129,6 @@ def test_renderer_audit_endpoint_rejects_mismatched_after_state_status(
         tool_name="open_tab",
         parameters={"type": "structure", "entityId": "structure:1RBL", "label": "1RBL"},
     )
-    client = TestClient(app)
 
     response = client.post(
         "/mcp/renderer-audit",
@@ -1206,8 +1155,9 @@ def test_renderer_audit_endpoint_rejects_mismatched_after_state_status(
     assert store.get_audit_records_for_action(action_id) == []
 
 
-def test_renderer_audit_endpoint_rejects_mismatched_tool_name(tmp_path, monkeypatch):
-    store = initialize_control_plane(tmp_path / "control.sqlite3")
+def test_renderer_audit_endpoint_rejects_mismatched_tool_name(
+    monkeypatch, store, client
+):
     monkeypatch.setenv("DNAFORGE_RENDERER_BRIDGE_TOKEN", "renderer-secret")
     store.ensure_agent_identity("agent-1", scope=["read-workspace"])
     action_id = store.insert_agent_action(
@@ -1215,7 +1165,6 @@ def test_renderer_audit_endpoint_rejects_mismatched_tool_name(tmp_path, monkeypa
         tool_name="external.fetch",
         parameters={"provider": "rcsb", "external_id": "1RBL"},
     )
-    client = TestClient(app)
 
     response = client.post(
         "/mcp/renderer-audit",
@@ -1242,9 +1191,8 @@ def test_renderer_audit_endpoint_rejects_mismatched_tool_name(tmp_path, monkeypa
 
 
 def test_renderer_audit_endpoint_rejects_manifest_mismatched_side_effects(
-    tmp_path, monkeypatch
+    monkeypatch, store, client
 ):
-    store = initialize_control_plane(tmp_path / "control.sqlite3")
     monkeypatch.setenv("DNAFORGE_RENDERER_BRIDGE_TOKEN", "renderer-secret")
     store.ensure_agent_identity("agent-1", scope=["modify-tabs"])
     action_id = store.insert_agent_action(
@@ -1252,7 +1200,6 @@ def test_renderer_audit_endpoint_rejects_manifest_mismatched_side_effects(
         tool_name="open_tab",
         parameters={"type": "structure", "entityId": "structure:1RBL", "label": "1RBL"},
     )
-    client = TestClient(app)
 
     response = client.post(
         "/mcp/renderer-audit",
@@ -1279,9 +1226,8 @@ def test_renderer_audit_endpoint_rejects_manifest_mismatched_side_effects(
 
 
 def test_renderer_audit_endpoint_rejects_manifest_mismatched_capability_check(
-    tmp_path, monkeypatch
+    monkeypatch, store, client
 ):
-    store = initialize_control_plane(tmp_path / "control.sqlite3")
     monkeypatch.setenv("DNAFORGE_RENDERER_BRIDGE_TOKEN", "renderer-secret")
     store.ensure_agent_identity("agent-1", scope=["modify-tabs"])
     action_id = store.insert_agent_action(
@@ -1289,7 +1235,6 @@ def test_renderer_audit_endpoint_rejects_manifest_mismatched_capability_check(
         tool_name="open_tab",
         parameters={"type": "structure", "entityId": "structure:1RBL", "label": "1RBL"},
     )
-    client = TestClient(app)
 
     response = client.post(
         "/mcp/renderer-audit",
@@ -1316,9 +1261,8 @@ def test_renderer_audit_endpoint_rejects_manifest_mismatched_capability_check(
 
 
 def test_renderer_audit_endpoint_rejects_satisfied_claim_outside_actor_scope(
-    tmp_path, monkeypatch
+    monkeypatch, store, client
 ):
-    store = initialize_control_plane(tmp_path / "control.sqlite3")
     monkeypatch.setenv("DNAFORGE_RENDERER_BRIDGE_TOKEN", "renderer-secret")
     store.ensure_agent_identity("agent-1", scope=[])
     action_id = store.insert_agent_action(
@@ -1326,7 +1270,6 @@ def test_renderer_audit_endpoint_rejects_satisfied_claim_outside_actor_scope(
         tool_name="open_tab",
         parameters={"type": "structure", "entityId": "structure:1RBL", "label": "1RBL"},
     )
-    client = TestClient(app)
 
     response = client.post(
         "/mcp/renderer-audit",
@@ -1353,9 +1296,8 @@ def test_renderer_audit_endpoint_rejects_satisfied_claim_outside_actor_scope(
 
 
 def test_renderer_audit_endpoint_rejects_forged_actor_scope_not_authorized_by_sidecar(
-    tmp_path, monkeypatch
+    monkeypatch, store, client
 ):
-    store = initialize_control_plane(tmp_path / "control.sqlite3")
     monkeypatch.setenv("DNAFORGE_RENDERER_BRIDGE_TOKEN", "renderer-secret")
     store.ensure_agent_identity("agent-1", scope=[])
     action_id = store.insert_agent_action(
@@ -1363,7 +1305,6 @@ def test_renderer_audit_endpoint_rejects_forged_actor_scope_not_authorized_by_si
         tool_name="open_tab",
         parameters={"type": "structure", "entityId": "structure:1RBL", "label": "1RBL"},
     )
-    client = TestClient(app)
 
     response = client.post(
         "/mcp/renderer-audit",
@@ -1390,9 +1331,8 @@ def test_renderer_audit_endpoint_rejects_forged_actor_scope_not_authorized_by_si
 
 
 def test_renderer_audit_endpoint_rejects_wildcard_actor_scope_not_authorized_by_sidecar(
-    tmp_path, monkeypatch
+    monkeypatch, store, client
 ):
-    store = initialize_control_plane(tmp_path / "control.sqlite3")
     monkeypatch.setenv("DNAFORGE_RENDERER_BRIDGE_TOKEN", "renderer-secret")
     store.ensure_agent_identity("agent-1", scope=["modify-tabs"])
     action_id = store.insert_agent_action(
@@ -1400,7 +1340,6 @@ def test_renderer_audit_endpoint_rejects_wildcard_actor_scope_not_authorized_by_
         tool_name="open_tab",
         parameters={"type": "structure", "entityId": "structure:1RBL", "label": "1RBL"},
     )
-    client = TestClient(app)
 
     response = client.post(
         "/mcp/renderer-audit",
@@ -1427,9 +1366,8 @@ def test_renderer_audit_endpoint_rejects_wildcard_actor_scope_not_authorized_by_
 
 
 def test_renderer_audit_endpoint_rejects_success_status_with_unsatisfied_capability(
-    tmp_path, monkeypatch
+    monkeypatch, store, client
 ):
-    store = initialize_control_plane(tmp_path / "control.sqlite3")
     monkeypatch.setenv("DNAFORGE_RENDERER_BRIDGE_TOKEN", "renderer-secret")
     store.ensure_agent_identity("agent-1", scope=["modify-tabs"])
     action_id = store.insert_agent_action(
@@ -1437,7 +1375,6 @@ def test_renderer_audit_endpoint_rejects_success_status_with_unsatisfied_capabil
         tool_name="open_tab",
         parameters={"type": "structure", "entityId": "structure:1RBL", "label": "1RBL"},
     )
-    client = TestClient(app)
 
     response = client.post(
         "/mcp/renderer-audit",
@@ -1464,9 +1401,8 @@ def test_renderer_audit_endpoint_rejects_success_status_with_unsatisfied_capabil
 
 
 def test_renderer_audit_endpoint_rejects_unauthorized_sidecar_action(
-    tmp_path, monkeypatch
+    monkeypatch, store, client
 ):
-    store = initialize_control_plane(tmp_path / "control.sqlite3")
     monkeypatch.setenv("DNAFORGE_RENDERER_BRIDGE_TOKEN", "renderer-secret")
     store.ensure_agent_identity("agent-1", scope=["modify-tabs"])
     action_id = store.insert_agent_action(
@@ -1475,7 +1411,6 @@ def test_renderer_audit_endpoint_rejects_unauthorized_sidecar_action(
         parameters={"type": "structure", "entityId": "structure:1RBL", "label": "1RBL"},
         authorization_state="denied",
     )
-    client = TestClient(app)
 
     response = client.post(
         "/mcp/renderer-audit",
@@ -1502,9 +1437,8 @@ def test_renderer_audit_endpoint_rejects_unauthorized_sidecar_action(
 
 
 def test_renderer_audit_endpoint_rejects_mismatched_actor_identity(
-    tmp_path, monkeypatch
+    monkeypatch, store, client
 ):
-    store = initialize_control_plane(tmp_path / "control.sqlite3")
     monkeypatch.setenv("DNAFORGE_RENDERER_BRIDGE_TOKEN", "renderer-secret")
     store.ensure_agent_identity("agent-1", scope=["read-workspace"])
     store.ensure_agent_identity("agent-2", scope=["read-workspace"])
@@ -1513,7 +1447,6 @@ def test_renderer_audit_endpoint_rejects_mismatched_actor_identity(
         tool_name="get_workspace",
         parameters={},
     )
-    client = TestClient(app)
 
     response = client.post(
         "/mcp/renderer-audit",
@@ -1539,10 +1472,8 @@ def test_renderer_audit_endpoint_rejects_mismatched_actor_identity(
     assert store.get_audit_records_for_action(action_id) == []
 
 
-def test_renderer_audit_endpoint_rejects_bad_session(tmp_path, monkeypatch):
-    initialize_control_plane(tmp_path / "control.sqlite3")
+def test_renderer_audit_endpoint_rejects_bad_session(monkeypatch, store, client):
     monkeypatch.setenv("DNAFORGE_RENDERER_BRIDGE_TOKEN", "renderer-secret")
-    client = TestClient(app)
 
     response = client.post(
         "/mcp/renderer-audit",
@@ -1555,11 +1486,9 @@ def test_renderer_audit_endpoint_rejects_bad_session(tmp_path, monkeypatch):
 
 
 def test_renderer_audit_endpoint_does_not_reuse_bridge_callback_token(
-    tmp_path, monkeypatch
+    monkeypatch, store, client
 ):
-    initialize_control_plane(tmp_path / "control.sqlite3")
     monkeypatch.delenv("DNAFORGE_RENDERER_BRIDGE_TOKEN", raising=False)
-    client = TestClient(app)
 
     response = client.post(
         "/mcp/renderer-audit",
@@ -1706,7 +1635,7 @@ async def test_renderer_deadline_recovers_same_action_without_redispatch(
 
 
 def test_terminal_renderer_audit_reconciles_unresolved_action_and_survives_restart(
-    tmp_path, monkeypatch
+    tmp_path, monkeypatch, client
 ):
     from src.concurrency.job_manager import get_job_manager
 
@@ -1727,7 +1656,6 @@ def test_terminal_renderer_audit_reconciles_unresolved_action_and_survives_resta
         error={"code": "OUTCOME_UNRESOLVED", "retriable": False},
         terminal_expires_at=0,
     )
-    client = TestClient(app)
     body = {
         "action_id": action_id,
         "tool_name": "open_tab",
@@ -1935,9 +1863,8 @@ async def test_abandoned_external_submit_does_not_cancel_execution(tmp_path, hom
 
 
 def test_renderer_preparation_does_not_complete_service_owned_search(
-    tmp_path, monkeypatch
+    monkeypatch, store, client
 ):
-    store = initialize_control_plane(tmp_path / "control.sqlite3")
     monkeypatch.setenv("DNAFORGE_RENDERER_BRIDGE_TOKEN", "renderer-secret")
     capabilities = [
         "operations.start",
@@ -1954,7 +1881,6 @@ def test_renderer_preparation_does_not_complete_service_owned_search(
         job_pool="cpu-fast",
         job_cancelable=False,
     )
-    client = TestClient(app)
     body = {
         "action_id": action_id,
         "tool_name": "search_primer_matches",

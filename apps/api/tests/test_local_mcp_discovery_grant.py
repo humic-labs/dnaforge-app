@@ -85,9 +85,8 @@ def test_explicit_local_discovery_authorization_persists_and_preserves_identity(
     ],
 )
 def test_local_discovery_repair_does_not_change_other_grant_classes(
-    tmp_path, overrides, environment
+    overrides, environment, store
 ):
-    store = initialize_control_plane(tmp_path / "control.sqlite3")
     identity = _local_grant(store, **overrides)
     before = store.get_agent_identity(identity)
     assert not store.authorize_local_mcp_discovery(identity, environment_id=environment)

@@ -32,7 +32,7 @@ import pytest
 from starlette.testclient import TestClient
 
 from src.concurrency.pools import reset_pool_manager
-from src.control_plane.store import ControlPlaneStore
+from src.control_plane.store import ControlPlaneStore, initialize_control_plane
 from tests.live_sidecar_preflight import SESSION_TOKEN_AT_TEST_START
 from tests.sidecar_test_client import TEST_SIDECAR_SESSION
 
@@ -110,6 +110,22 @@ def anonymous_client(app, **kwargs) -> TestClient:
     if SESSION_HEADER in client.headers:
         del client.headers[SESSION_HEADER]
     return client
+
+
+@pytest.fixture
+def store(tmp_path: Path) -> ControlPlaneStore:
+    return initialize_control_plane(tmp_path / "control.sqlite3")
+
+
+@pytest.fixture
+def client() -> Iterator[TestClient]:
+    from src.main import app
+
+    route_client = TestClient(app)
+    try:
+        yield route_client
+    finally:
+        route_client.close()
 
 
 @pytest.fixture

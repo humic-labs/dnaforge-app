@@ -21,7 +21,7 @@ from src.concurrency.schema import (
     ToolShape,
 )
 from src.concurrency.tool_registry import ToolContext, agent_tool_registry
-from src.control_plane import get_control_plane_store, initialize_control_plane
+from src.control_plane import get_control_plane_store
 from src.main import app
 
 MCP_TOKEN = "test-mcp-token"
@@ -113,9 +113,7 @@ def test_get_job_returns_route_submitted_job(tmp_path, monkeypatch):
     assert data["status"] in ("queued", "running", "completed")
 
 
-def test_get_unknown_job_returns_404(tmp_path):
-    initialize_control_plane(tmp_path / "control.sqlite3")
-    client = TestClient(app)
+def test_get_unknown_job_returns_404(store, client):
 
     response = client.get("/jobs/missing", headers=auth_headers())
 
@@ -149,9 +147,7 @@ def test_cancel_job_marks_job_canceled(tmp_path, monkeypatch):
     assert status.json()["status"] == "canceled"
 
 
-def test_cancel_unknown_job_returns_404(tmp_path):
-    initialize_control_plane(tmp_path / "control.sqlite3")
-    client = TestClient(app)
+def test_cancel_unknown_job_returns_404(store, client):
 
     response = client.delete("/jobs/missing", headers=auth_headers())
 
@@ -226,19 +222,15 @@ def test_job_event_subscriber_limit_returns_429(tmp_path, monkeypatch):
     }
 
 
-def test_unknown_job_events_return_404(tmp_path):
-    initialize_control_plane(tmp_path / "control.sqlite3")
-    client = TestClient(app)
+def test_unknown_job_events_return_404(store, client):
 
     response = client.get("/jobs/missing/events", headers=auth_headers())
 
     assert response.status_code == 404
 
 
-def test_job_routes_require_persistent_authentication(tmp_path, monkeypatch):
-    initialize_control_plane(tmp_path / "control.sqlite3")
+def test_job_routes_require_persistent_authentication(monkeypatch, store, client):
     monkeypatch.delenv("DNAFORGE_MCP_AGENT_IDENTITY", raising=False)
-    client = TestClient(app)
 
     response = client.get(
         "/jobs/missing",
@@ -249,8 +241,7 @@ def test_job_routes_require_persistent_authentication(tmp_path, monkeypatch):
     assert response.json()["error"]["code"] == "GRANT_MISSING"
 
 
-def test_job_routes_hide_foreign_ownership(tmp_path):
-    initialize_control_plane(tmp_path / "control.sqlite3")
+def test_job_routes_hide_foreign_ownership(store, client):
     foreign_job = asyncio.run(
         get_job_manager().submit(
             spec=_slow_tool_spec(),
@@ -260,7 +251,6 @@ def test_job_routes_hide_foreign_ownership(tmp_path):
             agent_capabilities=["debug.echo"],
         )
     )
-    client = TestClient(app)
 
     missing = client.get("/jobs/missing", headers=auth_headers())
     foreign = client.get(f"/jobs/{foreign_job.id}", headers=auth_headers())
@@ -280,8 +270,7 @@ def test_job_routes_hide_foreign_ownership(tmp_path):
     assert foreign_cancel.status_code == 404
 
 
-def test_cancel_job_rejects_non_cancelable_tool(tmp_path):
-    initialize_control_plane(tmp_path / "control.sqlite3")
+def test_cancel_job_rejects_non_cancelable_tool(store, client):
     job = asyncio.run(
         get_job_manager().submit(
             spec=_slow_tool_spec(cancelable=False),
@@ -291,7 +280,6 @@ def test_cancel_job_rejects_non_cancelable_tool(tmp_path):
             agent_capabilities=["debug.echo"],
         )
     )
-    client = TestClient(app)
 
     response = client.delete(f"/jobs/{job.id}", headers=auth_headers())
 

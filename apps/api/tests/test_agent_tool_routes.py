@@ -1,29 +1,19 @@
 """Tests for  agent tool discovery and execution routes."""
 
-import os
 
 import pytest
 from fastapi.testclient import TestClient
 
-from src.concurrency import register_builtin_agent_tools
-from src.concurrency.job_manager import reset_job_manager
-from src.concurrency.pools import reset_pool_manager
-from src.concurrency.tool_registry import agent_tool_registry
 from src.control_plane import get_control_plane_store, initialize_control_plane
 from src.main import app
 from src.routes.mcp_auth import (
     MCP_GRANT_IDENTITY_ENV,
-    session_grant_capabilities,
 )
-
-MCP_TOKEN = "test-mcp-token"
+from tests.fixtures.agent_routes import MCP_TOKEN, auth_headers, reset_route_tools
 
 
 def setup_function():
-    agent_tool_registry.clear()
-    register_builtin_agent_tools()
-    reset_job_manager()
-    reset_pool_manager()
+    reset_route_tools()
 
 
 @pytest.fixture(autouse=True)
@@ -32,23 +22,12 @@ def configured_session_grant(monkeypatch):
     monkeypatch.setenv(MCP_GRANT_IDENTITY_ENV, "agent-tool-test-agent")
 
 
-def auth_headers(**extra: str) -> dict[str, str]:
-    identity_id = os.environ.get(MCP_GRANT_IDENTITY_ENV)
-    if identity_id:
-        get_control_plane_store().ensure_agent_identity(
-            identity_id,
-            scope=session_grant_capabilities() or [],
-        )
-    return {"X-DNAForge-Session": MCP_TOKEN, **extra}
-
-
-def test_list_tools_returns_echo_mcp_projection(tmp_path, monkeypatch):
+def test_list_tools_returns_echo_mcp_projection(tmp_path, monkeypatch, client):
     monkeypatch.setenv("DNAFORGE_SIDECAR_DB_PATH", str(tmp_path / "control.sqlite3"))
     monkeypatch.setenv("DNAFORGE_MCP_SESSION_TOKEN", MCP_TOKEN)
     monkeypatch.setenv("DNAFORGE_MCP_AGENT_IDENTITY", "tool-list-agent")
     store = initialize_control_plane(tmp_path / "control.sqlite3")
     store.ensure_agent_identity("tool-list-agent", scope=["*"])
-    client = TestClient(app)
 
     response = client.get("/api/tools", headers=auth_headers())
 
@@ -78,9 +57,8 @@ def test_list_tools_returns_echo_mcp_projection(tmp_path, monkeypatch):
     assert resource_link_tool["spec"]["required_capabilities"] == ["write-workspace"]
 
 
-def test_manifest_schema_endpoint(monkeypatch):
+def test_manifest_schema_endpoint(monkeypatch, client):
     monkeypatch.setenv("DNAFORGE_MCP_SESSION_TOKEN", MCP_TOKEN)
-    client = TestClient(app)
 
     response = client.get("/api/tools/manifest-schema", headers=auth_headers())
 
@@ -88,10 +66,8 @@ def test_manifest_schema_endpoint(monkeypatch):
     assert response.json()["title"] == "DNAForgeTool"
 
 
-def test_execute_echo_completes_inline(tmp_path, monkeypatch):
-    initialize_control_plane(tmp_path / "control.sqlite3")
+def test_execute_echo_completes_inline(monkeypatch, store, client):
     monkeypatch.setenv("DNAFORGE_MCP_SESSION_TOKEN", MCP_TOKEN)
-    client = TestClient(app)
 
     response = client.post(
         "/api/tools/echo/execute",
@@ -105,10 +81,8 @@ def test_execute_echo_completes_inline(tmp_path, monkeypatch):
     assert data["result"]["echo"] == {"message": "hi"}
 
 
-def test_execute_rejects_missing_capability_with_audit(tmp_path, monkeypatch):
-    initialize_control_plane(tmp_path / "control.sqlite3")
+def test_execute_rejects_missing_capability_with_audit(monkeypatch, store, client):
     monkeypatch.setenv("DNAFORGE_MCP_SESSION_TOKEN", MCP_TOKEN)
-    client = TestClient(app)
 
     response = client.post(
         "/api/tools/echo/execute",
@@ -131,8 +105,7 @@ def test_execute_rejects_missing_capability_with_audit(tmp_path, monkeypatch):
     assert audit_records[0]["capability_check_json"]["satisfied"] is False
 
 
-def test_execute_rejects_unknown_parent_action_id(tmp_path, monkeypatch):
-    initialize_control_plane(tmp_path / "control.sqlite3")
+def test_execute_rejects_unknown_parent_action_id(monkeypatch, store):
     monkeypatch.setenv("DNAFORGE_MCP_SESSION_TOKEN", MCP_TOKEN)
     client = TestClient(app, raise_server_exceptions=False)
 
@@ -146,10 +119,8 @@ def test_execute_rejects_unknown_parent_action_id(tmp_path, monkeypatch):
     assert response.json()["error"]["code"] == "UNKNOWN_PARENT_ACTION"
 
 
-def test_execute_rejects_bad_session(tmp_path, monkeypatch):
-    initialize_control_plane(tmp_path / "control.sqlite3")
+def test_execute_rejects_bad_session(monkeypatch, store, client):
     monkeypatch.setenv("DNAFORGE_MCP_SESSION_TOKEN", "expected-token")
-    client = TestClient(app)
 
     response = client.post(
         "/api/tools/echo/execute",
@@ -164,10 +135,10 @@ def test_execute_rejects_bad_session(tmp_path, monkeypatch):
     assert response.json()["error"]["code"] == "BAD_SESSION"
 
 
-def test_execute_rejects_when_session_token_is_not_configured(tmp_path, monkeypatch):
-    initialize_control_plane(tmp_path / "control.sqlite3")
+def test_execute_rejects_when_session_token_is_not_configured(
+    monkeypatch, store, client
+):
     monkeypatch.delenv("DNAFORGE_MCP_SESSION_TOKEN", raising=False)
-    client = TestClient(app)
 
     response = client.post(
         "/api/tools/echo/execute",
@@ -179,11 +150,9 @@ def test_execute_rejects_when_session_token_is_not_configured(tmp_path, monkeypa
     assert response.json()["error"]["code"] == "MCP_SESSION_NOT_CONFIGURED"
 
 
-def test_execute_requires_a_persistent_grant(tmp_path, monkeypatch):
-    initialize_control_plane(tmp_path / "control.sqlite3")
+def test_execute_requires_a_persistent_grant(monkeypatch, store, client):
     monkeypatch.setenv("DNAFORGE_MCP_SESSION_TOKEN", MCP_TOKEN)
     monkeypatch.delenv(MCP_GRANT_IDENTITY_ENV, raising=False)
-    client = TestClient(app)
 
     response = client.post(
         "/api/tools/echo/execute",
@@ -198,10 +167,8 @@ def test_execute_requires_a_persistent_grant(tmp_path, monkeypatch):
     assert response.json()["error"]["code"] == "GRANT_MISSING"
 
 
-def test_execute_rejects_non_object_args(tmp_path, monkeypatch):
-    initialize_control_plane(tmp_path / "control.sqlite3")
+def test_execute_rejects_non_object_args(monkeypatch, store, client):
     monkeypatch.setenv("DNAFORGE_MCP_SESSION_TOKEN", MCP_TOKEN)
-    client = TestClient(app)
 
     response = client.post(
         "/api/tools/echo/execute",
@@ -213,9 +180,8 @@ def test_execute_rejects_non_object_args(tmp_path, monkeypatch):
     assert response.json()["error"]["code"] == "BAD_INPUT"
 
 
-def test_execute_unknown_tool_returns_404(monkeypatch):
+def test_execute_unknown_tool_returns_404(monkeypatch, client):
     monkeypatch.setenv("DNAFORGE_MCP_SESSION_TOKEN", MCP_TOKEN)
-    client = TestClient(app)
 
     response = client.post("/api/tools/nope/execute", json={}, headers=auth_headers())
 
@@ -223,10 +189,8 @@ def test_execute_unknown_tool_returns_404(monkeypatch):
     assert response.json()["error"]["code"] == "UNKNOWN_TOOL"
 
 
-def test_execute_rejects_invalid_tool_input_with_400(tmp_path, monkeypatch):
-    initialize_control_plane(tmp_path / "control.sqlite3")
+def test_execute_rejects_invalid_tool_input_with_400(monkeypatch, store, client):
     monkeypatch.setenv("DNAFORGE_MCP_SESSION_TOKEN", MCP_TOKEN)
-    client = TestClient(app)
 
     response = client.post(
         "/api/tools/workflow.prepare_run/execute",
@@ -241,10 +205,10 @@ def test_execute_rejects_invalid_tool_input_with_400(tmp_path, monkeypatch):
     assert body["error"]["details"]["stateChanged"] is False
 
 
-def test_execute_and_mcp_call_reject_non_string_parent_action_id(tmp_path, monkeypatch):
-    initialize_control_plane(tmp_path / "control.sqlite3")
+def test_execute_and_mcp_call_reject_non_string_parent_action_id(
+    monkeypatch, store, client
+):
     monkeypatch.setenv("DNAFORGE_MCP_SESSION_TOKEN", MCP_TOKEN)
-    client = TestClient(app)
 
     agent_resp = client.post(
         "/api/tools/echo/execute",
@@ -263,9 +227,8 @@ def test_execute_and_mcp_call_reject_non_string_parent_action_id(tmp_path, monke
     assert mcp_resp.json()["error"]["code"] == "BAD_INPUT"
 
 
-def test_sidecar_status_has_pool_stats(monkeypatch):
+def test_sidecar_status_has_pool_stats(monkeypatch, client):
     monkeypatch.setenv("DNAFORGE_MCP_SESSION_TOKEN", MCP_TOKEN)
-    client = TestClient(app)
 
     response = client.get("/sidecar/status", headers=auth_headers())
 
