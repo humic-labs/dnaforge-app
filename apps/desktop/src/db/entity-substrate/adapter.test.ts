@@ -1,44 +1,12 @@
 // @vitest-environment node
 
+import '../../test/fixtures/database-electron';
+import { useProjectionTestStorage } from '../../main/__tests__/projection-test-storage';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-const bases = new Map<string, string>();
+const storage = useProjectionTestStorage();
 vi.mock('../../platform', () => ({
-  platform: () => ({
-    db: {
-      settleEntityProjectionSource: async ({
-        key,
-        fingerprint,
-      }: {
-        key: {
-          adapterKind: string;
-          entityId: string;
-          workspaceKey: string;
-          relativePath: string;
-          projectionVersion: number;
-        };
-        fingerprint: string;
-      }) => {
-        bases.set(
-          JSON.stringify([
-            key.adapterKind,
-            key.entityId,
-            key.workspaceKey,
-            key.relativePath,
-            key.projectionVersion,
-          ]),
-          fingerprint
-        );
-      },
-      select: async (_sql: string, params: unknown[]) => {
-        const base = bases.get(JSON.stringify(params));
-        return base ? [{ synchronized_fingerprint: base }] : [];
-      },
-      execute: async (_sql: string, params: unknown[]) => {
-        bases.set(JSON.stringify(params.slice(0, 5)), params[5] as string);
-      },
-    },
-  }),
+  platform: () => ({ db: { select: storage.select, settleEntityProjectionSource: storage.settleReceipt } }),
 }));
 
 import {
@@ -77,7 +45,6 @@ function makeFakeAdapter(store: Map<string, { fingerprint: string; updatedAtMs: 
 
 afterEach(() => {
   __resetEntityAdapterRegistryForTests();
-  bases.clear();
 });
 
 describe('entity-adapter registry', () => {
@@ -149,7 +116,7 @@ describe('reconcileEntityFile — content-based convergence', () => {
       outcome: 'in-sync',
     });
     expect(writes).toHaveLength(1);
-    expect([...bases.values()]).toContain(contentFingerprint('complete saved document'));
+    expect(storage.db.prepare('SELECT synchronized_fingerprint FROM entity_projection_sources').pluck().all()).toContain(contentFingerprint('complete saved document'));
   });
 
   it('no-ops when the projection already matches the file (in-sync fast path)', async () => {

@@ -1,10 +1,11 @@
+import '../../test/fixtures/database-electron';
+import { useProjectionTestStorage } from '../../main/__tests__/projection-test-storage';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const files = new Map<string, string>();
 const dirs = new Map<string, Array<{ name: string; isDirectory: boolean; isFile: boolean }>>();
 const mtimes = new Map<string, number>();
-const pages = new Map<string, { id: string; title: string; content: string; updated_at: number }>();
-const bases = new Map<string, string>();
+const storage = useProjectionTestStorage();
 let afterRead: ((path: string) => void | Promise<void>) | undefined;
 let entityReconcileMock:
   | { reconcileWorkspace: ReturnType<typeof vi.fn> }
@@ -30,30 +31,8 @@ vi.mock('../../platform', () => ({
       stat: async (p: string) => ({ size: (files.get(p) ?? '').length, mtime: mtimes.get(p) ?? 0 }),
     },
     db: {
-      settleEntityProjectionSource: async ({
-        key,
-        fingerprint,
-      }: {
-        key: {
-          adapterKind: string;
-          entityId: string;
-          workspaceKey: string;
-          relativePath: string;
-          projectionVersion: number;
-        };
-        fingerprint: string;
-      }) => {
-        bases.set(
-          JSON.stringify([
-            key.adapterKind,
-            key.entityId,
-            key.workspaceKey,
-            key.relativePath,
-            key.projectionVersion,
-          ]),
-          fingerprint
-        );
-      },
+      select: storage.select,
+      settleEntityProjectionSource: storage.settleReceipt,
       replaceNotebookProjection: async (input: { pageId: string; sourcePath: string }) => {
         const source = await readNotebookProjectionSource(
           {
@@ -69,44 +48,13 @@ vi.mock('../../platform', () => ({
           'path' in source.document.authority
             ? `${packageRoot}/${source.document.authority.path}`
             : input.sourcePath;
-        pages.set(input.pageId, {
+        storage.seedPage({
           id: input.pageId,
           title: source.document.title,
           content: JSON.stringify(source.document.content),
           updated_at: mtimes.get(authorityPath) ?? 0,
         });
-        return pages.get(input.pageId);
-      },
-      select: async (sql: string, params: unknown[]) => {
-        if (sql.includes('entity_projection_sources')) {
-          const base = bases.get(JSON.stringify(params));
-          return base ? [{ synchronized_fingerprint: base }] : [];
-        }
-        const id = params[0] as string;
-        const row = pages.get(id);
-        if (!row) return [];
-        if (/SELECT id FROM pages/.test(sql)) return [{ id: row.id }];
-        return [{ title: row.title, content: row.content, updated_at: row.updated_at }];
-      },
-      execute: async (sql: string, params: unknown[]) => {
-        if (sql.includes('entity_projection_sources')) {
-          bases.set(JSON.stringify(params.slice(0, 5)), params[5] as string);
-          return;
-        }
-        if (/^INSERT INTO pages/.test(sql)) {
-          const [id, title, content, , , updated_at] = params as [
-            string,
-            string,
-            string,
-            null,
-            number,
-            number,
-          ];
-          pages.set(id, { id, title, content, updated_at });
-        } else if (/^UPDATE pages/.test(sql)) {
-          const [title, content, updated_at, id] = params as [string, string, number, string];
-          pages.set(id, { ...pages.get(id)!, title, content, updated_at });
-        }
+        return storage.readPage(input.pageId);
       },
     },
   }),
@@ -164,8 +112,6 @@ beforeEach(() => {
   files.clear();
   dirs.clear();
   mtimes.clear();
-  pages.clear();
-  bases.clear();
   afterRead = undefined;
   limsMocks.queryEntities.mockClear();
   limsMocks.registerEntity.mockClear();
@@ -231,7 +177,7 @@ describe('reconcileWorkspaceEntities (mount-time file→DB rebuild)', () => {
         content: JSON.stringify({ type: 'doc', content: [] }),
         updated_at: pageMtime,
       };
-      pages.set('p1', prior);
+      storage.seedPage(prior);
       if (expected === 'file') {
         const originalMarkdown = files.get(`${root}/N.md`)!;
         files.set(
@@ -241,7 +187,7 @@ describe('reconcileWorkspaceEntities (mount-time file→DB rebuild)', () => {
             content: { type: 'doc', content: [] },
           }).markdown
         );
-        pages.delete('p1');
+        storage.db.prepare('DELETE FROM pages WHERE id=?').run('p1');
         await reconcileWorkspaceEntities('/ws');
         files.set(`${root}/N.md`, originalMarkdown);
       }
@@ -249,14 +195,14 @@ describe('reconcileWorkspaceEntities (mount-time file→DB rebuild)', () => {
       expect(result.errors).toEqual([]);
       if (expected === 'file') {
         expect(result).toMatchObject({ reconciled: 1, conflicts: 0 });
-        expect(pages.get('p1')).toMatchObject({
+        expect(storage.readPage('p1')).toMatchObject({
           title: 'Mounted',
           updated_at: markdownMtime,
         });
-        expect(pages.get('p1')?.content).toContain('external edit');
+        expect(storage.readPage('p1')?.content).toContain('external edit');
       } else {
         expect(result).toMatchObject({ reconciled: 0, conflicts: 1 });
-        expect(pages.get('p1')).toEqual(prior);
+        expect(storage.readPage('p1')).toEqual(prior);
       }
     }
   );
@@ -293,7 +239,7 @@ describe('reconcileWorkspaceEntities (mount-time file→DB rebuild)', () => {
         content: '{"type":"doc","content":[]}',
         updated_at: 2000,
       };
-      pages.set('p1', prior);
+      storage.seedPage(prior);
       afterRead = (path) => {
         if (
           fault === 'payload'
@@ -321,7 +267,7 @@ describe('reconcileWorkspaceEntities (mount-time file→DB rebuild)', () => {
           message: expect.stringMatching(/changed during reconciliation/),
         }),
       ]);
-      expect(pages.get('p1')).toEqual(prior);
+      expect(storage.readPage('p1')).toEqual(prior);
     }
   );
   it('does not let an ignored block payload timestamp overwrite a newer unsaved page', async () => {
@@ -355,10 +301,10 @@ describe('reconcileWorkspaceEntities (mount-time file→DB rebuild)', () => {
       content: '{"type":"doc","content":[]}',
       updated_at: 2000,
     };
-    pages.set('p1', prior);
+    storage.seedPage(prior);
     const result = await reconcileWorkspaceEntities('/ws');
     expect(result).toMatchObject({ reconciled: 0, conflicts: 1, errors: [] });
-    expect(pages.get('p1')).toEqual(prior);
+    expect(storage.readPage('p1')).toEqual(prior);
   });
   it.each([1, 40])(
     'bounds rechecks for %s notebook blocks and waits for every read',
@@ -415,7 +361,7 @@ describe('reconcileWorkspaceEntities (mount-time file→DB rebuild)', () => {
       expect(initialActive).toBe(0);
       for (const payload of source.payloads)
         expect(counts.get(`${root}/${payload.relativePath}`)).toBe(2);
-      expect(pages.get('p1')?.content).toContain('checked content');
+      expect(storage.readPage('p1')?.content).toContain('checked content');
     }
   );
   it('discovers a .forge/notebook.json package (NOT hidden-skipped) and projects it into pages', async () => {
@@ -423,7 +369,7 @@ describe('reconcileWorkspaceEntities (mount-time file→DB rebuild)', () => {
     expect(r.errors).toEqual([]);
     expect(r.scanned).toBe(1);
     expect(r.reconciled).toBe(1);
-    expect(pages.get('p1')?.title).toBe('Mounted');
+    expect(storage.readPage('p1')?.title).toBe('Mounted');
     expect(cooperateWithRendererInteraction).toHaveBeenCalled();
   });
 
@@ -437,7 +383,7 @@ describe('reconcileWorkspaceEntities (mount-time file→DB rebuild)', () => {
     });
 
     expect(r).toMatchObject({ scanned: 1, reconciled: 1, errors: [] });
-    expect(pages.get('p1')?.title).toBe('Mounted');
+    expect(storage.readPage('p1')?.title).toBe('Mounted');
     expect(resolveArtifactFile).toHaveBeenCalledWith({
       path: metaPath,
       workspaceRoot: '/ws',
@@ -524,7 +470,7 @@ describe('reconcileWorkspaceEntities (mount-time file→DB rebuild)', () => {
     const r = await reconcileWorkspaceEntities('/ws');
     expect(r.errors.some((e) => e.message.includes('bind'))).toBe(true);
     expect(r.reconciled).toBe(0);
-    expect(pages.get('p1')).toBeUndefined();
+    expect(storage.readPage('p1')).toBeUndefined();
   });
 
   it('still REFRESHES an EXISTING page when the bind fails (no orphan risk — 2nd-round review)', async () => {
@@ -534,7 +480,7 @@ describe('reconcileWorkspaceEntities (mount-time file→DB rebuild)', () => {
     files.set(meta, notebookBytes('p1', 'Mounted', 'from-file'));
     vi.mocked(resolveArtifactFile).mockRejectedValueOnce(new Error('bind failed'));
     await reconcileWorkspaceEntities('/ws');
-    expect(pages.get('p1')?.title).toBe('Mounted');
+    expect(storage.readPage('p1')?.title).toBe('Mounted');
   });
 
   it('refreshes a pages row from a file-only edit on mount', async () => {
@@ -544,7 +490,7 @@ describe('reconcileWorkspaceEntities (mount-time file→DB rebuild)', () => {
     files.set(meta, notebookBytes('p1', 'Mounted', 'from-file'));
     const r = await reconcileWorkspaceEntities('/ws');
     expect(r.reconciled).toBe(1);
-    expect(pages.get('p1')?.title).toBe('Mounted');
+    expect(storage.readPage('p1')?.title).toBe('Mounted');
   });
 
   it('does NOT reconcile a package under a hidden dir (.waypoint/trash) — no resurrect (codex #8)', async () => {
@@ -560,7 +506,7 @@ describe('reconcileWorkspaceEntities (mount-time file→DB rebuild)', () => {
 
     const r = await reconcileWorkspaceEntities('/ws');
     expect(r.scanned).toBe(1);
-    expect(pages.has('deleted-page')).toBe(false);
+    expect(storage.readPage('deleted-page')).toBeUndefined();
   });
 
   it('does not descend into package internals (no double scan of the .forge dir)', async () => {
@@ -629,7 +575,7 @@ describe('reconcileWorkspaceEntities (mount-time file→DB rebuild)', () => {
         conflicts: 0,
         errors: [],
       });
-      expect(pages.size).toBe(0);
+      expect(storage.db.prepare('SELECT count(*) FROM pages').pluck().get()).toBe(0);
     } finally {
       entityReconcileMock = undefined;
     }
