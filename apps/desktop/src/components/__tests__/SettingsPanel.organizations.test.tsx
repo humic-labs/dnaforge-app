@@ -49,7 +49,7 @@ vi.mock('../../lib/workflow-telemetry', () => ({
   explicitlyBindHistoricalMeaningfulActivity: vi.fn().mockResolvedValue(0),
 }));
 vi.mock('../../features/agent-integrations', () => ({
-  ExternalMcpRegistrationIssues: () => null,
+  ExternalMcpAccessCard: () => null,
   AgentExtensionsPanel: () => <div>extensions</div>,
   AssistantHostSettingsContent: () => <div>hosts</div>,
   ToolAccessSettingsContent: () => <div>tools</div>,

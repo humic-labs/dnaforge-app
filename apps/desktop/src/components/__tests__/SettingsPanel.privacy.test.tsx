@@ -12,7 +12,9 @@ const { mockSetProvider, mockSetApiKey, mockAddCustomProvider } = vi.hoisted(() 
 
 vi.mock('../../db', () => import('../../db/settings'));
 vi.mock('../../features/agent-integrations', () => ({
-  ExternalMcpRegistrationIssues: () => null,
+  ExternalMcpAccessCard: () => (
+    <div data-testid="mock-external-mcp-access">Mock external MCP access</div>
+  ),
   AgentExtensionsPanel: () => <div data-testid="mock-agent-extensions">Mock agent extensions</div>,
   AssistantHostSettingsContent: ({
     focusHostId,
@@ -281,12 +283,15 @@ describe('SettingsPanel — Privacy section', () => {
     expect(within(aiSection).queryByTestId('settings-ai-tool-access')).not.toBeInTheDocument();
   });
 
-  it('has host and access decisions without an external-agent setup section', async () => {
+  it('renders external MCP access controls inside App permissions without a duplicate subsection', async () => {
     const { SettingsPanel } = await import('../SettingsPanel');
     render(<SettingsPanel />);
     fireEvent.click(screen.getByTestId('settings-nav-ai'));
     expect(screen.getByTestId('settings-ai-host')).toBeInTheDocument();
-    expect(screen.getByTestId('settings-ai-tool-access')).toBeInTheDocument();
+    const toolAccess = screen.getByTestId('settings-ai-tool-access');
+    expect(toolAccess).toBeInTheDocument();
+    expect(within(toolAccess).getByTestId('mock-external-mcp-access')).toBeInTheDocument();
+    expect(within(toolAccess).getByTestId('mock-tool-access-settings')).toBeInTheDocument();
     expect(screen.queryByTestId('settings-ai-connect-agents')).not.toBeInTheDocument();
     expect(screen.queryByTestId('mock-connect-agents')).not.toBeInTheDocument();
     expect(screen.queryByText('Other AI apps')).not.toBeInTheDocument();

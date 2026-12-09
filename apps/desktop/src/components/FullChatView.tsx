@@ -43,9 +43,13 @@ import {
   serializeThreadMarkdown,
 } from '../features/ai/export-thread-markdown';
 import { platform } from '../platform';
+import { isHostedBrowserRuntime } from '../utils/environment';
 import { safeFocus, scheduleFocus } from '../shared/utils/safeFocus';
 import { usePresentationScope } from '../presentation/PresentationSurface';
-import { findContainingPathBoundary, pathRelativeToBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
+import {
+  findContainingPathBoundary,
+  pathRelativeToBoundary,
+} from '@waypoint/scientific-artifacts/shared/path-boundary';
 import type { InlineReferenceTargetType } from '../shared/inline-reference-ipc';
 import {
   AGENT_ATTACHMENT_MAX_COUNT,
@@ -473,9 +477,9 @@ function InitializedChatView({
             : null;
       const isolatedFallback = Boolean(
         viewConvId &&
-          (scoped ||
-            !isOpen ||
-            (state.currentConversationId && viewConvId !== state.currentConversationId))
+        (scoped ||
+          !isOpen ||
+          (state.currentConversationId && viewConvId !== state.currentConversationId))
       );
       const viewState = storedViewConvState ?? (isolatedFallback ? EMPTY_CONV_STATE : null);
       return {
@@ -514,8 +518,8 @@ function InitializedChatView({
 
   const conversationIsKnown = Boolean(
     conversationId &&
-      (hasBoundConversationState ||
-        conversations.some((conversation) => conversation.id === conversationId))
+    (hasBoundConversationState ||
+      conversations.some((conversation) => conversation.id === conversationId))
   );
 
   const viewConversationId = scoped
@@ -1742,12 +1746,8 @@ function InitializedChatView({
 
     if (activeRouteSendBlocked) return;
 
-    if (attachedFiles.length > 0 && !activeCapabilityProvider) {
-      setPreStartError(
-        userMessage(
-          'failure.file-attachments-currently-require-a-local-cli-agent-route-choose-clau'
-        )
-      );
+    if (attachedFiles.length > 0 && isHostedBrowserRuntime()) {
+      setPreStartError(userMessage('hosted.agentUnavailable'));
       return;
     }
     const message = hasText
@@ -1841,7 +1841,6 @@ function InitializedChatView({
     viewConversationId,
     scoped,
     isOpen,
-    activeCapabilityProvider,
   ]);
 
   const handleKeyDown = useCallback(

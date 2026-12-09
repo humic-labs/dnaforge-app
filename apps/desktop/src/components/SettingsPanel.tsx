@@ -48,7 +48,7 @@ import { AboutSettingsSection } from './AboutSettingsSection';
 import {
   AgentExtensionsPanel,
   AssistantHostSettingsContent,
-  ExternalMcpRegistrationIssues,
+  ExternalMcpAccessCard,
   ToolAccessSettingsContent,
 } from '../features/agent-integrations';
 import { DefaultRouteButton } from '../features/agent-integrations/DefaultRouteButton';
@@ -997,8 +997,10 @@ function AISettingsSection({
               testId="settings-ai-tool-access"
               subsectionRef={toolAccessRef}
             >
-              <ExternalMcpRegistrationIssues />
-              <ToolAccessSettingsContent />
+              <div className="space-y-4">
+                <ExternalMcpAccessCard />
+                <ToolAccessSettingsContent />
+              </div>
             </SettingsSubsection>
           </>
         )}

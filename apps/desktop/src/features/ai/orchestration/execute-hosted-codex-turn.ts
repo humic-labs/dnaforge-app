@@ -32,6 +32,7 @@ import type {
   QueueTerminalMessage,
 } from './turn-execution';
 import type { ResolvedAgentPermissions } from '../../../shared/agent-permissions';
+import type { AgentAttachmentManifest } from '../../../shared/agent-attachments';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
 
@@ -71,6 +72,7 @@ export interface ExecuteHostedCodexTurnOptions {
   readonly isWorkspaceScopeCurrent: () => boolean;
   readonly workspacePath: string | null;
   readonly additionalAgentInstructions?: string;
+  readonly attachments?: readonly AgentAttachmentManifest[];
   readonly controller: AbortController;
   readonly queueTerminalMessage: QueueTerminalMessage;
   readonly queueProposedEntityReference: QueueProposedEntityReference;
@@ -131,6 +133,7 @@ export async function executeHostedCodexTurn(
     workspaceOpen: options.workspacePath !== null,
     stagedReferenceIds: [...options.stagedReferenceIds],
     permissions: options.permissions,
+    ...(options.attachments?.length ? { attachments: options.attachments } : {}),
   };
 
   chatProviderPhase(set, conversationId, controller, 'streaming');

@@ -361,12 +361,20 @@ export async function runChatTurn(
     releasePrestartClaim();
     return 'not_started';
   }
-  if (options?.attachments?.length && routeForTurn.kind !== 'cli') {
-    setNotStartedError(
-      userMessage('failure.file-attachments-currently-require-a-local-cli-agent-route-choose-clau')
-    );
-    releasePrestartClaim();
-    return 'not_started';
+  if (options?.attachments?.length) {
+    const supportsNativeAttachments =
+      routeForTurn.kind === 'cli' ||
+      (routeForTurn.kind === 'hosted' &&
+        !isHostedBrowserRuntime() &&
+        hostedCodexBridge() !== null) ||
+      (routeForTurn.kind === 'provider' &&
+        typeof window !== 'undefined' &&
+        Boolean(window.electronAPI?.directApiTurn));
+    if (!supportsNativeAttachments) {
+      setNotStartedError(userMessage('hosted.agentUnavailable'));
+      releasePrestartClaim();
+      return 'not_started';
+    }
   }
   if (options?.capabilitySelection) {
     if (
@@ -967,6 +975,7 @@ export async function runChatTurn(
         permissions: turnPermissions,
         currentUserMessageId: userMsg.id,
         stagedReferenceIds,
+        attachments: userMsg.attachments,
       });
       controller = null;
       return 'started';
