@@ -465,7 +465,6 @@ export async function importFileIntoWorkspaceRoot(
   request: ImportFileRequest,
   deps: ImportFileIntoWorkspaceDeps
 ): Promise<ImportFileResult> {
-  const { db, managedRootDir } = deps;
 
   validateExactFileImport(request);
   if (request.preserveOriginal && request.dedup && request.dedup.mode !== 'keep-both')
@@ -477,17 +476,9 @@ export async function importFileIntoWorkspaceRoot(
     throw new Error(`Cannot import a non-file as a workspace file: ${request.sourcePath}`);
   }
 
-  const realTarget = await realpath(request.targetRoot);
-  const targetStat = await stat(realTarget);
-  if (!targetStat.isDirectory()) {
-    throw new Error(`Import target is not a directory: ${request.targetRoot}`);
-  }
-
-  await assertKnownImportDestination(request.targetRoot, { db, managedRootDir });
+  await admitImportTarget(request.targetRoot, deps);
 
   const base = basename(realSource);
-  const ext = extname(base);
-  const stem = ext ? base.slice(0, base.length - ext.length) : base;
   const dedupMode = request.dedup?.mode;
   const expectedRelPath = validatedExpectedRelPath(
     request.targetRoot,
@@ -524,173 +515,22 @@ export async function importFileIntoWorkspaceRoot(
   if (isWorkImportCandidate(realSource))
     assertIndependentWorkImport(realSource, await readFile(realSource, 'utf8'));
 
-  let relPath: string;
-  let destPath: string;
-  let replaced = false;
-  let packageProductPaths: string[] | undefined;
-  let materializedDuringReplace = false;
-
-  if (dedupMode === 'replace') {
-    relPath = expectedRelPath ?? base;
-    destPath = join(request.targetRoot, relPath);
-    await assertPhysicalWriteDestination(request.targetRoot, destPath);
-    const overwritePackageRoot = await existingPlasmidPackageRootForProduct(destPath);
-    if (overwritePackageRoot) {
-      await retainImportedPackages(deps, request.targetRoot, [overwritePackageRoot]);
-      const looseImport = join(request.targetRoot, `.${stem}.import-${randomUUID()}${ext}`);
-      let looseImportIdentity: PhysicalFileIdentity | undefined;
-      try {
-        await copyFile(realSource, looseImport, fsConstants.COPYFILE_EXCL);
-        looseImportIdentity = await physicalFileIdentity(looseImport);
-        await assertExpectedSourceDigest(looseImport, request.expectedSourceSha256);
-        const materialized = await materializeImportedSequencePackages(looseImport, undefined, {
-          overwritePackageRoot,
-          expectedSourceSha256: request.expectedSourceSha256,
-          confirmedDnaSourceSha256: request.confirmedDnaSourceSha256,
-          confirmedNucleicAcid: request.confirmedNucleicAcid,
-        });
-        const [first] = materialized.packages;
-        if (!materialized.converted || !first) {
-          throw new Error(
-            materialized.skippedReason ??
-              'The replacement could not be represented as one plasmid package product.'
-          );
-        }
-        destPath = first.productPath;
-        relPath = relative(request.targetRoot, first.productPath);
-        packageProductPaths = materialized.packages.map((pkg) => pkg.productPath);
-        materializedDuringReplace = true;
-      } catch (err) {
-        if (looseImportIdentity) {
-          await unlinkIfIdentityMatches(looseImport, looseImportIdentity).catch(() => {});
-        }
-        throw err;
-      }
-    } else {
-      const tmpDest = join(request.targetRoot, `.${stem}.import-${randomUUID()}${ext}.tmp`);
-      let tmpDestIdentity: PhysicalFileIdentity | undefined;
-      try {
-        await copyFile(realSource, tmpDest, fsConstants.COPYFILE_EXCL);
-        tmpDestIdentity = await physicalFileIdentity(tmpDest);
-        await assertExpectedSourceDigest(tmpDest, request.expectedSourceSha256);
-        await rename(tmpDest, destPath);
-      } catch (err) {
-        if (tmpDestIdentity) {
-          await unlinkIfIdentityMatches(tmpDest, tmpDestIdentity).catch(() => {});
-        }
-        throw err;
-      }
-    }
-    replaced = true;
-  } else {
-    relPath = base;
-    destPath = join(request.targetRoot, relPath);
-    for (let n = 1; ; n += 1) {
-      let copiedIdentity: PhysicalFileIdentity | undefined;
-      try {
-        await copyFile(realSource, destPath, fsConstants.COPYFILE_EXCL);
-        copiedIdentity = await physicalFileIdentity(destPath);
-        await assertExpectedSourceDigest(destPath, request.expectedSourceSha256);
-        break;
-      } catch (err) {
-        if (copiedIdentity) {
-          try {
-            await unlinkIfIdentityMatches(destPath, copiedIdentity);
-          } catch (cleanupError) {
-            throw new AggregateError(
-              [err, cleanupError],
-              `The changed sequence copy was rejected but could not be removed from "${destPath}".`
-            );
-          }
-          throw err;
-        }
-        if ((err as NodeJS.ErrnoException)?.code === 'EEXIST' && n <= 1000) {
-          relPath = `${stem} (${n})${ext}`;
-          destPath = join(request.targetRoot, relPath);
-          continue;
-        }
-        throw err;
-      }
-    }
-  }
-
-  if (!materializedDuringReplace && !request.preserveOriginal) {
-    const copiedIdentity = await physicalFileIdentity(destPath);
-    try {
-      const materialized = await materializeImportedSequencePackages(destPath, undefined, {
-        expectedSourceSha256: request.expectedSourceSha256,
-        confirmedDnaSourceSha256: request.confirmedDnaSourceSha256,
-        confirmedNucleicAcid: request.confirmedNucleicAcid,
-      });
-      const [first] = materialized.packages;
-      if (materialized.converted && first) {
-        destPath = first.productPath;
-        relPath = relative(request.targetRoot, first.productPath);
-        packageProductPaths = materialized.packages.map((pkg) => pkg.productPath);
-      } else if (request.expectedSourceSha256) {
-        throw new Error(
-          materialized.skippedReason ??
-            'The confirmed DNA sequence could not be materialized as an authoritative package.'
-        );
-      }
-    } catch (err) {
-      if (request.expectedSourceSha256) {
-        await unlinkIfIdentityMatches(destPath, copiedIdentity).catch(() => {});
-        throw err;
-      }
-      console.warn(`[importFile] imported ${relPath} but could not package it:`, err);
-    }
-  }
-
-  let committed = false;
-  const repoRoot = findManagedRepoRoot(request.targetRoot);
-  if (repoRoot) {
-    try {
-      const oid = await commitAllIfDirty(repoRoot, `Import ${relPath}`, {
-        forceInclude: requiredGitFilesForProducts(packageProductPaths),
-      });
-      committed = oid !== null;
-    } catch (err) {
-      console.warn(`[importFile] copied ${relPath} but commit failed (will reconcile later):`, err);
-    }
-  }
-
-  await retainImportedPackages(
-    deps,
-    request.targetRoot,
-    (packageProductPaths ?? []).map((path) => dirname(path))
-  );
-  return {
-    destPath,
-    relPath,
-    committed,
-    ...(replaced ? { replaced: true } : {}),
-    ...(packageProductPaths ? { packageProductPaths } : {}),
-  };
+  return installWorkspaceFile({ ...request, sourcePath: realSource }, base, expectedRelPath, deps);
 }
 
 export async function importContentIntoWorkspaceRoot(
   request: ImportContentRequest,
   deps: ImportFileIntoWorkspaceDeps
 ): Promise<ImportFileResult> {
-  const { db, managedRootDir } = deps;
   if (request.contentBytes == null && request.content == null) {
     throw new Error(
       'importContentIntoWorkspaceRoot: neither content nor contentBytes was provided.'
     );
   }
 
-  const realTarget = await realpath(request.targetRoot);
-  const targetStat = await stat(realTarget);
-  if (!targetStat.isDirectory()) {
-    throw new Error(`Import target is not a directory: ${request.targetRoot}`);
-  }
-
-  await assertKnownImportDestination(request.targetRoot, { db, managedRootDir });
+  await admitImportTarget(request.targetRoot, deps);
 
   const base = basename(request.fileName.replace(/\\/g, '/')).trim() || 'sequence.gb';
-  const ext = extname(base);
-  const stem = ext ? base.slice(0, base.length - ext.length) : base;
   const dedupMode = request.dedup?.mode;
   const expectedRelPath = validatedExpectedRelPath(
     request.targetRoot,
@@ -745,27 +585,69 @@ export async function importContentIntoWorkspaceRoot(
     };
   }
 
-  let relPath: string;
-  let destPath: string;
-  let replaced = false;
-  let packageProductPaths: string[] | undefined;
-  let materializedDuringReplace = false;
+  return installWorkspaceFile(request, base, expectedRelPath, deps);
+}
 
-  if (dedupMode === 'replace') {
-    relPath = expectedRelPath ?? base;
-    destPath = join(request.targetRoot, relPath);
-    await assertPhysicalWriteDestination(request.targetRoot, destPath);
+async function admitImportTarget(
+  targetRoot: string,
+  deps: ImportFileIntoWorkspaceDeps
+): Promise<void> {
+  if (!(await stat(await realpath(targetRoot))).isDirectory()) {
+    throw new Error(`Import target is not a directory: ${targetRoot}`);
+  }
+  await assertKnownImportDestination(targetRoot, deps);
+}
+
+async function installWorkspaceFile(
+  request: ImportFileRequest | ImportContentRequest,
+  base: string,
+  expectedRelPath: string | undefined,
+  deps: ImportFileIntoWorkspaceDeps
+): Promise<ImportFileResult> {
+  const { targetRoot } = request;
+  const ext = extname(base);
+  const stem = ext ? base.slice(0, -ext.length) : base;
+  const replaced = request.dedup?.mode === 'replace';
+  let relPath = replaced ? (expectedRelPath ?? base) : base;
+  let destPath = join(targetRoot, relPath);
+  let packageProductPaths: string[] | undefined;
+  const disk = 'sourcePath' in request ? request : undefined;
+  const conversion = disk && {
+    expectedSourceSha256: disk.expectedSourceSha256,
+    confirmedDnaSourceSha256: disk.confirmedDnaSourceSha256,
+    confirmedNucleicAcid: disk.confirmedNucleicAcid,
+  };
+
+  async function writeIncoming(
+    path: string,
+    replaceTemporary = false
+  ): Promise<PhysicalFileIdentity | undefined> {
+    if ('sourcePath' in request) {
+      await copyFile(request.sourcePath, path, fsConstants.COPYFILE_EXCL);
+      return physicalFileIdentity(path);
+    }
+    const bytes = request.contentBytes
+      ? Buffer.from(request.contentBytes)
+      : (request.content ?? '');
+    await writeFile(path, bytes, { flag: replaceTemporary ? 'w' : 'wx' });
+  }
+
+  if (replaced) {
+    await assertPhysicalWriteDestination(targetRoot, destPath);
     const overwritePackageRoot = await existingPlasmidPackageRootForProduct(destPath);
-    if (overwritePackageRoot) {
-      await retainImportedPackages(deps, request.targetRoot, [overwritePackageRoot]);
-      const looseImport = join(request.targetRoot, `.${stem}.import-${randomUUID()}${ext}`);
-      try {
-        if (request.contentBytes) {
-          await writeFile(looseImport, Buffer.from(request.contentBytes), { flag: 'wx' });
-        } else {
-          await writeFile(looseImport, request.content ?? '', { encoding: 'utf8', flag: 'wx' });
-        }
-        const materialized = await materializeImportedSequencePackages(looseImport, undefined, {
+    if (overwritePackageRoot)
+      await retainImportedPackages(deps, targetRoot, [overwritePackageRoot]);
+    const staged = join(
+      targetRoot,
+      `.${stem}.import-${randomUUID()}${ext}${overwritePackageRoot ? '' : '.tmp'}`
+    );
+    let identity: PhysicalFileIdentity | undefined;
+    try {
+      identity = await writeIncoming(staged, !overwritePackageRoot);
+      if (disk) await assertExpectedSourceDigest(staged, disk.expectedSourceSha256);
+      if (overwritePackageRoot) {
+        const materialized = await materializeImportedSequencePackages(staged, undefined, {
+          ...conversion,
           overwritePackageRoot,
         });
         const [first] = materialized.packages;
@@ -776,61 +658,72 @@ export async function importContentIntoWorkspaceRoot(
           );
         }
         destPath = first.productPath;
-        relPath = relative(request.targetRoot, first.productPath);
+        relPath = relative(targetRoot, destPath);
         packageProductPaths = materialized.packages.map((pkg) => pkg.productPath);
-        materializedDuringReplace = true;
-      } catch (err) {
-        await unlink(looseImport).catch(() => {});
-        throw err;
+      } else {
+        await rename(staged, destPath);
       }
-    } else {
-      const tmpDest = join(request.targetRoot, `.${stem}.import-${randomUUID()}${ext}.tmp`);
-      try {
-        if (request.contentBytes) await writeFile(tmpDest, Buffer.from(request.contentBytes));
-        else await writeFile(tmpDest, request.content ?? '', 'utf8');
-        await rename(tmpDest, destPath);
-      } catch (err) {
-        await unlink(tmpDest).catch(() => {});
-        throw err;
-      }
+    } catch (err) {
+      if (identity) await unlinkIfIdentityMatches(staged, identity).catch(() => {});
+      else if (!disk) await unlink(staged).catch(() => {});
+      throw err;
     }
-    replaced = true;
   } else {
-    relPath = base;
-    destPath = join(request.targetRoot, relPath);
     for (let n = 1; ; n += 1) {
+      let identity: PhysicalFileIdentity | undefined;
       try {
-        if (request.contentBytes)
-          await writeFile(destPath, Buffer.from(request.contentBytes), { flag: 'wx' });
-        else await writeFile(destPath, request.content ?? '', { encoding: 'utf8', flag: 'wx' });
+        identity = await writeIncoming(destPath);
+        if (disk) await assertExpectedSourceDigest(destPath, disk.expectedSourceSha256);
         break;
       } catch (err) {
-        if ((err as NodeJS.ErrnoException)?.code === 'EEXIST' && n <= 1000) {
-          relPath = `${stem} (${n})${ext}`;
-          destPath = join(request.targetRoot, relPath);
-          continue;
+        if (identity) {
+          try {
+            await unlinkIfIdentityMatches(destPath, identity);
+          } catch (cleanupError) {
+            throw new AggregateError(
+              [err, cleanupError],
+              `The changed sequence copy was rejected but could not be removed from "${destPath}".`
+            );
+          }
+          throw err;
         }
-        throw err;
+        if ((err as NodeJS.ErrnoException)?.code !== 'EEXIST' || n > 1000) throw err;
+        relPath = `${stem} (${n})${ext}`;
+        destPath = join(targetRoot, relPath);
       }
     }
   }
 
-  if (!materializedDuringReplace) {
+  if (!packageProductPaths && !disk?.preserveOriginal) {
+    const copiedIdentity = disk ? await physicalFileIdentity(destPath) : undefined;
     try {
-      const materialized = await materializeImportedSequencePackages(destPath);
+      const materialized = await materializeImportedSequencePackages(
+        destPath,
+        undefined,
+        conversion
+      );
       const [first] = materialized.packages;
       if (materialized.converted && first) {
         destPath = first.productPath;
-        relPath = relative(request.targetRoot, first.productPath);
+        relPath = relative(targetRoot, destPath);
         packageProductPaths = materialized.packages.map((pkg) => pkg.productPath);
+      } else if (disk?.expectedSourceSha256) {
+        throw new Error(
+          materialized.skippedReason ??
+            'The confirmed DNA sequence could not be materialized as an authoritative package.'
+        );
       }
     } catch (err) {
+      if (disk?.expectedSourceSha256 && copiedIdentity) {
+        await unlinkIfIdentityMatches(destPath, copiedIdentity).catch(() => {});
+        throw err;
+      }
       console.warn(`[importFile] imported ${relPath} but could not package it:`, err);
     }
   }
 
   let committed = false;
-  const repoRoot = findManagedRepoRoot(request.targetRoot);
+  const repoRoot = findManagedRepoRoot(targetRoot);
   if (repoRoot) {
     try {
       const oid = await commitAllIfDirty(repoRoot, `Import ${relPath}`, {
@@ -838,16 +731,14 @@ export async function importContentIntoWorkspaceRoot(
       });
       committed = oid !== null;
     } catch (err) {
-      console.warn(
-        `[importContent] wrote ${relPath} but commit failed (will reconcile later):`,
-        err
-      );
+      const action = disk ? '[importFile] copied' : '[importContent] wrote';
+      console.warn(`${action} ${relPath} but commit failed (will reconcile later):`, err);
     }
   }
 
   await retainImportedPackages(
     deps,
-    request.targetRoot,
+    targetRoot,
     (packageProductPaths ?? []).map((path) => dirname(path))
   );
   return {
@@ -863,7 +754,6 @@ export async function importFolderIntoWorkspaceRoot(
   request: { targetRoot: string; sourcePath: string },
   deps: ImportFileIntoWorkspaceDeps
 ): Promise<ImportFileResult> {
-  const { db, managedRootDir } = deps;
 
   const realSource = await realpath(request.sourcePath);
   const sourceStat = await stat(realSource);
@@ -871,13 +761,7 @@ export async function importFolderIntoWorkspaceRoot(
     throw new Error(`Cannot import a non-directory as a folder: ${request.sourcePath}`);
   }
 
-  const realTarget = await realpath(request.targetRoot);
-  const targetStat = await stat(realTarget);
-  if (!targetStat.isDirectory()) {
-    throw new Error(`Import target is not a directory: ${request.targetRoot}`);
-  }
-
-  await assertKnownImportDestination(request.targetRoot, { db, managedRootDir });
+  await admitImportTarget(request.targetRoot, deps);
 
   await scanImportTree(realSource, LARGE_MANAGED_IMPORT_FILE_THRESHOLD_BYTES, true);
 
