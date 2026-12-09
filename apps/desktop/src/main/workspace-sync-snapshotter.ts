@@ -82,7 +82,7 @@ import {
   type ValidatedNotebookSyncMember,
   type ValidatedNotebookSyncPackage,
 } from './notebook-sync-package';
-import { prepareWorkspaceSyncProjection } from './workspace-sync-projection';
+
 import { withActiveFilesystemWork } from './active-filesystem-work';
 import {
   assertScientificCloudTransferSupported,
@@ -663,11 +663,7 @@ async function prepareWorkspaceSyncUploadCaptureFiles(
     : WORKSPACE_SYNC_MANIFEST_READ_LIMITS;
 
   if (input.prepareProjection !== false) {
-    prepareWorkspaceSyncProjection(db, {
-      workspaceId: workspace.id,
-      workspaceRoot: workspace.path,
-      scientificHistoryFormat: input.scientificHistoryFormat,
-    });
+    assertScientificCloudTransferSupported(db, workspace.id, input.scientificHistoryFormat);
   }
 
   const state: CollectState = {
@@ -842,10 +838,7 @@ async function buildWorkspaceSyncSnapshotLocked(
     : resolveWorkspaceSyncBundleLimits();
 
   if (input.prepareProjection !== false) {
-    prepareWorkspaceSyncProjection(db, {
-      workspaceId: workspace.id,
-      workspaceRoot: workspace.path,
-    });
+    assertScientificCloudTransferSupported(db, workspace.id);
   }
 
   const state: CollectState = {
@@ -1114,11 +1107,7 @@ async function collectWorkspaceSyncUploadPreview(
   const limits = input.storagePolicy
     ? workspaceSyncStoragePolicyLimits(input.storagePolicy)
     : WORKSPACE_SYNC_MANIFEST_READ_LIMITS;
-  prepareWorkspaceSyncProjection(db, {
-    workspaceId: workspace.id,
-    workspaceRoot: workspace.path,
-    scientificHistoryFormat: input.scientificHistoryFormat,
-  });
+  assertScientificCloudTransferSupported(db, workspace.id, input.scientificHistoryFormat);
 
   const state: CollectState = {
     membership: await readWorkspaceSyncMembership(db, {
