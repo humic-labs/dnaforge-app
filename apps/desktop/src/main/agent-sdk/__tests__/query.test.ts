@@ -45,48 +45,18 @@ const {
   mockDetectCodex,
   mockReadCodexMcpServerNames,
   mockClaudeQuery,
-  mockCodexConstructor,
-  mockCodexStartThread,
-  mockCodexResumeThread,
-  mockCodexRun,
-  mockCodexRunStreamed,
   mockLaunchLocalCodexAppServer,
   mockRunLocalCodexAppServerTurn,
   mockResolveClaudePluginInstallPath,
-} = vi.hoisted(() => {
-  const mockCodexRun = vi.fn();
-  const mockCodexRunStreamed = vi.fn();
-  const mockCodexStartThread = vi.fn(() => ({
-    id: 'codex-thread-new',
-    run: mockCodexRun,
-    runStreamed: mockCodexRunStreamed,
-  }));
-  const mockCodexResumeThread = vi.fn(() => ({
-    id: 'codex-thread-existing',
-    run: mockCodexRun,
-    runStreamed: mockCodexRunStreamed,
-  }));
-  const mockCodexConstructor = vi.fn(
-    (_options: { config?: { developer_instructions?: string } } = {}) => ({
-      startThread: mockCodexStartThread,
-      resumeThread: mockCodexResumeThread,
-    })
-  );
-  return {
-    mockDetectClaudeCode: vi.fn(),
-    mockDetectCodex: vi.fn(),
-    mockReadCodexMcpServerNames: vi.fn(async () => [] as string[]),
-    mockClaudeQuery: vi.fn(),
-    mockCodexConstructor,
-    mockCodexStartThread,
-    mockCodexResumeThread,
-    mockCodexRun,
-    mockCodexRunStreamed,
-    mockLaunchLocalCodexAppServer: vi.fn(),
-    mockRunLocalCodexAppServerTurn: vi.fn(),
-    mockResolveClaudePluginInstallPath: vi.fn(),
-  };
-});
+} = vi.hoisted(() => ({
+  mockDetectClaudeCode: vi.fn(),
+  mockDetectCodex: vi.fn(),
+  mockReadCodexMcpServerNames: vi.fn(async () => [] as string[]),
+  mockClaudeQuery: vi.fn(),
+  mockLaunchLocalCodexAppServer: vi.fn(),
+  mockRunLocalCodexAppServerTurn: vi.fn(),
+  mockResolveClaudePluginInstallPath: vi.fn(),
+}));
 
 vi.mock('../detect', () => ({
   detectClaudeCode: mockDetectClaudeCode,
@@ -97,17 +67,12 @@ vi.mock('../detect', () => ({
 
 vi.mock('../local-codex-app-server', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../local-codex-app-server')>()),
-  appServerNotificationAsCodexSdkEvent: vi.fn((notification) => notification),
   launchLocalCodexAppServer: mockLaunchLocalCodexAppServer,
   runLocalCodexAppServerTurn: mockRunLocalCodexAppServerTurn,
 }));
 
 vi.mock('@anthropic-ai/claude-agent-sdk', () => ({
   query: mockClaudeQuery,
-}));
-
-vi.mock('@openai/codex-sdk', () => ({
-  Codex: mockCodexConstructor,
 }));
 
 vi.mock('../../agent-capabilities/provider-operations', () => ({
@@ -253,16 +218,6 @@ describe('agent-sdk query transports', () => {
       authFilePresent: true,
     });
     mockResolveClaudePluginInstallPath.mockResolvedValue('/claude/plugins/feature-dev');
-    mockCodexRun.mockResolvedValue({ finalResponse: 'CODEX_OK' });
-    mockCodexRunStreamed.mockResolvedValue({
-      events: claudeMessages([
-        {
-          type: 'item.completed',
-          item: { id: 'msg-1', type: 'agent_message', text: 'CODEX_STREAM_OK' },
-        },
-        { type: 'turn.completed', usage: null },
-      ]),
-    });
     mockLaunchLocalCodexAppServer.mockResolvedValue({
       protocol: { client: ['model/list'] },
       supervisor: {
@@ -299,7 +254,7 @@ describe('agent-sdk query transports', () => {
     vi.unstubAllEnvs();
   });
 
-  it.each(['claude', 'codex-sdk', 'codex-app-server'] as const)(
+  it.each(['claude', 'codex', 'codex-interactive'] as const)(
     'fails before starting %s when filesystem protection is unavailable',
     async (route) => {
       processProtection.prepare.mockRejectedValueOnce(new Error('verified sandbox unavailable'));
@@ -311,7 +266,7 @@ describe('agent-sdk query transports', () => {
           purpose: 'chat',
           cwd: '/workspace',
           toolExposure: 'none',
-          ...(route === 'codex-app-server' ? { requestUserInput: vi.fn() } : {}),
+          ...(route === 'codex-interactive' ? { requestUserInput: vi.fn() } : {}),
         })
       ).resolves.toMatchObject({
         ok: false,
@@ -320,7 +275,6 @@ describe('agent-sdk query transports', () => {
       });
       expect(processProtection.prepare).toHaveBeenCalledOnce();
       expect(mockClaudeQuery).not.toHaveBeenCalled();
-      expect(mockCodexConstructor).not.toHaveBeenCalled();
       expect(mockLaunchLocalCodexAppServer).not.toHaveBeenCalled();
       expect(mockRunLocalCodexAppServerTurn).not.toHaveBeenCalled();
       expect(processProtection.wrap).not.toHaveBeenCalled();
@@ -362,7 +316,6 @@ describe('agent-sdk query transports', () => {
           env: { PROVIDER_RUNTIME: 'codex', DNAFORGE_TEST_CONFINED: 'true' },
         }
       );
-      expect(mockCodexConstructor).not.toHaveBeenCalled();
       expect(appServer.dispose).toHaveBeenCalledOnce();
       expect(processProtection.dispose).toHaveBeenCalledOnce();
     } finally {
@@ -434,13 +387,15 @@ describe('agent-sdk query transports', () => {
     }
   );
 
-  it('identifies a Codex account model rejection from the terminal SDK diagnostic', async () => {
+  it('identifies a Codex account model rejection from the terminal App Server diagnostic', async () => {
     const message = 'This model is not supported with a ChatGPT account.';
-    mockCodexRunStreamed.mockResolvedValue({
-      events: (async function* () {
-        yield { type: 'turn.failed', error: { message } };
-        throw new Error('Codex Exec exited with code 1: local diagnostic');
-      })(),
+    mockRunLocalCodexAppServerTurn.mockResolvedValueOnce({
+      ok: false,
+      text: '',
+      error: message,
+      failure: { reason: 'provider_rejected', stage: 'provider_stream' },
+      threadId: 'codex-app-thread',
+      turnId: 'codex-app-turn',
     });
     expect(
       await queryCodex('fixture', { purpose: 'chat', toolExposure: 'none', emitTrace: true })
@@ -462,13 +417,12 @@ describe('agent-sdk query transports', () => {
           { type: 'result', subtype: 'success', result: '' },
         ])
       );
-      mockCodexRunStreamed.mockResolvedValue({
-        events: claudeMessages([
-          ...(completed
-            ? [{ type: 'item.completed', item: { type: 'command_execution', status: 'completed' } }]
-            : []),
-          { type: 'turn.completed' },
-        ]),
+      mockRunLocalCodexAppServerTurn.mockResolvedValueOnce({
+        ok: true,
+        text: '',
+        threadId: 'codex-app-thread',
+        turnId: 'codex-app-turn',
+        ...(completed ? { completedTool: true as const } : {}),
       });
       const options = { purpose: 'chat', toolExposure: 'none', emitTrace: true } as const;
       const expected = completed
@@ -1083,15 +1037,24 @@ describe('agent-sdk query transports', () => {
         cliMcpBridge,
         abortController,
         permissionMode: 'app-supervised',
-        model: 'gpt-5-codex',
+        model: 'gpt-5.3-codex',
         modelReasoningEffort: 'high',
       })
-    ).resolves.toMatchObject({ ok: true, text: 'CODEX_OK' });
+    ).resolves.toMatchObject({ ok: true, text: 'CODEX_APP_SERVER_OK' });
 
-    expect(mockCodexConstructor).toHaveBeenCalledWith(
+    expect(mockLaunchLocalCodexAppServer).toHaveBeenCalledWith({
+      binaryPath: '/usr/local/bin/codex',
+      rootDir: '/protected/scratch',
+      spawn: expect.any(Function),
+    });
+    expect(mockRunLocalCodexAppServerTurn).toHaveBeenCalledWith(
       expect.objectContaining({
-        codexPathOverride: '/protected/runtime-wrapper',
-        env: expect.objectContaining({ DNAFORGE_TEST_CONFINED: 'true' }),
+        message: 'reason about pBR322 features',
+        cwd: '/workspace',
+        permissionMode: 'app-supervised',
+        model: 'gpt-5.3-codex',
+        effort: 'high',
+        signal: abortController.signal,
         config: expect.objectContaining({
           mcp_servers: {
             dnaforge: {
@@ -1110,19 +1073,7 @@ describe('agent-sdk query transports', () => {
         }),
       })
     );
-    expect(mockCodexStartThread).toHaveBeenCalledWith({
-      workingDirectory: '/workspace',
-      skipGitRepoCheck: true,
-      sandboxMode: 'read-only',
-      approvalPolicy: 'never',
-      networkAccessEnabled: false,
-      webSearchMode: 'disabled',
-      model: 'gpt-5-codex',
-      modelReasoningEffort: 'high',
-    });
-    expect(mockCodexRun).toHaveBeenCalledWith('reason about pBR322 features', {
-      signal: abortController.signal,
-    });
+    expect(mockRunLocalCodexAppServerTurn.mock.calls[0][0].requestUserInput).toBeUndefined();
   });
 
   it.each([false, true])(
@@ -1142,9 +1093,7 @@ describe('agent-sdk query transports', () => {
         '/usr/local/bin/codex',
         expect.objectContaining({ cwd: '/workspace' })
       );
-      const options = interactive
-        ? mockRunLocalCodexAppServerTurn.mock.calls[0][0]
-        : mockCodexConstructor.mock.calls[0][0];
+      const options = mockRunLocalCodexAppServerTurn.mock.calls[0][0];
       expect(options.config).toMatchObject({
         features: { plugins: false, apps: false },
         mcp_servers: {
@@ -1166,20 +1115,22 @@ describe('agent-sdk query transports', () => {
         toolExposure: 'none',
       })
     ).resolves.toMatchObject({ ok: true });
-    const appOptions = mockCodexConstructor.mock.calls.at(-1)?.[0];
+    const appOptions = mockRunLocalCodexAppServerTurn.mock.calls.at(-1)?.[0];
     expect(appOptions?.config).toEqual(
       expect.objectContaining({
         mcp_servers: { slack: { enabled: false }, dnaforge: { enabled: false } },
-        features: { plugins: false, apps: false },
+        features: expect.objectContaining({ plugins: false, apps: false }),
       })
     );
     mockReadCodexMcpServerNames.mockClear();
-    mockCodexConstructor.mockClear();
+    mockLaunchLocalCodexAppServer.mockClear();
+    mockRunLocalCodexAppServerTurn.mockClear();
     await expect(queryCodex('connection probe')).resolves.toMatchObject({ ok: true });
     expect(mockReadCodexMcpServerNames).not.toHaveBeenCalled();
-    expect(mockCodexConstructor).toHaveBeenCalledOnce();
-    const probeOptions = mockCodexConstructor.mock.calls.at(-1)?.[0];
-    expect(probeOptions?.config).toBeUndefined();
+    expect(mockLaunchLocalCodexAppServer).toHaveBeenCalledOnce();
+    const probeOptions = mockRunLocalCodexAppServerTurn.mock.calls.at(-1)?.[0];
+    expect(probeOptions?.config).toEqual({});
+    expect(probeOptions?.developerInstructions).toBeUndefined();
   });
 
   it('fails explicitly before a Codex app turn if effective MCP configuration cannot be read', async () => {
@@ -1195,7 +1146,7 @@ describe('agent-sdk query transports', () => {
       ok: false,
       error: expect.stringContaining('MCP configuration unavailable'),
     });
-    expect(mockCodexConstructor).not.toHaveBeenCalled();
+    expect(mockLaunchLocalCodexAppServer).not.toHaveBeenCalled();
     expect(mockRunLocalCodexAppServerTurn).not.toHaveBeenCalled();
   });
 
@@ -1228,20 +1179,19 @@ describe('agent-sdk query transports', () => {
         purpose: 'probe',
         binaryPathOverride: fakeCompanionScript,
       })
-    ).resolves.toMatchObject({ ok: true, text: 'CODEX_OK' });
-    expect(mockCodexConstructor).toHaveBeenCalledWith(
-      expect.objectContaining({ codexPathOverride: '/protected/runtime-wrapper' })
-    );
-    expect(processProtection.executable).toHaveBeenCalledWith(
-      fakeCompanionScript,
-      expect.any(Object)
+    ).resolves.toMatchObject({ ok: true, text: 'CODEX_APP_SERVER_OK' });
+    expect(mockLaunchLocalCodexAppServer).toHaveBeenCalledWith(
+      expect.objectContaining({
+        binaryPath: fakeCompanionScript,
+        spawn: expect.any(Function),
+      })
     );
     expect(processProtection.prepare).toHaveBeenCalledWith(
       expect.objectContaining({ provider: 'codex', runtimeExecutable: fakeCompanionScript })
     );
   });
 
-  it('restricts a main-bound fresh protein author and rejects SDK fallback or resume', async () => {
+  it('restricts a main-bound fresh protein author and rejects non-interactive turns or resume', async () => {
     privateProteinRenderer.mockImplementation((turnId) =>
       turnId === 'private-author' ? {} : undefined
     );
@@ -1260,7 +1210,6 @@ describe('agent-sdk query transports', () => {
         providerConversationId: 'prior-thread',
       })
     ).resolves.toMatchObject({ ok: false });
-    expect(mockCodexConstructor).not.toHaveBeenCalled();
     expect(mockLaunchLocalCodexAppServer).not.toHaveBeenCalled();
     await expect(
       queryCodex('fixed question', { ...options, requestUserInput: vi.fn() })
@@ -1320,7 +1269,6 @@ describe('agent-sdk query transports', () => {
       providerConversationId: 'codex-app-thread',
     });
 
-    expect(mockCodexConstructor).not.toHaveBeenCalled();
     expect(mockLaunchLocalCodexAppServer).toHaveBeenCalledWith({
       binaryPath: '/usr/local/bin/codex',
       rootDir: '/protected/scratch',
@@ -1417,7 +1365,6 @@ describe('agent-sdk query transports', () => {
       error: expect.stringContaining('SIDECAR_SESSION_CHANGED'),
     });
     expect(mockRunLocalCodexAppServerTurn).not.toHaveBeenCalled();
-    expect(mockCodexRun).not.toHaveBeenCalled();
     expect(dispose).toHaveBeenCalledTimes(1);
   });
 
@@ -1511,7 +1458,6 @@ describe('agent-sdk query transports', () => {
             method,
           ]);
         }
-        expect(mockCodexRun).not.toHaveBeenCalled();
         expect(dispose).toHaveBeenCalledTimes(1);
       }
     );
@@ -1575,7 +1521,6 @@ describe('agent-sdk query transports', () => {
       ).resolves.toMatchObject({ ok: false, failureReason: 'admission_rejected' });
       expect(request.mock.calls.map(([method]) => method)).toEqual(['account/read', 'config/read']);
       expect(mockRunLocalCodexAppServerTurn).not.toHaveBeenCalled();
-      expect(mockCodexConstructor).not.toHaveBeenCalled();
       expect(dispose).toHaveBeenCalledOnce();
     }
   );
@@ -1642,7 +1587,6 @@ describe('agent-sdk query transports', () => {
         });
         expect(request).not.toHaveBeenCalledWith('turn/start', expect.anything());
       }
-      expect(mockCodexConstructor).not.toHaveBeenCalled();
       expect(dispose).toHaveBeenCalledOnce();
     }
   );
@@ -1710,7 +1654,6 @@ describe('agent-sdk query transports', () => {
       providerConversationId: 'codex-app-thread',
     });
 
-    expect(mockCodexConstructor).not.toHaveBeenCalled();
     expect(mockRunLocalCodexAppServerTurn).toHaveBeenCalledWith(
       expect.objectContaining({
         message: 'answer an ordinary biology question',
@@ -1721,6 +1664,12 @@ describe('agent-sdk query transports', () => {
   });
 
   it('resumes a Codex thread with the current turn configuration and returns its opaque id', async () => {
+    mockRunLocalCodexAppServerTurn.mockResolvedValueOnce({
+      ok: true,
+      text: 'CODEX_APP_SERVER_OK',
+      threadId: 'codex-thread-existing',
+      turnId: 'codex-app-turn',
+    });
     const { queryCodex } = await import('../query');
 
     await expect(
@@ -1737,15 +1686,14 @@ describe('agent-sdk query transports', () => {
       providerConversationId: 'codex-thread-existing',
     });
 
-    expect(mockCodexStartThread).not.toHaveBeenCalled();
-    expect(mockCodexResumeThread).toHaveBeenCalledWith(
-      'codex-thread-existing',
+    expect(mockRunLocalCodexAppServerTurn).toHaveBeenCalledWith(
       expect.objectContaining({
-        workingDirectory: '/workspace',
-        sandboxMode: 'read-only',
+        message: 'follow-up only',
+        cwd: '/workspace',
+        permissionMode: 'app-supervised',
+        providerConversationId: 'codex-thread-existing',
       })
     );
-    expect(mockCodexRun).toHaveBeenCalledWith('follow-up only', undefined);
   });
 
   it('passes Claude resume and returns the provider session id', async () => {
@@ -1779,7 +1727,23 @@ describe('agent-sdk query transports', () => {
     });
   });
 
-  it('streams Codex provider-native events and extracts the final text from trace items', async () => {
+  it('streams Codex provider-native events and extracts the final text from App Server notifications', async () => {
+    mockRunLocalCodexAppServerTurn.mockImplementationOnce(async ({ onNotification }) => {
+      onNotification?.({
+        method: 'item/completed',
+        params: { item: { id: 'msg-1', type: 'agentMessage', text: 'CODEX_STREAM_OK' } },
+      });
+      onNotification?.({
+        method: 'turn/completed',
+        params: { turn: { id: 'turn-1', status: 'completed', error: null } },
+      });
+      return {
+        ok: true,
+        text: 'CODEX_STREAM_OK',
+        threadId: 'codex-app-thread',
+        turnId: 'turn-1',
+      };
+    });
     const traceSink = vi.fn();
     const { queryCodex } = await import('../query');
 
@@ -1797,8 +1761,6 @@ describe('agent-sdk query transports', () => {
       stopState: 'completed',
     });
 
-    expect(mockCodexRun).not.toHaveBeenCalled();
-    expect(mockCodexRunStreamed).toHaveBeenCalledWith('stream trace please', undefined);
     expect(traceSink).toHaveBeenCalledWith(
       expect.objectContaining({
         transport: 'codex-sdk',
@@ -1813,12 +1775,11 @@ describe('agent-sdk query transports', () => {
   });
 
   it('does not turn a nonfatal Codex diagnostic error item into a failed completed turn', async () => {
-    mockCodexRunStreamed.mockResolvedValue({
-      events: claudeMessages([
-        { type: 'thread.started', thread_id: 'thread-1' },
-        { type: 'turn.started' },
-        {
-          type: 'item.completed',
+    mockRunLocalCodexAppServerTurn.mockImplementationOnce(async ({ onNotification }) => {
+      onNotification?.({ method: 'turn/started', params: { turn: { id: 'turn-1' } } });
+      onNotification?.({
+        method: 'item/completed',
+        params: {
           item: {
             id: 'warning-1',
             type: 'error',
@@ -1826,12 +1787,21 @@ describe('agent-sdk query transports', () => {
               'Skill descriptions were shortened to fit the skills context budget. Codex can still see every skill, but some descriptions are shorter. Disable unused skills or plugins to leave more room for the rest.',
           },
         },
-        {
-          type: 'item.completed',
-          item: { id: 'msg-1', type: 'agent_message', text: 'Completed answer' },
-        },
-        { type: 'turn.completed', usage: null },
-      ]),
+      });
+      onNotification?.({
+        method: 'item/completed',
+        params: { item: { id: 'msg-1', type: 'agentMessage', text: 'Completed answer' } },
+      });
+      onNotification?.({
+        method: 'turn/completed',
+        params: { turn: { id: 'turn-1', status: 'completed', error: null } },
+      });
+      return {
+        ok: true,
+        text: 'Completed answer',
+        threadId: 'thread-1',
+        turnId: 'turn-1',
+      };
     });
 
     const traceSink = vi.fn();
@@ -1860,7 +1830,7 @@ describe('agent-sdk query transports', () => {
     );
   });
 
-  it('defaults Codex chat turns to workspace-write CLI permissions', async () => {
+  it('defaults Codex chat turns to native App Server approvals with hooks disabled', async () => {
     const { queryCodex } = await import('../query');
     await expect(
       queryCodex('native mode', {
@@ -1870,57 +1840,18 @@ describe('agent-sdk query transports', () => {
       })
     ).resolves.toMatchObject({ ok: true });
 
-    expect(mockCodexStartThread).toHaveBeenCalledWith({
-      workingDirectory: '/workspace',
-      skipGitRepoCheck: true,
-      sandboxMode: 'workspace-write',
-      approvalPolicy: 'never',
+    const turnCall = mockRunLocalCodexAppServerTurn.mock.calls[0][0];
+    expect(turnCall).toMatchObject({
+      cwd: '/workspace',
+      config: expect.objectContaining({
+        features: expect.objectContaining({
+          exec_permission_approvals: true,
+          hooks: false,
+        }),
+      }),
     });
-  });
-
-  it('installs the app-owned Codex Bash hook when shell supervision can ask', async () => {
-    const confirmDestructiveFile = vi.fn(async () => 'deny' as const);
-    const { queryCodex } = await import('../query');
-
-    await expect(
-      queryCodex('run a guarded command', {
-        purpose: 'chat',
-        cwd: '/workspace',
-        cliMcpBridge,
-        shellSupervision: 'destructive-only',
-        scratchRoot: '/app/cli-scratch',
-        userRoots: ['/workspace'],
-        confirmDestructiveFile,
-      })
-    ).resolves.toMatchObject({ ok: true });
-
-    expect(mockCodexConstructor).toHaveBeenCalledWith(
-      expect.objectContaining({
-        env: expect.objectContaining({
-          ELECTRON_RUN_AS_NODE: '1',
-          DNAFORGE_AGENT_PERMISSION_URL: expect.stringMatching(
-            /^http:\/\/127\.0\.0\.1:\d+\/pre-tool-use$/
-          ),
-          DNAFORGE_AGENT_PERMISSION_TOKEN: expect.any(String),
-        }),
-        config: expect.objectContaining({
-          features: { hooks: true, plugins: false, apps: false },
-          hooks: expect.objectContaining({
-            PreToolUse: [
-              expect.objectContaining({
-                matcher: '^Bash$',
-                hooks: [
-                  expect.objectContaining({
-                    type: 'command',
-                    command: expect.stringMatching(/dnaforge-codex-hook-.*pre-tool-use\.cjs/),
-                  }),
-                ],
-              }),
-            ],
-          }),
-        }),
-      })
-    );
+    expect(turnCall.permissionMode).toBeUndefined();
+    expect(turnCall.permissions).toBeUndefined();
   });
 
   it('fails visibly instead of silently substituting an unsupported Codex model', async () => {
@@ -1934,12 +1865,25 @@ describe('agent-sdk query transports', () => {
       })
     ).resolves.toMatchObject({
       ok: false,
+      failureReason: 'admission_rejected',
+      error: expect.stringContaining('gpt-5-codex'),
+    });
+    expect(mockRunLocalCodexAppServerTurn).not.toHaveBeenCalled();
+
+    mockLaunchLocalCodexAppServer.mockClear();
+    await expect(
+      queryCodex('probe unsupported model', {
+        purpose: 'probe',
+        model: 'gpt-5-codex',
+      })
+    ).resolves.toMatchObject({
+      ok: false,
+      failureReason: 'admission_rejected',
       error: expect.stringContaining(
         'The selected Codex model "gpt-5-codex" is not available with ChatGPT-account authentication'
       ),
     });
-
-    expect(mockCodexStartThread).not.toHaveBeenCalled();
+    expect(mockLaunchLocalCodexAppServer).not.toHaveBeenCalled();
   });
 
   it('starts ordinary auto-exposure chat turns when the CLI bridge is unavailable', async () => {
@@ -1948,7 +1892,7 @@ describe('agent-sdk query transports', () => {
 
     await expect(queryCodex('what is two plus two?', { purpose: 'chat' })).resolves.toMatchObject({
       ok: true,
-      text: 'CODEX_OK',
+      text: 'CODEX_APP_SERVER_OK',
     });
     await expect(
       queryClaudeCode('what is two plus two?', { purpose: 'chat' })
@@ -1956,7 +1900,7 @@ describe('agent-sdk query transports', () => {
       ok: true,
       text: 'four',
     });
-    expect(mockCodexConstructor).toHaveBeenCalled();
+    expect(mockLaunchLocalCodexAppServer).toHaveBeenCalled();
     expect(mockClaudeQuery).toHaveBeenCalled();
   });
 
@@ -1998,7 +1942,7 @@ describe('agent-sdk query transports', () => {
       ok: false,
       error: expect.stringContaining('DNAForge CLI tool bridge is not available'),
     });
-    expect(mockCodexConstructor).not.toHaveBeenCalled();
+    expect(mockLaunchLocalCodexAppServer).not.toHaveBeenCalled();
   });
 
   it('omits the MCP server entirely for explicit tool-free turns', async () => {
@@ -2062,11 +2006,9 @@ describe('agent-sdk query transports', () => {
       'Prefer short paragraphs.'
     );
     await queryCodex('hello', options);
-    expect(mockCodexConstructor).toHaveBeenCalledWith(
+    expect(mockRunLocalCodexAppServerTurn).toHaveBeenCalledWith(
       expect.objectContaining({
-        config: expect.objectContaining({
-          developer_instructions: expect.stringContaining('Prefer short paragraphs.'),
-        }),
+        developerInstructions: expect.stringContaining('Prefer short paragraphs.'),
       })
     );
   });
@@ -2087,7 +2029,7 @@ describe('agent-sdk query transports', () => {
 
     const claudePrompt = mockClaudeQuery.mock.calls[0][0].options.systemPrompt.append as string;
     const codexPrompt =
-      mockCodexConstructor.mock.calls[0]?.[0]?.config?.developer_instructions ?? '';
+      mockRunLocalCodexAppServerTurn.mock.calls[0]?.[0]?.developerInstructions ?? '';
     for (const prompt of [claudePrompt, codexPrompt]) {
       expect(prompt.indexOf(DNAFORGE_CLI_SYSTEM_PROMPT)).toBe(0);
       expect(prompt.indexOf('User-configured additional instructions:')).toBeGreaterThan(
@@ -2129,7 +2071,7 @@ describe('agent-sdk query transports', () => {
     expect(options.systemPrompt).toBeUndefined();
   });
 
-  it('injects the DNAForge system prompt into Codex chat turns as developer_instructions (UNIT A6)', async () => {
+  it('injects the DNAForge system prompt into Codex chat turns as developerInstructions (UNIT A6)', async () => {
     const { DNAFORGE_CLI_SYSTEM_PROMPT, queryCodex } = await import('../query');
     await expect(
       queryCodex('what is this sequence?', {
@@ -2139,10 +2081,10 @@ describe('agent-sdk query transports', () => {
       })
     ).resolves.toMatchObject({ ok: true });
 
-    expect(mockCodexConstructor).toHaveBeenCalledWith(
+    expect(mockRunLocalCodexAppServerTurn).toHaveBeenCalledWith(
       expect.objectContaining({
+        developerInstructions: DNAFORGE_CLI_SYSTEM_PROMPT,
         config: expect.objectContaining({
-          developer_instructions: DNAFORGE_CLI_SYSTEM_PROMPT,
           mcp_servers: expect.objectContaining({ dnaforge: expect.anything() }),
         }),
       })
@@ -2179,21 +2121,20 @@ describe('agent-sdk query transports', () => {
       })
     ).resolves.toMatchObject({ ok: true });
 
-    const config = mockCodexConstructor.mock.calls.at(-1)?.[0]?.config;
-    expect(config?.developer_instructions).not.toContain('Before writing ANY assistant prose');
-    expect(config?.developer_instructions).not.toContain(
-      'even when the user asks a general question'
-    );
+    const developerInstructions =
+      mockRunLocalCodexAppServerTurn.mock.calls.at(-1)?.[0]?.developerInstructions;
+    expect(developerInstructions).not.toContain('Before writing ANY assistant prose');
+    expect(developerInstructions).not.toContain('even when the user asks a general question');
   });
 
-  it('does not attach developer_instructions to Codex probe turns (UNIT A6)', async () => {
+  it('does not attach developerInstructions to Codex probe turns (UNIT A6)', async () => {
     const { queryCodex } = await import('../query');
     await expect(queryCodex('probe')).resolves.toMatchObject({ ok: true });
 
-    expect(mockCodexConstructor).toHaveBeenCalledTimes(1);
-    expect(mockCodexConstructor).not.toHaveBeenCalledWith(
-      expect.objectContaining({ config: expect.anything() })
-    );
+    expect(mockLaunchLocalCodexAppServer).toHaveBeenCalledTimes(1);
+    const turnOptions = mockRunLocalCodexAppServerTurn.mock.calls[0]?.[0];
+    expect(turnOptions?.config).toEqual({});
+    expect(turnOptions?.developerInstructions).toBeUndefined();
   });
 
   it.each(['Claude', 'Codex'])(
@@ -2219,7 +2160,7 @@ describe('agent-sdk query transports', () => {
 
   it('returns a stopped result when Codex aborts the underlying child process', async () => {
     const abortController = new AbortController();
-    mockCodexRun.mockImplementation(async () => {
+    mockRunLocalCodexAppServerTurn.mockImplementationOnce(async () => {
       abortController.abort();
       const err = new Error('The operation was aborted');
       err.name = 'AbortError';

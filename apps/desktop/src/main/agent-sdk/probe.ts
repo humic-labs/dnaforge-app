@@ -60,7 +60,6 @@ export interface ProviderProbeVersions {
 export type PackageVersionResolver = (packageName: string) => Promise<string | null>;
 
 const PROVIDER_PACKAGE_NAMES = {
-  codex: '@openai/codex-sdk',
   claude: '@anthropic-ai/claude-agent-sdk',
 } as const;
 
@@ -255,11 +254,8 @@ async function defaultPackageVersionResolver(packageName: string): Promise<strin
 export async function getProviderSdkVersions(
   resolvePackageVersion: PackageVersionResolver = defaultPackageVersionResolver
 ): Promise<Pick<ProviderProbeVersions, 'codexSdkVersion' | 'claudeSdkVersion'>> {
-  const [codexSdkVersion, claudeSdkVersion] = await Promise.all([
-    resolvePackageVersion(PROVIDER_PACKAGE_NAMES.codex),
-    resolvePackageVersion(PROVIDER_PACKAGE_NAMES.claude),
-  ]);
-  return { codexSdkVersion, claudeSdkVersion };
+  const claudeSdkVersion = await resolvePackageVersion(PROVIDER_PACKAGE_NAMES.claude);
+  return { codexSdkVersion: null, claudeSdkVersion };
 }
 
 export async function getCliVersion(

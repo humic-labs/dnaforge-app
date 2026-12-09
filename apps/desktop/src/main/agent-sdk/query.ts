@@ -11,13 +11,7 @@ import {
   type AgentProcessConfinement,
 } from './agent-process-confinement';
 import type { NativeTurnFailure } from '../../shared/native-turn-failure';
-import {
-  claudeTurnError,
-  codexCompletedTool,
-  codexProviderError,
-  codexTurnError,
-  nativeProviderError,
-} from './native-provider-error';
+import { claudeTurnError, codexProviderError, nativeProviderError } from './native-provider-error';
 import { spawn } from 'node:child_process';
 import { pathExists } from './cli-presence';
 import { proteinExperimentRendererForTurn } from '../protein-experiment-workers';
@@ -26,7 +20,6 @@ import {
   buildCliMcpServerLaunch,
   buildCodexMcpConfig,
   buildCodexMcpIsolationConfig,
-  CODEX_APP_MCP_FEATURES,
   DNAFORGE_MCP_TOOL_PREFIX,
   type CliMcpServerLaunch,
   isDnaForgeMcpTool,
@@ -43,10 +36,6 @@ import {
   type ProviderTraceEvent,
 } from './trace-adapter';
 import { createDestructiveFilePreToolUseHook } from './destructive-file-guard';
-import {
-  createCodexPermissionHookBridge,
-  type CodexPermissionHookBridge,
-} from './codex-permission-hook-bridge';
 import type { DestructiveFileConfirmRequest } from '../../shared/agent-confirm-types';
 import type { PermissionMode } from '@anthropic-ai/claude-agent-sdk';
 import type { RequestAgentUserInput } from './agent-user-input-adapters';
@@ -57,7 +46,6 @@ import type {
 } from '../../shared/agent-runtime-ipc';
 import {
   claudeSessionPermissionMode,
-  codexProfile,
   dnaforgeSupervision,
   type ResolvedAgentPermissions,
 } from '../../shared/agent-permissions';
@@ -914,7 +902,7 @@ export async function queryCodex(prompt: string, options: QueryOptions = {}): Pr
       ok: false,
       text: '',
       error:
-        'Fresh protein authors require a live private job, a new interactive Codex thread and the scoped DNAForge bridge. SDK fallback and prior threads are unavailable.',
+        'Fresh protein authors require a live private job, a new interactive Codex thread and the scoped DNAForge bridge. Non-interactive turns and prior threads are unavailable.',
       durationMs: Date.now() - start,
     };
   }
@@ -946,10 +934,6 @@ export async function queryCodex(prompt: string, options: QueryOptions = {}): Pr
     };
   }
 
-  let stage: NativeTurnFailure['stage'] = 'provider_start';
-  let streamedFailure: { failure: NativeTurnFailure; error: string } | undefined;
-  let completedTool = false;
-  let codexPermissionBridge: CodexPermissionHookBridge | null = null;
   let confinement: AgentProcessConfinement | null = null;
   try {
     confinement = await prepareManagedAgentProcessConfinement({
@@ -988,10 +972,9 @@ export async function queryCodex(prompt: string, options: QueryOptions = {}): Pr
       );
       if (failed) return failed;
     }
-    const { model: modelOverride, ignored: ignoredModelOverride } =
-      isChat && options.requestUserInput
-        ? { model: cleanModelOverride(options.model), ignored: undefined }
-        : resolveCodexModelOverride(options.model, detection.authMode);
+    const { model: modelOverride, ignored: ignoredModelOverride } = isChat
+      ? { model: cleanModelOverride(options.model), ignored: undefined }
+      : resolveCodexModelOverride(options.model, detection.authMode);
     if (ignoredModelOverride) {
       return {
         transport: 'codex-sdk',
@@ -1032,23 +1015,23 @@ export async function queryCodex(prompt: string, options: QueryOptions = {}): Pr
         : buildCodexMcpIsolationConfig(inheritedMcpServerNames)
       : {};
 
-    if (isChat && options.requestUserInput) {
-      const appServer = await launchLocalCodexAppServer({
-        binaryPath,
-        rootDir: options.scratchRoot ?? process.cwd(),
-        spawn: (command, args, launchOptions) => {
-          const invocation = confinement!.wrap(command, args, launchOptions.env);
-          return spawn(invocation.command, invocation.args, {
-            ...launchOptions,
-            env: invocation.env,
-          });
-        },
-        ...(molecularTrialAuthor ? { molecularTrialAuthor: true as const } : {}),
-      });
-      try {
-        const cwd = options.cwd ?? process.cwd();
-        const request = (method: string, params: unknown) =>
-          appServer.supervisor.request(method, params);
+    const appServer = await launchLocalCodexAppServer({
+      binaryPath,
+      rootDir: options.scratchRoot ?? process.cwd(),
+      spawn: (command, args, launchOptions) => {
+        const invocation = confinement!.wrap(command, args, launchOptions.env);
+        return spawn(invocation.command, invocation.args, {
+          ...launchOptions,
+          env: invocation.env,
+        });
+      },
+      ...(molecularTrialAuthor ? { molecularTrialAuthor: true as const } : {}),
+    });
+    try {
+      const cwd = options.cwd ?? process.cwd();
+      const request = (method: string, params: unknown) =>
+        appServer.supervisor.request(method, params);
+      if (isChat) {
         if (
           options.requireCodexChatGptDefault &&
           !(await isCodexChatGptDefault({ request }, cwd))
@@ -1099,307 +1082,159 @@ export async function queryCodex(prompt: string, options: QueryOptions = {}): Pr
             stopState: 'failed',
           };
         }
-        const traceAdapter = new CodexTraceAdapter({ sdkVersion: null, cliVersion: null });
-        const traceEvents: ProviderTraceEvent[] = [];
-        let traceSequence = 0;
-        const result = await runLocalCodexAppServerTurn({
-          transport: {
-            request: async (method, params) => {
-              if (
-                method === 'turn/start' &&
-                options.requireCodexChatGptDefault &&
-                !(await isCodexChatGptDefault({ request }, cwd))
-              ) {
-                throw new Error(fallbackError);
-              }
-              if (
-                method === 'thread/start' ||
-                method === 'thread/resume' ||
-                method === 'turn/start'
-              ) {
-                mcpLaunch?.assertCurrent?.();
-              }
-              const response = await request(method, params);
-              if (
-                method === 'thread/start' &&
-                options.requireCodexChatGptDefault &&
-                !isDefaultCodexThread(response)
-              ) {
-                throw new Error(fallbackError);
-              }
-              return response;
-            },
-            onNotification: (listener) => appServer.supervisor.setNotificationListener(listener),
-            onServerRequest: (listener) => appServer.supervisor.setServerRequestHandler(listener),
-            onExit: (listener) =>
-              appServer.supervisor.onExit(() => listener(appServer.supervisor.terminationReason)),
-            interrupt: () => appServer.supervisor.interrupt(),
-          },
-          message: prompt,
-          cwd,
-          ...(options.writableRoots?.length ? { writableRoots: [...options.writableRoots] } : {}),
-          conversationId: options.conversationId ?? null,
-          ...((options.permissionMode ?? 'native-cli') === 'native-cli' && options.permissions
-            ? { permissions: options.permissions }
-            : {}),
-          approvalMemory: options.approvalMemory ?? null,
-          approvalRoots: options.approvalRoots ?? [],
-          ...(options.providerConversationId
-            ? { providerConversationId: options.providerConversationId }
-            : {}),
-          ...(modelOverride ? { model: modelOverride } : {}),
-          ...(effortOverride ? { effort: effortOverride } : {}),
-          ...(options.modelServiceTier ? { serviceTier: options.modelServiceTier } : {}),
-          ...(codexPersonality ? { personality: codexPersonality } : {}),
-          config: {
-            ...codexMcpConfig,
-            ...(uniqueNativeSkillIds(options.disabledNativeSkillIds).length > 0
-              ? {
-                  skills: {
-                    config: uniqueNativeSkillIds(options.disabledNativeSkillIds).map((name) => ({
-                      name,
-                      enabled: false,
-                    })),
-                  },
-                }
-              : {}),
-            features: {
-              default_mode_request_user_input: true,
-              exec_permission_approvals: true,
-              apps: false,
-              enable_mcp_apps: false,
-              hooks: false,
-              memories: false,
-              external_agent_memory_import: false,
-              plugins: false,
-              recommended_plugins: false,
-              remote_plugin: false,
-              plugin_sharing: false,
-              computer_use: false,
-              browser_use: false,
-              in_app_browser: false,
-            },
-          },
-          developerInstructions: cliSystemPrompt(options, Boolean(mcpLaunch)),
-          requiredMcpTools: discoveredMcpTools,
-          requestUserInput: options.requestUserInput,
-          ...(molecularTrialAuthor ? { molecularTrialAuthor: true as const } : {}),
-          signal: options.abortController?.signal ?? new AbortController().signal,
-          ...(options.emitTrace
-            ? {
-                onNotification: (notification: { method: string; params: unknown }) => {
-                  traceSequence = emitTraceEvent(
-                    traceAdapter,
-                    appServerNotificationAsCodexSdkEvent(notification),
-                    traceSequence,
-                    traceEvents,
-                    options.traceSink
-                  );
-                },
-              }
-            : {}),
-        });
-        providerConversationId = result.threadId;
-        if (
-          result.failure?.reason === 'provider_cancelled' &&
-          !options.abortController?.signal.aborted
-        ) {
-          return {
-            transport: 'codex-sdk',
-            ok: false,
-            text: '',
-            error: result.error,
-            failure: result.failure,
-            durationMs: Date.now() - start,
-            stopState: 'cancelled',
-            providerConversationId,
-          };
-        }
-        if (options.abortController?.signal.aborted || result.error === 'Stop requested.') {
-          return stoppedResult('codex-sdk', start, providerConversationId);
-        }
-        if (!result.ok) {
-          return {
-            transport: 'codex-sdk',
-            ok: false,
-            text: '',
-            error: result.error ?? 'The Codex turn failed.',
-            failure: result.failure ?? codexProviderError(result.error, 'provider_stream'),
-            ...(result.providerInputLimit ? { providerInputLimit: result.providerInputLimit } : {}),
-            durationMs: Date.now() - start,
-            stopState: 'failed',
-            providerConversationId,
-          };
-        }
-        if (!result.text.trim() && !result.completedTool)
-          return noResponseResult('codex-sdk', start, providerConversationId);
-        return {
-          transport: 'codex-sdk',
-          ok: true,
-          text: result.text || '(no text)',
-          confirmedFinalReply: result.confirmedFinalReply,
-          durationMs: Date.now() - start,
-          stopState: 'completed',
-          providerConversationId,
-        };
-      } finally {
-        await appServer.dispose();
       }
-    }
-
-    const { Codex } = await import('@openai/codex-sdk');
-    const permissionMode = options.permissionMode ?? 'native-cli';
-    const shellGuardHook =
-      permissionMode === 'native-cli' &&
-      (options.shellSupervision ?? 'always') !== 'auto' &&
-      options.confirmDestructiveFile &&
-      options.scratchRoot
-        ? createDestructiveFilePreToolUseHook({
-            cwd: options.cwd ?? null,
-            userRoots: options.userRoots ?? [],
-            scratchRoot: options.scratchRoot,
-            shellSupervision: options.shellSupervision ?? 'always',
-            conversationId: options.conversationId ?? null,
-            approvalMemory: options.approvalMemory ?? null,
-            approvalRoots: options.approvalRoots ?? [],
-            onStop: () => options.abortController?.abort(),
-            confirmDestructiveFile: options.confirmDestructiveFile,
-          })
-        : null;
-    if (shellGuardHook) {
-      codexPermissionBridge = await createCodexPermissionHookBridge({
-        codexPath: binaryPath,
-        baseEnv: codexCliEnv(),
-        preToolUse: (input) => shellGuardHook(input),
-      });
-    }
-
-    const codexConfig = {
-      ...codexMcpConfig,
-      ...(isChat ? { developer_instructions: cliSystemPrompt(options, Boolean(mcpLaunch)) } : {}),
-      ...(codexPermissionBridge?.config ?? {}),
-      ...(isChat
-        ? { features: { ...codexPermissionBridge?.config.features, ...CODEX_APP_MCP_FEATURES } }
-        : {}),
-      ...(isChat && permissionMode === 'native-cli' && options.permissions
-        ? { default_permissions: codexProfile(options.permissions.codex) }
-        : {}),
-    };
-    const sdkEffortOverride =
-      effortOverride === 'minimal' ||
-      effortOverride === 'low' ||
-      effortOverride === 'medium' ||
-      effortOverride === 'high' ||
-      effortOverride === 'xhigh'
-        ? effortOverride
-        : undefined;
-
-    const confinedExecutable = confinement.executable(
-      codexPermissionBridge?.codexPath ?? binaryPath,
-      codexPermissionBridge?.env ?? codexCliEnv()
-    );
-    const codex = new Codex({
-      codexPathOverride: confinedExecutable.path,
-      env: confinedExecutable.env as Record<string, string>,
-      ...(Object.keys(codexConfig).length > 0 ? { config: codexConfig } : {}),
-    });
-    const threadOptions =
-      isChat && options.cwd
-        ? permissionMode === 'native-cli'
-          ? {
-              workingDirectory: options.cwd,
-              skipGitRepoCheck: true,
-              ...(options.permissions ? {} : { sandboxMode: 'workspace-write' as const }),
-              approvalPolicy: 'never' as const,
-              ...(options.writableRoots?.length
-                ? { additionalDirectories: [...options.writableRoots] }
-                : {}),
-              ...(modelOverride ? { model: modelOverride } : {}),
-              ...(sdkEffortOverride ? { modelReasoningEffort: sdkEffortOverride } : {}),
-            }
-          : {
-              workingDirectory: options.cwd,
-              skipGitRepoCheck: true,
-              sandboxMode: 'read-only' as const,
-              approvalPolicy: 'never' as const,
-              networkAccessEnabled: false,
-              webSearchMode: 'disabled' as const,
-              ...(modelOverride ? { model: modelOverride } : {}),
-              ...(sdkEffortOverride ? { modelReasoningEffort: sdkEffortOverride } : {}),
-            }
-        : undefined;
-    const thread = options.providerConversationId
-      ? codex.resumeThread(options.providerConversationId, threadOptions)
-      : codex.startThread(threadOptions);
-    const turnOptions = options.abortController
-      ? { signal: options.abortController.signal }
-      : undefined;
-    const traceEvents: ProviderTraceEvent[] = [];
-    let result: unknown;
-    mcpLaunch?.assertCurrent?.();
-    if (options.emitTrace) {
       const traceAdapter = new CodexTraceAdapter({ sdkVersion: null, cliVersion: null });
+      const traceEvents: ProviderTraceEvent[] = [];
       let traceSequence = 0;
-      const streamed = await thread.runStreamed(prompt, turnOptions);
-      for await (const event of streamed.events) {
-        stage = 'provider_stream';
-        if (event.type === 'turn.failed') {
-          streamedFailure = { failure: codexTurnError(event.error), error: event.error.message };
-        } else if (event.type === 'turn.completed') {
-          streamedFailure = undefined;
-        }
-        if (event.type === 'item.completed') completedTool ||= codexCompletedTool(event.item);
-        traceSequence = emitTraceEvent(
-          traceAdapter,
-          event,
-          traceSequence,
-          traceEvents,
-          options.traceSink
-        );
-      }
-      providerConversationId = thread.id ?? providerConversationId;
-      const failed = failedTraceEvent(traceEvents);
-      if (failed) {
+      const permissionMode = options.permissionMode ?? 'native-cli';
+      const result = await runLocalCodexAppServerTurn({
+        transport: {
+          request: async (method, params) => {
+            if (
+              method === 'turn/start' &&
+              options.requireCodexChatGptDefault &&
+              !(await isCodexChatGptDefault({ request }, cwd))
+            ) {
+              throw new Error(fallbackError);
+            }
+            if (
+              method === 'thread/start' ||
+              method === 'thread/resume' ||
+              method === 'turn/start'
+            ) {
+              mcpLaunch?.assertCurrent?.();
+            }
+            const response = await request(method, params);
+            if (
+              method === 'thread/start' &&
+              options.requireCodexChatGptDefault &&
+              !isDefaultCodexThread(response)
+            ) {
+              throw new Error(fallbackError);
+            }
+            return response;
+          },
+          onNotification: (listener) => appServer.supervisor.setNotificationListener(listener),
+          onServerRequest: (listener) => appServer.supervisor.setServerRequestHandler(listener),
+          onExit: (listener) =>
+            appServer.supervisor.onExit(() => listener(appServer.supervisor.terminationReason)),
+          interrupt: () => appServer.supervisor.interrupt(),
+        },
+        message: prompt,
+        cwd,
+        ...(options.writableRoots?.length ? { writableRoots: [...options.writableRoots] } : {}),
+        conversationId: options.conversationId ?? null,
+        ...(isChat && permissionMode === 'app-supervised'
+          ? { permissionMode: 'app-supervised' as const }
+          : {}),
+        ...(permissionMode === 'native-cli' && options.permissions
+          ? { permissions: options.permissions }
+          : {}),
+        approvalMemory: options.approvalMemory ?? null,
+        approvalRoots: options.approvalRoots ?? [],
+        ...(options.providerConversationId
+          ? { providerConversationId: options.providerConversationId }
+          : {}),
+        ...(modelOverride ? { model: modelOverride } : {}),
+        ...(effortOverride ? { effort: effortOverride } : {}),
+        ...(options.modelServiceTier ? { serviceTier: options.modelServiceTier } : {}),
+        ...(codexPersonality ? { personality: codexPersonality } : {}),
+        config: isChat
+          ? {
+              ...codexMcpConfig,
+              ...(uniqueNativeSkillIds(options.disabledNativeSkillIds).length > 0
+                ? {
+                    skills: {
+                      config: uniqueNativeSkillIds(options.disabledNativeSkillIds).map((name) => ({
+                        name,
+                        enabled: false,
+                      })),
+                    },
+                  }
+                : {}),
+              features: {
+                default_mode_request_user_input: true,
+                exec_permission_approvals: true,
+                apps: false,
+                enable_mcp_apps: false,
+                hooks: false,
+                memories: false,
+                external_agent_memory_import: false,
+                plugins: false,
+                recommended_plugins: false,
+                remote_plugin: false,
+                plugin_sharing: false,
+                computer_use: false,
+                browser_use: false,
+                in_app_browser: false,
+              },
+            }
+          : {},
+        ...(isChat ? { developerInstructions: cliSystemPrompt(options, Boolean(mcpLaunch)) } : {}),
+        requiredMcpTools: discoveredMcpTools,
+        ...(options.requestUserInput ? { requestUserInput: options.requestUserInput } : {}),
+        ...(molecularTrialAuthor ? { molecularTrialAuthor: true as const } : {}),
+        signal: options.abortController?.signal ?? new AbortController().signal,
+        ...(options.emitTrace
+          ? {
+              onNotification: (notification: { method: string; params: unknown }) => {
+                traceSequence = emitTraceEvent(
+                  traceAdapter,
+                  appServerNotificationAsCodexSdkEvent(notification),
+                  traceSequence,
+                  traceEvents,
+                  options.traceSink
+                );
+              },
+            }
+          : {}),
+      });
+      providerConversationId = result.threadId;
+      if (
+        result.failure?.reason === 'provider_cancelled' &&
+        !options.abortController?.signal.aborted
+      ) {
         return {
           transport: 'codex-sdk',
           ok: false,
           text: '',
-          error: streamedFailure?.error ?? failed.display.text ?? failed.display.title,
-          failure: streamedFailure?.failure ?? codexProviderError(failed.diagnostic, stage),
-          ...(isProviderContextError(failed.diagnostic)
-            ? { providerInputLimit: 'context-window' as const }
-            : {}),
+          error: result.error,
+          failure: result.failure,
           durationMs: Date.now() - start,
-          stopState: 'failed',
-          ...(providerConversationId ? { providerConversationId } : {}),
+          stopState: 'cancelled',
+          providerConversationId,
         };
       }
-      result = { finalResponse: traceAdapter.extractFinalText(traceEvents) };
-    } else {
-      const turn = await thread.run(prompt, turnOptions);
-      completedTool = turn.items?.some(codexCompletedTool) ?? false;
-      result = turn;
-      providerConversationId = thread.id ?? providerConversationId;
+      if (options.abortController?.signal.aborted || result.error === 'Stop requested.') {
+        return stoppedResult('codex-sdk', start, providerConversationId);
+      }
+      if (!result.ok) {
+        return {
+          transport: 'codex-sdk',
+          ok: false,
+          text: '',
+          error: result.error ?? 'The Codex turn failed.',
+          failure: result.failure ?? codexProviderError(result.error, 'provider_stream'),
+          ...(result.providerInputLimit ? { providerInputLimit: result.providerInputLimit } : {}),
+          durationMs: Date.now() - start,
+          stopState: 'failed',
+          providerConversationId,
+        };
+      }
+      if (isChat && !result.text.trim() && !result.completedTool)
+        return noResponseResult('codex-sdk', start, providerConversationId);
+      return {
+        transport: 'codex-sdk',
+        ok: true,
+        text: result.text || '(no text)',
+        confirmedFinalReply: result.confirmedFinalReply,
+        durationMs: Date.now() - start,
+        stopState: 'completed',
+        providerConversationId,
+      };
+    } finally {
+      await appServer.dispose();
     }
-    if (options.abortController?.signal.aborted) {
-      return stoppedResult('codex-sdk', start, providerConversationId);
-    }
-    const text =
-      typeof result === 'string'
-        ? result
-        : typeof (result as { finalResponse?: unknown }).finalResponse === 'string'
-          ? (result as { finalResponse: string }).finalResponse
-          : JSON.stringify(result);
-    if (isChat && !text.trim() && !completedTool)
-      return noResponseResult('codex-sdk', start, providerConversationId);
-    return {
-      transport: 'codex-sdk',
-      ok: true,
-      text: text.trim() || '(no text)',
-      durationMs: Date.now() - start,
-      stopState: 'completed',
-      ...(providerConversationId ? { providerConversationId } : {}),
-    };
   } catch (err) {
     if (options.abortController?.signal.aborted) {
       return stoppedResult('codex-sdk', start, providerConversationId);
@@ -1408,8 +1243,8 @@ export async function queryCodex(prompt: string, options: QueryOptions = {}): Pr
       transport: 'codex-sdk',
       ok: false,
       text: '',
-      error: streamedFailure?.error ?? (err instanceof Error ? err.message : String(err)),
-      failure: streamedFailure?.failure ?? codexProviderError(err, stage),
+      error: err instanceof Error ? err.message : String(err),
+      failure: codexProviderError(err, 'provider_start'),
       durationMs: Date.now() - start,
       ...(err instanceof AppServerSupervisorError && err.inputTooLarge
         ? { providerInputLimit: 'request-size' as const }
@@ -1420,10 +1255,6 @@ export async function queryCodex(prompt: string, options: QueryOptions = {}): Pr
       ...(providerConversationId ? { providerConversationId } : {}),
     };
   } finally {
-    try {
-      await codexPermissionBridge?.close();
-    } finally {
-      confinement?.dispose();
-    }
+    confinement?.dispose();
   }
 }
