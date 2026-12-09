@@ -40,10 +40,9 @@ import type {
 } from '@waypoint/genome-renderer';
 import type { CutSite, Primer } from '@waypoint/genome-renderer';
 import {
-  INITIAL_PORTAL_WIDTH_STABILITY,
-  samplePortalReattachWidth,
-  type PortalWidthStability,
-} from './portal-reattach-width-stability';
+  createPortalWidthSampler,
+  TAB_PORTAL_HOST_ATTACHED_EVENT,
+} from '@waypoint/platform/tab-portal';
 import type { PixiMapHandle, UsePixiMapOptions } from './types';
 
 type PixiMapRenderer = {
@@ -91,8 +90,6 @@ import {
   retainPixiApplication,
   type PixiApplicationProfile,
 } from './pixi-application-retention';
-
-const TAB_PORTAL_HOST_ATTACHED_EVENT = 'waypoint:tab-portal-host-attached';
 
 function cloneAnnotationSearchFocusFeature(feature: Feature | null | undefined): Feature | null {
   if (!feature) return null;
@@ -812,9 +809,7 @@ function usePixiMapImpl(options: PixiMapImplOptions): UsePixiMapResult {
     const reusesPixiApplications =
       options.rendererKind === 'indexed' || hiddenMapIdlePolicy !== 'short-timeout';
 
-    let portalResizeSettling = false;
-    let portalResizeStability: PortalWidthStability = INITIAL_PORTAL_WIDTH_STABILITY;
-    let portalSettleRafId: number | null = null;
+    const portalWidth = createPortalWidthSampler();
 
     const isCurrentPixiApp = (target: Application) => {
       return app === target && !isPixiApplicationDestroyed(target);
@@ -1132,7 +1127,7 @@ function usePixiMapImpl(options: PixiMapImplOptions): UsePixiMapResult {
     const resizeCallbackAuthority = createDisposableCallbackAuthority<
       Parameters<ResizeObserverCallback>
     >(([entry] = []) => {
-      if (portalResizeSettling) return;
+      if (portalWidth.settling) return;
       if (entry && (entry.contentRect.width <= 0 || entry.contentRect.height <= 0)) return;
       if (app && initLifecycle === 'ready') {
         resumeLiveApp('container-resize-observer');
@@ -1164,31 +1159,16 @@ function usePixiMapImpl(options: PixiMapImplOptions): UsePixiMapResult {
         requestInit();
       }
 
-      portalResizeSettling = true;
-      portalResizeStability = INITIAL_PORTAL_WIDTH_STABILITY;
-      if (portalSettleRafId !== null) cancelAnimationFrame(portalSettleRafId);
-      const sampleSettledWidth = () => {
-        if (destroyed || !container.isConnected) {
-          portalSettleRafId = null;
-          return;
+      portalWidth.start(
+        () => {
+          if (destroyed || !container.isConnected) return null;
+          const size = measureContainerSize();
+          return size.height > 0 ? size.width : 0;
+        },
+        () => {
+          if (!resumeLiveApp('tab-portal-host-settled')) requestInit();
         }
-        const size = measureContainerSize();
-        const result = samplePortalReattachWidth(
-          portalResizeStability,
-          size.height > 0 ? size.width : 0
-        );
-        portalResizeStability = result.state;
-        if (!result.settled) {
-          portalSettleRafId = requestAnimationFrame(sampleSettledWidth);
-          return;
-        }
-        portalResizeSettling = false;
-        portalSettleRafId = null;
-        if (!resumeLiveApp('tab-portal-host-settled')) {
-          requestInit();
-        }
-      };
-      portalSettleRafId = requestAnimationFrame(sampleSettledWidth);
+      );
     };
     window.addEventListener(TAB_PORTAL_HOST_ATTACHED_EVENT, handlePortalHostAttached);
 
@@ -1600,12 +1580,7 @@ function usePixiMapImpl(options: PixiMapImplOptions): UsePixiMapResult {
       resizeCallbackAuthority.dispose();
       io.disconnect();
       ro?.disconnect();
-      if (portalSettleRafId !== null) {
-        cancelAnimationFrame(portalSettleRafId);
-        portalSettleRafId = null;
-      }
-      portalResizeSettling = false;
-      portalResizeStability = INITIAL_PORTAL_WIDTH_STABILITY;
+      portalWidth.cancel();
       if (hideTimer !== null) {
         clearTimeout(hideTimer);
         hideTimer = null;

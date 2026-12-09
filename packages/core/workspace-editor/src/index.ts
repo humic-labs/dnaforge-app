@@ -142,11 +142,11 @@ export {
   INITIAL_PORTAL_WIDTH_STABILITY,
   PORTAL_REATTACH_STABLE_WIDTH_SAMPLES,
   samplePortalReattachWidth,
-} from './portal-reattach-width-stability';
+} from '@waypoint/platform/tab-portal';
 export type {
   PortalWidthStability,
   PortalWidthStabilityResult,
-} from './portal-reattach-width-stability';
+} from '@waypoint/platform/tab-portal';
 
 export { SequenceScrollbar } from './SequenceScrollbar';
 export type { SequenceScrollbarProps, SequenceScrollbarHandle } from './SequenceScrollbar';
