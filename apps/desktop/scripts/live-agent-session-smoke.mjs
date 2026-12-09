@@ -1,48 +1,7 @@
 #!/usr/bin/env node
 
 import { exit } from 'node:process';
-import { CdpClient, findPageTarget } from './lib/local-page-probe.mjs';
-
-const DEFAULT_CDP_URL = 'http://127.0.0.1:9230';
-
-function parseArgs(argv) {
-  const options = {
-    cdpUrl: process.env.AGENT_SESSION_SMOKE_CDP_URL ?? DEFAULT_CDP_URL,
-  };
-
-  for (let i = 2; i < argv.length; i += 1) {
-    const arg = argv[i];
-    if (arg === '--cdp') {
-      options.cdpUrl = argv[(i += 1)];
-    } else if (arg === '--help' || arg === '-h') {
-      console.log(`Usage:
-  pnpm --dir apps/desktop run probe:agent-session:live
-  node apps/desktop/scripts/live-agent-session-smoke.mjs [--cdp ${DEFAULT_CDP_URL}]
-`);
-      exit(0);
-    } else {
-      throw new Error(`Unknown argument: ${arg}`);
-    }
-  }
-
-  return options;
-}
-
-async function runInPage(client) {
-  const result = await client.send('Runtime.evaluate', {
-    expression: `(${browserProbe.toString()})()`,
-    awaitPromise: true,
-    returnByValue: true,
-    timeout: 30000,
-  });
-  if (result.exceptionDetails) {
-    throw new Error(result.exceptionDetails.text ?? 'Runtime.evaluate failed');
-  }
-  if (result.result.type !== 'string') {
-    throw new Error(`Unexpected probe result type: ${result.result.type}`);
-  }
-  return JSON.parse(result.result.value);
-}
+import { runLocalPageProbe } from './lib/local-page-probe.mjs';
 
 async function browserProbe() {
   const api = window.electronAPI;
@@ -137,22 +96,12 @@ async function browserProbe() {
   });
 }
 
-async function main() {
-  const options = parseArgs(process.argv);
-  const page = await findPageTarget(options.cdpUrl);
-  const client = new CdpClient(page.webSocketDebuggerUrl);
-  await client.connect();
-  try {
-    await client.send('Runtime.enable');
-    const result = await runInPage(client);
-    console.log(JSON.stringify(result, null, 2));
-    if (!result.ok) exit(1);
-  } finally {
-    client.close();
-  }
-}
-
-main().catch((err) => {
+runLocalPageProbe({
+  defaultUrl: process.env.AGENT_SESSION_SMOKE_CDP_URL,
+  command: 'probe:agent-session:live',
+  filename: 'live-agent-session-smoke.mjs',
+  probe: browserProbe,
+}).catch((err) => {
   console.error(err instanceof Error ? err.stack : err);
   exit(1);
 });

@@ -3,32 +3,12 @@
 import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { cwd, exit } from 'node:process';
+import { CdpClient, findPageTarget, getWebSocketImpl } from './lib/local-page-probe.mjs';
 
 const DEFAULT_CDP_URL = 'http://127.0.0.1:9230';
 const VALID_TRANSPORTS = new Set(['codex-sdk', 'claude-agent-sdk']);
 const require = createRequire(import.meta.url);
-
-function getWebSocketImpl() {
-  if (globalThis.WebSocket) return globalThis.WebSocket;
-  try {
-    return require('ws');
-  } catch {
-    throw new Error(
-      'No WebSocket implementation available. Install ws or run on Node with WebSocket.'
-    );
-  }
-}
-
-const WebSocketImpl = getWebSocketImpl();
-const WS_OPEN = WebSocketImpl.OPEN ?? 1;
-
-function onSocket(socket, event, handler) {
-  if (typeof socket.addEventListener === 'function') {
-    socket.addEventListener(event, handler);
-  } else {
-    socket.on(event, handler);
-  }
-}
+const WebSocketImpl = getWebSocketImpl(() => require('ws'));
 
 function parseArgs(argv) {
   const options = {
@@ -78,111 +58,6 @@ Options:
   --all                Probe both supported CLI transports.
   --skip-stop          Run completion probe only.
 `);
-}
-
-async function fetchJson(url) {
-  const response = await fetch(url);
-  if (!response.ok) {
-    throw new Error(`GET ${url} failed with HTTP ${response.status}`);
-  }
-  return response.json();
-}
-
-async function findPageTarget(cdpUrl) {
-  const targets = await fetchJson(`${cdpUrl.replace(/\/$/, '')}/json/list`);
-  const page = targets.find(
-    (target) =>
-      target.type === 'page' &&
-      target.webSocketDebuggerUrl &&
-      !String(target.url ?? '').startsWith('devtools://')
-  );
-  if (!page) {
-    throw new Error(`No Electron page target found at ${cdpUrl}/json/list`);
-  }
-  return page;
-}
-
-class CdpClient {
-  constructor(webSocketUrl) {
-    this.webSocketUrl = webSocketUrl;
-    this.nextId = 1;
-    this.pending = new Map();
-    this.socket = null;
-  }
-
-  async connect() {
-    this.socket = new WebSocketImpl(this.webSocketUrl);
-    await new Promise((resolve, reject) => {
-      const timeout = setTimeout(() => reject(new Error('Timed out connecting to CDP')), 10000);
-      onSocket(this.socket, 'open', () => {
-        clearTimeout(timeout);
-        resolve();
-      });
-      onSocket(this.socket, 'error', (event) => {
-        clearTimeout(timeout);
-        reject(new Error(`CDP WebSocket error: ${event.message ?? 'unknown'}`));
-      });
-    });
-    onSocket(this.socket, 'close', () => {
-      this.rejectPending(new Error('CDP socket closed before the probe completed.'));
-    });
-    onSocket(this.socket, 'error', (event) => {
-      this.rejectPending(new Error(`CDP WebSocket error: ${event.message ?? 'unknown'}`));
-    });
-    onSocket(this.socket, 'message', (message) => {
-      const payload = JSON.parse(String(message.data ?? message));
-      if (!payload.id) return;
-      const pending = this.pending.get(payload.id);
-      if (!pending) return;
-      this.pending.delete(payload.id);
-      if (payload.error) {
-        pending.reject(new Error(payload.error.message ?? JSON.stringify(payload.error)));
-      } else {
-        pending.resolve(payload.result);
-      }
-    });
-  }
-
-  rejectPending(error) {
-    for (const pending of this.pending.values()) {
-      pending.reject(error);
-    }
-    this.pending.clear();
-  }
-
-  send(method, params = {}) {
-    if (!this.socket || this.socket.readyState !== WS_OPEN) {
-      throw new Error('CDP socket is not open');
-    }
-    const id = this.nextId++;
-    const payload = { id, method, params };
-    const promise = new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve, reject });
-    });
-    this.socket.send(JSON.stringify(payload));
-    return promise;
-  }
-
-  close() {
-    this.socket?.close();
-  }
-}
-
-async function runInPage(client, options) {
-  const expression = `(${browserProbe.toString()})(${JSON.stringify(options)})`;
-  const result = await client.send('Runtime.evaluate', {
-    expression,
-    awaitPromise: true,
-    returnByValue: true,
-    timeout: 90000,
-  });
-  if (result.exceptionDetails) {
-    throw new Error(result.exceptionDetails.text ?? 'Runtime.evaluate failed');
-  }
-  if (result.result.type !== 'string') {
-    throw new Error(`Unexpected probe result type: ${result.result.type}`);
-  }
-  return JSON.parse(result.result.value);
 }
 
 async function browserProbe(options) {
@@ -425,14 +300,17 @@ async function main() {
   console.log(`[live-agent-trace-probe] cdp=${options.cdpUrl}`);
   console.log(`[live-agent-trace-probe] workspace=${options.workspacePath}`);
 
-  const target = await findPageTarget(options.cdpUrl);
+  const target = await findPageTarget(options.cdpUrl, (url) => !url.startsWith('devtools://'));
   console.log(`[live-agent-trace-probe] target=${target.title || target.url}`);
 
-  const client = new CdpClient(target.webSocketDebuggerUrl);
+  const client = new CdpClient(target.webSocketDebuggerUrl, {
+    WebSocketImpl,
+    rejectOnDisconnect: true,
+  });
   await client.connect();
   try {
     await client.send('Runtime.enable');
-    const report = await runInPage(client, options);
+    const report = await client.evaluateJson(browserProbe, options, 90000);
     console.log('[live-agent-trace-probe] detection:', JSON.stringify(report.detection, null, 2));
     for (const run of report.runs ?? []) printRun(run);
     if (!report.ok) {
