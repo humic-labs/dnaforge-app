@@ -606,6 +606,26 @@ describe('hosted agent policy tools', () => {
   });
 
   describe('sidecar dispatch for catalog-marked tools', () => {
+    it('keeps notebook edits on the native route when that route fails', async () => {
+      const local = vi.spyOn(ALLOWED_RENDERER_TOOLS.notebook_document.execution, 'createTool');
+      try {
+        const fetchMock = vi.fn().mockRejectedValue(new TypeError('offline'));
+        vi.stubGlobal('fetch', fetchMock);
+        const tools = createHostedPolicyTools(folders, { turnId: 'notebook-turn' });
+        await expect(
+          tools.notebook_document.execute!(
+            { pageId: 'notebook', expectedRevision: 'current', operation: { kind: 'save' } },
+            { toolCallId: 'save', messages: [] }
+          )
+        ).rejects.toThrow();
+        expect(fetchMock).toHaveBeenCalledOnce();
+        expect(JSON.parse(fetchMock.mock.calls[0][1].body).params.name).toBe('notebook_document');
+        expect(local).not.toHaveBeenCalled();
+      } finally {
+        local.mockRestore();
+      }
+    });
+
     it('posts to /mcp/call with least-privilege capabilities', async () => {
       const fetchMock = vi.fn(
         async () =>

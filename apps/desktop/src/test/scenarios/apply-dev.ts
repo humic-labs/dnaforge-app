@@ -1029,8 +1029,6 @@ function applyScenarioPages(pagesScenario: AppScenario['pages']): void {
     })),
     loadingIds: new Set(),
     dirtyIds: new Set(),
-    listLoaded: true,
-    isListLoading: false,
     listError: null,
     initialized: true,
   });
@@ -2447,8 +2445,6 @@ function resetStores(): void {
     pageList: [],
     loadingIds: new Set(),
     dirtyIds: new Set(),
-    listLoaded: false,
-    isListLoading: false,
     listError: null,
     initialized: false,
   });

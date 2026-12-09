@@ -341,7 +341,6 @@ export async function startSignIn(): Promise<StartResult> {
 }
 
 export async function chooseOAuth(provider?: string): Promise<void> {
-  const attempt = activeAttempt;
   if (provider !== 'google' && provider !== 'github') {
     emit({
       status: 'error',
@@ -350,124 +349,10 @@ export async function chooseOAuth(provider?: string): Promise<void> {
     });
     return;
   }
-  if (!ownsAttempt(attempt) || !attempt.flowNonce) {
-    emit({
-      status: 'error',
-      reason: 'oauth_failed',
-      message: 'Sign-in expired. Start again.',
-    });
-    return;
-  }
-  if (attempt.phase !== 'choosing') {
-    emit({
-      status: 'error',
-      reason: 'oauth_failed',
-      message: 'A sign-in is already in progress. Cancel and try again.',
-    });
-    return;
-  }
-  const flowNonce = attempt.flowNonce;
-  const flow = getPendingFlow(flowNonce);
-  if (!flow) {
-    emit({ status: 'error', reason: 'oauth_failed', message: 'Sign-in expired. Start again.' });
-    return;
-  }
-
-  if (!transitionAttempt(attempt, 'opening-provider')) return;
-  let lb;
-  try {
-    lb = await startLoopback(flowNonce);
-  } catch {
-    if (!ownsAttempt(attempt)) return;
-    transitionAttempt(attempt, 'choosing');
-    emit({
-      status: 'error',
-      reason: 'loopback_failed',
-      message: 'Could not start sign-in. Try again.',
-    });
-    return;
-  }
-  if (!ownsAttempt(attempt)) {
-    lb.close();
-    return;
-  }
-  attempt.loopback = lb;
-
-  let res;
-  try {
-    res = await client.oauthUrl(flowNonce, provider, lb.redirectUri, flow.pollSecret);
-  } catch {
-    lb.close();
-    if (!ownsAttempt(attempt)) return;
-    transitionAttempt(attempt, 'choosing');
-    attempt.loopback = null;
-    emit({ status: 'error', reason: 'network', message: 'Could not reach the sign-in service.' });
-    return;
-  }
-  if (!ownsAttempt(attempt)) {
-    lb.close();
-    return;
-  }
-  if (!res.ok || !res.url) {
-    transitionAttempt(attempt, 'choosing');
-    lb.close();
-    attempt.loopback = null;
-    emit({
-      status: 'error',
-      reason: 'oauth_failed',
-      message: userMessage('auth.guidance.13'),
-    });
-    return;
-  }
-
-  const signInUrl = parseSignInUrl(res.url);
-  if (!signInUrl) {
-    transitionAttempt(attempt, 'choosing');
-    lb.close();
-    attempt.loopback = null;
-    emit({
-      status: 'error',
-      reason: 'oauth_failed',
-      message: 'The sign-in service returned an unsafe destination. Try again.',
-    });
-    return;
-  }
-  await openValidatedSignInUrl(attempt, signInUrl);
-  if (!transitionAttempt(attempt, 'awaiting-confirmation')) return;
-  emit({
-    status: 'awaiting-confirmation',
-    browserOpenFailed: attempt.browserOpenFailed,
-    providerUrl: signInUrl,
-  });
-
-  const timeout = setTimeout(() => {
-    if (ownsAttempt(attempt) && attempt.loopback === lb) {
-      cleanupFlow();
-      emit({ status: 'error', reason: 'timeout', message: 'Sign-in timed out. Start again.' });
-    }
-  }, FLOW_TIMEOUT_MS);
-
-  void lb.waitForCallback.then((cb) => {
-    clearTimeout(timeout);
-    lb.close();
-    if (
-      !ownsAttempt(attempt) ||
-      attempt.loopback !== lb ||
-      attempt.phase !== 'awaiting-confirmation'
-    )
-      return;
-    attempt.loopback = null;
-    if (cb.error || !cb.code) {
-      cleanupFlow();
-      emit({ status: 'error', reason: 'oauth_failed', message: oauthErrorMessage(cb.error) });
-      return;
-    }
-    return completeAuthCode(cb.code, cb.flowNonce);
-  });
+  return startProviderSignIn({ provider });
 }
 
 export async function chooseSso(email?: string): Promise<void> {
-  const attempt = activeAttempt;
   const trimmed = typeof email === 'string' ? email.trim() : '';
   if (!trimmed || !trimmed.includes('@')) {
     emit({
@@ -477,6 +362,13 @@ export async function chooseSso(email?: string): Promise<void> {
     });
     return;
   }
+  return startProviderSignIn({ email: trimmed });
+}
+
+async function startProviderSignIn(
+  choice: { provider: 'google' | 'github' } | { email: string }
+): Promise<void> {
+  const attempt = activeAttempt;
   if (!ownsAttempt(attempt) || !attempt.flowNonce) {
     emit({
       status: 'error',
@@ -520,9 +412,12 @@ export async function chooseSso(email?: string): Promise<void> {
   }
   attempt.loopback = lb;
 
-  let res;
+  let res: Awaited<ReturnType<typeof client.ssoUrl>>;
   try {
-    res = await client.ssoUrl(flowNonce, trimmed, lb.redirectUri, flow.pollSecret);
+    res =
+      'provider' in choice
+        ? await client.oauthUrl(flowNonce, choice.provider, lb.redirectUri, flow.pollSecret)
+        : await client.ssoUrl(flowNonce, choice.email, lb.redirectUri, flow.pollSecret);
   } catch {
     lb.close();
     if (!ownsAttempt(attempt)) return;
@@ -539,11 +434,16 @@ export async function chooseSso(email?: string): Promise<void> {
     transitionAttempt(attempt, 'choosing');
     lb.close();
     attempt.loopback = null;
-    const msg =
-      res.error === 'SSO_DOMAIN_UNKNOWN'
-        ? 'No SSO is configured for that email domain. Try Google or GitHub.'
-        : `Could not start organization SSO (HTTP ${res.status}). Try again.`;
-    emit({ status: 'error', reason: 'oauth_failed', message: msg });
+    emit({
+      status: 'error',
+      reason: 'oauth_failed',
+      message:
+        'provider' in choice
+          ? userMessage('auth.guidance.13')
+          : res.error === 'SSO_DOMAIN_UNKNOWN'
+            ? 'No SSO is configured for that email domain. Try Google or GitHub.'
+            : `Could not start organization SSO (HTTP ${res.status}). Try again.`,
+    });
     return;
   }
 

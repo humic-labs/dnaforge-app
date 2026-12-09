@@ -1,3 +1,4 @@
+import { migrationReportSections } from '../../test/fixtures/migration-report-sections';
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import {
@@ -51,7 +52,7 @@ function run(): MigrationRun {
 }
 
 function report(): ValidationReportV2 {
-  const section = { expected: 2, actual: 2, passed: false, issues: [] };
+  const sections = migrationReportSections({ expected: 2, actual: 2, passed: false, issues: [] });
   return {
     version: 2,
     runId: 'migration-private-customer-id',
@@ -60,11 +61,10 @@ function report(): ValidationReportV2 {
     accountHash: 'sha256:private',
     generatedAt: '2026-09-02T10:00:06.000Z',
     passed: false,
-    sourceObjects: section,
-    attachments: { ...section, expected: 3, actual: 3 },
-    memberships: section,
+    ...sections,
+    attachments: { ...sections.attachments, expected: 3, actual: 3 },
     relationships: {
-      ...section,
+      ...sections.relationships,
       countsByClass: {
         exact: 4,
         heuristic: 1,
@@ -75,15 +75,12 @@ function report(): ValidationReportV2 {
       },
     },
     projections: {
-      ...section,
+      ...sections.projections,
       actual: 1,
       native: 1,
       nativeRepresentations: { dnaSequence: 1, strain: 0, needsSequence: 0 },
-      artifact: 0,
       exceptions: 1,
     },
-    hashes: section,
-    rendering: section,
     issues: [
       {
         code: 'validation_failed',
@@ -96,29 +93,8 @@ function report(): ValidationReportV2 {
         blocking: false,
       },
     ],
-    exportJobs: {
-      ...section,
-      planned: 0,
-      captured: 0,
-      failedWithSuccessfulReplacement: 0,
-      jobs: [],
-    },
-    snapshotParts: {
-      ...section,
-      exportArchives: 0,
-      targetedReads: 0,
-      superseded: 0,
-      parts: [],
-    },
-    formulas: { ...section, supported: 5, unsupported: 2, stale: 1, evidence: [] },
-    nativeConversionExceptions: { ...section, actual: 1, evidence: [] },
-    collections: {
-      ...section,
-      expectedMemberships: 0,
-      actualMemberships: 0,
-      selectedRootSourceIds: [],
-      evidence: [],
-    },
+    formulas: { ...sections.formulas, supported: 5, unsupported: 2, stale: 1 },
+    nativeConversionExceptions: { ...sections.nativeConversionExceptions, actual: 1 },
   } as ValidationReportV2;
 }
 

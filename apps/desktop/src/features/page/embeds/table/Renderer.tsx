@@ -16,7 +16,6 @@ import { notebookTableGridProps, tableToolbarProps } from './components/table-vi
 import { TableToolbar } from './components/TableToolbar';
 import { InlineConfig } from './components/InlineConfig';
 import { useTableData } from './hooks/useTableData';
-import { useTableEditorControl } from './table-editor-control';
 import { useTableStore } from './store/tableStore';
 import { useCanvasStore } from '../../../canvas/store';
 import { useOptionalReferenceContext } from '../../entity-ref/reference-context';
@@ -138,13 +137,6 @@ function ConfiguredTable({
     onUpdateAttrs,
     observationSurface: 'inline',
     ...nativeTable,
-  });
-  useTableEditorControl({
-    pageId: sourcePageId,
-    tableId,
-    view: 'embed',
-    commands: tableCommands,
-    data,
   });
   const { name, setName } = tableCommands;
 

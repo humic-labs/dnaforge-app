@@ -6,7 +6,7 @@ import {
   AppServerSupervisor,
   MAX_FRAME_BYTES,
   type SupervisedChild,
-} from '../hosted-codex/app-server-supervisor';
+} from './local-codex-supervisor';
 
 import {
   LOCAL_CODEX_MAX_FRAME_BYTES,

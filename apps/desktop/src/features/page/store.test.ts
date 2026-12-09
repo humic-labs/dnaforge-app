@@ -547,7 +547,6 @@ describe('usePageStore', () => {
 
       expect(pages).toHaveLength(2);
       expect(usePageStore.getState().pageList).toHaveLength(2);
-      expect(usePageStore.getState().listLoaded).toBe(true);
     });
   });
 
@@ -623,7 +622,6 @@ describe('notebook startup isolation', () => {
     expect(usePageStore.getState().pages[id].title).toBe('Created while loading');
     expect(usePageStore.getState()).toMatchObject({
       initialized: true,
-      isListLoading: false,
       listError: null,
     });
   });
@@ -633,7 +631,6 @@ describe('notebook startup isolation', () => {
     await usePageStore.getState().initialize();
     expect(usePageStore.getState()).toMatchObject({
       initialized: false,
-      isListLoading: false,
       listError: 'Notebook read unavailable',
     });
     await expect(usePageStore.getState().createPage('Unsafe default')).rejects.toThrow(

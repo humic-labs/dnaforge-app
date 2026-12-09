@@ -7,7 +7,7 @@ import {
   hostedTransportFailurePresentation,
   hostedTurnFailurePresentation,
 } from './turn-failure-diagnostics';
-import type { ResponsesRequestSizeTrace, ResponsesTransportTrace } from './responses-server';
+import type { ResponsesRequestSizeTrace, ResponsesTransportTrace } from './hosted-transport-types';
 import { projectHostedCodexError } from './user-visible-projection';
 
 describe('Hosted turn failure diagnostics', () => {

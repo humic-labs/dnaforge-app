@@ -5,6 +5,8 @@ This repository is licensed under the GNU General Public License, version 3
 only (GPL-3.0-only). See LICENSE.
 
 Third-party code keeps its own license. Each such component carries its
-license next to its source, and packages/core/codex-app-server-contract is
-licensed under Apache-2.0. test-fixtures/PROVENANCE.md records the source
-and license of each test fixture.
+license next to its source, and portions of
+apps/desktop/src/main/agent-sdk/agent-seatbelt-policy.ts derived from OpenAI
+Codex are licensed under Apache-2.0 (see
+apps/desktop/third-party/licenses/openai-codex-sandboxing-LICENSE.txt).
+test-fixtures/PROVENANCE.md records the source and license of each test fixture.

@@ -36,11 +36,12 @@ import { createHostedToolDiscovery } from '../hosted-codex/hosted-tool-discovery
 import {
   HostedCodexStreamFailure,
   ResponsesStepFailure,
+  type HostedTurnFailure,
   type ResponsesRequestSizeTrace,
   type ResponsesTransportEventShape,
   type ResponsesTransportTrace,
   type ResponsesTransportValueShape,
-} from '../hosted-codex/responses-server';
+} from '../hosted-codex/hosted-transport-types';
 import { createRunBudget, type RunBudgetLimits } from '../hosted-codex/run-budget';
 import {
   dispatchToolCall,
@@ -59,7 +60,6 @@ import {
   type TurnCoordinator,
   type TurnOutcome,
 } from '../hosted-codex/turn-coordinator';
-import type { HostedTurnFailure } from '../hosted-codex/turn-loop';
 import { createRecordingTurn, recoverTurn } from '../hosted-codex/turn-recovery';
 
 export const DEFAULT_HOSTED_RUN_BUDGET: RunBudgetLimits = {
