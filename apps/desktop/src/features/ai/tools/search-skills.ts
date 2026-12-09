@@ -9,10 +9,10 @@ import type { WorkspaceFolder } from '../../../stores/workspaceStore';
 import { resultTool, toolSuccess } from '../../agent-bridge/tool-result';
 import { getUserFolders } from './path-utils';
 
-const PROVIDERS = ['codex-sdk', 'claude-agent-sdk', 'grok-acp'] as const;
+const PROVIDERS = ['codex-sdk', 'claude-agent-sdk'] as const;
 const DEFAULT_LIMIT = 8;
 export const SEARCH_SKILLS_DESCRIPTION =
-  'Search enabled DNAForge-managed skills on demand. Supply query (the task description) and provider (codex-sdk, claude-agent-sdk, or grok-acp for the current AI route), with optional limit. For Codex CLI use provider: "codex-sdk". Returns bounded descriptions, provenance, and current skill:// locators for the requested host and workspace, never skill bodies or private paths. Read a selected locator with read_file before applying it. A zero count distinguishes no enabled managed skills from no match. Built-in workflow guides are discoverable as MCP resources.';
+  'Search enabled DNAForge-managed skills on demand. Supply query (the task description) and provider (codex-sdk or claude-agent-sdk for the current AI route), with optional limit. For Codex CLI use provider: "codex-sdk". Returns bounded descriptions, provenance, and current skill:// locators for the requested host and workspace, never skill bodies or private paths. Read a selected locator with read_file before applying it. A zero count distinguishes no enabled managed skills from no match. Built-in workflow guides are discoverable as MCP resources.';
 
 export { searchSkillsOutputSchema } from './search-skills-output';
 
@@ -27,7 +27,7 @@ export const searchSkillsSchema = z
     provider: z
       .enum(PROVIDERS)
       .describe(
-        'The current AI route: codex-sdk for Codex CLI, claude-agent-sdk for Claude Code, or grok-acp for Grok Build. This is not the desktop application name.'
+        'The current AI route: codex-sdk for Codex CLI or claude-agent-sdk for Claude Code. This is not the desktop application name.'
       ),
     limit: z
       .number()
@@ -42,8 +42,7 @@ export const searchSkillsSchema = z
 function providerLabel(provider: AgentManagedSkill['provider']): string {
   if (provider === 'all') return 'All AI hosts';
   if (provider === 'codex-sdk') return 'Codex CLI';
-  if (provider === 'claude-agent-sdk') return 'Claude Code';
-  return 'Grok Build';
+  return 'Claude Code';
 }
 
 export function createSearchSkillsTool(

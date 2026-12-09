@@ -174,7 +174,6 @@ describe('managed skill runtime projection', () => {
     expect(instructions).toContain('provider');
     expect(instructions).toContain('codex-sdk');
     expect(instructions).toContain('claude-agent-sdk');
-    expect(instructions).toContain('grok-acp');
     expect(instructions).toContain('read_file');
     expect(instructions).toContain('exact skill:// locator returned by search_skills');
     expect(instructions).not.toContain('/app-data/skills/skill-1');
@@ -232,15 +231,6 @@ describe('managed skill runtime projection', () => {
     expect(Buffer.byteLength(first ?? '', 'utf8')).toBeLessThan(1_000);
     expect(first).not.toContain('skill-000');
     expect(first).not.toContain('skill-499');
-  });
-
-  it('uses the same on-demand discovery contract for Grok without listing names', () => {
-    const instructions = buildAutomaticSkillDiscoveryInstructions([skill]);
-
-    expect(instructions).toContain('search_skills');
-    expect(instructions).toContain('read_file');
-    expect(instructions).not.toContain('primer-review');
-    expect(instructions).toContain('skill://');
   });
 
   it('adds no skill-discovery prompt when no enabled managed skills exist', () => {

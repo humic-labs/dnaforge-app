@@ -217,7 +217,7 @@ describe('ChatHistorySurface', () => {
     useAgentUserInputStore.getState().present({
       requestId: 'waiting-question',
       conversationId: 'conv-2',
-      provider: 'grok-acp',
+      provider: 'claude-agent-sdk',
       questions: [
         {
           id: 'continue',

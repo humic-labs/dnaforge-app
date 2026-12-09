@@ -35,12 +35,6 @@ const {
     agentDetection: {
       claudeCode: { ...installedCli },
       codex: { ...installedCli, path: '/x/codex' },
-      grok: {
-        cli: 'installed' as const,
-        path: '/x/grok',
-        auth: 'authenticated' as const,
-        defaultModel: null,
-      },
     },
     setApiKey,
     fetchModels,
@@ -111,12 +105,6 @@ describe('ConnectAiModal — provider-first connect (Connect-AI Slice A1)', () =
         keychainEntryPresent: null,
         credentialsFilePresent: null,
       },
-      grok: {
-        cli: 'installed',
-        path: '/x/grok',
-        auth: 'authenticated',
-        defaultModel: null,
-      },
     };
     mockGetState.mockReturnValue(mockState);
   });
@@ -127,7 +115,8 @@ describe('ConnectAiModal — provider-first connect (Connect-AI Slice A1)', () =
     expect(screen.getByText('Use a subscription')).toBeInTheDocument();
     expect(screen.getByText('Use an API key')).toBeInTheDocument();
     expect(screen.getByTestId('connect-ai-cli-claude-agent-sdk')).toBeInTheDocument();
-    expect(screen.getByTestId('connect-ai-cli-grok-acp')).toBeInTheDocument();
+    expect(screen.getByTestId('connect-ai-cli-codex-sdk')).toBeInTheDocument();
+    expect(screen.queryByTestId('connect-ai-cli-grok-acp')).not.toBeInTheDocument();
     expect(screen.getByTestId('connect-ai-provider-openai')).toBeInTheDocument();
     expect(screen.getByTestId('connect-ai-provider-anthropic')).toBeInTheDocument();
   });
@@ -199,12 +188,6 @@ describe('ConnectAiModal — provider-first connect (Connect-AI Slice A1)', () =
         keychainEntryPresent: null,
         credentialsFilePresent: null,
       },
-      grok: {
-        cli: 'installed',
-        path: '/x/grok',
-        auth: 'authenticated',
-        defaultModel: null,
-      },
     };
     render(<ConnectAiModal open onClose={() => {}} />);
 
@@ -224,26 +207,6 @@ describe('ConnectAiModal — provider-first connect (Connect-AI Slice A1)', () =
     expect(mockSetAssistantRoute).toHaveBeenCalledWith({
       kind: 'cli',
       transport: 'claude-agent-sdk',
-    });
-    expect(onClose).toHaveBeenCalled();
-  });
-
-  it('signs in and selects the official Grok ACP route', async () => {
-    const onClose = vi.fn();
-    mockRunAgentAuth.mockResolvedValue({
-      ok: true,
-      status: 'completed',
-      transport: 'grok-acp',
-    });
-    render(<ConnectAiModal open onClose={onClose} />);
-
-    fireEvent.click(screen.getByTestId('connect-ai-cli-grok-acp'));
-    fireEvent.click(screen.getByTestId('connect-ai-cli-signin'));
-
-    await waitFor(() => expect(mockRunAgentAuth).toHaveBeenCalledWith('grok-acp'));
-    expect(mockSetAssistantRoute).toHaveBeenCalledWith({
-      kind: 'cli',
-      transport: 'grok-acp',
     });
     expect(onClose).toHaveBeenCalled();
   });

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { cliRouteFixture, providerRouteFixture } from '../../test/fixtures/assistant-routes';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
   buildAssistantRouteOptions,
   getActiveAssistantRoute,
@@ -15,9 +15,6 @@ import {
   type AssistantRouteState,
 } from './assistant-routes';
 import { getEffectiveHostedRouteReadiness, type AssistantHostDescriptor } from './assistant-hosts';
-import { replaceCustomCliHarnessDefinitions } from './custom-cli-harnesses';
-
-afterEach(() => replaceCustomCliHarnessDefinitions([]));
 
 const baseState: AssistantRouteState = {
   assistantRoute: null,
@@ -58,45 +55,6 @@ const baseState: AssistantRouteState = {
   },
 };
 
-it('advertises and snapshots a configured custom CLI harness as its own route', () => {
-  replaceCustomCliHarnessDefinitions([
-    {
-      id: 'custom-cli-lab-codex',
-      label: 'Lab Codex',
-      transport: 'codex-sdk',
-      executablePath: '/opt/lab/bin/codex',
-      model: 'gpt-6-astra',
-      reasoningEffort: 'high',
-      serviceTier: null,
-      personality: null,
-    },
-  ]);
-  const selection = {
-    kind: 'cli' as const,
-    transport: 'codex-sdk' as const,
-    permissionMode: 'native-cli' as const,
-    customHarnessId: 'custom-cli-lab-codex',
-  };
-  const state = { ...baseState, assistantRoute: selection };
-
-  expect(buildAssistantRouteOptions(state)).toEqual(
-    expect.arrayContaining([
-      expect.objectContaining({
-        id: 'custom-cli-lab-codex',
-        label: 'Lab Codex',
-        selection,
-        configured: true,
-        active: true,
-      }),
-    ])
-  );
-  expect(buildAssistantTurnRouteSnapshot(selection)).toMatchObject({
-    hostId: 'custom-cli-lab-codex',
-    transport: 'codex-sdk',
-    customHarnessId: 'custom-cli-lab-codex',
-  });
-});
-
 describe('assistant routes', () => {
   it.each([null, { kind: 'cli' as const, transport: 'codex-sdk' as const }])(
     'keeps unavailable Hosted AI visible in the browser without restoring desktop selection %j',
@@ -134,7 +92,6 @@ describe('assistant routes', () => {
       'dnaforge-hosted-deep',
       'codex-cli',
       'claude-code',
-      'grok-cli',
       'direct-api',
     ]);
     expect(options.find((option) => option.hostId === 'codex-cli')).toMatchObject({

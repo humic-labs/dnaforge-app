@@ -20,7 +20,6 @@ import type {
   AgentCliStatus,
   ClaudeCodeDetectionShape,
   CodexDetectionShape,
-  GrokDetectionShape,
   AgentSdkDetectionShape,
   AgentCliModelCapabilityShape,
   AgentCliPathOverridesShape,
@@ -29,8 +28,6 @@ import { collectCodexModelCatalog, mapClaudeModelCatalog } from './model-catalog
 import { launchLocalCodexAppServer } from './local-codex-app-server';
 import { captureModelCatalogDiscovery } from './model-catalog-discovery';
 
-export { resolveAmbientGrokAuthPath } from './subprocess-env';
-
 const execFileAsync = promisify(execFile);
 
 export type CliStatus = AgentCliStatus;
@@ -38,13 +35,7 @@ export type AuthStatus = AgentAuthStatus;
 export type ClaudeCodeDetection = ClaudeCodeDetectionShape;
 export type CodexDetection = CodexDetectionShape;
 
-export interface GrokDetection extends GrokDetectionShape {
-  availableModels: string[];
-}
-
-export interface AgentSdkDetection extends AgentSdkDetectionShape {
-  grok: GrokDetection;
-}
+export type AgentSdkDetection = AgentSdkDetectionShape;
 
 interface ParsedCodexVersion {
   major: number;
@@ -129,10 +120,7 @@ async function selectNewestCodexCandidate(pathCandidates: string[]): Promise<str
   return versioned[0].path;
 }
 
-async function which(
-  cmd: 'claude' | 'codex' | 'grok',
-  binaryPathOverride?: string
-): Promise<string | null> {
+async function which(cmd: 'claude' | 'codex', binaryPathOverride?: string): Promise<string | null> {
   const presence = await resolveAgentCliPresence(cmd, binaryPathOverride);
   if (presence.kind === 'fixed') return presence.path;
   const { externalPaths: external, fallbackPath: fallback, bundledPaths: bundled } = presence;
@@ -147,9 +135,6 @@ async function which(
       ...external,
       ...(fallback ? [fallback] : []),
     ]);
-  }
-  if (isWin && cmd === 'grok') {
-    return await resolveWin32SpawnablePath('grok', [...external, ...(fallback ? [fallback] : [])]);
   }
   return external[0] ?? fallback;
 }
@@ -350,52 +335,6 @@ async function probeCodexLoginStatus(cliPath: string): Promise<{
   return null;
 }
 
-interface GrokModelsProbe {
-  auth: AuthStatus;
-  defaultModel: string | null;
-  availableModels: string[];
-}
-
-export function parseGrokModelsOutput(output: string): {
-  defaultModel: string | null;
-  availableModels: string[];
-} {
-  const defaultModel = output.match(/^Default model:\s*(\S+)\s*$/imu)?.[1]?.trim() ?? null;
-  const availableModels = [
-    ...new Set(
-      output
-        .split(/\r?\n/u)
-        .map((line) => line.match(/^\s*[*-]\s+(\S+?)(?:\s+\(default\))?\s*$/u)?.[1] ?? null)
-        .filter((model): model is string => Boolean(model))
-    ),
-  ];
-  if (defaultModel && !availableModels.includes(defaultModel)) {
-    availableModels.unshift(defaultModel);
-  }
-  return { defaultModel, availableModels };
-}
-
-async function probeGrokModels(cliPath: string): Promise<GrokModelsProbe | null> {
-  const result = await execStatus(cliPath, ['models'], {
-    env: subprocessEnv('grok'),
-    timeoutMs: 15_000,
-  });
-  if (!result) return null;
-  if (result.code === 0) {
-    return { auth: 'authenticated', ...parseGrokModelsOutput(result.stdout) };
-  }
-  const combined = `${result.stdout}\n${result.stderr}`.toLowerCase();
-  if (
-    combined.includes('not logged') ||
-    combined.includes('not signed') ||
-    combined.includes('login required') ||
-    combined.includes('authentication required')
-  ) {
-    return { auth: 'unauthenticated', defaultModel: null, availableModels: [] };
-  }
-  return { auth: 'unknown', defaultModel: null, availableModels: [] };
-}
-
 async function probeMacKeychain(service: string, account: string): Promise<boolean | null> {
   if (platform() !== 'darwin') return null;
   try {
@@ -528,44 +467,26 @@ export async function detectCodex(binaryPathOverride?: string): Promise<CodexDet
   });
 }
 
-export async function findInstalledAgentCli(provider: 'claude' | 'codex' | 'grok') {
+export async function findInstalledAgentCli(provider: 'claude' | 'codex') {
   const path = await which(provider);
   return { cli: path ? ('installed' as const) : ('missing' as const), path };
-}
-
-export async function detectGrok(binaryPathOverride?: string): Promise<GrokDetection> {
-  return trackAgentHelperOperation(async () => {
-    const cliPath = await which('grok', binaryPathOverride);
-    const cli: CliStatus = cliPath ? 'installed' : 'missing';
-    const searchedDirs = await getSearchedCliDirs();
-    const models = cliPath ? await probeGrokModels(cliPath) : null;
-    return {
-      cli,
-      path: cliPath,
-      auth: cliPath ? (models?.auth ?? 'unknown') : 'unauthenticated',
-      defaultModel: models?.defaultModel ?? null,
-      availableModels: models?.availableModels ?? [],
-      searchedDirs,
-    };
-  });
 }
 
 export async function detectAgentSdk(
   binaryPathOverrides: AgentCliPathOverridesShape = {}
 ): Promise<AgentSdkDetection> {
-  const [claudeCode, codex, grok] = await Promise.all([
+  const [claudeCode, codex] = await Promise.all([
     detectClaudeCode(binaryPathOverrides['claude-agent-sdk']),
     detectCodex(binaryPathOverrides['codex-sdk']),
-    detectGrok(binaryPathOverrides['grok-acp']),
   ]);
-  return { claudeCode, codex, grok };
+  return { claudeCode, codex };
 }
 
 export async function detectAgentSdkWithModels(
   binaryPathOverrides: AgentCliPathOverridesShape = {}
 ): Promise<AgentSdkDetection> {
-  const { claudeCode, codex, grok } = await detectAgentSdk(binaryPathOverrides);
-  const [claudeCatalog, codexCatalog, grokCatalog] = await Promise.all([
+  const { claudeCode, codex } = await detectAgentSdk(binaryPathOverrides);
+  const [claudeCatalog, codexCatalog] = await Promise.all([
     captureModelCatalogDiscovery({
       source: 'claude-sdk-initialization',
       executablePath: claudeCode.path,
@@ -578,18 +499,10 @@ export async function detectAgentSdkWithModels(
       eligible: !!codex.path,
       probe: () => probeCodexModels(codex.path!),
     }),
-    captureModelCatalogDiscovery({
-      source: 'grok-acp-initialization',
-      executablePath: grok.path,
-      eligible: !!grok.path,
-      probe: () =>
-        import('./grok-acp').then(({ probeGrokModelCatalog }) => probeGrokModelCatalog(grok.path!)),
-    }),
   ]);
   for (const [provider, catalog] of [
     ['Claude', claudeCatalog],
     ['Codex', codexCatalog],
-    ['Grok', grokCatalog],
   ] as const) {
     if (catalog.modelCatalog.status === 'failed') {
       console.warn(`[agent-sdk] ${provider} model discovery failed:`, catalog.modelCatalog.error);
@@ -597,7 +510,6 @@ export async function detectAgentSdkWithModels(
   }
   const claudeModels = claudeCatalog.models;
   const codexModels = codexCatalog.models;
-  const grokModels = grokCatalog.models;
   return {
     claudeCode: {
       ...claudeCode,
@@ -611,12 +523,6 @@ export async function detectAgentSdkWithModels(
       defaultModel: codex.defaultModel ?? codexModels.find((model) => model.isDefault)?.id ?? null,
       models: codexModels,
       modelCatalog: codexCatalog.modelCatalog,
-    },
-    grok: {
-      ...grok,
-      defaultModel: grok.defaultModel ?? grokModels.find((model) => model.isDefault)?.id ?? null,
-      models: grokModels,
-      modelCatalog: grokCatalog.modelCatalog,
     },
   };
 }

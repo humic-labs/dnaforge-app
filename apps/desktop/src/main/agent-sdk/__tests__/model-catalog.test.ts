@@ -4,8 +4,6 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   collectCodexModelCatalog,
   mapClaudeModelCatalog,
-  mapGrokAcpModelCatalog,
-  mapGrokModelCatalog,
   validateModelSelection,
 } from '../model-catalog';
 
@@ -271,76 +269,5 @@ describe('runtime CLI model catalogs', () => {
     expect(validateModelSelection(models, 'gpt-plain', 'high', null, 'friendly')).toMatch(
       /does not support response personality/
     );
-  });
-
-  it('projects Grok names and model-specific effort levels from ACP metadata', () => {
-    expect(
-      mapGrokAcpModelCatalog({
-        _meta: {
-          modelState: {
-            currentModelId: 'grok-future-5.2',
-            availableModels: [
-              {
-                modelId: 'grok-future-5.2',
-                name: 'Grok Future 5.2',
-                description: 'Future runtime model',
-                _meta: {
-                  reasoningEffort: 'ultra',
-                  reasoningEfforts: [
-                    { value: 'ultra', label: 'Ultra' },
-                    { value: 'medium', label: 'Medium', default: true },
-                  ],
-                },
-              },
-              {
-                modelId: 'grok-4.5',
-                name: 'Grok 4.5',
-                _meta: {
-                  reasoningEffort: 'high',
-                  reasoningEfforts: [{ value: 'high', label: 'High' }],
-                },
-              },
-            ],
-          },
-        },
-      })
-    ).toEqual([
-      expect.objectContaining({
-        id: 'grok-future-5.2',
-        displayName: 'Grok Future 5.2',
-        reasoningEfforts: ['ultra', 'medium'],
-        defaultReasoningEffort: 'medium',
-        isDefault: true,
-      }),
-      expect.objectContaining({
-        id: 'grok-4.5',
-        reasoningEfforts: ['high'],
-        defaultReasoningEffort: 'high',
-        isDefault: false,
-      }),
-    ]);
-  });
-
-  it('does not invent Grok effort levels when only model ids are available', () => {
-    expect(mapGrokModelCatalog(['grok-4.6', 'grok-new'])).toEqual([
-      expect.objectContaining({ id: 'grok-4.6', reasoningEfforts: [] }),
-      expect.objectContaining({ id: 'grok-new', reasoningEfforts: [] }),
-    ]);
-  });
-
-  it('preserves duplicate Grok ACP model ids so catalog integrity rejects the response', () => {
-    expect(
-      mapGrokAcpModelCatalog({
-        _meta: {
-          modelState: {
-            currentModelId: 'grok-4.6',
-            availableModels: [
-              { modelId: 'grok-4.6', name: 'Grok 4.6', _meta: { reasoningEfforts: [] } },
-              { modelId: 'grok-4.6', name: 'Grok duplicate', _meta: { reasoningEfforts: [] } },
-            ],
-          },
-        },
-      }).map((model) => model.id)
-    ).toEqual(['grok-4.6', 'grok-4.6']);
   });
 });

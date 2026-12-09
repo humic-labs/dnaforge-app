@@ -83,7 +83,7 @@ export const externalAgentAccessOutputSchema = z.object({
     launcher: z.string().nullable(),
     clients: z.array(
       z.object({
-        client: z.enum(['Claude Code', 'Codex', 'Grok Build', 'Claude Desktop', 'Cursor']),
+        client: z.enum(['Claude Code', 'Codex', 'Claude Desktop', 'Cursor']),
         status: z.enum([
           'current',
           'registered',

@@ -19,7 +19,7 @@ describe('external access in Settings', () => {
       getExternalMcpRegistration.mockResolvedValue({
         state,
         launcher: null,
-        clients: [{ client: 'Grok Build', status: 'registered' }],
+        clients: [{ client: 'Codex', status: 'registered' }],
       });
       const { container, unmount } = render(<ExternalMcpRegistrationIssues />);
       await waitFor(() => expect(getExternalMcpRegistration).toHaveBeenCalledOnce());
@@ -32,16 +32,16 @@ describe('external access in Settings', () => {
     getExternalMcpRegistration.mockResolvedValue({
       state: 'complete',
       launcher: null,
-      clients: [{ client: 'Grok Build', status: 'failed' }],
+      clients: [{ client: 'Codex', status: 'failed' }],
     });
     refreshExternalMcpRegistration.mockResolvedValue({
       state: 'complete',
       launcher: null,
-      clients: [{ client: 'Grok Build', status: 'registered' }],
+      clients: [{ client: 'Codex', status: 'registered' }],
     });
     render(<ExternalMcpRegistrationIssues />);
     expect(await screen.findByRole('status')).toHaveTextContent(
-      'Could not add DNAForge tools to Grok Build.'
+      'Could not add DNAForge tools to Codex.'
     );
     fireEvent.click(screen.getByRole('button', { name: 'Retry connection' }));
     await waitFor(() => expect(screen.queryByRole('status')).not.toBeInTheDocument());

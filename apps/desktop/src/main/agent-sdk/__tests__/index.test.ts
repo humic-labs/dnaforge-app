@@ -9,7 +9,6 @@ const {
   mockDetectAgentSdkWithModels,
   mockQueryClaudeCode,
   mockQueryCodex,
-  mockQueryGrok,
   mockAuthenticateAgentCli,
   mockBuildStaticProviderProbeMatrix,
   mockGetProviderProbeVersions,
@@ -21,7 +20,6 @@ const {
   mockDetectAgentSdkWithModels: vi.fn(),
   mockQueryClaudeCode: vi.fn(),
   mockQueryCodex: vi.fn(),
-  mockQueryGrok: vi.fn(),
   mockAuthenticateAgentCli: vi.fn(),
   mockBuildStaticProviderProbeMatrix: vi.fn(),
   mockGetProviderProbeVersions: vi.fn(),
@@ -46,7 +44,6 @@ vi.mock('../detect', () => ({
 vi.mock('../query', () => ({
   queryClaudeCode: mockQueryClaudeCode,
   queryCodex: mockQueryCodex,
-  queryGrok: mockQueryGrok,
 }));
 
 vi.mock('../auth', () => ({
@@ -91,12 +88,6 @@ describe('agent-sdk IPC handlers', () => {
         authMode: 'chatgpt',
         authFilePresent: true,
       },
-      grok: {
-        cli: 'installed',
-        path: '/usr/local/bin/grok',
-        auth: 'authenticated',
-        defaultModel: null,
-      },
     };
     mockDetectAgentSdk.mockResolvedValue(detection);
     mockDetectAgentSdkWithModels.mockResolvedValue(detection);
@@ -110,12 +101,6 @@ describe('agent-sdk IPC handlers', () => {
       transport: 'codex-sdk',
       ok: true,
       text: 'codex ok',
-      durationMs: 10,
-    });
-    mockQueryGrok.mockResolvedValue({
-      transport: 'grok-acp',
-      ok: true,
-      text: 'grok ok',
       durationMs: 10,
     });
     mockAuthenticateAgentCli.mockResolvedValue({
@@ -132,8 +117,6 @@ describe('agent-sdk IPC handlers', () => {
       claudeSdkVersion: '0.3.150',
       codexCliVersion: 'codex 1.0.0',
       claudeCliVersion: 'claude 2.0.0',
-      grokAcpSdkVersion: '1.4.0',
-      grokCliVersion: 'grok 1.0.13',
     });
     mockBuildStaticProviderProbeMatrix.mockReturnValue([
       {
@@ -145,11 +128,6 @@ describe('agent-sdk IPC handlers', () => {
         transport: 'claude-agent-sdk',
         releaseMode: 'dev_only',
         stop: { userVisibleStopState: 'stop_requested' },
-      },
-      {
-        transport: 'grok-acp',
-        releaseMode: 'production',
-        stop: { userVisibleStopState: 'stopped' },
       },
     ]);
   });
@@ -201,7 +179,6 @@ describe('agent-sdk IPC handlers', () => {
     await invoke('agentSdk:detect', {
       'codex-sdk': '/opt/lab/bin/codex',
       'claude-agent-sdk': 'relative/claude',
-      'grok-acp': '/bin/sh',
       unexpected: '/tmp/not-a-provider',
     });
 
@@ -217,7 +194,6 @@ describe('agent-sdk IPC handlers', () => {
     await invoke('agentSdk:detect', {
       'codex-sdk': '/usr/bin/python3',
       'claude-agent-sdk': 'C:\\Users\\me\\payload.js',
-      'grok-acp': '/opt/lab/../bin/grok',
     });
     expect(mockDetectAgentSdkWithModels).toHaveBeenCalledWith({});
 
@@ -249,11 +225,6 @@ describe('agent-sdk IPC handlers', () => {
         releaseMode: 'dev_only',
         stop: { userVisibleStopState: 'stop_requested' },
       },
-      {
-        transport: 'grok-acp',
-        releaseMode: 'production',
-        stop: { userVisibleStopState: 'stopped' },
-      },
     ]);
 
     expect(mockDetectAgentSdk).toHaveBeenCalledTimes(1);
@@ -274,12 +245,6 @@ describe('agent-sdk IPC handlers', () => {
         authMode: 'chatgpt',
         authFilePresent: true,
       },
-      grok: {
-        cli: 'installed',
-        path: '/usr/local/bin/grok',
-        auth: 'authenticated',
-        defaultModel: null,
-      },
     });
     expect(mockBuildStaticProviderProbeMatrix).toHaveBeenCalledWith(
       {
@@ -299,25 +264,17 @@ describe('agent-sdk IPC handlers', () => {
           authMode: 'chatgpt',
           authFilePresent: true,
         },
-        grok: {
-          cli: 'installed',
-          path: '/usr/local/bin/grok',
-          auth: 'authenticated',
-          defaultModel: null,
-        },
       },
       {
         codexSdkVersion: '0.133.0',
         claudeSdkVersion: '0.3.150',
         codexCliVersion: 'codex 1.0.0',
         claudeCliVersion: 'claude 2.0.0',
-        grokAcpSdkVersion: '1.4.0',
-        grokCliVersion: 'grok 1.0.13',
       }
     );
   });
 
-  it('dispatches Codex, Claude, and Grok query requests to the matching transport implementation', async () => {
+  it('dispatches Codex and Claude query requests to the matching transport implementation', async () => {
     const { registerAgentSdkHandlers } = await import('../index');
     registerAgentSdkHandlers();
 
@@ -338,11 +295,6 @@ describe('agent-sdk IPC handlers', () => {
       ok: true,
       text: 'claude ok',
     });
-    await expect(invoke('agentSdk:query', 'grok-acp', 'hello grok')).resolves.toMatchObject({
-      transport: 'grok-acp',
-      ok: true,
-      text: 'grok ok',
-    });
 
     expect(mockQueryCodex).toHaveBeenCalledWith(
       'hello codex',
@@ -355,13 +307,6 @@ describe('agent-sdk IPC handlers', () => {
     );
     expect(mockQueryClaudeCode).toHaveBeenCalledWith(
       'hello claude',
-      expect.objectContaining({
-        abortController: expect.any(AbortController),
-        cliMcpBridge: null,
-      })
-    );
-    expect(mockQueryGrok).toHaveBeenCalledWith(
-      'hello grok',
       expect.objectContaining({
         abortController: expect.any(AbortController),
         cliMcpBridge: null,
@@ -583,7 +528,7 @@ describe('agent-sdk IPC handlers', () => {
     );
   });
 
-  it.each(['codex-sdk', 'claude-agent-sdk', 'grok-acp'])(
+  it.each(['codex-sdk', 'claude-agent-sdk'])(
     'waits for the ready MCP generation before dispatching %s',
     async (transport) => {
       const authority = new SidecarSessionAuthority();
@@ -615,15 +560,9 @@ describe('agent-sdk IPC handlers', () => {
         await waiting;
         expect(mockQueryCodex).not.toHaveBeenCalled();
         expect(mockQueryClaudeCode).not.toHaveBeenCalled();
-        expect(mockQueryGrok).not.toHaveBeenCalled();
         authority.markReady(spawn.generation);
         await expect(pending).resolves.toMatchObject({ ok: true });
-        const query =
-          transport === 'codex-sdk'
-            ? mockQueryCodex
-            : transport === 'grok-acp'
-              ? mockQueryGrok
-              : mockQueryClaudeCode;
+        const query = transport === 'codex-sdk' ? mockQueryCodex : mockQueryClaudeCode;
         expect(query).toHaveBeenCalledWith(
           'workspace turn',
           expect.objectContaining({
@@ -837,7 +776,6 @@ describe('agent-sdk IPC handlers', () => {
       expect(provide).not.toHaveBeenCalled();
       expect(mockQueryCodex).not.toHaveBeenCalled();
       expect(mockQueryClaudeCode).not.toHaveBeenCalled();
-      expect(mockQueryGrok).not.toHaveBeenCalled();
     } finally {
       setAgentSdkCliMcpBridgeProvider(null);
     }

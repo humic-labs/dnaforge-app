@@ -95,10 +95,6 @@ function commandForTransport(
     const command = detection.codex.path;
     return command ? { command, args: ['login'] } : null;
   }
-  if (transport === 'grok-acp') {
-    const command = detection.grok.path;
-    return command ? { command, args: ['login', '--oauth'] } : null;
-  }
   const command = detection.claudeCode.path;
   return command ? { command, args: ['auth', 'login', '--claudeai'] } : null;
 }
@@ -108,7 +104,6 @@ function isAuthenticatedAfterRun(
   detection: AgentSdkDetection
 ): boolean {
   if (transport === 'codex-sdk') return detection.codex.auth === 'authenticated';
-  if (transport === 'grok-acp') return detection.grok.auth === 'authenticated';
   return detection.claudeCode.auth === 'authenticated';
 }
 
@@ -199,17 +194,11 @@ export async function authenticateAgentCli(
 
   if (!command) {
     const commandLabel =
-      transport === 'codex-sdk'
-        ? ['codex', 'login']
-        : transport === 'grok-acp'
-          ? ['grok', 'login', '--oauth']
-          : ['claude', 'auth', 'login', '--claudeai'];
+      transport === 'codex-sdk' ? ['codex', 'login'] : ['claude', 'auth', 'login', '--claudeai'];
     const error =
       transport === 'codex-sdk'
         ? 'Codex CLI is not installed.'
-        : transport === 'grok-acp'
-          ? 'Grok Build is not installed.'
-          : 'Claude Code CLI is not installed.';
+        : 'Claude Code CLI is not installed.';
     emit(sink, authId, transport, 'system', `${error}\n`);
     return {
       authId,
@@ -232,9 +221,7 @@ export async function authenticateAgentCli(
     let capturedOutput = '';
     const result = await runProcess(command.command, command.args, {
       timeoutMs: AUTH_TIMEOUT_MS,
-      env: subprocessEnv(
-        transport === 'codex-sdk' ? 'codex' : transport === 'grok-acp' ? 'grok' : 'claude'
-      ),
+      env: subprocessEnv(transport === 'codex-sdk' ? 'codex' : 'claude'),
       onOutput: (stream, rawText) => {
         const text = redactAuthOutput(rawText);
         capturedOutput = appendLimited(capturedOutput, text);

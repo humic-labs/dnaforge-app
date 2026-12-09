@@ -70,26 +70,6 @@ function claudeInstall(os: InstallOS): CliInstallInfo {
   };
 }
 
-function grokInstall(os: InstallOS): CliInstallInfo {
-  const npm: InstallCommand = {
-    label: 'npm',
-    command: 'npm install -g @xai-official/grok',
-  };
-  const docUrl = 'https://docs.x.ai/build/overview';
-  if (os === 'win32') {
-    return { cliLabel: 'Grok Build', primary: npm, alternatives: [], docUrl, note: NPM_NEEDS_NODE };
-  }
-  return {
-    cliLabel: 'Grok Build',
-    primary: {
-      label: 'Native installer',
-      command: 'curl -fsSL https://x.ai/cli/install.sh | bash',
-    },
-    alternatives: [npm],
-    docUrl,
-  };
-}
-
 export function getCliInstallCommands(transport: AgentTransport, platform: string): CliInstallInfo {
   const os = normalizeInstallOS(platform);
   switch (transport) {
@@ -97,8 +77,6 @@ export function getCliInstallCommands(transport: AgentTransport, platform: strin
       return codexInstall(os);
     case 'claude-agent-sdk':
       return claudeInstall(os);
-    case 'grok-acp':
-      return grokInstall(os);
     default: {
       const _exhaustive: never = transport;
       void _exhaustive;

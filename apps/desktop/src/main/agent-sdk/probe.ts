@@ -10,7 +10,7 @@ import { subprocessEnv, type SubprocessTarget } from './subprocess-env';
 
 const execFileAsync = promisify(execFile);
 
-export type ProbeTransport = 'codex-sdk' | 'claude-agent-sdk' | 'grok-acp';
+export type ProbeTransport = 'codex-sdk' | 'claude-agent-sdk';
 
 export type ProbeSupport = 'supported' | 'not_supported' | 'not_required' | 'unknown';
 
@@ -53,10 +53,8 @@ export interface ProviderProbeResult extends ProviderProbeInput {
 export interface ProviderProbeVersions {
   codexSdkVersion: string | null;
   claudeSdkVersion: string | null;
-  grokAcpSdkVersion: string | null;
   codexCliVersion?: string | null;
   claudeCliVersion?: string | null;
-  grokCliVersion?: string | null;
 }
 
 export type PackageVersionResolver = (packageName: string) => Promise<string | null>;
@@ -64,7 +62,6 @@ export type PackageVersionResolver = (packageName: string) => Promise<string | n
 const PROVIDER_PACKAGE_NAMES = {
   codex: '@openai/codex-sdk',
   claude: '@anthropic-ai/claude-agent-sdk',
-  grokAcp: '@agentclientprotocol/sdk',
 } as const;
 
 function isAuthenticated(auth: string): boolean {
@@ -200,27 +197,7 @@ export function buildStaticProviderProbeMatrix(
     },
   });
 
-  const grok = classifyProviderProbe({
-    transport: 'grok-acp',
-    cliInstalled: detection.grok.cli === 'installed',
-    authenticated: isAuthenticated(detection.grok.auth),
-    sdkVersion: versions.grokAcpSdkVersion,
-    cliVersion: versions.grokCliVersion ?? null,
-    toolAccess: 'native_tools_enabled',
-    permission: {
-      mode: 'interactive',
-      promptSurface: 'supported',
-      nonInteractiveDenial: 'supported',
-    },
-    stop: {
-      modelStream: 'supported',
-      providerTool: 'supported',
-      childProcessReaping: 'unknown',
-      mechanisms: ['session/cancel', 'ACP connection close', 'SIGTERM'],
-    },
-  });
-
-  return [codex, claude, grok];
+  return [codex, claude];
 }
 
 function packageNameSegments(packageName: string): string[] {
@@ -277,15 +254,12 @@ async function defaultPackageVersionResolver(packageName: string): Promise<strin
 
 export async function getProviderSdkVersions(
   resolvePackageVersion: PackageVersionResolver = defaultPackageVersionResolver
-): Promise<
-  Pick<ProviderProbeVersions, 'codexSdkVersion' | 'claudeSdkVersion' | 'grokAcpSdkVersion'>
-> {
-  const [codexSdkVersion, claudeSdkVersion, grokAcpSdkVersion] = await Promise.all([
+): Promise<Pick<ProviderProbeVersions, 'codexSdkVersion' | 'claudeSdkVersion'>> {
+  const [codexSdkVersion, claudeSdkVersion] = await Promise.all([
     resolvePackageVersion(PROVIDER_PACKAGE_NAMES.codex),
     resolvePackageVersion(PROVIDER_PACKAGE_NAMES.claude),
-    resolvePackageVersion(PROVIDER_PACKAGE_NAMES.grokAcp),
   ]);
-  return { codexSdkVersion, claudeSdkVersion, grokAcpSdkVersion };
+  return { codexSdkVersion, claudeSdkVersion };
 }
 
 export async function getCliVersion(
@@ -309,24 +283,17 @@ export async function getProviderProbeVersions(
   detection: AgentSdkDetection
 ): Promise<ProviderProbeVersions> {
   return trackAgentHelperOperation(async () => {
-    const [
-      { codexSdkVersion, claudeSdkVersion, grokAcpSdkVersion },
-      codexCliVersion,
-      claudeCliVersion,
-      grokCliVersion,
-    ] = await Promise.all([
-      getProviderSdkVersions(),
-      getCliVersion(detection.codex.path, 'codex'),
-      getCliVersion(detection.claudeCode.path, 'claude'),
-      getCliVersion(detection.grok.path, 'grok'),
-    ]);
+    const [{ codexSdkVersion, claudeSdkVersion }, codexCliVersion, claudeCliVersion] =
+      await Promise.all([
+        getProviderSdkVersions(),
+        getCliVersion(detection.codex.path, 'codex'),
+        getCliVersion(detection.claudeCode.path, 'claude'),
+      ]);
     return {
       codexSdkVersion,
       claudeSdkVersion,
-      grokAcpSdkVersion,
       codexCliVersion,
       claudeCliVersion,
-      grokCliVersion,
     };
   });
 }

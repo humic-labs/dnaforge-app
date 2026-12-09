@@ -14,7 +14,6 @@ import {
   AGENT_SEATBELT_BASE_POLICY,
   AGENT_SEATBELT_PLATFORM_POLICY,
 } from './agent-seatbelt-policy';
-import { resolveAmbientGrokAuthPath } from './subprocess-env';
 
 export class AgentProcessConfinementError extends Error {
   readonly code = 'AGENT_PROCESS_CONFINEMENT_UNAVAILABLE';
@@ -208,7 +207,7 @@ export async function prepareAgentProcessConfinement(input: {
 }
 
 export async function prepareManagedAgentProcessConfinement(input: {
-  provider: 'claude' | 'codex' | 'grok';
+  provider: 'claude' | 'codex';
   cwd?: string | null;
   writableRoots?: readonly string[];
   purpose?: 'probe' | 'chat';
@@ -263,15 +262,9 @@ export async function prepareManagedAgentProcessConfinement(input: {
     const providerHome =
       input.provider === 'claude'
         ? input.env.CLAUDE_CONFIG_DIR?.trim() || join(home, '.claude')
-        : input.provider === 'codex'
-          ? input.env.CODEX_HOME?.trim() || join(home, '.codex')
-          : process.env.GROK_HOME?.trim() || join(home, '.grok');
+        : input.env.CODEX_HOME?.trim() || join(home, '.codex');
     const runtimeWritableRoots =
-      input.provider === 'claude'
-        ? [providerHome, join(home, '.claude.json')]
-        : input.provider === 'codex'
-          ? [providerHome]
-          : [providerHome];
+      input.provider === 'claude' ? [providerHome, join(home, '.claude.json')] : [providerHome];
     const readOnlyRoots = [
       ...[
         'config.toml',
@@ -283,20 +276,6 @@ export async function prepareManagedAgentProcessConfinement(input: {
       ].map((name) => join(providerHome, name)),
       ...(input.provider === 'claude' ? [join(home, '.claude.json')] : []),
     ];
-    if (input.provider === 'grok') {
-      const authPath = resolveAmbientGrokAuthPath({
-        userHome: home,
-        ambientGrokHome: process.env.GROK_HOME,
-        ambientAuthPath: process.env.GROK_AUTH_PATH,
-      });
-      if (
-        !isPathInsideBoundary(
-          await resolveCanonicalPath(authPath),
-          await resolveCanonicalPath(providerHome)
-        )
-      )
-        runtimeWritableRoots.push(authPath);
-    }
     if (input.runtimeExecutable) {
       if (!isAbsolute(input.runtimeExecutable))
         throw new AgentProcessConfinementError('the runtime executable must be an absolute path.');

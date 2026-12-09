@@ -83,7 +83,7 @@ const managedCommand = {
   name: 'review-primers',
   description: 'Review a primer pair.',
   instructions: 'Check specificity and melting temperature.',
-  provider: 'grok-acp' as const,
+  provider: 'codex-sdk' as const,
   scope: 'workspace' as const,
   workspacePath: '/workspace',
   createdAt: 1,
@@ -790,7 +790,7 @@ describe('AgentExtensionsPanel', () => {
     render(<AgentExtensionsPanel />);
 
     expect(await screen.findByText('primer-review')).toBeInTheDocument();
-    expect(mocks.discover).toHaveBeenCalledTimes(3);
+    expect(mocks.discover).toHaveBeenCalledTimes(2);
     for (const [request] of mocks.discover.mock.calls) {
       expect(request).not.toHaveProperty('forceRefresh', true);
     }

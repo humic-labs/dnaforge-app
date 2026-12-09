@@ -16,7 +16,6 @@ it(' bounds one hour of packaged lifecycle registration to five checks and sixty
   const sink = vi.fn(() => true);
   const detectClaudeCode = vi.fn(async () => ({ cli: 'missing' as const, path: null }));
   const detectCodex = vi.fn(async () => ({ cli: 'missing' as const, path: null }));
-  const detectGrok = vi.fn(async () => ({ cli: 'missing' as const, path: null }));
   const registerDesktopClients = vi.fn(async () => []);
   bindExternalAccessObservationSink(sink);
   stop = startExternalMcpRegistration({
@@ -24,14 +23,13 @@ it(' bounds one hour of packaged lifecycle registration to five checks and sixty
     resourcesPath: '/fixture/resources',
     detectClaudeCode,
     detectCodex,
-    detectGrok,
     registerDesktopClients,
     run: vi.fn(async () => ({ ok: false, stdout: '' })),
   });
   await vi.advanceTimersByTimeAsync(0);
   expect(detectClaudeCode).toHaveBeenCalledTimes(1);
   expect(registerDesktopClients).toHaveBeenCalledTimes(1);
-  expect(sink).toHaveBeenCalledTimes(3);
+  expect(sink).toHaveBeenCalledTimes(2);
 
   await vi.advanceTimersByTimeAsync(60 * 60 * 1_000);
 
@@ -39,7 +37,6 @@ it(' bounds one hour of packaged lifecycle registration to five checks and sixty
     .soft(detectClaudeCode.mock.calls.length, 'Claude registration checks')
     .toBeLessThanOrEqual(5);
   expect.soft(detectCodex.mock.calls.length, 'Codex registration checks').toBeLessThanOrEqual(5);
-  expect.soft(detectGrok.mock.calls.length, 'Grok registration checks').toBeLessThanOrEqual(5);
   expect
     .soft(registerDesktopClients.mock.calls.length, 'desktop registration checks')
     .toBeLessThanOrEqual(5);

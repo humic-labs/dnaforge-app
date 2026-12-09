@@ -20,7 +20,6 @@ type RuntimeModelOption = Pick<AgentCliModelCapabilityShape, 'id' | 'displayName
 export const CLI_MODEL_CATALOG: Record<AgentTransport, readonly CliModelCatalogOption[]> = {
   'codex-sdk': [],
   'claude-agent-sdk': [],
-  'grok-acp': [],
 };
 
 export function getCliModelCatalogOptions(
@@ -98,7 +97,6 @@ export function getDetectedCliDefaultModel(
   transport: AgentTransport
 ): string | null {
   if (transport === 'codex-sdk') return detection?.codex?.defaultModel ?? null;
-  if (transport === 'grok-acp') return detection?.grok?.defaultModel ?? null;
   return detection?.claudeCode?.defaultModel ?? null;
 }
 
@@ -107,7 +105,6 @@ export function getDetectedCliModels(
   transport: AgentTransport
 ): readonly AgentCliModelCapabilityShape[] {
   if (transport === 'codex-sdk') return detection?.codex?.models ?? [];
-  if (transport === 'grok-acp') return detection?.grok?.models ?? [];
   return detection?.claudeCode?.models ?? [];
 }
 

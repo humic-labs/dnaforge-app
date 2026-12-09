@@ -36,7 +36,6 @@ const PROVIDERS: Array<{ value: AgentManagedProvider; label: string }> = [
   { value: 'all', label: 'All agent runtimes' },
   { value: 'codex-sdk', label: 'Codex' },
   { value: 'claude-agent-sdk', label: 'Claude Code' },
-  { value: 'grok-acp', label: 'Grok Build' },
 ];
 
 const fieldClass = SETTINGS_FIELD_CLASS;
@@ -61,7 +60,6 @@ export function AgentExtensionsPanel({
   const [skills, setSkills] = useState<AgentManagedSkill[]>([]);
   const [codexSnapshot, setCodexSnapshot] = useState<AgentCapabilitySnapshot | null>(null);
   const [claudeSnapshot, setClaudeSnapshot] = useState<AgentCapabilitySnapshot | null>(null);
-  const [grokSnapshot, setGrokSnapshot] = useState<AgentCapabilitySnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [skillName, setSkillName] = useState('');
@@ -167,7 +165,6 @@ export function AgentExtensionsPanel({
         setCatalogSnapshots([]);
         setCodexSnapshot(null);
         setClaudeSnapshot(null);
-        setGrokSnapshot(null);
         setCatalogFailures([]);
         setCatalogState('idle');
         setSelectedUnifiedSkillKey(null);
@@ -219,7 +216,6 @@ export function AgentExtensionsPanel({
           [
             ['codex-sdk', setCodexSnapshot],
             ['claude-agent-sdk', setClaudeSnapshot],
-            ['grok-acp', setGrokSnapshot],
           ] as const
         ).map(async ([provider, setSnapshot]) => {
           const snapshot = await capabilities.discover({
@@ -312,10 +308,10 @@ export function AgentExtensionsPanel({
 
   const providerSnapshots = useMemo(
     () =>
-      (currentContext ? [codexSnapshot, claudeSnapshot, grokSnapshot] : []).filter(
+      (currentContext ? [codexSnapshot, claudeSnapshot] : []).filter(
         Boolean
       ) as AgentCapabilitySnapshot[],
-    [claudeSnapshot, codexSnapshot, grokSnapshot, currentContext]
+    [claudeSnapshot, codexSnapshot, currentContext]
   );
   const installedSkillRows = useMemo(
     () => buildInstalledSkillRows(currentContext ? skills : [], providerSnapshots, workspacePath),

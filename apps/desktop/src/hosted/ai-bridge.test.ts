@@ -5,6 +5,56 @@ import { hostedPolicy } from '../test/hosted-contribution-fixtures';
 import { encodeHostedSseEvent, type HostedStreamEvent } from '@waypoint/hosted-ai-contract';
 
 const turn = { workflowId: 'wf', runId: 'run', turnId: 'turn', workspacePath: '/hosted/ws' };
+const browserTurn = {
+  workflowId: 'wf',
+  runId: 'run',
+  turnId: 'turn',
+  tier: 'auto' as const,
+  developerInstructions: 'Answer plainly.',
+  userMessage: 'What is this?',
+  priorConversationContext: null,
+  workspaceOpen: false,
+  stagedReferenceIds: [],
+};
+const workflowRunId = '33333333-3333-4333-8333-333333333333';
+const workflowTrace = { workflowRunId, workflowStepId: '44444444-4444-4444-8444-444444444444' };
+
+function streamPrefix(
+  delta: string,
+  trace: typeof workflowTrace | null = null
+): HostedStreamEvent[] {
+  const common = {
+    requestId: 'request',
+    runId: 'run',
+    turnId: 'turn',
+    stepSequence: 0,
+  };
+  return [
+    {
+      v: 2,
+      seq: 0,
+      ...common,
+      event: 'accepted',
+      reservationId: '00000000-0000-4000-8000-000000000021',
+      tier: 'auto',
+      catalogVersion: 'catalog-v1',
+      rateCardVersion: 'rate-v1',
+      workflowTrace: trace,
+    },
+    { v: 2, seq: 1, ...common, event: 'text_delta', delta },
+  ];
+}
+
+function streamResponse(init: RequestInit | undefined, events: HostedStreamEvent[]) {
+  const requestId = new Headers(init?.headers).get('X-Request-Id');
+  return new Response(
+    events
+      .map((event) => encodeHostedSseEvent({ ...event, requestId } as HostedStreamEvent))
+      .join(''),
+    { status: 200, headers: { 'content-type': 'text/event-stream' } }
+  );
+}
+
 function respond(body: unknown, status = 200) {
   return { status, json: async () => body };
 }
@@ -147,30 +197,7 @@ describe('hosted AI browser bridge', () => {
     async (actor) => {
       vi.stubEnv('VITE_DNAFORGE_TELEMETRY_ACTOR', actor);
       const events: HostedStreamEvent[] = [
-        {
-          v: 2,
-          seq: 0,
-          requestId: 'request',
-          runId: 'run',
-          turnId: 'turn',
-          stepSequence: 0,
-          event: 'accepted',
-          reservationId: '00000000-0000-4000-8000-000000000021',
-          tier: 'auto',
-          catalogVersion: 'catalog-v1',
-          rateCardVersion: 'rate-v1',
-          workflowTrace: null,
-        },
-        {
-          v: 2,
-          seq: 1,
-          requestId: 'request',
-          runId: 'run',
-          turnId: 'turn',
-          stepSequence: 0,
-          event: 'text_delta',
-          delta: 'A bounded browser answer.',
-        },
+        ...streamPrefix('A bounded browser answer.'),
         {
           v: 2,
           seq: 2,
@@ -207,35 +234,14 @@ describe('hosted AI browser bridge', () => {
           stagedReferenceIds: [],
         });
         expect(body.tools).toEqual([]);
-        const requestId = new Headers(init?.headers).get('X-Request-Id');
-        return new Response(
-          events
-            .map((event) => encodeHostedSseEvent({ ...event, requestId } as HostedStreamEvent))
-            .join(''),
-          {
-            status: 200,
-            headers: { 'content-type': 'text/event-stream' },
-          }
-        );
+        return streamResponse(init, events);
       });
       vi.stubGlobal('fetch', fetchMock);
       const observed: string[] = [];
       const unsubscribe = hostedBrowserCodexBridge.onTurnEvent((event) => {
         if (event.kind === 'text_delta') observed.push(event.delta);
       });
-      await expect(
-        hostedBrowserCodexBridge.startTurn({
-          workflowId: 'wf',
-          runId: 'run',
-          turnId: 'turn',
-          tier: 'auto',
-          developerInstructions: 'Answer plainly.',
-          userMessage: 'What is this?',
-          priorConversationContext: null,
-          workspaceOpen: false,
-          stagedReferenceIds: [],
-        })
-      ).resolves.toMatchObject({
+      await expect(hostedBrowserCodexBridge.startTurn(browserTurn)).resolves.toMatchObject({
         ok: true,
         outcome: 'completed',
         text: 'A bounded browser answer.',
@@ -251,95 +257,20 @@ describe('hosted AI browser bridge', () => {
   );
 
   it('reports a response-stream disconnect when the browser stream ends after acceptance', async () => {
-    const events: HostedStreamEvent[] = [
-      {
-        v: 2,
-        seq: 0,
-        requestId: 'request',
-        runId: 'run',
-        turnId: 'turn',
-        stepSequence: 0,
-        event: 'accepted',
-        reservationId: '00000000-0000-4000-8000-000000000021',
-        tier: 'auto',
-        catalogVersion: 'catalog-v1',
-        rateCardVersion: 'rate-v1',
-        workflowTrace: null,
-      },
-      {
-        v: 2,
-        seq: 1,
-        requestId: 'request',
-        runId: 'run',
-        turnId: 'turn',
-        stepSequence: 0,
-        event: 'text_delta',
-        delta: 'Partial answer before disconnect.',
-      },
-    ];
+    const events = streamPrefix('Partial answer before disconnect.');
     const fetchMock = vi.fn(async (_path: string, init?: RequestInit) => {
-      const requestId = new Headers(init?.headers).get('X-Request-Id');
-      return new Response(
-        events
-          .map((event) => encodeHostedSseEvent({ ...event, requestId } as HostedStreamEvent))
-          .join(''),
-        {
-          status: 200,
-          headers: { 'content-type': 'text/event-stream' },
-        }
-      );
+      return streamResponse(init, events);
     });
     vi.stubGlobal('fetch', fetchMock);
 
-    await expect(
-      hostedBrowserCodexBridge.startTurn({
-        workflowId: 'wf',
-        runId: 'run',
-        turnId: 'turn',
-        tier: 'auto',
-        developerInstructions: 'Answer plainly.',
-        userMessage: 'What is this?',
-        priorConversationContext: null,
-        workspaceOpen: false,
-        stagedReferenceIds: [],
-      })
-    ).resolves.toMatchObject({
+    await expect(hostedBrowserCodexBridge.startTurn(browserTurn)).resolves.toMatchObject({
       ok: false,
       code: 'response_stream_disconnected',
     });
   });
 
   it('recovers a completed browser turn from the server-owned status projection', async () => {
-    const workflowRunId = '33333333-3333-4333-8333-333333333333';
-    const events: HostedStreamEvent[] = [
-      {
-        v: 2,
-        seq: 0,
-        requestId: 'request',
-        runId: 'run',
-        turnId: 'turn',
-        stepSequence: 0,
-        event: 'accepted',
-        reservationId: '00000000-0000-4000-8000-000000000021',
-        tier: 'auto',
-        catalogVersion: 'catalog-v1',
-        rateCardVersion: 'rate-v1',
-        workflowTrace: {
-          workflowRunId,
-          workflowStepId: '44444444-4444-4444-8444-444444444444',
-        },
-      },
-      {
-        v: 2,
-        seq: 1,
-        requestId: 'request',
-        runId: 'run',
-        turnId: 'turn',
-        stepSequence: 0,
-        event: 'text_delta',
-        delta: 'Partial answer before disconnect.',
-      },
-    ];
+    const events = streamPrefix('Partial answer before disconnect.', workflowTrace);
     const fetchMock = vi.fn(async (path: string, init?: RequestInit) => {
       if (path.startsWith('/v1/hosted/browser/turn-status')) {
         return respond({
@@ -352,16 +283,7 @@ describe('hosted AI browser bridge', () => {
           terminal_output: 'Partial answer before disconnect. Recovered suffix.',
         });
       }
-      const requestId = new Headers(init?.headers).get('X-Request-Id');
-      return new Response(
-        events
-          .map((event) => encodeHostedSseEvent({ ...event, requestId } as HostedStreamEvent))
-          .join(''),
-        {
-          status: 200,
-          headers: { 'content-type': 'text/event-stream' },
-        }
-      );
+      return streamResponse(init, events);
     });
     vi.stubGlobal('fetch', fetchMock);
     const observed: string[] = [];
@@ -369,19 +291,7 @@ describe('hosted AI browser bridge', () => {
       if (event.kind === 'text_delta') observed.push(event.delta);
     });
 
-    await expect(
-      hostedBrowserCodexBridge.startTurn({
-        workflowId: 'wf',
-        runId: 'run',
-        turnId: 'turn',
-        tier: 'auto',
-        developerInstructions: 'Answer plainly.',
-        userMessage: 'What is this?',
-        priorConversationContext: null,
-        workspaceOpen: false,
-        stagedReferenceIds: [],
-      })
-    ).resolves.toMatchObject({
+    await expect(hostedBrowserCodexBridge.startTurn(browserTurn)).resolves.toMatchObject({
       ok: true,
       outcome: 'completed',
       text: 'Partial answer before disconnect. Recovered suffix.',
@@ -395,36 +305,7 @@ describe('hosted AI browser bridge', () => {
   });
 
   it('polls a running server turn before adopting its completed answer', async () => {
-    const workflowRunId = '33333333-3333-4333-8333-333333333333';
-    const events: HostedStreamEvent[] = [
-      {
-        v: 2,
-        seq: 0,
-        requestId: 'request',
-        runId: 'run',
-        turnId: 'turn',
-        stepSequence: 0,
-        event: 'accepted',
-        reservationId: '00000000-0000-4000-8000-000000000021',
-        tier: 'auto',
-        catalogVersion: 'catalog-v1',
-        rateCardVersion: 'rate-v1',
-        workflowTrace: {
-          workflowRunId,
-          workflowStepId: '44444444-4444-4444-8444-444444444444',
-        },
-      },
-      {
-        v: 2,
-        seq: 1,
-        requestId: 'request',
-        runId: 'run',
-        turnId: 'turn',
-        stepSequence: 0,
-        event: 'text_delta',
-        delta: 'Partial answer before disconnect.',
-      },
-    ];
+    const events = streamPrefix('Partial answer before disconnect.', workflowTrace);
     let statusReads = 0;
     const fetchMock = vi.fn(async (path: string, init?: RequestInit) => {
       if (path.startsWith('/v1/hosted/browser/turn-status')) {
@@ -451,32 +332,11 @@ describe('hosted AI browser bridge', () => {
               }
         );
       }
-      const requestId = new Headers(init?.headers).get('X-Request-Id');
-      return new Response(
-        events
-          .map((event) => encodeHostedSseEvent({ ...event, requestId } as HostedStreamEvent))
-          .join(''),
-        {
-          status: 200,
-          headers: { 'content-type': 'text/event-stream' },
-        }
-      );
+      return streamResponse(init, events);
     });
     vi.stubGlobal('fetch', fetchMock);
 
-    await expect(
-      hostedBrowserCodexBridge.startTurn({
-        workflowId: 'wf',
-        runId: 'run',
-        turnId: 'turn',
-        tier: 'auto',
-        developerInstructions: 'Answer plainly.',
-        userMessage: 'What is this?',
-        priorConversationContext: null,
-        workspaceOpen: false,
-        stagedReferenceIds: [],
-      })
-    ).resolves.toMatchObject({
+    await expect(hostedBrowserCodexBridge.startTurn(browserTurn)).resolves.toMatchObject({
       ok: true,
       outcome: 'completed',
       text: 'Partial answer before disconnect. Recovered suffix.',
@@ -485,36 +345,7 @@ describe('hosted AI browser bridge', () => {
   });
 
   it('refuses a completed status whose durable answer cannot be reconciled', async () => {
-    const workflowRunId = '33333333-3333-4333-8333-333333333333';
-    const events: HostedStreamEvent[] = [
-      {
-        v: 2,
-        seq: 0,
-        requestId: 'request',
-        runId: 'run',
-        turnId: 'turn',
-        stepSequence: 0,
-        event: 'accepted',
-        reservationId: '00000000-0000-4000-8000-000000000021',
-        tier: 'auto',
-        catalogVersion: 'catalog-v1',
-        rateCardVersion: 'rate-v1',
-        workflowTrace: {
-          workflowRunId,
-          workflowStepId: '44444444-4444-4444-8444-444444444444',
-        },
-      },
-      {
-        v: 2,
-        seq: 1,
-        requestId: 'request',
-        runId: 'run',
-        turnId: 'turn',
-        stepSequence: 0,
-        event: 'text_delta',
-        delta: 'Partial answer before disconnect.',
-      },
-    ];
+    const events = streamPrefix('Partial answer before disconnect.', workflowTrace);
     const fetchMock = vi.fn(async (path: string, init?: RequestInit) => {
       if (path.startsWith('/v1/hosted/browser/turn-status')) {
         return respond({
@@ -527,32 +358,11 @@ describe('hosted AI browser bridge', () => {
           terminal_output: 'A different durable answer.',
         });
       }
-      const requestId = new Headers(init?.headers).get('X-Request-Id');
-      return new Response(
-        events
-          .map((event) => encodeHostedSseEvent({ ...event, requestId } as HostedStreamEvent))
-          .join(''),
-        {
-          status: 200,
-          headers: { 'content-type': 'text/event-stream' },
-        }
-      );
+      return streamResponse(init, events);
     });
     vi.stubGlobal('fetch', fetchMock);
 
-    await expect(
-      hostedBrowserCodexBridge.startTurn({
-        workflowId: 'wf',
-        runId: 'run',
-        turnId: 'turn',
-        tier: 'auto',
-        developerInstructions: 'Answer plainly.',
-        userMessage: 'What is this?',
-        priorConversationContext: null,
-        workspaceOpen: false,
-        stagedReferenceIds: [],
-      })
-    ).resolves.toMatchObject({
+    await expect(hostedBrowserCodexBridge.startTurn(browserTurn)).resolves.toMatchObject({
       ok: false,
       code: 'provider_exposure_reconciliation_required',
     });

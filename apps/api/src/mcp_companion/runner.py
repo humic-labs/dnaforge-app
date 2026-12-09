@@ -73,8 +73,6 @@ def _parse_options(argv: Sequence[str] | None) -> CompanionOptions:
         turn_id=args.turn_id,
         expose_agent_user_input=defaults.expose_agent_user_input,
         client_surface=defaults.client_surface,
-        agent_user_input_handoff_path=defaults.agent_user_input_handoff_path,
-        agent_user_input_handoff_token=defaults.agent_user_input_handoff_token,
         request_timeout_seconds=defaults.request_timeout_seconds,
         job_poll_interval_seconds=defaults.job_poll_interval_seconds,
         job_timeout_seconds=defaults.job_timeout_seconds,

@@ -25,8 +25,6 @@ class CompanionOptions:
     expose_agent_user_input: bool = False
     portable_tool_names: bool = False
     client_surface: ClientSurface = "external"
-    agent_user_input_handoff_path: str = ""
-    agent_user_input_handoff_token: str = ""
     request_timeout_seconds: float = 30.0
     job_poll_interval_seconds: float = 0.1
     job_timeout_seconds: float = 120.0
@@ -55,12 +53,6 @@ class CompanionOptions:
                 "dnaforge-chat"
                 if os.environ.get("DNAFORGE_MCP_CLIENT_SURFACE") == "dnaforge-chat"
                 else "external"
-            ),
-            agent_user_input_handoff_path=os.environ.get(
-                "DNAFORGE_MCP_AGENT_USER_INPUT_HANDOFF_PATH", ""
-            ),
-            agent_user_input_handoff_token=os.environ.get(
-                "DNAFORGE_MCP_AGENT_USER_INPUT_HANDOFF_TOKEN", ""
             ),
         )
 

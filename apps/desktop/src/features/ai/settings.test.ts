@@ -58,7 +58,6 @@ import {
 } from './settings';
 import type { ProviderStatus, ProviderModelState } from './settings';
 import { getDefaultModel, getProviderMeta, replaceCustomProviderDefinitions } from './providers';
-import { replaceCustomCliHarnessDefinitions } from './custom-cli-harnesses';
 
 const DEFAULT_STATUSES: Record<string, ProviderStatus> = {
   anthropic: { isConfigured: false, keySource: 'none' },
@@ -100,13 +99,11 @@ const DEFAULT_CLI_MODEL_SETTINGS = {
     serviceTier: null,
     personality: null,
   },
-  'grok-acp': { model: null, reasoningEffort: 'high', serviceTier: null, personality: null },
 };
 
 beforeEach(() => {
   vi.clearAllMocks();
   replaceCustomProviderDefinitions([]);
-  replaceCustomCliHarnessDefinitions([]);
   vi.mocked(getSetting).mockResolvedValue(null);
   vi.mocked(setSetting).mockResolvedValue(undefined);
   mockPlatform.agentSdk.detect.mockResolvedValue({
@@ -138,7 +135,6 @@ beforeEach(() => {
     providerModels: defaultProviderModels() as any,
     providerCredentialNames: { ...DEFAULT_CREDENTIAL_NAMES } as any,
     customProviders: [],
-    customCliHarnesses: [],
     cliExecutablePathOverrides: {},
     cliModelSettings: { ...DEFAULT_CLI_MODEL_SETTINGS } as any,
     agentPermissions: {},
@@ -163,14 +159,16 @@ describe('agent permission words', () => {
 
   it('loads well-formed persisted words and drops a malformed set', async () => {
     vi.mocked(getSetting).mockImplementation(async (key: string) =>
-      key === 'ai_agent_permissions' ? JSON.stringify({ claude: 'plan', grok: 'auto' }) : null
+      key === 'ai_agent_permissions'
+        ? JSON.stringify({ claude: 'plan', codex: ':workspace' })
+        : null
     );
     await act(async () => {
       await useAISettingsStore.getState().initialize();
     });
     expect(useAISettingsStore.getState().agentPermissions).toEqual({
       claude: 'plan',
-      grok: 'auto',
+      codex: ':workspace',
     });
 
     vi.mocked(getSetting).mockImplementation(async (key: string) =>
@@ -269,40 +267,6 @@ describe('AI Settings Store', () => {
     });
   });
 
-  it('persists a user-defined compatible CLI harness with its own controls', async () => {
-    let harnessId = '';
-    await act(async () => {
-      harnessId = await useAISettingsStore.getState().addCustomCliHarness({
-        label: 'Lab Codex',
-        transport: 'codex-sdk',
-        executablePath: '/opt/lab/bin/codex',
-      });
-    });
-
-    expect(harnessId).toMatch(/^custom-cli-/);
-    expect(useAISettingsStore.getState().customCliHarnesses).toEqual([
-      expect.objectContaining({
-        id: harnessId,
-        label: 'Lab Codex',
-        transport: 'codex-sdk',
-        executablePath: '/opt/lab/bin/codex',
-      }),
-    ]);
-    expect(setSetting).toHaveBeenCalledWith(
-      'ai_custom_cli_harnesses_v1',
-      expect.stringContaining('/opt/lab/bin/codex')
-    );
-
-    await act(async () => {
-      await useAISettingsStore.getState().updateCustomCliHarness(harnessId, {
-        model: 'gpt-6-astra',
-      });
-    });
-    expect(useAISettingsStore.getState().customCliHarnesses[0]).toMatchObject({
-      model: 'gpt-6-astra',
-    });
-  });
-
   it('refreshes and stores CLI authentication detection', async () => {
     const detection = {
       codex: {
@@ -367,13 +331,10 @@ describe('AI Settings Store', () => {
     expect(setSetting).toHaveBeenCalledWith('ai_cli_codex-sdk_personality', 'pragmatic');
   });
 
-  it('persists Claude output style and rejects style for Grok routes', async () => {
+  it('persists Claude output style', async () => {
     await expect(
       useAISettingsStore.getState().setCliPersonality('claude-agent-sdk', 'explanatory')
     ).resolves.toBeUndefined();
-    await expect(
-      useAISettingsStore.getState().setCliPersonality('grok-acp', 'pragmatic')
-    ).rejects.toThrow(/not supported/);
     expect(setSetting).toHaveBeenCalledWith('ai_cli_claude-agent-sdk_personality', 'explanatory');
   });
 
@@ -500,21 +461,11 @@ describe('AI Settings Store', () => {
   });
 
   it('loads custom provider secret names from SQLite with descriptor defaults as fallback', async () => {
-    vi.mocked(getSetting)
-      .mockResolvedValueOnce('openai')
-      .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce('LAB_OPENAI_API_KEY')
-      .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce(null);
+    vi.mocked(getSetting).mockImplementation(async (key: string) => {
+      if (key === 'ai_provider') return 'openai';
+      if (key === 'ai_provider_secret_name_openai') return 'LAB_OPENAI_API_KEY';
+      return null;
+    });
 
     await act(async () => {
       await useAISettingsStore.getState().initialize();
@@ -731,7 +682,9 @@ describe('AI Settings Store', () => {
     });
 
     await act(async () => {
-      await useAISettingsStore.getState().setAssistantRoute(providerRouteFixture('openai', 'gpt-4o-mini'));
+      await useAISettingsStore
+        .getState()
+        .setAssistantRoute(providerRouteFixture('openai', 'gpt-4o-mini'));
     });
 
     expect(setSetting).toHaveBeenCalledWith(
@@ -843,7 +796,9 @@ describe('AI Settings Store', () => {
       model: 'claude-sonnet-4-6',
     });
 
-    const switchPromise = useAISettingsStore.getState().setAssistantRoute(providerRouteFixture('openai', 'gpt-4o-mini'));
+    const switchPromise = useAISettingsStore
+      .getState()
+      .setAssistantRoute(providerRouteFixture('openai', 'gpt-4o-mini'));
 
     expect(useAISettingsStore.getState()).toMatchObject({
       assistantRoute: { kind: 'provider', provider: 'openai', model: 'gpt-4o-mini' },
@@ -1532,12 +1487,6 @@ describe('AI Settings Store', () => {
         defaultModel: 'gpt-5.5',
       },
       claudeCode: {
-        cli: 'missing' as const,
-        path: null,
-        auth: 'unknown' as const,
-        defaultModel: null,
-      },
-      grok: {
         cli: 'missing' as const,
         path: null,
         auth: 'unknown' as const,

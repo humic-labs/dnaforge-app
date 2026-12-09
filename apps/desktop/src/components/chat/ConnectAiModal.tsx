@@ -32,11 +32,7 @@ const KEY_CONSOLE_URLS: Partial<Record<ProviderName, string>> = {
   deepseek: 'platform.deepseek.com/api_keys',
 };
 
-const SUBSCRIPTION_TRANSPORTS: readonly AgentTransport[] = [
-  'claude-agent-sdk',
-  'codex-sdk',
-  'grok-acp',
-];
+const SUBSCRIPTION_TRANSPORTS: readonly AgentTransport[] = ['claude-agent-sdk', 'codex-sdk'];
 
 type Selection =
   | { kind: 'api'; provider: ProviderName }
@@ -408,9 +404,7 @@ export function ConnectAiModal({
                 const det =
                   selection.transport === 'codex-sdk'
                     ? agentDetection?.codex
-                    : selection.transport === 'grok-acp'
-                      ? agentDetection?.grok
-                      : agentDetection?.claudeCode;
+                    : agentDetection?.claudeCode;
                 if (!det) {
                   return (
                     <p className="text-xs text-fg-muted" data-testid="connect-ai-cli-checking">
