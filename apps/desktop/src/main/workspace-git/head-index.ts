@@ -130,11 +130,13 @@ export async function collectWorkspaceEntityMigrations(
     healedFileCount += conversion.converted;
     Object.assign(expectedContentSha256, conversion.expectedContentSha256);
     migrationIssues.push(
-      ...conversion.skippedDetails.map(({ path, reason }) => ({
-        path,
-        reason,
-        kind: 'refused' as const,
-      })),
+      ...conversion.skippedDetails
+        .filter(({ repeated }) => !repeated)
+        .map(({ path, reason }) => ({
+          path,
+          reason,
+          kind: 'refused' as const,
+        })),
       ...conversion.failures.map(({ path, message }) => ({
         path,
         reason: message,

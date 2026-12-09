@@ -1785,6 +1785,10 @@ export function isUpdateDownloaded(): boolean {
   return activeDownloadedSnapshot() !== null;
 }
 
+export function isUpdateInstalling(): boolean {
+  return updaterState.lifecycle.phase === 'installing';
+}
+
 export function getDownloadedVersion(): string {
   return activeDownloadedSnapshot()?.candidate.version ?? '';
 }

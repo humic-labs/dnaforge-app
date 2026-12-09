@@ -1,6 +1,7 @@
 import { assertPublishedCatalogFilePath } from '../shared/catalog-binding';
 import { retainTablePackage } from './retain-table-package';
 import type Database from 'better-sqlite3';
+import { createHash } from 'node:crypto';
 import { lstatSync } from 'node:fs';
 import { lstat, readFile } from 'node:fs/promises';
 import { discoveredFileRevision } from './discovered-file-revision';
@@ -18,6 +19,7 @@ import { isPathInsideBoundary } from '@waypoint/scientific-artifacts/shared/path
 import { isForgePackageMetaPath } from '../shared/forge-package-path';
 import { inferCatalogFileKind } from '../shared/catalog-file-kind';
 import { assertWorkspaceProjectionPathSafe } from './workspace-projection-boundary';
+import { parsePrimerArtifact, serializePrimerArtifact } from '../shared/primers/primer-artifact';
 import {
   stageExistingFileSource,
   stageRetainedSourceBinding,
@@ -41,6 +43,21 @@ function assertDiscoveredSourceCurrent(input: Binding): void {
     discoveredFileRevision(lstatSync(input.path, { bigint: true })) !== input.discoveryRevision
   )
     throw new Error('Source changed after workspace discovery. Retry discovery.');
+}
+
+// A primer checksum covers its canonical serialization. A schemaVersion 1 file parses to the
+// same primer but serializes differently, so its bytes are retained under their own digest.
+async function primerArtifactSourceDigest(path: string, checksum: string): Promise<string> {
+  const bytes = await readFile(path);
+  const sha256 = (value: string | Buffer) => createHash('sha256').update(value).digest('hex');
+  const raw = sha256(bytes);
+  if (raw === checksum) return checksum;
+  try {
+    const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+    return sha256(serializePrimerArtifact(parsePrimerArtifact(text))) === checksum ? raw : checksum;
+  } catch {
+    return checksum;
+  }
 }
 
 export async function stageCatalogFileSource(
@@ -117,7 +134,11 @@ export async function stageCatalogFileSource(
     }
     return stageExistingFileSource(db, root);
   }
-  return stageExistingFileSource(db, input.path, verified, undefined, onFileDigest);
+  const expected =
+    verified && kind === 'primer-artifact'
+      ? await primerArtifactSourceDigest(input.path, verified)
+      : verified;
+  return stageExistingFileSource(db, input.path, expected, undefined, onFileDigest);
 }
 
 export async function withCatalogFileSource<T extends { workspace_id: number | null }>(

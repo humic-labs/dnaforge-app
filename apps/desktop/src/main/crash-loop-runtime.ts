@@ -1,6 +1,7 @@
 import { app, BrowserWindow } from 'electron';
 import { readFileSync } from 'node:fs';
 import { trackAllowedEvent } from './analytics';
+import { appendBootLog } from './boot-log';
 import { createCrashLoopBreaker, type ProcessExit } from './crash-loop-breaker';
 
 const recoveryUrl =
@@ -12,6 +13,9 @@ const listeners = new Set<() => void>();
 export const crashLoopBreaker = createCrashLoopBreaker(
   (event, details) => {
     if (event === 'crash_loop_detected') {
+      appendBootLog(
+        `crash_loop_detected process_type=${details.process_type} reason=${details.reason} exit_code=${details.exitCode ?? 'unavailable'}`
+      );
       trackAllowedEvent(event, { feature_area: 'reliability', ...exitTelemetry(details) });
     }
   },

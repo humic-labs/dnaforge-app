@@ -1,20 +1,41 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const trackStartupTimed = vi.hoisted(() => vi.fn());
+const mocks = vi.hoisted(() => ({
+  trackStartupTimed: vi.fn(),
+  trackChildProcessGone: vi.fn(),
+  crashLoopRecord: vi.fn(),
+  listeners: new Map<string, Array<(...args: unknown[]) => void>>(),
+}));
 
 vi.mock('electron', () => ({
-  app: { on: vi.fn(), getAppMetrics: vi.fn(() => []) },
+  app: {
+    on: vi.fn((event: string, listener: (...args: unknown[]) => void) => {
+      const existing = mocks.listeners.get(event) ?? [];
+      existing.push(listener);
+      mocks.listeners.set(event, existing);
+    }),
+    getAppMetrics: vi.fn(() => []),
+  },
   BrowserWindow: { getFocusedWindow: vi.fn(() => null) },
   powerMonitor: { getSystemIdleTime: vi.fn(() => 0) },
 }));
 vi.mock('./analytics', () => ({
   touchAppSessionMarker: vi.fn(),
   trackActivityHeartbeat: vi.fn(),
-  trackChildProcessGone: vi.fn(),
-  trackStartupTimed,
+  trackChildProcessGone: mocks.trackChildProcessGone,
+  trackStartupTimed: mocks.trackStartupTimed,
+}));
+vi.mock('./crash-loop-runtime', () => ({
+  crashLoopBreaker: { record: mocks.crashLoopRecord },
+  processExitSnapshot: vi.fn(() => ({ process_memory: null, uptime_ms: null })),
+  sampleProcessMemory: vi.fn(),
 }));
 
-import { createActivityAccumulator, createStartupClock } from './app-health-telemetry';
+import {
+  createActivityAccumulator,
+  createStartupClock,
+  installAppHealthTelemetry,
+} from './app-health-telemetry';
 
 describe('activity accumulator', () => {
   const memory = () => ({
@@ -57,7 +78,7 @@ describe('activity accumulator', () => {
 });
 
 describe('startup clock', () => {
-  beforeEach(() => trackStartupTimed.mockClear());
+  beforeEach(() => mocks.trackStartupTimed.mockClear());
 
   it('reports process-relative launch phases once, at the first usable shell', () => {
     let now = 1_000;
@@ -70,8 +91,8 @@ describe('startup clock', () => {
     clock.shellReady();
     now = 9_000;
     clock.shellReady();
-    expect(trackStartupTimed).toHaveBeenCalledOnce();
-    expect(trackStartupTimed).toHaveBeenCalledWith({
+    expect(mocks.trackStartupTimed).toHaveBeenCalledOnce();
+    expect(mocks.trackStartupTimed).toHaveBeenCalledWith({
       readyMs: 1_400,
       windowMs: 2_100,
       shellReadyMs: 3_900,
@@ -83,9 +104,50 @@ describe('startup clock', () => {
     clock.shellReady();
     clock.appReady();
     clock.shellReady();
-    expect(trackStartupTimed).not.toHaveBeenCalled();
+    expect(mocks.trackStartupTimed).not.toHaveBeenCalled();
     clock.windowCreated();
     clock.shellReady();
-    expect(trackStartupTimed).toHaveBeenCalledOnce();
+    expect(mocks.trackStartupTimed).toHaveBeenCalledOnce();
+  });
+});
+
+describe('installAppHealthTelemetry', () => {
+  let stop: (() => void) | null = null;
+
+  beforeEach(() => {
+    mocks.listeners.clear();
+    mocks.crashLoopRecord.mockClear();
+    mocks.trackChildProcessGone.mockClear();
+  });
+
+  afterEach(() => {
+    stop?.();
+    stop = null;
+  });
+
+  it('ignores child and renderer process exits while the app is quitting or installing an update', () => {
+    let quitting = true;
+    const mainContents = { getOSProcessId: () => 1 } as never;
+    const auxContents = { getOSProcessId: () => 2 } as never;
+    stop = installAppHealthTelemetry(
+      () => mainContents,
+      () => quitting
+    );
+
+    const onChildGone = mocks.listeners.get('child-process-gone')?.at(-1);
+    const onRenderGone = mocks.listeners.get('render-process-gone')?.at(-1);
+    expect(onChildGone).toBeTypeOf('function');
+    expect(onRenderGone).toBeTypeOf('function');
+
+    onChildGone?.({}, { type: 'GPU', reason: 'killed', exitCode: 15 });
+    onRenderGone?.({}, auxContents, { reason: 'killed', exitCode: 15 });
+    expect(mocks.crashLoopRecord).not.toHaveBeenCalled();
+    expect(mocks.trackChildProcessGone).not.toHaveBeenCalled();
+
+    quitting = false;
+    onChildGone?.({}, { type: 'GPU', reason: 'crashed', exitCode: 11 });
+    onRenderGone?.({}, auxContents, { reason: 'crashed', exitCode: 11 });
+    expect(mocks.crashLoopRecord).toHaveBeenCalledTimes(2);
+    expect(mocks.trackChildProcessGone).toHaveBeenCalledTimes(2);
   });
 });
