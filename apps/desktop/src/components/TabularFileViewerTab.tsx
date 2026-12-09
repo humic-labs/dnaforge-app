@@ -1,4 +1,3 @@
-import { padRow } from '../shared/tabular-file';
 import { tabularGrid, tabularGridRows, type TabularGrid } from '../shared/tabular-grid';
 import { useFileEditorSession } from './use-file-editor-session';
 import { INTERACTION_CLASS } from '@waypoint/ui-components';
@@ -15,10 +14,11 @@ import { getFilename } from '../utils/fileTypes';
 import { resolveFilePathWithFallback } from '../hooks/resolveFilePath';
 import { isMissingFileError } from '../features/canvas/oversize-scan';
 import {
+  padRow,
   parseTabularPreview,
   serializeDelimitedRows,
   type TabularPreview,
-} from './tabularFileParser';
+} from '../shared/tabular-file';
 import {
   delimiterForPath,
   MAX_PREVIEW_ROWS,
