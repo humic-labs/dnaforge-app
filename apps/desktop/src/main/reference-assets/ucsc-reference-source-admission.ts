@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { constants, createReadStream, createWriteStream } from 'node:fs';
-import { link, lstat, mkdir, mkdtemp, open, readFile, rm, stat } from 'node:fs/promises';
+import { lstat, mkdir, open, readFile, rm, stat } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -24,6 +24,11 @@ import {
   type UcscReferenceSourceSetV1,
 } from './ucsc-reference-package-acquisition';
 import { convertUcscGtfToGff3, type UcscGtfToGff3Receipt } from './ucsc-gtf-to-gff3';
+import {
+  assertOutputsAbsent,
+  withOutputFiles,
+  writeCreateOnlyJson,
+} from './reference-output-files';
 
 export const UCSC_REFERENCE_SOURCE_ADMISSION_V1 =
   'dnaforge-ucsc-reference-source-admission.v1' as const;
@@ -90,12 +95,11 @@ export async function admitUcscReferenceSource(
   const input = validateInput(rawInput);
   await mkdir(input.outputDirectory, { recursive: true, mode: 0o700 });
   const operationLockPath = join(input.outputDirectory, `.${input.assemblyId}.admission.lock`);
-  await acquireOperationLock(operationLockPath);
-  let temporaryRoot: string | undefined;
-  const createdFinals = new Set<string>();
-  try {
-    const operationRoot = await mkdtemp(join(input.outputDirectory, '.ucsc-admit-'));
-    temporaryRoot = operationRoot;
+  const busyMessage = 'UCSC source admission is already creating this candidate';
+  return withOutputFiles(operationLockPath, busyMessage, async (files) => {
+    const operationRoot = await files.createStagingDirectory(
+      join(input.outputDirectory, '.ucsc-admit-')
+    );
     const snapshotRoot = join(operationRoot, 'inputs');
     await mkdir(snapshotRoot, { mode: 0o700 });
 
@@ -152,7 +156,7 @@ export async function admitUcscReferenceSource(
     const fastaPath = join(input.outputDirectory, fastaFileName);
     const gff3Path = join(input.outputDirectory, gff3FileName);
     const candidatePath = join(input.outputDirectory, candidateFileName);
-    await Promise.all([fastaPath, gff3Path, candidatePath].map(assertPathAbsent));
+    await assertOutputsAbsent([fastaPath, gff3Path, candidatePath], 'UCSC source admission');
 
     const temporaryFasta = join(operationRoot, fastaFileName);
     await decodeGzip(snapshotPaths.fasta, temporaryFasta, expandedFastaByteBound(contigAuthority));
@@ -249,17 +253,10 @@ export async function admitUcscReferenceSource(
       [temporaryGff3, gff3Path],
       [temporaryCandidate, candidatePath],
     ] as const) {
-      await link(temporaryPath, finalPath);
-      createdFinals.add(finalPath);
+      await files.publish(temporaryPath, finalPath);
     }
     return { fastaPath, gff3Path, candidatePath, candidate };
-  } catch (error) {
-    await Promise.all([...createdFinals].map((path) => rm(path, { force: true })));
-    throw error;
-  } finally {
-    if (temporaryRoot) await rm(temporaryRoot, { recursive: true, force: true });
-    await rm(operationLockPath, { force: true });
-  }
+  });
 }
 
 export function parseAdmitUcscReferenceSourceCli(
@@ -773,23 +770,6 @@ async function openStableSource(path: string) {
   }
 }
 
-async function acquireOperationLock(path: string): Promise<void> {
-  try {
-    const handle = await open(path, 'wx', 0o600);
-    try {
-      await handle.writeFile(`${process.pid}\n`, 'utf8');
-      await handle.sync();
-    } finally {
-      await handle.close();
-    }
-  } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === 'EEXIST') {
-      throw new Error(`UCSC source admission is already creating this candidate: ${path}`);
-    }
-    throw error;
-  }
-}
-
 function hostedReferenceSourceRelativePath(input: {
   readonly assemblyId: string;
   readonly genomeId: string;
@@ -824,26 +804,6 @@ async function hashFile(
     byteLength,
     ...(md5 ? { md5: md5.digest('hex') } : {}),
   };
-}
-
-async function writeCreateOnlyJson(path: string, value: unknown): Promise<void> {
-  const handle = await open(path, 'wx', 0o600);
-  try {
-    await handle.writeFile(`${JSON.stringify(value, null, 2)}\n`, 'utf8');
-    await handle.sync();
-  } finally {
-    await handle.close();
-  }
-}
-
-async function assertPathAbsent(path: string): Promise<void> {
-  try {
-    await lstat(path);
-  } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return;
-    throw error;
-  }
-  throw new Error(`UCSC source admission output already exists: ${path}`);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

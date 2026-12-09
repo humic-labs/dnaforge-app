@@ -5,7 +5,6 @@ import {
   access,
   chmod,
   copyFile,
-  lstat,
   mkdir,
   mkdtemp,
   open,
@@ -25,6 +24,7 @@ import {
   type HostedReferenceExternalAnnotationSourceV1,
 } from './hosted-reference-external-annotation-source';
 import { resolveNcbiDatasetsSelection } from './ncbi-datasets-reference-resolver';
+import { assertOutputsAbsent } from './reference-output-files';
 
 export const NCBI_REFERENCE_PACKAGE_ACQUISITION_V1 =
   'dnaforge-ncbi-reference-package-acquisition.v1' as const;
@@ -126,10 +126,9 @@ export async function acquireNcbiReferencePackage(
   const packagePath = join(input.outputDirectory, packageFileName);
   const receiptPath = join(input.outputDirectory, receiptFileName);
   const annotationPath = join(input.outputDirectory, annotationFileName);
-  await Promise.all(
-    [packagePath, receiptPath, ...(input.externalAnnotation ? [annotationPath] : [])].map(
-      assertPathAbsent
-    )
+  await assertOutputsAbsent(
+    [packagePath, receiptPath, ...(input.externalAnnotation ? [annotationPath] : [])],
+    'NCBI acquisition'
   );
 
   const temporaryRoot = await mkdtemp(join(input.outputDirectory, `.${input.accession}.acquire-`));
@@ -1023,18 +1022,4 @@ async function hashFile(path: string): Promise<ContentReceipt> {
   }
   if (byteLength === 0) throw new Error(`File is empty: ${basename(path)}`);
   return { sha256: hash.digest('hex'), byteLength };
-}
-
-async function assertPathAbsent(path: string): Promise<void> {
-  try {
-    await lstat(path);
-  } catch (error) {
-    if (isNodeError(error) && error.code === 'ENOENT') return;
-    throw error;
-  }
-  throw new Error(`NCBI acquisition output already exists: ${path}`);
-}
-
-function isNodeError(error: unknown): error is NodeJS.ErrnoException {
-  return error instanceof Error && 'code' in error;
 }
