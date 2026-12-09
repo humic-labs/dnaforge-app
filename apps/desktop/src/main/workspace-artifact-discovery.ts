@@ -1,5 +1,4 @@
-import { createHash } from 'node:crypto';
-import { createReadStream } from 'node:fs';
+import { sha256File } from './content-hash';
 import type { Dirent } from 'node:fs';
 import { lstat, readdir, stat } from 'node:fs/promises';
 import { discoveredFileRevision } from './discovered-file-revision';
@@ -46,12 +45,6 @@ const MAX_DEPTH = 40;
 
 function hidden(name: string): boolean {
   return name.startsWith('.');
-}
-
-async function sha256File(path: string): Promise<string> {
-  const hash = createHash('sha256');
-  for await (const chunk of createReadStream(path)) hash.update(chunk as Buffer);
-  return `sha256:${hash.digest('hex')}`;
 }
 
 function knownFileMap(
@@ -110,7 +103,7 @@ export async function discoverWorkspaceArtifacts(
           contentHash = known.contentHash;
         else if (sizeBytes <= HARD_CAP_BYTES) {
           if ('mtimeNs' in metadata) discoveryRevision = discoveredFileRevision(metadata);
-          else contentHash = await sha256File(path);
+          else contentHash = `sha256:${await sha256File(path)}`;
         }
       }
       projection.candidates.push({
@@ -352,7 +345,7 @@ export async function discoverWorkspaceArtifacts(
       for (const candidate of projection.candidates) {
         try {
           if (candidate.discoveryRevision) {
-            candidate.contentHash = await sha256File(candidate.path);
+            candidate.contentHash = `sha256:${await sha256File(candidate.path)}`;
             if (
               discoveredFileRevision(await lstat(candidate.path, { bigint: true })) !==
               candidate.discoveryRevision

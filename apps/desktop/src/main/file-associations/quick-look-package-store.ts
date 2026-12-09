@@ -1,6 +1,7 @@
+import { sha256File } from '../content-hash';
 import { withUserMessage } from '@waypoint/user-messages';
 import { createHash, randomUUID } from 'node:crypto';
-import { createReadStream, promises as fs } from 'node:fs';
+import { promises as fs } from 'node:fs';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import {
   decodeSequenceDocument,
@@ -233,12 +234,6 @@ function receiptForManifest(
     sourceFileName: identity.sourceFileName,
     records,
   };
-}
-
-async function sha256File(path: string): Promise<string> {
-  const hash = createHash('sha256');
-  for await (const chunk of createReadStream(path)) hash.update(chunk);
-  return hash.digest('hex');
 }
 
 function parseGenerationManifest(value: unknown): QuickLookGenerationManifest | null {

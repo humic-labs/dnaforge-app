@@ -15,6 +15,12 @@ function isInside(candidate: string, root: string): boolean {
   return candidate === normalizedRoot || candidate.startsWith(`${normalizedRoot}${sep}`);
 }
 
+export async function sha256File(path: string): Promise<string> {
+  const hash = createHash('sha256');
+  for await (const chunk of createReadStream(path)) hash.update(chunk);
+  return hash.digest('hex');
+}
+
 export async function contentHashInMain(input: ContentHashInput): Promise<ContentHash> {
   const { workspaceRoot, workspaceRelativePath } = input;
 
@@ -57,11 +63,5 @@ export async function contentHashInMain(input: ContentHashInput): Promise<Conten
     throw new Error(`[fs:contentHash] not a file: ${workspaceRelativePath}`);
   }
 
-  return await new Promise<ContentHash>((resolvePromise, rejectPromise) => {
-    const hash = createHash('sha256');
-    const stream = createReadStream(canonicalTarget);
-    stream.on('error', rejectPromise);
-    stream.on('data', (chunk) => hash.update(chunk));
-    stream.on('end', () => resolvePromise(`sha256:${hash.digest('hex')}`));
-  });
+  return `sha256:${await sha256File(canonicalTarget)}`;
 }

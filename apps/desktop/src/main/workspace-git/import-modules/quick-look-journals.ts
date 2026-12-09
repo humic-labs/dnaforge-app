@@ -1,3 +1,4 @@
+import { sha256File } from '../../content-hash';
 import { createHash, randomUUID } from 'node:crypto';
 import { constants as fsConstants } from 'node:fs';
 import {
@@ -43,7 +44,6 @@ import {
   isSameOrDescendant,
   retainImportedPackages,
   sequenceRootsFromPackageFiles,
-  sha256Stream,
   withQuickLookWorkspacePublicationLock,
   type ImportFileIntoWorkspaceDeps,
   type QuickLookPackageImportDeps,
@@ -310,7 +310,7 @@ async function collectPhysicalPackageFiles(
     if (!metadata.isFile()) {
       throw new Error(`Quick Look promotion contains a non-file entry: ${relativePath}`);
     }
-    files.push({ relativePath, sha256: await sha256Stream(absolutePath) });
+    files.push({ relativePath, sha256: await sha256File(absolutePath) });
   }
   return files;
 }
@@ -721,7 +721,7 @@ async function importQuickLookPackageIntoWorkspaceRootInternal(
         if (file.relativePath === markerRelativePath && savedMarker !== undefined)
           await writeFile(destinationPath, savedMarker, { flag: 'wx' });
         else await copyFile(sourcePath, destinationPath, fsConstants.COPYFILE_EXCL);
-        if ((await sha256Stream(destinationPath)) !== file.sha256) {
+        if ((await sha256File(destinationPath)) !== file.sha256) {
           throw new Error(`Quick Look package changed while copying: ${file.relativePath}`);
         }
       }
@@ -1345,7 +1345,7 @@ export async function importQuickLookGenerationIntoWorkspaceRoot(
                   file.relativePath === '.forge/plasmid.json'
                     ? {
                         ...file,
-                        sha256: await sha256Stream(
+                        sha256: await sha256File(
                           join(dirname(promoted.destPath), file.relativePath)
                         ),
                       }
@@ -1784,4 +1784,3 @@ export async function recoverQuickLookDestinationWorkspaces(
     );
   }
 }
-
