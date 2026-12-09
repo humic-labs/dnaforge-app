@@ -2,19 +2,20 @@
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { DocumentAvailability } from '../../shared/document-availability';
+import { useWorkspaceStore } from '../../stores/workspaceStore';
 import { useDocumentAvailability } from './useDocumentAvailability';
 
-const { check, listeners, tree } = vi.hoisted(() => ({
+const { check, listeners, watchFile, unwatchFile } = vi.hoisted(() => ({
   check: vi.fn<() => Promise<DocumentAvailability>>(),
   listeners: new Map<string, (value: string) => void>(),
-  tree: { refresh: 0 },
+  watchFile: vi.fn(async (_path: string) => {}),
+  unwatchFile: vi.fn(async (_path: string) => {}),
 }));
 vi.mock('./check-document-open', () => ({ checkDocumentOpen: check }));
-vi.mock('../../stores/workspaceStore', () => ({ useWorkspaceStore: () => tree.refresh }));
 vi.mock('../../platform', () => ({
   platform: () => ({
     workspace: { checkDocument: check },
-    fs: { watchFile: async () => {}, unwatchFile: async () => {} },
+    fs: { watchFile, unwatchFile },
     on: (name: string, listener: (value: string) => void) => {
       listeners.set(name, listener);
       return () => listeners.delete(name);
@@ -35,27 +36,35 @@ const status = (value: string) => act(() => listeners.get('sidecar:status')?.(va
 afterEach(() => {
   cleanup();
   check.mockReset();
+  watchFile.mockClear();
+  unwatchFile.mockClear();
   listeners.clear();
-  tree.refresh = 0;
 });
 
 it('keeps the settled verdict while a Files refresh rechecks the same row', async () => {
+  const indexed = { ...admitted, paths: ['/project/source.fa.fai'] };
   let recheck!: (value: DocumentAvailability) => void;
-  check.mockResolvedValueOnce(admitted).mockImplementationOnce(
+  check.mockResolvedValueOnce(indexed).mockImplementationOnce(
     () =>
       new Promise((resolve) => {
         recheck = resolve;
       })
   );
-  const { result, rerender } = mount();
+  const { result, unmount } = mount();
   expect(result.current).toEqual({ state: 'checking' });
-  await waitFor(() => expect(result.current).toEqual(admitted));
-  tree.refresh = 1;
-  rerender();
+  await waitFor(() => expect(result.current).toEqual(indexed));
+  act(() => useWorkspaceStore.getState().bumpFileTreeRefresh());
   await waitFor(() => expect(check).toHaveBeenCalledTimes(2));
-  expect(result.current).toEqual(admitted);
+  expect(result.current).toEqual(indexed);
+  expect(unwatchFile).not.toHaveBeenCalled();
   await act(async () => recheck(blocked('unsupported-format')));
   expect(result.current).toEqual(blocked('unsupported-format'));
+  expect(watchFile.mock.calls).toEqual([['/project/source.fa'], ['/project/source.fa.fai']]);
+  expect(unwatchFile).toHaveBeenCalledExactlyOnceWith('/project/source.fa.fai');
+  unmount();
+  await waitFor(() => expect(unwatchFile).toHaveBeenLastCalledWith('/project/source.fa'));
+  act(() => useWorkspaceStore.getState().bumpFileTreeRefresh());
+  expect(check).toHaveBeenCalledTimes(2);
 });
 
 it('rechecks a runtime-blocked mounted row with the same project and file on readiness', async () => {
