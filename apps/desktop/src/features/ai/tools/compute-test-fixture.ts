@@ -1,8 +1,4 @@
-import '../../../test/fixtures/database-electron';
-import { createSchemaTestDb } from '../../../main/__tests__/schema-test-db';
-import { ComputeJobRegistry } from '../../../main/compute/jobs';
-import { createComputeIpcHandlers } from '../../../main/compute/ipc';
-import { afterEach, beforeEach, expect, vi } from 'vitest';
+import { beforeEach, expect, vi } from 'vitest';
 
 const api = vi.hoisted(() => ({
   listTools: vi.fn(),
@@ -56,58 +52,6 @@ vi.mock('@waypoint/api-client', () => ({
 
 vi.mock('./sidecar-client', () => ({ resolveSidecarApiClient: vi.fn(async () => ({ options: (options: RequestInit = {}) => options })) }));
 
-const platformBridge = vi.hoisted(() => ({
-  listProviders: vi.fn(async () => [
-    {
-      id: 'tamarind',
-      displayName: 'Tamarind Bio',
-      summary: '',
-      transport: 'mcp',
-      authScheme: 'header',
-      catalog: 'dynamic',
-      jobModel: 'queue',
-      cost: 'estimate',
-      disclosure: 'x',
-      retentionNote: 'x',
-      cancellationMode: 'provider',
-      cancellationNote: 'Queued or running work can be canceled.',
-      docsUrl: 'https://d',
-      keyPageUrl: null,
-      termsUrl: 'https://t',
-      privacyUrl: 'https://p',
-      hasBinding: true,
-      connected: true,
-      lastVerifiedAt: null,
-    },
-  ]),
-}));
-function openJobRegistry() {
-  const db = createSchemaTestDb();
-  const deps = {
-    db: () => db,
-    sidecarFetch: async (): Promise<Response> => { throw new Error('Unexpected polling request'); },
-    readCredential: async () => null,
-    grantedCapabilities: () => [],
-  };
-  const registry = new ComputeJobRegistry(deps);
-  const handlers = createComputeIpcHandlers({ ...deps, jobs: registry });
-  return {
-    ...handlers,
-    recordJobIntent: vi.fn(handlers.recordJobIntent),
-    markJobSubmitted: vi.fn(handlers.markJobSubmitted),
-    markJobSubmissionUnknown: vi.fn(handlers.markJobSubmissionUnknown),
-    markJobFailed: vi.fn(handlers.markJobFailed),
-    markJobImported: vi.fn(handlers.markJobImported),
-    close() {
-      registry.stop();
-      db.close();
-    },
-  };
-}
-let jobsBridge: ReturnType<typeof openJobRegistry>;
-vi.mock('../../../platform', () => ({
-  platform: () => ({ compute: { ...jobsBridge, ...platformBridge } }),
-}));
 vi.mock('../../compute/import-result', async (importOriginal) => ({
   ...await importOriginal<typeof import('../../compute/import-result')>(),
   importComputeResult: vi.fn(async () => ({
@@ -154,7 +98,6 @@ const submitArgs = {
 };
 
 beforeEach(() => {
-  jobsBridge = openJobRegistry();
   inspectionPrediction.workspace.mockReset().mockReturnValue('/ws');
   for (const fn of Object.values(api)) fn.mockReset();
   useComputeConsentStore.getState().resetForTests();
@@ -178,6 +121,4 @@ async function answerConfirm(confirmed: boolean) {
   useConfirmDialogStore.getState().resolveCurrent(confirmed);
 }
 
-afterEach(() => jobsBridge.close());
-
-export { api, answerConfirm, FakeApiError, jobsBridge, platformBridge, run, submitArgs };
+export { api, answerConfirm, FakeApiError, run, submitArgs };

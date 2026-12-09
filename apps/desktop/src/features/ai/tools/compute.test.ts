@@ -1,5 +1,6 @@
+import { jobsBridge, platformBridge } from '../../../main/__tests__/compute-tools-platform-fixture';
 import { describe, expect, it, vi } from 'vitest';
-import { api, answerConfirm, FakeApiError, jobsBridge, platformBridge, run, submitArgs } from './compute-test-fixture';
+import { api, answerConfirm, FakeApiError, run, submitArgs } from './compute-test-fixture';
 import { useConfirmDialogStore } from '../../../components/confirm-dialog-store';
 import {
   useComputeConsentStore,
