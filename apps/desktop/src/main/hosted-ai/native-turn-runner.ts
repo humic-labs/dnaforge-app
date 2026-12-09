@@ -1,3 +1,4 @@
+import { serializeTurnRecord } from '../agent-session/turn-record-json';
 import { createHash, randomUUID } from 'node:crypto';
 import {
   HOSTED_CODEX_RESERVED_TOOLS,
@@ -251,15 +252,6 @@ type RequestUserInputParams = Parameters<typeof answerCodexRequestUserInput>[0][
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
-}
-
-function stableJson(value: unknown): string {
-  if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'null';
-  if (Array.isArray(value)) return `[${value.map(stableJson).join(',')}]`;
-  const entries = Object.entries(value as Record<string, unknown>)
-    .filter(([, entry]) => entry !== undefined)
-    .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0));
-  return `{${entries.map(([key, entry]) => `${JSON.stringify(key)}:${stableJson(entry)}`).join(',')}}`;
 }
 
 function transportValueShape(value: unknown): ResponsesTransportValueShape {
@@ -989,7 +981,7 @@ export class HostedTurnRunner {
         if (gatewayEvents.length < MAX_TRANSPORT_TRACE_EVENTS) {
           gatewayEvents.push(transportEventShape(event.event, event));
         }
-        digest.update(`${event.event}\n${stableJson(event)}\n`, 'utf8');
+        digest.update(`${event.event}\n${serializeTurnRecord(event)}\n`, 'utf8');
 
         if (terminal) {
           throw new NativeStreamContractError(
