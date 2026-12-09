@@ -1,17 +1,15 @@
 import { expect, it } from 'vitest';
+import { testSequenceRecord } from '@waypoint/sequence-utils/test-support';
 import { linearScrollEndGeometry, offsetLayoutViewport } from './linear-scroll-headroom';
 import { computeSequenceLayoutImpl } from './useSequenceLayout';
 import { DEFAULT_EDITOR_CONFIG } from './types';
 
 it('centers the true final row even when only middle rows are prepared', () => {
-  const sequence = {
+  const sequence = testSequenceRecord({
     id: 'linear',
     name: 'linear',
     sequence: 'N'.repeat(150000),
-    length: 150000,
-    circular: false,
-    annotations: [],
-  };
+  });
   const config = { ...DEFAULT_EDITOR_CONFIG, charsPerLine: 100 };
   const full = computeSequenceLayoutImpl(sequence, config);
   const scoped = computeSequenceLayoutImpl(sequence, config, 0, 0, [], false, [], 0, {
@@ -33,14 +31,7 @@ it('does not add headroom to circular sequences or an unmeasured viewport', () =
 });
 
 it('keeps the global prefix and bounded scientific rows in the same coordinate space', () => {
-  const sequence = {
-    id: 'shift',
-    name: 'shift',
-    sequence: 'N'.repeat(150000),
-    length: 150000,
-    circular: false,
-    annotations: [],
-  };
+  const sequence = testSequenceRecord({ id: 'shift', name: 'shift', sequence: 'N'.repeat(150000) });
   const original = computeSequenceLayoutImpl(
     sequence,
     { ...DEFAULT_EDITOR_CONFIG, charsPerLine: 100 },

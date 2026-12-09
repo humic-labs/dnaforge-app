@@ -1,16 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import {
-  cpSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  readdirSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { withTemporaryDirectory } from '../../test/fixtures/temporary-directories';
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { unlink } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   convertTreeToMolecularPackages,
@@ -29,13 +20,11 @@ describe('completed coordinate migration remains portable', () => {
   let directory: string;
   let root: string;
 
-  beforeEach(() => {
-    directory = mkdtempSync(join(tmpdir(), 'dnaforge-coordinate-portability-'));
+  withTemporaryDirectory('dnaforge-coordinate-portability-', (temporaryDirectory) => {
+    directory = temporaryDirectory;
     root = join(directory, 'original');
     mkdirSync(root);
   });
-
-  afterEach(() => rmSync(directory, { recursive: true, force: true }));
 
   it('does not replay completed migration or reject later edits after copying a project', async () => {
     const source = join(root, 'model.pdb');

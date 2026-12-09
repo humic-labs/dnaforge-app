@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 import { act, cleanup, render, waitFor } from '@testing-library/react';
+import { testSequenceRecord } from '@waypoint/sequence-utils/test-support';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SequenceViewer } from '../SequenceViewer';
 import type { SequenceScrollPresentation } from '../types';
@@ -46,14 +47,11 @@ vi.mock('../hooks/useCanvasWorkerDraw', async (importOriginal) => {
   };
 });
 
-const sequence = {
+const sequence = testSequenceRecord({
   id: 'scroll-presentation-template',
   name: 'scroll-presentation-template',
   sequence: 'ACGT'.repeat(1000),
-  length: 4000,
-  circular: false,
-  annotations: [],
-};
+});
 
 beforeEach(() => {
   paints.frames = [];

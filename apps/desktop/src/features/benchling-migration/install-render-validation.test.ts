@@ -1,4 +1,5 @@
 import { serializeGenBank, type AnnotatedSequence } from '@waypoint/sequence-utils';
+import { testSequenceRecord } from '@waypoint/sequence-utils/test-support';
 import { describe, expect, it, vi } from 'vitest';
 import {
   BENCHLING_MIGRATION_RENDER_VALIDATION_VERSION,
@@ -228,14 +229,11 @@ describe('migration destination renderer probe', () => {
 });
 
 function fixtureFiles(): Map<string, string> {
-  const sequence: AnnotatedSequence = {
+  const sequence: AnnotatedSequence = testSequenceRecord({
     id: 'sequence-1',
     name: 'sequence-1',
     sequence: 'ATGCGT',
-    length: 6,
-    circular: false,
-    annotations: [],
-  };
+  });
   const registry = {
     version: 2,
     kind: 'waypoint.benchling-registry-projection',

@@ -1,20 +1,11 @@
 import '../../test/fixtures/database-electron';
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from 'node:fs';
+import { describe, it, expect } from 'vitest';
+import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import type Database from 'better-sqlite3';
-import { createSchemaTestDb } from '../__tests__/schema-test-db';
+import { withSchemaTestWorkspace } from '../__tests__/schema-test-workspace';
 import { insertWorkspaceRow } from '../__tests__/test-db';
 import { purgeExpiredTrashedWorkspaces, purgeTrashedWorkspaceByUuid } from './trash';
 import { transitionManagedWorkspaceLifecycle } from './lifecycle';
@@ -32,9 +23,8 @@ describe('trash purge', () => {
   let tmp: string;
   let managedRoot: string;
 
-  beforeEach(() => {
-    db = createSchemaTestDb();
-    tmp = mkdtempSync(join(tmpdir(), 'wptrash-'));
+  withSchemaTestWorkspace('wptrash-', (workspace) => {
+    ({ db, root: tmp } = workspace);
     managedRoot = join(tmp, 'managed-workspaces');
     const originalPath = join(managedRoot, 'uuid-original', 'repo');
     mkdirSync(originalPath, { recursive: true });
@@ -43,11 +33,6 @@ describe('trash purge', () => {
       repo_uuid: 'uuid-original',
     });
     rememberOriginalDefaultProject(db, Number(original.lastInsertRowid));
-  });
-
-  afterEach(() => {
-    db?.close();
-    rmSync(tmp, { recursive: true, force: true });
   });
 
   function seedTrashed(uuid: string, trashedAt: number, root = managedRoot): string {

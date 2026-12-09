@@ -3,12 +3,11 @@ import {
   notebookPackagePaths,
   serializeNotebookPackageMetadata,
 } from '../db/notebook-package';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type Database from 'better-sqlite3';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createSchemaTestDb } from './__tests__/schema-test-db';
+import { describe, expect, it, vi } from 'vitest';
+import { withSchemaTestWorkspace } from './__tests__/schema-test-workspace';
 import { insertWorkspaceRow } from './__tests__/test-db';
 import { createNativeCatalogDatabase } from './native-catalog-repository';
 import { createPrimerBindingOwnershipStore } from '../shared/primer-artifacts/primer-binding-ownership';
@@ -33,9 +32,9 @@ let db: Database.Database;
 let root: string;
 let manifest: NativeWorkspaceManifest;
 
-beforeEach(() => {
-  db = createSchemaTestDb();
-  root = realpathSync(mkdtempSync(join(tmpdir(), 'catalog-association-authority-')));
+withSchemaTestWorkspace('catalog-association-authority-', (workspace) => {
+  ({ db, root } = workspace);
+  root = realpathSync(root);
   mkdirSync(join(root, '.forge'));
   mkdirSync(join(root, 'Records'));
   insertWorkspaceRow(db, 'Owner', root, 1, { id: 7 });
@@ -44,11 +43,6 @@ beforeEach(() => {
   for (const id of ['a', 'b']) addEntity(id, 7);
   addEntity('global', null);
   addEntity('other', 8);
-});
-
-afterEach(() => {
-  db?.close();
-  rmSync(root, { recursive: true, force: true });
 });
 
 function addEntity(id: string, owner: number | null, type = 'record') {

@@ -13,7 +13,6 @@ const { RELEASE_POLICY, releaseBundleReport } = require('./release-bundle-bounda
 
 const {
   asarPackageInventoryPolicy,
-  codexAppServerIntegrityProblem,
   helperExecutableName,
   helperPlatformSuffix,
   installedAppIdentityProblems,
@@ -570,7 +569,9 @@ require('node:child_process').execFileSync = (command, args, options) => {
       fs.writeFileSync(sentinel, 'keep');
       const record = path.join(root, 'observed-target');
       const compiler = path.join(root, 'compiler.cjs');
-      fs.writeFileSync(compiler, `
+      fs.writeFileSync(
+        compiler,
+        `
         const fs = require('node:fs');
         const path = require('node:path');
         require('node:child_process').execFileSync = (command, args, {env}) => {
@@ -582,20 +583,36 @@ require('node:child_process').execFileSync = (command, args, options) => {
           if (process.env.FAIL_BUILD === '1') throw new Error('compile failed');
           fs.writeFileSync(path.join(dir, 'dna-process-guardian' + (process.platform === 'win32' ? '.exe' : '')), 'built helper');
         };
-      `);
-      const result = spawnSync(process.execPath, [
-        '--require', compiler, path.join(scripts, 'build-helpers.cjs'), 'dna-process-guardian',
-      ], {
-        cwd: root, encoding: 'utf8', timeout: 5000,
-        env: { ...env, DNAFORGE_TEMPORARY_HELPER_BUILD: '1', BUILD_RECORD: record, FAIL_BUILD: fail ? '1' : '0' },
-      });
+      `
+      );
+      const result = spawnSync(
+        process.execPath,
+        ['--require', compiler, path.join(scripts, 'build-helpers.cjs'), 'dna-process-guardian'],
+        {
+          cwd: root,
+          encoding: 'utf8',
+          timeout: 5000,
+          env: {
+            ...env,
+            DNAFORGE_TEMPORARY_HELPER_BUILD: '1',
+            BUILD_RECORD: record,
+            FAIL_BUILD: fail ? '1' : '0',
+          },
+        }
+      );
       assert.equal(result.status, fail ? 1 : 0, result.stderr);
       const observed = fs.readFileSync(record, 'utf8');
       assert.notEqual(observed, env.CARGO_TARGET_DIR);
       assert.equal(fs.existsSync(observed), false);
       assert.equal(fs.readFileSync(sentinel, 'utf8'), 'keep');
-      const installed = path.join(root, 'apps', 'desktop', 'resources', 'helpers',
-        helperExecutableName('dna-process-guardian', process.platform, process.arch));
+      const installed = path.join(
+        root,
+        'apps',
+        'desktop',
+        'resources',
+        'helpers',
+        helperExecutableName('dna-process-guardian', process.platform, process.arch)
+      );
       if (fail) assert.equal(fs.existsSync(installed), false);
       else assert.equal(fs.readFileSync(installed, 'utf8'), 'built helper');
     });
@@ -681,133 +698,6 @@ describe('reachable compiled main-process graph', () => {
         }),
       /non-literal dynamic import/u
     );
-  });
-});
-
-function windowsFixture({ mutateExecutable = false, mutateMetadata = false } = {}) {
-  const resourcesDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codex-package-proof-'));
-  temporaryRoots.push(resourcesDir);
-  const triple = 'x86_64-pc-windows-msvc';
-  const codexRoot = path.join(resourcesDir, 'binaries', 'codex-app-server');
-  const executablePath = path.join(codexRoot, triple, 'bin', 'codex.exe');
-  const metadataPath = path.join(codexRoot, triple, 'codex-package.json');
-  const licensePath = path.join(codexRoot, 'LICENSE');
-  fs.mkdirSync(path.dirname(executablePath), { recursive: true });
-
-  const originalExecutable = Buffer.alloc(2048, 0x41);
-  originalExecutable.write('MZ', 0, 'ascii');
-  const packagedExecutable = Buffer.from(originalExecutable);
-  if (mutateExecutable) packagedExecutable[1024] ^= 0xff;
-  fs.writeFileSync(executablePath, packagedExecutable);
-
-  const originalMetadata = Buffer.from('{"version":"pinned"}\n');
-  const packagedMetadata = mutateMetadata
-    ? Buffer.from('{"version":"changed"}\n')
-    : originalMetadata;
-  fs.writeFileSync(metadataPath, packagedMetadata);
-
-  const license = Buffer.from('Pinned license\n');
-  fs.writeFileSync(licensePath, license);
-
-  return {
-    resourcesDir,
-    executablePath,
-    manifest: {
-      supportedTargets: {
-        'win32-x64': {
-          verified: true,
-          triple,
-          resources: [
-            {
-              pathInPackage: `vendor/${triple}/bin/codex.exe`,
-              sha256: sha256(originalExecutable),
-              executable: true,
-            },
-            {
-              pathInPackage: `vendor/${triple}/codex-package.json`,
-              sha256: sha256(originalMetadata),
-              executable: false,
-            },
-          ],
-        },
-      },
-      license: {
-        files: [{ path: 'LICENSE', sha256: sha256(license) }],
-      },
-    },
-  };
-}
-
-describe('Codex App Server signed Windows package integrity', () => {
-  it('accepts exact unsigned upstream bytes without consulting Authenticode', () => {
-    const fixture = windowsFixture();
-    let signatureChecks = 0;
-    const problem = codexAppServerIntegrityProblem({
-      platform: 'win32',
-      arch: 'x64',
-      resourcesDir: fixture.resourcesDir,
-      manifest: fixture.manifest,
-      windowsExecutableSignatureProblem() {
-        signatureChecks += 1;
-        return 'must not run';
-      },
-    });
-
-    assert.equal(problem, null);
-    assert.equal(signatureChecks, 0);
-  });
-
-  it('accepts an executable-only post-sign transform when exact Authenticode passes', () => {
-    const fixture = windowsFixture({ mutateExecutable: true });
-    const checked = [];
-    const problem = codexAppServerIntegrityProblem({
-      platform: 'win32',
-      arch: 'x64',
-      resourcesDir: fixture.resourcesDir,
-      manifest: fixture.manifest,
-      windowsExecutableSignatureProblem(filePath) {
-        checked.push(filePath);
-        return null;
-      },
-    });
-
-    assert.equal(problem, null);
-    assert.deepEqual(checked, [fixture.executablePath]);
-  });
-
-  it('fails closed when transformed executable bytes lack valid Authenticode', () => {
-    const fixture = windowsFixture({ mutateExecutable: true });
-    const problem = codexAppServerIntegrityProblem({
-      platform: 'win32',
-      arch: 'x64',
-      resourcesDir: fixture.resourcesDir,
-      manifest: fixture.manifest,
-      windowsExecutableSignatureProblem() {
-        return 'status NotSigned';
-      },
-    });
-
-    assert.match(problem, /digest mismatch/);
-    assert.match(problem, /Authenticode proof failed: status NotSigned/);
-  });
-
-  it('never excuses changed non-executable metadata with a signature callback', () => {
-    const fixture = windowsFixture({ mutateMetadata: true });
-    let signatureChecks = 0;
-    const problem = codexAppServerIntegrityProblem({
-      platform: 'win32',
-      arch: 'x64',
-      resourcesDir: fixture.resourcesDir,
-      manifest: fixture.manifest,
-      windowsExecutableSignatureProblem() {
-        signatureChecks += 1;
-        return null;
-      },
-    });
-
-    assert.match(problem, /codex-package\.json/);
-    assert.match(problem, /digest mismatch/);
-    assert.equal(signatureChecks, 0);
   });
 });
 

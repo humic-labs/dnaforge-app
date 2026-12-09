@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 import { act, cleanup, render, waitFor } from '@testing-library/react';
+import { testSequenceRecord } from '@waypoint/sequence-utils/test-support';
 import { parseGenBankFull } from '@waypoint/sequence-utils';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -29,14 +30,11 @@ vi.mock('../use-zoom-controller', async (importOriginal) => {
   };
 });
 
-const sequence = {
+const sequence = testSequenceRecord({
   id: 'navigation-template',
   name: 'navigation-template',
   sequence: 'ACGT'.repeat(1000),
-  length: 4000,
-  circular: false,
-  annotations: [],
-};
+});
 
 const scrollTo = vi.fn(function (this: HTMLElement, options: ScrollToOptions) {
   this.scrollTop = options.top ?? 0;

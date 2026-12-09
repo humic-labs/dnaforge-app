@@ -43,13 +43,14 @@ import {
   type HostedCodexVisibleError,
   type HostedCodexVisibleErrorCode,
 } from '../hosted-codex/user-visible-projection';
-import type { HostedTurnFailure } from '../hosted-codex/turn-loop';
 import {
   HostedCodexStreamFailure,
   ResponsesStepFailure,
+  type HostedTurnFailure,
   type ResponsesRequestSizeTrace,
+  type ResponsesStepFailureCode,
   type ResponsesTransportTrace,
-} from '../hosted-codex/responses-server';
+} from '../hosted-codex/hosted-transport-types';
 import {
   hostedGatewayTerminalFailurePresentation,
   hostedFailureResultCode,
@@ -249,7 +250,7 @@ const RESPONSES_STEP_FAILURE_BY_START_CODE = {
   gateway_unavailable: 'gateway_unavailable',
 } as const satisfies Record<
   Extract<HostedAiStreamStartResult, { ok: false }>['code'],
-  import('../hosted-codex/responses-server').ResponsesStepFailureCode
+  ResponsesStepFailureCode
 >;
 
 type HostedCodexFailedResultCode =

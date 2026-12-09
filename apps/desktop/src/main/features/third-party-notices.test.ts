@@ -1,9 +1,9 @@
 // @vitest-environment node
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { withTemporaryDirectory } from '../../test/fixtures/temporary-directories';
 
 const ipc = vi.hoisted(() => ({ handlers: new Map<string, (...args: unknown[]) => unknown>() }));
 vi.mock('electron', () => ({
@@ -33,11 +33,10 @@ const coverage = createRequire(import.meta.url)('../../../scripts/third-party-co
 };
 
 let root: string;
-beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), 'third-party-notices-'));
+withTemporaryDirectory('third-party-notices-', (temporaryDirectory) => {
+  root = temporaryDirectory;
   ipc.handlers.clear();
 });
-afterEach(() => rmSync(root, { recursive: true, force: true }));
 
 function packagedAt(resourcesPath: string) {
   return { isPackaged: true, resourcesPath, appPath: join(root, 'app.asar') };

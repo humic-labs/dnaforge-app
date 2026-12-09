@@ -1,6 +1,6 @@
-import { describe, expect, it, beforeEach, afterEach } from 'vitest';
-import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { describe, expect, it } from 'vitest';
+import { withTemporaryDirectory } from '../../test/fixtures/temporary-directories';
+import { mkdirSync, writeFileSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 
@@ -10,18 +10,14 @@ let root: string;
 let workspace: string;
 let outside: string;
 
-beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), 'fixture-hash-'));
+withTemporaryDirectory('fixture-hash-', (temporaryDirectory) => {
+  root = temporaryDirectory;
   workspace = join(root, 'workspace');
   outside = join(root, 'outside');
   mkdirSync(join(workspace, 'sequences'), { recursive: true });
   mkdirSync(outside, { recursive: true });
   writeFileSync(join(workspace, 'sequences', 'pUC19.gb'), 'LOCUS pUC19 2686 bp\n');
   writeFileSync(join(outside, 'secret.txt'), 'private\n');
-});
-
-afterEach(() => {
-  rmSync(root, { recursive: true, force: true });
 });
 
 const sha256Of = (s: string) => `sha256:${createHash('sha256').update(s).digest('hex')}`;

@@ -1,9 +1,8 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 import type Database from 'better-sqlite3';
-import { createSchemaTestDb } from '../__tests__/schema-test-db';
+import { withSchemaTestWorkspace } from '../__tests__/schema-test-workspace';
 import { ensureWorkspaceOwnerInDb } from '../catalog-projection-commands';
 import { registerWorkspaceFileInDb } from '../catalog-entity-registration';
 import { transitionManagedWorkspaceLifecycle } from './lifecycle';
@@ -12,18 +11,12 @@ let db: Database.Database;
 let root: string;
 let repoPath: string;
 
-beforeEach(() => {
-  db = createSchemaTestDb();
-  root = mkdtempSync(join(tmpdir(), 'registered-project-lifecycle-'));
+withSchemaTestWorkspace('registered-project-lifecycle-', (workspace) => {
+  ({ db, root } = workspace);
   repoPath = join(root, 'Track views');
   mkdirSync(repoPath);
   writeFileSync(join(repoPath, 'experiment.txt'), 'Keep these scientific results.\n');
   ensureWorkspaceOwnerInDb(db, repoPath, 'writable', { name: 'Track views', recordOpen: true });
-});
-
-afterEach(() => {
-  db?.close();
-  rmSync(root, { recursive: true, force: true });
 });
 
 it('archives and trashes a registered project without Git and restores the same owner by path', async () => {

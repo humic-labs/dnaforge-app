@@ -1,16 +1,14 @@
 // @vitest-environment node
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
+import { temporaryDirectoryFixtureSync } from '../test/fixtures/temporary-directories';
 import { createAppBuildIdentity, readDesktopSourceDescription } from './create-app-build-identity';
 import { BUILD_SOURCE_GIT_EXECUTABLE } from './build-source-fingerprint';
 
-const roots: string[] = [];
 function repo() {
-  const root = mkdtempSync(join(tmpdir(), 'fixture-lineage-'));
-  roots.push(root);
+  const root = makeTemporaryDirectory('fixture-lineage-');
   const git = (...args: string[]) =>
     execFileSync(BUILD_SOURCE_GIT_EXECUTABLE, args, {
       cwd: root,
@@ -28,9 +26,7 @@ function repo() {
   commit('Initial source');
   return { root, git, commit };
 }
-afterEach(() => {
-  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
-});
+const makeTemporaryDirectory = temporaryDirectoryFixtureSync();
 
 function identify(root: string, sha: string) {
   return createAppBuildIdentity({
@@ -84,8 +80,7 @@ describe('actual Git source release ancestry', () => {
     const { root, git, commit } = repo();
     git('tag', 'v0.9.8');
     const sha = commit('Beyond release');
-    const shallow = mkdtempSync(join(tmpdir(), 'fixture-shallow-'));
-    roots.push(shallow);
+    const shallow = makeTemporaryDirectory('fixture-shallow-');
     execFileSync(
       BUILD_SOURCE_GIT_EXECUTABLE,
       ['clone', '--depth=1', '--no-tags', `file://${root}`, shallow],
@@ -110,8 +105,7 @@ describe('actual Git source release ancestry', () => {
     });
   });
   it('does not hide invalid repository errors as missing tag history', () => {
-    const root = mkdtempSync(join(tmpdir(), 'fixture-not-git-'));
-    roots.push(root);
+    const root = makeTemporaryDirectory('fixture-not-git-');
     expect(() => readDesktopSourceDescription(root, 'a'.repeat(40))).toThrow();
   });
   it('rejects stale describe output from a different commit', () => {

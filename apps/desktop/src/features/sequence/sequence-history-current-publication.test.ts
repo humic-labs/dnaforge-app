@@ -1,4 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest';
+import { testSequenceRecord } from '@waypoint/sequence-utils/test-support';
 import { useSequenceStore } from './store';
 import {
   saveSequenceDocumentWithCompletion,
@@ -69,14 +70,14 @@ beforeEach(() => {
   vi.clearAllMocks();
   useSequenceHistoryRecovery.setState({ documents: {} });
   useSequenceStore.getState().clearAll();
-  useSequenceStore.getState().setSequence(document.documentId, {
-    id: document.documentId,
-    name: 'Private sequence',
-    sequence: 'AACC',
-    length: 4,
-    circular: false,
-    annotations: [],
-  });
+  useSequenceStore.getState().setSequence(
+    document.documentId,
+    testSequenceRecord({
+      id: document.documentId,
+      name: 'Private sequence',
+      sequence: 'AACC',
+    })
+  );
   mocks.begin.mockReturnValue({ complete: mocks.completed, fail: mocks.failed });
   mocks.repo.mockResolvedValue('/private/project');
   mocks.refresh.mockResolvedValue(undefined);

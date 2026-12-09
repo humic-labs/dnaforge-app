@@ -15,8 +15,8 @@ import {
   didHostedCodexApprovalObservationFailForTest,
   type HostedCodexApprovalObservation,
   type HostedCodexGatewayWorkflowOptions,
+  type HostedResponsesStepInput,
 } from './hosted-gateway-workflow';
-import type { AcceptedResponsesRequest } from './responses-wire';
 
 const READ_TOOL: HostedCodexTool = {
   name: 'get_workspace',
@@ -99,36 +99,21 @@ function toolCallFinish(seq = 1): HostedStreamEvent {
 function acceptedRequest(
   content: string,
   toolName: string,
-  requestDigest: string
-): AcceptedResponsesRequest {
+  _requestDigest: string
+): HostedResponsesStepInput {
   return {
-    model: 'gpt-5-codex',
     input: [{ type: 'message', role: 'user', content }],
-    toolNames: [toolName],
+    tools: [
+      {
+        type: 'function',
+        name: toolName,
+        description: 'Hosted tool exact schema.',
+        strict: false,
+        parameters: { type: 'object' },
+      },
+    ],
+    toolChoice: { type: 'auto' },
     maxOutputTokens: 512,
-    instructions: undefined,
-    promptCacheKey: undefined,
-    parallelToolCalls: undefined,
-    reasoning: undefined,
-    include: undefined,
-    forwarded: {
-      model: 'gpt-5-codex',
-      input: [{ type: 'message', role: 'user', content }],
-      tools: [
-        {
-          type: 'function',
-          name: toolName,
-          description: 'Child-owned exact schema.',
-          strict: false,
-          parameters: { type: 'object' },
-        },
-      ],
-      tool_choice: 'auto',
-      max_output_tokens: 512,
-      store: false,
-      stream: true,
-    },
-    requestDigest,
   };
 }
 

@@ -1,11 +1,8 @@
 'use strict';
 
-
 const fs = require('fs');
-const { createHash } = require('crypto');
 const { builtinModules } = require('module');
 const path = require('path');
-
 
 const REQUIRED_ASAR_PACKAGES = Object.freeze(['entities']);
 const PACKAGED_MAIN_ENTRY = 'out/main/index.js';
@@ -249,9 +246,6 @@ function installedPackageCompositionCategory(filePath) {
     if (resourcePath === 'app.asar') return 'resources/app.asar';
     if (resourcePath === 'app.asar.unpacked' || resourcePath.startsWith('app.asar.unpacked/')) {
       return 'resources/app.asar.unpacked';
-    }
-    if (resourcePath.startsWith('binaries/codex-app-server/')) {
-      return 'resources/binaries/codex-app-server';
     }
     if (/^binaries\/waypoint-api-(?:aarch64|x86_64)-/u.test(resourcePath)) {
       return 'resources/binaries/sidecar';
@@ -674,7 +668,6 @@ function asarPackageInventoryPolicy(packageNames, baselinePackageNames) {
     .sort();
   return { blockingProblems, informationalRemovals };
 }
-
 
 function filterBinaryEntries(entries) {
   return entries.filter(
@@ -1496,176 +1489,6 @@ function releaseBHostedBundleProblems(input) {
   return problems;
 }
 
-function codexAppServerBinaryPath(resourcesDir, target) {
-  const binaryName = path.basename(target.codexBinaryPathInPackage);
-  return path.join(resourcesDir, 'binaries', 'codex-app-server', target.triple, 'bin', binaryName);
-}
-
-function codexAppServerStagedResourcePath(resourcesDir, target, resource) {
-  const packagePrefix = `vendor/${target.triple}/`;
-  if (!resource.pathInPackage.startsWith(packagePrefix)) {
-    throw new Error(
-      `Codex App Server resource path is outside ${packagePrefix}: ${resource.pathInPackage}`
-    );
-  }
-  const targetRoot = path.resolve(resourcesDir, 'binaries', 'codex-app-server', target.triple);
-  const codexRoot = path.resolve(resourcesDir, 'binaries', 'codex-app-server');
-  const targetRelative = path.relative(codexRoot, targetRoot);
-  if (
-    targetRelative === '..' ||
-    targetRelative.startsWith(`..${path.sep}`) ||
-    path.isAbsolute(targetRelative)
-  ) {
-    throw new Error(`Codex App Server target path escapes its resource root: ${target.triple}`);
-  }
-  const stagedPath = path.resolve(targetRoot, resource.pathInPackage.slice(packagePrefix.length));
-  const stagedRelative = path.relative(targetRoot, stagedPath);
-  if (
-    stagedRelative === '..' ||
-    stagedRelative.startsWith(`..${path.sep}`) ||
-    path.isAbsolute(stagedRelative)
-  ) {
-    throw new Error(
-      `Codex App Server resource path escapes ${packagePrefix}: ${resource.pathInPackage}`
-    );
-  }
-  return stagedPath;
-}
-
-function listRelativeFiles(root, dir = root) {
-  const files = [];
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    const absolute = path.join(dir, entry.name);
-    if (entry.isDirectory()) {
-      files.push(...listRelativeFiles(root, absolute));
-    } else if (entry.isFile()) {
-      files.push(path.relative(root, absolute).split(path.sep).join('/'));
-    } else {
-      files.push(`${path.relative(root, absolute).split(path.sep).join('/')} (non-file)`);
-    }
-  }
-  return files.sort();
-}
-
-function sha256FileSync(filePath) {
-  return createHash('sha256').update(fs.readFileSync(filePath)).digest('hex');
-}
-
-function codexAppServerIntegrityProblem({
-  platform,
-  arch,
-  resourcesDir,
-  manifest,
-  windowsExecutableSignatureProblem,
-}) {
-  const target =
-    manifest && manifest.supportedTargets && manifest.supportedTargets[`${platform}-${arch}`];
-  if (!target) {
-    return `Codex App Server is not listed in the manifest for ${platform}-${arch}`;
-  }
-
-  if (!target.verified) {
-    return `Codex App Server target ${platform}-${arch} is not verified in this manifest`;
-  }
-
-  if (!Array.isArray(target.resources) || target.resources.length === 0) {
-    return `Codex App Server target ${platform}-${arch} has no immutable resource inventory`;
-  }
-
-  const codexRoot = path.join(resourcesDir, 'binaries', 'codex-app-server');
-  if (!fs.existsSync(codexRoot)) {
-    return `Codex App Server resource root is missing: ${codexRoot}`;
-  }
-
-  const expectedFiles = [];
-  for (const resource of target.resources) {
-    if (
-      typeof resource.pathInPackage !== 'string' ||
-      !/^[0-9a-f]{64}$/.test(resource.sha256) ||
-      typeof resource.executable !== 'boolean'
-    ) {
-      return `Codex App Server target ${platform}-${arch} has an invalid resource entry`;
-    }
-    let stagedPath;
-    try {
-      stagedPath = codexAppServerStagedResourcePath(resourcesDir, target, resource);
-    } catch (error) {
-      return error instanceof Error ? error.message : String(error);
-    }
-    expectedFiles.push(path.relative(codexRoot, stagedPath).split(path.sep).join('/'));
-    if (!fs.existsSync(stagedPath)) {
-      return `Codex App Server resource is missing: ${stagedPath}`;
-    }
-    const realCodexRoot = fs.realpathSync(codexRoot);
-    const realStagedPath = fs.realpathSync(stagedPath);
-    const realRelative = path.relative(realCodexRoot, realStagedPath);
-    if (
-      realRelative === '..' ||
-      realRelative.startsWith(`..${path.sep}`) ||
-      path.isAbsolute(realRelative)
-    ) {
-      return `Codex App Server resource resolves outside its resource root: ${stagedPath}`;
-    }
-    const stat = fs.lstatSync(stagedPath);
-    if (!stat.isFile()) {
-      return `Codex App Server resource is not a regular file: ${stagedPath}`;
-    }
-    if (resource.executable) {
-      const prefix = fs.readFileSync(stagedPath).slice(0, 1024);
-      const integrityProblem = packagedHelperIntegrityProblem(stat, prefix, platform);
-      if (integrityProblem) {
-        return `Codex App Server executable at ${stagedPath} ${integrityProblem}`;
-      }
-    }
-    const actual = sha256FileSync(stagedPath);
-    if (actual !== resource.sha256) {
-      if (
-        platform === 'win32' &&
-        resource.executable &&
-        typeof windowsExecutableSignatureProblem === 'function'
-      ) {
-        const signatureProblem = windowsExecutableSignatureProblem(stagedPath);
-        if (!signatureProblem) continue;
-        return (
-          `Codex App Server resource digest mismatch at ${stagedPath}: ` +
-          `expected ${resource.sha256}, got ${actual}; ` +
-          `Authenticode proof failed: ${signatureProblem}`
-        );
-      }
-      return (
-        `Codex App Server resource digest mismatch at ${stagedPath}: ` +
-        `expected ${resource.sha256}, got ${actual}`
-      );
-    }
-  }
-
-  if (!manifest.license || !Array.isArray(manifest.license.files)) {
-    return 'Codex App Server manifest has no license inventory';
-  }
-  for (const license of manifest.license.files) {
-    const stagedPath = path.join(codexRoot, path.basename(license.path));
-    expectedFiles.push(path.relative(codexRoot, stagedPath).split(path.sep).join('/'));
-    if (!fs.existsSync(stagedPath)) {
-      return `Codex App Server license file is missing: ${stagedPath}`;
-    }
-    const actual = sha256FileSync(stagedPath);
-    if (actual !== license.sha256) {
-      return `Codex App Server license digest mismatch at ${stagedPath}`;
-    }
-  }
-
-  const actualFiles = listRelativeFiles(codexRoot);
-  expectedFiles.sort();
-  if (JSON.stringify(actualFiles) !== JSON.stringify(expectedFiles)) {
-    return (
-      'Codex App Server staged inventory mismatch: ' +
-      `expected ${expectedFiles.join(', ')}, got ${actualFiles.join(', ')}`
-    );
-  }
-
-  return null;
-}
-
 const GIT_LFS_POINTER_MAX_BYTES = 1024;
 const GIT_LFS_POINTER_HEADER = 'version https://git-lfs.github.com/spec/v1';
 
@@ -1844,6 +1667,4 @@ module.exports = {
   packagedHelperIntegrityProblem,
   parseNativeCoverageContractProbe,
   nativeCoverageContractProblem,
-  codexAppServerIntegrityProblem,
-  codexAppServerBinaryPath,
 };

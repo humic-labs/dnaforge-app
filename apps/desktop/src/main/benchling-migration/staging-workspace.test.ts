@@ -2,7 +2,6 @@ import '../../test/fixtures/database-ipc-electron';
 import { createSchemaTestDb } from '../__tests__/schema-test-db';
 import {
   existsSync,
-  mkdtempSync,
   readFileSync,
   readdirSync,
   rmSync,
@@ -10,10 +9,10 @@ import {
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { Readable } from 'node:stream';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { withTemporaryDirectory } from '../../test/fixtures/temporary-directories';
 
 import { createFileTestDb, createTestDb, openFileTestDb } from '../__tests__/test-db';
 import { ensureSchema } from '../schema';
@@ -291,12 +290,8 @@ function requiredTestPath(pathById: ReadonlyMap<string, string>, folderId: strin
 describe('migration staging workspace', () => {
   let root: string;
 
-  beforeEach(() => {
-    root = mkdtempSync(join(tmpdir(), 'benchling-staging-'));
-  });
-
-  afterEach(() => {
-    rmSync(root, { recursive: true, force: true });
+  withTemporaryDirectory('benchling-staging-', (temporaryDirectory) => {
+    root = temporaryDirectory;
   });
 
   it('creates a git-backed, persisted workspace without exposing it in the global library', async () => {

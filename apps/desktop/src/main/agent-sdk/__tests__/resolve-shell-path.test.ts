@@ -5,6 +5,7 @@ import { PassThrough } from 'node:stream';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { withTemporaryDirectory } from '../../../test/fixtures/temporary-directories';
 
 vi.mock('node:child_process', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:child_process')>();
@@ -198,11 +199,8 @@ describe('knownCliDirCandidates', () => {
 describe('resolveExistingKnownCliDirs + findInKnownCliDirs', () => {
   let home: string;
 
-  beforeEach(() => {
-    home = mkdtempSync(join(tmpdir(), 'fixture-known-'));
-  });
-  afterEach(() => {
-    rmSync(home, { recursive: true, force: true });
+  withTemporaryDirectory('fixture-known-', (temporaryDirectory) => {
+    home = temporaryDirectory;
   });
 
   it('only returns dirs that exist on disk', async () => {
@@ -257,11 +255,8 @@ describe('resolveExistingKnownCliDirs + findInKnownCliDirs', () => {
 describe('probeLoginShellPath (real spawn against a fake shell)', () => {
   let dir: string;
 
-  beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), 'fixture-shell-'));
-  });
-  afterEach(() => {
-    rmSync(dir, { recursive: true, force: true });
+  withTemporaryDirectory('fixture-shell-', (temporaryDirectory) => {
+    dir = temporaryDirectory;
   });
 
   function writeFakeShell(name: string, body: string): string {

@@ -3,13 +3,12 @@ import { syncBundle, syncTextFile } from './workspace-sync-bundle-fixture';
 import './workspace-sync-test-environment';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import type Database from 'better-sqlite3';
 import { workspaceSyncBundleHashInput, type WorkspaceSyncBundleV1 } from '@waypoint/share-bundle';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('@sentry/electron/main', () => ({ captureMessage: vi.fn(), captureException: vi.fn() }));
 
@@ -21,7 +20,7 @@ import { reconcileWorkspaceBundles } from '../workspace-sync-reconcile';
 import { recordWorkspaceSyncReplicaFiles } from '../workspace-sync-replica-files';
 import { buildWorkspaceSyncSnapshot } from '../workspace-sync-snapshotter';
 import { commitAllIfDirty } from '../workspace-git';
-import { createSchemaTestDb } from './schema-test-db';
+import { withSchemaTestWorkspace } from './schema-test-workspace';
 import { insertWorkspaceRow } from './test-db';
 
 const REMOTE_WORKSPACE_ID = '8a4d99e9-2347-4d04-a447-d3070f7a7f9a';
@@ -57,9 +56,8 @@ describe('resolving a shared-project merge conflict ', () => {
   let repo: string;
   let localHead: string;
 
-  beforeEach(() => {
-    db = createSchemaTestDb();
-    temporaryRoot = mkdtempSync(join(tmpdir(), 'dnaforge-merge-resolve-'));
+  withSchemaTestWorkspace('dnaforge-merge-resolve-', (workspace) => {
+    ({ db, root: temporaryRoot } = workspace);
     repo = join(temporaryRoot, 'workspace');
     mkdirSync(repo);
     git(repo, 'init', '-q');
@@ -113,11 +111,6 @@ describe('resolving a shared-project merge conflict ', () => {
         remoteAuthorLabel: 'Collaborator',
       })
     );
-  });
-
-  afterEach(() => {
-    db?.close();
-    rmSync(temporaryRoot, { recursive: true, force: true });
   });
 
   function latestResponse(value: WorkspaceSyncBundleV1) {

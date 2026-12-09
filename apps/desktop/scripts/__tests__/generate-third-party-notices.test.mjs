@@ -35,7 +35,6 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../
 const INSTALLED_0_9_15_ENTRIES = [
   'binaries/blastn',
   'binaries/cmscan',
-  'binaries/codex-app-server',
   'binaries/diamond',
   'binaries/mafft',
   'binaries/mafft-mac',
@@ -56,7 +55,6 @@ const INSTALLED_0_9_13_WINDOWS_ENTRIES = [
   'binaries/cmscan-build-metadata.json',
   'binaries/cmscan-SHA256SUMS.txt',
   'binaries/cmscan.exe',
-  'binaries/codex-app-server',
   'binaries/diamond.exe',
   'binaries/EASEL-LICENSE.txt',
   'binaries/HMMER-LICENSE.txt',

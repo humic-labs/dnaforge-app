@@ -8,7 +8,6 @@ import {
   SHARE_BUNDLE_SCHEMA_VERSION,
   classifyNotebookPackageMemberPath,
   classifyShareFileForNewBundle,
-  classifyValidatedNotebookAssetPath,
   isSafeRelativePath,
   shareBundleHashInput,
   decodeBundleFileContent,
@@ -33,7 +32,8 @@ import {
   validatedNotebookSyncPackage,
   validatedNotebookSyncMemberContainsMarker,
   type ValidatedLegacyNotebookSyncFile,
-  type ValidatedNotebookSyncMember,
+  NotebookSyncPaths,
+  planNotebookSyncMembers,
   type ValidatedNotebookSyncPackage,
 } from './notebook-sync-package';
 import type {
@@ -185,7 +185,10 @@ async function collectRootFiles(
   const resolvedRoot = resolve(root.path);
   const canonicalRoot = await realpath(root.path);
   const collectionResults = new Map<string, boolean>();
-  const notebookPackageRoots = new Set<string>();
+  const notebookPaths = new NotebookSyncPaths(
+    (message) => new Error(message),
+    notebookPackageRootsById
+  );
 
   function bundlePathFor(absolutePath: string): string {
     const relativePath = relative(root.path, absolutePath).split(sep).join('/');
@@ -251,21 +254,7 @@ async function collectRootFiles(
       return false;
     }
     if (legacyNotebook) {
-      const containingPackageRoot = [...notebookPackageRoots].find((root) =>
-        bundlePath.startsWith(`${root}/`)
-      );
-      if (containingPackageRoot) {
-        throw new Error(
-          `Workspace contains a notebook authority nested inside ${containingPackageRoot}: ${bundlePath}`
-        );
-      }
-      const existingPath = notebookPackageRootsById.get(legacyNotebook.notebookId);
-      if (existingPath && existingPath !== bundlePath) {
-        throw new Error(
-          `Workspace contains duplicate notebook id ${legacyNotebook.notebookId}: ${existingPath}, ${bundlePath}`
-        );
-      }
-      notebookPackageRootsById.set(legacyNotebook.notebookId, bundlePath);
+      notebookPaths.registerLegacyFile(legacyNotebook.notebookId, bundlePath);
     }
     if (files.length >= DEFAULT_SHARE_BUNDLE_LIMITS.maxFiles || !reserveBytes(fileSize)) {
       excludedFiles.push({
@@ -355,85 +344,29 @@ async function collectRootFiles(
     if (!isSafeRelativePath(packageRootPath)) {
       throw new Error(`Unsafe notebook package path: ${packageRootPath}`);
     }
-    const nestedRoot = [...notebookPackageRoots].find(
-      (root) => packageRootPath.startsWith(`${root}/`) || root.startsWith(`${packageRootPath}/`)
+    notebookPaths.registerPackage(notebookPackage.notebookId, packageRootPath);
+    for (const member of notebookPackage.members) collectionResults.set(member.absolutePath, false);
+    const {
+      admitted,
+      excluded: stagedExcluded,
+      stagedBytes,
+      oversized,
+    } = planNotebookSyncMembers(
+      notebookPackage,
+      packageRootPath,
+      bundlePathFor,
+      DEFAULT_SHARE_BUNDLE_LIMITS,
+      (path) => new Error(`Unsafe notebook package member path: ${path}`)
     );
-    if (nestedRoot) {
-      throw new Error(
-        `Workspace contains nested notebook packages: ${nestedRoot}, ${packageRootPath}`
-      );
-    }
-    notebookPackageRoots.add(packageRootPath);
-    const existingPackageRoot = notebookPackageRootsById.get(notebookPackage.notebookId);
-    if (existingPackageRoot && existingPackageRoot !== packageRootPath) {
-      throw new Error(
-        `Workspace contains duplicate notebook id ${notebookPackage.notebookId}: ${existingPackageRoot}, ${packageRootPath}`
-      );
-    }
-    notebookPackageRootsById.set(notebookPackage.notebookId, packageRootPath);
-
-    const admitted: Array<{
-      member: ValidatedNotebookSyncMember;
-      relativePath: string;
-      kind: ShareBundleFile['kind'];
-      contentType: string;
-      sizeBytes: number;
-    }> = [];
-    const stagedExcluded: ShareBundleExcludedFile[] = [];
-    let stagedBytes = 0;
-    for (const member of notebookPackage.members) {
-      collectionResults.set(member.absolutePath, false);
-    }
-    for (const member of notebookPackage.members) {
-      const bundlePath = bundlePathFor(member.absolutePath);
-      if (!isSafeRelativePath(bundlePath)) {
-        throw new Error(`Unsafe notebook package member path: ${bundlePath}`);
-      }
-      const sizeBytes = member.sizeBytes;
-      const classification = member.packageAsset
-        ? classifyValidatedNotebookAssetPath(
-            bundlePath,
-            packageRootPath,
-            sizeBytes,
-            DEFAULT_SHARE_BUNDLE_LIMITS
-          )
-        : {
-            action: 'include' as const,
-            kind: 'notebook' as const,
-            contentType: bundlePath.endsWith('.md') ? 'text/markdown' : 'application/json',
-          };
-      if (classification.action === 'exclude') {
-        stagedExcluded.push({
-          relativePath: bundlePath,
-          reason: classification.reason,
-          sizeBytes,
-        });
-        continue;
-      }
-      if (sizeBytes > DEFAULT_SHARE_BUNDLE_LIMITS.maxFileBytes) {
-        for (const stagedFile of admitted) {
-          excludedFiles.push({
-            relativePath: stagedFile.relativePath,
-            reason: 'file-too-large',
-            sizeBytes: stagedFile.sizeBytes,
-          });
-        }
-        excludedFiles.push({
-          relativePath: bundlePath,
-          reason: 'file-too-large',
-          sizeBytes,
-        });
-        return;
-      }
-
-      admitted.push({
-        member,
-        relativePath: bundlePath,
-        kind: classification.kind,
-        contentType: classification.contentType,
-        sizeBytes,
+    if (oversized) {
+      for (const { relativePath, sizeBytes } of admitted)
+        excludedFiles.push({ relativePath, reason: 'file-too-large', sizeBytes });
+      excludedFiles.push({
+        relativePath: oversized.relativePath,
+        reason: 'file-too-large',
+        sizeBytes: oversized.sizeBytes,
       });
-      stagedBytes += sizeBytes;
+      return;
     }
 
     if (

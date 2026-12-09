@@ -251,17 +251,7 @@ describe('SequenceMinimapShapeControl — clicking a preset snaps to it', () => 
 describe('SequenceMinimapShapeControl — geometry stays inside its bounds', () => {
   function pressRailAt(rail: HTMLElement, clientY: number) {
     rail.getBoundingClientRect = () =>
-      ({
-        top: 0,
-        height: 100,
-        left: 0,
-        width: 30,
-        right: 30,
-        bottom: 100,
-        x: 0,
-        y: 0,
-        toJSON: () => ({}),
-      }) as DOMRect;
+      new DOMRect(0, 0, 30, 100);
     rail.dispatchEvent(
       new MouseEvent('pointerdown', { bubbles: true, cancelable: true, clientY, buttons: 1 })
     );

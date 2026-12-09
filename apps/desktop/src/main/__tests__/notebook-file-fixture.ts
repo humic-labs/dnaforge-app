@@ -1,4 +1,12 @@
-import { access, mkdir, readdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
+import {
+  accessSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import {
   readCanonicalNotebookPackage,
   type NotebookPackageFileOps,
@@ -6,10 +14,10 @@ import {
 import { writeWorkspaceTextFileAtomicInMain } from '../primer-artifact-files';
 
 export const notebookFixtureFiles = {
-  readTextFile: (path) => readFile(path, 'utf8'),
+  readTextFile: async (path) => readFileSync(path, 'utf8'),
   async exists(path) {
     try {
-      await access(path);
+      accessSync(path);
       return true;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
@@ -17,12 +25,12 @@ export const notebookFixtureFiles = {
     }
   },
   async mkdir(path, options) {
-    await mkdir(path, options);
+    mkdirSync(path, options);
   },
-  writeTextFile: (path, content) => writeFile(path, content, 'utf8'),
-  rename,
+  writeTextFile: async (path, content) => writeFileSync(path, content, 'utf8'),
+  rename: async (from, to) => renameSync(from, to),
   async readDir(path) {
-    const entries = await readdir(path, { withFileTypes: true });
+    const entries = readdirSync(path, { withFileTypes: true });
     return entries.map((entry) => ({
       name: entry.name,
       isFile: entry.isFile(),
@@ -30,7 +38,7 @@ export const notebookFixtureFiles = {
       isSymbolicLink: entry.isSymbolicLink(),
     }));
   },
-  removeFile: unlink,
+  removeFile: async (path) => unlinkSync(path),
   writeWorkspaceTextFileAtomic: writeWorkspaceTextFileAtomicInMain,
 } satisfies NotebookPackageFileOps;
 

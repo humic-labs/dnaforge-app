@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { testSequenceRecord } from '@waypoint/sequence-utils/test-support';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { sequencePresentation } from '../../../shared/sequence-presentation';
@@ -7,14 +8,11 @@ import { SequenceTabDrawerSlot } from './SequenceTabDrawerSlot';
 describe('ordinary Git annotation changes', () => {
   it('allows discarding an annotation-only change even when the DNA is unchanged', async () => {
     const onGitRevert = vi.fn(async () => {});
-    const sequence = {
+    const sequence = testSequenceRecord({
       id: 'history-document',
       name: 'History fixture',
       sequence: 'ACGT',
-      length: 4,
-      circular: false,
-      annotations: [],
-    };
+    });
     const props = {
       filePath: '/fixture/annotation-history.gb',
       sequenceDocumentId: sequence.id,

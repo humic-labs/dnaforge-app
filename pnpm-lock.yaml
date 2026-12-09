@@ -387,9 +387,6 @@ importers:
       '@waypoint/api-client':
         specifier: workspace:*
         version: link:../../packages/core/api-client
-      '@waypoint/codex-app-server-contract':
-        specifier: workspace:*
-        version: link:../../packages/core/codex-app-server-contract
       '@waypoint/compute-endpoints':
         specifier: workspace:*
         version: link:../../packages/core/compute-endpoints
@@ -579,25 +576,6 @@ importers:
       zustand:
         specifier: ^5.0.9
         version: 5.0.11(@types/react@18.3.18)(immer@9.0.21)(react@18.3.1)(use-sync-external-store@1.6.0(react@18.3.1))
-    optionalDependencies:
-      '@openai/codex-app-server-darwin-arm64':
-        specifier: npm:@openai/codex@0.148.0-darwin-arm64
-        version: '@openai/codex@0.148.0-darwin-arm64'
-      '@openai/codex-app-server-darwin-x64':
-        specifier: npm:@openai/codex@0.148.0-darwin-x64
-        version: '@openai/codex@0.148.0-darwin-x64'
-      '@openai/codex-app-server-linux-arm64':
-        specifier: npm:@openai/codex@0.148.0-linux-arm64
-        version: '@openai/codex@0.148.0-linux-arm64'
-      '@openai/codex-app-server-linux-x64':
-        specifier: npm:@openai/codex@0.148.0-linux-x64
-        version: '@openai/codex@0.148.0-linux-x64'
-      '@openai/codex-app-server-win32-arm64':
-        specifier: npm:@openai/codex@0.148.0-win32-arm64
-        version: '@openai/codex@0.148.0-win32-arm64'
-      '@openai/codex-app-server-win32-x64':
-        specifier: npm:@openai/codex@0.148.0-win32-x64
-        version: '@openai/codex@0.148.0-win32-x64'
     devDependencies:
       '@electron/rebuild':
         specifier: ^4.2.1
@@ -727,18 +705,6 @@ importers:
       vitest:
         specifier: 4.1.12
         version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@24.12.0)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(jsdom@29.0.1(@noble/hashes@2.4.0))(msw@2.12.10(@types/node@24.12.0)(typescript@5.8.3))(vite@7.3.7(@types/node@24.12.0)(jiti@2.6.1)(lightningcss@1.32.0)(terser@5.46.1)(yaml@2.9.0))
-
-  packages/core/codex-app-server-contract:
-    devDependencies:
-      '@types/node':
-        specifier: ^20.0.0
-        version: 20.19.37
-      typescript:
-        specifier: ^5.3.0
-        version: 5.8.3
-      vitest:
-        specifier: 4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@20.19.37)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(jsdom@29.0.1(@noble/hashes@2.4.0))(msw@2.12.10(@types/node@20.19.37)(typescript@5.8.3))(vite@7.3.7(@types/node@20.19.37)(jiti@2.6.1)(lightningcss@1.32.0)(terser@5.46.1)(yaml@2.9.0))
 
   packages/core/compute-endpoints:
     dependencies:
@@ -4267,42 +4233,6 @@ packages:
 
   '@openai/codex@0.144.5-win32-x64':
     resolution: {integrity: sha512-DnsSTlnnzleTxvLwIGnBitKInscxn2I7qASqosS8Fv+qysBygd+ZiBn/SQsRCgQ28PAlsNzmd3Gf3ZTecolAmg==}
-    engines: {node: '>=16'}
-    cpu: [x64]
-    os: [win32]
-
-  '@openai/codex@0.148.0-darwin-arm64':
-    resolution: {integrity: sha512-xgBPFiF1fHUlRS7HE6wGB56LjBJh16kGD7b4TTbwdVBZNB4QDkTok+vdkAGrfpVkfKcwGNhPSKDgCw+KMZOVug==}
-    engines: {node: '>=16'}
-    cpu: [arm64]
-    os: [darwin]
-
-  '@openai/codex@0.148.0-darwin-x64':
-    resolution: {integrity: sha512-qepQolhJutfOp+e9i7L3xsi8aoWeCUiiRq274WMWqRj50rKTrXxsuAgkAwDbqEfT3G5VynhYZuQvDsW37JgdNQ==}
-    engines: {node: '>=16'}
-    cpu: [x64]
-    os: [darwin]
-
-  '@openai/codex@0.148.0-linux-arm64':
-    resolution: {integrity: sha512-51DCd+izzk6n4mMh4w2utWj3lTLhSTnCOEJQfRh0LS9nBDkcYZcK3iSKOST6fByRIlLSXuLO33LlYYA1VPot6A==}
-    engines: {node: '>=16'}
-    cpu: [arm64]
-    os: [linux]
-
-  '@openai/codex@0.148.0-linux-x64':
-    resolution: {integrity: sha512-uDT9s7AfMr9xLuJX3ZLVWHgHkUpCnZ33CZjZEdVQhrYCIErkDHsCW5TG290nNjaKngK0WxGt5uCcxeUHv9MWWA==}
-    engines: {node: '>=16'}
-    cpu: [x64]
-    os: [linux]
-
-  '@openai/codex@0.148.0-win32-arm64':
-    resolution: {integrity: sha512-a8iOwLzs8UdnlWDHjgK3W/YSBBsUImG8X5XLBjengp3XGJRruhiIsQtUDUOYimCmotKPM4aX7Ub6zjl/KPxMQQ==}
-    engines: {node: '>=16'}
-    cpu: [arm64]
-    os: [win32]
-
-  '@openai/codex@0.148.0-win32-x64':
-    resolution: {integrity: sha512-/Jg8eYw0BqTGNUpnrzzWlK2kbu29NWg7t6pnUDEfxqpTUf+mK8r3okXQn60Zjbk9InYZ4d8SwSjrtOa+i5hSPw==}
     engines: {node: '>=16'}
     cpu: [x64]
     os: [win32]
@@ -14888,24 +14818,6 @@ snapshots:
     optional: true
 
   '@openai/codex@0.144.5-win32-x64':
-    optional: true
-
-  '@openai/codex@0.148.0-darwin-arm64':
-    optional: true
-
-  '@openai/codex@0.148.0-darwin-x64':
-    optional: true
-
-  '@openai/codex@0.148.0-linux-arm64':
-    optional: true
-
-  '@openai/codex@0.148.0-linux-x64':
-    optional: true
-
-  '@openai/codex@0.148.0-win32-arm64':
-    optional: true
-
-  '@openai/codex@0.148.0-win32-x64':
     optional: true
 
   '@opendataloader/pdf@2.5.1':

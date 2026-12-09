@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { testSequenceRecord } from '@waypoint/sequence-utils/test-support';
 import { useState } from 'react';
 import { installNativeWheelSource } from '../../../platform/src/wheel-input.test-helper';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -75,14 +76,11 @@ afterEach(() => {
 });
 
 function renderLinearViewer() {
-  const sequence = {
+  const sequence = testSequenceRecord({
     id: 'linear-mouse-anchor',
     name: 'linear-mouse-anchor',
     sequence: 'ACGTTGCAAC'.repeat(400),
-    length: 4000,
-    circular: false,
-    annotations: [],
-  };
+  });
   function Viewer() {
     const [zoom, setZoom] = useState(100);
     return (

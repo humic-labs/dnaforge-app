@@ -1,8 +1,8 @@
 import { syntheticGenBank } from '../../test/fixtures/sequence-data';
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { describe, it, expect } from 'vitest';
+import { withTemporaryDirectory } from '../../test/fixtures/temporary-directories';
+import { mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { unlink } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   acquireQuickLookRendererMutationLease,
@@ -24,12 +24,9 @@ import { serializeMolecularDocument } from '../../shared/molecular-document';
 
 describe('collectManagedHeadIndex (S3 main half)', () => {
   let dir: string;
-  beforeEach(() => {
+  withTemporaryDirectory('wphead-', (temporaryDirectory) => {
     resetMigrationRefusalMemoryCacheForTest();
-    dir = mkdtempSync(join(tmpdir(), 'wphead-'));
-  });
-  afterEach(() => {
-    rmSync(dir, { recursive: true, force: true });
+    dir = temporaryDirectory;
   });
 
   it('returns an empty index for a repo with no commits', async () => {
@@ -393,14 +390,16 @@ describe('collectManagedHeadIndex (S3 main half)', () => {
 
 describe('managed project indexing turns loose coordinate files into packages ', () => {
   let dir: string;
+  let storeDir: string;
   const PDB = 'HEADER    TEST PROTEIN\nATOM      1  CA  ALA A   1\nEND\n';
 
-  beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), 'wphead-coordinates-'));
+  withTemporaryDirectory('wphead-coordinates-', (temporaryDirectory) => {
+    resetMigrationRefusalMemoryCacheForTest();
+    dir = temporaryDirectory;
   });
 
-  afterEach(() => {
-    rmSync(dir, { recursive: true, force: true });
+  withTemporaryDirectory('wphead-refusals-', (temporaryDirectory) => {
+    storeDir = temporaryDirectory;
   });
 
   it('packages a loose structure file, commits the result and leaves pinned Structures copies alone', async () => {
@@ -478,79 +477,69 @@ describe('managed project indexing turns loose coordinate files into packages ',
   });
 
   it('filters repeated sequence refusals across rescans, restarts, and unrelated sibling edits', async () => {
-    const storeDir = mkdtempSync(join(tmpdir(), 'refusal-store-'));
     const refusalStorePath = join(storeDir, 'entity-migration-refusals.json');
-    try {
-      await initManagedRepo(dir);
-      const oligosPath = join(dir, 'panel.primers.fasta');
-      writeFileSync(oligosPath, '>p1\nATGTCCGGTGAA\n>p2\nCGTACGTTAGCA\n');
-      await commitAllIfDirty(dir, 'add oligos');
+    await initManagedRepo(dir);
+    const oligosPath = join(dir, 'panel.primers.fasta');
+    writeFileSync(oligosPath, '>p1\nATGTCCGGTGAA\n>p2\nCGTACGTTAGCA\n');
+    await commitAllIfDirty(dir, 'add oligos');
 
-      const first = await collectManagedCatalogHeadIndex(dir, [], { refusalStorePath });
-      expect(first.migrationIssues).toHaveLength(1);
-      expect(first.migrationIssues[0]).toMatchObject({ path: oligosPath, kind: 'refused' });
+    const first = await collectManagedCatalogHeadIndex(dir, [], { refusalStorePath });
+    expect(first.migrationIssues).toHaveLength(1);
+    expect(first.migrationIssues[0]).toMatchObject({ path: oligosPath, kind: 'refused' });
 
-      const second = await collectManagedCatalogHeadIndex(dir, [], { refusalStorePath });
-      expect(second.migrationIssues).toEqual([]);
+    const second = await collectManagedCatalogHeadIndex(dir, [], { refusalStorePath });
+    expect(second.migrationIssues).toEqual([]);
 
-      // Simulate restart by clearing the in-memory store cache.
-      resetMigrationRefusalMemoryCacheForTest();
-      const afterRestart = await collectManagedCatalogHeadIndex(dir, [], { refusalStorePath });
-      expect(afterRestart.migrationIssues).toEqual([]);
+    // Simulate restart by clearing the in-memory store cache.
+    resetMigrationRefusalMemoryCacheForTest();
+    const afterRestart = await collectManagedCatalogHeadIndex(dir, [], { refusalStorePath });
+    expect(afterRestart.migrationIssues).toEqual([]);
 
-      // Adding an unrelated sibling in the same folder must not re-raise the same refusal.
-      writeFileSync(join(dir, 'readme.txt'), 'notes\n');
-      const afterSibling = await collectManagedCatalogHeadIndex(dir, [], { refusalStorePath });
-      expect(afterSibling.migrationIssues).toEqual([]);
+    // Adding an unrelated sibling in the same folder must not re-raise the same refusal.
+    writeFileSync(join(dir, 'readme.txt'), 'notes\n');
+    const afterSibling = await collectManagedCatalogHeadIndex(dir, [], { refusalStorePath });
+    expect(afterSibling.migrationIssues).toEqual([]);
 
-      // Editing the refused file to a new error reports once again, then quiets.
-      writeFileSync(oligosPath, '>p1\nACGT`ACGT\n');
-      const afterEdit = await collectManagedCatalogHeadIndex(dir, [], { refusalStorePath });
-      expect(afterEdit.migrationIssues).toHaveLength(1);
-      expect(afterEdit.migrationIssues[0].reason).not.toBe(first.migrationIssues[0].reason);
+    // Editing the refused file to a new error reports once again, then quiets.
+    writeFileSync(oligosPath, '>p1\nACGT`ACGT\n');
+    const afterEdit = await collectManagedCatalogHeadIndex(dir, [], { refusalStorePath });
+    expect(afterEdit.migrationIssues).toHaveLength(1);
+    expect(afterEdit.migrationIssues[0].reason).not.toBe(first.migrationIssues[0].reason);
 
-      const afterEditAgain = await collectManagedCatalogHeadIndex(dir, [], { refusalStorePath });
-      expect(afterEditAgain.migrationIssues).toEqual([]);
-    } finally {
-      rmSync(storeDir, { recursive: true, force: true });
-    }
+    const afterEditAgain = await collectManagedCatalogHeadIndex(dir, [], { refusalStorePath });
+    expect(afterEditAgain.migrationIssues).toEqual([]);
   });
 
   it('filters repeated coordinate refusals across restarts while retrying transient removal failures', async () => {
-    const storeDir = mkdtempSync(join(tmpdir(), 'coord-refusal-store-'));
     const refusalStorePath = join(storeDir, 'entity-migration-refusals.json');
-    try {
-      await initManagedRepo(dir);
-      const badPdb = join(dir, 'empty.pdb');
-      const goodPdb = join(dir, '1ABC.pdb');
-      writeFileSync(badPdb, 'HEADER    EMPTY\nEND\n');
-      writeFileSync(goodPdb, PDB);
-      await commitAllIfDirty(dir, 'add coordinate files');
+    await initManagedRepo(dir);
+    const badPdb = join(dir, 'empty.pdb');
+    const goodPdb = join(dir, '1ABC.pdb');
+    writeFileSync(badPdb, 'HEADER    EMPTY\nEND\n');
+    writeFileSync(goodPdb, PDB);
+    await commitAllIfDirty(dir, 'add coordinate files');
 
-      const refuseTrash = async () => {
-        throw new Error('Trash unavailable');
-      };
-      const first = await collectManagedCatalogHeadIndex(dir, [], {
-        refusalStorePath,
-        removeCoordinateSource: refuseTrash,
-      });
-      expect(first.migrationIssues.map((issue) => issue.path).sort()).toEqual(
-        [goodPdb, badPdb].sort()
-      );
+    const refuseTrash = async () => {
+      throw new Error('Trash unavailable');
+    };
+    const first = await collectManagedCatalogHeadIndex(dir, [], {
+      refusalStorePath,
+      removeCoordinateSource: refuseTrash,
+    });
+    expect(first.migrationIssues.map((issue) => issue.path).sort()).toEqual(
+      [goodPdb, badPdb].sort()
+    );
 
-      resetMigrationRefusalMemoryCacheForTest();
-      const second = await collectManagedCatalogHeadIndex(dir, [], {
-        refusalStorePath,
-        removeCoordinateSource: (path) => unlink(path),
-      });
-      // Invalid PDB refusal stays suppressed across restart, while the transient Trash failure retries and converts.
-      expect(second.migrationIssues).toEqual([]);
-      const files = await listFilesAtHead(dir);
-      expect(files).toContain('1ABC.dnaforge-molecular.json');
-      expect(files).not.toContain('1ABC.pdb');
-      expect(files).toContain('empty.pdb');
-    } finally {
-      rmSync(storeDir, { recursive: true, force: true });
-    }
+    resetMigrationRefusalMemoryCacheForTest();
+    const second = await collectManagedCatalogHeadIndex(dir, [], {
+      refusalStorePath,
+      removeCoordinateSource: (path) => unlink(path),
+    });
+    // Invalid PDB refusal stays suppressed across restart, while the transient Trash failure retries and converts.
+    expect(second.migrationIssues).toEqual([]);
+    const files = await listFilesAtHead(dir);
+    expect(files).toContain('1ABC.dnaforge-molecular.json');
+    expect(files).not.toContain('1ABC.pdb');
+    expect(files).toContain('empty.pdb');
   });
 });

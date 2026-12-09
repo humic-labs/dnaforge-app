@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll } from 'vitest';
+import { testSequenceRecord } from '../test-support';
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import { parseGenBankFull } from '../parsers/genbank';
@@ -457,14 +458,12 @@ describe('LOCUS line length accuracy after edits', () => {
 
 describe('empty and edge-value sequences', () => {
   it('serialize empty annotations array', () => {
-    const seq: AnnotatedSequence = {
+    const seq: AnnotatedSequence = testSequenceRecord({
       id: 'test',
       name: 'NoAnns',
       sequence: 'atcgatcg',
-      length: 8,
       circular: true,
-      annotations: [],
-    };
+    });
     const serialized = serializeGenBank(seq);
     const reparsed = parseGenBankFull(serialized);
     expect(reparsed.annotations).toEqual([]);
@@ -472,14 +471,11 @@ describe('empty and edge-value sequences', () => {
   });
 
   it('single base sequence', () => {
-    const seq: AnnotatedSequence = {
+    const seq: AnnotatedSequence = testSequenceRecord({
       id: 'test',
       name: 'SingleBase',
       sequence: 'a',
-      length: 1,
-      circular: false,
-      annotations: [],
-    };
+    });
     const serialized = serializeGenBank(seq);
     const reparsed = parseGenBankFull(serialized);
     expect(reparsed.sequence).toBe('a');
@@ -487,14 +483,12 @@ describe('empty and edge-value sequences', () => {
   });
 
   it('non-standard IUPAC bases round-trip', () => {
-    const seq: AnnotatedSequence = {
+    const seq: AnnotatedSequence = testSequenceRecord({
       id: 'test',
       name: 'IUPAC',
       sequence: 'atcgNNNRYWSMKBDHV',
-      length: 17,
       circular: true,
-      annotations: [],
-    };
+    });
     const serialized = serializeGenBank(seq);
     const reparsed = parseGenBankFull(serialized);
     expect(reparsed.sequence.toLowerCase()).toBe('atcgnnnrywsmkbdhv');

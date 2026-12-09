@@ -160,30 +160,10 @@ describe('FullChatView queue controls', () => {
         const pinned = document
           .querySelector('[data-chat-drop-zone]')
           ?.hasAttribute('data-history-pinned');
-        return {
-          x: pinned ? 340 : 100,
-          y: 500,
-          left: pinned ? 340 : 100,
-          top: 500,
-          right: pinned ? 740 : 500,
-          bottom: 540,
-          width: 400,
-          height: 40,
-          toJSON: () => ({}),
-        } as DOMRect;
+        return new DOMRect(pinned ? 340 : 100, 500, 400, 40);
       }
       if (this.getAttribute('data-testid') === 'user-message') {
-        return {
-          x: 400,
-          y: 200,
-          left: 400,
-          top: 200,
-          right: 800,
-          bottom: 240,
-          width: 400,
-          height: 40,
-          toJSON: () => ({}),
-        } as DOMRect;
+        return new DOMRect(400, 200, 400, 40);
       }
       return originalGetBoundingClientRect.call(this);
     };
