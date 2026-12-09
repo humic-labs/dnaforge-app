@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events';
 import type { Worker } from 'node:worker_threads';
 
 import type { IndexedGenomeManifest } from '@waypoint/genome-data';
@@ -36,7 +37,7 @@ const manifest: IndexedGenomeManifest = {
 
 describe('createGenomeDataWorkerThreadSource', () => {
   it('terminates and releases a worker whose initialization rejects', async () => {
-    const worker = new RejectingInitWorker();
+    const worker = new InitWorker('rejected');
     workerFactory.current = worker as unknown as Worker;
     const activeBefore = getGenomeDataWorkerThreadStats().activeWorkers;
 
@@ -46,11 +47,11 @@ describe('createGenomeDataWorkerThreadSource', () => {
 
     expect(worker.terminate).toHaveBeenCalledTimes(1);
     expect(getGenomeDataWorkerThreadStats().activeWorkers).toBe(activeBefore);
-    expect(worker.listenerCount()).toBe(0);
+    expect(worker.eventNames()).toHaveLength(0);
   });
 
   it('cancels initialization and physically terminates the worker when its owner leaves', async () => {
-    const worker = new HangingInitWorker();
+    const worker = new InitWorker('pending');
     workerFactory.current = worker as unknown as Worker;
     const activeBefore = getGenomeDataWorkerThreadStats().activeWorkers;
     const controller = new AbortController();
@@ -63,11 +64,11 @@ describe('createGenomeDataWorkerThreadSource', () => {
     await expect(creation).rejects.toMatchObject({ name: 'AbortError' });
     expect(worker.terminate).toHaveBeenCalledTimes(1);
     expect(getGenomeDataWorkerThreadStats().activeWorkers).toBe(activeBefore);
-    expect(worker.listenerCount()).toBe(0);
+    expect(worker.eventNames()).toHaveLength(0);
   });
 
   it('retains worker accounting after termination fails and allows a later close retry', async () => {
-    const worker = new SuccessfulInitWorker();
+    const worker = new InitWorker('ready');
     worker.terminate.mockRejectedValueOnce(new Error('terminate failed'));
     const activeBefore = getGenomeDataWorkerThreadStats().activeWorkers;
     const source = new GenomeDataWorkerThreadSource(worker as unknown as Worker);
@@ -75,7 +76,7 @@ describe('createGenomeDataWorkerThreadSource', () => {
 
     await expect(source.close()).rejects.toThrow('terminate failed');
     expect(getGenomeDataWorkerThreadStats().activeWorkers).toBe(activeBefore + 1);
-    expect(worker.listenerCount()).toBe(0);
+    expect(worker.eventNames()).toHaveLength(0);
 
     await expect(source.close()).resolves.toBeUndefined();
     expect(worker.terminate).toHaveBeenCalledTimes(2);
@@ -83,7 +84,7 @@ describe('createGenomeDataWorkerThreadSource', () => {
   });
 
   it('quarantines a failed initialization owner until its termination can be retried', async () => {
-    const worker = new RejectingInitWorker();
+    const worker = new InitWorker('rejected');
     worker.terminate.mockRejectedValueOnce(new Error('terminate failed'));
     workerFactory.current = worker as unknown as Worker;
     const activeBefore = getGenomeDataWorkerThreadStats().activeWorkers;
@@ -99,93 +100,25 @@ describe('createGenomeDataWorkerThreadSource', () => {
   });
 });
 
-class RejectingInitWorker {
-  private readonly listeners = new Map<string, Set<(message: unknown) => void>>();
+class InitWorker extends EventEmitter {
   readonly terminate = vi.fn(async () => undefined);
 
-  on(event: string, listener: (message: unknown) => void): this {
-    const listeners = this.listeners.get(event) ?? new Set();
-    listeners.add(listener);
-    this.listeners.set(event, listeners);
-    return this;
-  }
-
-  off(event: string, listener: (message: unknown) => void): this {
-    this.listeners.get(event)?.delete(listener);
-    return this;
+  constructor(private readonly outcome: 'ready' | 'rejected' | 'pending') {
+    super();
   }
 
   postMessage(message: GenomeDataThreadRequest): void {
-    if (message.type !== 'init') return;
+    if (message.type !== 'init' || this.outcome === 'pending') return;
     queueMicrotask(() => {
-      this.emit('message', {
-        id: message.id,
-        type: 'error',
-        error: { name: 'Error', message: 'injected initialization failure' },
-      });
+      const response: GenomeDataThreadResponse =
+        this.outcome === 'ready'
+          ? { id: message.id, type: 'result', result: undefined }
+          : {
+              id: message.id,
+              type: 'error',
+              error: { name: 'Error', message: 'injected initialization failure' },
+            };
+      this.emit('message', response);
     });
-  }
-
-  listenerCount(): number {
-    return [...this.listeners.values()].reduce((sum, listeners) => sum + listeners.size, 0);
-  }
-
-  private emit(event: string, message: GenomeDataThreadResponse): void {
-    for (const listener of this.listeners.get(event) ?? []) listener(message);
-  }
-}
-
-class HangingInitWorker {
-  private readonly listeners = new Map<string, Set<(message: unknown) => void>>();
-  readonly terminate = vi.fn(async () => undefined);
-
-  on(event: string, listener: (message: unknown) => void): this {
-    const listeners = this.listeners.get(event) ?? new Set();
-    listeners.add(listener);
-    this.listeners.set(event, listeners);
-    return this;
-  }
-
-  off(event: string, listener: (message: unknown) => void): this {
-    this.listeners.get(event)?.delete(listener);
-    return this;
-  }
-
-  postMessage(_message: GenomeDataThreadRequest): void {}
-
-  listenerCount(): number {
-    return [...this.listeners.values()].reduce((sum, listeners) => sum + listeners.size, 0);
-  }
-}
-
-class SuccessfulInitWorker {
-  private readonly listeners = new Map<string, Set<(message: unknown) => void>>();
-  readonly terminate = vi.fn(async () => undefined);
-
-  on(event: string, listener: (message: unknown) => void): this {
-    const listeners = this.listeners.get(event) ?? new Set();
-    listeners.add(listener);
-    this.listeners.set(event, listeners);
-    return this;
-  }
-
-  off(event: string, listener: (message: unknown) => void): this {
-    this.listeners.get(event)?.delete(listener);
-    return this;
-  }
-
-  postMessage(message: GenomeDataThreadRequest): void {
-    if (message.type !== 'init') return;
-    queueMicrotask(() => {
-      this.emit('message', { id: message.id, type: 'result', result: undefined });
-    });
-  }
-
-  listenerCount(): number {
-    return [...this.listeners.values()].reduce((sum, listeners) => sum + listeners.size, 0);
-  }
-
-  private emit(event: string, message: GenomeDataThreadResponse): void {
-    for (const listener of this.listeners.get(event) ?? []) listener(message);
   }
 }
