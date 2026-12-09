@@ -1,39 +1,18 @@
+import { directDesktopPorts } from '../platform/direct-desktop-ports';
 import type { ElectronAPI } from './index.d';
-import { entityDiscoveryContract } from '../shared/ipc/entity-discovery.contract';
-import { trackViewCommandsContract } from '../shared/ipc/track-view-commands.contract';
-import { sequenceDataLayersContract } from '../shared/ipc/sequence-data-layers.contract';
-import { contactSourcesContract } from '../shared/ipc/contact-sources.contract';
-import { comparisonSourcesContract } from '../shared/ipc/comparison-sources.contract';
 import type { SaveAllResult } from '../shared/save-all-result';
-import { notebookContract } from '../shared/ipc/notebook.contract';
-import { importReviewContract } from '../shared/ipc/import-review.contract';
-import { administrationContract } from '../shared/ipc/administration.contract';
 import { primerArtifactContract } from '../shared/ipc/primer-artifact.contract';
 import { sequenceAlignmentHistoryContract } from '../shared/ipc/sequence-alignment-history.contract';
 import { originalProjectContract } from '../shared/ipc/original-project.contract';
 import { organizationRegistryContract } from '../shared/ipc/organization-registry.contract';
 
-import { molecularDataContract } from '../shared/ipc/molecular-data.contract';
 import { analyticsContract } from '../shared/ipc/analytics.contract';
-import { workTasksContract } from '../shared/ipc/work-tasks.contract';
-import { scientificObjectsContract } from '../shared/ipc/scientific-objects.contract';
 import { scientificRecoveryContract } from '../shared/ipc/scientific-recovery.contract';
-import { computeContract } from '../shared/ipc/compute.contract';
 import { feedbackContract } from '../shared/ipc/feedback.contract';
-import { molecularCatalogContract } from '../shared/ipc/molecular-catalog.contract';
-import { configContract } from '../shared/ipc/config.contract';
-import { startupContract } from '../shared/ipc/startup.contract';
 import { updateContract } from '../shared/ipc/update.contract';
-import { keyringContract } from '../shared/ipc/keyring.contract';
 import { limsContract } from '../shared/ipc/lims.contract';
-import { scientificDocumentsContract } from '../shared/ipc/scientific-documents.contract';
 import { terminalContract } from '../shared/ipc/terminal.contract';
-import { looseSequenceFilesContract } from '../shared/ipc/loose-sequence-files.contract';
-import { thirdPartyNoticesContract } from '../shared/ipc/third-party-notices.contract';
-import { htmlViewerDocumentsContract } from '../shared/ipc/html-viewer-documents.contract';
-import { remoteHostsContract } from '../shared/ipc/remote-hosts.contract';
 import { agentFeedbackContract } from '../shared/ipc/agent-feedback.contract';
-import { windowContract } from '../shared/ipc/window.contract';
 import type {
   RemoteGenomicsRuntimeStatusEventV1,
   RemoteGenomicsRuntimeStatusV1,
@@ -137,20 +116,8 @@ import {
   type MigrationRenderValidationRequest,
   type MigrationRenderValidationResponse,
 } from '../shared/benchling-migration-render-validation';
-import { genomeCredentialsContract } from '../shared/ipc/genome-credentials.contract';
-import { pathContract } from '../shared/ipc/path.contract';
-import { entityNavigationContract } from '../shared/ipc/entity-navigation.contract';
-import { dialogContract } from '../shared/ipc/dialog.contract';
-import { googleSheetsContract } from '../shared/ipc/google-sheets.contract';
-import { clipboardContract } from '../shared/ipc/clipboard.contract';
-import { agentCapabilitiesContract } from '../shared/ipc/agent-capabilities.contract';
-import { agentAttachmentsContract } from '../shared/ipc/agent-attachments.contract';
-import { conversationLedgerContract } from '../shared/ipc/conversation-ledger.contract';
 import { remoteGenomicsContract } from '../shared/ipc/remote-genomics.contract';
-import { fileAssociationsContract } from '../shared/ipc/file-associations.contract';
 import { agentSessionContract } from '../shared/ipc/agent-session.contract';
-import { dbContract } from '../shared/ipc/db.contract';
-import { shellContract } from '../shared/ipc/shell.contract';
 import { cloudSyncBackupContract } from '../shared/ipc/cloud-sync-backup.contract';
 import { cloudSyncContract } from '../shared/ipc/cloud-sync.contract';
 import { cloudSyncDeepShareContract } from '../shared/ipc/cloud-sync-deep-share.contract';
@@ -168,14 +135,12 @@ import { agentSdkContract } from '../shared/ipc/agent-sdk.contract';
 import { runtimeContract } from '../shared/ipc/runtime.contract';
 import { appDirtyStateContract } from '../shared/ipc/app-dirty-state.contract';
 import { runtimeMemoryPressureOverrideContract } from '../shared/ipc/runtime-memory-pressure-override.contract';
-import { pdfContract } from '../shared/ipc/pdf.contract';
 import { sequenceWheelContract } from '../shared/ipc/sequence-wheel.contract';
 import { benchlingMigrationContract } from '../shared/ipc/benchling-migration.contract';
 import { agentConfirmContract } from '../shared/ipc/agent-confirm.contract';
 import { largeFileImportDialogContract } from '../shared/ipc/large-file-import-dialog.contract';
 import { hostedCodexContract } from '../shared/ipc/hosted-codex.contract';
 import { molecularDocumentsContract } from '../shared/ipc/molecular-documents.contract';
-import { internalFixturesContract } from '../shared/ipc/internal-fixtures.contract';
 import { workspaceNativeDocumentsContract } from '../shared/ipc/workspace-native-documents.contract';
 import { agentSdkMcpHttpListenerContract } from '../shared/ipc/agent-sdk-mcp-http-listener.contract';
 import { hostedAiGatewayContract } from '../shared/ipc/hosted-ai-gateway.contract';
@@ -183,7 +148,6 @@ import { fsPackagesContract } from '../shared/ipc/fs-packages.contract';
 import { convertFileSrcContract } from '../shared/ipc/convert-file-src.contract';
 import { runtimeProvenanceContract } from '../shared/ipc/runtime-provenance.contract';
 import { diagnosticsContract } from '../shared/ipc/diagnostics.contract';
-import { entityReconcileContract } from '../shared/ipc/entity-reconcile.contract';
 
 const runtimeProfile: RuntimeProfile = Object.freeze(
   createElectronRuntimeProfile(process.argv, process.env)
@@ -241,6 +205,7 @@ function getPathForNativeFile(file: File): string {
 const nativeWheelMetadata = process.argv.includes('--dnaforge-native-wheel-metadata=1');
 
 const api = {
+  ...directDesktopPorts((contract, _target, ...options) => createClient(contract, ...options)),
   terminal: {
     ...createClient(terminalContract),
     paste: (id: string, warnMultiline: boolean): Promise<string> => {
@@ -270,25 +235,9 @@ const api = {
     ...createClient(runtimeProvenanceContract),
     getProfile: (): RuntimeProfile => runtimeProfile,
   },
-  molecularCatalog: createClient(molecularCatalogContract),
-  molecularData: createClient(molecularDataContract),
-  scientificDocuments: {
-    ...createClient(scientificDocumentsContract),
-  },
-  entityNavigation: createClient(entityNavigationContract),
-  workTasks: createClient(workTasksContract),
-  scientificObjects: createClient(scientificObjectsContract),
-  fileAssociations: createClient(fileAssociationsContract),
 
   ...createClient(diagnosticsContract),
 
-  db: createClient(dbContract),
-
-  importReview: createClient(importReviewContract),
-  entityDiscovery: createClient(entityDiscoveryContract),
-  entityReconcile: createClient(entityReconcileContract),
-  notebook: createClient(notebookContract),
-  administration: createClient(administrationContract),
   lims: { ...createClient(limsContract), ...createClient(primerArtifactContract) },
 
   fs: {
@@ -314,14 +263,6 @@ const api = {
         ),
   },
 
-  pdf: createClient(pdfContract),
-
-  dialog: createClient(dialogContract),
-
-  remoteHosts: createClient(remoteHostsContract),
-  looseSequenceFiles: createClient(looseSequenceFilesContract),
-  thirdPartyNotices: createClient(thirdPartyNoticesContract),
-  htmlViewerDocuments: createClient(htmlViewerDocumentsContract),
   remoteGenomics: {
     ...createClient(remoteGenomicsContract),
     subscribeStatus: (
@@ -363,12 +304,6 @@ const api = {
     },
   },
 
-  path: createClient(pathContract),
-
-  trackViewCommands: createClient(trackViewCommandsContract),
-  sequenceDataLayers: createClient(sequenceDataLayersContract),
-  contactSources: createClient(contactSourcesContract),
-  comparisonSources: createClient(comparisonSourcesContract),
   trackViews: trackViewsPreloadBridge,
   molecularDocuments: createClient(molecularDocumentsContract),
   trackStore: trackStorePreloadBridge,
@@ -386,14 +321,7 @@ const api = {
 
   tracing: createClient(tracingContract),
 
-  shell: createClient(shellContract),
-
-  clipboard: createClient(clipboardContract),
-  googleSheets: createClient(googleSheetsContract),
-
   genome: createIndexedGenomeIpc(),
-
-  window: createClient(windowContract),
 
   on: <C extends GenericMainSendChannel>(
     channel: C,
@@ -442,17 +370,12 @@ const api = {
     },
   },
 
-  startup: createClient(startupContract),
   app: {
     ...createClient(appDirtyStateContract),
     saveAllDone: (requestId: string, result?: SaveAllResult): void => {
       rendererIpc.send('app:saveAllDone', requestId, result);
     },
   },
-
-  agentCapabilities: createClient(agentCapabilitiesContract),
-
-  agentAttachments: createClient(agentAttachmentsContract),
 
   agentSdk: {
     ...createClient(agentSdkMcpHttpListenerContract),
@@ -462,16 +385,6 @@ const api = {
   },
 
   agentSession: createClient(agentSessionContract),
-
-  conversationLedger: createClient(conversationLedgerContract),
-
-  keyring: {
-    ...createClient(keyringContract),
-  },
-
-  genomeCredentials: createClient(genomeCredentialsContract),
-
-  compute: createClient(computeContract),
 
   auth: createClient(authContract),
 
@@ -590,16 +503,10 @@ const api = {
       rendererIpc.invoke('update:simulate', ...args),
   },
 
-  config: {
-    ...createClient(configContract),
-  },
-
   feedback: {
     ...createClient(feedbackContract),
     ...createClient(agentFeedbackContract),
   },
-
-  internalFixtures: createClient(internalFixturesContract),
 
   analytics: {
     ...createClient(analyticsContract),

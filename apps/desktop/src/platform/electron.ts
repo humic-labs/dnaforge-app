@@ -1,21 +1,11 @@
+import { directDesktopPorts } from './direct-desktop-ports';
 import { emitDesktopEvent } from '../shared/desktop-event-bus';
-import { entityDiscoveryContract } from '../shared/ipc/entity-discovery.contract';
-import { notebookContract } from '../shared/ipc/notebook.contract';
-import { importReviewContract } from '../shared/ipc/import-review.contract';
-import { administrationContract } from '../shared/ipc/administration.contract';
 import { primerArtifactContract } from '../shared/ipc/primer-artifact.contract';
 import { sequenceAlignmentHistoryContract } from '../shared/ipc/sequence-alignment-history.contract';
-import { trackViewCommandsContract } from '../shared/ipc/track-view-commands.contract';
-import { sequenceDataLayersContract } from '../shared/ipc/sequence-data-layers.contract';
-import { contactSourcesContract } from '../shared/ipc/contact-sources.contract';
-import { comparisonSourcesContract } from '../shared/ipc/comparison-sources.contract';
 import { originalProjectContract } from '../shared/ipc/original-project.contract';
 import { organizationRegistryContract } from '../shared/ipc/organization-registry.contract';
 
-import { molecularDataContract } from '../shared/ipc/molecular-data.contract';
 import { scientificRecoveryContract } from '../shared/ipc/scientific-recovery.contract';
-import { workTasksContract } from '../shared/ipc/work-tasks.contract';
-import { scientificObjectsContract } from '../shared/ipc/scientific-objects.contract';
 import { agentFeedbackContract } from '../shared/ipc/agent-feedback.contract';
 import type { PlatformBridge, TrustedAssemblyAnnotationSceneV4 } from './types';
 import { createReferenceAssetsPlatformBridge } from './reference-assets';
@@ -26,57 +16,31 @@ import {
   unpackMolecularDocument,
 } from '../shared/molecular-document';
 import { assertMolecularDocumentSize } from '../shared/molecular-storage';
-import { entityNavigationContract } from '../shared/ipc/entity-navigation.contract';
 import type { ElectronAPI } from '../preload/index.d';
 import {
-  agentAttachmentsContract,
-  agentCapabilitiesContract,
   agentConfirmContract,
   appDirtyStateContract,
   agentSdkContract,
   agentSdkMcpHttpListenerContract,
   benchlingMigrationContract,
-  clipboardContract,
-  googleSheetsContract,
   cloudSyncBackupContract,
   cloudSyncContract,
   cloudSyncDeepShareContract,
-  computeContract,
-  configContract,
-  conversationLedgerContract,
-  dbContract,
-  dialogContract,
-  entityReconcileContract,
-  fileAssociationsContract,
   fsContract,
   fsInlineReferenceTargetContract,
   fsPackagesContract,
-  genomeCredentialsContract,
   hostedAllowanceContract,
-  internalFixturesContract,
-  keyringContract,
   largeFileImportDialogContract,
   limsContract,
-  looseSequenceFilesContract,
-  molecularCatalogContract,
   molecularDocumentsContract,
-  pathContract,
-  pdfContract,
   remoteGenomicsContract,
-  remoteHostsContract,
   runtimeContract,
   runtimeMemoryPressureOverrideContract,
   runtimeProvenanceContract,
-  scientificDocumentsContract,
-  shellContract,
-  startupContract,
   terminalContract,
-  thirdPartyNoticesContract,
-  htmlViewerDocumentsContract,
   trackStoreContract,
   trackViewsContract,
   updateContract,
-  windowContract,
   workspaceBrowserContract,
   workspaceContract,
   workspaceNativeDocumentsContract,
@@ -743,6 +707,9 @@ function testAgentSessionBridge(): Partial<PlatformBridge['agentSession']> | nul
 }
 
 export const electronBridge: PlatformBridge = {
+  ...directDesktopPorts((contract, target, ..._options) =>
+    forwardGroup(contract, () => target(api()))
+  ),
   hostedAi: forwardGroup(hostedAllowanceContract, () => api().hostedAi),
   runtime: {
     ...forwardGroup(runtimeContract, () => api().runtime),
@@ -750,21 +717,6 @@ export const electronBridge: PlatformBridge = {
     ...forwardGroup(runtimeProvenanceContract, () => api().runtime),
     getProfile: () => api().runtime.getProfile(),
   },
-  molecularCatalog: forwardGroup(molecularCatalogContract, () => api().molecularCatalog),
-  molecularData: forwardGroup(molecularDataContract, () => api().molecularData),
-  scientificDocuments: {
-    ...forwardGroup(scientificDocumentsContract, () => api().scientificDocuments),
-  },
-  entityNavigation: forwardGroup(entityNavigationContract, () => api().entityNavigation),
-  workTasks: forwardGroup(workTasksContract, () => api().workTasks),
-  scientificObjects: forwardGroup(scientificObjectsContract, () => api().scientificObjects),
-  fileAssociations: forwardGroup(fileAssociationsContract, () => api().fileAssociations),
-  db: forwardGroup(dbContract, () => api().db),
-  importReview: forwardGroup(importReviewContract, () => api().importReview),
-  entityDiscovery: forwardGroup(entityDiscoveryContract, () => api().entityDiscovery),
-  entityReconcile: forwardGroup(entityReconcileContract, () => api().entityReconcile),
-  notebook: forwardGroup(notebookContract, () => api().notebook),
-  administration: forwardGroup(administrationContract, () => api().administration),
   lims: {
     ...forwardGroup(limsContract, () => api().lims),
     ...forwardGroup(primerArtifactContract, () => api().lims),
@@ -795,25 +747,14 @@ export const electronBridge: PlatformBridge = {
     writeWorkspaceBinaryFileAtomic: (input) => api().fs.writeWorkspaceBinaryFileAtomic(input),
     writeWorkspaceTextFileAtomic: (input) => api().fs.writeWorkspaceTextFileAtomic(input),
   },
-  pdf: forwardGroup(pdfContract, () => api().pdf!),
-  dialog: forwardGroup(dialogContract, () => api().dialog),
   terminal: {
     ...forwardGroup(terminalContract, () => api().terminal!),
     paste: (id, warnMultiline) => api().terminal!.paste(id, warnMultiline),
   },
-  remoteHosts: forwardGroup(remoteHostsContract, () => api().remoteHosts),
-  looseSequenceFiles: forwardGroup(looseSequenceFilesContract, () => api().looseSequenceFiles),
-  thirdPartyNotices: forwardGroup(thirdPartyNoticesContract, () => api().thirdPartyNotices),
-  htmlViewerDocuments: forwardGroup(htmlViewerDocumentsContract, () => api().htmlViewerDocuments),
   remoteGenomics: {
     ...forwardGroup(remoteGenomicsContract, () => api().remoteGenomics!),
     subscribeStatus: (callback) => api().remoteGenomics!.subscribeStatus(callback),
   },
-  path: forwardGroup(pathContract, () => api().path),
-  trackViewCommands: forwardGroup(trackViewCommandsContract, () => api().trackViewCommands),
-  sequenceDataLayers: forwardGroup(sequenceDataLayersContract, () => api().sequenceDataLayers),
-  contactSources: forwardGroup(contactSourcesContract, () => api().contactSources),
-  comparisonSources: forwardGroup(comparisonSourcesContract, () => api().comparisonSources),
   trackViews: {
     command: (request) => api().trackViewCommands.run(request),
     ...forwardGroup(trackViewsContract, () => api().trackViews),
@@ -842,9 +783,6 @@ export const electronBridge: PlatformBridge = {
     ...forwardGroup(workspaceBrowserContract, () => api().workspace),
     getPathForFile: (file) => api().workspace.getPathForFile(file),
   },
-  shell: forwardGroup(shellContract, () => api().shell),
-  clipboard: forwardGroup(clipboardContract, () => api().clipboard),
-  googleSheets: forwardGroup(googleSheetsContract, () => api().googleSheets),
   genome: {
     open: (source) => api().genome.open(source),
     closeSession: (sessionId) => api().genome.closeSession(sessionId),
@@ -910,7 +848,6 @@ export const electronBridge: PlatformBridge = {
       ),
     cancelSequenceSearch: (request) => api().genome.cancelSequenceSearch(request),
   },
-  window: forwardGroup(windowContract, () => api().window),
   on: (channel, callback) => api().on(channel, callback),
   agentTools: {
     onCall: (callback) => api().agentTools.onCall(callback),
@@ -927,7 +864,6 @@ export const electronBridge: PlatformBridge = {
     ...forwardGroup(largeFileImportDialogContract, () => api().largeFileImportDialog),
     respond: (requestId, response) => api().largeFileImportDialog.respond(requestId, response),
   },
-  startup: forwardGroup(startupContract, () => api().startup),
   app: {
     ...forwardGroup(appDirtyStateContract, () => api().app),
     saveAllDone: (requestId, result) => api().app.saveAllDone(requestId, result),
@@ -936,14 +872,9 @@ export const electronBridge: PlatformBridge = {
     ...forwardGroup(updateContract, () => api().update),
     simulate: (...args) => api().update.simulate?.(...args) ?? Promise.resolve(),
   },
-  keyring: {
-    ...forwardGroup(keyringContract, () => api().keyring),
-  },
-  genomeCredentials: forwardGroup(genomeCredentialsContract, () => api().genomeCredentials),
   workspaceMutations: {
     onLifecycle: (callback) => api().workspaceMutations.onLifecycle(callback),
   },
-  compute: forwardGroup(computeContract, () => api().compute),
   cloudSync: {
     ...forwardGroup(organizationRegistryContract, () => api().cloudSync),
     ...forwardGroup(scientificRecoveryContract, () => api().cloudSync),
@@ -972,8 +903,6 @@ export const electronBridge: PlatformBridge = {
       ...Object.getOwnPropertyDescriptors(forwardGroup(agentSdkContract, () => api()?.agentSdk)),
     }
   ) as PlatformBridge['agentSdk'],
-  agentCapabilities: forwardGroup(agentCapabilitiesContract, () => api().agentCapabilities),
-  agentAttachments: forwardGroup(agentAttachmentsContract, () => api().agentAttachments),
   agentSession: {
     onEvent: (callback) =>
       testAgentSessionBridge()?.onEvent?.(callback) ?? api().agentSession.onEvent(callback),
@@ -994,16 +923,11 @@ export const electronBridge: PlatformBridge = {
     removeAlwaysAllowRule: (key) => api().agentSession.removeAlwaysAllowRule(key),
     permissionCatalog: () => api().agentSession.permissionCatalog(),
   },
-  conversationLedger: forwardGroup(conversationLedgerContract, () => api().conversationLedger),
-  config: {
-    ...forwardGroup(configContract, () => api().config),
-  },
   feedback: {
     ...forwardGroup(agentFeedbackContract, () => api().feedback),
     send: (payload) => api().feedback.send(payload),
     cancel: (id) => api().feedback.cancel(id),
   },
-  internalFixtures: forwardGroup(internalFixturesContract, () => api().internalFixtures),
   analytics: {
     getRuntimeConfig: () => api().analytics.getRuntimeConfig(),
     getOptIn: () => api().analytics.getOptIn(),
