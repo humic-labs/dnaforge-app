@@ -1,5 +1,5 @@
 import type { IndexedGenomeManifest } from '@waypoint/genome-data';
-import type { OverviewTileCacheDeps } from '../../main/ipc/genome-overview-tile-cache';
+import type { OverviewTileCacheDeps } from '../ipc/genome-overview-tile-cache';
 
 export function createOverviewCacheFilesystem(manifest: IndexedGenomeManifest, ctimeMs = 100) {
   const files = new Map<string, string>();

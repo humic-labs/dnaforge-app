@@ -1,4 +1,4 @@
-import { createOverviewCacheFilesystem } from '../../test/fixtures/overview-cache-filesystem';
+import { createOverviewCacheFilesystem } from '../__tests__/overview-cache-filesystem';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { GenomeFeature, IndexedGenomeManifest } from '@waypoint/genome-data';
