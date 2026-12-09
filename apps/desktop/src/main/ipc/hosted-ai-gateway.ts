@@ -30,15 +30,7 @@ import { getDb } from './database';
 import { assertSystemTrashAllowed } from '../saved-entity-file-retention';
 import type { AgentToolsBridgeServer } from '../agent-tools-bridge';
 import { AgentStateCapsuleStore } from '../hosted-codex/agent-state-capsule';
-import {
-  resolveCodexAppServerBinaryAsync,
-  verifyCodexAppServerVersion,
-} from '../hosted-codex/app-server-binary';
-import {
-  runHostedTurnAfterStartupBarrier,
-  startHostedSession,
-  type HostedSession,
-} from '../hosted-codex/hosted-session';
+import { HostedTurnRunner } from '../hosted-ai/native-turn-runner';
 import {
   createHostedCodexGatewayWorkflow,
   HostedCodexGatewayWorkflowError,
@@ -496,32 +488,10 @@ export function registerHostedAiGatewayHandlers(
   const owners = new Map<number, Electron.WebContents>();
   const internalStreams = new Map<string, InternalHostedStreamQueue>();
   const pendingCodexBindings = new Map<string, string>();
-  let verifiedAppServerBinary: Promise<
-    Awaited<ReturnType<typeof resolveCodexAppServerBinaryAsync>>
-  > | null = null;
-  const getVerifiedAppServerBinary = (): Promise<
-    Awaited<ReturnType<typeof resolveCodexAppServerBinaryAsync>>
-  > => {
-    if (!verifiedAppServerBinary) {
-      verifiedAppServerBinary = resolveCodexAppServerBinaryAsync({
-        isPackaged: app.isPackaged,
-        resourcesPath: process.resourcesPath,
-      })
-        .then(async (binary) => {
-          await verifyCodexAppServerVersion(binary);
-          return binary;
-        })
-        .catch((cause: unknown) => {
-          verifiedAppServerBinary = null;
-          throw cause;
-        });
-    }
-    return verifiedAppServerBinary;
-  };
   const activeCodexTurns = new Map<
     string,
     {
-      session: HostedSession | null;
+      runner: HostedTurnRunner | null;
       workflow: HostedCodexGatewayWorkflow | null;
       readonly turnBindingToken: string;
       readonly requestIds: Set<string>;
@@ -628,7 +598,7 @@ export function registerHostedAiGatewayHandlers(
             );
           }
         }
-        void active.session?.stop().catch(() => undefined);
+        active.runner?.stop();
         activeCodexTurns.delete(key);
       }
       for (const key of pendingCodexBindings.keys()) {
@@ -760,7 +730,7 @@ export function registerHostedAiGatewayHandlers(
       }
       pendingCodexBindings.delete(key);
       const active = {
-        session: null as HostedSession | null,
+        runner: null as HostedTurnRunner | null,
         workflow: null as HostedCodexGatewayWorkflow | null,
         turnBindingToken,
         requestIds: new Set<string>(),
@@ -778,7 +748,6 @@ export function registerHostedAiGatewayHandlers(
           } as HostedCodexTurnEvent);
         }
       };
-      let session: HostedSession | null = null;
       const transportTraces: ResponsesTransportTrace[] = [];
       const requestSizeTraces: ResponsesRequestSizeTrace[] = [];
       const completedTools: HostedCodexCompletedTool[] = [];
@@ -792,7 +761,6 @@ export function registerHostedAiGatewayHandlers(
           );
         }
 
-        const binary = await getVerifiedAppServerBinary();
         const gatewayUrl = resolveHostedAiGatewayUrl();
         if (!gatewayUrl) {
           throw new HostedCodexStreamFailure(
@@ -992,11 +960,10 @@ export function registerHostedAiGatewayHandlers(
           },
         });
         active.workflow = workflow;
-        const startedSession = await startHostedSession({
-          binary,
-          rootDir: app.getPath('userData'),
+        const runner = new HostedTurnRunner({
+          workflowId: request.workflowId,
           runId: request.runId,
-          model: 'gpt-5-codex',
+          turnId: request.turnId,
           store: new AgentStateCapsuleStore(getDb()),
           step: workflow.step,
           developerInstructions: request.developerInstructions,
@@ -1005,79 +972,55 @@ export function registerHostedAiGatewayHandlers(
           onTransportTrace: (trace) => transportTraces.push(trace),
           onRequestSizeTrace: (trace) => requestSizeTraces.push(trace),
         });
-        session = startedSession;
-        active.session = startedSession;
-        const result = await runHostedTurnAfterStartupBarrier(
-          startedSession,
-          () => active.stopping,
-          () =>
-            startedSession.runTurn({
-              message: request.userMessage,
-              conversationId: request.workflowId,
-              signal: active.approvalController.signal,
-              requestUserInput: (question, signal) => {
-                const owner = event.sender.isDestroyed()
-                  ? null
-                  : BrowserWindow.fromWebContents(event.sender);
-                return requestAgentUserInputWithRenderer(owner, question, undefined, signal);
-              },
-              approve: workflow.approve,
-              execute: async (tool, toolRequest) => {
-                try {
-                  const executed = await workflow.execute(tool, toolRequest);
-                  const error = Boolean(
-                    executed.output &&
-                    typeof executed.output === 'object' &&
-                    !Array.isArray(executed.output) &&
-                    'error' in executed.output
-                  );
-                  completedTools.push({
-                    toolName: tool.name,
-                    effects: tool.effects,
-                    isError: error,
-                    failureCode: error ? boundedHostedToolFailureCode(executed.output) : undefined,
-                    biologyMatchesFound:
-                      !error &&
-                      hostedBiologySearchReturnedMatches(
-                        tool.name,
-                        toolRequest.input,
-                        executed.output
-                      ),
-                  });
-                  emit({
-                    kind: 'tool_completed',
-                    toolCallId: toolRequest.callId,
-                    toolName: tool.name,
-                    input: toolRequest.input,
-                    output: executed.output,
-                    isError: error,
-                  });
-                  return executed;
-                } catch (cause) {
-                  completedTools.push({
-                    toolName: tool.name,
-                    effects: tool.effects,
-                    isError: true,
-                  });
-                  emit({
-                    kind: 'tool_completed',
-                    toolCallId: toolRequest.callId,
-                    toolName: tool.name,
-                    input: toolRequest.input,
-                    output: {
-                      error:
-                        cause instanceof Error
-                          ? cause.message
-                          : 'The DNAForge tool did not complete.',
-                    },
-                    isError: true,
-                  });
-                  throw cause;
-                }
-              },
-              onTextDelta: (delta) => emit({ kind: 'text_delta', delta }),
-            })
-        );
+        active.runner = runner;
+        let result: Awaited<ReturnType<HostedTurnRunner['runTurn']>>;
+        if (active.stopping) {
+          runner.stop();
+          result = { outcome: 'stopped', text: '' };
+        } else {
+          result = await runner.runTurn({
+            message: request.userMessage,
+            conversationId: request.workflowId,
+            signal: active.approvalController.signal,
+            requestUserInput: (question, signal) => {
+              const owner = event.sender.isDestroyed()
+                ? null
+                : BrowserWindow.fromWebContents(event.sender);
+              return requestAgentUserInputWithRenderer(owner, question, undefined, signal);
+            },
+            approve: workflow.approve,
+            execute: workflow.execute,
+            onEvent: (turnEvent) => {
+              if (turnEvent.type === 'text_delta') {
+                emit({ kind: 'text_delta', delta: turnEvent.delta });
+                return;
+              }
+              completedTools.push({
+                toolName: turnEvent.toolName,
+                effects: turnEvent.effects,
+                isError: turnEvent.isError,
+                failureCode: turnEvent.isError
+                  ? boundedHostedToolFailureCode(turnEvent.output)
+                  : undefined,
+                biologyMatchesFound:
+                  !turnEvent.isError &&
+                  hostedBiologySearchReturnedMatches(
+                    turnEvent.toolName,
+                    turnEvent.input,
+                    turnEvent.output
+                  ),
+              });
+              emit({
+                kind: 'tool_completed',
+                toolCallId: turnEvent.toolCallId,
+                toolName: turnEvent.toolName,
+                input: turnEvent.input,
+                output: turnEvent.output,
+                isError: turnEvent.isError,
+              });
+            },
+          });
+        }
         const provenance = workflow.provenance();
         const completionValidation =
           result.outcome === 'completed'
@@ -1121,12 +1064,12 @@ export function registerHostedAiGatewayHandlers(
         }
         const artifact = {
           desktopSourceCommit: PACKAGED_SOURCE_COMMIT,
-          appServerVersion: binary.version,
-          appServerSha256: binary.sha256,
-          appServerTarget: binary.triple,
+          appServerVersion: 'native-ts',
+          appServerSha256: 'native-ts',
+          appServerTarget: `${process.platform}-${process.arch}`,
         };
         const toolInventorySummary = readHostedToolInventorySummary(() =>
-          startedSession.getToolInventorySummary?.()
+          runner.getToolInventorySummary()
         );
         await appendHostedCodexTurnJournal({
           userDataRoot: app.getPath('userData'),
@@ -1181,13 +1124,23 @@ export function registerHostedAiGatewayHandlers(
               ),
             };
           }
-          const resultCode = hostedFailureResultCode(
-            provenance.terminalError?.code ?? null,
-            transportTraces,
-            result.failure?.code ?? null,
-            result.failure?.httpStatusCode ?? null,
-            requestSizeTraces
-          );
+          const resultCode =
+            provenance.terminalError !== null
+              ? hostedFailureResultCode(
+                  provenance.terminalError.code,
+                  transportTraces,
+                  result.failure?.code ?? null,
+                  result.failure?.httpStatusCode ?? null,
+                  requestSizeTraces
+                )
+              : (result.errorCode ??
+                hostedFailureResultCode(
+                  null,
+                  transportTraces,
+                  result.failure?.code ?? null,
+                  result.failure?.httpStatusCode ?? null,
+                  requestSizeTraces
+                ));
           return {
             ok: false,
             code: resultCode,
@@ -1246,7 +1199,7 @@ export function registerHostedAiGatewayHandlers(
           streamManager.cancel(event.sender.id, requestId);
           internalStreams.delete(requestId);
         }
-        await session?.close().catch(() => undefined);
+        active.runner?.stop();
         await drainTurnBinding(event.sender.id, turnBindingToken, request).catch(
           (error: unknown) => {
             console.error('[hosted-native] completed turn cleanup is still pending', error);
@@ -1263,7 +1216,7 @@ export function registerHostedAiGatewayHandlers(
       active.stopping = true;
       active.approvalController.abort();
 
-      active.session?.turn.stop();
+      active.runner?.stop();
       const provenance = active.workflow?.provenance();
       if (provenance?.workflowRunId && provenance.workflowStepId) {
         try {
@@ -1297,7 +1250,7 @@ export function registerHostedAiGatewayHandlers(
           failInternalHostedStream(queue, 'gateway_unavailable', 'The user stopped this turn.');
         }
       }
-      await active.session?.stop();
+      active.runner?.stop();
       return { ok: true };
     },
   });
@@ -1334,7 +1287,7 @@ export function registerHostedAiGatewayHandlers(
     }
     for (const active of activeCodexTurns.values()) {
       active.stopping = true;
-      await active.session?.stop().catch(() => undefined);
+      active.runner?.stop();
     }
     await nativeToolBroker.shutdown();
     activeCodexTurns.clear();

@@ -1016,4 +1016,85 @@ describe('createHostedCodexGatewayWorkflow', () => {
     expect(claimTool).not.toHaveBeenCalled();
     expect(callLocalTool).not.toHaveBeenCalled();
   });
+
+  it('accepts direct HostedResponsesStepInput across multi-step workflow execution', async () => {
+    const streamedRequests: HostedAiStreamStartRequest[] = [];
+    let sequence = 0;
+    const workflow = createTestWorkflow({
+      stream: async function* (request) {
+        const current = sequence++;
+        streamedRequests.push(request);
+        yield event({
+          seq: 0,
+          event: 'accepted',
+          reservationId: `${current + 1}5555555-5555-4555-8555-555555555555`,
+          tier: 'auto',
+          catalogVersion: 'catalog-1',
+          rateCardVersion: 'rates-1',
+          workflowTrace: {
+            workflowRunId: '33333333-3333-4333-8333-333333333333',
+            workflowStepId: `44444444-4444-4444-8444-44444444444${current}`,
+          },
+        });
+        yield toolCallFinish(1);
+      },
+      idGenerator: () => `direct-request-${sequence + 1}`,
+    });
+
+    for await (const _event of workflow.step({
+      instructions: 'Direct instructions.',
+      input: [{ type: 'message', role: 'user', content: [{ type: 'input_text', text: 'Step 0' }] }],
+      tools: [
+        {
+          type: 'function',
+          name: READ_TOOL.name,
+          description: READ_TOOL.description,
+          strict: false,
+          parameters: { type: 'object' },
+        },
+      ],
+      toolChoice: { type: 'auto' },
+      promptCacheKey: '11111111-1111-4111-8111-111111111111',
+      parallelToolCalls: true,
+      reasoning: { effort: 'medium', summary: 'auto' },
+      include: ['reasoning.encrypted_content'],
+    })) {
+      continue;
+    }
+
+    for await (const _event of workflow.step({
+      instructions: 'Direct instructions.',
+      input: [{ type: 'message', role: 'user', content: [{ type: 'input_text', text: 'Step 1' }] }],
+      tools: [],
+      promptCacheKey: '11111111-1111-4111-8111-111111111111',
+      parallelToolCalls: true,
+      reasoning: { effort: 'medium', summary: 'auto' },
+      include: ['reasoning.encrypted_content'],
+    })) {
+      continue;
+    }
+
+    expect(streamedRequests).toHaveLength(2);
+    expect(streamedRequests[0]).toMatchObject({
+      route: 'responses',
+      request: {
+        version: 2,
+        stepSequence: 0,
+        instructions: 'Direct instructions.',
+        parallelToolCalls: true,
+        reasoning: { effort: 'medium', summary: 'auto' },
+        include: ['reasoning.encrypted_content'],
+        promptCacheKey: '11111111-1111-4111-8111-111111111111',
+      },
+    });
+    expect(streamedRequests[0]!.request).not.toHaveProperty('workflowRunId');
+    expect(streamedRequests[1]).toMatchObject({
+      route: 'responses',
+      request: {
+        version: 2,
+        stepSequence: 1,
+        workflowRunId: '33333333-3333-4333-8333-333333333333',
+      },
+    });
+  });
 });
