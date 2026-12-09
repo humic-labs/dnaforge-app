@@ -1620,7 +1620,7 @@ function observeIndexedBinReads(source: ReadonlyArray<number>): {
 
 describe('PixiPileupTrackRenderer.getDiagnostics', () => {
   it('does not duplicate the drawer-owned track label on the canvas', () => {
-    const { renderer, container } = mountPileupTrack();
+    const { container } = mountPileupTrack();
 
     expect(container.children.map((child) => child.label)).toEqual([
       'pileup-histogram-alternate-guides',
