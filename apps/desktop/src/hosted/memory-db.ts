@@ -1,12 +1,10 @@
 import {
-  INSERT_CHAT_TURN_SQL,
-  INSERT_MESSAGE_ATTACHMENT_SQL,
-  INSERT_MESSAGE_REFERENCE_SQL,
-  INSERT_MESSAGE_SQL,
-  attachmentInsertValues,
-  chatTurnInsertValues,
-  messageInsertValues,
-} from '../shared/chat-record-sql';
+  type PrepareChatStatement,
+  finishStoredChatTurn,
+  insertInitialChatTurn,
+  validateInitialChatTurn,
+  validateTerminalChatTurn,
+} from '../shared/chat-turn-storage';
 import type { WorkspaceSessionSnapshot } from '@waypoint/domain-services';
 import { userEntityLabel } from '@waypoint/user-messages';
 import { hostedWorkspaceRoot, parseHostedFsPath } from './paths';
@@ -59,9 +57,7 @@ import {
   type CatalogFileBindingRequest,
   type CatalogFileBindingRow,
 } from '../shared/catalog-binding';
-import { isAgentAttachmentManifest } from '../shared/agent-attachments';
 import {
-  validateTerminalReferenceProposals,
   type CommitChatTurnTerminalStateRequest,
   type CreateChatTurnWithUserMessageRequest,
   type CommitChatTurnTerminalStateResult,
@@ -914,6 +910,11 @@ export function createHostedMemoryDb(
     }
   }
 
+  const prepareChatStatement: PrepareChatStatement = (sql) => ({
+    run: (...values) => executeRaw(sql, values),
+    get: (id) => selectRaw<SqlRow[]>(sql, [id])[0],
+  });
+
   function catalogSource(root: string): {
     workspaceId: string;
     source: HostedMemoryCatalogSource | null;
@@ -1701,92 +1702,18 @@ export function createHostedMemoryDb(
       };
     },
     createChatTurnWithUserMessage: async (input: CreateChatTurnWithUserMessageRequest) => {
-      if (input.turn.conversation_id !== input.message.conversation_id) {
-        throw new Error('Chat turn and initial message must belong to the same conversation.');
-      }
-      const attachments = input.attachment_manifests ?? [];
-      if (
-        attachments.some((attachment) => !isAgentAttachmentManifest(attachment)) ||
-        new Set(attachments.map((attachment) => attachment.id)).size !== attachments.length
-      ) {
-        throw new Error('Chat turn attachments must be unique valid immutable manifests.');
-      }
-
-      await withTransaction(async () => {
-        executeRaw(INSERT_CHAT_TURN_SQL, chatTurnInsertValues(input.turn));
-        executeRaw(
-          INSERT_MESSAGE_SQL,
-          messageInsertValues(input.message, input.turn.id)
-        );
-        for (let position = 0; position < (input.reference_ids ?? []).length; position++) {
-          executeRaw(
-            INSERT_MESSAGE_REFERENCE_SQL,
-            [input.message.id, input.reference_ids?.[position] ?? null, position]
-          );
-        }
-        for (let position = 0; position < attachments.length; position++) {
-          const attachment = attachments[position];
-          if (!attachment) continue;
-          executeRaw(
-            INSERT_MESSAGE_ATTACHMENT_SQL,
-            attachmentInsertValues(input.message.id, position, attachment)
-          );
-        }
-        executeRaw(`UPDATE conversations SET updated_at = ? WHERE id = ?`, [
-          Date.now(),
-          input.message.conversation_id,
-        ]);
-      });
+      const attachments = validateInitialChatTurn(input);
+      await withTransaction(async () =>
+        insertInitialChatTurn(prepareChatStatement, input, attachments, Date.now)
+      );
     },
     commitChatTurnTerminalState: async (
       input: CommitChatTurnTerminalStateRequest
     ): Promise<CommitChatTurnTerminalStateResult> => {
-      for (const entry of input.messages) {
-        if (
-          entry.message.conversation_id !== input.conversation_id ||
-          entry.message.turn_id !== input.turn_id
-        ) {
-          throw new Error('Every terminal message must belong to the committed turn.');
-        }
-      }
-      validateTerminalReferenceProposals(input);
-
-      return withTransaction(async () => {
-        const rows = selectRaw<Array<{ status: string; conversation_id: string }>>(
-          `SELECT status, conversation_id FROM chat_turns WHERE id = ?`,
-          [input.turn_id]
-        );
-        if (rows[0]?.conversation_id !== input.conversation_id) {
-          throw new Error('Chat turn does not belong to the requested conversation.');
-        }
-        if (rows[0]?.status !== 'running') return { committed: false };
-
-        for (const row of input.proposed_entity_references ?? []) createEntityReferenceRaw(row);
-
-        for (const entry of input.messages) {
-          executeRaw(
-            INSERT_MESSAGE_SQL,
-            messageInsertValues(entry.message, input.turn_id)
-          );
-          for (let position = 0; position < entry.reference_ids.length; position++) {
-            executeRaw(
-              INSERT_MESSAGE_REFERENCE_SQL,
-              [entry.message.id, entry.reference_ids[position] ?? null, position]
-            );
-          }
-        }
-        executeRaw(
-          `UPDATE chat_turns
-           SET status = ?, terminal_reason = ?, error = ?, completed_at = ?
-           WHERE id = ?`,
-          [input.status, input.terminal_reason, input.error, input.completed_at, input.turn_id]
-        );
-        executeRaw(`UPDATE conversations SET updated_at = ? WHERE id = ?`, [
-          Date.now(),
-          input.conversation_id,
-        ]);
-        return { committed: true };
-      });
+      validateTerminalChatTurn(input);
+      return withTransaction(async () =>
+        finishStoredChatTurn(prepareChatStatement, input, createEntityReferenceRaw, Date.now)
+      );
     },
   };
 }

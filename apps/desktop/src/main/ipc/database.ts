@@ -1,10 +1,12 @@
 import {
-  INSERT_CHAT_TURN_SQL,
-  INSERT_MESSAGE_ATTACHMENT_SQL,
+  finishStoredChatTurn,
+  insertInitialChatTurn,
+  validateInitialChatTurn,
+  validateTerminalChatTurn,
+} from '../../shared/chat-turn-storage';
+import {
   INSERT_MESSAGE_REFERENCE_SQL,
   INSERT_MESSAGE_SQL,
-  attachmentInsertValues,
-  chatTurnInsertValues,
   messageInsertValues,
 } from '../../shared/chat-record-sql';
 import { settleNativeChatMetrics } from '../agent-session/chat-completion-telemetry';
@@ -53,10 +55,8 @@ import { join } from 'path';
 import { execFileSync } from 'child_process';
 import { globSync } from 'glob';
 import { buildDatabaseErrorDialog } from '../native-module-error';
-import { validateTerminalReferenceProposals } from '../../shared/chat-turn-ipc';
 import type {
   ChatMessageIpcRow,
-  ChatTurnIpcStatus,
   CommitChatTurnTerminalStateRequest,
   CommitChatTurnTerminalStateResult,
   CreateChatTurnWithUserMessageRequest,
@@ -64,7 +64,6 @@ import type {
 import type { AnalyticsConsentState } from '../../shared/analytics-types';
 import type { PrimerLegacyProjectionInput } from '../../shared/primer-projection-ipc';
 import type { SqliteIpcRow } from '../../shared/sqlite-ipc';
-import { isAgentAttachmentManifest } from '../../shared/agent-attachments';
 import { ownsAcceptedScientificEntity } from '../scientific-strain-authority';
 import {
   allocatePrimerCatalogNumberInDb,
@@ -257,42 +256,10 @@ export function createChatTurnWithUserMessageInDb(
   input: CreateChatTurnWithUserMessageRequest,
   now = Date.now
 ): void {
-  if (input.turn.conversation_id !== input.message.conversation_id) {
-    throw new Error('Chat turn and initial message must belong to the same conversation.');
-  }
-  const attachments = input.attachment_manifests ?? [];
-  if (
-    attachments.some((attachment) => !isAgentAttachmentManifest(attachment)) ||
-    new Set(attachments.map((attachment) => attachment.id)).size !== attachments.length
-  ) {
-    throw new Error('Chat turn attachments must be unique valid immutable manifests.');
-  }
-
-  const insert = database.transaction((request: CreateChatTurnWithUserMessageRequest) => {
-    database
-      .prepare(INSERT_CHAT_TURN_SQL)
-      .run(...chatTurnInsertValues(request.turn));
-
-    database
-      .prepare(INSERT_MESSAGE_SQL)
-      .run(...messageInsertValues(request.message, request.turn.id));
-
-    const insertReference = database.prepare(INSERT_MESSAGE_REFERENCE_SQL);
-    (request.reference_ids ?? []).forEach((referenceId, position) => {
-      insertReference.run(request.message.id, referenceId, position);
-    });
-
-    const insertAttachment = database.prepare(INSERT_MESSAGE_ATTACHMENT_SQL);
-    (request.attachment_manifests ?? []).forEach((attachment, position) => {
-      insertAttachment.run(...attachmentInsertValues(request.message.id, position, attachment));
-    });
-
-    database
-      .prepare(`UPDATE conversations SET updated_at = ? WHERE id = ?`)
-      .run(now(), request.message.conversation_id);
-  });
-
-  insert(input);
+  const attachments = validateInitialChatTurn(input);
+  database.transaction(() =>
+    insertInitialChatTurn((sql) => database.prepare<unknown[]>(sql), input, attachments, now)
+  )();
 }
 
 export function deleteConversationInDb(database: Database.Database, conversationId: string): void {
@@ -382,64 +349,17 @@ export function commitChatTurnTerminalStateInDb(
   input: CommitChatTurnTerminalStateRequest,
   now = Date.now
 ): CommitChatTurnTerminalStateResult {
-  for (const entry of input.messages) {
-    if (
-      entry.message.conversation_id !== input.conversation_id ||
-      entry.message.turn_id !== input.turn_id
-    ) {
-      throw new Error('Every terminal message must belong to the committed turn.');
-    }
-  }
-  validateTerminalReferenceProposals(input);
-
-  const commit = database.transaction(
-    (request: CommitChatTurnTerminalStateRequest): CommitChatTurnTerminalStateResult => {
-      const turn = database
-        .prepare('SELECT conversation_id, status FROM chat_turns WHERE id = ?')
-        .get(request.turn_id) as { conversation_id: string; status: ChatTurnIpcStatus } | undefined;
-      if (!turn || turn.conversation_id !== request.conversation_id) {
-        throw new Error('Chat turn does not belong to the requested conversation.');
-      }
-      if (turn.status !== 'running') {
-        return { committed: false };
-      }
-
-      for (const row of request.proposed_entity_references ?? [])
-        createEntityReferenceInDb(database, row);
-
-      const insertMessage = database.prepare(INSERT_MESSAGE_SQL);
-      const insertReference = database.prepare(INSERT_MESSAGE_REFERENCE_SQL);
-      for (const entry of request.messages) {
-        const message = entry.message;
-        insertMessage.run(...messageInsertValues(message, request.turn_id));
-        entry.reference_ids.forEach((referenceId, position) => {
-          insertReference.run(message.id, referenceId, position);
-        });
-      }
-
-      database
-        .prepare(
-          `UPDATE chat_turns
-           SET status = ?, terminal_reason = ?, error = ?, completed_at = ?
-           WHERE id = ? AND conversation_id = ? AND status = 'running'`
-        )
-        .run(
-          request.status,
-          request.terminal_reason,
-          request.error,
-          request.completed_at,
-          request.turn_id,
-          request.conversation_id
-        );
-      database
-        .prepare('UPDATE conversations SET updated_at = ? WHERE id = ?')
-        .run(now(), request.conversation_id);
-      settleNativeChatMetrics(database, request);
-      return { committed: true };
-    }
-  );
-
-  return commit(input);
+  validateTerminalChatTurn(input);
+  return database.transaction(() => {
+    const result = finishStoredChatTurn(
+      (sql) => database.prepare<unknown[]>(sql),
+      input,
+      (row) => createEntityReferenceInDb(database, row),
+      now
+    );
+    if (result.committed) settleNativeChatMetrics(database, input);
+    return result;
+  })();
 }
 
 const RENDERER_SQL_LIMS_TABLE = /\blims_[a-z0-9_]+\b/i;
