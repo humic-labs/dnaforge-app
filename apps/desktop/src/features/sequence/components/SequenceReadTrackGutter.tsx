@@ -7,6 +7,8 @@ import {
   type TrackInstanceCommand,
   type TrackStack,
 } from '@waypoint/genome-data';
+import { createPortal } from 'react-dom';
+import type { GroupingVariant } from './TrackGroupingSwitcher';
 import { TargetIcon } from '../../../components/icons';
 import { Button, Select, TextField } from '../../../components/ui';
 import { confirmTrackRemoval } from './confirm-track-removal';
@@ -94,8 +96,20 @@ function readGutterRows(
   controls: readonly TrackControlRow[],
   stack: TrackStack,
   bands: LaneScreenBands,
-  editable: boolean
+  editable: boolean,
+  variant?: GroupingVariant,
+  membershipStack: TrackStack = stack
 ): GutterRow[] {
+  const groupNames = new Map(
+    stack.flatMap(track => track.kind === 'group' ? [[track.id, track.label] as const] : [])
+  );
+  const counts = new Map<string, number>();
+  if (variant === 'counts') {
+    for (const member of membershipStack) {
+      if (member.groupId && member.kind !== 'consensus')
+        counts.set(member.groupId, (counts.get(member.groupId) ?? 0) + 1);
+    }
+  }
   return controls.map<GutterRow>(({ track, visibility, consensus }) => {
     const group = track.kind === 'group';
     const reference = track.kind === 'reference';
@@ -104,10 +118,20 @@ function readGutterRows(
     const band = reference ? unionReferenceBand(bands) : bands.dataBounds[target.id];
     const canResize =
       target.visible && (target === track ? allowed : trackInstanceActions(stack, target)).resize;
+    let caption: string | undefined;
+    if (variant === 'counts' && group) {
+      const count = counts.get(track.id) ?? 0;
+      caption = count + (count === 1 ? ' member' : ' members');
+    } else if (variant === 'headings' || variant === 'owners') {
+      if (reference) caption = 'Reference';
+      else if (consensus && target === consensus.track && band) caption = 'Consensus';
+      else if (variant === 'owners' && track.groupId) caption = groupNames.get(track.groupId);
+    }
     const row = {
       id: track.id,
       trackId: track.id,
       groupId: track.groupId,
+      caption,
       reorderScope: track.groupId,
       visible: group || track.visible,
       visibility: editable ? visibility : null,
@@ -144,7 +168,27 @@ export function readMoveCommand(
 
 const EMPTY_STACK: TrackStack = [];
 
+function PlotSectionRules({ rows, mapRef, rendererEpoch }: {
+  rows: readonly GutterRow[];
+  mapRef: RefObject<IndexedGenomeTileNativeMapHandle | null>;
+  rendererEpoch: number;
+}) {
+  const scrollLayer = useTrackGutterScroll(mapRef, rendererEpoch);
+  return (
+    <div aria-hidden className="pointer-events-none absolute inset-0 z-[1] overflow-hidden">
+      <div ref={scrollLayer} className="absolute inset-0 will-change-transform">
+        {rows.map(row => row.kind === 'group' && row.band && (
+          <div key={row.id} className="track-grouping-section-rule" style={{ top: row.band.topPx }} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function SequenceReadTrackGutter({
+  groupingVariant,
+  membershipStack,
+  plotRef,
   installedStack,
   originalStack,
   bindRows,
@@ -156,6 +200,9 @@ export function SequenceReadTrackGutter({
   onCommand,
   onPreview,
 }: {
+  groupingVariant?: GroupingVariant;
+  membershipStack?: TrackStack;
+  plotRef?: RefObject<HTMLDivElement | null>;
   installedStack: RefObject<TrackStack | undefined>;
   originalStack: TrackStack;
   focusedGroupId?: string;
@@ -178,8 +225,8 @@ export function SequenceReadTrackGutter({
   const controls = useMemo(() => bindRows(stack), [bindRows, stack]);
   const editable = focusedGroupId === undefined;
   const rows = useMemo(
-    () => readGutterRows(controls, stack, bands, editable),
-    [controls, stack, bands, editable]
+    () => readGutterRows(controls, stack, bands, editable, groupingVariant, membershipStack),
+    [controls, stack, bands, editable, groupingVariant, membershipStack]
   );
   const rowById = useMemo(() => new Map(controls.map((row) => [row.track.id, row])), [controls]);
   const byId = useMemo(() => new Map(stack.map((t) => [t.id, t])), [stack]);
@@ -199,12 +246,19 @@ export function SequenceReadTrackGutter({
     const track = resolve(id);
     return byId.get(id)?.visible && track?.visible ? track.id : id;
   };
-  const reserve = rows.filter((row) => !row.band).length * GUTTER_UNBANDED_ROW_HEIGHT_PX;
+  const reserve = rows.filter((row) => !row.band).length * GUTTER_UNBANDED_ROW_HEIGHT_PX
+    + (groupingVariant === 'tabs' ? 30 : 0);
   useEffect(() => {
     mapRef.current?.setTrackStackEndReserve?.(reserve);
   }, [mapRef, rendererEpoch, reserve]);
   return (
+    <>
+    {groupingVariant === 'rules' && plotRef?.current && createPortal(
+      <PlotSectionRules rows={rows} mapRef={mapRef} rendererEpoch={rendererEpoch} />,
+      plotRef.current
+    )}
     <TrackGutter
+      groupingVariant={groupingVariant}
       maxWidth="40%"
       width={width}
       onResize={resize}
@@ -363,5 +417,6 @@ export function SequenceReadTrackGutter({
         );
       } : undefined}
     />
+    </>
   );
 }

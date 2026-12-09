@@ -1,0 +1,99 @@
+[data-grouping-layout="column"] [data-track-gutter-row] {
+  padding-inline-start: 30px;
+}
+
+.track-owner-column {
+  position: absolute;
+  z-index: 2;
+  inset-inline-start: 0;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  overflow: hidden;
+  border-inline-end: 1px solid hsl(var(--color-border-hover));
+  border-block-start: 1px solid hsl(var(--color-border-hover));
+  color: hsl(var(--color-fg-muted));
+  background: hsl(var(--color-bg-muted));
+  pointer-events: none;
+}
+
+.track-owner-column > span {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  max-height: 100%;
+  min-height: 0;
+  padding-block: 2px;
+  padding-inline: 4px;
+  font-size: 11px;
+  line-height: 1;
+  font-weight: 600;
+}
+
+[data-grouping-layout="hover"] [data-family-index],
+[data-grouping-layout="tabs"] [data-family-index] {
+  box-shadow: inset 3px 0 var(--group-family-edge, transparent);
+}
+
+[data-grouping-layout="hover"] [data-family-index] [data-name-layout],
+[data-grouping-layout="tabs"] [data-tab-emphasis] [data-name-layout] {
+  font-weight: var(--group-family-weight, 500);
+}
+
+[data-grouping-layout="hover"] [data-track-row-kind="group"] [data-name-layout] {
+  font-weight: var(--group-family-weight, 600);
+}
+
+[data-grouping-layout="tabs"] [data-tab-emphasis] {
+  --group-family-edge: hsl(var(--color-fg-muted));
+  --group-family-weight: 650;
+}
+
+[data-grouping-layout="tabs"]:has(.track-family-tabs) > [data-testid="track-gutter-scroll-viewport"] {
+  bottom: 30px;
+}
+
+.track-family-tabs {
+  position: absolute;
+  z-index: 22;
+  inset-inline: 0 4px;
+  bottom: 0;
+  display: flex;
+  align-items: stretch;
+  height: 30px;
+  gap: 4px;
+  padding-inline: 4px;
+  background: hsl(var(--color-bg));
+  border-top: 1px solid hsl(var(--color-border));
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.track-family-tabs button {
+  flex: 1 0 auto;
+  min-width: 0;
+  padding-inline: 6px;
+  font-size: 11px;
+  line-height: 1.1;
+  white-space: nowrap;
+  color: hsl(var(--color-fg-muted));
+  border-top: 2px solid transparent;
+}
+
+.track-family-tabs button[aria-pressed="true"] {
+  color: hsl(var(--color-fg));
+  font-weight: 600;
+  border-top-color: currentColor;
+}
+
+.track-family-tabs button:is(:hover, :focus-visible) {
+  color: hsl(var(--color-fg));
+  background: hsl(var(--color-bg-muted));
+}
+
+.track-family-tabs button:focus-visible {
+  outline: 1px solid currentColor;
+  outline-offset: -2px;
+}

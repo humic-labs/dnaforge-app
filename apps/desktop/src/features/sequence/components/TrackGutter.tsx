@@ -7,6 +7,7 @@ import {
 import {
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -23,6 +24,7 @@ import { safeFocus } from '../../../shared/utils/safeFocus';
 import { SettingsIcon, TrashIcon } from '../../../components/icons';
 import type { AnnotationTrackDefinition } from '../annotation-track-registry';
 import type { GutterRow } from './track-gutter-rows';
+import type { GroupingVariant } from './TrackGroupingSwitcher';
 import { AnnotationTypePicker } from './AnnotationTypePicker';
 import type { PresentedTrackScrollReceipt } from './lane-screen-bands';
 
@@ -43,6 +45,7 @@ const GUTTER_BG_CLASS = GUTTER_STYLE.bg;
 export const GUTTER_ADD_ROW_HEIGHT_PX = TRACK_STACK_END_CONTROL_HEIGHT_PX;
 
 export interface TrackGutterProps {
+  groupingVariant?: GroupingVariant;
   rows: ReadonlyArray<GutterRow>;
   onRemove: (row: GutterRow) => void;
   onMoveDataRow?: (trackId: string, targetTrackId: string, placement: TrackMovePlacement) => void;
@@ -486,6 +489,8 @@ function RowBody({
     row.kind === 'data' &&
     row.band !== undefined &&
     row.band.heightPx >= TRACK_MANAGEMENT_STACKED_CONTROL_MIN_HEIGHT_PX;
+  const stackedCaption = !!row.caption && (row.band?.heightPx ?? 0) >= 46;
+  const captionRef = useRef<HTMLSpanElement | null>(null);
   const { visibility } = row;
   const visibilityControl = visibility ? (
     <input
@@ -524,20 +529,23 @@ function RowBody({
   );
   const nameControl = (
     <Tooltip
-      content={row.label}
+      content={row.caption ? row.label + ' · ' + row.caption : row.label}
       side="top"
       align="start"
       delay={0}
       shouldShow={() => {
-        const name = nameRef.current;
-        return Boolean(
-          name &&
-          (name.scrollWidth > name.clientWidth + 1 || name.scrollHeight > name.clientHeight + 1)
+        return [nameRef.current, captionRef.current].some(
+          element => element && (element.scrollWidth > element.clientWidth + 1 || element.scrollHeight > element.clientHeight + 1)
         );
       }}
-      className={cn('min-w-0 flex-1', row.groupId && 'track-gutter-member-name', wrappedDataName && 'h-full w-full overflow-hidden')}
+      className={cn('min-w-0 flex-1', row.groupId && 'track-gutter-member-name', wrappedDataName && 'h-full w-full overflow-hidden', row.caption && 'track-gutter-captioned-name', stackedCaption && 'track-gutter-stacked-caption')}
     >
       {nameText}
+      {row.caption && (
+        <span ref={captionRef} data-track-row-caption className="track-gutter-caption">
+          {row.caption}
+        </span>
+      )}
     </Tooltip>
   );
   const settingsControl =
@@ -576,7 +584,7 @@ function RowBody({
     <div className="track-gutter-row-body flex h-full min-h-0 min-w-0 flex-1 flex-col gap-1">
       <div
         data-testid={wrappedDataName ? `track-gutter-actions-${row.id}` : undefined}
-        className={cn('track-gutter-control-grid', wrappedDataName && 'track-gutter-multiline')}
+        className={cn('track-gutter-control-grid', (wrappedDataName || stackedCaption) && 'track-gutter-multiline')}
       >
         {dragActions && <TrackDragHandle row={row} {...dragActions} />}
         {visibilityControl}
@@ -884,8 +892,35 @@ function AddTrackRow({
   );
 }
 
+function trackFamily(row: GutterRow): string | undefined {
+  return row.kind === 'group' ? row.id : row.groupId;
+}
+
+function ownerColumnSegments(
+  rows: ReadonlyArray<{ row: GutterRow; top: number; height: number }>
+) {
+  const segments: { id: string; top: number; height: number; label?: string }[] = [];
+  let previous: (typeof segments)[number] | undefined;
+  for (const { row, top, height } of rows) {
+    const id = trackFamily(row);
+    if (!id) {
+      previous = undefined;
+      continue;
+    }
+    if (!previous || previous.id !== id) {
+      previous = { id, top, height };
+      segments.push(previous);
+    } else {
+      previous.height = Math.max(previous.height, top + height - previous.top);
+    }
+    if (row.kind === 'group') previous.label = row.label;
+  }
+  return segments;
+}
+
 export function TrackGutter({
   rows,
+  groupingVariant,
   onRemove,
   onMoveDataRow,
   onPreviewMoveDataRow,
@@ -918,6 +953,8 @@ export function TrackGutter({
   scrollLayerRef,
 }: TrackGutterProps) {
   const presentationEvents = usePresentationListener();
+  const familyScope = useId();
+  const [selectedFamily, setSelectedFamily] = useState<string>();
 
   const [draggingTrackId, setDraggingTrackId] = useState<string | null>(null);
   const [previewTrackOrder, setPreviewTrackOrder] = useState<ReadonlyArray<string> | null>(null);
@@ -1294,6 +1331,21 @@ export function TrackGutter({
   const scrollingRows = positioned
     .filter((entry) => !pinnedRows.includes(entry))
     .sort((a, b) => a.top - b.top);
+  const groupHeaders = groupingVariant === 'tabs' || groupingVariant === 'hover'
+    ? scrollingRows.filter(({ row }) => row.kind === 'group').map(({ row }) => row)
+    : [];
+  const familyIndices = new Map(groupHeaders.map((row, index) => [row.id, index]));
+  const activeFamily = selectedFamily && familyIndices.has(selectedFamily) ? selectedFamily : groupHeaders[0]?.id;
+  const ownerSegments = groupingVariant === 'column' ? ownerColumnSegments(scrollingRows) : [];
+  const hoverRules = groupingVariant === 'hover' && groupHeaders.map((_, index) => {
+    const scope = `[data-family-scope="${familyScope}"]`;
+    const family = `[data-family-index="${index}"]`;
+    return `${scope}:not(:has([data-track-gutter-row] :focus-visible)):has(${family}:hover) ${family},
+      ${scope}:has(${family} :focus-visible) ${family} {
+        --group-family-edge: hsl(var(--color-fg-muted));
+        --group-family-weight: 650;
+      }`;
+  }).join('\n');
   const pinned = pinnedRows.map(({ row, top, height }) => (
     <div
       key={row.id}
@@ -1387,7 +1439,20 @@ export function TrackGutter({
         data-testid="track-gutter-row-container"
         className={aligned ? 'relative h-full' : 'flex h-full min-h-0 flex-col overflow-y-auto'}
       >
+        {hoverRules && <style>{hoverRules}</style>}
+        {ownerSegments.map((segment, index) => (
+          <div
+            aria-hidden="true"
+            key={segment.id + ':' + index}
+            data-owner-column={segment.id}
+            className="track-owner-column"
+            style={{ top: segment.top, height: segment.height }}
+          >
+            {segment.label && <span>{segment.label}</span>}
+          </div>
+        ))}
         {scrollingRows.map(({ row, top, height }) => {
+          const family = trackFamily(row);
           const settingsExpanded = expandedDataRowId === row.id;
           const heightResizeHandle = heightResizeHandleFor(row);
           return (
@@ -1396,6 +1461,8 @@ export function TrackGutter({
               data-track-gutter-row
               data-track-row-kind={row.kind}
               data-track-group={row.groupId}
+              data-family-index={family && familyIndices.get(family)}
+              data-tab-emphasis={groupingVariant === 'tabs' && family && activeFamily === family ? '' : undefined}
               data-track-reorderable={row.reorderable === true ? 'true' : 'false'}
               data-testid={`track-gutter-row-${row.id}`}
               data-renderer-band={row.band ? 'true' : 'false'}
@@ -1468,6 +1535,8 @@ export function TrackGutter({
     <div
       ref={gutterRef}
       data-testid="track-gutter"
+      data-grouping-layout={groupingVariant}
+      data-family-scope={groupingVariant === 'hover' ? familyScope : undefined}
       style={{ width, maxWidth }}
       className={`relative h-full shrink-0 overflow-visible ${UI_TRACK_GUTTER_BACKGROUND_CLASS}`}
     >
@@ -1482,6 +1551,21 @@ export function TrackGutter({
         </div>
       </div>
       {pinned}
+      {groupingVariant === 'tabs' && groupHeaders.length > 0 && (
+        <div className="track-family-tabs" role="group" aria-label="Emphasize track group">
+          {groupHeaders.map((group) => (
+            <button
+              type="button"
+              key={group.id}
+              title={group.label}
+              aria-pressed={activeFamily === group.id}
+              onClick={() => setSelectedFamily(group.id)}
+            >
+              {group.label}
+            </button>
+          ))}
+        </div>
+      )}
       {expandedDataRow && expandedSettingsAnchor && gutterRef.current && renderDataControls ? (
         <TrackSettingsPopover
           row={expandedDataRow}

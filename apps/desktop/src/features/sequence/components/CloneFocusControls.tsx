@@ -18,7 +18,7 @@ export function CloneFocusControls({
   onExit: () => void;
 }) {
   return (
-    <div className="absolute bottom-2 left-2 z-10 flex max-w-[calc(100%-1rem)] flex-wrap items-center gap-x-2 gap-y-1 rounded-md border border-border bg-bg p-1 text-xs text-fg shadow-sm">
+    <div className="pointer-events-auto flex max-w-full flex-wrap items-center gap-x-2 gap-y-1 rounded-md border border-border bg-bg p-1 text-xs text-fg shadow-sm">
       <span className="pl-1 text-fg-subtle">Other clones</span>
       <div
         role="group"

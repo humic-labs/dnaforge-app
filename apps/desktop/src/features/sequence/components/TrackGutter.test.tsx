@@ -59,6 +59,54 @@ describe('trackReorderPlacementFromPointerY', () => {
   });
 });
 
+describe('track grouping presentations', () => {
+  const group = (id: string, label: string, topPx: number) =>
+    dataRow({ id, trackId: id, kind: 'group', label, band: { topPx, heightPx: 24 } });
+  const member = (id: string, groupId: string, topPx: number) =>
+    dataRow({ id, trackId: id, groupId, label: id, band: { topPx, heightPx: 60 } });
+  const rows = [
+    referenceRow({ band: { topPx: 0, heightPx: 72 } }),
+    group('one', 'Clone 10', 72),
+    member('forward', 'one', 96),
+    group('two', 'Clone 11', 156),
+    member('reverse', 'two', 180),
+  ];
+
+  it('places one owner label across each group and its members while keeping renderer coordinates', () => {
+    const { container } = render(<TrackGutter rows={rows} onRemove={noop} groupingVariant="column" />);
+    const owners = [...container.querySelectorAll<HTMLElement>('[data-owner-column]')];
+    expect(owners.map(cell => [cell.textContent, cell.style.top, cell.style.height])).toEqual([
+      ['Clone 10', '72px', '84px'],
+      ['Clone 11', '156px', '84px'],
+    ]);
+    expect(screen.getByTestId('track-gutter-row-forward')).toHaveStyle({ top: '96px' });
+  });
+
+  it('assigns the same hover and keyboard-focus selector to each header and its own members', () => {
+    render(<TrackGutter rows={rows} onRemove={noop} groupingVariant="hover" />);
+    const family = (id: string) => screen.getByTestId('track-gutter-row-' + id).dataset.familyIndex;
+    expect(family('one')).toBe('0');
+    expect(family('forward')).toBe(family('one'));
+    expect(family('two')).toBe('1');
+    expect(family('reverse')).toBe(family('two'));
+    expect(family('lane:reference')).toBeUndefined();
+  });
+
+  it('switches family emphasis from fixed tabs while keeping the reference and all rows in place', () => {
+    render(<TrackGutter rows={rows} onRemove={noop} groupingVariant="tabs" />);
+    const tabs = screen.getByRole('group', { name: 'Emphasize track group' });
+    expect(screen.getByTestId('track-gutter-scroll-layer')).not.toContainElement(tabs);
+    expect(screen.getByRole('button', { name: 'Clone 10', pressed: true })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Clone 11', pressed: false }));
+    expect(screen.getByRole('button', { name: 'Clone 11', pressed: true })).toBeVisible();
+    expect(screen.getByTestId('track-gutter-row-two')).toHaveAttribute('data-tab-emphasis');
+    expect(screen.getByTestId('track-gutter-row-reverse')).toHaveAttribute('data-tab-emphasis');
+    expect(screen.getByTestId('track-gutter-row-forward')).not.toHaveAttribute('data-tab-emphasis');
+    for (const row of rows)
+      expect(screen.getByTestId('track-gutter-row-' + row.id)).toHaveStyle({ top: row.band!.topPx + 'px' });
+  });
+});
+
 function firePointerAt(
   type: 'down' | 'move' | 'up',
   target: Element | Document,

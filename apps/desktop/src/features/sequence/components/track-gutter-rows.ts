@@ -6,6 +6,7 @@ import type { LaneBand, LaneScreenBands } from './lane-screen-bands';
 export type GutterRow = {
   id: string;
   groupId?: string;
+  caption?: string;
   visible: boolean;
   readonly visibility: TrackVisibilityControl | null;
   visibilityLabel?: string;

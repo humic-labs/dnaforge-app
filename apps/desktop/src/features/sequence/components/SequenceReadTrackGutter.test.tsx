@@ -1,7 +1,8 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import {
   alignmentFrame,
+  referenceFrame,
   bindTrackSource,
   bindTrackControlRows,
   applyTrackInstanceCommand,
@@ -9,6 +10,8 @@ import {
   type TrackStack,
 } from '@waypoint/genome-data';
 import { useState } from 'react';
+import { sequenceDisplayName } from '@waypoint/sequence-utils/sequence-file-types';
+import type { GroupingVariant } from './TrackGroupingSwitcher';
 import { useConfirmDialogStore } from '../../../components/confirm-dialog-store';
 import { SequenceReadTrackGutter } from './SequenceReadTrackGutter';
 
@@ -56,7 +59,7 @@ vi.mock('./useLaneScreenBands', () => ({
 
 afterEach(cleanup);
 
-function harness(onFocus?: (groupId: string) => void) {
+function harness(onFocus?: (groupId: string) => void, groupingVariant?: GroupingVariant) {
   const onCommand = vi.fn();
   function Host() {
     const [stack, setStack] = useState<TrackStack>(onFocus
@@ -77,6 +80,7 @@ function harness(onFocus?: (groupId: string) => void) {
     };
     return (
       <SequenceReadTrackGutter
+        groupingVariant={groupingVariant}
         focusedGroupId={comparison}
         onFocusGroup={onFocus && ((id) => {
           onFocus(id);
@@ -195,3 +199,120 @@ it('uses the same control columns for a sample, its wrapped trace, and its focus
   expect(grid('sample').querySelectorAll('button, input')).toHaveLength(1);
   expect(grid('A').querySelectorAll('button, input')).toHaveLength(0);
 });
+
+const families: TrackStack = [
+  {
+    kind: 'reference',
+    id: 'reference',
+    sourceId: 'ref',
+    label: sequenceDisplayName('amer1'),
+    visible: true,
+    binding: bindTrackSource('reference-sequence', referenceFrame('ref')),
+  },
+  ...initial,
+  {
+    kind: 'group',
+    groupType: 'sample',
+    id: 'second',
+    consensusTrackId: 'second-owner',
+    label: 'Clone 11',
+    visible: true,
+  },
+  {
+    kind: 'consensus',
+    groupId: 'second',
+    id: 'second-owner',
+    sourceId: 'second',
+    label: 'Consensus',
+    visible: true,
+    binding: bindTrackSource('sample-consensus', frame),
+  },
+  {
+    kind: 'alignment-row',
+    groupId: 'second',
+    id: 'fourth',
+    sourceId: 'fourth',
+    label: 'Fourth sequence',
+    visible: true,
+    binding: bindTrackSource('aligned-read', frame),
+  },
+  { kind: 'group', groupType: 'user', id: 'user', label: 'Follow-up', visible: true },
+  {
+    kind: 'alignment-row',
+    groupId: 'user',
+    id: 'follow-up-read',
+    sourceId: 'follow-up-read',
+    label: 'Follow-up sequence',
+    visible: true,
+    binding: bindTrackSource('aligned-read', frame),
+  },
+];
+
+function groupingView(
+  groupingVariant: GroupingVariant,
+  displayed: TrackStack = families,
+  focus?: string
+) {
+  return (
+    <SequenceReadTrackGutter
+      groupingVariant={groupingVariant}
+      membershipStack={families}
+      originalStack={displayed}
+      installedStack={{ current: displayed }}
+      focusedGroupId={focus}
+      mapRef={{ current: null }}
+      rendererEpoch={0}
+      bindRows={(tracks) => bindTrackControlRows(tracks, () => {})}
+      onCommand={() => {}}
+      onPreview={() => {}}
+    />
+  );
+}
+
+const gutterRow = (id: string) => within(screen.getByTestId('track-gutter-row-' + id));
+
+it('counts original members under their own group when focus hides individual rows', () => {
+  const displayed = families.filter(
+    (track) => !['A', 'B', 'C', 'follow-up-read'].includes(track.id)
+  );
+  render(groupingView('counts', displayed, 'second'));
+  expect(gutterRow('sample').getByText('3 members')).toBeVisible();
+  expect(gutterRow('second').getByText('1 member')).toBeVisible();
+  expect(gutterRow('user').getByText('1 member')).toBeVisible();
+  expect(gutterRow('fourth').queryByText(/member/)).toBeNull();
+  expect(screen.queryByTestId('track-gutter-row-A')).toBeNull();
+  expect(screen.queryByText('Consensus')).toBeNull();
+});
+
+it('pairs reference and consensus headings with their rows and owner labels with the correct members', () => {
+  const view = render(groupingView('headings'));
+  expect(gutterRow('reference').getByText('Reference')).toBeVisible();
+  for (const id of ['sample', 'second']) expect(gutterRow(id).getByText('Consensus')).toBeVisible();
+  expect(gutterRow('user').queryByText('Consensus')).toBeNull();
+  expect(gutterRow('A').queryByText('Clone 10')).toBeNull();
+  view.rerender(groupingView('owners'));
+  expect(gutterRow('sample').getByText('Consensus')).toBeVisible();
+  expect(gutterRow('A').getByText('Clone 10')).toBeVisible();
+  expect(gutterRow('fourth').getByText('Clone 11')).toBeVisible();
+  expect(gutterRow('follow-up-read').getByText('Follow-up')).toBeVisible();
+  expect(gutterRow('user').queryByText('Consensus')).toBeNull();
+  for (const variant of ['indent', 'rail', 'rules', 'space', 'column', 'hover', 'tabs'] as const) {
+    view.rerender(groupingView(variant));
+    expect(view.container.querySelector('[data-track-row-caption]')).toBeNull();
+  }
+});
+
+it.each(['headings', 'owners'] as const)(
+  'removes the %s consensus caption when its actual row is hidden',
+  (variant) => {
+    harness(undefined, variant);
+    expect(gutterRow('sample').getByText('Consensus')).toBeVisible();
+    fireEvent.click(screen.getByTestId('track-gutter-settings-sample'));
+    const toggle = screen.getByRole('checkbox', { name: 'Show consensus for Clone 10' });
+    fireEvent.click(toggle);
+    expect(toggle).not.toBeChecked();
+    expect(gutterRow('sample').queryByText('Consensus')).toBeNull();
+    fireEvent.click(toggle);
+    expect(gutterRow('sample').getByText('Consensus')).toBeVisible();
+  }
+);

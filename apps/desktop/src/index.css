@@ -1553,6 +1553,40 @@ a[data-benchling-link-destination='external']::after {
   margin-top: 3.5px;
 }
 
+.track-gutter-captioned-name {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  overflow: hidden;
+}
+
+.track-gutter-captioned-name > [data-name-layout] {
+  flex: 0 1 auto;
+  height: auto;
+  min-height: 0;
+}
+
+.track-gutter-caption {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  line-height: 14px;
+  color: hsl(var(--color-fg-muted));
+}
+
+.track-gutter-stacked-caption {
+  align-self: stretch;
+  align-items: stretch;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.track-gutter-stacked-caption > .track-gutter-caption {
+  flex: none;
+}
+
 .track-gutter-affordance {
   opacity: 0.5;
 }

@@ -1,0 +1,58 @@
+[data-track-grouping='indent'] .track-gutter-member > .track-gutter-row-body .track-gutter-member-name {
+  padding-inline-start: 22px;
+}
+
+[data-track-grouping='headings'] .track-gutter-group [data-name-layout] {
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+[data-track-grouping='headings'] [data-track-row-kind='reference'] [data-name-layout] {
+  font-weight: 500;
+}
+
+[data-track-grouping='headings'] .track-gutter-member [data-name-layout] {
+  font-weight: 400;
+}
+
+[data-track-grouping='headings'] :is(.track-gutter-group, [data-track-row-kind='reference']) .track-gutter-caption {
+  font-size: 10px;
+  font-weight: 400;
+}
+
+[data-track-grouping='rail'] :is(.track-gutter-group, .track-gutter-member)[data-renderer-band='true']::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 4px;
+  width: 3px;
+  background-color: hsl(var(--color-fg-muted) / 0.62);
+  pointer-events: none;
+}
+
+[data-track-grouping='rail'] .track-gutter-group[data-renderer-band='true']::before {
+  inset-block-start: 4px;
+  border-start-start-radius: 2px;
+  border-start-end-radius: 2px;
+}
+
+[data-track-grouping='rail'] :is(.track-gutter-group, .track-gutter-member)[data-renderer-band='true']:not(:has(+ .track-gutter-member[data-renderer-band='true']))::before {
+  inset-block-end: 4px;
+  border-end-start-radius: 2px;
+  border-end-end-radius: 2px;
+}
+
+[data-track-grouping='rules'] .track-gutter-group[data-renderer-band='true']::before,
+[data-track-grouping='rules'] .track-grouping-section-rule {
+  position: absolute;
+  inset-inline: 0;
+  height: 2px;
+  background-color: hsl(var(--color-fg-muted) / 0.54);
+  pointer-events: none;
+}
+
+[data-track-grouping='rules'] .track-gutter-group[data-renderer-band='true']::before {
+  content: '';
+  inset-block-start: 0;
+}

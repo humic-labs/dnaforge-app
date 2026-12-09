@@ -1,6 +1,9 @@
 import { useAlignmentSignals } from '../use-alignment-signals';
 import { editUnsavedSequenceTrack } from '../unsaved-sequence-tracks';
 import { sha256Hex } from '../../../shared/sha256-sync';
+import { TrackGroupingSwitcher, type GroupingVariant } from './TrackGroupingSwitcher';
+import './track-grouping-styles.css';
+import './grouping-layouts.css';
 import { CloneFocusControls } from './CloneFocusControls';
 import { SequenceReadTrackGutter } from './SequenceReadTrackGutter';
 import { FeatureJump, MutationLegend, SampleAnnotationSettings, type FrameshiftStyle } from './SampleAnnotationSettings';
@@ -383,6 +386,10 @@ export function SharedSequenceReadViewer({
   } | null>(null);
   const savedAlignment = !!readView?.saved && !comparison && coordinateSpace?.mode === 'gapped';
   const sampleComparison = readView?.sampleComparison;
+  const [groupingChoice, setGroupingChoice] = useState<GroupingVariant>('owners');
+  const hasGroups = readView?.stack.some(track => track.kind === 'group');
+  const groupingVariant = hasGroups ? groupingChoice : undefined;
+  const wideGroupSpacing = groupingVariant === 'space';
   const comparisonGroup = sampleComparison?.groupId;
   const contextConsensusIds = sampleComparison?.contextConsensusIds;
   const sourceBands = useMemo(() => {
@@ -1094,14 +1101,14 @@ export function SharedSequenceReadViewer({
       return [{ track, instance, lane: scene === sourceScene ? (readPayloads.get(lane.id) ?? lane) : lane, frame }];
     });
     const renderedIds = new Set(rows.filter(({ track }) => !visibleIds || visibleIds.has(track.id)).map(({ track }) => track.id));
-    const groupStarts = new Set<string>();
+    const groupSpacing = new Map<string, number>();
     const headers = presentedStack?.flatMap((instance, order) => {
       if (instance.kind !== 'group') return [];
-      if (instance.groupType === 'sample' && renderedIds.has(instance.consensusTrackId)) {
-        groupStarts.add(instance.consensusTrackId);
-        return [];
-      }
-      groupStarts.add(instance.id);
+      const headerId = instance.groupType === 'sample' && renderedIds.has(instance.consensusTrackId)
+        ? instance.consensusTrackId
+        : instance.id;
+      groupSpacing.set(headerId, wideGroupSpacing && groupSpacing.size > 0 ? 38 : 10);
+      if (headerId !== instance.id) return [];
       return [renderTrackInstance({ ...instance, visible: true }, {
         assemblyId: sequence.id, order, sizing: { kind: 'fixed', pixels: 28 },
       })];
@@ -1115,7 +1122,7 @@ export function SharedSequenceReadViewer({
       ...track,
       visible: track.type === groupHeader.type || (visibleIds?.has(track.id) ?? track.visible),
       consensusEmphasis: contextConsensusIds?.has(track.id) ? 'muted' : undefined,
-      spacingBeforePx: groupStarts.has(track.id) ? 10 : undefined,
+      spacingBeforePx: groupSpacing.get(track.id),
     })));
     installedStack.current = presentedStack;
     for (const {instance} of signals.binding.lanes)
@@ -1167,7 +1174,7 @@ export function SharedSequenceReadViewer({
     currentReferenceId,
     projectedFrame,
     signals.binding, signals.data,
-    readPayloads, sourceScene, contextConsensusIds,
+    readPayloads, sourceScene, contextConsensusIds, wideGroupSpacing,
   ]);
 
   const applySavedViewport = useCallback((epoch: number) => {
@@ -1572,6 +1579,7 @@ export function SharedSequenceReadViewer({
   return (
     <div
       data-testid="shared-sequence-read-viewer"
+      data-track-grouping={groupingVariant}
       data-read-lane-ids={scene?.lanes.filter(lane => !visibleIds || visibleIds.has(lane.id)).map(lane => lane.id).join(',') ?? ''}
       data-selection-target={
         typeof activePick?.row === 'object' ? activePick.row.trackId : activePick?.row
@@ -1584,6 +1592,7 @@ export function SharedSequenceReadViewer({
       data-comparison-source={selectionSource}
       data-native-annotation-change-count={annotationChangeDecorations.size}
       onKeyDownCapture={(event) => {
+        if (event.target instanceof Element && event.target.closest('[data-grouping-controls]') && event.key !== 'Escape') return;
         if (event.key === 'Escape' && comparisonGroup && !readMenu) {
           event.preventDefault();
           event.stopPropagation();
@@ -1668,6 +1677,9 @@ export function SharedSequenceReadViewer({
       >
         {readView && presentedStack && (
           <SequenceReadTrackGutter
+            groupingVariant={groupingVariant}
+            membershipStack={readView.saved?.document.state?.stack ?? readView.stack}
+            plotRef={wrapperRef}
             focusedGroupId={comparisonGroup}
             onFocusGroup={sampleComparison ? focusClone : undefined}
             bindRows={bindRows}
@@ -1766,8 +1778,15 @@ export function SharedSequenceReadViewer({
           {sampleComparison && (
             <span ref={gapHintRef} role="tooltip" hidden className="pointer-events-none absolute z-10 rounded border border-border bg-bg px-2 py-1 text-xs text-fg shadow-sm" />
           )}
-          {comparisonGroup && sampleComparison && (
-            <CloneFocusControls variant={sampleComparison.variant} setVariant={changeFocusVariant} onExit={() => focusClone(null)} />
+          {groupingVariant && (
+            <div className="pointer-events-none absolute bottom-2 left-2 z-10 flex max-w-[calc(100%-1rem)] flex-col items-start gap-1">
+              {comparisonGroup && sampleComparison && (
+                <CloneFocusControls variant={sampleComparison.variant} setVariant={changeFocusVariant} onExit={() => focusClone(null)} />
+              )}
+              <div data-grouping-controls className="pointer-events-auto max-w-full bg-bg px-2 py-1">
+                <TrackGroupingSwitcher value={groupingVariant} onChange={setGroupingChoice} />
+              </div>
+            </div>
           )}
           {scene ? (
             <IndexedGenomeTileNativeMap
