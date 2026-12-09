@@ -206,8 +206,6 @@ if (new URLSearchParams(window.location.search).has('proteinExperimentWorker')) 
       const { installBlankWindowFallback } = await import('./startup/blank-window-fallback');
       const { installRendererAgentBridge } =
         await import('./features/agent-bridge/install-renderer-agent-bridge');
-      const { installMigrationRenderValidationProbe } =
-        await import('./features/benchling-migration/install-render-validation');
       const { startDesignArtifactMirroring } =
         await import('./features/design/design-artifact-mirror');
       const { handleWorkspaceRendererMutationWithStores } =
@@ -238,7 +236,6 @@ if (new URLSearchParams(window.location.search).has('proteinExperimentWorker')) 
         rendererAgentBridgeDisposer?.();
         rendererAgentBridgeDisposer = null;
       });
-      startupDisposers.push(installMigrationRenderValidationProbe());
       startupDisposers.push(startDesignArtifactMirroring());
       startupDisposers.push(
         platform().workspaceMutations.onLifecycle(handleWorkspaceRendererMutationWithStores)

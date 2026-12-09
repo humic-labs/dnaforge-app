@@ -1,23 +1,28 @@
-import { serializeGenBank, type AnnotatedSequence } from '@waypoint/sequence-utils';
-import { testSequenceRecord } from '@waypoint/sequence-utils/test-support';
 import { describe, expect, it, vi } from 'vitest';
 import {
   BENCHLING_MIGRATION_RENDER_VALIDATION_VERSION,
   type MigrationRenderValidationItem,
   type MigrationRenderValidationRequest,
 } from '../../shared/benchling-migration-render-validation';
-import { validateMigrationRenderRequest } from './install-render-validation';
-import { buildNotebookPackageMetadata } from '../../db/notebook-package';
-import { serializeNotebookMarkdown } from '../../db/notebook-markdown-codec';
+import { validateMigrationRenderRequestInMain } from './main-render-validation';
+import { buildNotebookPackageMetadata } from '../../shared/notebook-package';
+import { serializeNotebookMarkdown } from '../../shared/notebook-markdown-codec';
 
 const REQUEST_ID = '123e4567-e89b-42d3-a456-426614174000';
 
-describe('migration destination renderer probe', () => {
+describe('saved import destination validation', () => {
   it.each([false, true])(
     'validates canonical Markdown instead of an empty metadata projection (damaged=%s)',
     async (damaged) => {
-      const files = fixtureFiles();
-      const request = requestFor(files);
+      const files = new Map<string, string>();
+      const request = requestFor([
+        item(
+          'source-notebook',
+          'destination-notebook',
+          'Notebook/.forge/notebook.json',
+          'notebook'
+        ),
+      ]);
       const identity = { id: 'notebook-1', title: 'Notebook', formatVersion: 2 };
       files.set(
         '/ws/Notebook/.forge/notebook.json',
@@ -44,16 +49,33 @@ describe('migration destination renderer probe', () => {
       if (mismatchedIdentity === serialized.markdown)
         throw new Error('Canonical notebook fixture identity was not found.');
       files.set('/ws/Notebook/Notebook.md', damaged ? mismatchedIdentity : serialized.markdown);
-      request.items = request.items.filter((item) => item.sourceObjectId === 'source-notebook');
-      const response = await validateMigrationRenderRequest(request, { fs: fixtureFs(files) });
+      const response = await validateMigrationRenderRequestInMain(request, {
+        fs: fixtureFs(files),
+      });
       expect(response.checks[0].passed, JSON.stringify(response.checks[0])).toBe(!damaged);
     }
   );
 
+  it('isolates malformed legacy notebook metadata from other saved files', async () => {
+    const files = new Map([
+      ['/ws/Notebook/.forge/notebook.json', '{"schema":"wrong"}'],
+      ['/ws/notes.txt', 'Ordinary notes'],
+    ]);
+    const request = requestFor([
+      item('notebook', 'notebook-id', 'Notebook/.forge/notebook.json', 'notebook'),
+      item('notes', 'notes-id', 'notes.txt', 'text'),
+    ]);
+    const response = await validateMigrationRenderRequestInMain(request, { fs: fixtureFs(files) });
+    expect(response.checks.map(({ sourceObjectId, passed }) => [sourceObjectId, passed])).toEqual([
+      ['notebook', false],
+      ['notes', true],
+    ]);
+  });
+
   it('opens a catalog-only record through the native resolver without reading a file', async () => {
-    const fs = { readFile: vi.fn(), readTextFile: vi.fn() };
+    const fs = { exists: vi.fn(), readFile: vi.fn(), readTextFile: vi.fn() };
     const request = {
-      ...requestFor(fixtureFiles()),
+      ...requestFor([]),
       items: [
         {
           sourceObjectId: 'strain-source',
@@ -69,7 +91,7 @@ describe('migration destination renderer probe', () => {
         },
       ],
     } satisfies MigrationRenderValidationRequest;
-    const response = await validateMigrationRenderRequest(request, { fs });
+    const response = await validateMigrationRenderRequestInMain(request, { fs });
     expect(response.checks).toEqual([
       { sourceObjectId: 'strain-source', surface: 'lims_registry', passed: true },
     ]);
@@ -78,9 +100,9 @@ describe('migration destination renderer probe', () => {
   });
 
   it('rejects a catalog sequence that resolves to a file surface', async () => {
-    const fs = { readFile: vi.fn(), readTextFile: vi.fn() };
+    const fs = { exists: vi.fn(), readFile: vi.fn(), readTextFile: vi.fn() };
     const request: MigrationRenderValidationRequest = {
-      ...requestFor(fixtureFiles()),
+      ...requestFor([]),
       items: [
         {
           sourceObjectId: 'catalog-sequence',
@@ -104,7 +126,7 @@ describe('migration destination renderer probe', () => {
         },
       ],
     };
-    const response = await validateMigrationRenderRequest(request, { fs });
+    const response = await validateMigrationRenderRequestInMain(request, { fs });
     expect(response.checks[0].passed).toBe(false);
     expect(fs.readFile).not.toHaveBeenCalled();
     expect(fs.readTextFile).not.toHaveBeenCalled();
@@ -113,9 +135,9 @@ describe('migration destination renderer probe', () => {
   it.each([false, true])(
     'validates custom record fields against their portable schema (malformed=%s)',
     async (malformed) => {
-      const fs = { readFile: vi.fn(), readTextFile: vi.fn() };
+      const fs = { exists: vi.fn(), readFile: vi.fn(), readTextFile: vi.fn() };
       const request: MigrationRenderValidationRequest = {
-        ...requestFor(fixtureFiles()),
+        ...requestFor([]),
         items: [
           {
             sourceObjectId: 'custom-source',
@@ -143,51 +165,28 @@ describe('migration destination renderer probe', () => {
           },
         ],
       };
-      const response = await validateMigrationRenderRequest(request, { fs });
+      const response = await validateMigrationRenderRequestInMain(request, { fs });
       expect(response.checks[0]?.passed, JSON.stringify(response.checks)).toBe(!malformed);
       expect(fs.readFile).not.toHaveBeenCalled();
       expect(fs.readTextFile).not.toHaveBeenCalled();
     }
   );
 
-  it('uses product parsers for every supported migration surface exactly once', async () => {
-    const files = fixtureFiles();
-    const renderSandboxedHtml = vi.fn(async () => undefined);
-    const response = await validateMigrationRenderRequest(requestFor(files), {
-      fs: fixtureFs(files),
-      renderSandboxedHtml,
-    });
-
-    expect(response.checks).toHaveLength(7);
-    expect(new Set(response.checks.map((check) => check.sourceObjectId)).size).toBe(7);
-    expect(response.checks.every((check) => check.passed)).toBe(true);
-    expect(renderSandboxedHtml).toHaveBeenCalledOnce();
-  });
-
-  it('returns an isolated blocking check when a product parser rejects content', async () => {
-    const files = fixtureFiles();
-    files.set('/ws/Notebook/.forge/notebook.json', '{"schema":"wrong"}');
-    const response = await validateMigrationRenderRequest(requestFor(files), {
-      fs: fixtureFs(files),
-      renderSandboxedHtml: async () => undefined,
-    });
-    expect(response.checks.find((check) => check.sourceObjectId === 'source-notebook')).toEqual(
-      expect.objectContaining({ passed: false })
-    );
-    expect(response.checks.filter((check) => check.passed)).toHaveLength(6);
-  });
-
   it('accepts the current fallback projection when its exception badge is present', async () => {
-    const files = fixtureFiles();
-    const request = requestFor(files);
-    const artifact = request.items.find((item) => item.sourceObjectId === 'source-artifact');
-    if (!artifact) throw new Error('Missing artifact fixture.');
-    artifact.projection = 'fallback';
-
-    const response = await validateMigrationRenderRequest(request, {
-      fs: fixtureFs(files),
-      renderSandboxedHtml: async () => undefined,
-    });
+    const files = new Map([
+      [
+        '/ws/artifact.md',
+        '# Unsupported object\n\n> **Native conversion exception**\n\nPreserved content.\n',
+      ],
+    ]);
+    const request = requestFor([
+      {
+        ...item('source-artifact', 'destination-artifact', 'artifact.md', 'artifact'),
+        projection: 'fallback',
+        converterId: 'benchling-artifact-card',
+      },
+    ]);
+    const response = await validateMigrationRenderRequestInMain(request, { fs: fixtureFs(files) });
 
     expect(response.checks.find((check) => check.sourceObjectId === 'source-artifact')).toEqual({
       sourceObjectId: 'source-artifact',
@@ -203,7 +202,7 @@ describe('migration destination renderer probe', () => {
     const fs = fixtureFs(files);
     let activeReads = 0;
     let maximumConcurrentReads = 0;
-    const response = await validateMigrationRenderRequest(textRequest(files.size), {
+    const response = await validateMigrationRenderRequestInMain(textRequest(files.size), {
       fs: {
         ...fs,
         async readTextFile(path) {
@@ -217,7 +216,6 @@ describe('migration destination renderer probe', () => {
           }
         },
       },
-      renderSandboxedHtml: async () => undefined,
     });
 
     expect(maximumConcurrentReads).toBe(16);
@@ -228,110 +226,7 @@ describe('migration destination renderer probe', () => {
   });
 });
 
-function fixtureFiles(): Map<string, string> {
-  const sequence: AnnotatedSequence = testSequenceRecord({
-    id: 'sequence-1',
-    name: 'sequence-1',
-    sequence: 'ATGCGT',
-  });
-  const registry = {
-    version: 2,
-    kind: 'waypoint.benchling-registry-projection',
-    converterId: 'benchling-registry-v1',
-    converterVersion: '1',
-    organizationId: 'org-yale',
-    capturedAt: '2026-07-18T00:00:00.000Z',
-    destinationWorkspaceId: 'workspace-1',
-    schemas: [
-      {
-        sourceRevisionId: 'source-revision-1',
-        destinationSchemaId: 'destination-schema-1',
-        destinationSchemaRevisionId: 'destination-revision-1',
-        materialization: {
-          defineSchema: {
-            id: 'destination-schema-1',
-            fields: [
-              {
-                key: 'benchling_source_object_id',
-                label: 'Benchling source object ID',
-                type: 'text',
-                required: true,
-              },
-            ],
-          },
-        },
-      },
-    ],
-    relationshipTypes: [],
-    records: [
-      {
-        sourceObjectId: 'source-registry',
-        destinationEntityId: 'destination-registry',
-        sourceSchemaRevisionId: 'source-revision-1',
-        desiredRegistryId: 'REG-1',
-        materialization: {
-          registerEntity: {
-            id: 'destination-registry',
-            kind: 'plasmid',
-            name: 'Migrated registry record',
-            schemaRevisionId: 'destination-revision-1',
-            registrationStatus: 'registered',
-            fields: { benchling_source_object_id: 'source-registry' },
-          },
-        },
-      },
-    ],
-    excludedSources: [],
-  };
-  return new Map([
-    ['/ws/sequence.gb', serializeGenBank(sequence)],
-    [
-      '/ws/Notebook/.forge/notebook.json',
-      JSON.stringify({
-        schema: 'waypoint.notebook.v1',
-        kind: 'notebook',
-        id: 'notebook-1',
-        title: 'Notebook',
-        content: {
-          type: 'doc',
-          content: [{ type: 'paragraph', content: [{ type: 'text', text: 'content' }] }],
-        },
-      }),
-    ],
-    ['/ws/Benchling Imports/Proteins/protein.faa', '>protein-1 Protein\nMKT\n'],
-    [
-      '/ws/artifact.md',
-      '# Unsupported object\n\n> **Native conversion exception**\n\nPreserved content.\n',
-    ],
-    ['/ws/report.html', '<!doctype html><html><body>Report</body></html>'],
-    ['/ws/readme.txt', 'Plain text content.'],
-    ['/ws/registry.json', JSON.stringify(registry)],
-  ]);
-}
-
-function requestFor(files: Map<string, string>): MigrationRenderValidationRequest {
-  const items: MigrationRenderValidationItem[] = [
-    item('source-sequence', 'destination-sequence', 'sequence.gb', 'sequence'),
-    item('source-notebook', 'destination-notebook', 'Notebook/.forge/notebook.json', 'notebook'),
-    item(
-      'source-protein',
-      'destination-protein',
-      'Benchling Imports/Proteins/protein.faa',
-      'protein'
-    ),
-    {
-      ...item('source-artifact', 'destination-artifact', 'artifact.md', 'artifact'),
-      projection: 'artifact',
-      converterId: 'benchling-artifact-card',
-    },
-    item('source-html', 'destination-html', 'report.html', 'html'),
-    item('source-text', 'destination-text', 'readme.txt', 'text'),
-    {
-      ...item('source-registry', 'destination-registry', 'registry.json', 'lims_registry'),
-      converterId: 'benchling-registry-v1',
-    },
-  ];
-  expect(files.size).toBe(items.length);
+function requestFor(items: MigrationRenderValidationItem[]): MigrationRenderValidationRequest {
   return {
     version: BENCHLING_MIGRATION_RENDER_VALIDATION_VERSION,
     requestId: REQUEST_ID,
@@ -343,16 +238,11 @@ function requestFor(files: Map<string, string>): MigrationRenderValidationReques
 }
 
 function textRequest(count: number): MigrationRenderValidationRequest {
-  return {
-    version: BENCHLING_MIGRATION_RENDER_VALIDATION_VERSION,
-    requestId: REQUEST_ID,
-    runId: 'migration-run-1',
-    workspaceId: 'workspace-1',
-    workspaceRoot: '/ws',
-    items: Array.from({ length: count }, (_, index) =>
+  return requestFor(
+    Array.from({ length: count }, (_, index) =>
       item(`source-text-${index}`, `destination-text-${index}`, `text-${index}.txt`, 'text')
-    ),
-  };
+    )
+  );
 }
 
 function item(
@@ -383,10 +273,6 @@ function fixtureFs(files: Map<string, string>) {
       if (content === undefined) throw new Error(`Missing fixture ${path}`);
       return new TextEncoder().encode(content);
     },
-    async stat(path: string) {
-      const content = files.get(path);
-      if (content === undefined) throw new Error(`Missing fixture ${path}`);
-      return { size: new TextEncoder().encode(content).byteLength, isFile: true } as never;
-    },
+    exists: async (path: string) => files.has(path),
   };
 }
