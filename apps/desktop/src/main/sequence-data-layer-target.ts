@@ -1,6 +1,9 @@
 import { createHash } from 'node:crypto';
 import { isBinarySequencePath, parseSequenceFileAsDocument } from '../shared/parse-sequence-file';
-import { fingerprintSequenceDataLayerAnnotations } from '../shared/sequence-data-layer-annotations';
+import {
+  fingerprintSequenceDataLayerAnnotations,
+  resolveSequenceDataLayerAnnotationId,
+} from '../shared/sequence-data-layer-annotations';
 import type { SequenceDataLayerTargetSnapshot } from '../shared/sequence-data-layer';
 
 export async function sequenceDataLayerTargetFromBytes(
@@ -13,11 +16,7 @@ export async function sequenceDataLayerTargetFromBytes(
     : new TextDecoder('utf-8', { fatal: true }).decode(bytes);
   const sequence = parseSequenceFileAsDocument(input, sourcePath).sequence;
   const annotations = sequence.annotations.flatMap((annotation) => {
-    const id =
-      annotation.canonicalIdentity ??
-      annotation.sourceId ??
-      annotation.qualifiers?.locus_tag?.[0] ??
-      annotation.qualifiers?.ID?.[0];
+    const id = resolveSequenceDataLayerAnnotationId(annotation);
     return id
       ? [
           {

@@ -71,5 +71,17 @@ describe('annotation data color identity resolution', () => {
         ])
       )
     ).toThrow('conflicting data colors');
+    expect(
+      resolveAnnotationDataColors(
+        [
+          {
+            ...feature,
+            canonicalIdentity: undefined,
+            qualifiers: { label: 'PAU8 gene' },
+          },
+        ],
+        new Map([['PAU8 gene', '#335577']])
+      )
+    ).toEqual(new Map([[37, 0x335577]]));
   });
 });

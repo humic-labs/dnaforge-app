@@ -33,9 +33,11 @@ export function resolveAnnotationDataColors(
           feature.qualifiers?.gene,
           feature.qualifiers?.gene_name,
           feature.qualifiers?.Name,
+          feature.qualifiers?.label,
           ...(feature.qualifierValues?.gene ?? []),
           ...(feature.qualifierValues?.gene_name ?? []),
           ...(feature.qualifierValues?.Name ?? []),
+          ...(feature.qualifierValues?.label ?? []),
         ].filter((identity): identity is string => Boolean(identity))
       );
       const fallbackColors = new Set(

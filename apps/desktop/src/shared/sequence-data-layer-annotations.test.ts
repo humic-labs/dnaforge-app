@@ -38,6 +38,18 @@ describe('sequence layer annotation mapping pins', () => {
           sourceId: undefined,
           qualifiers: { ID: ['id-a'] },
         },
+        {
+          ...annotation,
+          canonicalIdentity: undefined,
+          sourceId: undefined,
+          qualifiers: { gene: ['gene-a'] },
+        },
+        {
+          ...annotation,
+          canonicalIdentity: undefined,
+          sourceId: undefined,
+          qualifiers: { label: ['label-a'] },
+        },
         { ...annotation, canonicalIdentity: undefined, sourceId: undefined, qualifiers: {} },
       ],
     });
@@ -46,6 +58,8 @@ describe('sequence layer annotation mapping pins', () => {
       'source-a',
       'locus-a',
       'id-a',
+      'gene-a',
+      'label-a',
     ]);
     expect(candidates[0]).toEqual({
       id: 'canonical-a',
