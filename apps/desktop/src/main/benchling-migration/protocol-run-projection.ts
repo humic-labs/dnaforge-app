@@ -1,6 +1,7 @@
 import { columnIndexToLetter } from '../../shared/spreadsheet-column';
 import { createHash } from 'node:crypto';
 import type { SourceObject } from '../../shared/benchling-migration';
+import { stableJson } from './sorted-json';
 
 export const PROTOCOL_RUN_DOCUMENT_SCHEMA = 'dnaforge.protocol-run.v1' as const;
 
@@ -219,7 +220,7 @@ export function buildProtocolRunProjection(
     destinationObjectId,
     destinationPath: `Benchling Imports/Protocol Runs/${stem}/.forge/protocol-run.json`,
     document,
-    text: `${stableJson(document)}\n`,
+    text: `${stableJson(document, 2)}\n`,
     warnings,
   };
 }
@@ -559,20 +560,4 @@ function requireRecord(value: unknown, message: string): Record<string, unknown>
 
 function sha256(value: string): string {
   return createHash('sha256').update(value, 'utf8').digest('hex');
-}
-
-function stableJson(value: unknown): string {
-  return JSON.stringify(sortJson(value), null, 2);
-}
-
-function sortJson(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(sortJson);
-  if (value && typeof value === 'object') {
-    return Object.fromEntries(
-      Object.entries(value as Record<string, unknown>)
-        .sort(([left], [right]) => left.localeCompare(right))
-        .map(([key, entry]) => [key, sortJson(entry)])
-    );
-  }
-  return value;
 }

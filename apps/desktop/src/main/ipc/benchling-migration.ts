@@ -1004,64 +1004,45 @@ export function toBenchlingMigrationReportView(
 ): BenchlingMigrationReportView {
   assertValidationReportRendererPrivacySafe(report);
   const cloned = redactValidationReportHashes(report);
-  cloned.sourceObjects.issues = cloned.sourceObjects.issues.map(toBenchlingMigrationIssueView);
-  cloned.attachments.issues = cloned.attachments.issues.map(toBenchlingMigrationIssueView);
-  cloned.memberships.issues = cloned.memberships.issues.map(toBenchlingMigrationIssueView);
-  cloned.relationships.issues = cloned.relationships.issues.map(toBenchlingMigrationIssueView);
-  cloned.projections.issues = cloned.projections.issues.map(toBenchlingMigrationIssueView);
-  cloned.hashes.issues = cloned.hashes.issues.map(toBenchlingMigrationIssueView);
-  cloned.rendering.issues = cloned.rendering.issues.map(toBenchlingMigrationIssueView);
+  const redactIssues = (section: { issues: BenchlingMigrationRunIssueView[] }) => {
+    section.issues = section.issues.map(toBenchlingMigrationIssueView);
+  };
+  for (const section of [
+    cloned.sourceObjects,
+    cloned.attachments,
+    cloned.memberships,
+    cloned.relationships,
+    cloned.projections,
+    cloned.hashes,
+    cloned.rendering,
+  ]) {
+    redactIssues(section);
+  }
   if (isValidationReportV2(report) && cloned.version === 2) {
-    cloned.exportJobs.issues = cloned.exportJobs.issues.map(toBenchlingMigrationIssueView);
-    cloned.snapshotParts.issues = cloned.snapshotParts.issues.map(toBenchlingMigrationIssueView);
-    cloned.formulas.issues = cloned.formulas.issues.map(toBenchlingMigrationIssueView);
-    cloned.nativeConversionExceptions.issues = cloned.nativeConversionExceptions.issues.map(
-      toBenchlingMigrationIssueView
-    );
-    cloned.collections.issues = cloned.collections.issues.map(toBenchlingMigrationIssueView);
-    if (cloned.scopedBoundary) {
-      cloned.scopedBoundary.issues = cloned.scopedBoundary.issues.map(
-        toBenchlingMigrationIssueView
-      );
+    for (const section of [
+      cloned.exportJobs,
+      cloned.snapshotParts,
+      cloned.formulas,
+      cloned.nativeConversionExceptions,
+      cloned.collections,
+    ]) {
+      redactIssues(section);
     }
-    if (cloned.directFolderCapture) {
-      cloned.directFolderCapture.issues = cloned.directFolderCapture.issues.map(
-        toBenchlingMigrationIssueView
-      );
-    }
-    if (cloned.directFolderImportScope) {
-      cloned.directFolderImportScope.issues = cloned.directFolderImportScope.issues.map(
-        toBenchlingMigrationIssueView
-      );
-    }
-    if (cloned.linkedItemRecovery) {
-      cloned.linkedItemRecovery.issues = cloned.linkedItemRecovery.issues.map(
-        toBenchlingMigrationIssueView
-      );
-    }
-    if (cloned.folderTreeCapture) {
-      cloned.folderTreeCapture.issues = cloned.folderTreeCapture.issues.map(
-        toBenchlingMigrationIssueView
-      );
-    }
-    if (cloned.providerTasks) {
-      cloned.providerTasks.issues = cloned.providerTasks.issues.map(toBenchlingMigrationIssueView);
-    }
-    if (cloned.providerActivity) {
-      cloned.providerActivity.issues = cloned.providerActivity.issues.map(
-        toBenchlingMigrationIssueView
-      );
-    }
-    if (cloned.gmailReceiptConfirmations) {
-      cloned.gmailReceiptConfirmations.issues = cloned.gmailReceiptConfirmations.issues.map(
-        toBenchlingMigrationIssueView
-      );
-    }
-    if (cloned.localExport) {
-      cloned.localExport.issues = cloned.localExport.issues.map(toBenchlingMigrationIssueView);
+    for (const section of [
+      cloned.scopedBoundary,
+      cloned.directFolderCapture,
+      cloned.directFolderImportScope,
+      cloned.linkedItemRecovery,
+      cloned.folderTreeCapture,
+      cloned.providerTasks,
+      cloned.providerActivity,
+      cloned.gmailReceiptConfirmations,
+      cloned.localExport,
+    ]) {
+      if (section) redactIssues(section);
     }
   }
-  cloned.issues = cloned.issues.map(toBenchlingMigrationIssueView);
+  redactIssues(cloned);
   assertValidationReportIssueDetailsRedacted(cloned);
   return cloned;
 }

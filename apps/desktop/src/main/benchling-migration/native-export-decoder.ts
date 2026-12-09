@@ -30,6 +30,7 @@ import {
   type LinkedomElement,
   type LinkedomNode,
 } from './html-document';
+import { sortJson } from './sorted-json';
 
 export const BENCHLING_NATIVE_EXPORT_DECODER_VERSION = 'benchling-native-export-decoder.v3';
 const MANIFEST_SCHEMA = 'benchling.native-export-manifest.v1';
@@ -2393,14 +2394,4 @@ function assertUniqueSourceObjects(objects: SourceObject[]): void {
       );
     ids.add(object.id);
   }
-}
-
-function sortJson(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(sortJson);
-  if (!isRecord(value)) return value;
-  return Object.fromEntries(
-    Object.entries(value)
-      .sort(([left], [right]) => left.localeCompare(right))
-      .map(([key, nested]) => [key, sortJson(nested)])
-  );
 }
