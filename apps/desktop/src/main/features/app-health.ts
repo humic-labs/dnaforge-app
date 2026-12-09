@@ -19,10 +19,13 @@ async function prepareAppHealth(): Promise<void> {
   analytics.onAnalyticsIdentity(sentry.setSentryAnalyticsIdentity);
   recovery.onRendererHang(analytics.trackAppHang);
   installTelemetry = (context) =>
-    health.installAppHealthTelemetry(() => {
-      const window = context.getMainWindow();
-      return window && !window.isDestroyed() ? window.webContents : undefined;
-    });
+    health.installAppHealthTelemetry(
+      () => {
+        const window = context.getMainWindow();
+        return window && !window.isDestroyed() ? window.webContents : undefined;
+      },
+      () => context.isQuitting?.() ?? false
+    );
 }
 
 export const appHealthFeature: MainFeature = {
