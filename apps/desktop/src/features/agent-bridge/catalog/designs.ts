@@ -252,6 +252,7 @@ export const designsTools = defineRendererToolCatalog({
     requiresWorkspace: true,
     conditionallyRequiresWorkspace: false,
     workspaceGrounding: 'always',
+    mcpAnnotations: { openWorldHint: true },
     exposure: { kind: 'shared' },
     inputSchema: designPrimersSchema,
     outputSchema: designOutput.designPrimersOutputSchema,

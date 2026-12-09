@@ -159,12 +159,23 @@ export function registerTerminalIpc(
     runtimePolicy.historyLimit
   );
   history.setLimit(runtimePolicy.historyLimit);
+  const resolveWorkspacePath = (cwd: string): string | null => {
+    const roots = workspaceAccess?.roots() ?? [];
+    if (roots.length === 0) return null;
+    const matched = roots
+      .filter((root) => isPathInsideBoundary(cwd, root))
+      .sort((a, b) => b.length - a.length)[0];
+    if (matched) return matched;
+    return roots.length === 1 ? (roots[0] ?? null) : null;
+  };
   const terminals = new TerminalService({
     history,
     runtimePolicy,
     integrationRoot: app.isPackaged
       ? join(process.resourcesPath, 'terminal-shell-integration')
       : join(__dirname, '../../resources/terminal-shell-integration'),
+    cliBinDir: app.isPackaged ? join(process.resourcesPath, 'cli') : null,
+    resolveWorkspacePath,
     emit: (owner, event) => {
       if (event.kind === 'removed') for (const id of event.ids) fileSearch.release(owner, id);
       if (event.kind === 'removed') for (const id of event.ids) terminalClipboard.clear(owner, id);

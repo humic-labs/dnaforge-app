@@ -67,7 +67,7 @@ export function buildAutomaticSkillDiscoveryInstructions(
     return null;
   return [
     'Specialized DNAForge skills are available on demand; their names and bodies are not included in this prompt.',
-    'For a specialized workflow, call search_skills with query (a concise task description) and provider: "codex-sdk" for Codex CLI or "claude-agent-sdk" for Claude Code. Use these exact argument names and values. Skip this for ordinary requests that built-in tools already handle.',
+    'For a specialized workflow, call search_skills with query (a concise task description) and optional provider ("all" by default, "codex-sdk" for Codex CLI, or "claude-agent-sdk" for Claude Code). Skip this for ordinary requests that built-in tools already handle.',
     'Use the returned description and provenance to select only relevant matches. Before applying one, read its exact skill:// locator returned by search_skills with the DNAForge read_file tool and follow the loaded instructions.',
     'Combine multiple matching skills only when useful. Do not guess skill names or paths, shell-search app data, or ask the user to choose merely to avoid making a reasonable selection.',
   ].join('\n');

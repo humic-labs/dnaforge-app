@@ -1,6 +1,7 @@
 import {
   managedSkillLocator,
   selectManagedSkills,
+  selectUniversalManagedSkills,
   type AgentManagedSkill,
 } from './agent-capability-controls';
 // @vitest-environment node
@@ -154,5 +155,34 @@ describe('managed skill effective selection', () => {
         { provider: 'codex-sdk', snapshotId: 'context-two' }
       )
     ).not.toBe(locator);
+    expect(managedSkillLocator(base)).toBe('skill://all/review/SKILL.md');
+    expect(
+      managedSkillLocator({ ...base, provider: 'claude-agent-sdk' }, undefined, 'references/a.md')
+    ).toBe('skill://claude-agent-sdk/review/references/a.md');
+  });
+
+  it('selects universal managed skills across all providers with workspace and all-host precedence', () => {
+    const hostSpecific: AgentManagedSkill = {
+      ...base,
+      id: 'host-specific',
+      provider: 'codex-sdk',
+      updatedAt: 999,
+    };
+    const claudeOnly: AgentManagedSkill = {
+      ...base,
+      id: 'claude-only',
+      name: 'protocol-review',
+      provider: 'claude-agent-sdk',
+    };
+    expect(selectUniversalManagedSkills([base, hostSpecific, claudeOnly], '/a')).toEqual([
+      claudeOnly,
+      base,
+    ]);
+    expect(selectUniversalManagedSkills([base, hostSpecific, workspace, claudeOnly], '/a')).toEqual(
+      [claudeOnly, workspace]
+    );
+    expect(selectUniversalManagedSkills([base, hostSpecific, workspace, claudeOnly], '/b')).toEqual(
+      [claudeOnly, base]
+    );
   });
 });

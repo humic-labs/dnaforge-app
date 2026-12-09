@@ -481,7 +481,8 @@ async def test_legacy_sdk_process_initializes_then_lists_and_calls(
         "/mcp/call",
     ]
     assert state.requests[0]["body"] == {
-        "clientInfo": {"name": "legacy-fixture", "version": "1.0.0"}
+        "clientInfo": {"name": "legacy-fixture", "version": "1.0.0"},
+        "compactOutputSchemas": True,
     }
     assert stderr_text == ""
 

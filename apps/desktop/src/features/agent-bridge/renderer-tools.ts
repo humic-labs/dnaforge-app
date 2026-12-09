@@ -77,6 +77,7 @@ const nativeDocumentTools = defineRendererToolCatalog({
     requiresWorkspace: true,
     conditionallyRequiresWorkspace: false,
     workspaceGrounding: 'always',
+    mcpAnnotations: { openWorldHint: true },
     exposure: { kind: 'shared' },
     outputSchema: importReviewOutputSchema,
     inputSchema: importReviewSchema,

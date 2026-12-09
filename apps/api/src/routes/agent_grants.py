@@ -82,6 +82,8 @@ DEFAULT_LOCAL_MCP_SCOPES = frozenset(
         "write-workspace",
         "finalize-assembly",
         "edit-protocols",
+        "operations.read",
+        "operations.start",
         "external-fetch:annotation",
         "external-fetch:structure",
         "external-compute:discover",

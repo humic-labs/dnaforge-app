@@ -28,6 +28,7 @@ class CompanionOptions:
     request_timeout_seconds: float = 30.0
     job_poll_interval_seconds: float = 0.1
     job_timeout_seconds: float = 120.0
+    tools_page_size: int | None = None
 
     @classmethod
     def from_env(cls) -> CompanionOptions:

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import base64
+import binascii
 import json
 import logging
 import secrets
@@ -41,6 +43,7 @@ PRIVATE_ZERO_TTL_METHODS = (
     "resources/read",
 )
 ACTIVE_JOB_STATUSES = {"queued", "running"}
+DEFAULT_TOOLS_PAGE_SIZE = 50
 AGENT_USER_INPUT_TOOL_NAME = "request_user_input"
 STRUCTURE_GUIDANCE_OPERATION = {"operation": {"kind": "inspect-structure-guidance"}}
 STRUCTURE_AUTHORING_EXAMPLES = "waypoint://workflow/structure-authoring"
@@ -213,22 +216,44 @@ class CompanionHandlers:
     async def list_tools(
         self,
         ctx: ServerRequestContext[Any],
-        _params: types.PaginatedRequestParams | None,
+        params: types.PaginatedRequestParams | None,
     ) -> types.ListToolsResult:
-        catalog = await self._catalog(ctx)
+        catalog = await self._catalog(ctx, compact_output_schemas=True)
         raw_tools = _object_list(catalog, "tools")
         if self.options.portable_tool_names:
             raw_tools, _names = portable_tool_catalog(raw_tools)
         tools = [
             self.project_tool(
-                raw, include_structure_guidance=self.options.client_surface == "external"
+                raw,
+                include_structure_guidance=self.options.client_surface == "external",
+                slim_output_schema=True,
             )
             for raw in raw_tools
         ]
         if self.options.expose_agent_user_input:
             tools.append(_agent_user_input_tool())
         tools.sort(key=lambda tool: tool.name)
-        return types.ListToolsResult(tools=tools, ttlMs=0, cacheScope="private")
+        page_size = (
+            self.options.tools_page_size
+            if self.options.tools_page_size is not None
+            else DEFAULT_TOOLS_PAGE_SIZE
+        )
+        if page_size < 1:
+            raise ValueError("tools_page_size must be positive.")
+        cursor = params.cursor if params is not None else None
+        offset = _decode_tools_cursor(cursor, len(tools))
+        page = tools[offset : offset + page_size]
+        next_cursor = (
+            _encode_tools_cursor(offset + page_size)
+            if offset + page_size < len(tools)
+            else None
+        )
+        return types.ListToolsResult(
+            tools=page,
+            nextCursor=next_cursor,
+            ttlMs=0,
+            cacheScope="private",
+        )
 
     async def list_resources(
         self,
@@ -518,9 +543,12 @@ class CompanionHandlers:
 
     @staticmethod
     def project_tool(
-        raw: dict[str, Any], *, include_structure_guidance: bool = False
+        raw: dict[str, Any],
+        *,
+        include_structure_guidance: bool = False,
+        slim_output_schema: bool = False,
     ) -> types.Tool:
-        tool = project_tool(raw)
+        tool = project_tool(raw, slim_output_schema=slim_output_schema)
         if (
             include_structure_guidance
             and tool.output_schema is not None
@@ -533,7 +561,11 @@ class CompanionHandlers:
                 **tool.output_schema,
                 "properties": {
                     **tool.output_schema.get("properties", {}),
-                    "structureGuidance": STRUCTURE_GUIDANCE_OUTPUT_SCHEMA,
+                    "structureGuidance": (
+                        {"type": "object"}
+                        if slim_output_schema
+                        else STRUCTURE_GUIDANCE_OUTPUT_SCHEMA
+                    ),
                 },
             }
         return tool
@@ -543,11 +575,13 @@ class CompanionHandlers:
         ctx: ServerRequestContext[Any],
         *,
         include_open_workspace_resources: bool = False,
+        compact_output_schemas: bool = False,
     ) -> dict[str, Any]:
         try:
             return await self._sidecar(ctx).discover(
                 client_info=_client_info_from_context(ctx),
                 include_open_workspace_resources=include_open_workspace_resources,
+                compact_output_schemas=compact_output_schemas,
             )
         except SidecarHTTPError as exc:
             raise _as_mcp_error(exc) from exc
@@ -915,6 +949,38 @@ def _agent_user_input_schema(arguments: dict[str, Any]) -> dict[str, Any] | None
             }
         required.append(question_id)
     return {"type": "object", "properties": properties, "required": required}
+
+
+def _encode_tools_cursor(offset: int) -> str:
+    payload = json.dumps({"offset": offset, "v": 1}, separators=(",", ":")).encode(
+        "utf-8"
+    )
+    return base64.urlsafe_b64encode(payload).decode("ascii").rstrip("=")
+
+
+def _decode_tools_cursor(cursor: str | None, total_count: int) -> int:
+    if cursor is None:
+        return 0
+    if not isinstance(cursor, str) or not cursor or len(cursor) > 512:
+        raise MCPError(-32602, "Invalid pagination cursor.")
+    try:
+        padding = "=" * (-len(cursor) % 4)
+        decoded = json.loads(base64.urlsafe_b64decode(cursor + padding))
+    except (UnicodeDecodeError, ValueError, binascii.Error) as exc:
+        raise MCPError(-32602, "Invalid pagination cursor.") from exc
+    if not isinstance(decoded, dict) or set(decoded) != {"offset", "v"}:
+        raise MCPError(-32602, "Invalid pagination cursor.")
+    version = decoded.get("v")
+    offset = decoded.get("offset")
+    if type(version) is not int or version != 1:
+        raise MCPError(-32602, "Invalid pagination cursor.")
+    if type(offset) is not int or offset < 0:
+        raise MCPError(-32602, "Invalid pagination cursor.")
+    if (total_count == 0 and offset > 0) or (
+        total_count > 0 and offset >= total_count
+    ):
+        raise MCPError(-32602, "Invalid pagination cursor.")
+    return offset
 
 
 def _compact_json(value: dict[str, Any]) -> str:

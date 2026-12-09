@@ -143,9 +143,12 @@ def main(
             help="Open DNAForge when it is not running (default: fail with a message)",
         )
         mcp_args = mcp_parser.parse_args(arguments[1:])
+        workspace = mcp_args.workspace
+        if workspace is None:
+            workspace = os.environ.get("DNAFORGE_WORKSPACE_PATH", "").strip() or None
         return run_external_mcp(
             packaged_executable=packaged_executable,
-            workspace=mcp_args.workspace,
+            workspace=workspace,
             runtime=mcp_args.runtime,
             launch_if_needed=mcp_args.launch_if_needed,
         )

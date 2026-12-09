@@ -348,10 +348,12 @@ class AppOwnedMcpClient(SidecarClientProtocol):
         *,
         client_info: dict[str, Any] | None = None,
         include_open_workspace_resources: bool = False,
+        compact_output_schemas: bool = False,
     ) -> dict[str, Any]:
         return await (await self._current_client()).discover(
             client_info=client_info,
             include_open_workspace_resources=include_open_workspace_resources,
+            compact_output_schemas=compact_output_schemas,
         )
 
     async def lookup_tool(
@@ -550,12 +552,17 @@ async def run_external_mcp(
     runtime: str | None = None,
     launch_if_needed: bool = False,
 ) -> None:
+    resolved_workspace = (
+        workspace
+        if workspace is not None
+        else (os.environ.get("DNAFORGE_WORKSPACE_PATH", "").strip() or None)
+    )
     options = CompanionOptions(
         agent_identity="app-owned-external-mcp", portable_tool_names=True
     )
     async with AppOwnedMcpClient(
         packaged_executable=packaged_executable,
-        requested_workspace=workspace,
+        requested_workspace=resolved_workspace,
         requested_runtime=runtime,
         launch_if_needed=launch_if_needed,
     ) as sidecar:

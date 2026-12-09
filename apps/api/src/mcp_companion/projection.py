@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 from copy import deepcopy
 from typing import Any
 
@@ -33,7 +34,14 @@ INPUT_FORM_TOOL_SENTENCE = (
 )
 
 
-def project_tool(raw: dict[str, Any]) -> types.Tool:
+_VALID_JSON_SCHEMA_TYPES = frozenset(
+    {"array", "boolean", "integer", "null", "number", "object", "string"}
+)
+
+
+def project_tool(
+    raw: dict[str, Any], *, slim_output_schema: bool = False
+) -> types.Tool:
     """Project a sidecar tool without leaking custom keys into MCP annotations."""
 
     name = raw.get("name")
@@ -76,13 +84,25 @@ def project_tool(raw: dict[str, Any]) -> types.Tool:
     )
 
     if name == "mol_capture_screenshot" and normalized_output_schema is not None:
+        properties = normalized_output_schema.get("properties")
+        result_schema = (
+            properties.get("result") if isinstance(properties, dict) else None
+        )
+        if (
+            isinstance(result_schema, dict)
+            and isinstance(result_schema.get("properties"), dict)
+            and "data" in result_schema["properties"]
+        ):
+            normalized_output_schema = deepcopy(normalized_output_schema)
+            image_schema = normalized_output_schema["properties"]["result"]
+            image_schema["properties"].pop("data", None)
+            if isinstance(image_schema.get("required"), list):
+                image_schema["required"] = [
+                    field for field in image_schema["required"] if field != "data"
+                ]
 
-        normalized_output_schema = deepcopy(normalized_output_schema)
-        image_schema = normalized_output_schema["properties"]["result"]
-        image_schema["properties"].pop("data")
-        image_schema["required"] = [
-            field for field in image_schema["required"] if field != "data"
-        ]
+    if slim_output_schema and normalized_output_schema is not None:
+        normalized_output_schema = slim_mcp_output_schema(normalized_output_schema)
 
     return types.Tool(
         name=name,
@@ -356,6 +376,100 @@ def normalize_mcp_output_schema(
             f"Discovered tool {tool_name!r} must have an object outputSchema."
         )
     return schema
+
+
+def slim_mcp_output_schema(schema: dict[str, Any]) -> dict[str, Any]:
+    defs = schema.get("$defs")
+    defs_map: Mapping[str, Any] = defs if isinstance(defs, Mapping) else {}
+    slim: dict[str, Any] = {"type": "object", "additionalProperties": True}
+    raw_properties = schema.get("properties")
+    if isinstance(raw_properties, Mapping) and raw_properties:
+        slim["properties"] = {
+            key: _slim_property_schema(value, defs_map)
+            for key, value in raw_properties.items()
+            if isinstance(key, str)
+        }
+        raw_required = schema.get("required")
+        if isinstance(raw_required, list):
+            required = [field for field in raw_required if isinstance(field, str)]
+            if required:
+                slim["required"] = required
+    return slim
+
+
+def _slim_property_schema(prop: Any, defs: Mapping[str, Any]) -> dict[str, Any]:
+    inferred = _infer_simple_types(prop, defs, frozenset())
+    if not inferred:
+        return {}
+    if len(inferred) == 1:
+        return {"type": next(iter(inferred))}
+    if inferred == {"integer", "number"}:
+        return {"type": "number"}
+    return {}
+
+
+def _infer_simple_types(
+    node: Any, defs: Mapping[str, Any], seen: frozenset[str]
+) -> set[str] | None:
+    if not isinstance(node, Mapping):
+        return None
+    raw_type = node.get("type")
+    if isinstance(raw_type, str) and raw_type in _VALID_JSON_SCHEMA_TYPES:
+        return {raw_type}
+    if (
+        isinstance(raw_type, list)
+        and raw_type
+        and all(
+            isinstance(item, str) and item in _VALID_JSON_SCHEMA_TYPES
+            for item in raw_type
+        )
+    ):
+        return set(raw_type)
+    if "const" in node:
+        inferred = _json_type_for_value(node["const"])
+        return {inferred} if inferred is not None else None
+    raw_enum = node.get("enum")
+    if isinstance(raw_enum, list) and raw_enum:
+        enum_types = {_json_type_for_value(item) for item in raw_enum}
+        if None not in enum_types:
+            return {item for item in enum_types if item is not None}
+    ref = node.get("$ref")
+    if isinstance(ref, str) and ref.startswith("#/$defs/") and ref not in seen:
+        target = defs.get(ref[len("#/$defs/") :])
+        return _infer_simple_types(target, defs, seen | {ref})
+    for combinator in ("anyOf", "oneOf"):
+        branches = node.get(combinator)
+        if isinstance(branches, list) and branches:
+            collected: set[str] = set()
+            for branch in branches:
+                branch_types = _infer_simple_types(branch, defs, seen)
+                if not branch_types:
+                    return None
+                collected.update(branch_types)
+            return collected
+    if "properties" in node or "additionalProperties" in node:
+        return {"object"}
+    if "items" in node:
+        return {"array"}
+    return None
+
+
+def _json_type_for_value(value: Any) -> str | None:
+    if value is None:
+        return "null"
+    if isinstance(value, bool):
+        return "boolean"
+    if isinstance(value, int):
+        return "integer"
+    if isinstance(value, float):
+        return "number"
+    if isinstance(value, str):
+        return "string"
+    if isinstance(value, list):
+        return "array"
+    if isinstance(value, dict):
+        return "object"
+    return None
 
 
 def append_sentence(text: str | None, sentence: str) -> str:

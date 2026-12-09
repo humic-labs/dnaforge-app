@@ -883,4 +883,137 @@ describe('native terminal ownership and stream lifecycle', () => {
     expect(process.resume).toHaveBeenCalled();
     service.closeOwner(1);
   });
+
+  it('prepends bundled cliBinDir to PATH, sets VSCODE_PATH_PREFIX on macOS login zsh, and injects DNAFORGE_WORKSPACE_PATH', async () => {
+    const cliDir = await mkdtemp(join(tmpdir(), 'dnaforge-cli-bin-'));
+    try {
+      const darwinLaunch = await shellLaunch.prepareTerminalShell(
+        { id: 'zsh', name: 'zsh', path: '/bin/zsh', args: ['-il'] },
+        shellIntegrationRoot,
+        {
+          HOME: '/tmp',
+          PATH: `/usr/bin:${cliDir}:/bin`,
+          VSCODE_PATH_PREFIX: '/stale/prefix:',
+        },
+        {
+          cliBinDir: cliDir,
+          workspacePath: '/workspace/plasmid-project',
+          platform: 'darwin',
+        }
+      );
+      try {
+        expect(darwinLaunch.env.PATH).toBe(`${cliDir}:/usr/bin:/bin`);
+        expect(darwinLaunch.env.VSCODE_PATH_PREFIX).toBe(`${cliDir}:`);
+        expect(darwinLaunch.env.DNAFORGE_WORKSPACE_PATH).toBe('/workspace/plasmid-project');
+      } finally {
+        await darwinLaunch.cleanup();
+      }
+
+      const linuxLaunch = await shellLaunch.prepareTerminalShell(
+        { id: 'zsh', name: 'zsh', path: '/bin/zsh', args: ['-il'] },
+        shellIntegrationRoot,
+        { HOME: '/tmp', PATH: '/usr/bin:/bin' },
+        {
+          cliBinDir: cliDir,
+          workspacePath: '/workspace/plasmid-project',
+          platform: 'linux',
+        }
+      );
+      try {
+        expect(linuxLaunch.env.PATH).toBe(`${cliDir}:/usr/bin:/bin`);
+        expect(linuxLaunch.env.VSCODE_PATH_PREFIX).toBeUndefined();
+      } finally {
+        await linuxLaunch.cleanup();
+      }
+
+      const windowsLaunch = await shellLaunch.prepareTerminalShell(
+        { id: 'pwsh', name: 'pwsh', path: 'pwsh.exe', args: [] },
+        null,
+        { Path: `C:\\Windows\\System32;${cliDir.toUpperCase()};C:\\Tools` },
+        {
+          cliBinDir: cliDir,
+          workspacePath: 'C:\\Users\\lab\\project',
+          platform: 'win32',
+        }
+      );
+      try {
+        expect(windowsLaunch.env.Path).toBe(`${cliDir};C:\\Windows\\System32;C:\\Tools`);
+        expect(windowsLaunch.env.PATH).toBeUndefined();
+        expect(windowsLaunch.env.DNAFORGE_WORKSPACE_PATH).toBe('C:\\Users\\lab\\project');
+      } finally {
+        await windowsLaunch.cleanup();
+      }
+
+      const overriddenLaunch = await shellLaunch.prepareTerminalShell(
+        {
+          id: 'custom',
+          name: 'custom',
+          path: '/bin/zsh',
+          args: ['-i'],
+          env: { DNAFORGE_WORKSPACE_PATH: '/custom/workspace' },
+        },
+        null,
+        { HOME: '/tmp', PATH: '/usr/bin' },
+        {
+          cliBinDir: join(cliDir, 'missing-dir'),
+          workspacePath: '/workspace/ignored',
+          platform: 'darwin',
+        }
+      );
+      try {
+        expect(overriddenLaunch.env.PATH).toBe('/usr/bin');
+        expect(overriddenLaunch.env.DNAFORGE_WORKSPACE_PATH).toBe('/custom/workspace');
+      } finally {
+        await overriddenLaunch.cleanup();
+      }
+
+      const environments: NodeJS.ProcessEnv[] = [];
+      const service = new TerminalService({
+        spawn: vi.fn((_file, _args, options) => {
+          environments.push({ ...options?.env });
+          let exit: (() => void) | undefined;
+          return {
+            pid: 9999,
+            process: 'zsh',
+            onData: vi.fn(() => ({ dispose: vi.fn() })),
+            onExit: (listener: (event: { exitCode: number }) => void) => {
+              let active = true;
+              exit = () => {
+                if (active) listener({ exitCode: 0 });
+              };
+              return {
+                dispose: () => {
+                  active = false;
+                },
+              };
+            },
+            write: vi.fn(),
+            resize: vi.fn(),
+            kill: () => {
+              if (exit) queueMicrotask(exit);
+            },
+            pause: vi.fn(),
+            resume: vi.fn(),
+          };
+        }),
+        environment: { HOME: '/tmp', PATH: '/usr/bin:/bin' },
+        platform: 'darwin',
+        profiles: [{ id: 'zsh', name: 'zsh', path: '/bin/zsh', args: ['-il'] }],
+        integrationRoot: shellIntegrationRoot,
+        cliBinDir: cliDir,
+        resolveWorkspacePath: (cwd) => (cwd === '/tmp' ? '/workspace/active' : null),
+        emit: () => undefined,
+      });
+      try {
+        await service.create(1, { cwd: '/tmp' });
+        expect(environments[0]?.PATH).toBe(`${cliDir}:/usr/bin:/bin`);
+        expect(environments[0]?.VSCODE_PATH_PREFIX).toBe(`${cliDir}:`);
+        expect(environments[0]?.DNAFORGE_WORKSPACE_PATH).toBe('/workspace/active');
+      } finally {
+        await service.dispose();
+      }
+    } finally {
+      await rm(cliDir, { recursive: true, force: true });
+    }
+  });
 });
