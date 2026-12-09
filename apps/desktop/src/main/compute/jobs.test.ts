@@ -8,7 +8,6 @@ import { ensureSchema } from '../schema';
 import { createTestDb } from '../__tests__/test-db';
 import {
   ComputeJobRegistry,
-  relocateImportedResult,
   POLL_BASE_MS,
   POLL_SLOW_AFTER_MS,
   POLL_SLOW_MS,
@@ -694,45 +693,6 @@ describe('terminal notifications', () => {
   });
 });
 
-describe('relocating a migrated result ', () => {
-  it('repoints imported paths at the saved views and keeps existing import details', () => {
-    const reg = makeRegistry();
-    const job = reg.recordIntent(intent);
-    reg.markSubmitted(job.id, 'remote-9');
-    const folder = '/ws/compute/tamarind/remote-9';
-    reg.markImported(job.id, [`${folder}/model.pdb`, `${folder}/compute-job.json`]);
-    const other = reg.recordIntent({ ...intent, settings: { sequence: 'MWG' } });
-    reg.markSubmitted(other.id, 'remote-other');
-    const details = { receipt: { migratedFrom: 'compute/tamarind/remote-9' }, outputs: [] };
-
-    expect(
-      relocateImportedResult(db, {
-        provider: 'tamarind',
-        remoteId: 'remote-9',
-        moved: { [`${folder}/model.pdb`]: '/ws/GFP prediction.dnaforge-molecular.json' },
-        removed: [`${folder}/compute-job.json`],
-        details,
-        now: 5,
-      })
-    ).toBe(1);
-    expect(reg.get(job.id)?.importedPaths).toEqual(['/ws/GFP prediction.dnaforge-molecular.json']);
-    expect(reg.importDetails(job.id)).toEqual(details);
-    expect(reg.get(other.id)?.importedPaths).toEqual([]);
-
-    relocateImportedResult(db, {
-      provider: 'tamarind',
-      remoteId: 'remote-9',
-      moved: {
-        '/ws/GFP prediction.dnaforge-molecular.json': '/ws/elsewhere.dnaforge-molecular.json',
-      },
-      removed: [],
-      details: { receipt: {}, outputs: [] },
-      now: 6,
-    });
-    expect(reg.importDetails(job.id)).toEqual(details);
-  });
-});
-
 it('different nested molecule inputs and model settings have different run digests', () => {
   const first = {
     entities: [{ type: 'protein', value: 'MAG', chain_ids: ['A'] }],
@@ -785,7 +745,7 @@ describe('shutdown safety and malformed JSON resilience', () => {
     expect(dbCallsAfterStop).toBe(0);
   });
 
-  it('guards malformed JSON columns in toRecord, relocateImportedResult, and importDetails', () => {
+  it('guards malformed JSON columns in job records and import details', () => {
     const reg = makeRegistry();
     const job = reg.recordIntent(intent);
     reg.markSubmitted(job.id, 'remote-corrupt');
@@ -804,16 +764,6 @@ describe('shutdown safety and malformed JSON resilience', () => {
     expect(record?.resultTarget).toBeNull();
     expect(record?.importedPaths).toEqual([]);
     expect(reg.importDetails(job.id)).toBeNull();
-    expect(
-      relocateImportedResult(db, {
-        provider: 'tamarind',
-        remoteId: 'remote-corrupt',
-        moved: { '/ws/a': '/ws/b' },
-        removed: [],
-        details: null,
-        now: 10,
-      })
-    ).toBe(0);
     reg.stop();
   });
 });
