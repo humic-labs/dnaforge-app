@@ -19,7 +19,7 @@ const inspectionPrediction = vi.hoisted(() => ({
   })),
   workspace: vi.fn(() => '/ws'),
 }));
-vi.mock('../../structure-drawer/public/inspection-prediction', () => ({
+vi.mock('../../features/structure-drawer/public/inspection-prediction', () => ({
   prepareInspectionPrediction: inspectionPrediction.prepare,
   inspectionPredictionWorkspaceRoot: inspectionPrediction.workspace,
 }));
@@ -50,10 +50,10 @@ vi.mock('@waypoint/api-client', () => ({
   cancelJobComputeProviderIdCancelPost: api.cancel,
 }));
 
-vi.mock('./sidecar-client', () => ({ resolveSidecarApiClient: vi.fn(async () => ({ options: (options: RequestInit = {}) => options })) }));
+vi.mock('../../features/ai/tools/sidecar-client', () => ({ resolveSidecarApiClient: vi.fn(async () => ({ options: (options: RequestInit = {}) => options })) }));
 
-vi.mock('../../compute/import-result', async (importOriginal) => ({
-  ...await importOriginal<typeof import('../../compute/import-result')>(),
+vi.mock('../../features/compute/public/agent-tools', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../features/compute/public/agent-tools')>(),
   importComputeResult: vi.fn(async () => ({
     ok: true,
     workspaceRoot: '/ws',
@@ -69,13 +69,13 @@ vi.mock('../../compute/import-result', async (importOriginal) => ({
   })),
 }));
 
-import { useConfirmDialogStore } from '../../../components/confirm-dialog-store';
+import { useConfirmDialogStore } from '../../components/confirm-dialog-store';
 import {
   useComputeConsentStore,
   useComputeJobsStore,
   useComputeStore,
-} from '../../compute/public/agent-tools';
-import { assertToolOperationResult } from '../../agent-bridge/tool-result';
+} from '../../features/compute/public/agent-tools';
+import { assertToolOperationResult } from '../../features/agent-bridge/tool-result';
 
 type Exec<T> = (args: T, ctx: Record<string, unknown>) => Promise<unknown>;
 const run = async <T>(t: { execute?: unknown }, args: T, ctx: Record<string, unknown> = {}) => {

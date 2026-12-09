@@ -1,6 +1,6 @@
 import { jobsBridge } from '../../../main/__tests__/compute-tools-platform-fixture';
 import { describe, expect, it, vi } from 'vitest';
-import { api, run, submitArgs } from './compute-test-fixture';
+import { api, run, submitArgs } from '../../../test/ai/compute-tool-fixture';
 import { useConfirmDialogStore } from '../../../components/confirm-dialog-store';
 import { useComputeConsentStore } from '../../compute/public/agent-tools';
 import { computeSubmitTool } from './compute';
