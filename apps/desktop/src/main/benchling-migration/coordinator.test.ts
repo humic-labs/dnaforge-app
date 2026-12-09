@@ -1,14 +1,9 @@
+import '../../test/fixtures/database-ipc-electron';
 import { createSchemaTestDb } from '../__tests__/schema-test-db';
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-
-vi.mock('electron', () => ({
-  ipcMain: { handle: vi.fn() },
-  dialog: { showErrorBox: vi.fn() },
-  app: { getPath: vi.fn(() => '/tmp'), getVersion: vi.fn(() => '1.0.0'), exit: vi.fn() },
-}));
 
 import {
   isValidationReportV2,

@@ -1,5 +1,6 @@
 // @vitest-environment node
 
+import '../test/fixtures/database-ipc-electron';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, utimesSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -8,11 +9,6 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFileTestDb, openFileTestDb, openReadonlyFileTestDb } from './__tests__/test-db';
 
-vi.mock('electron', () => ({
-  ipcMain: { handle: vi.fn() },
-  dialog: { showErrorBox: vi.fn() },
-  app: { getPath: vi.fn(() => '/tmp'), getVersion: vi.fn(() => '1.0.0'), exit: vi.fn() },
-}));
 vi.mock('./analytics', () => ({ trackEvent: vi.fn() }));
 
 import { cleanupOldBackups, ensureSchema } from './schema';

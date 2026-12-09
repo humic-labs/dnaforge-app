@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { createTemporaryProjectElectronPorts } from '../test/fixtures/temporary-project-electron-ports';
 import { createHash } from 'node:crypto';
 import { mkdir, writeFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -14,11 +15,7 @@ import {
 } from './prepared-loose-catalog-files';
 import { withCatalogFileSource } from './catalog-file-source-retention';
 import { registerWorkspaceFileInDb } from './catalog-entity-registration';
-vi.mock('electron', () => ({
-  app: { getPath: () => '/tmp', getVersion: () => 'test' },
-  ipcMain: { handle: vi.fn() },
-  dialog: { showErrorBox: vi.fn() },
-}));
+vi.mock('electron', () => createTemporaryProjectElectronPorts());
 let profile: ReturnType<typeof createFileTestDb>, root: string;
 beforeEach(async () => {
   profile = createFileTestDb('prepared-loose-files');

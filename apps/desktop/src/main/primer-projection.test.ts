@@ -1,4 +1,5 @@
 /** @vitest-environment node */
+import { createTemporaryProjectElectronPorts } from '../test/fixtures/temporary-project-electron-ports';
 import type Database from 'better-sqlite3';
 import { EventEmitter } from 'node:events';
 import { ipcMain } from 'electron';
@@ -66,11 +67,7 @@ import {
 } from './org-registry-sync-cache';
 import { seedOrgRegistrySnapshot } from './__tests__/org-registry-snapshot-fixture';
 
-vi.mock('electron', () => ({
-  app: { getPath: () => '/tmp', getVersion: () => 'test' },
-  ipcMain: { handle: vi.fn() },
-  dialog: { showErrorBox: vi.fn() },
-}));
+vi.mock('electron', () => createTemporaryProjectElectronPorts());
 const ipcHost = vi.hoisted(() => ({
   db: undefined as Database.Database | undefined,
   accountId: null as string | null,

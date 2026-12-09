@@ -1,3 +1,4 @@
+import '../../test/fixtures/database-ipc-electron';
 import {
   existsSync,
   mkdirSync,
@@ -15,12 +16,6 @@ import { tmpdir } from 'node:os';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({ platformBridge: null as any }));
-
-vi.mock('electron', () => ({
-  ipcMain: { handle: vi.fn() },
-  dialog: { showErrorBox: vi.fn() },
-  app: { getPath: vi.fn(() => '/tmp'), getVersion: vi.fn(() => '1.0.0'), exit: vi.fn() },
-}));
 
 vi.mock('../../platform', () => ({
   platform: () => {

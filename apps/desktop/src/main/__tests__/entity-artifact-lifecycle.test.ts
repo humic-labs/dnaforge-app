@@ -1,4 +1,5 @@
 /** @vitest-environment node */
+import '../../test/fixtures/temporary-project-ipc-electron';
 import type Database from 'better-sqlite3';
 import { createHash } from 'node:crypto';
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
@@ -10,11 +11,6 @@ import { EventEmitter } from 'node:events';
 const host = vi.hoisted(() => ({
   db: undefined as Database.Database | undefined,
   accountId: null as string | null,
-}));
-vi.mock('electron', () => ({
-  ipcMain: { handle: vi.fn() },
-  app: { getPath: () => '/tmp', getVersion: () => 'test' },
-  dialog: { showErrorBox: vi.fn() },
 }));
 vi.mock('../ipc/database', () => ({ getDb: () => host.db }));
 vi.mock('../org-registry-sync-client', () => ({ createOrganizationRegistryClient: vi.fn() }));

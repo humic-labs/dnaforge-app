@@ -1,3 +1,4 @@
+import '../../test/fixtures/temporary-project-ipc-electron';
 import { promises as fs } from 'node:fs';
 import { mkdir, mkdtemp, readFile, readdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -8,11 +9,6 @@ import { createSchemaTestDb } from '../__tests__/schema-test-db';
 import { fromPackageRelative, parseSequencePackageDocument } from '../../db/sequence-package';
 import { convertLooseSequenceFile, convertTreeToPlasmidPackages } from './convert-tree-to-packages';
 
-vi.mock('electron', () => ({
-  ipcMain: { handle: vi.fn() },
-  app: { getPath: () => '/tmp', getVersion: () => 'test' },
-  dialog: { showErrorBox: vi.fn() },
-}));
 vi.mock('../ipc/database', () => ({ getDb: () => db }));
 vi.mock('../auth/session-store', () => ({ getActiveStoredSession: async () => null }));
 
