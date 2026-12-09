@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { BundleFilePaths, bundleContentSha256 } from './bundle-file-validation';
 import { DEFAULT_SHARE_BUNDLE_LIMITS, isSafeRelativePath, type ShareBundleLimits } from './shared';
 
 export const DEEP_SHARE_SCHEMA = 'dnaforge.deep-share/v1' as const;
@@ -162,7 +162,7 @@ export function createDeepShareBundleV1(input: DeepShareBundleV1Input): DeepShar
   const unhashed: DeepShareBundleV1 = { ...input, contentSha256: '' };
   return {
     ...input,
-    contentSha256: sha256Utf8(deepShareBundleHashInput(unhashed)),
+    contentSha256: bundleContentSha256(deepShareBundleHashInput(unhashed)),
   };
 }
 
@@ -205,7 +205,7 @@ export function validateDeepShareBundleV1(value: unknown): DeepShareBundleValida
   validateBundleFiles(bundle, errors);
   validateBundleChat(bundle, errors);
 
-  const actualHash = sha256Utf8(deepShareBundleHashInput(bundle));
+  const actualHash = bundleContentSha256(deepShareBundleHashInput(bundle));
   if (bundle.contentSha256 !== actualHash) {
     errors.push('contentSha256 does not match bundle');
   }
@@ -629,8 +629,7 @@ function validateBundleReferences(bundle: DeepShareBundleV1, errors: string[]): 
 }
 
 function validateBundleFiles(bundle: DeepShareBundleV1, errors: string[]): void {
-  const normalizedPaths = new Set<string>();
-  const caseFoldedPaths = new Set<string>();
+  const paths = new BundleFilePaths();
   let totalBytes = 0;
 
   if (
@@ -643,15 +642,7 @@ function validateBundleFiles(bundle: DeepShareBundleV1, errors: string[]): void 
       errors.push(`files[${index}].relativePath is unsafe`);
     } else {
       const normalized = file.relativePath.replace(/\\/gu, '/');
-      if (normalizedPaths.has(normalized)) {
-        errors.push(`files[${index}].relativePath is duplicated`);
-      }
-      normalizedPaths.add(normalized);
-      const caseFolded = normalized.toLocaleLowerCase('en-US');
-      if (caseFoldedPaths.has(caseFolded)) {
-        errors.push(`files[${index}].relativePath collides case-insensitively`);
-      }
-      caseFoldedPaths.add(caseFolded);
+      paths.record(normalized, `files[${index}].relativePath`, errors);
     }
 
     const bytes = decodeFileContent(file.content);
@@ -665,7 +656,7 @@ function validateBundleFiles(bundle: DeepShareBundleV1, errors: string[]): void 
     ) {
       errors.push(`files[${index}].sizeBytes exceeds the per-file limit`);
     }
-    if (file.sha256 !== sha256Buffer(bytes)) {
+    if (file.sha256 !== bundleContentSha256(bytes)) {
       errors.push(`files[${index}].sha256 does not match decoded content`);
     }
   }
@@ -884,12 +875,4 @@ function toStableJsonValue(value: unknown, seen = new WeakSet<object>()): unknow
   }
   seen.delete(value);
   return stable;
-}
-
-function sha256Utf8(value: string): string {
-  return createHash('sha256').update(value, 'utf8').digest('hex');
-}
-
-function sha256Buffer(value: Buffer): string {
-  return createHash('sha256').update(value).digest('hex');
 }
