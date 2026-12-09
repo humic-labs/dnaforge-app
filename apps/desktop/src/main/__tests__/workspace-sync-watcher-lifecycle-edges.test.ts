@@ -1,66 +1,9 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { createTestDb } from './test-db';
-import {
-  ManagedWorkspaceSyncWatcher,
-  type WatchDirectoryCallback,
-} from '../workspace-sync-watcher';
+import { workspaceWatcherFixtures } from './workspace-sync-watcher-fixture';
 
-const fixtures: Array<{
-  db: ReturnType<typeof createTestDb>;
-  watcher: ManagedWorkspaceSyncWatcher;
-  gates: Array<(value: string | null) => void>;
-}> = [];
-
-function fixture(debounceMs = 0) {
-  const db = createTestDb();
-  db.exec(
-    "CREATE TABLE workspaces(id INTEGER, path TEXT, repo_uuid TEXT, archived_at INTEGER, trashed_at INTEGER); INSERT INTO workspaces VALUES (1, '/synthetic/A', 'A', NULL, NULL)"
-  );
-  const gates: Array<(value: string | null) => void> = [];
-  const callbacks: WatchDirectoryCallback[] = [];
-  const closes: Array<ReturnType<typeof vi.fn>> = [];
-  const computeFingerprint = vi.fn(
-    () => new Promise<string | null>((resolve) => gates.push(resolve))
-  );
-  const watchDirectory = vi.fn((_path: string, callback: WatchDirectoryCallback) => {
-    callbacks.push(callback);
-    const close = vi.fn();
-    closes.push(close);
-    return { close };
-  });
-  const setPollInterval = vi.fn((callback: () => void) => callback);
-  const clearPollInterval = vi.fn();
-  const onWorkspaceChanged = vi.fn();
-  const watcher = new ManagedWorkspaceSyncWatcher(db, {
-    watchDirectory,
-    computeFingerprint,
-    setPollInterval,
-    clearPollInterval,
-    onWorkspaceChanged,
-    debounceMs,
-  });
-  const result = {
-    db,
-    watcher,
-    gates,
-    callbacks,
-    closes,
-    watchDirectory,
-    computeFingerprint,
-    setPollInterval,
-    clearPollInterval,
-    onWorkspaceChanged,
-  };
-  fixtures.push(result);
-  return result;
-}
-
+const { fixture, dispose } = workspaceWatcherFixtures(['A']);
 afterEach(() => {
-  for (const f of fixtures.splice(0)) {
-    f.watcher.stopAll();
-    f.gates.forEach((resolve) => resolve(null));
-    f.db.close();
-  }
+  dispose();
   vi.useRealTimers();
 });
 
@@ -88,7 +31,7 @@ it('keeps a joined caller pending until the shared initial fingerprint settles',
   await Promise.resolve();
   expect(joinedSettled).toBe(false);
   expect(f.gates).toHaveLength(1);
-  f.gates[0]('initial');
+  f.gates[0].resolve('initial');
   await first;
   await expect(joined).resolves.toMatchObject({ reused: true, pollFallbackActive: true });
 });
@@ -119,7 +62,7 @@ it('clears an interval returned after its factory synchronously retires the owne
   });
   const pending = f.watcher.ensureWatching('A');
   await Promise.resolve();
-  f.gates[0]('initial');
+  f.gates[0].resolve('initial');
   await expect(pending).resolves.toMatchObject({
     nativeWatchActive: false,
     pollFallbackActive: false,
@@ -136,13 +79,13 @@ it('cleans up a failed poll registration and permits a fresh generation', async 
   const pending = f.watcher.ensureWatching('A');
   const rejection = expect(pending).rejects.toThrow('interval unavailable');
   await Promise.resolve();
-  f.gates[0]('initial');
+  f.gates[0].resolve('initial');
   await rejection;
   expect(f.closes[0]).toHaveBeenCalledOnce();
   expect(f.watcher.activeWatcherCount()).toBe(0);
   const fresh = f.watcher.ensureWatching('A');
   await Promise.resolve();
-  f.gates[1]('fresh');
+  f.gates[1].resolve('fresh');
   await expect(fresh).resolves.toMatchObject({ nativeWatchActive: true, pollFallbackActive: true });
   expect(f.closes[1]).not.toHaveBeenCalled();
 });
@@ -151,20 +94,20 @@ it('discards an old poll result without replacing the new generation fingerprint
   const f = fixture();
   const first = f.watcher.ensureWatching('A');
   await Promise.resolve();
-  f.gates[0]('initial');
+  f.gates[0].resolve('initial');
   await first;
   const oldPoll = f.watcher.pollNow('A');
   await Promise.resolve();
   f.watcher.stopWatching('A');
   const fresh = f.watcher.ensureWatching('A');
   await Promise.resolve();
-  f.gates[2]('fresh');
+  f.gates[2].resolve('fresh');
   await fresh;
-  f.gates[1]('old changed');
+  f.gates[1].resolve('old changed');
   await expect(oldPoll).resolves.toBe(false);
   const freshPoll = f.watcher.pollNow('A');
   await Promise.resolve();
-  f.gates[3]('fresh');
+  f.gates[3].resolve('fresh');
   await expect(freshPoll).resolves.toBe(false);
   expect(f.onWorkspaceChanged).not.toHaveBeenCalled();
 });
@@ -174,7 +117,7 @@ it('cancels pending debounce and refuses new debounce work from retired callback
   const f = fixture(25);
   const pending = f.watcher.ensureWatching('A');
   await Promise.resolve();
-  f.gates[0]('initial');
+  f.gates[0].resolve('initial');
   await pending;
   f.callbacks[0]({ eventType: 'change', filename: 'sequence.gb' });
   expect(vi.getTimerCount()).toBe(1);
@@ -196,11 +139,11 @@ it('defers synchronous native callbacks until initialization is ready', async ()
   const pending = f.watcher.ensureWatching('A');
   await Promise.resolve();
   expect(f.computeFingerprint).toHaveBeenCalledOnce();
-  f.gates[0]('initial');
+  f.gates[0].resolve('initial');
   await pending;
   await Promise.resolve();
   expect(f.computeFingerprint).toHaveBeenCalledTimes(2);
-  f.gates[1]('changed');
+  f.gates[1].resolve('changed');
   await vi.waitFor(() => expect(f.onWorkspaceChanged).toHaveBeenCalledOnce());
 });
 
@@ -217,7 +160,7 @@ it('settles callbacks waiting on an initialization that fails to register pollin
   const rejection = expect(pending).rejects.toThrow('interval unavailable');
   await Promise.resolve();
   const polling = f.watcher.pollNow('A');
-  f.gates[0]('initial');
+  f.gates[0].resolve('initial');
   await rejection;
   await expect(polling).resolves.toBe(false);
   expect(f.computeFingerprint).toHaveBeenCalledOnce();

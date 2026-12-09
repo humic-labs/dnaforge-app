@@ -1,74 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { createTestDb } from './test-db';
-import {
-  ManagedWorkspaceSyncWatcher,
-  type WatchDirectoryCallback,
-} from '../workspace-sync-watcher';
+import { workspaceWatcherFixtures } from './workspace-sync-watcher-fixture';
 
-const fixtures: ReturnType<typeof createFixture>[] = [];
-
-function fixture() {
-  const result = createFixture();
-  fixtures.push(result);
-  return result;
-}
-
-function createFixture() {
-  const db = createTestDb();
-  db.exec(
-    "CREATE TABLE workspaces(id INTEGER, path TEXT, repo_uuid TEXT, archived_at INTEGER, trashed_at INTEGER); INSERT INTO workspaces VALUES (1, '/synthetic/A', 'A', NULL, NULL), (2, '/synthetic/B', 'B', NULL, NULL)"
-  );
-  const callbacks: WatchDirectoryCallback[] = [];
-  const closes: Array<ReturnType<typeof vi.fn>> = [];
-  const intervals: Array<() => void> = [];
-  const gates: Array<{ resolve: (value: string | null) => void; reject: (error: Error) => void }> =
-    [];
-  const clearPollInterval = vi.fn();
-  const onWorkspaceChanged = vi.fn();
-  const computeFingerprint = vi.fn(
-    () => new Promise<string | null>((resolve, reject) => gates.push({ resolve, reject }))
-  );
-  const watchDirectory = vi.fn((_path: string, callback: WatchDirectoryCallback) => {
-    callbacks.push(callback);
-    const close = vi.fn();
-    closes.push(close);
-    return { close };
-  });
-  const setPollInterval = vi.fn((callback: () => void) => {
-    intervals.push(callback);
-    return callback;
-  });
-  const watcher = new ManagedWorkspaceSyncWatcher(db, {
-    watchDirectory,
-    computeFingerprint,
-    setPollInterval,
-    clearPollInterval,
-    onWorkspaceChanged,
-    debounceMs: 0,
-  });
-  const result = {
-    db,
-    watcher,
-    callbacks,
-    closes,
-    intervals,
-    gates,
-    clearPollInterval,
-    onWorkspaceChanged,
-    computeFingerprint,
-    watchDirectory,
-    setPollInterval,
-  };
-  return result;
-}
-
-afterEach(() => {
-  for (const f of fixtures.splice(0)) {
-    f.watcher.stopAll();
-    f.gates.forEach((gate) => gate.resolve(null));
-    f.db.close();
-  }
-});
+const { fixture, dispose } = workspaceWatcherFixtures(['A', 'B']);
+afterEach(dispose);
 
 it('joins overlapping starts before the initial fingerprint and closes one handle and timer', async () => {
   const f = fixture();
