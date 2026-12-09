@@ -24,7 +24,8 @@ import {
 import { serializeNotebookMarkdown } from '../../db/notebook-markdown-codec';
 import { registerLimsEntityInDb } from '../lims';
 import { materializeLimsGitReadableExportInDb } from '../lims-git-export';
-import { prepareWorkspaceSyncProjection } from '../workspace-sync-projection';
+import { initManagedRepo } from '../workspace-git';
+import { previewWorkspaceSyncUpload } from '../workspace-sync-snapshotter';
 import { rehydrateWorkspaceSyncState, upsertNotebookCatalog } from '../workspace-sync-restore';
 import { bindCatalogEntityFileInDb } from '../catalog-file-binding';
 import { insertWorkspaceRow } from './test-db';
@@ -94,10 +95,15 @@ describe('workspace sync restore rehydrate (A2)', () => {
   let db: Database.Database;
   let workspaceRoot: string;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     db = createSchemaTestDb();
     workspaceRoot = mkdtempSync(join(tmpdir(), 'dnaforge-sync-rehydrate-'));
-    insertWorkspaceRow(db, 'Restored', workspaceRoot, 1, { id: 1, last_opened_at: 1 });
+    await initManagedRepo(workspaceRoot);
+    insertWorkspaceRow(db, 'Restored', workspaceRoot, 1, {
+      id: 1,
+      repo_uuid: 'ws1',
+      last_opened_at: 1,
+    });
   });
 
   afterEach(() => {
@@ -105,7 +111,7 @@ describe('workspace sync restore rehydrate (A2)', () => {
     db?.close();
   });
 
-  it('rehydrates pages + catalog exclusively from canonical v2 Markdown', () => {
+  it('rehydrates pages + catalog exclusively from canonical v2 Markdown', async () => {
     const packageRoot = join(workspaceRoot, 'Lab notes');
     mkdirSync(join(packageRoot, '.forge', 'blocks'), { recursive: true });
     mkdirSync(join(packageRoot, 'assets'), { recursive: true });
@@ -182,7 +188,7 @@ describe('workspace sync restore rehydrate (A2)', () => {
       status: 'current',
     });
 
-    prepareWorkspaceSyncProjection(db, { workspaceId: 1, workspaceRoot });
+    await previewWorkspaceSyncUpload(db, { workspaceUuid: 'ws1' });
     expect(readFileSync(notebookPath, 'utf8')).toBe(metadataBytes);
     expect(readFileSync(join(packageRoot, 'Lab notes.md'), 'utf8')).toBe(canonical.markdown);
   });
@@ -372,7 +378,7 @@ describe('workspace sync restore rehydrate (A2)', () => {
     }
   });
 
-  it('does not rewrite a legacy notebook while preparing a sync snapshot', () => {
+  it('does not rewrite a legacy notebook while preparing a sync snapshot', async () => {
     const pageId = scopedId('page-legacy-migration');
     const legacyPath = join(workspaceRoot, 'Migrated.wpnote.json');
     const packageRoot = join(workspaceRoot, 'Migrated');
@@ -406,9 +412,7 @@ describe('workspace sync restore rehydrate (A2)', () => {
                'current', 1, NULL, 1, 1)`
     ).run(`file-${pageId}`, pageId, legacyPath);
 
-    expect(() =>
-      prepareWorkspaceSyncProjection(db, { workspaceId: 1, workspaceRoot })
-    ).not.toThrow();
+    await previewWorkspaceSyncUpload(db, { workspaceUuid: 'ws1' });
     expect(existsSync(legacyPath)).toBe(true);
     expect(existsSync(join(packageRoot, '.forge', 'notebook.json'))).toBe(false);
     expect(
@@ -426,7 +430,7 @@ describe('workspace sync restore rehydrate (A2)', () => {
     ).not.toThrow();
   });
 
-  it('does not touch an unrelated folder or legacy notebook during sync preparation', () => {
+  it('does not touch an unrelated folder or legacy notebook during sync preparation', async () => {
     const pageId = scopedId('page-legacy-collision');
     const legacyPath = join(workspaceRoot, 'Migrated.wpnote.json');
     const occupiedRoot = join(workspaceRoot, 'Migrated');
@@ -463,9 +467,9 @@ describe('workspace sync restore rehydrate (A2)', () => {
                'current', 1, NULL, 1, 1)`
     ).run(`file-${pageId}`, pageId, legacyPath);
 
-    expect(() =>
-      prepareWorkspaceSyncProjection(db, { workspaceId: 1, workspaceRoot })
-    ).not.toThrow();
+    await expect(previewWorkspaceSyncUpload(db, { workspaceUuid: 'ws1' })).rejects.toThrow(
+      /notebook package is not restorable/i
+    );
 
     const binding = db
       .prepare(`SELECT path, relative_path FROM catalog_entity_files WHERE id = ?`)
@@ -479,15 +483,13 @@ describe('workspace sync restore rehydrate (A2)', () => {
     expect(existsSync(legacyPath)).toBe(true);
   });
 
-  it('keeps sync preparation free of notebook package reservations', () => {
+  it('keeps sync preparation free of notebook package reservations', async () => {
     const candidate = join(workspaceRoot, 'Raced');
-    expect(prepareWorkspaceSyncProjection(db, { workspaceId: 1, workspaceRoot })).toMatchObject({
-      notebooksMirrored: 0,
-    });
+    await previewWorkspaceSyncUpload(db, { workspaceUuid: 'ws1' });
     expect(existsSync(candidate)).toBe(false);
   });
 
-  it('removes stale SQLite notebook projections when the remote package was deleted', () => {
+  it('removes stale SQLite notebook projections when the remote package was deleted', async () => {
     const packageRoot = join(workspaceRoot, 'Deleted remotely');
     mkdirSync(join(packageRoot, '.forge'), { recursive: true });
     const document = buildNotebookPackageDocument({
@@ -515,9 +517,7 @@ describe('workspace sync restore rehydrate (A2)', () => {
     expect(
       db.prepare(`SELECT status FROM catalog_entities WHERE id = ?`).get(projectionId)
     ).toMatchObject({ status: 'missing' });
-    expect(
-      prepareWorkspaceSyncProjection(db, { workspaceId: 1, workspaceRoot }).notebooksMirrored
-    ).toBe(0);
+    await previewWorkspaceSyncUpload(db, { workspaceUuid: 'ws1' });
     expect(existsSync(packageRoot)).toBe(false);
   });
 
@@ -590,7 +590,7 @@ describe('workspace sync restore rehydrate (A2)', () => {
     ]);
   });
 
-  it('does not follow a notebook package symlink during sync preparation', () => {
+  it('does not follow a notebook package symlink during sync preparation', async () => {
     const outsideRoot = mkdtempSync(join(tmpdir(), 'dnaforge-sync-notebook-escape-'));
     try {
       const pageId = scopedId('page-symlink-escape');
@@ -613,24 +613,19 @@ describe('workspace sync restore rehydrate (A2)', () => {
                  'current', 1, NULL, 1, 1)`
       ).run(`file-${pageId}`, pageId, packageRoot);
 
-      expect(() =>
-        prepareWorkspaceSyncProjection(db, { workspaceId: 1, workspaceRoot })
-      ).not.toThrow();
+      await previewWorkspaceSyncUpload(db, { workspaceUuid: 'ws1' });
       expect(existsSync(join(outsideRoot, '.forge', 'notebook.json'))).toBe(false);
     } finally {
       rmSync(outsideRoot, { recursive: true, force: true });
     }
   });
 
-  it('does not touch legacy LIMS paths while projecting sync content', () => {
+  it('does not touch legacy LIMS paths while projecting sync content', async () => {
     const outsideRoot = mkdtempSync(join(tmpdir(), 'dnaforge-sync-lims-escape-'));
     try {
       symlinkSync(outsideRoot, join(workspaceRoot, '.waypoint'), 'dir');
 
-      expect(prepareWorkspaceSyncProjection(db, { workspaceId: 1, workspaceRoot })).toMatchObject({
-        limsAppendedEvents: 0,
-        limsLogFiles: [],
-      });
+      await previewWorkspaceSyncUpload(db, { workspaceUuid: 'ws1' });
       expect(existsSync(join(outsideRoot, 'lims'))).toBe(false);
     } finally {
       rmSync(outsideRoot, { recursive: true, force: true });

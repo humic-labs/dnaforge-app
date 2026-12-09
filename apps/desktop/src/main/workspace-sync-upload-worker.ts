@@ -67,7 +67,7 @@ import {
   type WorkspaceSyncUploadSnapshot,
 } from './workspace-sync-snapshotter';
 import { serializeWorkspaceSyncExcludedSummary } from './workspace-sync-exclusions';
-import { prepareWorkspaceSyncProjection } from './workspace-sync-projection';
+
 import {
   assertScientificCloudTransferSupported,
   hasScientificCloudHistoryBinding,
@@ -967,11 +967,11 @@ export class WorkspaceSyncUploadWorker {
           runDatabase: (operation) => operation(),
         });
 
-        prepareWorkspaceSyncProjection(this.db, {
-          workspaceId: binding.workspace_id,
-          workspaceRoot: binding.workspace_path,
-          scientificHistoryFormat: this.scientificHistoryFormat(binding.workspace_id),
-        });
+        assertScientificCloudTransferSupported(
+          this.db,
+          binding.workspace_id,
+          this.scientificHistoryFormat(binding.workspace_id)
+        );
       } finally {
         releaseDatabaseFence();
       }

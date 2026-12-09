@@ -82,7 +82,6 @@ import {
   type ValidatedNotebookSyncMember,
   type ValidatedNotebookSyncPackage,
 } from './notebook-sync-package';
-import { prepareWorkspaceSyncProjection } from './workspace-sync-projection';
 import { withActiveFilesystemWork } from './active-filesystem-work';
 import {
   assertScientificCloudTransferSupported,
@@ -1129,11 +1128,7 @@ async function collectSyncWorkspace(
   const scientificHistoryFormat =
     mode === 'upload-manifest' || mode === 'preview' ? input.scientificHistoryFormat : undefined;
   if (mode === 'preview' || input.prepareProjection !== false) {
-    prepareWorkspaceSyncProjection(db, {
-      workspaceId: workspace.id,
-      workspaceRoot: workspace.path,
-      scientificHistoryFormat,
-    });
+    assertScientificCloudTransferSupported(db, workspace.id, scientificHistoryFormat);
   }
 
   const state: CollectState = {

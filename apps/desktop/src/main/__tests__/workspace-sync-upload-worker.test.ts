@@ -35,14 +35,6 @@ vi.mock('@sentry/electron/main', () => ({
   captureMessage: vi.fn(),
 }));
 
-vi.mock('../workspace-sync-projection', () => ({
-  prepareWorkspaceSyncProjection: vi.fn(() => ({
-    notebooksMirrored: 0,
-    limsAppendedEvents: 0,
-    limsLogFiles: [],
-  })),
-}));
-
 import { recordPendingWorkspaceSyncRendererRefresh } from '../workspace-sync-renderer-refresh-pending';
 import { createDesktopSyncClient, type DesktopSyncClient } from '../desktop-sync-client';
 import {
