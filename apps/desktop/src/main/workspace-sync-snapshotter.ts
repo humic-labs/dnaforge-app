@@ -23,7 +23,6 @@ import {
 } from '@waypoint/workspace-revisions';
 import { SEQUENCE_PACKAGE_ADMISSION_MAX_MARKER_BYTES } from '@waypoint/share-bundle/sequence-package-admission';
 import {
-  classifyValidatedNotebookAssetPath,
   classifyNotebookPackageMemberPath,
   classifyShareFileForNewBundle,
   workspaceSyncResourceMediaType,
@@ -81,6 +80,8 @@ import {
   type ValidatedLegacyNotebookSyncFile,
   type ValidatedNotebookSyncMember,
   type ValidatedNotebookSyncPackage,
+  NotebookSyncPaths,
+  planNotebookSyncMembers,
 } from './notebook-sync-package';
 import { withActiveFilesystemWork } from './active-filesystem-work';
 import {
@@ -206,8 +207,7 @@ interface CollectState {
   excludedSummary: BundleExcludedSummary;
   includedBytes: number;
   handledAbsolutePaths: Set<string>;
-  notebookPackageRootsById: Map<string, string>;
-  notebookPackageRoots: Set<string>;
+  notebookPaths: NotebookSyncPaths;
   sequencePackageRootsById: Map<string, string>;
   packageQuotaError?: WorkspaceSyncSnapshotError;
 }
@@ -1144,8 +1144,9 @@ async function collectSyncWorkspace(
     unsupportedLeafPaths: scientificHistoryFormat === 1 ? new Map() : undefined,
     includedBytes: 0,
     handledAbsolutePaths: new Set(),
-    notebookPackageRootsById: new Map(),
-    notebookPackageRoots: new Set(),
+    notebookPaths: new NotebookSyncPaths(
+      (message) => new WorkspaceSyncSnapshotError('INVALID_BUNDLE', message)
+    ),
     sequencePackageRootsById: new Map(),
   };
   await collectWorkspaceFiles(workspace.path, workspace.path, state, limits, mode);
@@ -1614,25 +1615,7 @@ function admitNotebookPackageRoot(
   if (!packageRootRelative || !isSafeRelativePath(packageRootRelative)) {
     throw new WorkspaceSyncSnapshotError('INVALID_BUNDLE', 'Notebook package root is unsafe');
   }
-  const nestedRoot = [...state.notebookPackageRoots].find(
-    (root) =>
-      packageRootRelative.startsWith(`${root}/`) || root.startsWith(`${packageRootRelative}/`)
-  );
-  if (nestedRoot) {
-    throw new WorkspaceSyncSnapshotError(
-      'INVALID_BUNDLE',
-      `Workspace contains nested notebook packages: ${nestedRoot}, ${packageRootRelative}`
-    );
-  }
-  state.notebookPackageRoots.add(packageRootRelative);
-  const existingPackageRoot = state.notebookPackageRootsById.get(notebookPackage.notebookId);
-  if (existingPackageRoot && existingPackageRoot !== packageRootRelative) {
-    throw new WorkspaceSyncSnapshotError(
-      'INVALID_BUNDLE',
-      `Workspace contains duplicate notebook id ${notebookPackage.notebookId}: ${existingPackageRoot}, ${packageRootRelative}`
-    );
-  }
-  state.notebookPackageRootsById.set(notebookPackage.notebookId, packageRootRelative);
+  state.notebookPaths.registerPackage(notebookPackage.notebookId, packageRootRelative);
   return packageRootRelative;
 }
 
@@ -1645,52 +1628,24 @@ async function collectNotebookPackage(
 ): Promise<void> {
   const packageRootRelative = admitNotebookPackageRoot(rootPath, notebookPackage, state);
 
-  const admitted: Array<{
-    member: ValidatedNotebookSyncMember;
-    relativePath: string;
-    kind: WorkspaceSyncFile['kind'];
-    contentType: string;
-    sizeBytes: number;
-  }> = [];
-  let stagedBytes = 0;
-  const handled = new Set(notebookPackage.members.map((member) => member.absolutePath));
-  for (const member of notebookPackage.members) {
-    const relativePath = normalizeRelativePath(relative(rootPath, member.absolutePath));
-    if (!relativePath || !isSafeRelativePath(relativePath)) {
-      throw new WorkspaceSyncSnapshotError('INVALID_BUNDLE', 'Notebook member path is unsafe');
-    }
-    const sizeBytes = member.sizeBytes;
-    const classification = member.packageAsset
-      ? classifyValidatedNotebookAssetPath(relativePath, packageRootRelative, sizeBytes, limits)
-      : {
-          action: 'include' as const,
-          kind: 'notebook' as const,
-          contentType: relativePath.endsWith('.md') ? 'text/markdown' : 'application/json',
-        };
-    if (classification.action === 'exclude') {
-      addExcluded(state.excludedSummary, classification.reason, sizeBytes);
-      state.excludedFiles.push({ relativePath, sizeBytes, reason: classification.reason });
-      continue;
-    }
-    if (sizeBytes > limits.maxFileBytes) {
-      for (const path of handled) state.handledAbsolutePaths.add(path);
-      addExcluded(state.excludedSummary, 'file-too-large', sizeBytes);
-      state.excludedFiles.push({ relativePath, sizeBytes, reason: 'file-too-large' });
-      return;
-    }
-
-    admitted.push({
-      member,
-      relativePath,
-      kind: classification.kind,
-      contentType: classification.contentType,
-      sizeBytes,
-    });
-    stagedBytes += sizeBytes;
+  const { admitted, excluded, stagedBytes, oversized } = planNotebookSyncMembers(
+    notebookPackage,
+    packageRootRelative,
+    (path) => normalizeRelativePath(relative(rootPath, path)),
+    limits,
+    () => new WorkspaceSyncSnapshotError('INVALID_BUNDLE', 'Notebook member path is unsafe')
+  );
+  for (const { relativePath, reason, sizeBytes } of excluded) {
+    addExcluded(state.excludedSummary, reason, sizeBytes);
+    state.excludedFiles.push({ relativePath, sizeBytes, reason });
   }
-
+  for (const member of notebookPackage.members) state.handledAbsolutePaths.add(member.absolutePath);
+  if (oversized) {
+    addExcluded(state.excludedSummary, 'file-too-large', oversized.sizeBytes);
+    state.excludedFiles.push({ ...oversized, reason: 'file-too-large' });
+    return;
+  }
   for (const file of admitted) state.membership.requiredPaths.add(file.relativePath);
-  for (const path of handled) state.handledAbsolutePaths.add(path);
   if (
     state.files.length + state.manifestResources.length + admitted.length > limits.maxFiles ||
     state.includedBytes + stagedBytes > limits.maxBundleBytes
@@ -1781,30 +1736,6 @@ async function loadLegacyNotebookForSnapshot(
       `Legacy notebook is not restorable and was not snapshotted: ${relativePath}: ${error instanceof Error ? error.message : String(error)}`
     );
   }
-}
-
-function rejectNestedOrDuplicateLegacyNotebook(
-  state: CollectState,
-  relativePath: string,
-  legacyNotebook: ValidatedLegacyNotebookSyncFile
-): void {
-  const containingPackageRoot = [...state.notebookPackageRoots].find((root) =>
-    relativePath.startsWith(`${root}/`)
-  );
-  if (containingPackageRoot) {
-    throw new WorkspaceSyncSnapshotError(
-      'INVALID_BUNDLE',
-      `Workspace contains a notebook authority nested inside ${containingPackageRoot}: ${relativePath}`
-    );
-  }
-  const existingPath = state.notebookPackageRootsById.get(legacyNotebook.notebookId);
-  if (existingPath && existingPath !== relativePath) {
-    throw new WorkspaceSyncSnapshotError(
-      'INVALID_BUNDLE',
-      `Workspace contains duplicate notebook id ${legacyNotebook.notebookId}: ${existingPath}, ${relativePath}`
-    );
-  }
-  state.notebookPackageRootsById.set(legacyNotebook.notebookId, relativePath);
 }
 
 async function collectWorkspaceFile(
@@ -1931,7 +1862,7 @@ async function collectWorkspaceFile(
     return false;
   }
   if (legacyNotebook) {
-    rejectNestedOrDuplicateLegacyNotebook(state, relativePath, legacyNotebook);
+    state.notebookPaths.registerLegacyFile(legacyNotebook.notebookId, relativePath);
   }
   if (
     state.files.length + state.manifestResources.length >= limits.maxFiles ||
