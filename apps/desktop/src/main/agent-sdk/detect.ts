@@ -16,60 +16,33 @@ import { trackAgentHelperOperation } from './helper-lifecycle';
 import { CODEX_APP_MCP_FEATURES } from './codex-mcp-session-config';
 import { claudeCliEnv, codexCliEnv, subprocessEnv } from './subprocess-env';
 import type {
+  AgentAuthStatus,
+  AgentCliStatus,
+  ClaudeCodeDetectionShape,
+  CodexDetectionShape,
+  GrokDetectionShape,
+  AgentSdkDetectionShape,
   AgentCliModelCapabilityShape,
   AgentCliPathOverridesShape,
 } from '../../shared/agent-runtime-ipc';
 import { collectCodexModelCatalog, mapClaudeModelCatalog } from './model-catalog';
 import { launchLocalCodexAppServer } from './local-codex-app-server';
 import { captureModelCatalogDiscovery } from './model-catalog-discovery';
-import type { AgentCliModelCatalogDiscoveryShape } from '../../shared/agent-runtime-ipc';
 
 export { resolveAmbientGrokAuthPath } from './subprocess-env';
 
 const execFileAsync = promisify(execFile);
 
-export type CliStatus = 'installed' | 'missing';
-export type AuthStatus = 'authenticated' | 'unauthenticated' | 'unknown';
+export type CliStatus = AgentCliStatus;
+export type AuthStatus = AgentAuthStatus;
+export type ClaudeCodeDetection = ClaudeCodeDetectionShape;
+export type CodexDetection = CodexDetectionShape;
 
-export interface ClaudeCodeDetection {
-  cli: CliStatus;
-  path: string | null;
-  auth: AuthStatus;
-  defaultModel: string | null;
-  keychainEntryPresent: boolean | null;
-  credentialsFilePresent: boolean | null;
-  searchedDirs?: string[];
-  models?: AgentCliModelCapabilityShape[];
-  modelCatalog?: AgentCliModelCatalogDiscoveryShape;
-}
-
-export interface CodexDetection {
-  cli: CliStatus;
-  path: string | null;
-  auth: AuthStatus;
-  defaultModel: string | null;
-  configuredReasoningEffort?: string | null;
-  authMode: 'chatgpt' | 'apikey' | null;
-  authFilePresent: boolean;
-  searchedDirs?: string[];
-  models?: AgentCliModelCapabilityShape[];
-  modelCatalog?: AgentCliModelCatalogDiscoveryShape;
-}
-
-export interface GrokDetection {
-  cli: CliStatus;
-  path: string | null;
-  auth: AuthStatus;
-  defaultModel: string | null;
+export interface GrokDetection extends GrokDetectionShape {
   availableModels: string[];
-  searchedDirs?: string[];
-  models?: AgentCliModelCapabilityShape[];
-  modelCatalog?: AgentCliModelCatalogDiscoveryShape;
 }
 
-export interface AgentSdkDetection {
-  claudeCode: ClaudeCodeDetection;
-  codex: CodexDetection;
+export interface AgentSdkDetection extends AgentSdkDetectionShape {
   grok: GrokDetection;
 }
 

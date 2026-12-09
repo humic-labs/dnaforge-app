@@ -1,24 +1,19 @@
 import type { AgentSdkDetection } from '../agent-sdk/detect';
 import type { ProviderProbeVersions } from '../agent-sdk/probe';
 import type {
-  AgentProviderInputLimit,
-  AgentShellSupervision,
-  AgentToolExposure,
-  AgentTraceEventShape,
+  AgentCliModelPersonality,
+  AgentCliModelReasoningEffort,
+  AgentQueryStopState,
+  AgentSessionEventEnvelopeShape,
+  AgentSessionRecordShape,
+  AgentSessionRunResultShape,
+  AgentSessionStartRequestShape,
+  AgentTransport,
 } from '../../shared/agent-runtime-ipc';
-import type { AgentCapabilitySelection } from '../../shared/agent-capability-controls';
 
-export type AgentProvider = 'codex-sdk' | 'claude-agent-sdk' | 'grok-acp';
-export type AgentModelReasoningEffort =
-  | 'none'
-  | 'minimal'
-  | 'low'
-  | 'medium'
-  | 'high'
-  | 'xhigh'
-  | 'max'
-  | 'ultra';
-export type AgentModelPersonality = string;
+export type AgentProvider = AgentTransport;
+export type AgentModelReasoningEffort = AgentCliModelReasoningEffort;
+export type AgentModelPersonality = AgentCliModelPersonality;
 
 export type ProviderAuthState = 'missing' | 'unauthenticated' | 'authenticated' | 'unknown';
 
@@ -190,7 +185,7 @@ export interface ProviderTerminalInput {
   childReaping: SupportCapability;
 }
 
-export type ProviderTerminalState = 'completed' | 'failed' | 'cancelled' | 'stop_requested';
+export type ProviderTerminalState = AgentQueryStopState;
 
 export interface AgentProviderDescriptor {
   readonly provider: AgentProvider;
@@ -249,83 +244,14 @@ export type AgentSessionTerminalStatus =
 
 export type AgentSessionStatus = AgentSessionActiveStatus | AgentSessionTerminalStatus;
 
-export type WorkspaceGroundingPolicy = 'required' | 'not-required';
+export type WorkspaceGroundingPolicy = AgentSessionStartRequestShape['workspaceGrounding'];
+export type AgentSessionWorkspaceProvenance = AgentSessionRunResultShape['workspaceProvenance'];
+export type AgentSessionStartRequest = AgentSessionStartRequestShape;
+export type AgentSessionRunResult = AgentSessionRunResultShape;
+export type AgentSessionTraceEnvelope = AgentSessionEventEnvelopeShape;
 
-export interface AgentSessionWorkspaceProvenance {
-  policy: WorkspaceGroundingPolicy;
-  grounded: boolean;
-  completedWorkspaceTools: string[];
-  completedWorkspaceResources: string[];
-}
-
-export interface AgentSessionStartRequest {
-  sessionId?: string;
-  conversationId?: string | null;
-  turnId?: string | null;
-  provider: AgentProvider;
-  requireCodexChatGptDefault?: true;
-  binaryPathOverride?: string;
-  authorityProfileId: string;
-  prompt: string;
-  continuationPrompt?: string;
-  cwd: string | null;
-  reachRoots?: import('../../shared/agent-chat-files').AgentReachRoot[];
-  workspaceGrounding: WorkspaceGroundingPolicy;
-  toolExposure?: AgentToolExposure;
-  shellSupervision?: AgentShellSupervision;
-  permissions?: import('../../shared/agent-permissions').AgentPermissions;
-  additionalAgentInstructions?: string;
-  model?: string | null;
-  modelReasoningEffort?: AgentModelReasoningEffort | null;
-  modelServiceTier?: string | null;
-  modelPersonality?: AgentModelPersonality | null;
-  capabilitySelection?: AgentCapabilitySelection;
-  attachments?: import('../../shared/agent-attachments').AgentAttachmentManifest[];
-}
-
-export interface AgentSessionRunResult {
-  failure?: import('../../shared/native-turn-failure').NativeTurnFailure;
-  providerInputLimit?: AgentProviderInputLimit;
-  sessionId: string;
-  provider: AgentProvider;
-  authorityProfileId: string;
-  ok: boolean;
-  text: string;
-  error?: string;
-  durationMs: number;
-  lastTraceSequence?: number;
-  stopState?: ProviderTerminalState;
-  providerConversationId?: string;
-  workspaceProvenance: AgentSessionWorkspaceProvenance;
-  structuredOutput?: import('../../shared/agent-structured-output').AgentStructuredOutputReceipt;
-}
-
-export interface AgentSessionRecord {
-  id: string;
-  conversationId: string | null;
-  turnId: string | null;
-  provider: AgentProvider;
-  authorityProfileId: string;
+export interface AgentSessionRecord extends AgentSessionRecordShape {
   authorityClass: AuthorityClass;
   releaseMode: ProviderReleaseMode;
-  permissionModeLabel: string | null;
   status: AgentSessionStatus;
-  cwd: string;
-  outputRoot: string | null;
-  providerConversationId: string | null;
-  providerVersionsJson: string;
-  authorityJson: string;
-  terminalReason: string | null;
-  telemetryHadWorkspaceContext: boolean;
-  telemetryContinuation: boolean;
-  startedAt: number;
-  updatedAt: number;
-  completedAt: number | null;
-}
-
-export interface AgentSessionTraceEnvelope {
-  sessionId: string;
-  provider: AgentProvider;
-  type: 'trace';
-  event: AgentTraceEventShape;
 }

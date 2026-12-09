@@ -7,44 +7,24 @@ import { subprocessEnv } from './subprocess-env';
 import type { AgentSdkDetection } from './detect';
 import { detectAgentSdk } from './detect';
 
-export type AgentAuthTransport = 'claude-agent-sdk' | 'codex-sdk' | 'grok-acp';
-export type AgentAuthStatus = 'completed' | 'failed' | 'not_installed' | 'timed_out';
-export type AgentAuthStream = 'stdout' | 'stderr' | 'system';
+import type {
+  AgentTransport,
+  AgentAuthFlowStatus,
+  AgentAuthFailureKindShape,
+  AgentAuthOptionsShape,
+  AgentAuthEventShape,
+  AgentAuthProviderResultShape,
+} from '../../shared/agent-runtime-ipc';
 
-export type AgentAuthFailureKind =
-  | 'not_installed'
-  | 'spawn_error'
-  | 'exit_nonzero'
-  | 'auth_not_detected'
-  | 'timed_out'
-  | 'invalid_transport'
-  | 'handler_error';
+export type AgentAuthTransport = AgentTransport;
+export type AgentAuthStatus = AgentAuthFlowStatus;
+export type AgentAuthStream = AgentAuthEventShape['stream'];
+export type AgentAuthFailureKind = AgentAuthFailureKindShape;
+export type AgentAuthOptions = AgentAuthOptionsShape;
+export type AgentAuthEvent = AgentAuthEventShape;
 
-export interface AgentAuthOptions {
-  authId?: string;
-  binaryPathOverride?: string;
-}
-
-export interface AgentAuthEvent {
-  authId: string;
-  transport: AgentAuthTransport;
-  stream: AgentAuthStream;
-  text: string;
-  receivedAt: string;
-}
-
-export interface AgentAuthResult {
-  authId: string;
-  transport: AgentAuthTransport;
-  ok: boolean;
-  status: AgentAuthStatus;
-  command: string[];
-  output: string;
-  error?: string;
-  durationMs: number;
+export interface AgentAuthResult extends AgentAuthProviderResultShape {
   detection?: AgentSdkDetection;
-  failureKind?: AgentAuthFailureKind;
-  spawnErrorCode?: string;
 }
 
 export interface ProcessRunResult {
