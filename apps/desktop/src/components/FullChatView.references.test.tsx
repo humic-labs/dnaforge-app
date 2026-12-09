@@ -18,6 +18,7 @@ import {
   useToastStore,
 } from './FullChatView.test-harness';
 import { createdReferenceMetadata } from '../test/entity-reference-fixture';
+import { coordinateDigest } from '../shared/molecular-view';
 
 const {
   mockChatState,
@@ -442,8 +443,8 @@ describe('FullChatView — reference navigation ownership', () => {
         },
       ];
       vi.mocked(getMessageReferencesForMessages).mockImplementation(
-      async (ids) => new Map(ids.map((id) => [id, [reference.id]]))
-    );
+        async (ids) => new Map(ids.map((id) => [id, [reference.id]]))
+      );
       vi.mocked(getEntityReferencesByIds).mockResolvedValue([reference]);
       mockResolveInlineReferenceTarget.mockResolvedValue({
         ok: true,
@@ -884,6 +885,103 @@ describe('FullChatView — reference chip durability across conversation switche
     render(<FullChatView workspacePath="/workspace" />);
 
     expect(screen.getByTestId('tool-result-summary')).toHaveTextContent('Created reference');
+  });
+
+  it('keeps an embedded 3D molecular view mounted while typing in the chat composer', async () => {
+    const previousStub = window.__WAYPOINT_E2E_MOLSTAR_STUB__;
+    const previousIntersectionObserver = globalThis.IntersectionObserver;
+    window.__WAYPOINT_E2E_MOLSTAR_STUB__ = true;
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(private readonly callback: IntersectionObserverCallback) {}
+        observe(target: Element) {
+          this.callback(
+            [{ isIntersecting: true, target } as IntersectionObserverEntry],
+            this as unknown as IntersectionObserver
+          );
+        }
+        disconnect() {}
+      }
+    );
+
+    try {
+      const coordinates = 'HEADER    saved view';
+      const savedViewReference = {
+        id: 'ref-saved-typing',
+        entity_type: 'structure',
+        display_label: 'ABL1 binding pocket',
+        locator: 'entity://structure/saved-view:abl1',
+        deep_link_params: null,
+        data: JSON.stringify({
+          kind: 'molecular-view',
+          version: 1,
+          title: 'ABL1 binding pocket',
+          caption: 'Saved pocket view.',
+          scene: '{"root":{"kind":"root"},"metadata":{"version":"1"}}',
+          cameraSnapshot: '{"position":[0,0,10]}',
+          coordinates: {
+            format: 'pdb',
+            text: coordinates,
+            sha256: await coordinateDigest(coordinates),
+          },
+          source: { source: 'pdb', sourceId: '1IEP' },
+          preview: 'data:image/png;base64,iVBORw0KGgo=',
+          evidence: [],
+          createdAt: 1,
+        }),
+        ...createdReferenceMetadata('ai', 1),
+      };
+      mockChatState.currentConversationId = 'conv-typing';
+      mockChatState.messages = [
+        {
+          id: 'tool-saved-view',
+          role: 'tool',
+          toolName: 'mol_save_view',
+          content: JSON.stringify({
+            input: { title: 'ABL1 binding pocket' },
+            referenceData: savedViewReference,
+          }),
+          createdAt: 1,
+        },
+      ];
+
+      render(<FullChatView workspacePath="/workspace" conversationId="conv-typing" />);
+
+      const insetBefore = await screen.findByTestId('molecular-view-inset-ref-saved-typing');
+      const card = screen.getByTestId('molecular-view-ref-saved-typing');
+      let insetRemovals = 0;
+      const observer = new MutationObserver((mutations) => {
+        for (const mutation of mutations) {
+          for (const node of mutation.removedNodes) {
+            if (
+              node instanceof Element &&
+              (node.getAttribute('data-testid') === 'molecular-view-inset-ref-saved-typing' ||
+                node.querySelector('[data-testid="molecular-view-inset-ref-saved-typing"]'))
+            ) {
+              insetRemovals += 1;
+            }
+          }
+        }
+      });
+      observer.observe(card, { childList: true, subtree: true });
+
+      const input = screen.getByTestId('ai-input');
+      fireEvent.change(input, { target: { value: 'H' } });
+      fireEvent.change(input, { target: { value: 'He' } });
+      fireEvent.change(input, { target: { value: 'Hel' } });
+
+      await waitFor(() => {
+        expect(screen.getByTestId('molecular-view-inset-ref-saved-typing')).toBeInTheDocument();
+      });
+      observer.disconnect();
+
+      expect(insetRemovals).toBe(0);
+      expect(screen.getByTestId('molecular-view-inset-ref-saved-typing')).toBe(insetBefore);
+    } finally {
+      window.__WAYPOINT_E2E_MOLSTAR_STUB__ = previousStub;
+      vi.stubGlobal('IntersectionObserver', previousIntersectionObserver);
+    }
   });
 });
 
