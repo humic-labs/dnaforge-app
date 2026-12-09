@@ -1,13 +1,8 @@
 /** @vitest-environment node */
+import '../../test/fixtures/database-ipc-electron';
 import { randomUUID } from 'node:crypto';
 import type Database from 'better-sqlite3';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-
-vi.mock('electron', () => ({
-  ipcMain: { handle: vi.fn() },
-  dialog: { showErrorBox: vi.fn() },
-  app: { getPath: vi.fn(() => '/tmp'), getVersion: vi.fn(() => '1.0.0'), exit: vi.fn() },
-}));
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { createSchemaTestDb } from './schema-test-db';
 import { insertWorkspaceRow } from './test-db';

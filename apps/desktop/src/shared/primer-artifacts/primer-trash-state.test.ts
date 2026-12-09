@@ -1,3 +1,4 @@
+import '../../test/fixtures/database-ipc-electron';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -7,12 +8,6 @@ import { setCatalogFileStateInDb } from '../../main/catalog-projection-commands'
 import { createPrimerTrashReader } from './primer-trash-state';
 import type { PrimerRecoveryDependencies } from './primer-recovery-port';
 import type { SqliteIpcValue } from '../sqlite-ipc';
-
-vi.mock('electron', () => ({
-  ipcMain: { handle: vi.fn() },
-  dialog: { showErrorBox: vi.fn() },
-  app: { getPath: vi.fn(() => '/tmp'), getVersion: vi.fn(() => '1.0.0'), exit: vi.fn() },
-}));
 
 const unused = async (): Promise<never> => {
   throw new Error('The Trash reader must only read catalog state.');

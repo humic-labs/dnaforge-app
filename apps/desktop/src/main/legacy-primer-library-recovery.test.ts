@@ -1,4 +1,5 @@
 /** @vitest-environment node */
+import { createTemporaryProjectElectronPorts } from '../test/fixtures/temporary-project-electron-ports';
 import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -15,11 +16,7 @@ import { recoverLegacyPrimerLibraryInMain } from './legacy-primer-library-recove
 import { parsePrimerArtifact } from '../shared/primers/primer-artifact';
 import { readPrimerById } from '../shared/primer-artifacts/primer-repository';
 
-vi.mock('electron', () => ({
-  app: { getPath: () => '/tmp', getVersion: () => 'test' },
-  ipcMain: { handle: vi.fn() },
-  dialog: { showErrorBox: vi.fn() },
-}));
+vi.mock('electron', () => createTemporaryProjectElectronPorts());
 vi.mock('./workspace-sync-database-fence', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./workspace-sync-database-fence')>();
   return {

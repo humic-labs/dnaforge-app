@@ -1,3 +1,4 @@
+import '../../test/fixtures/database-ipc-electron';
 import {
   copyFileSync,
   existsSync,
@@ -30,12 +31,6 @@ vi.mock('../workspace/public/git', () => ({
   gitCommitPaths: async () => {
     if (mocks.gitCommitFails) throw new Error('History unavailable');
   },
-}));
-
-vi.mock('electron', () => ({
-  ipcMain: { handle: vi.fn() },
-  dialog: { showErrorBox: vi.fn() },
-  app: { getPath: vi.fn(() => '/tmp'), getVersion: vi.fn(() => '1.0.0'), exit: vi.fn() },
 }));
 
 vi.mock('./primer-services', () => ({ primerServices: { persistence: undefined } }));

@@ -1,4 +1,5 @@
 /** @vitest-environment node */
+import '../../test/fixtures/temporary-project-ipc-electron';
 import type Database from 'better-sqlite3';
 import { EventEmitter } from 'node:events';
 import { mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
@@ -11,11 +12,6 @@ vi.mock('../auth/session-store', () => ({
 }));
 
 const host = vi.hoisted(() => ({ db: undefined as Database.Database | undefined }));
-vi.mock('electron', () => ({
-  ipcMain: { handle: vi.fn() },
-  app: { getPath: () => '/tmp', getVersion: () => 'test' },
-  dialog: { showErrorBox: vi.fn() },
-}));
 vi.mock('../ipc/database', () => ({ getDb: () => host.db }));
 vi.mock('../../platform', () => ({
   platform: () => ({

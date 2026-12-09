@@ -1,16 +1,11 @@
 // @vitest-environment node
+import '../test/fixtures/temporary-project-ipc-electron';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { MarkdownNotebookImporter } from './markdown-notebook-import';
 import { createFileTestDb } from './__tests__/test-db';
 import { ensureSchema } from './schema';
-
-vi.mock('electron', () => ({
-  ipcMain: { handle: vi.fn() },
-  app: { getPath: () => '/tmp', getVersion: () => 'test' },
-  dialog: { showErrorBox: vi.fn() },
-}));
 
 let fixture: ReturnType<typeof createFileTestDb>;
 let root: string;

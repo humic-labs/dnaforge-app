@@ -1,4 +1,5 @@
 /** @vitest-environment node */
+import { createTemporaryProjectElectronPorts } from '../test/fixtures/temporary-project-electron-ports';
 import { mkdtemp, readFile, readdir, rm, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
@@ -7,11 +8,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createSchemaTestDb } from './__tests__/schema-test-db';
 import { recoverLegacyPrimerLibraryInMain } from './legacy-primer-library-recovery';
 
-vi.mock('electron', () => ({
-  app: { getPath: () => '/tmp', getVersion: () => 'test' },
-  ipcMain: { handle: vi.fn() },
-  dialog: { showErrorBox: vi.fn() },
-}));
+vi.mock('electron', () => createTemporaryProjectElectronPorts());
 let db: ReturnType<typeof createSchemaTestDb>;
 let directory: string;
 const firstId = '00000000-0000-4000-9000-000000000000';
