@@ -178,51 +178,6 @@ type PollOutcome =
   | { kind: 'missing'; error: string }
   | { kind: 'status'; status: ProviderPollStatus };
 
-export function relocateImportedResult(
-  db: Database.Database,
-  input: {
-    provider: string;
-    remoteId: string;
-    moved: Readonly<Record<string, string>>;
-    removed: readonly string[];
-    details: ComputeImportDetails | null;
-    now: number;
-  }
-): number {
-  const rows = db
-    .prepare(
-      `SELECT id, imported_paths_json FROM compute_jobs WHERE provider = ? AND provider_job_ref = ?`
-    )
-    .all(input.provider, input.remoteId) as Array<{
-    id: string;
-    imported_paths_json: string | null;
-  }>;
-  const removed = new Set(input.removed);
-  let updated = 0;
-  for (const row of rows) {
-    const parsedPaths = parseJsonOrFallback<unknown>(row.imported_paths_json, []);
-    const paths = Array.isArray(parsedPaths)
-      ? parsedPaths.filter((entry): entry is string => typeof entry === 'string')
-      : [];
-    if (!paths.some((path) => path in input.moved || removed.has(path))) continue;
-    const relocated = [
-      ...new Set(
-        paths.filter((path) => !removed.has(path)).map((path) => input.moved[path] ?? path)
-      ),
-    ];
-    db.prepare(
-      `UPDATE compute_jobs SET imported_paths_json = ?, import_details_json = COALESCE(import_details_json, ?), updated_at = ? WHERE id = ?`
-    ).run(
-      JSON.stringify(relocated),
-      input.details ? JSON.stringify(input.details) : null,
-      input.now,
-      row.id
-    );
-    updated += 1;
-  }
-  return updated;
-}
-
 export class ComputeJobRegistry {
   private readonly deps: Required<
     Pick<ComputeJobsDeps, 'now' | 'schedule' | 'createPollAbortSignal' | 'random'>
