@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url';
 
 export function failureReport({ repository, branch = 'dev', sha, runUrl, pullRequests, jobs }) {
   assert.match(repository, /^[\w.-]+\/[\w.-]+$/u);
-  assert.ok(['dev', 'staging', 'prod', 'main'].includes(branch), 'Unknown integration branch');
+  assert.ok(['dev', 'staging', 'prod'].includes(branch), 'Unknown integration branch');
   assert.match(sha, /^[a-f0-9]{40}$/u);
   assert.ok(runUrl.startsWith(`https://github.com/${repository}/actions/runs/`));
   const failed = jobs.filter((job) =>
@@ -29,7 +29,7 @@ export function retainedPushBranch(env, run) {
   assert.equal(env.GITHUB_EVENT_NAME, 'push');
   const branch = env.GITHUB_REF?.replace(/^refs\/heads\//u, '');
   assert.equal(env.GITHUB_REF, `refs/heads/${branch}`);
-  assert.ok(['dev', 'staging', 'prod', 'main'].includes(branch), 'Unknown integration branch');
+  assert.ok(['dev', 'staging', 'prod'].includes(branch), 'Unknown integration branch');
   assert.equal(run.head_branch, branch, 'Run belongs to another branch');
   assert.equal(run.head_sha, env.GITHUB_SHA, 'Run belongs to another source');
   assert.equal(run.event, 'push');
