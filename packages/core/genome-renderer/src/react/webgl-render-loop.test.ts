@@ -37,6 +37,44 @@ function state(overrides: Partial<RenderState> = {}): RenderState {
   };
 }
 
+function renderLoopDefaults() {
+  return {
+    app: { render: vi.fn() },
+    renderer: { render: vi.fn() },
+    interaction: { flushInteraction: vi.fn() },
+    stateRef: { current: state() },
+    renderRevisionRef: { current: 1 },
+    visibleRef: { current: true },
+    rafRef: { current: null as number | null },
+    frameCountRef: { current: 0 },
+    lastFrameTRef: { current: 0 },
+    presentedFrameListenersRef: { current: new Set() },
+    postPresentWorkRef: { current: new Set() },
+    isDestroyed: () => false,
+    onFatalFrameError: vi.fn(),
+  };
+}
+
+function installPendingAnimationFrames() {
+  let nextRafId = 0;
+  const pendingRaf = new Map<number, FrameRequestCallback>();
+  vi.stubGlobal(
+    'requestAnimationFrame',
+    vi.fn((callback: FrameRequestCallback) => {
+      const id = ++nextRafId;
+      pendingRaf.set(id, callback);
+      return id;
+    })
+  );
+  vi.stubGlobal(
+    'cancelAnimationFrame',
+    vi.fn((id: number) => {
+      pendingRaf.delete(id);
+    })
+  );
+  return pendingRaf;
+}
+
 describe('WebGL render loop policy', () => {
   afterEach(() => {
     vi.useRealTimers();
@@ -208,9 +246,9 @@ describe('WebGL render loop policy', () => {
     const drawnZooms: number[] = [];
     const flushInteraction = vi.fn();
     const loop = startWebGLRenderLoop({
+      ...renderLoopDefaults(),
       instanceId: 'indexed-frame-pacing-fixture',
       minimumFrameIntervalMs: () => 13,
-      app: { render: vi.fn() },
       renderer: {
         render: () => {
           drawnZooms.push(currentState.zoom);
@@ -219,15 +257,6 @@ describe('WebGL render loop policy', () => {
       },
       interaction: { flushInteraction },
       stateRef: { current: currentState },
-      renderRevisionRef: { current: 1 },
-      visibleRef: { current: true },
-      rafRef: { current: null as number | null },
-      frameCountRef: { current: 0 },
-      lastFrameTRef: { current: 0 },
-      presentedFrameListenersRef: { current: new Set() },
-      postPresentWorkRef: { current: new Set() },
-      isDestroyed: () => false,
-      onFatalFrameError: vi.fn(),
     } as unknown as Parameters<typeof startWebGLRenderLoop>[0]);
     const tickAt = (time: number, zoom: number, callbackDelay = 0) => {
       clockMs = time + callbackDelay;
@@ -295,6 +324,7 @@ describe('WebGL render loop policy', () => {
       });
       const rafRef = { current: null as number | null };
       const loop = startWebGLRenderLoop({
+        ...renderLoopDefaults(),
         instanceId: 'fixture',
         app: {
           render: () => order.push('pixi-present'),
@@ -303,16 +333,9 @@ describe('WebGL render loop policy', () => {
         renderer: { render: () => order.push('renderer'), hasDrawnOrfs: () => true },
         getPresentedGenome: () => (committed ? genome : null),
         interaction: { flushInteraction: () => order.push('interaction') },
-        stateRef: { current: state() },
-        renderRevisionRef: { current: 1 },
-        visibleRef: { current: true },
         rafRef,
-        frameCountRef: { current: 0 },
-        lastFrameTRef: { current: 0 },
         presentedFrameListenersRef,
         postPresentWorkRef,
-        isDestroyed: () => false,
-        onFatalFrameError: vi.fn(),
       } as unknown as Parameters<typeof startWebGLRenderLoop>[0]);
 
       loop.renderNow();
@@ -345,20 +368,9 @@ describe('WebGL render loop policy', () => {
       current: new Set<(deadlineMs: number) => void>([first, second]),
     };
     const loop = startWebGLRenderLoop({
+      ...renderLoopDefaults(),
       instanceId: 'work-conserving-post-present-fixture',
-      app: { render: vi.fn() },
-      renderer: { render: vi.fn() },
-      interaction: { flushInteraction: vi.fn() },
-      stateRef: { current: state() },
-      renderRevisionRef: { current: 1 },
-      visibleRef: { current: true },
-      rafRef: { current: null as number | null },
-      frameCountRef: { current: 0 },
-      lastFrameTRef: { current: 0 },
-      presentedFrameListenersRef: { current: new Set() },
       postPresentWorkRef,
-      isDestroyed: () => false,
-      onFatalFrameError: vi.fn(),
     } as unknown as Parameters<typeof startWebGLRenderLoop>[0]);
 
     loop.renderNow();
@@ -389,21 +401,10 @@ describe('WebGL render loop policy', () => {
       current: new Set<(deadlineMs: number) => void>([() => order.push('replacement-critical')]),
     };
     const loop = startWebGLRenderLoop({
+      ...renderLoopDefaults(),
       instanceId: 'critical-post-present-fixture',
-      app: { render: vi.fn() },
-      renderer: { render: vi.fn() },
-      interaction: { flushInteraction: vi.fn() },
-      stateRef: { current: state() },
-      renderRevisionRef: { current: 1 },
-      visibleRef: { current: true },
-      rafRef: { current: null as number | null },
-      frameCountRef: { current: 0 },
-      lastFrameTRef: { current: 0 },
-      presentedFrameListenersRef: { current: new Set() },
       criticalPostPresentWorkRef,
       postPresentWorkRef,
-      isDestroyed: () => false,
-      onFatalFrameError: vi.fn(),
     } as unknown as Parameters<typeof startWebGLRenderLoop>[0]);
 
     loop.renderNow();
@@ -424,17 +425,8 @@ describe('WebGL render loop policy', () => {
     vi.spyOn(performance, 'now').mockReturnValue(frameStartedAtMs);
     let producerDeadlineMs: number | null = null;
     const loop = startWebGLRenderLoop({
+      ...renderLoopDefaults(),
       instanceId: '120hz-post-present-budget-fixture',
-      app: { render: vi.fn() },
-      renderer: { render: vi.fn() },
-      interaction: { flushInteraction: vi.fn() },
-      stateRef: { current: state() },
-      renderRevisionRef: { current: 1 },
-      visibleRef: { current: true },
-      rafRef: { current: null as number | null },
-      frameCountRef: { current: 0 },
-      lastFrameTRef: { current: 0 },
-      presentedFrameListenersRef: { current: new Set() },
       postPresentWorkRef: {
         current: new Set<(deadlineMs: number) => void>([
           (deadlineMs) => {
@@ -442,8 +434,6 @@ describe('WebGL render loop policy', () => {
           },
         ]),
       },
-      isDestroyed: () => false,
-      onFatalFrameError: vi.fn(),
     } as unknown as Parameters<typeof startWebGLRenderLoop>[0]);
 
     loop.renderNow();
@@ -474,21 +464,10 @@ describe('WebGL render loop policy', () => {
       current: new Set<(deadlineMs: number) => void>([() => order.push('regular')]),
     };
     const loop = startWebGLRenderLoop({
+      ...renderLoopDefaults(),
       instanceId: 'critical-fairness-fixture',
-      app: { render: vi.fn() },
-      renderer: { render: vi.fn() },
-      interaction: { flushInteraction: vi.fn() },
-      stateRef: { current: state() },
-      renderRevisionRef: { current: 1 },
-      visibleRef: { current: true },
-      rafRef: { current: null as number | null },
-      frameCountRef: { current: 0 },
-      lastFrameTRef: { current: 0 },
-      presentedFrameListenersRef: { current: new Set() },
       criticalPostPresentWorkRef,
       postPresentWorkRef,
-      isDestroyed: () => false,
-      onFatalFrameError: vi.fn(),
     } as unknown as Parameters<typeof startWebGLRenderLoop>[0]);
 
     loop.renderNow();
@@ -524,6 +503,7 @@ describe('WebGL render loop policy', () => {
       current: new Set<(deadlineMs: number) => void>([() => order.push('replacement-critical')]),
     };
     const loop = startWebGLRenderLoop({
+      ...renderLoopDefaults(),
       instanceId: 'hidden-critical-post-present-fixture',
       app: {
         render: () => order.push('pixi-present'),
@@ -531,17 +511,8 @@ describe('WebGL render loop policy', () => {
       },
       renderer: { render: () => order.push('renderer') },
       interaction: { flushInteraction: () => order.push('interaction') },
-      stateRef: { current: state() },
-      renderRevisionRef: { current: 1 },
       visibleRef,
-      rafRef: { current: null as number | null },
-      frameCountRef: { current: 0 },
-      lastFrameTRef: { current: 0 },
-      presentedFrameListenersRef: { current: new Set() },
       criticalPostPresentWorkRef,
-      postPresentWorkRef: { current: new Set() },
-      isDestroyed: () => false,
-      onFatalFrameError: vi.fn(),
     } as unknown as Parameters<typeof startWebGLRenderLoop>[0]);
 
     expect(pendingRaf.size).toBe(0);
@@ -584,20 +555,12 @@ describe('WebGL render loop policy', () => {
       requestInteractionFrame: undefined as (() => void) | undefined,
     };
     const loop = startWebGLRenderLoop({
+      ...renderLoopDefaults(),
       instanceId: 'idle-input',
       app: { render: draw },
-      renderer: { render: vi.fn() },
       interaction,
       stateRef: { current: currentState },
-      renderRevisionRef: { current: 1 },
-      visibleRef: { current: true },
       rafRef: { current: null },
-      frameCountRef: { current: 0 },
-      lastFrameTRef: { current: 0 },
-      presentedFrameListenersRef: { current: new Set() },
-      postPresentWorkRef: { current: new Set() },
-      isDestroyed: () => false,
-      onFatalFrameError: vi.fn(),
     } as unknown as Parameters<typeof startWebGLRenderLoop>[0]);
     frame();
     frame();
@@ -635,20 +598,9 @@ describe('WebGL render loop policy', () => {
       current: new Set<(deadlineMs: number) => void>([() => order.push('post-present-work')]),
     };
     const loop = startWebGLRenderLoop({
+      ...renderLoopDefaults(),
       instanceId: 'next-frame-reservation-fixture',
-      app: { render: vi.fn() },
-      renderer: { render: vi.fn() },
-      interaction: { flushInteraction: vi.fn() },
-      stateRef: { current: state() },
-      renderRevisionRef: { current: 1 },
-      visibleRef: { current: true },
-      rafRef: { current: null as number | null },
-      frameCountRef: { current: 0 },
-      lastFrameTRef: { current: 0 },
-      presentedFrameListenersRef: { current: new Set() },
       postPresentWorkRef,
-      isDestroyed: () => false,
-      onFatalFrameError: vi.fn(),
     } as unknown as Parameters<typeof startWebGLRenderLoop>[0]);
 
     const current = pendingRaf.entries().next().value as [number, FrameRequestCallback] | undefined;
@@ -661,22 +613,7 @@ describe('WebGL render loop policy', () => {
   });
 
   it('replaces a stale rAF ticket and drains work that reschedules itself', () => {
-    let nextRafId = 0;
-    const pendingRaf = new Map<number, FrameRequestCallback>();
-    vi.stubGlobal(
-      'requestAnimationFrame',
-      vi.fn((callback: FrameRequestCallback) => {
-        const id = ++nextRafId;
-        pendingRaf.set(id, callback);
-        return id;
-      })
-    );
-    vi.stubGlobal(
-      'cancelAnimationFrame',
-      vi.fn((id: number) => {
-        pendingRaf.delete(id);
-      })
-    );
+    const pendingRaf = installPendingAnimationFrames();
     const renderRevisionRef = { current: 1 };
     const postPresentWorkRef = {
       current: new Set<(deadlineMs: number) => void>(),
@@ -693,20 +630,11 @@ describe('WebGL render loop policy', () => {
     };
     postPresentWorkRef.current.add(work);
     const loop = startWebGLRenderLoop({
+      ...renderLoopDefaults(),
       instanceId: 'stale-raf-fixture',
-      app: { render: vi.fn() },
-      renderer: { render: vi.fn() },
-      interaction: { flushInteraction: vi.fn() },
-      stateRef: { current: state() },
       renderRevisionRef,
-      visibleRef: { current: true },
       rafRef,
-      frameCountRef: { current: 0 },
-      lastFrameTRef: { current: 0 },
-      presentedFrameListenersRef: { current: new Set() },
       postPresentWorkRef,
-      isDestroyed: () => false,
-      onFatalFrameError: vi.fn(),
     } as unknown as Parameters<typeof startWebGLRenderLoop>[0]);
 
     const staleRafId = rafRef.current!;
@@ -736,42 +664,17 @@ describe('WebGL render loop policy', () => {
 
   it('recovers a discarded rAF autonomously while authoritative post-present work remains', () => {
     vi.useFakeTimers();
-    let nextRafId = 0;
-    const pendingRaf = new Map<number, FrameRequestCallback>();
-    vi.stubGlobal(
-      'requestAnimationFrame',
-      vi.fn((callback: FrameRequestCallback) => {
-        const id = ++nextRafId;
-        pendingRaf.set(id, callback);
-        return id;
-      })
-    );
-    vi.stubGlobal(
-      'cancelAnimationFrame',
-      vi.fn((id: number) => {
-        pendingRaf.delete(id);
-      })
-    );
+    const pendingRaf = installPendingAnimationFrames();
     const work = vi.fn();
     const postPresentWorkRef = {
       current: new Set<(deadlineMs: number) => void>([work]),
     };
     const rafRef = { current: null as number | null };
     const loop = startWebGLRenderLoop({
+      ...renderLoopDefaults(),
       instanceId: 'autonomous-stale-raf-fixture',
-      app: { render: vi.fn() },
-      renderer: { render: vi.fn() },
-      interaction: { flushInteraction: vi.fn() },
-      stateRef: { current: state() },
-      renderRevisionRef: { current: 1 },
-      visibleRef: { current: true },
       rafRef,
-      frameCountRef: { current: 0 },
-      lastFrameTRef: { current: 0 },
-      presentedFrameListenersRef: { current: new Set() },
       postPresentWorkRef,
-      isDestroyed: () => false,
-      onFatalFrameError: vi.fn(),
     } as unknown as Parameters<typeof startWebGLRenderLoop>[0]);
 
     const discardedRafId = rafRef.current!;
@@ -792,22 +695,7 @@ describe('WebGL render loop policy', () => {
 
   it('finishes a multi-frame pileup handoff when Chromium repeatedly discards continuation frames', () => {
     vi.useFakeTimers();
-    let nextRafId = 0;
-    const pendingRaf = new Map<number, FrameRequestCallback>();
-    vi.stubGlobal(
-      'requestAnimationFrame',
-      vi.fn((callback: FrameRequestCallback) => {
-        const id = ++nextRafId;
-        pendingRaf.set(id, callback);
-        return id;
-      })
-    );
-    vi.stubGlobal(
-      'cancelAnimationFrame',
-      vi.fn((id: number) => {
-        pendingRaf.delete(id);
-      })
-    );
+    const pendingRaf = installPendingAnimationFrames();
 
     const stages = [
       'assign-1',
@@ -827,20 +715,10 @@ describe('WebGL render loop policy', () => {
     });
     const rafRef = { current: null as number | null };
     const loop = startWebGLRenderLoop({
+      ...renderLoopDefaults(),
       instanceId: 'pileup-handoff-discarded-continuation-fixture',
-      app: { render: vi.fn() },
       renderer: { render },
-      interaction: { flushInteraction: vi.fn() },
-      stateRef: { current: state() },
-      renderRevisionRef: { current: 1 },
-      visibleRef: { current: true },
       rafRef,
-      frameCountRef: { current: 0 },
-      lastFrameTRef: { current: 0 },
-      presentedFrameListenersRef: { current: new Set() },
-      postPresentWorkRef: { current: new Set() },
-      isDestroyed: () => false,
-      onFatalFrameError: vi.fn(),
     } as unknown as Parameters<typeof startWebGLRenderLoop>[0]);
 
     const runNextFrame = () => {
@@ -865,40 +743,16 @@ describe('WebGL render loop policy', () => {
   });
 
   it('opens one terminal circuit after three frame errors and cannot be resumed blindly', () => {
-    let nextRafId = 0;
-    const pendingRaf = new Map<number, FrameRequestCallback>();
-    vi.stubGlobal(
-      'requestAnimationFrame',
-      vi.fn((callback: FrameRequestCallback) => {
-        const id = ++nextRafId;
-        pendingRaf.set(id, callback);
-        return id;
-      })
-    );
-    vi.stubGlobal(
-      'cancelAnimationFrame',
-      vi.fn((id: number) => {
-        pendingRaf.delete(id);
-      })
-    );
+    const pendingRaf = installPendingAnimationFrames();
     const fatal = vi.fn();
     const render = vi.fn(() => {
       throw new Error('deterministic annotation frame failure');
     });
     const loop = startWebGLRenderLoop({
+      ...renderLoopDefaults(),
       instanceId: 'failing-fixture',
-      app: { render: vi.fn() },
       renderer: { render },
-      interaction: { flushInteraction: vi.fn() },
-      stateRef: { current: state() },
       renderRevisionRef: { current: 9 },
-      visibleRef: { current: true },
-      rafRef: { current: null as number | null },
-      frameCountRef: { current: 0 },
-      lastFrameTRef: { current: 0 },
-      presentedFrameListenersRef: { current: new Set() },
-      postPresentWorkRef: { current: new Set() },
-      isDestroyed: () => false,
       onFatalFrameError: fatal,
     } as unknown as Parameters<typeof startWebGLRenderLoop>[0]);
 
