@@ -27,60 +27,42 @@ export interface ActiveCloudOpenCommand {
 interface CloudWorkspaceCommandState {
   byWorkspace: Record<string, ActiveCloudWorkspaceCommand>;
   openingProject: ActiveCloudOpenCommand | null;
-  tryBeginWorkspaceCommand(
-    workspaceUuid: string,
-    action: CloudWorkspaceCommandAction
-  ): symbol | null;
-  finishWorkspaceCommand(workspaceUuid: string, id: symbol): void;
-  tryBeginOpenProject(remoteWorkspaceId: string, activeWorkspaceUuid: string | null): symbol | null;
-  finishOpenProject(id: symbol): void;
   resetForTests(): void;
 }
 
-export const useCloudWorkspaceCommandStore = create<CloudWorkspaceCommandState>((set, get) => ({
+export const useCloudWorkspaceCommandStore = create<CloudWorkspaceCommandState>((set) => ({
   byWorkspace: {},
   openingProject: null,
+  resetForTests: () => set({ byWorkspace: {}, openingProject: null }),
+}));
 
-  tryBeginWorkspaceCommand(workspaceUuid, action) {
-    const state = get();
-    if (state.openingProject !== null || state.byWorkspace[workspaceUuid]) return null;
-    const id = Symbol(`cloud-command:${action}`);
-    set({
-      byWorkspace: {
-        ...state.byWorkspace,
-        [workspaceUuid]: { id, action, workspaceUuid },
-      },
-    });
-    return id;
-  },
-
-  finishWorkspaceCommand(workspaceUuid, id) {
-    const current = get().byWorkspace[workspaceUuid];
-    if (!current || current.id !== id) return;
-    set((state) => {
-      if (state.byWorkspace[workspaceUuid]?.id !== id) return state;
-      const next = { ...state.byWorkspace };
+export function beginWorkspaceCommand(workspaceUuid: string, action: CloudWorkspaceCommandAction) {
+  const state = useCloudWorkspaceCommandStore.getState();
+  if (state.openingProject !== null || state.byWorkspace[workspaceUuid]) return null;
+  const command = { id: Symbol(`cloud-command:${action}`), action, workspaceUuid };
+  useCloudWorkspaceCommandStore.setState({
+    byWorkspace: { ...state.byWorkspace, [workspaceUuid]: command },
+  });
+  return () =>
+    useCloudWorkspaceCommandStore.setState((current) => {
+      if (current.byWorkspace[workspaceUuid]?.id !== command.id) return current;
+      const next = { ...current.byWorkspace };
       delete next[workspaceUuid];
       return { byWorkspace: next };
     });
-  },
+}
 
-  tryBeginOpenProject(remoteWorkspaceId, activeWorkspaceUuid) {
-    const state = get();
-    if (state.openingProject !== null) return null;
-    if (activeWorkspaceUuid && state.byWorkspace[activeWorkspaceUuid]) return null;
-    const id = Symbol('cloud-command:open-project');
-    set({ openingProject: { id, remoteWorkspaceId } });
-    return id;
-  },
-
-  finishOpenProject(id) {
-    const current = get().openingProject;
-    if (!current || current.id !== id) return;
-    set((state) => (state.openingProject?.id === id ? { openingProject: null } : state));
-  },
-
-  resetForTests() {
-    set({ byWorkspace: {}, openingProject: null });
-  },
-}));
+export function beginOpenProject(remoteWorkspaceId: string, activeWorkspaceUuid: string | null) {
+  const state = useCloudWorkspaceCommandStore.getState();
+  if (
+    state.openingProject !== null ||
+    (activeWorkspaceUuid && state.byWorkspace[activeWorkspaceUuid])
+  )
+    return null;
+  const command = { id: Symbol('cloud-command:open-project'), remoteWorkspaceId };
+  useCloudWorkspaceCommandStore.setState({ openingProject: command });
+  return () =>
+    useCloudWorkspaceCommandStore.setState((current) =>
+      current.openingProject?.id === command.id ? { openingProject: null } : current
+    );
+}
