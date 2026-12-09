@@ -10,21 +10,7 @@ import { useDragStore } from '../dragStore';
 import { UI_TAB_CLOSE_SLOT_CLASS } from '../../../components/ui/styles';
 import { safeFocus } from '../../../shared/utils/safeFocus';
 import { iconForEntityKind } from '../../../components/icons/entity-icon-registry';
-import {
-  AssemblyTabIcon,
-  BiologyFileIcon,
-  ChatTabIcon,
-  DocumentPreviewIcon,
-  GenericFileIcon,
-  ImageFileIcon,
-  NotebookTabIcon,
-  PdfFileIcon,
-  ProteinIcon,
-  SpreadsheetFileIcon,
-  StructureFileIcon,
-  TextFileIcon,
-  WebFileIcon,
-} from '../../../components/icons';
+import { DocumentPreviewIcon, GenericFileIcon } from '../../../components/icons';
 
 interface TabProps {
   tab: TabStripPresentation;
@@ -53,54 +39,16 @@ export function getTabIcon(
   const shared =
     iconForEntityKind(context?.kind ?? tabType, className, context) ??
     iconForEntityKind(tabType, className, context);
-  const colorFamily = entityColorFamily({ kind: tabType, ...context });
   if (shared) return shared;
-
-  switch (tabType) {
-    case 'sequence':
-      return <BiologyFileIcon className={className} colorFamily={colorFamily} />;
-    case 'image':
-      return <ImageFileIcon className={className} colorFamily={colorFamily} />;
-    case 'pdf':
-      return <PdfFileIcon className={className} colorFamily={colorFamily} />;
-    case 'table':
-      return <SpreadsheetFileIcon className={className} colorFamily={colorFamily} />;
-    case 'html':
-      return <WebFileIcon className={className} colorFamily={colorFamily} />;
-    case 'text':
-      return <TextFileIcon className={className} colorFamily={colorFamily} />;
-    case 'terminal':
-      return (
-        <span className={className} data-entity-color-family={colorFamily} aria-hidden="true">
-          ›_
-        </span>
-      );
-    case 'structure':
-      return <StructureFileIcon className={className} colorFamily={colorFamily} />;
-    case 'chat':
-      return <ChatTabIcon className={className} colorFamily={colorFamily} />;
-    case 'page':
-      return <NotebookTabIcon className={className} colorFamily={colorFamily} />;
-    case 'scientific-document':
-      return <NotebookTabIcon className={className} colorFamily={colorFamily} />;
-    case 'design':
-    case 'assembly-panel':
-    case 'adjacency-graph':
-    case 'assembly-browser':
-      return <AssemblyTabIcon className={className} colorFamily={colorFamily} />;
-    case 'protein':
-      return <ProteinIcon className={className} colorFamily={colorFamily} />;
-    case 'primer':
-    case 'record':
-      return iconForEntityKind(tabType, className);
-    case 'file':
-      return <GenericFileIcon className={className} colorFamily={colorFamily} />;
-    default: {
-      const _exhaustive: never = tabType;
-      void _exhaustive;
-      return <GenericFileIcon className={className} colorFamily={colorFamily} />;
-    }
+  const colorFamily = entityColorFamily({ kind: tabType, ...context });
+  if (tabType === 'terminal') {
+    return (
+      <span className={className} data-entity-color-family={colorFamily} aria-hidden="true">
+        ›_
+      </span>
+    );
   }
+  return <GenericFileIcon className={className} colorFamily={colorFamily} />;
 }
 
 export function getTabIconForTab(
