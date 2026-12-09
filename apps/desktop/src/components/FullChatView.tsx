@@ -89,9 +89,8 @@ import {
   ProjectResourceChatChip,
 } from './chat/message-parts';
 import { workspaceResourceHref } from './entity-reference/useCatalogResourceType';
-import { CHAT_COMPOSER_SURFACE_CLASS, formatChatTurnRouteLabel } from './chat/composer-controls';
-import { ChatComposerToolbar } from './chat/ChatComposerToolbar';
-import { EmptyStateChatComposer } from './chat/EmptyStateChatComposer';
+import { formatChatTurnRouteLabel } from './chat/composer-controls';
+import { ChatComposer } from './chat/EmptyStateChatComposer';
 import { ChatHistorySurface } from './chat/ChatHistorySurface';
 import { extractMessageReferences } from '../features/ai/references/extract-message-references';
 import {
@@ -1623,11 +1622,6 @@ function InitializedChatView({
     ]
   );
 
-  const autoResize = useCallback((el: HTMLTextAreaElement) => {
-    el.style.height = 'auto';
-    el.style.height = Math.min(el.scrollHeight, 180) + 'px';
-  }, []);
-
   const handleStopGeneration = useCallback(() => {
     stopGeneration(viewConversationId);
   }, [stopGeneration, viewConversationId]);
@@ -2226,6 +2220,41 @@ function InitializedChatView({
                   ? 'Queue message (Enter)'
                   : 'Send (Enter)';
 
+  const emptyConversation = displayMessages.length === 0 && visibleQueuedMessages.length === 0;
+  const composer = (
+    <ChatComposer
+      layout={emptyConversation ? 'empty' : 'transcript'}
+      hasQueuedMessages={visibleQueuedMessages.length > 0}
+      input={input}
+      onInputChange={handleComposerInputChange}
+      onKeyDown={handleKeyDown}
+      onPaste={handleSequencePaste}
+      onSend={handleSend}
+      sendDisabled={composerSendDisabled}
+      sendTitle={composerSendTitle}
+      isLoading={isLoading}
+      inputRef={inputRef}
+      error={error}
+      hideInput={hideInput}
+      attachedFiles={attachedFiles}
+      onRemoveFile={handleRemoveFile}
+      onAttachFile={handleAttachFile}
+      renderAgentActionsControl={renderAgentActionsControl}
+      composeReferences={composeReferences}
+      onReferenceClick={handleReferenceClick}
+      onReferenceReveal={handleReferenceReveal}
+      onRemoveComposeReference={removeComposeReference}
+      isDragOver={isDragOver}
+      onSuggestionClick={setInput}
+      renderAssistantRouteSelector={renderAssistantRouteSelector}
+      renderModelControls={renderComposerModelControls}
+      renderRunningRouteStatus={() => null}
+      renderRouteConfigurationPrompt={renderRouteConfigurationPrompt}
+      renderRouteCheckingStatus={renderRouteCheckingStatus}
+      renderComputeConnectPrompt={renderComputeConnectPrompt}
+    />
+  );
+
   return (
     <div
       ref={handleDropZoneRef}
@@ -2281,7 +2310,7 @@ function InitializedChatView({
         </div>
       )}
       <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden" data-testid="chat-main-column">
-        {displayMessages.length === 0 && visibleQueuedMessages.length === 0 ? (
+        {emptyConversation ? (
           <div
             className="flex min-w-0 flex-1 flex-col justify-center py-4"
             onDragOver={handleExternalDragOver}
@@ -2294,35 +2323,7 @@ function InitializedChatView({
                 scoped={scoped}
                 isActive={isOpen}
               />
-              <EmptyStateChatComposer
-                input={input}
-                onInputChange={handleComposerInputChange}
-                onKeyDown={handleKeyDown}
-                onPaste={handleSequencePaste}
-                onSend={handleSend}
-                sendDisabled={composerSendDisabled}
-                sendTitle={composerSendTitle}
-                isLoading={isLoading}
-                inputRef={inputRef}
-                error={error}
-                hideInput={hideInput}
-                attachedFiles={attachedFiles}
-                onRemoveFile={handleRemoveFile}
-                onAttachFile={handleAttachFile}
-                renderAgentActionsControl={renderAgentActionsControl}
-                composeReferences={composeReferences}
-                onReferenceClick={handleReferenceClick}
-                onReferenceReveal={handleReferenceReveal}
-                onRemoveComposeReference={removeComposeReference}
-                isDragOver={isDragOver}
-                onSuggestionClick={setInput}
-                renderAssistantRouteSelector={renderAssistantRouteSelector}
-                renderModelControls={renderComposerModelControls}
-                renderRunningRouteStatus={() => null}
-                renderRouteConfigurationPrompt={renderRouteConfigurationPrompt}
-                renderRouteCheckingStatus={renderRouteCheckingStatus}
-                renderComputeConnectPrompt={renderComputeConnectPrompt}
-              />
+              {composer}
             </div>
           </div>
         ) : (
@@ -2566,75 +2567,7 @@ function InitializedChatView({
                         onMessageElementChange={handleQueuedMessageElementChange}
                       />
                     )}
-                    <div
-                      data-testid="chat-composer"
-                      data-chat-composer-dirty={
-                        input.trim().length > 0 ||
-                        attachedFiles.length > 0 ||
-                        composeReferences.length > 0
-                      }
-                      className={`
-                        ${CHAT_COMPOSER_SURFACE_CLASS} shadow-lg
-                        ${visibleQueuedMessages.length > 0 ? 'relative z-10' : ''}
-                        focus-within:ring-2 focus-within:ring-accent/50 focus-within:border-accent/30
-                        ${isDragOver ? 'ring-2 ring-accent border-accent/50 bg-accent/5' : ''}
-                      `}
-                    >
-                      {(attachedFiles.length > 0 || composeReferences.length > 0) && (
-                        <div className="flex flex-wrap gap-1 px-3 pt-3">
-                          {attachedFiles.map((file) => (
-                            <FilePill
-                              key={file.id}
-                              file={file}
-                              onRemove={() => handleRemoveFile(file.id)}
-                            />
-                          ))}
-                          {composeReferences.map((ref) => (
-                            <ReferenceChip
-                              key={ref.id}
-                              reference={ref}
-                              onClick={handleReferenceClick}
-                              onReveal={handleReferenceReveal}
-                              phase="draft"
-                              onRemove={() => removeComposeReference(ref.id)}
-                            />
-                          ))}
-                        </div>
-                      )}
-                      <div className="px-4 pt-2.5" data-testid="chat-composer-input-row">
-                        <textarea
-                          ref={inputRef}
-                          value={input}
-                          onChange={(e) => {
-                            handleComposerInputChange(e.target.value);
-                            autoResize(e.target);
-                          }}
-                          onKeyDown={handleKeyDown}
-                          onPaste={handleSequencePaste}
-                          placeholder={
-                            attachedFiles.length > 0 ? 'Add a message or just send...' : 'Reply...'
-                          }
-                          rows={2}
-                          data-testid="ai-input"
-                          className="block w-full min-h-[52px] bg-transparent text-sm text-fg placeholder:text-fg-muted
-                                     focus:outline-none disabled:opacity-50 resize-none overflow-y-auto"
-                          style={{ maxHeight: '180px' }}
-                        />
-                      </div>
-                      <ChatComposerToolbar
-                        onAttach={handleAttachFile}
-                        agentActions={renderAgentActionsControl()}
-                        route={renderAssistantRouteSelector()}
-                        onSend={handleSend}
-                        sendDisabled={composerSendDisabled}
-                        sendTitle={composerSendTitle}
-                      >
-                        {renderComposerModelControls()}
-                        {renderRouteConfigurationPrompt()}
-                        {renderRouteCheckingStatus()}
-                        {renderComputeConnectPrompt()}
-                      </ChatComposerToolbar>
-                    </div>
+                    {composer}
                   </div>
                 </div>
               </div>

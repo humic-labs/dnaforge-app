@@ -4,7 +4,8 @@ import { ChatComposerToolbar } from './ChatComposerToolbar';
 import { FilePill, type AttachedFile } from '../chat';
 import { ReferenceChip } from './ReferenceChip';
 import type { DBEntityReference } from '../../db/entity-references';
-import { CHAT_COMPOSER_SURFACE_CLASS } from './composer-controls';
+const CHAT_COMPOSER_SURFACE_CLASS =
+  'chat-composer-surface rounded-2xl border border-border-hover/70 bg-bg-muted/70 shadow-sm transition-all dark:border-border-hover/80 dark:bg-bg-muted';
 
 const DEFAULT_SUGGESTIONS = [
   'Design an inducible E. coli expression construct',
@@ -45,7 +46,15 @@ export interface EmptyStateChatComposerProps {
   hideInput?: boolean;
 }
 
+function ComposerLayout({ welcome, children }: { welcome: boolean; children: ReactNode }) {
+  return welcome ? <div className="w-full">{children}</div> : <>{children}</>;
+}
+
+export { EmptyStateChatComposer as ChatComposer };
+
 export function EmptyStateChatComposer({
+  layout = 'empty',
+  hasQueuedMessages = false,
   input,
   onInputChange,
   onKeyDown,
@@ -55,7 +64,7 @@ export function EmptyStateChatComposer({
   sendTitle,
   inputRef,
   error,
-  placeholder = 'Ask AI anything...',
+  placeholder = layout === 'empty' ? 'Ask AI anything...' : 'Reply...',
   greetingTitle = 'What can I help with?',
   greetingSubtitle,
   suggestions = DEFAULT_SUGGESTIONS,
@@ -76,15 +85,17 @@ export function EmptyStateChatComposer({
   onRemoveComposeReference,
   isDragOver = false,
   hideInput = false,
-}: EmptyStateChatComposerProps) {
+}: EmptyStateChatComposerProps & { layout?: 'empty' | 'transcript'; hasQueuedMessages?: boolean }) {
   return (
-    <div className="w-full">
-      <div className="text-center mb-6">
-        <h2 className="text-xl font-semibold text-fg mb-1">{greetingTitle}</h2>
-        {greetingSubtitle && <p className="text-sm text-fg-muted">{greetingSubtitle}</p>}
-      </div>
+    <ComposerLayout welcome={layout === 'empty'}>
+      {layout === 'empty' && (
+        <div className="text-center mb-6">
+          <h2 className="text-xl font-semibold text-fg mb-1">{greetingTitle}</h2>
+          {greetingSubtitle && <p className="text-sm text-fg-muted">{greetingSubtitle}</p>}
+        </div>
+      )}
 
-      {error && (
+      {layout === 'empty' && error && (
         <div
           data-testid="ai-error"
           className="mb-4 px-3 py-1.5 rounded-lg bg-error/10 border border-error/20"
@@ -104,7 +115,8 @@ export function EmptyStateChatComposer({
           className={`
             ${CHAT_COMPOSER_SURFACE_CLASS}
             focus-within:ring-2 focus-within:ring-accent/50 focus-within:border-accent/30
-            mb-4
+            ${layout === 'empty' ? 'mb-4' : 'shadow-lg'}
+            ${layout === 'transcript' && hasQueuedMessages ? 'relative z-10' : ''}
             ${isDragOver ? 'ring-2 ring-accent border-accent/50 bg-accent/5' : ''}
           `}
         >
@@ -161,18 +173,20 @@ export function EmptyStateChatComposer({
         </div>
       )}
 
-      <div className="flex flex-wrap items-center justify-center gap-2 text-balance">
-        {suggestions.map((suggestion) => (
-          <button
-            key={suggestion}
-            onClick={() => onSuggestionClick(suggestion)}
-            className="px-3 py-1.5 rounded-full border border-border bg-bg text-xs font-medium text-fg-muted
+      {layout === 'empty' && (
+        <div className="flex flex-wrap items-center justify-center gap-2 text-balance">
+          {suggestions.map((suggestion) => (
+            <button
+              key={suggestion}
+              onClick={() => onSuggestionClick(suggestion)}
+              className="px-3 py-1.5 rounded-full border border-border bg-bg text-xs font-medium text-fg-muted
  wp-interactive hover:border-accent/30 transition-colors"
-          >
-            {suggestion.replaceAll('E. coli', 'E.\u00a0coli')}
-          </button>
-        ))}
-      </div>
-    </div>
+            >
+              {suggestion.replaceAll('E. coli', 'E.\u00a0coli')}
+            </button>
+          ))}
+        </div>
+      )}
+    </ComposerLayout>
   );
 }

@@ -25,9 +25,6 @@ export const TURN_TRANSPORT_LABELS: Record<string, string> = {
   'claude-agent-sdk': 'Claude Code',
 };
 
-export const CHAT_COMPOSER_SURFACE_CLASS =
-  'chat-composer-surface rounded-2xl border border-border-hover/70 bg-bg-muted/70 shadow-sm transition-all dark:border-border-hover/80 dark:bg-bg-muted';
-
 export interface ChatComposerPickerOption {
   value: string;
   label: string;
