@@ -17,7 +17,6 @@ export const RELEASE_NOTES: Record<string, ReleaseNote> = {
     ],
     fixed: [
       'Primer files saved by earlier versions are added to the primer registry again.',
-      'Reopening a saved Track View reuses coverage that was already prepared, and any remaining coverage work runs one chromosome at a time at low priority and stops when you close the view.',
       'Restarting to install an update no longer counts as a crash or opens safe mode.',
       'A project file that DNAForge declines to convert automatically is reported once per launch instead of every time the project is read.',
     ],
