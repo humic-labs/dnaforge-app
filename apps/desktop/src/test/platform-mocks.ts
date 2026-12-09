@@ -33,6 +33,7 @@ import { inferCatalogFileKind } from '../shared/catalog-file-kind';
 import { isSequencePackageFileKind } from '../db/sequence-package';
 import {
   planCatalogEntityRegistration,
+  workspaceFileCatalogRegistration,
   CATALOG_ROLLBACK_RETAINED_MESSAGE,
   CATALOG_RESET_RETAINED_MESSAGE,
   type CatalogFileFingerprint,
@@ -597,22 +598,9 @@ export const browserMemoryDatabase = {
             });
         }
       }
-      const row = await browserMemoryDatabase.registerCatalogEntity({
-        type: input.entityType ?? (input.fileKind === 'folder' ? 'folder' : 'file'),
-        name: input.name ?? input.path.split('/').pop()!,
-        locator: `file://${input.path}`,
-        storageType: 'file',
-        workspaceRoot: input.workspaceRoot,
-        preserveExistingName: true,
-        metadata: {
-          ...input.metadata,
-          path: input.path,
-          relativePath: input.workspaceRoot
-            ? pathRelativeToBoundary(input.path, input.workspaceRoot)
-            : null,
-          fileKind: input.fileKind ?? 'file',
-        },
-      });
+      const row = await browserMemoryDatabase.registerCatalogEntity(
+        workspaceFileCatalogRegistration(input)
+      );
       await browserMemoryDatabase.bindCatalogEntityFile({ ...input, entityId: row.id });
       return row;
     } catch (error) {
