@@ -1,3 +1,4 @@
+import { readDelimitedRecords } from '../../shared/delimited-rows';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 
@@ -338,7 +339,7 @@ export function parseRegistrySchemaDefinition(
 
 export function parseRegistryTable(text: string, extension: string): Record<string, unknown>[] {
   if (extension === '.csv' || extension === '.tsv')
-    return parseDelimitedRows(text, extension === '.tsv' ? '\t' : ',');
+    return registryRowsByHeader(text, extension === '.tsv' ? '\t' : ',');
   const parsed: unknown =
     extension === '.jsonl'
       ? text
@@ -356,7 +357,7 @@ export function parseRegistryTable(text: string, extension: string): Record<stri
   return rows;
 }
 
-function parseDelimitedRows(text: string, delimiter: string): Record<string, unknown>[] {
+function registryRowsByHeader(text: string, delimiter: string): Record<string, unknown>[] {
   const parsed = parseRegistryDelimitedTable(text, delimiter);
   const headers = parsed.headers.map((value) => value.trim());
   if (headers.some((header) => !normalizeColumn(header)))
@@ -373,44 +374,20 @@ export function parseRegistryDelimitedTable(
   delimiter: string
 ): { headers: string[]; rows: string[][] } {
   const rows: string[][] = [];
-  let row: string[] = [];
-  let cell = '';
-  let state: 'plain' | 'quoted' | 'closed' = 'plain';
-  const finishCell = (): void => {
-    if (row.length >= 1000) throw new Error('Registry table exceeds 1000 columns.');
-    row.push(cell);
-    cell = '';
-    state = 'plain';
-  };
-  const finishRow = (): void => {
-    const explicit = row.length > 0 || cell !== '' || state === 'closed';
-    finishCell();
-    if (explicit) rows.push(row);
-    row = [];
-    if (rows.length > MAX_ROWS + 1) throw new Error('Registry table has too many rows.');
-  };
-  for (let index = 0; index < text.length; index += 1) {
-    const char = text[index];
-    if (state === 'quoted') {
-      if (char === '"') {
-        if (text[index + 1] === '"') {
-          cell += '"';
-          index += 1;
-        } else state = 'closed';
-      } else cell += char;
-    } else if (char === delimiter) finishCell();
-    else if (char === '\n' || char === '\r') {
-      if (char === '\r' && text[index + 1] === '\n') index += 1;
-      finishRow();
-    } else if (char === '"' && state === 'plain' && cell === '') state = 'quoted';
-    else {
-      if (state === 'closed' || char === '"')
-        throw new Error('Registry table has invalid CSV quoting.');
-      cell += char;
-    }
-  }
-  if (state === 'quoted') throw new Error('Registry table has an unterminated quoted cell.');
-  if (cell !== '' || row.length || state === 'closed') finishRow();
+  const error = readDelimitedRecords(
+    text,
+    delimiter,
+    (row, hasInput) => {
+      if (!hasInput && row.length === 1) return;
+      if (rows.length > MAX_ROWS) throw new Error('Registry table has too many rows.');
+      rows.push(row);
+    },
+    1000
+  );
+  if (error === 'Too many columns.') throw new Error('Registry table exceeds 1000 columns.');
+  if (error === 'Unterminated quoted field.')
+    throw new Error('Registry table has an unterminated quoted cell.');
+  if (error) throw new Error('Registry table has invalid CSV quoting.');
   const headers = rows
     .shift()
     ?.map((value, index) => (index === 0 ? value.replace(/^\uFEFF/u, '') : value));
