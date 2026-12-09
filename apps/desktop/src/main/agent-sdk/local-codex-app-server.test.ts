@@ -1048,6 +1048,146 @@ describe('runLocalCodexAppServerTurn', () => {
       expect((turnStart as { sandboxPolicy?: unknown }).sandboxPolicy).toEqual(sandboxPolicy);
     }
   );
+
+  it.each([
+    'item/tool/requestUserInput',
+    'mcpServer/elicitation/request',
+    'item/commandExecution/requestApproval',
+    'item/fileChange/requestApproval',
+    'item/permissions/requestApproval',
+  ] as const)(
+    'cleanly refuses %s on a non-interactive turn when requestUserInput is omitted',
+    async (method) => {
+      let notification: ((value: { method: string; params: unknown }) => void) | null = null;
+      let serverRequest:
+        | ((value: {
+            method: string;
+            params: unknown;
+            respond(result: unknown): void;
+            refuse(message: string): void;
+          }) => void)
+        | null = null;
+      const respond = vi.fn();
+      const refuse = vi.fn(() => {
+        notification?.({
+          method: 'item/completed',
+          params: {
+            threadId: 'thread-non-interactive',
+            turnId: 'turn-1',
+            item: { type: 'agentMessage', phase: 'final_answer', text: 'Completed.' },
+          },
+        });
+        notification?.({
+          method: 'turn/completed',
+          params: {
+            threadId: 'thread-non-interactive',
+            turn: { id: 'turn-1', status: 'completed', error: null, items: [] },
+          },
+        });
+      });
+      const transport: LocalCodexAppServerTransport = {
+        request: vi.fn(async (requestMethod) => {
+          if (requestMethod === 'thread/start') return { thread: { id: 'thread-non-interactive' } };
+          if (requestMethod === 'turn/start') {
+            queueMicrotask(() => {
+              serverRequest?.({
+                method,
+                params: {},
+                respond,
+                refuse,
+              });
+            });
+            return { turn: { id: 'turn-1' } };
+          }
+          throw new Error(`unexpected request ${requestMethod}`);
+        }),
+        onNotification(listener) {
+          notification = listener;
+        },
+        onServerRequest(listener) {
+          serverRequest = listener;
+        },
+        onExit: vi.fn(),
+        interrupt: vi.fn(),
+      };
+
+      await expect(
+        runLocalCodexAppServerTurn({
+          transport,
+          message: 'Probe turn.',
+          cwd: '/workspace',
+          conversationId: null,
+          config: {},
+          signal: new AbortController().signal,
+        })
+      ).resolves.toMatchObject({
+        ok: true,
+        text: 'Completed.',
+        threadId: 'thread-non-interactive',
+        turnId: 'turn-1',
+      });
+      expect(respond).not.toHaveBeenCalled();
+      expect(refuse).toHaveBeenCalledOnce();
+      const threadStart = vi
+        .mocked(transport.request)
+        .mock.calls.find(([requestMethod]) => requestMethod === 'thread/start')?.[1];
+      expect(threadStart).not.toHaveProperty('developerInstructions');
+    }
+  );
+
+  it('applies read-only non-approval settings for app-supervised turns', async () => {
+    let notification: ((value: { method: string; params: unknown }) => void) | null = null;
+    const transport: LocalCodexAppServerTransport = {
+      request: vi.fn(async (method) => {
+        if (method === 'thread/start') return { thread: { id: 'thread-supervised' } };
+        if (method === 'turn/start') {
+          queueMicrotask(() => {
+            notification?.({
+              method: 'turn/completed',
+              params: {
+                threadId: 'thread-supervised',
+                turn: { id: 'turn-1', status: 'completed', error: null, items: [] },
+              },
+            });
+          });
+          return { turn: { id: 'turn-1' } };
+        }
+        throw new Error(`unexpected request ${method}`);
+      }),
+      onNotification(listener) {
+        notification = listener;
+      },
+      onServerRequest: vi.fn(),
+      onExit: vi.fn(),
+      interrupt: vi.fn(),
+    };
+
+    await runLocalCodexAppServerTurn({
+      transport,
+      message: 'Summarize.',
+      cwd: '/workspace',
+      permissionMode: 'app-supervised',
+      conversationId: null,
+      config: {},
+      developerInstructions: 'Use DNAForge tools.',
+      signal: new AbortController().signal,
+    });
+
+    expect(transport.request).toHaveBeenCalledWith(
+      'thread/start',
+      expect.objectContaining({
+        approvalPolicy: 'never',
+        sandbox: 'read-only',
+        config: expect.objectContaining({ web_search: 'disabled' }),
+      })
+    );
+    expect(transport.request).toHaveBeenCalledWith(
+      'turn/start',
+      expect.objectContaining({
+        sandboxPolicy: { type: 'readOnly', networkAccess: false },
+      })
+    );
+  });
 });
 
 describe('validateLocalCodexProtocol', () => {

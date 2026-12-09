@@ -596,7 +596,8 @@ type ThreadConfig = LocalCodexThreadConfig;
 function threadPermissionParams(
   config: ThreadConfig,
   permissions: ResolvedAgentPermissions | undefined,
-  molecularTrialAuthor: true | undefined
+  molecularTrialAuthor: true | undefined,
+  appSupervised: boolean
 ): {
   config: ThreadConfig;
   approvalPolicy?: LocalCodexAskForApproval;
@@ -604,6 +605,13 @@ function threadPermissionParams(
   sandbox?: LocalCodexSandboxMode;
 } {
   if (molecularTrialAuthor) return { config, approvalPolicy: 'never', sandbox: 'read-only' };
+  if (appSupervised) {
+    return {
+      config: { ...config, web_search: 'disabled' },
+      approvalPolicy: 'never',
+      sandbox: 'read-only',
+    };
+  }
   if (!permissions) return { config, approvalPolicy: 'on-request', sandbox: 'workspace-write' };
   return {
     config: { ...config, default_permissions: codexProfile(permissions.codex) },
@@ -622,9 +630,12 @@ function turnSandboxPolicy(options: {
   cwd: string;
   writableRoots?: readonly string[];
   permissions?: ResolvedAgentPermissions;
+  permissionMode?: 'app-supervised' | 'native-cli';
   molecularTrialAuthor?: true;
 }): LocalCodexSandboxPolicy | null {
   if (options.molecularTrialAuthor) return null;
+  if (options.permissionMode === 'app-supervised')
+    return { type: 'readOnly', networkAccess: false };
   if (options.permissions && codexProfile(options.permissions.codex) !== ':workspace') return null;
   if (!options.writableRoots?.length) return null;
   return {
@@ -641,6 +652,7 @@ export async function runLocalCodexAppServerTurn(options: {
   message: string;
   cwd: string;
   writableRoots?: readonly string[];
+  permissionMode?: 'app-supervised' | 'native-cli';
   permissions?: ResolvedAgentPermissions;
   approvalMemory?: ApprovalMemory | null;
   approvalRoots?: readonly ApprovalRoot[];
@@ -653,8 +665,8 @@ export async function runLocalCodexAppServerTurn(options: {
   config: LocalCodexThreadConfig;
   requiredMcpTools?: readonly string[];
   molecularTrialAuthor?: true;
-  developerInstructions: string;
-  requestUserInput: RequestAgentUserInput;
+  developerInstructions?: string;
+  requestUserInput?: RequestAgentUserInput;
   signal: AbortSignal;
   onNotification?: (notification: { method: string; params: unknown }) => void;
 }): Promise<LocalCodexAppServerTurnResult> {
@@ -753,6 +765,10 @@ export async function runLocalCodexAppServerTurn(options: {
           return;
         }
         if (request.method === 'item/tool/requestUserInput') {
+          if (!options.requestUserInput) {
+            request.refuse('Interactive user input is unavailable for this turn.');
+            return;
+          }
           request.respond(
             await answerCodexRequestUserInput({
               params: inputParams(request.params),
@@ -764,6 +780,10 @@ export async function runLocalCodexAppServerTurn(options: {
           return;
         }
         if (request.method === 'mcpServer/elicitation/request') {
+          if (!options.requestUserInput) {
+            request.refuse('Interactive MCP elicitation is unavailable for this turn.');
+            return;
+          }
           request.respond(
             await answerCodexMcpElicitation({
               params: request.params as LocalCodexMcpServerElicitationRequestParams,
@@ -781,6 +801,10 @@ export async function runLocalCodexAppServerTurn(options: {
         ) {
           if (options.molecularTrialAuthor) {
             request.refuse('Fresh protein authors cannot request native host permissions.');
+            return;
+          }
+          if (!options.requestUserInput) {
+            request.refuse('Interactive approval requests are unavailable for this turn.');
             return;
           }
           const response = await answerCodexServerApproval({
@@ -828,8 +852,15 @@ export async function runLocalCodexAppServerTurn(options: {
       : options.config;
     const threadParams = {
       cwd: options.cwd,
-      ...threadPermissionParams(config, options.permissions, options.molecularTrialAuthor),
-      developerInstructions: options.developerInstructions,
+      ...threadPermissionParams(
+        config,
+        options.permissions,
+        options.molecularTrialAuthor,
+        options.permissionMode === 'app-supervised'
+      ),
+      ...(options.developerInstructions !== undefined
+        ? { developerInstructions: options.developerInstructions }
+        : {}),
       ...(options.model ? { model: options.model } : {}),
       ...(options.serviceTier ? { serviceTier: options.serviceTier } : {}),
       ...(options.personality ? { personality: options.personality } : {}),

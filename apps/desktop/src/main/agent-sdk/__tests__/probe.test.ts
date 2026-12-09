@@ -145,7 +145,7 @@ describe('provider permission/stop probe contract', () => {
 
   it('builds a conservative static probe matrix from detection results', () => {
     const rows = buildStaticProviderProbeMatrix(installedDetection, {
-      codexSdkVersion: '0.133.0',
+      codexSdkVersion: null,
       claudeSdkVersion: '0.3.150',
       codexCliVersion: 'codex 1.0.0',
       claudeCliVersion: 'claude 2.0.0',
@@ -156,7 +156,7 @@ describe('provider permission/stop probe contract', () => {
     expect(rows[0]).toMatchObject({
       transport: 'codex-sdk',
       releaseMode: 'dev_only',
-      sdkVersion: '0.133.0',
+      sdkVersion: null,
       cliVersion: 'codex 1.0.0',
       stop: {
         modelStream: 'supported',
@@ -182,16 +182,18 @@ describe('provider permission/stop probe contract', () => {
   });
 
   it('resolves provider SDK versions through an injectable package resolver', async () => {
+    const requestedPackages: string[] = [];
     await expect(
       getProviderSdkVersions(async (packageName) => {
-        if (packageName === '@openai/codex-sdk') return '0.133.0';
+        requestedPackages.push(packageName);
         if (packageName === '@anthropic-ai/claude-agent-sdk') return '0.3.150';
         return null;
       })
     ).resolves.toEqual({
-      codexSdkVersion: '0.133.0',
+      codexSdkVersion: null,
       claudeSdkVersion: '0.3.150',
     });
+    expect(requestedPackages).toEqual(['@anthropic-ai/claude-agent-sdk']);
   });
 
   it('owns the complete provider-version batch in the main helper lifecycle', async () => {

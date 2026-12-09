@@ -1,5 +1,5 @@
 {
-  "count": 628,
+  "count": 626,
   "packages": [
     "@ai-sdk/anthropic",
     "@ai-sdk/deepseek",
@@ -50,8 +50,6 @@
     "@lezer/yaml",
     "@marijn/find-cluster-break",
     "@nodable/entities",
-    "@openai/codex",
-    "@openai/codex-sdk",
     "@opentelemetry/api",
     "@opentelemetry/api-logs",
     "@opentelemetry/context-async-hooks",
