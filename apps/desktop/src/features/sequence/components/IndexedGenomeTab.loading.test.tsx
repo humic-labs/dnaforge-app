@@ -24,6 +24,7 @@ import {
   markRendererInteractionActivity,
   resetRendererInteractionActivityForTest,
 } from '../../../lib/renderer-interaction-activity';
+import { renderIndexedTab, resetCanvasStore } from './__tests__/indexed-genome-tab-fixture';
 import { IndexedGenomeTab } from './IndexedGenomeTab';
 import { computeLoadPhase } from './indexed-genome-load-phase';
 
@@ -227,21 +228,6 @@ function createDeferred<T>(): Deferred<T> {
   return { promise, resolve, reject };
 }
 
-function resetCanvasStore(tab: Tab): void {
-  useCanvasStore.setState({
-    panels: {
-      main: {
-        id: 'main',
-        tabs: [tab],
-        activeTabId: tab.id,
-      },
-    },
-    layout: { type: 'panel', panelId: 'main' },
-    focusedPanelId: 'main',
-    oversizeScanComplete: true,
-  });
-}
-
 function StoredIndexedGenomeTab({ entityId }: { entityId: string }) {
   const tab = useCanvasStore((state) =>
     Object.values(state.panels)
@@ -249,6 +235,11 @@ function StoredIndexedGenomeTab({ entityId }: { entityId: string }) {
       .find((candidate) => candidate.entityId === entityId)
   );
   return tab ? <IndexedGenomeTab tab={tab} /> : null;
+}
+
+function renderStoredIndexedTab(tab: Tab, entityId?: string) {
+  resetCanvasStore(tab);
+  return render(<StoredIndexedGenomeTab entityId={entityId ?? tab.entityId} />);
 }
 
 function freshIndexedTab(): Tab {
@@ -539,6 +530,10 @@ function readySessionUpdate(tabState = reopenIndexedTab().indexedGenome!) {
     },
     tabState,
   };
+}
+
+function publishReadySession(tab: Tab) {
+  act(() => emitPlatformEvent('genome:sessionUpdated', readySessionUpdate(tab.indexedGenome!)));
 }
 
 describe('computeLoadPhase', () => {
@@ -837,8 +832,7 @@ describe('IndexedGenomeTab loading screen — phase transitions', () => {
   it('shows the "Indexing" headline + caveat when sidecar is building from scratch', async () => {
     const tab = freshIndexedTab();
 
-    resetCanvasStore(tab);
-    render(<IndexedGenomeTab tab={tab} />);
+    renderIndexedTab(tab);
 
     const screenEl = await screen.findByTestId('indexed-genome-loading');
     expect(screenEl.dataset.loadPhase).toBe('indexing');
@@ -850,8 +844,7 @@ describe('IndexedGenomeTab loading screen — phase transitions', () => {
     const pending = createDeferred<GenomeSessionShell>();
     mockOpen.mockReturnValueOnce(pending.promise);
     const tab = freshIndexedTab();
-    resetCanvasStore(tab);
-    render(<IndexedGenomeTab tab={tab} />);
+    renderIndexedTab(tab);
 
     await waitFor(() => expect(mockOpen).toHaveBeenCalledOnce());
     expect(screen.getByText('Preparing index')).toBeInTheDocument();
@@ -869,8 +862,7 @@ describe('IndexedGenomeTab loading screen — phase transitions', () => {
 
   it('turns an indexed renderer selection into copy, translation, and annotation actions', async () => {
     const tab = reopenIndexedTab();
-    resetCanvasStore(tab);
-    render(<IndexedGenomeTab tab={tab} />);
+    renderIndexedTab(tab);
     await waitFor(() => expect(viewerState.props).not.toBeNull());
 
     const onContextMenu = viewerState.props?.onContextMenu as
@@ -975,8 +967,7 @@ describe('IndexedGenomeTab loading screen — phase transitions', () => {
       ...navigator,
       clipboard: { writeText },
     });
-    resetCanvasStore(tab);
-    render(<IndexedGenomeTab tab={tab} />);
+    renderIndexedTab(tab);
     await waitFor(() => expect(viewerState.props).not.toBeNull());
 
     const onContextMenu = viewerState.props?.onContextMenu as
@@ -1060,8 +1051,7 @@ describe('IndexedGenomeTab loading screen — phase transitions', () => {
     mockGetSequence.mockResolvedValue('ATG'.repeat(3));
     const writeText = vi.fn(async () => undefined);
     vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
-    resetCanvasStore(tab);
-    render(<IndexedGenomeTab tab={tab} />);
+    renderIndexedTab(tab);
     await waitFor(() => expect(viewerState.props).not.toBeNull());
 
     const openCdsMenu = () => {
@@ -1182,8 +1172,7 @@ describe('IndexedGenomeTab loading screen — phase transitions', () => {
     );
     const writeText = vi.fn(async () => undefined);
     vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
-    resetCanvasStore(tab);
-    render(<IndexedGenomeTab tab={tab} />);
+    renderIndexedTab(tab);
     await waitFor(() => expect(viewerState.props).not.toBeNull());
 
     const openTranscriptMenu = () => {
@@ -1269,8 +1258,7 @@ describe('IndexedGenomeTab loading screen — phase transitions', () => {
   it('releases the main-process session when its tab unmounts', async () => {
     const tab = freshIndexedTab();
 
-    resetCanvasStore(tab);
-    const { unmount } = render(<IndexedGenomeTab tab={tab} />);
+    const { unmount } = renderIndexedTab(tab);
     await waitFor(() => expect(mockOpen).toHaveBeenCalledOnce());
     await waitFor(() => expect(screen.getByTestId('indexed-genome-loading')).toBeInTheDocument());
 
@@ -1284,8 +1272,7 @@ describe('IndexedGenomeTab loading screen — phase transitions', () => {
     mockOpen.mockReturnValueOnce(deferred.promise);
     const tab = freshIndexedTab();
 
-    resetCanvasStore(tab);
-    const { unmount } = render(<IndexedGenomeTab tab={tab} />);
+    const { unmount } = renderIndexedTab(tab);
     await waitFor(() => expect(mockOpen).toHaveBeenCalledOnce());
     unmount();
 
@@ -1308,8 +1295,7 @@ describe('IndexedGenomeTab loading screen — phase transitions', () => {
   it('keeps one compact genome toolbar row and omits redundant controls', () => {
     const tab = freshAssemblyIndexedTab();
 
-    resetCanvasStore(tab);
-    const { unmount } = render(<IndexedGenomeTab tab={tab} />);
+    const { unmount } = renderIndexedTab(tab);
 
     const toolbar = screen.getByTestId('indexed-genome-toolbar');
     expect(toolbar).toHaveClass('items-center');
@@ -1344,8 +1330,7 @@ describe('IndexedGenomeTab loading screen — phase transitions', () => {
   it('places selected annotation details in the toolbar without adding another row', async () => {
     const tab = assemblyIndexedTab();
 
-    resetCanvasStore(tab);
-    render(<IndexedGenomeTab tab={tab} />);
+    renderIndexedTab(tab);
     await waitFor(() => expect(viewerState.props).not.toBeNull());
 
     act(() => {
@@ -1389,8 +1374,7 @@ describe('IndexedGenomeTab loading screen — phase transitions', () => {
   it('labels a single source size as bytes on disk, not genomic span', async () => {
     const tab = freshIndexedTab();
 
-    resetCanvasStore(tab);
-    render(<IndexedGenomeTab tab={tab} />);
+    renderIndexedTab(tab);
 
     await screen.findByTestId('indexed-genome-loading');
     expect(
@@ -1402,8 +1386,7 @@ describe('IndexedGenomeTab loading screen — phase transitions', () => {
   it('shows a whole-assembly genomic span instead of the anchor source file size', async () => {
     const tab = freshAssemblyIndexedTab();
 
-    resetCanvasStore(tab);
-    render(<IndexedGenomeTab tab={tab} />);
+    renderIndexedTab(tab);
 
     await screen.findByTestId('indexed-genome-loading');
     expect(
@@ -1421,8 +1404,7 @@ describe('IndexedGenomeTab loading screen — phase transitions', () => {
       unresolvedFullPreparation.promise
     );
 
-    resetCanvasStore(tab);
-    render(<IndexedGenomeTab tab={tab} />);
+    renderIndexedTab(tab);
 
     await waitFor(() =>
       expect(mockReadAssemblyAnnotationProductSetInventory.mock.calls.length).toBeGreaterThan(0)
@@ -1449,8 +1431,7 @@ describe('IndexedGenomeTab loading screen — phase transitions', () => {
     mockListHostedReferences.mockResolvedValue([grch38HostedCatalogEntry()]);
     mockInstallHostedReference.mockReturnValue(createDeferred<never>().promise);
 
-    resetCanvasStore(tab);
-    render(<IndexedGenomeTab tab={tab} />);
+    renderIndexedTab(tab);
 
     await waitFor(() =>
       expect(
@@ -1494,8 +1475,7 @@ describe('IndexedGenomeTab loading screen — phase transitions', () => {
       assemblySearchReadiness: 'pending',
     };
 
-    resetCanvasStore(tab);
-    render(<IndexedGenomeTab tab={tab} />);
+    renderIndexedTab(tab);
 
     await waitFor(() =>
       expect(
@@ -1537,8 +1517,7 @@ describe('IndexedGenomeTab loading screen — phase transitions', () => {
       tracks: [],
     }));
 
-    resetCanvasStore(tab);
-    render(<IndexedGenomeTab tab={tab} />);
+    renderIndexedTab(tab);
 
     await waitFor(() =>
       expect(
@@ -1631,8 +1610,7 @@ describe('IndexedGenomeTab loading screen — phase transitions', () => {
       assemblySearchReadiness: 'pending',
     };
 
-    resetCanvasStore(tab);
-    render(<IndexedGenomeTab tab={tab} />);
+    renderIndexedTab(tab);
 
     await screen.findByTestId('indexed-genome-viewer-mock');
     expect(useLaneContractStore.getState().lanesForOwner(tab.id)).toHaveLength(0);
@@ -1658,8 +1636,7 @@ describe('IndexedGenomeTab loading screen — phase transitions', () => {
       assemblySearchReadiness: 'pending',
     };
 
-    resetCanvasStore(tab);
-    render(<IndexedGenomeTab tab={tab} />);
+    renderIndexedTab(tab);
 
     expect(await screen.findByTestId('indexed-genome-viewer-mock')).toBeInTheDocument();
     expect(mockOpen).not.toHaveBeenCalled();
@@ -1714,8 +1691,7 @@ describe('IndexedGenomeTab loading screen — phase transitions', () => {
       })
     );
 
-    resetCanvasStore(tab);
-    render(<StoredIndexedGenomeTab entityId="assembly:grch38" />);
+    renderStoredIndexedTab(tab, 'assembly:grch38');
 
     expect(await screen.findByTestId('indexed-genome-viewer-mock')).toBeInTheDocument();
     expect(screen.getByTestId('indexed-genome-tab')).toHaveAttribute(
@@ -1751,8 +1727,7 @@ describe('IndexedGenomeTab loading screen — phase transitions', () => {
       assemblySearchReadiness: undefined,
     };
 
-    resetCanvasStore(tab);
-    render(<StoredIndexedGenomeTab entityId="assembly:grch38-test" />);
+    renderStoredIndexedTab(tab, 'assembly:grch38-test');
 
     await waitFor(() =>
       expect(
@@ -1806,8 +1781,7 @@ describe('IndexedGenomeTab loading screen — phase transitions', () => {
         : { status: 'unavailable' }
     );
 
-    resetCanvasStore(tab);
-    render(<StoredIndexedGenomeTab entityId="assembly:grch38" />);
+    renderStoredIndexedTab(tab, 'assembly:grch38');
 
     await waitFor(() => expect(mockOnReferencePreparationProgress).toHaveBeenCalledTimes(1));
     await waitFor(() =>
@@ -1853,8 +1827,7 @@ describe('IndexedGenomeTab loading screen — phase transitions', () => {
     const tab = assemblyIndexedTab();
     const upgrade = createDeferred<GenomeSessionShell>();
     mockUpgradeSessionCapabilities.mockReturnValue(upgrade.promise);
-    resetCanvasStore(tab);
-    render(<StoredIndexedGenomeTab entityId={tab.entityId} />);
+    renderStoredIndexedTab(tab);
 
     await waitForSessionSubscription();
     const initialUpdate = readySessionUpdate(tab.indexedGenome!);
@@ -1904,8 +1877,7 @@ describe('IndexedGenomeTab loading screen — phase transitions', () => {
     const tab = assemblyIndexedTab();
     const upgrade = createDeferred<GenomeSessionShell>();
     mockUpgradeSessionCapabilities.mockReturnValue(upgrade.promise);
-    resetCanvasStore(tab);
-    render(<StoredIndexedGenomeTab entityId={tab.entityId} />);
+    renderStoredIndexedTab(tab);
 
     await waitForSessionSubscription();
     const initialUpdate = readySessionUpdate(tab.indexedGenome!);
@@ -1956,8 +1928,7 @@ describe('IndexedGenomeTab loading screen — phase transitions', () => {
       assemblySearchReadiness: 'pending',
     };
     mockReadAssemblyAnnotationProductSetInventory.mockResolvedValue({ status: 'unavailable' });
-    resetCanvasStore(tab);
-    render(<IndexedGenomeTab tab={tab} />);
+    renderIndexedTab(tab);
 
     await waitForSessionSubscription();
     const openedSource = mockOpen.mock.calls.find(
@@ -2063,8 +2034,7 @@ describe('IndexedGenomeTab loading screen — phase transitions', () => {
         : { status: 'unavailable' }
     );
 
-    resetCanvasStore(tab);
-    render(<StoredIndexedGenomeTab entityId="assembly:grch38" />);
+    renderStoredIndexedTab(tab, 'assembly:grch38');
 
     await waitFor(
       () =>
@@ -2133,8 +2103,7 @@ describe('IndexedGenomeTab loading screen — phase transitions', () => {
           };
     });
 
-    resetCanvasStore(tab);
-    render(<StoredIndexedGenomeTab entityId="assembly:grch38" />);
+    renderStoredIndexedTab(tab, 'assembly:grch38');
 
     await waitFor(() => expect(mockReadTextFile).toHaveBeenCalled());
     act(() => {
@@ -2195,8 +2164,7 @@ describe('IndexedGenomeTab loading screen — phase transitions', () => {
       })
     );
 
-    resetCanvasStore(tab);
-    render(<StoredIndexedGenomeTab entityId="assembly:grch38" />);
+    renderStoredIndexedTab(tab, 'assembly:grch38');
 
     await waitFor(() =>
       expect(screen.getByTestId('indexed-genome-tab')).toHaveAttribute(
@@ -2259,8 +2227,7 @@ describe('IndexedGenomeTab loading screen — phase transitions', () => {
         })
       );
 
-      resetCanvasStore(tab);
-      render(<StoredIndexedGenomeTab entityId="assembly:grch38" />);
+      renderStoredIndexedTab(tab, 'assembly:grch38');
 
       await waitFor(() => expect(mockRetryLocalReference).toHaveBeenCalledOnce(), {
         timeout: 3_000,
@@ -2316,8 +2283,7 @@ describe('IndexedGenomeTab loading screen — phase transitions', () => {
     mockRetryLocalReference.mockRejectedValue(new Error('The prepared source identity changed.'));
     mockReadAssemblyAnnotationProductSetInventory.mockResolvedValue({ status: 'unavailable' });
 
-    resetCanvasStore(tab);
-    render(<StoredIndexedGenomeTab entityId="assembly:grch38" />);
+    renderStoredIndexedTab(tab, 'assembly:grch38');
 
     await waitFor(() =>
       expect(screen.getByTestId('indexed-genome-tab')).toHaveAttribute(
@@ -2356,8 +2322,7 @@ describe('IndexedGenomeTab loading screen — phase transitions', () => {
       })
     );
 
-    resetCanvasStore(tab);
-    render(<StoredIndexedGenomeTab entityId="assembly:grch38" />);
+    renderStoredIndexedTab(tab, 'assembly:grch38');
 
     await waitFor(() =>
       expect(
@@ -2423,13 +2388,10 @@ describe('IndexedGenomeTab loading screen — phase transitions', () => {
       })
     );
 
-    resetCanvasStore(tab);
-    render(<StoredIndexedGenomeTab entityId="assembly:grch38" />);
+    renderStoredIndexedTab(tab, 'assembly:grch38');
 
     await waitForSessionSubscription();
-    act(() => {
-      emitPlatformEvent('genome:sessionUpdated', readySessionUpdate(tab.indexedGenome!));
-    });
+    publishReadySession(tab);
     const initiallyPresentedViewer = await screen.findByTestId('indexed-genome-viewer-mock');
     await waitFor(() => expect(mockInstallHostedReference).toHaveBeenCalledTimes(1));
     await act(async () => {
@@ -2468,8 +2430,7 @@ describe('IndexedGenomeTab loading screen — phase transitions', () => {
       .mockResolvedValue([grch38HostedCatalogEntry()]);
     mockInstallHostedReference.mockResolvedValue({ status: 'ready', entry: prepared });
 
-    resetCanvasStore(tab);
-    render(<StoredIndexedGenomeTab entityId="assembly:grch38" />);
+    renderStoredIndexedTab(tab, 'assembly:grch38');
 
     await waitFor(() =>
       expect(screen.getByTestId('indexed-genome-tab')).toHaveAttribute(
@@ -2497,8 +2458,7 @@ describe('IndexedGenomeTab loading screen — phase transitions', () => {
     mockInstallHostedReference.mockResolvedValue({ status: 'ready', entry: prepared });
     mockReferenceAssetCacheRoot.mockResolvedValueOnce(null);
 
-    resetCanvasStore(tab);
-    render(<StoredIndexedGenomeTab entityId="assembly:grch38" />);
+    renderStoredIndexedTab(tab, 'assembly:grch38');
 
     await waitFor(() =>
       expect(screen.getByTestId('indexed-genome-tab')).toHaveAttribute(
@@ -2571,8 +2531,7 @@ describe('IndexedGenomeTab loading screen — phase transitions', () => {
       })
     );
 
-    resetCanvasStore(tab);
-    render(<StoredIndexedGenomeTab entityId="assembly:grch38" />);
+    renderStoredIndexedTab(tab, 'assembly:grch38');
     await waitFor(() => expect(mockInstallHostedReference).toHaveBeenCalledOnce());
 
     act(() => {
@@ -2646,8 +2605,7 @@ describe('IndexedGenomeTab loading screen — phase transitions', () => {
       })
     );
 
-    resetCanvasStore(tab);
-    render(<StoredIndexedGenomeTab entityId="assembly:grch38" />);
+    renderStoredIndexedTab(tab, 'assembly:grch38');
     await waitFor(() => expect(mockInstallHostedReference).toHaveBeenCalledTimes(1));
     expect(mockInstallHostedReference).toHaveBeenCalledWith({
       catalogId: 'grch38',
@@ -2771,8 +2729,7 @@ describe('IndexedGenomeTab loading screen — phase transitions', () => {
       })
     );
 
-    resetCanvasStore(tab);
-    render(<StoredIndexedGenomeTab entityId="assembly:grch38" />);
+    renderStoredIndexedTab(tab, 'assembly:grch38');
 
     await waitFor(() => expect(mockInstallHostedReference).toHaveBeenCalledTimes(1));
     expect(screen.getByRole('heading', { name: 'GRCh38 (human)' })).toBeVisible();
@@ -2811,8 +2768,7 @@ describe('IndexedGenomeTab loading screen — phase transitions', () => {
   it('shows an honest indeterminate progress meter that tracks the main-owned phase', async () => {
     const tab = freshIndexedTab();
 
-    resetCanvasStore(tab);
-    render(<IndexedGenomeTab tab={tab} />);
+    renderIndexedTab(tab);
 
     const progress = await screen.findByRole('progressbar', {
       name: 'Genome preparation progress',
@@ -2843,8 +2799,7 @@ describe('IndexedGenomeTab loading screen — phase transitions', () => {
   it('renders the indexed shell immediately while a manifest-less source is still indexing', async () => {
     const tab = freshIndexedTab();
 
-    resetCanvasStore(tab);
-    render(<IndexedGenomeTab tab={tab} />);
+    renderIndexedTab(tab);
 
     expect(screen.getByTestId('indexed-genome-tab')).toBeInTheDocument();
     expect(screen.getByText('chr11.gbff')).toBeInTheDocument();
@@ -2859,8 +2814,7 @@ describe('IndexedGenomeTab loading screen — phase transitions', () => {
   it('opens a main-owned genome session shell before the background indexer resolves', async () => {
     const tab = freshIndexedTab();
 
-    resetCanvasStore(tab);
-    render(<IndexedGenomeTab tab={tab} />);
+    renderIndexedTab(tab);
 
     await waitFor(() => {
       expect(mockOpen).toHaveBeenCalledWith({
@@ -2887,8 +2841,7 @@ describe('IndexedGenomeTab loading screen — phase transitions', () => {
   it('lets a main-owned session update install the ready manifest without renderer indexing', async () => {
     const tab = freshIndexedTab();
 
-    resetCanvasStore(tab);
-    render(<IndexedGenomeTab tab={tab} />);
+    renderIndexedTab(tab);
 
     await waitFor(() => {
       expect(mockOpen).toHaveBeenCalled();
@@ -2941,8 +2894,7 @@ describe('IndexedGenomeTab loading screen — phase transitions', () => {
     const tab = reopenIndexedTab();
     const terminalUpdate = readySessionUpdate(tab.indexedGenome!);
 
-    resetCanvasStore(tab);
-    render(<StoredIndexedGenomeTab entityId={tab.entityId} />);
+    renderStoredIndexedTab(tab);
     await waitForSessionSubscription();
     act(() => {
       emitPlatformEvent('genome:sessionUpdated', terminalUpdate);
@@ -2980,8 +2932,7 @@ describe('IndexedGenomeTab loading screen — phase transitions', () => {
       assemblyAnnotationProductsReadiness: 'pending',
       assemblySearchReadiness: 'pending',
     };
-    resetCanvasStore(tab);
-    render(<StoredIndexedGenomeTab entityId={tab.entityId} />);
+    renderStoredIndexedTab(tab);
 
     await waitForSessionSubscription();
     const openSource = mockOpen.mock.calls.find(
@@ -3028,13 +2979,10 @@ describe('IndexedGenomeTab loading screen — phase transitions', () => {
   it('delegates optional V4 reads to the viewer without starting whole-assembly STEP0 work', async () => {
     const tab = assemblyIndexedTab();
 
-    resetCanvasStore(tab);
-    render(<IndexedGenomeTab tab={tab} />);
+    renderIndexedTab(tab);
 
     await waitForSessionSubscription();
-    act(() => {
-      emitPlatformEvent('genome:sessionUpdated', readySessionUpdate(tab.indexedGenome!));
-    });
+    publishReadySession(tab);
 
     await screen.findByTestId('indexed-genome-viewer-mock');
 
@@ -3053,12 +3001,9 @@ describe('IndexedGenomeTab loading screen — phase transitions', () => {
   it('does not parse or publish STEP0 features while the viewer owns the prepacked scene', async () => {
     const tab = assemblyIndexedTab();
 
-    resetCanvasStore(tab);
-    render(<IndexedGenomeTab tab={tab} />);
+    renderIndexedTab(tab);
     await waitForSessionSubscription();
-    act(() => {
-      emitPlatformEvent('genome:sessionUpdated', readySessionUpdate(tab.indexedGenome!));
-    });
+    publishReadySession(tab);
 
     await screen.findByTestId('indexed-genome-viewer-mock');
     expect(mockReadAssemblyAnnotationScene).not.toHaveBeenCalled();
@@ -3080,12 +3025,9 @@ describe('IndexedGenomeTab loading screen — phase transitions', () => {
     mockHasPreparedPrepackedScene.mockReturnValue(true);
     const tab = assemblyIndexedTab();
 
-    resetCanvasStore(tab);
-    render(<IndexedGenomeTab tab={tab} />);
+    renderIndexedTab(tab);
     await waitForSessionSubscription();
-    act(() => {
-      emitPlatformEvent('genome:sessionUpdated', readySessionUpdate(tab.indexedGenome!));
-    });
+    publishReadySession(tab);
 
     await screen.findByTestId('indexed-genome-viewer-mock');
     expect(mockReadAssemblyAnnotationScene).not.toHaveBeenCalled();
@@ -3102,8 +3044,7 @@ describe('IndexedGenomeTab loading screen — phase transitions', () => {
     const openDeferred = createDeferred<Awaited<ReturnType<typeof mockOpen>>>();
     mockOpen.mockReturnValueOnce(openDeferred.promise);
 
-    resetCanvasStore(tab);
-    render(<IndexedGenomeTab tab={tab} />);
+    renderIndexedTab(tab);
 
     await waitFor(() => {
       expect(mockOn).toHaveBeenCalledWith('genome:sessionUpdated', expect.any(Function));
@@ -3159,8 +3100,7 @@ describe('IndexedGenomeTab loading screen — phase transitions', () => {
       readySessionUpdate(reopenIndexedTab().indexedGenome!).shell
     );
 
-    resetCanvasStore(tab);
-    render(<IndexedGenomeTab tab={tab} />);
+    renderIndexedTab(tab);
 
     await waitFor(() => {
       expect(mockOpen).toHaveBeenCalled();
@@ -3187,8 +3127,7 @@ describe('IndexedGenomeTab loading screen — phase transitions', () => {
     const terminalShell = createDeferred<GenomeSessionShell>();
     mockGetSession.mockReturnValueOnce(terminalShell.promise);
 
-    resetCanvasStore(tab);
-    render(<IndexedGenomeTab tab={tab} />);
+    renderIndexedTab(tab);
 
     const loading = await screen.findByTestId('indexed-genome-loading');
     expect(loading).toHaveAttribute('data-load-phase', 'indexing');
@@ -3241,8 +3180,7 @@ describe('IndexedGenomeTab loading screen — phase transitions', () => {
       ],
     });
 
-    resetCanvasStore(tab);
-    render(<IndexedGenomeTab tab={tab} />);
+    renderIndexedTab(tab);
 
     await waitFor(() => {
       expect(mockGetSession).toHaveBeenCalledWith('session-chr11');
@@ -3265,8 +3203,7 @@ describe('IndexedGenomeTab loading screen — phase transitions', () => {
   it('shows the "Opening" headline (no indexing caveat) when the manifest is cached', async () => {
     const tab = reopenIndexedTab();
 
-    resetCanvasStore(tab);
-    render(<IndexedGenomeTab tab={tab} />);
+    renderIndexedTab(tab);
 
     const screenEl = await screen.findByTestId('indexed-genome-loading');
     expect(screenEl.dataset.loadPhase).toBe('opening');
@@ -3288,8 +3225,7 @@ describe('IndexedGenomeTab loading screen — phase transitions', () => {
     const tab = reopenIndexedTab();
     mockInit.mockRejectedValue(new Error('ENOENT: stale cached index'));
 
-    resetCanvasStore(tab);
-    render(<IndexedGenomeTab tab={tab} />);
+    renderIndexedTab(tab);
 
     await waitForSessionSubscription();
 
@@ -3348,9 +3284,7 @@ describe('IndexedGenomeTab loading screen — phase transitions', () => {
       expect(stored?.indexedGenome?.manifest).toBeUndefined();
     });
 
-    act(() => {
-      emitPlatformEvent('genome:sessionUpdated', readySessionUpdate(tab.indexedGenome!));
-    });
+    publishReadySession(tab);
 
     await waitFor(() => {
       expect(screen.queryByTestId('indexed-genome-loading')).not.toBeInTheDocument();
@@ -3369,13 +3303,10 @@ describe('IndexedGenomeTab loading screen — phase transitions', () => {
   it('flips to "Loading" once prepare is done but viewer is still fetching data', async () => {
     const tab = reopenIndexedTab();
 
-    resetCanvasStore(tab);
-    render(<IndexedGenomeTab tab={tab} />);
+    renderIndexedTab(tab);
 
     await waitForSessionSubscription();
-    act(() => {
-      emitPlatformEvent('genome:sessionUpdated', readySessionUpdate(tab.indexedGenome!));
-    });
+    publishReadySession(tab);
 
     await waitFor(() => {
       expect(screen.queryByTestId('indexed-genome-loading')).not.toBeInTheDocument();
@@ -3387,13 +3318,10 @@ describe('IndexedGenomeTab loading screen — phase transitions', () => {
     const tab = reopenIndexedTab();
     viewerState.autoReady = false;
 
-    resetCanvasStore(tab);
-    render(<IndexedGenomeTab tab={tab} />);
+    renderIndexedTab(tab);
 
     await waitForSessionSubscription();
-    act(() => {
-      emitPlatformEvent('genome:sessionUpdated', readySessionUpdate(tab.indexedGenome!));
-    });
+    publishReadySession(tab);
     await waitFor(() => expect(viewerState.props).not.toBeNull());
 
     act(() => {
@@ -3418,13 +3346,10 @@ describe('IndexedGenomeTab loading screen — phase transitions', () => {
     const tab = reopenIndexedTab();
     viewerState.autoReady = false;
 
-    resetCanvasStore(tab);
-    render(<IndexedGenomeTab tab={tab} />);
+    renderIndexedTab(tab);
 
     await waitForSessionSubscription();
-    act(() => {
-      emitPlatformEvent('genome:sessionUpdated', readySessionUpdate(tab.indexedGenome!));
-    });
+    publishReadySession(tab);
     await waitFor(() => expect(viewerState.props).not.toBeNull());
     act(() => {
       (
@@ -3458,13 +3383,10 @@ describe('IndexedGenomeTab loading screen — phase transitions', () => {
   it('commits the position controls to the real viewer viewport', async () => {
     const tab = reopenIndexedTab();
 
-    resetCanvasStore(tab);
-    render(<IndexedGenomeTab tab={tab} />);
+    renderIndexedTab(tab);
 
     await waitForSessionSubscription();
-    act(() => {
-      emitPlatformEvent('genome:sessionUpdated', readySessionUpdate(tab.indexedGenome!));
-    });
+    publishReadySession(tab);
 
     await waitFor(() => {
       expect(viewerState.props).not.toBeNull();
@@ -3506,12 +3428,9 @@ describe('IndexedGenomeTab loading screen — phase transitions', () => {
     'keeps the selected window when jumping to or beyond the last coordinate (%s)',
     async (input) => {
       const tab = reopenIndexedTab();
-      resetCanvasStore(tab);
-      render(<IndexedGenomeTab tab={tab} />);
+      renderIndexedTab(tab);
       await waitForSessionSubscription();
-      act(() => {
-        emitPlatformEvent('genome:sessionUpdated', readySessionUpdate(tab.indexedGenome!));
-      });
+      publishReadySession(tab);
 
       const windowSize = screen.getByLabelText('Window size');
       await waitFor(() => expect(windowSize).toBeEnabled());
@@ -3534,8 +3453,7 @@ describe('IndexedGenomeTab loading screen — phase transitions', () => {
     const tab = reopenIndexedTab();
     const indexedGenome = tab.indexedGenome;
     if (!indexedGenome) throw new Error('The indexed tab fixture has no admitted source');
-    resetCanvasStore(tab);
-    const view = render(<IndexedGenomeTab tab={tab} />);
+    const view = renderIndexedTab(tab);
     await waitForSessionSubscription();
     act(() => {
       emitPlatformEvent('genome:sessionUpdated', readySessionUpdate(indexedGenome));
@@ -3596,10 +3514,9 @@ describe('IndexedGenomeTab loading screen — phase transitions', () => {
         indexedViewportCommand: { id: 3131, chrom: 'chr11', start0: 100_000, end0: 102_000 },
       },
     };
-    resetCanvasStore(tab);
-    render(<IndexedGenomeTab tab={tab} />);
+    renderIndexedTab(tab);
     await waitForSessionSubscription();
-    act(() => emitPlatformEvent('genome:sessionUpdated', readySessionUpdate(tab.indexedGenome!)));
+    publishReadySession(tab);
 
     type ViewerCommand = { id: number; start: number; end: number };
     const readCommand = () => viewerState.props?.targetViewport as ViewerCommand | null;
@@ -3649,13 +3566,10 @@ describe('IndexedGenomeTab loading screen — phase transitions', () => {
           },
         },
       };
-      resetCanvasStore(tab);
-      render(<IndexedGenomeTab tab={tab} />);
+      renderIndexedTab(tab);
 
       await waitForSessionSubscription();
-      act(() => {
-        emitPlatformEvent('genome:sessionUpdated', readySessionUpdate(tab.indexedGenome!));
-      });
+      publishReadySession(tab);
       await waitFor(() => {
         expect(viewerState.props?.targetViewport).toMatchObject({
           id: expect.any(Number),
@@ -3720,10 +3634,9 @@ describe('IndexedGenomeTab loading screen — phase transitions', () => {
       ...assemblyIndexedTab(),
       viewState: { indexedViewportCommand: { id: 8484, chrom: 'chr11', start0, end0 } },
     };
-    resetCanvasStore(tab);
-    render(<IndexedGenomeTab tab={tab} />);
+    renderIndexedTab(tab);
     await waitForSessionSubscription();
-    act(() => emitPlatformEvent('genome:sessionUpdated', readySessionUpdate(tab.indexedGenome!)));
+    publishReadySession(tab);
     await waitFor(() =>
       expect(viewerState.props?.targetViewport).toMatchObject({ start: start0, end: end0 })
     );
@@ -3762,10 +3675,9 @@ describe('IndexedGenomeTab loading screen — phase transitions', () => {
 
   it('lets drawing finish before saving the settled viewport and flushes on page hide', async () => {
     const tab = assemblyIndexedTab();
-    resetCanvasStore(tab);
-    render(<IndexedGenomeTab tab={tab} />);
+    renderIndexedTab(tab);
     await waitForSessionSubscription();
-    act(() => emitPlatformEvent('genome:sessionUpdated', readySessionUpdate(tab.indexedGenome!)));
+    publishReadySession(tab);
     await waitFor(() => expect(viewerState.props).not.toBeNull());
     act(() => window.dispatchEvent(new Event('pagehide')));
 
@@ -3812,10 +3724,9 @@ describe('IndexedGenomeTab loading screen — phase transitions', () => {
 
   it('keeps the settled viewport out of the canvas store while the camera is still moving', async () => {
     const tab = assemblyIndexedTab();
-    resetCanvasStore(tab);
-    render(<IndexedGenomeTab tab={tab} />);
+    renderIndexedTab(tab);
     await waitForSessionSubscription();
-    act(() => emitPlatformEvent('genome:sessionUpdated', readySessionUpdate(tab.indexedGenome!)));
+    publishReadySession(tab);
     await waitFor(() => expect(viewerState.props).not.toBeNull());
     act(() => window.dispatchEvent(new Event('pagehide')));
 
@@ -3871,10 +3782,9 @@ describe('IndexedGenomeTab loading screen — phase transitions', () => {
 
   it('captures the current camera before deferred viewport publication', async () => {
     const tab = assemblyIndexedTab();
-    resetCanvasStore(tab);
-    render(<StoredIndexedGenomeTab entityId={tab.entityId} />);
+    renderStoredIndexedTab(tab);
     await waitForSessionSubscription();
-    act(() => emitPlatformEvent('genome:sessionUpdated', readySessionUpdate(tab.indexedGenome!)));
+    publishReadySession(tab);
     await waitFor(() => expect(viewerState.props).not.toBeNull());
     act(() => {
       (viewerState.props?.onVisibleAnnotationTypesChange as (types: Set<string>) => void)(
@@ -3919,10 +3829,9 @@ describe('IndexedGenomeTab loading screen — phase transitions', () => {
           },
         },
       };
-      resetCanvasStore(tab);
-      render(<IndexedGenomeTab tab={tab} />);
+      renderIndexedTab(tab);
       await waitForSessionSubscription();
-      act(() => emitPlatformEvent('genome:sessionUpdated', readySessionUpdate(tab.indexedGenome!)));
+      publishReadySession(tab);
       await waitFor(() => expect(viewerState.props).not.toBeNull());
       const exact = { start: 1_950_303_672, end: 1_950_305_675 };
       const noise = direction * 2 ** -22;
@@ -4102,10 +4011,9 @@ describe('IndexedGenomeTab loading screen — phase transitions', () => {
         indexedGenomeViewRestoreCommand: command,
       },
     };
-    resetCanvasStore(tab);
-    const ui = render(<IndexedGenomeTab tab={tab} />);
+    const ui = renderIndexedTab(tab);
     await waitForSessionSubscription();
-    act(() => emitPlatformEvent('genome:sessionUpdated', readySessionUpdate(tab.indexedGenome!)));
+    publishReadySession(tab);
     await waitFor(() =>
       expect(viewerState.props?.targetViewport).toMatchObject({ start: 200_000, end: 203_000 })
     );
@@ -4151,13 +4059,10 @@ describe('IndexedGenomeTab loading screen — phase transitions', () => {
         },
       },
     };
-    resetCanvasStore(tab);
-    render(<IndexedGenomeTab tab={tab} />);
+    renderIndexedTab(tab);
 
     await waitForSessionSubscription();
-    act(() => {
-      emitPlatformEvent('genome:sessionUpdated', readySessionUpdate(tab.indexedGenome!));
-    });
+    publishReadySession(tab);
 
     await waitFor(() => {
       expect(viewerState.props?.targetViewport).toMatchObject({
@@ -4172,13 +4077,10 @@ describe('IndexedGenomeTab loading screen — phase transitions', () => {
   it('keeps the viewer mounted while surfacing request-time track errors', async () => {
     const tab = reopenIndexedTab();
 
-    resetCanvasStore(tab);
-    render(<IndexedGenomeTab tab={tab} />);
+    renderIndexedTab(tab);
 
     await waitForSessionSubscription();
-    act(() => {
-      emitPlatformEvent('genome:sessionUpdated', readySessionUpdate(tab.indexedGenome!));
-    });
+    publishReadySession(tab);
 
     await waitFor(() => {
       expect(viewerState.props).not.toBeNull();
@@ -4209,13 +4111,10 @@ describe('IndexedGenomeTab loading screen — phase transitions', () => {
   it('keeps the coordinate viewer mounted and retains an annotation error across session updates', async () => {
     const tab = assemblyIndexedTab();
 
-    resetCanvasStore(tab);
-    render(<IndexedGenomeTab tab={tab} />);
+    renderIndexedTab(tab);
 
     await waitForSessionSubscription();
-    act(() => {
-      emitPlatformEvent('genome:sessionUpdated', readySessionUpdate(tab.indexedGenome!));
-    });
+    publishReadySession(tab);
     await waitFor(() => expect(viewerState.props).not.toBeNull());
 
     act(() => {
@@ -4236,9 +4135,7 @@ describe('IndexedGenomeTab loading screen — phase transitions', () => {
       )
     );
     expect(screen.getByTestId('indexed-genome-viewer-mock')).toBeInTheDocument();
-    act(() => {
-      emitPlatformEvent('genome:sessionUpdated', readySessionUpdate(tab.indexedGenome!));
-    });
+    publishReadySession(tab);
     expect(
       screen.getByTestId('indexed-genome-tab'),
       'a normal main-process session update must not erase a renderer-load failure'
@@ -4252,8 +4149,7 @@ describe('IndexedGenomeTab loading screen — phase transitions', () => {
   it('surfaces a sidecar build error in the error phase', async () => {
     const tab = freshIndexedTab();
 
-    resetCanvasStore(tab);
-    render(<IndexedGenomeTab tab={tab} />);
+    renderIndexedTab(tab);
 
     await waitForSessionSubscription();
     act(() => {
@@ -4301,12 +4197,9 @@ describe('IndexedGenomeTab loading screen — phase transitions', () => {
   });
   it('does not demote a ready current session when a delayed preparing event arrives', async () => {
     const tab = reopenIndexedTab();
-    resetCanvasStore(tab);
-    render(<IndexedGenomeTab tab={tab} />);
+    renderIndexedTab(tab);
     await waitForSessionSubscription();
-    act(() => {
-      emitPlatformEvent('genome:sessionUpdated', readySessionUpdate(tab.indexedGenome!));
-    });
+    publishReadySession(tab);
     await waitFor(() =>
       expect(screen.queryByTestId('indexed-genome-loading')).not.toBeInTheDocument()
     );
