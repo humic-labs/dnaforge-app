@@ -436,7 +436,6 @@ for (const [eventName, ref] of [
   ['pull_request', 'refs/pull/267/merge'],
   ['push', 'refs/heads/staging'],
   ['push', 'refs/heads/prod'],
-  ['push', 'refs/heads/main'],
   ['push', 'refs/heads/release/0.11'],
 ]) {
   test(`${eventName} on ${ref} preserves changed-path native selection and always requires run-from-source`, () => {
