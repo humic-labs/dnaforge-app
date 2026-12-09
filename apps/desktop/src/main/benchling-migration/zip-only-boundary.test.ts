@@ -26,6 +26,7 @@ const rendererCallableSurface = [
   'src/platform/browser-mock-benchling-migration.ts',
   'src/preload/index.ts',
   'src/preload/index.d.ts',
+  'src/shared/electron-api.ts',
 ] as const;
 
 const retiredBridgeChannels = [

@@ -1,4 +1,4 @@
-import type { ElectronAPI } from '../preload/index.d';
+import type { ElectronAPI } from './electron-api';
 import type { ClientOptions } from './ipc-contract';
 import type { AnyContractGroup, ClientOf, ForwardTarget } from './ipc/contract';
 import { molecularCatalogContract } from './ipc/molecular-catalog.contract';
