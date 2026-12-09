@@ -1,3 +1,4 @@
+import { forEachAtFixedConcurrency } from '../../shared/bounded-concurrency';
 import { createHash } from 'node:crypto';
 import { basename, extname, resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
@@ -1703,23 +1704,6 @@ function externalSupplementalManifest(
         })),
     ],
   };
-}
-
-async function forEachAtFixedConcurrency<T>(
-  items: readonly T[],
-  concurrency: number,
-  worker: (item: T) => Promise<void>
-): Promise<void> {
-  let nextIndex = 0;
-  async function runWorker(): Promise<void> {
-    for (;;) {
-      const index = nextIndex;
-      nextIndex += 1;
-      if (index >= items.length) return;
-      await worker(items[index]);
-    }
-  }
-  await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, () => runWorker()));
 }
 
 type SupplementalRawReference = Readonly<{
