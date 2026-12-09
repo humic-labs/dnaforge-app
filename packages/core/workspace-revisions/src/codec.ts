@@ -1,3 +1,4 @@
+import type { RadixNodeWrite } from './radix-types';
 import {
   deterministicCompare,
   hasExactKeys,
@@ -65,46 +66,30 @@ export type {
 
 export function exportCanonicalClosure(graph: RevisionGraph): CanonicalGraphBundle {
   const data = requireGraphData(graph);
-  const records: OpaqueCanonicalRecord[] = [];
-  for (const state of data.resourceStates.values()) {
-    records.push({ kind: 'resource-state', id: state.hash, canonicalJson: state.canonicalJson });
+  const records = new Map<string, OpaqueCanonicalRecord>();
+  const seenIndexNodes = new Set<RadixNodeWrite['id']>();
+  function add(kind: OpaqueCanonicalRecord['kind'], id: string, canonicalJson: string): void {
+    records.set(`${kind}:${id}`, { kind, id, canonicalJson });
   }
-  for (const revision of data.resourceRevisions.values()) {
-    records.push({
-      kind: 'resource-revision',
-      id: revision.view.id,
-      canonicalJson: revision.canonicalJson,
-    });
-  }
+
+  for (const state of data.resourceStates.values())
+    add('resource-state', state.hash, state.canonicalJson);
+  for (const revision of data.resourceRevisions.values())
+    add('resource-revision', revision.view.id, revision.canonicalJson);
   for (const version of data.workspaceVersions.values()) {
-    for (const write of immutableWorkspaceIndexClosure(version.indexes)) {
-      records.push({ kind: write.kind, id: write.id, canonicalJson: write.canonicalJson });
+    for (const write of immutableWorkspaceIndexClosure(version.indexes, seenIndexNodes)) {
+      add(write.kind, write.id, write.canonicalJson);
     }
-    records.push({
-      kind: 'workspace-version',
-      id: version.view.id,
-      canonicalJson: version.canonicalJson,
-    });
+    add('workspace-version', version.view.id, version.canonicalJson);
   }
-  for (const receipt of data.operationReceipts.values()) {
-    const replayWrites =
-      receipt.replay.outcome === 'changed'
-        ? receipt.replay.publication.recordWrites
-        : receipt.replay.recordWrites;
-    for (const write of replayWrites) {
-      records.push({ kind: write.kind, id: write.id, canonicalJson: write.canonicalJson });
-    }
+  for (const { replay } of data.operationReceipts.values()) {
+    const writes =
+      replay.outcome === 'changed' ? replay.publication.recordWrites : replay.recordWrites;
+    for (const write of writes) add(write.kind, write.id, write.canonicalJson);
   }
-  for (const candidate of data.recoveryCandidates.values()) {
-    records.push({
-      kind: 'recovery-candidate',
-      id: candidate.view.id,
-      canonicalJson: candidate.canonicalJson,
-    });
-  }
-  const uniqueRecords = [
-    ...new Map(records.map((record) => [`${record.kind}:${record.id}`, record])).values(),
-  ];
+  for (const candidate of data.recoveryCandidates.values())
+    add('recovery-candidate', candidate.view.id, candidate.canonicalJson);
+  const uniqueRecords = [...records.values()];
   uniqueRecords.sort((left, right) => {
     const kindOrder = deterministicCompare(left.kind, right.kind);
     return kindOrder === 0 ? deterministicCompare(left.id, right.id) : kindOrder;

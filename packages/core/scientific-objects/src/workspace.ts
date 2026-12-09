@@ -13,13 +13,13 @@ import {
   type ResourceRevisionId,
   type ResourceState,
   type Result,
+  workspaceIdOf,
   type RevisionGraph,
   type WorkspaceMutation,
   type WorkspacePath,
   type WorkspaceResourceSlotView,
   type WorkspaceVersionId,
 } from '@waypoint/workspace-revisions';
-import { exportCanonicalClosure } from '@waypoint/workspace-revisions/codec';
 import {
   defineScientificFile,
   type ScientificFileContent,
@@ -185,7 +185,7 @@ export function compileScientificWorkspace(input: {
   const native = entries.some((entry) => Object.hasOwn(entry, 'representation'));
   const map: ScientificIdentityMap = {
     formatVersion: native ? 2 : 1,
-    workspaceId: exportCanonicalClosure(input.graph).workspaceId,
+    workspaceId: workspaceIdOf(input.graph),
     entries: entries.map((entry) => ({
       resourceId: entry.resourceId,
       path: entry.path,
