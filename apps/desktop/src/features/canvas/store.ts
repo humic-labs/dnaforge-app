@@ -189,6 +189,47 @@ export function isLegacyChatConversationId(conversationId: string): boolean {
   return LEGACY_CHAT_CONVERSATION_IDS.has(conversationId);
 }
 
+type ChatTabLocation = { panelId: string; tabId: string; tab: Tab };
+
+function* firstChatInEachPanel(
+  state: CanvasState,
+  panelIds: Iterable<string>
+): Generator<ChatTabLocation, undefined> {
+  for (const panelId of panelIds) {
+    const tab = state.panels[panelId]?.tabs.find((entry) => entry.type === 'chat');
+    if (tab) yield { panelId, tabId: tab.id, tab };
+  }
+}
+
+function activateChat(
+  state: CanvasActions,
+  { panelId, tabId }: { panelId: string; tabId: string },
+  conversationId: string,
+  isNew = false
+) {
+  state.focusPanel(panelId);
+  state.setActiveTab(panelId, tabId);
+  return { tabId, conversationId, isNew };
+}
+
+function changeConversation(
+  state: CanvasActions,
+  { panelId, tabId }: { panelId: string; tabId: string },
+  conversationId: string,
+  label?: string
+) {
+  state.retargetTab(
+    panelId,
+    tabId,
+    { type: 'chat', entityId: conversationId },
+    { label: label || 'New Chat' }
+  );
+}
+
+function createChat(state: CanvasActions, panelId: string, conversationId: string) {
+  return state.openTab(panelId, { type: 'chat', entityId: conversationId, label: 'New Chat' });
+}
+
 function promoteOpenTab(
   getState: () => {
     findTab: (type: TabType, entityId: string) => { panelId: string; tabId: string } | null;
@@ -293,26 +334,31 @@ function isLegacyReferenceLibraryTab(tab: PersistedTab): tab is LegacyReferenceL
   return tab.type === 'reference-library';
 }
 
-function removeLegacyReferenceLibraryTabs(state: CanvasState): CanvasState {
+function projectPanelTabs(state: CanvasState, project: (tab: Tab) => Tab | null): CanvasState {
   const panels = Object.fromEntries(
-    Object.entries(state.panels).map(([panelId, panel]) => {
-      const tabs = (panel.tabs as PersistedTab[]).filter(
-        (tab): tab is Tab => !isLegacyReferenceLibraryTab(tab)
-      );
+    Object.entries(state.panels).map(([id, panel]) => {
+      const tabs: Tab[] = [];
+      let activeSurvives = false;
+      panel.tabs.forEach((tab) => {
+        const kept = project(tab);
+        if (kept) {
+          tabs.push(kept);
+          if (panel.activeTabId && kept.id === panel.activeTabId) activeSurvives = true;
+        }
+      });
       return [
-        panelId,
-        {
-          ...panel,
-          tabs,
-          activeTabId:
-            panel.activeTabId && tabs.some((tab) => tab.id === panel.activeTabId)
-              ? panel.activeTabId
-              : (tabs[0]?.id ?? null),
-        },
+        id,
+        { ...panel, tabs, activeTabId: activeSurvives ? panel.activeTabId : (tabs[0]?.id ?? null) },
       ];
     })
   );
-  return repairLayoutForPanels({ ...state, panels });
+  return { ...state, panels };
+}
+
+function removeLegacyReferenceLibraryTabs(state: CanvasState): CanvasState {
+  return repairLayoutForPanels(
+    projectPanelTabs(state, (tab) => (isLegacyReferenceLibraryTab(tab) ? null : tab))
+  );
 }
 
 function createDesignTabFromAssemblyTab(tab: LegacyAssemblyPanelTab): Tab {
@@ -324,30 +370,6 @@ function createDesignTabFromAssemblyTab(tab: LegacyAssemblyPanelTab): Tab {
     label: rawLabel.replace(/^Assembly:\s*/i, '') || 'Design',
     viewState: tab.viewState,
   };
-}
-
-function repairLegacyChatConversationTabs(state: CanvasState): CanvasState {
-  let changed = false;
-  const panels: Record<string, PanelState> = {};
-
-  for (const [panelId, panel] of Object.entries(state.panels)) {
-    let panelChanged = false;
-    const tabs = panel.tabs.map((tab) => {
-      if (tab.type !== 'chat' || !isLegacyChatConversationId(tab.entityId)) {
-        return tab;
-      }
-      changed = true;
-      panelChanged = true;
-      return {
-        ...tab,
-        entityId: generateId(),
-        label: tab.label || 'New Chat',
-      };
-    });
-    panels[panelId] = panelChanged ? { ...panel, tabs } : panel;
-  }
-
-  return changed ? { ...state, panels } : state;
 }
 
 function repairLayoutForPanels(state: CanvasState): CanvasState {
@@ -391,90 +413,76 @@ type LegacyDraftTab = Tab & {
   proteinDraft?: { workspaceRoot: string; destinationPath: string };
 };
 
-function repairArtifactDocumentTabs(state: CanvasState): CanvasState {
-  const panels = Object.fromEntries(
-    Object.entries(state.panels).map(([panelId, panel]) => {
-      const tabs = panel.tabs.flatMap((candidate): Tab[] => {
-        const tab = candidate as LegacyDraftTab;
-        if (isEphemeralArtifactDraft(tab) || tab.proteinDraft || tab.openingTrackViewPath)
-          return [];
-        if (!tab.primerDraft) return [tab];
-        const { primerDraft, proteinDraft: _proteinDraft, ...current } = tab;
-        if (!primerDraft.artifactPath) return [];
-        return [
-          {
-            ...current,
-            artifactDocument: {
-              kind: 'primer',
-              persistence: 'persisted',
-              workspaceRoot: primerDraft.workspaceRoot,
-              destinationPath: primerDraft.destinationPath,
-              artifactPath: primerDraft.artifactPath,
-              ...(primerDraft.orderType ? { orderType: primerDraft.orderType } : {}),
-            },
-          },
-        ];
-      });
-      return [
-        panelId,
-        {
-          ...panel,
-          tabs,
-          activeTabId:
-            panel.activeTabId && tabs.some((tab) => tab.id === panel.activeTabId)
-              ? panel.activeTabId
-              : (tabs[0]?.id ?? null),
-        },
-      ];
-    })
-  );
-  return repairLayoutForPanels({ ...state, panels });
+function restoreArtifactTab(candidate: Tab): Tab | null {
+  const tab = candidate as LegacyDraftTab;
+  if (isEphemeralArtifactDraft(tab) || tab.proteinDraft || tab.openingTrackViewPath) return null;
+  if (!tab.primerDraft) return tab;
+  const { primerDraft, proteinDraft: _proteinDraft, ...current } = tab;
+  if (!primerDraft.artifactPath) return null;
+  return {
+    ...current,
+    artifactDocument: {
+      kind: 'primer',
+      persistence: 'persisted',
+      workspaceRoot: primerDraft.workspaceRoot,
+      destinationPath: primerDraft.destinationPath,
+      artifactPath: primerDraft.artifactPath,
+      ...(primerDraft.orderType ? { orderType: primerDraft.orderType } : {}),
+    },
+  };
+}
+
+function restoreCanvasTabs(state: CanvasState): CanvasState {
+  const restored = projectPanelTabs(state, (tab) => {
+    if (tab.type === 'chat' && isLegacyChatConversationId(tab.entityId)) {
+      return restoreArtifactTab({ ...tab, entityId: generateId(), label: tab.label || 'New Chat' });
+    }
+    return restoreArtifactTab(tab);
+  });
+  return repairLayoutForPanels(restored);
+}
+
+function persistedTab({ assemblyEditDesignId: _editMode, ...entry }: Tab): Tab {
+  const { structureRenderError: _renderError, ...tab } = entry;
+  if (tab.type !== 'structure') return tab;
+  const attrs = tab.initialStructureAttrs;
+  if (attrs?.molecularDocumentPath)
+    return {
+      ...tab,
+      initialStructureAttrs: {
+        source: 'file' as const,
+        sourceId: '',
+        label: attrs.label,
+        molecularDocumentId: attrs.molecularDocumentId,
+        molecularDocumentPath: attrs.molecularDocumentPath,
+        molecularDocumentRevision: attrs.molecularDocumentRevision,
+        molecularDocumentSavedReferenceId: attrs.molecularDocumentSavedReferenceId,
+      },
+    };
+  if (!tab.entityId.startsWith('saved-view:')) return tab;
+  if (tab.molecularViewReferenceId && attrs) {
+    const { sourceId: _coordinates, ...workingAttrs } = attrs;
+    return { ...tab, initialStructureAttrs: workingAttrs };
+  }
+  const { initialStructureAttrs: _savedViewPayload, ...lightweightTab } = tab;
+  return lightweightTab;
 }
 
 export function partializeCanvasState(
   state: CanvasState & CanvasActions
 ): Pick<CanvasState, 'panels' | 'layout' | 'focusedPanelId'> &
   Partial<Pick<CanvasState, 'recentlyClosed'>> {
-  const durable = repairArtifactDocumentTabs(removeLegacyReferenceLibraryTabs(state));
-
-  const panels = Object.fromEntries(
-    Object.entries(durable.panels).map(([id, panel]) => [
-      id,
-      {
-        ...panel,
-        tabs: panel.tabs.map(({ assemblyEditDesignId: _editMode, ...entry }) => {
-          const { structureRenderError: _renderError, ...tab } = entry;
-          if (tab.type !== 'structure') return tab;
-          const attrs = tab.initialStructureAttrs;
-          if (attrs?.molecularDocumentPath)
-            return {
-              ...tab,
-              initialStructureAttrs: {
-                source: 'file' as const,
-                sourceId: '',
-                label: attrs.label,
-                molecularDocumentId: attrs.molecularDocumentId,
-                molecularDocumentPath: attrs.molecularDocumentPath,
-                molecularDocumentRevision: attrs.molecularDocumentRevision,
-                molecularDocumentSavedReferenceId: attrs.molecularDocumentSavedReferenceId,
-              },
-            };
-          if (!tab.entityId.startsWith('saved-view:')) return tab;
-          if (tab.molecularViewReferenceId && attrs) {
-            const { sourceId: _coordinates, ...workingAttrs } = attrs;
-            return { ...tab, initialStructureAttrs: workingAttrs };
-          }
-          const { initialStructureAttrs: _savedViewPayload, ...lightweightTab } = tab;
-          return lightweightTab;
-        }),
-      },
-    ])
+  const durable = repairLayoutForPanels(
+    projectPanelTabs(removeLegacyReferenceLibraryTabs(state), (tab) => {
+      const restored = restoreArtifactTab(tab);
+      return restored && persistedTab(restored);
+    })
   );
   const recentlyClosed = (durable.recentlyClosed ?? []).filter(
     ({ tab }) => tab.quickLookSource || tab.sourceFileView?.location === 'external'
   );
   return {
-    panels,
+    panels: durable.panels,
     layout: durable.layout,
     focusedPanelId: durable.focusedPanelId,
     ...(recentlyClosed.length ? { recentlyClosed } : {}),
@@ -486,61 +494,38 @@ function withRecentlyClosedDefault(state: CanvasState): CanvasState {
 }
 
 function dropUnrenderableTabs(state: CanvasState): CanvasState {
-  const panels: Record<string, PanelState> = {};
   let dropped = 0;
-  for (const [panelId, panel] of Object.entries(state.panels)) {
-    const tabs = (panel.tabs ?? []).filter((tab) => {
-      if (isKnownTabType(tab?.type)) return true;
-      dropped += 1;
-      return false;
-    });
-    panels[panelId] = {
-      ...panel,
-      tabs,
-      activeTabId:
-        panel.activeTabId && tabs.some((tab) => tab.id === panel.activeTabId)
-          ? panel.activeTabId
-          : (tabs[0]?.id ?? null),
-    };
-  }
+  const projected = projectPanelTabs(state, (tab) => {
+    if (isKnownTabType(tab?.type)) return tab;
+    dropped += 1;
+    return null;
+  });
   if (dropped > 0) debugWarn(`[Canvas] Dropped ${dropped} persisted tab(s) with an unknown type`);
-  return dropped > 0 ? { ...state, panels } : state;
+  return dropped > 0 ? projected : state;
 }
 
 function repairLegacySequenceTabs(state: CanvasState): CanvasState {
-  const panels: Record<string, PanelState> = {};
-  for (const [panelId, panel] of Object.entries(state.panels)) {
-    const tabs = panel.tabs.flatMap((tab): Tab[] => {
-      if (tab.type !== 'sequence') return [tab];
-      if (looksLikeWorkspacePath(tab.entityId)) return [];
+  return repairLayoutForPanels(
+    projectPanelTabs(state, (tab) => {
+      if (tab.type !== 'sequence') return tab;
+      if (looksLikeWorkspacePath(tab.entityId)) return null;
       if (tab.sequenceDocument) {
         return sequenceDocumentKey(tab.sequenceDocument) === tab.entityId
-          ? [normalizeSequenceTab(tab)]
-          : [];
+          ? normalizeSequenceTab(tab)
+          : null;
       }
       if (typeof tab.entityId === 'string' && tab.entityId.startsWith('assembly:')) {
-        return [
-          {
-            ...normalizeSequenceTab(tab),
-            sequenceDocument: {
-              kind: 'indexed-sequence',
-              documentId: tab.entityId,
-            },
+        return {
+          ...normalizeSequenceTab(tab),
+          sequenceDocument: {
+            kind: 'indexed-sequence',
+            documentId: tab.entityId,
           },
-        ];
+        };
       }
-      return [];
-    });
-    panels[panelId] = {
-      ...panel,
-      tabs,
-      activeTabId:
-        panel.activeTabId && tabs.some((tab) => tab.id === panel.activeTabId)
-          ? panel.activeTabId
-          : (tabs[0]?.id ?? null),
-    };
-  }
-  return repairLayoutForPanels({ ...state, panels });
+      return null;
+    })
+  );
 }
 
 function normalizePersistedPanel(panelId: string, rawPanel: unknown): PanelState {
@@ -596,12 +581,8 @@ export function migratePersistedCanvasState(persistedState: unknown, version: nu
 
   if (version >= 2) {
     return withRecentlyClosedDefault(
-      repairArtifactDocumentTabs(
-        removeLegacyReferenceLibraryTabs(
-          repairLegacyChatConversationTabs(
-            repairLegacySequenceTabs(dropUnrenderableTabs(repairLayoutForPanels(normalizedState)))
-          )
-        )
+      restoreCanvasTabs(
+        repairLegacySequenceTabs(dropUnrenderableTabs(repairLayoutForPanels(normalizedState)))
       )
     );
   }
@@ -634,14 +615,7 @@ export function migratePersistedCanvasState(persistedState: unknown, version: nu
   }
 
   return withRecentlyClosedDefault(
-    repairArtifactDocumentTabs(
-      repairLegacyChatConversationTabs(
-        repairLayoutForPanels({
-          ...legacyState,
-          panels,
-        })
-      )
-    )
+    restoreCanvasTabs(repairLayoutForPanels({ ...legacyState, panels }))
   );
 }
 
@@ -2138,92 +2112,39 @@ export const useCanvasStore = create<CanvasState & CanvasActions>()(
       openChatTab: (conversationId?: string) => {
         const state = get();
         const convId = conversationId || generateId();
-
         if (conversationId) {
-          const existing = state.findTab('chat', conversationId);
-          if (existing) {
-            state.focusPanel(existing.panelId);
-            state.setActiveTab(existing.panelId, existing.tabId);
-            return { tabId: existing.tabId, conversationId, isNew: false };
-          }
+          const exact = state.findTab('chat', conversationId);
+          if (exact) return activateChat(state, exact, conversationId);
         } else {
-          let legacyChatTab: { panelId: string; tabId: string; label: string } | null = null;
-
-          for (const [panelId, panel] of Object.entries(state.panels)) {
-            const chatTab = panel.tabs.find((t) => t.type === 'chat');
-            if (chatTab) {
-              if (isLegacyChatConversationId(chatTab.entityId)) {
-                legacyChatTab ??= { panelId, tabId: chatTab.id, label: chatTab.label };
-                continue;
-              }
-              state.focusPanel(panelId);
-              state.setActiveTab(panelId, chatTab.id);
-              return { tabId: chatTab.id, conversationId: chatTab.entityId, isNew: false };
-            }
+          let legacy: ChatTabLocation | undefined;
+          for (const found of firstChatInEachPanel(state, Object.keys(state.panels))) {
+            if (!isLegacyChatConversationId(found.tab.entityId))
+              return activateChat(state, found, found.tab.entityId);
+            legacy ??= found;
           }
-
-          if (legacyChatTab) {
-            state.retargetTab(
-              legacyChatTab.panelId,
-              legacyChatTab.tabId,
-              { type: 'chat', entityId: convId },
-              {
-                label: legacyChatTab.label || 'New Chat',
-              }
-            );
-            state.focusPanel(legacyChatTab.panelId);
-            state.setActiveTab(legacyChatTab.panelId, legacyChatTab.tabId);
-            return { tabId: legacyChatTab.tabId, conversationId: convId, isNew: true };
+          if (legacy) {
+            changeConversation(state, legacy, convId, legacy.tab.label);
+            return activateChat(state, legacy, convId, true);
           }
         }
-
-        const panelIds = collectPanelIds(state.layout);
-        const targetPanelId = panelIds[0] || DEFAULT_PANEL_ID;
-
-        const tabId = state.openTab(targetPanelId, {
-          type: 'chat',
-          entityId: convId,
-          label: 'New Chat',
-        });
-
-        state.focusPanel(targetPanelId);
-
+        const panelId = collectPanelIds(state.layout)[0] || DEFAULT_PANEL_ID;
+        const tabId = createChat(state, panelId, convId);
+        state.focusPanel(panelId);
         return { tabId, conversationId: convId, isNew: true };
       },
 
       retargetChatTab: (conversationId: string) => {
         const state = get();
+        const exact = state.findTab('chat', conversationId);
+        if (exact) return activateChat(state, exact, conversationId);
 
-        const existing = state.findTab('chat', conversationId);
-        if (existing) {
-          state.focusPanel(existing.panelId);
-          state.setActiveTab(existing.panelId, existing.tabId);
-          return { tabId: existing.tabId, conversationId, isNew: false };
-        }
-
-        const focusedId = state.focusedPanelId;
-        const orderedPanelIds = [
-          ...(focusedId && state.panels[focusedId] ? [focusedId] : []),
-          ...Object.keys(state.panels).filter((id) => id !== focusedId),
-        ];
-        for (const panelId of orderedPanelIds) {
-          const chatTab = state.panels[panelId]?.tabs.find((t) => t.type === 'chat');
-          if (chatTab) {
-            state.retargetTab(
-              panelId,
-              chatTab.id,
-              { type: 'chat', entityId: conversationId },
-              {
-                label: chatTab.label || 'New Chat',
-              }
-            );
-            state.focusPanel(panelId);
-            state.setActiveTab(panelId, chatTab.id);
-            return { tabId: chatTab.id, conversationId, isNew: false };
-          }
-        }
-
-        return state.openChatTab(conversationId);
+        const focused = state.focusedPanelId;
+        const panelIds = Object.keys(state.panels).filter((id) => id !== focused);
+        if (focused && state.panels[focused]) panelIds.unshift(focused);
+        const found = firstChatInEachPanel(state, panelIds).next().value;
+        if (!found) return state.openChatTab(conversationId);
+        changeConversation(state, found, conversationId, found.tab.label);
+        return activateChat(state, found, conversationId);
       },
 
       retargetChatTabOpposite: (sourcePanelId: string | undefined, conversationId: string) => {
@@ -2238,59 +2159,27 @@ export const useCanvasStore = create<CanvasState & CanvasActions>()(
           DEFAULT_PANEL_ID;
         const { targetPanelId } = beforePlacement.agentContentPlacement(resolvedSourcePanelId);
 
-        let state = get();
-        const exact = state.findTab('chat', conversationId);
-        const targetChat = state.panels[targetPanelId]?.tabs.find((tab) => tab.type === 'chat');
-        const orderedPanelIds = collectPanelIds(state.layout);
-        const anyChat = orderedPanelIds.flatMap((panelId) =>
-          (state.panels[panelId]?.tabs ?? [])
-            .filter((tab) => tab.type === 'chat')
-            .map((tab) => ({ panelId, tabId: tab.id }))
-        )[0];
+        const state = get();
         const reusable =
-          exact ??
-          (targetChat ? { panelId: targetPanelId, tabId: targetChat.id } : null) ??
-          anyChat ??
-          null;
+          state.findTab('chat', conversationId) ??
+          firstChatInEachPanel(state, [targetPanelId, ...collectPanelIds(state.layout)]).next()
+            .value;
 
         let tabId: string;
-        let isNew = false;
         if (reusable) {
-          const reusableTab = state.panels[reusable.panelId]?.tabs.find(
-            (tab) => tab.id === reusable.tabId
-          );
-          if (reusableTab?.entityId !== conversationId) {
-            state.retargetTab(
-              reusable.panelId,
-              reusable.tabId,
-              { type: 'chat', entityId: conversationId },
-              {
-                label: reusableTab?.label || 'New Chat',
-              }
-            );
-          }
-          if (reusable.panelId !== targetPanelId) {
-            state.moveTab(reusable.panelId, targetPanelId, reusable.tabId);
-          }
           tabId = reusable.tabId;
+          const tab = state.panels[reusable.panelId]?.tabs.find((entry) => entry.id === tabId);
+          if (tab?.entityId !== conversationId)
+            changeConversation(state, reusable, conversationId, tab?.label);
+          if (reusable.panelId !== targetPanelId)
+            state.moveTab(reusable.panelId, targetPanelId, tabId);
         } else {
-          tabId = state.openTab(targetPanelId, {
-            type: 'chat',
-            entityId: conversationId,
-            label: 'New Chat',
-          });
-          isNew = true;
+          tabId = createChat(state, targetPanelId, conversationId);
         }
-
-        state = get();
-        state.focusPanel(targetPanelId);
-        state.setActiveTab(targetPanelId, tabId);
-        return {
-          tabId,
-          panelId: targetPanelId,
-          conversationId,
-          isNew,
-        };
+        const placed = get();
+        placed.focusPanel(targetPanelId);
+        placed.setActiveTab(targetPanelId, tabId);
+        return { tabId, panelId: targetPanelId, conversationId, isNew: !reusable };
       },
 
       reset: () => {

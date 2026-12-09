@@ -1,3 +1,4 @@
+import { createAnalyticsEventOutboxTable } from '../analytics-outbox-schema';
 import type Database from 'better-sqlite3';
 import type { WorkspaceSyncQueueJob } from '../workspace-sync-queue';
 import type { WorkspaceSyncUploadTelemetryEvent } from '../workspace-sync-upload-telemetry';
@@ -1496,10 +1497,8 @@ describe('analytics main process', () => {
 
   function feedbackDatabase(db: Database.Database = createTestDb()): Database.Database {
     db.exec(`CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT, updated_at INTEGER);
-      INSERT INTO settings VALUES ('analytics_consent','true',0), ('analytics_consent_version','3',0);
-      CREATE TABLE analytics_event_outbox (event_id TEXT PRIMARY KEY,event_name TEXT,payload_schema_version INTEGER,
-        reference_kind TEXT,reference_id TEXT,properties_json TEXT,created_at_ms INTEGER,send_attempts INTEGER,
-        last_attempt_at_ms INTEGER,sent_at_ms INTEGER,origin_json TEXT);`);
+      INSERT INTO settings VALUES ('analytics_consent','true',0), ('analytics_consent_version','3',0);`);
+    createAnalyticsEventOutboxTable(db);
     mockGetDb.mockReturnValue(db);
     return db;
   }

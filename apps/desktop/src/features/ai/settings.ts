@@ -546,33 +546,25 @@ export function deriveIsRouteConfigured(state: {
   return state.providerStatuses[state.provider]?.isConfigured === true;
 }
 
+type ReadinessChange = Partial<
+  Pick<AISettingsState, 'providerStatuses' | 'agentDetection' | 'hostedRouteReadiness'>
+>;
+
+function projectReadiness(state: AISettingsState, change: ReadinessChange) {
+  return { ...change, isConfigured: deriveIsRouteConfigured({ ...state, ...change }) };
+}
+
 function projectRouteState(
   route: ActiveRoute,
-  context: {
-    readonly provider: ProviderName;
-    readonly model: string;
-    readonly providerStatuses: Readonly<Record<ProviderName, ProviderStatus>>;
-    readonly agentDetection: AgentSdkDetectionShape | null;
-    readonly hostedRouteReadiness: HostedRouteReadiness;
-  }
-): {
-  activeRoute: ActiveRoute;
-  assistantRoute: ActiveRoute;
-  provider: ProviderName;
-  model: string;
-  agentTransport: AgentTransport | null;
-  isConfigured: boolean;
-} {
+  context: Pick<
+    AISettingsState,
+    'provider' | 'model' | 'providerStatuses' | 'agentDetection' | 'hostedRouteReadiness'
+  >
+) {
   const provider = route?.kind === 'provider' ? route.provider : context.provider;
   const model = route?.kind === 'provider' ? route.model : context.model;
   const agentTransport = route?.kind === 'cli' ? route.transport : null;
-  const isConfigured = deriveIsRouteConfigured({
-    assistantRoute: route,
-    provider,
-    providerStatuses: context.providerStatuses,
-    agentDetection: context.agentDetection,
-    hostedRouteReadiness: context.hostedRouteReadiness,
-  });
+  const isConfigured = deriveIsRouteConfigured({ ...context, assistantRoute: route, provider });
   return {
     activeRoute: route,
     assistantRoute: route,
@@ -835,11 +827,10 @@ export const useAISettingsStore = create<AISettingsState>((set, get) => ({
 
         set((state) => ({
           ...projectRouteState(assistantRoute, {
+            ...state,
             provider: selectedProvider,
             model: selectedModel,
             providerStatuses: statuses,
-            agentDetection: state.agentDetection,
-            hostedRouteReadiness: state.hostedRouteReadiness,
           }),
           providerStatuses: statuses,
           providerCredentialNames,
@@ -924,14 +915,7 @@ export const useAISettingsStore = create<AISettingsState>((set, get) => ({
       }
 
       set((state) => ({
-        isConfigured: deriveIsRouteConfigured({
-          assistantRoute: state.assistantRoute,
-          provider: state.provider,
-          providerStatuses: statuses,
-          agentDetection: state.agentDetection,
-          hostedRouteReadiness: state.hostedRouteReadiness,
-        }),
-        providerStatuses: statuses,
+        ...projectReadiness(state, { providerStatuses: statuses }),
         providerModels: models,
         keyringError: keyringErr,
       }));
@@ -974,15 +958,8 @@ export const useAISettingsStore = create<AISettingsState>((set, get) => ({
         codex: { ...previous?.codex, ...confirmed.codex },
       };
       set((state) => ({
-        agentDetection: mergedDetection,
         agentDetectError: null,
-        isConfigured: deriveIsRouteConfigured({
-          assistantRoute: state.assistantRoute,
-          provider: state.provider,
-          providerStatuses: state.providerStatuses,
-          agentDetection: mergedDetection,
-          hostedRouteReadiness: state.hostedRouteReadiness,
-        }),
+        ...projectReadiness(state, { agentDetection: mergedDetection }),
       }));
     }
     const refresh = async () => {
@@ -998,15 +975,8 @@ export const useAISettingsStore = create<AISettingsState>((set, get) => ({
         _lastAgentDetectionAt = Date.now();
         _lastAgentDetectionOverridesKey = overridesKey;
         set((state) => ({
-          agentDetection: detection,
           agentDetectError: null,
-          isConfigured: deriveIsRouteConfigured({
-            assistantRoute: state.assistantRoute,
-            provider: state.provider,
-            providerStatuses: state.providerStatuses,
-            agentDetection: detection,
-            hostedRouteReadiness: state.hostedRouteReadiness,
-          }),
+          ...projectReadiness(state, { agentDetection: detection }),
         }));
         normalizeCliSettingsAgainstDetection(detection, get);
         return detection;
@@ -1032,16 +1002,7 @@ export const useAISettingsStore = create<AISettingsState>((set, get) => ({
 
   refreshHostedRouteReadiness: async (options) => {
     if (!hostedAiEnabledInThisBuild()) {
-      set((state) => ({
-        hostedRouteReadiness: 'not-configured',
-        isConfigured: deriveIsRouteConfigured({
-          assistantRoute: state.assistantRoute,
-          provider: state.provider,
-          providerStatuses: state.providerStatuses,
-          agentDetection: state.agentDetection,
-          hostedRouteReadiness: 'not-configured',
-        }),
-      }));
+      set((state) => projectReadiness(state, { hostedRouteReadiness: 'not-configured' }));
       return 'not-configured';
     }
     const maxAgeMs =
@@ -1062,31 +1023,13 @@ export const useAISettingsStore = create<AISettingsState>((set, get) => ({
     }
 
     const requestId = ++_hostedRouteReadinessRequestId;
-    set((state) => ({
-      hostedRouteReadiness: 'checking',
-      isConfigured: deriveIsRouteConfigured({
-        assistantRoute: state.assistantRoute,
-        provider: state.provider,
-        providerStatuses: state.providerStatuses,
-        agentDetection: state.agentDetection,
-        hostedRouteReadiness: 'checking',
-      }),
-    }));
+    set((state) => projectReadiness(state, { hostedRouteReadiness: 'checking' }));
     const promise = getHostedRouteReadiness()
       .then((readiness) => {
         if (requestId !== _hostedRouteReadinessRequestId) return readiness;
         _lastHostedReadinessAt = Date.now();
         _lastHostedReadinessAuthKey = authKey;
-        set((state) => ({
-          hostedRouteReadiness: readiness,
-          isConfigured: deriveIsRouteConfigured({
-            assistantRoute: state.assistantRoute,
-            provider: state.provider,
-            providerStatuses: state.providerStatuses,
-            agentDetection: state.agentDetection,
-            hostedRouteReadiness: readiness,
-          }),
-        }));
+        set((state) => projectReadiness(state, { hostedRouteReadiness: readiness }));
         return readiness;
       })
       .finally(() => {
@@ -1115,13 +1058,7 @@ export const useAISettingsStore = create<AISettingsState>((set, get) => ({
 
     const nextRoute: AssistantRouteSelection = { kind: 'provider', provider, model };
     set((state) => ({
-      ...projectRouteState(nextRoute, {
-        provider,
-        model,
-        providerStatuses: state.providerStatuses,
-        agentDetection: state.agentDetection,
-        hostedRouteReadiness: state.hostedRouteReadiness,
-      }),
+      ...projectRouteState(nextRoute, state),
       keyringError: null,
     }));
 
@@ -1140,13 +1077,7 @@ export const useAISettingsStore = create<AISettingsState>((set, get) => ({
       ? { kind: 'cli', transport, permissionMode: DEFAULT_CLI_PERMISSION_MODE }
       : { kind: 'provider', provider: get().provider, model: get().model };
     set((state) => ({
-      ...projectRouteState(assistantRoute, {
-        provider: state.provider,
-        model: state.model,
-        providerStatuses: state.providerStatuses,
-        agentDetection: state.agentDetection,
-        hostedRouteReadiness: state.hostedRouteReadiness,
-      }),
+      ...projectRouteState(assistantRoute, state),
       keyringError: null,
     }));
     await persistAssistantRoute(assistantRoute, () => routeRequestId === _assistantRouteRequestId);
@@ -1175,13 +1106,7 @@ export const useAISettingsStore = create<AISettingsState>((set, get) => ({
         model,
       };
       set((state) => ({
-        ...projectRouteState(nextRoute, {
-          provider: normalizedRoute.provider,
-          model,
-          providerStatuses: state.providerStatuses,
-          agentDetection: state.agentDetection,
-          hostedRouteReadiness: state.hostedRouteReadiness,
-        }),
+        ...projectRouteState(nextRoute, state),
         keyringError: null,
       }));
       await persistAssistantRoute(nextRoute, () => routeRequestId === _assistantRouteRequestId);
@@ -1192,13 +1117,7 @@ export const useAISettingsStore = create<AISettingsState>((set, get) => ({
       return;
     }
     set((state) => ({
-      ...projectRouteState(normalizedRoute, {
-        provider: state.provider,
-        model: state.model,
-        providerStatuses: state.providerStatuses,
-        agentDetection: state.agentDetection,
-        hostedRouteReadiness: state.hostedRouteReadiness,
-      }),
+      ...projectRouteState(normalizedRoute, state),
       keyringError: null,
     }));
     await persistAssistantRoute(normalizedRoute, () => routeRequestId === _assistantRouteRequestId);
@@ -1228,15 +1147,7 @@ export const useAISettingsStore = create<AISettingsState>((set, get) => ({
         provider: route.provider,
         model,
       };
-      set((state) => ({
-        ...projectRouteState(nextRoute, {
-          provider: route.provider,
-          model,
-          providerStatuses: state.providerStatuses,
-          agentDetection: state.agentDetection,
-          hostedRouteReadiness: state.hostedRouteReadiness,
-        }),
-      }));
+      set((state) => projectRouteState(nextRoute, state));
       await persistAssistantRoute(nextRoute, () => routeRequestId === _assistantRouteRequestId);
       return;
     }
@@ -1398,18 +1309,11 @@ export const useAISettingsStore = create<AISettingsState>((set, get) => ({
         [provider]: { isConfigured: true, keySource: 'keyring' },
       };
       return {
-        providerStatuses: nextProviderStatuses,
         providerCredentialNames: {
           ...state.providerCredentialNames,
           [provider]: normalizedCredentialName,
         },
-        isConfigured: deriveIsRouteConfigured({
-          assistantRoute: state.assistantRoute,
-          provider: state.provider,
-          providerStatuses: nextProviderStatuses,
-          agentDetection: state.agentDetection,
-          hostedRouteReadiness: state.hostedRouteReadiness,
-        }),
+        ...projectReadiness(state, { providerStatuses: nextProviderStatuses }),
         keyringError: null,
       };
     });
@@ -1443,15 +1347,8 @@ export const useAISettingsStore = create<AISettingsState>((set, get) => ({
         [provider]: { isConfigured: false, keySource: 'none' },
       };
       return {
-        providerStatuses: nextProviderStatuses,
         providerModels: { ...state.providerModels, [provider]: { ...DEFAULT_MODEL_STATE } },
-        isConfigured: deriveIsRouteConfigured({
-          assistantRoute: state.assistantRoute,
-          provider: state.provider,
-          providerStatuses: nextProviderStatuses,
-          agentDetection: state.agentDetection,
-          hostedRouteReadiness: state.hostedRouteReadiness,
-        }),
+        ...projectReadiness(state, { providerStatuses: nextProviderStatuses }),
         keyringError: null,
       };
     });

@@ -99,6 +99,13 @@ def _build_response_handler(
     return handler
 
 
+def _client_and_store(database_path, handler=lambda request: httpx.Response(200)):
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    store = ControlPlaneStore(database_path)
+    store.initialize()
+    return client, store
+
+
 def _service_with_handler(
     tmp_path,
     handler,
@@ -291,10 +298,7 @@ async def test_timeout_raises_provider_timeout_error(tmp_path):
     def handler(request):
         raise httpx.TimeoutException("simulated total timeout")
 
-    transport = httpx.MockTransport(handler)
-    client = httpx.AsyncClient(transport=transport)
-    store = ControlPlaneStore(tmp_path / "ctrl.sqlite3")
-    store.initialize()
+    client, store = _client_and_store(tmp_path / "ctrl.sqlite3", handler)
     service = ExternalResourcesService(store, client=client)
     service.register(UniProtProvider(client=client))
 
@@ -779,6 +783,65 @@ async def test_circuit_breaker_recovers_after_timeout(tmp_path):
     await service.aclose()
 
 
+class _BlobProvider:
+    provider_id = "synthetic-blob"
+
+    def __init__(self, client=None):
+        self._client = client
+
+    def detect_id(self, raw):
+        return ParsedId(canonical_id=raw, provider="synthetic-blob")
+
+    async def fetch(self, parsed_id, opts):
+        return FetchResult(
+            parsed_id=parsed_id,
+            metadata={"kind": "synthetic"},
+            content_bytes=b"BINARY-PDB-LIKE-PAYLOAD",
+            content_mime_type="chemical/x-pdb",
+            external_url="https://example.test/blob/X1",
+            license="public-domain",
+            attribution="Synthetic Provider",
+        )
+
+    async def resolve_xrefs(self, parsed_id, target_provider=None):
+        return []
+
+    def declared_capabilities(self):
+        return [Capability.EXTERNAL_FETCH_ANNOTATION]
+
+
+class _SeparateXrefProvider:
+    provider_id = "synthetic-xref"
+
+    def __init__(self, client=None):
+        self._client = client
+        self.resolve_calls = 0
+
+    def detect_id(self, raw):
+        return ParsedId(canonical_id=raw, provider=self.provider_id)
+
+    async def fetch(self, parsed_id, opts):
+        return FetchResult(
+            parsed_id=parsed_id, metadata={"kind": "synthetic"}, xrefs=[]
+        )
+
+    async def resolve_xrefs(self, parsed_id, target_provider=None):
+        self.resolve_calls += 1
+        return [
+            Xref(
+                target_provider="rcsb",
+                target_external_id="RCSB:1ABC:ENTRY",
+                xref_type="has_structure",
+            )
+        ]
+
+    def declared_capabilities(self):
+        return [
+            Capability.EXTERNAL_FETCH_ANNOTATION,
+            Capability.EXTERNAL_FETCH_XREF,
+        ]
+
+
 @pytest.mark.asyncio
 async def test_persist_with_content_bytes_creates_data_file_link(tmp_path):
     """A.35 — exercises the `data_file` UPSERT branch in _persist_fetch
@@ -787,38 +850,7 @@ async def test_persist_with_content_bytes_creates_data_file_link(tmp_path):
     structure files) ships providers that DO populate bytes. Without this
     test, the data_file linkage is untested code that  walks
     blind."""
-    from src.external.contract import FetchResult, ParsedId
-
-    class _BlobProvider:
-        provider_id = "synthetic-blob"
-
-        def __init__(self, client=None):
-            self._client = client
-
-        def detect_id(self, raw):
-            return ParsedId(canonical_id=raw, provider="synthetic-blob")
-
-        async def fetch(self, parsed_id, opts):
-            return FetchResult(
-                parsed_id=parsed_id,
-                metadata={"kind": "synthetic"},
-                content_bytes=b"BINARY-PDB-LIKE-PAYLOAD",
-                content_mime_type="chemical/x-pdb",
-                external_url="https://example.test/blob/X1",
-                license="public-domain",
-                attribution="Synthetic Provider",
-            )
-
-        async def resolve_xrefs(self, parsed_id, target_provider=None):
-            return []
-
-        def declared_capabilities(self):
-            return [Capability.EXTERNAL_FETCH_ANNOTATION]
-
-    transport = httpx.MockTransport(lambda r: httpx.Response(200))
-    client = httpx.AsyncClient(transport=transport)
-    store = ControlPlaneStore(tmp_path / "blob.sqlite3")
-    store.initialize()
+    client, store = _client_and_store(tmp_path / "blob.sqlite3")
     service = ExternalResourcesService(store, client=client)
     service.register(_BlobProvider(client=client))
 
@@ -847,41 +879,8 @@ async def test_persist_with_content_bytes_creates_data_file_link(tmp_path):
 
 @pytest.mark.asyncio
 async def test_annotation_only_fetch_does_not_run_separate_xref_resolution(tmp_path):
-    class _SeparateXrefProvider:
-        provider_id = "synthetic-xref"
 
-        def __init__(self, client=None):
-            self._client = client
-            self.resolve_calls = 0
-
-        def detect_id(self, raw):
-            return ParsedId(canonical_id=raw, provider=self.provider_id)
-
-        async def fetch(self, parsed_id, opts):
-            return FetchResult(
-                parsed_id=parsed_id, metadata={"kind": "synthetic"}, xrefs=[]
-            )
-
-        async def resolve_xrefs(self, parsed_id, target_provider=None):
-            self.resolve_calls += 1
-            return [
-                Xref(
-                    target_provider="rcsb",
-                    target_external_id="RCSB:1ABC:ENTRY",
-                    xref_type="has_structure",
-                )
-            ]
-
-        def declared_capabilities(self):
-            return [
-                Capability.EXTERNAL_FETCH_ANNOTATION,
-                Capability.EXTERNAL_FETCH_XREF,
-            ]
-
-    transport = httpx.MockTransport(lambda r: httpx.Response(200))
-    client = httpx.AsyncClient(transport=transport)
-    store = ControlPlaneStore(tmp_path / "xref-scope.sqlite3")
-    store.initialize()
+    client, store = _client_and_store(tmp_path / "xref-scope.sqlite3")
     service = ExternalResourcesService(store, client=client)
     provider = _SeparateXrefProvider(client=client)
     service.register(provider)
@@ -905,41 +904,8 @@ async def test_annotation_only_fetch_does_not_run_separate_xref_resolution(tmp_p
 
 @pytest.mark.asyncio
 async def test_fetch_with_xref_scope_runs_separate_xref_resolution(tmp_path):
-    class _SeparateXrefProvider:
-        provider_id = "synthetic-xref"
 
-        def __init__(self, client=None):
-            self._client = client
-            self.resolve_calls = 0
-
-        def detect_id(self, raw):
-            return ParsedId(canonical_id=raw, provider=self.provider_id)
-
-        async def fetch(self, parsed_id, opts):
-            return FetchResult(
-                parsed_id=parsed_id, metadata={"kind": "synthetic"}, xrefs=[]
-            )
-
-        async def resolve_xrefs(self, parsed_id, target_provider=None):
-            self.resolve_calls += 1
-            return [
-                Xref(
-                    target_provider="rcsb",
-                    target_external_id="RCSB:1ABC:ENTRY",
-                    xref_type="has_structure",
-                )
-            ]
-
-        def declared_capabilities(self):
-            return [
-                Capability.EXTERNAL_FETCH_ANNOTATION,
-                Capability.EXTERNAL_FETCH_XREF,
-            ]
-
-    transport = httpx.MockTransport(lambda r: httpx.Response(200))
-    client = httpx.AsyncClient(transport=transport)
-    store = ControlPlaneStore(tmp_path / "xref-scope-full.sqlite3")
-    store.initialize()
+    client, store = _client_and_store(tmp_path / "xref-scope-full.sqlite3")
     service = ExternalResourcesService(store, client=client)
     provider = _SeparateXrefProvider(client=client)
     service.register(provider)
@@ -971,10 +937,7 @@ def test_register_overwrites_silently_documented_v1_contract(tmp_path):
     This test pins the contract so a future add-without-clobber refactor
     is a deliberate change, not an accidental one.
     """
-    transport = httpx.MockTransport(lambda r: httpx.Response(200))
-    client = httpx.AsyncClient(transport=transport)
-    store = ControlPlaneStore(tmp_path / "reg.sqlite3")
-    store.initialize()
+    client, store = _client_and_store(tmp_path / "reg.sqlite3")
     service = ExternalResourcesService(store, client=client)
 
     first = UniProtProvider(client=client)
@@ -1098,47 +1061,9 @@ async def test_successful_fetch_records_latency_ms(tmp_path):
     await service.aclose()
 
 
-def _blob_provider_factory(client: httpx.AsyncClient):
-    """Reusable across the workflow-boundaries tests. Mirrors the v0 /
-    -shaped provider that returns binary content for structure files.
-    """
-    from src.external.contract import FetchResult, ParsedId
-
-    class _Blob:
-        provider_id = "synthetic-blob"
-
-        def __init__(self) -> None:
-            self._client = client
-
-        def detect_id(self, raw):
-            return ParsedId(canonical_id=raw, provider="synthetic-blob")
-
-        async def fetch(self, parsed_id, opts):
-            return FetchResult(
-                parsed_id=parsed_id,
-                metadata={"kind": "synthetic"},
-                content_bytes=b"BINARY-PDB-LIKE-PAYLOAD",
-                content_mime_type="chemical/x-pdb",
-                external_url="https://example.test/blob/X1",
-                license="public-domain",
-                attribution="Synthetic Provider",
-            )
-
-        async def resolve_xrefs(self, parsed_id, target_provider=None):
-            return []
-
-        def declared_capabilities(self):
-            return [Capability.EXTERNAL_FETCH_ANNOTATION]
-
-    return _Blob()
-
-
 @pytest.mark.asyncio
 async def test_agent_artifact_written_when_action_id_and_bytes_present(tmp_path):
-    transport = httpx.MockTransport(lambda r: httpx.Response(200))
-    client = httpx.AsyncClient(transport=transport)
-    store = ControlPlaneStore(tmp_path / "wb.sqlite3")
-    store.initialize()
+    client, store = _client_and_store(tmp_path / "wb.sqlite3")
     store.ensure_agent_identity("agent-1", scope=["external-fetch:annotation"])
     action_id = store.insert_agent_action(
         agent_identity_id="agent-1",
@@ -1146,7 +1071,7 @@ async def test_agent_artifact_written_when_action_id_and_bytes_present(tmp_path)
         parameters={"provider": "synthetic-blob", "external_id": "X1"},
     )
     service = ExternalResourcesService(store, client=client)
-    service.register(_blob_provider_factory(client))
+    service.register(_BlobProvider(client))
 
     response = await service.fetch(
         FetchRequest(
@@ -1176,12 +1101,9 @@ async def test_agent_artifact_written_when_action_id_and_bytes_present(tmp_path)
 async def test_agent_artifact_skipped_when_no_bytes(tmp_path):
     """UniProt v1 path: bytes_received never flows, so no artifact even
     with action_id. Pins the substrate plan's `bytes when present` rule."""
-    transport = httpx.MockTransport(
-        lambda r: httpx.Response(200, json=_p00875_payload())
+    client, store = _client_and_store(
+        tmp_path / "wb_nobytes.sqlite3", lambda r: httpx.Response(200, json=_p00875_payload())
     )
-    client = httpx.AsyncClient(transport=transport)
-    store = ControlPlaneStore(tmp_path / "wb_nobytes.sqlite3")
-    store.initialize()
     store.ensure_agent_identity("agent-1", scope=["external-fetch:annotation"])
     action_id = store.insert_agent_action(
         agent_identity_id="agent-1",
@@ -1209,12 +1131,9 @@ async def test_agent_artifact_skipped_when_no_action_id(tmp_path):
     """Direct sidecar fetch (no /mcp/call origin) writes data_file +
     external_resource but NOT agent_artifact. Same as above except via the
     no-action-id path — both must be silent on the artifact write."""
-    transport = httpx.MockTransport(lambda r: httpx.Response(200))
-    client = httpx.AsyncClient(transport=transport)
-    store = ControlPlaneStore(tmp_path / "wb_noaction.sqlite3")
-    store.initialize()
+    client, store = _client_and_store(tmp_path / "wb_noaction.sqlite3")
     service = ExternalResourcesService(store, client=client)
-    service.register(_blob_provider_factory(client))
+    service.register(_BlobProvider(client))
 
     response = await service.fetch(
         FetchRequest(
@@ -1236,12 +1155,9 @@ async def test_agent_artifact_silent_skip_on_unknown_action_id(tmp_path):
     """Defensive: a non-existent action_id (race / test misuse) skips the
     artifact write rather than crashing the fetch with FK violation. Pins
     fail-soft semantics."""
-    transport = httpx.MockTransport(lambda r: httpx.Response(200))
-    client = httpx.AsyncClient(transport=transport)
-    store = ControlPlaneStore(tmp_path / "wb_ghost.sqlite3")
-    store.initialize()
+    client, store = _client_and_store(tmp_path / "wb_ghost.sqlite3")
     service = ExternalResourcesService(store, client=client)
-    service.register(_blob_provider_factory(client))
+    service.register(_BlobProvider(client))
 
     response = await service.fetch(
         FetchRequest(
@@ -1258,10 +1174,7 @@ async def test_agent_artifact_silent_skip_on_unknown_action_id(tmp_path):
 
 @pytest.mark.asyncio
 async def test_agent_artifact_uses_action_scope_not_identity_scope(tmp_path):
-    transport = httpx.MockTransport(lambda r: httpx.Response(200))
-    client = httpx.AsyncClient(transport=transport)
-    store = ControlPlaneStore(tmp_path / "wb_action_scope.sqlite3")
-    store.initialize()
+    client, store = _client_and_store(tmp_path / "wb_action_scope.sqlite3")
     store.ensure_agent_identity("agent-1", scope=[])
     action_id = store.insert_agent_action(
         agent_identity_id="agent-1",
@@ -1270,7 +1183,7 @@ async def test_agent_artifact_uses_action_scope_not_identity_scope(tmp_path):
         authorized_scope=["external-fetch:annotation"],
     )
     service = ExternalResourcesService(store, client=client)
-    service.register(_blob_provider_factory(client))
+    service.register(_BlobProvider(client))
 
     response = await service.fetch(
         FetchRequest(
@@ -1287,10 +1200,7 @@ async def test_agent_artifact_uses_action_scope_not_identity_scope(tmp_path):
 
 @pytest.mark.asyncio
 async def test_agent_artifact_skips_action_scope_that_does_not_cover_fetch(tmp_path):
-    transport = httpx.MockTransport(lambda r: httpx.Response(200))
-    client = httpx.AsyncClient(transport=transport)
-    store = ControlPlaneStore(tmp_path / "wb_action_scope_denied.sqlite3")
-    store.initialize()
+    client, store = _client_and_store(tmp_path / "wb_action_scope_denied.sqlite3")
     store.ensure_agent_identity("agent-1", scope=["external-fetch:annotation"])
     action_id = store.insert_agent_action(
         agent_identity_id="agent-1",
@@ -1299,7 +1209,7 @@ async def test_agent_artifact_skips_action_scope_that_does_not_cover_fetch(tmp_p
         authorized_scope=[],
     )
     service = ExternalResourcesService(store, client=client)
-    service.register(_blob_provider_factory(client))
+    service.register(_BlobProvider(client))
 
     response = await service.fetch(
         FetchRequest(
@@ -1320,10 +1230,7 @@ async def test_agent_artifact_skips_action_scope_that_does_not_cover_fetch(tmp_p
 
 @pytest.mark.asyncio
 async def test_agent_artifact_skips_non_external_fetch_action_id(tmp_path):
-    transport = httpx.MockTransport(lambda r: httpx.Response(200))
-    client = httpx.AsyncClient(transport=transport)
-    store = ControlPlaneStore(tmp_path / "wb_wrong_tool.sqlite3")
-    store.initialize()
+    client, store = _client_and_store(tmp_path / "wb_wrong_tool.sqlite3")
     store.ensure_agent_identity("agent-1", scope=["external-fetch:annotation"])
     action_id = store.insert_agent_action(
         agent_identity_id="agent-1",
@@ -1331,7 +1238,7 @@ async def test_agent_artifact_skips_non_external_fetch_action_id(tmp_path):
         parameters={"provider": "synthetic-blob", "external_id": "X1"},
     )
     service = ExternalResourcesService(store, client=client)
-    service.register(_blob_provider_factory(client))
+    service.register(_BlobProvider(client))
 
     response = await service.fetch(
         FetchRequest(
@@ -1352,10 +1259,7 @@ async def test_agent_artifact_skips_non_external_fetch_action_id(tmp_path):
 
 @pytest.mark.asyncio
 async def test_agent_artifact_skips_denied_external_fetch_action_id(tmp_path):
-    transport = httpx.MockTransport(lambda r: httpx.Response(200))
-    client = httpx.AsyncClient(transport=transport)
-    store = ControlPlaneStore(tmp_path / "wb_denied.sqlite3")
-    store.initialize()
+    client, store = _client_and_store(tmp_path / "wb_denied.sqlite3")
     store.ensure_agent_identity("agent-1", scope=["external-fetch:annotation"])
     action_id = store.insert_agent_action(
         agent_identity_id="agent-1",
@@ -1364,7 +1268,7 @@ async def test_agent_artifact_skips_denied_external_fetch_action_id(tmp_path):
         authorization_state="denied",
     )
     service = ExternalResourcesService(store, client=client)
-    service.register(_blob_provider_factory(client))
+    service.register(_BlobProvider(client))
 
     response = await service.fetch(
         FetchRequest(
@@ -1387,10 +1291,7 @@ async def test_agent_artifact_skips_denied_external_fetch_action_id(tmp_path):
 async def test_agent_artifact_skips_mismatched_external_fetch_action_parameters(
     tmp_path,
 ):
-    transport = httpx.MockTransport(lambda r: httpx.Response(200))
-    client = httpx.AsyncClient(transport=transport)
-    store = ControlPlaneStore(tmp_path / "wb_mismatched_action.sqlite3")
-    store.initialize()
+    client, store = _client_and_store(tmp_path / "wb_mismatched_action.sqlite3")
     store.ensure_agent_identity("agent-1", scope=["external-fetch:annotation"])
     action_id = store.insert_agent_action(
         agent_identity_id="agent-1",
@@ -1398,7 +1299,7 @@ async def test_agent_artifact_skips_mismatched_external_fetch_action_parameters(
         parameters={"provider": "synthetic-blob", "external_id": "OTHER"},
     )
     service = ExternalResourcesService(store, client=client)
-    service.register(_blob_provider_factory(client))
+    service.register(_BlobProvider(client))
 
     response = await service.fetch(
         FetchRequest(
@@ -1419,10 +1320,7 @@ async def test_agent_artifact_skips_mismatched_external_fetch_action_parameters(
 
 @pytest.mark.asyncio
 async def test_list_xrefs_returns_empty_when_resource_not_cached(tmp_path):
-    transport = httpx.MockTransport(lambda r: httpx.Response(200))
-    client = httpx.AsyncClient(transport=transport)
-    store = ControlPlaneStore(tmp_path / "xref_empty.sqlite3")
-    store.initialize()
+    client, store = _client_and_store(tmp_path / "xref_empty.sqlite3")
     service = ExternalResourcesService(store, client=client)
 
     rows = service.list_xrefs("uniprot", "NEVER_FETCHED")
@@ -1432,12 +1330,9 @@ async def test_list_xrefs_returns_empty_when_resource_not_cached(tmp_path):
 
 @pytest.mark.asyncio
 async def test_list_xrefs_returns_persisted_xrefs(tmp_path):
-    transport = httpx.MockTransport(
-        lambda r: httpx.Response(200, json=_p00875_payload())
+    client, store = _client_and_store(
+        tmp_path / "xref_full.sqlite3", lambda r: httpx.Response(200, json=_p00875_payload())
     )
-    client = httpx.AsyncClient(transport=transport)
-    store = ControlPlaneStore(tmp_path / "xref_full.sqlite3")
-    store.initialize()
     service = ExternalResourcesService(store, client=client)
     service.register(UniProtProvider(client=client))
 
@@ -1457,12 +1352,9 @@ async def test_list_xrefs_returns_persisted_xrefs(tmp_path):
 
 @pytest.mark.asyncio
 async def test_list_xrefs_filters_by_canonical_target_provider(tmp_path):
-    transport = httpx.MockTransport(
-        lambda r: httpx.Response(200, json=_p00875_payload())
+    client, store = _client_and_store(
+        tmp_path / "xref_filter.sqlite3", lambda r: httpx.Response(200, json=_p00875_payload())
     )
-    client = httpx.AsyncClient(transport=transport)
-    store = ControlPlaneStore(tmp_path / "xref_filter.sqlite3")
-    store.initialize()
     service = ExternalResourcesService(store, client=client)
     service.register(UniProtProvider(client=client))
 
@@ -1487,12 +1379,9 @@ async def test_list_xrefs_filters_by_canonical_target_provider(tmp_path):
 
 @pytest.mark.asyncio
 async def test_list_xrefs_accepts_pdb_target_provider_alias(tmp_path):
-    transport = httpx.MockTransport(
-        lambda r: httpx.Response(200, json=_p00875_payload())
+    client, store = _client_and_store(
+        tmp_path / "xref_pdb_alias.sqlite3", lambda r: httpx.Response(200, json=_p00875_payload())
     )
-    client = httpx.AsyncClient(transport=transport)
-    store = ControlPlaneStore(tmp_path / "xref_pdb_alias.sqlite3")
-    store.initialize()
     service = ExternalResourcesService(store, client=client)
     service.register(UniProtProvider(client=client))
 
@@ -1530,10 +1419,7 @@ async def test_external_resources_service_composes_domain_services_without_mixin
 
     assert ExternalResourcesService.__bases__ == (object,)
 
-    transport = httpx.MockTransport(lambda r: httpx.Response(200))
-    client = httpx.AsyncClient(transport=transport)
-    store = ControlPlaneStore(tmp_path / "composition.sqlite3")
-    store.initialize()
+    client, store = _client_and_store(tmp_path / "composition.sqlite3")
     service = ExternalResourcesService(store, client=client)
 
     assert isinstance(service.public_http, PublicHttpBoundary)

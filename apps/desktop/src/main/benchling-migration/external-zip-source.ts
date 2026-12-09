@@ -1,5 +1,4 @@
-import { createHash } from 'node:crypto';
-import { createReadStream } from 'node:fs';
+import { sha256File } from '../content-hash';
 import { lstat } from 'node:fs/promises';
 import { basename, extname, isAbsolute, resolve } from 'node:path';
 
@@ -59,7 +58,7 @@ export async function selectExternalZipSource(input: {
       'The selected ZIP exceeds the migration source size limit.'
     );
   }
-  const zipSha256 = `sha256:${await sha256OfFile(originalPath)}` as const;
+  const zipSha256 = `sha256:${await sha256File(originalPath)}` as const;
   const sourceId = `external-zip-${zipSha256.slice('sha256:'.length, 'sha256:'.length + 24)}`;
   const source: ExternalZipSource = {
     schema: 'dnaforge.benchling.external-zip-source.v1',
@@ -110,7 +109,7 @@ export async function verifyExternalZipSource(source: ExternalZipSource): Promis
   }
   let actualSha256: string;
   try {
-    actualSha256 = `sha256:${await sha256OfFile(source.originalPath)}`;
+    actualSha256 = `sha256:${await sha256File(source.originalPath)}`;
   } catch {
     throw new ExternalZipSourceError(
       'source_unavailable',
@@ -183,17 +182,6 @@ async function regularSourceStat(path: string): Promise<{ size: number }> {
     throw new ExternalZipSourceError('source_integrity_error', 'ZIP source size is invalid.');
   }
   return { size };
-}
-
-async function sha256OfFile(path: string): Promise<string> {
-  const hash = createHash('sha256');
-  await new Promise<void>((resolveStream, reject) => {
-    createReadStream(path)
-      .on('error', reject)
-      .on('data', (chunk) => hash.update(chunk))
-      .on('end', resolveStream);
-  });
-  return hash.digest('hex');
 }
 
 function requiredAbsoluteZipPath(value: string): string {

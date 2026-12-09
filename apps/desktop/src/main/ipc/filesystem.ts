@@ -1,3 +1,4 @@
+import { sha256File } from '../content-hash';
 import { readNativeDirectoryEntries } from '../native-directory-entries';
 import { defaultFileInspectOperation } from '../../shared/file-document-inspect';
 import { prepareLooseCatalogFiles, bindPreparedCatalogFiles, releasePreparedCatalogFiles } from '../prepared-loose-catalog-files';
@@ -26,10 +27,9 @@ import { sequenceAlignmentHistoryContract } from '../../shared/ipc/sequence-alig
 import { app, BrowserWindow } from 'electron';
 
 import { assertKnownWorkspaceContentWritable } from '../workspace-content-write-access';
-import { createHash } from 'node:crypto';
 import { assertWorkspaceMigrationActionsSettled } from '../workspace-migration-admission';
 import { open, readFile, writeFile, mkdir, lstat, stat, access } from 'fs/promises';
-import { createReadStream, watch, watchFile, unwatchFile, type FSWatcher } from 'fs';
+import { watch, watchFile, unwatchFile, type FSWatcher } from 'fs';
 import { isAbsolute, join } from 'path';
 import { HARD_CAP_BYTES, OversizedFileError } from '../../shared/oversized-guard';
 import { planMoveIntoDirectory } from '../move-path';
@@ -924,9 +924,7 @@ export function registerFilesystemHandlers(): void {
       if (s.size > HARD_CAP_BYTES) {
         throw new OversizedFileError(s.size, path, true);
       }
-      const hash = createHash('sha256');
-      for await (const chunk of createReadStream(path)) hash.update(chunk as Buffer);
-      return `sha256:${hash.digest('hex')}`;
+      return `sha256:${await sha256File(path)}`;
     },
     writeTextFile: async (
       event,

@@ -16,11 +16,10 @@ import pytest
 from src.control_plane.store import ControlPlaneStore
 
 
-def test_transaction_commits_atomic_batch(tmp_path):
+def test_transaction_commits_atomic_batch(open_control_store):
     """Multiple DAO writes inside `with store.transaction():` land as ONE
     commit — visible to a reader only after the block exits successfully."""
-    store = ControlPlaneStore(tmp_path / "tx.sqlite3")
-    store.initialize()
+    store = open_control_store("tx.sqlite3")
 
     sha_a = "a" * 64
     sha_b = "b" * 64
@@ -33,14 +32,12 @@ def test_transaction_commits_atomic_batch(tmp_path):
     count = raw.execute("SELECT COUNT(*) FROM data_file").fetchone()[0]
     raw.close()
     assert count == 2
-    store.close()
 
 
-def test_transaction_rolls_back_on_exception(tmp_path):
+def test_transaction_rolls_back_on_exception(open_control_store):
     """If the user block raises, ROLLBACK unwinds every DAO write. The
     substrate ends up exactly where it started — no torn state."""
-    store = ControlPlaneStore(tmp_path / "tx.sqlite3")
-    store.initialize()
+    store = open_control_store("tx.sqlite3")
 
     sha = "c" * 64
 
@@ -53,18 +50,16 @@ def test_transaction_rolls_back_on_exception(tmp_path):
     count = raw.execute("SELECT COUNT(*) FROM data_file").fetchone()[0]
     raw.close()
     assert count == 0
-    store.close()
 
 
-def test_transaction_uses_begin_immediate_not_deferred(tmp_path):
+def test_transaction_uses_begin_immediate_not_deferred(open_control_store):
     """BEGIN IMMEDIATE is load-bearing — it eliminates the WAL writer-lock
     upgrade race that DEFERRED would surface as SQLITE_BUSY mid-batch.
     Pin the wire-level statement via sqlite3's trace callback so a refactor
     to `BEGIN` (deferred) is caught at test time, not under production
     contention.
     """
-    store = ControlPlaneStore(tmp_path / "tx.sqlite3")
-    store.initialize()
+    store = open_control_store("tx.sqlite3")
 
     statements: list[str] = []
     store._conn.set_trace_callback(statements.append)
@@ -84,16 +79,14 @@ def test_transaction_uses_begin_immediate_not_deferred(tmp_path):
     assert not any(
         s == "BEGIN" or s.startswith("BEGIN DEFERRED") for s in upper
     ), f"saw a non-IMMEDIATE BEGIN: {upper}"
-    store.close()
 
 
-def test_tx_depth_lifecycle(tmp_path):
+def test_tx_depth_lifecycle(open_control_store):
     """: replaced the `_in_explicit_tx` flag with `_tx_depth` so
     nested `transaction()` calls compose correctly. Depth increments on
     entry, decrements on exit (both happy and exception paths). Per-method
     `_commit()` calls are no-ops while depth > 0."""
-    store = ControlPlaneStore(tmp_path / "tx.sqlite3")
-    store.initialize()
+    store = open_control_store("tx.sqlite3")
 
     assert store._tx_depth == 0
 
@@ -108,16 +101,14 @@ def test_tx_depth_lifecycle(tmp_path):
             raise ValueError("forced")
 
     assert store._tx_depth == 0
-    store.close()
 
 
-def test_transaction_per_method_commits_become_noops_inside_block(tmp_path):
+def test_transaction_per_method_commits_become_noops_inside_block(open_control_store):
     """A DAO method that calls `self._commit()` mid-block must NOT end the
     transaction. This is the load-bearing reason for the `_tx_depth`
     counter — without it, a single call to `upsert_data_file` would commit
     the row before the next DAO call ran, breaking atomicity."""
-    store = ControlPlaneStore(tmp_path / "tx.sqlite3")
-    store.initialize()
+    store = open_control_store("tx.sqlite3")
 
     sha = "d" * 64
 
@@ -130,13 +121,11 @@ def test_transaction_per_method_commits_become_noops_inside_block(tmp_path):
     count = raw.execute("SELECT COUNT(*) FROM data_file").fetchone()[0]
     raw.close()
     assert count == 0, "per-method _commit() ended the tx prematurely"
-    store.close()
 
 
-def test_upsert_external_resource_stub_inserts_when_absent(tmp_path):
+def test_upsert_external_resource_stub_inserts_when_absent(open_control_store):
     """Stub UPSERT on an empty table inserts a fresh row and returns its id."""
-    store = ControlPlaneStore(tmp_path / "stub.sqlite3")
-    store.initialize()
+    store = open_control_store("stub.sqlite3")
 
     stub_id = store.upsert_external_resource_stub(provider="rcsb", external_id="1RBL")
     assert stub_id
@@ -146,10 +135,9 @@ def test_upsert_external_resource_stub_inserts_when_absent(tmp_path):
     assert row["provider"] == "rcsb"
     assert row["external_id"] == "1RBL"
     assert row["metadata_json"]["_stub"] is True
-    store.close()
 
 
-def test_upsert_external_resource_stub_preserves_real_metadata(tmp_path):
+def test_upsert_external_resource_stub_preserves_real_metadata(open_control_store):
     """**The  review-driven fix.** A regular UPSERT on a row that's
     already been fully fetched would overwrite `metadata_json` with the
     stub's `{"_stub": True}`, silently destroying real provider data on
@@ -164,8 +152,7 @@ def test_upsert_external_resource_stub_preserves_real_metadata(tmp_path):
       3. The stub call MUST return the existing canonical id and MUST NOT
          touch the existing real metadata.
     """
-    store = ControlPlaneStore(tmp_path / "stub.sqlite3")
-    store.initialize()
+    store = open_control_store("stub.sqlite3")
 
     real_id = store.upsert_external_resource(
         provider="rcsb",
@@ -191,14 +178,12 @@ def test_upsert_external_resource_stub_preserves_real_metadata(tmp_path):
     assert "_stub" not in row["metadata_json"]
     assert row["external_url"] == "https://www.rcsb.org/structure/1RBL"
     assert row["license"] == "public-domain"
-    store.close()
 
 
-def test_upsert_external_resource_stub_idempotent_repeated_calls(tmp_path):
+def test_upsert_external_resource_stub_idempotent_repeated_calls(open_control_store):
     """Calling stub UPSERT N times for the same (provider, external_id)
     returns the same canonical id every time and creates exactly one row."""
-    store = ControlPlaneStore(tmp_path / "stub.sqlite3")
-    store.initialize()
+    store = open_control_store("stub.sqlite3")
 
     ids = [
         store.upsert_external_resource_stub(provider="rcsb", external_id="1RBL")
@@ -210,7 +195,6 @@ def test_upsert_external_resource_stub_idempotent_repeated_calls(tmp_path):
     count = raw.execute("SELECT COUNT(*) FROM external_resource").fetchone()[0]
     raw.close()
     assert count == 1
-    store.close()
 
 
 @pytest.mark.parametrize(
@@ -223,13 +207,12 @@ def test_upsert_external_resource_stub_idempotent_repeated_calls(tmp_path):
         ("cache_hit", 2, "cache_hit not in (0, 1)"),
     ],
 )
-def test_external_fetch_log_check_constraints(tmp_path, field, bad_value, description):
+def test_external_fetch_log_check_constraints(open_control_store, field, bad_value, description):
     """Every numeric CHECK constraint on external_fetch_log rejects out-of-
     bounds values. A maintainer adding a new HTTP/3 status code outside
     [100,599], or surfacing clock-skew negative latencies, hits the schema
     boundary at insert time — not at production read time."""
-    store = ControlPlaneStore(tmp_path / "checks.sqlite3")
-    store.initialize()
+    store = open_control_store("checks.sqlite3")
 
     valid_kwargs = {
         "provider": "uniprot",
@@ -270,7 +253,6 @@ def test_external_fetch_log_check_constraints(tmp_path, field, bad_value, descri
     else:
         with pytest.raises(sqlite3.IntegrityError):
             store.insert_external_fetch_log(**valid_kwargs)
-    store.close()
 
 
 @pytest.mark.parametrize(
@@ -281,33 +263,29 @@ def test_external_fetch_log_check_constraints(tmp_path, field, bad_value, descri
         ("", "empty string"),
     ],
 )
-def test_data_file_sha256_check_constraints(tmp_path, sha256_value, description):
+def test_data_file_sha256_check_constraints(open_control_store, sha256_value, description):
     """`data_file.sha256` MUST be exactly 64 chars. A regression that drops
     the length check would silently allow truncated/malformed cache keys
     to alias unrelated content under one row."""
-    store = ControlPlaneStore(tmp_path / "checks.sqlite3")
-    store.initialize()
+    store = open_control_store("checks.sqlite3")
     with pytest.raises(sqlite3.IntegrityError):
         store.upsert_data_file(
             sha256=sha256_value,
             byte_size=1024,
             source_provider="rcsb",
         )
-    store.close()
 
 
-def test_data_file_byte_size_must_be_non_negative(tmp_path):
+def test_data_file_byte_size_must_be_non_negative(open_control_store):
     """byte_size negative is invalid — corrupted size_bytes would otherwise
     poison disk usage accounting."""
-    store = ControlPlaneStore(tmp_path / "checks.sqlite3")
-    store.initialize()
+    store = open_control_store("checks.sqlite3")
     with pytest.raises(sqlite3.IntegrityError):
         store.upsert_data_file(
             sha256="a" * 64,
             byte_size=-1,
             source_provider="rcsb",
         )
-    store.close()
 
 
 def test_transaction_serializes_concurrent_writers(tmp_path):
@@ -349,13 +327,12 @@ def test_transaction_serializes_concurrent_writers(tmp_path):
     store.close()
 
 
-def test_transaction_supports_reentrant_same_thread(tmp_path):
+def test_transaction_supports_reentrant_same_thread(open_control_store):
     """Helper-of-helper: outer transaction calls a method that itself wraps
     its writes in `with store.transaction():`. Inner block does NOT issue a
     second BEGIN IMMEDIATE (SQLite would reject it). Outer block commits
     once; both writes land atomically."""
-    store = ControlPlaneStore(tmp_path / "reentrant.sqlite3")
-    store.initialize()
+    store = open_control_store("reentrant.sqlite3")
 
     sha_outer = "1" * 64
     sha_inner = "2" * 64
@@ -374,15 +351,13 @@ def test_transaction_supports_reentrant_same_thread(tmp_path):
     found = {row[0] for row in raw.execute("SELECT sha256 FROM data_file")}
     raw.close()
     assert found == {sha_outer, sha_inner}
-    store.close()
 
 
-def test_reentrant_transaction_rolls_back_outer_on_inner_exception(tmp_path):
+def test_reentrant_transaction_rolls_back_outer_on_inner_exception(open_control_store):
     """Inner block raises → exception propagates to outer block → outer's
     ROLLBACK unwinds BOTH writes. Pins the rollback semantics under nesting
     (re-entry must NOT swallow the error mid-stack)."""
-    store = ControlPlaneStore(tmp_path / "reentrant_rollback.sqlite3")
-    store.initialize()
+    store = open_control_store("reentrant_rollback.sqlite3")
 
     def inner() -> None:
         with store.transaction():
@@ -402,16 +377,14 @@ def test_reentrant_transaction_rolls_back_outer_on_inner_exception(tmp_path):
     count = raw.execute("SELECT COUNT(*) FROM data_file").fetchone()[0]
     raw.close()
     assert count == 0
-    store.close()
 
 
-def test_commit_suppressed_inside_explicit_transaction(tmp_path):
+def test_commit_suppressed_inside_explicit_transaction(open_control_store):
     """`_commit()` MUST be a no-op while transaction depth > 0 — otherwise
     per-method commits would break the outer block's atomicity. Asserts the
     invariant directly: outside tx, depth=0 and _commit calls through;
     inside tx, depth=1 and _commit returns early."""
-    store = ControlPlaneStore(tmp_path / "commit_gate.sqlite3")
-    store.initialize()
+    store = open_control_store("commit_gate.sqlite3")
 
     assert store._tx_depth == 0
     store._commit()
@@ -424,18 +397,16 @@ def test_commit_suppressed_inside_explicit_transaction(tmp_path):
             assert store._tx_depth == 2
 
     assert store._tx_depth == 0
-    store.close()
 
 
-def test_upsert_agent_artifact_for_action_rejects_null_action_id(tmp_path):
+def test_upsert_agent_artifact_for_action_rejects_null_action_id(open_control_store):
     """ second-pass review fix: the partial unique index covers
     only `action_id IS NOT NULL`, so a NULL action_id silently loses
     idempotency on retry (every call inserts a fresh row). The defensive
     guard makes the contract enforceable at runtime, not just in the type
     checker. Callers needing action-less artifacts must use
     `insert_agent_artifact` instead."""
-    store = ControlPlaneStore(tmp_path / "artifact_guard.sqlite3")
-    store.initialize()
+    store = open_control_store("artifact_guard.sqlite3")
     store.ensure_agent_identity("agent-1", scope=["external-fetch:annotation"])
     for bad_value in (None, "", 0, False):
         with pytest.raises(ValueError, match="non-null action_id"):
@@ -445,23 +416,20 @@ def test_upsert_agent_artifact_for_action_rejects_null_action_id(tmp_path):
                 kind="external",
                 name="uniprot:P00875",
             )
-    store.close()
 
 
-def test_vacuum_raises_when_called_inside_explicit_transaction(tmp_path):
+def test_vacuum_raises_when_called_inside_explicit_transaction(open_control_store):
     """ second-pass review fix: vacuum() previously bypassed the
     tx_lock and tx_depth, so a thread inside transaction() colliding with
     another thread's vacuum_log() would hit SQLite's 'cannot VACUUM from
     within a transaction' error. The guard raises a clear RuntimeError
     when called inside an explicit tx; the lock serializes against
     concurrent transaction() callers."""
-    store = ControlPlaneStore(tmp_path / "vacuum_guard.sqlite3")
-    store.initialize()
+    store = open_control_store("vacuum_guard.sqlite3")
     with store.transaction():
         with pytest.raises(RuntimeError, match="cannot run inside an explicit"):
             store.vacuum()
     store.vacuum()
-    store.close()
 
 
 def test_transaction_lock_preserves_depth_across_threads(tmp_path):

@@ -1,3 +1,4 @@
+import { createAnalyticsEventOutboxTable } from './analytics-outbox-schema';
 import { sharedTableSql } from '../shared/database-table-sql';
 import type Database from 'better-sqlite3';
 import {
@@ -41,6 +42,7 @@ import { createAdministrationTables } from './administration-schema';
 import { createWorkReminderTables } from './work-reminder-schema';
 import { createScientificObjectTables } from './scientific-object-schema';
 import {
+  CATALOG_NAME_SEARCH_TRIGGERS,
   catalogNameSearchIndexState,
   createCatalogNameSearchIndex,
 } from './catalog-name-search-index';
@@ -583,35 +585,71 @@ const REQUIRED_REPAIRED_TABLES = [
   'saved_entity_row_versions',
 ] as const;
 
-const REQUIRED_REPAIRED_COLUMNS: ReadonlyArray<readonly [string, readonly string[]]> = [
-  ['conversations', ['title_locked']],
-  ['scientific_materialization_jobs', ['delivery_kind']],
-  ['workspace_sync_versions', ['excluded_summary_json', 'created_by_account_id', 'created_by_display']],
-  [
-    'workspace_sync_bindings',
-    ['remote_owner_account_id', 'access_role', 'access_source', 'shared_with_others', 'detached_reason'],
-  ],
-  ['workspace_sync_restore_locks', ['remote_workspace_id', 'owner_account_id', 'owner_org_id']],
-  ['org_registry_sync_state', ['access_generation']],
-  ['org_registry_snapshot_transfer', ['access_generation']],
-  ['org_registry_record_resolutions', ['publication_request_json']],
-  [
-    'agent_sessions',
-    ['provider_conversation_id', 'telemetry_had_workspace_context', 'telemetry_continuation'],
-  ],
-  ['entity_references', ['workspace_scope', 'workspace_root_path']],
-  ['catalog_entity_files', ['sequence_fingerprint']],
-  ['sequences', ['document_id']],
-  ['workspaces', ['access_mode']],
-  [
-    'lims_audit',
-    ['schema_version', 'idempotency_key', 'operation_id', 'actor_client_id', 'actor_user_id', 'prev_hash', 'hash'],
-  ],
-  [
-    'lims_safety_legacy_scan_state',
-    ['last_workspace_id', 'unresolved_reason', 'unresolved_evidence_json', 'unresolved_detected_at'],
-  ],
-];
+const ADDITIVE_REPAIR_COLUMNS = {
+  agent_sessions: {
+    provider_conversation_id: 'TEXT',
+    telemetry_had_workspace_context:
+      'INTEGER NOT NULL DEFAULT 0 CHECK(telemetry_had_workspace_context IN (0, 1))',
+    telemetry_continuation: 'INTEGER NOT NULL DEFAULT 0 CHECK(telemetry_continuation IN (0, 1))',
+  },
+  entity_references: {
+    workspace_scope: 'TEXT',
+    workspace_root_path: 'TEXT',
+  },
+  workspace_sync_bindings: {
+    remote_owner_account_id: 'TEXT',
+    access_role:
+      "TEXT CHECK(access_role IS NULL OR access_role IN ('viewer', 'editor', 'manager', 'owner'))",
+    access_source:
+      "TEXT CHECK(access_source IS NULL OR access_source IN ('owner', 'org_admin', 'direct', 'org_audience'))",
+    shared_with_others: 'INTEGER NOT NULL DEFAULT 0 CHECK(shared_with_others IN (0, 1))',
+    detached_reason: "TEXT CHECK(detached_reason IS NULL OR detached_reason IN ('access_removed'))",
+  },
+  workspace_sync_restore_locks: {
+    remote_workspace_id: 'TEXT',
+    owner_account_id: 'TEXT',
+    owner_org_id: 'TEXT',
+  },
+  lims_safety_legacy_scan_state: {
+    last_workspace_id: 'INTEGER NOT NULL DEFAULT 0 CHECK(last_workspace_id >= 0)',
+    unresolved_reason: 'TEXT',
+    unresolved_evidence_json: 'TEXT',
+    unresolved_detected_at: 'INTEGER',
+  },
+  lims_audit: {
+    schema_version: 'INTEGER',
+    idempotency_key: 'TEXT',
+    operation_id: 'TEXT',
+    actor_client_id: 'TEXT',
+    actor_user_id: 'TEXT',
+    prev_hash: 'TEXT',
+    hash: 'TEXT',
+  },
+};
+
+function addRepairColumns(
+  db: Database.Database,
+  table: keyof typeof ADDITIVE_REPAIR_COLUMNS
+): void {
+  for (const [column, definition] of Object.entries(ADDITIVE_REPAIR_COLUMNS[table])) {
+    safeAddColumn(db, table, column, definition);
+  }
+}
+
+const REQUIRED_REPAIRED_COLUMNS = JSON.stringify({
+  ...Object.fromEntries(
+    Object.entries(ADDITIVE_REPAIR_COLUMNS).map(([table, columns]) => [table, Object.keys(columns)])
+  ),
+  conversations: ['title_locked'],
+  scientific_materialization_jobs: ['delivery_kind'],
+  workspace_sync_versions: ['excluded_summary_json', 'created_by_account_id', 'created_by_display'],
+  org_registry_sync_state: ['access_generation'],
+  org_registry_snapshot_transfer: ['access_generation'],
+  org_registry_record_resolutions: ['publication_request_json'],
+  catalog_entity_files: ['sequence_fingerprint'],
+  sequences: ['document_id'],
+  workspaces: ['access_mode'],
+});
 
 const REQUIRED_REPAIRED_INDEXES = [
   'idx_catalog_workspace_placements_active_sibling',
@@ -646,9 +684,13 @@ const REQUIRED_REPAIRED_TRIGGERS = [
 ] as const;
 
 function needsCurrentSchemaRepair(db: Database.Database): boolean {
+  const searchTriggers = Object.keys(CATALOG_NAME_SEARCH_TRIGGERS);
   const objects = db
-    .prepare(`SELECT type, name, tbl_name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'`)
-    .all() as Array<{ type: string; name: string; tbl_name: string; sql: string | null }>;
+    .prepare(
+      `SELECT type, name, CASE WHEN name IN (${searchTriggers.map(() => '?').join(',')}) THEN sql END AS sql
+             FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'`
+    )
+    .all(...searchTriggers) as Array<{ type: string; name: string; sql: string | null }>;
   const tables = new Set<string>();
   const indexes = new Set<string>();
   const triggers = new Set<string>();
@@ -657,61 +699,46 @@ function needsCurrentSchemaRepair(db: Database.Database): boolean {
     else if (obj.type === 'index') indexes.add(obj.name);
     else if (obj.type === 'trigger') triggers.add(obj.name);
   }
+  const missing = (actual: Set<string>, expected: readonly string[]) =>
+    expected.some((name) => !actual.has(name));
 
-  for (const table of REQUIRED_REPAIRED_TABLES) {
-    if (!tables.has(table)) return true;
-  }
+  if (
+    missing(tables, REQUIRED_REPAIRED_TABLES) ||
+    missing(indexes, REQUIRED_REPAIRED_INDEXES) ||
+    missing(triggers, REQUIRED_REPAIRED_TRIGGERS)
+  )
+    return true;
 
   if (
     tables.has('agent_sessions') &&
     tables.has('chat_turns') &&
     (!tables.has('pending_native_chat_replies') ||
       !triggers.has('clear_settled_native_chat_replies'))
-  ) {
+  )
     return true;
-  }
-
-  if (tables.has('conversations') && tables.has('messages')) {
-    if (
-      !tables.has('chat_message_queue') ||
-      !tables.has('chat_composer_drafts') ||
+  if (
+    tables.has('conversations') &&
+    tables.has('messages') &&
+    (missing(tables, ['chat_message_queue', 'chat_composer_drafts']) ||
       !indexes.has('chat_message_queue_conversation') ||
-      !triggers.has('consume_accepted_chat_message')
-    ) {
-      return true;
-    }
-  }
-
-  if (tables.has('catalog_entities')) {
-    if (
-      catalogNameSearchIndexState(objects) !== 'ready' ||
-      !indexes.has('idx_catalog_entities_active_name') ||
-      !indexes.has('idx_catalog_entities_active_updated')
-    ) {
-      return true;
-    }
-  }
-
-  for (const index of REQUIRED_REPAIRED_INDEXES) {
-    if (!indexes.has(index)) return true;
-  }
-
-  if (tables.has('catalog_entity_files')) {
-    if (
-      !indexes.has('idx_catalog_entity_files_sequence_fingerprint') ||
-      !indexes.has('idx_catalog_entity_files_one_current')
-    ) {
-      return true;
-    }
-  }
-
-  if (tables.has('sequences') && !indexes.has('idx_sequences_document_id')) {
+      !triggers.has('consume_accepted_chat_message'))
+  )
     return true;
-  }
-
-  for (const trigger of REQUIRED_REPAIRED_TRIGGERS) {
-    if (!triggers.has(trigger)) return true;
-  }
+  if (
+    tables.has('catalog_entities') &&
+    (catalogNameSearchIndexState(objects) !== 'ready' ||
+      missing(indexes, ['idx_catalog_entities_active_name', 'idx_catalog_entities_active_updated']))
+  )
+    return true;
+  if (
+    tables.has('catalog_entity_files') &&
+    missing(indexes, [
+      'idx_catalog_entity_files_sequence_fingerprint',
+      'idx_catalog_entity_files_one_current',
+    ])
+  )
+    return true;
+  if (tables.has('sequences') && !indexes.has('idx_sequences_document_id')) return true;
 
   for (const table of LIMS_SAFETY_GUARDED_TABLES) {
     if (!tables.has(table)) continue;
@@ -727,17 +754,22 @@ function needsCurrentSchemaRepair(db: Database.Database): boolean {
     }
   }
 
-  for (const [table, requiredColumns] of REQUIRED_REPAIRED_COLUMNS) {
-    if (!tables.has(table)) continue;
-    const cols = new Set(
-      (db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>).map(
-        (col) => col.name
-      )
-    );
-    for (const column of requiredColumns) {
-      if (!cols.has(column)) return true;
-    }
-  }
+  const missingColumn = db
+    .prepare(
+      `
+    WITH monitored AS (
+      SELECT schema.name, required.value AS columns
+      FROM json_each(?) AS required JOIN sqlite_master AS schema ON schema.name = required.key
+      WHERE schema.type = 'table'
+    )
+    SELECT monitored.name, wanted.value FROM monitored, json_each(monitored.columns) AS wanted
+    EXCEPT
+    SELECT monitored.name, actual.name FROM monitored, pragma_table_info(monitored.name) AS actual
+    LIMIT 1
+  `
+    )
+    .get(REQUIRED_REPAIRED_COLUMNS);
+  if (missingColumn) return true;
 
   if (
     !db.prepare('SELECT 1 FROM lims_safety_legacy_scan_state WHERE id = 1').get() ||
@@ -756,7 +788,9 @@ function needsCurrentSchemaRepair(db: Database.Database): boolean {
   if (
     tables.has('sequences') &&
     db
-      .prepare("SELECT 1 FROM sequences WHERE document_id IS NULL OR trim(document_id) = '' LIMIT 1")
+      .prepare(
+        "SELECT 1 FROM sequences WHERE document_id IS NULL OR trim(document_id) = '' LIMIT 1"
+      )
       .get()
   ) {
     return true;
@@ -788,7 +822,7 @@ function repairCurrentSchema(db: Database.Database): void {
   createCatalogWorkspacePlacementsTable(db);
   createNativeCatalogPublicationOutbox(db);
   createMeaningfulActivityPendingTable(db);
-  createAnalyticsEventOutboxTable(db);
+  ensureAnalyticsEventOutboxTable(db);
   createAgentProviderSessionControlTables(db);
   createEntityProjectionSourcesTable(db);
   createNotebookReferenceProjectionTables(db);
@@ -821,19 +855,7 @@ function repairCurrentSchema(db: Database.Database): void {
   })();
   safeAddColumn(db, 'workspace_sync_versions', 'excluded_summary_json', 'TEXT');
   ensureWorkspaceSyncSharedProjectColumns(db);
-  safeAddColumn(db, 'agent_sessions', 'provider_conversation_id', 'TEXT');
-  safeAddColumn(
-    db,
-    'agent_sessions',
-    'telemetry_had_workspace_context',
-    'INTEGER NOT NULL DEFAULT 0 CHECK(telemetry_had_workspace_context IN (0, 1))'
-  );
-  safeAddColumn(
-    db,
-    'agent_sessions',
-    'telemetry_continuation',
-    'INTEGER NOT NULL DEFAULT 0 CHECK(telemetry_continuation IN (0, 1))'
-  );
+  addRepairColumns(db, 'agent_sessions');
   migrateAgentSessionStopStates(db);
   ensureEntityReferenceWorkspaceScope(db);
   ensureCatalogSequenceFingerprint(db);
@@ -1018,7 +1040,7 @@ function migrateToV29(db: Database.Database): void {
 
 function migrateToV33(db: Database.Database): void {
   createMeaningfulActivityPendingTable(db);
-  createAnalyticsEventOutboxTable(db);
+  ensureAnalyticsEventOutboxTable(db);
   console.log('[Schema] migrateToV33 complete (telemetry receipts and analytics outbox)');
 }
 
@@ -1199,24 +1221,8 @@ function createMeaningfulActivityPendingTable(db: Database.Database): void {
     ON meaningful_activity_pending(upload_state, app_session_id, expires_at_ms);`);
 }
 
-function createAnalyticsEventOutboxTable(db: Database.Database): void {
-  db.exec(`CREATE TABLE IF NOT EXISTS analytics_event_outbox (
-    event_id TEXT PRIMARY KEY NOT NULL,
-    event_name TEXT NOT NULL CHECK(length(event_name) BETWEEN 1 AND 96),
-    payload_schema_version INTEGER NOT NULL CHECK(payload_schema_version >= 1),
-    reference_kind TEXT NOT NULL CHECK(length(reference_kind) BETWEEN 1 AND 64),
-    reference_id TEXT NOT NULL CHECK(length(reference_id) BETWEEN 1 AND 512),
-    properties_json TEXT NOT NULL CHECK(json_valid(properties_json)),
-    created_at_ms INTEGER NOT NULL CHECK(created_at_ms >= 0),
-    send_attempts INTEGER NOT NULL DEFAULT 0 CHECK(send_attempts >= 0),
-    last_attempt_at_ms INTEGER,
-    sent_at_ms INTEGER,
-    origin_json TEXT
-  );
-  CREATE INDEX IF NOT EXISTS idx_analytics_event_outbox_delivery
-    ON analytics_event_outbox(sent_at_ms, created_at_ms, event_id);
-  CREATE INDEX IF NOT EXISTS idx_analytics_event_outbox_reference
-    ON analytics_event_outbox(reference_kind, reference_id);`);
+function ensureAnalyticsEventOutboxTable(db: Database.Database): void {
+  createAnalyticsEventOutboxTable(db);
   safeAddColumn(db, 'analytics_event_outbox', 'origin_json', 'TEXT');
 }
 
@@ -1301,8 +1307,7 @@ function ensureEntityReferenceWorkspaceScope(db: Database.Database): void {
     .prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'entity_references'`)
     .get();
   if (!tableExists) return;
-  safeAddColumn(db, 'entity_references', 'workspace_scope', 'TEXT');
-  safeAddColumn(db, 'entity_references', 'workspace_root_path', 'TEXT');
+  addRepairColumns(db, 'entity_references');
   db.exec(
     `CREATE INDEX IF NOT EXISTS idx_entity_refs_workspace_scope ON entity_references(workspace_scope)`
   );
@@ -1866,15 +1871,7 @@ function createLimsSafetyQuarantineSchema(db: Database.Database): void {
       )
     );
   `);
-  safeAddColumn(
-    db,
-    'lims_safety_legacy_scan_state',
-    'last_workspace_id',
-    'INTEGER NOT NULL DEFAULT 0 CHECK(last_workspace_id >= 0)'
-  );
-  safeAddColumn(db, 'lims_safety_legacy_scan_state', 'unresolved_reason', 'TEXT');
-  safeAddColumn(db, 'lims_safety_legacy_scan_state', 'unresolved_evidence_json', 'TEXT');
-  safeAddColumn(db, 'lims_safety_legacy_scan_state', 'unresolved_detected_at', 'INTEGER');
+  addRepairColumns(db, 'lims_safety_legacy_scan_state');
   db.exec(`
     INSERT OR IGNORE INTO lims_safety_legacy_scan_state (
       id, status, last_workspace_id, unresolved_reason,
@@ -1954,19 +1951,7 @@ function createAgentSessionTables(db: Database.Database): void {
     )
   `);
 
-  safeAddColumn(db, 'agent_sessions', 'provider_conversation_id', 'TEXT');
-  safeAddColumn(
-    db,
-    'agent_sessions',
-    'telemetry_had_workspace_context',
-    'INTEGER NOT NULL DEFAULT 0 CHECK(telemetry_had_workspace_context IN (0, 1))'
-  );
-  safeAddColumn(
-    db,
-    'agent_sessions',
-    'telemetry_continuation',
-    'INTEGER NOT NULL DEFAULT 0 CHECK(telemetry_continuation IN (0, 1))'
-  );
+  addRepairColumns(db, 'agent_sessions');
 
   db.exec(`
     CREATE TABLE IF NOT EXISTS agent_trace_events (
@@ -2585,31 +2570,7 @@ function createWorkspaceSyncUploadSnapshotsTable(db: Database.Database): void {
 
 function ensureWorkspaceSyncSharedProjectColumns(db: Database.Database): void {
   if (tableExists(db, 'workspace_sync_bindings')) {
-    safeAddColumn(db, 'workspace_sync_bindings', 'remote_owner_account_id', 'TEXT');
-    safeAddColumn(
-      db,
-      'workspace_sync_bindings',
-      'access_role',
-      "TEXT CHECK(access_role IS NULL OR access_role IN ('viewer', 'editor', 'manager', 'owner'))"
-    );
-    safeAddColumn(
-      db,
-      'workspace_sync_bindings',
-      'access_source',
-      "TEXT CHECK(access_source IS NULL OR access_source IN ('owner', 'org_admin', 'direct', 'org_audience'))"
-    );
-    safeAddColumn(
-      db,
-      'workspace_sync_bindings',
-      'shared_with_others',
-      'INTEGER NOT NULL DEFAULT 0 CHECK(shared_with_others IN (0, 1))'
-    );
-    safeAddColumn(
-      db,
-      'workspace_sync_bindings',
-      'detached_reason',
-      "TEXT CHECK(detached_reason IS NULL OR detached_reason IN ('access_removed'))"
-    );
+    addRepairColumns(db, 'workspace_sync_bindings');
   }
   if (tableExists(db, 'workspace_sync_versions')) {
     safeAddColumn(db, 'workspace_sync_versions', 'created_by_account_id', 'TEXT');
@@ -2640,9 +2601,7 @@ function ensureWorkspaceSyncSharedProjectColumns(db: Database.Database): void {
 
 function ensureWorkspaceSyncRestoreIdentityColumns(db: Database.Database): void {
   if (!tableExists(db, 'workspace_sync_restore_locks')) return;
-  safeAddColumn(db, 'workspace_sync_restore_locks', 'remote_workspace_id', 'TEXT');
-  safeAddColumn(db, 'workspace_sync_restore_locks', 'owner_account_id', 'TEXT');
-  safeAddColumn(db, 'workspace_sync_restore_locks', 'owner_org_id', 'TEXT');
+  addRepairColumns(db, 'workspace_sync_restore_locks');
 }
 
 function createWorkspaceSyncRestoreIdentityIndex(db: Database.Database): void {
@@ -3130,13 +3089,7 @@ function migrateToV18(db: Database.Database): void {
 function ensureLimsAuditEventEnvelope(db: Database.Database): void {
   db.transaction(() => {
     createLimsTables(db);
-    safeAddColumn(db, 'lims_audit', 'schema_version', 'INTEGER');
-    safeAddColumn(db, 'lims_audit', 'idempotency_key', 'TEXT');
-    safeAddColumn(db, 'lims_audit', 'operation_id', 'TEXT');
-    safeAddColumn(db, 'lims_audit', 'actor_client_id', 'TEXT');
-    safeAddColumn(db, 'lims_audit', 'actor_user_id', 'TEXT');
-    safeAddColumn(db, 'lims_audit', 'prev_hash', 'TEXT');
-    safeAddColumn(db, 'lims_audit', 'hash', 'TEXT');
+    addRepairColumns(db, 'lims_audit');
     db.exec(`UPDATE lims_audit SET schema_version = 0 WHERE schema_version IS NULL`);
     db.exec(
       `UPDATE lims_audit

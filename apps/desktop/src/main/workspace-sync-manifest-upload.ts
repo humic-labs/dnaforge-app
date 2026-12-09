@@ -1,3 +1,4 @@
+import { sha256File } from './content-hash';
 import { isUnknownRecord as isRecord } from '../shared/unknown-record';
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
@@ -791,7 +792,7 @@ async function assertBlobFileMatch(
       }
     );
   }
-  const actual = await hashFile(filePath);
+  const actual = await sha256File(filePath);
   if (actual !== file.contentSha256) {
     throw Object.assign(new Error(`Workspace sync staged file bytes do not match ${file.label}.`), {
       code: 'BAD_BUNDLE',
@@ -1028,16 +1029,6 @@ function normalizePollLimit(value: number | undefined): number {
 function readTestTusPauseAfterStateWriteMs(): number {
   const value = Number(process.env.DNAFORGE_TEST_TUS_PAUSE_AFTER_STATE_WRITE_MS ?? 0);
   return Number.isSafeInteger(value) && value > 0 ? Math.min(value, 60_000) : 0;
-}
-
-async function hashFile(filePath: string): Promise<string> {
-  const digest = createHash('sha256');
-  const stream = createReadStream(filePath);
-  return new Promise((resolve, reject) => {
-    stream.on('data', (chunk: Buffer | string) => digest.update(chunk));
-    stream.once('error', reject);
-    stream.once('end', () => resolve(digest.digest('hex')));
-  });
 }
 
 async function sleepWithAbort(milliseconds: number, signal?: AbortSignal): Promise<void> {

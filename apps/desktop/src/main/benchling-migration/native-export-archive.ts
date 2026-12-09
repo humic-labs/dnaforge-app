@@ -1,5 +1,5 @@
+import { sha256File } from '../content-hash';
 import { createHash } from 'node:crypto';
-import { createReadStream } from 'node:fs';
 import { lstat } from 'node:fs/promises';
 import type { Readable } from 'node:stream';
 import { crc32 } from 'node:zlib';
@@ -743,7 +743,7 @@ async function bindArchiveSource(
       `Expected ${expectedSizeBytes} archive bytes but local file has ${stat.size}.`
     );
   }
-  const actualSha256 = await sha256File(localPath);
+  const actualSha256 = `sha256:${await sha256File(localPath)}`;
   if (actualSha256 !== expectedSha256) {
     throw new NativeExportArchiveError(
       'native_export_archive_hash_mismatch',
@@ -1495,10 +1495,4 @@ function safeSum(values: number[], code: string): number {
 
 function sha256Buffer(bytes: Uint8Array): string {
   return `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
-}
-
-async function sha256File(localPath: string): Promise<string> {
-  const hash = createHash('sha256');
-  for await (const value of createReadStream(localPath)) hash.update(value as Buffer);
-  return `sha256:${hash.digest('hex')}`;
 }

@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { hostedWorkspaceDescriptor } from './runtime';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { IDBFactory } from 'fake-indexeddb';
 import {
@@ -39,22 +40,7 @@ function fixture(
   let online = true;
   const receipts = new Map<string, WorkspaceSessionSnapshot>();
   const authority: WorkspaceSessionAdapter = {
-    descriptor: {
-      kind: 'hosted-browser',
-      authority: 'dnaforge-manifest-revisions',
-      identityFidelity: 'stable-resource-id',
-      capabilities: {
-        createWorkspace: true,
-        multiFile: true,
-        write: true,
-        rename: true,
-        move: true,
-        delete: true,
-        watch: true,
-        history: true,
-        restore: true,
-      },
-    },
+    descriptor: hostedWorkspaceDescriptor(),
     listWorkspaces: vi.fn(async () => {
       if (!online) throw new TypeError('Network unavailable');
       return {
@@ -739,22 +725,7 @@ describe('durable hosted synchronization', () => {
     };
     let online = true;
     const authority: WorkspaceSessionAdapter = {
-      descriptor: {
-        kind: 'hosted-browser',
-        authority: 'dnaforge-manifest-revisions',
-        identityFidelity: 'stable-resource-id',
-        capabilities: {
-          createWorkspace: true,
-          multiFile: true,
-          write: true,
-          rename: true,
-          move: true,
-          delete: true,
-          watch: true,
-          history: true,
-          restore: true,
-        },
-      },
+      descriptor: hostedWorkspaceDescriptor(),
       listWorkspaces: vi.fn(async () => {
         if (!online) throw new TypeError('Network unavailable');
         return {
