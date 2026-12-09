@@ -3,7 +3,7 @@ import type { AgentShellSupervision } from './agent-permissions';
 
 export type AgentCliStatus = 'installed' | 'missing';
 export type AgentAuthStatus = 'authenticated' | 'unauthenticated' | 'unknown';
-export type AgentTransport = 'claude-agent-sdk' | 'codex-sdk' | 'grok-acp';
+export type AgentTransport = 'claude-agent-sdk' | 'codex-sdk';
 export type AgentCliPathOverridesShape = Partial<Record<AgentTransport, string>>;
 export type AgentCliPermissionMode = 'app-supervised' | 'native-cli';
 export type AgentToolExposure = 'none' | 'auto' | 'required';
@@ -38,10 +38,7 @@ export interface AgentCliModelCapabilityShape {
   isDefault?: boolean;
 }
 export type AgentCliModelCatalogStatus = 'complete' | 'failed' | 'not_attempted';
-export type AgentCliModelCatalogSource =
-  | 'claude-sdk-initialization'
-  | 'codex-app-server'
-  | 'grok-acp-initialization';
+export type AgentCliModelCatalogSource = 'claude-sdk-initialization' | 'codex-app-server';
 export interface AgentCliModelCatalogDiscoveryShape {
   status: AgentCliModelCatalogStatus;
   source: AgentCliModelCatalogSource;
@@ -93,21 +90,9 @@ export interface CodexDetectionShape {
   modelCatalog?: AgentCliModelCatalogDiscoveryShape;
 }
 
-export interface GrokDetectionShape {
-  cli: AgentCliStatus;
-  path: string | null;
-  auth: AgentAuthStatus;
-  defaultModel: string | null;
-  availableModels?: string[];
-  models?: AgentCliModelCapabilityShape[];
-  searchedDirs?: string[];
-  modelCatalog?: AgentCliModelCatalogDiscoveryShape;
-}
-
 export interface AgentSdkDetectionShape {
   claudeCode: ClaudeCodeDetectionShape;
   codex: CodexDetectionShape;
-  grok: GrokDetectionShape;
 }
 
 export interface AgentQuerySuccessOrProviderFailureShape {

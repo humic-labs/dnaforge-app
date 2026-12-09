@@ -5700,7 +5700,7 @@
     },
     {
       "name": "search_skills",
-      "description": "Search enabled DNAForge-managed skills on demand. Supply query (the task description) and provider (codex-sdk, claude-agent-sdk, or grok-acp for the current AI route), with optional limit. For Codex CLI use provider: \"codex-sdk\". Returns bounded descriptions, provenance, and current skill:// locators for the requested host and workspace, never skill bodies or private paths. Read a selected locator with read_file before applying it. A zero count distinguishes no enabled managed skills from no match. Built-in workflow guides are discoverable as MCP resources.",
+      "description": "Search enabled DNAForge-managed skills on demand. Supply query (the task description) and provider (codex-sdk or claude-agent-sdk for the current AI route), with optional limit. For Codex CLI use provider: \"codex-sdk\". Returns bounded descriptions, provenance, and current skill:// locators for the requested host and workspace, never skill bodies or private paths. Read a selected locator with read_file before applying it. A zero count distinguishes no enabled managed skills from no match. Built-in workflow guides are discoverable as MCP resources.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -5712,8 +5712,8 @@
           },
           "provider": {
             "type": "string",
-            "enum": ["codex-sdk", "claude-agent-sdk", "grok-acp"],
-            "description": "The current AI route: codex-sdk for Codex CLI, claude-agent-sdk for Claude Code, or grok-acp for Grok Build. This is not the desktop application name."
+            "enum": ["codex-sdk", "claude-agent-sdk"],
+            "description": "The current AI route: codex-sdk for Codex CLI or claude-agent-sdk for Claude Code. This is not the desktop application name."
           },
           "limit": {
             "type": "integer",
@@ -6477,7 +6477,7 @@
                       "properties": {
                         "client": {
                           "type": "string",
-                          "enum": ["Claude Code", "Codex", "Grok Build", "Claude Desktop", "Cursor"]
+                          "enum": ["Claude Code", "Codex", "Claude Desktop", "Cursor"]
                         },
                         "status": {
                           "type": "string",

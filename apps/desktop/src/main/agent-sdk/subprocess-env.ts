@@ -2,20 +2,11 @@
 import { existsSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 
-export type SubprocessTarget = 'claude' | 'codex' | 'grok' | 'sidecar';
+export type SubprocessTarget = 'claude' | 'codex' | 'sidecar';
 
 export type ConstructedEnv = Record<string, string>;
 
 export type ClaudeCliEnv = ConstructedEnv;
-
-export function resolveAmbientGrokAuthPath(input: {
-  userHome: string;
-  ambientGrokHome?: string;
-  ambientAuthPath?: string;
-}): string {
-  const grokHome = input.ambientGrokHome?.trim() || join(input.userHome, '.grok');
-  return input.ambientAuthPath?.trim() || join(grokHome, 'auth.json');
-}
 
 const STRIPPED_CLAUDE_CODE_ENV = new Set([
   'CLAUDE_CODE_OAUTH_TOKEN',
@@ -69,12 +60,6 @@ function isComputeProviderAuth(upper: string): boolean {
   return COMPUTE_PROVIDER_ENV_PREFIXES.some((prefix) => upper.startsWith(prefix));
 }
 
-function isGrokAmbientAuth(upper: string): boolean {
-  if (upper.startsWith('XAI_')) return true;
-  if (upper.startsWith('GROK_')) return true;
-  return false;
-}
-
 function isSidecarHostOwnedTelemetry(upper: string): boolean {
   return upper.startsWith('SENTRY_');
 }
@@ -100,8 +85,6 @@ function shouldStrip(target: SubprocessTarget, name: string): boolean {
       return isClaudeAmbientAuth(upper);
     case 'codex':
       return isCodexAmbientAuth(upper);
-    case 'grok':
-      return isGrokAmbientAuth(upper);
     case 'sidecar':
       return (
         isClaudeAmbientAuth(upper) ||
@@ -152,10 +135,6 @@ export function claudeCliEnv(base: NodeJS.ProcessEnv = process.env): Constructed
 
 export function codexCliEnv(base: NodeJS.ProcessEnv = process.env): ConstructedEnv {
   return subprocessEnv('codex', base);
-}
-
-export function grokCliEnv(base: NodeJS.ProcessEnv = process.env): ConstructedEnv {
-  return subprocessEnv('grok', base);
 }
 
 export function sidecarEnv(base: NodeJS.ProcessEnv = process.env): ConstructedEnv {

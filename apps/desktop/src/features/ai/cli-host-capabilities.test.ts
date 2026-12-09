@@ -28,7 +28,6 @@ describe('CLI host capability descriptors', () => {
       'xhigh',
       'max',
     ]);
-    expect(getCliSupportedReasoningEfforts('grok-acp')).toEqual(['low', 'medium', 'high', 'xhigh']);
   });
 
   it('uses the selected model effort set and replaces an unsupported saved value', () => {
@@ -164,6 +163,5 @@ describe('CLI host capability descriptors', () => {
   it('keeps the model picker contract on every route', () => {
     expect(getCliHostCapabilityDescriptor('codex-sdk').modelControl).toBe('catalog-custom');
     expect(getCliHostCapabilityDescriptor('claude-agent-sdk').modelControl).toBe('catalog-custom');
-    expect(getCliHostCapabilityDescriptor('grok-acp').modelControl).toBe('catalog-custom');
   });
 });

@@ -13,7 +13,7 @@ import {
 } from '../../shared/agent-permissions';
 
 const CATALOG: AgentPermissionCatalog = {
-  defaults: { claude: 'bypassPermissions', grok: 'auto', codex: ':danger-full-access' },
+  defaults: { claude: 'bypassPermissions', codex: ':danger-full-access' },
   options: {
     claude: cliModeChoices('claude', [
       'acceptEdits',
@@ -21,14 +21,6 @@ const CATALOG: AgentPermissionCatalog = {
       'bypassPermissions',
       'manual',
       'dontAsk',
-      'plan',
-    ]),
-    grok: cliModeChoices('grok', [
-      'default',
-      'acceptEdits',
-      'auto',
-      'dontAsk',
-      'bypassPermissions',
       'plan',
     ]),
     codex: [...CODEX_MENU.map(codexChoice), codexCustomProfileChoice('lab', 'Lab folders only')],
@@ -77,19 +69,6 @@ describe('ChatPermissionPickers', () => {
       'Auto mode',
       "Don't ask",
     ]);
-  });
-
-  it('lists only the four Grok Build modes, by their Grok names', () => {
-    render(
-      <ChatPermissionPickers
-        conversationId="conv-b"
-        route={{ kind: 'cli', transport: 'grok-acp' }}
-      />
-    );
-    const trigger = screen.getByTestId('chat-permission-mode-select');
-    expect(trigger).toHaveAttribute('data-value', 'auto');
-    fireEvent.click(trigger);
-    expect(optionNames()).toEqual(['Normal', 'Plan', 'Auto-review', 'Always-Approve']);
   });
 
   it("gives Codex one dropdown matching Codex's own /permissions menu", () => {

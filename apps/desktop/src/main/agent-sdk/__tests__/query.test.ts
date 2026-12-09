@@ -43,7 +43,6 @@ vi.mock('../agent-process-confinement', () => ({
 const {
   mockDetectClaudeCode,
   mockDetectCodex,
-  mockDetectGrok,
   mockReadCodexMcpServerNames,
   mockClaudeQuery,
   mockCodexConstructor,
@@ -53,12 +52,7 @@ const {
   mockCodexRunStreamed,
   mockLaunchLocalCodexAppServer,
   mockRunLocalCodexAppServerTurn,
-  mockOpenGrokAcpClient,
-  mockRunGrokAcpTurn,
   mockResolveClaudePluginInstallPath,
-  mockResolveGrokPluginInstallPath,
-  mockResolveGrokSkillSourcePath,
-  mockResolveGrokSkillSourcePaths,
 } = vi.hoisted(() => {
   const mockCodexRun = vi.fn();
   const mockCodexRunStreamed = vi.fn();
@@ -81,7 +75,6 @@ const {
   return {
     mockDetectClaudeCode: vi.fn(),
     mockDetectCodex: vi.fn(),
-    mockDetectGrok: vi.fn(),
     mockReadCodexMcpServerNames: vi.fn(async () => [] as string[]),
     mockClaudeQuery: vi.fn(),
     mockCodexConstructor,
@@ -91,30 +84,15 @@ const {
     mockCodexRunStreamed,
     mockLaunchLocalCodexAppServer: vi.fn(),
     mockRunLocalCodexAppServerTurn: vi.fn(),
-    mockOpenGrokAcpClient: vi.fn(),
-    mockRunGrokAcpTurn: vi.fn(),
     mockResolveClaudePluginInstallPath: vi.fn(),
-    mockResolveGrokPluginInstallPath: vi.fn(),
-    mockResolveGrokSkillSourcePath: vi.fn(),
-    mockResolveGrokSkillSourcePaths: vi.fn(),
   };
 });
 
 vi.mock('../detect', () => ({
   detectClaudeCode: mockDetectClaudeCode,
   detectCodex: mockDetectCodex,
-  detectGrok: mockDetectGrok,
   readCodexConfiguredReasoningEffort: vi.fn(async () => null),
   readCodexConfiguredMcpServerNames: mockReadCodexMcpServerNames,
-}));
-
-vi.mock('../grok-acp', () => ({
-  grokSessionUpdateAsTraceEvent: vi.fn((notification) => notification),
-  createGrokSessionTraceProjector: vi.fn(() => ({
-    project: (notification: unknown) => notification,
-  })),
-  openGrokAcpClient: mockOpenGrokAcpClient,
-  runGrokAcpTurn: mockRunGrokAcpTurn,
 }));
 
 vi.mock('../local-codex-app-server', async (importOriginal) => ({
@@ -134,9 +112,6 @@ vi.mock('@openai/codex-sdk', () => ({
 
 vi.mock('../../agent-capabilities/provider-operations', () => ({
   resolveClaudePluginInstallPath: mockResolveClaudePluginInstallPath,
-  resolveGrokPluginInstallPath: mockResolveGrokPluginInstallPath,
-  resolveGrokSkillSourcePath: mockResolveGrokSkillSourcePath,
-  resolveGrokSkillSourcePaths: mockResolveGrokSkillSourcePaths,
 }));
 
 const TEST_CLI_MCP_API_URL = 'http://127.0.0.1:18099';
@@ -277,19 +252,7 @@ describe('agent-sdk query transports', () => {
       authMode: 'chatgpt',
       authFilePresent: true,
     });
-    mockDetectGrok.mockResolvedValue({
-      cli: 'installed',
-      path: '/usr/local/bin/grok',
-      auth: 'authenticated',
-      defaultModel: null,
-    });
     mockResolveClaudePluginInstallPath.mockResolvedValue('/claude/plugins/feature-dev');
-    mockResolveGrokPluginInstallPath.mockResolvedValue('/grok/plugins/laboratory');
-    mockResolveGrokSkillSourcePath.mockResolvedValue('/grok/skills/review/SKILL.md');
-    mockResolveGrokSkillSourcePaths.mockResolvedValue([
-      { nativeId: 'review', sourcePath: '/grok/skills/review/SKILL.md' },
-      { nativeId: 'sequence-search', sourcePath: '/grok/skills/sequence-search/SKILL.md' },
-    ]);
     mockCodexRun.mockResolvedValue({ finalResponse: 'CODEX_OK' });
     mockCodexRunStreamed.mockResolvedValue({
       events: claudeMessages([
@@ -329,18 +292,6 @@ describe('agent-sdk query transports', () => {
       threadId: 'codex-app-thread',
       turnId: 'codex-app-turn',
     });
-    mockOpenGrokAcpClient.mockReturnValue({
-      rpc: { close: vi.fn() },
-      processExited: Promise.resolve(),
-      registerUpdateSink: vi.fn(),
-      stderr: vi.fn(() => ''),
-    });
-    mockRunGrokAcpTurn.mockResolvedValue({
-      ok: true,
-      text: 'GROK_ACP_OK',
-      sessionId: 'grok-session-new',
-      stopReason: 'end_turn',
-    });
   });
 
   afterEach(() => {
@@ -348,13 +299,12 @@ describe('agent-sdk query transports', () => {
     vi.unstubAllEnvs();
   });
 
-  it.each(['claude', 'codex-sdk', 'codex-app-server', 'grok'] as const)(
+  it.each(['claude', 'codex-sdk', 'codex-app-server'] as const)(
     'fails before starting %s when filesystem protection is unavailable',
     async (route) => {
       processProtection.prepare.mockRejectedValueOnce(new Error('verified sandbox unavailable'));
-      const { queryClaudeCode, queryCodex, queryGrok } = await import('../query');
-      const query =
-        route === 'claude' ? queryClaudeCode : route === 'grok' ? queryGrok : queryCodex;
+      const { queryClaudeCode, queryCodex } = await import('../query');
+      const query = route === 'claude' ? queryClaudeCode : queryCodex;
 
       await expect(
         query('try every available execution route', {
@@ -373,8 +323,6 @@ describe('agent-sdk query transports', () => {
       expect(mockCodexConstructor).not.toHaveBeenCalled();
       expect(mockLaunchLocalCodexAppServer).not.toHaveBeenCalled();
       expect(mockRunLocalCodexAppServerTurn).not.toHaveBeenCalled();
-      expect(mockOpenGrokAcpClient).not.toHaveBeenCalled();
-      expect(mockRunGrokAcpTurn).not.toHaveBeenCalled();
       expect(processProtection.wrap).not.toHaveBeenCalled();
       expect(processProtection.executable).not.toHaveBeenCalled();
     }
@@ -420,27 +368,6 @@ describe('agent-sdk query transports', () => {
     } finally {
       spawn.mockReset().mockImplementation(nativeProcesses.originalSpawn!);
     }
-  });
-
-  it('retains Grok process protection until its child exits after closing RPC', async () => {
-    const { promise: processExited, resolve: finishProcess } = Promise.withResolvers<void>();
-    const opened = mockOpenGrokAcpClient.getMockImplementation()!();
-    mockOpenGrokAcpClient.mockReturnValueOnce({ ...opened, processExited });
-    const { queryGrok } = await import('../query');
-
-    await expect(
-      queryGrok('inspect the project', {
-        purpose: 'chat',
-        cwd: '/workspace',
-        toolExposure: 'none',
-      })
-    ).resolves.toMatchObject({ ok: true });
-
-    expect(opened.rpc.close).toHaveBeenCalledOnce();
-    expect(processProtection.dispose).not.toHaveBeenCalled();
-    finishProcess();
-    await Promise.resolve();
-    expect(processProtection.dispose).toHaveBeenCalledOnce();
   });
 
   it.each([
@@ -1793,188 +1720,6 @@ describe('agent-sdk query transports', () => {
     );
   });
 
-  it('runs Grok through ACP with the exact app MCP bridge, model controls, and question callback', async () => {
-    const abortController = new AbortController();
-    const requestUserInput = vi.fn();
-    const { queryGrok } = await import('../query');
-
-    await expect(
-      queryGrok('ask which assembly method to use', {
-        purpose: 'chat',
-        cwd: '/workspace',
-        conversationId: 'conversation-grok',
-        providerConversationId: 'grok-session-existing',
-        turnId: 'turn-grok-1',
-        cliMcpBridge,
-        abortController,
-        requestUserInput,
-        permissionMode: 'app-supervised',
-        model: 'grok-code-fast-1',
-        modelReasoningEffort: 'high',
-      })
-    ).resolves.toMatchObject({
-      transport: 'grok-acp',
-      ok: true,
-      text: 'GROK_ACP_OK',
-      providerConversationId: 'grok-session-new',
-    });
-
-    expect(mockOpenGrokAcpClient).toHaveBeenCalledWith(
-      expect.objectContaining({
-        binaryPath: '/usr/local/bin/grok',
-        processConfinement: expect.objectContaining({
-          wrap: processProtection.wrap,
-          executable: processProtection.executable,
-          spawn: processProtection.spawn,
-        }),
-        cwd: '/workspace',
-        permissionMode: 'app-supervised',
-        model: 'grok-code-fast-1',
-        reasoningEffort: 'high',
-        conversationId: 'conversation-grok',
-        signal: abortController.signal,
-        requestUserInput,
-        systemPrompt: expect.stringContaining('DNAForge MCP tools'),
-        runtimeRoot: expect.stringContaining('dnaforge-grok-runtime'),
-      })
-    );
-    expect(mockRunGrokAcpTurn).toHaveBeenCalledWith(
-      expect.objectContaining({
-        cwd: '/workspace',
-        prompt: 'ask which assembly method to use',
-        permissionMode: 'app-supervised',
-        providerConversationId: 'grok-session-existing',
-        model: 'grok-code-fast-1',
-        reasoningEffort: 'high',
-        signal: abortController.signal,
-        mcpServer: expect.objectContaining({
-          name: 'dnaforge',
-          command: cliMcpBridge.command,
-          args: cliMcpBridge.commandArgs,
-          env: expect.arrayContaining([
-            { name: 'DNAFORGE_MCP_SESSION_TOKEN', value: 'session-token' },
-            { name: 'DNAFORGE_MCP_TURN_ID', value: 'turn-grok-1' },
-          ]),
-        }),
-      })
-    );
-    expect(processProtection.prepare).toHaveBeenCalledWith(
-      expect.objectContaining({ provider: 'grok', runtimeExecutable: '/usr/local/bin/grok' })
-    );
-  });
-
-  it('loads only the explicitly selected Grok plugin directory for a turn', async () => {
-    const { queryGrok } = await import('../query');
-
-    await expect(
-      queryGrok('inspect the construct', {
-        purpose: 'probe',
-        cwd: '/workspace',
-        selectedCapability: {
-          id: 'grok-acp:plugin:laboratory@abc123',
-          provider: 'grok-acp',
-          nativeId: 'laboratory@abc123',
-          kind: 'plugin',
-          label: 'Laboratory',
-          description: 'Laboratory tools.',
-          scope: 'installation',
-          effects: ['instructions'],
-          availability: { state: 'supported' },
-          stages: {
-            advertised: true,
-            discoverable: true,
-            invocable: true,
-            visible: true,
-            deterministic: true,
-            liveQualified: false,
-          },
-          source: 'grok-plugin-list',
-        },
-      })
-    ).resolves.toMatchObject({ ok: true });
-
-    expect(mockResolveGrokPluginInstallPath).toHaveBeenCalledWith(
-      'laboratory@abc123',
-      '/protected/scratch'
-    );
-    expect(mockOpenGrokAcpClient).toHaveBeenCalledWith(
-      expect.objectContaining({ pluginDirectories: ['/grok/plugins/laboratory'] })
-    );
-  });
-
-  it('wraps only the explicitly selected Grok skill for a turn', async () => {
-    const { queryGrok } = await import('../query');
-
-    await expect(
-      queryGrok('/review inspect the construct', {
-        purpose: 'probe',
-        cwd: '/workspace',
-        selectedCapability: {
-          id: 'grok-acp:skill:review',
-          provider: 'grok-acp',
-          nativeId: 'review',
-          kind: 'skill',
-          label: 'review',
-          description: 'Review a construct.',
-          scope: 'workspace',
-          effects: ['instructions'],
-          availability: { state: 'supported' },
-          stages: {
-            advertised: true,
-            discoverable: true,
-            invocable: true,
-            visible: true,
-            deterministic: true,
-            liveQualified: false,
-          },
-          source: 'grok-inspect-skills',
-        },
-      })
-    ).resolves.toMatchObject({ ok: true });
-
-    expect(mockResolveGrokSkillSourcePath).toHaveBeenCalledWith('review', '/protected/scratch');
-    expect(mockOpenGrokAcpClient).toHaveBeenCalledWith(
-      expect.objectContaining({
-        selectedSkills: [{ nativeId: 'review', sourcePath: '/grok/skills/review/SKILL.md' }],
-      })
-    );
-  });
-
-  it('adapts app-library skills into Grok plugins and gives them precedence over same-named CLI skills', async () => {
-    const { queryGrok } = await import('../query');
-    mockResolveGrokSkillSourcePaths.mockImplementation(async (nativeIds: string[]) =>
-      nativeIds.map((nativeId) => ({
-        nativeId,
-        sourcePath: `/grok/skills/${nativeId}/SKILL.md`,
-      }))
-    );
-
-    await expect(
-      queryGrok('Review this construct.', {
-        purpose: 'probe',
-        cwd: '/workspace',
-        enabledNativeSkillIds: ['review', 'sequence-search', 'review'],
-        portableSkills: [
-          { name: 'review', sourcePath: '/app/skills/review/SKILL.md' },
-          { name: 'review', sourcePath: '/ignored/duplicate/review/SKILL.md' },
-        ],
-      })
-    ).resolves.toMatchObject({ ok: true });
-
-    expect(mockResolveGrokSkillSourcePaths).toHaveBeenCalledWith(
-      ['sequence-search'],
-      '/protected/scratch'
-    );
-    expect(mockOpenGrokAcpClient).toHaveBeenCalledWith(
-      expect.objectContaining({
-        selectedSkills: [
-          { nativeId: 'review', sourcePath: '/app/skills/review/SKILL.md' },
-          { nativeId: 'sequence-search', sourcePath: '/grok/skills/sequence-search/SKILL.md' },
-        ],
-      })
-    );
-  });
-
   it('resumes a Codex thread with the current turn configuration and returns its opaque id', async () => {
     const { queryCodex } = await import('../query');
 
@@ -2326,24 +2071,8 @@ describe('agent-sdk query transports', () => {
     );
   });
 
-  it('forwards the selected native Grok permission mode to its client', async () => {
-    const { queryGrok } = await import('../query');
-    for (const grok of ['default', 'plan', 'auto', 'bypassPermissions']) {
-      mockOpenGrokAcpClient.mockClear();
-      await queryGrok('hello', {
-        purpose: 'chat',
-        cwd: '/workspace',
-        permissionMode: 'native-cli',
-        permissions: { ...BUILT_IN_AGENT_PERMISSIONS, grok },
-      });
-      expect(mockOpenGrokAcpClient).toHaveBeenCalledWith(
-        expect.objectContaining({ permissionMode: 'native-cli', grokMode: grok })
-      );
-    }
-  });
-
   it('places app-owned turn instructions after app rules and user preferences for every CLI', async () => {
-    const { queryClaudeCode, queryCodex, queryGrok } = await import('../query');
+    const { queryClaudeCode, queryCodex } = await import('../query');
     mockClaudeQuery.mockReturnValue(claudeMessages([{ type: 'result', result: 'ok' }]));
     const options = {
       purpose: 'chat' as const,
@@ -2355,13 +2084,11 @@ describe('agent-sdk query transports', () => {
 
     await queryClaudeCode('hello', options);
     await queryCodex('hello', options);
-    await queryGrok('hello', options);
 
     const claudePrompt = mockClaudeQuery.mock.calls[0][0].options.systemPrompt.append as string;
     const codexPrompt =
       mockCodexConstructor.mock.calls[0]?.[0]?.config?.developer_instructions ?? '';
-    const grokPrompt = mockOpenGrokAcpClient.mock.calls[0][0].systemPrompt as string;
-    for (const prompt of [claudePrompt, codexPrompt, grokPrompt]) {
+    for (const prompt of [claudePrompt, codexPrompt]) {
       expect(prompt.indexOf(DNAFORGE_CLI_SYSTEM_PROMPT)).toBe(0);
       expect(prompt.indexOf('User-configured additional instructions:')).toBeGreaterThan(
         prompt.indexOf(DNAFORGE_CLI_SYSTEM_PROMPT)

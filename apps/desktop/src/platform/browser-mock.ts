@@ -50,6 +50,7 @@ import {
   workspaceSyncNotImplemented,
   type WorkspaceSyncStatusEvent,
 } from '../shared/workspace-sync-ipc';
+import { unavailableOrganizationActions } from '../shared/unavailable-organization-actions';
 import { createBrowserMockBenchlingMigrationBridge } from './browser-mock-benchling-migration';
 import { createBrowserMockKeyring } from './browser-mock-keyring';
 import { createBrowserMockLimsBridge, resetBrowserMockLimsState } from './browser-mock-lims';
@@ -406,15 +407,13 @@ export const browserMockBridge: PlatformBridge = {
     },
     createChatTurnWithUserMessage: async (input) => {
       await db.execute(INSERT_CHAT_TURN_SQL, chatTurnInsertValues(input.turn));
-      await db.execute(
-        INSERT_MESSAGE_SQL,
-        messageInsertValues(input.message, input.turn.id)
-      );
+      await db.execute(INSERT_MESSAGE_SQL, messageInsertValues(input.message, input.turn.id));
       for (let position = 0; position < (input.reference_ids ?? []).length; position++) {
-        await db.execute(
-          INSERT_MESSAGE_REFERENCE_SQL,
-          [input.message.id, input.reference_ids?.[position], position]
-        );
+        await db.execute(INSERT_MESSAGE_REFERENCE_SQL, [
+          input.message.id,
+          input.reference_ids?.[position],
+          position,
+        ]);
       }
       for (let position = 0; position < (input.attachment_manifests ?? []).length; position++) {
         const attachment = input.attachment_manifests?.[position];
@@ -463,15 +462,13 @@ export const browserMockBridge: PlatformBridge = {
         );
       }
       for (const entry of input.messages) {
-        await db.execute(
-          INSERT_MESSAGE_SQL,
-          messageInsertValues(entry.message, input.turn_id)
-        );
+        await db.execute(INSERT_MESSAGE_SQL, messageInsertValues(entry.message, input.turn_id));
         for (let position = 0; position < entry.reference_ids.length; position++) {
-          await db.execute(
-            INSERT_MESSAGE_REFERENCE_SQL,
-            [entry.message.id, entry.reference_ids[position], position]
-          );
+          await db.execute(INSERT_MESSAGE_REFERENCE_SQL, [
+            entry.message.id,
+            entry.reference_ids[position],
+            position,
+          ]);
         }
       }
       await db.execute(
@@ -1423,52 +1420,7 @@ ORIGIN
       parseWorkspaceSyncEnabled(enabled);
       return workspaceSyncNotImplemented('setEnabled');
     },
-    listOrganizations: async () => workspaceSyncNotImplemented('listOrganizations'),
-    createOrganization: async () => workspaceSyncNotImplemented('createOrganization'),
-    updateOrganization: async () => workspaceSyncNotImplemented('updateOrganization'),
-    deleteOrganization: async () => workspaceSyncNotImplemented('deleteOrganization'),
-    listOrganizationDirectory: async () => workspaceSyncNotImplemented('listOrganizationDirectory'),
-    getOrganizationProvisioningStatus: async () =>
-      workspaceSyncNotImplemented('getOrganizationProvisioningStatus'),
-    openOrganizationProvisioningPortal: async () =>
-      workspaceSyncNotImplemented('openOrganizationProvisioningPortal'),
-    setOrganizationProvisioningGroupRole: async () =>
-      workspaceSyncNotImplemented('setOrganizationProvisioningGroupRole'),
-    listOrganizationAudit: async () => workspaceSyncNotImplemented('listOrganizationAudit'),
-    inviteOrganizationMember: async () => workspaceSyncNotImplemented('inviteOrganizationMember'),
-    resendOrganizationInvite: async () => workspaceSyncNotImplemented('resendOrganizationInvite'),
-    revokeOrganizationInvite: async () => workspaceSyncNotImplemented('revokeOrganizationInvite'),
-    changeOrganizationMemberRole: async () =>
-      workspaceSyncNotImplemented('changeOrganizationMemberRole'),
-    removeOrganizationMember: async () => workspaceSyncNotImplemented('removeOrganizationMember'),
-    transferOrganizationOwnership: async () =>
-      workspaceSyncNotImplemented('transferOrganizationOwnership'),
-    prepareOrganizationRegistryClaim: async () =>
-      workspaceSyncNotImplemented('prepareOrganizationRegistryClaim'),
-    claimOrganizationRegistryEntity: async () =>
-      workspaceSyncNotImplemented('claimOrganizationRegistryEntity'),
-    listCachedOrganizationRegistries: async () =>
-      workspaceSyncNotImplemented('listCachedOrganizationRegistries'),
-    getOrganizationRegistry: async () => workspaceSyncNotImplemented('getOrganizationRegistry'),
-    getOrganizationRegistryRecordSyncStatus: async () =>
-      workspaceSyncNotImplemented('getOrganizationRegistryRecordSyncStatus'),
-    getOrganizationRegistrySavedRecordReview: async () =>
-      workspaceSyncNotImplemented('getOrganizationRegistrySavedRecordReview'),
-    resolveOrganizationRegistrySavedRecord: async () =>
-      workspaceSyncNotImplemented('resolveOrganizationRegistrySavedRecord'),
-    getOrganizationRegistryRecordDetails: async () =>
-      workspaceSyncNotImplemented('getOrganizationRegistryRecordDetails'),
-    syncOrganizationRegistry: async () => workspaceSyncNotImplemented('syncOrganizationRegistry'),
-    mutateOrganizationRegistry: async () =>
-      workspaceSyncNotImplemented('mutateOrganizationRegistry'),
-    configureOrganizationRegistry: async () =>
-      workspaceSyncNotImplemented('configureOrganizationRegistry'),
-    getOrganizationRegistrySyncHealth: async () =>
-      workspaceSyncNotImplemented('getOrganizationRegistrySyncHealth'),
-    getOrganizationDeletionImpact: async () =>
-      workspaceSyncNotImplemented('getOrganizationDeletionImpact'),
-    resolveOrganizationRegistryConflict: async () =>
-      workspaceSyncNotImplemented('resolveOrganizationRegistryConflict'),
+    ...unavailableOrganizationActions,
     listAccess: async (workspaceUuid) => {
       parseWorkspaceUuid(workspaceUuid);
       return workspaceSyncNotImplemented('listAccess');
@@ -1572,12 +1524,6 @@ ORIGIN
         authMode: null,
         authFilePresent: false,
       },
-      grok: {
-        cli: 'missing' as const,
-        path: null,
-        auth: 'unauthenticated' as const,
-        defaultModel: null,
-      },
     }),
     getHelperLifecycleSnapshot: async () => ({
       active: 0,
@@ -1632,28 +1578,6 @@ ORIGIN
       },
       {
         transport: 'claude-agent-sdk' as const,
-        cliInstalled: false,
-        authenticated: false,
-        sdkVersion: null,
-        cliVersion: null,
-        toolAccess: 'none' as const,
-        permission: {
-          mode: 'unsupported' as const,
-          promptSurface: 'not_supported' as const,
-          nonInteractiveDenial: 'not_supported' as const,
-        },
-        releaseMode: 'unsupported' as const,
-        stop: {
-          modelStream: 'not_supported' as const,
-          providerTool: 'not_supported' as const,
-          childProcessReaping: 'not_supported' as const,
-          mechanisms: [],
-          userVisibleStopState: 'unsupported' as const,
-        },
-        warnings: ['Agent SDK probes are not available in the browser mock.'],
-      },
-      {
-        transport: 'grok-acp' as const,
         cliInstalled: false,
         authenticated: false,
         sdkVersion: null,

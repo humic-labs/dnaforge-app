@@ -57,18 +57,13 @@ const TEST_CLI_MCP_API_URL = 'http://agent-session-sidecar.test.invalid';
 
 function capability(provider: AgentProvider): ProviderCapabilityReport {
   const isCodex = provider === 'codex-sdk';
-  const isGrok = provider === 'grok-acp';
   return {
     provider,
     auth: 'authenticated',
     versions: {
-      sdkVersion: isCodex ? '0.133.0' : isGrok ? '1.4.0' : '0.3.150',
-      cliVersion: isCodex ? 'codex 0.136.0' : isGrok ? 'grok 1.0.13' : 'claude 2.1.161',
-      binaryPath: isCodex
-        ? '/usr/local/bin/codex'
-        : isGrok
-          ? '/usr/local/bin/grok'
-          : '/usr/local/bin/claude',
+      sdkVersion: isCodex ? '0.133.0' : '0.3.150',
+      cliVersion: isCodex ? 'codex 0.136.0' : 'claude 2.1.161',
+      binaryPath: isCodex ? '/usr/local/bin/codex' : '/usr/local/bin/claude',
     },
     activity: {
       publicReasoningSummary: { status: 'supported', evidence: 'static_probe', notes: [] },
@@ -502,7 +497,7 @@ describe('AgentSessionManager', () => {
     expect(manager.getSession('session-crossed')).toBeNull();
   });
 
-  it.each(['codex-sdk', 'claude-agent-sdk', 'grok-acp'] as const)(
+  it.each(['codex-sdk', 'claude-agent-sdk'] as const)(
     'gives %s the automatic skill index without a manual capability selection',
     async (provider) => {
       const db = createSchemaTestDb();
@@ -534,7 +529,6 @@ describe('AgentSessionManager', () => {
         resolveAutomaticSkillInstructions,
         queryCodex: query,
         queryClaudeCode: query,
-        queryGrok: query,
       });
 
       await expect(
@@ -546,9 +540,7 @@ describe('AgentSessionManager', () => {
           authorityProfileId:
             provider === 'codex-sdk'
               ? 'codex-sdk:app-supervised'
-              : provider === 'claude-agent-sdk'
-                ? 'claude-agent-sdk:app-supervised'
-                : 'grok-acp:native-workspace-write',
+              : 'claude-agent-sdk:app-supervised',
           prompt: 'Review this primer pair.',
           cwd: '/workspace',
           workspaceGrounding: 'not-required',
@@ -828,123 +820,6 @@ describe('AgentSessionManager', () => {
       validation_status: 'valid',
       artifact_id: result.structuredOutput?.artifactId,
     });
-  });
-
-  it('routes a Grok session through the ACP executor with the native authority profile', async () => {
-    const db = createSchemaTestDb();
-    db.prepare(
-      `INSERT INTO conversations (id, title, created_at, updated_at, provider, model)
-       VALUES (?, ?, ?, ?, ?, ?)`
-    ).run('conv-grok', 'Grok session', 1, 1, 'grok-acp', 'grok-4.6');
-    db.prepare(
-      `INSERT INTO chat_turns (
-        id, conversation_id, route_kind, host_id, provider, model, transport,
-        authority_profile_id, permission_mode, route_snapshot_json, status, started_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    ).run(
-      'turn-grok',
-      'conv-grok',
-      'cli',
-      'grok-cli',
-      null,
-      'grok-4.6',
-      'grok-acp',
-      'grok-acp:native-workspace-write',
-      'native-cli',
-      '{"kind":"cli","transport":"grok-acp","permissionMode":"native-cli"}',
-      'running',
-      1
-    );
-    const requestUserInput = vi.fn();
-    const queryGrok = vi.fn(async (_prompt: string, options: QueryOptions) => {
-      expect(options).toMatchObject({
-        purpose: 'chat',
-        conversationId: 'conv-grok',
-        queryId: 'session-grok',
-        turnId: 'session-grok',
-        permissionMode: 'native-cli',
-        model: 'grok-4.6',
-        cliMcpBridge: bridge(),
-        requestUserInput,
-      });
-      return {
-        transport: 'grok-acp' as const,
-        ok: true,
-        text: 'Grok completed the turn.',
-        durationMs: 4,
-        stopState: 'completed' as const,
-        providerConversationId: 'grok-session-1',
-      };
-    });
-    const manager = new AgentSessionManager({
-      db,
-      releaseChannel: 'development',
-      cliMcpBridgeProvider: bridge,
-      requestUserInputProvider: () => requestUserInput,
-      describeCapabilities: async (provider) => capability(provider),
-      queryGrok,
-    });
-    markTurnStartedAfterManagerRecovery(db, 'turn-grok');
-
-    await expect(
-      manager.startSession({
-        sessionId: 'session-grok',
-        conversationId: 'conv-grok',
-        turnId: 'turn-grok',
-        provider: 'grok-acp',
-        authorityProfileId: 'grok-acp:native-workspace-write',
-        prompt: 'Inspect the active workspace.',
-        cwd: '/workspace',
-        workspaceGrounding: 'not-required',
-        model: 'grok-4.6',
-      })
-    ).resolves.toMatchObject({
-      ok: true,
-      provider: 'grok-acp',
-      authorityProfileId: 'grok-acp:native-workspace-write',
-      text: 'Grok completed the turn.',
-      providerConversationId: 'grok-session-1',
-    });
-    expect(queryGrok).toHaveBeenCalledTimes(1);
-  });
-
-  it('tries the real Grok turn when the non-mutating auth probe is inconclusive', async () => {
-    const db = createSchemaTestDb();
-    const queryGrok = vi.fn(async () => ({
-      transport: 'grok-acp' as const,
-      ok: true,
-      text: 'The stored Grok session is valid.',
-      durationMs: 4,
-      stopState: 'completed' as const,
-    }));
-    const unknownAuthCapabilities: ProviderCapabilityReport = {
-      ...capability('grok-acp'),
-      auth: 'unknown',
-    };
-    const manager = new AgentSessionManager({
-      db,
-      releaseChannel: 'development',
-      describeCapabilities: async () => unknownAuthCapabilities,
-      queryGrok,
-    });
-
-    await expect(
-      manager.startSession({
-        sessionId: 'session-grok-unknown-auth',
-        conversationId: null,
-        turnId: null,
-        provider: 'grok-acp',
-        authorityProfileId: 'grok-acp:native-workspace-write',
-        prompt: 'Answer without tools.',
-        cwd: '/workspace',
-        workspaceGrounding: 'not-required',
-        model: 'grok-4.5',
-      })
-    ).resolves.toMatchObject({
-      ok: true,
-      text: 'The stored Grok session is valid.',
-    });
-    expect(queryGrok).toHaveBeenCalledOnce();
   });
 
   it.each(['codex-sdk', 'claude-agent-sdk'] as const)(

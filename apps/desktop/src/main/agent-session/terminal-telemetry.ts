@@ -53,9 +53,8 @@ export interface LocalAiTurnTerminalInput {
   recovered?: boolean;
 }
 
-function routeForProvider(provider: AgentProvider): 'local_codex' | 'local_claude' | 'local_grok' {
+function routeForProvider(provider: AgentProvider): 'local_codex' | 'local_claude' {
   if (provider === 'codex-sdk') return 'local_codex';
-  if (provider === 'grok-acp') return 'local_grok';
   return 'local_claude';
 }
 
@@ -123,7 +122,7 @@ function terminalDimensions(input: LocalAiTurnTerminalInput): {
     };
   }
   const failure = input.failure ?? {
-    reason: input.provider === 'grok-acp' ? 'provider_error' : 'unknown',
+    reason: 'unknown',
     stage: 'provider_stream',
   };
   const failureClass = failureClasses[failure.reason];
@@ -187,7 +186,8 @@ export function buildLocalAiTurnFinished(
   };
 }
 
-const ACTION_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
+const ACTION_UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
 
 function directApiTerminalDimensions(
   status: ChatTurnTerminalIpcStatus,

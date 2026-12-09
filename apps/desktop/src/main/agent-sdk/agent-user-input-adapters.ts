@@ -3,17 +3,6 @@ import type {
   AgentUserInputResponse,
 } from '../../shared/agent-confirm-types';
 import type { CodexAppServerProtocol } from '@waypoint/codex-app-server-contract';
-import type {
-  ClientRequestParamsByMethod,
-  ClientRequestResponsesByMethod,
-  ElicitationContentValue,
-  PermissionOptionKind,
-} from '@agentclientprotocol/sdk';
-import {
-  CreateElicitationRequest as CreateElicitationRequestGuard,
-  ElicitationPropertySchema as ElicitationPropertySchemaGuard,
-  MultiSelectItems as MultiSelectItemsGuard,
-} from '@agentclientprotocol/sdk';
 import {
   AGENT_APPROVAL_CHOICE_DESCRIPTIONS,
   AGENT_APPROVAL_CHOICE_LABELS,
@@ -35,12 +24,53 @@ import {
   type ApprovalRoot,
 } from './approval-rules';
 
-type GrokPermissionRequest = ClientRequestParamsByMethod['session/request_permission'];
-type GrokPermissionResponse = ClientRequestResponsesByMethod['session/request_permission'];
-type GrokElicitationRequest = ClientRequestParamsByMethod['elicitation/create'];
-type GrokElicitationResponse = ClientRequestResponsesByMethod['elicitation/create'];
+type McpElicitationContentValue = string | number | boolean | string[];
 
-type GrokElicitationProperty = Parameters<typeof ElicitationPropertySchemaGuard.isString>[0];
+interface McpElicitationStringLikeSchema {
+  type: 'string';
+  title?: string | null;
+  description?: string | null;
+  default?: string | null;
+  minLength?: number | null;
+  maxLength?: number | null;
+  pattern?: string | null;
+  enum?: string[];
+  oneOf?: Array<{ const: string; title: string; description?: string | null }>;
+}
+
+interface McpElicitationNumberLikeSchema {
+  type: 'number' | 'integer';
+  title?: string | null;
+  description?: string | null;
+  default?: number | null;
+  minimum?: number | null;
+  maximum?: number | null;
+}
+
+interface McpElicitationBooleanLikeSchema {
+  type: 'boolean';
+  title?: string | null;
+  description?: string | null;
+  default?: boolean | null;
+}
+
+interface McpElicitationArrayLikeSchema {
+  type: 'array';
+  title?: string | null;
+  description?: string | null;
+  default?: string[] | null;
+  minItems?: number | null;
+  maxItems?: number | null;
+  items?:
+    | { anyOf: Array<{ const: string; title: string; description?: string | null }> }
+    | { type?: 'string'; enum: string[] };
+}
+
+type McpElicitationPropertySchema =
+  | McpElicitationStringLikeSchema
+  | McpElicitationNumberLikeSchema
+  | McpElicitationBooleanLikeSchema
+  | McpElicitationArrayLikeSchema;
 
 export type RequestAgentUserInput = (
   request: Omit<AgentUserInputRequest, 'requestId'>,
@@ -303,12 +333,12 @@ export async function answerCodexMcpElicitation(input: {
     return { action: 'decline', content: null, _meta: null };
   }
   const required = new Set(input.params.requestedSchema.required ?? []);
-  const fields: Array<[string, GrokFormField]> = [];
+  const fields: Array<[string, McpElicitationFormField]> = [];
   for (const [id, schema] of Object.entries(input.params.requestedSchema.properties ?? {})) {
     if (!schema) continue;
-    const field = grokFormField(
+    const field = mcpElicitationFormField(
       id,
-      schema as GrokElicitationProperty,
+      schema as McpElicitationPropertySchema,
       input.params.message,
       required.has(id)
     );
@@ -329,7 +359,7 @@ export async function answerCodexMcpElicitation(input: {
     return { action: 'cancel', content: null, _meta: null };
   }
 
-  const content: Record<string, ElicitationContentValue> = {};
+  const content: Record<string, McpElicitationContentValue> = {};
   for (const [id, field] of fields) {
     const result = field.parse(response.answers[id]);
     if (!result.ok) return { action: 'decline', content: null, _meta: null };
@@ -509,72 +539,11 @@ function boundedJson(value: unknown): string | null {
   }
 }
 
-function grokApprovalCard(
-  toolCall: GrokPermissionRequest['toolCall'],
-  roots: readonly ApprovalRoot[]
-): AgentApprovalCard {
-  const raw =
-    toolCall.rawInput && typeof toolCall.rawInput === 'object' && !Array.isArray(toolCall.rawInput)
-      ? (toolCall.rawInput as Record<string, unknown>)
-      : {};
-  const command = typeof raw.command === 'string' ? raw.command : null;
-  const path =
-    typeof raw.path === 'string'
-      ? raw.path
-      : typeof raw.file_path === 'string'
-        ? raw.file_path
-        : null;
-  const title = toolCall.title?.trim() || 'Grok wants to use a tool';
-  return {
-    kind: command ? 'command' : path ? 'file' : 'permission',
-    title,
-    detail: command || path ? null : boundedJson(toolCall.rawInput),
-    command: command ? displayApprovalCommand(command, roots) : null,
-    paths: path ? [approvalPath(path, roots)] : [],
-    rule: command
-      ? commandApprovalRule(command)
-      : path
-        ? writeApprovalRule(path, roots)
-        : { key: `grok-tool:${toolCall.kind ?? 'other'}:${title}`, label: title },
-  };
-}
-
-function grokOption(
-  options: GrokPermissionRequest['options'],
-  kinds: readonly PermissionOptionKind[]
-): string | null {
-  for (const kind of kinds) {
-    const option = options.find((candidate) => candidate.kind === kind);
-    if (option) return option.optionId;
-  }
-  return null;
-}
-
-export async function answerGrokPermissionRequest(
-  input: ApprovalContext & { params: GrokPermissionRequest }
-): Promise<GrokPermissionResponse> {
-  const choice = await askAgentApproval(
-    { ...input, provider: 'grok-acp' },
-    grokApprovalCard(input.params.toolCall, input.approvalRoots ?? [])
-  );
-  const optionId =
-    choice === 'once'
-      ? grokOption(input.params.options, ['allow_once', 'allow_always'])
-      : choice === 'chat' || choice === 'always'
-        ? grokOption(input.params.options, ['allow_always', 'allow_once'])
-        : choice === 'deny'
-          ? grokOption(input.params.options, ['reject_once', 'reject_always'])
-          : null;
-  return optionId
-    ? { outcome: { outcome: 'selected', optionId } }
-    : { outcome: { outcome: 'cancelled' } };
-}
-
-interface GrokFormField {
+interface McpElicitationFormField {
   request: AgentUserInputRequest['questions'][number];
   parse: (
     answer: AgentUserInputResponse['answers'][string] | undefined
-  ) => { ok: true; present: boolean; value?: ElicitationContentValue } | { ok: false };
+  ) => { ok: true; present: boolean; value?: McpElicitationContentValue } | { ok: false };
 }
 
 function titledOptions(
@@ -599,19 +568,19 @@ function selectedValues(
   return selected.every((value) => allowed.has(value)) ? selected : null;
 }
 
-function grokFormField(
+function mcpElicitationFormField(
   id: string,
-  schema: GrokElicitationProperty,
+  schema: McpElicitationPropertySchema,
   fallbackPrompt: string,
   required: boolean
-): GrokFormField | null {
+): McpElicitationFormField | null {
   const header = typeof schema.title === 'string' && schema.title.trim() ? schema.title.trim() : id;
   const description =
     typeof schema.description === 'string' && schema.description.trim()
       ? schema.description.trim()
       : fallbackPrompt;
 
-  if (ElicitationPropertySchemaGuard.isString(schema)) {
+  if (schema.type === 'string') {
     const choices = schema.oneOf?.length
       ? titledOptions(schema.oneOf)
       : schema.enum?.length
@@ -649,10 +618,7 @@ function grokFormField(
     };
   }
 
-  if (
-    ElicitationPropertySchemaGuard.isNumber(schema) ||
-    ElicitationPropertySchemaGuard.isInteger(schema)
-  ) {
+  if (schema.type === 'number' || schema.type === 'integer') {
     const defaultValue = schema.default;
     return {
       request: {
@@ -673,7 +639,7 @@ function grokFormField(
         }
         const value = raw ? Number(raw) : defaultValue;
         if (value == null || !Number.isFinite(value)) return { ok: false };
-        if (ElicitationPropertySchemaGuard.isInteger(schema) && !Number.isInteger(value)) {
+        if (schema.type === 'integer' && !Number.isInteger(value)) {
           return { ok: false };
         }
         if (schema.minimum != null && value < schema.minimum) return { ok: false };
@@ -683,7 +649,7 @@ function grokFormField(
     };
   }
 
-  if (ElicitationPropertySchemaGuard.isBoolean(schema)) {
+  if (schema.type === 'boolean') {
     return {
       request: {
         id,
@@ -709,12 +675,13 @@ function grokFormField(
     };
   }
 
-  if (ElicitationPropertySchemaGuard.isArray(schema)) {
-    const choices = MultiSelectItemsGuard.isTitled(schema.items)
-      ? titledOptions(schema.items.anyOf)
-      : MultiSelectItemsGuard.isString(schema.items)
-        ? untitledOptions(schema.items.enum)
-        : null;
+  if (schema.type === 'array' && schema.items) {
+    const choices =
+      'anyOf' in schema.items && Array.isArray(schema.items.anyOf)
+        ? titledOptions(schema.items.anyOf)
+        : 'enum' in schema.items && Array.isArray(schema.items.enum)
+          ? untitledOptions(schema.items.enum)
+          : null;
     if (!choices) return null;
     const allowed = new Set(choices.map((option) => option.id));
     return {
@@ -739,39 +706,4 @@ function grokFormField(
   }
 
   return null;
-}
-
-export async function answerGrokElicitation(input: {
-  params: GrokElicitationRequest;
-  conversationId: string | null;
-  signal: AbortSignal;
-  requestUserInput: RequestAgentUserInput;
-}): Promise<GrokElicitationResponse> {
-  if (!CreateElicitationRequestGuard.isForm(input.params)) return { action: 'decline' };
-  const required = new Set(input.params.requestedSchema.required ?? []);
-  const fields: Array<[string, GrokFormField]> = [];
-  for (const [id, schema] of Object.entries(input.params.requestedSchema.properties ?? {})) {
-    const field = grokFormField(id, schema, input.params.message, required.has(id));
-    if (!field) return { action: 'decline' };
-    fields.push([id, field]);
-  }
-  if (fields.length === 0) return { action: 'decline' };
-
-  const response = await input.requestUserInput(
-    {
-      provider: 'grok-acp',
-      conversationId: input.conversationId,
-      questions: fields.map(([, field]) => field.request),
-    },
-    input.signal
-  );
-  if (response.outcome !== 'submitted') return { action: 'cancel' };
-
-  const content: Record<string, ElicitationContentValue> = {};
-  for (const [id, field] of fields) {
-    const result = field.parse(response.answers[id]);
-    if (!result.ok) return { action: 'decline' };
-    if (result.present && result.value !== undefined) content[id] = result.value;
-  }
-  return { action: 'accept', content };
 }

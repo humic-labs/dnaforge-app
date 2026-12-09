@@ -10,7 +10,7 @@ import type {
 
 type RefreshAgentDetection = (authentication?: AgentAuthResultShape) => Promise<unknown>;
 
-const CLI_TRANSPORTS = new Set<AgentTransport>(['codex-sdk', 'claude-agent-sdk', 'grok-acp']);
+const CLI_TRANSPORTS = new Set<AgentTransport>(['codex-sdk', 'claude-agent-sdk']);
 
 function isAgentTransport(value: string): value is AgentTransport {
   return CLI_TRANSPORTS.has(value as AgentTransport);
@@ -20,7 +20,6 @@ function emptyAuthLog(): Record<AgentTransport, string[]> {
   return {
     'codex-sdk': [],
     'claude-agent-sdk': [],
-    'grok-acp': [],
   };
 }
 
@@ -80,12 +79,7 @@ export function useAgentCliAuthFlow({
           feature_area: 'auth',
           operation_id: authId,
           occurred_at_ms: Date.now(),
-          auth_vendor:
-            transport === 'claude-agent-sdk'
-              ? 'claude'
-              : transport === 'codex-sdk'
-                ? 'codex'
-                : 'grok',
+          auth_vendor: transport === 'claude-agent-sdk' ? 'claude' : 'codex',
           auth_stage: stage,
           auth_outcome: outcome,
           auth_reason: reason,

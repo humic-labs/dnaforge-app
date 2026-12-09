@@ -41,7 +41,6 @@ const PORTABLE_SKILL_PROVIDERS = new Set<AgentManagedProvider>([
   'all',
   'codex-sdk',
   'claude-agent-sdk',
-  'grok-acp',
 ]);
 
 export const READ_FILE_DESCRIPTION =
@@ -108,7 +107,7 @@ function parsePortableSkillLocator(path: string): {
   if (query !== undefined) {
     const fields = new URLSearchParams(query);
     const host = fields.get('host'); const snapshotId = fields.get('snapshot'); const updated = fields.get('updated');
-    if ([...fields.keys()].length !== 3 || !['codex-sdk', 'claude-agent-sdk', 'grok-acp'].includes(host ?? '') ||
+    if ([...fields.keys()].length !== 3 || !['codex-sdk', 'claude-agent-sdk'].includes(host ?? '') ||
       !snapshotId || snapshotId.length > 200 || !updated || !/^\d+$/u.test(updated) || !Number.isSafeInteger(Number(updated))) return null;
     if ([...fields.keys()].some((key) => !['host', 'snapshot', 'updated'].includes(key))) return null;
     selection = { provider: host as AgentTransport, snapshotId, updatedAt: Number(updated) };
@@ -125,7 +124,7 @@ async function resolveEnabledPortableSkillPath(
   const absolutePath = locator ? null : normalizePath(path);
   const workspacePaths = getUserFolders(folders).map((folder) => folder.path);
   const contexts: Array<string | null> = workspacePaths.length ? [...new Set(workspacePaths)] : [null];
-  const providers = ['codex-sdk', 'claude-agent-sdk', 'grok-acp'] as const;
+  const providers = ['codex-sdk', 'claude-agent-sdk'] as const;
   for (let lookupAttempt = 0; lookupAttempt < 2; lookupAttempt += 1) {
     if (locator?.selection) {
       const selected = locator.selection;

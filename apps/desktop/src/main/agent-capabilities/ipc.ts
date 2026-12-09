@@ -111,7 +111,7 @@ export interface RegisterAgentCapabilityHandlersOptions {
   skillCatalog?: AgentSkillCatalogIpcService;
 }
 
-const PROVIDERS = new Set<AgentTransport>(['claude-agent-sdk', 'codex-sdk', 'grok-acp']);
+const PROVIDERS = new Set<AgentTransport>(['claude-agent-sdk', 'codex-sdk']);
 const SAFE_SELECTION_ID = /^[A-Za-z0-9][A-Za-z0-9._@:/-]{0,255}$/;
 const SAFE_PACK_ID = /^[a-z0-9][a-z0-9-]{0,79}$/;
 

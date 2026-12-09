@@ -54,7 +54,7 @@ describe('agent capability controls', () => {
     expect(() => validateAgentCapabilitySnapshot(candidate)).toThrow(/duplicate capability/i);
 
     const wrongProvider = snapshot();
-    wrongProvider.controls[0] = { ...wrongProvider.controls[0]!, provider: 'grok-acp' };
+    wrongProvider.controls[0] = { ...wrongProvider.controls[0]!, provider: 'claude-agent-sdk' };
     expect(() => validateAgentCapabilitySnapshot(wrongProvider)).toThrow(/provider/i);
   });
 
@@ -111,7 +111,7 @@ describe('managed skill effective selection', () => {
     ];
     expect(selectManagedSkills(values, 'codex-sdk', '/a')).toEqual([workspace]);
     expect(selectManagedSkills(values, 'codex-sdk', '/b')).toEqual([values[1]]);
-    expect(selectManagedSkills(values, 'grok-acp', '/b')).toEqual([base]);
+    expect(selectManagedSkills(values, 'claude-agent-sdk', '/a')).toEqual([workspace]);
   });
   it.each([
     ['global all', [], 'global'],

@@ -125,8 +125,7 @@ function skillWatchPaths(
 ): string[] {
   const roots = [homedir(), ...(workspacePath ? [workspacePath] : [])];
   const paths = new Set<string>();
-  const cliFolder =
-    provider === 'codex-sdk' ? '.codex' : provider === 'claude-agent-sdk' ? '.claude' : '.grok';
+  const cliFolder = provider === 'codex-sdk' ? '.codex' : '.claude';
   for (const root of roots) {
     for (const folder of ['.agents', cliFolder]) {
       paths.add(join(root, folder, 'skills'));

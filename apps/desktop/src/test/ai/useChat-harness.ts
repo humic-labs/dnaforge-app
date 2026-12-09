@@ -121,10 +121,9 @@ vi.mock('../../features/ai/providers', async (importOriginal) => {
 
 vi.mock('../../features/ai/permission-catalog', () => ({
   readPermissionCatalog: vi.fn().mockResolvedValue({
-    defaults: { claude: 'default', grok: 'default', codex: ':read-only' },
+    defaults: { claude: 'default', codex: ':read-only' },
     options: {
       claude: [{ value: 'default', label: 'default' }],
-      grok: [{ value: 'default', label: 'default' }],
       codex: [
         { value: ':read-only', label: 'Read Only' },
         { value: ':workspace', label: 'Default' },
@@ -138,7 +137,6 @@ vi.mock('../../features/ai/settings', () => ({
   DEFAULT_CLI_REASONING_EFFORTS: {
     'codex-sdk': 'high',
     'claude-agent-sdk': 'high',
-    'grok-acp': 'high',
   },
   useAISettingsStore: {
     getState: vi.fn().mockReturnValue({

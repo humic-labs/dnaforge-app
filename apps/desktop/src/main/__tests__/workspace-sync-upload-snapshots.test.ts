@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import '../../test/fixtures/database-electron';
 import { testSnapshot } from './workspace-sync-bundle-fixture';
 import { createHash } from 'node:crypto';
@@ -24,7 +25,6 @@ import {
 import {
   deleteWorkspaceSyncUploadSnapshot,
   deleteWorkspaceSyncUploadSnapshotsForWorkspace,
-  readWorkspaceSyncUploadCapture,
   readWorkspaceSyncUploadSnapshot,
   recordWorkspaceSyncUploadCapture,
   recordWorkspaceSyncUploadSnapshot,
@@ -32,10 +32,7 @@ import {
   recordWorkspaceSyncRecoveryCandidateReceipt,
   readWorkspaceSyncRecoveryCandidateIntent,
 } from '../workspace-sync-upload-snapshots';
-import type {
-  WorkspaceSyncSnapshot,
-  WorkspaceSyncUploadCapture,
-} from '../workspace-sync-snapshotter';
+import type { WorkspaceSyncUploadCapture } from '../workspace-sync-snapshotter';
 import { createSchemaTestDb } from './schema-test-db';
 import { insertWorkspaceRow } from './test-db';
 import {
@@ -461,8 +458,9 @@ describe('durable workspace sync upload snapshots', () => {
       repoPath: '/managed/workspace-a/repo',
       root: stagingRoot,
     });
-    expect(restored?.bundle).toEqual(bundle);
-    expect(restored?.fileSources).toBeUndefined();
+    assert(restored && 'bundle' in restored);
+    expect(restored.bundle).toEqual(bundle);
+    expect(restored.fileSources).toBeUndefined();
     expect(readdirSync(stagingRoot)).toEqual([]);
     deleteWorkspaceSyncUploadSnapshot(db, 'job-a', { root: stagingRoot });
     expect(readSnapshot()).toBeNull();
@@ -529,10 +527,9 @@ describe('durable workspace sync upload snapshots', () => {
       repoPath: '/managed/workspace-a/repo',
       root: stagingRoot,
     });
-    expect(restored?.bundle).toEqual(snapshot.bundle);
-    expect(restored?.fileSources?.get('design.gb')).toEqual(
-      persisted.fileSources?.get('design.gb')
-    );
+    assert(restored && 'bundle' in restored);
+    expect(restored.bundle).toEqual(snapshot.bundle);
+    expect(restored.fileSources?.get('design.gb')).toEqual(persisted.fileSources?.get('design.gb'));
 
     deleteWorkspaceSyncUploadSnapshot(db, 'job-a', { root: stagingRoot });
     expect(readdirSync(stagingRoot)).toEqual([]);
@@ -622,20 +619,21 @@ describe('durable workspace sync upload snapshots', () => {
     expect(row.bundle_json).not.toContain(content);
     expect(readFileSync(persisted.fileSources.get('large.gb')!, 'utf8')).toBe(content);
 
-    const restored = readWorkspaceSyncUploadCapture(db, {
+    const restored = readWorkspaceSyncUploadSnapshot(db, {
       jobId: 'job-a',
       workspaceId: 1,
       workspaceUuid: 'workspace-a',
       repoPath: '/managed/workspace-a/repo',
       root: stagingRoot,
     });
-    expect(restored?.manifest).toEqual(manifest);
-    expect(restored?.contentSha256).toBe(snapshot.contentSha256);
-    expect(restored?.fileSources.get('large.gb')).toEqual(persisted.fileSources.get('large.gb'));
-    expect(restored?.recoveryOnly).toEqual(snapshot.recoveryOnly);
-    expect(restored?.selection).toEqual(snapshot.selection);
-    expect(restored?.excludedFiles).toEqual(snapshot.excludedFiles);
-    expect(restored?.statusExcludedSummary).toEqual({
+    assert(restored && 'manifest' in restored);
+    expect(restored.manifest).toEqual(manifest);
+    expect(restored.contentSha256).toBe(snapshot.contentSha256);
+    expect(restored.fileSources.get('large.gb')).toEqual(persisted.fileSources.get('large.gb'));
+    expect(restored.recoveryOnly).toEqual(snapshot.recoveryOnly);
+    expect(restored.selection).toEqual(snapshot.selection);
+    expect(restored.excludedFiles).toEqual(snapshot.excludedFiles);
+    expect(restored.statusExcludedSummary).toEqual({
       ...snapshot.statusExcludedSummary,
       ignoredCount: 1,
     });
@@ -656,7 +654,7 @@ describe('durable workspace sync upload snapshots', () => {
       `UPDATE workspace_sync_upload_snapshots SET bundle_json=json_set(bundle_json,'$.selection.version',2) WHERE job_id='job-a'`
     ).run();
     expect(() =>
-      readWorkspaceSyncUploadCapture(db, {
+      readWorkspaceSyncUploadSnapshot(db, {
         jobId: 'job-a',
         workspaceId: 1,
         workspaceUuid: 'workspace-a',
@@ -721,7 +719,7 @@ describe('durable workspace sync upload snapshots', () => {
       root: stagingRoot,
     });
     const read = () =>
-      readWorkspaceSyncUploadCapture(db, {
+      readWorkspaceSyncUploadSnapshot(db, {
         jobId: 'job-a',
         workspaceId: 1,
         workspaceUuid: 'workspace-a',
@@ -732,8 +730,10 @@ describe('durable workspace sync upload snapshots', () => {
     expect(staged).not.toBe(archivePath);
     writeFileSync(archivePath, 'later source edit');
     expect(readFileSync(staged)).toEqual(Buffer.from(archive));
-    expect(read()?.scientificHistory).toEqual(descriptor);
-    expect(read()?.scientificBlobSources?.get(descriptor.archive.hash)).toBe(staged);
+    const restored = read();
+    assert(restored && 'manifest' in restored);
+    expect(restored.scientificHistory).toEqual(descriptor);
+    expect(restored.scientificBlobSources?.get(descriptor.archive.hash)).toBe(staged);
     const metadata = db
       .prepare('SELECT bundle_json FROM workspace_sync_upload_snapshots WHERE job_id=?')
       .get('job-a') as { bundle_json: string };
@@ -812,7 +812,7 @@ describe('durable workspace sync upload snapshots', () => {
     return { snapshot, intent, receipt };
   }
 
-  function readSnapshot(): WorkspaceSyncSnapshot | null {
+  function readSnapshot() {
     return readWorkspaceSyncUploadSnapshot(db, {
       jobId: 'job-a',
       workspaceId: 1,

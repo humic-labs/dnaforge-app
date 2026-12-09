@@ -7,7 +7,7 @@ export type ExternalMcpRegistrationStatus =
   | 'not-installed';
 
 export interface ExternalMcpRegistrationResult {
-  client: 'Claude Code' | 'Codex' | 'Grok Build' | 'Claude Desktop' | 'Cursor';
+  client: 'Claude Code' | 'Codex' | 'Claude Desktop' | 'Cursor';
   status: ExternalMcpRegistrationStatus;
 }
 

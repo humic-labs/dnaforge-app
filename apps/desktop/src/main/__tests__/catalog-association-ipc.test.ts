@@ -1,36 +1,11 @@
-import { EventEmitter } from 'node:events';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type Database from 'better-sqlite3';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { createClient } from '../../shared/ipc-contract';
-import { dbContract } from '../../shared/ipc/db.contract';
-
-const state = vi.hoisted(() => ({
-  handlers: new Map<string, (...args: unknown[]) => unknown>(),
-  sender: null as (EventEmitter & { id: number }) | null,
-  calls: [] as string[],
-}));
-vi.mock('electron', async () => ({
-  ...(await import('../../test/fixtures/native-invoke-transport')).createNativeInvokeTransport(
-    state.handlers,
-    () => state.sender,
-    (channel) => state.calls.push(channel)
-  ),
-  app: { getPath: () => '/tmp', getVersion: () => 'test' },
-  dialog: { showErrorBox: vi.fn() },
-}));
-vi.mock('../../platform', () => ({
-  platform: () => ({
-    db: createClient(dbContract),
-  }),
-}));
-
-import { createSchemaTestDb } from './schema-test-db';
+import { useDatabaseCommandProfile } from './database-command-profile';
+import { platform } from '../../platform';
 import { insertWorkspaceRow } from './test-db';
-import { registerDatabaseHandlers } from '../ipc/database';
 import { ensureSequenceIdentity } from '../../db/sequence-identity';
 import {
   linkCatalogEntities,
@@ -41,19 +16,14 @@ import {
 } from '../../db/workspace-catalog';
 import { restoreProviderBinding } from '../../db/catalog-provider-bindings';
 
-let db: Database.Database;
+const profile = useDatabaseCommandProfile(43619);
 let root: string;
 beforeEach(() => {
-  db = createSchemaTestDb();
   root = realpathSync(mkdtempSync(join(tmpdir(), 'catalog-ipc-authority-')));
   mkdirSync(join(root, '.forge'));
-  insertWorkspaceRow(db, 'Owner', root, 1, { id: 7 });
-  state.handlers.clear();
-  state.calls.length = 0;
-  state.sender = Object.assign(new EventEmitter(), { id: 43619 });
-  registerDatabaseHandlers(() => db);
+  insertWorkspaceRow(profile.db, 'Owner', root, 1, { id: 7 });
   for (const id of ['a', 'b'])
-    db.prepare(
+    profile.db.prepare(
       `INSERT INTO catalog_entities(id,type,name,locator,storage_type,workspace_id,created_at,updated_at) VALUES(?,'record',?,?,'database',7,1,1)`
     ).run(id, id, `entity://record/${id}`);
   writeFileSync(
@@ -89,7 +59,6 @@ beforeEach(() => {
   );
 });
 afterEach(() => {
-  db?.close();
   rmSync(root, { recursive: true, force: true });
 });
 
@@ -126,10 +95,10 @@ describe('catalog typed native IPC boundary', () => {
     expect(link.source_entity_id).toBe('a');
     expect(event.entity_id).toBe('a');
     expect(placement.workspace_id).toBe(7);
-    expect(db.prepare('SELECT entity_id FROM catalog_provider_bindings').get()).toEqual({
+    expect(profile.db.prepare('SELECT entity_id FROM catalog_provider_bindings').get()).toEqual({
       entity_id: 'a',
     });
-    expect(state.calls).toEqual([
+    expect(profile.calls).toEqual([
       'db:linkCatalogEntities',
       'db:recordCatalogEvent',
       'db:updateCatalogEntityPresentation',
@@ -158,10 +127,10 @@ describe('catalog typed native IPC boundary', () => {
         evidence: { source: '.forge/catalog.json' },
       })
     ).rejects.toThrow(/source|identity/i);
-    expect(db.prepare('SELECT COUNT(*) AS count FROM catalog_workspace_placements').get()).toEqual({
+    expect(profile.db.prepare('SELECT COUNT(*) AS count FROM catalog_workspace_placements').get()).toEqual({
       count: 0,
     });
-    expect(db.prepare('SELECT COUNT(*) AS count FROM catalog_provider_bindings').get()).toEqual({
+    expect(profile.db.prepare('SELECT COUNT(*) AS count FROM catalog_provider_bindings').get()).toEqual({
       count: 0,
     });
     await expect(deleteCatalogWorkspacePlacement('a')).resolves.toBe(false);
@@ -185,10 +154,10 @@ describe('catalog typed native IPC boundary', () => {
       bindingKind: 'observed',
       evidence: { source: '.forge/catalog.json' },
     });
-    db.prepare(
+    profile.db.prepare(
       "INSERT INTO indexed_files(id,workspace_id,path,name,extension,indexed_at) VALUES(10,7,?,'cache.fa','fa',1)"
     ).run(join(root, 'cache.fa'));
-    db.prepare(
+    profile.db.prepare(
       "INSERT INTO sequences(id,file_id,document_id,name,length,circular) VALUES(24,10,'cache-document','Cache',8,0)"
     ).run();
     const tables = [
@@ -202,7 +171,7 @@ describe('catalog typed native IPC boundary', () => {
     ];
     const snapshot = () =>
       Object.fromEntries(
-        tables.map((table) => [table, db.prepare(`SELECT * FROM ${table} ORDER BY 1`).all()])
+        tables.map((table) => [table, profile.db.prepare(`SELECT * FROM ${table} ORDER BY 1`).all()])
       );
     const before = snapshot();
     for (const sql of [
@@ -214,25 +183,23 @@ describe('catalog typed native IPC boundary', () => {
       'UPDATE indexed_files SET workspace_id=8 WHERE id=10',
       "UPDATE sequences SET document_id='forged' WHERE id=24",
     ])
-      await expect(async () =>
-        state.handlers.get('db:execute')!({ sender: state.sender }, sql)
-      ).rejects.toThrow(/NATIVE_COMMAND|ENTITY_IDENTITY/);
+      await expect(platform().db.execute(sql)).rejects.toThrow(/NATIVE_COMMAND|ENTITY_IDENTITY/);
     expect(snapshot()).toEqual(before);
   });
 
   it('rebuilds the sequence index from native bytes and propagates a false project claim', async () => {
     const path = join(root, 'actual.fa');
     writeFileSync(path, '>Actual\nACGTACGT\n');
-    db.prepare(
+    profile.db.prepare(
       `INSERT INTO catalog_entities(id,type,name,locator,storage_type,workspace_id,created_at,updated_at) VALUES('sequence-a','sequence','Actual',?,'file',7,1,1)`
     ).run(`file://${path}`);
-    db.prepare(
+    profile.db.prepare(
       `INSERT INTO catalog_entity_files(id,entity_id,workspace_id,path,file_kind,created_at,updated_at) VALUES('actual-file','sequence-a',7,?,'fasta',1,1)`
     ).run(path);
     expect(
       await ensureSequenceIdentity('sequence-a', path, 'Forged renderer name', 999, true, root)
     ).toBeGreaterThan(0);
-    expect(db.prepare('SELECT name,length,circular FROM sequences').get()).toEqual({
+    expect(profile.db.prepare('SELECT name,length,circular FROM sequences').get()).toEqual({
       name: 'Actual',
       length: 8,
       circular: 0,
@@ -240,6 +207,6 @@ describe('catalog typed native IPC boundary', () => {
     await expect(
       ensureSequenceIdentity('sequence-a', path, 'Renderer', 8, false, '/wrong-project')
     ).rejects.toThrow(/owner|project/i);
-    expect(state.calls).toEqual(['db:ensureSequenceIndex', 'db:ensureSequenceIndex']);
+    expect(profile.calls).toEqual(['db:ensureSequenceIndex', 'db:ensureSequenceIndex']);
   });
 });

@@ -33,7 +33,7 @@ function capability(
 }
 
 describe('provider capability projection', () => {
-  it('projects Claude and Grok commands through their native slash syntax', () => {
+  it('projects Claude commands through their native slash syntax', () => {
     expect(
       projectCapabilityInvocation(
         'claude-agent-sdk',
@@ -41,13 +41,6 @@ describe('provider capability projection', () => {
         'focus on tests'
       )
     ).toBe('/review focus on tests');
-    expect(
-      projectCapabilityInvocation(
-        'grok-acp',
-        capability('grok-acp', 'command', 'model'),
-        '/model fast'
-      )
-    ).toBe('/model fast');
   });
 
   it('projects a Codex skill as an explicit skill mention without duplicating it', () => {
@@ -58,16 +51,6 @@ describe('provider capability projection', () => {
     expect(projectCapabilityInvocation('codex-sdk', skill, '$tdd implement the parser')).toBe(
       '$tdd implement the parser'
     );
-  });
-
-  it('projects a Grok skill through its provider slash invocation', () => {
-    const skill = capability('grok-acp', 'skill', 'review-sequence');
-    expect(projectCapabilityInvocation('grok-acp', skill, 'inspect the construct')).toBe(
-      '/review-sequence inspect the construct'
-    );
-    expect(
-      projectCapabilityInvocation('grok-acp', skill, '/review-sequence inspect the construct')
-    ).toBe('/review-sequence inspect the construct');
   });
 
   it('preserves app-expanded selection context when projecting a capability', () => {

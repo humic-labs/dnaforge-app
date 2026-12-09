@@ -1163,7 +1163,6 @@ function getAssistantHostFocusRowTestId(focusTarget: SettingsPanelFocusTarget): 
   if (hostId === 'direct-api') return 'assistant-host-tab-direct-api';
   if (hostId === 'codex-cli') return 'assistant-host-row-codex-sdk';
   if (hostId === 'claude-code') return 'assistant-host-row-claude-agent-sdk';
-  if (hostId === 'grok-cli') return 'assistant-host-row-grok-acp';
   return null;
 }
 

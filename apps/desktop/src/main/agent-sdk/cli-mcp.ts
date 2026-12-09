@@ -1,12 +1,10 @@
 import type { McpStdioServerConfig } from '@anthropic-ai/claude-agent-sdk';
-import type { McpServerStdio } from '@agentclientprotocol/sdk';
 import {
   createApiClient,
   discoverMcpSurfaceWithContextMcpDiscoverPost,
   isApiError,
 } from '@waypoint/api-client';
 import { createSidecarFetch } from '../sidecar-request-auth';
-import type { GrokUserInputHandoff } from './grok-user-input-bridge';
 
 import { DNAFORGE_MCP_SERVER_NAME, type CliMcpServerLaunch } from './cli-mcp-launch';
 export { DNAFORGE_MCP_SERVER_NAME, type CliMcpServerLaunch } from './cli-mcp-launch';
@@ -68,28 +66,6 @@ export {
   buildCodexMcpIsolationConfig,
   CODEX_APP_MCP_FEATURES,
 } from './codex-mcp-session-config';
-
-export function buildGrokMcpServer(
-  launch: CliMcpServerLaunch,
-  handoff?: GrokUserInputHandoff
-): McpServerStdio {
-  launch.assertCurrent?.();
-  return {
-    name: launch.serverName,
-    command: launch.command,
-    args: launch.args,
-    env: [
-      ...Object.entries(launch.env).map(([name, value]) => ({ name, value })),
-      { name: 'DNAFORGE_MCP_EXPOSE_AGENT_USER_INPUT', value: '1' },
-      ...(handoff
-        ? [
-            { name: 'DNAFORGE_MCP_AGENT_USER_INPUT_HANDOFF_PATH', value: handoff.path },
-            { name: 'DNAFORGE_MCP_AGENT_USER_INPUT_HANDOFF_TOKEN', value: handoff.token },
-          ]
-        : []),
-    ],
-  };
-}
 
 export async function listDnaForgeMcpToolNames(
   config: Pick<

@@ -1,6 +1,6 @@
 export type AgentShellSupervision = 'auto' | 'destructive-only' | 'always';
 
-export const AGENT_PERMISSION_KEYS = ['claude', 'grok', 'codex'] as const;
+export const AGENT_PERMISSION_KEYS = ['claude', 'codex'] as const;
 export type AgentPermissionKey = (typeof AGENT_PERMISSION_KEYS)[number];
 
 export type AgentPermissions = { readonly [K in AgentPermissionKey]?: string };
@@ -90,7 +90,7 @@ export function codexCustomProfileChoice(
 }
 
 const CLI_MODE_NAMES: Readonly<
-  Record<'claude' | 'grok', readonly (readonly [word: string, name: string | null])[]>
+  Record<'claude', readonly (readonly [word: string, name: string | null])[]>
 > = {
   claude: [
     ['manual', 'Manual mode'],
@@ -101,18 +101,10 @@ const CLI_MODE_NAMES: Readonly<
     ['auto', 'Auto mode'],
     ['dontAsk', "Don't ask"],
   ],
-  grok: [
-    ['default', 'Normal'],
-    ['plan', 'Plan'],
-    ['auto', 'Auto-review'],
-    ['bypassPermissions', 'Always-Approve'],
-    ['acceptEdits', null],
-    ['dontAsk', null],
-  ],
 };
 
 export function cliModeChoices(
-  family: 'claude' | 'grok',
+  family: 'claude',
   words: readonly string[]
 ): AgentPermissionChoice[] {
   const names = CLI_MODE_NAMES[family];
@@ -129,7 +121,6 @@ export function cliModeChoices(
 
 export const BUILT_IN_AGENT_PERMISSIONS: ResolvedAgentPermissions = {
   claude: 'manual',
-  grok: 'default',
   codex: ':read-only',
 };
 
@@ -142,14 +133,6 @@ export const BUILT_IN_AGENT_PERMISSION_CATALOG: AgentPermissionCatalog = {
       'bypassPermissions',
       'manual',
       'dontAsk',
-      'plan',
-    ]),
-    grok: cliModeChoices('grok', [
-      'default',
-      'acceptEdits',
-      'auto',
-      'dontAsk',
-      'bypassPermissions',
       'plan',
     ]),
     codex: CODEX_MENU.filter((item) => item.value !== ':approve-for-me').map(codexChoice),
@@ -184,7 +167,7 @@ export function resolveAgentPermissions(
       .find(
         (word) => word !== undefined && catalog.options[key].some((choice) => choice.value === word)
       ) ?? catalog.defaults[key];
-  return { claude: pick('claude'), grok: pick('grok'), codex: pick('codex') };
+  return { claude: pick('claude'), codex: pick('codex') };
 }
 
 export function launchAgentPermissions(
@@ -203,14 +186,12 @@ export function launchAgentPermissions(
     : permissions;
 }
 
-export type AgentPermissionFamily = 'claude' | 'grok' | 'codex';
+export type AgentPermissionFamily = 'claude' | 'codex';
 
 export function permissionFamilyForTransport(
-  transport: 'codex-sdk' | 'claude-agent-sdk' | 'grok-acp'
+  transport: 'codex-sdk' | 'claude-agent-sdk'
 ): AgentPermissionFamily {
-  if (transport === 'claude-agent-sdk') return 'claude';
-  if (transport === 'grok-acp') return 'grok';
-  return 'codex';
+  return transport === 'claude-agent-sdk' ? 'claude' : 'codex';
 }
 
 export interface AgentPermissionPicker {
@@ -226,13 +207,6 @@ export const AGENT_PERMISSION_PICKERS: Readonly<
     {
       key: 'claude',
       label: 'Claude permission mode',
-      testId: 'chat-permission-mode-select',
-    },
-  ],
-  grok: [
-    {
-      key: 'grok',
-      label: 'Grok permission mode',
       testId: 'chat-permission-mode-select',
     },
   ],
@@ -282,7 +256,7 @@ export function dnaforgeSupervision(
     if (profile === ':read-only') return ASK_ALL;
     return ASK_DESTRUCTIVE;
   }
-  const mode = family === 'claude' ? permissions.claude : permissions.grok;
+  const mode = permissions.claude;
   if (mode === 'bypassPermissions') return SKIP;
   if (mode === 'default' || mode === 'manual' || mode === 'plan') return ASK_ALL;
   if (mode === 'acceptEdits') return ASK_COMMANDS;

@@ -2,7 +2,7 @@
 
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createServer, type Server, type IncomingHttpHeaders } from 'node:http';
-import { customFetch, resetApiClientConfigurationForTests } from '@waypoint/api-client';
+import { configureApiClient, customFetch, healthCheck, resetApiClientConfigurationForTests } from '@waypoint/api-client';
 import { ServiceManager } from './service-manager';
 import { useAgentJobsStore } from '../features/jobs/agent-jobs-store';
 import { sidecarFetchSequenceBytes } from '../features/ai/tools/sidecar-client';
@@ -57,14 +57,18 @@ it('keeps each concurrent Jobs refresh on the endpoint returned for that request
 });
 
 it('interleaves health checks and external sequence lookup without changing their destinations', async () => {
-  const first = new ServiceManager(endpoints[0].url);
+  configureApiClient({ baseUrl: endpoints[1].url });
+  const first = new ServiceManager(endpoints[1].url);
+  first.setBaseUrl(endpoints[0].url);
   const second = new ServiceManager(endpoints[1].url);
   vi.stubGlobal('electronAPI', { config: { getApiUrl: async () => endpoints[0].url } });
   const [firstHealth, secondHealth, sequence] = await Promise.all([
-    first.checkHealth(), second.checkHealth(), sidecarFetchSequenceBytes({ externalId: 'first' }),
+    healthCheck(first.client().options()),
+    healthCheck(second.client().options()),
+    sidecarFetchSequenceBytes({ externalId: 'first' }),
   ]);
-  expect(firstHealth.healthy).toBe(true);
-  expect(secondHealth.healthy).toBe(true);
+  expect(firstHealth.data).toMatchObject({ status: 'healthy', identity: 'first' });
+  expect(secondHealth.data).toMatchObject({ status: 'healthy', identity: 'second' });
   expect(sequence.content).toBe('LOCUS first');
   expect(endpoints[0].requests.map(({ path }) => path).sort()).toEqual(['/external/sequence/bytes', '/health']);
   expect(endpoints[1].requests.map(({ path }) => path)).toEqual(['/health']);

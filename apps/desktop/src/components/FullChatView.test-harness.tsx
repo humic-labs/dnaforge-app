@@ -69,28 +69,6 @@ function createChatSettings() {
           error: null,
         },
       },
-      grok: {
-        cli: 'installed',
-        path: '/usr/local/bin/grok',
-        auth: 'authenticated',
-        defaultModel: 'grok-code-fast-1',
-        availableModels: ['grok-code-fast-1'],
-        models: [
-          {
-            id: 'grok-code-fast-1',
-            displayName: 'Grok Code Fast 1',
-            reasoningEfforts: [],
-            isDefault: true,
-          },
-        ],
-        modelCatalog: {
-          status: 'complete',
-          source: 'grok-acp-initialization',
-          executablePath: '/usr/local/bin/grok',
-          observedModelCount: 1,
-          error: null,
-        },
-      },
     } as AgentSdkDetectionShape,
     providerStatuses: {
       anthropic: { isConfigured: true },
@@ -114,7 +92,6 @@ function createChatSettings() {
         serviceTier: null,
         personality: null,
       },
-      'grok-acp': { model: null, reasoningEffort: null, serviceTier: null, personality: null },
     },
   };
 }
@@ -201,10 +178,9 @@ const {
     setApiKey: vi.fn().mockResolvedValue(undefined),
     agentPermissions: {},
     permissionCatalog: {
-      defaults: { claude: 'default', grok: 'default', codex: ':read-only' },
+      defaults: { claude: 'default', codex: ':read-only' },
       options: {
         claude: [{ value: 'default', label: 'default' }],
-        grok: [{ value: 'default', label: 'default' }],
         codex: [{ value: ':read-only', label: 'Read Only' }],
       },
     },
@@ -248,7 +224,6 @@ vi.mock('../features/ai/settings', () => ({
   DEFAULT_CLI_REASONING_EFFORTS: {
     'codex-sdk': 'high',
     'claude-agent-sdk': 'high',
-    'grok-acp': 'high',
   },
   useAISettingsStore: vi.fn(() => mockAISettingsState),
 }));

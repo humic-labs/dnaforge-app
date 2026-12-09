@@ -21,7 +21,7 @@ import type {
 
 const execFileAsync = promisify(execFile);
 
-type SupportedClient = 'claude' | 'codex' | 'grok';
+type SupportedClient = 'claude' | 'codex';
 interface Detection {
   cli: 'installed' | 'missing';
   path: string | null;
@@ -38,7 +38,6 @@ interface RegistrationOptions {
   resourcesPath: string;
   detectClaudeCode?: () => Promise<Detection>;
   detectCodex?: () => Promise<Detection>;
-  detectGrok?: () => Promise<Detection>;
   run?: CommandRunner;
   registerDesktopClients?: (launcher: string) => Promise<ExternalMcpRegistrationResult[]>;
   retryMissingOnly?: boolean;
@@ -137,7 +136,7 @@ export async function registerExternalMcpClients(
   const run = options.run ?? runExternalMcpClientCommand;
   const registerCli = async (
     provider: SupportedClient,
-    client: 'Claude Code' | 'Codex' | 'Grok Build',
+    client: 'Claude Code' | 'Codex',
     detect: () => Promise<Detection>
   ): Promise<ExternalMcpRegistrationResult> => {
     try {
@@ -171,21 +170,20 @@ export async function registerExternalMcpClients(
       return { client, status: 'failed' };
     }
   };
-  const [claude, codex, grok, desktops] = await Promise.all([
+  const [claude, codex, desktops] = await Promise.all([
     registerCli(
       'claude',
       'Claude Code',
       options.detectClaudeCode ?? (() => findInstalledAgentCli('claude'))
     ),
     registerCli('codex', 'Codex', options.detectCodex ?? (() => findInstalledAgentCli('codex'))),
-    registerCli('grok', 'Grok Build', options.detectGrok ?? (() => findInstalledAgentCli('grok'))),
     (async () => {
       const results = await (options.registerDesktopClients ?? registerDesktopClients)(launcher);
       for (const result of results) observeExternalRegistration(result.client, result.status);
       return results;
     })(),
   ]);
-  return [claude, codex, grok, ...desktops];
+  return [claude, codex, ...desktops];
 }
 
 async function registerClient(
@@ -198,29 +196,9 @@ async function registerClient(
   const existing = await run(
     provider,
     executable,
-    provider === 'grok'
-      ? ['mcp', 'list', '--json']
-      : provider === 'codex'
-        ? ['mcp', 'get', 'dnaforge', '--json']
-        : ['mcp', 'get', 'dnaforge']
+    provider === 'codex' ? ['mcp', 'get', 'dnaforge', '--json'] : ['mcp', 'get', 'dnaforge']
   );
   if (existing.ok) {
-    if (provider === 'grok') {
-      const entries: unknown = JSON.parse(existing.stdout);
-      if (!Array.isArray(entries)) return 'failed';
-      const entry = entries.find(
-        (value: unknown) => isRecord(value) && value.name === 'dnaforge' && value.scope === 'user'
-      );
-      if (entry === undefined) {
-        const added = await run(provider, executable, addArguments(provider, launcher));
-        return added.ok ? 'registered' : 'failed';
-      }
-      if (!isRecord(entry)) return 'name-conflict';
-      const previous = stdioLauncher(entry.command, entry.args);
-      if (previous === launcher) return 'current';
-      if (!previous || !isOwnedLauncher(previous)) return 'name-conflict';
-      return (await repair(provider, previous, launcher)) ? 'repaired' : 'failed';
-    }
     const entry: unknown = JSON.parse(existing.stdout);
     if (!isRecord(entry) || !isRecord(entry.transport)) return 'failed';
     const { command, args } = entry.transport;
@@ -236,7 +214,7 @@ async function registerClient(
 
 function addArguments(provider: SupportedClient, launcher: string): string[] {
   const stdio = externalMcpStdioConfig(launcher, process.platform);
-  return provider === 'claude' || provider === 'grok'
+  return provider === 'claude'
     ? ['mcp', 'add', '--scope', 'user', 'dnaforge', '--', stdio.command, ...stdio.args]
     : ['mcp', 'add', 'dnaforge', '--', stdio.command, ...stdio.args];
 }
@@ -267,11 +245,6 @@ export async function runExternalMcpClientCommand(
   if (provider === 'claude' && args[0] === 'mcp' && args[1] === 'get' && args[2] === 'dnaforge')
     return inspectClaudeMcpConfig(base);
   const spawnable = nodeAwareSpawn(executable, args, subprocessEnv(provider, base));
-  if (provider === 'grok') {
-    for (const key of ['GROK_HOME', 'GROK_CLAUDE_MCPS_ENABLED', 'GROK_CURSOR_MCPS_ENABLED']) {
-      if (base[key]) spawnable.env[key] = base[key];
-    }
-  }
   try {
     const result = await execFileAsync(spawnable.file, spawnable.args, {
       env: spawnable.env,
@@ -280,14 +253,6 @@ export async function runExternalMcpClientCommand(
       maxBuffer: 512_000,
       windowsHide: true,
     });
-    if (
-      provider === 'grok' &&
-      args[0] === 'mcp' &&
-      args[1] === 'list' &&
-      /\bERROR\b[^\n]*\bconfig\b|\bconfig layer failed to load\b/iu.test(result.stderr)
-    ) {
-      return { ok: false, stdout: 'Grok configuration inspection failed.' };
-    }
     return { ok: true, stdout: result.stdout };
   } catch (error) {
     const failed = error as { stdout?: string; stderr?: string };
