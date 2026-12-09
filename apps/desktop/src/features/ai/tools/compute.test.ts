@@ -1,169 +1,5 @@
-
-
-
-
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-
-const api = vi.hoisted(() => ({
-  listTools: vi.fn(),
-  getSchema: vi.fn(),
-  validate: vi.fn(),
-  estimate: vi.fn(),
-  submit: vi.fn(),
-  status: vi.fn(),
-  result: vi.fn(),
-  cancel: vi.fn(),
-}));
-const inspectionPrediction = vi.hoisted(() => ({
-  prepare: vi.fn(async () => ({
-    kind: 'protein-inspection',
-    documentId: 'sequence-document:ref',
-    proteinKey: 'protein-revision',
-    proteinSequenceSha256: 'a'.repeat(64),
-  })),
-  workspace: vi.fn(() => '/ws'),
-}));
-vi.mock('../../structure-drawer/public/inspection-prediction', () => ({
-  prepareInspectionPrediction: inspectionPrediction.prepare,
-  inspectionPredictionWorkspaceRoot: inspectionPrediction.workspace,
-}));
-
-class FakeApiError extends Error {
-  status: number;
-  body: unknown;
-  bodyPreview?: string;
-  constructor(status: number, body: unknown) {
-    super(`HTTP ${status}`);
-    this.status = status;
-    this.body = body;
-  }
-}
-
-vi.mock('@waypoint/api-client', () => ({
-  ApiResponseParseError: class ApiResponseParseError extends Error {
-    responseStatus = 200;
-  },
-  isApiError: (e: unknown) => e instanceof FakeApiError,
-  listToolsComputeProviderIdToolsPost: api.listTools,
-  getSchemaComputeProviderIdSchemaPost: api.getSchema,
-  validateSettingsComputeProviderIdValidatePost: api.validate,
-  estimateCostComputeProviderIdEstimatePost: api.estimate,
-  submitJobComputeProviderIdSubmitPost: api.submit,
-  jobStatusComputeProviderIdStatusPost: api.status,
-  jobResultComputeProviderIdResultPost: api.result,
-  cancelJobComputeProviderIdCancelPost: api.cancel,
-}));
-
-vi.mock('./sidecar-client', () => ({ resolveSidecarApiClient: vi.fn(async () => ({ options: (options: RequestInit = {}) => options })) }));
-
-const platformBridge = vi.hoisted(() => ({
-  listProviders: vi.fn(async () => [
-    {
-      id: 'tamarind',
-      displayName: 'Tamarind Bio',
-      summary: '',
-      transport: 'mcp',
-      authScheme: 'header',
-      catalog: 'dynamic',
-      jobModel: 'queue',
-      cost: 'estimate',
-      disclosure: 'x',
-      retentionNote: 'x',
-      cancellationMode: 'provider',
-      cancellationNote: 'Queued or running work can be canceled.',
-      docsUrl: 'https://d',
-      keyPageUrl: null,
-      termsUrl: 'https://t',
-      privacyUrl: 'https://p',
-      hasBinding: true,
-      connected: true,
-      lastVerifiedAt: null,
-    },
-  ]),
-}));
-const jobsBridge = vi.hoisted(() => {
-  const rows = new Map<string, Record<string, unknown>>();
-  const make = (id: string, patch: Record<string, unknown>) => {
-    const prev = rows.get(id) ?? {};
-    const next = { ...prev, ...patch, id };
-    rows.set(id, next);
-    return next;
-  };
-  return {
-    rows,
-    recordJobIntent: vi.fn(async (input: Record<string, unknown>) => {
-      return make(`job-row-${rows.size + 1}`, {
-        ...input,
-        remoteId: null,
-        state: 'intent',
-        providerState: '',
-        settingsHash: 'h',
-        idempotencyKey: input.idempotencyKey ?? `dnaforge-compute-job-row-${rows.size + 1}`,
-        submissionRequest: {
-          schemaVersion: 1,
-          provider: input.provider,
-          toolId: input.toolId,
-          settings: input.settings,
-          files: input.files ?? {},
-        },
-        importedPaths: [],
-        lastError: null,
-        pollCount: 0,
-        nextPollAt: null,
-        createdAt: 'now',
-        updatedAt: 'now',
-      });
-    }),
-    markJobSubmitted: vi.fn(async (id: string, remoteId: string) =>
-      make(id, { state: 'submitted', remoteId })
-    ),
-    markJobFailed: vi.fn(async (id: string, error: string) =>
-      make(id, { state: 'failed', lastError: error })
-    ),
-    markJobSubmissionUnknown: vi.fn(async (id: string, error: string) =>
-      make(id, { state: 'submission-unknown', lastError: error })
-    ),
-    markJobCanceled: vi.fn(async (id: string, providerState: string) =>
-      make(id, { state: 'canceled', providerState })
-    ),
-    markJobImported: vi.fn(async (id: string, paths: string[]) =>
-      make(id, { state: 'imported', importedPaths: paths })
-    ),
-    listJobs: vi.fn(async () => [...rows.values()]),
-    findJob: vi.fn(
-      async (provider: string, remoteId: string) =>
-        [...rows.values()].find((r) => r.provider === provider && r.remoteId === remoteId) ?? null
-    ),
-  };
-});
-vi.mock('../../../platform', () => ({
-  platform: () => ({ compute: { ...platformBridge, ...jobsBridge } }),
-}));
-vi.mock('../../compute/import-result', () => ({
-  resolveComputeWorkspaceRoot: (
-    folders: Array<{ path: string; pinned?: boolean }>,
-    preferredRoot?: string | null
-  ) => {
-    const writable = folders.filter((folder) => !folder.pinned);
-    return (
-      writable.find((folder) => folder.path === preferredRoot)?.path ?? writable[0]?.path ?? null
-    );
-  },
-  importComputeResult: vi.fn(async () => ({
-    ok: true,
-    workspaceRoot: '/ws',
-    writtenPaths: ['/ws/My fold.dnaforge-molecular.json'],
-    urlOnly: [],
-    opened: ['/ws/My fold.dnaforge-molecular.json'],
-    metrics: { plddt: 88 },
-    provenance: { provider: 'tamarind' },
-    predictionResultIds: [],
-    catalogObservationIds: [],
-    predictionLibraryWarnings: [],
-    importDetails: { receipt: { schemaVersion: 2 }, outputs: [] },
-  })),
-}));
-
+import { describe, expect, it, vi } from 'vitest';
+import { api, answerConfirm, FakeApiError, jobsBridge, platformBridge, run, submitArgs } from './compute-test-fixture';
 import { useConfirmDialogStore } from '../../../components/confirm-dialog-store';
 import {
   useComputeConsentStore,
@@ -183,62 +19,7 @@ import {
   computeValidateTool,
 } from './compute';
 import { computeTools } from '../../agent-bridge/catalog/compute';
-import { assertToolOperationResult } from '../../agent-bridge/tool-result';
 import { assertMcpOutput } from '../../../test-utils/mcp-output-test-helper';
-
-type Exec<T> = (args: T, ctx: Record<string, unknown>) => Promise<unknown>;
-const run = async <T>(t: { execute?: unknown }, args: T, ctx: Record<string, unknown> = {}) => {
-  const result = await (t.execute as Exec<T>)(args, {
-    grantedCapabilities: ['external-compute:discover', 'external-compute:submit'],
-    toolCallId: 'act-1',
-    workspaceRoot: '/ws',
-    ...ctx,
-  });
-  assertToolOperationResult(result);
-  return result;
-};
-
-const submitArgs = {
-  provider: 'tamarind',
-  tool_id: 'alphafold',
-  settings: { sequence: 'MKTAYIAKQR' },
-  label: 'job-1',
-  estimated_cost: { amount: 0.4, unit: 'weighted_hours' },
-};
-
-beforeEach(() => {
-  inspectionPrediction.workspace.mockReset().mockReturnValue('/ws');
-  for (const fn of Object.values(api)) fn.mockReset();
-  useComputeConsentStore.getState().resetForTests();
-  useComputeJobsStore.getState().resetForTests();
-  jobsBridge.rows.clear();
-  for (const fn of [
-    jobsBridge.recordJobIntent,
-    jobsBridge.markJobSubmitted,
-    jobsBridge.markJobFailed,
-    jobsBridge.markJobSubmissionUnknown,
-    jobsBridge.markJobImported,
-    jobsBridge.findJob,
-  ])
-    fn.mockClear();
-  useComputeStore.setState({
-    providers: [],
-    pendingConnectProviderId: null,
-    connectDialog: { open: false, providerId: null },
-  });
-  useConfirmDialogStore.setState({ request: null });
-  api.submit.mockResolvedValue({
-    status: 200,
-    data: { provider: 'tamarind', remote_id: 'job-1', tool_id: 'alphafold', artifact_refs: [] },
-  });
-});
-
-async function answerConfirm(confirmed: boolean) {
-  await vi.waitFor(() => {
-    expect(useConfirmDialogStore.getState().request).not.toBeNull();
-  });
-  useConfirmDialogStore.getState().resolveCurrent(confirmed);
-}
 
 describe('compute.submit gate', () => {
   it('binds an inspection prediction to its reference workspace even when another writable root comes first', async () => {
@@ -355,7 +136,7 @@ describe('compute.submit gate', () => {
     expect(jobsBridge.recordJobIntent.mock.invocationCallOrder[0]).toBeLessThan(
       api.submit.mock.invocationCallOrder[0]
     );
-    expect(jobsBridge.markJobSubmitted).toHaveBeenCalledWith('job-row-1', 'job-1');
+    expect(jobsBridge.markJobSubmitted).toHaveBeenCalledWith((await jobsBridge.recordJobIntent.mock.results[0].value).id, 'job-1');
     expect(useComputeJobsStore.getState().jobs[0]).toMatchObject({
       remoteId: 'job-1',
       state: 'submitted',
@@ -394,11 +175,25 @@ describe('compute.submit gate', () => {
   });
 
   it('the second submit within budget does not prompt; over budget prompts again', async () => {
+    api.submit.mockImplementation(async (_provider, request) => ({
+      status: 200,
+      data: { provider: 'tamarind', remote_id: request.label, tool_id: request.tool_id, artifact_refs: [] },
+    }));
     const first = run(computeSubmitTool, submitArgs);
     await answerConfirm(true);
     await first;
 
-    const second = (await run(computeSubmitTool, { ...submitArgs, label: 'job-2' })) as {
+    await expect(run(computeSubmitTool, { ...submitArgs, label: 'job-2' })).resolves.toMatchObject({
+      ok: false,
+      code: 'request_not_retained',
+      message: expect.stringContaining('already records this request'),
+    });
+    expect(api.submit).toHaveBeenCalledTimes(1);
+    const second = (await run(computeSubmitTool, {
+      ...submitArgs,
+      label: 'job-2',
+      settings: { ...submitArgs.settings, seed: 2 },
+    })) as {
       ok: boolean;
     };
     expect(second.ok).toBe(true);
@@ -407,11 +202,13 @@ describe('compute.submit gate', () => {
     const big = run(computeSubmitTool, {
       ...submitArgs,
       label: 'job-3',
+      settings: { ...submitArgs.settings, seed: 3 },
       estimated_cost: { amount: 50, unit: 'weighted_hours' },
     });
     await answerConfirm(true);
     expect(((await big) as { ok: boolean }).ok).toBe(true);
     expect(api.submit).toHaveBeenCalledTimes(3);
+    expect((await jobsBridge.listJobs()).map((job) => job.remoteId).sort()).toEqual(['job-1', 'job-2', 'job-3']);
   });
 
   it('read-only tools never prompt', async () => {
@@ -525,7 +322,7 @@ describe('compute.listProviders / compute.importResult', () => {
   });
 
   it('importResult fetches the bundle, lands it in the workspace, marks the job imported, and reports what opened', async () => {
-    await jobsBridge.recordJobIntent({
+    const intent = await jobsBridge.recordJobIntent({
       provider: 'tamarind',
       toolId: 'alphafold',
       label: 'My fold',
@@ -535,7 +332,7 @@ describe('compute.listProviders / compute.importResult', () => {
       workspaceRoot: null,
       termsSnapshot: null,
     });
-    await jobsBridge.markJobSubmitted('job-row-1', 'job-1');
+    await jobsBridge.markJobSubmitted(intent.id, 'job-1');
     api.result.mockResolvedValue({
       status: 200,
       data: {
@@ -571,7 +368,7 @@ describe('compute.listProviders / compute.importResult', () => {
     expect(result.opened).toEqual(['/ws/My fold.dnaforge-molecular.json']);
     expect(result.metrics).toEqual({ plddt: 88 });
     expect(result.next).toMatch(/do not turn them into a yes\/no verdict/);
-    expect(jobsBridge.markJobImported).toHaveBeenCalledWith('job-row-1', result.written_paths, {
+    expect(jobsBridge.markJobImported).toHaveBeenCalledWith(intent.id, result.written_paths, {
       receipt: { schemaVersion: 2 },
       outputs: [],
     });
@@ -588,7 +385,7 @@ describe('compute.listProviders / compute.importResult', () => {
     const result = (await pending) as { ok: boolean; error: string };
     expect(result).toMatchObject({ ok: false, error: 'budget_exhausted', retriable: false, stateChanged: 'unknown' });
     expect(jobsBridge.markJobSubmissionUnknown).toHaveBeenCalledWith(
-      'job-row-1',
+      (await jobsBridge.recordJobIntent.mock.results[0].value).id,
       expect.stringContaining('budget_exhausted')
     );
     expect(jobsBridge.markJobFailed).not.toHaveBeenCalled();
