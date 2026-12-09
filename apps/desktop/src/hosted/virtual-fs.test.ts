@@ -1,6 +1,6 @@
 // @vitest-environment node
 
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { IDBFactory } from 'fake-indexeddb';
 import {
   mergeWorkspaceSessionFiles,
@@ -131,6 +131,10 @@ async function actorBoundFixture() {
     retryDelayMs: 60_000,
   });
   const controller = new WorkspaceSessionController(durable.runtime);
+  onTestFinished(async () => {
+    durable.dispose();
+    await store.close();
+  });
   await controller.initialize();
   return {
     workspaceId,
@@ -142,10 +146,6 @@ async function actorBoundFixture() {
     setAccount: async (next: string) => {
       accountId = next;
       await controller.initialize();
-    },
-    close: async () => {
-      durable.dispose();
-      await store.close();
     },
   };
 }
@@ -291,7 +291,6 @@ describe('hosted virtual filesystem', () => {
       expect(f.authority.commit).toHaveBeenCalledTimes(1);
     } finally {
       vi.mocked(platform).mockReturnValue(previous);
-      await f.close();
     }
   });
 
@@ -337,7 +336,6 @@ describe('hosted virtual filesystem', () => {
     } finally {
       releaseOther({ ...firstSnapshot, workspaceId: otherId });
       await selecting;
-      await f.close();
     }
   });
 
@@ -353,64 +351,58 @@ describe('hosted virtual filesystem', () => {
         return snapshot ? { snapshot } : null;
       },
     });
-    try {
-      const lease = await f.fs.beginWorkspaceMutation();
-      await publishNotebookPackageV2(f.fs, {
-        packageRoot,
-        workspaceRoot: root,
-        id: portableId,
-        title: 'Lab notes',
-        content: {
-          type: 'doc',
-          content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Owned draft' }] }],
-        },
-        sourceShape: 'new-package',
-        updatedAt: '2026-10-28T00:00:00.000Z',
-      });
-      expect(
-        f.controller.getState().snapshot!.files.some((file) => file.path.startsWith('Lab notes/'))
-      ).toBe(false);
-      expect(
-        f.fs.getCatalogSourceSnapshot()!.files.some((file) => file.path.startsWith('Lab notes/'))
-      ).toBe(true);
-      await db.registerCatalogEntity({
-        id: pageId,
-        type: 'notebook',
-        name: 'Lab notes',
-        locator: `entity://page/${pageId}`,
-        storageType: 'database',
-        workspaceRoot: root,
-      });
-      await db.bindCatalogEntityFile({
-        entityId: pageId,
-        path: packageRoot,
-        fileKind: 'waypoint-notebook',
-        workspaceRoot: root,
-      });
-      const sourcePath = notebookPackagePaths(packageRoot).metaPath;
-      const source = await readNotebookProjectionSource(f.fs, sourcePath);
-      const projection = await createMemoryNotebookPageCommands(db, f.fs).replaceNotebookProjection(
-        {
-          pageId,
-          sourcePath,
-          workspaceRoot: root,
-          sourceFingerprint: notebookProjectionFingerprint(
-            source.document.title,
-            source.document.content
-          ),
-          expectedProjectionFingerprint: null,
-        }
-      );
-      expect(projection.id).toBe(pageId);
-      expect(projection.content).toContain('Owned draft');
-      expect(source.document.id).toBe(portableId);
-      await f.fs.endWorkspaceMutation(lease);
-      await f.durable.flush(f.workspaceId);
-      expect(f.authority.commit).toHaveBeenCalledOnce();
-      expect((await readNotebookProjectionSource(f.fs, sourcePath)).document.id).toBe(portableId);
-    } finally {
-      await f.close();
-    }
+    const lease = await f.fs.beginWorkspaceMutation();
+    await publishNotebookPackageV2(f.fs, {
+      packageRoot,
+      workspaceRoot: root,
+      id: portableId,
+      title: 'Lab notes',
+      content: {
+        type: 'doc',
+        content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Owned draft' }] }],
+      },
+      sourceShape: 'new-package',
+      updatedAt: '2026-10-28T00:00:00.000Z',
+    });
+    expect(
+      f.controller.getState().snapshot!.files.some((file) => file.path.startsWith('Lab notes/'))
+    ).toBe(false);
+    expect(
+      f.fs.getCatalogSourceSnapshot()!.files.some((file) => file.path.startsWith('Lab notes/'))
+    ).toBe(true);
+    await db.registerCatalogEntity({
+      id: pageId,
+      type: 'notebook',
+      name: 'Lab notes',
+      locator: `entity://page/${pageId}`,
+      storageType: 'database',
+      workspaceRoot: root,
+    });
+    await db.bindCatalogEntityFile({
+      entityId: pageId,
+      path: packageRoot,
+      fileKind: 'waypoint-notebook',
+      workspaceRoot: root,
+    });
+    const sourcePath = notebookPackagePaths(packageRoot).metaPath;
+    const source = await readNotebookProjectionSource(f.fs, sourcePath);
+    const projection = await createMemoryNotebookPageCommands(db, f.fs).replaceNotebookProjection({
+      pageId,
+      sourcePath,
+      workspaceRoot: root,
+      sourceFingerprint: notebookProjectionFingerprint(
+        source.document.title,
+        source.document.content
+      ),
+      expectedProjectionFingerprint: null,
+    });
+    expect(projection.id).toBe(pageId);
+    expect(projection.content).toContain('Owned draft');
+    expect(source.document.id).toBe(portableId);
+    await f.fs.endWorkspaceMutation(lease);
+    await f.durable.flush(f.workspaceId);
+    expect(f.authority.commit).toHaveBeenCalledOnce();
+    expect((await readNotebookProjectionSource(f.fs, sourcePath)).document.id).toBe(portableId);
   });
 
   it('renames an owned notebook through storage, catalog and its canonical document', async () => {
@@ -516,22 +508,17 @@ describe('hosted virtual filesystem', () => {
     } finally {
       if (previousPlatform) vi.mocked(platform).mockImplementation(previousPlatform);
       else vi.mocked(platform).mockReset();
-      await f.close();
     }
   });
 
   it('hashes accepted bytes in the native sha256 content-hash form', async () => {
     const f = await actorBoundFixture();
-    try {
-      const path = hostedAbsolutePath(f.workspaceId, 'accepted.txt');
-      const expected = `sha256:${await sha256Hex(new TextEncoder().encode('Shared accepted notes'))}`;
-      await expect(f.fs.sha256File(path)).resolves.toBe(expected);
-      await expect(
-        f.fs.sha256File(hostedAbsolutePath(f.workspaceId, 'missing.pdf'))
-      ).rejects.toMatchObject({ code: 'ENOENT' });
-    } finally {
-      await f.close();
-    }
+    const path = hostedAbsolutePath(f.workspaceId, 'accepted.txt');
+    const expected = `sha256:${await sha256Hex(new TextEncoder().encode('Shared accepted notes'))}`;
+    await expect(f.fs.sha256File(path)).resolves.toBe(expected);
+    await expect(
+      f.fs.sha256File(hostedAbsolutePath(f.workspaceId, 'missing.pdf'))
+    ).rejects.toMatchObject({ code: 'ENOENT' });
   });
 
   it('does not acknowledge a file relocation when its catalog update fails', async () => {
@@ -555,113 +542,108 @@ describe('hosted virtual filesystem', () => {
 
   it('publishes metadata and immutable history atomically, preserving identity and exact retries', async () => {
     const f = await actorBoundFixture();
-    try {
-      const root = hostedAbsolutePath(f.workspaceId, 'sequences/Reference');
-      const markerPath = `${root}/.forge/plasmid.json`;
-      const product =
-        'LOCUS       Reference                  4 bp    DNA     linear\nORIGIN\n        1 acgt\n//\n';
-      const document = buildSequencePackageDocument({
-        id: crypto.randomUUID(),
-        name: 'Reference',
-        product: { file: 'Reference.gb' },
-      });
-      const marker = serializeSequencePackageDocument(document);
-      const lease = await f.fs.beginWorkspaceMutation();
-      await f.fs.writeTextFile(markerPath, marker);
-      await f.fs.writeTextFile(`${root}/Reference.gb`, product);
-      await f.fs.endWorkspaceMutation(lease);
-      await f.durable.flush(f.workspaceId);
-      const request = {
-        document: { kind: 'managed-sequence' as const, packageId: document.id, packageRoot: root },
-        expectedMarkerSha256: `sha256:${await sha256Hex(new TextEncoder().encode(marker))}`,
-        operationId: crypto.randomUUID(),
-        proposed: { name: 'Renamed', entity: document.entity },
-      };
-      const beforeFiles = f.controller.getState().snapshot!.files;
-      const result = await f.fs.publishSequenceMetadataRevision(request);
-      await f.durable.flush(f.workspaceId);
-      const renamed = parseSequencePackageDocument(result.updatedMarkerContent);
-      expect(renamed).toMatchObject({
-        id: document.id,
-        name: 'Renamed',
-        product: document.product,
-      });
-      expect(renamed.versionHistory.revisions.map((r) => r.kind)).toEqual([
-        'adopted',
-        'metadata-update',
-      ]);
-      expect(result.productChanged).toBe(false);
-      const writes = vi.mocked(f.authority.commit).mock.calls.at(-1)![0].writes;
-      expect(writes.map((w) => w.path).sort()).toEqual(
-        [
-          'sequences/Reference/.forge/plasmid.json',
-          ...result.snapshotPaths.map((p) => p.slice(hostedAbsolutePath(f.workspaceId).length + 1)),
-        ].sort()
-      );
-      for (const file of beforeFiles) {
-        expect(
-          f.controller.getState().snapshot!.files.find((next) => next.path === file.path)
-            ?.resourceId
-        ).toBe(file.resourceId);
-      }
-      const reloaded = createHostedVirtualFs(f.controller);
-      expect(await reloaded.readTextFile(`${root}/Reference.gb`)).toBe(product);
-      const index = await readSequencePackageHistoryIndex({
-        packageRoot: root,
-        workspaceRoot: root,
-        fs: reloaded,
-      });
-      expect(index.currentProductStatus).toBe('verified');
-      const commits = vi.mocked(f.authority.commit).mock.calls.length;
-      expect(await reloaded.publishSequenceMetadataRevision(request)).toMatchObject({
-        alreadyPublished: true,
-        revisionId: result.revisionId,
-      });
-      await expect(
-        reloaded.publishSequenceMetadataRevision({
-          ...request,
-          proposed: { ...request.proposed, name: 'Different' },
-        })
-      ).rejects.toThrow(/different edit/);
-      await expect(
-        reloaded.publishSequenceMetadataRevision({ ...request, operationId: crypto.randomUUID() })
-      ).rejects.toThrow(/changed after/);
-      expect(vi.mocked(f.authority.commit).mock.calls.length).toBe(commits);
-
-      const currentRequest = {
-        ...request,
-        operationId: crypto.randomUUID(),
-        expectedMarkerSha256: `sha256:${await sha256Hex(new TextEncoder().encode(result.updatedMarkerContent))}`,
-        proposed: { ...request.proposed, name: 'Another name' },
-      };
-      await expect(
-        reloaded.publishSequenceMetadataRevision({
-          ...currentRequest,
-          document: { ...request.document, packageId: crypto.randomUUID() },
-        })
-      ).rejects.toThrow(/identity changed/);
-      const read = f.controller.openFile.bind(f.controller);
-      vi.spyOn(f.controller, 'openFile').mockImplementationOnce(async (path) => {
-        await f.setAccount('bob');
-        return read(path);
-      });
-      await expect(reloaded.publishSequenceMetadataRevision(currentRequest)).rejects.toThrow(
-        /signed-in account changed/
-      );
-      expect(vi.mocked(f.authority.commit).mock.calls.length).toBe(commits);
-      vi.mocked(f.controller.openFile).mockRestore();
-      await f.setAccount('alice');
-      const snapshotPath = result.snapshotPaths[0];
-      await f.fs.writeTextFile(snapshotPath, 'corrupted frozen snapshot');
-      await f.durable.flush(f.workspaceId);
-      const afterCorruption = vi.mocked(f.authority.commit).mock.calls.length;
-      await expect(f.fs.publishSequenceMetadataRevision(currentRequest)).rejects.toThrow(
-        /snapshot integrity/
-      );
-      expect(vi.mocked(f.authority.commit).mock.calls.length).toBe(afterCorruption);
-    } finally {
-      await f.close();
+    const root = hostedAbsolutePath(f.workspaceId, 'sequences/Reference');
+    const markerPath = `${root}/.forge/plasmid.json`;
+    const product =
+      'LOCUS       Reference                  4 bp    DNA     linear\nORIGIN\n        1 acgt\n//\n';
+    const document = buildSequencePackageDocument({
+      id: crypto.randomUUID(),
+      name: 'Reference',
+      product: { file: 'Reference.gb' },
+    });
+    const marker = serializeSequencePackageDocument(document);
+    const lease = await f.fs.beginWorkspaceMutation();
+    await f.fs.writeTextFile(markerPath, marker);
+    await f.fs.writeTextFile(`${root}/Reference.gb`, product);
+    await f.fs.endWorkspaceMutation(lease);
+    await f.durable.flush(f.workspaceId);
+    const request = {
+      document: { kind: 'managed-sequence' as const, packageId: document.id, packageRoot: root },
+      expectedMarkerSha256: `sha256:${await sha256Hex(new TextEncoder().encode(marker))}`,
+      operationId: crypto.randomUUID(),
+      proposed: { name: 'Renamed', entity: document.entity },
+    };
+    const beforeFiles = f.controller.getState().snapshot!.files;
+    const result = await f.fs.publishSequenceMetadataRevision(request);
+    await f.durable.flush(f.workspaceId);
+    const renamed = parseSequencePackageDocument(result.updatedMarkerContent);
+    expect(renamed).toMatchObject({
+      id: document.id,
+      name: 'Renamed',
+      product: document.product,
+    });
+    expect(renamed.versionHistory.revisions.map((r) => r.kind)).toEqual([
+      'adopted',
+      'metadata-update',
+    ]);
+    expect(result.productChanged).toBe(false);
+    const writes = vi.mocked(f.authority.commit).mock.calls.at(-1)![0].writes;
+    expect(writes.map((w) => w.path).sort()).toEqual(
+      [
+        'sequences/Reference/.forge/plasmid.json',
+        ...result.snapshotPaths.map((p) => p.slice(hostedAbsolutePath(f.workspaceId).length + 1)),
+      ].sort()
+    );
+    for (const file of beforeFiles) {
+      expect(
+        f.controller.getState().snapshot!.files.find((next) => next.path === file.path)?.resourceId
+      ).toBe(file.resourceId);
     }
+    const reloaded = createHostedVirtualFs(f.controller);
+    expect(await reloaded.readTextFile(`${root}/Reference.gb`)).toBe(product);
+    const index = await readSequencePackageHistoryIndex({
+      packageRoot: root,
+      workspaceRoot: root,
+      fs: reloaded,
+    });
+    expect(index.currentProductStatus).toBe('verified');
+    const commits = vi.mocked(f.authority.commit).mock.calls.length;
+    expect(await reloaded.publishSequenceMetadataRevision(request)).toMatchObject({
+      alreadyPublished: true,
+      revisionId: result.revisionId,
+    });
+    await expect(
+      reloaded.publishSequenceMetadataRevision({
+        ...request,
+        proposed: { ...request.proposed, name: 'Different' },
+      })
+    ).rejects.toThrow(/different edit/);
+    await expect(
+      reloaded.publishSequenceMetadataRevision({ ...request, operationId: crypto.randomUUID() })
+    ).rejects.toThrow(/changed after/);
+    expect(vi.mocked(f.authority.commit).mock.calls.length).toBe(commits);
+
+    const currentRequest = {
+      ...request,
+      operationId: crypto.randomUUID(),
+      expectedMarkerSha256: `sha256:${await sha256Hex(new TextEncoder().encode(result.updatedMarkerContent))}`,
+      proposed: { ...request.proposed, name: 'Another name' },
+    };
+    await expect(
+      reloaded.publishSequenceMetadataRevision({
+        ...currentRequest,
+        document: { ...request.document, packageId: crypto.randomUUID() },
+      })
+    ).rejects.toThrow(/identity changed/);
+    const read = f.controller.openFile.bind(f.controller);
+    vi.spyOn(f.controller, 'openFile').mockImplementationOnce(async (path) => {
+      await f.setAccount('bob');
+      return read(path);
+    });
+    await expect(reloaded.publishSequenceMetadataRevision(currentRequest)).rejects.toThrow(
+      /signed-in account changed/
+    );
+    expect(vi.mocked(f.authority.commit).mock.calls.length).toBe(commits);
+    vi.mocked(f.controller.openFile).mockRestore();
+    await f.setAccount('alice');
+    const snapshotPath = result.snapshotPaths[0];
+    await f.fs.writeTextFile(snapshotPath, 'corrupted frozen snapshot');
+    await f.durable.flush(f.workspaceId);
+    const afterCorruption = vi.mocked(f.authority.commit).mock.calls.length;
+    await expect(f.fs.publishSequenceMetadataRevision(currentRequest)).rejects.toThrow(
+      /snapshot integrity/
+    );
+    expect(vi.mocked(f.authority.commit).mock.calls.length).toBe(afterCorruption);
   });
 
   it('captures accepted scientific inputs without waiting for an unrelated durable save', async () => {
@@ -704,85 +686,72 @@ describe('hosted virtual filesystem', () => {
     } finally {
       release?.();
       await f.durable.flush(f.workspaceId);
-      await f.close();
     }
   });
 
   it('never exposes or republishes Alice staged bytes under Bob after reinitialization', async () => {
     const f = await actorBoundFixture();
     const path = hostedAbsolutePath(f.workspaceId, 'private-draft.txt');
-    try {
-      const lease = await f.fs.beginWorkspaceMutation();
-      await f.fs.writeTextFile(path, 'Alice unpublished private draft');
-      expect(
-        f.fs.getCatalogSourceSnapshot()!.files.some((file) => file.path === 'private-draft.txt')
-      ).toBe(true);
-      await f.setAccount('bob');
-      expect(
-        f.fs.getCatalogSourceSnapshot()!.files.some((file) => file.path === 'private-draft.txt')
-      ).toBe(false);
-      await expect(f.fs.readTextFile(path)).rejects.toMatchObject({ code: 'ENOENT' });
-      await expect(f.fs.endWorkspaceMutation(lease)).rejects.toThrow(/account changed/i);
-      await f.durable.flush(f.workspaceId);
-      expect(f.authority.commit).not.toHaveBeenCalled();
-      expect((await f.store.load('bob', f.workspaceId))?.operations).toHaveLength(0);
+    const lease = await f.fs.beginWorkspaceMutation();
+    await f.fs.writeTextFile(path, 'Alice unpublished private draft');
+    expect(
+      f.fs.getCatalogSourceSnapshot()!.files.some((file) => file.path === 'private-draft.txt')
+    ).toBe(true);
+    await f.setAccount('bob');
+    expect(
+      f.fs.getCatalogSourceSnapshot()!.files.some((file) => file.path === 'private-draft.txt')
+    ).toBe(false);
+    await expect(f.fs.readTextFile(path)).rejects.toMatchObject({ code: 'ENOENT' });
+    await expect(f.fs.endWorkspaceMutation(lease)).rejects.toThrow(/account changed/i);
+    await f.durable.flush(f.workspaceId);
+    expect(f.authority.commit).not.toHaveBeenCalled();
+    expect((await f.store.load('bob', f.workspaceId))?.operations).toHaveLength(0);
 
-      await f.setAccount('alice');
-      await expect(f.fs.readTextFile(path)).resolves.toBe('Alice unpublished private draft');
-      await f.fs.endWorkspaceMutation(lease);
-      await f.durable.flush(f.workspaceId);
-      expect(f.authority.commit).toHaveBeenCalledOnce();
-      expect(f.authority.commit).toHaveBeenCalledWith(
-        expect.objectContaining({ expectedAccountId: 'alice' })
-      );
-    } finally {
-      await f.close();
-    }
+    await f.setAccount('alice');
+    await expect(f.fs.readTextFile(path)).resolves.toBe('Alice unpublished private draft');
+    await f.fs.endWorkspaceMutation(lease);
+    await f.durable.flush(f.workspaceId);
+    expect(f.authority.commit).toHaveBeenCalledOnce();
+    expect(f.authority.commit).toHaveBeenCalledWith(
+      expect.objectContaining({ expectedAccountId: 'alice' })
+    );
   });
 
   it('binds staged deletions to Alice without hiding or deleting Bob accepted files', async () => {
     const f = await actorBoundFixture();
     const path = hostedAbsolutePath(f.workspaceId, 'accepted.txt');
-    try {
-      const lease = await f.fs.beginWorkspaceMutation();
-      await f.fs.removeFile(path);
-      await f.setAccount('bob');
-      await expect(f.fs.exists(path)).resolves.toBe(true);
-      await expect(f.fs.readTextFile(path)).resolves.toBe('Shared accepted notes');
-      await expect(f.fs.endWorkspaceMutation(lease)).rejects.toThrow(/account changed/i);
-      expect(f.authority.commit).not.toHaveBeenCalled();
-      await f.setAccount('alice');
-      await f.fs.endWorkspaceMutation(lease);
-      await f.durable.flush(f.workspaceId);
-      expect(f.authority.commit).toHaveBeenCalledWith(
-        expect.objectContaining({ expectedAccountId: 'alice', removePaths: ['accepted.txt'] })
-      );
-    } finally {
-      await f.close();
-    }
+    const lease = await f.fs.beginWorkspaceMutation();
+    await f.fs.removeFile(path);
+    await f.setAccount('bob');
+    await expect(f.fs.exists(path)).resolves.toBe(true);
+    await expect(f.fs.readTextFile(path)).resolves.toBe('Shared accepted notes');
+    await expect(f.fs.endWorkspaceMutation(lease)).rejects.toThrow(/account changed/i);
+    expect(f.authority.commit).not.toHaveBeenCalled();
+    await f.setAccount('alice');
+    await f.fs.endWorkspaceMutation(lease);
+    await f.durable.flush(f.workspaceId);
+    expect(f.authority.commit).toHaveBeenCalledWith(
+      expect.objectContaining({ expectedAccountId: 'alice', removePaths: ['accepted.txt'] })
+    );
   });
 
   it('does not overwrite Bob accepted changes when Alice returns to an older staged batch', async () => {
     const f = await actorBoundFixture();
     const path = hostedAbsolutePath(f.workspaceId, 'private-draft.txt');
-    try {
-      const aliceLease = await f.fs.beginWorkspaceMutation();
-      await f.fs.writeTextFile(path, 'Alice old unpublished draft');
-      await f.setAccount('bob');
-      const bobLease = await f.fs.beginWorkspaceMutation();
-      await f.fs.writeTextFile(path, 'Bob newer accepted version');
-      await f.fs.endWorkspaceMutation(bobLease);
-      await f.durable.flush(f.workspaceId);
-      await f.setAccount('alice');
-      await expect(f.fs.endWorkspaceMutation(aliceLease)).rejects.toThrow(/project changed/i);
-      await expect(f.fs.readTextFile(path)).resolves.toBe('Alice old unpublished draft');
-      expect(f.authority.commit).toHaveBeenCalledOnce();
-      expect(f.authority.commit).toHaveBeenCalledWith(
-        expect.objectContaining({ expectedAccountId: 'bob' })
-      );
-    } finally {
-      await f.close();
-    }
+    const aliceLease = await f.fs.beginWorkspaceMutation();
+    await f.fs.writeTextFile(path, 'Alice old unpublished draft');
+    await f.setAccount('bob');
+    const bobLease = await f.fs.beginWorkspaceMutation();
+    await f.fs.writeTextFile(path, 'Bob newer accepted version');
+    await f.fs.endWorkspaceMutation(bobLease);
+    await f.durable.flush(f.workspaceId);
+    await f.setAccount('alice');
+    await expect(f.fs.endWorkspaceMutation(aliceLease)).rejects.toThrow(/project changed/i);
+    await expect(f.fs.readTextFile(path)).resolves.toBe('Alice old unpublished draft');
+    expect(f.authority.commit).toHaveBeenCalledOnce();
+    expect(f.authority.commit).toHaveBeenCalledWith(
+      expect.objectContaining({ expectedAccountId: 'bob' })
+    );
   });
 
   it.each(['rename', 'move'] as const)(
@@ -820,7 +789,6 @@ describe('hosted virtual filesystem', () => {
         await expect(f.fs.exists(source)).resolves.toBe(true);
       } finally {
         release?.();
-        await f.close();
       }
     }
   );
@@ -874,7 +842,6 @@ describe('hosted virtual filesystem', () => {
       ]);
     } finally {
       vi.mocked(platform).mockReset();
-      await f.close();
     }
   });
 
@@ -915,7 +882,6 @@ describe('hosted virtual filesystem', () => {
       ]);
     } finally {
       vi.mocked(platform).mockReset();
-      await f.close();
     }
   });
 
@@ -950,7 +916,6 @@ describe('hosted virtual filesystem', () => {
     } finally {
       release(accepted);
       await loading;
-      await f.close();
     }
   });
 
@@ -1021,106 +986,93 @@ describe('hosted virtual filesystem', () => {
       await loading;
       if (previousPlatform) vi.mocked(platform).mockImplementation(previousPlatform);
       else vi.mocked(platform).mockReset();
-      await f.close();
     }
   });
 
   it('reloads the owned package history through the hosted filesystem', async () => {
     const f = await actorBoundFixture();
-    try {
-      const root = hostedAbsolutePath(f.workspaceId, 'sequences/Reference');
-      const document = buildSequencePackageDocument({
-        id: crypto.randomUUID(),
-        name: 'Reference',
-        product: { file: 'Reference.gb' },
-      });
-      const lease = await f.fs.beginWorkspaceMutation();
-      await f.fs.writeTextFile(
-        `${root}/.forge/plasmid.json`,
-        serializeSequencePackageDocument(document)
-      );
-      await f.fs.writeTextFile(`${root}/Reference.gb`, 'LOCUS Reference');
-      await f.fs.endWorkspaceMutation(lease);
-      await f.durable.flush(f.workspaceId);
-      await f.controller.initialize();
-      const reloaded = createHostedVirtualFs(f.controller);
-      await expect(
-        readSequencePackageHistoryIndex({
-          packageRoot: root,
-          workspaceRoot: root,
-          expectedPackageId: document.id,
-          fs: reloaded,
-        })
-      ).resolves.toMatchObject({ document: { id: document.id }, currentProductStatus: 'legacy' });
-    } finally {
-      await f.close();
-    }
+    const root = hostedAbsolutePath(f.workspaceId, 'sequences/Reference');
+    const document = buildSequencePackageDocument({
+      id: crypto.randomUUID(),
+      name: 'Reference',
+      product: { file: 'Reference.gb' },
+    });
+    const lease = await f.fs.beginWorkspaceMutation();
+    await f.fs.writeTextFile(
+      `${root}/.forge/plasmid.json`,
+      serializeSequencePackageDocument(document)
+    );
+    await f.fs.writeTextFile(`${root}/Reference.gb`, 'LOCUS Reference');
+    await f.fs.endWorkspaceMutation(lease);
+    await f.durable.flush(f.workspaceId);
+    await f.controller.initialize();
+    const reloaded = createHostedVirtualFs(f.controller);
+    await expect(
+      readSequencePackageHistoryIndex({
+        packageRoot: root,
+        workspaceRoot: root,
+        expectedPackageId: document.id,
+        fs: reloaded,
+      })
+    ).resolves.toMatchObject({ document: { id: document.id }, currentProductStatus: 'legacy' });
   });
 
   it('confines hosted history paths to canonical files in their owning package', async () => {
     const f = await actorBoundFixture();
-    try {
-      const root = hostedAbsolutePath(f.workspaceId, 'sequences/Reference');
-      const path = `${root}/contents/result.json`;
-      await f.fs.writeTextFile(path, '{}');
-      await expect(f.fs.validateWorkspacePath({ workspaceRoot: root, path })).resolves.toBe(true);
+    const root = hostedAbsolutePath(f.workspaceId, 'sequences/Reference');
+    const path = `${root}/contents/result.json`;
+    await f.fs.writeTextFile(path, '{}');
+    await expect(f.fs.validateWorkspacePath({ workspaceRoot: root, path })).resolves.toBe(true);
+    await expect(
+      f.fs.validateWorkspacePath({ workspaceRoot: root, path: `${root}/contents/new.json` })
+    ).resolves.toBe(false);
+    await expect(
+      f.fs.validateWorkspacePath({
+        workspaceRoot: root,
+        path: `${root}/contents/new.json`,
+        allowMissing: true,
+      })
+    ).resolves.toBe(true);
+    for (const invalid of [
+      `${root}/../Other/contents/result.json`,
+      `${root}/contents/../../Other/result.json`,
+      `${root}/contents//result.json`,
+      `${root}/contents/./result.json`,
+      `${root}/contents\\result.json`,
+      `${root}-other/contents/result.json`,
+      hostedAbsolutePath(
+        '22222222-2222-4222-8222-222222222222',
+        'sequences/Reference/contents/result.json'
+      ),
+      '/tmp/result.json',
+    ]) {
       await expect(
-        f.fs.validateWorkspacePath({ workspaceRoot: root, path: `${root}/contents/new.json` })
+        f.fs.validateWorkspacePath({ workspaceRoot: root, path: invalid, allowMissing: true })
       ).resolves.toBe(false);
-      await expect(
-        f.fs.validateWorkspacePath({
-          workspaceRoot: root,
-          path: `${root}/contents/new.json`,
-          allowMissing: true,
-        })
-      ).resolves.toBe(true);
-      for (const invalid of [
-        `${root}/../Other/contents/result.json`,
-        `${root}/contents/../../Other/result.json`,
-        `${root}/contents//result.json`,
-        `${root}/contents/./result.json`,
-        `${root}/contents\\result.json`,
-        `${root}-other/contents/result.json`,
-        hostedAbsolutePath(
-          '22222222-2222-4222-8222-222222222222',
-          'sequences/Reference/contents/result.json'
-        ),
-        '/tmp/result.json',
-      ]) {
-        await expect(
-          f.fs.validateWorkspacePath({ workspaceRoot: root, path: invalid, allowMissing: true })
-        ).resolves.toBe(false);
-      }
-      await expect(
-        f.fs.validateWorkspacePath({ workspaceRoot: `${root}/..`, path, allowMissing: true })
-      ).resolves.toBe(false);
-      await expect(
-        f.fs.validateWorkspacePath({ workspaceRoot: '/hosted', path, allowMissing: true })
-      ).resolves.toBe(false);
-    } finally {
-      await f.close();
     }
+    await expect(
+      f.fs.validateWorkspacePath({ workspaceRoot: `${root}/..`, path, allowMissing: true })
+    ).resolves.toBe(false);
+    await expect(
+      f.fs.validateWorkspacePath({ workspaceRoot: '/hosted', path, allowMissing: true })
+    ).resolves.toBe(false);
   });
 
   it('does not clobber an occupied move destination or move across workspace owners', async () => {
     const f = await actorBoundFixture();
-    try {
-      const source = hostedAbsolutePath(f.workspaceId, 'accepted.txt');
-      const directory = hostedAbsolutePath(f.workspaceId, 'contents');
-      const lease = await f.fs.beginWorkspaceMutation();
-      await f.fs.writeTextFile(`${directory}/accepted.txt`, 'Keep the existing destination');
-      await expect(f.fs.move(source, directory)).rejects.toThrow(/MOVE_EXISTS/);
-      await expect(f.fs.readTextFile(`${directory}/accepted.txt`)).resolves.toBe(
-        'Keep the existing destination'
-      );
-      await expect(
-        f.fs.move(source, hostedAbsolutePath('44444444-4444-4444-8444-444444444444', 'contents'))
-      ).rejects.toThrow();
-      await expect(f.fs.exists(source)).resolves.toBe(true);
-      await f.fs.endWorkspaceMutation(lease);
-    } finally {
-      await f.close();
-    }
+    const source = hostedAbsolutePath(f.workspaceId, 'accepted.txt');
+    const directory = hostedAbsolutePath(f.workspaceId, 'contents');
+    const lease = await f.fs.beginWorkspaceMutation();
+    await f.fs.writeTextFile(`${directory}/accepted.txt`, 'Keep the existing destination');
+    await expect(f.fs.move(source, directory)).rejects.toThrow(/MOVE_EXISTS/);
+    await expect(f.fs.readTextFile(`${directory}/accepted.txt`)).resolves.toBe(
+      'Keep the existing destination'
+    );
+    await expect(
+      f.fs.move(source, hostedAbsolutePath('44444444-4444-4444-8444-444444444444', 'contents'))
+    ).rejects.toThrow();
+    await expect(f.fs.exists(source)).resolves.toBe(true);
+    await f.fs.endWorkspaceMutation(lease);
   });
 
   it('settles only its own batch when another mutation writes during publication', async () => {
@@ -1787,120 +1739,100 @@ describe('hosted virtual filesystem', () => {
 describe('hosted atomic text document contract', () => {
   it('saves a BOM-bearing draft loaded with the actual TextViewer preserving decoder', async () => {
     const f = await actorBoundFixture();
-    try {
-      const path = hostedAbsolutePath(f.workspaceId, 'accepted.txt');
-      await f.fs.writeTextFile(path, '\uFEFFOriginal BOM notes');
-      await f.durable.flush(f.workspaceId);
-      const bytes = await f.fs.readFile(path);
-      const original = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
-      expect(original.startsWith('\uFEFF')).toBe(true);
-      const draft = new FileDocumentDraft(path);
-      draft.load(original);
-      draft.change(`${original} edited`);
-      await expect(draft.save((input) => f.fs.writeTextFileAtomic(input))).resolves.toMatchObject({
-        saved: true,
-        dirty: false,
-      });
-      await f.durable.flush(f.workspaceId);
-      expect(await f.fs.readFile(path)).toEqual(
-        new TextEncoder().encode('\uFEFFOriginal BOM notes edited')
-      );
-    } finally {
-      await f.close();
-    }
+    const path = hostedAbsolutePath(f.workspaceId, 'accepted.txt');
+    await f.fs.writeTextFile(path, '\uFEFFOriginal BOM notes');
+    await f.durable.flush(f.workspaceId);
+    const bytes = await f.fs.readFile(path);
+    const original = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+    expect(original.startsWith('\uFEFF')).toBe(true);
+    const draft = new FileDocumentDraft(path);
+    draft.load(original);
+    draft.change(`${original} edited`);
+    await expect(draft.save((input) => f.fs.writeTextFileAtomic(input))).resolves.toMatchObject({
+      saved: true,
+      dirty: false,
+    });
+    await f.durable.flush(f.workspaceId);
+    expect(await f.fs.readFile(path)).toEqual(
+      new TextEncoder().encode('\uFEFFOriginal BOM notes edited')
+    );
   });
 
   it('saves the real file document draft durably and preserves the other file identity', async () => {
     const f = await actorBoundFixture();
-    try {
-      const path = hostedAbsolutePath(f.workspaceId, 'accepted.txt');
-      const controlPath = hostedAbsolutePath(f.workspaceId, 'control.txt');
-      await f.fs.writeTextFile(controlPath, 'Unchanged control bytes');
-      await f.durable.flush(f.workspaceId);
-      const controlBefore = f.controller
-        .getState()
-        .snapshot?.files.find((file) => file.path === 'control.txt');
-      const draft = new FileDocumentDraft(path);
-      draft.load(await f.fs.readTextFile(path));
-      draft.change('Edited hosted notes.\n');
-      await expect(draft.save((input) => f.fs.writeTextFileAtomic(input))).resolves.toMatchObject({
-        saved: true,
-        dirty: false,
-      });
-      await f.durable.flush(f.workspaceId);
-      expect(await f.fs.readTextFile(path)).toBe('Edited hosted notes.\n');
-      expect(f.authority.commit).toHaveBeenCalledTimes(2);
-      expect(
-        f.controller.getState().snapshot?.files.find((file) => file.path === 'control.txt')
-      ).toEqual(controlBefore);
-      expect(await f.fs.readTextFile(controlPath)).toBe('Unchanged control bytes');
-      expect(vi.mocked(f.authority.commit).mock.calls[1][0]).toMatchObject({
-        expectedAccountId: 'alice',
-        snapshot: { revisionId: 'revision-2' },
-        writes: [{ path: 'accepted.txt', contentType: 'text/plain' }],
-      });
-    } finally {
-      await f.close();
-    }
+    const path = hostedAbsolutePath(f.workspaceId, 'accepted.txt');
+    const controlPath = hostedAbsolutePath(f.workspaceId, 'control.txt');
+    await f.fs.writeTextFile(controlPath, 'Unchanged control bytes');
+    await f.durable.flush(f.workspaceId);
+    const controlBefore = f.controller
+      .getState()
+      .snapshot?.files.find((file) => file.path === 'control.txt');
+    const draft = new FileDocumentDraft(path);
+    draft.load(await f.fs.readTextFile(path));
+    draft.change('Edited hosted notes.\n');
+    await expect(draft.save((input) => f.fs.writeTextFileAtomic(input))).resolves.toMatchObject({
+      saved: true,
+      dirty: false,
+    });
+    await f.durable.flush(f.workspaceId);
+    expect(await f.fs.readTextFile(path)).toBe('Edited hosted notes.\n');
+    expect(f.authority.commit).toHaveBeenCalledTimes(2);
+    expect(
+      f.controller.getState().snapshot?.files.find((file) => file.path === 'control.txt')
+    ).toEqual(controlBefore);
+    expect(await f.fs.readTextFile(controlPath)).toBe('Unchanged control bytes');
+    expect(vi.mocked(f.authority.commit).mock.calls[1][0]).toMatchObject({
+      expectedAccountId: 'alice',
+      snapshot: { revisionId: 'revision-2' },
+      writes: [{ path: 'accepted.txt', contentType: 'text/plain' }],
+    });
   });
 
   it('refuses a stale content hash without staging or publishing changed bytes', async () => {
     const f = await actorBoundFixture();
-    try {
-      const path = hostedAbsolutePath(f.workspaceId, 'accepted.txt');
-      await f.fs.readTextFile(path);
-      await expect(
-        f.fs.writeTextFileAtomic({
-          path,
-          content: 'Must not publish',
-          expectedContentHash: `sha256:${'0'.repeat(64)}`,
-        })
-      ).rejects.toThrow('FILE_CHANGED');
-      expect(f.authority.commit).not.toHaveBeenCalled();
-      expect(await f.fs.readTextFile(path)).toBe('Shared accepted notes');
-      expect((await f.store.load('alice', f.workspaceId))?.operations).toEqual([]);
-    } finally {
-      await f.close();
-    }
+    const path = hostedAbsolutePath(f.workspaceId, 'accepted.txt');
+    await f.fs.readTextFile(path);
+    await expect(
+      f.fs.writeTextFileAtomic({
+        path,
+        content: 'Must not publish',
+        expectedContentHash: `sha256:${'0'.repeat(64)}`,
+      })
+    ).rejects.toThrow('FILE_CHANGED');
+    expect(f.authority.commit).not.toHaveBeenCalled();
+    expect(await f.fs.readTextFile(path)).toBe('Shared accepted notes');
+    expect((await f.store.load('alice', f.workspaceId))?.operations).toEqual([]);
   });
 
   it('refuses an active batch instead of acknowledging only a staged text edit', async () => {
     const f = await actorBoundFixture();
-    try {
-      const path = hostedAbsolutePath(f.workspaceId, 'accepted.txt');
-      await f.fs.readTextFile(path);
-      const token = await f.fs.beginWorkspaceMutation(hostedAbsolutePath(f.workspaceId));
-      await expect(f.fs.writeTextFileAtomic({ path, content: 'Not yet saved' })).rejects.toThrow(
-        /pending project mutation/
-      );
-      await f.fs.endWorkspaceMutation(token);
-      expect(f.authority.commit).not.toHaveBeenCalled();
-      expect(await f.fs.readTextFile(path)).toBe('Shared accepted notes');
-    } finally {
-      await f.close();
-    }
+    const path = hostedAbsolutePath(f.workspaceId, 'accepted.txt');
+    await f.fs.readTextFile(path);
+    const token = await f.fs.beginWorkspaceMutation(hostedAbsolutePath(f.workspaceId));
+    await expect(f.fs.writeTextFileAtomic({ path, content: 'Not yet saved' })).rejects.toThrow(
+      /pending project mutation/
+    );
+    await f.fs.endWorkspaceMutation(token);
+    expect(f.authority.commit).not.toHaveBeenCalled();
+    expect(await f.fs.readTextFile(path)).toBe('Shared accepted notes');
   });
 
   it('allows only one concurrent write against the same original content identity', async () => {
     const f = await actorBoundFixture();
-    try {
-      const path = hostedAbsolutePath(f.workspaceId, 'accepted.txt');
-      const expectedContentHash = `sha256:${await sha256Hex(new TextEncoder().encode(await f.fs.readTextFile(path)))}`;
-      const results = await Promise.allSettled([
-        f.fs.writeTextFileAtomic({ path, content: 'First edit', expectedContentHash }),
-        f.fs.writeTextFileAtomic({ path, content: 'Second edit', expectedContentHash }),
-      ]);
-      expect(results[0].status).toBe('fulfilled');
-      expect(results[1]).toMatchObject({
-        status: 'rejected',
-        reason: expect.objectContaining({ message: expect.stringContaining('FILE_CHANGED') }),
-      });
-      await f.durable.flush(f.workspaceId);
-      expect(await f.fs.readTextFile(path)).toBe('First edit');
-      expect(f.authority.commit).toHaveBeenCalledTimes(1);
-    } finally {
-      await f.close();
-    }
+    const path = hostedAbsolutePath(f.workspaceId, 'accepted.txt');
+    const expectedContentHash = `sha256:${await sha256Hex(new TextEncoder().encode(await f.fs.readTextFile(path)))}`;
+    const results = await Promise.allSettled([
+      f.fs.writeTextFileAtomic({ path, content: 'First edit', expectedContentHash }),
+      f.fs.writeTextFileAtomic({ path, content: 'Second edit', expectedContentHash }),
+    ]);
+    expect(results[0].status).toBe('fulfilled');
+    expect(results[1]).toMatchObject({
+      status: 'rejected',
+      reason: expect.objectContaining({ message: expect.stringContaining('FILE_CHANGED') }),
+    });
+    await f.durable.flush(f.workspaceId);
+    expect(await f.fs.readTextFile(path)).toBe('First edit');
+    expect(f.authority.commit).toHaveBeenCalledTimes(1);
   });
 
   it('rejects an account switch while the current bytes are being read', async () => {
@@ -1932,76 +1864,63 @@ describe('hosted atomic text document contract', () => {
       expect(f.authority.commit).not.toHaveBeenCalled();
     } finally {
       release();
-      await f.close();
     }
   });
 
   it('retains an offline atomic edit in the existing durable queue without claiming server acceptance', async () => {
     const f = await actorBoundFixture();
-    try {
-      const path = hostedAbsolutePath(f.workspaceId, 'accepted.txt');
-      await f.fs.readTextFile(path);
-      vi.mocked(f.authority.commit).mockRejectedValue(new TypeError('offline'));
-      await f.fs.writeTextFileAtomic({ path, content: 'Durable offline draft' });
-      await f.durable.flush(f.workspaceId);
-      const record = await f.store.load('alice', f.workspaceId);
-      expect(record?.accepted.revisionId).toBe('revision-1');
-      expect(record?.operations).toHaveLength(1);
-      expect(new TextDecoder().decode(record?.operations[0].writes[0].bytes)).toBe(
-        'Durable offline draft'
-      );
-      expect(f.controller.getState().snapshot?.localRevisionId).toBeTruthy();
-    } finally {
-      await f.close();
-    }
+    const path = hostedAbsolutePath(f.workspaceId, 'accepted.txt');
+    await f.fs.readTextFile(path);
+    vi.mocked(f.authority.commit).mockRejectedValue(new TypeError('offline'));
+    await f.fs.writeTextFileAtomic({ path, content: 'Durable offline draft' });
+    await f.durable.flush(f.workspaceId);
+    const record = await f.store.load('alice', f.workspaceId);
+    expect(record?.accepted.revisionId).toBe('revision-1');
+    expect(record?.operations).toHaveLength(1);
+    expect(new TextDecoder().decode(record?.operations[0].writes[0].bytes)).toBe(
+      'Durable offline draft'
+    );
+    expect(f.controller.getState().snapshot?.localRevisionId).toBeTruthy();
   });
 
   it('keeps the actual dirty file draft after a content precondition refusal', async () => {
     const f = await actorBoundFixture();
-    try {
-      const path = hostedAbsolutePath(f.workspaceId, 'accepted.txt');
-      await f.fs.readTextFile(path);
-      const draft = new FileDocumentDraft(path);
-      draft.load('Old editor baseline');
-      draft.change('Retained user input');
-      await expect(draft.save((input) => f.fs.writeTextFileAtomic(input))).rejects.toThrow(
-        'FILE_CHANGED'
-      );
-      expect(draft.dirty).toBe(true);
-      expect(draft.content).toBe('Retained user input');
-      expect(draft.persistedContent).toBe('Old editor baseline');
-      expect(f.authority.commit).not.toHaveBeenCalled();
-      expect((await f.store.load('alice', f.workspaceId))?.operations).toEqual([]);
-    } finally {
-      await f.close();
-    }
+    const path = hostedAbsolutePath(f.workspaceId, 'accepted.txt');
+    await f.fs.readTextFile(path);
+    const draft = new FileDocumentDraft(path);
+    draft.load('Old editor baseline');
+    draft.change('Retained user input');
+    await expect(draft.save((input) => f.fs.writeTextFileAtomic(input))).rejects.toThrow(
+      'FILE_CHANGED'
+    );
+    expect(draft.dirty).toBe(true);
+    expect(draft.content).toBe('Retained user input');
+    expect(draft.persistedContent).toBe('Old editor baseline');
+    expect(f.authority.commit).not.toHaveBeenCalled();
+    expect((await f.store.load('alice', f.workspaceId))?.operations).toEqual([]);
   });
 
   it('compares the exact raw file bytes rather than decoded text', async () => {
     const f = await actorBoundFixture();
-    try {
-      const path = hostedAbsolutePath(f.workspaceId, 'accepted.txt');
-      await f.fs.writeTextFile(path, '\uFEFFRaw original');
-      await f.durable.flush(f.workspaceId);
-      const raw = await f.fs.readFile(path);
-      const decoded = await f.fs.readTextFile(path);
-      const wrong = `sha256:${await sha256Hex(new TextEncoder().encode(decoded))}`;
-      const expectedContentHash = `sha256:${await sha256Hex(raw)}`;
-      expect(wrong).not.toBe(expectedContentHash);
-      await expect(
-        f.fs.writeTextFileAtomic({ path, content: 'Wrong comparison', expectedContentHash: wrong })
-      ).rejects.toThrow('FILE_CHANGED');
-      await f.fs.writeTextFileAtomic({
-        path,
-        content: '\uFEFFRaw replacement',
-        expectedContentHash,
-      });
-      await f.durable.flush(f.workspaceId);
-      expect(await f.fs.readFile(path)).toEqual(new TextEncoder().encode('\uFEFFRaw replacement'));
-      expect(f.authority.commit).toHaveBeenCalledTimes(2);
-    } finally {
-      await f.close();
-    }
+    const path = hostedAbsolutePath(f.workspaceId, 'accepted.txt');
+    await f.fs.writeTextFile(path, '\uFEFFRaw original');
+    await f.durable.flush(f.workspaceId);
+    const raw = await f.fs.readFile(path);
+    const decoded = await f.fs.readTextFile(path);
+    const wrong = `sha256:${await sha256Hex(new TextEncoder().encode(decoded))}`;
+    const expectedContentHash = `sha256:${await sha256Hex(raw)}`;
+    expect(wrong).not.toBe(expectedContentHash);
+    await expect(
+      f.fs.writeTextFileAtomic({ path, content: 'Wrong comparison', expectedContentHash: wrong })
+    ).rejects.toThrow('FILE_CHANGED');
+    await f.fs.writeTextFileAtomic({
+      path,
+      content: '\uFEFFRaw replacement',
+      expectedContentHash,
+    });
+    await f.durable.flush(f.workspaceId);
+    expect(await f.fs.readFile(path)).toEqual(new TextEncoder().encode('\uFEFFRaw replacement'));
+    expect(f.authority.commit).toHaveBeenCalledTimes(2);
   });
 
   it('refuses a changed snapshot when an ordinary write wins during the hash read', async () => {
@@ -2035,7 +1954,6 @@ describe('hosted atomic text document contract', () => {
       expect(f.authority.commit).toHaveBeenCalledTimes(1);
     } finally {
       release();
-      await f.close();
     }
   });
 
@@ -2068,102 +1986,85 @@ describe('hosted atomic text document contract', () => {
       expect((await f.store.load('bob', f.workspaceId))?.operations ?? []).toEqual([]);
     } finally {
       release();
-      await f.close();
     }
   });
 
   it('leaves a failed earlier pending mutation intact instead of flushing it to save another draft', async () => {
     const f = await actorBoundFixture();
-    try {
-      const path = hostedAbsolutePath(f.workspaceId, 'accepted.txt');
-      await f.fs.readTextFile(path);
-      const token = await f.fs.beginWorkspaceMutation(hostedAbsolutePath(f.workspaceId));
-      await f.fs.writeTextFile(path, 'Earlier staged draft');
-      vi.spyOn(f.controller, 'commit').mockRejectedValueOnce(
-        new Error('Earlier durable journal refused')
-      );
-      await expect(f.fs.endWorkspaceMutation(token)).rejects.toThrow(
-        'Earlier durable journal refused'
-      );
-      await expect(
-        f.fs.writeTextFileAtomic({ path, content: 'Must not replace staged draft' })
-      ).rejects.toThrow(/pending project mutation/);
-      expect(f.authority.commit).not.toHaveBeenCalled();
-      await f.fs.endWorkspaceMutation(token);
-      await f.durable.flush(f.workspaceId);
-      expect(await f.fs.readTextFile(path)).toBe('Earlier staged draft');
-      expect(f.authority.commit).toHaveBeenCalledTimes(1);
-    } finally {
-      await f.close();
-    }
+    const path = hostedAbsolutePath(f.workspaceId, 'accepted.txt');
+    await f.fs.readTextFile(path);
+    const token = await f.fs.beginWorkspaceMutation(hostedAbsolutePath(f.workspaceId));
+    await f.fs.writeTextFile(path, 'Earlier staged draft');
+    vi.spyOn(f.controller, 'commit').mockRejectedValueOnce(
+      new Error('Earlier durable journal refused')
+    );
+    await expect(f.fs.endWorkspaceMutation(token)).rejects.toThrow(
+      'Earlier durable journal refused'
+    );
+    await expect(
+      f.fs.writeTextFileAtomic({ path, content: 'Must not replace staged draft' })
+    ).rejects.toThrow(/pending project mutation/);
+    expect(f.authority.commit).not.toHaveBeenCalled();
+    await f.fs.endWorkspaceMutation(token);
+    await f.durable.flush(f.workspaceId);
+    expect(await f.fs.readTextFile(path)).toBe('Earlier staged draft');
+    expect(f.authority.commit).toHaveBeenCalledTimes(1);
   });
 });
 
 describe('hosted atomic versioned deletion contract', () => {
   it('removes the selected file durably while retaining the other file identity and bytes', async () => {
     const f = await actorBoundFixture();
-    try {
-      const path = hostedAbsolutePath(f.workspaceId, 'accepted.txt');
-      const controlPath = hostedAbsolutePath(f.workspaceId, 'control.txt');
-      await f.fs.writeTextFile(controlPath, 'Unchanged delete control');
-      await f.durable.flush(f.workspaceId);
-      const control = f.controller
-        .getState()
-        .snapshot?.files.find((file) => file.path === 'control.txt');
-      await f.fs.removeFile(path, { atomic: true });
-      await f.durable.flush(f.workspaceId);
-      expect(await f.fs.exists(path)).toBe(false);
-      expect(await f.fs.readTextFile(controlPath)).toBe('Unchanged delete control');
-      expect(
-        f.controller.getState().snapshot?.files.find((file) => file.path === 'control.txt')
-      ).toEqual(control);
-      expect(vi.mocked(f.authority.commit).mock.calls[1][0]).toMatchObject({
-        snapshot: { revisionId: 'revision-2' },
-        removePaths: ['accepted.txt'],
-        expectedAccountId: 'alice',
-      });
-    } finally {
-      await f.close();
-    }
+    const path = hostedAbsolutePath(f.workspaceId, 'accepted.txt');
+    const controlPath = hostedAbsolutePath(f.workspaceId, 'control.txt');
+    await f.fs.writeTextFile(controlPath, 'Unchanged delete control');
+    await f.durable.flush(f.workspaceId);
+    const control = f.controller
+      .getState()
+      .snapshot?.files.find((file) => file.path === 'control.txt');
+    await f.fs.removeFile(path, { atomic: true });
+    await f.durable.flush(f.workspaceId);
+    expect(await f.fs.exists(path)).toBe(false);
+    expect(await f.fs.readTextFile(controlPath)).toBe('Unchanged delete control');
+    expect(
+      f.controller.getState().snapshot?.files.find((file) => file.path === 'control.txt')
+    ).toEqual(control);
+    expect(vi.mocked(f.authority.commit).mock.calls[1][0]).toMatchObject({
+      snapshot: { revisionId: 'revision-2' },
+      removePaths: ['accepted.txt'],
+      expectedAccountId: 'alice',
+    });
   });
 
   it('refuses an active unrelated batch without acknowledging a staged deletion', async () => {
     const f = await actorBoundFixture();
-    try {
-      const path = hostedAbsolutePath(f.workspaceId, 'accepted.txt');
-      await f.fs.readTextFile(path);
-      const token = await f.fs.beginWorkspaceMutation(hostedAbsolutePath(f.workspaceId));
-      await expect(f.fs.removeFile(path, { atomic: true })).rejects.toThrow(
-        /pending project mutation/
-      );
-      await f.fs.endWorkspaceMutation(token);
-      expect(f.authority.commit).not.toHaveBeenCalled();
-      expect(await f.fs.exists(path)).toBe(true);
-      expect((await f.store.load('alice', f.workspaceId))?.operations).toEqual([]);
-    } finally {
-      await f.close();
-    }
+    const path = hostedAbsolutePath(f.workspaceId, 'accepted.txt');
+    await f.fs.readTextFile(path);
+    const token = await f.fs.beginWorkspaceMutation(hostedAbsolutePath(f.workspaceId));
+    await expect(f.fs.removeFile(path, { atomic: true })).rejects.toThrow(
+      /pending project mutation/
+    );
+    await f.fs.endWorkspaceMutation(token);
+    expect(f.authority.commit).not.toHaveBeenCalled();
+    expect(await f.fs.exists(path)).toBe(true);
+    expect((await f.store.load('alice', f.workspaceId))?.operations).toEqual([]);
   });
 
   it('preserves a failed earlier batch and its dirty bytes when deletion is refused', async () => {
     const f = await actorBoundFixture();
-    try {
-      const path = hostedAbsolutePath(f.workspaceId, 'accepted.txt');
-      await f.fs.readTextFile(path);
-      const token = await f.fs.beginWorkspaceMutation(hostedAbsolutePath(f.workspaceId));
-      await f.fs.writeTextFile(path, 'Retained earlier draft');
-      vi.spyOn(f.controller, 'commit').mockRejectedValueOnce(new Error('Durable batch refused'));
-      await expect(f.fs.endWorkspaceMutation(token)).rejects.toThrow('Durable batch refused');
-      await expect(f.fs.removeFile(path, { atomic: true })).rejects.toThrow(
-        /pending project mutation/
-      );
-      expect(f.authority.commit).not.toHaveBeenCalled();
-      await f.fs.endWorkspaceMutation(token);
-      await f.durable.flush(f.workspaceId);
-      expect(await f.fs.readTextFile(path)).toBe('Retained earlier draft');
-    } finally {
-      await f.close();
-    }
+    const path = hostedAbsolutePath(f.workspaceId, 'accepted.txt');
+    await f.fs.readTextFile(path);
+    const token = await f.fs.beginWorkspaceMutation(hostedAbsolutePath(f.workspaceId));
+    await f.fs.writeTextFile(path, 'Retained earlier draft');
+    vi.spyOn(f.controller, 'commit').mockRejectedValueOnce(new Error('Durable batch refused'));
+    await expect(f.fs.endWorkspaceMutation(token)).rejects.toThrow('Durable batch refused');
+    await expect(f.fs.removeFile(path, { atomic: true })).rejects.toThrow(
+      /pending project mutation/
+    );
+    expect(f.authority.commit).not.toHaveBeenCalled();
+    await f.fs.endWorkspaceMutation(token);
+    await f.durable.flush(f.workspaceId);
+    expect(await f.fs.readTextFile(path)).toBe('Retained earlier draft');
   });
 
   it('refuses deletion when an ordinary write wins before the queued publication', async () => {
@@ -2196,141 +2097,92 @@ describe('hosted atomic versioned deletion contract', () => {
       expect(f.authority.commit).toHaveBeenCalledTimes(1);
     } finally {
       release();
-      await f.close();
     }
   });
 
   it('rejects noncanonical paths without creating a deletion operation', async () => {
     const f = await actorBoundFixture();
-    try {
-      const root = hostedAbsolutePath(f.workspaceId);
-      await f.fs.readTextFile(`${root}/accepted.txt`);
-      await expect(f.fs.removeFile(`${root}/../accepted.txt`, { atomic: true })).rejects.toThrow();
-      await expect(f.fs.removeFile(root, { atomic: true })).rejects.toThrow();
-      expect(f.authority.commit).not.toHaveBeenCalled();
-      expect((await f.store.load('alice', f.workspaceId))?.operations).toEqual([]);
-    } finally {
-      await f.close();
-    }
+    const root = hostedAbsolutePath(f.workspaceId);
+    await f.fs.readTextFile(`${root}/accepted.txt`);
+    await expect(f.fs.removeFile(`${root}/../accepted.txt`, { atomic: true })).rejects.toThrow();
+    await expect(f.fs.removeFile(root, { atomic: true })).rejects.toThrow();
+    expect(f.authority.commit).not.toHaveBeenCalled();
+    expect((await f.store.load('alice', f.workspaceId))?.operations).toEqual([]);
   });
 });
 
 describe('hosted human Delete initiating account', () => {
-  it('refuses an A-to-B switch held after real path validation when both accounts can edit the same project', async () => {
-    const f = await actorBoundFixture();
-    let release = () => {};
-    const hosted = vi.spyOn(environment, 'isHostedBrowserRuntime').mockReturnValue(true);
-    const previousPlatform = vi.mocked(platform).getMockImplementation();
-    try {
-      const root = hostedAbsolutePath(f.workspaceId);
-      const path = `${root}/accepted.txt`;
-      await f.fs.readTextFile(path);
-      let entered = () => {};
-      const reached = new Promise<void>((resolve) => {
-        entered = resolve;
-      });
-      const held = new Promise<void>((resolve) => {
-        release = resolve;
-      });
-      const validate = f.fs.validateWorkspacePath.bind(f.fs);
-      vi.spyOn(f.fs, 'validateWorkspacePath').mockImplementationOnce(async (input) => {
-        const result = await validate(input);
-        expect(result).toBe(true);
-        entered();
-        await held;
-        return result;
-      });
-      const trashItem = vi.fn((target: string) => f.fs.removeFile(target, { atomic: true }));
-      vi.mocked(platform).mockReturnValue({
-        ...hostedBrowserBridge,
-        fs: { ...hostedBrowserBridge.fs, ...f.fs },
-        shell: { ...hostedBrowserBridge.shell, trashItem },
-      });
-      intentFixture.controller = f.controller;
-      const pending = deleteWorkspaceFile(root, path);
-      const refused = expect(pending).rejects.toThrow(/account|session/);
-      await reached;
-      await f.setAccount('bob');
-      expect(f.controller.getState().principal?.id).toBe('bob');
-      expect(
-        f.controller
-          .getState()
-          .workspaces.some((workspace) => workspace.workspaceId === f.workspaceId)
-      ).toBe(true);
-      release();
-      await refused;
-      expect(trashItem).not.toHaveBeenCalled();
-      expect(f.authority.commit).not.toHaveBeenCalled();
-      expect(await f.fs.readTextFile(path)).toBe('Shared accepted notes');
-      expect((await f.store.load('alice', f.workspaceId))?.operations ?? []).toEqual([]);
-      expect((await f.store.load('bob', f.workspaceId))?.operations ?? []).toEqual([]);
-    } finally {
-      release();
-      hosted.mockRestore();
-      if (previousPlatform) vi.mocked(platform).mockImplementation(previousPlatform);
-      else vi.mocked(platform).mockReset();
-      intentFixture.controller = undefined;
-      await f.close();
-    }
-  });
-  it('refuses an A-to-B switch held after the real document clean guard when both accounts can edit the same project', async () => {
-    const f = await actorBoundFixture();
-    let release = () => {};
-    const hosted = vi.spyOn(environment, 'isHostedBrowserRuntime').mockReturnValue(true);
-    const previousPlatform = vi.mocked(platform).getMockImplementation();
-    try {
-      const root = hostedAbsolutePath(f.workspaceId);
-      const path = `${root}/accepted.txt`;
-      await f.fs.readTextFile(path);
-      let entered = () => {};
-      const reached = new Promise<void>((resolve) => {
-        entered = resolve;
-      });
-      const held = new Promise<void>((resolve) => {
-        release = resolve;
-      });
-      const clean = documentGuards.assertWorkspaceDocumentsClean;
-      vi.spyOn(documentGuards, 'assertWorkspaceDocumentsClean').mockImplementationOnce(
-        async (target) => {
-          await clean(target);
-          entered();
-          await held;
+  it.each(['real path validation', 'the real document clean guard'] as const)(
+    'refuses an A-to-B switch held after %s when both accounts can edit the same project',
+    async (checkpoint) => {
+      const f = await actorBoundFixture();
+      let release = () => {};
+      const hosted = vi.spyOn(environment, 'isHostedBrowserRuntime').mockReturnValue(true);
+      const previousPlatform = vi.mocked(platform).getMockImplementation();
+      try {
+        const root = hostedAbsolutePath(f.workspaceId);
+        const path = `${root}/accepted.txt`;
+        await f.fs.readTextFile(path);
+        let entered = () => {};
+        const reached = new Promise<void>((resolve) => {
+          entered = resolve;
+        });
+        const held = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        if (checkpoint === 'real path validation') {
+          const validate = f.fs.validateWorkspacePath.bind(f.fs);
+          vi.spyOn(f.fs, 'validateWorkspacePath').mockImplementationOnce(async (input) => {
+            const result = await validate(input);
+            expect(result).toBe(true);
+            entered();
+            await held;
+            return result;
+          });
+        } else {
+          const clean = documentGuards.assertWorkspaceDocumentsClean;
+          const guard = vi
+            .spyOn(documentGuards, 'assertWorkspaceDocumentsClean')
+            .mockImplementationOnce(async (target) => {
+              await clean(target);
+              entered();
+              await held;
+            });
+          onTestFinished(() => guard.mockRestore());
         }
-      );
-      const trashItem = vi.fn((target: string) => f.fs.removeFile(target, { atomic: true }));
-      vi.mocked(platform).mockReturnValue({
-        ...hostedBrowserBridge,
-        fs: { ...hostedBrowserBridge.fs, ...f.fs },
-        shell: { ...hostedBrowserBridge.shell, trashItem },
-      });
-      intentFixture.controller = f.controller;
-      const pending = deleteWorkspaceFile(root, path);
-      const refused = expect(pending).rejects.toThrow(/account|session/);
-      await reached;
-      await f.setAccount('bob');
-      expect(f.controller.getState().principal?.id).toBe('bob');
-      expect(
-        f.controller
-          .getState()
-          .workspaces.some((workspace) => workspace.workspaceId === f.workspaceId)
-      ).toBe(true);
-      release();
-      await refused;
-      expect(trashItem).not.toHaveBeenCalled();
-      expect(f.authority.commit).not.toHaveBeenCalled();
-      expect(await f.fs.readTextFile(path)).toBe('Shared accepted notes');
-      expect((await f.store.load('alice', f.workspaceId))?.operations ?? []).toEqual([]);
-      expect((await f.store.load('bob', f.workspaceId))?.operations ?? []).toEqual([]);
-    } finally {
-      release();
-      hosted.mockRestore();
-      if (previousPlatform) vi.mocked(platform).mockImplementation(previousPlatform);
-      else vi.mocked(platform).mockReset();
-      intentFixture.controller = undefined;
-      vi.mocked(documentGuards.assertWorkspaceDocumentsClean).mockRestore();
-      await f.close();
+        const trashItem = vi.fn((target: string) => f.fs.removeFile(target, { atomic: true }));
+        vi.mocked(platform).mockReturnValue({
+          ...hostedBrowserBridge,
+          fs: { ...hostedBrowserBridge.fs, ...f.fs },
+          shell: { ...hostedBrowserBridge.shell, trashItem },
+        });
+        intentFixture.controller = f.controller;
+        const pending = deleteWorkspaceFile(root, path);
+        const refused = expect(pending).rejects.toThrow(/account|session/);
+        await reached;
+        await f.setAccount('bob');
+        expect(f.controller.getState().principal?.id).toBe('bob');
+        expect(
+          f.controller
+            .getState()
+            .workspaces.some((workspace) => workspace.workspaceId === f.workspaceId)
+        ).toBe(true);
+        release();
+        await refused;
+        expect(trashItem).not.toHaveBeenCalled();
+        expect(f.authority.commit).not.toHaveBeenCalled();
+        expect(await f.fs.readTextFile(path)).toBe('Shared accepted notes');
+        expect((await f.store.load('alice', f.workspaceId))?.operations ?? []).toEqual([]);
+        expect((await f.store.load('bob', f.workspaceId))?.operations ?? []).toEqual([]);
+      } finally {
+        release();
+        hosted.mockRestore();
+        if (previousPlatform) vi.mocked(platform).mockImplementation(previousPlatform);
+        else vi.mocked(platform).mockReset();
+        intentFixture.controller = undefined;
+      }
     }
-  });
+  );
 
   it('refuses an account switch after durable deletion instead of acknowledging it to the new account', async () => {
     const f = await actorBoundFixture();
@@ -2376,7 +2228,6 @@ describe('hosted human Delete initiating account', () => {
       if (previousPlatform) vi.mocked(platform).mockImplementation(previousPlatform);
       else vi.mocked(platform).mockReset();
       intentFixture.controller = undefined;
-      await f.close();
     }
   });
 
@@ -2409,7 +2260,6 @@ describe('hosted human Delete initiating account', () => {
       if (previousPlatform) vi.mocked(platform).mockImplementation(previousPlatform);
       else vi.mocked(platform).mockReset();
       intentFixture.controller = undefined;
-      await f.close();
     }
   });
 });
@@ -2465,175 +2315,160 @@ describe('actual file draft intent across asynchronous hashing', () => {
     } finally {
       release();
       restoreHash();
-      await f.close();
     }
   });
 
   it('does not acknowledge or run recovery effects after an actual Alice write returns to Bob', async () => {
     const f = await actorBoundFixture();
-    try {
-      const path = hostedAbsolutePath(f.workspaceId, 'accepted.txt');
-      const draft = new FileDocumentDraft(path);
-      draft.load(
-        new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await f.fs.readFile(path))
-      );
-      draft.change('Alice actually saved');
-      const intent = captureSessionIntent(f.controller);
-      const afterPublish = vi.fn(async () => {});
-      await expect(
-        draft.save(
-          async (input) => {
-            intent();
-            await f.fs.writeTextFileAtomic(input);
-            await f.setAccount('bob');
-            intent();
-          },
-          undefined,
-          afterPublish
-        )
-      ).rejects.toThrow(/account|session/);
-      expect(f.authority.commit).toHaveBeenCalledTimes(1);
-      expect(afterPublish).not.toHaveBeenCalled();
-      expect(draft.dirty).toBe(true);
-      const published = vi.mocked(f.authority.commit).mock.calls[0]![0];
-      expect(published.expectedAccountId).toBe('alice');
-      expect(published.writes).toHaveLength(1);
-      expect(published.writes[0]!.path).toBe('accepted.txt');
-      expect(new TextDecoder().decode(published.writes[0]!.bytes)).toBe('Alice actually saved');
-      expect((await f.store.load('bob', f.workspaceId))?.operations ?? []).toEqual([]);
-    } finally {
-      await f.close();
-    }
+    const path = hostedAbsolutePath(f.workspaceId, 'accepted.txt');
+    const draft = new FileDocumentDraft(path);
+    draft.load(
+      new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await f.fs.readFile(path))
+    );
+    draft.change('Alice actually saved');
+    const intent = captureSessionIntent(f.controller);
+    const afterPublish = vi.fn(async () => {});
+    await expect(
+      draft.save(
+        async (input) => {
+          intent();
+          await f.fs.writeTextFileAtomic(input);
+          await f.setAccount('bob');
+          intent();
+        },
+        undefined,
+        afterPublish
+      )
+    ).rejects.toThrow(/account|session/);
+    expect(f.authority.commit).toHaveBeenCalledTimes(1);
+    expect(afterPublish).not.toHaveBeenCalled();
+    expect(draft.dirty).toBe(true);
+    const published = vi.mocked(f.authority.commit).mock.calls[0]![0];
+    expect(published.expectedAccountId).toBe('alice');
+    expect(published.writes).toHaveLength(1);
+    expect(published.writes[0]!.path).toBe('accepted.txt');
+    expect(new TextDecoder().decode(published.writes[0]!.bytes)).toBe('Alice actually saved');
+    expect((await f.store.load('bob', f.workspaceId))?.operations ?? []).toEqual([]);
   });
 
   it('handles delete and rename cleanly for colon-delimited demo session account IDs', async () => {
     const f = await actorBoundFixture();
-    try {
-      await f.setAccount('demo-session:1234-5678');
-      const original = hostedAbsolutePath(f.workspaceId, 'accepted.txt');
-      const renamed = hostedAbsolutePath(f.workspaceId, 'renamed.txt');
-      await f.fs.rename(original, renamed);
-      await f.durable.flush(f.workspaceId);
+    await f.setAccount('demo-session:1234-5678');
+    const original = hostedAbsolutePath(f.workspaceId, 'accepted.txt');
+    const renamed = hostedAbsolutePath(f.workspaceId, 'renamed.txt');
+    await f.fs.rename(original, renamed);
+    await f.durable.flush(f.workspaceId);
 
-      expect(await f.fs.exists(original)).toBe(false);
-      expect(await f.fs.readTextFile(renamed)).toBe('Shared accepted notes');
-      const snapshotAfterRename = f.controller.getState().snapshot!;
-      expect(snapshotAfterRename.files.map((file) => file.path)).toEqual(['renamed.txt']);
+    expect(await f.fs.exists(original)).toBe(false);
+    expect(await f.fs.readTextFile(renamed)).toBe('Shared accepted notes');
+    const snapshotAfterRename = f.controller.getState().snapshot!;
+    expect(snapshotAfterRename.files.map((file) => file.path)).toEqual(['renamed.txt']);
 
-      await f.fs.removeFile(renamed);
-      await f.durable.flush(f.workspaceId);
-      expect(await f.fs.exists(renamed)).toBe(false);
-      expect(f.controller.getState().snapshot!.files).toEqual([]);
-    } finally {
-      await f.close();
-    }
+    await f.fs.removeFile(renamed);
+    await f.durable.flush(f.workspaceId);
+    expect(await f.fs.exists(renamed)).toBe(false);
+    expect(f.controller.getState().snapshot!.files).toEqual([]);
   });
 
   it('rolls back staged relocate state on flush failure and allows aborting a stale batch', async () => {
     const f = await actorBoundFixture();
-    try {
-      const source = hostedAbsolutePath(f.workspaceId, 'accepted.txt');
-      const target = hostedAbsolutePath(f.workspaceId, 'moved.txt');
-      vi.spyOn(f.controller, 'commit').mockRejectedValueOnce(new Error('Simulated relocate flush failure'));
-      await expect(f.fs.rename(source, target)).rejects.toThrow('Simulated relocate flush failure');
+    const source = hostedAbsolutePath(f.workspaceId, 'accepted.txt');
+    const target = hostedAbsolutePath(f.workspaceId, 'moved.txt');
+    vi.spyOn(f.controller, 'commit').mockRejectedValueOnce(
+      new Error('Simulated relocate flush failure')
+    );
+    await expect(f.fs.rename(source, target)).rejects.toThrow('Simulated relocate flush failure');
 
-      await expect(f.fs.exists(source)).resolves.toBe(true);
-      await expect(f.fs.exists(target)).resolves.toBe(false);
-      await expect(
-        f.fs.writeTextFileAtomic({ path: source, content: 'Recovered after failed relocate' })
-      ).resolves.toBeUndefined();
-      await f.durable.flush(f.workspaceId);
-      expect(await f.fs.readTextFile(source)).toBe('Recovered after failed relocate');
+    await expect(f.fs.exists(source)).resolves.toBe(true);
+    await expect(f.fs.exists(target)).resolves.toBe(false);
+    await expect(
+      f.fs.writeTextFileAtomic({ path: source, content: 'Recovered after failed relocate' })
+    ).resolves.toBeUndefined();
+    await f.durable.flush(f.workspaceId);
+    expect(await f.fs.readTextFile(source)).toBe('Recovered after failed relocate');
 
-      const staleLease = await f.fs.beginWorkspaceMutation(hostedAbsolutePath(f.workspaceId));
-      await f.fs.writeTextFile(source, 'Stale batch draft');
-      await f.setAccount('bob');
-      const bobLease = await f.fs.beginWorkspaceMutation(hostedAbsolutePath(f.workspaceId));
-      await f.fs.writeTextFile(source, 'Bob update');
-      await f.fs.endWorkspaceMutation(bobLease);
-      await f.durable.flush(f.workspaceId);
+    const staleLease = await f.fs.beginWorkspaceMutation(hostedAbsolutePath(f.workspaceId));
+    await f.fs.writeTextFile(source, 'Stale batch draft');
+    await f.setAccount('bob');
+    const bobLease = await f.fs.beginWorkspaceMutation(hostedAbsolutePath(f.workspaceId));
+    await f.fs.writeTextFile(source, 'Bob update');
+    await f.fs.endWorkspaceMutation(bobLease);
+    await f.durable.flush(f.workspaceId);
 
-      await f.setAccount('alice');
-      await expect(f.fs.endWorkspaceMutation(staleLease)).rejects.toThrow(/project changed/i);
-      await f.fs.abortWorkspaceMutation(staleLease);
+    await f.setAccount('alice');
+    await expect(f.fs.endWorkspaceMutation(staleLease)).rejects.toThrow(/project changed/i);
+    await f.fs.abortWorkspaceMutation(staleLease);
 
-      await expect(
-        f.fs.writeTextFileAtomic({ path: source, content: 'Unwedged after abort' })
-      ).resolves.toBeUndefined();
-      expect(await f.fs.readTextFile(source)).toBe('Unwedged after abort');
-    } finally {
-      await f.close();
-    }
+    await expect(
+      f.fs.writeTextFileAtomic({ path: source, content: 'Unwedged after abort' })
+    ).resolves.toBeUndefined();
+    expect(await f.fs.readTextFile(source)).toBe('Unwedged after abort');
   });
 
   it('enforces workspaceRoot, mode, expectedContentHash, and real SHA-256 digests on workspace atomic writes', async () => {
     const f = await actorBoundFixture();
-    try {
-      const workspaceRoot = hostedAbsolutePath(f.workspaceId);
-      const proteinPath = hostedAbsolutePath(f.workspaceId, 'proteins/gfp.protein.json');
-      const binaryPath = hostedAbsolutePath(f.workspaceId, 'assets/blob.bin');
-      const created = await f.fs.writeWorkspaceTextFileAtomic({
+    const workspaceRoot = hostedAbsolutePath(f.workspaceId);
+    const proteinPath = hostedAbsolutePath(f.workspaceId, 'proteins/gfp.protein.json');
+    const binaryPath = hostedAbsolutePath(f.workspaceId, 'assets/blob.bin');
+    const created = await f.fs.writeWorkspaceTextFileAtomic({
+      workspaceRoot,
+      path: proteinPath,
+      content: '{"v":1}',
+      mode: 'create',
+      artifactNoun: 'protein',
+    });
+    const expectedFirstHash = await sha256Hex(new TextEncoder().encode('{"v":1}'));
+    expect(created).toEqual({ path: proteinPath, contentHash: expectedFirstHash });
+
+    await expect(
+      f.fs.writeWorkspaceTextFileAtomic({
         workspaceRoot,
         path: proteinPath,
-        content: '{"v":1}',
+        content: '{"v":2}',
         mode: 'create',
         artifactNoun: 'protein',
-      });
-      const expectedFirstHash = await sha256Hex(new TextEncoder().encode('{"v":1}'));
-      expect(created).toEqual({ path: proteinPath, contentHash: expectedFirstHash });
+      })
+    ).rejects.toMatchObject({ code: 'EEXIST' });
 
-      await expect(
-        f.fs.writeWorkspaceTextFileAtomic({
-          workspaceRoot,
-          path: proteinPath,
-          content: '{"v":2}',
-          mode: 'create',
-          artifactNoun: 'protein',
-        })
-      ).rejects.toMatchObject({ code: 'EEXIST' });
-
-      await expect(
-        f.fs.writeWorkspaceTextFileAtomic({
-          workspaceRoot,
-          path: proteinPath,
-          content: '{"v":2}',
-          mode: 'replace',
-          expectedContentHash: '0'.repeat(64),
-          artifactNoun: 'protein',
-        })
-      ).rejects.toThrow(/FILE_CHANGED/);
-
-      const replaced = await f.fs.writeWorkspaceTextFileAtomic({
+    await expect(
+      f.fs.writeWorkspaceTextFileAtomic({
         workspaceRoot,
         path: proteinPath,
         content: '{"v":2}',
         mode: 'replace',
-        expectedContentHash: expectedFirstHash,
+        expectedContentHash: '0'.repeat(64),
         artifactNoun: 'protein',
-      });
-      expect(replaced.contentHash).toBe(await sha256Hex(new TextEncoder().encode('{"v":2}')));
+      })
+    ).rejects.toThrow(/FILE_CHANGED/);
 
-      await expect(
-        f.fs.writeWorkspaceTextFileAtomic({
-          workspaceRoot: hostedAbsolutePath('22222222-2222-4222-8222-222222222222'),
-          path: proteinPath,
-          content: '{"v":3}',
-          mode: 'replace',
-        })
-      ).rejects.toThrow();
+    const replaced = await f.fs.writeWorkspaceTextFileAtomic({
+      workspaceRoot,
+      path: proteinPath,
+      content: '{"v":2}',
+      mode: 'replace',
+      expectedContentHash: expectedFirstHash,
+      artifactNoun: 'protein',
+    });
+    expect(replaced.contentHash).toBe(await sha256Hex(new TextEncoder().encode('{"v":2}')));
 
-      const binaryBytes = new Uint8Array([1, 2, 3, 4]);
-      const binaryResult = await f.fs.writeWorkspaceBinaryFileAtomic({
-        workspaceRoot,
-        path: binaryPath,
-        content: binaryBytes,
-      });
-      expect(binaryResult).toEqual({
-        path: binaryPath,
-        contentHash: await sha256Hex(binaryBytes),
-      });
-    } finally {
-      await f.close();
-    }
+    await expect(
+      f.fs.writeWorkspaceTextFileAtomic({
+        workspaceRoot: hostedAbsolutePath('22222222-2222-4222-8222-222222222222'),
+        path: proteinPath,
+        content: '{"v":3}',
+        mode: 'replace',
+      })
+    ).rejects.toThrow();
+
+    const binaryBytes = new Uint8Array([1, 2, 3, 4]);
+    const binaryResult = await f.fs.writeWorkspaceBinaryFileAtomic({
+      workspaceRoot,
+      path: binaryPath,
+      content: binaryBytes,
+    });
+    expect(binaryResult).toEqual({
+      path: binaryPath,
+      contentHash: await sha256Hex(binaryBytes),
+    });
   });
 });
