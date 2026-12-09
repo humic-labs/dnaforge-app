@@ -1,3 +1,9 @@
+import {
+  isTerminalRosterEvent,
+  updateTerminalRoster,
+  type TerminalRoster,
+  type TerminalRosterEvent,
+} from './terminal-roster';
 import { MenuNativeSelect, MenuRow } from '@waypoint/ui-components';
 import {
   toUserMessage,
@@ -70,11 +76,7 @@ import {
   type TerminalRunRequest,
 } from './terminal-events';
 import { platform } from '../../platform';
-import type {
-  TerminalHistoryData,
-  TerminalProfile,
-  TerminalSession,
-} from '../../shared/terminal-ipc';
+import type { TerminalHistoryData, TerminalProfile } from '../../shared/terminal-ipc';
 import { TerminalPane, type TerminalPaneHandle } from './TerminalPane';
 import {
   registerTerminalTabCloser,
@@ -100,18 +102,28 @@ export function TerminalDock({
   const [initialized, setInitialized] = useState(false);
   const revealWorkspace = useRef(onRevealWorkspace);
   revealWorkspace.current = onRevealWorkspace;
-  const [sessions, setSessions] = useState<TerminalSession[]>([]);
+  const [roster, setRoster] = useState<TerminalRoster>({
+    sessions: [],
+    groups: [],
+    activeId: null,
+  });
+  const { sessions, groups, activeId } = roster;
+  const setGroups = useCallback((change: (current: TerminalGroup[]) => TerminalGroup[]) => {
+    setRoster((current) => ({ ...current, groups: change(current.groups) }));
+  }, []);
+  const setActiveId = useCallback((id: string | null) => {
+    setRoster((current) => (current.activeId === id ? current : { ...current, activeId: id }));
+  }, []);
   const [profiles, setProfiles] = useState<TerminalProfile[]>([]);
   const [profileId, setProfileId] = useState('');
-  const [groups, setGroups] = useState<TerminalGroup[]>([]);
   const [paneTargets, setPaneTargets] = useState<Record<string, HTMLDivElement>>({});
-  const [activeId, setActiveId] = useState<string | null>(null);
   useEffect(() => {
-    setActiveId((current) =>
-      current && sessions.some((session) => session.id === current)
-        ? current
-        : (sessions[sessions.length - 1]?.id ?? null)
-    );
+    setRoster((current) => {
+      if (current.activeId && sessions.some((session) => session.id === current.activeId))
+        return current;
+      const id = sessions[sessions.length - 1]?.id ?? null;
+      return current.activeId === id ? current : { ...current, activeId: id };
+    });
   }, [sessions]);
   const [busy, setBusy] = useState(false);
   const pendingCreate = useRef(false);
@@ -426,7 +438,7 @@ export function TerminalDock({
     type TerminalPortEvent = Parameters<Parameters<typeof port.subscribe>[0]>[0];
     let cancelled = false;
     let hydrated = false;
-    const bufferedEvents: TerminalPortEvent[] = [];
+    const bufferedEvents: TerminalRosterEvent[] = [];
 
     const notifyExitIfNeeded = (event: TerminalPortEvent) => {
       if (event.kind === 'changed' && event.notifyExit) {
@@ -441,50 +453,14 @@ export function TerminalDock({
       }
     };
 
-    const applyLiveEvent = (event: TerminalPortEvent) => {
-      notifyExitIfNeeded(event);
-      if (event.kind === 'changed')
-        setSessions((current) =>
-          current.map((session) => (session.id === event.session.id ? event.session : session))
-        );
-      if (event.kind === 'removed') {
-        const removed = new Set(event.ids);
-        setSessions((current) => current.filter((session) => !removed.has(session.id)));
-        setGroups((current) =>
-          current
-            .map((group) => ({
-              ...group,
-              sessions: group.sessions.filter((id) => !removed.has(id)),
-            }))
-            .filter((group) => group.sessions.length)
-        );
-        setActiveId((current) => (current && removed.has(current) ? null : current));
-      }
-      if (event.kind === 'added') {
-        const ids = event.sessions.map((session) => session.id);
-        setSessions((current) => [
-          ...current.filter((session) => !ids.includes(session.id)),
-          ...event.sessions,
-        ]);
-        setGroups((current) => [
-          ...current.filter((group) => group.id !== event.groupId),
-          {
-            id: event.groupId ?? ids[0]!,
-            sessions: ids,
-            viewId: floatingGroupId ?? event.groupId ?? ids[0]!,
-          },
-        ]);
-        setActiveId(ids[0] ?? null);
-      }
-    };
-
     const unsubscribe = port.subscribe((event) => {
-      if (cancelled) return;
+      if (cancelled || !isTerminalRosterEvent(event)) return;
       if (!hydrated) {
         bufferedEvents.push(event);
         return;
       }
-      applyLiveEvent(event);
+      notifyExitIfNeeded(event);
+      setRoster((current) => updateTerminalRoster(current, event, floatingGroupId));
     });
     void Promise.all([
       port.list(),
@@ -494,7 +470,6 @@ export function TerminalDock({
     ])
       .then(([existing, available, configuration, policy]) => {
         if (cancelled) return;
-        let nextSessions = [...existing];
         setProfiles(available);
         setProfileId(configuration.defaultProfileId ?? available[0]?.id ?? '');
         let layout: {
@@ -507,8 +482,8 @@ export function TerminalDock({
         try {
           layout = JSON.parse(localStorage.getItem(storageKey) ?? '{}') ?? {};
         } catch {}
-        const ids = new Set(nextSessions.map((session) => session.id));
-        let nextGroups = migrateTerminalGroupViews(
+        const ids = new Set(existing.map((session) => session.id));
+        const restoredGroups = migrateTerminalGroupViews(
           restoreTerminalGroups(layout.groups, ids, floatingGroupId),
           layout.presentation,
           floatingGroupId
@@ -521,60 +496,27 @@ export function TerminalDock({
                 )
               )
             : {};
-        let nextActiveId: string | null =
-          layout.activeId && ids.has(layout.activeId)
-            ? layout.activeId
-            : (nextSessions[0]?.id ?? null);
-
+        let next: TerminalRoster = {
+          sessions: [...existing],
+          groups: restoredGroups,
+          activeId:
+            layout.activeId && ids.has(layout.activeId)
+              ? layout.activeId
+              : (existing[0]?.id ?? null),
+        };
         for (const event of bufferedEvents) {
           notifyExitIfNeeded(event);
-          if (event.kind === 'changed') {
-            nextSessions = nextSessions.map((session) =>
-              session.id === event.session.id ? event.session : session
-            );
-          } else if (event.kind === 'removed') {
-            const removed = new Set(event.ids);
-            nextSessions = nextSessions.filter((session) => !removed.has(session.id));
-            nextGroups = nextGroups
-              .map((group) => ({
-                ...group,
-                sessions: group.sessions.filter((id) => !removed.has(id)),
-              }))
-              .filter((group) => group.sessions.length > 0);
+          next = updateTerminalRoster(next, event, floatingGroupId, true);
+          if (event.kind === 'removed') {
             nextActiveByView = Object.fromEntries(
-              Object.entries(nextActiveByView).filter(([, id]) => !removed.has(id))
+              Object.entries(nextActiveByView).filter(([, id]) => !event.ids.includes(id))
             );
-            if (nextActiveId && removed.has(nextActiveId)) {
-              nextActiveId = nextSessions[0]?.id ?? null;
-            }
-          } else if (event.kind === 'added') {
-            const addedIds = event.sessions.map((session) => session.id);
-            nextSessions = [
-              ...nextSessions.filter((session) => !addedIds.includes(session.id)),
-              ...event.sessions,
-            ];
-            nextGroups = [
-              ...nextGroups
-                .map((group) => ({
-                  ...group,
-                  sessions: group.sessions.filter((id) => !addedIds.includes(id)),
-                }))
-                .filter((group) => group.id !== event.groupId && group.sessions.length > 0),
-              {
-                id: event.groupId ?? addedIds[0]!,
-                sessions: addedIds,
-                viewId: floatingGroupId ?? event.groupId ?? addedIds[0]!,
-              },
-            ];
-            nextActiveId = addedIds[0] ?? nextActiveId;
           }
         }
         bufferedEvents.length = 0;
-
-        setSessions(nextSessions);
-        setGroups(nextGroups);
+        const { sessions: nextSessions, groups: nextGroups, activeId: nextActiveId } = next;
+        setRoster(next);
         setActiveByView(nextActiveByView);
-        setActiveId(nextActiveId);
         if (!floatingGroupId) {
           const canvas = useCanvasStore.getState();
           const panel = canvas.focusedPanelId ? canvas.panels[canvas.focusedPanelId] : undefined;
@@ -678,13 +620,14 @@ export function TerminalDock({
           cwd: requestedCwd ?? parentSession?.cwd ?? defaultCwd,
           profileId: profileId || undefined,
         });
-        setSessions((current) => [...current, session]);
-        setGroups((current) =>
-          split && parent && current.some((group) => group.sessions.includes(parentId!))
-            ? splitTerminalPane(current, parentId!, session.id)
-            : [...current, { id: session.id, sessions: [session.id], viewId }]
-        );
-        setActiveId(session.id);
+        setRoster((current) => ({
+          sessions: [...current.sessions, session],
+          groups:
+            split && parent && current.groups.some((group) => group.sessions.includes(parentId!))
+              ? splitTerminalPane(current.groups, parentId!, session.id)
+              : [...current.groups, { id: session.id, sessions: [session.id], viewId }],
+          activeId: session.id,
+        }));
         setActiveByView((current) => ({ ...current, [viewId]: session.id }));
         setUiViewId(viewId);
         if (!floatingGroupId) {
@@ -846,55 +789,21 @@ export function TerminalDock({
     void create(false, undefined, null, true);
   });
 
-  const close = async (id: string) => {
-    if (!port || closing.current.has(id)) return;
-    closing.current.add(id);
-    try {
-      const status = await port.closeStatus(id);
-      if (
-        status.requiresConfirmation &&
-        !(await confirmDialog({
-          title: userMessage('dialog.close-busy-terminal'),
-          message: userMessage(
-            'dialog.a-program-may-still-be-running-in-this-terminal-closing-it-will-stop-i'
-          ),
-          confirmLabel: userMessage('dialog.close-terminal'),
-          tone: 'danger',
-          safeDefault: true,
-          signal: closeLifetime.current?.signal,
-        }))
-      )
-        return;
-      if (closeLifetime.current?.signal.aborted) return;
-      await port.close(id);
-      setSessions((current) => current.filter((session) => session.id !== id));
-      setGroups((current) =>
-        current
-          .map((group) => ({ ...group, sessions: group.sessions.filter((item) => item !== id) }))
-          .filter((group) => group.sessions.length > 0)
-      );
-      setActiveId((current) => (current === id ? null : current));
-    } catch (failure) {
-      report(failure);
-    } finally {
-      closing.current.delete(id);
-    }
-  };
   const liveGroups = useRef(groups);
   liveGroups.current = groups;
-  useEffect(() => {
-    if (!port || !initialized || floatingGroupId) return;
-    return registerTerminalTabCloser(async (viewId, stillOwned) => {
-      const viewSessions = () =>
-        liveGroups.current
-          .filter((group) => terminalGroupViewId(group) === viewId)
-          .flatMap((group) => group.sessions);
-      const ids = viewSessions();
-      if (!stillOwned() || ids.some((id) => closing.current.has(id))) return false;
+  const closeSessions = useCallback(
+    async (
+      ids: string[],
+      view?: { stillOwned(): boolean; sessions(): string[] }
+    ): Promise<boolean> => {
+      if (!port || (view && !view.stillOwned()) || ids.some((id) => closing.current.has(id)))
+        return false;
       ids.forEach((id) => closing.current.add(id));
       try {
         const statuses = await Promise.all(ids.map((id) => port.closeStatus(id)));
-        if (!stillOwned() || closeLifetime.current?.signal.aborted) return false;
+        const canClose = () =>
+          (!view || view.stillOwned()) && !closeLifetime.current?.signal.aborted;
+        if (view && !canClose()) return false;
         if (
           statuses.some((status) => status.requiresConfirmation) &&
           !(await confirmDialog({
@@ -909,25 +818,13 @@ export function TerminalDock({
           }))
         )
           return false;
-        const attached = viewSessions();
+        const attached = view?.sessions();
         if (
-          !stillOwned() ||
-          closeLifetime.current?.signal.aborted ||
-          attached.length !== ids.length ||
-          attached.some((id) => !ids.includes(id))
+          !canClose() ||
+          (attached && (attached.length !== ids.length || attached.some((id) => !ids.includes(id))))
         )
           return false;
         const results = await Promise.allSettled(ids.map((id) => port.close(id)));
-        const closed = new Set(ids.filter((_, index) => results[index]?.status === 'fulfilled'));
-        setSessions((current) => current.filter((session) => !closed.has(session.id)));
-        setGroups((current) =>
-          current
-            .map((group) => ({
-              ...group,
-              sessions: group.sessions.filter((id) => !closed.has(id)),
-            }))
-            .filter((group) => group.sessions.length)
-        );
         const failure = results.find((result) => result.status === 'rejected');
         if (failure?.status === 'rejected') throw failure.reason;
         return true;
@@ -937,8 +834,20 @@ export function TerminalDock({
       } finally {
         ids.forEach((id) => closing.current.delete(id));
       }
+    },
+    [port, report]
+  );
+  const close = (id: string) => closeSessions([id]);
+  useEffect(() => {
+    if (!port || !initialized || floatingGroupId) return;
+    return registerTerminalTabCloser((viewId, stillOwned) => {
+      const sessions = () =>
+        liveGroups.current
+          .filter((group) => terminalGroupViewId(group) === viewId)
+          .flatMap((group) => group.sessions);
+      return closeSessions(sessions(), { stillOwned, sessions });
     });
-  }, [port, initialized, floatingGroupId, report]);
+  }, [port, initialized, floatingGroupId, closeSessions]);
   const unsplit = (id: string) => {
     const source = groups.find((group) => group.sessions.includes(id));
     if (!source || source.sessions.length < 2) return;
@@ -950,11 +859,9 @@ export function TerminalDock({
     setBusy(true);
     try {
       const replacement = await port.relaunch(id);
-      setSessions((current) =>
-        current.map((session) => (session.id === id ? replacement : session))
-      );
-      setGroups((current) =>
-        current.map((group) => ({
+      setRoster((current) => ({
+        sessions: current.sessions.map((session) => (session.id === id ? replacement : session)),
+        groups: current.groups.map((group) => ({
           ...group,
           sessions: group.sessions.map((entry) => (entry === id ? replacement.id : entry)),
           sizes: group.sizes
@@ -965,9 +872,9 @@ export function TerminalDock({
                 ])
               )
             : undefined,
-        }))
-      );
-      setActiveId(replacement.id);
+        })),
+        activeId: replacement.id,
+      }));
       setActiveByView((current) =>
         Object.fromEntries(
           Object.entries(current).map(([viewId, selected]) => [
