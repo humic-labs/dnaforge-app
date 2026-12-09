@@ -272,10 +272,12 @@ function DataLayerTrackRow({
   const [settingsOpen, setSettingsOpen] = useState(false);
   const { presentation } = row;
   const palette =
-    Object.entries(SCIENTIFIC_COLOR_PALETTES).find(
-      ([, candidate]) =>
-        JSON.stringify(candidate.colors) === JSON.stringify(presentation.style.colorScale.colors)
-    )?.[0] ?? 'custom';
+    presentation.style.colorScale.kind !== 'categorical'
+      ? (Object.entries(SCIENTIFIC_COLOR_PALETTES).find(
+          ([, candidate]) =>
+            JSON.stringify(candidate.colors) === JSON.stringify(presentation.style.colorScale.colors)
+        )?.[0] ?? 'custom')
+      : 'custom';
   const setPresentation = (next: SequenceDataLayerPresentation) =>
     controls.onPresentationChange(row.id, next);
   return (
@@ -368,7 +370,7 @@ function DataLayerTrackRow({
               const colors = Object.entries(SCIENTIFIC_COLOR_PALETTES).find(
                 ([key]) => key === value
               )?.[1].colors;
-              if (colors)
+              if (colors && presentation.style.colorScale.kind !== 'categorical')
                 setPresentation({
                   ...presentation,
                   style: {

@@ -95,18 +95,24 @@ export class PixiGenomicSignalTrackRenderer implements PixiLinearTrackRenderer<R
       g = state.graphics,
       h = args.layoutEntry.height,
       w = args.viewportWidthPx;
+    const scale = data.style.colorScale;
     const domain =
-      data.style.colorScale.kind === 'continuous' ? data.style.colorScale.domain : [0, 1];
-    const min = Math.min(0, domain[0]),
-      max = Math.max(0, domain[domain.length - 1]);
+      scale.kind === 'continuous' || scale.kind === 'diverging' ? scale.domain : [0, 1];
+    const min = scale.kind === 'diverging' ? domain[0] : Math.min(0, domain[0]),
+      max = scale.kind === 'diverging' ? domain[domain.length - 1] : Math.max(0, domain[domain.length - 1]);
     const y = (v: number) => 32 + ((max - v) / (max - min || 1)) * (h - 65),
-      zero = y(0);
+      zero = y(scale.kind === 'diverging' ? scale.midpoint : 0);
     const color = args.theme.background < 0x555555 ? 0xcbd5e1 : 0x475569;
     state.heading.style.fill = color;
     state.detail.style.fill = color;
     state.heading.text = `${data.style.geometry === 'matrix' ? `${data.sampleRows.length} samples` : data.sampleId} · ${data.unit}`;
     state.heading.position.set(10, 6);
-    state.detail.text = `${data.style.colorScale.kind === 'continuous' && data.style.colorScale.transform === 'log10' ? 'log10 · ' : ''}${domain[0].toPrecision(3)} to ${domain[domain.length - 1].toPrecision(3)}`;
+    state.detail.text =
+      scale.kind === 'diverging'
+        ? `${scale.domain[0].toPrecision(3)} · ${scale.midpoint.toPrecision(3)} · ${scale.domain[1].toPrecision(3)}`
+        : scale.kind === 'categorical'
+          ? `${Object.keys(scale.colors).length} categories`
+          : `${scale.transform === 'log10' ? 'log10 · ' : ''}${domain[0].toPrecision(3)} to ${domain[domain.length - 1].toPrecision(3)}`;
     state.detail.position.set(10, h - 20);
     const baseline = data.style.geometry === 'arcs' ? h - 34 : zero;
     if (data.style.geometry === 'matrix') {
@@ -163,10 +169,11 @@ export class PixiGenomicSignalTrackRenderer implements PixiLinearTrackRenderer<R
     } else {
       g.moveTo(0, baseline).lineTo(w, baseline).stroke({ color, alpha: 0.2, width: 1 });
       for (const record of data.records) {
+        const hasCategoricalValue = record.value === null && record.category != null;
         if (
           record.end <= args.viewportBpRange.start ||
           record.start >= args.viewportBpRange.end ||
-          record.value === null
+          (record.value === null && !hasCategoricalValue)
         )
           continue;
         const fill = Number.parseInt(record.color.slice(1), 16);
@@ -193,13 +200,17 @@ export class PixiGenomicSignalTrackRenderer implements PixiLinearTrackRenderer<R
         const left = Math.max(0, args.pathMapper.bpLeftX(record.start)),
           right = Math.min(w, args.pathMapper.bpLeftX(record.end));
         if (right < 0 || left > w) continue;
-        const py = y(record.value),
+        const numericValue = record.value;
+        const py = numericValue !== null ? y(numericValue) : 36 + (h - 70) / 2,
           width = Math.max(1, right - left);
-        const top = data.style.geometry === 'band' ? 36 : Math.min(py, zero),
-          height = data.style.geometry === 'band' ? h - 70 : Math.max(2, Math.abs(py - zero));
+        const fullHeight = data.style.geometry === 'band' || hasCategoricalValue;
+        const top = fullHeight ? 36 : Math.min(py, zero),
+          height = fullHeight ? Math.max(2, h - 70) : Math.max(2, Math.abs(py - zero));
         if (data.style.geometry === 'points') {
           const cx = (left + right) / 2;
-          g.moveTo(cx, zero).lineTo(cx, py).stroke({ color: fill, alpha: 0.3, width: 1 });
+          if (numericValue !== null) {
+            g.moveTo(cx, zero).lineTo(cx, py).stroke({ color: fill, alpha: 0.3, width: 1 });
+          }
           g.circle(cx, py, 3).fill(fill);
         } else g.rect(left, top, width, height).fill({ color: fill, alpha: 0.9 });
         state.hits.push({
@@ -283,7 +294,13 @@ export class PixiGenomicSignalTrackRenderer implements PixiLinearTrackRenderer<R
     if (hit.arc) drawArc(state.hover, hit.arc, 0x64748b, 3);
     else
       state.hover.rect(hit.x, hit.y, hit.width, hit.height).stroke({ color: 0x64748b, width: 1.5 });
-    state.tooltip.text = `${hit.sampleId ? `${hit.sampleLabel} (${hit.sampleId}) · ` : ''}${hit.record.label ?? hit.record.id}: ${hit.record.value === null ? 'missing' : hit.record.value} ${state.data.unit} · source ${hit.record.sourceStart}–${hit.record.sourceEnd}`;
+    const displayValue =
+      hit.record.category != null
+        ? hit.record.category
+        : hit.record.value === null
+          ? 'missing'
+          : hit.record.value;
+    state.tooltip.text = `${hit.sampleId ? `${hit.sampleLabel} (${hit.sampleId}) · ` : ''}${hit.record.label ?? hit.record.id}: ${displayValue} ${state.data.unit} · source ${hit.record.sourceStart}–${hit.record.sourceEnd}`;
     state.tooltip.style.fill = args.chromosome ? 0x64748b : 0x475569;
     state.tooltip.scale.set(1);
     state.tooltip.style.wordWrap = hit.sampleId !== undefined;

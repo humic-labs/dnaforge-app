@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { compileDataColors, dataColor } from './data-color';
+import { ANNOTATION_COLOR_PALETTES } from '../color-palettes';
+import { buildCategoricalColorMap, compileDataColors, dataColor } from './data-color';
 
 describe('data color mapping', () => {
   it('maps arbitrary producer objects and target shapes without rewriting the input', () => {
@@ -120,5 +121,76 @@ describe('data color mapping', () => {
     expect(dataColor(0, scale)).toBe('#000000');
     expect(dataColor(1, scale)).toBe('#ffffff');
     expect(() => dataColor(0.3, { ...scale, quantization: 0 })).toThrow(/color steps/i);
+  });
+
+  it('interpolates diverging scales symmetrically around midpoint even on asymmetric domains', () => {
+    const scale = {
+      kind: 'diverging' as const,
+      domain: [-2, 8] as const,
+      midpoint: 0,
+      colors: ['#0000ff', '#ffffff', '#ff0000'],
+      missingColor: '#999999',
+    };
+    expect(dataColor(0, scale)).toBe('#ffffff');
+    expect(dataColor('0', scale)).toBe('#ffffff');
+    expect(dataColor(-2, scale)).toBe('#0000ff');
+    expect(dataColor(-1, scale)).toBe('#8080ff');
+    expect(dataColor(4, scale)).toBe('#ff8080');
+    expect(dataColor(8, scale)).toBe('#ff0000');
+    expect(dataColor(-100, scale)).toBe('#0000ff');
+    expect(dataColor(100, scale)).toBe('#ff0000');
+    expect(dataColor(null, scale)).toBe('#999999');
+    expect(dataColor(undefined, scale)).toBe('#999999');
+    expect(dataColor('', scale)).toBe('#999999');
+    expect(() => dataColor(false, scale)).toThrow(/nonnumeric/i);
+
+    const fiveStop = {
+      ...scale,
+      colors: ['#0000ff', '#00ffff', '#ffffff', '#ffff00', '#ff0000'],
+    };
+    expect(dataColor(0, fiveStop)).toBe('#ffffff');
+    expect(dataColor(-1, fiveStop)).toBe('#00ffff');
+    expect(dataColor(4, fiveStop)).toBe('#ffff00');
+
+    const quantized = { ...scale, quantization: 2 };
+    expect(dataColor(-1.9, quantized)).toBe('#0000ff');
+    expect(dataColor(0, quantized)).toBe('#ffffff');
+    expect(dataColor(7.9, quantized)).toBe('#ff0000');
+    expect(() => dataColor(0, { ...scale, quantization: 0 })).toThrow(/color steps/i);
+  });
+
+  it('validates diverging scale domain, midpoint, and minimum color count', () => {
+    const valid = {
+      kind: 'diverging' as const,
+      domain: [-2, 8] as const,
+      midpoint: 0,
+      colors: ['#0000ff', '#ffffff', '#ff0000'],
+      missingColor: '#999999',
+    };
+    expect(() => dataColor(0, { ...valid, midpoint: -2 })).toThrow(/diverging/i);
+    expect(() => dataColor(0, { ...valid, midpoint: 8 })).toThrow(/diverging/i);
+    expect(() => dataColor(0, { ...valid, midpoint: 10 })).toThrow(/diverging/i);
+    expect(() => dataColor(0, { ...valid, colors: ['#0000ff', '#ff0000'] })).toThrow(/diverging/i);
+  });
+
+  it('builds deterministic categorical color maps from annotation palettes with clean cycling', () => {
+    const map = buildCategoricalColorMap(['Zinc', 'Alpha', 'Beta', 'Alpha', '']);
+    expect(Object.keys(map)).toEqual(['Alpha', 'Beta', 'Zinc']);
+    expect(map).toEqual({
+      Alpha: ANNOTATION_COLOR_PALETTES[0]!.colors[0],
+      Beta: ANNOTATION_COLOR_PALETTES[0]!.colors[1],
+      Zinc: ANNOTATION_COLOR_PALETTES[0]!.colors[2],
+    });
+    const vivid = buildCategoricalColorMap(['B', 'A'], 1);
+    expect(vivid).toEqual({
+      A: ANNOTATION_COLOR_PALETTES[1]!.colors[0],
+      B: ANNOTATION_COLOR_PALETTES[1]!.colors[1],
+    });
+    const wrappedPalette = buildCategoricalColorMap(['A'], ANNOTATION_COLOR_PALETTES.length + 1);
+    expect(wrappedPalette).toEqual({ A: ANNOTATION_COLOR_PALETTES[1]!.colors[0] });
+    const many = Array.from({ length: 12 }, (_, index) => `cat-${String(index).padStart(2, '0')}`);
+    const cycled = buildCategoricalColorMap(many, 0);
+    expect(cycled['cat-10']).toBe(ANNOTATION_COLOR_PALETTES[0]!.colors[0]);
+    expect(cycled['cat-11']).toBe(ANNOTATION_COLOR_PALETTES[0]!.colors[1]);
   });
 });

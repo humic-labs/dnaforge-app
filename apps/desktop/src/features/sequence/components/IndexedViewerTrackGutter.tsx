@@ -1834,10 +1834,13 @@ function DataLayerTrackSettings({
   controls: SequenceDataLayerTrackControls;
 }) {
   const { presentation } = row;
-  const selectedPalette = Object.entries(SCIENTIFIC_COLOR_PALETTES).find(
-    ([, palette]) =>
-      JSON.stringify(palette.colors) === JSON.stringify(presentation.style.colorScale.colors)
-  )?.[0];
+  const selectedPalette =
+    presentation.style.colorScale.kind !== 'categorical'
+      ? Object.entries(SCIENTIFIC_COLOR_PALETTES).find(
+          ([, palette]) =>
+            JSON.stringify(palette.colors) === JSON.stringify(presentation.style.colorScale.colors)
+        )?.[0]
+      : undefined;
   const update = (next: SequenceDataLayerPresentation) =>
     controls.onPresentationChange(row.id, next);
   return (
@@ -1868,7 +1871,8 @@ function DataLayerTrackSettings({
       <ScientificPaletteControl
         label={row.label}
         selected={selectedPalette}
-        onChange={(palette) =>
+        onChange={(palette) => {
+          if (presentation.style.colorScale.kind === 'categorical') return;
           update({
             ...presentation,
             style: {
@@ -1878,8 +1882,8 @@ function DataLayerTrackSettings({
                 colors: [...SCIENTIFIC_COLOR_PALETTES[palette].colors],
               },
             },
-          })
-        }
+          });
+        }}
       />
       {presentation.style.geometry !== 'matrix' &&
       controls.annotationColorsSupported !== false &&

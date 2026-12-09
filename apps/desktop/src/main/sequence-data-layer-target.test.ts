@@ -23,7 +23,15 @@ describe('native data layer target decoding', () => {
       annotationFingerprint: expect.stringMatching(/^annotation-mapping-v1:sha256:[a-f0-9]{64}$/),
     });
     expect(target.annotations).toEqual(
-      expect.arrayContaining([expect.objectContaining({ id: 'b1007', start0: 2859, end0: 3354 })])
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: 'b1007',
+          start0: 2859,
+          end0: 3354,
+          featureType: expect.any(String),
+          featureName: expect.any(String),
+        }),
+      ])
     );
   });
 

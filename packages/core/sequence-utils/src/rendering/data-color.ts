@@ -1,3 +1,5 @@
+import { ANNOTATION_COLOR_PALETTES } from '../color-palettes';
+
 export type DataColorValue = string | number | boolean | null | undefined;
 
 export type DataColorScale =
@@ -10,10 +12,33 @@ export type DataColorScale =
       readonly quantization?: number;
     }
   | {
+      readonly kind: 'diverging';
+      readonly domain: readonly [number, number];
+      readonly midpoint: number;
+      readonly colors: readonly string[];
+      readonly missingColor: string;
+      readonly quantization?: number;
+    }
+  | {
       readonly kind: 'categorical';
       readonly colors: Readonly<Record<string, string>>;
       readonly missingColor: string;
     };
+
+export function buildCategoricalColorMap(
+  categories: readonly string[],
+  paletteIndex = 0
+): Record<string, string> {
+  const paletteCount = ANNOTATION_COLOR_PALETTES.length;
+  const normalizedIndex = Number.isInteger(paletteIndex)
+    ? ((paletteIndex % paletteCount) + paletteCount) % paletteCount
+    : 0;
+  const swatches = ANNOTATION_COLOR_PALETTES[normalizedIndex]!.colors;
+  const unique = [...new Set(categories.filter((category) => category.length > 0))].sort();
+  return Object.fromEntries(
+    unique.map((category, index) => [category, swatches[index % swatches.length]!])
+  );
+}
 
 export interface DataColorBinding<Target> {
   readonly inputIndex: number;
@@ -87,6 +112,31 @@ export function dataColor(value: DataColorValue, style: DataColorScale): string 
       'The selected value is nonnumeric; choose a categorical palette or supply numeric results.'
     );
   }
+  if (style.kind === 'diverging') {
+    const [low, high] = style.domain;
+    const mid = style.midpoint;
+    if (
+      style.domain.length !== 2 ||
+      !Number.isFinite(low) ||
+      !Number.isFinite(mid) ||
+      !Number.isFinite(high) ||
+      low >= mid ||
+      mid >= high ||
+      style.colors.length < 3
+    ) {
+      throw new Error(
+        'A diverging color scale needs domain[0] < midpoint < domain[1] and at least three colors.'
+      );
+    }
+    const clamped = Math.max(low, Math.min(high, numeric));
+    const t =
+      clamped === mid
+        ? 0.5
+        : clamped < mid
+          ? 0.5 * ((clamped - low) / (mid - low))
+          : 0.5 + 0.5 * ((clamped - mid) / (high - mid));
+    return interpolateRamp(t, style.colors, style.quantization);
+  }
   const transform = style.transform === 'log10' ? Math.log10 : (number: number) => number;
   if (style.transform === 'log10' && numeric <= 0) {
     throw new Error('Log10 cannot display zero or negative values.');
@@ -101,25 +151,29 @@ export function dataColor(value: DataColorValue, style: DataColorScale): string 
   ) {
     throw new Error('A continuous color scale needs an increasing domain and at least two colors.');
   }
-  if (
-    style.quantization !== undefined &&
-    (!Number.isInteger(style.quantization) || style.quantization < 1)
-  ) {
+  const t = Math.max(0, Math.min(1, (transform(numeric) - low) / (high - low)));
+  return interpolateRamp(t, style.colors, style.quantization);
+}
+
+function interpolateRamp(
+  t: number,
+  colors: readonly string[],
+  quantization?: number
+): string {
+  if (quantization !== undefined && (!Number.isInteger(quantization) || quantization < 1)) {
     throw new Error('Color steps must be a positive whole number.');
   }
-  const t = Math.max(0, Math.min(1, (transform(numeric) - low) / (high - low)));
   const fraction =
-    (style.quantization ? Math.round(t * style.quantization) / style.quantization : t) *
-    (style.colors.length - 1);
-  const index = Math.min(style.colors.length - 2, Math.floor(fraction));
+    (quantization ? Math.round(t * quantization) / quantization : t) * (colors.length - 1);
+  const index = Math.min(colors.length - 2, Math.floor(fraction));
   const amount = fraction - index;
   const channels = (color: string) =>
     [1, 3, 5].map((offset) => parseInt(color.slice(offset, offset + 2), 16));
-  const a = channels(style.colors[index]);
-  const b = channels(style.colors[index + 1]);
+  const a = channels(colors[index]);
+  const b = channels(colors[index + 1]);
   return `#${a
-    .map((value, index) =>
-      Math.round(value + (b[index] - value) * amount)
+    .map((channel, channelIndex) =>
+      Math.round(channel + (b[channelIndex] - channel) * amount)
         .toString(16)
         .padStart(2, '0')
     )

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import {
   prepareSequenceDataLayer,
   resolveGenomicMarkup,
+  SEQUENCE_DATA_LAYER_IDENTIFIER_FIELD_PATTERN,
   type GenomicMarkupDataset,
   type GenomicMarkupStyle,
   type PrepareSequenceDataLayerResult,
@@ -28,7 +29,8 @@ const annotationDigest = z
 export const sequenceDataLayerIdSchema = z.string().regex(/^layer-[a-f0-9]{64}$/u);
 const hex = z.string().regex(HEX_COLOR_PATTERN);
 const finite = z.number().finite();
-const scaleSchema = z
+const valueKindSchema = z.enum(['numeric', 'categorical']);
+export const sequenceDataLayerContinuousScaleSchema = z
   .object({
     kind: z.literal('continuous'),
     domain: z.tuple([finite, finite]),
@@ -37,15 +39,52 @@ const scaleSchema = z
     transform: z.enum(['linear', 'log10']),
     quantization: z.number().int().min(1).max(256).optional(),
   })
-  .strict()
+  .strict();
+export const sequenceDataLayerDivergingScaleSchema = z
+  .object({
+    kind: z.literal('diverging'),
+    domain: z.tuple([finite, finite]),
+    midpoint: finite,
+    colors: z.array(hex).min(3).max(32),
+    missingColor: hex,
+    quantization: z.number().int().min(1).max(256).optional(),
+  })
+  .strict();
+export const sequenceDataLayerCategoricalScaleSchema = z
+  .object({
+    kind: z.literal('categorical'),
+    colors: z.record(z.string().min(1).max(128), hex),
+    missingColor: hex,
+  })
+  .strict();
+const scaleSchema = z
+  .discriminatedUnion('kind', [
+    sequenceDataLayerContinuousScaleSchema,
+    sequenceDataLayerDivergingScaleSchema,
+    sequenceDataLayerCategoricalScaleSchema,
+  ])
   .superRefine((scale, context) => {
-    if (
-      scale.domain[0] >= scale.domain[1] ||
-      (scale.transform === 'log10' && scale.domain[0] <= 0)
-    ) {
+    if (scale.kind === 'continuous') {
+      if (
+        scale.domain[0] >= scale.domain[1] ||
+        (scale.transform === 'log10' && scale.domain[0] <= 0)
+      ) {
+        context.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'Choose an increasing valid color domain.',
+        });
+      }
+    } else if (scale.kind === 'diverging') {
+      if (scale.domain[0] >= scale.midpoint || scale.midpoint >= scale.domain[1]) {
+        context.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'Choose an increasing diverging color domain with a midpoint inside the domain.',
+        });
+      }
+    } else if (Object.keys(scale.colors).length > 64) {
       context.addIssue({
         code: z.ZodIssueCode.custom,
-        message: 'Choose an increasing valid color domain.',
+        message: 'A categorical color scale supports at most 64 entries.',
       });
     }
   });
@@ -76,7 +115,7 @@ const mappingSchema = z.discriminatedUnion('kind', [
     .object({
       kind: z.literal('annotation'),
       identifierColumn: text,
-      identifierField: z.enum(['id', 'locus_tag', 'ID']),
+      identifierField: z.string().regex(SEQUENCE_DATA_LAYER_IDENTIFIER_FIELD_PATTERN),
     })
     .strict(),
 ]);
@@ -94,6 +133,8 @@ const annotationSchema = z
     start0: z.number().int().nonnegative(),
     end0: z.number().int().positive(),
     qualifiers: z.record(z.array(z.string())).optional(),
+    featureName: z.string().optional(),
+    featureType: z.string().optional(),
   })
   .strict();
 const sourceReferenceSchema = z
@@ -133,6 +174,7 @@ export const sequenceDataLayerCommandSchema = z.discriminatedUnion('operation', 
       ]),
       mapping: mappingSchema,
       valueColumns: z.array(text).min(1).max(32),
+      valueKind: valueKindSchema.optional(),
       label: text,
       unit: z.string().trim().min(1).max(128),
       unresolvedPolicy: z.enum(['reject', 'exclude']),
@@ -190,6 +232,7 @@ export interface SequenceDataLayerDocument {
   readonly source: z.infer<typeof sourceSchema>;
   readonly mapping: SequenceDataLayerMapping;
   readonly valueColumns: readonly string[];
+  readonly valueKind?: 'numeric' | 'categorical';
   readonly unresolvedPolicy: 'reject' | 'exclude';
   readonly aggregation: 'none' | 'mean';
   readonly dataset: GenomicMarkupDataset;
@@ -241,11 +284,45 @@ export type SequenceDataLayerCommandResult =
       readonly status: 'target';
       readonly target: SequenceDataLayerTarget;
       readonly annotationIdentifiers: readonly {
-        field: 'id' | 'locus_tag' | 'ID';
+        field: string;
         count: number;
         distinct: number;
       }[];
     };
+
+const datasetObservationSchema = z
+  .object({
+    id: z.string().min(1),
+    start: z.number().int().nonnegative(),
+    end: z.number().int().positive(),
+    value: finite.nullable(),
+    category: z.string().nullable().optional(),
+    annotationId: z.string().min(1).optional(),
+    label: z.string().min(1).optional(),
+  })
+  .strict();
+const datasetSampleSchema = z
+  .object({
+    id: z.string().min(1),
+    label: z.string().min(1),
+    valueKind: valueKindSchema.optional(),
+    observations: z.array(datasetObservationSchema),
+  })
+  .strict();
+const datasetSchema = z
+  .object({
+    id: z.string().min(1),
+    reference: z
+      .object({
+        id: z.string().min(1),
+        chrom: z.string().min(1),
+        length: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+      })
+      .strict(),
+    unit: z.string().min(1),
+    samples: z.array(datasetSampleSchema).min(1).max(32),
+  })
+  .strict();
 
 const documentSchema = z
   .object({
@@ -259,9 +336,10 @@ const documentSchema = z
     source: sourceSchema,
     mapping: mappingSchema,
     valueColumns: z.array(text).min(1).max(32),
+    valueKind: valueKindSchema.optional(),
     unresolvedPolicy: z.enum(['reject', 'exclude']),
     aggregation: z.enum(['none', 'mean']),
-    dataset: z.unknown(),
+    dataset: datasetSchema,
     report: z.unknown(),
     annotationAggregation: z.enum(['none', 'mean']),
     presentation: sequenceDataLayerPresentationSchema,
@@ -290,6 +368,7 @@ export function validateSequenceDataLayerDocument(input: unknown): SequenceDataL
     target: document.target,
     mapping: document.mapping,
     valueColumns: document.valueColumns,
+    ...(document.valueKind ? { valueKind: document.valueKind } : {}),
     annotations: document.annotations,
     unresolvedPolicy: document.unresolvedPolicy,
     aggregation: document.aggregation,
@@ -329,7 +408,14 @@ export function serializeSequenceDataLayerDocument(document: SequenceDataLayerDo
 export function sequenceDataLayerInputIdentity(
   input: Pick<
     SequenceDataLayerDocument,
-    'label' | 'unit' | 'target' | 'mapping' | 'valueColumns' | 'unresolvedPolicy' | 'aggregation'
+    | 'label'
+    | 'unit'
+    | 'target'
+    | 'mapping'
+    | 'valueColumns'
+    | 'valueKind'
+    | 'unresolvedPolicy'
+    | 'aggregation'
   > & {
     readonly sourceSha256: string;
     readonly sourceOrigin?: z.infer<typeof sourceReferenceSchema>;

@@ -59,7 +59,15 @@ function annotationsFromFeatures(
       throw new Error('The prepared reference contains an invalid annotation interval.');
     const id = feature.attributes.ID?.[0] ?? feature.attributes.locus_tag?.[0];
     return id
-      ? [{ id, start0: feature.start, end0: feature.end, qualifiers: feature.attributes }]
+      ? [
+          {
+            id,
+            start0: feature.start,
+            end0: feature.end,
+            qualifiers: feature.attributes,
+            ...(feature.type ? { featureType: feature.type } : {}),
+          },
+        ]
       : [];
   });
 }

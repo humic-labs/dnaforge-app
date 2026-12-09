@@ -52,6 +52,7 @@ function setup({
   map = (bp: number) => bp * 5 + (bp >= 20 ? 100 : 0),
   samples,
   sampleId = 'pairs',
+  scale = colorScale,
 }: {
   geometry?: GenomicMarkupStyle['geometry'];
   records?: GenomicMarkupObservation[];
@@ -60,6 +61,7 @@ function setup({
   map?: (bp: number) => number;
   samples?: readonly GenomicMarkupSample[];
   sampleId?: string;
+  scale?: GenomicMarkupStyle['colorScale'];
 } = {}) {
   const data = resolveGenomicMarkup({
     dataset: {
@@ -70,7 +72,7 @@ function setup({
     },
     sampleId,
     window: { reference, ...window },
-    style: { geometry, colorScale },
+    style: { geometry, colorScale: scale },
   });
   const renderer = new PixiGenomicSignalTrackRenderer();
   const container = renderer.mount({ chromosome, theme: webglThemeForMode('light') });
@@ -427,6 +429,68 @@ describe('native genomic sample matrix label bounds', () => {
     value.renderer.paint(value.args);
     expect(label.width).toBeGreaterThan(80);
     expect(label.width).toBeLessThanOrEqual(240);
+    value.renderer.unmount(value.container);
+  });
+});
+
+describe('diverging and categorical genomic signal track rendering', () => {
+  it('formats diverging detail text and renders values against the diverging domain', () => {
+    const value = setup({
+      geometry: 'bars',
+      map: (bp) => bp * 5,
+      scale: {
+        kind: 'diverging',
+        domain: [-2, 8],
+        midpoint: 0,
+        colors: ['#0000ff', '#ffffff', '#ff0000'],
+        missingColor: '#cbd5e1',
+      },
+      records: [
+        { id: 'low', start: 10, end: 14, value: -2 },
+        { id: 'mid', start: 20, end: 24, value: 0 },
+        { id: 'high', start: 30, end: 34, value: 8 },
+      ],
+    });
+    const fill = vi.spyOn(value.graphics, 'fill');
+    value.renderer.paint(value.args);
+    const detailText = (value.container.children[3] as unknown as { text: string }).text;
+    expect(detailText).toBe('-2.00 · 0.00 · 8.00');
+    expect(diagnosticHits(value)).toHaveLength(3);
+    expect(fill.mock.calls).toEqual([
+      [{ color: 0x0000ff, alpha: 0.9 }],
+      [{ color: 0xffffff, alpha: 0.9 }],
+      [{ color: 0xff0000, alpha: 0.9 }],
+    ]);
+    value.renderer.unmount(value.container);
+  });
+
+  it('draws full-height bars and bands for categorical records with null numeric values', () => {
+    const value = setup({
+      geometry: 'bars',
+      map: (bp) => bp * 5,
+      scale: {
+        kind: 'categorical',
+        colors: { Essential: '#4e79a7', Dispensable: '#f28e2b' },
+        missingColor: '#cbd5e1',
+      },
+      records: [
+        { id: 'cat-1', label: 'geneA', start: 10, end: 14, value: null, category: 'Essential' },
+        { id: 'cat-null', label: 'geneB', start: 20, end: 24, value: null, category: null },
+      ],
+    });
+    const rect = vi.spyOn(value.graphics, 'rect');
+    const fill = vi.spyOn(value.graphics, 'fill');
+    value.renderer.paint(value.args);
+    const detailText = (value.container.children[3] as unknown as { text: string }).text;
+    expect(detailText).toBe('2 categories');
+    expect(diagnosticHits(value)).toHaveLength(1);
+    expect(rect).toHaveBeenCalledWith(50, 36, 20, 120);
+    expect(fill).toHaveBeenCalledWith({ color: 0x4e79a7, alpha: 0.9 });
+    const hit = diagnosticHits(value)[0];
+    value.renderer.updateHover({ ...value.args, localX: hit.x + 2, localY: hit.y + 10 });
+    const tooltip = value.container.children[4] as unknown as { text: string; visible: boolean };
+    expect(tooltip.visible).toBe(true);
+    expect(tooltip.text).toContain('geneA: Essential');
     value.renderer.unmount(value.container);
   });
 });

@@ -26,7 +26,30 @@ export function resolveAnnotationDataColors(
     if (colors.size > 1) {
       throw new Error('Annotation identities resolve to conflicting data colors.');
     }
-    const color = colors.values().next().value ?? missingColor;
+    let resolvedColor: string | undefined = colors.values().next().value;
+    if (resolvedColor === undefined) {
+      const fallbackIdentities = new Set(
+        [
+          feature.qualifiers?.gene,
+          feature.qualifiers?.gene_name,
+          feature.qualifiers?.Name,
+          ...(feature.qualifierValues?.gene ?? []),
+          ...(feature.qualifierValues?.gene_name ?? []),
+          ...(feature.qualifierValues?.Name ?? []),
+        ].filter((identity): identity is string => Boolean(identity))
+      );
+      const fallbackColors = new Set(
+        [...fallbackIdentities].flatMap((identity) => {
+          const color = colorsByIdentity.get(identity);
+          return color === undefined ? [] : [color.toLowerCase()];
+        })
+      );
+      if (fallbackColors.size > 1) {
+        throw new Error('Annotation identities resolve to conflicting data colors.');
+      }
+      resolvedColor = fallbackColors.values().next().value;
+    }
+    const color = resolvedColor ?? missingColor;
     if (color === undefined) continue;
     if (!/^#[0-9a-f]{6}$/i.test(color)) {
       throw new Error('Annotation data colors must use six-digit hex colors.');

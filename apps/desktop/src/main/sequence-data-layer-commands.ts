@@ -16,13 +16,15 @@ import {
   createGenomicLayerOperation,
   prepareSequenceDataLayer,
   reduceGenomicLayerOperation,
+  SEQUENCE_DATA_LAYER_IDENTIFIER_FIELD_PATTERN,
+  sequenceDataLayerAnnotationFieldValues,
   type GenomicLayerInputPins,
   type GenomicLayerOperationEvent,
   type GenomicLayerOperationState,
   type GenomicLayerPublicationRequest,
   type SequenceDataLayerTarget,
 } from '@waypoint/genome-data';
-import { SCIENTIFIC_COLOR_PALETTES } from '@waypoint/sequence-utils';
+import { buildCategoricalColorMap, SCIENTIFIC_COLOR_PALETTES } from '@waypoint/sequence-utils';
 import { canonicalJson } from '../shared/canonical-json';
 import {
   MAX_SEQUENCE_DATA_LAYER_CSV_BYTES,
@@ -110,10 +112,40 @@ function pinnedTarget(
 
 function defaultPresentation(
   document: Pick<SequenceDataLayerDocument, 'dataset'>,
-  annotationColors: boolean
+  annotationColors: boolean,
+  valueKind?: 'numeric' | 'categorical'
 ): SequenceDataLayerPresentation {
   const sample = document.dataset.samples[0];
   if (!sample) throw new Error('A layer needs a measured sample.');
+  const isCategorical =
+    valueKind === 'categorical' ||
+    sample.valueKind === 'categorical' ||
+    sample.observations.some((row) => row.category != null);
+  if (isCategorical) {
+    const uniqueCategories = [
+      ...new Set(
+        sample.observations.flatMap((row) =>
+          row.category != null && row.category.length > 0 ? [row.category] : []
+        )
+      ),
+    ].sort();
+    if (uniqueCategories.length > 64) {
+      throw new Error('Default categorical palettes support at most 64 distinct categories.');
+    }
+    return {
+      sampleId: sample.id,
+      annotationColors,
+      signalVisible: true,
+      style: {
+        geometry: 'band',
+        colorScale: {
+          kind: 'categorical',
+          colors: buildCategoricalColorMap(uniqueCategories),
+          missingColor: '#cbd5e1',
+        },
+      },
+    };
+  }
   const values = sample.observations.flatMap((row) => (row.value === null ? [] : [row.value]));
   let low = values.length ? Math.min(...values) : 0;
   let high = values.length ? Math.max(...values) : 1;
@@ -150,6 +182,7 @@ function identity(
     | 'source'
     | 'mapping'
     | 'valueColumns'
+    | 'valueKind'
     | 'unresolvedPolicy'
     | 'aggregation'
     | 'creationRequest'
@@ -164,6 +197,7 @@ function identity(
       ...(document.source.origin ? { sourceOrigin: document.source.origin } : {}),
       mapping: document.mapping,
       valueColumns: document.valueColumns,
+      ...(document.valueKind ? { valueKind: document.valueKind } : {}),
       unresolvedPolicy: document.unresolvedPolicy,
       aggregation: document.aggregation,
       requestedPresentation: document.creationRequest.requestedPresentation,
@@ -217,16 +251,35 @@ export class SequenceDataLayerCommands {
       assertCurrent();
       if (snapshot.documentId !== request.targetDocumentId)
         throw new Error('The target identity changed.');
+      const annotations = snapshot.annotations ?? [];
+      const baselineFields = ['id', 'locus_tag', 'ID'] as const;
+      const baselineSet = new Set<string>(baselineFields);
+      const extraFields = new Set<string>();
+      for (const annotation of annotations) {
+        if (annotation.featureType?.trim()) extraFields.add('type');
+        if (annotation.featureName?.trim()) extraFields.add('Name');
+        for (const key of Object.keys(annotation.qualifiers ?? {})) {
+          if (!baselineSet.has(key) && SEQUENCE_DATA_LAYER_IDENTIFIER_FIELD_PATTERN.test(key)) {
+            extraFields.add(key);
+          }
+        }
+        if (annotation.qualifiers?.gene_name?.length) extraFields.add('gene');
+        if (annotation.qualifiers?.label?.length) extraFields.add('Name');
+      }
+      const summarizeField = (field: string) => {
+        const values = annotations.flatMap((annotation) =>
+          sequenceDataLayerAnnotationFieldValues(annotation, field)
+        );
+        return { field, count: values.length, distinct: new Set(values).size };
+      };
+      const extraSummaries = [...extraFields]
+        .sort()
+        .map(summarizeField)
+        .filter((summary) => summary.count > 0);
       return {
         status: 'target',
         target: pinnedTarget(snapshot, Boolean(snapshot.annotationFingerprint)),
-        annotationIdentifiers: (['id', 'locus_tag', 'ID'] as const).map((field) => {
-          const values =
-            snapshot.annotations?.flatMap((annotation) =>
-              field === 'id' ? [annotation.id] : [...(annotation.qualifiers?.[field] ?? [])]
-            ) ?? [];
-          return { field, count: values.length, distinct: new Set(values).size };
-        }),
+        annotationIdentifiers: [...baselineFields.map(summarizeField), ...extraSummaries],
       };
     }
     if (request.operation === 'inspect') {
@@ -519,6 +572,7 @@ export class SequenceDataLayerCommands {
         source,
         mapping: request.mapping,
         valueColumns: request.valueColumns,
+        valueKind: request.valueKind,
         unresolvedPolicy: request.unresolvedPolicy,
         aggregation: request.aggregation,
         creationRequest: {
@@ -549,6 +603,7 @@ export class SequenceDataLayerCommands {
         canonicalJson({
           mapping: request.mapping,
           valueColumns: request.valueColumns,
+          ...(request.valueKind ? { valueKind: request.valueKind } : {}),
           aggregation: request.aggregation,
           unresolvedPolicy: request.unresolvedPolicy,
         })
@@ -592,6 +647,7 @@ export class SequenceDataLayerCommands {
         target,
         mapping: request.mapping,
         valueColumns: request.valueColumns,
+        ...(request.valueKind ? { valueKind: request.valueKind } : {}),
         annotations: snapshot.annotations,
         unresolvedPolicy: request.unresolvedPolicy,
         aggregation: request.aggregation,
@@ -624,12 +680,14 @@ export class SequenceDataLayerCommands {
         source,
         mapping: request.mapping,
         valueColumns: request.valueColumns,
+        ...(request.valueKind ? { valueKind: request.valueKind } : {}),
         unresolvedPolicy: request.unresolvedPolicy,
         aggregation: request.aggregation,
         dataset: prepared.dataset,
         report: prepared.report,
         annotationAggregation: prepared.annotationAggregation,
-        presentation: request.presentation ?? defaultPresentation(prepared, annotation),
+        presentation:
+          request.presentation ?? defaultPresentation(prepared, annotation, request.valueKind),
         creationRequest: {
           id: request.requestId,
           inputHash: '',

@@ -100,6 +100,78 @@ describe('named dataset palettes at the tool boundary', () => {
       ).success
     ).toBe(false);
   });
+
+  it('accepts diverging named/custom scales, categorical scales, valueKind, and flexible identifier fields', async () => {
+    const divergingWithPalette = withScale({
+      kind: 'diverging',
+      domain: [-2, 8],
+      midpoint: 0,
+      paletteId: 'balance',
+      missingColor: '#cbd5e1',
+    });
+    const parsedDiverging = sequenceDataLayersToolSchema.parse(divergingWithPalette);
+    await createSequenceDataLayersTool([project]).execute!(parsedDiverging, options);
+    expect(run).toHaveBeenCalledWith(
+      withScale({
+        kind: 'diverging',
+        domain: [-2, 8],
+        midpoint: 0,
+        colors: [...SCIENTIFIC_COLOR_PALETTES.balance.colors],
+        missingColor: '#cbd5e1',
+      })
+    );
+    expect(
+      sequenceDataLayersToolSchema.safeParse(
+        withScale({
+          kind: 'diverging',
+          domain: [-2, 8],
+          midpoint: 8,
+          paletteId: 'balance',
+          missingColor: '#cbd5e1',
+        })
+      ).success
+    ).toBe(false);
+
+    const categoricalRequest = {
+      ...request,
+      expectedAnnotationFingerprint: `annotation-mapping-v1:sha256:${'b'.repeat(64)}`,
+      mapping: { kind: 'annotation' as const, identifierColumn: 'kind', identifierField: 'type' as const },
+      valueKind: 'categorical' as const,
+      presentation: {
+        ...presentation,
+        style: {
+          geometry: 'band' as const,
+          colorScale: {
+            kind: 'categorical' as const,
+            colors: { Essential: '#4E79A7' },
+            missingColor: '#cbd5e1',
+          },
+        },
+      },
+    };
+    const parsedCategorical = sequenceDataLayersToolSchema.parse(categoricalRequest);
+    expect(parsedCategorical).toEqual(categoricalRequest);
+
+    const customQualifier = {
+      ...categoricalRequest,
+      mapping: {
+        kind: 'annotation' as const,
+        identifierColumn: 'cluster',
+        identifierField: 'custom_cluster',
+      },
+    };
+    expect(sequenceDataLayersToolSchema.parse(customQualifier)).toEqual(customQualifier);
+    expect(
+      sequenceDataLayersToolSchema.safeParse({
+        ...categoricalRequest,
+        mapping: {
+          kind: 'annotation',
+          identifierColumn: 'cluster',
+          identifierField: 'bad key',
+        },
+      }).success
+    ).toBe(false);
+  });
 });
 
 describe('sequence_data_layers command boundary', () => {

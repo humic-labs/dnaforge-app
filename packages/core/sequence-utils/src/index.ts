@@ -32,6 +32,16 @@ export {
   VARIANT_CLASS_COLORS,
   type ColorSwatchPalette,
 } from './color-palettes';
+export {
+  buildCategoricalColorMap,
+  compileDataColors,
+  dataColor,
+  type DataColorBinding,
+  type DataColorMapping,
+  type DataColorScale,
+  type DataColorValue,
+  type ResolvedDataColor,
+} from './rendering/data-color';
 
 export {
   assemblyScaffoldTooltip,

@@ -209,4 +209,131 @@ describe('shared genomic markup binding', () => {
       'finite numbers or null'
     );
   });
+
+  it('resolves diverging scales with exact asymmetric midpoint color', () => {
+    const divergingStyle: GenomicMarkupStyle = {
+      geometry: 'bars',
+      colorScale: {
+        kind: 'diverging',
+        domain: [-2, 8],
+        midpoint: 0,
+        colors: ['#0000ff', '#ffffff', '#ff0000'],
+        missingColor: '#94a3b8',
+      },
+    };
+    const divergingDataset: GenomicMarkupDataset = {
+      ...dataset,
+      samples: [
+        {
+          id: 'control',
+          label: 'Control',
+          observations: [
+            { id: 'neg', annotationId: 'b1', start: 1_070_000, end: 1_070_010, value: -2 },
+            { id: 'mid', annotationId: 'b2', start: 1_070_010, end: 1_070_020, value: 0 },
+            { id: 'pos', annotationId: 'b3', start: 1_070_020, end: 1_070_030, value: 8 },
+          ],
+        },
+      ],
+    };
+    const result = resolveGenomicMarkup({
+      dataset: divergingDataset,
+      sampleId: 'control',
+      window,
+      style: divergingStyle,
+    });
+    expect(result.records.map((record) => record.color)).toEqual([
+      '#0000ff',
+      '#ffffff',
+      '#ff0000',
+    ]);
+    expect(result.annotationColors.get('b2')).toBe('#ffffff');
+  });
+
+  it('resolves categorical observations and aggregates agreeing vs disagreeing annotation categories', () => {
+    const categoricalStyle: GenomicMarkupStyle = {
+      geometry: 'band',
+      colorScale: {
+        kind: 'categorical',
+        colors: { Essential: '#112233', Dispensable: '#445566', '7': '#778899' },
+        missingColor: '#94a3b8',
+      },
+    };
+    const categoricalDataset: GenomicMarkupDataset = {
+      ...dataset,
+      samples: [
+        {
+          id: 'call',
+          label: 'Call',
+          valueKind: 'categorical',
+          observations: [
+            {
+              id: 'a1',
+              annotationId: 'agree',
+              start: 1_070_000,
+              end: 1_070_005,
+              value: null,
+              category: 'Essential',
+            },
+            {
+              id: 'a2',
+              annotationId: 'agree',
+              start: 1_070_005,
+              end: 1_070_010,
+              value: null,
+              category: 'Essential',
+            },
+            {
+              id: 'a3',
+              annotationId: 'agree',
+              start: 1_070_010,
+              end: 1_070_015,
+              value: null,
+              category: null,
+            },
+            {
+              id: 'd1',
+              annotationId: 'disagree',
+              start: 1_070_015,
+              end: 1_070_020,
+              value: null,
+              category: 'Essential',
+            },
+            {
+              id: 'd2',
+              annotationId: 'disagree',
+              start: 1_070_020,
+              end: 1_070_025,
+              value: null,
+              category: 'Dispensable',
+            },
+            {
+              id: 'n1',
+              annotationId: 'numeric-cat',
+              start: 1_070_025,
+              end: 1_070_030,
+              value: 7,
+            },
+          ],
+        },
+      ],
+    };
+    const result = resolveGenomicMarkup({
+      dataset: categoricalDataset,
+      sampleId: 'call',
+      window,
+      style: categoricalStyle,
+      annotationAggregation: 'mean',
+    });
+    expect(result.records.map((record) => record.color)).toEqual([
+      '#112233',
+      '#112233',
+      '#94a3b8',
+      '#112233',
+      '#445566',
+      '#778899',
+    ]);
+    expect(result.annotationColors.get('agree')).toBe('#112233');
+    expect(result.annotationColors.get('disagree')).toBe('#94a3b8');
+    expect(result.annotationColors.get('numeric-cat')).toBe('#778899');
+  });
 });

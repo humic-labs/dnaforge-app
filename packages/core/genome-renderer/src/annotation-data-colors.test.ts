@@ -43,4 +43,33 @@ describe('annotation data color identity resolution', () => {
       )
     ).toThrow('conflicting data colors');
   });
+
+  it('falls back to gene, gene_name, and Name qualifiers only when no canonical identity matched', () => {
+    const withSymbols: Feature = {
+      ...feature,
+      canonicalIdentity: 'gene:rutA',
+      qualifiers: { locus_tag: 'b1012', gene: 'rutA', Name: 'rutA_name' },
+    };
+    expect(resolveAnnotationDataColors([withSymbols], new Map([['rutA', '#224466']]))).toEqual(
+      new Map([[37, 0x224466]])
+    );
+    expect(
+      resolveAnnotationDataColors(
+        [withSymbols],
+        new Map([
+          ['gene:rutA', '#112233'],
+          ['rutA', '#998877'],
+        ])
+      )
+    ).toEqual(new Map([[37, 0x112233]]));
+    expect(() =>
+      resolveAnnotationDataColors(
+        [withSymbols],
+        new Map([
+          ['rutA', '#224466'],
+          ['rutA_name', '#664422'],
+        ])
+      )
+    ).toThrow('conflicting data colors');
+  });
 });

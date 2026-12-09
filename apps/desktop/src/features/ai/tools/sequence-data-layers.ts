@@ -5,6 +5,8 @@ import type { WorkspaceFolder } from '../../../stores/workspaceStore';
 import { resolveExplicitProjectRoot } from '../../../shared/project-root-selection';
 import {
   sequenceDataLayerCommandSchema,
+  sequenceDataLayerContinuousScaleSchema,
+  sequenceDataLayerDivergingScaleSchema,
   sequenceDataLayerIdSchema,
   sequenceDataLayerPresentationSchema,
   SEQUENCE_DATA_LAYERS_CHANGED,
@@ -22,8 +24,15 @@ const paletteIds = Object.keys(SCIENTIFIC_COLOR_PALETTES) as [
   ...(keyof typeof SCIENTIFIC_COLOR_PALETTES)[],
 ];
 const colorScaleSchema = sequenceDataLayerPresentationSchema.shape.style.shape.colorScale;
-const namedColorScaleSchema = colorScaleSchema
-  .innerType()
+const namedContinuousScaleSchema = sequenceDataLayerContinuousScaleSchema
+  .omit({ colors: true })
+  .extend({ paletteId: z.enum(paletteIds) })
+  .strict()
+  .transform(({ paletteId, ...scale }) => ({
+    ...scale,
+    colors: [...SCIENTIFIC_COLOR_PALETTES[paletteId].colors],
+  }));
+const namedDivergingScaleSchema = sequenceDataLayerDivergingScaleSchema
   .omit({ colors: true })
   .extend({ paletteId: z.enum(paletteIds) })
   .strict()
@@ -33,7 +42,11 @@ const namedColorScaleSchema = colorScaleSchema
   }));
 const toolPresentationSchema = sequenceDataLayerPresentationSchema.extend({
   style: sequenceDataLayerPresentationSchema.shape.style.extend({
-    colorScale: z.union([colorScaleSchema, namedColorScaleSchema]),
+    colorScale: z.union([
+      colorScaleSchema,
+      namedContinuousScaleSchema,
+      namedDivergingScaleSchema,
+    ]),
   }),
 });
 
@@ -62,6 +75,7 @@ function reusableSource(layer: PublishedSequenceDataLayer, project: string) {
     source: { project: layer.project ?? project, id: layer.document.id, revision: layer.revision },
     unit: layer.document.unit,
     valueColumns: layer.document.valueColumns,
+    ...(layer.document.valueKind ? { valueKind: layer.document.valueKind } : {}),
     mapping: layer.document.mapping,
     aggregation: layer.document.aggregation,
     unresolvedPolicy: layer.document.unresolvedPolicy,

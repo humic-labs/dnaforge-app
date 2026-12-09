@@ -652,6 +652,199 @@ describe('native sequence data layer commands', () => {
     });
     expect(f.states.at(-1)?.kind).toBe('publication-uncertain');
   });
+
+  it('publishes categorical layers mapped by type (1-to-many) with default categorical palette and target summaries', async () => {
+    const f = await fixture();
+    f.setTarget({
+      ...f.getTarget(),
+      annotations: [
+        {
+          id: 'cds-1',
+          start0: 10,
+          end0: 20,
+          featureName: 'Alpha',
+          featureType: 'CDS',
+          qualifiers: { gene: ['lacZ'], Name: ['lacZ_cds'], custom_cluster: ['operon-lac'] },
+        },
+        {
+          id: 'cds-2',
+          start0: 30,
+          end0: 40,
+          featureName: 'Beta',
+          featureType: 'CDS',
+          qualifiers: { gene_name: ['lacY'], custom_cluster: ['operon-lac'] },
+        },
+        {
+          id: 'prom-1',
+          start0: 50,
+          end0: 60,
+          featureName: 'P_lac',
+          featureType: 'promoter',
+        },
+      ],
+    });
+    const inspected = await f.commands.run({
+      operation: 'target',
+      project: f.root,
+      targetDocumentId: 'existing-sequence',
+    });
+    expect(inspected).toMatchObject({
+      status: 'target',
+      annotationIdentifiers: [
+        { field: 'id', count: 3, distinct: 3 },
+        { field: 'locus_tag', count: 0, distinct: 0 },
+        { field: 'ID', count: 0, distinct: 0 },
+        { field: 'Name', count: 4, distinct: 4 },
+        { field: 'custom_cluster', count: 2, distinct: 1 },
+        { field: 'gene', count: 2, distinct: 2 },
+        { field: 'gene_name', count: 1, distinct: 1 },
+        { field: 'type', count: 3, distinct: 2 },
+      ],
+    });
+    const saved = await f.commands.run({
+      ...f.request,
+      requestId: 'categorical-type-layer',
+      expectedAnnotationFingerprint: annotationFingerprint,
+      csv: { kind: 'text', text: 'kind,role\nCDS,Coding\npromoter,Regulatory\n' },
+      mapping: { kind: 'annotation', identifierColumn: 'kind', identifierField: 'type' },
+      valueColumns: ['role'],
+      valueKind: 'categorical',
+      label: 'Feature roles',
+      unit: 'role',
+    });
+    expect(saved.status).toBe('published');
+    if (saved.status !== 'published') throw new Error(JSON.stringify(saved));
+    expect(saved.document.valueKind).toBe('categorical');
+    expect(saved.document.presentation.style.geometry).toBe('band');
+    expect(saved.document.presentation.style.colorScale).toEqual({
+      kind: 'categorical',
+      colors: { Coding: '#4E79A7', Regulatory: '#F28E2B' },
+      missingColor: '#cbd5e1',
+    });
+    expect(saved.document.dataset.samples[0].observations.map((row) => ({
+      id: row.id,
+      annotationId: row.annotationId,
+      value: row.value,
+      category: row.category,
+    }))).toEqual([
+      { id: 'row-1:0', annotationId: 'cds-1', value: null, category: 'Coding' },
+      { id: 'row-1:1', annotationId: 'cds-2', value: null, category: 'Coding' },
+      { id: 'row-2', annotationId: 'prom-1', value: null, category: 'Regulatory' },
+    ]);
+    const reopened = await new SequenceDataLayerCommands(f.dependencies).run({
+      operation: 'inspect',
+      project: f.root,
+      id: saved.document.id,
+    });
+    expect(reopened).toMatchObject({ status: 'published', document: saved.document });
+    expect(
+      await f.commands.run({
+        ...f.request,
+        requestId: 'categorical-type-layer',
+        expectedAnnotationFingerprint: annotationFingerprint,
+        csv: { kind: 'text', text: 'kind,role\nCDS,Coding\npromoter,Regulatory\n' },
+        mapping: { kind: 'annotation', identifierColumn: 'kind', identifierField: 'type' },
+        valueColumns: ['role'],
+        label: 'Feature roles',
+        unit: 'role',
+      })
+    ).toMatchObject({ status: 'failed', disposition: 'not-published' });
+  });
+
+  it('publishes layers with explicit diverging color scales and gene identifier matching', async () => {
+    const f = await fixture();
+    f.setTarget({
+      ...f.getTarget(),
+      annotations: [
+        { id: 'gene-1', start0: 10, end0: 20, qualifiers: { gene: ['rutA'] } },
+        { id: 'gene-2', start0: 30, end0: 40, qualifiers: { gene: ['rutB'] } },
+      ],
+    });
+    const saved = await f.commands.run({
+      ...f.request,
+      requestId: 'diverging-gene-layer',
+      expectedAnnotationFingerprint: annotationFingerprint,
+      csv: { kind: 'text', text: 'gene,lfc\nrutA,-2\nrutB,8\n' },
+      mapping: { kind: 'annotation', identifierColumn: 'gene', identifierField: 'gene' },
+      valueColumns: ['lfc'],
+      presentation: {
+        sampleId: 'lfc',
+        annotationColors: true,
+        signalVisible: true,
+        style: {
+          geometry: 'bars',
+          colorScale: {
+            kind: 'diverging',
+            domain: [-2, 8],
+            midpoint: 0,
+            colors: ['#2166ac', '#f7f7f7', '#b2182b'],
+            missingColor: '#cbd5e1',
+          },
+        },
+      },
+    });
+    expect(saved.status).toBe('published');
+    if (saved.status !== 'published') throw new Error(JSON.stringify(saved));
+    expect(saved.document.presentation.style.colorScale).toEqual({
+      kind: 'diverging',
+      domain: [-2, 8],
+      midpoint: 0,
+      colors: ['#2166ac', '#f7f7f7', '#b2182b'],
+      missingColor: '#cbd5e1',
+    });
+    expect(saved.document.dataset.samples[0].observations.map((row) => row.annotationId)).toEqual([
+      'gene-1',
+      'gene-2',
+    ]);
+  });
+
+  it('publishes layers matched by an arbitrary custom annotation qualifier key', async () => {
+    const f = await fixture();
+    f.setTarget({
+      ...f.getTarget(),
+      annotations: [
+        { id: 'cds-1', start0: 10, end0: 20, qualifiers: { custom_cluster: ['operon-lac'] } },
+        { id: 'cds-2', start0: 30, end0: 40, qualifiers: { custom_cluster: ['operon-lac'] } },
+      ],
+    });
+    const saved = await f.commands.run({
+      ...f.request,
+      requestId: 'custom-cluster-layer',
+      expectedAnnotationFingerprint: annotationFingerprint,
+      csv: { kind: 'text', text: 'cluster,state\noperon-lac,Active\n' },
+      mapping: {
+        kind: 'annotation',
+        identifierColumn: 'cluster',
+        identifierField: 'custom_cluster',
+      },
+      valueColumns: ['state'],
+      valueKind: 'categorical',
+      label: 'Operon state',
+      unit: 'state',
+    });
+    expect(saved.status).toBe('published');
+    if (saved.status !== 'published') throw new Error(JSON.stringify(saved));
+    expect(saved.document.dataset.samples[0].observations).toEqual([
+      {
+        id: 'row-1:0',
+        start: 10,
+        end: 20,
+        value: null,
+        category: 'Active',
+        annotationId: 'cds-1',
+        label: 'cds-1',
+      },
+      {
+        id: 'row-1:1',
+        start: 30,
+        end: 40,
+        value: null,
+        category: 'Active',
+        annotationId: 'cds-2',
+        label: 'cds-2',
+      },
+    ]);
+  });
 });
 
 describe('reusing a retained dataset on another sequence', () => {

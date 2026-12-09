@@ -12,7 +12,13 @@ export interface SequenceDataLayerAnnotation {
   readonly start0: number;
   readonly end0: number;
   readonly qualifiers?: Readonly<Record<string, readonly string[]>>;
+  readonly featureName?: string;
+  readonly featureType?: string;
 }
+
+export const SEQUENCE_DATA_LAYER_IDENTIFIER_FIELD_PATTERN = /^[A-Za-z0-9_.:-]{1,128}$/u;
+
+export type SequenceDataLayerIdentifierField = string;
 
 export type SequenceDataLayerMapping =
   | Readonly<{
@@ -24,7 +30,7 @@ export type SequenceDataLayerMapping =
   | Readonly<{
       kind: 'annotation';
       identifierColumn: string;
-      identifierField: 'id' | 'locus_tag' | 'ID';
+      identifierField: SequenceDataLayerIdentifierField;
     }>;
 
 export interface SequenceLayerCsvRow {
@@ -88,6 +94,7 @@ export interface PrepareSequenceDataLayerInput {
   readonly target: SequenceDataLayerTarget;
   readonly mapping: SequenceDataLayerMapping;
   readonly valueColumns: readonly string[];
+  readonly valueKind?: 'numeric' | 'categorical';
   readonly annotations?: readonly SequenceDataLayerAnnotation[];
   readonly unresolvedPolicy: 'reject' | 'exclude';
   readonly aggregation: 'none' | 'mean';
@@ -196,6 +203,9 @@ export function prepareSequenceDataLayer(
     !['none', 'mean'].includes(input.aggregation)
   )
     throw new Error('Choose explicit unresolved-row and aggregation policies.');
+  const valueKind = input.valueKind ?? 'numeric';
+  if (valueKind !== 'numeric' && valueKind !== 'categorical')
+    throw new Error('Choose numeric or categorical measurement values.');
   const parsed = parseSequenceLayerCsv(input.csv);
   if (
     input.valueColumns.length === 0 ||
@@ -217,74 +227,116 @@ export function prepareSequenceDataLayer(
     !['zero-based-half-open', 'one-based-inclusive'].includes(mapping.coordinateSystem)
   )
     throw new Error('Choose an explicit coordinate system.');
+  const strictIdentifierField =
+    mapping.kind === 'annotation' &&
+    (mapping.identifierField === 'id' ||
+      mapping.identifierField === 'locus_tag' ||
+      mapping.identifierField === 'ID');
   const targets =
     mapping.kind === 'annotation'
       ? annotationTargets(input.annotations ?? [], mapping.identifierField, target.length)
       : new Map<string, readonly MappingTarget[]>();
-  const measurements = new Map<string, readonly (number | null)[]>();
-  let outcomes: SequenceDataLayerRowOutcome[] = parsed.rows.map((row) => {
-    const identity = { rowId: row.id, rowNumber: row.number };
-    if (row.cells.length !== parsed.columns.length)
-      return {
-        ...identity,
-        kind: 'rejected',
-        code: 'row-width',
-        message: 'The row has a different number of cells from the header.',
+  const numericMeasurements = new Map<string, readonly (number | null)[]>();
+  const categoricalMeasurements = new Map<string, readonly (string | null)[]>();
+  let outcomes: SequenceDataLayerRowOutcome[] = parsed.rows.flatMap(
+    (row): SequenceDataLayerRowOutcome[] => {
+      const identity = { rowId: row.id, rowNumber: row.number };
+      if (row.cells.length !== parsed.columns.length)
+        return [
+          {
+            ...identity,
+            kind: 'rejected',
+            code: 'row-width',
+            message: 'The row has a different number of cells from the header.',
+          },
+        ];
+      let parsedNumeric: Array<number | null> | undefined;
+      let parsedCategorical: Array<string | null> | undefined;
+      if (valueKind === 'categorical') {
+        parsedCategorical = [];
+        for (const column of input.valueColumns) {
+          const text = row.values[column].trim();
+          parsedCategorical.push(text === '' ? null : text);
+        }
+      } else {
+        parsedNumeric = [];
+        for (const column of input.valueColumns) {
+          const text = row.values[column].trim();
+          const value = text === '' ? null : Number(text);
+          if (value !== null && (!DECIMAL.test(text) || !Number.isFinite(value)))
+            return [
+              {
+                ...identity,
+                kind: 'rejected',
+                code: 'invalid-number',
+                message: `Column ${column} does not contain a finite decimal number or an empty value.`,
+              },
+            ];
+          parsedNumeric.push(value);
+        }
+      }
+      const recordMeasurements = (outcomeRowId: string) => {
+        if (parsedCategorical) categoricalMeasurements.set(outcomeRowId, parsedCategorical);
+        if (parsedNumeric) numericMeasurements.set(outcomeRowId, parsedNumeric);
       };
-    const values: Array<number | null> = [];
-    for (const column of input.valueColumns) {
-      const text = row.values[column].trim();
-      const value = text === '' ? null : Number(text);
-      if (value !== null && (!DECIMAL.test(text) || !Number.isFinite(value)))
-        return {
-          ...identity,
-          kind: 'rejected',
-          code: 'invalid-number',
-          message: `Column ${column} does not contain a finite decimal number or an empty value.`,
-        };
-      values.push(value);
+      if (mapping.kind === 'positions') {
+        const first = row.values[mapping.startColumn].trim();
+        const last = mapping.endColumn === undefined ? first : row.values[mapping.endColumn].trim();
+        const start = Number(first) - (mapping.coordinateSystem === 'one-based-inclusive' ? 1 : 0);
+        const end = mapping.endColumn === undefined ? start + 1 : Number(last);
+        if (!INTEGER.test(first) || !INTEGER.test(last) || !validInterval(start, end, target.length))
+          return [
+            {
+              ...identity,
+              kind: 'rejected',
+              code: 'invalid-position',
+              message: 'The row does not identify an integer interval within this sequence.',
+            },
+          ];
+        recordMeasurements(row.id);
+        return [{ ...identity, kind: 'mapped', start, end }];
+      }
+      const identifier = row.values[mapping.identifierColumn];
+      if (!identifier)
+        return [
+          {
+            ...identity,
+            kind: 'unmapped',
+            code: 'missing-identifier',
+            message: 'The row has no annotation identifier.',
+          },
+        ];
+      const matches = targets.get(identifier) ?? [];
+      if (matches.length === 0)
+        return [
+          {
+            ...identity,
+            kind: 'unmapped',
+            code: 'identifier-not-found',
+            message: `No ${mapping.identifierField} exactly matches ${identifier}.`,
+          },
+        ];
+      if (matches.length > 1) {
+        if (strictIdentifierField)
+          return [
+            {
+              ...identity,
+              kind: 'ambiguous',
+              identifier,
+              candidates: matches,
+              message: 'The identifier refers to more than one sequence interval.',
+            },
+          ];
+        return matches.map((match, matchIndex) => {
+          const expandedRowId = `${row.id}:${matchIndex}`;
+          recordMeasurements(expandedRowId);
+          return { rowId: expandedRowId, rowNumber: row.number, kind: 'mapped', ...match };
+        });
+      }
+      recordMeasurements(row.id);
+      return [{ ...identity, kind: 'mapped', ...matches[0] }];
     }
-    measurements.set(row.id, values);
-    if (mapping.kind === 'positions') {
-      const first = row.values[mapping.startColumn].trim();
-      const last = mapping.endColumn === undefined ? first : row.values[mapping.endColumn].trim();
-      const start = Number(first) - (mapping.coordinateSystem === 'one-based-inclusive' ? 1 : 0);
-      const end = mapping.endColumn === undefined ? start + 1 : Number(last);
-      if (!INTEGER.test(first) || !INTEGER.test(last) || !validInterval(start, end, target.length))
-        return {
-          ...identity,
-          kind: 'rejected',
-          code: 'invalid-position',
-          message: 'The row does not identify an integer interval within this sequence.',
-        };
-      return { ...identity, kind: 'mapped', start, end };
-    }
-    const identifier = row.values[mapping.identifierColumn];
-    if (!identifier)
-      return {
-        ...identity,
-        kind: 'unmapped',
-        code: 'missing-identifier',
-        message: 'The row has no annotation identifier.',
-      };
-    const matches = targets.get(identifier) ?? [];
-    if (matches.length === 0)
-      return {
-        ...identity,
-        kind: 'unmapped',
-        code: 'identifier-not-found',
-        message: `No ${mapping.identifierField} exactly matches ${identifier}.`,
-      };
-    if (matches.length > 1)
-      return {
-        ...identity,
-        kind: 'ambiguous',
-        identifier,
-        candidates: matches,
-        message: 'The identifier refers to more than one sequence interval.',
-      };
-    return { ...identity, kind: 'mapped', ...matches[0] };
-  });
+  );
   if (input.aggregation === 'none') {
     const counts = new Map<string, number>();
     for (const row of outcomes) {
@@ -314,6 +366,7 @@ export function prepareSequenceDataLayer(
       samples: input.valueColumns.map((column, index) => ({
         id: column,
         label: column,
+        ...(valueKind === 'categorical' ? { valueKind: 'categorical' as const } : {}),
         observations: outcomes.flatMap((outcome): GenomicMarkupObservation[] =>
           outcome.kind === 'mapped'
             ? [
@@ -321,7 +374,13 @@ export function prepareSequenceDataLayer(
                   id: outcome.rowId,
                   start: outcome.start,
                   end: outcome.end,
-                  value: measurements.get(outcome.rowId)![index],
+                  value:
+                    valueKind === 'categorical'
+                      ? null
+                      : numericMeasurements.get(outcome.rowId)![index],
+                  ...(valueKind === 'categorical'
+                    ? { category: categoricalMeasurements.get(outcome.rowId)![index] }
+                    : {}),
                   ...(outcome.annotationId
                     ? { annotationId: outcome.annotationId, label: outcome.annotationId }
                     : {}),
@@ -338,27 +397,84 @@ export function prepareSequenceDataLayer(
   };
 }
 
+function ownQualifierValues(
+  qualifiers: Readonly<Record<string, readonly string[]>> | undefined,
+  key: string
+): readonly string[] {
+  if (!qualifiers || !Object.prototype.hasOwnProperty.call(qualifiers, key)) return [];
+  const values = qualifiers[key];
+  return Array.isArray(values) ? values : [];
+}
+
+export function sequenceDataLayerAnnotationFieldValues(
+  annotation: SequenceDataLayerAnnotation,
+  field: string
+): readonly string[] {
+  if (field === 'id') return [annotation.id];
+  if (field === 'locus_tag' || field === 'ID') {
+    return ownQualifierValues(annotation.qualifiers, field);
+  }
+  const rawIdentifiers =
+    field === 'gene'
+      ? [
+          ...ownQualifierValues(annotation.qualifiers, 'gene'),
+          ...ownQualifierValues(annotation.qualifiers, 'gene_name'),
+        ]
+      : field === 'Name' || field === 'name'
+        ? [
+            ...ownQualifierValues(annotation.qualifiers, 'Name'),
+            ...ownQualifierValues(annotation.qualifiers, 'name'),
+            ...ownQualifierValues(annotation.qualifiers, 'label'),
+            ...(annotation.featureName ? [annotation.featureName] : []),
+          ]
+        : field === 'type'
+          ? [
+              ...(annotation.featureType ? [annotation.featureType] : []),
+              ...ownQualifierValues(annotation.qualifiers, 'type'),
+            ]
+          : ownQualifierValues(annotation.qualifiers, field);
+  return [
+    ...new Set(rawIdentifiers.filter((value) => value.trim().length > 0 && !value.includes('\0'))),
+  ];
+}
+
 function annotationTargets(
   annotations: readonly SequenceDataLayerAnnotation[],
-  field: 'id' | 'locus_tag' | 'ID',
+  field: SequenceDataLayerIdentifierField,
   length: number
 ): ReadonlyMap<string, readonly MappingTarget[]> {
-  if (!['id', 'locus_tag', 'ID'].includes(field))
-    throw new Error('Choose a stable annotation identifier field.');
+  if (typeof field !== 'string' || !SEQUENCE_DATA_LAYER_IDENTIFIER_FIELD_PATTERN.test(field))
+    throw new Error('Choose a valid annotation identifier field.');
+  const strict = field === 'id' || field === 'locus_tag' || field === 'ID';
   const byIdentifier = new Map<string, Map<string, MappingTarget>>();
   for (const annotation of annotations) {
     requireText(annotation.id, 'Annotation identity');
     if (!validInterval(annotation.start0, annotation.end0, length))
       throw new Error('The target contains an invalid annotation interval.');
-    const identifiers = field === 'id' ? [annotation.id] : (annotation.qualifiers?.[field] ?? []);
+    if (strict) {
+      const identifiers = sequenceDataLayerAnnotationFieldValues(annotation, field);
+      for (const identifier of identifiers) {
+        requireText(identifier, 'Annotation identifier');
+        const matches = byIdentifier.get(identifier) ?? new Map<string, MappingTarget>();
+        matches.set(`${annotation.start0}:${annotation.end0}`, {
+          start: annotation.start0,
+          end: annotation.end0,
+          annotationId: identifier,
+        });
+        byIdentifier.set(identifier, matches);
+      }
+      continue;
+    }
+    const identifiers = sequenceDataLayerAnnotationFieldValues(annotation, field);
     for (const identifier of identifiers) {
-      requireText(identifier, 'Annotation identifier');
       const matches = byIdentifier.get(identifier) ?? new Map<string, MappingTarget>();
-      matches.set(`${annotation.start0}:${annotation.end0}`, {
-        start: annotation.start0,
-        end: annotation.end0,
-        annotationId: identifier,
-      });
+      if (!matches.has(annotation.id)) {
+        matches.set(annotation.id, {
+          start: annotation.start0,
+          end: annotation.end0,
+          annotationId: annotation.id,
+        });
+      }
       byIdentifier.set(identifier, matches);
     }
   }

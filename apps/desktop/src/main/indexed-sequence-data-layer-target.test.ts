@@ -95,7 +95,15 @@ describe('native indexed sequence data layer target', () => {
       annotationFingerprint: await fingerprintSequenceDataLayerAnnotations([
         { id: 'gene-b1007', start0: 70, end0: 90, qualifiers: rawFeature.attributes },
       ]),
-      annotations: [{ id: 'gene-b1007', start0: 70, end0: 90, qualifiers: rawFeature.attributes }],
+      annotations: [
+        {
+          id: 'gene-b1007',
+          start0: 70,
+          end0: 90,
+          qualifiers: rawFeature.attributes,
+          featureType: 'gene',
+        },
+      ],
     });
     expect(f.source.getFeatures).toHaveBeenCalledWith(target.chrom, 0, 100, 0);
     expect(f.source.close).toHaveBeenCalledOnce();

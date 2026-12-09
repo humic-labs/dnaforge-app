@@ -355,4 +355,275 @@ describe('sequence dataset mapping', () => {
       'unique measurement columns'
     );
   });
+
+  it('parses categorical CSV layers without rejecting string labels and resolves categorical colors', () => {
+    const result = prepareSequenceDataLayer({
+      ...annotationInput,
+      valueKind: 'categorical',
+      csv: 'locus,class\nb1007, Essential \nb1008,\n',
+      valueColumns: ['class'],
+    });
+    expect(result.publishable).toBe(true);
+    expect(result.dataset.samples[0]).toEqual({
+      id: 'class',
+      label: 'class',
+      valueKind: 'categorical',
+      observations: [
+        {
+          id: 'row-1',
+          start: 10,
+          end: 20,
+          value: null,
+          category: 'Essential',
+          annotationId: 'b1007',
+          label: 'b1007',
+        },
+        {
+          id: 'row-2',
+          start: 30,
+          end: 40,
+          value: null,
+          category: null,
+          annotationId: 'b1008',
+          label: 'b1008',
+        },
+      ],
+    });
+    const resolved = resolveGenomicMarkup({
+      dataset: result.dataset,
+      sampleId: 'class',
+      window: { reference: result.dataset.reference, start: 0, end: 100 },
+      style: {
+        geometry: 'band',
+        colorScale: {
+          kind: 'categorical',
+          colors: { Essential: '#4E79A7' },
+          missingColor: '#cbd5e1',
+        },
+      },
+    });
+    expect(resolved.annotationColors.get('b1007')).toBe('#4E79A7');
+    expect(resolved.annotationColors.get('b1008')).toBe('#cbd5e1');
+  });
+
+  it('matches gene, Name, and type (1-to-many) identifiers emitting canonical annotation IDs', () => {
+    const richAnnotations: readonly SequenceDataLayerAnnotation[] = [
+      {
+        id: 'cds-1',
+        start0: 5,
+        end0: 15,
+        featureName: 'Alpha',
+        featureType: 'CDS',
+        qualifiers: { gene: ['lacZ'], Name: ['lacZ_cds'] },
+      },
+      {
+        id: 'cds-2',
+        start0: 25,
+        end0: 35,
+        featureName: 'Beta',
+        featureType: 'CDS',
+        qualifiers: { gene_name: ['lacZ'], label: ['BetaLabel'] },
+      },
+      {
+        id: 'prom-1',
+        start0: 50,
+        end0: 60,
+        featureName: 'P_lac',
+        featureType: 'promoter',
+        qualifiers: { type: ['regulatory'] },
+      },
+    ];
+
+    const byType = prepareSequenceDataLayer({
+      ...annotationInput,
+      valueKind: 'categorical',
+      csv: 'kind,group\nCDS,Expression\npromoter,Control\n',
+      valueColumns: ['group'],
+      mapping: { kind: 'annotation', identifierColumn: 'kind', identifierField: 'type' },
+      annotations: richAnnotations,
+    });
+    expect(byType.publishable).toBe(true);
+    expect(byType.report.counts).toEqual({
+      total: 3,
+      mapped: 3,
+      unmapped: 0,
+      ambiguous: 0,
+      rejected: 0,
+    });
+    expect(byType.dataset.samples[0].observations).toEqual([
+      {
+        id: 'row-1:0',
+        start: 5,
+        end: 15,
+        value: null,
+        category: 'Expression',
+        annotationId: 'cds-1',
+        label: 'cds-1',
+      },
+      {
+        id: 'row-1:1',
+        start: 25,
+        end: 35,
+        value: null,
+        category: 'Expression',
+        annotationId: 'cds-2',
+        label: 'cds-2',
+      },
+      {
+        id: 'row-2',
+        start: 50,
+        end: 60,
+        value: null,
+        category: 'Control',
+        annotationId: 'prom-1',
+        label: 'prom-1',
+      },
+    ]);
+    const resolvedByType = resolveGenomicMarkup({
+      dataset: byType.dataset,
+      sampleId: 'group',
+      window: { reference: byType.dataset.reference, start: 0, end: 100 },
+      style: {
+        geometry: 'band',
+        colorScale: {
+          kind: 'categorical',
+          colors: { Expression: '#112233', Control: '#445566' },
+          missingColor: '#cbd5e1',
+        },
+      },
+    });
+    expect(resolvedByType.annotationColors.get('cds-1')).toBe('#112233');
+    expect(resolvedByType.annotationColors.get('cds-2')).toBe('#112233');
+    expect(resolvedByType.annotationColors.get('prom-1')).toBe('#445566');
+
+    const byGene = prepareSequenceDataLayer({
+      ...annotationInput,
+      csv: 'symbol,score\nlacZ,4.5\n',
+      valueColumns: ['score'],
+      mapping: { kind: 'annotation', identifierColumn: 'symbol', identifierField: 'gene' },
+      annotations: richAnnotations,
+    });
+    expect(byGene.publishable).toBe(true);
+    expect(byGene.dataset.samples[0].observations.map((row) => ({ id: row.id, annotationId: row.annotationId, value: row.value }))).toEqual([
+      { id: 'row-1:0', annotationId: 'cds-1', value: 4.5 },
+      { id: 'row-1:1', annotationId: 'cds-2', value: 4.5 },
+    ]);
+
+    const byName = prepareSequenceDataLayer({
+      ...annotationInput,
+      csv: 'name,score\nlacZ_cds,1\nBetaLabel,2\nP_lac,3\n',
+      valueColumns: ['score'],
+      mapping: { kind: 'annotation', identifierColumn: 'name', identifierField: 'Name' },
+      annotations: richAnnotations,
+    });
+    expect(byName.publishable).toBe(true);
+    expect(
+      byName.dataset.samples[0].observations.map((row) => ({
+        annotationId: row.annotationId,
+        value: row.value,
+      }))
+    ).toEqual([
+      { annotationId: 'cds-1', value: 1 },
+      { annotationId: 'cds-2', value: 2 },
+      { annotationId: 'prom-1', value: 3 },
+    ]);
+
+    const byLowercaseName = prepareSequenceDataLayer({
+      ...annotationInput,
+      csv: 'name,score\nP_lac,9\n',
+      valueColumns: ['score'],
+      mapping: { kind: 'annotation', identifierColumn: 'name', identifierField: 'name' },
+      annotations: richAnnotations,
+    });
+    expect(byLowercaseName.publishable).toBe(true);
+    expect(byLowercaseName.dataset.samples[0].observations[0].annotationId).toBe('prom-1');
+  });
+
+  it('matches arbitrary custom qualifier keys (1-to-many) safely and validates identifierField syntax', () => {
+    const customAnnotations: readonly SequenceDataLayerAnnotation[] = [
+      {
+        id: 'cds-1',
+        start0: 5,
+        end0: 15,
+        qualifiers: {
+          custom_cluster: ['operon-lac'],
+          protein_id: ['NP_414878.1'],
+        },
+      },
+      {
+        id: 'cds-2',
+        start0: 25,
+        end0: 35,
+        qualifiers: {
+          custom_cluster: ['operon-lac'],
+          protein_id: ['NP_414877.1'],
+        },
+      },
+      {
+        id: 'cds-3',
+        start0: 50,
+        end0: 60,
+        qualifiers: {
+          custom_cluster: ['operon-ara'],
+        },
+      },
+    ];
+    const byCluster = prepareSequenceDataLayer({
+      ...annotationInput,
+      valueKind: 'categorical',
+      csv: 'cluster,pathway\noperon-lac,Lactose\noperon-ara,Arabinose\n',
+      valueColumns: ['pathway'],
+      mapping: { kind: 'annotation', identifierColumn: 'cluster', identifierField: 'custom_cluster' },
+      annotations: customAnnotations,
+    });
+    expect(byCluster.publishable).toBe(true);
+    expect(
+      byCluster.dataset.samples[0].observations.map((row) => ({
+        id: row.id,
+        annotationId: row.annotationId,
+        category: row.category,
+      }))
+    ).toEqual([
+      { id: 'row-1:0', annotationId: 'cds-1', category: 'Lactose' },
+      { id: 'row-1:1', annotationId: 'cds-2', category: 'Lactose' },
+      { id: 'row-2', annotationId: 'cds-3', category: 'Arabinose' },
+    ]);
+
+    const byProteinId = prepareSequenceDataLayer({
+      ...annotationInput,
+      csv: 'pid,score\nNP_414878.1,3.25\n',
+      valueColumns: ['score'],
+      mapping: { kind: 'annotation', identifierColumn: 'pid', identifierField: 'protein_id' },
+      annotations: customAnnotations,
+    });
+    expect(byProteinId.publishable).toBe(true);
+    expect(byProteinId.dataset.samples[0].observations[0]).toMatchObject({
+      id: 'row-1',
+      annotationId: 'cds-1',
+      value: 3.25,
+    });
+
+    const protoSafe = prepareSequenceDataLayer({
+      ...annotationInput,
+      csv: 'key,score\nanything,1\n',
+      valueColumns: ['score'],
+      mapping: { kind: 'annotation', identifierColumn: 'key', identifierField: 'toString' },
+      annotations: customAnnotations,
+    });
+    expect(protoSafe.publishable).toBe(false);
+    expect(protoSafe.report.outcomes[0]).toMatchObject({
+      kind: 'unmapped',
+      code: 'identifier-not-found',
+    });
+
+    for (const badField of ['', 'has space', 'bad/slash', 'a'.repeat(129)]) {
+      expect(() =>
+        prepareSequenceDataLayer({
+          ...annotationInput,
+          mapping: { kind: 'annotation', identifierColumn: 'locus', identifierField: badField },
+          annotations: customAnnotations,
+        })
+      ).toThrow(/valid annotation identifier field/i);
+    }
+  });
 });

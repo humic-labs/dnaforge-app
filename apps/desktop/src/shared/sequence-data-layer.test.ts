@@ -193,4 +193,212 @@ describe('saved sequence data layer format', () => {
       }).success
     ).toBe(true);
   });
+
+  it('round-trips diverging scales and rejects invalid midpoints or too few stops', () => {
+    const document = fixture();
+    const divergingDocument: SequenceDataLayerDocument = {
+      ...document,
+      presentation: {
+        ...document.presentation,
+        style: {
+          geometry: 'bars',
+          colorScale: {
+            kind: 'diverging',
+            domain: [-2, 8],
+            midpoint: 0,
+            colors: ['#2166ac', '#f7f7f7', '#b2182b'],
+            missingColor: '#cbd5e1',
+          },
+        },
+      },
+    };
+    expect(
+      parseSequenceDataLayerDocument(serializeSequenceDataLayerDocument(divergingDocument))
+    ).toEqual(divergingDocument);
+    expect(() =>
+      serializeSequenceDataLayerDocument({
+        ...divergingDocument,
+        presentation: {
+          ...divergingDocument.presentation,
+          style: {
+            geometry: 'bars',
+            colorScale: {
+              kind: 'diverging',
+              domain: [-2, 8],
+              midpoint: -2,
+              colors: ['#2166ac', '#f7f7f7', '#b2182b'],
+              missingColor: '#cbd5e1',
+            },
+          },
+        },
+      })
+    ).toThrow(/midpoint/i);
+    expect(() =>
+      serializeSequenceDataLayerDocument({
+        ...divergingDocument,
+        presentation: {
+          ...divergingDocument.presentation,
+          style: {
+            geometry: 'bars',
+            colorScale: {
+              kind: 'diverging',
+              domain: [-2, 8],
+              midpoint: 0,
+              colors: ['#2166ac', '#b2182b'],
+              missingColor: '#cbd5e1',
+            },
+          },
+        },
+      })
+    ).toThrow();
+  });
+
+  it('round-trips categorical CSV layers with flexible annotation metadata and bounds category count', () => {
+    const id = `layer-${'a'.repeat(64)}`;
+    const target = {
+      documentId: 'existing-sequence',
+      sequenceFingerprint: `sha256:${'b'.repeat(64)}`,
+      annotationFingerprint: `annotation-mapping-v1:sha256:${'e'.repeat(64)}`,
+      length: 100,
+    };
+    const annotations = [
+      {
+        id: 'cds-1',
+        start0: 10,
+        end0: 20,
+        featureName: 'lacZ',
+        featureType: 'CDS',
+        qualifiers: { gene: ['lacZ'] },
+      },
+      {
+        id: 'cds-2',
+        start0: 30,
+        end0: 40,
+        featureName: 'lacY',
+        featureType: 'CDS',
+        qualifiers: { gene: ['lacY'] },
+      },
+    ];
+    const mapping = {
+      kind: 'annotation' as const,
+      identifierColumn: 'feature_type',
+      identifierField: 'type' as const,
+    };
+    const csv = 'feature_type,class\nCDS,Essential\n';
+    const prepared = prepareSequenceDataLayer({
+      datasetId: id,
+      label: 'Feature classes',
+      unit: 'class',
+      csv,
+      target,
+      mapping,
+      valueColumns: ['class'],
+      valueKind: 'categorical',
+      annotations,
+      unresolvedPolicy: 'reject',
+      aggregation: 'none',
+    });
+    const document: SequenceDataLayerDocument = {
+      schema: 'dnaforge.sequence-data-layer.v1',
+      id,
+      label: 'Feature classes',
+      unit: 'class',
+      createdAt: '2026-11-16T00:00:00.000Z',
+      target,
+      annotations,
+      source: { kind: 'csv-snapshot', csv, sha256: `sha256:${'c'.repeat(64)}` },
+      mapping,
+      valueColumns: ['class'],
+      valueKind: 'categorical',
+      unresolvedPolicy: 'reject',
+      aggregation: 'none',
+      dataset: prepared.dataset,
+      report: prepared.report,
+      annotationAggregation: prepared.annotationAggregation,
+      presentation: {
+        sampleId: 'class',
+        annotationColors: true,
+        signalVisible: true,
+        style: {
+          geometry: 'band',
+          colorScale: {
+            kind: 'categorical',
+            colors: { Essential: '#4E79A7' },
+            missingColor: '#cbd5e1',
+          },
+        },
+      },
+      creationRequest: {
+        id: 'cat-layer',
+        inputHash: `sha256:${'d'.repeat(64)}`,
+        requestedPresentation: null,
+      },
+    };
+    expect(parseSequenceDataLayerDocument(serializeSequenceDataLayerDocument(document))).toEqual(
+      document
+    );
+    const tooManyCategories = Object.fromEntries(
+      Array.from({ length: 65 }, (_, index) => [`cat-${index}`, '#112233'])
+    );
+    expect(() =>
+      serializeSequenceDataLayerDocument({
+        ...document,
+        presentation: {
+          ...document.presentation,
+          style: {
+            geometry: 'band',
+            colorScale: {
+              kind: 'categorical',
+              colors: tooManyCategories,
+              missingColor: '#cbd5e1',
+            },
+          },
+        },
+      })
+    ).toThrow(/64/);
+
+    expect(
+      sequenceDataLayerCommandSchema.safeParse({
+        operation: 'create',
+        project: '/project',
+        requestId: 'custom-qualifier',
+        targetDocumentId: target.documentId,
+        expectedSequenceFingerprint: target.sequenceFingerprint,
+        expectedAnnotationFingerprint: target.annotationFingerprint,
+        csv: { kind: 'text', text: 'cluster,class\noperon-lac,Essential\n' },
+        mapping: {
+          kind: 'annotation',
+          identifierColumn: 'cluster',
+          identifierField: 'custom_cluster',
+        },
+        valueColumns: ['class'],
+        valueKind: 'categorical',
+        label: 'Clusters',
+        unit: 'class',
+        unresolvedPolicy: 'reject',
+        aggregation: 'none',
+      }).success
+    ).toBe(true);
+    expect(
+      sequenceDataLayerCommandSchema.safeParse({
+        operation: 'create',
+        project: '/project',
+        requestId: 'invalid-qualifier',
+        targetDocumentId: target.documentId,
+        expectedSequenceFingerprint: target.sequenceFingerprint,
+        expectedAnnotationFingerprint: target.annotationFingerprint,
+        csv: { kind: 'text', text: 'cluster,class\noperon-lac,Essential\n' },
+        mapping: {
+          kind: 'annotation',
+          identifierColumn: 'cluster',
+          identifierField: 'invalid field',
+        },
+        valueColumns: ['class'],
+        label: 'Clusters',
+        unit: 'class',
+        unresolvedPolicy: 'reject',
+        aggregation: 'none',
+      }).success
+    ).toBe(false);
+  });
 });

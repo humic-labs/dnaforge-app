@@ -11,6 +11,7 @@ export interface GenomicMarkupObservation {
   readonly start: number;
   readonly end: number;
   readonly value: number | null;
+  readonly category?: string | null;
   readonly annotationId?: string;
   readonly label?: string;
 }
@@ -18,6 +19,7 @@ export interface GenomicMarkupObservation {
 export interface GenomicMarkupSample {
   readonly id: string;
   readonly label: string;
+  readonly valueKind?: 'numeric' | 'categorical';
   readonly observations: readonly GenomicMarkupObservation[];
 }
 
@@ -107,7 +109,12 @@ export function resolveGenomicMarkup({
   const sample = dataset.samples.find((candidate) => candidate.id === sampleId);
   if (!sample) throw new Error(`Unknown genomic markup sample: ${sampleId}.`);
   const sampleRows: ResolvedGenomicMarkupSample[] = [];
-  const annotationRows: Array<{ annotationId: string; value: number | null }> = [];
+  const annotationRows: Array<{
+    annotationId: string;
+    value: number | null;
+    category?: string | null;
+  }> = [];
+  const isCategorical = style.colorScale.kind === 'categorical';
   for (const sourceSample of style.geometry === 'matrix' ? dataset.samples : [sample]) {
     const observationIds = new Set<string>();
     const records: ResolvedGenomicMarkupObservation[] = [];
@@ -121,14 +128,30 @@ export function resolveGenomicMarkup({
       if (observation.value !== null && !Number.isFinite(observation.value)) {
         throw new Error('Genomic markup values must be finite numbers or null.');
       }
+      if (
+        observation.category !== undefined &&
+        observation.category !== null &&
+        typeof observation.category !== 'string'
+      ) {
+        throw new Error('Genomic markup categories must be strings or null.');
+      }
       if (observation.annotationId !== undefined) {
         requireIdentifier(observation.annotationId, 'Annotation');
         if (sourceSample.id === sampleId) {
-          annotationRows.push({ annotationId: observation.annotationId, value: observation.value });
+          annotationRows.push({
+            annotationId: observation.annotationId,
+            value: observation.value,
+            ...(observation.category !== undefined ? { category: observation.category } : {}),
+          });
         }
       }
       if (observation.end <= window.start || observation.start >= window.end) continue;
-      const color = dataColor(observation.value, style.colorScale);
+      const color = dataColor(
+        isCategorical
+          ? (observation.category ?? (observation.value !== null ? String(observation.value) : null))
+          : observation.value,
+        style.colorScale
+      );
       requireColor(color);
       records.push({
         ...observation,
@@ -146,13 +169,23 @@ export function resolveGenomicMarkup({
     });
   }
   const colorRows =
-    annotationAggregation === 'mean' ? meanAnnotationRows(annotationRows) : annotationRows;
+    annotationAggregation === 'mean'
+      ? aggregateAnnotationRows(annotationRows, isCategorical)
+      : annotationRows;
   const annotationColors = new Map(
     compileDataColors({
       records: colorRows,
       bindings: colorRows.map((row, inputIndex) => ({ inputIndex, target: row.annotationId })),
       targetKey: (target) => target,
-      color: (row) => dataColor(row.value, style.colorScale),
+      color: (row) =>
+        dataColor(
+          isCategorical
+            ? annotationAggregation === 'mean'
+              ? (row.category ?? null)
+              : (row.category ?? (row.value !== null ? String(row.value) : null))
+            : row.value,
+          style.colorScale
+        ),
     }).map(({ target, color }) => [target, color])
   );
   return {
@@ -170,18 +203,28 @@ export function resolveGenomicMarkup({
   };
 }
 
-function meanAnnotationRows(
-  rows: readonly { annotationId: string; value: number | null }[]
-): Array<{ annotationId: string; value: number | null }> {
-  const values = new Map<string, number[]>();
+function aggregateAnnotationRows(
+  rows: readonly { annotationId: string; value: number | null; category?: string | null }[],
+  categorical: boolean
+): Array<{ annotationId: string; value: number | null; category?: string | null }> {
+  const groups = new Map<string, { values: number[]; categories: Set<string> }>();
   for (const row of rows) {
-    const group = values.get(row.annotationId) ?? [];
-    if (row.value !== null) group.push(row.value);
-    values.set(row.annotationId, group);
+    const group = groups.get(row.annotationId) ?? { values: [], categories: new Set<string>() };
+    if (row.value !== null) group.values.push(row.value);
+    if (categorical) {
+      const category = row.category ?? (row.value !== null ? String(row.value) : null);
+      if (category !== null && category !== '') group.categories.add(category);
+    }
+    groups.set(row.annotationId, group);
   }
-  return [...values].map(([annotationId, group]) => ({
+  return [...groups].map(([annotationId, group]) => ({
     annotationId,
-    value: group.length ? group.reduce((sum, value) => sum + value / group.length, 0) : null,
+    value: group.values.length
+      ? group.values.reduce((sum, value) => sum + value / group.values.length, 0)
+      : null,
+    ...(categorical
+      ? { category: group.categories.size === 1 ? [...group.categories][0] : null }
+      : {}),
   }));
 }
 
