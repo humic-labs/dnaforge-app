@@ -426,7 +426,7 @@ export function awaitReply<C extends AnyContractGroup, K extends ReplyMethodsOf<
   };
 }
 
-type ClientOptions<C extends AnyContractGroup> = [ConditionalMethodsOf<C>] extends [never]
+export type ClientOptions<C extends AnyContractGroup> = [ConditionalMethodsOf<C>] extends [never]
   ? []
   : [
       options: {
