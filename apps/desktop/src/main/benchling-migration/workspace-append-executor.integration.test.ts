@@ -38,7 +38,12 @@ import {
   type LinkedItemRecoveryExecutorDeps,
 } from './linked-item-recovery-executor';
 import { executeLocalBundleMigration, type LocalBundleExecutorDeps } from './local-bundle-executor';
-import { intakeLocalBenchlingExportBundle } from './local-export-bundle';
+import {
+  createStoredZipRun,
+  monotonicClock,
+  passingRenderValidator,
+  testFinalizationDeps,
+} from './__fixtures__/stored-zip-import';
 import { scientificSourceObjectSha256 } from './recovered-source-object';
 import {
   acquireEligibleMigrationWorkspace,
@@ -64,6 +69,7 @@ describe('additive Benchling workspace append', () => {
   let root: string;
   let workspacePath: string;
   let archive: ContentArchive;
+  let storeDb: ReturnType<typeof createTestDb>;
   let store: MigrationStore;
   let nextNow: () => string;
 
@@ -71,12 +77,13 @@ describe('additive Benchling workspace append', () => {
     root = await mkdtemp(join(tmpdir(), 'workspace-append-integration-'));
     workspacePath = join(root, 'workspace');
     archive = new ContentArchive(join(workspacePath, '.dnaforge', 'migration', 'archive'));
-    store = new MigrationStore(createTestDb(), true);
+    storeDb = createTestDb();
+    store = new MigrationStore(storeDb);
     nextNow = monotonicClock('2026-08-20T20:00:00.000Z');
   });
 
   afterEach(async () => {
-    store.close();
+    storeDb.close();
     await rm(root, { recursive: true, force: true });
     vi.restoreAllMocks();
   });
@@ -420,7 +427,7 @@ describe('additive Benchling workspace append', () => {
         const run = await adoptWorkspaceHistory({
           binding: acquired.binding,
           now: nextNow,
-          openStore: () => nonClosingStore(store),
+          openStore: () => store,
         });
         expect(run.workspaceOrigin?.kind).toBe('migration_created');
         const incoming = await writeNativeZip(
@@ -1386,8 +1393,9 @@ describe('additive Benchling workspace append', () => {
         },
       });
       expect(workspace.globalDb.pragma('foreign_key_check')).toEqual([]);
-      store.close();
-      store = new MigrationStore(createTestDb(), true);
+      storeDb.close();
+      storeDb = createTestDb();
+      store = new MigrationStore(storeDb);
       const adopted = await adoptWorkspaceHistory({
         binding: {
           workspaceDbId: 1,
@@ -1398,7 +1406,7 @@ describe('additive Benchling workspace append', () => {
           durability: { kind: 'local_filesystem' },
         },
         now: nextNow,
-        openStore: () => nonClosingStore(store),
+        openStore: () => store,
       });
       const currentBefore = readRecord();
       decide.mockClear();
@@ -2429,48 +2437,13 @@ describe('additive Benchling workspace append', () => {
     entries: Parameters<typeof buildSyntheticNativeExportZip>[0]
   ): Promise<UnlockedWorkspace> {
     const sourcePath = await writeNativeZip('original-export.zip', entries);
-    const artifact = await intakeLocalBenchlingExportBundle({ workspacePath, sourcePath });
-    if (artifact.format !== 'zip') throw new Error('Expected a ZIP artifact.');
-    const run: MigrationRun = {
-      version: 1,
-      id: 'run-workspace-append',
-      workspaceId: 'workspace-workspace-append',
-      workspacePath,
+    const run = await createStoredZipRun({
+      name: 'workspace-append',
       displayName: 'Additive Benchling append',
-      scope: {
-        version: 1,
-        kind: 'folder',
-        acquisition: 'local_bundle',
-        folder: {
-          id: 'lib_SELECTED_ROOT',
-          url: `${ORGANIZATION_BASE_URL}/f_/lib_SELECTED_ROOT-selected-root`,
-          objectType: 'folder',
-        },
-        includeChildren: false,
-        includeArchived: false,
-      },
-      binding: null,
-      state: 'scope_planning',
-      resumeState: null,
-      attempt: 0,
-      converterVersions: {},
-      createdAt: nextNow(),
-      updatedAt: nextNow(),
-      startedAt: nextNow(),
-      unlockedAt: null,
-      lastError: null,
-      localExportArtifact: {
-        schema: artifact.schema,
-        format: artifact.format,
-        logicalFilename: artifact.logicalFilename,
-        sha256: artifact.sha256,
-        sizeBytes: artifact.sizeBytes,
-        immutableLocalPath: artifact.immutableLocalPath,
-        capturedAt: nextNow(),
-        archive: artifact.archive,
-        resources: [],
-      },
-    };
+      workspacePath,
+      sourcePath,
+      now: nextNow,
+    });
     store.saveRun(run);
     let result: Awaited<ReturnType<typeof executeLocalBundleMigration>>;
     try {
@@ -2498,7 +2471,7 @@ describe('additive Benchling workspace append', () => {
       workspacePath,
       globalDb,
       now: nextNow,
-      openStore: () => nonClosingStore(store),
+      openStore: () => store,
       finalizationDeps: testFinalizationDeps(globalDb),
     });
     const unlocked = store.getRun();
@@ -2520,7 +2493,7 @@ describe('additive Benchling workspace append', () => {
         durability: { kind: 'local_filesystem' },
       },
       now: nextNow,
-      openStore: () => nonClosingStore(store),
+      openStore: () => store,
     });
     expect(store.getSourceSnapshot(run.id)).toBeNull();
     const globalDb = createSchemaTestDb();
@@ -2660,14 +2633,6 @@ describe('additive Benchling workspace append', () => {
     return JSON.parse(await readFile(join(workspacePath, '.forge/catalog.json'), 'utf8'));
   }
 
-  function testFinalizationDeps(globalDb: ReturnType<typeof createTestDb>) {
-    return {
-      resolveHeadCommit: async () => 'a'.repeat(40),
-      commitAllIfDirty: async () => 'b'.repeat(40),
-      openTransactionDb: () => ({ db: globalDb, close: () => undefined }),
-    };
-  }
-
   function seedNativeSequence(
     globalDb: ReturnType<typeof createTestDb>,
     input: Readonly<{ entityId: string; name: string; bases: string }>
@@ -2726,25 +2691,6 @@ describe('additive Benchling workspace append', () => {
         return typeof value === 'function' ? value.bind(storeTarget) : value;
       },
     });
-  }
-
-  function nonClosingStore(target: MigrationStore): MigrationStore {
-    return new Proxy(target, {
-      get(storeTarget, property, receiver) {
-        if (property === 'close') return () => undefined;
-        const value = Reflect.get(storeTarget, property, receiver) as unknown;
-        return typeof value === 'function' ? value.bind(storeTarget) : value;
-      },
-    });
-  }
-
-  async function passingRenderValidator(input: {
-    selectedSourceObjectIds: readonly string[];
-  }): Promise<Array<{ sourceObjectId: string; passed: boolean }>> {
-    return input.selectedSourceObjectIds.map((sourceObjectId) => ({
-      sourceObjectId,
-      passed: true,
-    }));
   }
 
   async function writeNativeZip(
@@ -2826,12 +2772,4 @@ function zeroBaseGenBank(sourceId: string): string {
     '//',
     '',
   ].join('\n');
-}
-
-function monotonicClock(start: string): () => string {
-  let value = Date.parse(start);
-  return () => {
-    value += 1_000;
-    return new Date(value).toISOString();
-  };
 }
