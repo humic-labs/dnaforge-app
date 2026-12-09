@@ -1,3 +1,5 @@
+import { createPublicationQueue } from '../shared/publication-queue';
+import { abortTransaction, HostedStorageConnection } from './storage-connection';
 import {
   appendStoredChatMessage,
   deleteStoredChatMessage,
@@ -53,36 +55,7 @@ interface StoredChat {
   state: HostedMemoryDbSnapshot;
 }
 
-const factoryLocks = new WeakMap<IDBFactory, Map<string, Promise<void>>>();
-
-function abortTransaction(transaction: IDBTransaction): void {
-  try {
-    transaction.abort();
-  } catch {}
-}
-
-function withInProcessChatLock<T>(
-  factory: IDBFactory,
-  key: string,
-  operation: () => Promise<T>
-): Promise<T> {
-  let queues = factoryLocks.get(factory);
-  if (!queues) {
-    queues = new Map();
-    factoryLocks.set(factory, queues);
-  }
-  const previous = queues.get(key) ?? Promise.resolve();
-  const result = previous.then(operation, operation);
-  const nextTail = result.then(
-    () => undefined,
-    () => undefined
-  );
-  queues.set(key, nextTail);
-  void nextTail.finally(() => {
-    if (queues?.get(key) === nextTail) queues.delete(key);
-  });
-  return result;
-}
+const factoryQueues = new WeakMap<IDBFactory, ReturnType<typeof createPublicationQueue>>();
 
 function withChatAccountLock<T>(
   factory: IDBFactory,
@@ -91,7 +64,12 @@ function withChatAccountLock<T>(
   operation: () => Promise<T>
 ): Promise<T> {
   const key = JSON.stringify([dbName, accountId]);
-  return withInProcessChatLock(factory, key, () => {
+  let queue = factoryQueues.get(factory);
+  if (!queue) {
+    queue = createPublicationQueue();
+    factoryQueues.set(factory, queue);
+  }
+  return queue(key, () => {
     if (globalThis.navigator?.locks?.request) {
       return globalThis.navigator.locks.request(`dnaforge-chat:${dbName}:${accountId}`, operation);
     }
@@ -164,51 +142,11 @@ export function createHostedDurableChatDb(options: {
 }): ChatDb {
   const factory = options.factory === undefined ? globalThis.indexedDB : options.factory;
   const dbName = options.name ?? 'dnaforge-hosted-chat-v1';
-  let opened: Promise<IDBDatabase> | null = null;
-
-  function open(): Promise<IDBDatabase> {
-    if (!factory) return Promise.reject(new Error('Durable browser chat storage is unavailable.'));
-    if (opened) return opened;
-    const opening = new Promise<IDBDatabase>((resolve, reject) => {
-      let settled = false;
-      const fail = (error: unknown) => {
-        if (settled) return;
-        settled = true;
-        if (opened === opening) opened = null;
-        reject(error);
-      };
-      const request = factory.open(dbName, 1);
-      request.onupgradeneeded = () => {
-        if (!request.result.objectStoreNames.contains('accounts')) {
-          request.result.createObjectStore('accounts');
-        }
-      };
-      request.onsuccess = () => {
-        const db = request.result;
-        if (settled) {
-          db.close();
-          return;
-        }
-        settled = true;
-        db.onversionchange = () => {
-          db.close();
-          if (opened === opening) opened = null;
-        };
-        db.onclose = () => {
-          if (opened === opening) opened = null;
-        };
-        resolve(db);
-      };
-      request.onerror = () => {
-        fail(request.error ?? new Error('Browser chat storage could not be opened.'));
-      };
-      request.onblocked = () => {
-        fail(new Error('Browser chat storage is blocked by another tab.'));
-      };
-    });
-    opened = opening;
-    return opening;
-  }
+  const connection = new HostedStorageConnection(factory, dbName, ['accounts'], {
+    unavailable: 'Durable browser chat storage is unavailable.',
+    open: 'Browser chat storage could not be opened.',
+    blocked: 'Browser chat storage is blocked by another tab.',
+  });
 
   async function run<T>(write: boolean, work: (db: MemoryDb) => Promise<T>): Promise<T> {
     const accountId = options.getAccountId();
@@ -222,7 +160,7 @@ export function createHostedDurableChatDb(options: {
     };
     if (!factory) throw new Error('Durable browser chat storage is unavailable.');
     return withChatAccountLock(factory, dbName, accountId, async () => {
-      const db = await open();
+      const db = await connection.open();
       assertAccount();
       const saved = await readStoredChat(db, accountId);
       assertAccount();
