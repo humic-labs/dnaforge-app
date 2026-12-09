@@ -1,7 +1,9 @@
+import { createHash } from 'node:crypto';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { zipSync } from 'fflate';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import yauzl, { type Options, type ZipFile } from 'yauzl';
 
@@ -22,20 +24,19 @@ describe('native export archive persistence', () => {
   it('bounds concurrent durable writes and keeps deterministic receipts', async () => {
     const root = await mkdtemp(join(tmpdir(), 'native-export-persistence-'));
     roots.push(root);
-    const fixture = buildSyntheticNativeExportZip(
-      Array.from({ length: 7 }, (_, index) => ({
-        path: `records/object-${index}.txt`,
-        bytes: `record ${index}`,
-      }))
+    const files = Array.from(
+      { length: 7 },
+      (_, index) => [`records/object-${index}.txt`, Buffer.from(`record ${index}`)] as const
     );
+    const bytes = zipSync(Object.fromEntries(files));
     const localPath = join(root, 'export.zip');
-    await writeFile(localPath, Buffer.from(fixture.bytes));
+    await writeFile(localPath, bytes);
     const inspected = await inspectNativeExportArchive({
       kind: 'local_path',
       logicalFilename: 'export.zip',
       localPath,
-      expectedSha256: fixture.sha256,
-      expectedSizeBytes: fixture.sizeBytes,
+      expectedSha256: `sha256:${createHash('sha256').update(bytes).digest('hex')}`,
+      expectedSizeBytes: bytes.byteLength,
     });
 
     class DelayedContentArchive extends ContentArchive {
