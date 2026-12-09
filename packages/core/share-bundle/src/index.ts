@@ -1,4 +1,5 @@
-import { BundleFilePaths, bundleContentSha256 } from './bundle-file-validation';
+import { BundleFilePaths } from './bundle-file-validation';
+import { bundleContentSha256, stringifyBundleHashInput } from './bundle-hash';
 import {
   DEFAULT_SHARE_BUNDLE_LIMITS,
   isSafeRelativePath,
@@ -881,25 +882,21 @@ export function workspaceSyncBundleHashInput(bundle: WorkspaceSyncBundle): strin
         contentType: file.contentType,
       })),
     });
-  return stableJsonStringify({
-    ...bundle,
-    capturedAt: '',
-    provenance: { ...bundle.provenance, contentSha256: '' },
-  });
+  return stringifyBundleHashInput(workspaceBundleHashFields(bundle), 'values');
+}
+
+function workspaceBundleHashFields(bundle: WorkspaceSyncBundle) {
+  return { ...bundle, capturedAt: '', provenance: { ...bundle.provenance, contentSha256: '' } };
 }
 
 export function workspaceSyncVersionRequestHashInput(
   baseVersionId: string | null,
   bundle: WorkspaceSyncBundle
 ): string {
-  return stableJsonStringify({
-    baseVersionId,
-    bundle: {
-      ...bundle,
-      capturedAt: '',
-      provenance: { ...bundle.provenance, contentSha256: '' },
-    },
-  });
+  return stringifyBundleHashInput(
+    { baseVersionId, bundle: workspaceBundleHashFields(bundle) },
+    'values'
+  );
 }
 
 function collectShareBundleFileErrors(bundle: Partial<ShareBundle>, errors: string[]): void {
@@ -1365,36 +1362,6 @@ function isWorkspaceSyncExcludedSummary(value: unknown): value is WorkspaceSyncE
 
 function utf8ByteLength(value: string): number {
   return Buffer.byteLength(value, 'utf8');
-}
-
-function stableJsonStringify(value: unknown): string {
-  return JSON.stringify(toStableJsonValue(value));
-}
-
-function toStableJsonValue(value: unknown, seen = new WeakSet<object>()): unknown {
-  if (value === null || typeof value !== 'object') return value;
-  if (seen.has(value)) {
-    throw new TypeError('Cannot canonicalize circular JSON value');
-  }
-  seen.add(value);
-
-  if (Array.isArray(value)) {
-    const arrayValue = value.map((item) => toStableJsonValue(item, seen));
-    seen.delete(value);
-    return arrayValue;
-  }
-
-  const record = value as Record<string, unknown>;
-  const stable: Record<string, unknown> = {};
-  for (const key of Object.keys(record).sort()) {
-    const child = record[key];
-    if (child === undefined || typeof child === 'function' || typeof child === 'symbol') {
-      continue;
-    }
-    stable[key] = toStableJsonValue(child, seen);
-  }
-  seen.delete(value);
-  return stable;
 }
 
 const WORKSPACE_SYNC_EXCLUDED_REASONS: readonly WorkspaceSyncExcludedReason[] = [
