@@ -1,90 +1,24 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import '../../test/fixtures/database-electron';
+import { useProjectionTestStorage } from '../../main/__tests__/projection-test-storage';
+import { mkdirSync, mkdtempSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { insertWorkspaceRow } from '../../main/__tests__/test-db';
+import { replaceNotebookProjectionFromFileInMain } from '../../main/notebook-projection-authority';
+import { settleEntityProjectionSourceInMain } from '../../main/entity-projection-receipts';
+import type { NotebookProjectionFromFileInput } from '../../shared/notebook-projection';
+import type { SettleEntityProjectionSourceInput } from '../../shared/entity-projection-source';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-type PageRow = {
-  id: string;
-  title: string;
-  content: string;
-  date: null;
-  created_at: number;
-  updated_at: number;
-};
-const pages = new Map<string, PageRow>();
-const bases = new Map<string, string>();
-const sources = new Map<string, NotebookPackageDocument>();
-
+const storage = useProjectionTestStorage();
 vi.mock('../../platform', () => ({
   platform: () => ({
     db: {
-      settleEntityProjectionSource: async ({
-        key,
-        fingerprint,
-      }: {
-        key: {
-          adapterKind: string;
-          entityId: string;
-          workspaceKey: string;
-          relativePath: string;
-          projectionVersion: number;
-        };
-        fingerprint: string;
-      }) => {
-        bases.set(
-          JSON.stringify([
-            key.adapterKind,
-            key.entityId,
-            key.workspaceKey,
-            key.relativePath,
-            key.projectionVersion,
-          ]),
-          fingerprint
-        );
-      },
-      replaceNotebookProjection: async (input: { pageId: string; sourceFingerprint: string }) => {
-        const source = sources.get(input.sourceFingerprint)!;
-        if (!source) throw new Error('Unknown mocked source fingerprint.');
-        const previous = pages.get(input.pageId);
-        pages.set(input.pageId, {
-          id: input.pageId,
-          title: source.title,
-          content: JSON.stringify(source.content),
-          date: null,
-          created_at: previous?.created_at ?? 100,
-          updated_at: 100,
-        });
-        return pages.get(input.pageId);
-      },
-      select: async (sql: string, params: unknown[]) => {
-        if (sql.includes('entity_projection_sources')) {
-          const base = bases.get(JSON.stringify(params));
-          return base ? [{ synchronized_fingerprint: base }] : [];
-        }
-        const id = params[0] as string;
-        const row = pages.get(id);
-        if (!row) return [];
-        if (/SELECT id FROM pages/.test(sql)) return [{ id: row.id }];
-        return [{ title: row.title, content: row.content, updated_at: row.updated_at }];
-      },
-      execute: async (sql: string, params: unknown[]) => {
-        if (sql.includes('entity_projection_sources')) {
-          bases.set(JSON.stringify(params.slice(0, 5)), params[5] as string);
-          return;
-        }
-        if (/^INSERT INTO pages/.test(sql)) {
-          const [id, title, content, date, created_at, updated_at] = params as [
-            string,
-            string,
-            string,
-            null,
-            number,
-            number,
-          ];
-          pages.set(id, { id, title, content, date, created_at, updated_at });
-        } else if (/^UPDATE pages/.test(sql)) {
-          const [title, content, updated_at, id] = params as [string, string, number, string];
-          const prev = pages.get(id)!;
-          pages.set(id, { ...prev, title, content, updated_at });
-        }
-      },
+      select: storage.select,
+      replaceNotebookProjection: (input: NotebookProjectionFromFileInput) =>
+        replaceNotebookProjectionFromFileInMain(storage.db, input),
+      settleEntityProjectionSource: (input: SettleEntityProjectionSourceInput) =>
+        settleEntityProjectionSourceInMain(storage.db, input),
     },
   }),
 }));
@@ -95,9 +29,10 @@ import {
 } from '../notebook-package';
 import { reconcileEntityFile } from './adapter';
 import { notebookEntityAdapter } from './notebook-adapter';
-import { notebookProjectionFingerprint } from '../../shared/notebook-projection';
 
-const ctx = { workspaceRoot: '/ws' };
+let ctx: { workspaceRoot: string; workspaceScope: string };
+let metaPath: string;
+const pageId = 'project::p1';
 function notebookFile(id: string, title: string, body: string): string {
   const doc: NotebookPackageDocument = {
     schema: 'waypoint.notebook.v1',
@@ -110,16 +45,32 @@ function notebookFile(id: string, title: string, body: string): string {
       content: [{ type: 'paragraph', content: [{ type: 'text', text: body }] }],
     },
   } as NotebookPackageDocument;
-  sources.set(notebookProjectionFingerprint(doc.title, doc.content), doc);
-  return serializeNotebookPackageDocument(doc);
+  const bytes = serializeNotebookPackageDocument(doc);
+  writeFileSync(metaPath, bytes);
+  const timestamp = new Date(100);
+  utimesSync(metaPath, timestamp, timestamp);
+  return bytes;
 }
-const META = '/ws/notebooks/N/.forge/notebook.json';
 
 beforeEach(() => {
-  pages.clear();
-  bases.clear();
-  sources.clear();
+  const workspaceRoot = mkdtempSync(join(tmpdir(), 'notebook-adapter-'));
+  ctx = { workspaceRoot, workspaceScope: 'project' };
+  const directory = join(workspaceRoot, 'notebooks', 'N', '.forge');
+  mkdirSync(directory, { recursive: true });
+  metaPath = join(directory, 'notebook.json');
+  const workspaceId = insertWorkspaceRow(storage.db, 'Project', workspaceRoot, 1, {
+    repo_uuid: ctx.workspaceScope,
+  }).lastInsertRowid;
+  storage.db.prepare(
+    `INSERT INTO catalog_entities(id, type, name, locator, storage_type, workspace_id, created_at, updated_at)
+     VALUES (?, 'notebook', 'N', ?, 'file', ?, 1, 1)`
+  ).run(pageId, `entity://page/${pageId}`, workspaceId);
+  storage.db.prepare(
+    `INSERT INTO catalog_entity_files(id, entity_id, workspace_id, path, file_kind, status, created_at, updated_at)
+     VALUES ('notebook-file', ?, ?, ?, 'waypoint-notebook', 'current', 1, 1)`
+  ).run(pageId, workspaceId, join(workspaceRoot, 'notebooks', 'N'));
 });
+afterEach(() => rmSync(ctx.workspaceRoot, { recursive: true, force: true }));
 
 describe('notebook entity adapter', () => {
   it('claims .forge/notebook.json and legacy .wpnote.json paths', () => {
@@ -132,16 +83,16 @@ describe('notebook entity adapter', () => {
     const r1 = await reconcileEntityFile(
       notebookEntityAdapter,
       notebookFile('p1', 'Title', 'hello'),
-      META,
+      metaPath,
       100,
       ctx
     );
     expect(r1.outcome).toBe('created');
-    expect(pages.get('p1')?.title).toBe('Title');
+    expect(storage.readPage(pageId)?.title).toBe('Title');
     const r2 = await reconcileEntityFile(
       notebookEntityAdapter,
       notebookFile('p1', 'Title', 'hello'),
-      META,
+      metaPath,
       200,
       ctx
     );
@@ -152,84 +103,84 @@ describe('notebook entity adapter', () => {
     await reconcileEntityFile(
       notebookEntityAdapter,
       notebookFile('p1', 'Old', 'old'),
-      META,
+      metaPath,
       100,
       ctx
     );
+    const originalMtime = statSync(metaPath).mtimeMs;
     const r = await reconcileEntityFile(
       notebookEntityAdapter,
       notebookFile('p1', 'New', 'fresh'),
-      META,
+      metaPath,
       100,
       ctx
     );
+    expect(statSync(metaPath).mtimeMs).toBe(originalMtime);
     expect(r.outcome).toBe('updated-from-file');
-    expect(pages.get('p1')?.title).toBe('New');
-    expect(JSON.parse(pages.get('p1')!.content)).toMatchObject({
+    expect(storage.readPage(pageId)?.title).toBe('New');
+    expect(JSON.parse(storage.readPage(pageId)!.content)).toMatchObject({
       content: [{ content: [{ text: 'fresh' }] }],
     });
   });
 
   it('does NOT clobber a pages row edited in-app but not yet mirrored to the file', async () => {
-    pages.set('p1', {
-      id: 'p1',
+    storage.seedPage({
+      id: pageId,
       title: 'In-app edit',
       content: JSON.stringify({
         type: 'doc',
         content: [{ type: 'paragraph', content: [{ type: 'text', text: 'unsynced' }] }],
       }),
-      date: null,
       created_at: 10,
       updated_at: 900,
     });
     const r = await reconcileEntityFile(
       notebookEntityAdapter,
       notebookFile('p1', 'Stale file', 'oldfile'),
-      META,
+      metaPath,
       300,
       ctx
     );
     expect(r.outcome).toBe('conflict');
-    expect(pages.get('p1')?.title).toBe('In-app edit');
+    expect(storage.readPage(pageId)?.title).toBe('In-app edit');
   });
 
   it('detects a file-only TITLE change (fingerprint covers title, not content alone)', async () => {
-    pages.set('p1', {
-      id: 'p1',
+    storage.seedPage({
+      id: pageId,
       title: 'Old Title',
       content: JSON.stringify({
         type: 'doc',
         content: [{ type: 'paragraph', content: [{ type: 'text', text: 'same' }] }],
       }),
-      date: null,
       created_at: 10,
       updated_at: 100,
     });
     await reconcileEntityFile(
       notebookEntityAdapter,
       notebookFile('p1', 'Old Title', 'same'),
-      META,
+      metaPath,
       100,
       ctx
     );
     const r = await reconcileEntityFile(
       notebookEntityAdapter,
       notebookFile('p1', 'New Title', 'same'),
-      META,
+      metaPath,
       500,
       ctx
     );
     expect(r.outcome).toBe('updated-from-file');
-    expect(pages.get('p1')?.title).toBe('New Title');
+    expect(storage.readPage(pageId)?.title).toBe('New Title');
   });
 
   it('PARITY: drop the projection, rebuild from the file → identical row (rebuildable-from-files invariant)', async () => {
     const file = notebookFile('p1', 'Parity', 'content-body');
-    await reconcileEntityFile(notebookEntityAdapter, file, META, 100, ctx);
-    const before = pages.get('p1')!;
-    pages.delete('p1');
-    await reconcileEntityFile(notebookEntityAdapter, file, META, 100, ctx);
-    const after = pages.get('p1')!;
+    await reconcileEntityFile(notebookEntityAdapter, file, metaPath, 100, ctx);
+    const before = storage.readPage(pageId)!;
+    storage.db.prepare('DELETE FROM pages WHERE id=?').run(pageId);
+    await reconcileEntityFile(notebookEntityAdapter, file, metaPath, 100, ctx);
+    const after = storage.readPage(pageId)!;
     expect(after.title).toBe(before.title);
     expect(after.content).toBe(before.content);
   });
