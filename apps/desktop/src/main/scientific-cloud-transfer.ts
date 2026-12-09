@@ -12,7 +12,7 @@ import type { ScientificCloudReplicaCommit } from './workspace-sync-scientific-c
 import { runScientificHistoryInDedicatedWorker } from './scientific-history-worker-client';
 import { acquireWorkspaceSyncDatabaseFence } from './workspace-sync-database-fence';
 import { assertWorkspaceMutationLease } from './workspace-sync-mutation-lease';
-import { forEachSyncFileBounded } from './workspace-sync-transfer-pool';
+import { forEachFileBounded } from './bounded-file-transfers';
 import {
   receiveWorkspaceSyncBlob,
   verifyWorkspaceSyncBlob,
@@ -43,7 +43,7 @@ export async function downloadScientificWorkspaceCloudHistory(input: {
     inventory.set(blob.hash, blob);
   }
   const sources = new Map<string, string>();
-  await forEachSyncFileBounded([...inventory.values()], input.signal, async (blob, signal) => {
+  await forEachFileBounded([...inventory.values()], input.signal, async (blob, signal) => {
     await input.beforeBlob();
     const identity = { sha256: blob.hash.slice('sha256:'.length), sizeBytes: blob.byteLength };
     try {

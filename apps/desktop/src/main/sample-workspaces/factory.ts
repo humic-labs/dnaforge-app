@@ -1,3 +1,4 @@
+import { forEachFileBounded } from '../bounded-file-transfers';
 import {
   copyFile,
   lstat,
@@ -295,26 +296,9 @@ async function copyDirectoryNoSymlinks(
   }
 
   await collectDirectory(sourceDir, destinationDir);
-  let nextFile = 0;
-  let failed = false;
-  let failure: unknown;
-  async function copyNextFile(): Promise<void> {
-    while (!failed) {
-      const file = files[nextFile++];
-      if (!file) return;
-      try {
-        await copyFile(file.sourcePath, file.destinationPath);
-      } catch (error) {
-        if (!failed) {
-          failure = error;
-          failed = true;
-        }
-      }
-    }
-  }
-
-  await Promise.all(Array.from({ length: Math.min(4, files.length) }, copyNextFile));
-  if (failed) throw failure;
+  await forEachFileBounded(files, undefined, (file) =>
+    copyFile(file.sourcePath, file.destinationPath)
+  );
 }
 
 async function assertDirectory(path: string, message: string): Promise<void> {

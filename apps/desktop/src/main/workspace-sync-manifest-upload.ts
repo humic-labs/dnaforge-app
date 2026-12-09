@@ -5,7 +5,7 @@ import { createReadStream } from 'node:fs';
 import { mkdir, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { createKeyedMutex } from './workspace-git/keyed-mutex';
-import { forEachSyncFileBounded } from './workspace-sync-transfer-pool';
+import { forEachFileBounded } from './bounded-file-transfers';
 import {
   uploadWorkspaceMultipart,
   type WorkspaceMultipartControl,
@@ -323,7 +323,7 @@ export async function createManifestWorkspaceSyncVersion(
   const maxPolls = normalizePollLimit(options.maxVerificationPolls);
   const pendingVerification: WorkspaceSyncBlobUploadIdentity[] = [];
 
-  await forEachSyncFileBounded(uniqueFiles, signal, async (file, requestSignal) => {
+  await forEachFileBounded(uniqueFiles, signal, async (file, requestSignal) => {
     const { filePath, bytes } = sourcesByDigest.get(file.contentSha256) ?? {};
     if (!bytes && !filePath) {
       throw Object.assign(new Error(`Workspace sync source blob is missing: ${file.label}`), {
@@ -348,7 +348,7 @@ export async function createManifestWorkspaceSyncVersion(
     if (needsVerification) pendingVerification.push(file);
   });
 
-  await forEachSyncFileBounded(pendingVerification, signal, (file, requestSignal) =>
+  await forEachFileBounded(pendingVerification, signal, (file, requestSignal) =>
     waitForWorkspaceSyncBlob({ client, request, file, sleep, maxPolls, signal: requestSignal })
   );
 
