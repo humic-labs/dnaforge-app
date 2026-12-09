@@ -1464,6 +1464,7 @@ export function registerGenomeDataHandlers(): void {
           },
           authorizePath: admitSafePath,
           readRoleSidecar: readAdmittedAnnotationRoleSidecar,
+          includeSourceAnnotationAliases: false,
         });
         if (!detail) return null;
         if (detail.status === 'unavailable') {

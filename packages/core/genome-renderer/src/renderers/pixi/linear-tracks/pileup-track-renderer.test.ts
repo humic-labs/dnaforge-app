@@ -8268,4 +8268,49 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
       r.unmount(c);
     }
   });
+
+  it('shows per-read mismatch marks as soon as reads appear even when zoomed out to tens of kb', () => {
+    const r = new PixiPileupTrackRenderer({ type: 'pileup-test', rowHeightPx: 4, maxRows: 40 });
+    const c = r.mount(mountArgs);
+    const data: PileupTrackData = {
+      dataAuthority: 'tile-engine',
+      records: [
+        read(10_000, 10_150, 'r-mm', {
+          mismatches: [{ pos: 10_050, kind: 'sub', refBase: 'A', readBase: 'T', baseQ: 40 }],
+        }),
+      ],
+      alternateColumns: [
+        {
+          pos: 10_050,
+          kind: 'sub',
+          length: 1,
+          refBase: 'A',
+          readBase: 'T',
+          coveringReadCount: 30,
+          supportingReadCount: 15,
+          weightedDepth: 30,
+          weightedSupport: 15,
+          weightedFraction: 0.5,
+        },
+      ],
+      readSource: {
+        truncated: false,
+        windowStartBp: 0,
+        windowEndBp: 100_000,
+        sourceGenerationKey: 'gen-mm',
+      },
+    };
+    try {
+      paintCommittedReadFront(
+        r,
+        paintArgsZoom(c, data, 2.6 / 150, { start: 0, end: 65_000 }, 1_126, 200)
+      );
+      const diag = r.getDiagnostics(c)!;
+      expect(diag.renderedReadRowsAlpha).toBe(1);
+      expect(diag.readDifferenceLayerVisible).toBe(true);
+      expect(diag.readDifferenceMarkCount).toBeGreaterThan(0);
+    } finally {
+      r.unmount(c);
+    }
+  });
 });

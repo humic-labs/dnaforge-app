@@ -303,6 +303,18 @@ export class PortablePreparedReferenceViewAuthorityV1 {
     string,
     Promise<PortablePreparedReferenceSceneAdmissionWorkerResultV1>
   >();
+  readonly #resealedSceneManifestCache = new Map<
+    string,
+    {
+      readonly mtimeMs: number;
+      readonly size: number;
+      readonly value: LocallyResealedPortableSceneManifest;
+    }
+  >();
+  readonly #resealedSceneManifestInFlight = new Map<
+    string,
+    Promise<LocallyResealedPortableSceneManifest | null>
+  >();
   readonly #admitScene: (
     job: PortablePreparedReferenceSceneAdmissionWorkerJobV1
   ) => Promise<PortablePreparedReferenceSceneAdmissionWorkerResultV1>;
@@ -1174,13 +1186,57 @@ export class PortablePreparedReferenceViewAuthorityV1 {
     const scenePath = admission.hydration.objectPaths.get(entry.scenePayloadObjectId);
     if (!manifestPath || !scenePath) return null;
     try {
-      const localScene = await readLocallyResealedPortableSceneManifest({
+      const legacyLayerIdentityContract =
+        admission.definition.preparedBundle?.legacyLayerIdentityContract;
+      const manifestStat = await stat(manifestPath);
+      const cacheKey = [
         manifestPath,
-        request: input,
-        entry,
-        legacyLayerIdentityContract:
-          admission.definition.preparedBundle?.legacyLayerIdentityContract,
-      });
+        entry.sceneContractSha256,
+        entry.scenePayloadSha256,
+        JSON.stringify(input.datasetContract),
+        JSON.stringify(input.scope),
+        JSON.stringify(input.artifact),
+        legacyLayerIdentityContract ?? '',
+      ].join('\0');
+      let localScene: LocallyResealedPortableSceneManifest | null = null;
+      const cached = this.#resealedSceneManifestCache.get(cacheKey);
+      if (cached && cached.mtimeMs === manifestStat.mtimeMs && cached.size === manifestStat.size) {
+        this.#resealedSceneManifestCache.delete(cacheKey);
+        this.#resealedSceneManifestCache.set(cacheKey, cached);
+        localScene = cached.value;
+      } else {
+        const inFlightKey = `${cacheKey}\0${manifestStat.mtimeMs}\0${manifestStat.size}`;
+        let load = this.#resealedSceneManifestInFlight.get(inFlightKey);
+        if (!load) {
+          load = readLocallyResealedPortableSceneManifest({
+            manifestPath,
+            request: input,
+            entry,
+            legacyLayerIdentityContract,
+          }).then((loaded) => {
+            if (loaded) {
+              if (this.#resealedSceneManifestCache.size >= 8) {
+                const oldest = this.#resealedSceneManifestCache.keys().next().value;
+                if (oldest !== undefined) this.#resealedSceneManifestCache.delete(oldest);
+              }
+              this.#resealedSceneManifestCache.set(cacheKey, {
+                mtimeMs: manifestStat.mtimeMs,
+                size: manifestStat.size,
+                value: loaded,
+              });
+            }
+            return loaded;
+          });
+          this.#resealedSceneManifestInFlight.set(inFlightKey, load);
+        }
+        try {
+          localScene = await load;
+        } finally {
+          if (this.#resealedSceneManifestInFlight.get(inFlightKey) === load) {
+            this.#resealedSceneManifestInFlight.delete(inFlightKey);
+          }
+        }
+      }
       if (!localScene) return null;
       const authorizedPayloadRealPath = await realpath(scenePath);
       const payloadStat = await stat(authorizedPayloadRealPath);
@@ -1194,6 +1250,8 @@ export class PortablePreparedReferenceViewAuthorityV1 {
   clearForTest(): void {
     this.#admissions.clear();
     this.#sceneAdmissionTasks.clear();
+    this.#resealedSceneManifestCache.clear();
+    this.#resealedSceneManifestInFlight.clear();
   }
 }
 

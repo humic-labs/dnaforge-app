@@ -264,9 +264,6 @@ const READ_ROWS_ASSIGN_WORK_BUDGET_MS = 1.25;
 const READ_ROWS_URGENT_ASSIGN_WORK_BUDGET_MS = 2;
 const READ_ROWS_SETTLED_WORK_BUDGET_MS = 4;
 const READ_ROWS_SETTLED_AFTER_MS = 50;
-const READ_DIFFERENCE_RAIL_HANDOFF_START_PX_PER_BP = 0.25;
-const READ_DIFFERENCE_RAIL_HANDOFF_END_PX_PER_BP = 0.5;
-const READ_DIFFERENCE_PREP_START_PX_PER_BP = READ_DIFFERENCE_RAIL_HANDOFF_START_PX_PER_BP * 0.75;
 const READ_ROWS_RETAIN_RECORDS_PER_FRAME = 2_048;
 const READ_ROWS_BUILD_RECORDS_PER_FRAME = 16_384;
 const FIRST_STATIC_MESH_BATCH_SIZE = 4;
@@ -637,7 +634,6 @@ interface ContainerState {
   experimentalHybridHistogramLoadingPhase: number;
   experimentalHybridHistogramLoadingAnimation: PileupHistogramLoadingAnimation;
   readDifferenceLayer: PileupReadDifferenceLayer;
-  pendingDifferencePrep: PileupReadDifferencePreparation | null;
   coverageStartBp: number;
   coverageMaxDepth: number;
   coverageSignalNonzeroBinCount: number;
@@ -2074,7 +2070,6 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
       experimentalHybridHistogramLoadingPhase: 0,
       experimentalHybridHistogramLoadingAnimation: DEFAULT_HISTOGRAM_LOADING_ANIMATION,
       readDifferenceLayer: new PileupReadDifferenceLayer(container),
-      pendingDifferencePrep: null,
       coverageStartBp: 0,
       coverageMaxDepth: 0,
       coverageSignalNonzeroBinCount: 0,
@@ -3145,7 +3140,6 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
     if (!field) return;
 
     state.readDifferenceLayer.clear();
-    state.pendingDifferencePrep = null;
     state.loadedStartBp = startBp;
     state.loadedEndBp = endBp;
     state.collapsedPileupField = field;
@@ -4304,67 +4298,13 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
     const renderedAggregateAlpha = renderedDensityAlpha;
     state.readDisplayMode = this.resolveReadDisplayMode(renderedReadAlpha, renderedAggregateAlpha);
     const mutationRailColumns = data?.alternateColumns ?? [];
-    const railOwnsOverviewMutations = _tileEngineAuthority;
-    const differenceZoomAlpha = railOwnsOverviewMutations
-      ? clamp01(
-          (args.pathMapper.pixelsPerBp - READ_DIFFERENCE_RAIL_HANDOFF_START_PX_PER_BP) /
-            (READ_DIFFERENCE_RAIL_HANDOFF_END_PX_PER_BP -
-              READ_DIFFERENCE_RAIL_HANDOFF_START_PX_PER_BP)
-        )
-      : 1;
-    const differenceLayerAlpha = renderedExactAlpha * differenceZoomAlpha;
-    const needPreparedDifferences =
-      state.rows !== null &&
-      state.rowsMeshRecordsRef !== null &&
-      state.rowsMeshRowsRef !== null &&
-      state.rowsMeshRecordsRef.length > 0 &&
-      state.rowsMeshBuildJob?.difference == null &&
-      (!railOwnsOverviewMutations ||
-        args.pathMapper.pixelsPerBp >= READ_DIFFERENCE_PREP_START_PX_PER_BP);
-    if (
-      needPreparedDifferences &&
-      !state.readDifferenceLayer.matches(
-        state.rowsMeshRecordsRef!,
-        state.rowsMeshRowsRef!,
-        effectiveRowHeightPx
-      )
-    ) {
-      if (
-        state.pendingDifferencePrep === null ||
-        state.pendingDifferencePrep.records !== state.rowsMeshRecordsRef ||
-        state.pendingDifferencePrep.rows !== state.rowsMeshRowsRef ||
-        state.pendingDifferencePrep.rowHeightPx !== effectiveRowHeightPx
-      ) {
-        state.pendingDifferencePrep = state.readDifferenceLayer.beginPreparation({
-          records: state.rowsMeshRecordsRef!,
-          rows: state.rowsMeshRowsRef!,
-          rowHeightPx: effectiveRowHeightPx,
-        });
-      }
-      const finishStatic =
-        !_tileEngineAuthority &&
-        state.rowsMeshRecordsRef!.length <= READ_ROWS_URGENT_BUILD_RECORDS_PER_FRAME;
-      state.readDifferenceLayer.advancePreparation(
-        state.pendingDifferencePrep,
-        READ_ROWS_URGENT_BUILD_RECORDS_PER_FRAME,
-        finishStatic ? undefined : { workBudgetMs: 2 }
-      );
-      if (state.readDifferenceLayer.isPreparationComplete(state.pendingDifferencePrep)) {
-        state.readDifferenceLayer.commitPreparation(state.pendingDifferencePrep);
-        state.pendingDifferencePrep = null;
-      }
-    } else if (!needPreparedDifferences && state.pendingDifferencePrep !== null) {
-      state.pendingDifferencePrep = null;
-    }
     state.readDifferenceLayer.paint({
       records: state.rows ? state.rowsMeshRecordsRef : null,
       rows: state.rows ? state.rowsMeshRowsRef : null,
       rowHeightPx: effectiveRowHeightPx,
       readRowsTopPx,
-      exactRowsVisible:
-        (state.readDisplayMode === 'reads' || state.readDisplayMode === 'blend') &&
-        differenceLayerAlpha > READ_LOD_MESH_VISIBLE_ALPHA_EPSILON,
-      layerAlpha: differenceLayerAlpha,
+      exactRowsVisible: state.readDisplayMode === 'reads' || state.readDisplayMode === 'blend',
+      layerAlpha: renderedExactAlpha,
       args,
     });
     const mutationRailOpacity = Math.max(lod.zoomReadAlpha, lod.histogramMorph * 0.85);
@@ -5032,14 +4972,6 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
         assignment.recordStats.earliestEndBp > meshStart &&
         assignment.recordStats.latestStartBp < meshEnd;
       const countedRecords = allRecordsOverlap ? records.length : 0;
-      const deferDifferences = Boolean(
-        input.tileEngineAuthority &&
-        (args.data?.alternateColumns?.length ?? 0) > 0 &&
-        args.pathMapper.pixelsPerBp < READ_DIFFERENCE_PREP_START_PX_PER_BP
-      );
-      if (!deferDifferences) {
-        state.pendingDifferencePrep = null;
-      }
       state.rowsMeshBuildJob = {
         input,
         visibleAdmission: state.cachedReadVisibleAdmission,
@@ -5060,13 +4992,11 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
         collapsedPileupField: state.collapsedPileupField,
         readHitIndex: assignment.readHitIndex,
         sourceGenerationKey: state.readSourceGenerationKey,
-        difference: deferDifferences
-          ? null
-          : state.readDifferenceLayer.beginPreparation({
-              records,
-              rows,
-              rowHeightPx: state.effectiveRowHeightPx,
-            }),
+        difference: state.readDifferenceLayer.beginPreparation({
+          records,
+          rows,
+          rowHeightPx: state.effectiveRowHeightPx,
+        }),
         job: null,
       };
     }
@@ -5317,7 +5247,6 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
     state.rowsMeshHiddenReadCount = active.hiddenReadCount;
     state.rowsMeshCollapsedPileupField = active.collapsedPileupField;
     state.readRowHeightField = active.rowHeightField;
-    state.pendingDifferencePrep = null;
     if (active.difference !== null) {
       state.readDifferenceLayer.commitPreparation(active.difference);
     } else {
@@ -5332,7 +5261,6 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
 
   private retireFrontToBack(state: ContainerState): void {
     state.readDifferenceLayer.clear();
-    state.pendingDifferencePrep = null;
     const back = state.rowsBack;
     if (back.mesh) this.destroyBarMesh(back.mesh);
     back.mesh = state.rows;
@@ -6999,7 +6927,6 @@ export class PixiPileupTrackRenderer implements PixiLinearTrackRenderer<PileupTr
     if (bar) this.destroyBarMesh(bar);
     if (which === 'rows') {
       state.readDifferenceLayer.clear();
-      state.pendingDifferencePrep = null;
       state.rows = null;
       state.rowsMeshStartBp = 0;
       state.rowsMeshEndBp = 0;

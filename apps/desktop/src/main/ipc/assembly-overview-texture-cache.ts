@@ -161,6 +161,68 @@ const defaultRename: NonNullable<AssemblyTextureCacheDeps['renameImpl']> = (from
 const defaultUnlink: NonNullable<AssemblyTextureCacheDeps['unlinkImpl']> = (path) => unlink(path);
 const defaultReaddir: NonNullable<AssemblyTextureCacheDeps['readdirImpl']> = (d) => readdir(d);
 const defaultStatCacheFile: NonNullable<AssemblyTextureCacheDeps['statCacheFile']> = (p) => stat(p);
+const PARSED_ANNOTATION_SCENE_MANIFEST_CACHE_MAX = 4;
+const parsedAnnotationSceneManifestCache = new Map<
+  string,
+  {
+    readonly mtimeMs: number;
+    readonly size: number;
+    readonly diskManifest: AssemblyAnnotationSceneDiskManifestV6;
+    rangeCatalogValidated: boolean;
+  }
+>();
+const parsedAnnotationSceneManifestInFlight = new Map<
+  string,
+  Promise<{
+    readonly mtimeMs: number;
+    readonly size: number;
+    readonly diskManifest: AssemblyAnnotationSceneDiskManifestV6;
+    rangeCatalogValidated: boolean;
+  }>
+>();
+
+async function readCachedAnnotationSceneDiskManifest(manifestPath: string): Promise<{
+  readonly mtimeMs: number;
+  readonly size: number;
+  readonly diskManifest: AssemblyAnnotationSceneDiskManifestV6;
+  rangeCatalogValidated: boolean;
+}> {
+  const fileStat = await stat(manifestPath);
+  const cached = parsedAnnotationSceneManifestCache.get(manifestPath);
+  if (cached && cached.mtimeMs === fileStat.mtimeMs && cached.size === fileStat.size) {
+    parsedAnnotationSceneManifestCache.delete(manifestPath);
+    parsedAnnotationSceneManifestCache.set(manifestPath, cached);
+    return cached;
+  }
+  const inFlightKey = `${manifestPath}\0${fileStat.mtimeMs}\0${fileStat.size}`;
+  const existing = parsedAnnotationSceneManifestInFlight.get(inFlightKey);
+  if (existing) return existing;
+  const load = (async () => {
+    const diskManifest = JSON.parse(
+      (await defaultRead(manifestPath)).toString('utf-8')
+    ) as AssemblyAnnotationSceneDiskManifestV6;
+    const entry = {
+      mtimeMs: fileStat.mtimeMs,
+      size: fileStat.size,
+      diskManifest,
+      rangeCatalogValidated: false,
+    };
+    if (parsedAnnotationSceneManifestCache.size >= PARSED_ANNOTATION_SCENE_MANIFEST_CACHE_MAX) {
+      const oldest = parsedAnnotationSceneManifestCache.keys().next().value;
+      if (oldest !== undefined) parsedAnnotationSceneManifestCache.delete(oldest);
+    }
+    parsedAnnotationSceneManifestCache.set(manifestPath, entry);
+    return entry;
+  })();
+  parsedAnnotationSceneManifestInFlight.set(inFlightKey, load);
+  try {
+    return await load;
+  } finally {
+    if (parsedAnnotationSceneManifestInFlight.get(inFlightKey) === load) {
+      parsedAnnotationSceneManifestInFlight.delete(inFlightKey);
+    }
+  }
+}
 const defaultMkdir: NonNullable<AssemblyTextureCacheDeps['mkdirImpl']> = async (d) => {
   await mkdir(d, { recursive: true });
 };
@@ -1477,18 +1539,21 @@ export async function readAssemblyAnnotationSceneCacheIndex(
       sourceBuildFingerprint: compilerContractFingerprint,
     };
     try {
-      const diskManifest = JSON.parse(
-        (
-          await readFn(
-            annotationSceneManifestPath(
-              input.workspaceRoot,
-              input.assemblyId,
-              fingerprint,
-              companionKey
-            )
-          )
-        ).toString('utf-8')
-      ) as AssemblyAnnotationSceneDiskManifestV6;
+      const manifestPath = annotationSceneManifestPath(
+        input.workspaceRoot,
+        input.assemblyId,
+        fingerprint,
+        companionKey
+      );
+      const cachedManifestEntry =
+        !deps.readFileImpl && !deps.statCacheFile
+          ? await readCachedAnnotationSceneDiskManifest(manifestPath)
+          : null;
+      const diskManifest = cachedManifestEntry
+        ? cachedManifestEntry.diskManifest
+        : (JSON.parse(
+            (await readFn(manifestPath)).toString('utf-8')
+          ) as AssemblyAnnotationSceneDiskManifestV6);
       const payloadSha256 = diskManifest.sceneManifest?.integrity?.payloadSha256;
       const expectedSceneFile =
         typeof payloadSha256 === 'string' && /^[0-9a-f]{64}$/.test(payloadSha256)
@@ -1528,11 +1593,12 @@ export async function readAssemblyAnnotationSceneCacheIndex(
         }
         continue;
       }
-      if (diskManifest.detailRangeCatalog) {
+      if (diskManifest.detailRangeCatalog && !cachedManifestEntry?.rangeCatalogValidated) {
         assertPartitionedTranscriptSceneRangeCatalogV1(
           diskManifest.detailRangeCatalog,
           diskManifest.sceneManifest
         );
+        if (cachedManifestEntry) cachedManifestEntry.rangeCatalogValidated = true;
       }
 
       const scenePath = annotationScenePath(

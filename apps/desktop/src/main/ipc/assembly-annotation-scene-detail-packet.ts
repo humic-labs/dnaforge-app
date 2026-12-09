@@ -55,6 +55,7 @@ export interface AssemblyAnnotationSceneDetailPacketDepsV1 {
   readonly readRoleSidecar?: (
     index: AssemblyAnnotationRoleSidecarCacheIndexV1
   ) => Promise<PartitionedTranscriptSceneRoleSidecarV1 | null>;
+  readonly includeSourceAnnotationAliases?: boolean;
 }
 
 export async function readAssemblyAnnotationSceneDetailPacketV1(
@@ -102,6 +103,7 @@ export async function readAssemblyAnnotationSceneDetailPacketV1(
         ? (range) => deps.readRange!(indexed.scenePath, range)
         : (range) => readFileRange(handle!, range),
       payloadSha256: sha256BoundedNodeV1,
+      includeSourceAnnotationAliases: deps.includeSourceAnnotationAliases,
     });
   } finally {
     await handle?.close();

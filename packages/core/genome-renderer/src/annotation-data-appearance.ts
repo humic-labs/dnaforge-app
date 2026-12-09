@@ -48,12 +48,13 @@ export function annotationAliasesForSceneV1(
 }
 
 function isInvalidAliasString(alias: unknown): boolean {
-  if (typeof alias !== 'string' || alias.length === 0) return true;
-  for (let i = 0; i < alias.length; i += 1) {
-    const code = alias.charCodeAt(i);
-    if (code === 0 || code === 10 || code === 13) return true;
-  }
-  return false;
+  return (
+    typeof alias !== 'string' ||
+    alias.length === 0 ||
+    alias.includes('\0') ||
+    alias.includes('\n') ||
+    alias.includes('\r')
+  );
 }
 
 function aliasesHaveDuplicates(aliases: readonly string[], scratch: Set<string>): boolean {

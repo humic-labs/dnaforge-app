@@ -169,6 +169,26 @@ interface LoadedMode {
 
 const SHA256 = /^[0-9a-f]{64}$/;
 const U32_BYTES = Uint32Array.BYTES_PER_ELEMENT;
+const aliasLookupByTable = new WeakMap<
+  readonly SourceAnnotationAliasesV1[],
+  ReadonlyMap<number, SourceAnnotationAliasesV1>
+>();
+
+function aliasLookupForTable(
+  table: readonly SourceAnnotationAliasesV1[]
+): ReadonlyMap<number, SourceAnnotationAliasesV1> {
+  let lookup = aliasLookupByTable.get(table);
+  if (!lookup) {
+    const built = new Map<number, SourceAnnotationAliasesV1>();
+    for (let i = 0; i < table.length; i += 1) {
+      const entry = table[i]!;
+      built.set(entry.featureIndex, entry);
+    }
+    aliasLookupByTable.set(table, built);
+    lookup = built;
+  }
+  return lookup;
+}
 
 export function planPartitionedTranscriptSceneDetailPartitionsV1(
   catalog: PartitionedTranscriptSceneRangeCatalogV1,
@@ -237,6 +257,7 @@ export async function packPartitionedTranscriptSceneDetailPacketV1(input: {
   readonly endBp: number;
   readonly readRange: PartitionedTranscriptSceneRangeReaderV1;
   readonly payloadSha256: PartitionedTranscriptSceneBinarySha256V4;
+  readonly includeSourceAnnotationAliases?: boolean;
 }): Promise<PackedPartitionedTranscriptSceneDetailPacketV1> {
   assertPartitionedTranscriptSceneRangeCatalogV1(input.rangeCatalog, input.sourceManifest);
   const selectedPartitionIndices = planPartitionedTranscriptSceneDetailPartitionsV1(
@@ -350,29 +371,34 @@ export async function packPartitionedTranscriptSceneDetailPacketV1(input: {
   if (!SHA256.test(payloadDigest)) {
     throw new Error('partitioned transcript detail packet hash is invalid');
   }
-  const activeAliasFeatureIndices = input.sourceManifest.sourceAnnotationAliases
-    ? new Set(interactionPrimitiveCsr.activeFeatureIndices)
-    : null;
+  let slicedAliases: readonly SourceAnnotationAliasesV1[] | undefined;
+  if (
+    input.includeSourceAnnotationAliases !== false &&
+    input.sourceManifest.sourceAnnotationAliases
+  ) {
+    const lookup = aliasLookupForTable(input.sourceManifest.sourceAnnotationAliases);
+    const active = interactionPrimitiveCsr.activeFeatureIndices;
+    const collected: SourceAnnotationAliasesV1[] = [];
+    for (let i = 0; i < active.length; i += 1) {
+      const entry = lookup.get(active[i]!);
+      if (entry) {
+        collected.push(
+          Object.freeze({
+            featureIndex: entry.featureIndex,
+            aliases: Object.freeze([...entry.aliases]),
+          })
+        );
+      }
+    }
+    slicedAliases = Object.freeze(collected);
+  }
   const manifest: PartitionedTranscriptSceneDetailPacketManifestV1 = Object.freeze({
     schema: PARTITIONED_TRANSCRIPT_SCENE_DETAIL_PACKET_V1,
     sourceScene: input.rangeCatalog.sourceScene,
     assemblyLengthBp: input.sourceManifest.assemblyContract.assemblyLengthBp,
     featureCount: input.sourceManifest.featureCount,
     sourcePrimitiveCount: input.sourceManifest.sourcePrimitiveCount,
-    ...(input.sourceManifest.sourceAnnotationAliases
-      ? {
-          sourceAnnotationAliases: Object.freeze(
-            input.sourceManifest.sourceAnnotationAliases
-              .filter((entry) => activeAliasFeatureIndices!.has(entry.featureIndex))
-              .map((entry) =>
-                Object.freeze({
-                  featureIndex: entry.featureIndex,
-                  aliases: Object.freeze([...entry.aliases]),
-                })
-              )
-          ),
-        }
-      : {}),
+    ...(slicedAliases ? { sourceAnnotationAliases: slicedAliases } : {}),
     families: Object.freeze(structuredClone(input.sourceManifest.families)),
     partitionSpanBp: input.rangeCatalog.partitionSpanBp,
     maxPrimitiveSpanBp: input.rangeCatalog.maxPrimitiveSpanBp,
