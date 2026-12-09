@@ -65,6 +65,14 @@ A test that stays in the repository follows these rules:
    behavior, and remove tests the new one makes redundant.
 7. A new full-app (Electron end-to-end) test needs a reason, in the pull request
    description, that no lower layer can catch the bug.
+8. Never use synthetic scroll or wheel calls (`new WheelEvent`, CDP
+   `Input.dispatchMouseEvent` with `type: 'mouseWheel'`, or `page.mouse.wheel`)
+   in E2E tests, performance probes, or verification scripts. Synthetic DOM
+   `WheelEvent` construction belongs only in pure unit tests covering isolated
+   event-handler logic; trackpad, scroll, and zoom verification must use genuine
+   macOS AppKit `NSEvent` input (`e2e/electron/fixtures/native-wheel-input.mm`)
+   or real trackpad captures with compositor presentation traces. Enforced by
+   `scripts/guard-no-synthetic-scroll.mjs`.
 
 ## CI on pull requests
 
@@ -75,15 +83,15 @@ enable GitHub Actions in your own fork.
 
 Required checks must pass before a maintainer adds the change to the merge
 queue. The queue runs them again against the latest `dev` and squash-merges the
-change, keeping each commit message and its sign-off. Local test
-results help assess a contribution; they do not replace those checks. Workflow
-permission is separate from an approving pull-request review.
+change, keeping each commit message and its sign-off. Local test results help
+assess a contribution; they do not replace those checks. Workflow permission is
+separate from an approving pull-request review.
 
 Keep work in draft until the complete feature and its acceptance are ready. The
 [public merge policy](docs/ci/merge-policy.md) defines the fast development
-checks and the broader qualification required for release promotion.
-Maintainers use the same public commands and tests;
-contributors need no private tracker or release credentials.
+checks and the broader qualification required for release promotion. Maintainers
+use the same public commands and tests; contributors need no private tracker or
+release credentials.
 
 For another contribution, fetch `upstream` again and start a new branch from
 `upstream/dev`. Keep unrelated changes in separate pull requests.

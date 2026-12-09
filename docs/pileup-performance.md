@@ -63,9 +63,13 @@ those widths imply the correct presentation on every canvas.
 
 The default `portable-dense` profile measures a fresh saved view of a prepared
 synthetic source. It covers loading, completeness, JavaScript scheduling and
-retained resources. It does not claim whole-genome loading or physical display
-smoothness. Animation callbacks alone cannot establish that a frame reached the
-display.
+retained resources. It does not claim whole-genome loading, real trackpad or
+scroll behavior, or physical display smoothness. Animation callbacks and
+synthetic CDP `mouseWheel` calls cannot establish real trackpad feel or that a
+frame reached the display; new verification, performance, and E2E scripts must
+use genuine macOS AppKit `NSEvent` input
+(`e2e/electron/fixtures/native-wheel-input.mm`) instead of synthetic wheel
+dispatch (enforced by `scripts/guard-no-synthetic-scroll.mjs`).
 
 The genome renderer requires WebGL and does not fall back to WebGPU or canvas.
 The journey, checks and timing limits stay the same. Hosted CI covers the
