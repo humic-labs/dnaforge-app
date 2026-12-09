@@ -24,6 +24,9 @@ vi.mock('./share-links', () => ({ shareLinksFeature: { id: 'share-links' } }));
 vi.mock('./html-viewer-documents', () => ({
   htmlViewerDocumentsFeature: { id: 'html-viewer-documents' },
 }));
+vi.mock('./tabular-files', () => ({
+  tabularFilesFeature: { id: 'tabular-files' },
+}));
 vi.mock('./native-documents', () => ({ nativeDocuments: {} }));
 vi.mock('./administration', () => ({ administrationFeature: { id: 'administration' } }));
 vi.mock('./agent-tools-bridge', () => ({ agentToolsBridge: {} }));
@@ -119,6 +122,7 @@ describe('main feature lifecycle', () => {
       'remote-hosts',
       'third-party-notices',
       'html-viewer-documents',
+      'tabular-files',
       'external-agent-tools',
       'reference-assets',
       'entity-navigation',

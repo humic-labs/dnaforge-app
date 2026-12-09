@@ -26,6 +26,9 @@ vi.mock('./third-party-notices', () => ({
 vi.mock('./html-viewer-documents', () => ({
   htmlViewerDocumentsFeature: { id: 'html-viewer-documents' },
 }));
+vi.mock('./tabular-files', () => ({
+  tabularFilesFeature: { id: 'tabular-files' },
+}));
 vi.mock('./remote-hosts', () => ({ remoteHostsFeature: { id: 'remote-hosts' } }));
 vi.mock('./reference-assets', () => ({ referenceAssetsFeature: { id: 'reference-assets' } }));
 vi.mock('./external-agent-tools', () => ({
