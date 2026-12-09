@@ -6,17 +6,7 @@ import { useMenu, type MenuCloseReason } from '@waypoint/ui-components';
 
 let rectSpy: ReturnType<typeof vi.spyOn> | undefined;
 beforeEach(() => {
-  rectSpy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
-    top: 400,
-    bottom: 420,
-    left: 100,
-    right: 200,
-    width: 100,
-    height: 20,
-    x: 100,
-    y: 400,
-    toJSON: () => ({}),
-  } as DOMRect);
+  rectSpy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(100, 400, 100, 20));
 });
 afterEach(() => rectSpy?.mockRestore());
 
@@ -65,17 +55,7 @@ describe('PortalMenu', () => {
       const menuTop = Number.parseFloat(screen.queryByTestId('menu')?.style.top ?? '400');
       const top = surface ? menuTop : option ? menuTop + inset : 400;
       const height = surface ? 160 : 28;
-      return {
-        top,
-        bottom: top + height,
-        left: 100,
-        right: 200,
-        width: 100,
-        height,
-        x: 100,
-        y: top,
-        toJSON: () => ({}),
-      } as DOMRect;
+      return new DOMRect(100, top, 100, height);
     });
     render(<Harness placement="submenu" />);
     fireEvent.click(screen.getByTestId('trigger'));
@@ -96,17 +76,7 @@ describe('PortalMenu', () => {
     expect(screen.getByTestId('menu').style.bottom).not.toBe('');
   });
   it('keeps a below-field menu below when space is limited and bounds its height', () => {
-    rectSpy?.mockReturnValue({
-      top: 620,
-      bottom: 660,
-      left: 100,
-      right: 200,
-      width: 100,
-      height: 40,
-      x: 100,
-      y: 620,
-      toJSON: () => ({}),
-    } as DOMRect);
+    rectSpy?.mockReturnValue(new DOMRect(100, 620, 100, 40));
     render(<Harness preferredSide="bottom" allowFlip={false} />);
     fireEvent.click(screen.getByTestId('trigger'));
     const menu = screen.getByTestId('menu');
@@ -128,28 +98,8 @@ describe('PortalMenu', () => {
     rectSpy?.mockImplementation(function (this: HTMLElement) {
       const wide = this.getAttribute?.('role') === 'listbox';
       return wide
-        ? ({
-            top: 200,
-            bottom: 440,
-            left: -210,
-            right: 110,
-            width: 320,
-            height: 240,
-            x: -210,
-            y: 200,
-            toJSON: () => ({}),
-          } as DOMRect)
-        : ({
-            top: 500,
-            bottom: 520,
-            left: 10,
-            right: 110,
-            width: 100,
-            height: 20,
-            x: 10,
-            y: 500,
-            toJSON: () => ({}),
-          } as DOMRect);
+        ? new DOMRect(-210, 200, 320, 240)
+        : new DOMRect(10, 500, 100, 20);
     });
     render(<Harness />);
     fireEvent.click(screen.getByTestId('trigger'));
@@ -186,17 +136,7 @@ describe('PortalMenu', () => {
     fireEvent.click(screen.getByTestId('trigger'));
     expect(screen.getByTestId('menu')).toBeInTheDocument();
 
-    rectSpy?.mockReturnValue({
-      top: 0,
-      bottom: 0,
-      left: 0,
-      right: 0,
-      width: 0,
-      height: 0,
-      x: 0,
-      y: 0,
-      toJSON: () => ({}),
-    } as DOMRect);
+    rectSpy?.mockReturnValue(new DOMRect(0, 0, 0, 0));
     act(() => {
       window.dispatchEvent(new Event('resize'));
       window.dispatchEvent(new Event('scroll'));
@@ -210,29 +150,9 @@ describe('PortalMenu', () => {
     Object.defineProperty(window, 'innerHeight', { configurable: true, value: 600 });
     rectSpy?.mockImplementation(function (this: HTMLElement) {
       if (this.getAttribute?.('data-testid') === 'menu') {
-        return {
-          top: 400,
-          bottom: 660,
-          left: 720,
-          right: 976,
-          width: 256,
-          height: 260,
-          x: 720,
-          y: 400,
-          toJSON: () => ({}),
-        } as DOMRect;
+        return new DOMRect(720, 400, 256, 260);
       }
-      return {
-        top: 400,
-        bottom: 430,
-        left: 980,
-        right: 1000,
-        width: 20,
-        height: 30,
-        x: 980,
-        y: 400,
-        toJSON: () => ({}),
-      } as DOMRect;
+      return new DOMRect(980, 400, 20, 30);
     });
 
     render(<Harness placement="submenu" />);
