@@ -830,10 +830,6 @@ export function TrackGutterHeader({
 
 const GUTTER_EDGE_PX = 3;
 
-function gutterGroupId(row?: GutterRow) {
-  return row?.kind === 'group' ? row.id : row?.groupId;
-}
-
 function RowHoverBar({ row }: { row: GutterRow }) {
   return (
     <span
@@ -1404,8 +1400,7 @@ export function TrackGutter({
         data-testid="track-gutter-row-container"
         className={aligned ? 'relative h-full' : 'flex h-full min-h-0 flex-col overflow-y-auto'}
       >
-        {scrollingRows.map(({ row, top, height }, index) => {
-          const groupId = gutterGroupId(row);
+        {scrollingRows.map(({ row, top, height }) => {
           const settingsExpanded = expandedDataRowId === row.id;
           const heightResizeHandle = heightResizeHandleFor(row);
           return (
@@ -1414,9 +1409,6 @@ export function TrackGutter({
               data-track-gutter-row
               data-track-row-kind={row.kind}
               data-track-group={row.groupId}
-              data-group-start={groupId && groupId !== gutterGroupId(scrollingRows[index - 1]?.row) ? '' : undefined}
-              data-group-end={groupId && groupId !== gutterGroupId(scrollingRows[index + 1]?.row) ? '' : undefined}
-              data-group-header-active={row.kind === 'group' && row.visibility?.checked !== false ? '' : undefined}
               data-track-reorderable={row.reorderable === true ? 'true' : 'false'}
               data-testid={`track-gutter-row-${row.id}`}
               data-renderer-band={row.band ? 'true' : 'false'}

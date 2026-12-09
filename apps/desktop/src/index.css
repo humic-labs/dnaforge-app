@@ -1552,34 +1552,3 @@ a[data-benchling-link-destination='external']::after {
   opacity: 1;
   pointer-events: auto;
 }
-
-.track-gutter-group,
-.track-gutter-member {
-  isolation: isolate;
-}
-
-:is(.track-gutter-group, .track-gutter-member)::before {
-  content: "";
-  position: absolute;
-  pointer-events: none;
-  z-index: -1;
-  inset: 0 4px;
-  border: 0 solid hsl(var(--color-fg-muted) / 0.32);
-  border-inline-width: 1px;
-}
-
-[data-group-start]::before {
-  border-top-width: 1px;
-  border-start-start-radius: 5px;
-  border-start-end-radius: 5px;
-}
-
-[data-group-end]::before {
-  border-bottom-width: 1px;
-  border-end-start-radius: 5px;
-  border-end-end-radius: 5px;
-}
-
-[data-group-header-active]::before {
-  background: linear-gradient(hsl(var(--color-fg) / 0.075) 0 32px, transparent 32px);
-}

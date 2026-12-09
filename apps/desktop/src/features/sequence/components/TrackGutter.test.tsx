@@ -656,11 +656,6 @@ describe('TrackGutter', () => {
     expect(screen.queryByRole('button', { name: 'Open settings for Clone 10' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Remove Forward' }));
     expect(onRemove).toHaveBeenCalledWith(first);
-    expect(screen.getByTestId('track-gutter-row-sample')).toHaveAttribute('data-group-start');
-    expect(screen.getByTestId('track-gutter-row-sample')).not.toHaveAttribute('data-group-end');
-    expect(screen.getByTestId('track-gutter-row-forward')).not.toHaveAttribute('data-group-end');
-    expect(screen.getByTestId('track-gutter-row-reverse')).toHaveAttribute('data-group-end');
-    expect(screen.getByTestId('track-gutter-row-single')).not.toHaveAttribute('data-group-start');
     expect(screen.getByTestId('track-gutter-row-forward')).toHaveClass('track-gutter-member');
     expect(screen.getByTestId('track-gutter-row-single')).not.toHaveClass('track-gutter-member');
   });
