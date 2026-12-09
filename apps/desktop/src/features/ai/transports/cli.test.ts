@@ -52,6 +52,18 @@ describe('CLI transcript accumulator', () => {
     expect(findReferenceId({ ok: false, details: { referenceId } })).toBeNull();
     expect(findReferenceId({ isError: true, structuredContent: { referenceId } })).toBeNull();
   });
+  it('keeps the latest assistant text per item and excludes activity from the answer', () => {
+    const transcript = createCliTranscriptAccumulator();
+    const assistantText = () =>
+      transcript.blocks.flatMap((block) => (block.type === 'assistant_text' ? [block.content] : []));
+    transcript.append(trace('running'));
+    transcript.append(toolTrace([]));
+    transcript.append(assistantTrace('old partial', 2));
+    transcript.append(assistantTrace('*[Paused]*', 3));
+    expect(assistantText()).toEqual(['*[Paused]*']);
+    transcript.append({ ...assistantTrace('new partial', 4), providerItemId: 'item-2' });
+    expect(assistantText()).toEqual(['*[Paused]*', 'new partial']);
+  });
   it('indexes provider items and updates them without duplicating blocks', () => {
     const accumulator = createCliTranscriptAccumulator();
     accumulator.append(trace('running'));
