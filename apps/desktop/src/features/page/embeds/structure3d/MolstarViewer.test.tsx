@@ -550,6 +550,24 @@ function applyTestSurfaceOverlay(
   );
 }
 
+const loadRepresentationApi = async () => ({
+  createStructureRepresentationParams: vi.fn(
+    (_plugin: unknown, _structureData: unknown, params: Record<string, unknown>) => params
+  ),
+  StateTransforms: {
+    Representation: { StructureRepresentation3D: 'StructureRepresentation3D' },
+  },
+});
+
+function hiddenRepresentation(ref: string) {
+  return {
+    ref,
+    payload: expect.objectContaining({
+      type: expect.objectContaining({ params: expect.objectContaining({ alpha: 0 }) }),
+    }),
+  };
+}
+
 describe('applyMolstarVisualsFromPlan', () => {
   it('does not expose raw MolStar diagnostic JSON as user-visible error text', () => {
     const rawDiagnostic =
@@ -860,30 +878,10 @@ describe('applyMolstarVisualsFromPlan', () => {
       chainColorPalette: [0x123456, 0xabcdef],
     });
 
-    expect(updates).toContainEqual({
-      ref: 'broad-polymer-cartoon',
-      payload: expect.objectContaining({
-        type: expect.objectContaining({ params: expect.objectContaining({ alpha: 0 }) }),
-      }),
-    });
-    expect(updates).toContainEqual({
-      ref: 'broad-context-cartoon',
-      payload: expect.objectContaining({
-        type: expect.objectContaining({ params: expect.objectContaining({ alpha: 0 }) }),
-      }),
-    });
-    expect(updates).toContainEqual({
-      ref: 'broad-query-cartoon',
-      payload: expect.objectContaining({
-        type: expect.objectContaining({ params: expect.objectContaining({ alpha: 0 }) }),
-      }),
-    });
-    expect(updates).toContainEqual({
-      ref: 'broad-focus-cartoon',
-      payload: expect.objectContaining({
-        type: expect.objectContaining({ params: expect.objectContaining({ alpha: 0 }) }),
-      }),
-    });
+    expect(updates).toContainEqual(hiddenRepresentation('broad-polymer-cartoon'));
+    expect(updates).toContainEqual(hiddenRepresentation('broad-context-cartoon'));
+    expect(updates).toContainEqual(hiddenRepresentation('broad-query-cartoon'));
+    expect(updates).toContainEqual(hiddenRepresentation('broad-focus-cartoon'));
     expect(updates).toContainEqual({
       ref: 'detail-context-cartoon',
       payload: expect.objectContaining({
@@ -894,12 +892,7 @@ describe('applyMolstarVisualsFromPlan', () => {
         colorTheme: { name: 'chain-id', params: contextChainPaletteParams() },
       }),
     });
-    expect(updates).toContainEqual({
-      ref: 'detail-atpg-cartoon',
-      payload: expect.objectContaining({
-        type: expect.objectContaining({ params: expect.objectContaining({ alpha: 0 }) }),
-      }),
-    });
+    expect(updates).toContainEqual(hiddenRepresentation('detail-atpg-cartoon'));
     expect(updates).toContainEqual({
       ref: 'detail-atpc-cartoon',
       payload: expect.objectContaining({
@@ -944,24 +937,9 @@ describe('applyMolstarVisualsFromPlan', () => {
       ],
     });
 
-    expect(updates).toContainEqual({
-      ref: 'broad-context-cartoon',
-      payload: expect.objectContaining({
-        type: expect.objectContaining({ params: expect.objectContaining({ alpha: 0 }) }),
-      }),
-    });
-    expect(updates).toContainEqual({
-      ref: 'broad-query-cartoon',
-      payload: expect.objectContaining({
-        type: expect.objectContaining({ params: expect.objectContaining({ alpha: 0 }) }),
-      }),
-    });
-    expect(updates).toContainEqual({
-      ref: 'detail-context-cartoon',
-      payload: expect.objectContaining({
-        type: expect.objectContaining({ params: expect.objectContaining({ alpha: 0 }) }),
-      }),
-    });
+    expect(updates).toContainEqual(hiddenRepresentation('broad-context-cartoon'));
+    expect(updates).toContainEqual(hiddenRepresentation('broad-query-cartoon'));
+    expect(updates).toContainEqual(hiddenRepresentation('detail-context-cartoon'));
     expect(updates).toContainEqual({
       ref: 'detail-g-cartoon',
       payload: expect.objectContaining({
@@ -972,18 +950,8 @@ describe('applyMolstarVisualsFromPlan', () => {
         colorTheme: { name: 'uniform', params: { value: 0xff00a8, saturation: 0, lightness: 0 } },
       }),
     });
-    expect(updates).toContainEqual({
-      ref: 'context-g-cartoon',
-      payload: expect.objectContaining({
-        type: expect.objectContaining({ params: expect.objectContaining({ alpha: 0 }) }),
-      }),
-    });
-    expect(updates).toContainEqual({
-      ref: 'detail-a-cartoon',
-      payload: expect.objectContaining({
-        type: expect.objectContaining({ params: expect.objectContaining({ alpha: 0 }) }),
-      }),
-    });
+    expect(updates).toContainEqual(hiddenRepresentation('context-g-cartoon'));
+    expect(updates).toContainEqual(hiddenRepresentation('detail-a-cartoon'));
     expect(updates).toContainEqual({
       ref: 'context-a-cartoon',
       payload: expect.objectContaining({
@@ -1131,12 +1099,7 @@ describe('applyMolstarVisualsFromPlan', () => {
       ],
     });
 
-    expect(updates).toContainEqual({
-      ref: 'detail-b-cartoon',
-      payload: expect.objectContaining({
-        type: expect.objectContaining({ params: expect.objectContaining({ alpha: 0 }) }),
-      }),
-    });
+    expect(updates).toContainEqual(hiddenRepresentation('detail-b-cartoon'));
     expect(updates).toContainEqual({
       ref: 'detail-a-cartoon',
       payload: expect.objectContaining({
@@ -1305,14 +1268,7 @@ describe('surface overlay render-plan application', () => {
     const refs = await applyTestSurfaceOverlay(plugin, true, {
       typeParams: { alpha: 0.2, quality: 'auto' },
       chainColorPalette: [0x123456, 0xabcdef],
-      loadRepresentationApi: async () => ({
-        createStructureRepresentationParams: vi.fn(
-          (_plugin: unknown, _structureData: unknown, params: Record<string, unknown>) => params
-        ),
-        StateTransforms: {
-          Representation: { StructureRepresentation3D: 'StructureRepresentation3D' },
-        },
-      }),
+      loadRepresentationApi,
     });
 
     expect(refs).toEqual([
@@ -1381,14 +1337,7 @@ describe('surface overlay render-plan application', () => {
       colorMode: 'context-muted',
       chainColorPalette: [0x123456, 0xabcdef],
       targetScope: 'broad',
-      loadRepresentationApi: async () => ({
-        createStructureRepresentationParams: vi.fn(
-          (_plugin: unknown, _structureData: unknown, params: Record<string, unknown>) => params
-        ),
-        StateTransforms: {
-          Representation: { StructureRepresentation3D: 'StructureRepresentation3D' },
-        },
-      }),
+      loadRepresentationApi,
     });
 
     expect(applications.map((application) => application.params)).toEqual([
@@ -1427,14 +1376,7 @@ describe('surface overlay render-plan application', () => {
       colorMode: 'plddt',
       chainColorPalette: [0x123456, 0xabcdef],
       targetScope: 'broad',
-      loadRepresentationApi: async () => ({
-        createStructureRepresentationParams: vi.fn(
-          (_plugin: unknown, _structureData: unknown, params: Record<string, unknown>) => params
-        ),
-        StateTransforms: {
-          Representation: { StructureRepresentation3D: 'StructureRepresentation3D' },
-        },
-      }),
+      loadRepresentationApi,
     });
 
     expect(applications.map((application) => application.params)).toEqual([
@@ -1483,14 +1425,7 @@ describe('surface overlay render-plan application', () => {
 
     const refs = await applyTestSurfaceOverlay(plugin, true, {
       detailMemberIds: ['member:atpG'],
-      loadRepresentationApi: async () => ({
-        createStructureRepresentationParams: vi.fn(
-          (_plugin: unknown, _structureData: unknown, params: Record<string, unknown>) => params
-        ),
-        StateTransforms: {
-          Representation: { StructureRepresentation3D: 'StructureRepresentation3D' },
-        },
-      }),
+      loadRepresentationApi,
     });
 
     expect(refs).toEqual(['detail-context-surface-overlay-0', 'detail-atpg-surface-overlay-1']);
@@ -1532,14 +1467,7 @@ describe('surface overlay render-plan application', () => {
         { targetId: 'chain-a', selection: { chainIds: ['A'] }, visible: true },
         { targetId: 'chain-b', selection: { chainIds: ['B'] }, visible: false },
       ],
-      loadRepresentationApi: async () => ({
-        createStructureRepresentationParams: vi.fn(
-          (_plugin: unknown, _structureData: unknown, params: Record<string, unknown>) => params
-        ),
-        StateTransforms: {
-          Representation: { StructureRepresentation3D: 'StructureRepresentation3D' },
-        },
-      }),
+      loadRepresentationApi,
     });
 
     expect(refs).toEqual(['broad-context-surface-overlay-0', 'broad-query-surface-overlay-1']);
@@ -1564,14 +1492,7 @@ describe('surface overlay render-plan application', () => {
         { targetId: 'chain-a', selection: { chainIds: ['A'] }, visible: true },
         { targetId: 'chain-b', selection: { chainIds: ['B'] }, visible: false },
       ],
-      loadRepresentationApi: async () => ({
-        createStructureRepresentationParams: vi.fn(
-          (_plugin: unknown, _structureData: unknown, params: Record<string, unknown>) => params
-        ),
-        StateTransforms: {
-          Representation: { StructureRepresentation3D: 'StructureRepresentation3D' },
-        },
-      }),
+      loadRepresentationApi,
     });
 
     expect(refs).toEqual(['detail-chain-a-surface-overlay-0', 'detail-chain-b-surface-overlay-1']);
@@ -1592,14 +1513,6 @@ describe('surface overlay render-plan application', () => {
       broadContext,
       broadQuery,
     ]);
-    const loadRepresentationApi = async () => ({
-      createStructureRepresentationParams: vi.fn(
-        (_plugin: unknown, _structureData: unknown, params: Record<string, unknown>) => params
-      ),
-      StateTransforms: {
-        Representation: { StructureRepresentation3D: 'StructureRepresentation3D' },
-      },
-    });
 
     const firstRefs = await applyTestSurfaceOverlay(plugin, true, {
       targetScope: 'broad',
@@ -1630,14 +1543,7 @@ describe('surface overlay render-plan application', () => {
     const { plugin, applications, overlays, representationParams } = makeSurfaceOverlayPlugin([
       context,
     ]);
-    const loadRepresentationApi = async () => ({
-      createStructureRepresentationParams: vi.fn(
-        (_plugin: unknown, _structureData: unknown, params: Record<string, unknown>) => params
-      ),
-      StateTransforms: {
-        Representation: { StructureRepresentation3D: 'StructureRepresentation3D' },
-      },
-    });
+
     const options = {
       targetScope: 'broad' as const,
       typeParams: { alpha: 0.13 },
@@ -1832,14 +1738,7 @@ describe('surface overlay render-plan application', () => {
       preserveExisting: true,
       typeParams: { alpha: 0.13, quality: 'auto' },
       colorMode: 'context-muted',
-      loadRepresentationApi: async () => ({
-        createStructureRepresentationParams: vi.fn(
-          (_plugin: unknown, _structureData: unknown, params: Record<string, unknown>) => params
-        ),
-        StateTransforms: {
-          Representation: { StructureRepresentation3D: 'StructureRepresentation3D' },
-        },
-      }),
+      loadRepresentationApi,
     });
 
     expect(refs).toEqual(['broad-context-surface-overlay-0', 'broad-query-surface-overlay-1']);
@@ -1919,14 +1818,7 @@ describe('surface overlay render-plan application', () => {
 
     const refs = await applyTestSurfaceOverlay(plugin, true, {
       isCurrent: () => isCurrentGeneration,
-      loadRepresentationApi: async () => ({
-        createStructureRepresentationParams: vi.fn(
-          (_plugin: unknown, _structureData: unknown, params: Record<string, unknown>) => params
-        ),
-        StateTransforms: {
-          Representation: { StructureRepresentation3D: 'StructureRepresentation3D' },
-        },
-      }),
+      loadRepresentationApi,
     });
 
     expect(refs).toEqual([]);
@@ -1949,14 +1841,6 @@ describe('surface overlay render-plan application', () => {
         addCommitCount += 1;
         if (addCommitCount >= 2) releaseBothAdds();
         await Promise.race([bothAddsStarted, new Promise((resolve) => setTimeout(resolve, 25))]);
-      },
-    });
-    const loadRepresentationApi = async () => ({
-      createStructureRepresentationParams: vi.fn(
-        (_plugin: unknown, _structureData: unknown, params: Record<string, unknown>) => params
-      ),
-      StateTransforms: {
-        Representation: { StructureRepresentation3D: 'StructureRepresentation3D' },
       },
     });
 
@@ -3161,12 +3045,7 @@ describe('MolstarViewer — Electron E2E stub', () => {
         }),
       });
     });
-    expect(updates).not.toContainEqual({
-      ref: 'broad-polymer-cartoon',
-      payload: expect.objectContaining({
-        type: expect.objectContaining({ params: expect.objectContaining({ alpha: 0 }) }),
-      }),
-    });
+    expect(updates).not.toContainEqual(hiddenRepresentation('broad-polymer-cartoon'));
   });
 
   it('keeps default cartoon postprocessing outline-off when reconciling a cached viewer', async () => {

@@ -8,20 +8,17 @@ import {
 } from './renderPlanInvariant';
 import { STRUCTURE_CONTEXT_MOLSTAR_COLOR } from '../utils/structureRenderModel';
 
+function visibleRoles(...roles: string[]) {
+  return roles.map((role) => ({ role, visible: true }));
+}
+
 describe('render plan invariants', () => {
   it('fails complex plans that leak a visible broad chain-colored polymer before scoped context styling', () => {
     const violation = findStructureRenderPlanViolation({
-      transaction: fakeTransaction(
-        [
-          { role: 'context', visible: true },
-          { role: 'query', visible: true },
-          { role: 'ligand', visible: true },
-        ],
-        [
-          { chainInstanceId: 'g-g-25-asm_1-g', detailVisible: true },
-          { chainInstanceId: 'a-a-1-asm_1-a', detailVisible: false },
-        ]
-      ),
+      transaction: fakeTransaction(visibleRoles('context', 'query', 'ligand'), [
+        { chainInstanceId: 'g-g-25-asm_1-g', detailVisible: true },
+        { chainInstanceId: 'a-a-1-asm_1-a', detailVisible: false },
+      ]),
       diagnostic: fakeDiagnostic([
         visibleComponent('Polymer', 'cartoon'),
         hiddenComponent('Structure Context', 'cartoon'),
@@ -41,12 +38,7 @@ describe('render plan invariants', () => {
 
   it('fails loaded polymer plans that silently render only ligands or ions', () => {
     const violation = findStructureRenderPlanViolation({
-      transaction: fakeTransaction([
-        { role: 'context', visible: true },
-        { role: 'query', visible: true },
-        { role: 'ligand', visible: true },
-        { role: 'ion', visible: true },
-      ]),
+      transaction: fakeTransaction(visibleRoles('context', 'query', 'ligand', 'ion')),
       diagnostic: fakeDiagnostic([
         hiddenComponent('Structure Context', 'cartoon'),
         hiddenComponent('Query Polymer', 'cartoon'),
@@ -67,11 +59,7 @@ describe('render plan invariants', () => {
 
   it('allows gray context plus selected query polymer render plans', () => {
     const violation = findStructureRenderPlanViolation({
-      transaction: fakeTransaction([
-        { role: 'context', visible: true },
-        { role: 'query', visible: true },
-        { role: 'ligand', visible: true },
-      ]),
+      transaction: fakeTransaction(visibleRoles('context', 'query', 'ligand')),
       diagnostic: fakeDiagnostic([
         visibleComponent('Structure Context', 'cartoon'),
         visibleComponent('Query Polymer', 'cartoon'),
@@ -85,10 +73,7 @@ describe('render plan invariants', () => {
   it('allows monomer/default and monomer recipe plans to use a broad polymer component', () => {
     const violation = findStructureRenderPlanViolation({
       transaction: fakeTransaction(
-        [
-          { role: 'context', visible: true },
-          { role: 'query', visible: true },
-        ],
+        visibleRoles('context', 'query'),
         [{ chainInstanceId: 'a-a-1-1_555-a', detailVisible: true }],
         { activeRecipeId: 'illustrative' }
       ),
@@ -101,11 +86,7 @@ describe('render plan invariants', () => {
   it('allows a local multi-chain structure with no scoped detail targets to use its broad polymer component', () => {
     const violation = findStructureRenderPlanViolation({
       transaction: fakeTransaction(
-        [
-          { role: 'context', visible: true },
-          { role: 'query', visible: true },
-          { role: 'unscoped', visible: true },
-        ],
+        visibleRoles('context', 'query', 'unscoped'),
         [
           { chainInstanceId: 'a-a-1-asm_1-a', detailVisible: true },
           { chainInstanceId: 'b-b-2-asm_1-b', detailVisible: true },
@@ -121,17 +102,10 @@ describe('render plan invariants', () => {
 
   it('fails resolved chain-detail plans where context rows have no visible context polymer', () => {
     const violation = findStructureRenderPlanViolation({
-      transaction: fakeTransaction(
-        [
-          { role: 'context', visible: true },
-          { role: 'query', visible: true },
-          { role: 'ligand', visible: true },
-        ],
-        [
-          { chainInstanceId: 'g-g-25-asm_1-g', detailVisible: true },
-          { chainInstanceId: 'a-a-1-asm_1-a', detailVisible: false },
-        ]
-      ),
+      transaction: fakeTransaction(visibleRoles('context', 'query', 'ligand'), [
+        { chainInstanceId: 'g-g-25-asm_1-g', detailVisible: true },
+        { chainInstanceId: 'a-a-1-asm_1-a', detailVisible: false },
+      ]),
       diagnostic: fakeDiagnostic([
         visibleComponent('Detail Chain: g-g-25-asm_1-g', 'cartoon'),
         hiddenComponent('Structure Detail Context', 'cartoon'),
@@ -285,17 +259,10 @@ describe('render plan invariants', () => {
 
   it('allows gray detail context that contains only context rows', () => {
     const violation = findStructureRenderPlanViolation({
-      transaction: fakeTransaction(
-        [
-          { role: 'context', visible: true },
-          { role: 'query', visible: true },
-          { role: 'ligand', visible: true },
-        ],
-        [
-          { chainInstanceId: 'g-g-25-asm_1-g', detailVisible: true },
-          { chainInstanceId: 'a-a-1-asm_1-a', detailVisible: false },
-        ]
-      ),
+      transaction: fakeTransaction(visibleRoles('context', 'query', 'ligand'), [
+        { chainInstanceId: 'g-g-25-asm_1-g', detailVisible: true },
+        { chainInstanceId: 'a-a-1-asm_1-a', detailVisible: false },
+      ]),
       diagnostic: fakeDiagnostic([
         visibleComponent('Detail Chain: g-g-25-asm_1-g', 'cartoon'),
         visibleComponent('Structure Detail Context', 'cartoon', {
@@ -312,34 +279,27 @@ describe('render plan invariants', () => {
 
   it('fails resolved chain-detail plans when a selected chain is still in gray context', () => {
     const violation = findStructureRenderPlanViolation({
-      transaction: fakeTransaction(
-        [
-          { role: 'context', visible: true },
-          { role: 'query', visible: true },
-          { role: 'ligand', visible: true },
-        ],
-        [
-          {
-            chainInstanceId: 'g-g-25-asm_1-g',
-            displayChainId: 'G',
-            labelAsymId: 'G',
-            authAsymId: 'G',
-            entityId: '25',
-            operator: 'ASM_1',
-            detailVisible: true,
-            displayMolstarColor: 0x1f77b4,
-          },
-          {
-            chainInstanceId: 'a-a-1-asm_1-a',
-            displayChainId: 'A',
-            labelAsymId: 'A',
-            authAsymId: 'A',
-            entityId: '1',
-            operator: 'ASM_1',
-            detailVisible: false,
-          },
-        ]
-      ),
+      transaction: fakeTransaction(visibleRoles('context', 'query', 'ligand'), [
+        {
+          chainInstanceId: 'g-g-25-asm_1-g',
+          displayChainId: 'G',
+          labelAsymId: 'G',
+          authAsymId: 'G',
+          entityId: '25',
+          operator: 'ASM_1',
+          detailVisible: true,
+          displayMolstarColor: 0x1f77b4,
+        },
+        {
+          chainInstanceId: 'a-a-1-asm_1-a',
+          displayChainId: 'A',
+          labelAsymId: 'A',
+          authAsymId: 'A',
+          entityId: '1',
+          operator: 'ASM_1',
+          detailVisible: false,
+        },
+      ]),
       diagnostic: fakeDiagnostic([
         visibleComponent('Detail Chain: g-g-25-asm_1-g', 'cartoon', {
           colorThemeName: 'uniform',
@@ -380,34 +340,27 @@ describe('render plan invariants', () => {
 
   it('does not cross-match swapped auth and label asym ids when checking selected-chain context leaks', () => {
     const violation = findStructureRenderPlanViolation({
-      transaction: fakeTransaction(
-        [
-          { role: 'context', visible: true },
-          { role: 'query', visible: true },
-          { role: 'ligand', visible: true },
-        ],
-        [
-          {
-            chainInstanceId: 'c-b-2-asm_1-b',
-            displayChainId: 'C',
-            labelAsymId: 'B',
-            authAsymId: 'C',
-            entityId: '2',
-            operator: 'ASM_1',
-            detailVisible: true,
-            displayMolstarColor: 0x2ca02c,
-          },
-          {
-            chainInstanceId: 'b-c-2-asm_1-c',
-            displayChainId: 'B',
-            labelAsymId: 'C',
-            authAsymId: 'B',
-            entityId: '2',
-            operator: 'ASM_1',
-            detailVisible: false,
-          },
-        ]
-      ),
+      transaction: fakeTransaction(visibleRoles('context', 'query', 'ligand'), [
+        {
+          chainInstanceId: 'c-b-2-asm_1-b',
+          displayChainId: 'C',
+          labelAsymId: 'B',
+          authAsymId: 'C',
+          entityId: '2',
+          operator: 'ASM_1',
+          detailVisible: true,
+          displayMolstarColor: 0x2ca02c,
+        },
+        {
+          chainInstanceId: 'b-c-2-asm_1-c',
+          displayChainId: 'B',
+          labelAsymId: 'C',
+          authAsymId: 'B',
+          entityId: '2',
+          operator: 'ASM_1',
+          detailVisible: false,
+        },
+      ]),
       diagnostic: fakeDiagnostic([
         visibleComponent('Detail Chain: c-b-2-asm_1-b', 'cartoon', {
           colorThemeName: 'uniform',
@@ -444,34 +397,27 @@ describe('render plan invariants', () => {
 
   it('does not treat case-distinct auth asym ids as the same chain for context leaks', () => {
     const violation = findStructureRenderPlanViolation({
-      transaction: fakeTransaction(
-        [
-          { role: 'context', visible: true },
-          { role: 'query', visible: true },
-          { role: 'ligand', visible: true },
-        ],
-        [
-          {
-            chainInstanceId: 'z-a-1-asm_1-a',
-            displayChainId: 'Z',
-            labelAsymId: 'A',
-            authAsymId: 'Z',
-            entityId: '1',
-            operator: 'ASM_1',
-            detailVisible: true,
-            displayMolstarColor: 0x1f77b4,
-          },
-          {
-            chainInstanceId: 'z-ab-1-asm_1-z',
-            displayChainId: 'z',
-            labelAsymId: 'AB',
-            authAsymId: 'z',
-            entityId: '1',
-            operator: 'ASM_1',
-            detailVisible: false,
-          },
-        ]
-      ),
+      transaction: fakeTransaction(visibleRoles('context', 'query', 'ligand'), [
+        {
+          chainInstanceId: 'z-a-1-asm_1-a',
+          displayChainId: 'Z',
+          labelAsymId: 'A',
+          authAsymId: 'Z',
+          entityId: '1',
+          operator: 'ASM_1',
+          detailVisible: true,
+          displayMolstarColor: 0x1f77b4,
+        },
+        {
+          chainInstanceId: 'z-ab-1-asm_1-z',
+          displayChainId: 'z',
+          labelAsymId: 'AB',
+          authAsymId: 'z',
+          entityId: '1',
+          operator: 'ASM_1',
+          detailVisible: false,
+        },
+      ]),
       diagnostic: fakeDiagnostic([
         visibleComponent('Detail Chain: z-a-1-asm_1-a', 'cartoon', {
           colorThemeName: 'uniform',
@@ -507,35 +453,28 @@ describe('render plan invariants', () => {
 
   it('does not report selected-chain context leaks when the transaction has no context rows', () => {
     const violation = findStructureRenderPlanViolation({
-      transaction: fakeTransaction(
-        [
-          { role: 'context', visible: true },
-          { role: 'query', visible: true },
-          { role: 'ligand', visible: true },
-        ],
-        [
-          {
-            chainInstanceId: 'a-a-1-asm_1-a',
-            displayChainId: 'A',
-            labelAsymId: 'A',
-            authAsymId: 'A',
-            entityId: '1',
-            operator: 'ASM_1',
-            detailVisible: true,
-            displayMolstarColor: 0x1f77b4,
-          },
-          {
-            chainInstanceId: 'b-b-1-asm_1-b',
-            displayChainId: 'B',
-            labelAsymId: 'B',
-            authAsymId: 'B',
-            entityId: '1',
-            operator: 'ASM_1',
-            detailVisible: true,
-            displayMolstarColor: 0xff7f0e,
-          },
-        ]
-      ),
+      transaction: fakeTransaction(visibleRoles('context', 'query', 'ligand'), [
+        {
+          chainInstanceId: 'a-a-1-asm_1-a',
+          displayChainId: 'A',
+          labelAsymId: 'A',
+          authAsymId: 'A',
+          entityId: '1',
+          operator: 'ASM_1',
+          detailVisible: true,
+          displayMolstarColor: 0x1f77b4,
+        },
+        {
+          chainInstanceId: 'b-b-1-asm_1-b',
+          displayChainId: 'B',
+          labelAsymId: 'B',
+          authAsymId: 'B',
+          entityId: '1',
+          operator: 'ASM_1',
+          detailVisible: true,
+          displayMolstarColor: 0xff7f0e,
+        },
+      ]),
       diagnostic: fakeDiagnostic([
         visibleComponent('Detail Chain: a-a-1-asm_1-a', 'cartoon', {
           colorThemeName: 'uniform',
@@ -565,21 +504,14 @@ describe('render plan invariants', () => {
 
   it('fails resolved chain-detail plans when a visible detail chain is hidden in MolStar', () => {
     const violation = findStructureRenderPlanViolation({
-      transaction: fakeTransaction(
-        [
-          { role: 'context', visible: true },
-          { role: 'query', visible: true },
-          { role: 'ligand', visible: true },
-        ],
-        [
-          {
-            chainInstanceId: 'g-g-25-asm_1-g',
-            detailVisible: true,
-            displayMolstarColor: 0x1f77b4,
-          },
-          { chainInstanceId: 'a-a-1-asm_1-a', detailVisible: false },
-        ]
-      ),
+      transaction: fakeTransaction(visibleRoles('context', 'query', 'ligand'), [
+        {
+          chainInstanceId: 'g-g-25-asm_1-g',
+          detailVisible: true,
+          displayMolstarColor: 0x1f77b4,
+        },
+        { chainInstanceId: 'a-a-1-asm_1-a', detailVisible: false },
+      ]),
       diagnostic: fakeDiagnostic([
         hiddenComponent('Detail Chain: g-g-25-asm_1-g', 'cartoon'),
         visibleComponent('Structure Detail Context', 'cartoon', {
@@ -607,21 +539,14 @@ describe('render plan invariants', () => {
 
   it('fails resolved chain-detail plans when a visible detail chain has the wrong MolStar color', () => {
     const violation = findStructureRenderPlanViolation({
-      transaction: fakeTransaction(
-        [
-          { role: 'context', visible: true },
-          { role: 'query', visible: true },
-          { role: 'ligand', visible: true },
-        ],
-        [
-          {
-            chainInstanceId: 'g-g-25-asm_1-g',
-            detailVisible: true,
-            displayMolstarColor: 0x1f77b4,
-          },
-          { chainInstanceId: 'a-a-1-asm_1-a', detailVisible: false },
-        ]
-      ),
+      transaction: fakeTransaction(visibleRoles('context', 'query', 'ligand'), [
+        {
+          chainInstanceId: 'g-g-25-asm_1-g',
+          detailVisible: true,
+          displayMolstarColor: 0x1f77b4,
+        },
+        { chainInstanceId: 'a-a-1-asm_1-a', detailVisible: false },
+      ]),
       diagnostic: fakeDiagnostic([
         visibleComponent('Detail Chain: g-g-25-asm_1-g', 'cartoon', {
           colorThemeName: 'uniform',
@@ -687,10 +612,7 @@ describe('render plan invariants', () => {
   it('uses MolStar render plan defaults for detail-chain color mode when the transaction has no query role', () => {
     const violation = findStructureRenderPlanViolation({
       transaction: fakeTransaction(
-        [
-          { role: 'context', visible: true },
-          { role: 'ligand', visible: true },
-        ],
+        visibleRoles('context', 'ligand'),
         [
           {
             chainInstanceId: 'g-g-25-asm_1-g',
@@ -770,21 +692,14 @@ describe('render plan invariants', () => {
 
   it('fails resolved chain-detail plans when context rows are not gray in MolStar', () => {
     const violation = findStructureRenderPlanViolation({
-      transaction: fakeTransaction(
-        [
-          { role: 'context', visible: true },
-          { role: 'query', visible: true },
-          { role: 'ligand', visible: true },
-        ],
-        [
-          {
-            chainInstanceId: 'g-g-25-asm_1-g',
-            detailVisible: true,
-            displayMolstarColor: 0x1f77b4,
-          },
-          { chainInstanceId: 'a-a-1-asm_1-a', detailVisible: false },
-        ]
-      ),
+      transaction: fakeTransaction(visibleRoles('context', 'query', 'ligand'), [
+        {
+          chainInstanceId: 'g-g-25-asm_1-g',
+          detailVisible: true,
+          displayMolstarColor: 0x1f77b4,
+        },
+        { chainInstanceId: 'a-a-1-asm_1-a', detailVisible: false },
+      ]),
       diagnostic: fakeDiagnostic([
         visibleComponent('Detail Chain: g-g-25-asm_1-g', 'cartoon', {
           colorThemeName: 'uniform',
@@ -815,11 +730,7 @@ describe('render plan invariants', () => {
   it('does not require detail-chain components for preview-scoped query/context renders', () => {
     const violation = findStructureRenderPlanViolation({
       transaction: fakeTransaction(
-        [
-          { role: 'context', visible: true },
-          { role: 'query', visible: true },
-          { role: 'ligand', visible: true },
-        ],
+        visibleRoles('context', 'query', 'ligand'),
         [
           {
             chainInstanceId: 'g-g-2-asm_1-g',
@@ -853,7 +764,7 @@ describe('render plan invariants', () => {
   it('does not require detail-chain components for a single-chain broad polymer render', () => {
     const violation = findStructureRenderPlanViolation({
       transaction: fakeTransaction(
-        [{ role: 'unscoped', visible: true }],
+        visibleRoles('unscoped'),
         [
           {
             chainInstanceId: 'a-a-1-1_555-a',
@@ -876,24 +787,18 @@ describe('render plan invariants', () => {
 
   it('accepts MolStar illustrative context when its nested style palette is gray', () => {
     const violation = findStructureRenderPlanViolation({
-      transaction: fakeTransaction(
-        [
-          { role: 'context', visible: true },
-          { role: 'query', visible: true },
-        ],
-        [
-          {
-            chainInstanceId: 'g-g-2-asm_1-g',
-            detailVisible: true,
-            displayMolstarColor: 0x2ca02c,
-          },
-          {
-            chainInstanceId: 'e-e-1-asm_1-e',
-            detailVisible: false,
-            displayMolstarColor: STRUCTURE_CONTEXT_MOLSTAR_COLOR,
-          },
-        ]
-      ),
+      transaction: fakeTransaction(visibleRoles('context', 'query'), [
+        {
+          chainInstanceId: 'g-g-2-asm_1-g',
+          detailVisible: true,
+          displayMolstarColor: 0x2ca02c,
+        },
+        {
+          chainInstanceId: 'e-e-1-asm_1-e',
+          detailVisible: false,
+          displayMolstarColor: STRUCTURE_CONTEXT_MOLSTAR_COLOR,
+        },
+      ]),
       diagnostic: fakeDiagnostic([
         visibleComponent('Detail Chain: g-g-2-asm_1-g', 'spacefill', {
           colorThemeName: 'uniform',
@@ -917,7 +822,7 @@ describe('render plan invariants', () => {
 
   it('does not fail intentional non-polymer-only plans', () => {
     const violation = findStructureRenderPlanViolation({
-      transaction: fakeTransaction([{ role: 'ligand', visible: true }]),
+      transaction: fakeTransaction(visibleRoles('ligand')),
       diagnostic: fakeDiagnostic([visibleComponent('Ligand', 'ball-and-stick')]),
     });
 
@@ -942,11 +847,7 @@ describe('render plan invariants', () => {
       expect(() =>
         assertStructureRenderPlanSatisfiedForViewer({
           viewerCacheKey,
-          transaction: fakeTransaction([
-            { role: 'context', visible: true },
-            { role: 'query', visible: true },
-            { role: 'ligand', visible: true },
-          ]),
+          transaction: fakeTransaction(visibleRoles('context', 'query', 'ligand')),
           phase: 'before-reveal',
         })
       ).toThrow(/zero visible polymer/);
