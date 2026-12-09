@@ -30,6 +30,8 @@ import { getDb } from './database';
 import { assertSystemTrashAllowed } from '../saved-entity-file-retention';
 import type { AgentToolsBridgeServer } from '../agent-tools-bridge';
 import { AgentStateCapsuleStore } from '../hosted-codex/agent-state-capsule';
+import { getRuntimeAgentAttachmentStore } from '../agent-capabilities/attachment-ipc';
+import { createHostedGatewayTransport } from '../hosted-ai/model-step-transport';
 import { HostedTurnRunner } from '../hosted-ai/native-turn-runner';
 import {
   createHostedCodexGatewayWorkflow,
@@ -961,14 +963,18 @@ export function registerHostedAiGatewayHandlers(
           },
         });
         active.workflow = workflow;
+        const attachmentProjection = request.attachments?.length
+          ? await getRuntimeAgentAttachmentStore().projectText(request.attachments)
+          : null;
         const runner = new HostedTurnRunner({
           workflowId: request.workflowId,
           runId: request.runId,
           turnId: request.turnId,
           store: new AgentStateCapsuleStore(getDb()),
-          step: workflow.step,
+          transport: createHostedGatewayTransport(workflow),
           developerInstructions: request.developerInstructions,
           priorConversationContext: request.priorConversationContext,
+          attachmentProjection,
           allowEffects: ['read-only', 'ui-bound', 'mutating'],
           onTransportTrace: (trace) => transportTraces.push(trace),
           onRequestSizeTrace: (trace) => requestSizeTraces.push(trace),

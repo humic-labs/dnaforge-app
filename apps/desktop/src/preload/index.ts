@@ -140,6 +140,7 @@ import { benchlingMigrationContract } from '../shared/ipc/benchling-migration.co
 import { agentConfirmContract } from '../shared/ipc/agent-confirm.contract';
 import { largeFileImportDialogContract } from '../shared/ipc/large-file-import-dialog.contract';
 import { hostedCodexContract } from '../shared/ipc/hosted-codex.contract';
+import { directApiTurnContract } from '../shared/ipc/direct-api-turn.contract';
 import { molecularDocumentsContract } from '../shared/ipc/molecular-documents.contract';
 import { workspaceNativeDocumentsContract } from '../shared/ipc/workspace-native-documents.contract';
 import { agentSdkMcpHttpListenerContract } from '../shared/ipc/agent-sdk-mcp-http-listener.contract';
@@ -394,6 +395,8 @@ const api = {
   },
 
   hostedCodex: createClient(hostedCodexContract),
+
+  directApiTurn: createClient(directApiTurnContract),
 
   workspaceMutations: createWorkspaceMutationEvents(),
   cloudSync: {

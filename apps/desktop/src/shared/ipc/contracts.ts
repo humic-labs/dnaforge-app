@@ -72,6 +72,7 @@ import { benchlingMigrationContract } from './benchling-migration.contract';
 import { agentConfirmContract } from './agent-confirm.contract';
 import { largeFileImportDialogContract } from './large-file-import-dialog.contract';
 import { hostedCodexContract } from './hosted-codex.contract';
+import { directApiTurnContract } from './direct-api-turn.contract';
 import { molecularDocumentsContract } from './molecular-documents.contract';
 import { internalFixturesContract } from './internal-fixtures.contract';
 import { workspaceNativeDocumentsContract } from './workspace-native-documents.contract';
@@ -157,6 +158,7 @@ export const ipcContracts = [
   agentConfirmContract,
   largeFileImportDialogContract,
   hostedCodexContract,
+  directApiTurnContract,
   molecularDocumentsContract,
   internalFixturesContract,
   workspaceNativeDocumentsContract,
@@ -233,6 +235,7 @@ export {
   agentConfirmContract,
   largeFileImportDialogContract,
   hostedCodexContract,
+  directApiTurnContract,
   molecularDocumentsContract,
   internalFixturesContract,
   workspaceNativeDocumentsContract,
