@@ -356,6 +356,16 @@ export function HtmlViewerTab({ filePath }: HtmlViewerTabProps) {
             </label>
           )}
 
+          {mode === 'rendered' && autoOfflineInteractive && activeBridgeStatus && (
+            <span
+              data-testid="html-viewer-bridge-status"
+              className={`${navigationStatusClass('success')} max-w-52 truncate`}
+              title={activeBridgeStatus}
+            >
+              {activeBridgeStatus}
+            </span>
+          )}
+
           {mode === 'rendered' && autoOfflineInteractive && (
             <span
               data-testid="html-viewer-offline-interactive-badge"
@@ -452,26 +462,17 @@ export function HtmlViewerTab({ filePath }: HtmlViewerTabProps) {
         </pre>
       )}
 
-      {}
-      <div className="flex items-center justify-center gap-3 px-3 py-1.5 border-t border-border bg-bg-subtle text-xs text-fg-muted text-center">
-        <span>
-          {mode === 'rendered'
-            ? autoOfflineInteractive
-              ? 'Offline interactive artifact (sandboxed, network blocked) — safe interactive plots with zero access to the app, files, or network.'
-              : scriptsEnabled
+      {!(mode === 'rendered' && autoOfflineInteractive) && (
+        <div className="flex items-center justify-center gap-3 px-3 py-1.5 border-t border-border bg-bg-subtle text-xs text-fg-muted text-center">
+          <span>
+            {mode === 'rendered'
+              ? scriptsEnabled
                 ? 'Sandboxed (scripts enabled, opaque origin) — the page cannot access the app or your files.'
                 : 'Sandboxed preview — scripts are disabled. Enable scripts for interactive pages.'
-            : 'Raw HTML source.'}
-        </span>
-        {mode === 'rendered' && autoOfflineInteractive && activeBridgeStatus && (
-          <span
-            data-testid="html-viewer-bridge-status"
-            className={navigationStatusClass('success')}
-          >
-            {activeBridgeStatus}
+              : 'Raw HTML source.'}
           </span>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 }

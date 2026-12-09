@@ -8,15 +8,18 @@ import {
   applyCategoricalPreset,
   applyScientificPalette,
   formatScaleNumber,
+  isCustomNumericDomain,
   isDivergingPaletteKey,
   matchingCategoricalPaletteIndex,
   matchingScientificPaletteKey,
   normalizeColorInputHex,
   orderedScientificPaletteKeys,
+  resetNumericDomainToData,
   rowCategories,
   switchNumericScaleKind,
   updateCategoryColor,
   updateDivergingMidpoint,
+  updateNumericDomain,
 } from './data-layer-palette';
 
 export function GradientBarSvg({
@@ -242,6 +245,165 @@ export function DivergingMidpointField({
       {invalid ? (
         <span className="text-xs text-error">
           Enter a value between {formatScaleNumber(scale.domain[0])} and{' '}
+          {formatScaleNumber(scale.domain[1])}.
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
+export function NumericRangeFields({
+  row,
+  onPresentationChange,
+  labelSuffix,
+  midpointAriaLabel,
+  testIdPrefix,
+}: {
+  readonly row: SequenceDataLayerTrackRow;
+  readonly onPresentationChange: (next: SequenceDataLayerPresentation) => void;
+  readonly labelSuffix?: string;
+  readonly midpointAriaLabel?: string;
+  readonly testIdPrefix?: string;
+}) {
+  const scale = row.presentation.style.colorScale;
+  const committedMin = scale.kind !== 'categorical' ? scale.domain[0] : 0;
+  const committedMax = scale.kind !== 'categorical' ? scale.domain[1] : 1;
+  const committedMidpoint = scale.kind === 'diverging' ? scale.midpoint : 0;
+
+  const [minDraft, setMinDraft] = useState(String(committedMin));
+  const [maxDraft, setMaxDraft] = useState(String(committedMax));
+  const [midDraft, setMidDraft] = useState(String(committedMidpoint));
+
+  useEffect(() => {
+    setMinDraft(String(committedMin));
+  }, [committedMin]);
+
+  useEffect(() => {
+    setMaxDraft(String(committedMax));
+  }, [committedMax]);
+
+  useEffect(() => {
+    setMidDraft(String(committedMidpoint));
+  }, [committedMidpoint]);
+
+  if (scale.kind === 'categorical') return null;
+
+  const isDiverging = scale.kind === 'diverging';
+  const parsedMin = minDraft.trim() === '' ? NaN : Number(minDraft);
+  const parsedMax = maxDraft.trim() === '' ? NaN : Number(maxDraft);
+  const parsedMid = midDraft.trim() === '' ? NaN : Number(midDraft);
+
+  const rangeInvalid =
+    (minDraft.trim() !== '' && !Number.isFinite(parsedMin)) ||
+    (maxDraft.trim() !== '' && !Number.isFinite(parsedMax)) ||
+    (minDraft.trim() !== '' &&
+      maxDraft.trim() !== '' &&
+      Number.isFinite(parsedMin) &&
+      Number.isFinite(parsedMax) &&
+      parsedMin >= parsedMax);
+
+  const midInvalid =
+    isDiverging &&
+    midDraft.trim() !== '' &&
+    (!Number.isFinite(parsedMid) || parsedMid <= scale.domain[0] || parsedMid >= scale.domain[1]);
+
+  const customDomain = isCustomNumericDomain(row);
+
+  const commitBounds = (nextMinRaw: string, nextMaxRaw: string) => {
+    if (nextMinRaw.trim() === '' || nextMaxRaw.trim() === '') return;
+    const nextMin = Number(nextMinRaw);
+    const nextMax = Number(nextMaxRaw);
+    const updated = updateNumericDomain(row.presentation, nextMin, nextMax);
+    if (updated) onPresentationChange(updated);
+  };
+
+  const handleMidChange = (raw: string) => {
+    setMidDraft(raw);
+    if (raw.trim() === '') return;
+    const numeric = Number(raw);
+    const updated = updateDivergingMidpoint(row.presentation, numeric);
+    if (updated) onPresentationChange(updated);
+  };
+
+  const suffix = labelSuffix ? ` ${labelSuffix}` : '';
+
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="flex items-center justify-between gap-2 text-xs text-fg-muted">
+        <span>Range{row.unit ? ` (${row.unit})` : ''}</span>
+        {customDomain ? (
+          <Button
+            variant="toolbar"
+            data-testid={testIdPrefix ? `${testIdPrefix}-range-auto` : undefined}
+            title="Reset range to full dataset bounds"
+            onClick={() => {
+              const reset = resetNumericDomainToData(row);
+              if (reset) onPresentationChange(reset);
+            }}
+          >
+            Auto
+          </Button>
+        ) : null}
+      </div>
+      <div className={`grid gap-1.5 ${isDiverging ? 'grid-cols-3' : 'grid-cols-2'}`}>
+        <label className="flex flex-col gap-0.5 text-xs text-fg-muted">
+          <span>Min</span>
+          <MenuSearchInput
+            density="compact"
+            type="number"
+            step="any"
+            aria-label={`Range min${suffix}`}
+            aria-invalid={rangeInvalid || undefined}
+            data-testid={testIdPrefix ? `${testIdPrefix}-range-min` : undefined}
+            value={minDraft}
+            onChange={(event) => {
+              const raw = event.target.value;
+              setMinDraft(raw);
+              commitBounds(raw, maxDraft);
+            }}
+            onBlur={() => setMinDraft(String(committedMin))}
+          />
+        </label>
+        {isDiverging ? (
+          <label className="flex flex-col gap-0.5 text-xs text-fg-muted">
+            <span>Mid</span>
+            <MenuSearchInput
+              density="compact"
+              type="number"
+              step="any"
+              aria-label={midpointAriaLabel ?? `Diverging midpoint${suffix}`}
+              aria-invalid={midInvalid || undefined}
+              data-testid={testIdPrefix ? `${testIdPrefix}-midpoint` : undefined}
+              value={midDraft}
+              onChange={(event) => handleMidChange(event.target.value)}
+              onBlur={() => setMidDraft(String(committedMidpoint))}
+            />
+          </label>
+        ) : null}
+        <label className="flex flex-col gap-0.5 text-xs text-fg-muted">
+          <span>Max</span>
+          <MenuSearchInput
+            density="compact"
+            type="number"
+            step="any"
+            aria-label={`Range max${suffix}`}
+            aria-invalid={rangeInvalid || undefined}
+            data-testid={testIdPrefix ? `${testIdPrefix}-range-max` : undefined}
+            value={maxDraft}
+            onChange={(event) => {
+              const raw = event.target.value;
+              setMaxDraft(raw);
+              commitBounds(minDraft, raw);
+            }}
+            onBlur={() => setMaxDraft(String(committedMax))}
+          />
+        </label>
+      </div>
+      {rangeInvalid ? (
+        <span className="text-xs text-error">Min must be less than Max.</span>
+      ) : midInvalid ? (
+        <span className="text-xs text-error">
+          Enter a midpoint between {formatScaleNumber(scale.domain[0])} and{' '}
           {formatScaleNumber(scale.domain[1])}.
         </span>
       ) : null}

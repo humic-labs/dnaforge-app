@@ -57,7 +57,7 @@ export interface PendingChatDraft {
 }
 
 export interface PendingAskAiPicker {
-  contextKind?: 'selection' | 'structure' | 'view';
+  contextKind?: 'selection' | 'structure' | 'view' | 'table' | 'sequence';
   reference: DBEntityReference;
   chatWorkspacePath: string | null;
   seedText?: string;

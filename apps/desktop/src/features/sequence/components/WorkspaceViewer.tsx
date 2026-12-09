@@ -285,6 +285,7 @@ interface WorkspaceViewerProps {
   isStructureAvailable?: boolean;
   onViewStructure?: (cds: Annotation) => void;
   onCreateAminoAcidSequence?: (cds: Annotation) => void;
+  onAskAiColorFromData?: (anchor?: { x: number; y: number }) => void;
   onAskAI?: (payload: {
     range: { start: number; end: number };
     wraps?: boolean;
@@ -475,6 +476,7 @@ function WorkspaceViewerInternal({
   onAddAnnotation: onAddAnnotationProp,
   onViewStructure,
   onCreateAminoAcidSequence,
+  onAskAiColorFromData,
   onAskAI: onAskAIProp,
   onAddAnnotationDraft: onAddAnnotationDraftProp,
   candidateOrf: sourceCandidateOrf,
@@ -2579,7 +2581,10 @@ function WorkspaceViewerInternal({
 
             <ORFDetectionNotice detection={orfState} />
 
-            <AnnotationPaletteBar controls={genomicMarkup.trackControls} />
+            <AnnotationPaletteBar
+              controls={genomicMarkup.trackControls}
+              onAskAiColorFromData={onAskAiColorFromData}
+            />
 
             <div
               ref={surfaceLayoutRef}
@@ -3108,6 +3113,8 @@ function WorkspaceViewerInternal({
             onRendererVisibilityChange={comparisonMode ? undefined : setRendererVisibility}
             mapPlacement={mapPlacement}
             onMapPlacementChange={setMapPlacement}
+            dataLayerControls={genomicMarkup.trackControls}
+            onAskAiColorFromData={onAskAiColorFromData}
           />
         }
       />

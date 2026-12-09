@@ -77,6 +77,7 @@ export function SequenceTabWorkspaceCanvas({
   onAttachPrimers,
   onViewStructure,
   onCreateAminoAcidSequence,
+  onAskAiColorFromData,
   onAskAI,
   onEditPrimer,
   onEditPrimerBinding,
@@ -161,6 +162,7 @@ export function SequenceTabWorkspaceCanvas({
   onAttachPrimers: () => void;
   onViewStructure: (cds: Annotation) => void;
   onCreateAminoAcidSequence: (cds: Annotation) => void;
+  onAskAiColorFromData?: (anchor?: { x: number; y: number }) => void;
   onAskAI: (payload: AskAiViewerPayload) => void;
   onEditPrimer: (primer: PrimerDisplay) => void;
   onEditPrimerBinding: (primer: PrimerDisplay) => void;
@@ -340,6 +342,7 @@ export function SequenceTabWorkspaceCanvas({
       onAttachPrimers={viewerReadOnly ? undefined : onAttachPrimers}
       onViewStructure={viewerReadOnly ? undefined : onViewStructure}
       onCreateAminoAcidSequence={viewerReadOnly ? undefined : onCreateAminoAcidSequence}
+      onAskAiColorFromData={onAskAiColorFromData}
       onAskAI={viewerReadOnly ? undefined : onAskAI}
       onEditPrimer={viewerReadOnly ? undefined : onEditPrimer}
       onEditPrimerBinding={viewerReadOnly ? undefined : onEditPrimerBinding}

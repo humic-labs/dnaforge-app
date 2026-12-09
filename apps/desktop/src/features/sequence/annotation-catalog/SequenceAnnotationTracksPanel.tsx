@@ -32,7 +32,7 @@ import type {
 } from '../data-layers/useSequenceDataLayers';
 import {
   CategoricalPaletteEditor,
-  DivergingMidpointField,
+  NumericRangeFields,
   NumericScaleModeToggle,
   ScientificPaletteSwatches,
 } from '../data-layers/DataLayerPaletteControls';
@@ -383,9 +383,10 @@ function DataLayerTrackRow({
                     labelSuffix={`for ${row.label}`}
                     onPresentationChange={setPresentation}
                   />
-                  <DivergingMidpointField
-                    presentation={presentation}
-                    ariaLabel={`Midpoint for ${row.label}`}
+                  <NumericRangeFields
+                    row={row}
+                    labelSuffix={`for ${row.label}`}
+                    midpointAriaLabel={`Midpoint for ${row.label}`}
                     onPresentationChange={setPresentation}
                   />
                 </div>
@@ -416,6 +417,13 @@ function DataLayerTrackRow({
                         });
                     }}
                   />
+                  <div className="col-span-2">
+                    <NumericRangeFields
+                      row={row}
+                      labelSuffix={`for ${row.label}`}
+                      onPresentationChange={setPresentation}
+                    />
+                  </div>
                 </>
               )}
             </>

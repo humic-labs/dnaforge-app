@@ -54,6 +54,39 @@ export function activeAnnotationColorRow(
   return active.at(-1) ?? null;
 }
 
+export function selectAnnotationColorLayer(
+  controls: SequenceDataLayerTrackControls,
+  target: SequenceDataLayerTrackRow
+): void {
+  for (const other of controls.rows) {
+    if (other.id !== target.id && other.presentation.annotationColors) {
+      controls.onPresentationChange(other.id, {
+        ...other.presentation,
+        annotationColors: false,
+      });
+    }
+  }
+  controls.onVisibilityChange(target.id, true);
+  controls.onPresentationChange(target.id, {
+    ...target.presentation,
+    annotationColors: true,
+    ...(target.presentation.style.geometry === 'matrix'
+      ? { style: { ...target.presentation.style, geometry: 'bars' } }
+      : {}),
+  });
+}
+
+export function resetAnnotationColorLayers(controls: SequenceDataLayerTrackControls): void {
+  for (const row of controls.rows) {
+    if (row.visible && row.presentation.annotationColors) {
+      controls.onPresentationChange(row.id, {
+        ...row.presentation,
+        annotationColors: false,
+      });
+    }
+  }
+}
+
 export function effectiveRowValueKind(row: SequenceDataLayerTrackRow): 'numeric' | 'categorical' {
   if (row.valueKind) return row.valueKind;
   return row.presentation.style.colorScale.kind === 'categorical' ? 'categorical' : 'numeric';
@@ -208,6 +241,62 @@ export function updateDivergingMidpoint(
       },
     },
   };
+}
+
+export function updateNumericDomain(
+  presentation: SequenceDataLayerPresentation,
+  min: number,
+  max: number
+): SequenceDataLayerPresentation | null {
+  const scale = presentation.style.colorScale;
+  if (scale.kind === 'categorical') return null;
+  if (!Number.isFinite(min) || !Number.isFinite(max) || min >= max) return null;
+  if (scale.kind === 'diverging') {
+    const midpoint =
+      scale.midpoint > min && scale.midpoint < max
+        ? scale.midpoint
+        : defaultDivergingMidpoint([min, max]);
+    return {
+      ...presentation,
+      style: {
+        ...presentation.style,
+        colorScale: {
+          ...scale,
+          domain: [min, max],
+          midpoint,
+        },
+      },
+    };
+  }
+  return {
+    ...presentation,
+    style: {
+      ...presentation.style,
+      colorScale: {
+        ...scale,
+        domain: [min, max],
+      },
+    },
+  };
+}
+
+export function isCustomNumericDomain(row: SequenceDataLayerTrackRow): boolean {
+  const scale = row.presentation.style.colorScale;
+  if (scale.kind === 'categorical' || !row.numericRange) return false;
+  const [rawMin, rawMax] = row.numericRange;
+  if (!Number.isFinite(rawMin) || !Number.isFinite(rawMax) || rawMin >= rawMax) return false;
+  const epsilon = Math.max(1e-6, Math.abs(rawMax - rawMin) * 1e-4);
+  return (
+    Math.abs(scale.domain[0] - rawMin) > epsilon || Math.abs(scale.domain[1] - rawMax) > epsilon
+  );
+}
+
+export function resetNumericDomainToData(
+  row: SequenceDataLayerTrackRow
+): SequenceDataLayerPresentation | null {
+  if (!row.numericRange) return null;
+  const [rawMin, rawMax] = row.numericRange;
+  return updateNumericDomain(row.presentation, rawMin, rawMax);
 }
 
 export function applyScientificPalette(

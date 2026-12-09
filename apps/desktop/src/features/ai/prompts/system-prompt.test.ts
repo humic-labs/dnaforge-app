@@ -19,6 +19,12 @@ describe('versioned chat system prompt', () => {
       expect(prompt).toContain('Call track_views with operation:"references" first');
       expect(prompt).toContain('run_code_artifact');
       expect(prompt).toContain('differentialViews');
+      expect(prompt).toContain('navigate-sequence');
+      expect(prompt).toContain('apply-data-layer');
+      expect(prompt).toContain('color-residues');
+      expect(prompt).toContain('select-table-rows');
+      expect(prompt).toContain('dnaforge:theme');
+      expect(prompt).toContain('sequence_data_layers');
     }
   });
   it('treats a saved molecular view as the requested reference without retyping it as a residue selection', () => {
@@ -33,10 +39,10 @@ describe('versioned chat system prompt', () => {
     );
   });
   it('pins the extracted base prompt byte-for-byte', () => {
-    expect(CHAT_PROMPT_VERSION).toBe('2026-12-08.2');
+    expect(CHAT_PROMPT_VERSION).toBe('2026-12-09.1');
     expect(REFERENCE_PROMPT_VERSION).toBe('2026-11-10.1');
     expect(createHash('sha256').update(BASE_SYSTEM_PROMPT).digest('hex')).toBe(
-      'c270edd6598d3b06edd6362a551d08d2d9db96fa85acc8bf9a2fcdb64267c163'
+      '07adbd39678564b5512dea47284e276677e98fa4b457e3a26fd48fab2b6ef829'
     );
   });
 

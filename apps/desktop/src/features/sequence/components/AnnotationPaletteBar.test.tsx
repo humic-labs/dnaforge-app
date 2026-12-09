@@ -469,4 +469,84 @@ describe('AnnotationPaletteBar', () => {
     fireEvent.pointerDown(document.body);
     expect(screen.queryByTestId('annotation-palette-popover')).toBeNull();
   });
+
+  it('edits min and max range bounds live, rejects inverted bounds, and resets to full data range with Auto', () => {
+    const onPresentationChange = vi.fn();
+    const clippedRow = makeDivergingRow({
+      numericRange: [-12, 8],
+      presentation: {
+        ...makeDivergingRow().presentation,
+        style: {
+          geometry: 'band',
+          colorScale: {
+            kind: 'diverging',
+            domain: [-4, 4],
+            midpoint: 0,
+            colors: [...SCIENTIFIC_COLOR_PALETTES.blueGrayRed.colors],
+            missingColor: '#cbd5e1',
+          },
+        },
+      },
+    });
+
+    render(
+      <AnnotationPaletteBar controls={makeControls([clippedRow], { onPresentationChange })} />
+    );
+    fireEvent.click(screen.getByTestId('annotation-palette-trigger'));
+
+    const minInput = screen.getByTestId('annotation-palette-range-min');
+    const maxInput = screen.getByTestId('annotation-palette-range-max');
+    expect(minInput).toHaveValue(-4);
+    expect(maxInput).toHaveValue(4);
+
+    fireEvent.change(maxInput, { target: { value: '6' } });
+    expect(onPresentationChange).toHaveBeenLastCalledWith('layer-diverging', {
+      ...clippedRow.presentation,
+      style: {
+        ...clippedRow.presentation.style,
+        colorScale: {
+          kind: 'diverging',
+          domain: [-4, 6],
+          midpoint: 0,
+          colors: [...SCIENTIFIC_COLOR_PALETTES.blueGrayRed.colors],
+          missingColor: '#cbd5e1',
+        },
+      },
+    });
+
+    onPresentationChange.mockClear();
+    fireEvent.change(minInput, { target: { value: '10' } });
+    expect(onPresentationChange).not.toHaveBeenCalled();
+    expect(minInput).toHaveAttribute('aria-invalid', 'true');
+
+    fireEvent.click(screen.getByTestId('annotation-palette-range-auto'));
+    expect(onPresentationChange).toHaveBeenLastCalledWith('layer-diverging', {
+      ...clippedRow.presentation,
+      style: {
+        ...clippedRow.presentation.style,
+        colorScale: {
+          kind: 'diverging',
+          domain: [-12, 8],
+          midpoint: 0,
+          colors: [...SCIENTIFIC_COLOR_PALETTES.blueGrayRed.colors],
+          missingColor: '#cbd5e1',
+        },
+      },
+    });
+  });
+
+  it('triggers Color from data handoff from the palette popover', () => {
+    const onAskAiColorFromData = vi.fn();
+    render(
+      <AnnotationPaletteBar
+        controls={makeControls([makeDivergingRow()])}
+        onAskAiColorFromData={onAskAiColorFromData}
+      />
+    );
+
+    fireEvent.click(screen.getByTestId('annotation-palette-trigger'));
+    fireEvent.click(screen.getByTestId('annotation-palette-color-from-data'));
+    expect(onAskAiColorFromData).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('annotation-palette-popover')).toBeNull();
+  });
 });

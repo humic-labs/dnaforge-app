@@ -148,7 +148,11 @@ import { sourceCdsIdentityForRequest } from '../../structure-drawer/utils/source
 import type { PrimerAutoScopeRequest } from '../../primers/components/PrimerSearchPanel';
 import { usePrimers } from '../../primers/hooks/usePrimers';
 import { usePrimerSearch } from '../../primers/hooks/usePrimerSearch';
-import type { BoundPrimer, PrimerDirection, CreatePrimerInput } from '../../../shared/primer-artifacts/types';
+import type {
+  BoundPrimer,
+  PrimerDirection,
+  CreatePrimerInput,
+} from '../../../shared/primer-artifacts/types';
 import { dbPrimerToPrimerDisplay } from '../../primers/adapters';
 import {
   persistRichPastePrimerBindings,
@@ -177,6 +181,7 @@ import {
 import { selectionToAnnotationBoundaryRange } from '../annotation-boundaries';
 import type { WireRange } from './annotations-drawer/plannotate-range';
 import { askAiAboutSelection } from '../../ai/ask-ai-about-selection';
+import { askAiToColorSequenceFromData } from '../../ai/public/ask-ai-about-workspace-file';
 import { buildAskAiSelectionInput, type AskAiViewerPayload } from './ask-ai-selection-input';
 import { commitVisibleFileOpen, failPendingFileOpen } from '../file-open-telemetry';
 import {
@@ -1663,6 +1668,19 @@ export function SequenceTab({
     [primerWorkspaceRoot, sequenceBasename, sequenceDocumentId]
   );
 
+  const handleAskAiColorFromData = useCallback(
+    (anchor?: { x: number; y: number }) => {
+      void askAiToColorSequenceFromData({
+        filePath,
+        documentId: sequenceDocumentId,
+        displayLabel: sequenceBasename,
+        workspaceRootPath: primerWorkspaceRoot,
+        anchor,
+      });
+    },
+    [filePath, primerWorkspaceRoot, sequenceBasename, sequenceDocumentId]
+  );
+
   const handleAnnotateToolClick = useCallback(() => {
     if (readOnly) return;
     toggleDrawer('annotations');
@@ -2538,6 +2556,7 @@ export function SequenceTab({
                   onAttachPrimers={handleAttachPrimers}
                   onViewStructure={handleViewStructure}
                   onCreateAminoAcidSequence={handleCreateAminoAcidSequence}
+                  onAskAiColorFromData={handleAskAiColorFromData}
                   onAskAI={handleAskAIAboutSelection}
                   onEditPrimer={editPrimerArtifact}
                   onEditPrimerBinding={editPrimerBinding}

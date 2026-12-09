@@ -307,10 +307,10 @@ describe('HtmlViewerTab ', () => {
       expect(screen.queryByTestId('html-viewer-enable-scripts')).toBeNull();
       expect(screen.getByTestId('html-viewer-offline-interactive-badge')).toBeInTheDocument();
       expect(
-        screen.getByText(
+        screen.queryByText(
           'Offline interactive artifact (sandboxed, network blocked) — safe interactive plots with zero access to the app, files, or network.'
         )
-      ).toBeInTheDocument();
+      ).toBeNull();
 
       expect(screen.getByTestId('interactive-artifact-provenance')).toBeInTheDocument();
       expect(screen.getByTestId('interactive-artifact-runtime')).toHaveTextContent('uv · locked');

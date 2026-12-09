@@ -21,6 +21,7 @@ const mocks = vi.hoisted(() => ({
   revealItemInDir: vi.fn(),
   openInFocusedPanel: vi.fn(),
   updateTabByEntityId: vi.fn(),
+  askAiAboutTabularFile: vi.fn(),
 }));
 
 vi.mock('../platform', () => ({
@@ -35,6 +36,10 @@ vi.mock('../platform', () => ({
       revealItemInDir: mocks.revealItemInDir,
     },
   }),
+}));
+
+vi.mock('../features/ai/public/ask-ai-about-workspace-file', () => ({
+  askAiAboutTabularFile: mocks.askAiAboutTabularFile,
 }));
 
 vi.mock('../hooks/resolveFilePath', () => ({
@@ -487,5 +492,21 @@ describe('TabularFileViewerTab', () => {
     await waitFor(() => {
       expect(screen.getByText('restored-edit')).toBeInTheDocument();
     });
+  });
+
+  it('hands off the open CSV table to Ask AI from the toolbar', async () => {
+    mockFile('gene,log2FoldChange\ntolC,-12.18\n');
+    mocks.askAiAboutTabularFile.mockResolvedValue(null);
+
+    render(<TabularFileViewerTab filePath="/ws/deseq2.csv" />);
+
+    expect(await screen.findByTestId('tabular-file-viewer')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('tabular-ask-ai'));
+
+    expect(mocks.askAiAboutTabularFile).toHaveBeenCalledWith(
+      expect.objectContaining({
+        filePath: '/ws/deseq2.csv',
+      })
+    );
   });
 });

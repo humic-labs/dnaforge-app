@@ -20,15 +20,17 @@ import {
   eligibleAnnotationColorRows,
   formatScaleNumber,
   normalizeColorInputHex,
+  resetAnnotationColorLayers,
   reverseNumericPalette,
   rowCategories,
   scaleKindLabel,
+  selectAnnotationColorLayer,
 } from '../data-layers/data-layer-palette';
 import {
   CategoricalDotsSvg,
   CategoricalPaletteEditor,
-  DivergingMidpointField,
   GradientBarSvg,
+  NumericRangeFields,
   NumericScaleModeToggle,
   ScientificPaletteSwatches,
 } from '../data-layers/DataLayerPaletteControls';
@@ -125,8 +127,10 @@ function InlineLegend({ row }: { readonly row: SequenceDataLayerTrackRow }) {
 
 export const AnnotationPaletteBar = memo(function AnnotationPaletteBar({
   controls,
+  onAskAiColorFromData,
 }: {
   readonly controls?: SequenceDataLayerTrackControls;
+  readonly onAskAiColorFromData?: (anchor?: { x: number; y: number }) => void;
 }) {
   const presentationEvents = usePresentationListener();
   const [open, setOpen] = useState(false);
@@ -158,33 +162,11 @@ export const AnnotationPaletteBar = memo(function AnnotationPaletteBar({
   const activeValueKind = activeRow ? effectiveRowValueKind(activeRow) : null;
 
   const handleReset = () => {
-    for (const row of controls.rows) {
-      if (row.visible && row.presentation.annotationColors) {
-        controls.onPresentationChange(row.id, {
-          ...row.presentation,
-          annotationColors: false,
-        });
-      }
-    }
+    resetAnnotationColorLayers(controls);
   };
 
   const handleSelectLayer = (target: SequenceDataLayerTrackRow) => {
-    for (const other of controls.rows) {
-      if (other.id !== target.id && other.presentation.annotationColors) {
-        controls.onPresentationChange(other.id, {
-          ...other.presentation,
-          annotationColors: false,
-        });
-      }
-    }
-    controls.onVisibilityChange(target.id, true);
-    controls.onPresentationChange(target.id, {
-      ...target.presentation,
-      annotationColors: true,
-      ...(target.presentation.style.geometry === 'matrix'
-        ? { style: { ...target.presentation.style, geometry: 'bars' } }
-        : {}),
-    });
+    selectAnnotationColorLayer(controls, target);
   };
 
   return (
@@ -203,7 +185,7 @@ export const AnnotationPaletteBar = memo(function AnnotationPaletteBar({
           onClick={() => setOpen((current) => !current)}
         >
           <TriggerSwatchIcon row={activeRow} />
-          <span className="max-w-44 truncate">
+          <span className="max-w-60 truncate">
             {activeRow ? (
               <>
                 Colored by: <span className="font-medium text-fg">{activeRow.label}</span>
@@ -231,7 +213,7 @@ export const AnnotationPaletteBar = memo(function AnnotationPaletteBar({
                 top: 'calc(100% + 4px)',
                 width: 344,
                 maxWidth: 'calc(100vw - 24px)',
-                maxHeight: 'min(70vh, 460px)',
+                maxHeight: 'min(78vh, 540px)',
                 overflowY: 'auto',
                 zIndex: UI_POPOVER_LAYER,
               }}
@@ -268,6 +250,18 @@ export const AnnotationPaletteBar = memo(function AnnotationPaletteBar({
                   >
                     Default colors (no overlay)
                   </MenuRow>
+                  {onAskAiColorFromData ? (
+                    <MenuRow
+                      data-testid="annotation-palette-color-from-data"
+                      onClick={(event) => {
+                        const rect = event.currentTarget.getBoundingClientRect();
+                        setOpen(false);
+                        onAskAiColorFromData({ x: rect.left, y: rect.bottom + 4 });
+                      }}
+                    >
+                      Color from data…
+                    </MenuRow>
+                  ) : null}
                 </div>
 
                 {activeRow ? (
@@ -314,10 +308,9 @@ export const AnnotationPaletteBar = memo(function AnnotationPaletteBar({
                               controls.onPresentationChange(activeRow.id, next)
                             }
                           />
-                          <DivergingMidpointField
-                            presentation={activeRow.presentation}
-                            ariaLabel="Diverging midpoint"
-                            testId="annotation-palette-midpoint"
+                          <NumericRangeFields
+                            row={activeRow}
+                            testIdPrefix="annotation-palette"
                             onPresentationChange={(next) =>
                               controls.onPresentationChange(activeRow.id, next)
                             }

@@ -1,7 +1,8 @@
 'use client';
 
 import { toUserMessage, userMessage } from '@waypoint/user-messages';
-import { useCallback, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { usePresentationListener } from '../../../presentation/PresentationSurface';
 import { useCommandRegistry, COMMAND_IDS } from '../../../commands';
 import { formatSelectionTm } from './format-selection-tm';
 import type { LocalTmReadout } from '../../design/algorithms/local-tm';
@@ -15,6 +16,16 @@ import {
   ANNOTATION_DISPLAY_COLOR_OPTIONS,
   type AnnotationColorMode,
 } from '@waypoint/sequence-utils';
+import { MenuRow, MenuSectionLabel, MenuSeparator, MenuSurface } from '@waypoint/ui-components';
+import { UI_POPOVER_LAYER } from '../../../components/ui';
+import type { SequenceDataLayerTrackControls } from '../data-layers/useSequenceDataLayers';
+import {
+  activeAnnotationColorRow,
+  eligibleAnnotationColorRows,
+  resetAnnotationColorLayers,
+  scaleKindLabel,
+  selectAnnotationColorLayer,
+} from '../data-layers/data-layer-palette';
 import type {
   SequenceMapPlacement,
   SequenceRendererVisibility,
@@ -100,6 +111,9 @@ interface SequenceToolbarSidebarProps {
 
   mapPlacement?: SequenceMapPlacement;
   onMapPlacementChange?: (placement: SequenceMapPlacement) => void;
+
+  dataLayerControls?: SequenceDataLayerTrackControls;
+  onAskAiColorFromData?: (anchor?: { x: number; y: number }) => void;
 }
 
 export function SequenceToolbarSidebar({
@@ -141,6 +155,8 @@ export function SequenceToolbarSidebar({
   onMapPlacementChange,
   restrictionEnzymesDisabledReason,
   cutSitesDisabledReason,
+  dataLayerControls,
+  onAskAiColorFromData,
 }: SequenceToolbarSidebarProps) {
   const [viewPopoutOpen, setViewPopoutOpen] = useState(false);
   const updateConfig = useCallback(
@@ -234,6 +250,9 @@ export function SequenceToolbarSidebar({
                 <AnnotationColorModeToggle
                   value={config.annotationColorMode}
                   onChange={(annotationColorMode) => updateConfig({ annotationColorMode })}
+                  dataLayerControls={dataLayerControls}
+                  onAskAiColorFromData={onAskAiColorFromData}
+                  onCloseParent={() => setViewPopoutOpen(false)}
                 />
               )}
               {display.has('translation') && (
@@ -914,25 +933,59 @@ function StructureToggle({
 function AnnotationColorModeToggle({
   value,
   onChange,
+  dataLayerControls,
+  onAskAiColorFromData,
+  onCloseParent,
 }: {
   value: AnnotationColorMode;
   onChange: (value: AnnotationColorMode) => void;
+  dataLayerControls?: SequenceDataLayerTrackControls;
+  onAskAiColorFromData?: (anchor?: { x: number; y: number }) => void;
+  onCloseParent?: () => void;
 }) {
+  const presentationEvents = usePresentationListener();
   const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const handlePointerDown = (event: PointerEvent) => {
+      if (event.target instanceof Node && !rootRef.current?.contains(event.target)) {
+        setOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('pointerdown', handlePointerDown);
+    presentationEvents.add(document, 'keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      presentationEvents.remove(document, 'keydown', handleKeyDown);
+    };
+  }, [open, presentationEvents]);
+
   const activeOption = ANNOTATION_DISPLAY_COLOR_OPTIONS.find((option) => option.id === value);
+  const eligibleRows = eligibleAnnotationColorRows(dataLayerControls);
+  const activeDataRow = activeAnnotationColorRow(dataLayerControls);
+  const hasExtendedEntries = eligibleRows.length > 0 || Boolean(onAskAiColorFromData);
+  const tooltipLabel = activeDataRow
+    ? `Annotation colors: ${activeDataRow.label}`
+    : `Annotation colors: ${activeOption?.label ?? 'Type'}`;
 
   return (
-    <div className="relative">
-      <TooltipWrapper tooltip={`Annotation colors: ${activeOption?.label ?? 'Type'}`}>
+    <div ref={rootRef} className="relative">
+      <TooltipWrapper tooltip={tooltipLabel}>
         <button
           onClick={() => setOpen(!open)}
           data-ph-name="toolbar-annotation-color-mode"
           data-testid="toolbar-annotation-color-mode"
+          data-active-layer={activeDataRow?.id ?? undefined}
           aria-label="Annotation color mode"
           className={`
             w-full h-8 flex items-center justify-center rounded text-sm relative overflow-visible
             transition-colors
-            ${open ? 'text-accent bg-accent/10' : 'text-fg-muted wp-interactive '}
+            ${open || activeDataRow ? 'text-accent bg-accent/10' : 'text-fg-muted wp-interactive '}
           `}
         >
           <span className="grid grid-cols-2 gap-[2px]" aria-hidden="true">
@@ -944,41 +997,94 @@ function AnnotationColorModeToggle({
         </button>
       </TooltipWrapper>
       {open && (
-        <>
-          <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
-          <div
-            className="absolute right-full top-0 mr-1 bg-bg-subtle border border-border rounded-lg shadow-lg p-1 z-50"
-            style={{ width: 116 }}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape') setOpen(false);
+        <div className="absolute right-full top-0 mr-1 z-50">
+          <MenuSurface
+            role="menu"
+            aria-label="Annotation color mode"
+            data-testid="toolbar-annotation-color-menu"
+            density="compact"
+            selection
+            layout={{
+              width: hasExtendedEntries ? 224 : 132,
+              maxWidth: 'calc(100vw - 24px)',
+              maxHeight: 'min(70vh, 360px)',
+              overflowY: 'auto',
+              zIndex: UI_POPOVER_LAYER,
             }}
-            tabIndex={-1}
-            ref={(el) => el?.focus()}
           >
-            <div className="text-[8px] uppercase tracking-normal text-fg-muted text-center pb-1 select-none">
-              Colors
-            </div>
-            {ANNOTATION_DISPLAY_COLOR_OPTIONS.map((option) => (
-              <button
-                key={option.id}
-                onClick={() => {
-                  onChange(option.id);
-                  setOpen(false);
-                }}
-                data-ph-name={`toolbar-annotation-color-mode-${option.id}`}
-                data-testid={`toolbar-annotation-color-mode-${option.id}`}
-                className={`w-full text-left px-2 py-1 text-[10px] rounded transition-colors ${
-                  value === option.id
-                    ? 'text-accent font-medium bg-accent/10'
-                    : 'text-fg-muted wp-interactive '
-                }`}
-                title={option.description}
-              >
-                {option.label}
-              </button>
-            ))}
-          </div>
-        </>
+            <MenuSectionLabel>Colors</MenuSectionLabel>
+            {ANNOTATION_DISPLAY_COLOR_OPTIONS.map((option) => {
+              const selected = activeDataRow === null && value === option.id;
+              return (
+                <MenuRow
+                  key={option.id}
+                  role="menuitemradio"
+                  aria-checked={selected}
+                  selected={selected}
+                  data-ph-name={`toolbar-annotation-color-mode-${option.id}`}
+                  data-testid={`toolbar-annotation-color-mode-${option.id}`}
+                  title={option.description}
+                  onClick={() => {
+                    if (dataLayerControls && activeDataRow) {
+                      resetAnnotationColorLayers(dataLayerControls);
+                    }
+                    onChange(option.id);
+                    setOpen(false);
+                  }}
+                >
+                  {option.label}
+                </MenuRow>
+              );
+            })}
+
+            {eligibleRows.length > 0 && dataLayerControls ? (
+              <>
+                <MenuSeparator />
+                <MenuSectionLabel>Data overlays</MenuSectionLabel>
+                {eligibleRows.map((row) => {
+                  const selected = activeDataRow?.id === row.id;
+                  return (
+                    <MenuRow
+                      key={row.id}
+                      role="menuitemradio"
+                      aria-checked={selected}
+                      selected={selected}
+                      data-testid={`toolbar-annotation-color-layer-${row.id}`}
+                      onClick={() => {
+                        selectAnnotationColorLayer(dataLayerControls, row);
+                        setOpen(false);
+                      }}
+                    >
+                      <span className="flex min-w-0 items-center justify-between gap-2">
+                        <span className="truncate font-medium">{row.label}</span>
+                        <span className="shrink-0 text-xs text-fg-muted">
+                          {scaleKindLabel(row.presentation.style.colorScale.kind)}
+                        </span>
+                      </span>
+                    </MenuRow>
+                  );
+                })}
+              </>
+            ) : null}
+
+            {onAskAiColorFromData ? (
+              <>
+                <MenuSeparator />
+                <MenuRow
+                  data-testid="toolbar-annotation-color-from-data"
+                  onClick={(event) => {
+                    const rect = event.currentTarget.getBoundingClientRect();
+                    setOpen(false);
+                    onCloseParent?.();
+                    onAskAiColorFromData({ x: rect.left, y: rect.top });
+                  }}
+                >
+                  Color from data…
+                </MenuRow>
+              </>
+            ) : null}
+          </MenuSurface>
+        </div>
       )}
     </div>
   );

@@ -40,6 +40,7 @@ import {
 import { isBrowserOnly } from '../utils/environment';
 import { Button } from './ui/controls';
 import { UI_SEQUENCE_INFO_ROW_CLASS } from './ui/styles';
+import { askAiAboutTabularFile } from '../features/ai/public/ask-ai-about-workspace-file';
 import {
   formatTableBridgeFilterSummary,
   matchTabularRows,
@@ -763,6 +764,20 @@ export function TabularFileViewerTab({
                 </button>
               </>
             )}
+            <Button
+              variant="compact-secondary"
+              data-testid="tabular-ask-ai"
+              onClick={(event) => {
+                const rect = event.currentTarget.getBoundingClientRect();
+                void askAiAboutTabularFile({
+                  filePath,
+                  anchor: { x: rect.left, y: rect.bottom + 4 },
+                });
+              }}
+              title="Ask AI to analyze, plot, or map this table onto a sequence"
+            >
+              Ask AI
+            </Button>
             <button
               type="button"
               onClick={openAsText}
