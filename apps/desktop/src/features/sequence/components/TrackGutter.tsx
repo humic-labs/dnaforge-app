@@ -412,7 +412,7 @@ function TrackDragHandle({
           onMoveDown();
         }
       }}
-      className="track-gutter-affordance wp-interactive flex h-6 w-5 shrink-0 cursor-grab items-center justify-center rounded text-fg-subtle outline-none focus-visible:ring-1 focus-visible:ring-accent active:cursor-grabbing"
+      className="track-gutter-drag track-gutter-affordance wp-interactive flex h-6 w-5 shrink-0 cursor-grab items-center justify-center rounded text-fg-subtle outline-none focus-visible:ring-1 focus-visible:ring-accent active:cursor-grabbing"
     >
       <svg
         aria-hidden
@@ -494,7 +494,7 @@ function RowBody({
       checked={visibility.checked}
       onChange={(event) => visibility.setChecked(event.currentTarget.checked)}
       aria-label={row.visibilityLabel ?? `Show ${row.label}`}
-      className="track-gutter-affordance shrink-0 accent-blue-500 outline-none focus-visible:ring-1 focus-visible:ring-fg-subtle/30"
+      className="track-gutter-check track-gutter-affordance shrink-0 accent-blue-500 outline-none focus-visible:ring-1 focus-visible:ring-fg-subtle/30"
     />
   ) : null;
   const rowTone = dataRowTone?.(row) ?? 'default';
@@ -535,7 +535,7 @@ function RowBody({
           (name.scrollWidth > name.clientWidth + 1 || name.scrollHeight > name.clientHeight + 1)
         );
       }}
-      className={`min-w-0 flex-1 ${row.kind === 'group' || row.groupId ? 'order-first' : ''} ${wrappedDataName ? 'h-full w-full overflow-hidden' : ''}`}
+      className={cn('min-w-0 flex-1', row.groupId && 'track-gutter-member-name', wrappedDataName && 'h-full w-full overflow-hidden')}
     >
       {nameText}
     </Tooltip>
@@ -550,7 +550,7 @@ function RowBody({
         aria-label={`${dataSettingsExpanded ? 'Close' : 'Open'} settings for ${row.label}`}
         aria-expanded={dataSettingsExpanded === true}
         aria-controls={dataSettingsExpanded ? `track-gutter-settings-panel-${row.id}` : undefined}
-        className={`track-gutter-action flex h-6 w-6 shrink-0 items-center justify-center rounded text-fg-subtle outline-none transition-colors focus-visible:ring-1 focus-visible:ring-accent wp-interactive ${
+        className={`track-gutter-settings track-gutter-action flex h-6 w-6 shrink-0 items-center justify-center rounded text-fg-subtle outline-none transition-colors focus-visible:ring-1 focus-visible:ring-accent wp-interactive ${
           dataSettingsExpanded ? 'bg-bg-muted text-fg' : ''
         }`}
       >
@@ -563,34 +563,50 @@ function RowBody({
       data-testid={`track-gutter-remove-${row.id}`}
       onClick={() => onRemove(row)}
       aria-label={`Remove ${row.label}`}
-      className="track-gutter-action flex h-6 w-6 shrink-0 items-center justify-center rounded text-fg-subtle outline-none transition-colors hover:bg-danger/10 hover:text-danger focus-visible:bg-danger/10 focus-visible:text-danger focus-visible:ring-1 focus-visible:ring-accent"
+      className="track-gutter-remove track-gutter-action flex h-6 w-6 shrink-0 items-center justify-center rounded text-fg-subtle outline-none transition-colors hover:bg-danger/10 hover:text-danger focus-visible:bg-danger/10 focus-visible:text-danger focus-visible:ring-1 focus-visible:ring-accent"
     >
       <TrashIcon size={13} />
     </button>
   ) : null;
 
+  const managedRow = row.kind === 'data' || row.kind === 'group';
+  const alignedControls = managedRow || visibility !== null;
+  const groupAction = row.kind === 'group' ? renderGroupAction?.(row) : null;
+
   return (
-    <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col gap-1">
+    <div className="track-gutter-row-body flex h-full min-h-0 min-w-0 flex-1 flex-col gap-1">
       <div
         data-testid={wrappedDataName ? `track-gutter-actions-${row.id}` : undefined}
         data-control-placement={wrappedDataName ? 'top-toolbar' : 'inline'}
-        className="flex h-6 min-w-0 flex-none items-center gap-1.5"
+        className={alignedControls
+          ? 'track-gutter-control-grid'
+          : 'flex h-6 min-w-0 flex-none items-center gap-1.5'}
       >
         {dragActions && <TrackDragHandle row={row} {...dragActions} />}
         {visibilityControl}
-        {statusDot}
-        {wrappedDataName ? <span className="min-w-0 flex-1" /> : nameControl}
-        <span
-          data-testid={`track-gutter-action-cluster-${row.id}`}
-          className="flex shrink-0 items-center"
-        >
-          {row.kind === 'group' && renderGroupAction?.(row)}
-          {settingsControl}
-          {removeControl}
-        </span>
+        {alignedControls ? (
+          (!wrappedDataName || statusDot) && (
+            <span className="track-gutter-name-cell">
+              {statusDot}
+              {!wrappedDataName && nameControl}
+            </span>
+          )
+        ) : nameControl}
+        {managedRow && (
+          <span
+            data-testid={`track-gutter-action-cluster-${row.id}`}
+            className="track-gutter-action-columns"
+          >
+            {groupAction && <span className="track-gutter-group-action">{groupAction}</span>}
+            {settingsControl}
+            {removeControl}
+          </span>
+        )}
       </div>
       {wrappedDataName && (
-        <div className="flex min-h-0 w-full min-w-0 flex-1 overflow-hidden">{nameControl}</div>
+        <div className={cn('flex min-h-0 w-full min-w-0 flex-1 overflow-hidden', row.groupId && 'track-gutter-wrapped-member')}>
+          {nameControl}
+        </div>
       )}
       {showTypePicker ? (
         <AnnotationTypePicker
@@ -813,6 +829,10 @@ export function TrackGutterHeader({
 }
 
 const GUTTER_EDGE_PX = 3;
+
+function gutterGroupId(row?: GutterRow) {
+  return row?.kind === 'group' ? row.id : row?.groupId;
+}
 
 function RowHoverBar({ row }: { row: GutterRow }) {
   return (
@@ -1384,7 +1404,8 @@ export function TrackGutter({
         data-testid="track-gutter-row-container"
         className={aligned ? 'relative h-full' : 'flex h-full min-h-0 flex-col overflow-y-auto'}
       >
-        {scrollingRows.map(({ row, top, height }) => {
+        {scrollingRows.map(({ row, top, height }, index) => {
+          const groupId = gutterGroupId(row);
           const settingsExpanded = expandedDataRowId === row.id;
           const heightResizeHandle = heightResizeHandleFor(row);
           return (
@@ -1393,6 +1414,9 @@ export function TrackGutter({
               data-track-gutter-row
               data-track-row-kind={row.kind}
               data-track-group={row.groupId}
+              data-group-start={groupId && groupId !== gutterGroupId(scrollingRows[index - 1]?.row) ? '' : undefined}
+              data-group-end={groupId && groupId !== gutterGroupId(scrollingRows[index + 1]?.row) ? '' : undefined}
+              data-group-header-active={row.kind === 'group' && row.visibility?.checked !== false ? '' : undefined}
               data-track-reorderable={row.reorderable === true ? 'true' : 'false'}
               data-testid={`track-gutter-row-${row.id}`}
               data-renderer-band={row.band ? 'true' : 'false'}

@@ -172,3 +172,26 @@ it('focuses a clone, switches directly to another clone, and restores editing on
   fireEvent.click(screen.getByRole('checkbox', { name: 'Show B' }));
   expect(commands).toHaveBeenLastCalledWith({ type: 'visibility', id: 'B', visible: false });
 });
+
+it('uses the same control columns for a sample, its wrapped trace, and its focused header', () => {
+  harness(vi.fn());
+  const grid = (id: string) =>
+    screen.getByTestId('track-gutter-row-' + id).querySelector('.track-gutter-control-grid')!;
+  const sample = grid('sample');
+  const trace = grid('A');
+  for (const [toolbar, id] of [[sample, 'sample'], [trace, 'A']] as const) {
+    expect(toolbar.querySelector(':scope > .track-gutter-drag')).toBe(screen.getByTestId('track-gutter-drag-' + id));
+    expect(toolbar.querySelector(':scope > .track-gutter-check')).toBe(screen.getByTestId('track-gutter-visible-' + id));
+    expect(toolbar.querySelector('.track-gutter-action-columns > .track-gutter-settings')).toBe(screen.getByTestId('track-gutter-settings-' + id));
+  }
+  const focus = screen.getByRole('button', { name: 'Focus Clone 10' });
+  const slot = '.track-gutter-action-columns > .track-gutter-group-action > button';
+  expect(sample.querySelector(slot)).toBe(focus);
+  expect(trace.querySelector(slot)).toBeNull();
+  expect(screen.getByTestId('track-gutter-name-A')).toHaveAttribute('data-name-layout', 'wrapped');
+  expect(trace).not.toContainElement(screen.getByTestId('track-gutter-name-A'));
+  fireEvent.click(focus);
+  expect(grid('sample').querySelector(slot)).toBe(focus);
+  expect(grid('sample').querySelectorAll('button, input')).toHaveLength(1);
+  expect(grid('A').querySelectorAll('button, input')).toHaveLength(0);
+});

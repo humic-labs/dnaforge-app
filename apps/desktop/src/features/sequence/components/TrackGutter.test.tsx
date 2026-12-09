@@ -244,6 +244,24 @@ describe('TrackGutter', () => {
     vi.useRealTimers();
   });
 
+  it('aligns the chromosome and reference checkboxes with data rows without reserving empty actions', () => {
+    const reference = referenceRow();
+    const chromosome = dataRow({ id: 'chromosome', kind: 'cytoband', label: 'Chromosomes' });
+    const data = dataRow();
+    const { rerender } = render(
+      <TrackGutter rows={[chromosome, reference, data]} onRemove={noop} />
+    );
+    for (const row of [chromosome, reference, data]) {
+      const checkbox = screen.getByTestId('track-gutter-visible-' + row.id);
+      expect(checkbox).toHaveClass('track-gutter-check');
+      expect(checkbox.parentElement).toHaveClass('track-gutter-control-grid');
+    }
+    expect(screen.queryByTestId('track-gutter-action-cluster-lane:reference')).toBeNull();
+    rerender(<TrackGutter rows={[{ ...reference, visibility: null }]} onRemove={noop} />);
+    expect(screen.getByTestId('track-gutter-row-lane:reference')
+      .querySelector('.track-gutter-control-grid')).toBeNull();
+  });
+
   it('uses a top management toolbar and gives the name the full row width below it', () => {
     const label = 'Pol II pSer5 — alpha-amanitin 4 hpf with a deliberately long suffix';
     render(
@@ -638,6 +656,11 @@ describe('TrackGutter', () => {
     expect(screen.queryByRole('button', { name: 'Open settings for Clone 10' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Remove Forward' }));
     expect(onRemove).toHaveBeenCalledWith(first);
+    expect(screen.getByTestId('track-gutter-row-sample')).toHaveAttribute('data-group-start');
+    expect(screen.getByTestId('track-gutter-row-sample')).not.toHaveAttribute('data-group-end');
+    expect(screen.getByTestId('track-gutter-row-forward')).not.toHaveAttribute('data-group-end');
+    expect(screen.getByTestId('track-gutter-row-reverse')).toHaveAttribute('data-group-end');
+    expect(screen.getByTestId('track-gutter-row-single')).not.toHaveAttribute('data-group-start');
     expect(screen.getByTestId('track-gutter-row-forward')).toHaveClass('track-gutter-member');
     expect(screen.getByTestId('track-gutter-row-single')).not.toHaveClass('track-gutter-member');
   });

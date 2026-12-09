@@ -1490,6 +1490,54 @@ a[data-benchling-link-destination='external']::after {
   height: var(--track-divider-size);
 }
 
+.track-gutter-row-body {
+  --track-drag-width: 20px;
+  --track-check-width: 16px;
+  --track-name-padding: 3px;
+}
+
+.track-gutter-control-grid {
+  display: grid;
+  grid-template: "drag check name actions" 24px / var(--track-drag-width) var(--track-check-width) minmax(0, 1fr) auto;
+  align-items: center;
+  flex: none;
+  min-width: 0;
+}
+
+.track-gutter-control-grid > .track-gutter-drag { grid-area: drag; }
+.track-gutter-control-grid > .track-gutter-check { grid-area: check; justify-self: center; }
+
+.track-gutter-name-cell {
+  grid-area: name;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  padding-inline: var(--track-name-padding);
+}
+
+.track-gutter-action-columns {
+  grid-area: actions;
+  pointer-events: none;
+  display: grid;
+  grid-template-areas: "focus settings remove";
+  grid-template-columns: repeat(3, 20px);
+  grid-template-rows: 24px;
+  align-items: center;
+}
+
+.track-gutter-group-action { display: contents; }
+.track-gutter-group-action > * { grid-area: focus; }
+.track-gutter-group-action > :not(.track-gutter-action) { pointer-events: auto; }
+.track-gutter-action-columns > .track-gutter-settings { grid-area: settings; }
+.track-gutter-action-columns > .track-gutter-remove { grid-area: remove; }
+.track-gutter-action-columns button { width: 100%; }
+
+.track-gutter-member-name { padding-inline-start: 8px; }
+.track-gutter-wrapped-member {
+  padding-inline-start: calc(var(--track-drag-width) + var(--track-check-width) + var(--track-name-padding));
+}
+
 .track-gutter-affordance {
   opacity: 0.5;
 }
@@ -1505,10 +1553,33 @@ a[data-benchling-link-destination='external']::after {
   pointer-events: auto;
 }
 
-.track-gutter-group {
-  padding-inline-start: 8px;
+.track-gutter-group,
+.track-gutter-member {
+  isolation: isolate;
 }
 
-.track-gutter-member {
-  padding-inline-start: 22px;
+:is(.track-gutter-group, .track-gutter-member)::before {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  z-index: -1;
+  inset: 0 4px;
+  border: 0 solid hsl(var(--color-fg-muted) / 0.32);
+  border-inline-width: 1px;
+}
+
+[data-group-start]::before {
+  border-top-width: 1px;
+  border-start-start-radius: 5px;
+  border-start-end-radius: 5px;
+}
+
+[data-group-end]::before {
+  border-bottom-width: 1px;
+  border-end-start-radius: 5px;
+  border-end-end-radius: 5px;
+}
+
+[data-group-header-active]::before {
+  background: linear-gradient(hsl(var(--color-fg) / 0.075) 0 32px, transparent 32px);
 }
