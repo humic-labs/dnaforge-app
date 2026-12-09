@@ -45,13 +45,21 @@ import {
   writeCollectionProjection,
   type CollectionProjectionLayout,
 } from './collection-projection-writer';
-import { ContentArchive, type LogicalContentManifestEntry } from './content-archive';
+import {
+  indexManifestAssociations,
+  ContentArchive,
+  type LogicalContentManifestEntry,
+} from './content-archive';
 import {
   buildMigrationDestinationIndexEntries,
   persistMigrationDestinationLinkIndex,
 } from './destination-index-writer';
 import { migrationEvidenceId } from './evidence-id';
-import { restoreExternalZipArtifact, verifyExternalZipSource } from './external-zip-source';
+import {
+  externalZipSourceManifest,
+  restoreExternalZipArtifact,
+  verifyExternalZipSource,
+} from './external-zip-source';
 import {
   decodeLocalBenchlingExportBundle,
   type LocalBenchlingExportCapture,
@@ -1512,27 +1520,7 @@ export async function verifyLocalSnapshotArchiveIntegrity(
   try {
     if (externalZipSource) {
       await verifyExternalZipOnce(externalZipSource);
-      if (!externalZipEntries) {
-        throw new Error('External ZIP entry evidence is missing.');
-      }
-      const localPart = snapshot.parts.find(
-        (part) => part.kind === 'local_export' && part.sourceObjectId === null
-      );
-      if (!localPart) throw new Error('External ZIP snapshot part is missing.');
-      const objectIdByStableId = new Map(
-        sourceObjects.map((sourceObject) => [sourceObject.stableId, sourceObject.id] as const)
-      );
-      manifest = {
-        version: 1,
-        entries: externalZipEntries.map((entry) => ({
-          logicalFilename: basename(entry.entryPath),
-          sourceArchivePath: entry.entryPath,
-          sha256: entry.entrySha256.slice('sha256:'.length),
-          size: entry.sizeBytes,
-          archivePartId: localPart.id,
-          sourceObjectId: objectIdByStableId.get(entry.sourceObjectId) ?? null,
-        })),
-      };
+      manifest = externalZipSourceManifest(snapshot, externalZipEntries, () => sourceObjects);
     } else if (adoptedWorkspaceBaseline) {
       if (
         snapshot.initialSourceObjectIds.length !== 0 ||
@@ -1570,6 +1558,7 @@ export async function verifyLocalSnapshotArchiveIntegrity(
       message: 'The immutable local export manifest failed SHA-256 or size verification.',
     });
   }
+  const countPrimaryAssociations = indexManifestAssociations(manifest);
   for (const part of snapshot.parts) {
     const isExternalTopLevelPart = Boolean(
       externalZipSource &&
@@ -1582,14 +1571,7 @@ export async function verifyLocalSnapshotArchiveIntegrity(
       part.kind === 'supplemental_local_export'
         ? externalSupplementalBySha256.get(part.sha256)
         : undefined;
-    const primaryExactAssociations =
-      manifest?.entries.filter(
-        (entry) =>
-          entry.archivePartId === part.id &&
-          (entry.sourceObjectId ?? null) === part.sourceObjectId &&
-          entry.sha256 === part.sha256 &&
-          entry.size === part.sizeBytes
-      ) ?? [];
+    const primaryCount = countPrimaryAssociations(part);
     try {
       if (isExternalTopLevelPart) {
         if (!externalZipSource) {
@@ -1598,7 +1580,7 @@ export async function verifyLocalSnapshotArchiveIntegrity(
         await verifyExternalZipOnce(externalZipSource);
       } else if (externalSupplemental) {
         await verifyExternalZipOnce(externalSupplemental.source);
-      } else if (primaryExactAssociations.length !== 1) {
+      } else if (primaryCount !== 1) {
         await verifyBlobOnce(part.sha256, part.sizeBytes);
       }
       evidence.snapshotParts.push({
@@ -1618,7 +1600,7 @@ export async function verifyLocalSnapshotArchiveIntegrity(
     let associationManifest = manifest;
     let associationManifestId = snapshot.archiveManifestId;
     if (
-      primaryExactAssociations.length === 0 &&
+      primaryCount === 0 &&
       (part.kind === 'targeted_read' || part.kind === 'supplemental_local_export')
     ) {
       associationManifestId = migrationEvidenceId(
@@ -1647,15 +1629,11 @@ export async function verifyLocalSnapshotArchiveIntegrity(
         });
       }
     }
-    const exactAssociations =
-      associationManifest?.entries.filter(
-        (entry) =>
-          entry.archivePartId === part.id &&
-          (entry.sourceObjectId ?? null) === part.sourceObjectId &&
-          entry.sha256 === part.sha256 &&
-          entry.size === part.sizeBytes
-      ) ?? [];
-    if (!isExternalTopLevelPart && exactAssociations.length !== 1) {
+    const exactCount =
+      associationManifest === manifest
+        ? primaryCount
+        : indexManifestAssociations(associationManifest)(part);
+    if (!isExternalTopLevelPart && exactCount !== 1) {
       failures.push({
         evidenceId: `snapshot-part:${part.id}:manifest-association`,
         message: `Immutable local export part ${part.id} has no exact manifest association.`,

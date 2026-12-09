@@ -2,7 +2,12 @@ import { sha256File } from '../content-hash';
 import { lstat } from 'node:fs/promises';
 import { basename, extname, isAbsolute, resolve } from 'node:path';
 
-import type { ExternalZipEntryEvidence, ExternalZipSource } from '../../shared/benchling-migration';
+import type {
+  ExternalZipEntryEvidence,
+  ExternalZipSource,
+  SourceObject,
+  SourceSnapshot,
+} from '../../shared/benchling-migration';
 import {
   isExactProviderStableId,
   providerObjectClassForStableId,
@@ -14,6 +19,7 @@ import {
   type NativeExportArchiveSource,
   type ValidatedNativeExportArchive,
 } from './native-export-archive';
+import type { ContentArchiveManifest } from './content-archive';
 import type { VerifiedLocalBenchlingZipExport } from './local-export-bundle';
 
 export type ExternalZipSourceErrorCode =
@@ -41,6 +47,30 @@ export type SelectedExternalZipSource = Readonly<{
   }>;
   nativeExportDecoderSource: Extract<NativeExportArchiveSource, { kind: 'local_path' }>;
 }>;
+
+export function externalZipSourceManifest(
+  snapshot: SourceSnapshot,
+  entries: readonly ExternalZipEntryEvidence[] | undefined,
+  getSourceObjects: () => readonly SourceObject[]
+): ContentArchiveManifest {
+  if (!entries) throw new Error('External ZIP entry evidence is missing.');
+  const part = snapshot.parts.find(
+    (item) => item.kind === 'local_export' && item.sourceObjectId === null
+  );
+  if (!part) throw new Error('External ZIP snapshot part is missing.');
+  const objectIds = new Map(getSourceObjects().map((object) => [object.stableId, object.id]));
+  return {
+    version: 1,
+    entries: entries.map((entry) => ({
+      logicalFilename: basename(entry.entryPath),
+      sourceArchivePath: entry.entryPath,
+      sha256: entry.entrySha256.slice('sha256:'.length),
+      size: entry.sizeBytes,
+      archivePartId: part.id,
+      sourceObjectId: objectIds.get(entry.sourceObjectId) ?? null,
+    })),
+  };
+}
 
 export async function selectExternalZipSource(input: {
   sourcePath: string;
