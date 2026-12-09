@@ -24,6 +24,7 @@ import {
   type UcscReferenceSourceSetV1,
 } from './ucsc-reference-package-acquisition';
 import { convertUcscGtfToGff3, type UcscGtfToGff3Receipt } from './ucsc-gtf-to-gff3';
+import { hashNonemptyFile } from './reference-preparation-file-integrity';
 import {
   assertOutputsAbsent,
   withOutputFiles,
@@ -377,7 +378,7 @@ async function readAndVerifySourceSet(
   if (basename(path) !== receipt.package.fileName) {
     throw new Error('UCSC source-set path does not match the acquisition receipt.');
   }
-  const identity = await hashFile(path);
+  const identity = await hashNonemptyFile(path);
   if (
     identity.sha256 !== receipt.package.sha256 ||
     identity.byteLength !== receipt.package.byteLength
@@ -783,27 +784,6 @@ function hostedReferenceSourceRelativePath(input: {
     throw new Error('Hosted reference source SHA-256 must be lowercase hexadecimal.');
   }
   return `${input.assemblyId}/${input.genomeId}/${input.sha256.slice(0, 16)}/${input.fileName}`;
-}
-
-async function hashFile(
-  path: string,
-  includeMd5 = false
-): Promise<{ readonly sha256: string; readonly byteLength: number; readonly md5?: string }> {
-  const sha256 = createHash('sha256');
-  const md5 = includeMd5 ? createHash('md5') : null;
-  let byteLength = 0;
-  for await (const chunk of createReadStream(path)) {
-    const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-    sha256.update(bytes);
-    md5?.update(bytes);
-    byteLength += bytes.byteLength;
-  }
-  if (byteLength === 0) throw new Error(`File is empty: ${basename(path)}`);
-  return {
-    sha256: sha256.digest('hex'),
-    byteLength,
-    ...(md5 ? { md5: md5.digest('hex') } : {}),
-  };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
