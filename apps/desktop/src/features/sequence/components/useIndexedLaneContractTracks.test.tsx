@@ -9,6 +9,7 @@ import {
   type Assembly,
 } from '@waypoint/genome-renderer';
 
+import { createLaneTrackState } from './__tests__/lane-track-renderer';
 import { useIndexedLaneContractTracks } from './useIndexedLaneContractTracks';
 import type { ActiveStressDataset } from '../lane-contract-store';
 
@@ -77,45 +78,14 @@ function quantitativeDataset(trackId: string): ActiveStressDataset {
 }
 
 function fakeRenderer() {
-  let revision = 0;
-  const trackInstanceIds = new Set<string>();
-  const trackColors = new Map<string, string | undefined>();
-  const trackDataIds = new Set<string>();
+  const { tracks, ...controls } = createLaneTrackState();
   return {
     registerTrack: vi.fn(),
     setAssembly: vi.fn(),
     setChromosome: vi.fn(),
     setTrackHitHandler: vi.fn(),
-    setTrackInstances: vi.fn((tracks: ReadonlyArray<{ id: string }>) => {
-      trackInstanceIds.clear();
-      trackColors.clear();
-      tracks.forEach((track: { id: string; color?: string }) => {
-        trackInstanceIds.add(track.id);
-        trackColors.set(track.id, track.color);
-      });
-      revision += 1;
-    }),
-    setTrackColor: vi.fn((trackId: string, color: string | undefined) => {
-      if (!trackInstanceIds.has(trackId) || trackColors.get(trackId) === color) return false;
-      trackColors.set(trackId, color);
-      revision += 1;
-      return true;
-    }),
-    setTrackData: vi.fn((trackId: string) => {
-      trackDataIds.add(trackId);
-      revision += 1;
-    }),
-    getLaneContractRevision: vi.fn(() => revision),
-    hasTrackInstance: vi.fn((trackId: string) => trackInstanceIds.has(trackId)),
-    hasTrackData: vi.fn((trackId: string) => trackDataIds.has(trackId)),
-    seedTrackData(trackId: string) {
-      trackDataIds.add(trackId);
-      revision += 1;
-    },
-    removeTrackInstance(trackId: string) {
-      trackInstanceIds.delete(trackId);
-      revision += 1;
-    },
+    ...tracks,
+    ...controls,
     getRendererDebugSnapshot: vi.fn(() => null),
   };
 }

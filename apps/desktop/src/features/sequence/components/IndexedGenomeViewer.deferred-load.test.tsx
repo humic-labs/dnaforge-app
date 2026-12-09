@@ -23,6 +23,7 @@ import {
   SEQUENCE_WINDOW_PAD_BP,
   SEQUENCE_WINDOW_TARGET_BP,
 } from './indexed-sequence-window-policy';
+import { createLaneTrackState } from './__tests__/lane-track-renderer';
 import * as indexedPileupStreamingModule from './useIndexedPileupStreaming';
 
 type IndexedGenomeViewerComponent = typeof import('./IndexedGenomeViewer').IndexedGenomeViewer;
@@ -202,6 +203,19 @@ const canvasContext = {
 };
 const mockCanvasGetContext = vi.fn();
 let IndexedGenomeViewer: IndexedGenomeViewerComponent;
+
+function readyLaneTracks() {
+  return {
+    getLaneContractRevision: () => 0,
+    registerTrack: vi.fn(),
+    setAssembly: vi.fn(),
+    setTrackHitHandler: vi.fn(),
+    setTrackInstances: vi.fn(),
+    hasTrackData: () => true,
+    setTrackData: vi.fn(),
+    hasTrackInstance: () => true,
+  };
+}
 
 function physicallyReadyLinearRenderer() {
   return {
@@ -2706,14 +2720,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     const loadGenome = vi.fn();
     webglState.linearRenderer = {
       loadGenome,
-      getLaneContractRevision: () => 0,
-      registerTrack: vi.fn(),
-      setAssembly: vi.fn(),
-      setTrackHitHandler: vi.fn(),
-      setTrackInstances: vi.fn(),
-      hasTrackData: () => true,
-      setTrackData: vi.fn(),
-      hasTrackInstance: () => true,
+      ...readyLaneTracks(),
     };
     const baseProps = {
       manifest: freshManifest(),
@@ -2804,14 +2811,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     );
     webglState.linearRenderer = {
       loadGenome,
-      getLaneContractRevision: () => 0,
-      registerTrack: vi.fn(),
-      setAssembly: vi.fn(),
-      setTrackHitHandler: vi.fn(),
-      setTrackInstances: vi.fn(),
-      hasTrackData: () => true,
-      setTrackData: vi.fn(),
-      hasTrackInstance: () => true,
+      ...readyLaneTracks(),
     };
     const baseProps = {
       manifest: freshManifest(),
@@ -2957,14 +2957,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     };
     const rendererGenomeIdentities: string[] = [];
     webglState.linearRenderer = {
-      getLaneContractRevision: () => 0,
-      registerTrack: vi.fn(),
-      setAssembly: vi.fn(),
-      setTrackHitHandler: vi.fn(),
-      setTrackInstances: vi.fn(),
-      hasTrackData: () => true,
-      setTrackData: vi.fn(),
-      hasTrackInstance: () => true,
+      ...readyLaneTracks(),
       loadGenome: (genome) => {
         const genomeIdentity = genome.sourceIdentity ?? '';
         rendererGenomeIdentities.push(genomeIdentity);
@@ -3121,14 +3114,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     const loadGenome = vi.fn();
     webglState.linearRenderer = {
       loadGenome,
-      getLaneContractRevision: () => 0,
-      registerTrack: vi.fn(),
-      setAssembly: vi.fn(),
-      setTrackHitHandler: vi.fn(),
-      setTrackInstances: vi.fn(),
-      hasTrackData: () => true,
-      setTrackData: vi.fn(),
-      hasTrackInstance: () => true,
+      ...readyLaneTracks(),
     };
     const committedPolicies: Array<{ isoformMode: string; laneLimit: number | null }> = [];
     function Harness() {
@@ -3470,14 +3456,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
           compiledBroadRasterPlanStatus: 'ready',
         },
       }),
-      getLaneContractRevision: () => 0,
-      registerTrack: vi.fn(),
-      setAssembly: vi.fn(),
-      setTrackHitHandler: vi.fn(),
-      setTrackInstances: vi.fn(),
-      hasTrackData: () => true,
-      setTrackData: vi.fn(),
-      hasTrackInstance: () => true,
+      ...readyLaneTracks(),
     };
     const onCompiledBroadRasterVisualReady = vi.fn();
     const onLoadPhase = vi.fn();
@@ -3529,14 +3508,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
           compiledBroadRasterPlanStatus: 'detail-required',
         },
       }),
-      getLaneContractRevision: () => 0,
-      registerTrack: vi.fn(),
-      setAssembly: vi.fn(),
-      setTrackHitHandler: vi.fn(),
-      setTrackInstances: vi.fn(),
-      hasTrackData: () => true,
-      setTrackData: vi.fn(),
-      hasTrackInstance: () => true,
+      ...readyLaneTracks(),
     };
 
     const request = {
@@ -3902,14 +3874,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
       loadGenome,
       setAnnotationPresentationSnapshot,
       ingestAnnotationResidentPages,
-      getLaneContractRevision: () => 0,
-      registerTrack: vi.fn(),
-      setAssembly: vi.fn(),
-      setTrackHitHandler: vi.fn(),
-      setTrackInstances: vi.fn(),
-      hasTrackData: () => true,
-      setTrackData: vi.fn(),
-      hasTrackInstance: () => true,
+      ...readyLaneTracks(),
     };
 
     function Harness({ cache }: { cache: typeof loadingCache | typeof errorCache }) {
@@ -4072,14 +4037,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
       loadGenome: vi.fn(),
       loadPrebuiltGenomeWideTexture,
       commitPrebuiltGenomeWideTexturePolicy,
-      getLaneContractRevision: () => 0,
-      registerTrack: vi.fn(),
-      setAssembly: vi.fn(),
-      setTrackHitHandler: vi.fn(),
-      setTrackInstances: vi.fn(),
-      hasTrackData: () => true,
-      setTrackData: vi.fn(),
-      hasTrackInstance: () => true,
+      ...readyLaneTracks(),
     };
 
     type Policy = {
@@ -4401,14 +4359,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
       loadGenome: vi.fn(),
       loadPrebuiltGenomeWideTexture,
       commitPrebuiltGenomeWideTexturePolicy,
-      getLaneContractRevision: () => 0,
-      registerTrack: vi.fn(),
-      setAssembly: vi.fn(),
-      setTrackHitHandler: vi.fn(),
-      setTrackInstances: vi.fn(),
-      hasTrackData: () => true,
-      setTrackData: vi.fn(),
-      hasTrackInstance: () => true,
+      ...readyLaneTracks(),
     };
 
     function Harness() {
@@ -4639,14 +4590,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
           metadata: null,
           runtimePolicy: null,
         },
-      getLaneContractRevision: () => 0,
-      registerTrack: vi.fn(),
-      setAssembly: vi.fn(),
-      setTrackHitHandler: vi.fn(),
-      setTrackInstances: vi.fn(),
-      hasTrackData: () => true,
-      setTrackData: vi.fn(),
-      hasTrackInstance: () => true,
+      ...readyLaneTracks(),
     };
     const cache = {
       status: 'hit' as const,
@@ -5520,14 +5464,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
       origin: 'hit' as const,
     };
     const recoveredRenderer = {
-      getLaneContractRevision: () => 0,
-      registerTrack: vi.fn(),
-      setAssembly: vi.fn(),
-      setTrackHitHandler: vi.fn(),
-      setTrackInstances: vi.fn(),
-      hasTrackData: () => true,
-      setTrackData: vi.fn(),
-      hasTrackInstance: () => true,
+      ...readyLaneTracks(),
       getPrepackedAnnotationSceneOwnerSnapshot: () => ({
         ownerKey: receipt.ownerKey,
         loaded: true,
@@ -5648,14 +5585,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
       genomeIdentity: 'source-before-revision',
     };
     webglState.linearRenderer = {
-      getLaneContractRevision: () => 0,
-      registerTrack: vi.fn(),
-      setAssembly: vi.fn(),
-      setTrackHitHandler: vi.fn(),
-      setTrackInstances: vi.fn(),
-      hasTrackData: () => true,
-      setTrackData: vi.fn(),
-      hasTrackInstance: () => true,
+      ...readyLaneTracks(),
       loadGenome: (genome) => {
         const genomeIdentity = genome.sourceIdentity ?? '';
         if (activeOwner && activeOwner.genomeIdentity !== genomeIdentity) activeOwner = null;
@@ -5886,14 +5816,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     webglState.linearRenderer = {
       loadGenome,
       setAnnotationPresentationSnapshot,
-      getLaneContractRevision: () => 0,
-      registerTrack: vi.fn(),
-      setAssembly: vi.fn(),
-      setTrackHitHandler: vi.fn(),
-      setTrackInstances: vi.fn(),
-      hasTrackData: () => true,
-      setTrackData: vi.fn(),
-      hasTrackInstance: () => true,
+      ...readyLaneTracks(),
     };
 
     const features = (count: number) =>
@@ -5962,14 +5885,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     webglState.linearRenderer = {
       loadGenome,
       setAnnotationPresentationSnapshot,
-      getLaneContractRevision: () => 0,
-      registerTrack: vi.fn(),
-      setAssembly: vi.fn(),
-      setTrackHitHandler: vi.fn(),
-      setTrackInstances: vi.fn(),
-      hasTrackData: () => true,
-      setTrackData: vi.fn(),
-      hasTrackInstance: () => true,
+      ...readyLaneTracks(),
     };
 
     const feature = (id: number, start: number) => ({
@@ -6077,9 +5993,6 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     mockEmptySequenceWindow();
 
     let prebuiltLoaded = false;
-    let laneContractRevision = 0;
-    const laneTrackInstanceIds = new Set<string>();
-    const laneTrackDataIds = new Set<string>();
     const renderer = {
       loadPrebuiltGenomeWideTexture: vi.fn(() => {
         prebuiltLoaded = true;
@@ -6094,18 +6007,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
       setAssembly: vi.fn(),
       setChromosome: vi.fn(),
       setTrackHitHandler: vi.fn(),
-      setTrackInstances: vi.fn((tracks: ReadonlyArray<{ id: string }>) => {
-        laneTrackInstanceIds.clear();
-        tracks.forEach((track) => laneTrackInstanceIds.add(track.id));
-        laneContractRevision += 1;
-      }),
-      setTrackData: vi.fn((trackId: string) => {
-        laneTrackDataIds.add(trackId);
-        laneContractRevision += 1;
-      }),
-      getLaneContractRevision: vi.fn(() => laneContractRevision),
-      hasTrackInstance: vi.fn((trackId: string) => laneTrackInstanceIds.has(trackId)),
-      hasTrackData: vi.fn((trackId: string) => laneTrackDataIds.has(trackId)),
+      ...createLaneTrackState().tracks,
     };
     webglState.linearRenderer = renderer;
 
@@ -6167,9 +6069,6 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     mockEmptySequenceWindow();
 
     let prebuiltLoaded = false;
-    let laneContractRevision = 0;
-    const laneTrackInstanceIds = new Set<string>();
-    const laneTrackDataIds = new Set<string>();
     const renderer = {
       loadPrebuiltGenomeWideTexture: vi.fn(() => {
         prebuiltLoaded = true;
@@ -6187,18 +6086,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
       setAssembly: vi.fn(),
       setChromosome: vi.fn(),
       setTrackHitHandler: vi.fn(),
-      setTrackInstances: vi.fn((tracks: ReadonlyArray<{ id: string }>) => {
-        laneTrackInstanceIds.clear();
-        tracks.forEach((track) => laneTrackInstanceIds.add(track.id));
-        laneContractRevision += 1;
-      }),
-      setTrackData: vi.fn((trackId: string) => {
-        laneTrackDataIds.add(trackId);
-        laneContractRevision += 1;
-      }),
-      getLaneContractRevision: vi.fn(() => laneContractRevision),
-      hasTrackInstance: vi.fn((trackId: string) => laneTrackInstanceIds.has(trackId)),
-      hasTrackData: vi.fn((trackId: string) => laneTrackDataIds.has(trackId)),
+      ...createLaneTrackState().tracks,
     };
     webglState.linearRenderer = renderer;
 
