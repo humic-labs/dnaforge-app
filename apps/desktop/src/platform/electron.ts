@@ -1,4 +1,4 @@
-import { directDesktopPorts } from './direct-desktop-ports';
+import { directDesktopPorts } from '../shared/direct-desktop-ports';
 import { emitDesktopEvent } from '../shared/desktop-event-bus';
 import { primerArtifactContract } from '../shared/ipc/primer-artifact.contract';
 import { sequenceAlignmentHistoryContract } from '../shared/ipc/sequence-alignment-history.contract';

@@ -1,4 +1,4 @@
-import { directDesktopPorts } from '../platform/direct-desktop-ports';
+import { directDesktopPorts } from '../shared/direct-desktop-ports';
 import type { ElectronAPI } from './index.d';
 import type { SaveAllResult } from '../shared/save-all-result';
 import { primerArtifactContract } from '../shared/ipc/primer-artifact.contract';
