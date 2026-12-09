@@ -192,6 +192,16 @@ type ClientMethod<D> = D extends {
   ? Client
   : never;
 
+export type InvokeActionsOf<C extends AnyContractGroup> = {
+  -readonly [K in keyof MethodsOf<C> as MethodsOf<C>[K]['kind'] extends 'invoke'
+    ? K
+    : never]: MethodsOf<C>[K] extends {
+    readonly types?: Phantom<infer A extends unknown[], infer R, unknown>;
+  }
+    ? (...args: A) => Promise<R>
+    : never;
+};
+
 export type ConditionalMethodsOf<C extends AnyContractGroup> = ConditionalKeys<MethodsOf<C>>;
 
 export type ClientOf<C extends AnyContractGroup> = Simplify<

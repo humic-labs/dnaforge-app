@@ -46,6 +46,7 @@ import {
   workspaceSyncNotImplemented,
   type WorkspaceSyncStatusEvent,
 } from '../shared/workspace-sync-ipc';
+import { unavailableOrganizationActions } from '../shared/unavailable-organization-actions';
 import { createBrowserMockBenchlingMigrationBridge } from './browser-mock-benchling-migration';
 import { createBrowserMockKeyring } from './browser-mock-keyring';
 import { createBrowserMockLimsBridge, resetBrowserMockLimsState } from './browser-mock-lims';
@@ -1459,52 +1460,7 @@ ORIGIN
       parseWorkspaceSyncEnabled(enabled);
       return workspaceSyncNotImplemented('setEnabled');
     },
-    listOrganizations: async () => workspaceSyncNotImplemented('listOrganizations'),
-    createOrganization: async () => workspaceSyncNotImplemented('createOrganization'),
-    updateOrganization: async () => workspaceSyncNotImplemented('updateOrganization'),
-    deleteOrganization: async () => workspaceSyncNotImplemented('deleteOrganization'),
-    listOrganizationDirectory: async () => workspaceSyncNotImplemented('listOrganizationDirectory'),
-    getOrganizationProvisioningStatus: async () =>
-      workspaceSyncNotImplemented('getOrganizationProvisioningStatus'),
-    openOrganizationProvisioningPortal: async () =>
-      workspaceSyncNotImplemented('openOrganizationProvisioningPortal'),
-    setOrganizationProvisioningGroupRole: async () =>
-      workspaceSyncNotImplemented('setOrganizationProvisioningGroupRole'),
-    listOrganizationAudit: async () => workspaceSyncNotImplemented('listOrganizationAudit'),
-    inviteOrganizationMember: async () => workspaceSyncNotImplemented('inviteOrganizationMember'),
-    resendOrganizationInvite: async () => workspaceSyncNotImplemented('resendOrganizationInvite'),
-    revokeOrganizationInvite: async () => workspaceSyncNotImplemented('revokeOrganizationInvite'),
-    changeOrganizationMemberRole: async () =>
-      workspaceSyncNotImplemented('changeOrganizationMemberRole'),
-    removeOrganizationMember: async () => workspaceSyncNotImplemented('removeOrganizationMember'),
-    transferOrganizationOwnership: async () =>
-      workspaceSyncNotImplemented('transferOrganizationOwnership'),
-    prepareOrganizationRegistryClaim: async () =>
-      workspaceSyncNotImplemented('prepareOrganizationRegistryClaim'),
-    claimOrganizationRegistryEntity: async () =>
-      workspaceSyncNotImplemented('claimOrganizationRegistryEntity'),
-    listCachedOrganizationRegistries: async () =>
-      workspaceSyncNotImplemented('listCachedOrganizationRegistries'),
-    getOrganizationRegistry: async () => workspaceSyncNotImplemented('getOrganizationRegistry'),
-    getOrganizationRegistryRecordSyncStatus: async () =>
-      workspaceSyncNotImplemented('getOrganizationRegistryRecordSyncStatus'),
-    getOrganizationRegistrySavedRecordReview: async () =>
-      workspaceSyncNotImplemented('getOrganizationRegistrySavedRecordReview'),
-    resolveOrganizationRegistrySavedRecord: async () =>
-      workspaceSyncNotImplemented('resolveOrganizationRegistrySavedRecord'),
-    getOrganizationRegistryRecordDetails: async () =>
-      workspaceSyncNotImplemented('getOrganizationRegistryRecordDetails'),
-    syncOrganizationRegistry: async () => workspaceSyncNotImplemented('syncOrganizationRegistry'),
-    mutateOrganizationRegistry: async () =>
-      workspaceSyncNotImplemented('mutateOrganizationRegistry'),
-    configureOrganizationRegistry: async () =>
-      workspaceSyncNotImplemented('configureOrganizationRegistry'),
-    getOrganizationRegistrySyncHealth: async () =>
-      workspaceSyncNotImplemented('getOrganizationRegistrySyncHealth'),
-    getOrganizationDeletionImpact: async () =>
-      workspaceSyncNotImplemented('getOrganizationDeletionImpact'),
-    resolveOrganizationRegistryConflict: async () =>
-      workspaceSyncNotImplemented('resolveOrganizationRegistryConflict'),
+    ...unavailableOrganizationActions,
     listAccess: async (workspaceUuid) => {
       parseWorkspaceUuid(workspaceUuid);
       return workspaceSyncNotImplemented('listAccess');
