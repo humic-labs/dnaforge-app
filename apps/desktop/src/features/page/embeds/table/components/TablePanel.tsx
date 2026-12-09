@@ -19,7 +19,6 @@ import { TableGrid } from './TableGrid';
 import { notebookTableGridProps, tableToolbarProps } from './table-view-props';
 import { TableToolbar } from './TableToolbar';
 import { useTableData } from '../hooks/useTableData';
-import { useTableEditorControl } from '../table-editor-control';
 import {
   TELEMETRY_BLOCKED_ATTRIBUTES,
   TELEMETRY_BLOCKED_CLASS,
@@ -289,13 +288,6 @@ export function TablePanel({
     onUpdateAttrs: handleUpdateAttrs,
     historyEpoch: table?.sourceGeneration,
     observationSurface: 'expanded',
-  });
-  useTableEditorControl({
-    pageId: table?.sourcePageId,
-    tableId: notebook?.blockId ?? tableId,
-    view: 'panel',
-    commands: tableCommands,
-    data: table?.data || { cells: [] },
   });
   const { name, setName, visibleRowIndices, rows, cols, filters, clearFilters } = tableCommands;
   const displayName = rich.active ? (rich.data?.name ?? rich.title ?? name) : name;
