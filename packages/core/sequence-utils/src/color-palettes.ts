@@ -9,19 +9,19 @@ export const SCIENTIFIC_COLOR_PALETTES = {
   cividis: { name: 'Cividis', colors: ['#1d4ed8', '#38bdf8', '#fde047'] },
   blueGrayRed: {
     name: 'Blue–gray–red',
-    colors: ['#1d4ed8', '#3b82f6', '#7c8491', '#ef4444', '#b91c1c'],
+    colors: ['#2563eb', '#7c8491', '#ef4444'],
   },
   blueCharcoalRed: {
     name: 'Blue–charcoal–red',
-    colors: ['#1d4ed8', '#38bdf8', '#5b6270', '#fb7185', '#e11d48'],
+    colors: ['#2563eb', '#5b6270', '#ef4444'],
   },
   tealGrayCoral: {
     name: 'Teal–gray–coral',
-    colors: ['#0d9488', '#2dd4bf', '#7c8491', '#fb923c', '#ea580c'],
+    colors: ['#14b8a6', '#7c8491', '#f97316'],
   },
   purpleGrayGreen: {
     name: 'Purple–gray–green',
-    colors: ['#7c3aed', '#a855f7', '#7c8491', '#22c55e', '#15803d'],
+    colors: ['#9333ea', '#7c8491', '#22c55e'],
   },
   balance: { name: 'Blue–white–red', colors: ['#2166ac', '#f7f7f7', '#b2182b'] },
 } as const;
