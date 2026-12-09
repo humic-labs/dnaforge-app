@@ -192,10 +192,7 @@ describe('native document settlement seam', () => {
     vi.stubEnv('NODE_ENV', 'test');
     const fetch = vi.fn(async () => new Response('ok'));
     const seamed = withNativeDocumentSettlementTestSeam(fetch);
-    let release!: () => void;
-    const wait = new Promise<void>((resolve) => {
-      release = resolve;
-    });
+    const { promise: wait, resolve: release } = Promise.withResolvers<void>();
     nativeDocumentSettlementTestSeam.pause = { actionId: null, wait, release };
     const paused = seamed(settlement);
     await Promise.resolve();

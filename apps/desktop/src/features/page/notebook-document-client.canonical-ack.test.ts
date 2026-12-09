@@ -18,10 +18,7 @@ vi.mock('./store', () => ({ usePageStore: { getState: () => ({ pages: {} }) } })
 afterEach(() => port.execute.mockReset());
 
 function deferred() {
-  let release!: () => void;
-  const promise = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const { promise, resolve: release } = Promise.withResolvers<void>();
   return { promise, release };
 }
 

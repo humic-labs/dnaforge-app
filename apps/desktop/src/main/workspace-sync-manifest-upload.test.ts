@@ -108,10 +108,7 @@ function uploadControl(
 
 
 function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
-  let resolvePromise!: (value: T) => void;
-  const promise = new Promise<T>((resolve) => {
-    resolvePromise = resolve;
-  });
+  const { promise, resolve: resolvePromise } = Promise.withResolvers<T>();
   return { promise, resolve: resolvePromise };
 }
 

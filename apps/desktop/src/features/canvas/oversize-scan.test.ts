@@ -213,14 +213,9 @@ describe('scanTabForOversize', () => {
   });
 
   it('does not apply an old reopen stat after the same tab/entity changes coordinate read authority', async () => {
-    let finishOld!: (value: { size: number }) => void;
-    let finishCurrent!: (value: { size: number }) => void;
-    const oldStat = new Promise<{ size: number }>((resolve) => {
-      finishOld = resolve;
-    });
-    const currentStat = new Promise<{ size: number }>((resolve) => {
-      finishCurrent = resolve;
-    });
+    const { promise: oldStat, resolve: finishOld } = Promise.withResolvers<{ size: number }>();
+    const { promise: currentStat, resolve: finishCurrent } =
+      Promise.withResolvers<{ size: number }>();
     const old = tab({
       id: 'reopened-coordinate',
       type: 'structure',

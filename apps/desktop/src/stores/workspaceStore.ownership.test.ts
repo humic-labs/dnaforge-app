@@ -11,10 +11,7 @@ vi.mock('../db/workspace-selection', () => ({
   persistSelectedWorkspacePath: async () => {},
 }));
 function delayed() {
-  let finish!: (value: string) => void;
-  const promise = new Promise<string>((resolve) => {
-    finish = resolve;
-  });
+  const { promise, resolve: finish } = Promise.withResolvers<string>();
   return { promise, finish };
 }
 describe('workspace collection restore ownership', () => {

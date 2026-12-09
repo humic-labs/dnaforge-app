@@ -370,10 +370,7 @@ describe('native document commands from the UI client', () => {
 describe('ManagedOperationsStore', () => {
   it('keeps a newer ready push when the initial status read later fails', async () => {
     const { eventSources, runtime, store } = setup();
-    let rejectStatus!: (error: Error) => void;
-    const statusRead = new Promise<string>((_resolve, reject) => {
-      rejectStatus = reject;
-    });
+    const { promise: statusRead, reject: rejectStatus } = Promise.withResolvers<string>();
     runtime.getStatus.mockReturnValueOnce(statusRead);
     const release = store.attach(runtime);
     try {

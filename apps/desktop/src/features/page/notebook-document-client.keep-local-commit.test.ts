@@ -183,14 +183,8 @@ async function authoredNotebook(
       status = 'settled';
     },
     holdNextPublication: () => {
-      let begin!: () => void;
-      let release!: () => void;
-      const started = new Promise<void>((resolve) => {
-        begin = resolve;
-      });
-      const released = new Promise<void>((resolve) => {
-        release = resolve;
-      });
+      const { promise: started, resolve: begin } = Promise.withResolvers<void>();
+      const { promise: released, resolve: release } = Promise.withResolvers<void>();
       beforeNextPublication = async () => {
         begin();
         await released;
@@ -355,14 +349,8 @@ it('retires an unacknowledged native history Save when Discard is already queued
   await client.flush();
   expect(await client.save()).toBe(true);
   state.events = [];
-  let begin!: () => void;
-  let release!: () => void;
-  const started = new Promise<void>((resolve) => {
-    begin = resolve;
-  });
-  const released = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const { promise: started, resolve: begin } = Promise.withResolvers<void>();
+  const { promise: released, resolve: release } = Promise.withResolvers<void>();
   const execute = state.execute.getMockImplementation()!;
   state.execute.mockImplementation(async (request: NativeNotebookRequest) => {
     if (request.operation.kind === 'undo') {

@@ -10,10 +10,8 @@ afterEach(() => {
 });
 describe('native dirty work during close', () => {
   it('keeps a pending close read from destroying the window after quit orchestration takes ownership', async () => {
-    let resolve!: (dirty: { hasDirtyWork: boolean; details: string }) => void;
-    const dirty = new Promise<{ hasDirtyWork: boolean; details: string }>((done) => {
-      resolve = done;
-    });
+    const { promise: dirty, resolve } =
+      Promise.withResolvers<{ hasDirtyWork: boolean; details: string }>();
     const queued: Array<() => void> = [],
       destroy = vi.fn();
     const win = { isDestroyed: () => false, destroy };

@@ -403,14 +403,8 @@ describe('rich table file working copy', () => {
       kind: 'table',
       command: { kind: 'set-cell', row: 0, column: 0, value: 'captured A' },
     });
-    let entered!: () => void;
-    let release!: () => void;
-    const started = new Promise<void>((resolve) => {
-      entered = resolve;
-    });
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
+    const { promise: started, resolve: entered } = Promise.withResolvers<void>();
+    const { promise: gate, resolve: release } = Promise.withResolvers<void>();
     f.pause(async () => {
       entered();
       await gate;
