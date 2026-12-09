@@ -113,27 +113,172 @@ export class SparseRowCheckpointIndex {
 
 export type ScanStepResult = { ok: true } | { ok: false; error: string };
 
-export class TabularByteIndexer {
-  private readonly delimByte: number;
+abstract class TabularByteScanner {
+  private readonly delimiterByte: number;
+  private prefix: number[] | null;
   private quoteState: QuoteState = 'outside';
   private pendingCr = false;
-  private bomBuffer: number[] | null = [];
-  private bytePosition = 0;
-  private rowStartOffset = 0;
-  private rowStartAssigned = false;
-  private rowColCount = 1;
-  private fieldByteCount = 0;
+  private fieldStarted = false;
   private rowHasContent = false;
+  private rowStart = 0;
+  protected consumed = 0;
+  protected errorMessage: string | null = null;
+  protected capturing = false;
+  protected fieldBytes: number[] = [];
+
+  constructor(delimiter: StreamTabularDelimiter, stripBom = true) {
+    this.delimiterByte = delimiterByteOf(delimiter);
+    this.prefix = stripBom ? [] : null;
+  }
+
+  protected abstract endField(): void;
+  protected abstract endRow(hasContent: boolean, start: number): boolean;
+
+  private commitRow(nextRowStart: number): boolean {
+    const more = this.endRow(this.rowHasContent, this.rowStart);
+    this.rowStart = nextRowStart;
+    this.rowHasContent = false;
+    this.fieldStarted = false;
+    this.quoteState = 'outside';
+    return more;
+  }
+
+  protected scan(chunk: Uint8Array): boolean {
+    let start = 0;
+    if (this.prefix !== null) {
+      const prefix = this.prefix;
+      while (start < chunk.length && prefix.length < 3) prefix.push(chunk[start++]);
+      if (prefix.length < 3) return true;
+      this.prefix = null;
+      if (prefix[0] === UTF8_BOM_0 && prefix[1] === UTF8_BOM_1 && prefix[2] === UTF8_BOM_2) {
+        this.consumed = 3;
+        this.rowStart = 3;
+      } else if (!this.scanBytes(Uint8Array.from(prefix), 0)) {
+        return false;
+      }
+    }
+    return this.scanBytes(chunk, start);
+  }
+
+  protected finishScan(ignoreTrailingIncompleteRow = false): void {
+    if (this.prefix !== null) {
+      const prefix = this.prefix;
+      this.prefix = null;
+      if (!this.scanBytes(Uint8Array.from(prefix), 0)) return;
+    }
+    if (this.pendingCr) {
+      this.pendingCr = false;
+      this.commitRow(this.consumed);
+    } else if (!ignoreTrailingIncompleteRow) {
+      if (this.quoteState === 'inside') {
+        this.errorMessage = 'Unterminated quoted field.';
+      } else if (this.rowHasContent) {
+        this.commitRow(this.consumed);
+      } else if (this.quoteState === 'after-quote-in-quoted') {
+        this.quoteState = 'after-closing-quote';
+      }
+    }
+  }
+
+  private appendBytes(bytes: Uint8Array, start: number, end: number): void {
+    this.fieldStarted = true;
+    if (!this.rowHasContent) {
+      for (let j = start; j < end; j++) {
+        if (!isAsciiWhitespace(bytes[j])) {
+          this.rowHasContent = true;
+          break;
+        }
+      }
+    }
+    if (this.capturing) {
+      for (let j = start; j < end; j++) this.fieldBytes.push(bytes[j]);
+    }
+  }
+
+  private scanBytes(bytes: Uint8Array, start: number): boolean {
+    const base = this.consumed - start;
+    let i = start;
+    for (; i < bytes.length; i++) {
+      const byte = bytes[i];
+      if (this.pendingCr) {
+        this.pendingCr = false;
+        const isLf = byte === BYTE_LF;
+        if (!this.commitRow(base + i + (isLf ? 1 : 0))) break;
+        if (isLf) continue;
+      }
+      if (this.quoteState === 'after-quote-in-quoted') {
+        if (byte === BYTE_QUOTE) {
+          this.quoteState = 'inside';
+          this.rowHasContent = true;
+          this.fieldStarted = true;
+          if (this.capturing) this.fieldBytes.push(byte);
+          continue;
+        }
+        this.quoteState = 'after-closing-quote';
+      }
+      if (this.quoteState === 'inside') {
+        if (byte === BYTE_QUOTE) {
+          this.quoteState = 'after-quote-in-quoted';
+          continue;
+        }
+        const closingQuote = bytes.indexOf(BYTE_QUOTE, i + 1);
+        const end = closingQuote < 0 ? bytes.length : closingQuote;
+        this.appendBytes(bytes, i, end);
+        i = end - 1;
+        continue;
+      } else if (byte === this.delimiterByte) {
+        this.endField();
+        this.fieldStarted = false;
+        this.quoteState = 'outside';
+        continue;
+      } else if (byte === BYTE_LF) {
+        if (!this.commitRow(base + i + 1)) break;
+        continue;
+      } else if (byte === BYTE_CR) {
+        this.pendingCr = true;
+        continue;
+      } else if (this.quoteState === 'after-closing-quote') {
+        this.errorMessage = 'Unexpected text after closing quote.';
+        break;
+      } else if (byte === BYTE_QUOTE) {
+        if (this.fieldStarted) {
+          this.errorMessage = 'Unexpected quote in an unquoted field.';
+          break;
+        }
+        this.quoteState = 'inside';
+        continue;
+      }
+      let end = i + 1;
+      while (end < bytes.length) {
+        const next = bytes[end];
+        if (
+          next === this.delimiterByte ||
+          next === BYTE_QUOTE ||
+          next === BYTE_CR ||
+          next === BYTE_LF
+        )
+          break;
+        end++;
+      }
+      this.appendBytes(bytes, i, end);
+      i = end - 1;
+    }
+    this.consumed = base + Math.min(i + 1, bytes.length);
+    return i === bytes.length;
+  }
+}
+
+export class TabularByteIndexer extends TabularByteScanner {
+  private rowColumns = 1;
   private totalNonEmptyRows = 0;
   private maxColumns = 0;
-  private errorMessage: string | null = null;
   readonly index: SparseRowCheckpointIndex;
 
   constructor(
     delimiter: StreamTabularDelimiter,
     options?: { initialStride?: number; maxCheckpoints?: number }
   ) {
-    this.delimByte = delimiterByteOf(delimiter);
+    super(delimiter);
     this.index = new SparseRowCheckpointIndex(
       options?.initialStride ?? INITIAL_CHECKPOINT_STRIDE,
       options?.maxCheckpoints ?? DEFAULT_MAX_CHECKPOINTS
@@ -149,7 +294,7 @@ export class TabularByteIndexer {
   }
 
   get bytesProcessed(): number {
-    return this.bytePosition;
+    return this.consumed;
   }
 
   get error(): string | null {
@@ -157,151 +302,26 @@ export class TabularByteIndexer {
   }
 
   push(chunk: Uint8Array): ScanStepResult {
-    if (this.errorMessage) return { ok: false, error: this.errorMessage };
-    if (chunk.byteLength === 0) return { ok: true };
-
-    let start = 0;
-    if (this.bomBuffer !== null) {
-      while (start < chunk.byteLength && this.bomBuffer.length < 3) {
-        this.bomBuffer.push(chunk[start++]);
-      }
-      if (this.bomBuffer.length < 3) {
-        return { ok: true };
-      }
-      const prefix = this.bomBuffer;
-      this.bomBuffer = null;
-      if (prefix[0] === UTF8_BOM_0 && prefix[1] === UTF8_BOM_1 && prefix[2] === UTF8_BOM_2) {
-        this.bytePosition = 3;
-        this.rowStartOffset = 3;
-      } else {
-        const prefixResult = this.processBuffer(Uint8Array.from(prefix), 0, prefix.length);
-        if (!prefixResult.ok) return prefixResult;
-      }
-    }
-
-    if (start < chunk.byteLength) {
-      return this.processBuffer(chunk, start, chunk.byteLength);
-    }
-    return { ok: true };
+    if (!this.errorMessage) this.scan(chunk);
+    return this.errorMessage ? { ok: false, error: this.errorMessage } : { ok: true };
   }
 
   finish(): ScanStepResult {
-    if (this.errorMessage) return { ok: false, error: this.errorMessage };
-    if (this.bomBuffer !== null) {
-      const prefix = this.bomBuffer;
-      this.bomBuffer = null;
-      if (prefix.length > 0) {
-        const res = this.processBuffer(Uint8Array.from(prefix), 0, prefix.length);
-        if (!res.ok) return res;
-      }
-    }
-    if (this.pendingCr) {
-      this.pendingCr = false;
-      this.commitRow();
-    }
-    if (this.quoteState === 'after-quote-in-quoted') {
-      this.quoteState = 'after-closing-quote';
-    }
-    if (this.quoteState === 'inside') {
-      this.errorMessage = 'Unterminated quoted field.';
-      return { ok: false, error: this.errorMessage };
-    }
-    if (this.rowHasContent) {
-      this.commitRow();
-    }
-    return { ok: true };
+    if (!this.errorMessage) this.finishScan();
+    return this.errorMessage ? { ok: false, error: this.errorMessage } : { ok: true };
   }
 
-  private commitRow(): void {
-    if (this.rowHasContent) {
-      this.index.recordRow(this.totalNonEmptyRows, this.rowStartOffset);
-      this.totalNonEmptyRows += 1;
-      if (this.rowColCount > this.maxColumns) {
-        this.maxColumns = this.rowColCount;
-      }
-    }
-    this.rowColCount = 1;
-    this.fieldByteCount = 0;
-    this.rowHasContent = false;
-    this.quoteState = 'outside';
-    this.rowStartAssigned = false;
+  protected endField(): void {
+    this.rowColumns++;
   }
 
-  private processBuffer(buf: Uint8Array, from: number, to: number): ScanStepResult {
-    const delim = this.delimByte;
-    for (let i = from; i < to; i++) {
-      const b = buf[i];
-      const pos = this.bytePosition++;
-
-      if (this.pendingCr) {
-        this.pendingCr = false;
-        if (b === BYTE_LF) {
-          this.commitRow();
-          continue;
-        }
-        this.commitRow();
-      }
-
-      if (!this.rowStartAssigned) {
-        this.rowStartOffset = pos;
-        this.rowStartAssigned = true;
-      }
-
-      if (this.quoteState === 'after-quote-in-quoted') {
-        if (b === BYTE_QUOTE) {
-          this.quoteState = 'inside';
-          this.fieldByteCount += 1;
-          this.rowHasContent = true;
-          continue;
-        }
-        this.quoteState = 'after-closing-quote';
-      }
-
-      if (this.quoteState === 'inside') {
-        if (b === BYTE_QUOTE) {
-          this.quoteState = 'after-quote-in-quoted';
-        } else {
-          this.fieldByteCount += 1;
-          if (!isAsciiWhitespace(b)) this.rowHasContent = true;
-        }
-        continue;
-      }
-
-      if (b === delim) {
-        this.rowColCount += 1;
-        this.fieldByteCount = 0;
-        this.quoteState = 'outside';
-        continue;
-      }
-
-      if (b === BYTE_LF) {
-        this.commitRow();
-        continue;
-      }
-
-      if (b === BYTE_CR) {
-        this.pendingCr = true;
-        continue;
-      }
-
-      if (this.quoteState === 'after-closing-quote') {
-        this.errorMessage = 'Unexpected text after closing quote.';
-        return { ok: false, error: this.errorMessage };
-      }
-
-      if (b === BYTE_QUOTE) {
-        if (this.fieldByteCount !== 0) {
-          this.errorMessage = 'Unexpected quote in an unquoted field.';
-          return { ok: false, error: this.errorMessage };
-        }
-        this.quoteState = 'inside';
-        continue;
-      }
-
-      this.fieldByteCount += 1;
-      if (!isAsciiWhitespace(b)) this.rowHasContent = true;
+  protected endRow(hasContent: boolean, start: number): boolean {
+    if (hasContent) {
+      this.index.recordRow(this.totalNonEmptyRows++, start);
+      this.maxColumns = Math.max(this.maxColumns, this.rowColumns);
     }
-    return { ok: true };
+    this.rowColumns = 1;
+    return true;
   }
 }
 
@@ -317,30 +337,18 @@ export type RowDecodeResult =
   | { ok: true; rows: string[][]; done: boolean; bytesConsumed: number }
   | { ok: false; error: string };
 
-export class TabularRowDecoder {
-  private readonly delimByte: number;
-  private readonly skipTarget: number;
+export class TabularRowDecoder extends TabularByteScanner {
+  private remainingSkip: number;
   private readonly maxRows: number;
   private readonly decoder = new TextDecoder('utf-8');
-  private quoteState: QuoteState = 'outside';
-  private pendingCr = false;
-  private bomBuffer: number[] | null;
-  private skipped = 0;
-  private collecting = false;
-  private fieldBytes: number[] = [];
   private currentRow: string[] = [];
-  private fieldByteCount = 0;
-  private rowHasContent = false;
-  private rows: string[][] = [];
-  private consumed = 0;
-  private errorMessage: string | null = null;
+  private readonly rows: string[][] = [];
 
   constructor(options: RowDecodeOptions) {
-    this.delimByte = delimiterByteOf(options.delimiter);
-    this.skipTarget = Math.max(0, options.skipRows);
+    super(options.delimiter, options.stripLeadingBom === true);
+    this.remainingSkip = Math.max(0, options.skipRows);
     this.maxRows = Math.max(0, options.maxRows);
-    this.collecting = this.skipTarget === 0 && this.maxRows > 0;
-    this.bomBuffer = options.stripLeadingBom ? [] : null;
+    this.capturing = this.remainingSkip === 0 && this.maxRows > 0;
   }
 
   get isDone(): boolean {
@@ -348,197 +356,52 @@ export class TabularRowDecoder {
   }
 
   push(chunk: Uint8Array): RowDecodeResult {
-    if (this.errorMessage) return { ok: false, error: this.errorMessage };
-    if (this.isDone || chunk.byteLength === 0) {
-      return { ok: true, rows: this.rows, done: this.isDone, bytesConsumed: this.consumed };
-    }
-
-    let start = 0;
-    if (this.bomBuffer !== null) {
-      while (start < chunk.byteLength && this.bomBuffer.length < 3) {
-        this.bomBuffer.push(chunk[start++]);
-      }
-      if (this.bomBuffer.length < 3) {
-        return { ok: true, rows: this.rows, done: this.isDone, bytesConsumed: this.consumed };
-      }
-      const prefix = this.bomBuffer;
-      this.bomBuffer = null;
-      if (prefix[0] === UTF8_BOM_0 && prefix[1] === UTF8_BOM_1 && prefix[2] === UTF8_BOM_2) {
-        this.consumed += 3;
-      } else {
-        const res = this.processBuffer(Uint8Array.from(prefix), 0, prefix.length);
-        if (!res.ok) return res;
-        if (this.isDone) return res;
-      }
-    }
-
-    if (start < chunk.byteLength) {
-      return this.processBuffer(chunk, start, chunk.byteLength);
-    }
-    return { ok: true, rows: this.rows, done: this.isDone, bytesConsumed: this.consumed };
+    if (!this.errorMessage && !this.isDone) this.scan(chunk);
+    return this.result(this.isDone);
   }
 
   finish(ignoreTrailingIncompleteRow = false): RowDecodeResult {
-    if (this.errorMessage) return { ok: false, error: this.errorMessage };
-    if (this.isDone) {
-      return { ok: true, rows: this.rows, done: true, bytesConsumed: this.consumed };
-    }
-    if (this.bomBuffer !== null) {
-      const prefix = this.bomBuffer;
-      this.bomBuffer = null;
-      if (prefix.length > 0) {
-        const res = this.processBuffer(Uint8Array.from(prefix), 0, prefix.length);
-        if (!res.ok) return res;
-        if (this.isDone) return res;
-      }
-    }
-    if (this.pendingCr) {
-      this.pendingCr = false;
-      this.commitRow();
-      return { ok: true, rows: this.rows, done: true, bytesConsumed: this.consumed };
-    }
-    if (ignoreTrailingIncompleteRow) {
-      return { ok: true, rows: this.rows, done: true, bytesConsumed: this.consumed };
-    }
-    if (this.quoteState === 'after-quote-in-quoted') {
-      this.quoteState = 'after-closing-quote';
-    }
-    if (this.quoteState === 'inside') {
-      this.errorMessage = 'Unterminated quoted field.';
-      return { ok: false, error: this.errorMessage };
-    }
-    if (this.rowHasContent) {
-      this.commitRow();
-    }
-    return { ok: true, rows: this.rows, done: true, bytesConsumed: this.consumed };
+    if (!this.errorMessage && !this.isDone) this.finishScan(ignoreTrailingIncompleteRow);
+    return this.result(true);
   }
 
-  private pushField(): void {
-    if (this.collecting) {
-      this.currentRow.push(
-        this.fieldBytes.length === 0 ? '' : this.decoder.decode(Uint8Array.from(this.fieldBytes))
-      );
-      this.fieldBytes.length = 0;
-    }
-    this.fieldByteCount = 0;
-    this.quoteState = 'outside';
+  private result(done: boolean): RowDecodeResult {
+    return this.errorMessage
+      ? { ok: false, error: this.errorMessage }
+      : { ok: true, rows: this.rows, done, bytesConsumed: this.consumed };
   }
 
-  private commitRow(): void {
-    if (this.rowHasContent) {
-      if (this.collecting) {
-        this.pushField();
-        this.rows.push(this.currentRow);
-        this.currentRow = [];
-        if (this.rows.length >= this.maxRows) {
-          this.collecting = false;
-        }
-      } else {
-        this.skipped += 1;
-        if (this.skipped >= this.skipTarget && this.rows.length < this.maxRows) {
-          this.collecting = true;
-        }
-      }
-    } else if (this.collecting) {
+  protected endField(): void {
+    if (!this.capturing) return;
+    this.currentRow.push(
+      this.fieldBytes.length === 0 ? '' : this.decoder.decode(Uint8Array.from(this.fieldBytes))
+    );
+    this.fieldBytes.length = 0;
+  }
+
+  protected endRow(hasContent: boolean): boolean {
+    if (hasContent && this.capturing) {
+      this.endField();
+      this.rows.push(this.currentRow);
+      this.currentRow = [];
+    } else if (hasContent) {
+      this.remainingSkip--;
+    } else {
       this.currentRow.length = 0;
       this.fieldBytes.length = 0;
     }
-    this.fieldByteCount = 0;
-    this.rowHasContent = false;
-    this.quoteState = 'outside';
-  }
-
-  private processBuffer(buf: Uint8Array, from: number, to: number): RowDecodeResult {
-    const delim = this.delimByte;
-    for (let i = from; i < to; i++) {
-      if (this.isDone) break;
-      const b = buf[i];
-      this.consumed += 1;
-
-      if (this.pendingCr) {
-        this.pendingCr = false;
-        if (b === BYTE_LF) {
-          this.commitRow();
-          continue;
-        }
-        this.commitRow();
-        if (this.isDone) break;
-      }
-
-      if (this.quoteState === 'after-quote-in-quoted') {
-        if (b === BYTE_QUOTE) {
-          this.quoteState = 'inside';
-          this.fieldByteCount += 1;
-          this.rowHasContent = true;
-          if (this.collecting) this.fieldBytes.push(BYTE_QUOTE);
-          continue;
-        }
-        this.quoteState = 'after-closing-quote';
-      }
-
-      if (this.quoteState === 'inside') {
-        if (b === BYTE_QUOTE) {
-          this.quoteState = 'after-quote-in-quoted';
-        } else {
-          this.fieldByteCount += 1;
-          if (!isAsciiWhitespace(b)) this.rowHasContent = true;
-          if (this.collecting) this.fieldBytes.push(b);
-        }
-        continue;
-      }
-
-      if (b === delim) {
-        this.pushField();
-        continue;
-      }
-
-      if (b === BYTE_LF) {
-        this.commitRow();
-        continue;
-      }
-
-      if (b === BYTE_CR) {
-        this.pendingCr = true;
-        continue;
-      }
-
-      if (this.quoteState === 'after-closing-quote') {
-        this.errorMessage = 'Unexpected text after closing quote.';
-        return { ok: false, error: this.errorMessage };
-      }
-
-      if (b === BYTE_QUOTE) {
-        if (this.fieldByteCount !== 0) {
-          this.errorMessage = 'Unexpected quote in an unquoted field.';
-          return { ok: false, error: this.errorMessage };
-        }
-        this.quoteState = 'inside';
-        continue;
-      }
-
-      this.fieldByteCount += 1;
-      if (!isAsciiWhitespace(b)) this.rowHasContent = true;
-      if (this.collecting) this.fieldBytes.push(b);
-    }
-    return { ok: true, rows: this.rows, done: this.isDone, bytesConsumed: this.consumed };
+    this.capturing = this.remainingSkip <= 0 && this.rows.length < this.maxRows;
+    return !this.isDone;
   }
 }
 
-export class TabularStreamSearcher {
-  private readonly delimByte: number;
+export class TabularStreamSearcher extends TabularByteScanner {
   private readonly queryLower: string;
   private readonly asciiQueryBytes: Uint8Array | null;
   private readonly skipFirstRow: boolean;
   private readonly decoder = new TextDecoder('utf-8');
-  private quoteState: QuoteState = 'outside';
-  private pendingCr = false;
-  private bomBuffer: number[] | null = [];
-  private fieldBytes: number[] = [];
-  private fieldByteCount = 0;
-  private rowHasContent = false;
   private currentRowIndex = 0;
   private matchedInRow = false;
-  private errorMessage: string | null = null;
   private readonly onMatch: (sourceRow: number) => boolean;
 
   constructor(options: {
@@ -547,7 +410,8 @@ export class TabularStreamSearcher {
     skipFirstRow: boolean;
     onMatch: (sourceRow: number) => boolean;
   }) {
-    this.delimByte = delimiterByteOf(options.delimiter);
+    super(options.delimiter);
+    this.capturing = true;
     this.queryLower = options.query.trim().toLowerCase();
     this.skipFirstRow = options.skipFirstRow;
     this.onMatch = options.onMatch;
@@ -555,60 +419,18 @@ export class TabularStreamSearcher {
   }
 
   push(chunk: Uint8Array): ScanStepResult & { continueScanning?: boolean } {
-    if (this.errorMessage) return { ok: false, error: this.errorMessage };
-    if (this.queryLower.length === 0 || chunk.byteLength === 0) {
-      return { ok: true, continueScanning: true };
-    }
-
-    let start = 0;
-    if (this.bomBuffer !== null) {
-      while (start < chunk.byteLength && this.bomBuffer.length < 3) {
-        this.bomBuffer.push(chunk[start++]);
-      }
-      if (this.bomBuffer.length < 3) return { ok: true, continueScanning: true };
-      const prefix = this.bomBuffer;
-      this.bomBuffer = null;
-      if (!(prefix[0] === UTF8_BOM_0 && prefix[1] === UTF8_BOM_1 && prefix[2] === UTF8_BOM_2)) {
-        const res = this.processBuffer(Uint8Array.from(prefix), 0, prefix.length);
-        if (!res.ok || !res.continueScanning) return res;
-      }
-    }
-
-    if (start < chunk.byteLength) {
-      return this.processBuffer(chunk, start, chunk.byteLength);
-    }
-    return { ok: true, continueScanning: true };
+    const more = !this.errorMessage && (!this.queryLower || this.scan(chunk));
+    return this.errorMessage
+      ? { ok: false, error: this.errorMessage }
+      : { ok: true, continueScanning: more };
   }
 
   finish(): ScanStepResult {
-    if (this.errorMessage) return { ok: false, error: this.errorMessage };
-    if (this.bomBuffer !== null) {
-      const prefix = this.bomBuffer;
-      this.bomBuffer = null;
-      if (prefix.length > 0) {
-        const res = this.processBuffer(Uint8Array.from(prefix), 0, prefix.length);
-        if (!res.ok) return res;
-      }
-    }
-    if (this.pendingCr) {
-      this.pendingCr = false;
-      this.commitRow();
-      return { ok: true };
-    }
-    if (this.quoteState === 'after-quote-in-quoted') {
-      this.quoteState = 'after-closing-quote';
-    }
-    if (this.quoteState === 'inside') {
-      this.errorMessage = 'Unterminated quoted field.';
-      return { ok: false, error: this.errorMessage };
-    }
-    if (this.rowHasContent) {
-      this.commitRow();
-    }
-    return { ok: true };
+    if (!this.errorMessage) this.finishScan();
+    return this.errorMessage ? { ok: false, error: this.errorMessage } : { ok: true };
   }
 
-  private checkField(): void {
+  protected endField(): void {
     if (this.matchedInRow || this.fieldBytes.length === 0) {
       this.fieldBytes.length = 0;
       return;
@@ -616,6 +438,7 @@ export class TabularStreamSearcher {
     if (this.asciiQueryBytes !== null) {
       if (containsAsciiLower(this.fieldBytes, this.asciiQueryBytes)) {
         this.matchedInRow = true;
+        this.capturing = false;
       }
       this.fieldBytes.length = 0;
       return;
@@ -624,104 +447,23 @@ export class TabularStreamSearcher {
     this.fieldBytes.length = 0;
     if (text.toLowerCase().includes(this.queryLower)) {
       this.matchedInRow = true;
+      this.capturing = false;
     }
   }
 
-  private commitRow(): boolean {
-    let keepGoing = true;
-    if (this.rowHasContent) {
+  protected endRow(hasContent: boolean): boolean {
+    let more = true;
+    if (hasContent) {
       const rowIndex = this.currentRowIndex++;
       if (!(this.skipFirstRow && rowIndex === 0)) {
-        this.checkField();
-        if (this.matchedInRow) {
-          keepGoing = this.onMatch(rowIndex);
-        }
+        this.endField();
+        if (this.matchedInRow) more = this.onMatch(rowIndex);
       }
     }
     this.fieldBytes.length = 0;
-    this.fieldByteCount = 0;
-    this.rowHasContent = false;
     this.matchedInRow = false;
-    this.quoteState = 'outside';
-    return keepGoing;
-  }
-
-  private processBuffer(
-    buf: Uint8Array,
-    from: number,
-    to: number
-  ): ScanStepResult & { continueScanning?: boolean } {
-    const delim = this.delimByte;
-    for (let i = from; i < to; i++) {
-      const b = buf[i];
-
-      if (this.pendingCr) {
-        this.pendingCr = false;
-        if (b === BYTE_LF) {
-          if (!this.commitRow()) return { ok: true, continueScanning: false };
-          continue;
-        }
-        if (!this.commitRow()) return { ok: true, continueScanning: false };
-      }
-
-      if (this.quoteState === 'after-quote-in-quoted') {
-        if (b === BYTE_QUOTE) {
-          this.quoteState = 'inside';
-          this.fieldByteCount += 1;
-          this.rowHasContent = true;
-          if (!this.matchedInRow) this.fieldBytes.push(BYTE_QUOTE);
-          continue;
-        }
-        this.quoteState = 'after-closing-quote';
-      }
-
-      if (this.quoteState === 'inside') {
-        if (b === BYTE_QUOTE) {
-          this.quoteState = 'after-quote-in-quoted';
-        } else {
-          this.fieldByteCount += 1;
-          if (!isAsciiWhitespace(b)) this.rowHasContent = true;
-          if (!this.matchedInRow) this.fieldBytes.push(b);
-        }
-        continue;
-      }
-
-      if (b === delim) {
-        this.checkField();
-        this.fieldByteCount = 0;
-        this.quoteState = 'outside';
-        continue;
-      }
-
-      if (b === BYTE_LF) {
-        if (!this.commitRow()) return { ok: true, continueScanning: false };
-        continue;
-      }
-
-      if (b === BYTE_CR) {
-        this.pendingCr = true;
-        continue;
-      }
-
-      if (this.quoteState === 'after-closing-quote') {
-        this.errorMessage = 'Unexpected text after closing quote.';
-        return { ok: false, error: this.errorMessage };
-      }
-
-      if (b === BYTE_QUOTE) {
-        if (this.fieldByteCount !== 0) {
-          this.errorMessage = 'Unexpected quote in an unquoted field.';
-          return { ok: false, error: this.errorMessage };
-        }
-        this.quoteState = 'inside';
-        continue;
-      }
-
-      this.fieldByteCount += 1;
-      if (!isAsciiWhitespace(b)) this.rowHasContent = true;
-      if (!this.matchedInRow) this.fieldBytes.push(b);
-    }
-    return { ok: true, continueScanning: true };
+    this.capturing = true;
+    return more;
   }
 }
 
