@@ -861,7 +861,7 @@ export class MigrationStore {
     run: MigrationRun;
   }): void {
     this.db.transaction(() => {
-      this.putSourceObjectsInCurrentTransaction(input.snapshot.runId, input.sourceObjects);
+      this.writeSourceObjects(input.snapshot.runId, input.sourceObjects);
       this.saveSourceSnapshot(input.snapshot);
       this.saveRun(input.run);
     })();
@@ -957,39 +957,20 @@ export class MigrationStore {
   }
 
   putSourceObject(runId: string, object: SourceObject): void {
-    const existing = this.db
-      .prepare('SELECT body_json FROM source_object WHERE run_id = ? AND source_object_id = ?')
-      .get(runId, object.id) as { body_json: string } | undefined;
-    if (existing && existing.body_json === JSON.stringify(object)) return;
-    this.db
-      .prepare(
-        `INSERT INTO source_object (run_id, source_object_id, body_json)
-         VALUES (?, ?, ?)
-         ON CONFLICT(run_id, source_object_id) DO UPDATE SET body_json = excluded.body_json`
-      )
-      .run(runId, object.id, JSON.stringify(object));
+    this.writeSourceObjects(runId, [object]);
   }
 
-  private putSourceObjectsInCurrentTransaction(
-    runId: string,
-    objects: readonly SourceObject[]
-  ): void {
-    const existingRows = this.db
-      .prepare('SELECT source_object_id, body_json FROM source_object WHERE run_id = ?')
-      .all(runId) as Array<{ source_object_id: string; body_json: string }>;
-    const existingById = new Map(
-      existingRows.map((row) => [row.source_object_id, row.body_json] as const)
-    );
+  private writeSourceObjects(runId: string, objects: readonly SourceObject[]): void {
     const upsert = this.db.prepare(
       `INSERT INTO source_object (run_id, source_object_id, body_json)
-       VALUES (?, ?, ?)
+       SELECT @runId, @id, @body WHERE NOT EXISTS (
+         SELECT 1 FROM source_object
+         WHERE run_id = @runId AND source_object_id = @id AND body_json = @body
+       )
        ON CONFLICT(run_id, source_object_id) DO UPDATE SET body_json = excluded.body_json`
     );
     for (const object of objects) {
-      const body = JSON.stringify(object);
-      if (existingById.get(object.id) === body) continue;
-      upsert.run(runId, object.id, body);
-      existingById.set(object.id, body);
+      upsert.run({ runId, id: object.id, body: JSON.stringify(object) });
     }
   }
 
