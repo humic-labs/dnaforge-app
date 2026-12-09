@@ -1,21 +1,12 @@
 import { afterEach, expect, it, vi } from 'vitest';
+import { buildAssembly } from '@waypoint/genome-renderer/pure';
 import type { UcscTrackSource } from '@waypoint/genome-data';
 import type { Assembly } from '@waypoint/genome-renderer';
 import { createBbiSourceSession } from './bbi-source-session';
 
-const assembly: Assembly = {
-  id: 'fixture',
-  displayName: 'Fixture',
-  totalLengthBp: 100,
-  chromosomes: [
-    {
-      chromosome: { id: 'chr1', displayName: 'chr1', length: 100, cytobands: [] },
-      globalStartBp: 0,
-      globalEndBp: 100,
-      order: 0,
-    },
-  ],
-};
+const assembly: Assembly = buildAssembly('fixture', 'Fixture', [
+  { id: 'chr1', displayName: 'chr1', length: 100, cytobands: [] },
+]);
 const source: UcscTrackSource = {
   admissionVersion: 1,
   uri: 'https://fixture.invalid/signal.bw',

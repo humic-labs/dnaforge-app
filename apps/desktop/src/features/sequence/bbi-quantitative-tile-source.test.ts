@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { buildAssembly } from '@waypoint/genome-renderer/pure';
 
 import type { IndexedBbiTrackSource, UcscTrackSource } from '@waypoint/genome-data';
 import type { Assembly, AssemblySegment } from '@waypoint/genome-renderer';
@@ -11,15 +12,7 @@ describe('createBbiQuantitativeTileSource', () => {
   it('opens the live SSH BigWig directly and allows omitted unplaced contigs', async () => {
     const primary = { id: 'chr1', displayName: 'chr1', length: 1_000, cytobands: [] };
     const unplaced = { id: 'chrUn_A', displayName: 'chrUn_A', length: 200, cytobands: [] };
-    const assembly: Assembly = {
-      id: 'grch38',
-      displayName: 'GRCh38',
-      totalLengthBp: 1_200,
-      chromosomes: [
-        { chromosome: primary, globalStartBp: 0, globalEndBp: 1_000, order: 0 },
-        { chromosome: unplaced, globalStartBp: 1_000, globalEndBp: 1_200, order: 1 },
-      ],
-    };
+    const assembly: Assembly = buildAssembly('grch38', 'GRCh38', [primary, unplaced]);
     const uri = 'http://127.0.0.1:43119/v1/session_123/signal.bigWig';
     const source: IndexedBbiTrackSource = {
       admissionVersion: 1,
@@ -246,19 +239,7 @@ describe('createBbiQuantitativeTileSource', () => {
 
   it('isolates worker handles when two viewers open the same durable source', async () => {
     const chromosome = { id: 'chr1', displayName: 'chr1', length: 1_000, cytobands: [] };
-    const assembly: Assembly = {
-      id: 'grch38',
-      displayName: 'GRCh38',
-      totalLengthBp: chromosome.length,
-      chromosomes: [
-        {
-          chromosome,
-          globalStartBp: 0,
-          globalEndBp: chromosome.length,
-          order: 0,
-        },
-      ],
-    };
+    const assembly: Assembly = buildAssembly('grch38', 'GRCh38', [chromosome]);
     const source: IndexedBbiTrackSource = {
       admissionVersion: 1,
       uri: 'file:///analysis/output/signal.bigWig',
@@ -476,19 +457,7 @@ describe('createBbiQuantitativeTileSource', () => {
 
   it('rejects a changed remote generation before opening the worker reader', async () => {
     const chromosome = { id: 'chr1', displayName: 'chr1', length: 1_000, cytobands: [] };
-    const assembly: Assembly = {
-      id: 'grch38',
-      displayName: 'GRCh38',
-      totalLengthBp: chromosome.length,
-      chromosomes: [
-        {
-          chromosome,
-          globalStartBp: 0,
-          globalEndBp: chromosome.length,
-          order: 0,
-        },
-      ],
-    };
+    const assembly: Assembly = buildAssembly('grch38', 'GRCh38', [chromosome]);
     const source: UcscTrackSource = {
       admissionVersion: 1,
       uri: 'https://example.org/gc5Base.bw',
