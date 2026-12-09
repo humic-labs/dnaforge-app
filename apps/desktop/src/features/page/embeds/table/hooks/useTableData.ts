@@ -1,4 +1,4 @@
-import { useMemo, useReducer, useRef } from 'react';
+import { useMemo, useReducer, useState } from 'react';
 import { createTableDataMemory, tableDataModel } from '../table-data-model';
 import type { ColumnSort, SelectionRange, TableData } from '../types';
 import type {
@@ -34,10 +34,10 @@ export function useTableData({
   externalView,
   onViewChange,
 }: UseTableDataProps) {
-  const memory = useRef(createTableDataMemory(data, historyEpoch));
+  const [memory] = useState(() => createTableDataMemory(data, historyEpoch));
   if (externalView) {
-    memory.current.sort = externalView.sort;
-    memory.current.filters = externalView.filters;
+    memory.sort = externalView.sort;
+    memory.filters = externalView.filters;
   }
   const [epoch, changed] = useReducer((value: number) => value + 1, 0);
   const model = useMemo(
@@ -47,10 +47,10 @@ export function useTableData({
         onUpdateAttrs,
         observationSurface,
         historyEpoch,
-        memory: memory.current,
+        memory,
         changed: () => {
           changed();
-          onViewChange?.({ sort: memory.current.sort, filters: memory.current.filters });
+          onViewChange?.({ sort: memory.sort, filters: memory.filters });
         },
         canObserve: () => isAnalyticsCaptureReady() && Boolean(captureAnalyticsOptionalOrigin()),
         browserActions: {
@@ -62,7 +62,16 @@ export function useTableData({
           },
         },
       }),
-    [data, onUpdateAttrs, observationSurface, historyEpoch, epoch, onViewChange, externalView]
+    [
+      data,
+      onUpdateAttrs,
+      observationSurface,
+      historyEpoch,
+      epoch,
+      onViewChange,
+      externalView,
+      memory,
+    ]
   );
   return externalHistory ? { ...model, ...externalHistory } : model;
 }

@@ -68,6 +68,7 @@ export interface TableDataModelInput {
   observationSurface?: TableSurface;
   historyEpoch?: unknown;
   memory: TableDataMemory;
+  trackHistory?: boolean;
   changed(): void;
   canObserve?: () => boolean;
   browserActions?: {
@@ -129,34 +130,31 @@ export interface TableDataMemory {
   sort: ColumnSort | null;
   filters: Record<number, string>;
   cutRange: SelectionRange | null;
-  undoStackRef: {
-    current: HistoryState[];
-  };
-  redoStackRef: {
-    current: HistoryState[];
-  };
-  historyEpochRef: {
-    current: unknown;
-  };
-  cellsRef: {
-    current: Cell[][];
-  };
-  layoutRef: {
-    current: HistoryLayout;
-  };
-  viewRef: {
-    current: HistoryView;
-  };
-  cutCellsRef: {
-    current: Cell[][] | null;
-  };
-  pendingEvaluation: {
-    current: {
-      cells: Cell[][];
-      evaluation: ReturnType<typeof evaluateTableRevision>;
-    } | null;
-  };
+  undo: HistoryState[];
+  redo: HistoryState[];
+  historyEpoch: unknown;
+  cells: Cell[][];
+  layout: HistoryLayout;
+  view: HistoryView;
+  evaluation: { cells: Cell[][]; evaluation: ReturnType<typeof evaluateTableRevision> } | null;
 }
+
+export function tableDataRecoveryRecord({ sort, filters, cutRange, undo, redo }: TableDataMemory) {
+  return structuredClone({
+    sort,
+    filters,
+    cutRange,
+    undoStackRef: { current: undo },
+    redoStackRef: { current: redo },
+    historyEpochRef: { current: undefined },
+    cellsRef: { current: [] },
+    layoutRef: { current: {} },
+    viewRef: { current: { sort: null, filters: {} } },
+    cutCellsRef: { current: null },
+    pendingEvaluation: { current: null },
+  });
+}
+
 export function createTableDataMemory(
   data: TableData = {},
   historyEpoch?: unknown
@@ -165,63 +163,59 @@ export function createTableDataMemory(
     sort: data.sort ?? null,
     filters: data.filters ?? {},
     cutRange: null,
-    undoStackRef: { current: [] },
-    redoStackRef: { current: [] },
-    historyEpochRef: { current: historyEpoch },
-    cellsRef: { current: [] },
-    layoutRef: { current: {} },
-    viewRef: { current: { sort: null, filters: {} } },
-    cutCellsRef: { current: null },
-    pendingEvaluation: { current: null },
+    undo: [],
+    redo: [],
+    historyEpoch,
+    cells: [],
+    layout: {},
+    view: { sort: null, filters: {} },
+    evaluation: null,
   };
 }
+
+export function recordTableEdit(memory: TableDataMemory, previous: HistoryState) {
+  memory.undo.push(previous);
+  if (memory.undo.length > MAX_HISTORY_SIZE) memory.undo.shift();
+  memory.redo = [];
+}
+
 export function tableDataModel({
   data,
   onUpdateAttrs,
   historyEpoch,
   observationSurface,
   memory,
+  trackHistory = true,
   changed,
   canObserve,
   browserActions,
 }: TableDataModelInput) {
   data = normalizeLegacyTableData(data);
   const localSort = memory.sort;
-  const setLocalSort = (
-    value: ColumnSort | null | ((previous: ColumnSort | null) => ColumnSort | null)
-  ) => {
-    memory.sort = typeof value === 'function' ? value(memory.sort) : value;
+  const setLocalSort = (value: ColumnSort | null) => {
+    memory.sort = value;
     changed();
   };
   const localFilters = memory.filters;
-  const setLocalFilters = (
-    value: Record<number, string> | ((previous: Record<number, string>) => Record<number, string>)
-  ) => {
-    memory.filters = typeof value === 'function' ? value(memory.filters) : value;
+  const setLocalFilters = (value: Record<number, string>) => {
+    memory.filters = value;
     changed();
   };
   const columnWidths = data.columnWidths || {};
   const rowHeights = data.rowHeights || {};
   const columnLabels = data.columnLabels || [];
-  const undoStackRef = memory.undoStackRef;
-  const redoStackRef = memory.redoStackRef;
-  const historyEpochRef = memory.historyEpochRef;
-  if (!Object.is(historyEpochRef.current, historyEpoch)) {
-    undoStackRef.current = [];
-    redoStackRef.current = [];
-    historyEpochRef.current = historyEpoch;
-    memory.cutCellsRef.current = null;
+  if (!Object.is(memory.historyEpoch, historyEpoch)) {
+    memory.undo = [];
+    memory.redo = [];
+    memory.historyEpoch = historyEpoch;
     memory.cutRange = null;
   }
-  const cellsRef = memory.cellsRef;
-  const layoutRef = memory.layoutRef;
-  layoutRef.current = {
+  memory.layout = {
     columnLabels: data.columnLabels,
     columnWidths: data.columnWidths,
     rowHeights: data.rowHeights,
   };
-  const viewRef = memory.viewRef;
-  viewRef.current = { sort: localSort, filters: localFilters };
+  memory.view = { sort: localSort, filters: localFilters };
   const cells = (() => {
     if (data.cells && data.cells.length > 0) {
       return data.cells;
@@ -230,15 +224,14 @@ export function tableDataModel({
     const cols = data.cols || 3;
     return Array.from({ length: rows }, () => createEmptyRow(cols));
   })();
-  cellsRef.current = cells;
+  memory.cells = cells;
   const rows = cells.length;
   const cols = cells[0]?.length || 0;
-  const pendingEvaluation = memory.pendingEvaluation;
   const evaluation = (() => {
-    const pending = pendingEvaluation.current;
+    const pending = memory.evaluation;
     if (pending?.cells === cells) return pending.evaluation;
     const evaluation = evaluateTableRevision(cells);
-    pendingEvaluation.current = { cells, evaluation };
+    memory.evaluation = { cells, evaluation };
     return evaluation;
   })();
   const displayCells = evaluation.cells;
@@ -284,7 +277,7 @@ export function tableDataModel({
       ...extraAttrs,
     });
     let observation: TableOperationObservation | undefined;
-    let pending: TableDataMemory['pendingEvaluation']['current'] = null;
+    let pending: TableDataMemory['evaluation'] = null;
     try {
       if (operation && observationSurface && canObserve?.()) {
         const nextEvaluation = nextCells === cells ? evaluation : evaluateTableRevision(nextCells);
@@ -296,7 +289,7 @@ export function tableDataModel({
         );
         if (nextCells !== cells) {
           pending = { cells: nextCells, evaluation: nextEvaluation };
-          pendingEvaluation.current = pending;
+          memory.evaluation = pending;
         }
       }
     } catch (_error) {
@@ -306,7 +299,7 @@ export function tableDataModel({
       if (observation) onUpdateAttrs(next, observation);
       else onUpdateAttrs(next);
     } catch (error) {
-      if (pendingEvaluation.current === pending) pendingEvaluation.current = null;
+      if (memory.evaluation === pending) memory.evaluation = null;
       throw error;
     }
   };
@@ -316,21 +309,20 @@ export function tableDataModel({
     operation?: TableOperation
   ) => {
     const persistedCells = invalidateSavedResults(cells, newCells);
-    const structural =
-      cells.length !== newCells.length ||
-      cells.some((row, index) => row.length !== newCells[index]?.length) ||
-      ['columnLabels', 'columnWidths', 'rowHeights'].some((key) => key in extraAttrs);
-    const before = historyState(
-      cells,
-      structural ? layoutRef.current : undefined,
-      structural ? viewRef.current : undefined
-    );
-    saveWithoutHistory(persistedCells, extraAttrs, operation);
-    if (cells.length > 0) {
-      undoStackRef.current.push(before);
-      if (undoStackRef.current.length > MAX_HISTORY_SIZE) undoStackRef.current.shift();
-      redoStackRef.current = [];
+    let before: HistoryState | undefined;
+    if (trackHistory && cells.length > 0) {
+      const structural =
+        cells.length !== newCells.length ||
+        cells.some((row, index) => row.length !== newCells[index]?.length) ||
+        ['columnLabels', 'columnWidths', 'rowHeights'].some((key) => key in extraAttrs);
+      before = historyState(
+        cells,
+        structural ? memory.layout : undefined,
+        structural ? memory.view : undefined
+      );
     }
+    saveWithoutHistory(persistedCells, extraAttrs, operation);
+    if (before) recordTableEdit(memory, before);
   };
   const updateCell = (
     row: number,
@@ -351,7 +343,7 @@ export function tableDataModel({
     value: string,
     operation: 'edit' | 'paste' = 'edit'
   ) => {
-    const currentCells = cellsRef.current;
+    const currentCells = memory.cells;
     const currentRows = currentCells.length;
     const currentCols = currentCells[0]?.length || 0;
     const newRows = Math.max(currentRows, row + 1);
@@ -456,25 +448,16 @@ export function tableDataModel({
       setLocalSort(direction === null ? null : { column, direction });
       return;
     }
-    setLocalSort((prev) => {
-      if (prev?.column !== column) {
-        return { column, direction: 'asc' };
-      }
-      if (prev.direction === 'asc') {
-        return { column, direction: 'desc' };
-      }
-      return null;
-    });
+    const previous = memory.sort;
+    if (previous?.column !== column) setLocalSort({ column, direction: 'asc' });
+    else if (previous.direction === 'asc') setLocalSort({ column, direction: 'desc' });
+    else setLocalSort(null);
   };
   const setFilter = (column: number, value: string) => {
-    setLocalFilters((prev) => {
-      if (!value.trim()) {
-        const next = { ...prev };
-        delete next[column];
-        return next;
-      }
-      return { ...prev, [column]: value };
-    });
+    const next = { ...memory.filters };
+    if (value.trim()) next[column] = value;
+    else delete next[column];
+    setLocalFilters(next);
   };
   const clearFilters = () => {
     setLocalFilters({});
@@ -507,34 +490,26 @@ export function tableDataModel({
     const csv = cellsToCSV(displayCells);
     await browserActions.copy(csv);
   };
-  const stepHistory = (
-    from: {
-      current: HistoryState[];
-    },
-    to: {
-      current: HistoryState[];
-    },
-    operation: 'undo' | 'redo'
-  ): SelectionRange | null => {
-    if (from.current.length === 0) return null;
-    const currentState = cellsRef.current;
-    const restored = from.current[from.current.length - 1];
+  const stepHistory = (operation: 'undo' | 'redo'): SelectionRange | null => {
+    const restored = memory[operation].at(-1);
+    if (!restored) return null;
+    const currentState = memory.cells;
     const inverse = historyState(
       currentState,
-      restored.layout ? layoutRef.current : undefined,
-      restored.view ? viewRef.current : undefined
+      restored.layout ? memory.layout : undefined,
+      restored.view ? memory.view : undefined
     );
     saveWithoutHistory(restored.cells, { ...restored.layout }, operation);
-    from.current.pop();
-    to.current.push(inverse);
+    memory[operation].pop();
+    memory[operation === 'undo' ? 'redo' : 'undo'].push(inverse);
     if (restored.view) {
       setLocalSort(restored.view.sort);
       setLocalFilters(restored.view.filters);
     }
     return findChangedRange(currentState, restored.cells);
   };
-  const undo = () => stepHistory(undoStackRef, redoStackRef, 'undo');
-  const redo = () => stepHistory(redoStackRef, undoStackRef, 'redo');
+  const undo = () => stepHistory('undo');
+  const redo = () => stepHistory('redo');
   const setColumnWidth = (column: number, width: number) => {
     saveWithoutHistory(cells, { columnWidths: { ...columnWidths, [column]: width } }, 'metadata');
   };
@@ -556,7 +531,6 @@ export function tableDataModel({
     memory.cutRange = range;
     changed();
   };
-  const cutCellsRef = memory.cutCellsRef;
   const copyCells = (range: SelectionRange): Cell[][] => {
     const copied: Cell[][] = [];
     for (let row = range.startRow; row <= range.endRow; row++) {
@@ -570,12 +544,10 @@ export function tableDataModel({
   };
   const cutCells = (range: SelectionRange): Cell[][] => {
     const copied = copyCells(range);
-    cutCellsRef.current = copied;
     setCutRangeState(range);
     return copied;
   };
   const clearCut = () => {
-    cutCellsRef.current = null;
     setCutRangeState(null);
   };
   const pasteCells = (
@@ -718,8 +690,8 @@ export function tableDataModel({
     copyToClipboard,
     undo,
     redo,
-    canUndo: undoStackRef.current.length > 0,
-    canRedo: redoStackRef.current.length > 0,
+    canUndo: memory.undo.length > 0,
+    canRedo: memory.redo.length > 0,
     columnWidths,
     rowHeights,
     setRowHeight,
