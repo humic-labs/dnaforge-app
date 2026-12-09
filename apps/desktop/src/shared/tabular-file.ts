@@ -91,7 +91,7 @@ export function serializeDelimitedRows(
   );
 }
 
-function padRow(row: string[], totalColumns: number): string[] {
+export function padRow(row: string[], totalColumns: number): string[] {
   if (row.length >= totalColumns) return row;
   return [...row, ...Array.from({ length: totalColumns - row.length }, () => '')];
 }
