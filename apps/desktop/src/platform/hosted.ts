@@ -13,12 +13,7 @@ import { createHostedRuntimeProfile } from '../shared/runtime-profile';
 import { HostedCapabilityError } from '../hosted/errors';
 import type { RelocateEntityFileInput } from '../shared/workspace-relocate-types';
 import { createHostedFileRelocator } from '../hosted/file-relocation';
-import {
-  createHostedAgentAttachments,
-  createHostedAgentCapabilities,
-  createHostedAgentSdk,
-  createHostedAgentSession,
-} from '../hosted/agent';
+import { createBrowserAgentFallbacks } from './browser-agent-fallbacks';
 import {
   hostedAgentConfirm,
   hostedGenome,
@@ -392,10 +387,7 @@ const hostedImplemented: Partial<PlatformBridge> = {
   },
   agentTools: browserFallbacks.agentTools,
   agentConfirm: hostedAgentConfirm,
-  agentCapabilities: createHostedAgentCapabilities(),
-  agentAttachments: createHostedAgentAttachments(),
-  agentSdk: createHostedAgentSdk(),
-  agentSession: createHostedAgentSession(),
+  ...createBrowserAgentFallbacks('hosted-browser'),
   conversationLedger: browserFallbacks.conversationLedger,
   largeFileImportDialog: browserFallbacks.largeFileImportDialog,
   convertFileSrc: async (filePath) => filePath,
