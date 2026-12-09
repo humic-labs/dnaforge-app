@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { buildAssembly } from '@waypoint/genome-renderer/pure';
 
 import type { Assembly, AssemblySegment } from '@waypoint/genome-renderer';
 import type {
@@ -31,25 +32,10 @@ vi.mock('./text-interval-reader-runtime', () => ({
   }),
 }));
 
-const ASSEMBLY: Assembly = {
-  id: 'grch38',
-  displayName: 'GRCh38',
-  totalLengthBp: 200_000,
-  chromosomes: [
-    {
-      chromosome: { id: 'chr1', displayName: 'chr1', length: 100_000, cytobands: [] },
-      globalStartBp: 0,
-      globalEndBp: 100_000,
-      order: 0,
-    },
-    {
-      chromosome: { id: 'chr2', displayName: 'chr2', length: 100_000, cytobands: [] },
-      globalStartBp: 100_000,
-      globalEndBp: 200_000,
-      order: 1,
-    },
-  ],
-};
+const ASSEMBLY: Assembly = buildAssembly('grch38', 'GRCh38', [
+  { id: 'chr1', displayName: 'chr1', length: 100_000, cytobands: [] },
+  { id: 'chr2', displayName: 'chr2', length: 100_000, cytobands: [] },
+]);
 
 const SOURCE: UcscTrackSource = {
   admissionVersion: 1,

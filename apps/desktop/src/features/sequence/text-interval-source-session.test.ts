@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { buildAssembly } from '@waypoint/genome-renderer/pure';
 
 import type { AdmittedTrackSource } from '@waypoint/genome-data';
 import type { Assembly } from '@waypoint/genome-renderer';
@@ -18,19 +19,9 @@ vi.mock('../../platform', () => ({
   }),
 }));
 
-const assembly: Assembly = {
-  id: 'grch38',
-  displayName: 'GRCh38',
-  totalLengthBp: 1_000,
-  chromosomes: [
-    {
-      chromosome: { id: 'chr1', displayName: 'chr1', length: 1_000, cytobands: [] },
-      globalStartBp: 0,
-      globalEndBp: 1_000,
-      order: 0,
-    },
-  ],
-};
+const assembly: Assembly = buildAssembly('grch38', 'GRCh38', [
+  { id: 'chr1', displayName: 'chr1', length: 1_000, cytobands: [] },
+]);
 
 const source: AdmittedTrackSource = {
   admissionVersion: 2,
