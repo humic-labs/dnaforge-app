@@ -26,6 +26,7 @@ import type { TrackMountArgs, TrackPaintArgs } from './types';
 import {
   pileupExactReadPreparationEligible,
   pileupHistogramLoadingAnimationIndex,
+  type PixiPileupTrackRendererOptions,
   PixiPileupTrackRenderer,
   resolveCoverageCutoffDepth,
 } from './pileup-track-renderer';
@@ -111,12 +112,7 @@ describe('experimental actual BigWig height-map handoff', () => {
   it('uses the real BigWig histogram, then completes a packing-aware height morph in 160 ms', () => {
     const now = vi.spyOn(performance, 'now').mockReturnValue(1_000);
     try {
-      const renderer = new PixiPileupTrackRenderer({
-        type: 'pileup-test',
-        rowHeightPx: 3,
-        maxRows: 8,
-      });
-      const container = renderer.mount(mountArgs);
+      const { renderer, container } = mountPileupTrack({ rowHeightPx: 3, maxRows: 8 });
       const data: PileupTrackData = {
         dataAuthority: 'static',
         coverage: {
@@ -177,14 +173,12 @@ describe('experimental actual BigWig height-map handoff', () => {
   it('keeps BigWig ownership while any visible read tile is still pending', () => {
     const now = vi.spyOn(performance, 'now').mockReturnValue(1_500);
     try {
-      const renderer = new PixiPileupTrackRenderer({
-        type: 'pileup-test',
+      const { renderer, container } = mountPileupTrack({
         rowHeightPx: 3,
         maxRows: 8,
         readRowsAssignRecordsPerFrame: 1,
         readRowsBuildRecordsPerFrame: 1,
       });
-      const container = renderer.mount(mountArgs);
       const loading: PileupTrackData = {
         dataAuthority: 'static',
         coverage: {
@@ -259,13 +253,11 @@ describe('experimental actual BigWig height-map handoff', () => {
   });
 
   it('animates the provisional BigWig itself before the first alignment publication', () => {
-    const renderer = new PixiPileupTrackRenderer({
-      type: 'pileup-test',
+    const { renderer, container } = mountPileupTrack({
       rowHeightPx: 3,
       maxRows: 1,
       overflowBandHeightPx: 12,
     });
-    const container = renderer.mount(mountArgs);
     const data: PileupTrackData = {
       dataAuthority: 'static',
       coverage: {
@@ -301,12 +293,7 @@ describe('experimental actual BigWig height-map handoff', () => {
   });
 
   it('keeps the BigWig moving after tile requests settle until the exact-read front publishes', () => {
-    const renderer = new PixiPileupTrackRenderer({
-      type: 'pileup-test',
-      rowHeightPx: 3,
-      maxRows: 8,
-    });
-    const container = renderer.mount(mountArgs);
+    const { renderer, container } = mountPileupTrack({ rowHeightPx: 3, maxRows: 8 });
     const betweenTileSettlementAndReadPublication: PileupTrackData = {
       dataAuthority: 'static',
       coverage: {
@@ -364,12 +351,7 @@ describe('experimental actual BigWig height-map handoff', () => {
   });
 
   it('shows no read-loading treatment below the LOD where exact reads are prepared', () => {
-    const renderer = new PixiPileupTrackRenderer({
-      type: 'pileup-test',
-      rowHeightPx: 3,
-      maxRows: 8,
-    });
-    const container = renderer.mount(mountArgs);
+    const { renderer, container } = mountPileupTrack({ rowHeightPx: 3, maxRows: 8 });
     const broadLoadingPublication: PileupTrackData = {
       dataAuthority: 'static',
       coverage: {
@@ -403,12 +385,7 @@ describe('experimental actual BigWig height-map handoff', () => {
   });
 
   it('does not animate a broad histogram at a tile LOD that cannot publish read rows', () => {
-    const renderer = new PixiPileupTrackRenderer({
-      type: 'pileup-test',
-      rowHeightPx: 3,
-      maxRows: 8,
-    });
-    const container = renderer.mount(mountArgs);
+    const { renderer, container } = mountPileupTrack({ rowHeightPx: 3, maxRows: 8 });
     const data: PileupTrackData = {
       dataAuthority: 'static',
       coverage: {
@@ -438,12 +415,7 @@ describe('experimental actual BigWig height-map handoff', () => {
   it.each([10, 0.045])(
     'marks missing signal with a loading rail at %s px/bp without requiring read LOD',
     (pixelsPerBp) => {
-      const renderer = new PixiPileupTrackRenderer({
-        type: 'pileup-test',
-        rowHeightPx: 3,
-        maxRows: 8,
-      });
-      const container = renderer.mount(mountArgs);
+      const { renderer, container } = mountPileupTrack({ rowHeightPx: 3, maxRows: 8 });
       const data: PileupTrackData = {
         dataAuthority: 'static',
         records: [],
@@ -472,8 +444,7 @@ describe('experimental actual BigWig height-map handoff', () => {
   );
 
   it('does not mistake an empty loaded histogram for pending BigWig data', () => {
-    const renderer = new PixiPileupTrackRenderer({ type: 'pileup-test', maxRows: 8 });
-    const container = renderer.mount(mountArgs);
+    const { renderer, container } = mountPileupTrack({ maxRows: 8 });
     renderer.paint(
       paintArgsZoom(
         container,
@@ -502,8 +473,7 @@ describe('experimental actual BigWig height-map handoff', () => {
   });
 
   it('never covers resident BigWig bars with a skeleton during a finer histogram fetch', () => {
-    const renderer = new PixiPileupTrackRenderer({ type: 'pileup-test', maxRows: 8 });
-    const container = renderer.mount(mountArgs);
+    const { renderer, container } = mountPileupTrack({ maxRows: 8 });
     renderer.paint(
       paintArgsZoom(
         container,
@@ -536,12 +506,7 @@ describe('experimental actual BigWig height-map handoff', () => {
   it('morphs BigWig to a loaded empty pileup without another viewport event', () => {
     const now = vi.spyOn(performance, 'now').mockReturnValue(1_700);
     try {
-      const renderer = new PixiPileupTrackRenderer({
-        type: 'pileup-test',
-        rowHeightPx: 3,
-        maxRows: 8,
-      });
-      const container = renderer.mount(mountArgs);
+      const { renderer, container } = mountPileupTrack({ rowHeightPx: 3, maxRows: 8 });
       const loadedEmpty: PileupTrackData = {
         dataAuthority: 'static',
         coverage: {
@@ -605,12 +570,7 @@ describe('experimental actual BigWig height-map handoff', () => {
   it('does not re-arm BigWig for prefetch state or a continuous overlapping BAM swap', () => {
     const now = vi.spyOn(performance, 'now').mockReturnValue(2_000);
     try {
-      const renderer = new PixiPileupTrackRenderer({
-        type: 'pileup-test',
-        rowHeightPx: 3,
-        maxRows: 8,
-      });
-      const container = renderer.mount(mountArgs);
+      const { renderer, container } = mountPileupTrack({ rowHeightPx: 3, maxRows: 8 });
       const coverage = {
         startBp: 0,
         bins: [2, 1, 1, 1],
@@ -677,14 +637,12 @@ describe('experimental actual BigWig height-map handoff', () => {
   it('does not call an old covering mesh exact while a completed tile adds a read', () => {
     const now = vi.spyOn(performance, 'now').mockReturnValue(2_500);
     try {
-      const renderer = new PixiPileupTrackRenderer({
-        type: 'pileup-test',
+      const { renderer, container } = mountPileupTrack({
         rowHeightPx: 3,
         maxRows: 8,
         readRowsAssignRecordsPerFrame: 1,
         readRowsBuildRecordsPerFrame: 1,
       });
-      const container = renderer.mount(mountArgs);
       const shared = read(10, 20, 'shared');
       const broad: PileupTrackData = {
         dataAuthority: 'tile-engine',
@@ -750,14 +708,12 @@ describe('experimental actual BigWig height-map handoff', () => {
   it('keeps BigWig visible while rebuilding a completed BAM window with no resident exact pixels', () => {
     const now = vi.spyOn(performance, 'now').mockReturnValue(3_000);
     try {
-      const renderer = new PixiPileupTrackRenderer({
-        type: 'pileup-test',
+      const { renderer, container } = mountPileupTrack({
         rowHeightPx: 3,
         maxRows: 8,
         readRowsAssignRecordsPerFrame: 1,
         readRowsBuildRecordsPerFrame: 1,
       });
-      const container = renderer.mount(mountArgs);
       const handoff = {
         kind: 'bigwig-height-morph-to-reads' as const,
         morphDurationMs: 160,
@@ -852,14 +808,12 @@ describe('experimental actual BigWig height-map handoff', () => {
   it('gives resident reads and BigWig disjoint spatial ownership during a partial revisit', () => {
     const now = vi.spyOn(performance, 'now').mockReturnValue(4_000);
     try {
-      const renderer = new PixiPileupTrackRenderer({
-        type: 'pileup-test',
+      const { renderer, container } = mountPileupTrack({
         rowHeightPx: 3,
         maxRows: 8,
         readRowsAssignRecordsPerFrame: 1,
         readRowsBuildRecordsPerFrame: 1,
       });
-      const container = renderer.mount(mountArgs);
       const handoff = {
         kind: 'bigwig-height-morph-to-reads' as const,
         morphDurationMs: 160,
@@ -931,14 +885,12 @@ describe('experimental actual BigWig height-map handoff', () => {
   it('keeps a completed right-hand read chunk visible while the adjacent left chunk loads', () => {
     const now = vi.spyOn(performance, 'now').mockReturnValue(5_000);
     try {
-      const renderer = new PixiPileupTrackRenderer({
-        type: 'pileup-test',
+      const { renderer, container } = mountPileupTrack({
         rowHeightPx: 3,
         maxRows: 8,
         readRowsAssignRecordsPerFrame: 1,
         readRowsBuildRecordsPerFrame: 1,
       });
-      const container = renderer.mount(mountArgs);
       const rightRecords = [read(22, 28, 'right-a'), read(24, 38, 'right-b')];
       const rightReadSource = {
         truncated: false,
@@ -1323,6 +1275,12 @@ beforeAll(installTextDrawingContext);
 
 const CHROM = { id: 'chr7', displayName: 'chr7', length: 159_345_973, cytobands: [] };
 const mountArgs: TrackMountArgs = { chromosome: CHROM, theme: webglThemeForMode('light') };
+
+function mountPileupTrack(options: Omit<PixiPileupTrackRendererOptions, 'type'> = {}) {
+  const renderer = new PixiPileupTrackRenderer({ type: 'pileup-test', ...options });
+  return { renderer, container: renderer.mount(mountArgs) };
+}
+
 type PileupTrackDataFixture = Omit<PileupTrackData, 'dataAuthority'> & {
   dataAuthority?: PileupTrackData['dataAuthority'];
 };
@@ -1662,8 +1620,7 @@ function observeIndexedBinReads(source: ReadonlyArray<number>): {
 
 describe('PixiPileupTrackRenderer.getDiagnostics', () => {
   it('does not duplicate the drawer-owned track label on the canvas', () => {
-    const renderer = new PixiPileupTrackRenderer({ type: 'pileup-test' });
-    const container = renderer.mount(mountArgs);
+    const { container } = mountPileupTrack();
 
     expect(container.children.map((child) => child.label)).toEqual([
       'pileup-histogram-alternate-guides',
@@ -1672,10 +1629,8 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     expect(container.children.some((child) => child.label === 'Drawer label')).toBe(false);
   });
 
-  it('hit-tests a sparse visible read-difference mark with composite BAM identity', async () => {
-    const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
-    const renderer = new PixiPileupTrackRenderer({ type: 'pileup-test' });
-    const container = renderer.mount(mountArgs);
+  it('hit-tests a sparse visible read-difference mark with composite BAM identity', () => {
+    const { renderer, container } = mountPileupTrack();
     const record = read(100, 110, 'duplicate-qname', {
       flag: 99,
       pair: { paired: true, properPair: true, readNumber: 1, mateStart: 150 },
@@ -1725,8 +1680,7 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
   it.each(['replace', 'cancel-source'] as const)(
     'keeps read bodies and difference hits atomic during held preparation: %s',
     (mode) => {
-      const renderer = new PixiPileupTrackRenderer({ type: 'pileup-test' });
-      const container = renderer.mount(mountArgs);
+      const { renderer, container } = mountPileupTrack();
       const initial = read(100, 110, 'initial', {
         mismatches: [{ pos: 104, kind: 'sub', refBase: 'A', readBase: 'T' }],
       });
@@ -1835,8 +1789,7 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
   it.each(['offscreen', 'visible'] as const)(
     'arbitrates a pending read body against newer %s data',
     (addition) => {
-      const renderer = new PixiPileupTrackRenderer({ type: 'pileup-test' });
-      const container = renderer.mount(mountArgs);
+      const { renderer, container } = mountPileupTrack();
       const initial = read(100, 110, 'initial', {
         mismatches: [{ pos: 104, kind: 'sub', readBase: 'T' }],
       });
@@ -1943,8 +1896,7 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
   it.each(['replace', 'cancel-source'] as const)(
     'keeps read fronts and hits paired while height preparation is held: %s',
     (mode) => {
-      const renderer = new PixiPileupTrackRenderer({ type: 'pileup-test' });
-      const container = renderer.mount(mountArgs);
+      const { renderer, container } = mountPileupTrack();
       const initial = read(100, 110, 'initial', {
         mismatches: [{ pos: 104, kind: 'sub', refBase: 'A', readBase: 'T' }],
       });
@@ -2067,8 +2019,7 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
       expectedIndex: 1,
     },
   ])('preserves difference-hit priority for $name', ({ events, expectedIndex }) => {
-    const renderer = new PixiPileupTrackRenderer({ type: 'pileup-test' });
-    const container = renderer.mount(mountArgs);
+    const { renderer, container } = mountPileupTrack();
     const record = read(100, 110, 'overlapping-events', { mismatches: events });
     const args = paintArgsZoom(container, { records: [record] }, 4, { start: 90, end: 190 }, 800);
     try {
@@ -2088,10 +2039,8 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     }
   });
 
-  it('hit-tests the whole committed read body and distinguishes paired alignments with one QNAME', async () => {
-    const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
-    const renderer = new PixiPileupTrackRenderer({ type: 'pileup-test', rowHeightPx: 8 });
-    const container = renderer.mount(mountArgs);
+  it('hit-tests the whole committed read body and distinguishes paired alignments with one QNAME', () => {
+    const { renderer, container } = mountPileupTrack({ rowHeightPx: 8 });
     const first = read(100, 110, 'paired-qname', {
       flag: 99,
       pair: { paired: true, properPair: true, readNumber: 1, mateStart: 100 },
@@ -2167,10 +2116,8 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     expect(hitAtLocalY(8.5)?.flag).toBe(147);
   });
 
-  it('uses the complete BAM alignment start when a later exon block is clicked', async () => {
-    const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
-    const renderer = new PixiPileupTrackRenderer({ type: 'pileup-test', rowHeightPx: 8 });
-    const container = renderer.mount(mountArgs);
+  it('uses the complete BAM alignment start when a later exon block is clicked', () => {
+    const { renderer, container } = mountPileupTrack({ rowHeightPx: 8 });
     const laterExon = read(220, 230, 'spliced-read', {
       flag: 99,
       pair: { paired: true, readNumber: 1 },
@@ -2210,10 +2157,8 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     renderer.unmount(container);
   });
 
-  it('reanchors a pinned exact read only while its committed row remains visible', async () => {
-    const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
-    const renderer = new PixiPileupTrackRenderer({ type: 'pileup-test', rowHeightPx: 8 });
-    const container = renderer.mount(mountArgs);
+  it('reanchors a pinned exact read only while its committed row remains visible', () => {
+    const { renderer, container } = mountPileupTrack({ rowHeightPx: 8 });
     const record = read(100, 110, 'pinned-read', { flag: 0 });
     const data = {
       records: [record],
@@ -2256,14 +2201,11 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     ).toBeNull();
   });
 
-  it('keeps hit testing on the committed front rows while a replacement mesh is incomplete', async () => {
-    const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
-    const renderer = new PixiPileupTrackRenderer({
-      type: 'pileup-test',
+  it('keeps hit testing on the committed front rows while a replacement mesh is incomplete', () => {
+    const { renderer, container } = mountPileupTrack({
       rowHeightPx: 8,
       readRowsBuildRecordsPerFrame: 1,
     });
-    const container = renderer.mount(mountArgs);
     const committed = read(100, 120, 'committed');
     const initial = paintArgsZoom(
       container,
@@ -2301,13 +2243,8 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     expect(hit(145 * 8)).toBeNull();
   });
 
-  it('does not hit-test truncated or overflowed read rows', async () => {
-    const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
-    const renderer = new PixiPileupTrackRenderer({
-      type: 'pileup-test',
-      maxRows: 1,
-    });
-    const container = renderer.mount(mountArgs);
+  it('does not hit-test truncated or overflowed read rows', () => {
+    const { renderer, container } = mountPileupTrack({ maxRows: 1 });
     const first = read(100, 120, 'first', {
       mismatches: [{ pos: 110, kind: 'sub', refBase: 'A', readBase: 'T', baseQ: 40 }],
     });
@@ -2339,10 +2276,8 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     expect(renderer.hitTestReadEvent(container, hitArgs)).toBeNull();
   });
 
-  it('does not expose aggregate density as an exact read hit', async () => {
-    const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
-    const renderer = new PixiPileupTrackRenderer({ type: 'pileup-test' });
-    const container = renderer.mount(mountArgs);
+  it('does not expose aggregate density as an exact read hit', () => {
+    const { renderer, container } = mountPileupTrack();
     const args = paintArgsZoom(
       container,
       {
@@ -2390,8 +2325,7 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
         },
       ],
     });
-    const r = new PixiPileupTrackRenderer({ type: 'pileup-test' });
-    const c = r.mount(mountArgs);
+    const { renderer: r, container: c } = mountPileupTrack();
     const broadData: PileupTrackData = {
       dataAuthority: 'tile-engine',
       records: [],
@@ -2577,10 +2511,8 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     expect(r.getColdGestureDiagnostics(new Container())).toBeNull();
   });
 
-  it('exposes a bounded cold-gesture receipt without copying forensic read maps', async () => {
-    const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
-    const r = new PixiPileupTrackRenderer({ type: 'pileup-test' });
-    const c = r.mount(mountArgs);
+  it('exposes a bounded cold-gesture receipt without copying forensic read maps', () => {
+    const { renderer: r, container: c } = mountPileupTrack();
     r.paint(
       paintArgsZoom(
         c,
@@ -2609,12 +2541,10 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
   it('reports only committed visible read geometry while replacement work remains pending', () => {
     const preparationClock = vi.spyOn(performance, 'now').mockReturnValue(1_000);
     onTestFinished(() => preparationClock.mockRestore());
-    const r = new PixiPileupTrackRenderer({
-      type: 'pileup-test',
+    const { renderer: r, container: c } = mountPileupTrack({
       readRowsAssignRecordsPerFrame: 1,
       readRowsBuildRecordsPerFrame: 1,
     });
-    const c = r.mount(mountArgs);
     const source = {
       truncated: false,
       windowStartBp: 0,
@@ -2685,10 +2615,8 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     r.unmount(c);
   });
 
-  it('reports zero state for a mounted track before paint', async () => {
-    const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
-    const r = new PixiPileupTrackRenderer({ type: 'pileup-test', maxRows: 60 });
-    const c = r.mount(mountArgs);
+  it('reports zero state for a mounted track before paint', () => {
+    const { renderer: r, container: c } = mountPileupTrack({ maxRows: 60 });
     const d = r.getDiagnostics(c)!;
     expect(d.recordCount).toBe(0);
     expect(d.rowsUsed).toBe(0);
@@ -2703,10 +2631,8 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     expect(d.overflowRowsVertexCount).toBe(0);
   });
 
-  it('owns pending tile motion in the pileup scene and reserves pixels below the read rows', async () => {
-    const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
-    const renderer = new PixiPileupTrackRenderer({ type: 'pileup-test', maxRows: 60 });
-    const container = renderer.mount(mountArgs);
+  it('owns pending tile motion in the pileup scene and reserves pixels below the read rows', () => {
+    const { renderer, container } = mountPileupTrack({ maxRows: 60 });
     const data = {
       records: [],
       referenceIntervals: [
@@ -2757,13 +2683,8 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     });
   });
 
-  it('keeps row geometry fixed and renders sparse differences through one retained mesh', async () => {
-    const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
-    const renderer = new PixiPileupTrackRenderer({
-      type: 'pileup-test',
-      maxRows: 60,
-    });
-    const container = renderer.mount(mountArgs);
+  it('keeps row geometry fixed and renders sparse differences through one retained mesh', () => {
+    const { renderer, container } = mountPileupTrack({ maxRows: 60 });
     const record = read(100, 106, 'nucleotide-read', {
       mismatches: [
         { pos: 102, kind: 'sub', refBase: 'A', readBase: 'T' },
@@ -2812,10 +2733,8 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     expect(fadingDiagnostics.readDifferenceBuildCount).toBe(1);
   });
 
-  it('renders coverage through the blue aggregate, never the deprecated gray band', async () => {
-    const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
-    const r = new PixiPileupTrackRenderer({ type: 'pileup-test' });
-    const c = r.mount(mountArgs);
+  it('renders coverage through the blue aggregate, never the deprecated gray band', () => {
+    const { renderer: r, container: c } = mountPileupTrack();
     r.paint(paintArgs(c, { coverage: { bins: [0, 5, 10, 0, 8], binSize: 100, maxDepth: 10 } }));
     const d = r.getDiagnostics(c)!;
     expect(d.bandBinCount).toBe(0);
@@ -2826,8 +2745,7 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
   });
 
   it('binds every annotation-shader track-color uniform used by pileup bars', () => {
-    const renderer = new PixiPileupTrackRenderer({ type: 'pileup-test' });
-    const container = renderer.mount(mountArgs);
+    const { renderer, container } = mountPileupTrack();
     renderer.paint(
       paintArgs(container, {
         coverage: { bins: [0, 5, 10, 0, 8], binSize: 100, maxDepth: 10 },
@@ -2844,10 +2762,8 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     expect(annotationUniforms?.uniforms?.uUseTrackColor).toBe(0);
   });
 
-  it('budgets read rows and reports overflow as hiddenReadCount (real paint)', async () => {
-    const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
-    const r = new PixiPileupTrackRenderer({ type: 'pileup-test', maxRows: 2 });
-    const c = r.mount(mountArgs);
+  it('budgets read rows and reports overflow as hiddenReadCount (real paint)', () => {
+    const { renderer: r, container: c } = mountPileupTrack({ maxRows: 2 });
     r.paint(paintArgs(c, { records: [read(100, 500), read(150, 600), read(200, 700)] }));
     const d = r.getDiagnostics(c)!;
     expect(d.recordCount).toBe(3);
@@ -2936,14 +2852,8 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     expect(overflowOffsetY![1]).toBeGreaterThan(overflowOffsetY![0]);
   });
 
-  it('static (non-streaming) reads stay fully visible when the viewport is WIDER than the read extent ', async () => {
-    const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
-    const r = new PixiPileupTrackRenderer({
-      type: 'pileup-test',
-      rowHeightPx: 10,
-      maxRows: 16,
-    });
-    const c = r.mount(mountArgs);
+  it('static (non-streaming) reads stay fully visible when the viewport is WIDER than the read extent ', () => {
+    const { renderer: r, container: c } = mountPileupTrack({ rowHeightPx: 10, maxRows: 16 });
     r.paint(
       paintArgsZoom(
         c,
@@ -2989,8 +2899,7 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
       );
 
     it('draws and uploads only active vertices when a retained read buffer is reused', () => {
-      const renderer = new PixiPileupTrackRenderer({ type: 'pileup-test' });
-      const container = renderer.mount(mountArgs);
+      const { renderer, container } = mountPileupTrack();
       const clock = vi.spyOn(performance, 'now').mockReturnValue(1_000);
       const render = (count: number) => {
         const args = readPaint(container, makeWindowReads(count, 1_000), 1_000);
@@ -3037,8 +2946,7 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     ] as const)(
       'publishes a prepared first mesh for $count $authority reads with marks=$withMarks',
       ({ authority, count, withMarks, firstVertices }) => {
-        const renderer = new PixiPileupTrackRenderer({ type: 'pileup-test' });
-        const container = renderer.mount(mountArgs);
+        const { renderer, container } = mountPileupTrack();
         const records = makeWindowReads(count, 1_000);
         if (withMarks) {
           records[0] = { ...records[0], mismatches: [{ pos: 102, kind: 'sub', readBase: 'T' }] };
@@ -3078,12 +2986,10 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     ])(
       'handles $name when the first row assignment starts after its deadline',
       ({ count, expectedVertices, tiled, marked, recordEnd, windowEnd, budgetMs }) => {
-        const renderer = new PixiPileupTrackRenderer({
-          type: 'pileup-test',
+        const { renderer, container } = mountPileupTrack({
           maxRows: 16,
           readRowsAssignWorkBudgetMs: budgetMs,
         });
-        const container = renderer.mount(mountArgs);
         const records = makeWindowReads(count, 1_000);
         if (marked) records[0].mismatches = [{ pos: 102, kind: 'sub', readBase: 'T' }];
         if (recordEnd) records[0].end = recordEnd;
@@ -3119,8 +3025,7 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
       { marks: 3, firstMarks: 3 },
       { marks: 4, firstMarks: 0 },
     ])('bounds first-paint preparation for a row with $marks marks', ({ marks, firstMarks }) => {
-      const renderer = new PixiPileupTrackRenderer({ type: 'pileup-test' });
-      const container = renderer.mount(mountArgs);
+      const { renderer, container } = mountPileupTrack();
       const record = read(100, 106, 'marked', {
         mismatches: Array.from({ length: marks }, (_, i) => ({ pos: 100 + i, kind: 'sub' })),
       });
@@ -3154,8 +3059,7 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     });
 
     it('widens the urgent read budget only after the camera has been still for 50 ms', () => {
-      const renderer = new PixiPileupTrackRenderer({ type: 'pileup-test' });
-      const container = renderer.mount(mountArgs);
+      const { renderer, container } = mountPileupTrack();
       let clock = 0;
       let metered = false;
       const records = makeWindowReads(4_000, 110_000).map((record) => {
@@ -3198,8 +3102,7 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     });
 
     it('shares the elapsed allowance with height finalization before publishing new reads', () => {
-      const renderer = new PixiPileupTrackRenderer({ type: 'pileup-test' });
-      const container = renderer.mount(mountArgs);
+      const { renderer, container } = mountPileupTrack();
       const initial = [read(100, 105, 'initial')];
       const initialPaint = readPaint(container, initial);
       let clock = 0;
@@ -3270,8 +3173,7 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     it.each(['all overlap', 'touches the left boundary', 'touches the right boundary'] as const)(
       'counts drawable rows for a source window when the input %s',
       (bounds) => {
-        const renderer = new PixiPileupTrackRenderer({ type: 'pileup-test', maxRows: 3 });
-        const container = renderer.mount(mountArgs);
+        const { renderer, container } = mountPileupTrack({ maxRows: 3 });
         const assigned = vi.spyOn(PersistentRowLayout.prototype, 'finishAssignment');
         const vertices = vi.spyOn(readVertices, 'beginAnnotationRecordVerticesJob');
         const clock = vi.spyOn(performance, 'now').mockReturnValue(1000);
@@ -3334,12 +3236,10 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     );
 
     it('uses remaining preparation time for drawing when assignment finishes', () => {
-      const renderer = new PixiPileupTrackRenderer({
-        type: 'pileup-test',
+      const { renderer, container } = mountPileupTrack({
         readRowsAssignRecordsPerFrame: 512,
         readRowsBuildRecordsPerFrame: 8,
       });
-      const container = renderer.mount(mountArgs);
       const records = makeWindowReads(513, 100_000);
       const clock = vi.spyOn(performance, 'now').mockReturnValue(1_000);
       try {
@@ -3430,11 +3330,7 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
       );
       vi.stubGlobal('cancelIdleCallback', vi.fn());
       const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
-      const renderer = new PixiPileupTrackRenderer({
-        type: 'pileup-test',
-        readRowsAssignRecordsPerFrame: 10,
-      });
-      const container = renderer.mount(mountArgs);
+      const { renderer, container } = mountPileupTrack({ readRowsAssignRecordsPerFrame: 10 });
       const paint = readPaint(container, makeWindowReads(26, 100_000));
 
       try {
@@ -3497,11 +3393,7 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
       );
       vi.stubGlobal('cancelIdleCallback', vi.fn());
       const clock = vi.spyOn(performance, 'now').mockReturnValue(1_000);
-      const renderer = new PixiPileupTrackRenderer({
-        type: 'pileup-test',
-        readRowsBuildRecordsPerFrame: 4,
-      });
-      const container = renderer.mount(mountArgs);
+      const { renderer, container } = mountPileupTrack({ readRowsBuildRecordsPerFrame: 4 });
       const paint = readPaint(container, makeWindowReads(12, 1_000), 1_000);
 
       try {
@@ -3541,12 +3433,10 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
         ...final,
         mismatches: [{ pos: final.start, kind: 'sub', length: 1, refBase: 'A', readBase: 'G' }],
       };
-      const renderer = new PixiPileupTrackRenderer({
-        type: 'pileup-test',
+      const { renderer, container } = mountPileupTrack({
         readRowsAssignRecordsPerFrame: records.length,
         readRowsBuildRecordsPerFrame: records.length,
       });
-      const container = renderer.mount(mountArgs);
       const paint = readPaint(container, records);
 
       try {
@@ -3572,8 +3462,7 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     });
 
     it('prioritizes a missing read front within the urgent elapsed-work budget', () => {
-      const r = new PixiPileupTrackRenderer({ type: 'pileup-test' });
-      const c = r.mount(mountArgs);
+      const { renderer: r, container: c } = mountPileupTrack();
       const records = makeWindowReads(5_500, 100_000);
       const msPerRecord = 0.001;
       const recordsPerBudgetCheck = 4;
@@ -3618,8 +3507,7 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     it('reuses the visible empty read set when new reads remain offscreen', () => {
       const preparationClock = vi.spyOn(performance, 'now').mockReturnValue(1_000);
       onTestFinished(() => preparationClock.mockRestore());
-      const r = new PixiPileupTrackRenderer({ type: 'pileup-test' });
-      const c = r.mount(mountArgs);
+      const { renderer: r, container: c } = mountPileupTrack();
       const paint = (records: PileupRecord[], end: number) =>
         r.paint(
           paintArgsZoom(
@@ -3656,15 +3544,12 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
       }
     });
 
-    it('keeps an exact aggregate bridge visible while an urgent WGS handoff yields', async () => {
-      const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
-      const r = new PixiPileupTrackRenderer({
-        type: 'pileup-test',
+    it('keeps an exact aggregate bridge visible while an urgent WGS handoff yields', () => {
+      const { renderer: r, container: c } = mountPileupTrack({
         rowHeightPx: 4,
         maxRows: 4000,
         readRowsAssignRecordsPerFrame: 512,
       });
-      const c = r.mount(mountArgs);
       const frontRecords = makeWindowReads(100, 2_048);
       const paintWindow = (
         records: PileupRecord[],
@@ -3724,16 +3609,13 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
       expect(frames).toBeGreaterThan(1);
     });
 
-    it('cancels unfinished lane assignment when broad coverage becomes the sole owner', async () => {
-      const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
-      const r = new PixiPileupTrackRenderer({
-        type: 'pileup-test',
+    it('cancels unfinished lane assignment when broad coverage becomes the sole owner', () => {
+      const { renderer: r, container: c } = mountPileupTrack({
         rowHeightPx: 4,
         maxRows: 4000,
         readRowsAssignRecordsPerFrame: 1,
         readRowsBuildRecordsPerFrame: 1,
       });
-      const c = r.mount(mountArgs);
       const records = makeWindowReads(200, 100_000);
 
       const preparationClock = vi.spyOn(performance, 'now').mockReturnValue(1_000);
@@ -3774,17 +3656,14 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
       expect(r.hasPendingPaintWork(c)).toBe(false);
     });
 
-    it('cancels an unfinished exact-read back buffer instead of completing it off LOD', async () => {
-      const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
-      const r = new PixiPileupTrackRenderer({
-        type: 'pileup-test',
+    it('cancels an unfinished exact-read back buffer instead of completing it off LOD', () => {
+      const { renderer: r, container: c } = mountPileupTrack({
         rowHeightPx: 4,
         maxRows: 4000,
         readRowsAssignRecordsPerFrame: 10_000,
         readRowsAssignWorkBudgetMs: 1_000,
         readRowsBuildRecordsPerFrame: 1,
       });
-      const c = r.mount(mountArgs);
       const records = makeWindowReads(200, 100_000);
 
       r.paint(readPaint(c, records));
@@ -3840,17 +3719,14 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
       },
     ])(
       'accelerates the next WGS handoff for $label',
-      async ({ frontStart, frontEnd, nextStart, nextEnd, viewStart, viewEnd }) => {
-        const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
+      ({ frontStart, frontEnd, nextStart, nextEnd, viewStart, viewEnd }) => {
         const NORMAL_CAP = 512;
         const URGENT_CAP = 4_096;
-        const r = new PixiPileupTrackRenderer({
-          type: 'pileup-test',
+        const { renderer: r, container: c } = mountPileupTrack({
           rowHeightPx: 4,
           maxRows: 4000,
           readRowsAssignWorkBudgetMs: 1_000,
         });
-        const c = r.mount(mountArgs);
         const paintWindow = (
           records: PileupRecord[],
           windowStartBp: number,
@@ -3902,15 +3778,13 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     );
 
     it('finishes a usable read assignment while newer overlapping bands keep arriving', async () => {
-      const r = new PixiPileupTrackRenderer({
-        type: 'pileup-test',
+      const { renderer: r, container: c } = mountPileupTrack({
         rowHeightPx: 4,
         maxRows: 80,
         readRowsAssignRecordsPerFrame: 8,
         readRowsAssignWorkBudgetMs: 1_000,
         readRowsBuildRecordsPerFrame: 128,
       });
-      const c = r.mount(mountArgs);
       const records = (prefix: string, count: number) =>
         Array.from({ length: count }, (_, index) =>
           read(12_000 + index * 2, 12_150 + index * 2, `${prefix}-${index}`)
@@ -3964,14 +3838,8 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
       r.unmount(c);
     });
 
-    it('keeps a broader resident read generation when the feed narrows to its subset', async () => {
-      const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
-      const r = new PixiPileupTrackRenderer({
-        type: 'pileup-test',
-        rowHeightPx: 4,
-        maxRows: 4000,
-      });
-      const c = r.mount(mountArgs);
+    it('keeps a broader resident read generation when the feed narrows to its subset', () => {
+      const { renderer: r, container: c } = mountPileupTrack({ rowHeightPx: 4, maxRows: 4000 });
       const broadRecords = makeWindowReads(240, 2_048);
       const broadPaint = () =>
         paintArgsZoom(
@@ -4020,14 +3888,8 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
 
     it.each(['adds', 'removes'] as const)(
       'rebuilds a broader resident when a narrower feed %s a visible read',
-      async (change) => {
-        const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
-        const r = new PixiPileupTrackRenderer({
-          type: 'pileup-test',
-          rowHeightPx: 4,
-          maxRows: 4000,
-        });
-        const c = r.mount(mountArgs);
+      (change) => {
+        const { renderer: r, container: c } = mountPileupTrack({ rowHeightPx: 4, maxRows: 4000 });
         const broadRecords = makeWindowReads(240, 2_048);
         const paintWindow = (records: PileupRecord[], startBp: number) =>
           paintArgsZoom(
@@ -4091,10 +3953,8 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
       }
     );
 
-    it('replaces an interior read even when count and sampled identity reads are unchanged', async () => {
-      const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
-      const r = new PixiPileupTrackRenderer({ type: 'pileup-test', rowHeightPx: 4, maxRows: 4000 });
-      const c = r.mount(mountArgs);
+    it('replaces an interior read even when count and sampled identity reads are unchanged', () => {
+      const { renderer: r, container: c } = mountPileupTrack({ rowHeightPx: 4, maxRows: 4000 });
       const records = Array.from({ length: 21 }, (_, index) =>
         read(100 + index * 200, 250 + index * 200, `read-${index}`)
       );
@@ -4142,17 +4002,11 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
       }
     });
 
-    it('bounds a normal 80× tile-engine read window across frames under the default budget', async () => {
-      const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
+    it('bounds a normal 80× tile-engine read window across frames under the default budget', () => {
       const DEFAULT_URGENT_CHUNK_CAP = 4_096;
       const DEFAULT_URGENT_MESH_CHUNK_CAP = 8_192;
       const DEFAULT_RETAIN_CHUNK_CAP = 512;
-      const r = new PixiPileupTrackRenderer({
-        type: 'pileup-test',
-        rowHeightPx: 4,
-        maxRows: 8000,
-      });
-      const c = r.mount(mountArgs);
+      const { renderer: r, container: c } = mountPileupTrack({ rowHeightPx: 4, maxRows: 8000 });
       const records = makeWindowReads(7_000, 100_000);
 
       r.paint(readPaint(c, records));
@@ -4187,17 +4041,14 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
       expect(d.renderedReadRowsAlpha).toBeGreaterThan(0.95);
     });
 
-    it('builds a large window across multiple frames, bounded per frame, and completes', async () => {
-      const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
+    it('builds a large window across multiple frames, bounded per frame, and completes', () => {
       const CAP = 10;
       const N = 55;
-      const r = new PixiPileupTrackRenderer({
-        type: 'pileup-test',
+      const { renderer: r, container: c } = mountPileupTrack({
         rowHeightPx: 4,
         maxRows: 4000,
         readRowsBuildRecordsPerFrame: CAP,
       });
-      const c = r.mount(mountArgs);
       const records = makeWindowReads(N, 100_000);
       const expected = records.length;
       const advanceAssignment = PersistentRowLayout.prototype.advanceAssignmentWithinBudget;
@@ -4262,17 +4113,14 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
       }
     });
 
-    it('keeps tile-engine coverage density visible at read zoom while the first exact-row mesh is pending', async () => {
-      const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
+    it('keeps tile-engine coverage density visible at read zoom while the first exact-row mesh is pending', () => {
       const CAP = 1;
-      const r = new PixiPileupTrackRenderer({
-        type: 'pileup-test',
+      const { renderer: r, container: c } = mountPileupTrack({
         rowHeightPx: 4,
         maxRows: 4000,
         readRowsBuildRecordsPerFrame: CAP,
         readRowsAssignRecordsPerFrame: CAP,
       });
-      const c = r.mount(mountArgs);
       const records = makeWindowReads(20, 100_000);
 
       r.paint(
@@ -4311,18 +4159,15 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
       expect(d.readDisplayMode).toBe('density');
     });
 
-    it('chunks exact-read row assignment before publishing exact-row geometry', async () => {
-      const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
+    it('chunks exact-read row assignment before publishing exact-row geometry', () => {
       const ASSIGN_CAP = 5;
-      const r = new PixiPileupTrackRenderer({
-        type: 'pileup-test',
+      const { renderer: r, container: c } = mountPileupTrack({
         rowHeightPx: 4,
         maxRows: 4000,
         readRowsAssignRecordsPerFrame: ASSIGN_CAP,
         readRowsAssignWorkBudgetMs: 1_000,
         readRowsBuildRecordsPerFrame: 1_000,
       });
-      const c = r.mount(mountArgs);
       const records = makeWindowReads(21, 100_000);
       const paint = () =>
         paintArgsZoom(
@@ -4374,15 +4219,13 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     });
 
     it('starts a completed replacement mesh immediately near the retained read edge', () => {
-      const r = new PixiPileupTrackRenderer({
-        type: 'pileup-test',
+      const { renderer: r, container: c } = mountPileupTrack({
         rowHeightPx: 4,
         maxRows: 80,
         readRowsAssignRecordsPerFrame: 4,
         readRowsAssignWorkBudgetMs: 1_000,
         readRowsBuildRecordsPerFrame: 2,
       });
-      const c = r.mount(mountArgs);
       const paint = (records: PileupRecord[], windowStartBp: number) =>
         r.paint(
           paintArgsZoom(
@@ -4418,18 +4261,15 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
       r.unmount(c);
     });
 
-    it('continues chunked row assignment when an equivalent read window is re-emitted', async () => {
-      const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
+    it('continues chunked row assignment when an equivalent read window is re-emitted', () => {
       const ASSIGN_CAP = 5;
-      const r = new PixiPileupTrackRenderer({
-        type: 'pileup-test',
+      const { renderer: r, container: c } = mountPileupTrack({
         rowHeightPx: 4,
         maxRows: 4000,
         readRowsAssignRecordsPerFrame: ASSIGN_CAP,
         readRowsAssignWorkBudgetMs: 1_000,
         readRowsBuildRecordsPerFrame: 1_000,
       });
-      const c = r.mount(mountArgs);
       const records = makeWindowReads(21, 100_000);
       const dataFor = (rs: PileupRecord[]): PileupTrackDataFixture => ({
         dataAuthority: 'tile-engine',
@@ -4487,11 +4327,9 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
       expect(r.getReadPresentationSnapshot(c)?.kind).toBe('reads');
     });
 
-    it('commits a current-only row layout without scheduling redundant retain work', async () => {
-      const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
+    it('commits a current-only row layout without scheduling redundant retain work', () => {
       const RETAIN_CAP = 1;
-      const r = new PixiPileupTrackRenderer({
-        type: 'pileup-test',
+      const { renderer: r, container: c } = mountPileupTrack({
         rowHeightPx: 4,
         maxRows: 4000,
         readRowsAssignRecordsPerFrame: 1_000,
@@ -4499,7 +4337,6 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
         readRowsBuildRecordsPerFrame: 1_000,
         readRowsRetainRecordsPerFrame: RETAIN_CAP,
       });
-      const c = r.mount(mountArgs);
       const coverage = {
         bins: Array.from({ length: 100 }, (_, i) => (i % 7) + 2),
         binSize: 1_000,
@@ -4550,16 +4387,13 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
       r.unmount(c);
     });
 
-    it('does not clone the complete retained row map for an overlapping handoff', async () => {
-      const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
+    it('does not clone the complete retained row map for an overlapping handoff', () => {
       const clone = vi.spyOn(PersistentRowLayout.prototype, 'clone');
-      const r = new PixiPileupTrackRenderer({
-        type: 'pileup-test',
+      const { renderer: r, container: c } = mountPileupTrack({
         maxRows: 80,
         readRowsAssignRecordsPerFrame: 1_000,
         readRowsBuildRecordsPerFrame: 1_000,
       });
-      const c = r.mount(mountArgs);
       const paintWindow = (records: PileupRecord[], start: number, end: number) =>
         paintArgsZoom(
           c,
@@ -4594,13 +4428,11 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     });
 
     it('rejects old-source read pixels when an empty reset and replacement feed coalesce before paint', () => {
-      const renderer = new PixiPileupTrackRenderer({
-        type: 'pileup-test',
+      const { renderer, container } = mountPileupTrack({
         maxRows: 80,
         readRowsAssignRecordsPerFrame: 1,
         readRowsBuildRecordsPerFrame: 1,
       });
-      const container = renderer.mount(mountArgs);
       const data = new TrackDataStore();
       const trackId = 'generation-replacement';
       const payload = (sourceGenerationKey: string, count: number): PileupTrackData => ({
@@ -4672,13 +4504,11 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     it.each(['same-file-generation', ''])(
       'retires another presentation owner while preserving raw generation %j for read hits',
       (sourceGenerationKey) => {
-        const renderer = new PixiPileupTrackRenderer({
-          type: 'pileup-test',
+        const { renderer, container } = mountPileupTrack({
           maxRows: 80,
           readRowsAssignRecordsPerFrame: 1,
           readRowsBuildRecordsPerFrame: 1,
         });
-        const container = renderer.mount(mountArgs);
         const payload = (presentationOwnerKey: string, count: number): PileupTrackData => {
           const readSource = {
             truncated: false,
@@ -4758,17 +4588,14 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
       }
     );
 
-    it('NEVER-BLANK: the OLD mesh stays RESIDENT while a NEW window builds, then swaps atomically', async () => {
-      const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
+    it('NEVER-BLANK: the OLD mesh stays RESIDENT while a NEW window builds, then swaps atomically', () => {
       const CAP = 8;
-      const r = new PixiPileupTrackRenderer({
-        type: 'pileup-test',
+      const { renderer: r, container: c } = mountPileupTrack({
         rowHeightPx: 4,
         maxRows: 4000,
         readRowsAssignRecordsPerFrame: CAP,
         readRowsBuildRecordsPerFrame: CAP,
       });
-      const c = r.mount(mountArgs);
 
       const aRecords = makeWindowReads(5, 60_000);
       const aPaint = () =>
@@ -4845,17 +4672,14 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
       expect(dB.rowsMeshVisible).toBe(true);
     });
 
-    it('keeps the committed front mesh through a disjoint source-window handoff', async () => {
-      const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
+    it('keeps the committed front mesh through a disjoint source-window handoff', () => {
       const CAP = 4;
-      const r = new PixiPileupTrackRenderer({
-        type: 'pileup-test',
+      const { renderer: r, container: c } = mountPileupTrack({
         rowHeightPx: 4,
         maxRows: 4000,
         readRowsAssignRecordsPerFrame: CAP,
         readRowsBuildRecordsPerFrame: CAP,
       });
-      const c = r.mount(mountArgs);
       const paintWindow = (
         records: PileupRecord[],
         windowStartBp: number,
@@ -5083,15 +4907,12 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
       expect(bCommitted.rowsMeshGenerationKey).not.toBe(aGeneration);
     });
 
-    it('ZERO per-swap buffer allocation: a sustained OVERLAPPING fast-pan does NOT grow the pool after warmup ', async () => {
-      const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
-      const r = new PixiPileupTrackRenderer({
-        type: 'pileup-test',
+    it('ZERO per-swap buffer allocation: a sustained OVERLAPPING fast-pan does NOT grow the pool after warmup ', () => {
+      const { renderer: r, container: c } = mountPileupTrack({
         rowHeightPx: 4,
         maxRows: 4000,
         readRowsAssignRecordsPerFrame: 16,
       });
-      const c = r.mount(mountArgs);
 
       const WIN = 80_000;
       const N = 200;
@@ -5153,14 +4974,8 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     });
   });
 
-  it('keeps resident streaming rows opaque while the next source window is prepared', async () => {
-    const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
-    const r = new PixiPileupTrackRenderer({
-      type: 'pileup-test',
-      rowHeightPx: 10,
-      maxRows: 16,
-    });
-    const c = r.mount(mountArgs);
+  it('keeps resident streaming rows opaque while the next source window is prepared', () => {
+    const { renderer: r, container: c } = mountPileupTrack({ rowHeightPx: 10, maxRows: 16 });
     r.paint(
       paintArgsZoom(
         c,
@@ -5253,15 +5068,12 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     expect(d.densityRowsVertexCount).toBeGreaterThan(0);
   });
 
-  it('does not render overflow when every loaded read fits in exact rows', async () => {
-    const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
-    const r = new PixiPileupTrackRenderer({
-      type: 'pileup-test',
+  it('does not render overflow when every loaded read fits in exact rows', () => {
+    const { renderer: r, container: c } = mountPileupTrack({
       rowHeightPx: 10,
       maxRows: 4,
       overflowBandHeightPx: 20,
     });
-    const c = r.mount(mountArgs);
     r.paint(
       paintArgsZoom(
         c,
@@ -5284,10 +5096,8 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     expect(d.overflowRowsMeshVisible).toBe(false);
   });
 
-  it('reports forward, reverse, and paired read counts for live visual probes', async () => {
-    const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
-    const r = new PixiPileupTrackRenderer({ type: 'pileup-test', maxRows: 8 });
-    const c = r.mount(mountArgs);
+  it('reports forward, reverse, and paired read counts for live visual probes', () => {
+    const { renderer: r, container: c } = mountPileupTrack({ maxRows: 8 });
 
     r.paint(
       paintArgs(c, {
@@ -5501,18 +5311,14 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     }
   });
 
-  it('does not compute visible read column coverage unless the live gate enables it', async () => {
-    const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
-    const r = new PixiPileupTrackRenderer({ type: 'pileup-test' });
-    const c = r.mount(mountArgs);
+  it('does not compute visible read column coverage unless the live gate enables it', () => {
+    const { renderer: r, container: c } = mountPileupTrack();
     r.paint(paintArgs(c, { records: [read(100, 200, 'X')] }));
     expect(r.getDiagnostics(c)!.visibleReadColumnCoverage).toBeNull();
   });
 
-  it('renders coverage data through the collapsed-pileup aggregate when exact reads are unavailable', async () => {
-    const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
-    const r = new PixiPileupTrackRenderer({ type: 'pileup-test' });
-    const c = r.mount(mountArgs);
+  it('renders coverage data through the collapsed-pileup aggregate when exact reads are unavailable', () => {
+    const { renderer: r, container: c } = mountPileupTrack();
     const data: PileupTrackData = {
       dataAuthority: 'static',
       coverage: { bins: Array.from({ length: 500 }, () => 30), binSize: 200, maxDepth: 30 },
@@ -5527,10 +5333,8 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     expect(d.rowsVertexCount).toBe(0);
   });
 
-  it('reuses coverage sampling and density geometry for the same coverage reference at a fixed camera', async () => {
-    const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
-    const r = new PixiPileupTrackRenderer({ type: 'pileup-test' });
-    const c = r.mount(mountArgs);
+  it('reuses coverage sampling and density geometry for the same coverage reference at a fixed camera', () => {
+    const { renderer: r, container: c } = mountPileupTrack();
     const observedBins = observeIndexedBinReads(
       Array.from({ length: 1024 }, (_, i) => 20 + (i % 17))
     );
@@ -5573,10 +5377,8 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     }).toEqual({ indexedBinReads: 0, geometryBuilds: 0, geometryBufferUpdates: 0 });
   });
 
-  it('keeps broad exact coverage GPU-resident through the full-genome to 150 Mb gesture corridor', async () => {
-    const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
-    const r = new PixiPileupTrackRenderer({ type: 'pileup-test' });
-    const c = r.mount(mountArgs);
+  it('keeps broad exact coverage GPU-resident through the full-genome to 150 Mb gesture corridor', () => {
+    const { renderer: r, container: c } = mountPileupTrack();
     const genomeLength = 3_088_269_832;
     const viewportWidthPx = 1600;
     const percentiles = { p50: 28, p90: 36, p95: 42, p99: 58, max: 130 };
@@ -5710,10 +5512,8 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     });
   });
 
-  it('keeps an ordinary histogram-LOD coverage band GPU-resident during side-pan', async () => {
-    const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
-    const r = new PixiPileupTrackRenderer({ type: 'pileup-test' });
-    const c = r.mount(mountArgs);
+  it('keeps an ordinary histogram-LOD coverage band GPU-resident during side-pan', () => {
+    const { renderer: r, container: c } = mountPileupTrack();
     const viewportWidthPx = 1600;
     const bandStartBp = 1_500_000_000;
     const binSize = 1024;
@@ -5786,10 +5586,8 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     }).toEqual(before);
   });
 
-  it('reuses coverage sampling and density geometry for a semantically identical coverage clone at a fixed camera', async () => {
-    const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
-    const r = new PixiPileupTrackRenderer({ type: 'pileup-test' });
-    const c = r.mount(mountArgs);
+  it('reuses coverage sampling and density geometry for a semantically identical coverage clone at a fixed camera', () => {
+    const { renderer: r, container: c } = mountPileupTrack();
     const coverage: NonNullable<PileupTrackData['coverage']> = {
       coverageRevision: 'test-producer:1',
       startBp: 0,
@@ -5841,10 +5639,8 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     }).toEqual({ indexedBinReads: 0, geometryBuilds: 0, geometryBufferUpdates: 0 });
   });
 
-  it('rebuilds coverage geometry for a changed revision or an unrevisioned clone', async () => {
-    const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
-    const r = new PixiPileupTrackRenderer({ type: 'pileup-test' });
-    const c = r.mount(mountArgs);
+  it('rebuilds coverage geometry for a changed revision or an unrevisioned clone', () => {
+    const { renderer: r, container: c } = mountPileupTrack();
     const baseCoverage: NonNullable<PileupTrackData['coverage']> = {
       coverageRevision: 'test-producer:1',
       startBp: 0,
@@ -5909,10 +5705,8 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     expect(after.coverageBufferUploadCount).toBeGreaterThan(before.coverageBufferUploadCount);
   });
 
-  it('retains the accepted frame when the same revision becomes rejected then presentable again', async () => {
-    const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
-    const r = new PixiPileupTrackRenderer({ type: 'pileup-test' });
-    const c = r.mount(mountArgs);
+  it('retains the accepted frame when the same revision becomes rejected then presentable again', () => {
+    const { renderer: r, container: c } = mountPileupTrack();
     const coverage: NonNullable<PileupTrackData['coverage']> = {
       coverageRevision: 'test-producer:stable',
       startBp: 0,
@@ -5960,10 +5754,8 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     expect(r.getDiagnostics(c)?.densityRowsMeshVisible).toBe(true);
   });
 
-  it('samples offset coverage signals at their genomic start instead of assuming genome-zero bins', async () => {
-    const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
-    const r = new PixiPileupTrackRenderer({ type: 'pileup-test' });
-    const c = r.mount(mountArgs);
+  it('samples offset coverage signals at their genomic start instead of assuming genome-zero bins', () => {
+    const { renderer: r, container: c } = mountPileupTrack();
     const data = {
       coverage: {
         startBp: 1_500_000_000,
@@ -5982,10 +5774,8 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     expect(d.activeCoverageBinSize).toBe(100);
   });
 
-  it('does NOT sample non-exact parent-fill coverage during side-pan  reset)', async () => {
-    const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
-    const r = new PixiPileupTrackRenderer({ type: 'pileup-test' });
-    const c = r.mount(mountArgs);
+  it('does NOT sample non-exact parent-fill coverage during side-pan  reset)', () => {
+    const { renderer: r, container: c } = mountPileupTrack();
     const bins = Array.from({ length: 2048 }, (_, i) => 80 + (i % 37));
     const data: PileupTrackData = {
       dataAuthority: 'tile-engine',
@@ -6019,10 +5809,8 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     expect(d.densityRowsVertexCount).toBe(0);
   });
 
-  it('retains the last exact histogram frame when a mixed non-exact update arrives during motion', async () => {
-    const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
-    const r = new PixiPileupTrackRenderer({ type: 'pileup-test' });
-    const c = r.mount(mountArgs);
+  it('retains the last exact histogram frame when a mixed non-exact update arrives during motion', () => {
+    const { renderer: r, container: c } = mountPileupTrack();
     const view = { start: 1_547_360_852, end: 1_548_188_016 };
     const exactBins = Array.from({ length: 2048 }, (_, i) => 80 + (i % 37));
     const exact: PileupTrackData = {
@@ -6088,10 +5876,8 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     expect(after.densityRowsMeshVisible).toBe(true);
   });
 
-  it('accepts exact target coverage derived from a finer resident surface', async () => {
-    const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
-    const r = new PixiPileupTrackRenderer({ type: 'pileup-test' });
-    const c = r.mount(mountArgs);
+  it('accepts exact target coverage derived from a finer resident surface', () => {
+    const { renderer: r, container: c } = mountPileupTrack();
     const data: PileupTrackData = {
       dataAuthority: 'tile-engine',
       coverage: {
@@ -6125,10 +5911,8 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     expect(d.densityRowsVertexCount).toBeGreaterThan(0);
   });
 
-  it('renders coverage-backed collapsed-pileup as the same continuous area mesh', async () => {
-    const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
-    const r = new PixiPileupTrackRenderer({ type: 'pileup-test', maxRows: 8 });
-    const c = r.mount(mountArgs);
+  it('renders coverage-backed collapsed-pileup as the same continuous area mesh', () => {
+    const { renderer: r, container: c } = mountPileupTrack({ maxRows: 8 });
     const viewportWidthPx = 120;
     const data: PileupTrackData = {
       dataAuthority: 'static',
@@ -6162,14 +5946,8 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     expect(Array.from(ySide!.slice(0, d.densityRowsVertexCount)).every((v) => v === 0)).toBe(true);
   });
 
-  it('scales coverage-backed collapsed-pileup diagnostics without clipping typical depth variation', async () => {
-    const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
-    const r = new PixiPileupTrackRenderer({
-      type: 'pileup-test',
-      rowHeightPx: 3,
-      maxRows: 80,
-    });
-    const c = r.mount(mountArgs);
+  it('scales coverage-backed collapsed-pileup diagnostics without clipping typical depth variation', () => {
+    const { renderer: r, container: c } = mountPileupTrack({ rowHeightPx: 3, maxRows: 80 });
     const depths = [25, 30, 33, 38, 48, 61, 34, 29, 44, 52];
     const data: PileupTrackData = {
       dataAuthority: 'static',
@@ -6194,14 +5972,8 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     expect(d.readDensityClippedColumnFraction).toBe(0);
   });
 
-  it('does not flatten real-like level-10 WGS coverage variation into a drawn slab', async () => {
-    const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
-    const r = new PixiPileupTrackRenderer({
-      type: 'pileup-test',
-      rowHeightPx: 3,
-      maxRows: 96,
-    });
-    const c = r.mount(mountArgs);
+  it('does not flatten real-like level-10 WGS coverage variation into a drawn slab', () => {
+    const { renderer: r, container: c } = mountPileupTrack({ rowHeightPx: 3, maxRows: 96 });
     const depths = Array.from({ length: 1024 }, (_, i) => {
       const wave = 100 + 8 * Math.sin(i * 0.19) + 6 * Math.sin(i * 0.047);
       const jitter = ((i * 48271) % 23) - 11;
@@ -6235,14 +6007,8 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     expect(stats.longestFlatRunColumns).toBeLessThanOrEqual(Math.ceil((1338 * 2) / 5));
   });
 
-  it('does not render broad tile-engine WGS coverage as a saturated plateau', async () => {
-    const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
-    const r = new PixiPileupTrackRenderer({
-      type: 'pileup-test',
-      rowHeightPx: 3,
-      maxRows: 96,
-    });
-    const c = r.mount(mountArgs);
+  it('does not render broad tile-engine WGS coverage as a saturated plateau', () => {
+    const { renderer: r, container: c } = mountPileupTrack({ rowHeightPx: 3, maxRows: 96 });
     const depths = Array.from({ length: 2048 }, (_, i) => {
       const baseline = 96 + 3 * Math.sin(i * 0.31) + 2 * Math.sin(i * 0.073);
       const deterministicNoise = ((i * 1103515245 + 12345) >>> 8) % 5;
@@ -6283,14 +6049,8 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     expect(stats.longestFlatRunColumns).toBeLessThanOrEqual(120);
   });
 
-  it('uses robust tile-engine coverage contrast when rare outliers would flatten WGS baseline variation', async () => {
-    const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
-    const r = new PixiPileupTrackRenderer({
-      type: 'pileup-test',
-      rowHeightPx: 3,
-      maxRows: 96,
-    });
-    const c = r.mount(mountArgs);
+  it('uses robust tile-engine coverage contrast when rare outliers would flatten WGS baseline variation', () => {
+    const { renderer: r, container: c } = mountPileupTrack({ rowHeightPx: 3, maxRows: 96 });
     const depths = Array.from({ length: 2048 }, (_, i) => {
       const baseline = 132 + 7 * Math.sin(i * 0.19) + 5 * Math.sin(i * 0.047);
       const deterministicNoise = ((i * 48271) % 11) - 5;
@@ -6340,14 +6100,8 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     expect(stats.longestFlatRunColumns).toBeLessThanOrEqual(Math.ceil((1338 * 2) / 5));
   });
 
-  it('keeps tile-engine coverage height stable across adjacent LOD distributions', async () => {
-    const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
-    const r = new PixiPileupTrackRenderer({
-      type: 'pileup-test',
-      rowHeightPx: 3,
-      maxRows: 96,
-    });
-    const c = r.mount(mountArgs);
+  it('keeps tile-engine coverage height stable across adjacent LOD distributions', () => {
+    const { renderer: r, container: c } = mountPileupTrack({ rowHeightPx: 3, maxRows: 96 });
     const broadDepths = Array.from({ length: 2048 }, (_, i) => {
       const baseline = 128 + 7 * Math.sin(i * 0.19) + 5 * Math.sin(i * 0.047);
       const deterministicNoise = ((i * 48271) % 11) - 5;
@@ -6488,14 +6242,8 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     }
   });
 
-  it('uses exact-collapsed aggregate as the no-coverage broad fallback', async () => {
-    const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
-    const r = new PixiPileupTrackRenderer({
-      type: 'pileup-test',
-      rowHeightPx: 10,
-      maxRows: 4,
-    });
-    const c = r.mount(mountArgs);
+  it('uses exact-collapsed aggregate as the no-coverage broad fallback', () => {
+    const { renderer: r, container: c } = mountPileupTrack({ rowHeightPx: 10, maxRows: 4 });
     r.paint(
       paintArgsZoom(
         c,
@@ -6521,14 +6269,8 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     expect(d.collapsedPileupMaxVisibleRows).toBeGreaterThan(0);
   });
 
-  it('does not use exact-collapsed aggregate as a tile-engine no-coverage fallback', async () => {
-    const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
-    const r = new PixiPileupTrackRenderer({
-      type: 'pileup-test',
-      rowHeightPx: 10,
-      maxRows: 4,
-    });
-    const c = r.mount(mountArgs);
+  it('does not use exact-collapsed aggregate as a tile-engine no-coverage fallback', () => {
+    const { renderer: r, container: c } = mountPileupTrack({ rowHeightPx: 10, maxRows: 4 });
     r.paint(
       paintArgsZoom(
         c,
@@ -6554,14 +6296,8 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     expect(d.recordsCommitTiming?.exactDerivedBuilt).toBe(false);
   });
 
-  it('clears prior tile-engine aggregate density when the next feed has no coverage', async () => {
-    const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
-    const r = new PixiPileupTrackRenderer({
-      type: 'pileup-test',
-      rowHeightPx: 10,
-      maxRows: 4,
-    });
-    const c = r.mount(mountArgs);
+  it('clears prior tile-engine aggregate density when the next feed has no coverage', () => {
+    const { renderer: r, container: c } = mountPileupTrack({ rowHeightPx: 10, maxRows: 4 });
     const view = { start: 0, end: 1000 };
 
     r.paint(
@@ -6611,14 +6347,8 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     expect(withoutCoverage.activeCoverageBinSize).toBe(0);
   });
 
-  it('rejects tile-engine coverage without presentable tile-engine provenance', async () => {
-    const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
-    const r = new PixiPileupTrackRenderer({
-      type: 'pileup-test',
-      rowHeightPx: 10,
-      maxRows: 4,
-    });
-    const c = r.mount(mountArgs);
+  it('rejects tile-engine coverage without presentable tile-engine provenance', () => {
+    const { renderer: r, container: c } = mountPileupTrack({ rowHeightPx: 10, maxRows: 4 });
     r.paint(
       paintArgsZoom(
         c,
@@ -6656,14 +6386,8 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     ['resident bin does not match resident level', { coverageLod: { residentBinSize: 4096 } }],
     ['coverage fraction is missing', { coverageLod: { currentCoveredFraction: undefined } }],
     ['coverage fraction is out of range', { coverageLod: { currentCoveredFraction: 1.2 } }],
-  ])('rejects target-grid parent fill with incoherent metadata: %s', async (_name, patch) => {
-    const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
-    const r = new PixiPileupTrackRenderer({
-      type: 'pileup-test',
-      rowHeightPx: 10,
-      maxRows: 4,
-    });
-    const c = r.mount(mountArgs);
+  ])('rejects target-grid parent fill with incoherent metadata: %s', (_name, patch) => {
+    const { renderer: r, container: c } = mountPileupTrack({ rowHeightPx: 10, maxRows: 4 });
     const baseCoverage: NonNullable<PileupTrackData['coverage']> = {
       bins: [3, 6, 9, 12],
       binSize: 512,
@@ -6699,14 +6423,8 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     expect(d.activeCoverageBinSize).toBe(0);
   });
 
-  it('rejects exact tile-engine coverage with incoherent explicit LOD metadata', async () => {
-    const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
-    const r = new PixiPileupTrackRenderer({
-      type: 'pileup-test',
-      rowHeightPx: 10,
-      maxRows: 4,
-    });
-    const c = r.mount(mountArgs);
+  it('rejects exact tile-engine coverage with incoherent explicit LOD metadata', () => {
+    const { renderer: r, container: c } = mountPileupTrack({ rowHeightPx: 10, maxRows: 4 });
     r.paint(
       paintArgsZoom(
         c,
@@ -6740,14 +6458,8 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     expect(d.activeCoverageBinSize).toBe(0);
   });
 
-  it('does not let exact reads override tile-engine coverage when coverage exists', async () => {
-    const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
-    const r = new PixiPileupTrackRenderer({
-      type: 'pileup-test',
-      rowHeightPx: 10,
-      maxRows: 12,
-    });
-    const c = r.mount(mountArgs);
+  it('does not let exact reads override tile-engine coverage when coverage exists', () => {
+    const { renderer: r, container: c } = mountPileupTrack({ rowHeightPx: 10, maxRows: 12 });
     const records = Array.from({ length: 8 }, (_, i) => read(100, 900, `deep-${i}`));
 
     r.paint(
@@ -6782,14 +6494,8 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     expect(d.recordsCommitTiming?.exactDerivedBuilt).toBe(false);
   });
 
-  it('skips exact-read decomposition for tile-engine density-only frames', async () => {
-    const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
-    const r = new PixiPileupTrackRenderer({
-      type: 'pileup-test',
-      rowHeightPx: 10,
-      maxRows: 12,
-    });
-    const c = r.mount(mountArgs);
+  it('skips exact-read decomposition for tile-engine density-only frames', () => {
+    const { renderer: r, container: c } = mountPileupTrack({ rowHeightPx: 10, maxRows: 12 });
     const records = Array.from({ length: 24 }, (_, i) =>
       read(i * 40, i * 40 + 150, `streamed-${i}`)
     );
@@ -6833,14 +6539,8 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     expect(d.recordsCommitTiming!.collapsedFieldMs).toBe(0);
   });
 
-  it('does not morph tile-engine histogram geometry toward exact read rows at read zoom', async () => {
-    const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
-    const r = new PixiPileupTrackRenderer({
-      type: 'pileup-test',
-      rowHeightPx: 10,
-      maxRows: 12,
-    });
-    const c = r.mount(mountArgs);
+  it('does not morph tile-engine histogram geometry toward exact read rows at read zoom', () => {
+    const { renderer: r, container: c } = mountPileupTrack({ rowHeightPx: 10, maxRows: 12 });
     const records = Array.from({ length: 8 }, (_, i) => read(100, 900, `deep-${i}`));
 
     r.paint(
@@ -6871,14 +6571,8 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     expect(d.readDensityMaxFill).toBeLessThan(0.2);
   });
 
-  it('keeps the collapsed exact endpoint registered to the requested read window, not read extents', async () => {
-    const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
-    const r = new PixiPileupTrackRenderer({
-      type: 'pileup-test',
-      rowHeightPx: 10,
-      maxRows: 4,
-    });
-    const c = r.mount(mountArgs);
+  it('keeps the collapsed exact endpoint registered to the requested read window, not read extents', () => {
+    const { renderer: r, container: c } = mountPileupTrack({ rowHeightPx: 10, maxRows: 4 });
     const data: PileupTrackData = {
       dataAuthority: 'static',
       records: [read(200, 260, 'middle-a'), read(420, 480, 'middle-b')],
@@ -6900,14 +6594,8 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     expect(zeroDepthEdge.renderedReadDensityAlpha).toBeGreaterThan(0.95);
   });
 
-  it('renders the collapsed exact endpoint as a continuous area mesh, not independent bars', async () => {
-    const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
-    const r = new PixiPileupTrackRenderer({
-      type: 'pileup-test',
-      rowHeightPx: 10,
-      maxRows: 4,
-    });
-    const c = r.mount(mountArgs);
+  it('renders the collapsed exact endpoint as a continuous area mesh, not independent bars', () => {
+    const { renderer: r, container: c } = mountPileupTrack({ rowHeightPx: 10, maxRows: 4 });
     r.paint(
       paintArgsZoom(
         c,
@@ -6957,14 +6645,8 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     ).toBe(true);
   });
 
-  it('uses simple complementary alpha for exact rows and aggregate density', async () => {
-    const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
-    const r = new PixiPileupTrackRenderer({
-      type: 'pileup-test',
-      rowHeightPx: 10,
-      maxRows: 4,
-    });
-    const c = r.mount(mountArgs);
+  it('uses simple complementary alpha for exact rows and aggregate density', () => {
+    const { renderer: r, container: c } = mountPileupTrack({ rowHeightPx: 10, maxRows: 4 });
     const data: PileupTrackData = {
       dataAuthority: 'static',
       records: [read(0, 100, 'a'), read(0, 100, 'b'), read(400, 1000, 'c')],
@@ -6991,15 +6673,12 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     expect(partial!.renderedReadRowsAlpha + partial!.renderedReadDensityAlpha).toBeCloseTo(1, 2);
   });
 
-  it('retires the exact overflow strip with exact rows at density-only zoom', async () => {
-    const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
-    const r = new PixiPileupTrackRenderer({
-      type: 'pileup-test',
+  it('retires the exact overflow strip with exact rows at density-only zoom', () => {
+    const { renderer: r, container: c } = mountPileupTrack({
       rowHeightPx: 10,
       maxRows: 2,
       overflowBandHeightPx: 20,
     });
-    const c = r.mount(mountArgs);
     const data: PileupTrackData = {
       dataAuthority: 'static',
       records: [read(0, 1000, 'row-0'), read(0, 100, 'row-1'), read(0, 1000, 'hidden')],
@@ -7026,14 +6705,11 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     expect(collapsed.overflowMeanFill).toBe(0);
   });
 
-  it('keeps coverage density visible at read zoom until exact rows are drawable', async () => {
-    const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
-    const r = new PixiPileupTrackRenderer({
-      type: 'pileup-test',
+  it('keeps coverage density visible at read zoom until exact rows are drawable', () => {
+    const { renderer: r, container: c } = mountPileupTrack({
       maxRows: 8,
       readRowsAssignWorkBudgetMs: 1_000,
     });
-    const c = r.mount(mountArgs);
     const coverage = {
       bins: Array.from({ length: 20 }, () => 12),
       binSize: 100,
@@ -7070,10 +6746,8 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     expect(firstRowsFrame.renderedReadDensityAlpha).toBe(firstRowsFrame.readDensityAlpha);
   });
 
-  it('uses exact read rows at detailed zoom even when the loaded extent starts at chromosome 0', async () => {
-    const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
-    const r = new PixiPileupTrackRenderer({ type: 'pileup-test', maxRows: 8 });
-    const c = r.mount(mountArgs);
+  it('uses exact read rows at detailed zoom even when the loaded extent starts at chromosome 0', () => {
+    const { renderer: r, container: c } = mountPileupTrack({ maxRows: 8 });
     const data: PileupTrackData = {
       dataAuthority: 'static',
       coverage: { bins: [12], binSize: 200, maxDepth: 12 },
@@ -7087,10 +6761,8 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     expect(d.rowsVertexCount).toBeGreaterThan(0);
   });
 
-  it('fades the aggregate density out when exact reads are active', async () => {
-    const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
-    const r = new PixiPileupTrackRenderer({ type: 'pileup-test', maxRows: 8 });
-    const c = r.mount(mountArgs);
+  it('fades the aggregate density out when exact reads are active', () => {
+    const { renderer: r, container: c } = mountPileupTrack({ maxRows: 8 });
     const data: PileupTrackData = {
       dataAuthority: 'static',
       coverage: { bins: Array.from({ length: 20 }, () => 12), binSize: 100, maxDepth: 12 },
@@ -7106,14 +6778,11 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     expect(d.readDensityAlpha).toBeLessThan(0.03);
   });
 
-  it('does not rebuild invisible coverage while exact read rows move', async () => {
-    const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
-    const r = new PixiPileupTrackRenderer({
-      type: 'pileup-test',
+  it('does not rebuild invisible coverage while exact read rows move', () => {
+    const { renderer: r, container: c } = mountPileupTrack({
       maxRows: 8,
       readRowsAssignWorkBudgetMs: 1_000,
     });
-    const c = r.mount(mountArgs);
     const records = [
       read(0, 400, 'exact-a', {
         mismatches: [{ pos: 120, kind: 'sub', refBase: 'A', readBase: 'G' }],
@@ -7204,10 +6873,8 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     expect(density.coverageBufferUploadCount).toBeGreaterThan(settledCoverageWork.bufferUploads);
   });
 
-  it('keeps the shared pileup shader program alive when exact rows retire into density', async () => {
-    const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
-    const r = new PixiPileupTrackRenderer({ type: 'pileup-test', maxRows: 8 });
-    const c = r.mount(mountArgs);
+  it('keeps the shared pileup shader program alive when exact rows retire into density', () => {
+    const { renderer: r, container: c } = mountPileupTrack({ maxRows: 8 });
     const coverage = {
       bins: Array.from({ length: 20 }, () => 12),
       binSize: 100,
@@ -7264,10 +6931,8 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     expect(sharedProgram._attributeData).not.toBeNull();
   });
 
-  it('does not build read-decomposition morph meshes in the simple transition', async () => {
-    const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
-    const r = new PixiPileupTrackRenderer({ type: 'pileup-test', maxRows: 8 });
-    const c = r.mount(mountArgs);
+  it('does not build read-decomposition morph meshes in the simple transition', () => {
+    const { renderer: r, container: c } = mountPileupTrack({ maxRows: 8 });
     const data: PileupTrackData = {
       dataAuthority: 'static',
       coverage: { bins: Array.from({ length: 20 }, () => 12), binSize: 100, maxDepth: 12 },
@@ -7285,12 +6950,7 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
   });
 
   it('prepares row heights only when the same exact reads switch from tiled to static coverage', () => {
-    const renderer = new PixiPileupTrackRenderer({
-      type: 'pileup-test',
-      rowHeightPx: 10,
-      maxRows: 8,
-    });
-    const container = renderer.mount(mountArgs);
+    const { renderer, container } = mountPileupTrack({ rowHeightPx: 10, maxRows: 8 });
     const tiled: PileupTrackData = {
       dataAuthority: 'tile-engine',
       coverage: {
@@ -7348,14 +7008,8 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     }
   });
 
-  it('morphs aggregate height from coverage depth toward lane-packed row height', async () => {
-    const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
-    const r = new PixiPileupTrackRenderer({
-      type: 'pileup-test',
-      rowHeightPx: 10,
-      maxRows: 8,
-    });
-    const c = r.mount(mountArgs);
+  it('morphs aggregate height from coverage depth toward lane-packed row height', () => {
+    const { renderer: r, container: c } = mountPileupTrack({ rowHeightPx: 10, maxRows: 8 });
     const data: PileupTrackData = {
       dataAuthority: 'static',
       coverage: { bins: Array.from({ length: 20 }, () => 12), binSize: 100, maxDepth: 120 },
@@ -7591,10 +7245,8 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     }
   });
 
-  it('surfaces truncated read sources so sampled reads cannot masquerade as exact rows', async () => {
-    const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
-    const r = new PixiPileupTrackRenderer({ type: 'pileup-test', maxRows: 8 });
-    const c = r.mount(mountArgs);
+  it('surfaces truncated read sources so sampled reads cannot masquerade as exact rows', () => {
+    const { renderer: r, container: c } = mountPileupTrack({ maxRows: 8 });
     const data: PileupTrackData = {
       dataAuthority: 'static',
       coverage: { bins: Array.from({ length: 10 }, () => 12), binSize: 200, maxDepth: 12 },
@@ -7612,10 +7264,8 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     expect(d.readAggregateSource).toBe('collapsed-pileup');
   });
 
-  it('keeps the deprecated gray band off while honoring the engine-owned coverage LOD', async () => {
-    const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
-    const r = new PixiPileupTrackRenderer({ type: 'pileup-test' });
-    const c = r.mount(mountArgs);
+  it('keeps the deprecated gray band off while honoring the engine-owned coverage LOD', () => {
+    const { renderer: r, container: c } = mountPileupTrack();
 
     const baseBins = Array.from({ length: 5000 }, (_, i) => (i % 50) + 1);
     const data: PileupTrackData = {
@@ -7709,10 +7359,8 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     }
   });
 
-  it('rowAssignments is undefined unless the debug global is set (no snapshot bloat)', async () => {
-    const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
-    const r = new PixiPileupTrackRenderer({ type: 'pileup-test' });
-    const c = r.mount(mountArgs);
+  it('rowAssignments is undefined unless the debug global is set (no snapshot bloat)', () => {
+    const { renderer: r, container: c } = mountPileupTrack();
     r.paint(paintArgs(c, { records: [read(100, 200, 'X')] }));
     expect(r.getDiagnostics(c)!.rowAssignments).toBeUndefined();
     expect(r.getDiagnostics(c)!.visibleReadSamples).toBeUndefined();
@@ -7756,19 +7404,15 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
     }
   });
 
-  it('reflects setCollapsed', async () => {
-    const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
-    const r = new PixiPileupTrackRenderer({ type: 'pileup-test', collapsed: true });
-    const c = r.mount(mountArgs);
+  it('reflects setCollapsed', () => {
+    const { renderer: r, container: c } = mountPileupTrack({ collapsed: true });
     expect(r.getDiagnostics(c)!.collapsed).toBe(true);
     r.setCollapsed(false);
     expect(r.getDiagnostics(c)!.collapsed).toBe(false);
   });
 
-  it('isolates collapsed state per mounted container and destroys histogramGuideLayer on unmount', async () => {
-    const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
-    const r = new PixiPileupTrackRenderer({ type: 'pileup-test', collapsed: false });
-    const c1 = r.mount(mountArgs);
+  it('isolates collapsed state per mounted container and destroys histogramGuideLayer on unmount', () => {
+    const { renderer: r, container: c1 } = mountPileupTrack({ collapsed: false });
     const c2 = r.mount(mountArgs);
 
     r.setCollapsed(true, c1);
