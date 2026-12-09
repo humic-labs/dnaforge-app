@@ -314,7 +314,10 @@ describe('ordinary sequence data layers', () => {
       ...layer,
       document: {
         ...layer.document,
-        dataset: { ...layer.document.dataset, samples: [originalSample, { ...originalSample, id: 'second', label: 'Second condition' }] },
+        dataset: {
+          ...layer.document.dataset,
+          samples: [originalSample, { ...originalSample, id: 'second', label: 'Second condition' }],
+        },
       },
     };
     const presentation = {
@@ -322,14 +325,33 @@ describe('ordinary sequence data layers', () => {
       sampleId: 'second',
       style: { ...layer.document.presentation.style, geometry: 'matrix' as const },
     };
-    const selection = { project: '/project', layerId: ID, presentationByLayerId: { [ID]: presentation } };
-    const { result, rerender } = renderHook((props) => useSequenceDataLayers(props), { initialProps: { ...options(), selection } });
+    const selection = {
+      project: '/project',
+      layerId: ID,
+      presentationByLayerId: { [ID]: presentation },
+    };
+    const { result, rerender } = renderHook((props) => useSequenceDataLayers(props), {
+      initialProps: { ...options(), selection },
+    });
     await waitFor(() => expect(result.current.tracks).toHaveLength(1));
     expect(result.current.tracks[0].track.sizing).toEqual({ kind: 'fixed', pixels: 777 });
-    expect(result.current.tracks[0].data).toMatchObject({ sampleId: 'second', sampleRows: [{ sampleId: originalSample.id }, { sampleId: 'second' }] });
-    const singlePresentation = { ...presentation, style: { ...presentation.style, geometry: 'bars' as const } };
-    rerender({ ...options(), selection: { ...selection, presentationByLayerId: { [ID]: singlePresentation } } });
-    expect(result.current.tracks[0].data).toMatchObject({ sampleId: 'second', style: { geometry: 'bars' }, sampleRows: [{ sampleId: 'second' }] });
+    expect(result.current.tracks[0].data).toMatchObject({
+      sampleId: 'second',
+      sampleRows: [{ sampleId: originalSample.id }, { sampleId: 'second' }],
+    });
+    const singlePresentation = {
+      ...presentation,
+      style: { ...presentation.style, geometry: 'bars' as const },
+    };
+    rerender({
+      ...options(),
+      selection: { ...selection, presentationByLayerId: { [ID]: singlePresentation } },
+    });
+    expect(result.current.tracks[0].data).toMatchObject({
+      sampleId: 'second',
+      style: { geometry: 'bars' },
+      sampleRows: [{ sampleId: 'second' }],
+    });
     expect(layer.document.presentation.style.geometry).toBe('bars');
   });
 
@@ -355,63 +377,73 @@ describe('ordinary sequence data layers', () => {
     });
   });
 
-  it.each([true, false])('suspends matrix annotation colors and restores the retained sample preference (signals supported: %s)', async (signalsSupported) => {
-    const originalSample = layer.document.dataset.samples[0];
-    layer = {
-      ...layer,
-      document: {
-        ...layer.document,
-        dataset: {
-          ...layer.document.dataset,
-          samples: [
-            originalSample,
-            {
-              ...originalSample,
-              id: 'second',
-              label: 'Second condition',
-              observations: originalSample.observations.map((record) => ({ ...record, value: 6 })),
-            },
-          ],
+  it.each([true, false])(
+    'suspends matrix annotation colors and restores the retained sample preference (signals supported: %s)',
+    async (signalsSupported) => {
+      const originalSample = layer.document.dataset.samples[0];
+      layer = {
+        ...layer,
+        document: {
+          ...layer.document,
+          dataset: {
+            ...layer.document.dataset,
+            samples: [
+              originalSample,
+              {
+                ...originalSample,
+                id: 'second',
+                label: 'Second condition',
+                observations: originalSample.observations.map((record) => ({
+                  ...record,
+                  value: 6,
+                })),
+              },
+            ],
+          },
         },
-      },
-    };
-    const onSelectionChange = vi.fn();
-    const presentation = {
-      ...layer.document.presentation,
-      sampleId: 'second',
-      style: { ...layer.document.presentation.style, geometry: 'matrix' as const },
-    };
-    const initialProps: Parameters<typeof useSequenceDataLayers>[0] = {
-      ...options(),
-      signalsSupported,
-      onSelectionChange,
-      selection: {
-        project: '/project',
-        layerId: ID,
-        presentationByLayerId: { [ID]: presentation },
-      },
-    };
-    const { result, rerender } = renderHook((props) => useSequenceDataLayers(props), { initialProps });
-    await waitFor(() => expect(result.current.trackControls.rows).toHaveLength(1));
-    expect(result.current.annotationColorsByIdentity).toBeUndefined();
-    expect(result.current.missingColor).toBeUndefined();
-    expect(result.current.trackControls.rows[0].presentation).toEqual(presentation);
-    expect(onSelectionChange).not.toHaveBeenCalled();
-    act(() => result.current.trackControls.onPresentationChange(ID, {
-      ...presentation,
-      style: { ...presentation.style, geometry: 'bars' },
-    }));
-    const selection = onSelectionChange.mock.calls[0][0];
-    expect(selection.presentationByLayerId[ID]).toMatchObject({
-      sampleId: 'second',
-      annotationColors: true,
-    });
-    rerender({ ...initialProps, selection });
-    expect(result.current.annotationColorsByIdentity?.get('locusA')).toBe('#ffffff');
-    expect(result.current.missingColor).toBe('#cccccc');
-    expect(layer.document.presentation.style.geometry).toBe('bars');
-    expect(native.mock.calls.every(([request]) => request.operation === 'list')).toBe(true);
-  });
+      };
+      const onSelectionChange = vi.fn();
+      const presentation = {
+        ...layer.document.presentation,
+        sampleId: 'second',
+        style: { ...layer.document.presentation.style, geometry: 'matrix' as const },
+      };
+      const initialProps: Parameters<typeof useSequenceDataLayers>[0] = {
+        ...options(),
+        signalsSupported,
+        onSelectionChange,
+        selection: {
+          project: '/project',
+          layerId: ID,
+          presentationByLayerId: { [ID]: presentation },
+        },
+      };
+      const { result, rerender } = renderHook((props) => useSequenceDataLayers(props), {
+        initialProps,
+      });
+      await waitFor(() => expect(result.current.trackControls.rows).toHaveLength(1));
+      expect(result.current.annotationColorsByIdentity).toBeUndefined();
+      expect(result.current.missingColor).toBeUndefined();
+      expect(result.current.trackControls.rows[0].presentation).toEqual(presentation);
+      expect(onSelectionChange).not.toHaveBeenCalled();
+      act(() =>
+        result.current.trackControls.onPresentationChange(ID, {
+          ...presentation,
+          style: { ...presentation.style, geometry: 'bars' },
+        })
+      );
+      const selection = onSelectionChange.mock.calls[0][0];
+      expect(selection.presentationByLayerId[ID]).toMatchObject({
+        sampleId: 'second',
+        annotationColors: true,
+      });
+      rerender({ ...initialProps, selection });
+      expect(result.current.annotationColorsByIdentity?.get('locusA')).toBe('#ffffff');
+      expect(result.current.missingColor).toBe('#cccccc');
+      expect(layer.document.presentation.style.geometry).toBe('bars');
+      expect(native.mock.calls.every(([request]) => request.operation === 'list')).toBe(true);
+    }
+  );
 
   it('composes independently visible saved layers, retains hidden styles and uses last visible annotation colors', async () => {
     const second = {
@@ -528,8 +560,22 @@ describe('ordinary sequence data layers', () => {
               label: 'Class',
               valueKind: 'categorical',
               observations: [
-                { id: 'obs-1', start: 0, end: 2, value: null, category: 'Up', annotationId: 'locusA' },
-                { id: 'obs-2', start: 2, end: 4, value: null, category: 'Down', annotationId: 'locusA' },
+                {
+                  id: 'obs-1',
+                  start: 0,
+                  end: 2,
+                  value: null,
+                  category: 'Up',
+                  annotationId: 'locusA',
+                },
+                {
+                  id: 'obs-2',
+                  start: 2,
+                  end: 4,
+                  value: null,
+                  category: 'Down',
+                  annotationId: 'locusA',
+                },
                 { id: 'obs-3', start: 4, end: 6, value: null, category: null },
                 { id: 'obs-4', start: 6, end: 8, value: null, category: 'Up' },
               ],

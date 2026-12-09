@@ -91,32 +91,50 @@ describe('shared genomic markup binding', () => {
       { sampleId: 'stress', label: 'Stress' },
     ]);
     expect(result.sampleRows[0].records).toMatchObject([
-      { id: 'guide-1', start: 0, end: 20, sourceStart: 1_069_990, sourceEnd: 1_070_020, value: 0, color: '#000000' },
+      {
+        id: 'guide-1',
+        start: 0,
+        end: 20,
+        sourceStart: 1_069_990,
+        sourceEnd: 1_070_020,
+        value: 0,
+        color: '#000000',
+      },
       { id: 'guide-2', value: null, color: '#94a3b8' },
     ]);
     expect(result.sampleRows[1].records[0]).toMatchObject({ value: 10, color: '#ffffff' });
     expect(result.annotationValues.get('b1007')).toBe(10);
     expect(result.unit).toBe(dataset.unit);
-    expect(resolveGenomicMarkup({ dataset, sampleId: result.sampleId, window, style }).records)
-      .toEqual(result.records);
+    expect(
+      resolveGenomicMarkup({ dataset, sampleId: result.sampleId, window, style }).records
+    ).toEqual(result.records);
   });
 
   it('validates all displayed matrix samples without treating shared observation IDs as duplicates', () => {
     const matrixStyle = { ...style, geometry: 'matrix' as const };
-    expect(() => resolveGenomicMarkup({ dataset, sampleId: 'stress', window, style: matrixStyle }))
-      .not.toThrow();
+    expect(() =>
+      resolveGenomicMarkup({ dataset, sampleId: 'stress', window, style: matrixStyle })
+    ).not.toThrow();
     const invalid = {
       ...dataset,
-      samples: [dataset.samples[0], { ...dataset.samples[1], observations: [{ ...observations[0], value: Number.NaN }] }],
+      samples: [
+        dataset.samples[0],
+        { ...dataset.samples[1], observations: [{ ...observations[0], value: Number.NaN }] },
+      ],
     };
-    expect(() => resolveGenomicMarkup({ dataset: invalid, sampleId: 'control', window, style: matrixStyle }))
-      .toThrow('finite numbers or null');
+    expect(() =>
+      resolveGenomicMarkup({ dataset: invalid, sampleId: 'control', window, style: matrixStyle })
+    ).toThrow('finite numbers or null');
     const tooMany = {
       ...dataset,
-      samples: Array.from({ length: 33 }, (_, index) => ({ ...dataset.samples[0], id: `sample-${index}` })),
+      samples: Array.from({ length: 33 }, (_, index) => ({
+        ...dataset.samples[0],
+        id: `sample-${index}`,
+      })),
     };
-    expect(() => resolveGenomicMarkup({ dataset: tooMany, sampleId: 'sample-0', window, style: matrixStyle }))
-      .toThrow('at most 32');
+    expect(() =>
+      resolveGenomicMarkup({ dataset: tooMany, sampleId: 'sample-0', window, style: matrixStyle })
+    ).toThrow('at most 32');
   });
 
   it.each([
@@ -241,11 +259,7 @@ describe('shared genomic markup binding', () => {
       window,
       style: divergingStyle,
     });
-    expect(result.records.map((record) => record.color)).toEqual([
-      '#0000ff',
-      '#ffffff',
-      '#ff0000',
-    ]);
+    expect(result.records.map((record) => record.color)).toEqual(['#0000ff', '#ffffff', '#ff0000']);
     expect(result.annotationColors.get('b2')).toBe('#ffffff');
   });
 

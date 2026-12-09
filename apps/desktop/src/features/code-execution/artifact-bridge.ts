@@ -183,8 +183,7 @@ export interface ArtifactBridgeDependencies {
     readonly end0: number;
     readonly requestId?: string;
   }) => Promise<
-    | { readonly ok: true; readonly label?: string }
-    | { readonly ok: false; readonly code?: string }
+    { readonly ok: true; readonly label?: string } | { readonly ok: false; readonly code?: string }
   >;
   readonly openTrackView: (
     targetPath: string,
@@ -200,9 +199,7 @@ export interface ArtifactBridgeDependencies {
   >;
   readonly captureDataLayerViews: (
     documentId: string
-  ) =>
-    | Promise<readonly SequenceDataLayerViewTarget[]>
-    | readonly SequenceDataLayerViewTarget[];
+  ) => Promise<readonly SequenceDataLayerViewTarget[]> | readonly SequenceDataLayerViewTarget[];
   readonly selectDataLayerView: (
     target: SequenceDataLayerViewTarget,
     selection: SequenceDataLayerViewSelection | null
@@ -277,7 +274,11 @@ function parseChrom(value: unknown): string | null {
     return null;
   }
   const trimmed = value.trim();
-  if (trimmed.length < 1 || trimmed.length > MAX_IDENTIFIER_LENGTH || !CHROM_PATTERN.test(trimmed)) {
+  if (
+    trimmed.length < 1 ||
+    trimmed.length > MAX_IDENTIFIER_LENGTH ||
+    !CHROM_PATTERN.test(trimmed)
+  ) {
     return null;
   }
   return trimmed;
@@ -596,7 +597,9 @@ export function parseArtifactBridgeMessage(raw: unknown): ArtifactBridgeAction |
       return {
         action: 'select-table-rows',
         relativePath: raw.relativePath,
-        ...(filterColumnResult.value !== undefined ? { filterColumn: filterColumnResult.value } : {}),
+        ...(filterColumnResult.value !== undefined
+          ? { filterColumn: filterColumnResult.value }
+          : {}),
         ...(values !== undefined ? { values } : {}),
         ...(searchQueryResult.value !== undefined ? { searchQuery: searchQueryResult.value } : {}),
         ...(labelResult.value !== undefined ? { label: labelResult.value } : {}),
@@ -656,9 +659,11 @@ function resolvePlotHostPanelId(store: CanvasStoreState): string | null {
   return plotPanelId ?? focusedId ?? panelIds[0] ?? null;
 }
 
-function resolveOppositePanelId(
-  store: CanvasStoreState
-): { readonly panelId: string; readonly createdPanelId?: string; readonly plotHostPanelId: string | null } {
+function resolveOppositePanelId(store: CanvasStoreState): {
+  readonly panelId: string;
+  readonly createdPanelId?: string;
+  readonly plotHostPanelId: string | null;
+} {
   const plotHostPanelId = resolvePlotHostPanelId(store);
   const existingOther = Object.keys(store.panels).find((panelId) => panelId !== plotHostPanelId);
   if (existingOther) {
@@ -757,7 +762,9 @@ const COORDINATED_OPEN_TAB_TYPES = new Set<TabType>([
   'scientific-document',
 ]);
 
-async function openWorkspaceFileBesidePlot(targetPath: string): Promise<
+async function openWorkspaceFileBesidePlot(
+  targetPath: string
+): Promise<
   | { readonly ok: true; readonly panelId: string; readonly tabId: string; readonly label: string }
   | { readonly ok: false; readonly code: string }
 > {
@@ -795,9 +802,8 @@ async function openWorkspaceFileBesidePlot(targetPath: string): Promise<
   }
 
   const { panelId: otherPanelId, createdPanelId } = resolveOppositePanelId(store);
-  const { openSelectedDocument } = await import(
-    '../document-opening/public/open-selected-document'
-  );
+  const { openSelectedDocument } =
+    await import('../document-opening/public/open-selected-document');
   const result = await openSelectedDocument(
     targetPath,
     tabType,
@@ -868,9 +874,8 @@ async function defaultColorResidues(input: {
 async function defaultClearResidueColors(input: {
   readonly structureViewId: string;
 }): ReturnType<ArtifactBridgeDependencies['clearResidueColors']> {
-  const { handleMolClearResidueColors } = await import(
-    '../agent-bridge/public/structure-navigation'
-  );
+  const { handleMolClearResidueColors } =
+    await import('../agent-bridge/public/structure-navigation');
   const result = await handleMolClearResidueColors({
     structureViewId: input.structureViewId,
   });
@@ -889,9 +894,8 @@ async function defaultNavigateGenome(input: {
   readonly start0: number;
   readonly end0: number;
 }): ReturnType<ArtifactBridgeDependencies['navigateGenome']> {
-  const { createSetIndexedCurrentViewTool } = await import(
-    '../ai/public/tools/indexed-current-view'
-  );
+  const { createSetIndexedCurrentViewTool } =
+    await import('../ai/public/tools/indexed-current-view');
   const tool = createSetIndexedCurrentViewTool();
   if (!tool.execute) {
     return { ok: false, code: 'GENOME_NAVIGATION_UNAVAILABLE' };
@@ -1011,9 +1015,8 @@ async function defaultOpenTrackView(
 }
 
 async function defaultSetDifferentialRawReadsExpanded(expanded: boolean): Promise<void> {
-  const { setActiveIndexedDifferentialRawReads } = await import(
-    '../sequence/public/open-track-view'
-  );
+  const { setActiveIndexedDifferentialRawReads } =
+    await import('../sequence/public/open-track-view');
   setActiveIndexedDifferentialRawReads(expanded);
 }
 
@@ -1045,9 +1048,8 @@ async function defaultInspectDataLayer(input: {
 async function defaultCaptureDataLayerViews(
   documentId: string
 ): Promise<readonly SequenceDataLayerViewTarget[]> {
-  const { captureSequenceDataLayerViews } = await import(
-    '../sequence/public/sequence-data-layer-view-commands'
-  );
+  const { captureSequenceDataLayerViews } =
+    await import('../sequence/public/sequence-data-layer-view-commands');
   return captureSequenceDataLayerViews(documentId);
 }
 
@@ -1055,9 +1057,8 @@ async function defaultSelectDataLayerView(
   target: SequenceDataLayerViewTarget,
   selection: SequenceDataLayerViewSelection | null
 ): Promise<'updated' | 'closed' | 'changed' | 'invalid'> {
-  const { selectSequenceDataLayerView } = await import(
-    '../sequence/public/sequence-data-layer-view-commands'
-  );
+  const { selectSequenceDataLayerView } =
+    await import('../sequence/public/sequence-data-layer-view-commands');
   return selectSequenceDataLayerView(target, selection);
 }
 

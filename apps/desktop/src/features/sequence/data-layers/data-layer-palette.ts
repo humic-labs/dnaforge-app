@@ -17,9 +17,7 @@ export function eligibleAnnotationColorRows(
   controls?: SequenceDataLayerTrackControls
 ): readonly SequenceDataLayerTrackRow[] {
   if (!controls || controls.annotationColorsSupported === false) return [];
-  return controls.rows.filter(
-    (row) => !row.unavailable && row.annotationColorsSupported !== false
-  );
+  return controls.rows.filter((row) => !row.unavailable && row.annotationColorsSupported !== false);
 }
 
 export function activeAnnotationColorRow(

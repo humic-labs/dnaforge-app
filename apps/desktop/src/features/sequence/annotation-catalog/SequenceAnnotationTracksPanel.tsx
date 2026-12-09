@@ -281,7 +281,8 @@ function DataLayerTrackRow({
     presentation.style.colorScale.kind !== 'categorical'
       ? (Object.entries(SCIENTIFIC_COLOR_PALETTES).find(
           ([, candidate]) =>
-            JSON.stringify(candidate.colors) === JSON.stringify(presentation.style.colorScale.colors)
+            JSON.stringify(candidate.colors) ===
+            JSON.stringify(presentation.style.colorScale.colors)
         )?.[0] ?? 'custom')
       : 'custom';
   const setPresentation = (next: SequenceDataLayerPresentation) =>

@@ -155,11 +155,7 @@ export function dataColor(value: DataColorValue, style: DataColorScale): string 
   return interpolateRamp(t, style.colors, style.quantization);
 }
 
-function interpolateRamp(
-  t: number,
-  colors: readonly string[],
-  quantization?: number
-): string {
+function interpolateRamp(t: number, colors: readonly string[], quantization?: number): string {
   if (quantization !== undefined && (!Number.isInteger(quantization) || quantization < 1)) {
     throw new Error('Color steps must be a positive whole number.');
   }

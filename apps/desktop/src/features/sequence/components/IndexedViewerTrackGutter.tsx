@@ -509,10 +509,7 @@ export function IndexedViewerTrackGutter({
     [differentialSignalControls?.views]
   );
   const differentialViewBySignalTrackId = useMemo(() => {
-    const map = new Map<
-      string,
-      NonNullable<DifferentialSignalTrackControls['views']>[number]
-    >();
+    const map = new Map<string, NonNullable<DifferentialSignalTrackControls['views']>[number]>();
     for (const view of differentialSignalControls?.views ?? []) {
       map.set(view.signalTrackId, view);
     }
@@ -527,9 +524,7 @@ export function IndexedViewerTrackGutter({
         annotationVisibleCount: visibleTypes.size,
         dataLanes: [
           ...dataLanes
-            .filter(
-              (lane) => lane.visible || !collapsedDifferentialIds.has(lane.dataset.trackId)
-            )
+            .filter((lane) => lane.visible || !collapsedDifferentialIds.has(lane.dataset.trackId))
             .map((lane) => ({
               dataset: lane.dataset,
               visible: lane.visible,

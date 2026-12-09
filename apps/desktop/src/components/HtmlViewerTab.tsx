@@ -69,8 +69,7 @@ export function HtmlViewerTab({ filePath }: HtmlViewerTabProps) {
   const html = current.phase === 'ready' ? current.html : null;
   const documentUrl = current.phase === 'ready' ? current.documentUrl : null;
   const matchedReceipt = current.phase === 'ready' ? current.receipt : null;
-  const autoOfflineInteractive =
-    current.phase === 'ready' ? current.autoOfflineInteractive : false;
+  const autoOfflineInteractive = current.phase === 'ready' ? current.autoOfflineInteractive : false;
   const loading = current.phase === 'loading';
   const error = current.phase === 'failed' ? current.message : null;
   const [mode, setMode] = useState<ViewMode>('rendered');
@@ -169,10 +168,8 @@ export function HtmlViewerTab({ filePath }: HtmlViewerTabProps) {
     (async () => {
       try {
         const resolved = resolveFilePathWithFallback(filePath);
-        const content = await (
-          (reloadCount === 0 ? readInitialSnapshot()?.text : undefined) ??
-          platform().fs.readTextFile(resolved)
-        );
+        const content = await ((reloadCount === 0 ? readInitialSnapshot()?.text : undefined) ??
+          platform().fs.readTextFile(resolved));
         if (cancelled) return;
         const siblingReceipt = await readOptionalSiblingReceipt(resolved);
         if (cancelled) return;

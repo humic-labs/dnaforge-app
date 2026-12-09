@@ -1,4 +1,8 @@
-import { compileDataColors, dataColor, type DataColorScale } from '@waypoint/sequence-utils/rendering';
+import {
+  compileDataColors,
+  dataColor,
+  type DataColorScale,
+} from '@waypoint/sequence-utils/rendering';
 
 export interface GenomicMarkupReference {
   readonly id: string;
@@ -148,7 +152,8 @@ export function resolveGenomicMarkup({
       if (observation.end <= window.start || observation.start >= window.end) continue;
       const color = dataColor(
         isCategorical
-          ? (observation.category ?? (observation.value !== null ? String(observation.value) : null))
+          ? (observation.category ??
+              (observation.value !== null ? String(observation.value) : null))
           : observation.value,
         style.colorScale
       );

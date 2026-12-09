@@ -138,9 +138,7 @@ function StatefulPaletteBar({
     rows,
     errors: [],
     onVisibilityChange: (layerId, visible) => {
-      setRows((current) =>
-        current.map((row) => (row.id === layerId ? { ...row, visible } : row))
-      );
+      setRows((current) => current.map((row) => (row.id === layerId ? { ...row, visible } : row)));
     },
     onPresentationChange: (layerId, presentation: SequenceDataLayerPresentation) => {
       setRows((current) =>
@@ -301,8 +299,8 @@ describe('AnnotationPaletteBar', () => {
       },
     });
 
-    const callsBeforeInvalid = (controls.onPresentationChange as ReturnType<typeof vi.fn>).mock.calls
-      .length;
+    const callsBeforeInvalid = (controls.onPresentationChange as ReturnType<typeof vi.fn>).mock
+      .calls.length;
     fireEvent.change(midpointInput, { target: { value: '10' } });
     expect(controls.onPresentationChange).toHaveBeenCalledTimes(callsBeforeInvalid);
     expect(midpointInput).toHaveAttribute('aria-invalid', 'true');
@@ -370,12 +368,12 @@ describe('AnnotationPaletteBar', () => {
 
     fireEvent.click(screen.getByTestId('annotation-palette-trigger'));
     const popover = screen.getByTestId('annotation-palette-popover');
-    expect(within(popover).getByTestId('annotation-palette-layer-layer-continuous')).toHaveTextContent(
-      'Continuous'
-    );
-    expect(within(popover).getByTestId('annotation-palette-layer-layer-categorical')).toHaveTextContent(
-      'Categorical'
-    );
+    expect(
+      within(popover).getByTestId('annotation-palette-layer-layer-continuous')
+    ).toHaveTextContent('Continuous');
+    expect(
+      within(popover).getByTestId('annotation-palette-layer-layer-categorical')
+    ).toHaveTextContent('Categorical');
 
     fireEvent.change(screen.getByLabelText('Active layer sample'), {
       target: { value: 'condB' },

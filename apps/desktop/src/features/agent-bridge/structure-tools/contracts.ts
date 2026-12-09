@@ -277,9 +277,7 @@ const structureTargetShape = {
     .string()
     .min(1)
     .optional()
-    .describe(
-      'Logical structure view ID. Supply this or one other target field.'
-    ),
+    .describe('Logical structure view ID. Supply this or one other target field.'),
   bindingId: z
     .string()
     .min(1)
@@ -480,7 +478,9 @@ export const molGetSceneSchema = z
       .int()
       .nonnegative()
       .optional()
-      .describe('Filter parameter discovery to one zero-based perspective. Use 0 for a single-view scene.'),
+      .describe(
+        'Filter parameter discovery to one zero-based perspective. Use 0 for a single-view scene.'
+      ),
     includeColorGroupSelections: z
       .boolean()
       .optional()
@@ -519,13 +519,17 @@ export const molApplySceneSchema = z
       .string()
       .regex(/^[a-f0-9]{64}$/)
       .optional()
-      .describe('Current sceneSha256 from mol_get_scene or the previous edit receipt. Required for parameterEdits.'),
+      .describe(
+        'Current sceneSha256 from mol_get_scene or the previous edit receipt. Required for parameterEdits.'
+      ),
     expectedActiveIndex: z
       .number()
       .int()
       .nonnegative()
       .optional()
-      .describe('Optional active perspective guard. Use activeIndex from mol_get_scene when editing the selected view.'),
+      .describe(
+        'Optional active perspective guard. Use activeIndex from mol_get_scene when editing the selected view.'
+      ),
     viewAction: z
       .enum(['edit-current', 'add', 'replace'])
       .optional()
@@ -545,7 +549,9 @@ export const molApplySceneSchema = z
       .min(1)
       .max(4096)
       .optional()
-      .describe('Path to a complete MolViewSpec JSON file inside an authorized workspace, up to 2 MB. Use viewAction:"replace" to replace the whole presentation.'),
+      .describe(
+        'Path to a complete MolViewSpec JSON file inside an authorized workspace, up to 2 MB. Use viewAction:"replace" to replace the whole presentation.'
+      ),
     root: z
       .record(z.unknown())
       .optional()

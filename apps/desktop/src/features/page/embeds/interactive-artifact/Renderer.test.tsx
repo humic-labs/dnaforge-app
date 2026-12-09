@@ -1,9 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import {
-  ARTIFACT_BRIDGE_MESSAGE_TYPE,
-  ARTIFACT_BRIDGE_RESULT_TYPE,
-} from '../../../code-execution';
+import { ARTIFACT_BRIDGE_MESSAGE_TYPE, ARTIFACT_BRIDGE_RESULT_TYPE } from '../../../code-execution';
 import { useWorkspaceStore } from '../../../../stores/workspaceStore';
 
 const mocks = vi.hoisted(() => ({
@@ -134,7 +131,9 @@ describe('InteractiveArtifactRenderer', () => {
   });
 
   it('renders self-contained offline interactive HTML with provenance badges, Open in tab, and cleanup', async () => {
-    const open = vi.fn(async (html: string) => `waypoint-html-viewer://document/embed-${html.length}`);
+    const open = vi.fn(
+      async (html: string) => `waypoint-html-viewer://document/embed-${html.length}`
+    );
     const close = vi.fn(async () => undefined);
     mocks.htmlViewerDocuments = { open, close };
     mocks.exists.mockImplementation(async (path: string) => path === RECEIPT_PATH);

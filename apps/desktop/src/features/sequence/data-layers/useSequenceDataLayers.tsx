@@ -88,8 +88,7 @@ function sequenceDataLayerRowMetadata(
       ...new Set(
         (sample?.observations ?? []).flatMap((observation) => {
           const category =
-            observation.category ??
-            (observation.value !== null ? String(observation.value) : null);
+            observation.category ?? (observation.value !== null ? String(observation.value) : null);
           return category !== null && category !== '' ? [category] : [];
         })
       ),
@@ -111,9 +110,7 @@ function sequenceDataLayerRowMetadata(
   return {
     unit: layer.document.unit,
     valueKind,
-    ...(Number.isFinite(min) && Number.isFinite(max)
-      ? { numericRange: [min, max] as const }
-      : {}),
+    ...(Number.isFinite(min) && Number.isFinite(max) ? { numericRange: [min, max] as const } : {}),
   };
 }
 

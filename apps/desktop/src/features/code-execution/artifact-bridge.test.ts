@@ -9,10 +9,7 @@ import {
   parseArtifactBridgeMessage,
 } from './artifact-bridge';
 import { useCanvasStore } from '../canvas/store';
-import {
-  normalizeTableBridgePath,
-  useTableBridgeFilterStore,
-} from './table-bridge-store';
+import { normalizeTableBridgePath, useTableBridgeFilterStore } from './table-bridge-store';
 import { SEQUENCE_DATA_LAYERS_CHANGED } from '../../shared/sequence-data-layer';
 
 describe('artifact-bridge parser and validation', () => {
@@ -117,7 +114,13 @@ describe('artifact-bridge parser and validation', () => {
     });
 
     const invalidPayloads = [
-      { type: ARTIFACT_BRIDGE_MESSAGE_TYPE, action: 'navigate-genome', chrom: '', start0: 0, end0: 10 },
+      {
+        type: ARTIFACT_BRIDGE_MESSAGE_TYPE,
+        action: 'navigate-genome',
+        chrom: '',
+        start0: 0,
+        end0: 10,
+      },
       {
         type: ARTIFACT_BRIDGE_MESSAGE_TYPE,
         action: 'navigate-genome',
@@ -463,7 +466,13 @@ describe('artifact-bridge parser and validation', () => {
         type: ARTIFACT_BRIDGE_MESSAGE_TYPE,
         action: 'apply-data-layer',
         layerId: validId,
-        colorScale: { kind: 'continuous', domain: [10, 0], colors: ['#000000', '#ffffff'], missingColor: '#888888', transform: 'linear' },
+        colorScale: {
+          kind: 'continuous',
+          domain: [10, 0],
+          colors: ['#000000', '#ffffff'],
+          missingColor: '#888888',
+          transform: 'linear',
+        },
       },
     ];
     for (const payload of invalid) {
@@ -784,7 +793,10 @@ describe('dispatchArtifactBridgeAction', () => {
     const noRoot = await dispatchArtifactBridgeAction(
       parsed!,
       { workspaceRoot: null },
-      { navigateGenome: vi.fn().mockResolvedValue({ ok: false, code: 'NO_INDEXED_VIEW' }), openTrackView }
+      {
+        navigateGenome: vi.fn().mockResolvedValue({ ok: false, code: 'NO_INDEXED_VIEW' }),
+        openTrackView,
+      }
     );
     expect(noRoot).toEqual({
       ok: false,
@@ -886,7 +898,13 @@ describe('dispatchArtifactBridgeAction', () => {
         label: 'DMS effect',
       },
       { workspaceRoot: '/ws/project' },
-      { listStructures, openStructureFile, colorResidues, clearResidueColors, navigateRetryDelayMs: 0 }
+      {
+        listStructures,
+        openStructureFile,
+        colorResidues,
+        clearResidueColors,
+        navigateRetryDelayMs: 0,
+      }
     );
     expect(paintRes).toEqual({
       ok: true,
@@ -1109,14 +1127,11 @@ describe('dispatchArtifactBridgeAction', () => {
       action: 'apply-data-layer',
       summary: 'Hid data layer Expression log2FC',
     });
-    expect(hideSelect).toHaveBeenCalledWith(
-      expect.objectContaining({ tabId: 'tab-seq-1' }),
-      {
-        project: '/ws/project',
-        layerId: null,
-        visibleLayerIds: [],
-      }
-    );
+    expect(hideSelect).toHaveBeenCalledWith(expect.objectContaining({ tabId: 'tab-seq-1' }), {
+      project: '/ws/project',
+      layerId: null,
+      visibleLayerIds: [],
+    });
 
     const badSample = await dispatchArtifactBridgeAction(
       { action: 'apply-data-layer', layerId, sampleId: 'missing_sample' },
@@ -1336,9 +1351,9 @@ describe('artifact-bridge split-screen canvas and store integration', () => {
               },
             },
           }),
-          captureDataLayerViews: vi.fn().mockReturnValue([
-            { tabId: 'tab-1', documentId: 'doc-1', selection: null },
-          ]),
+          captureDataLayerViews: vi
+            .fn()
+            .mockReturnValue([{ tabId: 'tab-1', documentId: 'doc-1', selection: null }]),
           selectDataLayerView: vi.fn().mockReturnValue('updated'),
         }
       );

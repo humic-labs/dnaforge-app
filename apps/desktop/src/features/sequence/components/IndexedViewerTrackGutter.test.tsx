@@ -563,7 +563,10 @@ describe('IndexedViewerTrackGutter', () => {
     fireEvent.click(screen.getByLabelText('Open settings for Expression'));
     expect(screen.queryByLabelText('Sample for Expression')).toBeNull();
     expect(screen.getByText('All 2 source samples')).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Matrix for Expression' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Matrix for Expression' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Bars for Expression' }));
     expect(controls.onPresentationChange).toHaveBeenLastCalledWith('expression', {
       ...controls.rows[0].presentation,

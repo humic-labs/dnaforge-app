@@ -504,7 +504,13 @@ describe('sequence dataset mapping', () => {
       annotations: richAnnotations,
     });
     expect(byGene.publishable).toBe(true);
-    expect(byGene.dataset.samples[0].observations.map((row) => ({ id: row.id, annotationId: row.annotationId, value: row.value }))).toEqual([
+    expect(
+      byGene.dataset.samples[0].observations.map((row) => ({
+        id: row.id,
+        annotationId: row.annotationId,
+        value: row.value,
+      }))
+    ).toEqual([
       { id: 'row-1:0', annotationId: 'cds-1', value: 4.5 },
       { id: 'row-1:1', annotationId: 'cds-2', value: 4.5 },
     ]);
@@ -573,7 +579,11 @@ describe('sequence dataset mapping', () => {
       valueKind: 'categorical',
       csv: 'cluster,pathway\noperon-lac,Lactose\noperon-ara,Arabinose\n',
       valueColumns: ['pathway'],
-      mapping: { kind: 'annotation', identifierColumn: 'cluster', identifierField: 'custom_cluster' },
+      mapping: {
+        kind: 'annotation',
+        identifierColumn: 'cluster',
+        identifierField: 'custom_cluster',
+      },
       annotations: customAnnotations,
     });
     expect(byCluster.publishable).toBe(true);

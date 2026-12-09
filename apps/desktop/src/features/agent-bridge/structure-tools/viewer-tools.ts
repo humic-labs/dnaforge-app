@@ -21,10 +21,7 @@ import {
 import { openTabInCanvas } from '../../ai/tools/open-tab';
 import { sequenceResourceUri } from '../../ai/tools/get-sequence';
 import { useStructure3dStore } from '../../page/embeds/structure3d/store';
-import type {
-  Structure3dAttrs,
-  Structure3dColorMode,
-} from '../../page/embeds/structure3d/types';
+import type { Structure3dAttrs, Structure3dColorMode } from '../../page/embeds/structure3d/types';
 import { recordMolecularScientificScreenshot } from '../../page/embeds/structure3d/molstar/molecularScientificReview';
 import { nativeMolViewSpecColorGroups } from '../../page/embeds/structure3d/molstar/molViewSpecSwatchSelection';
 import {

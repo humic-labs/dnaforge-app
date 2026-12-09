@@ -1,9 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  SCIENTIFIC_COLOR_PALETTES,
-  buildCategoricalColorMap,
-} from '@waypoint/sequence-utils';
+import { SCIENTIFIC_COLOR_PALETTES, buildCategoricalColorMap } from '@waypoint/sequence-utils';
 import { useCanvasStore } from '../../canvas/store';
 import type { SequenceDataLayerTrackControls } from '../data-layers/useSequenceDataLayers';
 import { SequenceAnnotationTracksControl } from './SequenceAnnotationTracksPanel';
@@ -136,7 +133,9 @@ describe('saved layers in the existing Tracks popover', () => {
     expect(screen.queryByLabelText('Sample for Fitness')).toBeNull();
     expect(screen.getByText('All 2 source samples')).toBeVisible();
     expect(screen.getByLabelText('Drawing style for Fitness')).toHaveValue('matrix');
-    fireEvent.change(screen.getByLabelText('Drawing style for Fitness'), { target: { value: 'bars' } });
+    fireEvent.change(screen.getByLabelText('Drawing style for Fitness'), {
+      target: { value: 'bars' },
+    });
     expect(dataLayers.onPresentationChange).toHaveBeenLastCalledWith(layerId, {
       ...dataLayers.rows[0].presentation,
       sampleId: 'first',
@@ -149,7 +148,9 @@ describe('saved layers in the existing Tracks popover', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Tracks' }));
     fireEvent.click(screen.getByRole('button', { name: 'Open settings for Fitness' }));
     expect(screen.queryByLabelText('Color annotations from Fitness')).toBeNull();
-    fireEvent.change(screen.getByLabelText('Drawing style for Fitness'), { target: { value: 'bars' } });
+    fireEvent.change(screen.getByLabelText('Drawing style for Fitness'), {
+      target: { value: 'bars' },
+    });
     expect(dataLayers.onPresentationChange).toHaveBeenLastCalledWith(layerId, {
       ...dataLayers.rows[0].presentation,
       sampleId: 'first',

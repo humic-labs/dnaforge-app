@@ -37,11 +37,13 @@ import {
   groupExplicitResidueColors,
 } from './residueColorTheme';
 
-function createMockPlugin(options: {
-  components?: Array<{ label: string; reprRef: string }>;
-  childrenByRepr?: Record<string, string[]>;
-  transformerIdByRef?: Record<string, string>;
-} = {}) {
+function createMockPlugin(
+  options: {
+    components?: Array<{ label: string; reprRef: string }>;
+    childrenByRepr?: Record<string, string[]>;
+    transformerIdByRef?: Record<string, string>;
+  } = {}
+) {
   const apply = vi.fn();
   const update = vi.fn();
   const del = vi.fn();
@@ -98,7 +100,9 @@ function createMockPlugin(options: {
 describe('residueColorTheme explicit residue coloring', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    molstarMocks.getStructureSelection.mockImplementation((expression: unknown) => ({ expression }));
+    molstarMocks.getStructureSelection.mockImplementation((expression: unknown) => ({
+      expression,
+    }));
     molstarMocks.toLociWithSourceUnits.mockImplementation((selection: { expression: unknown }) => ({
       elements: [{ unit: 'u1', expression: selection.expression }],
     }));

@@ -721,12 +721,14 @@ describe('native sequence data layer commands', () => {
       colors: { Coding: '#4E79A7', Regulatory: '#F28E2B' },
       missingColor: '#cbd5e1',
     });
-    expect(saved.document.dataset.samples[0].observations.map((row) => ({
-      id: row.id,
-      annotationId: row.annotationId,
-      value: row.value,
-      category: row.category,
-    }))).toEqual([
+    expect(
+      saved.document.dataset.samples[0].observations.map((row) => ({
+        id: row.id,
+        annotationId: row.annotationId,
+        value: row.value,
+        category: row.category,
+      }))
+    ).toEqual([
       { id: 'row-1:0', annotationId: 'cds-1', value: null, category: 'Coding' },
       { id: 'row-1:1', annotationId: 'cds-2', value: null, category: 'Coding' },
       { id: 'row-2', annotationId: 'prom-1', value: null, category: 'Regulatory' },

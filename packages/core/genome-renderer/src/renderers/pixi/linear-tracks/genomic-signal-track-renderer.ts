@@ -99,7 +99,10 @@ export class PixiGenomicSignalTrackRenderer implements PixiLinearTrackRenderer<R
     const domain =
       scale.kind === 'continuous' || scale.kind === 'diverging' ? scale.domain : [0, 1];
     const min = scale.kind === 'diverging' ? domain[0] : Math.min(0, domain[0]),
-      max = scale.kind === 'diverging' ? domain[domain.length - 1] : Math.max(0, domain[domain.length - 1]);
+      max =
+        scale.kind === 'diverging'
+          ? domain[domain.length - 1]
+          : Math.max(0, domain[domain.length - 1]);
     const y = (v: number) => 32 + ((max - v) / (max - min || 1)) * (h - 65),
       zero = y(scale.kind === 'diverging' ? scale.midpoint : 0);
     const color = args.theme.background < 0x555555 ? 0xcbd5e1 : 0x475569;

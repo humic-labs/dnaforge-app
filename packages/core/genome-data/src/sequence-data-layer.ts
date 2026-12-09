@@ -284,7 +284,11 @@ export function prepareSequenceDataLayer(
         const last = mapping.endColumn === undefined ? first : row.values[mapping.endColumn].trim();
         const start = Number(first) - (mapping.coordinateSystem === 'one-based-inclusive' ? 1 : 0);
         const end = mapping.endColumn === undefined ? start + 1 : Number(last);
-        if (!INTEGER.test(first) || !INTEGER.test(last) || !validInterval(start, end, target.length))
+        if (
+          !INTEGER.test(first) ||
+          !INTEGER.test(last) ||
+          !validInterval(start, end, target.length)
+        )
           return [
             {
               ...identity,

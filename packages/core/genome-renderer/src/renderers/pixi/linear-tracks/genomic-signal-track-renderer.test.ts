@@ -85,7 +85,13 @@ function setup({
     viewportBpRange: viewport,
     viewportWidthPx: 600,
     viewportHeightPx: 400,
-    layoutEntry: { id: 'pairs', top: 30, height: renderer.getTrackHeight(data), contentClipped: false, hidden: false },
+    layoutEntry: {
+      id: 'pairs',
+      top: 30,
+      height: renderer.getTrackHeight(data),
+      contentClipped: false,
+      hidden: false,
+    },
     containerTopPx: 30,
     theme: webglThemeForMode('light'),
   } as unknown as TrackPaintArgs<ResolvedGenomicMarkup>;
@@ -235,11 +241,14 @@ describe('native genomic sample matrix', () => {
     topPx: number;
     heightPx: number;
     visibleRecordCount: number;
-    sampleHits: Array<DiagnosticHit & { sampleId: string; record: { value: number | null; color: string } }>;
+    sampleHits: Array<
+      DiagnosticHit & { sampleId: string; record: { value: number | null; color: string } }
+    >;
   };
 
   function rows(value: ReturnType<typeof setup>): MatrixRow[] {
-    return (value.renderer.getDiagnostics(value.container) as { matrixRows: MatrixRow[] }).matrixRows;
+    return (value.renderer.getDiagnostics(value.container) as { matrixRows: MatrixRow[] })
+      .matrixRows;
   }
 
   it('paints ordered source rows with aligned cells and shared zero/missing colors in the actual Pixi graphics', () => {
@@ -248,17 +257,43 @@ describe('native genomic sample matrix', () => {
     const fill = vi.spyOn(value.graphics, 'fill');
     value.renderer.paint(value.args);
     expect(value.graphics.context.instructions).toHaveLength(3);
-    expect(rect.mock.calls).toEqual([[50, 44, 20, 12], [100, 44, 20, 12], [50, 74, 20, 12]]);
+    expect(rect.mock.calls).toEqual([
+      [50, 44, 20, 12],
+      [100, 44, 20, 12],
+      [50, 74, 20, 12],
+    ]);
     expect(fill.mock.calls).toEqual([[0x000000], [0xcbd5e1], [0x123456]]);
-    expect(rows(value).map(({ sampleId, label, visibleRecordCount }) => ({ sampleId, label, visibleRecordCount }))).toEqual([
+    expect(
+      rows(value).map(({ sampleId, label, visibleRecordCount }) => ({
+        sampleId,
+        label,
+        visibleRecordCount,
+      }))
+    ).toEqual([
       { sampleId: 'first', label: 'First condition', visibleRecordCount: 2 },
       { sampleId: 'second', label: 'Second condition', visibleRecordCount: 1 },
     ]);
-    expect(rows(value)[0].sampleHits[0]).toMatchObject({ pickPoint: { x: 60, y: 50 }, sampleId: 'first', record: { value: 0, sourceStart: 110, sourceEnd: 114 } });
+    expect(rows(value)[0].sampleHits[0]).toMatchObject({
+      pickPoint: { x: 60, y: 50 },
+      sampleId: 'first',
+      record: { value: 0, sourceStart: 110, sourceEnd: 114 },
+    });
     expect(rows(value)[0].sampleHits[1].record).toMatchObject({ value: null, color: '#cbd5e1' });
-    expect(rows(value)[1].sampleHits[0]).toMatchObject({ pickPoint: { x: 60, y: 80 }, sampleId: 'second', record: { value: 1 } });
-    const labelTexts = value.container.children.filter((child) => 'text' in child).map((child) => (child as { text: string }).text);
-    expect(labelTexts).toEqual(expect.arrayContaining(['First condition', 'Second condition', '2 samples · supplied model pair']));
+    expect(rows(value)[1].sampleHits[0]).toMatchObject({
+      pickPoint: { x: 60, y: 80 },
+      sampleId: 'second',
+      record: { value: 1 },
+    });
+    const labelTexts = value.container.children
+      .filter((child) => 'text' in child)
+      .map((child) => (child as { text: string }).text);
+    expect(labelTexts).toEqual(
+      expect.arrayContaining([
+        'First condition',
+        'Second condition',
+        '2 samples · supplied model pair',
+      ])
+    );
     value.renderer.unmount(value.container);
   });
 
@@ -267,17 +302,31 @@ describe('native genomic sample matrix', () => {
     value.renderer.paint(value.args);
     const hit = rows(value)[1].sampleHits[0];
     const hoverArgs = { ...value.args, localX: hit.pickPoint.x, localY: hit.pickPoint.y };
-    expect(value.renderer.hitTest(hoverArgs)).toEqual({ kind: 'select-bp-range', startBp: 10, endBp: 14, chromosomeId: 'rna', name: 'shared' });
+    expect(value.renderer.hitTest(hoverArgs)).toEqual({
+      kind: 'select-bp-range',
+      startBp: 10,
+      endBp: 14,
+      chromosomeId: 'rna',
+      name: 'shared',
+    });
     value.renderer.updateHover(hoverArgs);
-    const tooltip = value.container.children.find((child) => 'text' in child && String(child.text).includes('source 110')) as unknown as { text: string; visible: boolean };
-    expect(tooltip.text).toBe('Second condition (second) · shared: 1 supplied model pair · source 110–114');
+    const tooltip = value.container.children.find(
+      (child) => 'text' in child && String(child.text).includes('source 110')
+    ) as unknown as { text: string; visible: boolean };
+    expect(tooltip.text).toBe(
+      'Second condition (second) · shared: 1 supplied model pair · source 110–114'
+    );
     expect(tooltip.visible).toBe(true);
     expect(value.renderer.hitTest({ ...hoverArgs, localX: 71 })).toBeNull();
     expect(value.renderer.hitTest({ ...hoverArgs, localY: 65 })).toBeNull();
     const missing = rows(value)[0].sampleHits[1].pickPoint;
     value.renderer.updateHover({ ...value.args, localX: missing.x, localY: missing.y });
-    expect(tooltip.text).toContain('First condition (first) · missing: missing supplied model pair');
-    expect(value.renderer.hitTest({ ...value.args, localX: missing.x, localY: missing.y })).toMatchObject({ startBp: 20, endBp: 24 });
+    expect(tooltip.text).toContain(
+      'First condition (first) · missing: missing supplied model pair'
+    );
+    expect(
+      value.renderer.hitTest({ ...value.args, localX: missing.x, localY: missing.y })
+    ).toMatchObject({ startBp: 20, endBp: 24 });
     value.renderer.unmount(value.container);
   });
 
@@ -289,14 +338,23 @@ describe('native genomic sample matrix', () => {
       samples: Array.from({ length: 32 }, (_, index) => ({
         id: `sample-${index}`,
         label: `Condition ${index}`,
-        observations: Array.from({ length: 8 }, (_, record) => ({ id: `record-${record}`, start: record * 2, end: record * 2 + 1, value: index })),
+        observations: Array.from({ length: 8 }, (_, record) => ({
+          id: `record-${record}`,
+          start: record * 2,
+          end: record * 2 + 1,
+          value: index,
+        })),
       })),
     });
     value.renderer.paint(value.args);
     const matrixRows = rows(value);
     expect(matrixRows).toHaveLength(32);
-    expect(matrixRows.every((row) => row.visibleRecordCount === 8 && row.sampleHits.length === 3)).toBe(true);
-    expect(matrixRows[31].sampleHits[0].pickPoint.y).toBeLessThan(value.args.layoutEntry.height - 26);
+    expect(
+      matrixRows.every((row) => row.visibleRecordCount === 8 && row.sampleHits.length === 3)
+    ).toBe(true);
+    expect(matrixRows[31].sampleHits[0].pickPoint.y).toBeLessThan(
+      value.args.layoutEntry.height - 26
+    );
     expect(value.renderer.getTrackHeight(value.args.data!)).toBe(1016);
     expect(diagnosticHits(value)).toHaveLength(5);
     value.renderer.unmount(value.container);
@@ -309,9 +367,16 @@ describe('native genomic sample matrix', () => {
       const hit = rows(value)[1].sampleHits[0];
       const hover = value.container.children[1] as Graphics;
       const rect = vi.spyOn(hover, 'rect');
-      value.renderer.updateHover({ ...value.args, localX: hit.pickPoint.x, localY: hit.pickPoint.y });
-      const tooltip = value.container.children.find((child) => 'text' in child && String(child.text).includes('source 110')) as unknown as { text: string; visible: boolean };
-      const expectedText = 'Second condition (second) · shared: 1 supplied model pair · source 110–114';
+      value.renderer.updateHover({
+        ...value.args,
+        localX: hit.pickPoint.x,
+        localY: hit.pickPoint.y,
+      });
+      const tooltip = value.container.children.find(
+        (child) => 'text' in child && String(child.text).includes('source 110')
+      ) as unknown as { text: string; visible: boolean };
+      const expectedText =
+        'Second condition (second) · shared: 1 supplied model pair · source 110–114';
       expect(tooltip.text).toBe(expectedText);
       expect(tooltip.visible).toBe(true);
       expect(hover.context.instructions).toHaveLength(1);
@@ -334,8 +399,14 @@ describe('native genomic sample matrix', () => {
       value.renderer.paint(value.args);
       const hit = rows(value)[1].sampleHits[0];
       const hover = value.container.children[1] as Graphics;
-      value.renderer.updateHover({ ...value.args, localX: hit.pickPoint.x, localY: hit.pickPoint.y });
-      const tooltip = value.container.children.find((child) => 'text' in child && String(child.text).includes('source 110')) as unknown as { text: string; visible: boolean };
+      value.renderer.updateHover({
+        ...value.args,
+        localX: hit.pickPoint.x,
+        localY: hit.pickPoint.y,
+      });
+      const tooltip = value.container.children.find(
+        (child) => 'text' in child && String(child.text).includes('source 110')
+      ) as unknown as { text: string; visible: boolean };
       expect(tooltip.visible).toBe(true);
       expect(hover.context.instructions).toHaveLength(1);
 
@@ -360,17 +431,21 @@ describe('native genomic sample matrix label bounds', () => {
       geometry: 'matrix',
       sampleId: 'long',
       map: (bp) => bp * 5,
-      samples: [{
-        id: 'long',
-        label: sampleLabel,
-        observations: [{ id: 'measured', start: 10, end: 14, value: 1 }],
-      }],
+      samples: [
+        {
+          id: 'long',
+          label: sampleLabel,
+          observations: [{ id: 'measured', start: 10, end: 14, value: 1 }],
+        },
+      ],
     });
     value.renderer.paint(value.args);
     const hit = diagnosticHits(value)[0];
     const hover = { ...value.args, localX: hit.pickPoint.x, localY: hit.pickPoint.y };
     value.renderer.updateHover({ ...hover, viewportWidthPx: 100 });
-    const tooltip = value.container.children.find((child) => 'text' in child && String(child.text).includes('source 10')) as unknown as {
+    const tooltip = value.container.children.find(
+      (child) => 'text' in child && String(child.text).includes('source 10')
+    ) as unknown as {
       text: string;
       x: number;
       y: number;
@@ -396,15 +471,19 @@ describe('native genomic sample matrix label bounds', () => {
       geometry: 'matrix',
       sampleId: 'long',
       map: (bp) => bp * 5,
-      samples: [{
-        id: 'long',
-        label: sampleLabel,
-        observations: [{ id: 'measured', start: 10, end: 14, value: 1 }],
-      }],
+      samples: [
+        {
+          id: 'long',
+          label: sampleLabel,
+          observations: [{ id: 'measured', start: 10, end: 14, value: 1 }],
+        },
+      ],
     });
     const rect = vi.spyOn(value.graphics, 'rect');
     value.renderer.paint(value.args);
-    const label = value.container.children.find((child) => 'text' in child && child.y === 30) as unknown as {
+    const label = value.container.children.find(
+      (child) => 'text' in child && child.y === 30
+    ) as unknown as {
       text: string;
       x: number;
       y: number;
@@ -421,7 +500,9 @@ describe('native genomic sample matrix label bounds', () => {
     const hover = { ...value.args, localX: hit.pickPoint.x, localY: hit.pickPoint.y };
     expect(value.renderer.hitTest(hover)).toMatchObject({ startBp: 10, endBp: 14 });
     value.renderer.updateHover(hover);
-    const tooltip = value.container.children.find((child) => 'text' in child && String(child.text).includes('source 10')) as unknown as { text: string };
+    const tooltip = value.container.children.find(
+      (child) => 'text' in child && String(child.text).includes('source 10')
+    ) as unknown as { text: string };
     expect(tooltip.text).toContain(`${sampleLabel} (long)`);
     value.renderer.paint({ ...value.args, viewportWidthPx: 100 });
     expect(label.x + label.width).toBeLessThanOrEqual(90);

@@ -4,7 +4,10 @@ import { findContainingPathBoundary } from '@waypoint/scientific-artifacts/share
 import { toUserMessage, type UserMessage } from '@waypoint/user-messages';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Button, Notice, TextField } from '../../../../components/ui/controls';
-import { navigationStatusClass, UI_SEQUENCE_INFO_ROW_CLASS } from '../../../../components/ui/styles';
+import {
+  navigationStatusClass,
+  UI_SEQUENCE_INFO_ROW_CLASS,
+} from '../../../../components/ui/styles';
 import { resolveFilePathWithFallback } from '../../../../hooks/resolveFilePath';
 import { platform } from '../../../../platform';
 import { FRAME_TAB_NAME_PREFIX } from '../../../../shared/frame-tab-navigation';
@@ -79,9 +82,7 @@ export function InteractiveArtifactRenderer({
   const resolvedPath = filePath ? resolveFilePathWithFallback(filePath) : '';
   const workspaceFolderRoot = useMemo(
     () =>
-      resolvedPath
-        ? findContainingPathBoundary(workspaceFolders, resolvedPath)?.path
-        : undefined,
+      resolvedPath ? findContainingPathBoundary(workspaceFolders, resolvedPath)?.path : undefined,
     [resolvedPath, workspaceFolders]
   );
   const displayLabel =
@@ -102,9 +103,7 @@ export function InteractiveArtifactRenderer({
       : { path: resolvedPath, phase: 'loading' }
     : null;
   const matchedReceipt =
-    current && (current.phase === 'ready' || current.phase === 'blocked')
-      ? current.receipt
-      : null;
+    current && (current.phase === 'ready' || current.phase === 'blocked') ? current.receipt : null;
   const workspaceRoot = workspaceFolderRoot ?? null;
   const verificationMeta = matchedReceipt
     ? verificationBadgeMeta(matchedReceipt.verificationStatus)

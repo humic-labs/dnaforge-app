@@ -364,9 +364,9 @@ describe('HtmlViewerTab ', () => {
 
       render(<HtmlViewerTab filePath={ARTIFACT_PATH} />);
 
-      expect(await screen.findByTestId('interactive-artifact-verification-status')).toHaveTextContent(
-        'First run'
-      );
+      expect(
+        await screen.findByTestId('interactive-artifact-verification-status')
+      ).toHaveTextContent('First run');
 
       fireEvent.click(screen.getByTestId('interactive-artifact-rerun'));
 

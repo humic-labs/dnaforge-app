@@ -1,11 +1,7 @@
 import { useEffect, useId, useState } from 'react';
 import { MenuSearchInput } from '@waypoint/ui-components';
 import { ANNOTATION_COLOR_PALETTES, SCIENTIFIC_COLOR_PALETTES } from '@waypoint/sequence-utils';
-import {
-  Button,
-  SegmentedControl,
-  UI_APPBAR_ACTION_CLASS,
-} from '../../../components/ui';
+import { Button, SegmentedControl, UI_APPBAR_ACTION_CLASS } from '../../../components/ui';
 import type { SequenceDataLayerPresentation } from '../../../shared/sequence-data-layer';
 import type { SequenceDataLayerTrackRow } from './useSequenceDataLayers';
 import {
@@ -162,7 +158,9 @@ export function ScientificPaletteSwatches({
             key={key}
             variant="toolbar-color"
             aria-pressed={selected}
-            aria-label={labelSuffix ? `${entry.name} palette ${labelSuffix}` : `${entry.name} palette`}
+            aria-label={
+              labelSuffix ? `${entry.name} palette ${labelSuffix}` : `${entry.name} palette`
+            }
             title={entry.name}
             onClick={() => {
               const next = applyScientificPalette(presentation, key);
