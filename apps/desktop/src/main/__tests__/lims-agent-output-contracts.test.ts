@@ -1,11 +1,8 @@
 import '../../test/fixtures/database-ipc-electron';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type Database from 'better-sqlite3';
 import type { ToolExecutionOptions } from 'ai';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { createSchemaTestDb } from './schema-test-db';
+import { withSchemaTestWorkspace } from './schema-test-workspace';
 import { insertWorkspaceRow } from './test-db';
 import { rememberOriginalDefaultProject } from '../original-default-project';
 import {
@@ -50,9 +47,8 @@ import {
 
 let db: Database.Database;
 let projectRoot: string;
-beforeEach(() => {
-  db = createSchemaTestDb();
-  projectRoot = mkdtempSync(join(tmpdir(), 'lims-agent-contracts-'));
+withSchemaTestWorkspace('lims-agent-contracts-', (workspace) => {
+  ({ db, root: projectRoot } = workspace);
   insertWorkspaceRow(db, 'My Project', projectRoot, 1, {
     id: 1,
     repo_uuid: 'original-project',
@@ -68,10 +64,6 @@ beforeEach(() => {
   operations.getLimsRegistryPreview.mockImplementation(async (input) =>
     getLimsRegistryPreviewInDb(db, input)
   );
-});
-afterEach(() => {
-  db?.close();
-  rmSync(projectRoot, { recursive: true, force: true });
 });
 
 describe('real registry read models satisfy external MCP output contracts', () => {

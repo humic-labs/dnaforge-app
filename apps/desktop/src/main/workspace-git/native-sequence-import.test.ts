@@ -1,13 +1,12 @@
 import '../../test/fixtures/database-electron';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { describe, expect, it, vi } from 'vitest';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { link, lstat, mkdir, readFile, readdir, rename, unlink, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
 import type Database from 'better-sqlite3';
 import { restoreSavedFileSource } from '../saved-file-sources';
-import { createSchemaTestDb } from '../__tests__/schema-test-db';
+import { withSchemaTestWorkspace } from '../__tests__/schema-test-workspace';
 import { insertWorkspaceRow } from '../__tests__/test-db';
 import {
   importContentIntoWorkspaceRoot,
@@ -42,18 +41,12 @@ describe('importSequenceContentIntoWorkspaceRoot ', () => {
     );
   }
 
-  beforeEach(() => {
-    db = createSchemaTestDb();
-    scratchRoot = mkdtempSync(join(tmpdir(), 'native-sequence-import-'));
+  withSchemaTestWorkspace('native-sequence-import-', (workspace) => {
+    ({ db, root: scratchRoot } = workspace);
     workspaceRoot = join(scratchRoot, 'workspace');
     managedRoot = join(scratchRoot, 'managed-workspaces');
     mkdirSync(workspaceRoot, { recursive: true });
     insertWorkspaceRow(db, 'workspace', workspaceRoot, Date.now());
-  });
-
-  afterEach(() => {
-    db?.close();
-    rmSync(scratchRoot, { recursive: true, force: true });
   });
 
   it('recovers the first import from its saved identity after the project folder is lost', async () => {

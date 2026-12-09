@@ -1,8 +1,7 @@
 import '../test/fixtures/database-electron';
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { describe, it, expect, vi } from 'vitest';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 
 vi.mock('../features/lims/operations', () => ({
@@ -11,7 +10,7 @@ vi.mock('../features/lims/operations', () => ({
 }));
 
 import type Database from 'better-sqlite3';
-import { createSchemaTestDb } from './__tests__/schema-test-db';
+import { withSchemaTestWorkspace } from './__tests__/schema-test-workspace';
 import { createEmptyManagedWorkspace } from './workspace-git/import';
 import { undoLimsImportBatchInDb } from './lims-import';
 import { queryLimsEntitiesInDb } from './lims';
@@ -73,9 +72,8 @@ describe('registerImportedSequenceFile — COPY→REGISTER JOIN  Phase 0)', () =
     expect(readFileSync(sourcePath)).toEqual(bytes);
   });
 
-  beforeEach(async () => {
-    db = createSchemaTestDb();
-    tmp = mkdtempSync(join(tmpdir(), 'wp-register-import-'));
+  withSchemaTestWorkspace('wp-register-import-', async (workspace) => {
+    ({ db, root: tmp } = workspace);
     managedRoot = join(tmp, 'managed-workspaces');
     sourceDir = join(tmp, 'src');
     mkdirSync(sourceDir, { recursive: true });
@@ -88,11 +86,6 @@ describe('registerImportedSequenceFile — COPY→REGISTER JOIN  Phase 0)', () =
     vi.mocked(queryLimsEntities).mockImplementation(async (input = {}) =>
       queryLimsEntitiesInDb(db, input)
     );
-  });
-
-  afterEach(() => {
-    db?.close();
-    rmSync(tmp, { recursive: true, force: true });
   });
 
   it('countSequenceRecords counts FASTA and GenBank records', () => {

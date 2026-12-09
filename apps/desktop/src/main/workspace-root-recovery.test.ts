@@ -1,18 +1,15 @@
 import type Database from 'better-sqlite3';
 import {
   mkdirSync,
-  mkdtempSync,
   readFileSync,
   realpathSync,
   renameSync,
-  rmSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createSchemaTestDb } from './__tests__/schema-test-db';
+import { describe, expect, it } from 'vitest';
+import { withSchemaTestWorkspace } from './__tests__/schema-test-workspace';
 import { insertWorkspaceRow } from './__tests__/test-db';
 import { MANAGED_WORKSPACE_MARKER } from '../shared/workspace-git-types';
 import { listWorkspaceRootStatus, relinkWorkspaceRoot } from './workspace-root-recovery';
@@ -37,18 +34,14 @@ function workspace() {
 function relink(selectedPath = movedRoot) {
   return relinkWorkspaceRoot(db, { repoPath: oldRoot, selectedPath }, managedRootDir);
 }
-beforeEach(() => {
-  db = createSchemaTestDb();
-  root = realpathSync(mkdtempSync(join(tmpdir(), 'dnaforge-root-relink-')));
+withSchemaTestWorkspace('dnaforge-root-relink-', (workspace) => {
+  ({ db, root } = workspace);
+  root = realpathSync(root);
   oldRoot = join(root, 'original');
   movedRoot = join(root, 'moved');
   managedRootDir = join(root, 'user-data', 'managed-workspaces');
   makeProject(oldRoot);
   insertWorkspaceRow(db, 'Experiment', oldRoot, 1, { id: 1, repo_uuid: uuid, last_opened_at: 1 });
-});
-afterEach(() => {
-  db?.close();
-  rmSync(root, { recursive: true, force: true });
 });
 
 describe('missing workspace root recovery', () => {
