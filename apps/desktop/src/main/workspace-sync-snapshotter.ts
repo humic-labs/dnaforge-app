@@ -547,10 +547,7 @@ export async function buildWorkspaceSyncRecoveryCapture(
       includedFileCount: files.length,
       includedBytes,
       excludedSummary,
-      statusExcludedSummary: {
-        ...toWorkspaceSyncStatusExcludedSummary(excludedSummary),
-        ignoredCount: excludedFiles.filter((file) => file.reason === 'project-ignore').length,
-      },
+      statusExcludedSummary: toWorkspaceSyncStatusExcludedSummary(excludedSummary, excludedFiles),
       excludedFiles,
       selection,
       recoveryOnly: { reason: 'invalid-package', missingPaths: missing.slice(0, 2000) },
@@ -670,12 +667,10 @@ async function prepareWorkspaceSyncUploadCaptureFiles(
     );
   }
   if (state.packageQuotaError) throw state.packageQuotaError;
-  const collectedFiles = [...state.files, ...state.manifestResources].sort((a, b) =>
-    a.relativePath.localeCompare(b.relativePath)
-  );
-  assertWorkspaceSyncSelectionActive(
-    describeWorkspaceSyncSelection(state.membership, collectedFiles)
-  );
+  const collectedFiles = [...state.files, ...state.manifestResources];
+  const selection = describeWorkspaceSyncSelection(state.membership, collectedFiles);
+  assertWorkspaceSyncSelectionActive(selection);
+  collectedFiles.sort((a, b) => a.relativePath.localeCompare(b.relativePath));
   if (collectedFiles.length === 0) {
     throw new WorkspaceSyncSnapshotError(
       'NO_INCLUDED_FILES',
@@ -695,7 +690,7 @@ async function prepareWorkspaceSyncUploadCaptureFiles(
       state.sourceFilePaths.set(file.relativePath, pinned);
     }
   }
-  return { state, collectedFiles, scientific };
+  return { state, collectedFiles, scientific, selection };
 }
 
 async function hashWorkspaceSyncUploadCaptureFiles(
@@ -705,6 +700,7 @@ async function hashWorkspaceSyncUploadCaptureFiles(
     state,
     collectedFiles,
     scientific,
+    selection,
   }: Awaited<ReturnType<typeof prepareWorkspaceSyncUploadCaptureFiles>>
 ): Promise<WorkspaceSyncUploadCapture> {
   const manifestFiles = [] as WorkspaceSyncManifestV1['files'];
@@ -761,15 +757,12 @@ async function hashWorkspaceSyncUploadCaptureFiles(
     includedFileCount: manifest.files.length,
     includedBytes: manifest.files.reduce((total, file) => total + file.sizeBytes, 0),
     excludedSummary: state.excludedSummary,
-    statusExcludedSummary: {
-      ...toWorkspaceSyncStatusExcludedSummary(state.excludedSummary),
-      ignoredCount: state.excludedFiles.filter((file) => file.reason === 'project-ignore').length,
-    },
+    statusExcludedSummary: toWorkspaceSyncStatusExcludedSummary(
+      state.excludedSummary,
+      state.excludedFiles
+    ),
     excludedFiles: state.excludedFiles,
-    selection: describeWorkspaceSyncSelection(state.membership, [
-      ...state.files,
-      ...state.manifestResources,
-    ]),
+    selection,
     ...(scientific
       ? {
           scientificHistory: scientific.descriptor,
@@ -804,17 +797,18 @@ async function buildWorkspaceSyncSnapshotLocked(
   }
   if (state.packageQuotaError) throw state.packageQuotaError;
 
-  assertWorkspaceSyncSelectionActive(
-    describeWorkspaceSyncSelection(state.membership, [...state.files, ...state.manifestResources])
-  );
+  state.files.sort((a, b) => a.relativePath.localeCompare(b.relativePath));
+  const selection = describeWorkspaceSyncSelection(state.membership, [
+    ...state.files,
+    ...state.manifestResources,
+  ]);
+  assertWorkspaceSyncSelectionActive(selection);
   if (state.files.length === 0) {
     throw new WorkspaceSyncSnapshotError(
       'NO_INCLUDED_FILES',
       `No syncable DNAForge design files were found in workspace ${input.workspaceUuid}`
     );
   }
-
-  state.files.sort((a, b) => a.relativePath.localeCompare(b.relativePath));
 
   const bundle: WorkspaceSyncBundleV2 | WorkspaceSyncBundleV3 = {
     schemaVersion: input.directStorage ? 3 : 2,
@@ -864,15 +858,12 @@ async function buildWorkspaceSyncSnapshotLocked(
     includedFileCount: state.files.length,
     includedBytes: state.includedBytes,
     excludedSummary: state.excludedSummary,
-    statusExcludedSummary: {
-      ...toWorkspaceSyncStatusExcludedSummary(state.excludedSummary),
-      ignoredCount: state.excludedFiles.filter((file) => file.reason === 'project-ignore').length,
-    },
+    statusExcludedSummary: toWorkspaceSyncStatusExcludedSummary(
+      state.excludedSummary,
+      state.excludedFiles
+    ),
     excludedFiles: state.excludedFiles,
-    selection: describeWorkspaceSyncSelection(state.membership, [
-      ...state.files,
-      ...state.manifestResources,
-    ]),
+    selection,
   };
 }
 
@@ -1056,10 +1047,10 @@ async function collectWorkspaceSyncUploadPreview(
     includedFileCount: collectedFiles.length,
     includedBytes: state.includedBytes,
     excludedSummary: state.excludedSummary,
-    statusExcludedSummary: {
-      ...toWorkspaceSyncStatusExcludedSummary(state.excludedSummary),
-      ignoredCount: state.excludedFiles.filter((file) => file.reason === 'project-ignore').length,
-    },
+    statusExcludedSummary: toWorkspaceSyncStatusExcludedSummary(
+      state.excludedSummary,
+      state.excludedFiles
+    ),
     excludedFiles: state.excludedFiles,
     selection: describeWorkspaceSyncSelection(state.membership, [
       ...state.files,
