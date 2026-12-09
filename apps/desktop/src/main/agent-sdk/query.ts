@@ -52,7 +52,6 @@ import {
 import type { AgentToolExposure } from '../../shared/agent-runtime-ipc';
 import { DNAFORGE_CLI_SYSTEM_PROMPT } from '../../shared/ai-reference-system-prompt';
 import type { AgentCapabilityControl } from '../../shared/agent-capability-controls';
-import { resolveClaudePluginInstallPath } from '../agent-capabilities/provider-operations';
 import { isCodexModelSupportedForAuth, type CodexAuthMode } from '../../shared/codex-model-support';
 import {
   appServerNotificationAsCodexSdkEvent,
@@ -121,8 +120,6 @@ export interface QueryOptions {
   modelServiceTier?: string | null;
   modelPersonality?: string | null;
   selectedCapability?: AgentCapabilityControl | null;
-  enabledNativeSkillIds?: readonly string[];
-  disabledNativeSkillIds?: readonly string[];
   portableSkills?: readonly { name: string; sourcePath: string }[];
   toolExposure?: AgentToolExposure;
   abortController?: AbortController;
@@ -294,14 +291,6 @@ function requiresToolPreflight(options: QueryOptions): boolean {
 function cleanModelOverride(model: string | null | undefined): string | undefined {
   const trimmed = model?.trim();
   return trimmed || undefined;
-}
-
-const SAFE_NATIVE_SKILL_ID = /^[A-Za-z0-9][A-Za-z0-9._@:/-]{0,159}$/;
-
-function uniqueNativeSkillIds(values: readonly string[] | undefined): string[] {
-  return [...new Set(values ?? [])]
-    .filter((value) => SAFE_NATIVE_SKILL_ID.test(value) && !value.includes('..'))
-    .sort((left, right) => left.localeCompare(right));
 }
 
 export function resolveCodexModelOverride(
@@ -485,28 +474,6 @@ export async function queryClaudeCode(
     const permissionMode = options.permissionMode ?? 'native-cli';
     const modelOverride = cleanModelOverride(options.model);
     const effortOverride = claudeEffortOverride(options.modelReasoningEffort);
-    const selectedClaudeCapability =
-      options.selectedCapability?.provider === 'claude-agent-sdk'
-        ? options.selectedCapability
-        : null;
-    const selectedPluginPath =
-      selectedClaudeCapability?.kind === 'plugin'
-        ? await resolveClaudePluginInstallPath(
-            selectedClaudeCapability.nativeId,
-            options.cwd ?? null
-          )
-        : null;
-    const selectedNativeSkill =
-      selectedClaudeCapability?.kind === 'skill' &&
-      !selectedClaudeCapability.source?.startsWith('dnaforge-skill:')
-        ? selectedClaudeCapability.nativeId
-        : null;
-    const enabledClaudeSkills = uniqueNativeSkillIds([
-      ...(options.enabledNativeSkillIds ?? []),
-      ...(selectedNativeSkill ? [selectedNativeSkill] : []),
-    ]);
-    const loadSelectedClaudeSettings =
-      selectedClaudeCapability?.kind === 'command' || enabledClaudeSkills.length > 0;
     const claudeMode = options.permissions?.claude ?? 'default';
     const restrictedTools = options.restrictedTools ? [...options.restrictedTools] : null;
     const restrictedToolSet = restrictedTools ? new Set(restrictedTools) : null;
@@ -564,13 +531,7 @@ export async function queryClaudeCode(
                   Boolean(options.requestUserInput)
                 )) as PermissionMode,
             ...(fullAccess ? { allowDangerouslySkipPermissions: true } : {}),
-            settingSources: loadSelectedClaudeSettings
-              ? (['user', 'project', 'local'] as Array<'user' | 'project' | 'local'>)
-              : ([] as []),
-            ...(enabledClaudeSkills.length > 0 ? { skills: enabledClaudeSkills } : {}),
-            ...(selectedPluginPath
-              ? { plugins: [{ type: 'local' as const, path: selectedPluginPath }] }
-              : {}),
+            settingSources: [] as [],
             allowedTools: restrictedTools ?? [
               ...CLAUDE_NATIVE_CHAT_ALLOWED_TOOLS,
               ...(mcpLaunch ? allowedMcpTools : []),
@@ -631,13 +592,7 @@ export async function queryClaudeCode(
             cwd: options.cwd ?? undefined,
             abortController: options.abortController,
             permissionMode: options.requestUserInput ? ('default' as const) : ('dontAsk' as const),
-            settingSources: loadSelectedClaudeSettings
-              ? (['user', 'project', 'local'] as Array<'user' | 'project' | 'local'>)
-              : ([] as []),
-            ...(enabledClaudeSkills.length > 0 ? { skills: enabledClaudeSkills } : {}),
-            ...(selectedPluginPath
-              ? { plugins: [{ type: 'local' as const, path: selectedPluginPath }] }
-              : {}),
+            settingSources: [] as [],
             ...(modelOverride ? { model: modelOverride } : {}),
             ...(effortOverride ? { effort: effortOverride } : {}),
             ...(options.modelServiceTier === 'fast' || options.modelPersonality
@@ -1142,16 +1097,6 @@ export async function queryCodex(prompt: string, options: QueryOptions = {}): Pr
         config: isChat
           ? {
               ...codexMcpConfig,
-              ...(uniqueNativeSkillIds(options.disabledNativeSkillIds).length > 0
-                ? {
-                    skills: {
-                      config: uniqueNativeSkillIds(options.disabledNativeSkillIds).map((name) => ({
-                        name,
-                        enabled: false,
-                      })),
-                    },
-                  }
-                : {}),
               features: {
                 default_mode_request_user_input: true,
                 exec_permission_approvals: true,

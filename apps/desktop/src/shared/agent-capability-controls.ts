@@ -302,23 +302,6 @@ export interface AgentManagedSkillEnabledRequest {
   enabled: boolean;
 }
 
-export type AgentProviderSkillPolicyScope = 'global' | 'workspace';
-
-export type AgentProviderSkillEnabledRequest =
-  | {
-      selection: AgentCapabilitySelection;
-      enabled: boolean;
-      inheritGlobal?: false;
-      scope: AgentProviderSkillPolicyScope;
-      workspacePath: string | null;
-    }
-  | {
-      selection: AgentCapabilitySelection;
-      inheritGlobal: true;
-      scope: 'workspace';
-      workspacePath: string;
-    };
-
 export type AgentSkillPackDelivery = 'dnaforge' | 'provider-native';
 
 export interface AgentSkillPackSummary {

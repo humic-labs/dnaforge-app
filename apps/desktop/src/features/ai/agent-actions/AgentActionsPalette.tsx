@@ -52,19 +52,6 @@ const KIND_ORDER: AgentCapabilityKind[] = [
   'account',
 ];
 
-type CapabilityFilterId = 'all' | 'commands' | 'plugins' | 'memory';
-
-const CAPABILITY_FILTERS: Array<{
-  id: CapabilityFilterId;
-  label: string;
-  kinds: AgentCapabilityKind[] | null;
-}> = [
-  { id: 'all', label: 'All', kinds: null },
-  { id: 'commands', label: 'Commands', kinds: ['command', 'custom-command'] },
-  { id: 'plugins', label: 'Plugins', kinds: ['plugin'] },
-  { id: 'memory', label: 'Memory', kinds: ['memory'] },
-];
-
 const PROVIDER_LABELS: Record<AgentTransport, string> = {
   'codex-sdk': 'Codex CLI',
   'claude-agent-sdk': 'Claude Code',
@@ -96,7 +83,6 @@ export function AgentActionsPalette({
   const [error, setError] = useState<string | null>(null);
   const [resolvingId, setResolvingId] = useState<string | null>(null);
   const [activeControlId, setActiveControlId] = useState<string | null>(null);
-  const [selectedFilter, setSelectedFilter] = useState<CapabilityFilterId>('all');
   const searchRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -105,7 +91,6 @@ export function AgentActionsPalette({
     setLoading(true);
     setError(null);
     setQuery('');
-    setSelectedFilter('all');
     void platform()
       .agentCapabilities.discover({
         provider,
@@ -134,35 +119,25 @@ export function AgentActionsPalette({
     return scheduleFocus(searchRef.current);
   }, [open, snapshot]);
 
-  const filterCounts = useMemo(() => {
-    const controls = (snapshot?.controls ?? []).filter(belongsInActions);
-    return Object.fromEntries(
-      CAPABILITY_FILTERS.map((filter) => [
-        filter.id,
-        filter.kinds
-          ? controls.filter((control) => filter.kinds?.includes(control.kind)).length
-          : controls.length,
-      ])
-    ) as Record<CapabilityFilterId, number>;
-  }, [snapshot]);
+  const actionControls = useMemo(
+    () => (snapshot?.controls ?? []).filter(belongsInActions),
+    [snapshot]
+  );
 
   const groups = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    const activeKinds = CAPABILITY_FILTERS.find((filter) => filter.id === selectedFilter)?.kinds;
-    const controls = (snapshot?.controls ?? []).filter(
+    const controls = actionControls.filter(
       (control) =>
-        belongsInActions(control) &&
-        (!activeKinds || activeKinds.includes(control.kind)) &&
-        (!needle ||
-          control.label.toLowerCase().includes(needle) ||
-          control.description.toLowerCase().includes(needle) ||
-          control.kind.includes(needle))
+        !needle ||
+        control.label.toLowerCase().includes(needle) ||
+        control.description.toLowerCase().includes(needle) ||
+        control.kind.includes(needle)
     );
     return KIND_ORDER.map((kind) => ({
       kind,
       controls: controls.filter((control) => control.kind === kind),
     })).filter((group) => group.controls.length > 0);
-  }, [query, selectedFilter, snapshot]);
+  }, [actionControls, query]);
 
   const selectableControls = useMemo(
     () => groups.flatMap((group) => group.controls).filter(isInvocable),
@@ -257,7 +232,7 @@ export function AgentActionsPalette({
                     <span className="h-1.5 w-1.5 rounded-full bg-success" aria-hidden="true" />
                     <span>{PROVIDER_LABELS[provider]}</span>
                     <span aria-hidden="true">·</span>
-                    <span>{filterCounts.all} discovered actions</span>
+                    <span>{actionControls.length} discovered actions</span>
                   </div>
                 </div>
               </div>
@@ -290,7 +265,7 @@ export function AgentActionsPalette({
                   }
                 }
               }}
-              placeholder="Search commands, plugins, memory…"
+              placeholder="Search actions…"
               aria-label="Search agent actions"
               aria-controls="agent-actions-results"
               aria-activedescendant={
@@ -298,33 +273,6 @@ export function AgentActionsPalette({
               }
               className="mt-3 h-10 w-full rounded-lg border border-border bg-bg px-3 text-sm text-fg shadow-sm outline-none placeholder:text-fg-subtle focus:border-accent focus:ring-2 focus:ring-accent/15"
             />
-            <div className="mt-3 flex gap-1.5 overflow-x-auto pb-0.5" aria-label="Action types">
-              {CAPABILITY_FILTERS.map((filter) => {
-                const selected = selectedFilter === filter.id;
-                return (
-                  <button
-                    key={filter.id}
-                    type="button"
-                    aria-pressed={selected}
-                    onClick={() => setSelectedFilter(filter.id)}
-                    className={`flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
-                      selected
-                        ? 'border-accent/40 bg-accent/10 text-accent'
-                        : 'border-border bg-bg text-fg-muted wp-interactive '
-                    }`}
-                  >
-                    <span>{filter.label}</span>
-                    <span
-                      className={`rounded-full px-1.5 text-[10px] tabular-nums ${
-                        selected ? 'bg-accent/15' : 'bg-bg-muted'
-                      }`}
-                    >
-                      {filterCounts[filter.id]}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
           </header>
 
           <div id="agent-actions-results" className="min-h-28 flex-1 overflow-y-auto px-4 py-3">
@@ -345,9 +293,7 @@ export function AgentActionsPalette({
                 <p className="mt-1 text-xs text-fg-muted">
                   {query
                     ? 'Try a different search.'
-                    : selectedFilter === 'all'
-                      ? 'This provider did not advertise any actions.'
-                      : 'This provider did not advertise actions in this category.'}
+                    : 'This provider did not advertise any actions.'}
                 </p>
               </div>
             )}

@@ -36,24 +36,12 @@ function fixture() {
     saveSkill: vi.fn(),
     importSkill: vi.fn(),
     setSkillEnabled: vi.fn(),
-    setProviderSkillPolicy: vi.fn(),
-    removeProviderSkillPolicy: vi.fn(),
     removeSkill: vi.fn(),
   };
   const service = {
     discover: vi.fn(),
     resolve: vi.fn(),
     invalidate: vi.fn(),
-    inspectContext: vi.fn(() => ({
-      ok: true,
-      snapshot: {},
-      control: {
-        kind: 'skill',
-        nativeId: 'private-native-skill',
-        provider: 'codex-sdk',
-        source: 'provider-native',
-      },
-    })) as never,
   };
   registerAgentCapabilityHandlers({
     extensionStore,
@@ -62,11 +50,6 @@ function fixture() {
   });
   return { extensionStore, service };
 }
-const selection = {
-  snapshotId: 'private-snapshot',
-  provider: 'codex-sdk',
-  capabilityId: 'private-capability',
-};
 beforeEach(() => {
   vi.clearAllMocks();
   seam.capture.mockReturnValue(observation);
@@ -86,43 +69,13 @@ describe('Skills failed IPC action provenance', () => {
     );
     expect(seam.report).toHaveBeenCalledWith(observation, 'disable', 'failed', expect.any(Object));
   });
-  it.each([
-    { inheritGlobal: false, enabled: false, action: 'disable', owner: 'setProviderSkillPolicy' },
-    {
-      inheritGlobal: true,
-      enabled: undefined,
-      action: 'inherit',
-      owner: 'removeProviderSkillPolicy',
-    },
-  ] as const)(
-    'preserves the actual provider $action failure',
-    async ({ inheritGlobal, enabled, action, owner }) => {
-      const { extensionStore } = fixture();
-      extensionStore[owner].mockRejectedValue(new Error(`Synthetic ${action} refused`));
-      const result = await handler('agentCapabilities:setProviderSkillEnabled')(
-        {},
-        { selection, inheritGlobal, enabled, scope: 'workspace', workspacePath: '/workspace' }
-      );
-      expect(result).toEqual({ ok: false, error: `Synthetic ${action} refused` });
-      expect(seam.report).toHaveBeenCalledWith(observation, action, 'failed', {
-        host: 'codex-sdk',
-        scope: 'workspace',
-        source: 'provider_native',
-      });
-    }
-  );
-  it.each(['agentCapabilities:setSkillEnabled', 'agentCapabilities:setProviderSkillEnabled'])(
-    'uses unknown before valid admission for %s',
-    async (channel) => {
-      const { extensionStore } = fixture();
-      const result = await handler(channel)({}, null);
-      expect(result).toMatchObject({ ok: false });
-      expect(seam.report).toHaveBeenCalledWith(observation, 'unknown', 'failed', {});
-      expect(extensionStore.setSkillEnabled).not.toHaveBeenCalled();
-      expect(extensionStore.setProviderSkillPolicy).not.toHaveBeenCalled();
-      expect(extensionStore.removeProviderSkillPolicy).not.toHaveBeenCalled();
-    }
-  );
+  it('uses unknown before valid admission for agentCapabilities:setSkillEnabled', async () => {
+    const { extensionStore } = fixture();
+    const result = await handler('agentCapabilities:setSkillEnabled')({}, null);
+    expect(result).toMatchObject({ ok: false });
+    expect(seam.report).toHaveBeenCalledWith(observation, 'unknown', 'failed', {});
+    expect(extensionStore.setSkillEnabled).not.toHaveBeenCalled();
+  });
   it('does not reread a hostile request getter during failed diagnostics or replace the primary error', async () => {
     const { extensionStore } = fixture();
     let reads = 0;

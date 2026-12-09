@@ -47,7 +47,6 @@ const {
   mockClaudeQuery,
   mockLaunchLocalCodexAppServer,
   mockRunLocalCodexAppServerTurn,
-  mockResolveClaudePluginInstallPath,
 } = vi.hoisted(() => ({
   mockDetectClaudeCode: vi.fn(),
   mockDetectCodex: vi.fn(),
@@ -55,7 +54,6 @@ const {
   mockClaudeQuery: vi.fn(),
   mockLaunchLocalCodexAppServer: vi.fn(),
   mockRunLocalCodexAppServerTurn: vi.fn(),
-  mockResolveClaudePluginInstallPath: vi.fn(),
 }));
 
 vi.mock('../detect', () => ({
@@ -73,10 +71,6 @@ vi.mock('../local-codex-app-server', async (importOriginal) => ({
 
 vi.mock('@anthropic-ai/claude-agent-sdk', () => ({
   query: mockClaudeQuery,
-}));
-
-vi.mock('../../agent-capabilities/provider-operations', () => ({
-  resolveClaudePluginInstallPath: mockResolveClaudePluginInstallPath,
 }));
 
 const TEST_CLI_MCP_API_URL = 'http://127.0.0.1:18099';
@@ -217,7 +211,6 @@ describe('agent-sdk query transports', () => {
       authMode: 'chatgpt',
       authFilePresent: true,
     });
-    mockResolveClaudePluginInstallPath.mockResolvedValue('/claude/plugins/feature-dev');
     mockLaunchLocalCodexAppServer.mockResolvedValue({
       protocol: { client: ['model/list'] },
       supervisor: {
@@ -775,101 +768,6 @@ describe('agent-sdk query transports', () => {
     }
   );
 
-  it('loads only the explicitly selected Claude plugin path for a turn', async () => {
-    mockClaudeQuery.mockReturnValue(claudeMessages([{ type: 'result', result: 'plugin ok' }]));
-    const { queryClaudeCode } = await import('../query');
-
-    await expect(
-      queryClaudeCode('use the selected extension', {
-        purpose: 'chat',
-        cwd: '/workspace',
-        cliMcpBridge,
-        selectedCapability: {
-          id: 'claude-agent-sdk:plugin:feature-dev@official',
-          provider: 'claude-agent-sdk',
-          nativeId: 'feature-dev@official',
-          kind: 'plugin',
-          label: 'Feature development',
-          description: 'Build features.',
-          scope: 'workspace',
-          effects: ['instructions'],
-          availability: { state: 'supported' },
-          stages: {
-            advertised: true,
-            discoverable: true,
-            invocable: true,
-            visible: true,
-            deterministic: true,
-            liveQualified: false,
-          },
-          source: 'claude-plugin-list',
-        },
-      })
-    ).resolves.toMatchObject({ ok: true, text: 'plugin ok' });
-
-    expect(mockResolveClaudePluginInstallPath).toHaveBeenCalledWith(
-      'feature-dev@official',
-      '/workspace'
-    );
-    expect(mockClaudeQuery.mock.calls[0][0].options).toMatchObject({
-      settingSources: [],
-      plugins: [{ type: 'local', path: '/claude/plugins/feature-dev' }],
-    });
-  });
-
-  it('loads Claude settings only after an explicit native skill selection', async () => {
-    mockClaudeQuery.mockReturnValue(claudeMessages([{ type: 'result', result: 'skill ok' }]));
-    const { queryClaudeCode } = await import('../query');
-
-    await queryClaudeCode('/tdd add a regression test', {
-      purpose: 'chat',
-      cwd: '/workspace',
-      cliMcpBridge,
-      selectedCapability: {
-        id: 'claude-agent-sdk:skill:tdd',
-        provider: 'claude-agent-sdk',
-        nativeId: 'tdd',
-        kind: 'skill',
-        label: 'tdd',
-        description: 'Write a failing test first.',
-        scope: 'workspace',
-        effects: ['instructions'],
-        availability: { state: 'supported' },
-        stages: {
-          advertised: true,
-          discoverable: true,
-          invocable: true,
-          visible: true,
-          deterministic: true,
-          liveQualified: false,
-        },
-        source: 'claude-supportedSkills',
-      },
-    });
-
-    expect(mockClaudeQuery.mock.calls[0][0].options).toMatchObject({
-      settingSources: ['user', 'project', 'local'],
-      skills: ['tdd'],
-    });
-  });
-
-  it('lets Claude choose among every enabled native skill without a manual selection', async () => {
-    mockClaudeQuery.mockReturnValue(claudeMessages([{ type: 'result', result: 'automatic ok' }]));
-    const { queryClaudeCode } = await import('../query');
-
-    await queryClaudeCode('Review this primer pair.', {
-      purpose: 'chat',
-      cwd: '/workspace',
-      cliMcpBridge,
-      enabledNativeSkillIds: ['primer-review', 'sequence-search', 'primer-review'],
-    });
-
-    expect(mockClaudeQuery.mock.calls[0][0].options).toMatchObject({
-      settingSources: ['user', 'project', 'local'],
-      skills: ['primer-review', 'sequence-search'],
-    });
-  });
-
   it('bridges Claude AskUserQuestion through the app and resumes the same tool call', async () => {
     mockClaudeQuery.mockReturnValue(claudeMessages([{ type: 'result', result: 'continued' }]));
     const requestUserInput = vi.fn(async () => ({
@@ -1261,7 +1159,6 @@ describe('agent-sdk query transports', () => {
         modelReasoningEffort: 'high',
         modelServiceTier: 'priority',
         modelPersonality: 'friendly',
-        disabledNativeSkillIds: ['unsafe-old-skill', 'deprecated-skill'],
       })
     ).resolves.toMatchObject({
       ok: true,
@@ -1297,12 +1194,6 @@ describe('agent-sdk query transports', () => {
             plugins: false,
             memories: false,
           }),
-          skills: {
-            config: [
-              { name: 'deprecated-skill', enabled: false },
-              { name: 'unsafe-old-skill', enabled: false },
-            ],
-          },
         }),
       })
     );

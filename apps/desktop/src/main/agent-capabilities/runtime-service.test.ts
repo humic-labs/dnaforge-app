@@ -11,12 +11,12 @@ vi.mock('electron', () => ({ app: { getPath: () => '/tmp/dnaforge-test' } }));
 import type { AgentManagedSkill } from '../../shared/agent-capability-controls';
 import {
   appOwnedControls,
-  applyProviderSkillPolicies,
   automaticSkillsForProvider,
   buildAutomaticSkillDiscoveryInstructions,
+  getRuntimeAgentCapabilityService,
   managedSkillsForProvider,
   managedSkillInstructions,
-  nativeSkillPolicyFromSnapshot,
+  resetRuntimeAgentCapabilityServiceForTest,
 } from './runtime-service';
 
 const skill: AgentManagedSkill = {
@@ -255,125 +255,28 @@ describe('managed skill runtime projection', () => {
     );
   });
 
-  it('applies a workspace DNAForge policy to provider-owned skills without hiding ownership', async () => {
-    const controls = await applyProviderSkillPolicies(
-      {
-        listProviderSkillPolicies: vi.fn(async () => [
-          {
-            id: 'policy-global',
-            provider: 'codex-sdk' as const,
-            nativeId: 'native-primer-review',
-            scope: 'global' as const,
-            workspacePath: null,
-            enabled: true,
-            updatedAt: 1,
-          },
-          {
-            id: 'policy-workspace',
-            provider: 'codex-sdk' as const,
-            nativeId: 'native-primer-review',
-            scope: 'workspace' as const,
-            workspacePath: '/workspace',
-            enabled: false,
-            updatedAt: 2,
-          },
-        ]),
-      },
-      'codex-sdk',
-      '/workspace',
-      [
-        {
-          nativeId: 'native-primer-review',
-          kind: 'skill',
-          label: 'native-primer-review',
-          description: 'Provider-owned primer review.',
-          scope: 'installation',
-          effects: ['instructions'],
-          availability: { state: 'supported' },
-          stages: {
-            advertised: true,
-            discoverable: true,
-            invocable: true,
-            visible: true,
-            deterministic: true,
-            liveQualified: false,
-          },
-          source: 'codex-skills-list',
-        },
-      ]
-    );
+  it('discovers app-owned capabilities without spawning provider subprocesses', async () => {
+    resetRuntimeAgentCapabilityServiceForTest();
+    try {
+      const snapshot = await getRuntimeAgentCapabilityService().discover({
+        provider: 'claude-agent-sdk',
+        workspacePath: '/workspace',
+        conversationId: null,
+        forceRefresh: false,
+      });
 
-    expect(controls).toEqual([
-      expect.objectContaining({
-        nativeId: 'native-primer-review',
-        source: 'codex-skills-list',
-        availability: {
-          state: 'disabled-by-policy',
-          reason: 'This CLI skill is disabled in DNAForge for the current workspace.',
-        },
-        stages: expect.objectContaining({ invocable: false, visible: true }),
-        dnaforgePolicy: { enabled: false, scope: 'workspace' },
-      }),
-    ]);
-  });
-
-  it('projects enabled and DNAForge-disabled native skills into the turn policy', () => {
-    const common = {
-      provider: 'claude-agent-sdk' as const,
-      kind: 'skill' as const,
-      label: 'skill',
-      description: 'A native skill.',
-      scope: 'installation' as const,
-      effects: ['instructions' as const],
-      stages: {
-        advertised: true,
-        discoverable: true,
-        invocable: true,
-        visible: true,
-        deterministic: true,
-        liveQualified: false,
-      },
-    };
-    const result = nativeSkillPolicyFromSnapshot({
-      schemaVersion: 1,
-      snapshotId: 'snapshot-1',
-      provider: 'claude-agent-sdk',
-      providerVersion: '2.1.265',
-      accountFingerprint: null,
-      workspaceFingerprint: null,
-      capturedAt: 1,
-      controls: [
-        {
-          ...common,
-          id: 'claude-agent-sdk:skill:primer-review',
-          nativeId: 'primer-review',
-          availability: { state: 'supported' },
-          dnaforgePolicy: { enabled: true, scope: 'installation' },
-          source: 'claude-supportedSkills',
-        },
-        {
-          ...common,
-          id: 'claude-agent-sdk:skill:old-review',
-          nativeId: 'old-review',
-          availability: { state: 'disabled-by-policy', reason: 'Disabled in DNAForge.' },
-          stages: { ...common.stages, invocable: false },
-          dnaforgePolicy: { enabled: false, scope: 'workspace' },
-          source: 'claude-supportedSkills',
-        },
-        {
-          ...common,
-          id: 'claude-agent-sdk:skill:app-skill',
-          nativeId: 'app-skill',
-          availability: { state: 'supported' },
-          dnaforgePolicy: { enabled: true, scope: 'installation' },
-          source: 'dnaforge-skill:managed-1',
-        },
-      ],
-    });
-
-    expect(result).toEqual({
-      enabledNativeSkillIds: ['primer-review'],
-      disabledNativeSkillIds: ['old-review'],
-    });
+      expect(snapshot.provider).toBe('claude-agent-sdk');
+      expect(snapshot.providerVersion).toBeNull();
+      expect(snapshot.accountFingerprint).toBeNull();
+      expect(snapshot.workspaceFingerprint).toMatch(/^[a-f0-9]{24}$/);
+      expect(snapshot.controls).toContainEqual(
+        expect.objectContaining({
+          id: 'claude-agent-sdk:structured-output:json-object',
+          source: 'dnaforge-structured-output:json-object',
+        })
+      );
+    } finally {
+      resetRuntimeAgentCapabilityServiceForTest();
+    }
   });
 });

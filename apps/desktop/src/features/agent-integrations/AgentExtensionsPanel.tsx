@@ -12,12 +12,9 @@ import {
   SettingsSelect,
 } from '../../components/SettingsSubsection';
 import type {
-  AgentCapabilitySnapshot,
   AgentManagedProvider,
   AgentManagedSkill,
   AgentManagedSkillScope,
-  AgentProviderSkillPolicyScope,
-  AgentSkillDocument,
   AgentSkillCatalogReview,
   AgentSkillCatalogSnapshot,
   AgentSkillPackSummary,
@@ -58,8 +55,6 @@ export function AgentExtensionsPanel({
 }) {
   const workspacePath = useWorkspaceStore((state) => state.folders[0]?.path ?? null);
   const [skills, setSkills] = useState<AgentManagedSkill[]>([]);
-  const [codexSnapshot, setCodexSnapshot] = useState<AgentCapabilitySnapshot | null>(null);
-  const [claudeSnapshot, setClaudeSnapshot] = useState<AgentCapabilitySnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [skillName, setSkillName] = useState('');
@@ -77,13 +72,8 @@ export function AgentExtensionsPanel({
   const [catalogSnapshots, setCatalogSnapshots] = useState<AgentSkillCatalogSnapshot[]>([]);
   const [selectedUnifiedSkillKey, setSelectedUnifiedSkillKey] = useState<string | null>(null);
   const [unifiedCatalogReview, setUnifiedCatalogReview] = useState<CatalogReview | null>(null);
-  const [nativeSkillInspection, setNativeSkillInspection] = useState<{
-    key: string;
-    skill: AgentSkillDocument;
-  } | null>(null);
   const [skillDetailLoadingKey, setSkillDetailLoadingKey] = useState<string | null>(null);
   const [skillDetailError, setSkillDetailError] = useState<string | null>(null);
-  const [cliPolicyScope, setCliPolicyScope] = useState<AgentProviderSkillPolicyScope>('global');
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [confirmKey, setConfirmKey] = useState<string | null>(null);
   const contextKey = JSON.stringify([workspacePath, conversationId, preferredProvider]);
@@ -163,14 +153,11 @@ export function AgentExtensionsPanel({
         setSkillPacks([]);
         setPacksLoaded(false);
         setCatalogSnapshots([]);
-        setCodexSnapshot(null);
-        setClaudeSnapshot(null);
         setCatalogFailures([]);
         setCatalogState('idle');
         setSelectedUnifiedSkillKey(null);
         selectedKeyRef.current = null;
         setUnifiedCatalogReview(null);
-        setNativeSkillInspection(null);
         setSkillDetailError(null);
         setCatalogAttempt(null);
         setMutationNotice(null);
@@ -212,19 +199,6 @@ export function AgentExtensionsPanel({
             }
             throw cause;
           }),
-        ...(
-          [
-            ['codex-sdk', setCodexSnapshot],
-            ['claude-agent-sdk', setClaudeSnapshot],
-          ] as const
-        ).map(async ([provider, setSnapshot]) => {
-          const snapshot = await capabilities.discover({
-            provider,
-            workspacePath,
-            ...(conversationId ? { conversationId } : {}),
-          });
-          if (owns()) setSnapshot(snapshot.provider === provider ? snapshot : null);
-        }),
       ]);
       if (!owns()) return false;
       const failure = results.find((result) => result.status === 'rejected');
@@ -306,16 +280,9 @@ export function AgentExtensionsPanel({
     };
   }, [skillPacks, packsLoaded, catalogRetry, contextKey, currentContext]);
 
-  const providerSnapshots = useMemo(
-    () =>
-      (currentContext ? [codexSnapshot, claudeSnapshot] : []).filter(
-        Boolean
-      ) as AgentCapabilitySnapshot[],
-    [claudeSnapshot, codexSnapshot, currentContext]
-  );
   const installedSkillRows = useMemo(
-    () => buildInstalledSkillRows(currentContext ? skills : [], providerSnapshots, workspacePath),
-    [providerSnapshots, skills, currentContext, workspacePath]
+    () => buildInstalledSkillRows(currentContext ? skills : [], workspacePath),
+    [skills, currentContext, workspacePath]
   );
   const enabledSkillCount = useMemo(
     () => installedSkillRows.filter((skill) => skill.enabled).length,
@@ -468,26 +435,10 @@ export function AgentExtensionsPanel({
     await runMutation(
       `installed-skill:${row.key}`,
       async () => {
-        if (row.managedSkill && row.managedSkill.enabled !== enabled) {
+        if (row.managedSkill.enabled !== enabled) {
           return platform().agentCapabilities.setSkillEnabled({
             id: row.managedSkill.id,
             enabled,
-          });
-        }
-        if (row.nativeSkill) {
-          const { control, snapshot } = row.nativeSkill;
-          if ((control.dnaforgePolicy?.enabled !== false) === enabled) return { ok: true };
-          const hasWorkspaceOverride = control.dnaforgePolicy?.scope === 'workspace';
-          const scope = hasWorkspaceOverride ? 'workspace' : cliPolicyScope;
-          return platform().agentCapabilities.setProviderSkillEnabled({
-            selection: {
-              snapshotId: snapshot.snapshotId,
-              provider: control.provider,
-              capabilityId: control.id,
-            },
-            enabled,
-            scope,
-            workspacePath: scope === 'workspace' ? workspacePath : null,
           });
         }
         return { ok: true };
@@ -495,13 +446,9 @@ export function AgentExtensionsPanel({
       {
         action: enabled ? 'enable' : 'disable',
         context: {
-          host: row.managedSkill?.provider ?? row.nativeSkill?.control.provider ?? 'unknown',
-          scope:
-            row.managedSkill?.scope ??
-            (row.nativeSkill?.control.dnaforgePolicy?.scope === 'workspace'
-              ? 'workspace'
-              : cliPolicyScope),
-          source: row.managedSkill?.origin ?? 'provider_native',
+          host: row.managedSkill.provider,
+          scope: row.managedSkill.scope,
+          source: row.managedSkill.origin,
         },
       }
     );
@@ -531,43 +478,13 @@ export function AgentExtensionsPanel({
       void runMutation(key, () => platform().agentCapabilities.removeSkill({ id }), {
         action: 'remove',
         context: {
-          host: skill.managedSkill?.provider,
-          scope: skill.managedSkill?.scope,
-          source: skill.managedSkill?.origin,
+          host: skill.managedSkill.provider,
+          scope: skill.managedSkill.scope,
+          source: skill.managedSkill.origin,
         },
       });
     },
     [confirmKey, runMutation]
-  );
-
-  const inheritInstalledSkill = useCallback(
-    (skill: InstalledSkillRow) => {
-      const nativeSkill = skill.nativeSkill;
-      if (!nativeSkill || !workspacePath) return;
-      void runMutation(
-        `native-skill-inherit:${nativeSkill.control.id}`,
-        () =>
-          platform().agentCapabilities.setProviderSkillEnabled({
-            selection: {
-              snapshotId: nativeSkill.snapshot.snapshotId,
-              provider: nativeSkill.control.provider,
-              capabilityId: nativeSkill.control.id,
-            },
-            inheritGlobal: true,
-            scope: 'workspace',
-            workspacePath,
-          }),
-        {
-          action: 'inherit',
-          context: {
-            host: nativeSkill.control.provider,
-            scope: 'workspace',
-            source: 'provider_native',
-          },
-        }
-      );
-    },
-    [runMutation, workspacePath]
   );
 
   const loadUnifiedCatalogReview = useCallback(
@@ -651,42 +568,13 @@ export function AgentExtensionsPanel({
       setSkillEditorOpen(false);
       setSkillImportOpen(false);
       setSkillDetailError(null);
-      setNativeSkillInspection(null);
       setUnifiedCatalogReview(null);
 
       if (row.catalog) {
         await loadUnifiedCatalogReview(row.catalog, row.key);
-        return;
-      }
-      const nativeSkill = row.installed?.nativeSkill;
-      if (!nativeSkill) return;
-
-      const request = ++detailRequest.current;
-      const context = contextKey;
-      const owns = () =>
-        contextRef.current === context &&
-        request === detailRequest.current &&
-        selectedKeyRef.current === row.key;
-      setSkillDetailLoadingKey(row.key);
-      try {
-        const result = await platform().agentCapabilities.inspectSkill({
-          selection: {
-            snapshotId: nativeSkill.snapshot.snapshotId,
-            provider: nativeSkill.control.provider,
-            capabilityId: nativeSkill.control.id,
-          },
-        });
-        if (!owns()) return;
-        if (!result.ok) throw new Error(result.error);
-        setNativeSkillInspection({ key: row.key, skill: result.skill });
-      } catch (cause) {
-        if (owns())
-          setSkillDetailError(toUserMessage(cause, 'failure.could-not-read-the-complete-skill'));
-      } finally {
-        if (owns()) setSkillDetailLoadingKey(null);
       }
     },
-    [loadUnifiedCatalogReview, contextKey]
+    [loadUnifiedCatalogReview]
   );
 
   const addUnifiedCatalogSkill = useCallback(
@@ -942,12 +830,7 @@ export function AgentExtensionsPanel({
       unifiedCatalogReview.contextKey === contextKey
         ? unifiedCatalogReview
         : null;
-    const selectedNativeInspection =
-      selectedRow && nativeSkillInspection?.key === selectedRow.key
-        ? nativeSkillInspection.skill
-        : null;
     const selectedManagedSkill = selectedRow?.installed?.managedSkill ?? null;
-    const selectedNativeSkill = selectedRow?.installed?.nativeSkill ?? null;
     const managedDocument = selectedManagedSkill
       ? `---
 name: ${selectedManagedSkill.name}
@@ -956,15 +839,11 @@ description: ${selectedManagedSkill.description}
 
 ${selectedManagedSkill.instructions}`
       : null;
-    const selectedDocument =
-      selectedCatalogReview?.skill.document ??
-      selectedNativeInspection?.document ??
-      managedDocument;
-    const selectedFiles =
-      selectedCatalogReview?.skill.files ?? selectedNativeInspection?.files ?? [];
-    const selectedSourcePath =
-      selectedNativeInspection?.sourcePath ??
-      (selectedManagedSkill ? `${selectedManagedSkill.directoryPath}/SKILL.md` : null);
+    const selectedDocument = selectedCatalogReview?.skill.document ?? managedDocument;
+    const selectedFiles = selectedCatalogReview?.skill.files ?? [];
+    const selectedSourcePath = selectedManagedSkill
+      ? `${selectedManagedSkill.directoryPath}/SKILL.md`
+      : null;
     const selectedCatalogSource = selectedCatalogReview?.skill ?? null;
     const selectedCatalogInstallation = selectedCatalogSource
       ? (skills.find(
@@ -1214,34 +1093,6 @@ ${selectedManagedSkill.instructions}`
           )}
         </dl>
 
-        {selectedNativeSkill && (
-          <div className="mt-4 grid gap-3">
-            <label className="grid gap-1.5 text-xs font-medium text-fg">
-              Changes apply to
-              <SettingsSelect
-                ariaLabel="Native skill setting scope"
-                value={cliPolicyScope}
-                onValueChange={(next) => setCliPolicyScope(next as AgentProviderSkillPolicyScope)}
-                options={[
-                  { value: 'global', label: 'Every workspace' },
-                  { value: 'workspace', label: 'This workspace', disabled: !workspacePath },
-                ]}
-              />
-            </label>
-            {selectedNativeSkill.control.dnaforgePolicy?.scope === 'workspace' && (
-              <button
-                type="button"
-                onClick={() => inheritInstalledSkill(selectedRow.installed!)}
-                disabled={busyKey !== null || !workspacePath}
-                className={`${SETTINGS_SECONDARY_BUTTON_CLASS} justify-self-start`}
-                aria-label={`Use everywhere setting for ${selectedRow.name}`}
-              >
-                Use everywhere setting
-              </button>
-            )}
-          </div>
-        )}
-
         {skillDetailLoadingKey === selectedRow.key && (
           <p className="mt-5 text-xs text-fg-muted">Loading complete skill…</p>
         )}
@@ -1466,7 +1317,6 @@ ${selectedManagedSkill.instructions}`
             reviewRef.current = null;
             setSelectedUnifiedSkillKey(null);
             setUnifiedCatalogReview(null);
-            setNativeSkillInspection(null);
             setSkillDetailError(null);
             setSkillEditorOpen(false);
             setSkillImportOpen(false);

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import {
   publishCommittedSkillObservation,
   captureSkillObservation,
@@ -9,7 +10,6 @@ import { app } from 'electron';
 
 import type {
   AgentCapabilitySelection,
-  AgentCapabilitySnapshot,
   AgentManagedSkill,
 } from '../../shared/agent-capability-controls';
 import type { AgentTransport } from '../../shared/agent-runtime-ipc';
@@ -17,7 +17,6 @@ import { isExplicitE2eTestRuntime } from '../config';
 import { AgentExtensionStore } from './extension-store';
 import { createE2eSkillCatalogFetch, E2E_BIOLOGY_SKILL_PACK } from './skill-catalog-e2e-fixture';
 import { AgentSkillCatalogService } from './skill-catalog';
-import { createNativeAgentCapabilityAdapters } from './provider-adapters';
 import {
   AgentCapabilityService,
   type AgentCapabilityDiscoveryContext,
@@ -36,8 +35,6 @@ let resources: RuntimeAgentCapabilityResources | null = null;
 
 export interface AutomaticSkillContext {
   additionalInstructions: string | null;
-  enabledNativeSkillIds: string[];
-  disabledNativeSkillIds: string[];
   portableSkills: Array<{ name: string; sourcePath: string }>;
 }
 
@@ -73,97 +70,20 @@ export function buildAutomaticSkillDiscoveryInstructions(
   ].join('\n');
 }
 
-export function nativeSkillPolicyFromSnapshot(
-  snapshot: AgentCapabilitySnapshot
-): Pick<AutomaticSkillContext, 'enabledNativeSkillIds' | 'disabledNativeSkillIds'> {
-  const nativeSkills = snapshot.controls.filter(
-    (control) => control.kind === 'skill' && !control.source?.startsWith('dnaforge-skill:')
-  );
-  return {
-    enabledNativeSkillIds: nativeSkills
-      .filter(
-        (control) =>
-          control.availability.state === 'supported' &&
-          control.stages.invocable &&
-          control.dnaforgePolicy?.enabled !== false
-      )
-      .map((control) => control.nativeId)
-      .filter((nativeId, index, nativeIds) => nativeIds.indexOf(nativeId) === index)
-      .sort((left, right) => left.localeCompare(right)),
-    disabledNativeSkillIds: nativeSkills
-      .filter((control) => control.dnaforgePolicy?.enabled === false)
-      .map((control) => control.nativeId)
-      .filter((nativeId, index, nativeIds) => nativeIds.indexOf(nativeId) === index)
-      .sort((left, right) => left.localeCompare(right)),
-  };
+function workspaceFingerprint(workspacePath: string | null): string | null {
+  if (!workspacePath) return null;
+  return createHash('sha256').update(JSON.stringify(workspacePath)).digest('hex').slice(0, 24);
 }
 
-export async function applyProviderSkillPolicies(
-  extensionStore: Pick<AgentExtensionStore, 'listProviderSkillPolicies'>,
-  provider: AgentTransport,
-  workspacePath: string | null,
-  controls: NativeAgentCapabilityDescriptor[]
-): Promise<NativeAgentCapabilityDescriptor[]> {
-  const policies = await extensionStore.listProviderSkillPolicies({ workspacePath });
-  return controls.map((control) => {
-    if (control.kind !== 'skill') return control;
-    const matches = policies.filter(
-      (policy) => policy.provider === provider && policy.nativeId === control.nativeId
-    );
-    const policy =
-      matches.find(
-        (candidate) => candidate.scope === 'workspace' && candidate.workspacePath === workspacePath
-      ) ??
-      matches.find((candidate) => candidate.scope === 'global') ??
-      null;
-    if (!policy) {
-      return { ...control, dnaforgePolicy: { enabled: true, scope: 'installation' } };
-    }
-    if (policy.enabled) {
-      return {
-        ...control,
-        dnaforgePolicy: {
-          enabled: true,
-          scope: policy.scope === 'workspace' ? 'workspace' : 'installation',
-        },
-      };
-    }
-    return {
-      ...control,
-      availability: {
-        state: 'disabled-by-policy',
-        reason:
-          policy.scope === 'workspace'
-            ? 'This CLI skill is disabled in DNAForge for the current workspace.'
-            : 'This CLI skill is disabled in DNAForge.',
-      },
-      stages: { ...control.stages, invocable: false },
-      dnaforgePolicy: {
-        enabled: false,
-        scope: policy.scope === 'workspace' ? 'workspace' : 'installation',
-      },
-    };
-  });
-}
-
-function applySkillPolicyToAdapters(
-  adapters: AgentCapabilityProviderAdapter[],
-  extensionStore: AgentExtensionStore
-): AgentCapabilityProviderAdapter[] {
-  return adapters.map((adapter) => ({
-    provider: adapter.provider,
-    discover: async (context) => {
-      const result = await adapter.discover(context);
-      return {
-        ...result,
-        controls: await applyProviderSkillPolicies(
-          extensionStore,
-          adapter.provider,
-          context.workspacePath,
-          result.controls
-        ),
-      };
-    },
+function createAppOwnedCapabilityAdapters(): AgentCapabilityProviderAdapter[] {
+  return (['claude-agent-sdk', 'codex-sdk'] as const).map((provider) => ({
+    provider,
+    discover: async (context) => ({
+      providerVersion: null,
+      accountFingerprint: null,
+      workspaceFingerprint: workspaceFingerprint(context.workspacePath),
+      controls: [],
+    }),
   }));
 }
 
@@ -268,7 +188,6 @@ export async function resolveRuntimeAutomaticSkillInstructions(input: {
       name: skill.name,
       sourcePath: join(skill.directoryPath, 'SKILL.md'),
     })),
-    ...nativeSkillPolicyFromSnapshot(snapshot),
   };
 }
 
@@ -297,12 +216,7 @@ function getResources(): RuntimeAgentCapabilityResources {
       : {}),
   });
   const service = new AgentCapabilityService({
-    adapters: applySkillPolicyToAdapters(
-      createNativeAgentCapabilityAdapters({
-        runtimeRoot,
-      }),
-      extensionStore
-    ),
+    adapters: createAppOwnedCapabilityAdapters(),
     supplementalDiscovery: (provider, context) =>
       appOwnedControls(extensionStore, provider, context),
   });
@@ -332,21 +246,6 @@ export async function resolveRuntimeCapabilityInstructions(input: {
   if (!resolved.ok) throw new Error('The selected agent action is stale or unavailable.');
   if (resolved.control.provider !== input.provider) {
     throw new Error('The selected agent action belongs to a different provider.');
-  }
-  if (resolved.control.kind === 'custom-command') {
-    const id = resolved.control.source?.match(/^dnaforge-custom-command:(.+)$/)?.[1];
-    const command = (
-      await runtime.extensionStore.list({ workspacePath: input.workspacePath })
-    ).commands.find((candidate) => candidate.id === id);
-    if (!command || (command.provider !== 'all' && command.provider !== input.provider)) {
-      throw new Error('The selected custom command no longer exists.');
-    }
-    return {
-      additionalInstructions:
-        `The user explicitly selected the DNAForge custom command /${command.name}. ` +
-        `Apply these command instructions to the current turn:\n${command.instructions}`,
-      control: resolved.control,
-    };
   }
   if (resolved.control.kind === 'skill' && resolved.control.source?.startsWith('dnaforge-skill:')) {
     const id = resolved.control.source.slice('dnaforge-skill:'.length);

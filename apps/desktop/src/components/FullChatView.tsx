@@ -1662,7 +1662,7 @@ function InitializedChatView({
             {
               id: 'actions',
               label: 'Actions',
-              description: 'Commands, plugins and memory',
+              description: 'Output formats and agent actions',
               onSelect: () => setAgentActionsOpen(true),
               testId: 'agent-actions-button',
             },

@@ -270,27 +270,5 @@ describe('Skills actual manifest transaction and bounded recovery', () => {
       binding: { kind: 'skill_absent', id: saved.id },
       properties: { skills_action: 'remove', skills_occurrence_clock: 'native_domain' },
     });
-    const policy = {
-      provider: 'codex-sdk' as const,
-      nativeId: 'private-native-policy-skill',
-      scope: 'workspace' as const,
-      workspacePath: input.workspacePath,
-    };
-    await store.setProviderSkillPolicy({ ...policy, enabled: false });
-    expect(now).toHaveBeenCalledTimes(2);
-    await store.removeProviderSkillPolicy(policy, {
-      ...observation,
-      eventId: '40000000-0000-4000-8000-000000000002',
-    });
-    expect(now).toHaveBeenCalledTimes(2);
-    expect(f.idGenerator).toHaveBeenCalledOnce();
-    expect(
-      JSON.parse(await readFile(f.filePath, 'utf8')).skillOperationReceipt.properties
-    ).toMatchObject({
-      skills_action: 'inherit',
-      skills_source: 'provider_native',
-      skills_stored_enablement: 'not_attested',
-      skills_effective_enablement: 'not_attested',
-    });
   });
 });

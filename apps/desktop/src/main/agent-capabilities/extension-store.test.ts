@@ -159,7 +159,7 @@ describe('AgentExtensionStore', () => {
     expect(JSON.parse(await readFile(filePath, 'utf8'))).toMatchObject({ schemaVersion: 3 });
   });
 
-  it('preserves the host association on provider-assigned app skills', async () => {
+  it('loads legacy schema v2 and v3 manifests containing commands and providerSkillPolicies without error', async () => {
     const { root, filePath, store } = await fixture();
     const directoryPath = join(root, 'skills', 'legacy-skill');
     await mkdir(directoryPath, { recursive: true });
@@ -192,49 +192,62 @@ describe('AgentExtensionStore', () => {
     expect(await store.list({ workspacePath: null })).toMatchObject({
       skills: [expect.objectContaining({ origin: 'local', source: null, provider: 'codex-sdk' })],
     });
-    await store.setProviderSkillPolicy({
-      provider: 'codex-sdk',
-      nativeId: 'native-primer-review',
-      scope: 'global',
-      workspacePath: null,
-      enabled: false,
-    });
-    await store.setProviderSkillPolicy({
-      provider: 'codex-sdk',
-      nativeId: 'native-primer-review',
-      scope: 'workspace',
-      workspacePath: '/workspace/a',
-      enabled: true,
-    });
 
-    expect(
-      await store.resolveProviderSkillPolicy({
-        provider: 'codex-sdk',
-        nativeId: 'native-primer-review',
-        workspacePath: '/workspace/a',
-      })
-    ).toMatchObject({ enabled: true, scope: 'workspace' });
-    expect(
-      await store.resolveProviderSkillPolicy({
-        provider: 'codex-sdk',
-        nativeId: 'native-primer-review',
-        workspacePath: '/workspace/b',
-      })
-    ).toMatchObject({ enabled: false, scope: 'global' });
-    await store.removeProviderSkillPolicy({
-      provider: 'codex-sdk',
-      nativeId: 'native-primer-review',
-      scope: 'workspace',
-      workspacePath: '/workspace/a',
+    await writeFile(
+      filePath,
+      `${JSON.stringify({
+        schemaVersion: 3,
+        commands: [
+          {
+            id: 'legacy-command',
+            name: 'review-primers',
+            description: 'Legacy custom command.',
+            instructions: 'Check primers.',
+            provider: 'all',
+            scope: 'global',
+            workspacePath: null,
+            createdAt: 1,
+            updatedAt: 1,
+          },
+        ],
+        providerSkillPolicies: [
+          {
+            id: 'policy_1',
+            provider: 'codex-sdk',
+            nativeId: 'native-primer-review',
+            scope: 'workspace',
+            workspacePath: '/workspace/a',
+            enabled: false,
+            updatedAt: 2,
+          },
+        ],
+        skills: [
+          {
+            id: 'legacy-skill',
+            name: 'legacy-skill',
+            description: 'Existing skill from schema three.',
+            instructions: 'Keep these instructions.',
+            provider: 'codex-sdk',
+            scope: 'global',
+            workspacePath: null,
+            directoryPath,
+            enabled: true,
+            hasSupportingFiles: false,
+            origin: 'local',
+            source: null,
+            contentDigest: null,
+            createdAt: 1,
+            updatedAt: 1,
+          },
+        ],
+      })}\n`,
+      'utf8'
+    );
+
+    expect(await store.list({ workspacePath: '/workspace/a' })).toMatchObject({
+      commands: [expect.objectContaining({ id: 'legacy-command', name: 'review-primers' })],
+      skills: [expect.objectContaining({ id: 'legacy-skill', provider: 'codex-sdk' })],
     });
-    expect(
-      await store.resolveProviderSkillPolicy({
-        provider: 'codex-sdk',
-        nativeId: 'native-primer-review',
-        workspacePath: '/workspace/a',
-      })
-    ).toMatchObject({ enabled: false, scope: 'global' });
-    expect(JSON.parse(await readFile(filePath, 'utf8'))).toMatchObject({ schemaVersion: 3 });
   });
 
   it('creates and edits a host-associated skill in the app-owned library', async () => {

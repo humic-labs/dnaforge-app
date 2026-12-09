@@ -14,8 +14,7 @@ export interface AgentInteractionEvidence {
     | 'claude-runtime'
     | 'claude-cli-help'
     | 'claude-sdk-types'
-    | 'codex-app-server-schema'
-    | 'dnaforge-runtime';
+    | 'codex-app-server-schema';
   readonly token: string;
 }
 
@@ -56,10 +55,6 @@ const claudeSdk = (token: string): AgentInteractionEvidence => ({
 });
 const codexMethod = (token: string): AgentInteractionEvidence => ({
   source: 'codex-app-server-schema',
-  token,
-});
-const dnaforgeRuntime = (token: string): AgentInteractionEvidence => ({
-  source: 'dnaforge-runtime',
   token,
 });
 
@@ -176,14 +171,6 @@ export const AGENT_INTERACTION_MODES = [
     id: 'command.slash',
     label: 'Slash commands',
     evidence: evidence(claudeSdk('supportedCommands'), codexMethod('not-advertised:slash-command')),
-  },
-  {
-    id: 'command.custom',
-    label: 'DNAForge custom commands',
-    evidence: evidence(
-      dnaforgeRuntime('dnaforge-custom-command'),
-      dnaforgeRuntime('dnaforge-custom-command')
-    ),
   },
   {
     id: 'skill.invoke',
@@ -328,11 +315,6 @@ const MODE_CAPABILITIES: Readonly<Record<AgentInteractionId, ModeCapabilities>> 
   'turn.stop': fullySupportedBy(allProviders),
   'turn.queue': fullySupportedBy(allProviders),
   'command.slash': fullySupportedBy(claudeOnly),
-  'command.custom': {
-    native: claudeOnly,
-    fullBridge: none,
-    fullUi: none,
-  },
   'skill.invoke': fullySupportedBy(allProviders),
   'memory.native_reset': { native: codexOnly, fullBridge: none, fullUi: none },
   'plugin.manage': { native: allProviders, fullBridge: none, fullUi: none },
