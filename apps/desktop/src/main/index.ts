@@ -6,11 +6,7 @@ import { toUserMessage, userMessage } from '@waypoint/user-messages';
 import { getShellReadiness, installShellReadiness } from './ipc/shell-readiness';
 import { installSequenceWheelMetadata } from './sequence-wheel-ownership';
 import { installFrameTabNavigation } from './frame-tab-navigation';
-import {
-  mainIpc,
-  sendRendererIpc,
-  setTrustedIpcSenderValidator,
-} from '../shared/ipc-contract';
+import { mainIpc, sendRendererIpc, setTrustedIpcSenderValidator } from '../shared/ipc-contract';
 import {
   app,
   BrowserWindow,
@@ -45,6 +41,7 @@ import { isQualificationEphemeralAuthEnabled } from './qualification-auth-state'
 import { migrateClonedDevProfileWorkspacePaths } from './dev-profile-workspace-path-migration';
 import { registerAllIpcHandlers, stopComputeJobs } from './ipc';
 import { shutdownHostedAiGatewayHandlers } from './ipc/hosted-ai-gateway';
+import { shutdownDirectApiTurnHandlers } from './ipc/direct-api-turn';
 import { remoteGenomicsRuntime } from './remote-genomics-runtime';
 import { remoteEndpointExplorer } from './remote-endpoint-explorer';
 import { shutdownTerminalSessions, stopTerminalSessions } from './terminal/ipc';
@@ -185,11 +182,7 @@ import {
   startDiagnosticsPhoneHome,
 } from './diagnostics-upload';
 import { reportPriorNativeCrashes } from './native-crash-reporter';
-import {
-  buildRendererCspHeader,
-  isSafeExternalProtocol,
-  isTrustedRendererUrl,
-} from './security';
+import { buildRendererCspHeader, isSafeExternalProtocol, isTrustedRendererUrl } from './security';
 import { isHtmlViewerDocumentUrl } from './html-viewer-document-scheme';
 import {
   assemblyAnnotationSceneResourceRegistry,
@@ -1192,7 +1185,7 @@ async function init(): Promise<void> {
 
   const replicaRecovery = await workspaceSync.recoverReplicaPullsBeforeRenderer();
   const { scheduleSavedSourceMigration } = await import('./backfill-saved-file-sources');
-  scheduleSavedSourceMigration(getDb(),null);
+  scheduleSavedSourceMigration(getDb(), null);
   const { recoverNativeCatalogRecordsWithDatabaseFence } =
     await import('./native-catalog-record-mutations');
   const { withWorkspaceMutation } = await import('./workspace-sync-mutation-lease');
@@ -1430,6 +1423,7 @@ productQuit = createQuitPromptBinding({
             run: disposeAssemblyProteinSearchQuerySessions,
           },
           { name: 'hosted AI gateway', run: shutdownHostedAiGatewayHandlers },
+          { name: 'direct API turns', run: shutdownDirectApiTurnHandlers },
           {
             name: 'native document renderer publisher',
             run: () => nativeDocuments.stopRendererPublisher(),

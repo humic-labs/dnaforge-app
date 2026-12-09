@@ -123,7 +123,7 @@ export async function resolveProjectRootInMain(
       .prepare('SELECT * FROM workspaces WHERE id = ?')
       .get(workspaceId) as ProjectRow;
     registerAdmittedProjectRoot(rootPath);
-    scheduleSavedSourceMigration(deps.db,workspaceId);
+    scheduleSavedSourceMigration(deps.db, workspaceId);
     return {
       workspaceId,
       rootPath,
@@ -360,9 +360,14 @@ export async function assertProjectFilesystemMutationAllowed(
 ): Promise<void> {
   const managedRoot = workspaceMutationRootIdentity(managedRootDir);
   const appDataRoot = workspaceMutationRootIdentity(dirname(managedRootDir));
-  const scratchRoots = ['cli-scratch', 'hosted-ai-scratch', 'logs', 'snapshots', 'scenarios'].map(
-    (name) => join(appDataRoot, name)
-  );
+  const scratchRoots = [
+    'cli-scratch',
+    'hosted-ai-scratch',
+    'direct-api-scratch',
+    'logs',
+    'snapshots',
+    'scenarios',
+  ].map((name) => join(appDataRoot, name));
   const ipcWarmupPath = workspaceMutationRootIdentity(join(appDataRoot, '.ipc-warmup'));
   const dialogWritableRoots = getDialogWritablePaths().map(workspaceMutationRootIdentity);
   const admittedProjectRoots = getAdmittedProjectRoots().map(workspaceMutationRootIdentity);

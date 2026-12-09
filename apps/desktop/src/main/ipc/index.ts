@@ -62,6 +62,7 @@ import { registerConversationLedgerHandlers } from '../conversation-ledger/ipc';
 import { registerCloudSyncHandlers } from './cloud-sync';
 import { registerDeepShareHandlers } from './deep-share';
 import { registerHostedAiGatewayHandlers } from './hosted-ai-gateway';
+import { registerDirectApiTurnHandlers } from './direct-api-turn';
 import { registerInlineReferenceTargetHandlers } from './inline-reference-target';
 import { registerWorkspaceSyncHandlers } from './workspace-sync';
 import { getApiUrl, ensureApiPort } from '../config';
@@ -285,6 +286,7 @@ export function registerAllIpcHandlers(deps: RegisterAllIpcHandlersDeps = {}): v
   registerConversationLedgerHandlers();
   registerCloudSyncHandlers();
   registerHostedAiGatewayHandlers({ getAgentToolsBridge: () => agentToolsBridge.current() });
+  registerDirectApiTurnHandlers({ getAgentToolsBridge: () => agentToolsBridge.current() });
   const workspaceSyncDependencies = workspaceSync.ipcDependencies();
   registerWorkspaceSyncHandlers(workspaceSyncDependencies);
   registerDeepShareHandlers({
