@@ -105,13 +105,20 @@ export async function convertTreeToPlasmidPackages(
   rootDir: string,
   options: ConvertTreeOptions = {}
 ): Promise<ConvertTreeResult> {
-  const result: ConvertTreeResult = {
+  const result = await convertWorkspaceTreeContents(rootDir, options);
+  return { ...result, requiredGitFiles: await collectPlasmidPackageGitFiles(rootDir) };
+}
+
+export async function convertWorkspaceTreeContents(
+  rootDir: string,
+  options: ConvertTreeOptions = {}
+) {
+  const result: Omit<ConvertTreeResult, 'requiredGitFiles'> = {
     converted: 0,
     packages: 0,
     skipped: 0,
     skippedDetails: [],
     failures: [],
-    requiredGitFiles: [],
     mutatedGitFiles: [],
     expectedContentSha256: {},
   };
@@ -269,7 +276,6 @@ export async function convertTreeToPlasmidPackages(
     await flushMigrationRefusalMemory(options.refusalStorePath);
   }
 
-  result.requiredGitFiles = await collectPlasmidPackageGitFiles(rootDir);
   result.mutatedGitFiles = Object.keys(result.expectedContentSha256).sort();
   return result;
 }

@@ -19,7 +19,7 @@ import {
   type DesktopSyncClient,
 } from '../desktop-sync-client';
 import { downloadScientificWorkspaceCloudHistory } from '../scientific-cloud-transfer';
-import { convertTreeToPlasmidPackages } from '../workspace-git/convert-tree-to-packages';
+import { convertWorkspaceTreeContents } from '../workspace-git/convert-tree-to-packages';
 import { captureWorkspaceSyncBlob } from '../workspace-sync-blob-cache';
 import {
   assertValidDesktopSyncLatestBundle,
@@ -607,7 +607,7 @@ export function createWorkspaceSyncProjectsClient(
       const stagingRoot = await mkdtemp(join(tmpdir(), 'dnaforge-sync-base-paths-'));
       try {
         await materializeWorkspaceSyncBundleFiles(stagingRoot, bundle);
-        const conversion = await convertTreeToPlasmidPackages(stagingRoot);
+        const conversion = await convertWorkspaceTreeContents(stagingRoot);
         if (conversion.failures.length)
           throw invalidDesktopSyncResponse('The accepted sync version cannot be classified.');
         return validateWorkspaceSyncReplicaPaths([
