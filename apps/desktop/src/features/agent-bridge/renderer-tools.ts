@@ -59,22 +59,10 @@ import {
   PROJECT_HISTORY_DESCRIPTION,
 } from '../ai/public/tools/project-history';
 import {
-  createFileDocumentTool,
-  fileDocumentSchema,
-  fileDocumentOutputSchema,
-  FILE_DOCUMENT_DESCRIPTION,
-} from '../ai/public/tools/file-document';
-import {
   createSequenceDocumentTool,
   sequenceDocumentSchema,
   sequenceDocumentOutputSchema,
 } from '../ai/public/tools/sequence-document';
-import {
-  createNotebookDocumentTool,
-  notebookDocumentSchema,
-  notebookDocumentOutputSchema,
-  notebookInputSchemaOptions,
-} from '../ai/public/tools/notebook-document';
 
 const nativeDocumentTools = defineRendererToolCatalog({
   import_review: {
@@ -182,83 +170,6 @@ const nativeDocumentTools = defineRendererToolCatalog({
     }),
     execution: resultSdkRendererTool((context) => createProjectHistoryTool(context.folders)),
   },
-  file_document: {
-    name: 'file_document',
-    sidecarOrchestrated: true,
-    description: FILE_DOCUMENT_DESCRIPTION,
-    shape: 'data-service',
-    required_capabilities: ['read-workspace'],
-    conditional_required_capabilities: ['write-workspace', 'read-sequences'],
-    audit_required: true,
-    effects: ['read-only', 'mutating'],
-    requiresWorkspace: true,
-    conditionallyRequiresWorkspace: false,
-    workspaceGrounding: 'always',
-    exposure: { kind: 'shared' },
-    outputSchema: fileDocumentOutputSchema,
-    inputSchema: fileDocumentSchema,
-    resolveInputAuthorization: (args) => {
-      const operation = (
-        args as {
-          operation?: { kind?: string; command?: { kind?: string; command?: { kind?: string } } };
-        }
-      ).operation;
-      return {
-        additionalRequiredCapabilities: [
-          ...(operation?.kind === 'sequence' ? (['read-sequences'] as const) : []),
-          ...(operation?.kind === 'inspect' ||
-          operation?.kind === 'list-dirty' ||
-          ((operation?.kind === 'table' ||
-            operation?.kind === 'sequence' ||
-            operation?.kind === 'notebook') &&
-            operation.command?.kind === 'inspect') ||
-          (operation?.kind === 'notebook' &&
-            (operation.command?.kind === 'schema' ||
-              (operation.command?.kind === 'table' &&
-                operation.command.command?.kind === 'inspect')))
-            ? []
-            : (['write-workspace'] as const)),
-        ],
-      };
-    },
-    execution: resultSdkRendererTool((context) => createFileDocumentTool(context.folders)),
-  },
-  notebook_document: {
-    name: 'notebook_document',
-    sidecarOrchestrated: true,
-    description:
-      'Inspect, search, create and edit native notebook working copies without opening an editor. Human views attach to the same draft, history and save owner. One insert path handles entity references, image/structure files and tables. schema discovers native nodes and embeds; splice-blocks edits formatted content and properties. Inspect first for the current revision. Save publishes the existing native package format.',
-    shape: 'app-action',
-    required_capabilities: ['read-workspace'],
-    conditional_required_capabilities: ['write-workspace', 'create-entity'],
-    audit_required: true,
-    effects: ['read-only', 'mutating'],
-    requiresWorkspace: true,
-    conditionallyRequiresWorkspace: false,
-    workspaceGrounding: 'always',
-    exposure: { kind: 'shared' },
-    outputSchema: notebookDocumentOutputSchema,
-    inputSchema: notebookDocumentSchema,
-    inputSchemaOptions: notebookInputSchemaOptions,
-    resolveInputAuthorization: (args) => {
-      const operation = (args as { operation?: { kind?: string; command?: { kind?: string } } })
-        .operation;
-      const kind = operation?.kind;
-      return {
-        additionalRequiredCapabilities:
-          kind === 'inspect' ||
-          kind === 'schema' ||
-          kind === 'search' ||
-          kind === 'list' ||
-          (kind === 'table' && operation?.command?.kind === 'inspect')
-            ? []
-            : kind === 'create'
-              ? ['write-workspace', 'create-entity']
-              : ['write-workspace'],
-      };
-    },
-    execution: resultSdkRendererTool((context) => createNotebookDocumentTool(context.folders)),
-  },
   sequence_document: {
     name: 'sequence_document',
     sidecarOrchestrated: true,
@@ -286,11 +197,7 @@ const nativeDocumentTools = defineRendererToolCatalog({
 });
 
 export const ALLOWED_RENDERER_TOOLS = mergeRendererToolCatalogs(
-  {
-    ...workspaceTools,
-    file_document: nativeDocumentTools.file_document,
-    notebook_document: nativeDocumentTools.notebook_document,
-  },
+  workspaceTools,
   operationsTools,
   papersTools,
   designsTools,
