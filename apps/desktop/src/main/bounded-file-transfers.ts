@@ -1,4 +1,4 @@
-export async function forEachSyncFileBounded<T>(
+export async function forEachFileBounded<T>(
   files: readonly T[],
   signal: AbortSignal | undefined,
   transfer: (file: T, signal: AbortSignal) => Promise<void>
