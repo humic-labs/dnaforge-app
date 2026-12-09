@@ -1,10 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  PendingOpenSharedProjectUrl,
-  isOpenSharedProjectUrl,
-  parseOpenSharedProjectUrl,
-} from './workspace-sync-open-shared-project-url';
+import { PendingDesktopLink } from './desktop-link';
+import { isOpenSharedProjectUrl, parseOpenSharedProjectUrl } from './workspace-share-links';
 
 const ID = '8a4d99e9-2347-4d04-a447-d3070f7a7f9a';
 
@@ -31,7 +28,7 @@ describe('open-shared-project deep link', () => {
   });
 
   it('keeps only the latest pending request', () => {
-    const pending = new PendingOpenSharedProjectUrl();
+    const pending = new PendingDesktopLink(isOpenSharedProjectUrl);
     expect(pending.replace('dnaforge://open-shared-project?workspaceId=nope')).toBe(false);
     expect(pending.replace(`dnaforge://open-shared-project?workspaceId=${ID}`)).toBe(true);
     expect(pending.peek()).toContain(ID);

@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import {
-  PendingOpenOrganizationsUrl,
-  isOpenOrganizationsUrl,
-} from './workspace-sync-open-organizations-url';
+import { PendingDesktopLink } from './desktop-link';
+import { isOpenOrganizationsUrl } from './workspace-share-links';
 
 describe('open-organizations deep link', () => {
   it('accepts dnaforge scheme variants', () => {
@@ -18,7 +16,7 @@ describe('open-organizations deep link', () => {
   });
 
   it('holds one pending URL', () => {
-    const pending = new PendingOpenOrganizationsUrl();
+    const pending = new PendingDesktopLink(isOpenOrganizationsUrl);
     expect(pending.replace('dnaforge://open-shared-project')).toBe(false);
     expect(pending.replace('dnaforge://open-organizations')).toBe(true);
     expect(pending.take()).toBe('dnaforge://open-organizations');

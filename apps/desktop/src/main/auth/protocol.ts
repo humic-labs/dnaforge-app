@@ -1,3 +1,4 @@
+import { parseDesktopLink } from '../desktop-link';
 import { app } from 'electron';
 import { join } from 'node:path';
 import { mkdir, writeFile, readFile, unlink, readdir } from 'node:fs/promises';
@@ -98,23 +99,14 @@ export async function gcMarkers(maxAgeMs = 15 * 60 * 1000): Promise<void> {
   } catch {}
 }
 
-const ALLOWED_SCHEMES = ['dnaforge', 'dnaforge-beta', 'dnaforge-dev'];
-
 export interface ParsedCallback {
   flowNonce: string;
   code: string;
 }
 
 export function parseCallbackUrl(url: string): ParsedCallback | null {
-  let u: URL;
-  try {
-    u = new URL(url);
-  } catch {
-    return null;
-  }
-  const scheme = u.protocol.replace(/:$/, '').toLowerCase();
-  if (!ALLOWED_SCHEMES.includes(scheme)) return null;
-  if (u.hostname.toLowerCase() !== 'auth-callback') return null;
+  const u = parseDesktopLink(url, 'auth-callback');
+  if (!u) return null;
   const code = u.searchParams.get('code');
   const flowNonce = u.searchParams.get('flow_nonce');
   if (!code || !flowNonce) return null;

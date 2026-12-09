@@ -38,9 +38,11 @@ vi.mock('../workspace-sync-import-share', () => ({
 }));
 vi.mock('../workspace-sync-projects', () => ({ openWorkspaceSyncProject: mocks.openProject }));
 
-import { isImportShareUrl } from '../workspace-sync-import-share-url';
-import { isOpenOrganizationsUrl } from '../workspace-sync-open-organizations-url';
-import { isOpenSharedProjectUrl } from '../workspace-sync-open-shared-project-url';
+import {
+  isImportShareUrl,
+  isOpenOrganizationsUrl,
+  isOpenSharedProjectUrl,
+} from '../workspace-share-links';
 import type { MainFeature, MainFeatureContext } from './main-feature';
 import { createShareLinksFeature } from './share-links';
 
