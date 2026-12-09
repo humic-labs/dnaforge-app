@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { access, mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -9,6 +10,7 @@ import {
   prepareLocalBenchlingExportSource,
   sweepStalePreparedLocalBenchlingExportSources,
 } from './local-export-source-preparation';
+import { inspectNativeExportArchive, walkNativeExportArchive } from './native-export-archive';
 
 const temporaryRoots: string[] = [];
 
@@ -35,6 +37,8 @@ describe('prepareLocalBenchlingExportSource', () => {
     const root = await temporaryRoot();
     const sourcePath = join(root, 'Benchling export');
     await mkdir(join(sourcePath, 'nested'), { recursive: true });
+    const attachment = Buffer.alloc(320 * 1024, 'camera attachment');
+    await writeFile(join(sourcePath, 'attachment.bin'), attachment);
     await writeFile(join(sourcePath, 'index.html'), '<html>export</html>');
     await writeFile(join(sourcePath, 'nested', 'sequence.gb'), 'LOCUS sequence');
 
@@ -45,10 +49,24 @@ describe('prepareLocalBenchlingExportSource', () => {
 
     expect(prepared.managed).toBe(true);
     expect(prepared.sourceDisplayName).toBe('Benchling export');
-    const files = unzipSync(new Uint8Array(await readFile(prepared.archivePath)));
-    expect(Object.keys(files)).toEqual(['index.html', 'nested/sequence.gb']);
+    const bytes = await readFile(prepared.archivePath);
+    const files = unzipSync(bytes);
+    expect(Object.keys(files)).toEqual(['attachment.bin', 'index.html', 'nested/sequence.gb']);
     expect(strFromU8(files['index.html'])).toBe('<html>export</html>');
     expect(strFromU8(files['nested/sequence.gb'])).toBe('LOCUS sequence');
+
+    const archive = await inspectNativeExportArchive({
+      kind: 'local_path',
+      localPath: prepared.archivePath,
+      logicalFilename: 'folder.zip',
+      expectedSizeBytes: bytes.length,
+      expectedSha256: 'sha256:' + createHash('sha256').update(bytes).digest('hex'),
+    });
+    const entries: string[] = [];
+    await walkNativeExportArchive(archive, () => ({ kind: 'none' }), (entry) => {
+      entries.push(entry.path);
+    });
+    expect(entries).toEqual(Object.keys(files));
   });
 
   it('rejects aliases inside the selected folder', async () => {

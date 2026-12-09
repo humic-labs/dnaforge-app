@@ -1,7 +1,7 @@
 import { sha256File } from '../content-hash';
 import { createHash } from 'node:crypto';
 import { lstat } from 'node:fs/promises';
-import type { Readable } from 'node:stream';
+import { PassThrough, type Readable } from 'node:stream';
 import { crc32 } from 'node:zlib';
 import yauzl, { type Entry, type ZipFile } from 'yauzl';
 import {
@@ -649,7 +649,7 @@ async function* verifiedNativeExportEntryChunks(
   let actualSize = 0;
   let crc = 0;
   try {
-    for await (const chunk of eventDrivenReadableChunks(stream)) {
+    for await (const chunk of readEntryChunks(stream)) {
       actualSize += chunk.byteLength;
       if (actualSize > entry.uncompressedSize || actualSize > limits.maxEntryUncompressedBytes) {
         throw new NativeExportArchiveError(
@@ -1175,94 +1175,32 @@ async function consumeEntry(
   };
 }
 
-async function* eventDrivenReadableChunks(stream: Readable): AsyncGenerator<Buffer> {
-  let pendingChunk: Buffer | null = null;
-  let ended = false;
-  let closed = false;
-  let active = true;
-  let failure: Error | null = null;
-  let wake: (() => void) | null = null;
-
-  const signal = (): void => {
-    const resolve = wake;
-    wake = null;
-    resolve?.();
+async function* readEntryChunks(stream: Readable): AsyncGenerator<Buffer> {
+  const reader = new PassThrough({ objectMode: true, highWaterMark: 1 });
+  const fail = (error: Error): void => {
+    if (!stream.readableEnded) reader.destroy(error);
   };
-  const fail = (error: unknown): void => {
-    if (!active || ended || failure) return;
-    failure = error instanceof Error ? error : new Error(String(error));
-    stream.pause();
-    signal();
-  };
-  const handleData = (value: unknown): void => {
-    stream.pause();
-    if (!active || ended || failure) return;
-    if (pendingChunk) {
-      fail(new Error('ZIP entry stream exceeded its one-chunk backpressure boundary.'));
-      return;
-    }
-    try {
-      pendingChunk = Buffer.isBuffer(value) ? value : Buffer.from(value as Uint8Array);
-      signal();
-    } catch (error) {
-      fail(error);
-    }
-  };
-  const handleEnd = (): void => {
-    if (!active || ended || failure) return;
-    ended = true;
-    signal();
-  };
-  const handleError = (error: Error): void => fail(error);
-  const handleAborted = (): void => fail(new Error('ZIP entry stream was aborted.'));
-  const handleClose = (): void => {
-    closed = true;
-    if (active && !ended) fail(new Error('ZIP entry stream closed before reaching its end.'));
-  };
-
-  stream.pause();
-  stream.on('error', handleError);
-  stream.on('end', handleEnd);
-  stream.on('aborted', handleAborted);
-  stream.on('close', handleClose);
-  stream.on('data', handleData);
-  stream.pause();
-
+  const onAborted = (): void => fail(new Error('ZIP entry stream was aborted.'));
+  const onClose = (): void => fail(new Error('ZIP entry stream closed before reaching its end.'));
+  stream.on('error', fail);
+  stream.once('aborted', onAborted);
+  stream.once('close', onClose);
+  stream.pipe(reader);
   try {
-    while (true) {
-      if (failure) throw failure;
-      if (pendingChunk) {
-        const chunk = pendingChunk;
-        pendingChunk = null;
-        yield chunk;
-        continue;
-      }
-      if (ended) return;
-      await new Promise<void>((resolve) => {
-        wake = resolve;
-        try {
-          stream.resume();
-        } catch (error) {
-          fail(error);
-        }
-      });
+    for await (const chunk of reader) {
+      yield Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
     }
   } finally {
-    active = false;
-    signal();
-    stream.removeListener('data', handleData);
-    stream.removeListener('end', handleEnd);
-    stream.removeListener('error', handleError);
-    stream.removeListener('aborted', handleAborted);
-    stream.removeListener('close', handleClose);
-    if (!ended) {
-      stream.on('error', swallowLateStreamError);
-      if (!closed && !stream.destroyed) stream.destroy();
+    stream.unpipe(reader);
+    stream.off('error', fail);
+    stream.off('aborted', onAborted);
+    stream.off('close', onClose);
+    if (!stream.readableEnded) {
+      stream.on('error', ignoreErrorAfterSettlement);
+      if (!stream.destroyed) stream.destroy();
     }
   }
 }
-
-function swallowLateStreamError(): void {}
 
 function openZip(source: NativeExportArchiveSource): Promise<ZipFile> {
   const options = {
