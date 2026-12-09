@@ -219,11 +219,46 @@ export function selectManagedSkills(
   );
 }
 
+export function selectUniversalManagedSkills(
+  skills: readonly AgentManagedSkill[],
+  workspacePath?: string | null
+): AgentManagedSkill[] {
+  const selected = new Map<string, AgentManagedSkill>();
+  const rank = (skill: AgentManagedSkill) =>
+    (skill.scope === 'workspace' ? 2 : 0) + (skill.provider === 'all' ? 1 : 0);
+  for (const skill of skills) {
+    if (
+      skill.scope === 'workspace' &&
+      workspacePath !== undefined &&
+      skill.workspacePath !== workspacePath
+    )
+      continue;
+    const name = skill.name
+      .trim()
+      .toLowerCase()
+      .replace(/^[$/]+/u, '');
+    const current = selected.get(name);
+    if (
+      !current ||
+      rank(skill) > rank(current) ||
+      (rank(skill) === rank(current) &&
+        (skill.updatedAt > current.updatedAt ||
+          (skill.updatedAt === current.updatedAt && skill.id.localeCompare(current.id) < 0)))
+    ) {
+      selected.set(name, skill);
+    }
+  }
+  return [...selected.values()].sort(
+    (a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id)
+  );
+}
+
 export function managedSkillLocator(
   skill: AgentManagedSkill,
-  context: { provider: AgentTransport; snapshotId: string },
+  context?: { provider: AgentTransport; snapshotId: string },
   relativePath = 'SKILL.md'
 ): string {
+  if (!context) return `skill://${skill.provider}/${skill.name}/${relativePath}`;
   const selection = new URLSearchParams({
     host: context.provider,
     snapshot: context.snapshotId,

@@ -11,7 +11,7 @@ from ..agent.mcp_discovery import (
     WorkspaceResourceDiscoveryError,
     add_open_workspace_resources,
     build_mcp_discovery_projection,
-    registered_tool_catalog,
+    scoped_tool_catalog,
 )
 from ..agent.mcp_tool_names import canonical_renderer_tool_name, portable_tool_catalog
 from ..control_plane import get_control_plane_store
@@ -122,8 +122,10 @@ async def _discover_mcp_surface(
             {
                 "name": item.spec.name,
                 "annotations": {"cancelable": item.spec.category.cancelable},
+                "inputSchema": item.spec.inputs,
+                "outputSchema": item.spec.outputs,
             }
-            for item in registered_tool_catalog()
+            for item in scoped_tool_catalog(agent_context["effective_capabilities"])
         ]
         name = lookup["name"]
         if lookup.get("portableNames") is True:
@@ -148,10 +150,15 @@ async def _discover_mcp_surface(
                 else {
                     "name": canonical_renderer_tool_name(name),
                     "cancelable": tool.get("annotations", {}).get("cancelable") is True,
+                    "inputSchema": tool["inputSchema"],
+                    "outputSchema": tool["outputSchema"],
                 }
             ),
         }
-    projection = build_mcp_discovery_projection(agent_context)
+    projection = build_mcp_discovery_projection(
+        agent_context,
+        compact_output_schemas=_compact_output_schemas(body),
+    )
     if _include_open_workspace_resources(body):
         try:
             await add_open_workspace_resources(projection, agent_context)
@@ -204,3 +211,7 @@ def _include_open_workspace_resources(body: Any) -> bool:
     """Return whether this is the companion's dynamic resources/list projection."""
 
     return isinstance(body, dict) and body.get("includeOpenWorkspaceResources") is True
+
+
+def _compact_output_schemas(body: Any) -> bool:
+    return isinstance(body, dict) and body.get("compactOutputSchemas") is True

@@ -323,6 +323,99 @@ describe('read_file tool', () => {
     );
   });
 
+  it('reads universal skill://all locators even when a host-specific override coexists, and reads host-scoped universal locators', async () => {
+    const baseSkill = {
+      description: 'Review primers.',
+      instructions: 'Apply the checklist.',
+      scope: 'global' as const,
+      workspacePath: null,
+      enabled: true,
+      hasSupportingFiles: false,
+      origin: 'local' as const,
+      source: null,
+      contentDigest: null,
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    mockPlatform.agentCapabilities.listManaged.mockResolvedValue({
+      commands: [],
+      memory: [],
+      skills: [
+        {
+          ...baseSkill,
+          id: 'shared-skill',
+          name: 'primer-review',
+          provider: 'all',
+          directoryPath: '/home/user/.dnaforge/skills/shared-skill',
+        },
+        {
+          ...baseSkill,
+          id: 'codex-override',
+          name: 'primer-review',
+          provider: 'codex-sdk',
+          directoryPath: '/home/user/.dnaforge/skills/codex-override',
+        },
+        {
+          ...baseSkill,
+          id: 'claude-only',
+          name: 'claude-protocol-review',
+          provider: 'claude-agent-sdk',
+          directoryPath: '/home/user/.dnaforge/skills/claude-only',
+        },
+      ],
+    });
+    mockPlatform.fs.readTextFile
+      .mockResolvedValueOnce('Universal instructions.')
+      .mockResolvedValueOnce('Claude protocol instructions.');
+
+    const shared = await execTool<{ path: string; sequence: string }>(
+      createReadFileTool(singleFolder),
+      { path: 'skill://all/primer-review/SKILL.md' }
+    );
+    expect(shared).toMatchObject({
+      path: 'primer-review/SKILL.md',
+      sequence: 'Universal instructions.',
+    });
+    expect(mockPlatform.fs.readTextFile).toHaveBeenCalledWith(
+      '/home/user/.dnaforge/skills/shared-skill/SKILL.md'
+    );
+
+    const hostScoped = await execTool<{ path: string; sequence: string }>(
+      createReadFileTool(singleFolder),
+      { path: 'skill://claude-agent-sdk/claude-protocol-review/SKILL.md' }
+    );
+    expect(hostScoped).toMatchObject({
+      path: 'claude-protocol-review/SKILL.md',
+      sequence: 'Claude protocol instructions.',
+    });
+    expect(mockPlatform.fs.readTextFile).toHaveBeenCalledWith(
+      '/home/user/.dnaforge/skills/claude-only/SKILL.md'
+    );
+    expect(mockPlatform.agentCapabilities.discover).not.toHaveBeenCalled();
+  });
+
+  it('refuses a universal skill://all locator beneath a disabled workspace override', async () => {
+    mockPlatform.agentCapabilities.listManaged.mockResolvedValue({
+      commands: [],
+      memory: [],
+      skills: [
+        portable,
+        {
+          ...portable,
+          id: 'disabled-workspace',
+          scope: 'workspace',
+          workspacePath: WORKSPACE,
+          enabled: false,
+        },
+      ],
+    });
+
+    await expect(
+      execTool(createReadFileTool(singleFolder), { path: 'skill://all/primer-review/SKILL.md' })
+    ).rejects.toThrow(/not available or is disabled/i);
+    expect(mockPlatform.fs.readAdmittedTextFile).not.toHaveBeenCalled();
+  });
+
   it('refuses traversal and disabled targets through a portable-skill locator', async () => {
     const skillRoot = '/home/user/.dnaforge/skills/skill-1';
     mockPlatform.agentCapabilities.listManaged.mockResolvedValue({

@@ -17,6 +17,7 @@ from ..concurrency.job_manager import get_job_manager
 from ..concurrency.schema import to_mcp_format
 from ..concurrency.tool_registry import RegisteredTool, agent_tool_registry
 from ..control_plane import get_control_plane_store
+from ..mcp_companion.projection import slim_mcp_output_schema
 from .analysis_runs import analysis_run_resources_from_rows
 from .artifacts import artifact_resources_from_rows
 from .mcp_resource_catalog import agent_status_list_resource, mcp_resource_templates
@@ -37,20 +38,25 @@ class WorkspaceResourceDiscoveryError(RuntimeError):
 
 
 def registered_tool_catalog() -> list[RegisteredTool]:
-    """Return the complete authenticated tool catalog in stable name order.
-
-    Discovery describes what DNAForge can do. Authorization happens once, when
-    the caller executes a tool, so a narrow grant no longer sees a misleadingly
-    incomplete product surface.
-    """
-
     return sorted(
         agent_tool_registry.list(), key=lambda registered: registered.spec.name
     )
 
 
+def scoped_tool_catalog(effective_capabilities: list[str]) -> list[RegisteredTool]:
+    return [
+        registered
+        for registered in registered_tool_catalog()
+        if has_required_capabilities(
+            effective_capabilities, registered.spec.required_capabilities
+        )
+    ]
+
+
 def build_mcp_discovery_projection(
     agent_context: Mapping[str, Any],
+    *,
+    compact_output_schemas: bool = False,
 ) -> dict[str, Any]:
     """Build the compact authenticated projection consumed by stdio MCP."""
 
@@ -78,7 +84,14 @@ def build_mcp_discovery_projection(
         else None
     )
 
-    tools = [to_mcp_format(registered.spec) for registered in registered_tool_catalog()]
+    tools = []
+    for registered in scoped_tool_catalog(effective_capabilities):
+        projected = to_mcp_format(registered.spec)
+        if compact_output_schemas and isinstance(projected.get("outputSchema"), dict):
+            projected["outputSchema"] = slim_mcp_output_schema(
+                projected["outputSchema"]
+            )
+        tools.append(projected)
     resources, resource_templates = _scoped_resources(
         agent_identity_id=agent_identity_id,
         effective_capabilities=effective_capabilities,

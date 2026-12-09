@@ -279,6 +279,91 @@ describe('search_skills tool', () => {
     expect(rank).toHaveBeenCalledOnce();
   });
 
+  it.each([undefined, 'all'] as const)(
+    'searches all enabled managed skills without CLI discovery when provider is %s',
+    async (provider) => {
+      const result = await execTool<{
+        status: string;
+        matches: Array<{ name: string; locator: string; availableTo: string }>;
+      }>(createSearchSkillsTool(workspaceFolders), {
+        query: 'review primer protocol',
+        ...(provider ? { provider } : {}),
+      });
+
+      expect(discover).not.toHaveBeenCalled();
+      expect(result.status).toBe('matched');
+      expect(result.matches).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            name: 'primer-review',
+            locator: 'skill://all/primer-review/SKILL.md',
+            availableTo: 'All AI hosts',
+          }),
+          expect.objectContaining({
+            name: 'claude-protocol-review',
+            locator: 'skill://claude-agent-sdk/claude-protocol-review/SKILL.md',
+            availableTo: 'Claude Code',
+          }),
+        ])
+      );
+      expect(result.matches).not.toContainEqual(
+        expect.objectContaining({ name: 'disabled-primer-workflow' })
+      );
+    }
+  );
+
+  it('deduplicates inherited global skills across multiple workspaces and respects disabled workspace overrides in universal mode', async () => {
+    const folders = [
+      { name: 'a', path: '/a', addedAt: 1 },
+      { name: 'b', path: '/b', addedAt: 2 },
+    ];
+    listManaged.mockImplementation(async ({ workspacePath }) => ({
+      commands: [],
+      memory: [],
+      skills: [
+        skill({}),
+        ...(workspacePath === '/a'
+          ? [
+              skill({
+                id: 'disabled-a',
+                scope: 'workspace',
+                workspacePath: '/a',
+                enabled: false,
+              }),
+            ]
+          : []),
+      ],
+    }));
+
+    const result = await execTool<{ matches: Array<{ name: string; locator: string }> }>(
+      createSearchSkillsTool(folders),
+      { query: 'primer review' }
+    );
+
+    expect(discover).not.toHaveBeenCalled();
+    expect(result.matches).toEqual([
+      expect.objectContaining({
+        name: 'primer-review',
+        locator: 'skill://all/primer-review/SKILL.md',
+      }),
+    ]);
+
+    listManaged.mockResolvedValue({
+      commands: [],
+      memory: [],
+      skills: [
+        skill({}),
+        skill({ id: 'disabled-a', scope: 'workspace', workspacePath: '/a', enabled: false }),
+        skill({ id: 'disabled-b', scope: 'workspace', workspacePath: '/b', enabled: false }),
+      ],
+    });
+    const blocked = await execTool<{ status: string; count: number; matches: unknown[] }>(
+      createSearchSkillsTool(folders),
+      { query: 'primer review' }
+    );
+    expect(blocked).toMatchObject({ status: 'no-enabled-skills', count: 0, matches: [] });
+  });
+
 });
 
 import { searchSkillsOutputSchema } from './search-skills';

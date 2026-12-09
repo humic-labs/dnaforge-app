@@ -385,7 +385,9 @@ class FakeSidecarClient:
         *,
         client_info: dict[str, Any] | None = None,
         include_open_workspace_resources: bool = False,
+        compact_output_schemas: bool = False,
     ) -> dict[str, Any]:
+        del compact_output_schemas
         self.discover_client_info.append(client_info)
         self.discover_open_workspace_flags.append(include_open_workspace_resources)
         if self.discover_error is not None:

@@ -23,6 +23,7 @@ class SidecarClientProtocol(Protocol):
         *,
         client_info: dict[str, Any] | None = None,
         include_open_workspace_resources: bool = False,
+        compact_output_schemas: bool = False,
     ) -> dict[str, Any]: ...
 
     async def lookup_tool(
@@ -101,10 +102,13 @@ class SidecarClient:
         *,
         client_info: dict[str, Any] | None = None,
         include_open_workspace_resources: bool = False,
+        compact_output_schemas: bool = False,
     ) -> dict[str, Any]:
         payload = {"clientInfo": client_info} if client_info is not None else {}
         if include_open_workspace_resources:
             payload["includeOpenWorkspaceResources"] = True
+        if compact_output_schemas:
+            payload["compactOutputSchemas"] = True
 
         for attempt in range(2):
             try:
@@ -168,6 +172,14 @@ class SidecarClient:
                 not isinstance(tool, dict)
                 or not isinstance(tool.get("name"), str)
                 or not isinstance(tool.get("cancelable"), bool)
+                or (
+                    tool.get("inputSchema") is not None
+                    and not isinstance(tool.get("inputSchema"), dict)
+                )
+                or (
+                    tool.get("outputSchema") is not None
+                    and not isinstance(tool.get("outputSchema"), dict)
+                )
             )
         ):
             raise SidecarHTTPError("Invalid DNAForge tool lookup response.", 502, body)

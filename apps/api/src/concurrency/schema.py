@@ -179,6 +179,19 @@ def to_mcp_format(tool: DNAForgeTool) -> dict[str, Any]:
         if tool.category.idempotent_hint is not None
         else read_only_hint
     )
+    open_world_hint = (
+        tool.category.open_world_hint
+        if tool.category.open_world_hint is not None
+        else any(
+            capability.startswith(
+                ("external-fetch:", "external-compute:", "external-inference:")
+            )
+            for capability in (
+                *tool.required_capabilities,
+                *tool.conditional_required_capabilities,
+            )
+        )
+    )
 
     return MCPTool(
         name=tool.name,
@@ -199,11 +212,7 @@ def to_mcp_format(tool: DNAForgeTool) -> dict[str, Any]:
             "readOnlyHint": read_only_hint,
             "destructiveHint": destructive_hint,
             "idempotentHint": idempotent_hint,
-            **(
-                {"openWorldHint": tool.category.open_world_hint}
-                if tool.category.open_world_hint is not None
-                else {}
-            ),
+            "openWorldHint": open_world_hint,
         },
     ).model_dump(mode="json")
 

@@ -171,7 +171,8 @@ describe('managed skill runtime projection', () => {
 
     expect(instructions).toContain('search_skills');
     expect(instructions).toContain('query');
-    expect(instructions).toContain('provider');
+    expect(instructions).toContain('optional provider');
+    expect(instructions).toContain('"all"');
     expect(instructions).toContain('codex-sdk');
     expect(instructions).toContain('claude-agent-sdk');
     expect(instructions).toContain('read_file');

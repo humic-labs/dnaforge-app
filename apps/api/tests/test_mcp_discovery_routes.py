@@ -129,8 +129,6 @@ def test_post_discover_uses_persisted_scope_and_hides_foreign_resources(
         "effectiveCapabilities": ["read-workspace"],
     }
     assert [tool["name"] for tool in body["tools"]] == [
-        "artifact.register",
-        "echo",
         "workflow.prepare_run",
     ]
     workflow_tool = next(
@@ -280,11 +278,7 @@ def test_discover_preserves_explicit_empty_capability_request(discovery_client):
     body = response.json()
     assert body["caller"]["requestedCapabilities"] == []
     assert body["caller"]["effectiveCapabilities"] == []
-    assert [tool["name"] for tool in body["tools"]] == [
-        "artifact.register",
-        "echo",
-        "workflow.prepare_run",
-    ]
+    assert body["tools"] == []
     assert body["resources"] == []
     assert body["resourceTemplates"] == []
 
@@ -363,9 +357,7 @@ def test_discover_api_key_uses_its_persisted_scope(discovery_client):
     assert body["caller"]["clientInfo"] is None
     assert body["caller"]["effectiveCapabilities"] == ["debug.echo"]
     assert [tool["name"] for tool in body["tools"]] == [
-        "artifact.register",
         "echo",
-        "workflow.prepare_run",
     ]
     assert body["resources"] == []
     assert body["resourceTemplates"] == []
@@ -730,11 +722,26 @@ def test_compact_tool_lookup_omits_catalog_and_resources_and_rechecks_auth(
             "toolLookup": {"name": "workflow_prepare_run", "portableNames": True},
         },
     )
+    expected_spec = prepare_workflow_run_tool_spec()
     assert response.status_code == 200
     assert response.json() == {
         "ok": True,
-        "tool": {"name": "workflow.prepare_run", "cancelable": False},
+        "tool": {
+            "name": "workflow.prepare_run",
+            "cancelable": False,
+            "inputSchema": expected_spec.inputs,
+            "outputSchema": expected_spec.outputs,
+        },
     }
+    unauthorized = client.post(
+        "/mcp/discover",
+        headers=headers,
+        json={
+            "toolLookup": {"name": "echo", "portableNames": True},
+        },
+    )
+    assert unauthorized.status_code == 200
+    assert unauthorized.json() == {"ok": True, "tool": None}
     missing = client.post(
         "/mcp/discover",
         headers=headers,
