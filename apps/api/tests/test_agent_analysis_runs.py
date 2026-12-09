@@ -66,16 +66,14 @@ def test_register_analysis_run_persists_readable_resource(tmp_path):
     store.close()
 
 
-def test_analysis_run_validation_rejects_unknown_artifact(tmp_path):
-    store = ControlPlaneStore(tmp_path / "control.sqlite3")
-    store.initialize()
+def test_analysis_run_validation_rejects_unknown_artifact(open_control_store):
+    store = open_control_store("control.sqlite3")
 
     with pytest.raises(ValueError, match="Unknown artifact reference"):
         normalize_analysis_run_args(
             {"command": "python analyze.py", "outputArtifacts": ["missing"]},
             store=store,
         )
-    store.close()
 
 
 def test_analysis_run_validation_rejects_bad_status():

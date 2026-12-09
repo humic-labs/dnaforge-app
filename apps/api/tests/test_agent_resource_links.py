@@ -60,9 +60,8 @@ def test_register_resource_link_persists_readable_resource(tmp_path):
     store.close()
 
 
-def test_resource_link_validation_rejects_unknown_analysis_run(tmp_path):
-    store = ControlPlaneStore(tmp_path / "control.sqlite3")
-    store.initialize()
+def test_resource_link_validation_rejects_unknown_analysis_run(open_control_store):
+    store = open_control_store("control.sqlite3")
 
     with pytest.raises(ValueError, match="Unknown analysis-run resource"):
         normalize_resource_link_args(
@@ -73,7 +72,6 @@ def test_resource_link_validation_rejects_unknown_analysis_run(tmp_path):
             },
             store=store,
         )
-    store.close()
 
 
 def test_resource_link_validation_requires_waypoint_uris():
