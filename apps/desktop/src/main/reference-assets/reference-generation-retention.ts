@@ -162,11 +162,18 @@ export class ReferenceGenerationRetention {
           .map((entry) => entry.name),
       ]),
     ];
+    const initialProtectedVersions = await this.protectedVersions(catalogIds);
     for (const catalogId of catalogIds) {
       if (!SAFE_ID.test(catalogId)) continue;
       const familyRoot = join(this.cacheRoot, catalogId);
       const generationParent = join(familyRoot, 'generations');
       if (!(await this.plainDirectory(generationParent))) continue;
+      const candidateNames = await readdir(generationParent).catch(() => [] as string[]);
+      const hasCollectibleCandidate = candidateNames.some((name) => {
+        const version = { catalogId, generationId: name };
+        return validVersion(version) && !initialProtectedVersions.has(this.key(version));
+      });
+      if (!hasCollectibleCandidate) continue;
       const lease = await this.input.acquireWriterLease?.(familyRoot);
       try {
         const protectedVersions = await this.protectedVersions(catalogIds);

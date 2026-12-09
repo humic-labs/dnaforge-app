@@ -454,6 +454,10 @@ export class PileupReadDifferenceLayer {
     return preparation.complete;
   }
 
+  matches(records: ReadonlyArray<PileupRecord>, rows: Int32Array, rowHeightPx: number): boolean {
+    return this.recordsRef === records && this.rowsRef === rows && this.rowHeightPx === rowHeightPx;
+  }
+
   commitPreparation(preparation: PileupReadDifferencePreparation): void {
     this.assertCurrentPreparation(preparation);
     if (!preparation.complete) {

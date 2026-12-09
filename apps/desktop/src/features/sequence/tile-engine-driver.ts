@@ -225,7 +225,7 @@ const EXACT_COVERAGE_TILE_STORE_MAX = 4096;
 const MAX_COVERAGE_OUT_BINS = 8192;
 const READS_DERIVED_MAX_OUT_BINS = 32768;
 const READS_DERIVED_MAX_RECORDS = 80_000;
-const READS_HALO_TARGET_MAX_RECORDS = 260_000;
+const READS_HALO_TARGET_MAX_RECORDS = 130_000;
 const READS_DISPLAY_MAX_RECORDS = 340_000;
 const READ_TILE_MAX_RECORDS = 160_000;
 
@@ -1181,6 +1181,30 @@ export class TileEngineDriver {
     return null;
   }
 
+  private hasCachedTruncatedOrErroredReadTile(view: Viewport, level: number): boolean {
+    const span = tileSpanBp(level);
+    if (!(span > 0)) return false;
+    for (const segment of globalRangeToSegments(this.assembly, view.globalStart, view.globalEnd)) {
+      const sourceId = this.chromSources.get(segment.chrom)?.alignment.id;
+      if (!sourceId) continue;
+      const firstTile = Math.max(0, Math.floor((segment.globalStart + segment.localStart) / span));
+      const lastTileExclusive = Math.ceil((segment.globalStart + segment.localEnd) / span);
+      for (let index = firstTile; index < lastTileExclusive; index += 1) {
+        const entry = this.cache.peek({ sourceId, level, index });
+        if (!entry) continue;
+        if (entry.state === 'error') return true;
+        if (entry.state === 'ready') {
+          const payload = entry.data?.payload as
+            | AlignmentTilePayload
+            | BinaryAlignmentTilePayload
+            | undefined;
+          if (payload?.truncated === true) return true;
+        }
+      }
+    }
+    return false;
+  }
+
   private readLevelForView(
     view: Viewport,
     coverageLevel: number,
@@ -1190,6 +1214,21 @@ export class TileEngineDriver {
       return coverageLevel;
     }
     const desiredLevel = Math.min(coverageLevel, this.maxReadAlignment);
+    if (
+      !this.boundedReadBand &&
+      this.opts.transport == null &&
+      this.opts.fetchImpl == null &&
+      this.assembly.totalLengthBp >= tileSpanBp(this.maxReadAlignment)
+    ) {
+      let candidate = this.maxReadAlignment;
+      while (
+        candidate > desiredLevel &&
+        this.hasCachedTruncatedOrErroredReadTile(view, candidate)
+      ) {
+        candidate -= 1;
+      }
+      return candidate;
+    }
     const coveringCoarser = this.findCoveringCachedCoarserReadLevel(view, desiredLevel);
     if (coveringCoarser !== null) return coveringCoarser;
     return desiredLevel;
@@ -1637,9 +1676,14 @@ export class TileEngineDriver {
       viewportPx: this.lastPresentationViewportPx ?? view.viewportPx,
       viewSpanBp,
     });
+    const hasExactCoverageAuthority = this.exactCoverageAuthority(view).resolution != null;
     const coverageSemanticKey = this.coverageSemanticKey(
       view,
-      histogramCoverageBandEligible ? 'guide-only' : readRevisionKey,
+      exactReadBandOwnsVisiblePileup
+        ? readRevisionKey
+        : histogramCoverageBandEligible || hasExactCoverageAuthority
+          ? 'guide-only'
+          : readRevisionKey,
       exactReadBandOwnsVisiblePileup,
       exactReadOwnerPresentationKind
     );
@@ -2061,7 +2105,11 @@ export class TileEngineDriver {
     finest: { signal: CoverageSignal; level: number } | undefined;
     coverageMaxDepthMs: number;
   } {
-    if (args.memoHit) {
+    if (
+      args.memoHit &&
+      this.lastCoverageMemo &&
+      coverageSignalCoversViewport(this.lastCoverageMemo.signal, args.view)
+    ) {
       this.coverageMemoHitCount += 1;
       return {
         finest: {
@@ -2072,15 +2120,55 @@ export class TileEngineDriver {
       };
     }
 
+    if (!args.forceViewportAuthority) {
+      const bandMemo = this.coverageBandMemo;
+      if (
+        bandMemo &&
+        bandMemo.depthScaleGeneration === this.depthScaleGeneration &&
+        coverageSignalCoversViewport(bandMemo.signal, args.view)
+      ) {
+        const viewAuthority = this.exactCoverageAuthority(args.view);
+        const finerAvailable =
+          viewAuthority.resolution != null &&
+          (bandMemo.authorityResolution == null ||
+            viewAuthority.resolution < bandMemo.authorityResolution);
+        if (
+          !finerAvailable &&
+          this.isCoverageBandResolutionAcceptable(
+            bandMemo.signal,
+            args.view,
+            viewAuthority.resolution
+          ) &&
+          this.exactCoverageAuthority(bandMemo.view).key === bandMemo.authorityKey
+        ) {
+          this.coverageMemoHitCount += 1;
+          this.lastCoverageMemo = {
+            semanticKey: args.coverageSemanticKey,
+            signal: bandMemo.signal,
+            level: Math.max(0, Math.round(Math.log2(Math.max(1, bandMemo.signal.binSize)))),
+          };
+          return {
+            finest: {
+              signal: bandMemo.signal,
+              level: this.lastCoverageMemo.level,
+            },
+            coverageMaxDepthMs: 0,
+          };
+        }
+      }
+    }
+
     this.coverageMaterializeCount += 1;
     let materialized: ReturnType<TileEngineDriver['composeResampledCoverage']> = undefined;
     let materializationView = args.view;
     let materializationAuthority = this.exactCoverageAuthority(args.view);
-    if (
-      !args.forceViewportAuthority &&
-      args.histogramCoverageBandEligible &&
-      args.records.length === 0
-    ) {
+    const presentationPx = this.lastPresentationViewportPx ?? args.view.viewportPx;
+    const bandViewEligible =
+      args.histogramCoverageBandEligible ||
+      pileupExactReadZoomAlpha(
+        presentationPx / Math.max(1, args.view.globalEnd - args.view.globalStart)
+      ) < 1;
+    if (!args.forceViewportAuthority && bandViewEligible) {
       const bandView = this.coverageBandView(args.view);
       const bandAuthority = this.exactCoverageAuthority(bandView);
       materialized = this.composeResampledCoverage(
@@ -2163,7 +2251,6 @@ export class TileEngineDriver {
     }
     if (
       !this.shouldInspectCoverageBandMemo(
-        args.publishMemoHit,
         args.alignmentPresentationChanged,
         args.corridorReadinessChanged,
         args.corridorAtlasChanged,
@@ -2174,17 +2261,31 @@ export class TileEngineDriver {
     }
     const currentAuthority = this.exactCoverageAuthority(args.view);
     const coverageBandMemo = this.coverageBandMemo;
-    if (!coverageBandMemo) {
+    if (!coverageBandMemo || !coverageSignalCoversViewport(coverageBandMemo.signal, args.view)) {
       return { kind: 'continue', forceViewportAuthority: false };
     }
+    const bandResolutionAcceptable = this.isCoverageBandResolutionAcceptable(
+      coverageBandMemo.signal,
+      args.view,
+      currentAuthority.resolution
+    );
     if (
-      currentAuthority.resolution === coverageBandMemo.authorityResolution &&
+      bandResolutionAcceptable &&
+      (currentAuthority.resolution === coverageBandMemo.authorityResolution ||
+        currentAuthority.resolution == null) &&
       this.depthScaleGeneration === coverageBandMemo.depthScaleGeneration
     ) {
       const bandAuthority = this.exactCoverageAuthority(coverageBandMemo.view);
       if (bandAuthority.key === coverageBandMemo.authorityKey) {
         this.coverageMemoHitCount += 1;
-        return { kind: 'return', value: false };
+        if (args.publishMemoHit) {
+          this.opts.onCoverageBandReuse?.({
+            coverage: coverageBandMemo.signal,
+            viewRange: { start: args.view.globalStart, end: args.view.globalEnd },
+            fullAssemblyInteractionCorridorReady: args.fullAssemblyInteractionCorridorReady,
+          });
+        }
+        return { kind: 'return', value: args.publishMemoHit };
       }
     } else if (
       currentAuthority.resolution != null &&
@@ -2212,14 +2313,12 @@ export class TileEngineDriver {
   }
 
   private shouldInspectCoverageBandMemo(
-    publishMemoHit: boolean,
     alignmentPresentationChanged: boolean,
     corridorReadinessChanged: boolean,
     corridorAtlasChanged: boolean,
     histogramCoverageBandEligible: boolean
   ): boolean {
     return (
-      !publishMemoHit &&
       !alignmentPresentationChanged &&
       !corridorReadinessChanged &&
       !corridorAtlasChanged &&
@@ -2228,13 +2327,29 @@ export class TileEngineDriver {
     );
   }
 
+  private isCoverageBandResolutionAcceptable(
+    signal: CoverageSignal,
+    view: Viewport,
+    viewAuthorityResolution: number | null
+  ): boolean {
+    const span = Math.max(1, view.globalEnd - view.globalStart);
+    const presentationPx = this.lastPresentationViewportPx ?? view.viewportPx;
+    const pxPerBin = (signal.binSize * Math.max(1, presentationPx)) / span;
+    if (pxPerBin <= 1.001) return true;
+    return (
+      viewAuthorityResolution != null &&
+      signal.binSize <= viewAuthorityResolution &&
+      pxPerBin <= 4.001
+    );
+  }
+
   private canReuseCoverageBand(view: Viewport, histogramCoverageBandEligible: boolean): boolean {
     const signal = this.coverageBandMemo?.signal;
     if (!histogramCoverageBandEligible || !signal) return false;
-    const span = view.globalEnd - view.globalStart;
     if (!coverageSignalCoversViewport(signal, view)) return false;
+    const span = Math.max(1, view.globalEnd - view.globalStart);
     const presentationPx = this.lastPresentationViewportPx ?? view.viewportPx;
-    return (signal.binSize * Math.max(1, presentationPx)) / Math.max(1, span) <= 1.001;
+    return (signal.binSize * Math.max(1, presentationPx)) / span <= 1.001;
   }
 
   private coverageBandView(view: Viewport): Viewport {
@@ -2450,12 +2565,18 @@ export class TileEngineDriver {
       maxLevel
     );
     const perLevel = this.collectExactCoveragePerLevel(view, exactAuthorityResolution);
-    const useReads = this.shouldUseReadsDerivedCoverage(forcedLevel, records);
+    const supportRanges = collectExactSupportRanges(perLevel);
+    const exactCoversView =
+      supportRanges.length > 0 &&
+      rangesCoverViewport(
+        supportRanges.flatMap((source) => source.ranges),
+        view
+      );
+    const useReads = !exactCoversView && this.shouldUseReadsDerivedCoverage(forcedLevel, records);
     if (!hasAnyCoverageComposeSource(perLevel.length, useReads, false)) return undefined;
 
     const effectiveMaxOutBins = useReads ? READS_DERIVED_MAX_OUT_BINS : MAX_COVERAGE_OUT_BINS;
     const capBin = Math.ceil(span / effectiveMaxOutBins);
-    const supportRanges = collectExactSupportRanges(perLevel);
     const capLevel = Math.max(0, Math.min(maxLevel, Math.ceil(Math.log2(Math.max(1, capBin)))));
     const outLevel = selectCompleteSupportOutputLevel({
       forcedLevel,
@@ -3012,7 +3133,18 @@ export class TileEngineDriver {
       haloTiles,
       configuredMarginTiles > 0 ? configuredMarginTiles : PREFETCH_MARGIN_TILES
     );
-    const forwardPanHaloTiles = Math.max(fetchMarginTiles, 8);
+    const spanScaledBandMinTiles =
+      alignmentTileSpanBp >= 65_536
+        ? 3
+        : alignmentTileSpanBp >= 32_768
+          ? 4
+          : READ_COMPOSITION_BAND_MIN_TILES;
+    const forwardPanHaloTiles =
+      alignmentTileSpanBp >= 65_536
+        ? 2
+        : alignmentTileSpanBp >= 32_768
+          ? 3
+          : Math.max(fetchMarginTiles, 8);
     const leftHaloTiles = boundedNetwork
       ? haloTiles
       : this.lastPanDirection < 0
@@ -3028,7 +3160,7 @@ export class TileEngineDriver {
           ? 1
           : haloTiles;
     const bandTileCount = Math.max(
-      boundedNetwork ? 1 : READ_COMPOSITION_BAND_MIN_TILES,
+      boundedNetwork ? 1 : spanScaledBandMinTiles,
       visibleTileCount + leftHaloTiles + rightHaloTiles
     );
     const centerTile = Math.floor(

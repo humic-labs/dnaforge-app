@@ -2,11 +2,129 @@ import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { open, readFile, stat } from 'node:fs/promises';
 import { isAbsolute, relative } from 'node:path';
+import { Worker } from 'node:worker_threads';
 import { gunzipSync } from 'node:zlib';
 
 import type { PreparedSourceFileIdentity } from './prepared-reference-source-receipt';
 
 export const DNA_INDEXER_SCHEMA = 2;
+
+const SHA256_WORKER_IDLE_MS = 15_000;
+const SHA256_WORKER_SOURCE = `
+const { createHash } = require('node:crypto');
+const { createReadStream } = require('node:fs');
+const { parentPort } = require('node:worker_threads');
+parentPort.on('message', async (msg) => {
+  try {
+    const hash = createHash('sha256');
+    for await (const chunk of createReadStream(msg.path, { highWaterMark: 262144 })) {
+      hash.update(chunk);
+    }
+    parentPort.postMessage({ id: msg.id, hex: hash.digest('hex') });
+  } catch (err) {
+    parentPort.postMessage({
+      id: msg.id,
+      error: {
+        message: err && err.message ? String(err.message) : String(err),
+        code: err && typeof err === 'object' ? err.code : undefined,
+      },
+    });
+  }
+});
+`;
+
+interface Sha256PendingRequest {
+  readonly resolve: (hex: string) => void;
+  readonly reject: (err: Error) => void;
+}
+
+let sha256Worker: Worker | null = null;
+let sha256WorkerIdleTimer: ReturnType<typeof setTimeout> | null = null;
+let sha256RequestSeq = 0;
+const sha256Pending = new Map<number, Sha256PendingRequest>();
+
+function clearSha256IdleTimer(): void {
+  if (sha256WorkerIdleTimer !== null) {
+    clearTimeout(sha256WorkerIdleTimer);
+    sha256WorkerIdleTimer = null;
+  }
+}
+
+function scheduleSha256IdleShutdown(): void {
+  clearSha256IdleTimer();
+  if (sha256Pending.size > 0 || !sha256Worker) return;
+  sha256Worker.unref();
+  sha256WorkerIdleTimer = setTimeout(() => {
+    sha256WorkerIdleTimer = null;
+    if (sha256Pending.size > 0 || !sha256Worker) return;
+    const worker = sha256Worker;
+    sha256Worker = null;
+    void worker.terminate();
+  }, SHA256_WORKER_IDLE_MS);
+  sha256WorkerIdleTimer.unref();
+}
+
+function resetSha256Worker(reason: Error): void {
+  clearSha256IdleTimer();
+  sha256Worker = null;
+  for (const pending of sha256Pending.values()) {
+    pending.reject(reason);
+  }
+  sha256Pending.clear();
+}
+
+function ensureSha256Worker(): Worker {
+  if (sha256Worker) return sha256Worker;
+  const worker = new Worker(SHA256_WORKER_SOURCE, { eval: true });
+  worker.on(
+    'message',
+    (msg: { id: number; hex?: string; error?: { message: string; code?: string } }) => {
+      const pending = sha256Pending.get(msg.id);
+      if (!pending) return;
+      sha256Pending.delete(msg.id);
+      if (msg.error) {
+        const err = new Error(msg.error.message) as NodeJS.ErrnoException;
+        if (msg.error.code !== undefined) err.code = msg.error.code;
+        pending.reject(err);
+      } else {
+        pending.resolve(msg.hex ?? '');
+      }
+      if (sha256Pending.size === 0) scheduleSha256IdleShutdown();
+    }
+  );
+  worker.on('error', (err) => {
+    resetSha256Worker(err instanceof Error ? err : new Error(String(err)));
+  });
+  worker.on('exit', (code) => {
+    if (sha256Worker === worker) {
+      resetSha256Worker(new Error(`SHA-256 worker exited unexpectedly with code ${code}.`));
+    }
+  });
+  sha256Worker = worker;
+  return worker;
+}
+
+async function computeFileSha256InProcess(path: string): Promise<string> {
+  const hash = createHash('sha256');
+  for await (const chunk of createReadStream(path)) hash.update(chunk as Buffer);
+  return hash.digest('hex');
+}
+
+async function computeFileSha256(path: string): Promise<string> {
+  let worker: Worker;
+  try {
+    worker = ensureSha256Worker();
+  } catch {
+    return computeFileSha256InProcess(path);
+  }
+  clearSha256IdleTimer();
+  worker.ref();
+  const id = ++sha256RequestSeq;
+  return new Promise<string>((resolve, reject) => {
+    sha256Pending.set(id, { resolve, reject });
+    worker.postMessage({ id, path });
+  });
+}
 
 export interface PreparedSourcePaths {
   readonly fasta: string;
@@ -97,9 +215,7 @@ export async function verifyOptionalSha256(
   label: string
 ): Promise<void> {
   if (!expected) return;
-  const hash = createHash('sha256');
-  for await (const chunk of createReadStream(path)) hash.update(chunk as Buffer);
-  const actual = hash.digest('hex');
+  const actual = await computeFileSha256(path);
   if (actual !== expected) {
     throw new Error(`${label} SHA-256 mismatch: expected ${expected}, received ${actual}.`);
   }

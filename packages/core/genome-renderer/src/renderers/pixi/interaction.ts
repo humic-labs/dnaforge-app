@@ -2,6 +2,7 @@ import type { ComparisonHit } from '../../comparison-projection';
 import { inputTargetAllows, subscribeInputRevocation } from '@waypoint/platform/input-ownership';
 import {
   WheelMotion,
+  getNativeWheelInput,
   registerWheelZoomTarget,
   shouldAnimateWheel,
 } from '@waypoint/platform/wheel-motion';
@@ -462,11 +463,31 @@ export interface InteractionHandle {
   isDragging: boolean;
 }
 
-function normalizeWheelDeltaPx(e: WheelEvent, canvas: HTMLCanvasElement): number {
-  const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+const WHEEL_PAN_AXIS_LOCK_TIMEOUT_MS = 160;
+const NSEVENT_PHASE_BEGAN = 1;
+const NSEVENT_PHASE_ENDED = 8;
+const NSEVENT_PHASE_CANCELLED = 16;
+
+function scaleWheelDeltaPx(delta: number, e: WheelEvent, canvas: HTMLCanvasElement): number {
   if (e.deltaMode === 1) return delta * WHEEL_PIXELS_PER_LINE;
   if (e.deltaMode === 2) return delta * Math.max(1, canvas.clientHeight);
   return delta;
+}
+
+function normalizeWheelDeltaPx(
+  e: WheelEvent,
+  canvas: HTMLCanvasElement,
+  lockedAxis: 'x' | 'y' | null = null
+): number {
+  const delta =
+    lockedAxis === 'x'
+      ? e.deltaX
+      : lockedAxis === 'y'
+        ? e.deltaY
+        : Math.abs(e.deltaX) > Math.abs(e.deltaY)
+          ? e.deltaX
+          : e.deltaY;
+  return scaleWheelDeltaPx(delta, e, canvas);
 }
 
 function clampWheelStep(delta: number): number {
@@ -532,6 +553,7 @@ export function setupInteraction(canvas: HTMLCanvasElement, state: RenderState):
   let pendingZoomDelta = 0;
   let pendingZoomAnchorX = 0;
   let pendingZoomAnchorY = 0;
+  let panAxisLock: { axis: 'x' | 'y'; lastAtMs: number } | null = null;
   let presentedCamera = {
     zoom: state.zoom,
     viewOffset: state.viewOffset,
@@ -559,6 +581,7 @@ export function setupInteraction(canvas: HTMLCanvasElement, state: RenderState):
     zoomMotion.cancel();
     pendingWheelDelta = 0;
     pendingZoomDelta = 0;
+    panAxisLock = null;
     hasUnpresentedCameraChange = false;
   };
   const cancelMotionForPointerDown = () => {
@@ -716,7 +739,38 @@ export function setupInteraction(canvas: HTMLCanvasElement, state: RenderState):
     }
     hasPointer = true;
     handle.requestInteractionFrame?.();
-    const deltaPx = normalizeWheelDeltaPx(e, canvas);
+    const isZoomGesture = e.ctrlKey || e.metaKey;
+    const nativeInput = getNativeWheelInput(e);
+    const now = performance.now();
+    let deltaPx: number;
+    if (isZoomGesture) {
+      panAxisLock = null;
+      const zoomRawDelta = e.deltaY !== 0 ? e.deltaY : e.deltaX;
+      deltaPx = scaleWheelDeltaPx(zoomRawDelta, e, canvas);
+    } else {
+      if (
+        nativeInput?.phase === NSEVENT_PHASE_BEGAN ||
+        (panAxisLock !== null && now - panAxisLock.lastAtMs > WHEEL_PAN_AXIS_LOCK_TIMEOUT_MS)
+      ) {
+        panAxisLock = null;
+      }
+      if (panAxisLock === null && (e.deltaX !== 0 || e.deltaY !== 0)) {
+        panAxisLock = {
+          axis: Math.abs(e.deltaX) >= Math.abs(e.deltaY) ? 'x' : 'y',
+          lastAtMs: now,
+        };
+      } else if (panAxisLock !== null) {
+        panAxisLock.lastAtMs = now;
+      }
+      deltaPx = normalizeWheelDeltaPx(e, canvas, panAxisLock?.axis ?? null);
+      if (
+        nativeInput &&
+        (nativeInput.momentumPhase === NSEVENT_PHASE_ENDED ||
+          nativeInput.momentumPhase === NSEVENT_PHASE_CANCELLED)
+      ) {
+        panAxisLock = null;
+      }
+    }
     if (state.contactProjection || state.comparisonProjection) {
       cancelMotion();
       if (e.ctrlKey || e.metaKey) {

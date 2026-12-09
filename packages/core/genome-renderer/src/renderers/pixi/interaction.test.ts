@@ -2682,3 +2682,60 @@ it('ownership revocation ends a captured primer drag without committing a docume
   dispose();
   canvas.remove();
 });
+
+it('locks dominant horizontal axis on a diagonal trackpad swipe without backwards reversals', () => {
+  let now = 0;
+  const clock = vi.spyOn(performance, 'now').mockImplementation(() => now);
+  const canvas = document.createElement('canvas');
+  document.body.appendChild(canvas);
+  Object.defineProperty(document, 'elementFromPoint', { value: () => canvas, configurable: true });
+  const state = makeState({ zoom: 4, viewOffset: 0.5 });
+  const interaction = setupInteraction(canvas, state);
+  interaction.genomeLength = 1000;
+  interaction.genomeCircular = false;
+  try {
+    const packets = [
+      { deltaX: 16, deltaY: -8, phase: 1, momentumPhase: 0 },
+      { deltaX: 12, deltaY: -18, phase: 4, momentumPhase: 0 },
+      { deltaX: 10, deltaY: -14, phase: 4, momentumPhase: 0 },
+      { deltaX: 8, deltaY: -12, phase: 0, momentumPhase: 4 },
+      { deltaX: 4, deltaY: -10, phase: 0, momentumPhase: 8 },
+    ];
+    let previous = state.viewOffset;
+    for (const packet of packets) {
+      now += 16;
+      dispatchNativeWheel(document, {
+        x: 400,
+        y: 150,
+        deltaX: packet.deltaX,
+        deltaY: packet.deltaY,
+        precise: true,
+        phase: packet.phase,
+        momentumPhase: packet.momentumPhase,
+        ordinal: ++nativeOrdinal,
+      });
+      interaction.flushInteraction();
+      expect(state.viewOffset).toBeGreaterThan(previous);
+      previous = state.viewOffset;
+    }
+
+    now += 20;
+    dispatchNativeWheel(document, {
+      x: 400,
+      y: 150,
+      deltaX: 20,
+      deltaY: -10,
+      metaKey: true,
+      precise: true,
+      phase: 1,
+      momentumPhase: 0,
+      ordinal: ++nativeOrdinal,
+    });
+    interaction.flushInteraction();
+    expect(state.zoom).toBeGreaterThan(4);
+  } finally {
+    interaction.cleanup();
+    canvas.remove();
+    clock.mockRestore();
+  }
+});

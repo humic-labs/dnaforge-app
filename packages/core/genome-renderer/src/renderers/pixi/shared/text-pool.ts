@@ -85,6 +85,9 @@ export class KeyedTextPool {
       text = new Text({ text: textValue, style: this.style });
       this.container.addChild(text);
       this.pool.set(textValue, text);
+    } else {
+      this.pool.delete(textValue);
+      this.pool.set(textValue, text);
     }
     text.visible = true;
     text.scale.set(1);

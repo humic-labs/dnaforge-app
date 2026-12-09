@@ -777,4 +777,61 @@ describe('CoverageGpuAtlasLayer retained lifecycle', () => {
     );
     layer.destroy();
   });
+
+  it('updates GPU morph and overflow uniforms without rebuilding geometry or re-uploading texture', async () => {
+    const { Container } = await import('pixi.js');
+    const { CoverageGpuAtlasLayer } = await import('./coverage-gpu-atlas-layer');
+    const layer = new CoverageGpuAtlasLayer(new Container());
+    layer.syncAtlas(atlas());
+    expect(
+      layer.paint({
+        viewportStartBp: 100,
+        viewportEndBp: 150,
+        viewportWidthPx: 800,
+        viewportHeightPx: 400,
+        bandTopPx: 40,
+        bandHeightPx: 240,
+        overflowHeightPx: 36,
+        morph: 0.75,
+        rowHeightPx: 3,
+        effectiveMaxRows: 80,
+        overflowMinFill: 0.08,
+        overflowMaxFill: 0.98,
+        overflowDenominator: 5.13,
+        maxFill: 0.98,
+        cutoffDepth: 0,
+        color: 0x4a90d9,
+        allowHandoffHold: true,
+      })
+    ).toBe(true);
+    const owned = layer as unknown as {
+      shader: {
+        resources: {
+          coverageAtlasUniforms: {
+            uniforms: {
+              uMorph: number;
+              uOverflowHeightPx: number;
+              uRowHeightPx: number;
+              uEffectiveMaxRows: number;
+              uOverflowParams: Float32Array;
+            };
+          };
+        };
+      };
+    };
+    const u = owned.shader.resources.coverageAtlasUniforms.uniforms;
+    expect(u.uMorph).toBeCloseTo(0.75, 6);
+    expect(u.uOverflowHeightPx).toBe(36);
+    expect(u.uRowHeightPx).toBe(3);
+    expect(u.uEffectiveMaxRows).toBe(80);
+    expect(u.uOverflowParams[0]).toBeCloseTo(0.08, 6);
+    expect(u.uOverflowParams[1]).toBeCloseTo(0.98, 6);
+    expect(u.uOverflowParams[2]).toBeCloseTo(5.13, 6);
+    expect(layer.diagnostics()).toMatchObject({
+      active: true,
+      geometryBuildCount: 1,
+      textureResourceCreateCount: 1,
+    });
+    layer.destroy();
+  });
 });

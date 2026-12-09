@@ -870,6 +870,35 @@ export class RetainedLinearNucleotideLayer {
     );
   }
 
+  coversOrPrepared(
+    sequence: string | undefined,
+    sequenceWindow: SequenceWindow | undefined,
+    requestedRange: { readonly startBp: number; readonly endBp: number },
+    presentation?: LinearSequencePresentation
+  ): boolean {
+    if (
+      this.ownerCovers(
+        this.owners[this.activeOwnerIndex],
+        sequence,
+        sequenceWindow,
+        requestedRange,
+        presentation
+      )
+    ) {
+      return true;
+    }
+    return (
+      this.prepared &&
+      this.ownerCovers(
+        this.owners[this.preparedOwnerIndex],
+        sequence,
+        sequenceWindow,
+        requestedRange,
+        presentation
+      )
+    );
+  }
+
   baseAt(bp: number, strand: 'forward' | 'reverse'): string | undefined {
     const owner = this.owners[this.activeOwnerIndex];
     const baseIndex = bp - owner.startBp;

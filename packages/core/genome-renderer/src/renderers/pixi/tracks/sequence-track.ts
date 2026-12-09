@@ -267,7 +267,9 @@ export class SequenceTrack {
   private prepareLinearGlyphsForGpu?: LinearSequenceGlyphGpuPreparer;
   private retainedLinearNucleotideLayer: RetainedLinearNucleotideLayer | null;
 
-  private sizedStyleCache = new LruCache<string, { fwd: TextStyle; rev: TextStyle }>(SIZED_STYLE_CACHE_MAX_ENTRIES);
+  private sizedStyleCache = new LruCache<string, { fwd: TextStyle; rev: TextStyle }>(
+    SIZED_STYLE_CACHE_MAX_ENTRIES
+  );
   private nucleicAcid: NucleicAcid = 'dna';
   private complement: Readonly<Record<string, string>> = complementTable('dna');
   private theme = webglThemeForMode('light');
@@ -808,14 +810,35 @@ export class SequenceTrack {
     }
     if (!model.sequenceVisible || model.sequenceOpacity <= 0) {
       if (!model.sequenceVisible) {
-        const preparationRange = this.linearPreparationRange(sequence, sequenceWindow, model);
-        layer.prepare(
-          sequence,
-          sequenceWindow,
-          preparationRange.startBp,
-          preparationRange.endBp,
-          presentation
-        );
+        const revealPixelsPerBp = sequenceFullViewportPixelsPerBp(model.viewportWidth);
+        if (model.pixelsPerBp >= revealPixelsPerBp * 0.35) {
+          const checkSpan = Math.min(
+            Math.max(1, Math.ceil(model.viewEndBp - model.viewStartBp)),
+            Math.floor(MAX_RENDERED_BASES_PER_STRAND / 3)
+          );
+          const centerBp = Math.floor((model.viewStartBp + model.viewEndBp) / 2);
+          const halfCheck = Math.floor(checkSpan / 2);
+          let checkStart = Math.max(0, centerBp - halfCheck);
+          let checkEnd = checkStart + checkSpan;
+          const sequenceLength = sequence?.length ?? 0;
+          if (sequenceWindow) {
+            checkStart = Math.max(checkStart, sequenceWindow.startBp);
+            checkEnd = Math.min(checkEnd, sequenceWindow.startBp + sequenceWindow.bases.length);
+          } else if (sequenceLength > 0) {
+            checkEnd = Math.min(checkEnd, sequenceLength);
+          }
+          const checkRange = { startBp: checkStart, endBp: Math.max(checkStart, checkEnd) };
+          if (!layer.coversOrPrepared(sequence, sequenceWindow, checkRange, presentation)) {
+            const preparationRange = this.linearPreparationRange(sequence, sequenceWindow, model);
+            layer.prepare(
+              sequence,
+              sequenceWindow,
+              preparationRange.startBp,
+              preparationRange.endBp,
+              presentation
+            );
+          }
+        }
       }
       this.hideLinearPresentation();
       return { totalHeight: 0, preparationPending: false };
@@ -828,7 +851,7 @@ export class SequenceTrack {
       Math.max(64, model.sequenceFontSize * 8) / Math.max(model.pixelsPerBp, 0.0001)
     );
     const requestedRange = this.linearBaseRange(sequence, sequenceWindow, model, overscanBp);
-    if (!layer.covers(sequence, sequenceWindow, requestedRange, presentation)) {
+    if (!layer.coversOrPrepared(sequence, sequenceWindow, requestedRange, presentation)) {
       const preparationRange = this.linearPreparationRange(sequence, sequenceWindow, model);
       layer.prepare(
         sequence,

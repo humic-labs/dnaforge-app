@@ -165,6 +165,35 @@ describe('GenomeDataWorkerThreadSource', () => {
 
     await source.close();
   });
+
+  it('delegates buildAnnotationTrackTile to the worker thread', async () => {
+    const worker = new FakeNodeWorker();
+    const source = new GenomeDataWorkerThreadSource(worker as unknown as Worker);
+    const session = { id: 'session-1' } as never;
+    const request = {
+      trackId: 'ann-1',
+      chrom: 'chr1',
+      start: 100,
+      end: 1000,
+      zoomLevel: 1,
+    } as never;
+
+    const tile = await source.buildAnnotationTrackTile({
+      session,
+      request,
+      requestId: 'req-1',
+    });
+
+    expect(worker.messages).toContainEqual({
+      id: expect.any(Number),
+      type: 'buildAnnotationTrackTile',
+      session,
+      request,
+      requestId: 'req-1',
+    });
+    expect(tile).toMatchObject({ chrom: 'chr1', start: 100, end: 1000 });
+    await source.close();
+  });
 });
 
 class FakeNodeWorker {
@@ -195,6 +224,16 @@ class FakeNodeWorker {
     if (message.type === 'getFeatures' && this.opts.keepFeaturesOpen) return;
     if (message.type === 'getFeatures') {
       this.emit('message', { id: message.id, type: 'result', result: [] });
+    } else if (message.type === 'buildAnnotationTrackTile') {
+      this.emit('message', {
+        id: message.id,
+        type: 'result',
+        result: {
+          chrom: 'chr1',
+          start: 100,
+          end: 1000,
+        },
+      });
     }
   }
 

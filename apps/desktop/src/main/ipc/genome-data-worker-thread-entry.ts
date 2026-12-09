@@ -8,6 +8,7 @@ import type {
 } from './genome-data-worker-thread-protocol';
 import { buildOverviewAnnotationTileFromRawFeatures } from './genome-overview-tile-cache';
 import { buildAnnotationViewportTileFromRawFeatures } from './genome-viewport-tile-builder';
+import { createAnnotationViewportTile } from '../../shared/genome-annotation-tiles';
 
 preferCurrentThread('userInitiated');
 
@@ -125,6 +126,30 @@ async function handleRequest(request: GenomeDataThreadRequest): Promise<void> {
           id: request.id,
           type: 'result',
           result: payload,
+        });
+        return;
+      }
+
+      if (request.type === 'buildAnnotationTrackTile') {
+        const rawFeatures = await source.getFeatures(
+          request.request.chrom,
+          request.request.start,
+          request.request.end,
+          request.request.lod,
+          { signal: controller.signal }
+        );
+        throwIfCancelled(request.id);
+        const tile = createAnnotationViewportTile({
+          session: request.session,
+          request: request.request,
+          requestId: request.requestId,
+          features: rawFeatures,
+        });
+        throwIfCancelled(request.id);
+        post({
+          id: request.id,
+          type: 'result',
+          result: tile,
         });
         return;
       }

@@ -10,6 +10,11 @@ import type {
 } from '@waypoint/genome-data';
 import type { OverviewAnnotationTilePayload } from './genome-overview-tile-cache';
 import type { ViewportAnnotationTilePayload } from './genome-viewport-tile-builder';
+import type {
+  GenomeSessionShell,
+  GenomeTileRequest,
+  GenomeTrackTile,
+} from '../../shared/indexed-genome';
 
 export type GenomeDataThreadSearchOpts = Omit<SearchOpts, 'signal'>;
 
@@ -49,6 +54,13 @@ export type GenomeDataThreadRequest =
     }
   | {
       id: number;
+      type: 'buildAnnotationTrackTile';
+      session: GenomeSessionShell;
+      request: GenomeTileRequest;
+      requestId: string;
+    }
+  | {
+      id: number;
       type: 'getFeatureDetails';
       request: FeatureDetailsRequest;
     }
@@ -72,6 +84,7 @@ export interface GenomeDataThreadResults {
   getFeatures: GenomeFeature[];
   buildAnnotationOverview: OverviewAnnotationTilePayload;
   buildAnnotationViewportTile: ViewportAnnotationTilePayload;
+  buildAnnotationTrackTile: GenomeTrackTile;
   getFeatureDetails: FeatureDetails;
   searchSequence: SearchHit[];
 }

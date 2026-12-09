@@ -8147,4 +8147,125 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
       r.unmount(c);
     }
   });
+
+  it('re-shows a cached coverage instanced layer when zooming back out from reads into overview', () => {
+    const r = new PixiPileupTrackRenderer({ type: 'pileup-test', rowHeightPx: 4, maxRows: 40 });
+    const c = r.mount(mountArgs);
+    const coverage = {
+      startBp: 0,
+      bins: Array.from({ length: 200 }, () => 40),
+      binSize: 1000,
+      maxDepth: 40,
+      coverageRevision: 'rev-stable',
+      depthPercentiles: { p50: 40, p90: 40, p95: 40, p99: 40, max: 40 },
+      provenance: { exact: true, method: 'native-target', source: 'tile-engine' as const },
+    };
+    const data: PileupTrackData = {
+      dataAuthority: 'tile-engine',
+      coverage,
+      records: [read(10_000, 10_150, 'r1'), read(10_200, 10_350, 'r2')],
+      readSource: {
+        truncated: false,
+        windowStartBp: 0,
+        windowEndBp: 200_000,
+        sourceGenerationKey: 'gen-1',
+      },
+    };
+    try {
+      r.paint(paintArgsZoom(c, data, 0.5 / 150, { start: 0, end: 200_000 }, 800, 200));
+      const dOverview1 = r.getDiagnostics(c)!;
+      expect(dOverview1.renderedReadDensityAlpha).toBe(1);
+      expect(dOverview1.readDisplayMode).toBe('density');
+      const buildsAfterOverview = dOverview1.coverageGeometryBuildCount;
+
+      paintCommittedReadFront(
+        r,
+        paintArgsZoom(c, data, 4.0 / 150, { start: 9_500, end: 11_500 }, 800, 200)
+      );
+      const dReads = r.getDiagnostics(c)!;
+      expect(dReads.renderedReadRowsAlpha).toBe(1);
+      expect(dReads.renderedReadDensityAlpha).toBe(0);
+
+      r.paint(paintArgsZoom(c, data, 0.5 / 150, { start: 0, end: 200_000 }, 800, 200));
+      const dOverview2 = r.getDiagnostics(c)!;
+      expect(dOverview2.renderedReadDensityAlpha).toBe(1);
+      expect(dOverview2.readDisplayMode).toBe('density');
+      expect(dOverview2.coverageGeometryBuildCount).toBe(buildsAfterOverview);
+    } finally {
+      r.unmount(c);
+    }
+  });
+
+  it('keeps finer covering exact coverage instead of downgrading to a coarser GPU atlas on handoff-hold', () => {
+    const atlas = buildCoverageGpuAtlas({
+      sourceIdentity: 'bam-source',
+      assemblyFingerprint: 'chr11-assembly',
+      statistic: 'fixed-base-peak-mean-v1',
+      payloadRevision: 'rev-atlas',
+      assemblyEndBp: CHROM.length,
+      baseBinSizeBp: 32_768,
+      depthPercentiles: { p50: 30, p90: 40, p95: 45, p99: 50, max: 100 },
+      layers: [
+        {
+          chrom: CHROM.id,
+          globalStartBp: 0,
+          globalEndBp: CHROM.length,
+          binSizeBp: 32_768,
+          bins: new Float32Array(Math.ceil(CHROM.length / 32_768)).fill(30),
+        },
+      ],
+    });
+    const r = new PixiPileupTrackRenderer({ type: 'pileup-test', rowHeightPx: 4, maxRows: 40 });
+    const c = r.mount(mountArgs);
+    const fineCoverage = {
+      startBp: 0,
+      bins: Array.from({ length: 400 }, () => 35),
+      binSize: 512,
+      maxDepth: 35,
+      coverageRevision: 'fine-512',
+      depthPercentiles: { p50: 35, p90: 35, p95: 35, p99: 35, max: 35 },
+      provenance: { exact: true, method: 'native-target', source: 'tile-engine' as const },
+    };
+    try {
+      r.paint(
+        paintArgsZoom(
+          c,
+          {
+            dataAuthority: 'tile-engine',
+            coverage: fineCoverage,
+            coverageGpuAtlas: atlas,
+            coverageGpuAtlasPresentation: 'handoff-hold',
+            records: [],
+          },
+          0.9 / 150,
+          { start: 10_000, end: 150_000 },
+          800,
+          200
+        )
+      );
+      expect(r.getDiagnostics(c)?.coverageGpuAtlasActive).toBe(false);
+      expect(r.getDiagnostics(c)?.renderedReadDensityAlpha).toBe(1);
+
+      r.paint(
+        paintArgsZoom(
+          c,
+          {
+            dataAuthority: 'tile-engine',
+            coverage: fineCoverage,
+            coverageGpuAtlas: atlas,
+            coverageGpuAtlasPresentation: 'handoff-hold',
+            records: [],
+          },
+          0.9 / 150,
+          { start: 500_000, end: 640_000 },
+          800,
+          200
+        )
+      );
+      expect(r.getDiagnostics(c)?.coverageGpuAtlasActive).toBe(true);
+      expect(r.getDiagnostics(c)?.renderedReadDensityAlpha).toBe(1);
+    } finally {
+      r.unmount(c);
+    }
+  });
 });

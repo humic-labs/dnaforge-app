@@ -498,6 +498,9 @@ type GenomeDataSourceHandle = GenomeDataSource & {
   buildAnnotationOverview(
     input: Parameters<GenomeDataWorkerThreadSource['buildAnnotationOverview']>[0]
   ): ReturnType<GenomeDataWorkerThreadSource['buildAnnotationOverview']>;
+  buildAnnotationTrackTile?: (
+    input: Parameters<GenomeDataWorkerThreadSource['buildAnnotationTrackTile']>[0]
+  ) => ReturnType<GenomeDataWorkerThreadSource['buildAnnotationTrackTile']>;
   getSequence(
     chrom: string,
     start: number,
@@ -2529,27 +2532,42 @@ async function getAnnotationTrackTile(input: {
   await assertManifestFilesPresent(manifest, ['fastaPath', 'faiPath', 'gffPath', 'tbiPath']);
   input.onMilestone?.('after-manifest-files');
   throwIfRequestCancelled(input.signal);
-  const features = await withSource(
+  const tileOrFeatures = await withSource(
     manifest,
-    (source) => {
+    async (source) => {
       input.onMilestone?.('after-source');
-      return source.getFeatures(
+      if (typeof source.buildAnnotationTrackTile === 'function') {
+        const tile = await source.buildAnnotationTrackTile({
+          session: input.session,
+          request: input.request,
+          requestId: input.requestId,
+          signal: input.signal,
+          physicalLifecycle: input.physicalLifecycle,
+        });
+        return { kind: 'tile' as const, tile };
+      }
+      const features = await source.getFeatures(
         input.request.chrom,
         input.request.start,
         input.request.end,
         input.request.lod,
         { signal: input.signal, physicalLifecycle: input.physicalLifecycle }
       );
+      return { kind: 'features' as const, features };
     },
     input.signal
   );
   input.onMilestone?.('after-source-getFeatures');
   throwIfRequestCancelled(input.signal);
+  if (tileOrFeatures.kind === 'tile') {
+    input.onMilestone?.('after-estimate-bytes');
+    return tileOrFeatures.tile;
+  }
   return createAnnotationViewportTile({
     session: input.session,
     request: input.request,
     requestId: input.requestId,
-    features,
+    features: tileOrFeatures.features,
     onMilestone: input.onMilestone,
   });
 }

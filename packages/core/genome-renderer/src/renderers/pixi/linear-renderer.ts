@@ -660,6 +660,7 @@ function unifiedLayoutCacheMatches(
 interface RetainedRulerTickTopology {
   readonly genome: Genome;
   readonly formatter: Genome['formatRulerLabel'];
+  readonly backboneSegments: RenderState['backboneSegments'];
   readonly step: number;
   readonly firstBp: number;
   readonly lastBp: number;
@@ -1450,7 +1451,12 @@ export class PixiLinearRenderer {
     this.rulerLayer.addChild(this.rulerTickLayer);
     this.rulerTextPool = new KeyedTextPool(
       this.rulerLayer,
-      new TextStyle({ fontSize: RULER_FONT_SIZE, fill: RULER_COLOR, fontFamily: LABEL_FONT_FAMILY })
+      new TextStyle({
+        fontSize: RULER_FONT_SIZE,
+        fill: RULER_COLOR,
+        fontFamily: LABEL_FONT_FAMILY,
+      }),
+      256
     );
 
     this.annotationOverlay.setRenderer(app.renderer ?? null);
@@ -3103,14 +3109,21 @@ export class PixiLinearRenderer {
     const firstBp = Math.ceil(boundedStartBp / step) * step;
     const lastBp = Math.floor(boundedEndBp / step) * step;
     const hasScaffolds = state.backboneSegments?.some((segment) => segment.scaffold);
-    let topology = hasScaffolds ? null : this.rulerTickTopology;
+    const cacheFirstBp = hasScaffolds
+      ? Math.max(0, Math.floor(boundedStartBp / step) * step)
+      : firstBp;
+    const cacheLastBp = hasScaffolds
+      ? Math.min(this.genome.length, Math.ceil(boundedEndBp / step) * step)
+      : lastBp;
+    let topology = this.rulerTickTopology;
     if (
       topology === null ||
       topology.genome !== this.genome ||
       topology.formatter !== this.genome.formatRulerLabel ||
+      topology.backboneSegments !== state.backboneSegments ||
       topology.step !== step ||
-      topology.firstBp !== firstBp ||
-      topology.lastBp !== lastBp
+      topology.firstBp !== cacheFirstBp ||
+      topology.lastBp !== cacheLastBp
     ) {
       this.rulerTextPool.reset();
       const tickBps: number[] = [];
@@ -3130,8 +3143,8 @@ export class PixiLinearRenderer {
           this.genome.length,
           state.backboneSegments!,
           step,
-          boundedStartBp,
-          boundedEndBp
+          cacheFirstBp,
+          cacheLastBp
         )) {
           appendTick(tick.position, tick.label);
         }
@@ -3142,9 +3155,10 @@ export class PixiLinearRenderer {
       topology = {
         genome: this.genome,
         formatter: this.genome.formatRulerLabel,
+        backboneSegments: state.backboneSegments,
         step,
-        firstBp,
-        lastBp,
+        firstBp: cacheFirstBp,
+        lastBp: cacheLastBp,
         tickBps,
         labels,
       };
@@ -3669,22 +3683,9 @@ export class PixiLinearRenderer {
     if (current === next) return;
     if (next) this.pileupAlternateColumnsByTrack.set(trackId, next);
     else this.pileupAlternateColumnsByTrack.delete(trackId);
-    this.rebuildPileupGlobalGuideColumns();
   }
 
   private rebuildPileupGlobalGuideColumns(): void {
-    const strongestByPosition = new Map<number, PileupAlternateColumn>();
-    for (const [trackId, columns] of this.pileupAlternateColumnsByTrack) {
-      if (this.trackInstancesById.get(trackId)?.visible !== true) continue;
-      for (const column of columns) {
-        const current = strongestByPosition.get(column.pos);
-        if (!current || column.weightedFraction > current.weightedFraction) {
-          strongestByPosition.set(column.pos, column);
-        }
-      }
-    }
-    this.pileupGlobalGuideColumns = [...strongestByPosition.values()].sort(
-      (left, right) => left.pos - right.pos
-    );
+    this.pileupGlobalGuideColumns = [];
   }
 }

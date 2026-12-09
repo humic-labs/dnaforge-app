@@ -7084,4 +7084,29 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
       driver.dispose();
     }
   });
+
+  it('never emits a stale coverage memo missing the viewport when panning across read bands', async () => {
+    const feeds: TileEngineFeed[] = [];
+    const driver = createTestDriver({
+      onFeed: (feed) => feeds.push(feed),
+      transport: fakeTransport(),
+    });
+    try {
+      const firstView = { start: 32_768, end: 49_152 };
+      const firstFeed = await feedFor(driver, feeds, firstView, 1600, 1600);
+      expect(firstFeed?.ownerPresentation).toEqual({ kind: 'reads' });
+
+      const pannedView = { start: 320_000, end: 336_384 };
+      const pannedFeed = await feedFor(driver, feeds, pannedView, 1600, 1600);
+      expect(pannedFeed?.ownerPresentation).toEqual({ kind: 'reads' });
+      if (pannedFeed?.coverage) {
+        const covStart = pannedFeed.coverage.startBp ?? 0;
+        const covEnd = covStart + pannedFeed.coverage.bins.length * pannedFeed.coverage.binSize;
+        expect(covStart).toBeLessThanOrEqual(pannedView.start);
+        expect(covEnd).toBeGreaterThanOrEqual(pannedView.end);
+      }
+    } finally {
+      driver.dispose();
+    }
+  });
 });

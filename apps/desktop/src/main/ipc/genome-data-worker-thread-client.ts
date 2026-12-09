@@ -13,6 +13,11 @@ import type {
 import type { OverviewAnnotationTilePayload } from './genome-overview-tile-cache';
 import type { ViewportAnnotationTilePayload } from './genome-viewport-tile-builder';
 import type {
+  GenomeSessionShell,
+  GenomeTileRequest,
+  GenomeTrackTile,
+} from '../../shared/indexed-genome';
+import type {
   GenomeDataThreadRequest,
   GenomeDataThreadResponse,
   GenomeDataThreadSearchOpts,
@@ -167,6 +172,25 @@ export class GenomeDataWorkerThreadSource implements GenomeDataSource {
       },
       { signal: input.signal, physicalLifecycle: input.physicalLifecycle }
     ) as Promise<ViewportAnnotationTilePayload>;
+  }
+
+  buildAnnotationTrackTile(input: {
+    session: GenomeSessionShell;
+    request: GenomeTileRequest;
+    requestId: string;
+    signal?: AbortSignal;
+    physicalLifecycle?: GenomeDataWorkerPhysicalRequestLifecycle;
+  }): Promise<GenomeTrackTile> {
+    return this.request(
+      {
+        id: this.allocId(),
+        type: 'buildAnnotationTrackTile',
+        session: input.session,
+        request: input.request,
+        requestId: input.requestId,
+      },
+      { signal: input.signal, physicalLifecycle: input.physicalLifecycle }
+    ) as Promise<GenomeTrackTile>;
   }
 
   getFeatureDetails(

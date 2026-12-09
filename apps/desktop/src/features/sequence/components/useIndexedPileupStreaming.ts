@@ -2687,8 +2687,8 @@ function shouldCommitTileEnginePlanImmediately(
   if (
     nextLevel != null &&
     previousLevel != null &&
-    nextLevel <= TILE_ENGINE_CRITICAL_FINE_COMMIT_LEVEL &&
-    nextLevel < previousLevel
+    previousLevel > TILE_ENGINE_CRITICAL_FINE_COMMIT_LEVEL &&
+    nextLevel <= TILE_ENGINE_CRITICAL_FINE_COMMIT_LEVEL
   ) {
     return true;
   }

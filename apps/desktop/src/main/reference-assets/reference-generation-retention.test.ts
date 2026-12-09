@@ -487,6 +487,36 @@ describe('superseded reference generations', () => {
       await rm(root, { recursive: true, force: true });
     }
   });
+
+  it('skips acquiring the writer lock when every generation on disk is already protected', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'reference-retention-skip-lock-'));
+    const current = 'f'.repeat(64);
+    let lockCalls = 0;
+    const retention = new ReferenceGenerationRetention({
+      cacheRoot: root,
+      publicationRoots: [root],
+      catalogIds: ['grch38'],
+      sessionPaths: () => [],
+      acquireWriterLease: async () => {
+        lockCalls += 1;
+        return {
+          assertOwned: async () => {},
+          commitPointer: async () => {},
+          acceptReconciledCommit: async () => {},
+          release: async () => {},
+        };
+      },
+    });
+    try {
+      await writeCurrent(root, current);
+      await retention.setRendererVersions(1, []);
+      expect(await retention.collect()).toEqual([]);
+      expect(lockCalls).toBe(0);
+    } finally {
+      await retention.stop();
+      await rm(root, { recursive: true, force: true });
+    }
+  });
 });
 
 function publication(publicationId: string) {

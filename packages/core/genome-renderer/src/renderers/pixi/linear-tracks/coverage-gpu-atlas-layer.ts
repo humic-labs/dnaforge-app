@@ -66,12 +66,15 @@ function shaderProgramName(shader: Shader | null): string | null {
 export const COVERAGE_GPU_ATLAS_VERTEX_SHADER = `
 precision highp float;
 attribute vec2 aPosition;
-attribute vec4 aChromosome; // global start/end, base bin count, first mip row
+attribute vec4 aChromosome;
 uniform vec2 uViewportSize;
 uniform vec2 uViewBpRange;
 uniform float uBandTopPx;
 uniform float uBandHeightPx;
+uniform float uOverflowHeightPx;
+uniform float uMorph;
 varying float vBandY;
+varying float vBandPx;
 varying vec4 vChromosome;
 varying float vGenomeBp;
 varying float vScreenX;
@@ -80,10 +83,13 @@ void main() {
   float span = max(1.0, uViewBpRange.y - uViewBpRange.x);
   float bp = mix(aChromosome.x, aChromosome.y, aPosition.x);
   float screenX = ((bp - uViewBpRange.x) / span) * viewport.x;
-  float screenY = uBandTopPx + aPosition.y * uBandHeightPx;
+  float totalHeightPx = uBandHeightPx + (uMorph > 0.0 ? uOverflowHeightPx : 0.0);
+  float bandPx = aPosition.y * totalHeightPx;
+  float screenY = uMorph > 0.0 ? uBandTopPx + bandPx : uBandTopPx + aPosition.y * uBandHeightPx;
   vec2 clip = vec2((screenX / viewport.x) * 2.0 - 1.0, 1.0 - (screenY / viewport.y) * 2.0);
   gl_Position = vec4(clip, 0.0, 1.0);
   vBandY = aPosition.y;
+  vBandPx = bandPx;
   vChromosome = aChromosome;
   vGenomeBp = bp;
   vScreenX = screenX;
@@ -97,16 +103,22 @@ uniform vec2 uViewportSize;
 uniform vec2 uAtlasSize;
 uniform vec2 uViewBpRange;
 uniform float uBaseBinSizeBp;
-uniform vec4 uDepthScale; // p50, p95, p99, max
+uniform vec4 uDepthScale;
 uniform float uCutoffDepth;
 uniform float uMaxFill;
 uniform float uBandHeightPx;
+uniform float uOverflowHeightPx;
+uniform float uMorph;
+uniform float uRowHeightPx;
+uniform float uEffectiveMaxRows;
+uniform vec4 uOverflowParams;
 uniform float uCoverageResolution;
 uniform vec3 uCoverageColor;
 uniform float uAlpha;
 uniform float uHorizontalExcludeActive;
 uniform vec2 uHorizontalExcludePx;
 varying float vBandY;
+varying float vBandPx;
 varying vec4 vChromosome;
 varying float vGenomeBp;
 varying float vScreenX;
@@ -180,10 +192,20 @@ void main() {
       fill = uMaxFill * clamp(0.55 + 0.45 * t, 0.0, 1.0);
     }
   }
-  // Analytic one-framebuffer-pixel coverage at the silhouette boundary.
-  // A binary discard here quantizes a smoothly panning height field to whole
-  // rows and makes the top edge visibly vibrate. Interior pixels remain exact.
-  float edgeDistancePx = (fill - vBandY) * uBandHeightPx * uCoverageResolution;
+  float edgeDistancePx;
+  if (uMorph > 0.0) {
+    float overviewHeightPx = fill * uBandHeightPx;
+    float visibleHeightPx = min(uBandHeightPx, min(depth, uEffectiveMaxRows) * uRowHeightPx);
+    float hiddenDepth = max(0.0, depth - uEffectiveMaxRows);
+    float overflowFill = hiddenDepth > 0.0 && uOverflowHeightPx > 0.0
+      ? clamp(log(1.0 + hiddenDepth) / max(1.0, uOverflowParams.z), uOverflowParams.x, uOverflowParams.y)
+      : 0.0;
+    float expandedHeightPx = visibleHeightPx + overflowFill * uOverflowHeightPx;
+    float targetHeightPx = mix(overviewHeightPx, expandedHeightPx, uMorph);
+    edgeDistancePx = (targetHeightPx - vBandPx) * uCoverageResolution;
+  } else {
+    edgeDistancePx = (fill - vBandY) * uBandHeightPx * uCoverageResolution;
+  }
   float edgeCoverage = clamp(edgeDistancePx + 0.5, 0.0, 1.0);
   if (edgeCoverage <= 0.0) discard;
   float edgeAlpha = uAlpha * edgeCoverage;
@@ -195,6 +217,11 @@ type AtlasUniforms = {
   uViewportSize: Float32Array;
   uBandTopPx: number;
   uBandHeightPx: number;
+  uOverflowHeightPx: number;
+  uMorph: number;
+  uRowHeightPx: number;
+  uEffectiveMaxRows: number;
+  uOverflowParams: Float32Array;
   uAtlasSize: Float32Array;
   uViewBpRange: Float32Array;
   uBaseBinSizeBp: number;
@@ -215,6 +242,13 @@ export interface CoverageGpuAtlasLayerPaint {
   readonly viewportHeightPx: number;
   readonly bandTopPx: number;
   readonly bandHeightPx: number;
+  readonly overflowHeightPx?: number;
+  readonly morph?: number;
+  readonly rowHeightPx?: number;
+  readonly effectiveMaxRows?: number;
+  readonly overflowMinFill?: number;
+  readonly overflowMaxFill?: number;
+  readonly overflowDenominator?: number;
   readonly maxFill: number;
   readonly cutoffDepth: number;
   readonly color: number;
@@ -341,6 +375,7 @@ export class CoverageGpuAtlasLayer {
       this.horizontalExclusion?.[0] ?? 0,
       this.horizontalExclusion?.[1] ?? 0,
     ]);
+    const overflowParams = new Float32Array([0.08, 0.98, 1, 0]);
     const shader = new Shader({
       glProgram: coverageGpuAtlasGlProgram(),
       resources: {
@@ -349,6 +384,11 @@ export class CoverageGpuAtlasLayer {
           uViewportSize: { value: viewport, type: 'vec2<f32>' },
           uBandTopPx: { value: 0, type: 'f32' },
           uBandHeightPx: { value: 1, type: 'f32' },
+          uOverflowHeightPx: { value: 0, type: 'f32' },
+          uMorph: { value: 0, type: 'f32' },
+          uRowHeightPx: { value: 3, type: 'f32' },
+          uEffectiveMaxRows: { value: 1, type: 'f32' },
+          uOverflowParams: { value: overflowParams, type: 'vec4<f32>' },
           uAtlasSize: { value: atlasSize, type: 'vec2<f32>' },
           uViewBpRange: { value: view, type: 'vec2<f32>' },
           uBaseBinSizeBp: { value: atlas.baseBinSizeBp, type: 'f32' },
@@ -404,6 +444,14 @@ export class CoverageGpuAtlasLayer {
     u.uViewBpRange[1] = input.viewportEndBp;
     u.uBandTopPx = input.bandTopPx;
     u.uBandHeightPx = input.bandHeightPx;
+    u.uOverflowHeightPx = Math.max(0, input.overflowHeightPx ?? 0);
+    u.uMorph = Math.max(0, Math.min(1, input.morph ?? 0));
+    u.uRowHeightPx = Math.max(1, input.rowHeightPx ?? 3);
+    u.uEffectiveMaxRows = Math.max(1, input.effectiveMaxRows ?? 1);
+    u.uOverflowParams[0] = input.overflowMinFill ?? 0.08;
+    u.uOverflowParams[1] = input.overflowMaxFill ?? 0.98;
+    u.uOverflowParams[2] = Math.max(1, input.overflowDenominator ?? 1);
+    u.uOverflowParams[3] = 0;
     u.uCutoffDepth = input.cutoffDepth;
     u.uMaxFill = Math.max(0, Math.min(1, input.maxFill));
     u.uCoverageResolution =
