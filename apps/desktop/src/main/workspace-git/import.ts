@@ -244,7 +244,6 @@ export async function importIntoManagedWorkspaceRepo(
 
   await mkdir(repoPath, { recursive: true });
   const copyResult = await copyTree(originPath, repoPath, {
-    rootPath: originPath,
     largeFileThresholdBytes,
     largeFilePolicy,
     onProgress: deps.onProgress,
@@ -776,7 +775,6 @@ export async function importFolderIntoWorkspaceRoot(
 
   await mkdir(destDir, { recursive: true });
   await copyTree(realSource, destDir, {
-    rootPath: realSource,
     largeFileThresholdBytes: LARGE_MANAGED_IMPORT_FILE_THRESHOLD_BYTES,
     largeFilePolicy: 'copy',
   });
