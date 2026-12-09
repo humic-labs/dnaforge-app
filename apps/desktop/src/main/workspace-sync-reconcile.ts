@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { enclosingPackage, groupBy } from '../shared/workspace-package-folders';
 
 import {
   decodeBundleFileContent,
@@ -304,6 +305,7 @@ export function groupBundleResources(
   }
   roots.sort((a, b) => b.root.length - a.root.length);
 
+  const byRoot = new Map(roots.map((entry) => [entry.root, entry]));
   const identities = new Map<string, string>();
   for (const entry of roots) {
     const existing = identities.get(entry.id);
@@ -313,35 +315,17 @@ export function groupBundleResources(
       );
     }
     identities.set(entry.id, entry.root);
-    const nested = roots.find(
-      (other) =>
-        other !== entry && (entry.root === other.root || entry.root.startsWith(`${other.root}/`))
-    );
+    const nested = byRoot.get(entry.root) === entry ? enclosingPackage(entry.root, byRoot) : entry;
     if (nested) {
       throw new Error(`Overlapping package authorities: ${nested.root}, ${entry.root}.`);
     }
   }
 
-  const grouped = new Map<string, WorkspaceSyncFile[]>();
-  const rootByKey = new Map<string, (typeof roots)[number]>();
-  for (const entry of roots) rootByKey.set(entry.root, entry);
-
-  const loose: WorkspaceSyncFile[] = [];
-  for (const file of bundle.files) {
-    const owner = roots.find((entry) => file.relativePath.startsWith(`${entry.root}/`));
-    if (!owner) {
-      loose.push(file);
-      continue;
-    }
-    const members = grouped.get(owner.root) ?? [];
-    members.push(file);
-    grouped.set(owner.root, members);
-  }
-
-  for (const [root, files] of grouped) {
-    const entry = rootByKey.get(root);
+  const grouped = groupBy(bundle.files, (file) => enclosingPackage(file.relativePath, byRoot));
+  for (const [entry, files] of grouped) {
     if (!entry) continue;
-    const sorted = [...files].sort((a, b) => a.relativePath.localeCompare(b.relativePath));
+    const root = entry.root;
+    const sorted = files.sort((a, b) => a.relativePath.localeCompare(b.relativePath));
     const resource: ReconcileResource = {
       id: entry.id,
       kind: entry.kind,
@@ -352,7 +336,7 @@ export function groupBundleResources(
     };
     resources.set(resource.id, resource);
   }
-  for (const file of loose) {
+  for (const file of grouped.get(undefined) ?? []) {
     const resource: ReconcileResource = {
       id: `file:${file.relativePath}`,
       kind: 'file',
