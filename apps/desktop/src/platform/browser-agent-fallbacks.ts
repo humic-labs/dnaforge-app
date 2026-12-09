@@ -55,8 +55,6 @@ export function createBrowserAgentFallbacks(
       saveSkill: async () => unavailable(managedSkills),
       importSkill: async () => unavailable(managedSkills),
       setSkillEnabled: async () => unavailable(managedSkills),
-      setProviderSkillEnabled: async () =>
-        unavailable('CLI skill policies are not available in the browser mock.'),
       listSkillPacks: async () => [],
       browseSkillPack: async () => unavailable(skillCatalog),
       reviewCatalogSkill: async () => unavailable(skillCatalog),

@@ -151,7 +151,7 @@ describe('AgentActionsPalette', () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 
-  it('keeps automatically selected skills out of per-turn action filters', async () => {
+  it('keeps automatically selected skills out of per-turn actions and omits dead filter pills', async () => {
     render(
       <AgentActionsPalette
         open
@@ -165,12 +165,12 @@ describe('AgentActionsPalette', () => {
     await screen.findByText('/review');
     expect(screen.getByText('Claude Code')).toBeInTheDocument();
     expect(screen.getByText('3 discovered actions')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('Search actions…')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Skills/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Commands/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Plugins/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Memory/ })).not.toBeInTheDocument();
     expect(screen.queryByText('tdd')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Commands 1' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Commands 1' }));
-
-    expect(screen.getByText('/review')).toBeInTheDocument();
     expect(discover).toHaveBeenCalledOnce();
   });
 

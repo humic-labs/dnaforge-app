@@ -30,8 +30,6 @@ vi.mock('../../agent-capabilities/runtime-service', async (importOriginal) => {
     ...actual,
     resolveRuntimeAutomaticSkillInstructions: vi.fn(async () => ({
       additionalInstructions: null,
-      enabledNativeSkillIds: [],
-      disabledNativeSkillIds: [],
       portableSkills: [],
     })),
   };
@@ -505,8 +503,6 @@ describe('AgentSessionManager', () => {
         'Available DNAForge skills: primer-review at /skills/primer-review/SKILL.md';
       const resolveAutomaticSkillInstructions = vi.fn(async () => ({
         additionalInstructions: automaticInstructions,
-        enabledNativeSkillIds: ['native-primer-review'],
-        disabledNativeSkillIds: ['native-old-review'],
         portableSkills: [
           { name: 'primer-review', sourcePath: '/app/skills/primer-review/SKILL.md' },
         ],
@@ -514,8 +510,6 @@ describe('AgentSessionManager', () => {
       const query = vi.fn(async (_prompt: string, options: QueryOptions) => {
         expect(options.additionalAgentInstructions).toBeUndefined();
         expect(options.runtimeAgentInstructions).toContain(automaticInstructions);
-        expect(options.enabledNativeSkillIds).toEqual(['native-primer-review']);
-        expect(options.disabledNativeSkillIds).toEqual(['native-old-review']);
         expect(options.portableSkills).toEqual([
           { name: 'primer-review', sourcePath: '/app/skills/primer-review/SKILL.md' },
         ]);
@@ -1845,8 +1839,6 @@ describe('AgentSessionManager', () => {
       releaseChannel: 'development',
       resolveAutomaticSkillInstructions: async () => ({
         additionalInstructions: '',
-        enabledNativeSkillIds: [],
-        disabledNativeSkillIds: [],
         portableSkills: [],
       }),
       describeCapabilities: async (provider) => capability(provider),

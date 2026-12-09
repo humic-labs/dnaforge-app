@@ -33,10 +33,7 @@ import { getDb } from '../ipc/database';
 import { forkConversation as forkConversationInDb } from '../agent-session/session-control';
 import { getRuntimeAgentCapabilityService } from './runtime-service';
 import { getRuntimeAgentCapabilityResources } from './runtime-service';
-import type {
-  AgentCapabilityInspectionContextResult,
-  AgentCapabilitySelectionContextResult,
-} from './service';
+import type { AgentCapabilitySelectionContextResult } from './service';
 import { agentCapabilitiesContract } from '../../shared/ipc/agent-capabilities.contract';
 
 interface AgentCapabilityIpcService {
@@ -47,7 +44,6 @@ interface AgentCapabilityIpcService {
   }): Promise<AgentCapabilitySnapshot>;
   resolve(selection: AgentCapabilitySelection): AgentCapabilitySelectionResult;
   resolveContext?(selection: AgentCapabilitySelection): AgentCapabilitySelectionContextResult;
-  inspectContext?(selection: AgentCapabilitySelection): AgentCapabilityInspectionContextResult;
   inspectSkill?(selection: AgentCapabilitySelection): Promise<AgentSkillInspectionResult>;
   invalidate?(provider?: AgentTransport): void;
 }
@@ -68,25 +64,6 @@ interface AgentExtensionIpcStore {
     input: AgentManagedSkillEnabledRequest,
     observation?: SkillMutationObservationContext | null
   ): Promise<AgentManagedSkill>;
-  setProviderSkillPolicy(
-    input: {
-      provider: AgentTransport;
-      nativeId: string;
-      scope: 'global' | 'workspace';
-      workspacePath: string | null;
-      enabled: boolean;
-    },
-    observation?: SkillMutationObservationContext | null
-  ): Promise<unknown>;
-  removeProviderSkillPolicy(
-    input: {
-      provider: AgentTransport;
-      nativeId: string;
-      scope: 'global' | 'workspace';
-      workspacePath: string | null;
-    },
-    observation?: SkillMutationObservationContext | null
-  ): Promise<void>;
   removeSkill(id: string, observation?: SkillMutationObservationContext | null): Promise<void>;
 }
 
@@ -408,83 +385,6 @@ export function registerAgentCapabilityHandlers(
           ? store.setSkillEnabled(input, observation)
           : store.setSkillEnabled(input));
         service.invalidate?.();
-        reportSkillOwnerReturn(observation, observationAction, 'accepted', observationContext);
-        return { ok: true };
-      } catch (error) {
-        reportSkillOwnerReturn(observation, observationAction, 'failed', observationContext);
-        return mutationError(error);
-      }
-    },
-    setProviderSkillEnabled: async (_event, value: unknown) => {
-      const observation = captureSkillObservation();
-      let observationAction: 'unknown' | 'enable' | 'disable' | 'inherit' = 'unknown';
-      let observationContext: ReturnType<typeof skillRequestObservationContext> = {};
-      try {
-        if (!value || typeof value !== 'object' || Array.isArray(value)) {
-          throw new Error('Invalid provider skill state.');
-        }
-        const request = value as Record<string, unknown>;
-        const selection = parseSelection(request.selection);
-        if (request.inheritGlobal !== undefined && typeof request.inheritGlobal !== 'boolean') {
-          throw new Error('Invalid provider skill inheritance state.');
-        }
-        const inheritGlobal = request.inheritGlobal === true;
-        const enabled = inheritGlobal ? undefined : request.enabled;
-        if (!inheritGlobal && typeof enabled !== 'boolean') {
-          throw new Error('Invalid provider skill state.');
-        }
-        if (request.scope !== 'global' && request.scope !== 'workspace') {
-          throw new Error('Invalid provider skill policy scope.');
-        }
-        if (inheritGlobal && request.scope !== 'workspace') {
-          throw new Error('Only a workspace skill policy can inherit the everywhere setting.');
-        }
-        const workspacePath =
-          request.scope === 'workspace' && typeof request.workspacePath === 'string'
-            ? await assertWorkspacePath(request.workspacePath)
-            : null;
-        if (request.scope === 'workspace' && !workspacePath) {
-          throw new Error('Choose a workspace before changing a workspace skill policy.');
-        }
-        const resolved = service.inspectContext?.(selection);
-        if (
-          !resolved?.ok ||
-          resolved.control.kind !== 'skill' ||
-          resolved.control.provider !== selection.provider ||
-          resolved.control.source?.startsWith('dnaforge-skill:')
-        ) {
-          throw new Error('The selected CLI skill is stale or invalid.');
-        }
-        observationAction = inheritGlobal ? 'inherit' : enabled ? 'enable' : 'disable';
-        observationContext = {
-          host: selection.provider,
-          scope: request.scope,
-          source: 'provider_native',
-        };
-        const store = options.extensionStore ?? getRuntimeAgentCapabilityResources().extensionStore;
-        if (inheritGlobal) {
-          const input = {
-            provider: selection.provider,
-            nativeId: resolved.control.nativeId,
-            scope: 'workspace' as const,
-            workspacePath,
-          };
-          await (observation
-            ? store.removeProviderSkillPolicy(input, observation)
-            : store.removeProviderSkillPolicy(input));
-        } else {
-          const input: Parameters<AgentExtensionIpcStore['setProviderSkillPolicy']>[0] = {
-            provider: selection.provider,
-            nativeId: resolved.control.nativeId,
-            enabled: enabled as boolean,
-            scope: request.scope,
-            workspacePath,
-          };
-          await (observation
-            ? store.setProviderSkillPolicy(input, observation)
-            : store.setProviderSkillPolicy(input));
-        }
-        service.invalidate?.(selection.provider);
         reportSkillOwnerReturn(observation, observationAction, 'accepted', observationContext);
         return { ok: true };
       } catch (error) {

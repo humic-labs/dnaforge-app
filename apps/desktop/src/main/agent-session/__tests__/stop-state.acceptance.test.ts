@@ -91,8 +91,6 @@ function manager(
     describeCapabilities: async () => capabilities,
     resolveAutomaticSkillInstructions: async () => ({
       additionalInstructions: null,
-      enabledNativeSkillIds: [],
-      disabledNativeSkillIds: [],
       portableSkills: [],
     }),
     cancelRendererToolCallsForTurn: () => 0,

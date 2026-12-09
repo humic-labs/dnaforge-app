@@ -162,8 +162,6 @@ export interface AgentSessionManagerDependencies {
     workspacePath: string | null;
   }) => Promise<{
     additionalInstructions: string | null;
-    enabledNativeSkillIds: string[];
-    disabledNativeSkillIds: string[];
     portableSkills?: Array<{ name: string; sourcePath: string }>;
   }>;
   resolveAttachmentText?: (attachments: readonly AgentAttachmentManifest[]) => Promise<string>;
@@ -662,8 +660,6 @@ export class AgentSessionManager {
         const automaticSkillInstructions = molecularTrialAuthor
           ? {
               additionalInstructions: null,
-              enabledNativeSkillIds: [],
-              disabledNativeSkillIds: [],
               portableSkills: [],
             }
           : await this.resolveAutomaticSkillInstructions({
@@ -848,8 +844,6 @@ export class AgentSessionManager {
         ]
           .filter((value): value is string => Boolean(value))
           .join('\n\n') || undefined,
-      enabledNativeSkillIds: automaticSkillInstructions.enabledNativeSkillIds,
-      disabledNativeSkillIds: automaticSkillInstructions.disabledNativeSkillIds,
       portableSkills: automaticSkillInstructions.portableSkills ?? [],
       model: request.model ?? null,
       modelReasoningEffort: request.modelReasoningEffort ?? null,

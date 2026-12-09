@@ -55,8 +55,6 @@ function capability(provider: AgentProvider): ProviderCapabilityReport {
 function emptyAutomaticSkillLookup() {
   return vi.fn(async () => ({
     additionalInstructions: null,
-    enabledNativeSkillIds: [],
-    disabledNativeSkillIds: [],
     portableSkills: [],
   }));
 }

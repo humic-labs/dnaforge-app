@@ -152,8 +152,6 @@ describe('agent capability IPC', () => {
       importSkill: vi.fn(async (request) => ({ ...request, id: 'skill-1' })),
       saveSkill: vi.fn(async (request) => ({ ...request, id: 'skill-2' })),
       setSkillEnabled: vi.fn(async (request) => request),
-      setProviderSkillPolicy: vi.fn(async (request) => ({ ...request, id: 'policy-1' })),
-      removeProviderSkillPolicy: vi.fn(),
       removeSkill: vi.fn(async () => undefined),
     };
     const assertWorkspacePath = vi.fn(async (path: string) => `/allowed${path}`);
@@ -266,84 +264,5 @@ describe('agent capability IPC', () => {
       workspacePath: '/canonical/workspace',
     });
     expect(invalidate).toHaveBeenCalledOnce();
-  });
-
-  it('stores a DNAForge-only enable policy after revalidating a native skill selection', async () => {
-    const setProviderSkillPolicy = vi.fn(async (request) => ({ ...request, id: 'policy-1' }));
-    const removeProviderSkillPolicy = vi.fn(async () => undefined);
-    const invalidate = vi.fn();
-    registerAgentCapabilityHandlers({
-      service: {
-        discover: vi.fn(),
-        resolve: vi.fn(),
-        invalidate,
-        inspectContext: vi.fn(() => ({
-          ok: true,
-          snapshot: {},
-          control: {
-            kind: 'skill',
-            nativeId: 'native-primer-review',
-            provider: 'codex-sdk',
-            source: 'codex-skills-list',
-          },
-        })) as never,
-      },
-      extensionStore: {
-        list: vi.fn(),
-        saveSkill: vi.fn(),
-        importSkill: vi.fn(),
-        setSkillEnabled: vi.fn(),
-        setProviderSkillPolicy,
-        removeProviderSkillPolicy,
-        removeSkill: vi.fn(),
-      },
-      assertWorkspacePath: vi.fn(async () => '/canonical/workspace'),
-    });
-
-    await expect(
-      registeredHandler('agentCapabilities:setProviderSkillEnabled')(
-        {},
-        {
-          selection: {
-            snapshotId: 'snapshot-1',
-            provider: 'codex-sdk',
-            capabilityId: 'codex-sdk:skill:native-primer-review',
-          },
-          enabled: false,
-          scope: 'workspace',
-          workspacePath: '/workspace',
-        }
-      )
-    ).resolves.toEqual({ ok: true });
-    expect(setProviderSkillPolicy).toHaveBeenCalledWith({
-      provider: 'codex-sdk',
-      nativeId: 'native-primer-review',
-      enabled: false,
-      scope: 'workspace',
-      workspacePath: '/canonical/workspace',
-    });
-    expect(invalidate).toHaveBeenCalledWith('codex-sdk');
-
-    await expect(
-      registeredHandler('agentCapabilities:setProviderSkillEnabled')(
-        {},
-        {
-          selection: {
-            snapshotId: 'snapshot-1',
-            provider: 'codex-sdk',
-            capabilityId: 'codex-sdk:skill:native-primer-review',
-          },
-          inheritGlobal: true,
-          scope: 'workspace',
-          workspacePath: '/workspace',
-        }
-      )
-    ).resolves.toEqual({ ok: true });
-    expect(removeProviderSkillPolicy).toHaveBeenCalledWith({
-      provider: 'codex-sdk',
-      nativeId: 'native-primer-review',
-      scope: 'workspace',
-      workspacePath: '/canonical/workspace',
-    });
   });
 });

@@ -12,8 +12,6 @@ const mocks = vi.hoisted(() => ({
   saveSkill: vi.fn(),
   importSkill: vi.fn(),
   setSkillEnabled: vi.fn(),
-  setProviderSkillEnabled: vi.fn(),
-  inspectSkill: vi.fn(),
   listSkillPacks: vi.fn(),
   browseSkillPack: vi.fn(),
   reviewCatalogSkill: vi.fn(),
@@ -41,42 +39,6 @@ vi.mock('../../stores/workspaceStore', () => ({
 }));
 
 import { AgentExtensionsPanel } from './AgentExtensionsPanel';
-
-const plugin = {
-  id: 'codex-sdk:plugin:genomics-tools',
-  provider: 'codex-sdk' as const,
-  nativeId: 'genomics-tools',
-  kind: 'plugin' as const,
-  label: 'Genomics tools',
-  description: 'Installed genomics analysis plugin.',
-  scope: 'installation' as const,
-  effects: ['process' as const],
-  availability: { state: 'disabled-by-policy' as const, reason: 'Isolated.' },
-  stages: {
-    advertised: true,
-    discoverable: true,
-    invocable: false,
-    visible: true,
-    deterministic: true,
-    liveQualified: false,
-  },
-  providerPlugin: {
-    installed: true,
-    updateAvailable: true,
-    installable: true,
-    removable: true,
-    marketplace: 'local',
-  },
-};
-
-const memoryReset = {
-  ...plugin,
-  id: 'codex-sdk:memory:reset',
-  nativeId: 'reset',
-  kind: 'memory' as const,
-  label: 'Reset Codex memory',
-  source: 'codex-memory-reset',
-};
 
 const managedCommand = {
   id: 'command-1',
@@ -659,29 +621,9 @@ describe('AgentExtensionsPanel', () => {
     mocks.capture.mockReset().mockImplementation(() => undefined);
     mocks.workspacePath = '/workspace';
     mocks.listManaged.mockResolvedValue({ commands: [], skills: [], memory: [] });
-    mocks.discover.mockResolvedValue({
-      schemaVersion: 1,
-      snapshotId: 'snapshot-codex',
-      provider: 'codex-sdk',
-      providerVersion: '1',
-      accountFingerprint: 'account-a',
-      workspaceFingerprint: 'workspace-a',
-      capturedAt: 1,
-      controls: [plugin, memoryReset],
-    });
     mocks.saveSkill.mockResolvedValue({ ok: true });
     mocks.importSkill.mockResolvedValue({ ok: true });
     mocks.setSkillEnabled.mockResolvedValue({ ok: true });
-    mocks.setProviderSkillEnabled.mockResolvedValue({ ok: true });
-    mocks.inspectSkill.mockResolvedValue({
-      ok: true,
-      skill: {
-        document:
-          '---\nname: sequence-audit\ndescription: Audit a sequence.\n---\n\n# Sequence audit\n\nRun every check in order.\n',
-        sourcePath: '~/.codex/skills/sequence-audit/SKILL.md',
-        files: [{ path: 'SKILL.md', byteCount: 128 }],
-      },
-    });
     mocks.listSkillPacks.mockResolvedValue([
       {
         id: 'fixture-biology',
@@ -783,17 +725,20 @@ describe('AgentExtensionsPanel', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('shows managed skills before slow CLI discovery and does not force a rescan on open', async () => {
+  it('loads managed skills without invoking provider CLI discovery and labels universal skills for all AI hosts', async () => {
     mocks.listManaged.mockResolvedValue({ commands: [], skills: [managedSkill], memory: [] });
-    mocks.discover.mockImplementation(() => new Promise(() => {}));
 
     render(<AgentExtensionsPanel />);
 
-    expect(await screen.findByText('primer-review')).toBeInTheDocument();
-    expect(mocks.discover).toHaveBeenCalledTimes(2);
-    for (const [request] of mocks.discover.mock.calls) {
-      expect(request).not.toHaveProperty('forceRefresh', true);
-    }
+    const inventory = await screen.findByRole('list', { name: 'Skill inventory' });
+    expect(within(inventory).getByText('primer-review')).toBeInTheDocument();
+    expect(within(inventory).getByText(/DNAForge · Local · All AI hosts/)).toBeInTheDocument();
+    expect(mocks.discover).not.toHaveBeenCalled();
+
+    fireEvent.click(within(inventory).getByRole('button', { name: 'View primer-review' }));
+    const details = await screen.findByRole('region', { name: 'Skill details' });
+    expect(within(details).getByText('All AI hosts')).toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'Native skill setting scope' })).toBeNull();
   });
 
   it('shows the complete selected catalog skill and provenance beside the unified list', async () => {
@@ -1095,132 +1040,6 @@ describe('AgentExtensionsPanel', () => {
     const inventory = await screen.findByRole('list', { name: 'Skill inventory' });
     expect(await within(inventory).findByText('crispr-guide-audit')).toBeInTheDocument();
     expect(within(inventory).getByText(/Fixture Lab · Fixture Biology/)).toBeInTheDocument();
-    expect(screen.queryByText('Genomics tools')).not.toBeInTheDocument();
-  });
-
-  it('toggles a runtime-owned skill from the same Installed list', async () => {
-    const nativeSkill = {
-      ...plugin,
-      id: 'codex-sdk:skill:sequence-audit',
-      nativeId: 'sequence-audit',
-      kind: 'skill' as const,
-      label: 'sequence-audit',
-      description: 'Audit a biological sequence.',
-      source: '/Users/test/.codex/skills/sequence-audit/SKILL.md',
-      availability: { state: 'supported' as const },
-      stages: { ...plugin.stages, invocable: true },
-      dnaforgePolicy: { enabled: true, scope: 'installation' as const },
-    };
-    mocks.discover.mockImplementation(async (request: { provider: string }) => ({
-      schemaVersion: 1,
-      snapshotId: `snapshot-${request.provider}`,
-      provider: request.provider,
-      providerVersion: '1',
-      accountFingerprint: 'account-a',
-      workspaceFingerprint: 'workspace-a',
-      capturedAt: 1,
-      controls: request.provider === 'codex-sdk' ? [nativeSkill] : [],
-    }));
-
-    render(<AgentExtensionsPanel preferredProvider="codex-sdk" />);
-    const inventory = await screen.findByRole('list', { name: 'Skill inventory' });
-    expect(within(inventory).getByText('sequence-audit')).toBeInTheDocument();
-    fireEvent.click(within(inventory).getByRole('button', { name: 'View sequence-audit' }));
-
-    fireEvent.click(screen.getByRole('combobox', { name: 'Native skill setting scope' }));
-    fireEvent.click(screen.getByRole('option', { name: 'This workspace' }));
-    fireEvent.click(screen.getByRole('switch', { name: 'Turn off sequence-audit from Codex' }));
-
-    await waitFor(() =>
-      expect(mocks.setProviderSkillEnabled).toHaveBeenCalledWith({
-        selection: {
-          snapshotId: 'snapshot-codex-sdk',
-          provider: 'codex-sdk',
-          capabilityId: nativeSkill.id,
-        },
-        enabled: false,
-        scope: 'workspace',
-        workspacePath: '/workspace',
-      })
-    );
-  });
-
-  it('keeps provider-owned skills inside a focused source and details manager', async () => {
-    const codexSkill = {
-      ...plugin,
-      id: 'codex-sdk:skill:sequence-audit',
-      nativeId: 'sequence-audit',
-      kind: 'skill' as const,
-      label: 'sequence-audit',
-      description: 'Audit a biological sequence with Codex.',
-      source: '/Users/test/.codex/skills/sequence-audit/SKILL.md',
-      availability: { state: 'supported' as const },
-      stages: { ...plugin.stages, invocable: true },
-      dnaforgePolicy: { enabled: true, scope: 'installation' as const },
-    };
-    const claudeSkill = {
-      ...codexSkill,
-      id: 'claude-agent-sdk:skill:sequence-audit',
-      provider: 'claude-agent-sdk' as const,
-      description: 'Audit a biological sequence with Claude Code.',
-      source: '/Users/test/.claude/skills/sequence-audit/SKILL.md',
-    };
-    mocks.discover.mockImplementation(async (request: { provider: string }) => ({
-      schemaVersion: 1,
-      snapshotId: `snapshot-${request.provider}`,
-      provider: request.provider,
-      providerVersion: '1',
-      accountFingerprint: 'account-a',
-      workspaceFingerprint: 'workspace-a',
-      capturedAt: 1,
-      controls:
-        request.provider === 'codex-sdk'
-          ? [codexSkill]
-          : request.provider === 'claude-agent-sdk'
-            ? [claudeSkill]
-            : [],
-    }));
-
-    render(<AgentExtensionsPanel preferredProvider="codex-sdk" />);
-
-    expect(await screen.findByTestId('capability-skills')).toContainElement(
-      screen.getByRole('button', { name: 'Installed skills' })
-    );
-    const inventory = await screen.findByRole('list', { name: 'Skill inventory' });
-    expect(within(inventory).getAllByRole('button', { name: 'View sequence-audit' })).toHaveLength(
-      2
-    );
-    expect(within(inventory).getByText('Codex')).toBeInTheDocument();
-    expect(within(inventory).getByText('Claude Code')).toBeInTheDocument();
-    expect(within(inventory).getAllByRole('switch')).toHaveLength(2);
-
-    fireEvent.click(screen.getByRole('button', { name: 'New skill' }));
-    expect(screen.getByRole('combobox', { name: 'Available to' })).toHaveAttribute(
-      'data-value',
-      'codex-sdk'
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-
-    fireEvent.click(within(inventory).getAllByRole('button', { name: 'View sequence-audit' })[1]!);
-
-    fireEvent.click(screen.getByRole('combobox', { name: 'Native skill setting scope' }));
-    fireEvent.click(screen.getByRole('option', { name: 'This workspace' }));
-    fireEvent.click(
-      screen.getByRole('switch', { name: 'Turn off sequence-audit from Claude Code' })
-    );
-
-    await waitFor(() =>
-      expect(mocks.setProviderSkillEnabled).toHaveBeenCalledWith({
-        selection: {
-          snapshotId: 'snapshot-claude-agent-sdk',
-          provider: 'claude-agent-sdk',
-          capabilityId: claudeSkill.id,
-        },
-        enabled: false,
-        scope: 'workspace',
-        workspacePath: '/workspace',
-      })
-    );
   });
 
   it('keeps two installed copies of one catalog skill separate by host', async () => {
@@ -1278,54 +1097,6 @@ describe('AgentExtensionsPanel', () => {
         name: 'Turn off crispr-guide-audit from Claude Code',
       })
     ).toBeInTheDocument();
-  });
-
-  it('can remove a workspace CLI-skill override and inherit the everywhere setting', async () => {
-    const nativeSkill = {
-      ...plugin,
-      id: 'codex-sdk:skill:sequence-audit',
-      nativeId: 'sequence-audit',
-      kind: 'skill' as const,
-      label: 'sequence-audit',
-      description: 'Audit a biological sequence.',
-      source: '/Users/test/.codex/skills/sequence-audit/SKILL.md',
-      availability: {
-        state: 'disabled-by-policy' as const,
-        reason: 'Disabled for this workspace in DNAForge.',
-      },
-      stages: { ...plugin.stages, invocable: false },
-      dnaforgePolicy: { enabled: false, scope: 'workspace' as const },
-    };
-    mocks.discover.mockImplementation(async (request: { provider: string }) => ({
-      schemaVersion: 1,
-      snapshotId: `snapshot-${request.provider}`,
-      provider: request.provider,
-      providerVersion: '1',
-      accountFingerprint: 'account-a',
-      workspaceFingerprint: 'workspace-a',
-      capturedAt: 1,
-      controls: request.provider === 'codex-sdk' ? [nativeSkill] : [],
-    }));
-
-    render(<AgentExtensionsPanel preferredProvider="codex-sdk" />);
-    const inventory = await screen.findByRole('list', { name: 'Skill inventory' });
-    fireEvent.click(within(inventory).getByRole('button', { name: 'View sequence-audit' }));
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Use everywhere setting for sequence-audit' })
-    );
-
-    await waitFor(() =>
-      expect(mocks.setProviderSkillEnabled).toHaveBeenCalledWith({
-        selection: {
-          snapshotId: 'snapshot-codex-sdk',
-          provider: 'codex-sdk',
-          capabilityId: nativeSkill.id,
-        },
-        inheritGlobal: true,
-        scope: 'workspace',
-        workspacePath: '/workspace',
-      })
-    );
   });
 
   it('reviews an immutable catalog skill before a separate confirmed install', async () => {
@@ -1396,30 +1167,16 @@ describe('AgentExtensionsPanel', () => {
     expect(screen.getByText(/Installed revision b{12} will be replaced/)).toBeInTheDocument();
   });
 
-  it('shows a long CLI skill list continuously and search narrows it without pagination', async () => {
+  it('shows a long managed skill list continuously and search narrows it without pagination', async () => {
     const count = 9;
     const skills = Array.from({ length: count }, (_, index) => ({
-      ...plugin,
-      id: `codex-sdk:skill:skill-${index}`,
-      nativeId: `skill-${index}`,
-      kind: 'skill' as const,
-      label: `skill-${index}`,
+      ...managedSkill,
+      id: `managed-skill-${index}`,
+      name: `skill-${index}`,
       description: `Description ${index}`,
-      source: `/Users/test/.codex/skills/skill-${index}/SKILL.md`,
-      availability: { state: 'supported' as const },
-      stages: { ...plugin.stages, invocable: true },
-      dnaforgePolicy: { enabled: true, scope: 'installation' as const },
+      directoryPath: `/managed-skills/skill-${index}`,
     }));
-    mocks.discover.mockImplementation(async (request: { provider: string }) => ({
-      schemaVersion: 1,
-      snapshotId: `snapshot-${request.provider}`,
-      provider: request.provider,
-      providerVersion: '1',
-      accountFingerprint: 'account-a',
-      workspaceFingerprint: 'workspace-a',
-      capturedAt: 1,
-      controls: request.provider === 'codex-sdk' ? skills : [],
-    }));
+    mocks.listManaged.mockResolvedValue({ commands: [], skills, memory: [] });
 
     render(<AgentExtensionsPanel preferredProvider="codex-sdk" />);
     const inventory = await screen.findByRole('list', { name: 'Skill inventory' });

@@ -14,7 +14,7 @@ import {
   SettingsSelect,
   SettingsSwitch,
 } from '../../components/SettingsSubsection';
-import { agentRuntimeLabel, type InstalledSkillRow } from './skill-library-model';
+import { agentRuntimeLabel, RUNTIME_ORDER, type InstalledSkillRow } from './skill-library-model';
 
 export interface CatalogSkillReference {
   pack: AgentSkillPackSummary;
@@ -56,38 +56,25 @@ export function buildUnifiedSkillRows(
   const rows = new Map<string, UnifiedSkillRow>();
   const installedCatalogKeys = new Set<string>();
   for (const installed of installedRows) {
-    const source = installed.managedSkill?.source;
+    const source = installed.managedSkill.source;
     const sourceCatalogKey = source ? catalogKey(source.packId, source.skillPath) : null;
     if (sourceCatalogKey) installedCatalogKeys.add(sourceCatalogKey);
     const key = sourceCatalogKey
-      ? `${sourceCatalogKey}:installed:${installed.managedSkill!.id}`
-      : installed.nativeSkill
-        ? `native:${installed.nativeSkill.control.provider}:${installed.nativeSkill.control.nativeId}`
-        : `managed:${installed.managedSkill?.id ?? installed.key}`;
+      ? `${sourceCatalogKey}:installed:${installed.managedSkill.id}`
+      : `managed:${installed.managedSkill.id}`;
     const catalog = sourceCatalogKey ? (catalogByKey.get(sourceCatalogKey) ?? null) : null;
-    const sourceLabel = source
-      ? `${source.publisher} · ${source.packName}`
-      : installed.managedSkill
-        ? 'DNAForge · Local'
-        : installed.sourceLabel;
-    const hostLabel = installed.managedSkill
-      ? installed.managedSkill.provider === 'all'
-        ? installed.runtimes.length === 3
+    const sourceLabel = source ? `${source.publisher} · ${source.packName}` : 'DNAForge · Local';
+    const hostLabel =
+      installed.managedSkill.provider === 'all'
+        ? installed.runtimes.length >= RUNTIME_ORDER.length
           ? 'All AI hosts'
           : installed.runtimes.map(agentRuntimeLabel).join(', ')
-        : agentRuntimeLabel(installed.managedSkill.provider)
-      : installed.nativeSkill
-        ? agentRuntimeLabel(installed.nativeSkill.control.provider)
-        : '';
+        : agentRuntimeLabel(installed.managedSkill.provider);
     rows.set(key, {
       key,
       name: installed.name,
       description: installed.description,
-      sourceKey: source
-        ? `catalog:${source.packId}`
-        : installed.managedSkill
-          ? 'dnaforge-local'
-          : `native:${installed.nativeSkill?.control.provider ?? installed.sourceKey}`,
+      sourceKey: source ? `catalog:${source.packId}` : 'dnaforge-local',
       sourceLabel,
       hostLabel,
       state: installed.enabled ? 'enabled' : 'disabled',

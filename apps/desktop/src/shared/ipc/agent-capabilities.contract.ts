@@ -12,7 +12,6 @@ import type {
   AgentManagedSkillEnabledRequest,
   AgentManagedSkillImportRequest,
   AgentManagedSkillSaveRequest,
-  AgentProviderSkillEnabledRequest,
   AgentSkillCatalogBrowseRequest,
   AgentSkillCatalogBrowseResult,
   AgentSkillCatalogInstallRequest,
@@ -38,10 +37,6 @@ export const agentCapabilitiesContract = defineGroup('agentCapabilities', {
   importSkill: invoke<[request: AgentManagedSkillImportRequest], AgentCapabilityMutationResult>(),
   setSkillEnabled: invoke<
     [request: AgentManagedSkillEnabledRequest],
-    AgentCapabilityMutationResult
-  >(),
-  setProviderSkillEnabled: invoke<
-    [request: AgentProviderSkillEnabledRequest],
     AgentCapabilityMutationResult
   >(),
   listSkillPacks: invoke<[], AgentSkillPackSummary[]>(),

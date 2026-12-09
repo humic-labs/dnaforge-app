@@ -1,15 +1,6 @@
 import { selectManagedSkills } from '../../shared/agent-capability-controls';
-import type {
-  AgentCapabilityControl,
-  AgentCapabilitySnapshot,
-  AgentManagedSkill,
-} from '../../shared/agent-capability-controls';
+import type { AgentManagedSkill } from '../../shared/agent-capability-controls';
 import type { AgentTransport } from '../../shared/agent-runtime-ipc';
-
-export interface NativeInstalledSkill {
-  control: AgentCapabilityControl;
-  snapshot: AgentCapabilitySnapshot;
-}
 
 export type InstalledSkillSourceKey = AgentTransport | 'dnaforge';
 
@@ -20,14 +11,13 @@ export interface InstalledSkillRow {
   enabled: boolean;
   toggleable: boolean;
   unavailableReason: string | null;
-  managedSkill: AgentManagedSkill | null;
-  nativeSkill: NativeInstalledSkill | null;
+  managedSkill: AgentManagedSkill;
   runtimes: AgentTransport[];
   sourceKey: InstalledSkillSourceKey;
   sourceLabel: string;
 }
 
-const RUNTIME_ORDER: AgentTransport[] = ['codex-sdk', 'claude-agent-sdk'];
+export const RUNTIME_ORDER: readonly AgentTransport[] = ['codex-sdk', 'claude-agent-sdk'];
 
 export function agentRuntimeLabel(provider: AgentTransport): string {
   if (provider === 'codex-sdk') return 'Codex';
@@ -43,7 +33,6 @@ function canonicalSkillName(value: string): string {
 
 export function buildInstalledSkillRows(
   managedSkills: readonly AgentManagedSkill[],
-  providerSnapshots: readonly AgentCapabilitySnapshot[],
   workspacePath?: string | null
 ): InstalledSkillRow[] {
   const effectiveManagedSkills = new Map<
@@ -67,42 +56,14 @@ export function buildInstalledSkillRows(
       toggleable: true,
       unavailableReason: null,
       managedSkill: skill,
-      nativeSkill: null,
       runtimes,
       sourceKey: skill.provider === 'all' ? 'dnaforge' : skill.provider,
       sourceLabel: skill.provider === 'all' ? 'DNAForge' : agentRuntimeLabel(skill.provider),
     })
   );
 
-  for (const snapshot of providerSnapshots) {
-    for (const control of snapshot.controls) {
-      if (control.kind !== 'skill' || control.source?.startsWith('dnaforge-skill:')) continue;
-      const policyDisabled = control.dnaforgePolicy?.enabled === false;
-      const providerAvailable =
-        control.availability.state === 'supported' && control.stages.invocable;
-      rows.push({
-        key: `native:${control.provider}:${control.id}`,
-        name: control.label,
-        description: control.description,
-        enabled: providerAvailable && !policyDisabled,
-        toggleable: policyDisabled || providerAvailable,
-        unavailableReason:
-          !policyDisabled && !providerAvailable
-            ? (control.availability.reason ?? 'Enable this skill in its CLI before using it here.')
-            : null,
-        managedSkill: null,
-        nativeSkill: { control, snapshot },
-        runtimes: [control.provider],
-        sourceKey: control.provider,
-        sourceLabel: agentRuntimeLabel(control.provider),
-      });
-    }
-  }
-
   return rows.sort(
     (left, right) =>
-      left.name.localeCompare(right.name) ||
-      Number(Boolean(right.managedSkill)) - Number(Boolean(left.managedSkill)) ||
-      left.sourceLabel.localeCompare(right.sourceLabel)
+      left.name.localeCompare(right.name) || left.sourceLabel.localeCompare(right.sourceLabel)
   );
 }

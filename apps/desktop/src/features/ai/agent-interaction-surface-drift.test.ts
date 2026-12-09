@@ -20,10 +20,6 @@ const codexMethods = new Set<string>([
   ...LOCAL_CODEX_PROTOCOL.reviewedUpstreamMethods.server,
   ...LOCAL_CODEX_PROTOCOL.reviewedUpstreamMethods.notification,
 ]);
-const dnaforgeCapabilityRuntime = readFileSync(
-  resolve(repositoryRoot, 'apps/desktop/src/main/agent-capabilities/runtime-service.ts'),
-  'utf8'
-);
 
 describe('agent interaction surface drift', () => {
   it('resolves every positive matrix claim against installed runtime/schema evidence', () => {
@@ -38,8 +34,6 @@ describe('agent interaction surface drift', () => {
           expect(claudeSdkTypes, message).toContain(token);
         } else if (source === 'codex-app-server-schema') {
           expect(codexMethods, message).toContain(token);
-        } else if (source === 'dnaforge-runtime') {
-          expect(dnaforgeCapabilityRuntime, message).toContain(token);
         }
       }
     }

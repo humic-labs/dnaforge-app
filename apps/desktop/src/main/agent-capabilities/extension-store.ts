@@ -7,7 +7,7 @@ import {
   type SkillMutationFacts,
   type SkillReceiptPublisher,
 } from './skill-observation-contract';
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { cp, lstat, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
@@ -22,7 +22,6 @@ import type {
   AgentManagedSkillSaveRequest as SaveManagedAgentSkill,
   AgentManagedSkillScope as ManagedSkillScope,
   AgentManagedSkillSource as ManagedSkillSource,
-  AgentProviderSkillPolicyScope,
   AgentSkillAdditionalLicense,
 } from '../../shared/agent-capability-controls';
 
@@ -35,11 +34,11 @@ interface ExtensionManifest {
   skillOperationReceipt?: CommittedSkillObservation;
 }
 
-export interface ProviderSkillPolicy {
+interface ProviderSkillPolicy {
   id: string;
   provider: Exclude<ManagedAgentProvider, 'all'>;
   nativeId: string;
-  scope: AgentProviderSkillPolicyScope;
+  scope: 'global' | 'workspace';
   workspacePath: string | null;
   enabled: boolean;
   updatedAt: number;
@@ -254,7 +253,7 @@ function validateProviderSkillPolicy(value: unknown): ProviderSkillPolicy {
   }
   const input = value as Record<string, unknown>;
   const provider = input.provider as ProviderSkillPolicy['provider'];
-  const scope = input.scope as AgentProviderSkillPolicyScope;
+  const scope = input.scope as ProviderSkillPolicy['scope'];
   const workspacePath = input.workspacePath;
   const nativeId = requiredText(input.nativeId, 'Provider skill id', 160);
   if (
@@ -302,8 +301,9 @@ function validateManifest(value: unknown): ExtensionManifest {
   if (!skills) throw new Error('Agent extension store is corrupt.');
   const providerSkillPolicies = legacy
     ? []
-    : input.schemaVersion === 3 && Array.isArray(input.providerSkillPolicies)
-      ? input.providerSkillPolicies.map(validateProviderSkillPolicy)
+    : input.schemaVersion === 3 &&
+        (input.providerSkillPolicies === undefined || Array.isArray(input.providerSkillPolicies))
+      ? (input.providerSkillPolicies ?? []).map(validateProviderSkillPolicy)
       : null;
   if (!providerSkillPolicies) throw new Error('Agent extension store is corrupt.');
   if (new Set(commands.map((command) => command.id)).size !== commands.length) {
@@ -764,148 +764,6 @@ export class AgentExtensionStore {
         throw error;
       }
     });
-  }
-
-  setProviderSkillPolicy(
-    input: {
-      provider: ProviderSkillPolicy['provider'];
-      nativeId: string;
-      scope: AgentProviderSkillPolicyScope;
-      workspacePath: string | null;
-      enabled: boolean;
-    },
-    observation?: SkillMutationObservationContext | null
-  ): Promise<ProviderSkillPolicy> {
-    return this.serialize(async () => {
-      const manifest = await this.read();
-      const workspacePath = input.scope === 'global' ? null : input.workspacePath;
-      const existing = manifest.providerSkillPolicies.find(
-        (candidate) =>
-          candidate.provider === input.provider &&
-          candidate.nativeId === input.nativeId &&
-          candidate.scope === input.scope &&
-          candidate.workspacePath === workspacePath
-      );
-      const policyId = `policy_${createHash('sha256')
-        .update(input.provider)
-        .update('\0')
-        .update(input.nativeId)
-        .update('\0')
-        .update(input.scope)
-        .update('\0')
-        .update(workspacePath ?? '')
-        .digest('hex')
-        .slice(0, 32)}`;
-      const policy = validateProviderSkillPolicy({
-        ...input,
-        id: existing?.id ?? policyId,
-        workspacePath,
-        updatedAt: this.now(),
-      });
-      await this.write(
-        {
-          ...manifest,
-          providerSkillPolicies: [
-            ...manifest.providerSkillPolicies.filter((candidate) => candidate.id !== policy.id),
-            policy,
-          ],
-        },
-        observation,
-        () => ({
-          action: policy.enabled ? 'enable' : 'disable',
-          atMs: policy.updatedAt,
-          host: policy.provider,
-          scope: policy.scope,
-          source: 'provider_native',
-          storedEnablement: policy.enabled ? 'enabled' : 'disabled',
-          binding: { kind: 'policy', id: policy.id, updatedAt: policy.updatedAt },
-        })
-      );
-      return policy;
-    });
-  }
-
-  removeProviderSkillPolicy(
-    input: {
-      provider: ProviderSkillPolicy['provider'];
-      nativeId: string;
-      scope: AgentProviderSkillPolicyScope;
-      workspacePath: string | null;
-    },
-    observation?: SkillMutationObservationContext | null
-  ): Promise<void> {
-    return this.serialize(async () => {
-      const provider = input.provider;
-      const nativeId = requiredText(input.nativeId, 'Provider skill id', 160);
-      const scope = input.scope;
-      const workspacePath = scope === 'global' ? null : input.workspacePath;
-      if (!PROVIDERS.has(provider) || !SAFE_NATIVE_ID.test(nativeId)) {
-        throw new Error('Provider skill policy is invalid.');
-      }
-      if (
-        (scope !== 'global' && scope !== 'workspace') ||
-        (scope === 'workspace' && (typeof workspacePath !== 'string' || !isAbsolute(workspacePath)))
-      ) {
-        throw new Error('Provider skill policy scope is invalid.');
-      }
-      const manifest = await this.read();
-      const remaining = manifest.providerSkillPolicies.filter(
-        (candidate) =>
-          !(
-            candidate.provider === provider &&
-            candidate.nativeId === nativeId &&
-            candidate.scope === scope &&
-            candidate.workspacePath === workspacePath
-          )
-      );
-      if (remaining.length === manifest.providerSkillPolicies.length) return;
-      await this.write({ ...manifest, providerSkillPolicies: remaining }, observation, () => {
-        const removed = manifest.providerSkillPolicies.find(
-          (candidate) =>
-            candidate.provider === provider &&
-            candidate.nativeId === nativeId &&
-            candidate.scope === scope &&
-            candidate.workspacePath === workspacePath
-        );
-        return {
-          action: 'inherit',
-          atMs: Date.now(),
-          host: provider,
-          scope,
-          source: 'provider_native',
-          binding: { kind: 'policy_absent', id: removed?.id ?? '' },
-        };
-      });
-    });
-  }
-
-  async listProviderSkillPolicies(input: {
-    workspacePath: string | null;
-  }): Promise<ProviderSkillPolicy[]> {
-    const manifest = await this.read();
-    return manifest.providerSkillPolicies.filter(
-      (policy) =>
-        policy.scope === 'global' ||
-        (input.workspacePath !== null && policy.workspacePath === input.workspacePath)
-    );
-  }
-
-  async resolveProviderSkillPolicy(input: {
-    provider: ProviderSkillPolicy['provider'];
-    nativeId: string;
-    workspacePath: string | null;
-  }): Promise<ProviderSkillPolicy | null> {
-    const policies = await this.listProviderSkillPolicies({ workspacePath: input.workspacePath });
-    const matches = policies.filter(
-      (policy) => policy.provider === input.provider && policy.nativeId === input.nativeId
-    );
-    return (
-      matches.find(
-        (policy) => policy.scope === 'workspace' && policy.workspacePath === input.workspacePath
-      ) ??
-      matches.find((policy) => policy.scope === 'global') ??
-      null
-    );
   }
 
   setSkillEnabled(

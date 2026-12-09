@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { lstat, readdir, readFile, realpath, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { dirname, isAbsolute, join, relative, sep } from 'node:path';
+import { dirname, isAbsolute, relative, sep } from 'node:path';
 
 import {
   resolveCapabilitySelection,
@@ -118,19 +118,8 @@ const PATH_DISCLOSURE = /(?:^|\s)(?:\/[A-Za-z0-9._-]+){2,}|[A-Za-z]:\\|credentia
 const MAX_SKILL_DOCUMENT_BYTES = 1024 * 1024;
 const MAX_SKILL_FILES = 500;
 
-function skillWatchPaths(
-  provider: AgentTransport,
-  workspacePath: string | null,
-  detailPaths: Iterable<string>
-): string[] {
-  const roots = [homedir(), ...(workspacePath ? [workspacePath] : [])];
+function skillWatchPaths(detailPaths: Iterable<string>): string[] {
   const paths = new Set<string>();
-  const cliFolder = provider === 'codex-sdk' ? '.codex' : '.claude';
-  for (const root of roots) {
-    for (const folder of ['.agents', cliFolder]) {
-      paths.add(join(root, folder, 'skills'));
-    }
-  }
   for (const path of detailPaths) {
     paths.add(path);
     paths.add(dirname(dirname(path)));
@@ -394,7 +383,7 @@ export class AgentCapabilityService {
       capturedAt,
       controls,
     });
-    const paths = skillWatchPaths(request.provider, request.workspacePath, detailPaths.values());
+    const paths = skillWatchPaths(detailPaths.values());
     const signature = await skillFileSignature(paths);
     this.cache.set(key, snapshot);
     this.snapshots.set(snapshot.snapshotId, snapshot);
