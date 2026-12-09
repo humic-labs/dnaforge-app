@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { createTemporaryProjectElectronPorts } from '../test/fixtures/temporary-project-electron-ports';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, lstatSync } from 'node:fs';
 import { mkdir, readFile, writeFile, rename, rm, stat } from 'node:fs/promises';
@@ -25,11 +26,7 @@ import { writeWithBoundFileRetention } from './saved-file-publication';
 import { registerAdmittedProjectRoot } from './admitted-project-roots';
 import { receiveWorkspaceSyncBlob } from './workspace-sync-blob-cache';
 
-vi.mock('electron', () => ({
-  app: { getPath: () => '/tmp', getVersion: () => 'test' },
-  ipcMain: { handle: vi.fn() },
-  dialog: { showErrorBox: vi.fn() },
-}));
+vi.mock('electron', () => createTemporaryProjectElectronPorts());
 let profile: ReturnType<typeof createFileTestDb>, root: string;
 beforeEach(async () => {
   profile = createFileTestDb('retained-source');

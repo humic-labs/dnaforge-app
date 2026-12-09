@@ -1,3 +1,4 @@
+import '../test/fixtures/temporary-project-ipc-electron';
 import { ensureSequenceIndexInDb } from './sequence-index-command';
 /** @vitest-environment node */
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
@@ -5,12 +6,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-
-vi.mock('electron', () => ({
-  ipcMain: { handle: vi.fn() },
-  app: { getPath: () => '/tmp', getVersion: () => 'test' },
-  dialog: { showErrorBox: vi.fn() },
-}));
 
 import { createNativeImportReviews } from './native-import-reviews';
 import { createRegisteredProjectAuthority } from './registered-project-authority';

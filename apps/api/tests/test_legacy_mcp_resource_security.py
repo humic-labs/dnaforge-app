@@ -5,10 +5,6 @@ from __future__ import annotations
 import json
 
 import pytest
-from fastapi.testclient import TestClient
-
-from src.control_plane import initialize_control_plane
-from src.main import app
 
 MCP_TOKEN = "legacy-resource-security-token"
 CALLER_ID = "legacy-resource-caller"
@@ -43,16 +39,12 @@ def _headers(*, capabilities: str | None = None) -> dict[str, str]:
     ],
 )
 def test_legacy_resource_routes_require_read_workspace(
-    path: str,
-    tmp_path,
-    monkeypatch,
+    path: str, monkeypatch, store, client
 ):
-    store = initialize_control_plane(tmp_path / "control.sqlite3")
     store.ensure_agent_identity(CALLER_ID, scope=["debug.echo"])
     monkeypatch.setenv("DNAFORGE_MCP_SESSION_TOKEN", MCP_TOKEN)
     monkeypatch.setenv("DNAFORGE_MCP_AGENT_IDENTITY", CALLER_ID)
     monkeypatch.setenv("DNAFORGE_MCP_GRANT_CAPABILITIES", "debug.echo")
-    client = TestClient(app)
 
     response = client.get(path, headers=_headers())
 
@@ -70,12 +62,10 @@ def test_legacy_resource_routes_require_read_workspace(
     }
 
 
-def test_legacy_resource_routes_require_a_persistent_grant(tmp_path, monkeypatch):
-    initialize_control_plane(tmp_path / "control.sqlite3")
+def test_legacy_resource_routes_require_a_persistent_grant(monkeypatch, store, client):
     monkeypatch.setenv("DNAFORGE_MCP_SESSION_TOKEN", MCP_TOKEN)
     monkeypatch.delenv("DNAFORGE_MCP_AGENT_IDENTITY", raising=False)
     monkeypatch.setenv("DNAFORGE_MCP_GRANT_CAPABILITIES", "read-workspace")
-    client = TestClient(app)
 
     response = client.get("/mcp/workflows", headers=_headers())
 
@@ -84,10 +74,8 @@ def test_legacy_resource_routes_require_a_persistent_grant(tmp_path, monkeypatch
 
 
 def test_legacy_owned_resources_filter_lists_and_hide_foreign_rows(
-    tmp_path,
-    monkeypatch,
+    monkeypatch, store, client
 ):
-    store = initialize_control_plane(tmp_path / "control.sqlite3")
     for identity_id in (CALLER_ID, FOREIGN_ID):
         store.ensure_agent_identity(identity_id, scope=["read-workspace"])
     monkeypatch.setenv("DNAFORGE_MCP_SESSION_TOKEN", MCP_TOKEN)
@@ -147,7 +135,6 @@ def test_legacy_owned_resources_filter_lists_and_hide_foreign_rows(
         relationship="produced_by",
         resource_link_id="foreign-link",
     )
-    client = TestClient(app)
 
     artifact_list = client.get("/mcp/artifacts", headers=_headers()).json()
     run_list = client.get("/mcp/analysis-runs", headers=_headers()).json()
@@ -202,10 +189,8 @@ def test_legacy_owned_resources_filter_lists_and_hide_foreign_rows(
 
 
 def test_legacy_workflow_ledger_routes_filter_foreign_and_unowned_runs(
-    tmp_path,
-    monkeypatch,
+    tmp_path, monkeypatch, store, client
 ):
-    store = initialize_control_plane(tmp_path / "control.sqlite3")
     for identity_id in (CALLER_ID, FOREIGN_ID):
         store.ensure_agent_identity(identity_id, scope=["read-workspace"])
     own_action_id = store.insert_agent_action(
@@ -265,7 +250,6 @@ def test_legacy_workflow_ledger_routes_filter_foreign_and_unowned_runs(
     monkeypatch.setenv("DNAFORGE_MCP_AGENT_IDENTITY", CALLER_ID)
     monkeypatch.setenv("DNAFORGE_MCP_GRANT_CAPABILITIES", "read-workspace")
     monkeypatch.setenv("DNAFORGE_WORKFLOW_LEDGER_ROOT", str(ledger_root))
-    client = TestClient(app)
 
     summary_response = client.get(
         "/mcp/workflow-ledgers/summary",

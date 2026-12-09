@@ -1,4 +1,5 @@
 // @vitest-environment node
+import '../test/fixtures/temporary-project-ipc-electron';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   mkdir,
@@ -12,11 +13,6 @@ import {
 } from 'node:fs/promises';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
-vi.mock('electron', () => ({
-  ipcMain: { handle: vi.fn() },
-  app: { getPath: () => '/tmp', getVersion: () => 'test' },
-  dialog: { showErrorBox: vi.fn() },
-}));
 import { createFileTestDb, insertWorkspaceRow } from './__tests__/test-db';
 import { ensureSchema } from './schema';
 import { MarkdownNotebookImporter } from './markdown-notebook-import';

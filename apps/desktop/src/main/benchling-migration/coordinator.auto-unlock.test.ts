@@ -1,13 +1,8 @@
+import '../../test/fixtures/database-ipc-electron';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-
-vi.mock('electron', () => ({
-  ipcMain: { handle: vi.fn() },
-  dialog: { showErrorBox: vi.fn() },
-  app: { getPath: vi.fn(() => '/tmp'), getVersion: vi.fn(() => '1.0.0'), exit: vi.fn() },
-}));
 
 const { executeLocalBundleMigration, unlockMigrationWorkspace } = vi.hoisted(() => ({
   executeLocalBundleMigration: vi.fn(),

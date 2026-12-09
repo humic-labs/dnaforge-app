@@ -5,10 +5,8 @@ import sqlite3
 from datetime import datetime, timedelta, timezone
 
 import pytest
-from fastapi.testclient import TestClient
 
 from src.control_plane import initialize_control_plane
-from src.main import app
 from src.routes.agent_grants import ALLOWED_API_KEY_SCOPES, DEFAULT_LOCAL_MCP_SCOPES
 from src.routes.mcp_auth import get_identity_for_api_key, hash_api_key
 
@@ -22,7 +20,7 @@ def _human_operation_authority(monkeypatch):
 
 
 def test_committed_grant_lifecycle_observations_do_not_export_keys_or_binding_identity(
-    tmp_path, monkeypatch
+    tmp_path, monkeypatch, client
 ):
     from src.agent.external_access_observation import valid_observation
     from src.routes import agent_grants
@@ -38,7 +36,6 @@ def test_committed_grant_lifecycle_observations_do_not_export_keys_or_binding_id
         return True
 
     monkeypatch.setattr(agent_grants, "emit_external_access_observation", delivered)
-    client = TestClient(app)
     created = client.post(
         "/agent-grants/api-keys",
         headers=_auth_headers(),
@@ -97,7 +94,7 @@ def test_committed_grant_lifecycle_observations_do_not_export_keys_or_binding_id
 
 
 def test_optional_observation_failure_cannot_replace_one_time_key_or_revocation(
-    tmp_path, monkeypatch
+    tmp_path, monkeypatch, client
 ):
     from src.routes import agent_grants
 
@@ -109,7 +106,6 @@ def test_optional_observation_failure_cannot_replace_one_time_key_or_revocation(
         raise OSError("optional observation unavailable")
 
     monkeypatch.setattr(agent_grants, "committed_grant_observation", failed)
-    client = TestClient(app)
     response = client.post(
         "/agent-grants/api-keys",
         headers=_auth_headers(),
@@ -160,8 +156,9 @@ def _seed_list_grant(
     )
 
 
-def test_agent_grants_list_returns_active_rows_with_last_used(tmp_path, monkeypatch):
-    store = initialize_control_plane(tmp_path / "control.sqlite3")
+def test_agent_grants_list_returns_active_rows_with_last_used(
+    monkeypatch, store, client
+):
     monkeypatch.setenv("DNAFORGE_MCP_SESSION_TOKEN", MCP_TOKEN)
     monkeypatch.setenv("DNAFORGE_MCP_AGENT_IDENTITY", "local-in-app-chat")
     store.ensure_agent_identity(
@@ -182,7 +179,6 @@ def test_agent_grants_list_returns_active_rows_with_last_used(tmp_path, monkeypa
         parameters={"message": "used"},
         authorized_scope=["read-workspace"],
     )
-    client = TestClient(app)
 
     response = client.get("/agent-grants", headers=_auth_headers())
 
@@ -237,8 +233,7 @@ def test_agent_identity_management_columns_migrate_existing_database(tmp_path):
     assert "bound_workspace_label" in row
 
 
-def test_agent_grants_list_coerces_env_identity_to_in_app(tmp_path, monkeypatch):
-    store = initialize_control_plane(tmp_path / "control.sqlite3")
+def test_agent_grants_list_coerces_env_identity_to_in_app(monkeypatch, store, client):
     monkeypatch.setenv("DNAFORGE_MCP_SESSION_TOKEN", MCP_TOKEN)
     monkeypatch.setenv("DNAFORGE_MCP_AGENT_IDENTITY", "local-in-app-chat")
     store.ensure_agent_identity(
@@ -247,7 +242,6 @@ def test_agent_grants_list_coerces_env_identity_to_in_app(tmp_path, monkeypatch)
         label=None,
         kind="stdio-mcp",
     )
-    client = TestClient(app)
 
     response = client.get("/agent-grants", headers=_auth_headers())
 
@@ -259,8 +253,7 @@ def test_agent_grants_list_coerces_env_identity_to_in_app(tmp_path, monkeypatch)
     assert grant["label"] == "In-app Strider"
 
 
-def test_agent_grants_hide_dev_test_rows_by_default(tmp_path, monkeypatch):
-    store = initialize_control_plane(tmp_path / "control.sqlite3")
+def test_agent_grants_hide_dev_test_rows_by_default(monkeypatch, store, client):
     monkeypatch.setenv("DNAFORGE_MCP_SESSION_TOKEN", MCP_TOKEN)
     monkeypatch.setenv("DNAFORGE_MCP_AGENT_IDENTITY", "local-in-app-chat")
     store.ensure_agent_identity(
@@ -290,7 +283,6 @@ def test_agent_grants_hide_dev_test_rows_by_default(tmp_path, monkeypatch):
         kind="stdio-mcp",
         origin="dev-test",
     )
-    client = TestClient(app)
 
     response = client.get("/agent-grants", headers=_auth_headers())
 
@@ -301,8 +293,7 @@ def test_agent_grants_hide_dev_test_rows_by_default(tmp_path, monkeypatch):
     assert body["hiddenDevelopmentGrantCount"] == 2
 
 
-def test_agent_grants_include_dev_test_rows_when_requested(tmp_path, monkeypatch):
-    store = initialize_control_plane(tmp_path / "control.sqlite3")
+def test_agent_grants_include_dev_test_rows_when_requested(monkeypatch, store, client):
     monkeypatch.setenv("DNAFORGE_MCP_SESSION_TOKEN", MCP_TOKEN)
     store.ensure_agent_identity(
         "local-agent",
@@ -316,7 +307,6 @@ def test_agent_grants_include_dev_test_rows_when_requested(tmp_path, monkeypatch
         label="MCP stdio bridge",
         kind="stdio-mcp",
     )
-    client = TestClient(app)
 
     response = client.get("/agent-grants?includeDevTest=true", headers=_auth_headers())
 
@@ -334,9 +324,8 @@ def test_agent_grants_include_dev_test_rows_when_requested(tmp_path, monkeypatch
     ("newer_count", "expected_has_more"), [(199, False), (200, True)]
 )
 def test_agent_grants_page_boundary_is_explicit(
-    tmp_path, monkeypatch, newer_count, expected_has_more
+    monkeypatch, newer_count, expected_has_more, store, client
 ):
-    store = initialize_control_plane(tmp_path / "control.sqlite3")
     monkeypatch.setenv("DNAFORGE_MCP_SESSION_TOKEN", MCP_TOKEN)
     _seed_list_grant(
         store,
@@ -349,7 +338,6 @@ def test_agent_grants_page_boundary_is_explicit(
             f"agent_http_newer_{index:03d}",
             created_at=_timestamp(index + 1),
         )
-    client = TestClient(app)
 
     first = client.get("/agent-grants", headers=_auth_headers())
 
@@ -376,9 +364,8 @@ def test_agent_grants_page_boundary_is_explicit(
 
 @pytest.mark.parametrize("crowding_kind", ["expired", "hidden"])
 def test_agent_grants_filters_expired_and_hidden_rows_before_page_selection(
-    tmp_path, monkeypatch, crowding_kind
+    monkeypatch, crowding_kind, store, client
 ):
-    store = initialize_control_plane(tmp_path / "control.sqlite3")
     monkeypatch.setenv("DNAFORGE_MCP_SESSION_TOKEN", MCP_TOKEN)
     _seed_list_grant(
         store,
@@ -393,7 +380,6 @@ def test_agent_grants_filters_expired_and_hidden_rows_before_page_selection(
             expires_at=("2020-01-01T00:00:00Z" if crowding_kind == "expired" else None),
             origin="dev-test" if crowding_kind == "hidden" else "tool-key",
         )
-    client = TestClient(app)
 
     response = client.get("/agent-grants", headers=_auth_headers())
 
@@ -407,10 +393,8 @@ def test_agent_grants_filters_expired_and_hidden_rows_before_page_selection(
     )
 
 
-def test_agent_grants_rejects_bad_session(tmp_path, monkeypatch):
-    initialize_control_plane(tmp_path / "control.sqlite3")
+def test_agent_grants_rejects_bad_session(monkeypatch, store, client):
     monkeypatch.setenv("DNAFORGE_MCP_SESSION_TOKEN", MCP_TOKEN)
-    client = TestClient(app)
 
     response = client.get("/agent-grants", headers=_auth_headers("wrong"))
 
@@ -418,10 +402,10 @@ def test_agent_grants_rejects_bad_session(tmp_path, monkeypatch):
     assert response.json()["error"]["code"] == "BAD_SESSION"
 
 
-def test_agent_grants_rejects_session_without_human_authority(tmp_path, monkeypatch):
-    initialize_control_plane(tmp_path / "control.sqlite3")
+def test_agent_grants_rejects_session_without_human_authority(
+    monkeypatch, store, client
+):
     monkeypatch.setenv("DNAFORGE_MCP_SESSION_TOKEN", MCP_TOKEN)
-    client = TestClient(app)
 
     response = client.post(
         "/agent-grants/api-keys",
@@ -435,15 +419,13 @@ def test_agent_grants_rejects_session_without_human_authority(tmp_path, monkeypa
 
 @pytest.mark.parametrize("expiry", ["", "not-a-timestamp"])
 def test_agent_grants_excludes_invalid_expiry_from_list_and_hidden_count(
-    tmp_path, monkeypatch, expiry
+    monkeypatch, expiry, store, client
 ):
-    store = initialize_control_plane(tmp_path / "control.sqlite3")
     monkeypatch.setenv("DNAFORGE_MCP_SESSION_TOKEN", MCP_TOKEN)
     for origin in ["tool-key", "dev-test"]:
         _seed_list_grant(
             store, origin, created_at=_timestamp(0), expires_at=expiry, origin=origin
         )
-    client = TestClient(app)
     for include_dev in [False, True]:
         body = client.get(
             "/agent-grants",
@@ -455,13 +437,11 @@ def test_agent_grants_excludes_invalid_expiry_from_list_and_hidden_count(
 
 
 def test_agent_grants_continues_without_omissions_after_activity_and_insert(
-    tmp_path, monkeypatch
+    monkeypatch, store, client
 ):
-    store = initialize_control_plane(tmp_path / "control.sqlite3")
     monkeypatch.setenv("DNAFORGE_MCP_SESSION_TOKEN", MCP_TOKEN)
     for index in range(4):
         _seed_list_grant(store, f"grant-{index}", created_at=_timestamp(index))
-    client = TestClient(app)
     first = client.get(
         "/agent-grants", params={"pageSize": 2}, headers=_auth_headers()
     ).json()
@@ -485,20 +465,17 @@ def test_agent_grants_continues_without_omissions_after_activity_and_insert(
 
 
 @pytest.mark.parametrize("cursor", ["garbage", "LTE", "W10", "WyJkYXRlIiwxXQ"])
-def test_agent_grants_rejects_invalid_cursor(tmp_path, monkeypatch, cursor):
-    initialize_control_plane(tmp_path / "control.sqlite3")
+def test_agent_grants_rejects_invalid_cursor(monkeypatch, cursor, store, client):
     monkeypatch.setenv("DNAFORGE_MCP_SESSION_TOKEN", MCP_TOKEN)
-    response = TestClient(app).get(
+    response = client.get(
         "/agent-grants", params={"cursor": cursor}, headers=_auth_headers()
     )
     assert response.status_code == 400
     assert response.json()["error"]["code"] == "BAD_GRANT_CURSOR"
 
 
-def test_agent_grants_create_api_key_stores_hash_only(tmp_path, monkeypatch):
-    store = initialize_control_plane(tmp_path / "control.sqlite3")
+def test_agent_grants_create_api_key_stores_hash_only(monkeypatch, store, client):
     monkeypatch.setenv("DNAFORGE_MCP_SESSION_TOKEN", MCP_TOKEN)
-    client = TestClient(app)
 
     response = client.post(
         "/agent-grants/api-keys",
@@ -534,11 +511,9 @@ def test_agent_grants_create_api_key_stores_hash_only(tmp_path, monkeypatch):
 
 
 def test_app_mints_expiring_local_mcp_discovery_grant_without_returning_launch_token(
-    tmp_path, monkeypatch
+    monkeypatch, store, client
 ):
-    store = initialize_control_plane(tmp_path / "control.sqlite3")
     monkeypatch.setenv("DNAFORGE_MCP_SESSION_TOKEN", MCP_TOKEN)
-    client = TestClient(app)
 
     earliest_expiry = datetime.now(timezone.utc) + timedelta(hours=12)
     response = client.post(
@@ -581,11 +556,9 @@ def test_app_mints_expiring_local_mcp_discovery_grant_without_returning_launch_t
 
 
 def test_app_binds_local_mcp_grant_to_exact_workspace_and_lists_connection_status(
-    tmp_path, monkeypatch
+    monkeypatch, store, client
 ):
-    store = initialize_control_plane(tmp_path / "control.sqlite3")
     monkeypatch.setenv("DNAFORGE_MCP_SESSION_TOKEN", MCP_TOKEN)
-    client = TestClient(app)
     minted = client.post(
         "/agent-grants/local-mcp",
         json={"label": "External MCP client"},
@@ -637,10 +610,10 @@ def test_app_binds_local_mcp_grant_to_exact_workspace_and_lists_connection_statu
     assert grant["lastToolName"] == "modify_settings"
 
 
-def test_agent_grants_default_api_key_has_every_supported_scope(tmp_path, monkeypatch):
-    initialize_control_plane(tmp_path / "control.sqlite3")
+def test_agent_grants_default_api_key_has_every_supported_scope(
+    monkeypatch, store, client
+):
     monkeypatch.setenv("DNAFORGE_MCP_SESSION_TOKEN", MCP_TOKEN)
-    client = TestClient(app)
 
     response = client.post(
         "/agent-grants/api-keys",
@@ -655,10 +628,10 @@ def test_agent_grants_default_api_key_has_every_supported_scope(tmp_path, monkey
     assert "external-compute:tm" in ALLOWED_API_KEY_SCOPES
 
 
-def test_agent_grants_rejects_explicitly_empty_api_key_scope(tmp_path, monkeypatch):
-    store = initialize_control_plane(tmp_path / "control.sqlite3")
+def test_agent_grants_rejects_explicitly_empty_api_key_scope(
+    monkeypatch, store, client
+):
     monkeypatch.setenv("DNAFORGE_MCP_SESSION_TOKEN", MCP_TOKEN)
-    client = TestClient(app)
 
     response = client.post(
         "/agent-grants/api-keys",
@@ -671,10 +644,8 @@ def test_agent_grants_rejects_explicitly_empty_api_key_scope(tmp_path, monkeypat
     assert store.list_agent_identities() == []
 
 
-def test_agent_grants_rejects_unsupported_api_key_scope(tmp_path, monkeypatch):
-    initialize_control_plane(tmp_path / "control.sqlite3")
+def test_agent_grants_rejects_unsupported_api_key_scope(monkeypatch, store, client):
     monkeypatch.setenv("DNAFORGE_MCP_SESSION_TOKEN", MCP_TOKEN)
-    client = TestClient(app)
 
     response = client.post(
         "/agent-grants/api-keys",
@@ -688,8 +659,7 @@ def test_agent_grants_rejects_unsupported_api_key_scope(tmp_path, monkeypatch):
     assert body["error"]["details"]["invalid_scopes"] == ["grant-admin"]
 
 
-def test_agent_grants_revoke_hides_grant_from_active_list(tmp_path, monkeypatch):
-    store = initialize_control_plane(tmp_path / "control.sqlite3")
+def test_agent_grants_revoke_hides_grant_from_active_list(monkeypatch, store, client):
     monkeypatch.setenv("DNAFORGE_MCP_SESSION_TOKEN", MCP_TOKEN)
     store.ensure_agent_identity(
         "agent_http_old",
@@ -697,7 +667,6 @@ def test_agent_grants_revoke_hides_grant_from_active_list(tmp_path, monkeypatch)
         label="Old import key",
         kind="http-api-key",
     )
-    client = TestClient(app)
 
     revoke_response = client.delete(
         "/agent-grants/agent_http_old", headers=_auth_headers()
@@ -715,12 +684,11 @@ def test_agent_grants_revoke_hides_grant_from_active_list(tmp_path, monkeypatch)
 
 @pytest.mark.parametrize("invalidation", ["revoked", "expired"])
 def test_local_mcp_authority_stays_invalid_after_control_store_reopen(
-    tmp_path, monkeypatch, invalidation
+    tmp_path, monkeypatch, invalidation, client
 ):
     db_path = tmp_path / "control.sqlite3"
     initialize_control_plane(db_path)
     monkeypatch.setenv("DNAFORGE_MCP_SESSION_TOKEN", MCP_TOKEN)
-    client = TestClient(app)
     created = client.post(
         "/agent-grants/local-mcp",
         json={"label": "Durable local caller"},

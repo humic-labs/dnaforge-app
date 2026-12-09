@@ -4,24 +4,16 @@ import json
 
 import httpx
 import pytest
-from fastapi.testclient import TestClient
 
-from src.concurrency import register_builtin_agent_tools
-from src.concurrency.job_manager import reset_job_manager
-from src.concurrency.pools import reset_pool_manager
-from src.concurrency.tool_registry import agent_tool_registry
 from src.control_plane import get_control_plane_store, initialize_control_plane
-from src.main import app
+from tests.fixtures.agent_routes import reset_route_tools
 
 MCP_TOKEN = "test-mcp-token"
 RESOURCE_READER_ID = "local-in-app-chat"
 
 
 def setup_function():
-    agent_tool_registry.clear()
-    register_builtin_agent_tools()
-    reset_job_manager()
-    reset_pool_manager()
+    reset_route_tools()
 
 
 @pytest.fixture(autouse=True)
@@ -48,7 +40,9 @@ def initialize_resource_control_plane(path):  # noqa: ANN001
     return store
 
 
-def test_resources_read_returns_selection_descriptor_contents(tmp_path, monkeypatch):
+def test_resources_read_returns_selection_descriptor_contents(
+    tmp_path, monkeypatch, client
+):
     initialize_resource_control_plane(tmp_path / "control.sqlite3")
     monkeypatch.setenv("DNAFORGE_MCP_SESSION_TOKEN", MCP_TOKEN)
     monkeypatch.setenv("DNAFORGE_RENDERER_BRIDGE_URL", "http://127.0.0.1:7777")
@@ -81,7 +75,6 @@ def test_resources_read_returns_selection_descriptor_contents(tmp_path, monkeypa
         )
 
     monkeypatch.setattr(httpx.AsyncClient, "post", fake_post)
-    client = TestClient(app)
 
     response = client.post(
         "/mcp/resources/read",
@@ -132,7 +125,9 @@ def test_resources_read_returns_selection_descriptor_contents(tmp_path, monkeypa
     assert audits[0]["capability_check_json"]["satisfied"] is True
 
 
-def test_resources_read_percent_encoded_ref_id_is_decoded(tmp_path, monkeypatch):
+def test_resources_read_percent_encoded_ref_id_is_decoded(
+    tmp_path, monkeypatch, client
+):
     initialize_resource_control_plane(tmp_path / "control.sqlite3")
     monkeypatch.setenv("DNAFORGE_MCP_SESSION_TOKEN", MCP_TOKEN)
     monkeypatch.setenv("DNAFORGE_RENDERER_BRIDGE_URL", "http://127.0.0.1:7777")
@@ -146,7 +141,6 @@ def test_resources_read_percent_encoded_ref_id_is_decoded(tmp_path, monkeypatch)
         )
 
     monkeypatch.setattr(httpx.AsyncClient, "post", fake_post)
-    client = TestClient(app)
 
     response = client.post(
         "/mcp/resources/read",
@@ -242,13 +236,7 @@ def test_resources_read_percent_encoded_ref_id_is_decoded(tmp_path, monkeypatch)
     ],
 )
 def test_resources_read_routes_renderer_backed_templates(
-    tmp_path,
-    monkeypatch,
-    uri,
-    capability,
-    tool_name,
-    arguments,
-    resource,
+    tmp_path, monkeypatch, uri, capability, tool_name, arguments, resource, client
 ):
     initialize_resource_control_plane(tmp_path / "control.sqlite3")
     monkeypatch.setenv("DNAFORGE_MCP_SESSION_TOKEN", MCP_TOKEN)
@@ -266,7 +254,6 @@ def test_resources_read_routes_renderer_backed_templates(
         )
 
     monkeypatch.setattr(httpx.AsyncClient, "post", fake_post)
-    client = TestClient(app)
 
     response = client.post(
         "/mcp/resources/read",
@@ -294,7 +281,7 @@ def test_resources_read_routes_renderer_backed_templates(
 
 
 def test_resources_read_requires_read_workspace_before_renderer_dispatch(
-    tmp_path, monkeypatch
+    tmp_path, monkeypatch, client
 ):
     initialize_resource_control_plane(tmp_path / "control.sqlite3")
     monkeypatch.setenv("DNAFORGE_MCP_SESSION_TOKEN", MCP_TOKEN)
@@ -307,7 +294,6 @@ def test_resources_read_requires_read_workspace_before_renderer_dispatch(
         return httpx.Response(200, json={"ok": True, "reference": {"data": {}}})
 
     monkeypatch.setattr(httpx.AsyncClient, "post", fake_post)
-    client = TestClient(app)
 
     response = client.post(
         "/mcp/resources/read",
@@ -327,8 +313,9 @@ def test_resources_read_requires_read_workspace_before_renderer_dispatch(
     assert audits[0]["capability_check_json"]["satisfied"] is False
 
 
-def test_resources_read_fails_closed_without_persistent_grant(tmp_path, monkeypatch):
-    initialize_control_plane(tmp_path / "control.sqlite3")
+def test_resources_read_fails_closed_without_persistent_grant(
+    monkeypatch, store, client
+):
     monkeypatch.setenv("DNAFORGE_MCP_SESSION_TOKEN", MCP_TOKEN)
     monkeypatch.delenv("DNAFORGE_MCP_GRANT_CAPABILITIES", raising=False)
     monkeypatch.setenv("DNAFORGE_RENDERER_BRIDGE_URL", "http://127.0.0.1:7777")
@@ -341,7 +328,6 @@ def test_resources_read_fails_closed_without_persistent_grant(tmp_path, monkeypa
         return httpx.Response(200, json={"ok": True, "reference": {"data": {}}})
 
     monkeypatch.setattr(httpx.AsyncClient, "post", fake_post)
-    client = TestClient(app)
     response = client.post(
         "/mcp/resources/read",
         json={"uri": "waypoint://selection/ref-123"},
@@ -353,7 +339,7 @@ def test_resources_read_fails_closed_without_persistent_grant(tmp_path, monkeypa
     assert called is False
 
 
-def test_resources_read_missing_row_returns_404(tmp_path, monkeypatch):
+def test_resources_read_missing_row_returns_404(tmp_path, monkeypatch, client):
     initialize_resource_control_plane(tmp_path / "control.sqlite3")
     monkeypatch.setenv("DNAFORGE_MCP_SESSION_TOKEN", MCP_TOKEN)
     monkeypatch.setenv("DNAFORGE_RENDERER_BRIDGE_URL", "http://127.0.0.1:7777")
@@ -373,7 +359,6 @@ def test_resources_read_missing_row_returns_404(tmp_path, monkeypatch):
         )
 
     monkeypatch.setattr(httpx.AsyncClient, "post", fake_post)
-    client = TestClient(app)
 
     response = client.post(
         "/mcp/resources/read",
@@ -396,7 +381,7 @@ def test_resources_read_missing_row_returns_404(tmp_path, monkeypatch):
     assert audits[0]["after_state_json"]["error"]["code"] == "SELECTION_NOT_FOUND"
 
 
-def test_resources_read_no_descriptor_returns_404(tmp_path, monkeypatch):
+def test_resources_read_no_descriptor_returns_404(tmp_path, monkeypatch, client):
     initialize_resource_control_plane(tmp_path / "control.sqlite3")
     monkeypatch.setenv("DNAFORGE_MCP_SESSION_TOKEN", MCP_TOKEN)
     monkeypatch.setenv("DNAFORGE_RENDERER_BRIDGE_URL", "http://127.0.0.1:7777")
@@ -416,7 +401,6 @@ def test_resources_read_no_descriptor_returns_404(tmp_path, monkeypatch):
         )
 
     monkeypatch.setattr(httpx.AsyncClient, "post", fake_post)
-    client = TestClient(app)
 
     response = client.post(
         "/mcp/resources/read",
@@ -429,7 +413,7 @@ def test_resources_read_no_descriptor_returns_404(tmp_path, monkeypatch):
 
 
 def test_resources_read_unknown_scheme_returns_400_without_bridge(
-    tmp_path, monkeypatch
+    tmp_path, monkeypatch, client
 ):
     initialize_resource_control_plane(tmp_path / "control.sqlite3")
     monkeypatch.setenv("DNAFORGE_MCP_SESSION_TOKEN", MCP_TOKEN)
@@ -442,7 +426,6 @@ def test_resources_read_unknown_scheme_returns_400_without_bridge(
         return httpx.Response(200, json={"ok": True, "reference": {"data": {}}})
 
     monkeypatch.setattr(httpx.AsyncClient, "post", fake_post)
-    client = TestClient(app)
 
     response = client.post(
         "/mcp/resources/read",
@@ -455,10 +438,9 @@ def test_resources_read_unknown_scheme_returns_400_without_bridge(
     assert called["post"] is False
 
 
-def test_resources_read_missing_uri_returns_400(tmp_path, monkeypatch):
+def test_resources_read_missing_uri_returns_400(tmp_path, monkeypatch, client):
     initialize_resource_control_plane(tmp_path / "control.sqlite3")
     monkeypatch.setenv("DNAFORGE_MCP_SESSION_TOKEN", MCP_TOKEN)
-    client = TestClient(app)
 
     response = client.post(
         "/mcp/resources/read",
@@ -470,10 +452,9 @@ def test_resources_read_missing_uri_returns_400(tmp_path, monkeypatch):
     assert response.json()["error"]["code"] == "BAD_INPUT"
 
 
-def test_resources_read_rejects_bad_session(tmp_path, monkeypatch):
+def test_resources_read_rejects_bad_session(tmp_path, monkeypatch, client):
     initialize_resource_control_plane(tmp_path / "control.sqlite3")
     monkeypatch.setenv("DNAFORGE_MCP_SESSION_TOKEN", "expected-token")
-    client = TestClient(app)
 
     response = client.post(
         "/mcp/resources/read",

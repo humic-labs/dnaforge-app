@@ -2856,6 +2856,8 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
   });
 
   it('renders a compressed overflow strip for loaded reads beyond the row budget', async () => {
+    const preparationClock = vi.spyOn(performance, 'now').mockReturnValue(1_000);
+    onTestFinished(() => preparationClock.mockRestore());
     const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
     const r = new PixiPileupTrackRenderer({
       type: 'pileup-test',
@@ -5233,6 +5235,8 @@ describe('PixiPileupTrackRenderer.getDiagnostics', () => {
   });
 
   it('renders the aggregate density when zoomed OUT past a localized read field ', async () => {
+    const preparationClock = vi.spyOn(performance, 'now').mockReturnValue(1_000);
+    onTestFinished(() => preparationClock.mockRestore());
     const { PixiPileupTrackRenderer } = await import('./pileup-track-renderer');
     const r = new PixiPileupTrackRenderer({
       type: 'pileup-test',

@@ -1,3 +1,4 @@
+import '../../test/fixtures/database-ipc-electron';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -9,12 +10,6 @@ import { createPrimerRecoveryReportOwner } from './primer-recovery-report';
 import { readPrimerById } from './primer-repository';
 import type { PrimerRecoveryDependencies } from './primer-recovery-port';
 import type { SqliteIpcValue } from '../sqlite-ipc';
-
-vi.mock('electron', () => ({
-  ipcMain: { handle: vi.fn() },
-  dialog: { showErrorBox: vi.fn() },
-  app: { getPath: vi.fn(() => '/tmp'), getVersion: vi.fn(() => '1.0.0'), exit: vi.fn() },
-}));
 
 const unused = async (): Promise<never> => {
   throw new Error('This read must not mutate or materialize a primer.');

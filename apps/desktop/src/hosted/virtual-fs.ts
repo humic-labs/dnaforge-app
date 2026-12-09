@@ -56,22 +56,14 @@ const INACTIVE_PEEK_ATTEMPTS = 4;
 export function createHostedVirtualFs(
   controller: WorkspaceSessionController = hostedWorkspaceSessionController
 ) {
-  type PendingWriteEntry = {
-    accountId: string;
-    workspaceId: string;
-    path: string;
+  type PendingPath = { accountId: string; workspaceId: string; path: string };
+  type PendingWrite = PendingPath & {
     bytes: Uint8Array;
     contentType: string;
     resourceId?: string | null;
   };
-  type PendingDeleteEntry = {
-    accountId: string;
-    workspaceId: string;
-    path: string;
-    generation: symbol;
-  };
-  const pendingWrites = new Map<string, PendingWriteEntry>();
-  const pendingDeletes = new Map<string, PendingDeleteEntry>();
+  type PendingFile = PendingPath | PendingWrite;
+  const pendingFiles = new Map<string, PendingFile>();
   const watchedFiles = new Map<string, string>();
   let unsubscribeSnapshot: (() => void) | null = null;
   const mutationLeases = new Map<
@@ -84,6 +76,55 @@ export function createHostedVirtualFs(
   function writeKey(accountId: string, workspaceId: string, relativePath: string): string {
     return JSON.stringify([accountId, workspaceId, relativePath]);
   }
+  function isWrite(entry: PendingPath): entry is PendingWrite {
+    return 'bytes' in entry;
+  }
+
+  function pendingWrite(key: string) {
+    const entry = pendingFiles.get(key);
+    return entry && isWrite(entry) ? entry : undefined;
+  }
+
+  function isPendingDeletion(key: string): boolean {
+    const entry = pendingFiles.get(key);
+    return entry !== undefined && !isWrite(entry);
+  }
+
+  function replacePending(key: string, entry: PendingFile | undefined) {
+    const previous = pendingFiles.get(key);
+    if (!entry || (previous && isWrite(previous) !== isWrite(entry))) pendingFiles.delete(key);
+    if (entry) pendingFiles.set(key, entry);
+  }
+
+  function stageDeletion(accountId: string, workspaceId: string, path: string) {
+    const key = writeKey(accountId, workspaceId, path);
+    replacePending(key, { accountId, workspaceId, path });
+  }
+
+  function pendingFor(accountId: string, workspaceId?: string) {
+    return [...pendingFiles.values()].some(
+      (entry) =>
+        entry.accountId === accountId &&
+        (workspaceId === undefined || entry.workspaceId === workspaceId)
+    );
+  }
+
+  function stagedCheckpoint(accountId: string, workspaceId: string) {
+    const baseKey = writeKey(accountId, workspaceId, '');
+    const base = stagedBases.get(baseKey);
+    const saved = new Map<string, PendingFile | undefined>();
+    return {
+      remember(key: string) {
+        if (!saved.has(key)) saved.set(key, pendingFiles.get(key));
+      },
+      rollback() {
+        for (const [key, previous] of saved) replacePending(key, previous);
+        if (base === undefined) stagedBases.delete(baseKey);
+        else stagedBases.set(baseKey, base);
+      },
+    };
+  }
+
   function assertActor(accountId: string): void {
     if (controller.getState().principal?.id !== accountId) {
       throw new Error(
@@ -245,19 +286,19 @@ export function createHostedVirtualFs(
     accountId: string
   ): WorkspaceSessionFile[] {
     const byPath = new Map(files.map((file) => [file.path, file]));
-    for (const deleted of pendingDeletes.values()) {
-      if (deleted.accountId !== accountId || deleted.workspaceId !== workspaceId) continue;
-      byPath.delete(deleted.path);
-    }
-    for (const write of pendingWrites.values()) {
-      if (write.accountId !== accountId || write.workspaceId !== workspaceId) continue;
-      byPath.set(write.path, {
-        resourceId: write.resourceId ?? byPath.get(write.path)?.resourceId ?? null,
-        path: write.path,
-        contentRevision: `pending:${write.path}`,
+    for (const entry of pendingFiles.values()) {
+      if (entry.accountId !== accountId || entry.workspaceId !== workspaceId) continue;
+      if (!isWrite(entry)) {
+        byPath.delete(entry.path);
+        continue;
+      }
+      byPath.set(entry.path, {
+        resourceId: entry.resourceId ?? byPath.get(entry.path)?.resourceId ?? null,
+        path: entry.path,
+        contentRevision: `pending:${entry.path}`,
         contentSha256: null,
-        sizeBytes: write.bytes.byteLength,
-        contentType: write.contentType,
+        sizeBytes: entry.bytes.byteLength,
+        contentType: entry.contentType,
       });
     }
     return [...byPath.values()];
@@ -410,14 +451,14 @@ export function createHostedVirtualFs(
     const accountId = await captureActor();
     assertActor(accountId);
     const key = writeKey(accountId, parsed.workspaceId, parsed.relativePath);
-    const pending = pendingWrites.get(key);
+    const pending = pendingWrite(key);
     if (pending) {
       checkReadSize(path, pending.bytes.byteLength, maxBytes);
       return pending.bytes.slice();
     }
     const peeked = await inactiveSnapshot(parsed.workspaceId, accountId);
     if (peeked) {
-      const file = pendingDeletes.has(key)
+      const file = isPendingDeletion(key)
         ? undefined
         : peeked.files.find((candidate) => candidate.path === parsed.relativePath);
       if (!file) {
@@ -436,7 +477,7 @@ export function createHostedVirtualFs(
     assertActor(accountId);
     const snapshot = controller.getState().snapshot;
     if (
-      pendingDeletes.has(key) ||
+      isPendingDeletion(key) ||
       (snapshot?.workspaceId === parsed.workspaceId &&
         !snapshot.files.some((file) => file.path === parsed.relativePath))
     ) {
@@ -520,8 +561,8 @@ export function createHostedVirtualFs(
       : await controller.peekWorkspace(parsed.workspaceId);
     assertActor(accountId);
     const key = writeKey(accountId, parsed.workspaceId, parsed.relativePath);
-    pendingDeletes.delete(key);
-    const pending = pendingWrites.get(key);
+    if (isPendingDeletion(key)) pendingFiles.delete(key);
+    const pending = pendingWrite(key);
     const committed = snapshot?.files.find((file) => file.path === parsed.relativePath);
     const write = {
       accountId,
@@ -537,7 +578,7 @@ export function createHostedVirtualFs(
     };
     if (batching) {
       stageBase(accountId, parsed.workspaceId);
-      pendingWrites.set(key, write);
+      pendingFiles.set(key, write);
       return;
     }
     await controller.commitWorkspaceFiles({
@@ -553,11 +594,7 @@ export function createHostedVirtualFs(
   }
 
   function assertNoPendingMutation(accountId: string) {
-    if (
-      hasOpenMutation(accountId) ||
-      [...pendingWrites.values()].some((write) => write.accountId === accountId) ||
-      [...pendingDeletes.values()].some((deleted) => deleted.accountId === accountId)
-    )
+    if (hasOpenMutation(accountId) || pendingFor(accountId))
       throw new Error('Finish the pending project mutation before changing this file.');
   }
 
@@ -725,31 +762,11 @@ export function createHostedVirtualFs(
     const originalFiles = snapshotFingerprint(files);
     const localLease = hasOpenMutation(accountId) ? undefined : Symbol();
     if (localLease) mutationLeases.set(localLease, { accountId });
-    const baseKey = writeKey(accountId, from.workspaceId, '');
-    const hadStagedBase = stagedBases.has(baseKey);
-    const previousBase = stagedBases.get(baseKey);
-    const savedWrites = new Map<string, PendingWriteEntry | undefined>();
-    const savedDeletes = new Map<string, PendingDeleteEntry | undefined>();
-    const backupKey = (key: string) => {
-      if (!savedWrites.has(key)) savedWrites.set(key, pendingWrites.get(key));
-      if (!savedDeletes.has(key)) savedDeletes.set(key, pendingDeletes.get(key));
-    };
-    const rollbackStaged = () => {
-      for (const [key, prev] of savedWrites) {
-        if (prev) pendingWrites.set(key, prev);
-        else pendingWrites.delete(key);
-      }
-      for (const [key, prev] of savedDeletes) {
-        if (prev) pendingDeletes.set(key, prev);
-        else pendingDeletes.delete(key);
-      }
-      if (hadStagedBase && previousBase !== undefined) stagedBases.set(baseKey, previousBase);
-      else stagedBases.delete(baseKey);
-    };
+    const checkpoint = stagedCheckpoint(accountId, from.workspaceId);
     try {
       const sourceBytes = new Map<string, Uint8Array>();
       for (const source of sources) {
-        const pending = pendingWrites.get(writeKey(accountId, from.workspaceId, source.path));
+        const pending = pendingWrite(writeKey(accountId, from.workspaceId, source.path));
         sourceBytes.set(
           source.path,
           pending?.bytes ?? (await readFile(hostedAbsolutePath(from.workspaceId, source.path)))
@@ -770,21 +787,15 @@ export function createHostedVirtualFs(
         assertActor(accountId);
         const fromKey = writeKey(accountId, from.workspaceId, source.path);
         const destKey = writeKey(accountId, from.workspaceId, destRelative);
-        backupKey(fromKey);
-        backupKey(destKey);
-        const pending = pendingWrites.get(fromKey);
+        checkpoint.remember(fromKey);
+        checkpoint.remember(destKey);
+        const pending = pendingWrite(fromKey);
         const bytes = sourceBytes.get(source.path)!;
         assertActor(accountId);
         const contentType = pending?.contentType ?? source.contentType;
         const resourceId = pending?.resourceId ?? source.resourceId;
         stageBase(accountId, from.workspaceId);
-        pendingWrites.delete(fromKey);
-        pendingDeletes.set(fromKey, {
-          accountId,
-          workspaceId: from.workspaceId,
-          path: source.path,
-          generation: Symbol(),
-        });
+        stageDeletion(accountId, from.workspaceId, source.path);
         await writeBytes(
           hostedAbsolutePath(from.workspaceId, destRelative),
           bytes,
@@ -794,7 +805,7 @@ export function createHostedVirtualFs(
         );
       }
     } catch (error) {
-      rollbackStaged();
+      checkpoint.rollback();
       throw error;
     } finally {
       if (localLease) mutationLeases.delete(localLease);
@@ -803,7 +814,7 @@ export function createHostedVirtualFs(
       try {
         await flushPending(accountId);
       } catch (error) {
-        rollbackStaged();
+        checkpoint.rollback();
         throw error;
       }
     }
@@ -818,18 +829,16 @@ export function createHostedVirtualFs(
   async function flushCurrentPending(accountId: string): Promise<void> {
     assertActor(accountId);
     if (hasOpenMutation(accountId)) return;
-    if (pendingWrites.size === 0 && pendingDeletes.size === 0) return;
-    const writes = [...pendingWrites.values()].filter((write) => write.accountId === accountId);
-    const deletes = [...pendingDeletes.entries()].filter(
-      ([, deleted]) => deleted.accountId === accountId
-    );
+    const changes = [...pendingFiles.values()].filter((entry) => entry.accountId === accountId);
+    const writes = changes.filter(isWrite);
+    const deletes = changes.filter((entry) => !isWrite(entry));
     const workspaceIds = new Set([
       ...writes.map((write) => write.workspaceId),
-      ...deletes.map(([, deleted]) => deleted.workspaceId),
+      ...deletes.map((deleted) => deleted.workspaceId),
     ]);
     for (const workspaceId of workspaceIds) {
       const batchWrites = writes.filter((write) => write.workspaceId === workspaceId);
-      const batchDeletes = deletes.filter(([, deleted]) => deleted.workspaceId === workspaceId);
+      const batchDeletes = deletes.filter((deleted) => deleted.workspaceId === workspaceId);
       await ensureWorkspace(workspaceId, accountId);
       assertActor(accountId);
       const baseKey = writeKey(accountId, workspaceId, '');
@@ -844,24 +853,14 @@ export function createHostedVirtualFs(
       const saved = await controller.commit(
         batchWrites,
         undefined,
-        batchDeletes.map(([, deleted]) => deleted.path)
+        batchDeletes.map((deleted) => deleted.path)
       );
       assertActor(accountId);
-      for (const write of batchWrites) {
-        const key = writeKey(accountId, workspaceId, write.path);
-        if (pendingWrites.get(key) === write) pendingWrites.delete(key);
+      for (const entry of [...batchWrites, ...batchDeletes]) {
+        const key = writeKey(accountId, workspaceId, entry.path);
+        if (pendingFiles.get(key) === entry) pendingFiles.delete(key);
       }
-      for (const [key, deleted] of batchDeletes) {
-        if (pendingDeletes.get(key)?.generation === deleted.generation) pendingDeletes.delete(key);
-      }
-      if (
-        [...pendingWrites.values()].some(
-          (write) => write.accountId === accountId && write.workspaceId === workspaceId
-        ) ||
-        [...pendingDeletes.values()].some(
-          (deleted) => deleted.accountId === accountId && deleted.workspaceId === workspaceId
-        )
-      ) {
+      if (pendingFor(accountId, workspaceId)) {
         stagedBases.set(baseKey, snapshotFingerprint(saved.files));
       } else {
         stagedBases.delete(baseKey);
@@ -879,7 +878,7 @@ export function createHostedVirtualFs(
     }
     const accountId = controller.getState().principal?.id;
     const pending = accountId
-      ? pendingWrites.get(writeKey(accountId, workspaceId, relativePath))
+      ? pendingWrite(writeKey(accountId, workspaceId, relativePath))
       : undefined;
     if (pending) return `pending:${pending.bytes.byteLength}`;
     return 'missing';
@@ -929,38 +928,18 @@ export function createHostedVirtualFs(
       (file) => file.path === parsed.relativePath || file.path.startsWith(`${parsed.relativePath}/`)
     );
     if (sources.length === 0) return;
-    const baseKey = writeKey(accountId, parsed.workspaceId, '');
-    const hadStagedBase = stagedBases.has(baseKey);
-    const previousBase = stagedBases.get(baseKey);
-    const savedWrites = new Map<string, PendingWriteEntry | undefined>();
-    const savedDeletes = new Map<string, PendingDeleteEntry | undefined>();
+    const checkpoint = stagedCheckpoint(accountId, parsed.workspaceId);
     stageBase(accountId, parsed.workspaceId);
     for (const source of sources) {
       const key = writeKey(accountId, parsed.workspaceId, source.path);
-      if (!savedWrites.has(key)) savedWrites.set(key, pendingWrites.get(key));
-      if (!savedDeletes.has(key)) savedDeletes.set(key, pendingDeletes.get(key));
-      pendingWrites.delete(key);
-      pendingDeletes.set(key, {
-        accountId,
-        workspaceId: parsed.workspaceId,
-        path: source.path,
-        generation: Symbol(),
-      });
+      checkpoint.remember(key);
+      stageDeletion(accountId, parsed.workspaceId, source.path);
     }
     if (!hasOpenMutation(accountId)) {
       try {
         await flushPending(accountId);
       } catch (error) {
-        for (const [key, prev] of savedWrites) {
-          if (prev) pendingWrites.set(key, prev);
-          else pendingWrites.delete(key);
-        }
-        for (const [key, prev] of savedDeletes) {
-          if (prev) pendingDeletes.set(key, prev);
-          else pendingDeletes.delete(key);
-        }
-        if (hadStagedBase && previousBase !== undefined) stagedBases.set(baseKey, previousBase);
-        else stagedBases.delete(baseKey);
+        checkpoint.rollback();
         throw error;
       }
     }
@@ -1106,12 +1085,7 @@ export function createHostedVirtualFs(
       if (
         controller.getState().snapshot?.workspaceId !== root.workspaceId ||
         snapshotFingerprint(controller.getState().snapshot!.files) !== baseFingerprint ||
-        [...pendingWrites.values()].some(
-          (write) => write.accountId === accountId && write.workspaceId === root.workspaceId
-        ) ||
-        [...pendingDeletes.values()].some(
-          (owner) => owner.accountId === accountId && owner.workspaceId === root.workspaceId
-        )
+        pendingFor(accountId, root.workspaceId)
       ) {
         throw new Error(
           'This project changed after the metadata edit was prepared. Reopen and retry.'
@@ -1341,11 +1315,8 @@ export function createHostedVirtualFs(
       assertActor(accountId);
       mutationLeases.delete(key);
       if (!hasOpenMutation(accountId)) {
-        for (const [key, write] of pendingWrites) {
-          if (write.accountId === accountId) pendingWrites.delete(key);
-        }
-        for (const [key, deleted] of pendingDeletes) {
-          if (deleted.accountId === accountId) pendingDeletes.delete(key);
+        for (const [key, entry] of pendingFiles) {
+          if (entry.accountId === accountId) pendingFiles.delete(key);
         }
         for (const key of stagedBases.keys()) {
           try {

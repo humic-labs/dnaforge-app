@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
+import { getReferencesForMessage } from '../db/entity-references';
 import { getCurrentSequenceFileForDocumentId } from '../db/workspace-catalog';
 import { initPlatform } from '../platform';
 import { clearMockData, browserMemoryDatabase as db, seedMockData } from './platform-mocks';
@@ -38,6 +39,17 @@ describe('browser SQL fixture unsupported operations', () => {
         ['m1', 'r2', 1]
       )
     ).rejects.toThrow(/INSERT OR IGNORE/i);
+  });
+
+  it('reads only the selected message’s reference rows in their saved order', async () => {
+    seedMockData('entity_references', [{ id: 'a' }, { id: 'b' }, { id: 'c' }]);
+    seedMockData('message_references', [
+      { message_id: 'm', reference_id: 'a', position: 1 },
+      { message_id: 'other', reference_id: 'c', position: 0 },
+      { message_id: 'm', reference_id: 'b', position: 0 },
+    ]);
+
+    await expect(getReferencesForMessage('m')).resolves.toEqual([{ id: 'b' }, { id: 'a' }]);
   });
 
   it('resolves the production current-sequence selector by logical document ID', async () => {

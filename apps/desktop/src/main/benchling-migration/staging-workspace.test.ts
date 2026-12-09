@@ -1,3 +1,4 @@
+import '../../test/fixtures/database-ipc-electron';
 import { createSchemaTestDb } from '../__tests__/schema-test-db';
 import {
   existsSync,
@@ -13,12 +14,6 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { Readable } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-
-vi.mock('electron', () => ({
-  ipcMain: { handle: vi.fn() },
-  dialog: { showErrorBox: vi.fn() },
-  app: { getPath: vi.fn(() => '/tmp'), getVersion: vi.fn(() => '1.0.0'), exit: vi.fn() },
-}));
 
 import { createFileTestDb, createTestDb, openFileTestDb } from '../__tests__/test-db';
 import { ensureSchema } from '../schema';

@@ -1,6 +1,7 @@
 import { vi } from 'vitest';
+import { createTemporaryProjectElectronPorts } from './temporary-project-electron-ports';
 
-vi.mock('electron', () => ({
-  app: { getPath: () => '/tmp', getVersion: () => 'test' },
-  dialog: { showErrorBox: vi.fn() },
-}));
+vi.mock('electron', () => {
+  const { app, dialog } = createTemporaryProjectElectronPorts();
+  return { app, dialog };
+});

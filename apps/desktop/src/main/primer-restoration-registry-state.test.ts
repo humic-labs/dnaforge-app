@@ -1,14 +1,11 @@
 /** @vitest-environment node */
+import { createTemporaryProjectElectronPorts } from '../test/fixtures/temporary-project-electron-ports';
 import { createHash } from 'node:crypto';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
-vi.mock('electron', () => ({
-  app: { getPath: () => '/tmp', getVersion: () => 'test' },
-  ipcMain: { handle: vi.fn() },
-  dialog: { showErrorBox: vi.fn() },
-}));
+vi.mock('electron', () => createTemporaryProjectElectronPorts());
 import { createSchemaTestDb } from './__tests__/schema-test-db';
 import { ensureWorkspaceOwnerInDb } from './catalog-projection-commands';
 import { assertPrimerRegistryProjection } from './primer-projection';

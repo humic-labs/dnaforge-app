@@ -1,3 +1,4 @@
+import '../../../test/fixtures/database-ipc-electron';
 import * as taskPresentation from '../../work/public/work';
 import { userMessage } from '@waypoint/user-messages';
 import { StrictMode } from 'react';
@@ -62,12 +63,6 @@ import type { ImportDoorKind } from './LimsImportWizard';
 
 vi.mock('../../../main/auth/session-store', () => ({
   getActiveStoredSession: vi.fn(async () => null),
-}));
-
-vi.mock('electron', () => ({
-  ipcMain: { handle: vi.fn() },
-  dialog: { showErrorBox: vi.fn() },
-  app: { getPath: vi.fn(() => '/tmp'), getVersion: vi.fn(() => '1.0.0'), exit: vi.fn() },
 }));
 
 const mocks = vi.hoisted(() => {

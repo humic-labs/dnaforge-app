@@ -1,3 +1,4 @@
+import '../test/fixtures/database-ipc-electron';
 import {
   existsSync,
   mkdirSync,
@@ -13,11 +14,6 @@ import { tmpdir } from 'node:os';
 import type Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openFileTestDb, openReadonlyFileTestDb } from './__tests__/test-db';
-vi.mock('electron', () => ({
-  ipcMain: { handle: vi.fn() },
-  dialog: { showErrorBox: vi.fn() },
-  app: { getPath: vi.fn(() => '/tmp'), getVersion: vi.fn(() => '1.0.0'), exit: vi.fn() },
-}));
 import { backupDatabase, ensureSchema } from './schema';
 import {
   ORIGINAL_DEFAULT_PROJECT_SETTING,

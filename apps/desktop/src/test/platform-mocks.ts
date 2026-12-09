@@ -1,3 +1,4 @@
+import { evaluateSelect, parseSqlStatement, type SqlRow, type SqlValue } from '../hosted/memory-sql';
 import type { ChatEntityReferenceIpcRow } from '../shared/chat-turn-ipc';
 import {
   assertEntityReferenceMolecularTarget,
@@ -77,9 +78,7 @@ mockStorage.set('lims_entity', []);
 mockStorage.set('lims_link', []);
 mockStorage.set('lims_audit', []);
 
-const MOCK_SUPPORTED_PREDICATE = /^(=|is|like)$/i;
-
-export function assertMockCanHonourPredicates(sql: string): void {
+function assertMockCanHonourPredicates(sql: string): void {
   const whereIndex = sql.toLowerCase().indexOf('where');
   if (whereIndex === -1) return;
   const clause = sql.slice(whereIndex).split(/\border\s+by\b|\bgroup\s+by\b|\blimit\b/i)[0];
@@ -92,87 +91,12 @@ export function assertMockCanHonourPredicates(sql: string): void {
     if (new RegExp(`\\b${keyword}\\b`, 'i').test(clause)) unsupported.push(keyword.toUpperCase());
   }
 
-  const comparisons = [...clause.matchAll(/(?:where|and|or)\s+(?:\w+\.)?(\w+)\s*(=|is|like)\s/gi)];
-  for (const match of comparisons) {
-    if (!MOCK_SUPPORTED_PREDICATE.test(match[2])) unsupported.push(`${match[1]} ${match[2]}`);
-  }
-
   if (unsupported.length > 0) {
     throw new Error(
       `[MockDB] refusing a query whose WHERE clause it cannot honour: ${unsupported.join(', ')}.\n` +
-        `SQL: ${sql.replace(/\s+/g, ' ').trim().slice(0, 300)}\n\n` +
-        'The mock only implements `= ?`, `is [not] null`, `IN (...)` and `LIKE ?`. An ' +
-        'unimplemented predicate used to be DROPPED, which does not narrow the result — it ' +
-        'widens it, handing the caller rows it believes it filtered out (). Either ' +
-        'implement the operator here, or move the test to L3 where real SQLite runs.'
+        `SQL: ${sql.replace(/\s+/g, ' ').trim().slice(0, 300)}`
     );
   }
-}
-
-export function matchesSqlLike(value: string, pattern: string): boolean {
-  let expression = '';
-  for (let index = 0; index < pattern.length; index += 1) {
-    const character = pattern[index];
-    if (character === '\\') {
-      const next = pattern[index + 1];
-      if (next !== undefined) {
-        expression += next.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        index += 1;
-        continue;
-      }
-      expression += '\\\\';
-      continue;
-    }
-    if (character === '%') {
-      expression += '[\\s\\S]*';
-      continue;
-    }
-    if (character === '_') {
-      expression += '[\\s\\S]';
-      continue;
-    }
-    expression += character.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  }
-  return new RegExp(`^${expression}$`).test(value);
-}
-
-function isCurrentSequenceFileSelector(sql: string): boolean {
-  const normalized = sql.replace(/\s+/g, ' ').trim().toLowerCase();
-  return (
-    normalized.startsWith(
-      'select f.* from catalog_entity_files f join catalog_entities e on e.id = f.entity_id'
-    ) &&
-    normalized.includes("where f.status = 'current' and e.status = 'active'") &&
-    normalized.includes('select entity_id from catalog_entity_files where object_uuid = ?') &&
-    normalized.endsWith('limit 2')
-  );
-}
-
-function selectCurrentSequenceFiles(params: unknown[] | undefined): Array<Record<string, unknown>> {
-  if (!params || params.length < 2) return [];
-  const documentId = params[params.length - 2];
-  const historicalObjectUuid = params[params.length - 1];
-  const sequencePackageKinds = new Set(params.slice(0, -2));
-  const entities = (mockStorage.get('catalog_entities') ?? []) as Array<Record<string, unknown>>;
-  const files = (mockStorage.get('catalog_entity_files') ?? []) as Array<Record<string, unknown>>;
-  const entityIdsForHistoricalObject = new Set(
-    files.filter((file) => file.object_uuid === historicalObjectUuid).map((file) => file.entity_id)
-  );
-
-  return files
-    .filter((file) => {
-      if (file.status !== 'current') return false;
-      const entity = entities.find((candidate) => candidate.id === file.entity_id);
-      if (!entity || entity.status !== 'active') return false;
-      if (
-        entity.type !== 'sequence' &&
-        entity.type !== 'trace' &&
-        !sequencePackageKinds.has(file.file_kind)
-      )
-        return false;
-      return file.entity_id === documentId || entityIdsForHistoricalObject.has(file.entity_id);
-    })
-    .slice(0, 2);
 }
 
 export const browserMemoryDatabase = {
@@ -1062,116 +986,16 @@ export const browserMemoryDatabase = {
       return [] as T;
     }
 
-    const tableMatch = sql.match(/from\s+(\w+)/i);
-    if (!tableMatch) {
-      return [] as T;
-    }
-
-    const table = tableMatch[1].toLowerCase();
-    let rows = mockStorage.get(table) || [];
-
-    if (isCurrentSequenceFileSelector(sql)) {
-      return selectCurrentSequenceFiles(params) as T;
-    }
-
+    if (!/\bfrom\s+\w+/i.test(sql)) return [] as T;
     assertMockCanHonourPredicates(sql);
 
-    if (sql.toLowerCase().includes('where') && params && params.length > 0) {
-      const parameterPredicates = [
-        ...sql.matchAll(/(?:where|and)\s+(?:\w+\.)?(\w+)\s*(=|is|like)\s*\?/gi),
-      ];
-      if (parameterPredicates.length > 0) {
-        rows = (rows as Array<Record<string, unknown>>).filter((row) =>
-          parameterPredicates.every((match, index) => {
-            const column = match[1].toLowerCase();
-            const operator = match[2].toLowerCase();
-            const expected = params[index];
-            if (operator !== 'like') return row[column] === expected;
-            if (typeof expected !== 'string') return false;
-            const actual = row[column];
-            return typeof actual === 'string' && matchesSqlLike(actual, expected);
-          })
-        );
-      }
-
-      for (const match of sql.matchAll(/(?:where|and)\s+(?:\w+\.)?(\w+)\s*=\s*'([^']*)'/gi)) {
-        const column = match[1].toLowerCase();
-        const value = match[2];
-        rows = (rows as Array<Record<string, unknown>>).filter((row) => row[column] === value);
-      }
-
-      for (const match of sql.matchAll(/(?:where|and)\s+(?:\w+\.)?(\w+)\s+is\s+not\s+null/gi)) {
-        const column = match[1].toLowerCase();
-        rows = (rows as Array<Record<string, unknown>>).filter((row) => row[column] != null);
-      }
-
-      for (const match of sql.matchAll(/(?:where|and)\s+(?:\w+\.)?(\w+)\s+is\s+null/gi)) {
-        const column = match[1].toLowerCase();
-        rows = (rows as Array<Record<string, unknown>>).filter((row) => row[column] == null);
-      }
-
-      const inMatch = sql.match(/where\s+(?:\w+\.)?(\w+)\s+in\s*\(/i);
-      if (inMatch) {
-        const column = inMatch[1].toLowerCase();
-        rows = (rows as Array<Record<string, unknown>>).filter((r) => params.includes(r[column]));
-      }
-    }
-
-    if (sql.toLowerCase().includes('join')) {
-      const joinMatch = sql.match(
-        /from\s+(\w+)\s+\w+\s+join\s+(\w+)\s+\w+\s+on\s+\w+\.(\w+)\s*=\s*\w+\.(\w+)/i
-      );
-      if (joinMatch) {
-        const table1 = joinMatch[1].toLowerCase();
-        const table2 = joinMatch[2].toLowerCase();
-        const col1 = joinMatch[3].toLowerCase();
-        const col2 = joinMatch[4].toLowerCase();
-        const rows1 = (mockStorage.get(table1) || []) as Array<Record<string, unknown>>;
-        const rows2 = (mockStorage.get(table2) || []) as Array<Record<string, unknown>>;
-
-        const joined: Record<string, unknown>[] = [];
-        for (const r1 of rows1) {
-          for (const r2 of rows2) {
-            if (r1[col1] === r2[col2]) {
-              joined.push({ ...r1, ...r2 });
-            }
-          }
-        }
-
-        if (params && params.length > 0) {
-          const whereMatch = sql.match(/where\s+(?:\w+\.)?(\w+)\s*=\s*\?/i);
-          if (whereMatch) {
-            const column = whereMatch[1].toLowerCase();
-            rows = joined.filter((r) => r[column] === params[0]);
-          } else {
-            rows = joined;
-          }
-        } else {
-          rows = joined;
-        }
-      }
-    }
-
-    const maxMatch = sql.match(/select\s+max\((\w+)\)\s+as\s+(\w+)/i);
-    if (maxMatch) {
-      const column = maxMatch[1].toLowerCase();
-      const alias = maxMatch[2].toLowerCase();
-      const typedRows = rows as Array<Record<string, unknown>>;
-      const max = typedRows.reduce((acc: number | null, r) => {
-        const val = r[column] as number | null;
-        if (val === null || val === undefined) return acc;
-        return acc === null ? val : Math.max(acc, val);
-      }, null);
-      return [{ [alias]: max }] as T;
-    }
-
-    const limitMatch = sql.match(/limit\s+(\d+)/i);
-    if (limitMatch) {
-      const limit = parseInt(limitMatch[1], 10);
-      rows = rows.slice(0, limit);
-    }
-
-    return rows as T;
+    const statement = parseSqlStatement(sql);
+    if (statement.kind !== 'select') throw new Error('[MockDB] Expected a SELECT statement');
+    return evaluateSelect(
+      statement,
+      { getRows: (table) => (mockStorage.get(table.toLowerCase()) ?? []) as SqlRow[] },
+      (params ?? []) as SqlValue[]
+    ) as T;
   },
 };
 

@@ -14,7 +14,7 @@ import { NativeDocumentDispatcher } from './native-document-dispatcher';
 import { nativeNotebookDocumentAdapter } from './native-notebook-document-adapter';
 import { NativeTableDocumentCommands } from './table-document-commands';
 import { publishTablePackageInMain, readTablePackageInMain } from './table-package';
-import { readCanonicalNotebookPackage } from '../db/notebook-package-migration';
+import { readNotebookFixture } from './__tests__/notebook-file-fixture';
 import { registerCatalogEntityInDb } from './catalog-entity-registration';
 import { bindCatalogEntityFileInDb } from './catalog-file-binding';
 import { ensureWorkspaceOwnerInDb } from './catalog-projection-commands';
@@ -73,24 +73,6 @@ function nativeProfile(fixture: Awaited<ReturnType<typeof tableCommandFixture>>)
   fixture.options.notebookTables = notebooks.tableTransitions;
   tables = new NativeTableDocumentCommands(fixture.options);
   return { notebooks, tables };
-}
-
-async function canonicalNotebook(packageRoot: string) {
-  return readCanonicalNotebookPackage(
-    {
-      readTextFile: (path) => readFile(path, 'utf8'),
-      exists: async (path) => {
-        try {
-          await readFile(path);
-          return true;
-        } catch (error) {
-          if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-          return false;
-        }
-      },
-    },
-    packageRoot
-  );
 }
 
 it.each(['before-cutover', 'after-cutover'] as const)(
@@ -177,7 +159,7 @@ it.each(['before-cutover', 'after-cutover'] as const)(
     const pending = await readTablePackageInMain(destination);
     expect(pending.head.status).toBe('pending-promotion');
     expect(pending.head.promotionId).toBe(promotionId);
-    const sourceBeforeCopy = await canonicalNotebook(source.path);
+    const sourceBeforeCopy = await readNotebookFixture(source.path);
     expect(sourceBeforeCopy.parsed.content.content?.[0].attrs?.type).toBe(
       phase === 'before-cutover' ? 'table' : 'table-reference'
     );
@@ -203,7 +185,7 @@ it.each(['before-cutover', 'after-cutover'] as const)(
     );
     fresh.roots.splice(0, fresh.roots.length, copiedRoot);
     const copiedSourcePath = join(copiedRoot, relative(original.workspaceRoot, source.path));
-    const copiedSource = await canonicalNotebook(copiedSourcePath);
+    const copiedSource = await readNotebookFixture(copiedSourcePath);
     const portableNotebookId = stripWorkspaceScope(sourceDocumentId);
     expect(copiedSource.metadata.id).toBe(portableNotebookId);
     const currentDocumentId = scopedProjectionId(
@@ -293,6 +275,6 @@ it.each(['before-cutover', 'after-cutover'] as const)(
     );
     expect(await readFile(join(copiedRoot, intentPath))).toEqual(originalIntentBytes);
     expect((await readTablePackageInMain(destination)).headText).toBe(pending.headText);
-    expect((await canonicalNotebook(source.path)).markdown).toBe(sourceBeforeCopy.markdown);
+    expect((await readNotebookFixture(source.path)).markdown).toBe(sourceBeforeCopy.markdown);
   }
 );
