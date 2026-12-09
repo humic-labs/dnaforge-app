@@ -1,10 +1,8 @@
-import { cleanup, render, screen } from '@testing-library/react';
-import { afterEach, expect, it, vi } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import { expect, it, vi } from 'vitest';
 import { createPortal } from 'react-dom';
 import { PresentationBoundary, PresentationHost } from './PresentationSurface';
 import { CloseConfirmationDialog } from '../features/canvas/components/CloseConfirmationDialog';
-
-afterEach(cleanup);
 
 it('keeps the chat portal visible when a canvas split remounts its panel', () => {
   const host = document.createElement('div');

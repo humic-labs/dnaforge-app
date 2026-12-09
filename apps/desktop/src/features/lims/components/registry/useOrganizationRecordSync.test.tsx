@@ -1,5 +1,5 @@
-import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { act, renderHook, waitFor } from '@testing-library/react';
+import { beforeEach, expect, it, vi } from 'vitest';
 import { useOrganizationRecordSync } from './useOrganizationRecordSync';
 import { LIMS_REGISTRY_CHANGED_EVENT } from '../../events';
 
@@ -34,7 +34,6 @@ beforeEach(() => {
   mocks.changed.mockReset().mockReturnValue(() => {});
   mocks.status.mockResolvedValue({ ok: true, accountId: 'account-a', status: null });
 });
-afterEach(cleanup);
 
 it('keeps an older local identity readable without sending an invalid organization request', async () => {
   const { result } = renderHook(() => useOrganizationRecordSync('dev-sequence-metadata-legacy'));

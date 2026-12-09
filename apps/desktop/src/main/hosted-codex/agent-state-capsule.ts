@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { serializeTurnRecord, turnRecordSha256 } from '../agent-session/turn-record-json';
 import type Database from 'better-sqlite3';
 
 export const AGENT_STATE_CAPSULE_SCHEMA_VERSION = 1;
@@ -33,17 +33,8 @@ export class AgentStateCapsuleError extends Error {
   }
 }
 
-function canonicalJson(value: unknown): string {
-  if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'null';
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
-  const entries = Object.entries(value as Record<string, unknown>)
-    .filter(([, entryValue]) => entryValue !== undefined)
-    .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0));
-  return `{${entries.map(([key, entryValue]) => `${JSON.stringify(key)}:${canonicalJson(entryValue)}`).join(',')}}`;
-}
-
 export function agentStateCapsuleDigest(body: AgentStateCapsuleBody): string {
-  return createHash('sha256').update(canonicalJson(body), 'utf8').digest('hex');
+  return turnRecordSha256(serializeTurnRecord(body));
 }
 
 function assertBody(body: AgentStateCapsuleBody): void {
@@ -109,7 +100,8 @@ export class AgentStateCapsuleStore {
 
   writeCandidate(body: AgentStateCapsuleBody): string {
     assertBody(body);
-    const digest = agentStateCapsuleDigest(body);
+    const payload = serializeTurnRecord(body);
+    const digest = turnRecordSha256(payload);
     this.db
       .prepare(
         `INSERT INTO agent_state_capsules
@@ -121,7 +113,7 @@ export class AgentStateCapsuleStore {
         body.runId,
         body.sequence,
         body.predecessorDigest,
-        canonicalJson(body),
+        payload,
         this.now()
       );
     return digest;
@@ -146,7 +138,7 @@ export class AgentStateCapsuleStore {
           `capsule is already ${candidate.state}`
         );
       }
-      if (createHash('sha256').update(candidate.payload, 'utf8').digest('hex') !== capsuleDigest) {
+      if (turnRecordSha256(candidate.payload) !== capsuleDigest) {
         throw new AgentStateCapsuleError(
           'digest_mismatch',
           'stored capsule payload does not match its digest'
@@ -200,7 +192,7 @@ export class AgentStateCapsuleStore {
       )
       .get(runId) as { capsuleDigest: string; payload: string } | undefined;
     if (!row) return null;
-    if (createHash('sha256').update(row.payload, 'utf8').digest('hex') !== row.capsuleDigest) {
+    if (turnRecordSha256(row.payload) !== row.capsuleDigest) {
       throw new AgentStateCapsuleError(
         'corrupt_active_capsule',
         'active capsule payload does not match its digest'

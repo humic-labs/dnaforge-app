@@ -25,7 +25,7 @@ import atexit
 import os
 import shutil
 import tempfile
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
@@ -129,13 +129,21 @@ def client() -> Iterator[TestClient]:
 
 
 @pytest.fixture
-def external_store(tmp_path: Path) -> Iterator[ControlPlaneStore]:
-    store = ControlPlaneStore(tmp_path / "sidecar.sqlite3")
-    try:
+def open_control_store(
+    tmp_path: Path, request: pytest.FixtureRequest
+) -> Callable[[str], ControlPlaneStore]:
+    def open_store(filename: str) -> ControlPlaneStore:
+        store = ControlPlaneStore(tmp_path / filename)
+        request.addfinalizer(store.close)
         store.initialize()
-        yield store
-    finally:
-        store.close()
+        return store
+
+    return open_store
+
+
+@pytest.fixture
+def external_store(open_control_store) -> ControlPlaneStore:
+    return open_control_store("sidecar.sqlite3")
 
 
 @pytest.fixture(scope="session")

@@ -15,7 +15,6 @@ export interface AgentInteractionEvidence {
     | 'claude-cli-help'
     | 'claude-sdk-types'
     | 'codex-app-server-schema'
-    | 'codex-sdk-types'
     | 'dnaforge-runtime';
   readonly token: string;
 }
@@ -57,10 +56,6 @@ const claudeSdk = (token: string): AgentInteractionEvidence => ({
 });
 const codexMethod = (token: string): AgentInteractionEvidence => ({
   source: 'codex-app-server-schema',
-  token,
-});
-const codexSdk = (token: string): AgentInteractionEvidence => ({
-  source: 'codex-sdk-types',
   token,
 });
 const dnaforgeRuntime = (token: string): AgentInteractionEvidence => ({
@@ -160,7 +155,7 @@ export const AGENT_INTERACTION_MODES = [
   {
     id: 'todo.display',
     label: 'To-do list',
-    evidence: evidence(claudeTool('TaskList'), codexSdk('todo_list')),
+    evidence: evidence(claudeTool('TaskList'), codexMethod('turn/plan/updated')),
   },
   {
     id: 'diff.review',

@@ -2,8 +2,8 @@
  * @vitest-environment jsdom
  */
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, renderHook, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { renderHook, waitFor } from '@testing-library/react';
 import { notifyGitStatusChanged, useGitStatus } from './useGitStatus';
 import type { GitFileStatus } from '../features/workspace/git';
 
@@ -16,10 +16,6 @@ vi.mock('../features/workspace/git', () => ({
   isGitRepo: gitMocks.isGitRepo,
   gitStatus: gitMocks.gitStatus,
 }));
-
-afterEach(() => {
-  cleanup();
-});
 
 beforeEach(() => {
   vi.clearAllMocks();

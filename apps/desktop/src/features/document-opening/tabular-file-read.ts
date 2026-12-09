@@ -1,10 +1,6 @@
 import { platform } from '../../platform';
-import { columnIndexToLetter } from '../../shared/spreadsheet-column';
-import {
-  inferStreamHeaderRow,
-  padRowCells,
-  TabularRowDecoder,
-} from '../../shared/tabular-stream-scanner';
+import { tabularPreviewFromRows } from '../../shared/tabular-file';
+import { TabularRowDecoder } from '../../shared/tabular-stream-scanner';
 import { getExtension } from '../../utils/fileTypes';
 import { waitForFileDocumentSaves } from '../workspace/public/file-document-draft';
 import {
@@ -59,32 +55,7 @@ function parseSlicedProbeWithDecoder(
   if (finished.rows.length === 0) {
     return { ok: false, error: 'Unterminated quoted field.' };
   }
-  const totalColumns = Math.max(...finished.rows.map((row) => row.length));
-  if (totalColumns < 2) {
-    return { ok: false, error: 'Expected at least two columns.' };
-  }
-  const paddedRows = finished.rows.map((row) => padRowCells(row, totalColumns));
-  const hasHeader = inferStreamHeaderRow(paddedRows);
-  const headers = hasHeader
-    ? paddedRows[0].map((cell, index) => cell.trim() || columnIndexToLetter(index))
-    : Array.from({ length: totalColumns }, (_, index) => columnIndexToLetter(index));
-  const dataRows = hasHeader ? paddedRows.slice(1) : paddedRows;
-  const previewRows = dataRows.slice(0, MAX_PREVIEW_ROWS);
-  const sourcePreviewRows = paddedRows.slice(
-    0,
-    hasHeader ? previewRows.length + 1 : previewRows.length
-  );
-  return {
-    ok: true,
-    headers,
-    rows: previewRows,
-    sourceRows: sourcePreviewRows,
-    totalRows: dataRows.length,
-    totalSourceRows: paddedRows.length,
-    totalColumns,
-    truncated: true,
-    hasHeader,
-  };
+  return tabularPreviewFromRows(finished.rows, { maxRows: MAX_PREVIEW_ROWS, inputTruncated: true });
 }
 
 export async function readDelimitedTablePreview(

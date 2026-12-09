@@ -24,7 +24,11 @@ import {
   parseSequencePackageDocument,
   serializeSequencePackageDocument,
 } from '../db/sequence-package';
-import { createHostedWorkspaceRuntime, type HostedWorkspaceRuntimeDependencies } from './runtime';
+import {
+  createHostedWorkspaceRuntime,
+  hostedWorkspaceDescriptor,
+  type HostedWorkspaceRuntimeDependencies,
+} from './runtime';
 import { hostedAbsolutePath } from './paths';
 import { createHostedVirtualFs, HostedCapabilityError } from './virtual-fs';
 import { FileDocumentDraft } from '../features/workspace/public/file-document-draft';
@@ -84,7 +88,7 @@ async function actorBoundFixture() {
     ],
   };
   const authority: WorkspaceSessionAdapter = {
-    descriptor: createHostedWorkspaceRuntime(dependencies()).descriptor,
+    descriptor: hostedWorkspaceDescriptor(),
     listWorkspaces: vi.fn(async () => ({
       principal: { id: accountId, label: accountId },
       workspaces: [
@@ -206,6 +210,11 @@ function dependencies(): HostedWorkspaceRuntimeDependencies {
     publishFiles: vi.fn(),
     restoreVersion: vi.fn(),
   };
+}
+
+function openTestFileSystem(deps: HostedWorkspaceRuntimeDependencies) {
+  const controller = new WorkspaceSessionController(createHostedWorkspaceRuntime(deps));
+  return { controller, fs: createHostedVirtualFs(controller) };
 }
 
 function alignmentFixtureDatabase(
@@ -1157,8 +1166,7 @@ describe('hosted virtual filesystem', () => {
     'rejects an invalid bounded limit %s before loading a workspace',
     async (maxBytes) => {
       const deps = dependencies();
-      const controller = new WorkspaceSessionController(createHostedWorkspaceRuntime(deps));
-      const fs = createHostedVirtualFs(controller);
+      const { fs } = openTestFileSystem(deps);
       await expect(fs.readFileBounded('/hosted/invalid', maxBytes)).rejects.toThrow('maxBytes');
       expect(deps.loadIndex).not.toHaveBeenCalled();
       expect(deps.downloadFile).not.toHaveBeenCalled();
@@ -1169,8 +1177,7 @@ describe('hosted virtual filesystem', () => {
     const deps = dependencies();
     const bytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0, 0, 0xff, 1, 2, 3, 4, 5]);
     deps.downloadFile = vi.fn(async () => bytes);
-    const controller = new WorkspaceSessionController(createHostedWorkspaceRuntime(deps));
-    const fs = createHostedVirtualFs(controller);
+    const { fs } = openTestFileSystem(deps);
     const path = hostedAbsolutePath('11111111-1111-4111-8111-111111111111', 'sequences/one.gbk');
     await expect(fs.readFileBounded(path, bytes.byteLength)).resolves.toEqual(bytes);
     expect(deps.downloadFile).toHaveBeenCalledTimes(1);
@@ -1178,8 +1185,7 @@ describe('hosted virtual filesystem', () => {
 
   it('rejects an over-limit manifest before downloading its bytes', async () => {
     const deps = dependencies();
-    const controller = new WorkspaceSessionController(createHostedWorkspaceRuntime(deps));
-    const fs = createHostedVirtualFs(controller);
+    const { fs } = openTestFileSystem(deps);
     const path = hostedAbsolutePath('11111111-1111-4111-8111-111111111111', 'sequences/one.gbk');
     await expect(fs.readFileBounded(path, 11)).rejects.toMatchObject({
       name: 'BoundedFileReadLimitError',
@@ -1193,8 +1199,7 @@ describe('hosted virtual filesystem', () => {
   it('checks returned bytes and pending writes against the same bounded limit', async () => {
     const deps = dependencies();
     deps.downloadFile = vi.fn(async () => new Uint8Array(13));
-    const controller = new WorkspaceSessionController(createHostedWorkspaceRuntime(deps));
-    const fs = createHostedVirtualFs(controller);
+    const { fs } = openTestFileSystem(deps);
     const path = hostedAbsolutePath('11111111-1111-4111-8111-111111111111', 'sequences/one.gbk');
     await expect(fs.readFileBounded(path, 12)).rejects.toMatchObject({
       name: 'BoundedFileReadLimitError',
@@ -1245,8 +1250,7 @@ describe('hosted virtual filesystem', () => {
 
   it('reports a missing hosted file with the filesystem ENOENT contract', async () => {
     const deps = dependencies();
-    const controller = new WorkspaceSessionController(createHostedWorkspaceRuntime(deps));
-    const fs = createHostedVirtualFs(controller);
+    const { controller, fs } = openTestFileSystem(deps);
     const path = hostedAbsolutePath(
       '11111111-1111-4111-8111-111111111111',
       'sequences/missing.gbk'
@@ -1263,8 +1267,7 @@ describe('hosted virtual filesystem', () => {
     deps.downloadFile = vi.fn(async () => {
       throw failure;
     });
-    const controller = new WorkspaceSessionController(createHostedWorkspaceRuntime(deps));
-    const fs = createHostedVirtualFs(controller);
+    const { controller, fs } = openTestFileSystem(deps);
     const path = hostedAbsolutePath('11111111-1111-4111-8111-111111111111', 'sequences/one.gbk');
     await expect(fs.readTextFile(path)).rejects.toBe(failure);
     expect(controller.getState().error).toBe(failure);
@@ -1279,8 +1282,7 @@ describe('hosted virtual filesystem', () => {
       contentSha256: 'b'.repeat(64),
       files,
     }));
-    const controller = new WorkspaceSessionController(createHostedWorkspaceRuntime(deps));
-    const fs = createHostedVirtualFs(controller);
+    const { fs } = openTestFileSystem(deps);
     const workspaceId = '11111111-1111-4111-8111-111111111111';
     const parent = await fs.beginWorkspaceMutation();
     const child = await fs.beginWorkspaceMutation(undefined, parent);
@@ -1305,8 +1307,7 @@ describe('hosted virtual filesystem', () => {
       contentSha256: 'b'.repeat(64),
       files,
     }));
-    const controller = new WorkspaceSessionController(createHostedWorkspaceRuntime(deps));
-    const fs = createHostedVirtualFs(controller);
+    const { fs } = openTestFileSystem(deps);
     const workspaceId = '11111111-1111-4111-8111-111111111111';
     const stage = hostedAbsolutePath(workspaceId, 'Notes/.forge/notebook.md.dnaforge-stage');
     const canonical = hostedAbsolutePath(workspaceId, 'Notes/Notes.md');
@@ -1364,8 +1365,7 @@ describe('hosted virtual filesystem', () => {
       }
       return originalManifest;
     });
-    const controller = new WorkspaceSessionController(createHostedWorkspaceRuntime(deps));
-    const fs = createHostedVirtualFs(controller);
+    const { controller, fs } = openTestFileSystem(deps);
     const workspaceId = '11111111-1111-4111-8111-111111111111';
     const oldPath = hostedAbsolutePath(workspaceId, 'sequences/one.gbk');
     const newPath = hostedAbsolutePath(workspaceId, 'sequences/renamed.gbk');
@@ -1418,8 +1418,7 @@ describe('hosted virtual filesystem', () => {
       }
       return originalManifest;
     });
-    const controller = new WorkspaceSessionController(createHostedWorkspaceRuntime(deps));
-    const fs = createHostedVirtualFs(controller);
+    const { controller, fs } = openTestFileSystem(deps);
     const workspaceId = '11111111-1111-4111-8111-111111111111';
     const path = hostedAbsolutePath(workspaceId, 'sequences/one.gbk');
     await fs.removeFile(path);
@@ -1473,8 +1472,7 @@ describe('hosted virtual filesystem', () => {
       }
       return originalManifest;
     });
-    const controller = new WorkspaceSessionController(createHostedWorkspaceRuntime(deps));
-    const fs = createHostedVirtualFs(controller);
+    const { controller, fs } = openTestFileSystem(deps);
     const workspaceId = '11111111-1111-4111-8111-111111111111';
     const source = hostedAbsolutePath(workspaceId, 'sequences/one.gbk');
     const dest = hostedAbsolutePath(workspaceId, 'sequences/one copy.gbk');
@@ -1502,8 +1500,7 @@ describe('hosted virtual filesystem', () => {
       contentSha256: 'c'.repeat(64),
       files,
     }));
-    const controller = new WorkspaceSessionController(createHostedWorkspaceRuntime(deps));
-    const fs = createHostedVirtualFs(controller);
+    const { fs } = openTestFileSystem(deps);
     const workspaceId = '11111111-1111-4111-8111-111111111111';
     const workspaceRoot = hostedAbsolutePath(workspaceId);
     const packageRoot = hostedAbsolutePath(workspaceId, 'Notes');
@@ -1547,8 +1544,7 @@ describe('hosted virtual filesystem', () => {
       contentSha256: 'd'.repeat(64),
       files,
     }));
-    const controller = new WorkspaceSessionController(createHostedWorkspaceRuntime(deps));
-    const fs = createHostedVirtualFs(controller);
+    const { fs } = openTestFileSystem(deps);
     const workspaceId = '11111111-1111-4111-8111-111111111111';
     const path = hostedAbsolutePath(workspaceId, 'sequences/edited.gbk');
     await expect(fs.saveSequenceDocument()).resolves.toEqual({ status: 'unbound' });
@@ -1601,8 +1597,7 @@ describe('hosted virtual filesystem', () => {
     });
     const changed: string[] = [];
     const unsubscribe = subscribeHostedFileChanged((path) => changed.push(path));
-    const controller = new WorkspaceSessionController(createHostedWorkspaceRuntime(deps));
-    const fs = createHostedVirtualFs(controller);
+    const { fs } = openTestFileSystem(deps);
     const workspaceId = '11111111-1111-4111-8111-111111111111';
     const path = hostedAbsolutePath(workspaceId, 'sequences/one.gbk');
     await fs.listChildren({
@@ -1654,7 +1649,7 @@ describe('hosted virtual filesystem', () => {
       },
     };
     const adapter: WorkspaceSessionAdapter = {
-      descriptor: createHostedWorkspaceRuntime(dependencies()).descriptor,
+      descriptor: hostedWorkspaceDescriptor(),
       listWorkspaces: vi.fn(async () => ({
         principal: { id: 'alice', label: 'alice' },
         workspaces: [active, other].map((workspaceId) => ({
@@ -1714,7 +1709,7 @@ describe('hosted virtual filesystem', () => {
     });
     let otherLoads = 0;
     const adapter: WorkspaceSessionAdapter = {
-      descriptor: createHostedWorkspaceRuntime(dependencies()).descriptor,
+      descriptor: hostedWorkspaceDescriptor(),
       listWorkspaces: vi.fn(async () => ({
         principal: { id: 'alice', label: 'alice' },
         workspaces: [active, other].map((workspaceId) => ({

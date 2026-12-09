@@ -287,10 +287,7 @@ export function buildNotebookHtmlProjection(
     notebookPackagePath,
   };
 
-  const parsed = parseHtml(html);
-  const benchlingEntryMetadata = extractBenchlingEntryExportMetadata(parsed);
-  annotateBenchlingTablePresentation(parsed);
-  const contentRoot = findContentRoot(parsed);
+  const { contentRoot, benchlingEntryMetadata } = prepareNotebookContent(parseHtml(html));
   const content = sanitizeTipTapTextRuns(
     ensureDocumentContent(
       removeDuplicateTitle(convertFlow(contentRoot.children, context), sourceName)
@@ -979,11 +976,12 @@ function convertBenchlingProtocolStep(
 }
 
 function convertFigure(element: HtmlElement, context: ProjectionContext): TipTapNode[] {
-  const images = findAllDescendants(element, (node) => node.tag === 'img');
+  const images = findMatchingDescendants(element, (node) => node.tag === 'img', 2);
   if (images.length === 0) return convertFlow(element.children, context);
-  const captions = findAllDescendants(element, (node) => node.tag === 'figcaption');
   const primaryImage = images.length === 1 ? images[0] : null;
-  const primaryCaption = primaryImage && captions.length >= 1 ? captions[0] : null;
+  const primaryCaption = primaryImage
+    ? findFirstDescendant(element, (node) => node.tag === 'figcaption')
+    : null;
   const output: TipTapNode[] = [];
   let inlineBuffer: HtmlNode[] = [];
 
@@ -1032,27 +1030,6 @@ function convertFigure(element: HtmlElement, context: ProjectionContext): TipTap
   visitChildren(element.children);
   flushInline();
   return output;
-}
-
-function findAllDescendants(
-  element: HtmlElement,
-  predicate: (candidate: HtmlElement) => boolean
-): HtmlElement[] {
-  const matches: HtmlElement[] = [];
-  const stack: HtmlElement[] = [];
-  for (let index = element.children.length - 1; index >= 0; index -= 1) {
-    const child = element.children[index];
-    if (child.kind === 'element') stack.push(child);
-  }
-  while (stack.length > 0) {
-    const candidate = stack.pop() as HtmlElement;
-    if (predicate(candidate)) matches.push(candidate);
-    for (let index = candidate.children.length - 1; index >= 0; index -= 1) {
-      const child = candidate.children[index];
-      if (child.kind === 'element') stack.push(child);
-    }
-  }
-  return matches;
 }
 
 function convertBenchlingLinkedFilePreview(
@@ -2166,16 +2143,14 @@ function parseHtml(source: string): HtmlElement {
 }
 
 function extractBenchlingEntryExportMetadata(
-  root: HtmlElement
+  metadataRoot: HtmlElement | undefined
 ): BenchlingEntryExportMetadata | null {
-  const metadataRoot = findFirstDescendant(root, isBenchlingEntryExportMetadata);
   if (!metadataRoot) return null;
   const metadata: BenchlingEntryExportMetadata = {
     schema: 'dnaforge.benchling.entry-export-metadata.v1',
   };
-  const stack: HtmlElement[] = [metadataRoot];
-  while (stack.length > 0) {
-    const candidate = stack.pop() as HtmlElement;
+  for (const candidate of walkHtml([metadataRoot])) {
+    if (candidate.kind === 'text') continue;
     const labelElement = candidate.children.find(
       (child): child is HtmlElement => child.kind === 'element' && child.tag === 'b'
     );
@@ -2205,33 +2180,38 @@ function extractBenchlingEntryExportMetadata(
         }
       }
     }
-    for (let index = candidate.children.length - 1; index >= 0; index -= 1) {
-      const child = candidate.children[index];
-      if (child.kind === 'element') stack.push(child);
-    }
   }
   return Object.keys(metadata).length > 1 ? metadata : null;
 }
 
-function annotateBenchlingTablePresentation(root: HtmlElement): void {
-  const stack: HtmlElement[] = [root];
-  while (stack.length > 0) {
-    const candidate = stack.pop() as HtmlElement;
-    if (isBenchlingTableContainer(candidate)) {
-      const table = findFirstDescendant(candidate, isBenchlingEditableTable);
-      const titleBar = findFirstDescendant(candidate, isBenchlingTableTitleBar);
-      const name =
-        optionalProviderText(candidate.attrs['aria-label']) ??
-        (titleBar ? optionalProviderText(collapsedText(titleBar)) : null);
-      if (table && name && !optionalProviderText(table.attrs['data-name'])) {
-        table.attrs['data-name'] = name;
-      }
-    }
-    for (let index = candidate.children.length - 1; index >= 0; index -= 1) {
-      const child = candidate.children[index];
-      if (child.kind === 'element') stack.push(child);
+function prepareNotebookContent(root: HtmlElement) {
+  const tables: HtmlElement[] = [];
+  let metadataRoot: HtmlElement | undefined;
+  let article: HtmlElement | undefined;
+  let main: HtmlElement | undefined;
+  let body: HtmlElement | undefined;
+  for (const candidate of walkHtml([root])) {
+    if (candidate.kind === 'text') continue;
+    if (candidate.tag === 'article' && candidate.attrs['data-benchling-entry-id'])
+      article ??= candidate;
+    if (candidate.tag === 'main') main ??= candidate;
+    if (candidate.tag === 'body') body ??= candidate;
+    if (!metadataRoot && candidate !== root && isBenchlingEntryExportMetadata(candidate))
+      metadataRoot = candidate;
+    if (isBenchlingTableContainer(candidate)) tables.push(candidate);
+  }
+  const benchlingEntryMetadata = extractBenchlingEntryExportMetadata(metadataRoot);
+  for (const candidate of tables) {
+    const table = findFirstDescendant(candidate, isBenchlingEditableTable);
+    const titleBar = findFirstDescendant(candidate, isBenchlingTableTitleBar);
+    const name =
+      optionalProviderText(candidate.attrs['aria-label']) ??
+      (titleBar ? optionalProviderText(collapsedText(titleBar)) : null);
+    if (table && name && !optionalProviderText(table.attrs['data-name'])) {
+      table.attrs['data-name'] = name;
     }
   }
+  return { contentRoot: article ?? main ?? body ?? root, benchlingEntryMetadata };
 }
 
 function isBenchlingEntryExportMetadata(element: HtmlElement): boolean {
@@ -2272,41 +2252,31 @@ function benchlingDaySeparatorText(element: HtmlElement): string | null {
   return date ? optionalProviderText(collapsedText(date)) : null;
 }
 
-function findContentRoot(root: HtmlElement): HtmlElement {
-  const stack: HtmlElement[] = [root];
-  let firstMain: HtmlElement | null = null;
-  let firstBody: HtmlElement | null = null;
+function* walkHtml(
+  nodes: readonly HtmlNode[],
+  skipChildren?: (element: HtmlElement) => boolean
+): Generator<HtmlNode> {
+  const stack = [{ nodes, index: 0 }];
   while (stack.length > 0) {
-    const element = stack.pop() as HtmlElement;
-    if (element.tag === 'article' && Boolean(element.attrs['data-benchling-entry-id'])) {
-      return element;
+    const frame = stack[stack.length - 1];
+    if (frame.index === frame.nodes.length) {
+      stack.pop();
+      continue;
     }
-    if (firstMain === null && element.tag === 'main') firstMain = element;
-    if (firstBody === null && element.tag === 'body') firstBody = element;
-    for (let index = element.children.length - 1; index >= 0; index -= 1) {
-      const child = element.children[index];
-      if (child.kind === 'element') stack.push(child);
+    const node = frame.nodes[frame.index++];
+    yield node;
+    if (node.kind === 'element' && node.children.length > 0 && !skipChildren?.(node)) {
+      stack.push({ nodes: node.children, index: 0 });
     }
   }
-  return firstMain ?? firstBody ?? root;
 }
 
 function findFirstDescendant(
   element: HtmlElement,
   predicate: (candidate: HtmlElement) => boolean
 ): HtmlElement | null {
-  const stack: HtmlElement[] = [];
-  for (let index = element.children.length - 1; index >= 0; index -= 1) {
-    const child = element.children[index];
-    if (child.kind === 'element') stack.push(child);
-  }
-  while (stack.length > 0) {
-    const candidate = stack.pop() as HtmlElement;
-    if (predicate(candidate)) return candidate;
-    for (let index = candidate.children.length - 1; index >= 0; index -= 1) {
-      const child = candidate.children[index];
-      if (child.kind === 'element') stack.push(child);
-    }
+  for (const node of walkHtml(element.children)) {
+    if (node.kind === 'element' && predicate(node)) return node;
   }
   return null;
 }
@@ -2317,17 +2287,10 @@ function findMatchingDescendants(
   maximumMatches: number
 ): HtmlElement[] {
   const matches: HtmlElement[] = [];
-  const stack: HtmlElement[] = [];
-  for (let index = element.children.length - 1; index >= 0; index -= 1) {
-    const child = element.children[index];
-    if (child.kind === 'element') stack.push(child);
-  }
-  while (stack.length > 0 && matches.length < maximumMatches) {
-    const candidate = stack.pop() as HtmlElement;
-    if (predicate(candidate)) matches.push(candidate);
-    for (let index = candidate.children.length - 1; index >= 0; index -= 1) {
-      const child = candidate.children[index];
-      if (child.kind === 'element') stack.push(child);
+  for (const node of walkHtml(element.children)) {
+    if (node.kind === 'element' && predicate(node)) {
+      matches.push(node);
+      if (matches.length === maximumMatches) break;
     }
   }
   return matches;
@@ -2441,16 +2404,11 @@ function tableCellReference(
   cell: HtmlElement,
   context: ProjectionContext
 ): ProjectedTableCellReference | null {
-  const anchors: HtmlElement[] = [];
-  const stack: HtmlNode[] = [...cell.children].reverse();
-  while (stack.length > 0) {
-    const node = stack.pop() as HtmlNode;
-    if (node.kind === 'text') continue;
-    if (node.tag === 'a' && node.attrs.href?.trim()) anchors.push(node);
-    for (let index = node.children.length - 1; index >= 0; index -= 1) {
-      stack.push(node.children[index]);
-    }
-  }
+  const anchors = findMatchingDescendants(
+    cell,
+    (node) => node.tag === 'a' && Boolean(node.attrs.href?.trim()),
+    2
+  );
   if (anchors.length !== 1) return null;
   if (tableCellText(cell) !== collapsedText(anchors[0])) return null;
   const href = anchors[0].attrs.href;
@@ -2556,61 +2514,31 @@ function padStrings(values: string[], length: number): string[] {
 
 function collectTableRows(table: HtmlElement): HtmlElement[] {
   const rows: HtmlElement[] = [];
-  const stack: HtmlElement[] = [];
-  for (let index = table.children.length - 1; index >= 0; index -= 1) {
-    const child = table.children[index];
-    if (child.kind === 'element') stack.push(child);
-  }
-  while (stack.length > 0) {
-    const candidate = stack.pop() as HtmlElement;
-    if (candidate.tag === 'table') continue;
-    if (candidate.tag === 'tr') rows.push(candidate);
-    for (let index = candidate.children.length - 1; index >= 0; index -= 1) {
-      const child = candidate.children[index];
-      if (child.kind === 'element') stack.push(child);
-    }
+  for (const node of walkHtml(table.children, (element) => element.tag === 'table')) {
+    if (node.kind === 'element' && node.tag === 'tr') rows.push(node);
   }
   return rows;
 }
 
-function rawText(element: HtmlElement): string {
+function rawText(element: HtmlElement, skipChildren?: (element: HtmlElement) => boolean): string {
   const fragments: string[] = [];
-  const stack: HtmlNode[] = [...element.children].reverse();
-  while (stack.length > 0) {
-    const node = stack.pop() as HtmlNode;
-    if (node.kind === 'text') {
-      fragments.push(node.value);
-      continue;
-    }
-    for (let index = node.children.length - 1; index >= 0; index -= 1) {
-      stack.push(node.children[index]);
-    }
+  for (const node of walkHtml(element.children, skipChildren)) {
+    if (node.kind === 'text') fragments.push(node.value);
   }
   return sanitizeLiteralUrlLikeTokens(fragments.join(''));
 }
 
-function collapsedText(element: HtmlElement): string {
-  return rawText(element).replace(/\s+/g, ' ').trim();
+function collapsedText(
+  element: HtmlElement,
+  skipChildren?: (element: HtmlElement) => boolean
+): string {
+  return rawText(element, skipChildren).replace(/\s+/g, ' ').trim();
 }
 
 function tableCellText(cell: HtmlElement): string {
-  if (!hasClassToken(cell, 'mediocre-tableEditable-axisCell')) {
-    return collapsedText(cell);
-  }
-  const fragments: string[] = [];
-  const stack: HtmlNode[] = [...cell.children].reverse();
-  while (stack.length > 0) {
-    const node = stack.pop() as HtmlNode;
-    if (node.kind === 'text') {
-      fragments.push(node.value);
-      continue;
-    }
-    if (hasClassToken(node, 'invisible')) continue;
-    for (let index = node.children.length - 1; index >= 0; index -= 1) {
-      stack.push(node.children[index]);
-    }
-  }
-  return sanitizeLiteralUrlLikeTokens(fragments.join('')).replace(/\s+/g, ' ').trim();
+  return hasClassToken(cell, 'mediocre-tableEditable-axisCell')
+    ? collapsedText(cell, (node) => hasClassToken(node, 'invisible'))
+    : collapsedText(cell);
 }
 
 function normalizeInline(content: TipTapNode[]): TipTapNode[] {

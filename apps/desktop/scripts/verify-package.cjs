@@ -23,6 +23,7 @@ const { parse: parseYaml } = require('yaml');
 const { releaseSourceReceiptProblems } = require('./lib/release-source-receipts.cjs');
 const {
   asarPackageInventoryPolicy,
+  asarPackageNames,
   helperExecutableName,
   resolveAsarEntryPath,
   verifyReleaseBuildStamp,
@@ -505,6 +506,10 @@ const LAYOUT =
     : resolveAppRootLayout(targetPlatform, appRootArg, packagedIdentity);
 const APP_DIR = LAYOUT.resourcesDir;
 const ASAR = path.join(APP_DIR, 'app.asar');
+let archiveEntriesCache;
+function readArchiveEntries() {
+  return (archiveEntriesCache ??= listPackage(ASAR, { isPack: false }));
+}
 const ASAR_UNPACKED = path.join(APP_DIR, 'app.asar.unpacked');
 const MONOREPO_ROOT = path.join(__dirname, '..', '..', '..');
 const BASELINE_FILE = path.join(__dirname, 'asar-packages-baseline.json');
@@ -659,23 +664,6 @@ function bundledBinaryExists(resourcesDir, binName) {
   return candidates.some((candidate) => fs.existsSync(candidate));
 }
 
-function resolveNodeBin(name) {
-  const basePath = path.join(MONOREPO_ROOT, 'node_modules', '.bin', name);
-  const candidates =
-    process.platform === 'win32'
-      ? [`${basePath}.cmd`, `${basePath}.CMD`, `${basePath}.exe`, `${basePath}.EXE`, basePath]
-      : [basePath];
-  return candidates.find((candidate) => fs.existsSync(candidate)) || name;
-}
-
-function resolveAsarCommand() {
-  const asarJs = path.join(MONOREPO_ROOT, 'node_modules', '@electron', 'asar', 'bin', 'asar.js');
-  if (fs.existsSync(asarJs)) {
-    return { command: process.execPath, args: [asarJs] };
-  }
-  return { command: resolveNodeBin('asar'), args: [] };
-}
-
 function resolveApiProbePython() {
   const apiDir = path.join(MONOREPO_ROOT, 'apps', 'api');
   const environments = [path.join(apiDir, '.venv'), process.env.VIRTUAL_ENV].filter(Boolean);
@@ -820,7 +808,7 @@ function verifyInstalledAppRoot() {
   let mainGraph = null;
   let packageMetadata = null;
   try {
-    const archiveEntries = listPackage(ASAR, { isPack: false });
+    const archiveEntries = readArchiveEntries();
     packageMetadata = JSON.parse(
       extractFile(ASAR, resolveAsarEntryPath(archiveEntries, 'package.json')).toString('utf8')
     );
@@ -1081,7 +1069,7 @@ verifyPackageComposition({ writeReceipt: true });
 let packagedMainBundle = null;
 let packagedMainGraph = null;
 try {
-  const archiveEntries = listPackage(ASAR, { isPack: false });
+  const archiveEntries = readArchiveEntries();
   const packageMetadata = JSON.parse(
     extractFile(ASAR, resolveAsarEntryPath(archiveEntries, 'package.json')).toString('utf8')
   );
@@ -1387,19 +1375,8 @@ if (!fs.existsSync(BASELINE_FILE)) {
 
 let asarPackages = null;
 try {
-  const asar = resolveAsarCommand();
-  const asarList = execFileSync(asar.command, [...asar.args, 'list', ASAR], {
-    encoding: 'utf8',
-    maxBuffer: 64 * 1024 * 1024,
-  });
-
-  const packageJsonRe = /^\/node_modules\/((?:@[^/]+\/)?[^/]+)\/package\.json$/;
-  asarPackages = new Set();
-  for (const line of asarList.split('\n')) {
-    const m = line.trim().replace(/\\/g, '/').match(packageJsonRe);
-    if (m) asarPackages.add(m[1]);
-  }
-
+  const paths = readArchiveEntries().map((entry) => entry.replace(/\\/g, '/'));
+  asarPackages = new Set(asarPackageNames(paths));
   console.log(`  → this build: ${asarPackages.size} packages`);
 } catch (e) {
   warn(`Could not enumerate asar contents: ${e.message}`);
@@ -1976,7 +1953,7 @@ console.log('\n  [check 11] Verifying third-party notices and license coverage..
   const problems = [];
   let packagedIdentity = null;
   try {
-    const archiveEntries = listPackage(ASAR, { isPack: false });
+    const archiveEntries = readArchiveEntries();
     packagedIdentity = readPackagedAppBuildIdentity(ASAR, {
       extractFile,
       resolveEntry: (entry) => resolveAsarEntryPath(archiveEntries, entry),

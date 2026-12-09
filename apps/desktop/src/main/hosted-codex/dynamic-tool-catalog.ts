@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { serializeTurnRecord, turnRecordSha256 } from '../agent-session/turn-record-json';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -233,15 +233,6 @@ interface ManifestTool {
   exposure?: unknown;
 }
 
-function canonicalJson(value: unknown): string {
-  if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'null';
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
-  const entries = Object.entries(value as Record<string, unknown>)
-    .filter(([, entry]) => entry !== undefined)
-    .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0));
-  return `{${entries.map(([key, entry]) => `${JSON.stringify(key)}:${canonicalJson(entry)}`).join(',')}}`;
-}
-
 function manifestTools(source: unknown): readonly ManifestTool[] {
   const tools = (source as { tools?: unknown }).tools;
   if (!Array.isArray(tools)) {
@@ -380,7 +371,7 @@ export function buildHostedCodexToolCatalog(
   );
   return {
     tools: exposedTools,
-    digest: createHash('sha256').update(canonicalJson(exposedTools), 'utf8').digest('hex'),
+    digest: turnRecordSha256(serializeTurnRecord(exposedTools)),
   };
 }
 

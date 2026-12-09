@@ -510,13 +510,12 @@ export function sanitizePersonSet(value: unknown): Record<string, string> | unde
   return Object.keys(next).length > 0 ? next : undefined;
 }
 
-const COMMON_CUSTOM_PROPERTY_KEYS = new Set([
+const COMMON_DESKTOP_CONTEXT_KEYS = new Set([
   'app_version',
   'platform_family',
   'environment',
   'release_channel',
   'build_tag',
-  'artifact_build_tag',
   'telemetry_mode',
   'beta_invite_id',
   'beta_cohort',
@@ -524,8 +523,6 @@ const COMMON_CUSTOM_PROPERTY_KEYS = new Set([
   'app_session_id',
   'episode_correlation_id',
   'pseudonymous_install_id',
-  'pseudonymous_attempt_id',
-  'pseudonymous_download_id',
   'is_synthetic',
   'telemetry_canary_id',
   'telemetry_actor',
@@ -533,6 +530,17 @@ const COMMON_CUSTOM_PROPERTY_KEYS = new Set([
   'ci_run_id',
   'internal_operator',
   'identity_kind',
+]);
+
+export function isCommonRendererEventProperty(key: string): boolean {
+  return key === '$insert_id' || COMMON_DESKTOP_CONTEXT_KEYS.has(key);
+}
+
+const COMMON_CUSTOM_PROPERTY_KEYS = new Set([
+  ...COMMON_DESKTOP_CONTEXT_KEYS,
+  'artifact_build_tag',
+  'pseudonymous_attempt_id',
+  'pseudonymous_download_id',
 ]);
 
 export function resolveConsentPolicy(input: ConsentPolicyInput): ConsentPolicyDecision {

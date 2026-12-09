@@ -15,10 +15,6 @@ const claudeSdkTypes = readFileSync(
   resolve(repositoryRoot, 'node_modules/@anthropic-ai/claude-agent-sdk/sdk.d.ts'),
   'utf8'
 );
-const codexSdkTypes = readFileSync(
-  resolve(repositoryRoot, 'node_modules/@openai/codex-sdk/dist/index.d.ts'),
-  'utf8'
-);
 const codexMethods = new Set<string>([
   ...LOCAL_CODEX_PROTOCOL.reviewedUpstreamMethods.client,
   ...LOCAL_CODEX_PROTOCOL.reviewedUpstreamMethods.server,
@@ -42,8 +38,6 @@ describe('agent interaction surface drift', () => {
           expect(claudeSdkTypes, message).toContain(token);
         } else if (source === 'codex-app-server-schema') {
           expect(codexMethods, message).toContain(token);
-        } else if (source === 'codex-sdk-types') {
-          expect(codexSdkTypes, message).toContain(token);
         } else if (source === 'dnaforge-runtime') {
           expect(dnaforgeCapabilityRuntime, message).toContain(token);
         }

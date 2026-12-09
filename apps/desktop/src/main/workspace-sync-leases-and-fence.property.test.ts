@@ -134,274 +134,233 @@ function assertLeaseAndFenceInvariants(model: LeaseModel, real: LeaseReal): void
   }
 }
 
-class TryAcquireSharedCmd implements fc.AsyncCommand<LeaseModel, LeaseReal> {
-  constructor(private readonly rootIdx: 0 | 1) {}
+type LeaseCommand = fc.AsyncCommand<LeaseModel, LeaseReal>;
 
-  check(): boolean {
-    return true;
-  }
-
-  async run(model: LeaseModel, real: LeaseReal): Promise<void> {
-    const rModel = model.roots[this.rootIdx];
-    const rReal = real.roots[this.rootIdx];
-    const release = tryAcquireWorkspaceMutationShared(rReal.path);
-
-    if (rModel.holderKind === null && rModel.waiters.length === 0) {
-      expect(release).not.toBeNull();
-      rModel.holderKind = 'shared';
-      rReal.activeRelease = release;
-    } else {
-      expect(release).toBeNull();
-    }
-    assertLeaseAndFenceInvariants(model, real);
-  }
-
-  toString(): string {
-    return `TryAcquireShared(root=${this.rootIdx})`;
-  }
+function leaseCommand(
+  description: string,
+  check: LeaseCommand['check'],
+  run: LeaseCommand['run']
+): LeaseCommand {
+  return { check, run, toString: () => description };
 }
 
-class AcquireLeaseCmd implements fc.AsyncCommand<LeaseModel, LeaseReal> {
-  constructor(
-    private readonly rootIdx: 0 | 1,
-    private readonly kind: 'shared' | 'exclusive' | 'replica'
-  ) {}
+function tryAcquireShared(rootIdx: 0 | 1): LeaseCommand {
+  return leaseCommand(
+    `TryAcquireShared(root=${rootIdx})`,
+    () => true,
+    async (model, real) => {
+      const rModel = model.roots[rootIdx];
+      const rReal = real.roots[rootIdx];
+      const release = tryAcquireWorkspaceMutationShared(rReal.path);
 
-  check(model: Readonly<LeaseModel>): boolean {
-    return model.roots[this.rootIdx].waiters.length < 4;
-  }
+      if (rModel.holderKind === null && rModel.waiters.length === 0) {
+        expect(release).not.toBeNull();
+        rModel.holderKind = 'shared';
+        rReal.activeRelease = release;
+      } else {
+        expect(release).toBeNull();
+      }
+      assertLeaseAndFenceInvariants(model, real);
+    }
+  );
+}
 
-  async run(model: LeaseModel, real: LeaseReal): Promise<void> {
-    const rModel = model.roots[this.rootIdx];
-    const rReal = real.roots[this.rootIdx];
-    const controller = new AbortController();
+function acquireLease(rootIdx: 0 | 1, kind: 'shared' | 'exclusive' | 'replica'): LeaseCommand {
+  return leaseCommand(
+    `AcquireLease(root=${rootIdx}, ${kind})`,
+    (model) => model.roots[rootIdx].waiters.length < 4,
+    async (model, real) => {
+      const rModel = model.roots[rootIdx];
+      const rReal = real.roots[rootIdx];
+      const controller = new AbortController();
 
-    const startPromise =
-      this.kind === 'shared'
-        ? acquireWorkspaceMutationShared(rReal.path, { signal: controller.signal })
-        : this.kind === 'exclusive'
-          ? acquireWorkspaceSyncMutationLease(rReal.path, { signal: controller.signal })
-          : acquireWorkspaceSyncReplicaApplyLease(rReal.path, { signal: controller.signal });
+      const startPromise =
+        kind === 'shared'
+          ? acquireWorkspaceMutationShared(rReal.path, { signal: controller.signal })
+          : kind === 'exclusive'
+            ? acquireWorkspaceSyncMutationLease(rReal.path, { signal: controller.signal })
+            : acquireWorkspaceSyncReplicaApplyLease(rReal.path, { signal: controller.signal });
 
-    if (rModel.holderKind === null && rModel.waiters.length === 0) {
-      const release = await startPromise;
-      rModel.holderKind = this.kind;
-      rReal.activeRelease = release;
-    } else {
-      const id = rModel.nextWaiterId++;
-      const entry: RootReal['queued'][number] = {
-        id,
-        kind: this.kind,
-        controller,
-        promise: startPromise,
-      };
-      startPromise.then(
-        (rel) => {
-          entry.settledRelease = rel;
-        },
-        () => {
-          entry.aborted = true;
-        }
+      if (rModel.holderKind === null && rModel.waiters.length === 0) {
+        const release = await startPromise;
+        rModel.holderKind = kind;
+        rReal.activeRelease = release;
+      } else {
+        const id = rModel.nextWaiterId++;
+        const entry: RootReal['queued'][number] = {
+          id,
+          kind: kind,
+          controller,
+          promise: startPromise,
+        };
+        startPromise.then(
+          (rel) => {
+            entry.settledRelease = rel;
+          },
+          () => {
+            entry.aborted = true;
+          }
+        );
+        rModel.waiters.push({ kind: kind, id });
+        rReal.queued.push(entry);
+      }
+
+      assertLeaseAndFenceInvariants(model, real);
+    }
+  );
+}
+
+function releaseActiveLease(rootIdx: 0 | 1): LeaseCommand {
+  return leaseCommand(
+    `ReleaseActiveLease(root=${rootIdx})`,
+    (model) => model.roots[rootIdx].holderKind !== null,
+    async (model, real) => {
+      const rModel = model.roots[rootIdx];
+      const rReal = real.roots[rootIdx];
+      const release = rReal.activeRelease!;
+      rReal.activeRelease = null;
+      rReal.staleReleases.push(release);
+
+      release();
+      expect(() => assertWorkspaceMutationLease(release, rReal.path)).toThrow(
+        'WORKSPACE_MUTATION_LEASE_INVALID'
       );
-      rModel.waiters.push({ kind: this.kind, id });
-      rReal.queued.push(entry);
+
+      const nextWaiter = rModel.waiters.shift();
+      if (nextWaiter) {
+        const queuedEntry = rReal.queued.shift()!;
+        expect(queuedEntry.id).toBe(nextWaiter.id);
+        const nextRelease = await queuedEntry.promise;
+        await flushMicrotasks();
+        rModel.holderKind = nextWaiter.kind;
+        rReal.activeRelease = nextRelease;
+      } else {
+        rModel.holderKind = null;
+      }
+
+      assertLeaseAndFenceInvariants(model, real);
     }
-
-    assertLeaseAndFenceInvariants(model, real);
-  }
-
-  toString(): string {
-    return `AcquireLease(root=${this.rootIdx}, ${this.kind})`;
-  }
+  );
 }
 
-class ReleaseActiveLeaseCmd implements fc.AsyncCommand<LeaseModel, LeaseReal> {
-  constructor(private readonly rootIdx: 0 | 1) {}
-
-  check(model: Readonly<LeaseModel>): boolean {
-    return model.roots[this.rootIdx].holderKind !== null;
-  }
-
-  async run(model: LeaseModel, real: LeaseReal): Promise<void> {
-    const rModel = model.roots[this.rootIdx];
-    const rReal = real.roots[this.rootIdx];
-    const release = rReal.activeRelease!;
-    rReal.activeRelease = null;
-    rReal.staleReleases.push(release);
-
-    release();
-    expect(() => assertWorkspaceMutationLease(release, rReal.path)).toThrow(
-      'WORKSPACE_MUTATION_LEASE_INVALID'
-    );
-
-    const nextWaiter = rModel.waiters.shift();
-    if (nextWaiter) {
-      const queuedEntry = rReal.queued.shift()!;
-      expect(queuedEntry.id).toBe(nextWaiter.id);
-      const nextRelease = await queuedEntry.promise;
-      await flushMicrotasks();
-      rModel.holderKind = nextWaiter.kind;
-      rReal.activeRelease = nextRelease;
-    } else {
-      rModel.holderKind = null;
+function doubleReleaseStaleLease(rootIdx: 0 | 1): LeaseCommand {
+  return leaseCommand(
+    `DoubleReleaseStaleLease(root=${rootIdx})`,
+    () => true,
+    async (model, real) => {
+      const rReal = real.roots[rootIdx];
+      const stale = rReal.staleReleases[rReal.staleReleases.length - 1];
+      if (stale) {
+        stale();
+        stale();
+      }
+      assertLeaseAndFenceInvariants(model, real);
     }
-
-    assertLeaseAndFenceInvariants(model, real);
-  }
-
-  toString(): string {
-    return `ReleaseActiveLease(root=${this.rootIdx})`;
-  }
+  );
 }
 
-class DoubleReleaseStaleLeaseCmd implements fc.AsyncCommand<LeaseModel, LeaseReal> {
-  constructor(private readonly rootIdx: 0 | 1) {}
-
-  check(): boolean {
-    return true;
-  }
-
-  async run(model: LeaseModel, real: LeaseReal): Promise<void> {
-    const rReal = real.roots[this.rootIdx];
-    const stale = rReal.staleReleases[rReal.staleReleases.length - 1];
-    if (stale) {
-      stale();
-      stale();
+function abortQueuedWaiter(rootIdx: 0 | 1, waiterSeed: number): LeaseCommand {
+  return leaseCommand(
+    `AbortQueuedWaiter(root=${rootIdx})`,
+    (model) => model.roots[rootIdx].waiters.length > 0,
+    async (model, real) => {
+      const rModel = model.roots[rootIdx];
+      const rReal = real.roots[rootIdx];
+      const idx = Math.abs(waiterSeed) % rModel.waiters.length;
+      rModel.waiters.splice(idx, 1);
+      const [entry] = rReal.queued.splice(idx, 1);
+      entry.controller.abort();
+      await expect(entry.promise).rejects.toThrow('WORKSPACE_MUTATION_WAIT_ABORTED');
+      assertLeaseAndFenceInvariants(model, real);
     }
-    assertLeaseAndFenceInvariants(model, real);
-  }
-
-  toString(): string {
-    return `DoubleReleaseStaleLease(root=${this.rootIdx})`;
-  }
+  );
 }
 
-class AbortQueuedWaiterCmd implements fc.AsyncCommand<LeaseModel, LeaseReal> {
-  constructor(
-    private readonly rootIdx: 0 | 1,
-    private readonly waiterSeed: number
-  ) {}
-
-  check(model: Readonly<LeaseModel>): boolean {
-    return model.roots[this.rootIdx].waiters.length > 0;
-  }
-
-  async run(model: LeaseModel, real: LeaseReal): Promise<void> {
-    const rModel = model.roots[this.rootIdx];
-    const rReal = real.roots[this.rootIdx];
-    const idx = Math.abs(this.waiterSeed) % rModel.waiters.length;
-    rModel.waiters.splice(idx, 1);
-    const [entry] = rReal.queued.splice(idx, 1);
-    entry.controller.abort();
-    await expect(entry.promise).rejects.toThrow('WORKSPACE_MUTATION_WAIT_ABORTED');
-    assertLeaseAndFenceInvariants(model, real);
-  }
-
-  toString(): string {
-    return `AbortQueuedWaiter(root=${this.rootIdx})`;
-  }
+function toggleDatabaseFence(): LeaseCommand {
+  return leaseCommand(
+    'ToggleDatabaseFence()',
+    (model) => model.inTxOwner === null,
+    async (model, real) => {
+      if (!model.fenced) {
+        real.activeFence = await acquireWorkspaceSyncDatabaseFence(real.db);
+        model.fenced = true;
+      } else {
+        const fence = real.activeFence!;
+        real.activeFence = null;
+        real.staleFences.push(fence);
+        fence();
+        fence();
+        expect(() => assertWorkspaceSyncDatabaseFence(real.db, fence)).toThrow(
+          'WORKSPACE_DATABASE_FENCE_INVALID'
+        );
+        model.fenced = false;
+      }
+      assertLeaseAndFenceInvariants(model, real);
+    }
+  );
 }
 
-class ToggleDatabaseFenceCmd implements fc.AsyncCommand<LeaseModel, LeaseReal> {
-  check(model: Readonly<LeaseModel>): boolean {
-    return model.inTxOwner === null;
-  }
-
-  async run(model: LeaseModel, real: LeaseReal): Promise<void> {
-    if (!model.fenced) {
-      real.activeFence = await acquireWorkspaceSyncDatabaseFence(real.db);
-      model.fenced = true;
-    } else {
-      const fence = real.activeFence!;
-      real.activeFence = null;
-      real.staleFences.push(fence);
-      fence();
-      fence();
-      expect(() => assertWorkspaceSyncDatabaseFence(real.db, fence)).toThrow(
-        'WORKSPACE_DATABASE_FENCE_INVALID'
-      );
-      model.fenced = false;
+function trackRendererMutation(start: boolean): LeaseCommand {
+  return leaseCommand(
+    `TrackRendererMutation(start=${start})`,
+    (model) => (start ? model.trackedMutations < 4 : model.trackedMutations > 0),
+    async (model, real) => {
+      if (start) {
+        real.trackedReleases.push(trackRendererWorkspaceMutation(real.db));
+        model.trackedMutations += 1;
+      } else {
+        const rel = real.trackedReleases.pop()!;
+        rel();
+        rel();
+        real.staleTrackedReleases.push(rel);
+        model.trackedMutations -= 1;
+      }
+      assertLeaseAndFenceInvariants(model, real);
     }
-    assertLeaseAndFenceInvariants(model, real);
-  }
-
-  toString(): string {
-    return 'ToggleDatabaseFence()';
-  }
+  );
 }
 
-class TrackRendererMutationCmd implements fc.AsyncCommand<LeaseModel, LeaseReal> {
-  constructor(private readonly start: boolean) {}
-
-  check(model: Readonly<LeaseModel>): boolean {
-    return this.start ? model.trackedMutations < 4 : model.trackedMutations > 0;
-  }
-
-  async run(model: LeaseModel, real: LeaseReal): Promise<void> {
-    if (this.start) {
-      real.trackedReleases.push(trackRendererWorkspaceMutation(real.db));
-      model.trackedMutations += 1;
-    } else {
-      const rel = real.trackedReleases.pop()!;
-      rel();
-      rel();
-      real.staleTrackedReleases.push(rel);
-      model.trackedMutations -= 1;
+function rendererTransaction(owner: 1 | 2): LeaseCommand {
+  return leaseCommand(
+    `RendererTransaction(owner=${owner})`,
+    (model) => !model.fenced,
+    async (model, real) => {
+      const sender = owner === 1 ? real.senderA : real.senderB;
+      if (model.inTxOwner === null) {
+        withRendererDatabaseStatement(real.db, sender, () => {
+          real.db.exec('BEGIN');
+        });
+        model.inTxOwner = owner;
+      } else {
+        const rolled = rollbackRendererDatabaseTransactionForOwner(real.db, model.inTxOwner);
+        expect(rolled).toBe(true);
+        model.inTxOwner = null;
+      }
+      assertLeaseAndFenceInvariants(model, real);
     }
-    assertLeaseAndFenceInvariants(model, real);
-  }
-
-  toString(): string {
-    return `TrackRendererMutation(start=${this.start})`;
-  }
-}
-
-class RendererTransactionCmd implements fc.AsyncCommand<LeaseModel, LeaseReal> {
-  constructor(private readonly owner: 1 | 2) {}
-
-  check(model: Readonly<LeaseModel>): boolean {
-    return !model.fenced;
-  }
-
-  async run(model: LeaseModel, real: LeaseReal): Promise<void> {
-    const sender = this.owner === 1 ? real.senderA : real.senderB;
-    if (model.inTxOwner === null) {
-      withRendererDatabaseStatement(real.db, sender, () => {
-        real.db.exec('BEGIN');
-      });
-      model.inTxOwner = this.owner;
-    } else {
-      const rolled = rollbackRendererDatabaseTransactionForOwner(real.db, model.inTxOwner);
-      expect(rolled).toBe(true);
-      model.inTxOwner = null;
-    }
-    assertLeaseAndFenceInvariants(model, real);
-  }
-
-  toString(): string {
-    return `RendererTransaction(owner=${this.owner})`;
-  }
+  );
 }
 
 let rootRunCounter = 0;
 
 describe('workspace-sync mutation leases, database fence, and write admission properties', () => {
+  const root = fc.constantFrom<0 | 1>(0, 1);
   const commandArbs = [
-    fc.constantFrom<0 | 1>(0, 1).map((r) => new TryAcquireSharedCmd(r)),
+    root.map(tryAcquireShared),
     fc
       .tuple(
-        fc.constantFrom<0 | 1>(0, 1),
+        root,
         fc.constantFrom<'shared' | 'exclusive' | 'replica'>('shared', 'exclusive', 'replica')
       )
-      .map(([r, k]) => new AcquireLeaseCmd(r, k)),
-    fc.constantFrom<0 | 1>(0, 1).map((r) => new ReleaseActiveLeaseCmd(r)),
-    fc.constantFrom<0 | 1>(0, 1).map((r) => new DoubleReleaseStaleLeaseCmd(r)),
+      .map(([r, k]) => acquireLease(r, k)),
+    root.map(releaseActiveLease),
+    root.map(doubleReleaseStaleLease),
     fc
-      .tuple(fc.constantFrom<0 | 1>(0, 1), fc.integer({ min: 0, max: 10 }))
-      .map(([r, seed]) => new AbortQueuedWaiterCmd(r, seed)),
-    fc.constant(new ToggleDatabaseFenceCmd()),
-    fc.boolean().map((start) => new TrackRendererMutationCmd(start)),
-    fc.constantFrom<1 | 2>(1, 2).map((owner) => new RendererTransactionCmd(owner)),
+      .tuple(root, fc.integer({ min: 0, max: 10 }))
+      .map(([r, seed]) => abortQueuedWaiter(r, seed)),
+    fc.constant(toggleDatabaseFence()),
+    fc.boolean().map(trackRendererMutation),
+    fc.constantFrom<1 | 2>(1, 2).map(rendererTransaction),
   ];
 
   it('enforces mutual exclusion, FIFO queuing, release idempotency, and database fencing under fc.commands', async () => {
@@ -418,8 +377,18 @@ describe('workspace-sync mutation leases, database fence, and write admission pr
 
         const real: LeaseReal = {
           roots: [
-            { path: `/tmp/dnaforge-pbt-lease-${runId}-a`, activeRelease: null, staleReleases: [], queued: [] },
-            { path: `/tmp/dnaforge-pbt-lease-${runId}-b`, activeRelease: null, staleReleases: [], queued: [] },
+            {
+              path: `/tmp/dnaforge-pbt-lease-${runId}-a`,
+              activeRelease: null,
+              staleReleases: [],
+              queued: [],
+            },
+            {
+              path: `/tmp/dnaforge-pbt-lease-${runId}-b`,
+              activeRelease: null,
+              staleReleases: [],
+              queued: [],
+            },
           ],
           db,
           activeFence: null,

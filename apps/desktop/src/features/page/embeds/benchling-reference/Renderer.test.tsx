@@ -1,8 +1,8 @@
 /**
  * @vitest-environment jsdom
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 const { mockResolveProviderReference } = vi.hoisted(() => ({
   mockResolveProviderReference: vi.fn(),
@@ -58,10 +58,6 @@ function renderCard(overrides: Partial<BenchlingReferenceAttrs> = {}) {
 
 beforeEach(() => {
   mockResolveProviderReference.mockReset();
-});
-
-afterEach(() => {
-  cleanup();
 });
 
 describe('benchling reference card states', () => {

@@ -1,3 +1,4 @@
+import { serializeTurnRecord } from '../agent-session/turn-record-json';
 import { randomUUID } from 'node:crypto';
 import {
   HostedResponsesRequestSchema,
@@ -166,16 +167,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-function canonicalJson(value: unknown): string {
-  if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'null';
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
-  return `{${Object.entries(value as Record<string, unknown>)
-    .filter(([, child]) => child !== undefined)
-    .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
-    .map(([key, child]) => `${JSON.stringify(key)}:${canonicalJson(child)}`)
-    .join(',')}}`;
-}
-
 function toolTicketIdFromToken(token: string): string {
   const parts = token.split('.');
   if (parts.length !== 2 || !parts[0] || !parts[1]) {
@@ -216,7 +207,7 @@ function assertSameToolCall(
   }
   if (
     registered.name !== request.name ||
-    canonicalJson(registered.input) !== canonicalJson(request.input)
+    serializeTurnRecord(registered.input) !== serializeTurnRecord(request.input)
   ) {
     throw new HostedCodexGatewayWorkflowError(
       'tool_ticket_mismatch',

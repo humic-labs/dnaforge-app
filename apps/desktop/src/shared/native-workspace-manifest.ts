@@ -8,7 +8,10 @@ import {
   isCatalogRecordPresentationKind,
   type CatalogRecordPresentationKind,
 } from './catalog-entity';
-import { LIMS_REGISTRATION_STATUSES, type LimsRegistrationStatus } from '@waypoint/scientific-artifacts/shared/lims';
+import {
+  LIMS_REGISTRATION_STATUSES,
+  type LimsRegistrationStatus,
+} from '@waypoint/scientific-artifacts/shared/lims';
 import {
   isPortableEntitySchemaRevisionSnapshot,
   hasScientificSequenceField,
@@ -244,7 +247,8 @@ export function parseNativeWorkspaceManifestFragment(
 
 function parseNativeManifest(
   value: string,
-  existingEntityIds: ReadonlySet<string>
+  existingEntityIds: ReadonlySet<string>,
+  fromSerializedManifest = false
 ): NativeWorkspaceManifest {
   let parsed: unknown;
   try {
@@ -257,11 +261,18 @@ function parseNativeManifest(
   }
   const input = parsed as Record<string, unknown>;
   if (input.schema === NATIVE_WORKSPACE_MANIFEST_V2_SCHEMA) {
-    return parseNativeWorkspaceManifestV2(input, existingEntityIds);
+    return parseNativeWorkspaceManifestV2(input, existingEntityIds, fromSerializedManifest);
   }
   if (input.schema !== NATIVE_WORKSPACE_MANIFEST_SCHEMA) {
     throw new Error('Native workspace catalog manifest schema is unsupported.');
   }
+  return parseNativeWorkspaceManifestV1(input, existingEntityIds);
+}
+
+function parseNativeWorkspaceManifestV1(
+  input: Record<string, unknown>,
+  existingEntityIds: ReadonlySet<string>
+): NativeWorkspaceManifestV1 {
   if (!Array.isArray(input.entities) || !Array.isArray(input.links)) {
     throw new Error('Native workspace catalog manifest is incomplete.');
   }
@@ -458,7 +469,8 @@ function parseNativeManifest(
 
 function parseNativeWorkspaceManifestV2(
   input: Record<string, unknown>,
-  existingEntityIds: ReadonlySet<string>
+  existingEntityIds: ReadonlySet<string>,
+  fromSerializedManifest: boolean
 ): NativeWorkspaceManifestV2 {
   assertExactRecordKeys(input, ['schema', 'entities', 'links', 'events', 'limsLinks'], 'Manifest');
   if (!Array.isArray(input.entities) || !Array.isArray(input.links)) {
@@ -467,6 +479,7 @@ function parseNativeWorkspaceManifestV2(
 
   const physicalLocations = new Set<string>();
   const virtualSiblings = new Set<string>();
+  const v1CompatibleEntities: Record<string, unknown>[] = [];
   const parsedPlacements = input.entities.map((entry, index) => {
     const entity = requiredRecord(entry, `Entity ${index + 1}`);
     assertExactRecordKeys(
@@ -524,34 +537,20 @@ function parseNativeWorkspaceManifestV2(
       }
     }
     const migrationSource = parseNativeWorkspaceMigrationSource(entity.migrationSource, id);
-    return {
-      id,
-      name,
-      type: type as NativeWorkspaceManifestEntityType,
-      placement,
-      migrationSource,
-      lifecycle,
-    };
-  });
-
-  const v1CompatibleEntities = input.entities.map((entry, index) => {
-    const entity = requiredRecord(entry, `Entity ${index + 1}`);
-    const parsed = parsedPlacements[index];
-    if (!parsed) throw new Error('Native workspace v2 entity placement was lost.');
     const portablePath =
-      parsed.placement.kind === 'file'
-        ? parsed.placement.relativePath
-        : parsed.placement.kind === 'package'
-          ? parsed.placement.primaryRelativePath
-          : `_catalog/${parsed.id}`;
+      placement.kind === 'file'
+        ? placement.relativePath
+        : placement.kind === 'package'
+          ? placement.primaryRelativePath
+          : `_catalog/${id}`;
     const fileKind =
-      parsed.placement.kind === 'catalog-record'
-        ? `catalog-record:${parsed.placement.presentationKind}`
-        : parsed.placement.fileKind;
-    return {
-      id: parsed.id,
-      type: parsed.type,
-      name: parsed.name,
+      placement.kind === 'catalog-record'
+        ? `catalog-record:${placement.presentationKind}`
+        : placement.fileKind;
+    v1CompatibleEntities.push({
+      id,
+      type,
+      name,
       path: portablePath,
       fileKind,
       ...(entity.metadata === undefined ? {} : { metadata: entity.metadata }),
@@ -559,27 +558,18 @@ function parseNativeWorkspaceManifestV2(
       ...(entity.sourceIdentities === undefined
         ? {}
         : { sourceIdentities: entity.sourceIdentities }),
-    };
+    });
+    return { placement, migrationSource, lifecycle };
   });
-  const common = parseNativeManifest(
-    JSON.stringify({
-      schema: NATIVE_WORKSPACE_MANIFEST_SCHEMA,
-      entities: v1CompatibleEntities,
-      links: input.links,
-      ...(input.events === undefined ? {} : { events: input.events }),
-      ...(input.limsLinks === undefined ? {} : { limsLinks: input.limsLinks }),
-    }),
+  const commonFields = { ...input, entities: v1CompatibleEntities };
+  const common = parseNativeWorkspaceManifestV1(
+    fromSerializedManifest ? commonFields : JSON.parse(JSON.stringify(commonFields)),
     existingEntityIds
   );
-  if (common.schema !== NATIVE_WORKSPACE_MANIFEST_SCHEMA) {
-    throw new Error('Native workspace v2 common validation returned the wrong schema.');
-  }
-  const placementById = new Map(parsedPlacements.map((entry) => [entry.id, entry] as const));
   return {
     schema: NATIVE_WORKSPACE_MANIFEST_V2_SCHEMA,
-    entities: common.entities.map((entity) => {
-      const parsed = placementById.get(entity.id);
-      if (!parsed) throw new Error(`Native workspace entity ${entity.id} lost its placement.`);
+    entities: common.entities.map((entity, index) => {
+      const parsed = parsedPlacements[index]!;
       if (entity.metadata?.classificationDecision !== undefined) {
         const decision = parseSequenceClassificationDecision(
           entity.metadata.classificationDecision
@@ -885,7 +875,7 @@ function parsePortableSourceIdentities(
 }
 
 export function serializeNativeWorkspaceManifest(manifest: NativeWorkspaceManifest): string {
-  const validated = parseNativeWorkspaceManifest(JSON.stringify(manifest));
+  const validated = parseNativeManifest(JSON.stringify(manifest), new Set(), true);
   return `${JSON.stringify(validated, null, 2)}\n`;
 }
 

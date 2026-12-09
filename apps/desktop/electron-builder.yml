@@ -53,12 +53,6 @@ files:
   - '!**/node_modules/@anthropic-ai/claude-agent-sdk-linux-x64-musl/**'
   - '!**/node_modules/@anthropic-ai/claude-agent-sdk-win32-arm64/**'
   - '!**/node_modules/@anthropic-ai/claude-agent-sdk-win32-x64/**'
-  - '!**/node_modules/@openai/codex-darwin-arm64/**'
-  - '!**/node_modules/@openai/codex-darwin-x64/**'
-  - '!**/node_modules/@openai/codex-linux-arm64/**'
-  - '!**/node_modules/@openai/codex-linux-x64/**'
-  - '!**/node_modules/@openai/codex-win32-arm64/**'
-  - '!**/node_modules/@openai/codex-win32-x64/**'
 extraResources:
   - from: resources/helpers/
     to: tool-licenses/
