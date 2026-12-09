@@ -82,52 +82,6 @@ export function canonicalBenchlingItemUrl(
   return url.toString();
 }
 
-export function requireCanonicalBenchlingItemUrl(
-  value: unknown,
-  sourceItemId: string,
-  organizationBaseUrl?: string
-): string {
-  if (typeof value !== 'string' || !STABLE_ITEM_ID.test(sourceItemId)) {
-    throw new CanonicalBenchlingItemUrlError('Benchling item URL authority is missing.');
-  }
-  const canonical =
-    organizationBaseUrl === undefined
-      ? canonicalItemUrlWithoutOrganization(value, sourceItemId)
-      : canonicalBenchlingItemUrl(value, sourceItemId, organizationBaseUrl);
-  if (canonical !== value) {
-    throw new CanonicalBenchlingItemUrlError(
-      'Benchling item URL authority is not the exact canonical item route.'
-    );
-  }
-  return canonical;
-}
-
-export function hasCanonicalBenchlingItemUrl(
-  value: unknown,
-  sourceItemId: string,
-  organizationBaseUrl?: string
-): value is string {
-  try {
-    requireCanonicalBenchlingItemUrl(value, sourceItemId, organizationBaseUrl);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function canonicalItemUrlWithoutOrganization(value: string, sourceItemId: string): string {
-  const url = parseSafeAbsoluteUrl(value);
-  if (url.protocol !== 'https:' || url.username || url.password || url.port) {
-    throw new CanonicalBenchlingItemUrlError(
-      'Benchling item URL escaped its exact organization or item identity.'
-    );
-  }
-  url.pathname = canonicalItemPath(url, sourceItemId);
-  url.search = '';
-  url.hash = '';
-  return url.toString();
-}
-
 function parseSafeAbsoluteUrl(value: string): URL {
   return parseSafeUrl(value);
 }
