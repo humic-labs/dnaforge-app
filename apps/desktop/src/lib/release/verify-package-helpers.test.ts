@@ -1,11 +1,11 @@
 // @vitest-environment node
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect } from 'vitest';
+import { withTemporaryDirectory } from '../../test/fixtures/temporary-directories';
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import os from 'node:os';
 
 const require = createRequire(import.meta.url);
 const helpers = require('../../../scripts/lib/verify-package-helpers.cjs') as {
@@ -832,12 +832,8 @@ describe('codexAppServerBinaryPath', () => {
 describe('codexAppServerIntegrityProblem', () => {
   let tmp: string;
 
-  beforeEach(() => {
-    tmp = mkdtempSync(path.join(os.tmpdir(), 'codex-verify-'));
-  });
-
-  afterEach(() => {
-    rmSync(tmp, { recursive: true, force: true });
+  withTemporaryDirectory('codex-verify-', (temporaryDirectory) => {
+    tmp = temporaryDirectory;
   });
 
   function sha(input: string): string {

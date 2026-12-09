@@ -1,22 +1,16 @@
 // @vitest-environment node
 
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
+import { temporaryDirectoryFixtureSync } from '../../test/fixtures/temporary-directories';
 
 import { AgentScheduleRegistry } from './agent-schedule-registry';
 
-const tempRoots: string[] = [];
-
-afterEach(() => {
-  for (const root of tempRoots.splice(0)) rmSync(root, { recursive: true, force: true });
-});
+const makeTemporaryDirectory = temporaryDirectoryFixtureSync();
 
 describe('AgentScheduleRegistry', () => {
   it('captures native IDs from completed Claude schedule tools and survives restart', () => {
-    const root = mkdtempSync(join(tmpdir(), 'fixture-schedules-'));
-    tempRoots.push(root);
+    const root = makeTemporaryDirectory('fixture-schedules-');
     const file = join(root, 'agent-schedules.json');
     const registry = new AgentScheduleRegistry(file, () => 1_700_000_000_000);
     const context = {
@@ -70,8 +64,7 @@ describe('AgentScheduleRegistry', () => {
   });
 
   it('records wakeups and removes a schedule only after native CronDelete completes', () => {
-    const root = mkdtempSync(join(tmpdir(), 'fixture-schedules-'));
-    tempRoots.push(root);
+    const root = makeTemporaryDirectory('fixture-schedules-');
     const registry = new AgentScheduleRegistry(join(root, 'agent-schedules.json'), () => 42);
     const context = {
       sessionId: 'session-2',

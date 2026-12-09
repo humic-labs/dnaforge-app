@@ -1,6 +1,6 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { describe, expect, it } from 'vitest';
+import { temporaryDirectoryFixtureSync } from '../../test/fixtures/temporary-directories';
+import { mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 import type Database from 'better-sqlite3';
@@ -18,15 +18,10 @@ import { ensureSchema } from '../schema';
 import { createSchemaTestDb } from './schema-test-db';
 import { insertWorkspaceRow } from './test-db';
 
-const testRoots: string[] = [];
 const LEGACY_EVENT_CREATED_AT_MS = Date.parse('2026-07-08T00:00:00.000Z');
 const LEGACY_ACTIVATION_AT_MS = LEGACY_EVENT_CREATED_AT_MS + 1_000;
 
-afterEach(() => {
-  for (const root of testRoots.splice(0)) {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
+const makeTemporaryDirectory = temporaryDirectoryFixtureSync();
 
 describe('legacy LIMS activation quarantine', () => {
   it.each(['cloud_restore', 'share_import'] as const)(
@@ -569,9 +564,7 @@ function currentDb(): Database.Database {
 }
 
 function tempRoot(prefix: string): string {
-  const root = mkdtempSync(join(tmpdir(), prefix));
-  testRoots.push(root);
-  return root;
+  return makeTemporaryDirectory(prefix);
 }
 
 function insertWorkspace(db: Database.Database, root: string): number {

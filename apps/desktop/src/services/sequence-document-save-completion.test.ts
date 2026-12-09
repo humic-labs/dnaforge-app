@@ -1,15 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { withTemporaryDirectory } from '../test/fixtures/temporary-directories';
 import { execFileSync } from 'node:child_process';
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { defineBlob } from '@waypoint/workspace-revisions';
 
@@ -39,18 +31,14 @@ describe('commitSequenceFileHistory', () => {
   let root: string;
   const git = (args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
 
-  beforeEach(() => {
-    root = mkdtempSync(join(tmpdir(), 'sequence-file-history-'));
+  withTemporaryDirectory('sequence-file-history-', (temporaryDirectory) => {
+    root = temporaryDirectory;
     git(['init', '--quiet']);
     git(['config', 'user.name', 'DNAForge Test']);
     git(['config', 'user.email', 'test@dnaforge.invalid']);
     writeFileSync(join(root, 'pUC19.gb'), genbank);
     git(['add', '.']);
     git(['commit', '--quiet', '-m', 'Initial project']);
-  });
-
-  afterEach(() => {
-    rmSync(root, { recursive: true, force: true });
   });
 
   it('commits an untracked package product together with its package identity', async () => {

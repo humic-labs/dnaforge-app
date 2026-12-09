@@ -2,10 +2,10 @@
 
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import os from 'node:os';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
+import { withTemporaryDirectory } from '../../test/fixtures/temporary-directories';
 
 const require = createRequire(import.meta.url);
 const { stageCodexAppServer, runCodexAppServerStaging } =
@@ -31,12 +31,8 @@ function sha256(body: string): string {
 describe('stageCodexAppServer', () => {
   let tmp: string;
 
-  beforeEach(() => {
-    tmp = mkdtempSync(path.join(os.tmpdir(), 'codex-stage-'));
-  });
-
-  afterEach(() => {
-    rmSync(tmp, { recursive: true, force: true });
+  withTemporaryDirectory('codex-stage-', (temporaryDirectory) => {
+    tmp = temporaryDirectory;
   });
 
   function manifestFor(binary: string, metadata: string) {

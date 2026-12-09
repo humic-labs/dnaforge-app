@@ -1,17 +1,9 @@
 import { createHash } from 'node:crypto';
-import {
-  accessSync,
-  chmodSync,
-  constants,
-  mkdirSync,
-  mkdtempSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { withTemporaryDirectory } from '../../test/fixtures/temporary-directories';
 import { manifest } from '@waypoint/codex-app-server-contract';
 import {
   resolveCodexAppServerBinary,
@@ -423,12 +415,8 @@ describe('resolveCodexAppServerBinary', () => {
 describe('verifyCodexAppServerVersion', () => {
   let tmp: string;
 
-  beforeEach(() => {
-    tmp = mkdtempSync(path.join(os.tmpdir(), 'codex-app-server-version-'));
-  });
-
-  afterEach(() => {
-    rmSync(tmp, { recursive: true, force: true });
+  withTemporaryDirectory('codex-app-server-version-', (temporaryDirectory) => {
+    tmp = temporaryDirectory;
   });
 
   it('keeps required Windows system variables without inheriting user overrides', () => {

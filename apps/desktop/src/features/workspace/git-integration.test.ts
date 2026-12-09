@@ -1,10 +1,10 @@
 // @vitest-environment node
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect } from 'vitest';
+import { withTemporaryDirectory } from '../../test/fixtures/temporary-directories';
 import { execSync } from 'child_process';
-import { mkdtempSync, writeFileSync, readFileSync, rmSync } from 'fs';
+import { writeFileSync, readFileSync } from 'fs';
 import { join } from 'path';
-import { tmpdir } from 'os';
 
 function git(args: string, cwd: string): string {
   try {
@@ -44,18 +44,14 @@ describe('Git integration (real repo)', () => {
   let repoDir: string;
   let filePath: string;
 
-  beforeEach(() => {
-    repoDir = mkdtempSync(join(tmpdir(), 'waypoint-git-test-'));
+  withTemporaryDirectory('waypoint-git-test-', (temporaryDirectory) => {
+    repoDir = temporaryDirectory;
     git('init', repoDir);
     git('config user.email "test@test.com"', repoDir);
     git('config user.name "Test"', repoDir);
 
     filePath = join(repoDir, 'test.gb');
     writeFileSync(filePath, SAMPLE_GENBANK);
-  });
-
-  afterEach(() => {
-    rmSync(repoDir, { recursive: true, force: true });
   });
 
   it('gitRepoRoot: finds repo root from file path', () => {

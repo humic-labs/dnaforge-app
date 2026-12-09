@@ -1,7 +1,7 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
+import { temporaryDirectoryFixtureSync } from '../../test/fixtures/temporary-directories';
 
 import {
   appendHostedCodexAdmissionJournal,
@@ -9,15 +9,11 @@ import {
   HOSTED_CODEX_ADMISSION_JOURNAL_FILE,
 } from './admission-journal';
 
-const roots: string[] = [];
-afterEach(() => {
-  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
-});
+const makeTemporaryDirectory = temporaryDirectoryFixtureSync();
 
 describe('Hosted Codex admission journal', () => {
   it('records a main-owned denial without credentials or prompts', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'hosted-codex-admission-'));
-    roots.push(root);
+    const root = makeTemporaryDirectory('hosted-codex-admission-');
     const record = await appendHostedCodexAdmissionJournal({
       userDataRoot: root,
       recordedAt: new Date('2026-08-21T12:00:00.000Z'),
@@ -31,8 +27,7 @@ describe('Hosted Codex admission journal', () => {
   });
 
   it('records a main-owned route denial without the access token', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'hosted-codex-availability-'));
-    roots.push(root);
+    const root = makeTemporaryDirectory('hosted-codex-availability-');
     const record = await appendHostedCodexRouteAvailabilityJournal({
       userDataRoot: root,
       result: {
@@ -50,8 +45,7 @@ describe('Hosted Codex admission journal', () => {
   });
 
   it('records a server-owned unavailable reason and public gateway origin', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'hosted-codex-availability-'));
-    roots.push(root);
+    const root = makeTemporaryDirectory('hosted-codex-availability-');
     const record = await appendHostedCodexRouteAvailabilityJournal({
       userDataRoot: root,
       result: {

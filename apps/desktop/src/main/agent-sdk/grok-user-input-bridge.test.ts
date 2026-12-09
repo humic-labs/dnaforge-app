@@ -1,7 +1,6 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { existsSync, readFileSync } from 'node:fs';
+import { describe, expect, it, vi } from 'vitest';
+import { temporaryDirectoryFixtureSync } from '../../test/fixtures/temporary-directories';
 
 import {
   answerGrokDnaForgeMcpPermission,
@@ -36,15 +35,11 @@ const routedInput = {
 };
 
 describe('Grok user-input handoff', () => {
-  const roots: string[] = [];
 
-  afterEach(() => {
-    for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
-  });
+  const makeTemporaryDirectory = temporaryDirectoryFixtureSync();
 
   function handoff() {
-    const root = mkdtempSync(join(tmpdir(), 'dnaforge-grok-input-'));
-    roots.push(root);
+    const root = makeTemporaryDirectory('dnaforge-grok-input-');
     return createGrokUserInputHandoff(root);
   }
 

@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
 import { dirname, join } from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { withTemporaryDirectory } from '../test/fixtures/temporary-directories';
 
 import { writeTextFileAtomicInMain } from './text-file-atomic';
 import { assertTextFileAtomicWriteInput } from '../shared/text-file-atomic';
@@ -11,12 +12,8 @@ import { assertTextFileAtomicWriteInput } from '../shared/text-file-atomic';
 describe('general atomic text-file writer', () => {
   let root: string;
 
-  beforeEach(() => {
-    root = mkdtempSync(join(tmpdir(), 'dnaforge-atomic-text-'));
-  });
-
-  afterEach(() => {
-    rmSync(root, { recursive: true, force: true });
+  withTemporaryDirectory('dnaforge-atomic-text-', (temporaryDirectory) => {
+    root = temporaryDirectory;
   });
 
   it('atomically replaces an existing destination with complete UTF-8 content', async () => {
