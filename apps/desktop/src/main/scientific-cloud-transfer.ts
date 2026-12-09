@@ -53,21 +53,7 @@ export async function downloadScientificWorkspaceCloudHistory(input: {
       const response = await input.downloadBlob(blob, signal);
       if (!response.ok || !response.body)
         throw new Error('Scientific history download has no authorized bytes.');
-      const body = response.body;
-      const chunks = async function* (): AsyncGenerator<Uint8Array> {
-        const reader = body.getReader();
-        try {
-          for (;;) {
-            const chunk = await reader.read();
-            if (chunk.done) return;
-            yield chunk.value;
-          }
-        } finally {
-          await reader.cancel().catch(() => undefined);
-          reader.releaseLock();
-        }
-      };
-      await receiveWorkspaceSyncBlob(chunks(), identity, { signal, cacheRoot: input.cacheRoot });
+      await receiveWorkspaceSyncBlob(response.body, identity, { signal, cacheRoot: input.cacheRoot });
     }
     await input.beforeBlob();
     sources.set(blob.hash, await workspaceSyncBlobPath(identity.sha256, input.cacheRoot));
