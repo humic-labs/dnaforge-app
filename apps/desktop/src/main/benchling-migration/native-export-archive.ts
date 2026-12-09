@@ -134,20 +134,8 @@ export async function inspectNativeExportArchive(
   const catalog = await listArchiveEntries(source, limits);
   const entries = catalog.entries;
   traceNativeExportStage('list_catalog_complete', { count: entries.length });
-  const totalCompressedEntryBytes = safeSum(
-    catalog.allEntries.map((entry) => entry.compressedSize),
-    'native_export_archive_compressed_size_overflow'
-  );
-  const totalUncompressedEntryBytes = safeSum(
-    catalog.allEntries.map((entry) => entry.uncompressedSize),
-    'native_export_archive_uncompressed_size_overflow'
-  );
-  if (totalUncompressedEntryBytes > limits.maxTotalUncompressedBytes) {
-    throw new NativeExportArchiveError(
-      'native_export_archive_too_large',
-      `Archive declares ${totalUncompressedEntryBytes} uncompressed bytes; limit is ${limits.maxTotalUncompressedBytes}.`
-    );
-  }
+  const { totalCompressedEntryBytes, totalUncompressedEntryBytes } = catalog;
+  assertSafeSizeTotal(totalCompressedEntryBytes, 'native_export_archive_compressed_size_overflow');
   if (
     source.declaredUncompressedBytes !== undefined &&
     source.declaredUncompressedBytes !== totalUncompressedEntryBytes
@@ -181,7 +169,6 @@ export async function walkNativeExportArchive(
 ): Promise<void> {
   const expectedByPath = new Map(archive.entries.map((entry) => [entry.path, entry]));
   const visited = new Set<string>();
-  let supportStylesheetSha256: string | undefined;
   const zipFile = await openZip(archive.source);
   try {
     await iterateZip(zipFile, 'walk', async (rawEntry, ordinal) => {
@@ -200,13 +187,8 @@ export async function walkNativeExportArchive(
       if (isBenchlingRootSupportStylesheet(archive.source, entry)) {
         const stream = await openZipEntryStream(zipFile, rawEntry);
         traceNativeExportStage('walk_entry_stream_open', { ordinal });
-        const consumed = await consumeEntry(stream, entry, { kind: 'none' }, archive.limits);
+        await consumeEntry(stream, entry, { kind: 'none' }, archive.limits);
         traceNativeExportStage('walk_entry_stream_complete', { ordinal });
-        supportStylesheetSha256 = retainIdenticalSupportEntrySha256(
-          supportStylesheetSha256,
-          consumed.sha256,
-          entry
-        );
         visited.add(entry.path);
         return;
       }
@@ -439,7 +421,6 @@ export async function persistNativeExportArchiveEntries(
   const expectedByPath = new Map(reboundEntries.map((entry) => [entry.path, entry]));
   const persisted = new Map<string, PersistedNativeExportArchiveEntry>();
   const visited = new Set<string>();
-  let supportStylesheetSha256: string | undefined;
   const zipFile = await openZip(reboundSource);
   try {
     await iterateZip(
@@ -466,12 +447,7 @@ export async function persistNativeExportArchiveEntries(
         if (visited.has(entry.path)) return;
         if (isBenchlingRootSupportStylesheet(reboundSource, entry)) {
           const stream = await openZipEntryStream(zipFile, rawEntry);
-          const consumed = await consumeEntry(stream, entry, { kind: 'none' }, archive.limits);
-          supportStylesheetSha256 = retainIdenticalSupportEntrySha256(
-            supportStylesheetSha256,
-            consumed.sha256,
-            entry
-          );
+          await consumeEntry(stream, entry, { kind: 'none' }, archive.limits);
           visited.add(entry.path);
           return;
         }
@@ -765,7 +741,8 @@ async function bindArchiveSource(
 
 type NativeExportArchiveCatalog = Readonly<{
   entries: NativeExportArchiveEntry[];
-  allEntries: NativeExportArchiveEntry[];
+  totalCompressedEntryBytes: number;
+  totalUncompressedEntryBytes: number;
   semanticPathByPhysicalOrdinal: Array<string | null>;
   inventory: NativeExportArchiveInventory;
 }>;
@@ -783,15 +760,20 @@ async function listArchiveEntries(
     );
   }
   const entries: NativeExportArchiveEntry[] = [];
-  const allEntries: NativeExportArchiveEntry[] = [];
   const semanticPathByPhysicalOrdinal: Array<string | null> = [];
-  const entryByPath = new Map<string, NativeExportArchiveEntry>();
-  const firstRawEntryByPath = new Map<string, Parameters<typeof openZipEntryStream>[1]>();
-  const firstOrdinalByPath = new Map<string, number>();
-  const variantPathByRawPathAndSha256 = new Map<string, Map<string, string>>();
-  let declaredUncompressedBytes = 0;
-  const sha256ByPath = new Map<string, string>();
-  let supportStylesheetSha256: string | undefined;
+  const firstByPath = new Map<
+    string,
+    {
+      entry: NativeExportArchiveEntry;
+      raw: Entry;
+      ordinal: number;
+      index: number;
+      sha256?: string;
+      variants?: Map<string, string>;
+    }
+  >();
+  let totalCompressedEntryBytes = 0;
+  let totalUncompressedEntryBytes = 0;
   let collapsedIdenticalDuplicateEntryCount = 0;
   try {
     await iterateZip(zipFile, 'catalog', async (rawEntry, ordinal) => {
@@ -802,27 +784,27 @@ async function listArchiveEntries(
         );
       }
       const entry = validateRawEntry(rawEntry, limits);
-      allEntries.push(entry);
-      declaredUncompressedBytes = safeSum(
-        [declaredUncompressedBytes, entry.uncompressedSize],
+      totalCompressedEntryBytes += entry.compressedSize;
+      totalUncompressedEntryBytes += entry.uncompressedSize;
+      assertSafeSizeTotal(
+        totalUncompressedEntryBytes,
         'native_export_archive_uncompressed_size_overflow'
       );
-      if (declaredUncompressedBytes > limits.maxTotalUncompressedBytes) {
+      if (totalUncompressedEntryBytes > limits.maxTotalUncompressedBytes) {
         throw new NativeExportArchiveError(
           'native_export_archive_too_large',
-          `Archive declares ${declaredUncompressedBytes} uncompressed bytes; limit is ${limits.maxTotalUncompressedBytes}.`
+          `Archive declares ${totalUncompressedEntryBytes} uncompressed bytes; limit is ${limits.maxTotalUncompressedBytes}.`
         );
       }
-      const previous = entryByPath.get(entry.path);
-      if (previous) {
-        const firstRawEntry = firstRawEntryByPath.get(entry.path);
+      const first = firstByPath.get(entry.path);
+      if (first) {
+        const previous = first.entry;
         const discardableSequenceSnapshot = isDiscardableBenchlingSequenceSnapshotPreview(entry);
         const legacyGenBankDisplayName = isLegacyGenBankDisplayNamePath(entry.path);
         if (
-          !firstRawEntry ||
-          (!discardableSequenceSnapshot &&
-            !legacyGenBankDisplayName &&
-            stableEntryIdentity(entry) !== stableEntryIdentity(previous))
+          !discardableSequenceSnapshot &&
+          !legacyGenBankDisplayName &&
+          stableEntryIdentity(entry) !== stableEntryIdentity(previous)
         ) {
           throw new NativeExportArchiveError(
             'native_export_duplicate_path',
@@ -830,17 +812,14 @@ async function listArchiveEntries(
             entry.path
           );
         }
-        const firstSha256 =
-          sha256ByPath.get(entry.path) ??
-          (
-            await consumeEntry(
-              await openZipEntryStream(zipFile, firstRawEntry),
-              previous,
-              { kind: 'none' },
-              limits
-            )
-          ).sha256;
-        sha256ByPath.set(entry.path, firstSha256);
+        const firstSha256 = (first.sha256 ??= (
+          await consumeEntry(
+            await openZipEntryStream(zipFile, first.raw),
+            previous,
+            { kind: 'none' },
+            limits
+          )
+        ).sha256);
         const duplicate = await consumeEntry(
           await openZipEntryStream(zipFile, rawEntry),
           entry,
@@ -864,22 +843,13 @@ async function listArchiveEntries(
           );
         }
 
-        let variants = variantPathByRawPathAndSha256.get(entry.path);
+        let variants = first.variants;
         if (!variants) {
-          const firstOrdinal = firstOrdinalByPath.get(entry.path);
-          const firstIndex = entries.indexOf(previous);
-          if (firstOrdinal === undefined || firstIndex < 0) {
-            throw new NativeExportArchiveError(
-              'native_export_duplicate_path',
-              `Archive contains duplicate path ${entry.path}.`,
-              entry.path
-            );
-          }
           const firstVariantPath = legacyGenBankVariantPath(entry.path, firstSha256);
-          entries[firstIndex] = { ...previous, path: firstVariantPath };
-          semanticPathByPhysicalOrdinal[firstOrdinal] = firstVariantPath;
+          entries[first.index] = { ...previous, path: firstVariantPath };
+          semanticPathByPhysicalOrdinal[first.ordinal] = firstVariantPath;
           variants = new Map([[firstSha256, firstVariantPath]]);
-          variantPathByRawPathAndSha256.set(entry.path, variants);
+          first.variants = variants;
         }
 
         if (variants.has(duplicate.sha256)) {
@@ -893,19 +863,17 @@ async function listArchiveEntries(
         entries.push({ ...entry, path: variantPath });
         return;
       }
-      if (isBenchlingRootSupportStylesheet(source, entry)) {
-        const stream = await openZipEntryStream(zipFile, rawEntry);
-        const consumed = await consumeEntry(stream, entry, { kind: 'none' }, limits);
-        supportStylesheetSha256 = retainIdenticalSupportEntrySha256(
-          supportStylesheetSha256,
-          consumed.sha256,
-          entry
-        );
-        sha256ByPath.set(entry.path, consumed.sha256);
-      }
-      firstRawEntryByPath.set(entry.path, rawEntry);
-      firstOrdinalByPath.set(entry.path, ordinal);
-      entryByPath.set(entry.path, entry);
+      const sha256 = isBenchlingRootSupportStylesheet(source, entry)
+        ? (
+            await consumeEntry(
+              await openZipEntryStream(zipFile, rawEntry),
+              entry,
+              { kind: 'none' },
+              limits
+            )
+          ).sha256
+        : undefined;
+      firstByPath.set(entry.path, { entry, raw: rawEntry, ordinal, index: entries.length, sha256 });
       semanticPathByPhysicalOrdinal[ordinal] = entry.path;
       entries.push(entry);
     });
@@ -915,10 +883,11 @@ async function listArchiveEntries(
   assertPermanentArchiveGate(entries, limits);
   return {
     entries: entries.sort((left, right) => left.path.localeCompare(right.path)),
-    allEntries,
+    totalCompressedEntryBytes,
+    totalUncompressedEntryBytes,
     semanticPathByPhysicalOrdinal,
     inventory: {
-      physicalCentralDirectoryEntryCount: allEntries.length,
+      physicalCentralDirectoryEntryCount: semanticPathByPhysicalOrdinal.length,
       canonicalUniqueEntryCount: entries.length,
       collapsedIdenticalDuplicateEntryCount,
     },
@@ -975,21 +944,6 @@ function isBenchlingRootSupportStylesheet(
 
 function isDiscardableBenchlingSequenceSnapshotPreview(entry: NativeExportArchiveEntry): boolean {
   return !entry.isDirectory && BENCHLING_SEQUENCE_SNAPSHOT_PREVIEW_PATH.test(entry.path);
-}
-
-function retainIdenticalSupportEntrySha256(
-  expectedSha256: string | undefined,
-  actualSha256: string,
-  entry: NativeExportArchiveEntry
-): string {
-  if (expectedSha256 !== undefined && actualSha256 !== expectedSha256) {
-    throw new NativeExportArchiveError(
-      'native_export_duplicate_path',
-      `Archive contains non-identical duplicate path ${entry.path}.`,
-      entry.path
-    );
-  }
-  return expectedSha256 ?? actualSha256;
 }
 
 function assertPermanentArchiveGate(
@@ -1420,15 +1374,10 @@ function nonNegativeSafeInteger(value: number, label: string): number {
   return value;
 }
 
-function safeSum(values: number[], code: string): number {
-  let total = 0;
-  for (const value of values) {
-    total += value;
-    if (!Number.isSafeInteger(total)) {
-      throw new NativeExportArchiveError(code, 'ZIP entry sizes exceed safe integer precision.');
-    }
+function assertSafeSizeTotal(total: number, code: string): void {
+  if (!Number.isSafeInteger(total)) {
+    throw new NativeExportArchiveError(code, 'ZIP entry sizes exceed safe integer precision.');
   }
-  return total;
 }
 
 function sha256Buffer(bytes: Uint8Array): string {
