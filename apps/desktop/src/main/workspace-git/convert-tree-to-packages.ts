@@ -95,6 +95,7 @@ export interface CatalogFileContent {
 }
 
 export interface ConvertTreeOptions extends MigrationPathOptions {
+  collectRequiredGitFiles?: boolean;
   onProgress?: (done: number, total: number) => void;
   packageIdForPath?: (path: string) => string | undefined;
   catalogContentForPath?: (path: string) => CatalogFileContent | undefined;
@@ -269,7 +270,9 @@ export async function convertTreeToPlasmidPackages(
     await flushMigrationRefusalMemory(options.refusalStorePath);
   }
 
-  result.requiredGitFiles = await collectPlasmidPackageGitFiles(rootDir);
+  if (options.collectRequiredGitFiles !== false) {
+    result.requiredGitFiles = await collectPlasmidPackageGitFiles(rootDir);
+  }
   result.mutatedGitFiles = Object.keys(result.expectedContentSha256).sort();
   return result;
 }
