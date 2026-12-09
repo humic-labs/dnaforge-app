@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import {
   HostedResponsesRequestSchema,
   MAX_HOSTED_WHOLE_REQUEST_BYTES,
+  type HostedResponsesTool,
   type HostedToolChoice,
   type HostedStreamEvent,
 } from '@waypoint/hosted-ai-contract';
@@ -84,8 +85,23 @@ function observeApprovalForTest(observation: HostedCodexApprovalObservation): vo
   }
 }
 
+export interface HostedResponsesStepInput {
+  readonly input: unknown;
+  readonly instructions?: string;
+  readonly tools?: readonly HostedResponsesTool[];
+  readonly toolChoice?: HostedToolChoice;
+  readonly maxOutputTokens?: number;
+  readonly promptCacheKey?: string;
+  readonly parallelToolCalls?: boolean;
+  readonly reasoning?: unknown;
+  readonly text?: unknown;
+  readonly include?: readonly string[];
+}
+
+export type HostedGatewayStepRequest = AcceptedResponsesRequest | HostedResponsesStepInput;
+
 export interface HostedCodexGatewayWorkflow {
-  readonly step: (request: AcceptedResponsesRequest) => AsyncIterable<HostedStreamEvent>;
+  readonly step: (request: HostedGatewayStepRequest) => AsyncIterable<HostedStreamEvent>;
   readonly approve: ToolApprover;
   readonly execute: ToolExecutor;
   provenance(): HostedCodexGatewayProvenance;
@@ -188,6 +204,12 @@ function toolTicketIdFromToken(token: string): string {
       'The signed gateway tool ticket has an invalid identity.'
     );
   }
+}
+
+function isAcceptedResponsesRequest(
+  request: HostedGatewayStepRequest
+): request is AcceptedResponsesRequest {
+  return 'forwarded' in request && isRecord(request.forwarded);
 }
 
 function responsesToolChoice(value: unknown): HostedToolChoice | undefined {
@@ -454,42 +476,70 @@ export function createHostedCodexGatewayWorkflow(
   };
 
   const step = async function* (
-    accepted: AcceptedResponsesRequest
+    stepRequest: HostedGatewayStepRequest
   ): AsyncIterable<HostedStreamEvent> {
     terminalGatewayError = null;
     const clientRequestId = idGenerator();
     const currentSequence = stepSequence;
-    const forwarded = accepted.forwarded;
-    const request = {
-      version: 2,
-      tier: options.tier,
-      workflowId: options.identity.workflowId,
-      runId: options.identity.runId,
-      turnId: options.identity.turnId,
-      stepSequence: currentSequence,
-      ...(workflowRunId ? { workflowRunId } : {}),
-      input: forwarded.input,
-      ...(typeof forwarded.instructions === 'string'
-        ? { instructions: forwarded.instructions }
-        : {}),
-      tools: Array.isArray(forwarded.tools) ? forwarded.tools : [],
-      ...(responsesToolChoice(forwarded.tool_choice)
-        ? { toolChoice: responsesToolChoice(forwarded.tool_choice) }
-        : {}),
-      ...(accepted.maxOutputTokens ? { maxOutputTokens: accepted.maxOutputTokens } : {}),
-      ...(accepted.promptCacheKey ? { promptCacheKey: accepted.promptCacheKey } : {}),
-      ...(accepted.parallelToolCalls === undefined
-        ? {}
-        : { parallelToolCalls: accepted.parallelToolCalls }),
-      ...(accepted.reasoning === undefined ? {} : { reasoning: accepted.reasoning }),
-      ...(forwarded.text === undefined ? {} : { text: forwarded.text }),
-      ...(Array.isArray(accepted.include) ? { include: accepted.include } : {}),
-      traceContext: {
-        source: 'desktop_chat',
-        workspaceOpen: options.workspaceOpen,
-        stagedReferenceIds: [...options.stagedReferenceIds],
-      },
-    };
+    const request = isAcceptedResponsesRequest(stepRequest)
+      ? {
+          version: 2,
+          tier: options.tier,
+          workflowId: options.identity.workflowId,
+          runId: options.identity.runId,
+          turnId: options.identity.turnId,
+          stepSequence: currentSequence,
+          ...(workflowRunId ? { workflowRunId } : {}),
+          input: stepRequest.forwarded.input,
+          ...(typeof stepRequest.forwarded.instructions === 'string'
+            ? { instructions: stepRequest.forwarded.instructions }
+            : {}),
+          tools: Array.isArray(stepRequest.forwarded.tools) ? stepRequest.forwarded.tools : [],
+          ...(responsesToolChoice(stepRequest.forwarded.tool_choice)
+            ? { toolChoice: responsesToolChoice(stepRequest.forwarded.tool_choice) }
+            : {}),
+          ...(stepRequest.maxOutputTokens ? { maxOutputTokens: stepRequest.maxOutputTokens } : {}),
+          ...(stepRequest.promptCacheKey ? { promptCacheKey: stepRequest.promptCacheKey } : {}),
+          ...(stepRequest.parallelToolCalls === undefined
+            ? {}
+            : { parallelToolCalls: stepRequest.parallelToolCalls }),
+          ...(stepRequest.reasoning === undefined ? {} : { reasoning: stepRequest.reasoning }),
+          ...(stepRequest.forwarded.text === undefined ? {} : { text: stepRequest.forwarded.text }),
+          ...(Array.isArray(stepRequest.include) ? { include: stepRequest.include } : {}),
+          traceContext: {
+            source: 'desktop_chat',
+            workspaceOpen: options.workspaceOpen,
+            stagedReferenceIds: [...options.stagedReferenceIds],
+          },
+        }
+      : {
+          version: 2,
+          tier: options.tier,
+          workflowId: options.identity.workflowId,
+          runId: options.identity.runId,
+          turnId: options.identity.turnId,
+          stepSequence: currentSequence,
+          ...(workflowRunId ? { workflowRunId } : {}),
+          input: stepRequest.input,
+          ...(typeof stepRequest.instructions === 'string'
+            ? { instructions: stepRequest.instructions }
+            : {}),
+          tools: Array.isArray(stepRequest.tools) ? [...stepRequest.tools] : [],
+          ...(stepRequest.toolChoice ? { toolChoice: stepRequest.toolChoice } : {}),
+          ...(stepRequest.maxOutputTokens ? { maxOutputTokens: stepRequest.maxOutputTokens } : {}),
+          ...(stepRequest.promptCacheKey ? { promptCacheKey: stepRequest.promptCacheKey } : {}),
+          ...(stepRequest.parallelToolCalls === undefined
+            ? {}
+            : { parallelToolCalls: stepRequest.parallelToolCalls }),
+          ...(stepRequest.reasoning === undefined ? {} : { reasoning: stepRequest.reasoning }),
+          ...(stepRequest.text === undefined ? {} : { text: stepRequest.text }),
+          ...(Array.isArray(stepRequest.include) ? { include: [...stepRequest.include] } : {}),
+          traceContext: {
+            source: 'desktop_chat',
+            workspaceOpen: options.workspaceOpen,
+            stagedReferenceIds: [...options.stagedReferenceIds],
+          },
+        };
     if (Buffer.byteLength(JSON.stringify(request), 'utf8') > MAX_HOSTED_WHOLE_REQUEST_BYTES) {
       throw new HostedCodexGatewayWorkflowError(
         'invalid_gateway_request',
