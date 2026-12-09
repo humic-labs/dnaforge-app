@@ -1,3 +1,4 @@
+import { projectNativeJobsSnapshot, type NativeJobsSource } from './native-jobs-presentation';
 import type {
   ComputeJobRecord,
   ComputeJobState,
@@ -12,12 +13,7 @@ import type {
   JobsSidebarSnapshot,
 } from './presentation';
 
-export interface ComputeJobsPresentationSource {
-  readonly jobs: readonly ComputeJobRecord[];
-  readonly loading: boolean;
-  readonly error: string | null;
-  readonly observedAtMs: number | null;
-  readonly collectionStale?: boolean;
+export interface ComputeJobsPresentationSource extends NativeJobsSource<ComputeJobRecord> {
   readonly coverage?: Omit<ComputeJobsSnapshot, 'jobs'> | null;
 }
 
@@ -55,20 +51,6 @@ function executionState(state: ComputeJobState): JobsSidebarExecutionState {
 function timestamp(value: string, fallback: number): number {
   const parsed = Date.parse(value);
   return Number.isFinite(parsed) ? parsed : fallback;
-}
-
-function observationFor(
-  source: ComputeJobsPresentationSource,
-  options: ComputeJobsPresentationOptions
-): JobsSidebarObservation {
-  const observedAtMs = source.observedAtMs ?? options.nowMs;
-  return source.error || source.collectionStale || !source.coverage?.activeComplete
-    ? {
-        freshness: 'stale',
-        observedAtMs,
-        reason: source.error ?? 'The job collection needs a fresh native read.',
-      }
-    : { freshness: 'current', observedAtMs };
 }
 
 function resultFor(job: ComputeJobRecord): JobsSidebarResult {
@@ -113,7 +95,8 @@ function resultSummary(job: ComputeJobRecord): string | undefined {
 function jobFor(
   source: ComputeJobsPresentationSource,
   job: ComputeJobRecord,
-  options: ComputeJobsPresentationOptions
+  options: ComputeJobsPresentationOptions,
+  observation: JobsSidebarObservation
 ): JobsSidebarJob {
   const state = executionState(job.state);
   const active = ACTIVE_STATES.has(job.state);
@@ -138,7 +121,7 @@ function jobFor(
     target: job.provider,
     targetIdentity: job.workspaceRoot ?? undefined,
     state,
-    observation: observationFor(source, options),
+    observation,
     result: resultFor(job),
     review: { state: 'not-required' },
     executionContext: {
@@ -182,52 +165,18 @@ function jobFor(
   };
 }
 
-function collectionObservation(
-  source: ComputeJobsPresentationSource
-): JobsSidebarSnapshot['collectionObservation'] {
-  if (source.error) {
-    return {
-      state: 'unavailable',
-      ...(source.observedAtMs !== null ? { observedAtMs: source.observedAtMs } : {}),
-      reason: source.error,
-      canReconnect: true,
-    };
-  }
-  if (source.observedAtMs === null) {
-    return {
-      state: 'connecting',
-      ...(source.loading ? {} : { reason: 'Hosted compute history has not been loaded yet.' }),
-    };
-  }
-  if (source.collectionStale || !source.coverage?.activeComplete) {
-    return {
-      state: 'unavailable',
-      observedAtMs: source.observedAtMs,
-      reason: 'The job collection needs a fresh native read.',
-      canReconnect: true,
-    };
-  }
-  return { state: 'current', observedAtMs: source.observedAtMs };
-}
-
 export function projectComputeJobsSnapshot(
   source: ComputeJobsPresentationSource,
   options: ComputeJobsPresentationOptions
 ): JobsSidebarSnapshot {
-  return {
-    nowMs: options.nowMs,
-    collectionObservation: collectionObservation(source),
-    jobs: source.jobs.map((job) => jobFor(source, job, options)),
-
-    ...(source.coverage
-      ? {
-          historySummary: {
-            operationCount: source.coverage.jobCount,
-            activeCount: source.coverage.activeCount,
-            terminalCount: source.coverage.terminalCount,
-            historyComplete: source.coverage.historyComplete,
-          },
-        }
-      : {}),
-  };
+  return projectNativeJobsSnapshot(
+    source,
+    options.nowMs,
+    source.coverage,
+    source.collectionStale || !source.coverage?.activeComplete
+      ? 'The job collection needs a fresh native read.'
+      : undefined,
+    'Hosted compute history has not been loaded yet.',
+    (job, observation) => jobFor(source, job, options, observation)
+  );
 }

@@ -1,3 +1,8 @@
+import {
+  projectNativeJobsSnapshot,
+  type NativeJobCounts,
+  type NativeJobsSource,
+} from './native-jobs-presentation';
 import type { AgentJobSummary } from '@waypoint/api-client/models';
 import type {
   JobsSidebarExecutionState,
@@ -14,17 +19,8 @@ export interface AgentJobRecord extends Readonly<
   readonly agent_identity: Readonly<Required<AgentJobSummary['agent_identity']>>;
 }
 
-export interface AgentJobsPresentationSource {
-  readonly jobs: readonly AgentJobRecord[];
-  readonly jobCount: number;
-  readonly activeCount: number;
-  readonly terminalCount: number;
-  readonly historyComplete: boolean;
-  readonly loading: boolean;
-  readonly error: string | null;
-  readonly observedAtMs: number | null;
-  readonly collectionStale?: boolean;
-}
+export interface AgentJobsPresentationSource
+  extends NativeJobsSource<AgentJobRecord>, NativeJobCounts {}
 
 export interface AgentJobsPresentationOptions {
   readonly nowMs: number;
@@ -40,24 +36,11 @@ function timestamp(value: string | null, fallback: number): number | undefined {
   return Number.isFinite(parsed) ? parsed : fallback;
 }
 
-function observationFor(
-  source: AgentJobsPresentationSource,
-  options: AgentJobsPresentationOptions
-): JobsSidebarObservation {
-  const observedAtMs = source.observedAtMs ?? options.nowMs;
-  return source.error || source.collectionStale
-    ? {
-        freshness: 'stale',
-        observedAtMs,
-        reason: source.error ?? 'The agent job collection needs a fresh native read.',
-      }
-    : { freshness: 'current', observedAtMs };
-}
-
 function jobFor(
   source: AgentJobsPresentationSource,
   job: AgentJobRecord,
-  options: AgentJobsPresentationOptions
+  options: AgentJobsPresentationOptions,
+  observation: JobsSidebarObservation
 ): JobsSidebarJob {
   const active = job.state === 'queued' || job.state === 'running';
   const canStop = active && job.can_cancel && source.error === null;
@@ -69,7 +52,7 @@ function jobFor(
     target: job.pool,
     targetIdentity: job.id,
     state: executionState(job.state),
-    observation: observationFor(source, options),
+    observation,
     result: { availability: 'none' },
     review: { state: 'not-required' },
     executionContext: {
@@ -106,47 +89,16 @@ function jobFor(
   };
 }
 
-function collectionObservation(
-  source: AgentJobsPresentationSource
-): JobsSidebarSnapshot['collectionObservation'] {
-  if (source.error) {
-    return {
-      state: 'unavailable',
-      ...(source.observedAtMs !== null ? { observedAtMs: source.observedAtMs } : {}),
-      reason: source.error,
-      canReconnect: true,
-    };
-  }
-  if (source.observedAtMs === null) {
-    return {
-      state: 'connecting',
-      ...(source.loading ? {} : { reason: 'Agent job history has not been loaded yet.' }),
-    };
-  }
-  if (source.collectionStale) {
-    return {
-      state: 'unavailable',
-      observedAtMs: source.observedAtMs,
-      reason: 'The agent job collection needs a fresh native read.',
-      canReconnect: true,
-    };
-  }
-  return { state: 'current', observedAtMs: source.observedAtMs };
-}
-
 export function projectAgentJobsSnapshot(
   source: AgentJobsPresentationSource,
   options: AgentJobsPresentationOptions
 ): JobsSidebarSnapshot {
-  return {
-    nowMs: options.nowMs,
-    collectionObservation: collectionObservation(source),
-    jobs: source.jobs.map((job) => jobFor(source, job, options)),
-    historySummary: {
-      operationCount: source.jobCount,
-      activeCount: source.activeCount,
-      terminalCount: source.terminalCount,
-      historyComplete: source.historyComplete,
-    },
-  };
+  return projectNativeJobsSnapshot(
+    source,
+    options.nowMs,
+    source,
+    source.collectionStale ? 'The agent job collection needs a fresh native read.' : undefined,
+    'Agent job history has not been loaded yet.',
+    (job, observation) => jobFor(source, job, options, observation)
+  );
 }
