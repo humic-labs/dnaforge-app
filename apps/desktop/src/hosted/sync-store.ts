@@ -1,3 +1,4 @@
+import { abortTransaction, HostedStorageConnection } from './storage-connection';
 import type {
   WorkspaceSessionFileWrite,
   WorkspaceSessionIndex,
@@ -50,12 +51,6 @@ interface StoredBytesEntry {
 const DEFAULT_MAX_BYTES_CACHE_SIZE = 64 * 1024 * 1024;
 const DEFAULT_MAX_BYTES_CACHE_ENTRIES = 512;
 
-function abortTransaction(transaction: IDBTransaction): void {
-  try {
-    transaction.abort();
-  } catch {}
-}
-
 function decodeStoredBytes(value: unknown): Uint8Array | undefined {
   if (value instanceof Uint8Array) return value;
   if (
@@ -90,71 +85,32 @@ function keySignature(key: readonly [string, string, string, string]): string {
 }
 
 export class HostedSyncStore {
-  private database: Promise<IDBDatabase> | null = null;
+  private readonly connection: HostedStorageConnection;
   private readonly maxBytesCacheSize: number;
   private readonly maxBytesCacheEntries: number;
   private touchSequence = 0;
 
   constructor(
-    private readonly name = 'dnaforge-hosted-sync-v1',
-    private readonly factory: IDBFactory | undefined = globalThis.indexedDB,
+    name = 'dnaforge-hosted-sync-v1',
+    factory: IDBFactory | undefined = globalThis.indexedDB,
     options: HostedSyncStoreOptions = {}
   ) {
+    this.connection = new HostedStorageConnection(
+      factory,
+      name,
+      ['metadata', 'workspaces', 'bytes'],
+      {
+        unavailable: 'Durable browser storage is unavailable. This draft has not been saved.',
+        open: 'Browser storage could not be opened.',
+        blocked: 'Browser storage upgrade is blocked by another DNAForge tab.',
+      }
+    );
     this.maxBytesCacheSize = options.maxBytesCacheSize ?? DEFAULT_MAX_BYTES_CACHE_SIZE;
     this.maxBytesCacheEntries = options.maxBytesCacheEntries ?? DEFAULT_MAX_BYTES_CACHE_ENTRIES;
   }
 
-  private open(): Promise<IDBDatabase> {
-    if (!this.factory)
-      return Promise.reject(
-        new Error('Durable browser storage is unavailable. This draft has not been saved.')
-      );
-    if (this.database) return this.database;
-    const opening = new Promise<IDBDatabase>((resolve, reject) => {
-      let settled = false;
-      const fail = (error: unknown) => {
-        if (settled) return;
-        settled = true;
-        if (this.database === opening) this.database = null;
-        reject(error);
-      };
-      const request = this.factory!.open(this.name, 1);
-      request.onupgradeneeded = () => {
-        for (const store of ['metadata', 'workspaces', 'bytes']) {
-          if (!request.result.objectStoreNames.contains(store)) {
-            request.result.createObjectStore(store);
-          }
-        }
-      };
-      request.onsuccess = () => {
-        const db = request.result;
-        if (settled) {
-          db.close();
-          return;
-        }
-        settled = true;
-        db.onversionchange = () => {
-          db.close();
-          if (this.database === opening) this.database = null;
-        };
-        db.onclose = () => {
-          if (this.database === opening) this.database = null;
-        };
-        resolve(db);
-      };
-      request.onerror = () => {
-        fail(request.error ?? new Error('Browser storage could not be opened.'));
-      };
-      request.onblocked = () => {
-        fail(new Error('Browser storage upgrade is blocked by another DNAForge tab.'));
-      };
-    });
-    this.database = opening;
-    return opening;
-  }
-
   private async read<T>(store: string, key: IDBValidKey): Promise<T | undefined> {
-    const db = await this.open();
+    const db = await this.connection.open();
     return new Promise((resolve, reject) => {
       const transaction = db.transaction(store, 'readonly');
       const request = transaction.objectStore(store).get(key);
@@ -171,7 +127,7 @@ export class HostedSyncStore {
     value: unknown,
     canWrite?: () => boolean
   ): Promise<void> {
-    const db = await this.open();
+    const db = await this.connection.open();
     if (canWrite && !canWrite())
       throw new Error('The account changed before browser storage could save its selection.');
     return new Promise((resolve, reject) => {
@@ -207,7 +163,7 @@ export class HostedSyncStore {
   }
 
   async clearAccount(accountId?: string): Promise<void> {
-    const db = await this.open();
+    const db = await this.connection.open();
     return new Promise((resolve, reject) => {
       const transaction = db.transaction(['metadata', 'workspaces', 'bytes'], 'readwrite', {
         durability: 'strict',
@@ -264,7 +220,7 @@ export class HostedSyncStore {
     update: (current: HostedSyncRecord | undefined) => HostedSyncRecord,
     canWrite?: () => boolean
   ): Promise<HostedSyncRecord> {
-    const db = await this.open();
+    const db = await this.connection.open();
     if (canWrite && !canWrite())
       throw new Error('The account changed before browser storage could save this draft.');
     return new Promise((resolve, reject) => {
@@ -329,7 +285,7 @@ export class HostedSyncStore {
     workspaceId: string,
     retainedRevisionPaths: ReadonlySet<string>
   ): Promise<number> {
-    const db = await this.open();
+    const db = await this.connection.open();
     return new Promise((resolve, reject) => {
       const transaction = db.transaction('bytes', 'readwrite', { durability: 'strict' });
       const store = transaction.objectStore('bytes');
@@ -365,7 +321,7 @@ export class HostedSyncStore {
 
   private async evictBytesCache(protectedKey: string, canWrite?: () => boolean): Promise<void> {
     if (canWrite && !canWrite()) return;
-    const db = await this.open();
+    const db = await this.connection.open();
     return new Promise((resolve, reject) => {
       const transaction = db.transaction('bytes', 'readwrite', { durability: 'strict' });
       const store = transaction.objectStore('bytes');
@@ -432,7 +388,7 @@ export class HostedSyncStore {
   }
 
   async listPending(accountId: string): Promise<HostedSyncRecord[]> {
-    const db = await this.open();
+    const db = await this.connection.open();
     return new Promise((resolve, reject) => {
       const request = db.transaction('workspaces', 'readonly').objectStore('workspaces').getAll();
       request.onsuccess = () =>
@@ -445,12 +401,7 @@ export class HostedSyncStore {
     });
   }
 
-  async close(): Promise<void> {
-    const pending = this.database;
-    this.database = null;
-    if (!pending) return;
-    try {
-      (await pending).close();
-    } catch {}
+  close(): Promise<void> {
+    return this.connection.close();
   }
 }
