@@ -1149,87 +1149,63 @@ function readAndValidateBaseline(baselinePath) {
   return validateBaseline(parsed);
 }
 
-async function executeCheck(checkName, { repoRoot, baseline, base, runners }) {
+async function collectFindings(checkName, { repoRoot, runners }, eslintOptions) {
+  if (!Object.hasOwn(CHECK_SPECS, checkName)) throw new Error(`Unknown check "${checkName}"`);
+  const result =
+    checkName === 'eslint'
+      ? await runners.eslint(repoRoot, eslintOptions)
+      : await runners[checkName](repoRoot);
+  if (checkName === 'dependencies') return { result, entries: result.ratchetedIdentities };
+  if (checkName === 'knip') return { result, entries: result };
+  return { result, entries: result.counts };
+}
+
+async function executeCheck(checkName, context) {
   const kind = CHECK_SPECS[checkName];
   try {
-    if (checkName === 'eslint') {
-      const actual = await runners.eslint(repoRoot, { base: base ?? undefined });
+    const { base, baseline } = context;
+    const { result, entries } = await collectFindings(checkName, context, {
+      base: base ?? undefined,
+    });
+    const previous = baseline.checks[checkName].entries;
+    if (kind === 'counts') {
+      const eslint = checkName === 'eslint';
       const baselineCounts =
-        base && Array.isArray(actual.lintedFiles)
-          ? filterBaselineCountsByFiles(baseline.checks.eslint.entries, actual.lintedFiles)
-          : baseline.checks.eslint.entries;
-      const diff = compareCountRatchet(actual.counts, baselineCounts);
+        eslint && base && Array.isArray(result.lintedFiles)
+          ? filterBaselineCountsByFiles(previous, result.lintedFiles)
+          : previous;
+      const diff = compareCountRatchet(entries, baselineCounts);
       return {
         kind,
         ok: diff.ok,
-        filesLinted: actual.filesLinted,
-        currentTotal: actual.totalErrors,
+        ...(eslint ? { filesLinted: result.filesLinted } : {}),
+        currentTotal: eslint ? result.totalErrors : result.totalFindings,
         baselineTotal: sumCounts(baselineCounts),
         added: diff.added,
         retiredCount: diff.retiredCount,
         retiredKeys: diff.retiredKeys,
       };
     }
-    if (checkName === 'dependencies') {
-      const actual = await runners.dependencies(repoRoot);
-      const baselineEntries = baseline.checks.dependencies.entries;
-      const diff = compareIdentityRatchet(actual.ratchetedIdentities, baselineEntries);
-      const ok =
-        actual.strictViolations.length === 0 && actual.unresolvedFirstParty.length === 0 && diff.ok;
-      return {
-        kind,
-        ok,
-        moduleCount: actual.moduleCount,
-        strictViolations: actual.strictViolations,
-        unresolvedFirstParty: actual.unresolvedFirstParty,
-        currentCount: actual.ratchetedIdentities.length,
-        baselineCount: baselineEntries.length,
-        added: diff.added,
-        retired: diff.retired,
-      };
-    }
-    if (checkName === 'knip') {
-      const actual = await runners.knip(repoRoot);
-      const baselineEntries = baseline.checks.knip.entries;
-      const diff = compareIdentityRatchet(actual, baselineEntries);
-      return {
-        kind,
-        ok: diff.ok,
-        currentCount: actual.length,
-        baselineCount: baselineEntries.length,
-        added: diff.added,
-        retired: diff.retired,
-      };
-    }
-    if (checkName === 'ruff') {
-      const actual = await runners.ruff(repoRoot);
-      const baselineCounts = baseline.checks.ruff.entries;
-      const diff = compareCountRatchet(actual.counts, baselineCounts);
-      return {
-        kind,
-        ok: diff.ok,
-        currentTotal: actual.totalFindings,
-        baselineTotal: sumCounts(baselineCounts),
-        added: diff.added,
-        retiredCount: diff.retiredCount,
-        retiredKeys: diff.retiredKeys,
-      };
-    }
-    if (checkName === 'clippy') {
-      const actual = await runners.clippy(repoRoot);
-      const baselineCounts = baseline.checks.clippy.entries;
-      const diff = compareCountRatchet(actual.counts, baselineCounts);
-      return {
-        kind,
-        ok: diff.ok,
-        currentTotal: actual.totalFindings,
-        baselineTotal: sumCounts(baselineCounts),
-        added: diff.added,
-        retiredCount: diff.retiredCount,
-        retiredKeys: diff.retiredKeys,
-      };
-    }
-    throw new Error(`Unknown check "${checkName}"`);
+    const diff = compareIdentityRatchet(entries, previous);
+    const dependencies = checkName === 'dependencies';
+    const strictChecksPassed =
+      !dependencies ||
+      (result.strictViolations.length === 0 && result.unresolvedFirstParty.length === 0);
+    return {
+      kind,
+      ok: strictChecksPassed && diff.ok,
+      ...(dependencies
+        ? {
+            moduleCount: result.moduleCount,
+            strictViolations: result.strictViolations,
+            unresolvedFirstParty: result.unresolvedFirstParty,
+          }
+        : {}),
+      currentCount: entries.length,
+      baselineCount: previous.length,
+      added: diff.added,
+      retired: diff.retired,
+    };
   } catch (error) {
     return {
       kind,
@@ -1340,11 +1316,8 @@ export async function main(argv, runtime = {}) {
 
     const nextChecks = existingChecks ? { ...existingChecks } : {};
     for (const checkName of parsed.checks) {
-      if (checkName === 'eslint') {
-        const result = await runners.eslint(repoRoot, {});
-        nextChecks.eslint = { kind: 'counts', entries: result.counts };
-      } else if (checkName === 'dependencies') {
-        const result = await runners.dependencies(repoRoot);
+      const { result, entries } = await collectFindings(checkName, { repoRoot, runners }, {});
+      if (checkName === 'dependencies') {
         if (result.strictViolations.length > 0 || result.unresolvedFirstParty.length > 0) {
           const lines = ['Refusing to update baseline while strict dependency checks fail:'];
           if (result.strictViolations.length > 0) {
@@ -1357,17 +1330,8 @@ export async function main(argv, runtime = {}) {
           }
           throw new Error(lines.join('\n'));
         }
-        nextChecks.dependencies = { kind: 'identities', entries: result.ratchetedIdentities };
-      } else if (checkName === 'knip') {
-        const result = await runners.knip(repoRoot);
-        nextChecks.knip = { kind: 'identities', entries: result };
-      } else if (checkName === 'ruff') {
-        const result = await runners.ruff(repoRoot);
-        nextChecks.ruff = { kind: 'counts', entries: result.counts };
-      } else if (checkName === 'clippy') {
-        const result = await runners.clippy(repoRoot);
-        nextChecks.clippy = { kind: 'counts', entries: result.counts };
       }
+      nextChecks[checkName] = { kind: CHECK_SPECS[checkName], entries };
     }
 
     const nextBaseline = validateBaseline({
