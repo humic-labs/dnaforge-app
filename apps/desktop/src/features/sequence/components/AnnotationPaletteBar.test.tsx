@@ -5,12 +5,14 @@ import {
   ANNOTATION_COLOR_PALETTES,
   SCIENTIFIC_COLOR_PALETTES,
   buildCategoricalColorMap,
+  type AnnotatedSequence,
 } from '@waypoint/sequence-utils';
 import type { SequenceDataLayerPresentation } from '../../../shared/sequence-data-layer';
 import type {
   SequenceDataLayerTrackControls,
   SequenceDataLayerTrackRow,
 } from '../data-layers/useSequenceDataLayers';
+import { applyAnnotationDataColorsToSequence } from '../data-layers/data-layer-palette';
 import { AnnotationPaletteBar } from './AnnotationPaletteBar';
 
 afterEach(() => {
@@ -304,6 +306,58 @@ describe('AnnotationPaletteBar', () => {
     fireEvent.change(midpointInput, { target: { value: '10' } });
     expect(controls.onPresentationChange).toHaveBeenCalledTimes(callsBeforeInvalid);
     expect(midpointInput).toHaveAttribute('aria-invalid', 'true');
+
+    fireEvent.click(screen.getByTestId('annotation-palette-flip'));
+    expect(controls.onPresentationChange).toHaveBeenLastCalledWith('layer-diverging', {
+      ...row.presentation,
+      style: {
+        ...row.presentation.style,
+        colorScale: {
+          ...row.presentation.style.colorScale,
+          colors: [...SCIENTIFIC_COLOR_PALETTES.balance.colors].reverse(),
+        },
+      },
+    });
+  });
+
+  it('projects annotation data colors onto wrapped sequence annotations without mutating originals', () => {
+    const sequence: AnnotatedSequence = {
+      name: 'MG1655',
+      sequence: 'ACGTACGT',
+      length: 8,
+      circular: true,
+      annotations: [
+        {
+          name: 'dnaK',
+          type: 'gene',
+          start: 1,
+          end: 4,
+          direction: 1,
+          color: '#3b82f6',
+          qualifiers: { locus_tag: ['b0014'], gene: ['dnaK'] },
+        },
+        {
+          name: 'thrL',
+          type: 'gene',
+          start: 5,
+          end: 8,
+          direction: 1,
+          color: '#3b82f6',
+          qualifiers: { gene: ['thrL'] },
+        },
+      ],
+    };
+    const recolored = applyAnnotationDataColorsToSequence(
+      sequence,
+      new Map([
+        ['b0014', '#b2182b'],
+        ['thrL', '#2166ac'],
+      ]),
+      '#cbd5e1'
+    );
+    expect(recolored.annotations.map((ann) => ann.color)).toEqual(['#b2182b', '#2166ac']);
+    expect(sequence.annotations.map((ann) => ann.color)).toEqual(['#3b82f6', '#3b82f6']);
+    expect(applyAnnotationDataColorsToSequence(sequence, undefined)).toBe(sequence);
   });
 
   it('renders categorical chips with overflow count, switches presets, and edits arbitrary per-category colors', () => {

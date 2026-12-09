@@ -50,6 +50,7 @@ import {
 } from '../tracks/SequenceTracksView';
 import { WebGLMap } from '@waypoint/plasmid-viewer';
 import { useSequenceDataLayers } from '../data-layers/useSequenceDataLayers';
+import { applyAnnotationDataColorsToSequence } from '../data-layers/data-layer-palette';
 import { SharedSequenceReadViewer } from './SharedSequenceReadViewer';
 import { bindSangerReadViewProjection } from '../sanger-read-lifecycle-telemetry';
 import type { SharedAlignmentLane } from './shared-sequence-read-model';
@@ -1808,7 +1809,30 @@ function WorkspaceViewerInternal({
         : { ...sequence, annotations: annotationsWithPreview as Annotation[] },
     [sequence, annotationsWithPreview]
   );
-  bindSangerReadViewProjection(sourceSequence, sequenceWithExtensionPreview);
+  const sequenceWithDisplayColors = useMemo(
+    () =>
+      applyAnnotationDataColorsToSequence(
+        sequenceWithExtensionPreview,
+        genomicMarkup.annotationColorsByIdentity,
+        genomicMarkup.missingColor
+      ),
+    [
+      sequenceWithExtensionPreview,
+      genomicMarkup.annotationColorsByIdentity,
+      genomicMarkup.missingColor,
+    ]
+  );
+  const effectiveAnnotationColorMode = genomicMarkup.annotationColorsByIdentity
+    ? 'manual'
+    : viewerConfig.annotationColorMode;
+  const effectiveEditorConfig = useMemo(
+    () =>
+      genomicMarkup.annotationColorsByIdentity
+        ? { ...editorConfig, annotationColorMode: 'manual' as const }
+        : editorConfig,
+    [editorConfig, genomicMarkup.annotationColorsByIdentity]
+  );
+  bindSangerReadViewProjection(sourceSequence, sequenceWithDisplayColors);
   useEffect(() => {
     const store = crossSurfaceStores.cdsExtensionHoverStore;
     const drain = () => {
@@ -2594,7 +2618,7 @@ function WorkspaceViewerInternal({
                   tracks={
                     sharedReadViewerActive ? (
                       <SharedSequenceReadViewer
-                        sequence={sequenceWithExtensionPreview}
+                        sequence={sequenceWithDisplayColors}
                         plasmid={webglPlasmid}
                         coordinateSpace={coordinateSpace}
                         alignmentLanes={alignmentLanes}
@@ -2638,7 +2662,7 @@ function WorkspaceViewerInternal({
                       />
                     ) : (
                       <SequenceViewer1DWithTracks
-                        sequence={sequenceWithExtensionPreview}
+                        sequence={sequenceWithDisplayColors}
                         orfs={visibleORFs}
                         onOrfsPresented={
                           sequenceSurfaceVisible && !sharedReadViewerActive
@@ -2647,7 +2671,7 @@ function WorkspaceViewerInternal({
                         }
                         candidateOrf={candidateOrf}
                         aaColorScheme={aaColorScheme}
-                        annotationColorMode={viewerConfig.annotationColorMode}
+                        annotationColorMode={effectiveAnnotationColorMode}
                         showReverseComplement={sequenceReverseComplementVisible(
                           hideReverseComplement,
                           viewerConfig.showReverseComplement
@@ -2696,7 +2720,7 @@ function WorkspaceViewerInternal({
                       ref={sequenceViewerRef}
                       keyboardActive={viewerCommandIsActive && sequenceSurfaceVisible}
                       browserWheelGestureOwnership={supportsWheelMomentum()}
-                      sequence={sequenceWithExtensionPreview}
+                      sequence={sequenceWithDisplayColors}
                       orfs={visibleORFs}
                       onOrfsPresented={
                         sequenceSurfaceVisible && !sharedReadViewerActive
@@ -2707,7 +2731,7 @@ function WorkspaceViewerInternal({
                       forcedSelectedAnnotation={forcedSelectedAnnotation}
                       selectedAnnotation={selectedAnnotationForCanvas}
                       onSelectedAnnotationChange={handleSelectedAnnotationChange}
-                      config={editorConfig}
+                      config={effectiveEditorConfig}
                       zoomLevel={viewerConfig.zoomLevel}
                       onZoomLevelChange={handleZoomLevelChange}
                       onMinZoomChange={setCanvasMinZoom}

@@ -20,6 +20,7 @@ import {
   eligibleAnnotationColorRows,
   formatScaleNumber,
   normalizeColorInputHex,
+  reverseNumericPalette,
   rowCategories,
   scaleKindLabel,
 } from '../data-layers/data-layer-palette';
@@ -104,12 +105,12 @@ function InlineLegend({ row }: { readonly row: SequenceDataLayerTrackRow }) {
   return (
     <div
       data-testid="annotation-palette-legend"
-      className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-fg"
+      className="flex min-w-0 flex-1 items-center gap-x-2.5 overflow-hidden text-xs text-fg"
     >
       {shown.map((category) => {
         const color = normalizeColorInputHex(scale.colors[category], scale.missingColor);
         return (
-          <span key={category} className="inline-flex min-w-0 items-center gap-1">
+          <span key={category} className="inline-flex min-w-0 shrink-0 items-center gap-1">
             <svg width="8" height="8" viewBox="0 0 8 8" aria-hidden="true" className="shrink-0">
               <rect x="0.5" y="0.5" width="7" height="7" rx="1.5" fill={color} />
             </svg>
@@ -117,7 +118,7 @@ function InlineLegend({ row }: { readonly row: SequenceDataLayerTrackRow }) {
           </span>
         );
       })}
-      {overflow > 0 ? <span className="text-xs text-fg-subtle">+{overflow}</span> : null}
+      {overflow > 0 ? <span className="shrink-0 text-xs text-fg-subtle">+{overflow}</span> : null}
     </div>
   );
 }
@@ -190,9 +191,9 @@ export function AnnotationPaletteBar({
     <div
       ref={rootRef}
       data-testid="annotation-palette-bar"
-      className="relative z-30 flex min-h-8 shrink-0 flex-wrap items-center gap-x-2.5 gap-y-1 border-b border-border bg-bg-subtle px-3 py-1 text-xs text-fg-muted"
+      className="relative z-30 flex h-8 shrink-0 flex-nowrap items-center gap-2 border-b border-border bg-bg-subtle px-3 text-xs text-fg-muted"
     >
-      <div className="relative flex min-w-0 shrink-0 items-center">
+      <div className="relative flex min-w-0 shrink items-center">
         <Button
           variant="appbar"
           data-testid="annotation-palette-trigger"
@@ -285,13 +286,26 @@ export function AnnotationPaletteBar({
                         />
                       ) : (
                         <>
-                          <NumericScaleModeToggle
-                            row={activeRow}
-                            testIdPrefix="annotation-palette-scale-mode"
-                            onPresentationChange={(next) =>
-                              controls.onPresentationChange(activeRow.id, next)
-                            }
-                          />
+                          <div className="flex items-center justify-between gap-2">
+                            <NumericScaleModeToggle
+                              row={activeRow}
+                              testIdPrefix="annotation-palette-scale-mode"
+                              onPresentationChange={(next) =>
+                                controls.onPresentationChange(activeRow.id, next)
+                              }
+                            />
+                            <Button
+                              variant="toolbar"
+                              data-testid="annotation-palette-flip"
+                              title="Reverse palette direction"
+                              onClick={() => {
+                                const flipped = reverseNumericPalette(activeRow.presentation);
+                                if (flipped) controls.onPresentationChange(activeRow.id, flipped);
+                              }}
+                            >
+                              Flip
+                            </Button>
+                          </div>
                           <ScientificPaletteSwatches
                             presentation={activeRow.presentation}
                             onPresentationChange={(next) =>

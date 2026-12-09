@@ -2,6 +2,7 @@ import {
   ANNOTATION_COLOR_PALETTES,
   SCIENTIFIC_COLOR_PALETTES,
   buildCategoricalColorMap,
+  type AnnotatedSequence,
 } from '@waypoint/sequence-utils';
 import type { SequenceDataLayerPresentation } from '../../../shared/sequence-data-layer';
 import type {
@@ -207,6 +208,69 @@ export function applyScientificPalette(
       },
     },
   };
+}
+
+export function reverseNumericPalette(
+  presentation: SequenceDataLayerPresentation
+): SequenceDataLayerPresentation | null {
+  const scale = presentation.style.colorScale;
+  if (scale.kind === 'categorical' || scale.colors.length < 2) return null;
+  return {
+    ...presentation,
+    style: {
+      ...presentation.style,
+      colorScale: {
+        ...scale,
+        colors: [...scale.colors].reverse(),
+      },
+    },
+  };
+}
+
+function resolveAnnotationColorFromMap(
+  annotation: AnnotatedSequence['annotations'][number],
+  colorsByIdentity: ReadonlyMap<string, string>,
+  missingColor?: string
+): string | undefined {
+  const primary = [
+    annotation.canonicalIdentity,
+    annotation.sourceId,
+    ...(annotation.qualifiers?.locus_tag ?? []),
+    ...(annotation.qualifiers?.ID ?? []),
+  ];
+  for (const identity of primary) {
+    if (!identity) continue;
+    const matched = colorsByIdentity.get(identity);
+    if (matched !== undefined) return matched;
+  }
+  const fallback = [
+    ...(annotation.qualifiers?.gene ?? []),
+    ...(annotation.qualifiers?.gene_name ?? []),
+    ...(annotation.qualifiers?.Name ?? []),
+    ...(annotation.qualifiers?.label ?? []),
+  ];
+  for (const identity of fallback) {
+    if (!identity) continue;
+    const matched = colorsByIdentity.get(identity);
+    if (matched !== undefined) return matched;
+  }
+  return missingColor;
+}
+
+export function applyAnnotationDataColorsToSequence(
+  sequence: AnnotatedSequence,
+  colorsByIdentity?: ReadonlyMap<string, string>,
+  missingColor?: string
+): AnnotatedSequence {
+  if (!colorsByIdentity) return sequence;
+  let changed = false;
+  const annotations = sequence.annotations.map((annotation) => {
+    const resolved = resolveAnnotationColorFromMap(annotation, colorsByIdentity, missingColor);
+    if (resolved === undefined || resolved === annotation.color) return annotation;
+    changed = true;
+    return { ...annotation, color: resolved };
+  });
+  return changed ? { ...sequence, annotations } : sequence;
 }
 
 export function applyCategoricalPreset(

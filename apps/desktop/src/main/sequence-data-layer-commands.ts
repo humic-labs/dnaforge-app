@@ -135,7 +135,7 @@ function defaultPresentation(
     return {
       sampleId: sample.id,
       annotationColors,
-      signalVisible: true,
+      signalVisible: !annotationColors,
       style: {
         geometry: 'band',
         colorScale: {
