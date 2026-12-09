@@ -22,7 +22,7 @@ import {
   type ProtocolProjectionLinkInput,
 } from './protocol-source-normalization';
 import { isBenchlingLocalExportProvenanceUrn } from './source-identity';
-import { stableJson } from './sorted-json';
+import { stableJson } from '../../shared/sorted-json';
 
 export type { ProtocolProjectionLinkInput } from './protocol-source-normalization';
 

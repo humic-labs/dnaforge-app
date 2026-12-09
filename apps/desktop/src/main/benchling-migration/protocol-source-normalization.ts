@@ -7,7 +7,7 @@ import type {
   ProtocolSlotDeclaration,
   ProtocolSlotValueType,
 } from './protocol-document';
-import { stableJson } from './sorted-json';
+import { stableJson } from '../../shared/sorted-json';
 
 const SAFE_KEY = /^[A-Za-z][A-Za-z0-9_-]*$/;
 const EVIDENCE_KINDS = new Set<RelationshipEvidenceKind>([

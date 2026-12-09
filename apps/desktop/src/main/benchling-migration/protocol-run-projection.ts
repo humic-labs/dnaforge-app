@@ -1,7 +1,7 @@
 import { columnIndexToLetter } from '../../shared/spreadsheet-column';
 import { createHash } from 'node:crypto';
 import type { SourceObject } from '../../shared/benchling-migration';
-import { stableJson } from './sorted-json';
+import { stableJson } from '../../shared/sorted-json';
 
 export const PROTOCOL_RUN_DOCUMENT_SCHEMA = 'dnaforge.protocol-run.v1' as const;
 

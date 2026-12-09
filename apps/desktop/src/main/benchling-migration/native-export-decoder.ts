@@ -30,7 +30,7 @@ import {
   type LinkedomElement,
   type LinkedomNode,
 } from './html-document';
-import { sortJson } from './sorted-json';
+import { sortJson } from '../../shared/sorted-json';
 
 export const BENCHLING_NATIVE_EXPORT_DECODER_VERSION = 'benchling-native-export-decoder.v3';
 const MANIFEST_SCHEMA = 'benchling.native-export-manifest.v1';
