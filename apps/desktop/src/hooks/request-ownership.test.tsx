@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, renderHook, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useFileContent } from './useFileContent';
 import { notifyGitStatusChanged, useGitStatus } from './useGitStatus';
 import { useWorkspaceStore } from '../stores/workspaceStore';
@@ -16,7 +16,6 @@ beforeEach(() => {
   useWorkspaceStore.setState({ folders: [] });
   io.isGitRepo.mockResolvedValue(true);
 });
-afterEach(cleanup);
 
 const sequenceA = '>sequence-a\nACGT\n';
 const sequenceB = '>sequence-b\nGGGG\n';

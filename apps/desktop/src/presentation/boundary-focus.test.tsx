@@ -1,5 +1,5 @@
-import { cleanup, render, fireEvent, screen } from '@testing-library/react';
-import { afterEach, expect, it } from 'vitest';
+import { render, fireEvent, screen } from '@testing-library/react';
+import { expect, it } from 'vitest';
 import { createPortal } from 'react-dom';
 import {
   PresentationBoundary,
@@ -7,8 +7,6 @@ import {
   PresentationScopeContext,
 } from './PresentationSurface';
 import { PresentationOwner } from './ownership';
-
-afterEach(cleanup);
 
 it('the selected panel gains keyboard ownership when its suspended workspace becomes visible', () => {
   const owner = new PresentationOwner();

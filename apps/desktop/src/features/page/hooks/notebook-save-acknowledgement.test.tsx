@@ -1,13 +1,11 @@
 // @vitest-environment jsdom
 import { useCallback, useRef } from 'react';
-import { act, cleanup, renderHook } from '@testing-library/react';
-import { afterEach, expect, it, vi } from 'vitest';
+import { act, renderHook } from '@testing-library/react';
+import { expect, it, vi } from 'vitest';
 import type { JSONContent } from '@tiptap/core';
 import { useEditorAutosave } from './useEditorAutosave';
 import { useNotebookCloseRequests } from './useNotebookCloseRequests';
 import { documentLifecycle } from '../../../shared/document-lifecycle';
-
-afterEach(cleanup);
 
 it('accepts the native save receipt when its acknowledgement republishes the same content', async () => {
   const initial: JSONContent = {

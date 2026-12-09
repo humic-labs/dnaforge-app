@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
-import { describe, it, expect, vi, beforeAll, afterEach } from 'vitest';
-import { render, cleanup, act } from '@testing-library/react';
+import { describe, it, expect, vi, beforeAll } from 'vitest';
+import { render, act } from '@testing-library/react';
 import { EditorView } from '@codemirror/view';
 import { language as languageFacet } from '@codemirror/language';
 import { CodeEditor } from './CodeEditor';
@@ -16,10 +16,6 @@ beforeAll(() => {
       disconnect() {}
     } as unknown as typeof ResizeObserver;
   }
-});
-
-afterEach(() => {
-  cleanup();
 });
 
 function renderEditor(props: Partial<React.ComponentProps<typeof CodeEditor>> = {}) {

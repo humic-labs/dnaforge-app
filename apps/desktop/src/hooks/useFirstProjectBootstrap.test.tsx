@@ -1,5 +1,5 @@
-import { cleanup, renderHook, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { renderHook, waitFor } from '@testing-library/react';
+import { beforeEach, expect, it, vi } from 'vitest';
 import { useFirstProjectBootstrap } from './useFirstProjectBootstrap';
 import { useToastStore } from '../stores/toast-store';
 
@@ -47,8 +47,6 @@ beforeEach(() => {
     entries: [],
   });
 });
-
-afterEach(cleanup);
 
 it('opens an existing project without demanding historical identity when no records need recovery', async () => {
   const path = '/managed-workspaces/2afe0eda-3720-4024-8b55-1a8f9d60325a/repo';

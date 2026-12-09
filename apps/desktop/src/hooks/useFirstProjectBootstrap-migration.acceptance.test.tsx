@@ -1,5 +1,5 @@
-import { cleanup, renderHook, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { renderHook, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PrimerRecoveryInventory } from '../shared/primer-artifacts/primer-recovery-report';
 
 const mocks = vi.hoisted(() => ({ refreshInventory: vi.fn(), recover: vi.fn() }));
@@ -68,7 +68,6 @@ beforeEach(() => {
   mocks.recover.mockResolvedValue(complete);
   useToastStore.getState().clearToasts();
 });
-afterEach(cleanup);
 
 describe('automatic legacy primer migration at application startup', () => {
   it('uses the existing recovery owner automatically once the library finishes loading', async () => {

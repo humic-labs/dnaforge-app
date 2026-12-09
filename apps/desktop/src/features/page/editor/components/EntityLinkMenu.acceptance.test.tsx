@@ -1,5 +1,5 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EntityDescriptor, EntityDiscoveryPage } from '../../../../shared/entity-discovery';
 
 const native = vi.hoisted(() => ({ search: vi.fn(), resolve: vi.fn(), types: vi.fn() }));
@@ -49,7 +49,6 @@ beforeEach(() => {
   useEntityViewHistory.setState({ views: [] });
   Element.prototype.scrollIntoView = vi.fn();
 });
-afterEach(cleanup);
 
 describe('entity picker native-service boundary', () => {
   it('passes exact query, scope and filters to one owner and resolves the selected ID before insertion', async () => {
