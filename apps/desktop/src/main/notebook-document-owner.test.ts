@@ -1,20 +1,16 @@
 import { workTaskReferenceHref, containsWorkTaskPlacement } from '../shared/work-task-reference';
 // @vitest-environment node
+import { createNotebookPackageFixture } from './__tests__/notebook-package-fixture';
+import { publishNotebookPackageV2InMain } from './__tests__/publish-notebook-fixture';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { JSONContent } from '@tiptap/core';
-import type { NativeNotebookRequest } from '../shared/notebook-document';
 import {
   NativeNotebookWorkingCopyOwner,
-  type NativeNotebookOptions,
   type NativeNotebookRecord,
-  type NativeNotebookSource,
 } from './notebook-document-owner';
-import { publishNotebookPackageV2InMain } from './__tests__/publish-notebook-fixture';
-import { readNotebookFixture } from './__tests__/notebook-file-fixture';
 import { notebookPackagePaths } from '../db/notebook-package';
 import { contentFingerprint } from '../shared/content-fingerprint';
 import { canonicalNotebookJson } from '../db/notebook-markdown-codec';
@@ -30,18 +26,9 @@ vi.mock('../features/page/store', () => ({
   usePageStore: { getState: () => ({ pages: {} }) },
 }));
 
-const directories: string[] = [];
-afterEach(async () => {
-  notebookPort.execute.mockReset();
-  await Promise.all(
-    directories.splice(0).map((path) => rm(path, { recursive: true, force: true }))
-  );
-});
-async function fixture(pausePublish?: () => Promise<void>) {
-  const root = await mkdtemp(join(tmpdir(), 'native-notebook-'));
-  directories.push(root);
-  const path = join(root, 'Book'),
-    recordPath = join(root, 'recovery.json');
+afterEach(() => notebookPort.execute.mockReset());
+
+function fixture(pausePublish?: () => Promise<void>) {
   const content: JSONContent = {
     type: 'doc',
     content: [
@@ -61,134 +48,13 @@ async function fixture(pausePublish?: () => Promise<void>) {
       },
     ],
   };
-  await publishNotebookPackageV2InMain({
-    workspaceRoot: root,
-    packageRoot: path,
-    id: 'book',
-    title: 'Book',
+  return createNotebookPackageFixture(
+    'book',
+    'Book',
     content,
-    sourceShape: 'new-package',
-  });
-  let enrolled = true,
-    writable = true,
-    publishes = 0;
-  const scope = () => ({
-    documentId: 'book',
-    path,
-    workspaceRoot: root,
-    readOnly: !writable,
-    assertCurrent() {
-      if (!enrolled)
-        throw new NativeDocumentCommandError(
-          'WORKSPACE_CHANGED',
-          'The project enrollment changed.',
-          false
-        );
-    },
-  });
-  const load = async (): Promise<NativeNotebookSource> => {
-    const current = await readNotebookFixture(path);
-    return {
-      content: new NotebookDocumentModel(current.parsed.content, current.parsed.title).content,
-      title: current.parsed.title,
-      fingerprint: contentFingerprint(current.markdown),
-      metadataRaw: JSON.stringify(current.metadata),
-      preservedPreamble: current.parsed.preservedPreamble,
-      preservedTitleProjection: current.parsed.preservedTitleProjection,
-      sourceShape: 'v2-package',
-    };
-  };
-  const options: NativeNotebookOptions = {
-    resolve: async () => scope(),
-    load,
-    async publish(current, source, content, title) {
-      await pausePublish?.();
-      current.assertCurrent();
-      const fresh = await load();
-      if (fresh.fingerprint !== source.fingerprint)
-        throw new NativeDocumentCommandError(
-          'NOTEBOOK_EXTERNAL_CONFLICT',
-          'The package changed on disk.',
-          false
-        );
-      publishes++;
-      await publishNotebookPackageV2InMain(
-        {
-          workspaceRoot: root,
-          packageRoot: path,
-          id: 'book',
-          title,
-          content,
-          sourceShape: 'v2-package',
-          existingMetadataRaw: fresh.metadataRaw,
-          expectedCanonicalFingerprint: source.fingerprint,
-          preservedPreamble: fresh.preservedPreamble,
-          preservedTitleProjection: fresh.preservedTitleProjection,
-        },
-        current.assertCurrent
-      );
-      return { source: await load() };
-    },
-    async loadRecord() {
-      try {
-        return JSON.parse(await readFile(recordPath, 'utf8')) as NativeNotebookRecord;
-      } catch {
-        return undefined;
-      }
-    },
-    async storeRecord(record) {
-      await writeFile(recordPath, JSON.stringify(record));
-    },
-    async retainedDirty() {
-      try {
-        const record = JSON.parse(await readFile(recordPath, 'utf8')) as NativeNotebookRecord;
-        return record.dirty ? [{ documentId: 'book', path }] : [];
-      } catch {
-        return [];
-      }
-    },
-    normalizePath: (path) => path,
-    prepareInsertion: async () => {
-      throw new Error('unused');
-    },
-    search: async () => [],
-    list: async () => [],
-    create: async () => {
-      throw new Error('unused');
-    },
-  };
-  const owner = new NativeNotebookWorkingCopyOwner(options);
-  const command = (expectedRevision: string, operation: NativeNotebookRequest['operation']) =>
-    owner.execute({ documentId: 'book', expectedRevision, operation });
-  const inspect = () => owner.execute({ documentId: 'book', operation: { kind: 'inspect-copy' } });
-  const awaitSave = (saveCaptureId: string) =>
-    owner.execute({ documentId: 'book', operation: { kind: 'await-save', saveCaptureId } });
-  async function captureSaveId(revision: string) {
-    const capture = await command(revision, { kind: 'capture-save' });
-    if (!capture.saveCaptureId) throw new Error('Expected a Save capture identity');
-    return capture.saveCaptureId;
-  }
-  return {
-    root,
-    path,
-    recordPath,
-    inspect,
-    command,
-    captureSaveId,
-    awaitSave,
-    options,
-    load,
-    owner,
-    get publishes() {
-      return publishes;
-    },
-    setEnrolled(value: boolean) {
-      enrolled = value;
-    },
-    setWritable(value: boolean) {
-      writable = value;
-    },
-  };
+    publishNotebookPackageV2InMain,
+    pausePublish
+  );
 }
 describe('native notebook working copy', () => {
   it('replays a completed Save receipt after a later notebook edit', async () => {

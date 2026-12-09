@@ -1,13 +1,7 @@
 import type { JSONContent } from '@tiptap/core';
 import { afterEach, expect, it, vi } from 'vitest';
 import { NativeNotebookDocumentClient } from './notebook-document-client';
-import {
-  NativeNotebookWorkingCopyOwner,
-  type NativeNotebookOptions,
-  type NativeNotebookSource,
-} from '../../main/notebook-document-owner';
-import { canonicalNotebookJson } from '../../db/notebook-markdown-codec';
-import { contentFingerprint } from '../../shared/content-fingerprint';
+import { createNotebookPackageFixture } from '../../main/__tests__/notebook-package-fixture';
 import type { NativeNotebookRequest } from '../../shared/notebook-document';
 
 const port = vi.hoisted(() => ({ execute: vi.fn() }));
@@ -51,45 +45,8 @@ async function fixture() {
       },
     ],
   };
-  const sourceFor = (content: JSONContent): NativeNotebookSource => ({
-    content: structuredClone(content),
-    title: 'Table owner',
-    fingerprint: contentFingerprint(canonicalNotebookJson(content)),
-    metadataRaw: '{}',
-    preservedPreamble: '',
-    preservedTitleProjection: { kind: 'missing-heading', source: '', lineEnding: '\n' },
-    sourceShape: 'v2-package',
-  });
-  let saved = sourceFor(original);
-  let publishError: Error | undefined;
-  const options: NativeNotebookOptions = {
-    resolve: async () => ({
-      documentId: 'notebook',
-      path: '/registered/Book',
-      workspaceRoot: '/registered',
-      readOnly: false,
-      assertCurrent() {},
-    }),
-    load: async () => saved,
-    publish: async (_scope, _previous, content) => {
-      if (publishError) throw publishError;
-      saved = sourceFor(content);
-      return { source: saved };
-    },
-    loadRecord: async () => undefined,
-    storeRecord: async () => {},
-    retainedDirty: async () => [],
-    normalizePath: (path) => path,
-    prepareInsertion: async () => {
-      throw new Error('Unused insertion');
-    },
-    search: async () => [],
-    list: async () => [],
-    create: async () => {
-      throw new Error('Unused creation');
-    },
-  };
-  const owner = new NativeNotebookWorkingCopyOwner(options);
+  const storage = await createNotebookPackageFixture('notebook', 'Table owner', original);
+  const { owner } = storage;
   port.execute.mockImplementation((request: NativeNotebookRequest) => owner.execute(request));
   const client = new NativeNotebookDocumentClient('notebook');
   client.observe(
@@ -107,10 +64,8 @@ async function fixture() {
     owner,
     client,
     patch,
-    saved: () => saved,
-    failPublish: (error?: Error) => {
-      publishError = error;
-    },
+    saved: storage.load,
+    publish: vi.spyOn(storage.options, 'publish'),
   };
 }
 
@@ -131,13 +86,13 @@ it('serializes table edits and saves through the real native owner with no mount
   await applied.promise;
   f.client.updateTable('retained-block', f.patch('latest'));
   expect(f.client.content!.content![0].attrs!.data.cells[0][0].value).toBe('latest');
-  expect(f.saved().content.content![0].attrs!.data.cells[0][0].value).toBe('original');
+  expect((await f.saved()).content.content![0].attrs!.data.cells[0][0].value).toBe('original');
   acknowledgement.release();
   await f.client.flush();
   expect(edits).toBe(2);
   expect(await f.client.save()).toBe(true);
-  expect(f.saved().content.content![0].attrs!.data.cells[0][0].value).toBe('latest');
-  expect(f.saved().content.content![0].attrs!.data.opaque).toEqual({ retain: ['exact'] });
+  expect((await f.saved()).content.content![0].attrs!.data.cells[0][0].value).toBe('latest');
+  expect((await f.saved()).content.content![0].attrs!.data.opaque).toEqual({ retain: ['exact'] });
   expect(f.client.dirty).toBe(false);
 });
 
@@ -145,14 +100,17 @@ it('keeps a denied table Save retryable with its draft and previous saved conten
   const f = await fixture();
   f.client.updateTable('retained-block', f.patch('retained-draft'));
   await f.client.flush();
-  f.failPublish(Object.assign(new Error('EPERM: real cause retained'), { code: 'EPERM' }));
+  f.publish.mockRejectedValueOnce(
+    Object.assign(new Error('EPERM: real cause retained'), { code: 'EPERM' })
+  );
   expect(await f.client.save()).toBe(false);
   expect(f.client.dirty).toBe(true);
   expect(f.client.content!.content![0].attrs!.data.cells[0][0].value).toBe('retained-draft');
-  expect(f.saved().content.content![0].attrs!.data.cells[0][0].value).toBe('original');
-  f.failPublish();
+  expect((await f.saved()).content.content![0].attrs!.data.cells[0][0].value).toBe('original');
   expect(await f.client.save()).toBe(true);
-  expect(f.saved().content.content![0].attrs!.data.cells[0][0].value).toBe('retained-draft');
+  expect((await f.saved()).content.content![0].attrs!.data.cells[0][0].value).toBe(
+    'retained-draft'
+  );
 });
 
 it('publishes same-revision saving and access changes to table subscribers', async () => {
@@ -201,5 +159,7 @@ it('retains native dispatch and Save when a failed subscriber and logging sink b
   expect(() => f.client.updateTable('retained-block', f.patch('still-dispatched'))).not.toThrow();
   await f.client.flush();
   expect(await f.client.save()).toBe(true);
-  expect(f.saved().content.content![0].attrs!.data.cells[0][0].value).toBe('still-dispatched');
+  expect((await f.saved()).content.content![0].attrs!.data.cells[0][0].value).toBe(
+    'still-dispatched'
+  );
 });
