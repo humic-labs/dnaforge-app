@@ -471,12 +471,8 @@ describe('auto-updater', () => {
   });
 
   it('logs persistence failures in checkForVersionUpgrade instead of swallowing them silently', async () => {
-    const { createTestDb } = await import('./test-db');
-    const db = createTestDb();
-    db.exec(
-      'CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at INTEGER NOT NULL)'
-    );
-    db.prepare('INSERT INTO settings VALUES (?, ?, ?)').run('_last_app_version', '0.9.0', Date.now());
+    const { createSettingsTestDb } = await import('./settings-test-db');
+    const db = createSettingsTestDb({ _last_app_version: '0.9.0' });
     db.pragma('query_only = ON');
 
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);

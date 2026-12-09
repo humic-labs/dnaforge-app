@@ -1,3 +1,4 @@
+import { createSettingsTestDb } from './__tests__/settings-test-db';
 // @vitest-environment node
 
 import { describe, expect, it, vi } from 'vitest';
@@ -53,10 +54,7 @@ describe('native administration persistence', () => {
   });
 
   it('keeps canonical native values authoritative after compatibility settings change', () => {
-    const db = createTestDb();
-    db.exec(
-      'CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at INTEGER NOT NULL)'
-    );
+    const db = createSettingsTestDb();
     createAdministrationTables(db);
     const storage = createAdministrationStorage(() => db);
     try {
