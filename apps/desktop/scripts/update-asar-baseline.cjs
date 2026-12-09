@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 
-const { execFileSync, spawnSync } = require('child_process');
+const { spawnSync } = require('child_process');
+const { listPackage } = require('@electron/asar');
+const { asarPackageNames } = require('./lib/verify-package-helpers.cjs');
 const fs = require('fs');
 const path = require('path');
 
@@ -23,7 +25,6 @@ const builderDirSuffix = targetArch === 'arm64' ? '-arm64' : '';
 const DIST = path.join(__dirname, '..', 'dist-electron');
 const APP_DIR = path.join(DIST, `mac${builderDirSuffix}`, 'DNAForge.app', 'Contents', 'Resources');
 const ASAR = path.join(APP_DIR, 'app.asar');
-const MONOREPO_ROOT = path.join(__dirname, '..', '..', '..');
 const BASELINE_FILE = path.join(__dirname, 'asar-packages-baseline.json');
 
 if (!fs.existsSync(ASAR)) {
@@ -32,22 +33,7 @@ if (!fs.existsSync(ASAR)) {
   process.exit(1);
 }
 
-const asarBin = fs.existsSync(path.join(MONOREPO_ROOT, 'node_modules/.bin/asar'))
-  ? path.join(MONOREPO_ROOT, 'node_modules/.bin/asar')
-  : 'asar';
-
-const asarList = execFileSync(asarBin, ['list', ASAR], {
-  encoding: 'utf8',
-  maxBuffer: 64 * 1024 * 1024,
-});
-
-const packageJsonRe = /^\/node_modules\/((?:@[^/]+\/)?[^/]+)\/package\.json$/;
-const packages = [];
-for (const line of asarList.split('\n')) {
-  const m = line.trim().match(packageJsonRe);
-  if (m) packages.push(m[1]);
-}
-packages.sort();
+const packages = asarPackageNames(listPackage(ASAR, { isPack: false })).sort();
 
 let oldCount = 0;
 if (fs.existsSync(BASELINE_FILE)) {

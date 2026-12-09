@@ -614,6 +614,15 @@ function requiredAsarPackageProblems(packageNames) {
   );
 }
 
+function asarPackageNames(entries) {
+  const names = [];
+  for (const entry of entries) {
+    const match = /^\/node_modules\/((?:@[^/]+\/)?[^/]+)\/package\.json$/.exec(entry.trim());
+    if (match) names.push(match[1]);
+  }
+  return names;
+}
+
 function asarPackageInventoryPolicy(packageNames, baselinePackageNames) {
   const blockingProblems = requiredAsarPackageProblems(packageNames);
   if (baselinePackageNames === null) {
@@ -1606,6 +1615,7 @@ module.exports = {
   verifyMainJavaScriptGraph,
   requiredAsarPackageProblems,
   asarPackageInventoryPolicy,
+  asarPackageNames,
   filterBinaryEntries,
   findSidecarEntry,
   sidecarBundleProblem,
