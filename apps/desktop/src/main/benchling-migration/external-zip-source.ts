@@ -15,6 +15,7 @@ import {
   type NativeExportArchiveSource,
   type ValidatedNativeExportArchive,
 } from './native-export-archive';
+import type { VerifiedLocalBenchlingZipExport } from './local-export-bundle';
 
 export type ExternalZipSourceErrorCode =
   | 'source_unavailable'
@@ -123,6 +124,29 @@ export async function verifyExternalZipSource(source: ExternalZipSource): Promis
     );
   }
   return source.originalPath;
+}
+
+export function restoreExternalZipArtifact(
+  source: ExternalZipSource,
+  entries: readonly ExternalZipEntryEvidence[],
+  totalUncompressedEntryBytes?: number
+): VerifiedLocalBenchlingZipExport {
+  return {
+    schema: 'dnaforge.benchling.local-export-artifact.v1',
+    logicalFilename: source.displayName,
+    sha256: source.zipSha256,
+    sizeBytes: source.sizeBytes,
+    immutableLocalPath: source.originalPath,
+    format: 'zip',
+    resources: [],
+    nativeExportDecoderSource: externalZipDecoderSource(source),
+    archive: {
+      entryCount: entries.length,
+      totalCompressedEntryBytes: source.sizeBytes,
+      totalUncompressedEntryBytes:
+        totalUncompressedEntryBytes ?? entries.reduce((total, entry) => total + entry.sizeBytes, 0),
+    },
+  };
 }
 
 export function externalZipDecoderSource(
