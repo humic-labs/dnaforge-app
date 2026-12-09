@@ -33,3 +33,20 @@ verification skill and feature map. The delivery surface is documented in
 `skills/verify-public-delivery/SKILL.md`. Preserve real source-bound evidence
 outside the checkout; do not substitute a skill file or a passing unit test for
 executed workflow acceptance.
+
+Never use synthetic wheel or scroll calls (`new WheelEvent`, CDP
+`Input.dispatchMouseEvent` with `type: 'mouseWheel'`, or `page.mouse.wheel`) to
+test, measure, or verify scroll smoothness, zoom smoothness, trackpad behavior,
+momentum, or streaming responsiveness. Synthetic wheel calls bypass macOS AppKit
+(`NSEvent` and `apps/desktop/native/sequence-wheel.mm`), trackpad touch and
+momentum phases, diagonal two-finger deltas, Chromium compositor input latching,
+and physical display presentation. Verify scroll, zoom, and trackpad behavior
+with genuine macOS AppKit `NSEvent` input
+(`e2e/electron/fixtures/native-wheel-input.mm` built via
+`apps/desktop/scripts/build-sequence-wheel.cjs --test-output ...`) or a real
+user trackpad recording, measured with Chromium compositor traces
+(`Display::FrameDisplayed`, `Graphics.Pipeline`, `EventLatency`) and native
+screen capture. `scripts/guard-no-synthetic-scroll.mjs` (enforced in PR
+Preflight via `scripts/ci/guard-no-synthetic-scroll.test.mjs`) rejects new
+synthetic scroll or wheel calls in `scripts/`, `apps/desktop/scripts/`, and
+`e2e/`.
