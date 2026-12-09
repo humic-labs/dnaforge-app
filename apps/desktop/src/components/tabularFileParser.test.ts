@@ -2,7 +2,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { delimitedTables, expectedHeaderPreview, tableRows } from '../test/fixtures/delimited-text';
-import { parseTabularPreview, serializeDelimitedRows } from './tabularFileParser';
+import { parseTabularPreview, serializeDelimitedRows } from '../shared/tabular-file';
 
 describe.each(delimitedTables)('$format text', ({ delimiter, text }) => {
   it.each([0, 2, 100])('previews up to %i rows and counts the complete file', (maxRows) => {

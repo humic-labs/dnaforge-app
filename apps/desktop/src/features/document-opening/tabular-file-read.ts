@@ -1,14 +1,14 @@
 import { platform } from '../../platform';
-import { tabularPreviewFromRows } from '../../shared/tabular-file';
 import { TabularRowDecoder } from '../../shared/tabular-stream-scanner';
 import { getExtension } from '../../utils/fileTypes';
 import { waitForFileDocumentSaves } from '../workspace/public/file-document-draft';
 import {
   parseTabularPreview,
-  parseXlsxPreview,
+  tabularPreviewFromRows,
   type TabularDelimiter,
   type TabularParseResult,
-} from '../../components/tabularFileParser';
+} from '../../shared/tabular-file';
+import { parseXlsxPreview } from '../../shared/workbook-csv';
 
 const MAX_TABULAR_FILE_BYTES = 20 * 1024 * 1024;
 const MAX_TABULAR_PREVIEW_BYTES = 5 * 1024 * 1024;
@@ -33,7 +33,7 @@ export async function readWorkbookPreview(path: string, isCurrent = () => true) 
   if (!isCurrent()) return null;
   const bytes = await platform().fs.readFile(path);
   if (!isCurrent()) return null;
-  const parsed = parseXlsxPreview(bytes, { maxRows: MAX_PREVIEW_ROWS });
+  const parsed = await parseXlsxPreview(bytes, { maxRows: MAX_PREVIEW_ROWS });
   return { parsed, size };
 }
 

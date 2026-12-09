@@ -1,5 +1,6 @@
 import { open, readFile } from 'node:fs/promises';
 import { parentPort } from 'node:worker_threads';
+import { readWorkbookCsv } from '../shared/workbook-csv';
 import {
   TabularByteIndexer,
   TabularStreamSearcher,
@@ -308,34 +309,13 @@ async function runSearchDelimited(
 async function runParseWorkbook(
   request: Extract<TabularFileWorkerRequest, { kind: 'parse-workbook' }>
 ): Promise<void> {
-  try {
-    const [bytes, XLSX] = await Promise.all([readFile(request.path), import('xlsx')]);
-    const workbook = XLSX.read(bytes, { type: 'array' });
-    const sheetName = workbook.SheetNames[0];
-    if (!sheetName || !workbook.Sheets[sheetName]) {
-      port.postMessage({
-        kind: 'workbook-error',
-        error: 'The spreadsheet has no sheets.',
-      } satisfies TabularFileWorkerResponse);
-      return;
-    }
-    const csv = XLSX.utils.sheet_to_csv(workbook.Sheets[sheetName]);
-    const csvBytes = new TextEncoder().encode(csv);
-    port.postMessage(
-      {
-        kind: 'workbook-done',
-        csvBytes,
-      } satisfies TabularFileWorkerResponse,
-      [csvBytes.buffer]
-    );
-  } catch (err) {
-    const detail = err instanceof Error ? err.message : String(err);
-    const passwordProtected =
-      detail === 'File is password-protected' || detail.startsWith('File is password-protected:');
-    port.postMessage({
-      kind: 'workbook-error',
-      error: `Could not read the spreadsheet: ${detail}`,
-      ...(passwordProtected ? { passwordProtected: true as const } : {}),
-    } satisfies TabularFileWorkerResponse);
+  const sheet = await readWorkbookCsv(readFile(request.path), 'error');
+  if ('error' in sheet) {
+    port.postMessage({ kind: 'workbook-error', ...sheet } satisfies TabularFileWorkerResponse);
+    return;
   }
+  const csvBytes = new TextEncoder().encode(sheet.csv);
+  port.postMessage({ kind: 'workbook-done', csvBytes } satisfies TabularFileWorkerResponse, [
+    csvBytes.buffer,
+  ]);
 }
