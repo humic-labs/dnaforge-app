@@ -1,4 +1,8 @@
 import { z } from 'zod';
+import {
+  DEFAULT_DIVERGING_COLOR_SCHEME,
+  DIVERGING_COLOR_SCHEME_IDS,
+} from '@waypoint/sequence-utils';
 import type {
   DeepSharePublishResult,
   DeepShareReview,
@@ -22,6 +26,7 @@ export const administrationSettingsSchema = z
       'material',
       'okabeIto',
     ]),
+    dataColorScheme: z.enum(DIVERGING_COLOR_SCHEME_IDS).optional(),
     webglPerformance: z.enum(['auto', 'quality', 'stability']),
     molecularAgentInstructions: z.string().max(16_000).optional(),
     rememberedAgentPreferences: z.string().max(16_000).optional(),
@@ -32,6 +37,7 @@ export const ADMINISTRATION_SETTINGS_DEFAULTS: AdministrationSettings = {
   theme: 'light',
   displayZoom: 1,
   assemblyColorScheme: 'tailwind',
+  dataColorScheme: DEFAULT_DIVERGING_COLOR_SCHEME,
   webglPerformance: 'auto',
   molecularAgentInstructions: DEFAULT_MOLECULAR_AGENT_GUIDANCE.instructions,
   rememberedAgentPreferences: '',

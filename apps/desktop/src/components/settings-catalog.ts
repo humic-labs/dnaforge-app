@@ -232,6 +232,12 @@ export const SETTINGS_TARGETS = {
     description: 'Provenance palette for assembly, primer, digest, and map highlights',
     aliases: 'colour color scheme',
   },
+  'data-colors': {
+    section: 'appearance',
+    title: 'Data Colors',
+    description: 'Default diverging color scheme for expression and signed data overlays',
+    aliases: 'palette diverging colour color scheme expression volcano heatmap',
+  },
   'display-scale': {
     section: 'appearance',
     title: 'Display Scale',

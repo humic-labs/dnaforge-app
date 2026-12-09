@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useCanvasStore } from '../../canvas/store';
 import { useTabViewState } from '../../canvas/hooks/useTabViewState';
-import type { TabViewState } from '../../canvas/types';
+import type { SequenceDataLayerViewSelection, TabViewState } from '../../canvas/types';
 import {
   applicableViewStatePatch,
   modelPatchToTabViewState,
@@ -43,6 +43,22 @@ function hasLiveTabForDocument(documentId: string): boolean {
   );
 }
 
+function stableSelectionKey(selection: SequenceDataLayerViewSelection | null | undefined): string {
+  if (selection === undefined) return 'undefined';
+  if (selection === null) return 'null';
+  const presentations = selection.presentationByLayerId
+    ? Object.keys(selection.presentationByLayerId)
+        .sort()
+        .map((id) => [id, selection.presentationByLayerId![id]] as const)
+    : undefined;
+  return JSON.stringify([
+    selection.project,
+    selection.layerId,
+    selection.visibleLayerIds,
+    presentations,
+  ]);
+}
+
 export function useSequenceViewState(
   documentId: string,
   context?: SequenceViewContext,
@@ -70,17 +86,28 @@ export function useSequenceViewState(
   }
 
   const tabPatch = useMemo(() => tabViewStateToModelPatch(tabViewState), [tabViewState]);
-  const viewState = useMemo(
-    () =>
-      resolveSeededViewState({
-        memory: gate(seedRef.current.memory, capabilityCtx),
-        tab: gate(tabPatch, capabilityCtx),
-        circular: capabilityCtx?.circular,
-        surface,
-      }),
+  const stableDataLayerSelectionRef = useRef<{
+    key: string;
+    value: SequenceDataLayerViewSelection | undefined;
+  }>({ key: 'undefined', value: undefined });
+  const viewState = useMemo(() => {
+    const resolved = resolveSeededViewState({
+      memory: gate(seedRef.current.memory, capabilityCtx),
+      tab: gate(tabPatch, capabilityCtx),
+      circular: capabilityCtx?.circular,
+      surface,
+    });
+    const nextSelection = resolved.dataLayerSelection;
+    const nextKey = stableSelectionKey(nextSelection);
+    if (stableDataLayerSelectionRef.current.key === nextKey) {
+      return stableDataLayerSelectionRef.current.value === nextSelection
+        ? resolved
+        : { ...resolved, dataLayerSelection: stableDataLayerSelectionRef.current.value };
+    }
+    stableDataLayerSelectionRef.current = { key: nextKey, value: nextSelection };
+    return resolved;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [tabPatch, documentId, capabilityCtx, surface]
-  );
+  }, [tabPatch, documentId, capabilityCtx, surface]);
 
   const mapViewRef = useRef({ viewState, readCameraZoom });
   mapViewRef.current = { viewState, readCameraZoom };

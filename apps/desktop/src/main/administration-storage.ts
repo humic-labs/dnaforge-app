@@ -10,6 +10,7 @@ const keys: Record<keyof AdministrationSettings, string> = {
   theme: 'native_theme_mode',
   displayZoom: 'display_zoom',
   assemblyColorScheme: 'native_assembly_color_scheme',
+  dataColorScheme: 'native_data_color_scheme',
   webglPerformance: 'sequence_webgl_performance_preference',
   molecularAgentInstructions: 'ai_molecular_agent_instructions',
   rememberedAgentPreferences: 'ai_remembered_agent_preferences',

@@ -8,6 +8,7 @@ import {
   navigationStatusClass,
   UI_SEQUENCE_INFO_ROW_CLASS,
 } from '../../../../components/ui/styles';
+import { useDarkMode } from '../../../../context/DarkModeContext';
 import { resolveFilePathWithFallback } from '../../../../hooks/resolveFilePath';
 import { platform } from '../../../../platform';
 import { FRAME_TAB_NAME_PREFIX } from '../../../../shared/frame-tab-navigation';
@@ -74,6 +75,7 @@ export function InteractiveArtifactRenderer({
   onRemove,
   onUpdateAttrs,
 }: EmbedRendererProps) {
+  const { darkMode } = useDarkMode();
   const data = attrs as InteractiveArtifactEmbedAttrs;
   const filePath = typeof data.filePath === 'string' ? data.filePath.trim() : '';
   const customTitle = typeof data.title === 'string' ? data.title.trim() : '';
@@ -173,6 +175,23 @@ export function InteractiveArtifactRenderer({
   }, [resolvedPath]);
 
   const bridgeEnabled = Boolean(resolvedPath) && current?.phase === 'ready';
+  const readyFrameName = current?.phase === 'ready' ? current.frameName : null;
+
+  const postIframeTheme = useCallback(() => {
+    const frameWindow = iframeRef.current?.contentWindow;
+    if (!frameWindow) return;
+    try {
+      frameWindow.postMessage(
+        { type: 'dnaforge:theme', dark: darkMode, theme: darkMode ? 'dark' : 'light' },
+        '*'
+      );
+    } catch {}
+  }, [darkMode]);
+
+  useEffect(() => {
+    if (!readyFrameName) return;
+    postIframeTheme();
+  }, [readyFrameName, postIframeTheme]);
 
   useEffect(() => {
     if (!bridgeEnabled || !resolvedPath) return;
@@ -383,8 +402,9 @@ export function InteractiveArtifactRenderer({
             srcDoc={current.documentUrl ? undefined : current.html}
             sandbox="allow-scripts"
             referrerPolicy="no-referrer"
-            style={{ height }}
-            className="block w-full border-0 bg-white"
+            onLoad={postIframeTheme}
+            style={{ height, colorScheme: darkMode ? 'dark' : 'light' }}
+            className="block w-full border-0 bg-bg"
           />
         )}
       </div>

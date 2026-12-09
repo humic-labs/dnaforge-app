@@ -161,6 +161,7 @@ import {
   type SequenceMapPlacement,
   type SequenceMapShape,
   type SequenceRendererVisibility,
+  type SequenceViewState,
   type SequenceViewSurface,
 } from '../view-state/sequence-view-state';
 import { useProjectedSequenceView } from '../view-state/useProjectedSequenceView';
@@ -1539,12 +1540,17 @@ function WorkspaceViewerInternal({
     hideMinimap
   );
   const mapCameraZoomVisible = actualWebGLMapVisible;
+  const handleDataLayerSelectionChange = useCallback(
+    (nextSelection: SequenceViewState['dataLayerSelection'] | null) =>
+      patchSeqView({ dataLayerSelection: nextSelection }),
+    [patchSeqView]
+  );
   const genomicMarkup = useSequenceDataLayers({
     documentId: entityId,
     sequence: sourceSequence,
     dataLayerSourceSequence,
     selection: seqView.dataLayerSelection,
-    onSelectionChange: (selection) => patchSeqView({ dataLayerSelection: selection }),
+    onSelectionChange: handleDataLayerSelectionChange,
     signalsSupported: !sharedReadViewerActive && !isSequenceViewTransformed && !mapTopologyCircular,
     enabled: surface === 'sequence' && !sharedReadViewerActive,
   });
@@ -1822,15 +1828,16 @@ function WorkspaceViewerInternal({
       genomicMarkup.missingColor,
     ]
   );
-  const effectiveAnnotationColorMode = genomicMarkup.annotationColorsByIdentity
+  const hasAnnotationDataColors = genomicMarkup.annotationColorsByIdentity !== undefined;
+  const effectiveAnnotationColorMode = hasAnnotationDataColors
     ? 'manual'
     : viewerConfig.annotationColorMode;
   const effectiveEditorConfig = useMemo(
     () =>
-      genomicMarkup.annotationColorsByIdentity
+      hasAnnotationDataColors
         ? { ...editorConfig, annotationColorMode: 'manual' as const }
         : editorConfig,
-    [editorConfig, genomicMarkup.annotationColorsByIdentity]
+    [editorConfig, hasAnnotationDataColors]
   );
   bindSangerReadViewProjection(sourceSequence, sequenceWithDisplayColors);
   useEffect(() => {

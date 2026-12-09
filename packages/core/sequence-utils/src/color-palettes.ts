@@ -7,8 +7,74 @@ export const SCIENTIFIC_COLOR_PALETTES = {
   ocean: { name: 'Ocean', colors: ['#163b65', '#20a7a0', '#e2e8a3'] },
   viridis: { name: 'Viridis', colors: ['#440154', '#21918c', '#fde725'] },
   cividis: { name: 'Cividis', colors: ['#00224e', '#7d7c78', '#fee838'] },
-  balance: { name: 'Blue–red', colors: ['#2166ac', '#f7f7f7', '#b2182b'] },
+  blueGrayRed: { name: 'Blue–gray–red', colors: ['#2166ac', '#737373', '#c92a2a'] },
+  blueCharcoalRed: { name: 'Blue–charcoal–red', colors: ['#1d4ed8', '#525866', '#dc2626'] },
+  tealGrayCoral: { name: 'Teal–gray–coral', colors: ['#0f766e', '#737373', '#d95f02'] },
+  purpleGrayGreen: { name: 'Purple–gray–green', colors: ['#762a83', '#737373', '#1b7837'] },
+  balance: { name: 'Blue–white–red', colors: ['#2166ac', '#f7f7f7', '#b2182b'] },
 } as const;
+
+export const DIVERGING_COLOR_SCHEME_IDS = [
+  'blueGrayRed',
+  'blueCharcoalRed',
+  'tealGrayCoral',
+  'purpleGrayGreen',
+  'balance',
+] as const;
+
+export type DivergingColorSchemeId = (typeof DIVERGING_COLOR_SCHEME_IDS)[number];
+
+export const DEFAULT_DIVERGING_COLOR_SCHEME: DivergingColorSchemeId = 'blueGrayRed';
+
+export interface DivergingColorSchemeOption {
+  readonly id: DivergingColorSchemeId;
+  readonly label: string;
+  readonly description: string;
+  readonly colors: readonly [string, string, string];
+}
+
+export const DIVERGING_COLOR_SCHEME_OPTIONS: readonly DivergingColorSchemeOption[] = [
+  {
+    id: 'blueGrayRed',
+    label: 'Blue–Gray–Red',
+    description: 'Medium neutral gray center',
+    colors: SCIENTIFIC_COLOR_PALETTES.blueGrayRed.colors,
+  },
+  {
+    id: 'blueCharcoalRed',
+    label: 'Blue–Charcoal–Red',
+    description: 'Deeper neutral gray center',
+    colors: SCIENTIFIC_COLOR_PALETTES.blueCharcoalRed.colors,
+  },
+  {
+    id: 'tealGrayCoral',
+    label: 'Teal–Gray–Coral',
+    description: 'Colorblind-safe cool to warm',
+    colors: SCIENTIFIC_COLOR_PALETTES.tealGrayCoral.colors,
+  },
+  {
+    id: 'purpleGrayGreen',
+    label: 'Purple–Gray–Green',
+    description: 'Colorblind-safe purple to green',
+    colors: SCIENTIFIC_COLOR_PALETTES.purpleGrayGreen.colors,
+  },
+  {
+    id: 'balance',
+    label: 'Blue–White–Red',
+    description: 'Classic pale neutral center',
+    colors: SCIENTIFIC_COLOR_PALETTES.balance.colors,
+  },
+];
+
+export function isDivergingColorSchemeId(value: unknown): value is DivergingColorSchemeId {
+  return (
+    typeof value === 'string' && (DIVERGING_COLOR_SCHEME_IDS as readonly string[]).includes(value)
+  );
+}
+
+export function resolveDivergingColorSchemeId(value: unknown): DivergingColorSchemeId {
+  return isDivergingColorSchemeId(value) ? value : DEFAULT_DIVERGING_COLOR_SCHEME;
+}
 
 export const ANNOTATION_COLOR_PALETTES: readonly ColorSwatchPalette[] = [
   {

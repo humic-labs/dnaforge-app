@@ -45,6 +45,7 @@ function systemDark(): boolean {
 function apply(mode: ThemeMode, prefersDark = systemDark()): boolean {
   const dark = mode === 'dark' || (mode === 'system' && prefersDark);
   document.documentElement.classList.toggle('dark', dark);
+  document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
   return dark;
 }
 

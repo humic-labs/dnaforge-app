@@ -9,6 +9,7 @@ import { resolveFilePathWithFallback } from '../hooks/resolveFilePath';
 import { commitReadableContent, failReadableContent } from '../lib/readable-content-telemetry';
 import { FRAME_TAB_NAME_PREFIX } from '../shared/frame-tab-navigation';
 import { useInitialLiteralOpenSnapshot } from '../features/document-opening/literal-open-snapshot';
+import { useDarkMode } from '../context/DarkModeContext';
 import { useCanvasStore } from '../features/canvas/store';
 import { useWorkspaceStore } from '../stores/workspaceStore';
 import {
@@ -63,6 +64,7 @@ async function readOptionalSiblingReceipt(
 }
 
 export function HtmlViewerTab({ filePath }: HtmlViewerTabProps) {
+  const { darkMode } = useDarkMode();
   const readInitialSnapshot = useInitialLiteralOpenSnapshot(filePath, 'html');
   const [read, setRead] = useState<HtmlReadState>({ filePath, phase: 'loading' });
   const current: HtmlReadState = read.filePath === filePath ? read : { filePath, phase: 'loading' };
@@ -154,6 +156,22 @@ export function HtmlViewerTab({ filePath }: HtmlViewerTabProps) {
     () => `${FRAME_TAB_NAME_PREFIX}${crypto.randomUUID()}`,
     [filePath, scriptsEnabled, reloadCount]
   );
+
+  const postIframeTheme = useCallback(() => {
+    const frameWindow = iframeRef.current?.contentWindow;
+    if (!frameWindow) return;
+    try {
+      frameWindow.postMessage(
+        { type: 'dnaforge:theme', dark: darkMode, theme: darkMode ? 'dark' : 'light' },
+        '*'
+      );
+    } catch {}
+  }, [darkMode]);
+
+  useEffect(() => {
+    if (mode !== 'rendered') return;
+    postIframeTheme();
+  }, [mode, frameName, postIframeTheme]);
 
   const filename = useMemo(() => getFilename(filePath), [filePath]);
 
@@ -421,7 +439,9 @@ export function HtmlViewerTab({ filePath }: HtmlViewerTabProps) {
           srcDoc={documentUrl ? undefined : (html ?? '')}
           sandbox={sandbox}
           referrerPolicy="no-referrer"
-          className="flex-1 w-full border-0 bg-white"
+          onLoad={postIframeTheme}
+          style={{ colorScheme: darkMode ? 'dark' : 'light' }}
+          className="flex-1 w-full border-0 bg-bg"
         />
       ) : (
         <pre

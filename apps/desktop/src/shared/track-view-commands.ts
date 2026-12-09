@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { QUANTITATIVE_COLOR_PALETTE_IDS } from '@waypoint/genome-data';
 import type { TrackViewCommand, TrackViewCommandResult } from '@waypoint/domain-services';
 import { parseSequenceDataLayerIndexedTargetId } from './sequence-data-layer-indexed-target';
 import { HEX_COLOR_PATTERN } from './published-schema-patterns';
@@ -72,7 +73,7 @@ export const trackViewCommandSchema = z.discriminatedUnion('operation', [
               scaleMode: z
                 .enum(['robust-global', 'full-global', 'visible-window', 'symmetric-zero', 'fixed'])
                 .optional(),
-              palette: z.enum(['ocean', 'viridis', 'cividis', 'balance']).optional(),
+              palette: z.enum(QUANTITATIVE_COLOR_PALETTE_IDS).optional(),
               colorByValue: z.boolean().optional(),
               zeroBaseline: z.boolean().optional(),
               scaleGroupId: text.optional(),
@@ -84,7 +85,8 @@ export const trackViewCommandSchema = z.discriminatedUnion('operation', [
                 ctx.addIssue({
                   code: z.ZodIssueCode.custom,
                   path: ['source'],
-                  message: 'BAM and CRAM tracks in Track View creation require a local project path.',
+                  message:
+                    'BAM and CRAM tracks in Track View creation require a local project path.',
                 });
               }
               if (
@@ -99,13 +101,22 @@ export const trackViewCommandSchema = z.discriminatedUnion('operation', [
                 ctx.addIssue({
                   code: z.ZodIssueCode.custom,
                   path: ['range'],
-                  message: 'Quantitative signal display options are only valid for quantitative tracks.',
+                  message:
+                    'Quantitative signal display options are only valid for quantitative tracks.',
                 });
               }
-              if (!isReads && (track.indexPath || track.referencePath || track.rowHeightPx !== undefined || track.maxRows !== undefined || track.coverageCutoffDepth !== undefined)) {
+              if (
+                !isReads &&
+                (track.indexPath ||
+                  track.referencePath ||
+                  track.rowHeightPx !== undefined ||
+                  track.maxRows !== undefined ||
+                  track.coverageCutoffDepth !== undefined)
+              ) {
                 ctx.addIssue({
                   code: z.ZodIssueCode.custom,
-                  message: 'Alignment index, reference, row, and coverage options apply only to BAM/CRAM tracks.',
+                  message:
+                    'Alignment index, reference, row, and coverage options apply only to BAM/CRAM tracks.',
                 });
               }
               if (track.format === 'bam' && track.referencePath) {

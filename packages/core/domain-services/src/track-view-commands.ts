@@ -21,7 +21,15 @@ export interface TrackViewSourceInput {
   visible?: boolean;
   range?: { min: number; max: number };
   scaleMode?: 'robust-global' | 'full-global' | 'visible-window' | 'symmetric-zero' | 'fixed';
-  palette?: 'ocean' | 'viridis' | 'cividis' | 'balance';
+  palette?:
+    | 'ocean'
+    | 'viridis'
+    | 'cividis'
+    | 'blueGrayRed'
+    | 'blueCharcoalRed'
+    | 'tealGrayCoral'
+    | 'purpleGrayGreen'
+    | 'balance';
   colorByValue?: boolean;
   zeroBaseline?: boolean;
   scaleGroupId?: string;

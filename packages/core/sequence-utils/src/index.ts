@@ -25,12 +25,19 @@ export {
 
 export {
   ANNOTATION_COLOR_PALETTES,
+  DEFAULT_DIVERGING_COLOR_SCHEME,
+  DIVERGING_COLOR_SCHEME_IDS,
+  DIVERGING_COLOR_SCHEME_OPTIONS,
   SCIENTIFIC_COLOR_PALETTES,
   DEFAULT_MANUAL_ANNOTATION_COLOR,
   TRACK_COLOR_PRESETS,
   TRACK_DEFAULT_COLORS,
   VARIANT_CLASS_COLORS,
+  isDivergingColorSchemeId,
+  resolveDivergingColorSchemeId,
   type ColorSwatchPalette,
+  type DivergingColorSchemeId,
+  type DivergingColorSchemeOption,
 } from './color-palettes';
 export {
   buildCategoricalColorMap,

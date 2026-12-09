@@ -8,14 +8,15 @@ import {
   applyCategoricalPreset,
   applyScientificPalette,
   formatScaleNumber,
+  isDivergingPaletteKey,
   matchingCategoricalPaletteIndex,
   matchingScientificPaletteKey,
   normalizeColorInputHex,
+  orderedScientificPaletteKeys,
   rowCategories,
   switchNumericScaleKind,
   updateCategoryColor,
   updateDivergingMidpoint,
-  type ScientificPaletteKey,
 } from './data-layer-palette';
 
 export function GradientBarSvg({
@@ -147,7 +148,7 @@ export function ScientificPaletteSwatches({
   const scale = presentation.style.colorScale;
   if (scale.kind === 'categorical') return null;
   const selectedKey = matchingScientificPaletteKey(scale.colors);
-  const keys = Object.keys(SCIENTIFIC_COLOR_PALETTES) as ScientificPaletteKey[];
+  const keys = orderedScientificPaletteKeys(scale.kind);
   return (
     <div className="grid grid-cols-2 gap-1">
       {keys.map((key) => {
@@ -172,7 +173,7 @@ export function ScientificPaletteSwatches({
                 colors={entry.colors}
                 width={32}
                 height={10}
-                showMidpointTick={key === 'balance'}
+                showMidpointTick={isDivergingPaletteKey(key)}
               />
               <span className="truncate text-xs">{entry.name}</span>
             </span>

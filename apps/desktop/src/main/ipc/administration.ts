@@ -334,7 +334,7 @@ export function registerAdministrationHandlers(
   owner: AdministrationOwner
 ): AdministrationOwner {
   handleGroup(administrationContract, {
-    execute: (event, request: AdministrationRequest): Promise<AdministrationResult> => {
+    execute: async (event, request: AdministrationRequest): Promise<AdministrationResult> => {
       const assertCurrent = () => {
         const window = deps.getMainWindow();
         if (
@@ -346,7 +346,7 @@ export function registerAdministrationHandlers(
           throw new Error('ADMINISTRATION_CALLER_UNAVAILABLE: The current desktop caller changed.');
         assertCommittedDatabaseReadAllowed(deps.getDb());
       };
-      return owner.execute(
+      const result = await owner.execute(
         request,
         assertCurrent,
         undefined,
@@ -357,6 +357,10 @@ export function registerAdministrationHandlers(
             }
           : undefined
       );
+      if (result.kind === 'settings' && nativeTheme.themeSource !== result.snapshot.values.theme) {
+        nativeTheme.themeSource = result.snapshot.values.theme;
+      }
+      return result;
     },
   });
   return owner;

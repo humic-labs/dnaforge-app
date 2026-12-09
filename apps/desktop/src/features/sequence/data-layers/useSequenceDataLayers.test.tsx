@@ -2,13 +2,14 @@ import { webcrypto } from 'node:crypto';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { prepareSequenceDataLayer } from '@waypoint/genome-data';
-import type { AnnotatedSequence } from '@waypoint/sequence-utils';
+import { SCIENTIFIC_COLOR_PALETTES, type AnnotatedSequence } from '@waypoint/sequence-utils';
 import type {
   PublishedSequenceDataLayer,
   SequenceDataLayerCommand,
 } from '../../../shared/sequence-data-layer';
 import { useWorkspaceStore } from '../../../stores/workspaceStore';
 import { useCanvasStore } from '../../canvas/store';
+import { useDataColorSchemeStore } from './data-color-scheme-store';
 import {
   fingerprintSequenceDataLayerTarget,
   sequenceDataLayerProject,
@@ -62,6 +63,12 @@ function deferred<T>() {
 beforeEach(async () => {
   vi.stubGlobal('crypto', webcrypto);
   native.mockReset();
+  useDataColorSchemeStore.setState({
+    dataColorScheme: 'blueGrayRed',
+    phase: 'idle',
+    revision: 0,
+    hydrated: true,
+  });
   useCanvasStore.getState().reset();
   useCanvasStore.getState().openTab('main', {
     type: 'sequence',
@@ -849,5 +856,95 @@ describe('saved layers with native target pins', () => {
     expect(result.current.tracks).toHaveLength(0);
     expect(result.current.annotationColorsByIdentity).toBeUndefined();
     expect(native).toHaveBeenCalledTimes(1);
+  });
+
+  it('preserves annotation color map and track references across cloned selections and scroll viewState updates', async () => {
+    native.mockResolvedValue({ status: 'listed', layers: [layer], errors: [] });
+    const onSelectionChange = vi.fn();
+    const initialSelection = {
+      project: '/project',
+      layerId: ID,
+      visibleLayerIds: [ID],
+      presentationByLayerId: { [ID]: layer.document.presentation },
+    };
+    const { result, rerender } = renderHook(
+      ({ selection }) =>
+        useSequenceDataLayers({
+          documentId: DOCUMENT,
+          sequence,
+          selection,
+          onSelectionChange,
+        }),
+      { initialProps: { selection: initialSelection } }
+    );
+    await waitFor(() =>
+      expect(result.current.annotationColorsByIdentity?.get('locusA')).toBe('#808080')
+    );
+    const initialColors = result.current.annotationColorsByIdentity;
+    const initialTracks = result.current.tracks;
+    const initialControls = result.current.trackControls;
+
+    rerender({
+      selection: {
+        project: '/project',
+        layerId: ID,
+        visibleLayerIds: [ID],
+        presentationByLayerId: { [ID]: structuredClone(layer.document.presentation) },
+      },
+    });
+    expect(result.current.annotationColorsByIdentity).toBe(initialColors);
+    expect(result.current.tracks).toBe(initialTracks);
+    expect(result.current.trackControls).toBe(initialControls);
+
+    act(() => {
+      const panel = useCanvasStore.getState().panels.main;
+      const tab = panel?.tabs.find((candidate) => candidate.entityId === DOCUMENT);
+      if (tab) {
+        useCanvasStore.getState().setTabViewState('main', tab.id, { centerBp: 420000 });
+      }
+    });
+    expect(result.current.annotationColorsByIdentity).toBe(initialColors);
+    expect(result.current.tracks).toBe(initialTracks);
+    expect(result.current.trackControls).toBe(initialControls);
+  });
+
+  it('applies the active Data Colors setting to diverging layers using built-in diverging presets', async () => {
+    const divergingLayer: PublishedSequenceDataLayer = {
+      ...layer,
+      document: {
+        ...layer.document,
+        presentation: {
+          ...layer.document.presentation,
+          style: {
+            geometry: 'bars',
+            colorScale: {
+              kind: 'diverging',
+              domain: [0, 6],
+              midpoint: 3,
+              colors: [...SCIENTIFIC_COLOR_PALETTES.balance.colors],
+              missingColor: '#cbd5e1',
+            },
+          },
+        },
+      },
+    };
+    native.mockResolvedValue({ status: 'listed', layers: [divergingLayer], errors: [] });
+    const { result } = renderHook(() =>
+      useSequenceDataLayers({
+        documentId: DOCUMENT,
+        sequence,
+        onSelectionChange: vi.fn(),
+      })
+    );
+    await waitFor(() =>
+      expect(result.current.annotationColorsByIdentity?.get('locusA')).toBe('#737373')
+    );
+
+    act(() => {
+      useDataColorSchemeStore.setState({ dataColorScheme: 'blueCharcoalRed' });
+    });
+    await waitFor(() =>
+      expect(result.current.annotationColorsByIdentity?.get('locusA')).toBe('#525866')
+    );
   });
 });

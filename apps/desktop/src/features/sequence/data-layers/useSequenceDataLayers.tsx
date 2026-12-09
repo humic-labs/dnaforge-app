@@ -4,7 +4,12 @@ import {
   PixiGenomicSignalTrackRenderer,
   type SupplementalLinearTrack,
 } from '@waypoint/genome-renderer';
-import type { AnnotatedSequence } from '@waypoint/sequence-utils';
+import {
+  DIVERGING_COLOR_SCHEME_IDS,
+  SCIENTIFIC_COLOR_PALETTES,
+  type AnnotatedSequence,
+  type DivergingColorSchemeId,
+} from '@waypoint/sequence-utils';
 import { platform } from '../../../platform';
 import {
   fingerprintSequenceDataLayerAnnotations,
@@ -20,6 +25,7 @@ import {
 import { useWorkspaceStore, type WorkspaceFolder } from '../../../stores/workspaceStore';
 import { useCanvasStore } from '../../canvas/store';
 import type { SequenceDataLayerViewSelection, Tab } from '../../canvas/types';
+import { useDataColorScheme } from './data-color-scheme-store';
 import { visibleSequenceDataLayerIds } from './sequence-data-layer-selection';
 
 export type SequenceDataLayerTargetFingerprints = {
@@ -114,22 +120,59 @@ function sequenceDataLayerRowMetadata(
   };
 }
 
+function tabSourcePath(tab: Tab | undefined): string {
+  const document = tab?.sequenceDocument;
+  return (
+    (document?.kind === 'managed-sequence'
+      ? document.packageRoot
+      : document?.kind === 'import-source-sequence'
+        ? document.sourcePath
+        : tab?.trackView?.workspaceRoot) ?? ''
+  );
+}
+
+function sequenceDataLayerProjectFromPath(
+  folders: readonly WorkspaceFolder[],
+  path: string,
+  selectedProject?: string
+): string {
+  if (path) return findContainingPathBoundary(folders, path)?.path ?? '';
+  if (selectedProject && folders.some((folder) => folder.path === selectedProject))
+    return selectedProject;
+  return folders.length === 1 ? folders[0].path : '';
+}
+
 export function sequenceDataLayerProject(
   folders: readonly WorkspaceFolder[],
   tab: Tab | undefined,
   selectedProject?: string
 ): string {
-  const document = tab?.sequenceDocument;
-  const path =
-    document?.kind === 'managed-sequence'
-      ? document.packageRoot
-      : document?.kind === 'import-source-sequence'
-        ? document.sourcePath
-        : tab?.trackView?.workspaceRoot;
-  if (path) return findContainingPathBoundary(folders, path)?.path ?? '';
-  if (selectedProject && folders.some((folder) => folder.path === selectedProject))
-    return selectedProject;
-  return folders.length === 1 ? folders[0].path : '';
+  return sequenceDataLayerProjectFromPath(folders, tabSourcePath(tab), selectedProject);
+}
+
+function matchingDivergingSchemeId(colors: readonly string[]): DivergingColorSchemeId | undefined {
+  return DIVERGING_COLOR_SCHEME_IDS.find((id) => {
+    const candidate = SCIENTIFIC_COLOR_PALETTES[id].colors;
+    return (
+      candidate.length === colors.length &&
+      candidate.every((color, index) => color.toLowerCase() === colors[index]?.toLowerCase())
+    );
+  });
+}
+
+function dataLayerSelectionKey(selection: SequenceDataLayerViewSelection | undefined): string {
+  if (!selection) return '';
+  const presentations = selection.presentationByLayerId
+    ? Object.keys(selection.presentationByLayerId)
+        .sort()
+        .map((id) => [id, selection.presentationByLayerId![id]] as const)
+    : undefined;
+  return JSON.stringify([
+    selection.project,
+    selection.layerId,
+    selection.visibleLayerIds,
+    presentations,
+  ]);
 }
 
 export function sequenceDataLayerRenderAvailability(
@@ -188,12 +231,28 @@ export function useSequenceDataLayers({
 }) {
   const sequence = dataLayerSourceSequence ?? displayedSequence;
   const folders = useWorkspaceStore((state) => state.folders);
-  const tab = useCanvasStore((state) =>
-    Object.values(state.panels)
-      .flatMap((panel) => panel.tabs)
-      .find((candidate) => candidate.entityId === documentId && candidate.type === 'sequence')
+  const ownerTabId = useCanvasStore((state) => {
+    for (const panel of Object.values(state.panels)) {
+      const candidate = panel.tabs.find(
+        (tab) => tab.entityId === documentId && tab.type === 'sequence'
+      );
+      if (candidate) return candidate.id;
+    }
+    return undefined;
+  });
+  const tabPath = useCanvasStore((state) => {
+    for (const panel of Object.values(state.panels)) {
+      const candidate = panel.tabs.find(
+        (tab) => tab.entityId === documentId && tab.type === 'sequence'
+      );
+      if (candidate) return tabSourcePath(candidate);
+    }
+    return '';
+  });
+  const project = useMemo(
+    () => sequenceDataLayerProjectFromPath(folders, tabPath, selection?.project),
+    [folders, tabPath, selection?.project]
   );
-  const project = sequenceDataLayerProject(folders, tab, selection?.project);
   const [fingerprintState, setFingerprintState] = useState<FingerprintState>({ kind: 'checking' });
   const capture = useMemo(
     () => ({ documentId, sequence }),
@@ -240,16 +299,22 @@ export function useSequenceDataLayers({
     signalsSupported,
     enabled,
   });
+  const fingerprintError =
+    enabled && fingerprintState.kind === 'error' ? fingerprintState.message : null;
+  const trackControls = useMemo<SequenceDataLayerTrackControls>(
+    () =>
+      fingerprintError
+        ? {
+            ...layers.trackControls,
+            errors: [fingerprintError, ...layers.trackControls.errors],
+          }
+        : layers.trackControls,
+    [fingerprintError, layers.trackControls]
+  );
   return {
     ...layers,
-    ownerTabId: tab?.id,
-    trackControls: {
-      ...layers.trackControls,
-      errors: [
-        ...(enabled && fingerprintState.kind === 'error' ? [fingerprintState.message] : []),
-        ...layers.trackControls.errors,
-      ],
-    },
+    ownerTabId,
+    trackControls,
   };
 }
 
@@ -315,7 +380,18 @@ export function useSavedSequenceDataLayers({
   const loaded =
     enabled && resource.kind === 'loaded' && resource.key === resourceKey ? resource : null;
   const layers = loaded?.layers ?? EMPTY_LAYERS;
-  const currentSelection = selection?.project === project ? selection : undefined;
+  const defaultDivergingScheme = useDataColorScheme();
+  const previousDefaultSchemeRef = useRef(defaultDivergingScheme);
+  const rawCurrentSelection = selection?.project === project ? selection : undefined;
+  const currentSelectionKey = dataLayerSelectionKey(rawCurrentSelection);
+  const stableSelectionRef = useRef<{
+    key: string;
+    value: SequenceDataLayerViewSelection | undefined;
+  }>({ key: '', value: undefined });
+  if (stableSelectionRef.current.key !== currentSelectionKey) {
+    stableSelectionRef.current = { key: currentSelectionKey, value: rawCurrentSelection };
+  }
+  const currentSelection = stableSelectionRef.current.value;
   const presentations = currentSelection?.presentationByLayerId;
   const visibleLayerIds = useMemo(
     () =>
@@ -333,19 +409,42 @@ export function useSavedSequenceDataLayers({
           const retained = sequenceDataLayerPresentationSchema.safeParse(
             presentations?.[layer.document.id]
           );
-          return [
-            layer.document.id,
+          if (
             retained.success &&
             layer.document.dataset.samples.some((sample) => sample.id === retained.data.sampleId)
-              ? retained.data
-              : layer.document.presentation,
-          ] as const;
+          ) {
+            return [layer.document.id, retained.data] as const;
+          }
+          const saved = layer.document.presentation;
+          const scale = saved.style.colorScale;
+          if (scale.kind === 'diverging' && matchingDivergingSchemeId(scale.colors) !== undefined) {
+            const preferredColors = [...SCIENTIFIC_COLOR_PALETTES[defaultDivergingScheme].colors];
+            const alreadyPreferred =
+              scale.colors.length === preferredColors.length &&
+              scale.colors.every(
+                (color, index) => color.toLowerCase() === preferredColors[index]?.toLowerCase()
+              );
+            if (!alreadyPreferred) {
+              return [
+                layer.document.id,
+                {
+                  ...saved,
+                  style: {
+                    ...saved.style,
+                    colorScale: {
+                      ...scale,
+                      colors: preferredColors,
+                    },
+                  },
+                },
+              ] as const;
+            }
+          }
+          return [layer.document.id, saved] as const;
         })
       ),
-    [layers, presentations]
+    [layers, presentations, defaultDivergingScheme]
   );
-  const presentationFor = (layer: PublishedSequenceDataLayer) =>
-    validatedPresentations.get(layer.document.id) ?? layer.document.presentation;
   const resolvedLayers = useMemo(() => {
     if (!enabled || !documentId) return [];
     return visibleLayerIds.flatMap((id) => {
@@ -447,6 +546,41 @@ export function useSavedSequenceDataLayers({
     presentations,
     layerId: currentSelection?.layerId ?? visibleLayerIds.at(-1) ?? null,
   };
+  useEffect(() => {
+    const previous = previousDefaultSchemeRef.current;
+    previousDefaultSchemeRef.current = defaultDivergingScheme;
+    if (previous === defaultDivergingScheme) return;
+    const current = selectionStateRef.current;
+    if (!current.presentations || !project) return;
+    const nextColors = [...SCIENTIFIC_COLOR_PALETTES[defaultDivergingScheme].colors];
+    let changed = false;
+    const nextPresentations: Record<string, SequenceDataLayerPresentation> = {
+      ...current.presentations,
+    };
+    for (const [layerId, pres] of Object.entries(current.presentations)) {
+      const scale = pres.style.colorScale;
+      if (scale.kind !== 'diverging') continue;
+      const matched = matchingDivergingSchemeId(scale.colors);
+      if (matched === previous || matched === 'balance') {
+        nextPresentations[layerId] = {
+          ...pres,
+          style: {
+            ...pres.style,
+            colorScale: { ...scale, colors: nextColors },
+          },
+        };
+        changed = true;
+      }
+    }
+    if (!changed) return;
+    selectionStateRef.current = { ...current, presentations: nextPresentations };
+    onSelectionChange({
+      project,
+      layerId: current.layerId,
+      visibleLayerIds: current.visibleLayerIds,
+      presentationByLayerId: nextPresentations,
+    });
+  }, [defaultDivergingScheme, onSelectionChange, project]);
   const onVisibilityChange = useCallback(
     (layerId: string, visible: boolean) => {
       if (!layers.some((layer) => layer.document.id === layerId)) return;
@@ -495,37 +629,53 @@ export function useSavedSequenceDataLayers({
     },
     [layers, onSelectionChange, project]
   );
-  const trackControls: SequenceDataLayerTrackControls = {
-    activeAnnotationLayerId: annotationBindings.activeLayerId,
-    rows: layers.map((layer) => {
-      const presentation = presentationFor(layer);
-      return {
-        id: layer.document.id,
-        label: layer.document.label,
-        visible: visibleLayerIds.includes(layer.document.id),
-        samples: layer.document.dataset.samples.map(({ id, label }) => ({ id, label })),
-        presentation,
-        annotationColorsSupported: layer.document.mapping.kind === 'annotation',
-        ...sequenceDataLayerRowMetadata(layer, presentation),
-        unavailable: documentId
-          ? sequenceDataLayerRenderAvailability(
-              layer,
-              documentId,
-              fingerprints,
-              pinnedRevisions?.[layer.document.id]
-            )
-          : null,
-      };
+  const resourceError =
+    enabled && resource.kind === 'error' && resource.key === resourceKey ? resource.message : null;
+  const trackControls = useMemo<SequenceDataLayerTrackControls>(
+    () => ({
+      activeAnnotationLayerId: annotationBindings.activeLayerId,
+      rows: layers.map((layer) => {
+        const presentation =
+          validatedPresentations.get(layer.document.id) ?? layer.document.presentation;
+        return {
+          id: layer.document.id,
+          label: layer.document.label,
+          visible: visibleLayerIds.includes(layer.document.id),
+          samples: layer.document.dataset.samples.map(({ id, label }) => ({ id, label })),
+          presentation,
+          annotationColorsSupported: layer.document.mapping.kind === 'annotation',
+          ...sequenceDataLayerRowMetadata(layer, presentation),
+          unavailable: documentId
+            ? sequenceDataLayerRenderAvailability(
+                layer,
+                documentId,
+                fingerprints,
+                pinnedRevisions?.[layer.document.id]
+              )
+            : null,
+        };
+      }),
+      errors: [
+        ...(resourceError ? [resourceError] : []),
+        ...(loaded?.errors.map((error) => error.message) ?? []),
+      ],
+      onVisibilityChange,
+      onPresentationChange,
     }),
-    errors: [
-      ...(enabled && resource.kind === 'error' && resource.key === resourceKey
-        ? [resource.message]
-        : []),
-      ...(loaded?.errors.map((error) => error.message) ?? []),
-    ],
-    onVisibilityChange,
-    onPresentationChange,
-  };
+    [
+      annotationBindings.activeLayerId,
+      layers,
+      validatedPresentations,
+      visibleLayerIds,
+      documentId,
+      fingerprints,
+      pinnedRevisions,
+      resourceError,
+      loaded?.errors,
+      onVisibilityChange,
+      onPresentationChange,
+    ]
+  );
   return {
     loadedLayers: loaded?.layers ?? null,
     trackControls,

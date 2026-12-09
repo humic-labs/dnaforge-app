@@ -24262,7 +24262,16 @@
                           "quantization": { "type": "integer", "minimum": 1, "maximum": 256 },
                           "paletteId": {
                             "type": "string",
-                            "enum": ["ocean", "viridis", "cividis", "balance"]
+                            "enum": [
+                              "ocean",
+                              "viridis",
+                              "cividis",
+                              "blueGrayRed",
+                              "blueCharcoalRed",
+                              "tealGrayCoral",
+                              "purpleGrayGreen",
+                              "balance"
+                            ]
                           }
                         },
                         "required": ["kind", "domain", "missingColor", "transform", "paletteId"],
@@ -24284,7 +24293,16 @@
                           "quantization": { "type": "integer", "minimum": 1, "maximum": 256 },
                           "paletteId": {
                             "type": "string",
-                            "enum": ["ocean", "viridis", "cividis", "balance"]
+                            "enum": [
+                              "ocean",
+                              "viridis",
+                              "cividis",
+                              "blueGrayRed",
+                              "blueCharcoalRed",
+                              "tealGrayCoral",
+                              "purpleGrayGreen",
+                              "balance"
+                            ]
                           }
                         },
                         "required": ["kind", "domain", "midpoint", "missingColor", "paletteId"],
@@ -24412,7 +24430,19 @@
                     "fixed"
                   ]
                 },
-                "palette": { "type": "string", "enum": ["ocean", "viridis", "cividis", "balance"] },
+                "palette": {
+                  "type": "string",
+                  "enum": [
+                    "ocean",
+                    "viridis",
+                    "cividis",
+                    "blueGrayRed",
+                    "blueCharcoalRed",
+                    "tealGrayCoral",
+                    "purpleGrayGreen",
+                    "balance"
+                  ]
+                },
                 "colorByValue": { "type": "boolean" },
                 "zeroBaseline": { "type": "boolean" },
                 "scaleGroupId": { "type": "string", "minLength": 1, "maxLength": 2000 }
@@ -25000,7 +25030,16 @@
                         "graph": { "type": "string", "enum": ["bar", "band", "points"] },
                         "palette": {
                           "type": "string",
-                          "enum": ["ocean", "viridis", "cividis", "balance"]
+                          "enum": [
+                            "ocean",
+                            "viridis",
+                            "cividis",
+                            "blueGrayRed",
+                            "blueCharcoalRed",
+                            "tealGrayCoral",
+                            "purpleGrayGreen",
+                            "balance"
+                          ]
                         },
                         "showRange": { "type": "boolean" },
                         "smoothingSigmaBins": { "type": "number" },
@@ -26026,7 +26065,16 @@
                   },
                   "palette": {
                     "type": "string",
-                    "enum": ["ocean", "viridis", "cividis", "balance"],
+                    "enum": [
+                      "ocean",
+                      "viridis",
+                      "cividis",
+                      "blueGrayRed",
+                      "blueCharcoalRed",
+                      "tealGrayCoral",
+                      "purpleGrayGreen",
+                      "balance"
+                    ],
                     "description": "Shared scientific color palette used by heatmap bands."
                   },
                   "mode": {
@@ -26111,7 +26159,16 @@
                       "graph": { "type": "string", "enum": ["bar", "band", "points"] },
                       "palette": {
                         "type": "string",
-                        "enum": ["ocean", "viridis", "cividis", "balance"]
+                        "enum": [
+                          "ocean",
+                          "viridis",
+                          "cividis",
+                          "blueGrayRed",
+                          "blueCharcoalRed",
+                          "tealGrayCoral",
+                          "purpleGrayGreen",
+                          "balance"
+                        ]
                       },
                       "showRange": { "type": "boolean" },
                       "smoothingSigmaBins": { "type": "number" },
@@ -26266,7 +26323,16 @@
                         },
                         "palette": {
                           "type": "string",
-                          "enum": ["ocean", "viridis", "cividis", "balance"],
+                          "enum": [
+                            "ocean",
+                            "viridis",
+                            "cividis",
+                            "blueGrayRed",
+                            "blueCharcoalRed",
+                            "tealGrayCoral",
+                            "purpleGrayGreen",
+                            "balance"
+                          ],
                           "description": "Shared scientific color palette used by heatmap bands."
                         },
                         "mode": {
@@ -26480,7 +26546,16 @@
                         "graph": { "type": "string", "enum": ["bar", "band", "points"] },
                         "palette": {
                           "type": "string",
-                          "enum": ["ocean", "viridis", "cividis", "balance"]
+                          "enum": [
+                            "ocean",
+                            "viridis",
+                            "cividis",
+                            "blueGrayRed",
+                            "blueCharcoalRed",
+                            "tealGrayCoral",
+                            "purpleGrayGreen",
+                            "balance"
+                          ]
                         },
                         "showRange": { "type": "boolean" },
                         "smoothingSigmaBins": { "type": "number" },
@@ -52402,6 +52477,16 @@
                           "okabeIto"
                         ]
                       },
+                      "dataColorScheme": {
+                        "type": "string",
+                        "enum": [
+                          "blueGrayRed",
+                          "blueCharcoalRed",
+                          "tealGrayCoral",
+                          "purpleGrayGreen",
+                          "balance"
+                        ]
+                      },
                       "webglPerformance": {
                         "type": "string",
                         "enum": ["auto", "quality", "stability"]
@@ -52428,6 +52513,7 @@
                         "theme",
                         "displayZoom",
                         "assemblyColorScheme",
+                        "dataColorScheme",
                         "webglPerformance",
                         "molecularAgentInstructions",
                         "rememberedAgentPreferences"
@@ -52612,6 +52698,16 @@
                               "okabeIto"
                             ]
                           },
+                          "dataColorScheme": {
+                            "type": "string",
+                            "enum": [
+                              "blueGrayRed",
+                              "blueCharcoalRed",
+                              "tealGrayCoral",
+                              "purpleGrayGreen",
+                              "balance"
+                            ]
+                          },
                           "webglPerformance": {
                             "type": "string",
                             "enum": ["auto", "quality", "stability"]
@@ -52635,6 +52731,7 @@
                             "theme",
                             "displayZoom",
                             "assemblyColorScheme",
+                            "dataColorScheme",
                             "webglPerformance",
                             "molecularAgentInstructions",
                             "rememberedAgentPreferences"
@@ -52650,6 +52747,7 @@
                             "theme",
                             "displayZoom",
                             "assemblyColorScheme",
+                            "dataColorScheme",
                             "webglPerformance",
                             "molecularAgentInstructions",
                             "rememberedAgentPreferences"

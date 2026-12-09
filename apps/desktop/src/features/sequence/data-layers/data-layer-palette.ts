@@ -1,16 +1,33 @@
 import {
   ANNOTATION_COLOR_PALETTES,
+  DIVERGING_COLOR_SCHEME_IDS,
   SCIENTIFIC_COLOR_PALETTES,
   buildCategoricalColorMap,
+  isDivergingColorSchemeId,
   type AnnotatedSequence,
 } from '@waypoint/sequence-utils';
 import type { SequenceDataLayerPresentation } from '../../../shared/sequence-data-layer';
+import { getActiveDataColorScheme } from './data-color-scheme-store';
 import type {
   SequenceDataLayerTrackControls,
   SequenceDataLayerTrackRow,
 } from './useSequenceDataLayers';
 
 export type ScientificPaletteKey = keyof typeof SCIENTIFIC_COLOR_PALETTES;
+
+const SEQUENTIAL_PALETTE_KEYS: readonly ScientificPaletteKey[] = ['ocean', 'viridis', 'cividis'];
+
+export function isDivergingPaletteKey(key: ScientificPaletteKey | undefined): boolean {
+  return key !== undefined && isDivergingColorSchemeId(key);
+}
+
+export function orderedScientificPaletteKeys(
+  scaleKind: 'continuous' | 'diverging'
+): readonly ScientificPaletteKey[] {
+  return scaleKind === 'diverging'
+    ? [...DIVERGING_COLOR_SCHEME_IDS, ...SEQUENTIAL_PALETTE_KEYS]
+    : [...SEQUENTIAL_PALETTE_KEYS, ...DIVERGING_COLOR_SCHEME_IDS];
+}
 
 const HEX_COLOR = /^#[0-9a-f]{6}$/iu;
 
@@ -94,14 +111,6 @@ export function matchingCategoricalPaletteIndex(
 }
 
 export function numericBoundsForRow(row: SequenceDataLayerTrackRow): [number, number] {
-  if (
-    row.numericRange &&
-    Number.isFinite(row.numericRange[0]) &&
-    Number.isFinite(row.numericRange[1]) &&
-    row.numericRange[0] < row.numericRange[1]
-  ) {
-    return [row.numericRange[0], row.numericRange[1]];
-  }
   const scale = row.presentation.style.colorScale;
   if (
     scale.kind !== 'categorical' &&
@@ -110,6 +119,14 @@ export function numericBoundsForRow(row: SequenceDataLayerTrackRow): [number, nu
     scale.domain[0] < scale.domain[1]
   ) {
     return [scale.domain[0], scale.domain[1]];
+  }
+  if (
+    row.numericRange &&
+    Number.isFinite(row.numericRange[0]) &&
+    Number.isFinite(row.numericRange[1]) &&
+    row.numericRange[0] < row.numericRange[1]
+  ) {
+    return [row.numericRange[0], row.numericRange[1]];
   }
   if (row.numericRange && Number.isFinite(row.numericRange[0])) {
     return [row.numericRange[0] - 1, row.numericRange[0] + 1];
@@ -136,6 +153,7 @@ export function switchNumericScaleKind(
       ? { quantization: current.quantization }
       : {};
   if (targetKind === 'diverging') {
+    const defaultDiverging = getActiveDataColorScheme();
     return {
       ...presentation,
       style: {
@@ -144,7 +162,7 @@ export function switchNumericScaleKind(
           kind: 'diverging',
           domain,
           midpoint: defaultDivergingMidpoint(domain),
-          colors: [...SCIENTIFIC_COLOR_PALETTES.balance.colors],
+          colors: [...SCIENTIFIC_COLOR_PALETTES[defaultDiverging].colors],
           missingColor: current.missingColor,
           ...quantization,
         },
@@ -154,7 +172,7 @@ export function switchNumericScaleKind(
   const currentKey =
     current.kind === 'diverging' ? matchingScientificPaletteKey(current.colors) : undefined;
   const colors =
-    current.kind === 'diverging' && currentKey !== 'balance' && current.colors.length >= 2
+    current.kind === 'diverging' && !isDivergingPaletteKey(currentKey) && current.colors.length >= 2
       ? [...current.colors]
       : [...SCIENTIFIC_COLOR_PALETTES.viridis.colors];
   return {

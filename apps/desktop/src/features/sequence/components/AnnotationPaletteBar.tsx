@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { memo, useEffect, useId, useRef, useState } from 'react';
 import {
   MenuCaret,
   MenuNativeSelect,
@@ -123,7 +123,7 @@ function InlineLegend({ row }: { readonly row: SequenceDataLayerTrackRow }) {
   );
 }
 
-export function AnnotationPaletteBar({
+export const AnnotationPaletteBar = memo(function AnnotationPaletteBar({
   controls,
 }: {
   readonly controls?: SequenceDataLayerTrackControls;
@@ -229,7 +229,7 @@ export function AnnotationPaletteBar({
                 position: 'absolute',
                 left: 0,
                 top: 'calc(100% + 4px)',
-                width: 320,
+                width: 344,
                 maxWidth: 'calc(100vw - 24px)',
                 maxHeight: 'min(70vh, 460px)',
                 overflowY: 'auto',
@@ -286,14 +286,16 @@ export function AnnotationPaletteBar({
                         />
                       ) : (
                         <>
-                          <div className="flex items-center justify-between gap-2">
-                            <NumericScaleModeToggle
-                              row={activeRow}
-                              testIdPrefix="annotation-palette-scale-mode"
-                              onPresentationChange={(next) =>
-                                controls.onPresentationChange(activeRow.id, next)
-                              }
-                            />
+                          <div className="flex items-center gap-2">
+                            <div className="min-w-0 flex-1">
+                              <NumericScaleModeToggle
+                                row={activeRow}
+                                testIdPrefix="annotation-palette-scale-mode"
+                                onPresentationChange={(next) =>
+                                  controls.onPresentationChange(activeRow.id, next)
+                                }
+                              />
+                            </div>
                             <Button
                               variant="toolbar"
                               data-testid="annotation-palette-flip"
@@ -393,4 +395,4 @@ export function AnnotationPaletteBar({
       ) : null}
     </div>
   );
-}
+});

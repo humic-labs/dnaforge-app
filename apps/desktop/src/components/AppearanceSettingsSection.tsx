@@ -1,12 +1,17 @@
+import {
+  DIVERGING_COLOR_SCHEME_OPTIONS,
+  type DivergingColorSchemeId,
+} from '@waypoint/sequence-utils';
 import { INTERACTION_CLASS } from '@waypoint/ui-components';
 import { userMessage } from '@waypoint/user-messages';
-import { useEffect, type Ref, type ReactNode } from 'react';
+import { useEffect, useId, type Ref, type ReactNode } from 'react';
 import { useDarkMode } from '../context/DarkModeContext';
 import { useAssemblyColorSchemeStore } from '../features/design/color-scheme-store';
 import {
   ASSEMBLY_COLOR_SCHEME_OPTIONS,
   type AssemblyColorSchemeId,
 } from '../features/design/colors';
+import { useDataColorSchemeStore } from '../features/sequence/public/data-color-scheme';
 import {
   useDisplayZoomStore,
   applyZoomLevel,
@@ -81,6 +86,68 @@ function AssemblyColorSchemePicker({
   );
 }
 
+function DataColorSchemePicker({
+  value,
+  onChange,
+}: {
+  value: DivergingColorSchemeId;
+  onChange: (value: DivergingColorSchemeId) => void;
+}) {
+  const gradientPrefix = useId();
+  return (
+    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2" data-testid="data-color-scheme-picker">
+      {DIVERGING_COLOR_SCHEME_OPTIONS.map((scheme) => {
+        const selected = value === scheme.id;
+        const gradientId = `${gradientPrefix}-${scheme.id}`;
+        return (
+          <button
+            key={scheme.id}
+            type="button"
+            data-testid={`data-color-scheme-${scheme.id}`}
+            aria-pressed={selected}
+            data-selected={selected}
+            onClick={() => onChange(scheme.id)}
+            className={`${INTERACTION_CLASS} rounded-md border p-2 text-left transition-colors ${
+              selected ? 'border-accent bg-accent/10' : 'border-border-subtle bg-bg-subtle'
+            }`}
+          >
+            <div className="flex min-w-0 items-center justify-between gap-2">
+              <span className="truncate text-xs font-semibold text-fg">{scheme.label}</span>
+            </div>
+            <div className="mt-0.5 truncate text-xs text-fg-muted">{scheme.description}</div>
+            <svg
+              width="100%"
+              height="12"
+              viewBox="0 0 120 12"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+              className="mt-2 block w-full overflow-hidden rounded-sm"
+            >
+              <defs>
+                <linearGradient id={gradientId} x1="0%" y1="0%" x2="100%" y2="0%">
+                  <stop offset="0%" stopColor={scheme.colors[0]} />
+                  <stop offset="50%" stopColor={scheme.colors[1]} />
+                  <stop offset="100%" stopColor={scheme.colors[2]} />
+                </linearGradient>
+              </defs>
+              <rect x="0" y="1" width="120" height="10" rx="2" fill={`url(#${gradientId})`} />
+              <line
+                x1="60"
+                y1="0"
+                x2="60"
+                y2="12"
+                stroke="currentColor"
+                strokeOpacity="0.65"
+                strokeWidth="1.25"
+              />
+            </svg>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 const THEME_OPTIONS = [
   { value: 'system', label: 'System' },
   { value: 'light', label: 'Light' },
@@ -144,12 +211,14 @@ function RecoveryStatus({
 export function AppearanceSection({ sectionRef }: { sectionRef?: Ref<HTMLDivElement> }) {
   const theme = useDarkMode();
   const palette = useAssemblyColorSchemeStore();
+  const dataPalette = useDataColorSchemeStore();
   const zoom = useDisplayZoomStore();
   const webgl = useWebGLPreferenceStore();
   useEffect(() => {
     void applyZoomLevel(true);
     void hydrateWebGLPerformancePreference(true);
     useAssemblyColorSchemeStore.getState().hydrate(true);
+    useDataColorSchemeStore.getState().hydrate(true);
   }, []);
   const factors = ZOOM_FACTORS.includes(zoom.selectedFactor)
     ? ZOOM_FACTORS
@@ -188,6 +257,19 @@ export function AppearanceSection({ sectionRef }: { sectionRef?: Ref<HTMLDivElem
               onChange={palette.setAssemblyColorScheme}
             />
             <RecoveryStatus phase={palette.phase} retry={palette.retryPersistence} name="palette" />
+          </div>
+        </SettingsRow>
+        <SettingsRow {...settingsRowProps('data-colors')}>
+          <div>
+            <DataColorSchemePicker
+              value={dataPalette.dataColorScheme}
+              onChange={dataPalette.setDataColorScheme}
+            />
+            <RecoveryStatus
+              phase={dataPalette.phase}
+              retry={dataPalette.retryPersistence}
+              name="data-palette"
+            />
           </div>
         </SettingsRow>
         <SettingsRow {...settingsRowProps('display-scale')}>
