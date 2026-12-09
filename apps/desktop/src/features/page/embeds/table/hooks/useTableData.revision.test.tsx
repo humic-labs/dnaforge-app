@@ -4,7 +4,8 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useTableData } from './useTableData';
 import * as formulas from '../../../../../shared/notebook-model/table/utils/formulas';
-import { executeTableEditorCommand, tableEditorCommandSchema } from '../table-editor-control';
+import { executeTableModelCommand } from '../../../../../shared/notebook-model/table/table-model-commands';
+import { tableEditorCommandSchema } from '../../../../../shared/table-editor-command';
 import { readSavedFormulaResult } from '../../../../../shared/source-formula-result';
 import { tableCellDisplayValue } from '../components/table-cell-presentation';
 import * as csv from '../utils/csv';
@@ -52,14 +53,11 @@ describe('T3 actual table revision and value consumers', () => {
       });
       return { data, commands };
     });
-    const control = {
-      pageId: 'native-page',
-      tableId: 'native-table',
-      view: 'panel' as const,
-      current: () => hook.result.current,
-    };
     const inspect = () =>
-      executeTableEditorCommand(control, tableEditorCommandSchema.parse({ kind: 'inspect' }));
+      executeTableModelCommand(
+        hook.result.current.commands,
+        tableEditorCommandSchema.parse({ kind: 'inspect' })
+      );
     const expectValues = (dependent: number) => {
       expect(hook.result.current.commands.displayCells[0][1].computed).toBe(dependent);
       expect(inspect()).toMatchObject({
