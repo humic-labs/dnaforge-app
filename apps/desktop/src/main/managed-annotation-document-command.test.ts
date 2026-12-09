@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { testSequenceRecord } from '@waypoint/sequence-utils/test-support';
 import { mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -27,14 +28,7 @@ async function fixture() {
   roots.push(root);
   const sourcePath = join(root, 'notes.gb');
   const initial = serializeSequenceForInPlaceSave(
-    {
-      id: 'document-1',
-      name: 'ordinary-file',
-      sequence: 'ATGC',
-      length: 4,
-      circular: false,
-      annotations: [],
-    },
+    testSequenceRecord({ id: 'document-1', name: 'ordinary-file', sequence: 'ATGC' }),
     sourcePath
   );
   await writeFile(sourcePath, initial);

@@ -1,4 +1,5 @@
 import { actOnAcceptedScientificEntity } from '../scientific-resource-lifecycle';
+import { testSequenceRecord } from '@waypoint/sequence-utils/test-support';
 import * as fs from 'node:fs';
 import * as git from 'isomorphic-git';
 import { createHash, randomUUID } from 'node:crypto';
@@ -309,14 +310,13 @@ it.each(['current', 'tombstoned'] as const)(
     const productPath = join(packageRoot, 'Accepted.gb');
     const markerPath = join(packageRoot, '.forge/plasmid.json');
     const sequenceId = 'accepted-compute-sequence';
-    const text = serializeGenBank({
-      id: sequenceId,
-      name: 'Accepted sequence',
-      sequence: 'ACGTACGTACGT',
-      length: 12,
-      circular: false,
-      annotations: [],
-    });
+    const text = serializeGenBank(
+      testSequenceRecord({
+        id: sequenceId,
+        name: 'Accepted sequence',
+        sequence: 'ACGTACGTACGT',
+      })
+    );
     await submit({
       operationId: 'create-accepted-compute-sequence',
       expectedHead: store.read().head,

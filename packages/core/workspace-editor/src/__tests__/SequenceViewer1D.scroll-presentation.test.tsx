@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 import { cleanup, render, waitFor } from '@testing-library/react';
+import { testSequenceRecord } from '@waypoint/sequence-utils/test-support';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SequenceViewer1D } from '../SequenceViewer1D';
 import type { SequenceScrollPresentation } from '../types';
@@ -9,14 +10,11 @@ import {
   uninstallRecordingCanvas,
 } from '../testing/recording-canvas-context';
 
-const sequence = {
+const sequence = testSequenceRecord({
   id: 'tracks-arrival-template',
   name: 'tracks-arrival-template',
   sequence: 'ACGT'.repeat(1000),
-  length: 4000,
-  circular: false,
-  annotations: [],
-};
+});
 
 let visible = true;
 let height = 600;

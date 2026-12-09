@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { testSequenceRecord } from '@waypoint/sequence-utils/test-support';
 import type { AnnotatedSequence, Annotation } from '@waypoint/sequence-utils';
 import type { EditorPastePrimerBinding } from '@waypoint/workspace-editor';
 import type {
@@ -89,14 +90,12 @@ const DOCUMENT_ID = 'sequence-document-save-command';
 const SOURCE_PATH = '/workspace/sequence.gb';
 
 function sequence(): AnnotatedSequence {
-  return {
+  return testSequenceRecord({
     id: DOCUMENT_ID,
     name: 'sequence',
     sequence: 'ATGC',
-    length: 4,
     circular: true,
-    annotations: [],
-  };
+  });
 }
 
 const annotation: Annotation = {

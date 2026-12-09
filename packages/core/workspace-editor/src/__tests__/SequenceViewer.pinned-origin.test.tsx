@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { testSequenceRecord } from '@waypoint/sequence-utils/test-support';
 import { useState } from 'react';
 import { installNativeWheelSource } from '../../../platform/src/wheel-input.test-helper';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -73,14 +74,11 @@ afterEach(() => {
 });
 
 it('keeps the finite wrapped origin at the top-left during off-center zoom and release', () => {
-  const sequence = {
+  const sequence = testSequenceRecord({
     id: 'pinned-origin',
     name: 'pinned-origin',
     sequence: 'ACGT'.repeat(1000),
-    length: 4000,
-    circular: false,
-    annotations: [],
-  };
+  });
   function Viewer() {
     const [zoom, setZoom] = useState(100);
     return (

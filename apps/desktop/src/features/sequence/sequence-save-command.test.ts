@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { testSequenceRecord } from '@waypoint/sequence-utils/test-support';
 import { useSequenceStore } from './store';
 import type { SequencePersistenceResult } from './persist-sequence-document';
 import {
@@ -26,14 +27,14 @@ vi.mock('../../lib/workflow-telemetry', () => ({
 const document = { documentId: 'private-save-document', sourcePath: '/private/save/sequence.gb' };
 
 function dirtyCapture() {
-  useSequenceStore.getState().setSequence(document.documentId, {
-    id: document.documentId,
-    name: 'private-name',
-    sequence: 'ATGC',
-    length: 4,
-    circular: false,
-    annotations: [],
-  });
+  useSequenceStore.getState().setSequence(
+    document.documentId,
+    testSequenceRecord({
+      id: document.documentId,
+      name: 'private-name',
+      sequence: 'ATGC',
+    })
+  );
   useSequenceStore.getState().dispatchEdit(document.documentId, { type: 'INSERT', text: 'A' });
   const capture = useSequenceStore.getState().captureForSave(document.documentId);
   if (!capture) throw new Error('Expected a dirty capture');

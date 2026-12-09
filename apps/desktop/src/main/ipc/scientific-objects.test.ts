@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { testSequenceRecord } from '@waypoint/sequence-utils/test-support';
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -59,14 +60,13 @@ const sequence = {
   annotations: [],
   fields: {},
 };
-const nativeText = serializeGenBank({
-  id: 'product',
-  name: 'Product',
-  sequence: sequence.bases,
-  length: sequence.bases.length,
-  circular: false,
-  annotations: [],
-});
+const nativeText = serializeGenBank(
+  testSequenceRecord({
+    id: 'product',
+    name: 'Product',
+    sequence: sequence.bases,
+  })
+);
 
 async function fixture() {
   const f = createFileTestDb('scientific-ipc');

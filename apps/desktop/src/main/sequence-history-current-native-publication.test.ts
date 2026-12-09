@@ -1,4 +1,5 @@
 import { createRegisteredProjectAuthority } from './registered-project-authority';
+import { testSequenceRecord } from '@waypoint/sequence-utils/test-support';
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -81,14 +82,13 @@ async function publicationFixture(kind: 'legacy' | 'accepted', fileLocator = fal
   const packageRoot = join(root, packageName),
     paths = sequencePackagePaths(packageRoot, { productFile: 'sequence.gb' });
   const sourcePath = kind === 'accepted' ? paths.productPath : join(root, 'sequence.gb');
-  const original = serializeGenBank({
-    id: documentId,
-    name: packageName,
-    sequence: 'AACC',
-    length: 4,
-    circular: false,
-    annotations: [],
-  });
+  const original = serializeGenBank(
+    testSequenceRecord({
+      id: documentId,
+      name: packageName,
+      sequence: 'AACC',
+    })
+  );
   const workspaceId = Number(
     insertWorkspaceRow(f.db, 'History proof', root, 1, { repo_uuid: 'history-current-proof' })
       .lastInsertRowid

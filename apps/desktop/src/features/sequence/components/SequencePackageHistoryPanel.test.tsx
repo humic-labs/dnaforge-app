@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { testSequenceRecord } from '@waypoint/sequence-utils/test-support';
 import { describe, expect, it, vi } from 'vitest';
 import type { AnnotatedSequence } from '@waypoint/sequence-utils';
 import {
@@ -137,14 +138,11 @@ describe('sequence package History Restore', () => {
   it('shows actual saved DNA changes against the selected version’s parent', async () => {
     const history = historyView();
     history.selectedRevisionId = 'latest';
-    history.selectedParentSequence = {
+    history.selectedParentSequence = testSequenceRecord({
       id: 'package-1',
       name: 'Earlier',
       sequence: 'AACC',
-      length: 4,
-      circular: false,
-      annotations: [],
-    } as AnnotatedSequence;
+    }) as AnnotatedSequence;
     history.selectedSequence = {
       ...history.selectedParentSequence,
       name: 'Latest',
@@ -161,14 +159,11 @@ describe('sequence package History Restore', () => {
     const history = historyView();
     history.selectedRevisionId = 'latest';
     const oldBases = 'A'.repeat(8_000) + 'C' + 'A'.repeat(8_000);
-    history.selectedParentSequence = {
+    history.selectedParentSequence = testSequenceRecord({
       id: 'package-1',
       name: 'Earlier',
       sequence: oldBases,
-      length: oldBases.length,
-      circular: false,
-      annotations: [],
-    } as AnnotatedSequence;
+    }) as AnnotatedSequence;
     history.selectedSequence = {
       ...history.selectedParentSequence,
       sequence: `${oldBases.slice(0, 8_000)}T${oldBases.slice(8_001)}`,

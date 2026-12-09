@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
+import { testSequenceRecord } from '@waypoint/sequence-utils/test-support';
 import { createElement, useMemo, useRef, useState } from 'react';
 import { DEFAULT_EDITOR_CONFIG, type WorkspaceEditorHandle } from '../types';
 import { findORFs } from '@waypoint/sequence-utils';
@@ -63,14 +64,11 @@ it('presents an accepted empty ORF model on the real Canvas path', async () => {
   const onOrfsPresented = vi.fn();
   render(
     <SequenceViewer
-      sequence={{
+      sequence={testSequenceRecord({
         id: 'accepted-empty-orf-model',
         name: 'accepted-empty-orf-model',
         sequence: 'ATGAAATAA',
-        length: 9,
-        circular: false,
-        annotations: [],
-      }}
+      })}
       config={{ charsPerLine: 100 }}
       orfs={[]}
       onOrfsPresented={onOrfsPresented}
@@ -112,14 +110,11 @@ it('keeps a short ORF model presented across controlled fractional zoom replacem
     }
   );
   const bases = 'atg'.repeat(40) + 'taa';
-  const sequence = {
+  const sequence = testSequenceRecord({
     id: 'orf-fractional-zoom',
     name: 'orf-fractional-zoom',
     sequence: bases,
-    length: bases.length,
-    circular: false,
-    annotations: [],
-  };
+  });
   const orfs = findORFs(bases, 100, { geneticCode: 1 });
   expect(orfs).toHaveLength(1);
   const onOrfsPresented = vi.fn();
@@ -172,14 +167,11 @@ it('publishes a changed viewport center while the visible boundary rows stay the
   const onViewportChange = vi.fn();
   const { container } = render(
     <SequenceViewer
-      sequence={{
+      sequence={testSequenceRecord({
         id: 'viewport-publication',
         name: 'viewport-publication',
         sequence: 'ACGT'.repeat(1000),
-        length: 4000,
-        circular: false,
-        annotations: [],
-      }}
+      })}
       config={{ charsPerLine: 100 }}
       onViewportChange={onViewportChange}
     />
@@ -210,14 +202,11 @@ it('publishes a changed viewport center while the visible boundary rows stay the
 
 it('prepares the actual DOM viewport after a layout settle without waiting for a scroll event', async () => {
   vi.stubGlobal('__enableDiag', true);
-  const sequence = {
+  const sequence = testSequenceRecord({
     id: 'viewport-settle',
     name: 'viewport-settle',
     sequence: 'ACGT'.repeat(50_000),
-    length: 200_000,
-    circular: false,
-    annotations: [],
-  };
+  });
   const { container, rerender } = render(
     <SequenceViewer sequence={sequence} config={{ charsPerLine: 100 }} />
   );

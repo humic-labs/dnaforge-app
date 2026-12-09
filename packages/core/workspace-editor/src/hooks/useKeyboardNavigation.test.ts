@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
+import { testSequenceRecord } from '@waypoint/sequence-utils/test-support';
 import { act, render, renderHook } from '@testing-library/react';
 import { createElement, useLayoutEffect } from 'react';
 import { createInitialState } from './useEditorState';
@@ -136,27 +137,13 @@ it('hands the first committed shortcut from a closed viewer to its successor', (
   const source = {
     ...keyboardOwner('source'),
     editable: false,
-    sequence: {
-      id: 'source',
-      name: 'Source',
-      sequence: 'A'.repeat(2686),
-      length: 2686,
-      circular: false,
-      annotations: [],
-    },
+    sequence: testSequenceRecord({ id: 'source', name: 'Source', sequence: 'A'.repeat(2686) }),
     onHighlightedRangeChange: sourceSelection,
   };
   const target = {
     ...keyboardOwner('target'),
     editable: false,
-    sequence: {
-      id: 'target',
-      name: 'Target',
-      sequence: 'C'.repeat(717),
-      length: 717,
-      circular: false,
-      annotations: [],
-    },
+    sequence: testSequenceRecord({ id: 'target', name: 'Target', sequence: 'C'.repeat(717) }),
     onHighlightedRangeChange: targetSelection,
   };
   function Owner({ owner }: { owner: Parameters<typeof useKeyboardNavigation>[0] }) {
