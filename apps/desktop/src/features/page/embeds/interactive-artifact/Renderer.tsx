@@ -92,6 +92,7 @@ export function InteractiveArtifactRenderer({
   const [bridgeStatus, setBridgeStatus] = useState<{
     path: string;
     action: ArtifactBridgeAction['action'];
+    summary?: string;
   } | null>(null);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
 
@@ -110,7 +111,7 @@ export function InteractiveArtifactRenderer({
     : null;
   const activeBridgeStatus =
     resolvedPath && bridgeStatus?.path === resolvedPath
-      ? artifactBridgeStatusLabel(bridgeStatus.action)
+      ? bridgeStatus.summary || artifactBridgeStatusLabel(bridgeStatus.action)
       : null;
 
   useEffect(() => {
@@ -191,13 +192,14 @@ export function InteractiveArtifactRenderer({
               requestId: action.requestId,
               ok: result.ok,
               action: result.action,
+              summary: result.ok ? result.summary : undefined,
               code: result.ok ? undefined : result.code,
             },
             '*'
           );
         } catch {}
         if (result.ok) {
-          setBridgeStatus({ path: resolvedPath, action: result.action });
+          setBridgeStatus({ path: resolvedPath, action: result.action, summary: result.summary });
         }
       });
     };

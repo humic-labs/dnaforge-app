@@ -497,13 +497,14 @@ describe('HtmlViewerTab ', () => {
             requestId: 'req-1',
             ok: true,
             action: 'focus-residue',
+            summary: 'Focused chain A residue 42',
             code: undefined,
           },
           '*'
         )
       );
       expect(screen.getByTestId('html-viewer-bridge-status')).toHaveTextContent(
-        'Focused structure residue'
+        'Focused chain A residue 42'
       );
 
       window.dispatchEvent(

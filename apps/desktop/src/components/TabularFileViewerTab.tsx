@@ -38,6 +38,14 @@ import {
   getFileDocumentClient,
 } from '../features/workspace/file-document-client';
 import { isBrowserOnly } from '../utils/environment';
+import { Button } from './ui/controls';
+import { UI_SEQUENCE_INFO_ROW_CLASS } from './ui/styles';
+import {
+  formatTableBridgeFilterSummary,
+  matchTabularRows,
+  normalizeTableBridgePath,
+  useTableBridgeFilterStore,
+} from '../features/code-execution/table-bridge-store';
 
 const EMPTY_TABLE_DATA: TableData = { cells: [] };
 const TABULAR_TOOLBAR_BUTTON_CLASS = `${INTERACTION_CLASS} h-6 px-2 rounded-[5px] border border-border/60 bg-bg text-[11px] font-medium text-fg-muted leading-none`;
@@ -83,12 +91,26 @@ export function TabularFileViewerTab({
   const [dirty, setDirty] = useState(false);
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [saveError, setSaveError] = useState<string | null>(null);
+  const resolvedFilePath = useMemo(() => resolveFilePathWithFallback(filePath), [filePath]);
+  const bridgeFilter = useTableBridgeFilterStore(
+    (s) =>
+      s.filtersByPath[normalizeTableBridgePath(resolvedFilePath)] ??
+      s.filtersByPath[normalizeTableBridgePath(filePath)] ??
+      null
+  );
+  const clearBridgeFilter = useTableBridgeFilterStore((s) => s.clearFilter);
+  const handleClearBridgeFilter = useCallback(() => {
+    clearBridgeFilter(resolvedFilePath);
+    if (filePath !== resolvedFilePath) {
+      clearBridgeFilter(filePath);
+    }
+  }, [clearBridgeFilter, filePath, resolvedFilePath]);
   const document = useMemo(
     () =>
       isBrowserOnly() || (readOnly && Boolean(sourceFileName))
-        ? new FileDocumentDraft(resolveFilePathWithFallback(filePath))
-        : getFileDocumentClient(resolveFilePathWithFallback(filePath)),
-    [filePath, readOnly, sourceFileName]
+        ? new FileDocumentDraft(resolvedFilePath)
+        : getFileDocumentClient(resolvedFilePath),
+    [resolvedFilePath, readOnly, sourceFileName]
   );
   const session = useFileEditorSession(document, 'table');
   useEffect(() => {
@@ -570,6 +592,36 @@ export function TabularFileViewerTab({
     [firstRowAsHeader, state, tableModel]
   );
 
+  const bridgeFilteredView = useMemo(() => {
+    if (!bridgeFilter) return null;
+    const matched = new Set(
+      matchTabularRows(
+        tableModel.displayCells,
+        firstRowAsHeader ? headerRowValues : [],
+        bridgeFilter
+      )
+    );
+    const activeIndices = tableModel.visibleRowIndices.filter((index) => matched.has(index));
+    const cells = activeIndices
+      .map((index) => tableModel.cells[index])
+      .filter((row): row is Cell[] => Boolean(row));
+    const displayCells = activeIndices
+      .map((index) => tableModel.displayCells[index])
+      .filter((row): row is Cell[] => Boolean(row));
+    return {
+      cells,
+      displayCells,
+      visibleRowIndices: cells.map((_, index) => index),
+    };
+  }, [
+    bridgeFilter,
+    firstRowAsHeader,
+    headerRowValues,
+    tableModel.cells,
+    tableModel.displayCells,
+    tableModel.visibleRowIndices,
+  ]);
+
   if (state.status === 'loading') {
     return (
       <div className="h-full flex items-center justify-center bg-bg">
@@ -639,6 +691,16 @@ export function TabularFileViewerTab({
     headerRowValues.length
   );
   const isEditable = Boolean(delimiterInfo.delimiter) && !table.truncated && !viewReadOnly;
+  const gridEditable = isEditable && !bridgeFilter;
+  const baseGridProps = tableGridProps(tableModel, gridEditable);
+  const gridProps = bridgeFilteredView
+    ? {
+        ...baseGridProps,
+        cells: bridgeFilteredView.cells,
+        displayCells: bridgeFilteredView.displayCells,
+        visibleRowIndices: bridgeFilteredView.visibleRowIndices,
+      }
+    : baseGridProps;
   const canToggleHeaderMode = firstRowAsHeader || tableModel.rows >= 2;
   const columnLabels = firstRowAsHeader ? headerRowValues : undefined;
   const previewDetail = state.slicedPreview
@@ -756,17 +818,46 @@ export function TabularFileViewerTab({
         </div>
       </div>
 
+      {bridgeFilter && bridgeFilteredView && (
+        <div
+          data-testid="tabular-plot-filter-bar"
+          className={`${UI_SEQUENCE_INFO_ROW_CLASS} flex-wrap justify-between gap-y-1 py-1`}
+        >
+          <span className="min-w-0 truncate text-fg">
+            Filtered from plot: {formatTableBridgeFilterSummary(bridgeFilter)} (
+            {bridgeFilteredView.cells.length.toLocaleString()} of {tableModel.rows.toLocaleString()}{' '}
+            {tableModel.rows === 1 ? 'row' : 'rows'})
+          </span>
+          <Button
+            variant="compact-secondary"
+            data-testid="tabular-plot-filter-clear"
+            onClick={handleClearBridgeFilter}
+          >
+            Clear
+          </Button>
+        </div>
+      )}
+
       <div data-testid="tabular-file-grid" className="flex-1 min-h-0 overflow-auto bg-bg">
-        <TableGrid
-          {...tableGridProps(tableModel, isEditable)}
-          onPaste={tableModel.importCSV}
-          columnLabels={columnLabels}
-          showColumnLabels={firstRowAsHeader}
-          onColumnLabelChange={isEditable ? updateColumnLabel : undefined}
-          showFormulaBar={false}
-          showGhostRows={isEditable}
-          showGhostCols={isEditable}
-        />
+        {bridgeFilter && bridgeFilteredView && bridgeFilteredView.cells.length === 0 ? (
+          <div
+            data-testid="tabular-plot-filter-empty"
+            className="p-4 text-center text-sm text-fg-muted"
+          >
+            No rows match the active plot filter.
+          </div>
+        ) : (
+          <TableGrid
+            {...gridProps}
+            onPaste={tableModel.importCSV}
+            columnLabels={columnLabels}
+            showColumnLabels={firstRowAsHeader}
+            onColumnLabelChange={gridEditable ? updateColumnLabel : undefined}
+            showFormulaBar={false}
+            showGhostRows={gridEditable}
+            showGhostCols={gridEditable}
+          />
+        )}
       </div>
     </div>
   );

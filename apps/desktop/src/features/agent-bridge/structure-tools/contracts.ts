@@ -420,6 +420,32 @@ export const molSelectionSchema = z
   .strict()
   .superRefine((input, context) => validateStructureTarget(input, context, false));
 
+export const molResidueColorEntrySchema = z
+  .object({
+    residueNumber: z.number().int().min(1).max(100_000),
+    chain: z
+      .string()
+      .regex(/^[A-Za-z0-9]{1,16}$/)
+      .optional(),
+    color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+  })
+  .strict();
+
+export const molColorResiduesSchema = z
+  .object({
+    ...structureTargetShape,
+    colors: z.array(molResidueColorEntrySchema).min(1).max(5_000),
+  })
+  .strict()
+  .superRefine((input, context) => validateStructureTarget(input, context, true));
+
+export const molClearResidueColorsSchema = z
+  .object({
+    ...structureTargetShape,
+  })
+  .strict()
+  .superRefine((input, context) => validateStructureTarget(input, context, true));
+
 export const molCaptureScreenshotSchema = z
   .object({
     ...structureTargetShape,

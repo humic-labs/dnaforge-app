@@ -1,4 +1,6 @@
 export {
+  handleMolClearResidueColors,
+  handleMolColorResidues,
   handleMolFocus,
   handleMolListStructures,
   handleMolSelectResidues,

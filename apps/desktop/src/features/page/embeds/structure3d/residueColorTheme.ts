@@ -6,7 +6,11 @@ import { MolScriptBuilder as MS } from 'molstar/lib/mol-script/language/builder'
 import { Color } from 'molstar/lib/mol-util/color';
 import { Bundle } from 'molstar/lib/mol-model/structure/structure/element/bundle';
 import { StateTransforms } from 'molstar/lib/mol-plugin-state/transforms';
-import { isQueryPolymerComponentLabel } from './molstar/componentLabels';
+import {
+  isContextPolymerComponentLabel,
+  isFocusPolymerComponentLabel,
+  isQueryPolymerComponentLabel,
+} from './molstar/componentLabels';
 
 type ResidueColorPlugin = {
   managers?: {
@@ -80,6 +84,79 @@ function polymerComponentsOf(structure: { components?: unknown }): PolymerCompon
     const label = (entry as PolymerComponentLike).cell?.obj?.label || '';
     return isQueryPolymerComponentLabel(label);
   });
+}
+
+function overpaintComponentsOf(structure: { components?: unknown }): PolymerComponentLike[] {
+  const allComponents = iterateUnknown(structure.components).filter(
+    (entry): entry is PolymerComponentLike => Boolean(entry) && typeof entry === 'object'
+  );
+  const labeledPolymerComponents = allComponents.filter((entry) => {
+    const label = entry.cell?.obj?.label || '';
+    return (
+      isQueryPolymerComponentLabel(label) ||
+      isContextPolymerComponentLabel(label) ||
+      isFocusPolymerComponentLabel(label)
+    );
+  });
+  if (labeledPolymerComponents.length > 0) return labeledPolymerComponents;
+  return allComponents.filter(
+    (entry) => Array.isArray(entry.representations) && entry.representations.length > 0
+  );
+}
+
+type OverpaintLayerEntry = {
+  bundle: ReturnType<typeof Bundle.fromLoci>;
+  color: ReturnType<typeof Color>;
+  clear: boolean;
+};
+
+async function applyOverpaintLayersToComponents(
+  stateData: ResidueColorPlugin['state']['data'],
+  components: readonly PolymerComponentLike[],
+  overpaintLayers: readonly OverpaintLayerEntry[]
+): Promise<boolean> {
+  let applied = false;
+  for (const component of components) {
+    const representations = component.representations || [];
+    for (const repr of representations) {
+      if (!repr.cell?.transform?.ref) continue;
+
+      try {
+        const update = stateData.build();
+
+        const reprState = stateData.select(repr.cell.transform.ref)[0];
+        if (!reprState) continue;
+
+        const children = stateData.tree.children.get(repr.cell.transform.ref);
+        let overpaintRef: string | null = null;
+        if (children) {
+          for (const childRef of iterateUnknown(children)) {
+            if (typeof childRef !== 'string') continue;
+            const child = stateData.cells.get(childRef);
+            const id = child?.transform?.transformer?.id || '';
+            if (id.includes('overpaint-structure-representation-3d-from-bundle')) {
+              overpaintRef = childRef;
+              break;
+            }
+          }
+        }
+
+        if (overpaintRef) {
+          update.to(overpaintRef).update({ layers: overpaintLayers });
+        } else {
+          update
+            .to(repr.cell.transform.ref)
+            .apply(StateTransforms.Representation.OverpaintStructureRepresentation3DFromBundle, {
+              layers: overpaintLayers,
+            });
+        }
+
+        await update.commit();
+        applied = true;
+      } catch {}
+    }
+  }
+  return applied;
 }
 
 function lerpColor(c1: number, c2: number, t: number): number {
@@ -198,11 +275,7 @@ export async function applyResidueColorLayer(
 
       if (polymerComponents.length === 0) return false;
 
-      const overpaintLayers: {
-        bundle: ReturnType<typeof Bundle.fromLoci>;
-        color: ReturnType<typeof Color>;
-        clear: boolean;
-      }[] = [];
+      const overpaintLayers: OverpaintLayerEntry[] = [];
 
       for (const [colorHex, residueNums] of colorGroups) {
         try {
@@ -229,49 +302,143 @@ export async function applyResidueColorLayer(
 
       if (overpaintLayers.length === 0) return false;
 
-      for (const component of polymerComponents) {
-        const representations = component.representations || [];
-        for (const repr of representations) {
-          if (!repr.cell?.transform?.ref) continue;
-
-          try {
-            const update = stateData.build();
-
-            const reprState = stateData.select(repr.cell.transform.ref)[0];
-            if (!reprState) continue;
-
-            const children = stateData.tree.children.get(repr.cell.transform.ref);
-            let overpaintRef: string | null = null;
-            if (children) {
-              for (const childRef of iterateUnknown(children)) {
-                if (typeof childRef !== 'string') continue;
-                const child = stateData.cells.get(childRef);
-                const id = child?.transform?.transformer?.id || '';
-                if (id.includes('overpaint-structure-representation-3d-from-bundle')) {
-                  overpaintRef = childRef;
-                  break;
-                }
-              }
-            }
-
-            if (overpaintRef) {
-              update.to(overpaintRef).update({ layers: overpaintLayers });
-            } else {
-              update
-                .to(repr.cell.transform.ref)
-                .apply(
-                  StateTransforms.Representation.OverpaintStructureRepresentation3DFromBundle,
-                  { layers: overpaintLayers }
-                );
-            }
-
-            await update.commit();
-          } catch {}
-        }
-      }
+      await applyOverpaintLayersToComponents(stateData, polymerComponents, overpaintLayers);
     }
 
     return true;
+  } catch {
+    return false;
+  }
+}
+
+export interface ExplicitResidueColorEntry {
+  readonly residueNumber: number;
+  readonly chain?: string;
+  readonly color: number;
+}
+
+export interface GroupedResidueColorBatch {
+  readonly chain?: string;
+  readonly color: number;
+  readonly residueNums: readonly number[];
+}
+
+export function groupExplicitResidueColors(
+  entries: readonly ExplicitResidueColorEntry[]
+): GroupedResidueColorBatch[] {
+  const latestByResidue = new Map<string, ExplicitResidueColorEntry>();
+  for (const entry of entries) {
+    if (
+      !Number.isSafeInteger(entry.residueNumber) ||
+      entry.residueNumber < 1 ||
+      !Number.isInteger(entry.color) ||
+      entry.color < 0 ||
+      entry.color > 0xffffff
+    ) {
+      continue;
+    }
+    const chain = entry.chain?.trim() || undefined;
+    latestByResidue.set(`${chain ?? ''}\0${entry.residueNumber}`, {
+      residueNumber: entry.residueNumber,
+      ...(chain ? { chain } : {}),
+      color: entry.color,
+    });
+  }
+
+  const grouped = new Map<string, { chain?: string; color: number; residueNums: number[] }>();
+  for (const entry of latestByResidue.values()) {
+    const key = `${entry.chain ?? ''}\0${entry.color}`;
+    let batch = grouped.get(key);
+    if (!batch) {
+      batch = {
+        ...(entry.chain ? { chain: entry.chain } : {}),
+        color: entry.color,
+        residueNums: [],
+      };
+      grouped.set(key, batch);
+    }
+    batch.residueNums.push(entry.residueNumber);
+  }
+
+  return Array.from(grouped.values());
+}
+
+export async function applyExplicitResidueColors(
+  plugin: unknown,
+  entries: readonly ExplicitResidueColorEntry[]
+): Promise<boolean> {
+  const typed = plugin as ResidueColorPlugin | null | undefined;
+  if (!typed?.managers?.structure?.hierarchy) return false;
+  const stateData = typed.state?.data;
+  if (!stateData) return false;
+
+  const batches = groupExplicitResidueColors(entries);
+  if (batches.length === 0) return false;
+
+  try {
+    const structures = typed.managers.structure.hierarchy.current?.structures;
+    if (!structures || structures.length === 0) return false;
+
+    let appliedAny = false;
+
+    for (const structure of structures) {
+      if (!structure.cell?.obj?.data) continue;
+
+      const structureData = structure.cell.obj.data;
+      const targetComponents = overpaintComponentsOf(structure);
+      if (targetComponents.length === 0) continue;
+
+      const overpaintLayers: OverpaintLayerEntry[] = [];
+
+      for (const batch of batches) {
+        try {
+          const residueTest = MS.core.set.has([
+            MS.set(...batch.residueNums),
+            MS.struct.atomProperty.macromolecular.label_seq_id(),
+          ]);
+          const expression = batch.chain
+            ? MS.struct.generator.atomGroups({
+                'chain-test': MS.core.logic.or([
+                  MS.core.rel.eq([
+                    MS.struct.atomProperty.macromolecular.label_asym_id(),
+                    batch.chain,
+                  ]),
+                  MS.core.rel.eq([
+                    MS.struct.atomProperty.macromolecular.auth_asym_id(),
+                    batch.chain,
+                  ]),
+                ]),
+                'residue-test': residueTest,
+              })
+            : MS.struct.generator.atomGroups({
+                'residue-test': residueTest,
+              });
+
+          const selection = Script.getStructureSelection(expression, structureData as Structure);
+          const loci = StructureSelection.toLociWithSourceUnits(selection);
+
+          if (loci.elements && loci.elements.length > 0) {
+            const bundle = Bundle.fromLoci(loci);
+            overpaintLayers.push({
+              bundle,
+              color: Color(batch.color),
+              clear: false,
+            });
+          }
+        } catch {}
+      }
+
+      if (overpaintLayers.length === 0) continue;
+
+      const applied = await applyOverpaintLayersToComponents(
+        stateData,
+        targetComponents,
+        overpaintLayers
+      );
+      if (applied) appliedAny = true;
+    }
+
+    return appliedAny;
   } catch {
     return false;
   }
@@ -288,7 +455,7 @@ export async function clearResidueColorLayer(plugin: unknown): Promise<void> {
     if (!structures || structures.length === 0) return;
 
     for (const structure of structures) {
-      const polymerComponents = polymerComponentsOf(structure);
+      const polymerComponents = overpaintComponentsOf(structure);
 
       if (polymerComponents.length === 0) continue;
 

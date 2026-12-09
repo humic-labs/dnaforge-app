@@ -11,6 +11,7 @@ import { describe, it, expect, vi, beforeEach, beforeAll, onTestFinished } from 
 import { act, render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import { TabularFileViewerTab } from './TabularFileViewerTab';
+import { useTableBridgeFilterStore } from '../features/code-execution/table-bridge-store';
 
 const mocks = vi.hoisted(() => ({
   stat: vi.fn(),
@@ -88,6 +89,7 @@ describe('TabularFileViewerTab', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.stubGlobal('crypto', webcrypto);
+    useTableBridgeFilterStore.getState().clearAll();
   });
 
   it('renders a quoted CSV in the shared editable table grid', async () => {
@@ -447,5 +449,43 @@ describe('TabularFileViewerTab', () => {
     });
     expect(screen.queryByText('Failed to open table')).not.toBeInTheDocument();
     expect(screen.queryByText(/ENOENT|no such file/i)).not.toBeInTheDocument();
+  });
+
+  it('filters displayed rows from table-bridge-store, locks editing while filtered, and restores editable rows on Clear', async () => {
+    mockFile('sample,condition,notes\nA1,control,"alpha, beta"\nA2,treated,"line two"\n');
+
+    render(<TabularFileViewerTab filePath="/ws/quoted-samples.csv" />);
+
+    expect(await screen.findByTestId('tabular-file-viewer')).toBeInTheDocument();
+    expect(screen.queryByTestId('tabular-plot-filter-bar')).not.toBeInTheDocument();
+
+    act(() => {
+      useTableBridgeFilterStore.getState().setFilter('/ws/quoted-samples.csv', {
+        filterColumn: 'condition',
+        values: ['treated'],
+        label: 'Treated hits',
+      });
+    });
+
+    expect(screen.getByTestId('tabular-plot-filter-bar')).toHaveTextContent(
+      'Filtered from plot: Treated hits (1 of 2 rows)'
+    );
+    expect(screen.getByText('treated')).toBeInTheDocument();
+    expect(screen.queryByText('control')).not.toBeInTheDocument();
+
+    fireEvent.doubleClick(screen.getByText('treated'));
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('tabular-plot-filter-clear'));
+
+    expect(screen.queryByTestId('tabular-plot-filter-bar')).not.toBeInTheDocument();
+    expect(screen.getByText('control')).toBeInTheDocument();
+    expect(screen.getByText('treated')).toBeInTheDocument();
+    expect(screen.queryByText('unsaved')).not.toBeInTheDocument();
+
+    await editCell('control', 'restored-edit');
+    await waitFor(() => {
+      expect(screen.getByText('restored-edit')).toBeInTheDocument();
+    });
   });
 });

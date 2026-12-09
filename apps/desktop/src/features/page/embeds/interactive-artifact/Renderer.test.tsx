@@ -255,13 +255,14 @@ describe('InteractiveArtifactRenderer', () => {
           requestId: 'embed-req-1',
           ok: true,
           action: 'focus-residue',
+          summary: 'Focused chain A residue 55',
           code: undefined,
         },
         '*'
       )
     );
     expect(screen.getByTestId('interactive-artifact-embed-bridge-status')).toHaveTextContent(
-      'Focused structure residue'
+      'Focused chain A residue 55'
     );
   });
 

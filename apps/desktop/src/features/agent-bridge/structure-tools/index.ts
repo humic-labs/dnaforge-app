@@ -2,6 +2,8 @@ export { lociForSelection } from './interaction-context';
 export {
   MOLSTAR_MCP_REPRESENTATION_RECIPE_IDS,
   molCaptureScreenshotSchema,
+  molClearResidueColorsSchema,
+  molColorResiduesSchema,
   molGetStateSchema,
   molListStructuresSchema,
   molOpenDrawerSchema,
@@ -38,6 +40,8 @@ export {
   handleMolSetColor,
   handleMolSetSideChains,
   handleMolSelectResidues,
+  handleMolColorResidues,
+  handleMolClearResidueColors,
   handleMolFocus,
   handleMolCaptureScreenshot,
 } from './viewer-tools';

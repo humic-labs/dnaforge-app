@@ -90,9 +90,12 @@ export function HtmlViewerTab({ filePath }: HtmlViewerTabProps) {
   const [bridgeStatus, setBridgeStatus] = useState<{
     filePath: string;
     action: ArtifactBridgeAction['action'];
+    summary?: string;
   } | null>(null);
   const activeBridgeStatus =
-    bridgeStatus?.filePath === filePath ? artifactBridgeStatusLabel(bridgeStatus.action) : null;
+    bridgeStatus?.filePath === filePath
+      ? bridgeStatus.summary || artifactBridgeStatusLabel(bridgeStatus.action)
+      : null;
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const mountedRef = useRef(true);
   const activeFilePathRef = useRef(filePath);
@@ -129,13 +132,14 @@ export function HtmlViewerTab({ filePath }: HtmlViewerTabProps) {
               requestId: action.requestId,
               ok: result.ok,
               action: result.action,
+              summary: result.ok ? result.summary : undefined,
               code: result.ok ? undefined : result.code,
             },
             '*'
           );
         } catch {}
         if (result.ok) {
-          setBridgeStatus({ filePath, action: result.action });
+          setBridgeStatus({ filePath, action: result.action, summary: result.summary });
         }
       });
     };

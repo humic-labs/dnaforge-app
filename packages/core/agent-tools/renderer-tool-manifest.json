@@ -24146,7 +24146,7 @@
                 "properties": {
                   "kind": { "type": "string", "const": "annotation" },
                   "identifierColumn": { "type": "string", "minLength": 1, "maxLength": 512 },
-                  "identifierField": { "type": "string", "enum": ["id", "locus_tag", "ID"] }
+                  "identifierField": { "type": "string", "pattern": "^[A-Za-z0-9_.:-]{1,128}$" }
                 },
                 "required": ["kind", "identifierColumn", "identifierField"],
                 "additionalProperties": false
@@ -24159,6 +24159,7 @@
             "minItems": 1,
             "maxItems": 32
           },
+          "valueKind": { "type": "string", "enum": ["numeric", "categorical"] },
           "label": { "type": "string", "minLength": 1, "maxLength": 512 },
           "unit": { "type": "string", "minLength": 1, "maxLength": 128 },
           "unresolvedPolicy": { "type": "string", "enum": ["reject", "exclude"] },
@@ -24177,28 +24178,73 @@
                   "colorScale": {
                     "anyOf": [
                       {
-                        "type": "object",
-                        "properties": {
-                          "kind": { "type": "string", "const": "continuous" },
-                          "domain": {
-                            "type": "array",
-                            "minItems": 2,
-                            "maxItems": 2,
-                            "items": true,
-                            "prefixItems": [{ "type": "number" }, { "type": "number" }]
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "kind": { "type": "string", "const": "continuous" },
+                              "domain": {
+                                "type": "array",
+                                "minItems": 2,
+                                "maxItems": 2,
+                                "items": true,
+                                "prefixItems": [{ "type": "number" }, { "type": "number" }]
+                              },
+                              "colors": {
+                                "type": "array",
+                                "items": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+                                "minItems": 2,
+                                "maxItems": 32
+                              },
+                              "missingColor": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+                              "transform": { "type": "string", "enum": ["linear", "log10"] },
+                              "quantization": { "type": "integer", "minimum": 1, "maximum": 256 }
+                            },
+                            "required": ["kind", "domain", "colors", "missingColor", "transform"],
+                            "additionalProperties": false
                           },
-                          "colors": {
-                            "type": "array",
-                            "items": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
-                            "minItems": 2,
-                            "maxItems": 32
+                          {
+                            "type": "object",
+                            "properties": {
+                              "kind": { "type": "string", "const": "diverging" },
+                              "domain": {
+                                "type": "array",
+                                "minItems": 2,
+                                "maxItems": 2,
+                                "items": true,
+                                "prefixItems": [{ "type": "number" }, { "type": "number" }]
+                              },
+                              "midpoint": { "type": "number" },
+                              "colors": {
+                                "type": "array",
+                                "items": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+                                "minItems": 3,
+                                "maxItems": 32
+                              },
+                              "missingColor": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+                              "quantization": { "type": "integer", "minimum": 1, "maximum": 256 }
+                            },
+                            "required": ["kind", "domain", "midpoint", "colors", "missingColor"],
+                            "additionalProperties": false
                           },
-                          "missingColor": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
-                          "transform": { "type": "string", "enum": ["linear", "log10"] },
-                          "quantization": { "type": "integer", "minimum": 1, "maximum": 256 }
-                        },
-                        "required": ["kind", "domain", "colors", "missingColor", "transform"],
-                        "additionalProperties": false
+                          {
+                            "type": "object",
+                            "properties": {
+                              "kind": { "type": "string", "const": "categorical" },
+                              "colors": {
+                                "type": "object",
+                                "additionalProperties": {
+                                  "type": "string",
+                                  "pattern": "^#[0-9a-fA-F]{6}$"
+                                },
+                                "propertyNames": { "minLength": 1, "maxLength": 128 }
+                              },
+                              "missingColor": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" }
+                            },
+                            "required": ["kind", "colors", "missingColor"],
+                            "additionalProperties": false
+                          }
+                        ]
                       },
                       {
                         "type": "object",
@@ -24220,6 +24266,28 @@
                           }
                         },
                         "required": ["kind", "domain", "missingColor", "transform", "paletteId"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": { "type": "string", "const": "diverging" },
+                          "domain": {
+                            "type": "array",
+                            "minItems": 2,
+                            "maxItems": 2,
+                            "items": true,
+                            "prefixItems": [{ "type": "number" }, { "type": "number" }]
+                          },
+                          "midpoint": { "type": "number" },
+                          "missingColor": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+                          "quantization": { "type": "integer", "minimum": 1, "maximum": 256 },
+                          "paletteId": {
+                            "type": "string",
+                            "enum": ["ocean", "viridis", "cividis", "balance"]
+                          }
+                        },
+                        "required": ["kind", "domain", "midpoint", "missingColor", "paletteId"],
                         "additionalProperties": false
                       }
                     ]

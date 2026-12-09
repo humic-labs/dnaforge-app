@@ -34,6 +34,8 @@ import {
 import { attrsPatchFromStructureViewCommand } from '../../page/embeds/structure3d/utils/structureViewCommands';
 import {
   molCaptureScreenshotSchema,
+  molClearResidueColorsSchema,
+  molColorResiduesSchema,
   molGetStateSchema,
   molListStructuresSchema,
   molOpenDrawerSchema,
@@ -43,7 +45,12 @@ import {
   molSetRepresentationSchema,
   molSetSideChainsSchema,
   structureTargetRef,
+  type StructureTargetInput,
 } from './contracts';
+import {
+  applyExplicitResidueColors,
+  clearResidueColorLayer,
+} from '../../page/public/embeds/structure3d/residueColorTheme';
 import { toolSuccess, type ToolFailure } from '../tool-result';
 import { representedSelectionCoverage } from './representedSelectionCoverage';
 import {
@@ -530,6 +537,75 @@ async function executeMolSelectResidues(args: unknown) {
   }
 }
 
+async function resolveOptionalStructureTargetId(input: StructureTargetInput): Promise<string> {
+  const explicit = structureTargetRef(input);
+  if (explicit) return explicit;
+  const structures = await listRegisteredStructures();
+  const target = structures.find((entry) => entry.viewerStatus === 'active') ?? structures[0];
+  if (!target?.structureViewId) {
+    throwStructureError('VIEWER_NOT_FOUND', 'No open structure view is available.', {});
+  }
+  return target.structureViewId;
+}
+
+async function executeMolColorResidues(args: unknown) {
+  const input = molColorResiduesSchema.parse(args);
+  const viewerId = await resolveOptionalStructureTargetId(input);
+  const found = findRegisteredStructure(viewerId);
+  if (!found) {
+    throwStructureError('VIEWER_NOT_FOUND', `No registered structure with id ${viewerId}.`, {
+      viewerId,
+    });
+  }
+  const entries = input.colors.map((entry) => ({
+    residueNumber: entry.residueNumber,
+    ...(entry.chain !== undefined ? { chain: entry.chain } : {}),
+    color: Number.parseInt(entry.color.slice(1), 16),
+  }));
+  try {
+    return await withSceneTarget(
+      viewerId,
+      async (active) => {
+        const applied = await applyExplicitResidueColors(active.plugin, entries);
+        if (!applied) {
+          throwStructureError(
+            'EMPTY_SELECTION',
+            'No matching residues could be colored in the structure.',
+            { viewerId, count: entries.length }
+          );
+        }
+        return toolSuccess({ viewerId, coloredCount: entries.length });
+      },
+      { waitForViewReady: true }
+    );
+  } catch (error) {
+    rethrowActiveViewerError(error, found.viewerId);
+  }
+}
+
+async function executeMolClearResidueColors(args: unknown = {}) {
+  const input = molClearResidueColorsSchema.parse(args);
+  const viewerId = await resolveOptionalStructureTargetId(input);
+  const found = findRegisteredStructure(viewerId);
+  if (!found) {
+    throwStructureError('VIEWER_NOT_FOUND', `No registered structure with id ${viewerId}.`, {
+      viewerId,
+    });
+  }
+  try {
+    return await withSceneTarget(
+      viewerId,
+      async (active) => {
+        await clearResidueColorLayer(active.plugin);
+        return toolSuccess({ viewerId, cleared: true });
+      },
+      { waitForViewReady: true }
+    );
+  } catch (error) {
+    rethrowActiveViewerError(error, found.viewerId);
+  }
+}
+
 async function executeMolFocus(args: unknown) {
   const input = molSelectionSchema.parse(args);
   const viewerId = structureTargetRef(input)!;
@@ -685,6 +761,14 @@ export const handleMolSetSideChains = wrapStructureOperation(executeMolSetSideCh
   mutating: true,
 });
 export const handleMolSelectResidues = wrapStructureOperation(executeMolSelectResidues, {
+  mutating: true,
+  retainTarget: true,
+});
+export const handleMolColorResidues = wrapStructureOperation(executeMolColorResidues, {
+  mutating: true,
+  retainTarget: true,
+});
+export const handleMolClearResidueColors = wrapStructureOperation(executeMolClearResidueColors, {
   mutating: true,
   retainTarget: true,
 });
