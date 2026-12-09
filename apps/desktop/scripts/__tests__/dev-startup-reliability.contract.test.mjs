@@ -203,7 +203,7 @@ async function launch(t, { state = {}, timeoutMs = 1200, warm = false } = {}) {
   const shim = put(
     f.repoRoot,
     'bin/pnpm',
-    readFileSync(join(scriptsSource, '__tests__/fixtures/dev-launch-child.cjs'))
+    `#!/usr/bin/env node\nrequire(${JSON.stringify(require.resolve('./fixtures/dev-launch-child.cjs'))});\n`
   );
   chmodSync(shim, 0o755);
   if (warm) {
