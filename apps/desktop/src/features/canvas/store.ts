@@ -189,6 +189,47 @@ export function isLegacyChatConversationId(conversationId: string): boolean {
   return LEGACY_CHAT_CONVERSATION_IDS.has(conversationId);
 }
 
+type ChatTabLocation = { panelId: string; tabId: string; tab: Tab };
+
+function* firstChatInEachPanel(
+  state: CanvasState,
+  panelIds: Iterable<string>
+): Generator<ChatTabLocation, undefined> {
+  for (const panelId of panelIds) {
+    const tab = state.panels[panelId]?.tabs.find((entry) => entry.type === 'chat');
+    if (tab) yield { panelId, tabId: tab.id, tab };
+  }
+}
+
+function activateChat(
+  state: CanvasActions,
+  { panelId, tabId }: { panelId: string; tabId: string },
+  conversationId: string,
+  isNew = false
+) {
+  state.focusPanel(panelId);
+  state.setActiveTab(panelId, tabId);
+  return { tabId, conversationId, isNew };
+}
+
+function changeConversation(
+  state: CanvasActions,
+  { panelId, tabId }: { panelId: string; tabId: string },
+  conversationId: string,
+  label?: string
+) {
+  state.retargetTab(
+    panelId,
+    tabId,
+    { type: 'chat', entityId: conversationId },
+    { label: label || 'New Chat' }
+  );
+}
+
+function createChat(state: CanvasActions, panelId: string, conversationId: string) {
+  return state.openTab(panelId, { type: 'chat', entityId: conversationId, label: 'New Chat' });
+}
+
 function promoteOpenTab(
   getState: () => {
     findTab: (type: TabType, entityId: string) => { panelId: string; tabId: string } | null;
@@ -2138,92 +2179,39 @@ export const useCanvasStore = create<CanvasState & CanvasActions>()(
       openChatTab: (conversationId?: string) => {
         const state = get();
         const convId = conversationId || generateId();
-
         if (conversationId) {
-          const existing = state.findTab('chat', conversationId);
-          if (existing) {
-            state.focusPanel(existing.panelId);
-            state.setActiveTab(existing.panelId, existing.tabId);
-            return { tabId: existing.tabId, conversationId, isNew: false };
-          }
+          const exact = state.findTab('chat', conversationId);
+          if (exact) return activateChat(state, exact, conversationId);
         } else {
-          let legacyChatTab: { panelId: string; tabId: string; label: string } | null = null;
-
-          for (const [panelId, panel] of Object.entries(state.panels)) {
-            const chatTab = panel.tabs.find((t) => t.type === 'chat');
-            if (chatTab) {
-              if (isLegacyChatConversationId(chatTab.entityId)) {
-                legacyChatTab ??= { panelId, tabId: chatTab.id, label: chatTab.label };
-                continue;
-              }
-              state.focusPanel(panelId);
-              state.setActiveTab(panelId, chatTab.id);
-              return { tabId: chatTab.id, conversationId: chatTab.entityId, isNew: false };
-            }
+          let legacy: ChatTabLocation | undefined;
+          for (const found of firstChatInEachPanel(state, Object.keys(state.panels))) {
+            if (!isLegacyChatConversationId(found.tab.entityId))
+              return activateChat(state, found, found.tab.entityId);
+            legacy ??= found;
           }
-
-          if (legacyChatTab) {
-            state.retargetTab(
-              legacyChatTab.panelId,
-              legacyChatTab.tabId,
-              { type: 'chat', entityId: convId },
-              {
-                label: legacyChatTab.label || 'New Chat',
-              }
-            );
-            state.focusPanel(legacyChatTab.panelId);
-            state.setActiveTab(legacyChatTab.panelId, legacyChatTab.tabId);
-            return { tabId: legacyChatTab.tabId, conversationId: convId, isNew: true };
+          if (legacy) {
+            changeConversation(state, legacy, convId, legacy.tab.label);
+            return activateChat(state, legacy, convId, true);
           }
         }
-
-        const panelIds = collectPanelIds(state.layout);
-        const targetPanelId = panelIds[0] || DEFAULT_PANEL_ID;
-
-        const tabId = state.openTab(targetPanelId, {
-          type: 'chat',
-          entityId: convId,
-          label: 'New Chat',
-        });
-
-        state.focusPanel(targetPanelId);
-
+        const panelId = collectPanelIds(state.layout)[0] || DEFAULT_PANEL_ID;
+        const tabId = createChat(state, panelId, convId);
+        state.focusPanel(panelId);
         return { tabId, conversationId: convId, isNew: true };
       },
 
       retargetChatTab: (conversationId: string) => {
         const state = get();
+        const exact = state.findTab('chat', conversationId);
+        if (exact) return activateChat(state, exact, conversationId);
 
-        const existing = state.findTab('chat', conversationId);
-        if (existing) {
-          state.focusPanel(existing.panelId);
-          state.setActiveTab(existing.panelId, existing.tabId);
-          return { tabId: existing.tabId, conversationId, isNew: false };
-        }
-
-        const focusedId = state.focusedPanelId;
-        const orderedPanelIds = [
-          ...(focusedId && state.panels[focusedId] ? [focusedId] : []),
-          ...Object.keys(state.panels).filter((id) => id !== focusedId),
-        ];
-        for (const panelId of orderedPanelIds) {
-          const chatTab = state.panels[panelId]?.tabs.find((t) => t.type === 'chat');
-          if (chatTab) {
-            state.retargetTab(
-              panelId,
-              chatTab.id,
-              { type: 'chat', entityId: conversationId },
-              {
-                label: chatTab.label || 'New Chat',
-              }
-            );
-            state.focusPanel(panelId);
-            state.setActiveTab(panelId, chatTab.id);
-            return { tabId: chatTab.id, conversationId, isNew: false };
-          }
-        }
-
-        return state.openChatTab(conversationId);
+        const focused = state.focusedPanelId;
+        const panelIds = Object.keys(state.panels).filter((id) => id !== focused);
+        if (focused && state.panels[focused]) panelIds.unshift(focused);
+        const found = firstChatInEachPanel(state, panelIds).next().value;
+        if (!found) return state.openChatTab(conversationId);
+        changeConversation(state, found, conversationId, found.tab.label);
+        return activateChat(state, found, conversationId);
       },
 
       retargetChatTabOpposite: (sourcePanelId: string | undefined, conversationId: string) => {
@@ -2238,59 +2226,27 @@ export const useCanvasStore = create<CanvasState & CanvasActions>()(
           DEFAULT_PANEL_ID;
         const { targetPanelId } = beforePlacement.agentContentPlacement(resolvedSourcePanelId);
 
-        let state = get();
-        const exact = state.findTab('chat', conversationId);
-        const targetChat = state.panels[targetPanelId]?.tabs.find((tab) => tab.type === 'chat');
-        const orderedPanelIds = collectPanelIds(state.layout);
-        const anyChat = orderedPanelIds.flatMap((panelId) =>
-          (state.panels[panelId]?.tabs ?? [])
-            .filter((tab) => tab.type === 'chat')
-            .map((tab) => ({ panelId, tabId: tab.id }))
-        )[0];
+        const state = get();
         const reusable =
-          exact ??
-          (targetChat ? { panelId: targetPanelId, tabId: targetChat.id } : null) ??
-          anyChat ??
-          null;
+          state.findTab('chat', conversationId) ??
+          firstChatInEachPanel(state, [targetPanelId, ...collectPanelIds(state.layout)]).next()
+            .value;
 
         let tabId: string;
-        let isNew = false;
         if (reusable) {
-          const reusableTab = state.panels[reusable.panelId]?.tabs.find(
-            (tab) => tab.id === reusable.tabId
-          );
-          if (reusableTab?.entityId !== conversationId) {
-            state.retargetTab(
-              reusable.panelId,
-              reusable.tabId,
-              { type: 'chat', entityId: conversationId },
-              {
-                label: reusableTab?.label || 'New Chat',
-              }
-            );
-          }
-          if (reusable.panelId !== targetPanelId) {
-            state.moveTab(reusable.panelId, targetPanelId, reusable.tabId);
-          }
           tabId = reusable.tabId;
+          const tab = state.panels[reusable.panelId]?.tabs.find((entry) => entry.id === tabId);
+          if (tab?.entityId !== conversationId)
+            changeConversation(state, reusable, conversationId, tab?.label);
+          if (reusable.panelId !== targetPanelId)
+            state.moveTab(reusable.panelId, targetPanelId, tabId);
         } else {
-          tabId = state.openTab(targetPanelId, {
-            type: 'chat',
-            entityId: conversationId,
-            label: 'New Chat',
-          });
-          isNew = true;
+          tabId = createChat(state, targetPanelId, conversationId);
         }
-
-        state = get();
-        state.focusPanel(targetPanelId);
-        state.setActiveTab(targetPanelId, tabId);
-        return {
-          tabId,
-          panelId: targetPanelId,
-          conversationId,
-          isNew,
-        };
+        const placed = get();
+        placed.focusPanel(targetPanelId);
+        placed.setActiveTab(targetPanelId, tabId);
+        return { tabId, panelId: targetPanelId, conversationId, isNew: !reusable };
       },
 
       reset: () => {
