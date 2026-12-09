@@ -37,7 +37,7 @@ import {
 } from './workspace-git';
 import {
   collectPlasmidPackageGitFiles,
-  convertWorkspaceTreeContents,
+  convertTreeToPlasmidPackages,
 } from './workspace-git/convert-tree-to-packages';
 import { MANAGED_WORKSPACE_MARKER } from '../shared/workspace-git-types';
 import { hashWorkspaceSyncFileOnDisk } from './workspace-sync-blob-cache';
@@ -1612,7 +1612,7 @@ function recordAppliedRemoteVersion(
 
 async function prepareRemoteBundle(root: string, bundle: WorkspaceSyncBundle) {
   await writeWorkspaceSyncBundleFiles(root, bundle);
-  const conversion = await convertWorkspaceTreeContents(root);
+  const conversion = await convertTreeToPlasmidPackages(root, { collectRequiredGitFiles: false });
   if (conversion.failures.length > 0) {
     throw new Error(
       `Remote workspace package conversion failed: ${conversion.failures
