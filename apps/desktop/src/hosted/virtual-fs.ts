@@ -66,8 +66,10 @@ export function createHostedVirtualFs(
   const pendingFiles = new Map<string, PendingFile>();
   const watchedFiles = new Map<string, string>();
   let unsubscribeSnapshot: (() => void) | null = null;
-  const mutationDepths = new Map<string, number>();
-  const mutationLeases = new Map<string, string>();
+  const mutationLeases = new Map<
+    string | symbol,
+    { accountId: string; finishing?: Promise<void> }
+  >();
   const stagedBases = new Map<string, string>();
   const inactivePeeks = new Map<string, Promise<WorkspaceSessionSnapshot>>();
   let flushTail: Promise<void> = Promise.resolve();
@@ -144,8 +146,24 @@ export function createHostedVirtualFs(
     return accountId;
   }
 
-  function mutationDepth(accountId: string): number {
-    return mutationDepths.get(accountId) ?? 0;
+  function hasOpenMutation(accountId: string) {
+    for (const lease of mutationLeases.values()) {
+      if (lease.accountId === accountId && !lease.finishing) return true;
+    }
+    return false;
+  }
+
+  function ownedMutation(accountId: string, token: string | undefined, action: 'abort' | 'finish') {
+    const key =
+      token ??
+      [...mutationLeases]
+        .reverse()
+        .find(([key, lease]) => typeof key === 'string' && lease.accountId === accountId)?.[0];
+    const lease = key && mutationLeases.get(key);
+    if (!key || !lease || lease.accountId !== accountId) {
+      throw new Error(`The signed-in account changed before the staged mutation could ${action}.`);
+    }
+    return { key, lease };
   }
 
   function snapshotFingerprint(files: readonly WorkspaceSessionFile[]): string {
@@ -536,7 +554,7 @@ export function createHostedVirtualFs(
     }
     const accountId = expectedAccountId ?? (await captureActor());
     const immutableBytes = bytes.slice();
-    const batching = mutationDepth(accountId) > 0;
+    const batching = hasOpenMutation(accountId);
     if (batching) await ensureWorkspace(parsed.workspaceId, accountId);
     const snapshot = batching
       ? controller.getState().snapshot
@@ -576,7 +594,7 @@ export function createHostedVirtualFs(
   }
 
   function assertNoPendingMutation(accountId: string) {
-    if (mutationDepth(accountId) > 0 || pendingFor(accountId))
+    if (hasOpenMutation(accountId) || pendingFor(accountId))
       throw new Error('Finish the pending project mutation before changing this file.');
   }
 
@@ -742,10 +760,9 @@ export function createHostedVirtualFs(
       throw new HostedCapabilityError(`fs.rename:${newPath}`);
     }
     const originalFiles = snapshotFingerprint(files);
-    const ownMutation = mutationDepth(accountId) === 0;
-    if (ownMutation) mutationDepths.set(accountId, 1);
+    const localLease = hasOpenMutation(accountId) ? undefined : Symbol();
+    if (localLease) mutationLeases.set(localLease, { accountId });
     const checkpoint = stagedCheckpoint(accountId, from.workspaceId);
-    let staged = false;
     try {
       const sourceBytes = new Map<string, Uint8Array>();
       for (const source of sources) {
@@ -787,16 +804,13 @@ export function createHostedVirtualFs(
           accountId
         );
       }
-      staged = true;
     } catch (error) {
       checkpoint.rollback();
       throw error;
     } finally {
-      if (ownMutation) {
-        mutationDepths.set(accountId, Math.max(0, mutationDepth(accountId) - 1));
-      }
+      if (localLease) mutationLeases.delete(localLease);
     }
-    if (ownMutation && staged && mutationDepth(accountId) === 0) {
+    if (localLease && !hasOpenMutation(accountId)) {
       try {
         await flushPending(accountId);
       } catch (error) {
@@ -814,7 +828,7 @@ export function createHostedVirtualFs(
 
   async function flushCurrentPending(accountId: string): Promise<void> {
     assertActor(accountId);
-    if (mutationDepth(accountId) > 0) return;
+    if (hasOpenMutation(accountId)) return;
     const changes = [...pendingFiles.values()].filter((entry) => entry.accountId === accountId);
     const writes = changes.filter(isWrite);
     const deletes = changes.filter((entry) => !isWrite(entry));
@@ -921,7 +935,7 @@ export function createHostedVirtualFs(
       checkpoint.remember(key);
       stageDeletion(accountId, parsed.workspaceId, source.path);
     }
-    if (mutationDepth(accountId) === 0) {
+    if (!hasOpenMutation(accountId)) {
       try {
         await flushPending(accountId);
       } catch (error) {
@@ -949,7 +963,7 @@ export function createHostedVirtualFs(
       ) {
         throw new Error('Sequence metadata revision request is invalid.');
       }
-      if (mutationDepth(accountId) > 0)
+      if (hasOpenMutation(accountId))
         throw new Error('Finish the pending project mutation before editing metadata.');
       await flushCurrentPending(accountId);
       await ensureWorkspace(root.workspaceId, accountId);
@@ -1142,7 +1156,7 @@ export function createHostedVirtualFs(
       .toLowerCase();
     const accountId = await captureActor();
     assertActor(accountId);
-    if (input.mutationToken && mutationLeases.get(input.mutationToken) !== accountId) {
+    if (input.mutationToken && mutationLeases.get(input.mutationToken)?.accountId !== accountId) {
       throw new Error('The signed-in account changed before the staged mutation could finish.');
     }
 
@@ -1204,7 +1218,7 @@ export function createHostedVirtualFs(
       }
     }
 
-    if (mutationDepth(accountId) === 0) {
+    if (!hasOpenMutation(accountId)) {
       await withAtomicFileMutation(input.path, ({ accountId: actor, relativePath, base }) =>
         publish(actor, relativePath, base.files, base)
       );
@@ -1296,17 +1310,11 @@ export function createHostedVirtualFs(
     ) => writeWorkspaceFile({ kind: 'binary', input }),
     abortWorkspaceMutation: async (token?: string) => {
       const accountId = await captureActor();
-      const ownedToken =
-        token ??
-        [...mutationLeases.entries()].reverse().find(([, owner]) => owner === accountId)?.[0];
-      if (!ownedToken || mutationLeases.get(ownedToken) !== accountId) {
-        throw new Error('The signed-in account changed before the staged mutation could abort.');
-      }
+      const { key, lease } = ownedMutation(accountId, token, 'abort');
+      if (lease.finishing) throw new Error('The project mutation is already finishing.');
       assertActor(accountId);
-      mutationLeases.delete(ownedToken);
-      const nextDepth = Math.max(0, mutationDepth(accountId) - 1);
-      mutationDepths.set(accountId, nextDepth);
-      if (nextDepth === 0) {
+      mutationLeases.delete(key);
+      if (!hasOpenMutation(accountId)) {
         for (const [key, entry] of pendingFiles) {
           if (entry.accountId === accountId) pendingFiles.delete(key);
         }
@@ -1323,31 +1331,27 @@ export function createHostedVirtualFs(
     beginWorkspaceMutation: async (_workspaceRoot?: string, parentToken?: string) => {
       const accountId = await captureActor();
       assertActor(accountId);
-      if (parentToken && mutationLeases.get(parentToken) !== accountId) {
+      if (parentToken && mutationLeases.get(parentToken)?.accountId !== accountId) {
         throw new Error('The signed-in account changed before the nested mutation.');
       }
       const token = `hosted-workspace-mutation:${crypto.randomUUID()}`;
-      mutationLeases.set(token, accountId);
-      mutationDepths.set(accountId, mutationDepth(accountId) + 1);
+      mutationLeases.set(token, { accountId });
       return token;
     },
     endWorkspaceMutation: async (token?: string) => {
       const accountId = await captureActor();
-      const ownedToken =
-        token ??
-        [...mutationLeases.entries()].reverse().find(([, owner]) => owner === accountId)?.[0];
-      if (!ownedToken || mutationLeases.get(ownedToken) !== accountId) {
-        throw new Error('The signed-in account changed before the staged mutation could finish.');
-      }
+      const { key, lease } = ownedMutation(accountId, token, 'finish');
       assertActor(accountId);
-      mutationDepths.set(accountId, Math.max(0, mutationDepth(accountId) - 1));
-      try {
-        await flushPending(accountId);
-        mutationLeases.delete(ownedToken);
-      } catch (error) {
-        mutationDepths.set(accountId, mutationDepth(accountId) + 1);
-        throw error;
-      }
+      lease.finishing ??= flushPending(accountId).then(
+        () => {
+          mutationLeases.delete(key);
+        },
+        (error: unknown) => {
+          delete lease.finishing;
+          throw error;
+        }
+      );
+      return lease.finishing;
     },
   };
 }
