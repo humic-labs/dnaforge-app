@@ -456,8 +456,7 @@ export async function unlockMigrationWorkspace(input: {
       collectionProjectionSnapshot = await snapshotCollectionProjection(run.workspacePath);
       await removeCollectionProjection(run.workspacePath);
 
-      const writeWorkspaceMarker =
-        input.finalizationDeps?.writeStagingMarker ?? writeStagingMarker;
+      const writeWorkspaceMarker = input.finalizationDeps?.writeStagingMarker ?? writeStagingMarker;
       const commitWorkspace = input.finalizationDeps?.commitAllIfDirty ?? commitAllIfDirty;
       await writeWorkspaceMarker(run, 'unlocked');
       const forceInclude = await generatedWorkspaceFilesForCommit(run.workspacePath);
@@ -512,14 +511,12 @@ export async function unlockMigrationWorkspace(input: {
       };
       store.saveRun(unlockedRun);
 
-      await discardLimsSnapshot(limsSnapshot).catch((error: unknown) => {
+      await discardStagingSnapshot(limsSnapshot).catch((error: unknown) => {
         console.warn('[Benchling migration] Failed to remove unlock staging backup:', error);
       });
-      await discardCollectionProjectionSnapshot(collectionProjectionSnapshot).catch(
-        (error: unknown) => {
-          console.warn('[Benchling migration] Failed to remove collection staging backup:', error);
-        }
-      );
+      await discardStagingSnapshot(collectionProjectionSnapshot).catch((error: unknown) => {
+        console.warn('[Benchling migration] Failed to remove collection staging backup:', error);
+      });
       return {
         workspaceId: unlockedRun.projectionScopeId ?? run.workspaceId,
         workspaceDbId: registeredWorkspaceId,
@@ -531,7 +528,10 @@ export async function unlockMigrationWorkspace(input: {
     } catch (error) {
       await restoreLockedWorkspaceAfterFailedUnlock(run, limsSnapshot);
       if (nativeManifestWritten) {
-        await restoreNativeWorkspaceManifest(run.workspacePath, previousNativeManifest);
+        await restoreFileSnapshot(
+          join(run.workspacePath, NATIVE_WORKSPACE_MANIFEST_PATH),
+          previousNativeManifest
+        );
       }
       if (destinationIndexRemoved) {
         await restoreFileSnapshot(
@@ -561,9 +561,7 @@ async function loadUnlockMaterializationContext(
   const sourceObjects = await store.listSourceObjectMaterializationViewsCooperatively(run.id);
   const projectionReceipts = store.listProjectionReceipts(run.id);
   const relationshipResolutions = store.listRelationshipResolutions(run.id);
-  const folderProjection = existsSync(
-    join(run.workspacePath, COLLECTION_PROJECTION_MANIFEST_PATH)
-  )
+  const folderProjection = existsSync(join(run.workspacePath, COLLECTION_PROJECTION_MANIFEST_PATH))
     ? await readCollectionProjection(run.workspacePath)
     : null;
   const baseNativePlan = await buildNativeMigrationMaterializationPlan({
@@ -1281,14 +1279,12 @@ export async function finalizeUnlockedMigrationRecovery(input: {
       'Add recovered Benchling dependencies',
       { forceInclude }
     );
-    await discardLimsSnapshot(limsSnapshot).catch((error: unknown) => {
+    await discardStagingSnapshot(limsSnapshot).catch((error: unknown) => {
       console.warn('[Benchling migration] Failed to remove recovery staging backup:', error);
     });
-    await discardCollectionProjectionSnapshot(collectionProjectionSnapshot).catch(
-      (error: unknown) => {
-        console.warn('[Benchling migration] Failed to remove collection staging backup:', error);
-      }
-    );
+    await discardStagingSnapshot(collectionProjectionSnapshot).catch((error: unknown) => {
+      console.warn('[Benchling migration] Failed to remove collection staging backup:', error);
+    });
   } catch (error) {
     await restoreFileSnapshot(manifestPath, previousManifest);
     await restoreFileSnapshot(join(run.workspacePath, MACHINE_REPORT_PATH), previousMachineReport);
@@ -1362,7 +1358,8 @@ async function finalizeNativeV2UnlockedRecoveryAction(input: {
               );
           }
           for (const link of input.reviewedNativeLinks) {
-            if (!run.workspaceDbId) throw new Error('Reviewed native link requires a workspace row.');
+            if (!run.workspaceDbId)
+              throw new Error('Reviewed native link requires a workspace row.');
             linkReviewedExactNativeMatch({
               db: transactionDb,
               workspaceDbId: run.workspaceDbId,
@@ -2008,19 +2005,6 @@ function nativeManifestLinkKey(sourceId: string, relation: string, targetId: str
   return `${sourceId}\u0000${relation}\u0000${targetId}`;
 }
 
-async function restoreNativeWorkspaceManifest(
-  workspacePath: string,
-  previous: Buffer | null
-): Promise<void> {
-  const path = join(workspacePath, NATIVE_WORKSPACE_MANIFEST_PATH);
-  if (previous === null) {
-    await rm(path, { force: true });
-    return;
-  }
-  await mkdir(join(workspacePath, '.forge'), { recursive: true });
-  await writeFile(path, previous);
-}
-
 async function restoreFileSnapshot(path: string, previous: Buffer | null): Promise<void> {
   if (previous === null) {
     await rm(path, { force: true });
@@ -2030,12 +2014,20 @@ async function restoreFileSnapshot(path: string, previous: Buffer | null): Promi
   await writeFile(path, previous);
 }
 
+const COLLECTION_PROJECTION_FILES = [
+  { path: 'Benchling Imports/Collections', backup: 'Collections', recursive: true },
+  { path: '.dnaforge/migration/collections', backup: 'collections-v2', recursive: true },
+  {
+    path: COLLECTION_PROJECTION_MANIFEST_PATH,
+    backup: 'collection-projection.json',
+    recursive: false,
+  },
+];
+
 type CollectionProjectionSnapshot = {
   workspacePath: string;
   backupRoot: string;
-  collectionsExisted: boolean;
-  v2CollectionsExisted: boolean;
-  manifestExisted: boolean;
+  files: typeof COLLECTION_PROJECTION_FILES;
 };
 
 async function snapshotCollectionProjection(
@@ -2048,44 +2040,23 @@ async function snapshotCollectionProjection(
     'projection-staging',
     `native-folders-${randomUUID()}`
   );
-  const collectionsPath = join(workspacePath, 'Benchling Imports', 'Collections');
-  const v2CollectionsPath = join(workspacePath, '.dnaforge', 'migration', 'collections');
-  const manifestPath = join(workspacePath, COLLECTION_PROJECTION_MANIFEST_PATH);
-  const collectionsExisted = existsSync(collectionsPath);
-  const v2CollectionsExisted = existsSync(v2CollectionsPath);
-  const manifestExisted = existsSync(manifestPath);
+  const files = COLLECTION_PROJECTION_FILES.filter((file) =>
+    existsSync(join(workspacePath, file.path))
+  );
   await mkdir(backupRoot, { recursive: true });
-  if (collectionsExisted) {
-    await cp(collectionsPath, join(backupRoot, 'Collections'), { recursive: true, force: false });
-  }
-  if (v2CollectionsExisted) {
-    await cp(v2CollectionsPath, join(backupRoot, 'collections-v2'), {
-      recursive: true,
+  for (const file of files) {
+    await cp(join(workspacePath, file.path), join(backupRoot, file.backup), {
+      recursive: file.recursive,
       force: false,
     });
   }
-  if (manifestExisted) {
-    await cp(manifestPath, join(backupRoot, 'collection-projection.json'), { force: false });
-  }
-  return {
-    workspacePath,
-    backupRoot,
-    collectionsExisted,
-    v2CollectionsExisted,
-    manifestExisted,
-  };
+  return { workspacePath, backupRoot, files };
 }
 
 async function removeCollectionProjection(workspacePath: string): Promise<void> {
-  await rm(join(workspacePath, 'Benchling Imports', 'Collections'), {
-    recursive: true,
-    force: true,
-  });
-  await rm(join(workspacePath, '.dnaforge', 'migration', 'collections'), {
-    recursive: true,
-    force: true,
-  });
-  await rm(join(workspacePath, COLLECTION_PROJECTION_MANIFEST_PATH), { force: true });
+  for (const file of COLLECTION_PROJECTION_FILES) {
+    await rm(join(workspacePath, file.path), { recursive: file.recursive, force: true });
+  }
 }
 
 async function restoreCollectionProjectionSnapshot(
@@ -2093,40 +2064,15 @@ async function restoreCollectionProjectionSnapshot(
 ): Promise<void> {
   if (!snapshot) return;
   await removeCollectionProjection(snapshot.workspacePath);
-  if (snapshot.collectionsExisted) {
-    await mkdir(join(snapshot.workspacePath, 'Benchling Imports'), { recursive: true });
-    await cp(
-      join(snapshot.backupRoot, 'Collections'),
-      join(snapshot.workspacePath, 'Benchling Imports', 'Collections'),
-      {
-        recursive: true,
-        force: false,
-      }
-    );
-  }
-  if (snapshot.v2CollectionsExisted) {
-    const destination = join(snapshot.workspacePath, '.dnaforge', 'migration', 'collections');
+  for (const file of snapshot.files) {
+    const destination = join(snapshot.workspacePath, file.path);
     await mkdir(dirname(destination), { recursive: true });
-    await cp(join(snapshot.backupRoot, 'collections-v2'), destination, {
-      recursive: true,
+    await cp(join(snapshot.backupRoot, file.backup), destination, {
+      recursive: file.recursive,
       force: false,
     });
   }
-  if (snapshot.manifestExisted) {
-    const destination = join(snapshot.workspacePath, COLLECTION_PROJECTION_MANIFEST_PATH);
-    await mkdir(dirname(destination), { recursive: true });
-    await cp(join(snapshot.backupRoot, 'collection-projection.json'), destination, {
-      force: false,
-    });
-  }
-  await rm(snapshot.backupRoot, { recursive: true, force: true });
-}
-
-async function discardCollectionProjectionSnapshot(
-  snapshot: CollectionProjectionSnapshot | null
-): Promise<void> {
-  if (!snapshot) return;
-  await rm(snapshot.backupRoot, { recursive: true, force: true });
+  await discardStagingSnapshot(snapshot);
 }
 
 async function verifyImmutableSourceBeforeUnlock(
@@ -2906,10 +2852,10 @@ async function restoreLimsSnapshot(snapshot: LimsWorkspaceSnapshot | null): Prom
     await mkdir(resolve(snapshot.limsPath, '..'), { recursive: true });
     await rename(snapshot.backupPath, snapshot.limsPath);
   }
-  await rm(snapshot.backupRoot, { recursive: true, force: true });
+  await discardStagingSnapshot(snapshot);
 }
 
-async function discardLimsSnapshot(snapshot: LimsWorkspaceSnapshot | null): Promise<void> {
+async function discardStagingSnapshot(snapshot: { backupRoot: string } | null): Promise<void> {
   if (!snapshot) return;
   await rm(snapshot.backupRoot, { recursive: true, force: true });
 }
