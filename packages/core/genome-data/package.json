@@ -23,6 +23,7 @@
       "default": "./src/test-support/indexed-fixtures.ts"
     },
     "./lru": "./src/lru.ts",
+    "./worker-result-stream": "./src/worker-result-stream.ts",
     "./aligned-read-source-generation": "./src/aligned-read-source-generation.ts",
     "./annotation-catalog": {
       "types": "./src/annotation-catalog/index.ts",

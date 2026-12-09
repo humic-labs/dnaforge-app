@@ -1,3 +1,4 @@
+import { createWorkerResultStream } from './worker-result-stream';
 import type {
   FeatureDetails,
   FeatureDetailsRequest,
@@ -116,13 +117,6 @@ export class GenomeDataWorkerClient implements GenomeDataSource {
     if (this.closed) throw new Error('Genome data worker client is closed.');
     const id = this.allocId();
     const pending = this.pending;
-    const queue: SearchHit[] = [];
-    const waiters: Array<{
-      resolve: (value: IteratorResult<SearchHit>) => void;
-      reject: (err: Error) => void;
-    }> = [];
-    let done = false;
-    let failure: Error | null = null;
     let cancelSent = false;
     const abortSignal = opts.signal;
     let abortHandler: (() => void) | null = null;
@@ -140,37 +134,14 @@ export class GenomeDataWorkerClient implements GenomeDataSource {
       this.worker.postMessage({ id: this.allocId(), type: 'cancel', targetId: id });
     };
 
-    const push = (hit: SearchHit): void => {
-      const waiter = waiters.shift();
-      if (waiter) {
-        waiter.resolve({ value: hit, done: false });
-      } else {
-        queue.push(hit);
-      }
-    };
-
-    const finish = (): void => {
-      done = true;
-      cleanup();
-      for (const waiter of waiters.splice(0)) {
-        waiter.resolve({ value: undefined, done: true });
-      }
-    };
-
-    const fail = (err: Error): void => {
-      failure = err;
-      done = true;
-      queue.length = 0;
-      cleanup();
-      for (const waiter of waiters.splice(0)) {
-        waiter.reject(err);
-      }
-    };
-
+    const stream = createWorkerResultStream<SearchHit>(() => {
+      cancelWorkerSearch();
+      pending.delete(id);
+    }, cleanup);
     pending.set(id, {
-      resolve: finish,
-      reject: fail,
-      onHit: push,
+      resolve: stream.finish,
+      reject: stream.fail,
+      onHit: stream.push,
     });
 
     if (abortSignal) {
@@ -189,28 +160,7 @@ export class GenomeDataWorkerClient implements GenomeDataSource {
     });
     if (abortSignal?.aborted) cancelWorkerSearch();
 
-    return {
-      [Symbol.asyncIterator]() {
-        return {
-          next(): Promise<IteratorResult<SearchHit>> {
-            if (failure) return Promise.reject(failure);
-            const hit = queue.shift();
-            if (hit) return Promise.resolve({ value: hit, done: false });
-            if (done) return Promise.resolve({ value: undefined, done: true });
-            return new Promise((resolve, reject) => waiters.push({ resolve, reject }));
-          },
-          return(): Promise<IteratorResult<SearchHit>> {
-            if (!done) {
-              cancelWorkerSearch();
-              pending.delete(id);
-            }
-            queue.length = 0;
-            finish();
-            return Promise.resolve({ value: undefined, done: true });
-          },
-        };
-      },
-    };
+    return stream.iterable;
   }
 
   async close(): Promise<void> {

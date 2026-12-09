@@ -1,4 +1,5 @@
 import type { Worker } from 'node:worker_threads';
+import { createWorkerResultStream } from '@waypoint/genome-data/worker-result-stream';
 
 import type {
   FeatureDetails,
@@ -194,13 +195,6 @@ export class GenomeDataWorkerThreadSource implements GenomeDataSource {
   ): AsyncIterable<SearchHit> {
     if (this.closed) throw new Error('Genome data worker is closed.');
     const id = this.allocId();
-    const queue: SearchHit[] = [];
-    const waiters: Array<{
-      resolve: (value: IteratorResult<SearchHit>) => void;
-      reject: (err: Error) => void;
-    }> = [];
-    let done = false;
-    let failure: Error | null = null;
     let cancelSent = false;
     const abortSignal = opts.signal;
     let abortHandler: (() => void) | null = null;
@@ -219,88 +213,37 @@ export class GenomeDataWorkerThreadSource implements GenomeDataSource {
       } catch {}
     };
 
-    const push = (hit: SearchHit): void => {
-      if (done) return;
-      const waiter = waiters.shift();
-      if (waiter) {
-        waiter.resolve({ value: hit, done: false });
-      } else {
-        queue.push(hit);
-      }
-    };
-
-    const finish = (): void => {
-      done = true;
-      cleanup();
-      for (const waiter of waiters.splice(0)) {
-        waiter.resolve({ value: undefined, done: true });
-      }
-    };
-
-    const fail = (err: Error): void => {
-      failure = err;
-      done = true;
-      queue.length = 0;
-      cleanup();
-      for (const waiter of waiters.splice(0)) {
-        waiter.reject(err);
-      }
-    };
-
-    const abortSearch = (): void => {
-      if (done) return;
+    const releaseCaller = (): void => {
       const pending = this.pending.get(id);
-      if (pending) {
-        pending.callerSettled = true;
-        pending.cleanup?.();
-        pending.cleanup = undefined;
-        pending.resolve = undefined;
-        pending.reject = undefined;
-        pending.onHit = undefined;
-      }
-      cancelWorkerSearch();
-      fail(createAbortError());
+      if (!pending) return;
+      pending.callerSettled = true;
+      pending.cleanup?.();
+      pending.cleanup = undefined;
+      pending.resolve = undefined;
+      pending.reject = undefined;
+      pending.onHit = undefined;
     };
-
-    const iterable: AsyncIterable<SearchHit> = {
-      [Symbol.asyncIterator]: () => ({
-        next: (): Promise<IteratorResult<SearchHit>> => {
-          if (failure) return Promise.reject(failure);
-          const hit = queue.shift();
-          if (hit) return Promise.resolve({ value: hit, done: false });
-          if (done) return Promise.resolve({ value: undefined, done: true });
-          return new Promise((resolve, reject) => waiters.push({ resolve, reject }));
-        },
-        return: (): Promise<IteratorResult<SearchHit>> => {
-          if (!done) {
-            cancelWorkerSearch();
-            const pending = this.pending.get(id);
-            if (pending) {
-              pending.callerSettled = true;
-              pending.cleanup?.();
-              pending.cleanup = undefined;
-              pending.resolve = undefined;
-              pending.reject = undefined;
-              pending.onHit = undefined;
-            }
-          }
-          queue.length = 0;
-          finish();
-          return Promise.resolve({ value: undefined, done: true });
-        },
-      }),
+    const stream = createWorkerResultStream<SearchHit>(() => {
+      cancelWorkerSearch();
+      releaseCaller();
+    }, cleanup);
+    const abortSearch = (): void => {
+      if (stream.done) return;
+      releaseCaller();
+      cancelWorkerSearch();
+      stream.fail(createAbortError());
     };
 
     if (abortSignal?.aborted) {
-      fail(createAbortError());
-      return iterable;
+      stream.fail(createAbortError());
+      return stream.iterable;
     }
 
     this.assertPendingCapacity();
     this.pending.set(id, {
-      resolve: finish,
-      reject: fail,
-      onHit: push,
+      resolve: stream.finish,
+      reject: stream.fail,
+      onHit: stream.push,
       physicalSettled: opts.physicalLifecycle?.settled,
       callerSettled: false,
     });
@@ -326,10 +269,10 @@ export class GenomeDataWorkerThreadSource implements GenomeDataSource {
       const pending = this.pending.get(id);
       this.pending.delete(id);
       this.settlePhysicalRequest(pending);
-      fail(normalizeWorkerError(error));
+      stream.fail(normalizeWorkerError(error));
     }
     if (abortSignal?.aborted) abortSearch();
-    return iterable;
+    return stream.iterable;
   }
 
   async close(): Promise<void> {
