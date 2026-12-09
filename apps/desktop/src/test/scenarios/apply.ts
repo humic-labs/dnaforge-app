@@ -1,12 +1,15 @@
 import { vi } from 'vitest';
 import { readFileSync, existsSync } from 'fs';
 import { resolve } from 'path';
-import { useCanvasStore } from '../../features/canvas/store';
+import {
+  applyScenarioCanvasLayout,
+  applyScenarioWorkspace,
+  resetScenarioWorkspace,
+} from './apply-workspace';
 import { useDesignStore } from '../../features/design/store';
 import { useRichSequenceClipboardStore } from '../../features/sequence-clipboard/store';
 import type { SequenceDesign } from '../../features/design/types';
 import { useSequenceStore } from '../../features/sequence/store';
-import { useWorkspaceStore } from '../../stores/workspaceStore';
 import { _resetToolboxState } from '../../hooks/useToolboxStatus';
 import { setMockFileContent, clearFileTree } from '../platform-mocks';
 import { applyAlignmentScenario, resetAlignmentScenarioState } from './apply-alignment';
@@ -15,13 +18,7 @@ import type { AppScenario } from './types';
 export function resetAllStores(): void {
   _resetToolboxState();
 
-  useCanvasStore.setState({
-    panels: {
-      main: { id: 'main', tabs: [], activeTabId: null },
-    },
-    layout: { type: 'panel', panelId: 'main' },
-    focusedPanelId: 'main',
-  });
+  applyScenarioCanvasLayout({ tabs: [] });
 
   useSequenceStore.getState().clearAll();
 
@@ -32,14 +29,7 @@ export function resetAllStores(): void {
   });
   useRichSequenceClipboardStore.getState().clear();
 
-  useWorkspaceStore.setState({
-    folders: [],
-    activeWorkspaceFile: null,
-    expandedPaths: new Set(),
-    selectedPath: null,
-    isLoading: false,
-    error: null,
-  });
+  resetScenarioWorkspace();
 
   resetAlignmentScenarioState();
 
@@ -56,99 +46,7 @@ export function applyScenario(scenario: AppScenario): void {
     });
   }
 
-  if (scenario.canvas) {
-    const tabs = scenario.canvas.tabs.map((t) => ({
-      ...t,
-      id: crypto.randomUUID(),
-    }));
-
-    const activeTabId = tabs[scenario.canvas.activeTabIndex ?? 0]?.id ?? null;
-
-    if (scenario.canvas.layout === 'three-column' && tabs.length >= 3) {
-      const panelIds = ['chat', 'paper', 'protocol'];
-      useCanvasStore.setState({
-        panels: Object.fromEntries(
-          panelIds.map((panelId, index) => [
-            panelId,
-            {
-              id: panelId,
-              tabs: index === 2 ? tabs.slice(2) : [tabs[index]],
-              activeTabId: tabs[index]?.id ?? null,
-            },
-          ])
-        ),
-        layout: {
-          type: 'split',
-          direction: 'vertical',
-          children: panelIds.map((panelId) => ({ type: 'panel' as const, panelId })),
-          sizes: [32, 34, 34],
-        },
-        focusedPanelId: panelIds[0],
-      });
-    } else if (scenario.canvas.layout === 'split-vertical' && tabs.length >= 2) {
-      const leftPanelId = 'left';
-      const rightPanelId = 'right';
-      useCanvasStore.setState({
-        panels: {
-          [leftPanelId]: {
-            id: leftPanelId,
-            tabs: [tabs[0]],
-            activeTabId: tabs[0].id,
-          },
-          [rightPanelId]: {
-            id: rightPanelId,
-            tabs: tabs.slice(1),
-            activeTabId: tabs[1]?.id ?? null,
-          },
-        },
-        layout: {
-          type: 'split',
-          direction: 'vertical',
-          children: [
-            { type: 'panel', panelId: leftPanelId },
-            { type: 'panel', panelId: rightPanelId },
-          ],
-          sizes: [50, 50],
-        },
-        focusedPanelId: (scenario.canvas.activeTabIndex ?? 0) === 0 ? leftPanelId : rightPanelId,
-      });
-    } else if (scenario.canvas.layout === 'split-horizontal' && tabs.length >= 2) {
-      const topPanelId = 'top';
-      const bottomPanelId = 'bottom';
-      useCanvasStore.setState({
-        panels: {
-          [topPanelId]: {
-            id: topPanelId,
-            tabs: [tabs[0]],
-            activeTabId: tabs[0].id,
-          },
-          [bottomPanelId]: {
-            id: bottomPanelId,
-            tabs: tabs.slice(1),
-            activeTabId: tabs[1]?.id ?? null,
-          },
-        },
-        layout: {
-          type: 'split',
-          direction: 'horizontal',
-          children: [
-            { type: 'panel', panelId: topPanelId },
-            { type: 'panel', panelId: bottomPanelId },
-          ],
-          sizes: [50, 50],
-        },
-        focusedPanelId: (scenario.canvas.activeTabIndex ?? 0) === 0 ? topPanelId : bottomPanelId,
-      });
-    } else {
-      useCanvasStore.setState({
-        panels: {
-          main: { id: 'main', tabs, activeTabId },
-        },
-        layout: { type: 'panel', panelId: 'main' },
-        focusedPanelId: 'main',
-      });
-    }
-  }
+  if (scenario.canvas) applyScenarioCanvasLayout(scenario.canvas);
 
   if (scenario.sequences) {
     for (const [documentId, sequence] of Object.entries(scenario.sequences)) {
@@ -190,15 +88,7 @@ export function applyScenario(scenario: AppScenario): void {
     }
   }
 
-  if (scenario.workspace) {
-    useWorkspaceStore.setState({
-      folders: scenario.workspace.folders.map((f) => ({
-        ...f,
-        addedAt: Date.now(),
-      })),
-      selectedPath: scenario.workspace.selectedPath ?? null,
-    });
-  }
+  if (scenario.workspace) applyScenarioWorkspace(scenario.workspace);
 
   if (scenario.alignment) {
     applyAlignmentScenario(scenario.alignment);
