@@ -1,5 +1,5 @@
 import { createPublicationQueue } from '../shared/publication-queue';
-import { abortTransaction, HostedStorageConnection } from './storage-connection';
+import { commitBrowserWrite, HostedStorageConnection } from './storage-connection';
 import {
   appendStoredChatMessage,
   deleteStoredChatMessage,
@@ -100,28 +100,16 @@ function writeStoredChat(
   value: StoredChat,
   assertAccount: () => void
 ): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const transaction = db.transaction('accounts', 'readwrite', { durability: 'strict' });
-    let failure: unknown;
-    try {
+  return commitBrowserWrite(
+    db,
+    'accounts',
+    'Browser chat save was interrupted.',
+    assertAccount,
+    (transaction) => {
       assertAccount();
       transaction.objectStore('accounts').put(value, accountId);
-    } catch (error) {
-      failure = error;
-      abortTransaction(transaction);
     }
-    transaction.oncomplete = () => {
-      try {
-        assertAccount();
-        resolve();
-      } catch (error) {
-        reject(error);
-      }
-    };
-    transaction.onabort = () =>
-      reject(failure ?? transaction.error ?? new Error('Browser chat save was interrupted.'));
-    transaction.onerror = () => reject(failure ?? transaction.error);
-  });
+  );
 }
 
 function assertConversationOwners(snapshot: HostedMemoryDbSnapshot): void {
