@@ -1,3 +1,4 @@
+import { sha256File } from '../../content-hash';
 import { createHash } from 'node:crypto';
 import { existsSync, type Stats } from 'node:fs';
 import {
@@ -51,7 +52,6 @@ import {
   requiredGitFilesForProducts,
   retainImportedPackages,
   rmdirIfIdentityMatches,
-  sha256File,
   unlinkIfIdentityMatches,
   validatedExpectedRelPath,
   type ImportFileIntoWorkspaceDeps,
@@ -1182,4 +1182,3 @@ export async function importSequenceContentIntoWorkspaceRoot(
     reportCommitFailure: true,
   });
 }
-

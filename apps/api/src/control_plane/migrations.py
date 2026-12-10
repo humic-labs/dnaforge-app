@@ -527,6 +527,63 @@ def _m12_agent_identity_management_and_cleanup(session: StoreSession) -> None:
     conn.execute("DROP TABLE IF EXISTS plugin_identity")
 
 
+AUDIT_RECORD_COLUMNS = (
+    "id",
+    "action_id",
+    "actor_kind",
+    "actor_identity",
+    "actor_scope_json",
+    "before_state_json",
+    "after_state_json",
+    "side_effects_json",
+    "capability_check_json",
+    "plugin_identity_id",
+    "recorded_at",
+)
+
+
+def _audit_record_references_plugin_identity(conn: sqlite3.Connection) -> bool:
+    return any(
+        row["table"] == "plugin_identity"
+        for row in conn.execute("PRAGMA foreign_key_list(audit_record)").fetchall()
+    )
+
+
+def _m13_audit_record_without_plugin_identity(session: StoreSession) -> None:
+    conn = session.conn
+    if not _audit_record_references_plugin_identity(conn):
+        return
+    columns = ", ".join(AUDIT_RECORD_COLUMNS)
+    conn.execute("""
+        CREATE TABLE audit_record_rebuild (
+          id                    TEXT PRIMARY KEY,
+          action_id             TEXT NOT NULL REFERENCES agent_action(id),
+          actor_kind            TEXT NOT NULL CHECK (actor_kind IN ('agent','renderer','plugin')),
+          actor_identity        TEXT NOT NULL,
+          actor_scope_json      TEXT NOT NULL,
+          before_state_json     TEXT,
+          after_state_json      TEXT,
+          side_effects_json     TEXT NOT NULL,
+          capability_check_json TEXT NOT NULL,
+          plugin_identity_id    TEXT,
+          recorded_at           TEXT NOT NULL
+        )
+        """)
+    conn.execute(
+        f"INSERT INTO audit_record_rebuild ({columns}) "
+        f"SELECT {columns} FROM audit_record"
+    )
+    conn.execute("DROP TABLE audit_record")
+    conn.execute("ALTER TABLE audit_record_rebuild RENAME TO audit_record")
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS audit_record_action ON audit_record(action_id)"
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS audit_record_recorded "
+        "ON audit_record(recorded_at DESC)"
+    )
+
+
 MIGRATIONS: tuple[SchemaMigration, ...] = (
     SchemaMigration(
         1,
@@ -613,6 +670,12 @@ MIGRATIONS: tuple[SchemaMigration, ...] = (
         "agent_identity_management_and_cleanup",
         _m12_agent_identity_management_and_cleanup,
         _needs_identity_management_repair,
+    ),
+    SchemaMigration(
+        13,
+        "audit_record_without_plugin_identity",
+        _m13_audit_record_without_plugin_identity,
+        _audit_record_references_plugin_identity,
     ),
 )
 

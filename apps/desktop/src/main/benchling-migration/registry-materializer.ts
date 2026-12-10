@@ -18,6 +18,7 @@ import type {
   RegistryRecordProjection,
   RegistrySchemaProjection,
 } from './registry-projection';
+import { stableJson } from '../../shared/sorted-json';
 
 const MIGRATION_ACTOR = 'benchling-migration';
 
@@ -414,20 +415,4 @@ function assertUnique(values: readonly string[], label: string): void {
       throw new Error(`Duplicate Benchling registry projection ${label}: ${value}.`);
     seen.add(value);
   }
-}
-
-function stableJson(value: unknown): string {
-  return JSON.stringify(sortJson(value));
-}
-
-function sortJson(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(sortJson);
-  if (value && typeof value === 'object') {
-    return Object.fromEntries(
-      Object.entries(value as Record<string, unknown>)
-        .sort(([left], [right]) => left.localeCompare(right))
-        .map(([key, nested]) => [key, sortJson(nested)])
-    );
-  }
-  return value;
 }

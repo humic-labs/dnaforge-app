@@ -1,4 +1,5 @@
-import { createHash } from 'node:crypto';
+import { BundleFilePaths } from './bundle-file-validation';
+import { bundleContentSha256, stringifyBundleHashInput } from './bundle-hash';
 import {
   DEFAULT_SHARE_BUNDLE_LIMITS,
   isSafeRelativePath,
@@ -259,7 +260,7 @@ export function bundleFileContentSha256(file: {
   content: string;
   encoding?: 'base64' | 'blob';
 }): string {
-  return createHash('sha256').update(decodeBundleFileContent(file)).digest('hex');
+  return bundleContentSha256(decodeBundleFileContent(file));
 }
 
 export type WorkspaceSyncExcludedSummary = Record<
@@ -376,21 +377,9 @@ export function classifyShareFile(
     };
   }
 
-  const notebookPackageClassification = classifyNotebookPackageMemberPath(lower);
-  if (notebookPackageClassification) {
-    if (sizeBytes > limits.maxFileBytes) {
-      return { action: 'exclude', reason: 'file-too-large' };
-    }
-    return notebookPackageClassification;
-  }
-
-  const plasmidPackageClassification = classifySequencePackageMemberPath(lower);
-  if (plasmidPackageClassification) {
-    if (sizeBytes > limits.maxFileBytes) {
-      return { action: 'exclude', reason: 'file-too-large' };
-    }
-    return plasmidPackageClassification;
-  }
+  const packageMember =
+    classifyNotebookPackageMemberPath(lower) ?? classifySequencePackageMemberPath(lower);
+  if (packageMember) return packageMember;
 
   if (lower.endsWith('.wpnote.json')) {
     return { action: 'include', kind: 'notebook', contentType: 'application/json' };
@@ -665,7 +654,13 @@ function classifyBundleFile(
 ): ShareFileClassification {
   const ordinary = classifyShareFile(relativePath, sizeBytes, limits);
   if (ordinary.action === 'include' || ordinary.reason !== 'unsupported') return ordinary;
-  for (const packageRoot of notebookRoots) {
+  for (
+    let offset = relativePath.indexOf('/assets/');
+    offset >= 0;
+    offset = relativePath.indexOf('/assets/', offset + 1)
+  ) {
+    const packageRoot = relativePath.slice(0, offset);
+    if (!notebookRoots.has(packageRoot)) continue;
     const asset = classifyValidatedNotebookAssetPath(relativePath, packageRoot, sizeBytes, limits);
     if (asset.action === 'include' || asset.reason !== 'unsupported') return asset;
   }
@@ -881,25 +876,21 @@ export function workspaceSyncBundleHashInput(bundle: WorkspaceSyncBundle): strin
         contentType: file.contentType,
       })),
     });
-  return stableJsonStringify({
-    ...bundle,
-    capturedAt: '',
-    provenance: { ...bundle.provenance, contentSha256: '' },
-  });
+  return stringifyBundleHashInput(workspaceBundleHashFields(bundle), 'values');
+}
+
+function workspaceBundleHashFields(bundle: WorkspaceSyncBundle) {
+  return { ...bundle, capturedAt: '', provenance: { ...bundle.provenance, contentSha256: '' } };
 }
 
 export function workspaceSyncVersionRequestHashInput(
   baseVersionId: string | null,
   bundle: WorkspaceSyncBundle
 ): string {
-  return stableJsonStringify({
-    baseVersionId,
-    bundle: {
-      ...bundle,
-      capturedAt: '',
-      provenance: { ...bundle.provenance, contentSha256: '' },
-    },
-  });
+  return stringifyBundleHashInput(
+    { baseVersionId, bundle: workspaceBundleHashFields(bundle) },
+    'values'
+  );
 }
 
 function collectShareBundleFileErrors(bundle: Partial<ShareBundle>, errors: string[]): void {
@@ -914,8 +905,7 @@ function collectShareBundleFileErrors(bundle: Partial<ShareBundle>, errors: stri
     return;
   }
   const maxFileBytes = bundle.limits?.maxFileBytes ?? DEFAULT_SHARE_BUNDLE_LIMITS.maxFileBytes;
-  const normalizedPaths = new Set<string>();
-  const caseFoldedPaths = new Set<string>();
+  const paths = new BundleFilePaths();
   for (const [index, file] of bundle.files.entries()) {
     if (!file || typeof file !== 'object') {
       errors.push(`files[${index}] must be an object`);
@@ -926,15 +916,7 @@ function collectShareBundleFileErrors(bundle: Partial<ShareBundle>, errors: stri
     } else {
       const normalizedPath = normalizeRelativePath(file.relativePath);
       if (normalizedPath) {
-        if (normalizedPaths.has(normalizedPath)) {
-          errors.push(`files[${index}].relativePath is duplicated`);
-        }
-        normalizedPaths.add(normalizedPath);
-        const caseFolded = normalizedPath.toLocaleLowerCase('en-US');
-        if (caseFoldedPaths.has(caseFolded)) {
-          errors.push(`files[${index}].relativePath collides case-insensitively`);
-        }
-        caseFoldedPaths.add(caseFolded);
+        paths.record(normalizedPath, `files[${index}].relativePath`, errors);
       }
     }
     if (typeof file.content !== 'string') errors.push(`files[${index}].content must be a string`);
@@ -960,7 +942,7 @@ function collectShareBundleFileErrors(bundle: Partial<ShareBundle>, errors: stri
     }
     if (typeof file.sha256 !== 'string' || !/^[0-9a-f]{64}$/i.test(file.sha256)) {
       errors.push(`files[${index}].sha256 must be a sha256 hex digest`);
-    } else if (bytes && file.sha256.toLowerCase() !== bundleFileContentSha256(file)) {
+    } else if (bytes && file.sha256.toLowerCase() !== bundleContentSha256(bytes)) {
       errors.push(`files[${index}].sha256 does not match decoded content`);
     }
   }
@@ -1062,84 +1044,13 @@ function collectWorkspaceSyncBundleHeaderErrors(
   return errors;
 }
 
-function appendWorkspaceSyncBundleFileEntryErrors(args: {
-  file: WorkspaceSyncBundle['files'][number] | null | undefined;
-  index: number;
-  expectedVersion: 1 | 2 | 3;
-  limits: typeof WORKSPACE_SYNC_BUNDLE_V1_READ_LIMITS;
-  notebookRoots: Set<string>;
-  declaredSequencePackageMemberPaths: Set<string>;
-  normalizedPaths: Set<string>;
-  caseFoldedPaths: Set<string>;
-  errors: string[];
-}): number {
-  const {
-    file,
-    index,
-    expectedVersion,
-    limits,
-    notebookRoots,
-    declaredSequencePackageMemberPaths,
-    normalizedPaths,
-    caseFoldedPaths,
-    errors,
-  } = args;
-  if (!file || typeof file !== 'object') {
-    errors.push(`files[${index}] must be an object`);
-    return 0;
-  }
-
-  const relativePath =
-    typeof file.relativePath === 'string' ? normalizeRelativePath(file.relativePath) : null;
-  if (!relativePath) {
-    errors.push(`files[${index}].relativePath is unsafe`);
-  } else {
-    if (normalizedPaths.has(relativePath)) {
-      errors.push(`files[${index}].relativePath is duplicated`);
-    }
-    normalizedPaths.add(relativePath);
-
-    const caseFolded = relativePath.toLocaleLowerCase('en-US');
-    if (caseFoldedPaths.has(caseFolded)) {
-      errors.push(`files[${index}].relativePath collides case-insensitively`);
-    }
-    caseFoldedPaths.add(caseFolded);
-
-    if (hasReservedWindowsName(relativePath)) {
-      errors.push(`files[${index}].relativePath uses a reserved Windows name`);
-    }
-
-    const classification = classifyBundleFile(
-      relativePath,
-      typeof file.sizeBytes === 'number' ? file.sizeBytes : 0,
-      notebookRoots,
-      declaredSequencePackageMemberPaths,
-      limits
-    );
-    const privateResourceMediaType =
-      expectedVersion === 3 &&
-      classification.action === 'exclude' &&
-      classification.reason === 'unsupported'
-        ? workspaceSyncResourceMediaType(relativePath)
-        : null;
-    if (privateResourceMediaType) {
-      if (file.kind !== 'workspace-resource')
-        errors.push(`files[${index}].kind does not match relativePath`);
-      if (file.contentType !== privateResourceMediaType)
-        errors.push(`files[${index}].contentType does not match relativePath`);
-    } else if (classification.action === 'exclude') {
-      const reasonError = BUNDLE_EXCLUDE_REASON_ERROR[classification.reason];
-      if (reasonError) errors.push(reasonError(index));
-    } else {
-      if (file.kind !== classification.kind) {
-        errors.push(`files[${index}].kind does not match relativePath`);
-      }
-      if (file.contentType !== classification.contentType) {
-        errors.push(`files[${index}].contentType does not match relativePath`);
-      }
-    }
-  }
-
+function validateWorkspaceFileBytes(
+  file: WorkspaceSyncFile,
+  index: number,
+  expectedVersion: 1 | 2 | 3,
+  maxFileBytes: number,
+  errors: string[]
+): number {
   if (typeof file.id !== 'string' || !file.id.trim()) {
     errors.push(`files[${index}].id is required`);
   }
@@ -1160,7 +1071,7 @@ function appendWorkspaceSyncBundleFileEntryErrors(args: {
     if (
       !Number.isSafeInteger(file.sizeBytes) ||
       file.sizeBytes < 0 ||
-      file.sizeBytes > limits.maxFileBytes
+      file.sizeBytes > maxFileBytes
     ) {
       errors.push(`files[${index}].sizeBytes exceeds the per-file limit`);
     }
@@ -1187,17 +1098,102 @@ function appendWorkspaceSyncBundleFileEntryErrors(args: {
   } else if (file.sizeBytes !== actualSizeBytes) {
     errors.push(`files[${index}].sizeBytes does not match decoded content length`);
   }
-  if (actualSizeBytes > limits.maxFileBytes) {
+  if (actualSizeBytes > maxFileBytes) {
     errors.push(`files[${index}].sizeBytes exceeds the per-file limit`);
   }
 
-  const actualSha256 = bundleFileContentSha256(file);
   if (typeof file.sha256 !== 'string' || !/^[0-9a-f]{64}$/i.test(file.sha256)) {
     errors.push(`files[${index}].sha256 must be a sha256 hex digest`);
-  } else if (file.sha256.toLowerCase() !== actualSha256) {
+  } else if (file.sha256.toLowerCase() !== bundleContentSha256(actualBytes)) {
     errors.push(`files[${index}].sha256 does not match content`);
   }
   return actualSizeBytes;
+}
+
+function collectWorkspaceSyncFileErrors(
+  files: WorkspaceSyncBundle['files'] | undefined,
+  expectedVersion: 1 | 2 | 3,
+  errors: string[]
+): void {
+  if (!Array.isArray(files)) {
+    errors.push('files must be an array');
+    return;
+  }
+  const limits =
+    expectedVersion === 3
+      ? WORKSPACE_SYNC_MANIFEST_READ_LIMITS
+      : WORKSPACE_SYNC_BUNDLE_V1_READ_LIMITS;
+  const sequencePackages =
+    expectedVersion >= 2
+      ? discoverSequencePackageAuthorities(files)
+      : { declaredMemberPaths: new Set<string>(), errors: [] };
+  errors.push(...sequencePackages.errors);
+  const notebookRoots = validatedNotebookRootsFromFiles(files);
+  if (files.length > limits.maxFiles) {
+    errors.push(`files must contain at most ${limits.maxFiles} entries`);
+    return;
+  }
+  const paths = new BundleFilePaths();
+  let totalBytes = 0;
+  for (const [index, file] of files.entries()) {
+    if (!file || typeof file !== 'object') {
+      errors.push(`files[${index}] must be an object`);
+      continue;
+    }
+
+    const relativePath =
+      typeof file.relativePath === 'string' ? normalizeRelativePath(file.relativePath) : null;
+    if (!relativePath) {
+      errors.push(`files[${index}].relativePath is unsafe`);
+    } else {
+      paths.record(relativePath, `files[${index}].relativePath`, errors);
+
+      if (hasReservedWindowsName(relativePath)) {
+        errors.push(`files[${index}].relativePath uses a reserved Windows name`);
+      }
+
+      const classification = classifyBundleFile(
+        relativePath,
+        typeof file.sizeBytes === 'number' ? file.sizeBytes : 0,
+        notebookRoots,
+        sequencePackages.declaredMemberPaths,
+        limits
+      );
+      const privateResourceMediaType =
+        expectedVersion === 3 &&
+        classification.action === 'exclude' &&
+        classification.reason === 'unsupported'
+          ? workspaceSyncResourceMediaType(relativePath)
+          : null;
+      if (privateResourceMediaType) {
+        if (file.kind !== 'workspace-resource')
+          errors.push(`files[${index}].kind does not match relativePath`);
+        if (file.contentType !== privateResourceMediaType)
+          errors.push(`files[${index}].contentType does not match relativePath`);
+      } else if (classification.action === 'exclude') {
+        const reasonError = BUNDLE_EXCLUDE_REASON_ERROR[classification.reason];
+        if (reasonError) errors.push(reasonError(index));
+      } else {
+        if (file.kind !== classification.kind) {
+          errors.push(`files[${index}].kind does not match relativePath`);
+        }
+        if (file.contentType !== classification.contentType) {
+          errors.push(`files[${index}].contentType does not match relativePath`);
+        }
+      }
+    }
+
+    totalBytes += validateWorkspaceFileBytes(
+      file,
+      index,
+      expectedVersion,
+      limits.maxFileBytes,
+      errors
+    );
+  }
+  if (!Number.isSafeInteger(totalBytes) || totalBytes > limits.maxBundleBytes) {
+    errors.push('files total size exceeds the bundle limit');
+  }
 }
 
 function validateWorkspaceSyncBundleVersion(
@@ -1211,45 +1207,7 @@ function validateWorkspaceSyncBundleVersion(
   const bundle = value as Partial<WorkspaceSyncBundle> & { excludedFiles?: unknown };
   const errors = collectWorkspaceSyncBundleHeaderErrors(rawBundle, bundle, expectedVersion);
 
-  const limits =
-    expectedVersion === 3
-      ? WORKSPACE_SYNC_MANIFEST_READ_LIMITS
-      : WORKSPACE_SYNC_BUNDLE_V1_READ_LIMITS;
-  let totalBytes = 0;
-  const normalizedPaths = new Set<string>();
-  const caseFoldedPaths = new Set<string>();
-  const sequencePackages =
-    expectedVersion >= 2 && Array.isArray(bundle.files)
-      ? discoverSequencePackageAuthorities(bundle.files)
-      : { declaredMemberPaths: new Set<string>(), errors: [] };
-  errors.push(...sequencePackages.errors);
-  const notebookRoots = Array.isArray(bundle.files)
-    ? validatedNotebookRootsFromFiles(bundle.files)
-    : new Set<string>();
-
-  if (!Array.isArray(bundle.files)) {
-    errors.push('files must be an array');
-  } else if (bundle.files.length > limits.maxFiles) {
-    errors.push(`files must contain at most ${limits.maxFiles} entries`);
-  } else {
-    for (const [index, file] of bundle.files.entries()) {
-      totalBytes += appendWorkspaceSyncBundleFileEntryErrors({
-        file,
-        index,
-        expectedVersion,
-        limits,
-        notebookRoots,
-        declaredSequencePackageMemberPaths: sequencePackages.declaredMemberPaths,
-        normalizedPaths,
-        caseFoldedPaths,
-        errors,
-      });
-    }
-  }
-
-  if (!Number.isSafeInteger(totalBytes) || totalBytes > limits.maxBundleBytes) {
-    errors.push('files total size exceeds the bundle limit');
-  }
+  collectWorkspaceSyncFileErrors(bundle.files, expectedVersion, errors);
 
   return errors.length
     ? { ok: false, errors }
@@ -1398,36 +1356,6 @@ function isWorkspaceSyncExcludedSummary(value: unknown): value is WorkspaceSyncE
 
 function utf8ByteLength(value: string): number {
   return Buffer.byteLength(value, 'utf8');
-}
-
-function stableJsonStringify(value: unknown): string {
-  return JSON.stringify(toStableJsonValue(value));
-}
-
-function toStableJsonValue(value: unknown, seen = new WeakSet<object>()): unknown {
-  if (value === null || typeof value !== 'object') return value;
-  if (seen.has(value)) {
-    throw new TypeError('Cannot canonicalize circular JSON value');
-  }
-  seen.add(value);
-
-  if (Array.isArray(value)) {
-    const arrayValue = value.map((item) => toStableJsonValue(item, seen));
-    seen.delete(value);
-    return arrayValue;
-  }
-
-  const record = value as Record<string, unknown>;
-  const stable: Record<string, unknown> = {};
-  for (const key of Object.keys(record).sort()) {
-    const child = record[key];
-    if (child === undefined || typeof child === 'function' || typeof child === 'symbol') {
-      continue;
-    }
-    stable[key] = toStableJsonValue(child, seen);
-  }
-  seen.delete(value);
-  return stable;
 }
 
 const WORKSPACE_SYNC_EXCLUDED_REASONS: readonly WorkspaceSyncExcludedReason[] = [

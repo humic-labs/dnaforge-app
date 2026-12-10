@@ -9,6 +9,14 @@ import {
   molecularDocumentReferenceRecord,
 } from '../../shared/molecular-document-reference';
 import { createdReferenceMetadata } from '../../test/entity-reference-fixture';
+import { coordinateDigest } from '../../shared/molecular-view';
+
+const mockResolveMolecularDocumentReference = vi.fn();
+
+vi.mock('../../features/molecular-documents/public/references', () => ({
+  resolveMolecularDocumentReference: (...args: unknown[]) =>
+    mockResolveMolecularDocumentReference(...args),
+}));
 
 vi.mock('../../features/primers/primer-references', () => ({
   getCanonicalOligoEntity: async () => ({ id: 'oligo-rna', kind: 'rna_oligo' }),
@@ -275,6 +283,87 @@ describe('ReferenceChip', () => {
     expect(link).toHaveAttribute('rel', 'noopener noreferrer');
     fireEvent.click(link);
     expect(onClick).not.toHaveBeenCalled();
+  });
+
+  it('keeps an active molecular preview mounted when rerendered with an equal reference object', async () => {
+    const previousStub = window.__WAYPOINT_E2E_MOLSTAR_STUB__;
+    window.__WAYPOINT_E2E_MOLSTAR_STUB__ = true;
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(private readonly callback: IntersectionObserverCallback) {}
+        observe(target: Element) {
+          this.callback(
+            [{ isIntersecting: true, target } as IntersectionObserverEntry],
+            this as unknown as IntersectionObserver
+          );
+        }
+        disconnect() {}
+      }
+    );
+
+    try {
+      const coordinates = 'HEADER    saved view';
+      const view = {
+        kind: 'molecular-view' as const,
+        version: 1 as const,
+        title: 'ABL1–imatinib binding pocket',
+        caption: 'Pinned pocket view.',
+        scene: '{"root":{"kind":"root"},"metadata":{"version":"1"}}',
+        cameraSnapshot: '{}',
+        coordinates: {
+          format: 'pdb' as const,
+          text: coordinates,
+          sha256: await coordinateDigest(coordinates),
+        },
+        source: { source: 'pdb' as const, sourceId: '1IEP' },
+        preview: 'data:image/png;base64,iVBORw0KGgo=',
+        evidence: [],
+        createdAt: 1,
+      };
+      const reference = structureReference(view, {
+        id: 'ref-stable-view',
+        display_label: view.title,
+        locator: 'entity://structure/saved-view:abl1',
+      });
+      const onClick = vi.fn();
+      const { rerender } = render(<ReferenceChip reference={reference} onClick={onClick} />);
+
+      const insetBefore = await screen.findByTestId('molecular-view-inset-ref-stable-view');
+      rerender(<ReferenceChip reference={{ ...reference }} onClick={onClick} />);
+      expect(screen.getByTestId('molecular-view-inset-ref-stable-view')).toBe(insetBefore);
+
+      const documentReference = {
+        kind: 'molecular-document' as const,
+        version: 1 as const,
+        projectId: 'project-1',
+        documentId: '11111111-1111-4111-8111-111111111111',
+        revisionId: '22222222-2222-4222-8222-222222222222',
+        revisionSha256: 'a'.repeat(64),
+      };
+      const documentChipReference = molecularDocumentReferenceRecord(
+        documentReference,
+        'Saved document',
+        'ref-stable-doc'
+      );
+      mockResolveMolecularDocumentReference.mockReset();
+      mockResolveMolecularDocumentReference.mockImplementation(async () => ({
+        snapshot: { ...view },
+      }));
+      const docRendered = render(
+        <ReferenceChip reference={documentChipReference} onClick={onClick} />
+      );
+      const docInsetBefore = await docRendered.findByTestId('molecular-view-inset-ref-stable-doc');
+      expect(mockResolveMolecularDocumentReference).toHaveBeenCalledTimes(1);
+
+      docRendered.rerender(
+        <ReferenceChip reference={{ ...documentChipReference }} onClick={onClick} />
+      );
+      expect(docRendered.getByTestId('molecular-view-inset-ref-stable-doc')).toBe(docInsetBefore);
+      expect(mockResolveMolecularDocumentReference).toHaveBeenCalledTimes(1);
+    } finally {
+      window.__WAYPOINT_E2E_MOLSTAR_STUB__ = previousStub;
+    }
   });
 
   it('opens the story step selected in chat without rewriting the saved reference', () => {

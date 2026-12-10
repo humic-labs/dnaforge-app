@@ -1,6 +1,6 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { describe, expect, it, vi } from 'vitest';
+import { temporaryDirectoryFixtureSync } from '../../test/fixtures/temporary-directories';
+import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { SavedTerminalSession } from './terminal-service';
@@ -10,10 +10,7 @@ import {
   TerminalSessionCheckpoint,
 } from './session-storage';
 
-const directories: string[] = [];
-afterEach(() =>
-  directories.splice(0).forEach((directory) => rmSync(directory, { recursive: true, force: true }))
-);
+const makeTemporaryDirectory = temporaryDirectoryFixtureSync();
 const encryption = {
   isEncryptionAvailable: async () => true,
   encryptString: async (text: string) => Buffer.from(text),
@@ -21,8 +18,7 @@ const encryption = {
 };
 
 async function fixture() {
-  const directory = mkdtempSync(join(tmpdir(), 'terminal-async-storage-'));
-  directories.push(directory);
+  const directory = makeTemporaryDirectory('terminal-async-storage-');
   const path = join(directory, 'sessions.json');
   const saved: SavedTerminalSession = {
     profile: { id: 'bash', name: 'Bash', path: '/bin/bash', args: ['-i'] },
@@ -50,10 +46,7 @@ async function fixture() {
 }
 
 function deferred<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((done) => {
-    resolve = done;
-  });
+  const { promise, resolve } = Promise.withResolvers<T>();
   return { promise, resolve };
 }
 

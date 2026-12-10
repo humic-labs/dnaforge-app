@@ -1,19 +1,15 @@
 import { createHash } from 'node:crypto';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { describe, expect, it } from 'vitest';
+import { withTemporaryDirectory } from '../test/fixtures/temporary-directories';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { discoverWorkspaceArtifacts } from './workspace-artifact-discovery';
 
 describe('discoverWorkspaceArtifacts', () => {
   let rootPath: string;
 
-  beforeEach(() => {
-    rootPath = mkdtempSync(join(tmpdir(), 'dnaforge-artifact-discovery-'));
-  });
-
-  afterEach(() => {
-    rmSync(rootPath, { recursive: true, force: true });
+  withTemporaryDirectory('dnaforge-artifact-discovery-', (temporaryDirectory) => {
+    rootPath = temporaryDirectory;
   });
 
   it('supplies content hashes for external move matching even when new file hashing is deferred', async () => {

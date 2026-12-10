@@ -3,9 +3,41 @@ import type {
   HostedCodexTurnStartRequest,
 } from '../../shared/hosted-codex-ipc';
 import { MAX_HOSTED_WHOLE_REQUEST_BYTES } from '@waypoint/hosted-ai-contract';
+import {
+  AGENT_ATTACHMENT_MAX_COUNT,
+  AGENT_ATTACHMENT_MAX_TOTAL_BYTES,
+  isAgentAttachmentManifest,
+  type AgentAttachmentManifest,
+} from '../../shared/agent-attachments';
 import { parseAgentPermissions } from '../../shared/agent-permissions';
 
 const HOSTED_CODEX_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]*$/u;
+const ALLOWED_START_KEYS = new Set([
+  'workflowId',
+  'runId',
+  'turnId',
+  'tier',
+  'developerInstructions',
+  'userMessage',
+  'priorConversationContext',
+  'workspaceOpen',
+  'stagedReferenceIds',
+  'permissions',
+  'attachments',
+]);
+
+function parseAttachments(value: unknown): readonly AgentAttachmentManifest[] | null {
+  if (!Array.isArray(value) || value.length > AGENT_ATTACHMENT_MAX_COUNT) return null;
+  let totalBytes = 0;
+  const manifests: AgentAttachmentManifest[] = [];
+  for (const item of value) {
+    if (!isAgentAttachmentManifest(item)) return null;
+    totalBytes += item.size;
+    if (totalBytes > AGENT_ATTACHMENT_MAX_TOTAL_BYTES) return null;
+    manifests.push(item);
+  }
+  return manifests;
+}
 
 export function parseHostedCodexIdentity(value: unknown): HostedCodexTurnIdentity | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
@@ -34,9 +66,14 @@ export function parseHostedCodexTurnStartRequest(
   const identity = parseHostedCodexIdentity(value);
   if (!identity || !value || typeof value !== 'object' || Array.isArray(value)) return null;
   const candidate = value as Record<string, unknown>;
+  if (!Object.keys(candidate).every((key) => ALLOWED_START_KEYS.has(key))) return null;
+  const permissions =
+    candidate.permissions === undefined ? undefined : parseAgentPermissions(candidate.permissions);
+  const attachments =
+    candidate.attachments === undefined ? undefined : parseAttachments(candidate.attachments);
   if (
-    Object.keys(candidate).length !== (candidate.permissions === undefined ? 9 : 10) ||
-    (candidate.permissions !== undefined && !parseAgentPermissions(candidate.permissions)) ||
+    (candidate.permissions !== undefined && !permissions) ||
+    (candidate.attachments !== undefined && !attachments) ||
     (candidate.tier !== 'auto' && candidate.tier !== 'deep') ||
     typeof candidate.developerInstructions !== 'string' ||
     candidate.developerInstructions.trim().length === 0 ||
@@ -66,8 +103,7 @@ export function parseHostedCodexTurnStartRequest(
     priorConversationContext: candidate.priorConversationContext,
     workspaceOpen: candidate.workspaceOpen,
     stagedReferenceIds: candidate.stagedReferenceIds,
-    ...(candidate.permissions !== undefined
-      ? { permissions: parseAgentPermissions(candidate.permissions) }
-      : {}),
+    ...(permissions !== undefined ? { permissions } : {}),
+    ...(attachments !== undefined ? { attachments } : {}),
   } as HostedCodexTurnStartRequest;
 }

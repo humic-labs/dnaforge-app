@@ -1,9 +1,13 @@
-import { createHash } from 'node:crypto';
-import { createReadStream } from 'node:fs';
+import { sha256File } from '../content-hash';
 import { lstat } from 'node:fs/promises';
 import { basename, extname, isAbsolute, resolve } from 'node:path';
 
-import type { ExternalZipEntryEvidence, ExternalZipSource } from '../../shared/benchling-migration';
+import type {
+  ExternalZipEntryEvidence,
+  ExternalZipSource,
+  SourceObject,
+  SourceSnapshot,
+} from '../../shared/benchling-migration';
 import {
   isExactProviderStableId,
   providerObjectClassForStableId,
@@ -15,6 +19,8 @@ import {
   type NativeExportArchiveSource,
   type ValidatedNativeExportArchive,
 } from './native-export-archive';
+import type { ContentArchiveManifest } from './content-archive';
+import type { VerifiedLocalBenchlingZipExport } from './local-export-bundle';
 
 export type ExternalZipSourceErrorCode =
   | 'source_unavailable'
@@ -42,6 +48,30 @@ export type SelectedExternalZipSource = Readonly<{
   nativeExportDecoderSource: Extract<NativeExportArchiveSource, { kind: 'local_path' }>;
 }>;
 
+export function externalZipSourceManifest(
+  snapshot: SourceSnapshot,
+  entries: readonly ExternalZipEntryEvidence[] | undefined,
+  getSourceObjects: () => readonly SourceObject[]
+): ContentArchiveManifest {
+  if (!entries) throw new Error('External ZIP entry evidence is missing.');
+  const part = snapshot.parts.find(
+    (item) => item.kind === 'local_export' && item.sourceObjectId === null
+  );
+  if (!part) throw new Error('External ZIP snapshot part is missing.');
+  const objectIds = new Map(getSourceObjects().map((object) => [object.stableId, object.id]));
+  return {
+    version: 1,
+    entries: entries.map((entry) => ({
+      logicalFilename: basename(entry.entryPath),
+      sourceArchivePath: entry.entryPath,
+      sha256: entry.entrySha256.slice('sha256:'.length),
+      size: entry.sizeBytes,
+      archivePartId: part.id,
+      sourceObjectId: objectIds.get(entry.sourceObjectId) ?? null,
+    })),
+  };
+}
+
 export async function selectExternalZipSource(input: {
   sourcePath: string;
   selectedAt: string;
@@ -58,7 +88,7 @@ export async function selectExternalZipSource(input: {
       'The selected ZIP exceeds the migration source size limit.'
     );
   }
-  const zipSha256 = `sha256:${await sha256OfFile(originalPath)}` as const;
+  const zipSha256 = `sha256:${await sha256File(originalPath)}` as const;
   const sourceId = `external-zip-${zipSha256.slice('sha256:'.length, 'sha256:'.length + 24)}`;
   const source: ExternalZipSource = {
     schema: 'dnaforge.benchling.external-zip-source.v1',
@@ -109,7 +139,7 @@ export async function verifyExternalZipSource(source: ExternalZipSource): Promis
   }
   let actualSha256: string;
   try {
-    actualSha256 = `sha256:${await sha256OfFile(source.originalPath)}`;
+    actualSha256 = `sha256:${await sha256File(source.originalPath)}`;
   } catch {
     throw new ExternalZipSourceError(
       'source_unavailable',
@@ -123,6 +153,29 @@ export async function verifyExternalZipSource(source: ExternalZipSource): Promis
     );
   }
   return source.originalPath;
+}
+
+export function restoreExternalZipArtifact(
+  source: ExternalZipSource,
+  entries: readonly ExternalZipEntryEvidence[],
+  totalUncompressedEntryBytes?: number
+): VerifiedLocalBenchlingZipExport {
+  return {
+    schema: 'dnaforge.benchling.local-export-artifact.v1',
+    logicalFilename: source.displayName,
+    sha256: source.zipSha256,
+    sizeBytes: source.sizeBytes,
+    immutableLocalPath: source.originalPath,
+    format: 'zip',
+    resources: [],
+    nativeExportDecoderSource: externalZipDecoderSource(source),
+    archive: {
+      entryCount: entries.length,
+      totalCompressedEntryBytes: source.sizeBytes,
+      totalUncompressedEntryBytes:
+        totalUncompressedEntryBytes ?? entries.reduce((total, entry) => total + entry.sizeBytes, 0),
+    },
+  };
 }
 
 export function externalZipDecoderSource(
@@ -159,17 +212,6 @@ async function regularSourceStat(path: string): Promise<{ size: number }> {
     throw new ExternalZipSourceError('source_integrity_error', 'ZIP source size is invalid.');
   }
   return { size };
-}
-
-async function sha256OfFile(path: string): Promise<string> {
-  const hash = createHash('sha256');
-  await new Promise<void>((resolveStream, reject) => {
-    createReadStream(path)
-      .on('error', reject)
-      .on('data', (chunk) => hash.update(chunk))
-      .on('end', resolveStream);
-  });
-  return hash.digest('hex');
 }
 
 function requiredAbsoluteZipPath(value: string): string {

@@ -110,6 +110,10 @@ export function emptyWorkspaceRootDir(): string {
   return join(app.getPath('userData'), 'empty-workspaces');
 }
 
+function entityMigrationRefusalStorePath(): string {
+  return join(app.getPath('userData'), 'entity-migration-refusals.json');
+}
+
 export function sanitizeEmptyWorkspaceName(name: string | undefined): string {
   const cleaned = (name ?? '').replace(/[\\/\s]+/g, ' ').trim();
   return cleaned.length > 0 ? cleaned.slice(0, 120) : 'Untitled workspace';
@@ -273,6 +277,7 @@ export function registerWorkspaceGitHandlers(): void {
                   packageIdForPath: (path) => catalogSequenceIdForPath(db, path),
                   catalogContentForPath: (path) => catalogContentForPath(db, path),
                   withCleanPaths: createCleanMigrationPaths(),
+                  refusalStorePath: entityMigrationRefusalStorePath(),
                 });
                 const paths = Object.keys(migrated.expectedContentSha256);
                 if (expectedHead && paths.length > 0) {
@@ -506,6 +511,7 @@ export function registerWorkspaceGitHandlers(): void {
               packageIdForPath: (path) => catalogSequenceIdForPath(db, path),
               catalogContentForPath: (path) => catalogContentForPath(db, path),
               withCleanPaths: createCleanMigrationPaths(),
+              refusalStorePath: entityMigrationRefusalStorePath(),
             });
           }),
         { requireAbsolute: true }
@@ -536,6 +542,7 @@ export function registerWorkspaceGitHandlers(): void {
                 packageIdForPath: (path) => catalogSequenceIdForPath(db, path),
                 catalogContentForPath: (path) => catalogContentForPath(db, path),
                 withCleanPaths: createCleanMigrationPaths(),
+                refusalStorePath: entityMigrationRefusalStorePath(),
               });
             },
           });

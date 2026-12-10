@@ -26,8 +26,9 @@ merge access by submitting a contribution.
 
 ## Releases
 
-Promote an exact selected source from `dev` to `staging`, then from `staging` to
-`prod`. Development builds come from `dev`; Stable releases come from `prod`.
+Staging accepts exact development revisions and production-based hotfixes under
+the [merge policy](docs/ci/merge-policy.md). Promote the accepted staging
+revision to `prod` for Stable.
 Source promotion and installer publication are separate operations. Follow the
 [release policy](docs/ci/releases.md) for immutable tags, staged installer
 qualification and production rollout.

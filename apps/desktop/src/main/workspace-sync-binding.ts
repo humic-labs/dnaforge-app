@@ -1,4 +1,8 @@
 import type Database from 'better-sqlite3';
+import {
+  selectEligibleSyncWorkspace,
+  type WorkspaceSyncEligibilityErrorCode,
+} from './workspace-sync/eligibility';
 import type { DesktopSyncClaimOwner } from '@waypoint/share-bundle/protocol';
 import { recordWorkspaceSyncEnablement } from './workspace-sync-enablement';
 import { acceptWorkspaceSyncEnablementTelemetry } from './workspace-sync-enablement-telemetry';
@@ -15,10 +19,7 @@ import {
 } from './scientific-history-identity';
 
 export type WorkspaceSyncBindingErrorCode =
-  | 'WORKSPACE_NOT_FOUND'
-  | 'WORKSPACE_NOT_MANAGED'
-  | 'WORKSPACE_ARCHIVED'
-  | 'WORKSPACE_TRASHED'
+  | WorkspaceSyncEligibilityErrorCode
   | 'OWNER_MISMATCH'
   | 'CLAIM_OWNER_MISMATCH'
   | 'CLAIM_RESPONSE_INVALID';
@@ -87,14 +88,6 @@ export interface WorkspaceSyncBinding {
   didClaimRemote: boolean;
 }
 
-interface WorkspaceRow {
-  id: number;
-  name: string;
-  repo_uuid: string | null;
-  archived_at: number | null;
-  trashed_at: number | null;
-}
-
 interface WorkspaceSyncBindingRow {
   workspace_id: number;
   workspace_uuid: string;
@@ -124,7 +117,13 @@ export async function ensureWorkspaceSyncBinding(
   db: Database.Database,
   input: EnsureWorkspaceSyncBindingInput
 ): Promise<WorkspaceSyncBinding> {
-  const workspace = selectEligibleWorkspace(db, input.workspaceUuid);
+  const workspace = selectEligibleSyncWorkspace(
+    db,
+    input.workspaceUuid,
+    ['name'],
+    'bind sync',
+    WorkspaceSyncBindingError
+  );
   const scientific = hasRetainedScientificAuthority(db, workspace.id);
   const scientificHistoryFormat =
     scientific && input.claimClient.supportsScientificHistory === true ? 1 : undefined;
@@ -289,43 +288,6 @@ export async function ensureWorkspaceSyncBinding(
       return toBinding(stored, true);
     })
     .immediate();
-}
-
-function selectEligibleWorkspace(db: Database.Database, workspaceUuid: string): WorkspaceRow {
-  const workspace = db
-    .prepare(
-      `SELECT id, name, repo_uuid, archived_at, trashed_at
-       FROM workspaces
-       WHERE repo_uuid = ?
-       LIMIT 1`
-    )
-    .get(workspaceUuid) as WorkspaceRow | undefined;
-
-  if (!workspace) {
-    throw new WorkspaceSyncBindingError(
-      'WORKSPACE_NOT_FOUND',
-      `Managed workspace not found for repo_uuid ${workspaceUuid}`
-    );
-  }
-  if (!workspace.repo_uuid) {
-    throw new WorkspaceSyncBindingError(
-      'WORKSPACE_NOT_MANAGED',
-      `Workspace ${workspaceUuid} is not a managed workspace`
-    );
-  }
-  if (workspace.archived_at !== null) {
-    throw new WorkspaceSyncBindingError(
-      'WORKSPACE_ARCHIVED',
-      `Workspace ${workspaceUuid} is archived and cannot bind sync`
-    );
-  }
-  if (workspace.trashed_at !== null) {
-    throw new WorkspaceSyncBindingError(
-      'WORKSPACE_TRASHED',
-      `Workspace ${workspaceUuid} is trashed and cannot bind sync`
-    );
-  }
-  return workspace;
 }
 
 function selectBindingByWorkspaceUuid(

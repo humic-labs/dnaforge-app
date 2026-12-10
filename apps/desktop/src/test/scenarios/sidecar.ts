@@ -1,62 +1,28 @@
+import catalog from '../../../../../test-fixtures/contracts/toolbox-status-catalog.json';
 import type { CapabilityStatus, ComponentStatus, ToolboxStatusResponse } from './types';
 
-const TOOL_METADATA: Record<string, { version: string; path: string }> = {
-  blastn: { version: '2.13.0', path: '/usr/local/bin/blastn' },
-  diamond: { version: '2.1.8', path: '/usr/local/bin/diamond' },
-  cmscan: { version: '1.1.5', path: '/usr/local/bin/cmscan' },
-  databases: { version: '2024.1', path: '/data/annotation-db' },
-};
+type AnnotationId = keyof typeof catalog.annotation;
+type Status = ComponentStatus['status'];
+const annotationIds = Object.keys(catalog.annotation) as AnnotationId[];
 
-const TOOL_SIZES: Record<string, number> = {
-  blastn: 45.0,
-  diamond: 32.0,
-  cmscan: 28.0,
-  databases: 1200.0,
-};
-
-function readyComponent(id: string, overrides?: Partial<ComponentStatus>): ComponentStatus {
-  const meta = TOOL_METADATA[id];
-  return {
+function annotationComponent(id: AnnotationId, status: Status, percent = 0): ComponentStatus {
+  const metadata = catalog.annotation[id];
+  const component: ComponentStatus = {
     id,
-    label: id,
-    status: 'ready',
+    label: id === 'databases' ? 'Annotation Databases' : id,
+    status,
     source: 'downloaded',
-    ...(meta ? { version: meta.version, path: meta.path } : {}),
-    ...overrides,
   };
+  if (status === 'ready') return { ...component, version: metadata.version, path: metadata.path };
+  if (status === 'downloading') {
+    return {
+      ...component,
+      progress: { phase: 'downloading', percent, detail: '' },
+      size_mb: metadata.sizeMb,
+    };
+  }
+  return component;
 }
-
-function downloadingComponent(
-  id: string,
-  percent = 0,
-  overrides?: Partial<ComponentStatus>
-): ComponentStatus {
-  return {
-    id,
-    label: id,
-    status: 'downloading',
-    source: 'downloaded',
-    progress: { phase: 'downloading', percent, detail: '' },
-    size_mb: TOOL_SIZES[id],
-    ...overrides,
-  };
-}
-
-function errorComponent(id: string, overrides?: Partial<ComponentStatus>): ComponentStatus {
-  return { id, label: id, status: 'error', source: 'downloaded', ...overrides };
-}
-
-function unavailableComponent(id: string, overrides?: Partial<ComponentStatus>): ComponentStatus {
-  return {
-    id,
-    label: id,
-    status: 'unavailable',
-    source: 'downloaded',
-    ...overrides,
-  };
-}
-
-const ANNOTATION_TOOLS = ['blastn', 'diamond', 'cmscan'] as const;
 
 export function deriveStatus(components: ComponentStatus[]): CapabilityStatus['status'] {
   if (components.length === 0) return 'unavailable';
@@ -67,33 +33,10 @@ export function deriveStatus(components: ComponentStatus[]): CapabilityStatus['s
   return 'unavailable';
 }
 
-function annotationCapability(
-  toolStatus: ComponentStatus['status'],
-  dbStatus: ComponentStatus['status'],
-  toolPct = 0,
-  dbPct = 0
-): CapabilityStatus {
-  const factory = {
-    ready: (id: string) => readyComponent(id),
-    downloading: (id: string) => downloadingComponent(id, toolPct),
-    error: (id: string) => errorComponent(id),
-    unavailable: (id: string) => unavailableComponent(id),
-  };
-  const dbFactory = {
-    ready: (id: string) => readyComponent(id, { label: 'Annotation Databases' }),
-    downloading: (id: string) => downloadingComponent(id, dbPct, { label: 'Annotation Databases' }),
-    error: (id: string) => errorComponent(id, { label: 'Annotation Databases' }),
-    unavailable: (id: string) => unavailableComponent(id, { label: 'Annotation Databases' }),
-  };
-
-  const components = [
-    ...ANNOTATION_TOOLS.map((t) => factory[toolStatus](t)),
-    dbFactory[dbStatus]('databases'),
-  ];
-
+function capability(id: string, label: string, components: ComponentStatus[]): CapabilityStatus {
   return {
-    id: 'annotation',
-    label: 'Annotation Engine',
+    id,
+    label,
     status: deriveStatus(components),
     source: 'builtin',
     tier: 'base',
@@ -102,134 +45,66 @@ function annotationCapability(
   };
 }
 
-function builtinCapabilities(mafftReady = true): CapabilityStatus[] {
-  return [
-    {
-      id: 'alignment',
-      label: 'Sequence Alignment',
-      status: mafftReady ? 'ready' : 'unavailable',
-      source: 'builtin',
-      tier: 'base',
-      auto_install: true,
-      components: [
-        mafftReady
-          ? readyComponent('mafft', { label: 'MAFFT', source: 'system' })
-          : unavailableComponent('mafft', { label: 'MAFFT', source: 'system' }),
-      ],
-    },
-    {
-      id: 'primer_design',
-      label: 'Primer Design',
-      status: 'ready',
-      source: 'builtin',
-      tier: 'base',
-      auto_install: true,
-      components: [readyComponent('primer3', { label: 'Primer3', source: 'builtin' })],
-    },
-    {
-      id: 'restriction_analysis',
-      label: 'Restriction Analysis',
-      status: 'ready',
-      source: 'builtin',
-      tier: 'base',
-      auto_install: true,
-      components: [
-        readyComponent('restriction-sites', {
-          label: 'Built-in restriction engine',
-          source: 'builtin',
-        }),
-      ],
-    },
-  ];
+function scenario(
+  componentFor: (id: AnnotationId) => ComponentStatus,
+  mafftReady = true
+): ToolboxStatusResponse {
+  return {
+    capabilities: [
+      capability('annotation', 'Annotation Engine', annotationIds.map(componentFor)),
+      ...catalog.builtins.map(({ id, label, component }) =>
+        capability(id, label, [
+          {
+            id: component.id,
+            label: component.label,
+            status: id === 'alignment' && !mafftReady ? 'unavailable' : 'ready',
+            source: component.system ? 'system' : 'builtin',
+          },
+        ])
+      ),
+    ],
+  };
+}
+
+function uniformScenario(
+  tools: Status,
+  databases: Status,
+  toolPct = 0,
+  dbPct = 0,
+  mafftReady = true
+) {
+  return scenario(
+    (id) =>
+      id === 'databases'
+        ? annotationComponent(id, databases, dbPct)
+        : annotationComponent(id, tools, toolPct),
+    mafftReady
+  );
 }
 
 export const sidecarScenarios = {
-  freshInstall: (): ToolboxStatusResponse => ({
-    capabilities: [
-      annotationCapability('unavailable', 'unavailable'),
-      ...builtinCapabilities(false),
-    ],
-  }),
+  freshInstall: () => uniformScenario('unavailable', 'unavailable', 0, 0, false),
+  downloadingTools: (percent = 0) => uniformScenario('downloading', 'unavailable', percent),
+  downloadingDatabases: (percent = 0) => uniformScenario('ready', 'downloading', 0, percent),
+  downloadingAll: (toolPct = 0, dbPct = 0) =>
+    uniformScenario('downloading', 'downloading', toolPct, dbPct),
+  fullyReady: () => uniformScenario('ready', 'ready'),
+  toolsError: () => uniformScenario('error', 'unavailable'),
 
-  downloadingTools: (percent = 0): ToolboxStatusResponse => ({
-    capabilities: [
-      annotationCapability('downloading', 'unavailable', percent),
-      ...builtinCapabilities(),
-    ],
-  }),
-
-  downloadingDatabases: (percent = 0): ToolboxStatusResponse => ({
-    capabilities: [
-      annotationCapability('ready', 'downloading', 0, percent),
-      ...builtinCapabilities(),
-    ],
-  }),
-
-  downloadingAll: (toolPct = 0, dbPct = 0): ToolboxStatusResponse => ({
-    capabilities: [
-      annotationCapability('downloading', 'downloading', toolPct, dbPct),
-      ...builtinCapabilities(),
-    ],
-  }),
-
-  fullyReady: (): ToolboxStatusResponse => ({
-    capabilities: [annotationCapability('ready', 'ready'), ...builtinCapabilities()],
-  }),
-
-  toolsError: (): ToolboxStatusResponse => ({
-    capabilities: [annotationCapability('error', 'unavailable'), ...builtinCapabilities()],
-  }),
-
-  partialReady: (readyTools: string[]): ToolboxStatusResponse => {
-    const components = ANNOTATION_TOOLS.map((t) =>
-      readyTools.includes(t) ? readyComponent(t) : unavailableComponent(t)
-    );
-    const dbReady =
-      ANNOTATION_TOOLS.every((t) => readyTools.includes(t)) && readyTools.includes('databases');
-    components.push(
-      dbReady
-        ? readyComponent('databases', { label: 'Annotation Databases' })
-        : unavailableComponent('databases', { label: 'Annotation Databases' })
-    );
-
-    return {
-      capabilities: [
-        {
-          id: 'annotation',
-          label: 'Annotation Engine',
-          status: deriveStatus(components),
-          source: 'builtin',
-          tier: 'base',
-          auto_install: true,
-          components,
-        },
-        ...builtinCapabilities(),
-      ],
-    };
+  partialReady: (readyTools: string[]) => {
+    const dbReady = annotationIds.every((id) => readyTools.includes(id));
+    return scenario((id) => {
+      const ready = id === 'databases' ? dbReady : readyTools.includes(id);
+      return annotationComponent(id, ready ? 'ready' : 'unavailable');
+    });
   },
 
-  mixedComponentStatus: (): ToolboxStatusResponse => {
-    const components: ComponentStatus[] = [
-      readyComponent('blastn'),
-      downloadingComponent('diamond', 45),
-      unavailableComponent('cmscan'),
-      unavailableComponent('databases', { label: 'Annotation Databases' }),
-    ];
-    return {
-      capabilities: [
-        {
-          id: 'annotation',
-          label: 'Annotation Engine',
-          status: deriveStatus(components),
-          source: 'builtin',
-          tier: 'base',
-          auto_install: true,
-          components,
-        },
-        ...builtinCapabilities(),
-      ],
-    };
-  },
+  mixedComponentStatus: () =>
+    scenario((id) => {
+      if (id === 'blastn') return annotationComponent(id, 'ready');
+      if (id === 'diamond') return annotationComponent(id, 'downloading', 45);
+      return annotationComponent(id, 'unavailable');
+    }),
 } as const;
 
 export function withMafft(scenario: ToolboxStatusResponse): ToolboxStatusResponse {
@@ -239,7 +114,7 @@ export function withMafft(scenario: ToolboxStatusResponse): ToolboxStatusRespons
         ? {
             ...cap,
             status: 'ready' as const,
-            components: [readyComponent('mafft', { label: 'MAFFT', source: 'system' })],
+            components: [{ id: 'mafft', label: 'MAFFT', status: 'ready', source: 'system' }],
           }
         : cap
     ),

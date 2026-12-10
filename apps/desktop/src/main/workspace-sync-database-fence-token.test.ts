@@ -9,10 +9,7 @@ import {
 } from './workspace-sync-database-fence';
 
 const deferred = () => {
-  let resolve!: () => void;
-  const promise = new Promise<void>((settle) => {
-    resolve = settle;
-  });
+  const { promise, resolve } = Promise.withResolvers<void>();
   return { promise, resolve };
 };
 

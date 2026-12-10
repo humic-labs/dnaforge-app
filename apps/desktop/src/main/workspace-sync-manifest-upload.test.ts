@@ -14,6 +14,7 @@ import {
   workspaceSyncManifestHashInput,
   workspaceSyncUploadWireBytes,
   type WorkspaceSyncBundleV1,
+  type WorkspaceSyncManifestV1,
 } from '@waypoint/share-bundle';
 
 import {
@@ -36,11 +37,78 @@ const BLOB_ID = '22222222-2222-4222-8222-222222222222';
 const RESERVATION_ID = '33333333-3333-4333-8333-333333333333';
 const VERSION_ID = '44444444-4444-4444-8444-444444444444';
 
-function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
-  let resolvePromise!: (value: T) => void;
-  const promise = new Promise<T>((resolve) => {
-    resolvePromise = resolve;
+type ReservedBlob = Pick<
+  WorkspaceSyncManifestV1['files'][number],
+  'contentSha256' | 'sizeBytes' | 'contentType'
+>;
+
+function uploadRequired({ contentSha256, sizeBytes, contentType }: ReservedBlob) {
+  return {
+    status: 'upload_required',
+    reservationId: RESERVATION_ID,
+    contentSha256,
+    sizeBytes,
+    contentType,
+    upload: {
+      protocol: 'tus',
+      endpoint: 'https://project-ref.storage.supabase.co/storage/v1/upload/resumable/sign',
+      token: 'signed-secret',
+      bucket: 'workspace-snapshots',
+      path: `owners/personal/account/${contentSha256}`,
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+      upsert: false,
+    },
+  };
+}
+
+function readyBlob({ contentSha256, sizeBytes }: ReservedBlob) {
+  return { status: 'ready', blobId: BLOB_ID, contentSha256, sizeBytes };
+}
+
+function verifying() {
+  return { status: 'verifying', reservationId: RESERVATION_ID };
+}
+
+function publishedVersion(manifest: WorkspaceSyncManifestV1, versionNumber: number) {
+  return {
+    status: 'ready',
+    workspaceId: REMOTE_WORKSPACE_ID,
+    version: {
+      id: VERSION_ID,
+      versionNumber,
+      representation: 'manifest_v1',
+      contentSha256: createHash('sha256')
+        .update(workspaceSyncManifestHashInput(manifest), 'utf8')
+        .digest('hex'),
+      sizeBytes: manifest.files.reduce((total, file) => total + file.sizeBytes, 0),
+      fileCount: manifest.files.length,
+    },
+  };
+}
+
+function uploadControl(
+  reserve: (blob: ReservedBlob, count: number) => unknown,
+  publish: (manifest: WorkspaceSyncManifestV1) => unknown = () => ({ status: 'ready' })
+) {
+  const reservations = new Map<string, number>();
+  return vi.fn(async (path: string, options: DesktopSyncRequestOptions) => {
+    if (path.endsWith('/blobs/reserve')) {
+      const blob = options.body as ReservedBlob;
+      const count = (reservations.get(blob.contentSha256) ?? 0) + 1;
+      reservations.set(blob.contentSha256, count);
+      return reserve(blob, count);
+    }
+    if (path.endsWith('/blobs/complete')) return verifying();
+    if (path.endsWith('/versions')) {
+      return publish((options.body as { manifest: WorkspaceSyncManifestV1 }).manifest);
+    }
+    throw new Error(`unexpected control route ${path}`);
   });
+}
+
+
+function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
+  const { promise, resolve: resolvePromise } = Promise.withResolvers<T>();
   return { promise, resolve: resolvePromise };
 }
 
@@ -463,8 +531,6 @@ describe('workspace-sync manifest/blob upload', () => {
     const stagingRoot = mkdtempSync(join(tmpdir(), 'dnaforge-manifest-upload-'));
     const stagedAlphaPath = join(stagingRoot, 'alpha.txt');
     writeFileSync(stagedAlphaPath, 'alpha\n', 'utf8');
-    const calls: Array<{ path: string; options: Record<string, unknown> }> = [];
-    const reserveCounts = new Map<string, number>();
     const upload = vi.fn(
       async (input: { bytes?: Uint8Array; filePath?: string; endpoint: string; token: string }) => {
         expect(input.endpoint).toBe(
@@ -476,74 +542,20 @@ describe('workspace-sync manifest/blob upload', () => {
         expect(readFileSync(input.filePath!, 'utf8')).toBe('alpha\n');
       }
     );
-    const requestJson = vi.fn(async (path: string, options: Record<string, unknown>) => {
-      calls.push({ path, options });
-      const body = options.body as Record<string, unknown>;
-      if (path.endsWith('/blobs/reserve')) {
-        const digest = body.contentSha256 as string;
-        const count = (reserveCounts.get(digest) ?? 0) + 1;
-        reserveCounts.set(digest, count);
-        if (digest === source.files[0]?.sha256 || digest === source.files[1]?.sha256) {
-          if (count === 1 && digest === source.files[1]?.sha256) {
-            return {
-              status: 'upload_required',
-              reservationId: RESERVATION_ID,
-              contentSha256: digest,
-              sizeBytes: body.sizeBytes,
-              contentType: body.contentType,
-              upload: {
-                protocol: 'tus',
-                endpoint:
-                  'https://project-ref.storage.supabase.co/storage/v1/upload/resumable/sign',
-                token: 'signed-secret',
-                bucket: 'workspace-snapshots',
-                path: `owners/personal/account/${digest}`,
-                expiresAt: new Date(Date.now() + 60_000).toISOString(),
-                upsert: false,
-              },
-            };
-          }
-          return {
-            status: 'ready',
-            blobId: BLOB_ID,
-            contentSha256: digest,
-            sizeBytes: body.sizeBytes,
-          };
+    const requestJson = uploadControl(
+      (blob, count) => {
+        if (
+          blob.contentSha256 !== source.files[0]?.sha256 &&
+          blob.contentSha256 !== source.files[1]?.sha256
+        ) {
+          throw new Error('Unexpected blob reservation');
         }
-      }
-      if (path.endsWith('/blobs/complete')) {
-        return { status: 'verifying', reservationId: RESERVATION_ID };
-      }
-      if (path.endsWith('/versions')) {
-        const manifest = body.manifest as {
-          files: Array<{
-            path: string;
-            contentSha256: string;
-            sizeBytes: number;
-            contentType: string;
-          }>;
-        };
-        const manifestSha256 = createHash('sha256')
-          .update(
-            workspaceSyncManifestHashInput({ schemaVersion: 1, files: manifest.files }),
-            'utf8'
-          )
-          .digest('hex');
-        return {
-          status: 'ready',
-          workspaceId: REMOTE_WORKSPACE_ID,
-          version: {
-            id: VERSION_ID,
-            versionNumber: 2,
-            representation: 'manifest_v1',
-            contentSha256: manifestSha256,
-            sizeBytes: manifest.files.reduce((total, entry) => total + entry.sizeBytes, 0),
-            fileCount: manifest.files.length,
-          },
-        };
-      }
-      throw new Error(`unexpected control route ${path}`);
-    });
+        return count === 1 && blob.contentSha256 === source.files[1]?.sha256
+          ? uploadRequired(blob)
+          : readyBlob(blob);
+      },
+      (manifest) => publishedVersion(manifest, 2)
+    );
     const client = { requestJson } as unknown as DesktopSyncClient;
 
     const result = await createManifestWorkspaceSyncVersion(
@@ -569,6 +581,7 @@ describe('workspace-sync manifest/blob upload', () => {
 
     expect(result).toMatchObject({ status: 'ready', workspaceId: REMOTE_WORKSPACE_ID });
     expect(upload).toHaveBeenCalledTimes(1);
+    const calls = requestJson.mock.calls.map(([path, options]) => ({ path, options }));
     const reservePath = `/api/desktop-sync/workspaces/${REMOTE_WORKSPACE_ID}/blobs/reserve`;
     const completePath = `/api/desktop-sync/workspaces/${REMOTE_WORKSPACE_ID}/blobs/complete`;
     expect(
@@ -611,52 +624,19 @@ describe('workspace-sync manifest/blob upload', () => {
     source.files = Array.from({ length: 6 }, (_, index) =>
       file(`attachment-${index}.txt`, `independent attachment ${index}\n`)
     );
-    const reserveCounts = new Map<string, number>();
     const allTransferred = deferred<void>();
     const verificationGate = deferred<void>();
     let verificationReady = false;
     let transferred = 0;
     const publish = vi.fn(async () => ({ status: 'ready' }));
     const onBlobsReady = vi.fn(async () => undefined);
-    const requestJson = vi.fn(async (path: string, options: DesktopSyncRequestOptions) => {
-      const body = options.body as Record<string, unknown>;
-      if (path.endsWith('/blobs/reserve')) {
-        const digest = body.contentSha256 as string;
-        const count = (reserveCounts.get(digest) ?? 0) + 1;
-        reserveCounts.set(digest, count);
-        if (count === 1) {
-          return {
-            status: 'upload_required',
-            reservationId: RESERVATION_ID,
-            contentSha256: digest,
-            sizeBytes: body.sizeBytes,
-            contentType: body.contentType,
-            upload: {
-              protocol: 'tus',
-              endpoint: 'https://project-ref.storage.supabase.co/storage/v1/upload/resumable/sign',
-              token: 'signed-secret',
-              bucket: 'workspace-snapshots',
-              path: `owners/personal/account/${digest}`,
-              expiresAt: new Date(Date.now() + 60_000).toISOString(),
-              upsert: false,
-            },
-          };
-        }
-        return verificationReady
-          ? {
-              status: 'ready',
-              blobId: BLOB_ID,
-              contentSha256: digest,
-              sizeBytes: body.sizeBytes,
-            }
-          : { status: 'verifying', reservationId: RESERVATION_ID };
-      }
-      if (path.endsWith('/blobs/complete')) {
-        return { status: 'verifying', reservationId: RESERVATION_ID };
-      }
-      if (path.endsWith('/versions')) return publish();
-      throw new Error(`unexpected control route ${path}`);
-    });
+    const requestJson = uploadControl(
+      (blob, count) => {
+        if (count === 1) return uploadRequired(blob);
+        return verificationReady ? readyBlob(blob) : verifying();
+      },
+      () => publish()
+    );
     const publication = createManifestWorkspaceSyncVersion(
       { requestJson } as unknown as DesktopSyncClient,
       {
@@ -705,49 +685,15 @@ describe('workspace-sync manifest/blob upload', () => {
     const largest = source.files.at(-1)!;
     const largeStarted = deferred<void>();
     const transferGate = deferred<void>();
-    const reserveCounts = new Map<string, number>();
+    const requestJson = uploadControl(
+      (blob, count) => count === 1 ? uploadRequired(blob) : readyBlob(blob),
+      (manifest) => {
+        expect(manifest).toEqual(workspaceSyncManifestFromBundle(source));
+        return { status: 'ready' };
+      }
+    );
     const publication = createManifestWorkspaceSyncVersion(
-      {
-        requestJson: async (path: string, options: DesktopSyncRequestOptions) => {
-          const body = options.body as Record<string, unknown>;
-          if (path.endsWith('/blobs/reserve')) {
-            const digest = body.contentSha256 as string;
-            const count = (reserveCounts.get(digest) ?? 0) + 1;
-            reserveCounts.set(digest, count);
-            return count > 1
-              ? {
-                  status: 'ready',
-                  blobId: BLOB_ID,
-                  contentSha256: digest,
-                  sizeBytes: body.sizeBytes,
-                }
-              : {
-                  status: 'upload_required',
-                  reservationId: RESERVATION_ID,
-                  contentSha256: digest,
-                  sizeBytes: body.sizeBytes,
-                  contentType: body.contentType,
-                  upload: {
-                    protocol: 'tus',
-                    endpoint:
-                      'https://project-ref.storage.supabase.co/storage/v1/upload/resumable/sign',
-                    token: 'signed-secret',
-                    bucket: 'workspace-snapshots',
-                    path: `owners/personal/account/${digest}`,
-                    expiresAt: new Date(Date.now() + 60_000).toISOString(),
-                    upsert: false,
-                  },
-                };
-          }
-          if (path.endsWith('/blobs/complete'))
-            return { status: 'verifying', reservationId: RESERVATION_ID };
-          if (path.endsWith('/versions')) {
-            expect(body.manifest).toEqual(workspaceSyncManifestFromBundle(source));
-            return { status: 'ready' };
-          }
-          throw new Error(`unexpected control route ${path}`);
-        },
-      } as unknown as DesktopSyncClient,
+      { requestJson } as unknown as DesktopSyncClient,
       {
         remoteWorkspaceId: REMOTE_WORKSPACE_ID,
         ownerAccountId: 'account-a',
@@ -777,40 +723,15 @@ describe('workspace-sync manifest/blob upload', () => {
     const source = bundle();
     source.files = source.files.slice(0, 1);
     const target = source.files[0]!;
+    const targetBlob = {
+      contentSha256: target.sha256,
+      sizeBytes: target.sizeBytes,
+      contentType: target.contentType,
+    };
     let reserveReads = 0;
-    const requestJson = vi.fn(async (path: string) => {
-      if (path.endsWith('/blobs/reserve')) {
-        reserveReads += 1;
-        return reserveReads > 1
-          ? {
-              status: 'ready',
-              blobId: BLOB_ID,
-              contentSha256: target.sha256,
-              sizeBytes: target.sizeBytes,
-            }
-          : {
-              status: 'upload_required',
-              reservationId: RESERVATION_ID,
-              contentSha256: target.sha256,
-              sizeBytes: target.sizeBytes,
-              contentType: target.contentType,
-              upload: {
-                protocol: 'tus',
-                endpoint:
-                  'https://project-ref.storage.supabase.co/storage/v1/upload/resumable/sign',
-                token: 'signed-secret',
-                bucket: 'workspace-snapshots',
-                path: `owners/personal/account/${target.sha256}`,
-                expiresAt: new Date(Date.now() + 60_000).toISOString(),
-                upsert: false,
-              },
-            };
-      }
-      if (path.endsWith('/blobs/complete'))
-        return { status: 'verifying', reservationId: RESERVATION_ID };
-      if (path.endsWith('/versions')) return { status: 'ready' };
-      throw new Error(`unexpected control route ${path}`);
-    });
+    const requestJson = uploadControl(() =>
+      ++reserveReads === 1 ? uploadRequired(targetBlob) : readyBlob(targetBlob)
+    );
     const sleep = vi.fn(async () => {
       throw new Error('An already verified blob must not wait for a polling timer.');
     });
@@ -858,10 +779,6 @@ describe('workspace-sync manifest/blob upload', () => {
       ],
     };
     const manifest = workspaceSyncManifestFromBundle(largeBundle);
-    const manifestContentSha256 = createHash('sha256')
-      .update(workspaceSyncManifestHashInput(manifest), 'utf8')
-      .digest('hex');
-    const calls: Array<{ path: string; options: DesktopSyncRequestOptions }> = [];
     const upload = vi.fn(
       async (input: { bytes?: Uint8Array; filePath?: string; sizeBytes: number }) => {
         expect(input.bytes).toBeUndefined();
@@ -870,55 +787,12 @@ describe('workspace-sync manifest/blob upload', () => {
       }
     );
     let reserveReads = 0;
-    const requestJson = vi.fn(async (path: string, options: DesktopSyncRequestOptions) => {
-      calls.push({ path, options });
-      const body = options.body as Record<string, unknown>;
-      if (path.endsWith('/blobs/reserve')) {
-        reserveReads += 1;
-        if (reserveReads === 1) {
-          return {
-            status: 'upload_required',
-            reservationId: RESERVATION_ID,
-            contentSha256,
-            sizeBytes: bytes.byteLength,
-            contentType: 'text/plain',
-            upload: {
-              protocol: 'tus',
-              endpoint: 'https://project-ref.storage.supabase.co/storage/v1/upload/resumable/sign',
-              token: 'signed-secret',
-              bucket: 'workspace-snapshots',
-              path: `owners/personal/account/${contentSha256}`,
-              expiresAt: new Date(Date.now() + 60_000).toISOString(),
-              upsert: false,
-            },
-          };
-        }
-        return {
-          status: 'ready',
-          blobId: BLOB_ID,
-          contentSha256: body.contentSha256,
-          sizeBytes: body.sizeBytes,
-        };
-      }
-      if (path.endsWith('/blobs/complete')) {
-        return { status: 'verifying', reservationId: RESERVATION_ID };
-      }
-      if (path.endsWith('/versions')) {
-        return {
-          status: 'ready',
-          workspaceId: REMOTE_WORKSPACE_ID,
-          version: {
-            id: VERSION_ID,
-            versionNumber: 1,
-            representation: 'manifest_v1',
-            contentSha256: manifestContentSha256,
-            sizeBytes: bytes.byteLength,
-            fileCount: 1,
-          },
-        };
-      }
-      throw new Error(`unexpected control route ${path}`);
-    });
+    const requestJson = uploadControl(
+      (blob) => ++reserveReads === 1
+        ? uploadRequired({ contentSha256, sizeBytes: bytes.byteLength, contentType: 'text/plain' })
+        : readyBlob(blob),
+      () => publishedVersion(manifest, 1)
+    );
     const client: DesktopSyncClient = {
       requestJson: requestJson as DesktopSyncClient['requestJson'],
       requestStream: vi.fn(async () => {
@@ -941,6 +815,7 @@ describe('workspace-sync manifest/blob upload', () => {
     );
 
     expect(upload).toHaveBeenCalledTimes(1);
+    const calls = requestJson.mock.calls.map(([path, options]) => ({ path, options }));
     expect(JSON.stringify(calls)).not.toContain('A'.repeat(1024));
     expect(calls.at(-1)?.path).toMatch(/\/versions$/u);
     rmSync(stagingRoot, { recursive: true, force: true });
@@ -951,22 +826,15 @@ describe('workspace-sync manifest/blob upload', () => {
     const upload = vi.fn(async () => undefined);
     const requestJson = vi.fn(async (path: string) => {
       if (path.endsWith('/blobs/reserve')) {
-        return {
-          status: 'upload_required',
-          reservationId: RESERVATION_ID,
-          contentSha256: source.files[0]?.sha256,
-          sizeBytes: source.files[0]?.sizeBytes,
-          contentType: source.files[0]?.contentType,
-          upload: {
-            protocol: 'tus',
-            endpoint: 'https://project-ref.supabase.co/storage/v1/upload/resumable',
-            token: 'signed-secret',
-            bucket: 'workspace-snapshots',
-            path: 'owners/personal/account/blob',
-            expiresAt: new Date(Date.now() + 60_000).toISOString(),
-            upsert: false,
-          },
-        };
+        const file = source.files[0]!;
+        const response = uploadRequired({
+          contentSha256: file.sha256,
+          sizeBytes: file.sizeBytes,
+          contentType: file.contentType,
+        });
+        response.upload.endpoint = 'https://project-ref.supabase.co/storage/v1/upload/resumable';
+        response.upload.path = 'owners/personal/account/blob';
+        return response;
       }
       throw new Error(`unexpected route ${path}`);
     });

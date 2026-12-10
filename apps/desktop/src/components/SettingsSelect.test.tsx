@@ -4,17 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SettingsSelect } from './SettingsSubsection';
 
 beforeEach(() => {
-  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
-    top: 100,
-    bottom: 140,
-    left: 80,
-    right: 280,
-    width: 200,
-    height: 40,
-    x: 80,
-    y: 100,
-    toJSON: () => ({}),
-  } as DOMRect);
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(80, 100, 200, 40));
 });
 
 describe('SettingsSelect', () => {

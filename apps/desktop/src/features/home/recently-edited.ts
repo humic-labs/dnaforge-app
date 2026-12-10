@@ -36,9 +36,8 @@ interface DBPageRow {
   updated_at: number;
 }
 
-interface DBCatalogEntityMini {
+interface NotebookOwner {
   id: string;
-  type: string;
   workspace_id: number | null;
 }
 
@@ -52,23 +51,22 @@ export async function getRecentlyEditedPages(
 ): Promise<RecentlyEditedItem[]> {
   const db = platform().db;
   const [pageRows, entityRows, workspaceRows] = await Promise.all([
-    db.select<DBPageRow[]>('SELECT * FROM pages'),
-    db.select<DBCatalogEntityMini[]>('SELECT * FROM catalog_entities'),
+    db.select<DBPageRow[]>('SELECT id, title, updated_at FROM pages'),
+    db.select<NotebookOwner[]>(
+      "SELECT id, workspace_id FROM catalog_entities WHERE type = 'notebook'"
+    ),
     knownWorkspaces ?? readWorkspaceRows(),
   ]);
   const pages = pageRows ?? [];
   const entities = entityRows ?? [];
   const workspaces = workspaceRows ?? [];
-  const notebookEntityById = new Map(
-    entities.filter((e) => e.type === 'notebook').map((e) => [e.id, e])
-  );
+  const ownerByNotebook = new Map(entities.map((row) => [row.id, row.workspace_id]));
   const workspaceById = new Map(workspaces.map((w) => [w.id, w]));
 
   return pages
     .flatMap((page) => {
-      const entity = notebookEntityById.get(page.id);
-      const workspace =
-        entity?.workspace_id != null ? workspaceById.get(entity.workspace_id) : null;
+      const workspaceId = ownerByNotebook.get(page.id);
+      const workspace = workspaceId == null ? null : workspaceById.get(workspaceId);
       if (workspace && !contributesRecentEdits(workspace)) return [];
       return [
         {
@@ -110,21 +108,14 @@ function catalogRecentItems(
     const tabType = CATALOG_TYPE_TO_TAB_TYPE[entity.type];
     if (!tabType) continue;
 
+    let open: RecentlyEditedOpenTarget;
     if (entity.storage_type === 'file') {
       const path = entity.current_file_path ?? stripFileLocator(entity.locator);
       if (!path) continue;
-      items.push({
-        id: entity.id,
-        title: userEntityLabel(entity.name),
-        workspaceRoot: entity.workspace_path,
-        workspaceName: entity.workspace_name,
-        updatedAt: entity.updated_at,
-        ...(entity.iconContext ? { iconContext: entity.iconContext } : {}),
-        open: { kind: 'file', path, tabType },
-      });
-      continue;
+      open = { kind: 'file', path, tabType };
+    } else {
+      open = { kind: 'entity', tabType, entityId: entity.id };
     }
-
     items.push({
       id: entity.id,
       title: userEntityLabel(entity.name),
@@ -132,7 +123,7 @@ function catalogRecentItems(
       workspaceName: entity.workspace_name,
       updatedAt: entity.updated_at,
       ...(entity.iconContext ? { iconContext: entity.iconContext } : {}),
-      open: { kind: 'entity', tabType, entityId: entity.id },
+      open,
     });
   }
   return items;

@@ -16,7 +16,12 @@ import {
 } from '../shared/table-notebook-observation';
 import { handleGroup, mainIpc } from '../shared/ipc-contract';
 import { analyticsContract } from '../shared/ipc/analytics.contract';
-import { failLoudlyOnTelemetryContractViolation } from '../shared/telemetry-contract-violation';
+import {
+  classifyRejectedProperties,
+  failLoudlyOnTelemetryContractViolation,
+  payloadRejectionProperties,
+  type PayloadRejectionReason,
+} from '../shared/telemetry-contract-violation';
 import { PostHog, type PostHogOptions } from 'posthog-node';
 import type Database from 'better-sqlite3';
 import { SELECT_SETTING_SQL, UPSERT_SETTING_SQL } from '../shared/settings-sql';
@@ -1311,23 +1316,8 @@ export function trackAllowedEvent(
   const sanitized = safeEvent.properties;
   const queued = { event, properties: sanitized, capturedAt: new Date() };
   contextQueue.offer(queued);
-  if (event !== 'telemetry_payload_rejected' && properties) {
-    const allowedKeys = new Set<string>(CLOSED_BETA_EVENT_PROPERTIES[event]);
-    const unknownKeys = Object.keys(properties).filter(
-      (key) => key !== '$insert_id' && !allowedKeys.has(key)
-    );
-    const invalidKeys = Object.keys(properties).filter(
-      (key) => allowedKeys.has(key) && !(key in sanitized)
-    );
-    const rejectedKeys = [...unknownKeys, ...invalidKeys];
-    const rejectionReason =
-      unknownKeys.length > 0 && invalidKeys.length > 0
-        ? 'mixed_property'
-        : unknownKeys.length > 0
-          ? 'unknown_property'
-          : 'invalid_property';
-    trackMainPayloadRejection(event, rejectedKeys, rejectionReason);
-  }
+  const rejection = classifyRejectedProperties('main', event, properties, sanitized);
+  if (rejection) trackMainPayloadRejection(event, rejection.keys, rejection.reason);
   return true;
 }
 
@@ -1453,24 +1443,14 @@ export function trackEvent(event: string, properties?: Record<string, unknown>):
 function trackMainPayloadRejection(
   rejectedEvent: string,
   rejectedPropertyKeys: string[],
-  rejectionReason: 'unknown_event' | 'unknown_property' | 'invalid_property' | 'mixed_property'
+  rejectionReason: PayloadRejectionReason
 ): void {
-  if (
-    !analyticsEnabled ||
-    (rejectedPropertyKeys.length === 0 && rejectionReason !== 'unknown_event')
-  ) {
-    return;
-  }
+  if (!analyticsEnabled) return;
   contextQueue.offer({
     event: 'telemetry_payload_rejected',
-    properties: sanitizeClosedBetaProperties({
-      feature_area: 'telemetry',
-      rejected_event: rejectedEvent,
-      rejected_property_keys: rejectedPropertyKeys.sort().join(','),
-      rejected_property_count: rejectedPropertyKeys.length,
-      rejection_reason: rejectionReason,
-      occurred_at_ms: Date.now(),
-    }),
+    properties: sanitizeClosedBetaProperties(
+      payloadRejectionProperties(rejectedEvent, rejectedPropertyKeys, rejectionReason)
+    ),
     capturedAt: new Date(),
   });
 }

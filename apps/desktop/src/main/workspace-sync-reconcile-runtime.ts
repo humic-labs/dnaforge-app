@@ -47,7 +47,7 @@ import {
   assertWorkspaceSyncSnapshotMatchesCommit,
   buildWorkspaceSyncSnapshot,
 } from './workspace-sync-snapshotter';
-import { prepareWorkspaceSyncProjection } from './workspace-sync-projection';
+import { assertScientificCloudTransferSupported } from './scientific-cloud-admission';
 import { acquireWorkspaceSyncMutationLease } from './workspace-sync-mutation-lease';
 import { assertWorkspaceMigrationActionsSettled } from './workspace-migration-admission';
 import type { WorkspaceSyncReplicaAppliedNotice } from './workspace-sync-replica-publisher';
@@ -752,10 +752,7 @@ async function captureReconciliationSnapshot(
       await import('./native-catalog-record-mutations');
     assertNativeCatalogRecordPublicationsSettled(db, binding.workspace_path);
     await assertWorkspaceMigrationActionsSettled(binding.workspace_path);
-    prepareWorkspaceSyncProjection(db, {
-      workspaceId: binding.workspace_id,
-      workspaceRoot: binding.workspace_path,
-    });
+    assertScientificCloudTransferSupported(db, binding.workspace_id);
     await commitAllIfDirty(
       binding.workspace_path,
       'Auto sync: commit local changes before reconciliation',

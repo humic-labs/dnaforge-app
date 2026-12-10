@@ -1,3 +1,4 @@
+import { createOverviewCacheFilesystem } from '../__tests__/overview-cache-filesystem';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { GenomeFeature, IndexedGenomeManifest } from '@waypoint/genome-data';
@@ -79,7 +80,7 @@ describe('genome overview tile cache', () => {
 
   it('persists resolved transcript overview tiles and reuses them without raw GFF3 reads', async () => {
     const man = manifest();
-    const deps = createMemoryDeps(man, { ctimeMs: 100 });
+    const deps = createOverviewCacheFilesystem(man);
     const loadRawFeatures = vi.fn().mockResolvedValue(rawTranscriptRows());
 
     const first = await getOrCreateAnnotationOverviewTile({
@@ -126,7 +127,7 @@ describe('genome overview tile cache', () => {
 
   it('can persist worker-built overview payloads without transferring raw features to main', async () => {
     const man = manifest();
-    const deps = createMemoryDeps(man, { ctimeMs: 100 });
+    const deps = createOverviewCacheFilesystem(man);
     const loadRawFeatures = vi.fn().mockRejectedValue(new Error('raw read should stay in worker'));
     const buildOverviewTile = vi.fn().mockResolvedValue({
       features: [
@@ -162,7 +163,7 @@ describe('genome overview tile cache', () => {
 
   it('invalidates subtype-stripped v2 overview payloads even when their file fingerprint matches', async () => {
     const man = manifest();
-    const deps = createMemoryDeps(man, { ctimeMs: 100 });
+    const deps = createOverviewCacheFilesystem(man);
     const cachePath = overviewCachePathForManifest(man);
     deps.files.set(
       cachePath,
@@ -171,7 +172,7 @@ describe('genome overview tile cache', () => {
         featureModel: 'resolved-transcript-v2',
         chrom: 'chr11',
         length: 10_000,
-        sourceFingerprint: await deps.fingerprint(man),
+        sourceFingerprint: await expectedFingerprint(man, deps),
         sourceRecordCount: 1,
         createdAt: 1,
         features: [
@@ -210,7 +211,7 @@ describe('genome overview tile cache', () => {
 
   it('invalidates overview payloads when the renderer cache contract token is missing', async () => {
     const man = manifest();
-    const deps = createMemoryDeps(man, { ctimeMs: 100 });
+    const deps = createOverviewCacheFilesystem(man);
     const cachePath = overviewCachePathForManifest(man);
     deps.files.set(
       cachePath,
@@ -219,7 +220,7 @@ describe('genome overview tile cache', () => {
         featureModel: 'resolved-transcript-v2',
         chrom: 'chr11',
         length: 10_000,
-        sourceFingerprint: await deps.fingerprint(man),
+        sourceFingerprint: await expectedFingerprint(man, deps),
         sourceRecordCount: 1,
         layerTypes: ['mRNA'],
         createdAt: 1,
@@ -258,7 +259,7 @@ describe('genome overview tile cache', () => {
 
   it('invalidates overview payloads when the bundled app source fingerprint changes', async () => {
     const man = manifest();
-    const deps = Object.assign(createMemoryDeps(man, { ctimeMs: 100 }), {
+    const deps = Object.assign(createOverviewCacheFilesystem(man), {
       sourceBuildFingerprint: 'build-a',
     });
     const firstLoad = vi.fn().mockResolvedValue([
@@ -306,7 +307,7 @@ describe('genome overview tile cache', () => {
 
   it('never replaces a prior complete summary with an interrupted write', async () => {
     const man = manifest();
-    const deps = Object.assign(createMemoryDeps(man, { ctimeMs: 100 }), {
+    const deps = Object.assign(createOverviewCacheFilesystem(man), {
       sourceBuildFingerprint: 'build-a',
     });
     const cachePath = overviewCachePathForManifest(man);
@@ -363,7 +364,7 @@ describe('genome overview tile cache', () => {
 
   it('prunes component-only rows from the overview payload while preserving layer identity', async () => {
     const man = manifest();
-    const deps = createMemoryDeps(man, { ctimeMs: 100 });
+    const deps = createOverviewCacheFilesystem(man);
     const loadRawFeatures = vi.fn().mockResolvedValue([
       ...rawTranscriptRows(),
       feat({
@@ -428,7 +429,7 @@ describe('genome overview tile cache', () => {
 
   it('invalidates the persistent overview cache when ctime changes at same size and mtime', async () => {
     const man = manifest();
-    const deps = createMemoryDeps(man, { ctimeMs: 100 });
+    const deps = createOverviewCacheFilesystem(man);
     const firstLoad = vi.fn().mockResolvedValue(rawTranscriptRows());
 
     await getOrCreateAnnotationOverviewTile({
@@ -461,7 +462,7 @@ describe('genome overview tile cache', () => {
 
   it('preserves ncRNA_class so lncRNA can be exposed as a toolbar layer', async () => {
     const man = manifest();
-    const deps = createMemoryDeps(man, { ctimeMs: 100 });
+    const deps = createOverviewCacheFilesystem(man);
     const loadRawFeatures = vi.fn().mockResolvedValue([
       feat({
         type: 'ncRNA',
@@ -488,7 +489,7 @@ describe('genome overview tile cache', () => {
 
   it('preserves indexed _lane attributes for stable overview/detail lanes', async () => {
     const man = manifest();
-    const deps = createMemoryDeps(man, { ctimeMs: 100 });
+    const deps = createOverviewCacheFilesystem(man);
     const loadRawFeatures = vi.fn().mockResolvedValue([
       feat({
         type: 'mRNA',
@@ -512,7 +513,7 @@ describe('genome overview tile cache', () => {
 
   it('starts a missing summary build without awaiting raw GFF3 reads on the caller', async () => {
     const man = manifest();
-    const deps = createMemoryDeps(man, { ctimeMs: 100 });
+    const deps = createOverviewCacheFilesystem(man);
     let resolveRawFeatures: ((features: GenomeFeature[]) => void) | undefined;
     const rawFeaturesPromise = new Promise<GenomeFeature[]>((resolve) => {
       resolveRawFeatures = resolve;
@@ -548,98 +549,26 @@ describe('genome overview tile cache', () => {
   });
 });
 
-function createMemoryDeps(
-  man: IndexedGenomeManifest,
-  options: { ctimeMs: number }
-): OverviewTileCacheDeps & {
-  files: Map<string, string>;
-  setCtimeMs(next: number): void;
-  fingerprint(manifest: IndexedGenomeManifest): Promise<string>;
-} {
-  const files = new Map<string, string>();
-  let ctimeMs = options.ctimeMs;
-  const sourcePaths = [man.fastaPath, man.faiPath, man.gffPath!, man.tbiPath!];
-
-  const deps: OverviewTileCacheDeps & {
-    files: Map<string, string>;
-    setCtimeMs(next: number): void;
-    fingerprint(manifest: IndexedGenomeManifest): Promise<string>;
-  } = {
-    files,
-    setCtimeMs(next) {
-      ctimeMs = next;
-    },
-    async fingerprint(manifest) {
-      const parts = await Promise.all(
-        [manifest.fastaPath, manifest.faiPath, manifest.gffPath!, manifest.tbiPath!].map(
-          async (path) => {
-            const [resolvedPath, sourceStat] = await Promise.all([
-              deps.realpath(path),
-              deps.stat(path),
-            ]);
-            return [
-              resolvedPath,
-              sourceStat.size,
-              Math.trunc(sourceStat.mtimeMs),
-              Math.trunc(sourceStat.ctimeMs ?? 0),
-              sourceStat.dev ?? 'dev-unknown',
-              sourceStat.ino ?? 'ino-unknown',
-            ].join(':');
-          }
-        )
-      );
-      return parts.join('|');
-    },
-    async mkdir() {},
-    async realpath(path) {
-      return path;
-    },
-    async stat(path) {
-      if (!sourcePaths.includes(path)) {
-        const err = new Error(`ENOENT: ${path}`) as NodeJS.ErrnoException;
-        err.code = 'ENOENT';
-        throw err;
+async function expectedFingerprint(manifest: IndexedGenomeManifest, deps: OverviewTileCacheDeps) {
+  const parts = await Promise.all(
+    [manifest.fastaPath, manifest.faiPath, manifest.gffPath!, manifest.tbiPath!].map(
+      async (path) => {
+        const [resolvedPath, sourceStat] = await Promise.all([
+          deps.realpath(path),
+          deps.stat(path),
+        ]);
+        return [
+          resolvedPath,
+          sourceStat.size,
+          Math.trunc(sourceStat.mtimeMs),
+          Math.trunc(sourceStat.ctimeMs ?? 0),
+          sourceStat.dev ?? 'dev-unknown',
+          sourceStat.ino ?? 'ino-unknown',
+        ].join(':');
       }
-      return {
-        size: path.endsWith('.gff3.gz') ? 500 : 100,
-        mtimeMs: 1234,
-        ctimeMs,
-        dev: 1,
-        ino: sourcePaths.indexOf(path) + 10,
-      };
-    },
-    async readFile(path) {
-      const value = files.get(path);
-      if (value === undefined) {
-        const err = new Error(`ENOENT: ${path}`) as NodeJS.ErrnoException;
-        err.code = 'ENOENT';
-        throw err;
-      }
-      return value;
-    },
-    async writeFile(path, content) {
-      files.set(path, content);
-    },
-    async rename(fromPath, toPath) {
-      const content = files.get(fromPath);
-      if (content === undefined) {
-        const err = new Error(`ENOENT: ${fromPath}`) as NodeJS.ErrnoException;
-        err.code = 'ENOENT';
-        throw err;
-      }
-      files.set(toPath, content);
-      files.delete(fromPath);
-    },
-    async unlink(path) {
-      if (!files.delete(path)) {
-        const err = new Error(`ENOENT: ${path}`) as NodeJS.ErrnoException;
-        err.code = 'ENOENT';
-        throw err;
-      }
-    },
-  };
-
-  return deps;
+    )
+  );
+  return parts.join('|');
 }
 
 async function waitForMemoryFile(files: Map<string, string>, path: string): Promise<void> {

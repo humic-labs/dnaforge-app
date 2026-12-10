@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { testSequenceRecord } from '@waypoint/sequence-utils/test-support';
 import { execFileSync } from 'node:child_process';
 import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -92,14 +93,7 @@ beforeEach(async () => {
   await writeFile(join(rootA, 'a-only.txt'), 'Project A remains unchanged.');
   sourcePath = join(rootB, 'target-b.gb');
   original = serializeSequenceForInPlaceSave(
-    {
-      id: 'initial-b',
-      name: 'B sequence',
-      sequence: 'ATGC',
-      length: 4,
-      circular: false,
-      annotations: [],
-    },
+    testSequenceRecord({ id: 'initial-b', name: 'B sequence', sequence: 'ATGC' }),
     sourcePath
   );
   await writeFile(sourcePath, original);

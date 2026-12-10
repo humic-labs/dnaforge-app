@@ -1,11 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { tmpdir } from 'node:os';
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { Codex } from '@openai/codex-sdk';
-import { buildCliMcpServerLaunch, buildCodexMcpConfig } from './cli-mcp';
-import { codexCliEnv } from './subprocess-env';
+import { buildCodexMcpConfig } from './cli-mcp';
 
 import { detectCodex, readCodexConfiguredMcpServerNames } from './detect';
 import { launchLocalCodexAppServer } from './local-codex-app-server';
@@ -14,87 +11,6 @@ import rendererToolManifest from '../../../../../packages/core/agent-tools/rende
 describe.runIf(process.env.DNAFORGE_LIVE_CODEX_APP_SERVER === '1')(
   'local Codex App Server live handshake',
   () => {
-    it.runIf(process.platform !== 'win32')(
-      'preserves literal inherited MCP identities through the actual SDK argument projection',
-      async () => {
-        const detection = await detectCodex();
-        if (!detection.path) throw new Error('Installed Codex CLI required');
-        const root = mkdtempSync(join(tmpdir(), 'fixture-sdk-mcp-identities-'));
-        const home = join(root, 'cli-home');
-        mkdirSync(home);
-        const flagsPath = join(root, 'sdk-flags.json');
-        const sinkPath = join(root, 'codex-argument-recorder');
-        const foreignNames = ['personal.server', 'quoted"name'];
-        writeFileSync(
-          join(home, 'config.toml'),
-          foreignNames
-            .map(
-              (name) =>
-                '[mcp_servers.' +
-                JSON.stringify(name) +
-                ']\ncommand = "/usr/bin/true"\nrequired = true\n'
-            )
-            .join('\n'),
-          { mode: 0o600 }
-        );
-        writeFileSync(
-          sinkPath,
-          '#!' +
-            process.execPath +
-            '\n' +
-            'const a=process.argv.slice(2),f=[];for(let i=0;i<a.length;i++){if((a[i]==="-c"||a[i]==="--config")&&typeof a[i+1]==="string"){f.push(a[i],a[++i]);}}require("node:fs").writeFileSync(' +
-            JSON.stringify(flagsPath) +
-            ',JSON.stringify(f),{flag:"wx",mode:0o600,flush:true});\n',
-          { mode: 0o700 }
-        );
-        const config = buildCodexMcpConfig(
-          { serverName: 'dnaforge', command: '/usr/bin/true', args: [], env: {} },
-          foreignNames
-        );
-        const codex = new Codex({
-          codexPathOverride: sinkPath,
-          env: { ...codexCliEnv(), CODEX_HOME: home },
-          config,
-        });
-        const events: string[] = [];
-        try {
-          try {
-            const stream = await codex
-              .startThread({
-                workingDirectory: root,
-                skipGitRepoCheck: true,
-                model: 'gpt-5.6-luna',
-              })
-              .runStreamed('Argument recorder only; no model request is sent.');
-            for await (const event of stream.events) events.push(event.type);
-          } catch {}
-          expect(events).toEqual([]);
-          const flags: string[] = JSON.parse(readFileSync(flagsPath, 'utf8'));
-          const rows = JSON.parse(
-            execFileSync(detection.path, [...flags, 'mcp', 'list', '--json'], {
-              env: { ...codexCliEnv(), CODEX_HOME: home },
-              encoding: 'utf8',
-              timeout: 10000,
-            })
-          ) as Array<{ name: string; enabled: boolean }>;
-          expect(rows.map(({ name, enabled }) => ({ name, enabled }))).toEqual([
-            { name: 'dnaforge', enabled: true },
-            ...foreignNames.map((name) => ({ name, enabled: false })),
-          ]);
-          console.info(
-            '[sdk-mcp-literal-identity-proof]',
-            JSON.stringify({
-              servers: rows.map(({ name, enabled }) => ({ name, enabled })),
-              modelTurns: 0,
-            })
-          );
-        } finally {
-          rmSync(root, { recursive: true, force: true });
-        }
-      },
-      20000
-    );
-
     it('starts the app thread with an unavailable personal required server disabled', async () => {
       const detection = await detectCodex();
       if (!detection.path) throw new Error('Installed Codex CLI required');

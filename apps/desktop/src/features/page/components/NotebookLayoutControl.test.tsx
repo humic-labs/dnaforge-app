@@ -23,17 +23,7 @@ function createEditor(content = '<p>Incubate for 30 minutes.</p>') {
 }
 
 beforeEach(() => {
-  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
-    x: 100,
-    y: 100,
-    top: 100,
-    bottom: 128,
-    left: 100,
-    right: 140,
-    width: 40,
-    height: 28,
-    toJSON: () => ({}),
-  });
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(100, 100, 40, 28));
 });
 
 afterEach(() => {

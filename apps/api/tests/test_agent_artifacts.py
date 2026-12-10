@@ -9,7 +9,6 @@ from src.agent.artifacts import (
     normalize_artifact_args,
     register_agent_artifact,
 )
-from src.control_plane import ControlPlaneStore
 
 
 def test_normalize_file_artifact_resolves_relative_path_from_provenance(tmp_path):
@@ -33,9 +32,8 @@ def test_normalize_file_artifact_resolves_relative_path_from_provenance(tmp_path
     assert normalized["tags"] == ["counts"]
 
 
-def test_register_url_artifact_persists_readable_resource(tmp_path):
-    store = ControlPlaneStore(tmp_path / "control.sqlite3")
-    store.initialize()
+def test_register_url_artifact_persists_readable_resource(open_control_store):
+    store = open_control_store("control.sqlite3")
     store.ensure_agent_identity("agent-1", scope=["write-workspace"])
     action_id = store.insert_agent_action(
         agent_identity_id="agent-1",
@@ -62,7 +60,6 @@ def test_register_url_artifact_persists_readable_resource(tmp_path):
     assert result["artifact"]["sourceUri"] == "https://example.org/results/counts.tsv"
     assert resource["resourceUri"] == result["resourceUri"]
     assert resource["artifact"]["metadata"] == {"provider": "example"}
-    store.close()
 
 
 def test_artifact_validation_rejects_unverifiable_local_paths(tmp_path):

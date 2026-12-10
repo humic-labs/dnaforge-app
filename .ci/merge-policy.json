@@ -21,6 +21,7 @@
     "staging": {
       "role": "promotion",
       "upstream": "dev",
+      "hotfixBase": "prod",
       "workflow": ".github/workflows/ci.yml",
       "requiredChecks": ["Every commit agrees to the CLA", "Promotion qualification", "Electron E2E"],
       "queue": false

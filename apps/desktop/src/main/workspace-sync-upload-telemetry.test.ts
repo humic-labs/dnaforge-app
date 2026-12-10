@@ -1,7 +1,7 @@
+import { createSettingsTestDb } from './__tests__/settings-test-db';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import type Database from 'better-sqlite3';
-import { createTestDb } from './__tests__/test-db';
 import type { OptionalTelemetryOrigin } from '../shared/analytics-types';
 import type { WorkspaceSyncQueueJob } from './workspace-sync-queue';
 import { acquireWorkspaceSyncDatabaseFence } from './workspace-sync-database-fence';
@@ -53,10 +53,7 @@ describe('committed native upload telemetry receipts', () => {
   beforeEach(() => {
     JOB.acceptedOperationId = '55555555-5555-4555-8555-555555555555';
     JOB.acceptedOperationStartedAt = 100;
-    db = createTestDb();
-    db.exec(
-      'CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at INTEGER NOT NULL)'
-    );
+    db = createSettingsTestDb();
     origin = ORIGIN;
     account = 'account-a';
     events = new Map();

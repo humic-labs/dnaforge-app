@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { buildAssembly } from '@waypoint/genome-renderer/pure';
 
 import type { CurrentAdmittedTrackSource } from '@waypoint/genome-data';
 import type { Assembly, AssemblySegment } from '@waypoint/genome-renderer';
@@ -12,25 +13,10 @@ vi.mock('./variant-client', async (importOriginal) => {
   return { ...actual, readVariantRegion: vi.fn() };
 });
 
-const ASSEMBLY: Assembly = {
-  id: 'test-assembly',
-  displayName: 'Test assembly',
-  totalLengthBp: 3_000,
-  chromosomes: [
-    {
-      chromosome: { id: 'chr1', displayName: 'chr1', length: 1_000, cytobands: [] },
-      globalStartBp: 0,
-      globalEndBp: 1_000,
-      order: 0,
-    },
-    {
-      chromosome: { id: 'chr2', displayName: 'chr2', length: 2_000, cytobands: [] },
-      globalStartBp: 1_000,
-      globalEndBp: 3_000,
-      order: 1,
-    },
-  ],
-};
+const ASSEMBLY: Assembly = buildAssembly('test-assembly', 'Test assembly', [
+  { id: 'chr1', displayName: 'chr1', length: 1_000, cytobands: [] },
+  { id: 'chr2', displayName: 'chr2', length: 2_000, cytobands: [] },
+]);
 
 const SOURCE: CurrentAdmittedTrackSource = {
   admissionVersion: 2,

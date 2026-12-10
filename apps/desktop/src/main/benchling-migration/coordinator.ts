@@ -53,6 +53,7 @@ import {
   intakeLocalBenchlingExportBundle,
   LocalBenchlingExportIntakeError,
   verifyLocalBenchlingExportIntakeDescriptor,
+  restoreLocalExportArtifact,
   type VerifiedLocalBenchlingExportArtifact,
 } from './local-export-bundle';
 import {
@@ -83,7 +84,7 @@ import {
 } from './adopt-workspace-history';
 import {
   ExternalZipSourceError,
-  externalZipDecoderSource,
+  restoreExternalZipArtifact,
   selectExternalZipSource,
   verifyExternalZipSource,
   type SelectedExternalZipSource,
@@ -1225,9 +1226,8 @@ export class LocalBenchlingMigrationCoordinator {
       if (!Number.isSafeInteger(next)) throw new Error('Local export resource size is too large.');
       return next;
     }, 0);
-    const declaredBytes = run.externalZipSource
-      ? externalEntryBytes(run)
-      : (artifact.archive?.totalUncompressedEntryBytes ?? artifact.sizeBytes + resourceBytes);
+    const declaredBytes =
+      artifact.archive?.totalUncompressedEntryBytes ?? artifact.sizeBytes + resourceBytes;
     const gate = await this.evaluateLocalStorageGate(run.workspacePath, {
       compressedArchiveBytes: run.externalZipSource ? 0 : artifact.sizeBytes,
       declaredUncompressedBytes: declaredBytes,
@@ -2532,58 +2532,15 @@ function localBundlePreparationIdentity(run: MigrationRun): string {
 function verifiedLocalBundleArtifact(run: MigrationRun): VerifiedLocalBenchlingExportArtifact {
   const external = run.externalZipSource;
   if (external) {
-    return {
-      schema: 'dnaforge.benchling.local-export-artifact.v1',
-      logicalFilename: external.displayName,
-      sha256: external.zipSha256,
-      sizeBytes: external.sizeBytes,
-      immutableLocalPath: external.originalPath,
-      format: 'zip',
-      resources: [],
-      nativeExportDecoderSource: externalZipDecoderSource(external),
-      archive: {
-        entryCount: run.externalZipEntries?.length ?? 0,
-        totalCompressedEntryBytes: external.sizeBytes,
-        totalUncompressedEntryBytes: externalEntryBytes(run),
-      },
-    };
+    return restoreExternalZipArtifact(
+      external,
+      run.externalZipEntries ?? [],
+      externalEntryBytes(run)
+    );
   }
   const artifact = run.localExportArtifact;
   if (!artifact) throw new Error('Local export metadata is missing from this migration run.');
-  const base = {
-    schema: artifact.schema,
-    logicalFilename: artifact.logicalFilename,
-    sha256: artifact.sha256,
-    sizeBytes: artifact.sizeBytes,
-    immutableLocalPath: artifact.immutableLocalPath,
-  };
-  if (artifact.format === 'html') {
-    return {
-      ...base,
-      format: 'html',
-      mediaType: 'text/html',
-      resources: artifact.resources.map((resource) => ({ ...resource })),
-      nativeExportDecoderSource: null,
-      archive: null,
-    };
-  }
-  if (!artifact.archive || artifact.resources.length !== 0) {
-    throw new Error('Local ZIP artifact metadata is incomplete.');
-  }
-  return {
-    ...base,
-    format: 'zip',
-    resources: [],
-    nativeExportDecoderSource: {
-      kind: 'local_path',
-      logicalFilename: artifact.logicalFilename,
-      localPath: artifact.immutableLocalPath,
-      expectedSha256: artifact.sha256,
-      expectedSizeBytes: artifact.sizeBytes,
-      duplicateSupportEntryPolicy: 'identical_root_benchling_css',
-    },
-    archive: { ...artifact.archive },
-  };
+  return restoreLocalExportArtifact(artifact);
 }
 
 function localArtifactCapturedAt(value: string): string {

@@ -39,7 +39,7 @@ import {
   collectPlasmidPackageGitFiles,
   convertTreeToPlasmidPackages,
 } from './workspace-git/convert-tree-to-packages';
-import { MANAGED_WORKSPACE_MARKER } from './workspace-git/import';
+import { MANAGED_WORKSPACE_MARKER } from '../shared/workspace-git-types';
 import { hashWorkspaceSyncFileOnDisk } from './workspace-sync-blob-cache';
 import { acquireWorkspaceSyncDatabaseFence } from './workspace-sync-database-fence';
 import {
@@ -63,7 +63,6 @@ import {
 } from './workspace-sync-observation';
 import type {
   DesktopSyncLatestVersionResponse,
-  DesktopSyncManifestVersionResponse,
   DesktopSyncMaterializableVersion,
   DesktopSyncWorkspaceSummaryResponse,
 } from './workspace-sync-project-types';
@@ -128,7 +127,6 @@ import {
   cleanupReplicaStaging,
   cleanupStagingBestEffort,
   collectReplicaDirectoryChain,
-  createBundleFileInsideRepo,
   createTextFileInsideRepo,
   createVerifiedStreamFileInsideRepo,
   ensureManagedRootDir,
@@ -136,8 +134,8 @@ import {
   flushFreshRestoreDurably,
   installStagedFileNoReplace,
   isNodeError,
-  managedWorkspaceMarker,
-  materializeWorkspaceSyncBundleFiles,
+  writeRemoteWorkspaceMarker,
+  writeWorkspaceSyncBundleFiles,
   moveExistingReplicaFileToBackup,
   preflightReplaceDestination,
   replaceStagedFileInsideRepo,
@@ -619,7 +617,7 @@ async function materializeSyncedWorkspace(
         )
       : null;
 
-    const conversion = await writeRemoteVersionIntoFreshManagedRepo(
+    const convertedPaths = await writeRemoteVersionIntoFreshManagedRepo(
       repoPath,
       input.remote,
       input.latest,
@@ -631,13 +629,6 @@ async function materializeSyncedWorkspace(
             input.downloadManifestFile!(workspaceId, versionId, file, signal, input.ownerAccountId)
         : input.downloadManifestFile
     );
-    if (conversion.failures.length > 0) {
-      throw new Error(
-        `Remote workspace package conversion failed: ${conversion.failures
-          .map((failure) => `${failure.path}: ${failure.message}`)
-          .join('; ')}`
-      );
-    }
     const registryProjection: FreshRestoreRegistryProjection =
       'manifest' in input.latest && input.latest.version.representation === 'manifest_v1'
         ? await materializeFreshRestoreRegistryProjection(db, {
@@ -667,7 +658,7 @@ async function materializeSyncedWorkspace(
     const restorePaths = [
       MANAGED_WORKSPACE_MARKER,
       ...remoteVersionPaths(input.latest),
-      ...conversion.mutatedGitFiles,
+      ...convertedPaths,
     ];
     await flushFreshRestoreDurably({
       durability,
@@ -1438,60 +1429,27 @@ async function writeRemoteVersionIntoFreshManagedRepo(
   nowMs: number,
   managedRootPath: string,
   downloadManifestFile: WorkspaceSyncProjectsClient['downloadManifestFile'] | undefined
-): Promise<Awaited<ReturnType<typeof convertTreeToPlasmidPackages>>> {
-  await ensureNoSymlinkDirectoryChain(managedRootPath, repoPath);
+): Promise<string[]> {
+  const root = await ensureNoSymlinkDirectoryChain(managedRootPath, repoPath);
   if ('bundle' in latest) {
-    await writeBundleIntoFreshManagedRepo(repoPath, remote, latest.bundle, workspaceUuid, nowMs);
-    return convertTreeToPlasmidPackages(repoPath);
+    await writeRemoteWorkspaceMarker(root, remote, workspaceUuid, nowMs);
+    return (await prepareRemoteBundle(root, latest.bundle)).mutatedGitFiles;
   }
   if (!downloadManifestFile) {
     throw new Error('This DNAForge version cannot download manifest-backed project files.');
   }
-  await writeManifestIntoFreshManagedRepo({
-    repoPath,
-    remote,
-    latest,
-    workspaceUuid,
-    nowMs,
-    downloadManifestFile,
-  });
-  return {
-    converted: 0,
-    packages: 0,
-    skipped: 0,
-    skippedDetails: [],
-    failures: [],
-    requiredGitFiles: [],
-    mutatedGitFiles: [],
-    expectedContentSha256: {},
-  };
-}
-
-async function writeManifestIntoFreshManagedRepo(input: {
-  repoPath: string;
-  remote: DesktopSyncWorkspaceSummaryResponse;
-  latest: DesktopSyncManifestVersionResponse;
-  workspaceUuid: string;
-  nowMs: number;
-  downloadManifestFile: NonNullable<WorkspaceSyncProjectsClient['downloadManifestFile']>;
-}): Promise<void> {
-  const repoRootRealPath = await realpath(input.repoPath);
-  await createTextFileInsideRepo(
-    repoRootRealPath,
-    join(repoRootRealPath, MANAGED_WORKSPACE_MARKER),
-    managedWorkspaceMarker(input.remote, input.workspaceUuid, input.nowMs)
-  );
+  await writeRemoteWorkspaceMarker(root, remote, workspaceUuid, nowMs);
   const resourceIds = new Map(
-    input.latest.resourceIdentities.map(({ path, resourceId }) => [path, resourceId])
+    latest.resourceIdentities.map(({ path, resourceId }) => [path, resourceId])
   );
   await createTextFileInsideRepo(
-    repoRootRealPath,
-    join(repoRootRealPath, HOSTED_RESOURCE_BINDINGS_PATH),
+    root,
+    join(root, HOSTED_RESOURCE_BINDINGS_PATH),
     serializeHostedResourceBindings({
       schema: 1,
-      remoteWorkspaceId: input.remote.workspaceId,
-      remoteVersionId: input.latest.version.id,
-      resources: input.latest.manifest.files.map((file) => {
+      remoteWorkspaceId: remote.workspaceId,
+      remoteVersionId: latest.version.id,
+      resources: latest.manifest.files.map((file) => {
         const resourceId = resourceIds.get(file.path);
         if (!resourceId) {
           throw new Error(`Workspace file is missing a hosted resource identity: ${file.path}.`);
@@ -1504,19 +1462,11 @@ async function writeManifestIntoFreshManagedRepo(input: {
       }),
     })
   );
-  for (const file of input.latest.manifest.files) {
-    const response = await input.downloadManifestFile(
-      input.remote.workspaceId,
-      input.latest.version.id,
-      file
-    );
-    await createVerifiedStreamFileInsideRepo(
-      repoRootRealPath,
-      join(repoRootRealPath, file.path),
-      response,
-      file
-    );
+  for (const file of latest.manifest.files) {
+    const response = await downloadManifestFile(remote.workspaceId, latest.version.id, file);
+    await createVerifiedStreamFileInsideRepo(root, join(root, file.path), response, file);
   }
+  return [];
 }
 
 type FreshRestoreRegistryProjection =
@@ -1660,29 +1610,17 @@ function recordAppliedRemoteVersion(
   });
 }
 
-async function writeBundleIntoFreshManagedRepo(
-  repoPath: string,
-  remote: DesktopSyncWorkspaceSummaryResponse,
-  bundle: WorkspaceSyncBundle,
-  workspaceUuid: string,
-  nowMs: number
-): Promise<void> {
-  const repoRootRealPath = await realpath(repoPath);
-  await createTextFileInsideRepo(
-    repoRootRealPath,
-    join(repoRootRealPath, MANAGED_WORKSPACE_MARKER),
-    `${JSON.stringify(
-      {
-        schema: 1,
-        workspaceUuid,
-        restoredFromRemoteWorkspaceId: remote.workspaceId,
-        restoredAt: nowMs,
-      },
-      null,
-      2
-    )}\n`
-  );
-  await materializeWorkspaceSyncBundleFiles(repoRootRealPath, bundle);
+async function prepareRemoteBundle(root: string, bundle: WorkspaceSyncBundle) {
+  await writeWorkspaceSyncBundleFiles(root, bundle);
+  const conversion = await convertTreeToPlasmidPackages(root, { collectRequiredGitFiles: false });
+  if (conversion.failures.length > 0) {
+    throw new Error(
+      `Remote workspace package conversion failed: ${conversion.failures
+        .map((failure) => `${failure.path}: ${failure.message}`)
+        .join('; ')}`
+    );
+  }
+  return conversion;
 }
 
 async function replaceBundleFilesInExistingManagedRepo(
@@ -1728,23 +1666,8 @@ async function replaceBundleFilesInExistingManagedRepo(
       repoRootRealPath,
       pathsToBackup
     );
-    const markerContent = managedWorkspaceMarker(remote, workspaceUuid, nowMs);
-    await createTextFileInsideRepo(
-      stagingRoot,
-      join(stagingRoot, MANAGED_WORKSPACE_MARKER),
-      markerContent
-    );
-    for (const file of bundle.files) {
-      await createBundleFileInsideRepo(stagingRoot, join(stagingRoot, file.relativePath), file);
-    }
-    const conversion = await convertTreeToPlasmidPackages(stagingRoot);
-    if (conversion.failures.length > 0) {
-      throw new Error(
-        `Remote workspace package conversion failed: ${conversion.failures
-          .map((failure) => `${failure.path}: ${failure.message}`)
-          .join('; ')}`
-      );
-    }
+    await writeRemoteWorkspaceMarker(stagingRoot, remote, workspaceUuid, nowMs);
+    const conversion = await prepareRemoteBundle(stagingRoot, bundle);
     validateStaged(stagingRoot);
 
     const existingBundlePaths: string[] = [];

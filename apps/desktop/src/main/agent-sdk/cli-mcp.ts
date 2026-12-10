@@ -61,11 +61,7 @@ export function buildClaudeMcpServers(
   };
 }
 
-export {
-  buildCodexMcpConfig,
-  buildCodexMcpIsolationConfig,
-  CODEX_APP_MCP_FEATURES,
-} from './codex-mcp-session-config';
+export { buildCodexMcpConfig, buildCodexMcpIsolationConfig } from './codex-mcp-session-config';
 
 export async function listDnaForgeMcpToolNames(
   config: Pick<

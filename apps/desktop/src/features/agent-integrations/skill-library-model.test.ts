@@ -7,11 +7,7 @@ import type {
   AgentCapabilitySnapshot,
   AgentManagedSkill,
 } from '../../shared/agent-capability-controls';
-import {
-  buildDiscoveredBiologyPlugins,
-  buildInstalledSkillRows,
-  normalizeCapabilitySearchText,
-} from './skill-library-model';
+import { buildInstalledSkillRows } from './skill-library-model';
 
 const managedSkill: AgentManagedSkill = {
   id: 'managed-sequence-audit',
@@ -252,93 +248,5 @@ describe('buildInstalledSkillRows', () => {
 
     expect(row.managedSkill?.id).toBe('workspace-sequence-audit');
     expect(row.enabled).toBe(false);
-  });
-});
-
-describe('buildDiscoveredBiologyPlugins', () => {
-  function plugin(
-    provider: AgentCapabilitySnapshot['provider'],
-    nativeId: string,
-    label: string,
-    description: string
-  ): AgentCapabilityControl {
-    return {
-      id: `${provider}:plugin:${nativeId}`,
-      provider,
-      nativeId,
-      kind: 'plugin',
-      label,
-      description,
-      scope: 'installation',
-      effects: ['process'],
-      availability: { state: 'supported' },
-      stages: {
-        advertised: true,
-        discoverable: true,
-        invocable: true,
-        visible: true,
-        deterministic: true,
-        liveQualified: false,
-      },
-      providerPlugin: {
-        installed: false,
-        updateAvailable: false,
-        installable: true,
-        removable: false,
-      },
-    };
-  }
-
-  it('discovers future biology plugins from provider metadata without a product-name catalog', () => {
-    const futureGenomics = plugin(
-      'claude-agent-sdk',
-      'future-genomics-suite',
-      'Future Genomics Suite',
-      'A newly advertised provider plugin.'
-    );
-    const proteinWorkbench = plugin(
-      'codex-sdk',
-      'research-workbench',
-      'Research Workbench',
-      'Protein structure analysis for laboratory teams.'
-    );
-    const calendar = plugin(
-      'codex-sdk',
-      'calendar',
-      'Calendar',
-      'Manage project schedules and meetings.'
-    );
-    const dataLab = plugin(
-      'claude-agent-sdk',
-      'data-lab',
-      'Data Lab',
-      'Manage model deployment and experiment tracking for data science teams.'
-    );
-    const projectArtifact = plugin(
-      'claude-agent-sdk',
-      'project-artifact',
-      'Project Artifact',
-      'Publish the workstream sequence and next steps as a status page.'
-    );
-    const biography = plugin(
-      'codex-sdk',
-      'biography-writer',
-      'Biography Writer',
-      'Draft a professional profile.'
-    );
-
-    const discovered = buildDiscoveredBiologyPlugins([
-      snapshot('claude-agent-sdk', [futureGenomics, dataLab, projectArtifact]),
-      snapshot('codex-sdk', [calendar, biography, proteinWorkbench]),
-    ]);
-
-    expect(discovered.map(({ control }) => control.nativeId)).toEqual([
-      'research-workbench',
-      'future-genomics-suite',
-    ]);
-  });
-
-  it('normalizes provider slugs for friendly search', () => {
-    expect(normalizeCapabilitySearchText('NGS-Analysis_Workbench')).toBe('ngs analysis workbench');
   });
 });

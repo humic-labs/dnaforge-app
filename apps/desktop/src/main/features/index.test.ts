@@ -1,38 +1,15 @@
 // @vitest-environment node
+import '../__tests__/main-feature-registry-fixture';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('electron', () => ({ app: {}, BrowserWindow: { getAllWindows: () => [] } }));
 vi.mock('../boot-log', () => ({ appendBootLog: vi.fn() }));
 vi.mock('./remote-hosts', () => ({ remoteHostsFeature: { id: 'remote-hosts' } }));
-vi.mock('./reference-assets', () => ({ referenceAssetsFeature: { id: 'reference-assets' } }));
-vi.mock('./external-agent-tools', () => ({
-  externalAgentToolsFeature: { id: 'external-agent-tools' },
-}));
-vi.mock('./track-store', () => ({ trackStoreFeature: { id: 'track-store' } }));
 vi.mock('./entity-navigation', () => ({ entityNavigationFeature: { id: 'entity-navigation' } }));
 vi.mock('./benchling-migration', () => ({
   benchlingMigrationFeature: { id: 'benchling-migration' },
 }));
-vi.mock('./auth', () => ({ authFeature: { id: 'auth' } }));
-vi.mock('./credential-storage', () => ({
-  credentialStorageFeature: { id: 'credential-storage' },
-}));
-vi.mock('./memory-pressure', () => ({ memoryPressureFeature: { id: 'memory-pressure' } }));
-vi.mock('./download-open', () => ({ downloadOpenFeature: { id: 'download-open' } }));
-vi.mock('./beta-attribution', () => ({ betaAttributionFeature: { id: 'beta-attribution' } }));
-vi.mock('./share-links', () => ({ shareLinksFeature: { id: 'share-links' } }));
-vi.mock('./html-viewer-documents', () => ({
-  htmlViewerDocumentsFeature: { id: 'html-viewer-documents' },
-}));
-vi.mock('./native-documents', () => ({ nativeDocuments: {} }));
 vi.mock('./administration', () => ({ administrationFeature: { id: 'administration' } }));
-vi.mock('./agent-tools-bridge', () => ({ agentToolsBridge: {} }));
-vi.mock('./mcp-http', () => ({ startMcpHttpServices: () => undefined }));
-vi.mock('./workspace-sync', () => ({ workspaceSync: {} }));
-vi.mock('./file-associations', () => ({
-  fileAssociations: {},
-  fileAssociationsFeature: { id: 'file-associations' },
-}));
 
 import type { BrowserWindow } from 'electron';
 import {
@@ -119,6 +96,7 @@ describe('main feature lifecycle', () => {
       'remote-hosts',
       'third-party-notices',
       'html-viewer-documents',
+      'tabular-files',
       'external-agent-tools',
       'reference-assets',
       'entity-navigation',

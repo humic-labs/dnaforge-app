@@ -1,17 +1,8 @@
-import {
-  mkdtempSync,
-  mkdirSync,
-  realpathSync,
-  renameSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type Database from 'better-sqlite3';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createSchemaTestDb } from './__tests__/schema-test-db';
+import { describe, expect, it, vi } from 'vitest';
+import { withSchemaTestWorkspace } from './__tests__/schema-test-workspace';
 import { insertWorkspaceRow } from './__tests__/test-db';
 import { ensureSequenceIndexInDb } from './sequence-index-command';
 import {
@@ -27,9 +18,9 @@ let root: string;
 let other: string;
 let file: string;
 
-beforeEach(() => {
-  db = createSchemaTestDb();
-  root = realpathSync(mkdtempSync(join(tmpdir(), 'sequence-index-authority-')));
+withSchemaTestWorkspace('sequence-index-authority-', (workspace) => {
+  ({ db, root } = workspace);
+  root = realpathSync(root);
   other = join(root, 'other-project');
   mkdirSync(other);
   insertWorkspaceRow(db, 'Owner', root, 1, { id: 7 });
@@ -37,11 +28,6 @@ beforeEach(() => {
   file = join(root, 'sample.fa');
   writeFileSync(file, '>Disk name\nACGTACGT\n');
   addCatalog('document-a', file, 7);
-});
-
-afterEach(() => {
-  db?.close();
-  rmSync(root, { recursive: true, force: true });
 });
 
 function addCatalog(id: string, path: string, owner: number, kind = 'fasta') {

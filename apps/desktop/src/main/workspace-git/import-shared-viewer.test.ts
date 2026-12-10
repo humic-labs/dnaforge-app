@@ -1,19 +1,10 @@
 import '../../test/fixtures/database-electron';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from 'node:fs';
-import { tmpdir } from 'node:os';
+import { describe, expect, it } from 'vitest';
+import { existsSync, mkdirSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type Database from 'better-sqlite3';
 
-import { createSchemaTestDb } from '../__tests__/schema-test-db';
+import { withSchemaTestWorkspace } from '../__tests__/schema-test-workspace';
 import {
   importContentIntoWorkspaceRoot,
   importFileIntoWorkspaceRoot,
@@ -32,9 +23,8 @@ describe('shared viewer content import authority', () => {
   let repoPath: string;
   let sourcePath: string;
 
-  beforeEach(async () => {
-    db = createSchemaTestDb();
-    root = mkdtempSync(join(tmpdir(), 'fixture-viewer-import-'));
+  withSchemaTestWorkspace('fixture-viewer-import-', async (workspace) => {
+    ({ db, root } = workspace);
     managedRootDir = join(root, 'managed');
     const seed = join(root, 'seed');
     mkdirSync(join(seed, 'sequences'), { recursive: true });
@@ -50,11 +40,6 @@ describe('shared viewer content import authority', () => {
     ) SELECT id, repo_uuid, 'viewer-account', 'shared-remote', 1, 'viewer', 'direct', 1, 1, 1
       FROM workspaces WHERE path = ?`
     ).run(repoPath);
-  });
-
-  afterEach(() => {
-    db?.close();
-    rmSync(root, { recursive: true, force: true });
   });
 
   it.each([

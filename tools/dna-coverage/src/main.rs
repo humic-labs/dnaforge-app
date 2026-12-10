@@ -123,8 +123,13 @@ fn main() -> anyhow::Result<()> {
         Command::SchemaVersion { json } => {
             if json {
                 println!(
-                    "{{\"name\":\"dna-coverage\",\"version\":\"{}\",\"schema_version\":{SCHEMA_VERSION}}}",
-                    env!("CARGO_PKG_VERSION")
+                    "{}",
+                    serde_json::json!({
+                        "name": "dna-coverage",
+                        "version": env!("CARGO_PKG_VERSION"),
+                        "schema_version": SCHEMA_VERSION,
+                        "base_layer_contract": "coverage-pyramid-v7-aligned-query-bases",
+                    })
                 );
             } else {
                 println!(

@@ -110,45 +110,23 @@ function defineToast(input: ToastDefinitionInput): ToastDefinition {
   };
 }
 
-const toastOwners = {
-  app: {
-    category: 'App',
-    source: 'App.tsx',
-  },
-  debug: {
-    category: 'Debug',
-    source: 'App.tsx',
-  },
-  indexedGenomeTab: {
-    category: 'Indexed Genome Tab',
-    source: 'features/sequence/components/IndexedGenomeTab.tsx',
-  },
-  sequenceTab: {
-    category: 'Sequence Tab',
-    source: 'features/sequence/components/SequenceTab.tsx',
-  },
-  cloudWorkspace: {
-    category: 'use Cloud Workspace Controller',
-    source: 'features/auth/useCloudWorkspaceController.ts',
-  },
-  organizationSettings: {
-    category: 'use Organization Settings',
-    source: 'features/auth/useOrganizationSettings.ts',
-  },
-  fileBrowser: {
-    category: 'File Browser',
-    source: 'components/FileBrowser.tsx',
-  },
-  fullChatView: {
-    category: 'Full Chat View',
-    source: 'components/FullChatView.tsx',
-  },
-} as const;
+function messageVariants(messages: Partial<Record<ToastType, UserMessageKey>>) {
+  const variants: Record<string, ToastPolicyInput> = {};
+  for (const type of Object.keys(messages) as ToastType[]) {
+    const key = messages[type];
+    if (key !== undefined) variants[type] = { type, message: userMessage(key) };
+  }
+  return variants;
+}
 
-function messagesFor(owner: Pick<ToastDefinition, 'category' | 'source'>) {
-  const withType = (type: ToastType) => (key: UserMessageKey) =>
-    defineToast({ ...owner, type, message: userMessage(key) });
+type NoticeOptions = Omit<ToastDefinitionInput, 'category' | 'source' | 'type' | 'message'>;
+
+function messagesFor(category: string, source: string) {
+  const owner = { category, source };
+  const withType = (type: ToastType) => (key: UserMessageKey, options?: NoticeOptions) =>
+    defineToast({ ...owner, type, message: userMessage(key), ...options });
   return {
+    owner,
     info: withType('info'),
     success: withType('success'),
     warning: withType('warning'),
@@ -156,13 +134,127 @@ function messagesFor(owner: Pick<ToastDefinition, 'category' | 'source'>) {
   };
 }
 
-const appToast = messagesFor(toastOwners.app);
-const cloudWorkspaceToast = messagesFor(toastOwners.cloudWorkspace);
-const fileBrowserToast = messagesFor(toastOwners.fileBrowser);
-const fullChatViewToast = messagesFor(toastOwners.fullChatView);
-const indexedGenomeTabToast = messagesFor(toastOwners.indexedGenomeTab);
-const organizationSettingsToast = messagesFor(toastOwners.organizationSettings);
-const sequenceTabToast = messagesFor(toastOwners.sequenceTab);
+const appToast = messagesFor('App', 'App.tsx');
+const debugToast = messagesFor('Debug', 'App.tsx');
+const indexedGenomeTabToast = messagesFor(
+  'Indexed Genome Tab',
+  'features/sequence/components/IndexedGenomeTab.tsx'
+);
+const sequenceTabToast = messagesFor(
+  'Sequence Tab',
+  'features/sequence/components/SequenceTab.tsx'
+);
+const cloudWorkspaceToast = messagesFor(
+  'use Cloud Workspace Controller',
+  'features/auth/useCloudWorkspaceController.ts'
+);
+const organizationSettingsToast = messagesFor(
+  'use Organization Settings',
+  'features/auth/useOrganizationSettings.ts'
+);
+const fileBrowserToast = messagesFor('File Browser', 'components/FileBrowser.tsx');
+const fullChatViewToast = messagesFor('Full Chat View', 'components/FullChatView.tsx');
+const terminalToast = messagesFor('Terminal', 'features/terminal/TerminalDock.tsx');
+const updateToast = messagesFor('use Update Toasts', 'hooks/useUpdateToasts.ts');
+const workspaceReconcileReportToast = messagesFor(
+  'workspace reconcile report',
+  'services/workspace-reconcile-report.ts'
+);
+const fileRecoveryToast = messagesFor(
+  'workspace reconcile report',
+  'services/primer-library-file-recovery.ts'
+);
+const importWizardToast = messagesFor(
+  'use Import Wizard',
+  'features/import-wizard/useImportWizard.ts'
+);
+const tabularImportToast = messagesFor(
+  'run tabular import flow',
+  'features/import-wizard/run-tabular-import-flow.ts'
+);
+const quickLookImportHostToast = messagesFor(
+  'Quick Look Import Host',
+  'components/QuickLookImportHost.tsx'
+);
+const appStartupToast = messagesFor('App', 'hooks/useAppStartup.ts');
+const unsavedDraftRecoveryToast = messagesFor(
+  'Unsaved Draft Recovery',
+  'shared/unsaved-draft-recovery.ts'
+);
+const unsavedSequenceRecoveryToast = messagesFor(
+  'Unsaved Sequence Recovery',
+  'features/sequence/unsaved-sequence-recovery.ts'
+);
+const seedPromptToast = messagesFor(
+  'use Dev Lims Seed Prompt',
+  'features/lims/useDevLimsSeedPrompt.ts'
+);
+const registrationBadgeToast = messagesFor(
+  'registration badge',
+  'features/lims/registration-badge.tsx'
+);
+const deepShareControlToast = messagesFor(
+  'Deep Share Control',
+  'features/deep-share/DeepShareControl.tsx'
+);
+const projectSwitcherPopoverToast = messagesFor(
+  'Project Switcher Popover',
+  'components/ProjectSwitcherPopover.tsx'
+);
+const primerCreationTabToast = messagesFor(
+  'Primer Creation Tab',
+  'features/primers/components/PrimerCreationTab.tsx'
+);
+const sequencePersistenceToast = messagesFor(
+  'use Sequence Persistence',
+  'features/sequence/hooks/useSequencePersistence.ts'
+);
+const inlineAgentConfirmationToast = messagesFor(
+  'Inline Agent Confirmation',
+  'features/ai/agent-confirm/InlineAgentConfirmation.tsx'
+);
+const fileHandlingSettingsToast = messagesFor(
+  'File Handling Settings',
+  'features/file-associations/FileHandlingSettings.tsx'
+);
+const acceptedFinalizationWorkflowToast = messagesFor(
+  'accepted finalization workflow',
+  'features/assembly/accepted-finalization-workflow.ts'
+);
+const authStoreToast = messagesFor('auth store', 'stores/auth-store.ts');
+const proteinSequenceTabToast = messagesFor(
+  'Protein Sequence Tab',
+  'features/proteins/components/ProteinSequenceTab.tsx'
+);
+const proteinCreationTabToast = messagesFor(
+  'Protein Creation Tab',
+  'features/proteins/components/ProteinCreationTab.tsx'
+);
+const accountSettingsContentToast = messagesFor(
+  'Account Settings Content',
+  'features/auth/AccountSettingsContent.tsx'
+);
+const shareSnapshotControlToast = messagesFor(
+  'Share Snapshot Control',
+  'features/auth/ShareSnapshotControl.tsx'
+);
+const looseSequencePackageNoticeToast = messagesFor(
+  'Loose Sequence Package Notice',
+  'features/sequence/components/LooseSequencePackageNotice.tsx'
+);
+const copyTranslationDialogToast = messagesFor(
+  'Copy Translation Dialog',
+  'features/sequence/components/CopyTranslationDialog.tsx'
+);
+const trackViewActionsToast = messagesFor(
+  'Track View Actions',
+  'features/sequence/components/TrackViewActions.tsx'
+);
+const sequenceEvidenceToast = messagesFor(
+  'Sequence evidence',
+  'features/alignment-manager/store/store.ts'
+);
+const notebookToast = messagesFor('Notebook', 'features/page/components/PageEditor.tsx');
 
 export const TOAST_DEFINITIONS = {
   'markdown-notebook-adoption-failed': defineToast({
@@ -171,24 +263,14 @@ export const TOAST_DEFINITIONS = {
     type: 'error',
     message: userMessage('document.openFailed'),
   }),
-  'terminal-action-failed': defineToast({
-    category: 'Terminal',
-    source: 'features/terminal/TerminalDock.tsx',
-    type: 'error',
-    message: userMessage('operation.failed'),
-  }),
-  'terminal-shell-exited': defineToast({
-    category: 'Terminal',
-    source: 'features/terminal/TerminalDock.tsx',
-    type: 'warning',
-    message: userMessage('notice.terminal-shell-exited-with-code-7'),
+  'terminal-action-failed': terminalToast.error('operation.failed'),
+  'terminal-shell-exited': terminalToast.warning('notice.terminal-shell-exited-with-code-7', {
     timing: 'notice',
     oncePerKey: true,
     keyScope: 'session',
   }),
   'update-current': defineToast({
-    category: 'use Update Toasts',
-    source: 'hooks/useUpdateToasts.ts',
+    ...updateToast.owner,
     type: 'info',
     timing: 'confirmation',
     message: userMessage('notice.dnaforge-is-up-to-date-v9-9-9'),
@@ -202,19 +284,14 @@ export const TOAST_DEFINITIONS = {
     },
   }),
   'update-downloading': defineToast({
-    category: 'use Update Toasts',
-    source: 'hooks/useUpdateToasts.ts',
+    ...updateToast.owner,
     type: 'info',
     timing: 'persistent',
     message: userMessage('update.downloading'),
     group: 'update-downloading',
     clearsGroups: ['update-error', 'update-current'],
   }),
-  'update-ready': defineToast({
-    category: 'use Update Toasts',
-    source: 'hooks/useUpdateToasts.ts',
-    type: 'info',
-    message: userMessage('notice.update-v9-9-9-ready-restart-to-apply'),
+  'update-ready': updateToast.info('notice.update-v9-9-9-ready-restart-to-apply', {
     timing: 'persistent',
     actionLabels: ['Restart now'],
     group: 'update-ready',
@@ -222,21 +299,11 @@ export const TOAST_DEFINITIONS = {
     keyScope: 'group',
     clearsGroups: ['update-error', 'update-downloading', 'update-current'],
   }),
-  'update-install-failed': defineToast({
-    category: 'use Update Toasts',
-    source: 'hooks/useUpdateToasts.ts',
-    type: 'warning',
-    message: userMessage(
-      'notice.update-couldn-t-be-installed-download-the-latest-version-from-dnaforge'
-    ),
-    timing: 'persistent',
-    group: 'update-error',
-  }),
-  'update-error': defineToast({
-    category: 'use Update Toasts',
-    source: 'hooks/useUpdateToasts.ts',
-    type: 'info',
-    message: userMessage('notice.update-check-failed-please-try-again-in-a-moment'),
+  'update-install-failed': updateToast.warning(
+    'notice.update-couldn-t-be-installed-download-the-latest-version-from-dnaforge',
+    { timing: 'persistent', group: 'update-error' }
+  ),
+  'update-error': updateToast.info('notice.update-check-failed-please-try-again-in-a-moment', {
     actionLabels: ['Retry'],
     variants: {
       unknown: {
@@ -315,40 +382,26 @@ export const TOAST_DEFINITIONS = {
   ),
   'file-browser-move-item-into-dir': defineToast({
     requiresVariant: true,
-    ...toastOwners.fileBrowser,
+    ...fileBrowserToast.owner,
     type: 'info',
     message: userMessage('notice.the-file-could-not-be-moved'),
-    variants: {
-      info: {
-        type: 'info',
-        message: userMessage('notice.the-file-could-not-be-moved'),
-      },
-      error: {
-        type: 'error',
-        message: userMessage('notice.the-file-could-not-be-moved'),
-      },
-    },
+    variants: messageVariants({
+      info: 'notice.the-file-could-not-be-moved',
+      error: 'notice.the-file-could-not-be-moved',
+    }),
   }),
   'file-browser-choose-a-writable-project-before-creating': fileBrowserToast.warning(
     'notice.choose-a-writable-project-before-creating'
   ),
-  'file-operation-failed': defineToast({
-    ...toastOwners.fileBrowser,
-    type: 'error',
-    message: userMessage('notice.the-file-operation-failed-your-original-file-remains-available'),
-    timing: 'persistent',
-  }),
-  'primer-reconcile-failed': defineToast({
-    category: 'workspace reconcile report',
-    source: 'services/workspace-reconcile-report.ts',
-    type: 'error',
-    message: userMessage(
-      'notice.primer-file-example-primer-json-could-not-be-added-to-your-primer-regi'
-    ),
-  }),
+  'file-operation-failed': fileBrowserToast.error(
+    'notice.the-file-operation-failed-your-original-file-remains-available',
+    { timing: 'persistent' }
+  ),
+  'primer-reconcile-failed': workspaceReconcileReportToast.error(
+    'notice.primer-file-example-primer-json-could-not-be-added-to-your-primer-regi'
+  ),
   'entity-migration-needs-attention': defineToast({
-    category: 'workspace reconcile report',
-    source: 'services/workspace-reconcile-report.ts',
+    ...workspaceReconcileReportToast.owner,
     type: 'warning',
     message: userMessageWithValues('project.entityMigrationSummary', {
       count: userMessageValue(1),
@@ -358,8 +411,7 @@ export const TOAST_DEFINITIONS = {
     timing: 'persistent',
   }),
   'primer-library-file-recovery': defineToast({
-    category: 'workspace reconcile report',
-    source: 'services/workspace-reconcile-report.ts',
+    ...workspaceReconcileReportToast.owner,
     type: 'info',
     timing: 'persistent',
     message: userMessage('primer.libraryFileRecoveryNeeded'),
@@ -367,16 +419,14 @@ export const TOAST_DEFINITIONS = {
   }),
   'primer-library-file-recovery-running': defineToast({
     group: 'primer-library-file-recovery-state',
-    category: 'workspace reconcile report',
-    source: 'services/primer-library-file-recovery.ts',
+    ...fileRecoveryToast.owner,
     type: 'info',
     timing: 'persistent',
     message: userMessage('primer.libraryFileRecoveryRunning'),
   }),
   'primer-library-file-recovery-pending': defineToast({
     group: 'primer-library-file-recovery-state',
-    category: 'workspace reconcile report',
-    source: 'services/primer-library-file-recovery.ts',
+    ...fileRecoveryToast.owner,
     type: 'error',
     timing: 'persistent',
     message: userMessage('primer.libraryFileRecoveryPending'),
@@ -384,16 +434,14 @@ export const TOAST_DEFINITIONS = {
   }),
   'primer-library-file-recovery-complete': defineToast({
     group: 'primer-library-file-recovery-state',
-    category: 'workspace reconcile report',
-    source: 'services/primer-library-file-recovery.ts',
+    ...fileRecoveryToast.owner,
     type: 'success',
     message: userMessage('primer.libraryFileRecoveryComplete'),
   }),
   'primer-recovery-failed': defineToast({
     actionDismisses: false,
     actionLabels: ['Restore saved copies'],
-    category: 'workspace reconcile report',
-    source: 'services/workspace-reconcile-report.ts',
+    ...workspaceReconcileReportToast.owner,
     type: 'error',
     timing: 'persistent',
     message: userMessage(
@@ -401,8 +449,7 @@ export const TOAST_DEFINITIONS = {
     ),
   }),
   'original-project-recovery-needed': defineToast({
-    category: 'workspace reconcile report',
-    source: 'services/workspace-reconcile-report.ts',
+    ...workspaceReconcileReportToast.owner,
     type: 'error',
     timing: 'persistent',
     actionDismisses: false,
@@ -412,8 +459,7 @@ export const TOAST_DEFINITIONS = {
   'entity-reconcile-conflict': defineToast({
     actionDismisses: false,
     actionLabels: ['Compare versions'],
-    category: 'workspace reconcile report',
-    source: 'services/workspace-reconcile-report.ts',
+    ...workspaceReconcileReportToast.owner,
     type: 'warning',
     message: userMessage(
       'notice.a-saved-document-differs-from-the-application-copy-both-versions-are-r'
@@ -476,41 +522,22 @@ export const TOAST_DEFINITIONS = {
   }),
   'file-import-result': defineToast({
     requiresVariant: true,
-    category: 'use Import Wizard',
-    source: 'features/import-wizard/useImportWizard.ts',
+    ...importWizardToast.owner,
     type: 'info',
     message: userMessage('notice.imported-3-files-into-your-project'),
-    variants: {
-      info: {
-        type: 'info',
-        message: userMessage('notice.imported-3-files-into-your-project'),
-      },
-      success: {
-        type: 'success',
-        message: userMessage('notice.imported-3-files-into-your-project'),
-      },
-      warning: {
-        type: 'warning',
-        message: userMessage('notice.imported-2-files-one-file-needs-attention'),
-      },
-      error: {
-        type: 'error',
-        message: userMessage('notice.no-files-could-be-imported'),
-      },
-    },
+    variants: messageVariants({
+      info: 'notice.imported-3-files-into-your-project',
+      success: 'notice.imported-3-files-into-your-project',
+      warning: 'notice.imported-2-files-one-file-needs-attention',
+      error: 'notice.no-files-could-be-imported',
+    }),
   }),
-  'use-import-wizard-file-import-is-available-in-the-desktop-app': defineToast({
-    category: 'use Import Wizard',
-    source: 'features/import-wizard/useImportWizard.ts',
-    type: 'info',
-    message: userMessage('notice.file-import-is-available-in-the-desktop-app'),
-  }),
-  'use-import-wizard-project-import-is-available-in-the-desktop-app': defineToast({
-    category: 'use Import Wizard',
-    source: 'features/import-wizard/useImportWizard.ts',
-    type: 'info',
-    message: userMessage('notice.project-import-is-available-in-the-desktop-app'),
-  }),
+  'use-import-wizard-file-import-is-available-in-the-desktop-app': importWizardToast.info(
+    'notice.file-import-is-available-in-the-desktop-app'
+  ),
+  'use-import-wizard-project-import-is-available-in-the-desktop-app': importWizardToast.info(
+    'notice.project-import-is-available-in-the-desktop-app'
+  ),
   'import-chat-attach-failed': defineToast({
     category: 'Import Wizard',
     source: 'features/import-wizard/chat-attachment-handoff.ts',
@@ -527,44 +554,27 @@ export const TOAST_DEFINITIONS = {
     timing: 'persistent',
     dismissOn: 'surface',
   }),
-  'tabular-import-partial-failure': defineToast({
-    category: 'run tabular import flow',
-    source: 'features/import-wizard/run-tabular-import-flow.ts',
-    type: 'error',
-    message: userMessage(
-      'notice.registered-3-entities-before-the-remaining-import-failed-example-error'
-    ),
-    timing: 'persistent',
-    actionLabels: [],
-    variants: {
-      'with-undo': {
-        actionLabels: ['Undo'],
+  'tabular-import-partial-failure': tabularImportToast.error(
+    'notice.registered-3-entities-before-the-remaining-import-failed-example-error',
+    {
+      timing: 'persistent',
+      actionLabels: [],
+      variants: {
+        'with-undo': {
+          actionLabels: ['Undo'],
+        },
       },
-    },
-  }),
-  'run-tabular-import-flow-import-undone': defineToast({
-    category: 'run tabular import flow',
-    source: 'features/import-wizard/run-tabular-import-flow.ts',
-    type: 'info',
-    message: userMessage('notice.import-undone'),
-  }),
+    }
+  ),
+  'run-tabular-import-flow-import-undone': tabularImportToast.info('notice.import-undone'),
   'run-tabular-import-flow-nothing-was-registered-every-row-was-a-duplicate-or-needs-your-attention':
-    defineToast({
-      category: 'run tabular import flow',
-      source: 'features/import-wizard/run-tabular-import-flow.ts',
-      type: 'info',
-      message: userMessage(
-        'notice.nothing-was-registered-every-row-was-a-duplicate-or-needs-your-attenti'
-      ),
-    }),
-  'tabular-import-registered': defineToast({
-    category: 'run tabular import flow',
-    source: 'features/import-wizard/run-tabular-import-flow.ts',
-    type: 'success',
-    message: userMessage('notice.registered-3-entities-to-the-registry'),
-    timing: 'persistent',
-    actionLabels: ['Undo'],
-  }),
+    tabularImportToast.info(
+      'notice.nothing-was-registered-every-row-was-a-duplicate-or-needs-your-attenti'
+    ),
+  'tabular-import-registered': tabularImportToast.success(
+    'notice.registered-3-entities-to-the-registry',
+    { timing: 'persistent', actionLabels: ['Undo'] }
+  ),
   'chat-document-notice': fullChatViewToast.info(
     'notice.the-document-could-not-be-opened-in-this-chat'
   ),
@@ -597,27 +607,15 @@ export const TOAST_DEFINITIONS = {
     fullChatViewToast.error(
       'notice.example-isn-t-inside-an-open-project-so-dnaforge-didn-t-attach-it'
     ),
-  'quick-look-import-host-imported-all-3-records-from-example-to-edit': defineToast({
-    category: 'Quick Look Import Host',
-    source: 'components/QuickLookImportHost.tsx',
-    type: 'success',
-    message: userMessage('notice.imported-all-3-records-from-example-to-edit'),
-  }),
+  'quick-look-import-host-imported-all-3-records-from-example-to-edit':
+    quickLookImportHostToast.success('notice.imported-all-3-records-from-example-to-edit'),
   'quick-look-import-host-imported-example-to-example-file-but-dnaforge-could-not-open-the-destinatio':
-    defineToast({
-      category: 'Quick Look Import Host',
-      source: 'components/QuickLookImportHost.tsx',
-      type: 'error',
-      message: userMessage(
-        'notice.imported-example-to-example-file-but-dnaforge-could-not-open-the-desti'
-      ),
-    }),
-  'quick-look-import-host-promote': defineToast({
-    category: 'Quick Look Import Host',
-    source: 'components/QuickLookImportHost.tsx',
-    type: 'error',
-    message: userMessage('notice.the-quick-look-import-could-not-be-completed'),
-  }),
+    quickLookImportHostToast.error(
+      'notice.imported-example-to-example-file-but-dnaforge-could-not-open-the-desti'
+    ),
+  'quick-look-import-host-promote': quickLookImportHostToast.error(
+    'notice.the-quick-look-import-could-not-be-completed'
+  ),
   'app-hosted-compute-job-stopped': appToast.success('notice.hosted-compute-job-stopped'),
   'app-could-not-stop-the-job': appToast.error('failure.could-not-stop-the-job'),
   'app-could-not-import-the-hosted-job-result': appToast.error(
@@ -629,19 +627,13 @@ export const TOAST_DEFINITIONS = {
   'app-could-not-open-the-job-result': appToast.error('failure.could-not-open-the-job-result'),
   'job-release-result': defineToast({
     requiresVariant: true,
-    ...toastOwners.app,
+    ...appToast.owner,
     type: 'info',
     message: userMessage('notice.the-job-result-was-released'),
-    variants: {
-      error: {
-        type: 'error',
-        message: userMessage('notice.the-job-result-could-not-be-released'),
-      },
-      success: {
-        type: 'success',
-        message: userMessage('notice.the-job-result-was-released'),
-      },
-    },
+    variants: messageVariants({
+      error: 'notice.the-job-result-could-not-be-released',
+      success: 'notice.the-job-result-was-released',
+    }),
   }),
   'app-could-not-release-the-job-result': appToast.error(
     'failure.could-not-release-the-job-result'
@@ -727,27 +719,15 @@ export const TOAST_DEFINITIONS = {
   'app-moved-example-to-trash': appToast.info('notice.moved-example-to-trash'),
   'entity-creation-result': defineToast({
     requiresVariant: true,
-    ...toastOwners.app,
+    ...appToast.owner,
     type: 'info',
     message: userMessage('notice.created-example-document'),
-    variants: {
-      info: {
-        type: 'info',
-        message: userMessage('notice.created-example-document'),
-      },
-      success: {
-        type: 'success',
-        message: userMessage('notice.created-example-document'),
-      },
-      warning: {
-        type: 'warning',
-        message: userMessage('notice.created-example-document'),
-      },
-      error: {
-        type: 'error',
-        message: userMessage('notice.created-example-document'),
-      },
-    },
+    variants: messageVariants({
+      info: 'notice.created-example-document',
+      success: 'notice.created-example-document',
+      warning: 'notice.created-example-document',
+      error: 'notice.created-example-document',
+    }),
   }),
   'app-the-notebook-could-not-be-created-try-again': appToast.error(
     'notice.the-notebook-could-not-be-created-try-again'
@@ -762,7 +742,7 @@ export const TOAST_DEFINITIONS = {
     'notice.open-a-writable-project-before-creating-an-assembly'
   ),
   'data-privacy': defineToast({
-    ...toastOwners.app,
+    ...appToast.owner,
     type: 'info',
     message: toUserMessage(DESKTOP_ANALYTICS_TOAST_MESSAGE),
     timing: 'persistent',
@@ -770,8 +750,7 @@ export const TOAST_DEFINITIONS = {
     actionLabels: ['Privacy details'],
   }),
   'privacy-policy-updated': defineToast({
-    category: 'App',
-    source: 'hooks/useAppStartup.ts',
+    ...appStartupToast.owner,
     type: 'info',
     message: toUserMessage(PRIVACY_POLICY_UPDATED_MESSAGE),
     timing: 'announcement',
@@ -779,8 +758,7 @@ export const TOAST_DEFINITIONS = {
     actionLabels: ['Read it'],
   }),
   'data-privacy-opt-in': defineToast({
-    category: 'App',
-    source: 'hooks/useAppStartup.ts',
+    ...appStartupToast.owner,
     type: 'info',
     message: toUserMessage(DESKTOP_ANALYTICS_OPT_IN_MESSAGE),
     timing: 'persistent',
@@ -798,188 +776,85 @@ export const TOAST_DEFINITIONS = {
     type: 'error',
     message: userMessage('notice.failed-to-save-file-your-changes-remain-in-the-editor'),
   }),
-  'unsaved-draft-recovery-available': defineToast({
-    category: 'Unsaved Draft Recovery',
-    source: 'shared/unsaved-draft-recovery.ts',
-    type: 'warning',
-    message: userMessage(
-      'notice.notes-txt-has-unsaved-changes-from-a-window-that-closed-unexpectedly'
-    ),
-    timing: 'persistent',
-    actionLabels: ['Restore', 'Discard'],
-  }),
-  'unsaved-new-draft-recovery-available': defineToast({
-    category: 'Unsaved Draft Recovery',
-    source: 'shared/unsaved-draft-recovery.ts',
-    type: 'warning',
-    message: userMessage(
-      'notice.unsaved-new-protein-gfp-variant-from-a-window-that-closed-unexpectedly'
-    ),
-    timing: 'persistent',
-    actionLabels: ['Reopen', 'Discard'],
-  }),
-  'unsaved-draft-recovery-outdated': defineToast({
-    category: 'Unsaved Draft Recovery',
-    source: 'shared/unsaved-draft-recovery.ts',
-    type: 'warning',
-    message: userMessage(
-      'notice.unsaved-changes-to-notes-txt-from-a-window-that-closed-unexpectedly-ca'
-    ),
-    timing: 'announcement',
-  }),
-  'unsaved-sequence-recovery-available': defineToast({
-    category: 'Unsaved Sequence Recovery',
-    source: 'features/sequence/unsaved-sequence-recovery.ts',
-    type: 'warning',
-    message: userMessage('notice.puc19-has-unsaved-changes-from-a-window-that-closed-unexpectedly'),
-    timing: 'persistent',
-    actionLabels: ['Restore', 'Discard'],
-  }),
-  'unsaved-sequence-recovery-outdated': defineToast({
-    category: 'Unsaved Sequence Recovery',
-    source: 'features/sequence/unsaved-sequence-recovery.ts',
-    type: 'warning',
-    message: userMessage(
-      'notice.unsaved-changes-to-puc19-from-a-window-that-closed-unexpectedly-can-t-'
-    ),
-    timing: 'announcement',
-  }),
-  'dev-registry-seed': defineToast({
-    category: 'use Dev Lims Seed Prompt',
-    source: 'features/lims/useDevLimsSeedPrompt.ts',
-    type: 'info',
-    message: userMessage(
-      'notice.dev-the-lims-seed-changed-reseed-demo-data-your-hand-made-rows-are-kep'
-    ),
-    timing: 'persistent',
-    actionLabels: ['Reseed', 'Not now'],
-  }),
-  'use-dev-lims-seed-prompt-dev-lims-registry-reseeded-reopen-the-lims-panel-to-view': defineToast({
-    category: 'use Dev Lims Seed Prompt',
-    source: 'features/lims/useDevLimsSeedPrompt.ts',
-    type: 'success',
-    message: userMessage('notice.dev-lims-registry-reseeded-reopen-the-lims-panel-to-view'),
-  }),
-  'use-dev-lims-seed-prompt-reseed-failed': defineToast({
-    category: 'use Dev Lims Seed Prompt',
-    source: 'features/lims/useDevLimsSeedPrompt.ts',
-    type: 'error',
-    message: userMessage('notice.reseed-failed'),
-  }),
-  'registration-badge-registered-open-sequence': defineToast({
-    category: 'registration badge',
-    source: 'features/lims/registration-badge.tsx',
-    type: 'success',
-    message: userMessage('notice.registered-open-sequence'),
-  }),
-  'registration-badge-could-not-register-sequence-example-error': defineToast({
-    category: 'registration badge',
-    source: 'features/lims/registration-badge.tsx',
-    type: 'error',
-    message: userMessage('notice.could-not-register-sequence-example-error'),
-    timing: 'persistent',
-  }),
+  'unsaved-draft-recovery-available': unsavedDraftRecoveryToast.warning(
+    'notice.notes-txt-has-unsaved-changes-from-a-window-that-closed-unexpectedly',
+    { timing: 'persistent', actionLabels: ['Restore', 'Discard'] }
+  ),
+  'unsaved-new-draft-recovery-available': unsavedDraftRecoveryToast.warning(
+    'notice.unsaved-new-protein-gfp-variant-from-a-window-that-closed-unexpectedly',
+    { timing: 'persistent', actionLabels: ['Reopen', 'Discard'] }
+  ),
+  'unsaved-draft-recovery-outdated': unsavedDraftRecoveryToast.warning(
+    'notice.unsaved-changes-to-notes-txt-from-a-window-that-closed-unexpectedly-ca',
+    { timing: 'announcement' }
+  ),
+  'unsaved-sequence-recovery-available': unsavedSequenceRecoveryToast.warning(
+    'notice.puc19-has-unsaved-changes-from-a-window-that-closed-unexpectedly',
+    { timing: 'persistent', actionLabels: ['Restore', 'Discard'] }
+  ),
+  'unsaved-sequence-recovery-outdated': unsavedSequenceRecoveryToast.warning(
+    'notice.unsaved-changes-to-puc19-from-a-window-that-closed-unexpectedly-can-t-',
+    { timing: 'announcement' }
+  ),
+  'dev-registry-seed': seedPromptToast.info(
+    'notice.dev-the-lims-seed-changed-reseed-demo-data-your-hand-made-rows-are-kep',
+    { timing: 'persistent', actionLabels: ['Reseed', 'Not now'] }
+  ),
+  'use-dev-lims-seed-prompt-dev-lims-registry-reseeded-reopen-the-lims-panel-to-view':
+    seedPromptToast.success('notice.dev-lims-registry-reseeded-reopen-the-lims-panel-to-view'),
+  'use-dev-lims-seed-prompt-reseed-failed': seedPromptToast.error('notice.reseed-failed'),
+  'registration-badge-registered-open-sequence': registrationBadgeToast.success(
+    'notice.registered-open-sequence'
+  ),
+  'registration-badge-could-not-register-sequence-example-error': registrationBadgeToast.error(
+    'notice.could-not-register-sequence-example-error',
+    { timing: 'persistent' }
+  ),
   'chat-history-failed': defineToast({
     category: 'Chat History Surface',
     source: 'components/chat/ChatHistorySurface.tsx',
     type: 'error',
     message: userMessage('notice.the-conversation-could-not-be-loaded'),
   }),
-  'deep-share-enable-failed': defineToast({
-    category: 'Deep Share Control',
-    source: 'features/deep-share/DeepShareControl.tsx',
-    type: 'error',
-    message: userMessage('notice.deep-share-could-not-be-enabled'),
-  }),
-  'deep-share-failed': defineToast({
-    category: 'Deep Share Control',
-    source: 'features/deep-share/DeepShareControl.tsx',
-    type: 'error',
-    message: userMessage('notice.deep-share-could-not-be-published'),
-  }),
-  'deep-share-error': defineToast({
-    category: 'Deep Share Control',
-    source: 'features/deep-share/DeepShareControl.tsx',
-    type: 'error',
-    message: userMessage('notice.the-shared-item-could-not-be-updated'),
-  }),
-  'deep-share-disabled': defineToast({
-    category: 'Deep Share Control',
-    source: 'features/deep-share/DeepShareControl.tsx',
-    type: 'info',
-    message: userMessage('notice.save-this-item-before-sharing-it'),
-  }),
+  'deep-share-enable-failed': deepShareControlToast.error('notice.deep-share-could-not-be-enabled'),
+  'deep-share-failed': deepShareControlToast.error('notice.deep-share-could-not-be-published'),
+  'deep-share-error': deepShareControlToast.error('notice.the-shared-item-could-not-be-updated'),
+  'deep-share-disabled': deepShareControlToast.info('notice.save-this-item-before-sharing-it'),
   'deep-share-control-this-item-must-be-saved-in-a-managed-project-before-it-can-be-shared':
-    defineToast({
-      category: 'Deep Share Control',
-      source: 'features/deep-share/DeepShareControl.tsx',
-      type: 'info',
-      message: userMessage(
-        'notice.this-item-must-be-saved-in-a-managed-project-before-it-can-be-shared'
-      ),
-    }),
-  'deep-share-preparation-failed': defineToast({
-    category: 'Deep Share Control',
-    source: 'features/deep-share/DeepShareControl.tsx',
-    type: 'error',
-    message: userMessage('notice.the-item-could-not-be-prepared-for-sharing'),
-  }),
-  'deep-share-control-deep-share-published-and-link-copied-version-9-9-9': defineToast({
-    category: 'Deep Share Control',
-    source: 'features/deep-share/DeepShareControl.tsx',
-    type: 'success',
-    message: userMessage('notice.deep-share-published-and-link-copied-version-9-9-9'),
-  }),
-  'project-switcher-popover-failed-to-load-your-projects': defineToast({
-    category: 'Project Switcher Popover',
-    source: 'components/ProjectSwitcherPopover.tsx',
-    type: 'error',
-    message: userMessage('notice.failed-to-load-your-projects'),
-  }),
-  'project-switcher-popover-couldn-t-restore-example-its-project-record-is-missing': defineToast({
-    category: 'Project Switcher Popover',
-    source: 'components/ProjectSwitcherPopover.tsx',
-    type: 'warning',
-    message: userMessage('notice.couldn-t-restore-example-its-project-record-is-missing'),
-  }),
-  'project-switcher-popover-couldn-t-restore-example': defineToast({
-    category: 'Project Switcher Popover',
-    source: 'components/ProjectSwitcherPopover.tsx',
-    type: 'error',
-    message: userMessage('notice.couldn-t-restore-example'),
-  }),
-  'project-switcher-popover-couldn-t-restore-example-it-may-already-be-purged': defineToast({
-    category: 'Project Switcher Popover',
-    source: 'components/ProjectSwitcherPopover.tsx',
-    type: 'warning',
-    message: userMessage('notice.couldn-t-restore-example-it-may-already-be-purged'),
-  }),
-  'project-switcher-popover-example-was-already-removed': defineToast({
-    category: 'Project Switcher Popover',
-    source: 'components/ProjectSwitcherPopover.tsx',
-    type: 'warning',
-    message: userMessage('notice.example-was-already-removed'),
-  }),
-  'project-switcher-popover-couldn-t-delete-example': defineToast({
-    category: 'Project Switcher Popover',
-    source: 'components/ProjectSwitcherPopover.tsx',
-    type: 'error',
-    message: userMessage('notice.couldn-t-delete-example'),
-  }),
-  'primer-creation-tab-created-primer-example': defineToast({
-    category: 'Primer Creation Tab',
-    source: 'features/primers/components/PrimerCreationTab.tsx',
-    type: 'success',
-    message: userMessage('notice.created-primer-example'),
-    pauseOnInteraction: false,
-  }),
-  'primer-creation-tab-updated-primer-example': defineToast({
-    category: 'Primer Creation Tab',
-    source: 'features/primers/components/PrimerCreationTab.tsx',
-    type: 'success',
-    message: userMessage('notice.saved-primer-example'),
-    pauseOnInteraction: false,
-  }),
+    deepShareControlToast.info(
+      'notice.this-item-must-be-saved-in-a-managed-project-before-it-can-be-shared'
+    ),
+  'deep-share-preparation-failed': deepShareControlToast.error(
+    'notice.the-item-could-not-be-prepared-for-sharing'
+  ),
+  'deep-share-control-deep-share-published-and-link-copied-version-9-9-9':
+    deepShareControlToast.success('notice.deep-share-published-and-link-copied-version-9-9-9'),
+  'project-switcher-popover-failed-to-load-your-projects': projectSwitcherPopoverToast.error(
+    'notice.failed-to-load-your-projects'
+  ),
+  'project-switcher-popover-couldn-t-restore-example-its-project-record-is-missing':
+    projectSwitcherPopoverToast.warning(
+      'notice.couldn-t-restore-example-its-project-record-is-missing'
+    ),
+  'project-switcher-popover-couldn-t-restore-example': projectSwitcherPopoverToast.error(
+    'notice.couldn-t-restore-example'
+  ),
+  'project-switcher-popover-couldn-t-restore-example-it-may-already-be-purged':
+    projectSwitcherPopoverToast.warning('notice.couldn-t-restore-example-it-may-already-be-purged'),
+  'project-switcher-popover-example-was-already-removed': projectSwitcherPopoverToast.warning(
+    'notice.example-was-already-removed'
+  ),
+  'project-switcher-popover-couldn-t-delete-example': projectSwitcherPopoverToast.error(
+    'notice.couldn-t-delete-example'
+  ),
+  'primer-creation-tab-created-primer-example': primerCreationTabToast.success(
+    'notice.created-primer-example',
+    { pauseOnInteraction: false }
+  ),
+  'primer-creation-tab-updated-primer-example': primerCreationTabToast.success(
+    'notice.saved-primer-example',
+    { pauseOnInteraction: false }
+  ),
   'assembly-parts-section-could-not-open-the-source-sequence': defineToast({
     category: 'Assembly Parts Section',
     source: 'features/assembly-panel/components/AssemblyPartsSection.tsx',
@@ -987,98 +862,54 @@ export const TOAST_DEFINITIONS = {
     message: userMessage('failure.could-not-open-the-source-sequence'),
   }),
   'use-sequence-persistence-example-was-written-but-copied-primer-bindings-were-not-attached-example-erro':
-    defineToast({
-      category: 'use Sequence Persistence',
-      source: 'features/sequence/hooks/useSequencePersistence.ts',
-      type: 'error',
-      message: userMessage(
-        'notice.example-was-written-but-copied-primer-bindings-were-not-attached-examp'
-      ),
-      timing: 'persistent',
-    }),
+    sequencePersistenceToast.error(
+      'notice.example-was-written-but-copied-primer-bindings-were-not-attached-examp',
+      { timing: 'persistent' }
+    ),
   'use-sequence-persistence-failed-to-save-example-example-error-your-changes-are-still-in-memory-but-were':
-    defineToast({
-      category: 'use Sequence Persistence',
-      source: 'features/sequence/hooks/useSequencePersistence.ts',
-      type: 'error',
-      message: userMessage(
-        'notice.failed-to-save-example-example-error-your-changes-are-still-in-memory-'
-      ),
-      timing: 'persistent',
-    }),
+    sequencePersistenceToast.error(
+      'notice.failed-to-save-example-example-error-your-changes-are-still-in-memory-',
+      { timing: 'persistent' }
+    ),
   'use-git-history-created-initial-version-for-git-tracking': defineToast({
     category: 'use Git History',
     source: 'features/sequence/hooks/useGitHistory.ts',
     type: 'info',
     message: userMessage('notice.created-initial-version-for-git-tracking'),
   }),
-  'inline-agent-confirmation-agent-request-denied-because-its-chat-was-closed': defineToast({
-    category: 'Inline Agent Confirmation',
-    source: 'features/ai/agent-confirm/InlineAgentConfirmation.tsx',
-    type: 'warning',
-    message: userMessage('notice.agent-request-denied-because-its-chat-was-closed'),
-  }),
-  'inline-agent-confirmation-agent-turn-cancelled-because-its-chat-was-closed': defineToast({
-    category: 'Inline Agent Confirmation',
-    source: 'features/ai/agent-confirm/InlineAgentConfirmation.tsx',
-    type: 'warning',
-    message: userMessage('notice.agent-turn-cancelled-because-its-chat-was-closed'),
-  }),
-  'file-handling-settings-choose-dnaforge-in-windows-default-apps-then-return-here': defineToast({
-    category: 'File Handling Settings',
-    source: 'features/file-associations/FileHandlingSettings.tsx',
-    type: 'info',
-    message: userMessage('notice.choose-dnaforge-in-windows-default-apps-then-return-here'),
-    timing: 'notice',
-  }),
-  'file-handling-settings-change-the-default-app-in-finder-get-info': defineToast({
-    category: 'File Handling Settings',
-    source: 'features/file-associations/FileHandlingSettings.tsx',
-    type: 'info',
-    message: userMessage('failure.change-the-default-app-in-finder-get-info'),
-    timing: 'notice',
-  }),
-  'file-handling-settings-default-app-controls-are-unavailable': defineToast({
-    category: 'File Handling Settings',
-    source: 'features/file-associations/FileHandlingSettings.tsx',
-    type: 'error',
-    message: userMessage('failure.default-app-controls-are-unavailable'),
-  }),
+  'inline-agent-confirmation-agent-request-denied-because-its-chat-was-closed':
+    inlineAgentConfirmationToast.warning('notice.agent-request-denied-because-its-chat-was-closed'),
+  'inline-agent-confirmation-agent-turn-cancelled-because-its-chat-was-closed':
+    inlineAgentConfirmationToast.warning('notice.agent-turn-cancelled-because-its-chat-was-closed'),
+  'file-handling-settings-choose-dnaforge-in-windows-default-apps-then-return-here':
+    fileHandlingSettingsToast.info(
+      'notice.choose-dnaforge-in-windows-default-apps-then-return-here',
+      { timing: 'notice' }
+    ),
+  'file-handling-settings-change-the-default-app-in-finder-get-info':
+    fileHandlingSettingsToast.info('failure.change-the-default-app-in-finder-get-info', {
+      timing: 'notice',
+    }),
+  'file-handling-settings-default-app-controls-are-unavailable': fileHandlingSettingsToast.error(
+    'failure.default-app-controls-are-unavailable'
+  ),
   'file-handling-settings-the-system-did-not-report-dnaforge-as-the-default-app': defineToast({
     requiresVariant: true,
-    category: 'File Handling Settings',
-    source: 'features/file-associations/FileHandlingSettings.tsx',
+    ...fileHandlingSettingsToast.owner,
     type: 'info',
     message: userMessage('notice.the-system-did-not-report-dnaforge-as-the-default-app'),
-    variants: {
-      success: {
-        type: 'success',
-        message: userMessage('notice.the-system-did-not-report-dnaforge-as-the-default-app'),
-      },
-      warning: {
-        type: 'warning',
-        message: userMessage('notice.the-system-did-not-report-dnaforge-as-the-default-app'),
-      },
-    },
+    variants: messageVariants({
+      success: 'notice.the-system-did-not-report-dnaforge-as-the-default-app',
+      warning: 'notice.the-system-did-not-report-dnaforge-as-the-default-app',
+    }),
   }),
-  'file-handling-settings-could-not-change-the-default-app-example-error': defineToast({
-    category: 'File Handling Settings',
-    source: 'features/file-associations/FileHandlingSettings.tsx',
-    type: 'error',
-    message: userMessage('notice.could-not-change-the-default-app-example-error'),
-  }),
-  'file-handling-settings-choose-a-example-file-example': defineToast({
-    category: 'File Handling Settings',
-    source: 'features/file-associations/FileHandlingSettings.tsx',
-    type: 'error',
-    message: userMessage('notice.choose-a-example-file-example'),
-  }),
-  'file-handling-settings-could-not-preview-the-file-example-error': defineToast({
-    category: 'File Handling Settings',
-    source: 'features/file-associations/FileHandlingSettings.tsx',
-    type: 'error',
-    message: userMessage('notice.could-not-preview-the-file-example-error'),
-  }),
+  'file-handling-settings-could-not-change-the-default-app-example-error':
+    fileHandlingSettingsToast.error('notice.could-not-change-the-default-app-example-error'),
+  'file-handling-settings-choose-a-example-file-example': fileHandlingSettingsToast.error(
+    'notice.choose-a-example-file-example'
+  ),
+  'file-handling-settings-could-not-preview-the-file-example-error':
+    fileHandlingSettingsToast.error('notice.could-not-preview-the-file-example-error'),
   'clipboard-paste-warning': defineToast({
     category: 'use rich sequence clipboard',
     source: 'features/sequence-clipboard/use-rich-sequence-clipboard.ts',
@@ -1090,104 +921,51 @@ export const TOAST_DEFINITIONS = {
     dismissOn: 'surface',
   }),
   'accepted-finalization-workflow-plasmid-package-was-written-but-git-history-was-not-recorded-the-construct-i':
-    defineToast({
-      category: 'accepted finalization workflow',
-      source: 'features/assembly/accepted-finalization-workflow.ts',
-      type: 'warning',
-      message: userMessage(
-        'notice.plasmid-package-was-written-but-git-history-was-not-recorded-the-const'
-      ),
-    }),
-  'accepted-finalization-workflow-no-project-is-available-for-saving-assembly-primers': defineToast(
-    {
-      category: 'accepted finalization workflow',
-      source: 'features/assembly/accepted-finalization-workflow.ts',
-      type: 'warning',
-      message: userMessage('notice.no-project-is-available-for-saving-assembly-primers'),
-    }
-  ),
-  'accepted-finalization-workflow-assembly-primers-recorded-but-committing-them-failed':
-    defineToast({
-      category: 'accepted finalization workflow',
-      source: 'features/assembly/accepted-finalization-workflow.ts',
-      type: 'error',
-      message: userMessage('notice.assembly-primers-recorded-but-committing-them-failed'),
-    }),
-  'accepted-finalization-workflow-3-assembly-primers-could-not-be-recorded': defineToast({
-    category: 'accepted finalization workflow',
-    source: 'features/assembly/accepted-finalization-workflow.ts',
-    type: 'error',
-    message: userMessage('notice.3-assembly-primers-could-not-be-recorded'),
-  }),
-  'accepted-finalization-workflow-assembly-primers-could-not-be-recorded': defineToast({
-    category: 'accepted finalization workflow',
-    source: 'features/assembly/accepted-finalization-workflow.ts',
-    type: 'error',
-    message: userMessage('notice.assembly-primers-could-not-be-recorded'),
-  }),
-  'sign-in-error': defineToast({
-    category: 'auth store',
-    source: 'stores/auth-store.ts',
-    type: 'error',
-    message: userMessage('notice.sign-in-failed-please-try-again'),
-  }),
-  'sign-in-encryption-unavailable': defineToast({
-    category: 'auth store',
-    source: 'stores/auth-store.ts',
-    type: 'error',
-    message: userMessage(
-      'notice.encrypted-storage-is-unavailable-on-this-system-sign-in-is-not-support'
+    acceptedFinalizationWorkflowToast.warning(
+      'notice.plasmid-package-was-written-but-git-history-was-not-recorded-the-const'
     ),
-    timing: 'persistent',
-  }),
-  'auth-store-signed-in-as-example': defineToast({
-    category: 'auth store',
-    source: 'stores/auth-store.ts',
-    type: 'success',
-    message: userMessage('notice.signed-in-as-example'),
-  }),
-  'auth-store-sign-in-is-unavailable-in-this-environment': defineToast({
-    category: 'auth store',
-    source: 'stores/auth-store.ts',
-    type: 'error',
-    message: userMessage('notice.sign-in-is-unavailable-in-this-environment'),
-  }),
+  'accepted-finalization-workflow-no-project-is-available-for-saving-assembly-primers':
+    acceptedFinalizationWorkflowToast.warning(
+      'notice.no-project-is-available-for-saving-assembly-primers'
+    ),
+  'accepted-finalization-workflow-assembly-primers-recorded-but-committing-them-failed':
+    acceptedFinalizationWorkflowToast.error(
+      'notice.assembly-primers-recorded-but-committing-them-failed'
+    ),
+  'accepted-finalization-workflow-3-assembly-primers-could-not-be-recorded':
+    acceptedFinalizationWorkflowToast.error('notice.3-assembly-primers-could-not-be-recorded'),
+  'accepted-finalization-workflow-assembly-primers-could-not-be-recorded':
+    acceptedFinalizationWorkflowToast.error('notice.assembly-primers-could-not-be-recorded'),
+  'sign-in-error': authStoreToast.error('notice.sign-in-failed-please-try-again'),
+  'sign-in-encryption-unavailable': authStoreToast.error(
+    'notice.encrypted-storage-is-unavailable-on-this-system-sign-in-is-not-support',
+    { timing: 'persistent' }
+  ),
+  'auth-store-signed-in-as-example': authStoreToast.success('notice.signed-in-as-example'),
+  'auth-store-sign-in-is-unavailable-in-this-environment': authStoreToast.error(
+    'notice.sign-in-is-unavailable-in-this-environment'
+  ),
   'backtranslate-result-dialog-copied-backtranslated-dna-to-clipboard': defineToast({
     category: 'Backtranslate Result Dialog',
     source: 'features/proteins/components/BacktranslateResultDialog.tsx',
     type: 'success',
     message: userMessage('notice.copied-backtranslated-dna-to-clipboard'),
   }),
-  'protein-sequence-tab-copied-3-residues': defineToast({
-    category: 'Protein Sequence Tab',
-    source: 'features/proteins/components/ProteinSequenceTab.tsx',
-    type: 'success',
-    message: userMessage('notice.copied-3-residues'),
-  }),
-  'protein-sequence-tab-protein-sequence-saved': defineToast({
-    category: 'Protein Sequence Tab',
-    source: 'features/proteins/components/ProteinSequenceTab.tsx',
-    type: 'success',
-    message: userMessage('notice.protein-sequence-saved'),
-  }),
-  'protein-sequence-tab-handle-save': defineToast({
-    category: 'Protein Sequence Tab',
-    source: 'features/proteins/components/ProteinSequenceTab.tsx',
-    type: 'error',
-    message: userMessage('notice.the-protein-sequence-could-not-be-saved'),
-  }),
-  'protein-creation-tab-created-protein-example': defineToast({
-    category: 'Protein Creation Tab',
-    source: 'features/proteins/components/ProteinCreationTab.tsx',
-    type: 'success',
-    message: userMessage('notice.created-protein-example'),
-  }),
-  'protein-creation-tab-save': defineToast({
-    category: 'Protein Creation Tab',
-    source: 'features/proteins/components/ProteinCreationTab.tsx',
-    type: 'error',
-    message: userMessage('notice.the-protein-could-not-be-created'),
-  }),
+  'protein-sequence-tab-copied-3-residues': proteinSequenceTabToast.success(
+    'notice.copied-3-residues'
+  ),
+  'protein-sequence-tab-protein-sequence-saved': proteinSequenceTabToast.success(
+    'notice.protein-sequence-saved'
+  ),
+  'protein-sequence-tab-handle-save': proteinSequenceTabToast.error(
+    'notice.the-protein-sequence-could-not-be-saved'
+  ),
+  'protein-creation-tab-created-protein-example': proteinCreationTabToast.success(
+    'notice.created-protein-example'
+  ),
+  'protein-creation-tab-save': proteinCreationTabToast.error(
+    'notice.the-protein-could-not-be-created'
+  ),
   'use-organization-settings-created-example':
     organizationSettingsToast.success('notice.created-example'),
   'use-organization-settings-invited-example-example-com': organizationSettingsToast.success(
@@ -1195,19 +973,13 @@ export const TOAST_DEFINITIONS = {
   ),
   'use-organization-settings-invited-example-example-com-email-was-not-sent': defineToast({
     requiresVariant: true,
-    ...toastOwners.organizationSettings,
+    ...organizationSettingsToast.owner,
     type: 'info',
     message: userMessage('notice.invited-example-example-com-email-was-not-sent'),
-    variants: {
-      success: {
-        type: 'success',
-        message: userMessage('notice.invited-example-example-com-email-was-not-sent'),
-      },
-      warning: {
-        type: 'warning',
-        message: userMessage('notice.invited-example-example-com-email-was-not-sent'),
-      },
-    },
+    variants: messageVariants({
+      success: 'notice.invited-example-example-com-email-was-not-sent',
+      warning: 'notice.invited-example-example-com-email-was-not-sent',
+    }),
   }),
   'use-organization-settings-handle-role-change': organizationSettingsToast.success(
     'notice.revoked-2-pending-invites'
@@ -1281,21 +1053,13 @@ export const TOAST_DEFINITIONS = {
   ),
   'cloud-share-result': defineToast({
     requiresVariant: true,
-    ...toastOwners.cloudWorkspace,
+    ...cloudWorkspaceToast.owner,
     type: 'info',
     message: userMessage('notice.snapshot-shared-version-3-link-copied'),
-    variants: {
-      success: {
-        type: 'success',
-        message: userMessage('notice.snapshot-shared-version-3-link-copied'),
-      },
-      warning: {
-        type: 'warning',
-        message: userMessage(
-          'notice.snapshot-shared-version-3-copy-the-link-from-sharing-settings'
-        ),
-      },
-    },
+    variants: messageVariants({
+      success: 'notice.snapshot-shared-version-3-link-copied',
+      warning: 'notice.snapshot-shared-version-3-copy-the-link-from-sharing-settings',
+    }),
   }),
   'use-cloud-workspace-controller-sync-requested':
     cloudWorkspaceToast.success('notice.sync-requested'),
@@ -1312,7 +1076,7 @@ export const TOAST_DEFINITIONS = {
     'notice.could-not-open-cloud-project'
   ),
   'scientific-cloud-recovery-complete': defineToast({
-    ...toastOwners.cloudWorkspace,
+    ...cloudWorkspaceToast.owner,
     type: 'success',
     timing: 'persistent',
     message: userMessage(
@@ -1324,80 +1088,42 @@ export const TOAST_DEFINITIONS = {
   ),
   'cloud-backup-result': defineToast({
     requiresVariant: true,
-    ...toastOwners.cloudWorkspace,
+    ...cloudWorkspaceToast.owner,
     type: 'info',
     message: userMessage('failure.cloud-backup-action-is-not-available-yet'),
-    variants: {
-      info: {
-        type: 'info',
-        message: userMessage('failure.cloud-backup-action-is-not-available-yet'),
-      },
-      error: {
-        type: 'error',
-        message: userMessage('failure.cloud-backup-action-is-not-available-yet'),
-      },
-    },
+    variants: messageVariants({
+      info: 'failure.cloud-backup-action-is-not-available-yet',
+      error: 'failure.cloud-backup-action-is-not-available-yet',
+    }),
   }),
-  'profile-photo-invalid': defineToast({
-    category: 'Account Settings Content',
-    source: 'features/auth/AccountSettingsContent.tsx',
-    type: 'error',
-    message: userMessage('notice.choose-a-supported-profile-photo'),
-  }),
-  'account-settings-content-could-not-save-photo': defineToast({
-    category: 'Account Settings Content',
-    source: 'features/auth/AccountSettingsContent.tsx',
-    type: 'error',
-    message: userMessage('notice.could-not-save-photo'),
-  }),
-  'account-settings-content-photo-updated': defineToast({
-    category: 'Account Settings Content',
-    source: 'features/auth/AccountSettingsContent.tsx',
-    type: 'success',
-    message: userMessage('notice.photo-updated'),
-  }),
-  'account-settings-content-could-not-save-profile': defineToast({
-    category: 'Account Settings Content',
-    source: 'features/auth/AccountSettingsContent.tsx',
-    type: 'error',
-    message: userMessage('failure.could-not-save-profile'),
-  }),
-  'account-settings-content-profile-saved': defineToast({
-    category: 'Account Settings Content',
-    source: 'features/auth/AccountSettingsContent.tsx',
-    type: 'success',
-    message: userMessage('notice.profile-saved'),
-  }),
-  'profile-error': defineToast({
-    category: 'Account Settings Content',
-    source: 'features/auth/AccountSettingsContent.tsx',
-    type: 'error',
-    message: userMessage('notice.the-account-change-could-not-be-saved'),
-  }),
-  'share-snapshot-disabled': defineToast({
-    category: 'Share Snapshot Control',
-    source: 'features/auth/ShareSnapshotControl.tsx',
-    type: 'info',
-    message: userMessage('notice.save-this-project-before-sharing-a-snapshot'),
-  }),
-  'share-snapshot-failed': defineToast({
-    category: 'Share Snapshot Control',
-    source: 'features/auth/ShareSnapshotControl.tsx',
-    type: 'error',
-    message: userMessage('notice.the-snapshot-could-not-be-shared'),
-  }),
-  'share-snapshot-control-on-share': defineToast({
-    category: 'Share Snapshot Control',
-    source: 'features/auth/ShareSnapshotControl.tsx',
-    type: 'success',
-    message: userMessage('notice.snapshot-shared-version-3-link-copied'),
-  }),
-  'share-snapshot-control-could-not-share-snapshot': defineToast({
-    category: 'Share Snapshot Control',
-    source: 'features/auth/ShareSnapshotControl.tsx',
-    type: 'error',
-    message: userMessage('failure.could-not-share-snapshot'),
-  }),
+  'profile-photo-invalid': accountSettingsContentToast.error(
+    'notice.choose-a-supported-profile-photo'
+  ),
+  'account-settings-content-could-not-save-photo': accountSettingsContentToast.error(
+    'notice.could-not-save-photo'
+  ),
+  'account-settings-content-photo-updated':
+    accountSettingsContentToast.success('notice.photo-updated'),
+  'account-settings-content-could-not-save-profile': accountSettingsContentToast.error(
+    'failure.could-not-save-profile'
+  ),
+  'account-settings-content-profile-saved':
+    accountSettingsContentToast.success('notice.profile-saved'),
+  'profile-error': accountSettingsContentToast.error(
+    'notice.the-account-change-could-not-be-saved'
+  ),
+  'share-snapshot-disabled': shareSnapshotControlToast.info(
+    'notice.save-this-project-before-sharing-a-snapshot'
+  ),
+  'share-snapshot-failed': shareSnapshotControlToast.error(
+    'notice.the-snapshot-could-not-be-shared'
+  ),
+  'share-snapshot-control-on-share': shareSnapshotControlToast.success(
+    'notice.snapshot-shared-version-3-link-copied'
+  ),
+  'share-snapshot-control-could-not-share-snapshot': shareSnapshotControlToast.error(
+    'failure.could-not-share-snapshot'
+  ),
   'entity-creation-host-created-example': defineToast({
     category: 'Entity Creation Host',
     source: 'features/entity-creation/EntityCreationHost.tsx',
@@ -1438,52 +1164,31 @@ export const TOAST_DEFINITIONS = {
   'sequence-tab-failed-to-create-amino-acid-sequence': sequenceTabToast.error(
     'failure.failed-to-create-amino-acid-sequence'
   ),
-  'sequence-tab-the-annotation-file-could-not-be-imported': defineToast({
-    ...toastOwners.sequenceTab,
-    type: 'error',
-    message: userMessage('failure.the-annotation-file-could-not-be-imported'),
-    timing: 'notice',
-  }),
+  'sequence-tab-the-annotation-file-could-not-be-imported': sequenceTabToast.error(
+    'failure.the-annotation-file-could-not-be-imported',
+    { timing: 'notice' }
+  ),
   'sequence-tab-handle-commit': defineToast({
     requiresVariant: true,
-    ...toastOwners.sequenceTab,
+    ...sequenceTabToast.owner,
     type: 'info',
     message: userMessage('notice.annotation-import-is-blocked-until-your-sequence-edits-are-saved'),
     timing: 'notice',
-    variants: {
-      warning: {
-        type: 'warning',
-        message: userMessage(
-          'notice.annotation-import-is-blocked-until-your-sequence-edits-are-saved'
-        ),
-      },
-      error: {
-        type: 'error',
-        message: userMessage(
-          'notice.annotation-import-is-blocked-until-your-sequence-edits-are-saved'
-        ),
-      },
-    },
+    variants: messageVariants({
+      warning: 'notice.annotation-import-is-blocked-until-your-sequence-edits-are-saved',
+      error: 'notice.annotation-import-is-blocked-until-your-sequence-edits-are-saved',
+    }),
   }),
   'sequence-tab-the-result-was-saved-but-its-version-history-checkpoint-failed-check-the-job':
-    defineToast({
-      ...toastOwners.sequenceTab,
-      type: 'warning',
-      message: userMessage(
-        'notice.the-result-was-saved-but-its-version-history-checkpoint-failed-check-t'
-      ),
-      timing: 'notice',
-    }),
-  'sequence-tab-the-result-was-saved-its-document-view-still-needs-to-refresh': defineToast({
-    ...toastOwners.sequenceTab,
-    type: 'warning',
-    message: userMessage(
-      'notice.the-result-was-saved-its-current-view-is-not-confirmed-reopen-the-save'
+    sequenceTabToast.warning(
+      'notice.the-result-was-saved-but-its-version-history-checkpoint-failed-check-t',
+      { timing: 'notice' }
     ),
-    timing: 'persistent',
-    actionLabels: ['Reopen saved document'],
-    actionDismisses: false,
-  }),
+  'sequence-tab-the-result-was-saved-its-document-view-still-needs-to-refresh':
+    sequenceTabToast.warning(
+      'notice.the-result-was-saved-its-current-view-is-not-confirmed-reopen-the-save',
+      { timing: 'persistent', actionLabels: ['Reopen saved document'], actionDismisses: false }
+    ),
   'sequence-tab-saved-annotation-reopen-blocked': defineToast({
     category: 'Sequence Tab',
     source: 'features/sequence/annotation-save-recovery.ts',
@@ -1493,14 +1198,11 @@ export const TOAST_DEFINITIONS = {
     ),
     timing: 'notice',
   }),
-  'sequence-tab-commit-or-discard-your-sequence-edits-before-applying-annotations': defineToast({
-    ...toastOwners.sequenceTab,
-    type: 'warning',
-    message: userMessage(
-      'notice.commit-or-discard-your-sequence-edits-before-applying-annotations'
+  'sequence-tab-commit-or-discard-your-sequence-edits-before-applying-annotations':
+    sequenceTabToast.warning(
+      'notice.commit-or-discard-your-sequence-edits-before-applying-annotations',
+      { timing: 'notice' }
     ),
-    timing: 'notice',
-  }),
   'use-sequence-clipboard-actions-copied-3-bp-forward': defineToast({
     category: 'use Sequence Clipboard Actions',
     source: 'features/sequence/components/useSequenceClipboardActions.ts',
@@ -1534,62 +1236,38 @@ export const TOAST_DEFINITIONS = {
       'notice.2-sequence-files-were-kept-as-plain-files-protein-fasta-guide-fa-open-'
     ),
   }),
-  'loose-sequence-package-notice-refresh-after-convert-failed': defineToast({
-    category: 'Loose Sequence Package Notice',
-    source: 'features/sequence/components/LooseSequencePackageNotice.tsx',
-    type: 'warning',
-    message: userMessage('notice.converted-the-file-but-the-project-view-could-not-refresh'),
-  }),
-  'loose-sequence-package-notice-open-after-convert-failed': defineToast({
-    category: 'Loose Sequence Package Notice',
-    source: 'features/sequence/components/LooseSequencePackageNotice.tsx',
-    type: 'warning',
-    message: userMessage('notice.converted-the-file-but-1-of-its-2-sequences-could-not-be-opened'),
-  }),
-  'copy-translation-dialog-handle-copy': defineToast({
-    category: 'Copy Translation Dialog',
-    source: 'features/sequence/components/CopyTranslationDialog.tsx',
-    type: 'success',
-    message: userMessage('notice.copied-translation-to-clipboard'),
-  }),
-  'copy-translation-dialog-failed-to-copy-translation': defineToast({
-    category: 'Copy Translation Dialog',
-    source: 'features/sequence/components/CopyTranslationDialog.tsx',
-    type: 'error',
-    message: userMessage('notice.failed-to-copy-translation'),
-  }),
+  'loose-sequence-package-notice-refresh-after-convert-failed':
+    looseSequencePackageNoticeToast.warning(
+      'notice.converted-the-file-but-the-project-view-could-not-refresh'
+    ),
+  'loose-sequence-package-notice-open-after-convert-failed':
+    looseSequencePackageNoticeToast.warning(
+      'notice.converted-the-file-but-1-of-its-2-sequences-could-not-be-opened'
+    ),
+  'copy-translation-dialog-handle-copy': copyTranslationDialogToast.success(
+    'notice.copied-translation-to-clipboard'
+  ),
+  'copy-translation-dialog-failed-to-copy-translation': copyTranslationDialogToast.error(
+    'notice.failed-to-copy-translation'
+  ),
   'indexed-genome-tab-saved-example': indexedGenomeTabToast.success('notice.saved-example'),
-  'indexed-genome-tab-could-not-save-this-genome-view': defineToast({
-    ...toastOwners.indexedGenomeTab,
-    type: 'error',
-    message: userMessage('failure.could-not-save-this-genome-view'),
-    timing: 'persistent',
-  }),
+  'indexed-genome-tab-could-not-save-this-genome-view': indexedGenomeTabToast.error(
+    'failure.could-not-save-this-genome-view',
+    { timing: 'persistent' }
+  ),
   'indexed-genome-tab-enter-one-assembly-coordinate-using-numbers-only':
     indexedGenomeTabToast.error('notice.enter-one-assembly-coordinate-using-numbers-only'),
   'track-view-result': defineToast({
     requiresVariant: true,
-    category: 'Track View Actions',
-    source: 'features/sequence/components/TrackViewActions.tsx',
+    ...trackViewActionsToast.owner,
     type: 'info',
     message: userMessage('notice.view-saved'),
-    variants: {
-      warning: {
-        type: 'warning',
-        message: userMessage('notice.the-view-was-saved-but-one-setting-needs-attention'),
-      },
-      success: {
-        type: 'success',
-        message: userMessage('notice.view-saved'),
-      },
-    },
+    variants: messageVariants({
+      warning: 'notice.the-view-was-saved-but-one-setting-needs-attention',
+      success: 'notice.view-saved',
+    }),
   }),
-  'track-view-failed': defineToast({
-    category: 'Track View Actions',
-    source: 'features/sequence/components/TrackViewActions.tsx',
-    type: 'error',
-    message: userMessage('notice.the-view-could-not-be-saved'),
-  }),
+  'track-view-failed': trackViewActionsToast.error('notice.the-view-could-not-be-saved'),
   'assistant-route-fallback': defineToast({
     category: 'AI route fallback',
     source: 'features/ai/orchestration/assistant-route-fallback-notice.ts',
@@ -1655,78 +1333,77 @@ export const TOAST_DEFINITIONS = {
     timing: 'notice',
   }),
   'debug-snapshot-saved': defineToast({
-    ...toastOwners.debug,
+    ...debugToast.owner,
     group: 'debug-capture',
     message: userMessage('notice.snapshot-saved'),
     timing: 'confirmation',
     type: 'success',
   }),
   'debug-snapshot-failed': defineToast({
-    ...toastOwners.debug,
+    ...debugToast.owner,
     group: 'debug-capture',
     message: userMessage('notice.snapshot-failed-example-error'),
     timing: 'notice',
     type: 'error',
   }),
   'debug-webgl-recording': defineToast({
-    ...toastOwners.debug,
+    ...debugToast.owner,
     group: 'debug-capture',
     message: userMessage('notice.webgl-trace-recording-press-cmd-shift-7-to-stop'),
     timing: 'notice',
     type: 'info',
   }),
   'debug-webgl-saved': defineToast({
-    ...toastOwners.debug,
+    ...debugToast.owner,
     group: 'debug-capture',
     message: userMessage('notice.webgl-trace-saved-example-trace-json'),
     timing: 'notice',
     type: 'success',
   }),
   'debug-cpu-unavailable': defineToast({
-    ...toastOwners.debug,
+    ...debugToast.owner,
     group: 'debug-capture',
     message: userMessage('notice.cpu-profile-unavailable-not-in-electron'),
     timing: 'notice',
     type: 'warning',
   }),
   'debug-cpu-recording': defineToast({
-    ...toastOwners.debug,
+    ...debugToast.owner,
     group: 'debug-capture',
     message: userMessage('notice.cpu-profile-recording-press-cmd-shift-0-to-stop'),
     timing: 'notice',
     type: 'info',
   }),
   'debug-cpu-saved': defineToast({
-    ...toastOwners.debug,
+    ...debugToast.owner,
     group: 'debug-capture',
     message: userMessage('notice.cpu-profile-saved-1000ms-example-profile-cpuprofile'),
     timing: 'notice',
     type: 'success',
   }),
   'debug-cpu-failed': defineToast({
-    ...toastOwners.debug,
+    ...debugToast.owner,
     group: 'debug-capture',
     message: userMessage('notice.cpu-profile-failed-example-error'),
     timing: 'notice',
     type: 'error',
   }),
   'debug-chat-saved': defineToast({
-    ...toastOwners.debug,
+    ...debugToast.owner,
     group: 'debug-capture',
     message: userMessage('notice.chat-snapshot-saved'),
     timing: 'confirmation',
     type: 'success',
   }),
   'debug-chat-failed': defineToast({
-    ...toastOwners.debug,
+    ...debugToast.owner,
     group: 'debug-capture',
     message: userMessage('notice.chat-snapshot-failed-example-error'),
     timing: 'notice',
     type: 'error',
   }),
   'sequence-evidence-save-failed': defineToast({
-    category: 'Sequence evidence',
-    source: 'features/alignment-manager/store/store.ts',
+    ...sequenceEvidenceToast.owner,
     group: 'sequence-evidence-save',
     message: userMessage(
       'notice.sequencing-review-changes-could-not-be-saved-keep-this-entity-open-and'
@@ -1735,8 +1412,7 @@ export const TOAST_DEFINITIONS = {
     type: 'error',
   }),
   'sequence-evidence-retained': defineToast({
-    category: 'Sequence evidence',
-    source: 'features/alignment-manager/store/store.ts',
+    ...sequenceEvidenceToast.owner,
     group: 'sequence-evidence-retained',
     message: userMessage('notice.sequencing-evidence-is-retained-in-this-entity-history'),
     timing: 'notice',
@@ -1754,18 +1430,10 @@ export const TOAST_DEFINITIONS = {
     type: 'error',
     message: userMessage('failure.the-notebook-could-not-reload'),
   }),
-  'native-notebook-load-failed': defineToast({
-    category: 'Notebook',
-    source: 'features/page/components/PageEditor.tsx',
-    type: 'error',
-    message: userMessage('notice.the-notebook-owner-could-not-load'),
-  }),
-  'native-notebook-discard-failed': defineToast({
-    category: 'Notebook',
-    source: 'features/page/components/PageEditor.tsx',
-    type: 'error',
-    message: userMessage('failure.the-notebook-could-not-be-discarded'),
-  }),
+  'native-notebook-load-failed': notebookToast.error('notice.the-notebook-owner-could-not-load'),
+  'native-notebook-discard-failed': notebookToast.error(
+    'failure.the-notebook-could-not-be-discarded'
+  ),
   'native-notebook-table-view-failed': defineToast({
     category: 'Notebook',
     source: 'features/page/hooks/useNativeNotebookTable.ts',

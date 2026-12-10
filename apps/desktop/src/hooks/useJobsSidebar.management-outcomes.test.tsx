@@ -184,12 +184,7 @@ function compute(patch: Partial<ComputeJobRecord> = {}): ComputeJobRecord {
   };
 }
 function held<T>() {
-  let resolve!: (value: T) => void;
-  let reject!: (reason: unknown) => void;
-  const promise = new Promise<T>((yes, no) => {
-    resolve = yes;
-    reject = no;
-  });
+  const { promise, resolve, reject } = Promise.withResolvers<T>();
   return { promise, resolve, reject };
 }
 const events = (action: string, stage = 'request') =>

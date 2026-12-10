@@ -1,3 +1,4 @@
+import { stableJson } from '../shared/sorted-json';
 import type { RelocatedSavedPrimer } from './relocate-primer-artifacts';
 import { deterministicSchemaId } from '@waypoint/scientific-artifacts/shared/entity-types';
 import { execFileSync } from 'child_process';
@@ -2250,22 +2251,6 @@ export interface LimsAuditHashInput {
 
 export function computeLimsAuditHash(input: LimsAuditHashInput): string {
   return createHash('sha256').update(stableJson(input)).digest('hex');
-}
-
-function stableJson(value: unknown): string {
-  return JSON.stringify(sortJsonValue(value));
-}
-
-function sortJsonValue(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(sortJsonValue);
-  if (value && typeof value === 'object') {
-    return Object.fromEntries(
-      Object.entries(value as Record<string, unknown>)
-        .sort(([a], [b]) => a.localeCompare(b))
-        .map(([key, nested]) => [key, sortJsonValue(nested)])
-    );
-  }
-  return value;
 }
 
 export function nextEventSeq(db: Database.Database): number {

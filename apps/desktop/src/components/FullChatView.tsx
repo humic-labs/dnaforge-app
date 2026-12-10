@@ -89,9 +89,8 @@ import {
   ProjectResourceChatChip,
 } from './chat/message-parts';
 import { workspaceResourceHref } from './entity-reference/useCatalogResourceType';
-import { CHAT_COMPOSER_SURFACE_CLASS, formatChatTurnRouteLabel } from './chat/composer-controls';
-import { ChatComposerToolbar } from './chat/ChatComposerToolbar';
-import { EmptyStateChatComposer } from './chat/EmptyStateChatComposer';
+import { formatChatTurnRouteLabel } from './chat/composer-controls';
+import { ChatComposer } from './chat/EmptyStateChatComposer';
 import { ChatHistorySurface } from './chat/ChatHistorySurface';
 import { extractMessageReferences } from '../features/ai/references/extract-message-references';
 import {
@@ -205,8 +204,12 @@ function TurnAttribution({
   );
 }
 
+function isAtTranscriptBottom(area: HTMLDivElement): boolean {
+  return area.scrollHeight - area.clientHeight - area.scrollTop <= 1;
+}
+
 interface StreamingSectionProps {
-  messagesScrollRef: React.RefObject<HTMLDivElement>;
+  followTranscript: () => void;
   referenceMap: Map<string, DBEntityReference>;
   onReferenceClick: (ref: DBEntityReference, options?: { snapshotIndex: number }) => void;
   onReferenceReveal: (ref: DBEntityReference) => void;
@@ -228,7 +231,7 @@ function completedReferenceToolInput(message: ChatMessage): unknown {
 }
 
 const StreamingSection = memo(function StreamingSection({
-  messagesScrollRef,
+  followTranscript,
   referenceMap,
   onReferenceClick,
   onReferenceReveal,
@@ -263,12 +266,9 @@ const StreamingSection = memo(function StreamingSection({
     [streamingBlocks]
   );
 
-  useEffect(() => {
-    if (isStreaming && streamingBlocks.length > 0) {
-      const scrollArea = messagesScrollRef.current;
-      if (scrollArea) scrollArea.scrollTop = scrollArea.scrollHeight;
-    }
-  }, [streamingBlocks, isStreaming, messagesScrollRef]);
+  useLayoutEffect(() => {
+    if (isStreaming && streamingBlocks.length > 0) followTranscript();
+  }, [streamingBlocks, isStreaming, followTranscript]);
 
   if (!isStreaming || streamingBlocks.length === 0) return null;
 
@@ -332,6 +332,47 @@ const StreamingSection = memo(function StreamingSection({
       </button>
     </>
   );
+});
+
+const ToolReferenceMessage = memo(function ToolReferenceMessage({
+  toolName,
+  content,
+  onReferenceClick,
+  onReferenceReveal,
+}: {
+  toolName: string;
+  content: string;
+  onReferenceClick?: (reference: DBEntityReference, options?: { snapshotIndex: number }) => void;
+  onReferenceReveal?: (reference: DBEntityReference) => void;
+}) {
+  const parsed = useMemo(() => {
+    try {
+      const data = JSON.parse(content) as {
+        referenceData?: DBEntityReference;
+        input?: unknown;
+      };
+      if (data.referenceData) {
+        return {
+          reference: data.referenceData,
+          completedToolInput: data.input ?? {},
+        };
+      }
+    } catch {}
+    return null;
+  }, [content]);
+
+  if (parsed) {
+    return (
+      <ReferenceChip
+        reference={parsed.reference}
+        onClick={onReferenceClick}
+        onReveal={onReferenceReveal}
+        completedToolInput={parsed.completedToolInput}
+      />
+    );
+  }
+
+  return <ToolResultDisplay toolName={toolName} content={content} allowReactivation />;
 });
 
 interface FullChatViewProps {
@@ -421,6 +462,7 @@ function InitializedChatView({
   const presentation = usePresentationScope();
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const messagesScrollRef = useRef<HTMLDivElement>(null);
+  const lastFollowedTop = useRef<number | null>(0);
   const workspaceFolders = useWorkspaceStore((state) => state.folders);
   const { dispatchCommand } = useCommandRegistry();
   const previousQueuedIdsRef = useRef<Set<string>>(new Set());
@@ -584,10 +626,20 @@ function InitializedChatView({
     hydrateConversation: historyObservation.hydrateForOwnership,
   });
 
+  const followTranscript = useCallback(() => {
+    const area = messagesScrollRef.current;
+    const previousTop = lastFollowedTop.current;
+    if (!area || previousTop === null) return;
+    if (area.scrollTop < previousTop - 1 && !isAtTranscriptBottom(area)) return;
+    area.scrollTop = area.scrollHeight;
+    lastFollowedTop.current = area.scrollTop;
+  }, []);
+
   useLayoutEffect(() => {
-    const scrollArea = messagesScrollRef.current;
-    if (scrollArea) scrollArea.scrollTop = scrollArea.scrollHeight;
-  }, [messages, queuedMessages]);
+    lastFollowedTop.current = 0;
+  }, [viewConversationId]);
+
+  useLayoutEffect(followTranscript, [followTranscript, viewConversationId, messages, queuedMessages]);
 
   useEffect(() => {
     if (isOpen) {
@@ -1623,11 +1675,6 @@ function InitializedChatView({
     ]
   );
 
-  const autoResize = useCallback((el: HTMLTextAreaElement) => {
-    el.style.height = 'auto';
-    el.style.height = Math.min(el.scrollHeight, 180) + 'px';
-  }, []);
-
   const handleStopGeneration = useCallback(() => {
     stopGeneration(viewConversationId);
   }, [stopGeneration, viewConversationId]);
@@ -2226,6 +2273,41 @@ function InitializedChatView({
                   ? 'Queue message (Enter)'
                   : 'Send (Enter)';
 
+  const emptyConversation = displayMessages.length === 0 && visibleQueuedMessages.length === 0;
+  const composer = (
+    <ChatComposer
+      layout={emptyConversation ? 'empty' : 'transcript'}
+      hasQueuedMessages={visibleQueuedMessages.length > 0}
+      input={input}
+      onInputChange={handleComposerInputChange}
+      onKeyDown={handleKeyDown}
+      onPaste={handleSequencePaste}
+      onSend={handleSend}
+      sendDisabled={composerSendDisabled}
+      sendTitle={composerSendTitle}
+      isLoading={isLoading}
+      inputRef={inputRef}
+      error={error}
+      hideInput={hideInput}
+      attachedFiles={attachedFiles}
+      onRemoveFile={handleRemoveFile}
+      onAttachFile={handleAttachFile}
+      renderAgentActionsControl={renderAgentActionsControl}
+      composeReferences={composeReferences}
+      onReferenceClick={handleReferenceClick}
+      onReferenceReveal={handleReferenceReveal}
+      onRemoveComposeReference={removeComposeReference}
+      isDragOver={isDragOver}
+      onSuggestionClick={setInput}
+      renderAssistantRouteSelector={renderAssistantRouteSelector}
+      renderModelControls={renderComposerModelControls}
+      renderRunningRouteStatus={() => null}
+      renderRouteConfigurationPrompt={renderRouteConfigurationPrompt}
+      renderRouteCheckingStatus={renderRouteCheckingStatus}
+      renderComputeConnectPrompt={renderComputeConnectPrompt}
+    />
+  );
+
   return (
     <div
       ref={handleDropZoneRef}
@@ -2281,7 +2363,7 @@ function InitializedChatView({
         </div>
       )}
       <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden" data-testid="chat-main-column">
-        {displayMessages.length === 0 && visibleQueuedMessages.length === 0 ? (
+        {emptyConversation ? (
           <div
             className="flex min-w-0 flex-1 flex-col justify-center py-4"
             onDragOver={handleExternalDragOver}
@@ -2294,41 +2376,18 @@ function InitializedChatView({
                 scoped={scoped}
                 isActive={isOpen}
               />
-              <EmptyStateChatComposer
-                input={input}
-                onInputChange={handleComposerInputChange}
-                onKeyDown={handleKeyDown}
-                onPaste={handleSequencePaste}
-                onSend={handleSend}
-                sendDisabled={composerSendDisabled}
-                sendTitle={composerSendTitle}
-                isLoading={isLoading}
-                inputRef={inputRef}
-                error={error}
-                hideInput={hideInput}
-                attachedFiles={attachedFiles}
-                onRemoveFile={handleRemoveFile}
-                onAttachFile={handleAttachFile}
-                renderAgentActionsControl={renderAgentActionsControl}
-                composeReferences={composeReferences}
-                onReferenceClick={handleReferenceClick}
-                onReferenceReveal={handleReferenceReveal}
-                onRemoveComposeReference={removeComposeReference}
-                isDragOver={isDragOver}
-                onSuggestionClick={setInput}
-                renderAssistantRouteSelector={renderAssistantRouteSelector}
-                renderModelControls={renderComposerModelControls}
-                renderRunningRouteStatus={() => null}
-                renderRouteConfigurationPrompt={renderRouteConfigurationPrompt}
-                renderRouteCheckingStatus={renderRouteCheckingStatus}
-                renderComputeConnectPrompt={renderComputeConnectPrompt}
-              />
+              {composer}
             </div>
           </div>
         ) : (
           <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
             <div
               ref={messagesScrollRef}
+              onScroll={({ currentTarget }) => {
+                lastFollowedTop.current = isAtTranscriptBottom(currentTarget)
+                  ? currentTarget.scrollTop
+                  : null;
+              }}
               className="flex-1 overflow-y-auto"
               data-testid="chat-messages-scroll"
               data-chat-scroll="transcript"
@@ -2406,21 +2465,15 @@ function InitializedChatView({
                       }
                     } else if (msg.role === 'tool') {
                       if (isReferenceCreationTool(msg.toolName)) {
-                        try {
-                          const data = JSON.parse(msg.content);
-                          if (data.referenceData) {
-                            renderedMessage = (
-                              <ReferenceChip
-                                reference={data.referenceData}
-                                onClick={handleReferenceClick}
-                                onReveal={handleReferenceReveal}
-                                completedToolInput={data.input ?? {}}
-                              />
-                            );
-                          }
-                        } catch {}
-                      }
-                      if (!renderedMessage) {
+                        renderedMessage = (
+                          <ToolReferenceMessage
+                            toolName={msg.toolName || 'tool'}
+                            content={msg.content}
+                            onReferenceClick={handleReferenceClick}
+                            onReferenceReveal={handleReferenceReveal}
+                          />
+                        );
+                      } else {
                         renderedMessage = (
                           <ToolResultDisplay
                             toolName={msg.toolName || 'tool'}
@@ -2503,7 +2556,7 @@ function InitializedChatView({
                     );
                   })}
                   <StreamingSection
-                    messagesScrollRef={messagesScrollRef}
+                    followTranscript={followTranscript}
                     referenceMap={referenceMap}
                     onReferenceClick={handleReferenceClick}
                     onReferenceReveal={handleReferenceReveal}
@@ -2566,75 +2619,7 @@ function InitializedChatView({
                         onMessageElementChange={handleQueuedMessageElementChange}
                       />
                     )}
-                    <div
-                      data-testid="chat-composer"
-                      data-chat-composer-dirty={
-                        input.trim().length > 0 ||
-                        attachedFiles.length > 0 ||
-                        composeReferences.length > 0
-                      }
-                      className={`
-                        ${CHAT_COMPOSER_SURFACE_CLASS} shadow-lg
-                        ${visibleQueuedMessages.length > 0 ? 'relative z-10' : ''}
-                        focus-within:ring-2 focus-within:ring-accent/50 focus-within:border-accent/30
-                        ${isDragOver ? 'ring-2 ring-accent border-accent/50 bg-accent/5' : ''}
-                      `}
-                    >
-                      {(attachedFiles.length > 0 || composeReferences.length > 0) && (
-                        <div className="flex flex-wrap gap-1 px-3 pt-3">
-                          {attachedFiles.map((file) => (
-                            <FilePill
-                              key={file.id}
-                              file={file}
-                              onRemove={() => handleRemoveFile(file.id)}
-                            />
-                          ))}
-                          {composeReferences.map((ref) => (
-                            <ReferenceChip
-                              key={ref.id}
-                              reference={ref}
-                              onClick={handleReferenceClick}
-                              onReveal={handleReferenceReveal}
-                              phase="draft"
-                              onRemove={() => removeComposeReference(ref.id)}
-                            />
-                          ))}
-                        </div>
-                      )}
-                      <div className="px-4 pt-2.5" data-testid="chat-composer-input-row">
-                        <textarea
-                          ref={inputRef}
-                          value={input}
-                          onChange={(e) => {
-                            handleComposerInputChange(e.target.value);
-                            autoResize(e.target);
-                          }}
-                          onKeyDown={handleKeyDown}
-                          onPaste={handleSequencePaste}
-                          placeholder={
-                            attachedFiles.length > 0 ? 'Add a message or just send...' : 'Reply...'
-                          }
-                          rows={2}
-                          data-testid="ai-input"
-                          className="block w-full min-h-[52px] bg-transparent text-sm text-fg placeholder:text-fg-muted
-                                     focus:outline-none disabled:opacity-50 resize-none overflow-y-auto"
-                          style={{ maxHeight: '180px' }}
-                        />
-                      </div>
-                      <ChatComposerToolbar
-                        onAttach={handleAttachFile}
-                        agentActions={renderAgentActionsControl()}
-                        route={renderAssistantRouteSelector()}
-                        onSend={handleSend}
-                        sendDisabled={composerSendDisabled}
-                        sendTitle={composerSendTitle}
-                      >
-                        {renderComposerModelControls()}
-                        {renderRouteConfigurationPrompt()}
-                        {renderRouteCheckingStatus()}
-                        {renderComputeConnectPrompt()}
-                      </ChatComposerToolbar>
-                    </div>
+                    {composer}
                   </div>
                 </div>
               </div>

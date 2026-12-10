@@ -20,9 +20,8 @@ function controls() {
       summaries: [],
       selectRegistrySummary: vi.fn(),
       openRegistrySummary: vi.fn(),
-      registryLoading: false,
+      registryPagePhase: 'idle' as const,
       registryHasMore: false,
-      registryLoadingMore: false,
       unconnectedEntityIds: new Set<string>(),
     },
   };

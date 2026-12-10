@@ -2,7 +2,14 @@ import type { Stats } from 'node:fs';
 import { lstat, open, opendir, readdir, realpath } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 
-import { classifyNotebookPackageMemberPath } from '@waypoint/share-bundle';
+import {
+  classifyNotebookPackageMemberPath,
+  classifyValidatedNotebookAssetPath,
+  isSafeRelativePath,
+  type ShareBundleLimits,
+  type ShareBundleFile,
+  type ShareBundleExcludedReason,
+} from '@waypoint/share-bundle';
 
 import {
   notebookPackagePaths,
@@ -41,6 +48,90 @@ export interface ValidatedNotebookSyncPackage {
 export interface ValidatedLegacyNotebookSyncFile {
   notebookId: string;
   member: ValidatedNotebookSyncMember;
+}
+
+export class NotebookSyncPaths {
+  private readonly packageRoots = new Set<string>();
+
+  constructor(
+    private readonly conflict: (message: string) => Error,
+    private readonly pathsById = new Map<string, string>()
+  ) {}
+
+  registerPackage(id: string, path: string): void {
+    for (const root of this.packageRoots) {
+      if (path.startsWith(`${root}/`) || root.startsWith(`${path}/`))
+        throw this.conflict(`Workspace contains nested notebook packages: ${root}, ${path}`);
+    }
+    this.packageRoots.add(path);
+    this.registerId(id, path);
+  }
+
+  registerLegacyFile(id: string, path: string): void {
+    for (const root of this.packageRoots) {
+      if (path.startsWith(`${root}/`))
+        throw this.conflict(
+          `Workspace contains a notebook authority nested inside ${root}: ${path}`
+        );
+    }
+    this.registerId(id, path);
+  }
+
+  private registerId(id: string, path: string): void {
+    const existing = this.pathsById.get(id);
+    if (existing && existing !== path)
+      throw this.conflict(`Workspace contains duplicate notebook id ${id}: ${existing}, ${path}`);
+    this.pathsById.set(id, path);
+  }
+}
+
+export function planNotebookSyncMembers(
+  notebook: ValidatedNotebookSyncPackage,
+  packageRoot: string,
+  pathFor: (absolutePath: string) => string,
+  limits: ShareBundleLimits,
+  unsafePath: (path: string) => Error
+) {
+  const admitted: Array<{
+    member: ValidatedNotebookSyncMember;
+    relativePath: string;
+    kind: ShareBundleFile['kind'];
+    contentType: string;
+    sizeBytes: number;
+  }> = [];
+  const excluded: Array<{
+    relativePath: string;
+    reason: ShareBundleExcludedReason;
+    sizeBytes: number;
+  }> = [];
+  let stagedBytes = 0;
+  for (const member of notebook.members) {
+    const relativePath = pathFor(member.absolutePath);
+    if (!isSafeRelativePath(relativePath)) throw unsafePath(relativePath);
+    const sizeBytes = member.sizeBytes;
+    const classification = member.packageAsset
+      ? classifyValidatedNotebookAssetPath(relativePath, packageRoot, sizeBytes, limits)
+      : {
+          action: 'include' as const,
+          kind: 'notebook' as const,
+          contentType: relativePath.endsWith('.md') ? 'text/markdown' : 'application/json',
+        };
+    if (classification.action === 'exclude') {
+      excluded.push({ relativePath, reason: classification.reason, sizeBytes });
+    } else if (sizeBytes > limits.maxFileBytes) {
+      return { admitted, excluded, stagedBytes, oversized: { relativePath, sizeBytes } };
+    } else {
+      admitted.push({
+        member,
+        relativePath,
+        kind: classification.kind,
+        contentType: classification.contentType,
+        sizeBytes,
+      });
+      stagedBytes += sizeBytes;
+    }
+  }
+  return { admitted, excluded, stagedBytes, oversized: null };
 }
 
 export interface NotebookSyncCaptureLimits {

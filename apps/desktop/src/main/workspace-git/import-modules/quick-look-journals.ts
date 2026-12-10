@@ -1,3 +1,4 @@
+import { sha256File } from '../../content-hash';
 import { createHash, randomUUID } from 'node:crypto';
 import { constants as fsConstants } from 'node:fs';
 import {
@@ -14,6 +15,7 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { basename, dirname, extname, isAbsolute, join, relative, sep } from 'node:path';
+import { z } from 'zod';
 import type { ImportFileResult } from '../../../shared/workspace-git-types';
 import { SOURCE_DOCUMENT_MARKER_PATH } from '../../../shared/source-document-package';
 import {
@@ -43,7 +45,6 @@ import {
   isSameOrDescendant,
   retainImportedPackages,
   sequenceRootsFromPackageFiles,
-  sha256Stream,
   withQuickLookWorkspacePublicationLock,
   type ImportFileIntoWorkspaceDeps,
   type QuickLookPackageImportDeps,
@@ -54,131 +55,61 @@ const QUICK_LOOK_PROMOTION_RECORD_SCHEMA = 'dnaforge.quick-look-promotion.v2';
 const QUICK_LOOK_WORKSPACE_PREPARATION_SCHEMA = 'dnaforge.quick-look-workspace-preparation.v1';
 const QUICK_LOOK_WORKSPACE_OWNER_FILE = '.dnaforge-quick-look-workspace.json';
 
-interface QuickLookPromotionRecord {
-  readonly schema: typeof QUICK_LOOK_PROMOTION_RECORD_SCHEMA;
-  readonly state: 'active' | 'completed';
-  readonly recordKey: string;
-  readonly token: string;
-  readonly realTarget: string;
-  readonly candidateRoot: string;
-  readonly candidateName: string;
-  readonly candidateDevice: string;
-  readonly candidateInode: string;
-  readonly productRelativePath: string;
-  readonly files: readonly VerifiedQuickLookPackageSnapshot['files'][number][];
-  readonly committed: boolean;
-}
+const journalDigest = z.string().regex(/^[0-9a-f]{64}$/u);
+const journalFile = z.object({ relativePath: z.string(), sha256: z.string() });
+const promotionState = z.enum(['active', 'completed']);
+const physicalIdentity = z.string().regex(/^\d+$/u);
+const promotionRecordSchema = z.object({
+  schema: z.literal(QUICK_LOOK_PROMOTION_RECORD_SCHEMA),
+  state: promotionState,
+  recordKey: journalDigest,
+  token: z.string(),
+  realTarget: z.string(),
+  candidateRoot: z.string(),
+  candidateName: z.string(),
+  candidateDevice: physicalIdentity,
+  candidateInode: physicalIdentity,
+  productRelativePath: z.string(),
+  files: z
+    .array(journalFile.extend({ sha256: z.coerce.string().pipe(journalDigest) }))
+    .min(1)
+    .readonly(),
+  committed: z.boolean(),
+});
+type QuickLookPromotionRecord = z.infer<typeof promotionRecordSchema>;
 
-interface QuickLookWorkspacePreparationRecord {
-  readonly schema: typeof QUICK_LOOK_WORKSPACE_PREPARATION_SCHEMA;
-  readonly state: 'reserved' | 'prepared';
-  readonly recordKey: string;
-  readonly workspaceUuid: string;
-  readonly displayName: string;
-  readonly ownerToken: string;
-  readonly workspaceContainerPath: string;
-  readonly repoPath: string;
-  readonly containerDevice: string | null;
-  readonly containerInode: string | null;
-  readonly createdAt: number;
-}
-
-function promotionRecordFromUnknown(value: unknown): QuickLookPromotionRecord | null {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-  const record = value as Record<string, unknown>;
-  if (
-    record.schema !== QUICK_LOOK_PROMOTION_RECORD_SCHEMA ||
-    (record.state !== 'active' && record.state !== 'completed') ||
-    typeof record.recordKey !== 'string' ||
-    !/^[0-9a-f]{64}$/u.test(record.recordKey) ||
-    typeof record.token !== 'string' ||
-    typeof record.realTarget !== 'string' ||
-    typeof record.candidateRoot !== 'string' ||
-    typeof record.candidateName !== 'string' ||
-    typeof record.candidateDevice !== 'string' ||
-    !/^\d+$/u.test(record.candidateDevice) ||
-    typeof record.candidateInode !== 'string' ||
-    !/^\d+$/u.test(record.candidateInode) ||
-    typeof record.productRelativePath !== 'string' ||
-    typeof record.committed !== 'boolean' ||
-    !Array.isArray(record.files)
-  ) {
-    return null;
-  }
-  const files = record.files.flatMap((file) => {
-    if (!file || typeof file !== 'object' || Array.isArray(file)) return [];
-    const entry = file as Record<string, unknown>;
-    return typeof entry.relativePath === 'string' && /^[0-9a-f]{64}$/u.test(String(entry.sha256))
-      ? [{ relativePath: entry.relativePath, sha256: String(entry.sha256) }]
-      : [];
-  });
-  if (files.length !== record.files.length || files.length === 0) return null;
-  return {
-    schema: QUICK_LOOK_PROMOTION_RECORD_SCHEMA,
-    state: record.state,
-    recordKey: record.recordKey,
-    token: record.token,
-    realTarget: record.realTarget,
-    candidateRoot: record.candidateRoot,
-    candidateName: record.candidateName,
-    candidateDevice: record.candidateDevice,
-    candidateInode: record.candidateInode,
-    productRelativePath: record.productRelativePath,
-    files,
-    committed: record.committed,
-  };
-}
+const workspacePreparationRecordSchema = z
+  .object({
+    schema: z.literal(QUICK_LOOK_WORKSPACE_PREPARATION_SCHEMA),
+    state: z.enum(['prepared', 'reserved']),
+    recordKey: journalDigest,
+    workspaceUuid: z.string().regex(/^[0-9a-f-]{36}$/u),
+    displayName: z.string(),
+    ownerToken: z.string(),
+    workspaceContainerPath: z.string().refine(isAbsolute),
+    repoPath: z.string(),
+    containerDevice: z.string().nullable(),
+    containerInode: z.string().nullable(),
+    createdAt: z.number().finite(),
+  })
+  .refine(
+    (record) =>
+      record.repoPath === join(record.workspaceContainerPath, 'repo') &&
+      (record.state === 'prepared'
+        ? record.containerDevice !== null && record.containerInode !== null
+        : record.containerDevice === null && record.containerInode === null)
+  );
+type QuickLookWorkspacePreparationRecord = z.infer<typeof workspacePreparationRecordSchema>;
 
 function workspacePreparationRecordFromUnknown(
   value: unknown
 ): QuickLookWorkspacePreparationRecord | null {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-  const record = value as Record<string, unknown>;
-  if (
-    record.schema !== QUICK_LOOK_WORKSPACE_PREPARATION_SCHEMA ||
-    (record.state !== 'reserved' && record.state !== 'prepared') ||
-    typeof record.recordKey !== 'string' ||
-    !/^[0-9a-f]{64}$/u.test(record.recordKey) ||
-    typeof record.workspaceUuid !== 'string' ||
-    !/^[0-9a-f-]{36}$/u.test(record.workspaceUuid) ||
-    typeof record.displayName !== 'string' ||
-    typeof record.ownerToken !== 'string' ||
-    typeof record.workspaceContainerPath !== 'string' ||
-    !isAbsolute(record.workspaceContainerPath) ||
-    typeof record.repoPath !== 'string' ||
-    record.repoPath !== join(record.workspaceContainerPath, 'repo') ||
-    typeof record.createdAt !== 'number' ||
-    !Number.isFinite(record.createdAt)
-  ) {
-    return null;
-  }
-  const hasIdentity =
-    typeof record.containerDevice === 'string' && typeof record.containerInode === 'string';
-  const hasNoIdentity = record.containerDevice === null && record.containerInode === null;
-  if (
-    (record.state === 'prepared' && !hasIdentity) ||
-    (record.state === 'reserved' && !hasNoIdentity)
-  ) {
-    return null;
-  }
-  return {
-    schema: QUICK_LOOK_WORKSPACE_PREPARATION_SCHEMA,
-    state: record.state,
-    recordKey: record.recordKey,
-    workspaceUuid: record.workspaceUuid,
-    displayName: record.displayName,
-    ownerToken: record.ownerToken,
-    workspaceContainerPath: record.workspaceContainerPath,
-    repoPath: record.repoPath,
-    containerDevice: hasIdentity ? String(record.containerDevice) : null,
-    containerInode: hasIdentity ? String(record.containerInode) : null,
-    createdAt: record.createdAt,
-  };
+  return workspacePreparationRecordSchema.safeParse(value).data ?? null;
 }
 
 async function readPromotionRecord(path: string): Promise<QuickLookPromotionRecord | null> {
   try {
-    return promotionRecordFromUnknown(JSON.parse(await readFile(path, 'utf8')) as unknown);
+    return promotionRecordSchema.safeParse(JSON.parse(await readFile(path, 'utf8'))).data ?? null;
   } catch (error) {
     if (!isMissingPathError(error)) {
       console.warn(
@@ -190,20 +121,12 @@ async function readPromotionRecord(path: string): Promise<QuickLookPromotionReco
   }
 }
 
-async function writePromotionRecord(path: string, record: QuickLookPromotionRecord): Promise<void> {
-  const temporary = `${path}.tmp-${randomUUID()}`;
-  await mkdir(dirname(path), { recursive: true });
-  try {
-    await writeFile(temporary, `${JSON.stringify(record)}\n`, { flag: 'wx', mode: 0o600 });
-    await rename(temporary, path);
-  } finally {
-    await rm(temporary, { force: true });
-  }
-}
-
-async function writeWorkspacePreparationRecord(
+async function writeQuickLookJournal(
   path: string,
-  record: QuickLookWorkspacePreparationRecord
+  record:
+    | QuickLookPromotionRecord
+    | QuickLookSetPromotionRecord
+    | QuickLookWorkspacePreparationRecord
 ): Promise<void> {
   const temporary = `${path}.tmp-${randomUUID()}`;
   await mkdir(dirname(path), { recursive: true });
@@ -310,7 +233,7 @@ async function collectPhysicalPackageFiles(
     if (!metadata.isFile()) {
       throw new Error(`Quick Look promotion contains a non-file entry: ${relativePath}`);
     }
-    files.push({ relativePath, sha256: await sha256Stream(absolutePath) });
+    files.push({ relativePath, sha256: await sha256File(absolutePath) });
   }
   return files;
 }
@@ -699,7 +622,7 @@ async function importQuickLookPackageIntoWorkspaceRootInternal(
         files: savedFiles,
         committed: false,
       };
-      await writePromotionRecord(recordPath, promotionRecord);
+      await writeQuickLookJournal(recordPath, promotionRecord);
       await writeFile(
         join(destinationPackageRoot, QUICK_LOOK_PROMOTION_OWNER_FILE),
         `${JSON.stringify({ token })}\n`,
@@ -721,7 +644,7 @@ async function importQuickLookPackageIntoWorkspaceRootInternal(
         if (file.relativePath === markerRelativePath && savedMarker !== undefined)
           await writeFile(destinationPath, savedMarker, { flag: 'wx' });
         else await copyFile(sourcePath, destinationPath, fsConstants.COPYFILE_EXCL);
-        if ((await sha256Stream(destinationPath)) !== file.sha256) {
+        if ((await sha256File(destinationPath)) !== file.sha256) {
           throw new Error(`Quick Look package changed while copying: ${file.relativePath}`);
         }
       }
@@ -737,7 +660,7 @@ async function importQuickLookPackageIntoWorkspaceRootInternal(
       }
 
       promotionRecord = { ...promotionRecord, state: 'completed' };
-      await writePromotionRecord(recordPath, promotionRecord);
+      await writeQuickLookJournal(recordPath, promotionRecord);
       await rm(join(destinationPackageRoot, QUICK_LOOK_PROMOTION_OWNER_FILE), { force: true });
       published = true;
       activeWriteLease?.allowGitPublication();
@@ -763,7 +686,7 @@ async function importQuickLookPackageIntoWorkspaceRootInternal(
         }
       }
       promotionRecord = { ...promotionRecord, committed };
-      await writePromotionRecord(recordPath, promotionRecord).catch((error) =>
+      await writeQuickLookJournal(recordPath, promotionRecord).catch((error) =>
         console.warn(
           '[quick-look-promotion] Could not update the completed recovery receipt:',
           error
@@ -824,95 +747,36 @@ async function importQuickLookPackageIntoWorkspaceRootLocked(
 
 const QUICK_LOOK_SET_PROMOTION_SCHEMA = 'dnaforge.quick-look-set-promotion.v1';
 
-interface QuickLookSetPromotionRecord {
-  readonly schema: typeof QUICK_LOOK_SET_PROMOTION_SCHEMA;
-  readonly state: 'active' | 'completed';
-  readonly recordKey: string;
-  readonly token: string;
-  readonly realTarget: string;
-  readonly stagingRoot: string;
-  readonly finalRoot: string;
-  readonly device: string;
-  readonly inode: string;
-  readonly sourceFileName: string;
-  readonly records: readonly {
-    readonly recordId: string;
-    readonly childName: string;
-    readonly productRelativePath: string;
-    readonly files: readonly VerifiedQuickLookPackageSnapshot['files'][number][];
-  }[];
-  readonly committed: boolean;
-}
+const setPromotionRecordSchema = z
+  .object({
+    schema: z.literal(QUICK_LOOK_SET_PROMOTION_SCHEMA),
+    state: promotionState,
+    recordKey: z.string(),
+    token: z.string(),
+    realTarget: z.string(),
+    stagingRoot: z.string(),
+    finalRoot: z.string(),
+    device: z.string(),
+    inode: z.string(),
+    sourceFileName: z.string(),
+    records: z.array(
+      z.object({
+        recordId: z.string(),
+        childName: z.string(),
+        productRelativePath: z.string(),
+        files: z.array(journalFile).readonly(),
+      })
+    ),
+    committed: z.boolean(),
+  })
+  .refine((record) => record.state !== 'completed' || record.records.length > 0);
+type QuickLookSetPromotionRecord = z.infer<typeof setPromotionRecordSchema>;
 
 async function readQuickLookSetRecord(path: string): Promise<QuickLookSetPromotionRecord | null> {
   try {
-    const value = JSON.parse(await readFile(path, 'utf8')) as unknown;
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-    const record = value as Record<string, unknown>;
-    if (
-      record.schema !== QUICK_LOOK_SET_PROMOTION_SCHEMA ||
-      (record.state !== 'active' && record.state !== 'completed') ||
-      typeof record.recordKey !== 'string' ||
-      typeof record.token !== 'string' ||
-      typeof record.realTarget !== 'string' ||
-      typeof record.stagingRoot !== 'string' ||
-      typeof record.finalRoot !== 'string' ||
-      typeof record.device !== 'string' ||
-      typeof record.inode !== 'string' ||
-      typeof record.sourceFileName !== 'string' ||
-      typeof record.committed !== 'boolean' ||
-      !Array.isArray(record.records)
-    ) {
-      return null;
-    }
-    const records = record.records.flatMap((value) => {
-      if (!value || typeof value !== 'object' || Array.isArray(value)) return [];
-      const candidate = value as Record<string, unknown>;
-      if (
-        typeof candidate.recordId !== 'string' ||
-        typeof candidate.childName !== 'string' ||
-        typeof candidate.productRelativePath !== 'string' ||
-        !Array.isArray(candidate.files)
-      ) {
-        return [];
-      }
-      const files = candidate.files.flatMap((fileValue) => {
-        if (!fileValue || typeof fileValue !== 'object' || Array.isArray(fileValue)) return [];
-        const file = fileValue as Record<string, unknown>;
-        return typeof file.relativePath === 'string' && typeof file.sha256 === 'string'
-          ? [{ relativePath: file.relativePath, sha256: file.sha256 }]
-          : [];
-      });
-      if (files.length !== candidate.files.length) return [];
-      return [
-        {
-          recordId: candidate.recordId,
-          childName: candidate.childName,
-          productRelativePath: candidate.productRelativePath,
-          files,
-        },
-      ];
-    });
-    if (
-      records.length !== record.records.length ||
-      (record.state === 'completed' && records.length === 0)
-    ) {
-      return null;
-    }
-    return {
-      schema: QUICK_LOOK_SET_PROMOTION_SCHEMA,
-      state: record.state,
-      recordKey: record.recordKey,
-      token: record.token,
-      realTarget: record.realTarget,
-      stagingRoot: record.stagingRoot,
-      finalRoot: record.finalRoot,
-      device: record.device,
-      inode: record.inode,
-      sourceFileName: record.sourceFileName,
-      records,
-      committed: record.committed,
-    };
+    return (
+      setPromotionRecordSchema.safeParse(JSON.parse(await readFile(path, 'utf8'))).data ?? null
+    );
   } catch (error) {
     if (!isMissingPathError(error)) {
       console.warn(
@@ -921,20 +785,6 @@ async function readQuickLookSetRecord(path: string): Promise<QuickLookSetPromoti
       );
     }
     return null;
-  }
-}
-
-async function writeQuickLookSetRecord(
-  path: string,
-  record: QuickLookSetPromotionRecord
-): Promise<void> {
-  const temporary = `${path}.tmp-${randomUUID()}`;
-  await mkdir(dirname(path), { recursive: true });
-  try {
-    await writeFile(temporary, `${JSON.stringify(record)}\n`, { flag: 'wx', mode: 0o600 });
-    await rename(temporary, path);
-  } finally {
-    await rm(temporary, { force: true });
   }
 }
 
@@ -1152,7 +1002,7 @@ async function recoverQuickLookSetPromotionRecord(
       (await verifyQuickLookSetAtRoot(record, record.finalRoot))
     ) {
       const recovered = { ...record, state: 'completed' as const };
-      await writeQuickLookSetRecord(journalPath, recovered);
+      await writeQuickLookJournal(journalPath, recovered);
       await rm(join(record.finalRoot, QUICK_LOOK_PROMOTION_OWNER_FILE), { force: true });
       await retirePackagePromotionRecordsForWorkspace(record.stagingRoot, dirname(journalPath));
       return;
@@ -1296,7 +1146,7 @@ export async function importQuickLookGenerationIntoWorkspaceRoot(
           records: [],
           committed: false,
         };
-        await writeQuickLookSetRecord(recordPath, journal);
+        await writeQuickLookJournal(recordPath, journal);
         await writeFile(
           join(candidate, QUICK_LOOK_PROMOTION_OWNER_FILE),
           `${JSON.stringify({ token })}\n`,
@@ -1345,7 +1195,7 @@ export async function importQuickLookGenerationIntoWorkspaceRoot(
                   file.relativePath === '.forge/plasmid.json'
                     ? {
                         ...file,
-                        sha256: await sha256Stream(
+                        sha256: await sha256File(
                           join(dirname(promoted.destPath), file.relativePath)
                         ),
                       }
@@ -1356,14 +1206,14 @@ export async function importQuickLookGenerationIntoWorkspaceRoot(
         });
       }
       journal = { ...journal, records: recordEntries };
-      await writeQuickLookSetRecord(recordPath, journal);
+      await writeQuickLookJournal(recordPath, journal);
       await retirePackagePromotionRecordsForWorkspace(stagingRoot, deps.promotionJournalRoot);
       if (!(await verifyQuickLookSetAtRoot(journal, finalRoot))) {
         throw new Error('Copied Quick Look package set does not match its verified snapshot.');
       }
 
       journal = { ...journal, state: 'completed', committed: false };
-      await writeQuickLookSetRecord(recordPath, journal);
+      await writeQuickLookJournal(recordPath, journal);
       await rm(join(finalRoot, QUICK_LOOK_PROMOTION_OWNER_FILE), { force: true });
       published = true;
       let committed = false;
@@ -1384,7 +1234,7 @@ export async function importQuickLookGenerationIntoWorkspaceRoot(
         }
       }
       journal = { ...journal, committed };
-      await writeQuickLookSetRecord(recordPath, journal);
+      await writeQuickLookJournal(recordPath, journal);
       const completedGroupRoot = journal.finalRoot;
       await retainImportedPackages(
         deps,
@@ -1505,7 +1355,7 @@ export async function prepareQuickLookDestinationWorkspace(
     containerInode: null,
     createdAt,
   };
-  await writeWorkspacePreparationRecord(journalPath, reservedRecord);
+  await writeQuickLookJournal(journalPath, reservedRecord);
   try {
     await mkdir(workspaceContainerPath, { recursive: false, mode: 0o700 });
     releaseMutationBlock = await beginQuickLookRendererMutationBlock(workspaceContainerPath);
@@ -1524,7 +1374,7 @@ export async function prepareQuickLookDestinationWorkspace(
       journalPath,
       releaseMutationBlock,
     };
-    await writeWorkspacePreparationRecord(journalPath, {
+    await writeQuickLookJournal(journalPath, {
       ...reservedRecord,
       state: 'prepared',
       containerDevice: identity.device,
@@ -1784,4 +1634,3 @@ export async function recoverQuickLookDestinationWorkspaces(
     );
   }
 }
-

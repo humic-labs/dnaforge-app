@@ -28,17 +28,7 @@ const HORIZONTAL_PADDING_1D = 8;
 beforeAll(() => {
   installFixedViewport(VIEWPORT_WIDTH, VIEWPORT_HEIGHT);
   HTMLDivElement.prototype.getBoundingClientRect = function () {
-    return {
-      x: 0,
-      y: 0,
-      width: VIEWPORT_WIDTH,
-      height: VIEWPORT_HEIGHT,
-      top: 0,
-      left: 0,
-      bottom: VIEWPORT_HEIGHT,
-      right: VIEWPORT_WIDTH,
-      toJSON: () => ({}),
-    } as DOMRect;
+    return new DOMRect(0, 0, VIEWPORT_WIDTH, VIEWPORT_HEIGHT);
   };
 });
 

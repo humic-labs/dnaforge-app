@@ -98,7 +98,6 @@ import type {
   CreateChatTurnWithUserMessageRequest,
 } from '../shared/chat-turn-ipc';
 
-
 export type * from '../shared/agent-runtime-ipc';
 export type * from '../shared/agent-capability-controls';
 
@@ -112,7 +111,8 @@ type PlatformMethods<Port> = {
 
 type PlatformPort<Group extends AnyContractGroup> = PlatformMethods<ClientOf<Group>>;
 type NativePort<Name extends keyof ElectronAPI> = PlatformMethods<ElectronAPI[Name]>;
-type OptionalMethods<Port, Names extends keyof Port> = Omit<Port, Names> & Partial<Pick<Port, Names>>;
+type OptionalMethods<Port, Names extends keyof Port> = Omit<Port, Names> &
+  Partial<Pick<Port, Names>>;
 
 export interface PlatformBridge {
   entityDiscovery: ElectronAPI['entityDiscovery'];
@@ -198,6 +198,7 @@ export interface PlatformBridge {
   looseSequenceFiles?: import('../shared/ipc/loose-sequence-files.contract').LooseSequenceFilesPort;
   thirdPartyNotices?: import('../shared/ipc/third-party-notices.contract').ThirdPartyNoticesPort;
   htmlViewerDocuments?: import('../shared/ipc/html-viewer-documents.contract').HtmlViewerDocumentsPort;
+  tabularFiles?: import('../shared/ipc/tabular-files.contract').TabularFilesPort;
   remoteGenomics?: NativePort<'remoteGenomics'>;
   path: NativePort<'path'>;
   trackViewCommands: ElectronAPI['trackViewCommands'];

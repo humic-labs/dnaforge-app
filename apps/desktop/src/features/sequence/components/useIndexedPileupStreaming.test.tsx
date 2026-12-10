@@ -218,6 +218,27 @@ function fakeRenderer(presentedRange?: () => { start: number; end: number }) {
   };
 }
 
+function rendererMapRef<T extends object>(renderer: ReturnType<typeof fakeRenderer>, controls: T) {
+  return { current: { getLinearRenderer: () => renderer, ...controls } };
+}
+
+type StreamingOptions = Parameters<typeof useIndexedPileupStreaming>[0];
+
+function useStreamingView(
+  webglRef: StreamingOptions['webglRef'],
+  dataset: ActiveStressDataset,
+  { rendererAssembly: assembly = rendererAssembly(), containerWidth = 1_000 }: Partial<
+    Pick<StreamingOptions, 'rendererAssembly' | 'containerWidth'>
+  > = {}
+) {
+  return useIndexedPileupStreaming({
+    webglRef,
+    rendererAssembly: assembly,
+    containerWidth,
+    activeStressDatasets: [dataset],
+  });
+}
+
 function presentedFrameMapRef(
   renderer: ReturnType<typeof fakeRenderer>,
   getViewportRange: () => { start: number; end: number }
@@ -266,13 +287,10 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
     const range = { start: 100_000, end: 102_000 };
     const assembly = rendererAssembly();
     const datasets = [pileupDataset({ bamPath: '/fixtures/restored-pane.bam' })];
-    const webglRef = {
-      current: {
-        getLinearRenderer: () => renderer,
-        getViewportRange: () => range,
-        requestRender: vi.fn(),
-      },
-    };
+    const webglRef = rendererMapRef(renderer, {
+      getViewportRange: () => range,
+      requestRender: vi.fn(),
+    });
     const { result, rerender } = renderHook(
       ({ width }: { width: number }) =>
         useIndexedPileupStreaming({
@@ -299,21 +317,13 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
     const range = { start: 100_000, end: 102_000 };
     const assembly = rendererAssembly();
     const dataset = pileupDataset({ bamPath: '/fixtures/stationary-pane.bam' });
-    const webglRef = {
-      current: {
-        getLinearRenderer: () => renderer,
-        getViewportRange: () => range,
-        requestRender: vi.fn(),
-      },
-    };
+    const webglRef = rendererMapRef(renderer, {
+      getViewportRange: () => range,
+      requestRender: vi.fn(),
+    });
     const { rerender, unmount } = renderHook(
       ({ width }: { width: number }) =>
-        useIndexedPileupStreaming({
-          webglRef,
-          rendererAssembly: assembly,
-          containerWidth: width,
-          activeStressDatasets: [dataset],
-        }),
+        useStreamingView(webglRef, dataset, { rendererAssembly: assembly, containerWidth: width }),
       { initialProps: { width: 286 } }
     );
     try {
@@ -337,25 +347,17 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
     let presentedFrame:
       | ((receipt: { frameEpoch: number; presentedAtMs: number }) => void)
       | undefined;
-    const webglRef = {
-      current: {
-        getLinearRenderer: () => renderer,
-        getViewportRange: () => range,
-        requestRender: vi.fn(),
-        subscribeToPresentedFrames: vi.fn((listener: typeof presentedFrame) => {
-          presentedFrame = listener;
-          return () => {};
-        }),
-      },
-    };
+    const webglRef = rendererMapRef(renderer, {
+      getViewportRange: () => range,
+      requestRender: vi.fn(),
+      subscribeToPresentedFrames: vi.fn((listener: typeof presentedFrame) => {
+        presentedFrame = listener;
+        return () => {};
+      }),
+    });
     const { result, rerender, unmount } = renderHook(
       ({ width }: { width: number }) =>
-        useIndexedPileupStreaming({
-          webglRef,
-          rendererAssembly: assembly,
-          containerWidth: width,
-          activeStressDatasets: [dataset],
-        }),
+        useStreamingView(webglRef, dataset, { rendererAssembly: assembly, containerWidth: width }),
       { initialProps: { width: 286 } }
     );
     const feed: TileEngineFeed = {
@@ -395,13 +397,10 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
   it('starts the already-visible viewport without waiting for a camera gesture', async () => {
     const renderer = fakeRenderer();
     const range = { start: 100_000, end: 101_000 };
-    const webglRef = {
-      current: {
-        getLinearRenderer: () => renderer,
-        getViewportRange: vi.fn(() => range),
-        requestRender: vi.fn(),
-      },
-    };
+    const webglRef = rendererMapRef(renderer, {
+      getViewportRange: vi.fn(() => range),
+      requestRender: vi.fn(),
+    });
     const dataset = pileupDataset({
       bamPath: '/fixtures/HG002.bam',
       indexPath: '/fixtures/HG002.bam.bai',
@@ -426,26 +425,16 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
   it('keeps an admission-blocked replacement repairable without creating a data driver', async () => {
     const renderer = fakeRenderer();
     const range = { start: 100_000, end: 220_000 };
-    const webglRef = {
-      current: {
-        getLinearRenderer: () => renderer,
-        getViewportRange: () => range,
-        requestRender: vi.fn(),
-      },
-    };
+    const webglRef = rendererMapRef(renderer, {
+      getViewportRange: () => range,
+      requestRender: vi.fn(),
+    });
     const dataset = pileupDataset({
       bamPath: '/fixtures/replaced-in-place.bam',
       indexPath: '/fixtures/replaced-in-place.bam.bai',
       admissionError: 'This BAM does not match GRCh38.',
     });
-    const { result, unmount } = renderHook(() =>
-      useIndexedPileupStreaming({
-        webglRef,
-        rendererAssembly: rendererAssembly(),
-        containerWidth: 1_000,
-        activeStressDatasets: [dataset],
-      })
-    );
+    const { result, unmount } = renderHook(() => useStreamingView(webglRef, dataset));
 
     await waitFor(() =>
       expect(result.current.trackLifecycle.getSnapshot()[dataset.trackId]).toEqual({
@@ -464,13 +453,10 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
   it('preserves live SSH identity when constructing the tile-engine driver', async () => {
     const renderer = fakeRenderer();
     const range = { start: 0, end: 1_000 };
-    const webglRef = {
-      current: {
-        getLinearRenderer: () => renderer,
-        getViewportRange: () => range,
-        requestRender: vi.fn(),
-      },
-    };
+    const webglRef = rendererMapRef(renderer, {
+      getViewportRange: () => range,
+      requestRender: vi.fn(),
+    });
     const remote: NonNullable<PileupSource['remote']> = {
       sessionId: 'remote-session',
       locator: {
@@ -486,14 +472,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
       indexPath: '/tmp/dnaforge-remote-index/alignment.bam.bai',
       remote,
     });
-    const { result, unmount } = renderHook(() =>
-      useIndexedPileupStreaming({
-        webglRef,
-        rendererAssembly: rendererAssembly(),
-        containerWidth: 1_000,
-        activeStressDatasets: [dataset],
-      })
-    );
+    const { result, unmount } = renderHook(() => useStreamingView(webglRef, dataset));
 
     act(() => {
       expect(result.current.streamPileupViaTileEngine(range)).toBe(true);
@@ -508,13 +487,10 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
   it('keeps a connecting remote intent visible without opening its remote path as a local file', async () => {
     const renderer = fakeRenderer();
     const range = { start: 0, end: 1_000 };
-    const webglRef = {
-      current: {
-        getLinearRenderer: () => renderer,
-        getViewportRange: () => range,
-        requestRender: vi.fn(),
-      },
-    };
+    const webglRef = rendererMapRef(renderer, {
+      getViewportRange: () => range,
+      requestRender: vi.fn(),
+    });
     const dataset = pileupDataset({
       bamPath: '/cluster/run/sample.cram',
       indexPath: '/cluster/run/sample.cram.crai',
@@ -535,14 +511,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
         },
       },
     });
-    const { result, unmount } = renderHook(() =>
-      useIndexedPileupStreaming({
-        webglRef,
-        rendererAssembly: rendererAssembly(),
-        containerWidth: 1_000,
-        activeStressDatasets: [dataset],
-      })
-    );
+    const { result, unmount } = renderHook(() => useStreamingView(webglRef, dataset));
 
     expect(result.current.streamPileupViaTileEngine(range)).toBe(false);
     expect(driverMock.instances).toHaveLength(0);
@@ -555,14 +524,11 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
   it('recommits a stationary viewport when the main-owned SSH transport generation changes', async () => {
     const renderer = fakeRenderer();
     const range = { start: 100_000, end: 101_000 };
-    const webglRef = {
-      current: {
-        getLinearRenderer: () => renderer,
-        getViewportRange: vi.fn(() => range),
-        requestRender: vi.fn(),
-        subscribeToPresentedFrames: vi.fn(() => () => undefined),
-      },
-    };
+    const webglRef = rendererMapRef(renderer, {
+      getViewportRange: vi.fn(() => range),
+      requestRender: vi.fn(),
+      subscribeToPresentedFrames: vi.fn(() => () => undefined),
+    });
     const source = (state: 'online' | 'retrying', transportGeneration: number): PileupSource => ({
       bamPath: 'http://127.0.0.1:61234/v1/stable-source/alignment.cram',
       indexPath: '/tmp/dnaforge-remote-source/alignment.crai',
@@ -624,13 +590,10 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
   it('revokes inactive-tab tile work and resumes from the current viewport', async () => {
     const renderer = fakeRenderer();
     const range = { start: 100_000, end: 220_000 };
-    const webglRef = {
-      current: {
-        getLinearRenderer: () => renderer,
-        getViewportRange: () => range,
-        requestRender: vi.fn(),
-      },
-    };
+    const webglRef = rendererMapRef(renderer, {
+      getViewportRange: () => range,
+      requestRender: vi.fn(),
+    });
     const dataset = pileupDataset({
       bamPath: '/fixtures/HG002.bam',
       indexPath: '/fixtures/HG002.bam.bai',
@@ -723,7 +686,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
       ),
     };
     const requestRender = vi.fn();
-    const webglRef = { current: { getLinearRenderer: () => renderer, requestRender } };
+    const webglRef = rendererMapRef(renderer, { requestRender });
     const a = { ...pileupDataset(), trackId: 'pileup-a', coverageCutoffDepth: 25 };
     const b = { ...pileupDataset(), trackId: 'pileup-b', coverageCutoffDepth: 140 };
 
@@ -749,13 +712,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
     const renderer = fakeRenderer();
     const range = { start: 0, end: 1_000_000 };
     const requestRender = vi.fn();
-    const webglRef = {
-      current: {
-        getLinearRenderer: () => renderer,
-        getViewportRange: () => range,
-        requestRender,
-      },
-    };
+    const webglRef = rendererMapRef(renderer, { getViewportRange: () => range, requestRender });
     const dataset = hg002Dataset();
     const { result, rerender, unmount } = renderHook(
       ({ activeDataset, width }: { activeDataset: ActiveStressDataset; width: number }) =>
@@ -920,11 +877,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
     driverMock.resolveSidecarBaseUrl.mockReturnValueOnce(baseUrl.promise);
     const renderer = fakeRenderer();
     const recordEvent = vi.fn();
-    const webglRef = {
-      current: {
-        getLinearRenderer: () => renderer,
-      },
-    };
+    const webglRef = rendererMapRef(renderer, {});
     const dataset = hg002Dataset();
 
     const { result, rerender, unmount } = renderHook(
@@ -965,11 +918,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
   it('rebuilds a tile-engine driver when the same track id points at a different source', async () => {
     const renderer = fakeRenderer();
     const recordEvent = vi.fn();
-    const webglRef = {
-      current: {
-        getLinearRenderer: () => renderer,
-      },
-    };
+    const webglRef = rendererMapRef(renderer, {});
 
     const { result, rerender, unmount } = renderHook(
       ({ datasets }: { datasets: ActiveStressDataset[] }) =>
@@ -1031,13 +980,10 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
       const renderer = fakeRenderer();
       const range = { start: 100_000, end: 102_000 };
       const assembly = rendererAssembly();
-      const webglRef = {
-        current: {
-          getLinearRenderer: () => renderer,
-          getViewportRange: () => range,
-          requestRender: vi.fn(),
-        },
-      };
+      const webglRef = rendererMapRef(renderer, {
+        getViewportRange: () => range,
+        requestRender: vi.fn(),
+      });
       const source = (version: number): PileupSource =>
         kind === 'http'
           ? {
@@ -1127,7 +1073,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
 
   it('rebuilds resident data when the same paths have a new local file generation', async () => {
     const renderer = fakeRenderer();
-    const webglRef = { current: { getLinearRenderer: () => renderer } };
+    const webglRef = rendererMapRef(renderer, {});
     const source = {
       bamPath: '/fixtures/HG002.bam',
       indexPath: '/fixtures/HG002.bam.bai',
@@ -1169,7 +1115,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
 
   it('rebuilds the driver with a refreshed htsget grant without using the token as identity', async () => {
     const renderer = fakeRenderer();
-    const webglRef = { current: { getLinearRenderer: () => renderer } };
+    const webglRef = rendererMapRef(renderer, {});
     const identity = 'e'.repeat(64);
     const source = (token: string, grantExpiresAtMs: number): PileupSource => ({
       bamPath: `htsget-runtime://${identity}/source.bam`,
@@ -1210,11 +1156,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
 
   it('streams two BAM drivers concurrently and disposes only the hidden lane', async () => {
     const renderer = fakeRenderer();
-    const webglRef = {
-      current: {
-        getLinearRenderer: () => renderer,
-      },
-    };
+    const webglRef = rendererMapRef(renderer, {});
     const tumor = {
       ...pileupDataset({ bamPath: '/fixtures/tumor.bam' }),
       trackId: 'pileup-tumor',
@@ -1280,7 +1222,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
   it('reports the retired driver when a streaming track returns with the same source', async () => {
     window.__webglExposeForTests = true;
     const renderer = fakeRenderer();
-    const webglRef = { current: { getLinearRenderer: () => renderer } };
+    const webglRef = rendererMapRef(renderer, {});
     const assembly = rendererAssembly();
     const dataset = pileupDataset({ bamPath: '/fixtures/restored-driver.bam' });
     const readLifecycle = () =>
@@ -1340,12 +1282,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
   it('adds a second BAM driver incrementally without replacing or cross-publishing the first', async () => {
     const renderer = fakeRenderer();
     const range = { start: 0, end: 1_000 };
-    const webglRef = {
-      current: {
-        getLinearRenderer: () => renderer,
-        getViewportRange: () => range,
-      },
-    };
+    const webglRef = rendererMapRef(renderer, { getViewportRange: () => range });
     const tumor = {
       ...pileupDataset({ bamPath: '/fixtures/tumor.bam' }),
       trackId: 'pileup-tumor',
@@ -1436,20 +1373,11 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
 
   it('uses the renderer density sample count, not raw CSS width, for coverage LOD selection', async () => {
     const renderer = fakeRenderer();
-    const webglRef = {
-      current: {
-        getLinearRenderer: () => renderer,
-      },
-    };
+    const webglRef = rendererMapRef(renderer, {});
     const dataset = hg002Dataset();
 
     const { result, unmount } = renderHook(() =>
-      useIndexedPileupStreaming({
-        webglRef,
-        rendererAssembly: rendererAssembly(),
-        containerWidth: 1338,
-        activeStressDatasets: [dataset],
-      })
+      useStreamingView(webglRef, dataset, { containerWidth: 1338 })
     );
 
     const range = { start: 100_000, end: 927_163 };
@@ -1466,21 +1394,11 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
   it('does not publish a tile-engine feed whose coverage misses the current renderer viewport', async () => {
     const renderer = fakeRenderer();
     let currentRange = { start: 0, end: 1_000 };
-    const webglRef = {
-      current: {
-        getLinearRenderer: () => renderer,
-        getViewportRange: () => currentRange,
-      },
-    };
+    const webglRef = rendererMapRef(renderer, { getViewportRange: () => currentRange });
     const dataset = hg002Dataset();
 
     const { result, unmount } = renderHook(() =>
-      useIndexedPileupStreaming({
-        webglRef,
-        rendererAssembly: humanScaleRendererAssembly(),
-        containerWidth: 1000,
-        activeStressDatasets: [dataset],
-      })
+      useStreamingView(webglRef, dataset, { rendererAssembly: humanScaleRendererAssembly() })
     );
 
     act(() => {
@@ -1514,21 +1432,11 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
   it('does not synchronously drive the tile engine again while handling a stale feed', async () => {
     const renderer = fakeRenderer();
     const currentRange = { start: 2_000, end: 3_000 };
-    const webglRef = {
-      current: {
-        getLinearRenderer: () => renderer,
-        getViewportRange: () => currentRange,
-      },
-    };
+    const webglRef = rendererMapRef(renderer, { getViewportRange: () => currentRange });
     const dataset = hg002Dataset();
 
     const { result, unmount } = renderHook(() =>
-      useIndexedPileupStreaming({
-        webglRef,
-        rendererAssembly: humanScaleRendererAssembly(),
-        containerWidth: 1000,
-        activeStressDatasets: [dataset],
-      })
+      useStreamingView(webglRef, dataset, { rendererAssembly: humanScaleRendererAssembly() })
     );
 
     act(() => {
@@ -1576,21 +1484,11 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
   it('PUBLISHES (never blanks) a feed whose exact coverage OVERLAPS the widened viewport without re-entering the driver', async () => {
     const renderer = fakeRenderer();
     let currentRange = { start: 0, end: 1_000 };
-    const webglRef = {
-      current: {
-        getLinearRenderer: () => renderer,
-        getViewportRange: () => currentRange,
-      },
-    };
+    const webglRef = rendererMapRef(renderer, { getViewportRange: () => currentRange });
     const dataset = hg002Dataset();
 
     const { result, unmount } = renderHook(() =>
-      useIndexedPileupStreaming({
-        webglRef,
-        rendererAssembly: humanScaleRendererAssembly(),
-        containerWidth: 1000,
-        activeStressDatasets: [dataset],
-      })
+      useStreamingView(webglRef, dataset, { rendererAssembly: humanScaleRendererAssembly() })
     );
 
     act(() => {
@@ -1624,20 +1522,10 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
   it('publishes new exact reads without erasing the overlapping last-good coverage owner', async () => {
     const renderer = fakeRenderer();
     let currentRange = { start: 0, end: 1_000 };
-    const webglRef = {
-      current: {
-        getLinearRenderer: () => renderer,
-        getViewportRange: () => currentRange,
-      },
-    };
+    const webglRef = rendererMapRef(renderer, { getViewportRange: () => currentRange });
     const dataset = hg002Dataset();
     const { result, unmount } = renderHook(() =>
-      useIndexedPileupStreaming({
-        webglRef,
-        rendererAssembly: humanScaleRendererAssembly(),
-        containerWidth: 1000,
-        activeStressDatasets: [dataset],
-      })
+      useStreamingView(webglRef, dataset, { rendererAssembly: humanScaleRendererAssembly() })
     );
 
     act(() => {
@@ -1705,21 +1593,11 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
   it('uses the clamped assembly data viewport for edge-overscroll pileup ownership', async () => {
     const renderer = fakeRenderer();
     const currentRange = { start: -1_000, end: 1_000 };
-    const webglRef = {
-      current: {
-        getLinearRenderer: () => renderer,
-        getViewportRange: () => currentRange,
-      },
-    };
+    const webglRef = rendererMapRef(renderer, { getViewportRange: () => currentRange });
     const dataset = hg002Dataset();
 
     const { result, unmount } = renderHook(() =>
-      useIndexedPileupStreaming({
-        webglRef,
-        rendererAssembly: humanScaleRendererAssembly(),
-        containerWidth: 1000,
-        activeStressDatasets: [dataset],
-      })
+      useStreamingView(webglRef, dataset, { rendererAssembly: humanScaleRendererAssembly() })
     );
 
     act(() => {
@@ -1767,21 +1645,11 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
       coverageSignalEndBp: 3_500,
       activeCoverageBinSize: 100,
     });
-    const webglRef = {
-      current: {
-        getLinearRenderer: () => renderer,
-        getViewportRange: () => currentRange,
-      },
-    };
+    const webglRef = rendererMapRef(renderer, { getViewportRange: () => currentRange });
     const dataset = hg002Dataset();
 
     const { result, unmount } = renderHook(() =>
-      useIndexedPileupStreaming({
-        webglRef,
-        rendererAssembly: humanScaleRendererAssembly(),
-        containerWidth: 1000,
-        activeStressDatasets: [dataset],
-      })
+      useStreamingView(webglRef, dataset, { rendererAssembly: humanScaleRendererAssembly() })
     );
 
     act(() => {
@@ -1821,23 +1689,13 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
       activeCoverageBinSize: 1_048_576,
     });
     const requestRender = vi.fn();
-    const webglRef = {
-      current: {
-        getLinearRenderer: () => renderer,
-        getViewportRange: () => currentRange,
-        requestRender,
-      },
-    };
+    const webglRef = rendererMapRef(renderer, {
+      getViewportRange: () => currentRange,
+      requestRender,
+    });
     const dataset = hg002Dataset();
 
-    const { result, unmount } = renderHook(() =>
-      useIndexedPileupStreaming({
-        webglRef,
-        rendererAssembly: rendererAssembly(),
-        containerWidth: 1_000,
-        activeStressDatasets: [dataset],
-      })
-    );
+    const { result, unmount } = renderHook(() => useStreamingView(webglRef, dataset));
 
     act(() => {
       expect(result.current.streamPileupViaTileEngine(currentRange)).toBe(true);
@@ -1877,22 +1735,12 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
   it('retains the committed exact reads while a coverage owner hands off to a new locus', async () => {
     const renderer = fakeRenderer();
     const currentRange = { start: 100_000, end: 101_000 };
-    const webglRef = {
-      current: {
-        getLinearRenderer: () => renderer,
-        getViewportRange: () => currentRange,
-        requestRender: vi.fn(),
-      },
-    };
+    const webglRef = rendererMapRef(renderer, {
+      getViewportRange: () => currentRange,
+      requestRender: vi.fn(),
+    });
     const dataset = hg002Dataset();
-    const { result, unmount } = renderHook(() =>
-      useIndexedPileupStreaming({
-        webglRef,
-        rendererAssembly: rendererAssembly(),
-        containerWidth: 1_000,
-        activeStressDatasets: [dataset],
-      })
-    );
+    const { result, unmount } = renderHook(() => useStreamingView(webglRef, dataset));
 
     act(() => {
       expect(result.current.streamPileupViaTileEngine(currentRange)).toBe(true);
@@ -1951,13 +1799,10 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
     const renderer = { ...fakeRenderer(), hasTrackInstance: () => true };
     let currentRange = { start: 100_000, end: 101_000 };
     const dataset = hg002Dataset();
-    const webglRef = {
-      current: {
-        getLinearRenderer: () => renderer,
-        getViewportRange: () => currentRange,
-        requestRender: vi.fn(),
-      },
-    };
+    const webglRef = rendererMapRef(renderer, {
+      getViewportRange: () => currentRange,
+      requestRender: vi.fn(),
+    });
     const { result, unmount } = renderHook(() =>
       useIndexedPileupStreaming({
         webglRef,
@@ -2036,21 +1881,11 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
       coverageSignalEndBp: 1_000,
       activeCoverageBinSize: 100,
     });
-    const webglRef = {
-      current: {
-        getLinearRenderer: () => renderer,
-        getViewportRange: () => currentRange,
-      },
-    };
+    const webglRef = rendererMapRef(renderer, { getViewportRange: () => currentRange });
     const dataset = hg002Dataset();
 
     const { result, unmount } = renderHook(() =>
-      useIndexedPileupStreaming({
-        webglRef,
-        rendererAssembly: humanScaleRendererAssembly(),
-        containerWidth: 1000,
-        activeStressDatasets: [dataset],
-      })
+      useStreamingView(webglRef, dataset, { rendererAssembly: humanScaleRendererAssembly() })
     );
 
     act(() => {
@@ -2092,21 +1927,13 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
       coverageSignalEndBp: 3_500,
       activeCoverageBinSize: 100,
     });
-    const webglRef = {
-      current: {
-        getLinearRenderer: () => renderer,
-        getViewportRange: () => currentRange,
-        requestRender: vi.fn(),
-      },
-    };
+    const webglRef = rendererMapRef(renderer, {
+      getViewportRange: () => currentRange,
+      requestRender: vi.fn(),
+    });
     const dataset = hg002Dataset();
     const { result, unmount } = renderHook(() =>
-      useIndexedPileupStreaming({
-        webglRef,
-        rendererAssembly: humanScaleRendererAssembly(),
-        containerWidth: 1000,
-        activeStressDatasets: [dataset],
-      })
+      useStreamingView(webglRef, dataset, { rendererAssembly: humanScaleRendererAssembly() })
     );
 
     act(() => {
@@ -2160,21 +1987,11 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
       coverageSignalEndBp: 2_500,
       activeCoverageBinSize: 100,
     });
-    const webglRef = {
-      current: {
-        getLinearRenderer: () => renderer,
-        getViewportRange: () => currentRange,
-      },
-    };
+    const webglRef = rendererMapRef(renderer, { getViewportRange: () => currentRange });
     const dataset = hg002Dataset();
 
     const { result, unmount } = renderHook(() =>
-      useIndexedPileupStreaming({
-        webglRef,
-        rendererAssembly: humanScaleRendererAssembly(),
-        containerWidth: 1000,
-        activeStressDatasets: [dataset],
-      })
+      useStreamingView(webglRef, dataset, { rendererAssembly: humanScaleRendererAssembly() })
     );
 
     act(() => {
@@ -2202,21 +2019,11 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
     const renderer = fakeRenderer();
     const currentRange = { start: 2_000, end: 3_000 };
     const staleRange = { start: 0, end: 1_000 };
-    const webglRef = {
-      current: {
-        getLinearRenderer: () => renderer,
-        getViewportRange: () => currentRange,
-      },
-    };
+    const webglRef = rendererMapRef(renderer, { getViewportRange: () => currentRange });
     const dataset = hg002Dataset();
 
     const { result, unmount } = renderHook(() =>
-      useIndexedPileupStreaming({
-        webglRef,
-        rendererAssembly: humanScaleRendererAssembly(),
-        containerWidth: 1000,
-        activeStressDatasets: [dataset],
-      })
+      useStreamingView(webglRef, dataset, { rendererAssembly: humanScaleRendererAssembly() })
     );
 
     act(() => {
@@ -2247,21 +2054,11 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
   it('clears stale tile-engine coverage for terminal target coverage errors', async () => {
     const renderer = fakeRenderer();
     const currentRange = { start: 2_000, end: 3_000 };
-    const webglRef = {
-      current: {
-        getLinearRenderer: () => renderer,
-        getViewportRange: () => currentRange,
-      },
-    };
+    const webglRef = rendererMapRef(renderer, { getViewportRange: () => currentRange });
     const dataset = hg002Dataset();
 
     const { result, unmount } = renderHook(() =>
-      useIndexedPileupStreaming({
-        webglRef,
-        rendererAssembly: humanScaleRendererAssembly(),
-        containerWidth: 1000,
-        activeStressDatasets: [dataset],
-      })
+      useStreamingView(webglRef, dataset, { rendererAssembly: humanScaleRendererAssembly() })
     );
 
     act(() => {
@@ -2298,21 +2095,11 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
   it('publishes coverage LOD metadata with the exact coverage signal handed to the renderer', async () => {
     const renderer = fakeRenderer();
     const currentRange = { start: 2_000, end: 3_000 };
-    const webglRef = {
-      current: {
-        getLinearRenderer: () => renderer,
-        getViewportRange: () => currentRange,
-      },
-    };
+    const webglRef = rendererMapRef(renderer, { getViewportRange: () => currentRange });
     const dataset = hg002Dataset();
 
     const { result, unmount } = renderHook(() =>
-      useIndexedPileupStreaming({
-        webglRef,
-        rendererAssembly: humanScaleRendererAssembly(),
-        containerWidth: 1000,
-        activeStressDatasets: [dataset],
-      })
+      useStreamingView(webglRef, dataset, { rendererAssembly: humanScaleRendererAssembly() })
     );
 
     act(() => {
@@ -2388,12 +2175,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
     const dataset = pileupDataset({ bamPath: '/fixtures/resized-cached-reads.bam' });
     const { result, rerender, unmount } = renderHook(
       ({ width }: { width: number }) =>
-        useIndexedPileupStreaming({
-          webglRef,
-          rendererAssembly: assembly,
-          containerWidth: width,
-          activeStressDatasets: [dataset],
-        }),
+        useStreamingView(webglRef, dataset, { rendererAssembly: assembly, containerWidth: width }),
       { initialProps: { width: 622 } }
     );
     try {
@@ -2468,20 +2250,11 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
     let now = 0;
     const performanceNowSpy = vi.spyOn(performance, 'now').mockImplementation(() => now);
     const renderer = fakeRenderer();
-    const webglRef = {
-      current: {
-        getLinearRenderer: () => renderer,
-      },
-    };
+    const webglRef = rendererMapRef(renderer, {});
     const dataset = hg002Dataset();
 
     const { result, unmount } = renderHook(() =>
-      useIndexedPileupStreaming({
-        webglRef,
-        rendererAssembly: humanScaleRendererAssembly(),
-        containerWidth: 1000,
-        activeStressDatasets: [dataset],
-      })
+      useStreamingView(webglRef, dataset, { rendererAssembly: humanScaleRendererAssembly() })
     );
 
     const first = { start: 0, end: 20_000_000 };
@@ -2524,20 +2297,11 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
 
   it('updates presentation for same-plan pans without launching a new tile request', async () => {
     const renderer = fakeRenderer();
-    const webglRef = {
-      current: {
-        getLinearRenderer: () => renderer,
-      },
-    };
+    const webglRef = rendererMapRef(renderer, {});
     const dataset = hg002Dataset();
 
     const { result, unmount } = renderHook(() =>
-      useIndexedPileupStreaming({
-        webglRef,
-        rendererAssembly: humanScaleRendererAssembly(),
-        containerWidth: 1000,
-        activeStressDatasets: [dataset],
-      })
+      useStreamingView(webglRef, dataset, { rendererAssembly: humanScaleRendererAssembly() })
     );
 
     const initial = { start: 0, end: 20_000_000 };
@@ -2567,20 +2331,11 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
 
   it('forces a same-plan tile request when cache-only presentation cannot cover the new viewport', async () => {
     const renderer = fakeRenderer();
-    const webglRef = {
-      current: {
-        getLinearRenderer: () => renderer,
-      },
-    };
+    const webglRef = rendererMapRef(renderer, {});
     const dataset = hg002Dataset();
 
     const { result, unmount } = renderHook(() =>
-      useIndexedPileupStreaming({
-        webglRef,
-        rendererAssembly: humanScaleRendererAssembly(),
-        containerWidth: 1000,
-        activeStressDatasets: [dataset],
-      })
+      useStreamingView(webglRef, dataset, { rendererAssembly: humanScaleRendererAssembly() })
     );
 
     const initial = { start: 0, end: 20_000_000 };
@@ -2613,19 +2368,13 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
     let now = 0;
     const performanceNowSpy = vi.spyOn(performance, 'now').mockImplementation(() => now);
     const renderer = fakeRenderer();
-    const webglRef = {
-      current: {
-        getLinearRenderer: () => renderer,
-      },
-    };
+    const webglRef = rendererMapRef(renderer, {});
     const dataset = hg002Dataset();
 
     const { result, unmount } = renderHook(() =>
-      useIndexedPileupStreaming({
-        webglRef,
+      useStreamingView(webglRef, dataset, {
         rendererAssembly: humanScaleRendererAssembly(),
         containerWidth: 1338,
-        activeStressDatasets: [dataset],
       })
     );
 
@@ -2669,19 +2418,13 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
     const performanceNowSpy = vi.spyOn(performance, 'now');
     performanceNowSpy.mockReturnValue(0);
     const renderer = fakeRenderer();
-    const webglRef = {
-      current: {
-        getLinearRenderer: () => renderer,
-      },
-    };
+    const webglRef = rendererMapRef(renderer, {});
     const dataset = hg002Dataset();
 
     const { result, unmount } = renderHook(() =>
-      useIndexedPileupStreaming({
-        webglRef,
+      useStreamingView(webglRef, dataset, {
         rendererAssembly: humanScaleRendererAssembly(),
         containerWidth: 1338,
-        activeStressDatasets: [dataset],
       })
     );
 
@@ -2717,11 +2460,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
   it('rebuilds a tile-engine driver when the assembly layout changes under the same id and source', async () => {
     const renderer = fakeRenderer();
     const recordEvent = vi.fn();
-    const webglRef = {
-      current: {
-        getLinearRenderer: () => renderer,
-      },
-    };
+    const webglRef = rendererMapRef(renderer, {});
     const dataset = hg002Dataset();
 
     const { result, rerender, unmount } = renderHook(
@@ -2769,11 +2508,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
   it('clears cached tile-engine coverage while rebuilding a superseded driver', async () => {
     const renderer = fakeRenderer();
     const recordEvent = vi.fn();
-    const webglRef = {
-      current: {
-        getLinearRenderer: () => renderer,
-      },
-    };
+    const webglRef = rendererMapRef(renderer, {});
 
     const { result, rerender, unmount } = renderHook(
       ({ datasets }: { datasets: ActiveStressDataset[] }) =>
@@ -2836,11 +2571,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
   it('disposes a tile-engine driver when the same track is no longer engine-owned', async () => {
     const renderer = fakeRenderer();
     const recordEvent = vi.fn();
-    const webglRef = {
-      current: {
-        getLinearRenderer: () => renderer,
-      },
-    };
+    const webglRef = rendererMapRef(renderer, {});
     const sourced = hg002Dataset();
     const unsourced = pileupDataset();
 
@@ -2893,11 +2624,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
   it('does not downgrade a still source-backed pileup dataset to static data when assembly disappears', async () => {
     const renderer = fakeRenderer();
     const recordEvent = vi.fn();
-    const webglRef = {
-      current: {
-        getLinearRenderer: () => renderer,
-      },
-    };
+    const webglRef = rendererMapRef(renderer, {});
     const sourced = {
       ...hg002Dataset(),
       coverage: ignoredTileEngineCoverage(),
@@ -2952,19 +2679,16 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
       let presentedFrame:
         | ((receipt: { frameEpoch: number; presentedAtMs: number }) => void)
         | undefined;
-      const webglRef = {
-        current: {
-          getLinearRenderer: () => renderer,
-          getViewportRange: () => range,
-          requestRender: vi.fn(),
-          subscribeToPresentedFrames: vi.fn(
-            (listener: (receipt: { frameEpoch: number; presentedAtMs: number }) => void) => {
-              presentedFrame = listener;
-              return () => {};
-            }
-          ),
-        },
-      };
+      const webglRef = rendererMapRef(renderer, {
+        getViewportRange: () => range,
+        requestRender: vi.fn(),
+        subscribeToPresentedFrames: vi.fn(
+          (listener: (receipt: { frameEpoch: number; presentedAtMs: number }) => void) => {
+            presentedFrame = listener;
+            return () => {};
+          }
+        ),
+      });
       const dataset = pileupDataset({
         bamPath: 'http://127.0.0.1:61234/v1/source/alignment.bam',
         indexPath: '/tmp/dnaforge-remote-index/alignment.bam.bai',
@@ -2980,12 +2704,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
         },
       });
       const { result, unmount } = renderHook(() =>
-        useIndexedPileupStreaming({
-          webglRef,
-          rendererAssembly: rendererAssembly(),
-          containerWidth: 2048,
-          activeStressDatasets: [dataset],
-        })
+        useStreamingView(webglRef, dataset, { containerWidth: 2048 })
       );
       try {
         await waitFor(() => expect(driverMock.instances).toHaveLength(1));
@@ -3053,25 +2772,17 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
     const range = { start: 1800, end: 2200 };
     const renderer = fakeRenderer(() => range);
     const frames: Array<() => void> = [];
-    const webglRef = {
-      current: {
-        getLinearRenderer: () => renderer,
-        getViewportRange: () => range,
-        requestRender: vi.fn(),
-        subscribeToPresentedFrames: (listener: () => void) => {
-          frames.push(listener);
-          return () => {};
-        },
+    const webglRef = rendererMapRef(renderer, {
+      getViewportRange: () => range,
+      requestRender: vi.fn(),
+      subscribeToPresentedFrames: (listener: () => void) => {
+        frames.push(listener);
+        return () => {};
       },
-    };
+    });
     const dataset = pileupDataset({ bamPath: '/fixtures/relocated.bam' });
     const { result, unmount } = renderHook(() =>
-      useIndexedPileupStreaming({
-        webglRef,
-        rendererAssembly: rendererAssembly(),
-        containerWidth: 2048,
-        activeStressDatasets: [dataset],
-      })
+      useStreamingView(webglRef, dataset, { containerWidth: 2048 })
     );
     try {
       await waitFor(() => expect(driverMock.instances).toHaveLength(1));
@@ -3112,31 +2823,21 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
       | ((receipt: { frameEpoch: number; presentedAtMs: number }) => void)
       | undefined;
     const unsubscribePresentedFrame = vi.fn();
-    const webglRef = {
-      current: {
-        getLinearRenderer: () => renderer,
-        getViewportRange: () => range,
-        requestRender: vi.fn(),
-        subscribeToPresentedFrames: vi.fn(
-          (listener: (receipt: { frameEpoch: number; presentedAtMs: number }) => void) => {
-            presentedFrame = listener;
-            return unsubscribePresentedFrame;
-          }
-        ),
-      },
-    };
+    const webglRef = rendererMapRef(renderer, {
+      getViewportRange: () => range,
+      requestRender: vi.fn(),
+      subscribeToPresentedFrames: vi.fn(
+        (listener: (receipt: { frameEpoch: number; presentedAtMs: number }) => void) => {
+          presentedFrame = listener;
+          return unsubscribePresentedFrame;
+        }
+      ),
+    });
     const dataset = pileupDataset({
       bamPath: '/fixtures/HG002.bam',
       indexPath: '/fixtures/HG002.bam.bai',
     });
-    const { result, unmount } = renderHook(() =>
-      useIndexedPileupStreaming({
-        webglRef,
-        rendererAssembly: rendererAssembly(),
-        containerWidth: 1_000,
-        activeStressDatasets: [dataset],
-      })
-    );
+    const { result, unmount } = renderHook(() => useStreamingView(webglRef, dataset));
 
     act(() => {
       expect(result.current.streamPileupViaTileEngine(range)).toBe(true);
@@ -3203,17 +2904,14 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
     const renderer = fakeRenderer(() => range);
     let range = { start: 100_000, end: 101_000 };
     let presentedFrame: (() => void) | undefined;
-    const webglRef = {
-      current: {
-        getLinearRenderer: () => renderer,
-        getViewportRange: () => range,
-        requestRender: vi.fn(() => presentedFrame?.()),
-        subscribeToPresentedFrames: vi.fn((listener: () => void) => {
-          presentedFrame = listener;
-          return () => undefined;
-        }),
-      },
-    };
+    const webglRef = rendererMapRef(renderer, {
+      getViewportRange: () => range,
+      requestRender: vi.fn(() => presentedFrame?.()),
+      subscribeToPresentedFrames: vi.fn((listener: () => void) => {
+        presentedFrame = listener;
+        return () => undefined;
+      }),
+    });
     const dataset = pileupDataset({
       bamPath: 'http://127.0.0.1:61234/v1/session/alignment.bam',
       indexPath: '/tmp/dnaforge-remote-index/alignment.bam.bai',
@@ -3228,14 +2926,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
         },
       },
     });
-    const { result, unmount } = renderHook(() =>
-      useIndexedPileupStreaming({
-        webglRef,
-        rendererAssembly: rendererAssembly(),
-        containerWidth: 1_000,
-        activeStressDatasets: [dataset],
-      })
-    );
+    const { result, unmount } = renderHook(() => useStreamingView(webglRef, dataset));
 
     act(() => {
       result.current.streamPileupViaTileEngine(range);
@@ -3347,14 +3038,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
         },
       },
     });
-    const { result, unmount } = renderHook(() =>
-      useIndexedPileupStreaming({
-        webglRef,
-        rendererAssembly: rendererAssembly(),
-        containerWidth: 1_000,
-        activeStressDatasets: [dataset],
-      })
-    );
+    const { result, unmount } = renderHook(() => useStreamingView(webglRef, dataset));
 
     act(() => {
       result.current.streamPileupViaTileEngine(range);
@@ -3388,14 +3072,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
       bamPath: '/fixtures/local-stalled.bam',
       indexPath: '/fixtures/local-stalled.bam.bai',
     });
-    const { result, unmount } = renderHook(() =>
-      useIndexedPileupStreaming({
-        webglRef,
-        rendererAssembly: rendererAssembly(),
-        containerWidth: 1_000,
-        activeStressDatasets: [dataset],
-      })
-    );
+    const { result, unmount } = renderHook(() => useStreamingView(webglRef, dataset));
 
     act(() => {
       result.current.streamPileupViaTileEngine(range);
@@ -3482,26 +3159,16 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
     const renderer = fakeRenderer(() => range);
     const range = { start: 400_000, end: 401_000 };
     let presentedFrame: (() => void) | undefined;
-    const webglRef = {
-      current: {
-        getLinearRenderer: () => renderer,
-        getViewportRange: () => range,
-        requestRender: vi.fn(() => presentedFrame?.()),
-        subscribeToPresentedFrames: vi.fn((listener: () => void) => {
-          presentedFrame = listener;
-          return () => undefined;
-        }),
-      },
-    };
+    const webglRef = rendererMapRef(renderer, {
+      getViewportRange: () => range,
+      requestRender: vi.fn(() => presentedFrame?.()),
+      subscribeToPresentedFrames: vi.fn((listener: () => void) => {
+        presentedFrame = listener;
+        return () => undefined;
+      }),
+    });
     const dataset = pileupDataset({ bamPath: '/fixtures/empty.bam' });
-    const { result, unmount } = renderHook(() =>
-      useIndexedPileupStreaming({
-        webglRef,
-        rendererAssembly: rendererAssembly(),
-        containerWidth: 1_000,
-        activeStressDatasets: [dataset],
-      })
-    );
+    const { result, unmount } = renderHook(() => useStreamingView(webglRef, dataset));
 
     act(() => {
       result.current.streamPileupViaTileEngine(range);
@@ -3560,14 +3227,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
       current: staleMap,
     };
     const dataset = pileupDataset({ bamPath: '/fixtures/empty.bam' });
-    const { result, unmount } = renderHook(() =>
-      useIndexedPileupStreaming({
-        webglRef,
-        rendererAssembly: rendererAssembly(),
-        containerWidth: 1_000,
-        activeStressDatasets: [dataset],
-      })
-    );
+    const { result, unmount } = renderHook(() => useStreamingView(webglRef, dataset));
 
     act(() => {
       result.current.streamPileupViaTileEngine(range);
@@ -3613,14 +3273,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
         }),
       };
       const dataset = pileupDataset({ bamPath: '/fixtures/atlas-reuse.bam' });
-      const { result, unmount } = renderHook(() =>
-        useIndexedPileupStreaming({
-          webglRef: { current: map },
-          rendererAssembly: rendererAssembly(),
-          containerWidth: 1_000,
-          activeStressDatasets: [dataset],
-        })
-      );
+      const { result, unmount } = renderHook(() => useStreamingView({ current: map }, dataset));
       await waitFor(() => expect(driverMock.instances).toHaveLength(1));
       const driver = driverMock.instances[0]!;
       const atlas = coverageGpuAtlas();
@@ -3693,14 +3346,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
       }),
     };
     const dataset = pileupDataset({ bamPath: '/fixtures/atlas-renderer-replacement.bam' });
-    const { result, unmount } = renderHook(() =>
-      useIndexedPileupStreaming({
-        webglRef: { current: map },
-        rendererAssembly: rendererAssembly(),
-        containerWidth: 1_000,
-        activeStressDatasets: [dataset],
-      })
-    );
+    const { result, unmount } = renderHook(() => useStreamingView({ current: map }, dataset));
     await waitFor(() => expect(driverMock.instances).toHaveLength(1));
     const driver = driverMock.instances[0]!;
     const atlas = coverageGpuAtlas();
@@ -3757,14 +3403,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
     };
     const webglRef = { current: map };
     const dataset = pileupDataset({ bamPath: '/fixtures/ready-before-replacement.bam' });
-    const { result, unmount } = renderHook(() =>
-      useIndexedPileupStreaming({
-        webglRef,
-        rendererAssembly: rendererAssembly(),
-        containerWidth: 1_000,
-        activeStressDatasets: [dataset],
-      })
-    );
+    const { result, unmount } = renderHook(() => useStreamingView(webglRef, dataset));
 
     act(() => {
       result.current.streamPileupViaTileEngine(range);
@@ -3835,14 +3474,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
       }),
     };
     const dataset = pileupDataset({ bamPath: '/fixtures/same-map-replacement.bam' });
-    const { result, unmount } = renderHook(() =>
-      useIndexedPileupStreaming({
-        webglRef: { current: map },
-        rendererAssembly: rendererAssembly(),
-        containerWidth: 1_000,
-        activeStressDatasets: [dataset],
-      })
-    );
+    const { result, unmount } = renderHook(() => useStreamingView({ current: map }, dataset));
 
     act(() => {
       result.current.streamPileupViaTileEngine(range);
@@ -3883,25 +3515,17 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
     const renderer = fakeRenderer(() => range);
     let range = { start: 0, end: 20_000_000 };
     let presentedFrame: (() => void) | undefined;
-    const webglRef = {
-      current: {
-        getLinearRenderer: () => renderer,
-        getViewportRange: () => range,
-        requestRender: vi.fn(() => presentedFrame?.()),
-        subscribeToPresentedFrames: vi.fn((listener: () => void) => {
-          presentedFrame = listener;
-          return () => undefined;
-        }),
-      },
-    };
+    const webglRef = rendererMapRef(renderer, {
+      getViewportRange: () => range,
+      requestRender: vi.fn(() => presentedFrame?.()),
+      subscribeToPresentedFrames: vi.fn((listener: () => void) => {
+        presentedFrame = listener;
+        return () => undefined;
+      }),
+    });
     const dataset = pileupDataset({ bamPath: '/fixtures/empty-at-second-locus.bam' });
     const { result, unmount } = renderHook(() =>
-      useIndexedPileupStreaming({
-        webglRef,
-        rendererAssembly: humanScaleRendererAssembly(),
-        containerWidth: 1_000,
-        activeStressDatasets: [dataset],
-      })
+      useStreamingView(webglRef, dataset, { rendererAssembly: humanScaleRendererAssembly() })
     );
 
     act(() => {
@@ -3966,11 +3590,9 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
     };
     const dataset = pileupDataset({ bamPath: '/fixtures/readable-reuse.bam' });
     const { result, unmount } = renderHook(() =>
-      useIndexedPileupStreaming({
-        webglRef: { current: map },
+      useStreamingView({ current: map }, dataset, {
         rendererAssembly: humanScaleRendererAssembly(),
         containerWidth: 884,
-        activeStressDatasets: [dataset],
       })
     );
     await waitFor(() => expect(driverMock.instances).toHaveLength(1));
@@ -4069,12 +3691,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
       };
       const dataset = pileupDataset({ bamPath: '/fixtures/presented-geometry.bam' });
       const { result, unmount } = renderHook(() =>
-        useIndexedPileupStreaming({
-          webglRef: { current: map },
-          rendererAssembly: rendererAssembly(),
-          containerWidth: 884,
-          activeStressDatasets: [dataset],
-        })
+        useStreamingView({ current: map }, dataset, { containerWidth: 884 })
       );
       await waitFor(() => expect(driverMock.instances).toHaveLength(1));
       const driver = driverMock.instances[0]!;
@@ -4153,14 +3770,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
     const range = { start: 100_000, end: 220_000 };
     const webglRef = presentedFrameMapRef(renderer, () => range);
     const dataset = pileupDataset({ bamPath: '/fixtures/missing-index.bam' });
-    const { result, unmount } = renderHook(() =>
-      useIndexedPileupStreaming({
-        webglRef,
-        rendererAssembly: rendererAssembly(),
-        containerWidth: 1_000,
-        activeStressDatasets: [dataset],
-      })
-    );
+    const { result, unmount } = renderHook(() => useStreamingView(webglRef, dataset));
 
     act(() => {
       result.current.streamPileupViaTileEngine(range);
@@ -4202,14 +3812,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
       indexPath: '/fixtures/replaced.bam.bai',
       generation: sourceGeneration(1),
     });
-    const { result, unmount } = renderHook(() =>
-      useIndexedPileupStreaming({
-        webglRef,
-        rendererAssembly: rendererAssembly(),
-        containerWidth: 1_000,
-        activeStressDatasets: [dataset],
-      })
-    );
+    const { result, unmount } = renderHook(() => useStreamingView(webglRef, dataset));
 
     act(() => {
       result.current.streamPileupViaTileEngine(range);
@@ -4246,14 +3849,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
     const range = { start: 100_000, end: 220_000 };
     const webglRef = presentedFrameMapRef(renderer, () => range);
     const dataset = pileupDataset({ bamPath: '/fixtures/manual-sidecar-refresh.bam' });
-    const { result, unmount } = renderHook(() =>
-      useIndexedPileupStreaming({
-        webglRef,
-        rendererAssembly: rendererAssembly(),
-        containerWidth: 1_000,
-        activeStressDatasets: [dataset],
-      })
-    );
+    const { result, unmount } = renderHook(() => useStreamingView(webglRef, dataset));
 
     act(() => {
       result.current.streamPileupViaTileEngine(range);
@@ -4305,14 +3901,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
     const range = { start: 100_000, end: 220_000 };
     const webglRef = presentedFrameMapRef(renderer, () => range);
     const dataset = pileupDataset({ bamPath: '/fixtures/exhausted-recovery.bam' });
-    const { result, unmount } = renderHook(() =>
-      useIndexedPileupStreaming({
-        webglRef,
-        rendererAssembly: rendererAssembly(),
-        containerWidth: 1_000,
-        activeStressDatasets: [dataset],
-      })
-    );
+    const { result, unmount } = renderHook(() => useStreamingView(webglRef, dataset));
 
     act(() => {
       result.current.streamPileupViaTileEngine(range);
@@ -4365,14 +3954,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
     const range = { start: 100_000, end: 220_000 };
     const webglRef = presentedFrameMapRef(renderer, () => range);
     const dataset = pileupDataset({ bamPath: '/fixtures/sidecar-restart.bam' });
-    const { result, unmount } = renderHook(() =>
-      useIndexedPileupStreaming({
-        webglRef,
-        rendererAssembly: rendererAssembly(),
-        containerWidth: 1_000,
-        activeStressDatasets: [dataset],
-      })
-    );
+    const { result, unmount } = renderHook(() => useStreamingView(webglRef, dataset));
 
     act(() => {
       result.current.streamPileupViaTileEngine(range);
@@ -4416,12 +3998,7 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
     const replacementDataset = pileupDataset({ bamPath: '/fixtures/source-after-restart.bam' });
     const { result, rerender, unmount } = renderHook(
       ({ dataset }: { dataset: ActiveStressDataset }) =>
-        useIndexedPileupStreaming({
-          webglRef,
-          rendererAssembly: rendererAssembly(),
-          containerWidth: 1_000,
-          activeStressDatasets: [dataset],
-        }),
+        useStreamingView(webglRef, dataset),
       { initialProps: { dataset: firstDataset } }
     );
 
@@ -4465,22 +4042,12 @@ describe('useIndexedPileupStreaming tile-engine ownership', () => {
 
   it('removes window.__tileEngineDebug on unmount so closed tabs are not pinned', async () => {
     const renderer = fakeRenderer();
-    const webglRef = {
-      current: {
-        getLinearRenderer: () => renderer,
-        getViewportRange: () => ({ start: 0, end: 100_000 }),
-        requestRender: vi.fn(),
-      },
-    };
+    const webglRef = rendererMapRef(renderer, {
+      getViewportRange: () => ({ start: 0, end: 100_000 }),
+      requestRender: vi.fn(),
+    });
     const dataset = pileupDataset({ bamPath: '/fixtures/unmount-debug-cleanup.bam' });
-    const { result, unmount } = renderHook(() =>
-      useIndexedPileupStreaming({
-        webglRef,
-        rendererAssembly: rendererAssembly(),
-        containerWidth: 1_000,
-        activeStressDatasets: [dataset],
-      })
-    );
+    const { result, unmount } = renderHook(() => useStreamingView(webglRef, dataset));
 
     act(() => {
       result.current.streamPileupViaTileEngine({ start: 0, end: 100_000 });

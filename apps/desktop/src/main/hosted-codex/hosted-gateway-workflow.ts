@@ -1,3 +1,4 @@
+import { serializeTurnRecord } from '../agent-session/turn-record-json';
 import { randomUUID } from 'node:crypto';
 import {
   HostedResponsesRequestSchema,
@@ -19,7 +20,6 @@ import type {
   HostedAiTurnBindingRequest,
   HostedAiTier,
 } from '../../shared/hosted-ai-gateway-ipc';
-import type { AcceptedResponsesRequest } from './responses-wire';
 import type { HostedCodexTool } from './dynamic-tool-catalog';
 import type {
   ToolApprover,
@@ -98,10 +98,8 @@ export interface HostedResponsesStepInput {
   readonly include?: readonly string[];
 }
 
-export type HostedGatewayStepRequest = AcceptedResponsesRequest | HostedResponsesStepInput;
-
 export interface HostedCodexGatewayWorkflow {
-  readonly step: (request: HostedGatewayStepRequest) => AsyncIterable<HostedStreamEvent>;
+  readonly step: (request: HostedResponsesStepInput) => AsyncIterable<HostedStreamEvent>;
   readonly approve: ToolApprover;
   readonly execute: ToolExecutor;
   provenance(): HostedCodexGatewayProvenance;
@@ -169,16 +167,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-function canonicalJson(value: unknown): string {
-  if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'null';
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
-  return `{${Object.entries(value as Record<string, unknown>)
-    .filter(([, child]) => child !== undefined)
-    .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
-    .map(([key, child]) => `${JSON.stringify(key)}:${canonicalJson(child)}`)
-    .join(',')}}`;
-}
-
 function toolTicketIdFromToken(token: string): string {
   const parts = token.split('.');
   if (parts.length !== 2 || !parts[0] || !parts[1]) {
@@ -206,21 +194,6 @@ function toolTicketIdFromToken(token: string): string {
   }
 }
 
-function isAcceptedResponsesRequest(
-  request: HostedGatewayStepRequest
-): request is AcceptedResponsesRequest {
-  return 'forwarded' in request && isRecord(request.forwarded);
-}
-
-function responsesToolChoice(value: unknown): HostedToolChoice | undefined {
-  if (value === 'auto' || value === 'none' || value === 'required') return { type: value };
-  if (!isRecord(value)) return undefined;
-  if (value.type === 'function' && typeof value.name === 'string') {
-    return { type: 'tool', toolName: value.name };
-  }
-  return undefined;
-}
-
 function assertSameToolCall(
   registered: RegisteredGatewayToolCall | undefined,
   request: ToolCallRequest,
@@ -234,7 +207,7 @@ function assertSameToolCall(
   }
   if (
     registered.name !== request.name ||
-    canonicalJson(registered.input) !== canonicalJson(request.input)
+    serializeTurnRecord(registered.input) !== serializeTurnRecord(request.input)
   ) {
     throw new HostedCodexGatewayWorkflowError(
       'tool_ticket_mismatch',
@@ -476,70 +449,39 @@ export function createHostedCodexGatewayWorkflow(
   };
 
   const step = async function* (
-    stepRequest: HostedGatewayStepRequest
+    stepRequest: HostedResponsesStepInput
   ): AsyncIterable<HostedStreamEvent> {
     terminalGatewayError = null;
     const clientRequestId = idGenerator();
     const currentSequence = stepSequence;
-    const request = isAcceptedResponsesRequest(stepRequest)
-      ? {
-          version: 2,
-          tier: options.tier,
-          workflowId: options.identity.workflowId,
-          runId: options.identity.runId,
-          turnId: options.identity.turnId,
-          stepSequence: currentSequence,
-          ...(workflowRunId ? { workflowRunId } : {}),
-          input: stepRequest.forwarded.input,
-          ...(typeof stepRequest.forwarded.instructions === 'string'
-            ? { instructions: stepRequest.forwarded.instructions }
-            : {}),
-          tools: Array.isArray(stepRequest.forwarded.tools) ? stepRequest.forwarded.tools : [],
-          ...(responsesToolChoice(stepRequest.forwarded.tool_choice)
-            ? { toolChoice: responsesToolChoice(stepRequest.forwarded.tool_choice) }
-            : {}),
-          ...(stepRequest.maxOutputTokens ? { maxOutputTokens: stepRequest.maxOutputTokens } : {}),
-          ...(stepRequest.promptCacheKey ? { promptCacheKey: stepRequest.promptCacheKey } : {}),
-          ...(stepRequest.parallelToolCalls === undefined
-            ? {}
-            : { parallelToolCalls: stepRequest.parallelToolCalls }),
-          ...(stepRequest.reasoning === undefined ? {} : { reasoning: stepRequest.reasoning }),
-          ...(stepRequest.forwarded.text === undefined ? {} : { text: stepRequest.forwarded.text }),
-          ...(Array.isArray(stepRequest.include) ? { include: stepRequest.include } : {}),
-          traceContext: {
-            source: 'desktop_chat',
-            workspaceOpen: options.workspaceOpen,
-            stagedReferenceIds: [...options.stagedReferenceIds],
-          },
-        }
-      : {
-          version: 2,
-          tier: options.tier,
-          workflowId: options.identity.workflowId,
-          runId: options.identity.runId,
-          turnId: options.identity.turnId,
-          stepSequence: currentSequence,
-          ...(workflowRunId ? { workflowRunId } : {}),
-          input: stepRequest.input,
-          ...(typeof stepRequest.instructions === 'string'
-            ? { instructions: stepRequest.instructions }
-            : {}),
-          tools: Array.isArray(stepRequest.tools) ? [...stepRequest.tools] : [],
-          ...(stepRequest.toolChoice ? { toolChoice: stepRequest.toolChoice } : {}),
-          ...(stepRequest.maxOutputTokens ? { maxOutputTokens: stepRequest.maxOutputTokens } : {}),
-          ...(stepRequest.promptCacheKey ? { promptCacheKey: stepRequest.promptCacheKey } : {}),
-          ...(stepRequest.parallelToolCalls === undefined
-            ? {}
-            : { parallelToolCalls: stepRequest.parallelToolCalls }),
-          ...(stepRequest.reasoning === undefined ? {} : { reasoning: stepRequest.reasoning }),
-          ...(stepRequest.text === undefined ? {} : { text: stepRequest.text }),
-          ...(Array.isArray(stepRequest.include) ? { include: [...stepRequest.include] } : {}),
-          traceContext: {
-            source: 'desktop_chat',
-            workspaceOpen: options.workspaceOpen,
-            stagedReferenceIds: [...options.stagedReferenceIds],
-          },
-        };
+    const request = {
+      version: 2,
+      tier: options.tier,
+      workflowId: options.identity.workflowId,
+      runId: options.identity.runId,
+      turnId: options.identity.turnId,
+      stepSequence: currentSequence,
+      ...(workflowRunId ? { workflowRunId } : {}),
+      input: stepRequest.input,
+      ...(typeof stepRequest.instructions === 'string'
+        ? { instructions: stepRequest.instructions }
+        : {}),
+      tools: Array.isArray(stepRequest.tools) ? [...stepRequest.tools] : [],
+      ...(stepRequest.toolChoice ? { toolChoice: stepRequest.toolChoice } : {}),
+      ...(stepRequest.maxOutputTokens ? { maxOutputTokens: stepRequest.maxOutputTokens } : {}),
+      ...(stepRequest.promptCacheKey ? { promptCacheKey: stepRequest.promptCacheKey } : {}),
+      ...(stepRequest.parallelToolCalls === undefined
+        ? {}
+        : { parallelToolCalls: stepRequest.parallelToolCalls }),
+      ...(stepRequest.reasoning === undefined ? {} : { reasoning: stepRequest.reasoning }),
+      ...(stepRequest.text === undefined ? {} : { text: stepRequest.text }),
+      ...(Array.isArray(stepRequest.include) ? { include: [...stepRequest.include] } : {}),
+      traceContext: {
+        source: 'desktop_chat',
+        workspaceOpen: options.workspaceOpen,
+        stagedReferenceIds: [...options.stagedReferenceIds],
+      },
+    };
     if (Buffer.byteLength(JSON.stringify(request), 'utf8') > MAX_HOSTED_WHOLE_REQUEST_BYTES) {
       throw new HostedCodexGatewayWorkflowError(
         'invalid_gateway_request',

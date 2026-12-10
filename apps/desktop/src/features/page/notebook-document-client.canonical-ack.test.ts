@@ -2,17 +2,13 @@
 import { Editor, type JSONContent } from '@tiptap/core';
 import { afterEach, expect, it, vi } from 'vitest';
 import { NativeNotebookDocumentClient } from './notebook-document-client';
-import {
-  NativeNotebookWorkingCopyOwner,
-  type NativeNotebookOptions,
-  type NativeNotebookSource,
-} from '../../main/notebook-document-owner';
+import { createNotebookPackageFixture } from '../../main/__tests__/notebook-package-fixture';
+import { contentFingerprint } from '../../shared/content-fingerprint';
 import { NotebookDocumentModel } from '../../shared/notebook-model/document';
 import { getNotebookBaseExtensions } from '../../shared/notebook-model/extensions/notebook-model-extensions';
 import { NotebookMentionNode } from '../../shared/notebook-model/extensions/notebook-mention-model';
 import { NotebookEmbedNode } from '../../shared/notebook-model/extensions/notebook-embed-model';
 import { canonicalNotebookJson } from '../../db/notebook-markdown-codec';
-import { contentFingerprint } from '../../shared/content-fingerprint';
 import type { NativeNotebookRequest } from '../../shared/notebook-document';
 
 const port = vi.hoisted(() => ({ execute: vi.fn() }));
@@ -22,10 +18,7 @@ vi.mock('./store', () => ({ usePageStore: { getState: () => ({ pages: {} }) } })
 afterEach(() => port.execute.mockReset());
 
 function deferred() {
-  let release!: () => void;
-  const promise = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const { promise, resolve: release } = Promise.withResolvers<void>();
   return { promise, release };
 }
 
@@ -57,17 +50,7 @@ async function fixture() {
     },
     'Notebook'
   ).content;
-  const makeSource = (value: JSONContent): NativeNotebookSource => ({
-    content: structuredClone(value),
-    title: 'Notebook',
-    fingerprint: contentFingerprint(canonicalNotebookJson(value)),
-    metadataRaw: '{}',
-    preservedPreamble: '',
-    preservedTitleProjection: { kind: 'missing-heading', source: '', lineEnding: '\n' },
-    sourceShape: 'v2-package',
-  });
-  let source = makeSource(content),
-    published = 0;
+  const storage = await createNotebookPackageFixture('notebook', 'Notebook', content);
   const canonical = (node: JSONContent): JSONContent =>
     node.type === 'mention' && node.attrs?.referenceUri === legacyUri
       ? {
@@ -82,38 +65,11 @@ async function fixture() {
       : node.content
         ? { ...node, content: node.content.map(canonical) }
         : node;
-  const options: NativeNotebookOptions = {
-    resolve: async () => ({
-      documentId: 'notebook',
-      path: '/registered/Notebook',
-      workspaceRoot: '/registered',
-      readOnly: false,
-      assertCurrent() {},
-    }),
-    load: async () => source,
-    publish: async (_scope, _source, value) => {
-      published++;
-      source = makeSource(value);
-      return { source };
-    },
-    prepareResourceReferences: async (_scope, value) => ({
-      content: canonical(value),
-      verify: async () => {},
-    }),
-    loadRecord: async () => undefined,
-    storeRecord: async () => {},
-    retainedDirty: async () => [],
-    normalizePath: (path) => path,
-    prepareInsertion: async () => {
-      throw new Error('Unused source insertion.');
-    },
-    search: async () => [],
-    list: async () => [],
-    create: async () => {
-      throw new Error('Unused notebook creation.');
-    },
-  };
-  const owner = new NativeNotebookWorkingCopyOwner(options);
+  storage.options.prepareResourceReferences = async (_scope, value) => ({
+    content: canonical(value),
+    verify: async () => {},
+  });
+  const { owner } = storage;
   const client = new NativeNotebookDocumentClient('notebook');
   const applied = deferred(),
     acknowledgment = deferred();
@@ -147,8 +103,8 @@ async function fixture() {
     applied,
     acknowledgment,
     detach,
-    persisted: () => source.content,
-    published: () => published,
+    persisted: async () => (await storage.load()).content,
+    published: () => storage.publishes,
     calls: () => calls,
   };
 }
@@ -176,7 +132,7 @@ it('queued editor input survives native reference canonicalization while an ackn
     });
     const saved = await f.client.command({ kind: 'save' });
     expect(saved.dirty).toBe(false);
-    expect(f.persisted()).toEqual(f.editor.getJSON());
+    expect(await f.persisted()).toEqual(f.editor.getJSON());
     expect(f.published()).toBe(1);
     const savedContent = structuredClone(saved.copy.content);
     const undone = await f.client.command({ kind: 'undo' });

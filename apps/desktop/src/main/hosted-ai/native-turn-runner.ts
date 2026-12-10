@@ -1,3 +1,4 @@
+import { serializeTurnRecord } from '../agent-session/turn-record-json';
 import { createHash, randomUUID } from 'node:crypto';
 import {
   HOSTED_CODEX_RESERVED_TOOLS,
@@ -9,8 +10,12 @@ import {
   hostedResponsesFunctionWireName,
   isHostedNativeToolName,
   type HostedResponsesTool,
-  type HostedStreamEvent,
 } from '@waypoint/hosted-ai-contract';
+import {
+  NativeRunnerStepError,
+  type ModelStepTransport,
+  type NativeRunnerStepEvent,
+} from './model-step-transport';
 
 import type { HostedCodexTurnResult } from '../../shared/hosted-codex-ipc';
 import type { DiscoveryRanker } from '../../shared/discovery-ranking';
@@ -36,11 +41,12 @@ import { createHostedToolDiscovery } from '../hosted-codex/hosted-tool-discovery
 import {
   HostedCodexStreamFailure,
   ResponsesStepFailure,
+  type HostedTurnFailure,
   type ResponsesRequestSizeTrace,
   type ResponsesTransportEventShape,
   type ResponsesTransportTrace,
   type ResponsesTransportValueShape,
-} from '../hosted-codex/responses-server';
+} from '../hosted-codex/hosted-transport-types';
 import { createRunBudget, type RunBudgetLimits } from '../hosted-codex/run-budget';
 import {
   dispatchToolCall,
@@ -59,7 +65,6 @@ import {
   type TurnCoordinator,
   type TurnOutcome,
 } from '../hosted-codex/turn-coordinator';
-import type { HostedTurnFailure } from '../hosted-codex/turn-loop';
 import { createRecordingTurn, recoverTurn } from '../hosted-codex/turn-recovery';
 
 export const DEFAULT_HOSTED_RUN_BUDGET: RunBudgetLimits = {
@@ -165,6 +170,9 @@ export interface HostedTurnRunnerResult {
   readonly text: string;
   readonly failure?: HostedTurnFailure;
   readonly errorCode?: Extract<HostedCodexTurnResult, { ok: false }>['code'];
+  readonly errorMessage?: string;
+  readonly httpStatusCode?: number | null;
+  readonly stepErrorCode?: string;
 }
 
 export interface HostedTurnRunnerOptions {
@@ -172,10 +180,16 @@ export interface HostedTurnRunnerOptions {
   readonly runId: string;
   readonly turnId: string;
   readonly store: AgentStateCapsuleStore;
-  readonly step: (request: HostedResponsesStepInput) => AsyncIterable<HostedStreamEvent>;
+  readonly transport?: ModelStepTransport;
+  readonly step?: (
+    request: HostedResponsesStepInput,
+    signal?: AbortSignal
+  ) => AsyncIterable<NativeRunnerStepEvent>;
   readonly developerInstructions?: string;
   readonly priorConversationContext?: string | null;
+  readonly attachmentProjection?: string | null;
   readonly allowEffects?: readonly ToolEffect[];
+  readonly omitToolNames?: readonly string[];
   readonly catalog?: HostedCodexToolCatalog;
   readonly limits?: RunBudgetLimits;
   readonly maxRequestBytes?: number;
@@ -240,15 +254,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-function stableJson(value: unknown): string {
-  if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'null';
-  if (Array.isArray(value)) return `[${value.map(stableJson).join(',')}]`;
-  const entries = Object.entries(value as Record<string, unknown>)
-    .filter(([, entry]) => entry !== undefined)
-    .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0));
-  return `{${entries.map(([key, entry]) => `${JSON.stringify(key)}:${stableJson(entry)}`).join(',')}}`;
-}
-
 function transportValueShape(value: unknown): ResponsesTransportValueShape {
   if (value === null) return { type: 'null' };
   if (typeof value === 'string') {
@@ -309,7 +314,7 @@ function resolveCanonicalToolName(tools: readonly HostedCodexTool[], incomingNam
 }
 
 function extractReasoningItemId(
-  metadata: Extract<HostedStreamEvent, { event: 'reasoning_delta' }>['providerMetadata']
+  metadata: Extract<NativeRunnerStepEvent, { event: 'reasoning_delta' }>['providerMetadata']
 ): string | null {
   if (!metadata) return null;
   if ('azure' in metadata && typeof metadata.azure.itemId === 'string') {
@@ -446,7 +451,8 @@ function parseRequestUserInputParams(
 
 function buildInitialInput(
   priorConversationContext: string | null | undefined,
-  userMessage: string
+  userMessage: string,
+  attachmentProjection?: string | null
 ): Array<Record<string, unknown>> {
   const items: Array<Record<string, unknown>> = [];
   const prior = priorConversationContext?.trim();
@@ -457,10 +463,12 @@ function buildInitialInput(
       content: [{ type: 'input_text', text: prior }],
     });
   }
+  const attachments = attachmentProjection?.trim();
+  const text = attachments ? `${userMessage}\n\n${attachments}` : userMessage;
   items.push({
     type: 'message',
     role: 'user',
-    content: [{ type: 'input_text', text: userMessage }],
+    content: [{ type: 'input_text', text }],
   });
   return items;
 }
@@ -504,12 +512,18 @@ export class HostedTurnRunner {
   #started = false;
 
   constructor(options: HostedTurnRunnerOptions) {
+    if (!options.transport && !options.step) {
+      throw new Error('HostedTurnRunner requires a transport or step implementation.');
+    }
     this.#options = options;
+    const omitNames = [
+      ...new Set([...HOSTED_CODEX_RESERVED_TOOLS, ...(options.omitToolNames ?? [])]),
+    ];
     this.catalog =
       options.catalog ??
       buildHostedCodexToolCatalog({
         allowEffects: options.allowEffects,
-        omitNames: HOSTED_CODEX_RESERVED_TOOLS,
+        omitNames,
       });
 
     if (
@@ -615,7 +629,11 @@ export class HostedTurnRunner {
     const isStopped = (): boolean =>
       this.turn.stopRequested || this.#abortController.signal.aborted;
     const discoverTools = createHostedToolDiscovery(this.catalog, this.#options.discoverRanker);
-    const inputItems = buildInitialInput(this.#options.priorConversationContext, options.message);
+    const inputItems = buildInitialInput(
+      this.#options.priorConversationContext,
+      options.message,
+      this.#options.attachmentProjection
+    );
     let accumulatedText = '';
 
     try {
@@ -665,6 +683,11 @@ export class HostedTurnRunner {
             text: accumulatedText,
             ...(stepResult.failure ? { failure: stepResult.failure } : {}),
             ...(stepResult.errorCode ? { errorCode: stepResult.errorCode } : {}),
+            ...(stepResult.errorMessage ? { errorMessage: stepResult.errorMessage } : {}),
+            ...(stepResult.httpStatusCode !== undefined
+              ? { httpStatusCode: stepResult.httpStatusCode }
+              : {}),
+            ...(stepResult.stepErrorCode ? { stepErrorCode: stepResult.stepErrorCode } : {}),
           };
         }
 
@@ -887,7 +910,7 @@ export class HostedTurnRunner {
   ): Promise<
     | {
         readonly kind: 'completed';
-        readonly finish: Extract<HostedStreamEvent, { event: 'finish' }>;
+        readonly finish: Extract<NativeRunnerStepEvent, { event: 'finish' }>;
         readonly outputItems: readonly Record<string, unknown>[];
         readonly calls: readonly CollectedStepCall[];
       }
@@ -897,6 +920,9 @@ export class HostedTurnRunner {
         readonly reason: string;
         readonly failure?: HostedTurnFailure;
         readonly errorCode?: Extract<HostedCodexTurnResult, { ok: false }>['code'];
+        readonly errorMessage?: string;
+        readonly httpStatusCode?: number | null;
+        readonly stepErrorCode?: string;
       }
   > {
     const responseSequence = this.#responseSequence++;
@@ -916,8 +942,8 @@ export class HostedTurnRunner {
     const outputItems: Record<string, unknown>[] = [];
     const calls: CollectedStepCall[] = [];
     let openMessageText = '';
-    let finishEvent: Extract<HostedStreamEvent, { event: 'finish' }> | null = null;
-    let errorEvent: Extract<HostedStreamEvent, { event: 'error' }> | null = null;
+    let finishEvent: Extract<NativeRunnerStepEvent, { event: 'finish' }> | null = null;
+    let errorEvent: Extract<NativeRunnerStepEvent, { event: 'error' }> | null = null;
 
     const flushOpenMessage = (): void => {
       if (openMessageText.length === 0) return;
@@ -947,12 +973,15 @@ export class HostedTurnRunner {
     };
 
     try {
-      for await (const event of this.#options.step(stepInput)) {
+      const stepStream = this.#options.transport
+        ? this.#options.transport.step(stepInput, this.#abortController.signal)
+        : this.#options.step!(stepInput, this.#abortController.signal);
+      for await (const event of stepStream) {
         gatewayEventTotal += 1;
         if (gatewayEvents.length < MAX_TRANSPORT_TRACE_EVENTS) {
           gatewayEvents.push(transportEventShape(event.event, event));
         }
-        digest.update(`${event.event}\n${stableJson(event)}\n`, 'utf8');
+        digest.update(`${event.event}\n${serializeTurnRecord(event)}\n`, 'utf8');
 
         if (terminal) {
           throw new NativeStreamContractError(
@@ -1109,7 +1138,15 @@ export class HostedTurnRunner {
       }
 
       if (errorEvent) {
-        return { kind: 'failed', reason: errorEvent.message };
+        return {
+          kind: 'failed',
+          reason: errorEvent.message,
+          errorMessage: errorEvent.message,
+          ...(errorEvent.httpStatusCode !== undefined
+            ? { httpStatusCode: errorEvent.httpStatusCode }
+            : {}),
+          ...(errorEvent.code ? { stepErrorCode: errorEvent.code } : {}),
+        };
       }
 
       assertReasoningSealed();
@@ -1137,6 +1174,23 @@ export class HostedTurnRunner {
           kind: 'failed',
           reason: cause.message,
           ...(continuityCode ? { errorCode: continuityCode } : {}),
+        };
+      }
+      if (cause instanceof NativeRunnerStepError) {
+        traceOutcome = 'step_error';
+        traceErrorCode = cause.code;
+        return {
+          kind: 'failed',
+          reason: cause.message,
+          errorCode:
+            cause.code === 'invalid_request'
+              ? 'invalid_request'
+              : cause.code === 'missing_api_key'
+                ? 'unauthorized'
+                : 'provider_stream_failed',
+          errorMessage: cause.message,
+          ...(cause.httpStatusCode !== null ? { httpStatusCode: cause.httpStatusCode } : {}),
+          stepErrorCode: cause.code,
         };
       }
       if (cause instanceof ResponsesStepFailure) {

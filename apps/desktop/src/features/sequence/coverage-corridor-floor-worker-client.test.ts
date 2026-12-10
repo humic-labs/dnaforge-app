@@ -1,6 +1,7 @@
 // @vitest-environment node
 
 import { describe, expect, it } from 'vitest';
+import { WorkerEventTarget } from '../../test/fixtures/worker-events';
 
 import type { Assembly } from '@waypoint/genome-renderer';
 
@@ -16,54 +17,14 @@ import type {
   PreparedCoverageCorridorFloor,
 } from './coverage-corridor-floor';
 
-class FakeWorker implements CoverageCorridorFloorWorkerLike {
+class FakeWorker extends WorkerEventTarget<CoverageCorridorFloorWorkerResponse> implements CoverageCorridorFloorWorkerLike {
   readonly requests: CoverageCorridorFloorWorkerRequest[] = [];
   readonly transfers: Transferable[][] = [];
   terminateCount = 0;
-  private readonly messageListeners = new Set<
-    (event: MessageEvent<CoverageCorridorFloorWorkerResponse>) => void
-  >();
-  private readonly failureListeners = new Map<
-    'error' | 'messageerror',
-    Set<(event: Event) => void>
-  >([
-    ['error', new Set()],
-    ['messageerror', new Set()],
-  ]);
 
   postMessage(message: CoverageCorridorFloorWorkerRequest, transfer: Transferable[] = []): void {
     this.requests.push(message);
     this.transfers.push(transfer);
-  }
-
-  addEventListener(
-    type: 'message' | 'error' | 'messageerror',
-    listener:
-      | ((event: MessageEvent<CoverageCorridorFloorWorkerResponse>) => void)
-      | ((event: Event) => void)
-  ): void {
-    if (type === 'message') {
-      this.messageListeners.add(
-        listener as (event: MessageEvent<CoverageCorridorFloorWorkerResponse>) => void
-      );
-      return;
-    }
-    this.failureListeners.get(type)?.add(listener as (event: Event) => void);
-  }
-
-  removeEventListener(
-    type: 'message' | 'error' | 'messageerror',
-    listener:
-      | ((event: MessageEvent<CoverageCorridorFloorWorkerResponse>) => void)
-      | ((event: Event) => void)
-  ): void {
-    if (type === 'message') {
-      this.messageListeners.delete(
-        listener as (event: MessageEvent<CoverageCorridorFloorWorkerResponse>) => void
-      );
-      return;
-    }
-    this.failureListeners.get(type)?.delete(listener as (event: Event) => void);
   }
 
   terminate(): void {
@@ -71,9 +32,7 @@ class FakeWorker implements CoverageCorridorFloorWorkerLike {
   }
 
   respond(response: CoverageCorridorFloorWorkerResponse): void {
-    for (const listener of this.messageListeners) {
-      listener({ data: response } as MessageEvent<CoverageCorridorFloorWorkerResponse>);
-    }
+    this.events.dispatchEvent(new MessageEvent('message', { data: response }));
   }
 }
 

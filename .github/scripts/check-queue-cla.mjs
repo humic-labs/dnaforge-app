@@ -11,10 +11,7 @@ import {
 } from './check-cla-sign-off.mjs';
 
 const SHA = /^[a-f0-9]{40}$/u;
-const contributionQueues = new Map([
-  ['refs/heads/dev', 'dev'],
-  ['refs/heads/main', 'main'],
-]);
+const contributionQueues = new Map([['refs/heads/dev', 'dev']]);
 
 export function queueContributionCommits(
   base,

@@ -1,12 +1,3 @@
-.hosted-app {
-  display: flex;
-  height: 100%;
-  min-width: 760px;
-  flex-direction: column;
-  background: hsl(var(--color-bg));
-  color: hsl(var(--color-fg));
-}
-
 .hosted-sync-status {
   position: fixed;
   bottom: 30px;
@@ -70,60 +61,6 @@
   margin-top: 16px;
 }
 
-.hosted-app button:not([data-ui-control]),
-.hosted-app a {
-  font: inherit;
-}
-
-.hosted-account,
-.hosted-sidebar-heading,
-.hosted-project,
-.hosted-tree-file {
-  display: flex;
-  align-items: center;
-}
-
-.hosted-runtime-badge {
-  border: 1px solid hsl(var(--color-accent) / 0.32);
-  border-radius: 999px;
-  padding: 2px 7px;
-  background: hsl(var(--color-accent-subtle));
-  color: hsl(var(--color-accent));
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.hosted-account {
-  gap: 14px;
-  color: hsl(var(--color-fg-muted));
-  font-size: 12px;
-}
-
-.hosted-embedded-account {
-  justify-content: flex-end;
-  padding: 8px 16px;
-  border-bottom: 1px solid hsl(var(--color-border));
-}
-
-.hosted-body {
-  display: flex;
-  min-height: 0;
-  flex: 1;
-}
-
-.hosted-sidebar-heading {
-  height: 38px;
-  justify-content: space-between;
-  padding: 0 10px 0 14px;
-  color: hsl(var(--color-fg-muted));
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
 .hosted-icon-button,
 .hosted-text-button,
 .hosted-project,
@@ -138,17 +75,6 @@
 .hosted-tree-file {
   border: 0;
   color: inherit;
-}
-
-.hosted-icon-button {
-  display: grid;
-  width: 26px;
-  height: 26px;
-  place-items: center;
-  border-radius: 6px;
-  background: transparent;
-  color: hsl(var(--color-fg-muted));
-  font-size: 18px;
 }
 
 .hosted-icon-button:hover,
@@ -275,119 +201,6 @@
 
 .hosted-share-message {
   color: hsl(var(--color-accent));
-}
-
-.hosted-project-list {
-  padding: 0 7px 8px;
-}
-
-.hosted-project {
-  width: 100%;
-  gap: 9px;
-  border-radius: 7px;
-  padding: 8px 9px;
-  background: transparent;
-  text-align: left;
-}
-
-.hosted-project:hover {
-  background: var(--interaction-hover);
-}
-
-.hosted-project-active {
-  background: hsl(var(--color-accent-subtle));
-  color: hsl(var(--color-fg));
-}
-
-.hosted-project-icon {
-  color: hsl(var(--color-accent));
-  font-size: 16px;
-}
-
-.hosted-project-copy {
-  display: flex;
-  min-width: 0;
-  flex: 1;
-  flex-direction: column;
-}
-
-.hosted-project-copy strong {
-  overflow: hidden;
-  font-size: 12px;
-  font-weight: 500;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.hosted-project-copy small,
-.hosted-sidebar-empty,
-.hosted-tree-empty {
-  color: hsl(var(--color-fg-subtle));
-  font-size: 10px;
-}
-
-.hosted-sidebar-empty {
-  padding: 12px;
-  line-height: 1.5;
-}
-
-.hosted-file-tree {
-  min-height: 0;
-  flex: 1;
-  border-top: 1px solid hsl(var(--color-border));
-  padding: 11px 7px;
-}
-
-.hosted-tree-label {
-  margin: 0 7px 7px;
-  color: hsl(var(--color-fg-subtle));
-  font-size: 9px;
-  font-weight: 600;
-  letter-spacing: 0.12em;
-}
-
-.hosted-tree-group + .hosted-tree-group {
-  margin-top: 8px;
-}
-
-.hosted-tree-folder {
-  overflow: hidden;
-  padding: 4px 8px;
-  color: hsl(var(--color-fg-subtle));
-  font-size: 10px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.hosted-tree-file {
-  width: 100%;
-  gap: 7px;
-  border-radius: 5px;
-  padding: 6px 8px 6px 15px;
-  background: transparent;
-  color: hsl(var(--color-fg-muted));
-  font-size: 11px;
-  text-align: left;
-}
-
-.hosted-tree-file-active {
-  background: hsl(var(--color-bg-muted));
-  color: hsl(var(--color-fg));
-}
-
-.hosted-tree-empty {
-  display: block;
-  padding: 5px 15px;
-}
-
-.hosted-workspace {
-  position: relative;
-  display: flex;
-  min-width: 0;
-  min-height: 0;
-  flex: 1;
-  flex-direction: column;
-  background: hsl(var(--color-bg));
 }
 
 .hosted-history-toggle {
@@ -645,13 +458,6 @@
   opacity: 0.45;
 }
 
-.hosted-editor {
-  min-height: 0;
-  flex: 1;
-  overflow: hidden;
-  background: hsl(var(--color-viewer-bg));
-}
-
 .hosted-status {
   position: absolute;
   right: 14px;
@@ -666,11 +472,6 @@
   color: hsl(var(--color-fg-muted));
   font-size: 11px;
   backdrop-filter: blur(9px);
-}
-
-.hosted-status-error {
-  border-color: hsl(var(--color-error) / 0.4);
-  color: hsl(var(--color-error));
 }
 
 .hosted-empty-workspace,
@@ -699,12 +500,6 @@
   color: hsl(var(--color-fg-muted));
   font-size: 12px;
   line-height: 1.6;
-}
-
-.hosted-empty-glyph {
-  color: hsl(var(--color-accent));
-  font-size: 38px;
-  line-height: 1;
 }
 
 .hosted-centered-state {

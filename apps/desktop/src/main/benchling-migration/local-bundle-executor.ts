@@ -1,3 +1,4 @@
+import { forEachAtFixedConcurrency } from '../../shared/bounded-concurrency';
 import { createHash } from 'node:crypto';
 import { basename, extname, resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
@@ -44,19 +45,30 @@ import {
   writeCollectionProjection,
   type CollectionProjectionLayout,
 } from './collection-projection-writer';
-import { ContentArchive, type LogicalContentManifestEntry } from './content-archive';
+import {
+  indexManifestAssociations,
+  ContentArchive,
+  type LogicalContentManifestEntry,
+} from './content-archive';
 import {
   buildMigrationDestinationIndexEntries,
   persistMigrationDestinationLinkIndex,
 } from './destination-index-writer';
 import { migrationEvidenceId } from './evidence-id';
-import { externalZipDecoderSource, verifyExternalZipSource } from './external-zip-source';
+import {
+  externalZipSourceManifest,
+  restoreExternalZipArtifact,
+  verifyExternalZipSource,
+} from './external-zip-source';
 import {
   decodeLocalBenchlingExportBundle,
   type LocalBenchlingExportCapture,
   type PreparedLocalBenchlingExportZip,
 } from './local-export-decoder';
-import type { VerifiedLocalBenchlingExportArtifact } from './local-export-bundle';
+import {
+  restoreLocalExportArtifact,
+  type VerifiedLocalBenchlingExportArtifact,
+} from './local-export-bundle';
 import {
   inspectNativeExportArchive,
   persistNativeExportArchiveEntries,
@@ -846,63 +858,14 @@ function requireCurrentLocalRun(requestedRun: MigrationRun, store: MigrationStor
 
 function verifiedArtifactFromRun(run: MigrationRun): VerifiedLocalBenchlingExportArtifact {
   if (run.externalZipSource) {
-    const source = run.externalZipSource;
-    return {
-      schema: 'dnaforge.benchling.local-export-artifact.v1',
-      logicalFilename: source.displayName,
-      sha256: source.zipSha256,
-      sizeBytes: source.sizeBytes,
-      immutableLocalPath: source.originalPath,
-      format: 'zip',
-      resources: [],
-      nativeExportDecoderSource: externalZipDecoderSource(source),
-      archive: {
-        entryCount: run.externalZipEntries?.length ?? 0,
-        totalCompressedEntryBytes: source.sizeBytes,
-        totalUncompressedEntryBytes: (run.externalZipEntries ?? []).reduce(
-          (total, entry) => total + entry.sizeBytes,
-          0
-        ),
-      },
-    };
+    return restoreExternalZipArtifact(run.externalZipSource, run.externalZipEntries ?? []);
   }
   const artifact = run.localExportArtifact;
   if (!artifact) throw new Error('Local export artifact metadata is missing.');
-  const base = {
-    schema: artifact.schema,
-    logicalFilename: artifact.logicalFilename,
-    sha256: artifact.sha256,
-    sizeBytes: artifact.sizeBytes,
-    immutableLocalPath: artifact.immutableLocalPath,
-  } as const;
-  if (artifact.format === 'html') {
-    if (artifact.archive !== null) throw new Error('Local HTML artifact has ZIP metadata.');
-    return {
-      ...base,
-      format: 'html',
-      mediaType: 'text/html',
-      resources: artifact.resources.map((resource) => ({ ...resource })),
-      nativeExportDecoderSource: null,
-      archive: null,
-    };
+  if (artifact.format === 'html' && artifact.archive !== null) {
+    throw new Error('Local HTML artifact has ZIP metadata.');
   }
-  if (!artifact.archive || artifact.resources.length !== 0) {
-    throw new Error('Local ZIP artifact metadata is incomplete.');
-  }
-  return {
-    ...base,
-    format: 'zip',
-    resources: [],
-    nativeExportDecoderSource: {
-      kind: 'local_path',
-      logicalFilename: artifact.logicalFilename,
-      localPath: artifact.immutableLocalPath,
-      expectedSha256: artifact.sha256,
-      expectedSizeBytes: artifact.sizeBytes,
-      duplicateSupportEntryPolicy: 'identical_root_benchling_css',
-    },
-    archive: { ...artifact.archive },
-  };
+  return restoreLocalExportArtifact(artifact);
 }
 
 function artifactTime(run: MigrationRun): string {
@@ -1557,27 +1520,7 @@ export async function verifyLocalSnapshotArchiveIntegrity(
   try {
     if (externalZipSource) {
       await verifyExternalZipOnce(externalZipSource);
-      if (!externalZipEntries) {
-        throw new Error('External ZIP entry evidence is missing.');
-      }
-      const localPart = snapshot.parts.find(
-        (part) => part.kind === 'local_export' && part.sourceObjectId === null
-      );
-      if (!localPart) throw new Error('External ZIP snapshot part is missing.');
-      const objectIdByStableId = new Map(
-        sourceObjects.map((sourceObject) => [sourceObject.stableId, sourceObject.id] as const)
-      );
-      manifest = {
-        version: 1,
-        entries: externalZipEntries.map((entry) => ({
-          logicalFilename: basename(entry.entryPath),
-          sourceArchivePath: entry.entryPath,
-          sha256: entry.entrySha256.slice('sha256:'.length),
-          size: entry.sizeBytes,
-          archivePartId: localPart.id,
-          sourceObjectId: objectIdByStableId.get(entry.sourceObjectId) ?? null,
-        })),
-      };
+      manifest = externalZipSourceManifest(snapshot, externalZipEntries, () => sourceObjects);
     } else if (adoptedWorkspaceBaseline) {
       if (
         snapshot.initialSourceObjectIds.length !== 0 ||
@@ -1615,6 +1558,7 @@ export async function verifyLocalSnapshotArchiveIntegrity(
       message: 'The immutable local export manifest failed SHA-256 or size verification.',
     });
   }
+  const countPrimaryAssociations = indexManifestAssociations(manifest);
   for (const part of snapshot.parts) {
     const isExternalTopLevelPart = Boolean(
       externalZipSource &&
@@ -1627,14 +1571,7 @@ export async function verifyLocalSnapshotArchiveIntegrity(
       part.kind === 'supplemental_local_export'
         ? externalSupplementalBySha256.get(part.sha256)
         : undefined;
-    const primaryExactAssociations =
-      manifest?.entries.filter(
-        (entry) =>
-          entry.archivePartId === part.id &&
-          (entry.sourceObjectId ?? null) === part.sourceObjectId &&
-          entry.sha256 === part.sha256 &&
-          entry.size === part.sizeBytes
-      ) ?? [];
+    const primaryCount = countPrimaryAssociations(part);
     try {
       if (isExternalTopLevelPart) {
         if (!externalZipSource) {
@@ -1643,7 +1580,7 @@ export async function verifyLocalSnapshotArchiveIntegrity(
         await verifyExternalZipOnce(externalZipSource);
       } else if (externalSupplemental) {
         await verifyExternalZipOnce(externalSupplemental.source);
-      } else if (primaryExactAssociations.length !== 1) {
+      } else if (primaryCount !== 1) {
         await verifyBlobOnce(part.sha256, part.sizeBytes);
       }
       evidence.snapshotParts.push({
@@ -1663,7 +1600,7 @@ export async function verifyLocalSnapshotArchiveIntegrity(
     let associationManifest = manifest;
     let associationManifestId = snapshot.archiveManifestId;
     if (
-      primaryExactAssociations.length === 0 &&
+      primaryCount === 0 &&
       (part.kind === 'targeted_read' || part.kind === 'supplemental_local_export')
     ) {
       associationManifestId = migrationEvidenceId(
@@ -1692,15 +1629,11 @@ export async function verifyLocalSnapshotArchiveIntegrity(
         });
       }
     }
-    const exactAssociations =
-      associationManifest?.entries.filter(
-        (entry) =>
-          entry.archivePartId === part.id &&
-          (entry.sourceObjectId ?? null) === part.sourceObjectId &&
-          entry.sha256 === part.sha256 &&
-          entry.size === part.sizeBytes
-      ) ?? [];
-    if (!isExternalTopLevelPart && exactAssociations.length !== 1) {
+    const exactCount =
+      associationManifest === manifest
+        ? primaryCount
+        : indexManifestAssociations(associationManifest)(part);
+    if (!isExternalTopLevelPart && exactCount !== 1) {
       failures.push({
         evidenceId: `snapshot-part:${part.id}:manifest-association`,
         message: `Immutable local export part ${part.id} has no exact manifest association.`,
@@ -1749,23 +1682,6 @@ function externalSupplementalManifest(
         })),
     ],
   };
-}
-
-async function forEachAtFixedConcurrency<T>(
-  items: readonly T[],
-  concurrency: number,
-  worker: (item: T) => Promise<void>
-): Promise<void> {
-  let nextIndex = 0;
-  async function runWorker(): Promise<void> {
-    for (;;) {
-      const index = nextIndex;
-      nextIndex += 1;
-      if (index >= items.length) return;
-      await worker(items[index]);
-    }
-  }
-  await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, () => runWorker()));
 }
 
 type SupplementalRawReference = Readonly<{

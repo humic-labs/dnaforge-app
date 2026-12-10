@@ -758,11 +758,8 @@ describe('bounded browser blob preparation', () => {
   });
 
   it('prepares the complete future manifest only after its new immutable bytes are verified', async () => {
-    let release!: () => void;
     const { promise: reserved, resolve: entered } = Promise.withResolvers<void>();
-    const verified = new Promise<void>((resolve) => {
-      release = resolve;
-    });
+    const { promise: verified, resolve: release } = Promise.withResolvers<void>();
     const requests: string[] = [];
     vi.stubGlobal(
       'fetch',

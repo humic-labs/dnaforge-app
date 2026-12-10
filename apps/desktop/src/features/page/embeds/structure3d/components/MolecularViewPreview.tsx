@@ -91,6 +91,11 @@ function InteractiveInset({
     },
     [onReady]
   );
+  const { format: coordinateFormat, text: coordinateText } = view.coordinates;
+  const structureData = useMemo(
+    () => coordinateStructureData({ format: coordinateFormat, text: coordinateText }),
+    [coordinateFormat, coordinateText]
+  );
 
   return (
     <div
@@ -99,7 +104,7 @@ function InteractiveInset({
       className="absolute inset-0"
     >
       <LazyMolstarViewer
-        structureData={coordinateStructureData(view.coordinates)}
+        structureData={structureData}
         structureDataFormat={view.coordinates.format === 'pdb' ? 'pdb' : 'mmcif'}
         structureKeyOverride={`molecular-view:${referenceId}`}
         rendererHostId={rendererHostId}

@@ -1,8 +1,6 @@
-import { cleanup, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
 import { RegistryRecordValue } from './EntityMetadataFields';
-
-afterEach(cleanup);
 
 describe('public protein metadata values', () => {
   it('shows amino acids without exposing the storage object', () => {

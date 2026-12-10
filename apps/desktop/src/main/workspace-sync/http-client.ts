@@ -607,7 +607,7 @@ export function createWorkspaceSyncProjectsClient(
       const stagingRoot = await mkdtemp(join(tmpdir(), 'dnaforge-sync-base-paths-'));
       try {
         await materializeWorkspaceSyncBundleFiles(stagingRoot, bundle);
-        const conversion = await convertTreeToPlasmidPackages(stagingRoot);
+        const conversion = await convertTreeToPlasmidPackages(stagingRoot, { collectRequiredGitFiles: false });
         if (conversion.failures.length)
           throw invalidDesktopSyncResponse('The accepted sync version cannot be classified.');
         return validateWorkspaceSyncReplicaPaths([

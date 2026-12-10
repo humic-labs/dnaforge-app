@@ -1,7 +1,7 @@
-import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, readFileSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { temporaryDirectoryFixtureSync } from '../test/fixtures/temporary-directories';
 import { GenomeDataWorkerClient } from '@waypoint/genome-data';
 import type { GenomeDataWorkerLike } from '../../../../packages/core/genome-data/src/worker-client';
 import type { GenomeDataWorkerRequest } from '../../../../packages/core/genome-data/src/worker-protocol';
@@ -38,13 +38,9 @@ function transition(
   );
 }
 
-const roots: string[] = [];
-afterEach(() => {
-  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
-});
+const makeTemporaryDirectory = temporaryDirectoryFixtureSync();
 function journalFixture() {
-  const root = mkdtempSync(join(tmpdir(), 'dna4450-journal-'));
-  roots.push(root);
+  const root = makeTemporaryDirectory('dna4450-journal-');
   const repoPath = join(root, 'repo');
   const staging = join(root, `${replicaPullStagingPrefix('acceptance-workspace')}fixture`);
   mkdirSync(repoPath);

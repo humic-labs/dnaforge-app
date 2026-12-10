@@ -764,8 +764,7 @@ function ensureBundledGitRuntime({
   return provisioner;
 }
 
-async function readStartupAcknowledgement(targetPage, debugPort, timeoutMs = 700) {
-  if (!targetPage?.webSocketDebuggerUrl) return null;
+function rendererDebuggerUrl(targetPage, debugPort) {
   const url = new URL(targetPage.webSocketDebuggerUrl);
   if (
     url.protocol !== 'ws:' ||
@@ -773,59 +772,47 @@ async function readStartupAcknowledgement(targetPage, debugPort, timeoutMs = 700
     Number(url.port) !== debugPort
   )
     return null;
-  return new Promise((resolve) => {
-    let settled = false;
-    let socket;
-    const finish = (value) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      try {
-        socket?.close();
-      } catch {}
-      resolve(value);
-    };
-    const timer = setTimeout(() => finish(null), timeoutMs);
-    try {
-      socket = new WebSocket(url);
-    } catch {
-      finish(null);
-      return;
-    }
-    socket.addEventListener('error', () => finish(null));
-    socket.addEventListener('close', () => finish(null));
-    socket.addEventListener('open', () =>
-      socket.send(
-        JSON.stringify({
-          id: 1,
-          method: 'Runtime.evaluate',
-          params: {
-            expression: 'window.electronAPI?.startup?.getState?.() ?? null',
-            awaitPromise: true,
-            returnByValue: true,
-          },
-        })
-      )
+  return url;
+}
+
+async function readStartupAcknowledgement(
+  targetPage,
+  debugPort,
+  timeoutMs = 700,
+  { includeTitle = false } = {}
+) {
+  if (!targetPage?.webSocketDebuggerUrl) return null;
+  const url = rendererDebuggerUrl(targetPage, debugPort);
+  if (!url) return null;
+  const expression = includeTitle
+    ? 'Promise.resolve(window.electronAPI?.startup?.getState?.()).then((state) => JSON.stringify({ state: state ?? null, title: document.title }))'
+    : 'window.electronAPI?.startup?.getState?.() ?? null';
+  try {
+    const reply = await requestRenderer(
+      url,
+      'Runtime.evaluate',
+      { expression, awaitPromise: true, returnByValue: true },
+      timeoutMs,
+      true
     );
-    socket.addEventListener('message', (event) => {
-      try {
-        const message = JSON.parse(String(event.data));
-        if (message.id === 1) finish(message.result?.result?.value ?? null);
-      } catch {
-        finish(null);
-      }
-    });
-  });
+    const value = reply?.result?.result?.value;
+    if (includeTitle) return value ? JSON.parse(value) : null;
+    return value ?? null;
+  } catch {
+    return null;
+  }
 }
 
 async function rendererCommand(targetPage, debugPort, method, params = {}, timeoutMs = 1000) {
-  const url = new URL(targetPage.webSocketDebuggerUrl);
-  if (
-    url.protocol !== 'ws:' ||
-    !['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname) ||
-    Number(url.port) !== debugPort
-  )
-    throw new Error('Renderer debugger identity differs');
+  const url = rendererDebuggerUrl(targetPage, debugPort);
+  if (!url) throw new Error('Renderer debugger identity differs');
+  const message = await requestRenderer(url, method, params, timeoutMs, false);
+  if (message.error || message.result?.exceptionDetails)
+    throw new Error('Renderer debugger command failed');
+  return message.result;
+}
+
+function requestRenderer(url, method, params, timeoutMs, finishOnClose) {
   return new Promise((resolve, reject) => {
     let socket;
     let settled = false;
@@ -833,7 +820,9 @@ async function rendererCommand(targetPage, debugPort, method, params = {}, timeo
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      socket?.close();
+      try {
+        socket?.close();
+      } catch {}
       if (error) reject(error);
       else resolve(value);
     };
@@ -842,16 +831,14 @@ async function rendererCommand(targetPage, debugPort, method, params = {}, timeo
       timeoutMs
     );
     try {
-      socket = new WebSocket(url);
+      socket = new WebSocket(url.href);
+      if (finishOnClose) socket.addEventListener('close', () => finish(null, null));
       socket.addEventListener('error', () => finish(new Error('Renderer debugger disconnected')));
       socket.addEventListener('open', () => socket.send(JSON.stringify({ id: 1, method, params })));
       socket.addEventListener('message', (event) => {
         try {
           const message = JSON.parse(String(event.data));
-          if (message.id !== 1) return;
-          if (message.error || message.result?.exceptionDetails)
-            finish(new Error('Renderer debugger command failed'));
-          else finish(null, message.result);
+          if (message.id === 1) finish(null, message);
         } catch (error) {
           finish(error);
         }

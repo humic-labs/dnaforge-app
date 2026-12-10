@@ -1,6 +1,7 @@
 import { isUnknownRecord as isRecord } from '../shared/unknown-record';
 import type { WorkspaceSyncExcludedSummary as BundleExcludedSummary } from '@waypoint/share-bundle';
 
+import type { WorkspaceSyncExcludedFile } from '../shared/workspace-sync-selection';
 import type { WorkspaceSyncExcludedSummary as StatusExcludedSummary } from '../shared/cloud-sync-status';
 
 const STATUS_KEYS = [
@@ -16,7 +17,8 @@ export const UNKNOWN_WORKSPACE_SYNC_EXCLUSIONS: StatusExcludedSummary = {
 };
 
 export function toWorkspaceSyncStatusExcludedSummary(
-  summary: BundleExcludedSummary
+  summary: BundleExcludedSummary,
+  excludedFiles?: readonly WorkspaceSyncExcludedFile[]
 ): StatusExcludedSummary {
   return {
     unsupportedCount: summary.unsupported.count,
@@ -24,6 +26,9 @@ export function toWorkspaceSyncStatusExcludedSummary(
     referencePointerCount: summary['reference-pointer'].count,
     fileTooLargeCount: summary['file-too-large'].count,
     bundleTooLargeCount: summary['bundle-too-large'].count,
+    ...(excludedFiles && {
+      ignoredCount: excludedFiles.filter((file) => file.reason === 'project-ignore').length,
+    }),
   };
 }
 

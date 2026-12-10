@@ -34,6 +34,7 @@ export interface HostedCodexTurnStartRequest extends HostedCodexTurnIdentity {
   readonly workspaceOpen: boolean;
   readonly stagedReferenceIds: readonly string[];
   readonly permissions?: import('./agent-permissions').AgentPermissions;
+  readonly attachments?: readonly import('./agent-attachments').AgentAttachmentManifest[];
 }
 
 export interface HostedCodexGatewayProvenanceShape {

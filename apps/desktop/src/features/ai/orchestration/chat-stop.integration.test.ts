@@ -191,6 +191,7 @@ describe('useChatStore', () => {
         error: 'Stop requested.',
         durationMs: 1,
         stopState: 'stop_requested',
+        failure: { reason: 'stop_unconfirmed', stage: 'provider_stream' },
       });
 
       await act(async () => {
@@ -205,6 +206,7 @@ describe('useChatStore', () => {
       expect(db.commitChatTurnTerminalState).toHaveBeenCalledWith(
         expect.objectContaining({
           status: 'stopped',
+          terminal_reason: 'native:provider_stream:stop_unconfirmed',
           messages: expect.arrayContaining([
             expect.objectContaining({
               message: expect.objectContaining({

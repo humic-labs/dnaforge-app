@@ -462,6 +462,16 @@ describe('hosted memory db', () => {
     ]);
   });
 
+  it('validates workspace update columns before the first hosted row exists', async () => {
+    const db = createHostedMemoryDb();
+    await expect(db.execute('UPDATE workspaces SET name = repo_uuid')).resolves.toMatchObject({
+      changes: 0,
+    });
+    await expect(db.execute('UPDATE workspaces SET name = origin_path')).rejects.toBeInstanceOf(
+      HostedCapabilityError
+    );
+  });
+
   it('applies the shared automatic-title guard with the unlocked conversation default', async () => {
     const db = createHostedMemoryDb();
     await db.execute('INSERT INTO conversations (id, title, updated_at) VALUES (?, ?, ?)', [

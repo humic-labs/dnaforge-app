@@ -77,6 +77,7 @@ import { recoverInterruptedChatTurns } from './chat-turn-repository';
 import { createChatTurnLifecycle, type ChatTurnLifecycle } from './chat-turn-lifecycle';
 import { assembleTurnModelMessages } from './assemble-turn-context';
 import { executeCliTurn } from './execute-cli-turn';
+import { DirectApiTurnExecutionError, executeDirectApiTurn } from './execute-direct-api-turn';
 import { executeHostedCodexTurn } from './execute-hosted-codex-turn';
 import { executeHostedTurn, HostedStopTerminalError } from './execute-hosted-turn';
 import { CHAT_TURN_MATERIALIZED_EVENT } from '../../../shared/conversation-ledger-ipc';
@@ -174,9 +175,10 @@ function chatTurnErrorMessage(error: unknown): string {
   const directMessage = nestedErrorMessage(error);
   const detail = responseMessage || directMessage;
   if (statusCode !== null) {
-    return detail
-      ? `HTTP ${statusCode}: ${detail}`
-      : `HTTP ${statusCode}: Provider request failed.`;
+    if (!detail) return `HTTP ${statusCode}: Provider request failed.`;
+    return new RegExp(`^HTTP\\s+${statusCode}\\b`, 'i').test(detail)
+      ? detail
+      : `HTTP ${statusCode}: ${detail}`;
   }
   return detail || 'An error occurred';
 }
@@ -545,21 +547,23 @@ export async function runChatTurn(
 
       const shouldHydrateHistory = !createdNewConversation && !hasLoadedConversationHistory;
       let messages = existingConvState?.messages ?? [];
+      let turns = existingConvState?.turns ?? {};
       if (shouldHydrateHistory) {
         const persistedMessages = await getMessages(convId);
         const [attachmentMap, structuredOutputs] = await Promise.all([
           getMessageAttachmentsForMessages(persistedMessages.map((message) => message.id)),
           getStructuredOutputsForConversation(convId),
         ]);
+        turns = dbTurnsToSummaryMap(
+          await recoverInterruptedChatTurns(convId, await getChatTurns(convId))
+        );
         messages = attachPersistedChatMetadata(
           persistedMessages.map(dbMessageToChatMessage),
           attachmentMap,
-          structuredOutputs
+          structuredOutputs,
+          turns
         );
       }
-      const turns = shouldHydrateHistory
-        ? dbTurnsToSummaryMap(await recoverInterruptedChatTurns(convId, await getChatTurns(convId)))
-        : (existingConvState?.turns ?? {});
       const convState: ConversationState = {
         ...EMPTY_CONV_STATE,
         ...(existingConvState ?? {}),
@@ -982,6 +986,25 @@ export async function runChatTurn(
       return 'started';
     }
 
+    const directApiBridge =
+      typeof window === 'undefined' ? null : (window.electronAPI?.directApiTurn ?? null);
+    if (directApiBridge) {
+      await executeDirectApiTurn({
+        ...turnContext,
+        get,
+        bridge: directApiBridge,
+        provider,
+        modelName,
+        content,
+        expandedMessages,
+        currentUserMessageId: userMsg.id,
+        permissions: turnPermissions,
+        attachments: userMsg.attachments,
+      });
+      controller = null;
+      return 'started';
+    }
+
     await executeHostedTurn({
       ...turnContext,
       get,
@@ -1051,7 +1074,9 @@ export async function runChatTurn(
           ? `hosted:${err.code}`
           : untypedHostedFailure
             ? 'hosted:turn_failed'
-            : errorMessage,
+            : err instanceof DirectApiTurnExecutionError && err.code === 'missing_api_key'
+              ? 'missing_api_key'
+              : errorMessage,
         errorMessage
       );
       setConversationState(set, convId, () => ({

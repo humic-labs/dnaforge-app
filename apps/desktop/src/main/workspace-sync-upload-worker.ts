@@ -12,7 +12,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { join } from 'node:path';
 
 import type Database from 'better-sqlite3';
-import { forEachSyncFileBounded } from './workspace-sync-transfer-pool';
+import { forEachFileBounded } from './bounded-file-transfers';
 import { recordWorkspaceSyncReplicaFiles } from './workspace-sync-replica-files';
 import {
   DESKTOP_SYNC_BUNDLE_JSON_MAX_BYTES,
@@ -67,7 +67,7 @@ import {
   type WorkspaceSyncUploadSnapshot,
 } from './workspace-sync-snapshotter';
 import { serializeWorkspaceSyncExcludedSummary } from './workspace-sync-exclusions';
-import { prepareWorkspaceSyncProjection } from './workspace-sync-projection';
+
 import {
   assertScientificCloudTransferSupported,
   hasScientificCloudHistoryBinding,
@@ -967,11 +967,11 @@ export class WorkspaceSyncUploadWorker {
           runDatabase: (operation) => operation(),
         });
 
-        prepareWorkspaceSyncProjection(this.db, {
-          workspaceId: binding.workspace_id,
-          workspaceRoot: binding.workspace_path,
-          scientificHistoryFormat: this.scientificHistoryFormat(binding.workspace_id),
-        });
+        assertScientificCloudTransferSupported(
+          this.db,
+          binding.workspace_id,
+          this.scientificHistoryFormat(binding.workspace_id)
+        );
       } finally {
         releaseDatabaseFence();
       }
@@ -1765,7 +1765,7 @@ export function createWorkspaceSyncUploadClient(
           );
         };
 
-        await forEachSyncFileBounded(unique, signal, async (file, requestSignal) => {
+        await forEachFileBounded(unique, signal, async (file, requestSignal) => {
           let reserved = await reserve(file, requestSignal);
           if (reserved.status === 'ready') {
             assertReadyBlob(reserved, file);
@@ -1817,7 +1817,7 @@ export function createWorkspaceSyncUploadClient(
             });
           await delay(pollMs, undefined, { signal });
           const next: typeof unique = [];
-          await forEachSyncFileBounded(waiting, signal, async (file, requestSignal) => {
+          await forEachFileBounded(waiting, signal, async (file, requestSignal) => {
             const reserved = await reserve(file, requestSignal);
             if (reserved.status !== 'ready' && reserved.status !== 'verifying')
               throw new Error('Uploaded file failed integrity verification.');

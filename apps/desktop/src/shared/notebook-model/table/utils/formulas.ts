@@ -611,15 +611,24 @@ export function isFormula(value: string): boolean {
 
 function formulaRevision(cells: Cell[][]) {
   const memo = new Map<string, FormulaOutcome>();
-  const active = new Set<string>();
-  const activePath: string[] = [];
-  const cyclic = new Set<string>();
+  const positions = new Map<string, number>();
+  const stack: {
+    key: string;
+    formula: string;
+    ranges: Map<string, RangeProgress>;
+    cyclic: boolean;
+  }[] = [];
   let remainingWork = MAX_FORMULA_REVISION_WORK;
   const spend = (amount: number) => {
     remainingWork -= amount;
     if (remainingWork < 0) failFormula('#ERROR');
   };
   const keyOf = (row: number, col: number) => `${row}:${col}`;
+  const push = (formula: string, row: number, col: number) => {
+    const key = keyOf(row, col);
+    positions.set(key, stack.length);
+    stack.push({ key, formula, ranges: new Map(), cyclic: false });
+  };
   const resolvedValue = (outcome: FormulaOutcome): FormulaValue => {
     const value = checkedValue(outcome);
     spend(typeof value === 'string' && value.length > 64 ? value.length : 1);
@@ -631,8 +640,9 @@ function formulaRevision(cells: Cell[][]) {
     const cell = cells[row]?.[col];
     if (!cell) return failFormula('#REF');
     const key = keyOf(row, col);
-    if (active.has(key)) {
-      for (const member of activePath.slice(activePath.indexOf(key))) cyclic.add(member);
+    const position = positions.get(key);
+    if (position !== undefined) {
+      for (let i = position; i < stack.length; i++) stack[i].cyclic = true;
       return failFormula('#REF');
     }
     const saved = readSavedFormulaResult(cell);
@@ -642,10 +652,8 @@ function formulaRevision(cells: Cell[][]) {
     throw new PendingFormulaCell(row, col);
   };
 
-  const evaluate = (formula: string, row: number, col: number): FormulaValue => {
-    const stack = [{ formula, row, col, ranges: new Map<string, RangeProgress>() }];
-    active.add(keyOf(row, col));
-    activePath.push(keyOf(row, col));
+  const evaluate = (formula: string, row: number, col: number): FormulaOutcome => {
+    push(formula, row, col);
     while (stack.length > 0) {
       const frame = stack[stack.length - 1];
       try {
@@ -656,28 +664,17 @@ function formulaRevision(cells: Cell[][]) {
           ranges: frame.ranges,
           spend,
         });
-        const value = cyclic.has(keyOf(frame.row, frame.col))
-          ? new FormulaEvaluationError('#REF')
-          : evaluated;
-        memo.set(keyOf(frame.row, frame.col), value);
-        active.delete(keyOf(frame.row, frame.col));
-        activePath.pop();
+        const value = frame.cyclic ? new FormulaEvaluationError('#REF') : evaluated;
+        memo.set(frame.key, value);
+        positions.delete(frame.key);
         stack.pop();
-        if (stack.length === 0)
-          return value instanceof FormulaEvaluationError ? value.value : value;
+        if (stack.length === 0) return value;
       } catch (error) {
         if (!(error instanceof PendingFormulaCell)) throw error;
-        active.add(keyOf(error.row, error.col));
-        activePath.push(keyOf(error.row, error.col));
-        stack.push({
-          formula: cells[error.row][error.col].value,
-          row: error.row,
-          col: error.col,
-          ranges: new Map<string, RangeProgress>(),
-        });
+        push(cells[error.row][error.col].value, error.row, error.col);
       }
     }
-    return '#ERROR';
+    return new FormulaEvaluationError('#ERROR');
   };
 
   return {
@@ -687,16 +684,6 @@ function formulaRevision(cells: Cell[][]) {
         return read(row, col);
       } catch (error) {
         if (error instanceof FormulaEvaluationError) return error;
-        if (!(error instanceof PendingFormulaCell)) throw error;
-        evaluate(cells[row][col].value, row, col);
-        return memo.get(keyOf(row, col)) ?? new FormulaEvaluationError('#ERROR');
-      }
-    },
-    resolve(row: number, col: number): FormulaValue {
-      try {
-        return read(row, col);
-      } catch (error) {
-        if (error instanceof FormulaEvaluationError) return error.value;
         if (!(error instanceof PendingFormulaCell)) throw error;
         return evaluate(cells[row][col].value, row, col);
       }
@@ -710,7 +697,8 @@ export function evaluateFormula(
   currentRow: number,
   currentCol: number
 ): string | number {
-  return formulaRevision(cells).evaluate(formula, currentRow, currentCol);
+  const result = formulaRevision(cells).evaluate(formula, currentRow, currentCol);
+  return result instanceof FormulaEvaluationError ? result.value : result;
 }
 
 function evaluateFormulaInContext(formula: string, ctx: FormulaContext): FormulaOutcome {

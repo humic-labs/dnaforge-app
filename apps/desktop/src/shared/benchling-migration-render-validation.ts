@@ -3,10 +3,6 @@ import { LIMS_ENTITY_KINDS, type LimsRegisterEntityInput } from '@waypoint/scien
 import { isPortableEntitySchemaRevisionSnapshot } from '@waypoint/scientific-artifacts/shared/entity-schema';
 
 export const BENCHLING_MIGRATION_RENDER_VALIDATION_VERSION = 1 as const;
-export const BENCHLING_MIGRATION_RENDER_VALIDATION_REQUEST_CHANNEL =
-  'benchling-migration:render-validation-request';
-export const BENCHLING_MIGRATION_RENDER_VALIDATION_READY_CHANNEL =
-  'benchling-migration:render-validation-ready';
 export const BENCHLING_MIGRATION_RENDER_VALIDATION_MAX_ITEMS = 256;
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -61,18 +57,6 @@ export type MigrationRenderValidationResponse = {
   runId: string;
   checks: MigrationRenderValidationCheck[];
 };
-
-export type BenchlingMigrationRenderValidationResponseChannel =
-  `benchling-migration:render-validation-response:${string}`;
-
-export function migrationRenderValidationResponseChannel(
-  requestId: string
-): BenchlingMigrationRenderValidationResponseChannel {
-  if (!UUID_PATTERN.test(requestId)) {
-    throw new Error('Migration render-validation request ID must be a UUID.');
-  }
-  return `benchling-migration:render-validation-response:${requestId}`;
-}
 
 export function parseMigrationRenderValidationRequest(
   value: unknown

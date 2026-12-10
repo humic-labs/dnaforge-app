@@ -12,10 +12,13 @@ import {
   type NativeWorkspaceManifest,
   type NativeWorkspaceManifestEntity,
   type NativeWorkspaceManifestEntityV2,
-  type NativeWorkspaceManifestV2,
+  nativeWorkspaceEntityPrimaryFile,
 } from '../shared/native-workspace-manifest';
 import { isAbsolutePathLike } from '@waypoint/scientific-artifacts/shared/path-boundary';
-import type { NativeWorkspaceMaterializationPlan } from './native-workspace-materializer';
+import type {
+  NativeWorkspaceEntityInput,
+  NativeWorkspaceMaterializationPlan,
+} from './native-workspace-materializer';
 import { publishNativeCatalogBytes } from './native-catalog-publication';
 import {
   hasScientificSequenceField,
@@ -38,145 +41,84 @@ export function nativeWorkspaceManifestFromPlan(input: {
   plan: NativeWorkspaceMaterializationPlan;
   manifestVersion?: 1 | 2;
 }): NativeWorkspaceManifest {
-  if (input.manifestVersion === 2) return nativeWorkspaceManifestV2FromPlan(input);
   const limsByEntityRawId = new Map(
     (input.plan.limsEntities ?? []).map((entry) => [entry.entityRawId, entry.input])
   );
-  const entities: NativeWorkspaceManifestEntity[] = input.plan.entities.map((entity) => {
-    if (!entity.relativePath) {
-      throw new Error(`Native workspace entity ${entity.rawId} has no portable file path.`);
-    }
+  function portableFields(entity: NativeWorkspaceEntityInput, primaryPath: string | null) {
     const lims = limsByEntityRawId.get(entity.rawId);
     const sourceIdentities = entity.sourceIdentities ?? [];
+    return {
+      ...(entity.metadata ? { metadata: entity.metadata } : {}),
+      ...(lims
+        ? {
+            lims: {
+              kind: lims.kind,
+              name: lims.name,
+              fields: portableLimsFields(
+                nativeFileSequenceFields({
+                  fields: lims.fields,
+                  kind: lims.kind,
+                  documentId: entity.rawId,
+                }),
+                input.workspacePath,
+                primaryPath,
+                lims.schemaSnapshot
+              ),
+              ...(lims.schemaRevisionId ? { schemaRevisionId: lims.schemaRevisionId } : {}),
+              ...(lims.schemaSnapshot ? { schemaSnapshot: lims.schemaSnapshot } : {}),
+              ...(lims.registrationStatus ? { registrationStatus: lims.registrationStatus } : {}),
+              ...(lims.domainStatus !== undefined ? { domainStatus: lims.domainStatus } : {}),
+              ...(lims.createdAt !== undefined ? { createdAt: lims.createdAt } : {}),
+            },
+          }
+        : {}),
+      ...(sourceIdentities.length > 0 ? { sourceIdentities } : {}),
+    };
+  }
+
+  const projectV1 = (entity: NativeWorkspaceEntityInput): NativeWorkspaceManifestEntity => {
+    if (!entity.relativePath)
+      throw new Error(`Native workspace entity ${entity.rawId} has no portable file path.`);
     return {
       id: entity.rawId,
       type: entity.type,
       name: entity.name,
       path: entity.relativePath,
       fileKind: entity.fileKind ?? 'file',
-      ...(entity.metadata ? { metadata: entity.metadata } : {}),
-      ...(lims
-        ? {
-            lims: {
-              kind: lims.kind,
-              name: lims.name,
-              fields: portableLimsFields(
-                nativeFileSequenceFields({
-                  fields: lims.fields,
-                  kind: lims.kind,
-                  documentId: entity.rawId,
-                }),
-                input.workspacePath,
-                entity.relativePath,
-                lims.schemaSnapshot
-              ),
-              ...(lims.schemaRevisionId ? { schemaRevisionId: lims.schemaRevisionId } : {}),
-              ...(lims.schemaSnapshot ? { schemaSnapshot: lims.schemaSnapshot } : {}),
-              ...(lims.registrationStatus ? { registrationStatus: lims.registrationStatus } : {}),
-              ...(lims.domainStatus !== undefined ? { domainStatus: lims.domainStatus } : {}),
-              ...(lims.createdAt !== undefined ? { createdAt: lims.createdAt } : {}),
-            },
-          }
-        : {}),
-      ...(sourceIdentities.length > 0 ? { sourceIdentities } : {}),
+      ...portableFields(entity, entity.relativePath),
     };
-  });
-  return {
-    schema: NATIVE_WORKSPACE_MANIFEST_SCHEMA,
-    entities,
-    links: input.plan.links.map((link) => ({
-      sourceId: link.sourceRawId,
-      relation: link.relation,
-      targetId: link.targetRawId,
-      ...(link.confidence ? { confidence: link.confidence } : {}),
-      ...(link.evidence ? { evidence: link.evidence } : {}),
-    })),
-    ...(input.plan.events.length > 0
-      ? {
-          events: input.plan.events.map((event) => ({
-            id: event.id,
-            entityId: event.entityRawId,
-            eventType: event.eventType,
-            actor: event.actor ?? 'system',
-            ...(event.summary !== undefined ? { summary: event.summary } : {}),
-            ...(event.payload !== undefined ? { payload: event.payload } : {}),
-            createdAt: event.createdAt,
-          })),
-        }
-      : {}),
-    ...((input.plan.limsLinks?.length ?? 0) > 0
-      ? {
-          limsLinks: input.plan.limsLinks?.map((link) => ({
-            id: link.id,
-            fromEntityId: link.fromEntityRawId,
-            toEntityId: link.toEntityRawId,
-            type: link.type,
-            ...(link.payload ? { payload: link.payload } : {}),
-          })),
-        }
-      : {}),
   };
-}
-
-function nativeWorkspaceManifestV2FromPlan(input: {
-  workspacePath: string;
-  plan: NativeWorkspaceMaterializationPlan;
-}): NativeWorkspaceManifestV2 {
-  const limsByEntityRawId = new Map(
-    (input.plan.limsEntities ?? []).map((entry) => [entry.entityRawId, entry.input])
-  );
-  const entities: NativeWorkspaceManifestEntityV2[] = input.plan.entities.map((entity) => {
-    if (!entity.placement) {
+  const projectV2 = (entity: NativeWorkspaceEntityInput): NativeWorkspaceManifestEntityV2 => {
+    if (!entity.placement)
       throw new Error(`Native workspace entity ${entity.rawId} has no v2 placement.`);
-    }
-    const sourceIdentities = entity.sourceIdentities ?? [];
-    const lims = limsByEntityRawId.get(entity.rawId);
-    const physicalPrimaryPath =
-      entity.placement.kind === 'file'
-        ? entity.placement.relativePath
-        : entity.placement.kind === 'package'
-          ? entity.placement.primaryRelativePath
-          : null;
-    const manifestEntity: NativeWorkspaceManifestEntityV2 = {
+    const located = {
       id: entity.rawId,
       type: entity.type,
       name: entity.name,
       placement: entity.placement,
-      ...(entity.metadata ? { metadata: entity.metadata } : {}),
-      ...(lims
-        ? {
-            lims: {
-              kind: lims.kind,
-              name: lims.name,
-              fields: portableLimsFields(
-                nativeFileSequenceFields({
-                  fields: lims.fields,
-                  kind: lims.kind,
-                  documentId: entity.rawId,
-                }),
-                input.workspacePath,
-                physicalPrimaryPath,
-                lims.schemaSnapshot
-              ),
-              ...(lims.schemaRevisionId ? { schemaRevisionId: lims.schemaRevisionId } : {}),
-              ...(lims.schemaSnapshot ? { schemaSnapshot: lims.schemaSnapshot } : {}),
-              ...(lims.registrationStatus ? { registrationStatus: lims.registrationStatus } : {}),
-              ...(lims.domainStatus !== undefined ? { domainStatus: lims.domainStatus } : {}),
-              ...(lims.createdAt !== undefined ? { createdAt: lims.createdAt } : {}),
-            },
-          }
-        : {}),
-      ...(sourceIdentities.length > 0 ? { sourceIdentities } : {}),
+    };
+    const manifestEntity = {
+      ...located,
+      ...portableFields(entity, nativeWorkspaceEntityPrimaryFile(located)),
       ...(entity.migrationSource ? { migrationSource: entity.migrationSource } : {}),
     };
-    if (containsAbsoluteFileSystemPath(manifestEntity)) {
+    if (containsAbsoluteFileSystemPath(manifestEntity))
       throw new Error('Native workspace v2 manifest cannot contain an external source path.');
-    }
     return manifestEntity;
-  });
+  };
+
+  const contents =
+    input.manifestVersion === 2
+      ? ({
+          schema: NATIVE_WORKSPACE_MANIFEST_V2_SCHEMA,
+          entities: input.plan.entities.map(projectV2),
+        } as const)
+      : ({
+          schema: NATIVE_WORKSPACE_MANIFEST_SCHEMA,
+          entities: input.plan.entities.map(projectV1),
+        } as const);
   return {
-    schema: NATIVE_WORKSPACE_MANIFEST_V2_SCHEMA,
-    entities,
+    ...contents,
     links: input.plan.links.map((link) => ({
       sourceId: link.sourceRawId,
       relation: link.relation,

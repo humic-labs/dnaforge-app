@@ -76,9 +76,6 @@ patchedDependencies:
   '@electron/asar@3.4.1':
     hash: ghz3nzxwk4b7gafbmmdbty4yga
     path: patches/@electron__asar@3.4.1.patch
-  '@openai/codex-sdk@0.144.5':
-    hash: dsjognbkpv6wkhakdo2eaypukm
-    path: patches/@openai__codex-sdk@0.144.5.patch
   '@posthog/cli@0.19.0':
     hash: fo5yb67iecgvnmufthkysrq57m
     path: patches/@posthog__cli@0.19.0.patch
@@ -212,7 +209,7 @@ importers:
         version: 24.1.3
       knip:
         specifier: ^5.82.1
-        version: 5.86.0(@emnapi/core@1.9.2)(@emnapi/runtime@1.9.2)(@types/node@24.12.0)(typescript@5.8.3)
+        version: 5.86.0(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.0)(@types/node@24.12.0)(typescript@5.8.3)
       lint-staged:
         specifier: ^15.5.2
         version: 15.5.2
@@ -327,9 +324,6 @@ importers:
       '@noble/hashes':
         specifier: 1.8.0
         version: 1.8.0
-      '@openai/codex-sdk':
-        specifier: ^0.144.5
-        version: 0.144.5(patch_hash=dsjognbkpv6wkhakdo2eaypukm)
       '@opendataloader/pdf':
         specifier: 2.5.1
         version: 2.5.1
@@ -387,9 +381,6 @@ importers:
       '@waypoint/api-client':
         specifier: workspace:*
         version: link:../../packages/core/api-client
-      '@waypoint/codex-app-server-contract':
-        specifier: workspace:*
-        version: link:../../packages/core/codex-app-server-contract
       '@waypoint/compute-endpoints':
         specifier: workspace:*
         version: link:../../packages/core/compute-endpoints
@@ -579,25 +570,6 @@ importers:
       zustand:
         specifier: ^5.0.9
         version: 5.0.11(@types/react@18.3.18)(immer@9.0.21)(react@18.3.1)(use-sync-external-store@1.6.0(react@18.3.1))
-    optionalDependencies:
-      '@openai/codex-app-server-darwin-arm64':
-        specifier: npm:@openai/codex@0.148.0-darwin-arm64
-        version: '@openai/codex@0.148.0-darwin-arm64'
-      '@openai/codex-app-server-darwin-x64':
-        specifier: npm:@openai/codex@0.148.0-darwin-x64
-        version: '@openai/codex@0.148.0-darwin-x64'
-      '@openai/codex-app-server-linux-arm64':
-        specifier: npm:@openai/codex@0.148.0-linux-arm64
-        version: '@openai/codex@0.148.0-linux-arm64'
-      '@openai/codex-app-server-linux-x64':
-        specifier: npm:@openai/codex@0.148.0-linux-x64
-        version: '@openai/codex@0.148.0-linux-x64'
-      '@openai/codex-app-server-win32-arm64':
-        specifier: npm:@openai/codex@0.148.0-win32-arm64
-        version: '@openai/codex@0.148.0-win32-arm64'
-      '@openai/codex-app-server-win32-x64':
-        specifier: npm:@openai/codex@0.148.0-win32-x64
-        version: '@openai/codex@0.148.0-win32-x64'
     devDependencies:
       '@electron/rebuild':
         specifier: ^4.2.1
@@ -683,6 +655,9 @@ importers:
       vitest:
         specifier: 3.2.6
         version: 3.2.6(@types/debug@4.1.12)(@types/node@24.12.0)(@vitest/ui@4.1.12)(jiti@1.21.7)(jsdom@24.1.3)(lightningcss@1.32.0)(msw@2.12.10(@types/node@24.12.0)(typescript@5.8.3))(terser@5.46.1)(yaml@2.9.0)
+      ws:
+        specifier: 8.21.0
+        version: 8.21.0
 
   packages/core/agent-tools:
     dependencies:
@@ -727,18 +702,6 @@ importers:
       vitest:
         specifier: 4.1.12
         version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@24.12.0)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(jsdom@29.0.1(@noble/hashes@2.4.0))(msw@2.12.10(@types/node@24.12.0)(typescript@5.8.3))(vite@7.3.7(@types/node@24.12.0)(jiti@2.6.1)(lightningcss@1.32.0)(terser@5.46.1)(yaml@2.9.0))
-
-  packages/core/codex-app-server-contract:
-    devDependencies:
-      '@types/node':
-        specifier: ^20.0.0
-        version: 20.19.37
-      typescript:
-        specifier: ^5.3.0
-        version: 5.8.3
-      vitest:
-        specifier: 4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@20.19.37)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(jsdom@29.0.1(@noble/hashes@2.4.0))(msw@2.12.10(@types/node@20.19.37)(typescript@5.8.3))(vite@7.3.7(@types/node@20.19.37)(jiti@2.6.1)(lightningcss@1.32.0)(terser@5.46.1)(yaml@2.9.0))
 
   packages/core/compute-endpoints:
     dependencies:
@@ -4225,87 +4188,6 @@ packages:
 
   '@open-draft/until@2.1.0':
     resolution: {integrity: sha512-U69T3ItWHvLwGg5eJ0n3I62nWuE6ilHlmz7zM0npLBRvPRd7e6NYmg54vvRtP5mZG7kZqZCFVdsTWo7BPtBujg==}
-
-  '@openai/codex-sdk@0.144.5':
-    resolution: {integrity: sha512-90wHPEGyk74On6gwQPNtw+wzuDJ2zYpiVADDxw43S1cWn3QbBh/21zFS2xlAWWCrdY0gE90yXfmmrzwdUDlBGw==}
-    engines: {node: '>=18'}
-
-  '@openai/codex@0.144.5':
-    resolution: {integrity: sha512-jjB+K+OMv572mKhS+2QuLxWXDJNdpwbPenf+V+8bdq7wg4Scqt3cn6WEekD8wPqDVZqck0HSX17K9rD9kbDJQA==}
-    engines: {node: '>=16'}
-    hasBin: true
-
-  '@openai/codex@0.144.5-darwin-arm64':
-    resolution: {integrity: sha512-zcT6NfBCqLFt+BReNSETTZW6v6PdbH0dzNtm9j7l7mDGqwPbKZDGJdnpkBao2389I0ZacyIKgSZoI0vez1d4Dw==}
-    engines: {node: '>=16'}
-    cpu: [arm64]
-    os: [darwin]
-
-  '@openai/codex@0.144.5-darwin-x64':
-    resolution: {integrity: sha512-//Mo0m1MwaoT6psu5xsmofXpKx4/0irIkeq10xJvk59+886EG355ibjA+ZmlRcKhE3bLjsKD7p81nTbAdRL/bw==}
-    engines: {node: '>=16'}
-    cpu: [x64]
-    os: [darwin]
-
-  '@openai/codex@0.144.5-linux-arm64':
-    resolution: {integrity: sha512-zAHggxVwR2TBxKmybXY7ZMiB0G8DMonY2YPdwNNjwXcf+LOIqNGgswwNCDMbP/HEe6r8j+R9ZX/yYoo8f+n/RQ==}
-    engines: {node: '>=16'}
-    cpu: [arm64]
-    os: [linux]
-
-  '@openai/codex@0.144.5-linux-x64':
-    resolution: {integrity: sha512-FalLJlBQGFdK8Gc3kj9sa/ekNdgkHhUawLaKkvy5CtB18JaP2YxtTP/Pe1pD2iBiq8mMUliRnafpF6AdBdQMbg==}
-    engines: {node: '>=16'}
-    cpu: [x64]
-    os: [linux]
-
-  '@openai/codex@0.144.5-win32-arm64':
-    resolution: {integrity: sha512-0Pj7iqjEOEvPQPO3kFfCy9vGX4BTu76ChFFZHr2eNNIfVc3FOENAv/X98u4L+iIUtDOK9DbqmfUudW3DPapshg==}
-    engines: {node: '>=16'}
-    cpu: [arm64]
-    os: [win32]
-
-  '@openai/codex@0.144.5-win32-x64':
-    resolution: {integrity: sha512-DnsSTlnnzleTxvLwIGnBitKInscxn2I7qASqosS8Fv+qysBygd+ZiBn/SQsRCgQ28PAlsNzmd3Gf3ZTecolAmg==}
-    engines: {node: '>=16'}
-    cpu: [x64]
-    os: [win32]
-
-  '@openai/codex@0.148.0-darwin-arm64':
-    resolution: {integrity: sha512-xgBPFiF1fHUlRS7HE6wGB56LjBJh16kGD7b4TTbwdVBZNB4QDkTok+vdkAGrfpVkfKcwGNhPSKDgCw+KMZOVug==}
-    engines: {node: '>=16'}
-    cpu: [arm64]
-    os: [darwin]
-
-  '@openai/codex@0.148.0-darwin-x64':
-    resolution: {integrity: sha512-qepQolhJutfOp+e9i7L3xsi8aoWeCUiiRq274WMWqRj50rKTrXxsuAgkAwDbqEfT3G5VynhYZuQvDsW37JgdNQ==}
-    engines: {node: '>=16'}
-    cpu: [x64]
-    os: [darwin]
-
-  '@openai/codex@0.148.0-linux-arm64':
-    resolution: {integrity: sha512-51DCd+izzk6n4mMh4w2utWj3lTLhSTnCOEJQfRh0LS9nBDkcYZcK3iSKOST6fByRIlLSXuLO33LlYYA1VPot6A==}
-    engines: {node: '>=16'}
-    cpu: [arm64]
-    os: [linux]
-
-  '@openai/codex@0.148.0-linux-x64':
-    resolution: {integrity: sha512-uDT9s7AfMr9xLuJX3ZLVWHgHkUpCnZ33CZjZEdVQhrYCIErkDHsCW5TG290nNjaKngK0WxGt5uCcxeUHv9MWWA==}
-    engines: {node: '>=16'}
-    cpu: [x64]
-    os: [linux]
-
-  '@openai/codex@0.148.0-win32-arm64':
-    resolution: {integrity: sha512-a8iOwLzs8UdnlWDHjgK3W/YSBBsUImG8X5XLBjengp3XGJRruhiIsQtUDUOYimCmotKPM4aX7Ub6zjl/KPxMQQ==}
-    engines: {node: '>=16'}
-    cpu: [arm64]
-    os: [win32]
-
-  '@openai/codex@0.148.0-win32-x64':
-    resolution: {integrity: sha512-/Jg8eYw0BqTGNUpnrzzWlK2kbu29NWg7t6pnUDEfxqpTUf+mK8r3okXQn60Zjbk9InYZ4d8SwSjrtOa+i5hSPw==}
-    engines: {node: '>=16'}
-    cpu: [x64]
-    os: [win32]
 
   '@opendataloader/pdf@2.5.1':
     resolution: {integrity: sha512-cHzgYfFWOZm7M9lulRlAX0J7qn8M7DD0BvCRPJQjriBGjxC++H2SnlHMXblqBKVi3zGTU23sBxKuOT9pv+nzDw==}
@@ -14859,55 +14741,6 @@ snapshots:
   '@open-draft/until@2.1.0':
     optional: true
 
-  '@openai/codex-sdk@0.144.5(patch_hash=dsjognbkpv6wkhakdo2eaypukm)':
-    dependencies:
-      '@openai/codex': 0.144.5
-
-  '@openai/codex@0.144.5':
-    optionalDependencies:
-      '@openai/codex-darwin-arm64': '@openai/codex@0.144.5-darwin-arm64'
-      '@openai/codex-darwin-x64': '@openai/codex@0.144.5-darwin-x64'
-      '@openai/codex-linux-arm64': '@openai/codex@0.144.5-linux-arm64'
-      '@openai/codex-linux-x64': '@openai/codex@0.144.5-linux-x64'
-      '@openai/codex-win32-arm64': '@openai/codex@0.144.5-win32-arm64'
-      '@openai/codex-win32-x64': '@openai/codex@0.144.5-win32-x64'
-
-  '@openai/codex@0.144.5-darwin-arm64':
-    optional: true
-
-  '@openai/codex@0.144.5-darwin-x64':
-    optional: true
-
-  '@openai/codex@0.144.5-linux-arm64':
-    optional: true
-
-  '@openai/codex@0.144.5-linux-x64':
-    optional: true
-
-  '@openai/codex@0.144.5-win32-arm64':
-    optional: true
-
-  '@openai/codex@0.144.5-win32-x64':
-    optional: true
-
-  '@openai/codex@0.148.0-darwin-arm64':
-    optional: true
-
-  '@openai/codex@0.148.0-darwin-x64':
-    optional: true
-
-  '@openai/codex@0.148.0-linux-arm64':
-    optional: true
-
-  '@openai/codex@0.148.0-linux-x64':
-    optional: true
-
-  '@openai/codex@0.148.0-win32-arm64':
-    optional: true
-
-  '@openai/codex@0.148.0-win32-x64':
-    optional: true
-
   '@opendataloader/pdf@2.5.1':
     dependencies:
       commander: 15.0.0
@@ -15304,9 +15137,9 @@ snapshots:
   '@oxc-resolver/binding-openharmony-arm64@11.21.2':
     optional: true
 
-  '@oxc-resolver/binding-wasm32-wasi@11.19.1(@emnapi/core@1.9.2)(@emnapi/runtime@1.9.2)':
+  '@oxc-resolver/binding-wasm32-wasi@11.19.1(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.0)':
     dependencies:
-      '@napi-rs/wasm-runtime': 1.2.5(@emnapi/core@1.9.2)(@emnapi/runtime@1.9.2)
+      '@napi-rs/wasm-runtime': 1.2.5(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.0)
     transitivePeerDependencies:
       - '@emnapi/core'
       - '@emnapi/runtime'
@@ -19915,7 +19748,7 @@ snapshots:
       - supports-color
     optional: true
 
-  knip@5.86.0(@emnapi/core@1.9.2)(@emnapi/runtime@1.9.2)(@types/node@24.12.0)(typescript@5.8.3):
+  knip@5.86.0(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.0)(@types/node@24.12.0)(typescript@5.8.3):
     dependencies:
       '@nodelib/fs.walk': 1.2.8
       '@types/node': 24.12.0
@@ -19923,7 +19756,7 @@ snapshots:
       formatly: 0.3.0
       jiti: 2.6.1
       minimist: 1.2.8
-      oxc-resolver: 11.19.1(@emnapi/core@1.9.2)(@emnapi/runtime@1.9.2)
+      oxc-resolver: 11.19.1(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.0)
       picocolors: 1.1.1
       picomatch: 4.0.4
       smol-toml: 1.9.0
@@ -21214,7 +21047,7 @@ snapshots:
       '@oxc-parser/binding-win32-ia32-msvc': 0.127.0
       '@oxc-parser/binding-win32-x64-msvc': 0.127.0
 
-  oxc-resolver@11.19.1(@emnapi/core@1.9.2)(@emnapi/runtime@1.9.2):
+  oxc-resolver@11.19.1(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.0):
     optionalDependencies:
       '@oxc-resolver/binding-android-arm-eabi': 11.19.1
       '@oxc-resolver/binding-android-arm64': 11.19.1
@@ -21232,7 +21065,7 @@ snapshots:
       '@oxc-resolver/binding-linux-x64-gnu': 11.19.1
       '@oxc-resolver/binding-linux-x64-musl': 11.19.1
       '@oxc-resolver/binding-openharmony-arm64': 11.19.1
-      '@oxc-resolver/binding-wasm32-wasi': 11.19.1(@emnapi/core@1.9.2)(@emnapi/runtime@1.9.2)
+      '@oxc-resolver/binding-wasm32-wasi': 11.19.1(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.0)
       '@oxc-resolver/binding-win32-arm64-msvc': 11.19.1
       '@oxc-resolver/binding-win32-ia32-msvc': 11.19.1
       '@oxc-resolver/binding-win32-x64-msvc': 11.19.1

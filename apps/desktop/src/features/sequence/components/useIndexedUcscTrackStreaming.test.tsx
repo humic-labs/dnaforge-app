@@ -2,7 +2,7 @@ import { act, renderHook } from '@testing-library/react';
 import { setImmediate as waitForImmediate } from 'node:timers/promises';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { quantitativeSourceBasesPerSpan, type Assembly } from '@waypoint/genome-renderer';
+import { buildAssembly, quantitativeSourceBasesPerSpan, type Assembly } from '@waypoint/genome-renderer';
 import type { Lane } from '../lane-contract-store';
 import { UCSC_TRACK_RECOVERING_STATUS } from '../ucsc-streaming-status';
 import { sameStreamingLanes, useIndexedUcscTrackStreaming } from './useIndexedUcscTrackStreaming';
@@ -54,25 +54,10 @@ vi.mock('../bbi-reader-runtime', () => ({
   }),
 }));
 
-const ASSEMBLY: Assembly = {
-  id: 'grch38',
-  displayName: 'GRCh38',
-  totalLengthBp: 200_000_000,
-  chromosomes: [
-    {
-      chromosome: { id: 'chr1', displayName: 'chr1', length: 100_000_000, cytobands: [] },
-      globalStartBp: 0,
-      globalEndBp: 100_000_000,
-      order: 0,
-    },
-    {
-      chromosome: { id: 'chr2', displayName: 'chr2', length: 100_000_000, cytobands: [] },
-      globalStartBp: 100_000_000,
-      globalEndBp: 200_000_000,
-      order: 1,
-    },
-  ],
-};
+const ASSEMBLY: Assembly = buildAssembly('grch38', 'GRCh38', [
+  { id: 'chr1', displayName: 'chr1', length: 100_000_000, cytobands: [] },
+  { id: 'chr2', displayName: 'chr2', length: 100_000_000, cytobands: [] },
+]);
 
 const LANE: Lane = {
   visible: true,

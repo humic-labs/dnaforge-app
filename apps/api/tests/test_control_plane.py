@@ -2,6 +2,8 @@
 
 import sqlite3
 
+import pytest
+
 from src.control_plane import (
     CURRENT_SCHEMA_VERSION,
     AgentActionAuditStore,
@@ -92,9 +94,8 @@ def test_control_plane_migrates_existing_agent_action_before_creating_job_index(
     store.close()
 
 
-def test_visible_agent_jobs_filter_before_limit_and_return_no_payloads(tmp_path):
-    store = ControlPlaneStore(tmp_path / "sidecar.sqlite3")
-    store.initialize()
+def test_visible_agent_jobs_filter_before_limit_and_return_no_payloads(open_control_store):
+    store = open_control_store("sidecar.sqlite3")
     store.ensure_agent_identity(
         "agent-visible",
         parent_human_identity_id="human-a",
@@ -202,12 +203,10 @@ def test_visible_agent_jobs_filter_before_limit_and_return_no_payloads(tmp_path)
     assert first[0]["agent_kind"] == "cli"
     assert "parameters_json" not in first[0]
     assert "result_json" not in first[0]
-    store.close()
 
 
-def test_control_plane_creates_phase1_tables(tmp_path):
-    store = ControlPlaneStore(tmp_path / "sidecar.sqlite3")
-    store.initialize()
+def test_control_plane_creates_phase1_tables(open_control_store):
+    store = open_control_store("sidecar.sqlite3")
     store.ensure_agent_identity("agent-1", scope=["debug.echo"])
     action_id = store.insert_agent_action(
         agent_identity_id="agent-1",
@@ -286,14 +285,12 @@ def test_control_plane_creates_phase1_tables(tmp_path):
     assert resource_link["relationship"] == "implements_workflow"
     assert resource_link["metadata_json"] == {"confidence": "high"}
     assert resource_links[0]["id"] == resource_link_id
-    store.close()
 
 
 def test_interrupted_action_reconciliation_does_not_overwrite_terminal_result(
-    tmp_path,
+    open_control_store,
 ):
-    store = ControlPlaneStore(tmp_path / "sidecar.sqlite3")
-    store.initialize()
+    store = open_control_store("sidecar.sqlite3")
     store.ensure_agent_identity("agent-1", scope=["debug.echo"])
     action_id = store.insert_agent_action(
         agent_identity_id="agent-1",
@@ -316,12 +313,10 @@ def test_interrupted_action_reconciliation_does_not_overwrite_terminal_result(
     assert reconciled["result_json"] == {"value": 1}
     assert reconciled["error_json"] is None
     assert reconciled["terminal_expires_at"] == 9_000_000_000.0
-    store.close()
 
 
-def test_recursive_parent_chain_query(tmp_path):
-    store = ControlPlaneStore(tmp_path / "sidecar.sqlite3")
-    store.initialize()
+def test_recursive_parent_chain_query(open_control_store):
+    store = open_control_store("sidecar.sqlite3")
     store.ensure_agent_identity("agent-1", scope=["debug.echo"])
     root = store.insert_agent_action(
         agent_identity_id="agent-1",
@@ -339,12 +334,10 @@ def test_recursive_parent_chain_query(tmp_path):
     chain = store.trace_action_chain(child)
 
     assert [row["id"] for row in chain] == [child, root]
-    store.close()
 
 
-def test_identity_scoped_resource_queries_filter_before_limit(tmp_path):
-    store = ControlPlaneStore(tmp_path / "sidecar.sqlite3")
-    store.initialize()
+def test_identity_scoped_resource_queries_filter_before_limit(open_control_store):
+    store = open_control_store("sidecar.sqlite3")
     for identity_id in ("owner", "foreign"):
         store.ensure_agent_identity(identity_id, scope=["read-workspace"])
 
@@ -411,12 +404,10 @@ def test_identity_scoped_resource_queries_filter_before_limit(tmp_path):
         row["id"]
         for row in store.list_agent_resource_links(limit=1, agent_identity_id="owner")
     ] == [owner_link]
-    store.close()
 
 
-def test_rollback_drops_phase1_tables(tmp_path):
-    store = ControlPlaneStore(tmp_path / "sidecar.sqlite3")
-    store.initialize()
+def test_rollback_drops_phase1_tables(open_control_store):
+    store = open_control_store("sidecar.sqlite3")
     store.rollback()
 
     try:
@@ -425,7 +416,6 @@ def test_rollback_drops_phase1_tables(tmp_path):
         assert "no such table" in str(exc)
     else:
         raise AssertionError("agent_action table should be dropped")
-    store.close()
 
 
 def test_uuid7_is_valid_uuid_string():
@@ -482,4 +472,80 @@ def test_control_plane_uses_numbered_user_version_migrations_and_drops_plugin_id
     created_row = store.get_agent_identity("test-created")
     assert created_row is not None
     assert created_row["origin"] == "dev-test"
+    store.close()
+
+
+@pytest.mark.parametrize(
+    ("legacy_version", "plugin_identity_present"), [(11, True), (12, False)]
+)
+def test_upgraded_audit_record_accepts_inserts_after_plugin_identity_removal(
+    tmp_path, legacy_version, plugin_identity_present
+):
+    database = tmp_path / "upgraded-audit.sqlite3"
+    store = ControlPlaneStore(database)
+    store.initialize()
+    store.ensure_agent_identity("legacy-agent", scope=["read-workspace"])
+    legacy_action = store.insert_agent_action(
+        agent_identity_id="legacy-agent", tool_name="debug.echo", parameters={}
+    )
+    legacy_audit = store.insert_audit_record(
+        action_id=legacy_action,
+        actor_kind="agent",
+        actor_identity="legacy-agent",
+        capability_check={"satisfied": True},
+    )
+    store.close()
+
+    connection = sqlite3.connect(database)
+    connection.executescript(f"""
+        CREATE TABLE plugin_identity (id TEXT PRIMARY KEY, name TEXT NOT NULL);
+        CREATE TABLE audit_record_legacy (
+          id                    TEXT PRIMARY KEY,
+          action_id             TEXT NOT NULL REFERENCES agent_action(id),
+          actor_kind            TEXT NOT NULL CHECK (actor_kind IN ('agent','renderer','plugin')),
+          actor_identity        TEXT NOT NULL,
+          actor_scope_json      TEXT NOT NULL,
+          before_state_json     TEXT,
+          after_state_json      TEXT,
+          side_effects_json     TEXT NOT NULL,
+          capability_check_json TEXT NOT NULL,
+          plugin_identity_id    TEXT REFERENCES plugin_identity(id),
+          recorded_at           TEXT NOT NULL
+        );
+        INSERT INTO audit_record_legacy SELECT * FROM audit_record;
+        DROP TABLE audit_record;
+        ALTER TABLE audit_record_legacy RENAME TO audit_record;
+        CREATE INDEX audit_record_action ON audit_record(action_id);
+        CREATE INDEX audit_record_recorded ON audit_record(recorded_at DESC);
+        {"" if plugin_identity_present else "DROP TABLE plugin_identity;"}
+        PRAGMA user_version = {legacy_version};
+        """)
+    connection.close()
+
+    store = ControlPlaneStore(database)
+    store.initialize()
+    assert store.schema_version() == CURRENT_SCHEMA_VERSION
+    references = {
+        row["table"]
+        for row in store._conn.execute(
+            "PRAGMA foreign_key_list(audit_record)"
+        ).fetchall()
+    }
+    assert references == {"agent_action"}
+    assert [
+        record["id"] for record in store.get_audit_records_for_action(legacy_action)
+    ] == [legacy_audit]
+
+    action = store.insert_agent_action(
+        agent_identity_id="legacy-agent", tool_name="debug.echo", parameters={}
+    )
+    audit_id = store.insert_audit_record(
+        action_id=action,
+        actor_kind="renderer",
+        actor_identity="renderer",
+        capability_check={"satisfied": True},
+    )
+    assert [record["id"] for record in store.get_audit_records_for_action(action)] == [
+        audit_id
+    ]
     store.close()

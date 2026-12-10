@@ -1,3 +1,4 @@
+import { tabularGrid, tabularGridRows } from '../shared/tabular-grid';
 import { createKeyedMutex } from './workspace-git/keyed-mutex';
 import { tableDataForPersistence } from '../shared/table-document-data';
 import { isForgePackageMetaPath } from '../shared/forge-package-path';
@@ -26,9 +27,11 @@ import {
   redoDepth,
   isolateHistory,
 } from '@codemirror/commands';
-import type { Cell, TableData } from '../shared/table-document-types';
+import type { TableData } from '../shared/table-document-types';
 import {
   createTableDataMemory,
+  recordTableEdit,
+  tableDataRecoveryRecord,
   tableDataModel,
   type TableDataMemory,
 } from '../shared/notebook-model/table/table-data-model';
@@ -65,7 +68,7 @@ export interface NativeFileDocumentRecord {
   tableData?: TableData;
   firstRowAsHeader?: boolean;
   headerRowValues?: string[];
-  tableHistory?: TableDataMemory;
+  tableHistory?: ReturnType<typeof tableDataRecoveryRecord>;
   richTableHistory?: { undo: TableData[]; redo: TableData[] };
   pendingIdentityRetirement?: { previousDocumentId: string; documentId: string };
 }
@@ -162,11 +165,6 @@ const nativeArtifacts =
   /\.(?:wpnote|wpdesign|primer|protein|dnaforge-protocol|dnaforge-protocol-run|molview|alignment|trackview)\.json$/i;
 const nativeFormats =
   /\.(?:gb|gbk|genbank|fa|fasta|fna|faa|dna|ipynb|forge|notebook|pdf|png|jpe?g|gif|webp|svg|xlsx?|xlsm|parquet|bam|cram|bai|crai|vcf|bcf|bigwig|bw|bigbed|bb|pdb|cif|mmcif|molview|zip|gz|tar|7z|sqlite|db)$/i;
-const cells = (rows: string[][]): Cell[][] =>
-  rows.map((row) =>
-    row.map((value) => ({ value, type: value.startsWith('=') ? 'formula' : 'text' }))
-  );
-
 export class NativeFileDocumentOwner {
   private readonly commitDraft = createKeyedMutex();
   private readonly generation = randomUUID();
@@ -382,9 +380,11 @@ export class NativeFileDocumentOwner {
         await this.commitDraft(document.documentId, async () => {
           const candidate = {
             ...document,
-            tableMemory: document.text
-              ? document.tableMemory
-              : structuredClone(document.tableMemory),
+            tableMemory: {
+              ...document.tableMemory,
+              undo: [...document.tableMemory.undo],
+              redo: [...document.tableMemory.redo],
+            },
             richTableHistory: {
               undo: [...document.richTableHistory.undo],
               redo: [...document.richTableHistory.redo],
@@ -867,14 +867,10 @@ export class NativeFileDocumentOwner {
         document.reason = parsed.error;
         document.readOnly = true;
       } else {
-        document.firstRowAsHeader = parsed.hasHeader;
-        document.headerRowValues = parsed.hasHeader ? [...parsed.sourceRows[0]] : [];
-        document.tableData = {
-          cells: cells(parsed.rows),
-          rows: parsed.rows.length,
-          cols: parsed.totalColumns,
-          columnLabels: document.firstRowAsHeader ? document.headerRowValues : undefined,
-        };
+        Object.assign(
+          document,
+          tabularGrid(parsed.sourceRows, parsed.totalColumns, parsed.hasHeader, 'native')
+        );
         document.persistedContent = this.content(document);
         if (parsed.truncated) {
           document.reason = 'Sliced or truncated table previews are read-only.';
@@ -914,8 +910,10 @@ export class NativeFileDocumentOwner {
         tablePackageHeadWithData(document.tablePackage, tableDataForPersistence(document.tableData))
       );
     if (document.type !== 'csv' && document.type !== 'tsv') return document.diskContent;
-    const rows = (document.tableData.cells ?? []).map((row) => row.map((cell) => cell.value));
-    if (document.firstRowAsHeader) rows.unshift(document.headerRowValues);
+    const rows = tabularGridRows(
+      document.tableData.cells ?? [],
+      document.firstRowAsHeader ? document.headerRowValues : undefined
+    );
     return serializeDelimitedRows(rows, document.type === 'tsv' ? '\t' : ',', document.diskContent);
   }
 
@@ -927,6 +925,7 @@ export class NativeFileDocumentOwner {
     return tableDataModel({
       data: document.tableData,
       memory: document.tableMemory,
+      trackHistory: document.type !== 'table',
       changed: () => {},
       onUpdateAttrs: (next) => {
         document.tableData = { ...document.tableData, ...next };
@@ -937,6 +936,11 @@ export class NativeFileDocumentOwner {
   }
 
   private change(document: WorkingCopy, operation: FileDocumentClientOperation): void {
+    if (operation.kind === 'table-view' && !document.text) {
+      document.tableMemory.sort = operation.sort;
+      document.tableMemory.filters = { ...operation.filters };
+      return;
+    }
     const before = this.content(document);
     if (operation.kind === 'restore-recovery') {
       if (!document.recovery || operation.recoveryId !== hash(JSON.stringify(document.recovery)))
@@ -964,14 +968,10 @@ export class NativeFileDocumentOwner {
           maxRows: MAX_TABLE_ROWS,
         });
         if (!parsed.ok) throw new Error(parsed.error);
-        document.firstRowAsHeader = parsed.hasHeader;
-        document.headerRowValues = parsed.hasHeader ? [...parsed.sourceRows[0]] : [];
-        document.tableData = {
-          cells: cells(parsed.rows),
-          rows: parsed.rows.length,
-          cols: parsed.totalColumns,
-          columnLabels: parsed.hasHeader ? document.headerRowValues : undefined,
-        };
+        Object.assign(
+          document,
+          tabularGrid(parsed.sourceRows, parsed.totalColumns, parsed.hasHeader, 'native')
+        );
         document.tableMemory = createTableDataMemory(document.tableData);
       }
       document.recovery = undefined;
@@ -1033,10 +1033,7 @@ export class NativeFileDocumentOwner {
       } else throw new Error('This file uses text edits.');
     } else {
       const model = this.model(document);
-      if (operation.kind === 'table-view') {
-        document.tableMemory.sort = operation.sort;
-        document.tableMemory.filters = { ...operation.filters };
-      } else if (operation.kind === 'replace-table') {
+      if (operation.kind === 'replace-table') {
         const next = operation.data;
         if (
           !Array.isArray(next.cells) ||
@@ -1046,7 +1043,7 @@ export class NativeFileDocumentOwner {
           )
         )
           throw new Error('Invalid table working copy.');
-        document.tableMemory.undoStackRef.current.push({
+        recordTableEdit(document.tableMemory, {
           cells: structuredClone(model.cells),
           layout: {
             columnLabels: [...model.columnLabels],
@@ -1055,9 +1052,6 @@ export class NativeFileDocumentOwner {
           },
           view: { sort: model.sort, filters: { ...model.filters } },
         });
-        if (document.tableMemory.undoStackRef.current.length > 50)
-          document.tableMemory.undoStackRef.current.shift();
-        document.tableMemory.redoStackRef.current = [];
         document.tableData = structuredClone(next);
         document.firstRowAsHeader = operation.firstRowAsHeader;
         document.headerRowValues = document.firstRowAsHeader ? [...(next.columnLabels ?? [])] : [];
@@ -1123,11 +1117,6 @@ export class NativeFileDocumentOwner {
       document.tableMemory.sort = view.sort;
       document.tableMemory.filters = view.filters;
     };
-    if (operation.kind === 'table-view') {
-      document.tableMemory.sort = operation.sort;
-      document.tableMemory.filters = { ...operation.filters };
-      return;
-    }
     const direction =
       operation.kind === 'undo' || operation.kind === 'redo'
         ? operation.kind
@@ -1265,10 +1254,20 @@ export class NativeFileDocumentOwner {
       document.tableData = structuredClone(record.tableData);
       document.firstRowAsHeader = Boolean(record.firstRowAsHeader);
       document.headerRowValues = [...(record.headerRowValues ?? [])];
-      document.tableMemory = record.tableHistory
-        ? structuredClone(record.tableHistory)
-        : createTableDataMemory(document.tableData);
-      document.tableMemory.pendingEvaluation.current = null;
+      document.tableMemory = createTableDataMemory(document.tableData);
+      if (record.tableHistory) {
+        const { sort, filters, cutRange, undoStackRef, redoStackRef } = record.tableHistory;
+        Object.assign(
+          document.tableMemory,
+          structuredClone({
+            sort,
+            filters,
+            cutRange,
+            undo: document.type === 'table' ? [] : undoStackRef.current,
+            redo: document.type === 'table' ? [] : redoStackRef.current,
+          })
+        );
+      }
     }
   }
 
@@ -1301,10 +1300,7 @@ export class NativeFileDocumentOwner {
               : {}),
             firstRowAsHeader: document.firstRowAsHeader,
             headerRowValues: [...document.headerRowValues],
-            tableHistory: {
-              ...structuredClone(document.tableMemory),
-              pendingEvaluation: { current: null },
-            },
+            tableHistory: tableDataRecoveryRecord(document.tableMemory),
           }),
     });
   }

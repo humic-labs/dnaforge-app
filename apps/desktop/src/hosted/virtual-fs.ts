@@ -73,6 +73,10 @@ export function createHostedVirtualFs(
   const stagedBases = new Map<string, string>();
   const inactivePeeks = new Map<string, Promise<WorkspaceSessionSnapshot>>();
   let flushTail: Promise<void> = Promise.resolve();
+  function atOrBelow(path: string, root: string): boolean {
+    return path === root || path.startsWith(`${root}/`);
+  }
+
   function writeKey(accountId: string, workspaceId: string, relativePath: string): string {
     return JSON.stringify([accountId, workspaceId, relativePath]);
   }
@@ -96,11 +100,6 @@ export function createHostedVirtualFs(
     if (entry) pendingFiles.set(key, entry);
   }
 
-  function stageDeletion(accountId: string, workspaceId: string, path: string) {
-    const key = writeKey(accountId, workspaceId, path);
-    replacePending(key, { accountId, workspaceId, path });
-  }
-
   function pendingFor(accountId: string, workspaceId?: string) {
     return [...pendingFiles.values()].some(
       (entry) =>
@@ -113,14 +112,26 @@ export function createHostedVirtualFs(
     const baseKey = writeKey(accountId, workspaceId, '');
     const base = stagedBases.get(baseKey);
     const saved = new Map<string, PendingFile | undefined>();
+    function rollback() {
+      for (const [key, previous] of saved) replacePending(key, previous);
+      if (base === undefined) stagedBases.delete(baseKey);
+      else stagedBases.set(baseKey, base);
+    }
     return {
-      remember(key: string) {
+      stage(path: string, content?: Pick<PendingWrite, 'bytes' | 'contentType' | 'resourceId'>) {
+        const key = writeKey(accountId, workspaceId, path);
         if (!saved.has(key)) saved.set(key, pendingFiles.get(key));
+        replacePending(key, { accountId, workspaceId, path, ...content });
       },
-      rollback() {
-        for (const [key, previous] of saved) replacePending(key, previous);
-        if (base === undefined) stagedBases.delete(baseKey);
-        else stagedBases.set(baseKey, base);
+      rollback,
+      async flush() {
+        if (hasOpenMutation(accountId)) return;
+        try {
+          await flushPending(accountId);
+        } catch (error) {
+          rollback();
+          throw error;
+        }
       },
     };
   }
@@ -325,8 +336,7 @@ export function createHostedVirtualFs(
     )
       return false;
     const files = await readableFiles(root.workspaceId);
-    const present = (path: string) =>
-      !path || files.some((file) => file.path === path || file.path.startsWith(`${path}/`));
+    const present = (path: string) => !path || files.some((file) => atOrBelow(file.path, path));
     return (
       present(root.relativePath) && (input.allowMissing === true || present(target.relativePath))
     );
@@ -516,9 +526,7 @@ export function createHostedVirtualFs(
     if (!parsed.workspaceId) return path === HOSTED_FS_ROOT;
     const files = await readableFiles(parsed.workspaceId);
     if (!parsed.relativePath) return true;
-    return files.some(
-      (file) => file.path === parsed.relativePath || file.path.startsWith(`${parsed.relativePath}/`)
-    );
+    return files.some((file) => atOrBelow(file.path, parsed.relativePath));
   }
 
   async function stat(path: string): Promise<FilesystemStat> {
@@ -544,7 +552,6 @@ export function createHostedVirtualFs(
   async function writeBytes(
     path: string,
     bytes: Uint8Array,
-    contentType?: string,
     resourceId?: string | null,
     expectedAccountId?: string
   ): Promise<void> {
@@ -570,10 +577,7 @@ export function createHostedVirtualFs(
       path: parsed.relativePath,
       bytes: immutableBytes,
       contentType:
-        contentType ??
-        pending?.contentType ??
-        committed?.contentType ??
-        contentTypeForPath(parsed.relativePath),
+        pending?.contentType ?? committed?.contentType ?? contentTypeForPath(parsed.relativePath),
       ...(resourceId !== undefined ? { resourceId } : {}),
     };
     if (batching) {
@@ -680,9 +684,7 @@ export function createHostedVirtualFs(
 
   async function removeFileAtomic(path: string): Promise<void> {
     return withAtomicFileMutation(path, async ({ relativePath, base }) => {
-      const sources = base.files.filter(
-        (file) => file.path === relativePath || file.path.startsWith(`${relativePath}/`)
-      );
+      const sources = base.files.filter((file) => atOrBelow(file.path, relativePath));
       if (sources.length === 0)
         throw new Error('The file changed before deletion. Reopen the project before deleting.');
       await controller.commit(
@@ -729,27 +731,28 @@ export function createHostedVirtualFs(
   async function relocate(oldPath: string, newPath: string, noClobber: boolean): Promise<void> {
     const from = parseHostedFsPath(oldPath);
     const to = parseHostedFsPath(newPath);
-    if (!from?.workspaceId || !from.relativePath || !to?.workspaceId || !to.relativePath) {
-      throw new HostedCapabilityError(`fs.rename:${oldPath}`);
-    }
-    if (from.workspaceId !== to.workspaceId) {
+    if (
+      !from?.workspaceId ||
+      !from.relativePath ||
+      from.workspaceId !== to?.workspaceId ||
+      !to.relativePath
+    ) {
       throw new HostedCapabilityError(`fs.rename:${oldPath}`);
     }
     if (from.relativePath === to.relativePath) return;
     if (to.relativePath.startsWith(`${from.relativePath}/`)) {
       throw new Error('MOVE_INVALID: a directory cannot be moved into itself.');
     }
+    const { workspaceId } = from;
     const accountId = await captureActor();
-    const files = await snapshotFiles(from.workspaceId, accountId);
+    const files = await snapshotFiles(workspaceId, accountId);
     assertActor(accountId);
-    const sources = files.filter(
-      (file) => file.path === from.relativePath || file.path.startsWith(`${from.relativePath}/`)
-    );
+    const sources = files.filter((file) => atOrBelow(file.path, from.relativePath));
     if (sources.length === 0) {
       throw new HostedCapabilityError(`fs.rename:${oldPath}`);
     }
     const destOccupied = files.some((file) => {
-      if (file.path === from.relativePath || file.path.startsWith(`${from.relativePath}/`)) {
+      if (atOrBelow(file.path, from.relativePath)) {
         return false;
       }
       if (file.path === to.relativePath) return noClobber;
@@ -759,50 +762,40 @@ export function createHostedVirtualFs(
       if (noClobber) throw new Error('MOVE_EXISTS: the destination already exists.');
       throw new HostedCapabilityError(`fs.rename:${newPath}`);
     }
-    const originalFiles = snapshotFingerprint(files);
+    const originalFiles = noClobber ? snapshotFingerprint(files) : undefined;
     const localLease = hasOpenMutation(accountId) ? undefined : Symbol();
     if (localLease) mutationLeases.set(localLease, { accountId });
-    const checkpoint = stagedCheckpoint(accountId, from.workspaceId);
+    const checkpoint = stagedCheckpoint(accountId, workspaceId);
     try {
-      const sourceBytes = new Map<string, Uint8Array>();
+      const sourceBytes = new Map<WorkspaceSessionFile, Uint8Array>();
       for (const source of sources) {
-        const pending = pendingWrite(writeKey(accountId, from.workspaceId, source.path));
+        const pending = pendingWrite(writeKey(accountId, workspaceId, source.path));
         sourceBytes.set(
-          source.path,
-          pending?.bytes ?? (await readFile(hostedAbsolutePath(from.workspaceId, source.path)))
+          source,
+          pending?.bytes ?? (await readFile(hostedAbsolutePath(workspaceId, source.path)))
         );
         assertActor(accountId);
       }
       if (
         noClobber &&
-        snapshotFingerprint(await snapshotFiles(from.workspaceId, accountId)) !== originalFiles
+        snapshotFingerprint(await snapshotFiles(workspaceId, accountId)) !== originalFiles
       ) {
         throw new Error('The project changed before the move. Retry with the current files.');
       }
-      for (const source of sources) {
-        const destRelative =
-          source.path === from.relativePath
-            ? to.relativePath
-            : `${to.relativePath}${source.path.slice(from.relativePath.length)}`;
-        assertActor(accountId);
-        const fromKey = writeKey(accountId, from.workspaceId, source.path);
-        const destKey = writeKey(accountId, from.workspaceId, destRelative);
-        checkpoint.remember(fromKey);
-        checkpoint.remember(destKey);
-        const pending = pendingWrite(fromKey);
-        const bytes = sourceBytes.get(source.path)!;
-        assertActor(accountId);
-        const contentType = pending?.contentType ?? source.contentType;
-        const resourceId = pending?.resourceId ?? source.resourceId;
-        stageBase(accountId, from.workspaceId);
-        stageDeletion(accountId, from.workspaceId, source.path);
-        await writeBytes(
-          hostedAbsolutePath(from.workspaceId, destRelative),
-          bytes,
-          contentType,
-          resourceId,
-          accountId
-        );
+      assertActor(accountId);
+      stageBase(accountId, workspaceId);
+      await ensureWorkspace(workspaceId, accountId);
+      assertActor(accountId);
+      const destination = to.relativePath.replace(/^\/+/u, '');
+      for (const [source, bytes] of sourceBytes) {
+        const pending = pendingWrite(writeKey(accountId, workspaceId, source.path));
+        const path = destination + source.path.slice(from.relativePath.length);
+        checkpoint.stage(source.path);
+        checkpoint.stage(path, {
+          bytes: bytes.slice(),
+          contentType: pending?.contentType ?? source.contentType,
+          resourceId: pending?.resourceId ?? source.resourceId,
+        });
       }
     } catch (error) {
       checkpoint.rollback();
@@ -810,14 +803,7 @@ export function createHostedVirtualFs(
     } finally {
       if (localLease) mutationLeases.delete(localLease);
     }
-    if (localLease && !hasOpenMutation(accountId)) {
-      try {
-        await flushPending(accountId);
-      } catch (error) {
-        checkpoint.rollback();
-        throw error;
-      }
-    }
+    await checkpoint.flush();
   }
 
   function flushPending(accountId: string): Promise<void> {
@@ -924,25 +910,12 @@ export function createHostedVirtualFs(
     const accountId = await captureActor();
     const files = await snapshotFiles(parsed.workspaceId, accountId);
     assertActor(accountId);
-    const sources = files.filter(
-      (file) => file.path === parsed.relativePath || file.path.startsWith(`${parsed.relativePath}/`)
-    );
+    const sources = files.filter((file) => atOrBelow(file.path, parsed.relativePath));
     if (sources.length === 0) return;
     const checkpoint = stagedCheckpoint(accountId, parsed.workspaceId);
     stageBase(accountId, parsed.workspaceId);
-    for (const source of sources) {
-      const key = writeKey(accountId, parsed.workspaceId, source.path);
-      checkpoint.remember(key);
-      stageDeletion(accountId, parsed.workspaceId, source.path);
-    }
-    if (!hasOpenMutation(accountId)) {
-      try {
-        await flushPending(accountId);
-      } catch (error) {
-        checkpoint.rollback();
-        throw error;
-      }
-    }
+    for (const source of sources) checkpoint.stage(source.path);
+    await checkpoint.flush();
   }
 
   async function publishSequenceMetadataRevision(
@@ -1214,7 +1187,7 @@ export function createHostedVirtualFs(
           base
         );
       } else {
-        await writeBytes(input.path, bytes, undefined, existing?.resourceId, actor);
+        await writeBytes(input.path, bytes, existing?.resourceId, actor);
       }
     }
 
@@ -1233,7 +1206,7 @@ export function createHostedVirtualFs(
         await snapshotFiles(parsed.workspaceId, accountId)
       );
     } else {
-      await writeBytes(input.path, bytes, undefined, undefined, accountId);
+      await writeBytes(input.path, bytes, undefined, accountId);
     }
     return { path: input.path, contentHash };
   }

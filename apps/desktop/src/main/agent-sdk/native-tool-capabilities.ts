@@ -194,8 +194,6 @@ export const HOSTED_CLAUDE_CAPABILITY_EXCEPTIONS: Readonly<
   WebSearch: HOSTED_WEB_SEARCH_EXCEPTION,
 };
 
-export const CODEX_SDK_VERSION = '0.144.5';
-
 interface ActiveCodexEffectPolicy {
   readonly status: 'active-effect';
 }

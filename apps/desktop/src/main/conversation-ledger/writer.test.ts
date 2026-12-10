@@ -1,25 +1,17 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
+import { temporaryDirectoryFixtureSync } from '../../test/fixtures/temporary-directories';
 import { CONVERSATION_LEDGER_SHADOW } from './constants';
 import { serializeLedgerPayload } from './serialize';
 import { ConversationLedgerWriter } from './writer';
 
-const roots: string[] = [];
-
 function tempRoot(): string {
-  const root = mkdtempSync(join(tmpdir(), 'conversation-ledger-'));
-  roots.push(root);
-  return root;
+  return makeTemporaryDirectory('conversation-ledger-');
 }
 
-afterEach(() => {
-  for (const root of roots.splice(0)) {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
+const makeTemporaryDirectory = temporaryDirectoryFixtureSync();
 
 describe('conversation ledger shadow contract', () => {
   it('keeps the temporary shadow banner and read-cutover exit criterion visible', () => {

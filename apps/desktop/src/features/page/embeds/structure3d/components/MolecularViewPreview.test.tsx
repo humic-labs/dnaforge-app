@@ -297,4 +297,26 @@ describe('interactive saved molecular preview', () => {
     const ids = new Set(mocks.viewer.mock.calls.map(([props]) => props.rendererHostId));
     expect(ids.size).toBe(2);
   });
+
+  it('keeps decoded bcif structureData referentially stable across inset rerenders', async () => {
+    const base64 = btoa('binary-cif-bytes');
+    const view: MolecularView = {
+      ...(await savedView()),
+      coordinates: {
+        format: 'bcif',
+        text: base64,
+        sha256: await coordinateDigest(base64),
+      },
+    };
+    const { rerender } = render(
+      <MolecularViewPreview view={view} referenceId="saved-bcif" activeSnapshotIndex={0} />
+    );
+    visibility(true);
+    await screen.findByRole('button', { name: 'Inspect mock camera' });
+    const firstStructureData = mocks.viewer.mock.calls[0]?.[0]?.structureData;
+    expect(firstStructureData).toBeInstanceOf(Uint8Array);
+
+    rerender(<MolecularViewPreview view={view} referenceId="saved-bcif" activeSnapshotIndex={1} />);
+    expect(mocks.viewer.mock.lastCall?.[0]?.structureData).toBe(firstStructureData);
+  });
 });

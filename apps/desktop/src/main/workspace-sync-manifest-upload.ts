@@ -1,10 +1,11 @@
+import { sha256File } from './content-hash';
 import { isUnknownRecord as isRecord } from '../shared/unknown-record';
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { mkdir, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { createKeyedMutex } from './workspace-git/keyed-mutex';
-import { forEachSyncFileBounded } from './workspace-sync-transfer-pool';
+import { forEachFileBounded } from './bounded-file-transfers';
 import {
   uploadWorkspaceMultipart,
   type WorkspaceMultipartControl,
@@ -322,7 +323,7 @@ export async function createManifestWorkspaceSyncVersion(
   const maxPolls = normalizePollLimit(options.maxVerificationPolls);
   const pendingVerification: WorkspaceSyncBlobUploadIdentity[] = [];
 
-  await forEachSyncFileBounded(uniqueFiles, signal, async (file, requestSignal) => {
+  await forEachFileBounded(uniqueFiles, signal, async (file, requestSignal) => {
     const { filePath, bytes } = sourcesByDigest.get(file.contentSha256) ?? {};
     if (!bytes && !filePath) {
       throw Object.assign(new Error(`Workspace sync source blob is missing: ${file.label}`), {
@@ -347,7 +348,7 @@ export async function createManifestWorkspaceSyncVersion(
     if (needsVerification) pendingVerification.push(file);
   });
 
-  await forEachSyncFileBounded(pendingVerification, signal, (file, requestSignal) =>
+  await forEachFileBounded(pendingVerification, signal, (file, requestSignal) =>
     waitForWorkspaceSyncBlob({ client, request, file, sleep, maxPolls, signal: requestSignal })
   );
 
@@ -791,7 +792,7 @@ async function assertBlobFileMatch(
       }
     );
   }
-  const actual = await hashFile(filePath);
+  const actual = await sha256File(filePath);
   if (actual !== file.contentSha256) {
     throw Object.assign(new Error(`Workspace sync staged file bytes do not match ${file.label}.`), {
       code: 'BAD_BUNDLE',
@@ -1028,16 +1029,6 @@ function normalizePollLimit(value: number | undefined): number {
 function readTestTusPauseAfterStateWriteMs(): number {
   const value = Number(process.env.DNAFORGE_TEST_TUS_PAUSE_AFTER_STATE_WRITE_MS ?? 0);
   return Number.isSafeInteger(value) && value > 0 ? Math.min(value, 60_000) : 0;
-}
-
-async function hashFile(filePath: string): Promise<string> {
-  const digest = createHash('sha256');
-  const stream = createReadStream(filePath);
-  return new Promise((resolve, reject) => {
-    stream.on('data', (chunk: Buffer | string) => digest.update(chunk));
-    stream.once('error', reject);
-    stream.once('end', () => resolve(digest.digest('hex')));
-  });
 }
 
 async function sleepWithAbort(milliseconds: number, signal?: AbortSignal): Promise<void> {

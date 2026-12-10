@@ -1,6 +1,7 @@
 // @vitest-environment node
 
 import { describe, it, expect } from 'vitest';
+import { testSequenceRecord } from '@waypoint/sequence-utils/test-support';
 import { dbPrimerToPrimerDisplay } from '../primers/adapters';
 import * as sequenceAdapters from './adapters';
 import {
@@ -781,14 +782,14 @@ describe('annotatedSequenceToParsedPlasmid and the record genetic code ', () => 
   });
 
   it('falls back to the standard code rather than leaving the map to guess', () => {
-    const plasmid = annotatedSequenceToParsedPlasmid({
-      id: 'r',
-      name: 'r',
-      sequence: 'ATG'.repeat(10),
-      length: 30,
-      circular: false,
-      annotations: [cds],
-    });
+    const plasmid = annotatedSequenceToParsedPlasmid(
+      testSequenceRecord({
+        id: 'r',
+        name: 'r',
+        sequence: 'ATG'.repeat(10),
+        annotations: [cds],
+      })
+    );
 
     expect(plasmid.geneticCode).toBe(1);
   });

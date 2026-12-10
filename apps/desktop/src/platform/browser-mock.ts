@@ -8,6 +8,7 @@ import { createDesktopPreviewFallbacks } from './desktop-preview-fallbacks';
 import {
   appendStoredChatMessage,
   deleteStoredChatMessage,
+  deleteStoredConversation,
   replaceStoredMessageReferences,
   toggleStoredConversationPin,
   INSERT_CHAT_TURN_SQL,
@@ -23,7 +24,7 @@ import type { AuthorizedProjectFolder } from '../shared/agent-project-scope';
 import { UserMessageError } from '@waypoint/user-messages';
 import type { PlatformBridge } from './types';
 import { googleSheetsUnavailable } from './google-sheets-unavailable';
-import { DEFAULT_MCP_HTTP_PORT } from '../shared/mcp-http';
+import { createBrowserAgentFallbacks } from './browser-agent-fallbacks';
 import { unavailableMemoryPressure } from '../shared/memory-pressure-unavailable';
 import { HARD_CAP_BYTES } from '../shared/oversized-guard';
 import { withDurableBrowserSettings } from './durable-browser-settings';
@@ -55,7 +56,6 @@ import { createBrowserMockBenchlingMigrationBridge } from './browser-mock-benchl
 import { createBrowserMockKeyring } from './browser-mock-keyring';
 import { createBrowserMockLimsBridge, resetBrowserMockLimsState } from './browser-mock-lims';
 import { createUnavailablePort, desktopUnavailable } from './unavailable-bridge';
-import { BUILT_IN_AGENT_PERMISSION_CATALOG } from '../shared/agent-permissions';
 
 type BrowserMockApiEnv = { readonly VITE_API_URL?: string };
 const BROWSER_MOCK_UNCONFIGURED_API_URL = 'http://browser-mock-sidecar.test.invalid';
@@ -122,6 +122,8 @@ async function browserRegisteredProjects(): Promise<AuthorizedProjectFolder[]> {
 }
 
 const browserFallbacks = createBrowserPlatformFallbacks();
+
+const agentFallbacks = createBrowserAgentFallbacks('browser-mock');
 
 export const browserMockBridge: PlatformBridge = {
   googleSheets: googleSheetsUnavailable,
@@ -490,32 +492,7 @@ export const browserMockBridge: PlatformBridge = {
       ]);
       return { committed: true };
     },
-    deleteConversation: async (id) => {
-      const msgs = await db.select<Array<{ id: string }>>(
-        `SELECT id FROM messages WHERE conversation_id = ?`,
-        [id]
-      );
-      for (const msg of msgs) {
-        await db.execute(`DELETE FROM message_references WHERE message_id = ?`, [msg.id]);
-        await db.execute(`DELETE FROM message_attachments WHERE message_id = ?`, [msg.id]);
-      }
-      const turns = await db.select<Array<{ id: string }>>(
-        `SELECT id FROM chat_turns WHERE conversation_id = ?`,
-        [id]
-      );
-      for (const turn of turns) {
-        await db.execute(`DELETE FROM agent_structured_outputs WHERE turn_id = ?`, [turn.id]);
-        await db.execute(`DELETE FROM agent_capability_invocations WHERE turn_id = ?`, [turn.id]);
-      }
-      await db.execute(`DELETE FROM agent_provider_session_bindings WHERE conversation_id = ?`, [
-        id,
-      ]);
-      await db.execute(`DELETE FROM conversation_lineage WHERE conversation_id = ?`, [id]);
-      await db.execute(`DELETE FROM conversation_lineage WHERE parent_conversation_id = ?`, [id]);
-      await db.execute(`DELETE FROM chat_turns WHERE conversation_id = ?`, [id]);
-      await db.execute(`DELETE FROM messages WHERE conversation_id = ?`, [id]);
-      await db.execute(`DELETE FROM conversations WHERE id = ?`, [id]);
-    },
+    deleteConversation: (id) => deleteStoredConversation(db, id, 'preview'),
     deleteMessage: (id) => deleteStoredChatMessage(db, id),
     toggleConversationPinned: (id) => toggleStoredConversationPin(db, id),
     addMessage: (message) => appendStoredChatMessage(db, message),
@@ -1506,212 +1483,10 @@ ORIGIN
     },
     cancelDeepShare: async () => ({ ok: true }),
   },
-  agentSdk: {
-    detect: async (_pathOverrides) => ({
-      claudeCode: {
-        cli: 'missing' as const,
-        path: null,
-        auth: 'unauthenticated' as const,
-        defaultModel: null,
-        keychainEntryPresent: null,
-        credentialsFilePresent: null,
-      },
-      codex: {
-        cli: 'missing' as const,
-        path: null,
-        auth: 'unauthenticated' as const,
-        defaultModel: null,
-        authMode: null,
-        authFilePresent: false,
-      },
-    }),
-    getHelperLifecycleSnapshot: async () => ({
-      active: 0,
-      started: 0,
-      settled: 0,
-      peakActive: 0,
-    }),
-    getExternalMcpRegistration: async () => ({
-      state: 'development-build' as const,
-      launcher: null,
-      clients: [],
-    }),
-    refreshExternalMcpRegistration: async () => ({
-      state: 'development-build' as const,
-      launcher: null,
-      clients: [],
-    }),
-    getMcpHttpStatus: async () => ({
-      enabled: false,
-      port: DEFAULT_MCP_HTTP_PORT,
-      allowedHosts: [],
-      state: 'unavailable' as const,
-      url: null,
-    }),
-    setMcpHttp: async (settings) => ({
-      ...settings,
-      state: 'unavailable' as const,
-      url: null,
-    }),
-    probeMatrix: async () => [
-      {
-        transport: 'codex-sdk' as const,
-        cliInstalled: false,
-        authenticated: false,
-        sdkVersion: null,
-        cliVersion: null,
-        toolAccess: 'none' as const,
-        permission: {
-          mode: 'unsupported' as const,
-          promptSurface: 'not_supported' as const,
-          nonInteractiveDenial: 'not_supported' as const,
-        },
-        releaseMode: 'unsupported' as const,
-        stop: {
-          modelStream: 'not_supported' as const,
-          providerTool: 'not_supported' as const,
-          childProcessReaping: 'not_supported' as const,
-          mechanisms: [],
-          userVisibleStopState: 'unsupported' as const,
-        },
-        warnings: ['Agent SDK probes are not available in the browser mock.'],
-      },
-      {
-        transport: 'claude-agent-sdk' as const,
-        cliInstalled: false,
-        authenticated: false,
-        sdkVersion: null,
-        cliVersion: null,
-        toolAccess: 'none' as const,
-        permission: {
-          mode: 'unsupported' as const,
-          promptSurface: 'not_supported' as const,
-          nonInteractiveDenial: 'not_supported' as const,
-        },
-        releaseMode: 'unsupported' as const,
-        stop: {
-          modelStream: 'not_supported' as const,
-          providerTool: 'not_supported' as const,
-          childProcessReaping: 'not_supported' as const,
-          mechanisms: [],
-          userVisibleStopState: 'unsupported' as const,
-        },
-        warnings: ['Agent SDK probes are not available in the browser mock.'],
-      },
-    ],
-    onTraceEvent: () => () => {},
-    onAuthEvent: () => () => {},
-    cancelQuery: async () => ({ ok: true, cancelled: false }),
-    authenticate: async (transport, options) => ({
-      authId: options?.authId ?? 'browser-mock-auth',
-      transport,
-      ok: false,
-      status: 'not_installed' as const,
-      command: [],
-      output: '',
-      error: 'Agent CLI sign-in is not available in the browser mock.',
-      durationMs: 0,
-    }),
-    query: async (transport) => ({
-      transport,
-      ok: false,
-      text: '',
-      error: 'Agent SDK probes are not available in the browser mock.',
-      durationMs: 0,
-    }),
-  },
-  agentCapabilities: {
-    discover: async (request) => ({
-      schemaVersion: 1,
-      snapshotId: `browser-mock-${request.provider}`,
-      provider: request.provider,
-      providerVersion: null,
-      accountFingerprint: null,
-      workspaceFingerprint: null,
-      capturedAt: 0,
-      controls: [],
-    }),
-    resolve: async () => ({ ok: false, reason: 'stale-snapshot' as const }),
-    inspectSkill: async () => ({
-      ok: false,
-      error: 'Skill inspection is not available in the browser mock.',
-    }),
-    forkConversation: async () => ({
-      ok: false,
-      error: 'Conversation forking is not available in the browser mock.',
-    }),
-    listManaged: async () => ({ commands: [], skills: [], memory: [] }),
-    saveSkill: async () => ({
-      ok: false,
-      error: 'Managed skills are not available in the browser mock.',
-    }),
-    importSkill: async () => ({
-      ok: false,
-      error: 'Managed skills are not available in the browser mock.',
-    }),
-    setSkillEnabled: async () => ({
-      ok: false,
-      error: 'Managed skills are not available in the browser mock.',
-    }),
-    setProviderSkillEnabled: async () => ({
-      ok: false,
-      error: 'CLI skill policies are not available in the browser mock.',
-    }),
-    listSkillPacks: async () => [],
-    browseSkillPack: async () => ({
-      ok: false,
-      error: 'The skill catalog is not available in the browser mock.',
-    }),
-    reviewCatalogSkill: async () => ({
-      ok: false,
-      error: 'The skill catalog is not available in the browser mock.',
-    }),
-    installCatalogSkill: async () => ({
-      ok: false,
-      error: 'The skill catalog is not available in the browser mock.',
-    }),
-    removeSkill: async () => ({
-      ok: false,
-      error: 'Managed skills are not available in the browser mock.',
-    }),
-  },
-  agentAttachments: {
-    capture: async () => ({
-      ok: false,
-      error: 'AI attachments are not available in the browser mock.',
-    }),
-    read: async () => ({
-      ok: false,
-      error: 'AI attachments are not available in the browser mock.',
-    }),
-  },
-  agentSession: {
-    onEvent: () => () => {},
-    start: async (request) => ({
-      sessionId: request.sessionId ?? 'browser-mock-session',
-      provider: request.provider,
-      authorityProfileId: request.authorityProfileId,
-      ok: false,
-      text: '',
-      error: 'Agent sessions are not available in the browser mock.',
-      durationMs: 0,
-      stopState: 'failed' as const,
-      workspaceProvenance: {
-        policy: request.workspaceGrounding,
-        grounded: false,
-        completedWorkspaceTools: [],
-        completedWorkspaceResources: [],
-      },
-    }),
-    cancel: async () => ({ ok: true, cancelled: false, state: 'not_found' as const }),
-    get: async () => null,
-    listSchedules: async () => [],
-    cancelSchedule: async () => ({ ok: false, schedule: null }),
-    listAlwaysAllowRules: async () => [],
-    setAlwaysAllowRuleEnabled: async () => [],
-    removeAlwaysAllowRule: async () => [],
-    permissionCatalog: async () => BUILT_IN_AGENT_PERMISSION_CATALOG,
-  },
+  agentSdk: agentFallbacks.agentSdk,
+  agentCapabilities: agentFallbacks.agentCapabilities,
+  agentAttachments: agentFallbacks.agentAttachments,
+  agentSession: agentFallbacks.agentSession,
   conversationLedger: browserFallbacks.conversationLedger,
   config: {
     getApiUrl: async () => getBrowserMockApiUrl(),

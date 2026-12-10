@@ -10,11 +10,16 @@ import {
   queryProviderBindingCandidates,
   upsertProviderBinding,
 } from '../catalog-provider-bindings';
-import { isValidationReportV2, type MigrationRun } from '../../shared/benchling-migration';
+import { isValidationReportV2 } from '../../shared/benchling-migration';
 import { buildSyntheticNativeExportZip } from './__fixtures__/native-export-zip-fixture';
 import { ContentArchive } from './content-archive';
 import { executeLocalBundleMigration } from './local-bundle-executor';
-import { intakeLocalBenchlingExportBundle } from './local-export-bundle';
+import {
+  createStoredZipRun,
+  monotonicClock,
+  passingRenderValidator,
+  testFinalizationDeps,
+} from './__fixtures__/stored-zip-import';
 import { resolveProviderReference } from './provider-reference-resolver';
 import { MigrationStore } from './store';
 import { finalizeUnlockedMigrationRecovery, unlockMigrationWorkspace } from './staging-workspace';
@@ -412,15 +417,20 @@ describe('Benchling import order does not change the result', () => {
   ): Promise<OrderResult> {
     const workspacePath = join(root, label);
     const archive = new ContentArchive(join(workspacePath, '.dnaforge', 'migration', 'archive'));
-    const store = new MigrationStore(createTestDb(), true);
+    const storeDb = createTestDb();
+    const store = new MigrationStore(storeDb);
     const globalDb = createSchemaTestDb();
     try {
       const sourcePath = await writeZip(label, 'original.zip', [
         entryFor(firstKind, 'Selected Root/'),
       ]);
-      const artifact = await intakeLocalBenchlingExportBundle({ workspacePath, sourcePath });
-      if (artifact.format !== 'zip') throw new Error('Expected a ZIP artifact.');
-      const run = runFor(workspacePath, artifact);
+      const run = await createStoredZipRun({
+        name: 'reference-order',
+        displayName: 'Reference order',
+        workspacePath,
+        sourcePath,
+        now: nextNow,
+      });
       store.saveRun(run);
       const result = await executeLocalBundleMigration(run, {
         store,
@@ -436,8 +446,8 @@ describe('Benchling import order does not change the result', () => {
         workspacePath,
         globalDb,
         now: nextNow,
-        openStore: () => nonClosing(store),
-        finalizationDeps: finalizationDeps(globalDb),
+        openStore: () => store,
+        finalizationDeps: testFinalizationDeps(globalDb),
       });
 
       const appendPath = await writeZip(label, 'appended.zip', [entryFor(secondKind, '')]);
@@ -455,7 +465,7 @@ describe('Benchling import order does not change the result', () => {
             store,
             globalDb,
             now: nextNow,
-            finalizationDeps: finalizationDeps(globalDb),
+            finalizationDeps: testFinalizationDeps(globalDb),
           }),
       });
 
@@ -483,7 +493,7 @@ describe('Benchling import order does not change the result', () => {
           report && isValidationReportV2(report) ? report.providerReferences?.counts : undefined,
       };
     } finally {
-      store.close();
+      storeDb.close();
       globalDb.close();
     }
   }
@@ -511,53 +521,6 @@ describe('Benchling import order does not change the result', () => {
         };
   }
 
-  function runFor(
-    workspacePath: string,
-    artifact: Awaited<ReturnType<typeof intakeLocalBenchlingExportBundle>>
-  ): MigrationRun {
-    if (artifact.format !== 'zip') throw new Error('Expected a ZIP artifact.');
-    return {
-      version: 1,
-      id: 'run-reference-order',
-      workspaceId: 'workspace-reference-order',
-      workspacePath,
-      displayName: 'Reference order',
-      scope: {
-        version: 1,
-        kind: 'folder',
-        acquisition: 'local_bundle',
-        folder: {
-          id: 'lib_SELECTED_ROOT',
-          url: 'https://benchling.com/exampleuser/f_/lib_SELECTED_ROOT-selected-root',
-          objectType: 'folder',
-        },
-        includeChildren: false,
-        includeArchived: false,
-      },
-      binding: null,
-      state: 'scope_planning',
-      resumeState: null,
-      attempt: 0,
-      converterVersions: {},
-      createdAt: nextNow(),
-      updatedAt: nextNow(),
-      startedAt: nextNow(),
-      unlockedAt: null,
-      lastError: null,
-      localExportArtifact: {
-        schema: artifact.schema,
-        format: artifact.format,
-        logicalFilename: artifact.logicalFilename,
-        sha256: artifact.sha256,
-        sizeBytes: artifact.sizeBytes,
-        immutableLocalPath: artifact.immutableLocalPath,
-        capturedAt: nextNow(),
-        archive: artifact.archive,
-        resources: [],
-      },
-    };
-  }
-
   async function writeZip(
     label: string,
     filename: string,
@@ -583,39 +546,4 @@ describe('Benchling import order does not change the result', () => {
     await walk(join(workspacePath, 'Benchling Imports'), 'Benchling Imports');
     return files.sort();
   }
-
-  function finalizationDeps(globalDb: ReturnType<typeof createTestDb>) {
-    return {
-      resolveHeadCommit: async () => 'a'.repeat(40),
-      commitAllIfDirty: async () => 'b'.repeat(40),
-      openTransactionDb: () => ({ db: globalDb, close: () => undefined }),
-    };
-  }
-
-  function nonClosing(target: MigrationStore): MigrationStore {
-    return new Proxy(target, {
-      get(storeTarget, property, receiver) {
-        if (property === 'close') return () => undefined;
-        const value = Reflect.get(storeTarget, property, receiver) as unknown;
-        return typeof value === 'function' ? value.bind(storeTarget) : value;
-      },
-    });
-  }
-
-  async function passingRenderValidator(input: {
-    selectedSourceObjectIds: readonly string[];
-  }): Promise<Array<{ sourceObjectId: string; passed: boolean }>> {
-    return input.selectedSourceObjectIds.map((sourceObjectId) => ({
-      sourceObjectId,
-      passed: true,
-    }));
-  }
 });
-
-function monotonicClock(start: string): () => string {
-  let value = Date.parse(start);
-  return () => {
-    value += 1_000;
-    return new Date(value).toISOString();
-  };
-}

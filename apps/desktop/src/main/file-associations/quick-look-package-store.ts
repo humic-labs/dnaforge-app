@@ -1,6 +1,8 @@
+import { z } from 'zod';
+import { sha256File } from '../content-hash';
 import { withUserMessage } from '@waypoint/user-messages';
 import { createHash, randomUUID } from 'node:crypto';
-import { createReadStream, promises as fs } from 'node:fs';
+import { promises as fs } from 'node:fs';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import {
   decodeSequenceDocument,
@@ -98,24 +100,36 @@ export interface QuickLookPackagePromotionWriteResult {
   }[];
 }
 
-interface QuickLookGenerationRecord {
-  readonly recordId: string;
-  readonly ordinal: number;
-  readonly displayName: string;
-  readonly sequenceLength: number;
-  readonly circular: boolean;
-  readonly packageRelativePath: string;
-  readonly productRelativePath: string;
-  readonly originalMemberPath: string | null;
-  readonly files: readonly VerifiedQuickLookPackageFile[];
-}
-
-interface QuickLookGenerationManifest {
-  readonly version: 3;
-  readonly sourceContentHash: string;
-  readonly sourceFileName: string;
-  readonly records: readonly [QuickLookGenerationRecord, ...QuickLookGenerationRecord[]];
-}
+const generationDigest = z.string().regex(/^[a-f0-9]{64}$/u);
+const generationRecordSchema = z.object({
+  recordId: generationDigest,
+  ordinal: z.number().int().safe(),
+  displayName: z.string(),
+  sequenceLength: z.number().int().safe().positive(),
+  circular: z.boolean(),
+  packageRelativePath: z.string(),
+  productRelativePath: z.string(),
+  originalMemberPath: z.string().nullable(),
+  files: z
+    .array(z.object({ relativePath: z.string(), sha256: generationDigest }))
+    .refine((files) => new Set(files.map((file) => file.relativePath)).size === files.length)
+    .readonly(),
+});
+const generationManifestSchema = z.object({
+  version: z.literal(3),
+  sourceContentHash: z.string(),
+  sourceFileName: z.string(),
+  records: z
+    .array(generationRecordSchema)
+    .nonempty()
+    .refine(
+      (records) =>
+        records.every((record, i) => record.ordinal === i) &&
+        new Set(records.map((record) => record.recordId)).size === records.length
+    )
+    .readonly(),
+});
+type QuickLookGenerationManifest = z.infer<typeof generationManifestSchema>;
 
 const inflightBySource = new Map<string, Promise<QuickLookPackageReceipt>>();
 let materializationTail: Promise<void> = Promise.resolve();
@@ -235,85 +249,8 @@ function receiptForManifest(
   };
 }
 
-async function sha256File(path: string): Promise<string> {
-  const hash = createHash('sha256');
-  for await (const chunk of createReadStream(path)) hash.update(chunk);
-  return hash.digest('hex');
-}
-
 function parseGenerationManifest(value: unknown): QuickLookGenerationManifest | null {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-  const record = value as Record<string, unknown>;
-  if (
-    record.version !== 3 ||
-    typeof record.sourceContentHash !== 'string' ||
-    typeof record.sourceFileName !== 'string' ||
-    !Array.isArray(record.records) ||
-    record.records.length === 0
-  ) {
-    return null;
-  }
-  const records: QuickLookGenerationManifest['records'][number][] = [];
-  const seenRecordIds = new Set<string>();
-  for (const value of record.records) {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-    const candidate = value as Record<string, unknown>;
-    if (
-      typeof candidate.recordId !== 'string' ||
-      !/^[a-f0-9]{64}$/u.test(candidate.recordId) ||
-      seenRecordIds.has(candidate.recordId) ||
-      typeof candidate.ordinal !== 'number' ||
-      !Number.isSafeInteger(candidate.ordinal) ||
-      candidate.ordinal !== records.length ||
-      typeof candidate.displayName !== 'string' ||
-      typeof candidate.sequenceLength !== 'number' ||
-      !Number.isSafeInteger(candidate.sequenceLength) ||
-      candidate.sequenceLength <= 0 ||
-      typeof candidate.circular !== 'boolean' ||
-      typeof candidate.packageRelativePath !== 'string' ||
-      typeof candidate.productRelativePath !== 'string' ||
-      (candidate.originalMemberPath !== null && typeof candidate.originalMemberPath !== 'string') ||
-      !Array.isArray(candidate.files)
-    ) {
-      return null;
-    }
-    const files: VerifiedQuickLookPackageFile[] = [];
-    const seenFiles = new Set<string>();
-    for (const fileValue of candidate.files) {
-      if (!fileValue || typeof fileValue !== 'object' || Array.isArray(fileValue)) return null;
-      const file = fileValue as Record<string, unknown>;
-      if (
-        typeof file.relativePath !== 'string' ||
-        typeof file.sha256 !== 'string' ||
-        !/^[a-f0-9]{64}$/u.test(file.sha256) ||
-        seenFiles.has(file.relativePath)
-      ) {
-        return null;
-      }
-      seenFiles.add(file.relativePath);
-      files.push({ relativePath: file.relativePath, sha256: file.sha256 });
-    }
-    seenRecordIds.add(candidate.recordId);
-    records.push({
-      recordId: candidate.recordId,
-      ordinal: candidate.ordinal,
-      displayName: candidate.displayName,
-      sequenceLength: candidate.sequenceLength,
-      circular: candidate.circular,
-      packageRelativePath: candidate.packageRelativePath,
-      productRelativePath: candidate.productRelativePath,
-      originalMemberPath: candidate.originalMemberPath,
-      files,
-    });
-  }
-  const firstRecord = records[0];
-  if (!firstRecord) return null;
-  return {
-    version: 3,
-    sourceContentHash: record.sourceContentHash,
-    sourceFileName: record.sourceFileName,
-    records: [firstRecord, ...records.slice(1)],
-  };
+  return generationManifestSchema.safeParse(value).data ?? null;
 }
 
 async function collectPackageFiles(
@@ -520,12 +457,18 @@ function identityForReceipt(receipt: QuickLookPackageReceipt): GenerationIdentit
   };
 }
 
-async function verifiedPublishedSnapshot(
+async function verifyPublishedGeneration(
   storeRoot: string,
-  receipt: QuickLookPackageReceipt
-): Promise<VerifiedQuickLookGenerationSnapshot | null> {
+  source:
+    | { receipt: QuickLookPackageReceipt }
+    | { request: MaterializeQuickLookPackageRequest; identity: GenerationIdentity }
+): Promise<{
+  receipt: QuickLookPackageReceipt;
+  snapshot: VerifiedQuickLookGenerationSnapshot;
+} | null> {
   try {
-    const identity = identityForReceipt(receipt);
+    const request = 'request' in source ? source.request : source.receipt;
+    const identity = 'request' in source ? source.identity : identityForReceipt(source.receipt);
     if (!identity) return null;
     const generationRoot = join(storeRoot, identity.generationKey);
     const manifestText = await fs.readFile(
@@ -535,13 +478,17 @@ async function verifiedPublishedSnapshot(
     const manifest = parseGenerationManifest(JSON.parse(manifestText));
     if (
       !manifest ||
-      manifest.sourceContentHash !== receipt.contentHash ||
-      manifest.sourceFileName !== receipt.sourceFileName
+      manifest.sourceContentHash !== identity.contentHash ||
+      manifest.sourceFileName !== identity.sourceFileName
     ) {
       return null;
     }
-    const expectedReceipt = receiptForManifest(storeRoot, receipt, identity, manifest);
-    if (JSON.stringify(expectedReceipt) !== JSON.stringify(receipt)) return null;
+    const receipt = receiptForManifest(storeRoot, request, identity, manifest);
+    if ('request' in source) {
+      if (!identityForReceipt(receipt)) return null;
+    } else if (JSON.stringify(receipt) !== JSON.stringify(source.receipt)) {
+      return null;
+    }
 
     const records: VerifiedQuickLookPackageSnapshot[] = [];
     for (const record of manifest.records) {
@@ -591,31 +538,7 @@ async function verifiedPublishedSnapshot(
         files: record.files,
       });
     }
-    return { sourceFileName: receipt.sourceFileName, records };
-  } catch {
-    return null;
-  }
-}
-
-async function verifiedReceiptForIdentity(
-  storeRoot: string,
-  request: MaterializeQuickLookPackageRequest,
-  identity: GenerationIdentity
-): Promise<QuickLookPackageReceipt | null> {
-  try {
-    const generationRoot = join(storeRoot, identity.generationKey);
-    const manifest = parseGenerationManifest(
-      JSON.parse(await fs.readFile(join(generationRoot, QUICK_LOOK_GENERATION_MANIFEST), 'utf8'))
-    );
-    if (
-      !manifest ||
-      manifest.sourceContentHash !== identity.contentHash ||
-      manifest.sourceFileName !== identity.sourceFileName
-    ) {
-      return null;
-    }
-    const receipt = receiptForManifest(storeRoot, request, identity, manifest);
-    return (await verifiedPublishedSnapshot(storeRoot, receipt)) ? receipt : null;
+    return { receipt, snapshot: { sourceFileName: receipt.sourceFileName, records } };
   } catch {
     return null;
   }
@@ -770,7 +693,7 @@ async function buildGeneration(
   identity: GenerationIdentity,
   maxStoreBytes: number
 ): Promise<QuickLookPackageReceipt> {
-  const publishedReceipt = await verifiedReceiptForIdentity(storeRoot, request, identity);
+  const publishedReceipt = (await verifyPublishedGeneration(storeRoot, { request, identity }))?.receipt;
   if (publishedReceipt) {
     if (request.familyId === 'genbank')
       indexGenBankRecords(sourceBytes, {
@@ -889,7 +812,7 @@ async function buildGeneration(
     } catch (error) {
       const errorCode = (error as NodeJS.ErrnoException).code;
       if (errorCode !== 'EEXIST' && errorCode !== 'ENOTEMPTY') throw error;
-      const concurrentReceipt = await verifiedReceiptForIdentity(storeRoot, request, identity);
+      const concurrentReceipt = (await verifyPublishedGeneration(storeRoot, { request, identity }))?.receipt;
       if (concurrentReceipt) return concurrentReceipt;
       const invalidRoot = join(storeRoot, `.invalid-${identity.generationKey}-${randomUUID()}`);
       await fs.rename(generationRoot, invalidRoot);
@@ -910,7 +833,7 @@ async function buildGeneration(
     }
 
     const receipt = receiptForManifest(storeRoot, request, identity, generationManifest);
-    if (!(await verifiedPublishedSnapshot(storeRoot, receipt))) {
+    if (!(await verifyPublishedGeneration(storeRoot, { receipt }))) {
       throw new Error('DNAForge could not publish the Quick Look sequence package.');
     }
     return receipt;
@@ -923,7 +846,7 @@ async function verifiedOriginalPath(
   storeRoot: string,
   receipt: QuickLookPackageReceipt
 ): Promise<string> {
-  if (!(await verifiedPublishedSnapshot(storeRoot, receipt)))
+  if (!(await verifyPublishedGeneration(storeRoot, { receipt })))
     throw new Error('The saved sequence preview is incomplete or changed.');
   const original =
     receipt.familyId === 'snapgene' || receipt.records.length > 1
@@ -1002,13 +925,13 @@ export function createQuickLookPackageStore(
       }
       return enqueueMaterialization(async () => {
         await removeStaleStagingDirectories(storeRoot);
-        const snapshot = await verifiedPublishedSnapshot(storeRoot, request.receipt);
-        if (!snapshot) {
+        const generation = await verifyPublishedGeneration(storeRoot, { receipt: request.receipt });
+        if (!generation) {
           throw new Error(
             'The Quick Look snapshot changed or is incomplete. Reopen the original file before importing.'
           );
         }
-        return importer(snapshot, request.targetRoot);
+        return importer(generation.snapshot, request.targetRoot);
       });
     },
   };

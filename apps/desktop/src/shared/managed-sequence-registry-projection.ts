@@ -1,3 +1,4 @@
+import { sortJson } from './sorted-json';
 import { BUILTIN_SEQUENCE_SCHEMA_SNAPSHOT } from '@waypoint/scientific-artifacts/shared/sequence-entity-schema';
 import { computeChecksum } from '@waypoint/sequence-utils';
 import {
@@ -116,29 +117,21 @@ export function semanticManagedSequenceProjectionFields(
   );
 }
 
-export function canonicalSequencePackageRegistryValue(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(canonicalSequencePackageRegistryValue);
-  if (typeof value !== 'object' || value === null) return value;
-  return Object.fromEntries(
-    Object.entries(value as Record<string, unknown>)
-      .sort(([left], [right]) => left.localeCompare(right))
-      .map(([key, child]) => [key, canonicalSequencePackageRegistryValue(child)])
-  );
-}
-
 export function projectSequencePackageRegistrySchema(doc: SequencePackageDocument) {
   const schema = doc.entity.schema;
   const canonical = BUILTIN_SEQUENCE_SCHEMA_SNAPSHOT;
   if (
     schema.schemaRevisionId === 'schema-entity-sequence-builtin-description-v3' &&
     JSON.stringify(
-      canonicalSequencePackageRegistryValue({
+      sortJson({
         ...schema,
         schemaRevisionId: canonical.schemaRevisionId,
       })
-    ) === JSON.stringify(canonicalSequencePackageRegistryValue(canonical))
+    ) === JSON.stringify(sortJson(canonical))
   ) {
     return { ...schema, schemaRevisionId: canonical.schemaRevisionId };
   }
   return schema;
 }
+
+export { sortJson as canonicalSequencePackageRegistryValue };

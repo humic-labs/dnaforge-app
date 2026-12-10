@@ -1,5 +1,5 @@
+import { readNativeDirectoryEntries } from './native-directory-entries';
 import type Database from 'better-sqlite3';
-import { readdir } from 'node:fs/promises';
 import { dirname, extname } from 'node:path';
 import {
   isLiteralDocumentKind,
@@ -66,15 +66,7 @@ export async function checkWorkspaceDocument(
       const detected = await detectDocumentPackage(request.path, {
         exists: async (candidate) => Boolean((await directory.observeFile(candidate)).stat),
         readDir: async (candidate) =>
-          (
-            await readdir((await directory.observeFile(candidate)).canonical, {
-              withFileTypes: true,
-            })
-          ).map((entry) => ({
-            name: entry.name,
-            isFile: entry.isFile(),
-            isDirectory: entry.isDirectory(),
-          })),
+          readNativeDirectoryEntries((await directory.observeFile(candidate)).canonical),
       });
       if (!detected) throw new DocumentReadError('unsupported-format');
       path = detected.metadataPath;

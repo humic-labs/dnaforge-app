@@ -1,10 +1,8 @@
 /** @vitest-environment jsdom */
 
-import { afterEach, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { expect, it, vi } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { NotebookSyncStatus } from './NotebookSyncStatus';
-
-afterEach(cleanup);
 
 it('retries an unreadable file without authorizing replacement of editor text', () => {
   const onReload = vi.fn();

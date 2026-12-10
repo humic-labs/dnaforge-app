@@ -142,6 +142,7 @@ class AlignmentCoverageInput(BaseModel):
 class AlignmentCoverageSubjectInput(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
+    view_instance_id: str | None = Field(default=None, min_length=1, max_length=128)
     scope_id: str = Field(min_length=1, max_length=512)
     input_revision: str | None = Field(default=None, min_length=1, max_length=512)
 
@@ -238,11 +239,19 @@ def prepare_alignment_coverage_submission(
         raise InputRevisionMismatch(
             "The supplied input revision does not match the coverage request."
         )
+    subject_id = alignment_coverage_subject_id(submission.input)
+    if submission.subject.view_instance_id is not None:
+        # A closing viewport can cancel only its own work. Explicit preparation
+        # and other windows may independently be waiting for the same artifact.
+        subject_id = _sha256(
+            "aligned-read-view-v1",
+            {"source": subject_id, "view": submission.subject.view_instance_id},
+        )
     return ManagedOperationSubmission[AlignmentCoverageInput](
         submission_key=submission.submission_key,
         subject=OperationSubject(
             scope_id=submission.subject.scope_id,
-            subject_id=alignment_coverage_subject_id(submission.input),
+            subject_id=subject_id,
             input_revision=revision,
         ),
         input=submission.input,

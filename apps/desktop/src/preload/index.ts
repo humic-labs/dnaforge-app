@@ -109,13 +109,6 @@ import {
   type BenchlingMigrationProgressEvent,
   type BenchlingMigrationProgressSubscriptionStatus,
 } from '../shared/benchling-migration-ipc';
-import {
-  BENCHLING_MIGRATION_RENDER_VALIDATION_REQUEST_CHANNEL,
-  migrationRenderValidationResponseChannel,
-  BENCHLING_MIGRATION_RENDER_VALIDATION_READY_CHANNEL,
-  type MigrationRenderValidationRequest,
-  type MigrationRenderValidationResponse,
-} from '../shared/benchling-migration-render-validation';
 import { remoteGenomicsContract } from '../shared/ipc/remote-genomics.contract';
 import { agentSessionContract } from '../shared/ipc/agent-session.contract';
 import { cloudSyncBackupContract } from '../shared/ipc/cloud-sync-backup.contract';
@@ -140,6 +133,7 @@ import { benchlingMigrationContract } from '../shared/ipc/benchling-migration.co
 import { agentConfirmContract } from '../shared/ipc/agent-confirm.contract';
 import { largeFileImportDialogContract } from '../shared/ipc/large-file-import-dialog.contract';
 import { hostedCodexContract } from '../shared/ipc/hosted-codex.contract';
+import { directApiTurnContract } from '../shared/ipc/direct-api-turn.contract';
 import { molecularDocumentsContract } from '../shared/ipc/molecular-documents.contract';
 import { workspaceNativeDocumentsContract } from '../shared/ipc/workspace-native-documents.contract';
 import { agentSdkMcpHttpListenerContract } from '../shared/ipc/agent-sdk-mcp-http-listener.contract';
@@ -395,6 +389,8 @@ const api = {
 
   hostedCodex: createClient(hostedCodexContract),
 
+  directApiTurn: createClient(directApiTurnContract),
+
   workspaceMutations: createWorkspaceMutationEvents(),
   cloudSync: {
     ...createClient(organizationRegistryContract),
@@ -470,29 +466,6 @@ const api = {
           .invoke(BENCHLING_MIGRATION_UNSUBSCRIBE_PROGRESS_CHANNEL, subscriptionId)
           .then((_result: { ok: true }) => undefined);
       };
-    },
-    onRenderValidationRequest: (
-      callback: (request: MigrationRenderValidationRequest) => void
-    ): (() => void) => {
-      const subscription = (
-        _event: Electron.IpcRendererEvent,
-        request: MigrationRenderValidationRequest
-      ) => callback(request);
-      rendererIpc.on(BENCHLING_MIGRATION_RENDER_VALIDATION_REQUEST_CHANNEL, subscription);
-      rendererIpc.send(BENCHLING_MIGRATION_RENDER_VALIDATION_READY_CHANNEL, true);
-      return () => {
-        rendererIpc.send(BENCHLING_MIGRATION_RENDER_VALIDATION_READY_CHANNEL, false);
-        rendererIpc.removeListener(
-          BENCHLING_MIGRATION_RENDER_VALIDATION_REQUEST_CHANNEL,
-          subscription
-        );
-      };
-    },
-    respondRenderValidation: (
-      requestId: string,
-      response: MigrationRenderValidationResponse
-    ): void => {
-      rendererIpc.send(migrationRenderValidationResponseChannel(requestId), response);
     },
   },
 

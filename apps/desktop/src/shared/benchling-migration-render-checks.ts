@@ -1,3 +1,4 @@
+import { mapAtFixedConcurrency } from './bounded-concurrency';
 import { parseFastaAminoAcidSequence } from './amino-acid-sequence';
 import {
   parseBinarySequenceFileAsAnnotated,
@@ -35,34 +36,23 @@ export async function validateMigrationRenderItems(
 ): Promise<MigrationRenderValidationResponse> {
   const request = parseMigrationRenderValidationRequest(input);
   const runtime = createRuntime();
-  const checks: MigrationRenderValidationResponse['checks'] = new Array(request.items.length);
-  let nextIndex = 0;
-  const validateNext = async (): Promise<void> => {
-    while (nextIndex < request.items.length) {
-      const index = nextIndex++;
-      const item = request.items[index];
+  const checks = await mapAtFixedConcurrency(
+    request.items,
+    RENDER_VALIDATION_CONCURRENCY,
+    async (item) => {
+      const { sourceObjectId, surface } = item;
       try {
         await validateOne(request, item, runtime);
-        checks[index] = {
-          sourceObjectId: item.sourceObjectId,
-          surface: item.surface,
-          passed: true,
-        };
+        return { sourceObjectId, surface, passed: true };
       } catch (error) {
-        checks[index] = {
-          sourceObjectId: item.sourceObjectId,
-          surface: item.surface,
+        return {
+          sourceObjectId,
+          surface,
           passed: false,
           message: error instanceof Error ? error.message : 'Destination could not be rendered.',
         };
       }
     }
-  };
-  await Promise.all(
-    Array.from(
-      { length: Math.min(RENDER_VALIDATION_CONCURRENCY, request.items.length) },
-      validateNext
-    )
   );
   return {
     version: BENCHLING_MIGRATION_RENDER_VALIDATION_VERSION,

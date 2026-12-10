@@ -122,12 +122,7 @@ const managedSkill = {
 
 describe('AgentExtensionsPanel', () => {
   function deferred<T>() {
-    let resolve!: (value: T) => void;
-    let reject!: (reason: unknown) => void;
-    const promise = new Promise<T>((yes, no) => {
-      resolve = yes;
-      reject = no;
-    });
+    const { promise, resolve, reject } = Promise.withResolvers<T>();
     return { promise, resolve, reject };
   }
   async function openReviewedCatalog() {

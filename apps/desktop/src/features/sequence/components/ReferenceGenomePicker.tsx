@@ -483,15 +483,35 @@ export function ReferenceGenomePicker({
   useEffect(() => {
     const lifecycle = { closed: false };
     lifecycleRef.current = lifecycle;
+    return () => {
+      lifecycle.closed = true;
+      queueMicrotask(() => {
+        if (lifecycleRef.current !== lifecycle) return;
+        activeImportOperationIdRef.current = null;
+        portableViewOperationIdRef.current = null;
+        portableViewActivationRef.current?.dispose();
+        portableViewActivationRef.current = null;
+        portableViewOpenInFlightRef.current = false;
+        if (backgroundFileOpen) finishBackgroundFileOpen(null);
+      });
+    };
+  }, [backgroundFileOpen, finishBackgroundFileOpen]);
+
+  const showReferenceLibrary =
+    !backgroundFileOpen ||
+    Boolean(portableReferenceRecovery || portableRecovery || portableViewError);
+  useEffect(() => {
+    if (!showReferenceLibrary) return;
+    let cancelled = false;
     void platform()
       .referenceAssets.listLocal()
       .then((entries) => {
-        if (!lifecycle.closed) {
+        if (!cancelled) {
           setLocalReferences(entries.filter(isSelectableWholeAssembly));
         }
       })
       .catch(() => {
-        if (!lifecycle.closed) setLocalReferences([]);
+        if (!cancelled) setLocalReferences([]);
       });
     let hostedRefreshRevision = 0;
     const refreshHosted = () => {
@@ -500,7 +520,7 @@ export function ReferenceGenomePicker({
         .referenceAssets.listHosted()
         .then(
           (entries) => {
-            if (!lifecycle.closed && revision === hostedRefreshRevision) {
+            if (!cancelled && revision === hostedRefreshRevision) {
               setHostedReferences(entries.filter((entry) => !RETIRED_REFERENCE_IDS.has(entry.id)));
             }
           },
@@ -509,7 +529,7 @@ export function ReferenceGenomePicker({
     };
     refreshHosted();
     const unsubscribe = platform().referenceAssets.onPreparationProgress((progress) => {
-      if (lifecycle.closed) return;
+      if (cancelled) return;
       if (customReferenceJobIdsRef.current.has(progress.operationId)) {
         setCustomReferenceJobs((current) =>
           current.map((job) =>
@@ -549,7 +569,7 @@ export function ReferenceGenomePicker({
       setImportProgress(progress);
     });
     const unsubscribeHosted = platform().referenceAssets.onHostedInstallProgress((progress) => {
-      if (!lifecycle.closed) {
+      if (!cancelled) {
         setHostedProgressByEntry((current) => ({
           ...current,
           [progress.catalogId]: progress,
@@ -570,20 +590,11 @@ export function ReferenceGenomePicker({
       }
     });
     return () => {
-      lifecycle.closed = true;
+      cancelled = true;
       unsubscribe();
       unsubscribeHosted();
-      queueMicrotask(() => {
-        if (lifecycleRef.current !== lifecycle) return;
-        activeImportOperationIdRef.current = null;
-        portableViewOperationIdRef.current = null;
-        portableViewActivationRef.current?.dispose();
-        portableViewActivationRef.current = null;
-        portableViewOpenInFlightRef.current = false;
-        if (backgroundFileOpen) finishBackgroundFileOpen(null);
-      });
     };
-  }, [backgroundFileOpen, finishBackgroundFileOpen]);
+  }, [showReferenceLibrary]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {

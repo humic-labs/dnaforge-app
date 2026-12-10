@@ -11,6 +11,11 @@
       "import": "./src/index.ts",
       "default": "./src/index.ts"
     },
+    "./test-support": {
+      "types": "./src/test-support.ts",
+      "import": "./src/test-support.ts",
+      "default": "./src/test-support.ts"
+    },
     "./annotation-text-color": {
       "types": "./src/annotation-text-color.ts",
       "import": "./src/annotation-text-color.ts",

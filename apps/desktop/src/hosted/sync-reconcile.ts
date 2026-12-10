@@ -18,6 +18,8 @@ import {
   type MaterializedPathEntry,
 } from '@waypoint/workspace-revisions';
 
+import { enclosingPackage, groupBy, parentFolders } from '../shared/workspace-package-folders';
+
 export interface WorkspaceSessionReconcileConflict {
   readonly resourceId: string;
   readonly kind: 'file' | 'sequence-package';
@@ -248,17 +250,18 @@ async function groupResources(
   if (packageRootsOverlap(packages.map((pkg) => pkg.root)))
     throw new Error('Ambiguous overlapping or nested sequence package roots.');
 
+  const byRoot = new Map(packages.map((pkg) => [portableKey(pkg.root), pkg]));
+  const grouped = groupBy(snapshot.files, (file) =>
+    byRoot.size ? enclosingPackage(portableKey(file.path), byRoot) : undefined
+  );
   const result = new Map<string, Resource>();
   for (const pkg of packages) {
-    const rootKey = `${pathCollisionKey(portablePath(pkg.root))}/`;
-    const files = snapshot.files
-      .filter((file) => {
-        if (file.path.startsWith(`${pkg.root}/`)) return true;
-        if (pathCollisionKey(portablePath(file.path)).startsWith(rootKey))
-          throw new Error(`Ambiguous portable package placement: ${file.path}.`);
-        return false;
-      })
-      .sort((a, b) => compare(a.path, b.path));
+    const files = grouped.get(pkg) ?? [];
+    for (const file of files) {
+      if (!file.path.startsWith(`${pkg.root}/`))
+        throw new Error(`Ambiguous portable package placement: ${file.path}.`);
+    }
+    files.sort((a, b) => compare(a.path, b.path));
     const payload = files.map((file) => [
       pkg.memberIds.get(file.path) ?? `path:${file.path.slice(pkg.root.length + 1)}`,
       file.path.slice(pkg.root.length + 1),
@@ -272,8 +275,7 @@ async function groupResources(
       makeResource(pkg.id, 'sequence-package', pkg.root, snapshot, files, payload)
     );
   }
-  for (const file of snapshot.files) {
-    if (packages.some((pkg) => file.path.startsWith(`${pkg.root}/`))) continue;
+  for (const file of grouped.get(undefined) ?? []) {
     const id = `file:${file.resourceId}`;
     result.set(
       id,
@@ -435,18 +437,23 @@ function conflictResult(
 
 function selectedTreeCollisions(resources: Resources): Set<string> {
   const conflicts = new Set<string>();
-  const packageRoots = [...resources.values()].filter(
-    (resource) => resource.kind === 'sequence-package'
-  );
-  for (const pkg of packageRoots) {
-    const rootKey = `${pathCollisionKey(portablePath(pkg.path))}/`;
-    for (const resource of resources.values()) {
-      if (resource.resourceId === pkg.resourceId) continue;
-      if (
-        resource.files.some((file) => pathCollisionKey(portablePath(file.path)).startsWith(rootKey))
-      ) {
-        conflicts.add(pkg.resourceId);
-        conflicts.add(resource.resourceId);
+  const entries: MaterializedPathEntry[] = [];
+  for (const { resourceId: owner, kind, path, files } of resources.values()) {
+    if (kind === 'sequence-package')
+      entries.push({ owner, kind: 'directory', path: portablePath(path) });
+    for (const file of files) entries.push({ owner, kind: 'file', path: portablePath(file.path) });
+  }
+  const roots = entries.filter((entry) => entry.kind === 'directory');
+  const owners = groupBy(roots, (entry) => pathCollisionKey(entry.path));
+  if (owners.size) {
+    for (const file of entries) {
+      if (file.kind !== 'file') continue;
+      for (const folder of parentFolders(pathCollisionKey(file.path))) {
+        for (const pkg of owners.get(folder) ?? []) {
+          if (pkg.owner === file.owner) continue;
+          conflicts.add(pkg.owner);
+          conflicts.add(file.owner);
+        }
       }
     }
   }
@@ -460,31 +467,8 @@ function selectedTreeCollisions(resources: Resources): Set<string> {
       for (const entry of entries) if (paths.includes(entry.path)) conflicts.add(entry.owner);
     }
   };
-  check(
-    packageRoots.map((resource) => ({
-      owner: resource.resourceId,
-      kind: 'file' as const,
-      path: portablePath(resource.path),
-    }))
-  );
-  check(
-    [...resources.values()].flatMap((resource) => [
-      ...(resource.kind === 'sequence-package'
-        ? [
-            {
-              owner: resource.resourceId,
-              kind: 'directory' as const,
-              path: portablePath(resource.path),
-            },
-          ]
-        : []),
-      ...resource.files.map((file) => ({
-        owner: resource.resourceId,
-        kind: 'file' as const,
-        path: portablePath(file.path),
-      })),
-    ])
-  );
+  check(roots.map((entry) => ({ ...entry, kind: 'file' })));
+  check(entries);
   return conflicts;
 }
 
@@ -492,6 +476,10 @@ function packageRootsOverlap(roots: readonly string[]): boolean {
   return !validateMaterializedTree(
     roots.map((root, index) => ({ owner: String(index), kind: 'file', path: portablePath(root) }))
   ).ok;
+}
+
+function portableKey(path: string): string {
+  return pathCollisionKey(portablePath(path));
 }
 
 function portablePath(path: string) {

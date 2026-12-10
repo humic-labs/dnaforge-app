@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from 'fs';
+import { testSequenceRecord } from './test-support';
 import { resolve } from 'path';
 import { describe, expect, it } from 'vitest';
 import {
@@ -68,14 +69,7 @@ DEFINITION  Inert malformed GenBank fixture with no ORIGIN sequence.
 
   it('round-trips an explicitly declared zero-base GenBank document', () => {
     const content = serializeSequenceForInPlaceSave(
-      {
-        id: 'empty-sequence',
-        name: 'Empty sequence',
-        sequence: '',
-        length: 0,
-        circular: false,
-        annotations: [],
-      },
+      testSequenceRecord({ id: 'empty-sequence', name: 'Empty sequence', sequence: '' }),
       'empty-sequence.gb'
     );
 

@@ -1,3 +1,4 @@
+import { createOutboxDb } from '../__tests__/analytics-outbox-fixture';
 import { describe, expect, it, vi } from 'vitest';
 import type { FileMigrationScope, MigrationRun } from '../../shared/benchling-migration';
 import { createTestDb } from '../__tests__/test-db';
@@ -49,24 +50,6 @@ function scalarProperties(properties: object): Record<string, string | number | 
     scalars[key] = value;
   }
   return scalars;
-}
-
-function createOutboxDb() {
-  const db = createTestDb();
-  db.exec(`CREATE TABLE analytics_event_outbox (
-    event_id TEXT PRIMARY KEY NOT NULL,
-    event_name TEXT NOT NULL,
-    payload_schema_version INTEGER NOT NULL,
-    reference_kind TEXT NOT NULL,
-    reference_id TEXT NOT NULL,
-    properties_json TEXT NOT NULL CHECK(json_valid(properties_json)),
-    created_at_ms INTEGER NOT NULL,
-    send_attempts INTEGER NOT NULL DEFAULT 0,
-    last_attempt_at_ms INTEGER,
-    sent_at_ms INTEGER,
-    origin_json TEXT
-  )`);
-  return db;
 }
 
 describe('Benchling migration telemetry durability', () => {

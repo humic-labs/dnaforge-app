@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildAssembly,
   TileCache,
   visibleTiles,
   type Assembly,
@@ -8,19 +9,9 @@ import {
 
 import { composeMultiLodViewport } from './multi-lod-tile-compositor';
 
-const ASSEMBLY: Assembly = {
-  id: 'lod-test',
-  displayName: 'LOD Test',
-  totalLengthBp: 4096,
-  chromosomes: [
-    {
-      chromosome: { id: 'chr1', displayName: 'chr1', length: 4096, cytobands: [] },
-      globalStartBp: 0,
-      globalEndBp: 4096,
-      order: 0,
-    },
-  ],
-};
+const ASSEMBLY: Assembly = buildAssembly('lod-test', 'LOD Test', [
+  { id: 'chr1', displayName: 'chr1', length: 4096, cytobands: [] },
+]);
 
 function putQuantitativeTile(
   cache: TileCache,

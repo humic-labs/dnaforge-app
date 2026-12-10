@@ -2,8 +2,8 @@
  * @vitest-environment jsdom
  */
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { Tab } from '../types';
 import { TabContextMenu } from './TabContextMenu';
 import { useWorkspaceStore } from '../../../stores/workspaceStore';
@@ -72,7 +72,6 @@ beforeEach(() => {
   catalogMocks.getCurrentCatalogFileForEntity.mockResolvedValue(null);
   canvasMocks.state = canvasMocks.createState();
 });
-afterEach(cleanup);
 
 describe('TabContextMenu workspace reveal', () => {
   function openLabWorkspace() {

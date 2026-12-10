@@ -1,3 +1,4 @@
+import { EventEmitter, on } from 'node:events';
 import { prepareHostedNativeShellLaunch } from '../hosted-native-shell-confinement';
 import { withHostedNativeWritablePaths } from '../hosted-native-write-admission';
 import { resolvePublicTelemetryActorRequestContext } from '../telemetry-runtime';
@@ -30,6 +31,8 @@ import { getDb } from './database';
 import { assertSystemTrashAllowed } from '../saved-entity-file-retention';
 import type { AgentToolsBridgeServer } from '../agent-tools-bridge';
 import { AgentStateCapsuleStore } from '../hosted-codex/agent-state-capsule';
+import { getRuntimeAgentAttachmentStore } from '../agent-capabilities/attachment-ipc';
+import { createHostedGatewayTransport } from '../hosted-ai/model-step-transport';
 import { HostedTurnRunner } from '../hosted-ai/native-turn-runner';
 import {
   createHostedCodexGatewayWorkflow,
@@ -43,13 +46,14 @@ import {
   type HostedCodexVisibleError,
   type HostedCodexVisibleErrorCode,
 } from '../hosted-codex/user-visible-projection';
-import type { HostedTurnFailure } from '../hosted-codex/turn-loop';
 import {
   HostedCodexStreamFailure,
   ResponsesStepFailure,
+  type HostedTurnFailure,
   type ResponsesRequestSizeTrace,
+  type ResponsesStepFailureCode,
   type ResponsesTransportTrace,
-} from '../hosted-codex/responses-server';
+} from '../hosted-codex/hosted-transport-types';
 import {
   hostedGatewayTerminalFailurePresentation,
   hostedFailureResultCode,
@@ -134,15 +138,11 @@ function hostedCodexTurnKey(ownerId: number, identity: HostedCodexTurnIdentity):
   return `${ownerId}:${identity.workflowId}:${identity.runId}:${identity.turnId}`;
 }
 
-interface InternalHostedStreamQueue {
-  readonly values: HostedStreamEvent[];
-  readonly waiters: Array<{
-    resolve(value: IteratorResult<HostedStreamEvent>): void;
-    reject(reason: unknown): void;
-  }>;
-  failure: HostedCodexStreamFailure | null;
-  terminal: boolean;
-}
+type HostedEventChannel = EventEmitter<{
+  event: [HostedStreamEvent];
+  close: [];
+  error: [HostedCodexStreamFailure];
+}>;
 
 type HostedCodexTurnEventPayload =
   | { readonly kind: 'text_delta'; readonly delta: string }
@@ -202,37 +202,24 @@ function hostedBiologySearchReturnedMatches(
 }
 
 function pushInternalHostedEvent(
-  queue: InternalHostedStreamQueue,
+  channel: HostedEventChannel,
   envelope: import('../../shared/hosted-ai-gateway-ipc').HostedAiStreamEventEnvelope
 ): void {
-  if (queue.terminal) return;
   if (envelope.kind === 'transport_error') {
-    const failure = new HostedCodexStreamFailure('gateway_unavailable', envelope.message);
-    queue.failure = failure;
-    queue.terminal = true;
-    for (const waiter of queue.waiters.splice(0)) {
-      waiter.reject(failure);
-    }
+    failInternalHostedStream(channel, 'gateway_unavailable', envelope.message);
     return;
   }
-  const event = envelope.event;
-  const waiter = queue.waiters.shift();
-  if (waiter) waiter.resolve({ done: false, value: event });
-  else queue.values.push(event);
-  if (event.event === 'finish' || event.event === 'error') queue.terminal = true;
+  channel.emit('event', envelope.event);
+  if (envelope.event.event === 'finish' || envelope.event.event === 'error') channel.emit('close');
 }
 
 function failInternalHostedStream(
-  queue: InternalHostedStreamQueue,
+  channel: HostedEventChannel,
   code: Extract<HostedCodexTurnResult, { ok: false }>['code'],
   message: string
 ): void {
-  if (queue.terminal) return;
-  const failure = new HostedCodexStreamFailure(code, message);
-  queue.failure = failure;
-  queue.terminal = true;
-  for (const waiter of queue.waiters.splice(0)) {
-    waiter.reject(failure);
+  if (channel.listenerCount('error') > 0) {
+    channel.emit('error', new HostedCodexStreamFailure(code, message));
   }
 }
 
@@ -249,7 +236,7 @@ const RESPONSES_STEP_FAILURE_BY_START_CODE = {
   gateway_unavailable: 'gateway_unavailable',
 } as const satisfies Record<
   Extract<HostedAiStreamStartResult, { ok: false }>['code'],
-  import('../hosted-codex/responses-server').ResponsesStepFailureCode
+  ResponsesStepFailureCode
 >;
 
 type HostedCodexFailedResultCode =
@@ -486,7 +473,7 @@ export function registerHostedAiGatewayHandlers(
   const client = new HostedAiGatewayClient();
   const nativeWebClient = new HostedNativeWebClient();
   const owners = new Map<number, Electron.WebContents>();
-  const internalStreams = new Map<string, InternalHostedStreamQueue>();
+  const internalStreams = new Map<string, HostedEventChannel>();
   const pendingCodexBindings = new Map<string, string>();
   const activeCodexTurns = new Map<
     string,
@@ -772,13 +759,9 @@ export function registerHostedAiGatewayHandlers(
         const stream = async function* (
           streamRequest: import('../../shared/hosted-ai-gateway-ipc').HostedAiStreamStartRequest
         ): AsyncIterable<HostedStreamEvent> {
-          const queue: InternalHostedStreamQueue = {
-            values: [],
-            waiters: [],
-            failure: null,
-            terminal: false,
-          };
-          internalStreams.set(streamRequest.clientRequestId, queue);
+          const channel: HostedEventChannel = new EventEmitter();
+          const events = on(channel, 'event', { close: ['close'] });
+          internalStreams.set(streamRequest.clientRequestId, channel);
           active.requestIds.add(streamRequest.clientRequestId);
           const started = await streamManager.start(event.sender.id, streamRequest);
           if (!started.ok) {
@@ -787,20 +770,7 @@ export function registerHostedAiGatewayHandlers(
             throw new ResponsesStepFailure(RESPONSES_STEP_FAILURE_BY_START_CODE[started.code]);
           }
           try {
-            for (;;) {
-              const buffered = queue.values.shift();
-              if (buffered) {
-                yield buffered;
-                continue;
-              }
-              if (queue.failure) throw queue.failure;
-              if (queue.terminal) return;
-              const next = await new Promise<IteratorResult<HostedStreamEvent>>((resolve, reject) =>
-                queue.waiters.push({ resolve, reject })
-              );
-              if (next.done) return;
-              yield next.value;
-            }
+            for await (const [streamEvent] of events) yield streamEvent;
           } finally {
             streamManager.cancel(event.sender.id, streamRequest.clientRequestId);
             internalStreams.delete(streamRequest.clientRequestId);
@@ -960,14 +930,18 @@ export function registerHostedAiGatewayHandlers(
           },
         });
         active.workflow = workflow;
+        const attachmentProjection = request.attachments?.length
+          ? await getRuntimeAgentAttachmentStore().projectText(request.attachments)
+          : null;
         const runner = new HostedTurnRunner({
           workflowId: request.workflowId,
           runId: request.runId,
           turnId: request.turnId,
           store: new AgentStateCapsuleStore(getDb()),
-          step: workflow.step,
+          transport: createHostedGatewayTransport(workflow),
           developerInstructions: request.developerInstructions,
           priorConversationContext: request.priorConversationContext,
+          attachmentProjection,
           allowEffects: ['read-only', 'ui-bound', 'mutating'],
           onTransportTrace: (trace) => transportTraces.push(trace),
           onRequestSizeTrace: (trace) => requestSizeTraces.push(trace),

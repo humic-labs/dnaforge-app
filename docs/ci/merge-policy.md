@@ -49,7 +49,10 @@ development admission gate.
 
 A release owner selects an immutable upstream commit for `staging` or `prod`.
 The policy declares each target's upstream. The selected source must belong to
-that upstream. The pull request must preserve its ancestry and file tree, and
+that upstream. For staging, maintainers may also select the exact head of a
+`release/X.Y.Z` branch in this repository that contains the current `prod`
+commit. All staging qualification checks apply. The pull request must
+preserve the selected source ancestry and file tree, and
 the qualified combined result must have exactly that tree. Promotion merges
 preserve history; they do not use the development squash queue.
 

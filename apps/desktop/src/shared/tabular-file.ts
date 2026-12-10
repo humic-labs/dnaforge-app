@@ -41,6 +41,13 @@ export function parseTabularPreview(text: string, options: ParseOptions): Tabula
       ? parsed.rows.slice(0, -1)
       : parsed.rows;
   const normalizedRows = completeRows.filter((row) => row.some((cell) => cell.trim() !== ''));
+  return tabularPreviewFromRows(normalizedRows, options);
+}
+
+export function tabularPreviewFromRows(
+  normalizedRows: string[][],
+  options: Pick<ParseOptions, 'maxRows' | 'inputTruncated'>
+): TabularParseResult {
   if (normalizedRows.length === 0) {
     return { ok: false, error: 'No table rows were found.' };
   }
@@ -91,7 +98,7 @@ export function serializeDelimitedRows(
   );
 }
 
-function padRow(row: string[], totalColumns: number): string[] {
+export function padRow(row: string[], totalColumns: number): string[] {
   if (row.length >= totalColumns) return row;
   return [...row, ...Array.from({ length: totalColumns - row.length }, () => '')];
 }

@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { mockAutoUpdater } from './updater-provider-fixture';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -8,27 +9,6 @@ const userDataRoot = vi.hoisted(() => ({ value: '' }));
 const appIdentityName = vi.hoisted(() => ({ value: 'DNAForge' }));
 const quitApp = vi.hoisted(() => vi.fn());
 const appEvents = vi.hoisted(() => new Map<string, (...args: unknown[]) => void>());
-
-const mockAutoUpdater = {
-  emit: vi.fn(),
-  checkForUpdates: vi.fn().mockResolvedValue(null),
-  downloadUpdate: vi.fn().mockResolvedValue([]),
-  quitAndInstall: vi.fn(),
-  on: vi.fn(),
-  removeListener: vi.fn(),
-  setFeedURL: vi.fn(),
-  isUserWithinRollout: vi.fn().mockResolvedValue(true),
-  autoDownload: true,
-  autoInstallOnAppQuit: true,
-  allowPrerelease: false,
-  allowDowngrade: false,
-  disableWebInstaller: false,
-};
-
-vi.mock('electron-updater', () => ({
-  default: { autoUpdater: mockAutoUpdater },
-  autoUpdater: mockAutoUpdater,
-}));
 
 vi.mock('electron', () => ({
   app: {
@@ -471,12 +451,8 @@ describe('auto-updater', () => {
   });
 
   it('logs persistence failures in checkForVersionUpgrade instead of swallowing them silently', async () => {
-    const { createTestDb } = await import('./test-db');
-    const db = createTestDb();
-    db.exec(
-      'CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at INTEGER NOT NULL)'
-    );
-    db.prepare('INSERT INTO settings VALUES (?, ?, ?)').run('_last_app_version', '0.9.0', Date.now());
+    const { createSettingsTestDb } = await import('./settings-test-db');
+    const db = createSettingsTestDb({ _last_app_version: '0.9.0' });
     db.pragma('query_only = ON');
 
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);

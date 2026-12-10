@@ -3,23 +3,17 @@ import type { LooseSequenceFilesPort } from './ipc/loose-sequence-files.contract
 import type { HostedAllowancePort } from './ipc/hosted-allowance.contract';
 import type { ClientOf } from './ipc/contract';
 import type { RemoteGenomicsRuntimeStatusEventV1 } from './remote-genomics-ipc';
-import type {
-  GenericMainSendChannel,
-  IndexedGenomePort,
-  MainSendArguments,
-} from './ipc-contract';
+import type { GenericMainSendChannel, IndexedGenomePort, MainSendArguments } from './ipc-contract';
 import type { WorkspaceRendererMutationEvents } from './workspace-renderer-mutation';
 import type { HtmlViewerDocumentsPort } from './ipc/html-viewer-documents.contract';
+import type { TabularFilesPort } from './ipc/tabular-files.contract';
 import type { UpdateSimulationArguments } from './update-ipc';
 import type { ProteinExperimentWorkersApi } from './protein-experiment-workers';
 import type {
   RendererResourceReadResponseShape,
   RendererToolCallResponseShape,
 } from './agent-tools-ipc';
-import type {
-  AgentUserInputResponse,
-  DestructiveFileConfirmResponse,
-} from './agent-confirm-types';
+import type { AgentUserInputResponse, DestructiveFileConfirmResponse } from './agent-confirm-types';
 import type { LargeFileImportDialogResponse } from './large-file-import-dialog';
 import type { RuntimeProfile } from './runtime-profile';
 import type {
@@ -35,10 +29,6 @@ import type {
   BenchlingMigrationProgressEvent,
   BenchlingMigrationProgressSubscriptionStatus,
 } from './benchling-migration-ipc';
-import type {
-  MigrationRenderValidationRequest,
-  MigrationRenderValidationResponse,
-} from './benchling-migration-render-validation';
 import type { SaveAllResult } from './save-all-result';
 
 type RegisteredGroup = (typeof ipc.ipcContracts)[number];
@@ -77,6 +67,7 @@ interface RendererOverrides {
     getPathForFile(file: File): string;
   };
   htmlViewerDocuments: HtmlViewerDocumentsPort;
+  tabularFiles: TabularFilesPort;
   genome: IndexedGenomePort;
   on<C extends GenericMainSendChannel>(
     channel: C,
@@ -114,10 +105,6 @@ interface RendererOverrides {
       callback: (event: BenchlingMigrationProgressEvent) => void,
       onStatus?: (status: BenchlingMigrationProgressSubscriptionStatus) => void
     ): () => void;
-    onRenderValidationRequest(
-      callback: (request: MigrationRenderValidationRequest) => void
-    ): () => void;
-    respondRenderValidation(requestId: string, response: MigrationRenderValidationResponse): void;
   };
   update: RegisteredPorts['update'] & {
     simulate?(...args: UpdateSimulationArguments): Promise<void>;

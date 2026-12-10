@@ -1,14 +1,16 @@
+import { createOutboxAuthority } from './analytics-outbox-fixture';
+import { mockAutoUpdater, updaterEvents as autoUpdaterEvents } from './updater-provider-fixture';
+import { createAnalyticsEventOutboxTable } from '../analytics-outbox-schema';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { BeforeQuitDeps } from '../quit-orchestration';
 import type Database from 'better-sqlite3';
-import type { AnalyticsOutboxAuthority, OptionalTelemetryOrigin } from '../analytics-outbox';
+import type { OptionalTelemetryOrigin } from '../analytics-outbox';
 
 const ipcHandlers = new Map<string, (...args: unknown[]) => void>();
 const ipcInvokers = new Map<string, (...args: unknown[]) => unknown>();
-const autoUpdaterEvents = new Map<string, (...args: unknown[]) => void>();
 const nativeUpdaterEvents = new Map<string, (...args: unknown[]) => void>();
 const mockNativeUpdater = {
   on: vi.fn((event: string, cb: (...args: unknown[]) => void) => {
@@ -20,32 +22,12 @@ const mockNativeUpdater = {
   checkForUpdates: vi.fn(() => nativeUpdaterEvents.get('update-downloaded')?.()),
 };
 
-const mockAutoUpdater = {
-  checkForUpdates: vi.fn().mockResolvedValue(null),
-  downloadUpdate: vi.fn().mockResolvedValue([]),
-  quitAndInstall: vi.fn(),
-  setFeedURL: vi.fn(),
-  on: vi.fn((event: string, cb: (...args: unknown[]) => void) => {
-    autoUpdaterEvents.set(event, cb);
-  }),
-  isUserWithinRollout: vi.fn().mockResolvedValue(true),
-  autoDownload: true,
-  autoInstallOnAppQuit: true,
-  allowPrerelease: false,
-  disableWebInstaller: false,
-};
-
 const showMessageBox = vi.fn();
 const showErrorBox = vi.fn();
 const trackEvent = vi.fn();
 const quitFn = vi.fn();
 const relaunchFn = vi.fn();
 const userDataRoot = vi.hoisted(() => ({ value: '' }));
-
-vi.mock('electron-updater', () => ({
-  default: { autoUpdater: mockAutoUpdater },
-  autoUpdater: mockAutoUpdater,
-}));
 
 const mockNet = vi.hoisted(() => ({}) as { isOnline?: () => boolean });
 vi.mock('electron', () => ({
@@ -80,21 +62,7 @@ vi.mock('electron', () => ({
 }));
 
 let telemetryDb: Database.Database | undefined;
-const telemetryAuthority: AnalyticsOutboxAuthority = {
-  origin: {
-    consentScope: '55700000-0000-4000-8000-000000000001',
-    contextId: '55700000-0000-4000-8000-000000000002',
-    processId: '55700000-0000-4000-8000-000000000003',
-    classification: 'private',
-  },
-  context: {
-    distinctId: '55700000-0000-4000-8000-000000000004',
-    sessionId: '55700000-0000-4000-8000-000000000005',
-    kind: 'anonymous',
-    generation: 1,
-  },
-  runtimeProperties: { telemetry_actor: 'dev' },
-};
+const telemetryAuthority = createOutboxAuthority();
 vi.mock('../analytics', async () => {
   const { putOriginBoundAnalyticsOutboxEvent } =
     await vi.importActual<typeof import('../analytics-outbox')>('../analytics-outbox');
@@ -207,14 +175,10 @@ function quitDependencies(overrides: Partial<BeforeQuitDeps> = {}): BeforeQuitDe
 }
 
 async function telemetryDatabase() {
-  const { createTestDb } = await import('./test-db');
+  const { createSettingsTestDb } = await import('./settings-test-db');
   const { ANALYTICS_CONSENT_VERSION } = await import('@waypoint/analytics-policy');
-  const db = createTestDb();
-  db.exec(`CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at INTEGER NOT NULL);
-    CREATE TABLE analytics_event_outbox (event_id TEXT PRIMARY KEY, event_name TEXT NOT NULL,
-      payload_schema_version INTEGER NOT NULL, reference_kind TEXT NOT NULL, reference_id TEXT NOT NULL,
-      properties_json TEXT NOT NULL, created_at_ms INTEGER NOT NULL, send_attempts INTEGER NOT NULL,
-      last_attempt_at_ms INTEGER, sent_at_ms INTEGER, origin_json TEXT);`);
+  const db = createSettingsTestDb();
+  createAnalyticsEventOutboxTable(db);
   const insert = db.prepare('INSERT INTO settings VALUES (?, ?, ?)');
   insert.run('analytics_consent', 'true', Date.now());
   insert.run('analytics_consent_version', String(ANALYTICS_CONSENT_VERSION), Date.now());
@@ -561,11 +525,8 @@ describe('download episode ownership  / ', () => {
 
   it('keeps restart ready when the episode settings cannot be written', async () => {
     vi.stubGlobal('process', { ...process, platform: 'win32' });
-    const { createTestDb } = await import('./test-db');
-    const db = createTestDb();
-    db.exec(
-      'CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at INTEGER NOT NULL)'
-    );
+    const { createSettingsTestDb } = await import('./settings-test-db');
+    const db = createSettingsTestDb();
     db.pragma('query_only = ON');
     const { initAutoUpdater, isUpdateDownloaded } = await import('../auto-updater');
     const win = makeMockWindow();
@@ -2347,21 +2308,11 @@ describe('Task 4: PostHog events (auto-updater)', () => {
   });
 
   it('4.4 app_update_installed detects version change via settings._last_app_version', async () => {
-    const { createTestDb } = await import('./test-db');
-    const db = createTestDb();
-    db.exec(
-      'CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at INTEGER NOT NULL)'
-    );
-    db.prepare('INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)').run(
-      '_last_app_version',
-      '1.0.0',
-      Date.now()
-    );
-    db.prepare('INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)').run(
-      '_downloaded_update_target',
-      '2.0.0',
-      Date.now()
-    );
+    const { createSettingsTestDb } = await import('./settings-test-db');
+    const db = createSettingsTestDb({
+      _last_app_version: '1.0.0',
+      _downloaded_update_target: '2.0.0',
+    });
 
     const { checkForVersionUpgrade } = await import('../auto-updater');
     checkForVersionUpgrade(db);
@@ -2386,21 +2337,11 @@ describe('Task 4: PostHog events (auto-updater)', () => {
   });
 
   it('4.5 does not call a side-load or manual version change an updater install', async () => {
-    const { createTestDb } = await import('./test-db');
-    const db = createTestDb();
-    db.exec(
-      'CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at INTEGER NOT NULL)'
-    );
-    db.prepare('INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)').run(
-      '_last_app_version',
-      '1.0.0',
-      Date.now()
-    );
-    db.prepare('INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)').run(
-      '_legacy_unmarked_update_bridge_consumed',
-      'true',
-      Date.now()
-    );
+    const { createSettingsTestDb } = await import('./settings-test-db');
+    const db = createSettingsTestDb({
+      _last_app_version: '1.0.0',
+      _legacy_unmarked_update_bridge_consumed: 'true',
+    });
 
     const { checkForVersionUpgrade } = await import('../auto-updater');
     checkForVersionUpgrade(db);
@@ -2411,16 +2352,8 @@ describe('Task 4: PostHog events (auto-updater)', () => {
   });
 
   it('4.6 bridges one update from a published source that cannot write the target marker', async () => {
-    const { createTestDb } = await import('./test-db');
-    const db = createTestDb();
-    db.exec(
-      'CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at INTEGER NOT NULL)'
-    );
-    db.prepare('INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)').run(
-      '_last_app_version',
-      '1.0.0',
-      Date.now()
-    );
+    const { createSettingsTestDb } = await import('./settings-test-db');
+    const db = createSettingsTestDb({ _last_app_version: '1.0.0' });
 
     const { checkForVersionUpgrade } = await import('../auto-updater');
     checkForVersionUpgrade(db);
@@ -2441,11 +2374,8 @@ describe('Task 4: PostHog events (auto-updater)', () => {
   });
 
   it('4.7 a fresh profile consumes the legacy bridge without emitting an install', async () => {
-    const { createTestDb } = await import('./test-db');
-    const db = createTestDb();
-    db.exec(
-      'CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at INTEGER NOT NULL)'
-    );
+    const { createSettingsTestDb } = await import('./settings-test-db');
+    const db = createSettingsTestDb();
 
     const { checkForVersionUpgrade } = await import('../auto-updater');
     checkForVersionUpgrade(db);
@@ -2470,16 +2400,8 @@ describe('Task 4: PostHog events (auto-updater)', () => {
         attemptedAt,
       })
     );
-    const { createTestDb } = await import('./test-db');
-    const db = createTestDb();
-    db.exec(
-      'CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at INTEGER NOT NULL)'
-    );
-    db.prepare('INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)').run(
-      '_last_app_version',
-      '2.0.0',
-      Date.now()
-    );
+    const { createSettingsTestDb } = await import('./settings-test-db');
+    const db = createSettingsTestDb({ _last_app_version: '2.0.0' });
 
     const { checkForVersionUpgrade, initAutoUpdater, quitAndInstall } =
       await import('../auto-updater');
@@ -2529,16 +2451,8 @@ describe('Task 4: PostHog events (auto-updater)', () => {
         attemptedAt: Date.now(),
       })
     );
-    const { createTestDb } = await import('./test-db');
-    const db = createTestDb();
-    db.exec(
-      'CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at INTEGER NOT NULL)'
-    );
-    db.prepare('INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)').run(
-      '_last_app_version',
-      '2.0.0',
-      Date.now()
-    );
+    const { createSettingsTestDb } = await import('./settings-test-db');
+    const db = createSettingsTestDb({ _last_app_version: '2.0.0' });
 
     const { checkForVersionUpgrade, initAutoUpdater } = await import('../auto-updater');
     checkForVersionUpgrade(db);
@@ -2567,16 +2481,8 @@ describe('Task 4: PostHog events (auto-updater)', () => {
   ])('4.8b clears %s install intent instead of retrying it forever', async (_label, intent) => {
     const intentPath = join(userDataRoot.value, 'update-install-intent.json');
     writeFileSync(intentPath, intent);
-    const { createTestDb } = await import('./test-db');
-    const db = createTestDb();
-    db.exec(
-      'CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at INTEGER NOT NULL)'
-    );
-    db.prepare('INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)').run(
-      '_last_app_version',
-      '2.0.0',
-      Date.now()
-    );
+    const { createSettingsTestDb } = await import('./settings-test-db');
+    const db = createSettingsTestDb({ _last_app_version: '2.0.0' });
 
     const { checkForVersionUpgrade } = await import('../auto-updater');
     checkForVersionUpgrade(db);
@@ -2599,14 +2505,11 @@ describe('Task 4: PostHog events (auto-updater)', () => {
         attemptedAt: Date.now(),
       })
     );
-    const { createTestDb } = await import('./test-db');
-    const db = createTestDb();
-    db.exec(
-      'CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at INTEGER NOT NULL)'
-    );
-    const insert = db.prepare('INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)');
-    insert.run('_last_app_version', '1.0.0', Date.now());
-    insert.run('_downloaded_update_target', '2.0.0', Date.now());
+    const { createSettingsTestDb } = await import('./settings-test-db');
+    const db = createSettingsTestDb({
+      _last_app_version: '1.0.0',
+      _downloaded_update_target: '2.0.0',
+    });
 
     const { checkForVersionUpgrade } = await import('../auto-updater');
     checkForVersionUpgrade(db);

@@ -341,19 +341,6 @@ export function isUrlWithinBenchlingOrganization(
   }
 }
 
-export function isBenchlingUrl(value: string): boolean {
-  try {
-    const parsed = new URL(value);
-    return (
-      parsed.protocol === 'https:' &&
-      (parsed.hostname.toLowerCase() === BENCHLING_HOST ||
-        parsed.hostname.toLowerCase().endsWith(`.${BENCHLING_HOST}`))
-    );
-  } catch {
-    return false;
-  }
-}
-
 function assertBenchlingHttpsUrl(parsed: URL, raw: string): void {
   const hostname = parsed.hostname.toLowerCase();
   const tenantLabel = hostname.endsWith(`.${BENCHLING_HOST}`)

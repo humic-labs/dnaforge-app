@@ -1,14 +1,13 @@
 name: CI
 on:
   pull_request:
-    branches: [main, staging, prod]
+    branches: [staging, prod]
   merge_group:
-    branches: [main, staging, prod]
+    branches: [staging, prod]
     types:
       - checks_requested
   push:
     branches:
-      - main
       - dev
       - staging
       - prod
@@ -26,7 +25,7 @@ jobs:
   plan:
     name: Qualification plan
     env:
-      CI_OWN_CONTROL: ${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/') || github.event.pull_request.base.ref == 'main' || github.event.merge_group.base_ref == 'refs/heads/main' }}
+      CI_OWN_CONTROL: ${{ startsWith(github.ref, 'refs/heads/release/') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -511,7 +510,7 @@ jobs:
     needs:
       - plan
       - qualification
-    if: always() && github.event_name == 'push' && contains(fromJSON('["main","dev","staging","prod"]'), github.ref_name)
+    if: always() && github.event_name == 'push' && contains(fromJSON('["dev","staging","prod"]'), github.ref_name)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

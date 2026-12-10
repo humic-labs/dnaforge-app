@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { buildAssembly } from '@waypoint/genome-renderer/pure';
 import type { UcscTrackSource } from '@waypoint/genome-data';
 import type { Assembly, TileData } from '@waypoint/genome-renderer';
 
@@ -8,19 +9,9 @@ import {
   type UcscStreamingDebug,
 } from './ucsc-track-streaming-controller';
 
-const assembly: Assembly = {
-  id: 'recovery-reference',
-  displayName: 'Recovery reference',
-  totalLengthBp: 4096,
-  chromosomes: [
-    {
-      chromosome: { id: 'chr1', displayName: 'chr1', length: 4096, cytobands: [] },
-      globalStartBp: 0,
-      globalEndBp: 4096,
-      order: 0,
-    },
-  ],
-};
+const assembly: Assembly = buildAssembly('recovery-reference', 'Recovery reference', [
+  { id: 'chr1', displayName: 'chr1', length: 4096, cytobands: [] },
+]);
 const source: UcscTrackSource = {
   admissionVersion: 1,
   uri: 'ucsc://recovery-reference/adipose',

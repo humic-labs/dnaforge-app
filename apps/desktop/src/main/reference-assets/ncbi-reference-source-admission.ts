@@ -1,8 +1,7 @@
-import { createHash } from 'node:crypto';
-import { createReadStream } from 'node:fs';
 import { lstat, mkdir, mkdtemp, open, readFile, rm } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 
+import { hashNonemptyFile } from './reference-preparation-file-integrity';
 import type { AssemblySequenceAliases, AssemblySequenceRole } from '@waypoint/genome-data';
 
 import type {
@@ -24,6 +23,7 @@ import {
   writePrimaryFastaSnapshot,
   writePrimaryGff3Snapshot,
 } from './ncbi-reference-primary-snapshot';
+import { assertOutputsAbsent } from './reference-output-files';
 
 export const NCBI_REFERENCE_SOURCE_ADMISSION_V1 =
   'dnaforge-ncbi-reference-source-admission.v1' as const;
@@ -97,12 +97,12 @@ export async function admitNcbiReferenceSource(
   const fastaPath = join(input.outputDirectory, fastaFileName);
   const gff3Path = join(input.outputDirectory, gff3FileName);
   const candidatePath = join(input.outputDirectory, candidateFileName);
-  await Promise.all([fastaPath, gff3Path, candidatePath].map(assertPathAbsent));
+  await assertOutputsAbsent([fastaPath, gff3Path, candidatePath], 'NCBI source admission');
 
   const temporaryRoot = await mkdtemp(join(input.outputDirectory, `.${receipt.accession}.admit-`));
   const createdFinals = new Set<string>();
   try {
-    const packageBytes = await hashFile(input.packagePath);
+    const packageBytes = await hashNonemptyFile(input.packagePath);
     if (packageBytes.sha256 !== receipt.package.sha256) {
       throw new Error('NCBI package bytes do not match the acquisition receipt.');
     }
@@ -153,8 +153,8 @@ export async function admitNcbiReferenceSource(
     const rawGff3Path = externalAnnotationPath ?? packageGff3Path;
     if (!rawGff3Path) throw new Error('NCBI source admission has no annotation source.');
     const [extractedFasta, extractedGff3] = await Promise.all([
-      hashFile(fastaSourcePath),
-      hashFile(rawGff3Path),
+      hashNonemptyFile(fastaSourcePath),
+      hashNonemptyFile(rawGff3Path),
     ]);
     if (
       extractedFasta.sha256 !== receipt.sources.fasta.sha256 ||
@@ -260,7 +260,7 @@ export async function admitNcbiReferenceSource(
       throw new Error('NCBI source admission must not emit a prepared bundle.');
     }
 
-    const receiptSha256 = (await hashFile(input.receiptPath)).sha256;
+    const receiptSha256 = (await hashNonemptyFile(input.receiptPath)).sha256;
     const candidate: NcbiReferenceCatalogCandidateV1 = {
       contract: NCBI_REFERENCE_SOURCE_ADMISSION_V1,
       accession: receipt.accession,
@@ -572,33 +572,9 @@ function hostedReferenceSourceRelativePath(input: {
   return `${input.assemblyId}/${input.accession}/${input.sha256.slice(0, 16)}/${input.fileName}`;
 }
 
-async function hashFile(
-  path: string
-): Promise<{ readonly sha256: string; readonly byteLength: number }> {
-  const hash = createHash('sha256');
-  let byteLength = 0;
-  for await (const chunk of createReadStream(path)) {
-    const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-    hash.update(bytes);
-    byteLength += bytes.byteLength;
-  }
-  if (byteLength === 0) throw new Error(`File is empty: ${basename(path)}`);
-  return { sha256: hash.digest('hex'), byteLength };
-}
-
 async function assertPlainFile(path: string, label: string): Promise<void> {
   const info = await lstat(path);
   if (!info.isFile() || info.isSymbolicLink()) {
     throw new Error(`${label} must be a regular non-symlink file.`);
   }
-}
-
-async function assertPathAbsent(path: string): Promise<void> {
-  try {
-    await lstat(path);
-  } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return;
-    throw error;
-  }
-  throw new Error(`NCBI source admission output already exists: ${path}`);
 }

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { useLayoutEffect } from 'react';
+import { testSequenceRecord } from '@waypoint/sequence-utils/test-support';
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useCanvasWorkerDraw } from '../hooks/useCanvasWorkerDraw';
@@ -227,14 +228,7 @@ it('starts a tiny row movement after a stationary paint, then reuses its retaine
   const params = setup();
   const config = { ...DEFAULT_EDITOR_CONFIG, charsPerLine: 50 };
   const scene = computeSequenceLayoutImpl(
-    {
-      id: 'stationary',
-      name: 'stationary',
-      sequence: 'ACGT'.repeat(100),
-      length: 400,
-      circular: false,
-      annotations: [],
-    },
+    testSequenceRecord({ id: 'stationary', name: 'stationary', sequence: 'ACGT'.repeat(100) }),
     config,
     0,
     0
@@ -287,14 +281,12 @@ it('reprojects screen-centered CDS labels during every offset-only release frame
     showTranslation: true,
   };
   const scene = computeSequenceLayoutImpl(
-    {
+    testSequenceRecord({
       id: 'cds-release',
       name: 'cds-release',
       sequence,
-      length: sequence.length,
-      circular: false,
       annotations: [{ name: 'wrapped', type: 'CDS', start: 1, end: 300, direction: 1 }],
-    },
+    }),
     config,
     0,
     0
@@ -342,14 +334,12 @@ it('submits a complete worker scene only after the parent corrects the candidate
   const sequence = 'ACGT'.repeat(50_000);
   const initialConfig = { ...DEFAULT_EDITOR_CONFIG, charsPerLine: 1000 };
   const candidateConfig = { ...initialConfig, charsPerLine: 999, charWidth: 7.99 };
-  const document = {
+  const document = testSequenceRecord({
     id: 'worker-rewrap',
     name: 'worker-rewrap',
     sequence,
-    length: sequence.length,
-    circular: false,
     annotations: [{ name: 'cds', type: 'CDS', start: 9001, end: 17000, direction: 1 as const }],
-  };
+  });
   const initial = computeSequenceLayoutImpl(document, initialConfig, 0, 0);
   const completeCandidate = computeSequenceLayoutImpl(document, candidateConfig, 0, 0);
   const candidate = { ...completeCandidate, lines: completeCandidate.lines.slice(10, 17) };

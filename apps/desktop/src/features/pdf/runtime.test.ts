@@ -493,10 +493,7 @@ describe('PDF runtime worker ownership', () => {
   });
 
   it('does not replace the raw primary with an SDK rejection caused by fatal cleanup', async () => {
-    let rejectSdk!: (reason: unknown) => void;
-    const promise = new Promise<{ numPages: number }>((_resolve, reject) => {
-      rejectSdk = reject;
-    });
+    const { promise, reject: rejectSdk } = Promise.withResolvers<{ numPages: number }>();
     installTask(undefined, promise);
     const task = beginPdfLoad(new Uint8Array([1]));
     const primary = new Error('Controlled raw primary');

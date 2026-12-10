@@ -7,8 +7,7 @@ import {
 import { isReferenceCreationTool } from '../references/constants';
 import type { AgentTraceEventShape } from '../../../platform';
 import { isChatVisibleAgentTraceEvent } from '../trace-display';
-import type { ContentBlock } from '../orchestration/chat-types';
-import type { ChatMessage } from '../orchestration/chat-types';
+import type { ChatMessage, ContentBlock } from '../orchestration/chat-types';
 import { getEntityReferencesByIds } from '../../../db/entity-references';
 import { isHistoryReactivatableTool } from '../../../shared/tool-history-policy';
 import {
@@ -24,58 +23,23 @@ export interface CliTranscriptAccumulator {
 }
 
 export function createCliTranscriptAccumulator(): CliTranscriptAccumulator {
-  const blocks: ContentBlock[] = [];
-  const indexes = new Map<string, number>();
-  const firstSequences = new Map<string, number>();
-  const keyForBlock = (block: ContentBlock): string | null => {
-    if (block.type !== 'assistant_text' && block.type !== 'trace') return null;
-    return block.event.providerItemId
+  type TranscriptBlock = Extract<ContentBlock, { type: 'assistant_text' | 'trace' }>;
+  const blocks: TranscriptBlock[] = [];
+  const items = new Map<string, { index: number; firstSequence: number }>();
+  const keyForBlock = (block: TranscriptBlock) =>
+    block.event.providerItemId
       ? `${block.type}:${block.event.transport}:${block.event.providerItemId}`
       : null;
-  };
-  const sequenceForBlock = (block: ContentBlock): number => {
-    const key = keyForBlock(block);
-    return (
-      (key ? firstSequences.get(key) : undefined) ??
-      (block.type === 'assistant_text' || block.type === 'trace'
-        ? block.event.sequence
-        : Number.MAX_SAFE_INTEGER)
-    );
-  };
-  const insertInProviderOrder = (block: ContentBlock): void => {
-    const sequence = sequenceForBlock(block);
-    const last = blocks[blocks.length - 1];
-    if (!last || sequenceForBlock(last) <= sequence) {
-      const index = blocks.push(block) - 1;
-      const key = keyForBlock(block);
-      if (key) indexes.set(key, index);
-      return;
-    }
-
-    let low = 0;
-    let high = blocks.length;
-    while (low < high) {
-      const middle = Math.floor((low + high) / 2);
-      if (sequenceForBlock(blocks[middle]) <= sequence) low = middle + 1;
-      else high = middle;
-    }
-    blocks.splice(low, 0, block);
-    for (let index = low; index < blocks.length; index += 1) {
-      const candidate = blocks[index];
-      const candidateKey = keyForBlock(candidate);
-      if (candidateKey) indexes.set(candidateKey, index);
-    }
-  };
   return {
     blocks,
     get indexedItems() {
-      return indexes.size;
+      return items.size;
     },
     append(event) {
       const assistantDelta = cliAssistantTextDelta(event);
       const assistantText =
-        assistantDelta !== null ? assistantDelta : extractCliAssistantText(event);
-      const block: ContentBlock =
+        assistantDelta !== null ? assistantDelta : cliAssistantText(event);
+      const block: TranscriptBlock =
         assistantText !== null
           ? {
               type: 'assistant_text',
@@ -87,24 +51,29 @@ export function createCliTranscriptAccumulator(): CliTranscriptAccumulator {
             }
           : { type: 'trace', event };
       const key = keyForBlock(block);
-      if (!key) {
-        insertInProviderOrder(block);
+      const item = key ? items.get(key) : undefined;
+      if (!item) {
+        let index = blocks.length;
+        while (index > 0) {
+          const previous = blocks[index - 1];
+          const previousKey = keyForBlock(previous);
+          const shiftedItem = previousKey ? items.get(previousKey) : undefined;
+          if ((shiftedItem?.firstSequence ?? previous.event.sequence) <= event.sequence) break;
+          if (shiftedItem) shiftedItem.index = index;
+          index--;
+        }
+        blocks.splice(index, 0, block);
+        if (key) items.set(key, { index, firstSequence: event.sequence });
         return;
       }
-      const existingIndex = indexes.get(key);
-      if (existingIndex === undefined) {
-        firstSequences.set(key, event.sequence);
-        insertInProviderOrder(block);
-        return;
-      }
-      const existing = blocks[existingIndex];
+      const existing = blocks[item.index];
       if (
         existing.type === 'assistant_text' &&
         block.type === 'assistant_text' &&
         assistantDelta !== null
       ) {
         const combined = existing.content + assistantDelta;
-        blocks[existingIndex] = {
+        blocks[item.index] = {
           ...block,
           event: { ...event, display: { ...event.display, text: combined } },
           content: combined,
@@ -126,18 +95,13 @@ export function createCliTranscriptAccumulator(): CliTranscriptAccumulator {
             : event;
         block.event = toolCalls ? { ...mergedEvent, toolCalls } : mergedEvent;
       }
-      blocks[existingIndex] = block;
+      blocks[item.index] = block;
     },
     clear() {
       blocks.length = 0;
-      indexes.clear();
-      firstSequences.clear();
+      items.clear();
     },
   };
-}
-
-export function extractCliAssistantText(event: AgentTraceEventShape): string | null {
-  return cliAssistantText(event);
 }
 
 export function isCliTranscriptTraceEvent(event: AgentTraceEventShape): boolean {
@@ -150,7 +114,7 @@ export function isCliTranscriptTraceEvent(event: AgentTraceEventShape): boolean 
     return false;
   return (
     Boolean(cliAssistantTextDelta(event)) ||
-    Boolean(extractCliAssistantText(event)) ||
+    Boolean(cliAssistantText(event)) ||
     Boolean(event.toolCalls?.length) ||
     isChatVisibleAgentTraceEvent(event)
   );

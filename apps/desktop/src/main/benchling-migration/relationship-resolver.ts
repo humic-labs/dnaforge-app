@@ -16,12 +16,6 @@ import {
   type StrainRelationshipIndexes,
 } from './strain-relationship-resolver';
 
-export type TargetedReadRequest = {
-  targetSourceId: string;
-  targetSourceUrl: string;
-  relationshipIds: string[];
-};
-
 export type OfflineRelationshipResolutionInput = {
   sourceObjects: readonly SourceObject[];
   relationships: readonly SourceRelationship[];
@@ -31,7 +25,6 @@ export type OfflineRelationshipResolutionInput = {
 
 export type OfflineRelationshipResolutionResult = {
   resolutions: RelationshipResolution[];
-  targetedReadQueue: TargetedReadRequest[];
 };
 
 type CandidateMatch = {
@@ -166,7 +159,7 @@ export function resolveOfflineRelationships(
       strainIndexes
     )
   );
-  const authority = collectTargetedReadAuthority(
+  const conflictingTargetIds = conflictingTargetUrlIds(
     relationships,
     preliminaryResolutions,
     benchlingOrigin
@@ -175,7 +168,7 @@ export function resolveOfflineRelationships(
     const conflictingTargetId =
       resolution.requiresTargetedRead &&
       resolution.targetSourceId &&
-      authority.conflictingTargetIds.has(resolution.targetSourceId)
+      conflictingTargetIds.has(resolution.targetSourceId)
         ? resolution.targetSourceId
         : null;
     if (!conflictingTargetId) return resolution;
@@ -189,17 +182,7 @@ export function resolveOfflineRelationships(
     };
   });
 
-  return {
-    resolutions,
-    targetedReadQueue: [...authority.pending.entries()]
-      .filter(([targetSourceId]) => !authority.conflictingTargetIds.has(targetSourceId))
-      .sort(([left], [right]) => left.localeCompare(right))
-      .map(([targetSourceId, value]) => ({
-        targetSourceId,
-        targetSourceUrl: value.targetSourceUrl,
-        relationshipIds: [...value.relationshipIds].sort(),
-      })),
-  };
+  return { resolutions };
 }
 
 function resolveRelationship(
@@ -730,18 +713,15 @@ function sourceObjectSequenceIdentities(sourceObject: SourceObject): string[] {
   return [...new Set(identities)];
 }
 
-function collectTargetedReadAuthority(
+function conflictingTargetUrlIds(
   relationships: readonly SourceRelationship[],
   resolutions: readonly RelationshipResolution[],
   benchlingOrigin: string | undefined
-): {
-  pending: Map<string, { targetSourceUrl: string; relationshipIds: Set<string> }>;
-  conflictingTargetIds: Set<string>;
-} {
+): Set<string> {
   const relationshipsById = new Map(
     relationships.map((relationship) => [relationship.id, relationship])
   );
-  const pending = new Map<string, { targetSourceUrl: string; relationshipIds: Set<string> }>();
+  const firstUrlByTargetId = new Map<string, string>();
   const conflictingTargetIds = new Set<string>();
 
   for (const resolution of resolutions) {
@@ -754,21 +734,14 @@ function collectTargetedReadAuthority(
       benchlingOrigin
     );
     if (authority.kind !== 'authorized') continue;
-    const current = pending.get(resolution.targetSourceId);
-    if (current && current.targetSourceUrl !== authority.url) {
+    const previous = firstUrlByTargetId.get(resolution.targetSourceId);
+    if (previous !== undefined && previous !== authority.url) {
       conflictingTargetIds.add(resolution.targetSourceId);
-      current.relationshipIds.add(resolution.relationshipId);
-      continue;
+    } else {
+      firstUrlByTargetId.set(resolution.targetSourceId, authority.url);
     }
-    const next = current ?? {
-      targetSourceUrl: authority.url,
-      relationshipIds: new Set<string>(),
-    };
-    next.relationshipIds.add(resolution.relationshipId);
-    pending.set(resolution.targetSourceId, next);
   }
-
-  return { pending, conflictingTargetIds };
+  return conflictingTargetIds;
 }
 
 function relationshipTargetUrlAuthority(

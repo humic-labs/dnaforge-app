@@ -11,11 +11,6 @@ export interface NativeInstalledSkill {
   snapshot: AgentCapabilitySnapshot;
 }
 
-export interface DiscoveredBiologyPlugin {
-  control: AgentCapabilityControl;
-  snapshot: AgentCapabilitySnapshot;
-}
-
 export type InstalledSkillSourceKey = AgentTransport | 'dnaforge';
 
 export interface InstalledSkillRow {
@@ -34,43 +29,6 @@ export interface InstalledSkillRow {
 
 const RUNTIME_ORDER: AgentTransport[] = ['codex-sdk', 'claude-agent-sdk'];
 
-const BIOLOGY_PLUGIN_PHRASES = [
-  'drug discovery',
-  'life science',
-  'molecular biology',
-  'single cell',
-] as const;
-
-const BIOLOGY_PLUGIN_TOKENS = new Set([
-  'bio',
-  'bioconda',
-  'bioconductor',
-  'bioinformatics',
-  'biological',
-  'biology',
-  'biomedical',
-  'biorender',
-  'bioscience',
-  'biosciences',
-  'biotech',
-  'biotechnology',
-  'crispr',
-  'dna',
-  'genetic',
-  'medchem',
-  'nextflow',
-  'ngs',
-  'omics',
-  'pharma',
-  'plasmid',
-  'primer',
-  'protein',
-  'pubmed',
-  'rna',
-  'rosalind',
-  'sequencing',
-]);
-
 export function agentRuntimeLabel(provider: AgentTransport): string {
   if (provider === 'codex-sdk') return 'Codex';
   return 'Claude Code';
@@ -81,48 +39,6 @@ function canonicalSkillName(value: string): string {
     .trim()
     .toLowerCase()
     .replace(/^[$/]+/u, '');
-}
-
-export function normalizeCapabilitySearchText(value: string): string {
-  return value
-    .normalize('NFKD')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/gu, ' ')
-    .trim();
-}
-
-function looksLikeBiologyPlugin(control: AgentCapabilityControl): boolean {
-  const searchable = normalizeCapabilitySearchText(
-    [control.nativeId, control.label, control.description].filter(Boolean).join(' ')
-  );
-  if (BIOLOGY_PLUGIN_PHRASES.some((phrase) => searchable.includes(phrase))) return true;
-  return searchable
-    .split(' ')
-    .some(
-      (token) =>
-        BIOLOGY_PLUGIN_TOKENS.has(token) ||
-        token.startsWith('genom') ||
-        token.startsWith('proteom') ||
-        token.startsWith('transcriptom') ||
-        token.startsWith('metabolom')
-    );
-}
-
-export function buildDiscoveredBiologyPlugins(
-  providerSnapshots: readonly AgentCapabilitySnapshot[]
-): DiscoveredBiologyPlugin[] {
-  return providerSnapshots
-    .flatMap((snapshot) =>
-      snapshot.controls.flatMap((control) =>
-        control.kind === 'plugin' && looksLikeBiologyPlugin(control) ? [{ control, snapshot }] : []
-      )
-    )
-    .sort(
-      (left, right) =>
-        RUNTIME_ORDER.indexOf(left.control.provider) -
-          RUNTIME_ORDER.indexOf(right.control.provider) ||
-        left.control.label.localeCompare(right.control.label)
-    );
 }
 
 export function buildInstalledSkillRows(

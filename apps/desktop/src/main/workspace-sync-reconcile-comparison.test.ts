@@ -1,11 +1,9 @@
 // @vitest-environment node
 import { createHash } from 'node:crypto';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 
 import type { WorkspaceSyncFile } from '@waypoint/share-bundle';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { temporaryDirectoryFixtureSync } from '../test/fixtures/temporary-directories';
 
 vi.mock('electron', () => ({ app: { getPath: vi.fn() } }));
 
@@ -16,7 +14,6 @@ import type { ReconcileResource } from './workspace-sync-reconcile';
 import { summarizeReconcileResource } from './workspace-sync-reconcile-comparison';
 
 const root = 'sequences/construct';
-const temporaryRoots: string[] = [];
 
 function file(path: string, content: string): WorkspaceSyncFile {
   return {
@@ -65,9 +62,7 @@ function resource(bases = 'acgtacgt', annotationName = 'reporter'): ReconcileRes
   };
 }
 
-afterEach(() => {
-  for (const path of temporaryRoots.splice(0)) rmSync(path, { recursive: true, force: true });
-});
+const makeTemporaryDirectory = temporaryDirectoryFixtureSync();
 
 describe('bounded comparison of exact frozen sequence package bytes', () => {
   it('distinguishes changed bases from changed annotations and exposes stable attachment identity', async () => {
@@ -95,8 +90,7 @@ describe('bounded comparison of exact frozen sequence package bytes', () => {
   });
 
   it('inspects blob-backed immutable bytes, not a placeholder or live working file', async () => {
-    const userData = mkdtempSync(join(tmpdir(), 'dnaforge-sequence-comparison-'));
-    temporaryRoots.push(userData);
+    const userData = makeTemporaryDirectory('dnaforge-sequence-comparison-');
     vi.mocked(app.getPath).mockReturnValue(userData);
     const packageResource = resource();
     for (const entry of packageResource.files) {

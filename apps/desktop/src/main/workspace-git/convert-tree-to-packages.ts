@@ -43,6 +43,13 @@ import {
   NATIVE_WORKSPACE_MANIFEST_V2_SCHEMA,
   parseNativeWorkspaceManifest,
 } from '../../shared/native-workspace-manifest';
+import {
+  flushMigrationRefusalMemory,
+  forgetMigrationRefusal,
+  lookupRememberedRefusal,
+  readRefusalFileIdentity,
+  rememberMigrationRefusal,
+} from './migration-refusal-memory';
 
 const EXCLUDED_DIRS = new Set(['.git', 'node_modules', '.svn', '.hg', '__pycache__']);
 const REFERENCE_ANNOTATION_SUFFIX = /\.gff3?(?:\.gz)?$/iu;
@@ -61,21 +68,6 @@ function isRetainedRootDirectory(name: string): boolean {
 }
 
 const MAX_DEPTH = 40;
-const MAX_REMEMBERED_REFUSALS = 10_000;
-
-const rememberedRefusals = new Map<string, { identity: string; reason: string }>();
-
-async function refusalIdentity(path: string): Promise<string | null> {
-  try {
-    const [file, parent] = await Promise.all([
-      fs.stat(path, { bigint: true }),
-      fs.stat(dirname(path), { bigint: true }),
-    ]);
-    return [file.dev, file.ino, file.size, file.mtimeNs, file.ctimeNs, parent.mtimeNs].join(':');
-  } catch {
-    return null;
-  }
-}
 
 async function isRegularFile(path: string): Promise<boolean> {
   try {
@@ -84,12 +76,6 @@ async function isRegularFile(path: string): Promise<boolean> {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
     throw error;
   }
-}
-
-function rememberRefusal(path: string, identity: string | null, reason: string): void {
-  if (!identity) return;
-  if (rememberedRefusals.size >= MAX_REMEMBERED_REFUSALS) rememberedRefusals.clear();
-  rememberedRefusals.set(path, { identity, reason });
 }
 
 export interface ConvertTreeResult {
@@ -109,9 +95,11 @@ export interface CatalogFileContent {
 }
 
 export interface ConvertTreeOptions extends MigrationPathOptions {
+  collectRequiredGitFiles?: boolean;
   onProgress?: (done: number, total: number) => void;
   packageIdForPath?: (path: string) => string | undefined;
   catalogContentForPath?: (path: string) => CatalogFileContent | undefined;
+  refusalStorePath?: string;
 }
 
 export async function convertTreeToPlasmidPackages(
@@ -153,112 +141,138 @@ export async function convertTreeToPlasmidPackages(
   const total = candidates.length;
   let done = 0;
 
-  for (const path of candidates) {
-    const identity = await refusalIdentity(path);
-    const remembered = rememberedRefusals.get(path);
-    if (identity && remembered?.identity === identity) {
-      result.skipped += 1;
-      result.skippedDetails.push({ path, reason: remembered.reason, repeated: true });
-      done += 1;
-      options.onProgress?.(done, total);
-      continue;
-    }
-    rememberedRefusals.delete(path);
-    let receipt: Awaited<ReturnType<typeof prepareSequenceMigration>> | undefined;
-    try {
-      const sidecars = (
-        await Promise.all(
-          PAIRED_SIDECAR_SUFFIXES.map(async (suffix) => {
-            const sidecar = path + suffix;
-            return await fs.lstat(sidecar).then(
-              () => sidecar,
+  try {
+    for (const path of candidates) {
+      const identity = await readRefusalFileIdentity(path);
+      const remembered = await lookupRememberedRefusal(
+        'sequence',
+        path,
+        identity,
+        options.refusalStorePath
+      );
+      if (remembered.status === 'unchanged') {
+        result.skipped += 1;
+        result.skippedDetails.push({ path, reason: remembered.reason, repeated: true });
+        done += 1;
+        options.onProgress?.(done, total);
+        continue;
+      }
+      let receipt: Awaited<ReturnType<typeof prepareSequenceMigration>> | undefined;
+      try {
+        const sidecars = (
+          await Promise.all(
+            PAIRED_SIDECAR_SUFFIXES.map(async (suffix) => {
+              const sidecar = path + suffix;
+              return await fs.lstat(sidecar).then(
+                () => sidecar,
+                (error: NodeJS.ErrnoException) => {
+                  if (error.code === 'ENOENT') return null;
+                  throw error;
+                }
+              );
+            })
+          )
+        ).filter((path): path is string => path !== null);
+        const rerunRoot = join(dirname(path), basename(path, extname(path)));
+        const rerun = settled.rerunPackages.find(
+          (candidate) => candidate.source === path && candidate.packageRoot === rerunRoot
+        );
+        const materialized = await materializeImportedSequencePackages(path, undefined, {
+          ...migration,
+          prepareAutomaticMigration: async (sourceSha256) => {
+            receipt = await prepareSequenceMigration(rootDir, path, migration);
+            if (receipt.expectedSourceSha256 !== sourceSha256) {
+              await receipt.cancel();
+              throw new Error('The sequence changed after its automatic conversion was inspected.');
+            }
+            return receipt;
+          },
+          automatic: true,
+          packageId: options.packageIdForPath?.(path),
+          ...(rerun
+            ? {
+                rerunPackageId: rerun.packageId,
+                updateExistingPackage: (input: { packageRoot: string; productContent: string }) =>
+                  publishRerunSequenceRevision(rootDir, { ...input, expected: rerun }),
+              }
+            : {}),
+        });
+        if (materialized.converted) {
+          if (!receipt)
+            throw new Error('The converted sequence is missing its required migration receipt.');
+          await forgetMigrationRefusal('sequence', path, options.refusalStorePath);
+          result.converted += 1;
+          result.packages += materialized.packages.length;
+          const ownedFiles: string[] = [];
+          for (const pkg of materialized.packages) {
+            const packageFiles = await collectPlasmidPackageGitFiles(pkg.packageRoot);
+            ownedFiles.push(...packageFiles);
+          }
+          const content = await captureMigrationGitContent(rootDir, ownedFiles);
+          content.expectedContentSha256[relative(rootDir, path).split(sep).join('/')] = null;
+          for (const sidecar of sidecars) {
+            const remaining = await fs.lstat(sidecar).then(
+              () => true,
               (error: NodeJS.ErrnoException) => {
-                if (error.code === 'ENOENT') return null;
+                if (error.code === 'ENOENT') return false;
                 throw error;
               }
             );
-          })
-        )
-      ).filter((path): path is string => path !== null);
-      const rerunRoot = join(dirname(path), basename(path, extname(path)));
-      const rerun = settled.rerunPackages.find(
-        (candidate) => candidate.source === path && candidate.packageRoot === rerunRoot
-      );
-      const materialized = await materializeImportedSequencePackages(path, undefined, {
-        ...migration,
-        prepareAutomaticMigration: async (sourceSha256) => {
-          receipt = await prepareSequenceMigration(rootDir, path, migration);
-          if (receipt.expectedSourceSha256 !== sourceSha256) {
-            await receipt.cancel();
-            throw new Error('The sequence changed after its automatic conversion was inspected.');
+            if (remaining)
+              result.failures.push({
+                path: sidecar,
+                message:
+                  'The sequence was converted, but its attachment could not be moved. The original attachment was preserved.',
+              });
+            else
+              content.expectedContentSha256[relative(rootDir, sidecar).split(sep).join('/')] = null;
           }
-          return receipt;
-        },
-        automatic: true,
-        packageId: options.packageIdForPath?.(path),
-        ...(rerun
-          ? {
-              rerunPackageId: rerun.packageId,
-              updateExistingPackage: (input: { packageRoot: string; productContent: string }) =>
-                publishRerunSequenceRevision(rootDir, { ...input, expected: rerun }),
-            }
-          : {}),
-      });
-      if (materialized.converted) {
-        if (!receipt)
-          throw new Error('The converted sequence is missing its required migration receipt.');
-        result.converted += 1;
-        result.packages += materialized.packages.length;
-        const ownedFiles: string[] = [];
-        for (const pkg of materialized.packages) {
-          const packageFiles = await collectPlasmidPackageGitFiles(pkg.packageRoot);
-          ownedFiles.push(...packageFiles);
-        }
-        const content = await captureMigrationGitContent(rootDir, ownedFiles);
-        content.expectedContentSha256[relative(rootDir, path).split(sep).join('/')] = null;
-        for (const sidecar of sidecars) {
-          const remaining = await fs.lstat(sidecar).then(
-            () => true,
-            (error: NodeJS.ErrnoException) => {
-              if (error.code === 'ENOENT') return false;
-              throw error;
-            }
+          Object.assign(result.expectedContentSha256, content.expectedContentSha256);
+          Object.assign(
+            result.expectedContentSha256,
+            await receipt.finish(materialized.packages.map((pkg) => pkg.packageRoot))
           );
-          if (remaining)
-            result.failures.push({
-              path: sidecar,
-              message:
-                'The sequence was converted, but its attachment could not be moved. The original attachment was preserved.',
+          result.mutatedGitFiles.push(...Object.keys(content.expectedContentSha256));
+        } else {
+          await receipt?.cancel();
+          result.skipped += 1;
+          if (materialized.skippedReason) {
+            const repeated =
+              remembered.status === 'parent-changed' &&
+              remembered.reason === materialized.skippedReason;
+            result.skippedDetails.push({
+              path,
+              reason: materialized.skippedReason,
+              ...(repeated ? { repeated: true } : {}),
             });
-          else
-            content.expectedContentSha256[relative(rootDir, sidecar).split(sep).join('/')] = null;
+            await rememberMigrationRefusal(
+              'sequence',
+              path,
+              identity,
+              materialized.skippedReason,
+              options.refusalStorePath
+            );
+          } else {
+            await forgetMigrationRefusal('sequence', path, options.refusalStorePath);
+          }
         }
-        Object.assign(result.expectedContentSha256, content.expectedContentSha256);
-        Object.assign(
-          result.expectedContentSha256,
-          await receipt.finish(materialized.packages.map((pkg) => pkg.packageRoot))
-        );
-        result.mutatedGitFiles.push(...Object.keys(content.expectedContentSha256));
-      } else {
-        await receipt?.cancel();
-        result.skipped += 1;
-        if (materialized.skippedReason) {
-          result.skippedDetails.push({ path, reason: materialized.skippedReason });
-          rememberRefusal(path, identity, materialized.skippedReason);
-        }
+      } catch (err) {
+        await receipt?.cancelIfUnchanged().catch(() => undefined);
+        result.failures.push({
+          path,
+          message: err instanceof Error ? err.message : String(err),
+        });
       }
-    } catch (err) {
-      await receipt?.cancelIfUnchanged().catch(() => undefined);
-      result.failures.push({
-        path,
-        message: err instanceof Error ? err.message : String(err),
-      });
+      done += 1;
+      options.onProgress?.(done, total);
     }
-    done += 1;
-    options.onProgress?.(done, total);
+  } finally {
+    await flushMigrationRefusalMemory(options.refusalStorePath);
   }
 
-  result.requiredGitFiles = await collectPlasmidPackageGitFiles(rootDir);
+  if (options.collectRequiredGitFiles !== false) {
+    result.requiredGitFiles = await collectPlasmidPackageGitFiles(rootDir);
+  }
   result.mutatedGitFiles = Object.keys(result.expectedContentSha256).sort();
   return result;
 }

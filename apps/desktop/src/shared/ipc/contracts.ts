@@ -30,6 +30,7 @@ import { molecularDataContract } from './molecular-data.contract';
 import { looseSequenceFilesContract } from './loose-sequence-files.contract';
 import { thirdPartyNoticesContract } from './third-party-notices.contract';
 import { htmlViewerDocumentsContract } from './html-viewer-documents.contract';
+import { tabularFilesContract } from './tabular-files.contract';
 import { remoteHostsContract } from './remote-hosts.contract';
 import { agentFeedbackContract } from './agent-feedback.contract';
 import { windowContract } from './window.contract';
@@ -71,6 +72,7 @@ import { benchlingMigrationContract } from './benchling-migration.contract';
 import { agentConfirmContract } from './agent-confirm.contract';
 import { largeFileImportDialogContract } from './large-file-import-dialog.contract';
 import { hostedCodexContract } from './hosted-codex.contract';
+import { directApiTurnContract } from './direct-api-turn.contract';
 import { molecularDocumentsContract } from './molecular-documents.contract';
 import { internalFixturesContract } from './internal-fixtures.contract';
 import { workspaceNativeDocumentsContract } from './workspace-native-documents.contract';
@@ -103,6 +105,7 @@ export const ipcContracts = [
   remoteHostsContract,
   thirdPartyNoticesContract,
   htmlViewerDocumentsContract,
+  tabularFilesContract,
   looseSequenceFilesContract,
   agentFeedbackContract,
   analyticsContract,
@@ -155,6 +158,7 @@ export const ipcContracts = [
   agentConfirmContract,
   largeFileImportDialogContract,
   hostedCodexContract,
+  directApiTurnContract,
   molecularDocumentsContract,
   internalFixturesContract,
   workspaceNativeDocumentsContract,
@@ -192,6 +196,7 @@ export {
   remoteHostsContract,
   thirdPartyNoticesContract,
   htmlViewerDocumentsContract,
+  tabularFilesContract,
   windowContract,
   genomeCredentialsContract,
   pathContract,
@@ -230,6 +235,7 @@ export {
   agentConfirmContract,
   largeFileImportDialogContract,
   hostedCodexContract,
+  directApiTurnContract,
   molecularDocumentsContract,
   internalFixturesContract,
   workspaceNativeDocumentsContract,

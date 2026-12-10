@@ -14,50 +14,29 @@ import {
 } from './cli-presence';
 import { trackAgentHelperOperation } from './helper-lifecycle';
 import { CODEX_APP_MCP_FEATURES } from './codex-mcp-session-config';
-import { claudeCliEnv, codexCliEnv, subprocessEnv } from './subprocess-env';
+import { claudeCliEnv, claudeSystemStoreEnv, codexCliEnv, subprocessEnv } from './subprocess-env';
+import { resolveClaudeCredentialStore } from './claude-credential-store';
 import type {
+  AgentAuthStatus,
+  AgentCliStatus,
+  ClaudeCodeDetectionShape,
+  CodexDetectionShape,
+  AgentSdkDetectionShape,
   AgentCliModelCapabilityShape,
   AgentCliPathOverridesShape,
 } from '../../shared/agent-runtime-ipc';
 import { collectCodexModelCatalog, mapClaudeModelCatalog } from './model-catalog';
 import { launchLocalCodexAppServer } from './local-codex-app-server';
 import { captureModelCatalogDiscovery } from './model-catalog-discovery';
-import type { AgentCliModelCatalogDiscoveryShape } from '../../shared/agent-runtime-ipc';
 
 const execFileAsync = promisify(execFile);
 
-export type CliStatus = 'installed' | 'missing';
-export type AuthStatus = 'authenticated' | 'unauthenticated' | 'unknown';
+export type CliStatus = AgentCliStatus;
+export type AuthStatus = AgentAuthStatus;
+export type ClaudeCodeDetection = ClaudeCodeDetectionShape;
+export type CodexDetection = CodexDetectionShape;
 
-export interface ClaudeCodeDetection {
-  cli: CliStatus;
-  path: string | null;
-  auth: AuthStatus;
-  defaultModel: string | null;
-  keychainEntryPresent: boolean | null;
-  credentialsFilePresent: boolean | null;
-  searchedDirs?: string[];
-  models?: AgentCliModelCapabilityShape[];
-  modelCatalog?: AgentCliModelCatalogDiscoveryShape;
-}
-
-export interface CodexDetection {
-  cli: CliStatus;
-  path: string | null;
-  auth: AuthStatus;
-  defaultModel: string | null;
-  configuredReasoningEffort?: string | null;
-  authMode: 'chatgpt' | 'apikey' | null;
-  authFilePresent: boolean;
-  searchedDirs?: string[];
-  models?: AgentCliModelCapabilityShape[];
-  modelCatalog?: AgentCliModelCatalogDiscoveryShape;
-}
-
-export interface AgentSdkDetection {
-  claudeCode: ClaudeCodeDetection;
-  codex: CodexDetection;
-}
+export type AgentSdkDetection = AgentSdkDetectionShape;
 
 interface ParsedCodexVersion {
   major: number;
@@ -270,12 +249,15 @@ export async function readCodexConfiguredMcpServerNames(
   });
 }
 
-async function readClaudeConfiguredDefaultModel(): Promise<string | null> {
+function claudeConfigDirectory(): string {
   const configuredDirectory = process.env.CLAUDE_CONFIG_DIR?.trim();
-  const configDirectory =
-    configuredDirectory && isAbsolute(configuredDirectory)
-      ? configuredDirectory
-      : join(homedir(), '.claude');
+  return configuredDirectory && isAbsolute(configuredDirectory)
+    ? configuredDirectory
+    : join(homedir(), '.claude');
+}
+
+async function readClaudeConfiguredDefaultModel(): Promise<string | null> {
+  const configDirectory = claudeConfigDirectory();
   const settingsPaths = [
     join(configDirectory, 'settings.local.json'),
     join(configDirectory, 'settings.json'),
@@ -318,22 +300,6 @@ async function execStatus(
     }
     return null;
   }
-}
-
-async function probeClaudeAuthStatus(cliPath: string): Promise<AuthStatus | null> {
-  const result = await execStatus(cliPath, ['auth', 'status', '--json'], {
-    env: subprocessEnv('claude'),
-  });
-  if (!result) return null;
-  try {
-    const parsed = JSON.parse(result.stdout) as { loggedIn?: unknown };
-    if (parsed.loggedIn === true) return 'authenticated';
-    if (parsed.loggedIn === false) return 'unauthenticated';
-  } catch {}
-  const combined = `${result.stdout}\n${result.stderr}`.toLowerCase();
-  if (result.code === 0 && combined.includes('logged')) return 'authenticated';
-  if (combined.includes('not logged') || combined.includes('not signed')) return 'unauthenticated';
-  return null;
 }
 
 async function probeCodexLoginStatus(cliPath: string): Promise<{
@@ -381,24 +347,20 @@ export async function detectClaudeCode(binaryPathOverride?: string): Promise<Cla
     const searchedDirs = await getSearchedCliDirs();
     const defaultModel = await readClaudeConfiguredDefaultModel();
 
-    let keychainEntryPresent: boolean | null = null;
-    let credentialsFilePresent: boolean | null = null;
-
-    if (platform() === 'darwin') {
-      keychainEntryPresent = await probeMacKeychain(
-        'Claude Code-credentials',
-        process.env.USER ?? ''
-      );
-    } else {
-      credentialsFilePresent = await pathExists(join(homedir(), '.claude', '.credentials.json'));
-    }
+    const keychainEntryPresent =
+      platform() === 'darwin'
+        ? await probeMacKeychain('Claude Code-credentials', process.env.USER ?? '')
+        : null;
+    const credentialsFilePresent = await pathExists(
+      join(claudeConfigDirectory(), '.credentials.json')
+    );
 
     let auth: AuthStatus = 'unknown';
     if (cli === 'missing') {
       auth = 'unauthenticated';
     } else if (cliPath) {
-      const statusAuth = await probeClaudeAuthStatus(cliPath);
-      if (statusAuth) auth = statusAuth;
+      const resolution = await resolveClaudeCredentialStore(cliPath, claudeSystemStoreEnv());
+      if (resolution.auth) auth = resolution.auth;
     }
 
     if (auth === 'unknown') {

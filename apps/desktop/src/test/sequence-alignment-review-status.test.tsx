@@ -26,17 +26,7 @@ const override = vi.fn();
 
 beforeEach(() => {
   override.mockReset();
-  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
-    top: 100,
-    bottom: 120,
-    left: 100,
-    right: 120,
-    width: 20,
-    height: 20,
-    x: 100,
-    y: 100,
-    toJSON: () => ({}),
-  });
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(100, 100, 20, 20));
 });
 afterEach(() => vi.restoreAllMocks());
 

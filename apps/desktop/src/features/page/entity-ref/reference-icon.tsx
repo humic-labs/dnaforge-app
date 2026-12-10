@@ -22,25 +22,12 @@ export function referenceIconFor(
   const glyph = iconForEntityKind(kind, className, context);
   if (glyph && canonical) return marked(canonical, glyph);
 
-  switch (kind) {
-    case 'image':
-      return marked(
-        'image',
-        createElement(FileTypeIcon, { category: 'image', className, context })
-      );
-    case 'table':
-      return marked(
-        'table',
-        createElement(FileTypeIcon, { category: 'spreadsheet', className, context })
-      );
-    default:
-      return marked(
-        'unknown',
-        createElement(FileTypeIcon, {
-          category: 'generic',
-          className,
-          context: { kind, ...context },
-        })
-      );
-  }
+  return marked(
+    'unknown',
+    createElement(FileTypeIcon, {
+      category: 'generic',
+      className,
+      context: { kind, ...context },
+    })
+  );
 }

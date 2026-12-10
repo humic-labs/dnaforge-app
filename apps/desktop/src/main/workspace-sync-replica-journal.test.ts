@@ -1,19 +1,16 @@
 import {
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
   realpathSync,
   renameSync,
-  rmSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import type Database from 'better-sqlite3';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import {
   acknowledged,
@@ -30,7 +27,7 @@ import {
   replicaPullStagingPrefix,
   replicaJournalHash,
 } from './workspace-sync-replica-journal';
-import { createSchemaTestDb } from './__tests__/schema-test-db';
+import { withSchemaTestWorkspace } from './__tests__/schema-test-workspace';
 import { insertWorkspaceRow } from './__tests__/test-db';
 
 describe('workspace sync replica recovery journal', () => {
@@ -39,20 +36,14 @@ describe('workspace sync replica recovery journal', () => {
   let repoPath: string;
   let oldHead: string;
 
-  beforeEach(async () => {
-    db = createSchemaTestDb();
-    root = mkdtempSync(join(tmpdir(), 'dnaforge-replica-journal-'));
+  withSchemaTestWorkspace('dnaforge-replica-journal-', async (workspace) => {
+    ({ db, root } = workspace);
     repoPath = join(root, 'repo');
     mkdirSync(repoPath);
     await initManagedRepo(repoPath);
     writeFileSync(join(repoPath, 'design.txt'), 'OLD\n', 'utf8');
     oldHead = (await commitAllIfDirty(repoPath, 'old replica'))!;
     seedBinding(db, repoPath, oldHead, 'version-old', 3);
-  });
-
-  afterEach(() => {
-    db?.close();
-    rmSync(root, { recursive: true, force: true });
   });
 
   it('hashes replica evidence as exact bytes rather than replacement-decoded text', () => {

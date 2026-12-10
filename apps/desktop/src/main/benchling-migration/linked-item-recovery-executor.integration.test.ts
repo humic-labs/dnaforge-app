@@ -27,7 +27,12 @@ import {
   type LinkedItemRecoveryExecutorDeps,
 } from './linked-item-recovery-executor';
 import { executeLocalBundleMigration, type LocalBundleExecutorDeps } from './local-bundle-executor';
-import { intakeLocalBenchlingExportBundle } from './local-export-bundle';
+import {
+  createStoredZipRun,
+  monotonicClock,
+  passingRenderValidator,
+  testFinalizationDeps,
+} from './__fixtures__/stored-zip-import';
 import { MigrationStore, RecoveredSourceObjectContentConflictError } from './store';
 import { finalizeUnlockedMigrationRecovery, unlockMigrationWorkspace } from './staging-workspace';
 
@@ -42,6 +47,7 @@ describe('offline linked-item recovery executor', () => {
   let root: string;
   let workspacePath: string;
   let archive: ContentArchive;
+  let storeDb: ReturnType<typeof createTestDb>;
   let store: MigrationStore;
   let nextNow: () => string;
 
@@ -49,12 +55,13 @@ describe('offline linked-item recovery executor', () => {
     root = await mkdtemp(join(tmpdir(), 'linked-item-recovery-integration-'));
     workspacePath = join(root, 'workspace');
     archive = new ContentArchive(join(workspacePath, '.dnaforge', 'migration', 'archive'));
-    store = new MigrationStore(createTestDb(), true);
+    storeDb = createTestDb();
+    store = new MigrationStore(storeDb);
     nextNow = monotonicClock('2026-08-13T20:00:00.000Z');
   });
 
   afterEach(async () => {
-    store.close();
+    storeDb.close();
     await rm(root, { recursive: true, force: true });
     vi.restoreAllMocks();
   });
@@ -393,7 +400,7 @@ describe('offline linked-item recovery executor', () => {
       workspacePath,
       globalDb,
       now: nextNow,
-      openStore: () => nonClosingStore(store),
+      openStore: () => store,
       finalizationDeps: {
         resolveHeadCommit: async () => 'a'.repeat(40),
         commitAllIfDirty: async () => 'b'.repeat(40),
@@ -546,7 +553,7 @@ describe('offline linked-item recovery executor', () => {
       workspacePath,
       globalDb,
       now: nextNow,
-      openStore: () => nonClosingStore(store),
+      openStore: () => store,
       finalizationDeps: testFinalizationDeps(globalDb),
     });
     const notebook = globalDb
@@ -684,7 +691,7 @@ describe('offline linked-item recovery executor', () => {
       workspacePath,
       globalDb,
       now: nextNow,
-      openStore: () => nonClosingStore(store),
+      openStore: () => store,
       finalizationDeps: testFinalizationDeps(globalDb),
     });
     const recoveredA = receiptFor(store.listProjectionReceipts(original.run.id), TARGET_A);
@@ -711,7 +718,7 @@ describe('offline linked-item recovery executor', () => {
       workspacePath,
       globalDb,
       now: nextNow,
-      openStore: () => nonClosingStore(store),
+      openStore: () => store,
       finalizationDeps: testFinalizationDeps(globalDb),
     });
     const trackedFiles = await snapshotBenchlingImportFiles();
@@ -912,48 +919,13 @@ describe('offline linked-item recovery executor', () => {
         bytes: originalNotebookHtml(),
       },
     ]);
-    const artifact = await intakeLocalBenchlingExportBundle({ workspacePath, sourcePath });
-    if (artifact.format !== 'zip') throw new Error('Expected a ZIP artifact.');
-    const run: MigrationRun = {
-      version: 1,
-      id: 'run-linked-item-recovery',
-      workspaceId: 'workspace-linked-item-recovery',
-      workspacePath,
+    const run = await createStoredZipRun({
+      name: 'linked-item-recovery',
       displayName: 'Offline linked-item recovery',
-      scope: {
-        version: 1,
-        kind: 'folder',
-        acquisition: 'local_bundle',
-        folder: {
-          id: 'lib_SELECTED_ROOT',
-          url: `${ORGANIZATION_BASE_URL}/f_/lib_SELECTED_ROOT-selected-root`,
-          objectType: 'folder',
-        },
-        includeChildren: false,
-        includeArchived: false,
-      },
-      binding: null,
-      state: 'scope_planning',
-      resumeState: null,
-      attempt: 0,
-      converterVersions: {},
-      createdAt: nextNow(),
-      updatedAt: nextNow(),
-      startedAt: nextNow(),
-      unlockedAt: null,
-      lastError: null,
-      localExportArtifact: {
-        schema: artifact.schema,
-        format: artifact.format,
-        logicalFilename: artifact.logicalFilename,
-        sha256: artifact.sha256,
-        sizeBytes: artifact.sizeBytes,
-        immutableLocalPath: artifact.immutableLocalPath,
-        capturedAt: nextNow(),
-        archive: artifact.archive,
-        resources: [],
-      },
-    };
+      workspacePath,
+      sourcePath,
+      now: nextNow,
+    });
     store.saveRun(run);
     const result = await executeLocalBundleMigration(run, localBundleDeps());
     expect(result.run.state).toBe('ready_to_unlock');
@@ -988,33 +960,6 @@ describe('offline linked-item recovery executor', () => {
       renderValidator: passingRenderValidator,
       persistPassedReport: async () => undefined,
     };
-  }
-
-  function testFinalizationDeps(globalDb: ReturnType<typeof createTestDb>) {
-    return {
-      resolveHeadCommit: async () => 'a'.repeat(40),
-      commitAllIfDirty: async () => 'b'.repeat(40),
-      openTransactionDb: () => ({ db: globalDb, close: () => undefined }),
-    };
-  }
-
-  function nonClosingStore(target: MigrationStore): MigrationStore {
-    return new Proxy(target, {
-      get(storeTarget, property, receiver) {
-        if (property === 'close') return () => undefined;
-        const value = Reflect.get(storeTarget, property, receiver) as unknown;
-        return typeof value === 'function' ? value.bind(storeTarget) : value;
-      },
-    });
-  }
-
-  async function passingRenderValidator(input: {
-    selectedSourceObjectIds: readonly string[];
-  }): Promise<Array<{ sourceObjectId: string; passed: boolean }>> {
-    return input.selectedSourceObjectIds.map((sourceObjectId) => ({
-      sourceObjectId,
-      passed: true,
-    }));
   }
 
   async function writeNativeZip(
@@ -1111,12 +1056,4 @@ function dnaGenBank(sourceId: string, bases: string): string {
     '//',
     '',
   ].join('\n');
-}
-
-function monotonicClock(start: string): () => string {
-  let value = Date.parse(start);
-  return () => {
-    value += 1_000;
-    return new Date(value).toISOString();
-  };
 }

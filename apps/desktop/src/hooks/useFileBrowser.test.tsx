@@ -834,14 +834,8 @@ describe('post-reconstruction display delivery', () => {
 
   it('publishes a fresh read when an ordinary refresh supersedes the required read', async () => {
     type Entry = { name: string; isDirectory: boolean; isFile: boolean };
-    let releaseRequired!: (value: Entry[]) => void;
-    let releaseOrdinary!: (value: Entry[]) => void;
-    const requiredRead = new Promise<Entry[]>((resolve) => {
-      releaseRequired = resolve;
-    });
-    const ordinaryRead = new Promise<Entry[]>((resolve) => {
-      releaseOrdinary = resolve;
-    });
+    const { promise: requiredRead, resolve: releaseRequired } = Promise.withResolvers<Entry[]>();
+    const { promise: ordinaryRead, resolve: releaseOrdinary } = Promise.withResolvers<Entry[]>();
     platformMocks.readDir.mockResolvedValue([]);
     const view = renderHook(() => useFileBrowser('/received', true));
     await waitFor(() => expect(view.result.current.loading).toBe(false));

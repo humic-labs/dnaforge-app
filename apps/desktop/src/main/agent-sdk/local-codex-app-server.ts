@@ -4,18 +4,31 @@ import { execFile, spawn as defaultSpawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
-import type { CodexAppServerProtocol } from '@waypoint/codex-app-server-contract';
-
 import {
   AppServerSupervisor,
   type IncomingServerRequest,
   type SupervisedChild,
   type SupervisorTerminationReason,
-} from '../hosted-codex/app-server-supervisor';
+} from './local-codex-supervisor';
 import {
   ANSWERABLE_SERVER_REQUESTS,
+  LOCAL_CODEX_PROTOCOL,
   REFUSED_SERVER_REQUESTS,
-} from '../hosted-codex/app-server-protocol';
+  type LocalCodexApprovalsReviewer,
+  type LocalCodexAskForApproval,
+  type LocalCodexInitializeParams,
+  type LocalCodexListMcpServerStatusParams,
+  type LocalCodexMcpServerElicitationRequestParams,
+  type LocalCodexPersonality,
+  type LocalCodexReasoningEffort,
+  type LocalCodexSandboxMode,
+  type LocalCodexSandboxPolicy,
+  type LocalCodexThreadConfig,
+  type LocalCodexThreadResumeParams,
+  type LocalCodexThreadStartParams,
+  type LocalCodexToolRequestUserInputParams,
+  type LocalCodexTurnStartParams,
+} from './local-codex-protocol';
 import {
   answerCodexMcpElicitation,
   answerCodexRequestUserInput,
@@ -53,20 +66,8 @@ export interface LocalCodexProtocol {
   notification: string[];
 }
 
-const REQUIRED_LOCAL_CODEX_CLIENT_METHODS = [
-  'initialize',
-  'thread/start',
-  'thread/resume',
-  'turn/start',
-  'turn/interrupt',
-] as const;
-const REQUIRED_LOCAL_CODEX_SERVER_METHODS = [
-  'item/tool/requestUserInput',
-  'mcpServer/elicitation/request',
-  'item/commandExecution/requestApproval',
-  'item/fileChange/requestApproval',
-  'item/permissions/requestApproval',
-] as const;
+const REQUIRED_LOCAL_CODEX_CLIENT_METHODS = LOCAL_CODEX_PROTOCOL.requiredClientMethods;
+const REQUIRED_LOCAL_CODEX_SERVER_METHODS = LOCAL_CODEX_PROTOCOL.requiredServerMethods;
 
 export function validateLocalCodexProtocol(protocol: LocalCodexProtocol): LocalCodexProtocol {
   const missingClient = REQUIRED_LOCAL_CODEX_CLIENT_METHODS.filter(
@@ -250,7 +251,7 @@ export async function launchLocalCodexAppServer(options: {
         optOutNotificationMethods: [],
         extensions: {},
       },
-    } satisfies CodexAppServerProtocol.InitializeParams)) as { codexHome?: unknown } | null;
+    } satisfies LocalCodexInitializeParams)) as { codexHome?: unknown } | null;
     const expectedCodexHome = env.CODEX_HOME?.trim() || path.join(homedir(), '.codex');
     if (!initialized || !sameDirectory(initialized.codexHome, expectedCodexHome)) {
       throw new Error('The Codex App Server did not confirm the installed CLI credential home.');
@@ -313,8 +314,8 @@ export const FRESH_MOLECULAR_AUTHOR_CONFIG = {
 export async function freshMolecularAuthorConfig(
   transport: Pick<LocalCodexAppServerTransport, 'request'>,
   cwd: string,
-  supplied: NonNullable<CodexAppServerProtocol.v2.ThreadStartParams['config']>
-): Promise<NonNullable<CodexAppServerProtocol.v2.ThreadStartParams['config']>> {
+  supplied: LocalCodexThreadConfig
+): Promise<LocalCodexThreadConfig> {
   const suppliedServers = supplied.mcp_servers;
   const dnaforge =
     suppliedServers && typeof suppliedServers === 'object' && !Array.isArray(suppliedServers)
@@ -520,12 +521,12 @@ export function appServerNotificationAsCodexSdkEvent(notification: {
   return { type: notification.method.replaceAll('/', '.'), appServer: notification };
 }
 
-function inputParams(value: unknown): CodexAppServerProtocol.v2.ToolRequestUserInputParams {
+function inputParams(value: unknown): LocalCodexToolRequestUserInputParams {
   const params = record(value);
   if (!params || !Array.isArray(params.questions)) {
     throw new Error('Codex sent malformed request_user_input parameters.');
   }
-  return value as CodexAppServerProtocol.v2.ToolRequestUserInputParams;
+  return value as LocalCodexToolRequestUserInputParams;
 }
 
 async function waitForThreadMcpTools(options: {
@@ -551,7 +552,7 @@ async function waitForThreadMcpTools(options: {
           cursor,
           detail: 'toolsAndAuthOnly',
           limit: 100,
-        } satisfies CodexAppServerProtocol.v2.ListMcpServerStatusParams),
+        } satisfies LocalCodexListMcpServerStatusParams),
         new Promise<never>((_, reject) => {
           timer = setTimeout(
             () => reject(new Error('DNAForge tools did not become ready in the agent runtime.')),
@@ -590,29 +591,36 @@ async function waitForThreadMcpTools(options: {
   throw new Error('DNAForge tools did not become ready in the agent runtime.');
 }
 
-type ThreadConfig = NonNullable<CodexAppServerProtocol.v2.ThreadStartParams['config']>;
+type ThreadConfig = LocalCodexThreadConfig;
 
 function threadPermissionParams(
   config: ThreadConfig,
   permissions: ResolvedAgentPermissions | undefined,
-  molecularTrialAuthor: true | undefined
+  molecularTrialAuthor: true | undefined,
+  appSupervised: boolean
 ): {
   config: ThreadConfig;
-  approvalPolicy?: CodexAppServerProtocol.v2.AskForApproval;
-  approvalsReviewer?: CodexAppServerProtocol.v2.ApprovalsReviewer;
-  sandbox?: CodexAppServerProtocol.v2.SandboxMode;
+  approvalPolicy?: LocalCodexAskForApproval;
+  approvalsReviewer?: LocalCodexApprovalsReviewer;
+  sandbox?: LocalCodexSandboxMode;
 } {
   if (molecularTrialAuthor) return { config, approvalPolicy: 'never', sandbox: 'read-only' };
+  if (appSupervised) {
+    return {
+      config: { ...config, web_search: 'disabled' },
+      approvalPolicy: 'never',
+      sandbox: 'read-only',
+    };
+  }
   if (!permissions) return { config, approvalPolicy: 'on-request', sandbox: 'workspace-write' };
   return {
     config: { ...config, default_permissions: codexProfile(permissions.codex) },
     ...(permissions.codexApproval
-      ? { approvalPolicy: permissions.codexApproval as CodexAppServerProtocol.v2.AskForApproval }
+      ? { approvalPolicy: permissions.codexApproval as LocalCodexAskForApproval }
       : {}),
     ...(permissions.codexReviewer
       ? {
-          approvalsReviewer:
-            permissions.codexReviewer as CodexAppServerProtocol.v2.ApprovalsReviewer,
+          approvalsReviewer: permissions.codexReviewer as LocalCodexApprovalsReviewer,
         }
       : {}),
   };
@@ -622,9 +630,12 @@ function turnSandboxPolicy(options: {
   cwd: string;
   writableRoots?: readonly string[];
   permissions?: ResolvedAgentPermissions;
+  permissionMode?: 'app-supervised' | 'native-cli';
   molecularTrialAuthor?: true;
-}): NonNullable<CodexAppServerProtocol.v2.TurnStartParams['sandboxPolicy']> | null {
+}): LocalCodexSandboxPolicy | null {
   if (options.molecularTrialAuthor) return null;
+  if (options.permissionMode === 'app-supervised')
+    return { type: 'readOnly', networkAccess: false };
   if (options.permissions && codexProfile(options.permissions.codex) !== ':workspace') return null;
   if (!options.writableRoots?.length) return null;
   return {
@@ -641,20 +652,21 @@ export async function runLocalCodexAppServerTurn(options: {
   message: string;
   cwd: string;
   writableRoots?: readonly string[];
+  permissionMode?: 'app-supervised' | 'native-cli';
   permissions?: ResolvedAgentPermissions;
   approvalMemory?: ApprovalMemory | null;
   approvalRoots?: readonly ApprovalRoot[];
   conversationId: string | null;
   providerConversationId?: string;
   model?: string;
-  effort?: Exclude<CodexAppServerProtocol.ReasoningEffort, { [key: string]: unknown }> | null;
+  effort?: LocalCodexReasoningEffort | null;
   serviceTier?: string | null;
-  personality?: CodexAppServerProtocol.Personality | null;
-  config: NonNullable<CodexAppServerProtocol.v2.ThreadStartParams['config']>;
+  personality?: LocalCodexPersonality | null;
+  config: LocalCodexThreadConfig;
   requiredMcpTools?: readonly string[];
   molecularTrialAuthor?: true;
-  developerInstructions: string;
-  requestUserInput: RequestAgentUserInput;
+  developerInstructions?: string;
+  requestUserInput?: RequestAgentUserInput;
   signal: AbortSignal;
   onNotification?: (notification: { method: string; params: unknown }) => void;
 }): Promise<LocalCodexAppServerTurnResult> {
@@ -753,6 +765,10 @@ export async function runLocalCodexAppServerTurn(options: {
           return;
         }
         if (request.method === 'item/tool/requestUserInput') {
+          if (!options.requestUserInput) {
+            request.refuse('Interactive user input is unavailable for this turn.');
+            return;
+          }
           request.respond(
             await answerCodexRequestUserInput({
               params: inputParams(request.params),
@@ -764,9 +780,13 @@ export async function runLocalCodexAppServerTurn(options: {
           return;
         }
         if (request.method === 'mcpServer/elicitation/request') {
+          if (!options.requestUserInput) {
+            request.refuse('Interactive MCP elicitation is unavailable for this turn.');
+            return;
+          }
           request.respond(
             await answerCodexMcpElicitation({
-              params: request.params as CodexAppServerProtocol.v2.McpServerElicitationRequestParams,
+              params: request.params as LocalCodexMcpServerElicitationRequestParams,
               conversationId: options.conversationId,
               signal: options.signal,
               requestUserInput: options.requestUserInput,
@@ -781,6 +801,10 @@ export async function runLocalCodexAppServerTurn(options: {
         ) {
           if (options.molecularTrialAuthor) {
             request.refuse('Fresh protein authors cannot request native host permissions.');
+            return;
+          }
+          if (!options.requestUserInput) {
+            request.refuse('Interactive approval requests are unavailable for this turn.');
             return;
           }
           const response = await answerCodexServerApproval({
@@ -828,8 +852,15 @@ export async function runLocalCodexAppServerTurn(options: {
       : options.config;
     const threadParams = {
       cwd: options.cwd,
-      ...threadPermissionParams(config, options.permissions, options.molecularTrialAuthor),
-      developerInstructions: options.developerInstructions,
+      ...threadPermissionParams(
+        config,
+        options.permissions,
+        options.molecularTrialAuthor,
+        options.permissionMode === 'app-supervised'
+      ),
+      ...(options.developerInstructions !== undefined
+        ? { developerInstructions: options.developerInstructions }
+        : {}),
       ...(options.model ? { model: options.model } : {}),
       ...(options.serviceTier ? { serviceTier: options.serviceTier } : {}),
       ...(options.personality ? { personality: options.personality } : {}),
@@ -839,14 +870,14 @@ export async function runLocalCodexAppServerTurn(options: {
         threadId,
         excludeTurns: true,
         ...threadParams,
-      } satisfies CodexAppServerProtocol.v2.ThreadResumeParams);
+      } satisfies LocalCodexThreadResumeParams);
       threadId = nestedId(resumed, 'thread') ?? threadId;
     } else {
       const started = await options.transport.request('thread/start', {
         ...threadParams,
         ephemeral: options.molecularTrialAuthor === true,
         ...(options.molecularTrialAuthor ? { environments: [] } : {}),
-      } satisfies CodexAppServerProtocol.v2.ThreadStartParams);
+      } satisfies LocalCodexThreadStartParams);
       if (options.molecularTrialAuthor) {
         const environments = record(record(started)?.thread)?.environments;
         if (!Array.isArray(environments) || environments.length !== 0)
@@ -899,7 +930,7 @@ export async function runLocalCodexAppServerTurn(options: {
       ...(options.molecularTrialAuthor ? { environments: [] } : {}),
       ...(sandboxPolicy ? { sandboxPolicy } : {}),
       ...(options.effort ? { effort: options.effort } : {}),
-    } satisfies CodexAppServerProtocol.v2.TurnStartParams);
+    } satisfies LocalCodexTurnStartParams);
     turnId = nestedId(started, 'turn') ?? turnId;
     const outcome = await terminal;
     await Promise.allSettled([...pendingRequests]);

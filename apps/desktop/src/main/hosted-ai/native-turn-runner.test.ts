@@ -33,7 +33,7 @@ import {
   HostedCodexStreamFailure,
   type ResponsesRequestSizeTrace,
   type ResponsesTransportTrace,
-} from '../hosted-codex/responses-server';
+} from '../hosted-codex/hosted-transport-types';
 import { appendHostedCodexTurnJournal } from '../hosted-codex/turn-journal';
 import { checkOriginalAssembly } from '../../../../../e2e/electron/helpers/original-assembly-acceptance';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -46,6 +46,7 @@ import {
   HostedTurnRunner,
   type HostedTurnRunnerEvent,
 } from './native-turn-runner';
+import { NativeRunnerStepError, type ModelStepTransport } from './model-step-transport';
 
 const RESERVATION_ID = '55555555-5555-4555-8555-555555555555';
 const USAGE_EVENT_ID = '66666666-6666-4666-8666-666666666666';
@@ -1444,6 +1445,93 @@ describe('HostedTurnRunner', () => {
       outcome: 'failed',
       text: '',
       errorCode: 'provider_continuity_mismatch',
+    });
+  });
+
+  it('supports ModelStepTransport, omitToolNames, and attachmentProjection', async () => {
+    const capturedRequests: HostedResponsesStepInput[] = [];
+    const transport: ModelStepTransport = {
+      kind: 'direct-api',
+      step: async function* (request) {
+        capturedRequests.push(request);
+        yield { seq: 0, event: 'accepted' };
+        yield { seq: 1, event: 'text_delta', delta: 'Checked attachment.' };
+        yield {
+          seq: 2,
+          event: 'finish',
+          outcome: 'completed',
+          usage: { inputTokens: 10, outputTokens: 5, totalTokens: 15 },
+          finishReason: { unified: 'stop', raw: 'stop' },
+        };
+      },
+    };
+    const runner = new HostedTurnRunner({
+      workflowId: 'workflow-direct',
+      runId: 'run-direct',
+      turnId: 'turn-direct',
+      store: createStore(),
+      transport,
+      omitToolNames: ['Delete', 'Bash'],
+      attachmentProjection: '<attached_files>\nnotes.txt: hello\n</attached_files>',
+      allowEffects: ['read-only', 'mutating'],
+    });
+
+    const result = await runner.runTurn({
+      message: 'Summarize the attached file.',
+      approve: async () => 'approved',
+      execute: vi.fn(),
+    });
+
+    expect(result).toEqual({ outcome: 'completed', text: 'Checked attachment.' });
+    expect(capturedRequests).toHaveLength(1);
+    const request = capturedRequests[0]!;
+    const toolNames = request.tools.map((tool) => tool.name);
+    expect(toolNames).not.toContain('Delete');
+    expect(toolNames).not.toContain('Bash');
+    expect(toolNames).toContain('Read');
+    expect(request.input).toEqual([
+      {
+        type: 'message',
+        role: 'user',
+        content: [
+          {
+            type: 'input_text',
+            text: 'Summarize the attached file.\n\n<attached_files>\nnotes.txt: hello\n</attached_files>',
+          },
+        ],
+      },
+    ]);
+  });
+
+  it('preserves NativeRunnerStepError code and statusCode on failure', async () => {
+    const transport: ModelStepTransport = {
+      kind: 'direct-api',
+      step: async function* () {
+        throw new NativeRunnerStepError('provider_error', 'HTTP 429: Rate limit exceeded', 429);
+      },
+    };
+    const runner = new HostedTurnRunner({
+      workflowId: 'workflow-err',
+      runId: 'run-err',
+      turnId: 'turn-err',
+      store: createStore(),
+      transport,
+      allowEffects: ['read-only'],
+    });
+
+    const result = await runner.runTurn({
+      message: 'Test error propagation.',
+      approve: async () => 'approved',
+      execute: vi.fn(),
+    });
+
+    expect(result).toEqual({
+      outcome: 'failed',
+      text: '',
+      errorCode: 'provider_stream_failed',
+      errorMessage: 'HTTP 429: Rate limit exceeded',
+      httpStatusCode: 429,
+      stepErrorCode: 'provider_error',
     });
   });
 });

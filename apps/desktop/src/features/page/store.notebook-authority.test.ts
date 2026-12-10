@@ -91,14 +91,10 @@ describe('page store notebook authority queue', () => {
   });
 
   it('keeps pending renderer edits dirty while an older autosave advances the file projection', async () => {
-    let finishOlderSave!: (value: { authorityFingerprint: string }) => void;
-    let finishNewerSave!: (value: { authorityFingerprint: string }) => void;
-    const olderPublication = new Promise<{ authorityFingerprint: string }>((resolve) => {
-      finishOlderSave = resolve;
-    });
-    const newerPublication = new Promise<{ authorityFingerprint: string }>((resolve) => {
-      finishNewerSave = resolve;
-    });
+    const { promise: olderPublication, resolve: finishOlderSave } =
+      Promise.withResolvers<{ authorityFingerprint: string }>();
+    const { promise: newerPublication, resolve: finishNewerSave } =
+      Promise.withResolvers<{ authorityFingerprint: string }>();
     artifactMocks.writeNotebookArtifactSnapshot
       .mockReturnValueOnce(olderPublication)
       .mockReturnValueOnce(newerPublication);

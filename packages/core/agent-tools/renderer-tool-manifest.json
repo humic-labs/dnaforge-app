@@ -5700,7 +5700,7 @@
     },
     {
       "name": "search_skills",
-      "description": "Search enabled DNAForge-managed skills on demand. Supply query (the task description) and provider (codex-sdk or claude-agent-sdk for the current AI route), with optional limit. For Codex CLI use provider: \"codex-sdk\". Returns bounded descriptions, provenance, and current skill:// locators for the requested host and workspace, never skill bodies or private paths. Read a selected locator with read_file before applying it. A zero count distinguishes no enabled managed skills from no match. Built-in workflow guides are discoverable as MCP resources.",
+      "description": "Search enabled DNAForge-managed skills on demand. Supply query (the task description), with optional provider (\"all\" by default, or \"codex-sdk\" for Codex CLI / \"claude-agent-sdk\" for Claude Code to filter and bind to a specific CLI host) and optional limit. Returns bounded descriptions, provenance, and current skill:// locators for the workspace, never skill bodies or private paths. Read a selected locator with read_file before applying it. A zero count distinguishes no enabled managed skills from no match. Built-in workflow guides are discoverable as MCP resources.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -5712,8 +5712,8 @@
           },
           "provider": {
             "type": "string",
-            "enum": ["codex-sdk", "claude-agent-sdk"],
-            "description": "The current AI route: codex-sdk for Codex CLI or claude-agent-sdk for Claude Code. This is not the desktop application name."
+            "enum": ["all", "codex-sdk", "claude-agent-sdk"],
+            "description": "Optional host filter: omit or pass \"all\" to search all enabled managed skills, or pass \"codex-sdk\" for Codex CLI or \"claude-agent-sdk\" for Claude Code."
           },
           "limit": {
             "type": "integer",
@@ -5722,7 +5722,7 @@
             "description": "Maximum number of relevant matches to return. Defaults to 8."
           }
         },
-        "required": ["query", "provider"],
+        "required": ["query"],
         "additionalProperties": false
       },
       "outputSchema": {
@@ -7592,6 +7592,7 @@
       "required_capabilities": ["external-fetch:annotation"],
       "audit_required": true,
       "requiresWorkspace": false,
+      "mcpAnnotations": { "openWorldHint": true },
       "exposure": { "kind": "shared" }
     },
     {
@@ -7687,6 +7688,7 @@
       "audit_required": true,
       "requiresWorkspace": false,
       "workspaceGrounding": "none",
+      "mcpAnnotations": { "openWorldHint": false },
       "exposure": { "kind": "shared" }
     },
     {
@@ -9211,6 +9213,7 @@
       "required_capabilities": ["read-workspace", "create-entity", "external-fetch:paper"],
       "audit_required": true,
       "requiresWorkspace": true,
+      "mcpAnnotations": { "openWorldHint": true },
       "exposure": { "kind": "shared" }
     },
     {
@@ -11355,6 +11358,7 @@
       "conditional_required_capabilities": ["external-compute:tm"],
       "requiresWorkspace": true,
       "workspaceGrounding": "always",
+      "mcpAnnotations": { "openWorldHint": true },
       "exposure": { "kind": "shared" }
     },
     {
@@ -24351,6 +24355,7 @@
       ],
       "requiresWorkspace": false,
       "conditionallyRequiresWorkspace": true,
+      "mcpAnnotations": { "openWorldHint": true },
       "exposure": { "kind": "shared" }
     },
     {
@@ -25235,6 +25240,7 @@
       "required_capabilities": ["modify-tabs", "external-fetch:annotation"],
       "audit_required": true,
       "requiresWorkspace": false,
+      "mcpAnnotations": { "openWorldHint": true },
       "exposure": { "kind": "shared" }
     },
     {
@@ -25669,6 +25675,7 @@
       "conditional_required_capabilities": ["external-fetch:annotation", "read-workspace"],
       "requiresWorkspace": false,
       "conditionallyRequiresWorkspace": true,
+      "mcpAnnotations": { "openWorldHint": true },
       "exposure": { "kind": "shared" }
     },
     {
@@ -26262,6 +26269,7 @@
       "required_capabilities": ["modify-tabs", "external-fetch:annotation"],
       "audit_required": true,
       "requiresWorkspace": false,
+      "mcpAnnotations": { "openWorldHint": true },
       "exposure": { "kind": "shared" }
     },
     {
@@ -27734,6 +27742,7 @@
       "audit_required": true,
       "conditional_required_capabilities": ["external-fetch:annotation"],
       "requiresWorkspace": true,
+      "mcpAnnotations": { "openWorldHint": true },
       "exposure": { "kind": "shared" }
     },
     {
@@ -30343,6 +30352,7 @@
       ],
       "audit_required": true,
       "requiresWorkspace": true,
+      "mcpAnnotations": { "openWorldHint": true },
       "exposure": { "kind": "shared" }
     },
     {
@@ -30788,6 +30798,7 @@
       ],
       "audit_required": true,
       "requiresWorkspace": true,
+      "mcpAnnotations": { "openWorldHint": true },
       "exposure": { "kind": "shared" }
     },
     {
@@ -34723,7 +34734,12 @@
       ],
       "audit_required": true,
       "requiresWorkspace": true,
-      "mcpAnnotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": true },
+      "mcpAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
       "exposure": { "kind": "shared" }
     },
     {
@@ -34943,7 +34959,12 @@
       "conditional_required_capabilities": ["read-workspace", "external-fetch:structure"],
       "requiresWorkspace": false,
       "conditionallyRequiresWorkspace": true,
-      "mcpAnnotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": true },
+      "mcpAnnotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
       "exposure": { "kind": "shared" }
     },
     {
@@ -39533,6 +39554,7 @@
       "required_capabilities": ["external-fetch:annotation"],
       "audit_required": true,
       "requiresWorkspace": false,
+      "mcpAnnotations": { "openWorldHint": true },
       "exposure": { "kind": "shared" }
     },
     {
@@ -45050,6 +45072,7 @@
       "audit_required": true,
       "conditional_required_capabilities": ["external-fetch:structure"],
       "requiresWorkspace": true,
+      "mcpAnnotations": { "openWorldHint": true },
       "exposure": { "kind": "shared" }
     },
     {
@@ -45109,6 +45132,7 @@
       "audit_required": true,
       "conditional_required_capabilities": ["external-fetch:structure"],
       "requiresWorkspace": true,
+      "mcpAnnotations": { "openWorldHint": true },
       "exposure": { "kind": "shared" }
     },
     {
@@ -50797,6 +50821,7 @@
       "requiresWorkspace": false,
       "emptyInputReason": "compute.listProviders takes no arguments; it lists every provider manifest.",
       "workspaceGrounding": "none",
+      "mcpAnnotations": { "openWorldHint": true },
       "exposure": { "kind": "shared" }
     },
     {
@@ -50863,6 +50888,7 @@
       "audit_required": true,
       "requiresWorkspace": false,
       "workspaceGrounding": "none",
+      "mcpAnnotations": { "openWorldHint": true },
       "exposure": { "kind": "shared" }
     },
     {
@@ -50934,6 +50960,7 @@
       "audit_required": true,
       "requiresWorkspace": false,
       "workspaceGrounding": "none",
+      "mcpAnnotations": { "openWorldHint": true },
       "exposure": { "kind": "shared" }
     },
     {
@@ -50991,6 +51018,7 @@
       "audit_required": true,
       "requiresWorkspace": false,
       "workspaceGrounding": "none",
+      "mcpAnnotations": { "openWorldHint": true },
       "exposure": { "kind": "shared" }
     },
     {
@@ -51057,6 +51085,7 @@
       "audit_required": true,
       "requiresWorkspace": false,
       "workspaceGrounding": "none",
+      "mcpAnnotations": { "openWorldHint": true },
       "exposure": { "kind": "shared" }
     },
     {
@@ -51152,6 +51181,7 @@
       "required_capabilities": ["external-compute:submit"],
       "audit_required": true,
       "requiresWorkspace": false,
+      "mcpAnnotations": { "openWorldHint": true },
       "exposure": { "kind": "shared" }
     },
     {
@@ -51232,6 +51262,7 @@
       "audit_required": true,
       "requiresWorkspace": false,
       "workspaceGrounding": "none",
+      "mcpAnnotations": { "openWorldHint": true },
       "exposure": { "kind": "shared" }
     },
     {
@@ -51311,6 +51342,7 @@
       "required_capabilities": ["external-compute:manage"],
       "audit_required": true,
       "requiresWorkspace": false,
+      "mcpAnnotations": { "openWorldHint": true },
       "exposure": { "kind": "shared" }
     },
     {
@@ -51427,6 +51459,7 @@
       "required_capabilities": ["external-compute:discover", "create-entity", "modify-tabs"],
       "audit_required": true,
       "requiresWorkspace": true,
+      "mcpAnnotations": { "openWorldHint": true },
       "exposure": { "kind": "shared" }
     },
     {
@@ -52036,6 +52069,7 @@
       "conditional_required_capabilities": ["write-workspace", "external-compute:tm"],
       "requiresWorkspace": true,
       "workspaceGrounding": "always",
+      "mcpAnnotations": { "openWorldHint": true },
       "sidecarOrchestrated": true,
       "exposure": { "kind": "shared" }
     },

@@ -152,11 +152,12 @@ export function immutableWorkspaceIndexWrites(
 }
 
 export function immutableWorkspaceIndexClosure(
-  indexes: WorkspaceIndexes
+  indexes: WorkspaceIndexes,
+  seen: Set<RadixNodeWrite['id']>
 ): readonly import('./types').ImmutableRecordWrite[] {
   return immutableWorkspaceIndexWrites([
-    ...inspectRadixWrites(indexes.resources),
-    ...inspectRadixWrites(indexes.materializedPaths),
+    ...inspectRadixWrites(indexes.resources, seen),
+    ...inspectRadixWrites(indexes.materializedPaths, seen),
   ]);
 }
 

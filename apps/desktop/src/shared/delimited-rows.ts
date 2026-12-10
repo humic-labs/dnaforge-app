@@ -4,80 +4,58 @@ export function parseDelimitedRows(
   options: { skipEmptyLines?: boolean } = {}
 ): { ok: true; rows: string[][] } | { ok: false; error: string } {
   const rows: string[][] = [];
+  const error = readDelimitedRecords(text, delimiter, (row, hasInput) => {
+    if (hasInput || !options.skipEmptyLines) rows.push(row);
+  });
+  return error ? { ok: false, error } : { ok: true, rows };
+}
+
+export function readDelimitedRecords(
+  text: string,
+  delimiter: string,
+  accept: (row: string[], hasInput: boolean) => void,
+  maxColumns = Infinity
+): string | null {
   let row: string[] = [];
   let field = '';
-  let inQuotes = false;
-  let fieldStartedWithQuote = false;
-  let rowHasInput = false;
+  let state: 'plain' | 'quoted' | 'closed' = 'plain';
+  let hasInput = false;
 
-  const pushField = () => {
-    row.push(field);
-    field = '';
-    fieldStartedWithQuote = false;
-  };
-
-  const pushRow = () => {
-    pushField();
-    if (!options.skipEmptyLines || rowHasInput) rows.push(row);
-    row = [];
-    rowHasInput = false;
-  };
-
-  for (let i = 0; i < text.length; i++) {
+  for (let i = 0; i <= text.length; i++) {
     const char = text[i];
-    const nextChar = text[i + 1];
-    if (char !== '\n' && char !== '\r') rowHasInput = true;
-
-    if (inQuotes) {
-      if (char === '"' && nextChar === '"') {
+    if (state === 'quoted') {
+      if (char === undefined) return 'Unterminated quoted field.';
+      if (char !== '"') field += char;
+      else if (text[i + 1] === '"') {
         field += '"';
         i++;
-      } else if (char === '"') {
-        inQuotes = false;
-      } else {
-        field += char;
+      } else state = 'closed';
+      continue;
+    }
+
+    if (char === delimiter || char === '\r' || char === '\n' || char === undefined) {
+      if (row.length >= maxColumns) return 'Too many columns.';
+      row.push(field);
+      field = '';
+      state = 'plain';
+      if (char !== undefined && char === delimiter) {
+        hasInput ||= char !== '\n' && char !== '\r';
+        continue;
       }
+      if (char !== undefined) accept(row, hasInput);
+      else if (hasInput || row.length > 1) accept(row, true);
+      if (char === '\r' && text[i + 1] === '\n') i++;
+      row = [];
+      hasInput = false;
       continue;
     }
 
-    if (char === delimiter) {
-      pushField();
-      continue;
-    }
-
-    if (char === '\n') {
-      pushRow();
-      continue;
-    }
-
-    if (char === '\r') {
-      if (nextChar === '\n') i++;
-      pushRow();
-      continue;
-    }
-
-    if (fieldStartedWithQuote) {
-      return { ok: false, error: 'Unexpected text after closing quote.' };
-    }
-
-    if (char === '"') {
-      if (field.length !== 0) return { ok: false, error: 'Unexpected quote in an unquoted field.' };
-      inQuotes = true;
-      fieldStartedWithQuote = true;
-      continue;
-    }
-
-    field += char;
+    hasInput = true;
+    if (state === 'closed') return 'Unexpected text after closing quote.';
+    if (char !== '"') field += char;
+    else if (field.length) return 'Unexpected quote in an unquoted field.';
+    else state = 'quoted';
   }
 
-  if (inQuotes) {
-    return { ok: false, error: 'Unterminated quoted field.' };
-  }
-
-  pushField();
-  if (rowHasInput || row.length > 1 || row.some((cell) => cell.trim() !== '')) {
-    rows.push(row);
-  }
-
-  return { ok: true, rows };
+  return null;
 }

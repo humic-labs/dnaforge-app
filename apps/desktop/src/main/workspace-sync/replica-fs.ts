@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { link, lstat, mkdir, open, realpath, rm } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import type { WorkspaceSyncBundle, WorkspaceSyncManifestFileV1 } from '@waypoint/share-bundle';
+import { MANAGED_WORKSPACE_MARKER } from '../../shared/workspace-git-types';
 import { flushFile } from '../fs-durability';
 import { flushManagedCommitDurably } from '../workspace-git';
 import {
@@ -45,12 +46,13 @@ export interface InstalledReplicaFile {
   expectedContent: string;
 }
 
-export function managedWorkspaceMarker(
+export async function writeRemoteWorkspaceMarker(
+  root: string,
   remote: DesktopSyncWorkspaceSummaryResponse,
   workspaceUuid: string,
   nowMs: number
-): string {
-  return `${JSON.stringify(
+): Promise<void> {
+  const marker = `${JSON.stringify(
     {
       schema: 1,
       workspaceUuid,
@@ -60,6 +62,7 @@ export function managedWorkspaceMarker(
     null,
     2
   )}\n`;
+  await createTextFileInsideRepo(root, join(root, MANAGED_WORKSPACE_MARKER), marker);
 }
 
 export async function moveExistingReplicaFileToBackup(
@@ -459,12 +462,16 @@ export async function createTextFileInsideRepo(
     await handle.close();
   }
 
-  const fileStat = await lstat(resolvedDestination);
+  await assertMaterializedFile(repoRootRealPath, resolvedDestination);
+}
+
+async function assertMaterializedFile(repoRootRealPath: string, destination: string) {
+  const fileStat = await lstat(destination);
   if (fileStat.isSymbolicLink() || !fileStat.isFile()) {
     throw new Error('Synced project file was not materialized as a regular file.');
   }
 
-  const destinationRealPath = await realpath(resolvedDestination);
+  const destinationRealPath = await realpath(destination);
   assertPathInsideRoot(
     repoRootRealPath,
     destinationRealPath,
@@ -514,16 +521,7 @@ export async function createVerifiedStreamFileInsideRepo(
     if (!verified) await rm(resolvedDestination, { force: true }).catch(() => undefined);
   }
 
-  const fileStat = await lstat(resolvedDestination);
-  if (fileStat.isSymbolicLink() || !fileStat.isFile()) {
-    throw new Error('Synced project file was not materialized as a regular file.');
-  }
-  const destinationRealPath = await realpath(resolvedDestination);
-  assertPathInsideRoot(
-    repoRootRealPath,
-    destinationRealPath,
-    'Synced project file escapes the managed repo.'
-  );
+  await assertMaterializedFile(repoRootRealPath, resolvedDestination);
 }
 
 export async function replaceStagedFileInsideRepo(
@@ -561,16 +559,7 @@ export async function replaceStagedFileInsideRepo(
   await flushReplicaDirectoryChain(durability, dirname(resolvedDestination), repoRootRealPath);
   await flushReplicaDirectoryChain(durability, dirname(stagedPath), stagingRoot);
 
-  const installedStat = await lstat(resolvedDestination);
-  if (installedStat.isSymbolicLink() || !installedStat.isFile()) {
-    throw new Error('Synced project file was not materialized as a regular file.');
-  }
-  const destinationRealPath = await realpath(resolvedDestination);
-  assertPathInsideRoot(
-    repoRootRealPath,
-    destinationRealPath,
-    'Synced project file escapes the managed repo.'
-  );
+  await assertMaterializedFile(repoRootRealPath, resolvedDestination);
 }
 
 export async function installStagedFileNoReplace(
@@ -612,30 +601,26 @@ export function isNodeError(error: unknown): error is NodeJS.ErrnoException {
   return error instanceof Error && 'code' in error;
 }
 
-export async function createBundleFileInsideRepo(
-  root: string,
-  destination: string,
-  file: WorkspaceSyncBundle['files'][number]
-): Promise<void> {
-  const path = await resolvePathWithVerifiedParent(root, destination);
-
-  try {
-    await lstat(path);
-    throw new Error('Synced project destination already exists.');
-  } catch (error) {
-    if (!isNodeError(error) || error.code !== 'ENOENT') throw error;
-  }
-  await materializeWorkspaceSyncFile(file, path);
-  assertPathInsideRoot(root, await realpath(path), 'Synced project file escapes the managed repo.');
-}
-
 export async function materializeWorkspaceSyncBundleFiles(
   repoPath: string,
   bundle: WorkspaceSyncBundle
 ): Promise<void> {
-  const repoRootRealPath = await realpath(repoPath);
+  await writeWorkspaceSyncBundleFiles(await realpath(repoPath), bundle);
+}
+
+export async function writeWorkspaceSyncBundleFiles(
+  root: string,
+  bundle: WorkspaceSyncBundle
+): Promise<void> {
   for (const file of bundle.files) {
-    const destination = join(repoRootRealPath, file.relativePath);
-    await createBundleFileInsideRepo(repoRootRealPath, destination, file);
+    const path = await resolvePathWithVerifiedParent(root, join(root, file.relativePath));
+    try {
+      await lstat(path);
+      throw new Error('Synced project destination already exists.');
+    } catch (error) {
+      if (!isNodeError(error) || error.code !== 'ENOENT') throw error;
+    }
+    await materializeWorkspaceSyncFile(file, path);
+    assertPathInsideRoot(root, await realpath(path), 'Synced project file escapes the managed repo.');
   }
 }

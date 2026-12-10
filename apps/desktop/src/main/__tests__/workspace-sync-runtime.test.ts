@@ -44,7 +44,7 @@ import {
   enqueueWorkspaceAUpload,
 } from './workspace-sync-queue-fixture';
 import { recordWorkspaceSyncReplicaFiles } from '../workspace-sync-replica-files';
-import { prepareWorkspaceSyncProjection } from '../workspace-sync-projection';
+
 import {
   ManagedWorkspaceSyncWatcher,
   type ManagedWorkspaceSyncChangeEvent,
@@ -238,7 +238,6 @@ describe('workspace sync runtime', () => {
   });
 
   it('does not turn a reconstructed local Registry export into an unacknowledged shared edit', async () => {
-    prepareWorkspaceSyncProjection(db, { workspaceId: 1, workspaceRoot: workspacePath });
     execFileSync('git', ['add', '-A'], { cwd: workspacePath });
     execFileSync('git', ['commit', '--allow-empty', '-m', 'Accepted native projection'], {
       cwd: workspacePath,

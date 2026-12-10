@@ -23,6 +23,7 @@ const { parse: parseYaml } = require('yaml');
 const { releaseSourceReceiptProblems } = require('./lib/release-source-receipts.cjs');
 const {
   asarPackageInventoryPolicy,
+  asarPackageNames,
   helperExecutableName,
   resolveAsarEntryPath,
   verifyReleaseBuildStamp,
@@ -40,8 +41,8 @@ const {
   nativeCoverageContractProblem,
   mcpStdioProbeProblem,
   sidecarBundleProblem,
-  codexAppServerIntegrityProblem,
   verifyMainJavaScriptGraph,
+  walkPackageFiles,
   installedPackageCompositionReceipt,
   installedPackageCompositionProblems,
   packageCompositionReceipt,
@@ -57,16 +58,11 @@ const OPEN_DATA_LOADER_MANIFEST_FILE = path.join(
 
 function mainJavaScriptPaths(root) {
   const paths = [];
-  const visit = (directory) => {
-    for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
-      const absolute = path.join(directory, entry.name);
-      if (entry.isDirectory()) visit(absolute);
-      else if (entry.isSymbolicLink()) {
-        throw new Error(`main-process graph contains a symbolic link: ${absolute}`);
-      } else if (entry.isFile() && /\.(?:cjs|mjs|js)$/u.test(entry.name)) paths.push(absolute);
-    }
-  };
-  visit(root);
+  for (const { entry, absolute } of walkPackageFiles(root)) {
+    if (entry.isSymbolicLink())
+      throw new Error(`main-process graph contains a symbolic link: ${absolute}`);
+    if (entry.isFile() && /\.(?:cjs|mjs|js)$/u.test(entry.name)) paths.push(absolute);
+  }
   return paths.sort();
 }
 
@@ -126,7 +122,6 @@ const skipSidecarCheck = args.includes('--skip-sidecar-check');
 const requireReleaseStamp = args.includes('--require-release-stamp');
 const stampOnly = args.includes('--stamp-only');
 const bundleStampOnlyIdx = args.indexOf('--bundle-stamp-only');
-const codexAppServerOnlyIdx = args.indexOf('--codex-app-server-only');
 const appRootIdx = args.indexOf('--app-root');
 const distDirIdx = args.indexOf('--dist-dir');
 const identityIdx = args.indexOf('--identity');
@@ -186,7 +181,7 @@ if (appRootArg !== null) {
     console.error('[verify-package] FATAL: --app-root requires an explicit --arch');
     process.exit(1);
   }
-  if (bundleStampOnlyIdx !== -1 || codexAppServerOnlyIdx !== -1 || stampOnly) {
+  if (bundleStampOnlyIdx !== -1 || stampOnly) {
     console.error(
       '[verify-package] FATAL: --app-root cannot be combined with another verifier mode'
     );
@@ -347,17 +342,37 @@ function hostedBundleProblems(mainBundle, rendererBundles, mainGraphBundle = mai
   return { hostedResult, problems };
 }
 
-function qualificationEntryResults(mainGraph) {
-  if (qualificationEphemeralAuthMode !== 'required') return [];
-  return [
-    verifyReleaseBuildStamp(mainGraph.entryBuffer, true),
-    verifySourceCommitStamp(mainGraph.entryBuffer, expectedSourceCommit),
-    verifyQualificationEphemeralAuth(
-      mainGraph.entryBuffer,
-      expectedSourceCommit,
-      qualificationEphemeralAuthMode
-    ),
-  ];
+function* mainAuthorityChecks(graph, installed = false) {
+  const stampBundle = installed ? graph.buffer : graph.entryBuffer;
+  yield verifyReleaseBuildStamp(
+    stampBundle,
+    installed ? packagedIdentity === 'stable' : requireReleaseStamp
+  );
+  yield installed && expectedSourceCommit === null
+    ? { ok: false, message: 'expected source commit could not be resolved' }
+    : verifySourceCommitStamp(stampBundle, expectedSourceCommit);
+  if (qualificationEphemeralAuthMode === 'required') {
+    for (const result of [
+      verifyReleaseBuildStamp(graph.entryBuffer, true),
+      verifySourceCommitStamp(graph.entryBuffer, expectedSourceCommit),
+      verifyQualificationEphemeralAuth(
+        graph.entryBuffer,
+        expectedSourceCommit,
+        qualificationEphemeralAuthMode
+      ),
+    ]) {
+      if (!result.ok) yield { ok: false, message: `main entry authority: ${result.message}` };
+    }
+  }
+  yield verifyQualificationEphemeralAuth(
+    graph.buffer,
+    expectedSourceCommit,
+    qualificationEphemeralAuthMode
+  );
+  yield verifyUpdateFeedAuthority(
+    graph.buffer,
+    installed ? canonicalUpdateFeedBases : expectedUpdateFeedAuthority
+  );
 }
 
 if (bundleStampOnlyIdx !== -1) {
@@ -379,40 +394,13 @@ if (bundleStampOnlyIdx !== -1) {
     process.exit(1);
   }
   const mainBundle = mainGraph.entryBuffer;
-  const stampResult = verifyReleaseBuildStamp(mainBundle, requireReleaseStamp);
-  if (!stampResult.ok) {
-    console.error(`  ❌ ${stampResult.message}`);
-    process.exit(1);
-  }
-  console.log(`  ✅ ${stampResult.message}`);
-  const sourceResult = verifySourceCommitStamp(mainBundle, expectedSourceCommit);
-  if (!sourceResult.ok) {
-    console.error(`  ❌ ${sourceResult.message}`);
-    process.exit(1);
-  }
-  console.log(`  ✅ ${sourceResult.message}`);
-  for (const entryResult of qualificationEntryResults(mainGraph)) {
-    if (!entryResult.ok) {
-      console.error(`  ❌ main entry authority: ${entryResult.message}`);
+  for (const result of mainAuthorityChecks(mainGraph)) {
+    if (!result.ok) {
+      console.error(`  ❌ ${result.message}`);
       process.exit(1);
     }
+    console.log(`  ✅ ${result.message}`);
   }
-  const qualificationAuthResult = verifyQualificationEphemeralAuth(
-    mainGraph.buffer,
-    expectedSourceCommit,
-    qualificationEphemeralAuthMode
-  );
-  if (!qualificationAuthResult.ok) {
-    console.error(`  ❌ ${qualificationAuthResult.message}`);
-    process.exit(1);
-  }
-  console.log(`  ✅ ${qualificationAuthResult.message}`);
-  const updaterResult = verifyUpdateFeedAuthority(mainGraph.buffer, expectedUpdateFeedAuthority);
-  if (!updaterResult.ok) {
-    console.error(`  ❌ ${updaterResult.message}`);
-    process.exit(1);
-  }
-  console.log(`  ✅ ${updaterResult.message}`);
   const { hostedResult, problems } = hostedBundleProblems(mainBundle, undefined, mainGraph.buffer);
   if (hostedResult && !hostedResult.ok) {
     console.error(`  ❌ ${hostedResult.message}`);
@@ -518,6 +506,10 @@ const LAYOUT =
     : resolveAppRootLayout(targetPlatform, appRootArg, packagedIdentity);
 const APP_DIR = LAYOUT.resourcesDir;
 const ASAR = path.join(APP_DIR, 'app.asar');
+let archiveEntriesCache;
+function readArchiveEntries() {
+  return (archiveEntriesCache ??= listPackage(ASAR, { isPack: false }));
+}
 const ASAR_UNPACKED = path.join(APP_DIR, 'app.asar.unpacked');
 const MONOREPO_ROOT = path.join(__dirname, '..', '..', '..');
 const BASELINE_FILE = path.join(__dirname, 'asar-packages-baseline.json');
@@ -534,99 +526,13 @@ function fail(msg) {
   failed++;
 }
 
+function recordCheck(result) {
+  if (result.ok) ok(result.message);
+  else fail(result.message);
+}
+
 function warn(msg) {
   console.warn(`  ⚠️  ${msg}`);
-}
-
-const windowsSignatureResults = new Map();
-const POWERSHELL_DIAGNOSTIC_LIMIT = 2_000;
-
-function boundedPowerShellDiagnostic(value) {
-  const text = String(value || '').trim();
-  if (text.length <= POWERSHELL_DIAGNOSTIC_LIMIT) return text;
-  return (
-    `${text.slice(0, POWERSHELL_DIAGNOSTIC_LIMIT)}\n` +
-    `[PowerShell output truncated: ${text.length - POWERSHELL_DIAGNOSTIC_LIMIT} characters omitted]`
-  );
-}
-
-function windowsExecutableSignatureProblem(filePath) {
-  if (process.platform !== 'win32') {
-    return 'Authenticode verification requires the native Windows package runner';
-  }
-  if (windowsSignatureResults.has(filePath)) return windowsSignatureResults.get(filePath);
-
-  const command = [
-    '$ErrorActionPreference = "Stop";',
-    '$signature = Get-AuthenticodeSignature -LiteralPath $env:DNAFORGE_AUTHENTICODE_PATH;',
-    'if ($null -eq $signature) { throw "Get-AuthenticodeSignature returned no result" };',
-    '$subject = if ($signature.SignerCertificate) { $signature.SignerCertificate.Subject } else { "" };',
-    '[ordered]@{ status = [string]$signature.Status; signerSubject = $subject } | ConvertTo-Json -Compress',
-  ].join(' ');
-  const result = spawnSync('pwsh.exe', ['-NoProfile', '-NonInteractive', '-Command', command], {
-    encoding: 'utf8',
-    env: { ...process.env, DNAFORGE_AUTHENTICODE_PATH: filePath },
-    maxBuffer: 1024 * 1024,
-    timeout: 30_000,
-  });
-
-  const stdout = String(result.stdout || '').trim();
-  const stderr = String(result.stderr || '').trim();
-  const outputDetails =
-    `PowerShell stdout: ${JSON.stringify(boundedPowerShellDiagnostic(stdout))}; ` +
-    `PowerShell stderr: ${JSON.stringify(boundedPowerShellDiagnostic(stderr))}`;
-  let problem = null;
-  if (result.error || result.status !== 0) {
-    problem = `PowerShell signature inspection failed${
-      result.error ? `: ${result.error.message}` : ` with exit ${result.status}`
-    }; ${outputDetails}`;
-  } else {
-    try {
-      const proof = JSON.parse(stdout);
-      if (proof.status !== 'Valid') {
-        problem = `status ${JSON.stringify(proof.status)}; ${outputDetails}`;
-      } else if (
-        typeof proof.signerSubject !== 'string' ||
-        !proof.signerSubject.includes('Humic Labs Inc.')
-      ) {
-        problem = `unexpected signer ${JSON.stringify(proof.signerSubject)}; ${outputDetails}`;
-      }
-    } catch (error) {
-      problem = `unparseable PowerShell result: ${error.message}; ${outputDetails}`;
-    }
-  }
-  windowsSignatureResults.set(filePath, problem);
-  return problem;
-}
-
-if (codexAppServerOnlyIdx !== -1) {
-  const resourcesDirArg = args[codexAppServerOnlyIdx + 1];
-  if (!resourcesDirArg || resourcesDirArg.startsWith('--')) {
-    console.error('[verify-package] FATAL: --codex-app-server-only requires a Resources directory');
-    process.exit(1);
-  }
-  const manifestPath = path.join(
-    MONOREPO_ROOT,
-    'packages',
-    'core',
-    'codex-app-server-contract',
-    'src',
-    'manifest.json'
-  );
-  const codexManifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
-  const problem = codexAppServerIntegrityProblem({
-    platform: targetPlatform,
-    arch: targetArch,
-    resourcesDir: path.resolve(process.cwd(), resourcesDirArg),
-    manifest: codexManifest,
-    windowsExecutableSignatureProblem,
-  });
-  if (problem) {
-    console.error(`  ❌ ${problem}`);
-    process.exit(1);
-  }
-  console.log('  ✅ Codex App Server resource inventory is complete and digest-verified');
-  process.exit(0);
 }
 
 function collectOpenDataLoaderHeadings(value, headings = []) {
@@ -758,23 +664,6 @@ function bundledBinaryExists(resourcesDir, binName) {
   return candidates.some((candidate) => fs.existsSync(candidate));
 }
 
-function resolveNodeBin(name) {
-  const basePath = path.join(MONOREPO_ROOT, 'node_modules', '.bin', name);
-  const candidates =
-    process.platform === 'win32'
-      ? [`${basePath}.cmd`, `${basePath}.CMD`, `${basePath}.exe`, `${basePath}.EXE`, basePath]
-      : [basePath];
-  return candidates.find((candidate) => fs.existsSync(candidate)) || name;
-}
-
-function resolveAsarCommand() {
-  const asarJs = path.join(MONOREPO_ROOT, 'node_modules', '@electron', 'asar', 'bin', 'asar.js');
-  if (fs.existsSync(asarJs)) {
-    return { command: process.execPath, args: [asarJs] };
-  }
-  return { command: resolveNodeBin('asar'), args: [] };
-}
-
 function resolveApiProbePython() {
   const apiDir = path.join(MONOREPO_ROOT, 'apps', 'api');
   const environments = [path.join(apiDir, '.venv'), process.env.VIRTUAL_ENV].filter(Boolean);
@@ -796,28 +685,17 @@ function sha256File(filePath) {
 
 function collectInstalledPackageEntries(root) {
   const entries = [];
-  const visit = (directory, relativeDirectory) => {
-    const children = fs
-      .readdirSync(directory, { withFileTypes: true })
-      .sort((left, right) => left.name.localeCompare(right.name));
-    for (const child of children) {
-      const absolute = path.join(directory, child.name);
-      const relative = relativeDirectory ? `${relativeDirectory}/${child.name}` : child.name;
-      if (child.isDirectory()) {
-        visit(absolute, relative);
-        continue;
-      }
-      if (!child.isFile() && !child.isSymbolicLink()) {
-        throw new Error(`installed package contains an unsupported entry type: ${relative}`);
-      }
-      entries.push({
-        path: relative,
-        bytes: fs.lstatSync(absolute).size,
-        kind: child.isSymbolicLink() ? 'symlink' : 'file',
-      });
+  for (const { entry, absolute } of walkPackageFiles(root, true)) {
+    const relative = path.relative(root, absolute).split(path.sep).join('/');
+    if (!entry.isFile() && !entry.isSymbolicLink()) {
+      throw new Error(`installed package contains an unsupported entry type: ${relative}`);
     }
-  };
-  visit(root, '');
+    entries.push({
+      path: relative,
+      bytes: fs.lstatSync(absolute).size,
+      kind: entry.isSymbolicLink() ? 'symlink' : 'file',
+    });
+  }
   return entries;
 }
 
@@ -874,6 +752,14 @@ function verifyPackageComposition({ writeReceipt }) {
   }
 }
 
+function verifyReleaseReceipts(archiveEntries) {
+  const problems = releaseSourceReceiptProblems(archiveEntries, (entry) =>
+    extractFile(ASAR, entry.replace(/^[\\/]+/, '')).toString('utf8')
+  );
+  for (const problem of problems) fail(problem);
+  if (problems.length === 0) ok('release bundle boundary receipts are present and clean');
+}
+
 function verifyInstalledAppRoot() {
   console.log(
     `\n[verify-package] Checking ${packagedIdentity} installed app ` +
@@ -919,54 +805,22 @@ function verifyInstalledAppRoot() {
 
   verifyPackageComposition({ writeReceipt: false });
 
-  let mainBundle = null;
   let mainGraph = null;
   let packageMetadata = null;
   try {
-    const archiveEntries = listPackage(ASAR, { isPack: false });
+    const archiveEntries = readArchiveEntries();
     packageMetadata = JSON.parse(
       extractFile(ASAR, resolveAsarEntryPath(archiveEntries, 'package.json')).toString('utf8')
     );
     mainGraph = extractPackagedMainGraph(ASAR, archiveEntries, packageMetadata.main);
-    mainBundle = mainGraph.buffer;
-    const receiptProblems = releaseSourceReceiptProblems(archiveEntries, (entry) =>
-      extractFile(ASAR, entry.replace(/^[\\/]+/, '')).toString('utf8')
-    );
-    for (const problem of receiptProblems) fail(problem);
-    if (receiptProblems.length === 0) ok('release bundle boundary receipts are present and clean');
+    verifyReleaseReceipts(archiveEntries);
     ok('exact installed app.asar reachable main-process graph and package metadata were extracted');
   } catch (error) {
     fail(`could not inspect installed app.asar: ${error.message}`);
   }
 
-  if (mainBundle !== null) {
-    const stampResult = verifyReleaseBuildStamp(mainBundle, packagedIdentity === 'stable');
-    if (stampResult.ok) ok(stampResult.message);
-    else fail(stampResult.message);
-
-    if (expectedSourceCommit === null) {
-      fail('expected source commit could not be resolved');
-    } else {
-      const sourceResult = verifySourceCommitStamp(mainBundle, expectedSourceCommit);
-      if (sourceResult.ok) ok(sourceResult.message);
-      else fail(sourceResult.message);
-    }
-
-    for (const entryResult of qualificationEntryResults(mainGraph)) {
-      if (!entryResult.ok) fail(`main entry authority: ${entryResult.message}`);
-    }
-
-    const qualificationAuthResult = verifyQualificationEphemeralAuth(
-      mainBundle,
-      expectedSourceCommit,
-      qualificationEphemeralAuthMode
-    );
-    if (qualificationAuthResult.ok) ok(qualificationAuthResult.message);
-    else fail(qualificationAuthResult.message);
-
-    const updaterResult = verifyUpdateFeedAuthority(mainBundle, canonicalUpdateFeedBases);
-    if (updaterResult.ok) ok(updaterResult.message);
-    else fail(updaterResult.message);
+  if (mainGraph !== null) {
+    for (const result of mainAuthorityChecks(mainGraph, true)) recordCheck(result);
   }
 
   let updateConfig = null;
@@ -1215,51 +1069,14 @@ verifyPackageComposition({ writeReceipt: true });
 let packagedMainBundle = null;
 let packagedMainGraph = null;
 try {
-  const archiveEntries = listPackage(ASAR, { isPack: false });
+  const archiveEntries = readArchiveEntries();
   const packageMetadata = JSON.parse(
     extractFile(ASAR, resolveAsarEntryPath(archiveEntries, 'package.json')).toString('utf8')
   );
   packagedMainGraph = extractPackagedMainGraph(ASAR, archiveEntries, packageMetadata.main);
   packagedMainBundle = packagedMainGraph.entryBuffer;
-  const receiptProblems = releaseSourceReceiptProblems(archiveEntries, (entry) =>
-    extractFile(ASAR, entry.replace(/^[\\/]+/, '')).toString('utf8')
-  );
-  for (const problem of receiptProblems) fail(problem);
-  if (receiptProblems.length === 0) ok('release bundle boundary receipts are present and clean');
-  const stampResult = verifyReleaseBuildStamp(packagedMainBundle, requireReleaseStamp);
-  if (stampResult.ok) {
-    ok(stampResult.message);
-  } else {
-    fail(stampResult.message);
-  }
-  const sourceResult = verifySourceCommitStamp(packagedMainBundle, expectedSourceCommit);
-  if (sourceResult.ok) {
-    ok(sourceResult.message);
-  } else {
-    fail(sourceResult.message);
-  }
-  for (const entryResult of qualificationEntryResults(packagedMainGraph)) {
-    if (!entryResult.ok) fail(`main entry authority: ${entryResult.message}`);
-  }
-  const qualificationAuthResult = verifyQualificationEphemeralAuth(
-    packagedMainGraph.buffer,
-    expectedSourceCommit,
-    qualificationEphemeralAuthMode
-  );
-  if (qualificationAuthResult.ok) {
-    ok(qualificationAuthResult.message);
-  } else {
-    fail(qualificationAuthResult.message);
-  }
-  const updaterResult = verifyUpdateFeedAuthority(
-    packagedMainGraph.buffer,
-    expectedUpdateFeedAuthority
-  );
-  if (updaterResult.ok) {
-    ok(updaterResult.message);
-  } else {
-    fail(updaterResult.message);
-  }
+  verifyReleaseReceipts(archiveEntries);
+  for (const result of mainAuthorityChecks(packagedMainGraph)) recordCheck(result);
   const rendererEntries = archiveEntries.filter((entry) => {
     const canonical = entry.replace(/^[\\/]+/, '').replace(/\\/g, '/');
     return canonical.startsWith('out/renderer/assets/') && canonical.endsWith('.js');
@@ -1558,19 +1375,8 @@ if (!fs.existsSync(BASELINE_FILE)) {
 
 let asarPackages = null;
 try {
-  const asar = resolveAsarCommand();
-  const asarList = execFileSync(asar.command, [...asar.args, 'list', ASAR], {
-    encoding: 'utf8',
-    maxBuffer: 64 * 1024 * 1024,
-  });
-
-  const packageJsonRe = /^\/node_modules\/((?:@[^/]+\/)?[^/]+)\/package\.json$/;
-  asarPackages = new Set();
-  for (const line of asarList.split('\n')) {
-    const m = line.trim().replace(/\\/g, '/').match(packageJsonRe);
-    if (m) asarPackages.add(m[1]);
-  }
-
+  const paths = readArchiveEntries().map((entry) => entry.replace(/\\/g, '/'));
+  asarPackages = new Set(asarPackageNames(paths));
   console.log(`  → this build: ${asarPackages.size} packages`);
 } catch (e) {
   warn(`Could not enumerate asar contents: ${e.message}`);
@@ -2132,38 +1938,6 @@ function findFileByName(root, name, pathSegment) {
   }
 }
 
-{
-  const manifestPath = path.join(
-    MONOREPO_ROOT,
-    'packages',
-    'core',
-    'codex-app-server-contract',
-    'src',
-    'manifest.json'
-  );
-  let codexManifest = null;
-  try {
-    codexManifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
-  } catch (e) {
-    fail(`Could not load Codex App Server manifest: ${e.message}`);
-  }
-
-  if (codexManifest) {
-    const problem = codexAppServerIntegrityProblem({
-      platform: targetPlatform,
-      arch: targetArch,
-      resourcesDir: APP_DIR,
-      manifest: codexManifest,
-      windowsExecutableSignatureProblem,
-    });
-    if (problem) {
-      fail(problem);
-    } else {
-      ok('Codex App Server resource inventory and license files are digest-verified');
-    }
-  }
-}
-
 console.log('\n  [check 11] Verifying third-party notices and license coverage...');
 {
   const {
@@ -2179,7 +1953,7 @@ console.log('\n  [check 11] Verifying third-party notices and license coverage..
   const problems = [];
   let packagedIdentity = null;
   try {
-    const archiveEntries = listPackage(ASAR, { isPack: false });
+    const archiveEntries = readArchiveEntries();
     packagedIdentity = readPackagedAppBuildIdentity(ASAR, {
       extractFile,
       resolveEntry: (entry) => resolveAsarEntryPath(archiveEntries, entry),

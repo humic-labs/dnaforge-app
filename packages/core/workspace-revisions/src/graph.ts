@@ -72,6 +72,10 @@ export function createRevisionGraph(input: CreateGraphInput): RevisionGraph {
   });
 }
 
+export function workspaceIdOf(graph: RevisionGraph): WorkspaceId {
+  return requireGraphData(graph).workspaceId;
+}
+
 export function inspectWorkspaceVersion(
   graph: RevisionGraph,
   id: WorkspaceVersionId

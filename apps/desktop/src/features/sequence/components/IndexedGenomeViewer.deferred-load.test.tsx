@@ -23,6 +23,7 @@ import {
   SEQUENCE_WINDOW_PAD_BP,
   SEQUENCE_WINDOW_TARGET_BP,
 } from './indexed-sequence-window-policy';
+import { createLaneTrackState } from './__tests__/lane-track-renderer';
 import * as indexedPileupStreamingModule from './useIndexedPileupStreaming';
 
 type IndexedGenomeViewerComponent = typeof import('./IndexedGenomeViewer').IndexedGenomeViewer;
@@ -202,6 +203,19 @@ const canvasContext = {
 };
 const mockCanvasGetContext = vi.fn();
 let IndexedGenomeViewer: IndexedGenomeViewerComponent;
+
+function readyLaneTracks() {
+  return {
+    getLaneContractRevision: () => 0,
+    registerTrack: vi.fn(),
+    setAssembly: vi.fn(),
+    setTrackHitHandler: vi.fn(),
+    setTrackInstances: vi.fn(),
+    hasTrackData: () => true,
+    setTrackData: vi.fn(),
+    hasTrackInstance: () => true,
+  };
+}
 
 function physicallyReadyLinearRenderer() {
   return {
@@ -520,6 +534,22 @@ function twoChromosomeSessions() {
       assemblySessionConfig('chr12', 135_000_000),
     ],
   };
+}
+
+function twoChromosomeViewerProps(length = 270_000_000) {
+  return {
+    manifest: freshManifest(),
+    length,
+    sessionId: 'session-chr11',
+    ...twoChromosomeSessions(),
+  };
+}
+
+function emptyFeaturesByChromosome() {
+  return new Map([
+    ['chr11', []],
+    ['chr12', []],
+  ]);
 }
 
 function fixturePrepackedSceneHitResult(
@@ -2347,10 +2377,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
 
     render(
       <IndexedGenomeViewer
-        manifest={freshManifest()}
-        length={270_000_000}
-        sessionId="session-chr11"
-        {...twoChromosomeSessions()}
+        {...twoChromosomeViewerProps()}
         requireFullAssemblyReadiness
         onLoadPhase={onLoadPhase}
       />
@@ -2415,10 +2442,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
 
     render(
       <IndexedGenomeViewer
-        manifest={freshManifest()}
-        length={270_000_000}
-        sessionId="session-chr11"
-        {...twoChromosomeSessions()}
+        {...twoChromosomeViewerProps()}
         prepackedAnnotationSceneCache={
           { status: 'not-applicable', descriptor: null, result: null, error: null } as never
         }
@@ -2441,10 +2465,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
 
     render(
       <IndexedGenomeViewer
-        manifest={freshManifest()}
-        length={270_000_000}
-        sessionId="session-chr11"
-        {...twoChromosomeSessions()}
+        {...twoChromosomeViewerProps()}
       />
     );
 
@@ -2485,10 +2506,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
 
     render(
       <IndexedGenomeViewer
-        manifest={freshManifest()}
-        length={270_000_000}
-        sessionId="session-chr11"
-        {...twoChromosomeSessions()}
+        {...twoChromosomeViewerProps()}
       />
     );
 
@@ -2541,16 +2559,8 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
 
     render(
       <IndexedGenomeViewer
-        manifest={freshManifest()}
-        length={3_088_269_832}
-        sessionId="session-chr11"
-        {...twoChromosomeSessions()}
-        assemblyByChrom={
-          new Map([
-            ['chr11', []],
-            ['chr12', []],
-          ])
-        }
+        {...twoChromosomeViewerProps(3_088_269_832)}
+        assemblyByChrom={emptyFeaturesByChromosome()}
         requireFullAssemblyReadiness
         prepackedAnnotationSceneCache={
           {
@@ -2608,16 +2618,8 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
 
     render(
       <IndexedGenomeViewer
-        manifest={freshManifest()}
-        length={270_000_000}
-        sessionId="session-chr11"
-        {...twoChromosomeSessions()}
-        assemblyByChrom={
-          new Map([
-            ['chr11', []],
-            ['chr12', []],
-          ])
-        }
+        {...twoChromosomeViewerProps()}
+        assemblyByChrom={emptyFeaturesByChromosome()}
         annotationSceneSourceRequest={annotationSceneSourceRequest}
         annotationAssetGeneration={admittedProductGeneration}
         annotationInteractionPayloadEnabled={false}
@@ -2706,23 +2708,13 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     const loadGenome = vi.fn();
     webglState.linearRenderer = {
       loadGenome,
-      getLaneContractRevision: () => 0,
-      registerTrack: vi.fn(),
-      setAssembly: vi.fn(),
-      setTrackHitHandler: vi.fn(),
-      setTrackInstances: vi.fn(),
-      hasTrackData: () => true,
-      setTrackData: vi.fn(),
-      hasTrackInstance: () => true,
+      ...readyLaneTracks(),
     };
     const baseProps = {
       manifest: freshManifest(),
       length: 270_000_000,
       ...twoChromosomeSessions(),
-      assemblyByChrom: new Map([
-        ['chr11', []],
-        ['chr12', []],
-      ]),
+      assemblyByChrom: emptyFeaturesByChromosome(),
       annotationSceneSourceRequest: admittedRequest,
       annotationMapperPolicy: { isoformMode: 'canonical' as const, laneLimit: 12 },
       requireFullAssemblyReadiness: true,
@@ -2804,24 +2796,11 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     );
     webglState.linearRenderer = {
       loadGenome,
-      getLaneContractRevision: () => 0,
-      registerTrack: vi.fn(),
-      setAssembly: vi.fn(),
-      setTrackHitHandler: vi.fn(),
-      setTrackInstances: vi.fn(),
-      hasTrackData: () => true,
-      setTrackData: vi.fn(),
-      hasTrackInstance: () => true,
+      ...readyLaneTracks(),
     };
     const baseProps = {
-      manifest: freshManifest(),
-      length: 270_000_000,
-      sessionId: 'session-chr11',
-      ...twoChromosomeSessions(),
-      assemblyByChrom: new Map([
-        ['chr11', []],
-        ['chr12', []],
-      ]),
+      ...twoChromosomeViewerProps(),
+      assemblyByChrom: emptyFeaturesByChromosome(),
       annotationMapperPolicy: { isoformMode: 'canonical' as const, laneLimit: 12 },
       requireFullAssemblyReadiness: true,
     };
@@ -2882,16 +2861,8 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
         }>({ isoformMode: 'expanded', laneLimit: persistedLaneLimit });
         return (
           <IndexedGenomeViewer
-            manifest={freshManifest()}
-            length={270_000_000}
-            sessionId="session-chr11"
-            {...twoChromosomeSessions()}
-            assemblyByChrom={
-              new Map([
-                ['chr11', []],
-                ['chr12', []],
-              ])
-            }
+            {...twoChromosomeViewerProps()}
+            assemblyByChrom={emptyFeaturesByChromosome()}
             annotationMapperPolicy={policy}
             onAnnotationMapperPolicyChange={(next) => {
               committedPolicies.push(next);
@@ -2957,14 +2928,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     };
     const rendererGenomeIdentities: string[] = [];
     webglState.linearRenderer = {
-      getLaneContractRevision: () => 0,
-      registerTrack: vi.fn(),
-      setAssembly: vi.fn(),
-      setTrackHitHandler: vi.fn(),
-      setTrackInstances: vi.fn(),
-      hasTrackData: () => true,
-      setTrackData: vi.fn(),
-      hasTrackInstance: () => true,
+      ...readyLaneTracks(),
       loadGenome: (genome) => {
         const genomeIdentity = genome.sourceIdentity ?? '';
         rendererGenomeIdentities.push(genomeIdentity);
@@ -2973,14 +2937,8 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     };
     const onLoadPhase = vi.fn();
     const baseProps = {
-      manifest: freshManifest(),
-      length: 270_000_000,
-      sessionId: 'session-chr11',
-      ...twoChromosomeSessions(),
-      assemblyByChrom: new Map([
-        ['chr11', []],
-        ['chr12', []],
-      ]),
+      ...twoChromosomeViewerProps(),
+      assemblyByChrom: emptyFeaturesByChromosome(),
       requireFullAssemblyReadiness: true,
       prepackedAnnotationSceneCache: canonicalCache as never,
       onLoadPhase,
@@ -3059,16 +3017,8 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
 
     render(
       <IndexedGenomeViewer
-        manifest={freshManifest()}
-        length={270_000_000}
-        sessionId="session-chr11"
-        {...twoChromosomeSessions()}
-        assemblyByChrom={
-          new Map([
-            ['chr11', []],
-            ['chr12', []],
-          ])
-        }
+        {...twoChromosomeViewerProps()}
+        assemblyByChrom={emptyFeaturesByChromosome()}
       />
     );
 
@@ -3121,14 +3071,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     const loadGenome = vi.fn();
     webglState.linearRenderer = {
       loadGenome,
-      getLaneContractRevision: () => 0,
-      registerTrack: vi.fn(),
-      setAssembly: vi.fn(),
-      setTrackHitHandler: vi.fn(),
-      setTrackInstances: vi.fn(),
-      hasTrackData: () => true,
-      setTrackData: vi.fn(),
-      hasTrackInstance: () => true,
+      ...readyLaneTracks(),
     };
     const committedPolicies: Array<{ isoformMode: string; laneLimit: number | null }> = [];
     function Harness() {
@@ -3138,16 +3081,8 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
       });
       return (
         <IndexedGenomeViewer
-          manifest={freshManifest()}
-          length={270_000_000}
-          sessionId="session-chr11"
-          {...twoChromosomeSessions()}
-          assemblyByChrom={
-            new Map([
-              ['chr11', []],
-              ['chr12', []],
-            ])
-          }
+          {...twoChromosomeViewerProps()}
+          assemblyByChrom={emptyFeaturesByChromosome()}
           prepackedAnnotationSceneCache={cache as never}
           annotationMapperPolicy={policy}
           onAnnotationMapperPolicyChange={(next) => {
@@ -3470,30 +3405,15 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
           compiledBroadRasterPlanStatus: 'ready',
         },
       }),
-      getLaneContractRevision: () => 0,
-      registerTrack: vi.fn(),
-      setAssembly: vi.fn(),
-      setTrackHitHandler: vi.fn(),
-      setTrackInstances: vi.fn(),
-      hasTrackData: () => true,
-      setTrackData: vi.fn(),
-      hasTrackInstance: () => true,
+      ...readyLaneTracks(),
     };
     const onCompiledBroadRasterVisualReady = vi.fn();
     const onLoadPhase = vi.fn();
 
     render(
       <IndexedGenomeViewer
-        manifest={freshManifest()}
-        length={270_000_000}
-        sessionId="session-chr11"
-        {...twoChromosomeSessions()}
-        assemblyByChrom={
-          new Map([
-            ['chr11', []],
-            ['chr12', []],
-          ])
-        }
+        {...twoChromosomeViewerProps()}
+        assemblyByChrom={emptyFeaturesByChromosome()}
         onCompiledBroadRasterVisualReady={onCompiledBroadRasterVisualReady}
         onLoadPhase={onLoadPhase}
         requireFullAssemblyReadiness
@@ -3529,14 +3449,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
           compiledBroadRasterPlanStatus: 'detail-required',
         },
       }),
-      getLaneContractRevision: () => 0,
-      registerTrack: vi.fn(),
-      setAssembly: vi.fn(),
-      setTrackHitHandler: vi.fn(),
-      setTrackInstances: vi.fn(),
-      hasTrackData: () => true,
-      setTrackData: vi.fn(),
-      hasTrackInstance: () => true,
+      ...readyLaneTracks(),
     };
 
     const request = {
@@ -3598,16 +3511,8 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     const onCompiledBroadRasterVisualReady = vi.fn();
     const renderViewer = (cache: typeof generationACache | typeof generationBCache) => (
       <IndexedGenomeViewer
-        manifest={freshManifest()}
-        length={270_000_000}
-        sessionId="session-chr11"
-        {...twoChromosomeSessions()}
-        assemblyByChrom={
-          new Map([
-            ['chr11', []],
-            ['chr12', []],
-          ])
-        }
+        {...twoChromosomeViewerProps()}
+        assemblyByChrom={emptyFeaturesByChromosome()}
         themeMode="dark"
         prepackedAnnotationSceneCache={cache as never}
         onCompiledBroadRasterVisualReady={onCompiledBroadRasterVisualReady}
@@ -3697,16 +3602,8 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     debugWindow.__webglExposeForTests = true;
     const renderViewer = (displayThemeMode: 'light' | 'dark') => (
       <IndexedGenomeViewer
-        manifest={freshManifest()}
-        length={270_000_000}
-        sessionId="session-chr11"
-        {...twoChromosomeSessions()}
-        assemblyByChrom={
-          new Map([
-            ['chr11', []],
-            ['chr12', []],
-          ])
-        }
+        {...twoChromosomeViewerProps()}
+        assemblyByChrom={emptyFeaturesByChromosome()}
         themeMode={displayThemeMode}
         prepackedAnnotationSceneCache={canonicalCache as never}
         requireFullAssemblyReadiness
@@ -3801,16 +3698,8 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
 
     render(
       <IndexedGenomeViewer
-        manifest={freshManifest()}
-        length={270_000_000}
-        sessionId="session-chr11"
-        {...twoChromosomeSessions()}
-        assemblyByChrom={
-          new Map([
-            ['chr11', []],
-            ['chr12', []],
-          ])
-        }
+        {...twoChromosomeViewerProps()}
+        assemblyByChrom={emptyFeaturesByChromosome()}
         requireFullAssemblyReadiness
       />
     );
@@ -3836,10 +3725,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
 
     render(
       <IndexedGenomeViewer
-        manifest={freshManifest()}
-        length={270_000_000}
-        sessionId="session-chr11"
-        {...twoChromosomeSessions()}
+        {...twoChromosomeViewerProps()}
         requireFullAssemblyReadiness
         onLoadPhase={onLoadPhase}
         onTrackError={onTrackError}
@@ -3902,14 +3788,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
       loadGenome,
       setAnnotationPresentationSnapshot,
       ingestAnnotationResidentPages,
-      getLaneContractRevision: () => 0,
-      registerTrack: vi.fn(),
-      setAssembly: vi.fn(),
-      setTrackHitHandler: vi.fn(),
-      setTrackInstances: vi.fn(),
-      hasTrackData: () => true,
-      setTrackData: vi.fn(),
-      hasTrackInstance: () => true,
+      ...readyLaneTracks(),
     };
 
     function Harness({ cache }: { cache: typeof loadingCache | typeof errorCache }) {
@@ -3919,16 +3798,8 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
       });
       return (
         <IndexedGenomeViewer
-          manifest={freshManifest()}
-          length={270_000_000}
-          sessionId="session-chr11"
-          {...twoChromosomeSessions()}
-          assemblyByChrom={
-            new Map([
-              ['chr11', []],
-              ['chr12', []],
-            ])
-          }
+          {...twoChromosomeViewerProps()}
+          assemblyByChrom={emptyFeaturesByChromosome()}
           prepackedAnnotationSceneCache={cache as never}
           annotationMapperPolicy={policy}
           onAnnotationMapperPolicyChange={setPolicy}
@@ -4072,14 +3943,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
       loadGenome: vi.fn(),
       loadPrebuiltGenomeWideTexture,
       commitPrebuiltGenomeWideTexturePolicy,
-      getLaneContractRevision: () => 0,
-      registerTrack: vi.fn(),
-      setAssembly: vi.fn(),
-      setTrackHitHandler: vi.fn(),
-      setTrackInstances: vi.fn(),
-      hasTrackData: () => true,
-      setTrackData: vi.fn(),
-      hasTrackInstance: () => true,
+      ...readyLaneTracks(),
     };
 
     type Policy = {
@@ -4136,16 +4000,8 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
       };
       return (
         <IndexedGenomeViewer
-          manifest={freshManifest()}
-          length={270_000_000}
-          sessionId="session-chr11"
-          {...twoChromosomeSessions()}
-          assemblyByChrom={
-            new Map([
-              ['chr11', []],
-              ['chr12', []],
-            ])
-          }
+          {...twoChromosomeViewerProps()}
+          assemblyByChrom={emptyFeaturesByChromosome()}
           overviewTexture={texture}
           overviewTextureStatus="loaded"
           prepackedAnnotationSceneCache={cache as never}
@@ -4401,14 +4257,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
       loadGenome: vi.fn(),
       loadPrebuiltGenomeWideTexture,
       commitPrebuiltGenomeWideTexturePolicy,
-      getLaneContractRevision: () => 0,
-      registerTrack: vi.fn(),
-      setAssembly: vi.fn(),
-      setTrackHitHandler: vi.fn(),
-      setTrackInstances: vi.fn(),
-      hasTrackData: () => true,
-      setTrackData: vi.fn(),
-      hasTrackInstance: () => true,
+      ...readyLaneTracks(),
     };
 
     function Harness() {
@@ -4436,16 +4285,8 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
       }, []);
       return (
         <IndexedGenomeViewer
-          manifest={freshManifest()}
-          length={genomeLength}
-          sessionId="session-chr11"
-          {...twoChromosomeSessions()}
-          assemblyByChrom={
-            new Map([
-              ['chr11', []],
-              ['chr12', []],
-            ])
-          }
+          {...twoChromosomeViewerProps(genomeLength)}
+          assemblyByChrom={emptyFeaturesByChromosome()}
           prepackedAnnotationSceneCache={cache as never}
           annotationMapperPolicy={policy}
           onAnnotationMapperPolicyPreparationRequest={handlePreparationPublication}
@@ -4639,14 +4480,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
           metadata: null,
           runtimePolicy: null,
         },
-      getLaneContractRevision: () => 0,
-      registerTrack: vi.fn(),
-      setAssembly: vi.fn(),
-      setTrackHitHandler: vi.fn(),
-      setTrackInstances: vi.fn(),
-      hasTrackData: () => true,
-      setTrackData: vi.fn(),
-      hasTrackInstance: () => true,
+      ...readyLaneTracks(),
     };
     const cache = {
       status: 'hit' as const,
@@ -4656,10 +4490,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     };
     const renderViewer = () => (
       <IndexedGenomeViewer
-        manifest={freshManifest()}
-        length={270_000_000}
-        sessionId="session-chr11"
-        {...twoChromosomeSessions()}
+        {...twoChromosomeViewerProps()}
         assemblyFeatures={[
           {
             id: 1,
@@ -4872,10 +4703,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
 
     render(
       <IndexedGenomeViewer
-        manifest={freshManifest()}
-        length={270_000_000}
-        sessionId="session-chr11"
-        {...twoChromosomeSessions()}
+        {...twoChromosomeViewerProps()}
         assemblyFeatures={[
           {
             id: 1,
@@ -5063,10 +4891,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
       }>({ isoformMode: 'canonical', laneLimit: 12 });
       return (
         <IndexedGenomeViewer
-          manifest={freshManifest()}
-          length={270_000_000}
-          sessionId="session-chr11"
-          {...twoChromosomeSessions()}
+          {...twoChromosomeViewerProps()}
           assemblyFeatures={[
             {
               id: 1,
@@ -5219,10 +5044,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
 
     render(
       <IndexedGenomeViewer
-        manifest={freshManifest()}
-        length={270_000_000}
-        sessionId="session-chr11"
-        {...twoChromosomeSessions()}
+        {...twoChromosomeViewerProps()}
         assemblyFeatures={[
           {
             id: 1,
@@ -5351,16 +5173,8 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
         );
         return (
           <IndexedGenomeViewer
-            manifest={freshManifest()}
-            length={270_000_000}
-            sessionId="session-chr11"
-            {...twoChromosomeSessions()}
-            assemblyByChrom={
-              new Map([
-                ['chr11', []],
-                ['chr12', []],
-              ])
-            }
+            {...twoChromosomeViewerProps()}
+            assemblyByChrom={emptyFeaturesByChromosome()}
             prepackedAnnotationSceneCache={failedCache as never}
             annotationMapperPolicy={{ isoformMode: 'canonical', laneLimit: 12 }}
             onAnnotationMapperPolicyChange={committed}
@@ -5471,16 +5285,8 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
       publishRecoveredCache = () => setCache(hitCache);
       return (
         <IndexedGenomeViewer
-          manifest={freshManifest()}
-          length={270_000_000}
-          sessionId="session-chr11"
-          {...twoChromosomeSessions()}
-          assemblyByChrom={
-            new Map([
-              ['chr11', []],
-              ['chr12', []],
-            ])
-          }
+          {...twoChromosomeViewerProps()}
+          assemblyByChrom={emptyFeaturesByChromosome()}
           prepackedAnnotationSceneCache={cache as never}
           annotationMapperPolicy={{ isoformMode: 'canonical', laneLimit: 12 }}
           onTrackError={onTrackError}
@@ -5520,14 +5326,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
       origin: 'hit' as const,
     };
     const recoveredRenderer = {
-      getLaneContractRevision: () => 0,
-      registerTrack: vi.fn(),
-      setAssembly: vi.fn(),
-      setTrackHitHandler: vi.fn(),
-      setTrackInstances: vi.fn(),
-      hasTrackData: () => true,
-      setTrackData: vi.fn(),
-      hasTrackInstance: () => true,
+      ...readyLaneTracks(),
       getPrepackedAnnotationSceneOwnerSnapshot: () => ({
         ownerKey: receipt.ownerKey,
         loaded: true,
@@ -5589,16 +5388,8 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
       publishRecoveredCache = () => setCache(hitCache);
       return (
         <IndexedGenomeViewer
-          manifest={freshManifest()}
-          length={270_000_000}
-          sessionId="session-chr11"
-          {...twoChromosomeSessions()}
-          assemblyByChrom={
-            new Map([
-              ['chr11', []],
-              ['chr12', []],
-            ])
-          }
+          {...twoChromosomeViewerProps()}
+          assemblyByChrom={emptyFeaturesByChromosome()}
           prepackedAnnotationSceneCache={cache as never}
           annotationMapperPolicy={{ isoformMode: 'canonical', laneLimit: 12 }}
           onTrackError={onTrackError}
@@ -5648,14 +5439,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
       genomeIdentity: 'source-before-revision',
     };
     webglState.linearRenderer = {
-      getLaneContractRevision: () => 0,
-      registerTrack: vi.fn(),
-      setAssembly: vi.fn(),
-      setTrackHitHandler: vi.fn(),
-      setTrackInstances: vi.fn(),
-      hasTrackData: () => true,
-      setTrackData: vi.fn(),
-      hasTrackInstance: () => true,
+      ...readyLaneTracks(),
       loadGenome: (genome) => {
         const genomeIdentity = genome.sourceIdentity ?? '';
         if (activeOwner && activeOwner.genomeIdentity !== genomeIdentity) activeOwner = null;
@@ -5670,10 +5454,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
       length: 270_000_000,
       sessionId: 'session-chr11',
       assemblyChromIds: ['chr11', 'chr12'],
-      assemblyByChrom: new Map([
-        ['chr11', []],
-        ['chr12', []],
-      ]),
+      assemblyByChrom: emptyFeaturesByChromosome(),
       requireFullAssemblyReadiness: true,
     };
     const { rerender } = render(
@@ -5751,10 +5532,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     mockGetFeatures.mockResolvedValue([]);
     mockGetAnnotationTile.mockResolvedValue(summaryTile());
     mockEmptySequenceWindow();
-    const emptyByChrom = new Map([
-      ['chr11', []],
-      ['chr12', []],
-    ]);
+    const emptyByChrom = emptyFeaturesByChromosome();
     const detailByChrom = new Map([
       [
         'chr11',
@@ -5886,14 +5664,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     webglState.linearRenderer = {
       loadGenome,
       setAnnotationPresentationSnapshot,
-      getLaneContractRevision: () => 0,
-      registerTrack: vi.fn(),
-      setAssembly: vi.fn(),
-      setTrackHitHandler: vi.fn(),
-      setTrackInstances: vi.fn(),
-      hasTrackData: () => true,
-      setTrackData: vi.fn(),
-      hasTrackInstance: () => true,
+      ...readyLaneTracks(),
     };
 
     const features = (count: number) =>
@@ -5962,14 +5733,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     webglState.linearRenderer = {
       loadGenome,
       setAnnotationPresentationSnapshot,
-      getLaneContractRevision: () => 0,
-      registerTrack: vi.fn(),
-      setAssembly: vi.fn(),
-      setTrackHitHandler: vi.fn(),
-      setTrackInstances: vi.fn(),
-      hasTrackData: () => true,
-      setTrackData: vi.fn(),
-      hasTrackInstance: () => true,
+      ...readyLaneTracks(),
     };
 
     const feature = (id: number, start: number) => ({
@@ -6077,9 +5841,6 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     mockEmptySequenceWindow();
 
     let prebuiltLoaded = false;
-    let laneContractRevision = 0;
-    const laneTrackInstanceIds = new Set<string>();
-    const laneTrackDataIds = new Set<string>();
     const renderer = {
       loadPrebuiltGenomeWideTexture: vi.fn(() => {
         prebuiltLoaded = true;
@@ -6094,18 +5855,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
       setAssembly: vi.fn(),
       setChromosome: vi.fn(),
       setTrackHitHandler: vi.fn(),
-      setTrackInstances: vi.fn((tracks: ReadonlyArray<{ id: string }>) => {
-        laneTrackInstanceIds.clear();
-        tracks.forEach((track) => laneTrackInstanceIds.add(track.id));
-        laneContractRevision += 1;
-      }),
-      setTrackData: vi.fn((trackId: string) => {
-        laneTrackDataIds.add(trackId);
-        laneContractRevision += 1;
-      }),
-      getLaneContractRevision: vi.fn(() => laneContractRevision),
-      hasTrackInstance: vi.fn((trackId: string) => laneTrackInstanceIds.has(trackId)),
-      hasTrackData: vi.fn((trackId: string) => laneTrackDataIds.has(trackId)),
+      ...createLaneTrackState().tracks,
     };
     webglState.linearRenderer = renderer;
 
@@ -6167,9 +5917,6 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     mockEmptySequenceWindow();
 
     let prebuiltLoaded = false;
-    let laneContractRevision = 0;
-    const laneTrackInstanceIds = new Set<string>();
-    const laneTrackDataIds = new Set<string>();
     const renderer = {
       loadPrebuiltGenomeWideTexture: vi.fn(() => {
         prebuiltLoaded = true;
@@ -6187,18 +5934,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
       setAssembly: vi.fn(),
       setChromosome: vi.fn(),
       setTrackHitHandler: vi.fn(),
-      setTrackInstances: vi.fn((tracks: ReadonlyArray<{ id: string }>) => {
-        laneTrackInstanceIds.clear();
-        tracks.forEach((track) => laneTrackInstanceIds.add(track.id));
-        laneContractRevision += 1;
-      }),
-      setTrackData: vi.fn((trackId: string) => {
-        laneTrackDataIds.add(trackId);
-        laneContractRevision += 1;
-      }),
-      getLaneContractRevision: vi.fn(() => laneContractRevision),
-      hasTrackInstance: vi.fn((trackId: string) => laneTrackInstanceIds.has(trackId)),
-      hasTrackData: vi.fn((trackId: string) => laneTrackDataIds.has(trackId)),
+      ...createLaneTrackState().tracks,
     };
     webglState.linearRenderer = renderer;
 

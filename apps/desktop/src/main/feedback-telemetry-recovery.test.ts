@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { createAnalyticsEventOutboxTable } from './analytics-outbox-schema';
 import type Database from 'better-sqlite3';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -60,13 +61,6 @@ interface SavedItem {
 function items(): SavedItem[] {
   return JSON.parse(readFileSync(join(state.profile, 'pending-feedback.json'), 'utf8'));
 }
-function createOutbox(db: Database.Database) {
-  db.exec(`CREATE TABLE analytics_event_outbox (
-    event_id TEXT PRIMARY KEY,event_name TEXT,payload_schema_version INTEGER,reference_kind TEXT,
-    reference_id TEXT,properties_json TEXT,created_at_ms INTEGER,send_attempts INTEGER,
-    last_attempt_at_ms INTEGER,sent_at_ms INTEGER,origin_json TEXT)`);
-}
-
 async function fixture(
   body: (context: {
     start: (
@@ -149,7 +143,7 @@ async function fixture(
       reopen: () => {
         state.db!.close();
         state.db = openFileTestDb(file.dbPath);
-        createOutbox(state.db);
+        createAnalyticsEventOutboxTable(state.db);
         vi.resetModules();
       },
     });

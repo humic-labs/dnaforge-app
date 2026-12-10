@@ -1,20 +1,10 @@
 import '../../test/fixtures/database-electron';
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import {
-  existsSync,
-  lstatSync,
-  mkdirSync,
-  mkdtempSync,
-  realpathSync,
-  renameSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
-import { tmpdir } from 'node:os';
+import { describe, it, expect } from 'vitest';
+import { existsSync, lstatSync, mkdirSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import type Database from 'better-sqlite3';
-import { createSchemaTestDb } from '../__tests__/schema-test-db';
+import { withSchemaTestWorkspace } from '../__tests__/schema-test-workspace';
 import { insertWorkspaceRow } from '../__tests__/test-db';
 import {
   activatePreparedQuickLookDestinationWorkspace,
@@ -32,14 +22,9 @@ describe('createEmptyManagedWorkspace  onboarding)', () => {
   let tmp: string;
   let managedRoot: string;
 
-  beforeEach(() => {
-    db = createSchemaTestDb();
-    tmp = mkdtempSync(join(tmpdir(), 'wp-empty-ws-'));
+  withSchemaTestWorkspace('wp-empty-ws-', (workspace) => {
+    ({ db, root: tmp } = workspace);
     managedRoot = join(tmp, 'managed');
-  });
-  afterEach(() => {
-    db?.close();
-    rmSync(tmp, { recursive: true, force: true });
   });
 
   it('creates the original project when only the bundled Samples project has landed', async () => {

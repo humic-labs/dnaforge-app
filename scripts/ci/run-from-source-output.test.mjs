@@ -87,7 +87,6 @@ async function driveProducer(mode, directory) {
     './lib/pileup-performance.mjs':
       'export const { classifyPileupPerformance, sourceCheckPileupBlockers } = globalThis.fixtureModules;',
     './lib/pileup-native-trace.mjs': 'export const createPileupNativeTrace = null;',
-    './dev-single-instance-guard.cjs': 'export default {};',
   };
   registerHooks({
     resolve(specifier, context, next) {

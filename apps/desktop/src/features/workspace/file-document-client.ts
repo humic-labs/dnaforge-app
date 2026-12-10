@@ -1,3 +1,4 @@
+import { tabularGridRows } from '../../shared/tabular-grid';
 import { defaultFileInspectOperation } from '../../shared/file-document-inspect';
 import { tableDataForPersistence } from '../../shared/table-document-data';
 import {
@@ -230,8 +231,10 @@ export class FileDocumentClient {
       }).catch(() => {});
       return;
     }
-    const rows = (data.cells ?? []).map((row) => row.map((cell) => cell.value));
-    if (firstRowAsHeader) rows.unshift(data.columnLabels ?? []);
+    const rows = tabularGridRows(
+      data.cells ?? [],
+      firstRowAsHeader ? (data.columnLabels ?? []) : undefined
+    );
     const next = serializeDelimitedRows(
       rows,
       this.snapshot?.type === 'tsv' ? '\t' : ',',

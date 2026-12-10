@@ -124,6 +124,7 @@ export const papersTools = defineRendererToolCatalog({
     effects: ['mutating'],
     requiresWorkspace: true,
     conditionallyRequiresWorkspace: false,
+    mcpAnnotations: { openWorldHint: true },
     exposure: { kind: 'shared' },
     inputSchema: capturePaperUrlSchema,
     outputSchema: capturePaperUrlOutputSchema,

@@ -1,9 +1,7 @@
 import '../../test/fixtures/database-electron';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import type Database from 'better-sqlite3';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
+import { temporaryDirectoryFixtureSync } from '../../test/fixtures/temporary-directories';
 import { createTestDb } from '../__tests__/test-db';
 import { ensureSchema } from '../schema';
 import {
@@ -13,19 +11,11 @@ import {
 import type { ConversationLedgerEventReader } from './parity';
 import { ConversationLedgerWriter } from './writer';
 
-const roots: string[] = [];
-
 function tempRoot(): string {
-  const root = mkdtempSync(join(tmpdir(), 'conversation-ledger-diagnostics-'));
-  roots.push(root);
-  return root;
+  return makeTemporaryDirectory('conversation-ledger-diagnostics-');
 }
 
-afterEach(() => {
-  for (const root of roots.splice(0)) {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
+const makeTemporaryDirectory = temporaryDirectoryFixtureSync();
 
 function writer(): ConversationLedgerWriter {
   let now = Date.parse('2026-06-11T00:00:00.000Z');

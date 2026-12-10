@@ -1,10 +1,9 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from '@testing-library/react';
-import { afterEach, expect, it, vi } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import { expect, it, vi } from 'vitest';
 import { expectMenuAction, chooseMenuItem, expectMenuItems } from '../test/menu-interactions';
 import { ExplorerAddPicker } from './ExplorerAddPicker';
 
-afterEach(cleanup);
 const base = {
   open: true,
   anchorPoint: { x: 20, y: 100 },

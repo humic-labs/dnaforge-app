@@ -82,21 +82,11 @@ def _reset_external_service(monkeypatch):
 
 
 def _build_app(
-    tmp_path, handler
+    tmp_path, handler, *, authenticated: bool = True
 ) -> tuple[TestClient, ExternalResourcesService, ControlPlaneStore]:
-    """Build a minimal FastAPI app mounted with just the /external/* router,
-    backed by a MockTransport-driven service. Avoids spinning up the full
-    apps/api lifespan (annotation downloads, agent tools registry, etc.) so
-    the L2 tests stay fast and hermetic.
-
-    The returned TestClient sends `X-DNAForge-Session: TEST_MCP_TOKEN` on
-    every request; `_build_app_no_session` returns a client without the
-    default header for auth-failure tests.
-
-    Returns (client, service, store) so tests can read directly from the
-    store without poking `service._store`.
-    """
-    store = ControlPlaneStore(tmp_path / "routes.sqlite3")
+    """Mount the real router over an isolated store and an offline upstream transport."""
+    database = "routes.sqlite3" if authenticated else "routes_noauth.sqlite3"
+    store = ControlPlaneStore(tmp_path / database)
     store.initialize()
     transport = httpx.MockTransport(handler)
     client = httpx.AsyncClient(transport=transport)
@@ -108,35 +98,23 @@ def _build_app(
     app = FastAPI()
     app.include_router(external_router)
 
-    return (
-        TestClient(app, headers={"X-DNAForge-Session": TEST_MCP_TOKEN}),
-        service,
-        store,
+    route_client = (
+        TestClient(app, headers={"X-DNAForge-Session": TEST_MCP_TOKEN})
+        if authenticated
+        else anonymous_client(app)
     )
+    return route_client, service, store
 
 
-def _build_app_no_session(
-    tmp_path, handler
-) -> tuple[TestClient, ExternalResourcesService, ControlPlaneStore]:
-    """Same as `_build_app` but the TestClient does NOT include a default
-    session header. Used by auth-failure tests.
+def _post_annotation(client: TestClient, route: str, **fields: Any) -> httpx.Response:
+    return client.post(route, json={**fields, "granted_capabilities": ["external-fetch:annotation"]})
 
-    : `conftest` gives every TestClient a default session header so the
-    ~110 route tests keep modelling a normally launched sidecar. A test whose
-    whole subject is "no credential presented" has to opt out explicitly, which
-    is what `anonymous_client` is for."""
-    store = ControlPlaneStore(tmp_path / "routes_noauth.sqlite3")
-    store.initialize()
-    transport = httpx.MockTransport(handler)
-    client = httpx.AsyncClient(transport=transport)
-    service = ExternalResourcesService(store, client=client)
-    service.register(UniProtProvider(client=client))
-    service.register(RCSBProvider(client=client))
-    external_routes.set_service(service)
 
-    app = FastAPI()
-    app.include_router(external_router)
-    return anonymous_client(app), service, store
+def _post_structure_bytes(client: TestClient, **fields: Any) -> httpx.Response:
+    return client.post(
+        "/external/structure/bytes",
+        json={**fields, "granted_capabilities": ["external-fetch:structure"]},
+    )
 
 
 def _ok_handler(request):
@@ -265,14 +243,8 @@ def _structure_handler(request):
 
 def test_post_fetch_annotation_only_returns_full_response_without_xrefs(tmp_path):
     client, service, store = _build_app(tmp_path, _ok_handler)
-    response = client.post(
-        "/external/fetch",
-        json={
-            "provider": "uniprot",
-            "external_id": "P00875",
-            "workspace_id": "ws-1",
-            "granted_capabilities": ["external-fetch:annotation"],
-        },
+    response = _post_annotation(
+        client, "/external/fetch", provider="uniprot", external_id="P00875", workspace_id="ws-1"
     )
     assert response.status_code == 200
     body = response.json()
@@ -348,13 +320,7 @@ def test_post_fetch_cannot_self_upgrade_xref_scope_past_session_grant(
 def test_rcsb_validate_returns_metadata_without_persisting_resource(tmp_path):
     client, service, store = _build_app(tmp_path, _structure_handler)
 
-    response = client.post(
-        "/external/rcsb/validate",
-        json={
-            "pdb_id": "1rbl",
-            "granted_capabilities": ["external-fetch:annotation"],
-        },
-    )
+    response = _post_annotation(client, "/external/rcsb/validate", pdb_id="1rbl")
 
     assert response.status_code == 200
     body = response.json()
@@ -477,13 +443,7 @@ def test_rcsb_validate_entry_404_returns_valid_false(tmp_path):
 
     client, service, store = _build_app(tmp_path, handler)
 
-    response = client.post(
-        "/external/rcsb/validate",
-        json={
-            "pdb_id": "9zzz",
-            "granted_capabilities": ["external-fetch:annotation"],
-        },
-    )
+    response = _post_annotation(client, "/external/rcsb/validate", pdb_id="9zzz")
 
     assert response.status_code == 200
     assert response.json()["valid"] is False
@@ -499,13 +459,7 @@ def test_rcsb_validate_polymer_404_returns_provider_error(tmp_path):
 
     client, service, store = _build_app(tmp_path, handler)
 
-    response = client.post(
-        "/external/rcsb/validate",
-        json={
-            "pdb_id": "1rbl",
-            "granted_capabilities": ["external-fetch:annotation"],
-        },
-    )
+    response = _post_annotation(client, "/external/rcsb/validate", pdb_id="1rbl")
 
     assert response.status_code == 502
     assert response.json()["detail"]["error"] == "provider_error"
@@ -516,13 +470,7 @@ def test_rcsb_validate_polymer_404_returns_provider_error(tmp_path):
 def test_uniprot_summary_returns_metadata_without_persisting_resource(tmp_path):
     client, service, store = _build_app(tmp_path, _ok_handler)
 
-    response = client.post(
-        "/external/uniprot/summary",
-        json={
-            "accession": "P00875",
-            "granted_capabilities": ["external-fetch:annotation"],
-        },
-    )
+    response = _post_annotation(client, "/external/uniprot/summary", accession="P00875")
 
     assert response.status_code == 200
     body = response.json()
@@ -538,13 +486,7 @@ def test_uniprot_summary_returns_metadata_without_persisting_resource(tmp_path):
 def test_alphafold_summary_returns_versioned_provider_identity(tmp_path):
     client, service, store = _build_app(tmp_path, _structure_handler)
 
-    response = client.post(
-        "/external/alphafold/summary",
-        json={
-            "accession": "A0A0H3JZA8",
-            "granted_capabilities": ["external-fetch:annotation"],
-        },
-    )
+    response = _post_annotation(client, "/external/alphafold/summary", accession="A0A0H3JZA8")
 
     assert response.status_code == 200
     body = response.json()
@@ -578,13 +520,7 @@ def test_alphafold_summary_infers_version_from_cif_url_when_latest_version_absen
 
     client, service, store = _build_app(tmp_path, handler)
 
-    response = client.post(
-        "/external/alphafold/summary",
-        json={
-            "accession": "A0A0H3JZA8",
-            "granted_capabilities": ["external-fetch:annotation"],
-        },
-    )
+    response = _post_annotation(client, "/external/alphafold/summary", accession="A0A0H3JZA8")
 
     assert response.status_code == 200
     body = response.json()
@@ -613,13 +549,7 @@ def test_alphafold_summary_rejects_conflicting_latest_version_and_cif_url(tmp_pa
 
     client, service, store = _build_app(tmp_path, handler)
 
-    response = client.post(
-        "/external/alphafold/summary",
-        json={
-            "accession": "A0A0H3JZA8",
-            "granted_capabilities": ["external-fetch:annotation"],
-        },
-    )
+    response = _post_annotation(client, "/external/alphafold/summary", accession="A0A0H3JZA8")
 
     assert response.status_code == 502
     assert response.json()["detail"]["error"] == "provider_error"
@@ -1123,14 +1053,11 @@ def test_structure_bytes_allows_configured_renderer_structure_grant(
 def test_structure_bytes_preserves_scoped_rcsb_identity(tmp_path):
     client, service, store = _build_app(tmp_path, _structure_handler)
 
-    response = client.post(
-        "/external/structure/bytes",
-        json={
-            "provider": "rcsb",
-            "external_id": "RCSB:1RBL:ENTRY:ASSEMBLY:1:ENTITY:1:LABEL_ASYM:A,B",
-            "format": "mmcif",
-            "granted_capabilities": ["external-fetch:structure"],
-        },
+    response = _post_structure_bytes(
+        client,
+        provider="rcsb",
+        external_id="RCSB:1RBL:ENTRY:ASSEMBLY:1:ENTITY:1:LABEL_ASYM:A,B",
+        format="mmcif",
     )
 
     assert response.status_code == 200, response.json()
@@ -1163,26 +1090,14 @@ def test_scoped_rcsb_structure_byte_5xx_opens_breaker_despite_scope_preflight(tm
     breaker.failure_threshold = 2
 
     for _ in range(breaker.failure_threshold):
-        response = client.post(
-            "/external/structure/bytes",
-            json={
-                "provider": "rcsb",
-                "external_id": "RCSB:1RBL:ENTRY:ENTITY:1",
-                "format": "mmcif",
-                "granted_capabilities": ["external-fetch:structure"],
-            },
+        response = _post_structure_bytes(
+            client, provider="rcsb", external_id="RCSB:1RBL:ENTRY:ENTITY:1", format="mmcif"
         )
         assert response.status_code == 502
         assert response.json()["detail"]["error"] == "provider_error"
 
-    open_response = client.post(
-        "/external/structure/bytes",
-        json={
-            "provider": "rcsb",
-            "external_id": "RCSB:1RBL:ENTRY:ENTITY:1",
-            "format": "mmcif",
-            "granted_capabilities": ["external-fetch:structure"],
-        },
+    open_response = _post_structure_bytes(
+        client, provider="rcsb", external_id="RCSB:1RBL:ENTRY:ENTITY:1", format="mmcif"
     )
     assert open_response.status_code == 503
     assert open_response.json()["detail"]["error"] == "circuit_open"
@@ -1201,14 +1116,8 @@ def test_rcsb_polymer_entity_404_is_provider_contract_error_and_counts_breaker(
 
     client, service, store = _build_app(tmp_path, handler)
 
-    response = client.post(
-        "/external/structure/bytes",
-        json={
-            "provider": "rcsb",
-            "external_id": "RCSB:1RBL:ENTRY:ENTITY:1",
-            "format": "mmcif",
-            "granted_capabilities": ["external-fetch:structure"],
-        },
+    response = _post_structure_bytes(
+        client, provider="rcsb", external_id="RCSB:1RBL:ENTRY:ENTITY:1", format="mmcif"
     )
 
     assert response.status_code == 502
@@ -1232,14 +1141,8 @@ def test_structure_bytes_rcsb_assembly_404_is_502_contract_not_404_not_found(tmp
 
     client, service, store = _build_app(tmp_path, handler)
 
-    response = client.post(
-        "/external/structure/bytes",
-        json={
-            "provider": "rcsb",
-            "external_id": "RCSB:1RBL:ENTRY:ASSEMBLY:1",
-            "format": "mmcif",
-            "granted_capabilities": ["external-fetch:structure"],
-        },
+    response = _post_structure_bytes(
+        client, provider="rcsb", external_id="RCSB:1RBL:ENTRY:ASSEMBLY:1", format="mmcif"
     )
 
     assert response.status_code == 502
@@ -1250,14 +1153,8 @@ def test_structure_bytes_rcsb_assembly_404_is_502_contract_not_404_not_found(tmp
 def test_structure_bytes_canonicalizes_rcsb_chain_scope_order(tmp_path):
     client, service, store = _build_app(tmp_path, _structure_handler)
 
-    response = client.post(
-        "/external/structure/bytes",
-        json={
-            "provider": "rcsb",
-            "external_id": "RCSB:1RBL:ENTRY:LABEL_ASYM:B,A",
-            "format": "mmcif",
-            "granted_capabilities": ["external-fetch:structure"],
-        },
+    response = _post_structure_bytes(
+        client, provider="rcsb", external_id="RCSB:1RBL:ENTRY:LABEL_ASYM:B,A", format="mmcif"
     )
 
     assert response.status_code == 200, response.json()
@@ -1306,14 +1203,8 @@ def test_rcsb_scoped_identity_preserves_case_sensitive_auth_asym_ids(tmp_path):
 
     client, service, store = _build_app(tmp_path, handler)
 
-    response = client.post(
-        "/external/structure/bytes",
-        json={
-            "provider": "rcsb",
-            "external_id": "RCSB:1RBL:ENTRY:AUTH_ASYM:a",
-            "format": "mmcif",
-            "granted_capabilities": ["external-fetch:structure"],
-        },
+    response = _post_structure_bytes(
+        client, provider="rcsb", external_id="RCSB:1RBL:ENTRY:AUTH_ASYM:a", format="mmcif"
     )
 
     assert response.status_code == 200, response.json()
@@ -1323,14 +1214,8 @@ def test_rcsb_scoped_identity_preserves_case_sensitive_auth_asym_ids(tmp_path):
 def test_structure_bytes_rejects_duplicate_rcsb_scope_keys(tmp_path):
     client, service, store = _build_app(tmp_path, _structure_handler)
 
-    response = client.post(
-        "/external/structure/bytes",
-        json={
-            "provider": "rcsb",
-            "external_id": "RCSB:1RBL:ENTRY:ENTITY:1:ENTITY:2",
-            "format": "mmcif",
-            "granted_capabilities": ["external-fetch:structure"],
-        },
+    response = _post_structure_bytes(
+        client, provider="rcsb", external_id="RCSB:1RBL:ENTRY:ENTITY:1:ENTITY:2", format="mmcif"
     )
 
     assert response.status_code == 422
@@ -1360,14 +1245,8 @@ def test_structure_bytes_rejects_malformed_rcsb_scope_tokens_before_network(
 
     client, service, store = _build_app(tmp_path, handler)
 
-    response = client.post(
-        "/external/structure/bytes",
-        json={
-            "provider": "rcsb",
-            "external_id": external_id,
-            "format": "mmcif",
-            "granted_capabilities": ["external-fetch:structure"],
-        },
+    response = _post_structure_bytes(
+        client, provider="rcsb", external_id=external_id, format="mmcif"
     )
 
     assert response.status_code == 422
@@ -1381,14 +1260,8 @@ def test_structure_bytes_logs_invalid_identity_before_network(tmp_path):
 
     client, service, store = _build_app(tmp_path, handler)
 
-    response = client.post(
-        "/external/structure/bytes",
-        json={
-            "provider": "alphafold",
-            "external_id": "AF:A0A0H3JZA8:F1:V0",
-            "format": "mmcif",
-            "granted_capabilities": ["external-fetch:structure"],
-        },
+    response = _post_structure_bytes(
+        client, provider="alphafold", external_id="AF:A0A0H3JZA8:F1:V0", format="mmcif"
     )
 
     assert response.status_code == 422
@@ -1410,14 +1283,8 @@ def test_structure_bytes_logs_circuit_open_without_network(tmp_path):
         assert permit is not None
         breaker.record_failure(permit)
 
-    response = client.post(
-        "/external/structure/bytes",
-        json={
-            "provider": "rcsb",
-            "external_id": "RCSB:1RBL:ENTRY",
-            "format": "mmcif",
-            "granted_capabilities": ["external-fetch:structure"],
-        },
+    response = _post_structure_bytes(
+        client, provider="rcsb", external_id="RCSB:1RBL:ENTRY", format="mmcif"
     )
 
     assert response.status_code == 503
@@ -1487,14 +1354,11 @@ def test_structure_bytes_rejects_mismatched_rcsb_label_auth_pair(tmp_path):
 
     client, service, store = _build_app(tmp_path, handler)
 
-    response = client.post(
-        "/external/structure/bytes",
-        json={
-            "provider": "rcsb",
-            "external_id": "RCSB:1RBL:ENTRY:LABEL_ASYM:A:AUTH_ASYM:2",
-            "format": "mmcif",
-            "granted_capabilities": ["external-fetch:structure"],
-        },
+    response = _post_structure_bytes(
+        client,
+        provider="rcsb",
+        external_id="RCSB:1RBL:ENTRY:LABEL_ASYM:A:AUTH_ASYM:2",
+        format="mmcif",
     )
 
     assert response.status_code == 422
@@ -1513,14 +1377,11 @@ def test_structure_bytes_rejects_rcsb_chain_absent_from_requested_assembly(tmp_p
 
     client, service, store = _build_app(tmp_path, handler)
 
-    response = client.post(
-        "/external/structure/bytes",
-        json={
-            "provider": "rcsb",
-            "external_id": "RCSB:1RBL:ENTRY:ASSEMBLY:1:LABEL_ASYM:A",
-            "format": "mmcif",
-            "granted_capabilities": ["external-fetch:structure"],
-        },
+    response = _post_structure_bytes(
+        client,
+        provider="rcsb",
+        external_id="RCSB:1RBL:ENTRY:ASSEMBLY:1:LABEL_ASYM:A",
+        format="mmcif",
     )
 
     assert response.status_code == 422
@@ -1549,14 +1410,8 @@ def test_structure_bytes_allows_yoeb_ribosome_scale_rcsb_mmcif_from_content_leng
 
     client, service, store = _build_app(tmp_path, handler)
 
-    response = client.post(
-        "/external/structure/bytes",
-        json={
-            "provider": "rcsb",
-            "external_id": "RCSB:4V8X:ENTRY",
-            "format": "mmcif",
-            "granted_capabilities": ["external-fetch:structure"],
-        },
+    response = _post_structure_bytes(
+        client, provider="rcsb", external_id="RCSB:4V8X:ENTRY", format="mmcif"
     )
 
     assert response.status_code == 200, response.text[:500]
@@ -1589,14 +1444,8 @@ def test_structure_bytes_allows_legacy_cap_crossing_stream_without_content_lengt
 
     client, service, store = _build_app(tmp_path, handler)
 
-    response = client.post(
-        "/external/structure/bytes",
-        json={
-            "provider": "rcsb",
-            "external_id": "RCSB:4V8X:ENTRY",
-            "format": "mmcif",
-            "granted_capabilities": ["external-fetch:structure"],
-        },
+    response = _post_structure_bytes(
+        client, provider="rcsb", external_id="RCSB:4V8X:ENTRY", format="mmcif"
     )
 
     assert response.status_code == 200, response.text[:500]
@@ -1623,14 +1472,8 @@ def test_structure_bytes_rejects_empty_200_body_as_provider_contract_error(tmp_p
 
     client, service, store = _build_app(tmp_path, handler)
 
-    response = client.post(
-        "/external/structure/bytes",
-        json={
-            "provider": "rcsb",
-            "external_id": "RCSB:1RBL:ENTRY",
-            "format": "mmcif",
-            "granted_capabilities": ["external-fetch:structure"],
-        },
+    response = _post_structure_bytes(
+        client, provider="rcsb", external_id="RCSB:1RBL:ENTRY", format="mmcif"
     )
 
     assert response.status_code == 502
@@ -1653,14 +1496,8 @@ def test_structure_bytes_rejects_html_200_body_as_provider_contract_error(tmp_pa
 
     client, service, store = _build_app(tmp_path, handler)
 
-    response = client.post(
-        "/external/structure/bytes",
-        json={
-            "provider": "rcsb",
-            "external_id": "RCSB:1RBL:ENTRY",
-            "format": "mmcif",
-            "granted_capabilities": ["external-fetch:structure"],
-        },
+    response = _post_structure_bytes(
+        client, provider="rcsb", external_id="RCSB:1RBL:ENTRY", format="mmcif"
     )
 
     assert response.status_code == 502
@@ -1683,14 +1520,8 @@ def test_structure_bytes_rejects_rcsb_mmcif_for_wrong_entry_id(tmp_path):
 
     client, service, store = _build_app(tmp_path, handler)
 
-    response = client.post(
-        "/external/structure/bytes",
-        json={
-            "provider": "rcsb",
-            "external_id": "RCSB:1RBL:ENTRY",
-            "format": "mmcif",
-            "granted_capabilities": ["external-fetch:structure"],
-        },
+    response = _post_structure_bytes(
+        client, provider="rcsb", external_id="RCSB:1RBL:ENTRY", format="mmcif"
     )
 
     assert response.status_code == 502
@@ -1715,14 +1546,8 @@ def test_structure_bytes_rejects_atom_site_under_wrong_mmcif_data_block(tmp_path
 
     client, service, store = _build_app(tmp_path, handler)
 
-    response = client.post(
-        "/external/structure/bytes",
-        json={
-            "provider": "rcsb",
-            "external_id": "RCSB:1RBL:ENTRY",
-            "format": "mmcif",
-            "granted_capabilities": ["external-fetch:structure"],
-        },
+    response = _post_structure_bytes(
+        client, provider="rcsb", external_id="RCSB:1RBL:ENTRY", format="mmcif"
     )
 
     assert response.status_code == 502
@@ -1754,14 +1579,8 @@ def test_structure_bytes_rejects_atom_site_comment_under_correct_mmcif_data_bloc
 
     client, service, store = _build_app(tmp_path, handler)
 
-    response = client.post(
-        "/external/structure/bytes",
-        json={
-            "provider": "rcsb",
-            "external_id": "RCSB:1RBL:ENTRY",
-            "format": "mmcif",
-            "granted_capabilities": ["external-fetch:structure"],
-        },
+    response = _post_structure_bytes(
+        client, provider="rcsb", external_id="RCSB:1RBL:ENTRY", format="mmcif"
     )
 
     assert response.status_code == 502
@@ -1786,14 +1605,8 @@ def test_structure_bytes_rejects_alphafold_mmcif_for_wrong_prediction_id(tmp_pat
 
     client, service, store = _build_app(tmp_path, handler)
 
-    response = client.post(
-        "/external/structure/bytes",
-        json={
-            "provider": "alphafold",
-            "external_id": "AF:A0A0H3JZA8:F1:LATEST",
-            "format": "mmcif",
-            "granted_capabilities": ["external-fetch:structure"],
-        },
+    response = _post_structure_bytes(
+        client, provider="alphafold", external_id="AF:A0A0H3JZA8:F1:LATEST", format="mmcif"
     )
 
     assert response.status_code == 502
@@ -1820,14 +1633,8 @@ def test_structure_bytes_accepts_mmcif_atom_site_after_large_metadata_prefix(tmp
 
     client, service, store = _build_app(tmp_path, handler)
 
-    response = client.post(
-        "/external/structure/bytes",
-        json={
-            "provider": "rcsb",
-            "external_id": "RCSB:1RBL:ENTRY",
-            "format": "mmcif",
-            "granted_capabilities": ["external-fetch:structure"],
-        },
+    response = _post_structure_bytes(
+        client, provider="rcsb", external_id="RCSB:1RBL:ENTRY", format="mmcif"
     )
 
     assert response.status_code == 200
@@ -1837,17 +1644,14 @@ def test_structure_bytes_accepts_mmcif_atom_site_after_large_metadata_prefix(tmp
 def test_structure_bytes_fetches_alphafold_mmcif_for_trembl_accession(tmp_path):
     client, service, store = _build_app(tmp_path, _structure_handler)
 
-    response = client.post(
-        "/external/structure/bytes",
-        json={
-            "provider": "alphafold",
-            "external_id": "AF:A0A0H3JZA8:F1:LATEST",
-            "accession": "A0A0H3JZA8",
-            "fragment": "F1",
-            "version": "LATEST",
-            "format": "mmcif",
-            "granted_capabilities": ["external-fetch:structure"],
-        },
+    response = _post_structure_bytes(
+        client,
+        provider="alphafold",
+        external_id="AF:A0A0H3JZA8:F1:LATEST",
+        accession="A0A0H3JZA8",
+        fragment="F1",
+        version="LATEST",
+        format="mmcif",
     )
 
     assert response.status_code == 200, response.json()
@@ -1963,14 +1767,11 @@ async def test_structure_bytes_final_rate_limit_does_not_sleep_retry_after(
 def test_structure_bytes_preserves_scoped_alphafold_model_identity(tmp_path):
     client, service, store = _build_app(tmp_path, _structure_handler)
 
-    response = client.post(
-        "/external/structure/bytes",
-        json={
-            "provider": "alphafold",
-            "external_id": "AF:A0A0H3JZA8:F1:V6:MODEL:AF-A0A0H3JZA8-F1-model_v6",
-            "format": "mmcif",
-            "granted_capabilities": ["external-fetch:structure"],
-        },
+    response = _post_structure_bytes(
+        client,
+        provider="alphafold",
+        external_id="AF:A0A0H3JZA8:F1:V6:MODEL:AF-A0A0H3JZA8-F1-model_v6",
+        format="mmcif",
     )
 
     assert response.status_code == 200, response.json()
@@ -1987,15 +1788,12 @@ def test_structure_bytes_preserves_scoped_alphafold_model_identity(tmp_path):
 def test_structure_bytes_canonicalizes_alphafold_model_id_case(tmp_path):
     client, service, store = _build_app(tmp_path, _structure_handler)
 
-    response = client.post(
-        "/external/structure/bytes",
-        json={
-            "provider": "alphafold",
-            "external_id": "AF:A0A0H3JZA8:F1:V6",
-            "model_id": "AF-a0a0h3jza8-F1-model_v6",
-            "format": "mmcif",
-            "granted_capabilities": ["external-fetch:structure"],
-        },
+    response = _post_structure_bytes(
+        client,
+        provider="alphafold",
+        external_id="AF:A0A0H3JZA8:F1:V6",
+        model_id="AF-a0a0h3jza8-F1-model_v6",
+        format="mmcif",
     )
 
     assert response.status_code == 200, response.json()
@@ -2008,14 +1806,8 @@ def test_structure_bytes_canonicalizes_alphafold_model_id_case(tmp_path):
 def test_structure_bytes_explicit_alphafold_version_uses_model_identity(tmp_path):
     client, service, store = _build_app(tmp_path, _structure_handler)
 
-    response = client.post(
-        "/external/structure/bytes",
-        json={
-            "provider": "alphafold",
-            "external_id": "AF:A0A0H3JZA8:F1:V6",
-            "format": "mmcif",
-            "granted_capabilities": ["external-fetch:structure"],
-        },
+    response = _post_structure_bytes(
+        client, provider="alphafold", external_id="AF:A0A0H3JZA8:F1:V6", format="mmcif"
     )
 
     assert response.status_code == 200, response.json()
@@ -2032,15 +1824,12 @@ def test_structure_bytes_explicit_alphafold_version_uses_model_identity(tmp_path
 def test_structure_bytes_rejects_latest_with_mismatched_alphafold_model_id(tmp_path):
     client, service, store = _build_app(tmp_path, _structure_handler)
 
-    response = client.post(
-        "/external/structure/bytes",
-        json={
-            "provider": "alphafold",
-            "external_id": "AF:A0A0H3JZA8:F1:LATEST",
-            "model_id": "AF-P04637-F1-model_v4",
-            "format": "mmcif",
-            "granted_capabilities": ["external-fetch:structure"],
-        },
+    response = _post_structure_bytes(
+        client,
+        provider="alphafold",
+        external_id="AF:A0A0H3JZA8:F1:LATEST",
+        model_id="AF-P04637-F1-model_v4",
+        format="mmcif",
     )
 
     assert response.status_code == 422
@@ -2084,14 +1873,8 @@ def test_structure_bytes_rejects_alphafold_zero_fragment_before_network(tmp_path
 
     client, service, store = _build_app(tmp_path, handler)
 
-    response = client.post(
-        "/external/structure/bytes",
-        json={
-            "provider": "alphafold",
-            "external_id": "AF:A0A0H3JZA8:F0:LATEST",
-            "format": "mmcif",
-            "granted_capabilities": ["external-fetch:structure"],
-        },
+    response = _post_structure_bytes(
+        client, provider="alphafold", external_id="AF:A0A0H3JZA8:F0:LATEST", format="mmcif"
     )
 
     assert response.status_code == 422
@@ -2122,14 +1905,8 @@ def test_structure_bytes_rejects_alphafold_cif_url_for_wrong_fragment(tmp_path):
 
     client, service, store = _build_app(tmp_path, handler)
 
-    response = client.post(
-        "/external/structure/bytes",
-        json={
-            "provider": "alphafold",
-            "external_id": "AF:A0A0H3JZA8:F2:LATEST",
-            "format": "mmcif",
-            "granted_capabilities": ["external-fetch:structure"],
-        },
+    response = _post_structure_bytes(
+        client, provider="alphafold", external_id="AF:A0A0H3JZA8:F2:LATEST", format="mmcif"
     )
 
     assert response.status_code == 404
@@ -2157,14 +1934,8 @@ def test_structure_bytes_rejects_alphafold_cif_url_outside_provider_namespace(tm
 
     client, service, store = _build_app(tmp_path, handler)
 
-    response = client.post(
-        "/external/structure/bytes",
-        json={
-            "provider": "alphafold",
-            "external_id": "AF:A0A0H3JZA8:F1:LATEST",
-            "format": "mmcif",
-            "granted_capabilities": ["external-fetch:structure"],
-        },
+    response = _post_structure_bytes(
+        client, provider="alphafold", external_id="AF:A0A0H3JZA8:F1:LATEST", format="mmcif"
     )
 
     assert response.status_code == 502
@@ -2175,15 +1946,12 @@ def test_structure_bytes_rejects_alphafold_cif_url_outside_provider_namespace(tm
 def test_structure_bytes_rejects_scope_mismatch(tmp_path):
     client, service, store = _build_app(tmp_path, _structure_handler)
 
-    response = client.post(
-        "/external/structure/bytes",
-        json={
-            "provider": "alphafold",
-            "external_id": "AF:A0A0H3JZA8:F1:LATEST",
-            "accession": "P00875",
-            "format": "mmcif",
-            "granted_capabilities": ["external-fetch:structure"],
-        },
+    response = _post_structure_bytes(
+        client,
+        provider="alphafold",
+        external_id="AF:A0A0H3JZA8:F1:LATEST",
+        accession="P00875",
+        format="mmcif",
     )
 
     assert response.status_code == 422
@@ -2284,13 +2052,8 @@ def test_canonical_xref_stub_does_not_short_circuit_later_rcsb_fetch(tmp_path):
     assert stub is not None
     assert stub["metadata_json"] == {"_stub": True}
 
-    rcsb_response = client.post(
-        "/external/fetch",
-        json={
-            "provider": "rcsb",
-            "external_id": "RCSB:1RBL:ENTRY",
-            "granted_capabilities": ["external-fetch:annotation"],
-        },
+    rcsb_response = _post_annotation(
+        client, "/external/fetch", provider="rcsb", external_id="RCSB:1RBL:ENTRY"
     )
 
     assert rcsb_response.status_code == 200, rcsb_response.json()
@@ -2304,13 +2067,8 @@ def test_canonical_xref_stub_does_not_short_circuit_later_rcsb_fetch(tmp_path):
 
 def test_post_fetch_unknown_provider_returns_400(tmp_path):
     client, service, store = _build_app(tmp_path, _ok_handler)
-    response = client.post(
-        "/external/fetch",
-        json={
-            "provider": "ncbi",
-            "external_id": "GENBANK-12345",
-            "granted_capabilities": ["external-fetch:annotation"],
-        },
+    response = _post_annotation(
+        client, "/external/fetch", provider="ncbi", external_id="GENBANK-12345"
     )
     assert response.status_code == 400
     assert response.json()["detail"]["error"] == "unknown_provider"
@@ -2325,14 +2083,7 @@ def test_post_fetch_provider_404_returns_502(tmp_path):
         return httpx.Response(status_code=404, json={"error": "not found"})
 
     client, service, store = _build_app(tmp_path, handler)
-    response = client.post(
-        "/external/fetch",
-        json={
-            "provider": "uniprot",
-            "external_id": "P99999",
-            "granted_capabilities": ["external-fetch:annotation"],
-        },
-    )
+    response = _post_annotation(client, "/external/fetch", provider="uniprot", external_id="P99999")
     assert response.status_code == 502
     body = response.json()
     assert body["detail"]["error"] == "provider_error"
@@ -2498,14 +2249,7 @@ def test_get_by_external_id_returns_404_when_missing(tmp_path):
 
 def test_get_by_external_id_returns_persisted_row_after_fetch(tmp_path):
     client, _, _ = _build_app(tmp_path, _ok_handler)
-    client.post(
-        "/external/fetch",
-        json={
-            "provider": "uniprot",
-            "external_id": "P00875",
-            "granted_capabilities": ["external-fetch:annotation"],
-        },
-    )
+    _post_annotation(client, "/external/fetch", provider="uniprot", external_id="P00875")
     response = client.get(
         "/external/resource/by-external-id",
         params={"provider": "uniprot", "external_id": "P00875"},
@@ -2520,13 +2264,8 @@ def test_get_by_external_id_returns_persisted_row_after_fetch(tmp_path):
 
 def test_get_resource_by_id_round_trips_with_post_fetch(tmp_path):
     client, _, _ = _build_app(tmp_path, _ok_handler)
-    post_response = client.post(
-        "/external/fetch",
-        json={
-            "provider": "uniprot",
-            "external_id": "P00875",
-            "granted_capabilities": ["external-fetch:annotation"],
-        },
+    post_response = _post_annotation(
+        client, "/external/fetch", provider="uniprot", external_id="P00875"
     )
     resource_id = post_response.json()["external_resource_id"]
     get_response = client.get(f"/external/resource/{resource_id}")
@@ -2569,13 +2308,8 @@ def _uniprot_search_handler(accession: str = "P0AD86", reviewed: bool = True):
 
 def test_uniprot_search_happy_path_returns_hits(tmp_path):
     client, service, store = _build_app(tmp_path, _uniprot_search_handler())
-    response = client.post(
-        "/external/uniprot/search",
-        json={
-            "query": "xref:embl-AAC73112.1 AND reviewed:true",
-            "size": 1,
-            "granted_capabilities": ["external-fetch:annotation"],
-        },
+    response = _post_annotation(
+        client, "/external/uniprot/search", query="xref:embl-AAC73112.1 AND reviewed:true", size=1
     )
     assert response.status_code == 200
     body = response.json()
@@ -2609,14 +2343,12 @@ def test_uniprot_search_include_sequence_returns_sequence_and_organism(tmp_path)
         )
 
     client, _service, _store = _build_app(tmp_path, handler)
-    response = client.post(
+    response = _post_annotation(
+        client,
         "/external/uniprot/search",
-        json={
-            "query": "gene:renD AND reviewed:true",
-            "size": 10,
-            "include_sequence": True,
-            "granted_capabilities": ["external-fetch:annotation"],
-        },
+        query="gene:renD AND reviewed:true",
+        size=10,
+        include_sequence=True,
     )
 
     assert response.status_code == 200
@@ -2645,12 +2377,8 @@ def test_uniprot_search_empty_results_returns_empty_hits(tmp_path):
         return httpx.Response(status_code=200, json={"results": []})
 
     client, service, store = _build_app(tmp_path, handler)
-    response = client.post(
-        "/external/uniprot/search",
-        json={
-            "query": "xref:refseq-NP_999999999.1",
-            "granted_capabilities": ["external-fetch:annotation"],
-        },
+    response = _post_annotation(
+        client, "/external/uniprot/search", query="xref:refseq-NP_999999999.1"
     )
     assert response.status_code == 200
     assert response.json()["hits"] == []
@@ -2671,13 +2399,7 @@ def test_uniprot_search_rejects_malformed_primary_accession_as_contract_error(tm
         )
 
     client, service, store = _build_app(tmp_path, handler)
-    response = client.post(
-        "/external/uniprot/search",
-        json={
-            "query": "gene:thrL",
-            "granted_capabilities": ["external-fetch:annotation"],
-        },
-    )
+    response = _post_annotation(client, "/external/uniprot/search", query="gene:thrL")
 
     assert response.status_code == 502
     assert response.json()["detail"]["error"] == "provider_error"
@@ -2697,13 +2419,7 @@ def test_uniprot_search_rejects_non_string_entry_type_as_contract_error(tmp_path
         )
 
     client, service, store = _build_app(tmp_path, handler)
-    response = client.post(
-        "/external/uniprot/search",
-        json={
-            "query": "gene:thrL",
-            "granted_capabilities": ["external-fetch:annotation"],
-        },
-    )
+    response = _post_annotation(client, "/external/uniprot/search", query="gene:thrL")
 
     assert response.status_code == 502
     assert response.json()["detail"]["error"] == "provider_error"
@@ -2716,13 +2432,7 @@ def test_uniprot_search_4xx_propagates_as_502(tmp_path):
         return httpx.Response(status_code=400, json={"error": "bad query"})
 
     client, service, store = _build_app(tmp_path, handler)
-    response = client.post(
-        "/external/uniprot/search",
-        json={
-            "query": "??invalid syntax??",
-            "granted_capabilities": ["external-fetch:annotation"],
-        },
-    )
+    response = _post_annotation(client, "/external/uniprot/search", query="??invalid syntax??")
     assert response.status_code == 502
 
 
@@ -2731,13 +2441,7 @@ def test_uniprot_search_404_propagates_as_502(tmp_path):
         return httpx.Response(status_code=404, json={"error": "not found"})
 
     client, service, store = _build_app(tmp_path, handler)
-    response = client.post(
-        "/external/uniprot/search",
-        json={
-            "query": "checksum:DEADBEEF",
-            "granted_capabilities": ["external-fetch:annotation"],
-        },
-    )
+    response = _post_annotation(client, "/external/uniprot/search", query="checksum:DEADBEEF")
     assert response.status_code == 502
     assert response.json()["detail"]["error"] == "provider_error"
     assert response.json()["detail"]["status_code"] == 404
@@ -2750,13 +2454,7 @@ def test_uniprot_search_circuit_open_returns_503(tmp_path):
         raise CircuitOpen("uniprot", 12.0)
 
     service.search_uniprot = raise_circuit  # type: ignore[method-assign]
-    response = client.post(
-        "/external/uniprot/search",
-        json={
-            "query": "gene:thrL",
-            "granted_capabilities": ["external-fetch:annotation"],
-        },
-    )
+    response = _post_annotation(client, "/external/uniprot/search", query="gene:thrL")
 
     assert response.status_code == 503
     assert response.json()["detail"]["error"] == "circuit_open"
@@ -2811,13 +2509,7 @@ def _by_sequence_handler(
 
 def test_by_sequence_happy_path_returns_md5_and_hits(tmp_path):
     client, service, store = _build_app(tmp_path, _by_sequence_handler(_MIOC_MD5))
-    response = client.post(
-        "/external/uniprot/by-sequence",
-        json={
-            "sequence": _MIOC_PROTEIN,
-            "granted_capabilities": ["external-fetch:annotation"],
-        },
-    )
+    response = _post_annotation(client, "/external/uniprot/by-sequence", sequence=_MIOC_PROTEIN)
     assert response.status_code == 200, response.json()
     body = response.json()
     assert body["md5"] == _MIOC_MD5
@@ -2857,12 +2549,8 @@ def test_by_sequence_strips_trailing_stop_before_hashing(tmp_path):
     cdsToProtein renderer-side helper drops it; this test pins the
     sidecar's defensive strip in case any caller forgets."""
     client, service, store = _build_app(tmp_path, _by_sequence_handler(_MIOC_MD5))
-    response = client.post(
-        "/external/uniprot/by-sequence",
-        json={
-            "sequence": _MIOC_PROTEIN + "*",
-            "granted_capabilities": ["external-fetch:annotation"],
-        },
+    response = _post_annotation(
+        client, "/external/uniprot/by-sequence", sequence=_MIOC_PROTEIN + "*"
     )
     assert response.status_code == 200, response.json()
     assert response.json()["md5"] == _MIOC_MD5
@@ -2879,13 +2567,7 @@ def test_by_sequence_normalizes_whitespace_and_case(tmp_path):
         + "\t"
         + _MIOC_PROTEIN[100:]
     )
-    response = client.post(
-        "/external/uniprot/by-sequence",
-        json={
-            "sequence": munged,
-            "granted_capabilities": ["external-fetch:annotation"],
-        },
-    )
+    response = _post_annotation(client, "/external/uniprot/by-sequence", sequence=munged)
     assert response.status_code == 200, response.json()
     assert response.json()["md5"] == _MIOC_MD5
 
@@ -2900,13 +2582,7 @@ def test_by_sequence_normalizes_unicode_whitespace_before_hashing(tmp_path):
         + _MIOC_PROTEIN[40:]
         + "*"
     )
-    response = client.post(
-        "/external/uniprot/by-sequence",
-        json={
-            "sequence": munged,
-            "granted_capabilities": ["external-fetch:annotation"],
-        },
-    )
+    response = _post_annotation(client, "/external/uniprot/by-sequence", sequence=munged)
     assert response.status_code == 200, response.json()
     body = response.json()
     assert body["md5"] == _MIOC_MD5
@@ -2922,12 +2598,8 @@ def test_by_sequence_no_match_returns_empty_hits(tmp_path):
         return httpx.Response(status_code=200, json={"results": []})
 
     client, service, store = _build_app(tmp_path, handler)
-    response = client.post(
-        "/external/uniprot/by-sequence",
-        json={
-            "sequence": "MFAKEPROTEINSEQUENCETHATNOTHINGINUNIPROT",
-            "granted_capabilities": ["external-fetch:annotation"],
-        },
+    response = _post_annotation(
+        client, "/external/uniprot/by-sequence", sequence="MFAKEPROTEINSEQUENCETHATNOTHINGINUNIPROT"
     )
     assert response.status_code == 200, response.json()
     assert response.json()["hits"] == []
@@ -2941,13 +2613,7 @@ def test_by_sequence_internal_stop_is_ineligible_without_upstream_call(tmp_path)
         )
 
     client, service, store = _build_app(tmp_path, handler)
-    response = client.post(
-        "/external/uniprot/by-sequence",
-        json={
-            "sequence": "MFAKE*PRTEIN",
-            "granted_capabilities": ["external-fetch:annotation"],
-        },
-    )
+    response = _post_annotation(client, "/external/uniprot/by-sequence", sequence="MFAKE*PRTEIN")
 
     assert response.status_code == 200, response.json()
     body = response.json()
@@ -2992,13 +2658,7 @@ def test_by_sequence_invalid_residue_is_ineligible_without_upstream_call(tmp_pat
         )
 
     client, service, store = _build_app(tmp_path, handler)
-    response = client.post(
-        "/external/uniprot/by-sequence",
-        json={
-            "sequence": "MFAKE-PROTEIN",
-            "granted_capabilities": ["external-fetch:annotation"],
-        },
-    )
+    response = _post_annotation(client, "/external/uniprot/by-sequence", sequence="MFAKE-PROTEIN")
 
     assert response.status_code == 200, response.json()
     body = response.json()
@@ -3018,13 +2678,7 @@ def test_by_sequence_collects_internal_stop_and_invalid_residue_evidence(tmp_pat
         raise AssertionError(f"ineligible input must not call upstream: {request.url}")
 
     client, service, store = _build_app(tmp_path, handler)
-    response = client.post(
-        "/external/uniprot/by-sequence",
-        json={
-            "sequence": "MFAKE-PROT*EIN",
-            "granted_capabilities": ["external-fetch:annotation"],
-        },
-    )
+    response = _post_annotation(client, "/external/uniprot/by-sequence", sequence="MFAKE-PROT*EIN")
 
     assert response.status_code == 200, response.json()
     body = response.json()
@@ -3067,13 +2721,7 @@ def test_by_sequence_sorts_reviewed_first(tmp_path):
         )
 
     client, service, store = _build_app(tmp_path, handler)
-    response = client.post(
-        "/external/uniprot/by-sequence",
-        json={
-            "sequence": _MIOC_PROTEIN,
-            "granted_capabilities": ["external-fetch:annotation"],
-        },
-    )
+    response = _post_annotation(client, "/external/uniprot/by-sequence", sequence=_MIOC_PROTEIN)
     assert response.status_code == 200, response.json()
     accessions = [h["accession"] for h in response.json()["hits"]]
     assert (
@@ -3082,7 +2730,7 @@ def test_by_sequence_sorts_reviewed_first(tmp_path):
 
 
 def test_by_sequence_returns_401_when_session_missing(tmp_path):
-    client, _service, _store = _build_app_no_session(tmp_path, _ok_handler)
+    client, _service, _store = _build_app(tmp_path, _ok_handler, authenticated=False)
     response = client.post(
         "/external/uniprot/by-sequence",
         json={"sequence": _MIOC_PROTEIN},
@@ -3105,13 +2753,7 @@ def test_by_sequence_propagates_provider_4xx_as_502(tmp_path):
         return httpx.Response(status_code=400, json={"error": "bad query"})
 
     client, service, store = _build_app(tmp_path, handler)
-    response = client.post(
-        "/external/uniprot/by-sequence",
-        json={
-            "sequence": _MIOC_PROTEIN,
-            "granted_capabilities": ["external-fetch:annotation"],
-        },
-    )
+    response = _post_annotation(client, "/external/uniprot/by-sequence", sequence=_MIOC_PROTEIN)
     assert response.status_code == 502
 
 
@@ -3120,13 +2762,7 @@ def test_by_sequence_propagates_uniprot_search_404_as_502(tmp_path):
         return httpx.Response(status_code=404, json={"error": "not found"})
 
     client, service, store = _build_app(tmp_path, handler)
-    response = client.post(
-        "/external/uniprot/by-sequence",
-        json={
-            "sequence": _MIOC_PROTEIN,
-            "granted_capabilities": ["external-fetch:annotation"],
-        },
-    )
+    response = _post_annotation(client, "/external/uniprot/by-sequence", sequence=_MIOC_PROTEIN)
     assert response.status_code == 502
     assert response.json()["detail"]["error"] == "provider_error"
     assert response.json()["detail"]["status_code"] == 404
@@ -3152,13 +2788,7 @@ def test_by_sequence_malformed_upstream_200_returns_provider_error(
         return upstream_response
 
     client, service, store = _build_app(tmp_path, handler)
-    response = client.post(
-        "/external/uniprot/by-sequence",
-        json={
-            "sequence": _MIOC_PROTEIN,
-            "granted_capabilities": ["external-fetch:annotation"],
-        },
-    )
+    response = _post_annotation(client, "/external/uniprot/by-sequence", sequence=_MIOC_PROTEIN)
 
     assert response.status_code == 502
     assert response.json()["detail"]["error"] == "provider_error"
@@ -3172,13 +2802,7 @@ def test_by_sequence_circuit_open_returns_503(tmp_path):
         raise CircuitOpen("uniprot", 12.0)
 
     service.search_uniprot_by_sequence = raise_circuit  # type: ignore[method-assign]
-    response = client.post(
-        "/external/uniprot/by-sequence",
-        json={
-            "sequence": _MIOC_PROTEIN,
-            "granted_capabilities": ["external-fetch:annotation"],
-        },
-    )
+    response = _post_annotation(client, "/external/uniprot/by-sequence", sequence=_MIOC_PROTEIN)
 
     assert response.status_code == 503
     assert response.json()["detail"]["error"] == "circuit_open"
@@ -3357,13 +2981,7 @@ def test_by_sequence_omits_pdb_ids_when_no_solved_structure(tmp_path):
             ],
         ),
     )
-    response = client.post(
-        "/external/uniprot/by-sequence",
-        json={
-            "sequence": _MIOC_PROTEIN,
-            "granted_capabilities": ["external-fetch:annotation"],
-        },
-    )
+    response = _post_annotation(client, "/external/uniprot/by-sequence", sequence=_MIOC_PROTEIN)
     assert response.status_code == 200, response.json()
     hit = response.json()["hits"][0]
     assert hit["pdb_ids"] == []
@@ -3385,13 +3003,7 @@ def test_afdb_validate_hit_returns_plddt(tmp_path):
         )
 
     client, service, store = _build_app(tmp_path, handler)
-    response = client.post(
-        "/external/alphafold/validate",
-        json={
-            "accession": "P0AD86",
-            "granted_capabilities": ["external-fetch:annotation"],
-        },
-    )
+    response = _post_annotation(client, "/external/alphafold/validate", accession="P0AD86")
     assert response.status_code == 200
     body = response.json()
     assert body == {
@@ -3422,13 +3034,7 @@ def test_afdb_validate_accepts_current_global_metric_field(tmp_path):
         )
 
     client, service, store = _build_app(tmp_path, handler)
-    response = client.post(
-        "/external/alphafold/validate",
-        json={
-            "accession": "A0A0H3JZA8",
-            "granted_capabilities": ["external-fetch:annotation"],
-        },
-    )
+    response = _post_annotation(client, "/external/alphafold/validate", accession="A0A0H3JZA8")
     assert response.status_code == 200
     body = response.json()
     assert body == {
@@ -3465,13 +3071,8 @@ def test_afdb_validate_respects_requested_fragment(tmp_path):
         )
 
     client, service, store = _build_app(tmp_path, handler)
-    response = client.post(
-        "/external/alphafold/validate",
-        json={
-            "accession": "P12345",
-            "fragment": "F2",
-            "granted_capabilities": ["external-fetch:annotation"],
-        },
+    response = _post_annotation(
+        client, "/external/alphafold/validate", accession="P12345", fragment="F2"
     )
 
     assert response.status_code == 200
@@ -3492,13 +3093,8 @@ def test_afdb_validate_rejects_invalid_fragment_before_upstream(tmp_path):
         return httpx.Response(status_code=200, json=[])
 
     client, service, store = _build_app(tmp_path, handler)
-    response = client.post(
-        "/external/alphafold/validate",
-        json={
-            "accession": "P12345",
-            "fragment": "BAD",
-            "granted_capabilities": ["external-fetch:annotation"],
-        },
+    response = _post_annotation(
+        client, "/external/alphafold/validate", accession="P12345", fragment="BAD"
     )
 
     assert response.status_code == 422
@@ -3521,13 +3117,7 @@ def test_afdb_validate_mismatched_2xx_body_is_contract_error(tmp_path):
         )
 
     client, service, store = _build_app(tmp_path, handler)
-    response = client.post(
-        "/external/alphafold/validate",
-        json={
-            "accession": "P12345",
-            "granted_capabilities": ["external-fetch:annotation"],
-        },
-    )
+    response = _post_annotation(client, "/external/alphafold/validate", accession="P12345")
 
     assert response.status_code == 502
     assert response.json()["detail"]["failure_kind"] == "provider_contract_error"
@@ -3543,13 +3133,7 @@ def test_afdb_validate_rejects_bool_latest_version(tmp_path):
         )
 
     client, service, store = _build_app(tmp_path, handler)
-    response = client.post(
-        "/external/alphafold/validate",
-        json={
-            "accession": "P0AD86",
-            "granted_capabilities": ["external-fetch:annotation"],
-        },
-    )
+    response = _post_annotation(client, "/external/alphafold/validate", accession="P0AD86")
 
     assert response.status_code == 502
     assert response.json()["detail"]["error"] == "provider_error"
@@ -3568,13 +3152,7 @@ def test_afdb_validate_rejects_multi_fragment_payload_without_parseable_fragment
         )
 
     client, service, store = _build_app(tmp_path, handler)
-    response = client.post(
-        "/external/alphafold/validate",
-        json={
-            "accession": "P0AD86",
-            "granted_capabilities": ["external-fetch:annotation"],
-        },
-    )
+    response = _post_annotation(client, "/external/alphafold/validate", accession="P0AD86")
 
     assert response.status_code == 502
     assert response.json()["detail"]["error"] == "provider_error"
@@ -3585,13 +3163,7 @@ def test_afdb_validate_404_returns_exists_false(tmp_path):
         return httpx.Response(status_code=404, text="not found")
 
     client, service, store = _build_app(tmp_path, handler)
-    response = client.post(
-        "/external/alphafold/validate",
-        json={
-            "accession": "Q99999",
-            "granted_capabilities": ["external-fetch:annotation"],
-        },
-    )
+    response = _post_annotation(client, "/external/alphafold/validate", accession="Q99999")
     assert response.status_code == 200
     body = response.json()
     assert body == {
@@ -3611,13 +3183,7 @@ def test_afdb_validate_empty_list_returns_exists_false(tmp_path):
         return httpx.Response(status_code=200, json=[])
 
     client, service, store = _build_app(tmp_path, handler)
-    response = client.post(
-        "/external/alphafold/validate",
-        json={
-            "accession": "Q99999",
-            "granted_capabilities": ["external-fetch:annotation"],
-        },
-    )
+    response = _post_annotation(client, "/external/alphafold/validate", accession="Q99999")
     assert response.status_code == 200
     body = response.json()
     assert body == {
@@ -3640,13 +3206,7 @@ def test_afdb_validate_replay_miss_fails_closed(tmp_path):
         )
 
     client, service, store = _build_app(tmp_path, handler)
-    response = client.post(
-        "/external/alphafold/validate",
-        json={
-            "accession": "Q99999",
-            "granted_capabilities": ["external-fetch:annotation"],
-        },
-    )
+    response = _post_annotation(client, "/external/alphafold/validate", accession="Q99999")
 
     assert response.status_code == 502
     assert response.json()["detail"]["error"] == "provider_error"
@@ -3665,13 +3225,7 @@ def test_afdb_validate_missing_plddt_omits_field(tmp_path):
         )
 
     client, service, store = _build_app(tmp_path, handler)
-    response = client.post(
-        "/external/alphafold/validate",
-        json={
-            "accession": "P00875",
-            "granted_capabilities": ["external-fetch:annotation"],
-        },
-    )
+    response = _post_annotation(client, "/external/alphafold/validate", accession="P00875")
     assert response.status_code == 200
     body = response.json()
     assert body["exists"] is True
@@ -3718,13 +3272,7 @@ def test_afdb_validate_circuit_open_returns_503(tmp_path):
         raise CircuitOpen("alphafold", 12.0)
 
     service.validate_afdb_exists = raise_circuit  # type: ignore[method-assign]
-    response = client.post(
-        "/external/alphafold/validate",
-        json={
-            "accession": "P0AD86",
-            "granted_capabilities": ["external-fetch:annotation"],
-        },
-    )
+    response = _post_annotation(client, "/external/alphafold/validate", accession="P0AD86")
 
     assert response.status_code == 503
     assert response.json()["detail"]["error"] == "circuit_open"
@@ -3739,14 +3287,7 @@ def test_routes_return_503_when_service_not_initialized():
     app = FastAPI()
     app.include_router(external_router)
     client = TestClient(app, headers={"X-DNAForge-Session": TEST_MCP_TOKEN})
-    response = client.post(
-        "/external/fetch",
-        json={
-            "provider": "uniprot",
-            "external_id": "P00875",
-            "granted_capabilities": ["external-fetch:annotation"],
-        },
-    )
+    response = _post_annotation(client, "/external/fetch", provider="uniprot", external_id="P00875")
     assert response.status_code == 503
 
 
@@ -3806,13 +3347,8 @@ def test_lifespan_wires_external_service_and_fetch_works_end_to_end(
     from src.main import app
 
     with TestClient(app, headers={"X-DNAForge-Session": TEST_MCP_TOKEN}) as client:
-        response = client.post(
-            "/external/fetch",
-            json={
-                "provider": "uniprot",
-                "external_id": "P00875",
-                "granted_capabilities": ["external-fetch:annotation"],
-            },
+        response = _post_annotation(
+            client, "/external/fetch", provider="uniprot", external_id="P00875"
         )
         assert response.status_code == 200, response.text
         body = response.json()
@@ -3820,13 +3356,8 @@ def test_lifespan_wires_external_service_and_fetch_works_end_to_end(
         assert body["external_id"] == "P00875"
         assert body["cache_hit"] is False
 
-        response2 = client.post(
-            "/external/fetch",
-            json={
-                "provider": "uniprot",
-                "external_id": "P00875",
-                "granted_capabilities": ["external-fetch:annotation"],
-            },
+        response2 = _post_annotation(
+            client, "/external/fetch", provider="uniprot", external_id="P00875"
         )
         assert response2.status_code == 200
         assert response2.json()["cache_hit"] is True
@@ -3995,7 +3526,7 @@ def test_post_fetch_without_action_id_header_still_succeeds(tmp_path):
 
 
 def test_post_fetch_returns_401_when_session_header_missing(tmp_path):
-    client, _service, _store = _build_app_no_session(tmp_path, _ok_handler)
+    client, _service, _store = _build_app(tmp_path, _ok_handler, authenticated=False)
     response = client.post(
         "/external/fetch",
         json={
@@ -4009,7 +3540,7 @@ def test_post_fetch_returns_401_when_session_header_missing(tmp_path):
 
 
 def test_post_fetch_returns_401_when_session_token_invalid(tmp_path):
-    client, _service, _store = _build_app_no_session(tmp_path, _ok_handler)
+    client, _service, _store = _build_app(tmp_path, _ok_handler, authenticated=False)
     response = client.post(
         "/external/fetch",
         headers={"X-DNAForge-Session": "wrong-token"},
@@ -4029,7 +3560,7 @@ def test_post_fetch_returns_500_when_session_token_not_configured(
     """Operator misconfiguration (env unset) surfaces as a 500
     MCP_SESSION_NOT_CONFIGURED — same shape /mcp/call uses."""
     monkeypatch.delenv("DNAFORGE_MCP_SESSION_TOKEN", raising=False)
-    client, _service, _store = _build_app_no_session(tmp_path, _ok_handler)
+    client, _service, _store = _build_app(tmp_path, _ok_handler, authenticated=False)
     response = client.post(
         "/external/fetch",
         headers={"X-DNAForge-Session": "anything"},
@@ -4044,7 +3575,7 @@ def test_post_fetch_returns_500_when_session_token_not_configured(
 
 
 def test_get_xrefs_returns_401_when_session_missing(tmp_path):
-    client, _service, _store = _build_app_no_session(tmp_path, _ok_handler)
+    client, _service, _store = _build_app(tmp_path, _ok_handler, authenticated=False)
     response = client.get(
         "/external/xrefs",
         params={"provider": "uniprot", "external_id": "P00875"},
@@ -4056,7 +3587,7 @@ def test_get_xrefs_returns_401_when_session_missing(tmp_path):
 def test_get_resource_routes_return_401_when_session_missing(tmp_path):
     """Both /external/resource/{id} and /external/resource/by-external-id
     enforce the session gate."""
-    client, _service, _store = _build_app_no_session(tmp_path, _ok_handler)
+    client, _service, _store = _build_app(tmp_path, _ok_handler, authenticated=False)
     r1 = client.get("/external/resource/by-external-id?provider=x&external_id=y")
     r2 = client.get("/external/resource/some-id")
     assert r1.status_code == 401
@@ -4067,7 +3598,7 @@ def test_post_uniprot_search_returns_401_when_session_missing(tmp_path):
     """'s UniProt search wrapper must enforce the same session gate
     as the rest of /external/* — without it, any local process could
     forge resolver-chain queries + poison external_fetch_log."""
-    client, _service, _store = _build_app_no_session(tmp_path, _ok_handler)
+    client, _service, _store = _build_app(tmp_path, _ok_handler, authenticated=False)
     response = client.post(
         "/external/uniprot/search",
         json={"query": "gene:groEL AND organism_id:83333"},
@@ -4079,7 +3610,7 @@ def test_post_uniprot_search_returns_401_when_session_missing(tmp_path):
 def test_post_afdb_validate_returns_401_when_session_missing(tmp_path):
     """'s AFDB existence check must enforce the same session gate
     as the rest of /external/*."""
-    client, _service, _store = _build_app_no_session(tmp_path, _ok_handler)
+    client, _service, _store = _build_app(tmp_path, _ok_handler, authenticated=False)
     response = client.post(
         "/external/alphafold/validate",
         json={"accession": "P0A6F5"},
@@ -4096,7 +3627,7 @@ def test_post_uniprot_search_returns_500_when_session_token_not_configured(
     per-route refactor of _enforce_session can't drift one route's contract
     out of sync with the others."""
     monkeypatch.delenv("DNAFORGE_MCP_SESSION_TOKEN", raising=False)
-    client, _service, _store = _build_app_no_session(tmp_path, _ok_handler)
+    client, _service, _store = _build_app(tmp_path, _ok_handler, authenticated=False)
     response = client.post(
         "/external/uniprot/search",
         headers={"X-DNAForge-Session": "anything"},
@@ -4113,7 +3644,7 @@ def test_post_afdb_validate_returns_500_when_session_token_not_configured(
     the /fetch + /uniprot/search shape so all three /external/* POST routes
     have lockstep coverage."""
     monkeypatch.delenv("DNAFORGE_MCP_SESSION_TOKEN", raising=False)
-    client, _service, _store = _build_app_no_session(tmp_path, _ok_handler)
+    client, _service, _store = _build_app(tmp_path, _ok_handler, authenticated=False)
     response = client.post(
         "/external/alphafold/validate",
         headers={"X-DNAForge-Session": "anything"},
@@ -4163,14 +3694,7 @@ def test_post_fetch_with_garbage_action_id_header_succeeds(tmp_path):
 
 def test_post_fetch_rejects_oversized_provider(tmp_path):
     client, _service, _store = _build_app(tmp_path, _ok_handler)
-    response = client.post(
-        "/external/fetch",
-        json={
-            "provider": "p" * 65,
-            "external_id": "P00875",
-            "granted_capabilities": ["external-fetch:annotation"],
-        },
-    )
+    response = _post_annotation(client, "/external/fetch", provider="p" * 65, external_id="P00875")
     assert response.status_code == 422
 
 
@@ -4181,27 +3705,16 @@ def test_post_fetch_rejects_oversized_external_id(tmp_path):
     risk because the param is positional), but the 50KB blob would be
     written to external_resource.external_id and persisted indefinitely."""
     client, _service, _store = _build_app(tmp_path, _ok_handler)
-    response = client.post(
-        "/external/fetch",
-        json={
-            "provider": "uniprot",
-            "external_id": "x" * 201,
-            "granted_capabilities": ["external-fetch:annotation"],
-        },
+    response = _post_annotation(
+        client, "/external/fetch", provider="uniprot", external_id="x" * 201
     )
     assert response.status_code == 422
 
 
 def test_post_fetch_rejects_oversized_workspace_id(tmp_path):
     client, _service, _store = _build_app(tmp_path, _ok_handler)
-    response = client.post(
-        "/external/fetch",
-        json={
-            "provider": "uniprot",
-            "external_id": "P00875",
-            "workspace_id": "w" * 201,
-            "granted_capabilities": ["external-fetch:annotation"],
-        },
+    response = _post_annotation(
+        client, "/external/fetch", provider="uniprot", external_id="P00875", workspace_id="w" * 201
     )
     assert response.status_code == 422
 
@@ -4230,13 +3743,7 @@ def test_post_fetch_accepts_valid_lengths(tmp_path):
     """Positive case: lengths exactly at the bounds pass. Asserts the
     bounds are inclusive (<=64 / <=200 / <=100), not strict (<)."""
     client, _service, _store = _build_app(tmp_path, _ok_handler)
-    response = client.post(
-        "/external/fetch",
-        json={
-            "provider": "uniprot",
-            "external_id": "P00875",
-            "workspace_id": "w" * 200,
-            "granted_capabilities": ["external-fetch:annotation"],
-        },
+    response = _post_annotation(
+        client, "/external/fetch", provider="uniprot", external_id="P00875", workspace_id="w" * 200
     )
     assert response.status_code == 200

@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: Apache-2.0
  * Portions derived from OpenAI Codex, licensed under Apache-2.0.
  * Source: https://github.com/openai/codex/tree/3ba0f711642a888aec92a611a3f3b2211157ff89/codex-rs/sandboxing
- * License: packages/core/codex-app-server-contract/LICENSE
+ * License: apps/desktop/third-party/licenses/openai-codex-sandboxing-LICENSE.txt
  */
 
 export const AGENT_SEATBELT_PLATFORM_POLICY =

@@ -1,4 +1,5 @@
 // @vitest-environment node
+import '../__tests__/main-feature-registry-fixture';
 import type { BrowserWindow } from 'electron';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -11,42 +12,11 @@ vi.mock('./startup-phases', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./startup-phases')>()),
   enforcesStartupPhases: () => true,
 }));
-vi.mock('./app-health', () => ({ appHealthFeature: { id: 'app-health' } }));
 vi.mock('./administration', () => ({ administrationFeature: { id: 'administration' } }));
-vi.mock('./credential-storage', () => ({
-  credentialStorageFeature: { id: 'credential-storage' },
-}));
 vi.mock('./entity-navigation', () => ({ entityNavigationFeature: { id: 'entity-navigation' } }));
-vi.mock('./scientific-recovery', () => ({
-  scientificRecoveryFeature: { id: 'scientific-recovery' },
-}));
-vi.mock('./third-party-notices', () => ({
-  thirdPartyNoticesFeature: { id: 'third-party-notices' },
-}));
-vi.mock('./html-viewer-documents', () => ({
-  htmlViewerDocumentsFeature: { id: 'html-viewer-documents' },
-}));
 vi.mock('./remote-hosts', () => ({ remoteHostsFeature: { id: 'remote-hosts' } }));
-vi.mock('./reference-assets', () => ({ referenceAssetsFeature: { id: 'reference-assets' } }));
-vi.mock('./external-agent-tools', () => ({
-  externalAgentToolsFeature: { id: 'external-agent-tools' },
-}));
-vi.mock('./track-store', () => ({ trackStoreFeature: { id: 'track-store' } }));
 vi.mock('./benchling-migration', () => ({
   benchlingMigrationFeature: { id: 'benchling-migration' },
-}));
-vi.mock('./auth', () => ({ authFeature: { id: 'auth' } }));
-vi.mock('./memory-pressure', () => ({ memoryPressureFeature: { id: 'memory-pressure' } }));
-vi.mock('./download-open', () => ({ downloadOpenFeature: { id: 'download-open' } }));
-vi.mock('./beta-attribution', () => ({ betaAttributionFeature: { id: 'beta-attribution' } }));
-vi.mock('./share-links', () => ({ shareLinksFeature: { id: 'share-links' } }));
-vi.mock('./native-documents', () => ({ nativeDocuments: {} }));
-vi.mock('./agent-tools-bridge', () => ({ agentToolsBridge: {} }));
-vi.mock('./mcp-http', () => ({ startMcpHttpServices: () => undefined }));
-vi.mock('./workspace-sync', () => ({ workspaceSync: {} }));
-vi.mock('./file-associations', () => ({
-  fileAssociations: {},
-  fileAssociationsFeature: { id: 'file-associations' },
 }));
 
 const NO_WINDOW = { getMainWindow: () => null };

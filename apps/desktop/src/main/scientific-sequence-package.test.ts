@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { testSequenceRecord } from '@waypoint/sequence-utils/test-support';
 import { defineBlob } from '@waypoint/workspace-revisions';
 import { serializeGenBank } from '@waypoint/sequence-utils';
 import {
@@ -9,14 +10,13 @@ import { validateNewScientificSequencePackage } from './scientific-sequence-pack
 import { SEQUENCE_PACKAGE_FORMAT_VERSION } from '../db/sequence-package-contract';
 
 function entry() {
-  const text = serializeGenBank({
-    id: 'new-sequence',
-    name: 'New sequence',
-    sequence: '',
-    length: 0,
-    circular: false,
-    annotations: [],
-  });
+  const text = serializeGenBank(
+    testSequenceRecord({
+      id: 'new-sequence',
+      name: 'New sequence',
+      sequence: '',
+    })
+  );
   return {
     resourceId: 'new-sequence',
     path: 'New sequence/New sequence.gb',

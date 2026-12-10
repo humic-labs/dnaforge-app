@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { serializeTurnRecord, turnRecordSha256 } from '../agent-session/turn-record-json';
 
 import {
   DENIED_NATIVE_TOOL_NAMES,
@@ -66,9 +66,7 @@ const completed = new WeakMap<
 >();
 
 function callDigest(request: ToolCallRequest): string {
-  return createHash('sha256')
-    .update(canonicalJson({ name: request.name, input: request.input }), 'utf8')
-    .digest('hex');
+  return turnRecordSha256(serializeTurnRecord({ name: request.name, input: request.input }));
 }
 
 export async function dispatchToolCall(
@@ -193,13 +191,4 @@ function charge(action: () => void): void {
 
 function describe(cause: unknown): string {
   return cause instanceof Error ? cause.message : 'the tool execution failed';
-}
-
-function canonicalJson(value: unknown): string {
-  if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'null';
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
-  const entries = Object.entries(value as Record<string, unknown>)
-    .filter(([, entry]) => entry !== undefined)
-    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
-  return `{${entries.map(([key, entry]) => `${JSON.stringify(key)}:${canonicalJson(entry)}`).join(',')}}`;
 }

@@ -86,44 +86,34 @@ class ComputeSchedulingOwnersTest(unittest.TestCase):
 
         asyncio.run(run())
 
-    def test_coverage_pool_initializes_before_chromosome_work(self):
+    def test_concurrent_coverage_build_waiter_can_cancel_without_entering(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
         from src.services import coverage_pyramid as coverage
 
-        initialized = threading.local()
-        capacities = []
+        waiting = threading.Event()
+        cancel = threading.Event()
 
-        class CheckedPool(ThreadPoolExecutor):
-            def __init__(self, **kwargs):
-                capacities.append(kwargs["max_workers"])
-                super().__init__(**kwargs)
+        def check_cancelled():
+            waiting.set()
+            if cancel.is_set():
+                raise InterruptedError("view closed")
 
-            def submit(self, fn, *args, **kwargs):
-                def run():
-                    self_test.assertTrue(getattr(initialized, "preferred", False))
-                    return fn(*args, **kwargs)
+        def second_build(path):
+            with coverage._base_layer_lock(path, check_cancelled):
+                self.fail("two coverage builders were admitted at once")
 
-                return super().submit(run)
-
-        self_test = self
-        with (
-            patch.object(
-                coverage,
-                "_resolve_bam_path",
-                return_value="http://dnaforge-source:test-token-0123456789@127.0.0.1:8000/external/range-proxy/a.bam",
-            ),
-            patch.object(coverage, "_open_alignment") as opened,
-            patch.object(coverage, "_coverage_precompute_workers", return_value=2),
-            patch.object(coverage, "ThreadPoolExecutor", CheckedPool),
-            patch.object(
-                coverage,
-                "prefer_current_thread",
-                side_effect=lambda: setattr(initialized, "preferred", True),
-            ),
-        ):
-            opened.return_value.__enter__.return_value.references = []
-            result = coverage.coverage_pyramid_precompute("unused", ["chrA", "chrB"])
-        self.assertEqual(capacities, [2])
-        self.assertEqual([row["chrom"] for row in result], ["chrA", "chrB"])
+        with TemporaryDirectory() as directory, ThreadPoolExecutor(1) as executor:
+            path = Path(directory) / ".build-base"
+            with coverage._base_layer_lock(path):
+                future = executor.submit(second_build, path)
+                self.assertTrue(waiting.wait(2))
+                cancel.set()
+                with self.assertRaises(InterruptedError):
+                    future.result(timeout=2)
+            with coverage._base_layer_lock(path):
+                pass
 
 
 if __name__ == "__main__":

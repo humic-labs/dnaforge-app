@@ -58,6 +58,7 @@ interface HeadIndexOptions extends MigrationPathOptions {
   catalogContentForPath?: (path: string) => CatalogFileContent | undefined;
   removeCoordinateSource?: (path: string) => Promise<unknown>;
   ownedMigrationCommit?: boolean;
+  refusalStorePath?: string;
 }
 
 async function trashCoordinateSource(repoPath: string, path: string): Promise<void> {
@@ -125,16 +126,19 @@ export async function collectWorkspaceEntityMigrations(
       ...migration,
       packageIdForPath: options.packageIdForPath,
       catalogContentForPath: options.catalogContentForPath,
+      refusalStorePath: options.refusalStorePath,
     });
     requiredGitFiles = conversion.requiredGitFiles;
     healedFileCount += conversion.converted;
     Object.assign(expectedContentSha256, conversion.expectedContentSha256);
     migrationIssues.push(
-      ...conversion.skippedDetails.map(({ path, reason }) => ({
-        path,
-        reason,
-        kind: 'refused' as const,
-      })),
+      ...conversion.skippedDetails
+        .filter(({ repeated }) => !repeated)
+        .map(({ path, reason }) => ({
+          path,
+          reason,
+          kind: 'refused' as const,
+        })),
       ...conversion.failures.map(({ path, message }) => ({
         path,
         reason: message,
@@ -151,13 +155,16 @@ export async function collectWorkspaceEntityMigrations(
   try {
     const molecular = await convertTreeToMolecularPackages(repoPath, {
       ...migration,
+      refusalStorePath: options.refusalStorePath,
       removeSource:
         options.removeCoordinateSource ?? ((path) => trashCoordinateSource(repoPath, path)),
     });
     healedFileCount += molecular.converted;
     Object.assign(expectedContentSha256, molecular.expectedContentSha256);
     migrationIssues.push(
-      ...molecular.skipped.map(({ path, reason }) => ({ path, reason, kind: 'refused' as const }))
+      ...molecular.skipped
+        .filter(({ repeated }) => !repeated)
+        .map(({ path, reason }) => ({ path, reason, kind: 'refused' as const }))
     );
   } catch (err) {
     migrationIssues.push({
@@ -167,11 +174,16 @@ export async function collectWorkspaceEntityMigrations(
     });
   }
   try {
-    const names = await renameExtensionNamedMolecularViews(repoPath, migration);
+    const names = await renameExtensionNamedMolecularViews(repoPath, {
+      ...migration,
+      refusalStorePath: options.refusalStorePath,
+    });
     healedFileCount += names.renamed;
     Object.assign(expectedContentSha256, names.expectedContentSha256);
     migrationIssues.push(
-      ...names.skipped.map(({ path, reason }) => ({ path, reason, kind: 'refused' as const }))
+      ...names.skipped
+        .filter(({ repeated }) => !repeated)
+        .map(({ path, reason }) => ({ path, reason, kind: 'refused' as const }))
     );
   } catch (err) {
     migrationIssues.push({

@@ -1,6 +1,7 @@
 // @vitest-environment node
 
 import { describe, expect, it } from 'vitest';
+import { WorkerEventTarget } from '../../test/fixtures/worker-events';
 
 import { AnnotationViewportDetailAuthWorkerClient } from './annotation-viewport-detail-auth-worker-client';
 import type {
@@ -8,19 +9,11 @@ import type {
   AnnotationViewportDetailAuthWorkerRequest,
 } from './annotation-viewport-detail-auth-worker-protocol';
 
-class FakeWorker implements AnnotationViewportDetailAuthWorkerLike {
+class FakeWorker extends WorkerEventTarget<unknown> implements AnnotationViewportDetailAuthWorkerLike {
   readonly requests: AnnotationViewportDetailAuthWorkerRequest[] = [];
   readonly transfers: Transferable[][] = [];
   terminateCount = 0;
   postMessageError: Error | null = null;
-  private readonly messageListeners = new Set<(event: MessageEvent<unknown>) => void>();
-  private readonly failureListeners = new Map<
-    'error' | 'messageerror',
-    Set<(event: Event) => void>
-  >([
-    ['error', new Set()],
-    ['messageerror', new Set()],
-  ]);
 
   postMessage(
     message: AnnotationViewportDetailAuthWorkerRequest,
@@ -31,43 +24,12 @@ class FakeWorker implements AnnotationViewportDetailAuthWorkerLike {
     this.transfers.push(transfer);
   }
 
-  addEventListener(
-    type: 'message' | 'error' | 'messageerror',
-    listener: ((event: MessageEvent<unknown>) => void) | ((event: Event) => void)
-  ): void {
-    if (type === 'message') {
-      this.messageListeners.add(listener as (event: MessageEvent<unknown>) => void);
-      return;
-    }
-    this.failureListeners.get(type)?.add(listener as (event: Event) => void);
-  }
-
-  removeEventListener(
-    type: 'message' | 'error' | 'messageerror',
-    listener: ((event: MessageEvent<unknown>) => void) | ((event: Event) => void)
-  ): void {
-    if (type === 'message') {
-      this.messageListeners.delete(listener as (event: MessageEvent<unknown>) => void);
-      return;
-    }
-    this.failureListeners.get(type)?.delete(listener as (event: Event) => void);
-  }
-
   terminate(): void {
     this.terminateCount += 1;
   }
 
   respond(response: unknown): void {
-    for (const listener of this.messageListeners) {
-      listener({ data: response } as MessageEvent<unknown>);
-    }
-  }
-
-  listenerCount(): number {
-    return (
-      this.messageListeners.size +
-      [...this.failureListeners.values()].reduce((count, listeners) => count + listeners.size, 0)
-    );
+    this.events.dispatchEvent(new MessageEvent('message', { data: response }));
   }
 }
 

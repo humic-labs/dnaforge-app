@@ -145,10 +145,13 @@ export interface CreateStmt {
   readonly kind: 'create';
   readonly target: 'table' | 'index';
   readonly tableName?: string;
+  readonly columns: readonly string[];
   readonly constraints: readonly TableConstraintSpec[];
 }
 
 export type SqlStatement = SelectStmt | InsertStmt | UpdateStmt | DeleteStmt | CreateStmt;
+
+const TABLE_CONSTRAINT_KEYWORDS = new Set(['PRIMARY', 'UNIQUE', 'FOREIGN', 'CHECK', 'CONSTRAINT']);
 
 const CLAUSE_KEYWORDS = new Set([
   'WHERE',
@@ -789,6 +792,7 @@ class SqlParser {
       }
       const { name: tableName } = this.parseTableIdentifier();
       const constraints: TableConstraintSpec[] = [];
+      const columns: string[] = [];
       if (this.matchPunct('(')) {
         let depth = 1;
         const clauseTokens: Token[][] = [[]];
@@ -808,6 +812,11 @@ class SqlParser {
         }
         if (depth !== 0) throw new HostedCapabilityError('db.sql-unclosed-create-table');
         for (const clause of clauseTokens) {
+          const first = clause[0];
+          if (
+            first?.kind === 'ident' &&
+            (first.quoted || !TABLE_CONSTRAINT_KEYWORDS.has(first.value.toUpperCase()))
+          ) columns.push(first.value.toLowerCase());
           const extracted = extractTableClauseConstraint(clause);
           if (extracted) constraints.push(extracted);
         }
@@ -815,7 +824,7 @@ class SqlParser {
       while (!this.isEndOrSemicolon()) {
         this.next();
       }
-      return { kind: 'create', target: 'table', tableName, constraints };
+      return { kind: 'create', target: 'table', tableName, columns, constraints };
     }
     if (this.matchKeyword('INDEX')) {
       if (this.matchKeyword('IF')) {
@@ -838,7 +847,7 @@ class SqlParser {
       while (!this.isEndOrSemicolon()) {
         this.next();
       }
-      return { kind: 'create', target: 'index', tableName, constraints };
+      return { kind: 'create', target: 'index', tableName, columns, constraints };
     }
     throw new HostedCapabilityError('db.sql-unsupported-create');
   }
@@ -1142,63 +1151,49 @@ export function parseSqlStatement(sql: string): SqlStatement {
   return new SqlParser(tokens).parseStatement();
 }
 
-function visitExpressionColumns(
-  expr: Expr,
-  visit: (column: Extract<Expr, { kind: 'column' }>) => void
-): void {
+function visitQueryExpression(
+  expr: Expr | undefined,
+  visit: (node: Expr) => boolean | void
+): boolean {
+  if (!expr) return false;
+  if (visit(expr)) return true;
+  const child = (node: Expr | undefined) => visitQueryExpression(node, visit);
   switch (expr.kind) {
     case 'literal':
     case 'param':
-      return;
     case 'column':
-      visit(expr);
-      return;
-    case 'unary':
-      visitExpressionColumns(expr.operand, visit);
-      return;
-    case 'binary':
-      visitExpressionColumns(expr.left, visit);
-      visitExpressionColumns(expr.right, visit);
-      return;
-    case 'cast':
-    case 'is_null':
-      visitExpressionColumns(expr.expr, visit);
-      return;
-    case 'in_list':
-      visitExpressionColumns(expr.expr, visit);
-      expr.values.forEach((value) => visitExpressionColumns(value, visit));
-      return;
-    case 'between':
-      visitExpressionColumns(expr.expr, visit);
-      visitExpressionColumns(expr.low, visit);
-      visitExpressionColumns(expr.high, visit);
-      return;
-    case 'like':
-      visitExpressionColumns(expr.expr, visit);
-      visitExpressionColumns(expr.pattern, visit);
-      if (expr.escape) visitExpressionColumns(expr.escape, visit);
-      return;
-    case 'case':
-      if (expr.base) visitExpressionColumns(expr.base, visit);
-      for (const item of expr.whens) {
-        visitExpressionColumns(item.when, visit);
-        visitExpressionColumns(item.then, visit);
-      }
-      if (expr.elseExpr) visitExpressionColumns(expr.elseExpr, visit);
-      return;
-    case 'call':
-      expr.args.forEach((value) => visitExpressionColumns(value, visit));
-      return;
     case 'subquery':
     case 'exists':
     case 'in_subquery':
-      return;
+      return false;
+    case 'call':
+      return expr.args.some(child);
+    case 'unary':
+      return child(expr.operand);
+    case 'binary':
+      return child(expr.left) || child(expr.right);
+    case 'is_null':
+    case 'cast':
+      return child(expr.expr);
+    case 'in_list':
+      return child(expr.expr) || expr.values.some(child);
+    case 'between':
+      return child(expr.expr) || child(expr.low) || child(expr.high);
+    case 'like':
+      return child(expr.expr) || child(expr.pattern) || child(expr.escape);
+    case 'case':
+      return (
+        child(expr.base) ||
+        expr.whens.some(({ when, then }) => child(when) || child(then)) ||
+        child(expr.elseExpr)
+      );
   }
 }
 
 export function validateInsertValueExpr(expr: Expr): void {
-  visitExpressionColumns(expr, ({ column }) => {
-    throw new HostedCapabilityError(`db.value-expression:${column}`);
+  visitQueryExpression(expr, (node) => {
+    if (node.kind === 'column')
+      throw new HostedCapabilityError(`db.value-expression:${node.column}`);
   });
 }
 
@@ -1208,7 +1203,9 @@ export function validateColumnScopedExpr(
   allowedBareColumns: ReadonlySet<string>,
   errorCode: string
 ): void {
-  visitExpressionColumns(expr, ({ table, column }) => {
+  visitQueryExpression(expr, (node) => {
+    if (node.kind !== 'column') return;
+    const { table, column } = node;
     if (table) {
       if (!allowedTables.has(table.toLowerCase()))
         throw new HostedCapabilityError(`${errorCode}:${table}.${column}`);
@@ -1405,46 +1402,7 @@ function isAggregateCall(expr: Expr): boolean {
 }
 
 function containsAggregate(expr: Expr | undefined): boolean {
-  if (!expr) return false;
-  switch (expr.kind) {
-    case 'literal':
-    case 'param':
-    case 'column':
-    case 'subquery':
-    case 'exists':
-    case 'in_subquery':
-      return false;
-    case 'call':
-      return isAggregateCall(expr) || expr.args.some(containsAggregate);
-    case 'unary':
-      return containsAggregate(expr.operand);
-    case 'binary':
-      return containsAggregate(expr.left) || containsAggregate(expr.right);
-    case 'is_null':
-      return containsAggregate(expr.expr);
-    case 'in_list':
-      return containsAggregate(expr.expr) || expr.values.some(containsAggregate);
-    case 'between':
-      return (
-        containsAggregate(expr.expr) ||
-        containsAggregate(expr.low) ||
-        containsAggregate(expr.high)
-      );
-    case 'like':
-      return (
-        containsAggregate(expr.expr) ||
-        containsAggregate(expr.pattern) ||
-        containsAggregate(expr.escape)
-      );
-    case 'case':
-      return (
-        containsAggregate(expr.base) ||
-        expr.whens.some((w) => containsAggregate(w.when) || containsAggregate(w.then)) ||
-        containsAggregate(expr.elseExpr)
-      );
-    case 'cast':
-      return containsAggregate(expr.expr);
-  }
+  return visitQueryExpression(expr, isAggregateCall);
 }
 
 function distinctValueKey(value: SqlValue): string {
@@ -1632,38 +1590,21 @@ function evaluateAggregate(
   ctx: EvalContext
 ): SqlValue {
   const rows = ctx.groupRows ?? [];
-  if (expr.name === 'count') {
-    if (expr.star) return rows.length;
-    const arg = expr.args[0];
-    if (!arg) return 0;
-    const seen = expr.distinct ? new Set<string>() : null;
-    let count = 0;
-    for (const rowScope of rows) {
-      const val = evaluateExpr(arg, rowScope, { store: ctx.store, params: ctx.params });
-      if (val === null) continue;
-      if (seen) {
-        const key = distinctValueKey(val);
-        if (seen.has(key)) continue;
-        seen.add(key);
-      }
-      count += 1;
-    }
-    return count;
-  }
+  const counting = expr.name === 'count';
+  if (counting && expr.star) return rows.length;
   const arg = expr.args[0];
-  if (!arg) return null;
+  if (!arg) return counting ? 0 : null;
+  let count = 0;
   const values: SqlValue[] = [];
   const seen = expr.distinct ? new Set<string>() : null;
   for (const rowScope of rows) {
     const val = evaluateExpr(arg, rowScope, { store: ctx.store, params: ctx.params });
     if (val === null) continue;
-    if (seen) {
-      const key = distinctValueKey(val);
-      if (seen.has(key)) continue;
-      seen.add(key);
-    }
-    values.push(val);
+    if (seen && !includeOnce(seen, distinctValueKey(val))) continue;
+    if (counting) count++;
+    else values.push(val);
   }
+  if (counting) return count;
   if (values.length === 0) return null;
   switch (expr.name) {
     case 'sum':
@@ -1923,6 +1864,12 @@ function compareOrderTerms(
   return 0;
 }
 
+function includeOnce(seen: Set<string>, key: string): boolean {
+  if (seen.has(key)) return false;
+  seen.add(key);
+  return true;
+}
+
 function rowSignature(row: SqlRow): string {
   return JSON.stringify(
     Object.values(row).map((value) => distinctValueKey(normalizeSqlValue(value)))
@@ -2008,6 +1955,14 @@ function evaluateSelectCore(
     );
   }
 
+  const project = (scope: EvalScope, group?: readonly EvalScope[]) => {
+    const row = projectScopeRow(stmt.columns, scope, { store, params, groupRows: group });
+    return {
+      row,
+      scope: { sources: [...scope.sources, { alias: '__projected', row }], outer: outerScope },
+      group,
+    };
+  };
   const hasAggregates =
     stmt.groupBy.length > 0 ||
     stmt.columns.some((col) => col.kind === 'expr' && containsAggregate(col.expr)) ||
@@ -2036,39 +1991,15 @@ function evaluateSelectCore(
       if (stmt.having && !isSqlTruthy(evaluateExpr(stmt.having, representative, ctx))) {
         continue;
       }
-      const projected = projectScopeRow(stmt.columns, representative, ctx);
-      entries.push({
-        row: projected,
-        scope: {
-          sources: [...representative.sources, { alias: '__projected', row: projected }],
-          outer: outerScope,
-        },
-        group: groupRows,
-      });
+      entries.push(project(representative, groupRows));
     }
   } else {
-    entries = scopes.map((scope) => {
-      const projected = projectScopeRow(stmt.columns, scope, { store, params });
-      return {
-        row: projected,
-        scope: {
-          sources: [...scope.sources, { alias: '__projected', row: projected }],
-          outer: outerScope,
-        },
-      };
-    });
+    entries = scopes.map((scope) => project(scope));
   }
-
   if (stmt.distinct) {
     const seen = new Set<string>();
-    entries = entries.filter(({ row }) => {
-      const sig = rowSignature(row);
-      if (seen.has(sig)) return false;
-      seen.add(sig);
-      return true;
-    });
+    entries = entries.filter(({ row }) => includeOnce(seen, rowSignature(row)));
   }
-
   return entries;
 }
 
@@ -2095,32 +2026,15 @@ export function evaluateSelect(
         combinedRows = [...combinedRows, ...rightRows];
       } else if (branch.op === 'UNION') {
         const seen = new Set<string>();
-        const next: SqlRow[] = [];
-        for (const row of [...combinedRows, ...rightRows]) {
-          const sig = rowSignature(row);
-          if (seen.has(sig)) continue;
-          seen.add(sig);
-          next.push(row);
-        }
-        combinedRows = next;
-      } else if (branch.op === 'INTERSECT') {
-        const rightSet = new Set(rightRows.map(rowSignature));
-        const seen = new Set<string>();
-        combinedRows = combinedRows.filter((row) => {
-          const sig = rowSignature(row);
-          if (!rightSet.has(sig) || seen.has(sig)) return false;
-          seen.add(sig);
-          return true;
-        });
-      } else if (branch.op === 'EXCEPT') {
-        const rightSet = new Set(rightRows.map(rowSignature));
-        const seen = new Set<string>();
-        combinedRows = combinedRows.filter((row) => {
-          const sig = rowSignature(row);
-          if (rightSet.has(sig) || seen.has(sig)) return false;
-          seen.add(sig);
-          return true;
-        });
+        combinedRows = [...combinedRows, ...rightRows].filter((row) =>
+          includeOnce(seen, rowSignature(row))
+        );
+      } else {
+        const rightKeys = new Set(rightRows.map(rowSignature));
+        combinedRows =
+          branch.op === 'INTERSECT'
+            ? combinedRows.filter((row) => rightKeys.delete(rowSignature(row)))
+            : combinedRows.filter((row) => includeOnce(rightKeys, rowSignature(row)));
       }
     }
     entries = combinedRows.map((row) => ({

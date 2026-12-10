@@ -5,6 +5,7 @@ import type {
   RelationshipEvidenceKind,
 } from '../../shared/benchling-migration';
 import type { ProtocolRunDocument } from './protocol-run-projection';
+import { stableJson } from '../../shared/sorted-json';
 
 export const PROTOCOL_DOCUMENT_SCHEMA = 'dnaforge.protocol.v1' as const;
 
@@ -116,7 +117,7 @@ export function protocolRunPin(document: ProtocolDocument): ProtocolRunDocument[
 
 export function serializeProtocolDocument(document: ProtocolDocument): string {
   assertProtocolDocument(document);
-  return `${stableJson(document)}\n`;
+  return `${stableJson(document, 2)}\n`;
 }
 
 export function parseProtocolDocument(text: string): ProtocolDocument {
@@ -366,18 +367,4 @@ function requireArray(value: unknown, message: string): unknown[] {
 function requireRecord(value: unknown, message: string): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error(message);
   return value as Record<string, unknown>;
-}
-
-function stableJson(value: unknown): string {
-  return JSON.stringify(sortJson(value), null, 2);
-}
-
-function sortJson(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(sortJson);
-  if (!value || typeof value !== 'object') return value;
-  return Object.fromEntries(
-    Object.entries(value as Record<string, unknown>)
-      .sort(([left], [right]) => left.localeCompare(right))
-      .map(([key, entry]) => [key, sortJson(entry)])
-  );
 }

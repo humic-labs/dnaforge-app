@@ -1,4 +1,5 @@
 // @vitest-environment node
+import '../__tests__/main-feature-registry-fixture';
 import type Database from 'better-sqlite3';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -35,22 +36,6 @@ vi.mock('../ipc/database', () => ({
   getDb: () => {
     throw new Error('Unexpected real database');
   },
-}));
-vi.mock('./reference-assets', () => ({
-  referenceAssetsFeature: { id: 'reference-assets' },
-}));
-vi.mock('./auth', () => ({ authFeature: { id: 'auth' } }));
-vi.mock('./memory-pressure', () => ({ memoryPressureFeature: { id: 'memory-pressure' } }));
-vi.mock('./download-open', () => ({ downloadOpenFeature: { id: 'download-open' } }));
-vi.mock('./beta-attribution', () => ({ betaAttributionFeature: { id: 'beta-attribution' } }));
-vi.mock('./share-links', () => ({ shareLinksFeature: { id: 'share-links' } }));
-vi.mock('./native-documents', () => ({ nativeDocuments: {} }));
-vi.mock('./agent-tools-bridge', () => ({ agentToolsBridge: {} }));
-vi.mock('./mcp-http', () => ({ startMcpHttpServices: () => undefined }));
-vi.mock('./workspace-sync', () => ({ workspaceSync: {} }));
-vi.mock('./file-associations', () => ({
-  fileAssociations: {},
-  fileAssociationsFeature: { id: 'file-associations' },
 }));
 vi.mock('../remote-host-service', () => ({
   remoteHostService: { stopAll: vi.fn(async () => undefined) },

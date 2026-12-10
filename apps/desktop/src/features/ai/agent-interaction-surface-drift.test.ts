@@ -5,7 +5,7 @@ import { resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
 
-import contractManifest from '../../../../../packages/core/codex-app-server-contract/src/manifest.json';
+import { LOCAL_CODEX_PROTOCOL } from '../../main/agent-sdk/local-codex-protocol';
 import { CLAUDE_RUNTIME_TOOL_POLICY } from '../../main/agent-sdk/native-tool-capabilities';
 import { detectClaudeCode } from '../../main/agent-sdk/detect';
 import { AGENT_INTERACTION_MATRIX } from './agent-interaction-matrix';
@@ -15,14 +15,10 @@ const claudeSdkTypes = readFileSync(
   resolve(repositoryRoot, 'node_modules/@anthropic-ai/claude-agent-sdk/sdk.d.ts'),
   'utf8'
 );
-const codexSdkTypes = readFileSync(
-  resolve(repositoryRoot, 'node_modules/@openai/codex-sdk/dist/index.d.ts'),
-  'utf8'
-);
-const codexMethods = new Set([
-  ...contractManifest.upstreamProtocolMethods.client,
-  ...contractManifest.upstreamProtocolMethods.server,
-  ...contractManifest.upstreamProtocolMethods.notification,
+const codexMethods = new Set<string>([
+  ...LOCAL_CODEX_PROTOCOL.reviewedUpstreamMethods.client,
+  ...LOCAL_CODEX_PROTOCOL.reviewedUpstreamMethods.server,
+  ...LOCAL_CODEX_PROTOCOL.reviewedUpstreamMethods.notification,
 ]);
 const dnaforgeCapabilityRuntime = readFileSync(
   resolve(repositoryRoot, 'apps/desktop/src/main/agent-capabilities/runtime-service.ts'),
@@ -42,8 +38,6 @@ describe('agent interaction surface drift', () => {
           expect(claudeSdkTypes, message).toContain(token);
         } else if (source === 'codex-app-server-schema') {
           expect(codexMethods, message).toContain(token);
-        } else if (source === 'codex-sdk-types') {
-          expect(codexSdkTypes, message).toContain(token);
         } else if (source === 'dnaforge-runtime') {
           expect(dnaforgeCapabilityRuntime, message).toContain(token);
         }

@@ -69,9 +69,5 @@ export function createBrowserMockBenchlingMigrationBridge() {
       onStatus?.('ready');
       return () => undefined;
     },
-    onRenderValidationRequest() {
-      return () => undefined;
-    },
-    respondRenderValidation() {},
   };
 }

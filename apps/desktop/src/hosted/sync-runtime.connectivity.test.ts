@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { hostedWorkspaceDescriptor } from './runtime';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { IDBFactory } from 'fake-indexeddb';
 import type {
@@ -33,22 +34,7 @@ function fixture() {
   let manifestFailure: unknown;
   let commitFailure: unknown;
   const authority: WorkspaceSessionAdapter = {
-    descriptor: {
-      kind: 'hosted-browser',
-      authority: 'dnaforge-manifest-revisions',
-      identityFidelity: 'stable-resource-id',
-      capabilities: {
-        createWorkspace: true,
-        multiFile: true,
-        write: true,
-        rename: true,
-        move: true,
-        delete: true,
-        watch: true,
-        history: true,
-        restore: true,
-      },
-    },
+    descriptor: hostedWorkspaceDescriptor(),
     listWorkspaces: async () => ({
       principal: { id: 'alice', label: 'Alice' },
       workspaces: [workspace],

@@ -314,7 +314,9 @@ async function reconcileWorkspaceRootWithinMutation(
   result.primerArtifactsReconciled = primerResult.reconciled;
   result.primerArtifactErrors = primerResult.errors;
   result.errors.push(...primerResult.errors);
-  reportEntityMigrationIssues(rootPath, result);
+  if (options.healManagedHead !== false) {
+    reportEntityMigrationIssues(rootPath, result);
+  }
   if (options.strict && result.errors.length > 0) {
     throw new Error(
       `Workspace reconciliation failed for ${result.errors.length} item(s): ${result.errors

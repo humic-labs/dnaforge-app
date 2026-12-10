@@ -171,6 +171,8 @@ export class TerminalService {
   private readonly spawn: typeof spawnPty;
   private readonly emit: (owner: number, event: TerminalEvent) => void;
   private readonly integrationRoot: string | null;
+  private readonly cliBinDir: string | null;
+  private readonly resolveWorkspacePath?: (cwd: string) => string | null;
   private readonly onChanged: (owner: number) => void;
   private readonly environment: NodeJS.ProcessEnv;
   private readonly historyProvider?: TerminalHistoryProvider;
@@ -183,6 +185,8 @@ export class TerminalService {
     profiles?: TerminalProfile[];
     spawn?: (...args: Parameters<typeof spawnPty>) => PtyProcess;
     integrationRoot: string | null;
+    cliBinDir?: string | null;
+    resolveWorkspacePath?: (cwd: string) => string | null;
     emit(owner: number, event: TerminalEvent): void;
     onChanged?(owner: number): void;
     environment?: NodeJS.ProcessEnv;
@@ -194,6 +198,8 @@ export class TerminalService {
     this.spawn = (options.spawn ?? spawnPty) as typeof spawnPty;
     this.emit = options.emit;
     this.integrationRoot = options.integrationRoot;
+    this.cliBinDir = options.cliBinDir ?? null;
+    this.resolveWorkspacePath = options.resolveWorkspacePath;
     this.onChanged = options.onChanged ?? (() => undefined);
     this.environment = options.environment ?? process.env;
     this.historyProvider = options.history;
@@ -608,7 +614,12 @@ export class TerminalService {
     const launch = await prepareTerminalShell(
       profile,
       this.integrationRoot,
-      terminalParentEnvironment(this.environment, this.runtimePolicy)
+      terminalParentEnvironment(this.environment, this.runtimePolicy),
+      {
+        cliBinDir: this.cliBinDir,
+        workspacePath: this.resolveWorkspacePath?.(cwd) ?? null,
+        platform: this.hostPlatform,
+      }
     );
 
     try {

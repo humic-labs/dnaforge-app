@@ -329,17 +329,7 @@ describe('completed-frame producer and lane gutter lifecycle', () => {
     fixture.forensicSnapshot.mockClear();
     webglRef.current = null;
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(() => ({
-      x: 0,
-      y: 0,
-      width: fixture.measuredWidth,
-      height: fixture.measuredHeight,
-      top: 0,
-      right: fixture.measuredWidth,
-      bottom: fixture.measuredHeight,
-      left: 0,
-      toJSON: () => ({}),
-    }));
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 0, fixture.measuredWidth, fixture.measuredHeight));
     vi.stubGlobal(
       'IntersectionObserver',
       class {

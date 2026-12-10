@@ -12,7 +12,7 @@ import type { ScientificCloudReplicaCommit } from './workspace-sync-scientific-c
 import { runScientificHistoryInDedicatedWorker } from './scientific-history-worker-client';
 import { acquireWorkspaceSyncDatabaseFence } from './workspace-sync-database-fence';
 import { assertWorkspaceMutationLease } from './workspace-sync-mutation-lease';
-import { forEachSyncFileBounded } from './workspace-sync-transfer-pool';
+import { forEachFileBounded } from './bounded-file-transfers';
 import {
   receiveWorkspaceSyncBlob,
   verifyWorkspaceSyncBlob,
@@ -43,7 +43,7 @@ export async function downloadScientificWorkspaceCloudHistory(input: {
     inventory.set(blob.hash, blob);
   }
   const sources = new Map<string, string>();
-  await forEachSyncFileBounded([...inventory.values()], input.signal, async (blob, signal) => {
+  await forEachFileBounded([...inventory.values()], input.signal, async (blob, signal) => {
     await input.beforeBlob();
     const identity = { sha256: blob.hash.slice('sha256:'.length), sizeBytes: blob.byteLength };
     try {
@@ -53,21 +53,7 @@ export async function downloadScientificWorkspaceCloudHistory(input: {
       const response = await input.downloadBlob(blob, signal);
       if (!response.ok || !response.body)
         throw new Error('Scientific history download has no authorized bytes.');
-      const body = response.body;
-      const chunks = async function* (): AsyncGenerator<Uint8Array> {
-        const reader = body.getReader();
-        try {
-          for (;;) {
-            const chunk = await reader.read();
-            if (chunk.done) return;
-            yield chunk.value;
-          }
-        } finally {
-          await reader.cancel().catch(() => undefined);
-          reader.releaseLock();
-        }
-      };
-      await receiveWorkspaceSyncBlob(chunks(), identity, { signal, cacheRoot: input.cacheRoot });
+      await receiveWorkspaceSyncBlob(response.body, identity, { signal, cacheRoot: input.cacheRoot });
     }
     await input.beforeBlob();
     sources.set(blob.hash, await workspaceSyncBlobPath(identity.sha256, input.cacheRoot));

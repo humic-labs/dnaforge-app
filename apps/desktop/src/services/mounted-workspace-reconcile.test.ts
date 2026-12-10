@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { withTemporaryDirectory } from '../test/fixtures/temporary-directories';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const mocks = vi.hoisted(() => ({
@@ -115,8 +115,8 @@ describe('reconcileMountedWorkspaceRoot', () => {
     const runGit = (args: string[]) =>
       execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
 
-    beforeEach(() => {
-      root = mkdtempSync(join(tmpdir(), 'fixture-reconcile-history-'));
+    withTemporaryDirectory('fixture-reconcile-history-', (temporaryDirectory) => {
+      root = temporaryDirectory;
       runGit(['init', '--quiet']);
       runGit(['config', 'user.name', 'DNAForge Test']);
       runGit(['config', 'user.email', 'test@dnaforge.invalid']);
@@ -125,10 +125,6 @@ describe('reconcileMountedWorkspaceRoot', () => {
       writeFileSync(join(root, '.waypoint/lims/log/history.jsonl'), '{"saved":1}\n');
       runGit(['add', '.']);
       runGit(['commit', '--quiet', '-m', 'Saved sequence before reconstruction']);
-    });
-
-    afterEach(() => {
-      rmSync(root, { recursive: true, force: true });
     });
 
     it.each([true, false])(

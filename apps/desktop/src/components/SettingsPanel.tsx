@@ -653,13 +653,7 @@ function DirectApiProviderEditor({
   );
 }
 
-function ApiKeysSettingsContent({
-  sectionRef,
-  isHostActive,
-}: {
-  sectionRef?: React.Ref<HTMLDivElement>;
-  isHostActive: boolean;
-}) {
+function ApiKeysSettingsContent({ isHostActive }: { isHostActive: boolean }) {
   const {
     provider,
     model,
@@ -749,7 +743,7 @@ function ApiKeysSettingsContent({
   };
 
   return (
-    <div ref={sectionRef} data-testid="settings-api-keys-config" className="h-full min-w-0">
+    <div data-testid="settings-api-keys-config" className="h-full min-w-0">
       <div
         className={`h-full ${SETTINGS_SPLIT_PANEL_CLASS}`}
         data-testid="settings-direct-api-shell"
@@ -931,10 +925,10 @@ function ApiKeysSettingsContent({
   );
 }
 
-function HostedAISettingsContent({ assistantRef }: { assistantRef?: React.Ref<HTMLDivElement> }) {
+function HostedAISettingsContent() {
   const controls = useChatRouteControls({});
   return (
-    <SettingsSubsection title="Hosted AI" testId="settings-ai-hosted" subsectionRef={assistantRef}>
+    <SettingsSubsection title="Hosted AI" testId="settings-ai-hosted">
       <div className="flex flex-wrap items-center gap-2">
         {controls.renderAssistantRouteSelector()}
         {controls.renderRouteCheckingStatus()}
@@ -946,17 +940,9 @@ function HostedAISettingsContent({ assistantRef }: { assistantRef?: React.Ref<HT
 }
 
 function AISettingsSection({
-  sectionRef,
-  assistantRef,
-  apiKeysRef,
-  toolAccessRef,
   conversationId,
   focusedHostId,
 }: {
-  sectionRef?: React.Ref<HTMLDivElement>;
-  assistantRef?: React.Ref<HTMLDivElement>;
-  apiKeysRef?: React.Ref<HTMLDivElement>;
-  toolAccessRef?: React.Ref<HTMLDivElement>;
   conversationId?: string | null;
   focusedHostId?: AssistantHostId | null;
 }) {
@@ -967,22 +953,17 @@ function AISettingsSection({
         id="settings-ai"
         title={SETTINGS_SECTIONS['ai'].label}
         testId="settings-section-ai"
-        sectionRef={sectionRef}
         flushTop
       >
         {hostedBrowserRuntime ? (
-          <HostedAISettingsContent assistantRef={assistantRef} />
+          <HostedAISettingsContent />
         ) : (
           <>
-            <SettingsSubsection
-              {...settingsSubsectionProps('ai-host')}
-              testId="settings-ai-host"
-              subsectionRef={assistantRef}
-            >
+            <SettingsSubsection {...settingsSubsectionProps('ai-host')} testId="settings-ai-host">
               <AssistantHostSettingsContent
                 focusHostId={focusedHostId}
                 directApiSettings={(isHostActive) => (
-                  <ApiKeysSettingsContent sectionRef={apiKeysRef} isHostActive={isHostActive} />
+                  <ApiKeysSettingsContent isHostActive={isHostActive} />
                 )}
               />
             </SettingsSubsection>
@@ -995,7 +976,6 @@ function AISettingsSection({
             <SettingsSubsection
               {...settingsSubsectionProps('app-permissions')}
               testId="settings-ai-tool-access"
-              subsectionRef={toolAccessRef}
             >
               <ExternalMcpRegistrationIssues />
               <ToolAccessSettingsContent />
@@ -1011,13 +991,7 @@ function displayProjectPath(path: string): string {
   return path.replace(/^\/Users\/[^/]+/, '~').replace(/^\/home\/[^/]+/, '~');
 }
 
-function WorkspaceSection({
-  onChangeWorkspace,
-  sectionRef,
-}: {
-  onChangeWorkspace?: () => void;
-  sectionRef?: React.Ref<HTMLDivElement>;
-}) {
+function WorkspaceSection({ onChangeWorkspace }: { onChangeWorkspace?: () => void }) {
   const { folders } = useWorkspaceStore();
 
   return (
@@ -1025,7 +999,6 @@ function WorkspaceSection({
       id="settings-workspace"
       title={SETTINGS_SECTIONS['workspace'].label}
       testId="settings-section-workspace"
-      sectionRef={sectionRef}
       flushTop
     >
       {folders.length === 0 ? (
@@ -1074,13 +1047,12 @@ function WorkspaceSection({
   );
 }
 
-function EditorSection({ sectionRef }: { sectionRef?: React.Ref<HTMLDivElement> }) {
+function EditorSection() {
   return (
     <SettingsSection
       id="settings-editor"
       title={SETTINGS_SECTIONS['editor'].label}
       testId="settings-section-editor"
-      sectionRef={sectionRef}
       flushTop
     >
       <p className="text-xs font-medium text-fg-muted">Coming soon</p>
@@ -1116,13 +1088,12 @@ function EditorSection({ sectionRef }: { sectionRef?: React.Ref<HTMLDivElement> 
   );
 }
 
-function KeyboardShortcutsSection({ sectionRef }: { sectionRef?: React.Ref<HTMLDivElement> }) {
+function KeyboardShortcutsSection() {
   return (
     <SettingsSection
       id="settings-shortcuts"
       title="Keyboard Shortcuts"
       testId="settings-section-shortcuts"
-      sectionRef={sectionRef}
       flushTop
     >
       <KeyboardShortcutReference />
@@ -1166,7 +1137,7 @@ function getAssistantHostFocusRowTestId(focusTarget: SettingsPanelFocusTarget): 
   return null;
 }
 
-function PrimerTmSettingsSection({ sectionRef }: { sectionRef?: React.Ref<HTMLDivElement> }) {
+function PrimerTmSettingsSection() {
   const tmModel = useSettingsStore((s) => s.tmModel);
   const setTmModel = useSettingsStore((s) => s.setTmModel);
   const primerConcNm = useSettingsStore((s) => s.primerConcNm);
@@ -1179,7 +1150,6 @@ function PrimerTmSettingsSection({ sectionRef }: { sectionRef?: React.Ref<HTMLDi
       id="primer-tm"
       title={SETTINGS_SECTIONS['primer-tm'].label}
       testId="settings-section-primer-tm"
-      sectionRef={sectionRef}
       flushTop
     >
       <PrimerCalculatorDrawer
@@ -1289,22 +1259,39 @@ const ListIcon = createNavigationIcon(
 );
 const PlusIcon = createNavigationIcon(1.75, <path d="M12 5v14M5 12h14" />);
 
-const APP_NAV_ITEMS = [
-  { id: 'ai', label: SETTINGS_SECTIONS['ai'].label, icon: SparkIcon },
-  { id: 'integrations', label: SETTINGS_SECTIONS['integrations'].label, icon: PlugIcon },
-  { id: 'workspace', label: SETTINGS_SECTIONS['workspace'].label, icon: FolderIcon },
-  { id: 'file-handling', label: SETTINGS_SECTIONS['file-handling'].label, icon: FolderIcon },
-  { id: 'migrations', label: SETTINGS_SECTIONS['migrations'].label, icon: ArrowIcon },
-  { id: 'appearance', label: SETTINGS_SECTIONS['appearance'].label, icon: PaletteIcon },
-  { id: 'terminal', label: SETTINGS_SECTIONS['terminal'].label, icon: TerminalNavIcon },
-  { id: 'editor', label: SETTINGS_SECTIONS['editor'].label, icon: EditNavIcon },
-  { id: 'shortcuts', label: SETTINGS_SECTIONS['shortcuts'].label, icon: KeyboardIcon },
-  { id: 'about', label: SETTINGS_SECTIONS['about'].label, icon: InfoIcon },
-] as const;
+function navigationItem<Id extends SettingsNavId>(id: Id, icon: typeof SparkIcon) {
+  return { id, label: SETTINGS_SECTIONS[id].label, icon };
+}
 
-const SCIENCE_NAV_ITEMS = [
-  { id: 'primer-tm', label: SETTINGS_SECTIONS['primer-tm'].label, icon: ThermometerIcon },
-] as const;
+function organizationNavigationItem(
+  section: Exclude<OrganizationSettingsSection, 'registry'>,
+  icon: typeof SparkIcon
+) {
+  return { ...navigationItem(`organization-${section}`, icon), section };
+}
+
+const APP_NAV_ITEMS = [
+  navigationItem('ai', SparkIcon),
+  navigationItem('integrations', PlugIcon),
+  navigationItem('workspace', FolderIcon),
+  navigationItem('file-handling', FolderIcon),
+  navigationItem('migrations', ArrowIcon),
+  navigationItem('appearance', PaletteIcon),
+  navigationItem('terminal', TerminalNavIcon),
+  navigationItem('editor', EditNavIcon),
+  navigationItem('shortcuts', KeyboardIcon),
+  navigationItem('about', InfoIcon),
+];
+
+const ORGANIZATION_NAV_ITEMS = [
+  organizationNavigationItem('general', BuildingIcon),
+  organizationNavigationItem('sync-health', ArrowIcon),
+  organizationNavigationItem('members', UsersIcon),
+  organizationNavigationItem('provisioning', ShieldIcon),
+  organizationNavigationItem('audit', ListIcon),
+  organizationNavigationItem('create', PlusIcon),
+];
+
 function isAccountOrOrganizationSection(section: SettingsNavId): boolean {
   return section === 'account' || section === 'privacy' || section.startsWith('organization-');
 }
@@ -1369,19 +1356,6 @@ export function SettingsPanel({
   const panelRef = useRef<HTMLDivElement>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchDestination, setSearchDestination] = useState<SettingsSearchResult | null>(null);
-  const aiRef = useRef<HTMLDivElement>(null);
-  const integrationsRef = useRef<HTMLDivElement | null>(null);
-  const assistantRef = useRef<HTMLDivElement>(null);
-  const apiKeysRef = useRef<HTMLDivElement>(null);
-  const toolAccessRef = useRef<HTMLDivElement>(null);
-  const workspaceRef = useRef<HTMLDivElement>(null);
-  const fileHandlingRef = useRef<HTMLDivElement>(null);
-  const migrationsRef = useRef<HTMLDivElement>(null);
-  const appearanceRef = useRef<HTMLDivElement>(null);
-  const editorRef = useRef<HTMLDivElement>(null);
-  const primerTmRef = useRef<HTMLDivElement>(null);
-  const shortcutsRef = useRef<HTMLDivElement>(null);
-  const aboutRef = useRef<HTMLDivElement>(null);
   const [activeSection, setActiveSection] = useState<SettingsNavId>('ai');
   const computeProviders = useComputeStore((state) => state.providers);
   const authState = useAuthStore((s) => s.state);
@@ -1424,20 +1398,41 @@ export function SettingsPanel({
   useEffect(() => {
     if (!focusTarget) return;
 
-    if (focusTarget.startsWith('compute-provider:') || focusTarget === 'agent-access') {
-      selectSection(focusTarget === 'agent-access' ? 'ai' : 'integrations');
+    function focusSection(
+      section: SettingsNavId,
+      regionSelector: string,
+      controlSelector: string,
+      options: { scroll?: boolean; preferredControl?: string } = {}
+    ) {
+      selectSection(section);
       const timer = window.setTimeout(() => {
-        const target =
-          focusTarget === 'agent-access'
-            ? toolAccessRef.current
-            : integrationsRef.current?.querySelector<HTMLElement>(
-                `[data-settings-target="${CSS.escape(`compute-provider-${focusTarget.slice('compute-provider:'.length)}`)}"]`
-              );
-        target?.scrollIntoView({ block: 'start' });
-        safeFocus(target?.querySelector<HTMLElement>('button, input'), { preventScroll: true });
+        const region = panelRef.current?.querySelector<HTMLElement>(regionSelector);
+        if (options.scroll) region?.scrollIntoView({ block: 'start' });
+        const preferred = options.preferredControl
+          ? region?.querySelector<HTMLElement>(options.preferredControl)
+          : null;
+        safeFocus(preferred ?? region?.querySelector<HTMLElement>(controlSelector), {
+          preventScroll: true,
+        });
         onFocusTargetHandled?.();
       }, 0);
       return () => window.clearTimeout(timer);
+    }
+    if (focusTarget.startsWith('compute-provider:')) {
+      const targetId = CSS.escape(
+        `compute-provider-${focusTarget.slice('compute-provider:'.length)}`
+      );
+      return focusSection(
+        'integrations',
+        `[data-settings-section="integrations"] [data-settings-target="${targetId}"]`,
+        'button, input',
+        { scroll: true }
+      );
+    }
+    if (focusTarget === 'agent-access') {
+      return focusSection('ai', '[data-settings-target="app-permissions"]', 'button, input', {
+        scroll: true,
+      });
     }
     if (focusTarget === 'registry') {
       setRegistryTab('schemas');
@@ -1445,59 +1440,34 @@ export function SettingsPanel({
       onFocusTargetHandled?.();
       return;
     }
-
     if (focusTarget === 'terminal' || focusTarget === 'terminal-profiles') {
       if (isHostedBrowserRuntime()) return;
-      selectSection('terminal');
-      const timer = window.setTimeout(() => {
-        const target = panelRef.current?.querySelector<HTMLElement>(
-          focusTarget === 'terminal-profiles'
-            ? '[data-testid="terminal-settings-profiles"]'
-            : '[data-testid="settings-section-terminal"]'
-        );
-        target?.scrollIntoView({ block: 'start' });
-        safeFocus(target?.querySelector<HTMLElement>('button, input, textarea'), {
-          preventScroll: true,
-        });
-        onFocusTargetHandled?.();
-      }, 0);
-      return () => window.clearTimeout(timer);
+      const region =
+        focusTarget === 'terminal-profiles'
+          ? 'terminal-settings-profiles'
+          : 'settings-section-terminal';
+      return focusSection('terminal', `[data-testid="${region}"]`, 'button, input, textarea', {
+        scroll: true,
+      });
     }
-
     if (focusTarget === 'file-handling') {
       if (isHostedBrowserRuntime()) return;
-      selectSection('file-handling');
-      const timer = window.setTimeout(() => {
-        safeFocus(fileHandlingRef.current?.querySelector<HTMLElement>('button'), {
-          preventScroll: true,
-        });
-        onFocusTargetHandled?.();
-      }, 0);
-      return () => window.clearTimeout(timer);
+      return focusSection('file-handling', '[data-settings-section="file-handling"]', 'button');
     }
-
     if (focusTarget === 'usage-analytics') {
       if (isHostedBrowserRuntime()) return;
-      selectSection('about');
-      const timer = window.setTimeout(() => {
-        safeFocus(
-          aboutRef.current?.querySelector<HTMLElement>(
-            '[data-testid="settings-usage-analytics"] [role="switch"]'
-          ),
-          { preventScroll: true }
-        );
-        onFocusTargetHandled?.();
-      }, 0);
-      return () => window.clearTimeout(timer);
+      return focusSection(
+        'about',
+        '[data-settings-section="about"]',
+        '[data-testid="settings-usage-analytics"] [role="switch"]'
+      );
     }
-
     if (focusTarget === 'account' || focusTarget === 'privacy') {
       if (!signedIn) return;
       selectSection(focusTarget);
       onFocusTargetHandled?.();
       return;
     }
-
     if (focusTarget === 'organizations') {
       if (!org.loaded || org.loading) return;
       selectSection(
@@ -1506,46 +1476,25 @@ export function SettingsPanel({
       onFocusTargetHandled?.();
       return;
     }
-
-    const sectionForFocus: SettingsNavId =
-      focusTarget === 'primer-tm'
-        ? 'primer-tm'
-        : focusTarget === 'migrations'
-          ? 'migrations'
-          : 'ai';
-    selectSection(sectionForFocus);
-
-    const timer = window.setTimeout(() => {
-      if (focusTarget === 'primer-tm') {
-        safeFocus(primerTmRef.current?.querySelector<HTMLElement>('button, select, input'), {
-          preventScroll: true,
-        });
-        onFocusTargetHandled?.();
-        return;
+    if (focusTarget === 'primer-tm' || focusTarget === 'migrations') {
+      return focusSection(
+        focusTarget,
+        `[data-settings-section="${focusTarget}"]`,
+        'button, select, input'
+      );
+    }
+    if (focusTarget === 'api-keys') {
+      return focusSection('ai', '[data-testid="settings-api-keys-config"]', 'button, input');
+    }
+    const hostRow = getAssistantHostFocusRowTestId(focusTarget);
+    return focusSection(
+      'ai',
+      '[data-settings-target="ai-host"], [data-testid="settings-ai-hosted"]',
+      'button, input',
+      {
+        preferredControl: hostRow ? `[data-testid="${hostRow}"]` : undefined,
       }
-      if (focusTarget === 'migrations') {
-        safeFocus(migrationsRef.current?.querySelector<HTMLElement>('button, select, input'), {
-          preventScroll: true,
-        });
-        onFocusTargetHandled?.();
-        return;
-      }
-      const hostRowTestId = getAssistantHostFocusRowTestId(focusTarget);
-      const section = focusTarget === 'api-keys' ? apiKeysRef.current : assistantRef.current;
-      const hostRow = hostRowTestId
-        ? section?.querySelector<HTMLElement>(`[data-testid="${hostRowTestId}"]`)
-        : null;
-      if (hostRow) {
-        safeFocus(hostRow, { preventScroll: true });
-        onFocusTargetHandled?.();
-        return;
-      }
-      const focusTargetElement = section?.querySelector<HTMLElement>('button, input');
-      safeFocus(focusTargetElement, { preventScroll: true });
-      onFocusTargetHandled?.();
-    }, 0);
-
-    return () => window.clearTimeout(timer);
+    );
   }, [
     focusTarget,
     onFocusTargetHandled,
@@ -1556,115 +1505,30 @@ export function SettingsPanel({
     signedIn,
   ]);
 
-  const orgSection: OrganizationSettingsSection | null =
-    activeSection === 'organization-create'
-      ? 'create'
-      : activeSection === 'organization-sync-health'
-        ? 'sync-health'
-        : activeSection === 'organization-provisioning'
-          ? 'provisioning'
-          : activeSection === 'organization-members'
-            ? 'members'
-            : activeSection === 'organization-invitations'
-              ? 'invitations'
-              : activeSection === 'organization-audit'
-                ? 'audit'
-                : activeSection === 'organization-general'
-                  ? 'general'
-                  : null;
-
+  const orgSection = ORGANIZATION_NAV_ITEMS.find((item) => item.id === activeSection)?.section;
   const organizationPermissionsReady =
     org.loaded && !org.loading && org.directory?.orgId === org.selectedOrgId;
-
-  const navigationGroups: Array<{
-    id: string;
-    label: string;
-    items: Array<{
-      id: SettingsNavId;
-      label: string;
-      icon: (props: { className?: string }) => ReactNode;
-    }>;
-  }> = [
-    ...(signedIn
-      ? [
-          {
-            id: 'account',
-            label: 'Account',
-            items: [
-              { id: 'account' as const, label: SETTINGS_SECTIONS['account'].label, icon: UserIcon },
-              {
-                id: 'privacy' as const,
-                label: SETTINGS_SECTIONS['privacy'].label,
-                icon: ShieldIcon,
-              },
-            ],
-          },
-        ]
-      : []),
-    { id: 'app', label: 'App', items: settingsNavItems },
+  const organizationNavItems = ORGANIZATION_NAV_ITEMS.filter(({ section }) => {
+    if (section === 'create') return true;
+    if (org.organizations.length === 0) return false;
+    if (section === 'sync-health' || section === 'provisioning')
+      return organizationPermissionsReady && org.selected?.isAdministrator;
+    if (section === 'audit') return organizationPermissionsReady && org.canViewAudit;
+    return true;
+  });
+  const navigationGroups = [
     {
-      id: 'features',
-      label: 'Features',
-      items: [{ id: 'registry', label: SETTINGS_SECTIONS.registry.label, icon: ListIcon }],
+      id: 'account',
+      label: 'Account',
+      items: signedIn
+        ? [navigationItem('account', UserIcon), navigationItem('privacy', ShieldIcon)]
+        : [],
     },
-    { id: 'science', label: 'Science', items: [...SCIENCE_NAV_ITEMS] },
-    ...(signedIn
-      ? [
-          {
-            id: 'organization',
-            label: 'Organization',
-            items: [
-              ...(org.organizations.length > 0
-                ? [
-                    {
-                      id: 'organization-general' as const,
-                      label: SETTINGS_SECTIONS['organization-general'].label,
-                      icon: BuildingIcon,
-                    },
-                    ...(organizationPermissionsReady && org.selected?.isAdministrator
-                      ? [
-                          {
-                            id: 'organization-sync-health' as const,
-                            label: SETTINGS_SECTIONS['organization-sync-health'].label,
-                            icon: ArrowIcon,
-                          },
-                        ]
-                      : []),
-                    {
-                      id: 'organization-members' as const,
-                      label: SETTINGS_SECTIONS['organization-members'].label,
-                      icon: UsersIcon,
-                    },
-                    ...(organizationPermissionsReady && org.selected?.isAdministrator
-                      ? [
-                          {
-                            id: 'organization-provisioning' as const,
-                            label: SETTINGS_SECTIONS['organization-provisioning'].label,
-                            icon: ShieldIcon,
-                          },
-                        ]
-                      : []),
-                    ...(organizationPermissionsReady && org.canViewAudit
-                      ? [
-                          {
-                            id: 'organization-audit' as const,
-                            label: SETTINGS_SECTIONS['organization-audit'].label,
-                            icon: ListIcon,
-                          },
-                        ]
-                      : []),
-                  ]
-                : []),
-              {
-                id: 'organization-create' as const,
-                label: SETTINGS_SECTIONS['organization-create'].label,
-                icon: PlusIcon,
-              },
-            ],
-          },
-        ]
-      : []),
-  ];
+    { id: 'app', label: 'App', items: settingsNavItems },
+    { id: 'features', label: 'Features', items: [navigationItem('registry', ListIcon)] },
+    { id: 'science', label: 'Science', items: [navigationItem('primer-tm', ThermometerIcon)] },
+    { id: 'organization', label: 'Organization', items: signedIn ? organizationNavItems : [] },
+  ].filter((group) => group.items.length > 0);
   const navigationItems = navigationGroups.flatMap((group) =>
     group.items.map((item) => ({
       ...item,
@@ -1845,10 +1709,6 @@ export function SettingsPanel({
               ) : null}
               <div data-settings-section="ai" className={activeSection === 'ai' ? '' : 'hidden'}>
                 <AISettingsSection
-                  sectionRef={aiRef}
-                  assistantRef={assistantRef}
-                  apiKeysRef={apiKeysRef}
-                  toolAccessRef={toolAccessRef}
                   conversationId={conversationId}
                   focusedHostId={
                     focusTarget === 'api-keys'
@@ -1867,7 +1727,6 @@ export function SettingsPanel({
                   id="integrations"
                   title={SETTINGS_SECTIONS['integrations'].label}
                   testId="settings-section-integrations"
-                  sectionRef={integrationsRef}
                   flushTop
                 >
                   <ComputeIntegrationsSection />
@@ -1877,7 +1736,7 @@ export function SettingsPanel({
                 data-settings-section="workspace"
                 className={activeSection === 'workspace' ? '' : 'hidden'}
               >
-                <WorkspaceSection onChangeWorkspace={onChangeWorkspace} sectionRef={workspaceRef} />
+                <WorkspaceSection onChangeWorkspace={onChangeWorkspace} />
               </div>
               {!isHostedBrowserRuntime() && activeSection === 'file-handling' ? (
                 <div data-settings-section="file-handling">
@@ -1885,7 +1744,6 @@ export function SettingsPanel({
                     id="file-handling"
                     title={SETTINGS_SECTIONS['file-handling'].label}
                     testId="settings-section-file-handling"
-                    sectionRef={fileHandlingRef}
                     flushTop
                   >
                     <FileHandlingSettings />
@@ -1901,7 +1759,6 @@ export function SettingsPanel({
                     id="settings-migrations"
                     title={SETTINGS_SECTIONS['migrations'].label}
                     testId="settings-section-migrations"
-                    sectionRef={migrationsRef}
                     flushTop
                   >
                     <MigrationSettingsContent view={migrationSettings} />
@@ -1912,7 +1769,7 @@ export function SettingsPanel({
                 data-settings-section="appearance"
                 className={activeSection === 'appearance' ? '' : 'hidden'}
               >
-                <AppearanceSection sectionRef={appearanceRef} />
+                <AppearanceSection />
               </div>
               {!isHostedBrowserRuntime() && activeSection === 'terminal' ? (
                 <div data-settings-section="terminal">
@@ -1923,28 +1780,25 @@ export function SettingsPanel({
                 data-settings-section="editor"
                 className={activeSection === 'editor' ? '' : 'hidden'}
               >
-                <EditorSection sectionRef={editorRef} />
+                <EditorSection />
               </div>
               <div
                 data-settings-section="primer-tm"
                 className={activeSection === 'primer-tm' ? '' : 'hidden'}
               >
-                <PrimerTmSettingsSection sectionRef={primerTmRef} />
+                <PrimerTmSettingsSection />
               </div>
               <div
                 data-settings-section="shortcuts"
                 className={activeSection === 'shortcuts' ? '' : 'hidden'}
               >
-                <KeyboardShortcutsSection sectionRef={shortcutsRef} />
+                <KeyboardShortcutsSection />
               </div>
               <div
                 data-settings-section="about"
                 className={activeSection === 'about' ? '' : 'hidden'}
               >
-                <AboutSettingsSection
-                  onOpenReleaseNotes={onOpenReleaseNotes}
-                  sectionRef={aboutRef}
-                />
+                <AboutSettingsSection onOpenReleaseNotes={onOpenReleaseNotes} />
               </div>
               {activeSection === 'registry' ? (
                 <div data-settings-section="registry">

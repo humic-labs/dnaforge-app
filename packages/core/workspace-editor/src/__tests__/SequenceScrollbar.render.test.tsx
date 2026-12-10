@@ -40,17 +40,7 @@ class ImmediateResizeObserver {
       [
         {
           target,
-          contentRect: {
-            x: 0,
-            y: 0,
-            width: 24,
-            height: MINIMAP_HEIGHT,
-            top: 0,
-            left: 0,
-            right: 24,
-            bottom: MINIMAP_HEIGHT,
-            toJSON: () => ({}),
-          },
+          contentRect: new DOMRect(0, 0, 24, MINIMAP_HEIGHT),
           borderBoxSize: [],
           contentBoxSize: [],
           devicePixelContentBoxSize: [],

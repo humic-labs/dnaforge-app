@@ -174,20 +174,10 @@ export async function materializeManifestBlobBundle(input: {
         const response = await input.downloadFile(file);
         if (!response.body) throw new Error(`Manifest file download was empty for ${file.path}.`);
         const body = response.body;
-        const chunks = async function* (): AsyncGenerator<Uint8Array> {
-          const reader = body.getReader();
-          try {
-            for (;;) {
-              const next = await reader.read();
-              if (next.done) return;
-              yield next.value;
-            }
-          } finally {
-            reader.releaseLock();
-          }
-        };
         try {
-          await receiveWorkspaceSyncBlob(chunks(), identity, { signal: input.signal });
+          await receiveWorkspaceSyncBlob(body.values({ preventCancel: true }), identity, {
+            signal: input.signal,
+          });
         } finally {
           await body.cancel().catch(() => undefined);
         }

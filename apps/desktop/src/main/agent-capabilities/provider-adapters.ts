@@ -7,7 +7,8 @@ import type { AgentCapabilityStages } from '../../shared/agent-capability-contro
 import type { AgentCapabilityProviderAdapter, NativeAgentCapabilityDescriptor } from './service';
 import { detectClaudeCode, detectCodex } from '../agent-sdk/detect';
 import { getCliVersion } from '../agent-sdk/probe';
-import { claudeCliEnv } from '../agent-sdk/subprocess-env';
+import { claudeCliEnv, claudeSystemStoreEnv } from '../agent-sdk/subprocess-env';
+import { ensureClaudeCredentialStore } from '../agent-sdk/claude-credential-store';
 import { launchLocalCodexAppServer } from '../agent-sdk/local-codex-app-server';
 import {
   listClaudePluginCatalog,
@@ -360,6 +361,7 @@ async function discoverClaudeCatalog(input: { binaryPath: string; cwd: string })
   account: unknown;
   memoryFiles: unknown;
 }> {
+  await ensureClaudeCredentialStore(input.binaryPath, claudeSystemStoreEnv());
   const sdk = await import('@anthropic-ai/claude-agent-sdk');
   const inputController = new AbortController();
   async function* idleInput() {

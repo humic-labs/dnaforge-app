@@ -17,6 +17,8 @@ import {
   internalOperatorEmailDigest,
   resolveWebTelemetryActor,
   sanitizeAnalyticsUrl,
+  sanitizePersonSet,
+  sanitizePostHogSdkEvent,
   sanitizeSdkEvent,
   type AnalyticsIdentityContext,
 } from './index';
@@ -50,6 +52,43 @@ describe('internal operator classification', () => {
     }
     expect(classifyInternalOperator('operator_a')).toBe('operator_a');
     expect(classifyInternalOperator('user@example.com')).toBeUndefined();
+  });
+
+  it('supports caller-supplied operator sets for classification and person-set sanitization', () => {
+    const allowed = new Set<'alpha' | 'beta'>(['alpha', 'beta']);
+    const digests = new Map<string, 'alpha' | 'beta'>([
+      [internalOperatorEmailDigest('alpha@example.com'), 'alpha'],
+    ]);
+    expect(classifyInternalOperatorWithDigests('ALPHA@Example.com', digests, allowed)).toBe(
+      'alpha'
+    );
+    expect(classifyInternalOperatorWithDigests('beta', digests, allowed)).toBe('beta');
+    expect(classifyInternalOperatorWithDigests('operator_a', digests, allowed)).toBeUndefined();
+    expect(
+      sanitizePersonSet({ email: 'alpha@example.com', internal_operator: 'alpha' }, allowed)
+    ).toEqual({
+      email: 'alpha@example.com',
+      internal_operator: 'alpha',
+    });
+    expect(sanitizePersonSet({ internal_operator: 'operator_a' }, allowed)).toBeUndefined();
+    expect(
+      sanitizePostHogSdkEvent(
+        {
+          event: '$identify',
+          properties: {
+            distinct_id: '018f3fd0-0000-7000-8000-000000000021',
+            $anon_distinct_id: '018f3fd0-0000-7000-8000-000000000020',
+          },
+          $set: { internal_operator: 'beta' },
+        },
+        'web',
+        'unknown',
+        {},
+        undefined,
+        {},
+        allowed
+      )?.$set
+    ).toEqual({ internal_operator: 'beta' });
   });
 });
 

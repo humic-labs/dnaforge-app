@@ -7,6 +7,11 @@ import { TextDecoder } from 'node:util';
 
 import type Database from 'better-sqlite3';
 import {
+  selectEligibleSyncWorkspace,
+  type WorkspaceSyncEligibilityErrorCode,
+  type WorkspaceSyncRow,
+} from './workspace-sync/eligibility';
+import {
   scientificCloudVersionHashInput,
   type ScientificCloudHistoryV1,
 } from '@waypoint/scientific-objects';
@@ -23,7 +28,6 @@ import {
 } from '@waypoint/workspace-revisions';
 import { SEQUENCE_PACKAGE_ADMISSION_MAX_MARKER_BYTES } from '@waypoint/share-bundle/sequence-package-admission';
 import {
-  classifyValidatedNotebookAssetPath,
   classifyNotebookPackageMemberPath,
   classifyShareFileForNewBundle,
   workspaceSyncResourceMediaType,
@@ -81,8 +85,9 @@ import {
   type ValidatedLegacyNotebookSyncFile,
   type ValidatedNotebookSyncMember,
   type ValidatedNotebookSyncPackage,
+  NotebookSyncPaths,
+  planNotebookSyncMembers,
 } from './notebook-sync-package';
-import { prepareWorkspaceSyncProjection } from './workspace-sync-projection';
 import { withActiveFilesystemWork } from './active-filesystem-work';
 import {
   assertScientificCloudTransferSupported,
@@ -109,10 +114,7 @@ import {
 } from './workspace-sync-paths';
 
 export type WorkspaceSyncSnapshotErrorCode =
-  | 'WORKSPACE_NOT_FOUND'
-  | 'WORKSPACE_NOT_MANAGED'
-  | 'WORKSPACE_ARCHIVED'
-  | 'WORKSPACE_TRASHED'
+  | WorkspaceSyncEligibilityErrorCode
   | 'NO_INCLUDED_FILES'
   | 'INVALID_TEXT_ENCODING'
   | 'INVALID_BUNDLE'
@@ -188,15 +190,6 @@ export interface WorkspaceSyncUploadCapture {
 
 export type WorkspaceSyncUploadSnapshot = WorkspaceSyncSnapshot | WorkspaceSyncUploadCapture;
 
-interface WorkspaceRow {
-  id: number;
-  name: string;
-  path: string;
-  repo_uuid: string | null;
-  archived_at: number | null;
-  trashed_at: number | null;
-}
-
 interface CollectState {
   membership: WorkspaceSyncMembership;
   excludedFiles: WorkspaceSyncExcludedFile[];
@@ -207,8 +200,7 @@ interface CollectState {
   excludedSummary: BundleExcludedSummary;
   includedBytes: number;
   handledAbsolutePaths: Set<string>;
-  notebookPackageRootsById: Map<string, string>;
-  notebookPackageRoots: Set<string>;
+  notebookPaths: NotebookSyncPaths;
   sequencePackageRootsById: Map<string, string>;
   packageQuotaError?: WorkspaceSyncSnapshotError;
 }
@@ -548,10 +540,7 @@ export async function buildWorkspaceSyncRecoveryCapture(
       includedFileCount: files.length,
       includedBytes,
       excludedSummary,
-      statusExcludedSummary: {
-        ...toWorkspaceSyncStatusExcludedSummary(excludedSummary),
-        ignoredCount: excludedFiles.filter((file) => file.reason === 'project-ignore').length,
-      },
+      statusExcludedSummary: toWorkspaceSyncStatusExcludedSummary(excludedSummary, excludedFiles),
       excludedFiles,
       selection,
       recoveryOnly: { reason: 'invalid-package', missingPaths: missing.slice(0, 2000) },
@@ -636,7 +625,7 @@ async function admitScientificCurrentFiles(
 async function buildWorkspaceSyncUploadCaptureLocked(
   db: Database.Database,
   input: BuildWorkspaceSyncSnapshotInput,
-  workspace: WorkspaceRow
+  workspace: WorkspaceSyncRow
 ): Promise<WorkspaceSyncUploadCapture> {
   const prepared = await prepareWorkspaceSyncUploadCaptureFiles(db, input, workspace);
   return hashWorkspaceSyncUploadCaptureFiles(input, workspace, prepared);
@@ -645,7 +634,7 @@ async function buildWorkspaceSyncUploadCaptureLocked(
 async function prepareWorkspaceSyncUploadCaptureFiles(
   db: Database.Database,
   input: BuildWorkspaceSyncSnapshotInput,
-  workspace: WorkspaceRow,
+  workspace: WorkspaceSyncRow,
   directory?: string
 ) {
   assertScientificCloudTransferSupported(db, workspace.id, input.scientificHistoryFormat);
@@ -671,12 +660,10 @@ async function prepareWorkspaceSyncUploadCaptureFiles(
     );
   }
   if (state.packageQuotaError) throw state.packageQuotaError;
-  const collectedFiles = [...state.files, ...state.manifestResources].sort((a, b) =>
-    a.relativePath.localeCompare(b.relativePath)
-  );
-  assertWorkspaceSyncSelectionActive(
-    describeWorkspaceSyncSelection(state.membership, collectedFiles)
-  );
+  const collectedFiles = [...state.files, ...state.manifestResources];
+  const selection = describeWorkspaceSyncSelection(state.membership, collectedFiles);
+  assertWorkspaceSyncSelectionActive(selection);
+  collectedFiles.sort((a, b) => a.relativePath.localeCompare(b.relativePath));
   if (collectedFiles.length === 0) {
     throw new WorkspaceSyncSnapshotError(
       'NO_INCLUDED_FILES',
@@ -696,16 +683,17 @@ async function prepareWorkspaceSyncUploadCaptureFiles(
       state.sourceFilePaths.set(file.relativePath, pinned);
     }
   }
-  return { state, collectedFiles, scientific };
+  return { state, collectedFiles, scientific, selection };
 }
 
 async function hashWorkspaceSyncUploadCaptureFiles(
   input: BuildWorkspaceSyncSnapshotInput,
-  workspace: WorkspaceRow,
+  workspace: WorkspaceSyncRow,
   {
     state,
     collectedFiles,
     scientific,
+    selection,
   }: Awaited<ReturnType<typeof prepareWorkspaceSyncUploadCaptureFiles>>
 ): Promise<WorkspaceSyncUploadCapture> {
   const manifestFiles = [] as WorkspaceSyncManifestV1['files'];
@@ -762,15 +750,12 @@ async function hashWorkspaceSyncUploadCaptureFiles(
     includedFileCount: manifest.files.length,
     includedBytes: manifest.files.reduce((total, file) => total + file.sizeBytes, 0),
     excludedSummary: state.excludedSummary,
-    statusExcludedSummary: {
-      ...toWorkspaceSyncStatusExcludedSummary(state.excludedSummary),
-      ignoredCount: state.excludedFiles.filter((file) => file.reason === 'project-ignore').length,
-    },
+    statusExcludedSummary: toWorkspaceSyncStatusExcludedSummary(
+      state.excludedSummary,
+      state.excludedFiles
+    ),
     excludedFiles: state.excludedFiles,
-    selection: describeWorkspaceSyncSelection(state.membership, [
-      ...state.files,
-      ...state.manifestResources,
-    ]),
+    selection,
     ...(scientific
       ? {
           scientificHistory: scientific.descriptor,
@@ -785,7 +770,7 @@ async function hashWorkspaceSyncUploadCaptureFiles(
 async function buildWorkspaceSyncSnapshotLocked(
   db: Database.Database,
   input: BuildWorkspaceSyncSnapshotInput,
-  workspace: WorkspaceRow
+  workspace: WorkspaceSyncRow
 ): Promise<WorkspaceSyncSnapshot> {
   assertScientificCloudTransferSupported(db, workspace.id);
   const { state, limits } = await collectSyncWorkspace(
@@ -805,17 +790,18 @@ async function buildWorkspaceSyncSnapshotLocked(
   }
   if (state.packageQuotaError) throw state.packageQuotaError;
 
-  assertWorkspaceSyncSelectionActive(
-    describeWorkspaceSyncSelection(state.membership, [...state.files, ...state.manifestResources])
-  );
+  state.files.sort((a, b) => a.relativePath.localeCompare(b.relativePath));
+  const selection = describeWorkspaceSyncSelection(state.membership, [
+    ...state.files,
+    ...state.manifestResources,
+  ]);
+  assertWorkspaceSyncSelectionActive(selection);
   if (state.files.length === 0) {
     throw new WorkspaceSyncSnapshotError(
       'NO_INCLUDED_FILES',
       `No syncable DNAForge design files were found in workspace ${input.workspaceUuid}`
     );
   }
-
-  state.files.sort((a, b) => a.relativePath.localeCompare(b.relativePath));
 
   const bundle: WorkspaceSyncBundleV2 | WorkspaceSyncBundleV3 = {
     schemaVersion: input.directStorage ? 3 : 2,
@@ -865,15 +851,12 @@ async function buildWorkspaceSyncSnapshotLocked(
     includedFileCount: state.files.length,
     includedBytes: state.includedBytes,
     excludedSummary: state.excludedSummary,
-    statusExcludedSummary: {
-      ...toWorkspaceSyncStatusExcludedSummary(state.excludedSummary),
-      ignoredCount: state.excludedFiles.filter((file) => file.reason === 'project-ignore').length,
-    },
+    statusExcludedSummary: toWorkspaceSyncStatusExcludedSummary(
+      state.excludedSummary,
+      state.excludedFiles
+    ),
     excludedFiles: state.excludedFiles,
-    selection: describeWorkspaceSyncSelection(state.membership, [
-      ...state.files,
-      ...state.manifestResources,
-    ]),
+    selection,
   };
 }
 
@@ -1030,7 +1013,7 @@ async function collectWorkspaceSyncUploadPreview(
     storagePolicy?: WorkspaceSyncStoragePolicy;
     scientificHistoryFormat?: 1;
   },
-  workspace: WorkspaceRow
+  workspace: WorkspaceSyncRow
 ): Promise<WorkspaceSyncUploadPreview> {
   const { state, limits } = await collectSyncWorkspace(db, workspace, input, 'preview');
   if (input.scientificHistoryFormat === 1 && hasRetainedScientificAuthority(db, workspace.id)) {
@@ -1057,10 +1040,10 @@ async function collectWorkspaceSyncUploadPreview(
     includedFileCount: collectedFiles.length,
     includedBytes: state.includedBytes,
     excludedSummary: state.excludedSummary,
-    statusExcludedSummary: {
-      ...toWorkspaceSyncStatusExcludedSummary(state.excludedSummary),
-      ignoredCount: state.excludedFiles.filter((file) => file.reason === 'project-ignore').length,
-    },
+    statusExcludedSummary: toWorkspaceSyncStatusExcludedSummary(
+      state.excludedSummary,
+      state.excludedFiles
+    ),
     excludedFiles: state.excludedFiles,
     selection: describeWorkspaceSyncSelection(state.membership, [
       ...state.files,
@@ -1070,46 +1053,19 @@ async function collectWorkspaceSyncUploadPreview(
   };
 }
 
-function selectManagedWorkspace(db: Database.Database, workspaceUuid: string): WorkspaceRow {
-  const workspace = db
-    .prepare(
-      `SELECT id, name, path, repo_uuid, archived_at, trashed_at
-       FROM workspaces
-       WHERE repo_uuid = ?
-       LIMIT 1`
-    )
-    .get(workspaceUuid) as WorkspaceRow | undefined;
-
-  if (!workspace) {
-    throw new WorkspaceSyncSnapshotError(
-      'WORKSPACE_NOT_FOUND',
-      `Managed workspace not found for repo_uuid ${workspaceUuid}`
-    );
-  }
-  if (!workspace.repo_uuid) {
-    throw new WorkspaceSyncSnapshotError(
-      'WORKSPACE_NOT_MANAGED',
-      `Workspace ${workspaceUuid} is not managed`
-    );
-  }
-  if (workspace.archived_at !== null) {
-    throw new WorkspaceSyncSnapshotError(
-      'WORKSPACE_ARCHIVED',
-      `Workspace ${workspaceUuid} is archived and cannot be snapshotted for sync`
-    );
-  }
-  if (workspace.trashed_at !== null) {
-    throw new WorkspaceSyncSnapshotError(
-      'WORKSPACE_TRASHED',
-      `Workspace ${workspaceUuid} is trashed and cannot be snapshotted for sync`
-    );
-  }
-  return workspace;
+function selectManagedWorkspace(db: Database.Database, workspaceUuid: string): WorkspaceSyncRow {
+  return selectEligibleSyncWorkspace(
+    db,
+    workspaceUuid,
+    ['name', 'path'],
+    'be snapshotted for sync',
+    WorkspaceSyncSnapshotError
+  );
 }
 
 async function collectSyncWorkspace(
   db: Database.Database,
-  workspace: WorkspaceRow,
+  workspace: WorkspaceSyncRow,
   input: Pick<
     BuildWorkspaceSyncSnapshotInput,
     'workspaceUuid' | 'storagePolicy' | 'prepareProjection' | 'scientificHistoryFormat'
@@ -1129,11 +1085,7 @@ async function collectSyncWorkspace(
   const scientificHistoryFormat =
     mode === 'upload-manifest' || mode === 'preview' ? input.scientificHistoryFormat : undefined;
   if (mode === 'preview' || input.prepareProjection !== false) {
-    prepareWorkspaceSyncProjection(db, {
-      workspaceId: workspace.id,
-      workspaceRoot: workspace.path,
-      scientificHistoryFormat,
-    });
+    assertScientificCloudTransferSupported(db, workspace.id, scientificHistoryFormat);
   }
 
   const state: CollectState = {
@@ -1149,8 +1101,9 @@ async function collectSyncWorkspace(
     unsupportedLeafPaths: scientificHistoryFormat === 1 ? new Map() : undefined,
     includedBytes: 0,
     handledAbsolutePaths: new Set(),
-    notebookPackageRootsById: new Map(),
-    notebookPackageRoots: new Set(),
+    notebookPaths: new NotebookSyncPaths(
+      (message) => new WorkspaceSyncSnapshotError('INVALID_BUNDLE', message)
+    ),
     sequencePackageRootsById: new Map(),
   };
   await collectWorkspaceFiles(workspace.path, workspace.path, state, limits, mode);
@@ -1619,25 +1572,7 @@ function admitNotebookPackageRoot(
   if (!packageRootRelative || !isSafeRelativePath(packageRootRelative)) {
     throw new WorkspaceSyncSnapshotError('INVALID_BUNDLE', 'Notebook package root is unsafe');
   }
-  const nestedRoot = [...state.notebookPackageRoots].find(
-    (root) =>
-      packageRootRelative.startsWith(`${root}/`) || root.startsWith(`${packageRootRelative}/`)
-  );
-  if (nestedRoot) {
-    throw new WorkspaceSyncSnapshotError(
-      'INVALID_BUNDLE',
-      `Workspace contains nested notebook packages: ${nestedRoot}, ${packageRootRelative}`
-    );
-  }
-  state.notebookPackageRoots.add(packageRootRelative);
-  const existingPackageRoot = state.notebookPackageRootsById.get(notebookPackage.notebookId);
-  if (existingPackageRoot && existingPackageRoot !== packageRootRelative) {
-    throw new WorkspaceSyncSnapshotError(
-      'INVALID_BUNDLE',
-      `Workspace contains duplicate notebook id ${notebookPackage.notebookId}: ${existingPackageRoot}, ${packageRootRelative}`
-    );
-  }
-  state.notebookPackageRootsById.set(notebookPackage.notebookId, packageRootRelative);
+  state.notebookPaths.registerPackage(notebookPackage.notebookId, packageRootRelative);
   return packageRootRelative;
 }
 
@@ -1650,52 +1585,24 @@ async function collectNotebookPackage(
 ): Promise<void> {
   const packageRootRelative = admitNotebookPackageRoot(rootPath, notebookPackage, state);
 
-  const admitted: Array<{
-    member: ValidatedNotebookSyncMember;
-    relativePath: string;
-    kind: WorkspaceSyncFile['kind'];
-    contentType: string;
-    sizeBytes: number;
-  }> = [];
-  let stagedBytes = 0;
-  const handled = new Set(notebookPackage.members.map((member) => member.absolutePath));
-  for (const member of notebookPackage.members) {
-    const relativePath = normalizeRelativePath(relative(rootPath, member.absolutePath));
-    if (!relativePath || !isSafeRelativePath(relativePath)) {
-      throw new WorkspaceSyncSnapshotError('INVALID_BUNDLE', 'Notebook member path is unsafe');
-    }
-    const sizeBytes = member.sizeBytes;
-    const classification = member.packageAsset
-      ? classifyValidatedNotebookAssetPath(relativePath, packageRootRelative, sizeBytes, limits)
-      : {
-          action: 'include' as const,
-          kind: 'notebook' as const,
-          contentType: relativePath.endsWith('.md') ? 'text/markdown' : 'application/json',
-        };
-    if (classification.action === 'exclude') {
-      addExcluded(state.excludedSummary, classification.reason, sizeBytes);
-      state.excludedFiles.push({ relativePath, sizeBytes, reason: classification.reason });
-      continue;
-    }
-    if (sizeBytes > limits.maxFileBytes) {
-      for (const path of handled) state.handledAbsolutePaths.add(path);
-      addExcluded(state.excludedSummary, 'file-too-large', sizeBytes);
-      state.excludedFiles.push({ relativePath, sizeBytes, reason: 'file-too-large' });
-      return;
-    }
-
-    admitted.push({
-      member,
-      relativePath,
-      kind: classification.kind,
-      contentType: classification.contentType,
-      sizeBytes,
-    });
-    stagedBytes += sizeBytes;
+  const { admitted, excluded, stagedBytes, oversized } = planNotebookSyncMembers(
+    notebookPackage,
+    packageRootRelative,
+    (path) => normalizeRelativePath(relative(rootPath, path)),
+    limits,
+    () => new WorkspaceSyncSnapshotError('INVALID_BUNDLE', 'Notebook member path is unsafe')
+  );
+  for (const { relativePath, reason, sizeBytes } of excluded) {
+    addExcluded(state.excludedSummary, reason, sizeBytes);
+    state.excludedFiles.push({ relativePath, sizeBytes, reason });
   }
-
+  for (const member of notebookPackage.members) state.handledAbsolutePaths.add(member.absolutePath);
+  if (oversized) {
+    addExcluded(state.excludedSummary, 'file-too-large', oversized.sizeBytes);
+    state.excludedFiles.push({ ...oversized, reason: 'file-too-large' });
+    return;
+  }
   for (const file of admitted) state.membership.requiredPaths.add(file.relativePath);
-  for (const path of handled) state.handledAbsolutePaths.add(path);
   if (
     state.files.length + state.manifestResources.length + admitted.length > limits.maxFiles ||
     state.includedBytes + stagedBytes > limits.maxBundleBytes
@@ -1786,30 +1693,6 @@ async function loadLegacyNotebookForSnapshot(
       `Legacy notebook is not restorable and was not snapshotted: ${relativePath}: ${error instanceof Error ? error.message : String(error)}`
     );
   }
-}
-
-function rejectNestedOrDuplicateLegacyNotebook(
-  state: CollectState,
-  relativePath: string,
-  legacyNotebook: ValidatedLegacyNotebookSyncFile
-): void {
-  const containingPackageRoot = [...state.notebookPackageRoots].find((root) =>
-    relativePath.startsWith(`${root}/`)
-  );
-  if (containingPackageRoot) {
-    throw new WorkspaceSyncSnapshotError(
-      'INVALID_BUNDLE',
-      `Workspace contains a notebook authority nested inside ${containingPackageRoot}: ${relativePath}`
-    );
-  }
-  const existingPath = state.notebookPackageRootsById.get(legacyNotebook.notebookId);
-  if (existingPath && existingPath !== relativePath) {
-    throw new WorkspaceSyncSnapshotError(
-      'INVALID_BUNDLE',
-      `Workspace contains duplicate notebook id ${legacyNotebook.notebookId}: ${existingPath}, ${relativePath}`
-    );
-  }
-  state.notebookPackageRootsById.set(legacyNotebook.notebookId, relativePath);
 }
 
 async function collectWorkspaceFile(
@@ -1936,7 +1819,7 @@ async function collectWorkspaceFile(
     return false;
   }
   if (legacyNotebook) {
-    rejectNestedOrDuplicateLegacyNotebook(state, relativePath, legacyNotebook);
+    state.notebookPaths.registerLegacyFile(legacyNotebook.notebookId, relativePath);
   }
   if (
     state.files.length + state.manifestResources.length >= limits.maxFiles ||

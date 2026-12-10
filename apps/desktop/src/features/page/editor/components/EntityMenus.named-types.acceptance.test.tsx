@@ -1,5 +1,5 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { beforeEach, expect, it, vi } from 'vitest';
 
 const native = vi.hoisted(() => ({ search: vi.fn(), resolve: vi.fn(), types: vi.fn() }));
 vi.mock('../../../../platform', () => ({ platform: () => ({ entityDiscovery: native }) }));
@@ -69,7 +69,6 @@ beforeEach(() => {
   useEntityViewHistory.setState({ views: [] });
   Element.prototype.scrollIntoView = vi.fn();
 });
-afterEach(cleanup);
 
 it('browses actual native types once and keeps the primer role out of the type list', async () => {
   const onBrowse = vi.fn();

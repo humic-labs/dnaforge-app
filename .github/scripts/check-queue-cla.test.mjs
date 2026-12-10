@@ -334,34 +334,21 @@ test('development discovery reads all authenticated queue pages for the exact ev
   );
 });
 
-test('main queue entries bind the original pull request to main', async (t) => {
+test('retired main queue ref is refused', async (t) => {
   const f = fixture(t);
   f.git('switch', '-c', 'feature');
   const topic = f.commit('signed');
   const squash = f.squash(f.base, topic);
-  const entry = f.entry(squash, f.base, topic);
-  entry.pullRequest.baseRefName = 'main';
   const group = {
     ...event,
     merge_group: { base_ref: 'refs/heads/main', base_sha: f.base, head_sha: squash },
   };
-  const entries = await readContributionQueue(
-    group,
-    f.base,
-    squash,
-    async ({ query, variables }) => {
-      assert.equal(variables.branch, 'main');
-      assert.match(query, /mergeQueue\(branch:\$branch\)/u);
-      return response([entry]);
-    }
+  await assert.rejects(
+    readContributionQueue(group, f.base, squash, async () => {
+      throw new Error('should not query retired main merge queue');
+    }),
+    /Unknown contribution queue/u
   );
-  const options = { cwd: f.cwd, entries, branch: 'main' };
-  assert.deepEqual(
-    queueContributionCommits(f.base, squash, options).map((c) => c.sha),
-    [topic]
-  );
-  entry.pullRequest.baseRefName = 'dev';
-  assert.throws(() => queueContributionCommits(f.base, squash, options), /does not target main/u);
 });
 
 test('development discovery fails closed on API errors, wrong repositories and incomplete pagination', async (t) => {

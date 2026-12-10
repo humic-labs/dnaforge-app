@@ -9,18 +9,15 @@ import {
 } from './notebook-document-client';
 import { notifyNotebookDocumentEviction } from './notebook-document-projection';
 import { captureNotebookDocumentUpdate, resetNotebookWorkflowForTests } from './notebook-workflow';
-import {
-  NativeNotebookWorkingCopyOwner,
-  type NativeNotebookOptions,
-  type NativeNotebookSource,
-} from '../../main/notebook-document-owner';
+import type { NativeNotebookWorkingCopyOwner } from '../../main/notebook-document-owner';
+import { createNotebookPackageFixture } from '../../main/__tests__/notebook-package-fixture';
+import { readFile, writeFile } from 'node:fs/promises';
+import { notebookPackagePaths } from '../../db/notebook-package';
 import { NotebookDocumentModel } from '../../shared/notebook-model/document';
 import { getNotebookBaseExtensions } from '../../shared/notebook-model/extensions/notebook-model-extensions';
 import { NotebookMentionNode } from '../../shared/notebook-model/extensions/notebook-mention-model';
 import { NotebookEmbedNode } from '../../shared/notebook-model/extensions/notebook-embed-model';
 import { canonicalNotebookJson } from '../../db/notebook-markdown-codec';
-import { contentFingerprint } from '../../shared/content-fingerprint';
-import { NativeDocumentCommandError } from '../../shared/native-document-error';
 import { __resetTelemetryCorrelationForTests } from '../../lib/telemetry-correlation';
 import type { NativeNotebookRequest } from '../../shared/notebook-document';
 import type { NotebookPublicationState } from '../../shared/notebook-publication';
@@ -56,20 +53,7 @@ vi.mock('../../platform', () => ({
 }));
 vi.mock('./store', () => ({ usePageStore: { getState: () => ({ pages: {} }) } }));
 
-const ROOT = '/registered';
 const PAGE = 'notebook';
-
-function makeSource(content: JSONContent): NativeNotebookSource {
-  return {
-    content: structuredClone(content),
-    title: 'Notebook',
-    fingerprint: contentFingerprint(canonicalNotebookJson(content)),
-    metadataRaw: '{}',
-    preservedPreamble: '',
-    preservedTitleProjection: { kind: 'missing-heading', source: '', lineEnding: '\n' },
-    sourceShape: 'v2-package',
-  };
-}
 
 function paragraph(text: string): JSONContent {
   return new NotebookDocumentModel(
@@ -107,76 +91,29 @@ afterEach(async () => {
 });
 
 it('reports the commit of a Save made after a refused Save and Keep my edits', async () => {
-  let disk = makeSource(paragraph('Original note.'));
-  const options: NativeNotebookOptions = {
-    resolve: async () => ({
-      documentId: PAGE,
-      path: ROOT + '/Notebook',
-      workspaceRoot: ROOT,
-      readOnly: false,
-      assertCurrent() {},
-    }),
-    load: async () => disk,
-    publish: async (_scope, source, value) => {
-      if (source.fingerprint !== disk.fingerprint)
-        throw new NativeDocumentCommandError(
-          'NOTEBOOK_EXTERNAL_CONFLICT',
-          'The notebook changed outside DNAForge.',
-          false
-        );
-      disk = makeSource(value);
-      return { source: disk };
-    },
-    loadRecord: async () => undefined,
-    storeRecord: async () => {},
-    retainedDirty: async () => [],
-    normalizePath: (path) => path,
-    prepareInsertion: async () => {
-      throw new Error('Unused source insertion.');
-    },
-    search: async () => [],
-    list: async () => [],
-    create: async () => {
-      throw new Error('Unused notebook creation.');
-    },
-  };
-  owner = new NativeNotebookWorkingCopyOwner(options);
-  const nativeOwner = owner;
-  state.execute.mockImplementation((request: NativeNotebookRequest) =>
-    nativeOwner.execute(request)
-  );
-  const client = new NativeNotebookDocumentClient(PAGE);
-  await client.initialize();
-  const authored = new Editor({
-    extensions: [...getNotebookBaseExtensions(), NotebookMentionNode, NotebookEmbedNode],
-    content: client.snapshot!.copy.content,
-    onUpdate: ({ transaction, editor: current }) => {
-      const content = current.getJSON();
-      captureNotebookDocumentUpdate({
-        owner: current,
-        pageId: PAGE,
-        workspaceRoot: ROOT,
-        transaction,
-        content,
-      });
-      client.capture(transaction, content);
-    },
-  });
-  editor = authored;
-  client.attach(authored);
+  const { authored, client, disk, path } = await authoredNotebook();
   authored.commands.insertContentAt(authored.state.doc.content.size - 1, ' LOCAL EDIT');
   await client.flush();
 
-  disk = makeSource(paragraph('External note.'));
+  const markdown = notebookPackagePaths(path).markdownPath;
+  await writeFile(
+    markdown,
+    (await readFile(markdown, 'utf8')).replace('Original note.', 'External note.')
+  );
   expect(await client.save()).toBe(false);
   const refusals = commits('notebook_save_conflict');
   expect(refusals).toHaveLength(1);
   expect(commits('notebook_committed')).toEqual([]);
 
-  await client.command({ kind: 'keep-local', expectedCanonicalFingerprint: disk.fingerprint });
+  await client.command({
+    kind: 'keep-local',
+    expectedCanonicalFingerprint: (await disk()).fingerprint,
+  });
   expect(await client.save()).toBe(true);
 
-  expect(canonicalNotebookJson(disk.content)).toBe(canonicalNotebookJson(authored.getJSON()));
+  expect(canonicalNotebookJson((await disk()).content)).toBe(
+    canonicalNotebookJson(authored.getJSON())
+  );
   const saved = commits('notebook_committed');
   expect(saved).toHaveLength(1);
   expect(saved[0].properties).toMatchObject({
@@ -194,48 +131,25 @@ async function authoredNotebook(
   publicationStatus: NotebookPublicationState['status'] = 'settled',
   pooled = false
 ) {
-  let disk = makeSource(paragraph('Original note.'));
+  const storage = await createNotebookPackageFixture(PAGE, 'Notebook', paragraph('Original note.'));
   let status = publicationStatus;
   let beforeNextPublication: (() => Promise<void>) | null = null;
-  owner = new NativeNotebookWorkingCopyOwner({
-    resolve: async () => ({
-      documentId: PAGE,
-      path: ROOT + '/Notebook',
-      workspaceRoot: ROOT,
-      readOnly: false,
-      assertCurrent() {},
-    }),
-    load: async () => disk,
-    publish: async (_scope, _source, value) => {
-      if (beforeNextPublication) {
-        const before = beforeNextPublication;
-        beforeNextPublication = null;
-        await before();
-      }
-      disk = makeSource(value);
-      disk.publication =
-        status === 'settled'
-          ? {
-              status,
-              canonicalFingerprint: disk.fingerprint,
-              projectionFingerprint: disk.fingerprint,
-            }
-          : { status, canonicalFingerprint: disk.fingerprint, reason: 'Owned projection refused.' };
-      return { source: disk };
-    },
-    loadRecord: async () => undefined,
-    storeRecord: async () => {},
-    retainedDirty: async () => [],
-    normalizePath: (path) => path,
-    prepareInsertion: async () => {
-      throw new Error('Unused source insertion.');
-    },
-    search: async () => [],
-    list: async () => [],
-    create: async () => {
-      throw new Error('Unused notebook creation.');
-    },
-  });
+  const publish = storage.options.publish;
+  storage.options.publish = async (...args) => {
+    if (beforeNextPublication) {
+      const before = beforeNextPublication;
+      beforeNextPublication = null;
+      await before();
+    }
+    const result = await publish(...args);
+    const canonicalFingerprint = result.source.fingerprint;
+    result.source.publication =
+      status === 'settled'
+        ? { status, canonicalFingerprint, projectionFingerprint: canonicalFingerprint }
+        : { status, canonicalFingerprint, reason: 'Owned projection refused.' };
+    return result;
+  };
+  owner = storage.owner;
   const nativeOwner = owner;
   state.execute.mockImplementation((request: NativeNotebookRequest) =>
     nativeOwner.execute(request)
@@ -252,7 +166,7 @@ async function authoredNotebook(
       captureNotebookDocumentUpdate({
         owner: current,
         pageId: PAGE,
-        workspaceRoot: ROOT,
+        workspaceRoot: storage.root,
         transaction,
         content,
       });
@@ -263,19 +177,14 @@ async function authoredNotebook(
   return {
     client,
     authored: editor,
-    disk: () => disk,
+    disk: storage.load,
+    path: storage.path,
     settle: () => {
       status = 'settled';
     },
     holdNextPublication: () => {
-      let begin!: () => void;
-      let release!: () => void;
-      const started = new Promise<void>((resolve) => {
-        begin = resolve;
-      });
-      const released = new Promise<void>((resolve) => {
-        release = resolve;
-      });
+      const { promise: started, resolve: begin } = Promise.withResolvers<void>();
+      const { promise: released, resolve: release } = Promise.withResolvers<void>();
       beforeNextPublication = async () => {
         begin();
         await released;
@@ -293,7 +202,9 @@ it.each(['pending', 'conflict'] as const)(
     await client.flush();
 
     expect(await client.save()).toBe(false);
-    expect(canonicalNotebookJson(disk().content)).toBe(canonicalNotebookJson(authored.getJSON()));
+    expect(canonicalNotebookJson((await disk()).content)).toBe(
+      canonicalNotebookJson(authored.getJSON())
+    );
     expect(client.snapshot?.publication?.status).toBe(status);
     expect(commits('notebook_committed')).toEqual([]);
     expect(commits('notebook_save_unconfirmed')).toHaveLength(1);
@@ -311,11 +222,11 @@ it('reports the authored commit once after a pending publication settles on Save
   authored.commands.insertContentAt(authored.state.doc.content.size - 1, ' LOCAL EDIT');
   await client.flush();
   expect(await client.save()).toBe(false);
-  const pendingFingerprint = disk().fingerprint;
+  const pendingFingerprint = (await disk()).fingerprint;
   settle();
 
   expect(await client.save()).toBe(true);
-  expect(disk().fingerprint).toBe(pendingFingerprint);
+  expect((await disk()).fingerprint).toBe(pendingFingerprint);
   expect(client.snapshot?.publication?.status).toBe('settled');
   const saved = commits('notebook_committed');
   expect(saved).toHaveLength(1);
@@ -342,7 +253,7 @@ it.each(['undo', 'redo'] as const)(
     authored.commands.insertContentAt(authored.state.doc.content.size - 1, ' LOCAL EDIT');
     await client.flush();
     expect(await client.save()).toBe(true);
-    const edited = canonicalNotebookJson(disk().content);
+    const edited = canonicalNotebookJson((await disk()).content);
     expect(edited).not.toBe(original);
     if (direction === 'redo') {
       expect(client.history('undo')).toBe(true);
@@ -354,8 +265,12 @@ it.each(['undo', 'redo'] as const)(
     expect(client.history(direction)).toBe(true);
     expect(await client.save()).toBe(true);
 
-    expect(canonicalNotebookJson(disk().content)).toBe(direction === 'undo' ? original : edited);
-    expect(canonicalNotebookJson(authored.getJSON())).toBe(canonicalNotebookJson(disk().content));
+    expect(canonicalNotebookJson((await disk()).content)).toBe(
+      direction === 'undo' ? original : edited
+    );
+    expect(canonicalNotebookJson(authored.getJSON())).toBe(
+      canonicalNotebookJson((await disk()).content)
+    );
     const saved = commits('notebook_committed');
     expect(saved).toHaveLength(1);
     expect(saved[0].properties).toMatchObject({
@@ -383,7 +298,9 @@ it('retires a native history Save observation when Discard is requested during p
   held.release();
   await Promise.all([saving, discarding]);
 
-  expect(canonicalNotebookJson(authored.getJSON())).toBe(canonicalNotebookJson(disk().content));
+  expect(canonicalNotebookJson(authored.getJSON())).toBe(
+    canonicalNotebookJson((await disk()).content)
+  );
   expect(commits('notebook_committed')).toEqual([]);
   expect(commits('notebook_discarded')).toHaveLength(1);
   expect(await client.save()).toBe(true);
@@ -406,12 +323,12 @@ it('keeps a native history Save capture separate from later typing during public
   held.release();
 
   expect(await saving).toBe(false);
-  expect(canonicalNotebookJson(disk().content)).toBe(original);
+  expect(canonicalNotebookJson((await disk()).content)).toBe(original);
   expect(canonicalNotebookJson(authored.getJSON())).toBe(later);
   expect(client.dirty).toBe(true);
   expect(commits('notebook_committed')).toHaveLength(1);
   expect(await client.save()).toBe(true);
-  expect(canonicalNotebookJson(disk().content)).toBe(later);
+  expect(canonicalNotebookJson((await disk()).content)).toBe(later);
   const saved = commits('notebook_committed');
   expect(saved).toHaveLength(2);
   expect(saved[0].properties.artifact_correlation_id).not.toBe(
@@ -432,14 +349,8 @@ it('retires an unacknowledged native history Save when Discard is already queued
   await client.flush();
   expect(await client.save()).toBe(true);
   state.events = [];
-  let begin!: () => void;
-  let release!: () => void;
-  const started = new Promise<void>((resolve) => {
-    begin = resolve;
-  });
-  const released = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const { promise: started, resolve: begin } = Promise.withResolvers<void>();
+  const { promise: released, resolve: release } = Promise.withResolvers<void>();
   const execute = state.execute.getMockImplementation()!;
   state.execute.mockImplementation(async (request: NativeNotebookRequest) => {
     if (request.operation.kind === 'undo') {
@@ -456,7 +367,9 @@ it('retires an unacknowledged native history Save when Discard is already queued
   release();
   await Promise.all([saving, discarding]);
 
-  expect(canonicalNotebookJson(authored.getJSON())).toBe(canonicalNotebookJson(disk().content));
+  expect(canonicalNotebookJson(authored.getJSON())).toBe(
+    canonicalNotebookJson((await disk()).content)
+  );
   expect(commits('notebook_committed')).toEqual([]);
   expect(commits('notebook_discarded')).toHaveLength(1);
 });

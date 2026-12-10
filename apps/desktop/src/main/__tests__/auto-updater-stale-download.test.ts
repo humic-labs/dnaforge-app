@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { mockAutoUpdater, updaterEvents } from './updater-provider-fixture';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const state = vi.hoisted(() => ({
-  updaterEvents: new Map<string, (...args: unknown[]) => void>(),
+const state = {
+  updaterEvents,
   nativeUpdaterEvents: new Map<string, () => void>(),
   appEvents: new Map<string, (...args: unknown[]) => void>(),
   idleSeconds: 0,
@@ -13,18 +14,9 @@ const state = vi.hoisted(() => ({
   track: vi.fn(),
   readDirty: vi.fn(),
   dialog: vi.fn().mockResolvedValue('cancel'),
-  autoUpdater: {
-    checkForUpdates: vi.fn().mockResolvedValue(null),
-    quitAndInstall: vi.fn(),
-    setFeedURL: vi.fn(),
-    on: vi.fn(),
-    isUserWithinRollout: vi.fn().mockResolvedValue(true),
-    autoDownload: true,
-    autoInstallOnAppQuit: false,
-  },
-}));
+  autoUpdater: mockAutoUpdater,
+};
 
-vi.mock('electron-updater', () => ({ default: { autoUpdater: state.autoUpdater } }));
 vi.mock('electron', () => ({
   autoUpdater: {
     on: (event: string, listener: () => void) => state.nativeUpdaterEvents.set(event, listener),
@@ -84,11 +76,7 @@ beforeEach(() => {
   state.readDirty.mockReset().mockResolvedValue({ hasDirtyWork: false, details: '' });
   state.autoUpdater.checkForUpdates.mockReset().mockResolvedValue(null);
   state.autoUpdater.isUserWithinRollout = vi.fn().mockResolvedValue(true);
-  state.autoUpdater.on.mockImplementation(
-    (event: string, listener: (...args: unknown[]) => void) => {
-      state.updaterEvents.set(event, listener);
-    }
-  );
+  state.autoUpdater.autoInstallOnAppQuit = false;
 });
 
 afterEach(() => {

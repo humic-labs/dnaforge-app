@@ -3,6 +3,7 @@
  */
 
 import { describe, expect, it, vi } from 'vitest';
+import { testSequenceRecord } from '@waypoint/sequence-utils/test-support';
 import type { EditorState } from '../types';
 import {
   editModeAnchor,
@@ -48,14 +49,12 @@ function host(overrides: Partial<SequenceKeyboardHost> = {}): SequenceKeyboardHo
     editorState: editorState(),
     editorDispatch: vi.fn(),
     selection: null,
-    sequence: {
+    sequence: testSequenceRecord({
       id: 'seq',
       name: 'seq',
       sequence: 'ACGTACGTACGT',
-      length: 12,
       circular: true,
-      annotations: [],
-    },
+    }),
     handleSelectionChange: vi.fn(),
     effectiveCharsPerLine: 4,
     handleCommit: vi.fn(),

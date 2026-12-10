@@ -1,4 +1,4 @@
-import { columnIndexToLetter } from '../shared/spreadsheet-column';
+import { tabularGrid, tabularGridRows, type TabularGrid } from '../shared/tabular-grid';
 import { useFileEditorSession } from './use-file-editor-session';
 import { INTERACTION_CLASS } from '@waypoint/ui-components';
 import { useDocumentLifecycle } from '../hooks/use-document-lifecycle';
@@ -9,22 +9,29 @@ import { useCanvasStore } from '../features/canvas/store';
 import { TableGrid } from '../features/page/embeds/table/components/TableGrid';
 import { tableGridProps } from '../features/page/embeds/table/components/table-view-props';
 import { useTableData } from '../features/page/embeds/table/hooks/useTableData';
-import type { Cell, TableData } from '../shared/table-document-types';
 import type { FileDocumentSnapshot } from '../shared/file-document';
 import { getFilename } from '../utils/fileTypes';
 import { resolveFilePathWithFallback } from '../hooks/resolveFilePath';
 import { isMissingFileError } from '../features/canvas/oversize-scan';
 import {
+  padRow,
   parseTabularPreview,
   serializeDelimitedRows,
   type TabularPreview,
-} from './tabularFileParser';
+} from '../shared/tabular-file';
 import {
   delimiterForPath,
   MAX_PREVIEW_ROWS,
   readDelimitedTablePreview,
   readWorkbookPreview,
+  SMALL_INLINE_TABLE_BYTES,
 } from '../features/document-opening/tabular-file-read';
+import type {
+  TabularFileFormat,
+  TabularFileSessionUpdateEvent,
+} from '../shared/ipc/tabular-files.contract';
+import { VirtualizedTabularGrid } from './VirtualizedTabularGrid';
+import { TABULAR_PAGE_SIZE } from './tabular-page-cache';
 import { useInitialLiteralOpenSnapshot } from '../features/document-opening/literal-open-snapshot';
 import {
   beginReadableContentOwner,
@@ -33,15 +40,50 @@ import {
   type ReadableContentOwner,
 } from '../lib/readable-content-telemetry';
 import { fingerprintText, useUnsavedDraftRecovery } from '../lib/unsaved-draft-recovery';
-import { FileDocumentDraft } from '../features/workspace/public/file-document-draft';
+import {
+  FileDocumentDraft,
+  waitForFileDocumentSaves,
+} from '../features/workspace/public/file-document-draft';
 import {
   FileDocumentClient,
   getFileDocumentClient,
 } from '../features/workspace/file-document-client';
 import { isBrowserOnly } from '../utils/environment';
 
-const EMPTY_TABLE_DATA: TableData = { cells: [] };
+const EMPTY_GRID: TabularGrid = {
+  tableData: { cells: [] },
+  firstRowAsHeader: false,
+  headerRowValues: [],
+};
 const TABULAR_TOOLBAR_BUTTON_CLASS = `${INTERACTION_CLASS} h-6 px-2 rounded-[5px] border border-border/60 bg-bg text-[11px] font-medium text-fg-muted leading-none`;
+
+interface StreamingTableState {
+  readonly sessionId: string;
+  readonly format: TabularFileFormat;
+  readonly sizeBytes: number;
+  readonly formatLabel: string;
+  readonly firstRow: readonly string[];
+  readonly initialSourceRows: ReadonlyArray<readonly string[]>;
+  readonly totalSourceRows: number;
+  readonly totalColumns: number;
+  readonly bytesIndexed: number;
+  readonly indexingComplete: boolean;
+  readonly indexError?: string;
+}
+
+interface StreamingSearchState {
+  readonly searchId: string | null;
+  readonly matchCount: number;
+  readonly totalMatchesCapped: boolean;
+  readonly complete: boolean;
+}
+
+const IDLE_STREAMING_SEARCH: StreamingSearchState = {
+  searchId: null,
+  matchCount: 0,
+  totalMatchesCapped: false,
+  complete: true,
+};
 
 type LoadState = (
   | { status: 'loading' }
@@ -54,6 +96,7 @@ type LoadState = (
       previewBytesRead: number;
       snapshotOnly?: boolean;
     }
+  | ({ status: 'streaming' } & StreamingTableState)
   | { status: 'fallback'; reason: string; sizeBytes: number | null; formatLabel: string }
   | { status: 'error'; message: string }
 ) & { readableOwner?: ReadableContentOwner | null };
@@ -74,16 +117,25 @@ export function TabularFileViewerTab({
   const readInitialSnapshot = useInitialLiteralOpenSnapshot(filePath, 'table');
   const [state, setState] = useState<LoadState>({ status: 'loading' });
   const snapshotOnly = state.status === 'ready' && state.snapshotOnly === true;
-  const viewReadOnly = readOnly || snapshotOnly;
+  const isStreaming = state.status === 'streaming';
+  const streamingSessionId = state.status === 'streaming' ? state.sessionId : null;
+  const viewReadOnly = readOnly || snapshotOnly || isStreaming;
   const ignoreNativeUpdates = useRef(false);
+  const isStreamingRef = useRef(false);
+  isStreamingRef.current = isStreaming;
   const [copied, setCopied] = useState(false);
-  const [tableData, setTableData] = useState<TableData>(EMPTY_TABLE_DATA);
+  const [grid, setGrid] = useState(EMPTY_GRID);
+  const { tableData, firstRowAsHeader, headerRowValues } = grid;
   const [baselineText, setBaselineText] = useState('');
-  const [firstRowAsHeader, setFirstRowAsHeader] = useState(false);
-  const [headerRowValues, setHeaderRowValues] = useState<string[]>([]);
   const [dirty, setDirty] = useState(false);
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [isStreamFindOpen, setIsStreamFindOpen] = useState(false);
+  const [streamSearchQuery, setStreamSearchQuery] = useState('');
+  const [streamSearchState, setStreamSearchState] =
+    useState<StreamingSearchState>(IDLE_STREAMING_SEARCH);
+  const streamSearchSeqRef = useRef(0);
+  const activeStreamSearchIdRef = useRef<string | null>(null);
   const document = useMemo(
     () =>
       isBrowserOnly() || (readOnly && Boolean(sourceFileName))
@@ -95,11 +147,13 @@ export function TabularFileViewerTab({
   useEffect(() => {
     if (!(document instanceof FileDocumentClient)) return;
     return document.subscribe(() => {
-      if (ignoreNativeUpdates.current) return;
+      if (ignoreNativeUpdates.current || isStreamingRef.current) return;
       if (document.pendingChanges === 0 && document.snapshot?.tableData) {
-        setTableData(document.snapshot.tableData);
-        setFirstRowAsHeader(Boolean(document.snapshot.firstRowAsHeader));
-        setHeaderRowValues(document.snapshot.headerRowValues ?? []);
+        setGrid({
+          tableData: document.snapshot.tableData,
+          firstRowAsHeader: Boolean(document.snapshot.firstRowAsHeader),
+          headerRowValues: document.snapshot.headerRowValues ?? [],
+        });
       }
       setBaselineText(document.diskContent ?? '');
       setDirty(document.dirty);
@@ -126,22 +180,24 @@ export function TabularFileViewerTab({
     (attrs: Record<string, unknown>) => {
       if (viewReadOnly) return;
       const next = { ...tableData, ...attrs };
-      setTableData(next);
+      const labels =
+        firstRowAsHeader && 'columnLabels' in attrs
+          ? Array.isArray(attrs.columnLabels)
+            ? (attrs.columnLabels as string[])
+            : []
+          : headerRowValues;
+      setGrid({ tableData: next, firstRowAsHeader, headerRowValues: labels });
       if (document instanceof FileDocumentClient)
         document.changeTable(
           {
             ...next,
             columnLabels: firstRowAsHeader
               ? Array.isArray(attrs.columnLabels)
-                ? (attrs.columnLabels as string[])
+                ? labels
                 : headerRowValues
               : undefined,
           },
           firstRowAsHeader
-        );
-      if (firstRowAsHeader && 'columnLabels' in attrs)
-        setHeaderRowValues(
-          Array.isArray(attrs.columnLabels) ? (attrs.columnLabels as string[]) : []
         );
       setDirty(true);
       setSaveState('idle');
@@ -171,32 +227,43 @@ export function TabularFileViewerTab({
     onViewChange:
       document instanceof FileDocumentClient && !snapshotOnly
         ? ({ sort, filters }) => {
-            setTableData((previous) => ({ ...previous, sort: sort ?? undefined, filters }));
+            setGrid((previous) => ({
+              ...previous,
+              tableData: { ...previous.tableData, sort: sort ?? undefined, filters },
+            }));
             document.changeTableView(sort, filters);
           }
         : undefined,
   });
 
+  const readyTruncated = state.status === 'ready' && state.table.truncated;
+
   useLayoutEffect(() => {
-    if (
-      state.status !== 'ready' ||
-      !delimiterInfo.delimiter ||
-      state.table.truncated ||
-      snapshotOnly
-    )
+    if (state.status !== 'ready' || !delimiterInfo.delimiter || readyTruncated || snapshotOnly)
       return;
-    document.change(
-      serializeDelimitedRows(
-        getPhysicalRows({ bodyCells: tableModel.cells, firstRowAsHeader, headerRowValues }),
-        delimiterInfo.delimiter,
-        document.diskContent ?? undefined
-      )
-    );
+    const snapshot = document instanceof FileDocumentClient ? document.snapshot : null;
+    if (
+      !snapshot ||
+      snapshot.type !== (delimiterInfo.delimiter === ',' ? 'csv' : 'tsv') ||
+      snapshot.tableData?.cells !== tableModel.cells ||
+      snapshot.firstRowAsHeader !== firstRowAsHeader ||
+      (firstRowAsHeader && snapshot.headerRowValues !== headerRowValues) ||
+      snapshot.content !== document.content ||
+      snapshot.diskContent !== document.diskContent
+    ) {
+      document.change(
+        serializeDelimitedRows(
+          tabularGridRows(tableModel.cells, firstRowAsHeader ? headerRowValues : undefined),
+          delimiterInfo.delimiter,
+          document.diskContent ?? undefined
+        )
+      );
+    }
     setDirty(document.dirty);
   }, [
     document,
     state.status,
-    state.status === 'ready' && state.table.truncated,
+    readyTruncated,
     delimiterInfo.delimiter,
     firstRowAsHeader,
     headerRowValues,
@@ -207,65 +274,154 @@ export function TabularFileViewerTab({
 
   useEffect(() => {
     let cancelled = false;
+    let activeSessionId: string | null = null;
+    let unsubscribeSessionUpdates: (() => void) | null = null;
     const readableOwner = beginReadableContentOwner({ tabId: canvasTabId, contentKey: filePath });
     ignoreNativeUpdates.current = false;
     setState({ status: 'loading' });
-    setTableData(EMPTY_TABLE_DATA);
+    setGrid(EMPTY_GRID);
     setBaselineText('');
-    setFirstRowAsHeader(false);
-    setHeaderRowValues([]);
     setDirty(false);
     setSaveState('idle');
     setSaveError(null);
+    setIsStreamFindOpen(false);
+    setStreamSearchQuery('');
+    setStreamSearchState(IDLE_STREAMING_SEARCH);
+    activeStreamSearchIdRef.current = null;
     setHistoryEpoch((epoch) => epoch + 1);
+
+    const openStreamingSession = async (
+      resolvedPath: string,
+      format: TabularFileFormat,
+      formatLabel: string
+    ) => {
+      const tabularPort = platform().tabularFiles;
+      if (!tabularPort) return false;
+      const pendingIndexUpdates = new Map<
+        string,
+        Extract<TabularFileSessionUpdateEvent, { kind: 'index' }>
+      >();
+      unsubscribeSessionUpdates?.();
+      unsubscribeSessionUpdates = tabularPort.onSessionUpdated
+        ? tabularPort.onSessionUpdated((event) => {
+            if (cancelled) return;
+            if (activeSessionId === null) {
+              if (event.kind === 'index' && pendingIndexUpdates.size < 16) {
+                pendingIndexUpdates.set(event.sessionId, event);
+              }
+              return;
+            }
+            if (event.sessionId !== activeSessionId) return;
+            if (event.kind === 'index') {
+              setState((current) => {
+                if (current.status !== 'streaming' || current.sessionId !== activeSessionId) {
+                  return current;
+                }
+                return {
+                  ...current,
+                  totalSourceRows: Math.max(current.totalSourceRows, event.totalSourceRows),
+                  totalColumns: Math.max(current.totalColumns, event.totalColumns),
+                  bytesIndexed: Math.max(current.bytesIndexed, event.bytesIndexed),
+                  indexingComplete: current.indexingComplete || event.indexingComplete,
+                  indexError: event.indexError ?? current.indexError,
+                };
+              });
+              setGrid((prev) =>
+                event.totalColumns > prev.headerRowValues.length
+                  ? { ...prev, headerRowValues: padRow(prev.headerRowValues, event.totalColumns) }
+                  : prev
+              );
+              return;
+            }
+            if (event.kind === 'search') {
+              if (activeStreamSearchIdRef.current !== event.searchId) return;
+              setStreamSearchState((current) => {
+                if (current.searchId !== event.searchId) return current;
+                return {
+                  ...current,
+                  matchCount: Math.max(current.matchCount, event.matchCount),
+                  totalMatchesCapped: current.totalMatchesCapped || event.totalMatchesCapped,
+                  complete: current.complete || event.complete,
+                };
+              });
+            }
+          })
+        : null;
+      const opened = await tabularPort.open({
+        path: resolvedPath,
+        format,
+        initialPageSize: TABULAR_PAGE_SIZE + 1,
+      });
+      if (cancelled || !session.isCurrent()) {
+        unsubscribeSessionUpdates?.();
+        unsubscribeSessionUpdates = null;
+        if (opened.ok) {
+          void tabularPort.close(opened.sessionId).catch(() => {});
+        }
+        return true;
+      }
+      if (!opened.ok) {
+        unsubscribeSessionUpdates?.();
+        unsubscribeSessionUpdates = null;
+        setGrid(EMPTY_GRID);
+        setState({
+          status: 'fallback',
+          readableOwner,
+          reason:
+            format === 'workbook'
+              ? `${formatLabel} could not be read: ${opened.error}`
+              : `${formatLabel} could not be parsed as a ${formatLabel} table: ${opened.error}`,
+          sizeBytes: opened.sizeBytes,
+          formatLabel,
+        });
+        return true;
+      }
+      const bufferedIndex = pendingIndexUpdates.get(opened.sessionId);
+      pendingIndexUpdates.clear();
+      const totalSourceRows = bufferedIndex
+        ? Math.max(opened.totalSourceRows, bufferedIndex.totalSourceRows)
+        : opened.totalSourceRows;
+      const totalColumns = bufferedIndex
+        ? Math.max(opened.totalColumns, bufferedIndex.totalColumns)
+        : opened.totalColumns;
+      const bytesIndexed = bufferedIndex
+        ? Math.max(opened.bytesIndexed, bufferedIndex.bytesIndexed)
+        : opened.bytesIndexed;
+      const indexingComplete = opened.indexingComplete || Boolean(bufferedIndex?.indexingComplete);
+      const indexError = bufferedIndex?.indexError ?? opened.indexError;
+      activeSessionId = opened.sessionId;
+      ignoreNativeUpdates.current = true;
+      setGrid({
+        tableData: EMPTY_GRID.tableData,
+        firstRowAsHeader: opened.hasHeader,
+        headerRowValues: padRow([...opened.firstRow], totalColumns),
+      });
+      setBaselineText('');
+      setDirty(false);
+      setState({
+        status: 'streaming',
+        readableOwner,
+        sessionId: opened.sessionId,
+        format: opened.format,
+        sizeBytes: opened.sizeBytes,
+        formatLabel,
+        firstRow: opened.firstRow,
+        initialSourceRows: opened.initialRows,
+        totalSourceRows,
+        totalColumns,
+        bytesIndexed,
+        indexingComplete,
+        indexError,
+      });
+      commitReadableContent(filePath);
+      return true;
+    };
 
     (async () => {
       const formatLabel = delimiterInfo.label;
       try {
         const opening = readInitialSnapshot();
-        if (delimiterInfo.isXlsx) {
-          const resolvedXlsx = resolveFilePathWithFallback(filePath);
-          const preview = await (opening?.format === 'workbook'
-            ? opening.preview
-            : readWorkbookPreview(resolvedXlsx, () => !cancelled));
-          if (!preview || cancelled) return;
-          const { parsed: parsedXlsx, size } = preview;
-          if (!parsedXlsx.ok) {
-            setTableData(EMPTY_TABLE_DATA);
-            setState({
-              status: 'fallback',
-              readableOwner,
-              reason: `${formatLabel} could not be read: ${parsedXlsx.error}`,
-              sizeBytes: size,
-              formatLabel,
-            });
-            return;
-          }
-          const projX = tabularPreviewToGridProjection(parsedXlsx, parsedXlsx.hasHeader);
-          setTableData({
-            cells: rowsToGridCells(projX.bodyRows),
-            rows: projX.bodyRows.length,
-            cols: projX.totalColumns,
-            name: filename,
-          });
-          setFirstRowAsHeader(parsedXlsx.hasHeader);
-          setHeaderRowValues(projX.headerRowValues);
-          setBaselineText('');
-          setDirty(false);
-          setState({
-            status: 'ready',
-            readableOwner,
-            table: parsedXlsx,
-            sizeBytes: size,
-            formatLabel,
-            slicedPreview: parsedXlsx.truncated,
-            previewBytesRead: size,
-          });
-          commitReadableContent(filePath);
-          return;
-        }
-
-        if (!delimiterInfo.delimiter) {
+        if (!delimiterInfo.isXlsx && !delimiterInfo.delimiter) {
           setState({
             status: 'fallback',
             readableOwner,
@@ -277,71 +433,126 @@ export function TabularFileViewerTab({
         }
 
         const resolved = resolveFilePathWithFallback(filePath);
+        const tabularPort = platform().tabularFiles;
         const admitted =
           opening?.format === 'delimited' && opening.delimiter === delimiterInfo.delimiter;
-        const preview = await (admitted
-          ? opening.preview
-          : readDelimitedTablePreview(resolved, delimiterInfo.delimiter, () => !cancelled));
-        if (!preview || cancelled) return;
-        const { parsed, size, slicedPreview, text, bytesRead } = preview;
+        if (delimiterInfo.isXlsx) {
+          if (opening?.format === 'workbook') {
+            if (opening.preview.parsed.truncated && tabularPort) {
+              await openStreamingSession(resolved, 'workbook', formatLabel);
+              return;
+            }
+          } else if (tabularPort) {
+            await openStreamingSession(resolved, 'workbook', formatLabel);
+            return;
+          }
+        } else if (tabularPort) {
+          const streamFormat: TabularFileFormat = delimiterInfo.delimiter === '\t' ? 'tsv' : 'csv';
+          if (admitted) {
+            const { parsed: admittedParsed, size: admittedSize } = opening.preview;
+            if (
+              admittedParsed.ok &&
+              (admittedSize > SMALL_INLINE_TABLE_BYTES || admittedParsed.truncated)
+            ) {
+              await openStreamingSession(resolved, streamFormat, formatLabel);
+              return;
+            }
+          } else {
+            await waitForFileDocumentSaves(resolved);
+            if (cancelled) return;
+            const { size: fileSize } = await platform().fs.stat(resolved);
+            if (cancelled) return;
+            if (fileSize > SMALL_INLINE_TABLE_BYTES) {
+              await openStreamingSession(resolved, streamFormat, formatLabel);
+              return;
+            }
+          }
+        }
 
+        const preview = delimiterInfo.isXlsx
+          ? await (opening?.format === 'workbook'
+              ? opening.preview
+              : readWorkbookPreview(resolved, () => !cancelled))
+          : await (admitted
+              ? opening.preview
+              : readDelimitedTablePreview(resolved, delimiterInfo.delimiter!, () => !cancelled));
+        if (!preview || cancelled) return;
+        const { parsed, size } = preview;
         if (!parsed.ok) {
-          setTableData(EMPTY_TABLE_DATA);
+          setGrid(EMPTY_GRID);
           setState({
             status: 'fallback',
             readableOwner,
-            reason: `${formatLabel} could not be parsed as a ${formatLabel} table: ${parsed.error}`,
+            reason: delimiterInfo.isXlsx
+              ? `${formatLabel} could not be read: ${parsed.error}`
+              : `${formatLabel} could not be parsed as a ${formatLabel} table: ${parsed.error}`,
             sizeBytes: size,
             formatLabel,
           });
           return;
         }
 
-        const initialProjection = tabularPreviewToGridProjection(parsed, parsed.hasHeader);
-        let nativeSnapshot: FileDocumentSnapshot | null = null;
+        if (tabularPort && (size > SMALL_INLINE_TABLE_BYTES || parsed.truncated)) {
+          const streamFormat: TabularFileFormat = delimiterInfo.isXlsx
+            ? 'workbook'
+            : delimiterInfo.delimiter === '\t'
+              ? 'tsv'
+              : 'csv';
+          await openStreamingSession(resolved, streamFormat, formatLabel);
+          return;
+        }
+
+        let native: FileDocumentSnapshot | null = null;
         let isolatedPreview = false;
-        if (document instanceof FileDocumentClient) {
-          let nativeLoadSucceeded = false;
-          try {
-            await document.load();
-            nativeLoadSucceeded = true;
-          } catch (error) {
-            if (!admitted) throw error;
+        let baseline = '';
+        if ('text' in preview) {
+          if (document instanceof FileDocumentClient) {
+            let loaded = false;
+            try {
+              await document.load();
+              loaded = true;
+            } catch (error) {
+              if (!admitted) throw error;
+            }
+            if (cancelled || !session.isCurrent()) return;
+            const snapshot = document.snapshot;
+            isolatedPreview =
+              admitted &&
+              !document.dirty &&
+              !snapshot?.dirty &&
+              !snapshot?.recoveryId &&
+              (!loaded || document.diskContent !== preview.text);
+            ignoreNativeUpdates.current = isolatedPreview;
+            if (!isolatedPreview) native = snapshot;
+          } else {
+            document.load(
+              serializeDelimitedRows(parsed.sourceRows, delimiterInfo.delimiter!, preview.text),
+              preview.text
+            );
           }
-          if (cancelled || !session.isCurrent()) return;
-          const native = document.snapshot;
-          const hasDraft = document.dirty || native?.dirty || Boolean(native?.recoveryId);
-          // A native draft still owns its edits. A different clean source cannot own this preview.
-          isolatedPreview =
-            admitted && !hasDraft && (!nativeLoadSucceeded || document.diskContent !== text);
-          ignoreNativeUpdates.current = isolatedPreview;
-          if (!isolatedPreview) nativeSnapshot = native;
-        } else
-          document.load(
-            serializeDelimitedRows(parsed.sourceRows, delimiterInfo.delimiter, text),
-            text
-          );
-        if (cancelled || !session.isCurrent()) return;
-        setTableData(
-          nativeSnapshot?.tableData ?? {
-            cells: rowsToGridCells(initialProjection.bodyRows),
-            rows: initialProjection.bodyRows.length,
-            cols: initialProjection.totalColumns,
+          baseline = isolatedPreview ? preview.text : (document.diskContent ?? preview.text);
+        }
+        if ('text' in preview && (cancelled || !session.isCurrent())) return;
+        let previewGrid: TabularGrid | undefined;
+        const initial = () =>
+          (previewGrid ??= tabularGrid(parsed.sourceRows, parsed.totalColumns, parsed.hasHeader, {
             name: filename,
-          }
-        );
-        setFirstRowAsHeader(nativeSnapshot?.firstRowAsHeader ?? parsed.hasHeader);
-        setHeaderRowValues(nativeSnapshot?.headerRowValues ?? initialProjection.headerRowValues);
-        setBaselineText(isolatedPreview ? text : (document.diskContent ?? text));
-        setDirty(!isolatedPreview && document.dirty);
+          }));
+        setGrid({
+          tableData: native?.tableData ?? initial().tableData,
+          firstRowAsHeader: native?.firstRowAsHeader ?? initial().firstRowAsHeader,
+          headerRowValues: native?.headerRowValues ?? initial().headerRowValues,
+        });
+        setBaselineText(baseline);
+        setDirty('text' in preview && !isolatedPreview && document.dirty);
         setState({
           status: 'ready',
           readableOwner,
           table: parsed,
           sizeBytes: size,
           formatLabel,
-          slicedPreview,
-          previewBytesRead: bytesRead,
+          slicedPreview: 'slicedPreview' in preview ? preview.slicedPreview : parsed.truncated,
+          previewBytesRead: 'bytesRead' in preview ? preview.bytesRead : size,
           snapshotOnly: isolatedPreview,
         });
         commitReadableContent(filePath);
@@ -367,6 +578,14 @@ export function TabularFileViewerTab({
 
     return () => {
       cancelled = true;
+      unsubscribeSessionUpdates?.();
+      unsubscribeSessionUpdates = null;
+      if (activeSessionId) {
+        void platform()
+          .tabularFiles?.close(activeSessionId)
+          .catch(() => {});
+        activeSessionId = null;
+      }
       readableOwner?.release();
     };
   }, [
@@ -380,8 +599,79 @@ export function TabularFileViewerTab({
     updateTabByEntityId,
   ]);
 
+  const trimmedStreamSearchQuery = streamSearchQuery.trim();
+  const streamSearchActive = isStreaming && isStreamFindOpen && trimmedStreamSearchQuery.length > 0;
+
   useEffect(() => {
-    if (state.status === 'ready') state.readableOwner?.readable();
+    if (!streamingSessionId) return;
+    const tabularPort = platform().tabularFiles;
+    if (!tabularPort) return;
+
+    if (!streamSearchActive) {
+      const prevId = activeStreamSearchIdRef.current;
+      if (prevId) {
+        activeStreamSearchIdRef.current = null;
+        void tabularPort
+          .cancelSearch({ sessionId: streamingSessionId, searchId: prevId })
+          .catch(() => {});
+      }
+      setStreamSearchState(IDLE_STREAMING_SEARCH);
+      return;
+    }
+
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      if (cancelled) return;
+      const prevId = activeStreamSearchIdRef.current;
+      if (prevId) {
+        void tabularPort
+          .cancelSearch({ sessionId: streamingSessionId, searchId: prevId })
+          .catch(() => {});
+      }
+      const nextSearchId = `${streamingSessionId}:search:${++streamSearchSeqRef.current}`;
+      activeStreamSearchIdRef.current = nextSearchId;
+      setStreamSearchState({
+        searchId: nextSearchId,
+        matchCount: 0,
+        totalMatchesCapped: false,
+        complete: false,
+      });
+      void tabularPort
+        .search({
+          sessionId: streamingSessionId,
+          searchId: nextSearchId,
+          query: trimmedStreamSearchQuery,
+          firstRowAsHeader,
+        })
+        .then((res) => {
+          if (cancelled || activeStreamSearchIdRef.current !== nextSearchId) return;
+          setStreamSearchState((current) =>
+            current.searchId === nextSearchId
+              ? {
+                  searchId: nextSearchId,
+                  matchCount: Math.max(current.matchCount, res.matchCount),
+                  totalMatchesCapped: current.totalMatchesCapped || res.totalMatchesCapped,
+                  complete: current.complete || res.complete,
+                }
+              : current
+          );
+        })
+        .catch(() => {
+          if (cancelled || activeStreamSearchIdRef.current !== nextSearchId) return;
+          setStreamSearchState((current) =>
+            current.searchId === nextSearchId ? { ...current, complete: true } : current
+          );
+        });
+    }, 120);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [streamingSessionId, streamSearchActive, trimmedStreamSearchQuery, firstRowAsHeader]);
+
+  useEffect(() => {
+    if (state.status === 'ready' || state.status === 'streaming') state.readableOwner?.readable();
     else if (state.status === 'fallback' || state.status === 'error') state.readableOwner?.fail();
   }, [state]);
 
@@ -389,27 +679,77 @@ export function TabularFileViewerTab({
     () => (state.status === 'ready' && baselineText ? fingerprintText(baselineText) : null),
     [baselineText, state.status]
   );
-  const recoveryPayload = useMemo(
-    () => ({ tableData, firstRowAsHeader, headerRowValues }),
-    [firstRowAsHeader, headerRowValues, tableData]
-  );
-  const currentRecoveryPayload = useRef(recoveryPayload);
-  currentRecoveryPayload.current = recoveryPayload;
+  const currentRecoveryPayload = useRef(grid);
+  currentRecoveryPayload.current = grid;
   const { flushDraft } = useUnsavedDraftRecovery({
-    key: readOnly || document instanceof FileDocumentClient ? null : `table:${filePath}`,
+    key: viewReadOnly || document instanceof FileDocumentClient ? null : `table:${filePath}`,
     name: filename,
     baseline: recoveryBaseline,
     dirty,
-    payload: recoveryPayload,
+    payload: grid,
     onRestore: (recovered) => {
-      setTableData(recovered.tableData);
-      setFirstRowAsHeader(recovered.firstRowAsHeader);
-      setHeaderRowValues(recovered.headerRowValues);
+      setGrid(recovered);
       setDirty(true);
       setSaveState('idle');
     },
     discardTarget: { kind: 'file', filePath },
   });
+
+  const handleOpenStreamFind = useCallback(() => {
+    setIsStreamFindOpen(true);
+  }, []);
+
+  const handleCloseStreamFind = useCallback(() => {
+    setIsStreamFindOpen(false);
+    setStreamSearchQuery('');
+  }, []);
+
+  const readStreamRows = useCallback(
+    async (request: {
+      startRow: number;
+      count: number;
+      firstRowAsHeader: boolean;
+      searchId?: string;
+    }) => {
+      const tabularPort = platform().tabularFiles;
+      if (!streamingSessionId || !tabularPort) {
+        return {
+          rows: [],
+          totalRows: 0,
+          totalSourceRows: 0,
+          totalColumns: 0,
+          indexingComplete: true,
+        };
+      }
+      const response = await tabularPort.readRows({
+        sessionId: streamingSessionId,
+        ...request,
+      });
+      setState((current) => {
+        if (current.status !== 'streaming' || current.sessionId !== streamingSessionId) {
+          return current;
+        }
+        const nextSourceRows = Math.max(current.totalSourceRows, response.totalSourceRows);
+        const nextColumns = Math.max(current.totalColumns, response.totalColumns);
+        const nextComplete = current.indexingComplete || response.indexingComplete;
+        if (
+          nextSourceRows === current.totalSourceRows &&
+          nextColumns === current.totalColumns &&
+          nextComplete === current.indexingComplete
+        ) {
+          return current;
+        }
+        return {
+          ...current,
+          totalSourceRows: nextSourceRows,
+          totalColumns: nextColumns,
+          indexingComplete: nextComplete,
+        };
+      });
+      return response;
+    },
+    [streamingSessionId]
+  );
 
   const openAsText = useCallback(() => {
     if (sourceFileName || readOnly) {
@@ -440,47 +780,32 @@ export function TabularFileViewerTab({
     (enabled: boolean) => {
       if (enabled === firstRowAsHeader) return;
 
-      const physicalRows = getPhysicalRows({
-        bodyCells: tableModel.cells,
-        firstRowAsHeader,
-        headerRowValues,
-      });
-      const totalColumns = Math.max(
-        state.status === 'ready' ? state.table.totalColumns : 0,
-        ...physicalRows.map((row) => row.length)
-      );
-
-      if (enabled) {
-        if (physicalRows.length < 2) return;
-        const nextHeaderRow = padStringRow(physicalRows[0], totalColumns);
-        const nextBodyRows = physicalRows.slice(1).map((row) => padStringRow(row, totalColumns));
-
-        setFirstRowAsHeader(true);
-        setHeaderRowValues(nextHeaderRow);
-        const nextData = {
-          cells: rowsToGridCells(nextBodyRows),
-          rows: nextBodyRows.length,
-          cols: totalColumns,
-          name: filename,
-        };
-        setTableData(nextData);
-        if (document instanceof FileDocumentClient)
-          document.changeTable({ ...nextData, columnLabels: nextHeaderRow }, true);
-        setSaveError(null);
+      if (state.status === 'streaming') {
+        if (enabled && state.totalSourceRows < 2) return;
+        setGrid((prev) => ({
+          ...prev,
+          firstRowAsHeader: enabled,
+          headerRowValues: enabled ? padRow([...state.firstRow], state.totalColumns) : [],
+        }));
         return;
       }
 
-      const nextRows = physicalRows.map((row) => padStringRow(row, totalColumns));
-      setFirstRowAsHeader(false);
-      setHeaderRowValues([]);
-      const nextData = {
-        cells: rowsToGridCells(nextRows),
-        rows: nextRows.length,
-        cols: totalColumns,
-        name: filename,
-      };
-      setTableData(nextData);
-      if (document instanceof FileDocumentClient) document.changeTable(nextData, false);
+      const rows = tabularGridRows(
+        tableModel.cells,
+        firstRowAsHeader ? headerRowValues : undefined
+      );
+      if (enabled && rows.length < 2) return;
+      const columns = Math.max(
+        state.status === 'ready' ? state.table.totalColumns : 0,
+        ...rows.map((row) => row.length)
+      );
+      const next = tabularGrid(rows, columns, enabled, { name: filename });
+      setGrid(next);
+      if (document instanceof FileDocumentClient)
+        document.changeTable(
+          enabled ? { ...next.tableData, columnLabels: next.headerRowValues } : next.tableData,
+          enabled
+        );
       setSaveError(null);
     },
     [document, filename, firstRowAsHeader, headerRowValues, state, tableModel.cells]
@@ -538,14 +863,9 @@ export function TabularFileViewerTab({
     document.discard();
     setHistoryEpoch((epoch) => epoch + 1);
 
-    const revertedProjection = tabularPreviewToGridProjection(reparsed, firstRowAsHeader);
-    setTableData({
-      cells: rowsToGridCells(revertedProjection.bodyRows),
-      rows: revertedProjection.bodyRows.length,
-      cols: revertedProjection.totalColumns,
-      name: filename,
-    });
-    setHeaderRowValues(revertedProjection.headerRowValues);
+    setGrid(
+      tabularGrid(reparsed.sourceRows, reparsed.totalColumns, firstRowAsHeader, { name: filename })
+    );
     setState((prev) =>
       prev.status === 'ready'
         ? {
@@ -627,35 +947,68 @@ export function TabularFileViewerTab({
     );
   }
 
-  const { table } = state;
-  const visibleRowCount = table.truncated
-    ? Math.max(0, table.totalSourceRows - (firstRowAsHeader ? 1 : 0))
-    : tableModel.rows;
-  const rowLabel = firstRowAsHeader
-    ? `${visibleRowCount.toLocaleString()} ${visibleRowCount === 1 ? 'data row' : 'data rows'}`
-    : `${visibleRowCount.toLocaleString()} ${visibleRowCount === 1 ? 'row' : 'rows'}`;
-  const visibleColumnCount = Math.max(
-    table.truncated ? table.totalColumns : 0,
-    tableModel.cols,
-    headerRowValues.length
-  );
-  const isEditable = Boolean(delimiterInfo.delimiter) && !table.truncated && !viewReadOnly;
-  const canToggleHeaderMode = firstRowAsHeader || tableModel.rows >= 2;
+  const streamingVisibleRowCount =
+    state.status === 'streaming'
+      ? Math.max(0, state.totalSourceRows - (firstRowAsHeader ? 1 : 0))
+      : 0;
+  const isEditable =
+    state.status === 'ready' &&
+    Boolean(delimiterInfo.delimiter) &&
+    !state.table.truncated &&
+    !viewReadOnly;
+  const canToggleHeaderMode =
+    state.status === 'streaming'
+      ? firstRowAsHeader || state.totalSourceRows >= 2
+      : firstRowAsHeader || tableModel.rows >= 2;
   const columnLabels = firstRowAsHeader ? headerRowValues : undefined;
-  const previewDetail = state.slicedPreview
-    ? ` · showing first ${tableModel.rows.toLocaleString()} rows from ${formatBytes(
-        state.previewBytesRead
-      )} of file`
-    : table.truncated
-      ? ` · showing first ${table.rows.length.toLocaleString()} rows`
-      : '';
-  const summaryText = state.slicedPreview
-    ? `${tableModel.rows.toLocaleString()} preview ${tableModel.rows === 1 ? 'row' : 'rows'} x ${visibleColumnCount.toLocaleString()} cols · ${formatBytes(
-        state.sizeBytes
-      )}${previewDetail}`
-    : `${rowLabel} x ${visibleColumnCount.toLocaleString()} cols · ${formatBytes(
-        state.sizeBytes
-      )}${previewDetail}`;
+
+  let summaryText: string;
+  if (state.status === 'streaming') {
+    const unit = firstRowAsHeader
+      ? streamingVisibleRowCount === 1
+        ? 'data row'
+        : 'data rows'
+      : streamingVisibleRowCount === 1
+        ? 'row'
+        : 'rows';
+    const pct =
+      state.sizeBytes > 0
+        ? Math.min(99, Math.max(0, Math.round((state.bytesIndexed / state.sizeBytes) * 100)))
+        : 0;
+    const countText = state.indexingComplete
+      ? `${streamingVisibleRowCount.toLocaleString()} ${unit}`
+      : `${streamingVisibleRowCount.toLocaleString()}+ ${unit} (indexing ${pct}%)`;
+    summaryText = `${countText} x ${state.totalColumns.toLocaleString()} cols · ${formatBytes(
+      state.sizeBytes
+    )}`;
+  } else {
+    const { table } = state;
+    const visibleRowCount = table.truncated
+      ? Math.max(0, table.totalSourceRows - (firstRowAsHeader ? 1 : 0))
+      : tableModel.rows;
+    const rowLabel = firstRowAsHeader
+      ? `${visibleRowCount.toLocaleString()} ${visibleRowCount === 1 ? 'data row' : 'data rows'}`
+      : `${visibleRowCount.toLocaleString()} ${visibleRowCount === 1 ? 'row' : 'rows'}`;
+    const visibleColumnCount = Math.max(
+      table.truncated ? table.totalColumns : 0,
+      tableModel.cols,
+      headerRowValues.length
+    );
+    const previewDetail = state.slicedPreview
+      ? ` · showing first ${tableModel.rows.toLocaleString()} rows from ${formatBytes(
+          state.previewBytesRead
+        )} of file`
+      : table.truncated
+        ? ` · showing first ${table.rows.length.toLocaleString()} rows`
+        : '';
+    summaryText = state.slicedPreview
+      ? `${tableModel.rows.toLocaleString()} preview ${tableModel.rows === 1 ? 'row' : 'rows'} x ${visibleColumnCount.toLocaleString()} cols · ${formatBytes(
+          state.sizeBytes
+        )}${previewDetail}`
+      : `${rowLabel} x ${visibleColumnCount.toLocaleString()} cols · ${formatBytes(
+          state.sizeBytes
+        )}${previewDetail}`;
+  }
 
   return (
     <div data-testid="tabular-file-viewer" className="h-full flex flex-col bg-bg">
@@ -669,7 +1022,11 @@ export function TabularFileViewerTab({
               {filename}
             </span>
             <span className="text-xs text-fg-muted uppercase">{state.formatLabel}</span>
-            {!isEditable && <span className="text-xs text-fg-muted">preview only</span>}
+            {state.status === 'streaming' ? (
+              <span className="text-xs text-fg-muted">read-only</span>
+            ) : (
+              !isEditable && <span className="text-xs text-fg-muted">preview only</span>
+            )}
             {dirty && <span className="text-xs text-accent">unsaved</span>}
             {saveState === 'saved' && !dirty && (
               <span className="text-xs text-fg-muted">saved</span>
@@ -724,6 +1081,12 @@ export function TabularFileViewerTab({
         <div className="mt-0.5 flex items-center gap-3 text-xs text-fg-muted">
           <span>
             {summaryText}
+            {state.status === 'streaming' && state.indexError ? (
+              <>
+                {' · '}
+                {toUserMessage(state.indexError, 'failure.failed-to-load-table-file')}
+              </>
+            ) : null}
             {saveState === 'error' && saveError
               ? toUserMessage(saveError, 'document.saveFailed')
               : ''}
@@ -757,81 +1120,58 @@ export function TabularFileViewerTab({
         </div>
       </div>
 
-      <div data-testid="tabular-file-grid" className="flex-1 min-h-0 overflow-auto bg-bg">
-        <TableGrid
-          {...tableGridProps(tableModel, isEditable)}
-          onPaste={tableModel.importCSV}
-          columnLabels={columnLabels}
-          showColumnLabels={firstRowAsHeader}
-          onColumnLabelChange={isEditable ? updateColumnLabel : undefined}
-          showFormulaBar={false}
-          showGhostRows={isEditable}
-          showGhostCols={isEditable}
-        />
+      <div
+        data-testid="tabular-file-grid"
+        className={
+          state.status === 'streaming'
+            ? 'flex-1 min-h-0 overflow-hidden bg-bg'
+            : 'flex-1 min-h-0 overflow-auto bg-bg'
+        }
+      >
+        {state.status === 'streaming' ? (
+          <VirtualizedTabularGrid
+            sessionId={state.sessionId}
+            totalRows={streamSearchActive ? streamSearchState.matchCount : streamingVisibleRowCount}
+            totalColumns={state.totalColumns}
+            firstRowAsHeader={firstRowAsHeader}
+            columnLabels={columnLabels}
+            initialSourceRows={state.initialSourceRows}
+            searchActive={streamSearchActive}
+            searchQuery={streamSearchQuery}
+            searchMatchCount={streamSearchState.matchCount}
+            searchTotalVisibleCount={streamingVisibleRowCount}
+            searchId={streamSearchState.searchId}
+            searchComplete={streamSearchState.complete}
+            isFindOpen={isStreamFindOpen}
+            onOpenFind={handleOpenStreamFind}
+            onCloseFind={handleCloseStreamFind}
+            onSearchQueryChange={setStreamSearchQuery}
+            readRows={readStreamRows}
+          />
+        ) : (
+          <TableGrid
+            {...tableGridProps(tableModel, isEditable)}
+            onPaste={tableModel.importCSV}
+            columnLabels={columnLabels}
+            showColumnLabels={firstRowAsHeader}
+            onColumnLabelChange={isEditable ? updateColumnLabel : undefined}
+            showFormulaBar={false}
+            showGhostRows={isEditable}
+            showGhostCols={isEditable}
+          />
+        )}
       </div>
     </div>
   );
-}
-
-function tabularPreviewToGridProjection(
-  table: TabularPreview,
-  firstRowAsHeader: boolean
-): {
-  headerRowValues: string[];
-  bodyRows: string[][];
-  totalColumns: number;
-} {
-  if (!firstRowAsHeader) {
-    return {
-      headerRowValues: [],
-      bodyRows: table.sourceRows,
-      totalColumns: table.totalColumns,
-    };
-  }
-
-  const headerRowValues =
-    table.sourceRows[0] ??
-    Array.from({ length: table.totalColumns }, (_, index) => columnIndexToLetter(index));
-
-  return {
-    headerRowValues: padStringRow(headerRowValues, table.totalColumns),
-    bodyRows: table.sourceRows.slice(1),
-    totalColumns: table.totalColumns,
-  };
-}
-
-function rowsToGridCells(rows: string[][]): Cell[][] {
-  return rows.map((row) =>
-    row.map((value) => ({
-      value,
-      type: 'text' as const,
-    }))
-  );
-}
-
-function getPhysicalRows({
-  bodyCells,
-  firstRowAsHeader,
-  headerRowValues,
-}: {
-  bodyCells: Cell[][];
-  firstRowAsHeader: boolean;
-  headerRowValues: string[];
-}): string[][] {
-  const bodyRows = bodyCells.map((row) => row.map((cell) => cell.value));
-  return firstRowAsHeader ? [headerRowValues, ...bodyRows] : bodyRows;
-}
-
-function padStringRow(row: string[], totalColumns: number): string[] {
-  if (row.length >= totalColumns) return row;
-  return [...row, ...Array.from({ length: totalColumns - row.length }, () => '')];
 }
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   const kib = bytes / 1024;
   if (kib < 1024) return `${kib.toFixed(1)} KB`;
-  return `${(kib / 1024).toFixed(1)} MB`;
+  const mib = kib / 1024;
+  if (mib < 1024) return `${mib.toFixed(1)} MB`;
+  return `${(mib / 1024).toFixed(2)} GB`;
 }
 
 function ActionRow({

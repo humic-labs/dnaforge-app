@@ -112,15 +112,16 @@ function loadPersistedConversationState(id: string): Promise<ConversationState> 
       getStructuredOutputsForConversation(id),
       loadQueuedMessages(id),
     ]);
+    const turns = dbTurnsToSummaryMap(
+      await recoverInterruptedChatTurns(id, await getChatTurns(id))
+    );
     const messages = await repairHistoricalArtifactDelivery(
       attachPersistedChatMetadata(
         persistedMessages.map(dbMessageToChatMessage),
         attachmentMap,
-        structuredOutputs
+        structuredOutputs,
+        turns
       )
-    );
-    const turns = dbTurnsToSummaryMap(
-      await recoverInterruptedChatTurns(id, await getChatTurns(id))
     );
     const latestTurn = Object.values(turns).reduce<(typeof turns)[string] | null>(
       (latest, turn) => (!latest || turn.startedAt >= latest.startedAt ? turn : latest),

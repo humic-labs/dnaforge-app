@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { buildAssembly } from '@waypoint/genome-renderer/pure';
 import type { UcscTrackSource } from '@waypoint/genome-data';
 import type { Assembly } from '@waypoint/genome-renderer';
 
@@ -11,19 +12,9 @@ import {
 describe('UCSC visible tiles under cache pressure', () => {
   it('stops automatic retries after repeated transient failures, then permits an explicit retry', async () => {
     vi.useFakeTimers();
-    const assembly: Assembly = {
-      id: 'retry-reference',
-      displayName: 'Retry reference',
-      totalLengthBp: 1024,
-      chromosomes: [
-        {
-          chromosome: { id: 'chr1', displayName: 'chr1', length: 1024, cytobands: [] },
-          globalStartBp: 0,
-          globalEndBp: 1024,
-          order: 0,
-        },
-      ],
-    };
+    const assembly: Assembly = buildAssembly('retry-reference', 'Retry reference', [
+      { id: 'chr1', displayName: 'chr1', length: 1024, cytobands: [] },
+    ]);
     const source = { fingerprint: 'retry-source', scientificKind: 'interval' } as UcscTrackSource;
     const lane: Lane = {
       visible: true,
@@ -81,19 +72,9 @@ describe('UCSC visible tiles under cache pressure', () => {
     }
   });
   it('preserves the surviving source and its published data across hide, show, and remove', async () => {
-    const assembly: Assembly = {
-      id: 'two-track-reference',
-      displayName: 'Two-track reference',
-      totalLengthBp: 4096,
-      chromosomes: [
-        {
-          chromosome: { id: 'chr1', displayName: 'chr1', length: 4096, cytobands: [] },
-          globalStartBp: 0,
-          globalEndBp: 4096,
-          order: 0,
-        },
-      ],
-    };
+    const assembly: Assembly = buildAssembly('two-track-reference', 'Two-track reference', [
+      { id: 'chr1', displayName: 'chr1', length: 4096, cytobands: [] },
+    ]);
     const source: UcscTrackSource = {
       admissionVersion: 1,
       uri: 'ucsc://two-track-reference/a',
@@ -207,19 +188,9 @@ describe('UCSC visible tiles under cache pressure', () => {
   });
 
   it('finishes a large visible interval view and a later pan when prefetch exceeds the cache budget', async () => {
-    const assembly: Assembly = {
-      id: 'pressure-reference',
-      displayName: 'Pressure reference',
-      totalLengthBp: 4096,
-      chromosomes: [
-        {
-          chromosome: { id: 'chr1', displayName: 'chr1', length: 4096, cytobands: [] },
-          globalStartBp: 0,
-          globalEndBp: 4096,
-          order: 0,
-        },
-      ],
-    };
+    const assembly: Assembly = buildAssembly('pressure-reference', 'Pressure reference', [
+      { id: 'chr1', displayName: 'chr1', length: 4096, cytobands: [] },
+    ]);
     const source: UcscTrackSource = {
       admissionVersion: 1,
       uri: 'https://example.org/large.bb',
@@ -315,19 +286,9 @@ describe('UCSC visible tiles under cache pressure', () => {
   });
 
   it('renders clipped coarse fallback during zoom-in without blanking and upgrades atomically on exact ready', async () => {
-    const assembly: Assembly = {
-      id: 'zoom-fallback-ref',
-      displayName: 'Zoom fallback reference',
-      totalLengthBp: 4096,
-      chromosomes: [
-        {
-          chromosome: { id: 'chr1', displayName: 'chr1', length: 4096, cytobands: [] },
-          globalStartBp: 0,
-          globalEndBp: 4096,
-          order: 0,
-        },
-      ],
-    };
+    const assembly: Assembly = buildAssembly('zoom-fallback-ref', 'Zoom fallback reference', [
+      { id: 'chr1', displayName: 'chr1', length: 4096, cytobands: [] },
+    ]);
     const source = {
       fingerprint: 'zoom-signal',
       scientificKind: 'quantitative',
@@ -434,19 +395,9 @@ describe('UCSC visible tiles under cache pressure', () => {
 
   it('coordinates shared origin backoff across sibling tracks while keeping independent origins healthy', async () => {
     vi.useFakeTimers();
-    const assembly: Assembly = {
-      id: 'multi-origin-ref',
-      displayName: 'Multi-origin reference',
-      totalLengthBp: 4096,
-      chromosomes: [
-        {
-          chromosome: { id: 'chr1', displayName: 'chr1', length: 4096, cytobands: [] },
-          globalStartBp: 0,
-          globalEndBp: 4096,
-          order: 0,
-        },
-      ],
-    };
+    const assembly: Assembly = buildAssembly('multi-origin-ref', 'Multi-origin reference', [
+      { id: 'chr1', displayName: 'chr1', length: 4096, cytobands: [] },
+    ]);
     const makeLane = (trackId: string, uri: string): Lane => ({
       visible: true,
       dataset: {
@@ -583,19 +534,9 @@ describe('UCSC visible tiles under cache pressure', () => {
 
   it('debounces rapid zoom flings while rendering fallback and fetches only the final settled level', async () => {
     vi.useFakeTimers();
-    const assembly: Assembly = {
-      id: 'fling-ref',
-      displayName: 'Fling reference',
-      totalLengthBp: 16384,
-      chromosomes: [
-        {
-          chromosome: { id: 'chr1', displayName: 'chr1', length: 16384, cytobands: [] },
-          globalStartBp: 0,
-          globalEndBp: 16384,
-          order: 0,
-        },
-      ],
-    };
+    const assembly: Assembly = buildAssembly('fling-ref', 'Fling reference', [
+      { id: 'chr1', displayName: 'chr1', length: 16384, cytobands: [] },
+    ]);
     const source = {
       fingerprint: 'fling-source',
       scientificKind: 'quantitative',
@@ -678,19 +619,9 @@ describe('UCSC visible tiles under cache pressure', () => {
   });
 
   it('prefetches and pins the coarsest quantitative overview from deep zoom for instant zoom-out fallback', async () => {
-    const assembly: Assembly = {
-      id: 'deep-start-ref',
-      displayName: 'Deep start reference',
-      totalLengthBp: 16_384,
-      chromosomes: [
-        {
-          chromosome: { id: 'chr1', displayName: 'chr1', length: 16_384, cytobands: [] },
-          globalStartBp: 0,
-          globalEndBp: 16_384,
-          order: 0,
-        },
-      ],
-    };
+    const assembly: Assembly = buildAssembly('deep-start-ref', 'Deep start reference', [
+      { id: 'chr1', displayName: 'chr1', length: 16_384, cytobands: [] },
+    ]);
     const source = {
       fingerprint: 'deep-start-signal',
       scientificKind: 'quantitative',
@@ -825,19 +756,9 @@ describe('UCSC visible tiles under cache pressure', () => {
   });
 
   it('isolates background overview prefetch failures from a healthy zoomed-in track', async () => {
-    const assembly: Assembly = {
-      id: 'overview-fail-ref',
-      displayName: 'Overview fail reference',
-      totalLengthBp: 16_384,
-      chromosomes: [
-        {
-          chromosome: { id: 'chr1', displayName: 'chr1', length: 16_384, cytobands: [] },
-          globalStartBp: 0,
-          globalEndBp: 16_384,
-          order: 0,
-        },
-      ],
-    };
+    const assembly: Assembly = buildAssembly('overview-fail-ref', 'Overview fail reference', [
+      { id: 'chr1', displayName: 'chr1', length: 16_384, cytobands: [] },
+    ]);
     const source = {
       fingerprint: 'overview-fail-signal',
       scientificKind: 'quantitative',

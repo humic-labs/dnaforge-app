@@ -1,3 +1,4 @@
+import { forEachAtFixedConcurrency } from '../../shared/bounded-concurrency';
 import { randomUUID } from 'node:crypto';
 import { lstat } from 'node:fs/promises';
 import { isAbsolute, resolve, sep } from 'node:path';
@@ -219,19 +220,14 @@ async function runBoundedPathChecks(
   concurrency: number,
   check: (path: string) => Promise<void>
 ): Promise<void> {
-  const errors: Array<unknown | undefined> = new Array(paths.length);
-  let nextIndex = 0;
-  const worker = async (): Promise<void> => {
-    while (nextIndex < paths.length) {
-      const index = nextIndex++;
-      try {
-        await check(paths[index]);
-      } catch (error) {
-        errors[index] = error;
-      }
+  const errors: unknown[] = new Array(paths.length);
+  await forEachAtFixedConcurrency(paths, concurrency, async (path, index) => {
+    try {
+      await check(path);
+    } catch (error) {
+      errors[index] = error;
     }
-  };
-  await Promise.all(Array.from({ length: Math.min(concurrency, paths.length) }, () => worker()));
+  });
   const firstError = errors.find((error) => error !== undefined);
   if (firstError !== undefined) throw firstError;
 }

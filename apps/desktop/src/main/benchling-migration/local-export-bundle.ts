@@ -12,6 +12,7 @@ import {
   sep,
 } from 'node:path';
 import type {
+  LocalBenchlingExportArtifact,
   LocalBenchlingExportIntakeDescriptor,
   LocalBenchlingExportPlannedResource,
   LocalBenchlingExportSourceFileIdentity,
@@ -229,14 +230,7 @@ export async function intakeLocalBenchlingExportBundle(
     };
   }
 
-  const nativeExportDecoderSource: LocalPathNativeExportSource = {
-    kind: 'local_path',
-    logicalFilename,
-    localPath: blob.path,
-    expectedSha256: sha256,
-    expectedSizeBytes: blob.size,
-    duplicateSupportEntryPolicy: 'identical_root_benchling_css',
-  };
+  const nativeExportDecoderSource = localExportZipDecoderSource(base);
   const inspected = await inspectNativeExportArchive(nativeExportDecoderSource);
   await publishProgress(plan.plannedCopyBytes);
 
@@ -250,6 +244,51 @@ export async function intakeLocalBenchlingExportBundle(
       totalCompressedEntryBytes: inspected.totalCompressedEntryBytes,
       totalUncompressedEntryBytes: inspected.totalUncompressedEntryBytes,
     },
+  };
+}
+
+export function localExportZipDecoderSource(
+  artifact: VerifiedLocalBenchlingExportBase
+): LocalPathNativeExportSource {
+  return {
+    kind: 'local_path',
+    logicalFilename: artifact.logicalFilename,
+    localPath: artifact.immutableLocalPath,
+    expectedSha256: artifact.sha256,
+    expectedSizeBytes: artifact.sizeBytes,
+    duplicateSupportEntryPolicy: 'identical_root_benchling_css',
+  };
+}
+
+export function restoreLocalExportArtifact(
+  artifact: LocalBenchlingExportArtifact
+): VerifiedLocalBenchlingExportArtifact {
+  const base = {
+    schema: artifact.schema,
+    logicalFilename: artifact.logicalFilename,
+    sha256: artifact.sha256,
+    sizeBytes: artifact.sizeBytes,
+    immutableLocalPath: artifact.immutableLocalPath,
+  };
+  if (artifact.format === 'html') {
+    return {
+      ...base,
+      format: 'html',
+      mediaType: 'text/html',
+      resources: artifact.resources.map((resource) => ({ ...resource })),
+      nativeExportDecoderSource: null,
+      archive: null,
+    };
+  }
+  if (!artifact.archive || artifact.resources.length !== 0) {
+    throw new Error('Local ZIP artifact metadata is incomplete.');
+  }
+  return {
+    ...base,
+    format: 'zip',
+    resources: [],
+    nativeExportDecoderSource: localExportZipDecoderSource(artifact),
+    archive: { ...artifact.archive },
   };
 }
 

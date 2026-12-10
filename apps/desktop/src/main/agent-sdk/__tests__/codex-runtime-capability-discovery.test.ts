@@ -1,43 +1,61 @@
 // @vitest-environment node
 
-import { dirname, join } from 'node:path';
-import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-import { CODEX_SDK_VERSION, CODEX_SDK_THREAD_ITEM_POLICY } from '../native-tool-capabilities';
+import { appServerNotificationAsCodexSdkEvent } from '../local-codex-app-server';
+import { LOCAL_CODEX_PROTOCOL } from '../local-codex-protocol';
+import { CODEX_SDK_THREAD_ITEM_POLICY } from '../native-tool-capabilities';
 
-describe('installed Codex SDK capability discovery', () => {
-  it('classifies every thread item exposed by the exact installed SDK', () => {
-    let searchDirectory = process.cwd();
-    let sdkDirectory: string | null = null;
-    for (let depth = 0; depth < 12; depth += 1) {
-      const candidate = join(searchDirectory, 'node_modules', '@openai', 'codex-sdk', 'dist');
-      if (existsSync(join(candidate, 'index.d.ts'))) {
-        sdkDirectory = candidate;
-        break;
-      }
-      const parent = dirname(searchDirectory);
-      if (parent === searchDirectory) break;
-      searchDirectory = parent;
+describe('local Codex App Server capability discovery', () => {
+  it('anchors required App Server methods in the reviewed protocol contract', () => {
+    for (const method of LOCAL_CODEX_PROTOCOL.requiredClientMethods) {
+      expect(LOCAL_CODEX_PROTOCOL.reviewedUpstreamMethods.client).toContain(method);
     }
-    expect(sdkDirectory, 'installed @openai/codex-sdk declarations').not.toBeNull();
-    const packageJson = JSON.parse(
-      readFileSync(join(sdkDirectory!, '..', 'package.json'), 'utf8')
-    ) as { version: string };
-    const declarations = readFileSync(join(sdkDirectory!, 'index.d.ts'), 'utf8');
-    const threadItemUnion = declarations.match(/type ThreadItem = ([^;]+);/)?.[1];
-    expect(threadItemUnion).toBeDefined();
+    for (const method of LOCAL_CODEX_PROTOCOL.requiredServerMethods) {
+      expect(LOCAL_CODEX_PROTOCOL.reviewedUpstreamMethods.server).toContain(method);
+    }
+    expect(LOCAL_CODEX_PROTOCOL.reviewedUpstreamMethods.notification).toEqual(
+      expect.arrayContaining([
+        'error',
+        'item/agentMessage/delta',
+        'item/completed',
+        'item/plan/delta',
+        'item/reasoning/summaryTextDelta',
+        'item/started',
+        'turn/completed',
+        'turn/plan/updated',
+        'turn/started',
+      ])
+    );
+  });
 
-    const declaredTypeNames = threadItemUnion!.split('|').map((name) => name.trim());
-    const discoveredItemTypes = declaredTypeNames.map((typeName) => {
-      const declaration = declarations.match(
-        new RegExp(`type ${typeName} = \\{[\\s\\S]*?type: \\"([^\\"]+)\\";[\\s\\S]*?\\n\\};`)
-      );
-      expect(declaration, `missing item type discriminator for ${typeName}`).not.toBeNull();
-      return declaration![1];
+  it('classifies every thread item adapted from Codex App Server notifications', () => {
+    const appServerItems = [
+      'agentMessage',
+      'reasoning',
+      'commandExecution',
+      'fileChange',
+      'mcpToolCall',
+      'webSearch',
+      'plan',
+      'error',
+    ];
+    const adaptedTypes = appServerItems.map((type) => {
+      const event = appServerNotificationAsCodexSdkEvent({
+        method: 'item/completed',
+        params: { item: { id: `item-${type}`, type } },
+      }) as { item: { type: string } };
+      return event.item.type;
     });
 
-    expect(packageJson.version).toBe(CODEX_SDK_VERSION);
-    expect(discoveredItemTypes).toEqual(Object.keys(CODEX_SDK_THREAD_ITEM_POLICY));
+    expect(adaptedTypes).toEqual(Object.keys(CODEX_SDK_THREAD_ITEM_POLICY));
+
+    for (const method of ['turn/plan/updated', 'item/plan/delta'] as const) {
+      const event = appServerNotificationAsCodexSdkEvent({
+        method,
+        params: { turnId: 'turn-1', itemId: 'plan-1', delta: 'step', plan: [] },
+      }) as { item: { type: string } };
+      expect(Object.keys(CODEX_SDK_THREAD_ITEM_POLICY)).toContain(event.item.type);
+    }
   });
 });

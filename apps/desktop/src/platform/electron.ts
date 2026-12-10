@@ -889,10 +889,6 @@ export const electronBridge: PlatformBridge = {
     ...forwardGroup(benchlingMigrationContract, () => api().benchlingMigration),
     subscribeProgress: (runId, callback, onStatus) =>
       api().benchlingMigration.subscribeProgress(runId, callback, onStatus),
-    onRenderValidationRequest: (callback) =>
-      api().benchlingMigration.onRenderValidationRequest(callback),
-    respondRenderValidation: (requestId, response) =>
-      api().benchlingMigration.respondRenderValidation(requestId, response),
   },
   agentSdk: Object.defineProperties(
     {},

@@ -112,12 +112,8 @@ describe('history readiness uses the actual shared read owner  H3)', () => {
       ]),
       composerDrafts: new Map([['a', { text: 'Retained A', attachments: [], references: [] }]]),
     });
-    let reject!: (reason: unknown) => void;
-    const refused = new Promise<Awaited<ReturnType<typeof db.getConversationHistory>>>(
-      (_yes, no) => {
-        reject = no;
-      }
-    );
+    const { promise: refused, reject } =
+      Promise.withResolvers<Awaited<ReturnType<typeof db.getConversationHistory>>>();
     const { promise: retry, resolve: releaseRetry } =
       Promise.withResolvers<Awaited<ReturnType<typeof db.getConversationHistory>>>();
     vi.mocked(db.getConversationHistory).mockReturnValueOnce(refused).mockReturnValueOnce(retry);

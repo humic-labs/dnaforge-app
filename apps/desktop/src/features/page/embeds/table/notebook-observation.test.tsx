@@ -9,6 +9,7 @@ import StarterKit from '@tiptap/starter-kit';
 import { Plugin } from '@tiptap/pm/state';
 import type Database from 'better-sqlite3';
 import { createTestDb } from '../../../../main/__tests__/test-db';
+import { createAnalyticsEventOutboxTable } from '../../../../main/analytics-outbox-schema';
 import { contentFingerprint } from '../../../../db/entity-substrate/adapter';
 import { usePageStore } from '../../store';
 import { useEditorAutosave } from '../../hooks/useEditorAutosave';
@@ -441,10 +442,8 @@ describe('real table admission → notebook save → independent open correlatio
     state.db.exec(`CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT, updated_at INTEGER);
       INSERT INTO settings VALUES ('analytics_consent','true',0),('analytics_consent_version','3',0),
       ('analytics_consent_basis','explicit',0);
-      CREATE TABLE pages (id TEXT PRIMARY KEY,title TEXT,content TEXT,date INTEGER,created_at INTEGER,updated_at INTEGER);
-      CREATE TABLE analytics_event_outbox (event_id TEXT PRIMARY KEY,event_name TEXT,payload_schema_version INTEGER,
-      reference_kind TEXT,reference_id TEXT,properties_json TEXT,created_at_ms INTEGER,send_attempts INTEGER,
-      last_attempt_at_ms INTEGER,sent_at_ms INTEGER,origin_json TEXT);`);
+      CREATE TABLE pages (id TEXT PRIMARY KEY,title TEXT,content TEXT,date INTEGER,created_at INTEGER,updated_at INTEGER);`);
+    createAnalyticsEventOutboxTable(state.db);
     state.db
       .prepare('INSERT INTO pages VALUES (?,?,?,?,?,?)')
       .run(PAGE, TITLE, JSON.stringify(initial), null, 0, 0);

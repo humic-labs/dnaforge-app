@@ -36,21 +36,18 @@ export function diffRadixWrites<Value>(
   before: MerkleRadixMap<Value>,
   after: MerkleRadixMap<Value>
 ): readonly RadixNodeWrite[] {
-  const beforeNodes = new Map<RadixNodeId, RadixNode<Value>>();
-  const beforeRoot = requireRadixStore(before).root;
-  if (beforeRoot) collectReachableNodes(beforeRoot, beforeNodes);
-  return Object.freeze(inspectRadixWrites(after).filter((write) => !beforeNodes.has(write.id)));
+  const seen = new Set<RadixNodeId>();
+  collectReachableWrites(requireRadixStore(before).root, seen);
+  return inspectRadixWrites(after, seen);
 }
 
-export function inspectRadixWrites<Value>(map: MerkleRadixMap<Value>): readonly RadixNodeWrite[] {
-  const store = requireRadixStore(map);
-  const reachable = new Map<RadixNodeId, RadixNode<Value>>();
-  if (store.root) collectReachableNodes(store.root, reachable);
-  return Object.freeze(
-    [...reachable.values()]
-      .sort((left, right) => compareText(left.id, right.id))
-      .map((node) => Object.freeze({ id: node.id, canonicalJson: node.canonicalJson }))
-  );
+export function inspectRadixWrites<Value>(
+  map: MerkleRadixMap<Value>,
+  seen = new Set<RadixNodeId>()
+): readonly RadixNodeWrite[] {
+  const writes: RadixNodeWrite[] = [];
+  collectReachableWrites(requireRadixStore(map).root, seen, writes);
+  return Object.freeze(writes.sort((left, right) => compareText(left.id, right.id)));
 }
 
 function walkNode<Value>(
@@ -65,13 +62,15 @@ function walkNode<Value>(
   }
 }
 
-function collectReachableNodes<Value>(
-  node: RadixNode<Value>,
-  output: Map<RadixNodeId, RadixNode<Value>>
+function collectReachableWrites<Value>(
+  node: RadixNode<Value> | null,
+  seen: Set<RadixNodeId>,
+  writes?: RadixNodeWrite[]
 ): void {
-  if (output.has(node.id)) return;
-  output.set(node.id, node);
-  for (const entry of node.children) collectReachableNodes(entry.node, output);
+  if (!node || seen.has(node.id)) return;
+  seen.add(node.id);
+  writes?.push(Object.freeze({ id: node.id, canonicalJson: node.canonicalJson }));
+  for (const entry of node.children) collectReachableWrites(entry.node, seen, writes);
 }
 
 function findFirstWithPrefix<Value>(

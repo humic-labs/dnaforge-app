@@ -4,6 +4,7 @@ import { annotationTypeBadgeStyle } from '@waypoint/genome-renderer/pure';
 
 import type { Tab } from '../../canvas/types';
 import { useCanvasStore } from '../../canvas/store';
+import { renderIndexedTab, resetCanvasStore } from './__tests__/indexed-genome-tab-fixture';
 import { useWorkspaceStore } from '../../../stores/workspaceStore';
 import * as analytics from '../../../lib/analytics';
 import type { GenomeOpenSource, IndexedGenomeUcscTrackState } from '../../../shared/indexed-genome';
@@ -242,21 +243,6 @@ vi.mock('./useAssemblyPrepackedAnnotationSceneCache', async (importOriginal) => 
 vi.mock('./useAssemblyAnnotationFeatures', () => ({
   useAssemblyAnnotationFeatures: mockAssemblyAnnotationFeatures,
 }));
-
-function resetCanvasStore(tab: Tab): void {
-  useCanvasStore.setState({
-    panels: {
-      main: {
-        id: 'main',
-        tabs: [tab],
-        activeTabId: tab.id,
-      },
-    },
-    layout: { type: 'panel', panelId: 'main' },
-    focusedPanelId: 'main',
-    oversizeScanComplete: true,
-  });
-}
 
 function readySessionUpdate(tabState = indexedTab().indexedGenome!) {
   const sessionId = `session-${tabState.chrom}`;
@@ -743,9 +729,7 @@ describe('IndexedGenomeTab', () => {
         themeMode: 'dark',
       },
     };
-    resetCanvasStore(tab);
-
-    const { rerender } = render(<IndexedGenomeTab tab={tab} />);
+    const { rerender } = renderIndexedTab(tab);
     expect(mockPrepackedSceneCache).toHaveBeenLastCalledWith(
       expect.objectContaining({
         themeMode: 'light',
@@ -769,8 +753,7 @@ describe('IndexedGenomeTab', () => {
   it('does not strand the tab on Opening indexed genome when a prepare effect reruns', async () => {
     const tab = indexedTab();
 
-    resetCanvasStore(tab);
-    const { rerender } = render(<IndexedGenomeTab tab={tab} />);
+    const { rerender } = renderIndexedTab(tab);
 
     await waitFor(() => {
       const el = screen.getByTestId('indexed-genome-loading');
@@ -848,9 +831,7 @@ describe('IndexedGenomeTab', () => {
         }
       ),
     };
-    resetCanvasStore(tab);
-
-    render(<IndexedGenomeTab tab={tab} />);
+    renderIndexedTab(tab);
 
     await waitFor(() => {
       expect(mockOpen).toHaveBeenCalledTimes(1);
@@ -897,9 +878,7 @@ describe('IndexedGenomeTab', () => {
         }
       ),
     };
-    resetCanvasStore(tab);
-
-    render(<IndexedGenomeTab tab={tab} />);
+    renderIndexedTab(tab);
 
     await waitFor(() => expect(installHosted).toHaveBeenCalledTimes(1));
     act(() => {
@@ -920,8 +899,7 @@ describe('IndexedGenomeTab', () => {
   it('upgrades later capabilities on the session that already owns presentation', async () => {
     workspaceState.loading = false;
     const tab = assemblyIndexedTab();
-    resetCanvasStore(tab);
-    render(<IndexedGenomeTab tab={tab} />);
+    renderIndexedTab(tab);
 
     await waitFor(() => {
       expect(mockOn).toHaveBeenCalledWith('genome:sessionUpdated', expect.any(Function));
@@ -1031,9 +1009,7 @@ describe('IndexedGenomeTab', () => {
         coverageCutoffDepth: 125,
       },
     ];
-    resetCanvasStore(tab);
-
-    const { rerender } = render(<IndexedGenomeTab tab={tab} />);
+    const { rerender } = renderIndexedTab(tab);
 
     await waitFor(() => {
       expect(useLaneContractStore.getState().lanesForOwner(tab.id)).toEqual([
@@ -1118,9 +1094,7 @@ describe('IndexedGenomeTab', () => {
         ctimeNs: '1000000',
       };
     });
-    resetCanvasStore(tab);
-
-    render(<IndexedGenomeTab tab={tab} />);
+    renderIndexedTab(tab);
 
     await waitFor(() =>
       expect(useLaneContractStore.getState().lanesForOwner(tab.id)).toMatchObject([
@@ -1200,9 +1174,7 @@ describe('IndexedGenomeTab', () => {
       zoomReductionLevels: [10],
       totalSummary: { basesCovered: 100, scoreMin: 0, scoreMax: 12 },
     });
-    resetCanvasStore(tab);
-
-    render(<IndexedGenomeTab tab={tab} />);
+    renderIndexedTab(tab);
 
     await waitFor(() => expect(mockBbiClose).toHaveBeenCalledOnce());
     const readLane = useLaneContractStore
@@ -1234,9 +1206,7 @@ describe('IndexedGenomeTab', () => {
         trackPx: 0,
       }),
     ];
-    resetCanvasStore(tab);
-
-    render(<IndexedGenomeTab tab={tab} />);
+    renderIndexedTab(tab);
 
     const alert = await screen.findByTestId('ucsc-track-restore-error');
     expect(alert).toHaveAttribute('role', 'alert');
@@ -1269,8 +1239,7 @@ describe('IndexedGenomeTab', () => {
         coverageCutoffDepth: 90,
       },
     ];
-    resetCanvasStore(tab);
-    render(<IndexedGenomeTab tab={tab} />);
+    renderIndexedTab(tab);
     await waitFor(() => {
       expect(mockOn).toHaveBeenCalledWith('genome:sessionUpdated', expect.any(Function));
     });
@@ -1328,9 +1297,7 @@ describe('IndexedGenomeTab', () => {
       error: null,
     } as never);
     const tab = assemblyIndexedTab();
-    resetCanvasStore(tab);
-
-    render(<IndexedGenomeTab tab={tab} />);
+    renderIndexedTab(tab);
     await waitFor(() => {
       expect(mockOn).toHaveBeenCalledWith('genome:sessionUpdated', expect.any(Function));
     });
@@ -1367,8 +1334,7 @@ describe('IndexedGenomeTab', () => {
     workspaceState.loading = false;
     mockInit.mockResolvedValue({ length: 135_086_622 });
     const tab = indexedTab();
-    resetCanvasStore(tab);
-    render(<IndexedGenomeTab tab={tab} />);
+    renderIndexedTab(tab);
     await waitFor(() => expect(viewerProps.current).not.toBeNull());
     act(() => {
       (viewerProps.current?.onLoadPhase as ((phase: 'ready') => void) | undefined)?.('ready');
@@ -1388,8 +1354,7 @@ describe('IndexedGenomeTab', () => {
     workspaceState.loading = false;
     mockInit.mockResolvedValue({ length: 135_086_622 });
     const tab = indexedTab();
-    resetCanvasStore(tab);
-    render(<IndexedGenomeTab tab={tab} />);
+    renderIndexedTab(tab);
     await waitFor(() => expect(viewerProps.current).not.toBeNull());
     act(() => {
       (viewerProps.current?.onLoadPhase as ((phase: 'ready') => void) | undefined)?.('ready');
@@ -1421,9 +1386,7 @@ describe('IndexedGenomeTab', () => {
     workspaceState.loading = false;
     mockInit.mockResolvedValue({ length: 135_086_622 });
     const tab = indexedTab();
-    resetCanvasStore(tab);
-
-    render(<IndexedGenomeTab tab={tab} />);
+    renderIndexedTab(tab);
     await waitFor(() => expect(viewerProps.current).not.toBeNull());
     act(() => {
       (viewerProps.current?.onLoadPhase as ((phase: 'ready') => void) | undefined)?.('ready');
@@ -1512,9 +1475,7 @@ describe('IndexedGenomeTab', () => {
     };
     mockWaitForVariantSourceResult.mockResolvedValue(preparedSource);
     mockReadVariantPage.mockResolvedValue({ variants: [variant], nextCursor: null });
-    resetCanvasStore(tab);
-
-    const { rerender } = render(<IndexedGenomeTab tab={tab} />);
+    const { rerender } = renderIndexedTab(tab);
     await waitFor(() => {
       expect(mockOn).toHaveBeenCalledWith('genome:sessionUpdated', expect.any(Function));
     });
@@ -1570,9 +1531,7 @@ describe('IndexedGenomeTab', () => {
     });
     mockPrepackedSceneCache.mockReturnValue(assemblySearchSceneCacheDescriptor());
     const tab = assemblyIndexedTab();
-    resetCanvasStore(tab);
-
-    const { rerender } = render(<IndexedGenomeTab tab={tab} />);
+    const { rerender } = renderIndexedTab(tab);
     await waitFor(() => {
       expect(mockOn).toHaveBeenCalledWith('genome:sessionUpdated', expect.any(Function));
     });
@@ -1772,9 +1731,7 @@ describe('IndexedGenomeTab', () => {
     workspaceState.loading = false;
     mockInit.mockResolvedValue({ length: 135_086_622 });
     const tab = assemblyIndexedTab();
-    resetCanvasStore(tab);
-
-    render(<IndexedGenomeTab tab={tab} />);
+    renderIndexedTab(tab);
     await waitFor(() => {
       expect(mockOn).toHaveBeenCalledWith('genome:sessionUpdated', expect.any(Function));
     });
@@ -1815,8 +1772,7 @@ describe('IndexedGenomeTab', () => {
       error: null,
     } as never);
     const tab = assemblyIndexedTab();
-    resetCanvasStore(tab);
-    render(<IndexedGenomeTab tab={tab} />);
+    renderIndexedTab(tab);
     await waitFor(() => {
       expect(mockOn).toHaveBeenCalledWith('genome:sessionUpdated', expect.any(Function));
     });
@@ -1876,8 +1832,7 @@ describe('IndexedGenomeTab', () => {
         }) as never
     );
     const tab = assemblyIndexedTab();
-    resetCanvasStore(tab);
-    const { rerender } = render(<IndexedGenomeTab tab={tab} />);
+    const { rerender } = renderIndexedTab(tab);
     await waitFor(() => {
       expect(mockOn).toHaveBeenCalledWith('genome:sessionUpdated', expect.any(Function));
     });
@@ -1933,8 +1888,7 @@ describe('IndexedGenomeTab', () => {
       assemblyAnnotationProductsReadiness: 'ready',
       assemblySearchReadiness: 'pending',
     };
-    resetCanvasStore(tab);
-    render(<IndexedGenomeTab tab={tab} />);
+    renderIndexedTab(tab);
     await waitFor(() => expect(viewerProps.current).not.toBeNull());
 
     await waitFor(() =>
@@ -1956,9 +1910,7 @@ describe('IndexedGenomeTab', () => {
       assemblyAnnotationProductsReadiness: 'pending',
       assemblySearchReadiness: 'pending',
     };
-    resetCanvasStore(tab);
-
-    render(<IndexedGenomeTab tab={tab} />);
+    renderIndexedTab(tab);
     await waitFor(() => {
       expect(mockOn).toHaveBeenCalledWith('genome:sessionUpdated', expect.any(Function));
     });
@@ -1985,9 +1937,7 @@ describe('IndexedGenomeTab', () => {
       isoformMode: 'expanded',
       laneLimit: 8,
     };
-    resetCanvasStore(tab);
-
-    render(<IndexedGenomeTab tab={tab} />);
+    renderIndexedTab(tab);
     await waitFor(() => {
       expect(mockOn).toHaveBeenCalledWith('genome:sessionUpdated', expect.any(Function));
     });
@@ -2057,8 +2007,7 @@ describe('IndexedGenomeTab', () => {
     workspaceState.loading = false;
     mockInit.mockResolvedValue({ length: 135_086_622 });
     const tab = indexedTab();
-    resetCanvasStore(tab);
-    render(<IndexedGenomeTab tab={tab} />);
+    renderIndexedTab(tab);
     await waitFor(() => {
       expect(mockOn).toHaveBeenCalledWith('genome:sessionUpdated', expect.any(Function));
     });

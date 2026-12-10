@@ -35,10 +35,17 @@ export function detectTerminalProfiles(): TerminalProfile[] {
   return profiles;
 }
 
+export interface TerminalShellLaunchOptions {
+  cliBinDir?: string | null;
+  workspacePath?: string | null;
+  platform?: NodeJS.Platform;
+}
+
 export async function prepareTerminalShell(
   profile: TerminalProfile,
   integrationRoot: string | null,
-  parentEnvironment: NodeJS.ProcessEnv = process.env
+  parentEnvironment: NodeJS.ProcessEnv = process.env,
+  options: TerminalShellLaunchOptions = {}
 ): Promise<{
   args: string[];
   env: Record<string, string>;
@@ -71,6 +78,26 @@ export async function prepareTerminalShell(
   env.TERM = 'xterm-256color';
   env.COLORTERM = 'truecolor';
   env.TERM_PROGRAM = 'DNAForge';
+  const hostPlatform = options.platform ?? process.platform;
+  const pathDelimiter = hostPlatform === 'win32' ? ';' : ':';
+  const cliBinDir = options.cliBinDir && existsSync(options.cliBinDir) ? options.cliBinDir : null;
+  if (cliBinDir) {
+    const pathKey = Object.keys(env).find((key) => key.toLowerCase() === 'path') ?? 'PATH';
+    const normalizePathEntry = (entry: string) =>
+      hostPlatform === 'win32' ? entry.toLowerCase() : entry;
+    const normalizedCliBinDir = normalizePathEntry(cliBinDir);
+    const existingEntries = (env[pathKey] ?? '')
+      .split(pathDelimiter)
+      .filter((entry) => entry.length > 0 && normalizePathEntry(entry) !== normalizedCliBinDir);
+    env[pathKey] = [cliBinDir, ...existingEntries].join(pathDelimiter);
+  }
+  const workspacePath = options.workspacePath?.trim();
+  if (
+    workspacePath &&
+    !Object.prototype.hasOwnProperty.call(profile.env ?? {}, 'DNAFORGE_WORKSPACE_PATH')
+  ) {
+    env.DNAFORGE_WORKSPACE_PATH = workspacePath;
+  }
   const originalEnvironment = { ...env };
   const nonce = randomUUID();
   let args = [...profile.args];
@@ -116,6 +143,9 @@ export async function prepareTerminalShell(
       }
       env.USER_ZDOTDIR = env.ZDOTDIR || env.HOME || homedir();
       env.ZDOTDIR = privateRoot;
+      if (cliBinDir && login && hostPlatform === 'darwin') {
+        env.VSCODE_PATH_PREFIX = `${cliBinDir}${pathDelimiter}`;
+      }
       args = [login ? '-il' : '-i'];
     } else if (shell === 'bash') {
       if (login) env.VSCODE_SHELL_LOGIN = '1';

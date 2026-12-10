@@ -3,41 +3,22 @@ import {
   publicAgentTraceDisplay,
   type PublicAgentTraceDisplay,
 } from '../../shared/agent-trace-display';
-import type { AgentTraceDisplayShape } from '../../shared/agent-runtime-ipc';
-export type ProviderTraceTransport = 'codex-sdk' | 'claude-agent-sdk';
+import type {
+  AgentTraceDisplayShape,
+  AgentTraceToolCallShape,
+  AgentTransport,
+} from '../../shared/agent-runtime-ipc';
+export type ProviderTraceTransport = AgentTransport;
 
 export interface ProviderTraceVersionStamp {
   sdkVersion: string | null;
   cliVersion: string | null;
 }
 
-export type ProviderTraceDisplayKind =
-  | 'assistant_text'
-  | 'command'
-  | 'error'
-  | 'file_change'
-  | 'lifecycle'
-  | 'notification'
-  | 'permission_denial'
-  | 'reasoning'
-  | 'result'
-  | 'todo'
-  | 'tool'
-  | 'unknown'
-  | 'web_search';
-
+export type ProviderTraceDisplayKind = AgentTraceDisplayShape['kind'];
 export type ProviderTraceDisplay = PublicAgentTraceDisplay;
-
-export type ProviderTraceToolCallStatus = 'requested' | 'running' | 'completed' | 'failed';
-
-export interface ProviderTraceToolCall {
-  id: string;
-  name: string;
-  mcpServer?: string;
-  status: ProviderTraceToolCallStatus;
-  input?: unknown;
-  output?: unknown;
-}
+export type ProviderTraceToolCallStatus = AgentTraceToolCallShape['status'];
+export type ProviderTraceToolCall = AgentTraceToolCallShape;
 
 export interface ProviderTraceEvent {
   transport: ProviderTraceTransport;

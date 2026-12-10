@@ -1,6 +1,9 @@
 import { beginSkillObservation } from '../../../lib/skill-operation-telemetry';
 import type { SkillObservationContext } from '../../../shared/skill-operation-telemetry';
-import { selectManagedSkills } from '../../../shared/agent-capability-controls';
+import {
+  selectManagedSkills,
+  selectUniversalManagedSkills,
+} from '../../../shared/agent-capability-controls';
 import type { AgentTransport } from '../../../shared/agent-runtime-ipc';
    
                                                 
@@ -124,7 +127,6 @@ async function resolveEnabledPortableSkillPath(
   const absolutePath = locator ? null : normalizePath(path);
   const workspacePaths = getUserFolders(folders).map((folder) => folder.path);
   const contexts: Array<string | null> = workspacePaths.length ? [...new Set(workspacePaths)] : [null];
-  const providers = ['codex-sdk', 'claude-agent-sdk'] as const;
   for (let lookupAttempt = 0; lookupAttempt < 2; lookupAttempt += 1) {
     if (locator?.selection) {
       const selected = locator.selection;
@@ -151,20 +153,34 @@ async function resolveEnabledPortableSkillPath(
     }
 
 
-    const candidates: AgentManagedSkill[] = []; let complete = true;
+    const candidates: AgentManagedSkill[] = [];
+    let complete = true;
     for (const workspacePath of contexts) {
       let managed;
-      try { managed = await platform().agentCapabilities.listManaged({ workspacePath, conversationId: null }); }
-      catch { complete = false; break; }
-      const hosts = locator?.provider && locator.provider !== 'all' ? [locator.provider] : providers;
-      for (const host of hosts) {
-        const effective = selectManagedSkills(managed.skills, host, workspacePath);
-        const skill = effective.find((candidate) => locator ? candidate.name === locator.name :
-          absolutePath !== null && isPathInsideBoundary(absolutePath, normalizePath(candidate.directoryPath)));
-        if (!skill?.enabled || (locator?.provider && skill.provider !== locator.provider)) { complete = false; break; }
-        candidates.push(skill);
+      try {
+        managed = await platform().agentCapabilities.listManaged({
+          workspacePath,
+          conversationId: null,
+        });
+      } catch {
+        complete = false;
+        break;
       }
-      if (!complete) break;
+      const effective =
+        locator?.provider && locator.provider !== 'all'
+          ? selectManagedSkills(managed.skills, locator.provider, workspacePath)
+          : selectUniversalManagedSkills(managed.skills, workspacePath);
+      const skill = effective.find((candidate) =>
+        locator
+          ? candidate.name === locator.name
+          : absolutePath !== null &&
+            isPathInsideBoundary(absolutePath, normalizePath(candidate.directoryPath))
+      );
+      if (!skill?.enabled || (locator?.provider && skill.provider !== locator.provider)) {
+        complete = false;
+        break;
+      }
+      candidates.push(skill);
     }
     const skill = candidates[0];
     if (!complete || !skill || !candidates.every((candidate) => candidate.id === skill.id && candidate.updatedAt === skill.updatedAt)) continue;

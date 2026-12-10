@@ -22,6 +22,7 @@ import { remoteHostsFeature } from './remote-hosts';
 import { shareLinksFeature } from './share-links';
 import { thirdPartyNoticesFeature } from './third-party-notices';
 import { htmlViewerDocumentsFeature } from './html-viewer-documents';
+import { tabularFilesFeature } from './tabular-files';
 import { externalAgentToolsFeature } from './external-agent-tools';
 import { fileAssociationsFeature } from './file-associations';
 import { trackStoreFeature } from './track-store';
@@ -69,6 +70,7 @@ export const MAIN_FEATURES: readonly MainFeature[] = [
   remoteHostsFeature,
   thirdPartyNoticesFeature,
   htmlViewerDocumentsFeature,
+  tabularFilesFeature,
   externalAgentToolsFeature,
   referenceAssetsFeature,
   entityNavigationFeature,

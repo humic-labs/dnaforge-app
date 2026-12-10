@@ -1,22 +1,5 @@
 const NATIVE_EXPORT_STAGE_TRACE_ENV = 'DNAFORGE_BENCHLING_NATIVE_EXPORT_STAGE_TRACE';
 
-export type TargetedReadIdentityTraceReason =
-  | 'root_identity'
-  | 'protocol_view_url'
-  | 'edit_url'
-  | 'web_url'
-  | 'envelope_shape';
-
-export type TargetedReadIdentityTraceCheck =
-  | 'root_identity'
-  | 'field_shape'
-  | 'url_parse'
-  | 'organization_boundary'
-  | 'path_binding'
-  | 'query_collision'
-  | 'alias_conflict'
-  | 'envelope_shape';
-
 type NativeExportEntryTracePhase =
   | 'catalog'
   | 'control'
@@ -81,17 +64,5 @@ export function traceNativeExportStage(
     ...(facts.ordinal === undefined ? {} : { ordinal: facts.ordinal }),
     ...(facts.count === undefined ? {} : { count: facts.count }),
     ...(facts.empty === undefined ? {} : { empty: facts.empty }),
-  });
-}
-
-export function traceTargetedReadIdentityFailure(
-  reason: TargetedReadIdentityTraceReason,
-  check: TargetedReadIdentityTraceCheck
-): void {
-  if (process.env[NATIVE_EXPORT_STAGE_TRACE_ENV] !== '1') return;
-  console.info('[benchling-targeted-read-stage]', {
-    stage: 'envelope_identity',
-    reason,
-    check,
   });
 }

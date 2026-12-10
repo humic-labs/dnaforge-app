@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { open, readFile, stat } from 'node:fs/promises';
-import { isAbsolute, relative } from 'node:path';
+import { basename, isAbsolute, relative } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 
 import type { PreparedSourceFileIdentity } from './prepared-reference-source-receipt';
@@ -89,6 +89,22 @@ export async function readPreparedFaiLength(path: string, expectedChrom: string)
     throw new Error(`${path} does not describe ${expectedChrom} with a positive safe length.`);
   }
   return length;
+}
+
+export async function hashNonemptyFile(
+  path: string
+): Promise<{ sha256: string; byteLength: number }> {
+  const hash = createHash('sha256');
+  let byteLength = 0;
+  for await (const chunk of createReadStream(path)) {
+    hash.update(chunk);
+    byteLength += chunk.byteLength;
+    if (!Number.isSafeInteger(byteLength)) {
+      throw new Error(`File exceeds the safe byte-length limit: ${basename(path)}`);
+    }
+  }
+  if (byteLength === 0) throw new Error(`File is empty: ${basename(path)}`);
+  return { sha256: hash.digest('hex'), byteLength };
 }
 
 export async function verifyOptionalSha256(

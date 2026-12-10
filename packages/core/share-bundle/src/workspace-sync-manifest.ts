@@ -1,4 +1,5 @@
-import { createHash } from 'node:crypto';
+import { BundleFilePaths } from './bundle-file-validation';
+import { bundleContentSha256 } from './bundle-hash';
 import { workspaceSyncManifestHashInput } from './workspace-sync-manifest-canonical';
 export { workspaceSyncManifestHashInput } from './workspace-sync-manifest-canonical';
 import { isSafeRelativePath } from './shared';
@@ -63,8 +64,7 @@ export function parseWorkspaceSyncManifest(
 
   const errors: string[] = [];
   const files: WorkspaceSyncManifestFileV1[] = [];
-  const paths = new Set<string>();
-  const caseFoldedPaths = new Set<string>();
+  const paths = new BundleFilePaths();
 
   for (const [index, candidate] of value.files.entries()) {
     const label = `files[${index}]`;
@@ -86,18 +86,8 @@ export function parseWorkspaceSyncManifest(
     if (!isCanonicalManifestPath(path)) {
       errors.push(`${label}.path is unsafe`);
       valid = false;
-    } else {
-      if (paths.has(path)) {
-        errors.push(`${label}.path is duplicated`);
-        valid = false;
-      }
-      paths.add(path);
-      const caseFolded = path.toLocaleLowerCase('en-US');
-      if (caseFoldedPaths.has(caseFolded)) {
-        errors.push(`${label}.path collides case-insensitively`);
-        valid = false;
-      }
-      caseFoldedPaths.add(caseFolded);
+    } else if (!paths.record(path, `${label}.path`, errors)) {
+      valid = false;
     }
     if (typeof contentSha256 !== 'string' || !SHA256_HEX.test(contentSha256)) {
       errors.push(`${label}.contentSha256 must be a lowercase SHA-256 digest`);
@@ -148,9 +138,7 @@ export function workspaceSyncManifestRequestHashInput(
   manifest: WorkspaceSyncManifestV1
 ): string {
   const base = baseVersionId ?? '';
-  const manifestSha256 = createHash('sha256')
-    .update(workspaceSyncManifestHashInput(manifest), 'utf8')
-    .digest('hex');
+  const manifestSha256 = bundleContentSha256(workspaceSyncManifestHashInput(manifest));
   return [
     'dnaforge.workspace-sync-manifest-request/v1',
     `${utf8ByteLength(base)}:${base}`,

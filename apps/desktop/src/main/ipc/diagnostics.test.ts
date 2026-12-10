@@ -1,6 +1,6 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync, statSync } from 'fs';
-import { tmpdir } from 'os';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { withTemporaryDirectory } from '../../test/fixtures/temporary-directories';
+import { mkdirSync, readFileSync, writeFileSync, statSync } from 'fs';
 import { join } from 'path';
 
 const { handlers, signalMock, paths } = vi.hoisted(() => ({
@@ -52,13 +52,12 @@ describe('diagnostics renderer-error handler  item 3)', () => {
 
 describe('writeRendererBreadcrumbs  item 4)', () => {
   let root: string;
-  beforeEach(() => {
-    root = mkdtempSync(join(tmpdir(), 'crumbs-'));
+  withTemporaryDirectory('crumbs-', (temporaryDirectory) => {
+    root = temporaryDirectory;
     paths.userData = root;
     mkdirSync(join(root, 'logs'), { recursive: true });
     registerDiagnosticsHandlers();
   });
-  afterEach(() => rmSync(root, { recursive: true, force: true }));
 
   it('persists breadcrumb lines to logs/renderer-breadcrumbs.log', () => {
     writeRendererBreadcrumbs(['warn: a', 'error: b']);
