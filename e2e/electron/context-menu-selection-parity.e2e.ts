@@ -58,12 +58,19 @@ async function openFixture(page: Page): Promise<string> {
   return documentId as string;
 }
 
+async function dismissSequenceMenu(page: Page): Promise<void> {
+  const menu = page.getByTestId('sequence-context-menu');
+  if (!(await menu.isVisible())) return;
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+}
+
 async function seed2DSelection(
   page: Page,
   documentId: string,
   selection: RangeSelection = DEFAULT_SELECTION
 ): Promise<RangeSelection> {
-  await page.keyboard.press('Escape').catch(() => undefined);
+  await dismissSequenceMenu(page);
   await page.getByTestId('sequence-wrap-mode').waitFor({ state: 'visible' });
   const canvas = page.getByTestId('sequence-canvas-interactive');
   await expect(canvas).toBeVisible({ timeout: 15_000 });
@@ -388,7 +395,7 @@ test.describe('sequence context menu selection parity', () => {
       await page.getByTestId(surface).click({ button: 'right', position: { x: 4, y: 4 } });
       await expect(page.getByTestId('sequence-context-menu')).toBeVisible();
       await expect(page.getByRole('menuitem', { name: /^View Structure/ })).toHaveCount(0);
-      await page.keyboard.press('Escape');
+      await dismissSequenceMenu(page);
     }
     await open2DAnnotationMenuWithSelection(page, documentId);
     await expect(page.getByRole('menuitem', { name: /^View Structure/ })).toBeVisible();
