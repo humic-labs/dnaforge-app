@@ -59,7 +59,22 @@ export class WheelMotion {
 const nativeDocuments = new WeakSet<Document>();
 const nativeInputs = new WeakMap<Event, Readonly<NativeWheelInput>>();
 const nativePrecision = new WeakMap<Event, boolean>();
+const unresolvedPrecision = new WeakMap<Event, Array<() => void>>();
 const zoomTargets = new WeakMap<HTMLElement, (event: WheelEvent) => void>();
+
+function settlePrecision(event: Event): void {
+  const waiters = unresolvedPrecision.get(event);
+  if (!waiters) return;
+  unresolvedPrecision.delete(event);
+  for (const waiter of waiters) waiter();
+}
+
+export function whenWheelPrecisionKnown(event: WheelEvent, onKnown: () => void): boolean {
+  const waiters = unresolvedPrecision.get(event);
+  if (!waiters) return false;
+  waiters.push(onKnown);
+  return true;
+}
 
 export function registerWheelZoomTarget(
   target: HTMLElement,
@@ -95,6 +110,14 @@ export function forwardWheelZoom(event: WheelEvent, target: HTMLElement): boolea
   });
   const precision = nativePrecision.get(event);
   if (precision !== undefined) nativePrecision.set(input, precision);
+  if (unresolvedPrecision.has(event)) {
+    unresolvedPrecision.set(input, []);
+    whenWheelPrecisionKnown(event, () => {
+      const known = nativePrecision.get(event);
+      if (known !== undefined) nativePrecision.set(input, known);
+      settlePrecision(input);
+    });
+  }
   const native = nativeInputs.get(event);
   if (native) {
     nativeInputs.set(input, native);
@@ -149,10 +172,22 @@ export function installNativeWheelMetadataSource(
   subscribe: (listener: (packet: NativeWheelMetadata) => void) => () => void
 ): () => void {
   const packets: NativeWheelMetadata[] = [];
+  const unresolved: Array<{ event: WheelEvent; wallClock: number }> = [];
+  const settle = (entry: (typeof unresolved)[number]) => {
+    const index = unresolved.indexOf(entry);
+    if (index >= 0) unresolved.splice(index, 1);
+    settlePrecision(entry.event);
+  };
   const disposeSource = installNativeWheelSource(document);
   const unsubscribe = subscribe((packet) => {
     packets.push(packet);
     if (packets.length > 512) packets.splice(0, packets.length - 512);
+    for (const entry of unresolved.filter(({ wallClock }) =>
+      sameNativeInstant(packet, wallClock)
+    )) {
+      nativePrecision.set(entry.event, packet.precise);
+      settle(entry);
+    }
   });
   const onWheel = (event: WheelEvent) => {
     const clock = document.defaultView?.performance;
@@ -172,6 +207,16 @@ export function installNativeWheelMetadataSource(
         nativeInputs.set(event, input);
         Object.defineProperty(event, 'nativeSequenceWheel', { value: input });
       }
+    } else if (!packet && event.deltaMode === 0) {
+      const entry = { event, wallClock };
+      unresolved.push(entry);
+      unresolvedPrecision.set(event, []);
+      const channel = new MessageChannel();
+      channel.port1.onmessage = () => {
+        channel.port1.close();
+        settle(entry);
+      };
+      channel.port2.postMessage(null);
     }
   };
   document.addEventListener('wheel', onWheel, { capture: true, passive: true });
@@ -179,5 +224,6 @@ export function installNativeWheelMetadataSource(
     unsubscribe();
     disposeSource();
     document.removeEventListener('wheel', onWheel, { capture: true });
+    for (const entry of [...unresolved]) settle(entry);
   };
 }
