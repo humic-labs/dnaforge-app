@@ -10,10 +10,33 @@ concurrency:
   group: nightly-perf-${{ github.ref }}
   cancel-in-progress: false
 jobs:
+  changes:
+    name: Skip a commit the last successful nightly measured
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      measure: ${{ steps.last.outputs.measure }}
+    steps:
+      - id: last
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          last=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/nightly-perf.yml/runs?branch=dev&status=success&per_page=1" \
+            --jq '.workflow_runs[0].head_sha // ""')
+          if [ "$last" = "$SHA" ]; then
+            echo "::notice::The last successful nightly already measured $SHA; nothing to measure."
+            echo measure=false >> "$GITHUB_OUTPUT"
+          else
+            echo measure=true >> "$GITHUB_OUTPUT"
+          fi
   perf:
     name: Nightly performance
-    runs-on: macos-26-xlarge
-    timeout-minutes: 90
+    needs: changes
+    if: needs.changes.outputs.measure == 'true'
+    runs-on: macos-15
+    timeout-minutes: 150
     env:
       DNAFORGE_TEMPORARY_HELPER_BUILD: '1'
     steps:
@@ -40,11 +63,11 @@ jobs:
       - name: Measure five times and compare with the last ten green nights
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node scripts/ci/nightly-perf.mjs --out "$RUNNER_TEMP/nightly-perf"
+        run: node scripts/ci/nightly-perf.mjs --out "$RUNNER_TEMP/nightly-perf" --artifact nightly-perf-macos-15
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: nightly-perf
+          name: nightly-perf-macos-15
           path: ${{ runner.temp }}/nightly-perf/*.json
           if-no-files-found: ignore
           retention-days: 90

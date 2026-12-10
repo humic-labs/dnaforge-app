@@ -1,0 +1,139 @@
+name: Nightly desktop build
+on:
+  schedule:
+    - cron: '17 7 * * *'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Build even when the last successful nightly already built this commit
+        type: boolean
+        default: false
+  pull_request:
+    branches: [dev]
+    paths:
+      - .github/workflows/nightly-build.yml
+      - apps/desktop/scripts/package-unsigned.mjs
+      - apps/desktop/scripts/after-pack-unsigned.cjs
+      - apps/desktop/scripts/check-packaged-startup.cjs
+permissions:
+  contents: read
+concurrency:
+  group: nightly-build-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  changes:
+    name: Skip a commit the last successful nightly built
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      build: ${{ steps.last.outputs.build }}
+    steps:
+      - id: last
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          FORCE: ${{ inputs.force }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = pull_request ] || [ "$FORCE" = true ]; then
+            echo build=true >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          last=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/nightly-build.yml/runs?branch=dev&status=success&per_page=20" \
+            --jq '[.workflow_runs[] | select(.event != "pull_request")][0].head_sha // ""')
+          if [ "$last" = "$SHA" ]; then
+            echo "::notice::The last successful nightly already built $SHA; nothing to build."
+            echo build=false >> "$GITHUB_OUTPUT"
+          else
+            echo "Building $SHA (last successful nightly: ${last:-none})."
+            echo build=true >> "$GITHUB_OUTPUT"
+          fi
+  build:
+    name: Build, install and start (${{ matrix.platform }})
+    needs: changes
+    if: needs.changes.outputs.build == 'true'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: macos-arm64, runner: macos-latest, nuitka-jobs: '1' }
+          - { platform: macos-x64, runner: macos-15-intel, nuitka-jobs: '2' }
+          - { platform: windows-x64, runner: windows-latest, nuitka-jobs: '3' }
+    defaults:
+      run:
+        shell: ${{ matrix.platform == 'windows-x64' && 'pwsh' || 'bash' }}
+    env:
+      SIDECAR_NUITKA_JOBS: ${{ matrix.nuitka-jobs }}
+    steps:
+      - if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - uses: astral-sh/setup-uv@caf0cab7a618c569241d31dcd442f54681755d39
+        with:
+          version: 0.13.5
+          enable-cache: false
+      - if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@66cd2cce69caa17b53920067426061ca1de3a884
+        with:
+          msystem: MINGW64
+          release: false
+          cache: false
+          update: true
+          install: base-devel diffutils tar gzip curl make mingw-w64-x86_64-binutils mingw-w64-x86_64-gcc
+      - run: pnpm install --frozen-lockfile
+      - name: Build the unsigned installer
+        id: package
+        run: node apps/desktop/scripts/package-unsigned.mjs --installer --skip-verify
+      - name: Verify the package
+        working-directory: apps/desktop
+        run: node scripts/verify-package.cjs
+      - name: Install from the macOS disk image
+        if: always() && steps.package.outcome == 'success' && runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          dmg=$(ls apps/desktop/dist-electron/*.dmg)
+          mount=$(mktemp -d)
+          hdiutil attach "$dmg" -nobrowse -readonly -mountpoint "$mount"
+          mkdir -p "$RUNNER_TEMP/Applications"
+          ditto "$mount/DNAForge.app" "$RUNNER_TEMP/Applications/DNAForge.app"
+          hdiutil detach "$mount"
+          echo "INSTALLED_APP=$RUNNER_TEMP/Applications/DNAForge.app" >> "$GITHUB_ENV"
+      - name: Install with the Windows setup program
+        if: always() && steps.package.outcome == 'success' && runner.os == 'Windows'
+        run: |
+          $setup = @(Get-ChildItem apps/desktop/dist-electron -Filter 'DNAForge-Setup-*.exe')
+          if ($setup.Count -ne 1) { throw "expected one setup program, found $($setup.Count)" }
+          $dir = Join-Path $env:RUNNER_TEMP 'DNAForge'
+          $install = Start-Process -FilePath $setup[0].FullName -ArgumentList '/S', "/D=$dir" -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "the setup program exited with $($install.ExitCode)" }
+          if (-not (Test-Path (Join-Path $dir 'DNAForge.exe'))) { throw "no DNAForge.exe in $dir" }
+          "INSTALLED_APP=$dir" >> $env:GITHUB_ENV
+      - name: Start the installed app and quit
+        if: always() && env.INSTALLED_APP != '' && runner.os == 'macOS'
+        run: node apps/desktop/scripts/check-packaged-startup.cjs --app "$INSTALLED_APP"
+      - name: Start the installed app and quit
+        if: always() && env.INSTALLED_APP != '' && runner.os == 'Windows'
+        run: node apps/desktop/scripts/check-packaged-startup.cjs --app $env:INSTALLED_APP
+      - if: always() && steps.package.outcome == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: nightly-installer-${{ matrix.platform }}
+          path: |
+            apps/desktop/dist-electron/*.dmg
+            apps/desktop/dist-electron/DNAForge-Setup-*.exe
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
