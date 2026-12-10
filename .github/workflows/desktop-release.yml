@@ -151,6 +151,34 @@ jobs:
       - name: Stamp the version
         run: node scripts/release/set-desktop-version.mjs "$VERSION"
       - run: pnpm install --frozen-lockfile
+      - &electron-version
+        id: electron
+        name: Read the Electron version
+        shell: bash
+        run: echo "version=$(node -p "require('electron/package.json').version")" >> "$GITHUB_OUTPUT"
+      - &electron-cache-restore
+        id: electron-cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: &electron-cache ${{ runner.temp }}/electron-download-cache
+          key: &electron-cache-key desktop-release-electron-${{ runner.os }}-${{ runner.arch }}-${{ steps.electron.outputs.version }}
+      - &electron-download
+        name: Download Electron, retrying transient failures
+        shell: bash
+        env:
+          electron_config_cache: *electron-cache
+        run: |
+          for delay in 15 30 45 60 75 0; do
+            node node_modules/electron/install.js && exit 0
+            sleep "$delay"
+          done
+          exit 1
+      - &electron-cache-save
+        if: steps.electron-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: *electron-cache
+          key: *electron-cache-key
       - name: Build the Vulkan loader from pinned sources
         run: |
           set -euo pipefail
@@ -323,6 +351,10 @@ jobs:
       - name: Stamp the version
         run: node scripts/release/set-desktop-version.mjs $env:VERSION
       - run: pnpm install --frozen-lockfile
+      - *electron-version
+      - *electron-cache-restore
+      - *electron-download
+      - *electron-cache-save
       - name: Build app bundles
         working-directory: apps/desktop
         run: pnpm exec electron-vite build

@@ -156,6 +156,13 @@ test('install qualification uses this run\'s artifacts with no environment, secr
     assert.ok(JSON.stringify(jobs[id].steps).includes('require-release-telemetry-proof.mjs'), id);
   for (const [id, offline] of [['macos', '"${sync[@]}" --offline ||'], ['windows', 'uv @sync --offline']])
     assert.ok(jobs[id].steps.some((step) => step.run?.includes(offline)), `${id} re-syncs the sidecar environment from the build cache first`);
+  for (const [id, firstUse] of [['macos', 'Rebuild native modules'], ['windows', 'Build native tools']]) {
+    const steps = jobs[id].steps;
+    const download = steps.findIndex((step) => step.run?.includes('node node_modules/electron/install.js'));
+    assert.ok(download >= 0 && /for delay in( \d+){2,}/.test(steps[download].run), `${id} retries the Electron download`);
+    assert.equal(steps[download].env.electron_config_cache, steps[download - 1].with.path, `${id} downloads into the restored Electron cache`);
+    assert.ok(download < steps.findIndex((step) => step.name === firstUse), `${id} downloads Electron before ${firstUse} loads it`);
+  }
 });
 
 test('native acceptance keeps independent Mac architectures, Windows and unconditional rollback', () => {
