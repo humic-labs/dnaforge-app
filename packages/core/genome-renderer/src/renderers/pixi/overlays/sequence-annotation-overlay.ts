@@ -9,7 +9,12 @@ import {
   strokeOutlineCommand,
   strokeOutlineCommands,
 } from './indexed-annotation-draft-outlines';
-import { flatAnnotationSearchFocusBlockGeometry } from './indexed-annotation-search-focus-geometry';
+import {
+  clearAnnotationSearchFocus,
+  prepareAnnotationSearchFocus,
+  renderFlatAnnotationSearchFocus,
+  type FlatSearchFocusHost,
+} from './flat-annotation-search-focus';
 import { Container, Graphics, Renderer, Text } from 'pixi.js';
 import type {
   OverlayPosition,
@@ -105,7 +110,6 @@ import {
   stadiumRetainedCameraParams,
 } from '../overview/retained-overview-style';
 import { linearViewerRenderContract } from '../overview/viewer-render-contract';
-import { retainedSubpixelAlphaScale } from '../overview/retained-subpixel-aa';
 import {
   GraphicsPrimitiveSink,
   type FeaturePrimitiveSink,
@@ -164,8 +168,6 @@ function polygonArea(pts: readonly number[]): number {
   return Math.abs(twiceArea) / 2;
 }
 const ANNOTATION_BODY_WINDOW_MARGIN_PX = 64;
-const ANNOTATION_SEARCH_FOCUS_DIM_COLOR = 0x6b7280;
-const ANNOTATION_SEARCH_FOCUS_DIM_ALPHA = 0.72;
 
 const RETAINED_TRANSCRIPT_DECORATION_MIN_PIXELS_PER_BP = 0.0005;
 const RETAINED_TRANSCRIPT_DECORATION_FULL_PIXELS_PER_BP = 0.003;
@@ -265,11 +267,7 @@ export class SequenceAnnotationOverlay implements RetainedOverlayTrack {
 
   private lastInteractionOutlineCommandCount = 0;
   private lastInteractionContours: { featureId: number; points: number[] }[] = [];
-  private annotationSearchFocusMaskDrawCount = 0;
-  private annotationSearchFocusPrimitiveDrawCount = 0;
-  private annotationSearchFocusResolvedTrackId: string | null = null;
-  private annotationSearchFocusResolvedCanonicalIdentity: string | null = null;
-  private annotationSearchFocusPresentationLane: number | null = null;
+  private readonly flatSearchFocus: FlatSearchFocusHost;
 
   private readonly overviewCache = new AnnotationOverviewCacheManager();
   private readonly retainedLinear = new SequenceRetainedLinearPresenter({
@@ -715,6 +713,38 @@ export class SequenceAnnotationOverlay implements RetainedOverlayTrack {
   }
 
   constructor() {
+    const overlay = this;
+    this.flatSearchFocus = {
+      annotationSearchFocusGraphics: this.annotationSearchFocusGraphics,
+      annotationSearchFocusMaskDrawCount: 0,
+      annotationSearchFocusPrimitiveDrawCount: 0,
+      annotationSearchFocusResolvedTrackId: null,
+      annotationSearchFocusResolvedCanonicalIdentity: null,
+      annotationSearchFocusPresentationLane: null,
+      get genomeLength() {
+        return overlay.genomeLength;
+      },
+      get layout() {
+        return overlay._layout;
+      },
+      get contract() {
+        return overlay._contract;
+      },
+      get maxAnnotationLane() {
+        return overlay.maxAnnotationLane;
+      },
+      get maxCdsLane() {
+        return overlay.maxCdsLane;
+      },
+      featureOffset: (feature) => this.featureOffset(feature),
+      scaledBarHeight: () => this.scaledBarHeight(),
+      cdsDetailProgress: () => this.cdsDetailProgress(),
+      standardFeatureDrawPoints: (feature, endBp, pixelWidth, path, hitPts) =>
+        this.standardFeatureDrawPoints(feature, endBp, pixelWidth, path, hitPts),
+      transcriptGlyphOutlineCommands: (feature, path) =>
+        transcriptGlyphOutlineCommands(this.immediateDraw, feature, path),
+      strokeOutlineCommands,
+    };
     this.container.eventMode = 'none';
     this.container.addChild(this.graphics);
 
@@ -1817,8 +1847,7 @@ export class SequenceAnnotationOverlay implements RetainedOverlayTrack {
     this.graphics.visible = false;
     this.clearDecorationCache();
     this.retainedTranscriptDecorationGraphics.visible = false;
-    this.annotationSearchFocusGraphics.clear();
-    this.annotationSearchFocusGraphics.visible = false;
+    clearAnnotationSearchFocus(this.flatSearchFocus);
     this.floatingLabels.clear();
     this.interactionGraphics.clear();
     this.interactionGraphics.visible = false;
@@ -1832,11 +1861,6 @@ export class SequenceAnnotationOverlay implements RetainedOverlayTrack {
     this.labelOccupancyCache = [];
     this.retainedLinear.overviewBinDrawCount = 0;
     this.lastInteractionOutlineCommandCount = 0;
-    this.annotationSearchFocusMaskDrawCount = 0;
-    this.annotationSearchFocusPrimitiveDrawCount = 0;
-    this.annotationSearchFocusResolvedTrackId = null;
-    this.annotationSearchFocusResolvedCanonicalIdentity = null;
-    this.annotationSearchFocusPresentationLane = null;
   }
 
   async prepareRetainedOverview(layout: UnifiedLayout, pixelsPerBp: number): Promise<void> {
@@ -2541,166 +2565,16 @@ export class SequenceAnnotationOverlay implements RetainedOverlayTrack {
     return 'unavailable';
   }
 
-  private renderAnnotationSearchFocusMask(
-    graphics: Graphics,
-    path: PathMapper,
-    state: RenderState,
-    top: number,
-    bottom: number
-  ): void {
-    const genomeStartX = path.bpLeftX(0);
-    const genomeEndX = path.bpLeftX(this.genomeLength);
-    if (!Number.isFinite(genomeStartX) || !Number.isFinite(genomeEndX)) return;
-    const left = Math.max(0, Math.min(state.width, genomeStartX, genomeEndX));
-    const right = Math.max(0, Math.min(state.width, Math.max(genomeStartX, genomeEndX)));
-    if (right <= left || bottom <= top) return;
-    graphics.rect(left, top, right - left, bottom - top).fill({
-      color: ANNOTATION_SEARCH_FOCUS_DIM_COLOR,
-      alpha: ANNOTATION_SEARCH_FOCUS_DIM_ALPHA,
-    });
-    this.annotationSearchFocusMaskDrawCount = 1;
-  }
-
   private renderAnnotationSearchFocus(path: PathMapper, state: RenderState): void {
-    const graphics = this.annotationSearchFocusGraphics;
-    graphics.clear();
-    graphics.visible = false;
-    this.annotationSearchFocusMaskDrawCount = 0;
-    this.annotationSearchFocusPrimitiveDrawCount = 0;
-    this.annotationSearchFocusResolvedTrackId = null;
-    this.annotationSearchFocusResolvedCanonicalIdentity = null;
-    this.annotationSearchFocusPresentationLane = null;
-
-    const focus = state.annotationSearchFocus;
-    if (
-      !focus ||
-      path.isArcMode ||
-      focus.trackId.length === 0 ||
-      focus.canonicalIdentity.length === 0 ||
-      !this._layout
-    ) {
-      return;
+    if (prepareAnnotationSearchFocus(this.flatSearchFocus, path, state)) {
+      renderFlatAnnotationSearchFocus(
+        this.flatSearchFocus,
+        path,
+        state,
+        this.annotationColors,
+        isTranscript
+      );
     }
-    this.renderFlatAnnotationSearchFocus(path, state);
-  }
-
-  private renderFlatAnnotationSearchFocus(path: PathMapper, state: RenderState): void {
-    const focus = state.annotationSearchFocus;
-    const feature = state.annotationSearchFocusFeature;
-    const layout = this._layout;
-    const contract = this._contract;
-    if (
-      !focus ||
-      !feature ||
-      !layout ||
-      !contract ||
-      (feature.annotationTrackId ?? feature.type) !== focus.trackId ||
-      feature.canonicalIdentity !== focus.canonicalIdentity
-    ) {
-      return;
-    }
-
-    const featureLane = feature.type === 'CDS' ? (feature.cdsLane ?? feature.lane) : feature.lane;
-    const localLane = feature.annotationTrackLane ?? 0;
-    const laneCapacity = feature.annotationTrackLaneCapacity ?? 1;
-    const trackBaseLane = featureLane - localLane;
-    const trackLastLane = trackBaseLane + laneCapacity - 1;
-    if (
-      !Number.isSafeInteger(featureLane) ||
-      !Number.isSafeInteger(localLane) ||
-      localLane < 0 ||
-      !Number.isSafeInteger(laneCapacity) ||
-      laneCapacity <= 0 ||
-      localLane >= laneCapacity ||
-      !Number.isSafeInteger(trackBaseLane) ||
-      trackBaseLane < 0 ||
-      !Number.isSafeInteger(trackLastLane)
-    ) {
-      return;
-    }
-    const firstLane = getAnnotationLaneEnvelope(contract, feature.type, trackBaseLane);
-    const lastLane = getAnnotationLaneEnvelope(contract, feature.type, trackLastLane);
-    if (!firstLane || !lastLane) return;
-
-    const laneStep = feature.type === 'CDS' ? layout.cdsLaneStep : layout.annotationStep;
-    if (!Number.isFinite(laneStep) || laneStep <= 0) return;
-    const slotTop =
-      path.fwdStrandTop + Math.min(firstLane.centerOffset, lastLane.centerOffset) - laneStep / 2;
-    const slotBottom =
-      path.fwdStrandTop + Math.max(firstLane.centerOffset, lastLane.centerOffset) + laneStep / 2;
-    const clippedTop = Math.max(0, slotTop);
-    const clippedBottom = Math.min(state.height, slotBottom);
-    if (state.width <= 0 || clippedBottom <= clippedTop) return;
-
-    const graphics = this.annotationSearchFocusGraphics;
-    const presentationLane =
-      focus.presentation === 'temporary-additional-lane' &&
-      (feature.type === 'CDS'
-        ? featureLane > this.maxCdsLane
-        : featureLane > this.maxAnnotationLane)
-        ? featureLane
-        : null;
-    graphics.visible = true;
-    this.annotationSearchFocusResolvedTrackId = focus.trackId;
-    this.annotationSearchFocusResolvedCanonicalIdentity = focus.canonicalIdentity;
-    this.annotationSearchFocusPresentationLane = presentationLane;
-    if (focus.presentation !== 'temporary-additional-lane' || presentationLane !== null) {
-      this.renderAnnotationSearchFocusMask(graphics, path, state, clippedTop, clippedBottom);
-    }
-
-    const offset = this.featureOffset(feature);
-    if (isTranscript(feature)) {
-      if (isOutlineOnlyFeature(feature)) {
-        const commands = transcriptGlyphOutlineCommands(this.immediateDraw, feature, path);
-        strokeOutlineCommands(
-          graphics,
-          path,
-          commands,
-          this.annotationColors?.get(feature.id) ?? getThemedColor(feature, state.themeMode),
-          0.9
-        );
-        this.annotationSearchFocusPrimitiveDrawCount += commands.length;
-        return;
-      }
-      const cdsDetail = this.cdsDetailProgress();
-      const blocks = buildTranscriptGlyphBlocks([feature], {
-        getOffset: () => offset,
-        halfHeight: this.scaledBarHeight() / 2,
-        themeMode: state.themeMode,
-        cdsDetail,
-      });
-      for (const block of blocks) {
-        const geometry = flatAnnotationSearchFocusBlockGeometry(path, state, block);
-        if (!geometry) continue;
-        const alpha =
-          block.alpha *
-          Math.max(0, 1 - block.cdsFade * cdsDetail) *
-          retainedSubpixelAlphaScale(geometry.actualWidthPx);
-        if (alpha <= 0) continue;
-        graphics.poly(geometry.points).fill({ color: block.color, alpha });
-        this.annotationSearchFocusPrimitiveDrawCount += 1;
-      }
-      return;
-    }
-
-    const featureLen =
-      feature.end > feature.start
-        ? feature.end - feature.start
-        : this.genomeLength - feature.start + feature.end;
-    if (featureLen <= 0) return;
-    const pixelWidth = featureLen * path.pixelsPerBp;
-    const endBp = feature.end > feature.start ? feature.end : feature.end + this.genomeLength;
-    const hitPts = path.featurePolygonAt(feature.start, endBp, offset, this.scaledBarHeight() / 2);
-    const drawPts = this.standardFeatureDrawPoints(feature, endBp, pixelWidth, path, hitPts);
-    const sink: FeaturePrimitiveSink = new GraphicsPrimitiveSink(graphics, path);
-    const color =
-      this.annotationColors?.get(feature.id) ?? getThemedColor(feature, state.themeMode);
-    if (isOutlineOnlyFeature(feature)) {
-      sink.strokePoly(drawPts, color, 0.9);
-    } else {
-      sink.fillPoly(drawPts, color, 0.85);
-    }
-    this.annotationSearchFocusPrimitiveDrawCount = 1;
   }
 
   private invalidateCameraDependentInteractionOutline(featureId: number): void {
@@ -3100,10 +2974,10 @@ export class SequenceAnnotationOverlay implements RetainedOverlayTrack {
 
   getAnnotationSearchFocusPresentationSnapshot(): AnnotationSearchFocusPresentationSnapshot {
     return {
-      annotationSearchFocusResolvedTrackId: this.annotationSearchFocusResolvedTrackId,
+      annotationSearchFocusResolvedTrackId: this.flatSearchFocus.annotationSearchFocusResolvedTrackId,
       annotationSearchFocusResolvedCanonicalIdentity:
-        this.annotationSearchFocusResolvedCanonicalIdentity,
-      annotationSearchFocusPresentationLane: this.annotationSearchFocusPresentationLane,
+        this.flatSearchFocus.annotationSearchFocusResolvedCanonicalIdentity,
+      annotationSearchFocusPresentationLane: this.flatSearchFocus.annotationSearchFocusPresentationLane,
     };
   }
 
@@ -3160,14 +3034,14 @@ export class SequenceAnnotationOverlay implements RetainedOverlayTrack {
       geometryCacheHits: this.retainedLinear.geometryCacheHitCount,
       lastRenderMode: this.retainedLinear.lastRenderMode,
       lastGeometryRebuildReasons: this.retainedLinear.lastGeometryRebuildReasons,
-      annotationSearchFocusPresentationLane: this.annotationSearchFocusPresentationLane,
-      annotationSearchFocusResolvedTrackId: this.annotationSearchFocusResolvedTrackId,
+      annotationSearchFocusPresentationLane: this.flatSearchFocus.annotationSearchFocusPresentationLane,
+      annotationSearchFocusResolvedTrackId: this.flatSearchFocus.annotationSearchFocusResolvedTrackId,
       annotationSearchFocusResolvedCanonicalIdentity:
-        this.annotationSearchFocusResolvedCanonicalIdentity,
+        this.flatSearchFocus.annotationSearchFocusResolvedCanonicalIdentity,
       lastInteractionOutlineCommandCount: this.lastInteractionOutlineCommandCount,
       interactionContours: this.lastInteractionContours,
-      annotationSearchFocusMaskDrawCount: this.annotationSearchFocusMaskDrawCount,
-      annotationSearchFocusPrimitiveDrawCount: this.annotationSearchFocusPrimitiveDrawCount,
+      annotationSearchFocusMaskDrawCount: this.flatSearchFocus.annotationSearchFocusMaskDrawCount,
+      annotationSearchFocusPrimitiveDrawCount: this.flatSearchFocus.annotationSearchFocusPrimitiveDrawCount,
       overviewAggregationEnabled: this.retainedLinear.lastOverviewAggregationEnabled,
       overviewAggregationCacheHit: this.retainedLinear.lastOverviewAggregationCacheHit,
       overviewPassthroughFeatureCount: this.retainedLinear.lastOverviewPassthroughFeatureCount,
