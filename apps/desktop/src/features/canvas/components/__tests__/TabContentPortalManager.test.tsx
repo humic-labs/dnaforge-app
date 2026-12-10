@@ -13,7 +13,8 @@ import {
 } from '../TabContentPortalManager';
 import { useMemoryPressureStore } from '../../../memory-pressure/public';
 import { TAB_PORTAL_HOST_ATTACHED_EVENT, TabPortalTarget } from '../TabPortalTarget';
-import type { Tab, PanelState } from '../../types';
+import type { Tab } from '../../types';
+import { useCanvasStore } from '../../store';
 import { ExplorerWorkspaceSurface } from '../../ExplorerWorkspaceSurface';
 import {
   leaseAgentStructureRenderer,
@@ -58,52 +59,17 @@ function unmountCountFor(entityId: string): number {
   return unmountedEntities().filter((id) => id === entityId).length;
 }
 
-let mockPanels: Record<string, PanelState> = {};
-let tabCounter = 0;
-let panelCounter = 0;
+const { splitPanel, setActiveTab, moveTab, closeTab } = useCanvasStore.getInitialState();
 
-function resetMockStore() {
-  tabCounter = 0;
-  panelCounter = 0;
-  mockPanels = {
-    main: { id: 'main', tabs: [], activeTabId: null },
-  };
-}
-
-function panelWithTab(panel: PanelState, tab: Tab): PanelState {
-  return { ...panel, tabs: [...panel.tabs, tab], activeTabId: tab.id };
-}
-
-function panelWithoutTab(panel: PanelState, tabId: string): PanelState {
-  const tabs = panel.tabs.filter((tab) => tab.id !== tabId);
-  return {
-    ...panel,
-    tabs,
-    activeTabId: panel.activeTabId === tabId ? (tabs[0]?.id ?? null) : panel.activeTabId,
-  };
-}
-
-function mockOpenTab(
-  panelId: string,
-  tabData: { type: string; entityId: string; label: string; indexedGenome?: Tab['indexedGenome'] }
-): string {
-  tabCounter++;
-  const tabId = `tab-${tabCounter.toString().padStart(4, '0')}`;
-  const tab: Tab = {
-    id: tabId,
-    type: tabData.type as Tab['type'],
-    entityId: tabData.entityId,
-    label: tabData.label,
-    ...(tabData.indexedGenome ? { indexedGenome: tabData.indexedGenome } : {}),
-  };
-  const panel = mockPanels[panelId];
-  if (panel) {
-    mockPanels = {
-      ...mockPanels,
-      [panelId]: panelWithTab(panel, tab),
-    };
-  }
-  return tabId;
+function openTab(panelId: string, tab: Omit<Tab, 'id'>): string {
+  return useCanvasStore
+    .getState()
+    .openTab(
+      panelId,
+      tab.type === 'sequence'
+        ? { ...tab, sequenceDocument: { kind: 'catalog-sequence', entityId: tab.entityId } }
+        : tab
+    );
 }
 
 function indexedTabMarker(chrom: string): Tab['indexedGenome'] {
@@ -114,70 +80,6 @@ function indexedTabMarker(chrom: string): Tab['indexedGenome'] {
     chrom,
   } as Tab['indexedGenome'];
 }
-
-function mockSplitPanel(_fromPanelId: string, _direction: string): string {
-  panelCounter++;
-  const newPanelId = `panel-${panelCounter.toString().padStart(4, '0')}`;
-  mockPanels = {
-    ...mockPanels,
-    [newPanelId]: { id: newPanelId, tabs: [], activeTabId: null },
-  };
-  return newPanelId;
-}
-
-function mockSetActiveTab(panelId: string, tabId: string) {
-  const panel = mockPanels[panelId];
-  if (panel) {
-    mockPanels = {
-      ...mockPanels,
-      [panelId]: { ...panel, activeTabId: tabId },
-    };
-  }
-}
-
-function mockMoveTab(fromPanelId: string, toPanelId: string, tabId: string) {
-  const fromPanel = mockPanels[fromPanelId];
-  const toPanel = mockPanels[toPanelId];
-  if (!fromPanel || !toPanel) return;
-
-  const tab = fromPanel.tabs.find((t) => t.id === tabId);
-  if (!tab) return;
-
-  mockPanels = {
-    ...mockPanels,
-    [fromPanelId]: panelWithoutTab(fromPanel, tabId),
-    [toPanelId]: panelWithTab(toPanel, tab),
-  };
-}
-
-function mockCloseTab(panelId: string, tabId: string) {
-  const panel = mockPanels[panelId];
-  if (panel) mockPanels = { ...mockPanels, [panelId]: panelWithoutTab(panel, tabId) };
-}
-
-function mockCanvasState() {
-  return {
-    panels: mockPanels,
-    openTab: mockOpenTab,
-    splitPanel: mockSplitPanel,
-    setActiveTab: mockSetActiveTab,
-    moveTab: mockMoveTab,
-    closeTab: mockCloseTab,
-  };
-}
-
-vi.mock('../../store', () => ({
-  useCanvasStore: Object.assign(
-    (selector: (state: ReturnType<typeof mockCanvasState>) => unknown) =>
-      selector(mockCanvasState()),
-    {
-      getState: mockCanvasState,
-      setState: (partial: Partial<ReturnType<typeof mockCanvasState>>) => {
-        if (partial.panels) mockPanels = partial.panels;
-      },
-    }
-  ),
-}));
 
 vi.mock('../PanelContent', async () => {
   const { useEffect, memo } = await vi.importActual<typeof import('react')>('react');
@@ -247,7 +149,7 @@ vi.mock('../../../page/embeds/structure3d/molstar/cache', () => ({
 }));
 
 function getActiveTab(panelId: string): Tab | null {
-  const panel = mockPanels[panelId];
+  const panel = useCanvasStore.getState().panels[panelId];
   if (!panel?.activeTabId) return null;
   return panel.tabs.find((t) => t.id === panel.activeTabId) ?? null;
 }
@@ -286,7 +188,7 @@ function splitPanelPortals(secondPanelId: string) {
 describe('TabPortalProvider', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    resetMockStore();
+    useCanvasStore.setState(useCanvasStore.getInitialState());
     sequenceTabRetention.clear();
     useMemoryPressureStore.setState({ level: 'normal', source: 'forced', sampledAt: 0 });
     useAgentStructureRenderers.setState({ tabIds: [] });
@@ -299,7 +201,7 @@ describe('TabPortalProvider', () => {
   it('updates the saved document address without replacing its live tab host or remounting content', () => {
     const originalId = 'structure-input:3tyg';
     const documentId = 'molecular-document:scope::e3a5cce3-97ec-4bf7-810e-cbc870f57bc4';
-    const tabId = mockOpenTab('main', {
+    const tabId = openTab('main', {
       type: 'structure',
       entityId: originalId,
       label: '3TYG',
@@ -307,17 +209,16 @@ describe('TabPortalProvider', () => {
     const view = render(activeTabPortal());
     const host = screen.getByTestId(`tab-content-container-${originalId}`);
     expect(mountCountFor(originalId)).toBe(1);
-    const panel = mockPanels.main;
-    mockPanels = {
-      ...mockPanels,
-      main: {
-        ...panel,
-        tabs: panel.tabs.map((tab) =>
-          tab.id === tabId ? { ...tab, entityId: documentId, label: 'Attached 3TYG glycans' } : tab
-        ),
-      },
-    };
-
+    act(() => {
+      useCanvasStore
+        .getState()
+        .retargetTab(
+          'main',
+          tabId,
+          { type: 'structure', entityId: documentId },
+          { label: 'Attached 3TYG glycans' }
+        );
+    });
     view.rerender(activeTabPortal());
 
     expect(screen.getByTestId(`tab-content-container-${documentId}`)).toBe(host);
@@ -329,9 +230,9 @@ describe('TabPortalProvider', () => {
 
   describe('portal content eligibility', () => {
     it('renders active sequence content across panels', () => {
-      const panel2Id = mockSplitPanel('main', 'vertical');
-      mockOpenTab('main', { type: 'sequence', entityId: 'verify-1', label: 'Verify 1' });
-      mockOpenTab(panel2Id, { type: 'sequence', entityId: 'verify-2', label: 'Verify 2' });
+      const panel2Id = splitPanel('main', 'vertical');
+      openTab('main', { type: 'sequence', entityId: 'verify-1', label: 'Verify 1' });
+      openTab(panel2Id, { type: 'sequence', entityId: 'verify-2', label: 'Verify 2' });
 
       render(splitPanelPortals(panel2Id));
 
@@ -340,10 +241,10 @@ describe('TabPortalProvider', () => {
     });
 
     it('keeps a recently used inactive sequence tab mounted outside the visible DOM ', () => {
-      mockOpenTab('main', { type: 'sequence', entityId: 'verify-1', label: 'Verify 1' });
+      openTab('main', { type: 'sequence', entityId: 'verify-1', label: 'Verify 1' });
       const view = render(mainPanelPortal());
 
-      mockOpenTab('main', { type: 'sequence', entityId: 'verify-2', label: 'Verify 2' });
+      openTab('main', { type: 'sequence', entityId: 'verify-2', label: 'Verify 2' });
       view.rerender(mainPanelPortal());
 
       const panelArea = screen.getByTestId('panel-area');
@@ -356,44 +257,44 @@ describe('TabPortalProvider', () => {
     });
 
     it('keeps inactive INDEXED sequence tabs mounted  task #6 — tab cache)', () => {
-      mockOpenTab('main', {
+      openTab('main', {
         type: 'sequence',
-        entityId: 'chr11.gbff',
+        entityId: 'sequence-document:chr11',
         label: 'chr11',
         indexedGenome: indexedTabMarker('chr11'),
       });
-      mockOpenTab('main', {
+      openTab('main', {
         type: 'sequence',
-        entityId: 'chr22.gbff',
+        entityId: 'sequence-document:chr22',
         label: 'chr22',
         indexedGenome: indexedTabMarker('chr22'),
       });
 
       render(mainPanelPortal());
 
-      expect(screen.getByTestId('panel-content-chr22.gbff')).toBeInTheDocument();
+      expect(screen.getByTestId('panel-content-sequence-document:chr22')).toBeInTheDocument();
 
-      expect(panelContentRenderSpy).toHaveBeenCalledWith('chr22.gbff', 'sequence');
-      expect(panelContentRenderSpy).toHaveBeenCalledWith('chr11.gbff', 'sequence');
+      expect(panelContentRenderSpy).toHaveBeenCalledWith('sequence-document:chr22', 'sequence');
+      expect(panelContentRenderSpy).toHaveBeenCalledWith('sequence-document:chr11', 'sequence');
     });
 
     it('keeps the eight most recently used sequence tabs and unmounts the ninth-oldest ', () => {
       expect(SEQUENCE_TAB_RETENTION_BUDGETS).toEqual({ normal: 8, moderate: 4, critical: 1 });
       const ids: string[] = [];
       for (let i = 1; i <= 8; i += 1) {
-        ids.push(mockOpenTab('main', { type: 'sequence', entityId: `seq-${i}`, label: `S${i}` }));
+        ids.push(openTab('main', { type: 'sequence', entityId: `seq-${i}`, label: `S${i}` }));
       }
       const view = render(activeTabPortal());
 
       for (const id of ids) {
-        act(() => mockSetActiveTab('main', id));
+        act(() => setActiveTab('main', id));
         view.rerender(activeTabPortal());
       }
       expect(unmountedEntities()).toEqual([]);
 
-      act(() => mockSetActiveTab('main', ids[0]));
+      act(() => setActiveTab('main', ids[0]));
       view.rerender(activeTabPortal());
-      mockOpenTab('main', { type: 'sequence', entityId: 'seq-9', label: 'S9' });
+      openTab('main', { type: 'sequence', entityId: 'seq-9', label: 'S9' });
       view.rerender(activeTabPortal());
 
       expect(unmountedEntities()).toEqual(['seq-2']);
@@ -404,11 +305,11 @@ describe('TabPortalProvider', () => {
     it('shrinks to four under moderate pressure and to the visible tab under critical', () => {
       const ids: string[] = [];
       for (let i = 1; i <= 6; i += 1) {
-        ids.push(mockOpenTab('main', { type: 'sequence', entityId: `seq-${i}`, label: `S${i}` }));
+        ids.push(openTab('main', { type: 'sequence', entityId: `seq-${i}`, label: `S${i}` }));
       }
       const view = render(activeTabPortal());
       for (const id of ids) {
-        act(() => mockSetActiveTab('main', id));
+        act(() => setActiveTab('main', id));
         view.rerender(activeTabPortal());
       }
       expect(unmountedEntities()).toEqual([]);
@@ -426,31 +327,35 @@ describe('TabPortalProvider', () => {
     });
 
     it('does not remount a retained sequence tab when switching back to it', () => {
-      const first = mockOpenTab('main', { type: 'sequence', entityId: 'pUC19.gb', label: 'pUC19' });
-      const second = mockOpenTab('main', {
+      const first = openTab('main', {
         type: 'sequence',
-        entityId: 'pUC18.gb',
+        entityId: 'sequence-document:pUC19',
+        label: 'pUC19',
+      });
+      const second = openTab('main', {
+        type: 'sequence',
+        entityId: 'sequence-document:pUC18',
         label: 'pUC18',
       });
       const view = render(activeTabPortal());
       for (const id of [first, second, first, second, first]) {
-        act(() => mockSetActiveTab('main', id));
+        act(() => setActiveTab('main', id));
         view.rerender(activeTabPortal());
       }
-      expect(mountCountFor('pUC19.gb')).toBe(1);
-      expect(mountCountFor('pUC18.gb')).toBe(1);
+      expect(mountCountFor('sequence-document:pUC19')).toBe(1);
+      expect(mountCountFor('sequence-document:pUC18')).toBe(1);
       expect(unmountedEntities()).toEqual([]);
     });
 
     it('does not apply the sequence budget or map policy to other tab types', () => {
-      mockOpenTab('main', { type: 'text', entityId: 'notes-1', label: 'Notes' });
+      openTab('main', { type: 'text', entityId: 'notes-1', label: 'Notes' });
       render(activeTabPortal());
       expect(panelContentMapPolicySpy).toHaveBeenCalledWith('notes-1', 'bounded-lru');
     });
 
     it('keeps inactive non-sequence tab content mounted outside the visible DOM', () => {
-      mockOpenTab('main', { type: 'text', entityId: 'notes-1', label: 'Notes' });
-      mockOpenTab('main', { type: 'sequence', entityId: 'verify-2', label: 'Verify 2' });
+      openTab('main', { type: 'text', entityId: 'notes-1', label: 'Notes' });
+      openTab('main', { type: 'sequence', entityId: 'verify-2', label: 'Verify 2' });
 
       render(mainPanelPortal());
 
@@ -462,8 +367,8 @@ describe('TabPortalProvider', () => {
     });
 
     it('unmounts inactive structure tabs and gives the active structure the pane host identity', () => {
-      mockOpenTab('main', { type: 'structure', entityId: 'fun12.cif', label: 'FUN12' });
-      mockOpenTab('main', { type: 'structure', entityId: '1fs0.pdb', label: '1FS0' });
+      openTab('main', { type: 'structure', entityId: 'fun12.cif', label: 'FUN12' });
+      openTab('main', { type: 'structure', entityId: '1fs0.pdb', label: '1FS0' });
 
       render(mainPanelPortal());
 
@@ -474,12 +379,12 @@ describe('TabPortalProvider', () => {
     });
 
     it('renders a structure an agent is using in the hidden stage with its own renderer', () => {
-      const backgroundTabId = mockOpenTab('main', {
+      const backgroundTabId = openTab('main', {
         type: 'structure',
         entityId: 'fun12.cif',
         label: 'FUN12',
       });
-      const selectedTabId = mockOpenTab('main', {
+      const selectedTabId = openTab('main', {
         type: 'structure',
         entityId: '1fs0.pdb',
         label: '1FS0',
@@ -515,30 +420,23 @@ describe('TabPortalProvider', () => {
       const displayed = { entityId: 'dna', translation: 'MAG' };
       const retained = { entityId: 'dna', translation: 'MKV' };
       const retainedKey = inspectionProteinKey(retained);
-      const tabId = mockOpenTab('main', {
+      const tabId = openTab('main', {
         type: 'structure',
         entityId: 'structure-inspection:dna',
         label: 'Protein',
       });
-      mockPanels = {
-        ...mockPanels,
-        main: {
-          ...mockPanels.main,
-          tabs: mockPanels.main.tabs.map((tab) => ({
-            ...tab,
-            structureInspection: {
-              request: displayed,
-              retainedProteinViews: {
-                [retainedKey]: {
-                  request: retained,
-                  candidateId: 'saved:retained',
-                  viewSettings: { candidateId: 'saved:retained', structureViewId: 'retained-view' },
-                },
-              },
+      useCanvasStore.getState().updateTab('main', tabId, {
+        structureInspection: {
+          request: displayed,
+          retainedProteinViews: {
+            [retainedKey]: {
+              request: retained,
+              candidateId: 'saved:retained',
+              viewSettings: { candidateId: 'saved:retained', structureViewId: 'retained-view' },
             },
-          })),
+          },
         },
-      };
+      });
       const { rerender } = render(mainPanelPortal());
       expect(screen.getAllByTestId('panel-content-structure-inspection:dna')).toHaveLength(1);
 
@@ -562,12 +460,12 @@ describe('TabPortalProvider', () => {
     });
 
     it('hands a background structure to its pane renderer when the person selects it', () => {
-      const backgroundTabId = mockOpenTab('main', {
+      const backgroundTabId = openTab('main', {
         type: 'structure',
         entityId: 'fun12.cif',
         label: 'FUN12',
       });
-      mockOpenTab('main', { type: 'structure', entityId: '1fs0.pdb', label: '1FS0' });
+      openTab('main', { type: 'structure', entityId: '1fs0.pdb', label: '1FS0' });
       const { rerender } = render(mainPanelPortal());
       act(() => leaseAgentStructureRenderer(backgroundTabId));
       rerender(mainPanelPortal());
@@ -575,7 +473,7 @@ describe('TabPortalProvider', () => {
         screen.getByTestId('panel-content-fun12.cif')
       );
 
-      mockSetActiveTab('main', backgroundTabId);
+      setActiveTab('main', backgroundTabId);
       rerender(mainPanelPortal());
       const shown = screen.getByTestId('panel-content-fun12.cif');
       expect(screen.getByTestId('panel-area')).toContainElement(shown);
@@ -585,7 +483,7 @@ describe('TabPortalProvider', () => {
     });
 
     it('keeps the selected structure running while another workspace surface takes over', () => {
-      const tabId = mockOpenTab('main', {
+      const tabId = openTab('main', {
         type: 'structure',
         entityId: '1fs0.pdb',
         label: '1FS0',
@@ -623,9 +521,9 @@ describe('TabPortalProvider', () => {
     });
 
     it('assigns distinct renderer host identities to structures visible in two panes', () => {
-      const secondPanelId = mockSplitPanel('main', 'vertical');
-      mockOpenTab('main', { type: 'structure', entityId: 'fun12.cif', label: 'FUN12' });
-      mockOpenTab(secondPanelId, { type: 'structure', entityId: '1fs0.pdb', label: '1FS0' });
+      const secondPanelId = splitPanel('main', 'vertical');
+      openTab('main', { type: 'structure', entityId: 'fun12.cif', label: 'FUN12' });
+      openTab(secondPanelId, { type: 'structure', entityId: '1fs0.pdb', label: '1FS0' });
 
       render(splitPanelPortals(secondPanelId));
 
@@ -644,12 +542,12 @@ describe('TabPortalProvider', () => {
 
   describe('tab switching and movement', () => {
     it('keeps the pane renderer lease while switching from a structure to a text tab', () => {
-      const structureTabId = mockOpenTab('main', {
+      const structureTabId = openTab('main', {
         type: 'structure',
         entityId: 'fun12.cif',
         label: 'FUN12',
       });
-      const textTabId = mockOpenTab('main', {
+      const textTabId = openTab('main', {
         type: 'text',
         entityId: 'notes.md',
         label: 'Notes',
@@ -662,11 +560,11 @@ describe('TabPortalProvider', () => {
       expect(releaseCachedViewerLeaseSpy).not.toHaveBeenCalled();
 
       act(() => {
-        mockSetActiveTab('main', structureTabId);
+        setActiveTab('main', structureTabId);
       });
       rerender(mainPanelPortal());
       act(() => {
-        mockSetActiveTab('main', textTabId);
+        setActiveTab('main', textTabId);
       });
       rerender(mainPanelPortal());
 
@@ -679,16 +577,16 @@ describe('TabPortalProvider', () => {
     });
 
     it('shows sequence content when switching the active tab', () => {
-      mockOpenTab('main', { type: 'sequence', entityId: 'verify-1', label: 'Verify 1' });
-      mockOpenTab('main', { type: 'sequence', entityId: 'verify-2', label: 'Verify 2' });
+      openTab('main', { type: 'sequence', entityId: 'verify-1', label: 'Verify 1' });
+      openTab('main', { type: 'sequence', entityId: 'verify-2', label: 'Verify 2' });
 
       const { rerender } = render(mainPanelPortal());
 
       expect(screen.getByTestId('panel-content-verify-2')).toBeInTheDocument();
 
       act(() => {
-        const tab1Id = mockPanels['main'].tabs[0].id;
-        mockSetActiveTab('main', tab1Id);
+        const tab1Id = useCanvasStore.getState().panels.main.tabs[0].id;
+        setActiveTab('main', tab1Id);
       });
 
       rerender(mainPanelPortal());
@@ -697,50 +595,54 @@ describe('TabPortalProvider', () => {
     });
 
     it('does not remount indexed sequence tabs when switching back to them  task #6)', () => {
-      mockOpenTab('main', {
+      openTab('main', {
         type: 'sequence',
-        entityId: 'chr11.gbff',
+        entityId: 'sequence-document:chr11',
         label: 'chr11',
         indexedGenome: indexedTabMarker('chr11'),
       });
-      mockOpenTab('main', {
+      openTab('main', {
         type: 'sequence',
-        entityId: 'chr22.gbff',
+        entityId: 'sequence-document:chr22',
         label: 'chr22',
         indexedGenome: indexedTabMarker('chr22'),
       });
 
       const { rerender } = render(mainPanelPortal());
 
-      expect(panelContentRenderSpy).toHaveBeenCalledWith('chr11.gbff', 'sequence');
-      expect(panelContentRenderSpy).toHaveBeenCalledWith('chr22.gbff', 'sequence');
+      expect(panelContentRenderSpy).toHaveBeenCalledWith('sequence-document:chr11', 'sequence');
+      expect(panelContentRenderSpy).toHaveBeenCalledWith('sequence-document:chr22', 'sequence');
 
-      const initialChr11Mounts = mountCountFor('chr11.gbff');
+      const initialChr11Mounts = mountCountFor('sequence-document:chr11');
       expect(initialChr11Mounts).toBe(1);
 
       act(() => {
-        const chr11Id = mockPanels['main'].tabs.find((t) => t.entityId === 'chr11.gbff')?.id;
-        if (chr11Id) mockSetActiveTab('main', chr11Id);
+        const chr11Id = useCanvasStore
+          .getState()
+          .panels.main.tabs.find((t) => t.entityId === 'sequence-document:chr11')?.id;
+        if (chr11Id) setActiveTab('main', chr11Id);
       });
       rerender(mainPanelPortal());
-      expect(screen.getByTestId('panel-content-chr11.gbff')).toBeInTheDocument();
+      expect(screen.getByTestId('panel-content-sequence-document:chr11')).toBeInTheDocument();
 
       act(() => {
-        const chr22Id = mockPanels['main'].tabs.find((t) => t.entityId === 'chr22.gbff')?.id;
-        if (chr22Id) mockSetActiveTab('main', chr22Id);
+        const chr22Id = useCanvasStore
+          .getState()
+          .panels.main.tabs.find((t) => t.entityId === 'sequence-document:chr22')?.id;
+        if (chr22Id) setActiveTab('main', chr22Id);
       });
       rerender(mainPanelPortal());
-      expect(screen.getByTestId('panel-content-chr22.gbff')).toBeInTheDocument();
+      expect(screen.getByTestId('panel-content-sequence-document:chr22')).toBeInTheDocument();
 
-      expect(mountCountFor('chr11.gbff')).toBe(initialChr11Mounts);
-      expect(unmountCountFor('chr11.gbff')).toBe(0);
+      expect(mountCountFor('sequence-document:chr11')).toBe(initialChr11Mounts);
+      expect(unmountCountFor('sequence-document:chr11')).toBe(0);
     });
 
     it('shows moved sequence tab content in its destination panel', () => {
-      const panel2Id = mockSplitPanel('main', 'vertical');
+      const panel2Id = splitPanel('main', 'vertical');
 
-      mockOpenTab('main', { type: 'sequence', entityId: 'verify-stay', label: 'Stay' });
-      const movingTabId = mockOpenTab('main', {
+      openTab('main', { type: 'sequence', entityId: 'verify-stay', label: 'Stay' });
+      const movingTabId = openTab('main', {
         type: 'sequence',
         entityId: 'verify-move',
         label: 'Move',
@@ -751,7 +653,7 @@ describe('TabPortalProvider', () => {
       expect(screen.getByTestId('panel-content-verify-move')).toBeInTheDocument();
 
       act(() => {
-        mockMoveTab('main', panel2Id, movingTabId);
+        moveTab('main', panel2Id, movingTabId);
       });
 
       rerender(splitPanelPortals(panel2Id));
@@ -761,9 +663,9 @@ describe('TabPortalProvider', () => {
     });
 
     it('emits a host-attached event when a tab portal moves between panels', () => {
-      const panel2Id = mockSplitPanel('main', 'vertical');
-      mockOpenTab('main', { type: 'text', entityId: 'verify-stay', label: 'Stay' });
-      const movingTabId = mockOpenTab('main', {
+      const panel2Id = splitPanel('main', 'vertical');
+      openTab('main', { type: 'text', entityId: 'verify-stay', label: 'Stay' });
+      const movingTabId = openTab('main', {
         type: 'sequence',
         entityId: 'verify-move',
         label: 'Move',
@@ -778,7 +680,7 @@ describe('TabPortalProvider', () => {
       attachedTabIds.length = 0;
 
       act(() => {
-        mockMoveTab('main', panel2Id, movingTabId);
+        moveTab('main', panel2Id, movingTabId);
       });
 
       rerender(splitPanelPortals(panel2Id));
@@ -795,7 +697,7 @@ describe('TabPortalProvider', () => {
       expect(screen.queryByTestId('panel-content-verify-new')).not.toBeInTheDocument();
 
       act(() => {
-        mockOpenTab('main', { type: 'sequence', entityId: 'verify-new', label: 'New' });
+        openTab('main', { type: 'sequence', entityId: 'verify-new', label: 'New' });
       });
 
       rerender(mainPanelPortal());
@@ -804,7 +706,7 @@ describe('TabPortalProvider', () => {
     });
 
     it('unmounts tab content when tab is closed', () => {
-      const tabId = mockOpenTab('main', {
+      const tabId = openTab('main', {
         type: 'sequence',
         entityId: 'verify-close',
         label: 'Close Me',
@@ -815,7 +717,7 @@ describe('TabPortalProvider', () => {
       expect(screen.getByTestId('panel-content-verify-close')).toBeInTheDocument();
 
       act(() => {
-        mockCloseTab('main', tabId);
+        closeTab('main', tabId);
       });
 
       rerender(mainPanelPortal());
@@ -826,7 +728,7 @@ describe('TabPortalProvider', () => {
 
   describe('close fan-out ', () => {
     function openTextTabs(panelId: string, names: string[]): string[] {
-      return names.map((n) => mockOpenTab(panelId, { type: 'text', entityId: n, label: n }));
+      return names.map((n) => openTab(panelId, { type: 'text', entityId: n, label: n }));
     }
 
     it('does not remount later tabs when a middle tab is closed', () => {
@@ -845,7 +747,7 @@ describe('TabPortalProvider', () => {
       panelContentUnmountSpy.mockClear();
 
       act(() => {
-        mockCloseTab('main', ids[2]);
+        closeTab('main', ids[2]);
       });
       rerender(mainPanelPortal());
 
@@ -860,7 +762,7 @@ describe('TabPortalProvider', () => {
       panelContentUnmountSpy.mockClear();
 
       act(() => {
-        mockCloseTab('main', ids[2]);
+        closeTab('main', ids[2]);
       });
       rerender(mainPanelPortal());
 
@@ -875,7 +777,7 @@ describe('TabPortalProvider', () => {
       panelContentUnmountSpy.mockClear();
 
       act(() => {
-        mockCloseTab('main', ids[0]);
+        closeTab('main', ids[0]);
       });
       rerender(mainPanelPortal());
 
@@ -889,7 +791,7 @@ describe('TabPortalProvider', () => {
       panelContentRenderSpy.mockClear();
 
       act(() => {
-        mockCloseTab('main', ids[2]);
+        closeTab('main', ids[2]);
       });
       rerender(mainPanelPortal());
 
@@ -898,7 +800,7 @@ describe('TabPortalProvider', () => {
 
     it('closing a tab in an earlier panel does not remount tabs in a later panel', () => {
       const mainIds = openTextTabs('main', ['main-a', 'main-b']);
-      const otherPanelId = mockSplitPanel('main', 'vertical');
+      const otherPanelId = splitPanel('main', 'vertical');
       openTextTabs(otherPanelId, ['other-a', 'other-b']);
 
       const { rerender } = render(mainPanelPortal());
@@ -906,7 +808,7 @@ describe('TabPortalProvider', () => {
       panelContentUnmountSpy.mockClear();
 
       act(() => {
-        mockCloseTab('main', mainIds[0]);
+        closeTab('main', mainIds[0]);
       });
       rerender(mainPanelPortal());
 
@@ -919,7 +821,7 @@ describe('TabPortalProvider', () => {
 describe('TabPortalTarget', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    resetMockStore();
+    useCanvasStore.setState(useCanvasStore.getInitialState());
   });
 
   afterEach(() => {
@@ -935,12 +837,12 @@ describe('TabPortalTarget', () => {
   });
 
   it('projects active tab content into the portal target', () => {
-    const tabId = mockOpenTab('main', {
+    const tabId = openTab('main', {
       type: 'sequence',
       entityId: 'verify-portal',
       label: 'Portal Test',
     });
-    const activeTab = mockPanels['main'].tabs.find((t) => t.id === tabId)!;
+    const activeTab = useCanvasStore.getState().panels.main.tabs.find((t) => t.id === tabId)!;
 
     render(mainPanelPortal(activeTab));
 
@@ -951,8 +853,8 @@ describe('TabPortalTarget', () => {
   });
 
   it('switches displayed content when active tab changes', () => {
-    mockOpenTab('main', { type: 'sequence', entityId: 'verify-1', label: 'Tab 1' });
-    mockOpenTab('main', { type: 'sequence', entityId: 'verify-2', label: 'Tab 2' });
+    openTab('main', { type: 'sequence', entityId: 'verify-1', label: 'Tab 1' });
+    openTab('main', { type: 'sequence', entityId: 'verify-2', label: 'Tab 2' });
 
     const { rerender } = render(mainPanelPortal());
 
@@ -960,8 +862,8 @@ describe('TabPortalTarget', () => {
     expect(panelArea).toContainElement(screen.getByTestId('panel-content-verify-2'));
 
     act(() => {
-      const tab1Id = mockPanels['main'].tabs[0].id;
-      mockSetActiveTab('main', tab1Id);
+      const tab1Id = useCanvasStore.getState().panels.main.tabs[0].id;
+      setActiveTab('main', tab1Id);
     });
 
     rerender(mainPanelPortal());
@@ -971,7 +873,7 @@ describe('TabPortalTarget', () => {
   });
 
   it('notifies mounted tab content before its portal host is detached by a layout change', () => {
-    mockOpenTab('main', { type: 'chat', entityId: 'historical-chat', label: 'Chat' });
+    openTab('main', { type: 'chat', entityId: 'historical-chat', label: 'Chat' });
     const activeTab = getActiveTab('main');
     const { rerender } = render(
       <TabPortalProvider>
@@ -1001,7 +903,7 @@ describe('TabPortalTarget', () => {
 
 describe('render-path logging ', () => {
   it('writes nothing to the console when the provider re-renders', () => {
-    mockOpenTab('main', { type: 'sequence', entityId: 'log-probe', label: 'Log Probe' });
+    openTab('main', { type: 'sequence', entityId: 'log-probe', label: 'Log Probe' });
 
     const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
     try {
