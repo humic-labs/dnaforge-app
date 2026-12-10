@@ -1,54 +1,18 @@
 // @electron-lane linux
-import {
-  test as base,
-  expect,
-  _electron,
-  type ElectronApplication,
-  type Page,
-} from '@playwright/test';
+import { test as base, expect, type ElectronApplication, type Page } from '@playwright/test';
 import { fixturePath } from './fixtures/git-workspace';
 import {
   releaseSequenceFixtureProjects,
   stageSequenceFixtureInProject,
 } from './helpers/project-sequence-fixture';
-import {
-  cleanupWebGLElectron,
-  createWebGLElectronEnv,
-  createWebGLUserData,
-  ELECTRON_MAIN,
-  prepareWebGLPage,
-} from './fixtures/webgl-electron';
+import { webglElectronFixture, webglPageFixture } from './fixtures/webgl-electron';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
 
 const test = base.extend<{ electronApp: ElectronApplication; page: Page }>({
-  // eslint-disable-next-line no-empty-pattern
-  electronApp: async ({}, use, testInfo) => {
-    const userData = createWebGLUserData(
-      `electron-userdata-webgl-find-selection-${process.pid}-${testInfo.workerIndex}`
-    );
-    let app: ElectronApplication | null = null;
-    try {
-      app = await _electron.launch({
-        args: [
-          ELECTRON_MAIN,
-          '--e2e',
-          `--user-data-dir=${userData}`,
-          ...(process.env.CI ? ['--no-sandbox'] : []),
-        ],
-        env: createWebGLElectronEnv(),
-        timeout: 30_000,
-      });
-      await use(app);
-    } finally {
-      await cleanupWebGLElectron(app, userData);
-      releaseSequenceFixtureProjects();
-    }
-  },
-  page: async ({ electronApp }, use) => {
-    const page = await electronApp.firstWindow();
-    await prepareWebGLPage(page);
-    await use(page);
-  },
+  electronApp: webglElectronFixture('webgl-find-selection', {
+    afterCleanup: releaseSequenceFixtureProjects,
+  }),
+  page: webglPageFixture,
 });
 
 async function openSequence(page: Page, filePath: string) {

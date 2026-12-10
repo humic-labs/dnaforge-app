@@ -1,12 +1,6 @@
 // @electron-lane linux
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
-import {
-  test as base,
-  expect,
-  _electron,
-  type ElectronApplication,
-  type Page,
-} from '@playwright/test';
+import { test as base, expect, type ElectronApplication, type Page } from '@playwright/test';
 import { join } from 'path';
 import { readFileSync } from 'fs';
 import { fixturePath, type TestWorkspace } from './fixtures/git-workspace';
@@ -16,13 +10,7 @@ import {
   mountFixtureSequenceProject,
 } from './helpers/fixture-sequence-project';
 import { waitForPaintFlush } from '../helpers/wait-for-settled';
-import {
-  cleanupWebGLElectron,
-  createWebGLElectronEnv,
-  createWebGLUserData,
-  ELECTRON_MAIN,
-  prepareWebGLPage,
-} from './fixtures/webgl-electron';
+import { prepareWebGLPage, webglElectronFixture } from './fixtures/webgl-electron';
 
 const COLLISION_FIXTURE_PATH = join(
   __dirname,
@@ -46,28 +34,7 @@ const test = base.extend<{
       project.cleanup();
     }
   },
-  // eslint-disable-next-line no-empty-pattern
-  electronApp: async ({}, use, testInfo) => {
-    const userData = createWebGLUserData(
-      `electron-userdata-webgl-interaction-${process.pid}-${testInfo.workerIndex}`
-    );
-    let app: ElectronApplication | null = null;
-    try {
-      app = await _electron.launch({
-        args: [
-          ELECTRON_MAIN,
-          '--e2e',
-          `--user-data-dir=${userData}`,
-          ...(process.env.CI ? ['--no-sandbox'] : []),
-        ],
-        env: createWebGLElectronEnv(),
-        timeout: 30_000,
-      });
-      await use(app);
-    } finally {
-      await cleanupWebGLElectron(app, userData);
-    }
-  },
+  electronApp: webglElectronFixture('webgl-interaction'),
   page: async ({ electronApp, sequenceProject }, use) => {
     const page = await electronApp.firstWindow();
     await prepareWebGLPage(page);

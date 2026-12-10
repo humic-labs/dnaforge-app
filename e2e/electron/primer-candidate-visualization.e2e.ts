@@ -1,18 +1,11 @@
 // @electron-lane linux
-import {
-  test as base,
-  expect,
-  _electron,
-  type ElectronApplication,
-  type Page,
-} from '@playwright/test';
+import { test as base, expect, type ElectronApplication, type Page } from '@playwright/test';
 import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
 import {
   cleanupWebGLElectron,
-  createWebGLElectronEnv,
   createWebGLUserData,
-  ELECTRON_MAIN,
-  prepareWebGLPage,
+  launchWebGLElectron,
+  webglPageFixture,
 } from './fixtures/webgl-electron';
 import { resolveMigratedFixtureSequence } from './helpers/workspace-file-tree-readiness';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
@@ -40,27 +33,13 @@ const test = base.extend<{
     );
     let app: ElectronApplication | null = null;
     try {
-      app = await _electron.launch({
-        args: [
-          ELECTRON_MAIN,
-          '--e2e',
-          `--workspace=${workspace.dir}`,
-          `--user-data-dir=${userData}`,
-          ...(process.env.CI ? ['--no-sandbox'] : []),
-        ],
-        env: createWebGLElectronEnv(),
-        timeout: 30_000,
-      });
+      app = await launchWebGLElectron(userData, workspace.dir);
       await use(app);
     } finally {
       await cleanupWebGLElectron(app, userData);
     }
   },
-  page: async ({ electronApp }, use) => {
-    const page = await electronApp.firstWindow();
-    await prepareWebGLPage(page);
-    await use(page);
-  },
+  page: webglPageFixture,
 });
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
