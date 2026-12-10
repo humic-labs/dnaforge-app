@@ -1,3 +1,4 @@
+import type { RegistryPagePhase } from '../../registry-pagination';
 import type { ReactNode, RefObject } from 'react';
 import { ChevronRightIcon, SearchIcon } from '../../../../components/icons/glyphs';
 import { formatLimsRelationshipType, type LimsRegistrySummary } from '@waypoint/scientific-artifacts/shared/lims';
@@ -18,9 +19,8 @@ export function RegistryCompactDrawer({
   filtered = false,
   selectRegistrySummary,
   openRegistrySummary,
-  registryLoading,
+  registryPagePhase,
   registryHasMore,
-  registryLoadingMore,
   bottomInset,
   unconnectedEntityIds,
 }: {
@@ -37,9 +37,8 @@ export function RegistryCompactDrawer({
   filtered?: boolean;
   selectRegistrySummary: (summary: LimsRegistrySummary) => void;
   openRegistrySummary: (summary: LimsRegistrySummary) => void;
-  registryLoading: boolean;
+  registryPagePhase: RegistryPagePhase;
   registryHasMore: boolean;
-  registryLoadingMore: boolean;
 
   bottomInset?: boolean;
   unconnectedEntityIds: ReadonlySet<string>;
@@ -135,7 +134,7 @@ export function RegistryCompactDrawer({
                 />
               );
             })}
-            {!registryLoading && summaries.length === 0 && (
+            {registryPagePhase !== 'replacing' && summaries.length === 0 && (
               <div
                 data-testid="lims-registry-compact-empty"
                 className="px-3 py-8 text-center text-xs text-fg-muted"
@@ -149,7 +148,7 @@ export function RegistryCompactDrawer({
                 data-testid="lims-registry-compact-sentinel"
                 className="px-3 py-2 text-center text-[10px] text-fg-subtle"
               >
-                {registryLoadingMore ? 'Loading more…' : 'Scroll for more'}
+                {registryPagePhase === 'appending' ? 'Loading more…' : 'Scroll for more'}
               </div>
             )}
           </div>
