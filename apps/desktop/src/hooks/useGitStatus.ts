@@ -1,76 +1,61 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useCallback, useSyncExternalStore } from 'react';
 import { isGitRepo, gitStatus, type GitFileStatus } from '../features/workspace/git';
 
-const subscribers = new Map<string, Set<() => void>>();
-
-export function notifyGitStatusChanged(folderPath: string): void {
-  subscribers.get(folderPath)?.forEach((fn) => fn());
+const emptyStatus = { statusMap: new Map<string, GitFileStatus>(), isTracked: false };
+interface ProjectStatus {
+  data: typeof emptyStatus;
+  listeners: Set<() => void>;
+  pending?: object;
 }
 
-type GitStatusData = { statusMap: Map<string, GitFileStatus>; isTracked: boolean };
-type GitStatusState =
-  | { phase: 'idle'; folder: null }
-  | { phase: 'loading' | 'ready' | 'error'; folder: string; data: GitStatusData };
+const projects = new Map<string, ProjectStatus>();
 
-const emptyStatus: GitStatusData = { statusMap: new Map(), isTracked: false };
+async function refreshGitStatus(folder: string | null): Promise<void> {
+  if (!folder) return;
+  const project = projects.get(folder);
+  if (!project) return;
+  const request = {};
+  project.pending = request;
+  let data = emptyStatus;
+  try {
+    const tracked = await isGitRepo(folder);
+    if (project.pending !== request) return;
+    if (tracked) data = { isTracked: true, statusMap: await gitStatus(folder) };
+  } catch {
+    data = emptyStatus;
+  }
+  if (project.pending !== request) return;
+  project.pending = undefined;
+  project.data = data;
+  project.listeners.forEach((notify) => notify());
+}
+
+export function notifyGitStatusChanged(folder: string): void {
+  void refreshGitStatus(folder);
+}
+
+function subscribe(folder: string | null, notify: () => void) {
+  if (!folder) return () => {};
+  let project = projects.get(folder);
+  if (!project) {
+    project = { data: emptyStatus, listeners: new Set() };
+    projects.set(folder, project);
+  }
+  project.listeners.add(notify);
+  if (!project.pending) void refreshGitStatus(folder);
+  return () => {
+    project.listeners.delete(notify);
+    if (!project.listeners.size) {
+      project.pending = undefined;
+      projects.delete(folder);
+    }
+  };
+}
 
 export function useGitStatus(folderPath: string | null) {
-  const [state, setState] = useState<GitStatusState>({ phase: 'idle', folder: null });
-  const scope = useRef<{ folder: string | null } | null>(null);
-  const currentRequest = useRef<object | null>(null);
-
-  const refresh = useCallback(async () => {
-    const owner = scope.current;
-    if (!owner || owner.folder !== folderPath) return;
-    const request = {};
-    currentRequest.current = request;
-    const isCurrent = () => scope.current === owner && currentRequest.current === request;
-    if (!folderPath) {
-      setState({ phase: 'idle', folder: null });
-      return;
-    }
-    setState((previous) => ({
-      phase: 'loading',
-      folder: folderPath,
-      data:
-        previous.phase !== 'idle' && previous.folder === folderPath ? previous.data : emptyStatus,
-    }));
-    try {
-      const tracked = await isGitRepo(folderPath);
-      if (!isCurrent()) return;
-      const status = tracked ? await gitStatus(folderPath) : new Map<string, GitFileStatus>();
-      if (!isCurrent()) return;
-      setState({
-        phase: 'ready',
-        folder: folderPath,
-        data: { isTracked: tracked, statusMap: status },
-      });
-    } catch {
-      if (isCurrent()) setState({ phase: 'error', folder: folderPath, data: emptyStatus });
-    }
-  }, [folderPath]);
-
-  useEffect(() => {
-    const owner = { folder: folderPath };
-    scope.current = owner;
-    void refresh();
-    if (folderPath) {
-      if (!subscribers.has(folderPath)) subscribers.set(folderPath, new Set());
-      subscribers.get(folderPath)!.add(refresh);
-    }
-    return () => {
-      if (scope.current === owner) {
-        scope.current = null;
-        currentRequest.current = null;
-      }
-      if (!folderPath) return;
-      const subs = subscribers.get(folderPath);
-      if (!subs) return;
-      subs.delete(refresh);
-      if (subs.size === 0) subscribers.delete(folderPath);
-    };
-  }, [folderPath, refresh]);
-
-  const data = state.phase !== 'idle' && state.folder === folderPath ? state.data : emptyStatus;
+  const listen = useCallback((notify: () => void) => subscribe(folderPath, notify), [folderPath]);
+  const snapshot = () => (folderPath ? projects.get(folderPath)?.data : undefined) ?? emptyStatus;
+  const data = useSyncExternalStore(listen, snapshot, () => emptyStatus);
+  const refresh = useCallback(() => refreshGitStatus(folderPath), [folderPath]);
   return { ...data, refresh };
 }

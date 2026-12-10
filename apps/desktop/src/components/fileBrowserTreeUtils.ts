@@ -1,9 +1,32 @@
+import type { GitFileStatus } from '../features/workspace/git';
 import type { FileEntry } from '../hooks/useFileBrowser';
 import type { WorkspaceBrowserCatalogEntry } from '../shared/workspace-browser-types';
 import type { WorkspaceFolder } from '../stores/workspaceStore';
 import { findWorkspaceRootForPath } from '../db/workspace-catalog';
 import { pathRelativeToBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import type { FileBrowserTreeEntry, PendingArtifactCreate } from './fileBrowserTypes';
+
+type GitStatusMap = ReadonlyMap<string, GitFileStatus>;
+const folderStatuses = new WeakMap<GitStatusMap, GitStatusMap>();
+const priority = { renamed: 0, untracked: 1, added: 1, modified: 2, deleted: 3 };
+
+export function folderGitStatus(files: GitStatusMap | undefined, path: string) {
+  if (!files || !path) return undefined;
+  let folders = folderStatuses.get(files);
+  if (!folders) {
+    const index = new Map<string, GitFileStatus>();
+    for (const [file, status] of files) {
+      for (let end = file.lastIndexOf('/'); end > 0; end = file.lastIndexOf('/', end - 1)) {
+        const parent = file.slice(0, end);
+        const current = index.get(parent);
+        if (!current || priority[status] > priority[current]) index.set(parent, status);
+      }
+    }
+    folders = index;
+    folderStatuses.set(files, folders);
+  }
+  return folders.get(path);
+}
 
 export function sortBrowserEntries(entries: FileBrowserTreeEntry[]): FileBrowserTreeEntry[] {
   return [...entries].sort((left, right) => {
