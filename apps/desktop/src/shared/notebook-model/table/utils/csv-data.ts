@@ -72,17 +72,13 @@ export function cellsToCSV(cells: Cell[][]): string {
     .join('\n');
 }
 
-export function csvToCells(data: string[][]): Cell[][] {
-  const maxCols = Math.max(...data.map((row) => row.length));
+export function rectangularCells<T>(rows: T[][], cellAt: (value: T | undefined) => Cell): Cell[][] {
+  const width = rows.reduce((largest, row) => Math.max(largest, row.length), 0);
+  return rows.map((row) => Array.from({ length: width }, (_, col) => cellAt(row[col])));
+}
 
-  return data.map((row) => {
-    const cells: Cell[] = [];
-    for (let i = 0; i < maxCols; i++) {
-      const value = row[i] ?? '';
-      cells.push({ value, type: 'text' });
-    }
-    return cells;
-  });
+export function csvToCells(data: string[][]): Cell[][] {
+  return rectangularCells(data, (value) => ({ value: value ?? '', type: 'text' }));
 }
 
 export function clipboardTextToCells(text: string): Cell[][] {
@@ -108,19 +104,5 @@ export function clipboardTextToCells(text: string): Cell[][] {
 }
 
 export function isCSVLike(text: string): boolean {
-  if (!text || !text.trim()) return false;
-
-  const lines = text.trim().split(/\r?\n/);
-  if (lines.length < 1) return false;
-
-  const hasAnyTabs = lines.some((line) => line.includes('\t'));
-  const hasAnyCommas = lines.some((line) => line.includes(','));
-
-  if (!hasAnyTabs && !hasAnyCommas) return false;
-
-  const delimiter = hasAnyTabs ? '\t' : ',';
-
-  const maxCols = Math.max(...lines.map((line) => line.split(delimiter).length));
-
-  return maxCols > 1 || (lines.length > 1 && (hasAnyTabs || hasAnyCommas));
+  return Boolean(text && /[,\t]/.test(text.trim()));
 }
