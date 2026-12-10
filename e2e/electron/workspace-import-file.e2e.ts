@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { waitForFilesWindow } from './helpers/standalone-electron';
 import { ELECTRON_MAIN, BUILD_ENV_LOCAL } from './helpers/electron-application-paths';
 import { test, expect, type ElectronApplication } from '@playwright/test';
 import { join } from 'path';
@@ -98,9 +99,7 @@ test('single-file import copies a loose file into the managed repo, commits it, 
   let realUserData = '';
   try {
     app = await launchElectron(userDataDir);
-    const page = await app.firstWindow();
-    await page.waitForLoadState('domcontentloaded');
-    await page.waitForSelector('[data-testid="files-button"]', { timeout: 20_000 });
+    const page = await waitForFilesWindow(app);
     await page.waitForFunction(
       () => Boolean((window as unknown as { __test?: TestBridge }).__test?.openWorkspaceFolder),
       null,
@@ -219,9 +218,7 @@ test('single-file import turns a .pdb into a molecular view package', async () =
   let realUserData = '';
   try {
     app = await launchElectron(userDataDir);
-    const page = await app.firstWindow();
-    await page.waitForLoadState('domcontentloaded');
-    await page.waitForSelector('[data-testid="files-button"]', { timeout: 20_000 });
+    const page = await waitForFilesWindow(app);
     await page.waitForFunction(
       () => Boolean((window as unknown as { __test?: TestBridge }).__test?.openWorkspaceFolder),
       null,
@@ -301,9 +298,7 @@ test('cloud backup preview keeps a .gbff plasmid product with its hidden build r
   let realUserData = '';
   try {
     app = await launchElectron(userDataDir);
-    const page = await app.firstWindow();
-    await page.waitForLoadState('domcontentloaded');
-    await page.waitForSelector('[data-testid="files-button"]', { timeout: 20_000 });
+    const page = await waitForFilesWindow(app);
     await page.waitForFunction(
       () => Boolean((window as unknown as { __test?: TestBridge }).__test?.openWorkspaceFolder),
       null,
@@ -389,9 +384,7 @@ test('the full renderer import flow (root resolution → gate → reconcile → 
   let realUserData = '';
   try {
     app = await launchElectron(userDataDir);
-    const page = await app.firstWindow();
-    await page.waitForLoadState('domcontentloaded');
-    await page.waitForSelector('[data-testid="files-button"]', { timeout: 20_000 });
+    const page = await waitForFilesWindow(app);
     await page.waitForFunction(
       () => Boolean((window as unknown as { __test?: TestBridge }).__test?.openWorkspaceFolder),
       null,
@@ -471,9 +464,7 @@ test('folder import keeps BOM-prefixed FASTA descriptions attached to the correc
   let realUserData = '';
   try {
     app = await launchElectron(userDataDir);
-    const page = await app.firstWindow();
-    await page.waitForLoadState('domcontentloaded');
-    await page.waitForSelector('[data-testid="files-button"]', { timeout: 20_000 });
+    const page = await waitForFilesWindow(app);
     await page.waitForFunction(
       () => Boolean((window as unknown as { __test?: TestBridge }).__test?.openWorkspaceFolder),
       null,

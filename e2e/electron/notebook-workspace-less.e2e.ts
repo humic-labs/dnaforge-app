@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { waitForFilesWindow } from './helpers/standalone-electron';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -24,9 +25,7 @@ const EDITED_BODY = 'saved without choosing a workspace';
 
 const test = base.extend({
   page: async ({ electronApp }, use) => {
-    const page = await electronApp.firstWindow();
-    await page.waitForLoadState('domcontentloaded');
-    await page.waitForSelector('[data-testid="files-button"]', { timeout: 20_000 });
+    const page = await waitForFilesWindow(electronApp);
     await use(page);
   },
 });
