@@ -272,6 +272,11 @@
       "reason": "2 of 2 tests fail on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48456888147). First: \"CLI Apply preserves unsaved edits, then saves with all sequence views closed through the app native \": Error: expect(received).toBeGreaterThan(expected). Expected: > 0",
       "since": "2026-12-09"
     },
+    "e2e/electron/native-document-startup-recovery.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "Intermittent: passed in 2 of 3 official-build runs. In https://github.com/humic-labs/dnaforge-app/actions/runs/48500748007 \"restarting the same profile observes a saved native action after writer death\" timed out double-clicking the pUC19 file-tree item, which stayed in the DOM but never became visible after the restart.",
+      "since": "2026-12-10"
+    },
     "e2e/electron/native-notebook-save-outcomes.e2e.ts": {
       "owner": "@pnciaccia",
       "reason": "1 of 1 tests time out waiting for the first analytics event: the local PostHog collector started by helpers/native-workflow-telemetry.ts receives no request from the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). Every spec on that helper fails the same way.",
