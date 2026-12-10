@@ -4,6 +4,7 @@ import {
   WheelMotion,
   registerWheelZoomTarget,
   shouldAnimateWheel,
+  whenWheelPrecisionKnown,
 } from '@waypoint/platform/wheel-motion';
 import type { RenderState } from '../../types';
 import type { ContactHit } from '../../contact-projection';
@@ -530,6 +531,7 @@ export function setupInteraction(canvas: HTMLCanvasElement, state: RenderState):
   canvas.dataset.sequenceWheelZoomViewport = '';
   let pendingWheelDelta = 0;
   let pendingZoomDelta = 0;
+  let zoomInputGeneration = 0;
   let pendingZoomAnchorX = 0;
   let pendingZoomAnchorY = 0;
   let presentedCamera = {
@@ -555,6 +557,7 @@ export function setupInteraction(canvas: HTMLCanvasElement, state: RenderState):
     return Math.max(Math.log(min), Math.min(Math.log(max), value));
   };
   const cancelMotion = () => {
+    zoomInputGeneration++;
     mouseMotion.cancel();
     zoomMotion.cancel();
     pendingWheelDelta = 0;
@@ -740,22 +743,28 @@ export function setupInteraction(canvas: HTMLCanvasElement, state: RenderState):
     if (e.ctrlKey || e.metaKey) {
       mouseMotion.cancel();
 
-      pendingZoomAnchorX = e.clientX;
-      pendingZoomAnchorY = e.clientY;
-
+      const generation = zoomInputGeneration;
       const delta = clampZoomLogStep(-deltaPx * 0.008, maxZoomLogStepForState(state));
-      if (shouldAnimateWheel(e, canvas.ownerDocument)) {
-        zoomMotion.add(
-          delta,
-          Math.log(Math.max(Number.MIN_VALUE, state.zoom)),
-          performance.now(),
-          clampLogZoom
-        );
-      } else {
-        zoomMotion.cancel();
-        pendingZoomDelta += delta;
-      }
+      const applyZoom = (deferred = false) => {
+        if (generation !== zoomInputGeneration || !acceptsInput()) return;
+        pendingZoomAnchorX = e.clientX;
+        pendingZoomAnchorY = e.clientY;
+        if (shouldAnimateWheel(e, canvas.ownerDocument)) {
+          zoomMotion.add(
+            delta,
+            Math.log(Math.max(Number.MIN_VALUE, state.zoom)),
+            performance.now(),
+            clampLogZoom
+          );
+        } else {
+          zoomMotion.cancel();
+          pendingZoomDelta += delta;
+        }
+        if (deferred) handle.requestInteractionFrame?.();
+      };
+      if (!whenWheelPrecisionKnown(e, () => applyZoom(true))) applyZoom();
     } else {
+      zoomInputGeneration++;
       zoomMotion.cancel();
       const eventWheelDelta = (deltaPx * WHEEL_PIXEL_SCALE) / Math.max(0.1, state.zoom);
       const delta = clampWheelStep(eventWheelDelta);

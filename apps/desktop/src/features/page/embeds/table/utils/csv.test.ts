@@ -102,6 +102,12 @@ describe('csvToCells', () => {
   });
 });
 
+it('recognizes and converts a tall clipboard table', () => {
+  const text = '1,2\n'.repeat(180_000);
+  expect(isCSVLike(text)).toBe(true);
+  expect(clipboardTextToCells(text)).toHaveLength(180_000);
+});
+
 describe('isCSVLike', () => {
   it.each([
     ['a,b,c\n1,2,3', true],

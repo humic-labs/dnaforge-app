@@ -12,6 +12,11 @@ import {
   userMessageValue,
 } from '@waypoint/user-messages';
 import { getProviderMeta } from '../providers';
+import {
+  formatProviderErrorMessage,
+  nestedErrorMessage,
+  providerResponseMessage,
+} from '../../../shared/provider-error-message';
 import { validateModelSelection } from '../../../shared/cli-model-selection';
 import {
   createChatTurnWithUserMessage,
@@ -110,61 +115,6 @@ type RunChatTurnOptions = ChatSendOptions & {
   readonly cliModelSettings?: CliModelSettings;
 };
 
-function providerResponseMessage(responseBody: unknown): string | null {
-  if (typeof responseBody !== 'string') return null;
-  const trimmed = responseBody.trim();
-  if (!trimmed) return null;
-
-  try {
-    const parsed: unknown = JSON.parse(trimmed);
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-      const record = parsed as Record<string, unknown>;
-      const error = record.error;
-      if (typeof error === 'string' && error.trim()) return error.trim().slice(0, 1_500);
-      if (error && typeof error === 'object' && !Array.isArray(error)) {
-        const nestedMessage = (error as Record<string, unknown>).message;
-        if (typeof nestedMessage === 'string' && nestedMessage.trim()) {
-          return nestedMessage.trim().slice(0, 1_500);
-        }
-      }
-      for (const field of ['message', 'detail'] as const) {
-        const value = record[field];
-        if (typeof value === 'string' && value.trim()) return value.trim().slice(0, 1_500);
-      }
-    }
-  } catch {}
-  return trimmed.slice(0, 1_500);
-}
-
-function nestedErrorMessage(value: unknown, seen: Set<object> = new Set(), depth = 0): string {
-  if (depth > 4) return '';
-  if (typeof value === 'string') return value.trim();
-  if (!value || typeof value !== 'object') return '';
-  if (seen.has(value)) return '';
-  seen.add(value);
-
-  const record = value as Record<string, unknown>;
-  if (value instanceof Error && value.message.trim()) return value.message.trim();
-  for (const field of ['message', 'detail'] as const) {
-    const message = record[field];
-    if (typeof message === 'string' && message.trim()) return message.trim();
-  }
-  for (const field of ['error', 'cause', 'lastError'] as const) {
-    const message = nestedErrorMessage(record[field], seen, depth + 1);
-    if (message) return message;
-  }
-  if (Array.isArray(record.errors)) {
-    for (const candidate of [...record.errors].reverse()) {
-      const message = nestedErrorMessage(candidate, seen, depth + 1);
-      if (message) return message;
-    }
-  }
-  if (typeof record.name === 'string' && record.name.trim()) {
-    return `Provider request failed (${record.name.trim()}).`;
-  }
-  return '';
-}
-
 function chatTurnErrorMessage(error: unknown): string {
   const record = error && typeof error === 'object' ? (error as Record<string, unknown>) : null;
   const statusCode =
@@ -174,13 +124,7 @@ function chatTurnErrorMessage(error: unknown): string {
   const responseMessage = providerResponseMessage(record?.responseBody);
   const directMessage = nestedErrorMessage(error);
   const detail = responseMessage || directMessage;
-  if (statusCode !== null) {
-    if (!detail) return `HTTP ${statusCode}: Provider request failed.`;
-    return new RegExp(`^HTTP\\s+${statusCode}\\b`, 'i').test(detail)
-      ? detail
-      : `HTTP ${statusCode}: ${detail}`;
-  }
-  return detail || 'An error occurred';
+  return formatProviderErrorMessage(detail, statusCode, 'An error occurred');
 }
 
 export async function runChatTurn(

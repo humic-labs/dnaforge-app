@@ -1,32 +1,39 @@
 import type { z } from 'zod';
-import { tableEditorCommandSchema } from '../../table-editor-command';
+import type { tableEditorCommandSchema } from '../../table-editor-command';
 import type { tableDataModel } from './table-data-model';
+
+export function inspectTableWindow(
+  table: ReturnType<typeof tableDataModel>,
+  {
+    rowOffset,
+    rowLimit,
+    columnOffset,
+    columnLimit,
+  }: Extract<z.infer<typeof tableEditorCommandSchema>, { kind: 'inspect' }>,
+  cells: ReturnType<typeof tableDataModel>['cells']
+) {
+  return {
+    rows: table.rows,
+    columns: table.cols,
+    name: table.name,
+    sort: table.sort,
+    filters: table.filters,
+    columnLabels: table.columnLabels.slice(columnOffset, columnOffset + columnLimit),
+    rowOffset,
+    columnOffset,
+    cells: cells
+      .slice(rowOffset, rowOffset + rowLimit)
+      .map((row) => row.slice(columnOffset, columnOffset + columnLimit)),
+    nextRowOffset: rowOffset + rowLimit < table.rows ? rowOffset + rowLimit : null,
+  };
+}
+
 export function executeTableModelCommand(
   table: ReturnType<typeof tableDataModel>,
   command: z.infer<typeof tableEditorCommandSchema>,
   apply: (operation: () => void) => void = (operation) => operation()
 ) {
-  if (command.kind === 'inspect')
-    return {
-      rows: table.rows,
-      columns: table.cols,
-      name: table.name,
-      sort: table.sort,
-      filters: table.filters,
-      columnLabels: table.columnLabels.slice(
-        command.columnOffset,
-        command.columnOffset + command.columnLimit
-      ),
-      rowOffset: command.rowOffset,
-      columnOffset: command.columnOffset,
-      cells: table.displayCells
-        .slice(command.rowOffset, command.rowOffset + command.rowLimit)
-        .map((row) => row.slice(command.columnOffset, command.columnOffset + command.columnLimit)),
-      nextRowOffset:
-        command.rowOffset + command.rowLimit < table.rows
-          ? command.rowOffset + command.rowLimit
-          : null,
-    };
+  if (command.kind === 'inspect') return inspectTableWindow(table, command, table.displayCells);
   if ('row' in command && command.row >= table.rows) throw new Error('Row is outside this table.');
   if ('column' in command && command.column >= table.cols)
     throw new Error('Column is outside this table.');

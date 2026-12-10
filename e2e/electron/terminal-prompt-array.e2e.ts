@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { terminalLauncher, workspaceTerminalTabs } from './helpers/terminal-navigation';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { TerminalSession } from '../../apps/desktop/src/shared/terminal-ipc';
@@ -34,11 +33,7 @@ test('prompt arrays preserve native command status and visible decorations', asy
   }, workspace.dir);
   await page.reload();
   await expect(page.getByTestId('files-button')).toBeVisible();
-  if (
-    workspaceTerminalTabs ||
-    (await page.getByTestId('terminal-dock').getAttribute('data-open')) !== 'true'
-  )
-    await terminalLauncher(page).click();
+  await page.getByTestId('new-terminal-tab').click();
   const pane = page.getByTestId('terminal-pane').first();
   await expect(pane).toBeVisible();
   const sessions = (): Promise<TerminalSession[]> =>

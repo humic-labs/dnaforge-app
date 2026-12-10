@@ -24,7 +24,6 @@ vi.mock('../../../../db', () => ({
 
 import { getSetting } from '../../../../db';
 import { useAISettingsStore } from '../../settings';
-import type { ProviderModelState, ProviderStatus } from '../../settings';
 import { getTestApiKey } from './keychain-helper';
 import type { ProviderName } from '../../providers';
 
@@ -46,41 +45,12 @@ const PROVIDER_ORDER: ProviderName[] = ['anthropic', 'openai', 'google', 'xai', 
 const keysMap = Object.fromEntries(PROVIDER_CONFIGS.map((c) => [c.name, c.key]));
 const firstAvailable = PROVIDER_CONFIGS.find((c) => c.key !== null);
 
-const DEFAULT_STATUSES: Record<string, ProviderStatus> = {
-  anthropic: { isConfigured: false, keySource: 'none' },
-  openai: { isConfigured: false, keySource: 'none' },
-  google: { isConfigured: false, keySource: 'none' },
-  xai: { isConfigured: false, keySource: 'none' },
-  deepseek: { isConfigured: false, keySource: 'none' },
-};
-
-const DEFAULT_MODEL_STATE: ProviderModelState = {
-  models: [],
-  fetchStatus: 'idle',
-  fetchError: null,
-};
-
-function defaultProviderModels(): Record<string, ProviderModelState> {
-  return {
-    anthropic: { ...DEFAULT_MODEL_STATE },
-    openai: { ...DEFAULT_MODEL_STATE },
-    google: { ...DEFAULT_MODEL_STATE },
-    xai: { ...DEFAULT_MODEL_STATE },
-    deepseek: { ...DEFAULT_MODEL_STATE },
-  };
-}
+const initialSettings = useAISettingsStore.getInitialState();
 
 beforeEach(() => {
   vi.clearAllMocks();
-  useAISettingsStore.setState({
-    provider: 'anthropic',
-    model: 'claude-sonnet-4-6',
-    isConfigured: false,
-    providerStatuses: { ...DEFAULT_STATUSES } as any,
-    providerModels: defaultProviderModels() as any,
-    isLoading: false,
-    keyringError: null,
-  });
+  useAISettingsStore.setState(initialSettings, true);
+  useAISettingsStore.setState({ model: 'claude-sonnet-4-6' });
 });
 
 async function waitForFetchComplete(provider: ProviderName, timeoutMs = 25000): Promise<void> {
@@ -99,7 +69,7 @@ describe('Settings Store + Real API', () => {
       it.skipIf(!config.key)('fetchModels populates real models', async () => {
         useAISettingsStore.setState({
           providerStatuses: {
-            ...DEFAULT_STATUSES,
+            ...initialSettings.providerStatuses,
             [config.name]: { isConfigured: true, keySource: 'keyring' },
           } as any,
         });
@@ -122,11 +92,11 @@ describe('Settings Store + Real API', () => {
       it.skipIf(!config.key)('retryFetchModels recovers from error state', async () => {
         useAISettingsStore.setState({
           providerStatuses: {
-            ...DEFAULT_STATUSES,
+            ...initialSettings.providerStatuses,
             [config.name]: { isConfigured: true, keySource: 'keyring' },
           } as any,
           providerModels: {
-            ...defaultProviderModels(),
+            ...initialSettings.providerModels,
             [config.name]: { models: [], fetchStatus: 'error', fetchError: 'Previous error' },
           } as any,
         });
@@ -147,7 +117,7 @@ describe('Settings Store + Real API', () => {
       it.skipIf(!config.key)('fetchModels with invalid key sets error state', async () => {
         useAISettingsStore.setState({
           providerStatuses: {
-            ...DEFAULT_STATUSES,
+            ...initialSettings.providerStatuses,
             [config.name]: { isConfigured: true, keySource: 'keyring' },
           } as any,
         });

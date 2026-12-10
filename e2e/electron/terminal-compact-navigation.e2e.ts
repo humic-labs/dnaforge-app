@@ -1,53 +1,40 @@
 // @electron-lane linux
-import { workspaceTerminalTabs, terminalLauncher } from './helpers/terminal-navigation';
 import { test, expect } from './electron-fixtures';
-import { navigationStyleClasses } from './fixtures/terminal-navigation-style-source.cjs';
-import { ELECTRON_APPLICATION_ROOT } from './helpers/electron-application-paths';
+import {
+  UI_NAVIGATION_ROW_CLASS,
+  UI_NAVIGATION_PRIMARY_CLASS,
+  UI_NAVIGATION_TEXT_CLASS,
+  UI_NAVIGATION_LINE_CLASS,
+  UI_NAVIGATION_TITLE_CLASS,
+  UI_NAVIGATION_DETAIL_CLASS,
+} from '../../apps/desktop/src/components/ui/styles';
 
-const journey = workspaceTerminalTabs
-  ? 'compact conversation navigation preserves the active workspace terminal'
-  : 'terminal navigation uses the shared compact metrics and immediate move-to-tab action';
-
-test(journey, async ({ page, workspace }) => {
-  const {
-    UI_NAVIGATION_ROW_CLASS,
-    UI_NAVIGATION_PRIMARY_CLASS,
-    UI_NAVIGATION_TEXT_CLASS,
-    UI_NAVIGATION_LINE_CLASS,
-    UI_NAVIGATION_TITLE_CLASS,
-    UI_NAVIGATION_DETAIL_CLASS,
-  } = navigationStyleClasses(ELECTRON_APPLICATION_ROOT);
+test('compact conversation navigation preserves the active workspace terminal', async ({ page, workspace }) => {
   const failures: string[] = [];
   page.on('pageerror', (error) => {
     if (/terminal|navigation|tooltip/i.test(error.message)) failures.push(error.message);
   });
-  await terminalLauncher(page).click();
+  await page.getByTestId('new-terminal-tab').click();
   const sessions = () => page.evaluate(() => window.electronAPI.terminal!.list());
   await expect.poll(async () => (await sessions()).length).toBe(1);
   const original = (await sessions())[0]!;
   const pane = page.locator(`[data-testid="terminal-pane"][data-terminal-id="${original.id}"]`);
   await expect(pane).toBeVisible();
-  if (workspaceTerminalTabs) {
-    await page.evaluate(async (workspacePath) => {
-      const conversationId = crypto.randomUUID();
-      const now = Date.now();
-      await window.electronAPI.db.execute(
-        'INSERT INTO conversations (id, title, workspace_path, created_at, updated_at, pinned) VALUES (?, ?, ?, ?, ?, ?)',
-        [conversationId, 'Compact row fixture', workspacePath, now, now, 0]
-      );
-      await window.electronAPI.db.execute(
-        'INSERT INTO messages (id, conversation_id, role, content, created_at) VALUES (?, ?, ?, ?, ?)',
-        [crypto.randomUUID(), conversationId, 'user', 'Compact navigation fixture message', now]
-      );
-    }, workspace.dir);
-    await page.getByTestId('ai-tools-button').click();
-  }
-  const sidebar = page.getByTestId(
-    workspaceTerminalTabs ? 'ai-conversations-sidebar' : 'terminal-sidebar'
-  );
-  const row = workspaceTerminalTabs
-    ? sidebar.getByTestId('ai-conversation-row').filter({ hasText: 'Compact row fixture' })
-    : sidebar.locator('[data-ui-navigation-row]').first();
+  await page.evaluate(async (workspacePath) => {
+    const conversationId = crypto.randomUUID();
+    const now = Date.now();
+    await window.electronAPI.db.execute(
+      'INSERT INTO conversations (id, title, workspace_path, created_at, updated_at, pinned) VALUES (?, ?, ?, ?, ?, ?)',
+      [conversationId, 'Compact row fixture', workspacePath, now, now, 0]
+    );
+    await window.electronAPI.db.execute(
+      'INSERT INTO messages (id, conversation_id, role, content, created_at) VALUES (?, ?, ?, ?, ?)',
+      [crypto.randomUUID(), conversationId, 'user', 'Compact navigation fixture message', now]
+    );
+  }, workspace.dir);
+  await page.getByTestId('ai-tools-button').click();
+  const sidebar = page.getByTestId('ai-conversations-sidebar');
+  const row = sidebar.getByTestId('ai-conversation-row').filter({ hasText: 'Compact row fixture' });
   await expect(row).toBeVisible();
   const metrics = await row.evaluate(
     (element, classes) => {
@@ -106,14 +93,12 @@ test(journey, async ({ page, workspace }) => {
   expect(Math.abs(metrics.width - metrics.listWidth)).toBeLessThanOrEqual(1);
   expect(metrics.detailWhiteSpace).toBe('nowrap');
   expect(metrics.oldHorizontalClass).toBe(false);
-  const actionLabel = workspaceTerminalTabs ? 'Refresh history' : 'Move terminal to tab';
-  const action = (workspaceTerminalTabs ? sidebar : row).getByRole('button', {
+  const actionLabel = 'Refresh history';
+  const action = sidebar.getByRole('button', {
     name: actionLabel,
     exact: true,
   });
-  if (workspaceTerminalTabs)
-    await sidebar.getByText('Recent conversations', { exact: true }).click();
-  else await pane.click();
+  await sidebar.getByText('Recent conversations', { exact: true }).click();
   const beforeHover = await action.evaluate((button) => getComputedStyle(button).backgroundColor);
   await action.hover();
   await expect(page.getByRole('tooltip', { name: actionLabel, exact: true })).toBeVisible();
@@ -130,13 +115,11 @@ test(journey, async ({ page, workspace }) => {
     contentType: 'application/json',
   });
   await action.click();
-  if (workspaceTerminalTabs) {
-    await row
-      .getByRole('button', { name: 'Open recent conversation: Compact row fixture', exact: true })
-      .click();
-    await expect(page.getByTestId('full-chat-view').filter({ visible: true })).toBeVisible();
-    await page.locator('[data-tab-bar] [role=tab][data-tab-type=terminal]').click();
-  }
+  await row
+    .getByRole('button', { name: 'Open recent conversation: Compact row fixture', exact: true })
+    .click();
+  await expect(page.getByTestId('full-chat-view').filter({ visible: true })).toBeVisible();
+  await page.locator('[data-tab-bar] [role=tab][data-tab-type=terminal]').click();
   await expect(page.getByTestId('terminal-editor').filter({ visible: true })).toBeVisible();
   await expect(pane).toBeVisible();
   await expect

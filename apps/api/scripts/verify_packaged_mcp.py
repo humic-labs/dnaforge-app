@@ -618,8 +618,8 @@ async def verify_real_routes(executable: Path) -> None:
                     tool_names = await _all_tool_names(client)
                     require("echo" in tool_names, "real route discovery includes echo")
                     require(
-                        "artifact.register" in tool_names,
-                        "complete authenticated discovery omitted write tool",
+                        "artifact.register" not in tool_names,
+                        "read-only grant discovery listed a write tool",
                     )
                     resource = await client.read_resource(
                         "waypoint://workflow/manifest",

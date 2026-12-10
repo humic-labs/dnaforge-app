@@ -3,7 +3,11 @@ import { createKeyedMutex } from './workspace-git/keyed-mutex';
 import { tableDataForPersistence } from '../shared/table-document-data';
 import { isForgePackageMetaPath } from '../shared/forge-package-path';
 import { canonicalJson } from '../shared/canonical-json';
-import { executeTableModelCommand } from '../shared/notebook-model/table/table-model-commands';
+import { defaultFileInspectOperation } from '../shared/file-document-inspect';
+import {
+  executeTableModelCommand,
+  inspectTableWindow,
+} from '../shared/notebook-model/table/table-model-commands';
 import {
   parseTablePackageHead,
   serializeTablePackageHead,
@@ -218,7 +222,8 @@ export class NativeFileDocumentOwner {
     for (const pending of this.documents.values()) {
       const document = await pending;
       await document.tail;
-      if (!this.dirty(document) && !document.recovery && !document.saves.size) continue;
+      const dirty = this.dirty(document);
+      if (!dirty && !document.recovery && !document.saves.size) continue;
       result.set(document.documentId, {
         documentId: document.documentId,
         target: { documentId: document.documentId },
@@ -227,7 +232,7 @@ export class NativeFileDocumentOwner {
         kind: document.type,
         revision: this.revision(document),
         readOnly: document.readOnly,
-        dirty: this.dirty(document),
+        dirty,
         saving: document.saves.size > 0,
         recovery: Boolean(document.recovery),
         inspectionRequired: false,
@@ -903,12 +908,15 @@ export class NativeFileDocumentOwner {
     return `file-draft-v2:${this.generation}:${document.documentId}:${document.revision}`;
   }
 
-  private content(document: WorkingCopy): string {
+  private tableHead(document: WorkingCopy) {
+    return document.type === 'table' && document.tablePackage
+      ? tablePackageHeadWithData(document.tablePackage, tableDataForPersistence(document.tableData))
+      : undefined;
+  }
+
+  private content(document: WorkingCopy, head = this.tableHead(document)): string {
     if (document.text) return document.text.sliceDoc();
-    if (document.type === 'table' && document.tablePackage)
-      return serializeTablePackageHead(
-        tablePackageHeadWithData(document.tablePackage, tableDataForPersistence(document.tableData))
-      );
+    if (head) return serializeTablePackageHead(head);
     if (document.type !== 'csv' && document.type !== 'tsv') return document.diskContent;
     const rows = tabularGridRows(
       document.tableData.cells ?? [],
@@ -1061,45 +1069,25 @@ export class NativeFileDocumentOwner {
           throw new Error('Row is outside this table.');
         if ('column' in command && command.column >= model.cols)
           throw new Error('Column is outside this table.');
+        if (command.kind === 'remove-row' && command.index >= model.rows)
+          throw new Error('Row is outside this table.');
+        if (command.kind === 'remove-column' && command.index >= model.cols)
+          throw new Error('Column is outside this table.');
+        if (command.kind === 'set-column-label' && !document.firstRowAsHeader)
+          throw new Error('This table has no header row.');
         switch (command.kind) {
-          case 'set-cell':
-            model.updateCell(command.row, command.column, command.value);
-            break;
-          case 'add-row':
-            model.addRow();
-            break;
-          case 'remove-row':
-            if (command.index >= model.rows) throw new Error('Row is outside this table.');
-            model.removeRow(command.index);
-            break;
-          case 'add-column':
-            model.addColumn();
-            break;
-          case 'remove-column':
-            if (command.index >= model.cols) throw new Error('Column is outside this table.');
-            model.removeColumn(command.index);
-            break;
-          case 'set-column-label':
-            if (!document.firstRowAsHeader) throw new Error('This table has no header row.');
-            model.setColumnLabel(command.column, command.label);
-            break;
-          case 'clear-cells':
-            if (
-              command.range.startRow > command.range.endRow ||
-              command.range.startCol > command.range.endCol ||
-              command.range.endRow >= model.rows ||
-              command.range.endCol >= model.cols
-            )
-              throw new Error('Cell range is outside this table.');
-            model.deleteRange(command.range);
-            break;
-          case 'undo':
-            model.undo();
-            break;
-          case 'redo':
-            model.redo();
-            break;
           case 'inspect':
+            break;
+          case 'set-cell':
+          case 'add-row':
+          case 'remove-row':
+          case 'add-column':
+          case 'remove-column':
+          case 'set-column-label':
+          case 'clear-cells':
+          case 'undo':
+          case 'redo':
+            executeTableModelCommand(model, command);
             break;
           default:
             throw new Error('This file uses table value edits.');
@@ -1271,7 +1259,21 @@ export class NativeFileDocumentOwner {
     }
   }
 
+  private tableProjection(document: WorkingCopy) {
+    const tableData = structuredClone(document.tableData);
+    if (document.type !== 'table') {
+      tableData.sort = document.tableMemory.sort ?? undefined;
+      tableData.filters = { ...document.tableMemory.filters };
+    }
+    return {
+      tableData,
+      firstRowAsHeader: document.firstRowAsHeader,
+      headerRowValues: [...document.headerRowValues],
+    };
+  }
+
   private persist(document: WorkingCopy): Promise<void> {
+    const content = this.content(document);
     return this.options.storeRecord({
       version: 1,
       documentId: document.documentId,
@@ -1279,27 +1281,18 @@ export class NativeFileDocumentOwner {
       baseline: hash(document.diskContent),
       revision: document.revision,
       persistedRevision: document.persistedRevision,
-      content: this.content(document),
-      dirty: this.dirty(document),
+      content,
+      dirty: content !== document.persistedContent,
       ...(document.pendingIdentityRetirement
         ? { pendingIdentityRetirement: structuredClone(document.pendingIdentityRetirement) }
         : {}),
       ...(document.text
         ? { textState: document.text.toJSON({ history: historyField }) }
         : {
-            tableData:
-              document.type === 'table'
-                ? structuredClone(document.tableData)
-                : {
-                    ...structuredClone(document.tableData),
-                    sort: document.tableMemory.sort ?? undefined,
-                    filters: { ...document.tableMemory.filters },
-                  },
+            ...this.tableProjection(document),
             ...(document.type === 'table'
               ? { richTableHistory: structuredClone(document.richTableHistory) }
               : {}),
-            firstRowAsHeader: document.firstRowAsHeader,
-            headerRowValues: [...document.headerRowValues],
             tableHistory: tableDataRecoveryRecord(document.tableMemory),
           }),
     });
@@ -1336,34 +1329,21 @@ export class NativeFileDocumentOwner {
     const offset = operation?.kind === 'inspect' ? operation.offset : 0;
     const limit = operation?.kind === 'inspect' ? operation.limit : 2000;
     const table = document.text ? null : this.model(document);
+    const head = this.tableHead(document);
+    const content = this.content(document, head);
+    const dirty = content !== document.persistedContent;
     const text = document.text?.doc.toString();
-    const rowOffset = read?.rowOffset ?? 0,
-      rowLimit = read?.rowLimit ?? 20,
-      columnOffset = read?.columnOffset ?? 0,
-      columnLimit = read?.columnLimit ?? 20;
     let tableInspection: Record<string, unknown> | undefined;
     if (table && document.type !== 'unsupported') {
-      tableInspection = {
-        rows: table.rows,
-        columns: table.cols,
-        name: table.name,
-        sort: table.sort,
-        filters: table.filters,
-        columnLabels: table.columnLabels.slice(columnOffset, columnOffset + columnLimit),
-        cells: table.cells
-          .slice(rowOffset, rowOffset + rowLimit)
-          .map((row) => row.slice(columnOffset, columnOffset + columnLimit)),
-        rowOffset,
-        columnOffset,
-        nextRowOffset: rowOffset + rowLimit < table.rows ? rowOffset + rowLimit : null,
-      };
+      const window = read ?? defaultFileInspectOperation();
+      tableInspection = inspectTableWindow(table, window, table.cells);
       if (Buffer.byteLength(JSON.stringify(tableInspection), 'utf8') > 1024 * 1024) {
         if (read) throw new Error('INSPECTION_TOO_LARGE: Request fewer table rows or columns.');
         tableInspection = {
           rows: table.rows,
           columns: table.cols,
-          rowOffset,
-          columnOffset,
+          rowOffset: window.rowOffset,
+          columnOffset: window.columnOffset,
           cells: [],
           requiresSmallerWindow: true,
         };
@@ -1377,7 +1357,7 @@ export class NativeFileDocumentOwner {
       persistedRevision: `file-draft-v2:${this.generation}:${document.documentId}:${document.persistedRevision}`,
       ready: !document.reason,
       readOnly: document.readOnly,
-      dirty: this.dirty(document),
+      dirty,
       saving: document.saves.size > 0,
       canUndo: document.text
         ? undoDepth(document.text) > 0
@@ -1393,7 +1373,7 @@ export class NativeFileDocumentOwner {
         ? [
             'inspect',
             'reload',
-            ...(this.dirty(document) || document.recovery ? ['discard'] : []),
+            ...(dirty || document.recovery ? ['discard'] : []),
             ...(document.recovery ? ['restore-recovery'] : []),
           ]
         : [
@@ -1404,7 +1384,7 @@ export class NativeFileDocumentOwner {
             'save',
             'discard',
           ],
-      content: document.type === 'unsupported' ? null : this.content(document),
+      content: document.type === 'unsupported' ? null : content,
       persistedContent: document.type === 'unsupported' ? null : document.persistedContent,
       diskContent: document.type === 'unsupported' ? null : document.diskContent,
       ...(text === undefined
@@ -1417,29 +1397,15 @@ export class NativeFileDocumentOwner {
       ...(table && document.type !== 'unsupported'
         ? {
             table: tableInspection,
-            tableData:
-              document.type === 'table'
-                ? structuredClone(document.tableData)
-                : {
-                    ...structuredClone(document.tableData),
-                    sort: document.tableMemory.sort ?? undefined,
-                    filters: { ...document.tableMemory.filters },
-                  },
-            ...(document.type === 'table' && document.tablePackage
-              ? {
-                  tableDocument: {
-                    id: document.tablePackage.id,
-                    snapshotSha256: tablePackageHeadWithData(
-                      document.tablePackage,
-                      tableDataForPersistence(document.tableData)
-                    ).snapshotSha256,
-                    persistedSnapshotSha256: document.persistedTableSnapshotSha256!,
-                    status: document.tablePackage.status,
-                  },
-                }
-              : {}),
-            firstRowAsHeader: document.firstRowAsHeader,
-            headerRowValues: [...document.headerRowValues],
+            ...this.tableProjection(document),
+            ...(head && {
+              tableDocument: {
+                id: head.id,
+                snapshotSha256: head.snapshotSha256,
+                persistedSnapshotSha256: document.persistedTableSnapshotSha256!,
+                status: head.status,
+              },
+            }),
           }
         : {}),
       ...(document.recovery ? { recoveryId: hash(JSON.stringify(document.recovery)) } : {}),

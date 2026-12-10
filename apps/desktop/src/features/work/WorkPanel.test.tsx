@@ -209,7 +209,7 @@ describe('linked work', () => {
   it('retries an uncertain write with the identical request and retains newer typing', async () => {
     render(
       <>
-        <WorkPanel mode="mine" />
+        <WorkPanel mode="project" workspaceRoot={project.root} />
         <WorkTaskDialogHost />
       </>
     );
@@ -449,10 +449,17 @@ describe('linked work', () => {
       nextOffset: null,
       unavailable: [{ project, reason: 'History unavailable' }],
     });
-    render(<WorkPanel mode="mine" />);
+    render(<WorkPanel mode="project" workspaceRoot={project.root} />);
     expect(await screen.findByText(/History unavailable/)).toBeVisible();
-    expect(screen.queryByText('No tasks assigned to you.')).toBeNull();
-    expect(client.query).toHaveBeenCalledWith(expect.objectContaining({ assignee: 'me' }));
+    expect(screen.queryByText('No tasks match this view.')).toBeNull();
+    fireEvent.change(screen.getByRole('combobox', { name: 'Filter by assignee' }), {
+      target: { value: 'me' },
+    });
+    await waitFor(() =>
+      expect(client.query).toHaveBeenCalledWith(
+        expect.objectContaining({ workspaceRoot: project.root, assignee: 'me' })
+      )
+    );
   });
   it('refreshes project eligibility when workspace enrollment finishes', async () => {
     client.query.mockResolvedValueOnce({
@@ -464,8 +471,8 @@ describe('linked work', () => {
       nextOffset: null,
       unavailable: [],
     });
-    render(<WorkPanel mode="mine" />);
-    await screen.findByText('No tasks assigned to you.');
+    render(<WorkPanel mode="project" workspaceRoot={project.root} />);
+    await screen.findByText('No tasks match this view.');
     const button = screen.getByRole('button', { name: 'Add task', exact: true });
     expect(button).toBeDisabled();
     act(() => notifyWorkspaceReconciled(project.root));

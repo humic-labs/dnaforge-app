@@ -53,6 +53,32 @@ function normalizeTabUpdates(tab: Tab, updates: Partial<Tab>): Partial<Tab> {
   return { ...normalized, label: sequenceDisplayName(normalized.label ?? tab.label) };
 }
 
+function changedTabUpdates(tab: Tab, updates: TabUpdates): Partial<Tab> | null {
+  const normalized = normalizeTabUpdates(tab, updates);
+  assertLogicalSequenceTab({ ...tab, ...normalized });
+  return (Object.keys(normalized) as (keyof Tab)[]).some((key) => tab[key] !== normalized[key])
+    ? normalized
+    : null;
+}
+
+function updateEntityTabs(state: CanvasState, entityId: string, project: (tab: Tab) => Tab) {
+  let panels = state.panels;
+  for (const [id, panel] of Object.entries(state.panels)) {
+    let tabs = panel.tabs;
+    for (const [index, tab] of panel.tabs.entries()) {
+      if (tab.entityId !== entityId) continue;
+      const next = project(tab);
+      if (next === tab) continue;
+      if (tabs === panel.tabs) tabs = [...tabs];
+      tabs[index] = next;
+    }
+    if (tabs === panel.tabs) continue;
+    if (panels === state.panels) panels = { ...panels };
+    panels[id] = { ...panel, tabs };
+  }
+  return panels === state.panels ? state : { panels };
+}
+
 function assertKnownTabType(tab: Pick<Tab, 'type'>): void {
   if (isKnownTabType(tab.type)) return;
   const described =
@@ -1061,17 +1087,8 @@ export const useCanvasStore = create<CanvasState & CanvasActions>()(
           if (!panel) return state;
           const tab = panel.tabs.find((t) => t.id === tabId);
           if (!tab) return state;
-          const normalizedUpdates = normalizeTabUpdates(tab, updates);
-          assertLogicalSequenceTab({ ...tab, ...normalizedUpdates });
-
-          let changed = false;
-          for (const key of Object.keys(normalizedUpdates) as (keyof typeof normalizedUpdates)[]) {
-            if (tab[key] !== normalizedUpdates[key]) {
-              changed = true;
-              break;
-            }
-          }
-          if (!changed) return state;
+          const normalizedUpdates = changedTabUpdates(tab, updates);
+          if (!normalizedUpdates) return state;
 
           return {
             panels: {
@@ -1087,33 +1104,12 @@ export const useCanvasStore = create<CanvasState & CanvasActions>()(
 
       updateTabByEntityId: (entityId, updates) => {
         assertPresentationUpdates(updates);
-        set((state) => {
-          let changed = false;
-          const panels = { ...state.panels };
-          for (const [panelId, panel] of Object.entries(state.panels)) {
-            const tabs = panel.tabs.map((tab) => {
-              if (tab.entityId !== entityId) return tab;
-              const normalized = normalizeTabUpdates(tab, updates);
-              assertLogicalSequenceTab({ ...tab, ...normalized });
-              if (
-                Object.keys(normalized).every((key) => {
-                  const field = key as keyof Tab;
-                  return tab[field] === normalized[field];
-                })
-              )
-                return tab;
-              changed = true;
-              return { ...tab, ...normalized };
-            });
-            if (tabs.some((tab, index) => tab !== panel.tabs[index])) {
-              panels[panelId] = {
-                ...panel,
-                tabs,
-              };
-            }
-          }
-          return changed ? { panels } : state;
-        });
+        set((state) =>
+          updateEntityTabs(state, entityId, (tab) => {
+            const patch = changedTabUpdates(tab, updates);
+            return patch ? { ...tab, ...patch } : tab;
+          })
+        );
       },
 
       retargetTab: (panelId, tabId, identity, updates = {}) => {
@@ -1136,21 +1132,9 @@ export const useCanvasStore = create<CanvasState & CanvasActions>()(
       },
 
       retargetTabsByEntityId: (entityId, identity, updates = {}) => {
-        set((state) => {
-          const panels = { ...state.panels };
-          let changed = false;
-          for (const [panelId, panel] of Object.entries(state.panels)) {
-            if (!panel.tabs.some((tab) => tab.entityId === entityId)) continue;
-            panels[panelId] = {
-              ...panel,
-              tabs: panel.tabs.map((tab) =>
-                tab.entityId === entityId ? retargetTabDocument(tab, identity, updates) : tab
-              ),
-            };
-            changed = true;
-          }
-          return changed ? { panels } : state;
-        });
+        set((state) =>
+          updateEntityTabs(state, entityId, (tab) => retargetTabDocument(tab, identity, updates))
+        );
       },
 
       setSequenceAssemblyEdit: (panelId, tabId, designId) => {

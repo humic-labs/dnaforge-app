@@ -27,7 +27,7 @@ function dateLabel(date: WorkResolvedDate) {
 }
 
 interface WorkPanelProps {
-  mode: 'mine' | 'project' | 'record';
+  mode: 'project' | 'record';
   workspaceRoot?: string;
   workspaceId?: number;
   subjectId?: string;
@@ -43,9 +43,7 @@ export function WorkPanel({
 }: WorkPanelProps) {
   const [view, setView] = useState<'agenda' | 'calendar'>('agenda');
   const [state, setState] = useState<'active' | 'all'>('active');
-  const [assignee, setAssignee] = useState<'all' | 'me' | 'unassigned'>(
-    mode === 'mine' ? 'me' : 'all'
-  );
+  const [assignee, setAssignee] = useState<'all' | 'me' | 'unassigned'>('all');
   const { result, error, refresh } = useWorkQuery({ workspaceRoot, subjectId, state, assignee });
   const recordDates = useWorkRecordDates(mode === 'project' ? workspaceRoot : undefined);
   const displayError =
@@ -68,8 +66,7 @@ export function WorkPanel({
         (!workspaceId && !workspaceRoot) ||
         workspaceRoot === u.project.root
     ) ?? [];
-  const title =
-    mode === 'mine' ? 'My work' : mode === 'project' ? 'Project schedule' : 'Linked work';
+  const title = mode === 'project' ? 'Project schedule' : 'Linked work';
   const groups = new Map<WorkAgendaBucket, typeof tasks>();
   for (const task of tasks) {
     const bucket = workAgendaBucket(task.document.status, task.schedule, result!.now);
@@ -144,18 +141,16 @@ export function WorkPanel({
                 ))}
               </div>
             )}
-            {mode !== 'mine' && (
-              <select
-                aria-label="Filter by assignee"
-                className="bg-bg"
-                value={assignee}
-                onChange={(e) => setAssignee(e.target.value as typeof assignee)}
-              >
-                <option value="all">All assignees</option>
-                <option value="me">Assigned to me</option>
-                <option value="unassigned">Unassigned</option>
-              </select>
-            )}
+            <select
+              aria-label="Filter by assignee"
+              className="bg-bg"
+              value={assignee}
+              onChange={(e) => setAssignee(e.target.value as typeof assignee)}
+            >
+              <option value="all">All assignees</option>
+              <option value="me">Assigned to me</option>
+              <option value="unassigned">Unassigned</option>
+            </select>
             <label className="inline-flex items-center gap-1.5">
               <input
                 type="checkbox"
@@ -204,9 +199,6 @@ export function WorkPanel({
                               <span className="min-w-0 flex-1 truncate text-sm font-medium">
                                 {t.document.name}
                               </span>
-                              {mode === 'mine' && (
-                                <span className="text-xs text-fg-subtle">{t.project.name}</span>
-                              )}
                               {plan && <span className="text-xs text-fg-muted">Plan {plan}</span>}
                               {due && (
                                 <span
@@ -233,11 +225,7 @@ export function WorkPanel({
               })}
               {!tasks.length && !unavailable.length && (
                 <p className="text-xs text-fg-muted">
-                  {mode === 'mine'
-                    ? 'No tasks assigned to you.'
-                    : mode === 'project'
-                      ? 'No tasks match this view.'
-                      : 'No linked tasks.'}
+                  {mode === 'project' ? 'No tasks match this view.' : 'No linked tasks.'}
                 </p>
               )}
             </>
