@@ -1,15 +1,6 @@
-import { ELECTRON_MAIN, BUILD_ENV_LOCAL } from './helpers/electron-application-paths';
-import { createHash } from 'crypto';
-import { writeFileSync } from 'fs';
-import { tmpdir } from 'os';
-import { join, resolve } from 'path';
-import { _electron, type ElectronApplication, type Locator, type Page } from '@playwright/test';
+import { type Locator, type Page } from '@playwright/test';
 import * as XLSX from 'xlsx';
 import { expect } from './electron-fixtures';
-
-export const TEST_API_PORT = '8099';
-
-export const TEST_USERDATA_ROOT = join(tmpdir(), 'dnaforge-electron-test-profiles');
 
 export async function ensureOriginalProjectForRegistryFixture(page: Page): Promise<void> {
   await page.evaluate(async () => {
@@ -31,32 +22,10 @@ export async function openRegistryFilterCategory(page: Page, category: string): 
   return panel;
 }
 
-export async function selectRegistryCatalog(page: Page, catalogId?: string): Promise<void> {
-  const panel = await openRegistryFilterCategory(page, 'Registry');
-  const choice = catalogId
-    ? panel.locator(`input[type="radio"][value="${catalogId}"]`)
-    : panel.locator('input[type="radio"]:not([value="local"])').first();
-  await choice.check();
-  await panel.getByRole('button', { name: 'Done', exact: true }).click();
-}
-
-export async function filterRegistryProject(page: Page, projectId: string): Promise<void> {
-  const panel = await openRegistryFilterCategory(page, 'Project');
-  await panel.locator(`input[type="checkbox"][value="${projectId}"]`).check();
-  await panel.getByRole('button', { name: 'Done', exact: true }).click();
-}
-
 export async function setRegistryArchived(page: Page, archived: boolean): Promise<void> {
   const panel = await openRegistryFilterCategory(page, 'More');
   await panel.getByTestId('lims-registry-show-archived').setChecked(archived);
   await panel.getByRole('button', { name: 'Done', exact: true }).click();
-}
-
-export async function openRegistryActions(page: Page): Promise<Locator> {
-  const panel = page.getByRole('dialog', { name: 'Registry actions' });
-  if (!(await panel.isVisible()))
-    await page.getByRole('button', { name: 'Registry actions', exact: true }).click();
-  return panel;
 }
 
 export function collectLimsRuntimeFailures(page: Page): string[] {
@@ -73,87 +42,6 @@ export function collectLimsRuntimeFailures(page: Page): string[] {
     }
   });
   return failures;
-}
-
-export function launchEnv(): NodeJS.ProcessEnv {
-  const { DESKTOP_DEV_PORT: _unused, ...rest } = process.env;
-  return {
-    ...rest,
-    DNAFORGE_MCP_SESSION_TOKEN: rest.DNAFORGE_MCP_SESSION_TOKEN ?? 'e2e-shared-test-token',
-  };
-}
-
-export async function launchRestartProofElectron(
-  userDataDir: string,
-  workspaceDir: string,
-  workspaceFilePath: string
-): Promise<{ app: ElectronApplication; page: Page; failures: string[] }> {
-  writeFileSync(BUILD_ENV_LOCAL, `API_PORT=${TEST_API_PORT}\n`);
-  const app = await _electron.launch({
-    args: [
-      ELECTRON_MAIN,
-      `--workspace=${workspaceDir}`,
-      `--user-data-dir=${userDataDir}`,
-      '--e2e',
-      ...(process.env.CI ? ['--no-sandbox'] : []),
-    ],
-    env: {
-      ...launchEnv(),
-      ...(process.env.PLAYWRIGHT_GPU_AVAILABLE === '1' ? {} : { ELECTRON_DISABLE_GPU: '1' }),
-      NODE_ENV: 'test',
-      WAYPOINT_TEST: '1',
-    },
-    timeout: 30000,
-  });
-  const page = await app.firstWindow();
-  const failures = collectLimsRuntimeFailures(page);
-  await page.waitForLoadState('domcontentloaded');
-  await page.waitForSelector('[data-testid="files-button"]', { timeout: 20000 });
-  await app.evaluate(async ({ BrowserWindow }, wsPath) => {
-    const win = BrowserWindow.getAllWindows()[0];
-    if (win) win.webContents.send('workspace:set-path', wsPath);
-  }, workspaceDir);
-
-  const filePath = resolve(workspaceDir, workspaceFilePath);
-  const fileTreeItem = page
-    .locator(`[data-testid="file-tree-item"][data-entry-path=${JSON.stringify(filePath)}]`)
-    .first();
-  try {
-    await fileTreeItem.waitFor({ state: 'visible', timeout: 15000 });
-  } catch {
-    if (!(await fileTreeItem.isVisible())) {
-      await page.locator('[data-testid="files-button"]').click();
-    }
-    await fileTreeItem.waitFor({ state: 'visible', timeout: 30000 });
-  }
-  return { app, page, failures };
-}
-
-export async function closeElectronApp(app: ElectronApplication | null): Promise<void> {
-  if (!app) return;
-  const processHandle = app.process();
-
-  let closeTimer: ReturnType<typeof setTimeout> | undefined;
-  await Promise.race([
-    app.close().catch(() => undefined),
-    new Promise<void>((resolve) => {
-      closeTimer = setTimeout(resolve, 5000);
-    }),
-  ]);
-  if (closeTimer) clearTimeout(closeTimer);
-  if (!processHandle.pid) return;
-  const deadline = Date.now() + 5000;
-  while (Date.now() < deadline) {
-    try {
-      process.kill(processHandle.pid, 0);
-    } catch {
-      return;
-    }
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
-  try {
-    process.kill(processHandle.pid, 'SIGKILL');
-  } catch {}
 }
 
 export async function openLimsRegistry(page: Page): Promise<void> {
@@ -179,8 +67,6 @@ export function xlsxBuffer(sheets: Array<{ name: string; rows: (string | number)
   }
   return XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' }) as Buffer;
 }
-
-export const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
 export async function openImportWizard(
   page: Page,
@@ -226,10 +112,6 @@ async function openSharedImportPicker(page: Page, entityTypeLabel: string): Prom
     .getByRole('menu', { name: `${entityTypeLabel} actions`, exact: true })
     .getByRole('menuitem', { name: 'Import', exact: true })
     .click();
-}
-
-export async function loadDevScenario(page: Page, scenarioId: string): Promise<void> {
-  await page.locator('[data-testid="lims-dev-scenario-picker"]').selectOption(scenarioId);
 }
 
 export async function dropSequenceFile(
@@ -290,21 +172,6 @@ export async function proceedPastDestination(page: Page): Promise<void> {
     'true',
     { timeout: 20000 }
   );
-}
-
-export function sha256(content: string): string {
-  return `sha256:${createHash('sha256').update(content).digest('hex')}`;
-}
-
-export function mutateFirstOriginBase(content: string): string {
-  let mutated = false;
-  const next = content.replace(/(\n\s*\d+\s+)([acgt])/i, (_match, prefix: string, base: string) => {
-    mutated = true;
-    const replacement = base.toLowerCase() === 'a' ? 'c' : 'a';
-    return `${prefix}${replacement}`;
-  });
-  if (!mutated) throw new Error('Could not mutate first ORIGIN base in GenBank content');
-  return next;
 }
 
 export function registryRow(page: Page, entityId: string): Locator {
