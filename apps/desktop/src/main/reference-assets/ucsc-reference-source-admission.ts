@@ -1,3 +1,4 @@
+import { optionalReferenceTaxId, parseReferenceCliOptions } from './reference-cli-options';
 import { createHash } from 'node:crypto';
 import { constants, createReadStream, createWriteStream } from 'node:fs';
 import { lstat, mkdir, open, readFile, rm, stat } from 'node:fs/promises';
@@ -264,48 +265,26 @@ export function parseAdmitUcscReferenceSourceCli(
   argv: readonly string[]
 ): Omit<AdmitUcscReferenceSourceInput, 'taxId' | 'assembly'> &
   Readonly<{ taxId?: number; assembly?: string }> {
-  const values = new Map<string, string>();
-  const allowed = new Set([
-    'receipt',
-    'package',
-    'assembly-id',
-    'name',
-    'organism',
-    'tax-id',
-    'assembly',
-    'description',
-    'output-directory',
-  ]);
-  for (const argument of argv) {
-    const match = /^--([^=]+)=(.+)$/u.exec(argument);
-    if (!match || !allowed.has(match[1])) {
-      throw new Error(`Unknown UCSC source-admission argument: ${argument}`);
-    }
-    if (values.has(match[1])) {
-      throw new Error(`Duplicate UCSC source-admission argument: --${match[1]}`);
-    }
-    values.set(match[1], match[2]);
-  }
-  const required = (name: string): string => {
-    const value = values.get(name);
-    if (!value) {
-      throw new Error(
-        'Usage: pnpm exec vite-node tools/devops/scripts/admit-ucsc-reference-source.ts ' +
-          '--receipt=<path> --package=<path> --assembly-id=<id> --name=<name> ' +
-          '--organism=<organism> --description=<text> --output-directory=<directory> ' +
-          '[--tax-id=<int>] [--assembly=<label>]'
-      );
-    }
-    return value;
-  };
-  const taxIdRaw = values.get('tax-id');
-  let taxId: number | undefined;
-  if (taxIdRaw !== undefined) {
-    taxId = Number(taxIdRaw);
-    if (!Number.isSafeInteger(taxId) || taxId < 1) {
-      throw new Error('UCSC source admission tax ID must be a positive safe integer.');
-    }
-  }
+  const { values, required } = parseReferenceCliOptions(
+    argv,
+    'UCSC source-admission',
+    [
+      'receipt',
+      'package',
+      'assembly-id',
+      'name',
+      'organism',
+      'tax-id',
+      'assembly',
+      'description',
+      'output-directory',
+    ],
+    'Usage: pnpm exec vite-node tools/devops/scripts/admit-ucsc-reference-source.ts ' +
+      '--receipt=<path> --package=<path> --assembly-id=<id> --name=<name> ' +
+      '--organism=<organism> --description=<text> --output-directory=<directory> ' +
+      '[--tax-id=<int>] [--assembly=<label>]'
+  );
+  const taxId = optionalReferenceTaxId(values.get('tax-id'), 'UCSC');
   return {
     receiptPath: resolve(required('receipt')),
     packagePath: resolve(required('package')),

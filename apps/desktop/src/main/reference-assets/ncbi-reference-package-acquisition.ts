@@ -1,3 +1,4 @@
+import { parseReferenceCliOptions } from './reference-cli-options';
 import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { constants as fsConstants } from 'node:fs';
@@ -287,34 +288,14 @@ export async function acquireNcbiReferencePackage(
 export function parseAcquireNcbiReferencePackageCli(
   argv: readonly string[]
 ): Omit<AcquireNcbiReferencePackageInput, 'timeoutMs' | 'fetchAsset'> {
-  const values = new Map<string, string>();
-  const allowed = new Set([
-    'accession',
-    'datasets-binary',
-    'output-directory',
-    'external-annotation-source',
-  ]);
-  for (const argument of argv) {
-    const match = /^--([^=]+)=(.+)$/u.exec(argument);
-    if (!match || !allowed.has(match[1])) {
-      throw new Error(`Unknown NCBI acquisition argument: ${argument}`);
-    }
-    if (values.has(match[1])) {
-      throw new Error(`Duplicate NCBI acquisition argument: --${match[1]}`);
-    }
-    values.set(match[1], match[2]);
-  }
-  const required = (name: string): string => {
-    const value = values.get(name);
-    if (!value) {
-      throw new Error(
-        'Usage: pnpm exec vite-node tools/devops/scripts/acquire-ncbi-reference-package.ts ' +
-          '--accession=<GCF_or_GCA_version> --datasets-binary=<path> ' +
-          '--output-directory=<directory>'
-      );
-    }
-    return value;
-  };
+  const { values, required } = parseReferenceCliOptions(
+    argv,
+    'NCBI acquisition',
+    ['accession', 'datasets-binary', 'output-directory', 'external-annotation-source'],
+    'Usage: pnpm exec vite-node tools/devops/scripts/acquire-ncbi-reference-package.ts ' +
+      '--accession=<GCF_or_GCA_version> --datasets-binary=<path> ' +
+      '--output-directory=<directory>'
+  );
   const accession = required('accession');
   if (!ACCESSION.test(accession)) {
     throw new Error('NCBI acquisition accession must be an exact versioned GCF_ or GCA_ assembly.');
