@@ -27,7 +27,7 @@ export function runStaplerValidate(path, { runCommand = run, ...options } = {}) 
 }
 
 export function verifyMacosSignedArtifact({ kind, mode, path }) {
-  const expected = expectedMacosSigner(mode);
+  expectedMacosSigner(mode);
   if (!['keychain', 'app', 'dmg'].includes(kind)) throw new Error('kind must be keychain, app, or dmg');
   if (!path) throw new Error('path is required');
 

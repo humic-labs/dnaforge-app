@@ -210,7 +210,7 @@ export async function waitForQuitStability(
   const startedAt = now();
   const deadline = startedAt + timeoutMs;
   let quietSince = null;
-  while (true) {
+  for (;;) {
     const sampledAt = now();
     const state = sampleState
       ? sampleState()
