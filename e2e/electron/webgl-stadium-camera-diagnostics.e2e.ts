@@ -1,15 +1,9 @@
 // @electron-lane manual: WebGL diagnostic harness; needs WAYPOINT_WEBGL_DIAGNOSTIC_E2E=1 and the MG1655 genome
-import { test, expect, _electron, type ElectronApplication, type Page } from '@playwright/test';
+import { test, expect, type ElectronApplication, type Page } from '@playwright/test';
 import { existsSync, mkdirSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { fixturePath } from './fixtures/git-workspace';
-import {
-  cleanupWebGLElectron,
-  createWebGLElectronEnv,
-  createWebGLUserData,
-  ELECTRON_MAIN,
-  prepareWebGLPage,
-} from './fixtures/webgl-electron';
+import { webglElectronFixture, webglPageFixture } from './fixtures/webgl-electron';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
 
 const OUT_DIR = join(__dirname, '../../.evidence/webgl-stadium-camera-diagnostics');
@@ -79,33 +73,8 @@ const matrix: TraceConfig[] = [180, 220, 360, 520].flatMap((paneHeight) =>
 );
 
 const electronFixture = test.extend<{ electronApp: ElectronApplication; page: Page }>({
-  // eslint-disable-next-line no-empty-pattern
-  electronApp: async ({}, use, testInfo) => {
-    const userData = createWebGLUserData(
-      `electron-userdata-webgl-stadium-camera-${process.pid}-${testInfo.workerIndex}`
-    );
-    let app: ElectronApplication | null = null;
-    try {
-      app = await _electron.launch({
-        args: [
-          ELECTRON_MAIN,
-          '--e2e',
-          `--user-data-dir=${userData}`,
-          ...(process.env.CI ? ['--no-sandbox'] : []),
-        ],
-        env: createWebGLElectronEnv(),
-        timeout: 30_000,
-      });
-      await use(app);
-    } finally {
-      await cleanupWebGLElectron(app, userData);
-    }
-  },
-  page: async ({ electronApp }, use) => {
-    const page = await electronApp.firstWindow();
-    await prepareWebGLPage(page);
-    await use(page);
-  },
+  electronApp: webglElectronFixture('webgl-stadium-camera'),
+  page: webglPageFixture,
 });
 
 electronFixture.skip(
