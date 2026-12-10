@@ -12,7 +12,12 @@ import {
   importContentIntoWorkspaceRoot,
   importSequenceContentIntoWorkspaceRoot,
   MANAGED_WORKSPACE_MARKER,
+  type ImportFileIntoWorkspaceDeps,
 } from './import';
+import type {
+  ImportContentRequest,
+  ImportSequenceContentRequest,
+} from '../../shared/workspace-git-types';
 import { parseSequencePackageDocument, sequencePackagePaths } from '../../db/sequence-package';
 import { materializeImportedSequencePackages } from './sequence-package-import';
 
@@ -29,16 +34,38 @@ describe('importSequenceContentIntoWorkspaceRoot ', () => {
   let workspaceRoot: string;
   let managedRoot: string;
 
-  function importIncomingSequence() {
+  function importIncomingSequence(
+    request: Partial<ImportSequenceContentRequest> = {},
+    dependencies: Partial<ImportFileIntoWorkspaceDeps> = {}
+  ) {
     return importSequenceContentIntoWorkspaceRoot(
       {
         targetRoot: workspaceRoot,
         relativePath: 'imports/incoming.gb',
         content: VALID_SEQUENCE,
         collisionPolicy: 'refuse',
+        ...request,
       },
-      { db, managedRootDir: managedRoot }
+      { db, managedRootDir: managedRoot, ...dependencies }
     );
+  }
+
+  function importWorkspaceFile(
+    request: Partial<ImportContentRequest> = {},
+    dependencies: Partial<ImportFileIntoWorkspaceDeps> = {}
+  ) {
+    return importContentIntoWorkspaceRoot(
+      { targetRoot: workspaceRoot, fileName: 'incoming.gb', content: VALID_SEQUENCE, ...request },
+      { db, managedRootDir: managedRoot, ...dependencies }
+    );
+  }
+
+  async function createIncomingPackage() {
+    const created = await importIncomingSequence();
+    if (created.kind !== 'imported') throw new Error(created.error);
+    const packageRoot = created.packageRoots[0];
+    if (!packageRoot) throw new Error('Expected a managed package.');
+    return { created, packageRoot };
   }
 
   withSchemaTestWorkspace('native-sequence-import-', (workspace) => {
@@ -78,16 +105,9 @@ describe('importSequenceContentIntoWorkspaceRoot ', () => {
     let injected = false;
     mkdirSync(join(workspaceRoot, 'imports'), { recursive: true });
 
-    const result = await importSequenceContentIntoWorkspaceRoot(
+    const result = await importIncomingSequence(
+      {},
       {
-        targetRoot: workspaceRoot,
-        relativePath: 'imports/incoming.gb',
-        content: VALID_SEQUENCE,
-        collisionPolicy: 'refuse',
-      },
-      {
-        db,
-        managedRootDir: managedRoot,
         sequenceImportFileOps: {
           mkdir: async (destinationPath) => {
             if (!injected && destinationPath === looseTarget) {
@@ -128,16 +148,9 @@ describe('importSequenceContentIntoWorkspaceRoot ', () => {
     const packageRoot = join(workspaceRoot, 'imports', 'incoming');
     const outsidePath = join(packageRoot, 'outside.txt');
 
-    const result = await importSequenceContentIntoWorkspaceRoot(
+    const result = await importIncomingSequence(
+      {},
       {
-        targetRoot: workspaceRoot,
-        relativePath: 'imports/incoming.gb',
-        content: VALID_SEQUENCE,
-        collisionPolicy: 'refuse',
-      },
-      {
-        db,
-        managedRootDir: managedRoot,
         sequencePackageMaterializer: async (sourcePath, ops, options) => {
           mkdirSync(packageRoot);
           writeFileSync(outsidePath, 'outside package claim\n');
@@ -158,25 +171,16 @@ describe('importSequenceContentIntoWorkspaceRoot ', () => {
   });
 
   it('refuses an existing package and preserves its product and marker', async () => {
-    const created = await importIncomingSequence();
-    if (created.kind !== 'imported') throw new Error(created.error);
-    const packageRoot = created.packageRoots[0];
-    if (!packageRoot) throw new Error('Expected a managed package.');
+    const { created, packageRoot } = await createIncomingPackage();
     const markerPath = sequencePackagePaths(packageRoot).metaPath;
     const productPath = created.packageProductPaths[0];
     if (!productPath) throw new Error('Expected a managed product.');
     const markerBytes = await readFile(markerPath);
     const productBytes = await readFile(productPath);
 
-    const refused = await importSequenceContentIntoWorkspaceRoot(
-      {
-        targetRoot: workspaceRoot,
-        relativePath: 'imports/incoming.gb',
-        content: VALID_SEQUENCE.replace('incoming', 'second'),
-        collisionPolicy: 'refuse',
-      },
-      { db, managedRootDir: managedRoot }
-    );
+    const refused = await importIncomingSequence({
+      content: VALID_SEQUENCE.replace('incoming', 'second'),
+    });
 
     expect(refused).toMatchObject({
       kind: 'refused',
@@ -188,22 +192,14 @@ describe('importSequenceContentIntoWorkspaceRoot ', () => {
   });
 
   it('refuses replace when both a package and loose representation exist', async () => {
-    const created = await importIncomingSequence();
-    if (created.kind !== 'imported') throw new Error(created.error);
-    const packageRoot = created.packageRoots[0];
-    if (!packageRoot) throw new Error('Expected a managed package.');
+    const { packageRoot } = await createIncomingPackage();
     const loosePath = join(workspaceRoot, 'imports', 'incoming.gb');
     writeFileSync(loosePath, 'outside loose representation\n');
 
-    const result = await importSequenceContentIntoWorkspaceRoot(
-      {
-        targetRoot: workspaceRoot,
-        relativePath: 'imports/incoming.gb',
-        content: VALID_SEQUENCE.replace('incoming', 'replacement'),
-        collisionPolicy: 'replace',
-      },
-      { db, managedRootDir: managedRoot }
-    );
+    const result = await importIncomingSequence({
+      content: VALID_SEQUENCE.replace('incoming', 'replacement'),
+      collisionPolicy: 'replace',
+    });
 
     expect(result).toMatchObject({
       kind: 'refused',
@@ -236,16 +232,9 @@ describe('importSequenceContentIntoWorkspaceRoot ', () => {
     const looseTarget = join(workspaceRoot, 'imports', 'incoming.gb');
     let outsideWriteWasBlocked = false;
 
-    const result = await importSequenceContentIntoWorkspaceRoot(
+    const result = await importIncomingSequence(
+      {},
       {
-        targetRoot: workspaceRoot,
-        relativePath: 'imports/incoming.gb',
-        content: VALID_SEQUENCE,
-        collisionPolicy: 'refuse',
-      },
-      {
-        db,
-        managedRootDir: managedRoot,
         sequencePackageMaterializer: async (stagePath, ops, options) => {
           try {
             await writeFile(looseTarget, 'outside in-place edit\n');
@@ -269,16 +258,9 @@ describe('importSequenceContentIntoWorkspaceRoot ', () => {
     const looseTarget = join(workspaceRoot, 'imports', 'incoming.gb');
     const outsidePath = join(looseTarget, 'outside.txt');
 
-    const result = await importSequenceContentIntoWorkspaceRoot(
+    const result = await importIncomingSequence(
+      {},
       {
-        targetRoot: workspaceRoot,
-        relativePath: 'imports/incoming.gb',
-        content: VALID_SEQUENCE,
-        collisionPolicy: 'refuse',
-      },
-      {
-        db,
-        managedRootDir: managedRoot,
         sequencePackageMaterializer: async (stagePath, ops, options) => {
           await writeFile(outsidePath, 'outside reservation contents\n');
           return materializeImportedSequencePackages(stagePath, ops, options);
@@ -302,16 +284,9 @@ describe('importSequenceContentIntoWorkspaceRoot ', () => {
   });
 
   it('keeps exact no-clobber behavior when the filesystem cannot create hard links', async () => {
-    const result = await importSequenceContentIntoWorkspaceRoot(
+    const result = await importIncomingSequence(
+      {},
       {
-        targetRoot: workspaceRoot,
-        relativePath: 'imports/incoming.gb',
-        content: VALID_SEQUENCE,
-        collisionPolicy: 'refuse',
-      },
-      {
-        db,
-        managedRootDir: managedRoot,
         sequencePackageFileOps: {
           writeMeta: async (path, content) => {
             await writeFile(path, content, { flag: 'wx' });
@@ -329,26 +304,7 @@ describe('importSequenceContentIntoWorkspaceRoot ', () => {
   });
 
   it('admits only one of two concurrent exact imports', async () => {
-    const outcomes = await Promise.all([
-      importSequenceContentIntoWorkspaceRoot(
-        {
-          targetRoot: workspaceRoot,
-          relativePath: 'imports/incoming.gb',
-          content: VALID_SEQUENCE,
-          collisionPolicy: 'refuse',
-        },
-        { db, managedRootDir: managedRoot }
-      ),
-      importSequenceContentIntoWorkspaceRoot(
-        {
-          targetRoot: workspaceRoot,
-          relativePath: 'imports/incoming.gb',
-          content: VALID_SEQUENCE,
-          collisionPolicy: 'refuse',
-        },
-        { db, managedRootDir: managedRoot }
-      ),
-    ]);
+    const outcomes = await Promise.all([importIncomingSequence(), importIncomingSequence()]);
 
     expect(outcomes.map((result) => result.kind).sort()).toEqual(['imported', 'refused']);
     expect(existsSync(join(workspaceRoot, 'imports', 'incoming', 'incoming.gb'))).toBe(true);
@@ -359,20 +315,10 @@ describe('importSequenceContentIntoWorkspaceRoot ', () => {
     const mkdirSpy = vi.fn(async (path: string) => {
       await mkdir(path);
     });
-    const deps = {
-      db,
-      managedRootDir: managedRoot,
-      sequenceImportFileOps: { mkdir: mkdirSpy },
-    };
+    const deps = { sequenceImportFileOps: { mkdir: mkdirSpy } };
 
-    const first = await importContentIntoWorkspaceRoot(
-      { targetRoot: workspaceRoot, fileName: 'incoming.gb', content: VALID_SEQUENCE },
-      deps
-    );
-    const second = await importContentIntoWorkspaceRoot(
-      { targetRoot: workspaceRoot, fileName: 'incoming.gb', content: VALID_SEQUENCE },
-      deps
-    );
+    const first = await importWorkspaceFile({}, deps);
+    const second = await importWorkspaceFile({}, deps);
 
     expect(first.relPath).toBe(join('incoming', 'incoming.gb'));
     expect(second.relPath).toBe(join('incoming (1)', 'incoming.gb'));
@@ -382,10 +328,7 @@ describe('importSequenceContentIntoWorkspaceRoot ', () => {
   it('preserves the UI original-byte fallback when conversion is unavailable', async () => {
     const unsupported = '>protein record\nMEEPQSDPSV\n';
 
-    const result = await importContentIntoWorkspaceRoot(
-      { targetRoot: workspaceRoot, fileName: 'unknown.fasta', content: unsupported },
-      { db, managedRootDir: managedRoot }
-    );
+    const result = await importWorkspaceFile({ fileName: 'unknown.fasta', content: unsupported });
 
     expect(result).toEqual({
       destPath: join(workspaceRoot, 'unknown.fasta'),
@@ -398,11 +341,9 @@ describe('importSequenceContentIntoWorkspaceRoot ', () => {
   it('preserves the UI original bytes when package creation fails before consuming them', async () => {
     const original = 'original sequence container bytes\n';
 
-    const result = await importContentIntoWorkspaceRoot(
-      { targetRoot: workspaceRoot, fileName: 'unpackaged.gb', content: original },
+    const result = await importWorkspaceFile(
+      { fileName: 'unpackaged.gb', content: original },
       {
-        db,
-        managedRootDir: managedRoot,
         sequencePackageMaterializer: async () => {
           throw new Error('simulated package creation failure');
         },
@@ -422,11 +363,9 @@ describe('importSequenceContentIntoWorkspaceRoot ', () => {
     const modified = VALID_SEQUENCE.replace('incoming', 'modified');
 
     await expect(
-      importContentIntoWorkspaceRoot(
-        { targetRoot: workspaceRoot, fileName: 'incoming.gb', content: VALID_SEQUENCE },
+      importWorkspaceFile(
+        {},
         {
-          db,
-          managedRootDir: managedRoot,
           sequencePackageMaterializer: async (stagePath) => ({
             packages: [],
             converted: false,
@@ -449,11 +388,9 @@ describe('importSequenceContentIntoWorkspaceRoot ', () => {
 
   it('does not publish private staging bytes modified in place before packaging', async () => {
     await expect(
-      importContentIntoWorkspaceRoot(
-        { targetRoot: workspaceRoot, fileName: 'incoming.gb', content: VALID_SEQUENCE },
+      importWorkspaceFile(
+        {},
         {
-          db,
-          managedRootDir: managedRoot,
           sequencePackageMaterializer: async (stagePath) => {
             await writeFile(stagePath, VALID_SEQUENCE.replace('incoming', 'modified'));
             return {
@@ -473,24 +410,17 @@ describe('importSequenceContentIntoWorkspaceRoot ', () => {
   });
 
   it('preserves an existing UI package when its requested replacement cannot convert', async () => {
-    const created = await importContentIntoWorkspaceRoot(
-      { targetRoot: workspaceRoot, fileName: 'incoming.gb', content: VALID_SEQUENCE },
-      { db, managedRootDir: managedRoot }
-    );
+    const created = await importWorkspaceFile();
     const markerPath = join(workspaceRoot, 'incoming', '.forge', 'plasmid.json');
     const markerBytes = await readFile(markerPath);
     const productBytes = await readFile(created.destPath);
 
     await expect(
-      importContentIntoWorkspaceRoot(
-        {
-          targetRoot: workspaceRoot,
-          fileName: 'incoming.fasta',
-          content: '>protein record\nMEEPQSDPSV\n',
-          dedup: { mode: 'replace', expectedRelPath: 'incoming/incoming.gb' },
-        },
-        { db, managedRootDir: managedRoot }
-      )
+      importWorkspaceFile({
+        fileName: 'incoming.fasta',
+        content: '>protein record\nMEEPQSDPSV\n',
+        dedup: { mode: 'replace', expectedRelPath: 'incoming/incoming.gb' },
+      })
     ).rejects.toThrow(/IMPORT_CONVERSION_REQUIRED/u);
 
     expect(await readFile(markerPath)).toEqual(markerBytes);
@@ -499,25 +429,17 @@ describe('importSequenceContentIntoWorkspaceRoot ', () => {
   });
 
   it('refuses a UI replacement when the existing package product is missing', async () => {
-    const created = await importContentIntoWorkspaceRoot(
-      { targetRoot: workspaceRoot, fileName: 'incoming.gb', content: VALID_SEQUENCE },
-      { db, managedRootDir: managedRoot }
-    );
+    const created = await importWorkspaceFile();
     const packageRoot = dirname(created.destPath);
     const markerPath = sequencePackagePaths(packageRoot).metaPath;
     const markerBytes = await readFile(markerPath);
     await unlink(created.destPath);
 
     await expect(
-      importContentIntoWorkspaceRoot(
-        {
-          targetRoot: workspaceRoot,
-          fileName: 'incoming.gb',
-          content: VALID_SEQUENCE.replace('incoming', 'requested'),
-          dedup: { mode: 'replace', expectedRelPath: 'incoming/incoming.gb' },
-        },
-        { db, managedRootDir: managedRoot }
-      )
+      importWorkspaceFile({
+        content: VALID_SEQUENCE.replace('incoming', 'requested'),
+        dedup: { mode: 'replace', expectedRelPath: 'incoming/incoming.gb' },
+      })
     ).rejects.toThrow(/IMPORT_PRODUCT_MISSING/u);
 
     expect(await readFile(markerPath)).toEqual(markerBytes);
@@ -526,10 +448,7 @@ describe('importSequenceContentIntoWorkspaceRoot ', () => {
   });
 
   it('preserves an in-place marker edit during UI package replacement', async () => {
-    const created = await importContentIntoWorkspaceRoot(
-      { targetRoot: workspaceRoot, fileName: 'incoming.gb', content: VALID_SEQUENCE },
-      { db, managedRootDir: managedRoot }
-    );
+    const created = await importWorkspaceFile();
     const packageRoot = dirname(created.destPath);
     const markerPath = sequencePackagePaths(packageRoot).metaPath;
     const markerIdentity = await lstat(markerPath);
@@ -539,16 +458,12 @@ describe('importSequenceContentIntoWorkspaceRoot ', () => {
     let edited = false;
 
     await expect(
-      importContentIntoWorkspaceRoot(
+      importWorkspaceFile(
         {
-          targetRoot: workspaceRoot,
-          fileName: 'incoming.gb',
           content: VALID_SEQUENCE.replace('incoming', 'requested'),
           dedup: { mode: 'replace', expectedRelPath: 'incoming/incoming.gb' },
         },
         {
-          db,
-          managedRootDir: managedRoot,
           sequencePackageFileOps: {
             writeMeta: async (path, content) => {
               if (!edited) {
@@ -571,24 +486,17 @@ describe('importSequenceContentIntoWorkspaceRoot ', () => {
   });
 
   it('preserves an in-place product edit during UI package replacement', async () => {
-    const created = await importContentIntoWorkspaceRoot(
-      { targetRoot: workspaceRoot, fileName: 'incoming.gb', content: VALID_SEQUENCE },
-      { db, managedRootDir: managedRoot }
-    );
+    const created = await importWorkspaceFile();
     const productIdentity = await lstat(created.destPath);
     const outsideBytes = VALID_SEQUENCE.replace('incoming', 'outside UI product edit');
 
     await expect(
-      importContentIntoWorkspaceRoot(
+      importWorkspaceFile(
         {
-          targetRoot: workspaceRoot,
-          fileName: 'incoming.gb',
           content: VALID_SEQUENCE.replace('incoming', 'requested'),
           dedup: { mode: 'replace', expectedRelPath: 'incoming/incoming.gb' },
         },
         {
-          db,
-          managedRootDir: managedRoot,
           sequencePackageMaterializer: async (stagePath, ops, options) => {
             await writeFile(created.destPath, outsideBytes);
             const editedIdentity = await lstat(created.destPath);
@@ -605,15 +513,10 @@ describe('importSequenceContentIntoWorkspaceRoot ', () => {
   });
 
   it('removes its staging and loose claim when strict conversion is refused', async () => {
-    const result = await importSequenceContentIntoWorkspaceRoot(
-      {
-        targetRoot: workspaceRoot,
-        relativePath: 'imports/unknown.fasta',
-        content: '>protein record\nMEEPQSDPSV\n',
-        collisionPolicy: 'refuse',
-      },
-      { db, managedRootDir: managedRoot }
-    );
+    const result = await importIncomingSequence({
+      relativePath: 'imports/unknown.fasta',
+      content: '>protein record\nMEEPQSDPSV\n',
+    });
 
     expect(result).toMatchObject({
       kind: 'refused',
@@ -629,15 +532,11 @@ describe('importSequenceContentIntoWorkspaceRoot ', () => {
     mkdirSync(dirname(loosePath), { recursive: true });
     writeFileSync(loosePath, previousBytes);
 
-    const result = await importSequenceContentIntoWorkspaceRoot(
-      {
-        targetRoot: workspaceRoot,
-        relativePath: 'imports/incoming.fasta',
-        content: '>protein record\nMEEPQSDPSV\n',
-        collisionPolicy: 'replace',
-      },
-      { db, managedRootDir: managedRoot }
-    );
+    const result = await importIncomingSequence({
+      relativePath: 'imports/incoming.fasta',
+      content: '>protein record\nMEEPQSDPSV\n',
+      collisionPolicy: 'replace',
+    });
 
     expect(result).toMatchObject({
       kind: 'refused',
@@ -656,16 +555,9 @@ describe('importSequenceContentIntoWorkspaceRoot ', () => {
     const outsideBytes = VALID_SEQUENCE.replace('incoming', 'outside loose edit');
     let edited = false;
 
-    const result = await importSequenceContentIntoWorkspaceRoot(
+    const result = await importIncomingSequence(
+      { content: VALID_SEQUENCE.replace('incoming', 'requested'), collisionPolicy: 'replace' },
       {
-        targetRoot: workspaceRoot,
-        relativePath: 'imports/incoming.gb',
-        content: VALID_SEQUENCE.replace('incoming', 'requested'),
-        collisionPolicy: 'replace',
-      },
-      {
-        db,
-        managedRootDir: managedRoot,
         sequenceImportFileOps: {
           rename: async (oldPath, newPath) => {
             if (!edited && oldPath === loosePath) {
@@ -692,15 +584,7 @@ describe('importSequenceContentIntoWorkspaceRoot ', () => {
   });
 
   it('returns a typed no-change refusal for an invalid destination', async () => {
-    const result = await importSequenceContentIntoWorkspaceRoot(
-      {
-        targetRoot: workspaceRoot,
-        relativePath: '../escape.gb',
-        content: VALID_SEQUENCE,
-        collisionPolicy: 'refuse',
-      },
-      { db, managedRootDir: managedRoot }
-    );
+    const result = await importIncomingSequence({ relativePath: '../escape.gb' });
 
     expect(result).toMatchObject({
       kind: 'refused',
@@ -712,16 +596,9 @@ describe('importSequenceContentIntoWorkspaceRoot ', () => {
   });
 
   it('retains recovery bytes and reports unknown state when ownership is lost', async () => {
-    const result = await importSequenceContentIntoWorkspaceRoot(
+    const result = await importIncomingSequence(
+      {},
       {
-        targetRoot: workspaceRoot,
-        relativePath: 'imports/incoming.gb',
-        content: VALID_SEQUENCE,
-        collisionPolicy: 'refuse',
-      },
-      {
-        db,
-        managedRootDir: managedRoot,
         sequencePackageMaterializer: async (stagePath) => {
           await rename(stagePath, `${stagePath}.retained`);
           throw new Error('simulated ownership loss');
@@ -751,15 +628,7 @@ describe('importSequenceContentIntoWorkspaceRoot ', () => {
     if (!productPath) throw new Error('Expected a managed product.');
     await unlink(productPath);
 
-    const result = await importSequenceContentIntoWorkspaceRoot(
-      {
-        targetRoot: workspaceRoot,
-        relativePath: 'imports/incoming.gb',
-        content: VALID_SEQUENCE,
-        collisionPolicy: 'replace',
-      },
-      { db, managedRootDir: managedRoot }
-    );
+    const result = await importIncomingSequence({ collisionPolicy: 'replace' });
 
     expect(result).toMatchObject({
       kind: 'refused',
@@ -769,10 +638,7 @@ describe('importSequenceContentIntoWorkspaceRoot ', () => {
   });
 
   it('refuses replacement when the package marker names another product', async () => {
-    const created = await importIncomingSequence();
-    if (created.kind !== 'imported') throw new Error(created.error);
-    const packageRoot = created.packageRoots[0];
-    if (!packageRoot) throw new Error('Expected a managed package.');
+    const { packageRoot } = await createIncomingPackage();
     const markerPath = sequencePackagePaths(packageRoot).metaPath;
     const marker = JSON.parse(await readFile(markerPath, 'utf8')) as {
       product: { file: string };
@@ -780,15 +646,7 @@ describe('importSequenceContentIntoWorkspaceRoot ', () => {
     marker.product.file = 'different.gb';
     writeFileSync(markerPath, `${JSON.stringify(marker, null, 2)}\n`);
 
-    const result = await importSequenceContentIntoWorkspaceRoot(
-      {
-        targetRoot: workspaceRoot,
-        relativePath: 'imports/incoming.gb',
-        content: VALID_SEQUENCE,
-        collisionPolicy: 'replace',
-      },
-      { db, managedRootDir: managedRoot }
-    );
+    const result = await importIncomingSequence({ collisionPolicy: 'replace' });
 
     expect(result).toMatchObject({
       kind: 'refused',
@@ -798,24 +656,14 @@ describe('importSequenceContentIntoWorkspaceRoot ', () => {
   });
 
   it('refuses a package swapped after replacement validation and preserves the swap', async () => {
-    const created = await importIncomingSequence();
-    if (created.kind !== 'imported') throw new Error(created.error);
-    const packageRoot = created.packageRoots[0];
-    if (!packageRoot) throw new Error('Expected a managed package.');
+    const { packageRoot } = await createIncomingPackage();
     const originalPaths = sequencePackagePaths(packageRoot);
     const replacementProduct = join(packageRoot, 'different.gb');
     const outsideBytes = VALID_SEQUENCE.replace('incoming', 'outside');
 
-    const result = await importSequenceContentIntoWorkspaceRoot(
+    const result = await importIncomingSequence(
+      { content: VALID_SEQUENCE.replace('incoming', 'requested'), collisionPolicy: 'replace' },
       {
-        targetRoot: workspaceRoot,
-        relativePath: 'imports/incoming.gb',
-        content: VALID_SEQUENCE.replace('incoming', 'requested'),
-        collisionPolicy: 'replace',
-      },
-      {
-        db,
-        managedRootDir: managedRoot,
         sequencePackageMaterializer: async (stagePath, ops, options) => {
           const marker = JSON.parse(await readFile(originalPaths.metaPath, 'utf8')) as {
             id: string;
@@ -849,25 +697,15 @@ describe('importSequenceContentIntoWorkspaceRoot ', () => {
   });
 
   it('refuses a product replaced after package validation and preserves its bytes', async () => {
-    const created = await importIncomingSequence();
-    if (created.kind !== 'imported') throw new Error(created.error);
-    const packageRoot = created.packageRoots[0];
-    if (!packageRoot) throw new Error('Expected a managed package.');
+    const { packageRoot } = await createIncomingPackage();
     const packagePaths = sequencePackagePaths(packageRoot);
     const outsideBytes = VALID_SEQUENCE.replace('incoming', 'outside product');
     const outsideReplacement = join(workspaceRoot, 'outside-product-replacement.gb');
     await writeFile(outsideReplacement, outsideBytes);
 
-    const result = await importSequenceContentIntoWorkspaceRoot(
+    const result = await importIncomingSequence(
+      { content: VALID_SEQUENCE.replace('incoming', 'requested'), collisionPolicy: 'replace' },
       {
-        targetRoot: workspaceRoot,
-        relativePath: 'imports/incoming.gb',
-        content: VALID_SEQUENCE.replace('incoming', 'requested'),
-        collisionPolicy: 'replace',
-      },
-      {
-        db,
-        managedRootDir: managedRoot,
         sequencePackageMaterializer: async (stagePath, ops, options) => {
           await rename(outsideReplacement, packagePaths.productPath);
           return materializeImportedSequencePackages(stagePath, ops, options);
@@ -885,24 +723,14 @@ describe('importSequenceContentIntoWorkspaceRoot ', () => {
   });
 
   it('refuses an in-place product edit after package validation and preserves its bytes', async () => {
-    const created = await importIncomingSequence();
-    if (created.kind !== 'imported') throw new Error(created.error);
-    const packageRoot = created.packageRoots[0];
-    if (!packageRoot) throw new Error('Expected a managed package.');
+    const { packageRoot } = await createIncomingPackage();
     const packagePaths = sequencePackagePaths(packageRoot);
     const originalIdentity = await lstat(packagePaths.productPath);
     const outsideBytes = VALID_SEQUENCE.replace('incoming', 'in-place outside product');
 
-    const result = await importSequenceContentIntoWorkspaceRoot(
+    const result = await importIncomingSequence(
+      { content: VALID_SEQUENCE.replace('incoming', 'requested'), collisionPolicy: 'replace' },
       {
-        targetRoot: workspaceRoot,
-        relativePath: 'imports/incoming.gb',
-        content: VALID_SEQUENCE.replace('incoming', 'requested'),
-        collisionPolicy: 'replace',
-      },
-      {
-        db,
-        managedRootDir: managedRoot,
         sequencePackageMaterializer: async (stagePath, ops, options) => {
           await writeFile(packagePaths.productPath, outsideBytes);
           const editedIdentity = await lstat(packagePaths.productPath);
@@ -923,25 +751,15 @@ describe('importSequenceContentIntoWorkspaceRoot ', () => {
   });
 
   it('refuses a product replaced while package staging is running', async () => {
-    const created = await importIncomingSequence();
-    if (created.kind !== 'imported') throw new Error(created.error);
-    const packageRoot = created.packageRoots[0];
-    if (!packageRoot) throw new Error('Expected a managed package.');
+    const { packageRoot } = await createIncomingPackage();
     const packagePaths = sequencePackagePaths(packageRoot);
     const outsideBytes = VALID_SEQUENCE.replace('incoming', 'late outside product');
     const outsideReplacement = join(workspaceRoot, 'late-outside-product-replacement.gb');
     await writeFile(outsideReplacement, outsideBytes);
 
-    const result = await importSequenceContentIntoWorkspaceRoot(
+    const result = await importIncomingSequence(
+      { content: VALID_SEQUENCE.replace('incoming', 'requested'), collisionPolicy: 'replace' },
       {
-        targetRoot: workspaceRoot,
-        relativePath: 'imports/incoming.gb',
-        content: VALID_SEQUENCE.replace('incoming', 'requested'),
-        collisionPolicy: 'replace',
-      },
-      {
-        db,
-        managedRootDir: managedRoot,
         sequencePackageFileOps: {
           writeMeta: async (path, content) => {
             await rename(outsideReplacement, packagePaths.productPath);
@@ -961,10 +779,7 @@ describe('importSequenceContentIntoWorkspaceRoot ', () => {
   });
 
   it('refuses an in-place marker edit while package staging is running', async () => {
-    const created = await importIncomingSequence();
-    if (created.kind !== 'imported') throw new Error(created.error);
-    const packageRoot = created.packageRoots[0];
-    if (!packageRoot) throw new Error('Expected a managed package.');
+    const { packageRoot } = await createIncomingPackage();
     const packagePaths = sequencePackagePaths(packageRoot);
     const originalMarkerIdentity = await lstat(packagePaths.metaPath);
     const outsideMarker = JSON.parse(await readFile(packagePaths.metaPath, 'utf8')) as {
@@ -974,16 +789,9 @@ describe('importSequenceContentIntoWorkspaceRoot ', () => {
     const outsideMarkerBytes = `${JSON.stringify(outsideMarker, null, 2)}\n`;
     let edited = false;
 
-    const result = await importSequenceContentIntoWorkspaceRoot(
+    const result = await importIncomingSequence(
+      { content: VALID_SEQUENCE.replace('incoming', 'requested'), collisionPolicy: 'replace' },
       {
-        targetRoot: workspaceRoot,
-        relativePath: 'imports/incoming.gb',
-        content: VALID_SEQUENCE.replace('incoming', 'requested'),
-        collisionPolicy: 'replace',
-      },
-      {
-        db,
-        managedRootDir: managedRoot,
         sequencePackageFileOps: {
           writeMeta: async (path, content) => {
             if (!edited) {
@@ -1010,10 +818,7 @@ describe('importSequenceContentIntoWorkspaceRoot ', () => {
   });
 
   it('refuses an in-place generated-member edit after package validation', async () => {
-    const created = await importIncomingSequence();
-    if (created.kind !== 'imported') throw new Error(created.error);
-    const packageRoot = created.packageRoots[0];
-    if (!packageRoot) throw new Error('Expected a managed package.');
+    const { packageRoot } = await createIncomingPackage();
     const packagePaths = sequencePackagePaths(packageRoot);
     const primerRelativePath = 'primers/incoming.primers.csv';
     const primerPath = join(packageRoot, primerRelativePath);
@@ -1031,16 +836,9 @@ describe('importSequenceContentIntoWorkspaceRoot ', () => {
     const primerIdentity = await lstat(primerPath);
     const outsideBytes = 'outside generated-member edit\n';
 
-    const result = await importSequenceContentIntoWorkspaceRoot(
+    const result = await importIncomingSequence(
+      { content: VALID_SEQUENCE.replace('incoming', 'requested'), collisionPolicy: 'replace' },
       {
-        targetRoot: workspaceRoot,
-        relativePath: 'imports/incoming.gb',
-        content: VALID_SEQUENCE.replace('incoming', 'requested'),
-        collisionPolicy: 'replace',
-      },
-      {
-        db,
-        managedRootDir: managedRoot,
         sequencePackageMaterializer: async (stagePath, ops, options) => {
           await writeFile(primerPath, outsideBytes);
           const editedIdentity = await lstat(primerPath);
@@ -1065,15 +863,7 @@ describe('importSequenceContentIntoWorkspaceRoot ', () => {
     mkdirSync(join(packageRoot, '.forge'), { recursive: true });
     writeFileSync(join(packageRoot, '.forge', 'plasmid.json'), '{invalid');
 
-    const result = await importSequenceContentIntoWorkspaceRoot(
-      {
-        targetRoot: workspaceRoot,
-        relativePath: 'imports/incoming.gb',
-        content: VALID_SEQUENCE,
-        collisionPolicy: 'replace',
-      },
-      { db, managedRootDir: managedRoot }
-    );
+    const result = await importIncomingSequence({ collisionPolicy: 'replace' });
 
     expect(result).toMatchObject({
       kind: 'refused',
@@ -1092,15 +882,10 @@ describe('importSequenceContentIntoWorkspaceRoot ', () => {
     const originalId = parseSequencePackageDocument(await readFile(markerPath, 'utf8')).id;
     const replacement = VALID_SEQUENCE.replace('incoming', 'replacement');
 
-    const result = await importSequenceContentIntoWorkspaceRoot(
-      {
-        targetRoot: workspaceRoot,
-        relativePath: 'imports/incoming.gb',
-        content: replacement,
-        collisionPolicy: 'replace',
-      },
-      { db, managedRootDir: managedRoot }
-    );
+    const result = await importIncomingSequence({
+      content: replacement,
+      collisionPolicy: 'replace',
+    });
 
     expect(result).toMatchObject({ kind: 'imported', replaced: true });
     expect(parseSequencePackageDocument(await readFile(markerPath, 'utf8')).id).toBe(originalId);
@@ -1111,16 +896,9 @@ describe('importSequenceContentIntoWorkspaceRoot ', () => {
   it('reports a durable package as a partial effect when the managed commit fails', async () => {
     writeFileSync(join(workspaceRoot, MANAGED_WORKSPACE_MARKER), '{}');
 
-    const result = await importSequenceContentIntoWorkspaceRoot(
+    const result = await importIncomingSequence(
+      {},
       {
-        targetRoot: workspaceRoot,
-        relativePath: 'imports/incoming.gb',
-        content: VALID_SEQUENCE,
-        collisionPolicy: 'refuse',
-      },
-      {
-        db,
-        managedRootDir: managedRoot,
         commitAllIfDirty: async () => {
           throw new Error('simulated Git failure');
         },
