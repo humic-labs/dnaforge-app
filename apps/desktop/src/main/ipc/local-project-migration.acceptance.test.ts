@@ -55,7 +55,7 @@ vi.mock('../scientific-migration-recovery', () => ({
 vi.mock('../analytics', () => ({ trackEvent: vi.fn() }));
 vi.mock('../auth/session-store', () => ({ getActiveStoredSession: async () => null }));
 
-import { createFileTestDb } from '../__tests__/test-db';
+import { insertWorkspaceRow, createFileTestDb } from '../__tests__/test-db';
 import { ensureSchema } from '../schema';
 import { ScientificObjectStore } from '../scientific-object-store';
 import { submitScientificWorkspace } from '../scientific-workspace-service';
@@ -95,9 +95,7 @@ async function fixture() {
   const root = join(f.tmpDir, 'external-project');
   mkdirSync(root);
   const workspaceId = Number(
-    f.db
-      .prepare('INSERT INTO workspaces(name,path,created_at) VALUES(?,?,?)')
-      .run('External project', root, 1).lastInsertRowid
+    insertWorkspaceRow(f.db, 'External project', root, 1).lastInsertRowid
   );
   await resolveProjectRootInMain(
     { path: root },
@@ -254,9 +252,7 @@ async function gitFixture() {
   ensureSchema(f.db, f.dbPath);
   const root = join(f.tmpDir, 'user-git-project');
   mkdirSync(root);
-  f.db
-    .prepare('INSERT INTO workspaces(name,path,created_at) VALUES(?,?,?)')
-    .run('User Git project', root, 1);
+  insertWorkspaceRow(f.db, 'User Git project', root, 1);
   await resolveProjectRootInMain(
     { path: root },
     {

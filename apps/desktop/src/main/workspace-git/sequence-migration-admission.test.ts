@@ -1,7 +1,7 @@
 import { mkdirSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, expect, it } from 'vitest';
-import { createFileTestDb } from '../__tests__/test-db';
+import { insertWorkspaceRow, createFileTestDb } from '../__tests__/test-db';
 import { ensureSchema } from '../schema';
 import { captureSequenceMigrationAdmission } from './sequence-migration-admission';
 
@@ -18,9 +18,7 @@ it('protects a FASTA that the catalog owns as a protein from automatic DNA conve
   mkdirSync(root, { recursive: true });
   const now = Date.now();
   const workspaceId = Number(
-    f.db
-      .prepare('INSERT INTO workspaces (name, path, created_at) VALUES (?, ?, ?)')
-      .run('Project', root, now).lastInsertRowid
+    insertWorkspaceRow(f.db, 'Project', root, now).lastInsertRowid
   );
   const entity = f.db.prepare(
     `INSERT INTO catalog_entities (id, type, name, locator, storage_type, workspace_id, created_at, updated_at)

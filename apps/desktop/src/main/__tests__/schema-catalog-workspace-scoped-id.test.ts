@@ -1,3 +1,4 @@
+import { insertWorkspaceRow } from './test-db';
 import '../../test/fixtures/database-electron';
 import { describe, expect, vi } from 'vitest';
 import type Database from 'better-sqlite3';
@@ -80,9 +81,7 @@ const it = historicalMigrationTest(
 );
 
 function insWorkspace(db: Database.Database, id: number, path: string, repoUuid: string | null) {
-  db.prepare(
-    `INSERT INTO workspaces (id, name, path, created_at, repo_uuid) VALUES (?, ?, ?, 0, ?)`
-  ).run(id, `ws${id}`, path, repoUuid);
+  insertWorkspaceRow(db, `ws${id}`, path, 0, { id, repo_uuid: repoUuid });
 }
 function insNotebook(db: Database.Database, id: string, wsId: number | null) {
   db.prepare(

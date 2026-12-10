@@ -1,3 +1,4 @@
+import { insertWorkspaceRow } from './__tests__/test-db';
 // @vitest-environment node
 
 import { createHash, randomUUID } from 'node:crypto';
@@ -660,9 +661,7 @@ describe('recoverable native table promotion', () => {
     const request = await t.request();
     const otherRoot = join(t.f.home, 'Other project');
     await mkdir(otherRoot);
-    t.f.db
-      .prepare("INSERT INTO workspaces(name,path,created_at,access_mode) VALUES(?,?,1,'writable')")
-      .run('Other project', otherRoot);
+    insertWorkspaceRow(t.f.db, 'Other project', otherRoot, 1, { access_mode: 'writable' });
     t.f.roots.push(otherRoot);
     const before = await t.load();
     const target = { workspaceRoot: otherRoot, packageRoot: join(otherRoot, 'Extracted table') };

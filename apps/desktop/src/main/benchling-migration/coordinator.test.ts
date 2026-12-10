@@ -10,7 +10,7 @@ import {
   type MigrationRun,
   type MigrationScope,
 } from '../../shared/benchling-migration';
-import { createTestDb, openFileTestDb } from '../__tests__/test-db';
+import { insertWorkspaceRow, createTestDb, openFileTestDb } from '../__tests__/test-db';
 import type { CommittedOptionalAnalyticsReceipt } from '../analytics-outbox';
 import { seedLimsBuiltinsInDb } from '../lims-engine-core';
 import { isCoordinatorActiveRunCandidate, LocalBenchlingMigrationCoordinator } from './coordinator';
@@ -172,9 +172,7 @@ describe('LocalBenchlingMigrationCoordinator ZIP-only boundary', () => {
         writeFileSync(join(workspacePath, 'Keep.txt'), 'Unrelated data');
         await initManagedRepo(workspacePath);
         await commitAllIfDirty(workspacePath, 'Initialize fixture workspace');
-        globalDb
-          .prepare('INSERT INTO workspaces (id, name, path, created_at) VALUES (7, ?, ?, 1)')
-          .run('Existing', workspacePath);
+        insertWorkspaceRow(globalDb, 'Existing', workspacePath, 1, { id: 7 });
       }
       try {
         const run =
@@ -939,13 +937,12 @@ describe('LocalBenchlingMigrationCoordinator ZIP-only boundary', () => {
   it('adopts an ordinary workspace by database id and reuses its owner', async () => {
     const workspacePath = join(root, 'ordinary-workspace');
     mkdirSync(workspacePath, { recursive: true });
-    globalDb
-      .prepare(
-        `INSERT INTO workspaces
-           (id, name, path, repo_uuid, created_at, archived_at, trashed_at)
-         VALUES (7, 'Caspian', ?, NULL, 1, NULL, NULL)`
-      )
-      .run(workspacePath);
+    insertWorkspaceRow(globalDb, 'Caspian', workspacePath, 1, {
+      id: 7,
+      repo_uuid: null,
+      archived_at: null,
+      trashed_at: null,
+    });
     const appendWorkspaceExports = vi.fn(async (run: MigrationRun) => run);
     const subject = new LocalBenchlingMigrationCoordinator({
       globalDb,
@@ -1280,13 +1277,12 @@ describe('LocalBenchlingMigrationCoordinator ZIP-only boundary', () => {
   it('persists a destination answer before a restarted coordinator resumes the same append', async () => {
     const workspacePath = join(root, 'restart-choice-workspace');
     mkdirSync(workspacePath, { recursive: true });
-    globalDb
-      .prepare(
-        `INSERT INTO workspaces
-           (id, name, path, repo_uuid, created_at, archived_at, trashed_at)
-         VALUES (8, 'Restart choice', ?, NULL, 1, NULL, NULL)`
-      )
-      .run(workspacePath);
+    insertWorkspaceRow(globalDb, 'Restart choice', workspacePath, 1, {
+      id: 8,
+      repo_uuid: null,
+      archived_at: null,
+      trashed_at: null,
+    });
     const firstExecutor = vi.fn(async (run: MigrationRun) => run);
     const firstCoordinator = new LocalBenchlingMigrationCoordinator({
       globalDb,

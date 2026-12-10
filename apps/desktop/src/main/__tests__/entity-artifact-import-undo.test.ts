@@ -39,7 +39,7 @@ import {
 import { verifyLimsAuditHashChainInDb } from '../lims-projection-rebuild';
 import { buildPrimerArtifact, serializePrimerArtifact } from '../../shared/primers/primer-artifact';
 import * as publication from '../native-catalog-publication';
-import { createTestDb } from './test-db';
+import { insertWorkspaceRow, createTestDb } from './test-db';
 import { getActiveStoredSession } from '../auth/session-store';
 import {
   enrollOrgRegistryRecordInTx,
@@ -76,9 +76,7 @@ beforeEach(async () => {
   paths = roots.map((path) => join(path, 'owned.entity.json'));
   for (let index = 0; index < roots.length; index++) {
     await mkdir(roots[index]);
-    host.db
-      .prepare('INSERT INTO workspaces(id,name,path,created_at) VALUES(?,?,?,1)')
-      .run(7 + index, `Owned project ${index + 1}`, roots[index]);
+    insertWorkspaceRow(host.db, `Owned project ${index + 1}`, roots[index], 1, { id: 7 + index });
   }
   const schemaSnapshot = entityArtifactSchemaSnapshot(
     listLimsEntitySchemasInDb(host.db).find((schema) => schema.entityKind === 'strain')!

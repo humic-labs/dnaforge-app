@@ -701,9 +701,10 @@ describe('primer artifact reconciliation against the real LIMS engine', () => {
     const ownerUuid = 'aaaaaaaa-1111-4111-8111-111111111111';
     const targetUuid = 'bbbbbbbb-2222-4222-8222-222222222222';
     db.prepare('UPDATE workspaces SET repo_uuid = ? WHERE id = 1').run(ownerUuid);
-    db.prepare(
-      'INSERT INTO workspaces (id, name, path, repo_uuid, created_at) VALUES (2, ?, ?, ?, ?)'
-    ).run('Other project', join(workspaceRoot, 'other-project'), targetUuid, Date.now());
+    insertWorkspaceRow(db, 'Other project', join(workspaceRoot, 'other-project'), Date.now(), {
+      id: 2,
+      repo_uuid: targetUuid,
+    });
     const original = await mocks.platformBridge.lims.registerEntity({
       id: 'primer-relationship-recovery',
       kind: 'oligo',
@@ -783,11 +784,7 @@ describe('primer artifact reconciliation against the real LIMS engine', () => {
         [41, ownerUuid, workspaceRoot],
         [52, targetUuid, join(workspaceRoot, 'other-project')],
       ] as const) {
-        fresh.db
-          .prepare(
-            'INSERT INTO workspaces (id, name, path, repo_uuid, created_at) VALUES (?, ?, ?, ?, ?)'
-          )
-          .run(id, `Project ${id}`, path, uuid, Date.now());
+        insertWorkspaceRow(fresh.db, `Project ${id}`, path, Date.now(), { id, repo_uuid: uuid });
       }
       mocks.platformBridge = { ...previousBridge, db: dbBridge(fresh.db), lims: fresh.lims };
       await fresh.lims.registerEntity({

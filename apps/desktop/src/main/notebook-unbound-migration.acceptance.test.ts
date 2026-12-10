@@ -30,7 +30,7 @@ vi.mock('../lib/analytics', async (importActual) => ({
   trackRendererEvent: vi.fn(),
 }));
 
-import { createTestDb } from './__tests__/test-db';
+import { insertWorkspaceRow, createTestDb } from './__tests__/test-db';
 import { ensureSchema } from './schema';
 import { registerDatabaseHandlers } from './ipc/database';
 import { createClient } from '../shared/ipc-contract';
@@ -62,9 +62,7 @@ beforeEach(async () => {
   root = await realpath(await mkdtemp(join(tmpdir(), 'unbound-notebook-migration-')));
   state.db = createTestDb();
   ensureSchema(state.db, ':memory:');
-  state.db
-    .prepare('INSERT INTO workspaces(id,name,path,created_at) VALUES(7,?,?,1)')
-    .run('Unbound notebook migration', root);
+  insertWorkspaceRow(state.db, 'Unbound notebook migration', root, 1, { id: 7 });
   state.handlers.clear();
   registerDatabaseHandlers(() => state.db!);
   registerLimsIpcHandlers();

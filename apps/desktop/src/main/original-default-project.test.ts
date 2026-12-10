@@ -13,7 +13,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import type Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { openFileTestDb, openReadonlyFileTestDb } from './__tests__/test-db';
+import { insertWorkspaceRow, openFileTestDb, openReadonlyFileTestDb } from './__tests__/test-db';
 import { backupDatabase, ensureSchema } from './schema';
 import {
   ORIGINAL_DEFAULT_PROJECT_SETTING,
@@ -30,11 +30,7 @@ let dbPath: string;
 function project(id: number, uuid: string, name = 'My Project') {
   const path = join(root, uuid, 'repo');
   mkdirSync(path, { recursive: true });
-  db.prepare(
-    `INSERT INTO workspaces
-      (id, name, path, repo_uuid, created_at, access_mode)
-      VALUES (?, ?, ?, ?, ?, 'writable')`
-  ).run(id, name, path, uuid, id * 1000);
+  insertWorkspaceRow(db, name, path, id * 1000, { id, repo_uuid: uuid, access_mode: 'writable' });
   return path;
 }
 

@@ -1,3 +1,4 @@
+import { insertWorkspaceRow } from './__tests__/test-db';
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
@@ -42,11 +43,7 @@ beforeEach(async () => {
     [7, root],
     [8, otherRoot],
   ] as const)
-    db.prepare('INSERT INTO workspaces(id,name,path,created_at)VALUES(?,?,?,1)').run(
-      id,
-      `Project ${id}`,
-      path
-    );
+    insertWorkspaceRow(db, `Project ${id}`, path, 1, { id });
 });
 
 afterEach(async () => {

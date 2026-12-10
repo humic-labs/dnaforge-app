@@ -20,7 +20,7 @@ vi.mock('electron', () => ({
 }));
 vi.mock('../analytics', () => ({ trackEvent: vi.fn() }));
 
-import { createFileTestDb, openFileTestDb } from '../__tests__/test-db';
+import { insertWorkspaceRow, createFileTestDb, openFileTestDb } from '../__tests__/test-db';
 import { ensureSchema } from '../schema';
 import { ComputeJobRegistry } from './jobs';
 import { recoverComputeResult } from '../workspace-git/compute-result-recovery';
@@ -61,12 +61,7 @@ async function fixture() {
     message: 'retained compute source',
     author: { name: 'Test', email: 'test@example.invalid' },
   });
-  db.prepare('INSERT INTO workspaces(name,path,created_at,repo_uuid) VALUES (?,?,?,?)').run(
-    'Project',
-    root,
-    1,
-    randomUUID()
-  );
+  insertWorkspaceRow(db, 'Project', root, 1, { repo_uuid: randomUUID() });
   db.prepare(
     `INSERT INTO compute_jobs (id,provider,tool_id,settings_hash,settings_json,provider_job_ref,state,workspace_root,imported_paths_json,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)`
   ).run(

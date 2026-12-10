@@ -1,3 +1,4 @@
+import { insertWorkspaceRow } from './test-db';
 import '../../test/fixtures/database-electron';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type Database from 'better-sqlite3';
@@ -249,16 +250,11 @@ function seedWorkspace(
     trashedAt?: number | null;
   }
 ): void {
-  db.prepare(
-    `INSERT INTO workspaces (
-      id, name, path, repo_uuid, created_at, last_opened_at, archived_at, trashed_at
-    ) VALUES (?, ?, ?, ?, 1, 1, ?, ?)`
-  ).run(
-    input.id,
-    input.repoUuid ?? `workspace-${input.id}`,
-    input.path,
-    input.repoUuid,
-    input.archivedAt ?? null,
-    input.trashedAt ?? null
-  );
+  insertWorkspaceRow(db, input.repoUuid ?? `workspace-${input.id}`, input.path, 1, {
+    id: input.id,
+    repo_uuid: input.repoUuid,
+    last_opened_at: 1,
+    archived_at: input.archivedAt ?? null,
+    trashed_at: input.trashedAt ?? null,
+  });
 }

@@ -4,7 +4,7 @@ import * as git from 'isomorphic-git';
 import { mkdirSync, realpathSync, writeFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
-import { createFileTestDb } from '../__tests__/test-db';
+import { insertWorkspaceRow, createFileTestDb } from '../__tests__/test-db';
 import { ensureSchema } from '../schema';
 import { registerCatalogEntityInDb } from '../catalog-entity-registration';
 import { bindCatalogEntityFileInDb } from '../catalog-file-binding';
@@ -36,9 +36,7 @@ it('automatically packages a catalog-bound legacy compute sequence while keeping
     author: { name: 'Test', email: 'test@example.invalid' },
   });
   const workspace = Number(
-    f.db
-      .prepare('INSERT INTO workspaces(name,path,repo_uuid,created_at) VALUES(?,?,?,1)')
-      .run('Project', root, 'bound-compute-workspace').lastInsertRowid
+    insertWorkspaceRow(f.db, 'Project', root, 1, { repo_uuid: 'bound-compute-workspace' }).lastInsertRowid
   );
   const id = 'bound-legacy-compute-sequence';
   registerCatalogEntityInDb(f.db, {
