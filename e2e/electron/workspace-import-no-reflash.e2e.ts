@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { waitForFilesWindow } from './helpers/standalone-electron';
 import { test, expect } from './electron-fixtures';
 import { join } from 'path';
 import { mkdtempSync, writeFileSync, readdirSync, existsSync } from 'fs';
@@ -29,9 +30,7 @@ test('importing a folder does not re-read the already-mounted folders (no flash)
 
   const app = electronApp;
   let realUserData = '';
-  const page = await app.firstWindow();
-  await page.waitForLoadState('domcontentloaded');
-  await page.waitForSelector('[data-testid="files-button"]', { timeout: 20_000 });
+  const page = await waitForFilesWindow(app);
   await page.waitForFunction(
     () => Boolean((window as unknown as Bridge).__test?.importFolderWithProgress),
     null,
