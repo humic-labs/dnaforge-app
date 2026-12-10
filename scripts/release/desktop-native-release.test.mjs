@@ -111,6 +111,16 @@ test('install qualification uses this run\'s artifacts with no environment, secr
   assert.ok(steps('qualify_telemetry').includes('telemetry-ingestion-canary.e2e.ts'));
   assert.ok(steps('qualify_windows').includes("-notlike '*Humic Labs Inc.*'"));
   assert.ok(steps('qualify_windows').includes('verify-windows-install-smoke.ps1'));
+  const windowsRuns = jobs.qualify_windows.steps.map((step) => step.run ?? '');
+  const pinnedPython = windowsRuns.findIndex((run) =>
+    run.includes('(Get-Content apps/api/.python-version -Raw).Trim()') &&
+    run.includes('ci-setup-secure-python.mjs --version $python --arch x64')
+  );
+  assert.ok(pinnedPython >= 0, 'Windows qualification installs the Python the sidecar pins');
+  assert.ok(
+    pinnedPython < windowsRuns.findIndex((run) => run.includes('prepare-databases')),
+    'the pinned Python is installed before uv prepares the annotation databases'
+  );
   for (const id of ['beta', 'stable', 'finalize'])
     assert.ok(JSON.stringify(jobs[id].steps).includes('require-release-telemetry-proof.mjs'), id);
 });
