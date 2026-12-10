@@ -1,0 +1,84 @@
+{
+  "id": "sibling-collision-collisiontest",
+  "name": "Sibling collision in CollisionTest",
+  "category": "goldengate",
+  "description": "Testing sibling fragment overhang collision detection using CollisionTest",
+  "sourceFiles": [
+    {
+      "path": "wp-assets/00-assembly/test-fixtures/collision-test-synthetic.gb",
+      "role": "source-plasmid",
+      "notes": "Has 4 BsaI fragments"
+    }
+  ],
+  "fragments": [
+    {
+      "index": 0,
+      "length": 750,
+      "upstreamOverhang": "AAAA",
+      "downstreamOverhang": "CCCC",
+      "ggType": "unusable"
+    },
+    {
+      "index": 1,
+      "length": 751,
+      "upstreamOverhang": "CCCC",
+      "downstreamOverhang": "AAAA",
+      "ggType": "unusable"
+    },
+    {
+      "index": 2,
+      "length": 751,
+      "upstreamOverhang": "AAAA",
+      "downstreamOverhang": "GGGG",
+      "ggType": "unusable"
+    },
+    {
+      "index": 3,
+      "length": 751,
+      "upstreamOverhang": "GGGG",
+      "downstreamOverhang": "AAAA",
+      "ggType": "unusable"
+    }
+  ],
+  "collisions": [
+    {
+      "junction": [1, 2],
+      "sibling": 0,
+      "matchingOverhang": "AAAA",
+      "description": "Junction 1→2 (overhang AAAA): Sibling fragment 0's upstream overhang matches"
+    },
+    {
+      "junction": [1, 2],
+      "sibling": 3,
+      "matchingOverhang": "AAAA",
+      "description": "Junction 1→2 (overhang AAAA): Sibling fragment 3's downstream overhang matches"
+    },
+    {
+      "junction": [3, 0],
+      "sibling": 1,
+      "matchingOverhang": "AAAA",
+      "description": "Junction 3→0 (overhang AAAA): Sibling fragment 1's downstream overhang matches"
+    },
+    {
+      "junction": [3, 0],
+      "sibling": 2,
+      "matchingOverhang": "AAAA",
+      "description": "Junction 3→0 (overhang AAAA): Sibling fragment 2's upstream overhang matches"
+    }
+  ],
+  "expectedBehavior": {
+    "warnings": [
+      {
+        "type": "sibling-collision",
+        "overhang": "AAAA",
+        "junction": [1, 2],
+        "sibling": 0
+      }
+    ]
+  },
+  "discoveredFrom": {
+    "source": "wp-assets scan",
+    "date": "2026-01-24",
+    "method": "cli/find-collision-scenarios.ts (removed 2026-04-24 in E2E-27 cleanup)"
+  }
+}

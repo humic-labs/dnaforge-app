@@ -1,0 +1,101 @@
+{
+  "id": "synthetic-variant-99pct",
+  "name": "Variant Attribution — 99.5% Identity Challenge",
+  "category": "synthetic",
+  "description": "Synthetic 2-fragment Gibson assembly where the insert region has a near-identical variant (99.53% identity, 7 point mutations in 1500bp). The product was built using the variant template, not the original. The engine must correctly attribute to the variant despite the original being a 99.5% match.",
+
+  "product": {
+    "id": "synth-variant99-product",
+    "name": "Assembled product (backbone + variant insert)",
+    "length": 4560,
+    "circular": true
+  },
+
+  "assembly": {
+    "method": "GIBSON",
+    "fragmentCount": 2,
+    "fragmentTypes": ["PCR", "PCR"],
+    "homologyArmLength": 30
+  },
+
+  "fragments": [
+    {
+      "index": 0,
+      "type": "PCR",
+      "templateId": "synth-variant99-templateA",
+      "templateName": "Backbone vector",
+      "productStart": 0,
+      "productEnd": 3030,
+      "length": 3060,
+      "notes": "Backbone fragment including 30bp homology arms at each end"
+    },
+    {
+      "index": 1,
+      "type": "PCR",
+      "templateId": "synth-variant99-templateB-variant",
+      "templateName": "Insert gene (variant, 7 point mutations)",
+      "productStart": 3000,
+      "productEnd": 4560,
+      "length": 1560,
+      "notes": "Insert fragment including 30bp homology arms; uses VARIANT template, NOT original"
+    }
+  ],
+
+  "variantChallenge": {
+    "correctTemplate": "synth-variant99-templateB-variant",
+    "wrongTemplate": "synth-variant99-templateB-original",
+    "identity": 99.53,
+    "mismatchCount": 7,
+    "insertLength": 1500,
+    "mutationPositions": [120, 340, 567, 789, 1020, 1245, 1410],
+    "notes": "Both templates match the product at ~99.5% identity, but only the variant is an EXACT match. The engine must use exact matching (not approximate) to disambiguate."
+  },
+
+  "expectedBehavior": {
+    "junctions": [
+      {
+        "position": 3000,
+        "type": "gibson-pcr-pcr",
+        "between": [0, 1],
+        "homologyArm": "30bp overlap zone"
+      },
+      {
+        "position": 0,
+        "type": "gibson-pcr-pcr",
+        "between": [1, 0],
+        "homologyArm": "30bp overlap zone (circular)"
+      }
+    ],
+    "templateAttribution": "Fragment 1 MUST be attributed to template-B-variant (exact match), NOT template-B-original (7 mismatches). This requires the engine to use exact-match or high-stringency alignment.",
+    "keyChallenge": "With a 99.5% identity threshold, both templates would match. The engine must use 100% exact matching or rank candidates by mismatch count to correctly attribute."
+  },
+
+  "sourceFiles": [
+    {
+      "path": "product.json",
+      "role": "product",
+      "notes": "The assembled product (4560bp circular)"
+    },
+    {
+      "path": "template-A-backbone.json",
+      "role": "source-template",
+      "notes": "Backbone vector (3060bp)"
+    },
+    {
+      "path": "template-B-variant.json",
+      "role": "source-template",
+      "notes": "CORRECT: Variant insert with 7 mutations (1560bp)"
+    },
+    {
+      "path": "template-B-original.json",
+      "role": "source-template",
+      "notes": "DISTRACTOR: Original insert, 99.5% match (1560bp)"
+    }
+  ],
+
+  "discoveredFrom": {
+    "source": "synthetic",
+    "date": "2026-03-28",
+    "method": "Hand-crafted synthetic fixture for v4 engine benchmark — tests variant disambiguation"
+  }
+}

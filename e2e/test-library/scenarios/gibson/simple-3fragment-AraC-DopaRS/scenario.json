@@ -1,0 +1,96 @@
+{
+  "id": "gibson-simple-3fragment-AraC-DopaRS",
+  "name": "AraC-DopaRS|vanR-sfOrange — Gibson 3-fragment (all PCR)",
+  "category": "gibson",
+  "description": "Real 3-fragment Gibson assembly where all fragments are PCR products. Tests the baseline Gibson inference pipeline: divergent primer pair detection, homology arm identification, and template attribution.",
+
+  "product": {
+    "id": "seq_R3fYqNjUYX",
+    "name": "AraC-DopaRS|vanR-sfOrange",
+    "length": 6590,
+    "circular": true
+  },
+
+  "assembly": {
+    "method": "GIBSON",
+    "fragmentCount": 3,
+    "fragmentTypes": ["PCR", "PCR", "PCR"]
+  },
+
+  "fragments": [
+    {
+      "index": 0,
+      "type": "PCR",
+      "templateId": "seq_6BByHszEoT",
+      "templateName": "pKKG094.bb_p15_TU_L1RE_R_arac-pbad_G1_DopaRS-2-t1_G2_Mj-tRNA_CUA [1751-1723]",
+      "productStart": 0,
+      "productEnd": 4648,
+      "length": 4648,
+      "primerPairId": 3709700
+    },
+    {
+      "index": 1,
+      "type": "PCR",
+      "templateId": "seq_sibqKhAV",
+      "templateName": "gMN222/MAGE-TU4-L2/pJ23100_van2_rbs-VanR_AM",
+      "productStart": 4648,
+      "productEnd": 5577,
+      "length": 929,
+      "primerPairId": 3709701
+    },
+    {
+      "index": 2,
+      "type": "PCR",
+      "templateId": "seq_RRfF0ibQ",
+      "templateName": "pKKG015.CDF_sfOrange",
+      "productStart": 5627,
+      "productEnd": 0,
+      "length": 963,
+      "primerPairId": 3709702,
+      "notes": "Origin-spanning: end=0 wraps around the circular product"
+    }
+  ],
+
+  "expectedBehavior": {
+    "junctions": [
+      { "position": 4648, "type": "gibson-pcr-pcr", "between": [0, 1] },
+      { "position": 5577, "type": "gibson-pcr-pcr", "between": [1, 2] },
+      {
+        "position": 0,
+        "type": "gibson-pcr-pcr",
+        "between": [2, 0],
+        "notes": "Circular junction at origin"
+      }
+    ],
+    "templateAttribution": "All 3 fragments should be attributed to their respective templates via primer pair evidence"
+  },
+
+  "sourceFiles": [
+    {
+      "path": "assembly.json",
+      "role": "product-assembly",
+      "notes": "Full Benchling assembly record with fragment_results and primer data"
+    },
+    {
+      "path": "templates/seq_6BByHszEoT.json",
+      "role": "source-template",
+      "notes": "Template for fragment 0"
+    },
+    {
+      "path": "templates/seq_sibqKhAV.json",
+      "role": "source-template",
+      "notes": "Template for fragment 1"
+    },
+    {
+      "path": "templates/seq_RRfF0ibQ.json",
+      "role": "source-template",
+      "notes": "Template for fragment 2"
+    }
+  ],
+
+  "discoveredFrom": {
+    "source": "wp-assets/benchling-crawl",
+    "date": "2026-03-28",
+    "method": "Promoted from Benchling crawl assemblies as v4 engine benchmark fixture"
+  }
+}

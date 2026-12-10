@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "meaning": "Specs the CI suite skips. Each entry names an owner, the reason and the date it was added. Fix the cause and delete the entry; do not delete the spec.",
+  "specs": {
+    "e2e/electron/mcp-indexed-bigwig-url.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "Fails to load: it imports apps/desktop/src/main/reference-assets/hosted-reference-catalog.ts, which uses import.meta inside the ESM desktop package, and Playwright compiles it as CommonJS (\"exports is not defined in ES module scope\").",
+      "since": "2026-12-09"
+    }
+  }
+}
