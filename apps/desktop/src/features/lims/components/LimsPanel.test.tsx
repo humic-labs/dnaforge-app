@@ -3496,7 +3496,7 @@ describe('LIMS panel workflows', () => {
   });
 
   it('discards a stale loadMore page and resumes paging after clearing the search', async () => {
-    const observers: Array<{ cb: IntersectionObserverCallback; el: Element }> = [];
+    const observers = new Map<IntersectionObserverCallback, Element>();
     const RealIntersectionObserver = global.IntersectionObserver;
     class MockIntersectionObserver {
       private readonly cb: IntersectionObserverCallback;
@@ -3507,10 +3507,12 @@ describe('LIMS panel workflows', () => {
         this.cb = cb;
       }
       observe(el: Element): void {
-        observers.push({ cb: this.cb, el });
+        observers.set(this.cb, el);
       }
       unobserve(): void {}
-      disconnect(): void {}
+      disconnect(): void {
+        observers.delete(this.cb);
+      }
       takeRecords(): IntersectionObserverEntry[] {
         return [];
       }
@@ -3519,19 +3521,17 @@ describe('LIMS panel workflows', () => {
       MockIntersectionObserver as unknown as typeof IntersectionObserver;
     const intersectSentinel = async () => {
       const sentinel = screen.getByTestId('lims-registry-scroll-sentinel');
-      const observed = observers.find(({ el }) => el === sentinel);
-      if (!observed) throw new Error('The visible registry sentinel was not observed');
+      const observe = [...observers].find(([, el]) => el === sentinel)?.[0];
+      if (!observe) throw new Error('The visible registry sentinel was not observed');
       const entries = [{ isIntersecting: true, target: sentinel } as IntersectionObserverEntry];
       await act(async () => {
-        observed.cb(entries, {} as IntersectionObserver);
-        observed.cb(entries, {} as IntersectionObserver);
+        observe(entries, {} as IntersectionObserver);
+        observe(entries, {} as IntersectionObserver);
       });
     };
     let pageRequests = 0;
-    let releaseStale: () => void = () => {};
-    const staleHeld = new Promise<void>((resolve) => {
-      releaseStale = resolve;
-    });
+    const stale = Promise.withResolvers<void>();
+    const filtered = Promise.withResolvers<void>();
     try {
       for (let i = 1; i <= 60; i += 1) {
         await mocks.bridge!.registerEntity({
@@ -3553,8 +3553,9 @@ describe('LIMS panel workflows', () => {
       mocks.queryRegistryOverride = async (input: LimsQueryRegistrySummariesInput = {}) => {
         if (input.offset && input.offset > 0) {
           pageRequests++;
-          await staleHeld;
+          await stale.promise;
         }
+        if (input.search === 'Primer 001') await filtered.promise;
         return mocks.bridge!.queryRegistrySummaries(input);
       };
 
@@ -3571,17 +3572,12 @@ describe('LIMS panel workflows', () => {
       fireEvent.change(screen.getByTestId('lims-registry-search'), {
         target: { value: 'Primer 001' },
       });
-      await waitFor(() =>
-        expect(screen.getByText('Showing 1 of 1 registry rows')).toBeInTheDocument()
-      );
-
-      await act(async () => {
-        releaseStale();
-        await staleHeld;
-      });
-      await waitFor(() =>
-        expect(screen.getByText('Showing 1 of 1 registry rows')).toBeInTheDocument()
-      );
+      await screen.findByText('Refreshing registry');
+      await act(async () => stale.resolve());
+      expect(screen.getByText('Refreshing registry')).toBeInTheDocument();
+      expect(screen.queryByTestId('lims-registry-row-oligo-060')).not.toBeInTheDocument();
+      await act(async () => filtered.resolve());
+      await screen.findByText('Showing 1 of 1 registry rows');
       expect(screen.getByTestId('lims-registry-row-oligo-001')).toBeInTheDocument();
       expect(screen.queryByTestId('lims-registry-row-oligo-051')).not.toBeInTheDocument();
       expect(screen.queryByTestId('lims-registry-row-oligo-060')).not.toBeInTheDocument();
