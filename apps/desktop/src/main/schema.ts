@@ -332,43 +332,56 @@ export function ensureSchema(
 
   try {
     if (!isVirginDatabase && version < 45) installSavedEntityRowHistory(db, true);
-    const migrations: [number, (database: Database.Database) => void][] = [
-      [1, migrateToV1],
-      [2, migrateToV2],
-      [3, migrateToV3],
-      [4, migrateToV4],
+    type Step = (database: Database.Database) => void;
+    const migrations: [version: number, actions: Step | Step[], description?: string][] = [
+      [1, (database) => migrateToV1(database, isVirginDatabase)],
+      [2, (database) => migrateToV2(database, isVirginDatabase)],
+      [3, [createCatalogTables, createCatalogIndexes], 'workspace catalog'],
+      [4, [createCatalogTables, createCatalogIndexes], 'workspace catalog provenance events'],
       [5, migrateToV5],
-      [6, migrateToV6],
-      [7, migrateToV7],
+      [6, [createAgentSessionTables, createAgentSessionIndexes], 'CLI agent session ledger'],
+      [7, [createChatTurnTables, createChatTurnIndexes], 'chat turn attribution'],
       [8, migrateToV8],
-      [9, migrateToV9],
+      [9, [createLimsTables, createLimsIndexes], 'LIMS slice-1 tables'],
       [10, migrateToV10],
       [11, migrateToV11],
       [12, migrateToV12],
       [13, migrateToV13],
-      [14, migrateToV14],
+      [14, ensureLimsAuditEventEnvelope, 'LIMS event envelope'],
       [15, migrateToV15],
       [16, migrateToV16],
       [17, migrateToV17],
       [18, migrateToV18],
-      [19, migrateToV19],
+      [19, ensureEntityReferenceWorkspaceScope, 'workspace-scoped entity references'],
       [20, migrateToV20],
-      [21, migrateToV21],
-      [22, migrateToV22],
-      [23, migrateToV23],
-      [24, migrateToV24],
-      [25, migrateToV25],
-      [26, migrateToV26],
-      [27, migrateToV27],
+      [
+        21,
+        createHostedContributionLocalDeclineTable,
+        'local Research Contribution Not-now receipt',
+      ],
+      [22, createAgentStateCapsuleTable, 'Hosted Codex AgentStateCapsule store'],
+      [23, createCatalogProviderBindingsTable, 'durable catalog provider bindings'],
+      [24, createWorkspaceSyncUploadSnapshotsTable, 'durable workspace sync upload snapshots'],
+      [
+        25,
+        [ensureWorkspaceSyncRestoreIdentityColumns, createWorkspaceSyncRestoreIdentityIndex],
+        'identity-bound workspace restore intents',
+      ],
+      [26, createLimsSafetyQuarantineSchema, 'legacy LIMS activation quarantine'],
+      [27, ensureSequenceDocumentIdentity, 'logical sequence document identity'],
       [28, migrateToV28],
       [29, migrateToV29],
       [32, retireBenchlingUndoStorage],
-      [33, migrateToV33],
+      [
+        33,
+        [createMeaningfulActivityPendingTable, ensureAnalyticsEventOutboxTable],
+        'telemetry receipts and analytics outbox',
+      ],
       [34, createWorkspaceSyncRendererDeliveries],
-      [35, migrateToV35],
+      [35, createAgentProviderSessionControlTables, 'agent capability controls'],
       [36, migrateToV36],
       [37, migrateToV37],
-      [38, migrateToV38],
+      [38, createOrgRegistrySyncTables, 'organization Registry sync cache'],
       [39, createEntityProjectionSourcesTable],
       [40, createMolecularCatalogTables],
       [41, createGraphPersistenceTables],
@@ -379,8 +392,10 @@ export function ensureSchema(
       [48, migrateAgentSessionStopStates],
       [49, createNotebookReferenceProjectionTables],
     ];
-    for (const [targetVersion, migrate] of migrations) {
-      if (version < targetVersion) migrate(db);
+    for (const [targetVersion, actions, description] of migrations) {
+      if (version >= targetVersion) continue;
+      for (const apply of Array.isArray(actions) ? actions : [actions]) apply(db);
+      if (description) console.log(`[Schema] migrateToV${targetVersion} complete (${description})`);
     }
 
     repairCurrentSchemaWithLimsWriteGuards(db, version < 26, isVirginDatabase);
@@ -915,11 +930,6 @@ function repairCurrentSchemaWithLimsWriteGuards(
   })();
 }
 
-function migrateToV19(db: Database.Database): void {
-  ensureEntityReferenceWorkspaceScope(db);
-  console.log('[Schema] migrateToV19 complete (workspace-scoped entity references)');
-}
-
 function migrateToV20(db: Database.Database): void {
   ensureLimsAuditEventEnvelope(db);
   if (limsAuditHasCurrentEnvelopeConstraints(db)) {
@@ -967,48 +977,12 @@ function migrateToV20(db: Database.Database): void {
   console.log('[Schema] migrateToV20 complete (canonical LIMS audit constraints)');
 }
 
-function migrateToV21(db: Database.Database): void {
-  createHostedContributionLocalDeclineTable(db);
-  console.log('[Schema] migrateToV21 complete (local Research Contribution Not-now receipt)');
-}
-
-function migrateToV22(db: Database.Database): void {
-  createAgentStateCapsuleTable(db);
-  console.log('[Schema] migrateToV22 complete (Hosted Codex AgentStateCapsule store)');
-}
-
-function migrateToV23(db: Database.Database): void {
-  createCatalogProviderBindingsTable(db);
-  console.log('[Schema] migrateToV23 complete (durable catalog provider bindings)');
-}
-
-function migrateToV24(db: Database.Database): void {
-  createWorkspaceSyncUploadSnapshotsTable(db);
-  console.log('[Schema] migrateToV24 complete (durable workspace sync upload snapshots)');
-}
-
-function migrateToV25(db: Database.Database): void {
-  ensureWorkspaceSyncRestoreIdentityColumns(db);
-  createWorkspaceSyncRestoreIdentityIndex(db);
-  console.log('[Schema] migrateToV25 complete (identity-bound workspace restore intents)');
-}
-
-function migrateToV26(db: Database.Database): void {
-  createLimsSafetyQuarantineSchema(db);
-  console.log('[Schema] migrateToV26 complete (legacy LIMS activation quarantine)');
-}
-
 function snapshotLegacyLimsScanCandidates(db: Database.Database): void {
   if (!tableExists(db, 'workspaces')) return;
   db.exec(`
     INSERT OR IGNORE INTO lims_safety_legacy_scan_candidates (workspace_id)
     SELECT id FROM workspaces
   `);
-}
-
-function migrateToV27(db: Database.Database): void {
-  ensureSequenceDocumentIdentity(db);
-  console.log('[Schema] migrateToV27 complete (logical sequence document identity)');
 }
 
 function migrateToV28(db: Database.Database): void {
@@ -1036,12 +1010,6 @@ function migrateToV29(db: Database.Database): void {
     `);
     createCatalogWorkspacePlacementsTable(db);
   })();
-}
-
-function migrateToV33(db: Database.Database): void {
-  createMeaningfulActivityPendingTable(db);
-  ensureAnalyticsEventOutboxTable(db);
-  console.log('[Schema] migrateToV33 complete (telemetry receipts and analytics outbox)');
 }
 
 function createGraphPersistenceTables(db: Database.Database): void {
@@ -1080,11 +1048,6 @@ function createGraphPersistenceTables(db: Database.Database): void {
   db.exec(`CREATE INDEX IF NOT EXISTS idx_graph_edges_workspace ON graph_edges(workspace_id)`);
   db.exec(`CREATE INDEX IF NOT EXISTS idx_graph_edges_source ON graph_edges(source_node_id)`);
   db.exec(`CREATE INDEX IF NOT EXISTS idx_graph_edges_target ON graph_edges(target_node_id)`);
-}
-
-function migrateToV35(db: Database.Database): void {
-  createAgentProviderSessionControlTables(db);
-  console.log('[Schema] migrateToV35 complete (agent capability controls)');
 }
 
 function migrateToV36(db: Database.Database): void {
@@ -1132,11 +1095,6 @@ function createRemoteEndpointProfilesTable(db: Database.Database): void {
     CREATE INDEX IF NOT EXISTS idx_remote_endpoint_profiles_recent
       ON remote_endpoint_profiles(last_connected_at DESC);
   `);
-}
-
-function migrateToV38(db: Database.Database): void {
-  createOrgRegistrySyncTables(db);
-  console.log('[Schema] migrateToV38 complete (organization Registry sync cache)');
 }
 
 function createEntityProjectionSourcesTable(db: Database.Database): void {
@@ -1336,7 +1294,58 @@ function createNotebookAndReferenceTables(db: Database.Database): void {
   db.exec(`CREATE INDEX IF NOT EXISTS idx_entity_refs_locator ON entity_references(locator)`);
 }
 
-function migrateToV1(db: Database.Database): void {
+function createPrimerTable(
+  db: Database.Database,
+  layout: 'current' | 'legacy' | 'replacement'
+): void {
+  const table = layout === 'replacement' ? 'primers_new' : 'IF NOT EXISTS "primers"';
+  db.exec(`CREATE TABLE ${table} (
+        id TEXT PRIMARY KEY,
+        catalog_number TEXT UNIQUE,
+        name TEXT NOT NULL,
+        sequence TEXT NOT NULL,${layout === 'legacy' ? '\n        direction TEXT,' : ''}
+        length INTEGER NOT NULL,
+        tm REAL,
+        gc_percent REAL,
+        origin TEXT,
+        origin_details TEXT,
+        status TEXT DEFAULT 'designed',
+        vendor TEXT,
+        order_date INTEGER,
+        application TEXT,
+        scale TEXT,
+        purification TEXT,
+        modifications TEXT,
+        stock_location TEXT,
+        concentration REAL,
+        notes TEXT,
+        workspace_id INTEGER REFERENCES workspaces(id),
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      )`);
+}
+
+function createPrimerBindingsTable(
+  db: Database.Database,
+  layout: 'current' | 'legacy' | 'replacement'
+): void {
+  const table =
+    layout === 'replacement' ? 'primer_bindings_new' : 'IF NOT EXISTS "primer_bindings"';
+  db.exec(`CREATE TABLE ${table} (
+        id TEXT PRIMARY KEY,
+        primer_id TEXT NOT NULL REFERENCES primers(id) ON DELETE CASCADE,
+        sequence_id INTEGER NOT NULL REFERENCES sequences(id) ON DELETE CASCADE,
+        binding_start INTEGER NOT NULL,
+        binding_end INTEGER NOT NULL,
+        strand INTEGER NOT NULL${layout === 'legacy' ? '' : ' DEFAULT 1 CHECK(strand IN (1, -1))'},
+        source TEXT NOT NULL DEFAULT 'manual',
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        UNIQUE(primer_id, sequence_id, binding_start)
+      )`);
+}
+
+function migrateToV1(db: Database.Database, virgin: boolean): void {
   migratePrimerSchema(db);
 
   db.transaction(() => {
@@ -1416,35 +1425,11 @@ function migrateToV1(db: Database.Database): void {
       )
     `);
 
-    db.exec(`
-      CREATE TABLE IF NOT EXISTS primers (
-        id TEXT PRIMARY KEY,
-        catalog_number TEXT UNIQUE,
-        name TEXT NOT NULL,
-        sequence TEXT NOT NULL,
-        direction TEXT,
-        length INTEGER NOT NULL,
-        tm REAL,
-        gc_percent REAL,
-        origin TEXT,
-        origin_details TEXT,
-        status TEXT DEFAULT 'designed',
-        vendor TEXT,
-        order_date INTEGER,
-        application TEXT,
-        scale TEXT,
-        purification TEXT,
-        modifications TEXT,
-        stock_location TEXT,
-        concentration REAL,
-        notes TEXT,
-        workspace_id INTEGER REFERENCES workspaces(id),
-        created_at INTEGER NOT NULL,
-        updated_at INTEGER NOT NULL
-      )
-    `);
+    const layout = virgin ? 'current' : 'legacy';
+    createPrimerTable(db, layout);
 
-    db.exec(`
+    if (!virgin) {
+      db.exec(`
       CREATE TABLE IF NOT EXISTS primer_pairs (
         id TEXT PRIMARY KEY,
         forward_primer_id TEXT NOT NULL REFERENCES primers(id) ON DELETE CASCADE,
@@ -1454,21 +1439,9 @@ function migrateToV1(db: Database.Database): void {
         created_at INTEGER NOT NULL
       )
     `);
+    }
 
-    db.exec(`
-      CREATE TABLE IF NOT EXISTS primer_bindings (
-        id TEXT PRIMARY KEY,
-        primer_id TEXT NOT NULL REFERENCES primers(id) ON DELETE CASCADE,
-        sequence_id INTEGER NOT NULL REFERENCES sequences(id) ON DELETE CASCADE,
-        binding_start INTEGER NOT NULL,
-        binding_end INTEGER NOT NULL,
-        strand INTEGER NOT NULL,
-        source TEXT NOT NULL DEFAULT 'manual',
-        created_at INTEGER NOT NULL,
-        updated_at INTEGER NOT NULL,
-        UNIQUE(primer_id, sequence_id, binding_start)
-      )
-    `);
+    createPrimerBindingsTable(db, layout);
 
     db.exec(
       `CREATE INDEX IF NOT EXISTS idx_indexed_files_workspace ON indexed_files(workspace_id)`
@@ -2660,19 +2633,9 @@ function createWorkspaceSyncIndexes(db: Database.Database): void {
   );
 }
 
-function migrateToV2(db: Database.Database): void {
-  const hasDirectionCol =
-    (
-      db
-        .prepare(`SELECT name FROM pragma_table_info('primers') WHERE name = 'direction'`)
-        .all() as { name: string }[]
-    ).length > 0;
-  const hasPrimerPairsTable =
-    (
-      db
-        .prepare(`SELECT name FROM sqlite_master WHERE type='table' AND name='primer_pairs'`)
-        .all() as { name: string }[]
-    ).length > 0;
+function migrateToV2(db: Database.Database, virgin: boolean): void {
+  const hasDirectionCol = tableHasColumn(db, 'primers', 'direction');
+  const hasPrimerPairsTable = tableExists(db, 'primer_pairs');
   const strandCol = db
     .prepare(`SELECT [notnull] FROM pragma_table_info('primer_bindings') WHERE name = 'strand'`)
     .all() as { notnull: number }[];
@@ -2684,7 +2647,7 @@ function migrateToV2(db: Database.Database): void {
     primerBindingsDdl?.sql ?? ''
   );
   const primerBindingsAtV2Shape = strandIsNotNull && hasStrandCheck;
-  if (!hasDirectionCol && !hasPrimerPairsTable && primerBindingsAtV2Shape) {
+  if (!virgin && !hasDirectionCol && !hasPrimerPairsTable && primerBindingsAtV2Shape) {
     console.log('[migrateToV2] schema already at v2 — nothing to do');
     return;
   }
@@ -2719,32 +2682,7 @@ function migrateToV2(db: Database.Database): void {
     }
 
     if (hasDirectionCol) {
-      db.exec(`
-      CREATE TABLE primers_new (
-        id TEXT PRIMARY KEY,
-        catalog_number TEXT UNIQUE,
-        name TEXT NOT NULL,
-        sequence TEXT NOT NULL,
-        length INTEGER NOT NULL,
-        tm REAL,
-        gc_percent REAL,
-        origin TEXT,
-        origin_details TEXT,
-        status TEXT DEFAULT 'designed',
-        vendor TEXT,
-        order_date INTEGER,
-        application TEXT,
-        scale TEXT,
-        purification TEXT,
-        modifications TEXT,
-        stock_location TEXT,
-        concentration REAL,
-        notes TEXT,
-        workspace_id INTEGER REFERENCES workspaces(id),
-        created_at INTEGER NOT NULL,
-        updated_at INTEGER NOT NULL
-      )
-    `);
+      createPrimerTable(db, 'replacement');
       db.exec(`
       INSERT INTO primers_new (
         id, catalog_number, name, sequence, length, tm, gc_percent,
@@ -2766,20 +2704,7 @@ function migrateToV2(db: Database.Database): void {
     db.exec('DROP TABLE IF EXISTS primer_pairs');
 
     if (!primerBindingsAtV2Shape) {
-      db.exec(`
-      CREATE TABLE primer_bindings_new (
-        id TEXT PRIMARY KEY,
-        primer_id TEXT NOT NULL REFERENCES primers(id) ON DELETE CASCADE,
-        sequence_id INTEGER NOT NULL REFERENCES sequences(id) ON DELETE CASCADE,
-        binding_start INTEGER NOT NULL,
-        binding_end INTEGER NOT NULL,
-        strand INTEGER NOT NULL DEFAULT 1 CHECK(strand IN (1, -1)),
-        source TEXT NOT NULL DEFAULT 'manual',
-        created_at INTEGER NOT NULL,
-        updated_at INTEGER NOT NULL,
-        UNIQUE(primer_id, sequence_id, binding_start)
-      )
-    `);
+      createPrimerBindingsTable(db, 'replacement');
       db.exec(`
       INSERT INTO primer_bindings_new (
         id, primer_id, sequence_id, binding_start, binding_end,
@@ -2831,18 +2756,6 @@ function migrateToV2(db: Database.Database): void {
   }
 }
 
-function migrateToV3(db: Database.Database): void {
-  createCatalogTables(db);
-  createCatalogIndexes(db);
-  console.log('[Schema] migrateToV3 complete (workspace catalog)');
-}
-
-function migrateToV4(db: Database.Database): void {
-  createCatalogTables(db);
-  createCatalogIndexes(db);
-  console.log('[Schema] migrateToV4 complete (workspace catalog provenance events)');
-}
-
 function migrateToV5(db: Database.Database): void {
   createCatalogTables(db);
   safeAddColumn(db, 'catalog_entity_files', 'status', "TEXT NOT NULL DEFAULT 'current'");
@@ -2853,29 +2766,11 @@ function migrateToV5(db: Database.Database): void {
   console.log('[Schema] migrateToV5 complete (catalog file lifecycle)');
 }
 
-function migrateToV6(db: Database.Database): void {
-  createAgentSessionTables(db);
-  createAgentSessionIndexes(db);
-  console.log('[Schema] migrateToV6 complete (CLI agent session ledger)');
-}
-
-function migrateToV7(db: Database.Database): void {
-  createChatTurnTables(db);
-  createChatTurnIndexes(db);
-  console.log('[Schema] migrateToV7 complete (chat turn attribution)');
-}
-
 function migrateToV8(db: Database.Database): void {
   db.exec('DROP INDEX IF EXISTS idx_features_sequence');
   db.exec('DROP INDEX IF EXISTS idx_features_type');
   db.exec('DROP TABLE IF EXISTS features');
   console.log('[Schema] migrateToV8 complete (dropped writer-less features table)');
-}
-
-function migrateToV9(db: Database.Database): void {
-  createLimsTables(db);
-  createLimsIndexes(db);
-  console.log('[Schema] migrateToV9 complete (LIMS slice-1 tables)');
 }
 
 function migrateToV10(db: Database.Database): void {
@@ -2926,11 +2821,6 @@ function migrateToV12(db: Database.Database): void {
 function migrateToV13(db: Database.Database): void {
   safeAddColumn(db, 'workspaces', 'trashed_at', 'INTEGER');
   console.log('[Schema] migrateToV13 complete (workspace trash)');
-}
-
-function migrateToV14(db: Database.Database): void {
-  ensureLimsAuditEventEnvelope(db);
-  console.log('[Schema] migrateToV14 complete (LIMS event envelope)');
 }
 
 function migrateToV15(db: Database.Database): void {
