@@ -1,7 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { userToolLabel } from '../../../packages/core/user-messages/src/index';
 import { expect } from '../electron-fixtures';
-import { createTextSSE } from './ai-chat-mock';
+import { createTextSSE, mockMessageStream } from './mock-message-stream';
 
 import { recordToolRequestBody } from '../../helpers/tool-failure-records';
 import type { DesktopTestWindow } from '../../helpers/desktop-test-window';
@@ -20,85 +20,12 @@ export function createToolCallSSE(
 ): string {
   syntheticMessageSequence += 1;
   const msgId = `msg_${Date.now()}_${syntheticMessageSequence}`;
-  const events: string[] = [];
-
-  events.push(
-    `event: message_start\ndata: ${JSON.stringify({
-      type: 'message_start',
-      message: {
-        id: msgId,
-        type: 'message',
-        role: 'assistant',
-        content: [],
-        model: 'claude-sonnet-4-20250514',
-        stop_reason: null,
-        stop_sequence: null,
-        usage: { input_tokens: 100, output_tokens: 1 },
-      },
-    })}\n\n`
+  return mockMessageStream(
+    msgId,
+    textResponse || undefined,
+    toolCalls,
+    (index) => `toolu_${msgId}_${index}`
   );
-
-  let blockIndex = 0;
-
-  if (textResponse) {
-    events.push(
-      `event: content_block_start\ndata: ${JSON.stringify({
-        type: 'content_block_start',
-        index: blockIndex,
-        content_block: { type: 'text', text: '' },
-      })}\n\n`
-    );
-    events.push(
-      `event: content_block_delta\ndata: ${JSON.stringify({
-        type: 'content_block_delta',
-        index: blockIndex,
-        delta: { type: 'text_delta', text: textResponse },
-      })}\n\n`
-    );
-    events.push(
-      `event: content_block_stop\ndata: ${JSON.stringify({
-        type: 'content_block_stop',
-        index: blockIndex,
-      })}\n\n`
-    );
-    blockIndex++;
-  }
-
-  for (const tc of toolCalls) {
-    const toolId = `toolu_${msgId}_${blockIndex}`;
-    events.push(
-      `event: content_block_start\ndata: ${JSON.stringify({
-        type: 'content_block_start',
-        index: blockIndex,
-        content_block: { type: 'tool_use', id: toolId, name: tc.name, input: {} },
-      })}\n\n`
-    );
-    events.push(
-      `event: content_block_delta\ndata: ${JSON.stringify({
-        type: 'content_block_delta',
-        index: blockIndex,
-        delta: { type: 'input_json_delta', partial_json: JSON.stringify(tc.input) },
-      })}\n\n`
-    );
-    events.push(
-      `event: content_block_stop\ndata: ${JSON.stringify({
-        type: 'content_block_stop',
-        index: blockIndex,
-      })}\n\n`
-    );
-    blockIndex++;
-  }
-
-  events.push(
-    `event: message_delta\ndata: ${JSON.stringify({
-      type: 'message_delta',
-      delta: { stop_reason: toolCalls.length > 0 ? 'tool_use' : 'end_turn', stop_sequence: null },
-      usage: { output_tokens: 50 },
-    })}\n\n`
-  );
-  events.push(`event: message_stop\ndata: ${JSON.stringify({ type: 'message_stop' })}\n\n`);
-
-  return events.join('');
 }
 
 export async function applyProviderConfig(page: Page): Promise<void> {
