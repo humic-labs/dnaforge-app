@@ -72,11 +72,6 @@
       "since": "2026-12-10",
       "reason": "7 of 7 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48525449477). First: \"text-only response renders in chat\": Error: expect(locator).toBeVisible() failed / Locator: locator('text=Hello from the mock LLM!') / Expected: visible."
     },
-    "e2e/electron/alignment-coverage-managed-operation.e2e.ts": {
-      "owner": "@pnciaccia",
-      "reason": "Stale since coverage preparation moved from BAM add to visible demand (#728). The test waits for a coverage job to start when the BAM is added (https://github.com/humic-labs/dnaforge-app/actions/runs/48662303420). Starting it from overview demand instead (a contig over the sidecar's 1.1 Mbp direct-coverage span) works, but such jobs belong to one view, so reopening the saved view adds a second Jobs row. The single-job-across-reopen property now applies to an explicitly started job, so the test should start it through operations.alignment-coverage-preparation.start.",
-      "since": "2026-12-10"
-    },
     "e2e/electron/alignment-dev-scenario.e2e.ts": {
       "owner": "@pnciaccia",
       "reason": "Intermittent: passed in https://github.com/humic-labs/dnaforge-app/actions/runs/48456888147, failed in https://github.com/humic-labs/dnaforge-app/actions/runs/48461087684. \"reviewing and applying a mutation updates the real GenBank reference and marks alignments\": the Review button never became visible.",
